@@ -10,6 +10,7 @@
 
 #include "base/numerics/safe_conversions.h"
 #include "base/strings/string_util.h"
+#include "mitto/css/css_length_resolver.h"
 #include "mitto/css/css_parsing_utils.h"
 #include "mitto/css/css_token.h"
 #include "mitto/css/css_token_stream.h"
@@ -234,8 +235,9 @@ class SizesMathFunctionParser {
             return false;
           }
           value_list_.push_back(
-              {.value = media_values_->LengthResolver().ComputedPixels(
-                   consumed.numeric_value, consumed.unit),
+              {.value =
+                   CssFixedLengthResolver(media_values_->LengthSizes())
+                       .ComputedPixels(consumed.numeric_value, consumed.unit),
                .is_length = true});
           break;
         }
@@ -427,8 +429,9 @@ bool SizesAttributeParser::CalculateLengthInPixels(CssTokenStream& stream,
       if (!IsLengthUnit(start_token.unit)) {
         return false;
       }
-      const double length = media_values_->LengthResolver().ComputedPixels(
-          start_token.numeric_value, start_token.unit);
+      const double length =
+          CssFixedLengthResolver(media_values_->LengthSizes())
+              .ComputedPixels(start_token.numeric_value, start_token.unit);
       if (length < 0) {
         return false;
       }

@@ -6,6 +6,8 @@
 #include <string>
 #include <string_view>
 
+#include "base/strings/strcat.h"
+#include "mitto/css/css_parser_mode.h"
 #include "mitto/test/css/css_test_helpers.h"
 #include "mitto/test/css/style_sheet_text.h"
 #include "mitto/test/unit_test.h"
@@ -339,33 +341,6 @@ constexpr SheetTestCase kCases[] = {
     {u"@starting-style; b { }", u"b { }"},
     {u"a { @starting-style { float: left; b { } } }",
      u"a { @starting-style { { float: left; } & b { } } }"},
-    {u"@container (width > 1px) { a { } } @container a { } @container a (width "
-     u"> 1px), b { } @container none { } @container { } c { }",
-     u"@container @container @container c { }"},
-    {u"@container style(--x: y) { } @container not (a: b) { } @container a b { "
-     u"} @container a and (b) { } c { }",
-     u"@container @container c { }"},
-    {u"@scope { } @scope (a) { } @scope (a) to (b) { } @scope to (b) { } "
-     u"@scope (> a) { } @scope a { } @scope (a) to (> b) { } @scope (&) { }",
-     u"@scope @scope @scope @scope @scope @scope"},
-    {u"@counter-style a { } @counter-style none { } @counter-style decimal { } "
-     u"@counter-style disc { } @counter-style Circle { } @counter-style a b { "
-     u"} @counter-style \"a\" { }",
-     u"@counter-style"},
-    {u"@font-feature-values a { } @font-feature-values a, b c { } "
-     u"@font-feature-values serif { } @font-feature-values \"a\" { } "
-     u"@font-feature-values { }",
-     u"@font-feature-values @font-feature-values @font-feature-values"},
-    {u"@font-palette-values --a { } @font-palette-values a { } "
-     u"@font-palette-values -- { } @font-palette-values --a b { }",
-     u"@font-palette-values @font-palette-values"},
-    {u"@position-try --a { } @position-try a { } @position-try --a b { }",
-     u"@position-try"},
-    {u"@view-transition { } @view-transition a { }", u"@view-transition"},
-    {u"@function --a() { } @function --a(--b) { } @function --a(--b <length>: "
-     u"1px, --c) returns <color> { } @function a() { } @function --a { } "
-     u"@function --a(b) { } @function --a(--b, --b) { }",
-     u"@function @function @function @function @function"},
     {u"@custom-media --a (width > 1px); b { }", u"b { }"},
     {u"@apply --a; b { } @mixin --a { } @contents; @result { } c { }",
      u"b { } c { }"},
@@ -376,10 +351,6 @@ constexpr SheetTestCase kCases[] = {
     {u"a { @nope float: left; clear: both }", u"a { clear: both; }"},
     {u"a { @media print { float: left; b { } clear: both } }",
      u"a { @media print { { float: left; } & b { } { clear: both; } } }"},
-    {u"a { @supports (float: left) { float: left } @container (width > 1px) { "
-     u"float: left } @scope (b) { float: left } clear: both }",
-     u"a { @supports (float: left) { { float: left; } } @container @scope { "
-     u"clear: both; } }"},
     {u"a { @page { } @namespace b \"c\"; @property --x { syntax: \"*\"; "
      u"inherits: true } float: left }",
      u"a { float: left; }"},
@@ -460,6 +431,597 @@ constexpr SheetTestCase kCases[] = {
     {u"a { --x: [;]; --y: a!important; --z: !important; --w: a ! b }",
      u"a { --x: [;]; --y: a !important; --z:  !important; }"},
     {u"a { --x: <!-- b --> }", u"a { --x: <!-- b -->; }"},
+    {u"@container (width > 1px) { a { } } @container a { } @container a (width "
+     u"> 1px), b { } @container none { } @container { } c { }",
+     u"@container (width > 1px) { a { } } @container a { } @container a (width "
+     u"> 1px), b { } c { }"},
+    {u"@container style(--x: y) { } @container not (a: b) { } @container a b { "
+     u"} @container a and (b) { } c { }",
+     u"@container style(--x: y) { } @container not (a: b) { } c { }"},
+    {u"@container (min-width: 1px) and (max-height:2em) { } @container "
+     u"((width)) { } @container (width) or (height) and (width) { } @container "
+     u"not ((width) or (height)) { }",
+     u"@container (min-width: 1px) and (max-height: 2em) { } @container "
+     u"((width)) { } @container not ((width) or (height)) { }"},
+    {u"@container A\\ b (1px<width<=2px) { } @container (inline-size > 1cqw) { "
+     u"} @container (block-size) { } @container (orientation: landscape) { } "
+     u"@container (aspect-ratio > 1/2) { } @container (landscape = "
+     u"orientation) { }",
+     u"@container A\\ b (1px < width <= 2px) { } @container (inline-size > "
+     u"1cqw) { } @container (block-size) { } @container (orientation: "
+     u"landscape) { } @container (aspect-ratio > 1 / 2) { } @container "
+     u"(landscape = orientation) { }"},
+    {u"@container (width: calc(1px + 2em)) { } @container (width: 1) { } "
+     u"@container (width: nope) { } @container (color) { } @container "
+     u"(device-width: 1px) { } @container (hover: hover) { }",
+     u"@container (width: calc(2em + 1px)) { } @container (width: 1) { } "
+     u"@container (width: nope) { } @container (color) { } @container "
+     u"(device-width: 1px) { } @container (hover: hover) { }"},
+    {u"@container style(color: red) { } @container style( color : red ) { } "
+     u"@container style(color) { } @container style(color:) { } @container "
+     u"style(--x) { } @container style(--x:) { } @container style(--x: ) { } "
+     u"@container style(nope: x) { } @container style(color: nope) { }",
+     u"@container style(color: red) { } @container style( color : red ) { } "
+     u"@container style(color) { } @container style(color:) { } @container "
+     u"style(--x) { } @container style(--x: ) { } @container style(--x: ) { } "
+     u"@container style(nope: x) { } @container style(color: nope) { }"},
+    {u"@container style(color: red !important) { } @container style(--x: "
+     u"a!important) { } @container style(margin: 1px) { } @container "
+     u"style(--x: inherit) { } @container style(color: inherit) { } @container "
+     u"style(color: var(--y)) { }",
+     u"@container style(color: red !important) { } @container style(--x: a) { "
+     u"} @container style(margin: 1px) { } @container style(--x: inherit) { } "
+     u"@container style(color: inherit) { } @container style(color: var(--y)) "
+     u"{ }"},
+    {u"@container style((--a: b) and (--c: d)) { } @container style((--a: b) "
+     u"or (--c)) { } @container style(not (--a: b)) { } @container style((--a: "
+     u"b) and (--c: d) or (--e: f)) { } @container style(((--a))) { }",
+     u"@container style((--a: b) and (--c: d)) { } @container style((--a: b) "
+     u"or (--c)) { } @container style(not (--a: b)) { } @container "
+     u"style(((--a))) { }"},
+    {u"@container style(--a > 1px) { } @container style(1px < --a) { } "
+     u"@container style(1px <= --a < 2px) { } @container style(1px < --a > "
+     u"2px) { } @container style(1px = --a < 2px) { } @container style(1px <= "
+     u"--a > 2px) { } @container style(--a = --b) { } @container style(--a > "
+     u"1px + 2px) { }",
+     u"@container style(--a > 1px) { } @container style(1px < --a) { } "
+     u"@container style(1px <= --a < 2px) { } @container style(1px < --a > "
+     u"2px) { } @container style(1px = --a < 2px) { } @container style(1px <= "
+     u"--a > 2px) { } @container style(--a = --b) { } @container style(--a > "
+     u"1px + 2px) { }"},
+    {u"@container style((--a) b) { } @container style() { } @container style( "
+     u") { } @container style(--a b) { } @container style(1px) { } c { }",
+     u"@container style() { } @container style( ) { } @container style(--a b) "
+     u"{ } @container style(1px) { } c { }"},
+    {u"@container style(--a = red) { } @container style(1 < 2) { } @container "
+     u"style(var(--a) > 1) { } @container style(--a >= calc(1px * 2)) { } "
+     u"@container style(--a > inherit) { }",
+     u"@container style(--a = red) { } @container style(1 < 2) { } @container "
+     u"style(var(--a) > 1) { } @container style(--a >= calc(1px * 2)) { } "
+     u"@container style(--a > inherit) { }"},
+    {u"@container scroll-state(stuck: top) { } @container scroll-state(stuck) "
+     u"{ } @container scroll-state(snapped: x) { } @container "
+     u"scroll-state(scrollable: block-end) { } @container "
+     u"scroll-state(scrolled: y) { } @container scroll-state(stuck: nope) { } "
+     u"@container scroll-state(not (stuck: top)) { } @container "
+     u"scroll-state((stuck: top) and (snapped: inline)) { } @container "
+     u"scroll-state(width > 1px) { }",
+     u"@container scroll-state(stuck: top) { } @container scroll-state(stuck) "
+     u"{ } @container scroll-state(snapped: x) { } @container "
+     u"scroll-state(scrollable: block-end) { } @container "
+     u"scroll-state(scrolled: y) { } @container scroll-state(stuck: nope) { } "
+     u"@container scroll-state(not (stuck: top)) { } @container "
+     u"scroll-state((stuck: top) and (snapped: inline)) { } @container "
+     u"scroll-state(width > 1px) { }"},
+    {u"@container anchored(fallback: none) { } @container anchored(fallback: "
+     u"--a) { } @container anchored(fallback: flip-block) { } @container "
+     u"anchored(fallback: --a flip-inline) { } @container anchored(fallback: "
+     u"top left) { } @container anchored(fallback) { } @container "
+     u"anchored(fallback: nope) { } @container anchored(not (fallback: none)) "
+     u"{ } @container anchored(x: y) { }",
+     u"@container anchored(fallback: none) { } @container anchored(fallback: "
+     u"--a) { } @container anchored(fallback: flip-block) { } @container "
+     u"anchored(fallback: --a flip-inline) { } @container anchored(fallback: "
+     u"left top) { } @container anchored(fallback) { } @container "
+     u"anchored(fallback: nope) { } @container anchored(not (fallback: none)) "
+     u"{ } @container anchored(x: y) { }"},
+    {u"@container a style(--x: y) and scroll-state(stuck: top) { } @container "
+     u"a not style(--x) { } @container style(--x) or (width > 1px) { }",
+     u"@container a style(--x: y) and scroll-state(stuck: top) { } @container "
+     u"a not style(--x) { } @container style(--x) or (width > 1px) { }"},
+    {u"@container nope(x) { } @container (a b c) { } @container foo(a { b }) { "
+     u"} @container (width > 1px) x { } @container (width > 1px)) { } c { }",
+     u"@container nope(x) { } @container (a b c) { } @container foo(a { b }) { "
+     u"} c { }"},
+    {u"@container (width > 1px) and nope(x) { } @container (width > 1px) and "
+     u"[x] { } @container a, { } @container ,a { } @container a,, b { } c { }",
+     u"@container (width > 1px) and nope(x) { } c { }"},
+    {u"@container initial { } @container and { } @container or { } @container "
+     u"not { } @container auto { } @container default { } c { }",
+     u"@container auto { } c { }"},
+    {u"@container a (width > 1px); b { } @container; c { }", u"b { } c { }"},
+    {u"@container (width > 1px) { float: left; a { } @container b { c { } } "
+     u"@font-face { font-family: a } @layer d; }",
+     u"@container (width > 1px) { @container b { c { } } @font-face { "
+     u"font-family: a; } @layer d; }"},
+    {u"a { @container (width > 1px) { float: left; b { } @scope (c) { d { } } "
+     u"} @container none { clear: both } }",
+     u"a { @container (width > 1px) { { float: left; } & b { } @scope (& c) { "
+     u"d { } } } }"},
+    {u"@container (width > 1px) and (height > 1px) or (width) { } @container "
+     u"not (width) and (height) { } @container (not (width)) { } c { }",
+     u"@container (not (width)) { } c { }"},
+    {u"@container ( width  >=  10px ) { } @container (10px  =  width) { } "
+     u"@container (width = 10px = height) { } @container (1px > width < 2px) { "
+     u"} c { }",
+     u"@container (width >= 10px) { } @container (10px = width) { } @container "
+     u"(width = 10px = height) { } @container (1px > width < 2px) { } c { }"},
+    {u"@container style(--x: {a}) { } @container style(--x: [;]) { } "
+     u"@container style(--x: a;) { } @container style(--x: ;) { } c { }",
+     u"@container style(--x: {a}) { } @container style(--x: [;]) { } "
+     u"@container style(--x: a;) { } @container style(--x: ;) { } c { }"},
+    {u"@scope { } @scope (a) { } @scope (a) to (b) { } @scope to (b) { } "
+     u"@scope (> a) { } @scope a { } @scope (a) to (> b) { } @scope (&) { }",
+     u"@scope { } @scope (a) { } @scope (a) to (b) { } @scope to (b) { } "
+     u"@scope (a) to (> b) { } @scope (&) { }"},
+    {u"@scope () { } @scope (a) to { } @scope (a) to () { } @scope (a, b:nope) "
+     u"{ } @scope (a:nope) { } @scope ( a , b ) to ( c d ) { } @scope (:scope "
+     u"> a) { } e { }",
+     u"@scope (a, b) to (c d) { } @scope (:scope > a) { } e { }"},
+    {u"@scope (a) { float: left; b { } :scope { } & c { } > d { } clear: both "
+     u"}",
+     u"@scope (a) { { float: left; } b { } :scope { } & c { } > d { } { clear: "
+     u"both; } }"},
+    {u"@scope (a) { @scope (b) { c { } float: left } @media print { float: "
+     u"left; d { } } @font-face { font-family: a } @layer x; @import \"y\"; }",
+     u"@scope (a) { @scope (b) { c { } { float: left; } } @media print { } "
+     u"@font-face { font-family: a; } @layer x; }"},
+    {u"a { @scope { float: left; b { } @font-face { font-family: a } } @scope "
+     u"(& > c) to (& d) { e { } } }",
+     u"a { @scope { { float: left; } b { } } @scope (& > c) to (& d) { e { } } "
+     u"}"},
+    {u"@scope (a::before) { } @scope (a) to (b::after) { } @scope (a) x (b) { "
+     u"} @scope (a) TO (b) { } @scope(a) { } @scope (a)to(b) { } c { }",
+     u"@scope (a) to (b) { } @scope (a) { } c { }"},
+    {u"@scope (a); b { } @scope; c { } @scope (a) to (b) to (c) { } d { }",
+     u"b { } c { } d { }"},
+    {u"@scope (a) { & { } && { } & & { } :scope b { } + c { } }",
+     u"@scope (a) { & { } && { } & & { } :scope b { } + c { } }"},
+    {u"@function --a() { } @function --a(--b) { } @function --a(--b <length>: "
+     u"1px, --c) returns <color> { } @function a() { } @function --a { } "
+     u"@function --a(b) { } @function --a(--b, --b) { }",
+     u"@function --a() { } @function --a(--b) { } @function --a(--b <length>: "
+     u"1px, --c) returns <color> { } @function a() { } @function --a(--b, --b) "
+     u"{ }"},
+    {u"@function --a ( ) { } @function --a( --b , --c ) { } @function "
+     u"--a(--b,) { } @function --a(, --b) { } @function --a() x { } @function "
+     u"--a() returns { } @function --a() returns <nope> { } @function --a() "
+     u"returns \"a\" { } c { }",
+     u"@function --a(--b, --c) { } c { }"},
+    {u"@function --a(--b: 1) { } @function --a(--b : a b) { } @function "
+     u"--a(--b:) { } @function --a(--b: {a,b}) { } @function --a(--b: {a} c) { "
+     u"} @function --a(--b: a, --c: d) { } @function --a(--b: !x) { } "
+     u"@function --a(--b: a;) { } c { }",
+     u"@function --a(--b: 1) { } @function --a(--b: a b) { } @function "
+     u"--a(--b: ) { } @function --a(--b: {a,b}) { } @function --a(--b: {a} c) "
+     u"{ } @function --a(--b: a, --c: d) { } c { }"},
+    {u"@function --a(--b <length>) { } @function --a(--b <length>+) { } "
+     u"@function --a(--b <length>#: 1px, 2px) { } @function --a(--b "
+     u"type(<length> | a)) { } @function --a(--b type(*)) { } @function "
+     u"--a(--b type(\"<length>\")) { } @function --a(--b a) { } @function "
+     u"--a(--b *) { } @function --a(--b type()) { } @function --a(--b type(a)) "
+     u"{ } c { }",
+     u"@function --a(--b <length>) { } @function --a(--b <length>+) { } "
+     u"@function --a(--b type(<length> | a)) { } @function --a(--b) { } "
+     u"@function --a(--b a) { } @function --a(--b a) { } c { }"},
+    {u"@function --a(--b <length>: red) { } @function --a(--b <length>: "
+     u"var(--c)) { } @function --a(--b <length>: 1em) { } @function --a(--b "
+     u"<color>: RED) { } @function --a(--b <length>: initial) { } @function "
+     u"--a(--b: initial) { }",
+     u"@function --a(--b <length>: var(--c)) { } @function --a(--b <length>: "
+     u"1em) { } @function --a(--b <color>: RED) { } @function --a(--b: "
+     u"initial) { }"},
+    {u"@function --a() returns <length> { result: 1px } @function --a() "
+     u"returns type(<length> | auto) { result: auto } @function --a() returns "
+     u"type(*) { } @function --a() returns <length>+ { } @function --a() "
+     u"returns type(<length>+) { } @function --a() returns * { }",
+     u"@function --a() returns <length> { { result: 1px; } } @function --a() "
+     u"returns type(<length> | auto) { { result: auto; } } @function --a() { } "
+     u"@function --a() returns <length>+ { } @function --a() returns <length>+ "
+     u"{ }"},
+    {u"@function --a() { result: 1px; --b: 2; float: left; RESULT: 3; --c: } ",
+     u"@function --a() { { --b: 2; result: 3; --c: ; } }"},
+    {u"@function --a() { result: a!important; --b: c !important; result: ; } "
+     u"@function --a() { result: {a} b; --b: {a} b; result: [;] } @function "
+     u"--a() { result: inherit; --b: initial }",
+     u"@function --a() { { result: ; } } @function --a() { { --b: {a} b; "
+     u"result: [;]; } } @function --a() { { result: inherit; --b: initial; } "
+     u"}"},
+    {u"@function --a() { @media print { result: 1 } @supports (float: left) { "
+     u"--b: c } @container (width > 1px) { result: 2 } @layer { result: 3 } "
+     u"@starting-style { result: 4 } b { } result: 5; @media print { @media "
+     u"screen { result: 6 } } }",
+     u"@function --a() { @media print { { result: 1; } } @supports (float: "
+     u"left) { { --b: c; } } @container (width > 1px) { { result: 2; } } "
+     u"@media print { @media screen { { result: 6; } } } }"},
+    {u"@function --a() { result: 1; @media print { } --b: 2; @nope { } result: "
+     u"3; @scope { result: 4 } @function --d() { } result: 5 }",
+     u"@function --a() { { result: 1; } @media print { } { --b: 2; result: 5; "
+     u"} }"},
+    {u"@function --A\\ b(--C\\,d) { result: x } @function --a() ; c { } "
+     u"@function; d { } @function --a(--b; e { }",
+     u"@function --A\\ b(--C\\,d) { { result: x; } } c { } d { }"},
+    {u"@media print { @function --a() { result: 1 } } @layer x { @function "
+     u"--a() { } } a { @function --a() { } float: left } @scope { @function "
+     u"--b() { } }",
+     u"@media print { @function --a() { { result: 1; } } } @layer x { "
+     u"@function --a() { } } a { float: left; } @scope { @function --b() { } "
+     u"}"},
+    {u"@function foo() { } @function foo () { } @function -a() { } @function "
+     u"--() { } @function \"a\"() { } @function --a[] { } c { }",
+     u"@function foo() { } @function -a() { } @function --() { } c { }"},
+    {u"@counter-style a { } @counter-style none { } @counter-style decimal { } "
+     u"@counter-style disc { } @counter-style Circle { } @counter-style a b { "
+     u"} @counter-style \"a\" { }",
+     u"@counter-style a { }"},
+    {u"@counter-style initial { } @counter-style default { } @counter-style -a "
+     u"{ } @counter-style --a { } @counter-style square { } @counter-style "
+     u"disclosure-open { } @counter-style Disclosure-Closed { } @counter-style "
+     u"lower-roman { } @counter-style A\\ b { } @counter-style; b { } "
+     u"@counter-style { } c { }",
+     u"@counter-style -a { } @counter-style --a { } @counter-style lower-roman "
+     u"{ } @counter-style A\\ b { } b { } c { }"},
+    {u"@counter-style a { system: cyclic; symbols: a \"b\" c; suffix: \" \" }",
+     u"@counter-style a { system: cyclic; symbols: a \"b\" c; suffix: \" \"; "
+     u"}"},
+    {u"@counter-style a { system: fixed } @counter-style a { system: fixed 3 } "
+     u"@counter-style a { system: fixed -3 } @counter-style a { system: fixed "
+     u"1.5 } @counter-style a { system: fixed x } @counter-style a { system: "
+     u"extends decimal } @counter-style a { system: extends Decimal } "
+     u"@counter-style a { system: extends } @counter-style a { system: extends "
+     u"none } @counter-style a { system: extends b c }",
+     u"@counter-style a { system: fixed 1; } @counter-style a { system: fixed "
+     u"3; } @counter-style a { system: fixed -3; } @counter-style a { } "
+     u"@counter-style a { } @counter-style a { system: extends decimal; } "
+     u"@counter-style a { system: extends decimal; } @counter-style a { } "
+     u"@counter-style a { } @counter-style a { }"},
+    {u"@counter-style a { system: numeric; system: alphabetic } @counter-style "
+     u"a { system: SYMBOLIC } @counter-style a { system: additive; "
+     u"additive-symbols: 5 a, 1 \"b\" } @counter-style a { system: "
+     u"-internal-hebrew } @counter-style a { system: cyclic numeric } "
+     u"@counter-style a { system: initial } @counter-style a { system: "
+     u"var(--a) }",
+     u"@counter-style a { system: alphabetic; } @counter-style a { system: "
+     u"symbolic; } @counter-style a { system: additive; additive-symbols: 5 a, "
+     u"1 \"b\"; } @counter-style a { } @counter-style a { } @counter-style a { "
+     u"} @counter-style a { }"},
+    {u"@counter-style a { negative: \"-\" } @counter-style a { negative: \"(\" "
+     u"\")\" } @counter-style a { negative: a b c } @counter-style a { "
+     u"negative: - } @counter-style a { negative: url(a) } @counter-style a { "
+     u"prefix: a } @counter-style a { prefix: a b } @counter-style a { suffix: "
+     u"\"\" } @counter-style a { suffix: inherit }",
+     u"@counter-style a { negative: \"-\"; } @counter-style a { negative: "
+     u"\"(\" \")\"; } @counter-style a { } @counter-style a { } @counter-style "
+     u"a { } @counter-style a { prefix: a; } @counter-style a { } "
+     u"@counter-style a { suffix: \"\"; } @counter-style a { }"},
+    {u"@counter-style a { range: auto } @counter-style a { range: 1 2 } "
+     u"@counter-style a { range: infinite infinite } @counter-style a { range: "
+     u"1 infinite, infinite -3 } @counter-style a { range: 2 1 } "
+     u"@counter-style a { range: 1 1 } @counter-style a { range: 1 } "
+     u"@counter-style a { range: 1 2, } @counter-style a { range: calc(1 + 1) "
+     u"3 } @counter-style a { range: calc(5) 3 } @counter-style a { range: 1 "
+     u"2, auto }",
+     u"@counter-style a { range: auto; } @counter-style a { range: 1 2; } "
+     u"@counter-style a { range: infinite infinite; } @counter-style a { "
+     u"range: 1 infinite, infinite -3; } @counter-style a { } @counter-style a "
+     u"{ range: 1 1; } @counter-style a { } @counter-style a { } "
+     u"@counter-style a { range: calc(2) 3; } @counter-style a { } "
+     u"@counter-style a { }"},
+    {u"@counter-style a { range: 1.0 2 } @counter-style a { range: 99999999999 "
+     u"infinite } @counter-style a { range: 99999999999 99999999998 } "
+     u"@counter-style a { range: calc(1.5) calc(1.6) } @counter-style a { "
+     u"range: calc(1.6) calc(1.5) } @counter-style a { range: calc(2.4) "
+     u"calc(1.6) } @counter-style a { range: calc(2.6) calc(2.4) }",
+     u"@counter-style a { } @counter-style a { range: 2147483647 infinite; } "
+     u"@counter-style a { range: 2147483647 2147483647; } @counter-style a { "
+     u"range: calc(1.5) calc(1.6); } @counter-style a { range: calc(1.6) "
+     u"calc(1.5); } @counter-style a { range: calc(2.4) calc(1.6); } "
+     u"@counter-style a { }"},
+    {u"@counter-style a { pad: 3 \"0\" } @counter-style a { pad: \"0\" 3 } "
+     u"@counter-style a { pad: 3 } @counter-style a { pad: \"0\" } "
+     u"@counter-style a { pad: -1 a } @counter-style a { pad: 1 2 } "
+     u"@counter-style a { pad: a 1 b } @counter-style a { pad: calc(-1) a }",
+     u"@counter-style a { pad: 3 \"0\"; } @counter-style a { pad: 3 \"0\"; } "
+     u"@counter-style a { } @counter-style a { } @counter-style a { } "
+     u"@counter-style a { } @counter-style a { } @counter-style a { pad: "
+     u"calc(-1) a; }"},
+    {u"@counter-style a { fallback: b } @counter-style a { fallback: none } "
+     u"@counter-style a { fallback: DECIMAL } @counter-style a { fallback: "
+     u"\"a\" } @counter-style a { fallback: a b } @counter-style a { speak-as: "
+     u"auto } @counter-style a { speak-as: spell-out } @counter-style a { "
+     u"speak-as: WORDS } @counter-style a { speak-as: b } @counter-style a { "
+     u"speak-as: none }",
+     u"@counter-style a { fallback: b; } @counter-style a { } @counter-style a "
+     u"{ fallback: decimal; } @counter-style a { } @counter-style a { } "
+     u"@counter-style a { speak-as: auto; } @counter-style a { speak-as: "
+     u"spell-out; } @counter-style a { speak-as: words; } @counter-style a { "
+     u"speak-as: b; } @counter-style a { }"},
+    {u"@counter-style a { symbols: a } @counter-style a { symbols: } "
+     u"@counter-style a { symbols: a, b } @counter-style a { symbols: a 1 } "
+     u"@counter-style a { symbols: \"a\"b\"c\" } @counter-style a { symbols: "
+     u"\\31 b } @counter-style a { symbols: url(a) } @counter-style a { "
+     u"symbols: default } @counter-style a { symbols: a inherit }",
+     u"@counter-style a { symbols: a; } @counter-style a { } @counter-style a "
+     u"{ } @counter-style a { } @counter-style a { symbols: \"a\" b \"c\"; } "
+     u"@counter-style a { symbols: \\31 b; } @counter-style a { } "
+     u"@counter-style a { } @counter-style a { }"},
+    {u"@counter-style a { additive-symbols: 3 a, 2 b, 1 c } @counter-style a { "
+     u"additive-symbols: a 3 , \"b\" 2 } @counter-style a { additive-symbols: "
+     u"1 a, 2 b } @counter-style a { additive-symbols: 1 a, 1 b } "
+     u"@counter-style a { additive-symbols: -1 a } @counter-style a { "
+     u"additive-symbols: 3 a 2 b } @counter-style a { additive-symbols: 3 a, } "
+     u"@counter-style a { additive-symbols: 0 a } @counter-style a { "
+     u"additive-symbols: calc(1.6) a, calc(1.5) b } @counter-style a { "
+     u"additive-symbols: calc(2.4) a, calc(1.6) b }",
+     u"@counter-style a { additive-symbols: 3 a, 2 b, 1 c; } @counter-style a "
+     u"{ additive-symbols: 3 a, 2 \"b\"; } @counter-style a { } @counter-style "
+     u"a { } @counter-style a { } @counter-style a { } @counter-style a { } "
+     u"@counter-style a { additive-symbols: 0 a; } @counter-style a { } "
+     u"@counter-style a { }"},
+    {u"@counter-style a { float: left; nope: x; --y: z; symbols: a !important; "
+     u"suffix: b; b { } @media print { } prefix: c }",
+     u"@counter-style a { suffix: b; }"},
+    {u"@counter-style a { speak-as: auto; fallback: b; range: auto; pad: 1 a; "
+     u"suffix: s; prefix: p; negative: n; additive-symbols: 1 a; symbols: s; "
+     u"system: cyclic }",
+     u"@counter-style a { system: cyclic; symbols: s; additive-symbols: 1 a; "
+     u"negative: n; prefix: p; suffix: s; pad: 1 a; range: auto; fallback: b; "
+     u"speak-as: auto; }"},
+    {u"@media print { @counter-style a { symbols: b } } a { @counter-style b { "
+     u"symbols: c } float: left } @scope { @counter-style a { } }",
+     u"@media print { @counter-style a { symbols: b; } } a { float: left; } "
+     u"@scope { @counter-style a { } }"},
+    {u"@font-feature-values a { } @font-feature-values a, b c { } "
+     u"@font-feature-values serif { } @font-feature-values \"a\" { } "
+     u"@font-feature-values { }",
+     u"@font-feature-values a { } @font-feature-values a, \"b c\" { } "
+     u"@font-feature-values a { }"},
+    {u"@font-feature-values a, serif { } @font-feature-values \"serif\" { } "
+     u"@font-feature-values a, { } @font-feature-values a \"b\" { } "
+     u"@font-feature-values A B, 'c d' { } @font-feature-values inherit { } "
+     u"@font-feature-values default { } @font-feature-values a 1 { } "
+     u"@font-feature-values a; b { } @font-feature-values system-ui { } c { }",
+     u"@font-feature-values \"serif\" { } @font-feature-values \"A B\", \"c "
+     u"d\" { } b { } c { }"},
+    {u"@font-feature-values a { @styleset { x: 1 } } @font-feature-values a { "
+     u"@styleset { x: 1 2 3; y: 4 } @swash { z: 5 } @annotation { w: 6 } "
+     u"@ornaments { v: 7 } @stylistic { u: 8 } @character-variant { t: 9 10 } "
+     u"}",
+     u"@font-feature-values a { @styleset { x: 1; } } @font-feature-values a { "
+     u"@annotation { w: 6; } @ornaments { v: 7; } @stylistic { u: 8; } @swash "
+     u"{ z: 5; } @character-variant { t: 9 10; } @styleset { x: 1 2 3; y: 4; } "
+     u"}"},
+    {u"@font-feature-values a { @swash { x: 1 2 } } @font-feature-values a { "
+     u"@character-variant { x: 1 2 3 } } @font-feature-values a { @annotation "
+     u"{ x: } } @font-feature-values a { @stylistic { x } } "
+     u"@font-feature-values a { @ornaments { x: a } } @font-feature-values a { "
+     u"@ornaments { x: 1 a } }",
+     u"@font-feature-values a { } @font-feature-values a { } "
+     u"@font-feature-values a { } @font-feature-values a { } "
+     u"@font-feature-values a { } @font-feature-values a { }"},
+    {u"@font-feature-values a { @styleset { x: -1 } } @font-feature-values a { "
+     u"@styleset { x: 1.5 } } @font-feature-values a { @styleset { x: "
+     u"calc(1.5) } } @font-feature-values a { @styleset { x: calc(1 + 1) 3 } } "
+     u"@font-feature-values a { @styleset { x: 0 } } @font-feature-values a { "
+     u"@styleset { x: 99999999999 } }",
+     u"@font-feature-values a { } @font-feature-values a { } "
+     u"@font-feature-values a { @styleset { x: 2; } } @font-feature-values a { "
+     u"@styleset { x: 2 3; } } @font-feature-values a { @styleset { x: 0; } } "
+     u"@font-feature-values a { @styleset { x: 2147483647; } }"},
+    {u"@font-feature-values a { @styleset { x: 1;; y: 2 } } "
+     u"@font-feature-values a { @styleset { x: 1;;; y: 2 } } "
+     u"@font-feature-values a { @styleset { ; x: 1 } } @font-feature-values a "
+     u"{ @styleset { x: 1 y: 2; z: 3 } } @font-feature-values a { @styleset { "
+     u"x: 1, 2; z: 3 } }",
+     u"@font-feature-values a { @styleset { x: 1; y: 2; } } "
+     u"@font-feature-values a { } @font-feature-values a { } "
+     u"@font-feature-values a { } @font-feature-values a { }"},
+    {u"@font-feature-values a { @styleset; @swash { x: 1 } @ornaments { y: 2 } "
+     u"} @font-feature-values a { @styleset x { y: 1 } @swash { z: 1 } } "
+     u"@font-feature-values a { @nope { x: 1 } @swash { y: 1 } } "
+     u"@font-feature-values a { font-display: swap; @swash { x: 1 } } "
+     u"@font-feature-values a { b { } @swash { x: 1 } }",
+     u"@font-feature-values a { @ornaments { y: 2; } } @font-feature-values a "
+     u"{ @swash { z: 1; } } @font-feature-values a { @swash { y: 1; } } "
+     u"@font-feature-values a { } @font-feature-values a { @swash { x: 1; } }"},
+    {u"@font-feature-values a { @swash { x: 1 } @swash { x: 2 } } "
+     u"@font-feature-values a { @swash { x: 1; x: 2 } } @font-feature-values a "
+     u"{ @SWASH { X: 1 } } @font-feature-values a { @swash { \"x\": 1; y: 2 } "
+     u"} @font-feature-values a { @swash { x\\ y: 1 } } @font-feature-values a "
+     u"{ @swash { initial: 1 } }",
+     u"@font-feature-values a { @swash { x: 2; } } @font-feature-values a { "
+     u"@swash { x: 2; } } @font-feature-values a { @swash { X: 1; } } "
+     u"@font-feature-values a { } @font-feature-values a { @swash { x\\ y: 1; "
+     u"} } @font-feature-values a { @swash { initial: 1; } }"},
+    {u"@font-feature-values a { @swash { x: 1 !important; y: 2 } } "
+     u"@font-feature-values a { @swash { @media print { } y: 2 } } "
+     u"@font-feature-values a { @swash { x : 1 } } @font-feature-values a { "
+     u"@swash { x: 1 } ; @ornaments { y: 1 } } @font-feature-values a { @swash "
+     u"{ x: {1}; y: 2 } }",
+     u"@font-feature-values a { } @font-feature-values a { } "
+     u"@font-feature-values a { @swash { x: 1; } } @font-feature-values a { "
+     u"@swash { x: 1; } } @font-feature-values a { }"},
+    {u"@media print { @font-feature-values a { @swash { x: 1 } } } a { "
+     u"@font-feature-values b { } float: left } @scope { @font-feature-values "
+     u"a { } } @swash { x: 1 } b { }",
+     u"@media print { @font-feature-values a { @swash { x: 1; } } } a { float: "
+     u"left; } @scope { @font-feature-values a { } } b { }"},
+    {u"@font-palette-values --a { } @font-palette-values a { } "
+     u"@font-palette-values -- { } @font-palette-values --a b { }",
+     u"@font-palette-values --a { } @font-palette-values -- { }"},
+    {u"@font-palette-values --a { font-family: a b, \"c\" } "
+     u"@font-palette-values --a { font-family: serif } @font-palette-values "
+     u"--a { font-family: a, serif } @font-palette-values --a { font-family: "
+     u"\"serif\" } @font-palette-values --a { font-family: a, } "
+     u"@font-palette-values --a { font-family: inherit } @font-palette-values "
+     u"--a { font-family: a 1 }",
+     u"@font-palette-values --a { font-family: \"a b\", c; } "
+     u"@font-palette-values --a { } @font-palette-values --a { } "
+     u"@font-palette-values --a { font-family: \"serif\"; } "
+     u"@font-palette-values --a { } @font-palette-values --a { } "
+     u"@font-palette-values --a { }"},
+    {u"@font-palette-values --a { base-palette: light } @font-palette-values "
+     u"--a { base-palette: DARK } @font-palette-values --a { base-palette: 3 } "
+     u"@font-palette-values --a { base-palette: -3 } @font-palette-values --a "
+     u"{ base-palette: 1.5 } @font-palette-values --a { base-palette: calc(1 + "
+     u"1) } @font-palette-values --a { base-palette: calc(-1) } "
+     u"@font-palette-values --a { base-palette: normal } @font-palette-values "
+     u"--a { base-palette: 1 2 }",
+     u"@font-palette-values --a { base-palette: light; } @font-palette-values "
+     u"--a { base-palette: dark; } @font-palette-values --a { base-palette: 3; "
+     u"} @font-palette-values --a { } @font-palette-values --a { } "
+     u"@font-palette-values --a { base-palette: calc(2); } "
+     u"@font-palette-values --a { base-palette: calc(-1); } "
+     u"@font-palette-values --a { } @font-palette-values --a { }"},
+    {u"@font-palette-values --a { override-colors: 0 red } "
+     u"@font-palette-values --a { override-colors: 0 red, 1 #00f, 2 rgb(1 2 3 "
+     u"/ 0.5) } @font-palette-values --a { override-colors: red } "
+     u"@font-palette-values --a { override-colors: 0 } @font-palette-values "
+     u"--a { override-colors: 0 red, } @font-palette-values --a { "
+     u"override-colors: 0 red 1 blue } @font-palette-values --a { "
+     u"override-colors: -1 red } @font-palette-values --a { override-colors: 1 "
+     u"red, 1 blue }",
+     u"@font-palette-values --a { override-colors: 0 red; } "
+     u"@font-palette-values --a { override-colors: 0 red, 1 rgb(0, 0, 255), 2 "
+     u"rgba(1, 2, 3, 0.5); } @font-palette-values --a { } @font-palette-values "
+     u"--a { } @font-palette-values --a { } @font-palette-values --a { } "
+     u"@font-palette-values --a { } @font-palette-values --a { "
+     u"override-colors: 1 red, 1 blue; }"},
+    {u"@font-palette-values --a { override-colors: 0 currentcolor } "
+     u"@font-palette-values --a { override-colors: 0 canvas } "
+     u"@font-palette-values --a { override-colors: 0 activeborder } "
+     u"@font-palette-values --a { override-colors: 0 transparent } "
+     u"@font-palette-values --a { override-colors: 0 light-dark(red, blue) } "
+     u"@font-palette-values --a { override-colors: 0 -webkit-link } "
+     u"@font-palette-values --a { override-colors: 0 accentcolor }",
+     u"@font-palette-values --a { } @font-palette-values --a { } "
+     u"@font-palette-values --a { } @font-palette-values --a { "
+     u"override-colors: 0 transparent; } @font-palette-values --a { } "
+     u"@font-palette-values --a { override-colors: 0 -webkit-link; } "
+     u"@font-palette-values --a { }"},
+    {u"@font-palette-values --a { override-colors: 0 color-mix(in srgb, red, "
+     u"blue) } @font-palette-values --a { override-colors: 0 color-mix(in "
+     u"srgb, red, currentcolor) } @font-palette-values --a { override-colors: "
+     u"0 color-mix(in srgb, canvas, red) } @font-palette-values --a { "
+     u"override-colors: 0 rgb(from red r g b) } @font-palette-values --a { "
+     u"override-colors: 0 rgb(from currentcolor r g b) } @font-palette-values "
+     u"--a { override-colors: 0 color(display-p3 1 0 0) } @font-palette-values "
+     u"--a { override-colors: 0 contrast-color(red) } @font-palette-values --a "
+     u"{ override-colors: 0 contrast-color(canvas) }",
+     u"@font-palette-values --a { override-colors: 0 color-mix(in srgb, red, "
+     u"blue); } @font-palette-values --a { } @font-palette-values --a { } "
+     u"@font-palette-values --a { override-colors: 0 rgb(from red r g b); } "
+     u"@font-palette-values --a { } @font-palette-values --a { "
+     u"override-colors: 0 color(display-p3 1 0 0); } @font-palette-values --a "
+     u"{ override-colors: 0 contrast-color(red); } @font-palette-values --a { "
+     u"}"},
+    {u"@font-palette-values --a { override-colors: 0 rgb(calc(1 * sign(1em)) 0 "
+     u"0) } @font-palette-values --a { override-colors: 0 rgb(1 2 3 / calc(0.1 "
+     u"* sign(1em - 1px))) } @font-palette-values --a { override-colors: 0 "
+     u"rgb(calc(1 + 1) 0 0) } @font-palette-values --a { override-colors: "
+     u"calc(1 + 1) red } @font-palette-values --a { override-colors: 0 "
+     u"hsl(calc(1deg * sign(1vw)) 50% 50%) } @font-palette-values --a { "
+     u"override-colors: 0 var(--x) }",
+     u"@font-palette-values --a { override-colors: 0 rgb(sign(1em) 0 0); } "
+     u"@font-palette-values --a { override-colors: 0 rgb(1 2 3 / calc(0.1 * "
+     u"sign(1em - 1px))); } @font-palette-values --a { override-colors: 0 "
+     u"rgb(2, 0, 0); } @font-palette-values --a { override-colors: calc(2) "
+     u"red; } @font-palette-values --a { override-colors: 0 hsl(calc(1deg * "
+     u"sign(1vw)) 50 50); } @font-palette-values --a { }"},
+    {u"@font-palette-values --a { override-colors: 0 red; base-palette: 1; "
+     u"font-family: b; float: left; --x: y; base-palette: light !important } "
+     u"@media print { @font-palette-values --a { base-palette: 1 } } a { "
+     u"@font-palette-values --b { } float: left }",
+     u"@font-palette-values --a { font-family: b; base-palette: 1; "
+     u"override-colors: 0 red; } @media print { @font-palette-values --a { "
+     u"base-palette: 1; } } a { float: left; }"},
+    {u"@position-try --a { } @position-try a { } @position-try --a b { }",
+     u"@position-try --a { }"},
+    {u"@position-try --a { margin-left: 1px; width: 2px; float: left; --x: y; "
+     u"inset: 3px } @position-try --a { height: 1px !important; min-width: 2px "
+     u"} @position-try --a { b { } @media print { } top: 1px } @position-try "
+     u"-- { } @position-try -internal-a { } @position-try; c { }",
+     u"@position-try --a { margin-left: 1px; width: 2px; top: 3px; right: 3px; "
+     u"bottom: 3px; left: 3px; } @position-try --a { min-width: 2px; } "
+     u"@position-try --a { } @position-try -- { } c { }"},
+    {u"@position-try --a { margin: 1px 2px; left: nope; right: inherit; "
+     u"bottom: var(--a) } @media print { @position-try --A\\ b { top: 1px } } "
+     u"a { @position-try --b { } float: left } @scope { @position-try --c { } "
+     u"}",
+     u"@position-try --a { margin-top: 1px; margin-right: 2px; margin-bottom: "
+     u"1px; margin-left: 2px; right: inherit; bottom: var(--a); } @media print "
+     u"{ @position-try --A\\ b { top: 1px; } } a { float: left; } @scope { "
+     u"@position-try --c { } }"},
+    {u"@view-transition { } @view-transition a { } @view-transition { "
+     u"navigation: auto } @view-transition { navigation: NONE } "
+     u"@view-transition { navigation: nope } @view-transition { navigation: "
+     u"auto none } @view-transition { navigation: inherit }",
+     u"@view-transition { } @view-transition { navigation: auto; } "
+     u"@view-transition { navigation: none; } @view-transition { } "
+     u"@view-transition { } @view-transition { }"},
+    {u"@view-transition { types: a b } @view-transition { types: none } "
+     u"@view-transition { types: none a } @view-transition { types: a none } "
+     u"@view-transition { types: -ua-x } @view-transition { types: a -UA-x } "
+     u"@view-transition { types: } @view-transition { types: a, b } "
+     u"@view-transition { types: a a } @view-transition { types: initial } "
+     u"@view-transition { types: a default } @view-transition { types: \"a\" } "
+     u"@view-transition { types: auto }",
+     u"@view-transition { types: a b; } @view-transition { types: none; } "
+     u"@view-transition { } @view-transition { } @view-transition { } "
+     u"@view-transition { types: a -UA-x; } @view-transition { } "
+     u"@view-transition { } @view-transition { types: a a; } @view-transition "
+     u"{ } @view-transition { } @view-transition { } @view-transition { types: "
+     u"auto; }"},
+    {u"@view-transition { types: a; navigation: auto; float: left; --x: y } "
+     u"@view-transition { navigation: auto !important } @view-transition { b { "
+     u"} types: c } @media print { @view-transition { navigation: auto } } a { "
+     u"@view-transition { navigation: auto } float: left } @scope { "
+     u"@view-transition { } } @view-transition; b { }",
+     u"@view-transition { navigation: auto; types: a; } @view-transition { } "
+     u"@view-transition { } @media print { @view-transition { navigation: "
+     u"auto; } } a { @view-transition { navigation: auto; } { float: left; } } "
+     u"@scope { @view-transition { } } b { }"},
+    {u"a { width: if(style(--x): 1px; else: 2px); height: if(media(print): "
+     u"1px); margin-left: if(supports(float: left): 1px; else: 3px) }",
+     u"a { width: if(style(--x): 1px; else: 2px); height: if(media(print): "
+     u"1px); margin-left: if(supports(float: left): 1px; else: 3px); }"},
+    {u"a { --x: if(style(--a: b): c); --y: if(else: d); --z: if(); --w: if(a: "
+     u"b) } b { width: if(style(--x) and media(print): 1px); height: if(not "
+     u"style(--x): 1px;); top: if(style(--x): 1px;;); left: if(style(--x) 1px) "
+     u"}",
+     u"a { --x: if(style(--a: b): c); --y: if(else: d); } b { width: "
+     u"if(style(--x) and media(print): 1px); height: if(not style(--x): 1px;); "
+     u"}"},
+    // inherit() is off, and the block where it stands is still open when the
+    // next declaration is looked for.
+    {u"a { width: if(else: [inherit(--x)]; color: red); height: 1px }",
+     u"a { color: red; }"},
+    {u"a { width: if(else: inherit(--x); color: red); height: 1px }",
+     u"a { height: 1px; }"},
+    {u"a { width: if(style(--x): var(--y); style(--z: w): 3px; else:); height: "
+     u"calc(1px + if(style(--a): 1px; else: 2px)); top: if(style(--a > 1px): "
+     u"1px); left: if(nope(x): 1px; else: 2px); right: if((style(--a) or "
+     u"style(--b)) and media(width > 1px): 1px) }",
+     u"a { width: if(style(--x): var(--y); style(--z: w): 3px; else:); height: "
+     u"calc(1px + if(style(--a): 1px; else: 2px)); top: if(style(--a > 1px): "
+     u"1px); left: if(nope(x): 1px; else: 2px); right: if((style(--a) or "
+     u"style(--b)) and media(width > 1px): 1px); }"},
+    {u"@view-transition { } @view-transition a { }", u"@view-transition { }"},
+    {u"a { @supports (float: left) { float: left } @container (width > 1px) { "
+     u"float: left } @scope (b) { float: left } clear: both }",
+     u"a { @supports (float: left) { { float: left; } } @container (width > "
+     u"1px) { { float: left; } } @scope (& b) { { float: left; } } { clear: "
+     u"both; } }"},
 };
 
 TEST(StyleSheetRulesTest, RulesOfChrome) {
@@ -468,6 +1030,23 @@ TEST(StyleSheetRulesTest, RulesOfChrome) {
     EXPECT_EQ(
         std::u16string_view(test.rules),
         StyleSheetText(*ParseStyleSheet(test.sheet, MakeTestParserContext())));
+  }
+}
+
+// What only Chrome's own style sheets may hold.
+TEST(StyleSheetRulesTest, RulesOfUserAgentSheets) {
+  constexpr const char16_t* kRules[] = {
+      u"@counter-style hebrew { system: -internal-hebrew; }",
+      u"@counter-style decimal { system: numeric; }",
+      u"@position-try -internal-a { top: 1px; }",
+  };
+  for (const char16_t* rule : kRules) {
+    SCOPED_TRACE(rule);
+    EXPECT_EQ(rule,
+              StyleSheetText(*ParseStyleSheet(
+                  rule, MakeTestParserContext(CssParserMode::kUaSheetMode))));
+    EXPECT_NE(rule,
+              StyleSheetText(*ParseStyleSheet(rule, MakeTestParserContext())));
   }
 }
 
@@ -492,24 +1071,42 @@ TEST(StyleSheetRulesTest, StartsWithRule) {
 // of 8 MiB is full. So does the Page program, past 10,000. This test program
 // has 1 MiB on Windows, and a sanitizer's frames are larger, so 100 stand here
 // for what every build takes.
+constexpr int kDepth = 100;
+
+// Expects `open` and `close` around `middle`, kDepth times and in what is
+// between `start` and `end`, to be one rule, whose text has `middle_text` in
+// the middle instead if it is given.
+void ExpectNested(std::u16string_view start,
+                  std::u16string_view open,
+                  std::u16string_view middle,
+                  std::u16string_view close,
+                  std::u16string_view end,
+                  std::u16string_view middle_text = {}) {
+  std::u16string head(start);
+  std::u16string tail;
+  for (int i = 0; i < kDepth; ++i) {
+    head += open;
+    tail += close;
+  }
+  tail += end;
+  EXPECT_EQ(
+      base::StrCat({head, middle_text.empty() ? middle : middle_text, tail}),
+      StyleSheetText(*ParseStyleSheet(base::StrCat({head, middle, tail}),
+                                      MakeTestParserContext())));
+}
+
 TEST(StyleSheetRulesTest, DeeplyNestedRules) {
-  constexpr int kDepth = 100;
-  std::u16string sheet = u"a { ";
-  std::u16string rules = u"a { ";
-  for (int i = 1; i < kDepth; ++i) {
-    sheet += u"b { ";
-    rules += u"& b { ";
-  }
-  sheet += u"float: left; ";
-  rules += u"float: left; ";
-  for (int i = 1; i < kDepth; ++i) {
-    sheet += u"} ";
-    rules += u"} ";
-  }
-  sheet += u"}";
-  rules += u"}";
-  EXPECT_EQ(rules,
-            StyleSheetText(*ParseStyleSheet(sheet, MakeTestParserContext())));
+  ExpectNested(u"a { ", u"& b { ", u"float: left; ", u"} ", u"}");
+  ExpectNested(u"@scope { ", u"@scope { ", u"a { } ", u"} ", u"}");
+  ExpectNested(u"@function --a() { ", u"@media print { ", u"result: 1; ", u"} ",
+               u"}", u"{ result: 1; } ");
+}
+
+TEST(StyleSheetRulesTest, DeeplyNestedConditions) {
+  ExpectNested(u"@container ", u"(not ", u"(width)", u")", u" { }");
+  ExpectNested(u"@container style(", u"(not ", u"(--a)", u")", u") { }");
+  ExpectNested(u"a { --b: ", u"if(style(--a): ", u"1px", u")", u"; }");
+  ExpectNested(u"a { --b: ", u"if(style(--a: ", u"1px", u"): c)", u"; }");
 }
 
 }  // namespace

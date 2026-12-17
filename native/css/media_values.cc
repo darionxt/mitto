@@ -14,23 +14,23 @@ MediaValues::~MediaValues() = default;
 // A media query's lengths resolve against the root element's font, so the
 // root forms of the units equal the others.
 // Upstream: third_party/blink/renderer/core/css/media_values.cc
-CssLengthResolver MediaValues::LengthResolver() const {
-  CssLengthResolver resolver;
-  resolver.em = em_size;
-  resolver.rem = em_size;
-  resolver.ex = ex_size;
-  resolver.rex = ex_size;
-  resolver.ch = ch_size;
-  resolver.rch = ch_size;
-  resolver.ic = ic_size;
-  resolver.ric = ic_size;
-  resolver.cap = cap_size;
-  resolver.rcap = cap_size;
-  resolver.lh = line_height;
-  resolver.rlh = line_height;
-  resolver.viewport_width = viewport_width;
-  resolver.viewport_height = viewport_height;
-  return resolver;
+CssFixedLengthResolver::Sizes MediaValues::LengthSizes() const {
+  CssFixedLengthResolver::Sizes sizes;
+  sizes.em = em_size;
+  sizes.rem = em_size;
+  sizes.ex = ex_size;
+  sizes.rex = ex_size;
+  sizes.ch = ch_size;
+  sizes.rch = ch_size;
+  sizes.ic = ic_size;
+  sizes.ric = ic_size;
+  sizes.cap = cap_size;
+  sizes.rcap = cap_size;
+  sizes.lh = line_height;
+  sizes.rlh = line_height;
+  sizes.viewport_width = viewport_width;
+  sizes.viewport_height = viewport_height;
+  return sizes;
 }
 
 }  // namespace mitto

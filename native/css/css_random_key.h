@@ -34,6 +34,7 @@
 #ifndef MITTO_CSS_CSS_RANDOM_KEY_H_
 #define MITTO_CSS_CSS_RANDOM_KEY_H_
 
+#include <optional>
 #include <string>
 
 #include "base/memory/ref_counted.h"
@@ -42,6 +43,7 @@
 
 namespace mitto {
 
+class CssLengthResolver;
 class CssParserContext;
 class CssParserLocalContext;
 class CssTokenStream;
@@ -79,6 +81,11 @@ class CssRandomKey : public base::RefCounted<CssRandomKey> {
   bool IsElementScoped() const { return is_element_scoped_; }
 
   std::u16string CssText() const;
+
+  // The number from 0 up to 1 that the random() goes by: the author's, or the
+  // one that `resolver` has for the element. nullopt if neither is there, as
+  // without a resolver.
+  std::optional<double> BaseValue(const CssLengthResolver* resolver) const;
 
  private:
   friend class base::RefCounted<CssRandomKey>;
