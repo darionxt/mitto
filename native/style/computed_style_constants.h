@@ -147,6 +147,7 @@
 // Upstream: third_party/blink/public/common/css/page_orientation.h
 // Upstream: third_party/blink/public/common/css/page_size_type.h
 // Upstream: third_party/blink/public/mojom/scroll/scroll_enums.mojom
+// Upstream: cc/input/scroll_snap_data.h
 // Upstream: cc/input/touch_action.h
 
 #ifndef MITTO_STYLE_COMPUTED_STYLE_CONSTANTS_H_
@@ -155,6 +156,7 @@
 #include <stdint.h>
 
 #include "base/check.h"
+#include "mitto/css/wind_rule.h"
 #include "mitto/fonts/text_direction.h"
 
 namespace mitto {
@@ -167,6 +169,12 @@ template <typename Enum>
   requires kIsStyleFlags<Enum>
 constexpr Enum operator|(Enum a, Enum b) {
   return static_cast<Enum>(static_cast<unsigned>(a) | static_cast<unsigned>(b));
+}
+
+template <typename Enum>
+  requires kIsStyleFlags<Enum>
+constexpr Enum operator&(Enum a, Enum b) {
+  return static_cast<Enum>(static_cast<unsigned>(a) & static_cast<unsigned>(b));
 }
 
 template <typename Enum>
@@ -646,7 +654,6 @@ enum class BlendMode : uint8_t {
 
 enum LineCap : uint8_t { kButtCap, kRoundCap, kSquareCap };
 enum LineJoin : uint8_t { kMiterJoin, kRoundJoin, kBevelJoin };
-enum class WindRule : uint8_t { kNonZero, kEvenOdd };
 
 enum EPaintOrder : uint8_t {
   kPaintOrderNormal,
@@ -657,6 +664,72 @@ enum EPaintOrder : uint8_t {
   kPaintOrderMarkersFillStroke,
   kPaintOrderMarkersStrokeFill,
 };
+
+// Alignment, by https://drafts.csswg.org/css-align-3/. In both positions, every
+// value from kCenter on may have an overflow alignment.
+enum class ItemPosition : uint8_t {
+  kLegacy,
+  kAuto,
+  kNormal,
+  kStretch,
+  kBaseline,
+  kLastBaseline,
+  kAnchorCenter,
+  kCenter,
+  kStart,
+  kEnd,
+  kFlowStart,
+  kFlowEnd,
+  kSelfStart,
+  kSelfEnd,
+  kFlexStart,
+  kFlexEnd,
+  kLeft,
+  kRight,
+};
+
+enum class ContentPosition : uint8_t {
+  kNormal,
+  kBaseline,
+  kLastBaseline,
+  kCenter,
+  kStart,
+  kEnd,
+  kFlowStart,
+  kFlowEnd,
+  kFlexStart,
+  kFlexEnd,
+  kLeft,
+  kRight,
+};
+
+enum class ContentDistributionType : uint8_t {
+  kDefault,
+  kSpaceBetween,
+  kSpaceAround,
+  kSpaceEvenly,
+  kStretch,
+};
+
+enum class OverflowAlignment : uint8_t { kDefault, kUnsafe, kSafe };
+
+enum class FlexWrapMode : uint8_t { kNowrap, kWrap, kWrapReverse };
+
+// What a fallback of position-try-fallbacks does to the style that it changes.
+enum class TryTactic : uint8_t {
+  kNone,
+  kFlipBlock,
+  kFlipInline,
+  kFlipStart,
+  kFlipX,
+  kFlipY,
+};
+
+// Scrolling.
+enum class SnapAxis : uint8_t { kBoth, kX, kY, kBlock, kInline, kPair };
+enum class SnapStrictness : uint8_t { kProximity, kMandatory };
+enum class SnapAlignment : uint8_t { kNone, kStart, kEnd, kCenter };
+enum class TimelineAxis : uint8_t { kBlock, kInline, kX, kY };
 
 // The largest computed font size, in pixels.
 inline constexpr float kMaximumAllowedFontSize = 10000;

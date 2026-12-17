@@ -21,6 +21,10 @@
 // THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// Copyright 2017 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
 
 #include "mitto/style/style_builder_converter.h"
 
@@ -49,6 +53,7 @@
 #include "mitto/style/color_resolution.h"
 #include "mitto/style/font_size_functions.h"
 #include "mitto/style/length_functions.h"
+#include "mitto/style/registered_value.h"
 #include "mitto/style/system_fonts.h"
 
 namespace mitto::style_builder_converter {
@@ -66,6 +71,49 @@ CssValueId KeywordOf(const CssValue& value) {
 
 bool IsSystemFont(const CssValue& value) {
   return DynamicTo<CssPendingSystemFontValue>(&value);
+}
+
+scoped_refptr<const CssNumericLiteralValue> PercentageOf(double percentage) {
+  return CssNumericLiteralValue::Create(percentage, CssUnit::kPercentage);
+}
+
+// ConvertFontPalette() and then ConvertFontPaletteToCSSValue() of
+// ComputedStyleUtils.
+scoped_refptr<const CssValue> ComputedPalette(
+    const CssToLengthConversionData& resolver,
+    const CssValue& value) {
+  const auto* const mix = DynamicTo<CssPaletteMixValue>(&value);
+  if (!mix) {
+    return base::WrapRefCounted(&value);
+  }
+  scoped_refptr<const CssValue> start =
+      ComputedPalette(resolver, *mix->First().palette);
+  scoped_refptr<const CssValue> end =
+      ComputedPalette(resolver, *mix->Second().palette);
+  double start_percentage = 50;
+  double end_percentage = 50;
+  bool is_whole = true;
+  const CssPrimitiveValue* const first = mix->First().percentage.get();
+  const CssPrimitiveValue* const second = mix->Second().percentage.get();
+  if (first && second) {
+    start_percentage = ComputePercentage(*first, resolver);
+    end_percentage = ComputePercentage(*second, resolver);
+    is_whole = start_percentage + end_percentage >= 100;
+  } else if (first) {
+    start_percentage = ComputePercentage(*first, resolver);
+    end_percentage = 100 - start_percentage;
+  } else if (second) {
+    end_percentage = ComputePercentage(*second, resolver);
+    start_percentage = 100 - end_percentage;
+  }
+  if (is_whole && *start == *end) {
+    return start;
+  }
+  return base::MakeRefCounted<CssPaletteMixValue>(
+      CssPaletteMixValue::Part{std::move(start),
+                               PercentageOf(start_percentage)},
+      CssPaletteMixValue::Part{std::move(end), PercentageOf(end_percentage)},
+      mix->ColorInterpolationSpace(), mix->HueInterpolationMethod());
 }
 
 // The width of `thin`, `medium` or `thick` in CSS pixels.
@@ -88,27 +136,6 @@ std::optional<Length> ConvertLengthOrNone(StyleResolverState& state,
     return std::nullopt;
   }
   return ConvertLength(state, value);
-}
-
-ShadowData ConvertShadow(StyleResolverState& state,
-                         const CssShadowValue& shadow) {
-  const CssToLengthConversionData& conversion = state.LengthConversionData();
-  ShadowData result;
-  result.offset = {ComputeLength<float>(shadow.X(), conversion),
-                   ComputeLength<float>(shadow.Y(), conversion)};
-  if (shadow.Blur()) {
-    result.blur = ComputeLength<float>(*shadow.Blur(), conversion);
-  }
-  if (shadow.Spread()) {
-    result.spread = ComputeLength<float>(*shadow.Spread(), conversion);
-  }
-  if (shadow.Style() && shadow.Style()->value_id() == CssValueId::kInset) {
-    result.style = ShadowStyle::kInset;
-  }
-  if (shadow.ShadowColor()) {
-    result.color = ConvertStyleColor(state, *shadow.ShadowColor());
-  }
-  return result;
 }
 
 // What a font's MATH table says of the size of scripts, if it has the table.
@@ -232,6 +259,13 @@ std::vector<StyleFontDescription::Setting<T>> SettingsOf(
   return settings;
 }
 
+ColorContext ColorContextOf(StyleResolverState& state) {
+  return {.length_resolver = state.LengthConversionData(),
+          .text_link_colors = state.text_link_colors(),
+          .is_dark = state.builder().DarkColorScheme(),
+          .system_theme = state.system_theme()};
+}
+
 }  // namespace
 
 // Numbers.
@@ -344,6 +378,30 @@ Length ConvertLineHeight(StyleResolverState& state, const CssValue& value) {
       ConvertToCalculationValue(To<CssMathFunctionValue>(value), conversion));
   return Length::Fixed(TruncateToLayoutUnit(
       FloatValueForLength(calculated, TruncateToLayoutUnit(font_size))));
+}
+
+Length ConvertPositionLength(StyleResolverState& state, const CssValue& value) {
+  if (const auto* const pair = DynamicTo<CssValuePair>(&value)) {
+    const Length offset = ConvertLength(state, pair->Second());
+    const CssValueId side = KeywordOf(pair->First());
+    return side == CssValueId::kLeft || side == CssValueId::kTop
+               ? offset
+               : offset.SubtractFromOneHundredPercent();
+  }
+  switch (KeywordOf(value)) {
+    case CssValueId::kInvalid:
+      return ConvertLength(state, value);
+    case CssValueId::kLeft:
+    case CssValueId::kTop:
+      return Length::Percent(0);
+    case CssValueId::kCenter:
+      return Length::Percent(50);
+    case CssValueId::kRight:
+    case CssValueId::kBottom:
+      return Length::Percent(100);
+    default:
+      NOTREACHED();
+  }
 }
 
 Length ConvertQuirkyLength(StyleResolverState& state, const CssValue& value) {
@@ -498,14 +556,19 @@ LengthSize ConvertRadius(StyleResolverState& state, const CssValue& value) {
                     ConvertLength(state, pair.Second()));
 }
 
+// Registered custom properties, and the typed values of @function.
+
+scoped_refptr<const CssValue> ConvertRegisteredPropertyValue(
+    StyleResolverState& state,
+    const CssValue& value,
+    const CssParserContext* parser_context) {
+  return ComputeRegisteredValue(value, ColorContextOf(state), parser_context);
+}
+
 // Colors.
 
 StyleColor ConvertStyleColor(StyleResolverState& state, const CssValue& value) {
-  return ResolveColorValue(value,
-                           {.length_resolver = state.LengthConversionData(),
-                            .text_link_colors = state.text_link_colors(),
-                            .is_dark = state.builder().DarkColorScheme(),
-                            .system_theme = state.system_theme()});
+  return ResolveColorValue(value, ColorContextOf(state));
 }
 
 StyleAutoColor ConvertStyleAutoColor(StyleResolverState& state,
@@ -536,6 +599,27 @@ scoped_refptr<const StyleScrollbarColor> ConvertScrollbarColor(
   return base::MakeRefCounted<StyleScrollbarColor>(
       ConvertStyleColor(state, list.First()),
       ConvertStyleColor(state, list.Last()));
+}
+
+ShadowData ConvertShadow(StyleResolverState& state,
+                         const CssShadowValue& shadow) {
+  const CssToLengthConversionData& conversion = state.LengthConversionData();
+  ShadowData result;
+  result.offset = {ComputeLength<float>(shadow.X(), conversion),
+                   ComputeLength<float>(shadow.Y(), conversion)};
+  if (shadow.Blur()) {
+    result.blur = ComputeLength<float>(*shadow.Blur(), conversion);
+  }
+  if (shadow.Spread()) {
+    result.spread = ComputeLength<float>(*shadow.Spread(), conversion);
+  }
+  if (shadow.Style() && shadow.Style()->value_id() == CssValueId::kInset) {
+    result.style = ShadowStyle::kInset;
+  }
+  if (shadow.ShadowColor()) {
+    result.color = ConvertStyleColor(state, *shadow.ShadowColor());
+  }
+  return result;
 }
 
 scoped_refptr<const ShadowList> ConvertShadowList(StyleResolverState& state,
@@ -986,6 +1070,53 @@ StyleFontDescription::VariantPosition ConvertFontVariantPosition(
   }
 }
 
+StyleFontDescription::ComputedValue ConvertFontVariantAlternates(
+    StyleResolverState& state,
+    const CssValue& value) {
+  const auto* const list = DynamicTo<CssValueList>(&value);
+  // `normal` or a system font.
+  if (!list) {
+    return StyleFontDescription::ComputedValue();
+  }
+  // In the order that ComputedStyleUtils writes them, the last of each.
+  static constexpr auto kOrder = std::to_array<CssValueId>(
+      {CssValueId::kStylistic, CssValueId::kHistoricalForms, CssValueId::kSwash,
+       CssValueId::kOrnaments, CssValueId::kAnnotation, CssValueId::kStyleset,
+       CssValueId::kCharacterVariant});
+  std::array<scoped_refptr<const CssValue>, kOrder.size()> alternates;
+  for (const scoped_refptr<const CssValue>& item : *list) {
+    const auto* const alternate = DynamicTo<CssAlternateValue>(item.get());
+    const CssValueId name =
+        alternate ? alternate->Function() : KeywordOf(*item);
+    const auto place = std::ranges::find(kOrder, name);
+    CHECK(place != kOrder.end());
+    alternates[place - kOrder.begin()] = item;
+  }
+  CssValueList::Values ordered;
+  for (scoped_refptr<const CssValue>& alternate : alternates) {
+    if (alternate) {
+      ordered.push_back(std::move(alternate));
+    }
+  }
+  return StyleFontDescription::ComputedValue(base::MakeRefCounted<CssValueList>(
+      CssValueList::Separator::kSpace, std::move(ordered)));
+}
+
+StyleFontDescription::ComputedValue ConvertFontPalette(
+    StyleResolverState& state,
+    const CssValue& value) {
+  if (IsSystemFont(value) || KeywordOf(value) == CssValueId::kNormal) {
+    return StyleFontDescription::ComputedValue();
+  }
+  scoped_refptr<const CssValue> palette =
+      ComputedPalette(state.LengthConversionData(), value);
+  // Two that are normal mix to it.
+  if (KeywordOf(*palette) == CssValueId::kNormal) {
+    return StyleFontDescription::ComputedValue();
+  }
+  return StyleFontDescription::ComputedValue(std::move(palette));
+}
+
 std::vector<StyleFontDescription::Setting<float>> ConvertFontVariationSettings(
     StyleResolverState& state,
     const CssValue& value) {
@@ -1033,6 +1164,25 @@ FontSelectionValue ConvertFontWeight(StyleResolverState& state,
 }
 
 // Text.
+
+scoped_refptr<const CssValue> ConvertCounters(StyleResolverState& state,
+                                              const CssValue& value) {
+  const auto* const list = DynamicTo<CssValueList>(&value);
+  if (!list) {
+    return nullptr;
+  }
+  CssValueList::Values counters;
+  for (const scoped_refptr<const CssValue>& item : *list) {
+    const auto& counter = To<CssCounterValue>(*item);
+    counters.push_back(base::MakeRefCounted<CssCounterValue>(
+        base::WrapRefCounted(&counter.Identifier()),
+        CssNumericLiteralValue::Create(
+            ComputeInteger(counter.Value(), state.LengthConversionData()),
+            CssUnit::kInteger)));
+  }
+  return base::MakeRefCounted<CssValueList>(CssValueList::Separator::kSpace,
+                                            std::move(counters));
+}
 
 StyleHyphenateLimitChars ConvertHyphenateLimitChars(StyleResolverState& state,
                                                     const CssValue& value) {

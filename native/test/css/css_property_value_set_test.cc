@@ -3,11 +3,10 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
-// The tests of CssPropertyValueSet, which are Blink's of CSSPropertyValueSet
-// with declarations of properties whose values are parsed here already, and of
-// the order of a set's declarations, which Blink has none of. Left out: those
-// of how a shorthand is written and of RemoveEquivalentProperties(), which
-// editing alone calls.
+// The tests of CssPropertyValueSet, which are Blink's of CSSPropertyValueSet,
+// and of the order of a set's declarations, which Blink has none of. Left out:
+// those of how a shorthand is written, which style_property_serializer_test.cc
+// has, and of RemoveEquivalentProperties(), which editing alone calls.
 //
 // Upstream: third_party/blink/renderer/core/css/css_property_value_set_test.cc
 

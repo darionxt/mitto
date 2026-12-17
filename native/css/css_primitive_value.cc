@@ -58,7 +58,31 @@
 
 namespace mitto {
 
+namespace {
+
+// Whether Blink has the numbers of `value` in a cache.
+bool IsPooledNumber(double value) {
+  constexpr int kMaximumCacheableIntegerValue = 255;
+  return value >= 0 && value <= kMaximumCacheableIntegerValue &&
+         std::trunc(value) == value && !std::signbit(value);
+}
+
+bool IsPooled(const CssValue& value) {
+  if (const auto* literal = DynamicTo<CssNumericLiteralValue>(&value)) {
+    return IsPooledNumber(literal->DoubleValue()) &&
+           (literal->IsNumber() || literal->IsPercentage() ||
+            literal->unit() == CssUnit::kPixels);
+  }
+  return value.type() == CssValue::Type::kIdentifier;
+}
+
+}  // namespace
+
 CssPrimitiveValue::~CssPrimitiveValue() = default;
+
+bool AreOneCssValue(const CssValue* a, const CssValue* b) {
+  return a == b || (a && b && IsPooled(*a) && IsPooled(*b) && *a == *b);
+}
 
 // static
 scoped_refptr<const CssNumericLiteralValue> CssNumericLiteralValue::Create(
@@ -70,12 +94,8 @@ scoped_refptr<const CssNumericLiteralValue> CssNumericLiteralValue::Create(
 
 // static
 CssUnit CssNumericLiteralValue::PooledUnit(double value, CssUnit unit) {
-  constexpr int kMaximumCacheableIntegerValue = 255;
-  return unit == CssUnit::kNumber && value >= 0 &&
-                 value <= kMaximumCacheableIntegerValue &&
-                 std::trunc(value) == value && !std::signbit(value)
-             ? CssUnit::kInteger
-             : unit;
+  return unit == CssUnit::kNumber && IsPooledNumber(value) ? CssUnit::kInteger
+                                                           : unit;
 }
 
 CssNumericLiteralValue::CssNumericLiteralValue(double value, CssUnit unit)
@@ -158,10 +178,22 @@ bool CssNumericLiteralValue::EqualsSameType(const CssValue& other) const {
          value_ == literal.value_;
 }
 
-CssMathFunctionValue::CssMathFunctionValue(CssMathFunction function)
-    : CssPrimitiveValue(Type::kMathFunction), function_(std::move(function)) {}
+CssMathFunctionValue::CssMathFunctionValue(CssMathFunction function,
+                                           PercentageBase percentage_base)
+    : CssPrimitiveValue(Type::kMathFunction),
+      function_(std::move(function)),
+      percentage_base_(percentage_base) {}
 
 CssMathFunctionValue::~CssMathFunctionValue() = default;
+
+scoped_refptr<const CssPrimitiveValue> CssMathFunctionValue::Negated() const {
+  CssMathFunction negated = function_.Negated();
+  const CssMathNode& root = negated.root();
+  if (root.kind == CssMathNode::Kind::kLiteral) {
+    return CssNumericLiteralValue::Create(root.value, root.unit);
+  }
+  return base::MakeRefCounted<CssMathFunctionValue>(std::move(negated));
+}
 
 bool CssMathFunctionValue::IsNumber() const {
   return Category() == CssCalcCategory::kNumber;

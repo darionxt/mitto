@@ -137,6 +137,52 @@ void ComputedStyleBuilder::SetHasAutoColumnHeight() {
   ResetColumnHeight();
 }
 
+void ComputedStyleBuilder::SetAnimations(
+    scoped_refptr<const StyleAnimationData> animations) {
+  SetAnimationsInternal(std::move(animations));
+}
+
+void ComputedStyleBuilder::SetTransitions(
+    scoped_refptr<const StyleAnimationData> transitions) {
+  SetTransitionsInternal(std::move(transitions));
+}
+
+void ComputedStyleBuilder::SetColumnRuleColor(GapDataList<StyleColor> colors) {
+  SetMaybeHasGapDecorations();
+  SetColumnRuleColorInternal(std::move(colors));
+}
+
+void ComputedStyleBuilder::SetColumnRuleStyle(
+    GapDataList<EBorderStyle> styles) {
+  SetMaybeHasGapDecorations();
+  SetColumnRuleStyleInternal(std::move(styles));
+}
+
+void ComputedStyleBuilder::SetColumnRuleWidth(GapDataList<int> widths) {
+  SetMaybeHasGapDecorations();
+  SetColumnRuleWidthInternal(std::move(widths));
+}
+
+void ComputedStyleBuilder::SetRowRuleColor(GapDataList<StyleColor> colors) {
+  SetMaybeHasGapDecorations();
+  SetRowRuleColorInternal(std::move(colors));
+}
+
+void ComputedStyleBuilder::SetRowRuleStyle(GapDataList<EBorderStyle> styles) {
+  SetMaybeHasGapDecorations();
+  SetRowRuleStyleInternal(std::move(styles));
+}
+
+void ComputedStyleBuilder::SetRowRuleWidth(GapDataList<int> widths) {
+  SetMaybeHasGapDecorations();
+  SetRowRuleWidthInternal(std::move(widths));
+}
+
+void ComputedStyleBuilder::SetInitialGapRuleWidth(int width) {
+  SetColumnRuleWidthInternal(GapDataList<int>(width));
+  SetRowRuleWidthInternal(GapDataList<int>(width));
+}
+
 void ComputedStyleBuilder::SetMarginTop(Length margin) {
   if (!margin.IsZero() || margin.IsAuto()) {
     SetMayHaveMargin();
@@ -198,6 +244,84 @@ void ComputedStyleBuilder::SetPaddingLeft(Length padding) {
     SetMayHavePadding();
   }
   SetPaddingLeftInternal(std::move(padding));
+}
+
+void ComputedStyleBuilder::SetBackgroundLayers(FillLayers layers) {
+  SetBackgroundInternal(std::move(layers));
+}
+
+void ComputedStyleBuilder::SetMaskLayers(FillLayers layers) {
+  SetMaskInternal(std::move(layers));
+}
+
+void ComputedStyleBuilder::AdjustBackgroundLayers() {
+  if (BackgroundLayers().Layers().size() > 1) {
+    MutableBackgroundInternal().Adjust();
+  }
+}
+
+void ComputedStyleBuilder::AdjustMaskLayers() {
+  if (MaskLayers().Layers().size() > 1) {
+    MutableMaskInternal().Adjust();
+  }
+}
+
+void ComputedStyleBuilder::ClearBackgroundImages() {
+  MutableBackgroundInternal().ClearImages();
+}
+
+void ComputedStyleBuilder::SetMaskBoxImage(NinePieceImage image) {
+  SetMaskBoxImageInternal(std::move(image));
+}
+
+void ComputedStyleBuilder::SetBorderImageSource(
+    scoped_refptr<const StyleImage> image) {
+  NinePieceImage border_image = BorderImage();
+  border_image.SetImage(std::move(image));
+  SetBorderImage(std::move(border_image));
+}
+
+void ComputedStyleBuilder::SetMaskBoxImageSource(
+    scoped_refptr<const StyleImage> image) {
+  NinePieceImage mask_box_image = MaskBoxImage();
+  mask_box_image.SetImage(std::move(image));
+  SetMaskBoxImage(std::move(mask_box_image));
+}
+
+void ComputedStyleBuilder::SetClipPath(
+    scoped_refptr<const CssValue> clip_path) {
+  SetHasClipPath(clip_path != nullptr);
+  SetClipPathInternal(std::move(clip_path));
+}
+
+void ComputedStyleBuilder::SetCursors(scoped_refptr<const CursorList> cursors) {
+  SetCursorDataInternal(std::move(cursors));
+}
+
+void ComputedStyleBuilder::SetPerspectiveOriginX(Length x) {
+  SetPerspectiveOrigin(LengthPoint(std::move(x), PerspectiveOrigin().Y()));
+}
+
+void ComputedStyleBuilder::SetPerspectiveOriginY(Length y) {
+  SetPerspectiveOrigin(LengthPoint(PerspectiveOrigin().X(), std::move(y)));
+}
+
+void ComputedStyleBuilder::SetTransformOriginX(Length x) {
+  TransformOrigin origin = GetTransformOrigin();
+  origin.x = std::move(x);
+  SetTransformOrigin(std::move(origin));
+}
+
+void ComputedStyleBuilder::SetTransformOriginY(Length y) {
+  TransformOrigin origin = GetTransformOrigin();
+  origin.y = std::move(y);
+  SetTransformOrigin(std::move(origin));
+}
+
+void ComputedStyleBuilder::SetTransformOriginZ(float z) {
+  TransformOrigin origin = GetTransformOrigin();
+  origin.z = z;
+  SetTransformOrigin(std::move(origin));
 }
 
 void ComputedStyleBuilder::SetOpacity(float opacity) {

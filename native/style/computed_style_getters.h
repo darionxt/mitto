@@ -254,6 +254,27 @@ class ComputedStyleGetters : public ComputedStyleBase {
     return (EffectiveContainment() & kContainsSize) == kContainsSize;
   }
 
+  // Painting.
+
+  // The layers of background and of mask. Both have one at least.
+  const FillLayers& BackgroundLayers() const { return BackgroundInternal(); }
+  const FillLayers& MaskLayers() const { return MaskInternal(); }
+  const NinePieceImage& MaskBoxImage() const { return MaskBoxImageInternal(); }
+  // Null for none.
+  const StyleImage* BorderImageSource() const {
+    return BorderImage().GetImage();
+  }
+  const StyleImage* MaskBoxImageSource() const {
+    return MaskBoxImage().GetImage();
+  }
+  const CssValue* ClipPath() const { return ClipPathInternal(); }
+  // Null for normal.
+  const ContentData* Content() const { return ContentInternal(); }
+  // The images that come before Cursor(), or null.
+  const CursorList* Cursors() const { return CursorDataInternal(); }
+  const ShapeValue* ShapeOutside() const { return ShapeOutsideInternal(); }
+  bool HasPerspective() const { return Perspective() >= 0; }
+
   // Text.
   bool IsHorizontalWritingMode() const {
     return mitto::IsHorizontalWritingMode(GetWritingMode());
@@ -309,6 +330,22 @@ class ComputedStyleGetters : public ComputedStyleBase {
   mitto::Color ResolvedColor(const StyleColor& color) const {
     return color.Resolve(GetCurrentColor());
   }
+
+  // Forced colors mode, in which the colors of a page give way to those of the
+  // user's contrast theme:
+  // https://drafts.csswg.org/css-color-adjust-1/#forced-colors-properties
+  bool ShouldForceColor(const StyleColor& color) const {
+    return InForcedColorsMode() &&
+           ForcedColorAdjust() == EForcedColorAdjust::kAuto &&
+           !color.IsSystemColor();
+  }
+  // As for the text in an svg element, which keeps the color around it.
+  bool ShouldPreserveParentColor() const {
+    return InForcedColorsMode() &&
+           ForcedColorAdjust() == EForcedColorAdjust::kPreserveParentColor;
+  }
+  // What stands for currentcolor in a color that is forced.
+  mitto::Color GetInternalForcedCurrentColor() const;
 
   // Custom properties.
   const StyleInheritedVariables& InheritedVariables() const {

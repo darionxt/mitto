@@ -86,6 +86,42 @@ class CssValue : public base::RefCounted<CssValue> {
     kRatio,
     kSuperellipse,
     kShadow,
+    kScopedKeyword,
+    kContentDistribution,
+
+    // <position> is a kValuePair.
+    kCircle,
+    kEllipse,
+    kPolygon,
+    kRectangle,
+    kPath,
+    kShape,
+    kRay,
+    kAxis,
+
+    // An image that is a url() is a kUri.
+    // CssGradientValue.
+    kLinearGradient,
+    kRadialGradient,
+    kConicGradient,
+    kDeprecatedGradient,
+    kColorImage,
+    kCrossfade,
+    kPaint,
+    kImageSet,
+    kCursorImage,
+    kReflect,
+    kRepeatStyle,
+
+    kLinearTimingFunction,
+    kCubicBezierTimingFunction,
+    kStepsTimingFunction,
+    kScroll,
+    kView,
+    kTriggerAttachment,
+
+    kRepeat,
+    kGridTemplateAreas,
 
     kFontFeature,
     kFontVariation,
@@ -94,6 +130,7 @@ class CssValue : public base::RefCounted<CssValue> {
     kPaletteMix,
     kPendingSystemFont,
     kCounter,
+    kCounterContent,
     kSymbols,
     kDynamicRangeLimitMix,
 
@@ -118,6 +155,9 @@ class CssValue : public base::RefCounted<CssValue> {
     // CssValueList.
     kValueList,
     kFunction,
+    kGridLineNames,
+    kGridAutoRepeat,
+    kGridIntegerRepeat,
   };
 
   CssValue(const CssValue&) = delete;

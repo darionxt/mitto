@@ -272,6 +272,9 @@ class CssMathFunction {
   // `value` as the function gives it, in its range and 0 for a NaN.
   double ClampToPermittedRange(double value) const;
 
+  // The expression times -1, simplified, which may take any value.
+  CssMathFunction Negated() const;
+
  private:
   std::shared_ptr<const CssMathNode> root_;
   CssValueRange range_;

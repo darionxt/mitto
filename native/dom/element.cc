@@ -52,6 +52,7 @@
 #include "mitto/css/css_parser_mode.h"
 #include "mitto/css/css_property_value_set.h"
 #include "mitto/css/css_selector.h"
+#include "mitto/css/css_uri_value.h"
 #include "mitto/css/cssom_parser.h"
 #include "mitto/dom/attr.h"
 #include "mitto/dom/child_list_mutation_scope.h"
@@ -2770,6 +2771,12 @@ void Element::DidMoveToNewDocument(Document& old_document) {
   // adoptedCallback.
   if (custom_element_state_ == CustomElementState::kCustom) {
     custom_element::EnqueueAdoptedCallback(*this, old_document, GetDocument());
+  }
+  const Document& document = GetDocument();
+  if (inline_style_ && old_document.BaseUrl() != document.BaseUrl()) {
+    for (const CssPropertyValue& property : inline_style_->Properties()) {
+      ReResolveUrls(property.Value(), document.BaseUrl(), document.Encoding());
+    }
   }
 }
 

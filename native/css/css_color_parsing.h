@@ -14,6 +14,7 @@
 
 #include <optional>
 
+#include "base/functional/function_ref.h"
 #include "base/memory/scoped_refptr.h"
 #include "mitto/css/color.h"
 #include "mitto/css/css_value.h"
@@ -61,6 +62,12 @@ scoped_refptr<const CssValue> ConsumeAutoOrColor(
     const CssParserContext& context,
     CssParserLocalContext& local_context);
 
+// light-dark() of two values that `consume_value` consumes, or null for
+// another function too: https://www.w3.org/TR/css-color-5/#light-dark
+scoped_refptr<const CssValue> ConsumeLightDark(
+    CssTokenStream& stream,
+    base::FunctionRef<scoped_refptr<const CssValue>()> consume_value);
+
 struct ColorInterpolationSpace {
   // https://drafts.csswg.org/css-color-5/#color-mix-space
   Color::ColorSpace color_space = Color::ColorSpace::kOklab;
@@ -73,6 +80,13 @@ struct ColorInterpolationSpace {
 std::optional<ColorInterpolationSpace> ConsumeColorInterpolationSpace(
     CssTokenStream& stream,
     const CssParserContext& context);
+
+// https://svgwg.org/svg2-draft/painting.html#SpecifyingPaint, under the name
+// that Blink's css_properties.json5 has.
+scoped_refptr<const CssValue> ConsumeSVGPaint(
+    CssTokenStream& stream,
+    const CssParserContext& context,
+    CssParserLocalContext& local_context);
 
 }  // namespace css_parsing_utils
 

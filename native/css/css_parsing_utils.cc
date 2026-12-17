@@ -579,6 +579,12 @@ scoped_refptr<const CssUriValue> ConsumeUrl(CssTokenStream& stream,
   if (stream.IsAttrTainted(start, stream.LookAheadOffset())) {
     return nullptr;
   }
+  return UriValueOf(std::move(url), std::move(modifiers), context);
+}
+
+scoped_refptr<const CssUriValue> UriValueOf(std::u16string url,
+                                            CssUrlRequestModifiers modifiers,
+                                            const CssParserContext& context) {
   GURL resolved_url = url.empty() ? GURL() : context.CompleteUrl(url);
   return base::MakeRefCounted<CssUriValue>(
       CssUrlData(std::move(url), std::move(resolved_url),
@@ -633,6 +639,20 @@ bool IsValidIdentAnimationName(std::u16string_view name,
                                const bindings::RuntimeFeatureSet& features) {
   return !name.empty() && !base::EqualsCaseInsensitiveASCII(name, u"none") &&
          !IsDefaultKeyword(name) && !IsCssWideKeyword(name, features);
+}
+
+scoped_refptr<const CssIdentifierValue> ConsumeTimelineRangeName(
+    CssTokenStream& stream,
+    const bindings::RuntimeFeatureSet& features) {
+  if (stream.Peek().Id() == CssValueId::kScroll &&
+      !features.IsEnabled(
+          bindings::RuntimeFeature::kScrollTimelineNamedRangeScroll)) {
+    return nullptr;
+  }
+  return ConsumeIdent<CssValueId::kContain, CssValueId::kCover,
+                      CssValueId::kEntry, CssValueId::kEntryCrossing,
+                      CssValueId::kExit, CssValueId::kExitCrossing,
+                      CssValueId::kScroll>(stream);
 }
 
 scoped_refptr<const CssValue> ConsumeCssWideKeyword(

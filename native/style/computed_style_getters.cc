@@ -354,6 +354,11 @@ mitto::Color ComputedStyleGetters::GetInternalVisitedCurrentColor() const {
   return InternalVisitedColor().GetColor();
 }
 
+mitto::Color ComputedStyleGetters::GetInternalForcedCurrentColor() const {
+  return Color().IsSystemColor() ? GetCurrentColor()
+                                 : InternalForcedColor().GetColor();
+}
+
 const CssVariableData* ComputedStyleGetters::GetVariableData(
     std::u16string_view name) const {
   if (auto data = InheritedVariables().GetData(name)) {

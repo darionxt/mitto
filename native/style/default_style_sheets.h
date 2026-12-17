@@ -63,6 +63,10 @@ enum class DefaultStyleSheet : uint8_t {
   // What documents in quirks mode have besides.
   kQuirks,
   kSvg,
+  // What forced colors mode has besides, for any element, and what of SVG's
+  // sheet is for that mode alone.
+  kForcedColors,
+  kForcedColorsSvg,
   kMathMl,
   // <geolocation> and its kin.
   kCapabilityElement,

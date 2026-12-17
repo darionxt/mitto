@@ -54,6 +54,8 @@
 
 namespace mitto {
 
+class CssValue;
+
 class StyleColor {
  public:
   // A channel of a relative color, or null for none. Its percentages are of the
@@ -107,11 +109,19 @@ class StyleColor {
   CssValueId SystemColorKeyword() const {
     return IsCurrentColor() ? CssValueId::kInvalid : keyword_;
   }
+  // Whether it is one, be it deprecated.
+  bool IsSystemColor() const {
+    return SystemColorKeyword() != CssValueId::kInvalid;
+  }
 
   // The color of one that does not depend on currentcolor.
   const Color& GetColor() const;
   // The color where currentcolor is `current_color`.
   Color Resolve(const Color& current_color) const;
+
+  // The color as a value that computes to it, where a system color is the color
+  // that it is here.
+  scoped_refptr<const CssValue> ToCssValue() const;
 
  private:
   class ColorFunction;

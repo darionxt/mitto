@@ -326,6 +326,46 @@ constexpr SheetTestCase kCases[] = {
      u"@property --a { syntax: \"*\"; inherits: true; }"},
     {u"@property --a { syntax: \"*\"; inherits: true; initial-value: inherit }",
      u""},
+    {u"@property --a { syntax: \"<image>\"; inherits: true; initial-value: "
+     u"url(a.png) }",
+     u"@property --a { syntax: \"<image>\"; inherits: true; initial-value: "
+     u"url(a.png); }"},
+    {u"@property --a { syntax: \"<image>\"; inherits: true; initial-value: red "
+     u"}",
+     u""},
+    {u"@property --a { syntax: \"<image>#\"; inherits: true; initial-value: "
+     u"url(a.png), linear-gradient(red, blue) }",
+     u"@property --a { syntax: \"<image>#\"; inherits: true; initial-value: "
+     u"url(a.png), linear-gradient(red, blue); }"},
+    {u"@property --a { syntax: \"<image>\"; inherits: true; initial-value: "
+     u"light-dark(red, blue) }",
+     u""},
+    {u"@property --a { syntax: \"<transform-list>\"; inherits: true; "
+     u"initial-value: rotate(1deg) scale(2) }",
+     u"@property --a { syntax: \"<transform-list>\"; inherits: true; "
+     u"initial-value: rotate(1deg) scale(2); }"},
+    {u"@property --a { syntax: \"<transform-list>\"; inherits: true; "
+     u"initial-value: none }",
+     u"@property --a { syntax: \"<transform-list>\"; inherits: true; "
+     u"initial-value: none; }"},
+    {u"@property --a { syntax: \"<transform-list> | none\"; inherits: true; "
+     u"initial-value: none }",
+     u"@property --a { syntax: \"<transform-list> | none\"; inherits: true; "
+     u"initial-value: none; }"},
+    {u"@property --a { syntax: \"<transform-function>\"; inherits: true; "
+     u"initial-value: rotate(1deg) }",
+     u"@property --a { syntax: \"<transform-function>\"; inherits: true; "
+     u"initial-value: rotate(1deg); }"},
+    {u"@property --a { syntax: \"<transform-function>\"; inherits: true; "
+     u"initial-value: rotate(1deg) scale(2) }",
+     u""},
+    {u"@property --a { syntax: \"<transform-function>#\"; inherits: true; "
+     u"initial-value: rotate(1deg), scale(2) }",
+     u"@property --a { syntax: \"<transform-function>#\"; inherits: true; "
+     u"initial-value: rotate(1deg), scale(2); }"},
+    {u"@function --f(--a <image>: red) { result: 1 }", u""},
+    {u"@function --f(--a type(<transform-list>): none) { result: 1 }",
+     u"@function --f(--a <transform-list>: none) { { result: 1; } }"},
     {u"@property --a { syntax: *; inherits: true }", u""},
     {u"@property a { syntax: \"*\"; inherits: true } @property -- { syntax: "
      u"\"*\"; inherits: true } @property --a --b { syntax: \"*\"; inherits: "

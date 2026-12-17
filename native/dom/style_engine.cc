@@ -39,8 +39,13 @@
 // the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
 // Boston, MA 02110-1301, USA.
 //
+// Copyright 2021 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // Upstream: third_party/blink/renderer/core/css/style_engine.cc
 // Upstream: third_party/blink/renderer/core/css/resolver/style_resolver.cc
+// Upstream: third_party/blink/renderer/core/css/style_recalc_context.cc
 // Upstream: third_party/blink/renderer/core/dom/element.cc
 
 #include "mitto/dom/style_engine.h"
@@ -119,6 +124,27 @@ fonts::FontCache& FontCacheOf(const PageStart& start) {
   return *cache;
 }
 
+// Whether `element` scrolls, or is the root, and has a group of the markers in
+// it. Its style must be up to date.
+bool HasScrollMarkerGroup(const Element& element, uint64_t version) {
+  const ComputedStyle& style = *element.ComputedStyleOf(version);
+  return style.GetScrollMarkerGroup() &&
+         (style.IsScrollContainer() ||
+          &element == element.GetDocument().DocumentElement());
+}
+
+// StyleRecalcContext::has_scroller_ancestor_with_scroll_marker_group_property
+// for what is in `element`'s parent.
+bool IsInScrollMarkerGroup(const Element& element, uint64_t version) {
+  for (const Element* ancestor = element.FlatTreeParentElement(); ancestor;
+       ancestor = ancestor->FlatTreeParentElement()) {
+    if (HasScrollMarkerGroup(*ancestor, version)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 SystemTheme SystemThemeOf(const PageStart& start) {
   return ContrastThemeNamed(start.contrast_theme)
       .value_or(WindowsVersionOf(start) == fonts::WindowsVersion::k10
@@ -176,6 +202,12 @@ std::u16string NameOf(const CssRandomKey& key) {
     return key.ident() + key.ua_ident();
   }
   return key.ident() + u" " + key.ua_ident();
+}
+
+ScopedStyleResolver& ScopedStyleResolverOf(Node& tree_root) {
+  return tree_root.IsDocumentNode()
+             ? static_cast<Document&>(tree_root).EnsureScopedStyleResolver()
+             : static_cast<ShadowRoot&>(tree_root).EnsureScopedStyleResolver();
 }
 
 }  // namespace
@@ -240,9 +272,21 @@ const ComputedStyle* StyleEngine::EnsurePseudoElementStyle(
       }
       break;
     case kPseudoIdScrollMarker:
-      // There is one only in a scroller with scroll-marker-group, which is not
-      // parsed yet.
-      return nullptr;
+      // A scroller has one itself if the marker has a box.
+      if (!IsInScrollMarkerGroup(element, version_)) {
+        if (!HasScrollMarkerGroup(element, version_)) {
+          return nullptr;
+        }
+        const auto& styles = element.EnsurePseudoElementStyles();
+        const auto cached = styles.find({pseudo_id, std::u16string(argument)});
+        const ComputedStyle& marker =
+            cached != styles.end()
+                ? *cached->second
+                : RecalcPseudoElementStyle(element, pseudo_id, argument,
+                                           /*parent=*/nullptr);
+        return marker.IsEnsuredInDisplayNone() ? nullptr : &marker;
+      }
+      break;
     default:
       if (HasUserAgentPart(element, pseudo_id)) {
         return &EnsureUserAgentPartStyle(element, pseudo_id);
@@ -315,11 +359,25 @@ DefaultStyleSheets& StyleEngine::GetDefaultStyleSheets() const {
 }
 
 MatchRequest StyleEngine::RulesOf(Node& tree_root) const {
-  ScopedStyleResolver& resolver =
-      tree_root.IsDocumentNode()
-          ? static_cast<Document&>(tree_root).EnsureScopedStyleResolver()
-          : static_cast<ShadowRoot&>(tree_root).EnsureScopedStyleResolver();
-  return resolver.Request(evaluator_, media_version_);
+  return ScopedStyleResolverOf(tree_root).Request(evaluator_, media_version_);
+}
+
+StyleResolverState::ElementContext::FunctionMatch StyleEngine::FindFunction(
+    std::u16string_view name,
+    const Node* tree_root) const {
+  while (tree_root) {
+    // It is asked for rules again, as no element in it may have been, where it
+    // is the tree around that of a ::part() rule's element.
+    ScopedStyleResolver& resolver =
+        ScopedStyleResolverOf(const_cast<Node&>(*tree_root));
+    resolver.Request(evaluator_, media_version_);
+    if (const StyleRuleFunction* const function = resolver.FindFunction(name)) {
+      return {.function = function, .tree = tree_root};
+    }
+    const Element* const host = tree_root->OwnerShadowHost();
+    tree_root = host ? &host->TreeRoot() : nullptr;
+  }
+  return {};
 }
 
 bool StyleEngine::PrefersDark() const {
@@ -422,10 +480,11 @@ void StyleEngine::UpdateInitialStyles() {
   }
 
   // StyleResolver::InitialStyleBuilderForElement(), without the order of text
-  // in visual order, which a Page knows nothing of, and forced colors.
+  // in visual order, which a Page knows nothing of.
   ComputedStyleBuilder builder(*initial_style_);
   builder.SetZoom(zoom_);
   builder.SetEffectiveZoom(zoom_);
+  builder.SetInForcedColorsMode(IsContrastTheme(system_theme_));
   // SetUsedColorScheme().
   builder.SetDarkColorScheme(
       HasAnyFlag(page_color_schemes_, ColorSchemeFlags::kDark) &&
@@ -443,13 +502,14 @@ void StyleEngine::UpdateInitialStyles() {
   initial_element_style_ = builder.BuildStyle();
 }
 
-const ComputedStyle& StyleEngine::RecalcStyle(Element& element) {
+StyleParents StyleEngine::FindStyleParents(Element& element,
+                                           bool& is_in_display_none) {
   Element* const parent = element.FlatTreeParentElement();
   const ComputedStyle* parent_style =
       parent ? parent->ComputedStyleOf(version_) : initial_element_style_.get();
   const ComputedStyle* layout_parent_style =
       &StyleWithBox(parent, *parent_style);
-  bool is_in_display_none = parent && parent_style->IsEnsuredInDisplayNone();
+  is_in_display_none = parent && parent_style->IsEnsuredInDisplayNone();
   if (const PseudoId part =
           parent ? UserAgentPartAround(*parent, element) : kPseudoIdNone;
       part != kPseudoIdNone) {
@@ -460,14 +520,27 @@ const ComputedStyle& StyleEngine::RecalcStyle(Element& element) {
     is_in_display_none |= parent_style->IsEnsuredInDisplayNone();
   }
   Element* const root = document_->DocumentElement();
-  const StyleParents parents{
-      .parent = *parent_style,
-      .layout_parent = *layout_parent_style,
-      .root = &element == root ? nullptr : root->ComputedStyleOf(version_)};
+  return {.parent = *parent_style,
+          .layout_parent = *layout_parent_style,
+          .root = &element == root ? nullptr : root->ComputedStyleOf(version_)};
+}
+
+const ComputedStyle& StyleEngine::RecalcStyle(Element& element) {
+  bool is_in_display_none;
+  const StyleParents parents = FindStyleParents(element, is_in_display_none);
   element.SetComputedStyle(ResolveStyle(element, /*part=*/nullptr, parents,
                                         is_in_display_none, *this),
                            version_);
   return *element.ComputedStyleOf(version_);
+}
+
+KleeneValue StyleEngine::EvaluateContainerStyleFeature(
+    Element& container,
+    const MediaQueryExp& feature) {
+  bool is_in_display_none;
+  return mitto::EvaluateContainerStyleFeature(
+      container, FindStyleParents(container, is_in_display_none), feature,
+      *this);
 }
 
 const ComputedStyle& StyleEngine::EnsureUserAgentPartStyle(Element& host,

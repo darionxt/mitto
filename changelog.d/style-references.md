@@ -1,0 +1,1 @@
+- In a Page, whose API stays private, rules in `@scope` and `@container` apply as in Chrome 157, and so do `attr()`, `if()` and the functions of `@function`. `@container` finds containers by their name, their type and their custom properties; none has a size until a Page has a layout ([runtime.md](docs/runtime.md#the-cascade)).

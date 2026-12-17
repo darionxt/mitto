@@ -5,12 +5,14 @@
 //
 // Upstream: third_party/blink/renderer/core/css/properties/computed_style_utils.cc
 // Upstream: third_party/blink/renderer/core/css/properties/css_property.cc
+// Upstream: third_party/blink/renderer/core/css/properties/longhands/longhands_custom.cc
 // Upstream: third_party/blink/renderer/core/css/properties/shorthands/shorthands_custom.cc
 
 #include "mitto/style/computed_value.h"
 
 #include <array>
 #include <initializer_list>
+#include <optional>
 #include <utility>
 
 #include "base/containers/fixed_flat_map.h"
@@ -18,6 +20,7 @@
 #include "base/memory/ref_counted.h"
 #include "base/no_destructor.h"
 #include "mitto/bindings/runtime_feature_set.h"
+#include "mitto/css/css_color_values.h"
 #include "mitto/css/css_identifier_value.h"
 #include "mitto/css/css_property.h"
 #include "mitto/css/css_value_id.h"
@@ -26,6 +29,8 @@
 #include "mitto/css/style_property_shorthand.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_value_conversion.h"
+#include "mitto/style/computed_value_layout.h"
+#include "mitto/style/computed_value_paint.h"
 #include "mitto/style/computed_value_table.h"
 #include "mitto/style/length_types.h"
 #include "mitto/style/logical_property.h"
@@ -37,6 +42,7 @@ namespace mitto {
 namespace {
 
 using computed_value_conversion::KeywordValue;
+using computed_value_conversion::LayerPositionsValue;
 using computed_value_conversion::PixelValue;
 using computed_value_conversion::SpaceSeparated;
 using computed_value_conversion::ValueOf;
@@ -96,6 +102,9 @@ class ShorthandValues {
   scoped_refptr<const CssValue> List() const {
     return SpaceSeparated(Longhands());
   }
+  scoped_refptr<const CssValue> SlashList() const {
+    return SlashSeparated(Longhands());
+  }
   // Those of the four sides, in CSS's order.
   scoped_refptr<const CssValue> Sides() const {
     Values values = Longhands();
@@ -120,6 +129,18 @@ class ShorthandValues {
     }
     return SpaceSeparated(std::move(values));
   }
+  // The insets of a rule's two ends at a cap and at a junction.
+  scoped_refptr<const CssValue> RuleInsets() const {
+    Values values = Longhands();
+    CHECK_EQ(values.size(), 4u);
+    if (*values[0] == *values[1] && *values[0] == *values[2] &&
+        *values[0] == *values[3]) {
+      return values[0];
+    }
+    return SlashSeparated(
+        {SpaceSeparated({std::move(values[0]), std::move(values[1])}),
+         SpaceSeparated({std::move(values[2]), std::move(values[3])})});
+  }
   // The one value that other properties share, or null.
   scoped_refptr<const CssValue> Common(
       std::initializer_list<CssPropertyId> properties) const {
@@ -127,7 +148,7 @@ class ShorthandValues {
     for (const CssPropertyId property : properties) {
       scoped_refptr<const CssValue> value =
           ComputedValue(property, style_, phase_);
-      if (common && !(*common == *value)) {
+      if (!value || (common && !(*common == *value))) {
         return nullptr;
       }
       common = std::move(value);
@@ -215,7 +236,8 @@ scoped_refptr<const CssValue> ShorthandValues::Font() const {
       !font.language_override.empty() || font.kerning != initial.kerning ||
       !font.optical_sizing || font.size_adjust ||
       font.variant_position != initial.variant_position ||
-      font.variant_emoji != initial.variant_emoji) {
+      font.variant_emoji != initial.variant_emoji ||
+      font.variant_alternates.get()) {
     return nullptr;
   }
   const auto stretch = kStretchKeywords.find(font.stretch.value());
@@ -274,8 +296,7 @@ scoped_refptr<const CssValue> ShorthandValues::FontVariant() const {
   for (const CssPropertyId longhand : LonghandsOf(shorthand_)) {
     scoped_refptr<const CssValue> value =
         LonghandValue(longhand, style_, phase_);
-    // A style holds no font-variant-alternates yet, which then is normal.
-    if (value && !IsNormal(*value)) {
+    if (!IsNormal(*value)) {
       values.push_back(std::move(value));
     }
   }
@@ -377,14 +398,65 @@ scoped_refptr<const CssValue> ShorthandValue(CssPropertyId shorthand,
       return values.Common(
           {CssPropertyId::kBorderInlineStart, CssPropertyId::kBorderInlineEnd});
 
+    case CssPropertyId::kColumnRuleInsetEnd:
+      return values.Common({CssPropertyId::kColumnRuleInsetCapEnd,
+                            CssPropertyId::kColumnRuleInsetJunctionEnd});
+    case CssPropertyId::kColumnRuleInsetStart:
+      return values.Common({CssPropertyId::kColumnRuleInsetCapStart,
+                            CssPropertyId::kColumnRuleInsetJunctionStart});
+    case CssPropertyId::kRowRuleInsetEnd:
+      return values.Common({CssPropertyId::kRowRuleInsetCapEnd,
+                            CssPropertyId::kRowRuleInsetJunctionEnd});
+    case CssPropertyId::kRowRuleInsetStart:
+      return values.Common({CssPropertyId::kRowRuleInsetCapStart,
+                            CssPropertyId::kRowRuleInsetJunctionStart});
+    case CssPropertyId::kRule:
+      return values.Common(
+          {CssPropertyId::kColumnRule, CssPropertyId::kRowRule});
+    case CssPropertyId::kRuleBreak:
+      return values.Common(
+          {CssPropertyId::kColumnRuleBreak, CssPropertyId::kRowRuleBreak});
+    case CssPropertyId::kRuleColor:
+      return values.Common(
+          {CssPropertyId::kColumnRuleColor, CssPropertyId::kRowRuleColor});
+    case CssPropertyId::kRuleInset:
+      return values.Common(
+          {CssPropertyId::kColumnRuleInset, CssPropertyId::kRowRuleInset});
+    case CssPropertyId::kRuleInsetCap:
+      return values.Common({CssPropertyId::kColumnRuleInsetCap,
+                            CssPropertyId::kRowRuleInsetCap});
+    case CssPropertyId::kRuleInsetEnd:
+      return values.Common({CssPropertyId::kColumnRuleInsetEnd,
+                            CssPropertyId::kRowRuleInsetEnd});
+    case CssPropertyId::kRuleInsetJunction:
+      return values.Common({CssPropertyId::kColumnRuleInsetJunction,
+                            CssPropertyId::kRowRuleInsetJunction});
+    case CssPropertyId::kRuleInsetStart:
+      return values.Common({CssPropertyId::kColumnRuleInsetStart,
+                            CssPropertyId::kRowRuleInsetStart});
+    case CssPropertyId::kRuleStyle:
+      return values.Common(
+          {CssPropertyId::kColumnRuleStyle, CssPropertyId::kRowRuleStyle});
+    case CssPropertyId::kRuleVisibilityItems:
+      return values.Common({CssPropertyId::kColumnRuleVisibilityItems,
+                            CssPropertyId::kRowRuleVisibilityItems});
+    case CssPropertyId::kRuleWidth:
+      return values.Common(
+          {CssPropertyId::kColumnRuleWidth, CssPropertyId::kRowRuleWidth});
+
     case CssPropertyId::kBorderBottom:
     case CssPropertyId::kBorderLeft:
     case CssPropertyId::kBorderRight:
     case CssPropertyId::kBorderTop:
+    case CssPropertyId::kFlex:
+    case CssPropertyId::kFlexFlow:
+    case CssPropertyId::kListStyle:
     case CssPropertyId::kOutline:
     case CssPropertyId::kTextEmphasis:
     case CssPropertyId::kWebkitTextStroke:
       return values.List();
+    case CssPropertyId::kGrid:
+      return values.SlashList();
 
     case CssPropertyId::kBorderColor:
     case CssPropertyId::kBorderStyle:
@@ -403,12 +475,17 @@ scoped_refptr<const CssValue> ShorthandValue(CssPropertyId shorthand,
     case CssPropertyId::kBorderInlineColor:
     case CssPropertyId::kBorderInlineStyle:
     case CssPropertyId::kBorderInlineWidth:
+    case CssPropertyId::kGap:
     case CssPropertyId::kInsetBlock:
     case CssPropertyId::kInsetInline:
+    case CssPropertyId::kInterestDelay:
     case CssPropertyId::kMarginBlock:
     case CssPropertyId::kMarginInline:
     case CssPropertyId::kPaddingBlock:
     case CssPropertyId::kPaddingInline:
+    case CssPropertyId::kPlaceContent:
+    case CssPropertyId::kPlaceItems:
+    case CssPropertyId::kPlaceSelf:
     case CssPropertyId::kScrollMarginBlock:
     case CssPropertyId::kScrollMarginInline:
     case CssPropertyId::kScrollPaddingBlock:
@@ -420,6 +497,8 @@ scoped_refptr<const CssValue> ShorthandValue(CssPropertyId shorthand,
         return ValueOf(style.ContainIntrinsicWidth(), style);
       }
       return values.List();
+    case CssPropertyId::kColumnRuleInsetCap:
+    case CssPropertyId::kColumnRuleInsetJunction:
     case CssPropertyId::kCornerBlockEndShape:
     case CssPropertyId::kCornerBlockStartShape:
     case CssPropertyId::kCornerBottomShape:
@@ -430,7 +509,91 @@ scoped_refptr<const CssValue> ShorthandValue(CssPropertyId shorthand,
     case CssPropertyId::kCornerTopShape:
     case CssPropertyId::kOverflow:
     case CssPropertyId::kOverscrollBehavior:
+    case CssPropertyId::kRowRuleInsetCap:
+    case CssPropertyId::kRowRuleInsetJunction:
       return values.DistinctPair();
+    case CssPropertyId::kColumnRuleInset:
+    case CssPropertyId::kRowRuleInset:
+      return values.RuleInsets();
+
+    case CssPropertyId::kBackground:
+      return computed_value_functions::ValueOfBackgroundShorthand(style, phase);
+    case CssPropertyId::kBackgroundPosition:
+      return LayerPositionsValue(style.BackgroundLayers(), style);
+    case CssPropertyId::kBorderImage:
+      return style.BorderImage().WholeValue(style);
+    case CssPropertyId::kMarker:
+      return computed_value_functions::ValueOfMarkerShorthand(style);
+    case CssPropertyId::kMask:
+      return computed_value_functions::ValueOfMaskShorthand(style);
+    case CssPropertyId::kMaskPosition:
+      return LayerPositionsValue(style.MaskLayers(), style);
+    case CssPropertyId::kOffset:
+      return computed_value_functions::ValueOfOffsetShorthand(style);
+    case CssPropertyId::kWebkitMaskBoxImage:
+      return style.MaskBoxImage().WholeValue(style);
+
+    case CssPropertyId::kAnimation:
+      return computed_value_functions::ValueOfAnimationShorthand(style);
+    case CssPropertyId::kAnimationRange:
+      return computed_value_functions::ValueOfAnimationRangeShorthand(
+          style, StyleAnimationData::Part::kRangeStart,
+          StyleAnimationData::Part::kRangeEnd);
+    case CssPropertyId::kColumnRule:
+      return computed_value_functions::ValueOfRuleShorthand(
+          CssPropertyId::kColumnRuleWidth, CssPropertyId::kColumnRuleStyle,
+          CssPropertyId::kColumnRuleColor, style, phase);
+    case CssPropertyId::kColumns:
+      return computed_value_functions::ValueOfColumnsShorthand(style, phase);
+    case CssPropertyId::kContainer:
+      return computed_value_functions::ValueOfContainerShorthand(style, phase);
+    case CssPropertyId::kGridArea:
+      return computed_value_functions::ValueOfGridAreaShorthand(style);
+    case CssPropertyId::kGridColumn:
+      return computed_value_functions::ValueOfGridLineShorthand(
+          style.GridColumnStart(), style.GridColumnEnd(), style);
+    case CssPropertyId::kGridRow:
+      return computed_value_functions::ValueOfGridLineShorthand(
+          style.GridRowStart(), style.GridRowEnd(), style);
+    case CssPropertyId::kGridTemplate:
+      return computed_value_functions::ValueOfGridTemplateShorthand(style);
+    case CssPropertyId::kPageBreakAfter:
+      return computed_value_functions::ValueOfPageBreak(style.BreakAfter());
+    case CssPropertyId::kPageBreakBefore:
+      return computed_value_functions::ValueOfPageBreak(style.BreakBefore());
+    case CssPropertyId::kPageBreakInside:
+      return computed_value_functions::ValueOfPageBreak(style.BreakInside());
+    case CssPropertyId::kPositionTry:
+      return computed_value_functions::ValueOfPositionTryShorthand(style);
+    case CssPropertyId::kRowRule:
+      return computed_value_functions::ValueOfRuleShorthand(
+          CssPropertyId::kRowRuleWidth, CssPropertyId::kRowRuleStyle,
+          CssPropertyId::kRowRuleColor, style, phase);
+    case CssPropertyId::kScrollTimeline:
+      return computed_value_functions::ValueOfScrollTimelineShorthand(style);
+    case CssPropertyId::kTimelineTrigger:
+      return computed_value_functions::ValueOfTimelineTriggerShorthand(style);
+    case CssPropertyId::kTimelineTriggerActivationRange:
+      return computed_value_functions::ValueOfAnimationRangeShorthand(
+          style, StyleAnimationData::Part::kTimelineTriggerActivationRangeStart,
+          StyleAnimationData::Part::kTimelineTriggerActivationRangeEnd);
+    case CssPropertyId::kTimelineTriggerActiveRange:
+      return computed_value_functions::ValueOfAnimationRangeShorthand(
+          style, StyleAnimationData::Part::kTimelineTriggerActiveRangeStart,
+          StyleAnimationData::Part::kTimelineTriggerActiveRangeEnd);
+    case CssPropertyId::kTransition:
+      return computed_value_functions::ValueOfTransitionShorthand(style);
+    case CssPropertyId::kViewTimeline:
+      return computed_value_functions::ValueOfViewTimelineShorthand(style);
+    case CssPropertyId::kWebkitColumnBreakAfter:
+      return computed_value_functions::ValueOfWebkitColumnBreak(
+          style.BreakAfter());
+    case CssPropertyId::kWebkitColumnBreakBefore:
+      return computed_value_functions::ValueOfWebkitColumnBreak(
+          style.BreakBefore());
+    case CssPropertyId::kWebkitColumnBreakInside:
+      return computed_value_functions::ValueOfWebkitColumnBreak(
+          style.BreakInside());
 
     case CssPropertyId::kBorderRadius:
       return values.BorderRadius();
@@ -455,6 +618,59 @@ scoped_refptr<const CssValue> ShorthandValue(CssPropertyId shorthand,
   }
 }
 
+// The color that a property has where the colors of a page are forced, or
+// nullopt where it keeps the one that the page gives it. Every property of
+// https://drafts.csswg.org/css-color-adjust-1/#forced-colors-properties is
+// painted with a forced color, but only these show it to a page.
+std::optional<Color> ForcedColorOf(CssPropertyId property_id,
+                                   const ComputedStyle& style) {
+  const auto forced_unless_system =
+      [&style](const StyleColor& color,
+               const StyleColor& forced) -> std::optional<Color> {
+    if (!style.ShouldForceColor(color)) {
+      return std::nullopt;
+    }
+    return forced.Resolve(style.GetInternalForcedCurrentColor());
+  };
+  switch (property_id) {
+    case CssPropertyId::kColor:
+      return forced_unless_system(style.Color(), StyleColor::CurrentColor());
+    case CssPropertyId::kCaretColor: {
+      const StyleAutoColor& color = style.CaretColor().FillColor();
+      return forced_unless_system(color.IsAutoColor()
+                                      ? StyleColor::CurrentColor()
+                                      : color.ToStyleColor(),
+                                  StyleColor::CurrentColor());
+    }
+    case CssPropertyId::kBackgroundColor: {
+      std::optional<Color> color = forced_unless_system(
+          style.BackgroundColor(), style.InternalForcedBackgroundColor());
+      if (color) {
+        // A page may depend on what shines through.
+        color->SetAlpha(style.ResolvedColor(style.BackgroundColor()).Alpha());
+      }
+      return color;
+    }
+    case CssPropertyId::kBorderTopColor:
+      return forced_unless_system(style.BorderTopColor(),
+                                  style.InternalForcedBorderColor());
+    case CssPropertyId::kBorderRightColor:
+      return forced_unless_system(style.BorderRightColor(),
+                                  style.InternalForcedBorderColor());
+    case CssPropertyId::kBorderBottomColor:
+      return forced_unless_system(style.BorderBottomColor(),
+                                  style.InternalForcedBorderColor());
+    case CssPropertyId::kBorderLeftColor:
+      return forced_unless_system(style.BorderLeftColor(),
+                                  style.InternalForcedBorderColor());
+    case CssPropertyId::kOutlineColor:
+      return forced_unless_system(style.OutlineColor(),
+                                  style.InternalForcedOutlineColor());
+    default:
+      return std::nullopt;
+  }
+}
+
 }  // namespace
 
 scoped_refptr<const CssValue> ComputedValue(CssPropertyId property_id,
@@ -466,8 +682,15 @@ scoped_refptr<const CssValue> ComputedValue(CssPropertyId property_id,
         ResolveSurrogate(property, style.GetWritingMode(), style.Direction()),
         style, phase);
   }
-  return property.IsShorthand() ? ShorthandValue(property_id, style, phase)
-                                : LonghandValue(property_id, style, phase);
+  if (property.IsShorthand()) {
+    return ShorthandValue(property_id, style, phase);
+  }
+  if (style.InForcedColorsMode() && phase == CssValuePhase::kResolvedValue) {
+    if (const std::optional<Color> color = ForcedColorOf(property_id, style)) {
+      return base::MakeRefCounted<CssColor>(*color);
+    }
+  }
+  return LonghandValue(property_id, style, phase);
 }
 
 bool HoldsValueOf(CssPropertyId property_id) {

@@ -30,6 +30,7 @@
 
 #include "base/memory/scoped_refptr.h"
 #include "base/memory/stack_allocated.h"
+#include "mitto/css/media_query.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
 
@@ -56,8 +57,8 @@ struct StyleParents {
   const ComputedStyle* originating = nullptr;
 };
 
-// StyleResolver::SetZoomedInitialLineWidths(): the initial widths of borders
-// and outlines where lengths have that zoom.
+// StyleResolver::SetZoomedInitialLineWidths(): the initial widths of borders,
+// outlines and gap rules where lengths have that zoom.
 void SetZoomedInitialLineWidths(float zoom, ComputedStyleBuilder& builder);
 
 // StyleResolver::ResolveStyle(). `part` says what `element` stands for, and is
@@ -84,6 +85,17 @@ scoped_refptr<const ComputedStyle> ResolvePseudoElementStyle(
 bool TakesBoxOfPseudoElement(const Element& element,
                              const ComputedStyle& style,
                              PseudoId pseudo_id);
+
+// What a style() in @container comes to for `container`, whose style is up to
+// date.
+KleeneValue EvaluateContainerStyleFeature(Element& container,
+                                          const StyleParents& parents,
+                                          const MediaQueryExp& feature,
+                                          StyleEngine& engine);
+
+// CanHaveGeneratedChildren(): whether the box of `element`, if it has one,
+// takes the box of a pseudo-element of it.
+bool TakesGeneratedBoxes(const Element& element);
 
 // Whether a rule gives a declaration to that pseudo-element.
 bool HasRulesForPseudoElement(Element& element,

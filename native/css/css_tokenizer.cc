@@ -118,7 +118,7 @@ CssToken CssTokenizer::TokenizeSingle() {
 
 CssToken CssTokenizer::Restore(const CssToken& next, size_t offset) {
   if (next.block_type == CssBlockType::kBlockStart) {
-    block_stack_.pop_back();
+    PopBlockStack();
   } else if (next.block_type == CssBlockType::kBlockEnd) {
     // Each kind of end comes right after its start.
     static_assert(static_cast<int>(CssTokenType::kLeftParenthesis) ==
@@ -132,6 +132,12 @@ CssToken CssTokenizer::Restore(const CssToken& next, size_t offset) {
   }
   input_.Restore(offset);
   return TokenizeSingle();
+}
+
+void CssTokenizer::PopBlockStack() {
+  if (!block_stack_.empty()) {
+    block_stack_.pop_back();
+  }
 }
 
 CssToken CssTokenizer::Simple(CssTokenType type, CssBlockType block_type) {

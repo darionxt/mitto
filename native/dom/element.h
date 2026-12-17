@@ -469,6 +469,9 @@ class Element : public Node {
       SynchronizeAttribute(std::u16string_view(name.local_name));
     }
   }
+  // The DOM standard: an HTML element of an HTML document matches attribute
+  // names in lower case.
+  std::u16string AttributeNameForLookup(const std::u16string& name) const;
   // What gives the element's presentational hints calls this, where `has_hints`
   // is whether any attribute gave one. As Blink's
   // UpdatePresentationAttributeStyle(), it brings the style attribute up to
@@ -814,9 +817,6 @@ class Element : public Node {
   void HideNonce();
 
  private:
-  // The DOM standard: an HTML element of an HTML document matches attribute
-  // names in lower case.
-  std::u16string AttributeNameForLookup(const std::u16string& name) const;
   // The index of the first attribute whose qualified name is `name`, as
   // Blink's AttributeCollection::FindHinted() finds it: an attribute without
   // a prefix by its local name, which is compared with `lowered`, the name in

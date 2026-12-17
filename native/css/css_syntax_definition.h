@@ -8,8 +8,6 @@
 // What values a registered custom property, a function's parameter or an
 // attr() takes: https://drafts.csswg.org/css-values-5/#css-syntax
 //
-// Known Gap: <image>, <transform-function> and <transform-list> take any value.
-//
 // Upstream: third_party/blink/renderer/core/css/css_syntax_definition.h
 // Upstream: third_party/blink/renderer/core/css/css_syntax_definition.cc
 // Upstream: third_party/blink/renderer/core/css/css_syntax_component.h
@@ -86,6 +84,8 @@ class CssSyntaxDefinition {
       std::u16string_view string,
       const bindings::RuntimeFeatureSet& features);
   static CssSyntaxDefinition CreateUniversal();
+  // <number> | <length> | <percentage> | <angle> | <time> | <resolution>
+  static CssSyntaxDefinition CreateNumeric();
 
   // `components` is not empty.
   explicit CssSyntaxDefinition(std::vector<CssSyntaxComponent> components);
@@ -104,8 +104,7 @@ class CssSyntaxDefinition {
   }
 
   // The value that all of `text` is by the first component that it fits, or
-  // null. As the Runtime does not parse images and transforms yet, any value
-  // without a CSS-wide keyword fits those, as it does "*".
+  // null.
   scoped_refptr<const CssValue> Parse(
       std::u16string_view text,
       const CssParserContext& context,

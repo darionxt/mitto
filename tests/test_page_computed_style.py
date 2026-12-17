@@ -18,6 +18,7 @@ import pytest
 
 import mitto
 from mitto import _native
+from mitto._persona import WINDOWS_PERSONAS
 from tests.page_server import TIMEOUT_SECONDS, RecordingServer
 
 _TESTS = Path(__file__).resolve().parent
@@ -57,12 +58,12 @@ def test_the_cases_are_those_of_the_recording(cases: dict[str, Any]) -> None:
     assert list(cases) == list(_CASES)
 
 
-def _evaluate(script: str) -> tuple[Any, tuple[str, ...]]:
-    """Return what `script` gives in a Session's Page as JSON, and the known gaps that the Page reports."""
+def _evaluate(script: str, release: str = "157") -> tuple[Any, tuple[str, ...]]:
+    """Return what `script` gives as JSON in a Page of that Chrome Release, and the known gaps that the Page reports."""
     library_path = _native.find_library()
     if library_path is None or not library_path.with_name(_native.PAGE_PROGRAM_NAME).is_file():
         pytest.skip("no Page program beside the library")
-    with RecordingServer() as server, mitto.Session() as session:
+    with RecordingServer() as server, mitto.Session(persona=WINDOWS_PERSONAS[release]) as session:
         url = server.page("/", "<!doctype html><meta charset=utf-8><body>")
         with session._open_page(url, timeout=TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
             result = json.loads(page.evaluate(script, timeout=TIMEOUT_SECONDS))
@@ -84,9 +85,8 @@ def test_the_case_with_a_frame_gives_what_chrome_gives() -> None:
         ("width: 50%", "", "width", "50%", True),
         ("width: 50%; display: none", "", "width", "50%", False),
         ("", "::before", "width", "auto", False),
+        ("grid-template-columns: 1fr 2fr", "", "grid-template-columns", "1fr 2fr", True),
         ("padding-inline: 10%", "", "padding-inline", "10%", True),
-        # A value that no style has yet.
-        ("", "", "counter-reset", "", True),
     ],
 )
 def test_a_value_that_is_not_chromes_is_a_known_gap(
@@ -142,14 +142,21 @@ def test_a_style_writes_the_style_attribute_where_chrome_does(rules: str, attrib
 @pytest.mark.parametrize(
     ("markup", "pseudo_element", "is_gap"),
     [
+        ("<style>p::before { content: 'a' }</style><p></p>", "::before", True),
         ("<p></p>", "::before", False),
+        # Nothing shows what an image's rules put before or after it.
+        ("<style>img::before { content: 'a' }</style><img>", "::before", False),
         ("<li></li>", "::marker", True),
+        ("<li style='list-style-type: none'></li>", "::marker", False),
+        ("<li style='list-style: none url(a)'></li>", "::marker", True),
+        ("<style>li::marker { content: 'a' }</style><li style='list-style-type: none'></li>", "::marker", True),
+        ("<style>li::marker { content: none }</style><li></li>", "::marker", False),
         ("<style>dialog::backdrop { opacity: .5 }</style><dialog></dialog>", "::backdrop", True),
         ("<input placeholder=a>", "::placeholder", True),
         ("<input placeholder=a style='display: none'>", "::placeholder", False),
         ("<input type=file>", "::file-selector-button", True),
-        # There is none in Chrome either, which the Runtime cannot tell yet.
-        ("<p></p>", "::scroll-marker", True),
+        # There is none without a group of them.
+        ("<p></p>", "::scroll-marker", False),
     ],
 )
 def test_what_chrome_reads_off_a_pseudo_elements_box_is_a_known_gap(
@@ -167,3 +174,19 @@ def test_what_chrome_reads_off_a_pseudo_elements_box_is_a_known_gap(
         }})({arguments})"""
     )
     assert ("Window.prototype.getComputedStyle" in known_gaps) == is_gap
+
+
+@pytest.mark.parametrize(
+    ("release", "position_visibility", "radius"),
+    [("155", "anchors-visible", "0px"), ("156", "anchors-visible", "50%"), ("157", "anchor-visible", "50%")],
+)
+def test_a_value_is_that_of_the_chrome_release(release: str, position_visibility: str, radius: str) -> None:
+    result, _ = _evaluate(
+        """(() => {
+          document.body.innerHTML = "<input type=radio>";
+          const style = getComputedStyle(document.body.firstElementChild);
+          return JSON.stringify([style.positionVisibility, style.borderTopLeftRadius]);
+        })()""",
+        release,
+    )
+    assert result == [position_visibility, radius]

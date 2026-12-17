@@ -49,23 +49,31 @@
 
 #include "mitto/dom/style_adjuster.h"
 
+#include <utility>
+
 #include "base/containers/fixed_flat_set.h"
 #include "base/memory/scoped_refptr.h"
 #include "base/notreached.h"
+#include "mitto/css/css_value_id.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/frame.h"
 #include "mitto/dom/html_frame_owner_element.h"
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/layout_theme.h"
 #include "mitto/dom/pseudo_class_state.h"
 #include "mitto/dom/user_agent_part.h"
+#include "mitto/dom/window.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
 #include "mitto/style/length.h"
 #include "mitto/style/length_functions.h"
 #include "mitto/style/list_style_type_data.h"
 #include "mitto/style/style_box_types.h"
+#include "mitto/style/style_color.h"
+#include "mitto/style/style_font.h"
 #include "mitto/style/style_resolver_state.h"
+#include "mitto/style/system_colors.h"
 
 namespace mitto {
 
@@ -472,6 +480,10 @@ void AdjustForSvgElement(const Element& element,
     builder.SetHasAutoColumnWidth();
     builder.SetHasAutoColumnHeight();
     builder.SetHasAutoColumnCount();
+    builder.SetColumnRuleColor(
+        GapDataList<StyleColor>(StyleColor::CurrentColor()));
+    builder.SetColumnRuleStyle(GapDataList<EBorderStyle>(EBorderStyle::kNone));
+    builder.SetColumnRuleWidth(GapDataList<int>(3));
     builder.ResetColumnFill();
     builder.ResetColumnWrap();
     builder.ResetColumnSpan();
@@ -553,8 +565,61 @@ void AdjustForBaseAppearance(const StyleResolverState::ElementContext& element,
   }
 }
 
+// A window without a frame is the only one there is.
+bool IsInMainFrame(const Document& document) {
+  Window* const window = document.DefaultView();
+  const Frame* const frame = window ? window->GetFrame() : nullptr;
+  return window && !(frame && frame->Parent());
+}
+
 StyleIntrinsicLength WithAuto(const StyleIntrinsicLength& length) {
   return StyleIntrinsicLength(/*has_auto=*/true, length.GetLength());
+}
+
+// What a page gives up at computed value time where its colors are forced:
+// https://drafts.csswg.org/css-color-adjust-1/#forced-colors-properties
+void AdjustForForcedColorsMode(const StyleResolverState& state,
+                               ComputedStyleBuilder& builder) {
+  if (!builder.InForcedColorsMode() ||
+      builder.ForcedColorAdjust() != EForcedColorAdjust::kAuto) {
+    return;
+  }
+  builder.ResetTextShadow();
+  builder.ResetBoxShadow();
+  builder.SetColorScheme({u"light", u"dark"});
+  builder.ResetScrollbarColor();
+  if (const StyleAutoColor& accent_color = builder.AccentColor();
+      !accent_color.IsAutoColor() &&
+      builder.ShouldForceColor(accent_color.ToStyleColor())) {
+    builder.ResetAccentColor();
+  }
+  if (!builder.BackgroundLayers().HasUrlImage()) {
+    builder.ClearBackgroundImages();
+  }
+
+  // As the theme has them, which the initial values know nothing of.
+  const auto resolved = [&state](const StyleColor& color) {
+    const CssValueId keyword = color.SystemColorKeyword();
+    return StyleColor(
+        SystemColor(keyword, state.prefers_dark(), state.system_theme()),
+        keyword);
+  };
+  if (builder.InternalForcedBackgroundColor().IsSystemColor()) {
+    builder.SetInternalForcedBackgroundColor(
+        resolved(builder.InternalForcedBackgroundColor()));
+  }
+  if (builder.InternalForcedColor().IsSystemColor()) {
+    builder.SetInternalForcedColor(resolved(builder.InternalForcedColor()));
+  }
+
+  using VariantEmoji = StyleFontDescription::VariantEmoji;
+  if (const VariantEmoji emoji = builder.GetFontDescription().variant_emoji;
+      emoji == VariantEmoji::kNormal || emoji == VariantEmoji::kUnicode) {
+    StyleFontDescription description = builder.GetFontDescription();
+    description.variant_emoji = VariantEmoji::kText;
+    builder.SetFont(base::MakeRefCounted<StyleFont>(std::move(description),
+                                                    state.font_cache()));
+  }
 }
 
 }  // namespace
@@ -628,6 +693,11 @@ void AdjustComputedStyle(const Element& element,
           builder.Contain() | kContainsLayout |
           (builder.HasOutOfFlowPosition() ? kContainsNone : kContainsSize));
     }
+
+    // Nothing is behind the root element of a page.
+    if (state.is_root_element() && IsInMainFrame(element.GetDocument())) {
+      builder.SetBackdropFilter({});
+    }
   }
 
   if (pseudo_id == kPseudoIdFirstLetter) {
@@ -683,6 +753,11 @@ void AdjustComputedStyle(const Element& element,
     builder.SetColor(state.originating_style()->Color());
   }
 
+  builder.AdjustBackgroundLayers();
+  builder.AdjustMaskLayers();
+
+  AdjustForForcedColorsMode(state, builder);
+
   AdjustForEditing(builder);
 
   // https://drafts.csswg.org/css-display/#unbox-mathml
@@ -692,6 +767,12 @@ void AdjustComputedStyle(const Element& element,
 
   if (builder.GetPosition() == EPosition::kSticky) {
     builder.SetSubtreeIsSticky(true);
+  }
+
+  // `legacy` alone takes the `legacy center` and its like of the parent.
+  if (state.parent_style().JustifyItems().IsLegacy() &&
+      builder.JustifyItems().GetComputedPosition() == ItemPosition::kLegacy) {
+    builder.SetJustifyItems(state.parent_style().JustifyItems());
   }
 
   if (part && part->id == kPseudoIdPlaceholder &&
@@ -708,7 +789,7 @@ void AdjustComputedStyle(const Element& element,
 
   // RunUncacheableStyleAdjustment().
   if (is_element && builder.Appearance() != AppearanceValue::kNone) {
-    AdjustForTheme(element, state.element(), builder);
+    AdjustForTheme(element, state.element(), state.features(), builder);
   } else {
     builder.SetEffectiveAppearance(AppearanceValue::kNone);
   }

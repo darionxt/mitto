@@ -142,6 +142,8 @@ class FontCache;
 
 namespace mitto {
 
+class CssValue;
+
 // A weight, a stretch in percent or a slope in degrees, which counts in
 // quarters. Any rest is cut off.
 class FontSelectionValue {
@@ -266,6 +268,26 @@ struct StyleFontDescription {
     T value;
   };
 
+  // What only shaping would take apart, held as its computed value and
+  // compared by it. Null for `normal`.
+  class ComputedValue {
+   public:
+    ComputedValue();
+    explicit ComputedValue(scoped_refptr<const CssValue> value);
+    ComputedValue(const ComputedValue& other);
+    ComputedValue(ComputedValue&& other);
+    ComputedValue& operator=(const ComputedValue& other);
+    ComputedValue& operator=(ComputedValue&& other);
+    ~ComputedValue();
+
+    bool operator==(const ComputedValue& other) const;
+
+    const CssValue* get() const { return value_.get(); }
+
+   private:
+    scoped_refptr<const CssValue> value_;
+  };
+
   StyleFontDescription();
   StyleFontDescription(const StyleFontDescription& other);
   StyleFontDescription(StyleFontDescription&& other);
@@ -315,6 +337,8 @@ struct StyleFontDescription {
   VariantEastAsian variant_east_asian;
   VariantPosition variant_position = VariantPosition::kNormal;
   VariantEmoji variant_emoji = VariantEmoji::kNormal;
+  ComputedValue variant_alternates;
+  ComputedValue palette;
   // By tag; empty for normal.
   std::vector<Setting<int>> feature_settings;
   std::vector<Setting<float>> variation_settings;

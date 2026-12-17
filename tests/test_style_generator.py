@@ -24,7 +24,6 @@ from style_generator.model import (
     keyword_mode,
 )
 from style_generator.shared_parsers import SHARED_LONGHAND_PARSERS, SHARED_SHORTHAND_PARSERS, check_shared_parsers
-from style_generator.style_builder_writer import NOT_APPLIED
 
 from tests.computed_style_model import computed_style, enums_with_aliases, value_keywords
 
@@ -263,14 +262,12 @@ def _read_model(_files: DataFiles, unparsed_properties: tuple[str, ...] = ()) ->
         _property(f"enum-{index}", field_template="keyword", type_name=type_name, keywords=["none"])
         for index, type_name in enumerate(enums_with_aliases())
     ]
-    not_applied = [_property(name, style_builder_declare=True) for name in sorted(NOT_APPLIED)]
     # The generator refuses the name of a property that Blink dropped.
     known = {*BY_HAND, *CONVERSIONS, *WITHOUT_VALUE} - {"color"}
     longhands = [
         _property("color", inherited=True),
         _property("margin-top"),
         *enums,
-        *not_applied,
         *map(_property, sorted(known)),
     ]
     return replace(
@@ -486,13 +483,13 @@ def test_the_shorthands_of_a_longhand_are_in_the_preferred_order() -> None:
 def _parsers(unparsed_properties: tuple[str, ...] = ()) -> dict[str, str]:
     longhands = [
         _property("clip", property_methods=["ParseSingleValue"]),
-        _property("color", parse_helper="ConsumeColor"),
+        _property("color", parse_helper="ConsumeColor", runtime_flag="CSSFeature"),
         _property("float"),
         _property("margin-top", property_methods=["ParseSingleValue"]),
     ]
     shorthands = [
-        _property("border", longhands=["clip"], property_methods=["ParseShorthand"]),
-        _property("margin", longhands=["margin-top"], property_methods=["ParseShorthand"]),
+        _property("border", longhands=["clip"], property_methods=["ParseShorthand"], runtime_flag="CSSFeature"),
+        _property("margin", longhands=["margin-top"], property_methods=["ParseShorthand"], runtime_flag="CSSFeature"),
     ]
     return parse_writer.write(_model(longhands, shorthands, unparsed_properties))
 
@@ -525,33 +522,14 @@ def test_each_property_with_a_parser_is_called_by_its_id() -> None:
     ) in table
 
 
-def test_a_known_gap_has_no_parser() -> None:
+def test_a_property_that_is_left_out_has_no_parser() -> None:
     files = _parsers(("border", "color", "margin"))
 
     assert "ParseBorder(" not in files["css_property_parsers.h"]
     assert "ParseClip(" in files["css_property_parsers.h"]
     table = files["css_property_parsing_table.cc"]
-    parsing, unparsed = table.split("bool IsPropertyUnparsed(")
-    assert not re.search(r"k(Border|Color|Margin)\b", parsing)
-    assert "kMarginTop" in parsing
-    assert unparsed.startswith(
-        "CssPropertyId property_id) {\n"
-        "  switch (property_id) {\n"
-        "    case CssPropertyId::kColor:\n"
-        "    case CssPropertyId::kBorder:\n"
-        "    case CssPropertyId::kMargin:\n"
-        "      return true;\n"
-        "    default:\n"
-        "      return false;\n"
-        "  }\n"
-        "}\n"
-    )
-
-
-def test_no_property_is_a_known_gap_once_each_has_its_parser() -> None:
-    table = _parsers()["css_property_parsing_table.cc"]
-
-    assert "bool IsPropertyUnparsed(CssPropertyId) {\n  return false;\n}\n" in table
+    assert not re.search(r"k(Border|Color|Margin)\b", table)
+    assert "kMarginTop" in table
 
 
 @pytest.mark.parametrize(
@@ -560,9 +538,10 @@ def test_no_property_is_a_known_gap_once_each_has_its_parser() -> None:
         (("color", "color"), "properties.gni names color twice"),
         (("float",), "properties.gni names float, for which Blink has no parser of its own"),
         (("gone",), "properties.gni names gone, for which Blink has no parser of its own"),
+        (("clip", "color"), "properties.gni names clip, which is behind no feature"),
     ],
 )
-def test_a_known_gap_that_names_no_parser_is_refused(unparsed: tuple[str, ...], message: str) -> None:
+def test_a_property_that_cannot_be_left_out_is_refused(unparsed: tuple[str, ...], message: str) -> None:
     with pytest.raises(UnhandledError, match=message):
         _parsers(unparsed)
 

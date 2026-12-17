@@ -104,6 +104,12 @@ class CssPrimitiveValue : public CssValue {
   ~CssPrimitiveValue() override;
 };
 
+// Whether Blink has one object for both values, or no value for both, which
+// some of its comparisons go by. Beside an object that is in both places, those
+// are the keywords and the numbers, percentages and pixels that it has in a
+// cache.
+bool AreOneCssValue(const CssValue* a, const CssValue* b);
+
 class CssNumericLiteralValue final : public CssPrimitiveValue {
  public:
   static bool Is(const CssValue& value) {
@@ -155,9 +161,18 @@ class CssMathFunctionValue final : public CssPrimitiveValue {
     return value.type() == Type::kMathFunction;
   }
 
-  explicit CssMathFunctionValue(CssMathFunction function);
+  // Whether what its percentages are of may be less than zero, as it is for
+  // background-position, where a calculated percentage stays a calculation.
+  enum class PercentageBase { kNonNegative, kAny };
+
+  explicit CssMathFunctionValue(
+      CssMathFunction function,
+      PercentageBase percentage_base = PercentageBase::kNonNegative);
 
   const CssMathFunction& function() const { return function_; }
+  PercentageBase percentage_base() const { return percentage_base_; }
+  // The value times -1, which is a literal if it is known.
+  scoped_refptr<const CssPrimitiveValue> Negated() const;
   CssCalcCategory Category() const { return function_.Category(); }
 
   bool IsNumber() const override;
@@ -182,6 +197,7 @@ class CssMathFunctionValue final : public CssPrimitiveValue {
   bool EqualsSameType(const CssValue& other) const override;
 
   const CssMathFunction function_;
+  const PercentageBase percentage_base_;
 };
 
 }  // namespace mitto

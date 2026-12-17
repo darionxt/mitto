@@ -27,6 +27,7 @@
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
 // Copyright 2019 The Chromium Authors
+// Copyright 2015 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -76,6 +77,7 @@
 // Upstream: third_party/blink/renderer/core/css/css_math_function_value.cc
 // Upstream: third_party/blink/renderer/core/css/css_primitive_value.cc
 // Upstream: third_party/blink/renderer/core/css/css_value.cc
+// Upstream: third_party/blink/renderer/core/css/style_color.cc
 
 #include "mitto/style/css_length_value.h"
 
@@ -229,9 +231,10 @@ NodePtr MathNodeOf(const CalculationExpressionNode& node) {
           DynamicTo<CalculationPixelsAndPercentNode>(node)->value());
     case CalculationExpressionNode::Kind::kOperation:
       break;
-    // Only colors have them.
     case CalculationExpressionNode::Kind::kColorChannelKeyword:
-      NOTREACHED();
+      return CreateMathKeyword(
+          CssValueIdOf(DynamicTo<CalculationColorChannelNode>(node)->channel()),
+          CssMathNode::KeywordContext::kColorChannel);
   }
   const auto& operation = *DynamicTo<CalculationOperationNode>(node);
   const bool is_random = operation.op() == CalculationOperator::kRandom;
@@ -319,11 +322,33 @@ scoped_refptr<const CssValue> CssValueOfLength(const Length& length,
       return ValueOfCalculation(length.GetCalculationValue(), zoom);
     case Length::kFlex:
       return CssNumericLiteralValue::Create(length.Flex(), CssUnit::kFlex);
+    case Length::kOverlapJoin:
+      return Keyword(CssValueId::kOverlapJoin);
     // Of no property alone.
     case Length::kMinIntrinsic:
-    case Length::kOverlapJoin:
       NOTREACHED();
   }
+}
+
+scoped_refptr<const CssValue> CssValueOfColorChannel(
+    const CalculationValue* channel) {
+  if (!channel) {
+    return Keyword(CssValueId::kNone);
+  }
+  if (!channel->IsExpression()) {
+    const PixelsAndPercent sum = channel->GetPixelsAndPercent();
+    return sum.has_explicit_percent
+               ? CssNumericLiteralValue::Create(sum.percent,
+                                                CssUnit::kPercentage)
+               : CssNumericLiteralValue::Create(sum.pixels, CssUnit::kNumber);
+  }
+  const scoped_refptr<const CalculationExpressionNode> expression =
+      channel->GetOrCreateExpression();
+  if (const auto* const keyword =
+          DynamicTo<CalculationColorChannelNode>(*expression)) {
+    return Keyword(CssValueIdOf(keyword->channel()));
+  }
+  return ValueOfCalculation(*channel, /*zoom=*/1);
 }
 
 }  // namespace mitto

@@ -5,9 +5,6 @@
 // What attr() takes an attribute's value as:
 // https://drafts.csswg.org/css-values-5/#typedef-attr-type
 //
-// Known Gap: it does not parse an attribute's value, which needs the computed
-// style that asks for it.
-//
 // Upstream: third_party/blink/renderer/core/css/css_attr_type.h
 // Upstream: third_party/blink/renderer/core/css/css_attr_type.cc
 
@@ -15,11 +12,16 @@
 #define MITTO_CSS_CSS_ATTR_TYPE_H_
 
 #include <optional>
+#include <string_view>
 
+#include "base/memory/scoped_refptr.h"
 #include "mitto/bindings/runtime_feature_set.h"
+#include "mitto/css/css_parser_context.h"
+#include "mitto/css/css_parser_local_context.h"
 #include "mitto/css/css_syntax_definition.h"
 #include "mitto/css/css_token.h"
 #include "mitto/css/css_token_stream.h"
+#include "mitto/css/css_value.h"
 
 namespace mitto {
 
@@ -44,6 +46,13 @@ class CssAttrType {
   const std::optional<CssUnit>& dimension_unit() const {
     return dimension_unit_;
   }
+
+  // The value that the attribute's text is as this type, or null. A reference
+  // in `text` counts for none.
+  scoped_refptr<const CssValue> Parse(
+      std::u16string_view text,
+      const CssParserContext& context,
+      CssParserLocalContext& local_context) const;
 
  private:
   std::optional<CssSyntaxDefinition> syntax_;

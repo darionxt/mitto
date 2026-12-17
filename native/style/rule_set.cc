@@ -216,18 +216,26 @@ bool IsInShadowTreeOfSlotted(const CssCompoundSelector& compound) {
 
 }  // namespace
 
+StyleScope::StyleScope(scoped_refptr<const StyleRuleScope> rule,
+                       const StyleScope* parent)
+    : rule(std::move(rule)), parent(parent) {}
+StyleScope::~StyleScope() = default;
+
+StyleContainer::StyleContainer(scoped_refptr<const StyleRuleContainer> rule,
+                               const StyleContainer* parent)
+    : rule(std::move(rule)), parent(parent) {}
+StyleContainer::~StyleContainer() = default;
+
 RuleData::RuleData(scoped_refptr<const StyleRule> rule,
                    size_t selector_index,
                    uint32_t position,
-                   const CascadeLayer* layer,
-                   bool is_starting_style)
+                   const RulePlace& place)
     : rule_(std::move(rule)),
-      layer_(layer),
+      place_(place),
       selector_index_(static_cast<uint32_t>(selector_index)),
       position_(position),
       specificity_(Selector().Specificity()),
-      property_filter_(DeterminePropertyFilter(Selector())),
-      is_starting_style_(is_starting_style) {}
+      property_filter_(DeterminePropertyFilter(Selector())) {}
 RuleData::RuleData(const RuleData&) = default;
 RuleData& RuleData::operator=(const RuleData&) = default;
 RuleData::RuleData(RuleData&&) = default;
@@ -277,83 +285,106 @@ void RuleSet::AddRulesFromSheet(const StyleSheetWithImports& sheet,
 
 void RuleSet::AddChildRules(const StyleRuleList& rules,
                             const MediaQueryEvaluator& evaluator,
-                            const Scope& scope) {
+                            const RulePlace& place) {
   for (const scoped_refptr<const StyleRuleBase>& rule : rules) {
     switch (rule->type()) {
       case StyleRuleBase::Type::kStyle:
         AddStyleRule(base::WrapRefCounted(&To<StyleRule>(*rule)), evaluator,
-                     scope);
+                     place);
         break;
       case StyleRuleBase::Type::kNestedDeclarations:
         AddStyleRule(
             base::WrapRefCounted(
                 &To<StyleRuleNestedDeclarations>(*rule).InnerStyleRule()),
-            evaluator, scope);
+            evaluator, place);
         break;
       case StyleRuleBase::Type::kMedia: {
         const auto& media = To<StyleRuleMedia>(*rule);
         if (MatchesMedia(rule, media.MediaQueries(), evaluator)) {
-          AddChildRules(media.ChildRules(), evaluator, scope);
+          AddChildRules(media.ChildRules(), evaluator, place);
         }
         break;
       }
       case StyleRuleBase::Type::kSupports: {
         const auto& supports = To<StyleRuleSupports>(*rule);
         if (supports.ConditionIsSupported()) {
-          AddChildRules(supports.ChildRules(), evaluator, scope);
+          AddChildRules(supports.ChildRules(), evaluator, place);
         }
         break;
       }
-      case StyleRuleBase::Type::kStartingStyle:
+      case StyleRuleBase::Type::kStartingStyle: {
+        RulePlace in_starting_style = place;
+        in_starting_style.is_starting_style = true;
         AddChildRules(To<StyleRuleStartingStyle>(*rule).ChildRules(), evaluator,
-                      {.layer = scope.layer, .is_starting_style = true});
+                      in_starting_style);
         break;
+      }
       case StyleRuleBase::Type::kLayerBlock: {
         const auto& block = To<StyleRuleLayerBlock>(*rule);
-        AddChildRules(block.ChildRules(), evaluator,
-                      {.layer = &GetOrAddSubLayer(scope.layer, block.Name()),
-                       .is_starting_style = scope.is_starting_style});
+        RulePlace in_layer = place;
+        in_layer.layer = &GetOrAddSubLayer(place.layer, block.Name());
+        AddChildRules(block.ChildRules(), evaluator, in_layer);
         break;
       }
       case StyleRuleBase::Type::kLayerStatement:
         for (const CssLayerName& name :
              To<StyleRuleLayerStatement>(*rule).Names()) {
-          GetOrAddSubLayer(scope.layer, name);
+          GetOrAddSubLayer(place.layer, name);
         }
         break;
       case StyleRuleBase::Type::kPage:
         page_rules_.push_back(
-            {base::WrapRefCounted(&To<StyleRulePage>(*rule)), scope.layer});
+            {base::WrapRefCounted(&To<StyleRulePage>(*rule)), place.layer});
         break;
       case StyleRuleBase::Type::kFontFace:
         font_face_rules_.push_back(
-            {base::WrapRefCounted(&To<StyleRuleFontFace>(*rule)), scope.layer});
+            {base::WrapRefCounted(&To<StyleRuleFontFace>(*rule)), place.layer});
         break;
       case StyleRuleBase::Type::kKeyframes:
         keyframes_rules_.push_back(
             {base::WrapRefCounted(&To<StyleRuleKeyframes>(*rule)),
-             scope.layer});
+             place.layer});
         break;
       case StyleRuleBase::Type::kProperty:
         property_rules_.push_back(
-            {base::WrapRefCounted(&To<StyleRuleProperty>(*rule)), scope.layer});
+            {base::WrapRefCounted(&To<StyleRuleProperty>(*rule)), place.layer});
         break;
-      case StyleRuleBase::Type::kImport:
-      case StyleRuleBase::Type::kNamespace:
-      case StyleRuleBase::Type::kKeyframe:
-      case StyleRuleBase::Type::kPageMargin:
+      case StyleRuleBase::Type::kFunction:
+        function_rules_.push_back(
+            {base::WrapRefCounted(&To<StyleRuleFunction>(*rule)), place.layer});
         break;
-      // These apply to no element yet.
-      case StyleRuleBase::Type::kContainer:
+      case StyleRuleBase::Type::kScope: {
+        const auto& scope_rule = To<StyleRuleScope>(*rule);
+        scopes_.push_back(std::make_unique<const StyleScope>(
+            base::WrapRefCounted(&scope_rule), place.scope));
+        RulePlace in_scope = place;
+        in_scope.scope = scopes_.back().get();
+        AddChildRules(scope_rule.ChildRules(), evaluator, in_scope);
+        break;
+      }
+      case StyleRuleBase::Type::kContainer: {
+        const auto& container = To<StyleRuleContainer>(*rule);
+        containers_.push_back(std::make_unique<const StyleContainer>(
+            base::WrapRefCounted(&container), place.container));
+        RulePlace in_container = place;
+        in_container.container = containers_.back().get();
+        AddChildRules(container.ChildRules(), evaluator, in_container);
+        break;
+      }
+      // These are for what asks for them by name, which is not here yet.
       case StyleRuleBase::Type::kCounterStyle:
-      case StyleRuleBase::Type::kFontFeature:
       case StyleRuleBase::Type::kFontFeatureValues:
       case StyleRuleBase::Type::kFontPaletteValues:
-      case StyleRuleBase::Type::kFunction:
-      case StyleRuleBase::Type::kFunctionDeclarations:
       case StyleRuleBase::Type::kPositionTry:
-      case StyleRuleBase::Type::kScope:
       case StyleRuleBase::Type::kViewTransition:
+        break;
+      // These are for no element by themselves.
+      case StyleRuleBase::Type::kFontFeature:
+      case StyleRuleBase::Type::kFunctionDeclarations:
+      case StyleRuleBase::Type::kImport:
+      case StyleRuleBase::Type::kKeyframe:
+      case StyleRuleBase::Type::kNamespace:
+      case StyleRuleBase::Type::kPageMargin:
         break;
     }
   }
@@ -361,7 +392,7 @@ void RuleSet::AddChildRules(const StyleRuleList& rules,
 
 void RuleSet::AddStyleRule(scoped_refptr<const StyleRule> rule,
                            const MediaQueryEvaluator& evaluator,
-                           const Scope& scope) {
+                           const RulePlace& place) {
   const std::vector<CssComplexSelector>& selectors =
       rule->Selectors()->complexes;
   size_t start = 0;
@@ -370,13 +401,12 @@ void RuleSet::AddStyleRule(scoped_refptr<const StyleRule> rule,
         rule_count_ >= RuleData::kMaxRules) {
       break;
     }
-    AddToBestBucket(
-        RuleData(rule, i, rule_count_++, scope.layer, scope.is_starting_style));
+    AddToBestBucket(RuleData(rule, i, rule_count_++, place));
     for (const CssCompoundSelector& compound : selectors[i].compounds) {
       start += compound.simples.size();
     }
   }
-  AddChildRules(rule->ChildRules(), evaluator, scope);
+  AddChildRules(rule->ChildRules(), evaluator, place);
 }
 
 // FindBestBucketAndAdd().
