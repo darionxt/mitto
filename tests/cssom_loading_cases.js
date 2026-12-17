@@ -1,0 +1,221 @@
+// The style sheets that links and @import rules load, which tests/test_page_cssom.py runs in a Page, as a function of
+// the URL of another origin, and compares with what Chrome 157 gave for the same script and the same server, in
+// tests/data/cssom_loading_cases.json. Its value is the record as JSON: what each case gave, by name.
+
+(async (other) => {
+  const cases = {};
+  const url = (text) =>
+    typeof text === "string" ? text.replaceAll(location.origin, "ORIGIN").replaceAll(other, "OTHER") : text;
+  const attempt = (f) => {
+    try {
+      return f();
+    } catch (e) {
+      return `threw ${e.name}: ${url(e.message)}`;
+    }
+  };
+  const run = async (name, f) => {
+    try {
+      cases[name] = await f();
+    } catch (e) {
+      cases[name] = `threw ${e.name}: ${url(e.message)}`;
+    }
+    document.head.textContent = "";
+  };
+  const makeLink = (href, attributes = {}) => {
+    const link = document.createElement("link");
+    for (const [name, value] of Object.entries({ rel: "stylesheet", href, ...attributes })) {
+      link.setAttribute(name, value);
+    }
+    return link;
+  };
+  // The type of the next load or error event at the element, which comes at once from this server.
+  const ended = (element) =>
+    new Promise((resolve) => {
+      element.onload = element.onerror = (event) => resolve(event.type);
+      setTimeout(resolve, 1000, "no event");
+    });
+  const add = async (element) => {
+    const end = ended(element);
+    document.head.append(element);
+    return await end;
+  };
+  const texts = (sheet) => attempt(() => Array.from(sheet.cssRules, (rule) => rule.cssText));
+  const describe = (sheet) =>
+    sheet && {
+      href: url(sheet.href), title: sheet.title, media: sheet.media.mediaText, disabled: sheet.disabled,
+      owner: sheet.ownerNode && sheet.ownerNode.localName, ownerRule: String(sheet.ownerRule),
+      parent: sheet.parentStyleSheet && url(sheet.parentStyleSheet.href), rules: texts(sheet),
+    };
+  const describeImport = (rule) => ({
+    type: rule.type, href: rule.href, media: rule.media.mediaText, layerName: rule.layerName,
+    supportsText: rule.supportsText, cssText: rule.cssText, sheet: describe(rule.styleSheet),
+  });
+
+  await run("a link's sheet", async () => {
+    const link = makeLink("plain.css", { title: "T", media: "Screen" });
+    const alone = link.sheet;
+    const end = add(link);
+    const loading = [link.sheet, document.styleSheets.length];
+    return [
+      alone, loading, await end, describe(link.sheet), link.sheet === link.sheet, link.sheet.ownerNode === link,
+      document.styleSheets[0] === link.sheet,
+    ];
+  });
+  await run("a link's sheet after a redirect", async () => {
+    const link = makeLink("redirect.css");
+    return [await add(link), describe(link.sheet), describe(link.sheet.cssRules[0].styleSheet)];
+  });
+  await run("sheets that fail to load or are of another type", async () => {
+    const record = [];
+    for (const href of ["missing.css", "text.css", "data:text/css,a{}", "http://[/", ""]) {
+      const link = makeLink(href);
+      const end = add(link);
+      const loads = href !== "" && href !== "http://[/";
+      record.push([href, loads && (await end), describe(link.sheet), document.styleSheets.length]);
+      link.remove();
+    }
+    return record;
+  });
+  await run("a sheet of another origin", async () => {
+    const link = makeLink(`${other}/plain.css`, { title: "t" });
+    const end = await add(link);
+    const { sheet } = link;
+    return [
+      end, describe(sheet), attempt(() => sheet.rules), attempt(() => sheet.insertRule("", 9)),
+      attempt(() => sheet.insertRule()), attempt(() => sheet.deleteRule(9)), attempt(() => sheet.addRule()),
+      attempt(() => sheet.removeRule()), (sheet.disabled = true), (sheet.media.mediaText = "print"),
+      document.styleSheets[0] === sheet,
+    ];
+  });
+  await run("a sheet of another origin that CORS allows", async () => {
+    const link = makeLink(`${other}/cors.css`, { crossorigin: "" });
+    return [await add(link), describe(link.sheet)];
+  });
+  await run("imports", async () => {
+    const link = makeLink("imports.css");
+    const end = await add(link);
+    const [rule] = link.sheet.cssRules;
+    return [
+      end, Array.from(link.sheet.cssRules, (each) => (each.type === 3 ? describeImport(each) : each.cssText)),
+      rule.styleSheet === rule.styleSheet, rule.media === rule.styleSheet.media,
+      rule.styleSheet.ownerRule === rule, rule.styleSheet.parentStyleSheet === link.sheet,
+      describeImport(rule.styleSheet.cssRules[0]), document.styleSheets.length,
+      attempt(() => Object.keys(Object.getPrototypeOf(rule))),
+    ];
+  });
+  await run("the media of an import", async () => {
+    const style = document.createElement("style");
+    style.textContent = "@import 'plain.css' print;";
+    await add(style);
+    const [rule] = style.sheet.cssRules;
+    const record = [];
+    for (const change of [
+      () => (rule.media = "screen"),
+      () => rule.media.appendMedium("tty"),
+      () => (rule.styleSheet.media.mediaText = ""),
+    ]) {
+      change();
+      record.push([rule.cssText, rule.styleSheet.media.mediaText, style.sheet.cssRules[0] === rule]);
+    }
+    return record;
+  });
+  await run("an import that a script inserts", async () => {
+    const record = [];
+    const link = makeLink("plain.css");
+    const importing = makeLink("redirect.css");
+    const style = document.createElement("style");
+    const same = document.createElement("style");
+    const again = document.createElement("style");
+    same.textContent = again.textContent = "f { }";
+    for (const element of [link, importing, style, same, again]) {
+      await add(element);
+      const { sheet } = element;
+      const end = ended(element);
+      const index = sheet.insertRule("@import 'cors.css' screen;");
+      const [rule] = sheet.cssRules;
+      const loading = [index, rule.styleSheet, document.styleSheets.length, element.sheet === sheet];
+      record.push([loading, await end, describeImport(rule), document.styleSheets.length, texts(sheet)]);
+      element.remove();
+    }
+    return record;
+  });
+  await run("an import that fails", async () => {
+    const style = document.createElement("style");
+    style.textContent = "@import 'missing.css';";
+    const ends = [await add(style), describeImport(style.sheet.cssRules[0])];
+    const end = ended(style);
+    style.sheet.insertRule("@import 'plain.css';", 1);
+    return [...ends, await end, describeImport(style.sheet.cssRules[1])];
+  });
+  await run("an import that goes while it loads", async () => {
+    const style = document.createElement("style");
+    await add(style);
+    const { sheet } = style;
+    const end = ended(style);
+    sheet.insertRule("@import 'plain.css';");
+    const [rule] = sheet.cssRules;
+    sheet.deleteRule(0);
+    const deleted = [rule.parentStyleSheet, rule.styleSheet, rule.cssText, texts(sheet)];
+    sheet.insertRule("@import 'sub/plain.css';");
+    return [deleted, await end, describe(sheet.cssRules[0].styleSheet)];
+  });
+  await run("the place of an import", async () => {
+    const style = document.createElement("style");
+    style.textContent = "@layer a; b { }";
+    await add(style);
+    const { sheet } = style;
+    const end = ended(style);
+    const record = ["@import 'plain.css';", "@import 'sub/plain.css';", "@layer c;", "@namespace 'd';"].map(
+      (text) => [0, 1, 2].map((index) => [attempt(() => sheet.insertRule(text, index)), texts(sheet)]));
+    return [record, await end];
+  });
+  await run("an import of another origin", async () => {
+    const style = document.createElement("style");
+    style.textContent = `@import '${other}/plain.css';`;
+    const end = await add(style);
+    const { sheet } = style;
+    return [end, sheet.cssRules.length, describe(sheet.cssRules[0].styleSheet)];
+  });
+  await run("a sheet that nothing owns imports nothing", async () => {
+    const link = makeLink("plain.css");
+    await add(link);
+    const { sheet } = link;
+    link.remove();
+    const index = sheet.insertRule("@import 'never.css';");
+    const [rule] = sheet.cssRules;
+    await fetch("plain.css");
+    return [link.sheet, index, describe(sheet), rule.styleSheet, document.styleSheets.length];
+  });
+  await run("a link that a script disables and enables", async () => {
+    const link = makeLink("plain.css");
+    await add(link);
+    const { sheet } = link;
+    link.disabled = true;
+    const disabled = [link.sheet, sheet.ownerNode, sheet.disabled, document.styleSheets.length];
+    const end = ended(link);
+    link.disabled = false;
+    const enabled = [link.sheet, document.styleSheets.length];
+    return [disabled, enabled, await end, describe(link.sheet), link.sheet === sheet];
+  });
+  await run("a link that changes", async () => {
+    const link = makeLink("plain.css", { title: "a" });
+    await add(link);
+    const { sheet } = link;
+    const record = [];
+    link.title = "b";
+    link.media = "PRINT";
+    record.push(describe(sheet), link.sheet === sheet);
+    const end = ended(link);
+    link.href = "sub/plain.css";
+    record.push(link.sheet === sheet, document.styleSheets.length, await end, describe(link.sheet), sheet.ownerNode);
+    link.rel = "a";
+    record.push(link.sheet, document.styleSheets.length);
+    return record;
+  });
+  await run("an alternate sheet", async () => {
+    const link = makeLink("plain.css", { rel: "alternate stylesheet", title: "t" });
+    return [await add(link), describe(link.sheet), document.styleSheets.length];
+  });
+
+  return JSON.stringify(cases);
+})
