@@ -3,6 +3,7 @@
 
 #include "mitto/style/logical_property.h"
 
+#include <array>
 #include <string>
 #include <string_view>
 
@@ -57,7 +58,7 @@ TEST(LogicalPropertyTest, Directions) {
         CssPropertyId::kMarginBottom, CssPropertyId::kMarginTop},
        CssPropertyId::kHeight},
   };
-  static constexpr CssPropertyId kLogicalMargins[] = {
+  static constexpr std::array kLogicalMargins = {
       CssPropertyId::kMarginBlockStart, CssPropertyId::kMarginBlockEnd,
       CssPropertyId::kMarginInlineStart, CssPropertyId::kMarginInlineEnd};
   for (const auto& test : kCases) {

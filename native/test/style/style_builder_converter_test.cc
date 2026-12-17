@@ -7,10 +7,12 @@
 #include <stdint.h>
 
 #include <cmath>
+#include <initializer_list>
 #include <limits>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "base/memory/scoped_refptr.h"
@@ -206,16 +208,17 @@ TEST(StyleBuilderConverterTest, FontFamilies) {
   const Description description =
       TestFont("font-family:Arial, serif, 'A B', system-ui, monospace");
   ASSERT_EQ(description.families.size(), 5u);
-  static constexpr struct {
-    std::u16string_view name;
-    bool is_generic;
-  } kExpected[] = {
-      {u"Arial", false},    {u"serif", true},     {u"A B", false},
-      {u"system-ui", true}, {u"monospace", true},
-  };
-  for (size_t i = 0; i < description.families.size(); ++i) {
-    EXPECT_EQ(description.families[i].name, kExpected[i].name);
-    EXPECT_EQ(description.families[i].is_generic, kExpected[i].is_generic);
+  size_t index = 0;
+  for (const auto& [name, is_generic] :
+       std::initializer_list<std::pair<std::u16string_view, bool>>{
+           {u"Arial", false},
+           {u"serif", true},
+           {u"A B", false},
+           {u"system-ui", true},
+           {u"monospace", true}}) {
+    EXPECT_EQ(description.families[index].name, name);
+    EXPECT_EQ(description.families[index].is_generic, is_generic);
+    ++index;
   }
   EXPECT_TRUE(description.generic_family ==
               Description::GenericFamily::kMonospace);
