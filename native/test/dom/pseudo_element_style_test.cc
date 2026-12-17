@@ -1,0 +1,499 @@
+// The styles of pseudo-elements, and of what is in the parts of controls that
+// some of them name. The expected values are those of getComputedStyle() in
+// Chrome 157.
+
+#include <optional>
+#include <string>
+#include <string_view>
+
+#include "base/strings/strcat.h"
+#include "base/strings/utf_string_conversions.h"
+#include "mitto/dom/document.h"
+#include "mitto/dom/element.h"
+#include "mitto/dom/html_names.h"
+#include "mitto/dom/style_engine.h"
+#include "mitto/style/computed_style.h"
+#include "mitto/style/computed_style_constants.h"
+#include "mitto/test/dom/styled_document.h"
+#include "mitto/test/unit_test.h"
+
+namespace mitto {
+
+namespace {
+
+struct PseudoElementCase {
+  const char16_t* markup;
+  PseudoId pseudo_id;
+  const char16_t* argument;
+  const char* expected;
+};
+
+struct ElementCase {
+  const char16_t* markup;
+  // Null for no style.
+  const char* expected;
+};
+
+std::u16string PageOf(std::u16string_view markup) {
+  return base::StrCat({u"<!doctype html>", markup});
+}
+
+}  // namespace
+
+TEST(PseudoElementStyleTest, Values) {
+  static constexpr PseudoElementCase kCases[] = {
+      {u"<style>#e { color: red; display: block }</style><p id=e>",
+       kPseudoIdBefore, u"",
+       "content: none; display: inline; color: rgb(255, 0, 0)"},
+      {u"<style>#e::before { content: 'a'; color: lime; float: left "
+       u"}</style><p id=e>",
+       kPseudoIdBefore, u"",
+       "color: rgb(0, 255, 0); display: block; float: left"},
+      {u"<style>#e { display: none } #e::after { content: 'a'; display: table "
+       u"}</style><p id=e>",
+       kPseudoIdAfter, u"", "display: table"},
+      {u"<style>#e { display: flex } #e::before { content: 'a' }</style><p "
+       u"id=e>",
+       kPseudoIdBefore, u"", "display: block"},
+      {u"<style>#e { display: contents } div { display: grid } #e::before { "
+       u"content: 'a' }</style><div><p id=e></div>",
+       kPseudoIdBefore, u"", "display: block"},
+      {u"<style>#e { width: 7px; margin-left: 3px } #e::after { content: 'a'; "
+       u"margin: inherit }</style><p id=e>",
+       kPseudoIdAfter, u"", "margin-left: 3px"},
+      {u"<style>#e { font-size: 20px } #e::before { content: 'a'; font-size: "
+       u"2em; letter-spacing: 1em }</style><p id=e>",
+       kPseudoIdBefore, u"", "font-size: 40px; letter-spacing: 40px"},
+      {u"<style>#e::before { content: 'a' } #e:hover::before { color: lime "
+       u"}</style><p id=e style=\"color: blue\">",
+       kPseudoIdBefore, u"", "color: rgb(0, 0, 255)"},
+      {u"<p id=e style=\"color: red\" align=center>", kPseudoIdBefore, u"",
+       "color: rgb(255, 0, 0); text-align: -webkit-center"},
+      {u"<style>q { color: red }</style><q id=e lang=fr></q>", kPseudoIdBefore,
+       u"", "color: rgb(255, 0, 0); -webkit-locale: auto"},
+      {u"<div lang=de><q id=e lang=fr>a</q></div>", kPseudoIdBefore, u"",
+       "-webkit-locale: \"de\""},
+      {u"<div lang=de><q id=e lang=fr>a</q></div>", kPseudoIdAfter, u"",
+       "-webkit-locale: \"de\""},
+      {u"<div lang=de><q id=e lang=fr>a</q></div>", kPseudoIdMarker, u"",
+       "-webkit-locale: \"fr\""},
+      {u"<div><q id=e lang=fr>a</q></div>", kPseudoIdBefore, u"",
+       "-webkit-locale: auto"},
+      {u"<ul><li id=e>a</ul>", kPseudoIdMarker, u"",
+       "display: inline-block; white-space: pre; margin-left: 0px; "
+       "margin-right: 0px; unicode-bidi: isolate; font-variant-numeric: "
+       "tabular-nums; text-transform: none; text-indent: 0px"},
+      {u"<ul><li id=e style=\"list-style-position: inside\">a</ul>",
+       kPseudoIdMarker, u"",
+       "display: inline; white-space: normal; margin-left: -1px; margin-right: "
+       "16px"},
+      {u"<ul><li id=e style=\"list-style-position: inside; font-size: "
+       u"20px\">a</ul>",
+       kPseudoIdMarker, u"", "margin-left: -1px; margin-right: 20px"},
+      {u"<ul><li id=e style=\"list-style-position: inside; direction: rtl; "
+       u"font-size: 15.5px\">a</ul>",
+       kPseudoIdMarker, u"", "margin-left: 15.5px; margin-right: -1px"},
+      {u"<ul><li id=e style=\"list-style-position: inside; writing-mode: "
+       u"vertical-rl; font-size: 15.5px\">a</ul>",
+       kPseudoIdMarker, u"",
+       "margin-left: 0px; margin-top: -1px; margin-bottom: 15.5px"},
+      {u"<ol><li id=e style=\"list-style-position: inside\">a</ol>",
+       kPseudoIdMarker, u"",
+       "display: inline; margin-left: 0px; margin-right: 0px"},
+      {u"<ul><li id=e style=\"list-style: 'x' inside\">a</ul>", kPseudoIdMarker,
+       u"", "display: inline; margin-left: 0px; margin-right: 0px"},
+      {u"<ul><li id=e style=\"list-style: none\">a</ul>", kPseudoIdMarker, u"",
+       "display: inline-block; margin-left: 0px; margin-right: 0px"},
+      {u"<ul><li id=e style=\"list-style: disclosure-open inside; font-size: "
+       u"20px\">a</ul>",
+       kPseudoIdMarker, u"", "margin-left: 0px; margin-right: 8px"},
+      {u"<ul><li id=e style=\"list-style: disclosure-closed inside; font-size: "
+       u"15px; direction: rtl\">a</ul>",
+       kPseudoIdMarker, u"", "margin-left: 6px; margin-right: 0px"},
+      {u"<ul><li id=e style=\"display: inline list-item\">a</ul>",
+       kPseudoIdMarker, u"",
+       "display: inline; margin-left: -1px; margin-right: 16px"},
+      {u"<style>#e::marker { color: lime; margin-left: 9px; font-size: 30px; "
+       u"display: block }</style><ul><li id=e style=\"list-style-position: "
+       u"inside\">a</ul>",
+       kPseudoIdMarker, u"",
+       "color: rgb(0, 255, 0); margin-left: -1px; margin-right: 30px; "
+       "font-size: 30px; display: inline"},
+      {u"<p id=e>", kPseudoIdMarker, u"",
+       "display: inline-block; white-space: pre; margin-left: 0px; "
+       "margin-right: 0px"},
+      {u"<details open><summary id=e style=\"font-size: "
+       u"20px\">a</summary></details>",
+       kPseudoIdMarker, u"",
+       "display: inline; margin-left: 0px; margin-right: 8px"},
+      {u"<style>#e::first-letter { color: lime; display: block; font-size: "
+       u"200% }</style><p id=e>a",
+       kPseudoIdFirstLetter, u"",
+       "color: rgb(0, 255, 0); display: inline; font-size: 32px"},
+      {u"<style>#e::first-letter { color: lime; float: left; width: 2px "
+       u"}</style><p id=e>a",
+       kPseudoIdFirstLetter, u"",
+       "color: rgb(0, 255, 0); display: block; float: left"},
+      {u"<style>#e::first-letter { display: none }</style><p id=e>a",
+       kPseudoIdFirstLetter, u"", "display: inline"},
+      {u"<style>#e { color: red } #e::first-line { color: lime; display: block "
+       u"}</style><p id=e>a",
+       kPseudoIdFirstLine, u"", "color: rgb(0, 255, 0); display: inline"},
+      {u"<style>#e { color: red } #e::backdrop { display: inline }</style><p "
+       u"id=e>a",
+       kPseudoIdBackdrop, u"",
+       "color: rgb(255, 0, 0); display: block; position: absolute"},
+      {u"<style>#e::backdrop { display: contents; position: sticky; width: 5px "
+       u"}</style><dialog id=e open>a",
+       kPseudoIdBackdrop, u"",
+       "display: block; position: absolute; background-color: rgba(0, 0, 0, "
+       "0); top: auto"},
+      {u"<style>#e::backdrop { display: none; position: fixed }</style><p "
+       u"id=e>a",
+       kPseudoIdBackdrop, u"", "display: none; position: fixed"},
+      {u"<dialog id=e>a", kPseudoIdBackdrop, u"",
+       "display: block; position: absolute; background-color: rgba(0, 0, 0, "
+       "0); top: auto; left: auto"},
+      {u"<style>#e { color: red } #e::selection { background-color: lime "
+       u"}</style><p id=e>a",
+       kPseudoIdSelection, u"",
+       "color: rgb(255, 0, 0); background-color: rgb(0, 255, 0)"},
+      {u"<style>#e { color: red } #e::selection { color: currentcolor "
+       u"}</style><p id=e>a",
+       kPseudoIdSelection, u"", "color: rgb(255, 0, 0)"},
+      {u"<style>div { color: blue } div::selection { color: currentcolor; "
+       u"background-color: currentcolor } #e { color: red }</style><div><p "
+       u"id=e>a</div>",
+       kPseudoIdSelection, u"",
+       "color: rgb(255, 0, 0); background-color: rgb(255, 0, 0)"},
+      {u"<style>div::selection { color: lime } #e { color: red "
+       u"}</style><div><section><p id=e>a</section></div>",
+       kPseudoIdSelection, u"",
+       "color: rgb(0, 255, 0); background-color: rgba(0, 0, 0, 0)"},
+      {u"<style>div::selection { color: lime; text-shadow: red 1px 1px } "
+       u"#e::selection { background-color: red }</style><div><section><p "
+       u"id=e>a</section></div>",
+       kPseudoIdSelection, u"",
+       "color: rgb(0, 255, 0); background-color: rgb(255, 0, 0); text-shadow: "
+       "rgb(255, 0, 0) 1px 1px 0px"},
+      {u"<style>div::selection { color: lime } #e::selection { color: inherit; "
+       u"background-color: inherit }</style><div><p id=e>a</div>",
+       kPseudoIdSelection, u"",
+       "color: rgb(0, 255, 0); background-color: rgba(0, 0, 0, 0)"},
+      {u"<style>div::selection { background-color: lime } #e::selection { "
+       u"color: red }</style><div><p id=e>a</div>",
+       kPseudoIdSelection, u"",
+       "color: rgb(255, 0, 0); background-color: rgb(0, 255, 0)"},
+      {u"<style>::selection { color: lime }</style><div><p id=e "
+       u"style=\"line-height: 3px; writing-mode: vertical-rl; font-size: 20px; "
+       u"width: 2px\">a</div>",
+       kPseudoIdSelection, u"",
+       "color: rgb(0, 255, 0); line-height: 3px; writing-mode: vertical-rl; "
+       "font-size: 20px; display: inline"},
+      {u"<style>#e { font-size: 20px } #e::selection { "
+       u"text-decoration-thickness: 2em; font-size: 40px }</style><p id=e>a",
+       kPseudoIdSelection, u"",
+       "text-decoration-thickness: 40px; font-size: 20px"},
+      {u"<style>#e { --a: lime } #e::selection { color: var(--a) }</style><p "
+       u"id=e>a",
+       kPseudoIdSelection, u"", "color: rgb(0, 255, 0)"},
+      {u"<style>div { --a: lime } div::selection { color: var(--a) } #e { --a: "
+       u"red }</style><div><p id=e>a</div>",
+       kPseudoIdSelection, u"", "color: rgb(0, 255, 0)"},
+      {u"<a href=x id=e>a</a>", kPseudoIdSelection, u"",
+       "color: rgb(0, 0, 238)"},
+      {u"<style>a::selection { color: -webkit-link }</style><a href=x "
+       u"id=e>a</a>",
+       kPseudoIdSelection, u"", "color: rgb(0, 0, 238)"},
+      {u"<p id=e>a", kPseudoIdTargetText, u"",
+       "color: rgb(0, 0, 0); background-color: rgba(0, 0, 0, 0)"},
+      {u"<p id=e style=\"color-scheme: dark\">a", kPseudoIdTargetText, u"",
+       "color: rgb(0, 0, 0); background-color: rgba(0, 0, 0, 0)"},
+      {u"<p id=e>a", kPseudoIdSearchText, u"",
+       "color: rgb(0, 0, 0); background-color: rgba(0, 0, 0, 0)"},
+      {u"<p id=e>a", kPseudoIdSpellingError, u"",
+       "color: rgb(0, 0, 0); background-color: rgba(0, 0, 0, 0); "
+       "text-decoration-line: spelling-error; text-decoration-style: solid; "
+       "text-decoration-color: rgba(255, 59, 48, 0.75)"},
+      {u"<p id=e>a", kPseudoIdGrammarError, u"",
+       "color: rgb(0, 0, 0); background-color: rgba(0, 0, 0, 0); "
+       "text-decoration-line: grammar-error; text-decoration-style: solid; "
+       "text-decoration-color: rgba(25, 175, 50, 0.75)"},
+      {u"<style>div::highlight(a) { color: lime } p::highlight(b) { color: red "
+       u"}</style><div><p id=e>a</div>",
+       kPseudoIdHighlight, u"a", "color: rgb(0, 255, 0)"},
+      {u"<style>div::highlight(a) { color: lime } p::highlight(b) { color: red "
+       u"}</style><div><p id=e>a</div>",
+       kPseudoIdHighlight, u"b", "color: rgb(255, 0, 0)"},
+      {u"<style>div::highlight(a) { color: lime } p::highlight(b) { color: red "
+       u"}</style><div><p id=e>a</div>",
+       kPseudoIdHighlight, u"c", "color: rgb(0, 0, 0)"},
+      {u"<style>div::highlight(a) { color: lime } p::highlight(a) { "
+       u"background-color: red }</style><div><section><p "
+       u"id=e>a</section></div>",
+       kPseudoIdHighlight, u"a",
+       "color: rgb(0, 255, 0); background-color: rgb(255, 0, 0)"},
+      {u"<input id=e placeholder=a>", kPseudoIdPlaceholder, u"",
+       "color: rgb(117, 117, 117); display: block; text-overflow: clip; "
+       "user-select: auto; pointer-events: none; font-size: 13.3333px"},
+      {u"<input id=e placeholder=a value=b>", kPseudoIdPlaceholder, u"",
+       "color: rgb(117, 117, 117); display: none"},
+      {u"<input id=e>", kPseudoIdPlaceholder, u"",
+       "color: rgb(0, 0, 0); display: inline"},
+      {u"<input id=e type=checkbox placeholder=a>", kPseudoIdPlaceholder, u"",
+       "color: rgb(0, 0, 0); display: inline"},
+      {u"<style>#e::placeholder { color: lime; display: inline; opacity: .5 "
+       u"}</style><input id=e placeholder=a>",
+       kPseudoIdPlaceholder, u"",
+       "color: rgb(0, 255, 0); display: block; opacity: 0.5"},
+      {u"<style>#e::placeholder { color: lime }</style><input id=e>",
+       kPseudoIdPlaceholder, u"", "color: rgb(0, 0, 0)"},
+      {u"<style>#e::placeholder { text-overflow: ellipsis }</style><input id=e "
+       u"placeholder=a>",
+       kPseudoIdPlaceholder, u"", "text-overflow: clip"},
+      {u"<style>#e { text-overflow: ellipsis }</style><input id=e "
+       u"placeholder=a>",
+       kPseudoIdPlaceholder, u"", "text-overflow: ellipsis"},
+      {u"<style>#e::-webkit-input-placeholder { color: lime }</style><textarea "
+       u"id=e placeholder=a></textarea>",
+       kPseudoIdPlaceholder, u"",
+       "color: rgb(0, 255, 0); display: block; white-space: pre-wrap"},
+      {u"<input id=e type=number placeholder=a disabled>", kPseudoIdPlaceholder,
+       u"", "color: rgb(117, 117, 117); display: block"},
+      {u"<input id=e type=file>", kPseudoIdFileSelectorButton, u"",
+       "color: rgb(0, 0, 0); display: inline-block; background-color: rgb(239, "
+       "239, 239); font-size: 13.3333px; margin-right: 4px; border-top-width: "
+       "2px; border-top-style: outset; padding-left: 6px; text-align: center; "
+       "white-space: nowrap"},
+      {u"<input id=e type=file disabled>", kPseudoIdFileSelectorButton, u"",
+       "color: rgba(16, 16, 16, 0.3)"},
+      {u"<style>#e { display: flex; font-size: 20px } #e::file-selector-button "
+       u"{ color: lime }</style><input id=e type=file>",
+       kPseudoIdFileSelectorButton, u"",
+       "color: rgb(0, 255, 0); display: inline-block; font-size: 20px"},
+      {u"<style>#e::file-selector-button { color: lime }</style><input id=e>",
+       kPseudoIdFileSelectorButton, u"",
+       "color: rgb(0, 0, 0); display: inline"},
+      {u"<style>#e::file-selector-button { display: contents }</style><input "
+       u"id=e type=file>",
+       kPseudoIdFileSelectorButton, u"", "display: none"},
+      {u"<details id=e>", kPseudoIdDetailsContent, u"",
+       "display: block; content-visibility: hidden"},
+      {u"<details id=e open>", kPseudoIdDetailsContent, u"",
+       "display: block; content-visibility: visible"},
+      {u"<style>#e { color: red } #e::details-content { color: lime; display: "
+       u"inline }</style><details id=e open>",
+       kPseudoIdDetailsContent, u"", "display: inline; color: rgb(0, 255, 0)"},
+      {u"<style>#e::details-content { color: lime }</style><p id=e>",
+       kPseudoIdDetailsContent, u"", "display: inline; color: rgb(0, 0, 0)"},
+      {u"<select id=e>", kPseudoIdPickerSelect, u"",
+       "display: none; color: rgb(0, 0, 0); background-color: rgb(255, 255, "
+       "255); border-top-width: 1px; border-top-color: rgb(118, 118, 118); "
+       "border-top-left-radius: 2px; padding-top: 0px; margin-top: 0px; "
+       "box-sizing: border-box; overflow-y: auto; position: fixed"},
+      {u"<select id=e style=\"appearance: base-select\">",
+       kPseudoIdPickerSelect, u"",
+       "display: none; color: rgb(0, 0, 0); background-color: rgb(255, 255, "
+       "255); border-top-color: rgb(118, 118, 118); border-top-left-radius: "
+       "2px; min-height: 0px"},
+      {u"<style>#e, #e::picker(select) { appearance: base-select; color: lime "
+       u"}</style><select id=e></select>",
+       kPseudoIdPickerSelect, u"",
+       "display: none; color: rgb(0, 255, 0); background-color: rgb(255, 255, "
+       "255); border-top-color: rgb(0, 255, 0); border-top-left-radius: 0px; "
+       "appearance: base-select"},
+      {u"<style>#e::picker(select) { color: lime; background-color: red "
+       u"}</style><p id=e>",
+       kPseudoIdPickerSelect, u"",
+       "color: rgb(0, 0, 0); background-color: rgba(0, 0, 0, 0)"},
+      {u"<select id=e size=3>", kPseudoIdPickerSelect, u"",
+       "display: inline; color: rgb(0, 0, 0)"},
+      {u"<select id=e>", kPseudoIdPickerIcon, u"",
+       "display: block; margin-left: auto"},
+      {u"<option id=e>", kPseudoIdCheckMark, u"",
+       "display: inline; visibility: visible"},
+      {u"<select><option id=e></select>", kPseudoIdCheckMark, u"",
+       "display: inline; visibility: visible"},
+      {u"<style>#e::scroll-marker-group { color: lime }</style><p id=e>",
+       kPseudoIdScrollMarkerGroup, u"",
+       "color: rgb(0, 255, 0); display: block; contain: size layout"},
+      {u"<p id=e>", kPseudoIdScrollButton, u"down",
+       "color: rgb(0, 0, 0); display: inline; user-select: auto"},
+      {u"<p id=e>", kPseudoIdScrollButton, u"inline-start",
+       "color: rgb(0, 0, 0); display: inline; user-select: auto"},
+      {u"<p id=e>", kPseudoIdColumn, u"",
+       "color: rgb(0, 0, 0); display: inline"},
+      {u"<html id=e>", kPseudoIdViewTransition, u"",
+       "display: block; position: absolute; color: rgb(0, 0, 0); z-index: "
+       "auto; top: 0px"},
+      {u"<html id=e>", kPseudoIdViewTransitionGroup, u"a",
+       "display: block; position: absolute; color: rgb(0, 0, 0); "
+       "animation-duration: 0.25s"},
+      {u"<html id=e>", kPseudoIdViewTransitionImagePair, u"a",
+       "display: block; position: absolute; isolation: auto"},
+      {u"<html id=e>", kPseudoIdViewTransitionOld, u"a",
+       "display: block; position: absolute; mix-blend-mode: normal"},
+      {u"<style>html { color: red } ::view-transition-group(a) { color: lime } "
+       u"::view-transition { color: blue }</style><html id=e>",
+       kPseudoIdViewTransitionNew, u"a", "color: rgb(0, 255, 0)"},
+      {u"<style>html { color: red } ::view-transition-group(a) { color: lime } "
+       u"::view-transition { color: blue }</style><html id=e>",
+       kPseudoIdViewTransitionNew, u"b", "color: rgb(0, 0, 255)"},
+      {u"<style>html { color: red } ::view-transition-group(*) { color: lime "
+       u"}</style><html id=e>",
+       kPseudoIdViewTransitionGroupChildren, u"b",
+       "color: rgb(0, 255, 0); display: block"},
+  };
+  for (const auto& [markup, pseudo_id, argument, expected] : kCases) {
+    SCOPED_TRACE(base::UTF16ToUTF8(markup));
+    const StyledDocument document(PageOf(markup));
+    const ComputedStyle* const style =
+        document.Engine().EnsurePseudoElementStyle(document.ById(u"e"),
+                                                   pseudo_id, argument);
+    ASSERT_TRUE(style);
+    EXPECT_EQ(ValuesOf(*style, expected), expected);
+  }
+}
+
+TEST(PseudoElementStyleTest, ChildrenOfControls) {
+  static constexpr ElementCase kCases[] = {
+      {u"<style>details::details-content { color: lime; display: flex "
+       u"}</style><details open><summary>a</summary><b id=e>b</b></details>",
+       "color: rgb(0, 255, 0); display: block"},
+      {u"<style>details::details-content { color: lime; display: flex "
+       u"}</style><details open><summary id=e>a</summary><b>b</b></details>",
+       "color: rgb(0, 0, 0); display: list-item"},
+      {u"<style>details::details-content { color: lime; display: flex "
+       u"}</style><details open><i>i</i><summary>a</summary><summary "
+       u"id=e>a</summary></details>",
+       "color: rgb(0, 255, 0); display: block"},
+      {u"<style>details { display: grid } details::details-content { display: "
+       u"contents }</style><details open><summary>a</summary><b "
+       u"id=e>b</b></details>",
+       "display: block"},
+      {u"<style>select::picker(select) { color: lime; letter-spacing: 3px "
+       u"}</style><select><option id=e>a</select>",
+       "color: rgb(0, 255, 0); letter-spacing: 3px; font-weight: 400; "
+       "white-space: nowrap; min-height: 24px; padding-left: 2px; display: "
+       "block"},
+      {u"<style>select, select::picker(select) { appearance: base-select } "
+       u"select { color: red }</style><select><option id=e>a</select>",
+       "color: rgb(0, 0, 0); display: flex; min-height: 24px; padding-left: "
+       "8px; font-weight: 400"},
+      {u"<style>select::picker(select) { color: lime; letter-spacing: 3px "
+       u"}</style><select><button id=e>a</button><option>a</select>",
+       "color: rgb(0, 0, 0); letter-spacing: normal"},
+      {u"<style>select::picker(select) { color: lime; letter-spacing: 3px "
+       u"}</style><select size=4><option id=e>a</select>",
+       "color: rgb(0, 0, 0); letter-spacing: normal; display: block"},
+      {u"<style>select::picker(select) { letter-spacing: 3px "
+       u"}</style><select><optgroup><option id=e>a</optgroup></select>",
+       "letter-spacing: 3px; display: block"},
+      {u"<progress><b id=e></b></progress>", nullptr},
+      {u"<meter><b id=e></b></meter>", nullptr},
+      {u"<video><source id=e></video>", nullptr},
+      {u"<audio><b id=e></b></audio>", nullptr},
+      {u"<object><b id=e></b></object>", "display: inline"},
+      {u"<canvas><b id=e></b></canvas>", "display: inline"},
+      {u"<iframe></iframe><svg><use><title id=e></title></use></svg>", nullptr},
+      {u"<style>marquee { color: red }</style><marquee><b id=e></b></marquee>",
+       "color: rgb(255, 0, 0); display: inline; white-space: nowrap; "
+       "text-align: start"},
+      {u"<marquee id=e></marquee>",
+       "display: inline-block; white-space: nowrap; text-align: start; "
+       "overflow-x: hidden; overflow-y: hidden"},
+      {u"<center><marquee id=e direction=up></marquee></center>",
+       "display: inline-block; white-space: normal; text-align: start; "
+       "overflow-x: hidden; overflow-y: hidden"},
+      {u"<style>marquee { white-space: pre; overflow: scroll }</style><marquee "
+       u"id=e></marquee>",
+       "white-space: pre; overflow-x: hidden"},
+  };
+  for (const auto& [markup, expected] : kCases) {
+    SCOPED_TRACE(base::UTF16ToUTF8(markup));
+    const StyledDocument document(PageOf(markup));
+    const ComputedStyle* const style =
+        document.Engine().EnsureComputedStyle(document.ById(u"e"));
+    ASSERT_EQ(!!style, !!expected);
+    if (style) {
+      EXPECT_EQ(ValuesOf(*style, expected), expected);
+    }
+  }
+}
+
+TEST(PseudoElementStyleTest, None) {
+  const StyledDocument document(
+      u"<style>*::scroll-marker { color: lime }</style>"
+      u"<p id=e><progress><b id=hidden>");
+  StyleEngine& engine = document.Engine();
+  EXPECT_FALSE(engine.EnsurePseudoElementStyle(document.ById(u"e"),
+                                               kPseudoIdScrollMarker, {}));
+  EXPECT_FALSE(engine.EnsurePseudoElementStyle(document.ById(u"hidden"),
+                                               kPseudoIdBefore, {}));
+  // A document that shows no element has no style for one.
+  EXPECT_FALSE(engine.EnsurePseudoElementStyle(
+      *document->CreateElement(html_names::kXhtmlNamespace, std::nullopt, u"p"),
+      kPseudoIdBefore, {}));
+}
+
+TEST(PseudoElementStyleTest, FollowsChanges) {
+  const StyledDocument document(
+      PageOf(u"<style>p::before, div::selection { color: red }"
+             u"#e[title]::before, #outer[title]::selection { color: lime }"
+             u"</style><div id=outer><p id=e>"));
+  const auto color_of = [&document](PseudoId pseudo_id) {
+    return ValuesOf(*document.Engine().EnsurePseudoElementStyle(
+                        document.ById(u"e"), pseudo_id, {}),
+                    "color: ");
+  };
+  EXPECT_EQ(color_of(kPseudoIdBefore), "color: rgb(255, 0, 0)");
+  EXPECT_EQ(color_of(kPseudoIdSelection), "color: rgb(255, 0, 0)");
+  document.ById(u"e").SetAttributeWithoutValidation(u"title", u"");
+  EXPECT_EQ(color_of(kPseudoIdBefore), "color: rgb(0, 255, 0)");
+  document.ById(u"outer").SetAttributeWithoutValidation(u"title", u"");
+  EXPECT_EQ(color_of(kPseudoIdSelection), "color: rgb(0, 255, 0)");
+}
+
+// The one element that stands for a part in every control keeps nothing of the
+// control before.
+TEST(PseudoElementStyleTest, PartsOfTwoControls) {
+  const StyledDocument document(
+      PageOf(u"<style>#a::placeholder { color: red }</style>"
+             u"<input id=a placeholder=a><input id=b placeholder=b value=b>"));
+  const auto values_of = [&document](std::u16string_view id) {
+    return ValuesOf(*document.Engine().EnsurePseudoElementStyle(
+                        document.ById(id), kPseudoIdPlaceholder, {}),
+                    "color: ; display: ");
+  };
+  EXPECT_EQ(values_of(u"a"), "color: rgb(255, 0, 0); display: block");
+  EXPECT_EQ(values_of(u"b"), "color: rgb(117, 117, 117); display: none");
+  EXPECT_EQ(values_of(u"a"), "color: rgb(255, 0, 0); display: block");
+}
+
+TEST(PseudoElementStyleTest, RulesOfShadowTrees) {
+  const StyledDocument document(PageOf(
+      u"<style>#host::before { top: 1px } #host::part(a)::before { left: 1px }"
+      u"</style><div id=host><template shadowrootmode=open><style>"
+      u":host::before { top: 2px; left: 2px } ::slotted(b)::before { top: 3px }"
+      u"i::before { top: 4px; left: 4px } input::placeholder { color: lime }"
+      u"</style><i id=i part=a></i><input id=input placeholder=a><slot></slot>"
+      u"</template><b id=b></b></div>"));
+  const auto values_of = [&document](Element& element, PseudoId pseudo_id,
+                                     std::string_view names) {
+    return ValuesOf(
+        *document.Engine().EnsurePseudoElementStyle(element, pseudo_id, {}),
+        names);
+  };
+  EXPECT_EQ(values_of(document.ById(u"host"), kPseudoIdBefore, "top: ; left: "),
+            "top: 1px; left: 2px");
+  EXPECT_EQ(values_of(document.ById(u"b"), kPseudoIdBefore, "top: "),
+            "top: 3px");
+  EXPECT_EQ(
+      values_of(document.ById(u"host", u"i"), kPseudoIdBefore, "top: ; left: "),
+      "top: 4px; left: 1px");
+  EXPECT_EQ(values_of(document.ById(u"host", u"input"), kPseudoIdPlaceholder,
+                      "color: "),
+            "color: rgb(0, 255, 0)");
+}
+
+}  // namespace mitto

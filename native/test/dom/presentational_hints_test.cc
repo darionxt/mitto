@@ -7,21 +7,14 @@
 #include <string>
 #include <string_view>
 
-#include "base/memory/scoped_refptr.h"
 #include "base/strings/strcat.h"
-#include "base/strings/string_split.h"
 #include "base/strings/utf_string_conversions.h"
-#include "mitto/bindings/runtime_feature_set.h"
 #include "mitto/css/color.h"
-#include "mitto/css/css_property_id.h"
-#include "mitto/css/css_property_parsing.h"
 #include "mitto/css/css_property_value_set.h"
-#include "mitto/css/css_value.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/qualified_name.h"
 #include "mitto/style/computed_style.h"
-#include "mitto/style/computed_value.h"
 #include "mitto/test/dom/styled_document.h"
 #include "mitto/test/unit_test.h"
 
@@ -32,30 +25,6 @@ namespace {
 // The document is in no box, as only a layout knows the size of one.
 std::u16string PageOf(std::u16string_view markup) {
   return base::StrCat({u"<!doctype html><html style='display: none'>", markup});
-}
-
-// What `style` has for the properties of `expected`, such as
-// "width: 1px; height: 2px". One that is not parsed yet has what is expected.
-std::string ValuesOf(const ComputedStyle& style, std::string_view expected) {
-  std::string values;
-  for (const std::string_view declaration : base::SplitStringPieceUsingSubstr(
-           expected, "; ", base::KEEP_WHITESPACE, base::SPLIT_WANT_ALL)) {
-    const std::string_view name = declaration.substr(0, declaration.find(':'));
-    if (!values.empty()) {
-      values += "; ";
-    }
-    const CssPropertyId property = ResolveCssPropertyId(CssPropertyIdFromName(
-        base::UTF8ToUTF16(name), bindings::RuntimeFeatureSet::Stable()));
-    if (IsPropertyUnparsed(property)) {
-      values += declaration;
-      continue;
-    }
-    const scoped_refptr<const CssValue> value =
-        ComputedValue(property, style, CssValuePhase::kResolvedValue);
-    values += base::StrCat(
-        {name, ": ", value ? base::UTF16ToUTF8(value->CssText()) : ""});
-  }
-  return values;
 }
 
 std::string ColorOf(const StyledDocument& document) {

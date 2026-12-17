@@ -88,7 +88,10 @@
 #include "base/containers/span.h"
 #include "base/memory/stack_allocated.h"
 #include "base/no_destructor.h"
+#include "base/strings/string_util.h"
 #include "mitto/css/css_identifier_value.h"
+#include "mitto/css/css_parser.h"
+#include "mitto/css/css_parser_context.h"
 #include "mitto/css/css_parser_mode.h"
 #include "mitto/css/css_property.h"
 #include "mitto/css/css_property_id.h"
@@ -121,6 +124,7 @@
 #include "mitto/style/match_result.h"
 #include "mitto/style/rule_set.h"
 #include "mitto/style/style_cascade.h"
+#include "mitto/style/style_font.h"
 #include "mitto/style/style_resolver_state.h"
 
 namespace mitto {
@@ -227,6 +231,27 @@ const scoped_refptr<const CssPropertyValueSet>& RightToLeftDeclaration() {
           CssPropertyId::kDirection,
           base::MakeRefCounted<CssIdentifierValue>(CssValueId::kRtl)));
   return *declaration;
+}
+
+// HTMLMarqueeElement::DidAddUserAgentShadowRoot(): what the sheet in the shadow
+// tree of a marquee says of its host.
+const scoped_refptr<const CssPropertyValueSet>& DeclarationsOfMarquee(
+    const Element& marquee) {
+  const auto parse = [](std::u16string_view text) {
+    return ParseInlineStyleDeclaration(text, *DefaultCssParserContext());
+  };
+  static const base::NoDestructor<scoped_refptr<const CssPropertyValueSet>>
+      across(parse(u"display: inline-block; overflow: hidden; "
+                   u"text-align: initial; white-space: nowrap"));
+  static const base::NoDestructor<scoped_refptr<const CssPropertyValueSet>>
+      up_or_down(parse(u"display: inline-block; overflow: initial; "
+                       u"overflow-y: hidden; text-align: initial; "
+                       u"white-space: initial"));
+  const std::u16string* const direction = marquee.FindAttribute(u"direction");
+  return direction && (base::EqualsCaseInsensitiveASCII(*direction, u"up") ||
+                       base::EqualsCaseInsensitiveASCII(*direction, u"down"))
+             ? *up_or_down
+             : *across;
 }
 
 // The sheet that
@@ -379,6 +404,11 @@ class RuleMatcher {
   void MatchHostRules() {
     ShadowRoot* const shadow_root = element_.GetShadowRoot();
     if (!shadow_root) {
+      if (is_element() && element_.HasHTMLTagName(u"marquee")) {
+        result_.BeginAddingAuthorRulesForTreeScope(element_);
+        collector_.AddElementStyleProperties(DeclarationsOfMarquee(element_),
+                                             CascadeOrigin::kAuthor);
+      }
       return;
     }
     result_.BeginAddingAuthorRulesForTreeScope(*shadow_root);
@@ -496,6 +526,30 @@ bool HasBoxOrContents(const Element& element, EDisplay display) {
          element.HasHTMLTagName(u"frameset");
 }
 
+// HTMLQuoteElement::AdjustPseudoStyleLocale(): the marks of a quote that shows
+// them are in the language around it.
+void AdjustLocaleOfQuoteMark(const Element& quote,
+                             PseudoId pseudo_id,
+                             const ComputedStyle& quote_style,
+                             const StyleEngine& engine,
+                             ComputedStyleBuilder& builder) {
+  if (!(quote.HasHTMLTagName(u"q") || quote.HasHTMLTagName(u"blockquote")) ||
+      quote_style.IsEnsuredInDisplayNone() ||
+      !quote_style.HasPseudoElementStyle(pseudo_id) ||
+      builder.Display() == EDisplay::kNone) {
+    return;
+  }
+  StyleFontDescription description = builder.GetFontDescription();
+  const Element* const around = quote.ParentOrShadowHostElement();
+  const std::u16string language =
+      around ? pseudo_class_state::InheritedLanguage(*around)
+             : std::u16string();
+  description.locale =
+      language.empty() ? std::nullopt : std::optional(language);
+  builder.SetFont(base::MakeRefCounted<StyleFont>(std::move(description),
+                                                  engine.GetFontCache()));
+}
+
 // What the style of `element` starts from, or that of its pseudo-element.
 // `context` outlives it.
 StyleResolverState::Options StateOptions(const Element& element,
@@ -597,6 +651,10 @@ scoped_refptr<const ComputedStyle> ResolvePseudoElementStyle(
                         : pseudo_class_state::IsLink(element)
                             ? EInsideLink::kInsideUnvisitedLink
                             : EInsideLink::kNotInsideLink);
+  if (pseudo_id == kPseudoIdBefore || pseudo_id == kPseudoIdAfter) {
+    AdjustLocaleOfQuoteMark(element, pseudo_id, parents.parent, engine,
+                            builder);
+  }
   builder.SetIsEnsuredInDisplayNone();
   return builder.BuildStyle();
 }

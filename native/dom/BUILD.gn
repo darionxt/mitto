@@ -1182,6 +1182,7 @@ executable("dom_test") {
     "//mitto/test/dom/dom_test_helpers.h",
     "//mitto/test/dom/element_rule_collector_test.cc",
     "//mitto/test/dom/presentational_hints_test.cc",
+    "//mitto/test/dom/pseudo_element_style_test.cc",
     "//mitto/test/dom/selector_checker_test.cc",
     "//mitto/test/dom/style_adjuster_test.cc",
     "//mitto/test/dom/style_engine_test.cc",
