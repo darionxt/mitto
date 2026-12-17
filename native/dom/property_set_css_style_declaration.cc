@@ -218,7 +218,10 @@ void StyleRuleCSSStyleDeclaration::Change(
       parent_rule_->ParentStyleSheet());
   const scoped_refptr<MutableCssPropertyValueSet> declarations =
       PropertySet().MutableCopy();
-  if (change(*declarations) > SetResult::kUnchanged) {
+  // Blink changes the rule's own declarations, whatever it says of the change:
+  // `all` takes others away even where it stays what it was, or was not there.
+  change(*declarations);
+  if (*declarations != PropertySet()) {
     parent_rule_->ReplaceRule(
         WithDeclarations(parent_rule_->Rule(), declarations));
   }

@@ -1168,6 +1168,7 @@ class HtmlTreeBuilder {
     if (parser_input) {
       parser_input->SetCreatedByParser();
     }
+    const bool has_own_attributes = element->HasAttributes();
     for (const HtmlAttribute& attribute : token.attributes) {
       if (const std::optional<QualifiedName> name =
               foreign ? ForeignAttributeName(attribute.name) : std::nullopt) {
@@ -1175,6 +1176,9 @@ class HtmlTreeBuilder {
       } else {
         element->SetAttributeWithoutValidation(attribute.name, attribute.value);
       }
+    }
+    if (!has_own_attributes) {
+      element->SetHasShareableData();
     }
     if (token.has_duplicate_attribute) {
       element->SetHasDuplicateAttribute();
