@@ -113,6 +113,7 @@
 #include "mitto/style/default_style_sheets.h"
 #include "mitto/style/match_result.h"
 #include "mitto/style/rule_set.h"
+#include "mitto/style/style_builder_converter.h"
 #include "mitto/style/style_cascade.h"
 #include "mitto/style/style_resolver_state.h"
 
@@ -358,6 +359,16 @@ bool HasBoxOrContents(const Element& element, EDisplay display) {
 
 }  // namespace
 
+void SetZoomedInitialLineWidths(float zoom, ComputedStyleBuilder& builder) {
+  // `medium`.
+  const int line_width = style_builder_converter::ClampLineWidth(3 * zoom);
+  builder.SetBorderTopWidth(line_width);
+  builder.SetBorderRightWidth(line_width);
+  builder.SetBorderBottomWidth(line_width);
+  builder.SetBorderLeftWidth(line_width);
+  builder.SetOutlineWidth(line_width);
+}
+
 scoped_refptr<const ComputedStyle> ResolveStyle(Element& element,
                                                 const StyleParents& parents,
                                                 bool is_in_display_none,
@@ -392,6 +403,10 @@ scoped_refptr<const ComputedStyle> ResolveStyle(Element& element,
       .text_link_colors = engine.GetTextLinkColors(),
   });
   ComputedStyleBuilder& builder = state.builder();
+  // The cascade sees to the zoom of the element's own.
+  if (parents.parent.EffectiveZoom() != engine.InitialZoom()) {
+    SetZoomedInitialLineWidths(parents.parent.EffectiveZoom(), builder);
+  }
   const bool is_link = pseudo_class_state::IsLink(element);
   if (is_link) {
     builder.SetIsLink();

@@ -32,6 +32,7 @@
 namespace mitto {
 
 class ComputedStyle;
+class ComputedStyleBuilder;
 class Element;
 class StyleEngine;
 
@@ -47,6 +48,10 @@ struct StyleParents {
   // Null for the root element itself.
   const ComputedStyle* root = nullptr;
 };
+
+// StyleResolver::SetZoomedInitialLineWidths(): the initial widths of borders
+// and outlines where lengths have that zoom.
+void SetZoomedInitialLineWidths(float zoom, ComputedStyleBuilder& builder);
 
 // StyleResolver::ResolveStyle(). `is_in_display_none` is whether the element is
 // in an element with no box for it, and its style is only there to be read.
