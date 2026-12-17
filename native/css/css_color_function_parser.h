@@ -59,6 +59,12 @@ class ColorFunctionParser {
   scoped_refptr<const CssValue> ConsumeRelativeAlphaFunction(
       CssTokenStream& stream);
 
+  // The number that equals 100% for each channel of a color space, or NaN for a
+  // hue, and the keyword that a relative color names each channel with.
+  static std::array<double, 3> ChannelPercentages(
+      Color::ColorSpace color_space);
+  static std::array<CssValueId, 3> ChannelNames(Color::ColorSpace color_space);
+
   static void MakePerColorSpaceAdjustments(
       bool is_relative_color,
       bool is_legacy_syntax,

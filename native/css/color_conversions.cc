@@ -21,6 +21,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <numeric>
 
 #include "base/bit_cast.h"
 #include "base/check.h"
@@ -530,6 +531,30 @@ std::tuple<float, float, float> ToTuple(const skcms::Vector3& v) {
   return std::make_tuple(v.vals[0], v.vals[1], v.vals[2]);
 }
 
+float PowExt(float x, float p) {
+  return x < 0 ? -powf(-x, p) : powf(x, p);
+}
+
+// The hue alone of SRGBToHSL(), as it is where the saturation is not negative.
+float SRGBToHue(float r, float g, float b) {
+  auto [min, max] = std::minmax({r, g, b});
+  float hue = 0.0f;
+  float d = max - min;
+
+  if (d != 0) {
+    if (max == r) {
+      hue = (g - b) / d + (g < b ? 6 : 0);
+    } else if (max == g) {
+      hue = (b - r) / d + 2;
+    } else {
+      hue = (r - g) / d + 4;
+    }
+    hue *= 60;
+  }
+
+  return hue >= 360 ? hue - 360 : hue;
+}
+
 }  // namespace
 
 std::tuple<float, float, float> LabToXYZD50(float l, float a, float b) {
@@ -554,6 +579,28 @@ std::tuple<float, float, float> LabToXYZD50(float l, float a, float b) {
   return std::make_tuple(x, y, z);
 }
 
+std::tuple<float, float, float> XYZD50ToLab(float x, float y, float z) {
+  auto LabTransferFunction = [](float t) {
+    constexpr float delta_limit =
+        (24.0f / 116.0f) * (24.0f / 116.0f) * (24.0f / 116.0f);
+
+    if (t <= delta_limit) {
+      return (841.0f / 108.0f) * t + (16.0f / 116.0f);
+    }
+    return std::pow(t, 1.0f / 3.0f);
+  };
+
+  x = LabTransferFunction(x / kD50_x);
+  y = LabTransferFunction(y / kD50_y);
+  z = LabTransferFunction(z / kD50_z);
+
+  float l = 116.0f * y - 16.0f;
+  float a = 500.0f * (x - y);
+  float b = 200.0f * (y - z);
+
+  return std::make_tuple(l, a, b);
+}
+
 std::tuple<float, float, float> OklabToXYZD50(float l, float a, float b) {
   // See definition of Oklab space at.
   // https://bottosson.github.io/posts/oklab/
@@ -571,9 +618,27 @@ std::tuple<float, float, float> OklabToXYZD50(float l, float a, float b) {
   return std::make_tuple(xyz.vals[0], xyz.vals[1], xyz.vals[2]);
 }
 
+std::tuple<float, float, float> XYZD50ToOklab(float x, float y, float z) {
+  const skcms::Vector3 xyz{{x, y, z}};
+  const auto xyz_d65 =
+      skcms::Matrix3x3ApplyInverse(getXYDZ65toXYZD50matrix(), xyz);
+  const auto lms_cubed = skcms::Matrix3x3Apply(kXYZD65_to_LMS, xyz_d65);
+  const skcms::Vector3 lms{{
+      PowExt(lms_cubed.vals[0], 1.0f / 3.0f),
+      PowExt(lms_cubed.vals[1], 1.0f / 3.0f),
+      PowExt(lms_cubed.vals[2], 1.0f / 3.0f),
+  }};
+  return ToTuple(skcms::Matrix3x3ApplyInverse(kOklab_to_LMS, lms));
+}
+
 std::tuple<float, float, float> LchToLab(float l, float c, float h) {
   return std::make_tuple(l, c * std::cos(base::DegToRad(h)),
                          c * std::sin(base::DegToRad(h)));
+}
+
+std::tuple<float, float, float> LabToLch(float l, float a, float b) {
+  return std::make_tuple(l, std::sqrt(a * a + b * b),
+                         base::RadToDeg(atan2f(b, a)));
 }
 
 std::tuple<float, float, float> SRGBToSRGBLegacy(float r, float g, float b) {
@@ -613,6 +678,43 @@ std::tuple<float, float, float> HSLToSRGB(float h, float s, float l) {
   return std::make_tuple(f(0), f(8), f(4));
 }
 
+std::tuple<float, float, float> SRGBToHSL(float r, float g, float b) {
+  // See https://drafts.csswg.org/css-color-4/#rgb-to-hsl
+  auto [min, max] = std::minmax({r, g, b});
+  float hue = 0.0f;
+  float saturation = 0.0f;
+  float lightness = std::midpoint(min, max);
+  float d = max - min;
+
+  if (d != 0.0f) {
+    saturation = (lightness == 0.0f || lightness == 1.0f)
+                     ? 0.0f
+                     : (max - lightness) / std::min(lightness, 1 - lightness);
+    if (max == r) {
+      hue = (g - b) / d + (g < b ? 6.0f : 0.0f);
+    } else if (max == g) {
+      hue = (b - r) / d + 2.0f;
+    } else {
+      hue = (r - g) / d + 4.0f;
+    }
+    hue *= 60.0f;
+  }
+
+  // Very out of gamut colors can produce negative saturation.
+  // If so, just rotate the hue by 180 and use a positive saturation.
+  // See https://github.com/w3c/csswg-drafts/issues/9222
+  if (saturation < 0) {
+    hue += 180;
+    saturation = std::abs(saturation);
+  }
+
+  if (hue >= 360) {
+    hue -= 360;
+  }
+
+  return std::make_tuple(hue, saturation, lightness);
+}
+
 std::tuple<float, float, float> HWBToSRGB(float h, float w, float b) {
   if (w + b >= 1.0f) {
     float gray = (w / (w + b));
@@ -628,6 +730,15 @@ std::tuple<float, float, float> HWBToSRGB(float h, float w, float b) {
   blue += w - (w + b) * blue;
 
   return std::make_tuple(red, green, blue);
+}
+
+std::tuple<float, float, float> SRGBToHWB(float r, float g, float b) {
+  // See https://drafts.csswg.org/css-color-4/#rgb-to-hwb
+  float hue = SRGBToHue(r, g, b);
+  float white = std::min({r, g, b});
+  float black = 1.0f - std::max({r, g, b});
+
+  return std::make_tuple(hue, white, black);
 }
 
 }  // namespace gfx
