@@ -205,6 +205,9 @@ class ResourceFetcher final : public cppgc::GarbageCollected<ResourceFetcher> {
   // SVG document's apart from every other type's.
   Resource* CachedResource(const GURL& url,
                            ResourceType type = ResourceType::kImage) const;
+  // MemoryCache::Contains(): whether `resource` is that one of its own URL and
+  // type, not one whose place a newer one took or whose blob: URL is revoked.
+  bool IsInMemoryCache(const Resource& resource) const;
   // Lets the resources of `url`, its fragment aside, go from those a later
   // request may take, as MemoryCache::RemoveURLFromCache() lets a revoked
   // blob: URL's go: a load that has its resource goes on, and an unused

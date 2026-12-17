@@ -1,5 +1,6 @@
-// The fonts' numbers of one Windows version, as make_font_data.py packs them
-// into one table, read where they lie. docs/persona.md says what they are.
+// The fonts' numbers of one Windows version, which make_font_data.py packs with
+// those of others into one table, read where they lie. docs/persona.md says
+// what they are.
 
 #ifndef MITTO_FONTS_FONT_TABLE_H_
 #define MITTO_FONTS_FONT_TABLE_H_
@@ -118,16 +119,24 @@ struct FontNumbers {
   uint32_t family;
 };
 
+// The Windows versions whose fonts the program holds, in the order of BUILD.gn.
+enum class WindowsVersion : uint32_t { k10, k11 };
+
+// The Windows whose Chrome sends `platform_version` as
+// sec-ch-ua-platform-version, such as "19.0.0".
+WindowsVersion WindowsVersionOf(std::string_view platform_version);
+
 class FontTable {
  public:
-  // `bytes` outlives the table.
-  explicit FontTable(base::span<const uint8_t> bytes);
+  // `bytes` outlives the table, whose version stands at `version` among those
+  // that the bytes hold.
+  explicit FontTable(base::span<const uint8_t> bytes, uint32_t version = 0);
 
   FontTable(const FontTable&) = delete;
   FontTable& operator=(const FontTable&) = delete;
 
-  // The table of Windows 11, which the program holds.
-  static const FontTable& Windows11();
+  // The table of a Windows, which the program holds.
+  static const FontTable& Of(WindowsVersion version);
 
   uint32_t face_count() const { return faces_.length; }
   uint32_t family_count() const { return families_.length; }
