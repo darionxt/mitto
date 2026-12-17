@@ -271,6 +271,17 @@ void BoxFragmentBuilder::MoveChildrenInDirection(LayoutUnit offset,
 
 void BoxFragmentBuilder::HandleOofsAndSpecialDescendants() {
   has_final_size_ = true;
+
+  // Simplified layout starts from these.
+  for (const LogicalOofPositionedNode& candidate : oof_positioned_candidates_) {
+    LayoutBox* const box = candidate.Node().GetLayoutBox();
+    const LayoutObject* const parent = box->Parent();
+    if (parent == layout_object_ ||
+        (parent->IsLayoutInline() &&
+         parent->ContainingBlock() == layout_object_)) {
+      box->SetStaticPosition(candidate.StaticPosition());
+    }
+  }
 }
 
 const LayoutResult* BoxFragmentBuilder::ToInlineBoxFragment() {

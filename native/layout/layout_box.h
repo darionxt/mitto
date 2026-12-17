@@ -49,9 +49,13 @@
 #include "mitto/geometry/layout_unit.h"
 #include "mitto/geometry/physical_offset.h"
 #include "mitto/geometry/physical_size.h"
+#include "mitto/layout/geometry/box_strut.h"
+#include "mitto/layout/geometry/physical_rect.h"
+#include "mitto/layout/geometry/static_position.h"
 #include "mitto/layout/layout_box_model_object.h"
 #include "mitto/layout/min_max_sizes.h"
 #include "mitto/layout/min_max_sizes_cache.h"
+#include "mitto/layout/scrollbars.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
 
@@ -111,6 +115,8 @@ class LayoutBox : public LayoutBoxModelObject {
   bool HasLeftOverflow() const;
 
   OverflowClipAxes GetOverflowClipAxes() const;
+  // Whether `overflow-clip-margin` moves the edge that it clips at.
+  bool ShouldApplyOverflowClipMargin() const;
 
   // Whether `content-visibility` keeps its children from being laid out.
   bool ChildLayoutBlockedByDisplayLock() const;
@@ -129,6 +135,35 @@ class LayoutBox : public LayoutBoxModelObject {
   LayoutBox* LocationContainer() const;
   PhysicalOffset PhysicalLocation() const { return location_; }
   void SetLocation(const PhysicalOffset& location) { location_ = location; }
+
+  // Where an out-of-flow positioned box would be if it were in the flow, in
+  // its parent, as the last layout of that found it.
+  const LogicalStaticPosition& GetStaticPosition() const {
+    return static_position_;
+  }
+  void SetStaticPosition(const LogicalStaticPosition& static_position) {
+    static_position_ = static_position;
+  }
+
+  PhysicalBoxStrut BorderOutsets() const;
+  // The padding box, less the scrollbars, as the last layout left it.
+  PhysicalRect PhysicalPaddingBoxRect() const;
+  // That, or what of the content goes beyond it and can be scrolled to, if
+  // something does.
+  PhysicalRect ScrollableOverflowRect() const {
+    return scrollable_overflow_ ? *scrollable_overflow_
+                                : PhysicalPaddingBoxRect();
+  }
+
+  // The scrollbars.
+
+  // Null for a box that is no scroll container.
+  const Scrollbars* GetScrollbars() const { return scrollbars_.get(); }
+  Scrollbars* GetScrollbars() { return scrollbars_.get(); }
+  // The room that they take on each side of it, or that `scrollbar-gutter`
+  // keeps for them.
+  PhysicalBoxStrut ComputeScrollbars() const;
+  BoxStrut ComputeLogicalScrollbars() const;
 
   // The results of its last layout, in the order of its fragments.
 
@@ -211,12 +246,23 @@ class LayoutBox : public LayoutBoxModelObject {
 
   bool ShouldBeHandledAsFloating(const ComputedStyle& style) const;
 
+  // Whether `scrollbar-gutter` keeps room for the scrollbar along the block
+  // axis.
+  bool HasScrollbarGutter() const;
+
+  void SetScrollableOverflowFromLayoutResults();
+  PhysicalRect ComputeScrollableOverflowFromFragments() const;
+
   size_t FragmentIndex(const BlockBreakToken* break_token) const;
   PhysicalSize ComputeSize() const;
 
   PhysicalOffset location_;
+  LogicalStaticPosition static_position_;
   mutable PhysicalSize size_;
   mutable bool has_valid_size_ = false;
+
+  std::optional<PhysicalRect> scrollable_overflow_;
+  std::unique_ptr<Scrollbars> scrollbars_;
 
   HeapVector<const LayoutResult> layout_results_;
   cppgc::Member<MeasureCache> measure_cache_;

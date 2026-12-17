@@ -172,6 +172,8 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   bool IsLayoutReplaced() const { return HasType(kReplaced); }
   bool IsLayoutView() const { return HasType(kView); }
   bool IsTable() const { return HasType(kTable); }
+  // Whether its element is a button, or an input that looks like one.
+  bool IsButtonOrInputButton() const;
   bool IsTableCaption() const { return HasType(kTableCaption); }
   bool IsTableCell() const { return HasType(kTableCell); }
   bool IsLayoutTableCol() const { return HasType(kTableCol); }

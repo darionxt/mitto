@@ -52,6 +52,7 @@ class LayoutResult final : public cppgc::GarbageCollected<LayoutResult> {
                               // exclusive results.
     kNeedsRelayoutWithRowCrossSizeChanges = kAlgorithmSpecific1,
     kNeedsRelayoutAsLastTableBox = kAlgorithmSpecific1,
+    kMarginTrimEndDidNotApply = kAlgorithmSpecific1,
     // When adding new values, make sure the bit size of |status_| is large
     // enough to store.
   };

@@ -4,116 +4,2486 @@
 
 #include "mitto/layout/block_layout_algorithm.h"
 
+#include <algorithm>
 #include <optional>
 
+#include "base/check.h"
+#include "base/check_op.h"
+#include "base/notreached.h"
+#include "mitto/fonts/font.h"
+#include "mitto/fonts/simple_font_data.h"
+#include "mitto/layout/block_child_iterator.h"
+#include "mitto/layout/block_layout_algorithm_utils.h"
+#include "mitto/layout/casting.h"
+#include "mitto/layout/constraint_space.h"
 #include "mitto/layout/constraint_space_builder.h"
-#include "mitto/layout/inline/inline_child_layout_context.h"
-#include "mitto/layout/inline/inline_node.h"
-#include "mitto/layout/layout_result.h"
+#include "mitto/layout/floats_utils.h"
+#include "mitto/layout/inline/inline_break_token.h"
+#include "mitto/layout/inline/physical_line_box_fragment.h"
+#include "mitto/layout/layout_block_flow.h"
+#include "mitto/layout/layout_object.h"
 #include "mitto/layout/length_utils.h"
 #include "mitto/layout/logical_box_fragment.h"
-#include "mitto/layout/physical_box_fragment.h"
+#include "mitto/layout/logical_fragment.h"
+#include "mitto/layout/positioned_float.h"
 #include "mitto/layout/space_utils.h"
+#include "mitto/layout/unpositioned_float.h"
+#include "mitto/style/computed_style.h"
+#include "mitto/style/style_font.h"
+#include "mitto/style/writing_mode_utils.h"
 
 namespace mitto {
 
+namespace {
+
+bool HasLineEvenIfEmpty(LayoutBox* box) {
+  LayoutBlockFlow* const block_flow = DynamicTo<LayoutBlockFlow>(box);
+  if (!block_flow) {
+    return false;
+  }
+  if (!block_flow->FirstChild()) {
+    return block_flow->HasLineIfEmpty();
+  }
+  if (block_flow->ChildrenInline()) {
+    return block_flow->HasLineIfEmpty() &&
+           InlineNode(block_flow).IsBlockLevel();
+  }
+  return false;
+}
+
+const LayoutResult* LayoutInflow(const ConstraintSpace& space,
+                                 const BreakToken* break_token,
+                                 const LayoutInputNode& node,
+                                 InlineChildLayoutContext* context) {
+  if (node.IsInline()) {
+    return To<InlineNode>(node).Layout(space, break_token, context);
+  }
+  return To<BlockNode>(node).Layout(space, To<BlockBreakToken>(break_token));
+}
+
+AdjoiningObjectTypes ToAdjoiningObjectTypes(EClear clear) {
+  switch (clear) {
+    case EClear::kInlineStart:
+    case EClear::kInlineEnd:
+      NOTREACHED();
+    case EClear::kNone:
+      return kAdjoiningNone;
+    case EClear::kLeft:
+      return kAdjoiningFloatLeft;
+    case EClear::kRight:
+      return kAdjoiningFloatRight;
+    case EClear::kBoth:
+      return kAdjoiningFloatBoth;
+  }
+}
+
+// Return true if a child is to be cleared past adjoining floats. These are
+// floats that would otherwise (if 'clear' were 'none') be pulled down by the
+// BFC block offset of the child. If the child is to clear floats, though, we
+// obviously need separate the child from the floats and move it past them,
+// since that's what clearance is all about. This means that if we have any such
+// floats to clear, we know for sure that we get clearance, even before layout.
+bool HasClearancePastAdjoiningFloats(
+    AdjoiningObjectTypes adjoining_object_types,
+    const ComputedStyle& child_style,
+    const ComputedStyle& cb_style) {
+  return ToAdjoiningObjectTypes(child_style.Clear(cb_style.Direction())) &
+         adjoining_object_types;
+}
+
+// Adjust BFC block offset for clearance, if applicable. Return true of
+// clearance was applied.
+//
+// Clearance applies either when the BFC block offset calculated simply isn't
+// past all relevant floats, *or* when we have already determined that we're
+// directly preceded by clearance.
+//
+// The latter is the case when we need to force ourselves past floats that would
+// otherwise be adjoining, were it not for the predetermined clearance.
+// Clearance inhibits margin collapsing and acts as spacing before the
+// block-start margin of the child. It needs to be exactly what takes the
+// block-start border edge of the cleared block adjacent to the block-end outer
+// edge of the "bottommost" relevant float.
+//
+// We cannot reliably calculate the actual clearance amount at this point,
+// because 1) this block right here may actually be a descendant of the block
+// that is to be cleared, and 2) we may not yet have separated the margin before
+// and after the clearance. None of this matters, though, because we know where
+// to place this block if clearance applies: exactly at the ConstraintSpace's
+// ClearanceOffset().
+bool ApplyClearance(const ConstraintSpace& constraint_space,
+                    LayoutUnit* bfc_block_offset) {
+  if (constraint_space.HasClearanceOffset() &&
+      *bfc_block_offset < constraint_space.ClearanceOffset()) {
+    *bfc_block_offset = constraint_space.ClearanceOffset();
+    return true;
+  }
+  return false;
+}
+
+LayoutUnit LogicalFromBfcLineOffset(LayoutUnit child_bfc_line_offset,
+                                    LayoutUnit parent_bfc_line_offset,
+                                    LayoutUnit child_inline_size,
+                                    LayoutUnit parent_inline_size,
+                                    TextDirection direction) {
+  // We need to respect the current text direction to calculate the logical
+  // offset correctly.
+  LayoutUnit relative_line_offset =
+      child_bfc_line_offset - parent_bfc_line_offset;
+
+  LayoutUnit inline_offset =
+      direction == TextDirection::kLtr
+          ? relative_line_offset
+          : parent_inline_size - relative_line_offset - child_inline_size;
+
+  return inline_offset;
+}
+
+LogicalOffset LogicalFromBfcOffsets(const BfcOffset& child_bfc_offset,
+                                    const BfcOffset& parent_bfc_offset,
+                                    LayoutUnit child_inline_size,
+                                    LayoutUnit parent_inline_size,
+                                    TextDirection direction) {
+  LayoutUnit inline_offset = LogicalFromBfcLineOffset(
+      child_bfc_offset.line_offset, parent_bfc_offset.line_offset,
+      child_inline_size, parent_inline_size, direction);
+
+  return {inline_offset,
+          child_bfc_offset.block_offset - parent_bfc_offset.block_offset};
+}
+
+ItemPosition WebkitTextToItemPosition(ETextAlign text_align) {
+  switch (text_align) {
+    case ETextAlign::kWebkitLeft:
+      return ItemPosition::kLeft;
+    case ETextAlign::kWebkitCenter:
+      return ItemPosition::kCenter;
+    case ETextAlign::kWebkitRight:
+      return ItemPosition::kRight;
+    default:
+      // Ignore non -webkit- values.
+      return ItemPosition::kNormal;
+  }
+}
+
+// Handle text-align:-webkit-* and justify-self.
+template <typename ChildInlineSizeFunc>
+LayoutUnit WebkitTextAlignAndJustifySelfOffset(
+    const ComputedStyle& child_style,
+    const ComputedStyle& style,
+    LayoutUnit available_space,
+    const BoxStrut& margins,
+    const ChildInlineSizeFunc& child_inline_size_func) {
+  DCHECK(!child_style.LogicalMargins(style.GetWritingDirection())
+              .InlineStart()
+              .IsAuto());
+  DCHECK(!child_style.LogicalMargins(style.GetWritingDirection())
+              .InlineEnd()
+              .IsAuto());
+
+  const StyleSelfAlignmentData alignment_data = child_style.ResolvedJustifySelf(
+      {ItemPosition::kNormal, OverflowAlignment::kDefault}, &style);
+  ItemPosition justify_self = alignment_data.GetUsedPosition();
+  OverflowAlignment safe = OverflowAlignment::kSafe;
+  if (justify_self != ItemPosition::kNormal) {
+    safe = alignment_data.Overflow();
+  } else {
+    justify_self = WebkitTextToItemPosition(style.GetTextAlign());
+  }
+  const auto free_space = [&]() -> LayoutUnit {
+    const LayoutUnit space =
+        available_space - child_inline_size_func() - margins.InlineSum();
+    return safe == OverflowAlignment::kSafe ? space.ClampNegativeToZero()
+                                            : space;
+  };
+
+  const auto self_start_end_converter = [&]() -> LogicalToLogical<LayoutUnit> {
+    const LayoutUnit space = free_space();
+    return LogicalToLogical<LayoutUnit>(
+        child_style.GetWritingDirection(), style.GetWritingDirection(),
+        /*inline_start=*/LayoutUnit(), /*inline_end=*/space,
+        /*block_start=*/LayoutUnit(), /*block_end=*/space);
+  };
+
+  const bool is_rtl = style.GetWritingDirection().IsRtl();
+  switch (justify_self) {
+    case ItemPosition::kLeft:
+      return is_rtl ? free_space() : LayoutUnit();
+    case ItemPosition::kCenter:
+      return free_space() / 2;
+    case ItemPosition::kRight:
+      return is_rtl ? LayoutUnit() : free_space();
+    case ItemPosition::kFlowStart:
+    case ItemPosition::kStart:
+      return LayoutUnit();
+    case ItemPosition::kEnd:
+    case ItemPosition::kFlowEnd:
+      return free_space();
+    case ItemPosition::kSelfStart:
+      return self_start_end_converter().InlineStart();
+    case ItemPosition::kSelfEnd:
+      return self_start_end_converter().InlineEnd();
+    case ItemPosition::kFlexStart:
+    case ItemPosition::kFlexEnd:
+      NOTREACHED();
+    default:
+      return LayoutUnit();
+  }
+}
+
+}  // namespace
+
 BlockLayoutAlgorithm::BlockLayoutAlgorithm(const LayoutAlgorithmParams& params)
-    : LayoutAlgorithm(params) {}
+    : LayoutAlgorithm(params),
+      lines_until_clamp_(params.space.LinesUntilClamp()),
+      initial_lines_until_clamp_(lines_until_clamp_.value_or(0)),
+      is_resuming_(IsBreakInside(params.break_token)) {
+  container_builder_.SetExclusionSpace(params.space.GetExclusionSpace());
+
+  child_percentage_size_ = CalculateChildPercentageSize(
+      GetConstraintSpace(), Node(), ChildAvailableSize());
+  replaced_child_percentage_size_ = CalculateReplacedChildPercentageSize(
+      GetConstraintSpace(), Node(), ChildAvailableSize(),
+      BorderScrollbarPadding(), BorderPadding());
+}
 
 BlockLayoutAlgorithm::~BlockLayoutAlgorithm() = default;
 
+void BlockLayoutAlgorithm::SetupRelayoutData(
+    const BlockLayoutAlgorithm& previous,
+    RelayoutType relayout_type) {
+  LayoutAlgorithm::SetupRelayoutData(previous, relayout_type);
+
+  if (relayout_type == kRelayoutIgnoringLineClamp) {
+    lines_until_clamp_ = std::nullopt;
+    ignore_line_clamp_ = true;
+  } else if (previous.lines_until_clamp_) {
+    initial_lines_until_clamp_ = previous.initial_lines_until_clamp_;
+    lines_until_clamp_ = initial_lines_until_clamp_;
+  }
+
+  last_non_self_collapsing_child_ = previous.last_non_self_collapsing_child_;
+  is_last_non_self_collapsing_child_determined_ = true;
+  if (relayout_type == kRelayoutForMarginTrim) {
+    pending_margin_end_trim_child_ = last_non_self_collapsing_child_;
+    is_relayout_for_margin_end_trim_ = true;
+  }
+}
+
+void BlockLayoutAlgorithm::SetBoxType(PhysicalFragment::BoxType type) {
+  container_builder_.SetBoxType(type);
+}
+
 MinMaxSizesResult BlockLayoutAlgorithm::ComputeMinMaxSizes(
     const MinMaxSizesInput& input) {
-  if (std::optional<MinMaxSizesResult> result =
-          CalculateMinMaxSizesIgnoringChildren(Node(),
-                                               BorderScrollbarPadding())) {
+  if (auto result = CalculateMinMaxSizesIgnoringChildren(
+          node_, BorderScrollbarPadding())) {
     return *result;
   }
 
   MinMaxSizes sizes;
   bool depends_on_block_constraints = false;
+
+  const TextDirection direction = Style().Direction();
+  LayoutUnit float_left_inline_size = input.float_left_inline_size;
+  LayoutUnit float_right_inline_size = input.float_right_inline_size;
+
   for (LayoutInputNode child = Node().FirstChild(); child;
        child = child.NextSibling()) {
-    if (child.IsOutOfFlowPositioned()) {
+    if (child.IsOutOfFlowPositioned() ||
+        (child.IsColumnSpanAll() && GetConstraintSpace().IsInColumnBfc())) {
       continue;
     }
+
+    const ComputedStyle& child_style = child.Style();
+    const EClear child_clear = child_style.Clear(direction);
+    bool child_is_new_fc = child.CreatesNewFormattingContext();
+
+    // Conceptually floats and a single new-FC would just get positioned on a
+    // single "line". If there is a float/new-FC with clearance, this creates a
+    // new "line", resetting the appropriate float size trackers.
+    //
+    // Both of the float size trackers get reset for anything that isn't a float
+    // (inflow and new-FC) at the end of the loop, as this creates a new "line".
+    if (child.IsFloating() || child_is_new_fc) {
+      LayoutUnit float_inline_size =
+          float_left_inline_size + float_right_inline_size;
+
+      if (child_clear != EClear::kNone) {
+        sizes.max_size = std::max(sizes.max_size, float_inline_size);
+      }
+
+      if (child_clear == EClear::kBoth || child_clear == EClear::kLeft) {
+        float_left_inline_size = LayoutUnit();
+      }
+
+      if (child_clear == EClear::kBoth || child_clear == EClear::kRight) {
+        float_right_inline_size = LayoutUnit();
+      }
+    }
+
+    MinMaxSizesInput child_input =
+        MinMaxSizesInput::Constrained(input.constrained_inline_size);
+    if (child.IsInline() || child.IsAnonymousBlockFlow()) {
+      child_input.float_left_inline_size = float_left_inline_size;
+      child_input.float_right_inline_size = float_right_inline_size;
+    }
+
     MinMaxConstraintSpaceBuilder builder(GetConstraintSpace(), Style(), child,
-                                         child.CreatesNewFormattingContext());
+                                         child_is_new_fc);
     builder.SetAvailableBlockSize(ChildAvailableSize().block_size);
-    const ConstraintSpace space = builder.ToConstraintSpace();
-    const MinMaxSizesResult child_result =
-        child.IsInline() ? To<InlineNode>(child).ComputeMinMaxSizes(
-                               Style().GetWritingMode(), space, input)
-                         : ComputeMinAndMaxContentContribution(
-                               Style(), To<BlockNode>(child), space, input);
-    sizes.Encompass(child_result.sizes);
+    builder.SetPercentageResolutionBlockSize(
+        PercentageSizeForChild(child).block_size);
+    // Pass the replaced %-size down to inline layout.
+    if ((child.IsAnonymousBlockFlow() || child.IsInline()) &&
+        replaced_child_percentage_size_.block_size !=
+            child_percentage_size_.block_size) {
+      builder.SetReplacedChildPercentageResolutionBlockSize(
+          replaced_child_percentage_size_.block_size);
+    }
+    const auto space = builder.ToConstraintSpace();
+
+    MinMaxSizesResult child_result;
+    if (child.IsInline()) {
+      // From |BlockLayoutAlgorithm| perspective, we can handle |InlineNode|
+      // almost the same as |BlockNode|, because an |InlineNode| includes
+      // all inline nodes following |child| and their descendants, and produces
+      // an anonymous box that contains all line boxes.
+      // |NextSibling| returns the next block sibling, or nullptr, skipping all
+      // following inline siblings and descendants.
+      child_result = To<InlineNode>(child).ComputeMinMaxSizes(
+          Style().GetWritingMode(), space, child_input);
+    } else {
+      child_result = ComputeMinAndMaxContentContribution(
+          Style(), To<BlockNode>(child), space, child_input);
+    }
+    DCHECK_LE(child_result.sizes.min_size, child_result.sizes.max_size);
+
+    // Determine the max inline contribution of the child.
+    BoxStrut margins =
+        child.IsInline()
+            ? BoxStrut()
+            : ComputeMarginsFor(space, child_style,
+                                GetConstraintSpace().GetWritingDirection());
+    LayoutUnit max_inline_contribution;
+
+    if (child.IsFloating()) {
+      // A float adds to its inline size to the current "line". The new max
+      // inline contribution is just the sum of all the floats on that "line".
+      LayoutUnit float_inline_size =
+          child_result.sizes.max_size + margins.InlineSum();
+
+      // float_inline_size is negative when the float is completely outside of
+      // the content area, by e.g., negative margins. Such floats do not affect
+      // the content size.
+      if (float_inline_size > 0) {
+        if (child_style.Floating(direction) == EFloat::kLeft) {
+          float_left_inline_size += float_inline_size;
+        } else {
+          float_right_inline_size += float_inline_size;
+        }
+      }
+
+      max_inline_contribution =
+          float_left_inline_size + float_right_inline_size;
+    } else if (child_is_new_fc) {
+      // As floats are line relative, we perform the margin calculations in the
+      // line relative coordinate system as well.
+      LayoutUnit margin_line_left = margins.LineLeft(direction);
+      LayoutUnit margin_line_right = margins.LineRight(direction);
+
+      // line_left_inset and line_right_inset are the "distance" from their
+      // respective edges of the parent that the new-FC would take. If the
+      // margin is positive the inset is just whichever of the floats inline
+      // size and margin is larger, and if negative it just subtracts from the
+      // float inline size.
+      LayoutUnit line_left_inset =
+          margin_line_left > LayoutUnit()
+              ? std::max(float_left_inline_size, margin_line_left)
+              : float_left_inline_size + margin_line_left;
+
+      LayoutUnit line_right_inset =
+          margin_line_right > LayoutUnit()
+              ? std::max(float_right_inline_size, margin_line_right)
+              : float_right_inline_size + margin_line_right;
+
+      // The order of operations is important here.
+      // If child_result.sizes.max_size is saturated, adding the insets
+      // sequentially can result in an DCHECK.
+      max_inline_contribution =
+          child_result.sizes.max_size + (line_left_inset + line_right_inset);
+    } else {
+      // This is just a standard inflow child.
+      max_inline_contribution =
+          child_result.sizes.max_size + margins.InlineSum();
+    }
+    sizes.max_size = std::max(sizes.max_size, max_inline_contribution);
+
+    // The min inline contribution just assumes that floats are all on their own
+    // "line".
+    LayoutUnit min_inline_contribution =
+        child_result.sizes.min_size + margins.InlineSum();
+    sizes.min_size = std::max(sizes.min_size, min_inline_contribution);
+
     depends_on_block_constraints |= child_result.depends_on_block_constraints;
+
+    // Anything that isn't a float will create a new "line" resetting the float
+    // size trackers.
+    if (!child.IsFloating()) {
+      float_left_inline_size = LayoutUnit();
+      float_right_inline_size = LayoutUnit();
+    }
   }
+
+  DCHECK_GE(sizes.min_size, LayoutUnit());
+  DCHECK_LE(sizes.min_size, sizes.max_size);
+
   sizes += BorderScrollbarPadding().InlineSum();
   return MinMaxSizesResult(sizes, depends_on_block_constraints);
 }
 
+LogicalOffset BlockLayoutAlgorithm::CalculateLogicalOffset(
+    const LogicalFragment& fragment,
+    LayoutUnit child_bfc_line_offset,
+    const std::optional<LayoutUnit>& child_bfc_block_offset) {
+  LayoutUnit inline_size = container_builder_.InlineSize();
+  TextDirection direction = GetConstraintSpace().Direction();
+
+  if (child_bfc_block_offset && container_builder_.BfcBlockOffset()) {
+    return LogicalFromBfcOffsets(
+        {child_bfc_line_offset, *child_bfc_block_offset}, ContainerBfcOffset(),
+        fragment.InlineSize(), inline_size, direction);
+  }
+
+  LayoutUnit inline_offset = LogicalFromBfcLineOffset(
+      child_bfc_line_offset, container_builder_.BfcLineOffset(),
+      fragment.InlineSize(), inline_size, direction);
+
+  // If we've reached here, either the parent, or the child don't have a BFC
+  // block-offset yet. Children in this situation are always placed at a
+  // logical block-offset of zero.
+  return {inline_offset, LayoutUnit()};
+}
+
 const LayoutResult* BlockLayoutAlgorithm::Layout() {
+  const LayoutResult* result = nullptr;
+  // Inline children require an inline child layout context to be
+  // passed between siblings. We want to stack-allocate that one, but
+  // only on demand, as it's quite big.
+  InlineNode inline_child(nullptr);
+  if (Node().IsInlineFormattingContextRoot(&inline_child)) {
+    result = LayoutInlineChild(inline_child);
+  } else {
+    result = Layout(nullptr);
+  }
+
+  if (result->Status() == LayoutResult::kSuccess) {
+    return result;
+  }
+
+  // To reduce stack usage, handle non-successful results in a separate
+  // function.
+  return HandleNonsuccessfulLayoutResult(result);
+}
+
+NOINLINE const LayoutResult*
+BlockLayoutAlgorithm::HandleNonsuccessfulLayoutResult(
+    const LayoutResult* result) {
+  DCHECK_NE(result->Status(), LayoutResult::kSuccess);
+  switch (result->Status()) {
+    case LayoutResult::kNeedsLineClampRelayout:
+      DCHECK(lines_until_clamp_ == 0);
+      return Relayout<BlockLayoutAlgorithm>(kRelayoutIgnoringLineClamp);
+    case LayoutResult::kMarginTrimEndDidNotApply:
+      return Relayout<BlockLayoutAlgorithm>(kRelayoutForMarginTrim);
+    default:
+      return result;
+  }
+}
+
+NOINLINE const LayoutResult* BlockLayoutAlgorithm::LayoutInlineChild(
+    const InlineNode& node) {
+  InlineChildLayoutContext context(node, &container_builder_);
+  return Layout(&context);
+}
+
+inline const LayoutResult* BlockLayoutAlgorithm::Layout(
+    InlineChildLayoutContext* inline_child_layout_context) {
+  DCHECK_EQ(!!inline_child_layout_context,
+            Node().IsInlineFormattingContextRoot());
+  container_builder_.SetIsInlineFormattingContext(inline_child_layout_context);
+
+  const auto& constraint_space = GetConstraintSpace();
   container_builder_.SetBfcLineOffset(
-      GetConstraintSpace().GetBfcOffset().line_offset);
-  container_builder_.SetBfcBlockOffset(
-      GetConstraintSpace().GetBfcOffset().block_offset);
-  container_builder_.SetExclusionSpace(
-      GetConstraintSpace().GetExclusionSpace());
+      constraint_space.GetBfcOffset().line_offset);
 
-  const LogicalSize percentage_size = CalculateChildPercentageSize(
-      GetConstraintSpace(), Node(), ChildAvailableSize());
-  LogicalOffset offset = BorderScrollbarPadding().StartOffset();
-  for (LayoutInputNode child = Node().FirstChild(); child;
-       child = child.NextSibling()) {
+  if (auto adjoining_object_types =
+          constraint_space.GetAdjoiningObjectTypes()) {
+    DCHECK(!constraint_space.IsNewFormattingContext());
+    DCHECK(!container_builder_.BfcBlockOffset());
+
+    // If there were preceding adjoining objects, they will be affected when the
+    // BFC block-offset gets resolved or updated. We then need to roll back and
+    // re-layout those objects with the new BFC block-offset, once the BFC
+    // block-offset is updated.
+    abort_when_bfc_block_offset_updated_ = true;
+
+    container_builder_.SetAdjoiningObjectTypes(adjoining_object_types);
+  }
+
+  if (Style().HasLineClamp() && !Node().IsMulticolContainer() &&
+      !lines_until_clamp_ && !ignore_line_clamp_) {
+    lines_until_clamp_ = Style().WebkitLineClamp();
+  }
+
+  LayoutUnit content_edge = BorderScrollbarPadding().block_start;
+
+  PreviousInflowPosition previous_inflow_position = {
+      LayoutUnit(), constraint_space.GetMarginStrut(),
+      /* self_collapsing_child_had_clearance */ false};
+
+  if (IsBreakInside(GetBreakToken()) && !GetBreakToken()->IsForcedBreak()) {
+    // If the block container is being resumed after an unforced break, margins
+    // inside may be adjoining with the fragmentainer boundary.
+    previous_inflow_position.margin_strut.discard_margins = true;
+  }
+
+  // Do not collapse margins between parent and its child if:
+  //
+  // A: There is border/padding between them.
+  // B: This is a new formatting context
+  // C: We're resuming layout from a break token. Margin struts cannot pass from
+  //    one fragment to another if they are generated by the same block; they
+  //    must be dealt with at the first fragment.
+  //
+  // In all those cases we can and must resolve the BFC block offset now.
+  if (content_edge || is_resuming_ ||
+      constraint_space.IsNewFormattingContext()) {
+    bool discard_subsequent_margins =
+        previous_inflow_position.margin_strut.discard_margins && !content_edge;
+    if (!ResolveBfcBlockOffset(&previous_inflow_position)) {
+      // There should be no preceding content that depends on the BFC block
+      // offset of a new formatting context block, and likewise when resuming
+      // from a break token.
+      DCHECK(!constraint_space.IsNewFormattingContext());
+      DCHECK(!is_resuming_);
+      return container_builder_.Abort(LayoutResult::kBfcBlockOffsetResolved);
+    }
+    // Move to the content edge. This is where the first child should be placed.
+    previous_inflow_position.logical_block_offset = content_edge;
+
+    // If we resolved the BFC block offset now, the margin strut has been
+    // reset. If margins are to be discarded, and this box would otherwise have
+    // adjoining margins between its own margin and those subsequent content,
+    // we need to make sure subsequent content discard theirs.
+    if (discard_subsequent_margins)
+      previous_inflow_position.margin_strut.discard_margins = true;
+  }
+
+  if (Style().MarginTrim() & kMarginTrimBlock) {
+    // Keep a copy of the incoming margin strut. Margins on the inside may be
+    // trimmed, but that should not affect margins from the outside.
+    incoming_margin_strut_ = previous_inflow_position.margin_strut;
+    if (Style().MarginTrim() & kMarginTrimBlockStart) {
+      previous_inflow_position.margin_strut.trim_leading_margins = true;
+    }
+  }
+
+#if DCHECK_IS_ON()
+  // If this is a new formatting context, we should definitely be at the origin
+  // here. If we're resuming from a break token (for a block that doesn't
+  // establish a new formatting context), that may not be the case,
+  // though. There may e.g. be clearance involved, or inline-start margins.
+  if (constraint_space.IsNewFormattingContext()) {
+    DCHECK_EQ(*container_builder_.BfcBlockOffset(), LayoutUnit());
+  }
+  // If this is a new formatting context, or if we're resuming from a break
+  // token, no margin strut must be lingering around at this point.
+  if (constraint_space.IsNewFormattingContext() || is_resuming_) {
+    DCHECK(constraint_space.GetMarginStrut().IsEmpty());
+  }
+
+  if (!container_builder_.BfcBlockOffset()) {
+    // New formatting-contexts, and when we have a self-collapsing child
+    // affected by clearance must already have their BFC block-offset resolved.
+    DCHECK(!previous_inflow_position.self_collapsing_child_had_clearance);
+    DCHECK(!constraint_space.IsNewFormattingContext());
+  }
+#endif
+
+  // If this node is a quirky container, (we are in quirks mode and either a
+  // table cell or body), we set our margin strut to a mode where it only
+  // considers non-quirky margins. E.g.
+  // <body>
+  //   <p></p>
+  //   <div style="margin-top: 10px"></div>
+  //   <h1>Hello</h1>
+  // </body>
+  // In the above example <p>'s & <h1>'s margins are ignored as they are
+  // quirky, and we only consider <div>'s 10px margin.
+  if (node_.IsQuirkyContainer())
+    previous_inflow_position.margin_strut.is_quirky_container_start = true;
+
+  const InlineBreakToken* previous_inline_break_token = nullptr;
+
+  LayoutInputNode first_child = Node().FirstChild();
+
+  BlockChildIterator child_iterator(first_child, GetBreakToken());
+
+  // If this layout is blocked by a display-lock, then we pretend this node has
+  // no children and that there are no break tokens. Due to this, we skip layout
+  // on these children.
+  if (Node().ChildLayoutBlockedByDisplayLock())
+    child_iterator = BlockChildIterator(BlockNode(nullptr), nullptr);
+
+  BlockChildIterator::Entry entry;
+  for (entry = child_iterator.NextChild(); !entry.AtEnd();
+       entry = child_iterator.NextChild(previous_inline_break_token)) {
+    const BreakToken* child_break_token = entry.token;
+    // If there's no block node, it means that this is an inline formatting
+    // context, and then the child is always the first and only InlineNode
+    // child.
+    DCHECK(entry.block_node || !child_break_token ||
+           child_break_token->IsInlineType());
+    DCHECK(entry.block_node || first_child.IsInline());
+    LayoutInputNode child = entry.block_node ? entry.block_node : first_child;
+
     if (child.IsOutOfFlowPositioned()) {
-      continue;
-    }
-    ConstraintSpaceBuilder builder(GetConstraintSpace(),
-                                   child.Style().GetWritingDirection(),
-                                   child.CreatesNewFormattingContext());
-    SetOrthogonalFallbackInlineSizeIfNeeded(Style(), child, &builder);
-    builder.SetAvailableSize(ChildAvailableSize());
-    builder.SetPercentageResolutionSize(percentage_size);
-    builder.SetInlineAutoBehavior(AutoSizeBehavior::kStretchImplicit);
-    const ConstraintSpace space = builder.ToConstraintSpace();
-
-    const LayoutResult* result;
-    if (child.IsInline()) {
-      InlineChildLayoutContext context(To<InlineNode>(child),
-                                       &container_builder_);
-      container_builder_.SetIsInlineFormattingContext(true);
-      result = To<InlineNode>(child).Layout(space, /*break_token=*/nullptr,
-                                            &context);
+      HandleOutOfFlowPositioned(previous_inflow_position, To<BlockNode>(child));
+    } else if (child.IsFloating()) {
+      HandleFloat(previous_inflow_position, To<BlockNode>(child));
     } else {
-      result = To<BlockNode>(child).Layout(space);
+      LayoutResult::EStatus status;
+      if (child.CreatesNewFormattingContext()) {
+        status = HandleNewFormattingContext(
+            child, To<BlockBreakToken>(child_break_token),
+            &previous_inflow_position);
+        previous_inline_break_token = nullptr;
+      } else {
+        status = HandleInflow(
+            child, child_break_token, &previous_inflow_position,
+            inline_child_layout_context, &previous_inline_break_token);
+      }
+
+      if (status != LayoutResult::kSuccess) {
+        // We need to abort the layout. No fragment will be generated.
+        return container_builder_.Abort(status);
+      }
     }
-    container_builder_.AddResult(*result, offset);
-    offset.block_offset += LogicalFragment(Style().GetWritingDirection(),
-                                           result->GetPhysicalFragment())
-                               .BlockSize();
   }
 
-  LayoutUnit intrinsic_block_size =
-      offset.block_offset + BorderScrollbarPadding().block_end;
-  if (!Node().IsTable()) {
-    intrinsic_block_size = ClampIntrinsicBlockSize(
-        GetConstraintSpace(), Node(), GetBreakToken(), BorderScrollbarPadding(),
-        intrinsic_block_size,
-        Node().IsBody() && !Node().CreatesNewFormattingContext()
-            ? std::optional<LayoutUnit>(LayoutUnit())
-            : std::nullopt);
+  if (child_iterator.NextChild(previous_inline_break_token).AtEnd()) {
+    container_builder_.SetHasSeenAllChildren();
   }
-  container_builder_.SetIntrinsicBlockSize(intrinsic_block_size);
-  // The padding of table rows and sections takes no space.
-  const BoxStrut border_padding = Node().IsTableRow() || Node().IsTableSection()
-                                      ? BoxStrut()
-                                      : BorderPadding();
-  container_builder_.SetFragmentsTotalBlockSize(ComputeBlockSizeForFragment(
-      GetConstraintSpace(), Node(), border_padding, intrinsic_block_size,
-      container_builder_.InitialBorderBoxSize().inline_size));
+
+  // The intrinsic block size is not allowed to be less than the content edge
+  // offset, as that could give us a negative content box size.
+  intrinsic_block_size_ = content_edge;
+
+  // To save space of the stack when we recurse into children, the rest of this
+  // function is continued within |FinishLayout|. However it should be read as
+  // one function.
+  return FinishLayout(&previous_inflow_position);
+}
+
+const LayoutResult* BlockLayoutAlgorithm::FinishLayout(
+    PreviousInflowPosition* previous_inflow_position) {
+  const auto& constraint_space = GetConstraintSpace();
+  if (constraint_space.IsNewFormattingContext() &&
+      ShouldRelayoutWithNoForcedTruncate()) [[unlikely]] {
+    // Truncation of the last line was forced, but there are no lines after the
+    // truncated line. Rerun layout without forcing truncation. This is only
+    // done if line-clamp was specified on the element as the element containing
+    // the node may have subsequent lines. If there aren't, the containing
+    // element will relayout.
+    return container_builder_.Abort(LayoutResult::kNeedsLineClampRelayout);
+  }
+
+  LogicalSize border_box_size = container_builder_.InitialBorderBoxSize();
+  MarginStrut end_margin_strut = previous_inflow_position->margin_strut;
+
+  // Add line height for empty content editable or button with empty label, e.g.
+  // <div contenteditable></div>, <input type="button" value="">
+  if (container_builder_.HasSeenAllChildren() &&
+      HasLineEvenIfEmpty(Node().GetLayoutBox())) {
+    intrinsic_block_size_ = std::max(
+        intrinsic_block_size_, BorderScrollbarPadding().block_start +
+                                   Node().EmptyLineBlockSize(GetBreakToken()));
+    // Test [1][2] require baseline offset for empty editable.
+    // [1] css3/flexbox/baseline-for-empty-line.html
+    // [2] inline-block/contenteditable-baseline.html
+    container_builder_.SetBaselines(BaselineForEmptyLine());
+  }
+
+  // Trim the trailing margin strut now, if applicable. It should not be applied
+  // inside the container, nor be propagated to siblings / ancestors. If this
+  // container doesn't capture the margin, but rather wants to propagate it, we
+  // need to lay out again, since this may affect the positioning of
+  // self-collapsing children, since they may have margins specified, which
+  // should have been trimmed.
+  if (Style().MarginTrim() & kMarginTrimBlock) {
+    bool is_self_collapsing = !last_non_self_collapsing_child_;
+    MarginStrut trimmed_margin_strut;
+    if (is_self_collapsing) {
+      // Self-collapsing container. Discard whatever happened to margins inside
+      // this container, but keep the incoming strut.
+      trimmed_margin_strut = incoming_margin_strut_;
+    }
+    if (Style().MarginTrim() & kMarginTrimBlockEnd) {
+      if (!is_relayout_for_margin_end_trim_ && !end_margin_strut.IsEmpty()) {
+        // This container should trim its end margins, and there's a non-empty
+        // margin strut here, that shouldn't have been applied. Everything that
+        // took place after the last non-self-collapsing child may have been
+        // done wrong.
+        return container_builder_.Abort(
+            LayoutResult::kMarginTrimEndDidNotApply);
+      }
+      end_margin_strut = trimmed_margin_strut;
+    } else if (is_self_collapsing) {
+      // Self-collapsing container with trimmed block-start margins.
+      DCHECK(Style().MarginTrim() & kMarginTrimBlockStart);
+      end_margin_strut = trimmed_margin_strut;
+    }
+  }
+
+  // If line clamping occurred, the
+  // intrinsic block-size comes from the intrinsic block-size at the time of the
+  // clamp, without taking margins, clearance, etc. into account.
+  if (previous_inflow_position_when_clamped_) {
+    DCHECK(container_builder_.BfcBlockOffset());
+    intrinsic_block_size_ =
+        previous_inflow_position_when_clamped_->logical_block_offset +
+        BorderScrollbarPadding().block_end;
+    end_margin_strut = MarginStrut();
+  } else if (BorderScrollbarPadding().block_end ||
+             previous_inflow_position->self_collapsing_child_had_clearance ||
+             constraint_space.IsNewFormattingContext()) {
+    // The end margin strut of an in-flow fragment contributes to the size of
+    // the current fragment if:
+    //  - There is block-end border/scrollbar/padding.
+    //  - There was a self-collapsing child affected by clearance.
+    //  - We are a new formatting context.
+    // Additionally this fragment produces no end margin strut.
+
+    // If the current layout is a new formatting context, we need to encapsulate
+    // all of our floats.
+    if (constraint_space.IsNewFormattingContext()) {
+      intrinsic_block_size_ =
+          std::max(intrinsic_block_size_,
+                   GetExclusionSpace().ClearanceOffsetIncludingInitialLetter(
+                       EClear::kBoth));
+    }
+
+    if (!container_builder_.BfcBlockOffset()) {
+      // If we have collapsed through the block start and all children (if any),
+      // now is the time to determine the BFC block offset, because finally we
+      // have found something solid to hang on to (like clearance or a bottom
+      // border, for instance). If we're a new formatting context, though, we
+      // shouldn't be here, because then the offset should already have been
+      // determined.
+      DCHECK(!constraint_space.IsNewFormattingContext());
+      if (!ResolveBfcBlockOffset(previous_inflow_position)) {
+        return container_builder_.Abort(LayoutResult::kBfcBlockOffsetResolved);
+      }
+      DCHECK(container_builder_.BfcBlockOffset());
+    } else {
+      // If we are a quirky container, we ignore any quirky margins and just
+      // consider normal margins to extend our size.  Other UAs perform this
+      // calculation differently, e.g. by just ignoring the *last* quirky
+      // margin.
+      LayoutUnit margin_strut_sum = node_.IsQuirkyContainer()
+                                        ? end_margin_strut.QuirkyContainerSum()
+                                        : end_margin_strut.Sum();
+
+      // The trailing margin strut will be part of our intrinsic block size, but
+      // only if there is something that separates the end margin strut from the
+      // input margin strut (typically child content, block start
+      // border/padding, or this being a new BFC). If the margin strut from a
+      // previous sibling or ancestor managed to collapse through all our
+      // children (if any at all, that is), it means that the resulting end
+      // margin strut actually pushes us down, and it should obviously not be
+      // doubly accounted for as our block size.
+      intrinsic_block_size_ = std::max(
+          intrinsic_block_size_,
+          previous_inflow_position->logical_block_offset + margin_strut_sum);
+    }
+
+    intrinsic_block_size_ += BorderScrollbarPadding().block_end;
+    end_margin_strut = MarginStrut();
+  } else {
+    // Update our intrinsic block size to be just past the block-end border edge
+    // of the last in-flow child. The pending margin is to be propagated to our
+    // container, so ignore it.
+    intrinsic_block_size_ = std::max(
+        intrinsic_block_size_, previous_inflow_position->logical_block_offset);
+
+    if (GetConstraintSpace().ShouldForceMarginTrimEnd() &&
+        !is_relayout_for_margin_end_trim_ && !end_margin_strut.IsEmpty()) {
+      // There's an ancestor that trims end margins, and the end margin of this
+      // child is affected. Since there's a non-empty margin strut here that
+      // shouldn't have been applied, preventing it from propagating isn't
+      // enough. Anything that took place inside after the last
+      // non-self-collapsing child may be wrong. So we need to re-layout.
+      return container_builder_.Abort(LayoutResult::kMarginTrimEndDidNotApply);
+    }
+  }
+
+  LayoutUnit unconstrained_intrinsic_block_size = intrinsic_block_size_;
+  intrinsic_block_size_ = ClampIntrinsicBlockSize(
+      constraint_space, Node(), GetBreakToken(), BorderScrollbarPadding(),
+      intrinsic_block_size_,
+      CalculateQuirkyBodyMarginBlockSum(end_margin_strut));
+
+  // Recompute the block-axis size now that we know our content size.
+  border_box_size.block_size = ComputeBlockSizeForFragment(
+      constraint_space, Node(), BorderPadding(), intrinsic_block_size_,
+      border_box_size.inline_size);
+  container_builder_.SetFragmentsTotalBlockSize(border_box_size.block_size);
+
+  // If our BFC block-offset is still unknown, we check:
+  //  - If we have a non-zero block-size (margins don't collapse through us).
+  //  - If we have a break token. (Even if we are self-collapsing we position
+  //    ourselves at the very start of the fragmentainer).
+  if (!container_builder_.BfcBlockOffset() &&
+      (border_box_size.block_size || GetBreakToken())) {
+    if (!ResolveBfcBlockOffset(previous_inflow_position))
+      return container_builder_.Abort(LayoutResult::kBfcBlockOffsetResolved);
+    DCHECK(container_builder_.BfcBlockOffset());
+  }
+
+  if (container_builder_.BfcBlockOffset()) {
+    // Do not collapse margins between the last in-flow child and bottom margin
+    // of its parent if:
+    //  - The block-size differs from the intrinsic size.
+    //  - The parent has a definite initial block-size.
+    if (border_box_size.block_size != intrinsic_block_size_ ||
+        ComputeInitialBlockSizeForFragment(
+            constraint_space, Node(), BorderPadding(), kIndefiniteSize,
+            border_box_size.inline_size) != kIndefiniteSize) {
+      end_margin_strut = MarginStrut();
+    }
+  }
+
+  container_builder_.SetEndMarginStrut(end_margin_strut);
+  container_builder_.SetIntrinsicBlockSize(intrinsic_block_size_);
+
+  if (container_builder_.BfcBlockOffset()) {
+    // If we know our BFC block-offset we should have correctly placed all
+    // adjoining objects, and shouldn't propagate this information to siblings.
+    container_builder_.ResetAdjoiningObjectTypes();
+  } else {
+    // If we don't know our BFC block-offset yet, we know that for
+    // margin-collapsing purposes we are self-collapsing.
+    container_builder_.SetIsSelfCollapsing();
+
+    // If we've been forced at a particular BFC block-offset, (either from
+    // clearance past adjoining floats, or a re-layout), we can safely set our
+    // BFC block-offset now.
+    if (constraint_space.ForcedBfcBlockOffset()) {
+      container_builder_.SetBfcBlockOffset(
+          *constraint_space.ForcedBfcBlockOffset());
+
+      if (constraint_space.IsPushedByFloats()) {
+        container_builder_.SetIsPushedByFloats();
+      }
+    }
+  }
+
+  // The content of a cell moves by the baseline of its row, with the table.
+  if (!constraint_space.IsTableCell()) {
+    AlignBlockContent(Style(), unconstrained_intrinsic_block_size,
+                      container_builder_);
+  }
+
   container_builder_.HandleOofsAndSpecialDescendants();
+
+  if (constraint_space.GetBaselineAlgorithmType() ==
+      BaselineAlgorithmType::kInlineBlock) {
+    container_builder_.SetUseLastBaselineForInlineBaseline();
+  }
+
+  // An exclusion space is confined to nodes within the same formatting context.
+  if (constraint_space.IsNewFormattingContext()) {
+    container_builder_.SetExclusionSpace(ExclusionSpace());
+  } else {
+    container_builder_.SetLinesUntilClamp(lines_until_clamp_);
+  }
+
+  if (constraint_space.UseFirstLineStyle()) {
+    container_builder_.SetStyleVariant(StyleVariant::kFirstLine);
+  }
+
   return container_builder_.ToBoxFragment();
+}
+
+void BlockLayoutAlgorithm::HandleOutOfFlowPositioned(
+    const PreviousInflowPosition& previous_inflow_position,
+    const BlockNode& child) {
+  DCHECK(child.IsOutOfFlowPositioned());
+  LogicalStaticPosition static_pos(
+      LogicalOffset(BorderScrollbarPadding().inline_start,
+                    previous_inflow_position.logical_block_offset));
+
+  // We only include the margin strut in the OOF static-position if we know we
+  // aren't going to be a zero-block-size fragment.
+  if (container_builder_.BfcBlockOffset()) {
+    static_pos.offset.block_offset +=
+        previous_inflow_position.margin_strut.Sum();
+  }
+
+  if (child.Style().IsOriginalDisplayInlineType()) {
+    // The static-position of inline-level OOF-positioned nodes depends on
+    // previous floats (if any).
+    //
+    // Due to this we need to mark this node as having adjoining objects, and
+    // perform a re-layout if our position shifts.
+    if (!container_builder_.BfcBlockOffset()) {
+      container_builder_.AddAdjoiningObjectTypes(kAdjoiningInlineOutOfFlow);
+      abort_when_bfc_block_offset_updated_ = true;
+    }
+
+    LayoutUnit origin_bfc_block_offset =
+        container_builder_.BfcBlockOffset().value_or(
+            GetConstraintSpace().ExpectedBfcBlockOffset()) +
+        static_pos.offset.block_offset;
+
+    BfcOffset origin_bfc_offset = {
+        GetConstraintSpace().GetBfcOffset().line_offset +
+            BorderScrollbarPadding().LineLeft(Style().Direction()),
+        origin_bfc_block_offset};
+
+    static_pos.offset.inline_offset +=
+        CalculateOutOfFlowStaticInlineLevelOffset(
+            Style(), origin_bfc_offset, GetExclusionSpace(),
+            ChildAvailableSize().inline_size);
+  } else {
+    WritingDirectionMode parent_writing_direction =
+        GetConstraintSpace().GetWritingDirection();
+    static_pos.inline_edge = InlineStaticPositionEdge(
+        child, /*justify_items_style=*/&Style(), parent_writing_direction);
+    // 'align-items' doesn't apply in block layout, so don't apply it to OOF
+    // items.
+    static_pos.block_edge = BlockStaticPositionEdge(
+        child, /*align_items_style=*/nullptr, parent_writing_direction);
+
+    // The alignment container for block OOF elements is a zero-thickness line
+    // in the inline direction. As such, we need to adjust the inline static
+    // position offset for end/center alignment to ensure the OOF ends up
+    // aligned correctly within its alignment container. The block offset will
+    // not change.
+    //
+    // https://drafts.csswg.org/css-position-3/#staticpos-rect
+    LayoutUnit available_inline_size = ChildAvailableSize().inline_size;
+    switch (static_pos.inline_edge) {
+      case LogicalStaticPosition::InlineEdge::kInlineCenter:
+        static_pos.offset.inline_offset += available_inline_size / 2;
+        break;
+      case LogicalStaticPosition::InlineEdge::kInlineEnd:
+        static_pos.offset.inline_offset += available_inline_size;
+        break;
+      case LogicalStaticPosition::InlineEdge::kInlineStart:
+        // The static position is already correct in this case.
+        break;
+    }
+  }
+
+  container_builder_.AddOutOfFlowChildCandidate(child, static_pos);
+}
+
+void BlockLayoutAlgorithm::HandleFloat(
+    const PreviousInflowPosition& previous_inflow_position,
+    BlockNode child) {
+  const auto& constraint_space = GetConstraintSpace();
+
+  // If we don't have a BFC block-offset yet, the "expected" BFC block-offset
+  // is used to optimistically place floats.
+  BfcOffset origin_bfc_offset = {
+      constraint_space.GetBfcOffset().line_offset +
+          BorderScrollbarPadding().LineLeft(constraint_space.Direction()),
+      container_builder_.BfcBlockOffset()
+          ? NextBorderEdge(previous_inflow_position)
+          : constraint_space.ExpectedBfcBlockOffset()};
+
+  UnpositionedFloat unpositioned_float(
+      child, ChildAvailableSize(), PercentageSizeForChild(child),
+      origin_bfc_offset, constraint_space, Style());
+
+  if (!container_builder_.BfcBlockOffset()) {
+    container_builder_.AddAdjoiningObjectTypes(
+        unpositioned_float.IsLineLeft(constraint_space.Direction())
+            ? kAdjoiningFloatLeft
+            : kAdjoiningFloatRight);
+    // If we don't have a forced BFC block-offset yet, we'll optimistically
+    // place floats at the "expected" BFC block-offset. If this differs from
+    // our final BFC block-offset we'll need to re-layout.
+    if (!constraint_space.ForcedBfcBlockOffset()) {
+      abort_when_bfc_block_offset_updated_ = true;
+    }
+  }
+
+  PositionedFloat positioned_float =
+      PositionFloat(&unpositioned_float, &GetExclusionSpace());
+
+  DCHECK_EQ(positioned_float.layout_result->Status(), LayoutResult::kSuccess);
+
+  const PhysicalFragment& physical_fragment =
+      positioned_float.layout_result->GetPhysicalFragment();
+  LayoutUnit float_inline_size =
+      LogicalFragment(constraint_space.GetWritingDirection(), physical_fragment)
+          .InlineSize();
+
+  BfcOffset bfc_offset = {constraint_space.GetBfcOffset().line_offset,
+                          container_builder_.BfcBlockOffset().value_or(
+                              constraint_space.ExpectedBfcBlockOffset())};
+
+  LogicalOffset logical_offset = LogicalFromBfcOffsets(
+      positioned_float.bfc_offset, bfc_offset, float_inline_size,
+      container_builder_.InlineSize(), constraint_space.Direction());
+
+  container_builder_.AddResult(*positioned_float.layout_result, logical_offset);
+}
+
+LayoutResult::EStatus BlockLayoutAlgorithm::HandleNewFormattingContext(
+    LayoutInputNode child,
+    const BlockBreakToken* child_break_token,
+    PreviousInflowPosition* previous_inflow_position) {
+  DCHECK(child);
+  DCHECK(!child.IsFloating());
+  DCHECK(!child.IsOutOfFlowPositioned());
+  DCHECK(child.CreatesNewFormattingContext());
+  DCHECK(child.IsBlock());
+
+  const auto& constraint_space = GetConstraintSpace();
+  const ComputedStyle& child_style = child.Style();
+  const TextDirection direction = constraint_space.Direction();
+  InflowChildData child_data =
+      ComputeChildData(*previous_inflow_position, child,
+                       /* is_new_fc */ true);
+
+  LayoutUnit child_origin_line_offset =
+      constraint_space.GetBfcOffset().line_offset +
+      BorderScrollbarPadding().LineLeft(direction);
+
+  // If the child has a block-start margin, and the BFC block offset is still
+  // unresolved, and we have preceding adjoining floats, things get complicated
+  // here. Depending on whether the child fits beside the floats, the margin may
+  // or may not be adjoining with the current margin strut. This affects the
+  // position of the preceding adjoining floats. We may have to resolve the BFC
+  // block offset once with the child's margin tentatively adjoining, then
+  // realize that the child isn't going to fit beside the floats at the current
+  // position, and therefore re-resolve the BFC block offset with the child's
+  // margin non-adjoining. This is akin to clearance.
+  MarginStrut adjoining_margin_strut(child_data.margin_strut);
+  LayoutUnit adjoining_bfc_offset_estimate =
+      child_data.bfc_offset_estimate.block_offset +
+      adjoining_margin_strut.Sum();
+  LayoutUnit non_adjoining_bfc_offset_estimate =
+      child_data.bfc_offset_estimate.block_offset +
+      previous_inflow_position->margin_strut.Sum();
+  LayoutUnit child_bfc_offset_estimate = adjoining_bfc_offset_estimate;
+  bool bfc_offset_already_resolved = false;
+  bool child_determined_bfc_offset = false;
+  bool child_margin_got_separated = false;
+  bool has_adjoining_floats = false;
+
+  if (!container_builder_.BfcBlockOffset()) {
+    has_adjoining_floats =
+        container_builder_.GetAdjoiningObjectTypes() & kAdjoiningFloatBoth;
+
+    // If this node, or an arbitrary ancestor had clearance past adjoining
+    // floats, we consider the margin "separated". We should *never* attempt to
+    // re-resolve the BFC block-offset in this case.
+    bool has_clearance_past_adjoining_floats =
+        constraint_space.AncestorHasClearancePastAdjoiningFloats() ||
+        HasClearancePastAdjoiningFloats(
+            container_builder_.GetAdjoiningObjectTypes(), child_style, Style());
+
+    if (has_clearance_past_adjoining_floats) {
+      child_bfc_offset_estimate = NextBorderEdge(*previous_inflow_position);
+      child_margin_got_separated = true;
+    } else if (constraint_space.ForcedBfcBlockOffset()) {
+      // This is not the first time we're here. We already have a suggested BFC
+      // block offset.
+      bfc_offset_already_resolved = true;
+      child_bfc_offset_estimate = *constraint_space.ForcedBfcBlockOffset();
+      // We require that the BFC block offset be the one we'd get with margins
+      // adjoining, margins separated, or if clearance was applied to either of
+      // these. Anything else is a bug.
+      DCHECK(child_bfc_offset_estimate == adjoining_bfc_offset_estimate ||
+             child_bfc_offset_estimate == non_adjoining_bfc_offset_estimate ||
+             child_bfc_offset_estimate == constraint_space.ClearanceOffset());
+      // Figure out if the child margin has already got separated from the
+      // margin strut or not.
+      //
+      child_margin_got_separated =
+          child_bfc_offset_estimate != adjoining_bfc_offset_estimate;
+    }
+
+    // The BFC block offset of this container gets resolved because of this
+    // child.
+    child_determined_bfc_offset = true;
+
+    // The block-start margin of the child will only affect the parent's
+    // position if it is adjoining.
+    if (!child_margin_got_separated) {
+      SetSubtreeModifiedMarginStrutIfNeeded(
+          &child_style.LogicalMargins(Style().GetWritingDirection())
+               .BlockStart());
+    }
+
+    if (!ResolveBfcBlockOffset(previous_inflow_position,
+                               child_bfc_offset_estimate)) {
+      // If we need to abort here, it means that we had preceding unpositioned
+      // floats. This is only expected if we're here for the first time.
+      DCHECK(!bfc_offset_already_resolved);
+      return LayoutResult::kBfcBlockOffsetResolved;
+    }
+
+    // We reset the block offset here as it may have been affected by clearance.
+    child_bfc_offset_estimate = ContainerBfcOffset().block_offset;
+  }
+
+  // If the child has a non-zero block-start margin, our initial estimate will
+  // be that any pending floats will be flush (block-start-wise) with this
+  // child, since they are affected by margin collapsing. Furthermore, this
+  // child's margin may also pull parent blocks downwards. However, this is only
+  // the case if the child fits beside the floats at the current block
+  // offset. If it doesn't (or if it gets clearance), the child needs to be
+  // pushed down. In this case, the child's margin no longer collapses with the
+  // previous margin strut, so the pending floats and parent blocks need to
+  // ignore this margin, which may cause them to end up at completely different
+  // positions than initially estimated. In other words, we'll need another
+  // layout pass if this happens.
+  bool abort_if_cleared = child_data.margins.block_start != LayoutUnit() &&
+                          !child_margin_got_separated &&
+                          child_determined_bfc_offset;
+  BfcOffset child_bfc_offset;
+  BoxStrut resolved_margins;
+  const LayoutResult* layout_result = LayoutNewFormattingContext(
+      child, child_break_token, child_data,
+      {child_origin_line_offset, child_bfc_offset_estimate}, abort_if_cleared,
+      &child_bfc_offset, &resolved_margins);
+
+  if (!layout_result) {
+    DCHECK(abort_if_cleared);
+    // Layout got aborted, because the child got pushed down by floats, and we
+    // may have had pending floats that we tentatively positioned incorrectly
+    // (since the child's margin shouldn't have affected them). Try again
+    // without the child's margin. So, we need another layout pass. Figure out
+    // if we can do it right away from here, or if we have to roll back and
+    // reposition floats first.
+    if (child_determined_bfc_offset) {
+      // The BFC block offset was calculated when we got to this child, with
+      // the child's margin adjoining. Since that turned out to be wrong,
+      // re-resolve the BFC block offset without the child's margin.
+      LayoutUnit old_offset = *container_builder_.BfcBlockOffset();
+      container_builder_.ResetBfcBlockOffset();
+
+      // Re-resolving the BFC block-offset with a different "forced" BFC
+      // block-offset is only safe if an ancestor *never* had clearance past
+      // adjoining floats.
+      DCHECK(!constraint_space.AncestorHasClearancePastAdjoiningFloats());
+      ResolveBfcBlockOffset(previous_inflow_position,
+                            non_adjoining_bfc_offset_estimate,
+                            /* forced_bfc_block_offset */ std::nullopt);
+
+      if ((bfc_offset_already_resolved || has_adjoining_floats) &&
+          old_offset != *container_builder_.BfcBlockOffset()) {
+        // The first BFC block offset resolution turned out to be wrong, and we
+        // positioned preceding adjacent floats based on that. Now we have to
+        // roll back and position them at the correct offset. The only expected
+        // incorrect estimate is with the child's margin adjoining. Any other
+        // incorrect estimate will result in failed layout.
+        DCHECK_EQ(old_offset, adjoining_bfc_offset_estimate);
+        return LayoutResult::kBfcBlockOffsetResolved;
+      }
+    }
+
+    child_bfc_offset_estimate = non_adjoining_bfc_offset_estimate;
+    child_margin_got_separated = true;
+
+    // We can re-layout the child right away. This re-layout *must* produce a
+    // fragment which fits within the exclusion space.
+    layout_result = LayoutNewFormattingContext(
+        child, child_break_token, child_data,
+        {child_origin_line_offset, child_bfc_offset_estimate},
+        /* abort_if_cleared */ false, &child_bfc_offset, &resolved_margins);
+  }
+
+  const auto& physical_fragment = layout_result->GetPhysicalFragment();
+  LogicalFragment fragment(constraint_space.GetWritingDirection(),
+                           physical_fragment);
+
+  LogicalOffset logical_offset = LogicalFromBfcOffsets(
+      child_bfc_offset, ContainerBfcOffset(), fragment.InlineSize(),
+      container_builder_.InlineSize(), constraint_space.Direction());
+
+  PropagateBaselineFromBlockChild(physical_fragment, resolved_margins,
+                                  logical_offset.block_offset);
+
+  container_builder_.AddResult(*layout_result, logical_offset,
+                               resolved_margins);
+
+  if (!child_break_token || !child_break_token->IsInParallelFlow()) {
+    *previous_inflow_position = ComputeInflowPosition(
+        *previous_inflow_position, child, child_data,
+        child_bfc_offset.block_offset, logical_offset, *layout_result, fragment,
+        /* self_collapsing_child_had_clearance */ false);
+  }
+
+  UpdateLineClampAfterLayout(*layout_result, *previous_inflow_position);
+
+  return LayoutResult::kSuccess;
+}
+
+const LayoutResult* BlockLayoutAlgorithm::LayoutNewFormattingContext(
+    LayoutInputNode child,
+    const BlockBreakToken* child_break_token,
+    const InflowChildData& child_data,
+    BfcOffset origin_offset,
+    bool abort_if_cleared,
+    BfcOffset* out_child_bfc_offset,
+    BoxStrut* out_resolved_margins) {
+  const auto& style = Style();
+  const auto& child_style = child.Style();
+  const TextDirection direction = GetConstraintSpace().Direction();
+  const auto writing_direction = GetConstraintSpace().GetWritingDirection();
+
+  if (!IsBreakInside(child_break_token)) {
+    // The origin offset is where we should start looking for layout
+    // opportunities. It needs to be adjusted by the child's clearance.
+    AdjustToClearance(GetExclusionSpace().ClearanceOffsetIncludingInitialLetter(
+                          child_style.Clear(style.Direction())),
+                      &origin_offset);
+  }
+  DCHECK(container_builder_.BfcBlockOffset());
+
+  LayoutOpportunityVector opportunities =
+      GetExclusionSpace().AllLayoutOpportunities(
+          origin_offset, ChildAvailableSize().inline_size, direction);
+
+  // We should always have at least one opportunity.
+  DCHECK_GT(opportunities.size(), 0u);
+
+  // Now we lay out. This will give us a child fragment and thus its size, which
+  // means that we can find out if it's actually going to fit. If it doesn't
+  // fit where it was laid out, and is pushed downwards, we'll lay out over
+  // again, since a new BFC block offset could result in a new fragment size,
+  // e.g. when inline size is auto.
+  for (const auto& opportunity : opportunities) {
+    if (abort_if_cleared &&
+        origin_offset.block_offset < opportunity.rect.BlockStartOffset()) {
+      // Abort if we got pushed downwards. We need to adjust
+      // origin_offset.block_offset, reposition any floats affected by that, and
+      // try again.
+      return nullptr;
+    }
+
+    // Determine which sides of the opportunity have floats we should avoid.
+    // We can detect this when the opportunity-rect sides match the
+    // available-rect sides.
+    bool has_floats_on_line_left =
+        opportunity.rect.LineStartOffset() != origin_offset.line_offset;
+    bool has_floats_on_line_right =
+        opportunity.rect.LineEndOffset() !=
+        (origin_offset.line_offset + ChildAvailableSize().inline_size);
+    bool can_expand_outside_opportunity =
+        !has_floats_on_line_left && !has_floats_on_line_right;
+
+    const LayoutUnit line_left_margin = child_data.margins.LineLeft(direction);
+    const LayoutUnit line_right_margin =
+        child_data.margins.LineRight(direction);
+
+    // Find the available inline-size which should be given to the child.
+    LayoutUnit line_left_offset = opportunity.rect.LineStartOffset();
+    LayoutUnit line_right_offset = opportunity.rect.LineEndOffset();
+
+    if (can_expand_outside_opportunity) {
+      // No floats have affected the available inline-size, adjust the
+      // available inline-size by the margins.
+      DCHECK_EQ(line_left_offset, origin_offset.line_offset);
+      DCHECK_EQ(line_right_offset,
+                origin_offset.line_offset + ChildAvailableSize().inline_size);
+      line_left_offset += line_left_margin;
+      line_right_offset -= line_right_margin;
+    } else {
+      // Margins are applied from the content-box, not the layout opportunity
+      // area. Instead of adjusting by the size of the margins, we "shrink" the
+      // available inline-size if required.
+      line_left_offset = std::max(
+          line_left_offset,
+          origin_offset.line_offset + line_left_margin.ClampNegativeToZero());
+      line_right_offset = std::min(line_right_offset,
+                                   origin_offset.line_offset +
+                                       ChildAvailableSize().inline_size -
+                                       line_right_margin.ClampNegativeToZero());
+    }
+    LayoutUnit opportunity_size =
+        (line_right_offset - line_left_offset).ClampNegativeToZero();
+
+    // The available inline size in the child constraint space needs to include
+    // inline margins, since layout algorithms (both legacy and NG) will resolve
+    // auto inline size by subtracting the inline margins from available inline
+    // size. We have calculated a layout opportunity without margins in mind,
+    // since they overlap with adjacent floats. Now we need to add them.
+    LayoutUnit child_available_inline_size =
+        (opportunity_size + child_data.margins.InlineSum())
+            .ClampNegativeToZero();
+
+    ConstraintSpace child_space = CreateConstraintSpaceForChild(
+        child, child_break_token, child_data,
+        {child_available_inline_size, ChildAvailableSize().block_size},
+        /* is_new_fc */ true, opportunity.rect.start_offset.block_offset);
+
+    // All formatting context roots (like this child) should start with an empty
+    // exclusion space.
+    DCHECK(child_space.GetExclusionSpace().IsEmpty());
+
+    const LayoutResult* layout_result =
+        To<BlockNode>(child).Layout(child_space, child_break_token);
+
+    // Since this child establishes a new formatting context, no exclusion space
+    // should be returned.
+    DCHECK(layout_result->GetExclusionSpace().IsEmpty());
+
+    DCHECK_EQ(layout_result->Status(), LayoutResult::kSuccess);
+
+    // Check if we can fit in the opportunity block direction.
+    LogicalFragment fragment(writing_direction,
+                             layout_result->GetPhysicalFragment());
+    if (fragment.BlockSize() > opportunity.rect.BlockSize())
+      continue;
+
+    // Now find the fragment's (final) position calculating the auto margins.
+    BoxStrut auto_margins = child_data.margins;
+    LayoutUnit text_align_offset;
+    bool has_auto_margins = false;
+    if (child_style.LogicalMargins(style.GetWritingDirection())
+            .InlineStart()
+            .IsAuto() ||
+        child_style.LogicalMargins(style.GetWritingDirection())
+            .InlineEnd()
+            .IsAuto()) {
+      has_auto_margins = true;
+      ResolveInlineAutoMargins(child_style, style, child_available_inline_size,
+                               fragment.InlineSize(), &auto_margins);
+    } else {
+      // Handle -webkit- values for text-align.
+      text_align_offset = WebkitTextAlignAndJustifySelfOffset(
+          child_style, style, opportunity.rect.InlineSize(), child_data.margins,
+          [&]() { return fragment.InlineSize(); });
+    }
+
+    // Determine our final BFC offset.
+    //
+    // NOTE: |auto_margins| are initialized as a copy of the child's initial
+    // margins. To determine the effect of the auto-margins we apply only the
+    // difference.
+    BfcOffset child_bfc_offset = {LayoutUnit(),
+                                  opportunity.rect.BlockStartOffset()};
+    if (direction == TextDirection::kLtr) {
+      LayoutUnit auto_margin_line_left =
+          auto_margins.LineLeft(direction) - line_left_margin;
+      child_bfc_offset.line_offset =
+          line_left_offset + auto_margin_line_left + text_align_offset;
+    } else {
+      LayoutUnit auto_margin_line_right =
+          auto_margins.LineRight(direction) - line_right_margin;
+      child_bfc_offset.line_offset = line_right_offset - text_align_offset -
+                                     auto_margin_line_right -
+                                     fragment.InlineSize();
+    }
+
+    // Check if we'll intersect any floats on our line-left/line-right.
+    if (has_floats_on_line_left &&
+        child_bfc_offset.line_offset < opportunity.rect.LineStartOffset())
+      continue;
+    if (has_floats_on_line_right &&
+        child_bfc_offset.line_offset + fragment.InlineSize() >
+            opportunity.rect.LineEndOffset())
+      continue;
+
+    // If we can't expand outside our opportunity, check if we fit in the
+    // inline direction.
+    if (!can_expand_outside_opportunity &&
+        fragment.InlineSize() > opportunity.rect.InlineSize())
+      continue;
+
+    // auto-margins are "fun". To ensure round tripping from getComputedStyle
+    // the used values are relative to the content-box edge, rather than the
+    // opportunity edge.
+    BoxStrut resolved_margins = child_data.margins;
+    if (has_auto_margins) {
+      LayoutUnit inline_offset =
+          LogicalFromBfcLineOffset(child_bfc_offset.line_offset,
+                                   container_builder_.BfcLineOffset(),
+                                   fragment.InlineSize(),
+                                   container_builder_.InlineSize(), direction) -
+          BorderScrollbarPadding().inline_start;
+      if (child_style.LogicalMargins(style.GetWritingDirection())
+              .InlineStart()
+              .IsAuto()) {
+        resolved_margins.inline_start = inline_offset;
+      }
+      if (child_style.LogicalMargins(style.GetWritingDirection())
+              .InlineEnd()
+              .IsAuto()) {
+        resolved_margins.inline_end = ChildAvailableSize().inline_size -
+                                      inline_offset - fragment.InlineSize();
+      }
+    }
+
+    *out_child_bfc_offset = child_bfc_offset;
+    *out_resolved_margins = resolved_margins;
+    return layout_result;
+  }
+
+  NOTREACHED();
+}
+
+LayoutResult::EStatus BlockLayoutAlgorithm::HandleInflow(
+    LayoutInputNode child,
+    const BreakToken* child_break_token,
+    PreviousInflowPosition* previous_inflow_position,
+    InlineChildLayoutContext* inline_child_layout_context,
+    const InlineBreakToken** previous_inline_break_token) {
+  DCHECK(child);
+  DCHECK(!child.IsFloating());
+  DCHECK(!child.IsOutOfFlowPositioned());
+  DCHECK(!child.CreatesNewFormattingContext());
+
+  bool has_clearance_past_adjoining_floats =
+      !container_builder_.BfcBlockOffset() && child.IsBlock() &&
+      HasClearancePastAdjoiningFloats(
+          container_builder_.GetAdjoiningObjectTypes(), child.Style(), Style());
+
+  std::optional<LayoutUnit> forced_bfc_block_offset;
+  bool is_pushed_by_floats = false;
+
+  // If we can separate the previous margin strut from what is to follow, do
+  // that. Then we're able to resolve *our* BFC block offset and position any
+  // pending floats. There are two situations where this is necessary:
+  //  1. If the child is to be cleared by adjoining floats.
+  //  2. If the child is a non-empty inline.
+  if (has_clearance_past_adjoining_floats) {
+    if (!ResolveBfcBlockOffset(previous_inflow_position))
+      return LayoutResult::kBfcBlockOffsetResolved;
+
+    // If we had clearance past any adjoining floats, we already know where the
+    // child is going to be (the child's margins won't have any effect).
+    //
+    // Set the forced BFC block-offset to the appropriate clearance offset to
+    // force this placement of this child.
+    forced_bfc_block_offset = GetExclusionSpace().ClearanceOffset(
+        child.Style().Clear(Style().Direction()));
+    is_pushed_by_floats = true;
+  }
+
+  // Perform layout on the child.
+  InflowChildData child_data =
+      ComputeChildData(*previous_inflow_position, child,
+                       /* is_new_fc */ false);
+  child_data.is_pushed_by_floats = is_pushed_by_floats;
+  ConstraintSpace child_space = CreateConstraintSpaceForChild(
+      child, child_break_token, child_data, ChildAvailableSize(),
+      /* is_new_fc */ false, forced_bfc_block_offset,
+      has_clearance_past_adjoining_floats);
+  const LayoutResult* layout_result = LayoutInflow(
+      child_space, child_break_token, child, inline_child_layout_context);
+
+  // To save space of the stack when we recurse into |BlockNode::Layout|
+  // above, the rest of this function is continued within |FinishInflow|.
+  // However it should be read as one function.
+  return FinishInflow(child, child_break_token, child_space,
+                      has_clearance_past_adjoining_floats, layout_result,
+                      &child_data, previous_inflow_position,
+                      inline_child_layout_context, previous_inline_break_token);
+}
+
+LayoutResult::EStatus BlockLayoutAlgorithm::FinishInflow(
+    LayoutInputNode child,
+    const BreakToken* child_break_token,
+    const ConstraintSpace& child_space,
+    bool has_clearance_past_adjoining_floats,
+    const LayoutResult* layout_result,
+    InflowChildData* child_data,
+    PreviousInflowPosition* previous_inflow_position,
+    InlineChildLayoutContext* inline_child_layout_context,
+    const InlineBreakToken** previous_inline_break_token) {
+  std::optional<LayoutUnit> child_bfc_block_offset =
+      layout_result->BfcBlockOffset();
+
+  bool is_self_collapsing = layout_result->IsSelfCollapsing();
+
+  // "Normal child" here means non-self-collapsing. Even self-collapsing
+  // children may be cleared by floats, if they have a forced BFC block-offset.
+  bool normal_child_had_clearance =
+      layout_result->IsPushedByFloats() && !is_self_collapsing;
+
+  // A child may have aborted its layout if it resolved its BFC block-offset.
+  // If we don't have a BFC block-offset yet, we need to propagate the abort
+  // signal up to our parent.
+  if (layout_result->Status() == LayoutResult::kBfcBlockOffsetResolved &&
+      !container_builder_.BfcBlockOffset()) {
+    // There's no need to do anything apart from resolving the BFC block-offset
+    // here, so make sure that it aborts before trying to position floats or
+    // anything like that, which would just be waste of time.
+    //
+    // This is simply propagating an abort up to a node which is able to
+    // restart the layout (a node that has resolved its BFC block-offset).
+    DCHECK(child_bfc_block_offset);
+    abort_when_bfc_block_offset_updated_ = true;
+
+    LayoutUnit bfc_block_offset = *child_bfc_block_offset;
+
+    if (normal_child_had_clearance) {
+      // If the child has the same clearance-offset as ourselves it means that
+      // we should *also* resolve ourselves at that offset, (and we also have
+      // been pushed by floats).
+      if (GetConstraintSpace().ClearanceOffset() ==
+          child_space.ClearanceOffset()) {
+        container_builder_.SetIsPushedByFloats();
+      } else {
+        bfc_block_offset = NextBorderEdge(*previous_inflow_position);
+      }
+    }
+
+    // A new formatting-context may have previously tried to resolve the BFC
+    // block-offset. In this case we'll have a "forced" BFC block-offset
+    // present, but we shouldn't apply it (instead preferring the child's new
+    // BFC block-offset).
+    DCHECK(!GetConstraintSpace().AncestorHasClearancePastAdjoiningFloats());
+
+    if (!ResolveBfcBlockOffset(previous_inflow_position, bfc_block_offset,
+                               /* forced_bfc_block_offset */ std::nullopt)) {
+      return LayoutResult::kBfcBlockOffsetResolved;
+    }
+  }
+
+  // We have special behavior for a self-collapsing child which gets pushed
+  // down due to clearance, see comment inside |ComputeInflowPosition|.
+  bool self_collapsing_child_had_clearance =
+      is_self_collapsing && has_clearance_past_adjoining_floats;
+
+  // We try and position the child within the block formatting-context. This
+  // may cause our BFC block-offset to be resolved, in which case we should
+  // abort our layout if needed.
+  if (!child_bfc_block_offset) {
+    DCHECK(is_self_collapsing);
+    if (child_space.HasClearanceOffset() && child.Style().HasClear()) {
+      // This is a self-collapsing child that we collapsed through, so we have
+      // to detect clearance manually. See if the child's hypothetical border
+      // edge is past the relevant floats. If it's not, we need to apply
+      // clearance before it.
+      LayoutUnit child_block_offset_estimate =
+          BfcBlockOffset() + layout_result->EndMarginStrut().Sum();
+      if (child_block_offset_estimate < child_space.ClearanceOffset())
+        self_collapsing_child_had_clearance = true;
+    }
+  }
+
+  bool child_had_clearance =
+      self_collapsing_child_had_clearance || normal_child_had_clearance;
+  if (child_had_clearance) {
+    // The child has clearance. Clearance inhibits margin collapsing and acts as
+    // spacing before the block-start margin of the child. Our BFC block offset
+    // is therefore resolvable, and if it hasn't already been resolved, we'll
+    // do it now to separate the child's collapsed margin from this container.
+    if (!ResolveBfcBlockOffset(previous_inflow_position))
+      return LayoutResult::kBfcBlockOffsetResolved;
+  } else if (layout_result->SubtreeModifiedMarginStrut()) {
+    // The child doesn't have clearance, and modified its incoming
+    // margin-strut. Propagate this information up to our parent if needed.
+    SetSubtreeModifiedMarginStrutIfNeeded();
+  }
+
+  bool self_collapsing_child_needs_relayout = false;
+  if (!child_bfc_block_offset) {
+    // Layout wasn't able to determine the BFC block-offset of the child. This
+    // has to mean that the child is self-collapsing.
+    DCHECK(is_self_collapsing);
+
+    if (container_builder_.BfcBlockOffset() &&
+        layout_result->Status() == LayoutResult::kSuccess) {
+      // Since we know our own BFC block-offset, though, we can calculate that
+      // of the child as well.
+      child_bfc_block_offset = PositionSelfCollapsingChildWithParentBfc(
+          child, child_space, *child_data, *layout_result);
+
+      if (*child_bfc_block_offset != child_space.ExpectedBfcBlockOffset()) {
+        // We need to relayout this child if it had any (adjoining) objects
+        // which were positioned in the incorrect place.
+        const PhysicalFragment& fragment = layout_result->GetPhysicalFragment();
+        if (fragment.HasAdjoiningObjectDescendants()) {
+          self_collapsing_child_needs_relayout = true;
+        }
+      }
+    }
+  } else if (!child_had_clearance && !is_self_collapsing) {
+    // Only non self-collapsing children are allowed resolve their parent's BFC
+    // block-offset. We check the BFC block-offset at the end of layout
+    // determine if this fragment is self-collapsing.
+    //
+    // The child's BFC block-offset is known, and since there's no clearance,
+    // this container will get the same offset, unless it has already been
+    // resolved.
+    if (!ResolveBfcBlockOffset(previous_inflow_position,
+                               *child_bfc_block_offset))
+      return LayoutResult::kBfcBlockOffsetResolved;
+  }
+
+  // We need to re-layout a self-collapsing child if it was affected by
+  // clearance in order to produce a new margin strut. For example:
+  // <div style="margin-bottom: 50px;"></div>
+  // <div id="float" style="height: 50px;"></div>
+  // <div id="zero" style="clear: left; margin-top: -20px;">
+  //   <div id="zero-inner" style="margin-top: 40px; margin-bottom: -30px;">
+  // </div>
+  //
+  // The end margin strut for #zero will be {50, -30}. #zero will be affected
+  // by clearance (as 50 > {50, -30}).
+  //
+  // As #zero doesn't touch the incoming margin strut now we need to perform a
+  // relayout with an empty incoming margin strut.
+  //
+  // The resulting margin strut in the above example will be {40, -30}. See
+  // |ComputeInflowPosition| for how this end margin strut is used.
+  if (self_collapsing_child_had_clearance) {
+    MarginStrut margin_strut;
+    margin_strut.Append(child_data->margins.block_start,
+                        child.Style().HasMarginBlockStartQuirk());
+
+    // We only need to relayout if the new margin strut is different to the
+    // previous one.
+    if (child_data->margin_strut != margin_strut) {
+      child_data->margin_strut = margin_strut;
+      self_collapsing_child_needs_relayout = true;
+    }
+  }
+
+  // We need to layout a child if we know its BFC block offset and:
+  //  - It aborted its layout as it resolved its BFC block offset.
+  //  - It has some unpositioned floats.
+  //  - It was affected by clearance.
+  if ((layout_result->Status() == LayoutResult::kBfcBlockOffsetResolved ||
+       self_collapsing_child_needs_relayout) &&
+      child_bfc_block_offset) {
+    // Assert that any clearance previously detected isn't lost.
+    DCHECK(!child_data->is_pushed_by_floats ||
+           layout_result->IsPushedByFloats());
+    // If the child got pushed down by floats (normally because of clearance),
+    // we need to carry over this state to the next layout pass, as clearance
+    // won't automatically be detected then, since the BFC block-offset will
+    // already be past the relevant floats.
+    child_data->is_pushed_by_floats = layout_result->IsPushedByFloats();
+
+    const ConstraintSpace new_child_space = CreateConstraintSpaceForChild(
+        child, child_break_token, *child_data, ChildAvailableSize(),
+        /* is_new_fc */ false, child_bfc_block_offset);
+    layout_result = LayoutInflow(new_child_space, child_break_token, child,
+                                 inline_child_layout_context);
+
+    if (layout_result->Status() == LayoutResult::kBfcBlockOffsetResolved) {
+      // Even a second layout pass may abort, if the BFC block offset initially
+      // calculated turned out to be wrong. This happens when we discover that
+      // an in-flow block-level descendant that establishes a new formatting
+      // context doesn't fit beside the floats at its initial position. Allow
+      // one more pass.
+      child_bfc_block_offset = layout_result->BfcBlockOffset();
+      DCHECK(child_bfc_block_offset);
+
+      // We don't expect clearance to be detected at this point. Any clearance
+      // should already have been detected above.
+      DCHECK(child_data->is_pushed_by_floats ||
+             !layout_result->IsPushedByFloats());
+
+      const ConstraintSpace final_child_space = CreateConstraintSpaceForChild(
+          child, child_break_token, *child_data, ChildAvailableSize(),
+          /* is_new_fc */ false, child_bfc_block_offset);
+      layout_result = LayoutInflow(final_child_space, child_break_token, child,
+                                   inline_child_layout_context);
+    }
+
+    DCHECK_EQ(layout_result->Status(), LayoutResult::kSuccess);
+
+    // We stored this in a local variable, so it better not have changed.
+    DCHECK_EQ(layout_result->IsSelfCollapsing(), is_self_collapsing);
+  }
+
+  const std::optional<LayoutUnit> line_box_bfc_block_offset =
+      layout_result->LineBoxBfcBlockOffset();
+
+  // It is now safe to update our version of the exclusion space, and any
+  // propagated adjoining floats.
+  container_builder_.SetExclusionSpace(layout_result->GetExclusionSpace());
+
+  // Only self-collapsing children should have adjoining objects.
+  DCHECK(!layout_result->GetAdjoiningObjectTypes() || is_self_collapsing);
+  container_builder_.SetAdjoiningObjectTypes(
+      layout_result->GetAdjoiningObjectTypes());
+
+  // If we don't know our BFC block-offset yet, and the child stumbled into
+  // something that needs it (unable to position floats yet), we need abort
+  // layout, and trigger a re-layout once we manage to resolve it.
+  //
+  // NOTE: This check is performed after the optional second layout pass above,
+  // since we may have been able to resolve our BFC block-offset (e.g. due to
+  // clearance) and position any descendant floats in the second pass.
+  // In particular, when it comes to clearance of self-collapsing children, if
+  // we just applied it and resolved the BFC block-offset to separate the
+  // margins before and after clearance, we cannot abort and re-layout this
+  // child, or clearance would be lost.
+  //
+  // If we are a new formatting context, the child will get re-laid out once it
+  // has been positioned.
+  if (!container_builder_.BfcBlockOffset()) {
+    abort_when_bfc_block_offset_updated_ |=
+        layout_result->GetAdjoiningObjectTypes();
+    // If our BFC block offset is unknown, and the child got pushed down by
+    // floats, so will we.
+    if (layout_result->IsPushedByFloats())
+      container_builder_.SetIsPushedByFloats();
+  }
+
+  const auto& physical_fragment = layout_result->GetPhysicalFragment();
+  LogicalFragment fragment(GetConstraintSpace().GetWritingDirection(),
+                           physical_fragment);
+
+  if (line_box_bfc_block_offset)
+    child_bfc_block_offset = line_box_bfc_block_offset;
+
+  LogicalOffset logical_offset = CalculateLogicalOffset(
+      fragment, layout_result->BfcLineOffset(), child_bfc_block_offset);
+
+  if (physical_fragment.IsLineBox()) {
+    PropagateBaselineFromLineBox(physical_fragment,
+                                 logical_offset.block_offset);
+  } else {
+    PropagateBaselineFromBlockChild(physical_fragment, child_data->margins,
+                                    logical_offset.block_offset);
+  }
+
+  if (IsA<BlockNode>(child)) {
+    container_builder_.AddResult(*layout_result, logical_offset,
+                                 child_data->margins);
+  } else {
+    container_builder_.AddResult(*layout_result, logical_offset);
+  }
+
+  if (!child_break_token || !child_break_token->IsInParallelFlow()) {
+    *previous_inflow_position = ComputeInflowPosition(
+        *previous_inflow_position, child, *child_data, child_bfc_block_offset,
+        logical_offset, *layout_result, fragment,
+        self_collapsing_child_had_clearance);
+  }
+
+  const InlineBreakToken* outgoing_inline_break_token = nullptr;
+  if (child.IsInline()) {
+    outgoing_inline_break_token =
+        To<InlineBreakToken>(physical_fragment.GetBreakToken());
+  }
+  *previous_inline_break_token = outgoing_inline_break_token;
+
+  UpdateLineClampAfterLayout(*layout_result, *previous_inflow_position);
+
+  return LayoutResult::kSuccess;
+}
+
+InflowChildData BlockLayoutAlgorithm::ComputeChildData(
+    const PreviousInflowPosition& previous_inflow_position,
+    LayoutInputNode child,
+    bool is_new_fc) {
+  DCHECK(child);
+  DCHECK(!child.IsFloating());
+  DCHECK_EQ(is_new_fc, child.CreatesNewFormattingContext());
+
+  // Calculate margins in parent's writing mode.
+  LayoutUnit additional_line_offset;
+  BoxStrut margins =
+      CalculateMargins(child, is_new_fc, &additional_line_offset);
+
+  // Append the current margin strut with child's block start margin.
+  // Non empty border/padding, and new formatting-context use cases are handled
+  // inside of the child's layout.
+  MarginStrut margin_strut = previous_inflow_position.margin_strut;
+
+  LayoutUnit logical_block_offset =
+      previous_inflow_position.logical_block_offset;
+
+  margin_strut.Append(margins.block_start,
+                      child.Style().HasMarginBlockStartQuirk());
+
+  if (is_relayout_for_margin_end_trim_ && !pending_margin_end_trim_child_) {
+    // We are in the part of the container whose child margins are adjoining
+    // with the block-end of this container, and they are all to be trimmed.
+    margin_strut = MarginStrut();
+  }
+
+  if (child.IsBlock())
+    SetSubtreeModifiedMarginStrutIfNeeded(
+        &child.Style().LogicalMargins().BlockStart());
+
+  TextDirection direction = GetConstraintSpace().Direction();
+  BfcOffset child_bfc_offset = {
+      GetConstraintSpace().GetBfcOffset().line_offset +
+          BorderScrollbarPadding().LineLeft(direction) +
+          additional_line_offset + margins.LineLeft(direction),
+      BfcBlockOffset() + logical_block_offset};
+
+  return InflowChildData(child_bfc_offset, margin_strut, margins);
+}
+
+PreviousInflowPosition BlockLayoutAlgorithm::ComputeInflowPosition(
+    const PreviousInflowPosition& previous_inflow_position,
+    const LayoutInputNode child,
+    const InflowChildData& child_data,
+    const std::optional<LayoutUnit>& child_bfc_block_offset,
+    const LogicalOffset& logical_offset,
+    const LayoutResult& layout_result,
+    const LogicalFragment& fragment,
+    bool self_collapsing_child_had_clearance) {
+  // Determine the child's end logical offset, for the next child to use.
+  LayoutUnit logical_block_offset;
+
+  const bool is_self_collapsing = layout_result.IsSelfCollapsing();
+  if (is_self_collapsing) {
+    // The default behavior for self-collapsing children is they just pass
+    // through the previous inflow position.
+    logical_block_offset = previous_inflow_position.logical_block_offset;
+
+    if (self_collapsing_child_had_clearance) {
+      // If there's clearance, we must have applied that by now and thus
+      // resolved our BFC block-offset.
+      DCHECK(container_builder_.BfcBlockOffset());
+      DCHECK(child_bfc_block_offset.has_value());
+
+      // If a self-collapsing child was affected by clearance (that is it got
+      // pushed down past a float), we need to do something slightly bizarre.
+      //
+      // Instead of just passing through the previous inflow position, we make
+      // the inflow position our new position (which was affected by the
+      // float), minus what the margin strut which the self-collapsing child
+      // produced.
+      //
+      // Another way of thinking about this is that when you *add* back the
+      // margin strut, you end up with the same position as you started with.
+      //
+      // This is essentially what the spec refers to as clearance [1], and,
+      // while we normally don't have to calculate it directly, in the case of
+      // a self-collapsing cleared child like here, we actually have to.
+      //
+      // We have to calculate clearance for self-collapsing cleared children,
+      // because we need the margin that's between the clearance and this block
+      // to collapse correctly with subsequent content. This is something that
+      // needs to take place after the margin strut preceding and following the
+      // clearance have been separated. Clearance may be positive, negative or
+      // zero, depending on what it takes to (hypothetically) place this child
+      // just below the last relevant float. Since the margins before and after
+      // the clearance have been separated, we may have to pull the child back,
+      // and that's an example of negative clearance.
+      //
+      // (In the other case, when a cleared child is non self-collapsing (i.e.
+      // when we don't end up here), we don't need to explicitly calculate
+      // clearance, because then we just place its border edge where it should
+      // be and we're done with it.)
+      //
+      // [1] https://www.w3.org/TR/CSS22/visuren.html#flow-control
+
+      // First move past the margin that is to precede the clearance. It will
+      // not participate in any subsequent margin collapsing.
+      LayoutUnit margin_before_clearance =
+          previous_inflow_position.margin_strut.Sum();
+      logical_block_offset += margin_before_clearance;
+
+      // Calculate and apply actual clearance.
+      LayoutUnit clearance = *child_bfc_block_offset -
+                             layout_result.EndMarginStrut().Sum() -
+                             NextBorderEdge(previous_inflow_position);
+      logical_block_offset += clearance;
+    }
+    if (!container_builder_.BfcBlockOffset())
+      DCHECK_EQ(logical_block_offset, LayoutUnit());
+  } else {
+    logical_block_offset = logical_offset.block_offset + fragment.BlockSize();
+
+    logical_block_offset +=
+        layout_result.ClearanceAfterLine().value_or(LayoutUnit());
+  }
+
+  MarginStrut margin_strut = layout_result.EndMarginStrut();
+
+  // Self collapsing child's end margin can "inherit" quirkiness from its start
+  // margin. E.g.
+  // <ol style="margin-bottom: 20px"></ol>
+  bool is_quirky =
+      (is_self_collapsing && child.Style().HasMarginBlockStartQuirk()) ||
+      child.Style().HasMarginBlockEndQuirk();
+  margin_strut.Append(child_data.margins.block_end, is_quirky);
+  if (child.IsBlock())
+    SetSubtreeModifiedMarginStrutIfNeeded(
+        &child.Style().LogicalMargins().BlockEnd());
+
+  if (is_relayout_for_margin_end_trim_) {
+    if (!pending_margin_end_trim_child_ ||
+        (child == pending_margin_end_trim_child_ && !is_self_collapsing)) {
+      // We have entered the area (after the last non-self-collapsing child, if
+      // any) where all margins are to be trimmed. The `is_self_collapsing`
+      // check above is needed in case this is an inline formatting context with
+      // a block-in-inline, in which case there may be an empty self-collapsing
+      // line preceding the line with the block(s) inside.
+      margin_strut = MarginStrut();
+      pending_margin_end_trim_child_ = nullptr;
+    }
+  } else if (!is_self_collapsing &&
+             !is_last_non_self_collapsing_child_determined_) {
+    // Keep track of the last non-self-collapsing child. If end margins on this
+    // container are to be trimmed, the last such child is where we need to
+    // start trimming.
+    last_non_self_collapsing_child_ = child;
+  }
+
+  // This flag is subtle, but in order to determine our size correctly we need
+  // to check if our last child is self-collapsing, and it was affected by
+  // clearance *or* an adjoining self-collapsing sibling was affected by
+  // clearance. E.g.
+  // <div id="container">
+  //   <div id="float"></div>
+  //   <div id="zero-with-clearance"></div>
+  //   <div id="another-zero"></div>
+  // </div>
+  // In the above case #container's size will depend on the end margin strut of
+  // #another-zero, even though usually it wouldn't.
+  bool self_or_sibling_self_collapsing_child_had_clearance =
+      self_collapsing_child_had_clearance ||
+      (previous_inflow_position.self_collapsing_child_had_clearance &&
+       is_self_collapsing);
+
+  return {logical_block_offset, margin_strut,
+          self_or_sibling_self_collapsing_child_had_clearance};
+}
+
+LayoutUnit BlockLayoutAlgorithm::PositionSelfCollapsingChildWithParentBfc(
+    const LayoutInputNode& child,
+    const ConstraintSpace& child_space,
+    const InflowChildData& child_data,
+    const LayoutResult& layout_result) const {
+  DCHECK(layout_result.IsSelfCollapsing());
+
+  // The child must be an in-flow zero-block-size fragment, use its end margin
+  // strut for positioning.
+  LayoutUnit child_bfc_block_offset =
+      child_data.bfc_offset_estimate.block_offset +
+      layout_result.EndMarginStrut().Sum();
+
+  ApplyClearance(child_space, &child_bfc_block_offset);
+
+  return child_bfc_block_offset;
+}
+
+BoxStrut BlockLayoutAlgorithm::CalculateMargins(
+    LayoutInputNode child,
+    bool is_new_fc,
+    LayoutUnit* additional_line_offset) {
+  DCHECK(child);
+  if (child.IsInline())
+    return {};
+
+  const ComputedStyle& child_style = child.Style();
+  BoxStrut margins =
+      ComputeMarginsFor(child_style, child_percentage_size_.inline_size,
+                        GetConstraintSpace().GetWritingDirection());
+  if (is_new_fc) {
+    return margins;
+  }
+
+  std::optional<LayoutUnit> child_inline_size;
+  auto ChildInlineSize = [&]() -> LayoutUnit {
+    if (!child_inline_size) {
+      ConstraintSpaceBuilder builder(GetConstraintSpace(),
+                                     child_style.GetWritingDirection(),
+                                     /* is_new_fc */ false);
+      builder.SetAvailableSize(ChildAvailableSize());
+      builder.SetPercentageResolutionSize(child_percentage_size_);
+
+      const ItemPosition justify_self =
+          child_style
+              .ResolvedJustifySelf(
+                  {ItemPosition::kNormal, OverflowAlignment::kDefault},
+                  &Style())
+              .GetComputedPosition();
+
+      if (child.IsAnonymousBlockFlow()) {
+        builder.SetInlineAutoBehavior(AutoSizeBehavior::kStretchImplicit);
+      } else if (justify_self == ItemPosition::kStretch) {
+        builder.SetInlineAutoBehavior(AutoSizeBehavior::kStretchExplicit);
+      } else if (justify_self != ItemPosition::kNormal) {
+        builder.SetInlineAutoBehavior(AutoSizeBehavior::kFitContent);
+      } else {
+        builder.SetInlineAutoBehavior(AutoSizeBehavior::kStretchImplicit);
+      }
+      ConstraintSpace space = builder.ToConstraintSpace();
+
+      const auto block_child = To<BlockNode>(child);
+      BoxStrut child_border_padding = ComputeBorders(space, block_child) +
+                                      ComputePadding(space, child_style);
+      child_inline_size = ComputeInlineSizeForFragment(space, block_child,
+                                                       child_border_padding);
+    }
+    return *child_inline_size;
+  };
+
+  const auto& style = Style();
+  const bool is_rtl = style.GetWritingDirection().IsRtl();
+  const LayoutUnit available_space = ChildAvailableSize().inline_size;
+
+  LayoutUnit text_align_offset;
+  if (child_style.LogicalMargins(style.GetWritingDirection())
+          .InlineStart()
+          .IsAuto() ||
+      child_style.LogicalMargins(style.GetWritingDirection())
+          .InlineEnd()
+          .IsAuto()) {
+    // Resolve auto-margins.
+    ResolveInlineAutoMargins(child_style, style, available_space,
+                             ChildInlineSize(), &margins);
+  } else {
+    // Handle -webkit- values for text-align.
+    text_align_offset = WebkitTextAlignAndJustifySelfOffset(
+        child_style, style, available_space, margins, ChildInlineSize);
+  }
+
+  if (is_rtl) {
+    *additional_line_offset = ChildAvailableSize().inline_size -
+                              text_align_offset - ChildInlineSize() -
+                              margins.InlineSum();
+  } else {
+    *additional_line_offset = text_align_offset;
+  }
+
+  return margins;
+}
+
+ConstraintSpace BlockLayoutAlgorithm::CreateConstraintSpaceForChild(
+    const LayoutInputNode child,
+    const BreakToken* child_break_token,
+    const InflowChildData& child_data,
+    const LogicalSize child_available_size,
+    bool is_new_fc,
+    const std::optional<LayoutUnit> child_bfc_block_offset,
+    bool has_clearance_past_adjoining_floats) {
+  const ComputedStyle& child_style = child.Style();
+  const auto child_writing_direction = child_style.GetWritingDirection();
+  const auto& constraint_space = GetConstraintSpace();
+  ConstraintSpaceBuilder builder(constraint_space, child_writing_direction,
+                                 is_new_fc);
+
+  const bool is_in_parallel_flow =
+      IsParallelWritingMode(constraint_space.GetWritingMode(),
+                            child_writing_direction.GetWritingMode());
+  if (!is_in_parallel_flow) [[unlikely]] {
+    SetOrthogonalFallbackInlineSize(Style(), child, &builder);
+  }
+
+  if (child.IsInline()) {
+    if (is_in_parallel_flow) {
+      builder.SetInlineAutoBehavior(AutoSizeBehavior::kStretchImplicit);
+    }
+  } else {
+    const ItemPosition justify_self =
+        child_style
+            .ResolvedJustifySelf(
+                {ItemPosition::kNormal, OverflowAlignment::kDefault}, &Style())
+            .GetComputedPosition();
+
+    if (child.IsAnonymousBlockFlow()) {
+      builder.SetInlineAutoBehavior(AutoSizeBehavior::kStretchImplicit);
+    } else if (justify_self == ItemPosition::kStretch) {
+      builder.SetInlineAutoBehavior(AutoSizeBehavior::kStretchExplicit);
+    } else if (justify_self != ItemPosition::kNormal) {
+      builder.SetInlineAutoBehavior(AutoSizeBehavior::kFitContent);
+    } else if (is_in_parallel_flow &&
+               ShouldBlockContainerChildStretchAutoInlineSize(
+                   To<BlockNode>(child))) {
+      builder.SetInlineAutoBehavior(AutoSizeBehavior::kStretchImplicit);
+    }
+  }
+
+  builder.SetAvailableSize(child_available_size);
+  builder.SetPercentageResolutionSize(PercentageSizeForChild(child));
+
+  // Pass the replaced %-size down to inline layout.
+  if ((child.IsAnonymousBlockFlow() || child.IsInline()) &&
+      replaced_child_percentage_size_ != child_percentage_size_) {
+    builder.SetReplacedChildPercentageResolutionSize(
+        replaced_child_percentage_size_);
+  }
+
+  if (constraint_space.IsTableCell()) {
+    builder.SetIsTableCellChild(true);
+
+    // Some scrollable percentage-sized children of table-cells use their
+    // min-size (instead of sizing normally).
+    //
+    // We only apply this rule if the block size of the containing table cell
+    // is considered to be "restricted". Otherwise, especially if this is the
+    // only child of the cell, and that is the only cell in the row, we'd end
+    // up with zero block size.
+    if (constraint_space.IsRestrictedBlockSizeTableCell() &&
+        child_percentage_size_.block_size == kIndefiniteSize &&
+        !child.IsSemiReplaced() && child_style.LogicalHeight().HasPercent() &&
+        (child_style.OverflowBlockDirection() == EOverflow::kAuto ||
+         child_style.OverflowBlockDirection() == EOverflow::kScroll)) {
+      builder.SetIsRestrictedBlockSizeTableCellChild();
+    }
+  }
+
+  bool has_bfc_block_offset = container_builder_.BfcBlockOffset().has_value();
+
+  // Propagate the |ConstraintSpace::ForcedBfcBlockOffset| down to our
+  // children.
+  if (!has_bfc_block_offset && constraint_space.ForcedBfcBlockOffset()) {
+    builder.SetForcedBfcBlockOffset(*constraint_space.ForcedBfcBlockOffset());
+  }
+  if (child_bfc_block_offset && !is_new_fc)
+    builder.SetForcedBfcBlockOffset(*child_bfc_block_offset);
+
+  if (has_bfc_block_offset) {
+    // Typically we aren't allowed to look at the previous layout result within
+    // a layout algorithm. However this is fine (honest), as it is just a hint
+    // to the child algorithm for where floats should be placed. If it doesn't
+    // have this flag, or gets this estimate wrong, it'll relayout with the
+    // appropriate "forced" BFC block-offset.
+    if (child.IsBlock()) {
+      if (const LayoutResult* cached_result =
+              child.GetLayoutBox()->GetCachedLayoutResult(
+                  To<BlockBreakToken>(child_break_token))) {
+        const auto& prev_space = cached_result->GetConstraintSpaceForCaching();
+
+        // To increase the hit-rate we adjust the previous "optimistic"/"forced"
+        // BFC block-offset by how much the child has shifted from the previous
+        // layout.
+        LayoutUnit bfc_block_delta =
+            child_data.bfc_offset_estimate.block_offset -
+            prev_space.GetBfcOffset().block_offset;
+        if (prev_space.ForcedBfcBlockOffset()) {
+          builder.SetOptimisticBfcBlockOffset(
+              *prev_space.ForcedBfcBlockOffset() + bfc_block_delta);
+        } else if (prev_space.OptimisticBfcBlockOffset()) {
+          builder.SetOptimisticBfcBlockOffset(
+              *prev_space.OptimisticBfcBlockOffset() + bfc_block_delta);
+        }
+      }
+    }
+  } else if (constraint_space.OptimisticBfcBlockOffset()) {
+    // Propagate the |ConstraintSpace::OptimisticBfcBlockOffset| down to our
+    // children.
+    builder.SetOptimisticBfcBlockOffset(
+        *constraint_space.OptimisticBfcBlockOffset());
+  }
+
+  // Propagate the |ConstraintSpace::AncestorHasClearancePastAdjoiningFloats|
+  // flag down to our children.
+  if (!has_bfc_block_offset &&
+      constraint_space.AncestorHasClearancePastAdjoiningFloats()) {
+    builder.SetAncestorHasClearancePastAdjoiningFloats();
+  }
+  if (has_clearance_past_adjoining_floats)
+    builder.SetAncestorHasClearancePastAdjoiningFloats();
+
+  LayoutUnit clearance_offset = LayoutUnit::Min();
+  if (!IsBreakInside(DynamicTo<BlockBreakToken>(child_break_token))) {
+    if (!constraint_space.IsNewFormattingContext()) {
+      clearance_offset = constraint_space.ClearanceOffset();
+    }
+    if (child.IsBlock()) {
+      LayoutUnit child_clearance_offset = GetExclusionSpace().ClearanceOffset(
+          child_style.Clear(Style().Direction()));
+      clearance_offset = std::max(clearance_offset, child_clearance_offset);
+    }
+  }
+  builder.SetClearanceOffset(clearance_offset);
+  builder.SetBaselineAlgorithmType(constraint_space.GetBaselineAlgorithmType());
+
+  if (child_data.is_pushed_by_floats) {
+    // Clearance has been applied, but it won't be automatically detected when
+    // laying out the child, since the BFC block-offset has already been updated
+    // to be past the relevant floats. We therefore need a flag.
+    builder.SetIsPushedByFloats();
+  }
+
+  if (!is_new_fc) {
+    builder.SetMarginStrut(child_data.margin_strut);
+    builder.SetBfcOffset(child_data.bfc_offset_estimate);
+    builder.SetExclusionSpace(GetExclusionSpace());
+    if (!has_bfc_block_offset) {
+      builder.SetAdjoiningObjectTypes(
+          container_builder_.GetAdjoiningObjectTypes());
+    }
+    builder.SetLinesUntilClamp(lines_until_clamp_);
+  }
+
+  if (is_relayout_for_margin_end_trim_) {
+    if (!pending_margin_end_trim_child_ ||
+        child == pending_margin_end_trim_child_) {
+      // This container, or an ancestor, truncates end margins. This affects
+      // margins after last non-self-collapsing descendants.
+      builder.SetShouldForceMarginTrimEnd();
+    }
+  }
+
+  if (!constraint_space.IsNewFormattingContext()) {
+    if (Node().IsAnonymousBlockFlow()) {
+      // If we are anonymous propagate our "ignore-margins" flags to our child.
+      builder.SetIgnoreMarginsForStretch(
+          constraint_space.GetWritingDirection(),
+          constraint_space.IgnoreMarginsForStretch());
+    } else {
+      const bool has_stretch =
+          IsHorizontalWritingMode(constraint_space.GetWritingMode())
+              ? child_style.Height().HasStretch() ||
+                    child_style.MinHeight().HasStretch() ||
+                    child_style.MaxHeight().HasStretch()
+              : child_style.Width().HasStretch() ||
+                    child_style.MinWidth().HasStretch() ||
+                    child_style.MaxWidth().HasStretch();
+
+      if (has_stretch || child.IsAnonymousBlockFlow() || child.IsInline()) {
+        // If we have no block start/end border-padding and don't establish a
+        // new formatting context, ignore margins for stretch sizing purposes.
+        builder.SetIgnoreMarginsForStretch(
+            constraint_space.GetWritingDirection(),
+            LogicalBoxSides(/*inline_start=*/false,
+                            /*inline_end=*/false,
+                            BorderPadding().block_start == LayoutUnit(),
+                            BorderPadding().block_end == LayoutUnit()));
+      }
+    }
+  }
+
+  return builder.ToConstraintSpace();
+}
+
+LayoutUnit BlockLayoutAlgorithm::BaselineForEmptyLine() const {
+  const ComputedStyle& first_line_style = Node().FirstLineStyle();
+  const FontHeight metrics =
+      first_line_style.GetFont()
+          ->GetFont()
+          .PrimaryFont()
+          .metrics()
+          .GetFontHeight(first_line_style.GetFontBaseline());
+  const LayoutUnit line_height = first_line_style.ComputedLineHeightAsFixed();
+  const LayoutUnit offset = first_line_style.IsFlippedLinesWritingMode()
+                                ? metrics.descent
+                                : metrics.ascent;
+  const LayoutUnit baseline = Borders().block_start + Padding().block_start +
+                              offset + (line_height - metrics.LineHeight()) / 2;
+  return LayoutUnit(baseline.ToInt());
+}
+
+void BlockLayoutAlgorithm::PropagateBaselineFromLineBox(
+    const PhysicalFragment& child,
+    LayoutUnit block_offset) {
+  const auto& line_box = To<PhysicalLineBoxFragment>(child);
+
+  // Skip over a line-box which is empty. These don't have any baselines
+  // which should be added.
+  if (line_box.IsEmptyLineBox())
+    return;
+
+  // Skip over the line-box if we are past our clamp point.
+  if (IsPastClampPoint()) {
+    return;
+  }
+
+  FontHeight metrics = line_box.Metrics();
+  DCHECK(!metrics.IsEmpty());
+  LayoutUnit baseline =
+      block_offset +
+      (Style().IsFlippedLinesWritingMode() ? metrics.descent : metrics.ascent);
+
+  if (!container_builder_.FirstBaseline())
+    container_builder_.SetFirstBaseline(baseline);
+  container_builder_.SetLastBaseline(baseline);
+}
+
+void BlockLayoutAlgorithm::PropagateBaselineFromBlockChild(
+    const PhysicalFragment& child,
+    const BoxStrut& margins,
+    LayoutUnit block_offset) {
+  DCHECK(child.IsBox());
+  const auto baseline_algorithm =
+      GetConstraintSpace().GetBaselineAlgorithmType();
+
+  // When computing baselines for an inline-block, table's don't contribute any
+  // baselines.
+  if (child.IsTable() &&
+      baseline_algorithm == BaselineAlgorithmType::kInlineBlock) {
+    return;
+  }
+
+  // Skip over the block if we are past our clamp point.
+  if (IsPastClampPoint()) {
+    return;
+  }
+
+  const auto& physical_fragment = To<PhysicalBoxFragment>(child);
+  LogicalBoxFragment fragment(GetConstraintSpace().GetWritingDirection(),
+                              physical_fragment);
+
+  if (!container_builder_.FirstBaseline()) {
+    if (auto first_baseline = fragment.FirstBaseline())
+      container_builder_.SetFirstBaseline(block_offset + *first_baseline);
+  }
+
+  // Counter-intuitively, when computing baselines for an inline-block, some
+  // fragments use their first-baseline for the container's last-baseline.
+  bool use_last_baseline =
+      baseline_algorithm == BaselineAlgorithmType::kDefault ||
+      physical_fragment.UseLastBaselineForInlineBaseline();
+
+  auto last_baseline =
+      use_last_baseline ? fragment.LastBaseline() : fragment.FirstBaseline();
+
+  // When computing baselines for an inline-block, some block-boxes (e.g. with
+  // "overflow: hidden") will force the baseline to the block-end margin edge.
+  if (baseline_algorithm == BaselineAlgorithmType::kInlineBlock &&
+      physical_fragment.ForceInlineBaselineSynthesis() &&
+      fragment.IsWritingModeEqual()) {
+    last_baseline = fragment.BlockSize() + margins.block_end;
+  }
+
+  if (last_baseline)
+    container_builder_.SetLastBaseline(block_offset + *last_baseline);
+}
+
+bool BlockLayoutAlgorithm::ResolveBfcBlockOffset(
+    PreviousInflowPosition* previous_inflow_position,
+    LayoutUnit bfc_block_offset,
+    std::optional<LayoutUnit> forced_bfc_block_offset) {
+  // Clearance may have been resolved (along with BFC block-offset) in a
+  // previous layout pass, so check the constraint space for pre-applied
+  // clearance. This is important in order to identify possible class C break
+  // points.
+  if (GetConstraintSpace().IsPushedByFloats()) {
+    container_builder_.SetIsPushedByFloats();
+  }
+
+  if (container_builder_.BfcBlockOffset())
+    return true;
+
+  bfc_block_offset = forced_bfc_block_offset.value_or(bfc_block_offset);
+
+  if (ApplyClearance(GetConstraintSpace(), &bfc_block_offset)) {
+    container_builder_.SetIsPushedByFloats();
+  }
+
+  container_builder_.SetBfcBlockOffset(bfc_block_offset);
+
+  if (NeedsAbortOnBfcBlockOffsetChange()) {
+    // A formatting context root should always be able to resolve its
+    // whereabouts before layout, so there should never be any incorrect
+    // estimates that we need to go back and fix.
+    DCHECK(!GetConstraintSpace().IsNewFormattingContext());
+
+    return false;
+  }
+
+  // Set the offset to our block-start border edge. We'll now end up at the
+  // block-start border edge. If the BFC block offset was resolved due to a
+  // block-start border or padding, that must be added by the caller, for
+  // subsequent layout to continue at the right position. Whether we need to add
+  // border+padding or not isn't something we should determine here, so it must
+  // be dealt with as part of initializing the layout algorithm.
+  previous_inflow_position->logical_block_offset = LayoutUnit();
+
+  // Resolving the BFC offset normally means that we have finished collapsing
+  // adjoining margins, so that we can reset the margin strut. One exception
+  // here is if we're resuming after a break, in which case we know that we can
+  // resolve the BFC offset to the block-start of the fragmentainer
+  // (block-offset 0). But keep the margin strut, since we're essentially still
+  // collapsing with the fragmentainer boundary, which will eat / discard all
+  // adjoining margins - unless this is at a forced break. DCHECK that the strut
+  // is empty (note that a strut that's set up to eat all margins will also be
+  // considered to be empty).
+  if (!is_resuming_)
+    previous_inflow_position->margin_strut = MarginStrut();
+  else
+    DCHECK(previous_inflow_position->margin_strut.IsEmpty());
+
+  return true;
+}
+
+bool BlockLayoutAlgorithm::NeedsAbortOnBfcBlockOffsetChange() const {
+  DCHECK(container_builder_.BfcBlockOffset());
+  if (!abort_when_bfc_block_offset_updated_)
+    return false;
+
+  // If our position differs from our (potentially optimistic) estimate, abort.
+  return *container_builder_.BfcBlockOffset() !=
+         GetConstraintSpace().ExpectedBfcBlockOffset();
+}
+
+std::optional<LayoutUnit>
+BlockLayoutAlgorithm::CalculateQuirkyBodyMarginBlockSum(
+    const MarginStrut& end_margin_strut) {
+  if (!Node().IsQuirkyAndFillsViewport())
+    return std::nullopt;
+
+  if (!Style().LogicalHeight().IsAuto()) {
+    return std::nullopt;
+  }
+
+  if (GetConstraintSpace().IsNewFormattingContext()) {
+    return std::nullopt;
+  }
+
+  DCHECK(Node().IsBody());
+  LayoutUnit block_end_margin =
+      ComputeMarginsForSelf(GetConstraintSpace(), Style()).block_end;
+
+  // The |end_margin_strut| is the block-start margin if the body doesn't have
+  // a resolved BFC block-offset.
+  if (!container_builder_.BfcBlockOffset())
+    return end_margin_strut.Sum() + block_end_margin;
+
+  MarginStrut body_strut = end_margin_strut;
+  body_strut.Append(block_end_margin, Style().HasMarginBlockEndQuirk());
+  return *container_builder_.BfcBlockOffset() -
+         GetConstraintSpace().GetBfcOffset().block_offset + body_strut.Sum();
+}
+
+bool BlockLayoutAlgorithm::ShouldRelayoutWithNoForcedTruncate() const {
+  if (!previous_inflow_position_when_clamped_) {
+    return false;
+  }
+  DCHECK(lines_until_clamp_);
+  return *lines_until_clamp_ == 0;
+}
+
+void BlockLayoutAlgorithm::UpdateLineClampAfterLayout(
+    const LayoutResult& layout_result,
+    const PreviousInflowPosition& previous_inflow_position) {
+  if (!lines_until_clamp_) {
+    return;
+  }
+
+  const PhysicalFragment& fragment = layout_result.GetPhysicalFragment();
+  const int old_lines_until_clamp = *lines_until_clamp_;
+  if (!fragment.IsFormattingContextRoot()) {
+    lines_until_clamp_ = layout_result.LinesUntilClamp().value_or(0);
+  }
+
+  // With no line left but none past the end either, layout starts over without
+  // clamping. A box with no lines right after the clamp point is content past
+  // the end all the same, so the number drops below 0 for it.
+  if (!fragment.IsLineBox() && old_lines_until_clamp == 0 &&
+      *lines_until_clamp_ == 0) {
+    lines_until_clamp_ = -1;
+  }
+
+  if (IsPastClampPoint() && !previous_inflow_position_when_clamped_) {
+    previous_inflow_position_when_clamped_ = previous_inflow_position;
+  }
 }
 
 }  // namespace mitto
