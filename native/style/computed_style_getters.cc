@@ -28,6 +28,10 @@
 
 #include <set>
 
+#include "base/check.h"
+#include "mitto/fonts/font.h"
+#include "mitto/fonts/simple_font_data.h"
+#include "mitto/style/length_functions.h"
 #include "mitto/style/variable_names.h"
 
 namespace mitto {
@@ -211,6 +215,22 @@ unsigned ComputedStyleGetters::EffectiveContainment() const {
     effective |= kContainsLayout;
   }
   return effective;
+}
+
+LayoutUnit ComputedStyleGetters::ComputedLineHeightAsFixed() const {
+  const Length& line_height = LineHeight();
+  // The font's own spacing, for normal.
+  if (line_height.IsAuto()) {
+    return LayoutUnit::FromFloatRound(
+        GetFont()->GetFont().PrimaryFont().metrics().line_spacing);
+  }
+  if (line_height.HasPercent()) {
+    return MinimumValueForLength(
+        line_height,
+        LayoutUnit::FromFloatRound(GetFontDescription().computed_size));
+  }
+  DCHECK(line_height.IsFixed());
+  return LayoutUnit::FromFloatRound(line_height.Pixels());
 }
 
 FontSizeStyle ComputedStyleGetters::GetFontSizeStyle() const {

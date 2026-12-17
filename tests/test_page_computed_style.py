@@ -170,7 +170,7 @@ def test_what_chrome_reads_off_a_pseudo_elements_box_is_a_known_gap(
           if (element.showModal) {{
             element.showModal();
           }}
-          return getComputedStyle(element, pseudoElement).width;
+          return JSON.stringify(getComputedStyle(element, pseudoElement).width);
         }})({arguments})"""
     )
     assert ("Window.prototype.getComputedStyle" in known_gaps) == is_gap
