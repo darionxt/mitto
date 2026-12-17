@@ -685,10 +685,11 @@ SelectorChecker::MatchStatus SelectorChecker::MatchTarget(
   const StyleTarget& target = *context.target;
   // How many of the target's pseudo-elements the selector has named.
   size_t named = 0;
+  Context simple_context = context;
   for (size_t i = 0; i < simples.size(); ++i) {
     const CssSimpleSelector& simple = simples[i];
     if (simple.match != Match::kPseudoElement) {
-      if (!MatchesSimple(simple, context)) {
+      if (!MatchesSimple(simple, simple_context)) {
         return MatchStatus::kFailsLocally;
       }
       continue;
@@ -703,6 +704,7 @@ SelectorChecker::MatchStatus SelectorChecker::MatchTarget(
       if (!NamesPseudoElement(simple, target.pseudo_elements[named], target)) {
         return MatchStatus::kFailsCompletely;
       }
+      simple_context.pseudo_id = target.pseudo_elements[named];
       ++named;
       continue;
     }
@@ -874,7 +876,9 @@ bool SelectorChecker::MatchesAnyInList(const CssSelectorList& list,
                        .end = complex.compounds.back().simples.size(),
                        .element = context.element,
                        .relative_anchor = context.relative_anchor,
-                       .is_nested = true}) == MatchStatus::kMatches) {
+                       .is_nested = true,
+                       .pseudo_id = context.pseudo_id}) ==
+        MatchStatus::kMatches) {
       return true;
     }
   }
@@ -1080,6 +1084,10 @@ bool SelectorChecker::CheckPseudoClass(const CssSimpleSelector& selector,
     case Pseudo::kLastChild:
       return AreLaterSiblingsKnown(element) && !element.NextElementSibling();
     case Pseudo::kOnlyChild:
+      if (IsTransitionPseudoElement(context.pseudo_id)) {
+        // Whether the transition has the other image too: a Page has none.
+        return false;
+      }
       return AreLaterSiblingsKnown(element) &&
              !element.PreviousElementSibling() && !element.NextElementSibling();
     case Pseudo::kFirstOfType:
@@ -1128,9 +1136,14 @@ bool SelectorChecker::CheckPseudoClass(const CssSimpleSelector& selector,
       // A Page keeps no history of visited links.
       return false;
     case Pseudo::kEnabled:
-      return state::MatchesEnabled(element);
+      // Of the pseudo-elements, the parser takes this only after
+      // ::scroll-button(), which is enabled until layout finds nothing that
+      // way.
+      return context.pseudo_id != kPseudoIdNone ||
+             state::MatchesEnabled(element);
     case Pseudo::kDisabled:
-      return state::MatchesDisabled(element);
+      return context.pseudo_id == kPseudoIdNone &&
+             state::MatchesDisabled(element);
     case Pseudo::kChecked:
       return state::IsChecked(element);
     case Pseudo::kDefault:
@@ -1217,6 +1230,8 @@ bool SelectorChecker::CheckPseudoClass(const CssSimpleSelector& selector,
       const Element* const child = element.FirstElementChild();
       return child && child->HasHTMLTagName(u"button");
     }
+    // An element leaves the top layer as soon as it closes: it stays there only
+    // while a transition of overlay runs.
     case Pseudo::kDialogInTopLayer:
       return state::IsModal(element);
     case Pseudo::kPopoverInTopLayer:
