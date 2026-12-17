@@ -1,0 +1,1 @@
+- A Page, whose API stays private, answers `:-internal-dialog-in-top-layer` and `:-internal-popover-in-top-layer` in `matches()`, `closest()` and `querySelector()` as Chrome 157 does, for a modal dialog and an open popover, where they matched nothing.

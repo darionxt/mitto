@@ -54,6 +54,11 @@ using Pseudo = CssPseudoType;
 ValidPropertyFilter DeterminePropertyFilter(
     const CssComplexSelector& selector) {
   for (const CssSimpleSelector& simple : selector.compounds.back().simples) {
+    // ::cue without parentheses is of no type of its own.
+    if (simple.match == Match::kPseudoElement &&
+        ShadowPseudoIdOfSelector(simple) == u"cue") {
+      return ValidPropertyFilter::kCue;
+    }
     switch (simple.pseudo_type) {
       case Pseudo::kCue:
         return ValidPropertyFilter::kCue;
@@ -87,6 +92,7 @@ struct BucketingValues {
   std::optional<std::u16string_view> attribute_value;
   std::u16string_view tag_name;
   std::u16string_view shadow_pseudo_id;
+  bool has_part = false;
   // The last pseudo-class or pseudo-element that has a list of its own.
   Pseudo pseudo_type = Pseudo::kUnknown;
 };
@@ -134,9 +140,11 @@ bool ExtractBucketingValues(const CssSimpleSelector& selector,
     case Pseudo::kHost:
     case Pseudo::kHostContext:
     case Pseudo::kSlotted:
-    case Pseudo::kPart:
     case Pseudo::kRoot:
       values.pseudo_type = selector.pseudo_type;
+      return true;
+    case Pseudo::kPart:
+      values.has_part = true;
       return true;
     case Pseudo::kScrollbarButton:
     case Pseudo::kScrollbarCorner:
@@ -381,10 +389,11 @@ void RuleSet::AddToBestBucket(RuleData data) {
     add(ua_shadow_pseudo_element_rules_, values.shadow_pseudo_id);
     return;
   }
+  if (values.has_part) {
+    part_pseudo_rules_.push_back(std::move(data));
+    return;
+  }
   switch (values.pseudo_type) {
-    case Pseudo::kPart:
-      part_pseudo_rules_.push_back(std::move(data));
-      return;
     case Pseudo::kFocus:
       focus_pseudo_class_rules_.push_back(std::move(data));
       return;

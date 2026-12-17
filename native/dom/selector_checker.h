@@ -27,6 +27,7 @@
 //
 // Copyright 2021 The Chromium Authors
 // Copyright 2015 The Chromium Authors
+// Copyright 2024 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -51,6 +52,7 @@
 // Upstream: third_party/blink/renderer/core/css/selector_checker.cc
 // Upstream: third_party/blink/renderer/core/css/check_pseudo_has_argument_context.cc
 // Upstream: third_party/blink/renderer/core/dom/nth_index_cache.cc
+// Upstream: third_party/blink/renderer/core/dom/scroll_button_pseudo_element.cc
 
 #ifndef MITTO_DOM_SELECTOR_CHECKER_H_
 #define MITTO_DOM_SELECTOR_CHECKER_H_

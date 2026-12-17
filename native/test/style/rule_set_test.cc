@@ -37,7 +37,9 @@
 #include <string>
 #include <string_view>
 
+#include "base/containers/span.h"
 #include "base/memory/scoped_refptr.h"
+#include "base/notreached.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/css/media_query_evaluator.h"
 #include "mitto/css/media_values.h"
@@ -198,6 +200,7 @@ TEST(RuleSetTest, Part) {
   EXPECT_EQ(MakeRuleSet(u"::part(p)::before { }")->PartPseudoRules().size(),
             1u);
   EXPECT_EQ(MakeRuleSet(u"::part(p):focus { }")->PartPseudoRules().size(), 1u);
+  EXPECT_EQ(MakeRuleSet(u"::part(p):link { }")->PartPseudoRules().size(), 1u);
 
   const auto button = MakeRuleSet(u"::part(p)::file-selector-button { }");
   EXPECT_EQ(
@@ -288,14 +291,20 @@ TEST(RuleSetTest, Positions) {
 TEST(RuleSetTest, PropertyFilter) {
   const auto filter = [](std::u16string_view selector) {
     const auto rule_set = MakeRuleSet(std::u16string(selector) + u"{}");
-    const base::span<const RuleData> rules = rule_set->CuePseudoRules().empty()
-                                                 ? rule_set->TagRules(u"a")
-                                                 : rule_set->CuePseudoRules();
-    return rules.front().PropertyFilter();
+    // Where ::cue, ::cue() and the others are kept.
+    for (const base::span<const RuleData> rules :
+         {rule_set->UaShadowPseudoElementRules(u"cue"),
+          rule_set->CuePseudoRules(), rule_set->TagRules(u"a")}) {
+      if (!rules.empty()) {
+        return rules.front().PropertyFilter();
+      }
+    }
+    NOTREACHED();
   };
   EXPECT_EQ(filter(u"a"), ValidPropertyFilter::kNoFilter);
   EXPECT_EQ(filter(u"a::before"), ValidPropertyFilter::kNoFilter);
   EXPECT_EQ(filter(u"a::cue"), ValidPropertyFilter::kCue);
+  EXPECT_EQ(filter(u"a::cue(b)"), ValidPropertyFilter::kCue);
   EXPECT_EQ(filter(u"a::first-letter"), ValidPropertyFilter::kFirstLetter);
   EXPECT_EQ(filter(u"a::first-line"), ValidPropertyFilter::kFirstLine);
   EXPECT_EQ(filter(u"a::marker"), ValidPropertyFilter::kMarker);

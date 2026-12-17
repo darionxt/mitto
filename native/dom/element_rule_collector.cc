@@ -101,7 +101,9 @@ void ElementRuleCollector::CollectMatchingRules(const MatchRequest& request,
     });
   }
   const Element& element = *target_.element;
-  if (request.tree_root && &element.TreeRoot() != request.tree_root) {
+  // RulesApplicableInCurrentTreeScope().
+  if (request.tree_root &&
+      (target_.shadow_host || &element.TreeRoot() != request.tree_root)) {
     return;
   }
   const bool in_quirks_mode = element.GetDocument().InQuirksMode();

@@ -19,6 +19,7 @@
 #include "base/memory/scoped_refptr.h"
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
+#include "mitto/css/css_parser_mode.h"
 #include "mitto/css/css_property_value_set.h"
 #include "mitto/css/media_query_evaluator.h"
 #include "mitto/css/media_values.h"
@@ -50,10 +51,14 @@ class Sheets {
       : tree_root_(tree_root) {
     MediaValues values;
     values.media_type = "screen";
+    const CssParserMode mode =
+        tree_root && tree_root->GetDocument().InQuirksMode()
+            ? CssParserMode::kHtmlQuirksMode
+            : CssParserMode::kHtmlStandardMode;
     std::vector<const RuleSet*> pointers;
     for (const std::u16string_view text : texts) {
       const std::unique_ptr<StyleSheetRules> sheet =
-          ParseStyleSheet(text, MakeTestParserContext());
+          ParseStyleSheet(text, MakeTestParserContext(mode));
       rule_sets_.push_back(base::MakeRefCounted<RuleSet>(
           StyleSheetWithImports(sheet.get()), MediaQueryEvaluator(values)));
       pointers.push_back(rule_sets_.back().get());
@@ -188,15 +193,16 @@ TEST(ElementRuleCollectorTest, QuirksMode) {
   EXPECT_EQ(Collect(standard, standard.ById(u"foo"), {kSheet}), "");
 }
 
-// What is in the names of a sheet is in lower case for HTML elements alone.
+// The parser puts the names of a sheet in lower case, and those of foreign
+// elements keep theirs.
 TEST(ElementRuleCollectorTest, NamesOfForeignElements) {
   const TestDocument document(
       u"<!doctype html><svg viewBox='0 0 1 1'><foreignObject id=a>"
       u"</foreignObject></svg>");
   EXPECT_EQ(Collect(document, document.ById(u"a"),
                     {u"foreignObject { --r: 1 } FOREIGNOBJECT { --r: 2 }"
-                     u"svg > * { --r: 3 }"}),
-            "--r: 1; | --r: 3;");
+                     u"svg > * { --r: 3 } foreign { --r: 4 }"}),
+            "--r: 1; | --r: 2; | --r: 3;");
 }
 
 TEST(ElementRuleCollectorTest, TreesOfShadowHosts) {
@@ -272,7 +278,35 @@ TEST(ElementRuleCollectorTest, PseudoElementStyles) {
   EXPECT_FALSE(has(kPseudoIdMarker, u"p::marker { --r: 1 }"));
   // There is no ::before without its content.
   EXPECT_FALSE(has(kPseudoIdBefore, u"div::before { --r: 1 }"));
-  EXPECT_TRUE(has(kPseudoIdBefore, u"div::before { content: '' }"));
+  EXPECT_TRUE(has(kPseudoIdBefore, u"div::before { content: var(--x) }"));
+}
+
+// Nothing but the pseudo-element reaches into the user agent's shadow tree,
+// whose elements the user agent's own sheets find as any other.
+TEST(ElementRuleCollectorTest, ElementsOfUserAgentShadowTrees) {
+  const TestDocument document(
+      u"<!doctype html><input id=a><div id=b class=c></div>");
+  constexpr std::u16string_view kSheet =
+      u"div { --r: 1 } * { --r: 2 } .c { --r: 3 }"
+      u"input::placeholder { --r: 4 }";
+  const auto collect = [&](const Node* tree_root) {
+    const Sheets rules({kSheet}, tree_root);
+    MatchResult result;
+    const StyleTarget target = {
+        .element = &document.ById(u"b"),
+        .shadow_host = &document.ById(u"a"),
+        .shadow_pseudo_id = u"-webkit-input-placeholder"};
+    ElementRuleCollector collector(target, StartingStyle::kIgnored, result);
+    if (tree_root) {
+      result.BeginAddingAuthorRulesForTreeScope(*tree_root);
+    }
+    collector.CollectMatchingRules(rules.Request());
+    collector.SortAndTransferMatchedRules(
+        tree_root ? CascadeOrigin::kAuthor : CascadeOrigin::kUserAgent);
+    return Declarations(result);
+  };
+  EXPECT_EQ(collect(&*document), "--r: 4;");
+  EXPECT_EQ(collect(nullptr), "--r: 2; | --r: 1; | --r: 4; | --r: 3;");
 }
 
 TEST(ElementRuleCollectorTest, StyleAttribute) {
