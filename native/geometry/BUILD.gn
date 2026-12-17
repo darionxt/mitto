@@ -1,0 +1,19 @@
+# Layout's fixed-point numbers, with the offsets, sizes and directions that
+# style
+# and layout both measure in.
+
+source_set("geometry") {
+  sources = [
+    "layout_unit.cc",
+    "layout_unit.h",
+    "logical_direction.h",
+    "physical_direction.h",
+    "physical_offset.h",
+    "physical_size.cc",
+    "physical_size.h",
+  ]
+  public_deps = [
+    "//base",
+    "//ui/gfx/geometry",
+  ]
+}

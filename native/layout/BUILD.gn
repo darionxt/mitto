@@ -1,0 +1,64 @@
+# Layout: what places the boxes of a document. docs/runtime.md says how it
+# works.
+
+# The geometry that layout computes with, and the space that floats leave free.
+# Nothing here knows a box, the DOM or V8.
+source_set("geometry") {
+  sources = [
+    "exclusions/exclusion_area.cc",
+    "exclusions/exclusion_area.h",
+    "exclusions/exclusion_space.cc",
+    "exclusions/exclusion_space.h",
+    "exclusions/layout_opportunity.cc",
+    "exclusions/layout_opportunity.h",
+    "geometry/axis.h",
+    "geometry/bfc_offset.h",
+    "geometry/bfc_rect.h",
+    "geometry/box_sides.h",
+    "geometry/box_strut.cc",
+    "geometry/box_strut.h",
+    "geometry/fragment_geometry.h",
+    "geometry/logical_offset.cc",
+    "geometry/logical_offset.h",
+    "geometry/logical_rect.cc",
+    "geometry/logical_rect.h",
+    "geometry/logical_size.h",
+    "geometry/margin_strut.cc",
+    "geometry/margin_strut.h",
+    "geometry/physical_rect.cc",
+    "geometry/physical_rect.h",
+    "geometry/static_position.h",
+    "geometry/writing_mode_converter.cc",
+    "geometry/writing_mode_converter.h",
+    "min_max_sizes.h",
+  ]
+  public_deps = [
+    "//base",
+    "//mitto/geometry",
+    "//mitto/style",
+    "//ui/gfx/geometry",
+  ]
+}
+
+# Runs Blink's own unit tests of layout's geometry and of the space that floats
+# leave free, with a small stand-in for GoogleTest.
+executable("layout_test") {
+  sources = [
+    "//mitto/test/layout/box_sides_test.cc",
+    "//mitto/test/layout/exclusion_space_test.cc",
+    "//mitto/test/layout/geometry_for_test.h",
+    "//mitto/test/layout/layout_unit_test.cc",
+    "//mitto/test/layout/rect_test.cc",
+    "//mitto/test/layout/writing_mode_converter_test.cc",
+    "//mitto/test/unit_test.h",
+    "//mitto/test/unit_test_main.cc",
+  ]
+  deps = [
+    ":geometry",
+    "//base",
+    "//mitto:icu_data",
+    "//mitto/geometry",
+    "//mitto/style",
+    "//ui/gfx/geometry",
+  ]
+}
