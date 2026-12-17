@@ -1638,4 +1638,8 @@ bool IsBorderStyleValue(CssValueId value_id) {
   return value_id >= CssValueId::kNone && value_id <= CssValueId::kDouble;
 }
 
+bool IsValidSystemFont(CssValueId value_id) {
+  return value_id >= CssValueId::kCaption && value_id <= CssValueId::kStatusBar;
+}
+
 }  // namespace mitto

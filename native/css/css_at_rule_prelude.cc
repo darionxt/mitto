@@ -28,17 +28,9 @@ namespace mitto {
 using css_parsing_utils::AtIdent;
 using css_parsing_utils::ConsumeCommaIncludingWhitespace;
 using css_parsing_utils::ConsumeIfIdent;
+using css_parsing_utils::IsCustomIdentNotNone;
 
 namespace {
-
-// Whether the ident may be a <custom-ident>, which `none` may not be here.
-bool IsCustomIdentNotNone(const CssToken& token,
-                          const bindings::RuntimeFeatureSet& features) {
-  return token.type == CssTokenType::kIdent &&
-         token.Id() != CssValueId::kNone &&
-         !css_parsing_utils::IsCssWideKeyword(token.value, features) &&
-         !css_parsing_utils::IsDefaultKeyword(token.value);
-}
 
 bool ConsumeDashedIdent(CssTokenStream& stream) {
   const CssToken& token = stream.Peek();

@@ -30,6 +30,7 @@
 #include "mitto/css/css_property_parsers.h"
 #include "mitto/css/css_property_value.h"
 #include "mitto/css/css_quad_value.h"
+#include "mitto/css/css_text_parsing.h"
 #include "mitto/css/css_token.h"
 #include "mitto/css/css_token_stream.h"
 #include "mitto/css/css_value.h"
@@ -271,6 +272,15 @@ scoped_refptr<const CssValue> ParseAspectRatio(
   }
   values.push_back(std::move(ratio));
   return SpaceSeparated(std::move(values));
+}
+
+scoped_refptr<const CssValue> ParseBoxShadow(
+    CssTokenStream& stream,
+    const CssParserContext& context,
+    CssParserLocalContext& local_context) {
+  return css_parsing_utils::ConsumeShadow(
+      stream, context, local_context,
+      css_parsing_utils::AllowInsetAndSpread::kAllow);
 }
 
 scoped_refptr<const CssValue> ParseClip(CssTokenStream& stream,
