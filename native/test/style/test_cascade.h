@@ -22,6 +22,7 @@
 
 #include "base/memory/scoped_refptr.h"
 #include "base/memory/stack_allocated.h"
+#include "mitto/bindings/runtime_feature_set.h"
 #include "mitto/css/css_random_key.h"
 #include "mitto/css/media_query.h"
 #include "mitto/css/style_rule.h"
@@ -134,6 +135,9 @@ class TestCascade {
   std::string ComputedValue(std::string_view name) const;
 
  private:
+  // The state refers to it.
+  const bindings::RuntimeFeatureSet features_ =
+      bindings::RuntimeFeatureSet::Stable();
   const scoped_refptr<const ComputedStyle> parent_style_;
   const scoped_refptr<const ComputedStyle> root_style_;
   const TestElement element_;
