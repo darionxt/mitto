@@ -166,10 +166,11 @@ _OWN_HOLDERS = {
     "v8": re.compile(r"\bThe Chromium Authors\b|\bthe V8 project authors\b", re.IGNORECASE),
 }
 
-# The kinds of linked file whose comments the script reads for notices: C, C++, Objective-C++, Rust and assembly, and
-# headers without a suffix, such as those that configure libc++. In a file of another kind, such as the MASM source of
-# V8's heap that Windows links, the script only makes sure that no line names another holder's copyright.
-_SOURCE_SUFFIXES = {"", ".c", ".cc", ".cpp", ".h", ".inc", ".mm", ".rs", ".S"}
+# The kinds of linked file whose comments the script reads for notices: C, C++, Objective-C++, Rust and assembly,
+# headers without a suffix, such as those that configure libc++, and CSS, as a binary can hold Chrome's style sheets. In
+# a file of another kind, such as the MASM source of V8's heap that Windows links, the script only makes sure that no
+# line names another holder's copyright.
+_SOURCE_SUFFIXES = {"", ".c", ".cc", ".cpp", ".css", ".h", ".inc", ".mm", ".rs", ".S"}
 
 # The entry whose licence the own holders of a project's files, which _OWN_HOLDERS finds, keep their code under, though
 # a file may say so in the few lines that Chromium's licence takes or with the whole of V8's.
