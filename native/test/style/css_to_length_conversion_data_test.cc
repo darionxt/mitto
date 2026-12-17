@@ -1,3 +1,7 @@
+// Copyright 2022 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // What units resolve against for a style, as Blink's own tests have it, with
 // the test font of our own for theirs. The sides of its x-height and its
 // capitals are 0.5 and 0.7 of its size, and it has neither a 0 nor a CJK

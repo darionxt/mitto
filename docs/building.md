@@ -279,7 +279,7 @@ CI runs it where it runs the tree builder's tests.
 
 ### The tests of computed style
 
-`style_test` holds the tests that Blink has of the files that [`native/style`](../native/style) ports, as the Engine Release has them, as far as they need no document: lengths and their calculations, colors that wait for `currentcolor`, custom properties, and `ComputedStyle` with its builder ([runtime.md](runtime.md#computed-style)). It has more for what the Runtime does in its own way, such as the layers of custom properties and the groups that styles share. They are in [`native/test/style`](../native/test/style), on the same stand-in for GoogleTest as [the CSS parser's](#the-css-parsers-tests), and need no files:
+`style_test` holds the tests that Blink has of the files that [`native/style`](../native/style) ports, as the Engine Release has them, as far as they need no document: lengths and their calculations, colors that wait for `currentcolor`, custom properties, `ComputedStyle` with its builder, and what a CSS length computes to ([runtime.md](runtime.md#computed-style)). It has more for what the Runtime does in its own way, such as the layers of custom properties and the groups that styles share. They are in [`native/test/style`](../native/test/style), on the same stand-in for GoogleTest as [the CSS parser's](#the-css-parsers-tests), and need no files, as the font that they measure is the sample that [`fonts_test`](#the-fonts-test) has too:
 
 ```bash
 out/runtime/style_test
