@@ -158,6 +158,12 @@ TEST(CssLengthConversionTest, LengthAndPercentage) {
               Length::Percent(25));
   EXPECT_TRUE(ConvertToLength(*Math(u"min(10%, 15%)"), resolver) ==
               Length::Percent(10));
+  // A percentage that depends on how another compares with a length is taken
+  // before layout, with the other's number for pixels.
+  EXPECT_TRUE(ConvertToLength(*Math(u"calc(50% * sign(20% - 10px))"),
+                              resolver) == Length::Percent(50));
+  EXPECT_TRUE(ConvertToLength(*Math(u"calc(50% * sign(10% - 20px))"),
+                              resolver) == Length::Percent(-50));
   // background-position keeps even a lone percentage as a calculation.
   const Length position =
       ConvertToLength(*Math(u"min(10%, 15%)"), resolver, PercentageBase::kAny);
@@ -182,7 +188,7 @@ TEST(CssLengthConversionTest, Expressions) {
       {u"mod(12%, 10px)", 4},
       {u"hypot(15%, 40px)", 50},
       {u"abs(10px - 50%)", 90},
-      {u"calc(100px * progress(50%, 0px, 200px))", 50},
+      {u"calc(100px * progress(abs(50%), 0%, 100%))", 50},
       {u"calc(1% * pow(2, 3) + 1px)", 17},
       {u"calc(1px + 1% * sqrt(16))", 9},
       {u"calc(10% + 1px * sibling-index())", 23},
@@ -397,6 +403,16 @@ TEST(CssLengthConversionTest, OtherTypes) {
             0.25);
   EXPECT_EQ(ComputeDotsPerPixel(*Literal(96, CssUnit::kDotsPerInch), resolver),
             1.0);
+}
+
+// Blink adds its hundredth before it looks at the range, so the greatest
+// integer of a type does not fit it.
+TEST(CssLengthConversionTest, IntegersAtTheEndOfTheRange) {
+  const TestResolver resolver;
+  EXPECT_EQ(ComputeLength<uint8_t>(*Literal(254, CssUnit::kPixels), resolver),
+            254);
+  EXPECT_EQ(ComputeLength<uint8_t>(*Literal(255, CssUnit::kPixels), resolver),
+            0);
 }
 
 TEST(CssLengthConversionTest, ComputeValueInCanonicalUnit) {
