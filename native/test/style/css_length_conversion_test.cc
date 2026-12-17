@@ -165,11 +165,11 @@ TEST(CssLengthConversionTest, LengthAndPercentage) {
   EXPECT_TRUE(ConvertToLength(*Math(u"calc(50% * sign(10% - 20px))"),
                               resolver) == Length::Percent(-50));
   // background-position keeps even a lone percentage as a calculation.
-  const Length position =
-      ConvertToLength(*Math(u"min(10%, 15%)"), resolver, PercentageBase::kAny);
+  const Length position = ConvertToLength(*Math(u"min(12.5%, 25%)"), resolver,
+                                          PercentageBase::kAny);
   EXPECT_TRUE(position.IsCalculated());
-  EXPECT_EQ(position.GetCalculationValue().Evaluate(200), 20.0f);
-  EXPECT_EQ(position.GetCalculationValue().Evaluate(-200), -30.0f);
+  EXPECT_EQ(position.GetCalculationValue().Evaluate(200), 25.0f);
+  EXPECT_EQ(position.GetCalculationValue().Evaluate(-200), -50.0f);
 }
 
 TEST(CssLengthConversionTest, Expressions) {
