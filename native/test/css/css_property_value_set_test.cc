@@ -208,6 +208,40 @@ TEST(CssPropertyValueSetTest, DeclarationOrder) {
   }
 }
 
+// Blink has no test of a write to an @font-face rule's declarations; Chrome 157
+// gave these.
+TEST(CssPropertyValueSetTest, WritesToFontFaceDeclarations) {
+  const auto set = base::MakeRefCounted<MutableCssPropertyValueSet>(
+      CssParserMode::kCssFontFaceRuleMode);
+  const scoped_refptr<const CssParserContext> context = MakeTestParserContext();
+  const auto write = [&](CssPropertyId id, std::u16string_view value) {
+    return ParseCssValue(*set, id, value, /*important=*/false, *context);
+  };
+  // A descriptor's grammar, which a property of the name need not share.
+  EXPECT_EQ(SetResult::kChangedPropertySet,
+            write(CssPropertyId::kFontWeight, u"100 900"));
+  EXPECT_EQ(SetResult::kChangedPropertySet,
+            write(CssPropertyId::kFontFamily, u"a"));
+  EXPECT_EQ(SetResult::kParseError, write(CssPropertyId::kFontFamily, u"a, b"));
+  EXPECT_EQ(SetResult::kParseError,
+            write(CssPropertyId::kFontWeight, u"100 900 1"));
+  // A property that is no descriptor takes a keyword alone, of those that the
+  // fast path takes.
+  EXPECT_EQ(SetResult::kChangedPropertySet,
+            write(CssPropertyId::kColor, u"red"));
+  EXPECT_EQ(SetResult::kChangedPropertySet,
+            write(CssPropertyId::kFloat, u"left"));
+  EXPECT_EQ(SetResult::kChangedPropertySet,
+            write(CssPropertyId::kWidth, u"inherit"));
+  EXPECT_EQ(SetResult::kParseError, write(CssPropertyId::kColor, u" red"));
+  EXPECT_EQ(SetResult::kParseError,
+            write(CssPropertyId::kMarginLeft, u"calc(1px)"));
+  EXPECT_EQ(
+      u"font-weight: 100 900; font-family: a; color: red; float: left; "
+      u"width: inherit;",
+      set->AsText(context->features()));
+}
+
 }  // namespace
 
 }  // namespace mitto

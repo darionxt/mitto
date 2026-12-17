@@ -686,6 +686,13 @@ void MutationObserverInterestGroup::Trace(cppgc::Visitor* visitor) const {
   observers_.Trace(visitor);
 }
 
+bool MutationObserverInterestGroup::IsOldValueRequested() const {
+  return std::ranges::any_of(delivery_options_,
+                             [this](MutationRecordDeliveryOptions options) {
+                               return options & old_value_flag_;
+                             });
+}
+
 void MutationObserverInterestGroup::EnqueueMutationRecord(
     MutationRecord* record) {
   const cppgc::Persistent<MutationRecord> held(record);

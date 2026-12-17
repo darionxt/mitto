@@ -39,6 +39,7 @@
 #include "mitto/dom/css_page_rule.h"
 #include "mitto/dom/css_style_rule.h"
 #include "mitto/dom/css_style_sheet.h"
+#include "mitto/dom/property_set_css_style_declaration.h"
 #include "mitto/dom/style_sheet_contents.h"
 #include "mitto/dom/window.h"
 #include "v8/include/v8-isolate.h"
@@ -151,6 +152,7 @@ void CSSRule::Trace(cppgc::Visitor* visitor) const {
   bindings::ScriptWrappable::Trace(visitor);
   visitor->Trace(parent_rule_);
   visitor->Trace(parent_style_sheet_);
+  visitor->Trace(style_);
 }
 
 uint16_t CSSRule::Type() const {
@@ -205,6 +207,14 @@ CSSStyleSheet* CSSRule::ParentStyleSheet() const {
   return rule->parent_style_sheet_.Get();
 }
 
+CSSStyleDeclaration* CSSRule::Style() {
+  if (!style_) {
+    style_ =
+        bindings::MakeGarbageCollected<StyleRuleCSSStyleDeclaration>(*this);
+  }
+  return style_.Get();
+}
+
 void CSSRule::ClearParent() {
   parent_rule_ = nullptr;
   parent_style_sheet_ = nullptr;
@@ -250,11 +260,8 @@ std::optional<CssAtRuleId> UnreadAtRuleId(const StyleRuleBase& rule) {
 }
 
 std::u16string CssDeclarationsText(const CssPropertyValueSet& declarations) {
-  if (!declarations.empty()) {
-    bindings::PerIsolateData::From(v8::Isolate::GetCurrent())
-        ->ReportKnownGapOfBehaviour("CSSRule.prototype.cssText");
-  }
-  return std::u16string();
+  return declarations.AsText(
+      bindings::PerIsolateData::From(v8::Isolate::GetCurrent())->features());
 }
 
 std::u16string CssLayerNameText(const CssLayerName& name) {
