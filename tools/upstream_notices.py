@@ -329,7 +329,7 @@ def _comment_lines(text: str, suffix: str) -> list[_CommentLine]:
 def _block_start(line: str) -> tuple[str, bool]:
     """Returns the text of the line that starts a block comment, and whether the comment ends on it."""
     body, end, _ = line.removeprefix("/*").partition("*/")
-    return _unstarred(body.lstrip("*").removeprefix(" ")), bool(end)
+    return _unstarred(body.lstrip("*!").removeprefix(" ")), bool(end)
 
 
 def _code_after(line: str) -> bool:
@@ -473,7 +473,8 @@ def _text_end(lines: Sequence[_CommentLine], text_start: int, stop: int) -> int:
 
     The text goes on to another licence that follows, as in a choice of licences, or to a clause after it, such as a
     special exception, and to a paragraph of the same comment that says what code it is based on, with its copyright.
-    A text that does not end as a known one does ends with its block comment.
+    A text that does not end as a known one does ends with its block comment, and a licence with such a text in a
+    comment after it is one of its own.
 
     Raises:
         NoticeError: If a text in line comments does not end as a known one does.
@@ -488,7 +489,7 @@ def _text_end(lines: Sequence[_CommentLine], text_start: int, stop: int) -> int:
         if _LICENCE_START.match(lines[first].content):
             later = _licence_end(lines, first, stop)
             if later is None:
-                if lines[first].block != lines[end].block:
+                if lines[first].block != lines[end].block and _LICENCE_ALONE.match(lines[first].content):
                     break
                 after = next((at for at in range(first, stop) if lines[at].block != lines[first].block), stop)
                 if any(_COPYRIGHT.match(lines[at].content) for at in range(first, after)):

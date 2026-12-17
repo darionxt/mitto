@@ -525,6 +525,25 @@ def test_a_licence_in_a_comment_of_its_own_is_not_the_one_before_it() -> None:
     assert upstream_notices.other_notices(comments, ".h", OWN) == (*first, Notice((), (apache,)))
 
 
+def test_an_exception_in_a_comment_of_its_own_belongs_to_the_licence_before_it() -> None:
+    exception = "As a special exception, you may link this code with other modules."
+    chromium_s = CHROMIUM_FILE.partition("\n\n")[0]
+
+    (notice,) = upstream_notices.notices_in(f"{chromium_s}\n/* {exception} */\n", ".h")
+
+    assert notice.text[-1] == exception
+    with pytest.raises(NoticeError, match="a licence whose text does not end"):
+        upstream_notices.notices_in(f"{chromium_s}\n\n// {exception}\n", ".h")
+
+
+def test_a_comment_for_a_documentation_tool_holds_a_notice() -> None:
+    apache = "Licensed under the Apache License, Version 2.0"
+
+    (notice,) = upstream_notices.notices_in(f"/*! Copyright 2025 Someone\n * {apache}\n */\n", ".h")
+
+    assert notice.lines == ("Copyright 2025 Someone",)
+
+
 def test_a_file_of_another_kind_holds_no_notice() -> None:
     assert upstream_notices.notices_in("# Copyright 2020 The Chromium Authors\n", ".json5x") == ()
 
