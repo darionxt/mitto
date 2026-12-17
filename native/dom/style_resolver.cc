@@ -628,7 +628,7 @@ bool HasPseudoElement(const Element& element,
       return style.HasPseudoElementStyle(pseudo_id) &&
              IsOptionOfBaseSelect(element, style);
     case kPseudoIdMarker:
-      return style.IsDisplayListItem() && style.ListStyleType();
+      return style.IsDisplayListItem();
     case kPseudoIdBackdrop:
       return style.HasPseudoElementStyle(pseudo_id) &&
              style.Overlay() == EOverlay::kAuto &&
