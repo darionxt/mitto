@@ -416,6 +416,13 @@ TEST(StyleEngineTest, GetComputedStyleOutsideFlatTreeCrash) {
             Rgb(0, 0, 255));
 }
 
+TEST(StyleEngineTest, ChildHiddenByUserAgent) {
+  const StyledDocument document(u"<progress><b id=b></b></progress>");
+  document.Engine().UpdateStyles();
+  EXPECT_FALSE(document.ById(u"b").GetComputedStyleOrEnsured());
+  EXPECT_FALSE(document.Engine().EnsureComputedStyle(document.ById(u"b")));
+}
+
 // Elements without a box.
 
 TEST(StyleEngineTest, EnsuredComputedStyleRecalc) {

@@ -177,7 +177,8 @@ class ElementContext final : public StyleResolverState::ElementContext {
     return count;
   }
   double RandomBaseValue(const CssRandomKey& key) const override {
-    return engine_.RandomBaseValue(key, element_);
+    return part_ ? engine_.RandomBaseValue(key, part_->host, part_->id)
+                 : engine_.RandomBaseValue(key, element_, kPseudoIdNone);
   }
 
   // Element::SupportsBaseAppearance(): Chrome gives the base look to a select
@@ -371,23 +372,29 @@ class RuleMatcher {
       return;
     }
     MatchHostRules();
-    MatchSlottedRules();
+    MatchSlottedRules(element_);
     std::optional<PartNames> part_names;
-    if (const std::u16string* const part = element_.FindAttribute(u"part");
-        part && element_.IsInShadowTree()) {
-      part_names.emplace(*part);
-      if (part_names->empty()) {
-        part_names.reset();
-      }
-    }
+    FindPartNames(element_, part_names);
     MatchElementScopeRules(part_names ? &*part_names : nullptr);
     if (part_names) {
-      MatchOuterScopeRules(*part_names);
+      MatchOuterScopeRules(*part_names, /*for_part_above=*/false);
     }
   }
 
  private:
   bool is_element() const { return pseudo_id_ == kPseudoIdNone; }
+
+  // Leaves `names` without a value for an element that is no part.
+  static void FindPartNames(const Element& element,
+                            std::optional<PartNames>& names) {
+    const std::u16string* const part = element.FindAttribute(u"part");
+    if (part && element.IsInShadowTree()) {
+      names.emplace(*part);
+      if (names->empty()) {
+        names.reset();
+      }
+    }
+  }
 
   // StyleResolver::MatchPresentationalHints().
   void MatchPresentationalHints() {
@@ -421,11 +428,12 @@ class RuleMatcher {
     collector_.SortAndTransferMatchedRules(CascadeOrigin::kAuthor);
   }
 
-  // The rules with ::slotted() in the tree of the slot that takes the element,
-  // of the slot that takes that slot, and so on, the last of them first.
-  void MatchSlottedRules() {
+  // The rules with ::slotted() in the tree of the slot that takes `element`, of
+  // the slot that takes that slot, and so on, the last of them first. It is the
+  // element, or the host that a part of the user agent's is in.
+  void MatchSlottedRules(const Element& element) {
     std::vector<HTMLSlotElement*> slots;
-    for (HTMLSlotElement* slot = slot_assignment::FindSlot(element_); slot;
+    for (HTMLSlotElement* slot = slot_assignment::FindSlot(element); slot;
          slot = slot_assignment::FindSlot(*slot)) {
       slots.push_back(slot);
     }
@@ -458,6 +466,8 @@ class RuleMatcher {
   // The rules for a part that the tree of its host has, as its own tree has
   // none.
   void MatchRulesAroundPart() {
+    // MatchSlottedRulesForUAHost().
+    MatchSlottedRules(part_->host);
     const scoped_refptr<const CssPropertyValueSet> inline_style =
         InlineStyleOf(*part_);
     const auto add_inline_style = [this, &inline_style] {
@@ -478,17 +488,29 @@ class RuleMatcher {
     if (is_older) {
       add_inline_style();
     }
+    std::optional<PartNames> part_names;
+    FindPartNames(part_->host, part_names);
+    if (part_names) {
+      MatchOuterScopeRules(*part_names, /*for_part_above=*/true);
+    }
   }
 
   // The rules with ::part() in the trees around the element's, as far as the
-  // hosts export its names.
-  void MatchOuterScopeRules(PartNames& part_names) {
-    for (const Element* host = element_.OwnerShadowHost(); host;
+  // hosts export its names. `for_part_above` says that the names are those of
+  // the host that a part of the user agent's is in, as they are for
+  // ::part(a)::placeholder.
+  void MatchOuterScopeRules(PartNames& part_names, bool for_part_above) {
+    const Element& element = for_part_above ? part_->host : element_;
+    for (const Element* host = element.OwnerShadowHost(); host;
          host = host->OwnerShadowHost()) {
       Node& tree_root = host->TreeRoot();
+      const MatchRequest request = engine_.RulesOf(tree_root);
       result_.BeginAddingAuthorRulesForTreeScope(tree_root);
-      collector_.CollectMatchingPartPseudoRules(engine_.RulesOf(tree_root),
-                                                part_names);
+      if (for_part_above) {
+        collector_.CollectMatchingRules(request, &part_names);
+      } else {
+        collector_.CollectMatchingPartPseudoRules(request, part_names);
+      }
       collector_.SortAndTransferMatchedRules(CascadeOrigin::kAuthor);
       const std::u16string* const exported =
           host->FindAttribute(u"exportparts");

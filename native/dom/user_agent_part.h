@@ -101,7 +101,7 @@ struct UserAgentPart {
   STACK_ALLOCATED();
 
  public:
-  const Element& host;
+  Element& host;
   PseudoId id;
 };
 

@@ -128,8 +128,11 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   SystemTheme GetSystemTheme() const { return system_theme_; }
   ColorSchemeFlags PageColorSchemes() const { return page_color_schemes_; }
   // StyleEngine::GetCachedRandomBaseValue(): the same for the same key, and for
-  // the same element if the key is of one.
-  double RandomBaseValue(const CssRandomKey& key, Element& element);
+  // the same element if the key is of one. `part` says which of the user
+  // agent's parts of the element it is for, or is kPseudoIdNone.
+  double RandomBaseValue(const CssRandomKey& key,
+                         Element& element,
+                         PseudoId part);
 
  private:
   // What the two initial styles are made from.

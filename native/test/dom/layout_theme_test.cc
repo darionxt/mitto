@@ -181,7 +181,7 @@ TEST(LayoutThemeTest, BaseAppearance) {
        kPseudoIdNone, "min-height: 24px; padding-left: 8px; display: flex"},
       {u"<select id=e style=\"appearance: base-select\">", kPseudoIdNone,
        "display: inline-flex; min-height: calc-size(auto, max(size, 24px, "
-       "22px)); padding-left: 8px; border-top-left-radius: 8px; color: rgb(0, "
+       "18px)); padding-left: 8px; border-top-left-radius: 8px; color: rgb(0, "
        "0, 0); background-color: rgba(0, 0, 0, 0)"},
       {u"<select id=e size=3 style=\"appearance: base-select\">", kPseudoIdNone,
        "display: inline-block; padding-left: 0px; border-top-left-radius: 0px; "
@@ -219,8 +219,9 @@ TEST(LayoutThemeTest, EffectiveAppearance) {
             AppearanceValue::kNone);
   EXPECT_EQ(EffectiveAppearanceOf(u"<select id=e>"),
             AppearanceValue::kMenulist);
-  EXPECT_EQ(EffectiveAppearanceOf(u"<select id=e style='background: red'>"),
-            AppearanceValue::kMenulistButton);
+  EXPECT_EQ(
+      EffectiveAppearanceOf(u"<select id=e style='background-color: red'>"),
+      AppearanceValue::kMenulistButton);
   EXPECT_EQ(EffectiveAppearanceOf(u"<select id=e size=2>"),
             AppearanceValue::kListbox);
   EXPECT_EQ(EffectiveAppearanceOf(
