@@ -536,7 +536,14 @@ void BoxTree::ViewportDefiningElementDidChange() {
       body->BoxState().needs_reattach || !body->GetLayoutObject()) {
     return;
   }
-  body->GetLayoutObject()->ReapplyStyle();
+  LayoutObject& box = *body->GetLayoutObject();
+  const bool had_non_visible_overflow = box.HasNonVisibleOverflow();
+  box.ReapplyStyle();
+  // Blink gives the box a layer for an overflow of its own, or takes it away,
+  // and lays the box out again for either.
+  if (box.HasNonVisibleOverflow() != had_non_visible_overflow) {
+    box.SetChildNeedsLayout();
+  }
 }
 
 void BoxTree::PropagateStyleToViewport() {

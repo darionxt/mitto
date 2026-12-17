@@ -67,6 +67,24 @@ bool IsPositionOffset(CssPropertyId property) {
          property == CssPropertyId::kBottom || property == CssPropertyId::kLeft;
 }
 
+bool IsPadding(CssPropertyId property) {
+  return property == CssPropertyId::kPaddingTop ||
+         property == CssPropertyId::kPaddingRight ||
+         property == CssPropertyId::kPaddingBottom ||
+         property == CssPropertyId::kPaddingLeft;
+}
+
+// Whether a later part of layout places and sizes the box. A size that it has
+// is from the time when it was in the flow.
+bool IsInPositionedBox(const LayoutObject& layout_object) {
+  for (const LayoutObject* box = &layout_object; box; box = box->Parent()) {
+    if (box->IsOutOfFlowPositioned()) {
+      return true;
+    }
+  }
+  return false;
+}
+
 // The room in the box beside its border, padding and scrollbars.
 PhysicalSize ContentSize(const LayoutBox& box) {
   PhysicalRect rect = box.PhysicalPaddingBoxRect();
@@ -176,7 +194,10 @@ std::optional<float> UnlessFixed(const Length& length, LayoutUnit used) {
 
 bool BoxUsedLengths::IsKnownGap(CssPropertyId property_id) const {
   const CssProperty& property = CssProperty::Get(property_id);
-  if (!property.Has(CssProperty::kLayoutDependent)) {
+  // Chrome lays nothing out for these two, but for their longhands.
+  if (!property.Has(CssProperty::kLayoutDependent) &&
+      property_id != CssPropertyId::kPaddingInline &&
+      property_id != CssPropertyId::kPaddingBlock) {
     return false;
   }
   const ComputedStyle& style = layout_object_.Style();
@@ -211,9 +232,17 @@ bool BoxUsedLengths::IsKnownGap(CssPropertyId property_id) const {
       length && length->IsFixed()) {
     return false;
   }
-  const auto* const box = DynamicTo<LayoutBox>(layout_object_);
   if (layout_object_.View()->HasStandInLayout() ||
-      (box && !box->PhysicalFragmentCount())) {
+      IsInPositionedBox(layout_object_)) {
+    return true;
+  }
+  if (IsPadding(property_id)) {
+    // It goes by the containing block alone, which may have no layout yet in
+    // Chrome either.
+    return false;
+  }
+  const auto* const box = DynamicTo<LayoutBox>(layout_object_);
+  if (box && !box->PhysicalFragmentCount()) {
     return true;
   }
   if (IsPositionOffset(property_id)) {
@@ -247,7 +276,7 @@ std::optional<float> BoxUsedLengths::LengthOf(CssPropertyId longhand) const {
     default:
       break;
   }
-  if (!box->PhysicalFragmentCount()) {
+  if (!box->PhysicalFragmentCount() || IsInPositionedBox(*box)) {
     return std::nullopt;
   }
   switch (longhand) {
