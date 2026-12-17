@@ -315,6 +315,11 @@ void StyleEngine::UpdateStyles(BoxTree* box_tree) {
 }
 
 void StyleEngine::UpdateStylesIn(Element& container, BoxTree& box_tree) {
+  ClearStylesIn(container);
+  UpdateStylesFrom(container, &box_tree);
+}
+
+void StyleEngine::ClearStylesIn(Element& container) {
   // An element without a style of this version has none in it that has one, as
   // those around an element get theirs first.
   std::vector<Element*> pending = {&container};
@@ -332,7 +337,6 @@ void StyleEngine::UpdateStylesIn(Element& container, BoxTree& box_tree) {
     }
   }
   container.ClearPseudoElementStyles();
-  UpdateStylesFrom(container, &box_tree);
 }
 
 void StyleEngine::UpdateStylesFrom(Element& root, BoxTree* box_tree) {

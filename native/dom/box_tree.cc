@@ -413,9 +413,13 @@ bool BoxTree::UpdateOwnStyle(Element& element, const ComputedStyle& style) {
       element.BoxState().needs_reattach ||
       NeedsReattachLayoutTree(element, old_style.get(), style);
   element.SetBoxStyle(base::WrapRefCounted(&style));
-  if (reattach || !style.IsContainerForSizeContainerQueries()) {
-    // The layout of its new box, if that has one, tells the size.
+  // As in Blink, a box that becomes an inline one keeps the size that its last
+  // layout gave it.
+  if (element.GetContainerSize() &&
+      (!style.IsContainerForSizeContainerQueries() ||
+       style.Display() == EDisplay::kContents)) {
     element.ClearContainerSize();
+    style_engine_->ClearStylesIn(element);
   }
   has_sticky_boxes_ =
       has_sticky_boxes_ || style.GetPosition() == EPosition::kSticky;
@@ -462,6 +466,8 @@ void BoxTree::DidLoseStyle(Element& element) {
   if (element.BoxStyle()) {
     // This marks the siblings that are white space.
     DetachLayoutTree(element);
+    // A container in it, or itself, has no size any more.
+    style_engine_->ClearStylesIn(element);
   }
 }
 

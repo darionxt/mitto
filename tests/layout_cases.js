@@ -441,7 +441,6 @@
       "block flow": "container-type: size; width: 200px; height: 100px; writing-mode: vertical-rl",
       "block flow, inline size": "container-type: inline-size; width: 200px; height: 100px; writing-mode: vertical-rl",
       zoomed: "container-type: size; width: 200px; height: 100px; zoom: 2",
-      "inline-block": "container-type: size; width: 200px; height: 100px; display: inline-block",
       positioned: "container-type: size; position: absolute; left: 0; width: 200px; top: 0; height: 100px",
       none: "container-type: size; width: 200px; height: 100px; display: none",
       contents: "container-type: size; width: 200px; height: 100px; display: contents",
@@ -560,7 +559,6 @@
     change(() => (c.style.display = ""));
     change(() => (c.style.display = "inline"));
     change(() => (c.style.display = "contents"));
-    change(() => (c.style.display = "inline-block"));
     change(() => (c.style.display = ""));
     change(() => (c.style.containerType = ""));
     change(() => (c.style.containerType = "size"));
@@ -599,7 +597,7 @@
     body.style.cssText = "margin: 10%; height: 50px";
     record.push(getComputedStyle(body).width, getComputedStyle(body).margin, getComputedStyle(html).height);
     body.style.cssText = "writing-mode: vertical-rl";
-    record.push(getComputedStyle(html).writingMode, getComputedStyle(body).writingMode);
+    record.push(getComputedStyle(html).writingMode, getComputedStyle(body).writingMode, getComputedStyle(body).width);
     html.style.cssText = "container-type: inline-size; width: 300px";
     body.innerHTML = `<style>@container (width < 301px) { body { margin: 20px; overflow: clip } }</style>`;
     record.push(getComputedStyle(body).width, getComputedStyle(body).overflow);

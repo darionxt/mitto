@@ -760,11 +760,12 @@ TEST(BoxTreeTest, SizeOfContainerWithoutBox) {
       u"<div id=c style='container-type: size; width: 200px'>"
       u"<div id=e style='height: 1px'></div></div>");
   EXPECT_EQ(document.Place(u"e"), "10x1@0,0");
-  for (const std::u16string_view display : {u"inline", u"contents"}) {
-    document.SetStyle(
-        u"c", base::StrCat({u"container-type: size; display: ", display}));
-    EXPECT_EQ(document.Place(u"e"), "784x1@0,0");
-  }
+  document.SetStyle(u"c", u"container-type: size; display: contents");
+  EXPECT_EQ(document.Place(u"e"), "784x1@0,0");
+  // A block in an inline box has no size yet.
+  document.SetStyle(u"c", u"container-type: size; display: inline");
+  document.Place(u"e");
+  EXPECT_TRUE(document.ById(u"e").GetLayoutObject()->Style().Width().IsAuto());
   document.SetStyle(u"c", u"container-type: size; width: 101px");
   EXPECT_EQ(document.Place(u"e"), "10x1@0,0");
 }

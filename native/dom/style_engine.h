@@ -114,6 +114,9 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   // RecalcStyleForSizeContainer(): the same for all in `container`, whose size
   // is another one now, and for its own pseudo-elements.
   void UpdateStylesIn(Element& container, BoxTree& box_tree);
+  // For a container that has no size any more: whoever asks for the style of an
+  // element in it gets a new one.
+  void ClearStylesIn(Element& container);
   // The number of the state that the last update saw. Each state of each
   // document has its own.
   uint64_t Version() const { return version_; }
