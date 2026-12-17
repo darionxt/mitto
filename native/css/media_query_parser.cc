@@ -399,9 +399,9 @@ class Parser {
     if (stream.AtEnd()) {
       return std::make_unique<MediaQuerySet>();
     }
-    std::vector<std::unique_ptr<MediaQuery>> queries;
+    std::vector<scoped_refptr<const MediaQuery>> queries;
     do {
-      std::unique_ptr<MediaQuery> query = ConsumeQuery(stream);
+      scoped_refptr<const MediaQuery> query = ConsumeQuery(stream);
       const bool ok = query && (stream.AtEnd() ||
                                 stream.Peek().type == CssTokenType::kComma);
       queries.push_back(ok ? std::move(query) : MediaQuery::CreateNotAll());
@@ -417,9 +417,9 @@ class Parser {
     if (stream.AtEnd()) {
       return std::make_unique<MediaQuerySet>();
     }
-    std::vector<std::unique_ptr<MediaQuery>> queries;
+    std::vector<scoped_refptr<const MediaQuery>> queries;
     if (NodePtr node = ConsumeCondition(stream)) {
-      queries.push_back(std::make_unique<MediaQuery>(
+      queries.push_back(base::MakeRefCounted<MediaQuery>(
           MediaQuery::RestrictorType::kNone, u"all", std::move(node)));
     } else {
       queries.push_back(MediaQuery::CreateNotAll());
@@ -812,7 +812,7 @@ class Parser {
   }
 
   // https://drafts.csswg.org/mediaqueries-4/#typedef-media-query
-  std::unique_ptr<MediaQuery> ConsumeQuery(CssTokenStream& stream) {
+  scoped_refptr<const MediaQuery> ConsumeQuery(CssTokenStream& stream) {
     const CssTokenStream::State savepoint = stream.Save();
 
     // [ not | only ]? <media-type> [ and <media-condition-without-or> ]?
@@ -820,12 +820,12 @@ class Parser {
     std::optional<std::u16string> type = ConsumeType(stream);
     if (type) {
       if (!ConsumeIfIdent(stream, "and")) {
-        return std::make_unique<MediaQuery>(restrictor, std::move(*type),
-                                            nullptr);
+        return base::MakeRefCounted<MediaQuery>(restrictor, std::move(*type),
+                                                nullptr);
       }
       if (NodePtr node = ConsumeCondition(stream, ParseMode::kWithoutOr)) {
-        return std::make_unique<MediaQuery>(restrictor, std::move(*type),
-                                            std::move(node));
+        return base::MakeRefCounted<MediaQuery>(restrictor, std::move(*type),
+                                                std::move(node));
       }
       return nullptr;
     }
@@ -833,8 +833,8 @@ class Parser {
 
     // Otherwise, <media-condition>.
     if (NodePtr node = ConsumeCondition(stream)) {
-      return std::make_unique<MediaQuery>(MediaQuery::RestrictorType::kNone,
-                                          u"all", std::move(node));
+      return base::MakeRefCounted<MediaQuery>(MediaQuery::RestrictorType::kNone,
+                                              u"all", std::move(node));
     }
     return nullptr;
   }
