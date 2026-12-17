@@ -272,8 +272,9 @@ _BODY_WINDOW = 64 * 1024
 
 # A document's fetch() of {url}, which the Page lets go once as many bytes of its body have come as it has room for, so
 # that the Session may not read on, not even to the body's end, before it hears of the cancel, which {cancel} sends. The
-# call gives the end that the Session answers with, its net error, the body's bytes on the wire, and whether it counts
-# more bytes received and has a completion time, and then what came of the body after the cancel.
+# call gives what comes of that request from then on, in order: each part of its body, and its end, as its net error, the
+# body's bytes on the wire, and whether it counts more bytes received and has a completion time. After the end the Page
+# cancels it again, which the library would answer with a second end if the request still took one of the Page's places.
 _FAKE_PAGE_OF_A_CANCEL_BEFORE_THE_END = _FAKE_PAGE_HELPERS + textwrap.dedent(
     """\
     import json
@@ -293,25 +294,36 @@ _FAKE_PAGE_OF_A_CANCEL_BEFORE_THE_END = _FAKE_PAGE_HELPERS + textwrap.dedent(
             break
     send(8, request(2, 1, 2, "{url}"))
     window = {window}
-    came = 0
-    while came < window:
+    size = 0
+    while size < window:
         message_type, payload = receive()
         if message_type == 14:
-            came += len(payload) - 8
+            size += len(payload) - 8
     # The server answers this one once it has sent all that it sends of the first.
     send(8, request(2, 2, 2, "{sent}"))
     wait_for_end(2)
+    came = []
+
+    def follow_until_the_end_of(number):
+        while True:
+            message_type, payload = receive()
+            if message_type not in (14, 15):
+                continue
+            of = struct.unpack_from("<Q", payload)[0]
+            if of == 1 and message_type == 14:
+                came.append(payload[8:].decode())
+            elif of == 1:
+                net_error, encoded, received, completed = struct.unpack_from("<iqqq", payload, 8)
+                came.append([net_error, encoded, received > encoded, completed > 0])
+            if of == number and message_type == 15:
+                return
+
     channel.sendall({cancel})
-    rest = b""
-    while True:
-        message_type, payload = receive()
-        if message_type == 14:
-            rest += payload[8:]
-        elif message_type == 15:
-            break
-    net_error, encoded, received, completed = struct.unpack_from("<iqqq", payload, 8)
-    result = json.dumps([net_error, encoded, received > encoded, completed > 0, rest.decode()])
-    send(5, struct.pack("<QB", call, 0) + result.encode())
+    follow_until_the_end_of(1)
+    send(17, struct.pack("<Q", 1))
+    send(8, request(2, 3, 2, "{sent}"))
+    follow_until_the_end_of(3)
+    send(5, struct.pack("<QB", call, 0) + json.dumps(came).encode())
     while channel.recv(65536):
         pass
     """
@@ -751,15 +763,15 @@ def test_a_request_that_a_worker_sends_as_it_ends_goes_out(tmp_path: Path, top: 
 
 _CANCEL = "framed(17, struct.pack('<Q', 1))"
 _CREDIT_AND_CANCEL = f"framed(9, struct.pack('<QI', 1, window)) + {_CANCEL}"
-_CUT_OFF = "[-3, 0, False, False, '']"
+_CUT_OFF = "[[-3, 0, False, False]]"
 
 
 @pytest.mark.parametrize(
     ("path", "cancel", "printed"),
     [
-        pytest.param("/body", _CANCEL, f"[0, {_BODY_WINDOW}, True, True, '']", id="all-of-it-sent"),
+        pytest.param("/body", _CANCEL, f"[[0, {_BODY_WINDOW}, True, True]]", id="all-of-it-sent"),
         pytest.param(
-            "/body-and-tail", _CREDIT_AND_CANCEL, f"[0, {_BODY_WINDOW + 4}, True, True, 'tail']", id="the-rest-unread"
+            "/body-and-tail", _CREDIT_AND_CANCEL, f"['tail', [0, {_BODY_WINDOW + 4}, True, True]]", id="the-rest-unread"
         ),
         pytest.param("/body-and-tail", _CANCEL, _CUT_OFF, id="no-room-for-the-rest"),
         pytest.param("/body-and-open-end", _CREDIT_AND_CANCEL, _CUT_OFF, id="its-end-yet-to-come"),
@@ -772,8 +784,9 @@ def test_a_cancel_ends_a_request_whose_body_has_all_come_as_one_that_has_ended(
     # and of what the request took, by the time the renderer's cancel reaches it. The Session reads such a body to its end
     # as it hears of the cancel, so it sends what the Page has yet to get, and the end with its sizes and its time. One
     # that has more to come, or only its end, is cut off, and so is one with more left than the Page has room for, a
-    # Known Gap. The credit and the cancel go in one write, so that the library reads both at once, and the end is the
-    # same if it does not.
+    # Known Gap. Each gets one end, with nothing after it, and then leaves its place among the Page's requests. The
+    # credit and the cancel go in one write, so that the library handles both before the read that the credit allows, and
+    # what comes is the same if it does not.
     program = _FAKE_PAGE_OF_A_CANCEL_BEFORE_THE_END.format(
         python=sys.executable, window=_BODY_WINDOW, url=top.url(path), sent=top.url("/body-sent"), cancel=cancel
     )
