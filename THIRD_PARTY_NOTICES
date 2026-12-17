@@ -15525,6 +15525,8 @@ Files:
   native/fonts/layout_locale.h
   native/fonts/shape_result.cc
   native/fonts/shape_result.h
+  native/geometry/layout_unit.cc
+  native/geometry/layout_unit.h
   native/network_quality.cc
   native/network_quality.h
   native/page/dedicated_worker_messaging_proxy.cc
@@ -15553,6 +15555,7 @@ Files:
   native/style/style_color.h
   native/test/css/color_test.cc
   native/test/css/css_math_expression_test.cc
+  native/test/layout/layout_unit_test.cc
   native/test/style/css_length_conversion_test.cc
   native/url_user_info.cc
   native/url_user_info.h

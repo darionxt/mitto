@@ -146,10 +146,8 @@ bool ParseColor(Color& color,
     return true;
   }
 
-  CssParserContext::Options options;
-  options.features = features;
-  const auto context =
-      base::MakeRefCounted<CssParserContext>(std::move(options));
+  const auto context = base::MakeRefCounted<CssParserContext>(
+      CssParserContext::Options(features));
   CssTokenStream stream(string);
   const scoped_refptr<const CssValue> value =
       CssPropertyParser::ParseSingleValue(CssPropertyId::kColor, stream,
