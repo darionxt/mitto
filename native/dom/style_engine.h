@@ -152,10 +152,11 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   void UpdateInitialStyles();
   // Element::RecalcOwnStyle(), whose parent must be up to date.
   const ComputedStyle& RecalcStyle(Element& element);
-  // The style of the nearest of `ancestor` and its own ancestors that has a
-  // box, whose styles must be up to date. `style` is that of `ancestor`.
+  // The style of the nearest of `ancestor`, the parts that its ancestors have
+  // around what is in them, and those ancestors, that has a box. Their styles
+  // must be up to date. `style` is that of `ancestor`.
   const ComputedStyle& StyleWithBox(const Element* ancestor,
-                                    const ComputedStyle& style) const;
+                                    const ComputedStyle& style);
   // StyleHighlightData::Style() of the element's parent: the nearest ancestor
   // with rules for the highlight, whose own the highlight inherits.
   Element* ParentOfHighlight(const Element& element,

@@ -368,6 +368,14 @@ TEST(PseudoElementStyleTest, ChildrenOfControls) {
        u"contents }</style><details open><summary>a</summary><b "
        u"id=e>b</b></details>",
        "display: block"},
+      {u"<style>details::details-content { display: flex } p { display: "
+       u"contents }</style><details open><summary>a</summary><p><b "
+       u"id=e>b</b></p></details>",
+       "display: block"},
+      {u"<style>details { display: grid } details::details-content, p { "
+       u"display: contents }</style><details open><summary>a</summary><p><b "
+       u"id=e>b</b></p></details>",
+       "display: block"},
       {u"<style>select::picker(select) { color: lime; letter-spacing: 3px "
        u"}</style><select><option id=e>a</select>",
        "color: rgb(0, 255, 0); letter-spacing: 3px; font-weight: 400; "
