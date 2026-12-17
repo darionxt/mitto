@@ -293,6 +293,7 @@ source_set("parser") {
     "css_url_data.h",
     "css_value.cc",
     "css_value.h",
+    "css_value_clamping.h",
     "css_value_list.cc",
     "css_value_list.h",
     "css_value_pair.cc",

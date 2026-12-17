@@ -89,6 +89,7 @@
 #include "mitto/fonts/font.h"
 #include "mitto/fonts/font_cache.h"
 #include "mitto/style/calculation_expression_node.h"
+#include "mitto/style/length_functions.h"
 
 namespace mitto {
 
@@ -102,7 +103,8 @@ float SpacingInPixels(const Length& spacing, float computed_size) {
     return spacing.Percent() / 100 * computed_size;
   }
   if (spacing.IsCalculated()) {
-    return spacing.NonNanCalculatedValue(computed_size, {});
+    return spacing.NonNanCalculatedValue(TruncateToLayoutUnit(computed_size),
+                                         {});
   }
   NOTREACHED();
 }

@@ -25,6 +25,7 @@
 #include "base/numerics/safe_conversions.h"
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
+#include "mitto/css/css_value_clamping.h"
 
 namespace mitto {
 
@@ -39,17 +40,6 @@ using EvalFunc = bool (*)(const MediaQueryExpValue&,
 constexpr double kLayoutUnitEpsilon = 1.0 / 64;
 // Upstream: third_party/blink/renderer/core/css/css_resolution_units.h
 constexpr float kCssPixelsPerInch = 96;
-
-// ClampTo<float>(): held to the floats, with NaN left as it is.
-float ClampToFloat(double value) {
-  if (value >= std::numeric_limits<float>::max()) {
-    return std::numeric_limits<float>::max();
-  }
-  if (value <= std::numeric_limits<float>::lowest()) {
-    return std::numeric_limits<float>::lowest();
-  }
-  return static_cast<float>(value);
-}
 
 // ClampTo<int>(): saturated, and 0 for NaN.
 int ClampToInt(double value) {

@@ -120,28 +120,28 @@ void ComputedStyleBuilder::SetHasAutoColumnHeight() {
 }
 
 void ComputedStyleBuilder::SetMarginTop(Length margin) {
-  if (!margin.IsZero()) {
+  if (!margin.IsZero() || margin.IsAuto()) {
     SetMayHaveMargin();
   }
   SetMarginTopInternal(std::move(margin));
 }
 
 void ComputedStyleBuilder::SetMarginRight(Length margin) {
-  if (!margin.IsZero()) {
+  if (!margin.IsZero() || margin.IsAuto()) {
     SetMayHaveMargin();
   }
   SetMarginRightInternal(std::move(margin));
 }
 
 void ComputedStyleBuilder::SetMarginBottom(Length margin) {
-  if (!margin.IsZero()) {
+  if (!margin.IsZero() || margin.IsAuto()) {
     SetMayHaveMargin();
   }
   SetMarginBottomInternal(std::move(margin));
 }
 
 void ComputedStyleBuilder::SetMarginLeft(Length margin) {
-  if (!margin.IsZero()) {
+  if (!margin.IsZero() || margin.IsAuto()) {
     SetMayHaveMargin();
   }
   SetMarginLeftInternal(std::move(margin));
