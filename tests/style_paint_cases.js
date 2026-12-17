@@ -22,7 +22,8 @@
       'left', 'center 2em', 'right 10px bottom 1em', '10% 20px, top right', 'calc(1em + 10%) 0', 'bottom',
       'min(12.5%, 25%) calc(10% + 5%)', 'right min(1%, 2%) bottom 3px',
     ],
-    'background-position-x': ['right', 'right 2em', '10px, 20%, left'],
+    'background-position-x': ['right', 'right 2em', '10px, 20%, left', 'min(12.5%, 25%)', 'right min(1%, 2%)'],
+    'background-position-y': ['max(-12.5%, 25%)', 'calc(10% + min(1%, 2%))'],
     'background-size': ['cover', 'contain, auto', '2em', '10% auto', 'auto 2em, 3px 4px'],
     'background-repeat': ['repeat-x', 'repeat-y', 'no-repeat', 'space round', 'round, repeat no-repeat'],
     'background-attachment': ['fixed', 'local, scroll'],
@@ -32,6 +33,7 @@
     background: [
       'none', 'red', 'url(https://a.test/a.png) no-repeat center / cover, lime', 'border-box content-box blue',
       'fixed linear-gradient(red, blue) 10px 1em / 2em auto padding-box', 'text red', 'border-box red',
+      'min(12.5%, 25%) 0 red', 'right min(12.5%, 25%) top 1px red',
     ],
     'border-image-source': ['linear-gradient(red, blue)', 'url(https://a.test/a.png)'],
     'border-image-slice': ['10', '10% 20', '1 2 3 fill', 'fill 1 2 3 4'],
@@ -77,7 +79,10 @@
       'perspective(none)', 'matrix3d(1,0,0,0,0,1,0,0,0,0,1,0,1,2,3,1)', 'scale(0)', 'rotate(1turn) scale3d(1, 2, 3)',
     ],
     translate: ['none', '1em', '1em 10%', '0 0 2em', '10px 0', '1px 2px 0'],
-    rotate: ['none', '90deg', 'x 1turn', '1 2 3 10deg', '0 0 1 5rad', 'y 0deg'],
+    rotate: [
+      'none', '90deg', 'x 1turn', '1 2 3 10deg', '0 0 1 5rad', 'y 0deg', '0 0 calc(2) 45deg', 'calc(3) 0 0 45deg',
+      '0 calc(-2) 0 45deg', 'calc(0) 0 0 45deg',
+    ],
     scale: ['none', '2', '2 3', '1 1 4', '50%', '2 2 1'],
     'transform-origin': ['1px 2em', '3px 4px 1em'],
     'transform-box': ['content-box', 'fill-box', 'view-box'],
@@ -217,10 +222,61 @@
     element.style.cssText = `${property}: url("#a" cross-origin(anonymous))`;
     return `${property}: ${getComputedStyle(element).getPropertyValue(property)}`;
   });
-  record['layers that repeat a position'] = ['none, none', 'none, none, none'].map(images => styleOf(
+  record['layers that repeat a position'] = [
+    'none, none', 'none, none, none', 'none, none, none, none, none',
+  ].map(images => styleOf(
       `<p id=e style="background-image: ${images}; background-position: right 10px bottom 20px, 1px 2px;
           mask-image: ${images}; mask-position: right 10px bottom 20px">`,
       ['background', 'background-position', 'background-position-x', 'mask', 'mask-position']));
+  record['layers that repeat one of the positions'] = [
+    'background-position-x: right 10px; background-position-y: 1px, bottom 3px',
+    'background-position-x: right 10px, left 2px',
+  ].map(positions => styleOf(
+      `<p id=e style="background-image: none, none, none, none; ${positions}">`,
+      ['background-position', 'background-position-x', 'background-position-y']));
+  record['filters of the root'] = ['backdrop-filter', 'filter'].flatMap(
+      property => [document.documentElement, document.body].map(element => {
+        element.style.setProperty(property, 'blur(4px)');
+        const value = getComputedStyle(element).getPropertyValue(property);
+        element.removeAttribute('style');
+        return value;
+      }));
+  // Where an element goes to another document, only the images that are values of their own or items of a list get
+  // its base.
+  const base = document.head.appendChild(document.createElement('base'));
+  base.href = 'https://b.test/b/';
+  const other = document.implementation.createHTMLDocument('');
+  other.head.appendChild(other.createElement('base')).href = 'https://a.test/a/';
+  const IMAGES = `background-image: url(i.png), image-set(url(s.png) 1x); list-style-image: url(l.png);
+      cursor: url(c.png), auto; filter: url(f.svg#a); mask-image: linear-gradient(red, blue), url(m.png);
+      content: url(n.png) / 'a'; clip-path: url(k.svg#a); border-image-source: url(#b); --u: url(v.png);
+      marker-start: url(r.svg#a)`;
+  const imagesOf = element => {
+    host.replaceChildren(element);
+    const style = getComputedStyle(element);
+    return [
+      'background-image', 'list-style-image', 'cursor', 'filter', 'mask-image', 'content', 'clip-path',
+      'border-image-source', '--u', 'marker-start',
+    ].map(property => `${property}: ${style.getPropertyValue(property)}`);
+  };
+  const elementOf = (from, style) => {
+    const element = from.body.appendChild(from.createElement('p'));
+    style(element);
+    return element;
+  };
+  const written = elementOf(other, element => { element.style.cssText = IMAGES; });
+  record['images of an adopted element'] = imagesOf(written);
+  const parsed = elementOf(other, element => element.setAttribute('style', IMAGES));
+  const copy = other.body.appendChild(parsed.cloneNode());
+  record['images of an adopted element with an attribute'] = imagesOf(parsed);
+  base.href = 'https://a.test/a/';
+  record['images of a copy that shares its declarations'] = imagesOf(copy);
+  base.href = 'https://c.test/c/';
+  record['images of an element that stays'] = imagesOf(copy);
+  other.body.append(copy);
+  // Chrome may still have a style for its declarations, with the old URLs of what refers to an element.
+  record['images of an element that comes back'] = imagesOf(copy).slice(0, 2);
+  base.remove();
 
   // Only a pseudo-element with a box has a matrix, and only some elements have a place for such a box.
   sheet.textContent += `
@@ -251,6 +307,29 @@
     host.innerHTML = html;
     const style = getComputedStyle(document.getElementById('e'), '::before');
     return `${html} => ${style.transform} / ${style.minWidth}`;
+  });
+  sheet.textContent += `
+    .p::picker-icon { transform: scale(2); display: block }
+    option::checkmark { content: ""; transform: scale(2); display: block }`;
+  record['boxes of the pseudo-elements of selects'] = [
+    '<select class="b p" id=e>', '<select class="b p" id=e multiple>', '<select id=e><option id=o>a',
+    '<select id=e size=2><option id=o>a', '<p class="b p" id=e>',
+  ].flatMap(html => ['', 'appearance: base-select', 'appearance: none'].map(css => {
+    host.innerHTML = html;
+    const element = document.getElementById('e');
+    element.style.cssText = css;
+    const values = ['::before', '::picker-icon'].map(pseudo => getComputedStyle(element, pseudo).transform);
+    const option = document.getElementById('o');
+    return `${html} ${css} => ${values}${option ? ` / ${getComputedStyle(option, '::checkmark').transform}` : ''}`;
+  }));
+  record['boxes of ::backdrop without other boxes in the element'] = [
+    'canvas', 'img', 'input', 'select', 'textarea',
+  ].filter(tag => {
+    const element = document.createElement(tag);
+    element.popover = 'manual';
+    const isClosed = !hasMatrix(element, '::backdrop');
+    element.showPopover();
+    return isClosed && getComputedStyle(element, '::backdrop').transform !== 'none';
   });
   const dialog = document.createElement('dialog');
   record['boxes of ::backdrop'] = [hasMatrix(dialog, '::backdrop')];

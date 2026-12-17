@@ -22,11 +22,16 @@
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
+// Copyright 2017 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // What the value of a property is in a computed style. Each function takes the
 // values that its properties parse to, and no keyword that every property has.
 //
 // Upstream: third_party/blink/renderer/core/css/resolver/style_builder_converter.h
 // Upstream: third_party/blink/renderer/core/css/resolver/style_builder_converter.cc
+// Upstream: third_party/blink/renderer/core/css/properties/computed_style_utils.cc
 
 #ifndef MITTO_STYLE_STYLE_BUILDER_CONVERTER_H_
 #define MITTO_STYLE_STYLE_BUILDER_CONVERTER_H_

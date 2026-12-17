@@ -100,3 +100,36 @@ def test_a_value_that_is_not_chromes_is_a_known_gap(
     )
     assert result == value
     assert ("Window.prototype.getComputedStyle" in known_gaps) == is_gap
+
+
+@pytest.mark.parametrize(
+    ("markup", "pseudo_element", "is_gap"),
+    [
+        ("<style>p::before { content: 'a' }</style><p></p>", "::before", True),
+        ("<p></p>", "::before", False),
+        # Nothing shows what an image's rules put before or after it.
+        ("<style>img::before { content: 'a' }</style><img>", "::before", False),
+        ("<li></li>", "::marker", True),
+        ("<style>dialog::backdrop { opacity: .5 }</style><dialog></dialog>", "::backdrop", True),
+        ("<input placeholder=a>", "::placeholder", True),
+        ("<input placeholder=a style='display: none'>", "::placeholder", False),
+        ("<input type=file>", "::file-selector-button", True),
+        # There is none in Chrome either, which the Runtime cannot tell yet.
+        ("<p></p>", "::scroll-marker", True),
+    ],
+)
+def test_what_chrome_reads_off_a_pseudo_elements_box_is_a_known_gap(
+    markup: str, pseudo_element: str, is_gap: bool
+) -> None:
+    arguments = ", ".join(json.dumps(argument) for argument in (markup, pseudo_element))
+    _, known_gaps = _evaluate(
+        f"""((markup, pseudoElement) => {{
+          document.body.innerHTML = markup;
+          const element = document.body.lastElementChild;
+          if (element.showModal) {{
+            element.showModal();
+          }}
+          return getComputedStyle(element, pseudoElement).width;
+        }})({arguments})"""
+    )
+    assert ("Window.prototype.getComputedStyle" in known_gaps) == is_gap

@@ -57,11 +57,13 @@
 #include "mitto/css/css_value_id.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/frame.h"
 #include "mitto/dom/html_frame_owner_element.h"
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/layout_theme.h"
 #include "mitto/dom/pseudo_class_state.h"
 #include "mitto/dom/user_agent_part.h"
+#include "mitto/dom/window.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
 #include "mitto/style/length.h"
@@ -559,6 +561,12 @@ void AdjustForBaseAppearance(const StyleResolverState::ElementContext& element,
   }
 }
 
+bool IsInMainFrame(const Document& document) {
+  Window* const window = document.DefaultView();
+  const Frame* const frame = window ? window->GetFrame() : nullptr;
+  return frame && !frame->Parent();
+}
+
 StyleIntrinsicLength WithAuto(const StyleIntrinsicLength& length) {
   return StyleIntrinsicLength(/*has_auto=*/true, length.GetLength());
 }
@@ -679,6 +687,11 @@ void AdjustComputedStyle(const Element& element,
       builder.SetContain(
           builder.Contain() | kContainsLayout |
           (builder.HasOutOfFlowPosition() ? kContainsNone : kContainsSize));
+    }
+
+    // Nothing is behind the root element of a page.
+    if (state.is_root_element() && IsInMainFrame(element.GetDocument())) {
+      builder.SetBackdropFilter({});
     }
   }
 
