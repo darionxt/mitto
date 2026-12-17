@@ -33,6 +33,8 @@
 
 #include <algorithm>
 #include <functional>
+#include <limits>
+#include <ranges>
 #include <string>
 #include <string_view>
 #include <tuple>
@@ -42,23 +44,35 @@
 #include "base/strings/string_split.h"
 #include "base/strings/string_util.h"
 #include "mitto/css/css_property_id.h"
+#include "mitto/dom/container_query_evaluator.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/pseudo_class_state.h"
+#include "mitto/dom/style_scope_activations.h"
 
 namespace mitto {
+
+namespace {
+
+// Of a rule in no @scope, and the most that counts.
+constexpr int kNoProximity = std::numeric_limits<uint16_t>::max();
+
+}  // namespace
 
 struct ElementRuleCollector::MatchedRule {
   // What comes later wins.
   auto Order() const {
-    return std::tuple(layer_order, specificity, sheet_index, position);
+    return std::tuple(layer_order, specificity, -proximity, sheet_index,
+                      position);
   }
 
   scoped_refptr<const CssPropertyValueSet> properties;
   uint16_t layer_order;
   uint32_t specificity;
+  // How far the root of the rule's @scope is, or kNoProximity.
+  int proximity;
   size_t sheet_index;
   uint32_t position;
   ValidPropertyFilter property_filter;
@@ -68,25 +82,66 @@ class ElementRuleCollector::Matcher {
   STACK_ALLOCATED();
 
  public:
-  Matcher(const MatchRequest& request, const PartNames* part_names)
-      : checker(SelectorChecker::ForStyle(request.tree_root, part_names)),
-        layers(request.layers),
-        is_user_agent(!request.tree_root) {}
+  Matcher(const MatchRequest& request,
+          const PartNames* part_names,
+          const StyleTarget& target)
+      : request_(request),
+        target_(target),
+        checker_(SelectorChecker::ForStyle(request.tree_root, part_names)),
+        activations_(checker_, request.tree_root, target) {}
 
-  const SelectorChecker checker;
-  const CascadeLayerMap* const layers;
-  const bool is_user_agent;
+  bool is_user_agent() const { return !request_.tree_root; }
+  uint16_t LayerOrder(const RuleData& rule) const {
+    return request_.layers ? request_.layers->LayerOrder(rule.Layer())
+                           : CascadeLayerMap::kImplicitOuterLayerOrder;
+  }
+
+  // Whether the rule applies to the target, or to a pseudo-element of it, which
+  // `match` says, and how far the root of its scope is.
+  bool Matches(const RuleData& rule,
+               size_t sheet_index,
+               SelectorChecker::StyleMatch& match,
+               int& proximity) {
+    proximity = kNoProximity;
+    if (!rule.Scope()) {
+      return checker_.MatchesForStyle(rule.Selector(), target_, match);
+    }
+    // MatchForScopeActivation(): the nearest root that it matches with counts.
+    const Element* const implicit_root =
+        request_.implicit_scope_roots.empty()
+            ? nullptr
+            : request_.implicit_scope_roots[sheet_index].Get();
+    for (const StyleScopeActivation& activation :
+         std::views::reverse(activations_.Of(*rule.Scope(), implicit_root))) {
+      if (checker_.WithScope(activation.root)
+              .MatchesForStyle(rule.Selector(), target_, match)) {
+        proximity = std::min(activation.proximity, kNoProximity);
+        return true;
+      }
+    }
+    return false;
+  }
+
+ private:
+  const MatchRequest& request_;
+  const StyleTarget& target_;
+  const SelectorChecker checker_;
+  StyleScopeActivations activations_;
 };
 
 ElementRuleCollector::ElementRuleCollector(const StyleTarget& target,
                                            StartingStyle starting_style,
-                                           MatchResult& result)
-    : target_(target), starting_style_(starting_style), result_(result) {}
+                                           MatchResult& result,
+                                           ContainerQueryEvaluator* containers)
+    : target_(target),
+      starting_style_(starting_style),
+      result_(result),
+      containers_(containers) {}
 ElementRuleCollector::~ElementRuleCollector() = default;
 
 void ElementRuleCollector::CollectMatchingRules(const MatchRequest& request,
                                                 const PartNames* part_names) {
-  const Matcher matcher(request, part_names);
+  Matcher matcher(request, part_names, target_);
   // `get` gives the rules of a set that may match.
   const auto collect = [&](auto get) {
     for (size_t i = 0; i < request.rule_sets.size(); ++i) {
@@ -181,7 +236,7 @@ void ElementRuleCollector::CollectMatchingRules(const MatchRequest& request,
 
 void ElementRuleCollector::CollectMatchingShadowHostRules(
     const MatchRequest& request) {
-  const Matcher matcher(request, nullptr);
+  Matcher matcher(request, nullptr, target_);
   for (size_t i = 0; i < request.rule_sets.size(); ++i) {
     const RuleSet& rule_set = *request.rule_sets[i];
     CollectMatchingRulesForList(rule_set.ShadowHostRules(), i, matcher);
@@ -193,7 +248,7 @@ void ElementRuleCollector::CollectMatchingShadowHostRules(
 
 void ElementRuleCollector::CollectMatchingSlottedRules(
     const MatchRequest& request) {
-  const Matcher matcher(request, nullptr);
+  Matcher matcher(request, nullptr, target_);
   for (size_t i = 0; i < request.rule_sets.size(); ++i) {
     CollectMatchingRulesForList(
         request.rule_sets[i]->SlottedPseudoElementRules(), i, matcher);
@@ -203,7 +258,7 @@ void ElementRuleCollector::CollectMatchingSlottedRules(
 void ElementRuleCollector::CollectMatchingPartPseudoRules(
     const MatchRequest& request,
     const PartNames& part_names) {
-  const Matcher matcher(request, &part_names);
+  Matcher matcher(request, &part_names, target_);
   for (size_t i = 0; i < request.rule_sets.size(); ++i) {
     CollectMatchingRulesForList(request.rule_sets[i]->PartPseudoRules(), i,
                                 matcher);
@@ -213,14 +268,15 @@ void ElementRuleCollector::CollectMatchingPartPseudoRules(
 void ElementRuleCollector::CollectMatchingRulesForList(
     base::span<const RuleData> rules,
     size_t sheet_index,
-    const Matcher& matcher) {
+    Matcher& matcher) {
   for (const RuleData& rule : rules) {
     if (rule.IsStartingStyle() && starting_style_ == StartingStyle::kIgnored) {
       continue;
     }
     SelectorChecker::StyleMatch match;
-    if (matcher.checker.MatchesForStyle(rule.Selector(), target_, match)) {
-      DidMatchRule(rule, sheet_index, matcher, match);
+    int proximity;
+    if (matcher.Matches(rule, sheet_index, match, proximity)) {
+      DidMatchRule(rule, sheet_index, matcher, match, proximity);
     }
   }
 }
@@ -229,18 +285,24 @@ void ElementRuleCollector::DidMatchRule(
     const RuleData& rule,
     size_t sheet_index,
     const Matcher& matcher,
-    const SelectorChecker::StyleMatch& match) {
+    const SelectorChecker::StyleMatch& match,
+    int proximity) {
+  // Whether a rule for a pseudo-element applies is found with that one's style,
+  // since its container can be the target, which has no style yet.
+  if (rule.Container() && match.dynamic_pseudo == kPseudoIdNone &&
+      !(containers_ && containers_->Matches(*rule.Container()))) {
+    return;
+  }
   const CssPropertyValueSet& properties = rule.Rule().Properties();
   if (match.dynamic_pseudo == kPseudoIdNone) {
     matched_rules_.push_back(
         {.properties = &properties,
-         .layer_order = matcher.layers
-                            ? matcher.layers->LayerOrder(rule.Layer())
-                            : CascadeLayerMap::kImplicitOuterLayerOrder,
+         .layer_order = matcher.LayerOrder(rule),
          .specificity = rule.Specificity(),
+         .proximity = proximity,
          .sheet_index = sheet_index,
          .position = rule.Position(),
-         .property_filter = matcher.is_user_agent
+         .property_filter = matcher.is_user_agent()
                                 ? ValidPropertyFilter::kNoFilter
                                 : rule.PropertyFilter()});
     return;

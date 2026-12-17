@@ -442,20 +442,26 @@ bool MatchesOnlyIfAskedFor(PseudoId pseudo_id) {
 }  // namespace
 
 SelectorChecker::SelectorChecker(const Node* scope)
-    : SelectorChecker(Mode::kQuery, scope, nullptr) {}
+    : SelectorChecker(Mode::kQuery, scope, scope, nullptr) {}
 
 SelectorChecker::SelectorChecker(Mode mode,
+                                 const Node* tree_root,
                                  const Node* scope,
                                  const PartNames* part_names)
     : mode_(mode),
+      tree_root_(tree_root),
       scope_(scope),
-      shadow_host_(scope ? scope->OwnerShadowHost() : nullptr),
+      shadow_host_(tree_root ? tree_root->OwnerShadowHost() : nullptr),
       part_names_(part_names) {}
 
 // static
 SelectorChecker SelectorChecker::ForStyle(const Node* tree_root,
                                           const PartNames* part_names) {
-  return SelectorChecker(Mode::kStyle, tree_root, part_names);
+  return SelectorChecker(Mode::kStyle, tree_root, tree_root, part_names);
+}
+
+SelectorChecker SelectorChecker::WithScope(const Node* scope) const {
+  return SelectorChecker(mode_, tree_root_, scope, part_names_);
 }
 
 const Element* SelectorChecker::ParentForMatching(
@@ -629,7 +635,8 @@ SelectorChecker::MatchStatus SelectorChecker::MatchForImplicitCombinator(
           [](const CssSimpleSelector& simple) {
             return simple.ImplicitCombinator() != CssImplicitCombinator::kNone;
           });
-      if (scope_ && !reaches_other_tree && root_of(*next.element) != scope_) {
+      if (tree_root_ && !reaches_other_tree &&
+          root_of(*next.element) != tree_root_) {
         return MatchStatus::kFailsCompletely;
       }
       return MatchSelector(next);
@@ -645,7 +652,7 @@ SelectorChecker::MatchStatus SelectorChecker::MatchForImplicitCombinator(
       }
       // FindSlotElementInScope().
       const HTMLSlotElement* slot = slot_assignment::FindSlot(*context.element);
-      while (slot && scope_ && root_of(*slot) != scope_) {
+      while (slot && tree_root_ && root_of(*slot) != tree_root_) {
         slot = slot_assignment::FindSlot(*slot);
       }
       if (!slot) {
@@ -660,7 +667,7 @@ SelectorChecker::MatchStatus SelectorChecker::MatchForImplicitCombinator(
       const base::span<const CssSimpleSelector> before =
           base::span(context.complex->compounds[context.index].simples)
               .first(context.end);
-      const Node* root = scope_;
+      const Node* root = tree_root_;
       if (root && shadow_host_ && !before.empty() &&
           before.front().IsDeeplyHostPseudoClass() &&
           root_of(*context.element) == root) {
@@ -898,7 +905,7 @@ bool SelectorChecker::CheckPseudoElement(const CssSimpleSelector& selector,
                                  });
     case Pseudo::kSlotted:
       // Its argument is about the element in no tree's context.
-      return SelectorChecker(mode_, nullptr, nullptr)
+      return SelectorChecker(mode_, nullptr, nullptr, nullptr)
           .MatchesList(*selector.selector_list, *context.element);
     default: {
       // ::cue is for the text of a video's tracks, which a Page does not show.
@@ -925,7 +932,7 @@ bool SelectorChecker::CheckPseudoHost(const CssSimpleSelector& selector,
   const Node* const scope =
       containing_root ? static_cast<const Node*>(containing_root)
                       : static_cast<const Node*>(&element.GetDocument());
-  return SelectorChecker(mode_, scope, nullptr)
+  return SelectorChecker(mode_, scope, scope, nullptr)
       .MatchesList(*selector.selector_list, element);
 }
 
@@ -936,7 +943,7 @@ bool SelectorChecker::CheckPseudoHostContext(const CssSimpleSelector& selector,
   if (!shadow_host_ || &element != shadow_host_ || !selector.selector_list) {
     return false;
   }
-  const SelectorChecker checker(mode_, nullptr, nullptr);
+  const SelectorChecker checker(mode_, nullptr, nullptr, nullptr);
   for (const Element* ancestor = &element; ancestor;
        ancestor = ancestor->FlatTreeParentElement()) {
     if (checker.MatchesList(*selector.selector_list, *ancestor)) {

@@ -229,10 +229,10 @@ TEST(ElementRuleCollectorTest, TreesOfShadowHosts) {
     collector.SortAndTransferMatchedRules(CascadeOrigin::kAuthor);
     EXPECT_EQ(Declarations(result), "--r: 1; | --r: 5;");
     ASSERT_EQ(result.GetMatchedProperties().size(), 2u);
-    EXPECT_EQ(&result.TreeRootFromTreeOrder(
+    EXPECT_EQ(result.TreeRootFromTreeOrder(
                   result.GetMatchedProperties()[0].tree_order),
               &shadow_root);
-    EXPECT_EQ(&result.TreeRootFromTreeOrder(
+    EXPECT_EQ(result.TreeRootFromTreeOrder(
                   result.GetMatchedProperties()[1].tree_order),
               &*document);
   }

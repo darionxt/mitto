@@ -30,6 +30,7 @@
 
 #include "base/memory/scoped_refptr.h"
 #include "base/memory/stack_allocated.h"
+#include "mitto/css/media_query.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
 
@@ -74,6 +75,13 @@ scoped_refptr<const ComputedStyle> ResolvePseudoElementStyle(
     std::u16string_view argument,
     const StyleParents& parents,
     StyleEngine& engine);
+
+// What a style() in @container comes to for `container`, whose style is up to
+// date.
+KleeneValue EvaluateContainerStyleFeature(Element& container,
+                                          const StyleParents& parents,
+                                          const MediaQueryExp& feature,
+                                          StyleEngine& engine);
 
 // Whether a rule gives a declaration to that pseudo-element.
 bool HasRulesForPseudoElement(Element& element,

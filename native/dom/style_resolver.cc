@@ -106,6 +106,7 @@
 #include "mitto/css/css_value.h"
 #include "mitto/css/css_value_id.h"
 #include "mitto/css/css_wide_keyword_value.h"
+#include "mitto/dom/container_query_evaluator.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/element_rule_collector.h"
@@ -151,8 +152,12 @@ class ElementContext final : public StyleResolverState::ElementContext {
  public:
   ElementContext(Element& element,
                  const UserAgentPart* part,
+                 PseudoId pseudo_id,
                  StyleEngine& engine)
-      : element_(element), part_(part), engine_(engine) {}
+      : element_(element),
+        part_(part),
+        pseudo_id_(pseudo_id),
+        engine_(engine) {}
 
   // No box says how large a container is yet.
   std::optional<double> ContainerWidth() const override { return std::nullopt; }
@@ -197,9 +202,30 @@ class ElementContext final : public StyleResolverState::ElementContext {
     return part_ && part_->id == kPseudoIdFileSelectorButton;
   }
 
+  const Node* Document() const override { return &engine_.GetDocument(); }
+  const std::u16string* FindAttribute(std::u16string_view name) const override {
+    const std::u16string lowered =
+        element_.AttributeNameForLookup(std::u16string(name));
+    element_.SynchronizeAttribute(lowered);
+    return element_.FindAttribute(lowered);
+  }
+  FunctionMatch FindFunction(std::u16string_view name,
+                             const Node* tree) const override {
+    return engine_.FindFunction(name, tree);
+  }
+  bool MatchesMediaQueries(const MediaQuerySet& queries) const override {
+    return engine_.GetMediaQueryEvaluator().Eval(queries);
+  }
+  bool MatchesContainerQueries(
+      const ContainerQuerySet& queries) const override {
+    return ContainerQueryEvaluator(element_, part_, pseudo_id_, engine_)
+        .Matches(queries);
+  }
+
  private:
   Element& element_;
   const UserAgentPart* const part_;
+  const PseudoId pseudo_id_;
   StyleEngine& engine_;
 };
 
@@ -367,10 +393,12 @@ class RuleMatcher {
                                        : base::span_from_ref(pseudo_id_),
                 .pseudo_argument = pseudo_argument},
         result_(result),
+        containers_(element, part, pseudo_id, engine),
         // Rules in @starting-style only say what a transition starts from.
         collector_(target_,
                    ElementRuleCollector::StartingStyle::kIgnored,
-                   result) {}
+                   result,
+                   &containers_) {}
 
   // StyleResolver::MatchAllRules().
   void MatchAllRules() {
@@ -555,6 +583,7 @@ class RuleMatcher {
   const PseudoId pseudo_id_;
   const StyleTarget target_;
   MatchResult& result_;
+  ContainerQueryEvaluator containers_;
   ElementRuleCollector collector_;
 };
 
@@ -654,7 +683,7 @@ scoped_refptr<const ComputedStyle> ResolveStyle(Element& element,
               match_result)
       .MatchAllRules();
 
-  const ElementContext context(element, part, engine);
+  const ElementContext context(element, part, kPseudoIdNone, engine);
   StyleResolverState state(
       StateOptions(element, part, context, kPseudoIdNone, parents, engine));
   ComputedStyleBuilder& builder = state.builder();
@@ -690,7 +719,7 @@ scoped_refptr<const ComputedStyle> ResolvePseudoElementStyle(
               match_result)
       .MatchAllRules();
 
-  const ElementContext context(element, /*part=*/nullptr, engine);
+  const ElementContext context(element, /*part=*/nullptr, pseudo_id, engine);
   StyleResolverState state(StateOptions(element, /*part=*/nullptr, context,
                                         pseudo_id, parents, engine));
   ComputedStyleBuilder& builder = state.builder();
@@ -709,6 +738,23 @@ scoped_refptr<const ComputedStyle> ResolvePseudoElementStyle(
   }
   builder.SetIsEnsuredInDisplayNone();
   return builder.BuildStyle();
+}
+
+KleeneValue EvaluateContainerStyleFeature(Element& container,
+                                          const StyleParents& parents,
+                                          const MediaQueryExp& feature,
+                                          StyleEngine& engine) {
+  const ElementContext context(container, /*part=*/nullptr, kPseudoIdNone,
+                               engine);
+  StyleResolverState::Options options = StateOptions(
+      container, /*part=*/nullptr, context, kPseudoIdNone, parents, engine);
+  options.base_style = container.ComputedStyleOf(engine.Version());
+  StyleResolverState state(options);
+  return StyleCascade::EvaluateContainerStyleFeature(
+      feature, &container.TreeRoot(),
+      *engine.GetDocument().MakeCssParserContext(
+          CssParserMode::kHtmlStandardMode),
+      state);
 }
 
 bool HasRulesForPseudoElement(Element& element,

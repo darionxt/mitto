@@ -3,10 +3,8 @@
 // found in the LICENSE file of Chromium's source tree.
 //
 // Parses values that stay text until style is computed: custom properties, and
-// any value with var(), env(), attr() or a call of an author's function in it.
-//
-// Known Gap: a value with if() does not parse, as nothing here parses its
-// conditions yet.
+// any value with var(), env(), attr(), if() or a call of an author's function
+// in it.
 //
 // Upstream: third_party/blink/renderer/core/css/parser/css_variable_parser.h
 // Upstream: third_party/blink/renderer/core/css/parser/css_variable_parser.cc
@@ -14,7 +12,11 @@
 #ifndef MITTO_CSS_CSS_VARIABLE_PARSER_H_
 #define MITTO_CSS_CSS_VARIABLE_PARSER_H_
 
+#include <stddef.h>
+
+#include <string>
 #include <string_view>
+#include <vector>
 
 #include "base/memory/scoped_refptr.h"
 #include "mitto/css/css_parser_context.h"
@@ -57,11 +59,23 @@ class CssVariableParser {
       std::u16string_view text,
       bool is_animation_tainted,
       const CssParserContext& context);
+  // A custom property's value with any `!important` and what follows it left
+  // out, or a CSS-wide keyword, as style(--a: inherit !important) takes it.
+  static scoped_refptr<const CssValue> ParseDeclarationIncludingCssWide(
+      CssTokenStream& stream,
+      const CssParserContext& context);
   // The value of a custom property registered with the syntax "*".
   static scoped_refptr<const CssUnparsedDeclarationValue>
   ParseUniversalSyntaxValue(std::u16string_view text,
                             const CssParserContext& context,
                             bool is_animation_tainted);
+
+  // The texts of the arguments of a --name() that parsed, as many as the
+  // function takes at most, without the {} around one.
+  // https://drafts.csswg.org/css-values-5/#component-function-commas
+  static std::vector<std::u16string> ConsumeFunctionArguments(
+      CssTokenStream& stream,
+      size_t max_count);
 
   // Whether the name or ident is a custom property's, such as "--a".
   static bool IsValidVariableName(const CssToken& token);

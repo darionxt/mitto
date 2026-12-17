@@ -12,6 +12,7 @@
 
 #include "base/check.h"
 #include "mitto/css/css_attr_type.h"
+#include "mitto/css/css_if_parser.h"
 #include "mitto/css/css_parser_idioms.h"
 #include "mitto/css/css_parsing_utils.h"
 #include "mitto/css/css_property_parser.h"
@@ -120,6 +121,36 @@ bool ConsumeAttributeReference(CssTokenStream& stream,
   return ConsumeCommaAndFallback(stream, features, context);
 }
 
+// if( [ <if-condition> : <declaration-value>? ; ]+ ), where the last semicolon
+// may be left out: https://drafts.csswg.org/css-values-5/#if-notation
+bool ConsumeIf(CssTokenStream& stream,
+               Features& features,
+               const CssParserContext& context) {
+  CssTokenStream::BlockGuard guard(stream);
+  stream.ConsumeWhitespace();
+  while (ConsumeIfCondition(stream, context)) {
+    if (stream.Peek().type != CssTokenType::kColon) {
+      return false;
+    }
+    stream.ConsumeIncludingWhitespace();
+    if (!ConsumeUnparsedValue(stream, /*restricted_value=*/false,
+                              CssTokenType::kEndOfFile, features, context)) {
+      return false;
+    }
+    if (stream.AtEnd()) {
+      return true;
+    }
+    if (stream.Peek().type != CssTokenType::kSemicolon) {
+      return false;
+    }
+    stream.ConsumeIncludingWhitespace();
+    if (stream.AtEnd()) {
+      return true;
+    }
+  }
+  return false;
+}
+
 // -internal-auto-base( <declaration-value> , <declaration-value> ), which the
 // user agent style sheets use for a control with and without its own look.
 bool ConsumeInternalAutoBase(CssTokenStream& stream,
@@ -215,10 +246,8 @@ std::optional<bool> ConsumeSubstitutionFunction(
         return std::nullopt;
       }
       return ConsumeInternalAutoBase(stream, features, context);
-    case CssValueId::kIf: {
-      CssTokenStream::BlockGuard guard(stream);
-      return false;
-    }
+    case CssValueId::kIf:
+      return ConsumeIf(stream, features, context);
     default:
       return std::nullopt;
   }
@@ -314,6 +343,16 @@ bool ConsumeUnparsedValue(CssTokenStream& stream,
   return !error;
 }
 
+// The text up to a token of one of `types` outside any block, or to the end of
+// the block that the stream is in.
+template <CssTokenType... types>
+std::u16string_view ConsumeTextUntil(CssTokenStream& stream) {
+  stream.EnsureLookAhead();
+  const size_t start = stream.LookAheadOffset();
+  stream.SkipUntilPeekedTypeIs<types...>();
+  return stream.StringRangeAt(start, stream.LookAheadOffset() - start);
+}
+
 }  // namespace
 
 // static
@@ -358,6 +397,28 @@ CssVariableParser::ConsumeUnparsedDeclaration(CssTokenStream& stream,
 }
 
 // static
+scoped_refptr<const CssValue>
+CssVariableParser::ParseDeclarationIncludingCssWide(
+    CssTokenStream& stream,
+    const CssParserContext& context) {
+  stream.EnsureLookAhead();
+  bool important = false;
+  if (scoped_refptr<const CssValue> css_wide =
+          CssPropertyParser::ConsumeCssWideKeyword(
+              stream, context, /*allow_important_annotation=*/true,
+              important)) {
+    return css_wide;
+  }
+  scoped_refptr<const CssVariableData> data = ConsumeUnparsedDeclaration(
+      stream, {.allow_important_annotation = true}, important, context);
+  if (!data) {
+    return nullptr;
+  }
+  return base::MakeRefCounted<CssUnparsedDeclarationValue>(std::move(data),
+                                                           &context);
+}
+
+// static
 scoped_refptr<const CssUnparsedDeclarationValue>
 CssVariableParser::ParseDeclarationValue(std::u16string_view text,
                                          bool is_animation_tainted,
@@ -387,6 +448,31 @@ CssVariableParser::ParseUniversalSyntaxValue(std::u16string_view text,
     return nullptr;
   }
   return ParseDeclarationValue(text, is_animation_tainted, context);
+}
+
+// static
+std::vector<std::u16string> CssVariableParser::ConsumeFunctionArguments(
+    CssTokenStream& stream,
+    size_t max_count) {
+  std::vector<std::u16string> arguments;
+  while (arguments.size() < max_count) {
+    stream.ConsumeWhitespace();
+    if (stream.AtEnd() ||
+        (!arguments.empty() && stream.Peek().type != CssTokenType::kComma)) {
+      break;
+    }
+    if (stream.Peek().type == CssTokenType::kComma) {
+      stream.ConsumeIncludingWhitespace();
+    }
+    if (stream.Peek().type == CssTokenType::kLeftBrace) {
+      const CssTokenStream::BlockGuard guard(stream);
+      stream.ConsumeWhitespace();
+      arguments.emplace_back(ConsumeTextUntil<>(stream));
+    } else {
+      arguments.emplace_back(ConsumeTextUntil<CssTokenType::kComma>(stream));
+    }
+  }
+  return arguments;
 }
 
 // static

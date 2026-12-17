@@ -179,6 +179,12 @@ std::u16string NameOf(const CssRandomKey& key) {
   return key.ident() + u" " + key.ua_ident();
 }
 
+ScopedStyleResolver& ScopedStyleResolverOf(Node& tree_root) {
+  return tree_root.IsDocumentNode()
+             ? static_cast<Document&>(tree_root).EnsureScopedStyleResolver()
+             : static_cast<ShadowRoot&>(tree_root).EnsureScopedStyleResolver();
+}
+
 }  // namespace
 
 StyleEngine::StyleEngine(Document& document,
@@ -316,11 +322,25 @@ DefaultStyleSheets& StyleEngine::GetDefaultStyleSheets() const {
 }
 
 MatchRequest StyleEngine::RulesOf(Node& tree_root) const {
-  ScopedStyleResolver& resolver =
-      tree_root.IsDocumentNode()
-          ? static_cast<Document&>(tree_root).EnsureScopedStyleResolver()
-          : static_cast<ShadowRoot&>(tree_root).EnsureScopedStyleResolver();
-  return resolver.Request(evaluator_, media_version_);
+  return ScopedStyleResolverOf(tree_root).Request(evaluator_, media_version_);
+}
+
+StyleResolverState::ElementContext::FunctionMatch StyleEngine::FindFunction(
+    std::u16string_view name,
+    const Node* tree_root) const {
+  while (tree_root) {
+    // It is asked for rules again, as no element in it may have been, where it
+    // is the tree around that of a ::part() rule's element.
+    ScopedStyleResolver& resolver =
+        ScopedStyleResolverOf(const_cast<Node&>(*tree_root));
+    resolver.Request(evaluator_, media_version_);
+    if (const StyleRuleFunction* const function = resolver.FindFunction(name)) {
+      return {.function = function, .tree = tree_root};
+    }
+    const Element* const host = tree_root->OwnerShadowHost();
+    tree_root = host ? &host->TreeRoot() : nullptr;
+  }
+  return {};
 }
 
 bool StyleEngine::PrefersDark() const {
@@ -451,13 +471,14 @@ void StyleEngine::UpdateInitialStyles() {
   initial_element_style_ = builder.BuildStyle();
 }
 
-const ComputedStyle& StyleEngine::RecalcStyle(Element& element) {
+StyleParents StyleEngine::FindStyleParents(Element& element,
+                                           bool& is_in_display_none) {
   Element* const parent = element.FlatTreeParentElement();
   const ComputedStyle* parent_style =
       parent ? parent->ComputedStyleOf(version_) : initial_element_style_.get();
   const ComputedStyle* layout_parent_style =
       &StyleWithBox(parent, *parent_style);
-  bool is_in_display_none = parent && parent_style->IsEnsuredInDisplayNone();
+  is_in_display_none = parent && parent_style->IsEnsuredInDisplayNone();
   if (const PseudoId part =
           parent ? UserAgentPartAround(*parent, element) : kPseudoIdNone;
       part != kPseudoIdNone) {
@@ -468,14 +489,27 @@ const ComputedStyle& StyleEngine::RecalcStyle(Element& element) {
     is_in_display_none |= parent_style->IsEnsuredInDisplayNone();
   }
   Element* const root = document_->DocumentElement();
-  const StyleParents parents{
-      .parent = *parent_style,
-      .layout_parent = *layout_parent_style,
-      .root = &element == root ? nullptr : root->ComputedStyleOf(version_)};
+  return {.parent = *parent_style,
+          .layout_parent = *layout_parent_style,
+          .root = &element == root ? nullptr : root->ComputedStyleOf(version_)};
+}
+
+const ComputedStyle& StyleEngine::RecalcStyle(Element& element) {
+  bool is_in_display_none;
+  const StyleParents parents = FindStyleParents(element, is_in_display_none);
   element.SetComputedStyle(ResolveStyle(element, /*part=*/nullptr, parents,
                                         is_in_display_none, *this),
                            version_);
   return *element.ComputedStyleOf(version_);
+}
+
+KleeneValue StyleEngine::EvaluateContainerStyleFeature(
+    Element& container,
+    const MediaQueryExp& feature) {
+  bool is_in_display_none;
+  return mitto::EvaluateContainerStyleFeature(
+      container, FindStyleParents(container, is_in_display_none), feature,
+      *this);
 }
 
 const ComputedStyle& StyleEngine::EnsureUserAgentPartStyle(Element& host,

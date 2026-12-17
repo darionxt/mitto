@@ -52,6 +52,7 @@ bool IsPropertyAllowedIn(const CssProperty& property,
                          CssDeclarationHolder holder) {
   switch (holder) {
     case CssDeclarationHolder::kStyle:
+    case CssDeclarationHolder::kScope:
     case CssDeclarationHolder::kPage:
     case CssDeclarationHolder::kPageMargin:
       return true;
@@ -61,6 +62,10 @@ bool IsPropertyAllowedIn(const CssProperty& property,
       return property.Has(CssProperty::kValidForPositionTry);
     case CssDeclarationHolder::kFontFace:
     case CssDeclarationHolder::kProperty:
+    case CssDeclarationHolder::kCounterStyle:
+    case CssDeclarationHolder::kFontPaletteValues:
+    case CssDeclarationHolder::kViewTransition:
+    case CssDeclarationHolder::kFunction:
       return false;
   }
 }

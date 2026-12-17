@@ -52,9 +52,11 @@
 #include "mitto/style/cascade_layer.h"
 #include "mitto/style/match_result.h"
 #include "mitto/style/rule_set.h"
+#include "v8/include/cppgc/member.h"
 
 namespace mitto {
 
+class ContainerQueryEvaluator;
 class Node;
 class PartNames;
 
@@ -65,6 +67,9 @@ struct MatchRequest {
  public:
   // In the order of the sheets.
   base::span<const scoped_refptr<const RuleSet>> rule_sets;
+  // The root of the @scope rules without a selector for it in each of the rule
+  // sets, or null for none. Empty for the user agent's.
+  base::span<const cppgc::Member<const Element>> implicit_scope_roots;
   // The document or the shadow root that has the sheets, or null for those of
   // the user agent.
   const Node* tree_root = nullptr;
@@ -80,10 +85,12 @@ class ElementRuleCollector {
   // no style before.
   enum class StartingStyle { kIgnored, kApplied };
 
-  // Adds what it finds to `result`.
+  // Adds what it finds to `result`. `containers` answers @container for the
+  // target, whose rules do not apply without it.
   ElementRuleCollector(const StyleTarget& target,
                        StartingStyle starting_style,
-                       MatchResult& result);
+                       MatchResult& result,
+                       ContainerQueryEvaluator* containers = nullptr);
   ElementRuleCollector(const ElementRuleCollector&) = delete;
   ElementRuleCollector& operator=(const ElementRuleCollector&) = delete;
   ~ElementRuleCollector();
@@ -120,15 +127,17 @@ class ElementRuleCollector {
 
   void CollectMatchingRulesForList(base::span<const RuleData> rules,
                                    size_t sheet_index,
-                                   const Matcher& matcher);
+                                   Matcher& matcher);
   void DidMatchRule(const RuleData& rule,
                     size_t sheet_index,
                     const Matcher& matcher,
-                    const SelectorChecker::StyleMatch& match);
+                    const SelectorChecker::StyleMatch& match,
+                    int proximity);
 
   const StyleTarget& target_;
   const StartingStyle starting_style_;
   MatchResult& result_;
+  ContainerQueryEvaluator* const containers_;
   std::vector<MatchedRule> matched_rules_;
 };
 

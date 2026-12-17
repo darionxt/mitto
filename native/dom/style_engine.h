@@ -61,6 +61,7 @@
 #include "mitto/style/computed_style_constants.h"
 #include "mitto/style/css_to_length_conversion_data.h"
 #include "mitto/style/default_style_sheets.h"
+#include "mitto/style/style_resolver_state.h"
 #include "mitto/style/system_colors.h"
 #include "v8/include/cppgc/garbage-collected.h"
 #include "v8/include/cppgc/member.h"
@@ -78,6 +79,7 @@ class Document;
 class Element;
 class Node;
 struct PageStart;
+struct StyleParents;
 
 // The base values of random(), by the names of their keys.
 using RandomBaseValues = std::map<std::u16string, double>;
@@ -119,11 +121,24 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   // The rules that the sheets of the tree of `tree_root`, the document or one
   // of its shadow roots, have. It holds until the next call for the same tree.
   MatchRequest RulesOf(Node& tree_root) const;
+  // StyleEngine::FindFunctionAcrossScopes(): the @function of the name that
+  // counts in the tree of `tree_root`, or else in the nearest tree around it,
+  // and the root of that tree. Both are null without one.
+  StyleResolverState::ElementContext::FunctionMatch FindFunction(
+      std::u16string_view name,
+      const Node* tree_root) const;
+  const MediaQueryEvaluator& GetMediaQueryEvaluator() const {
+    return evaluator_;
+  }
   // What the properties that do not inherit have before any rule.
   const ComputedStyle& InitialStyle() const { return *initial_style_; }
   const CssToLengthConversionData::ViewportSize& ViewportSize() const {
     return viewport_size_;
   }
+  // What the container answers to a feature in style(). Its own style must be
+  // up to date.
+  KleeneValue EvaluateContainerStyleFeature(Element& container,
+                                            const MediaQueryExp& feature);
   bool PrefersDark() const;
   SystemTheme GetSystemTheme() const { return system_theme_; }
   ColorSchemeFlags PageColorSchemes() const { return page_color_schemes_; }
@@ -150,6 +165,9 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   // Document::ColorSchemeMetaChanged().
   ColorSchemeFlags FindPageColorSchemes() const;
   void UpdateInitialStyles();
+  // The styles that the element's goes by, which must be up to date, and
+  // whether its parent is in an element without a box for it.
+  StyleParents FindStyleParents(Element& element, bool& is_in_display_none);
   // Element::RecalcOwnStyle(), whose parent must be up to date.
   const ComputedStyle& RecalcStyle(Element& element);
   // The style of the nearest of `ancestor`, the parts that its ancestors have

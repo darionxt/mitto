@@ -83,7 +83,6 @@
 #include "mitto/dom/css_grouping_rule.h"
 
 #include <algorithm>
-#include <optional>
 #include <utility>
 
 #include "base/check_op.h"
@@ -100,7 +99,6 @@
 #include "mitto/bindings/v8_css_media_rule.h"
 #include "mitto/bindings/v8_css_starting_style_rule.h"
 #include "mitto/bindings/v8_css_supports_rule.h"
-#include "mitto/css/css_at_rule_id.h"
 #include "mitto/css/css_namespaces.h"
 #include "mitto/css/css_nesting_type.h"
 #include "mitto/css/style_rule_changes.h"
@@ -121,12 +119,21 @@ bool MayNest(const StyleRuleBase& rule) {
     case Type::kMedia:
     case Type::kSupports:
     case Type::kStartingStyle:
+    case Type::kContainer:
+    case Type::kScope:
       return true;
-    default: {
-      const std::optional<CssAtRuleId> id = UnreadAtRuleId(rule);
-      return id == CssAtRuleId::kContainer || id == CssAtRuleId::kScope;
+    default:
+      return false;
+  }
+}
+
+bool IsInStyleRule(const CSSRule* rule) {
+  for (; rule; rule = rule->ParentRule()) {
+    if (StyleRule::Is(rule->Rule())) {
+      return true;
     }
   }
+  return false;
 }
 
 }  // namespace
@@ -136,6 +143,9 @@ CssNestingContext NestingContextIn(const CSSRule* parent) {
     if (StyleRule::Is(rule->Rule())) {
       return CssNestingContext(CssNestingType::kNesting,
                                To<StyleRule>(rule->Rule()).Selectors());
+    }
+    if (StyleRuleScope::Is(rule->Rule())) {
+      return CssNestingContext(CssNestingType::kScope, /*parent=*/nullptr);
     }
   }
   return CssNestingContext();
@@ -165,12 +175,6 @@ uint32_t CSSParentRule::InsertRule(const std::u16string& text,
       ParseRuleForInsert(text, index, exception_state);
   if (!rule) {
     return 0;
-  }
-  if (UnreadAtRuleId(Rule())) {
-    // A rule whose content mitto does not read has nowhere to put it.
-    bindings::PerIsolateData::From(v8::Isolate::GetCurrent())
-        ->ReportKnownGapOfBehaviour("CSSGroupingRule.prototype.insertRule");
-    return index;
   }
   StyleRuleList rules = ChildRulesOf(Rule());
   rules.insert(rules.begin() + index, std::move(rule));
@@ -283,7 +287,7 @@ scoped_refptr<const StyleRuleBase> CSSParentRule::ParseRuleForInsert(
         "'@import' rules cannot be inserted inside a group rule.");
     return nullptr;
   }
-  if (nesting.type == CssNestingType::kNesting && !MayNest(*rule)) {
+  if (!MayNest(*rule) && IsInStyleRule(this)) {
     exception_state.ThrowDOMException(
         "HierarchyRequestError",
         "Only conditional nested group rules, style rules, @scope rules,"
