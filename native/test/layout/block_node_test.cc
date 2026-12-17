@@ -321,7 +321,7 @@ TEST(BlockNodeTest, PaddingOfTableRowTakesNoSpace) {
 
 TEST(BlockNodeTest, TextMarksItsBlockEachTime) {
   BoxTreeForTest tree;
-  LayoutObject* const container = tree.Add(&tree.View(), EDisplay::kBlock);
+  LayoutObject* const container = tree.Add(&tree.View(), EDisplay::kFlowRoot);
   LayoutObject* const inline_box = tree.Add(container, EDisplay::kInline);
   auto* const text = To<LayoutText>(tree.AddText(inline_box, u"text"));
   for (const char16_t* const data : {u"other text", u" "}) {
