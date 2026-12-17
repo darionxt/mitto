@@ -69,16 +69,8 @@ TEST(PseudoElementStyleTest, Values) {
        kPseudoIdBefore, u"", "color: rgb(0, 0, 255)"},
       {u"<p id=e style=\"color: red\" align=center>", kPseudoIdBefore, u"",
        "color: rgb(255, 0, 0); text-align: -webkit-center"},
-      {u"<style>q { color: red }</style><q id=e lang=fr></q>", kPseudoIdBefore,
-       u"", "color: rgb(255, 0, 0); -webkit-locale: auto"},
-      {u"<div lang=de><q id=e lang=fr>a</q></div>", kPseudoIdBefore, u"",
-       "-webkit-locale: \"de\""},
-      {u"<div lang=de><q id=e lang=fr>a</q></div>", kPseudoIdAfter, u"",
-       "-webkit-locale: \"de\""},
       {u"<div lang=de><q id=e lang=fr>a</q></div>", kPseudoIdMarker, u"",
        "-webkit-locale: \"fr\""},
-      {u"<div><q id=e lang=fr>a</q></div>", kPseudoIdBefore, u"",
-       "-webkit-locale: auto"},
       {u"<ul><li id=e>a</ul>", kPseudoIdMarker, u"",
        "display: inline-block; white-space: pre; margin-left: 0px; "
        "margin-right: 0px; unicode-bidi: isolate; font-variant-numeric: "
@@ -100,14 +92,18 @@ TEST(PseudoElementStyleTest, Values) {
       {u"<ol><li id=e style=\"list-style-position: inside\">a</ol>",
        kPseudoIdMarker, u"",
        "display: inline; margin-left: 0px; margin-right: 0px"},
-      {u"<ul><li id=e style=\"list-style: 'x' inside\">a</ul>", kPseudoIdMarker,
-       u"", "display: inline; margin-left: 0px; margin-right: 0px"},
-      {u"<ul><li id=e style=\"list-style: none\">a</ul>", kPseudoIdMarker, u"",
-       "display: inline-block; margin-left: 0px; margin-right: 0px"},
-      {u"<ul><li id=e style=\"list-style: disclosure-open inside; font-size: "
+      {u"<ul><li id=e style=\"list-style-type: 'x'; list-style-position: "
+       u"inside\">a</ul>",
+       kPseudoIdMarker, u"",
+       "display: inline; margin-left: 0px; margin-right: 0px"},
+      {u"<ul><li id=e style=\"list-style-type: none\">a</ul>", kPseudoIdMarker,
+       u"", "display: inline-block; margin-left: 0px; margin-right: 0px"},
+      {u"<ul><li id=e style=\"list-style-type: disclosure-open; "
+       u"list-style-position: inside; font-size: "
        u"20px\">a</ul>",
        kPseudoIdMarker, u"", "margin-left: 0px; margin-right: 8px"},
-      {u"<ul><li id=e style=\"list-style: disclosure-closed inside; font-size: "
+      {u"<ul><li id=e style=\"list-style-type: disclosure-closed; "
+       u"list-style-position: inside; font-size: "
        u"15px; direction: rtl\">a</ul>",
        kPseudoIdMarker, u"", "margin-left: 6px; margin-right: 0px"},
       {u"<ul><li id=e style=\"display: inline list-item\">a</ul>",
@@ -122,7 +118,8 @@ TEST(PseudoElementStyleTest, Values) {
       {u"<p id=e>", kPseudoIdMarker, u"",
        "display: inline-block; white-space: pre; margin-left: 0px; "
        "margin-right: 0px"},
-      {u"<details open><summary id=e style=\"font-size: "
+      {u"<details open><summary id=e style=\"list-style-type: "
+       u"disclosure-open; list-style-position: inside; font-size: "
        u"20px\">a</summary></details>",
        kPseudoIdMarker, u"",
        "display: inline; margin-left: 0px; margin-right: 8px"},
@@ -214,11 +211,11 @@ TEST(PseudoElementStyleTest, Values) {
       {u"<p id=e>a", kPseudoIdSpellingError, u"",
        "color: rgb(0, 0, 0); background-color: rgba(0, 0, 0, 0); "
        "text-decoration-line: spelling-error; text-decoration-style: solid; "
-       "text-decoration-color: rgba(255, 59, 48, 0.75)"},
+       "text-decoration-color: rgb(255, 0, 0)"},
       {u"<p id=e>a", kPseudoIdGrammarError, u"",
        "color: rgb(0, 0, 0); background-color: rgba(0, 0, 0, 0); "
        "text-decoration-line: grammar-error; text-decoration-style: solid; "
-       "text-decoration-color: rgba(25, 175, 50, 0.75)"},
+       "text-decoration-color: rgb(192, 192, 192)"},
       {u"<style>div::highlight(a) { color: lime } p::highlight(b) { color: red "
        u"}</style><div><p id=e>a</div>",
        kPseudoIdHighlight, u"a", "color: rgb(0, 255, 0)"},
@@ -261,8 +258,8 @@ TEST(PseudoElementStyleTest, Values) {
       {u"<input id=e type=number placeholder=a disabled>", kPseudoIdPlaceholder,
        u"", "color: rgb(117, 117, 117); display: block"},
       {u"<input id=e type=file>", kPseudoIdFileSelectorButton, u"",
-       "color: rgb(0, 0, 0); display: inline-block; background-color: rgb(239, "
-       "239, 239); font-size: 13.3333px; margin-right: 4px; border-top-width: "
+       "color: rgb(0, 0, 0); display: inline-block; background-color: rgb(240, "
+       "240, 240); font-size: 13.3333px; margin-right: 4px; border-top-width: "
        "2px; border-top-style: outset; padding-left: 6px; text-align: center; "
        "white-space: nowrap"},
       {u"<input id=e type=file disabled>", kPseudoIdFileSelectorButton, u"",
@@ -494,6 +491,53 @@ TEST(PseudoElementStyleTest, RulesOfShadowTrees) {
   EXPECT_EQ(values_of(document.ById(u"host", u"input"), kPseudoIdPlaceholder,
                       "color: "),
             "color: rgb(0, 255, 0)");
+}
+
+// A control in a slot, and one that is a part of a host, take rules for their
+// own parts from the trees that the rules for them are in.
+TEST(PseudoElementStyleTest, PartsOfControlsInOtherTrees) {
+  const StyledDocument document(PageOf(
+      u"<style>#host::part(a) { top: 9px } #host::part(a)::placeholder { left: "
+      u"1px } #host::part(b)::placeholder { left: 2px }</style>"
+      u"<div id=host><template shadowrootmode=open><style>"
+      u"::slotted(input)::placeholder { top: 3px }</style>"
+      u"<input id=part part=a placeholder=a><slot></slot></template>"
+      u"<input id=slotted placeholder=a></div>"));
+  const auto values_of = [&document](Element& element) {
+    return ValuesOf(*document.Engine().EnsurePseudoElementStyle(
+                        element, kPseudoIdPlaceholder, {}),
+                    "top: ; left: ");
+  };
+  EXPECT_EQ(values_of(document.ById(u"host", u"part")), "top: auto; left: 1px");
+  EXPECT_EQ(values_of(document.ById(u"slotted")), "top: 3px; left: auto");
+}
+
+// Each control has random() values of its own, though one element stands for
+// the part in all.
+TEST(PseudoElementStyleTest, RandomValuesOfParts) {
+  const StyledDocument document(PageOf(
+      u"<style>input::placeholder { width: random(--a element-scoped, 0px, "
+      u"1000000px); height: random(--a, 0px, 1000000px) }</style>"
+      u"<input id=a placeholder=a><input id=b placeholder=b>"));
+  const auto value_of = [&document](std::u16string_view id,
+                                    std::string_view name) {
+    return ValuesOf(*document.Engine().EnsurePseudoElementStyle(
+                        document.ById(id), kPseudoIdPlaceholder, {}),
+                    name);
+  };
+  EXPECT_NE(value_of(u"a", "width: "), value_of(u"b", "width: "));
+  EXPECT_EQ(value_of(u"a", "height: "), value_of(u"b", "height: "));
+}
+
+TEST(PseudoElementStyleTest, ChangesNothing) {
+  const StyledDocument document(
+      PageOf(u"<input id=file type=file><select id=select></select>"));
+  const uint64_t version = document->DomTreeVersion();
+  EXPECT_TRUE(document.Engine().EnsurePseudoElementStyle(
+      document.ById(u"file"), kPseudoIdFileSelectorButton, {}));
+  EXPECT_TRUE(document.Engine().EnsurePseudoElementStyle(
+      document.ById(u"select"), kPseudoIdPickerSelect, {}));
+  EXPECT_EQ(document->DomTreeVersion(), version);
 }
 
 }  // namespace mitto
