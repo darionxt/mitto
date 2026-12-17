@@ -32,7 +32,9 @@ namespace mitto {
 class CssParserContext : public base::RefCounted<CssParserContext> {
  public:
   struct Options {
+    // With the stable features.
     Options();
+    explicit Options(const bindings::RuntimeFeatureSet& features);
     Options(const Options&);
     Options& operator=(const Options&);
     ~Options();

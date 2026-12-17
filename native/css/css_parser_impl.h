@@ -1,5 +1,7 @@
 // Copyright 2014 The Chromium Authors
 // Copyright 2016 The Chromium Authors
+// Copyright 2017 The Chromium Authors
+// Copyright 2022 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -7,12 +9,11 @@
 // CSSParserImpl: rules, and the declarations of a block. css_parser.h and
 // style_sheet_rules.h have the functions that others call.
 //
-// Known Gaps: the blocks of @container, @counter-style, @font-feature-values,
-// @font-palette-values, @function, @position-try, @scope and @view-transition.
-//
 // Upstream: third_party/blink/renderer/core/css/parser/css_parser_impl.h
 // Upstream: third_party/blink/renderer/core/css/parser/css_parser_impl.cc
 // Upstream: third_party/blink/renderer/core/css/property_registration.cc
+// Upstream: third_party/blink/renderer/core/css/properties/css_parsing_utils.cc
+// Upstream: third_party/blink/renderer/core/css/style_scope.cc
 
 #ifndef MITTO_CSS_CSS_PARSER_IMPL_H_
 #define MITTO_CSS_CSS_PARSER_IMPL_H_
@@ -86,18 +87,31 @@ class CssParserImpl {
       CssAtRuleId::kLeftBottom,     CssAtRuleId::kRightTop,
       CssAtRuleId::kRightMiddle,    CssAtRuleId::kRightBottom,
   };
+  static constexpr AllowedRules kFontFeatureRules = {
+      CssAtRuleId::kAnnotation, CssAtRuleId::kCharacterVariant,
+      CssAtRuleId::kOrnaments,  CssAtRuleId::kStylistic,
+      CssAtRuleId::kStyleset,   CssAtRuleId::kSwash,
+  };
+  // Those in @function:
+  // https://drafts.csswg.org/css-conditional-3/#conditional-group-rule
+  static constexpr AllowedRules kConditionalRules = {
+      CssAtRuleId::kMedia,
+      CssAtRuleId::kSupports,
+      CssAtRuleId::kContainer,
+      CssAtRuleId::kNavigation,
+  };
   // Those that nest in a style rule:
   // https://drafts.csswg.org/css-nesting/#nested-group-rules
-  static constexpr AllowedRules kNestedGroupRules = {
-      CssAtRuleId::kMedia,         CssAtRuleId::kSupports,
-      CssAtRuleId::kContainer,     CssAtRuleId::kNavigation,
-      CssAtRuleId::kLayer,         CssAtRuleId::kScope,
-      CssAtRuleId::kStartingStyle, CssAtRuleId::kViewTransition,
-      CssAtRuleId::kApplyMixin,
-  };
+  static constexpr AllowedRules kNestedGroupRules =
+      kConditionalRules |
+      AllowedRules{
+          CssAtRuleId::kLayer,         CssAtRuleId::kScope,
+          CssAtRuleId::kStartingStyle, CssAtRuleId::kViewTransition,
+          CssAtRuleId::kApplyMixin,
+      };
 
   // What a rule stands in: the kind of rule, and the selectors of the closest
-  // style rule around it, if any.
+  // style rule around it, if any is closer than an @scope.
   struct Nesting {
     CssNestingType type = CssNestingType::kNone;
     scoped_refptr<const CssSelectorList> parent;
@@ -121,6 +135,7 @@ class CssParserImpl {
   bool ConsumeRuleList(
       CssTokenStream& stream,
       AllowedRules allowed_rules,
+      const Nesting& nesting,
       base::FunctionRef<void(scoped_refptr<const StyleRuleBase>)> callback);
   // Consumes the declarations of a block that holds no rules, up to the
   // stream's end. Rules in it are dropped.
@@ -188,7 +203,7 @@ class CssParserImpl {
                             bool wraps_leading_declarations,
                             StyleRuleList* child_rules);
   // Consumes the block of a group rule such as @media, where in a style rule
-  // declarations may stand too.
+  // and in @function declarations may stand too.
   StyleRuleList ConsumeGroupRuleContents(CssTokenStream& stream,
                                          const Nesting& nesting);
   // Makes a rule of the parsed declarations from `start` on, if there are any.
@@ -205,7 +220,8 @@ class CssParserImpl {
                                                    const Nesting& nesting);
   scoped_refptr<const StyleRuleBase> ConsumeQualifiedRule(
       CssTokenStream& stream,
-      AllowedRules allowed_rules);
+      AllowedRules allowed_rules,
+      const Nesting& nesting);
   // Consumes a rule in a block, an at-rule if `id` is one. Keeps the parsed
   // declarations that are the block's.
   scoped_refptr<const StyleRuleBase> ConsumeNestedRule(
@@ -249,9 +265,32 @@ class CssParserImpl {
       CssAtRuleId id);
   scoped_refptr<const StyleRuleBase> ConsumePropertyRule(
       CssTokenStream& stream);
-  scoped_refptr<const StyleRuleBase> ConsumeUnparsedRule(
+  scoped_refptr<const StyleRuleBase> ConsumeContainerRule(
       CssTokenStream& stream,
-      CssAtRuleId id,
+      const Nesting& nesting);
+  scoped_refptr<const StyleRuleBase> ConsumeScopeRule(CssTokenStream& stream,
+                                                      const Nesting& nesting);
+  scoped_refptr<const StyleRuleBase> ConsumeFunctionRule(
+      CssTokenStream& stream);
+  scoped_refptr<const StyleRuleBase> ConsumeCounterStyleRule(
+      CssTokenStream& stream);
+  scoped_refptr<const StyleRuleBase> ConsumeFontFeatureValuesRule(
+      CssTokenStream& stream);
+  // Consumes nothing if what follows is no block.
+  scoped_refptr<const StyleRuleBase> ConsumeFontFeatureRule(
+      CssTokenStream& stream,
+      CssFontFeatureType type);
+  scoped_refptr<const StyleRuleBase> ConsumeFontPaletteValuesRule(
+      CssTokenStream& stream);
+  scoped_refptr<const StyleRuleBase> ConsumePositionTryRule(
+      CssTokenStream& stream);
+  scoped_refptr<const StyleRuleBase> ConsumeViewTransitionRule(
+      CssTokenStream& stream);
+
+  // Consumes a selector list in parentheses, with the whitespace after it, or
+  // returns null and consumes nothing.
+  scoped_refptr<const CssSelectorList> ConsumeScopeBoundary(
+      CssTokenStream& stream,
       const Nesting& nesting);
 
   scoped_refptr<const CssPropertyValueSet> TakePropertyValueSet(
@@ -272,6 +311,8 @@ class CssParserImpl {
   // Made once a selector needs it.
   std::optional<CssSelectorParserContext> selector_context_;
   std::vector<CssPropertyValue> parsed_properties_;
+  // Whether the block that is parsed is in one of a style rule, at any depth.
+  bool in_nested_style_rule_ = false;
 };
 
 // What holds the declarations of a set with this mode.
