@@ -1,0 +1,25 @@
+{
+ "chrome": "157.0.8103.79",
+ "cases": {
+  "widths": {"auto": "500px 0px", "length": "120.297px 0px", "percent": "166.5px 0px", "calc": "243px 0px", "least": "125px 0px", "most": "80px 0px", "both": "70px 0px", "stretch": "480px 0px", "fit": "0px 0px", "content": "30px 0px"},
+  "heights": {"auto": "500px 42.5px", "length": "500px 40px", "half": "500px 20px", "percent": "500px 0px", "least": "500px 15px", "nothing": "500px 0px", "most": "500px 15px", "over": "500px 100px", "ratio": "50px 25px", "tall": "100px 50px"},
+  "box-sizing, padding and border": {"content": "100px 50px 5px 50px 50px", "border": "106px 50px 5px 50px 50px", "small": "42px 42px 20px 20px 20px", "auto": "413px 0px 20px 40px 40px", "in": "413px 0px 0px 0px 0px"},
+  "margins": {"auto": "100px 0px 200px 200px 200px 200px", "left": "100px 0px 0px 0px 400px 400px 0px 400px", "percent": "400px 50px 50px 50px 50px", "negative": "540px 0px -20px -20px -20px -20px", "over": "600px 0px -100px 0px 0px 0px -100px 0px", "rtl": "500px 0px 0px 0px 0px", "in": "100px 0px 5px 5px 5px 5px"},
+  "margins that collapse": {"siblings": "500px 85px", "negative": "500px 35px", "parent": "500px 5px", "padded": "500px 65px", "empty": "500px 40px", "through": "500px 30px", "high": "500px 50px"},
+  "floats": {"alone": "500px 0px", "context": "450px 50px", "wrap": "500px 50px", "sides": "500px 30px", "clear": "500px 60px", "clearance": "500px 80px", "shrink": "78px 0px", "two": "70px 0px", "margins": "0px 0px"},
+  "a formatting context beside floats": {"beside": "380px 10px", "hidden": "380px 10px", "wide": "450px 10px", "below": "500px 10px"},
+  "writing modes": {"vertical": "50px 100px 0px 100px 50px 0px", "line": "20px 100px 0px 100px 20px 0px", "percent": "10px 50px 10px 50px 10px 0px", "orthogonal": "60px 7px 0px 7px 60px 0px", "across": "60px 7px 0px 60px 7px 0px", "logical": "80px 20px 0px 6px 0px 5px 80px 20px 1px"},
+  "boxes without a size": {"none": "10% auto 0px 0px", "contents": "50% auto 0px 0px", "in": "500px 0px 0px 0px", "inline": "30px auto 10% 10%"},
+  "relative offsets": {"percent": "50px -50px 50px -50px 50px -50px -50px 50px 50px", "auto": "0px 0px 0px 0px 0px 0px", "one": "-5px 5px -10px 10px -10px 5px 10px -5px -5px", "both": "5px 7px 21px -21px 21px 7px -21px 5px 5px", "static": "10% auto auto auto auto auto auto 10% 10%"},
+  "containment": {"size": "500px 0px", "in": "500px 20px", "intrinsic": "70px 80px", "layout": "430px 21px", "hidden": "430px 33px"},
+  "zoom": {"zoomed": "50px 15.3984px 0px 2.5px", "in": "45px 10.3984px 2.5px 0px"},
+  "white space": {"blocks": "500px 7px", "contents": "500px 3px"},
+  "a closed details": {"closed": "500px 10px"},
+  "an open details": {"open": "500px 30px", "in": "500px 0px"},
+  "what a change of style does": [{"a": "500px 30px", "b": "500px 10px", "c": "500px 20px"}, ["500px 50px", "500px 20px"], ["500px 20px", "500px 20px"], ["500px 20px", "500px 20px"], ["500px 30px", "500px 20px"], ["auto auto", "500px 20px"], ["100px 20px", "100px 20px"], ["100px 55px", "100px 20px"], ["100px 20px", "100px 20px"], ["100px 32px", "98px 30px"]],
+  "what a change of the tree does": [{"a": "500px 10px", "b": "500px 10px", "c": "500px 20px"}, {"a": "500px 30px", "b": "500px 10px", "c": "500px 20px"}, {"a": "500px 20px", "c": "500px 20px"}, {"a": "500px 26px", "d": "498px 5px", "c": "500px 20px"}, {"c": "500px 20px", "a": "500px 5px", "d": "498px 5px"}, {"c": "500px 20px", "a": "500px 0px"}],
+  "what a change of a class does": [{"a": "500px 0px", "b": "500px 0px", "c": "500px 0px"}, {"a": "500px 50px", "b": "500px 50px", "c": "500px 7px"}, {"a": "500px 0px", "b": "500px 0px", "c": "500px 0px"}],
+  "a shadow tree": [{"host": "500px 30px", "first": "500px 10px", "second": "500px 20px"}, {"host": "500px 0px", "first": " ", "second": " "}, {"host": "500px 22px", "first": " ", "second": "498px 20px"}, {"host": "500px 32px", "first": "498px 10px", "second": "498px 20px"}, {"host": "500px 32px", "first": "498px 10px", "second": "498px 20px"}],
+  "the root element and the body": [true, "8px", "384px", "320px", "40px", "130px", "horizontal-tb", "vertical-rl"]
+ }
+}
