@@ -129,6 +129,39 @@ scoped_refptr<const CalculationExpressionNode> Sum(
 
 }  // namespace
 
+ColorChannelKeyword ConvertColorChannelKeyword(CssValueId keyword) {
+  switch (keyword) {
+    case CssValueId::kA:
+      return ColorChannelKeyword::kA;
+    case CssValueId::kAlpha:
+      return ColorChannelKeyword::kAlpha;
+    case CssValueId::kB:
+      return ColorChannelKeyword::kB;
+    case CssValueId::kC:
+      return ColorChannelKeyword::kC;
+    case CssValueId::kG:
+      return ColorChannelKeyword::kG;
+    case CssValueId::kH:
+      return ColorChannelKeyword::kH;
+    case CssValueId::kL:
+      return ColorChannelKeyword::kL;
+    case CssValueId::kR:
+      return ColorChannelKeyword::kR;
+    case CssValueId::kS:
+      return ColorChannelKeyword::kS;
+    case CssValueId::kW:
+      return ColorChannelKeyword::kW;
+    case CssValueId::kX:
+      return ColorChannelKeyword::kX;
+    case CssValueId::kY:
+      return ColorChannelKeyword::kY;
+    case CssValueId::kZ:
+      return ColorChannelKeyword::kZ;
+    default:
+      NOTREACHED();
+  }
+}
+
 CalculationExpressionNode::CalculationExpressionNode(Kind kind) : kind_(kind) {}
 
 CalculationExpressionNode::~CalculationExpressionNode() = default;

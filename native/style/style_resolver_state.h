@@ -16,10 +16,12 @@
 #include "mitto/css/css_property.h"
 #include "mitto/css/css_value.h"
 #include "mitto/fonts/font_cache.h"
+#include "mitto/style/color_scheme_flags.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
 #include "mitto/style/css_to_length_conversion_data.h"
 #include "mitto/style/font_builder.h"
+#include "mitto/style/system_colors.h"
 
 namespace mitto {
 
@@ -72,6 +74,10 @@ class StyleResolverState {
     bool quirks_mode = false;
     // Whether the user prefers dark colors.
     bool prefers_dark = false;
+    // What the document's meta element asks for.
+    ColorSchemeFlags page_color_schemes = ColorSchemeFlags::kNormal;
+    // What its body element asks for.
+    TextLinkColors text_link_colors;
   };
 
   explicit StyleResolverState(const Options& options);
@@ -98,6 +104,12 @@ class StyleResolverState {
   bool is_root_element() const { return options_.is_root_element; }
   bool quirks_mode() const { return options_.quirks_mode; }
   bool prefers_dark() const { return options_.prefers_dark; }
+  ColorSchemeFlags page_color_schemes() const {
+    return options_.page_color_schemes;
+  }
+  const TextLinkColors& text_link_colors() const {
+    return options_.text_link_colors;
+  }
 
   // Whether `unset` inherits: a highlight inherits every property.
   bool IsInheritedForUnset(const CssProperty& property) const {
