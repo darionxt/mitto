@@ -16580,6 +16580,8 @@ Files:
   native/dom/navigator_content_utils.cc
   native/dom/navigator_content_utils.h
   native/dom/platform_locale.h
+  native/dom/scoped_style_resolver.cc
+  native/dom/scoped_style_resolver.h
   native/dom/security_policy_violation_event.h
   native/dom/trusted_script.cc
   native/dom/trusted_script.h
@@ -16601,6 +16603,9 @@ Copyright (C) 2010 Google Inc. All rights reserved.
 Copyright (C) 2011, Google Inc. All rights reserved.
 Copyright (C) 2014, Samsung Electronics. All rights reserved.
 Copyright (C) 2012, Samsung Electronics. All rights reserved.
+Copyright (C) 1999 Lars Knoll (knoll@kde.org)
+Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc.
+    All rights reserved.
 Copyright (C) 2013 Google Inc. All rights reserved.
 Copyright (C) 2012, Google Inc. All rights reserved.
 Copyright (C) 2017 Apple Inc. All rights reserved.
@@ -17534,6 +17539,7 @@ Files:
   native/dom/resource.h
   native/dom/resource_fetcher.cc
   native/dom/resource_fetcher.h
+  native/dom/scoped_style_resolver.cc
   native/dom/script_element_base.cc
   native/dom/script_element_base.h
   native/dom/script_loader.cc
@@ -17552,6 +17558,10 @@ Files:
   native/dom/string_hash_table_order.h
   native/dom/style_adjuster.cc
   native/dom/style_adjuster.h
+  native/dom/style_engine.cc
+  native/dom/style_engine.h
+  native/dom/style_resolver.cc
+  native/dom/style_resolver.h
   native/dom/style_sheet.h
   native/dom/style_sheet_contents.cc
   native/dom/style_sheet_contents.h
@@ -21133,6 +21143,7 @@ Files of mitto:
   native/dom/resource.h
   native/dom/resource_fetcher.cc
   native/dom/resource_fetcher.h
+  native/dom/scoped_style_resolver.cc
   native/dom/script_element_base.cc
   native/dom/script_element_base.h
   native/dom/script_loader.cc
@@ -21151,6 +21162,10 @@ Files of mitto:
   native/dom/string_hash_table_order.h
   native/dom/style_adjuster.cc
   native/dom/style_adjuster.h
+  native/dom/style_engine.cc
+  native/dom/style_engine.h
+  native/dom/style_resolver.cc
+  native/dom/style_resolver.h
   native/dom/style_sheet.h
   native/dom/style_sheet_contents.cc
   native/dom/style_sheet_contents.h
