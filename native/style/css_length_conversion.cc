@@ -429,8 +429,7 @@ ExpressionNode ToExpression(const Node& node,
       return OperationToExpression(node, resolver);
     case Node::Kind::kAnchorQuery:
       CHECK(node.anchor_query->fallback);
-      resolver.ReferenceAnchor(
-          /*is_default=*/!node.anchor_query->anchor_specifier);
+      node.anchor_query->Reference(resolver);
       return ConvertToLength(*node.anchor_query->fallback, resolver)
           .AsCalculationValue()
           ->GetOrCreateExpression();

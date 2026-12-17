@@ -455,16 +455,21 @@ std::optional<double> ValueInCanonicalUnit(
         return std::nullopt;
       }
       const CssAnchorQuery& query = *node.anchor_query;
-      resolver->ReferenceAnchor(/*is_default=*/!query.anchor_specifier);
+      query.Reference(*resolver);
       if (!query.fallback) {
         return std::nullopt;
       }
       const auto* const math =
           DynamicTo<CssMathFunctionValue>(query.fallback.get());
-      return math ? ValueInCanonicalUnit(math->function().root(), resolver,
-                                         percentages)
-                  : std::optional(
-                        query.fallback->ComputeValueInCanonicalUnit(*resolver));
+      if (!math) {
+        return query.fallback->ComputeValueInCanonicalUnit(*resolver);
+      }
+      const std::optional<double> value =
+          ValueInCanonicalUnit(math->function().root(), resolver, percentages);
+      if (!value) {
+        return std::nullopt;
+      }
+      return math->function().ClampToPermittedRange(*value);
     }
     case Node::Kind::kSiblingFunction:
       if (!resolver) {

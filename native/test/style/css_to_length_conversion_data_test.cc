@@ -413,6 +413,10 @@ TEST(CssToLengthConversionDataTest, FlagsOfAnchorFunctions) {
       {u"anchor(--a left, anchor(left, 10px))", kNamed | kDefault},
       {u"calc(anchor(left, 10px) + 1px)", kDefault},
       {u"calc(2 * sign(anchor(left, 10px)) * 1px)", kDefault},
+      {u"anchor(calc(10% * sibling-index()), 10px)",
+       kDefault | Data::kSiblingRelative},
+      {u"anchor(calc(10% * sibling-index()), 10%)",
+       kDefault | Data::kSiblingRelative},
   };
   Styles styles;
   for (const auto& each : kCases) {
