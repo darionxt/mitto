@@ -833,21 +833,26 @@ bool CheckEdges(FontCache& cache) {
   return results.Report();
 }
 
-// Whether one glyph draws a whole text, and no character has it.
-bool IsDrawnByRuleAlone(const ShapeResult& result) {
+// What a single glyph that draws a whole text is.
+constexpr char kOfCharacter[] = "a character's glyph";
+constexpr char kOfRuleAlone[] = "a glyph that no character has";
+
+// One of those, or what else draws the text.
+std::string DrawnBy(const ShapeResult& result) {
   if (result.runs().size() != 1 || result.runs()[0].glyphs.size() != 1) {
-    return false;
+    return "not one glyph";
   }
   const ShapedRun& run = result.runs()[0];
   const Glyph glyph = run.glyphs[0].glyph;
   if (glyph == kMissingGlyph) {
-    return false;
+    return "the missing glyph";
   }
   const FontPlatformData& platform_data = run.font->platform_data();
   // With a copy of the font, the glyphs have the file's numbers.
   const CopiedFace* const copy = platform_data.GetHarfBuzzFace().copy();
-  return copy ? !copy->GlyphInTable(glyph)
-              : !platform_data.face().IsOfCharacter(glyph);
+  const bool is_of_character = copy ? copy->GlyphInTable(glyph).has_value()
+                                    : platform_data.face().IsOfCharacter(glyph);
+  return is_of_character ? kOfCharacter : kOfRuleAlone;
 }
 
 // Checks how much wider a bold that DirectWrite makes up draws a letter, and a
@@ -872,7 +877,9 @@ bool CheckMadeUpBold(FontCache& cache) {
       const std::string name = base::StrCat(
           {base::UTF16ToUTF8(text), ", ", base::NumberToString(each.size),
            " px, ", base::NumberToString(each.weight)});
-      results.Check(name, text.size() > 1, IsDrawnByRuleAlone(shaped));
+      results.Check(name,
+                    std::string(text.size() > 1 ? kOfRuleAlone : kOfCharacter),
+                    DrawnBy(shaped));
       results.Check(name, each.width, static_cast<double>(shaped.Width()));
     }
   }
@@ -1072,16 +1079,15 @@ bool CheckCopies() {
   // number that a character has in the table, and "a" has one beyond those.
   const FontDescription description = Describe(
       base::Value(kStatic), 1000, kNormalWeightValue, base::Value("normal"));
-  const auto is_drawn_by_rule = [&](FontCache& cache,
-                                    std::u16string_view text) {
-    return IsDrawnByRuleAlone(
-        Font(cache, description).Shape(text, DirectionOf(text)));
+  const auto drawn_by = [&](FontCache& cache, std::u16string_view text) {
+    return DrawnBy(Font(cache, description).Shape(text, DirectionOf(text)));
   };
-  by_table.Check("a sequence's glyph", false,
-                 is_drawn_by_rule(table_cache, u"\u2229\uFE00"));
-  by_copy.Check("a sequence's glyph", true,
-                is_drawn_by_rule(copy_cache, u"\u2229\uFE00"));
-  by_copy.Check("a letter's glyph", false, is_drawn_by_rule(copy_cache, u"a"));
+  by_table.Check("a sequence", std::string(kOfCharacter),
+                 drawn_by(table_cache, u"\u2229\uFE00"));
+  by_copy.Check("a sequence", std::string(kOfRuleAlone),
+                drawn_by(copy_cache, u"\u2229\uFE00"));
+  by_copy.Check("a letter", std::string(kOfCharacter),
+                drawn_by(copy_cache, u"a"));
 
   // A file that has changed since the folder was listed, or is gone.
   const base::FilePath path = with_file.GetPath().AppendASCII("2");
