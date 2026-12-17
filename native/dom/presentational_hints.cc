@@ -199,6 +199,8 @@
 #include "mitto/css/css_color_values.h"
 #include "mitto/css/css_custom_ident_value.h"
 #include "mitto/css/css_identifier_value.h"
+#include "mitto/css/css_math_expression.h"
+#include "mitto/css/css_math_type.h"
 #include "mitto/css/css_parser.h"
 #include "mitto/css/css_parser_context.h"
 #include "mitto/css/css_parser_local_context.h"
@@ -243,8 +245,13 @@ bool Is(std::u16string_view value, std::u16string_view keyword) {
   return base::EqualsCaseInsensitiveASCII(value, keyword);
 }
 
-const bindings::RuntimeFeatureSet& Features() {
-  return bindings::PerIsolateData::From(v8::Isolate::GetCurrent())->features();
+// Those of Chrome in an isolate without the bindings' data, as the tree
+// builder's tests make.
+bindings::RuntimeFeatureSet Features() {
+  v8::Isolate* const isolate = v8::Isolate::TryGetCurrent();
+  const bindings::RuntimeFeatureSet* const features =
+      isolate ? bindings::PerIsolateData::FeaturesOf(isolate) : nullptr;
+  return features ? *features : bindings::RuntimeFeatureSet::Stable();
 }
 
 const QualifiedName& XmlLang() {
@@ -1332,17 +1339,40 @@ constexpr auto kSvgLengthHints = std::to_array<SvgLengthHint>({
     {u"use", u"y", CssPropertyId::kY},
 });
 
+// Whether `value` is a calculation with a percentage, which Blink takes for a
+// length, and SVGLengthValue does not yet.
+bool IsMathWithPercentage(std::u16string_view value,
+                          CssPropertyId property,
+                          const CssParserContext& context) {
+  CssTokenStream stream(value);
+  stream.ConsumeWhitespace();
+  if (stream.Peek().type != CssTokenType::kFunction) {
+    return false;
+  }
+  CssParserLocalContext local_context(CssPropertyName(property),
+                                      CssPropertyId::kInvalid);
+  const std::optional<CssMathFunction> math =
+      CssMathFunction::Consume(stream, context, local_context,
+                               CssValueRange::kAll, {.allow_percent = true});
+  stream.ConsumeWhitespace();
+  return math && stream.AtEnd() &&
+         (math->Category() == CssCalcCategory::kPercent ||
+          math->Category() == CssCalcCategory::kLengthFunction);
+}
+
 // SVGAnimatedLength::CssValue() as a declaration.
 void AddSvgLength(Hints& hints,
                   const SvgLengthHint& hint,
                   std::u16string_view value) {
   const std::optional<SVGLengthValue> length =
       SVGLengthValue::Parse(value, hints.Context().features());
-  if (!length) {
+  const bool is_math_with_percentage =
+      !length && IsMathWithPercentage(value, hint.property, hints.Context());
+  if (!length && !is_math_with_percentage) {
     hints.Add(hint.property, hint.initial, hint.initial_unit);
     return;
   }
-  if (!length->IsNumeric()) {
+  if (is_math_with_percentage || !length->IsNumeric()) {
     hints.AddText(hint.property, value);
     return;
   }
@@ -1567,7 +1597,11 @@ void AddCellHints(Hints& hints, const TableAttributes& table) {
 
 scoped_refptr<const CssPropertyValueSet> PresentationAttributeStyle(
     const Element& element) {
-  if (!element.HasAttributes()) {
+  const HTMLSourceElement* const image_source =
+      element.HasHTMLTagName(u"img")
+          ? static_cast<const HTMLImageElement&>(element).Source()
+          : nullptr;
+  if (!element.HasAttributes() && !image_source) {
     return nullptr;
   }
   const QualifiedName& tag = element.TagQName();
@@ -1603,11 +1637,8 @@ scoped_refptr<const CssPropertyValueSet> PresentationAttributeStyle(
                     CssValueId::kNowrap);
     }
   }
-  if (element.HasHTMLTagName(u"img")) {
-    if (const HTMLSourceElement* const source =
-            static_cast<const HTMLImageElement&>(element).Source()) {
-      AddSourceSize(hints, *source);
-    }
+  if (image_source) {
+    AddSourceSize(hints, *image_source);
   }
   return hints.Take();
 }

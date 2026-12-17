@@ -180,17 +180,21 @@ Element* CreateUserAgentPart(Document& document, PseudoId id) {
     return document.CreateElement(html_names::kXhtmlNamespace, std::nullopt,
                                   name);
   };
+  // No script sees the element, so an attribute of it is no change of the
+  // document, which would end an XPathResult of it, say.
   switch (id) {
     case kPseudoIdDetailsContent:
       return create(u"slot");
     case kPseudoIdFileSelectorButton: {
       Element* const button = create(u"input");
-      button->SetAttributeWithoutValidation(u"type", u"button");
+      button->SetSynchronizedLazyAttribute(QualifiedName{.local_name = u"type"},
+                                           u"button");
       return button;
     }
     case kPseudoIdPickerSelect: {
       Element* const picker = create(u"div");
-      picker->SetAttributeWithoutValidation(u"popover", u"auto");
+      picker->SetSynchronizedLazyAttribute(
+          QualifiedName{.local_name = u"popover"}, u"auto");
       return picker;
     }
     case kPseudoIdPlaceholder:

@@ -52,6 +52,7 @@
 #include "base/containers/adapters.h"
 #include "base/no_destructor.h"
 #include "base/rand_util.h"
+#include "base/strings/string_number_conversions.h"
 #include "base/strings/string_split.h"
 #include "base/strings/string_util.h"
 #include "mitto/bindings/per_isolate_data.h"
@@ -146,7 +147,8 @@ void AppendFlatTreeChildren(const Element& element,
   const Node* const shadow_root = element.GetShadowRoot();
   const Node& parent = shadow_root ? *shadow_root : element;
   for (Node* child = parent.FirstChild(); child; child = child->NextSibling()) {
-    if (child->IsElementNode()) {
+    if (child->IsElementNode() &&
+        (shadow_root || !IsHiddenByUserAgent(element, *child))) {
       children.push_back(static_cast<Element*>(child));
     }
   }
@@ -325,11 +327,19 @@ bool StyleEngine::PrefersDark() const {
   return media_values_.preferred_color_scheme == MediaColorScheme::kDark;
 }
 
-double StyleEngine::RandomBaseValue(const CssRandomKey& key, Element& element) {
+double StyleEngine::RandomBaseValue(const CssRandomKey& key,
+                                    Element& element,
+                                    PseudoId part) {
   RandomBaseValues& values = key.IsElementScoped()
                                  ? element.EnsureRandomBaseValues()
                                  : random_base_values_;
-  const auto [value, is_new] = values.try_emplace(NameOf(key), 0);
+  std::u16string name = NameOf(key);
+  if (key.IsElementScoped() && part != kPseudoIdNone) {
+    // No name of an author holds this character.
+    name += u'\0';
+    name += base::NumberToString16(part);
+  }
+  const auto [value, is_new] = values.try_emplace(std::move(name), 0);
   if (is_new) {
     value->second = base::RandDouble();
   }

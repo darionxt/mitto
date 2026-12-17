@@ -114,12 +114,12 @@ source_set("fonts") {
   public_deps = [
     ":font_files",
     "//third_party/harfbuzz",
+    "//third_party/icu:icuuc",
   ]
   deps = [
     ":windows",
     "//base",
     "//mitto/libraries:emoji_scanner",
-    "//third_party/icu:icuuc",
   ]
 }
 

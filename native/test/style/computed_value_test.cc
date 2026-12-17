@@ -871,10 +871,9 @@ TEST(ComputedValueTest, EveryParsedPropertyHasValue) {
       CssPropertyId::kDynamicRangeLimit,
       CssPropertyId::kFontPalette,
       CssPropertyId::kFontVariantAlternates,
-      // Blink has none for it either.
+      // Blink has none for these two either.
+      CssPropertyId::kPageMarginSafety,
       CssPropertyId::kPageOrientation,
-      // The decorations of the boxes around the element are not there yet.
-      CssPropertyId::kWebkitTextDecorationsInEffect,
   });
   const bindings::RuntimeFeatureSet features =
       bindings::RuntimeFeatureSet::Stable();
