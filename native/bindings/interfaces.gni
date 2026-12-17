@@ -238,6 +238,113 @@ mitto_bindings_interfaces = [
     ]
   },
   {
+    name = "CSSConditionRule"
+    file = "css_condition_rule"
+    header = "css_grouping_rule"
+  },
+  {
+    name = "CSSFontFaceRule"
+    file = "css_font_face_rule"
+    header = "css_at_rules"
+    missing = [ "style" ]
+  },
+  {
+    name = "CSSGroupingRule"
+    file = "css_grouping_rule"
+  },
+  {
+    name = "CSSImportRule"
+    file = "css_import_rule"
+  },
+  {
+    name = "CSSKeyframeRule"
+    file = "css_keyframe_rule"
+    header = "css_keyframes_rule"
+    missing = [ "style" ]
+  },
+  {
+    name = "CSSKeyframesRule"
+    file = "css_keyframes_rule"
+  },
+  {
+    name = "CSSLayerBlockRule"
+    file = "css_layer_block_rule"
+    header = "css_grouping_rule"
+  },
+  {
+    name = "CSSLayerStatementRule"
+    file = "css_layer_statement_rule"
+    header = "css_at_rules"
+  },
+  {
+    name = "CSSMarginRule"
+    file = "css_margin_rule"
+    header = "css_page_rule"
+    missing = [ "style" ]
+  },
+  {
+    name = "CSSMediaRule"
+    file = "css_media_rule"
+    header = "css_grouping_rule"
+  },
+  {
+    name = "CSSNamespaceRule"
+    file = "css_namespace_rule"
+    header = "css_at_rules"
+  },
+  {
+    name = "CSSNestedDeclarations"
+    file = "css_nested_declarations"
+    header = "css_style_rule"
+    missing = [ "style" ]
+  },
+  {
+    name = "CSSPageRule"
+    file = "css_page_rule"
+    missing = [ "style" ]
+  },
+  {
+    name = "CSSPropertyRule"
+    file = "css_property_rule"
+    header = "css_at_rules"
+  },
+  {
+    name = "CSSRule"
+    file = "css_rule"
+  },
+  {
+    name = "CSSRuleList"
+    file = "css_rule_list"
+  },
+  {
+    name = "CSSStartingStyleRule"
+    file = "css_starting_style_rule"
+    header = "css_grouping_rule"
+  },
+  {
+    name = "CSSStyleRule"
+    file = "css_style_rule"
+    missing = [
+      "style",
+      "styleMap",
+    ]
+  },
+  {
+    name = "CSSStyleSheet"
+    file = "css_style_sheet"
+    made_by_known_gaps = true
+    missing = [
+      "constructor",
+      "replace",
+      "replaceSync",
+    ]
+  },
+  {
+    name = "CSSSupportsRule"
+    file = "css_supports_rule"
+    header = "css_grouping_rule"
+  },
+  {
     name = "CustomElementRegistry"
     file = "custom_element_registry"
   },
@@ -488,6 +595,7 @@ mitto_bindings_interfaces = [
       "links",
       "forms",
       "scripts",
+      "styleSheets",
       "anchors",
       "applets",
       "all",
@@ -1160,6 +1268,7 @@ mitto_bindings_interfaces = [
     name = "HTMLLinkElement"
     file = "html_link_element"
     implemented = [
+      "sheet",
       "relList",
       "sizes",
       "blocking",
@@ -1415,6 +1524,8 @@ mitto_bindings_interfaces = [
     name = "HTMLStyleElement"
     file = "html_style_element"
     implemented = [
+      "disabled",
+      "sheet",
       "blocking",
     ]
   },
@@ -1951,6 +2062,10 @@ mitto_bindings_interfaces = [
       "childNodes",
       "baseURI",
     ]
+  },
+  {
+    name = "MediaList"
+    file = "media_list"
   },
   {
     name = "MediaQueryList"
@@ -3280,6 +3395,7 @@ mitto_bindings_interfaces = [
       "activeElement",
       "get fullscreenElement",
       "getSelection",
+      "styleSheets",
       "customElementRegistry",
       "setHTMLUnsafe",
       "setHTML",
@@ -3335,6 +3451,14 @@ mitto_bindings_interfaces = [
     file = "style_media"
     made_by_known_gaps = true
     implemented = [ "type" ]
+  },
+  {
+    name = "StyleSheet"
+    file = "style_sheet"
+  },
+  {
+    name = "StyleSheetList"
+    file = "style_sheet_list"
   },
   {
     name = "SubmitEvent"
