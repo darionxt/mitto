@@ -6,11 +6,14 @@
 
 #include <stddef.h>
 
+#include <ranges>
+
 #include "base/check.h"
 #include "base/compiler_specific.h"
 #include "base/containers/span.h"
 #include "base/no_destructor.h"
 #include "base/strings/strcat.h"
+#include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/runtime_feature_set.h"
 #include "mitto/css/css_parser_mode.h"
@@ -120,13 +123,16 @@ const Node* TestElement::Document() const {
 
 const std::u16string* TestElement::FindAttribute(
     std::u16string_view name) const {
-  const auto found = attributes_.find(name);
+  // As an HTML element in an HTML document does.
+  const auto found = attributes_.find(base::ToLowerASCII(name));
   return found == attributes_.end() ? nullptr : &found->second;
 }
 
 TestElement::FunctionMatch TestElement::FindFunction(std::u16string_view name,
                                                      const Node* tree) const {
-  for (const scoped_refptr<const StyleRuleBase>& rule : functions_) {
+  // The last of two with the same name counts.
+  for (const scoped_refptr<const StyleRuleBase>& rule :
+       std::views::reverse(functions_)) {
     const auto* const function = DynamicTo<StyleRuleFunction>(rule.get());
     if (function && function->Name() == name) {
       return {.function = function};

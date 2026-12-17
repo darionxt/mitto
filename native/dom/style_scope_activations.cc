@@ -31,6 +31,7 @@
 
 #include <ranges>
 
+#include "base/numerics/safe_conversions.h"
 #include "mitto/css/css_selector.h"
 #include "mitto/css/style_rule.h"
 #include "mitto/dom/element.h"
@@ -103,13 +104,14 @@ StyleScopeActivations::Activations StyleScopeActivations::Calculate(
     return limit && checker_.WithScope(root).MatchesList(*limit, element);
   };
   Activations activations;
+  int distance = base::checked_cast<int>(chain.size());
   for (const Element* const element : std::views::reverse(chain)) {
+    --distance;
     // Those of the parent are there still, unless this element ends them.
-    std::erase_if(activations, [&](const StyleScopeActivation& activation) {
-      return is_limit(*element, activation.root);
-    });
-    for (StyleScopeActivation& activation : activations) {
-      ++activation.proximity;
+    if (limit) {
+      std::erase_if(activations, [&](const StyleScopeActivation& activation) {
+        return is_limit(*element, activation.root);
+      });
     }
     const bool is_root =
         start ? std::ranges::any_of(outer,
@@ -120,7 +122,7 @@ StyleScopeActivations::Activations StyleScopeActivations::Calculate(
               : element == implicit_root;
     // A root can end its own scope, as in @scope (.a) to (.a).
     if (is_root && !is_limit(*element, element)) {
-      activations.push_back({.root = element, .proximity = 0});
+      activations.push_back({.root = element, .proximity = distance});
     }
   }
   return activations;

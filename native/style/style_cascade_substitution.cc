@@ -508,7 +508,8 @@ StyleCascade::Value StyleCascade::ResolveAsNumber(
     CssTokenSequence sequence;
     CssTokenStream stream(text);
     if (ResolveTokensInto(stream, scope, resolver, CssTokenType::kEndOfFile,
-                          sequence)) {
+                          sequence) &&
+        sequence.Text().size() <= CssVariableData::kMaxVariableLength) {
       data = sequence.BuildVariableData();
     }
   }
