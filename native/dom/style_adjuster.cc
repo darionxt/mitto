@@ -789,7 +789,7 @@ void AdjustComputedStyle(const Element& element,
 
   // RunUncacheableStyleAdjustment().
   if (is_element && builder.Appearance() != AppearanceValue::kNone) {
-    AdjustForTheme(element, state.element(), builder);
+    AdjustForTheme(element, state.element(), state.features(), builder);
   } else {
     builder.SetEffectiveAppearance(AppearanceValue::kNone);
   }

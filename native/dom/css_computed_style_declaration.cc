@@ -25,6 +25,7 @@
 #include "mitto/dom/css_computed_style_declaration.h"
 
 #include <optional>
+#include <utility>
 
 #include "base/memory/ref_counted.h"
 #include "base/memory/scoped_refptr.h"
@@ -35,11 +36,13 @@
 #include "mitto/bindings/exception_state.h"
 #include "mitto/bindings/per_isolate_data.h"
 #include "mitto/bindings/runtime_feature_set.h"
+#include "mitto/bindings/runtime_features.h"
 #include "mitto/css/css_identifier_value.h"
 #include "mitto/css/css_property.h"
 #include "mitto/css/css_selector.h"
 #include "mitto/css/css_unparsed_declaration_value.h"
 #include "mitto/css/css_value_id.h"
+#include "mitto/css/css_value_list.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/pseudo_class_state.h"
@@ -49,6 +52,7 @@
 #include "mitto/style/computed_style_constants.h"
 #include "mitto/style/computed_value.h"
 #include "mitto/style/computed_value_conversion.h"
+#include "mitto/style/computed_value_layout.h"
 #include "mitto/style/css_pseudo_id.h"
 #include "v8/include/v8-isolate.h"
 
@@ -58,6 +62,28 @@ namespace {
 
 const bindings::RuntimeFeatureSet& Features() {
   return bindings::PerIsolateData::From(v8::Isolate::GetCurrent())->features();
+}
+
+// The value of position-visibility before Chrome 157, which says
+// anchors-visible for anchor-visible.
+scoped_refptr<const CssValue> PluralPositionVisibilityValue(
+    const ComputedStyle& style) {
+  scoped_refptr<const CssValue> value =
+      computed_value_conversion::ValueOf(style.GetPositionVisibility(), style);
+  const auto* const list = DynamicTo<CssValueList>(value.get());
+  if (!list) {
+    return value;
+  }
+  CssValueList::Values keywords;
+  for (const scoped_refptr<const CssValue>& item : *list) {
+    const bool is_visible =
+        To<CssIdentifierValue>(*item).value_id() == CssValueId::kAnchorVisible;
+    keywords.push_back(is_visible ? base::MakeRefCounted<CssIdentifierValue>(
+                                        CssValueId::kAnchorsVisible)
+                                  : item);
+  }
+  return base::MakeRefCounted<CssValueList>(CssValueList::Separator::kSpace,
+                                            std::move(keywords));
 }
 
 // ComputableProperties(), in their order. The features stay as they are for as
@@ -196,6 +222,11 @@ scoped_refptr<const CssValue> CSSComputedStyleDeclaration::GetPropertyCssValue(
            *element_, *element_->GetComputedStyleOrEnsured(), pseudo_id));
   if (name.id() == CssPropertyId::kTransform && !has_box) {
     return base::MakeRefCounted<CssIdentifierValue>(CssValueId::kNone);
+  }
+  if (name.id() == CssPropertyId::kPositionVisibility &&
+      !Features().IsEnabled(
+          bindings::RuntimeFeature::kPositionVisibilitySingularValues)) {
+    return PluralPositionVisibilityValue(*style);
   }
   scoped_refptr<const CssValue> value =
       name.id() == CssPropertyId::kOverlay && is_element && has_box &&

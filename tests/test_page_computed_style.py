@@ -18,6 +18,7 @@ import pytest
 
 import mitto
 from mitto import _native
+from mitto._persona import WINDOWS_PERSONAS
 from tests.page_server import TIMEOUT_SECONDS, RecordingServer
 
 _TESTS = Path(__file__).resolve().parent
@@ -57,12 +58,12 @@ def test_the_cases_are_those_of_the_recording(cases: dict[str, Any]) -> None:
     assert list(cases) == list(_CASES)
 
 
-def _evaluate(script: str) -> tuple[Any, tuple[str, ...]]:
-    """Return what `script` gives in a Session's Page as JSON, and the known gaps that the Page reports."""
+def _evaluate(script: str, release: str = "157") -> tuple[Any, tuple[str, ...]]:
+    """Return what `script` gives as JSON in a Page of that Chrome Release, and the known gaps that the Page reports."""
     library_path = _native.find_library()
     if library_path is None or not library_path.with_name(_native.PAGE_PROGRAM_NAME).is_file():
         pytest.skip("no Page program beside the library")
-    with RecordingServer() as server, mitto.Session() as session:
+    with RecordingServer() as server, mitto.Session(persona=WINDOWS_PERSONAS[release]) as session:
         url = server.page("/", "<!doctype html><meta charset=utf-8><body>")
         with session._open_page(url, timeout=TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
             result = json.loads(page.evaluate(script, timeout=TIMEOUT_SECONDS))
@@ -132,3 +133,19 @@ def test_what_chrome_reads_off_a_pseudo_elements_box_is_a_known_gap(
         }})({arguments})"""
     )
     assert ("Window.prototype.getComputedStyle" in known_gaps) == is_gap
+
+
+@pytest.mark.parametrize(
+    ("release", "position_visibility", "radius"),
+    [("155", "anchors-visible", "0px"), ("156", "anchors-visible", "50%"), ("157", "anchor-visible", "50%")],
+)
+def test_a_value_is_that_of_the_chrome_release(release: str, position_visibility: str, radius: str) -> None:
+    result, _ = _evaluate(
+        """(() => {
+          document.body.innerHTML = "<input type=radio>";
+          const style = getComputedStyle(document.body.firstElementChild);
+          return JSON.stringify([style.positionVisibility, style.borderTopLeftRadius]);
+        })()""",
+        release,
+    )
+    assert result == [position_visibility, radius]
