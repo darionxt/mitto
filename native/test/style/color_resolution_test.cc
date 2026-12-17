@@ -151,10 +151,10 @@ TEST(ColorResolutionTest, SystemColors) {
                CssValueId::kInvalid);
 }
 
-TEST(ColorResolutionTest, ContrastThemes) {
+TEST(ColorResolutionTest, SystemThemes) {
   const auto color = [](CssValueId keyword, std::string_view theme,
                         bool is_dark = true) {
-    return SystemColor(keyword, is_dark, ContrastThemeNamed(theme))
+    return SystemColor(keyword, is_dark, ContrastThemeNamed(theme).value())
         .SerializeAsCssColor();
   };
   // Both color schemes have the theme's.
@@ -166,9 +166,28 @@ TEST(ColorResolutionTest, ContrastThemes) {
   EXPECT_EQ(color(CssValueId::kHighlight, "night-sky"), u"rgb(214, 180, 253)");
   // What Chrome has no color of Windows for is its own.
   EXPECT_EQ(color(CssValueId::kMark, "dusk"), u"rgb(255, 255, 0)");
-  EXPECT_EQ(color(CssValueId::kCanvas, "none"), u"rgb(18, 18, 18)");
-  EXPECT_EQ(color(CssValueId::kCanvas, "high-contrast-white"),
-            u"rgb(18, 18, 18)");
+  EXPECT_EQ(color(CssValueId::kCanvastext, "high-contrast-1"),
+            u"rgb(255, 255, 0)");
+  EXPECT_EQ(color(CssValueId::kCanvastext, "high-contrast-2"),
+            u"rgb(0, 255, 0)");
+  EXPECT_EQ(color(CssValueId::kHighlight, "high-contrast-black"),
+            u"rgb(26, 235, 255)");
+  EXPECT_EQ(color(CssValueId::kGraytext, "high-contrast-white"),
+            u"rgb(96, 0, 0)");
+  EXPECT_FALSE(ContrastThemeNamed("none"));
+
+  // Windows 10's own differ from 11's in one, and only in the light color
+  // scheme, as the dark one has Chrome's.
+  const auto highlight = [](SystemTheme theme, bool is_dark) {
+    return SystemColor(CssValueId::kHighlight, is_dark, theme)
+        .SerializeAsCssColor();
+  };
+  EXPECT_EQ(highlight(SystemTheme::kWindows11, /*is_dark=*/false),
+            u"rgb(0, 120, 212)");
+  EXPECT_EQ(highlight(SystemTheme::kWindows10, /*is_dark=*/false),
+            u"rgb(0, 120, 215)");
+  EXPECT_EQ(highlight(SystemTheme::kWindows10, /*is_dark=*/true),
+            u"rgb(25, 103, 210)");
 }
 
 TEST(ColorResolutionTest, TextAndLinkColors) {

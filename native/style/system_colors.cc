@@ -42,6 +42,7 @@
 
 #include "mitto/style/system_colors.h"
 
+#include "base/containers/fixed_flat_map.h"
 #include "base/notreached.h"
 
 namespace mitto {
@@ -64,9 +65,9 @@ struct ProvidedColors {
   RGBA32 window_text;
 };
 
-// What GetSysColor() gives on Windows 11 with no contrast theme, which Chrome
-// takes in the light color scheme alone. Read on 26H2.
-constexpr ProvidedColors kLightColors = {
+// What GetSysColor() gives with no contrast theme, which Chrome takes in the
+// light color scheme alone. Read on Windows 11 26H2.
+constexpr ProvidedColors kWindows11Colors = {
     .active_text = 0xFF0066CC,
     .button_face = 0xFFF0F0F0,
     .button_text = 0xFF000000,
@@ -80,6 +81,13 @@ constexpr ProvidedColors kLightColors = {
     .window = 0xFFFFFFFF,
     .window_text = 0xFF000000,
 };
+
+// The same on Windows 10 22H2.
+constexpr ProvidedColors kWindows10Colors = [] {
+  ProvidedColors colors = kWindows11Colors;
+  colors.highlight = 0xFF0078D7;
+  return colors;
+}();
 
 // CompleteDefaultCssSystemColorDefinition().
 constexpr ProvidedColors kDarkColors = {
@@ -98,7 +106,8 @@ constexpr ProvidedColors kDarkColors = {
 };
 
 // What it gives with a contrast theme, which Chrome takes in both color
-// schemes: the [Control Panel\Colors] of the theme's file, from the same one.
+// schemes: the [Control Panel\Colors] of the theme's file, from the same
+// two.
 constexpr ProvidedColors kAquaticColors = {
     .active_text = 0xFF75E9FC,
     .button_face = 0xFF202020,
@@ -159,19 +168,88 @@ constexpr ProvidedColors kNightSkyColors = {
     .window_text = 0xFFFFFFFF,
 };
 
-const ProvidedColors& ProvidedColorsOf(bool is_dark,
-                                       ContrastTheme contrast_theme) {
-  switch (contrast_theme) {
-    case ContrastTheme::kNone:
-      return is_dark ? kDarkColors : kLightColors;
-    case ContrastTheme::kAquatic:
+constexpr ProvidedColors kHighContrast1Colors = {
+    .active_text = 0xFF8080FF,
+    .button_face = 0xFF000000,
+    .button_text = 0xFFFFFFFF,
+    .field = 0xFF000000,
+    .field_text = 0xFFFFFF00,
+    .gray_text = 0xFF00FF00,
+    .highlight = 0xFF008000,
+    .highlight_text = 0xFFFFFFFF,
+    .link_text = 0xFF8080FF,
+    .visited_text = 0xFF8080FF,
+    .window = 0xFF000000,
+    .window_text = 0xFFFFFF00,
+};
+
+constexpr ProvidedColors kHighContrast2Colors = {
+    .active_text = 0xFF8080FF,
+    .button_face = 0xFF000000,
+    .button_text = 0xFFFFFFFF,
+    .field = 0xFF000000,
+    .field_text = 0xFF00FF00,
+    .gray_text = 0xFFC0C0C0,
+    .highlight = 0xFF0000FF,
+    .highlight_text = 0xFFFFFFFF,
+    .link_text = 0xFF8080FF,
+    .visited_text = 0xFF8080FF,
+    .window = 0xFF000000,
+    .window_text = 0xFF00FF00,
+};
+
+constexpr ProvidedColors kHighContrastBlackColors = {
+    .active_text = 0xFFFFFF00,
+    .button_face = 0xFF000000,
+    .button_text = 0xFFFFFFFF,
+    .field = 0xFF000000,
+    .field_text = 0xFFFFFFFF,
+    .gray_text = 0xFF3FF23F,
+    .highlight = 0xFF1AEBFF,
+    .highlight_text = 0xFF000000,
+    .link_text = 0xFFFFFF00,
+    .visited_text = 0xFFFFFF00,
+    .window = 0xFF000000,
+    .window_text = 0xFFFFFFFF,
+};
+
+constexpr ProvidedColors kHighContrastWhiteColors = {
+    .active_text = 0xFF00009F,
+    .button_face = 0xFFFFFFFF,
+    .button_text = 0xFF000000,
+    .field = 0xFFFFFFFF,
+    .field_text = 0xFF000000,
+    .gray_text = 0xFF600000,
+    .highlight = 0xFF37006E,
+    .highlight_text = 0xFFFFFFFF,
+    .link_text = 0xFF00009F,
+    .visited_text = 0xFF00009F,
+    .window = 0xFFFFFFFF,
+    .window_text = 0xFF000000,
+};
+
+const ProvidedColors& ProvidedColorsOf(bool is_dark, SystemTheme system_theme) {
+  switch (system_theme) {
+    case SystemTheme::kWindows11:
+      return is_dark ? kDarkColors : kWindows11Colors;
+    case SystemTheme::kWindows10:
+      return is_dark ? kDarkColors : kWindows10Colors;
+    case SystemTheme::kAquatic:
       return kAquaticColors;
-    case ContrastTheme::kDesert:
+    case SystemTheme::kDesert:
       return kDesertColors;
-    case ContrastTheme::kDusk:
+    case SystemTheme::kDusk:
       return kDuskColors;
-    case ContrastTheme::kNightSky:
+    case SystemTheme::kNightSky:
       return kNightSkyColors;
+    case SystemTheme::kHighContrast1:
+      return kHighContrast1Colors;
+    case SystemTheme::kHighContrast2:
+      return kHighContrast2Colors;
+    case SystemTheme::kHighContrastBlack:
+      return kHighContrastBlackColors;
+    case SystemTheme::kHighContrastWhite:
+      return kHighContrastWhiteColors;
   }
 }
 
@@ -234,26 +312,25 @@ Color ThemeColor(CssValueId keyword, bool is_dark) {
 
 }  // namespace
 
-ContrastTheme ContrastThemeNamed(std::string_view name) {
-  if (name == "aquatic") {
-    return ContrastTheme::kAquatic;
-  }
-  if (name == "desert") {
-    return ContrastTheme::kDesert;
-  }
-  if (name == "dusk") {
-    return ContrastTheme::kDusk;
-  }
-  if (name == "night-sky") {
-    return ContrastTheme::kNightSky;
-  }
-  return ContrastTheme::kNone;
+std::optional<SystemTheme> ContrastThemeNamed(std::string_view name) {
+  static constexpr auto kThemes =
+      base::MakeFixedFlatMap<std::string_view, SystemTheme>({
+          {"aquatic", SystemTheme::kAquatic},
+          {"desert", SystemTheme::kDesert},
+          {"dusk", SystemTheme::kDusk},
+          {"night-sky", SystemTheme::kNightSky},
+          {"high-contrast-1", SystemTheme::kHighContrast1},
+          {"high-contrast-2", SystemTheme::kHighContrast2},
+          {"high-contrast-black", SystemTheme::kHighContrastBlack},
+          {"high-contrast-white", SystemTheme::kHighContrastWhite},
+      });
+  const auto theme = kThemes.find(name);
+  return theme == kThemes.end() ? std::nullopt
+                                : std::optional<SystemTheme>(theme->second);
 }
 
-Color SystemColor(CssValueId keyword,
-                  bool is_dark,
-                  ContrastTheme contrast_theme) {
-  const ProvidedColors& colors = ProvidedColorsOf(is_dark, contrast_theme);
+Color SystemColor(CssValueId keyword, bool is_dark, SystemTheme system_theme) {
+  const ProvidedColors& colors = ProvidedColorsOf(is_dark, system_theme);
   // The keywords that are deprecated are those that stand under a comment:
   // https://drafts.csswg.org/css-color-4/#deprecated-system-colors
   switch (keyword) {

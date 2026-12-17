@@ -62,19 +62,30 @@
 
 namespace mitto {
 
-// The contrast themes of Windows 11.
-enum class ContrastTheme { kNone, kAquatic, kDesert, kDusk, kNightSky };
+// Where Windows has the colors from that it gives Chrome: its own, or a
+// contrast theme, of which 11 and 10 have four each.
+enum class SystemTheme {
+  kWindows11,
+  kWindows10,
+  kAquatic,
+  kDesert,
+  kDusk,
+  kNightSky,
+  kHighContrast1,
+  kHighContrast2,
+  kHighContrastBlack,
+  kHighContrastWhite,
+};
 
-// The theme that a Machine has under `name`. Those of Windows 10, whose colors
-// nobody has read yet, count as none.
-ContrastTheme ContrastThemeNamed(std::string_view name);
+// The contrast theme that a Machine has under `name`, or nullopt for "none".
+std::optional<SystemTheme> ContrastThemeNamed(std::string_view name);
 
 // What a property gets for `keyword`, a system color, a deprecated one or one
 // of Chrome's own style sheets. DefaultSystemColor() has what a color that no
 // element's style has gets.
 Color SystemColor(CssValueId keyword,
                   bool is_dark,
-                  ContrastTheme contrast_theme = ContrastTheme::kNone);
+                  SystemTheme system_theme = SystemTheme::kWindows11);
 
 // -webkit-focus-ring-color.
 Color FocusRingColor(bool is_dark);
