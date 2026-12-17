@@ -71,6 +71,10 @@ class CssParserContext : public base::RefCounted<CssParserContext> {
   bool IsHtmlDocument() const { return options_.is_html_document; }
   bool IsSecureContext() const { return options_.is_secure_context; }
 
+  // Whether a value is for an element, which sibling-index(),
+  // sibling-count() and random() need.
+  bool InElementContext() const;
+
   // This context, or a copy of it in `mode`.
   scoped_refptr<const CssParserContext> WithMode(CssParserMode mode) const;
 
@@ -83,6 +87,10 @@ class CssParserContext : public base::RefCounted<CssParserContext> {
 
   const Options options_;
 };
+
+// The context of a value that is in no style sheet: no base URL, and the
+// features that Chrome has on.
+const CssParserContext* DefaultCssParserContext();
 
 }  // namespace mitto
 

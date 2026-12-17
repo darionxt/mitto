@@ -25,15 +25,15 @@
 // A CSS color, as Blink's Color holds it: a color space, three parameters
 // and an alpha, any of which may be missing (none). It gives its sRGB value
 // as Blink's toSkColor4f() and Rgb() do, through the conversions of
-// color_conversions.h, and writes an opaque color of a legacy color space as
-// "#rrggbb", as SerializeAsCanvasColor() does. Named colors are
-// color_data.cc's.
+// color_conversions.h, and writes itself as CSS and as a canvas does. Named
+// colors are color_data.cc's.
 //
-// The rest of Blink's Color, its conversion between other color spaces, its
-// interpolation and color-mix() and its CSS serialization, comes with the
-// style that first reads it (roadmap, M9).
+// The rest of Blink's Color, its conversion between other color spaces and the
+// interpolation that color-mix() needs, comes with the style that first reads
+// it (roadmap, M9).
 //
 // Upstream: third_party/blink/renderer/platform/graphics/color.cc
+// Upstream: third_party/blink/renderer/platform/graphics/color.h
 
 #ifndef MITTO_CSS_COLOR_H_
 #define MITTO_CSS_COLOR_H_
@@ -44,6 +44,8 @@
 #include <string>
 #include <string_view>
 #include <tuple>
+
+#include "mitto/bindings/runtime_feature_set.h"
 
 namespace mitto {
 
@@ -84,6 +86,16 @@ class Color {
     kNone,
   };
 
+  // https://www.w3.org/TR/css-color-4/#hue-interpolation
+  enum class HueInterpolationMethod : uint8_t {
+    kShorter,
+    kLonger,
+    kIncreasing,
+    kDecreasing,
+  };
+
+  // Whether color() names the space.
+  static bool IsPredefinedColorSpace(ColorSpace color_space);
   static bool IsLightnessFirstComponent(ColorSpace color_space) {
     return color_space == ColorSpace::kLab ||
            color_space == ColorSpace::kOklab ||
@@ -96,6 +108,18 @@ class Color {
     return color_space == ColorSpace::kSRGBLegacy ||
            color_space == ColorSpace::kHSL || color_space == ColorSpace::kHWB;
   }
+  // Whether a hue is one of the parameters.
+  static bool ColorSpaceHasHue(ColorSpace color_space) {
+    return color_space == ColorSpace::kHSL || color_space == ColorSpace::kHWB ||
+           IsChromaSecondComponent(color_space);
+  }
+
+  // The space as CSS names it, or the function that makes a color of it.
+  static std::string_view ColorSpaceToString(ColorSpace color_space);
+  // What follows "in" in color-mix(): "oklch longer hue".
+  static std::string SerializeInterpolationSpace(
+      ColorSpace color_space,
+      HueInterpolationMethod hue_interpolation_method);
 
   // Skia's SkColor4f, which toSkColor4f() gives: sRGB in [0, 1] and alpha.
   struct SkColor4f {
@@ -137,15 +161,22 @@ class Color {
 
   SkColor4f ToSkColor4f() const;
 
-  // "#rrggbb" of an opaque color of a legacy color space, as Blink's
-  // SerializeAsCanvasColor() writes it; that writes any other color as CSS,
-  // which comes with M9's style.
+  // "#rrggbb" of an opaque color of a legacy color space, and any other color
+  // as CSS.
   std::u16string SerializeAsCanvasColor() const;
+  // https://drafts.csswg.org/css-color/#serializing-color-values
+  std::u16string SerializeAsCssColor() const;
 
   // The named color of `name`, in any case, or transparent and false.
   bool SetNamedColor(std::u16string_view name);
 
+  bool operator==(const Color& other) const = default;
+
   bool IsOpaque() const { return Alpha() >= 1.0f; }
+  bool HasNoneParams() const {
+    return param0_is_none_ || param1_is_none_ || param2_is_none_ ||
+           alpha_is_none_;
+  }
 
   float Param0() const { return param0_; }
   float Param1() const { return param1_; }
@@ -168,8 +199,11 @@ class Color {
   // 80%, as Blink's selection colors take it.
   Color BlendWithWhite() const;
 
-  // A hex color's digits, without the hash: 3, 4, 6 or 8 of them.
-  static bool ParseHexColor(std::u16string_view name, Color& color);
+  // A hex color's digits, without the hash: 3 or 6 of them, or 4 or 8 with
+  // an alpha.
+  static bool ParseHexColor(std::u16string_view name,
+                            const bindings::RuntimeFeatureSet& features,
+                            Color& color);
 
   static const Color kBlack;
   static const Color kTransparent;
@@ -187,6 +221,10 @@ class Color {
 
   std::tuple<float, float, float> ToSRGB() const;
   std::tuple<float, float, float> ToXYZD50() const;
+
+  std::string SerializeLegacyColorAsCssColor() const;
+  std::string SerializeModernHslAndHwb() const;
+  std::string SerializeInternal() const;
 
   ColorSpace color_space_ = ColorSpace::kSRGBLegacy;
   bool param0_is_none_ = false;

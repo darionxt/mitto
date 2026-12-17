@@ -197,6 +197,7 @@ std::string_view CssUnitName(CssUnit unit) {
     case CssUnit::kUnknown:
     case CssUnit::kNumber:
     case CssUnit::kInteger:
+    case CssUnit::kUserUnits:
       return "";
     case CssUnit::kPercentage:
       return "%";
@@ -228,6 +229,7 @@ CssUnitCategory CssUnitCategoryOf(CssUnit unit) {
     case CssUnit::kInches:
     case CssUnit::kPoints:
     case CssUnit::kPicas:
+    case CssUnit::kUserUnits:
       return CssUnitCategory::kLength;
     case CssUnit::kMilliseconds:
     case CssUnit::kSeconds:
@@ -357,6 +359,32 @@ bool IsRelativeLengthUnit(CssUnit unit) {
       return true;
     default:
       return false;
+  }
+}
+
+bool IsComputationallyIndependentUnit(CssUnit unit) {
+  switch (unit) {
+    case CssUnit::kEms:
+    case CssUnit::kExs:
+    case CssUnit::kRems:
+    case CssUnit::kChs:
+    case CssUnit::kRexs:
+    case CssUnit::kRchs:
+    case CssUnit::kRics:
+    case CssUnit::kIcs:
+    case CssUnit::kLhs:
+    case CssUnit::kRlhs:
+    case CssUnit::kCaps:
+    case CssUnit::kRcaps:
+    case CssUnit::kContainerWidth:
+    case CssUnit::kContainerHeight:
+    case CssUnit::kContainerInlineSize:
+    case CssUnit::kContainerBlockSize:
+    case CssUnit::kContainerMin:
+    case CssUnit::kContainerMax:
+      return false;
+    default:
+      return true;
   }
 }
 

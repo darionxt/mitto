@@ -26,6 +26,10 @@ std::u16string CssUnparsedDeclarationValue::CssText() const {
   return data_->Serialize();
 }
 
+bool CssUnparsedDeclarationValue::IsComputationallyIndependent() const {
+  return !data_->NeedsVariableResolution();
+}
+
 bool CssUnparsedDeclarationValue::EqualsSameType(const CssValue& other) const {
   return *data_ == *To<CssUnparsedDeclarationValue>(other).data_;
 }

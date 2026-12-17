@@ -4,10 +4,14 @@
 
 #include "mitto/css/css_parsing_utils.h"
 
+#include <algorithm>
+#include <initializer_list>
+#include <limits>
 #include <utility>
 
 #include "base/check.h"
 #include "base/memory/scoped_refptr.h"
+#include "base/notreached.h"
 #include "base/strings/string_util.h"
 #include "mitto/css/css_parser_fast_paths.h"
 #include "mitto/css/css_property.h"
@@ -147,6 +151,311 @@ bool ConsumeCommaIncludingWhitespace(CssTokenStream& stream) {
   }
   stream.ConsumeIncludingWhitespace();
   return true;
+}
+
+bool ConsumeSlashIncludingWhitespace(CssTokenStream& stream) {
+  return ConsumeIfDelimiter(stream, '/');
+}
+
+namespace {
+
+// A math function of one of `categories` at the next token, or null with
+// nothing consumed. As Blink's MathFunctionParser.
+scoped_refptr<const CssPrimitiveValue> ConsumeMath(
+    CssTokenStream& stream,
+    const CssParserContext& context,
+    CssParserLocalContext& local_context,
+    std::initializer_list<CssCalcCategory> categories,
+    CssValueRange range,
+    const CssMathOptions& options = {}) {
+  if (stream.Peek().type != CssTokenType::kFunction) {
+    return nullptr;
+  }
+  const CssTokenStream::State savepoint = stream.Save();
+  std::optional<CssMathFunction> math =
+      CssMathFunction::Consume(stream, context, local_context, range, options);
+  if (!math || !std::ranges::contains(categories, math->Category())) {
+    stream.Restore(savepoint);
+    return nullptr;
+  }
+  return base::MakeRefCounted<CssMathFunctionValue>(*std::move(math));
+}
+
+bool IsNegativeWhereForbidden(double value, CssValueRange range) {
+  return range == CssValueRange::kNonNegative && value < 0;
+}
+
+// Consumes the next token, a number or a dimension.
+scoped_refptr<const CssPrimitiveValue> ConsumeLiteral(CssTokenStream& stream,
+                                                      CssUnit unit) {
+  return CssNumericLiteralValue::Create(
+      stream.ConsumeIncludingWhitespace().numeric_value, unit);
+}
+
+}  // namespace
+
+scoped_refptr<const CssPrimitiveValue> ConsumeInteger(
+    CssTokenStream& stream,
+    const CssParserContext& context,
+    CssParserLocalContext& local_context,
+    CssValueRange range,
+    bool is_percentage_allowed) {
+  double minimum;
+  switch (range) {
+    case CssValueRange::kInteger:
+      minimum = std::numeric_limits<double>::lowest();
+      break;
+    case CssValueRange::kNonNegativeInteger:
+      minimum = 0;
+      break;
+    case CssValueRange::kPositiveInteger:
+      minimum = 1;
+      break;
+    case CssValueRange::kAll:
+    case CssValueRange::kNonNegative:
+      NOTREACHED();
+  }
+  const CssToken& token = stream.Peek();
+  if (token.type == CssTokenType::kNumber) {
+    if (token.numeric_value_type == CssNumericValueType::kNumber ||
+        token.numeric_value < minimum) {
+      return nullptr;
+    }
+    return ConsumeLiteral(stream, CssUnit::kInteger);
+  }
+  // Any number will do, and is rounded:
+  // https://drafts.csswg.org/css-values-4/#calc-type-checking
+  return ConsumeMath(stream, context, local_context, {CssCalcCategory::kNumber},
+                     range, {.allow_percent = is_percentage_allowed});
+}
+
+scoped_refptr<const CssPrimitiveValue> ConsumePositiveInteger(
+    CssTokenStream& stream,
+    const CssParserContext& context,
+    CssParserLocalContext& local_context) {
+  return ConsumeInteger(stream, context, local_context,
+                        CssValueRange::kPositiveInteger);
+}
+
+scoped_refptr<const CssPrimitiveValue> ConsumeNumber(
+    CssTokenStream& stream,
+    const CssParserContext& context,
+    CssParserLocalContext& local_context,
+    CssValueRange range) {
+  const CssToken& token = stream.Peek();
+  if (token.type == CssTokenType::kNumber) {
+    if (IsNegativeWhereForbidden(token.numeric_value, range)) {
+      return nullptr;
+    }
+    return ConsumeLiteral(stream, token.unit);
+  }
+  return ConsumeMath(stream, context, local_context, {CssCalcCategory::kNumber},
+                     range, {.allow_percent = true});
+}
+
+scoped_refptr<const CssPrimitiveValue> ConsumeLength(
+    CssTokenStream& stream,
+    const CssParserContext& context,
+    CssParserLocalContext& local_context,
+    CssValueRange range,
+    UnitlessQuirk unitless) {
+  const CssToken& token = stream.Peek();
+  const CssParserMode mode = context.mode();
+  if (token.type == CssTokenType::kDimension) {
+    if (!IsLengthUnit(token.unit) ||
+        (token.unit == CssUnit::kQuirkyEms && !IsUaSheetBehavior(mode)) ||
+        IsNegativeWhereForbidden(token.numeric_value, range)) {
+      return nullptr;
+    }
+    return ConsumeLiteral(stream, token.unit);
+  }
+  const bool is_svg_attribute = mode == CssParserMode::kSvgAttributeMode;
+  if (token.type == CssTokenType::kNumber) {
+    const bool is_allowed =
+        token.numeric_value == 0 || is_svg_attribute ||
+        (IsQuirksModeBehavior(mode) && unitless == UnitlessQuirk::kAllow);
+    if (!is_allowed || IsNegativeWhereForbidden(token.numeric_value, range)) {
+      return nullptr;
+    }
+    return ConsumeLiteral(
+        stream, is_svg_attribute ? CssUnit::kUserUnits : CssUnit::kPixels);
+  }
+  if (is_svg_attribute) {
+    return nullptr;
+  }
+  return ConsumeMath(stream, context, local_context, {CssCalcCategory::kLength},
+                     range);
+}
+
+scoped_refptr<const CssPrimitiveValue> ConsumePercent(
+    CssTokenStream& stream,
+    const CssParserContext& context,
+    CssParserLocalContext& local_context,
+    CssValueRange range) {
+  const CssToken& token = stream.Peek();
+  if (token.type == CssTokenType::kPercentage) {
+    if (IsNegativeWhereForbidden(token.numeric_value, range)) {
+      return nullptr;
+    }
+    return ConsumeLiteral(stream, CssUnit::kPercentage);
+  }
+  return ConsumeMath(stream, context, local_context,
+                     {CssCalcCategory::kPercent}, range,
+                     {.allow_percent = true});
+}
+
+scoped_refptr<const CssPrimitiveValue> ConsumeNumberOrPercent(
+    CssTokenStream& stream,
+    const CssParserContext& context,
+    CssParserLocalContext& local_context,
+    CssValueRange range) {
+  if (scoped_refptr<const CssPrimitiveValue> value =
+          ConsumeNumber(stream, context, local_context, range)) {
+    return value;
+  }
+  scoped_refptr<const CssPrimitiveValue> value =
+      ConsumePercent(stream, context, local_context, range);
+  if (const auto* literal = DynamicTo<CssNumericLiteralValue>(value.get())) {
+    return CssNumericLiteralValue::Create(literal->ClampedDoubleValue() / 100.0,
+                                          CssUnit::kNumber);
+  }
+  return value;
+}
+
+scoped_refptr<const CssPrimitiveValue> ConsumeAlphaValue(
+    CssTokenStream& stream,
+    const CssParserContext& context,
+    CssParserLocalContext& local_context) {
+  return ConsumeNumberOrPercent(stream, context, local_context,
+                                CssValueRange::kAll);
+}
+
+scoped_refptr<const CssPrimitiveValue> ConsumeLengthOrPercent(
+    CssTokenStream& stream,
+    const CssParserContext& context,
+    CssParserLocalContext& local_context,
+    CssValueRange range,
+    UnitlessQuirk unitless,
+    CssAnchorQueryTypes anchor_queries,
+    CssCalcSizeKeywords calc_size) {
+  switch (stream.Peek().type) {
+    case CssTokenType::kDimension:
+    case CssTokenType::kNumber:
+      return ConsumeLength(stream, context, local_context, range, unitless);
+    case CssTokenType::kPercentage:
+      return ConsumePercent(stream, context, local_context, range);
+    default:
+      break;
+  }
+  const CssMathOptions options = {.allow_percent = true,
+                                  .calc_size = calc_size,
+                                  .anchor_queries = anchor_queries};
+  // A number stands for user units in an SVG attribute.
+  if (context.mode() == CssParserMode::kSvgAttributeMode) {
+    return ConsumeMath(
+        stream, context, local_context,
+        {CssCalcCategory::kLength, CssCalcCategory::kPercent,
+         CssCalcCategory::kLengthFunction, CssCalcCategory::kNumber},
+        range, options);
+  }
+  return ConsumeMath(stream, context, local_context,
+                     {CssCalcCategory::kLength, CssCalcCategory::kPercent,
+                      CssCalcCategory::kLengthFunction},
+                     range, options);
+}
+
+scoped_refptr<const CssPrimitiveValue> ConsumeAngle(
+    CssTokenStream& stream,
+    const CssParserContext& context,
+    CssParserLocalContext& local_context,
+    UnitlessZero unitless_zero) {
+  const CssToken& token = stream.Peek();
+  if (token.type == CssTokenType::kDimension) {
+    return CssUnitCategoryOf(token.unit) == CssUnitCategory::kAngle
+               ? ConsumeLiteral(stream, token.unit)
+               : nullptr;
+  }
+  if (token.type == CssTokenType::kNumber) {
+    return token.numeric_value == 0 && unitless_zero == UnitlessZero::kAllow
+               ? ConsumeLiteral(stream, CssUnit::kDegrees)
+               : nullptr;
+  }
+  return ConsumeMath(stream, context, local_context, {CssCalcCategory::kAngle},
+                     CssValueRange::kAll);
+}
+
+scoped_refptr<const CssPrimitiveValue> ConsumeTime(
+    CssTokenStream& stream,
+    const CssParserContext& context,
+    CssParserLocalContext& local_context,
+    CssValueRange range) {
+  const CssToken& token = stream.Peek();
+  if (token.type == CssTokenType::kDimension) {
+    if (CssUnitCategoryOf(token.unit) != CssUnitCategory::kTime ||
+        IsNegativeWhereForbidden(token.numeric_value, range)) {
+      return nullptr;
+    }
+    return ConsumeLiteral(stream, token.unit);
+  }
+  return ConsumeMath(stream, context, local_context, {CssCalcCategory::kTime},
+                     range);
+}
+
+scoped_refptr<const CssPrimitiveValue> ConsumeResolution(
+    CssTokenStream& stream,
+    const CssParserContext& context,
+    CssParserLocalContext& local_context) {
+  const CssToken& token = stream.Peek();
+  if (token.type == CssTokenType::kDimension) {
+    // https://drafts.csswg.org/css-values-4/#resolution-value
+    if (!IsResolutionUnit(token.unit) || token.numeric_value < 0) {
+      return nullptr;
+    }
+    return ConsumeLiteral(stream, token.unit);
+  }
+  return ConsumeMath(stream, context, local_context,
+                     {CssCalcCategory::kResolution},
+                     CssValueRange::kNonNegative);
+}
+
+scoped_refptr<const CssCustomIdentValue> ConsumeCustomIdent(
+    CssTokenStream& stream,
+    const CssParserContext& context,
+    CssParserLocalContext& local_context) {
+  if (stream.Peek().type != CssTokenType::kIdent ||
+      IsCssWideKeyword(stream.Peek().Id(), context.features()) ||
+      stream.Peek().Id() == CssValueId::kDefault) {
+    return nullptr;
+  }
+  return base::MakeRefCounted<CssCustomIdentValue>(
+      stream.ConsumeIncludingWhitespace().value);
+}
+
+scoped_refptr<const CssCustomIdentValue> ConsumeDashedIdent(
+    CssTokenStream& stream,
+    const CssParserContext& context,
+    CssParserLocalContext& local_context) {
+  if (stream.Peek().type == CssTokenType::kIdent &&
+      !stream.Peek().value.starts_with(u"--")) {
+    return nullptr;
+  }
+  return ConsumeCustomIdent(stream, context, local_context);
+}
+
+bool IsWidthOrHeightKeyword(CssValueId id) {
+  switch (id) {
+    case CssValueId::kWebkitMinContent:
+    case CssValueId::kWebkitMaxContent:
+    case CssValueId::kWebkitFillAvailable:
+    case CssValueId::kWebkitFitContent:
+    case CssValueId::kMinContent:
+    case CssValueId::kMaxContent:
+    case CssValueId::kFitContent:
+    case CssValueId::kStretch:
+      return true;
+    default:
+      return false;
+  }
 }
 
 scoped_refptr<const CssStringValue> ConsumeString(CssTokenStream& stream) {

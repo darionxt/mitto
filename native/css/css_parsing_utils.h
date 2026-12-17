@@ -18,10 +18,13 @@
 #include "base/memory/scoped_refptr.h"
 #include "base/strings/string_util.h"
 #include "mitto/bindings/runtime_feature_set.h"
+#include "mitto/css/css_custom_ident_value.h"
 #include "mitto/css/css_font_family_value.h"
 #include "mitto/css/css_identifier_value.h"
+#include "mitto/css/css_math_expression.h"
 #include "mitto/css/css_parser_context.h"
 #include "mitto/css/css_parser_local_context.h"
+#include "mitto/css/css_primitive_value.h"
 #include "mitto/css/css_property_id.h"
 #include "mitto/css/css_property_value.h"
 #include "mitto/css/css_string_value.h"
@@ -37,6 +40,11 @@ namespace mitto::css_parsing_utils {
 // Whether a shorthand's value left the longhand out, so that it has its
 // initial value.
 enum class IsImplicitProperty { kNotImplicit, kImplicit };
+
+// Whether a number without a unit stands for pixels in quirks mode.
+enum class UnitlessQuirk { kAllow, kForbid };
+// Whether 0 without a unit stands for an angle.
+enum class UnitlessZero { kAllow, kForbid };
 
 // https://drafts.csswg.org/css-values-4/#css-wide-keywords
 bool IsCssWideKeyword(CssValueId id,
@@ -102,9 +110,87 @@ bool IsSupportedKeywordTech(CssValueId keyword,
                             const bindings::RuntimeFeatureSet& features);
 bool IsSupportedKeywordFormat(CssValueId keyword);
 
-// Consumes a comma with the whitespace after it, if that is next, and returns
-// whether it was.
+// Consumes a comma, or a slash, with the whitespace after it, if that is next,
+// and returns whether it was.
 bool ConsumeCommaIncludingWhitespace(CssTokenStream& stream);
+bool ConsumeSlashIncludingWhitespace(CssTokenStream& stream);
+
+// A number, or the math function that gives one. A literal has to be in the
+// range, and a math function's result is clamped to it.
+// `range` is one of the integer ones.
+scoped_refptr<const CssPrimitiveValue> ConsumeInteger(
+    CssTokenStream& stream,
+    const CssParserContext& context,
+    CssParserLocalContext& local_context,
+    CssValueRange range = CssValueRange::kInteger,
+    bool is_percentage_allowed = true);
+// An integer of 1 or more.
+scoped_refptr<const CssPrimitiveValue> ConsumePositiveInteger(
+    CssTokenStream& stream,
+    const CssParserContext& context,
+    CssParserLocalContext& local_context);
+scoped_refptr<const CssPrimitiveValue> ConsumeNumber(
+    CssTokenStream& stream,
+    const CssParserContext& context,
+    CssParserLocalContext& local_context,
+    CssValueRange range);
+scoped_refptr<const CssPrimitiveValue> ConsumeLength(
+    CssTokenStream& stream,
+    const CssParserContext& context,
+    CssParserLocalContext& local_context,
+    CssValueRange range,
+    UnitlessQuirk unitless = UnitlessQuirk::kForbid);
+scoped_refptr<const CssPrimitiveValue> ConsumePercent(
+    CssTokenStream& stream,
+    const CssParserContext& context,
+    CssParserLocalContext& local_context,
+    CssValueRange range);
+// A literal percentage becomes the number it stands for.
+scoped_refptr<const CssPrimitiveValue> ConsumeNumberOrPercent(
+    CssTokenStream& stream,
+    const CssParserContext& context,
+    CssParserLocalContext& local_context,
+    CssValueRange range);
+scoped_refptr<const CssPrimitiveValue> ConsumeAlphaValue(
+    CssTokenStream& stream,
+    const CssParserContext& context,
+    CssParserLocalContext& local_context);
+scoped_refptr<const CssPrimitiveValue> ConsumeLengthOrPercent(
+    CssTokenStream& stream,
+    const CssParserContext& context,
+    CssParserLocalContext& local_context,
+    CssValueRange range,
+    UnitlessQuirk unitless = UnitlessQuirk::kForbid,
+    CssAnchorQueryTypes anchor_queries = CssAnchorQueryTypes::kNone,
+    CssCalcSizeKeywords calc_size = CssCalcSizeKeywords::kNoCalcSize);
+scoped_refptr<const CssPrimitiveValue> ConsumeAngle(
+    CssTokenStream& stream,
+    const CssParserContext& context,
+    CssParserLocalContext& local_context,
+    UnitlessZero unitless_zero = UnitlessZero::kForbid);
+scoped_refptr<const CssPrimitiveValue> ConsumeTime(
+    CssTokenStream& stream,
+    const CssParserContext& context,
+    CssParserLocalContext& local_context,
+    CssValueRange range);
+scoped_refptr<const CssPrimitiveValue> ConsumeResolution(
+    CssTokenStream& stream,
+    const CssParserContext& context,
+    CssParserLocalContext& local_context);
+
+// https://drafts.csswg.org/css-values-4/#custom-idents
+scoped_refptr<const CssCustomIdentValue> ConsumeCustomIdent(
+    CssTokenStream& stream,
+    const CssParserContext& context,
+    CssParserLocalContext& local_context);
+// https://drafts.csswg.org/css-values-4/#dashed-idents
+scoped_refptr<const CssCustomIdentValue> ConsumeDashedIdent(
+    CssTokenStream& stream,
+    const CssParserContext& context,
+    CssParserLocalContext& local_context);
+
+// The sizing keywords that width and height share, min-content to stretch.
+bool IsWidthOrHeightKeyword(CssValueId id);
 scoped_refptr<const CssStringValue> ConsumeString(CssTokenStream& stream);
 // Consumes a url(), with its modifiers.
 scoped_refptr<const CssUriValue> ConsumeUrl(CssTokenStream& stream,
