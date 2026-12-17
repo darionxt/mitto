@@ -65,7 +65,7 @@ std::u16string Names(
 }
 
 TEST(CascadeExpansionTest, Names) {
-  EXPECT_EQ(Names(u"cursor: help; top: 1px"), u"cursor top");
+  EXPECT_EQ(Names(u"float: left; top: 1px"), u"float top");
   EXPECT_EQ(Names(u"--x: 1px; --y: 2px; float: left"), u"--x --y float");
   EXPECT_EQ(Names(u"margin: 1px"),
             u"margin-top margin-right margin-bottom margin-left");
@@ -76,7 +76,7 @@ TEST(CascadeExpansionTest, Names) {
 
 TEST(CascadeExpansionTest, OriginOrderAndPosition) {
   const auto properties =
-      ParseTestDeclarations(u"cursor: help; --x: a; display: block !important");
+      ParseTestDeclarations(u"float: left; --x: a; display: block !important");
   const std::vector<Expanded> expanded =
       Expand({.properties = properties,
               .origin = CascadeOrigin::kAuthor,

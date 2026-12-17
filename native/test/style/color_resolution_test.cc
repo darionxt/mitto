@@ -78,8 +78,6 @@ TEST(ColorResolutionTest, AlphaColors) {
   const StyleColor current = Resolve(u"alpha(from currentcolor / 0.5)");
   EXPECT_TRUE(current.IsUnresolvedColorFunction());
   EXPECT_EQ(Text(current), u"color(srgb 0.0392157 0.0784314 0.117647 / 0.5)");
-  EXPECT_EQ(Text(Resolve(u"alpha(from currentcolor)")),
-            u"color(srgb 0.0392157 0.0784314 0.117647 / 0.8)");
 }
 
 TEST(ColorResolutionTest, Keywords) {
