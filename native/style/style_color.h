@@ -107,6 +107,10 @@ class StyleColor {
   CssValueId SystemColorKeyword() const {
     return IsCurrentColor() ? CssValueId::kInvalid : keyword_;
   }
+  // Whether it is one, be it deprecated.
+  bool IsSystemColor() const {
+    return SystemColorKeyword() != CssValueId::kInvalid;
+  }
 
   // The color of one that does not depend on currentcolor.
   const Color& GetColor() const;

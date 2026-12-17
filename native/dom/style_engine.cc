@@ -429,10 +429,11 @@ void StyleEngine::UpdateInitialStyles() {
   }
 
   // StyleResolver::InitialStyleBuilderForElement(), without the order of text
-  // in visual order, which a Page knows nothing of, and forced colors.
+  // in visual order, which a Page knows nothing of.
   ComputedStyleBuilder builder(*initial_style_);
   builder.SetZoom(zoom_);
   builder.SetEffectiveZoom(zoom_);
+  builder.SetInForcedColorsMode(IsContrastTheme(system_theme_));
   // SetUsedColorScheme().
   builder.SetDarkColorScheme(
       HasAnyFlag(page_color_schemes_, ColorSchemeFlags::kDark) &&

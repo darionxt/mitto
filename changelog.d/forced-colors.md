@@ -1,0 +1,1 @@
+- A Page, whose API stays private, forces its colors with a Machine's contrast theme as Chrome 157 does: `getComputedStyle()` gives a page the theme's colors in place of its own, as `forced-color-adjust` has it ([runtime.md](docs/runtime.md#computed-style)).
