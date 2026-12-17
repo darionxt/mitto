@@ -19,14 +19,18 @@
 #include <string>
 #include <string_view>
 
+#include "base/memory/ref_counted.h"
 #include "base/memory/scoped_refptr.h"
 #include "mitto/css/color.h"
 #include "mitto/css/css_primitive_value.h"
 #include "mitto/css/css_token.h"
 #include "mitto/css/css_variable_data.h"
+#include "mitto/fonts/font_cache.h"
+#include "mitto/fonts/font_table.h"
 #include "mitto/style/computed_style_constants.h"
 #include "mitto/style/length.h"
 #include "mitto/style/style_color.h"
+#include "mitto/style/style_font.h"
 #include "mitto/test/unit_test.h"
 
 namespace mitto {
@@ -524,6 +528,16 @@ TEST(ComputedStyleTest, ComputedLineHeightAsFixed) {
               builder.SetLineHeight(Length::Percent(150));
             })->ComputedLineHeightAsFixed(),
             LayoutUnit());
+  fonts::FontCache cache(fonts::FontTable::Of(fonts::WindowsVersion::k11),
+                         /*accept_languages=*/{});
+  StyleFontDescription description;
+  description.computed_size = 16;
+  EXPECT_EQ(
+      Build([&](ComputedStyleBuilder& builder) {
+        builder.SetFont(base::MakeRefCounted<StyleFont>(description, cache));
+        builder.SetLineHeight(Length::Percent(150));
+      })->ComputedLineHeightAsFixed(),
+      LayoutUnit(24));
 }
 
 }  // namespace mitto
