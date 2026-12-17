@@ -1,3 +1,8 @@
+// Copyright 2016 The Chromium Authors
+// Copyright 2017 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The boxes of a document: which ones its elements and texts have, and that a
 // change leaves the same ones as a new tree would have.
 //
@@ -379,6 +384,18 @@ TEST(BoxTreeTest, HiddenContent) {
   // An inline box has no size to contain.
   document.SetStyle(u"i", u"content-visibility: hidden");
   EXPECT_EQ(document.Boxes(), "div#a('x' b('y')) *(i#i('z'))");
+}
+
+TEST(BoxTreeTest, HiddenShadowTree) {
+  const BoxedDocument document(
+      u"<body><div id=host><template shadowrootmode=open>"
+      u"<p id=p><slot></slot></p></template><i id=i>1</i></div>");
+  EXPECT_EQ(document.Boxes(), "div#host(p#p(i#i('1')))");
+  document.SetStyle(u"host", u"content-visibility: hidden");
+  EXPECT_EQ(document.Boxes(), "div#host");
+  EXPECT_FALSE(document.ById(u"i").GetLayoutObject());
+  document.SetStyle(u"host", u"");
+  EXPECT_EQ(document.Boxes(), "div#host(p#p(i#i('1')))");
 }
 
 TEST(BoxTreeTest, Details) {

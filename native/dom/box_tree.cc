@@ -1,3 +1,82 @@
+// Copyright (C) 1999 Lars Knoll (knoll@kde.org)
+//           (C) 2004-2005 Allan Sandfeld Jensen (kde@carewolf.com)
+// Copyright (C) 2006, 2007 Nicholas Shanks (webkit@nickshanks.com)
+// Copyright (C) 2005, 2006, 2007, 2008, 2009, 2010, 2011, 2012, 2013 Apple Inc.
+// All rights reserved.
+// Copyright (C) 2007 Alexey Proskuryakov <ap@webkit.org>
+// Copyright (C) 2007, 2008 Eric Seidel <eric@webkit.org>
+// Copyright (C) 2008, 2009 Torch Mobile Inc. All rights reserved.
+// (http://www.torchmobile.com/)
+// Copyright (c) 2011, Code Aurora Forum. All rights reserved.
+// Copyright (C) Research In Motion Limited 2011. All rights reserved.
+// Copyright (C) 2012 Google Inc. All rights reserved.
+//           (C) 1999 Antti Koivisto (koivisto@kde.org)
+//           (C) 2001 Dirk Mueller (mueller@kde.org)
+//           (C) 2006 Alexey Proskuryakov (ap@webkit.org)
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2011, 2012 Apple Inc. All
+// rights reserved.
+// Copyright (C) 2008, 2009, 2011, 2012 Google Inc. All rights reserved.
+// Copyright (C) 2010 Nokia Corporation and/or its subsidiary(-ies)
+// Copyright (C) Research In Motion Limited 2010-2011. All rights reserved.
+//           (C) 2001 Peter Kelly (pmk@post.com)
+//           (C) 2007 David Smith (catfish.man@gmail.com)
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2012, 2013 Apple Inc.
+// All rights reserved.
+//           (C) 2007 Eric Seidel (eric@webkit.org)
+// Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009 Apple Inc. All rights
+// reserved.
+//           (C) 2000 Simon Hausmann (hausmann@kde.org)
+// Copyright (C) 2004, 2006, 2010 Apple Inc. All rights reserved.
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009 Apple Inc.
+//               All rights reserved.
+// Copyright (C) 1999 Antti Koivisto (koivisto@kde.org)
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights
+// reserved.
+// Copyright (C) 2011 Adobe Systems Incorporated. All rights reserved.
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+//
+// Copyright (C) 2015 Google Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions are
+// met:
+//
+//     * Redistributions of source code must retain the above copyright
+// notice, this list of conditions and the following disclaimer.
+//     * Redistributions in binary form must reproduce the above
+// copyright notice, this list of conditions and the following disclaimer
+// in the documentation and/or other materials provided with the
+// distribution.
+//     * Neither the name of Google Inc. nor the names of its
+// contributors may be used to endorse or promote products derived from
+// this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+// "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+// LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+// A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+// OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+// SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+// LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+// DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+// THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
 // Upstream: third_party/blink/renderer/core/css/resolver/style_resolver.cc
 // Upstream: third_party/blink/renderer/core/css/style_engine.cc
 // Upstream: third_party/blink/renderer/core/dom/element.cc
@@ -304,17 +383,23 @@ void BoxTree::DetachFormerChildren(Element& element,
     return;
   }
 
-  // Those that a new shadow root hides, or the user agent. Both lists are in
-  // the order of the DOM.
-  const bool shows_its_own = !element.GetShadowRoot();
+  // Those that a new shadow root hides, the user agent or
+  // `content-visibility`. The children are some of those of one parent in the
+  // DOM, in its order.
   auto next = children.begin();
-  for (Node* child = element.FirstChild(); child;
-       child = child->NextSibling()) {
-    if (shows_its_own && next != children.end() && *next == child) {
-      ++next;
-    } else if (child->BoxState().parent.Get() == &element) {
-      DetachLayoutTree(*child);
+  const auto detach_others = [&](const Node& parent) {
+    for (Node* child = parent.FirstChild(); child;
+         child = child->NextSibling()) {
+      if (next != children.end() && *next == child) {
+        ++next;
+      } else if (child->BoxState().parent.Get() == &element) {
+        DetachLayoutTree(*child);
+      }
     }
+  };
+  detach_others(element);
+  if (const ShadowRoot* const shadow_root = element.GetShadowRoot()) {
+    detach_others(*shadow_root);
   }
 }
 
