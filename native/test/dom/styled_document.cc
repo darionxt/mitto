@@ -16,7 +16,7 @@ StyledDocument::StyledDocument(std::u16string_view markup,
   PageStart start;
   start.locale = "en-US";
   start.navigator.languages = "en-US,en";
-  start.navigator.user_agent_data.platform_version = "19.0.0";
+  start.navigator.user_agent_data.platform_version = options.platform_version;
   start.viewport_width = 800;
   start.viewport_height = 600;
   start.scale = options.scale;

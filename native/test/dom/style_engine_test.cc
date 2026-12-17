@@ -17,11 +17,13 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 
 #include "base/memory/scoped_refptr.h"
 #include "base/strings/strcat.h"
 #include "mitto/bindings/exception_state.h"
 #include "mitto/css/color.h"
+#include "mitto/dom/character_data.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/html_input_element.h"
@@ -336,6 +338,27 @@ TEST(StyleEngineTest, RelativeUnits) {
   EXPECT_EQ(style.MaxHeight().Pixels(), 300);
 }
 
+TEST(StyleEngineTest, ViewportUnitsWithoutScrollbars) {
+  constexpr std::u16string_view kTarget =
+      u"<div id=target style='width: 100vw; height: 100vh'></div>";
+  const auto size_of = [](const StyledDocument& document) {
+    const ComputedStyle& style = document.StyleOf(u"target");
+    return std::pair(style.Width().Pixels(), style.Height().Pixels());
+  };
+  // Only scrollbars that are there whatever the content is count.
+  EXPECT_EQ(size_of(StyledDocument(kTarget)), std::pair(800.f, 600.f));
+  EXPECT_EQ(size_of(StyledDocument(
+                base::StrCat({u"<html style='overflow: auto'>", kTarget}))),
+            std::pair(800.f, 600.f));
+  EXPECT_EQ(size_of(StyledDocument(
+                base::StrCat({u"<html style='overflow-y: scroll'>", kTarget}))),
+            std::pair(785.f, 600.f));
+  EXPECT_EQ(size_of(StyledDocument(base::StrCat(
+                {u"<html style='overflow: scroll; scrollbar-width: thin'>",
+                 kTarget}))),
+            std::pair(790.f, 590.f));
+}
+
 TEST(StyleEngineTest, SiblingFunctions) {
   const StyledDocument document(
       u"<p></p>text<p id=target style='width: calc(1px * sibling-index());"
@@ -463,6 +486,57 @@ TEST(StyleEngineTest, EmptyPseudo) {
 
   document.ById(u"t1").SetTextContent(u"Text");
   EXPECT_EQ(ColorOf(document.StyleOf(u"s1")), Rgb(0, 0, 0));
+}
+
+TEST(StyleEngineTest, EmptiedText) {
+  const StyledDocument document(
+      u"<style>:empty { color: green }</style><div id=target>Text</div>");
+  EXPECT_EQ(ColorOf(document.StyleOf(u"target")), Rgb(0, 0, 0));
+
+  auto& text =
+      static_cast<CharacterData&>(*document.ById(u"target").FirstChild());
+  text.SetData(u"");
+  EXPECT_EQ(ColorOf(document.StyleOf(u"target")), Rgb(0, 128, 0));
+  text.SetData(u"Text");
+  EXPECT_EQ(ColorOf(document.StyleOf(u"target")), Rgb(0, 0, 0));
+}
+
+TEST(StyleEngineTest, CustomValidity) {
+  const StyledDocument document(
+      u"<style>:invalid { width: 1px }</style><input id=input>");
+  auto& input = static_cast<HTMLInputElement&>(document.ById(u"input"));
+  EXPECT_TRUE(document.StyleOf(input).Width().IsAuto());
+
+  input.SetCustomValidity(u"No");
+  EXPECT_EQ(document.StyleOf(input).Width().Pixels(), 1);
+  input.SetCustomValidity(u"");
+  EXPECT_TRUE(document.StyleOf(input).Width().IsAuto());
+}
+
+TEST(StyleEngineTest, RemovedElement) {
+  const StyledDocument document(u"<div id=target></div>");
+  Element& target = document.ById(u"target");
+  EXPECT_TRUE(document.StyleOf(target).Width().IsAuto());
+  EXPECT_TRUE(target.GetComputedStyle());
+
+  // Also before the next update.
+  Remove(target);
+  EXPECT_FALSE(target.GetComputedStyle());
+  EXPECT_FALSE(target.GetComputedStyleOrEnsured());
+  EXPECT_FALSE(target.EnsureComputedStyle());
+}
+
+TEST(StyleEngineTest, SystemColorsOfWindows) {
+  constexpr std::u16string_view kHtml =
+      u"<div id=target style='color: Highlight'></div>";
+  const auto highlight = [&](const StyledDocumentOptions& options) {
+    return ColorOf(StyledDocument(kHtml, options).StyleOf(u"target"));
+  };
+  EXPECT_EQ(highlight({.platform_version = "19.0.0"}), Rgb(0, 120, 212));
+  EXPECT_EQ(highlight({.platform_version = "10.0.0"}), Rgb(0, 120, 215));
+  EXPECT_EQ(highlight({.contrast_theme = "high-contrast-1",
+                       .platform_version = "10.0.0"}),
+            Rgb(0, 128, 0));
 }
 
 TEST(StyleEngineTest, StatesOfElements) {

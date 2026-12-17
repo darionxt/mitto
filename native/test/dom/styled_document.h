@@ -20,10 +20,12 @@ struct StyledDocumentOptions {
   double scale = 1;
   bool prefers_dark = false;
   std::string contrast_theme = "none";
+  // As in sec-ch-ua-platform-version: Windows 11's.
+  std::string platform_version = "19.0.0";
 };
 
-// A document of HTML in a page of 800 by 600 pixels on Windows 11, in quirks
-// mode unless `markup` begins with its doctype.
+// A document of HTML in a page of 800 by 600 pixels, in quirks mode unless
+// `markup` begins with its doctype.
 class StyledDocument {
  public:
   explicit StyledDocument(std::u16string_view markup,

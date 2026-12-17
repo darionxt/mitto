@@ -19,6 +19,8 @@
 // Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2012, 2013 Apple Inc.
 // All rights reserved.
 //           (C) 2007 Eric Seidel (eric@webkit.org)
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009 Apple Inc.
+//               All rights reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -35,9 +37,44 @@
 // the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
 // Boston, MA 02110-1301, USA.
 //
+// Copyright (c) 2008, 2009, Google Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions are
+// met:
+//
+//     * Redistributions of source code must retain the above copyright
+// notice, this list of conditions and the following disclaimer.
+//     * Redistributions in binary form must reproduce the above
+// copyright notice, this list of conditions and the following disclaimer
+// in the documentation and/or other materials provided with the
+// distribution.
+//     * Neither the name of Google Inc. nor the names of its
+// contributors may be used to endorse or promote products derived from
+// this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+// "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+// LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+// A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+// OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+// SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT{
+// LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,{
+// DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+// THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// Copyright 2022 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // Upstream: third_party/blink/renderer/core/css/resolver/style_resolver.cc
 // Upstream: third_party/blink/renderer/core/css/resolver/element_resolve_context.cc
 // Upstream: third_party/blink/renderer/core/dom/element.cc
+// Upstream: third_party/blink/renderer/core/layout/layout_view.cc
+// Upstream: third_party/blink/renderer/core/scroll/scrollbar_theme_aura.cc
+// Upstream: ui/native_theme/native_theme_fluent.h
 
 #include "mitto/dom/style_resolver.h"
 
@@ -72,6 +109,7 @@
 #include "mitto/dom/style_engine.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
+#include "mitto/style/css_to_length_conversion_data.h"
 #include "mitto/style/default_style_sheets.h"
 #include "mitto/style/match_result.h"
 #include "mitto/style/rule_set.h"
@@ -83,8 +121,8 @@ namespace mitto {
 namespace {
 
 // Chrome's scrollbars on Windows, in CSS pixels, which take room from what
-// they are in: NativeThemeFluent::kScrollbarThickness, and the two thirds of
-// it that `scrollbar-width: thin` gives.
+// they are in: NativeThemeFluent::kScrollbarThickness, and kThinProportion of
+// it for `scrollbar-width: thin`.
 constexpr StyleResolverState::ScrollbarThickness kScrollbarThickness{
     .normal = 15,
     .thin = 10,
@@ -329,6 +367,12 @@ scoped_refptr<const ComputedStyle> ResolveStyle(Element& element,
 
   const Document& document = engine.GetDocument();
   const ElementContext context(element, engine);
+  // LayoutView::SubtractUnconditionalScrollbarsFromViewportUnits(): the root's
+  // scrollbars narrow the viewport of all others.
+  CssToLengthConversionData::ViewportSize viewport_size = engine.ViewportSize();
+  if (parents.root) {
+    viewport_size.Subtract(parents.root->UnconditionalScrollbarSize());
+  }
   StyleResolverState state({
       .features = engine.features(),
       .font_cache = engine.GetFontCache(),
@@ -337,13 +381,13 @@ scoped_refptr<const ComputedStyle> ResolveStyle(Element& element,
       .parent_style = parents.parent,
       .layout_parent_style = parents.layout_parent,
       .root_style = parents.root,
-      .viewport_size = engine.ViewportSize(),
+      .viewport_size = viewport_size,
       .scrollbar_thickness = kScrollbarThickness,
       .shadow_boundary = ShadowBoundaryOf(element),
       .is_root_element = &element == document.DocumentElement(),
       .quirks_mode = document.InQuirksMode(),
       .prefers_dark = engine.PrefersDark(),
-      .contrast_theme = engine.GetContrastTheme(),
+      .system_theme = engine.GetSystemTheme(),
       .page_color_schemes = engine.PageColorSchemes(),
       .text_link_colors = engine.GetTextLinkColors(),
   });

@@ -2543,7 +2543,7 @@ const ComputedStyle* Element::GetComputedStyle() const {
 
 const ComputedStyle* Element::GetComputedStyleOrEnsured() const {
   const StyleEngine* const engine = GetDocument().GetStyleEngine();
-  return engine ? ComputedStyleOf(engine->Version()) : nullptr;
+  return engine && IsConnected() ? ComputedStyleOf(engine->Version()) : nullptr;
 }
 
 const ComputedStyle* Element::EnsureComputedStyle() {

@@ -243,7 +243,10 @@ FileList* HTMLInputElement::Files() const {
 }
 
 void HTMLInputElement::SetFiles(FileList* files) {
-  GetInputType().SetFiles(files);
+  if (GetInputType().SetFiles(files)) {
+    PseudoStateChanged(CssPseudoType::kValid);
+    PseudoStateChanged(CssPseudoType::kInvalid);
+  }
 }
 
 HTMLDataListElement* HTMLInputElement::DataList() const {
@@ -379,6 +382,10 @@ void HTMLInputElement::SetValue(const std::u16string& value,
   const std::u16string sanitized_value = SanitizeValue(value);
   const bool value_changed = sanitized_value != Value();
   GetInputType().SetValue(sanitized_value, value_changed, selection);
+  if (value_changed) {
+    PseudoStateChanged(CssPseudoType::kValid);
+    PseudoStateChanged(CssPseudoType::kInvalid);
+  }
 }
 
 bool HTMLInputElement::IsTextControl() const {

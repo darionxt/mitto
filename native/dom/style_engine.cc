@@ -106,13 +106,23 @@ std::vector<std::string> AcceptLanguages(const PageStart& start) {
   return languages;
 }
 
+fonts::WindowsVersion WindowsVersionOf(const PageStart& start) {
+  return fonts::WindowsVersionOf(
+      start.navigator.user_agent_data.platform_version);
+}
+
 // The fonts of the Page's Machine, which all documents share.
 fonts::FontCache& FontCacheOf(const PageStart& start) {
   static base::NoDestructor<fonts::FontCache> cache(
-      fonts::FontTable::Of(fonts::WindowsVersionOf(
-          start.navigator.user_agent_data.platform_version)),
-      AcceptLanguages(start));
+      fonts::FontTable::Of(WindowsVersionOf(start)), AcceptLanguages(start));
   return *cache;
+}
+
+SystemTheme SystemThemeOf(const PageStart& start) {
+  return ContrastThemeNamed(start.contrast_theme)
+      .value_or(WindowsVersionOf(start) == fonts::WindowsVersion::k10
+                    ? SystemTheme::kWindows10
+                    : SystemTheme::kWindows11);
 }
 
 // Appends the elements among FlatTreeTraversal's children of `element`.
@@ -160,7 +170,7 @@ StyleEngine::StyleEngine(Document& document,
       font_cache_(FontCacheOf(start)),
       viewport_size_(start.viewport_width, start.viewport_height),
       zoom_(static_cast<float>(start.scale)),
-      contrast_theme_(ContrastThemeNamed(start.contrast_theme)),
+      system_theme_(SystemThemeOf(start)),
       media_values_(media),
       evaluator_(media_values_) {}
 
