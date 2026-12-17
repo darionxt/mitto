@@ -22,6 +22,7 @@
 #include "base/memory/scoped_refptr.h"
 #include "base/memory/stack_allocated.h"
 #include "mitto/css/color.h"
+#include "mitto/css/css_color_parsing.h"
 #include "mitto/css/css_math_expression.h"
 #include "mitto/css/css_value.h"
 #include "mitto/css/css_value_id.h"
@@ -40,7 +41,8 @@ class ColorFunctionParser {
   enum class ChannelType { kNone, kPercentage, kNumber, kRelative };
 
   ColorFunctionParser(const CssParserContext& context,
-                      CssParserLocalContext& local_context);
+                      CssParserLocalContext& local_context,
+                      css_parsing_utils::AllowedColors allowed_colors);
   ColorFunctionParser(const ColorFunctionParser&) = delete;
   ColorFunctionParser& operator=(const ColorFunctionParser&) = delete;
   ~ColorFunctionParser();
@@ -84,6 +86,7 @@ class ColorFunctionParser {
 
   const CssParserContext& context_;
   CssParserLocalContext& local_context_;
+  const css_parsing_utils::AllowedColors allowed_colors_;
 
   Color::ColorSpace color_space_ = Color::ColorSpace::kNone;
   // The color after from.

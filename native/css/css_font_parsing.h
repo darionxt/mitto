@@ -21,11 +21,16 @@
 #include "mitto/css/css_parsing_utils.h"
 #include "mitto/css/css_token_stream.h"
 #include "mitto/css/css_value.h"
+#include "mitto/css/css_value_list.h"
 
 namespace mitto::css_parsing_utils {
 
 // Names of families, generic or not, apart by commas.
 scoped_refptr<const CssValue> ConsumeFontFamily(
+    CssTokenStream& stream,
+    const CssParserContext& context);
+// The same without the generic ones, so that each is a CssFontFamilyValue.
+scoped_refptr<const CssValueList> ConsumeNonGenericFamilyNames(
     CssTokenStream& stream,
     const CssParserContext& context);
 scoped_refptr<const CssValue> ConsumeFontSize(

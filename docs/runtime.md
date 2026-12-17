@@ -1294,7 +1294,6 @@ A declaration parses in [`native/css`](../native/css) as Blink's `CSSParserImpl`
 Known Gaps:
 
 - The 267 properties that [`properties.gni`](../native/css/properties.gni) names, such as `background`, `content` and `transform`: they take a CSS-wide keyword or a value with references, and drop any other, so `CSS.supports("background", "red")` gives `false` where Chrome gives `true`. The properties that take keywords alone all parse.
-- `if()` in a value, which needs the conditions of `@container` and `@navigation`.
 - A sum with the `abs()` of a number over a quotient of a length, as in `calc(abs(1 / (2 / 1px)) + 1px)`, which stops Chrome's renderer, does not parse.
 
 `css_parser_test` runs the cases of Blink's own tests of these files that need none of the gaps ([building.md](building.md#the-css-parsers-tests)), and [`tests/test_page_css.py`](../tests/test_page_css.py) what Chrome 157 gave for a set of calls of `CSS.supports()` and `CSS.escape()`.
@@ -1304,12 +1303,14 @@ Known Gaps:
 A style sheet parses as Blink's `CSSParserImpl` parses one ([`css_parser_impl.h`](../native/css/css_parser_impl.h)): [`style_sheet_rules.h`](../native/css/style_sheet_rules.h) gives its `@layer` statements before the imports, its `@import` and `@namespace` rules, and the others, in the order that the parser holds them to. A rule ([`style_rule.h`](../native/css/style_rule.h)) is a counted reference to an object that never changes, as a value is, so a change of a sheet makes new rules.
 
 - **Style rules** hold their selectors ([`css_selector.h`](../native/css/css_selector.h)), their declarations and the rules nested in them, at any depth, as [CSS Nesting](https://drafts.csswg.org/css-nesting/) has them: a nested selector without `&` is relative to the rule around it, `&` holds that rule's selectors, and declarations after a nested rule, or straight in a group rule, make a nested declarations rule. What looks like a declaration and is none is read again as a rule, as Blink reads it.
-- **At-rules**: `@media`, `@supports`, `@layer`, `@starting-style`, `@namespace`, `@font-face`, `@keyframes` with the ranges of a view timeline, `@page` with its margins, and `@property`, with each descriptor held to its at-rule's. `@supports` keeps its condition's text and whether it is true.
+- **At-rules**: `@media`, `@supports`, `@layer`, `@starting-style`, `@namespace`, `@font-face`, `@keyframes` with the ranges of a view timeline, `@page` with its margins, `@property`, `@counter-style`, `@font-feature-values`, `@font-palette-values`, `@position-try` and `@view-transition`, with each descriptor held to its at-rule's. The names that `@font-feature-values` gives keep the order of the sheet, where Blink writes them in that of its hash table. `@supports` keeps its condition's text and whether it is true.
+- **Scopes and functions**: `@scope` holds its two lists of selectors, each relative to what Blink takes it to, and `@function` its parameters with their types and defaults, the type of its result, and the rules of its body: declarations of `result` and of custom properties, and conditional group rules around more of them.
+- **Conditions**: those of `@media`, `@container` and `if()` are trees of the same nodes ([`conditional_parser.h`](../native/css/conditional_parser.h)), which each of them fills with its own tests: `@container` with features of size, `style()`, `scroll-state()` and `anchored()` ([`container_query_parser.h`](../native/css/container_query_parser.h)), `if()` with `style()`, `media()` and `supports()` ([`css_if_parser.h`](../native/css/css_if_parser.h)). What the grammar allows and Chrome does not know stays as it was written, and is neither true nor false. Nothing evaluates a container's query yet, which takes layout, nor resolves `if()`, which is the cascade's.
 - **A selector's text** is Blink's, as `selectorText` gives it. What `:is()` or `:where()` drops of its list is left out, as Chrome leaves `SerializeInvalidSelectorsInForgivingSelectorList` off.
 
 Known Gaps:
 
-- The blocks of `@container`, `@counter-style`, `@font-feature-values`, `@font-palette-values`, `@function`, `@position-try`, `@scope` and `@view-transition`: the parser checks their preludes as Blink does, so that it knows whether a rule is there, and holds the rule as one that it did not read. One prelude passes that Blink refuses: `style()` with more in it than one query.
+- A range of `@counter-style` with its bounds out of order, or weights of its `additive-symbols` that do not fall, where only the size of the viewport or a font says so, as in `range: calc(2 * sign(1vw)) 1`: the descriptor stays, where Blink drops it.
 - The syntaxes `<image>`, `<transform-function>` and `<transform-list>` of `@property` and of an `@function` parameter, which take any value until the properties that have images and transforms are parsed: a rule that Blink drops for one stays.
 - Whether a property that [`properties.gni`](../native/css/properties.gni) names takes the value that `supports()` of an `@import` rule gives it: any value counts as one that it takes, so that the sheet is fetched, where Blink drops a rule whose value the property does not take.
 
@@ -1328,7 +1329,7 @@ A page reads and changes style sheets as Blink's CSSOM has them: `document.style
 Known Gaps:
 
 - The text of declarations: `cssText` of a rule that has some gives `""`, and `style` and `styleMap` of a rule their defaults.
-- The own members of the rules whose blocks the parser does not read, as [above](#style-sheets-and-rules): `CSSContainerRule`, `CSSCounterStyleRule`, `CSSFontFeatureValuesRule`, `CSSFontPaletteValuesRule`, `CSSFunctionRule`, `CSSPositionTryRule`, `CSSScopeRule` and `CSSViewTransitionRule`. Each rule is there, as an object of its interface.
+- The own members and the text of `CSSContainerRule`, `CSSCounterStyleRule`, `CSSFontFeatureValuesRule`, `CSSFontPaletteValuesRule`, `CSSFunctionDeclarations`, `CSSFunctionRule`, `CSSPositionTryRule`, `CSSScopeRule` and `CSSViewTransitionRule`. Each rule is there, as an object of its interface, and those that hold rules show and change them.
 - `new CSSStyleSheet()`, `replace()`, `replaceSync()` and `adoptedStyleSheets`, the sheets of SVG `style` elements and of `xml-stylesheet` processing instructions of CSS, and the Typed OM.
 
 `css_parser_test` has the cases of the changes of rules and sheets, and [`tests/test_page_cssom.py`](../tests/test_page_cssom.py) what Chrome 157 gave for the two scripts that it runs in a Page.

@@ -26,6 +26,18 @@ class CssTokenStream;
 
 namespace css_parsing_utils {
 
+// Which colors a value may have.
+enum class AllowedColors {
+  kAll,
+  // Those that no element, property or color scheme changes:
+  // https://drafts.csswg.org/css-color-5/#absolute-color
+  kAbsolute,
+};
+
+// Whether a channel or percentage of such a color may be `value`, which is true
+// for null.
+bool IsAllowedColorValue(const CssValue* value, AllowedColors allowed_colors);
+
 // Consumes a <color> with the whitespace after it: a keyword's
 // CssIdentifierValue, or one of css_color_values.h's. Without one it returns
 // null and leaves the stream where it was.
@@ -33,7 +45,8 @@ namespace css_parsing_utils {
 scoped_refptr<const CssValue> ConsumeColor(
     CssTokenStream& stream,
     const CssParserContext& context,
-    CssParserLocalContext& local_context);
+    CssParserLocalContext& local_context,
+    AllowedColors allowed_colors = AllowedColors::kAll);
 
 // In quirks mode, also the digits of a hex color without its hash:
 // https://quirks.spec.whatwg.org/#the-hashless-hex-color-quirk
