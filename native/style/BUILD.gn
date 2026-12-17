@@ -145,6 +145,7 @@ source_set("style") {
     "//base",
     "//mitto/css:parser",
     "//mitto/fonts",
+    "//mitto/skia:geometry_skia",
     "//third_party/abseil-cpp:absl",
     "//ui/gfx/geometry",
   ]
