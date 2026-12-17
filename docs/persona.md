@@ -432,7 +432,7 @@ Chrome 155, 156 and 157 run on Windows 10 and 11. Anything older counts as obsol
 | 10, 1809 | 17763 | `"7.0.0"` | Microsoft |
 | 10, 1903 and 1909 | 18362, 18363 | `"8.0.0"` | Microsoft |
 | 10, 2004 to 21H2 | 19041 to 19044 | `"10.0.0"` | Microsoft |
-| 10, 22H2 | 19045 | `"10.0.0"` | Not confirmed. It is 2004's build with an enablement package, as 20H2 to 21H2 are |
+| 10, 22H2 | 19045 | `"10.0.0"` | Read from the registry, on 2026-12-17 |
 | 11, 21H2 | 22000 | `"14.0.0"` | Microsoft's SDK for that build |
 | 11, 22H2 | 22621 | `"15.0.0"` | Microsoft |
 | 11, 23H2 | 22631 | `"15.0.0"` | Not confirmed. Microsoft gives it 22H2's SDK |
@@ -464,20 +464,20 @@ A window that fills the display is as wide as the work area, and its page area i
 | 11 | 125% | 48 | 86 | 95 | 14 | Read |
 | 11 | 150% | 48 | 87 | 94 | 15 | Read |
 | 11 | 200% | 48 | 87 | 93 | 13 | Read |
-| 10 | 100% | 40 | 87 | 95 | 16 | Read on Windows Server 2022. Not confirmed on Windows 10 22H2 |
+| 10 | 100% | 40 | 87 | 95 | 16 | Read |
 | 10 | 125% and up | Not read | Taken from Windows 11 | Taken from Windows 11 | Taken from Windows 11 | The same code draws Chrome's bars on both. Not confirmed |
 
 The taskbar is `screen.height - screen.availHeight`, the bars are `outerHeight - innerHeight`, and the side borders are `outerWidth - innerWidth`. A maximised window has no border. So a window that fills a 1920 by 1080 display on Windows 11 at 100% has a viewport of 1920 by 945, which is what [the Persona claims](#what-they-say) today.
 
 A Machine holds the work area and the window as these give them: a maximised window at the work area's place and of its size, and Chrome's first window 10 from its top left corner with the size of `GetDefaultWindowBounds()`. The sizes were read. The places come from the source, and a reading of `screenX` and `screenY` would confirm them.
 
-How each was read, on 2026-11-08:
+How each was read, on 2026-11-08, and on Windows 10 22H2 on 2026-12-17:
 
 - **Windows 11.** Chrome 157.0.8103.39 on Windows 11 26H2, build 26300, with the taskbar as Windows sets it up, at the bottom and not hidden. At each scale, a new profile read its first window, then the same window maximised. The same profile, restarted once its variations seed had arrived, gave the same bars when maximised, so the field trials of that seed change none of them. A restarted Chrome restores the window it had, which at 125% came back a pixel or two off the first window's size, so only a first start gives the first window's values.
 - **Windows 11 24H2.** A hosted `windows-2025` runner, whose Windows Server 2025 is build 26100, with Chrome 156.0.8078.80, at 100% only. It gave the same as 26H2.
-- **Windows 10.** A hosted `windows-2022` runner, whose Windows Server 2022 has the taskbar of Windows 10, with Chrome 156.0.8078.80, at 100% only. Chrome drew the same bars and borders there as on Windows 11.
+- **Windows 10 22H2.** Chrome 157.0.8103.39 on build 19045, with the taskbar as Windows sets it up, at 100% only: a new profile's first window, and a maximised one. Chrome drew the same bars and borders there as on Windows 11. A hosted `windows-2022` runner, whose Windows Server 2022 has the taskbar of Windows 10, had given the same with Chrome 156.0.8078.80.
 
-The Windows 11 readings had work areas wider than 1600, so their first windows were half as wide. The runners' work areas were 1024 wide, and their first windows 1004, the other case.
+The readings of Windows 11 26H2 and Windows 10 22H2 had work areas wider than 1600, so their first windows were half as wide. The runners' work areas were 1024 wide, and their first windows 1004, the other case.
 
 Chromium 157's source gives the bars of a maximised window as 87, at any scale: a tab strip of 41, which is a tab of 34, 1 of overlap with the toolbar and 6 of padding (`chrome/browser/ui/layout_constants.cc`, `kTabHeight`, `kTabStripPadding`), and a toolbar of 46, which is a button of 34 with a margin of 6 above and below (`kToolbarButtonHeight`, `TOOLBAR_INTERIOR_MARGIN`). With the tab strip shown, Chrome draws its own title bar on Windows 10 and 11 alike, and a maximised window has no top border (`chrome/browser/ui/views/frame/browser_frame_view_win.cc`, `FrameTopBorderThickness`, `TopAreaHeight`). The readings agree, except that at 125% the page area came out a pixel higher, from rounding to whole pixels. The first window's size came out up to 2 larger than `GetDefaultWindowBounds` gives at 125% and 150%, for the same reason. What the source cannot give is the taskbar, which is Windows', and the border of a window that is not maximised, which comes from Windows' system metrics in pixels, such as `SM_CXSIZEFRAME`, so it changes with the scale. A field trial such as `IsToolbarGlowUpEnabled` could still change the bars for some users.
 
@@ -568,11 +568,13 @@ A Machine that mitto 0.2 saved lacks what only a page reads, and one that a buil
 
 ### The fonts
 
-What a page measures through text follows the fonts of its machine, so a Machine claims fonts too: those of the families that every installation of Windows 11 has, by [Microsoft's list of them](https://learn.microsoft.com/en-us/typography/fonts/windows_11_font_list), which [`tools/fonts/cases.py`](../tools/fonts/cases.py) names in `CLAIMED_FAMILIES`. It claims no family that Windows only adds later, with a language's fonts feature or the optional Pan-European fonts, and none that another program brings, such as Office's Aptos. Whatever else a Windows machine that the numbers come from has, its other fonts are not read.
+What a page measures through text follows the fonts of its machine, so a Machine claims fonts too: those of the families that every installation of its Windows has, by Microsoft's lists for [Windows 10](https://learn.microsoft.com/en-us/typography/fonts/windows_10_font_list) and [Windows 11](https://learn.microsoft.com/en-us/typography/fonts/windows_11_font_list), which [`tools/fonts/cases.py`](../tools/fonts/cases.py) names in `CLAIMED_FAMILIES`. One family goes beyond them: a Windows 10 22H2 with nothing added but its updates, at build 19045.6456, has SimSun-ExtG, which Microsoft's list for Windows 10 does not name. A Machine claims no family that Windows only adds later, with a language's fonts feature or the optional Pan-European fonts, and none that another program brings, such as Office's Aptos. Whatever else a Windows machine that the numbers come from has, its other fonts are not read.
 
 Windows' fonts cannot ship with mitto, and no file of one does. A Page measures text from numbers instead, in mitto's own format, which [`tools/fonts`](../tools/fonts) takes from the fonts, GDI and DirectWrite of a Windows machine, and from Chrome on it, in [the release routine](releasing.md#the-fonts-numbers). Only names, versions, hashes and numbers leave that machine: never a font's outlines, its hints or any table's bytes. [`native/fonts`](../native/fonts) finds fonts and measures text with them ([runtime.md](runtime.md#fonts-and-text)). No page asks it yet: M9's next changes have layout, canvas and `document.fonts` do so, and put the numbers into the Page program.
 
-[`native/fonts/data/windows_11`](../native/fonts/data/windows_11) holds them as text, one row of numbers to a line, so that a change to a font reads as one:
+The two have fonts of their own, so there are numbers for each, and a Machine's `sec-ch-ua-platform-version` says which it takes. Windows 11 has the families of Segoe UI Variable, Cascadia and others that Windows 10 lacks, and where both have a font, Windows 11's file is often a later one: 58 of Windows 10's 145 files are Windows 11's. Every version of a Windows takes the numbers of the one that was read, 22H2 for Windows 10 and 26H2 for Windows 11.
+
+[`native/fonts/data`](../native/fonts/data) holds them as text, in a folder for each Windows, one row of numbers to a line, so that a change to a font reads as one:
 
 | File | What it holds |
 | --- | --- |
@@ -596,19 +598,19 @@ A face holds:
 - **Whether it has glyph classes** in its `GDEF` table, and which characters are marks by them. HarfBuzz goes by Unicode's categories in a font without any.
 - **Its advances in vertical text**, and for full-width punctuation where its ink is and how much narrower its half-width form is, as Blink trims it.
 
-[`tools/fonts/write.py`](../tools/fonts/write.py) writes the files, and takes over only what it names, so something new in what a Windows machine gives stays out until a change lets it in. [`native/fonts/make_font_data.py`](../native/fonts/make_font_data.py) packs a folder of them into the table that a Page reads ([building.md](building.md#the-fonts-numbers)).
+[`tools/fonts/write.py`](../tools/fonts/write.py) writes the files, and takes over only what it names, so something new in what a Windows machine gives stays out until a change lets it in. [`native/fonts/make_font_data.py`](../native/fonts/make_font_data.py) packs both folders into the table that a Page reads ([building.md](building.md#the-fonts-numbers)).
 
-**Fallback** comes from two places. For most characters Chrome's own lists say which font to take, by the character's emoji kind, its block or its script. [`tools/fonts/chrome_fallback.py`](../tools/fonts/chrome_fallback.py) reads those lists from Chromium's source and follows Blink's rule, and the numbers hold none of it. For the other characters Chrome asks DirectWrite, and `fallback.json` holds what Chrome on Windows 11 then took. The rule was checked against Chrome 157 on Windows 11 at over 18,000 characters, and agreed at each. The script stops when they differ, so that a change in Chrome cannot pass unseen. Both are for a page in English or in no particular language. Han and Hangul are only sampled, but for the compatibility ideographs, such as U+F900, of which the lists leave many to DirectWrite. 87 of those have no answer in the numbers.
+**Fallback** comes from two places. For most characters Chrome's own lists say which font to take, by the character's emoji kind, its block or its script. [`tools/fonts/chrome_fallback.py`](../tools/fonts/chrome_fallback.py) reads those lists from Chromium's source and follows Blink's rule, and the numbers hold none of it. For the other characters Chrome asks DirectWrite, and `fallback.json` holds what Chrome on that Windows then took. The rule was checked against Chrome 157 at over 18,000 characters on each Windows, and agreed at each. The script stops when they differ, so that a change in Chrome cannot pass unseen. Both are for a page in English or in no particular language. Han and Hangul are only sampled, but for the compatibility ideographs, such as U+F900, of which the lists leave many to DirectWrite. 87 of those have no answer in Windows 11's numbers.
 
-**How close the numbers come** was checked against the widths that Chrome 157.0.8103.39 gives a page on Windows 11, at the scales 1, 1.25, 1.5 and 2, for the texts and sizes in `tools/fonts/cases.py`. Of 118,456 runs, 108,696 come out exact, the emoji, Hebrew and Thai among them in every family. The 9,760 others change glyphs by rules that the numbers do not hold:
+**How close the numbers come** was checked against the widths that Chrome 157.0.8103.39 gives a page on each Windows, at the scales 1, 1.25, 1.5 and 2, for the texts and sizes in `tools/fonts/cases.py`. On Windows 11, 108,696 of 118,456 runs come out exact, and on Windows 10, 110,396 of 120,224, the emoji, Hebrew and Thai among them in every family. The 9,760 and 9,828 others change glyphs by rules that the numbers do not hold:
 
-| Text | Family | Runs | Exact |
-| --- | --- | --- | --- |
-| Devanagari | Every one | 9,112 | 0 |
-| Latin letters | Segoe Script | 408 | 0 |
-| Arabic | Calibri and Calibri Light | 136 | 32 |
-| ASCII's characters in a row | Gabriola | 68 | 0 |
-| Japanese | Mongolian Baiti | 68 | 0 |
+| Text | Family | Runs on Windows 11 | Exact | Runs on Windows 10 | Exact |
+| --- | --- | --- | --- | --- | --- |
+| Devanagari | Every one | 9,112 | 0 | 9,248 | 0 |
+| Latin letters | Segoe Script | 408 | 0 | 408 | 0 |
+| Arabic | Calibri and Calibri Light | 136 | 32 | 136 | 32 |
+| ASCII's characters in a row | Gabriola | 68 | 0 | 68 | 0 |
+| Japanese | Mongolian Baiti | 68 | 0 | 68 | 68 |
 
 Han text is not in the count, for every family alike, since which font draws it goes by more than the family.
 
@@ -669,7 +671,7 @@ The **Runtime** reads the same machine, or a page could tell that its scripts an
 | The times of `requestAnimationFrame()`'s callbacks | The refresh rate | Frames a period apart, which Chrome works out from it, [as runtime.md says](runtime.md#animation-frames) |
 | `Date`, and `Intl`'s time zone | The time zone | As the Machine holds it |
 | `Intl`'s locale | The Persona's locale | The first language of the Persona's `Accept-Language` |
-| The size of text, and which fonts there are | [The fonts](#the-fonts) that every Windows 11 has | Nothing yet, until M9 |
+| The size of text, and which fonts there are | [The fonts](#the-fonts) that every installation of its Windows has | Nothing yet, until M9 |
 | The GPU through WebGL | Nothing yet, until M10 | |
 
 A Page gets these values, the network's too, in [its start message](runtime.md#the-messages), and its `navigator`, `screen` and window give them ([runtime.md](runtime.md#the-window)). `matchMedia()` reads them too ([runtime.md](runtime.md#media-queries)). [The Normal Form of a Script Fingerprint](capture.md#the-normal-form-of-a-script-fingerprint) hides each value of the machine as `<machine>`, with a check of its form in real Chrome's recordings and in what a Machine gives, as on the wire, and [its Parity Checks](parity.md#the-machines-values) hold each such value of a Page to the Page's Machine.

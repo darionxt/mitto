@@ -400,8 +400,9 @@ std::unique_ptr<ConditionalExpNode> ConditionalExpNode::Or(
   return std::make_unique<OrNode>(std::move(left), std::move(right));
 }
 
-std::unique_ptr<MediaQuery> MediaQuery::CreateNotAll() {
-  return std::make_unique<MediaQuery>(RestrictorType::kNot, u"all", nullptr);
+scoped_refptr<const MediaQuery> MediaQuery::CreateNotAll() {
+  return base::MakeRefCounted<MediaQuery>(RestrictorType::kNot, u"all",
+                                          nullptr);
 }
 
 MediaQuery::MediaQuery(RestrictorType restrictor,
@@ -445,7 +446,8 @@ std::u16string MediaQuery::CssText() const {
 }
 
 MediaQuerySet::MediaQuerySet() = default;
-MediaQuerySet::MediaQuerySet(std::vector<std::unique_ptr<MediaQuery>> queries)
+MediaQuerySet::MediaQuerySet(
+    std::vector<scoped_refptr<const MediaQuery>> queries)
     : queries_(std::move(queries)) {}
 MediaQuerySet::~MediaQuerySet() = default;
 
