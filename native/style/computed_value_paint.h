@@ -19,6 +19,7 @@
 #include "mitto/style/computed_style_constants.h"
 #include "mitto/style/computed_value.h"
 #include "mitto/style/fill_layers.h"
+#include "mitto/style/style_font.h"
 #include "mitto/style/style_paint_types.h"
 #include "mitto/style/transform_operations.h"
 
@@ -35,6 +36,10 @@ namespace computed_value_conversion {
 // A value that the style holds as it is, or none.
 scoped_refptr<const CssValue> ValueOf(const CssValue* value,
                                       const ComputedStyle& style);
+// A value that the font holds as it is, or `normal`.
+scoped_refptr<const CssValue> ValueOf(
+    const StyleFontDescription::ComputedValue& value,
+    const ComputedStyle& style);
 scoped_refptr<const CssValue> ValueOf(const StyleImage* image,
                                       const ComputedStyle& style);
 scoped_refptr<const CssValue> ValueOf(const NinePieceImage& image,

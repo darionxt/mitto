@@ -14,7 +14,7 @@ from typing import Any
 from style_generator.cpp import Lines, frame_header, frame_source, property_id
 from style_generator.errors import UnhandledError
 from style_generator.model import StyleModel
-from style_generator.style_builder_writer import FONT_MEMBERS, PARTS, is_applied
+from style_generator.style_builder_writer import FONT_MEMBERS, PARTS, counter_list, is_applied
 
 __all__ = ["BY_HAND", "CONVERSIONS", "OUTPUTS", "WITHOUT_VALUE", "write"]
 
@@ -120,6 +120,8 @@ def _expression(name: str, property_: Any) -> str:
                 "native/css/style_generator/style_builder_writer.py, or to BY_HAND in computed_value_writer.py"
             )
         place = f"style.GetFontDescription().{FONT_MEMBERS[name][0]}"
+    elif property_.style_builder_template == "counter":
+        place = f"style.{counter_list(property_)}()"
     else:
         place = f"style.{property_.getter}()"
     return f"computed_value_conversion::{CONVERSIONS.get(name, 'ValueOf')}({place}, style)"

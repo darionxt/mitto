@@ -106,9 +106,11 @@
 #include <utility>
 
 #include "base/check.h"
+#include "base/memory/values_equivalent.h"
 #include "base/no_destructor.h"
 #include "base/notreached.h"
 #include "base/strings/utf_string_conversions.h"
+#include "mitto/css/css_value.h"
 #include "mitto/fonts/font.h"
 #include "mitto/fonts/font_cache.h"
 #include "mitto/style/calculation_expression_node.h"
@@ -133,6 +135,26 @@ float SpacingInPixels(const Length& spacing, float computed_size) {
 }
 
 }  // namespace
+
+StyleFontDescription::ComputedValue::ComputedValue() = default;
+StyleFontDescription::ComputedValue::ComputedValue(
+    scoped_refptr<const CssValue> value)
+    : value_(std::move(value)) {}
+StyleFontDescription::ComputedValue::ComputedValue(const ComputedValue& other) =
+    default;
+StyleFontDescription::ComputedValue::ComputedValue(ComputedValue&& other) =
+    default;
+StyleFontDescription::ComputedValue&
+StyleFontDescription::ComputedValue::operator=(const ComputedValue& other) =
+    default;
+StyleFontDescription::ComputedValue&
+StyleFontDescription::ComputedValue::operator=(ComputedValue&& other) = default;
+StyleFontDescription::ComputedValue::~ComputedValue() = default;
+
+bool StyleFontDescription::ComputedValue::operator==(
+    const ComputedValue& other) const {
+  return base::ValuesEquivalent(value_, other.value_);
+}
 
 StyleFontDescription::StyleFontDescription() = default;
 StyleFontDescription::StyleFontDescription(const StyleFontDescription& other) =

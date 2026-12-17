@@ -219,7 +219,8 @@ scoped_refptr<const CssValue> ShorthandValues::Font() const {
       !font.language_override.empty() || font.kerning != initial.kerning ||
       !font.optical_sizing || font.size_adjust ||
       font.variant_position != initial.variant_position ||
-      font.variant_emoji != initial.variant_emoji) {
+      font.variant_emoji != initial.variant_emoji ||
+      font.variant_alternates.get()) {
     return nullptr;
   }
   const auto stretch = kStretchKeywords.find(font.stretch.value());
@@ -278,8 +279,7 @@ scoped_refptr<const CssValue> ShorthandValues::FontVariant() const {
   for (const CssPropertyId longhand : LonghandsOf(shorthand_)) {
     scoped_refptr<const CssValue> value =
         LonghandValue(longhand, style_, phase_);
-    // A style holds no font-variant-alternates yet, which then is normal.
-    if (value && !IsNormal(*value)) {
+    if (!IsNormal(*value)) {
       values.push_back(std::move(value));
     }
   }

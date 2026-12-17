@@ -239,6 +239,12 @@ StyleFontDescription::VariantNumeric ConvertFontVariantNumeric(
 StyleFontDescription::VariantPosition ConvertFontVariantPosition(
     StyleResolverState& state,
     const CssValue& value);
+StyleFontDescription::ComputedValue ConvertFontVariantAlternates(
+    StyleResolverState& state,
+    const CssValue& value);
+StyleFontDescription::ComputedValue ConvertFontPalette(
+    StyleResolverState& state,
+    const CssValue& value);
 std::vector<StyleFontDescription::Setting<float>> ConvertFontVariationSettings(
     StyleResolverState& state,
     const CssValue& value);
@@ -247,6 +253,10 @@ FontSelectionValue ConvertFontWeight(StyleResolverState& state,
 
 // Text.
 
+// The value of counter-increment, counter-reset or counter-set with its numbers
+// computed, or null for none.
+scoped_refptr<const CssValue> ConvertCounters(StyleResolverState& state,
+                                              const CssValue& value);
 StyleHyphenateLimitChars ConvertHyphenateLimitChars(StyleResolverState& state,
                                                     const CssValue& value);
 StyleInitialLetter ConvertInitialLetter(StyleResolverState& state,

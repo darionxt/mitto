@@ -128,6 +128,7 @@ TYPES: Mapping[str, FieldType] = {
         (
             "BasicShape",
             "ClipPathOperation",
+            "CounterPropertyList",
             "OffsetPathOperation",
             "SVGDashArray",
             "StyleBorderShape",
@@ -227,7 +228,6 @@ WITHOUT_PORT: frozenset[str] = frozenset(
         "CSSAnimationData",
         "CSSTransitionData",
         "CounterDirectiveMap",
-        "CounterPropertyList",
         "GCedHeapHashSet<WeakMember<StyleRule>>",
         "HashSet<AtomicString>",
         "StyleAnimatedSources",

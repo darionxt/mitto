@@ -18,17 +18,17 @@ from style_generator.cpp import Lines, frame_header, frame_source, property_id
 from style_generator.errors import UnhandledError
 from style_generator.model import StyleModel
 
-__all__ = ["FONT_MEMBERS", "NOT_APPLIED", "OUTPUTS", "PARTS", "is_applied", "write"]
+__all__ = ["FONT_MEMBERS", "NOT_APPLIED", "OUTPUTS", "PARTS", "counter_list", "is_applied", "write"]
 
 OUTPUTS: tuple[str, ...] = ("style_builder_functions.h", "style_builder_table.cc")
 
 # The properties that the Runtime parses and that change no style yet, for want of their converter. To apply one, write
 # the converter, or the functions that style_builder_functions.h then declares, and remove it here. One whose value has
 # no type in native/style at all is not here: computed_style_writer's WITHOUT_PORT says so.
-NOT_APPLIED: frozenset[str] = frozenset({"font-palette", "font-variant-alternates"})
+NOT_APPLIED: frozenset[str] = frozenset()
 
 # Blink's templates for values that native/style has no type of.
-_TEMPLATES_WITHOUT_PORT = frozenset({"animation", "counter", "transition"})
+_TEMPLATES_WITHOUT_PORT = frozenset({"animation", "transition"})
 
 # The getter of what each template sets one part of, its class, the enum of its parts and the template's argument that
 # names the part.
@@ -48,12 +48,14 @@ FONT_MEMBERS: Mapping[str, tuple[str, str]] = {
     "font-kerning": ("kerning", ""),
     "font-language-override": ("language_override", ""),
     "font-optical-sizing": ("optical_sizing", ""),
+    "font-palette": ("palette", ""),
     "font-size-adjust": ("size_adjust", ""),
     "font-stretch": ("stretch", ""),
     "font-style": ("style", ""),
     "font-synthesis-small-caps": ("synthesis_small_caps", "ConvertFontSynthesis"),
     "font-synthesis-style": ("synthesis_style", "ConvertFontSynthesis"),
     "font-synthesis-weight": ("synthesis_weight", "ConvertFontSynthesis"),
+    "font-variant-alternates": ("variant_alternates", ""),
     "font-variant-caps": ("variant_caps", ""),
     "font-variant-east-asian": ("variant_east_asian", ""),
     "font-variant-emoji": ("variant_emoji", ""),
@@ -138,6 +140,11 @@ def _part_application(property_: Any) -> _Application:
     )
 
 
+def counter_list(property_: Any) -> str:
+    """The style's field that a property of counters sets."""
+    return f"Counter{property_.style_builder_template_args['action']}List"
+
+
 def _application(name: str, property_: Any) -> _Application:
     if property_.style_builder_template in PARTS:
         return _part_application(property_)
@@ -156,6 +163,13 @@ def _application(name: str, property_: Any) -> _Application:
                 f"  builder.{setter}({_converter(property_)});",
                 "}",
             ],
+        )
+    if property_.style_builder_template == "counter":
+        field = counter_list(property_)
+        return _Application(
+            initial=[f"builder.Reset{field}();"],
+            inherit=[f"builder.Set{field}(parent.{field}());"],
+            value=[f"builder.Set{field}(style_builder_converter::ConvertCounters(state, value));"],
         )
     if property_.style_builder_template not in {None, "color"}:
         raise UnhandledError(

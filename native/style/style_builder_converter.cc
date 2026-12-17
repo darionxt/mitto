@@ -69,6 +69,49 @@ bool IsSystemFont(const CssValue& value) {
   return DynamicTo<CssPendingSystemFontValue>(&value);
 }
 
+scoped_refptr<const CssNumericLiteralValue> PercentageOf(double percentage) {
+  return CssNumericLiteralValue::Create(percentage, CssUnit::kPercentage);
+}
+
+// ConvertFontPalette() and then ConvertFontPaletteToCSSValue() of
+// ComputedStyleUtils.
+scoped_refptr<const CssValue> ComputedPalette(
+    const CssToLengthConversionData& resolver,
+    const CssValue& value) {
+  const auto* const mix = DynamicTo<CssPaletteMixValue>(&value);
+  if (!mix) {
+    return base::WrapRefCounted(&value);
+  }
+  scoped_refptr<const CssValue> start =
+      ComputedPalette(resolver, *mix->First().palette);
+  scoped_refptr<const CssValue> end =
+      ComputedPalette(resolver, *mix->Second().palette);
+  double start_percentage = 50;
+  double end_percentage = 50;
+  bool is_whole = true;
+  const CssPrimitiveValue* const first = mix->First().percentage.get();
+  const CssPrimitiveValue* const second = mix->Second().percentage.get();
+  if (first && second) {
+    start_percentage = ComputePercentage(*first, resolver);
+    end_percentage = ComputePercentage(*second, resolver);
+    is_whole = start_percentage + end_percentage >= 100;
+  } else if (first) {
+    start_percentage = ComputePercentage(*first, resolver);
+    end_percentage = 100 - start_percentage;
+  } else if (second) {
+    end_percentage = ComputePercentage(*second, resolver);
+    start_percentage = 100 - end_percentage;
+  }
+  if (is_whole && *start == *end) {
+    return start;
+  }
+  return base::MakeRefCounted<CssPaletteMixValue>(
+      CssPaletteMixValue::Part{std::move(start),
+                               PercentageOf(start_percentage)},
+      CssPaletteMixValue::Part{std::move(end), PercentageOf(end_percentage)},
+      mix->ColorInterpolationSpace(), mix->HueInterpolationMethod());
+}
+
 // The width of `thin`, `medium` or `thick` in CSS pixels.
 int LineWidthOf(CssValueId keyword) {
   switch (keyword) {
@@ -1023,6 +1066,53 @@ StyleFontDescription::VariantPosition ConvertFontVariantPosition(
   }
 }
 
+StyleFontDescription::ComputedValue ConvertFontVariantAlternates(
+    StyleResolverState& state,
+    const CssValue& value) {
+  const auto* const list = DynamicTo<CssValueList>(&value);
+  // `normal` or a system font.
+  if (!list) {
+    return StyleFontDescription::ComputedValue();
+  }
+  // In the order that ComputedStyleUtils writes them, the last of each.
+  static constexpr auto kOrder = std::to_array<CssValueId>(
+      {CssValueId::kStylistic, CssValueId::kHistoricalForms, CssValueId::kSwash,
+       CssValueId::kOrnaments, CssValueId::kAnnotation, CssValueId::kStyleset,
+       CssValueId::kCharacterVariant});
+  std::array<scoped_refptr<const CssValue>, kOrder.size()> alternates;
+  for (const scoped_refptr<const CssValue>& item : *list) {
+    const auto* const alternate = DynamicTo<CssAlternateValue>(item.get());
+    const CssValueId name =
+        alternate ? alternate->Function() : KeywordOf(*item);
+    const auto place = std::ranges::find(kOrder, name);
+    CHECK(place != kOrder.end());
+    alternates[place - kOrder.begin()] = item;
+  }
+  CssValueList::Values ordered;
+  for (scoped_refptr<const CssValue>& alternate : alternates) {
+    if (alternate) {
+      ordered.push_back(std::move(alternate));
+    }
+  }
+  return StyleFontDescription::ComputedValue(base::MakeRefCounted<CssValueList>(
+      CssValueList::Separator::kSpace, std::move(ordered)));
+}
+
+StyleFontDescription::ComputedValue ConvertFontPalette(
+    StyleResolverState& state,
+    const CssValue& value) {
+  if (IsSystemFont(value) || KeywordOf(value) == CssValueId::kNormal) {
+    return StyleFontDescription::ComputedValue();
+  }
+  scoped_refptr<const CssValue> palette =
+      ComputedPalette(state.LengthConversionData(), value);
+  // Two that are normal mix to it.
+  if (KeywordOf(*palette) == CssValueId::kNormal) {
+    return StyleFontDescription::ComputedValue();
+  }
+  return StyleFontDescription::ComputedValue(std::move(palette));
+}
+
 std::vector<StyleFontDescription::Setting<float>> ConvertFontVariationSettings(
     StyleResolverState& state,
     const CssValue& value) {
@@ -1070,6 +1160,25 @@ FontSelectionValue ConvertFontWeight(StyleResolverState& state,
 }
 
 // Text.
+
+scoped_refptr<const CssValue> ConvertCounters(StyleResolverState& state,
+                                              const CssValue& value) {
+  const auto* const list = DynamicTo<CssValueList>(&value);
+  if (!list) {
+    return nullptr;
+  }
+  CssValueList::Values counters;
+  for (const scoped_refptr<const CssValue>& item : *list) {
+    const auto& counter = To<CssCounterValue>(*item);
+    counters.push_back(base::MakeRefCounted<CssCounterValue>(
+        base::WrapRefCounted(&counter.Identifier()),
+        CssNumericLiteralValue::Create(
+            ComputeInteger(counter.Value(), state.LengthConversionData()),
+            CssUnit::kInteger)));
+  }
+  return base::MakeRefCounted<CssValueList>(CssValueList::Separator::kSpace,
+                                            std::move(counters));
+}
 
 StyleHyphenateLimitChars ConvertHyphenateLimitChars(StyleResolverState& state,
                                                     const CssValue& value) {

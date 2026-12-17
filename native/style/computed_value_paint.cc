@@ -302,6 +302,15 @@ scoped_refptr<const CssValue> ValueOf(const CssValue* value,
   return value ? base::WrapRefCounted(value) : None();
 }
 
+scoped_refptr<const CssValue> ValueOf(
+    const StyleFontDescription::ComputedValue& value,
+    const ComputedStyle& style) {
+  if (!value.get()) {
+    return base::MakeRefCounted<CssIdentifierValue>(CssValueId::kNormal);
+  }
+  return base::WrapRefCounted(value.get());
+}
+
 scoped_refptr<const CssValue> ValueOf(const StyleImage* image,
                                       const ComputedStyle& style) {
   return image ? image->ComputedValue(style) : None();
