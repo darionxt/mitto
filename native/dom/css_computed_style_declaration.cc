@@ -44,7 +44,6 @@
 #include "mitto/dom/element.h"
 #include "mitto/dom/pseudo_class_state.h"
 #include "mitto/dom/style_resolver.h"
-#include "mitto/dom/user_agent_part.h"
 #include "mitto/dom/window.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
@@ -192,14 +191,13 @@ scoped_refptr<const CssValue> CSSComputedStyleDeclaration::GetPropertyCssValue(
                 : nullptr;
   }
 
-  // The parts of a form control that have a pseudo-element are elements in
-  // Chrome, whose boxes are within the control's own.
   const bool is_element = pseudo_id == kPseudoIdNone;
-  const bool has_box = !style->IsEnsuredInDisplayNone() &&
-                       style->Display() != EDisplay::kNone &&
-                       style->Display() != EDisplay::kContents &&
-                       (is_element || HasUserAgentPart(*element_, pseudo_id) ||
-                        TakesGeneratedBoxes(*element_));
+  const bool has_box =
+      !style->IsEnsuredInDisplayNone() && style->Display() != EDisplay::kNone &&
+      style->Display() != EDisplay::kContents &&
+      (is_element ||
+       TakesBoxOfPseudoElement(
+           *element_, *element_->GetComputedStyleOrEnsured(), pseudo_id));
   if (name.id() == CssPropertyId::kTransform && !has_box) {
     return base::MakeRefCounted<CssIdentifierValue>(CssValueId::kNone);
   }
