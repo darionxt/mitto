@@ -102,6 +102,10 @@ class HTMLPlugInElement : public HTMLFrameOwnerElement {
   // is a Known Gap until a Page has styles.
   static bool IsInLaidOutFlatTree(const Element& element);
 
+  // HTMLObjectElement::UseFallbackContent(): whether it shows its fallback
+  // content in place of what it loaded, which an embed has none of.
+  virtual bool UsesFallbackContent() const;
+
   // HTMLPlugInElement::ImageLoader(): the loader of the element's image, for
   // an image's type, null until the element first loads one.
   ImageLoader* GetImageLoader() const { return image_loader_.Get(); }
@@ -182,10 +186,6 @@ class HTMLPlugInElement : public HTMLFrameOwnerElement {
   // URL becomes its HTML player's, of type text/html, as Chrome's renderer
   // client rewrites it (flash_embed_rewrite.h).
   void OverrideFlashEmbedWithHtml();
-
-  // HTMLObjectElement::UseFallbackContent(): whether it shows its fallback
-  // content in place of what it loaded, which an embed has none of.
-  virtual bool UsesFallbackContent() const;
 
   // Whether the element would have a layout object: none inside an element
   // whose layout lays none of its children out, such as an object that shows

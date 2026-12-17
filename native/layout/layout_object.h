@@ -1,0 +1,478 @@
+// Copyright (C) 2000 Lars Knoll (knoll@kde.org)
+//           (C) 2000 Antti Koivisto (koivisto@kde.org)
+//           (C) 2000 Dirk Mueller (mueller@kde.org)
+//           (C) 2004 Allan Sandfeld Jensen (kde@carewolf.com)
+// Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2012 Apple Inc.
+//               All rights reserved.
+// Copyright (C) 2009 Google Inc. All rights reserved.
+// Copyright (C) 1999 Lars Knoll (knoll@kde.org)
+//           (C) 1999 Antti Koivisto (koivisto@kde.org)
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2011 Apple Inc.
+//               All rights reserved.
+// Copyright (C) 2009 Torch Mobile Inc. All rights reserved.
+//               (http://www.torchmobile.com/)
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+//
+// Copyright 2022 The Chromium Authors
+// Copyright 2014 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
+// A box of the box tree, or a text in it: what every class of box shares.
+//
+// The box tree mirrors the flat tree of a document: an element with a box has
+// one LayoutObject, and so has a text that is laid out. Where a box has to be
+// that no element asks for, such as a block around a run of inline content
+// among blocks, the tree holds an anonymous one, whose style inherits from its
+// parent's. Children go in through AddChild(), which the classes override to
+// make those boxes, and out through Destroy() or RemoveChild(), which take
+// them away again.
+//
+// What a box needs until the next layout, it holds as marks:
+//
+//   SelfNeedsFullLayout(): the box itself.
+//   ChildNeedsFullLayout(): a box inside it, of which this is a container.
+//   NeedsSimplifiedLayout(): only a positioned box inside it, or the same.
+//   IntrinsicLogicalWidthsDirty(): its min-content and max-content size.
+//   NeedsCollectInlines(): the text and inline boxes that its lines are from.
+//
+// Marks go up to the view, so a tree whose view has none needs no layout.
+// Every layout starts at the view, and takes over what it finds unmarked.
+//
+// In contrast to Blink's, it knows nothing of paint, layers, scrolling,
+// selection, hit tests or accessibility. Columns are missing too.
+//
+// Upstream: third_party/blink/renderer/core/layout/layout_object.h
+// Upstream: third_party/blink/renderer/core/layout/layout_object.cc
+// Upstream: third_party/blink/renderer/core/layout/layout_object_hot.cc
+// Upstream: third_party/blink/renderer/core/layout/layout_object_inl.h
+// Upstream: third_party/blink/renderer/core/layout/layout_object_inlines.h
+
+#ifndef MITTO_LAYOUT_LAYOUT_OBJECT_H_
+#define MITTO_LAYOUT_LAYOUT_OBJECT_H_
+
+#include <stdint.h>
+
+#include "base/check.h"
+#include "base/memory/scoped_refptr.h"
+#include "mitto/layout/casting.h"
+#include "mitto/style/computed_style.h"
+#include "v8/include/cppgc/garbage-collected.h"
+#include "v8/include/cppgc/member.h"
+#include "v8/include/cppgc/visitor.h"
+
+namespace mitto {
+
+class Document;
+class Element;
+class LayoutBox;
+class LayoutObjectChildList;
+class Node;
+
+// The style of an anonymous box in one of `parent_style`.
+scoped_refptr<const ComputedStyle> CreateAnonymousStyle(
+    const ComputedStyle& parent_style,
+    EDisplay display);
+
+enum MarkingBehavior {
+  kMarkOnlyThis,
+  kMarkContainerChain,
+};
+
+class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
+ public:
+  // An anonymous one has no node, and SetDocumentForAnonymous() follows.
+  explicit LayoutObject(Node* node);
+  LayoutObject(const LayoutObject&) = delete;
+  LayoutObject& operator=(const LayoutObject&) = delete;
+  virtual ~LayoutObject();
+
+  virtual void Trace(cppgc::Visitor* visitor) const;
+
+  // The name of its class, for tests.
+  virtual const char* GetName() const = 0;
+
+  // The tree.
+
+  LayoutObject* Parent() const { return parent_.Get(); }
+  LayoutObject* PreviousSibling() const { return previous_.Get(); }
+  LayoutObject* NextSibling() const { return next_.Get(); }
+
+  // The virtual calls make these slower than FirstChild() and LastChild(),
+  // which the classes with children have.
+  LayoutObject* SlowFirstChild() const;
+  LayoutObject* SlowLastChild() const;
+
+  // Null for a class without children.
+  virtual LayoutObjectChildList* VirtualChildren();
+  virtual const LayoutObjectChildList* VirtualChildren() const;
+
+  bool IsDescendantOf(const LayoutObject* ancestor) const;
+
+  LayoutObject* NextInPreOrder() const;
+  LayoutObject* NextInPreOrder(const LayoutObject* stay_within) const;
+  LayoutObject* NextInPreOrderAfterChildren() const;
+  LayoutObject* NextInPreOrderAfterChildren(
+      const LayoutObject* stay_within) const;
+  LayoutObject* PreviousInPreOrder() const;
+
+  virtual bool CanHaveChildren() const;
+  virtual bool IsChildAllowed(LayoutObject* child,
+                              const ComputedStyle& style) const;
+  // Adds `new_child` before `before_child`, or last for null. `before_child`
+  // may be in an anonymous box inside this one, and `new_child` may end up in
+  // one.
+  virtual void AddChild(LayoutObject* new_child,
+                        LayoutObject* before_child = nullptr);
+  virtual void RemoveChild(LayoutObject* old_child);
+  void Remove() {
+    if (Parent()) {
+      Parent()->RemoveChild(this);
+    }
+  }
+
+  // Takes it out of the tree for good, and its anonymous children with it. Its
+  // other children are gone by then.
+  void Destroy();
+  // The same for the box of a node, with the anonymous boxes around it that
+  // hold nothing else.
+  void DestroyAndCleanupAnonymousWrappers();
+  bool BeingDestroyed() const { return being_destroyed_; }
+
+  // What it is.
+
+  bool IsBoxModelObject() const { return HasType(kBoxModelObject); }
+  bool IsBox() const { return HasType(kBox); }
+  bool IsText() const { return HasType(kText); }
+  bool IsBR() const { return HasType(kBR); }
+  bool IsWordBreak() const { return HasType(kWordBreak); }
+  bool IsFlexibleBox() const { return HasType(kFlexibleBox); }
+  bool IsLayoutBlock() const { return HasType(kBlock); }
+  bool IsLayoutBlockFlow() const { return HasType(kBlockFlow); }
+  bool IsLayoutGrid() const { return HasType(kGrid); }
+  bool IsLayoutInline() const { return HasType(kInline); }
+  bool IsLayoutReplaced() const { return HasType(kReplaced); }
+  bool IsLayoutView() const { return HasType(kView); }
+  bool IsTable() const { return HasType(kTable); }
+  bool IsTableCaption() const { return HasType(kTableCaption); }
+  bool IsTableCell() const { return HasType(kTableCell); }
+  bool IsLayoutTableCol() const { return HasType(kTableCol); }
+  bool IsTableRow() const { return HasType(kTableRow); }
+  bool IsTableSection() const { return HasType(kTableSection); }
+
+  bool IsTablePart() const {
+    return IsTableCell() || IsLayoutTableCol() || IsTableCaption() ||
+           IsTableRow() || IsTableSection();
+  }
+  bool IsDocumentElement() const;
+
+  // Whether no node made it. A pseudo-element's box is not anonymous, but the
+  // texts in it are.
+  bool IsAnonymous() const { return is_anonymous_; }
+  // A block that its parent made to hold inline content.
+  bool IsAnonymousBlockFlow() const {
+    return IsAnonymous() && IsLayoutBlockFlow() &&
+           Style().Display() == EDisplay::kBlock;
+  }
+
+  bool IsFloating() const { return is_floating_; }
+  bool IsOutOfFlowPositioned() const {
+    return positioned_state_ == kIsOutOfFlowPositioned;
+  }
+  bool IsRelPositioned() const {
+    return positioned_state_ == kIsRelativelyPositioned;
+  }
+  bool IsStickyPositioned() const {
+    return positioned_state_ == kIsStickyPositioned;
+  }
+  bool IsFixedPositioned() const {
+    return IsOutOfFlowPositioned() &&
+           Style().GetPosition() == EPosition::kFixed;
+  }
+  bool IsAbsolutePositioned() const {
+    return IsOutOfFlowPositioned() &&
+           Style().GetPosition() == EPosition::kAbsolute;
+  }
+  bool IsPositioned() const {
+    return positioned_state_ != kIsStaticallyPositioned;
+  }
+  bool IsFloatingOrOutOfFlowPositioned() const {
+    return IsFloating() || IsOutOfFlowPositioned();
+  }
+
+  // Whether it is inline-level: text, an inline box or an atomic inline.
+  bool IsInline() const { return is_inline_; }
+  bool IsAtomicInline() const { return IsInline() && IsBox(); }
+  // The anonymous block that holds the block-level children of an inline box.
+  bool IsBlockInInline() const {
+    return IsAnonymous() && !IsInline() && !IsFloatingOrOutOfFlowPositioned() &&
+           Parent() && Parent()->IsLayoutInline();
+  }
+
+  // Whether its children are inline-level, beside floats and positioned boxes.
+  // A block container's are either that or block-level.
+  bool ChildrenInline() const { return children_inline_; }
+  void SetChildrenInline(bool children_inline) {
+    children_inline_ = children_inline;
+  }
+
+  bool IsHorizontalWritingMode() const { return is_horizontal_writing_mode_; }
+
+  // The node and the style.
+
+  // Null for an anonymous one.
+  Node* GetNode() const { return is_anonymous_ ? nullptr : node_.Get(); }
+  // The node as an element: null for an anonymous one, a text and the view.
+  Element* GetElement() const;
+  Document& GetDocument() const;
+
+  bool HasStyle() const { return static_cast<bool>(style_); }
+  const ComputedStyle& Style() const {
+    DCHECK(style_);
+    return *style_;
+  }
+  // The style that it has in the first formatted line of a block. No element
+  // has a ::first-line style here yet, so it is the same one.
+  const ComputedStyle& FirstLineStyleRef() const { return Style(); }
+
+  // Gives it `new_style`, and marks it for layout where the two differ. In
+  // contrast to Blink, which tells the properties that move a box from those
+  // that only paint it, any difference does.
+  void SetStyle(scoped_refptr<const ComputedStyle> new_style);
+
+  // Containment of the style, for the boxes that may have it.
+  bool ShouldApplyPaintContainment(const ComputedStyle& style) const {
+    return style.ContainsPaint() && IsEligibleForPaintOrLayoutContainment();
+  }
+  bool ShouldApplyPaintContainment() const {
+    return ShouldApplyPaintContainment(Style());
+  }
+  bool ShouldApplyLayoutContainment(const ComputedStyle& style) const {
+    return style.ContainsLayout() && IsEligibleForPaintOrLayoutContainment();
+  }
+  bool ShouldApplyLayoutContainment() const {
+    return ShouldApplyLayoutContainment(Style());
+  }
+  bool ShouldApplySizeContainment() const {
+    return Style().ContainsSize() && IsEligibleForSizeContainment();
+  }
+  bool ShouldApplyInlineSizeContainment() const {
+    return Style().ContainsInlineSize() && IsEligibleForSizeContainment();
+  }
+  bool ShouldApplyBlockSizeContainment() const {
+    return Style().ContainsBlockSize() && IsEligibleForSizeContainment();
+  }
+
+  // The containers.
+
+  // What the box's position is computed against: the parent, but for a
+  // positioned box the ancestor that its position names, which may be an
+  // inline box. Null for the view, and in a tree that has none.
+  LayoutObject* Container() const;
+  // The box that Container() is or is in.
+  LayoutBox* ContainingBlock() const;
+  // The same for a box of the position `absolute` or `fixed` in this one.
+  LayoutBox* ContainingBlockForAbsolutePosition() const;
+  LayoutBox* ContainingBlockForFixedPosition() const;
+  // Itself where it is a box, else its ContainingBlock().
+  LayoutBox* InclusiveContainingBlock();
+  // The nearest box around it, itself included.
+  LayoutBox* EnclosingBox() const;
+
+  // Whether it is the container of the absolute or fixed boxes in it.
+  bool CanContainAbsolutePositionObjects() const {
+    return can_contain_absolute_position_objects_;
+  }
+  bool CanContainFixedPositionObjects() const {
+    return can_contain_fixed_position_objects_;
+  }
+
+  // The marks.
+
+  bool NeedsLayout() const {
+    return self_needs_full_layout_ || child_needs_full_layout_ ||
+           needs_simplified_layout_;
+  }
+  bool NeedsSimplifiedLayoutOnly() const {
+    return needs_simplified_layout_ && !self_needs_full_layout_ &&
+           !child_needs_full_layout_;
+  }
+  bool SelfNeedsFullLayout() const { return self_needs_full_layout_; }
+  bool ChildNeedsFullLayout() const { return child_needs_full_layout_; }
+  bool NeedsSimplifiedLayout() const { return needs_simplified_layout_; }
+  bool EverHadLayout() const { return ever_had_layout_; }
+
+  void SetNeedsLayout(MarkingBehavior mark_parents = kMarkContainerChain);
+  void SetNeedsLayoutAndIntrinsicWidthsRecalc();
+  void SetChildNeedsLayout(MarkingBehavior mark_parents = kMarkContainerChain);
+  void SetNeedsSimplifiedLayout();
+  void ClearNeedsLayout();
+  // Marks its containers up to the view for what it needs itself.
+  void MarkContainerChainForLayout();
+  // Marks every box between a positioned one and its containing block, as
+  // their last results may hold the place that it would have had in the flow.
+  void MarkParentForOutOfFlowPositionedChange();
+
+  bool IntrinsicLogicalWidthsDirty() const {
+    return intrinsic_logical_widths_dirty_;
+  }
+  void SetIntrinsicLogicalWidthsDirty(
+      MarkingBehavior mark_parents = kMarkContainerChain);
+  void ClearIntrinsicLogicalWidthsDirty() {
+    intrinsic_logical_widths_dirty_ = false;
+  }
+
+  bool NeedsCollectInlines() const { return needs_collect_inlines_; }
+  void SetNeedsCollectInlines();
+  void SetChildNeedsCollectInlines();
+  void ClearNeedsCollectInlines() { needs_collect_inlines_ = false; }
+
+  // Whether the lines of a block hold it, as the last layout of them left it.
+  bool IsInInlineFormattingContext() const {
+    return is_in_inline_formatting_context_;
+  }
+  void SetIsInInlineFormattingContext(bool is_in) {
+    is_in_inline_formatting_context_ = is_in;
+  }
+
+ protected:
+  // The classes that it is of. The constructor of each adds its own, as calls
+  // to find out would be virtual, and layout makes many of them.
+  enum Type : uint32_t {
+    kBoxModelObject = 1 << 0,
+    kBox = 1 << 1,
+    kText = 1 << 2,
+    kBR = 1 << 3,
+    kWordBreak = 1 << 4,
+    kFlexibleBox = 1 << 5,
+    kBlock = 1 << 6,
+    kBlockFlow = 1 << 7,
+    kGrid = 1 << 8,
+    kInline = 1 << 9,
+    kReplaced = 1 << 10,
+    kView = 1 << 11,
+    kTable = 1 << 12,
+    kTableCaption = 1 << 13,
+    kTableCell = 1 << 14,
+    kTableCol = 1 << 15,
+    kTableRow = 1 << 16,
+    kTableSection = 1 << 17,
+  };
+  void AddType(Type type) { types_ |= type; }
+
+  enum PositionedState {
+    kIsStaticallyPositioned = 0,
+    kIsRelativelyPositioned = 1,
+    kIsOutOfFlowPositioned = 2,
+    kIsStickyPositioned = 3,
+  };
+  static PositionedState ToPositionedState(EPosition position);
+
+  void SetDocumentForAnonymous(Document& document);
+
+  // SetStyle()'s steps. `old_style` is null for the first style.
+  virtual void StyleWillChange(const ComputedStyle* old_style,
+                               const ComputedStyle& new_style) {}
+  virtual void StyleDidChange(const ComputedStyle* old_style,
+                              const ComputedStyle& new_style);
+
+  // Gives the anonymous boxes in it a style of its new one. An anonymous box
+  // for which AnonymousHasStylePropagationOverride() holds gets its own from
+  // somewhere else.
+  void PropagateStyleToAnonymousChildren();
+  virtual bool AnonymousHasStylePropagationOverride() const;
+
+  virtual void InsertedIntoTree() {}
+  virtual void WillBeRemovedFromTree() {}
+  virtual void WillBeDestroyed();
+
+  // Whether a child would stand in a table that this box is not.
+  bool RequiresAnonymousTableWrappers(const LayoutObject* new_child) const;
+
+  bool ComputeIsFixedContainer(const ComputedStyle& style) const;
+  bool ComputeIsAbsoluteContainer(const ComputedStyle& style,
+                                  bool is_fixed_container) const;
+
+  void SetFloating(bool is_floating) { is_floating_ = is_floating; }
+  void SetInline(bool is_inline) { is_inline_ = is_inline; }
+  void SetPositionState(PositionedState state) { positioned_state_ = state; }
+  void SetIsHorizontalWritingMode(bool is_horizontal) {
+    is_horizontal_writing_mode_ = is_horizontal;
+  }
+  void SetCanContainAbsolutePositionObjects(bool can_contain) {
+    can_contain_absolute_position_objects_ = can_contain;
+  }
+  void SetCanContainFixedPositionObjects(bool can_contain) {
+    can_contain_fixed_position_objects_ = can_contain;
+  }
+
+ private:
+  friend class LayoutObjectChildList;
+
+  bool HasType(Type type) const { return types_ & type; }
+
+  // https://www.w3.org/TR/css-contain-1/#containment-paint
+  bool IsEligibleForPaintOrLayoutContainment() const {
+    return IsBox() && !IsTableSection() && !IsTableRow() && !IsLayoutTableCol();
+  }
+  // https://www.w3.org/TR/css-contain-1/#containment-size
+  bool IsEligibleForSizeContainment() const {
+    return IsEligibleForPaintOrLayoutContainment() && !IsTable() &&
+           !IsTableCell();
+  }
+
+  void SetParent(LayoutObject* parent) { parent_ = parent; }
+  void SetPreviousSibling(LayoutObject* previous) { previous_ = previous; }
+  void SetNextSibling(LayoutObject* next) { next_ = next; }
+
+  LayoutObject* ContainerForAbsolutePosition() const;
+  LayoutObject* ContainerForFixedPosition() const;
+
+  void InvalidateContainerIntrinsicLogicalWidths();
+
+  // The document for an anonymous one.
+  cppgc::Member<Node> node_;
+  cppgc::Member<LayoutObject> parent_;
+  cppgc::Member<LayoutObject> previous_;
+  cppgc::Member<LayoutObject> next_;
+
+  scoped_refptr<const ComputedStyle> style_;
+
+  uint32_t types_ = 0;
+  PositionedState positioned_state_ : 2 = kIsStaticallyPositioned;
+  bool is_anonymous_ : 1;
+  bool is_floating_ : 1 = false;
+  bool is_inline_ : 1 = true;
+  bool is_horizontal_writing_mode_ : 1 = true;
+  bool children_inline_ : 1 = false;
+  bool can_contain_absolute_position_objects_ : 1 = false;
+  bool can_contain_fixed_position_objects_ : 1 = false;
+
+  bool self_needs_full_layout_ : 1 = false;
+  bool child_needs_full_layout_ : 1 = false;
+  bool needs_simplified_layout_ : 1 = false;
+  bool ever_had_layout_ : 1 = false;
+  bool intrinsic_logical_widths_dirty_ : 1 = false;
+  bool needs_collect_inlines_ : 1 = false;
+  bool is_in_inline_formatting_context_ : 1 = false;
+
+  bool being_destroyed_ : 1 = false;
+};
+
+}  // namespace mitto
+
+#endif  // MITTO_LAYOUT_LAYOUT_OBJECT_H_
