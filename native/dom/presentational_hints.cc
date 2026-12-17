@@ -67,6 +67,7 @@
 #include "mitto/css/css_parsing_utils.h"
 #include "mitto/css/css_primitive_value.h"
 #include "mitto/css/css_property_id.h"
+#include "mitto/css/css_property_parsing.h"
 #include "mitto/css/css_property_value_set.h"
 #include "mitto/css/css_serialization.h"
 #include "mitto/css/css_token_stream.h"
@@ -131,7 +132,11 @@ class Hints {
     return element_.FindAttribute(name);
   }
 
+  // Nothing for a property that the Runtime does not parse yet.
   void Add(CssPropertyId property, scoped_refptr<const CssValue> value) {
+    if (IsPropertyUnparsed(property)) {
+      return;
+    }
     Declarations().SetLonghandProperty(
         CssPropertyValue(CssPropertyName(property), std::move(value)));
   }

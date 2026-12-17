@@ -435,7 +435,7 @@ scoped_refptr<const ComputedStyle> ResolveStyle(Element& element,
       .prefers_dark = engine.PrefersDark(),
       .system_theme = engine.GetSystemTheme(),
       .page_color_schemes = engine.PageColorSchemes(),
-      .text_link_colors = engine.GetTextLinkColors(),
+      .text_link_colors = engine.GetDocument().GetTextLinkColors(),
   });
   ComputedStyleBuilder& builder = state.builder();
   const bool is_link = pseudo_class_state::IsLink(element);
@@ -454,7 +454,7 @@ scoped_refptr<const ComputedStyle> ResolveStyle(Element& element,
     builder.SetIsEnsuredInDisplayNone();
   }
   if (element.HasHTMLTagName(u"body")) {
-    engine.SetTextColor(builder.GetCurrentColor());
+    engine.GetDocument().GetTextLinkColors().text = builder.GetCurrentColor();
   }
   return builder.BuildStyle();
 }

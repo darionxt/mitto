@@ -117,8 +117,6 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   bool PrefersDark() const;
   SystemTheme GetSystemTheme() const { return system_theme_; }
   ColorSchemeFlags PageColorSchemes() const { return page_color_schemes_; }
-  const TextLinkColors& GetTextLinkColors() const { return text_link_colors_; }
-  void SetTextColor(const Color& color) { text_link_colors_.text = color; }
   // StyleEngine::GetCachedRandomBaseValue(): the same for the same key, and for
   // the same element if the key is of one.
   double RandomBaseValue(const CssRandomKey& key, Element& element);
@@ -166,7 +164,6 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   // What the root element inherits: InitialStyleForElement().
   scoped_refptr<const ComputedStyle> initial_element_style_;
   ColorSchemeFlags page_color_schemes_ = ColorSchemeFlags::kNormal;
-  TextLinkColors text_link_colors_;
 
   // Those that all elements share.
   RandomBaseValues random_base_values_;

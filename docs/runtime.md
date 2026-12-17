@@ -1353,6 +1353,7 @@ Chrome's `::placeholder`, `::file-selector-button` and their kin are elements in
 - **When.** A change of the tree, an attribute, an element's state or a sheet only raises a number ([`style_version.h`](../native/dom/style_version.h)). A read of an element's style first brings the styles of the element and of its ancestors in the flat tree up to date, and no others; Blink marks what each change can reach and updates it before the next frame. So a document whose styles nobody reads costs nothing, and a read after any change costs the styles of the ancestors, whatever the change was.
 - **The engine** ([`style_engine.h`](../native/dom/style_engine.h)), one for each document with a window, holds what its styles go by: the sheets of each tree ([`scoped_style_resolver.h`](../native/dom/scoped_style_resolver.h)), the media, the fonts, the viewport and the scale of the Machine, the colors of the `body` and the color schemes of the `meta` element. The root element inherits a style with the document's zoom, language, fonts and color scheme, as Blink's `InitialStyleForElement()` gives it.
 - **The resolver** ([`style_resolver.h`](../native/dom/style_resolver.h)) collects the rules of Chrome's sheets and of each tree around the element, and its `style` attribute, whose declarations are parsed when they are first needed, and runs the cascade.
+- **Attributes that stand for declarations**, such as `bgcolor`, `width`, `lang` and a table's `cellpadding`, come after Chrome's sheets and before the page's, whatever the specificity of its rules. Blink has each class of element say which ones it maps, and [`presentational_hints.h`](../native/dom/presentational_hints.h) has them all in one table by the element's name. The colors of links that a `<body>` names are the document's.
 - **The adjuster** ([`style_adjuster.h`](../native/dom/style_adjuster.h)) then changes what Chrome holds elements to whatever the rules say: `display` becomes a block's for the root, a float, an element out of flow and the children of a flex or grid box, `display: contents` is `none` on an element that it does not fit, such as an `<img>`, and so on.
 - **Elements without a box.** One in `display: none` has a style all the same, marked as such, as `getComputedStyle()` gives it.
 
@@ -1362,7 +1363,7 @@ Known Gaps of the cascade:
 
 - `attr()`, `if()`, `inherit()` and the functions of `@function`: a value with one is invalid at computed-value time.
 - The syntax, the initial value and the inheritance of a property that `@property` or `CSS.registerProperty()` registers: every custom property is tokens and inherits.
-- Attributes that set properties, such as `align`, `bgcolor` and a table's `cellpadding`, do not, and an element's `lang` gives its style no language.
+- The image of a `background` attribute is not there, as no image of a style is.
 - A pseudo-element has no style, as none is made. The children of an element that has a shadow tree of Chrome's own, such as a `<details>`, get their style as if it had none.
 - The preferred color scheme of a frame is the Machine's, where Chrome's goes by the color scheme of the `<iframe>`.
 - With a contrast theme the system colors are the theme's, and nothing else changes: no property is forced to them.
