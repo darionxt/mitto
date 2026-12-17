@@ -499,16 +499,23 @@ const ComputedStyle& StyleEngine::EnsureUserAgentPartStyle(Element& host,
   return *style;
 }
 
-const ComputedStyle& StyleEngine::StyleWithBox(
-    const Element* ancestor,
-    const ComputedStyle& style) const {
+const ComputedStyle& StyleEngine::StyleWithBox(const Element* ancestor,
+                                               const ComputedStyle& style) {
   // LayoutTreeBuilderTraversal::LayoutParentElement().
   const ComputedStyle* result = &style;
   while (ancestor && result->Display() == EDisplay::kContents) {
-    ancestor = ancestor->FlatTreeParentElement();
-    if (ancestor) {
-      result = ancestor->ComputedStyleOf(version_);
+    Element* const parent = ancestor->FlatTreeParentElement();
+    if (!parent) {
+      break;
     }
+    const PseudoId part = UserAgentPartAround(*parent, *ancestor);
+    if (part != kPseudoIdNone) {
+      result = &EnsureUserAgentPartStyle(*parent, part);
+    }
+    if (part == kPseudoIdNone || result->Display() == EDisplay::kContents) {
+      result = parent->ComputedStyleOf(version_);
+    }
+    ancestor = parent;
   }
   return *result;
 }
