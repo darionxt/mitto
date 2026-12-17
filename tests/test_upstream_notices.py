@@ -916,6 +916,23 @@ def test_a_notice_names_the_licences_it_does_not_hold(text: tuple[str, ...], fil
     assert upstream_notices.named_licence_files(text) == files
 
 
+def test_a_notice_names_each_of_its_licences() -> None:
+    icu = "License & terms of use: http://www.unicode.org/copyright.html"
+
+    assert upstream_notices.named_licence_files((icu, "A special exception applies to the tables.")) == (
+        "third_party/icu/LICENSE",
+    )
+    with pytest.raises(NoticeError, match=r"names the terms of use at https://example\.com/terms, whose text"):
+        upstream_notices.named_licence_files((icu, "License & terms of use: https://example.com/terms"))
+
+
+def test_a_comment_that_a_minifier_keeps_holds_a_notice() -> None:
+    kept = BSD_FILE.replace("/*\n * ", "/*! ", 1)
+
+    assert kept.startswith("/*! Copyright")
+    assert upstream_notices.other_notices(kept, OWN) == upstream_notices.other_notices(BSD_FILE, OWN) == (BSD,)
+
+
 def test_a_licence_version_that_the_script_cannot_find_is_an_error() -> None:
     with pytest.raises(NoticeError, match="names the GNU General Public License version 4"):
         upstream_notices.named_licence_files(("under the GNU General Public License, version 4.",))

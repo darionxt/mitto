@@ -121,7 +121,7 @@ _LICENCE_START = re.compile(
 
 # ICU's licence in its files, a line that says where its terms are. It stands between two copyright lines, Unicode's and
 # that of the code's earlier holder, such as IBM's, whose licence the same file holds.
-_TERMS_OF_USE = re.compile(r"^license & terms of use: (https?://\S+)$", re.IGNORECASE)
+_TERMS_OF_USE = re.compile(r"\blicense & terms of use: (https?://\S+)", re.IGNORECASE)
 
 # Chromium's notice in one line with the copyright, as a few files have it.
 _LICENCE_IN_LINE = re.compile(r" (?=Use of this source code is governed)")
@@ -311,7 +311,8 @@ def _comment_lines(text: str, suffix: str) -> list[_CommentLine]:
             lines.extend(_CommentLine(number, part, block, enclosed=False) for part in _split_in_line(body))
         elif marker == "//" and line.startswith("/*"):
             block += 1
-            body = re.sub(r"^\*+ ?", "", line.removeprefix("/*"))
+            # A style sheet's minifier keeps a comment that starts with "/*!".
+            body = re.sub(r"^[*!]+ ?", "", line.removeprefix("/*"))
             in_block = "*/" not in body
             lines.append(_CommentLine(number, _unstarred(body.split("*/")[0]), block, enclosed=True))
             if _code_after(body):
@@ -400,7 +401,7 @@ def _found_in(
         stop = last + 1 if lines[index].enclosed else len(lines)
         text_start = next((at for at in range(index, stop) if _LICENCE_START.match(lines[at].content)), None)
         if text_start is None:
-            if len(found) != 1 or not _TERMS_OF_USE.match(found[0].notice.text[0]):
+            if len(found) != 1 or not _TERMS_OF_USE.fullmatch(found[0].notice.text[0]):
                 raise NoticeError(
                     f"line {lines[index].number + 1}: copyright lines without a licence that follows them"
                 )
@@ -578,7 +579,8 @@ def _source_comments(text: str) -> list[list[_CommentLine]]:
             runs[-1].extend(_CommentLine(number, part, block, enclosed=False) for part in _LICENCE_WITHIN.split(body))
         elif line.startswith("/*"):
             block += 1
-            body = re.sub(r"^\*+ ?", "", line.removeprefix("/*"))
+            # A style sheet's minifier keeps a comment that starts with "/*!".
+            body = re.sub(r"^[*!]+ ?", "", line.removeprefix("/*"))
             in_block = "*/" not in body
             runs[-1].append(_CommentLine(number, _unstarred(body.split("*/")[0]), block, enclosed=True))
             if _code_after(body):
@@ -734,7 +736,7 @@ def named_licence_files(text: Sequence[str]) -> tuple[str, ...]:
     """
     words = _normal(" ".join(text))
     files = [match[1] for match in _NAMED_FILE.finditer(words)]
-    if match := _TERMS_OF_USE.match(words):
+    for match in _TERMS_OF_USE.finditer(words):
         if match[1] not in TERMS_FILES:
             raise NoticeError(f"a notice names the terms of use at {match[1]}, whose text the script cannot find")
         files.append(TERMS_FILES[match[1]])
