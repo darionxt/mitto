@@ -583,7 +583,8 @@ void LayoutObject::PropagateStyleToAnonymousChildren() {
     child->SetStyle(CreateAnonymousStyle(Style(), child->Style().Display()));
   }
 
-  // The texts of a pseudo-element have its own style.
+  // The texts of a pseudo-element have its own style, and quotes one that
+  // inherits from it.
   if (Style().StyleType() == kPseudoIdNone) {
     return;
   }
@@ -595,6 +596,8 @@ void LayoutObject::PropagateStyleToAnonymousChildren() {
     }
     if (child->IsText()) {
       child->SetStyle(style_);
+    } else if (child->IsQuote()) {
+      child->SetStyle(CreateAnonymousStyle(Style(), EDisplay::kInline));
     }
     child = child->NextInPreOrder(this);
   }

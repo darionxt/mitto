@@ -395,7 +395,7 @@ TEST(BoxTreeTest, GeneratedText) {
       u"<body><p id=p>1</p>");
   EXPECT_EQ(document.Boxes(), "p#p('1')");
   document.SetClass(u"p", u"a");
-  EXPECT_EQ(document.Boxes(), "p#p(::before('x' 'y') '1' ::after('z'))");
+  EXPECT_EQ(document.Boxes(), "p#p(::before('xy') '1' ::after('z'))");
   document.SetClass(u"p", u"a b");
   EXPECT_EQ(document.Boxes(), "p#p('1' ::after('z'))");
   document.SetClass(u"p", u"a c");
