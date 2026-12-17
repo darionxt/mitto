@@ -267,6 +267,56 @@ _FAKE_PAGE_OF_POSTS_THAT_IT_PILES_UP = (
     )
 )
 
+# How many bytes of a body a Page takes before it gives credit for more: kBodyWindow of native/page_messages.h.
+_BODY_WINDOW = 64 * 1024
+
+# A document's fetch() of {url}, which the Page lets go once as many bytes of its body have come as it has room for, so
+# that the Session may not read on, not even to the body's end, before it hears of the cancel, which {cancel} sends. The
+# call gives the end that the Session answers with, its net error, the body's bytes on the wire, and whether it counts
+# more bytes received and has a completion time, and then what came of the body after the cancel.
+_FAKE_PAGE_OF_A_CANCEL_BEFORE_THE_END = _FAKE_PAGE_HELPERS + textwrap.dedent(
+    """\
+    import json
+
+    def framed(message_type, payload):
+        return struct.pack("<II", len(payload), message_type) + payload
+
+    hello()
+    send(70, struct.pack("<QBBQ", 1, 0, 0, 0))
+    wait_for_end(0)
+    send(70, struct.pack("<QBBQQ", 2, 1, 0, 0, 0))
+    send(12, struct.pack("<Q", 2))
+    while True:
+        message_type, payload = receive()
+        if message_type == 4:
+            call = struct.unpack_from("<Q", payload)[0]
+            break
+    send(8, request(2, 1, 2, "{url}"))
+    window = {window}
+    came = 0
+    while came < window:
+        message_type, payload = receive()
+        if message_type == 14:
+            came += len(payload) - 8
+    # The server answers this one once it has sent all that it sends of the first.
+    send(8, request(2, 2, 2, "{sent}"))
+    wait_for_end(2)
+    channel.sendall({cancel})
+    rest = b""
+    while True:
+        message_type, payload = receive()
+        if message_type == 14:
+            rest += payload[8:]
+        elif message_type == 15:
+            break
+    net_error, encoded, received, completed = struct.unpack_from("<iqqq", payload, 8)
+    result = json.dumps([net_error, encoded, received > encoded, completed > 0, rest.decode()])
+    send(5, struct.pack("<QB", call, 0) + result.encode())
+    while channel.recv(65536):
+        pass
+    """
+)
+
 # A frame's about:blank, of the top-level document's HTTP origin, that says a navigation within it gave it an HTTP URL of
 # that origin, which no about:blank may take.
 _FAKE_PAGE_OF_A_LOCAL_URL = _FAKE_PAGE_HELPERS + textwrap.dedent(
@@ -534,6 +584,8 @@ class _Server:
         # The path and body of each POST, and whether one has come.
         self.posted: list[tuple[str, bytes]] = []
         self.post_came = threading.Event()
+        # Whether all that the server sends of /body, /body-and-tail or /body-and-open-end has gone.
+        self.body_sent = threading.Event()
         self.lock = threading.Lock()
         server = self
 
@@ -554,15 +606,28 @@ class _Server:
                 body = b"<p>page</p>"
                 if self.path == "/wait-post":
                     body = b"posted" if server.post_came.wait(_TIMEOUT_SECONDS) else b"nothing"
+                if self.path == "/body-sent":
+                    server.body_sent.wait(_TIMEOUT_SECONDS)
+                elif self.path.startswith("/body"):
+                    body = b"a" * _BODY_WINDOW + (b"tail" if self.path == "/body-and-tail" else b"")
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html" if self.path.endswith("page") else "text/javascript")
                 if self.path == "/set":
                     self.send_header("Set-Cookie", "f=1")
                 if self.path == "/coep-page":
                     self.send_header("Cross-Origin-Embedder-Policy", "require-corp")
-                self.send_header("Content-Length", str(len(body)))
+                # A body with no length ends only as its connection closes.
+                if self.path == "/body-and-open-end":
+                    self.send_header("Connection", "close")
+                else:
+                    self.send_header("Content-Length", str(len(body)))
                 self.end_headers()
                 self.wfile.write(body)
+                if self.path.startswith("/body"):
+                    server.body_sent.set()
+                if self.path == "/body-and-open-end":
+                    # Until the client closes it.
+                    self.rfile.read(1)
 
             def do_POST(self) -> None:
                 body = self.rfile.read(int(self.headers.get("Content-Length", "0")))
@@ -682,6 +747,38 @@ def test_a_request_that_a_worker_sends_as_it_ends_goes_out(tmp_path: Path, top: 
 
     assert printed == "posted"
     assert top.posted == [("/beacon", b"kept")]
+
+
+_CANCEL = "framed(17, struct.pack('<Q', 1))"
+_CREDIT_AND_CANCEL = f"framed(9, struct.pack('<QI', 1, window)) + {_CANCEL}"
+_CUT_OFF = "[-3, 0, False, False, '']"
+
+
+@pytest.mark.parametrize(
+    ("path", "cancel", "printed"),
+    [
+        pytest.param("/body", _CANCEL, f"[0, {_BODY_WINDOW}, True, True, '']", id="all-of-it-sent"),
+        pytest.param(
+            "/body-and-tail", _CREDIT_AND_CANCEL, f"[0, {_BODY_WINDOW + 4}, True, True, 'tail']", id="the-rest-unread"
+        ),
+        pytest.param("/body-and-tail", _CANCEL, _CUT_OFF, id="no-room-for-the-rest"),
+        pytest.param("/body-and-open-end", _CREDIT_AND_CANCEL, _CUT_OFF, id="its-end-yet-to-come"),
+    ],
+)
+def test_a_cancel_ends_a_request_whose_body_has_all_come_as_one_that_has_ended(
+    tmp_path: Path, top: _Server, path: str, cancel: str, printed: str
+) -> None:
+    # Chrome's URLLoader reads a body into its pipe as it comes, so it has told the renderer of a body that has all come,
+    # and of what the request took, by the time the renderer's cancel reaches it. The Session reads such a body to its end
+    # as it hears of the cancel, so it sends what the Page has yet to get, and the end with its sizes and its time. One
+    # that has more to come, or only its end, is cut off, and so is one with more left than the Page has room for, a
+    # Known Gap. The credit and the cancel go in one write, so that the library reads both at once, and the end is the
+    # same if it does not.
+    program = _FAKE_PAGE_OF_A_CANCEL_BEFORE_THE_END.format(
+        python=sys.executable, window=_BODY_WINDOW, url=top.url(path), sent=top.url("/body-sent"), cancel=cancel
+    )
+
+    assert _run_fake_page(tmp_path, program, _SESSION, top.url("/page"), top.url("/set")) == printed
 
 
 def test_a_workers_requests_send_no_client_hints_and_its_script_as_referrer(

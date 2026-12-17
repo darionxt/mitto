@@ -227,9 +227,9 @@ class PageRequests {
   // its response counts as an error's in its entry. Blink's resource, which
   // has lost its last client, cancels its loader only from a later task
   // (ResourceLoader::ScheduleCancel()), so the entry waits for the Session's
-  // end: one that the Session sent before the cancel reached it gives the
-  // entry the sizes of the body, and the Session's answer to the cancel gives
-  // it none.
+  // end: that of a body that had all come as the cancel reached the Session
+  // gives the entry the sizes of the body, and that of one that the cancel cut
+  // off gives it none.
   void FailAndCancel(uint64_t number);
   // Cancels request `number` as Cancel() does, as Blink's
   // ImageResource::DecodeError() ends an image's load that still runs: its
@@ -349,9 +349,9 @@ class PageRequests {
     base::TimeTicks cancelled;
     std::optional<PageResponseStarted> response;
     // The response that came once FailAndCancel() had let it go, which the
-    // entry shows only if the Session's end says that the load completed
-    // before the cancel reached it, as Blink's cancelled loader hears nothing
-    // more.
+    // entry shows only if the Session's end says that the load completed,
+    // all of it having come as the cancel reached the Session, as Blink's
+    // cancelled loader hears nothing more.
     std::optional<PageResponseStarted> response_after_cancel;
     uint64_t decoded_body_size = 0;
     // The window or worker that asked, whose timeline gets the entry while it

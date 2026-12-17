@@ -13,6 +13,9 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include <optional>
+#include <string>
+
 #include "base/functional/callback.h"
 #include "base/functional/callback_helpers.h"
 #include "base/time/time.h"
@@ -30,6 +33,13 @@ struct RequestTotals {
   int64_t raw_body_bytes = 0;
   int64_t received_bytes = 0;
   base::TimeTicks completion_time;
+};
+
+// What was left to read of a body that had all come, and what its request took
+// (RunningRequest::AbandonAfterReading()).
+struct RestOfBody {
+  std::string bytes;
+  RequestTotals totals;
 };
 
 // Hears how a request goes, on the network thread.
@@ -99,8 +109,11 @@ class RunningRequest {
   // Ends the request as Abandon() does, once it has read what has come of
   // the body, as Chrome's network service, whose URLLoader reads on into the
   // body's pipe, ends a request when its loader goes: a body that has all
-  // come keeps its connection, and a read that waits closes it.
-  virtual void AbandonAfterReading() = 0;
+  // come keeps its connection, and a read that waits closes it. Returns what
+  // was left of a body that it read to its end, if that is at most `room`
+  // bytes, and nothing of a body that is larger, or fails, or whose next part
+  // or end has yet to come.
+  virtual std::optional<RestOfBody> AbandonAfterReading(size_t room) = 0;
   // Ends the request as Abandon() does, and closes its connection, so that
   // none of what is left of the response comes over it, as URLLoader's
   // BlockResponseForOrb() calls URLRequest::AbortAndCloseConnection().
