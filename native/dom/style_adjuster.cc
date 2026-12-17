@@ -37,9 +37,14 @@
 // the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
 // Boston, MA 02110-1301, USA.
 //
+// Copyright 2020 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // Upstream: third_party/blink/renderer/core/css/resolver/style_adjuster.cc
 // Upstream: third_party/blink/renderer/core/html/html_frame_element.cc
 // Upstream: third_party/blink/renderer/core/html/html_frame_set_element.cc
+// Upstream: third_party/blink/renderer/core/layout/list/list_marker.cc
 // Upstream: third_party/blink/renderer/core/svg/svg_element.cc
 
 #include "mitto/dom/style_adjuster.h"

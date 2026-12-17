@@ -21,6 +21,9 @@
 //           (C) 2007 Eric Seidel (eric@webkit.org)
 // Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009 Apple Inc.
 //               All rights reserved.
+// Copyright (C) 2003, 2007, 2010 Apple Inc. All rights reserved.
+//           (C) 2000 Simon Hausmann <hausmann@kde.org>
+// Copyright (C) 2003, 2006, 2010 Apple Inc. All rights reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -72,6 +75,8 @@
 // Upstream: third_party/blink/renderer/core/css/resolver/style_resolver.cc
 // Upstream: third_party/blink/renderer/core/css/resolver/element_resolve_context.cc
 // Upstream: third_party/blink/renderer/core/dom/element.cc
+// Upstream: third_party/blink/renderer/core/html/html_marquee_element.cc
+// Upstream: third_party/blink/renderer/core/html/html_quote_element.cc
 // Upstream: third_party/blink/renderer/core/layout/layout_view.cc
 // Upstream: third_party/blink/renderer/core/scroll/scrollbar_theme_aura.cc
 // Upstream: ui/native_theme/native_theme_fluent.h

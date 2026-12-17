@@ -15409,6 +15409,7 @@ Files:
   native/dom/input_type.h
   native/dom/json_values.cc
   native/dom/json_values.h
+  native/dom/layout_theme.cc
   native/dom/locale_win.cc
   native/dom/locale_win.h
   native/dom/location.cc
@@ -15444,6 +15445,7 @@ Files:
   native/dom/performance_resource_timing.h
   native/dom/platform_locale.cc
   native/dom/platform_locale.h
+  native/dom/presentational_hints.cc
   native/dom/radio_input_type.h
   native/dom/range_input_type.cc
   native/dom/range_input_type.h
@@ -15485,6 +15487,8 @@ Files:
   native/dom/url.h
   native/dom/url_input_type.cc
   native/dom/url_input_type.h
+  native/dom/user_agent_part.cc
+  native/dom/user_agent_part.h
   native/dom/visibility_state_entry.cc
   native/dom/visibility_state_entry.h
   native/dom/websocket.cc
@@ -15593,9 +15597,9 @@ Copyright (C) 2009, 2012 Google Inc. All rights reserved.
 Copyright (C) 2012 Intel Corporation. All rights reserved.
 Copyright (C) 2012 Intel Inc. All rights reserved.
 Copyright (C) 2011,2012 Google Inc. All rights reserved.
+Copyright (C) 2014 Google Inc. All rights reserved.
 Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009 Apple Inc. All rights
     reserved.
-Copyright (C) 2014 Google Inc. All rights reserved.
 Copyright (C) 2013, Intel Corporation
 Copyright (C) 2008, 2009 Google Inc. All rights reserved.
 Copyright (c) 2006, 2007, 2008, 2009 Google Inc. All rights reserved.
@@ -16229,6 +16233,7 @@ Files:
   native/dom/origin.h
   native/dom/platform_locale.cc
   native/dom/platform_locale.h
+  native/dom/presentational_hints.cc
   native/dom/progress_event.cc
   native/dom/progress_event.h
   native/dom/range.cc
@@ -16342,6 +16347,7 @@ Copyright (C) 2003, 2005, 2006, 2007, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008 Apple Inc. All rights
     reserved.
 Copyright (C) 2009, 2011 Google Inc. All Rights Reserved.
+Copyright (C) 2007, 2008, 2009, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2011, 2012 Apple Inc.
     All rights reserved.
 Copyright (C) 2009 Torch Mobile, Inc.
@@ -17531,6 +17537,8 @@ Files:
   native/dom/input_type.h
   native/dom/labels_node_list.cc
   native/dom/labels_node_list.h
+  native/dom/layout_theme.cc
+  native/dom/layout_theme.h
   native/dom/libxml_tree_builder.cc
   native/dom/libxml_tree_builder.h
   native/dom/listed_element.cc
@@ -17561,6 +17569,8 @@ Files:
   native/dom/permissions_policy.h
   native/dom/preloaded_fetch.cc
   native/dom/preloaded_fetch.h
+  native/dom/presentational_hints.cc
+  native/dom/presentational_hints.h
   native/dom/processing_instruction.cc
   native/dom/processing_instruction.h
   native/dom/pseudo_class_state.cc
@@ -17635,6 +17645,8 @@ Files:
   native/dom/tree_walker.h
   native/dom/url_search_params.cc
   native/dom/url_search_params.h
+  native/dom/user_agent_part.cc
+  native/dom/user_agent_part.h
   native/dom/validity_state.cc
   native/dom/validity_state.h
   native/dom/window_messaging.cc
@@ -17967,19 +17979,30 @@ Copyright (C) 2005, 2006, 2007, 2008, 2011, 2012 Apple Inc. All rights
 Copyright (C) 2008 David Levin <levin@chromium.org>
 Copyright (C) 2005, 2006, 2008, 2010, 2013 Apple Inc. All rights reserved.
 Copyright (C) 2010 Patrick Gansterer <paroga@paroga.com>
-Copyright (C) 2006, 2008, 2009 Apple Inc. All rights reserved.
-Copyright (C) 2005, 2006, 2009 Apple Inc. All rights reserved.
-(C) 2000 Gunnstein Lye (gunnstein@netcom.no)
-(C) 2000 Frederik Holljen (frederik.holljen@hig.no)
-Copyright (C) 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights reserved.
-Copyright (C) 2004, 2006, 2009 Apple Inc. All rights reserved.
+Copyright (C) 2004, 2005, 2006, 2008, 2009, 2011 Apple Inc. All rights
+    reserved.
+Copyright (C) 2003, 2006, 2008, 2010 Apple Inc. All rights reserved.
+Copyright (C) 2003, 2007, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2004, 2005, 2006, 2007, 2008 Nikolas Zimmermann
     <zimmermann@kde.org>
 Copyright (C) 2004, 2005, 2006, 2008 Rob Buis <buis@kde.org>
 Copyright (C) 2008 Apple Inc. All rights reserved.
 Copyright (C) 2008 Alp Toker <alp@atoker.com>
 Copyright (C) 2009 Cameron McCormack <cam@mcc.id.au>
+Copyright (C) 2004, 2005, 2006 Nikolas Zimmermann <zimmermann@kde.org>
+Copyright (C) 2004, 2005, 2006, 2007, 2008, 2010 Rob Buis <buis@kde.org>
+Copyright (C) 2007 Apple Inc. All rights reserved.
+Copyright (C) 2014 Google, Inc.
+Copyright (C) 2004, 2005, 2007, 2008 Nikolas Zimmermann <zimmermann@kde.org>
+Copyright (C) 2004, 2005, 2006, 2007, 2008 Rob Buis <buis@kde.org>
+Copyright (C) 2006, 2008, 2009 Apple Inc. All rights reserved.
+Copyright (C) 2005, 2006, 2009 Apple Inc. All rights reserved.
+(C) 2000 Gunnstein Lye (gunnstein@netcom.no)
+(C) 2000 Frederik Holljen (frederik.holljen@hig.no)
+Copyright (C) 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights reserved.
+Copyright (C) 2004, 2006, 2009 Apple Inc. All rights reserved.
 Copyright (C) 2013 Google, Inc.
+Copyright (C) 2003, 2006, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2004, 2006, 2008, 2012 Apple Inc. All rights reserved.
 Copyright (C) 2002, 2003 The Karbon Developers
 Copyright (C) 2006 Alexander Kellett <lypanov@kde.org>
@@ -17990,12 +18013,8 @@ Copyright (C) 2004, 2005, 2006 Rob Buis <buis@kde.org>
 Copyright (C) 2009, 2014 Apple Inc. All rights reserved.
 Copyright (C) 2004, 2005 Rob Buis <buis@kde.org>
 Copyright (C) 2010 Dirk Schulze <krit@webkit.org>
-Copyright (C) 2004, 2005, 2006 Nikolas Zimmermann <zimmermann@kde.org>
 Copyright (C) 2004, 2005, 2006, 2007 Rob Buis <buis@kde.org>
-Copyright (C) 2007 Apple Inc. All rights reserved.
-Copyright (C) 2004, 2005, 2007, 2008 Nikolas Zimmermann <zimmermann@kde.org>
 Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009 Rob Buis <buis@kde.org>
-Copyright (C) 2004, 2005, 2006, 2007, 2008 Rob Buis <buis@kde.org>
 Copyright (C) 2004, 2005 Nikolas Zimmermann <zimmermann@kde.org>
 Copyright (C) Research In Motion Limited 2012. All rights reserved.
 Copyright (C) 2004, 2005, 2008, 2009 Nikolas Zimmermann <zimmermann@kde.org>
@@ -21126,6 +21145,8 @@ Files of mitto:
   native/dom/input_type.h
   native/dom/labels_node_list.cc
   native/dom/labels_node_list.h
+  native/dom/layout_theme.cc
+  native/dom/layout_theme.h
   native/dom/libxml_tree_builder.cc
   native/dom/libxml_tree_builder.h
   native/dom/listed_element.cc
@@ -21167,6 +21188,8 @@ Files of mitto:
   native/dom/plugin_array.h
   native/dom/preloaded_fetch.cc
   native/dom/preloaded_fetch.h
+  native/dom/presentational_hints.cc
+  native/dom/presentational_hints.h
   native/dom/processing_instruction.cc
   native/dom/processing_instruction.h
   native/dom/pseudo_class_state.cc
@@ -21241,6 +21264,8 @@ Files of mitto:
   native/dom/tree_walker.h
   native/dom/url_search_params.cc
   native/dom/url_search_params.h
+  native/dom/user_agent_part.cc
+  native/dom/user_agent_part.h
   native/dom/validity_state.cc
   native/dom/validity_state.h
   native/dom/window_messaging.cc
