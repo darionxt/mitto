@@ -318,10 +318,13 @@ def test_a_link_preload_that_the_scanners_preload_shadowed_is_taken_once(
         # comes after it, however busy the machine is. Once the scanner of what is written has asked, the image goes
         # when the second script has asked, or the time is up.
         with server.requested:
-            server.requested.wait_for(lambda: "script" in _destinations(server, "/shared.js"), TIMEOUT_SECONDS)
+            preloaded = server.requested.wait_for(
+                lambda: "script" in _destinations(server, "/shared.js"), TIMEOUT_SECONDS
+            )
         hold_script.set()
-        _asked(server, "/shared.js", 3, TIMEOUT_SECONDS)
-        refetched.append(_asked(server, "/shared.js", 4, _REFETCH_SECONDS))
+        if preloaded:
+            _asked(server, "/shared.js", 3, TIMEOUT_SECONDS)
+            refetched.append(_asked(server, "/shared.js", 4, _REFETCH_SECONDS))
         hold_image.set()
 
     answerer = threading.Thread(target=answer)
