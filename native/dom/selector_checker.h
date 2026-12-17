@@ -79,10 +79,11 @@ struct StyleTarget {
 
  public:
   const Element* element;
-  // If it is not empty, the target is not the element but the one in the user
-  // agent's shadow tree of it that has this ShadowPseudoId(), such as
-  // "-webkit-input-placeholder". A Page has no such trees, so that nothing but
-  // the name is known of one.
+  // Null, unless `element` stands for one in the user agent's shadow tree of
+  // this host, as ::placeholder is. A Page makes no such trees, so that it is
+  // in none, and selectors find it by Blink's ShadowPseudoId(), such as
+  // "-webkit-input-placeholder".
+  const Element* shadow_host = nullptr;
   std::u16string_view shadow_pseudo_id;
   // The pseudo-elements that lead from there to the one whose style it is:
   // both of ::before::marker, and none for the element itself.
@@ -184,8 +185,6 @@ class SelectorChecker {
   // A pseudo-element with a combinator of its own.
   bool CheckPseudoElement(const CssSimpleSelector& selector,
                           const Context& context) const;
-  // A pseudo-class after a pseudo-element of the user agent's shadow tree.
-  bool CheckShadowElementPseudoClass(const CssSimpleSelector& selector) const;
   bool CheckPseudoClass(const CssSimpleSelector& selector,
                         const Context& context) const;
   bool MatchesAnyInList(const CssSelectorList& list,

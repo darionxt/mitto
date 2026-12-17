@@ -539,6 +539,10 @@ SelectorChecker::MatchStatus SelectorChecker::MatchSelector(
   next.target = nullptr;
   next.match = nullptr;
   if (combinator != CssImplicitCombinator::kNone) {
+    if (combinator == CssImplicitCombinator::kUaShadow) {
+      // Only the target is in such a tree.
+      next.element = context.target->shadow_host;
+    }
     next.end = start;
     return MatchForImplicitCombinator(combinator, next);
   }
@@ -614,8 +618,8 @@ SelectorChecker::MatchStatus SelectorChecker::MatchForImplicitCombinator(
   Context next = context;
   switch (combinator) {
     case CssImplicitCombinator::kUaShadow: {
-      // The element is in the user agent's shadow tree of the target's. The
-      // host is in the rules' tree, unless it is a part or is assigned there.
+      // The host of the user agent's shadow tree is in the rules' tree, unless
+      // it is a part or is assigned there.
       const bool reaches_other_tree = std::ranges::any_of(
           base::span(context.complex->compounds[context.index].simples)
               .first(context.end),
@@ -678,19 +682,12 @@ SelectorChecker::MatchStatus SelectorChecker::MatchTarget(
     const Context& context,
     bool& ends_here) const {
   const StyleTarget& target = *context.target;
-  const bool is_shadow_element = !target.shadow_pseudo_id.empty();
-  if (is_shadow_element &&
-      (simples.empty() || simples.front().ImplicitCombinator() !=
-                              CssImplicitCombinator::kUaShadow)) {
-    return MatchStatus::kFailsLocally;
-  }
   // How many of the target's pseudo-elements the selector has named.
   size_t named = 0;
   for (size_t i = 0; i < simples.size(); ++i) {
     const CssSimpleSelector& simple = simples[i];
     if (simple.match != Match::kPseudoElement) {
-      if (is_shadow_element ? !CheckShadowElementPseudoClass(simple)
-                            : !MatchesSimple(simple, context)) {
+      if (!MatchesSimple(simple, context)) {
         return MatchStatus::kFailsLocally;
       }
       continue;
@@ -903,33 +900,6 @@ bool SelectorChecker::CheckPseudoElement(const CssSimpleSelector& selector,
       return context.target && !shadow_pseudo_id.empty() &&
              context.target->shadow_pseudo_id == shadow_pseudo_id;
     }
-  }
-}
-
-bool SelectorChecker::CheckShadowElementPseudoClass(
-    const CssSimpleSelector& selector) const {
-  // The element has no state, and nothing is known of its siblings.
-  const auto matches_any = [&] {
-    return std::ranges::any_of(
-        selector.selector_list->complexes,
-        [this](const CssComplexSelector& complex) {
-          return complex.compounds.size() == 1 &&
-                 std::ranges::all_of(
-                     complex.compounds.front().simples,
-                     [this](const CssSimpleSelector& simple) {
-                       return CheckShadowElementPseudoClass(simple);
-                     });
-        });
-  };
-  switch (selector.pseudo_type) {
-    case Pseudo::kIs:
-    case Pseudo::kWhere:
-    case Pseudo::kAny:
-      return matches_any();
-    case Pseudo::kNot:
-      return !matches_any();
-    default:
-      return false;
   }
 }
 

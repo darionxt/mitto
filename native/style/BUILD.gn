@@ -34,6 +34,8 @@ source_set("style") {
     "length_types.h",
     "list_style_type_data.cc",
     "list_style_type_data.h",
+    "match_result.cc",
+    "match_result.h",
     "quotes_data.cc",
     "quotes_data.h",
     "rule_set.cc",

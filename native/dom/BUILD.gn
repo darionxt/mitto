@@ -223,6 +223,8 @@ source_set("dom") {
     "element.h",
     "element_internals.cc",
     "element_internals.h",
+    "element_rule_collector.cc",
+    "element_rule_collector.h",
     "email_input_type.cc",
     "email_input_type.h",
     "entry.cc",
