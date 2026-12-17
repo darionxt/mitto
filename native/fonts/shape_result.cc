@@ -62,14 +62,18 @@
 #include <algorithm>
 #include <cmath>
 #include <ranges>
+#include <tuple>
 #include <utility>
 
 #include "base/check.h"
 #include "base/check_op.h"
+#include "base/numerics/checked_math.h"
 #include "base/numerics/clamped_math.h"
 #include "base/numerics/safe_conversions.h"
+#include "mitto/fonts/font.h"
+#include "mitto/fonts/shape_result_expansion.h"
 #include "mitto/fonts/shape_result_spacing.h"
-#include "third_party/icu/source/common/unicode/ubrk.h"
+#include "mitto/text/character_break_iterator.h"
 
 namespace mitto::fonts {
 
@@ -151,27 +155,6 @@ bool IsSafeToBreakBefore(base::span<const hb_glyph_info_t> infos,
            HB_GLYPH_FLAG_UNSAFE_TO_BREAK);
 }
 
-// For each character of `text`, the number of graphemes that end before it.
-std::vector<uint32_t> CountGraphemes(std::u16string_view text) {
-  std::vector<uint32_t> graphemes(text.size());
-  UErrorCode status = U_ZERO_ERROR;
-  UBreakIterator* const iterator =
-      ubrk_open(UBRK_CHARACTER, "", text.data(),
-                base::checked_cast<int32_t>(text.size()), &status);
-  CHECK(U_SUCCESS(status));
-  uint32_t count = 0;
-  size_t pos = 0;
-  for (int32_t end = ubrk_next(iterator); end != UBRK_DONE;
-       end = ubrk_next(iterator)) {
-    for (; pos < static_cast<size_t>(end); ++pos) {
-      graphemes[pos] = count;
-    }
-    ++count;
-  }
-  ubrk_close(iterator);
-  return graphemes;
-}
-
 }  // namespace
 
 bool ShapedRun::CanMerge(const ShapedRun& other) const {
@@ -179,9 +162,9 @@ bool ShapedRun::CanMerge(const ShapedRun& other) const {
          script == other.script;
 }
 
-std::optional<ShapedRun> ShapedRun::SubRun(uint32_t from,
-                                           uint32_t to,
-                                           TextDirection direction) const {
+ShapedRun ShapedRun::SubRun(uint32_t from,
+                            uint32_t to,
+                            TextDirection direction) const {
   DCHECK_GT(to, from);
   // The glyphs' characters rise from the left to the right, and fall in text
   // that reads the other way.
@@ -196,9 +179,6 @@ std::optional<ShapedRun> ShapedRun::SubRun(uint32_t from,
         return is_ltr ? glyph.character_index < to
                       : glyph.character_index >= from;
       });
-  if (first == last) {
-    return std::nullopt;
-  }
   ShapedRun run{.font = font,
                 .script = script,
                 .start = start + from,
@@ -224,8 +204,96 @@ ShapeResult::ShapeResult(ShapeResult&&) = default;
 ShapeResult& ShapeResult::operator=(ShapeResult&&) = default;
 ShapeResult::~ShapeResult() = default;
 
+void ShapeResult::AppendSegment(const ShapeResultSegment& segment) {
+  const ShapeResult& other = *segment.result;
+  CHECK(other.direction_ == direction_);
+  const uint32_t first = std::max(segment.start_index, other.StartIndex());
+  const uint32_t last = std::min(segment.end_index, other.EndIndex());
+  CHECK_LE(first, last);
+  // Unsigned numbers wrap around, so that this may be one to subtract.
+  const uint32_t index_diff = EndIndex() - first;
+  num_characters_ += last - first;
+  if (first == last) {
+    return;
+  }
+  for (const ShapedRun& run : other.runs_) {
+    const uint32_t run_end = run.start + run.length;
+    if (last <= run.start || first >= run_end) {
+      continue;
+    }
+    // Unlike with CopyRange(), a part of a run stays one without a glyph too,
+    // and no two become one.
+    const bool is_whole = first <= run.start && run_end <= last;
+    ShapedRun& added = runs_.emplace_back(
+        is_whole ? run
+                 : run.SubRun(std::max(first, run.start) - run.start,
+                              std::min(last, run_end) - run.start, direction_));
+    added.start += index_diff;
+    width_ += added.width;
+  }
+}
+
+// static
+ShapeResult ShapeResult::Concatenate(
+    base::span<const ShapeResultSegment> segments) {
+  CHECK(!segments.empty());
+  const ShapeResultSegment& first = segments.front();
+  ShapeResult joined(std::max(first.start_index, first.result->StartIndex()),
+                     /*num_characters=*/0, first.result->Direction());
+  // Segments are in logical order, runs are in visual order.
+  if (joined.IsLtr()) {
+    for (const ShapeResultSegment& segment : segments) {
+      joined.AppendSegment(segment);
+    }
+  } else {
+    for (const ShapeResultSegment& segment : std::views::reverse(segments)) {
+      joined.AppendSegment(segment);
+    }
+  }
+  return joined;
+}
+
+// static
+ShapeResult ShapeResult::CreateForTabulationCharacters(
+    const Font& font,
+    TextDirection direction,
+    const text::TabSize& size,
+    float position,
+    uint32_t start_index,
+    uint32_t length) {
+  DCHECK_GT(length, 0u);
+  const SimpleFontData& font_data = font.PrimaryFontForTabSize();
+  const Glyph space_glyph =
+      font_data.platform_data().face().GlyphForCharacter(' ').value_or(
+          kMissingGlyph);
+  const auto to_advance = [](float width) {
+    return base::ClampRound<int32_t>(width * (1 << kAdvanceBits));
+  };
+  ShapedRun run{.font = base::WrapRefCounted(&font_data),
+                .start = start_index,
+                .length = length};
+  run.glyphs.resize(length, {.glyph = space_glyph,
+                             .advance = to_advance(font.TabWidth(size))});
+  // 2nd and following tabs have the base width, without using |position|.
+  run.glyphs.front().advance = to_advance(font.TabWidth(size, position));
+  for (uint32_t i = 0; i < length; ++i) {
+    run.glyphs[i].character_index =
+        direction == TextDirection::kLtr ? i : length - 1 - i;
+  }
+  run.width = ToFloat(SumAdvances(run.glyphs));
+
+  ShapeResult result(start_index, length, direction);
+  result.width_ = run.width;
+  result.runs_.push_back(std::move(run));
+  return result;
+}
+
 float ShapeResult::SnappedWidth() const {
-  return static_cast<float>(CeilToLayoutUnit(width_)) / (1 << kLayoutBits);
+  return static_cast<float>(LayoutWidth()) / (1 << kLayoutBits);
+}
+
+int32_t ShapeResult::LayoutWidth() const {
+  return CeilToLayoutUnit(width_);
 }
 
 void ShapeResult::Invalidate() {
@@ -257,6 +325,51 @@ void ShapeResult::ApplySpacing(const ShapeResultSpacing& spacing) {
     width_ += run.width;
   }
   Invalidate();
+}
+
+int32_t ShapeResult::ApplyExpansion(text::TextJustify method,
+                                    ShapeResultExpansion& expansion,
+                                    int32_t text_start_offset) {
+  DCHECK(!is_applied_spacing_);
+  is_applied_spacing_ = true;
+  int32_t spacing_after = 0;
+  width_ = 0;
+  for (ShapedRun& run : runs_) {
+    const uint32_t run_start =
+        base::CheckAdd(run.start, text_start_offset).ValueOrDie<uint32_t>();
+    for (size_t i = 0; i < run.glyphs.size(); ++i) {
+      ShapedGlyph& glyph = run.glyphs[i];
+      // Skip if it's not a grapheme cluster boundary.
+      if (i + 1 < run.glyphs.size() &&
+          glyph.character_index == run.glyphs[i + 1].character_index) {
+        continue;
+      }
+      int32_t spacing_before = 0;
+      std::tie(spacing_before, spacing_after) =
+          expansion.ComputeExpansion(method, run_start + glyph.character_index);
+      glyph.advance =
+          base::ClampAdd(glyph.advance, spacing_before, spacing_after);
+    }
+    run.width = ToFloat(SumAdvances(run.glyphs));
+    width_ += run.width;
+  }
+  Invalidate();
+  return spacing_after;
+}
+
+bool ShapeResult::IsStartSafeToBreak() const {
+  // Empty is likely a |SubRange| at the middle of a cluster or a ligature.
+  if (runs_.empty()) {
+    return false;
+  }
+  const ShapedRun& run = IsLtr() ? runs_.front() : runs_.back();
+  if (run.glyphs.empty()) {
+    return false;
+  }
+  const ShapedGlyph& glyph = IsLtr() ? run.glyphs.front() : run.glyphs.back();
+  return glyph.is_safe_to_break_before &&
+         // If the glyph for the first character is missing, consider not safe.
+         StartIndex() == run.start + glyph.character_index;
 }
 
 uint32_t ShapeResult::NextSafeToBreakOffset(const ShapedRun& run,
@@ -351,8 +464,8 @@ void ShapeResult::EnsureGraphemes(std::u16string_view text) const {
   }
   for (const ShapedRun& run : runs_) {
     DCHECK_GE(run.start, StartIndex());
-    graphemes_.push_back(
-        CountGraphemes(text.substr(run.start - StartIndex(), run.length)));
+    graphemes_.push_back(text::GraphemesClusterList(
+        text.substr(run.start - StartIndex(), run.length)));
   }
 }
 
@@ -853,27 +966,27 @@ void ShapeResult::CopyRange(uint32_t start_index,
         return IsLtr() ? run.start < last : run.start + run.length > first;
       });
   for (const ShapedRun& run : std::ranges::subrange(first_run, last_run)) {
-    std::optional<ShapedRun> sub_run = run.SubRun(
+    ShapedRun sub_run = run.SubRun(
         std::max(first, run.start) - run.start,
         std::min(last, run.start + run.length) - run.start, direction_);
     const bool may_merge = std::exchange(should_merge, false);
-    if (!sub_run) {
+    if (sub_run.glyphs.empty()) {
       continue;
     }
-    sub_run->start += index_diff;
-    target.width_ += sub_run->width;
-    if (!may_merge || !target.runs_.back().CanMerge(*sub_run)) {
-      target.runs_.push_back(std::move(*sub_run));
+    sub_run.start += index_diff;
+    target.width_ += sub_run.width;
+    if (!may_merge || !target.runs_.back().CanMerge(sub_run)) {
+      target.runs_.push_back(std::move(sub_run));
       continue;
     }
     ShapedRun& merged = target.runs_.back();
-    for (ShapedGlyph& glyph : sub_run->glyphs) {
-      glyph.character_index += sub_run->start - merged.start;
+    for (ShapedGlyph& glyph : sub_run.glyphs) {
+      glyph.character_index += sub_run.start - merged.start;
     }
     merged.glyphs.insert(IsLtr() ? merged.glyphs.end() : merged.glyphs.begin(),
-                         sub_run->glyphs.begin(), sub_run->glyphs.end());
-    merged.length += sub_run->length;
-    merged.width += sub_run->width;
+                         sub_run.glyphs.begin(), sub_run.glyphs.end());
+    merged.length += sub_run.length;
+    merged.width += sub_run.width;
   }
 
   // Runs in RTL result are in visual order, and that new runs should be

@@ -1,0 +1,362 @@
+// Copyright 2014 The Chromium Authors
+// Copyright 2018 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
+// The tests of how shaped text is cut and joined, and of tabs. Blink's join its
+// views.
+//
+// Upstream: third_party/blink/renderer/platform/fonts/shaping/harfbuzz_shaper_test.cc
+// Upstream: third_party/blink/renderer/platform/fonts/shaping/shape_result_view_test.cc
+
+#include "mitto/fonts/shape_result.h"
+
+#include <stdint.h>
+
+#include <string_view>
+#include <utility>
+#include <vector>
+
+#include "base/containers/span.h"
+#include "base/memory/raw_ref.h"
+#include "base/memory/scoped_refptr.h"
+#include "base/numerics/safe_conversions.h"
+#include "mitto/fonts/font.h"
+#include "mitto/fonts/harfbuzz_shaper.h"
+#include "mitto/test/fonts/font_test_helpers.h"
+#include "mitto/test/unit_test.h"
+#include "mitto/text/tab_size.h"
+
+namespace mitto::fonts {
+
+namespace {
+
+constexpr std::u16string_view kLatin =
+    u"Test run with multiple words and breaking opportunities.";
+
+ShapeResult View(const ShapeResult& result, uint32_t start, uint32_t end) {
+  const ShapeResultSegment segment{raw_ref(result), start, end};
+  return ShapeResult::Concatenate(base::span_from_ref(segment));
+}
+
+uint32_t NumGlyphs(const ShapeResult& result) {
+  return base::checked_cast<uint32_t>(GlyphsOf(result).size());
+}
+
+TEST(ShapeResultViewTest, LatinSingleView) {
+  const Font font(TestFontCache(), TestFontDescription());
+  const ShapeResult result = font.Shape(kLatin, TextDirection::kLtr);
+  const std::vector<TestGlyph> glyphs = GlyphsOf(result);
+
+  static constexpr struct {
+    uint32_t start;
+    uint32_t end;
+  } kCases[] = {
+      // "Test run with multiple"
+      {0, 22},
+      // "multiple words and breaking"
+      {14, 41},
+      // "breaking opportunities."
+      {33, 56},
+  };
+  for (const auto& [start, end] : kCases) {
+    const ShapeResult view = View(result, start, end);
+    EXPECT_EQ(view.StartIndex(), start);
+    EXPECT_EQ(view.NumCharacters(), end - start);
+    const std::vector<TestGlyph> view_glyphs = GlyphsOf(view);
+    ASSERT_EQ(view_glyphs.size(), end - start);
+    EXPECT_TRUE(AreSameGlyphs(view_glyphs,
+                              base::span(glyphs).subspan(start, end - start)));
+    for (uint32_t i = 0; i < view_glyphs.size(); ++i) {
+      EXPECT_EQ(view_glyphs[i].index, start + i);
+    }
+  }
+}
+
+TEST(ShapeResultViewTest, ArabicSingleView) {
+  const Font font(TestFontCache(), TestFontDescription());
+  const ShapeResult result = font.Shape(u"عربى نص", TextDirection::kRtl);
+  const std::vector<TestGlyph> glyphs = GlyphsOf(result);
+  ASSERT_EQ(glyphs.size(), 7u);
+
+  // Test view at the start of the result.
+  const ShapeResult first_word = View(result, 0, 4);
+  EXPECT_EQ(first_word.StartIndex(), 0u);
+  EXPECT_EQ(first_word.NumCharacters(), 4u);
+  const std::vector<TestGlyph> first_glyphs = GlyphsOf(first_word);
+  EXPECT_EQ(first_glyphs.size(), 4u);
+  EXPECT_TRUE(AreSameGlyphs(first_glyphs, base::span(glyphs).last(4u)));
+
+  const ShapeResult first_reference = font.Shape(u"عربى", TextDirection::kRtl);
+  EXPECT_TRUE(AreSameGlyphs(first_glyphs, GlyphsOf(first_reference)));
+
+  // Test view at the end of the result.
+  const ShapeResult last_word = View(result, 4, 7);
+  EXPECT_EQ(last_word.StartIndex(), 4u);
+  EXPECT_EQ(last_word.NumCharacters(), 3u);
+  EXPECT_TRUE(AreSameGlyphs(GlyphsOf(last_word), base::span(glyphs).first(3u)));
+}
+
+TEST(ShapeResultViewTest, PreviousSafeToBreak) {
+  const Font font(TestFontCache(), TestFontDescription());
+  constexpr std::u16string_view kText =
+      u"(ב) הבל אמר"
+      u" על "
+      u"דברי הבלי ה"
+      u"עולם,"
+      u" וסמך הֲבֵל"
+      u" אל ה"
+      u"בלים ואם לא"
+      u" ימצא"
+      u" מהשמות שהם"
+      u" על מ"
+      u"שקל ארץ שיש"
+      u"תנה ח"
+      u"וץ מֵחֲדַר "
+      u"מִשְׁ"
+      u"כָבְךָ (שמו"
+      u"ת ז׳:"
+      u"כ״ח)";
+  const HarfBuzzShaper shaper(TestFontCache(), kText);
+  const ShapeResult shape_result =
+      shaper.Shape(font, TextDirection::kRtl, 51, 131);
+
+  constexpr uint32_t kStartOffset = 59;
+  constexpr uint32_t kEndOffset = 118;
+  const ShapeResult view = View(shape_result, kStartOffset, kEndOffset);
+  view.EnsurePositionData();
+  for (uint32_t offset = kEndOffset; offset > kStartOffset; --offset) {
+    EXPECT_EQ(view.PreviousSafeToBreakOffset(offset),
+              view.CachedPreviousSafeToBreakOffset(offset));
+  }
+}
+
+// https://crbug.com/1304876
+// In a text containing only Latin characters and without ligatures (or where
+// ligatures are not close to the end of the view), PreviousSafeToBreakOffset in
+// some cases used to return the length of the view, rather than a position into
+// the view.
+TEST(ShapeResultViewTest, PreviousSafeOffsetInsideView) {
+  const Font font(TestFontCache(), TestFontDescription());
+  const ShapeResult result =
+      font.Shape(u"Blah bla test something. ", TextDirection::kLtr);
+
+  // Used to be 14 - 9 = 5, which is before the start of the view.
+  EXPECT_EQ(View(result, 9, 14).PreviousSafeToBreakOffset(14), 14u);
+
+  // Used to be 25 - 9 = 16, which is inside the view's range, but not the last
+  // safe offset.
+  EXPECT_EQ(View(result, 9, 25).PreviousSafeToBreakOffset(24), 24u);
+}
+
+TEST(ShapeResultViewTest, LatinMultiRun) {
+  const Font font(TestFontCache(), TestFontDescription());
+  // Combine four separate results into a single one to ensure we have a result
+  // with multiple runs: "hello world!"
+  ShapeResult result(0, 0, TextDirection::kLtr);
+  for (const std::u16string_view part : {u"hello", u" w", u"orld", u"!"}) {
+    font.Shape(part, TextDirection::kLtr)
+        .CopyRange(0, base::checked_cast<uint32_t>(part.size()), result);
+  }
+  EXPECT_TRUE(AreSameGlyphs(
+      GlyphsOf(result),
+      GlyphsOf(font.Shape(u"hello world!", TextDirection::kLtr))));
+
+  // Create composite view out of multiple segments where at least some of the
+  // segments have multiple runs: "hello wood wold!"
+  const ShapeResultSegment segments[] = {
+      {raw_ref(result), 0, 8},    // "hello wo"
+      {raw_ref(result), 7, 8},    // "o"
+      {raw_ref(result), 10, 11},  // "d"
+      {raw_ref(result), 5, 8},    // " wo"
+      {raw_ref(result), 9, 12},   // "ld!"
+  };
+  const ShapeResult composite_view = ShapeResult::Concatenate(segments);
+  EXPECT_EQ(composite_view.StartIndex(), 0u);
+  EXPECT_EQ(composite_view.NumCharacters(), 16u);
+  const std::vector<TestGlyph> view_glyphs = GlyphsOf(composite_view);
+  ASSERT_EQ(view_glyphs.size(), 16u);
+  for (uint32_t i = 0; i < view_glyphs.size(); ++i) {
+    EXPECT_EQ(view_glyphs[i].index, i);
+  }
+
+  ShapeResult composite_copy(0, 0, TextDirection::kLtr);
+  for (const ShapeResultSegment& segment : segments) {
+    result.CopyRange(segment.start_index, segment.end_index, composite_copy);
+  }
+  const std::vector<TestGlyph> reference_glyphs =
+      GlyphsOf(font.Shape(u"hello wood wold!", TextDirection::kLtr));
+  EXPECT_TRUE(AreSameGlyphs(view_glyphs, reference_glyphs));
+  EXPECT_TRUE(AreSameGlyphs(GlyphsOf(composite_copy), reference_glyphs));
+  EXPECT_EQ(composite_view.Width(), composite_copy.Width());
+}
+
+TEST(ShapeResultViewTest, LatinCompositeView) {
+  const Font font(TestFontCache(), TestFontDescription());
+  const ShapeResult result = font.Shape(kLatin, TextDirection::kLtr);
+  const ShapeResult reference_result =
+      font.Shape(u"multiple breaking opportunities Test", TextDirection::kLtr);
+
+  // Create composite view out of multiple segments:
+  const ShapeResultSegment segments[] = {
+      {raw_ref(result), 14, 23},  // "multiple "
+      {raw_ref(result), 33, 55},  // "breaking opportunities"
+      {raw_ref(result), 4, 5},    // " "
+      {raw_ref(result), 0, 4}     // "Test"
+  };
+  // Match the character index logic of ShapeResult::CopyRange where the the
+  // character index of the first result is preserved and all subsequent ones
+  // are adjusted to be sequential.
+  ShapeResult composite_copy(14, 0, TextDirection::kLtr);
+  for (const ShapeResultSegment& segment : segments) {
+    result.CopyRange(segment.start_index, segment.end_index, composite_copy);
+  }
+  const ShapeResult composite_view = ShapeResult::Concatenate(segments);
+  EXPECT_EQ(composite_view.StartIndex(), 14u);
+  EXPECT_EQ(composite_view.NumCharacters(), reference_result.NumCharacters());
+  EXPECT_EQ(NumGlyphs(composite_view), NumGlyphs(reference_result));
+  EXPECT_TRUE(
+      AreSameGlyphs(GlyphsOf(composite_view), GlyphsOf(composite_copy)));
+  EXPECT_EQ(composite_view.Width(), composite_copy.Width());
+}
+
+TEST(ShapeResultViewTest, MixedScriptsCompositeView) {
+  const Font font(TestFontCache(), TestFontDescription());
+  const ShapeResult result_a =
+      font.Shape(u"Test with multiple 字体 ", TextDirection::kLtr);
+  const ShapeResult result_b = font.Shape(u"and 本書.", TextDirection::kLtr);
+
+  // Create a copy using CopyRange and compare with that to ensure that the same
+  // fonts are used for both the composite and the reference.
+  ShapeResult composite_copy(0, 0, TextDirection::kLtr);
+  result_a.CopyRange(0, 22, composite_copy);
+  result_b.CopyRange(0, 7, composite_copy);
+
+  const ShapeResultSegment segments[] = {{raw_ref(result_a), 0, 22},
+                                         {raw_ref(result_b), 0, 7}};
+  const ShapeResult composite_view = ShapeResult::Concatenate(segments);
+  EXPECT_EQ(composite_view.StartIndex(), 0u);
+  EXPECT_EQ(composite_view.NumCharacters(), 29u);
+  EXPECT_EQ(NumGlyphs(composite_view), 29u);
+  EXPECT_TRUE(
+      AreSameGlyphs(GlyphsOf(composite_view), GlyphsOf(composite_copy)));
+  EXPECT_EQ(composite_view.Width(), composite_copy.Width());
+}
+
+TEST(ShapeResultViewTest, TrimEndOfView) {
+  const Font font(TestFontCache(), TestFontDescription());
+  const ShapeResult result =
+      font.Shape(u"12345678901234567890", TextDirection::kLtr);
+
+  // Create a view from 5 to 20.
+  const ShapeResult view1 = View(result, 5, 20);
+  EXPECT_EQ(view1.NumCharacters(), 15u);
+  EXPECT_EQ(NumGlyphs(view1), 15u);
+
+  // Trim the last character from the view.
+  const ShapeResult view2 = View(view1, 5, 19);
+  EXPECT_EQ(view2.NumCharacters(), 14u);
+  EXPECT_EQ(NumGlyphs(view2), 14u);
+}
+
+// With http://crbug.com/1255310, which is of right-to-left text.
+TEST(ShapeResultViewTest, TabulationCharacters) {
+  const Font font(TestFontCache(), TestFontDescription());
+  for (const TextDirection direction :
+       {TextDirection::kLtr, TextDirection::kRtl}) {
+    const ShapeResult result = ShapeResult::CreateForTabulationCharacters(
+        font, direction, text::TabSize(8), /*position=*/0, /*start_index=*/0,
+        /*length=*/2);
+    static constexpr struct {
+      uint32_t start;
+      uint32_t end;
+    } kCases[] = {{0, 2}, {0, 1}, {1, 2}};
+    for (const auto& [start, end] : kCases) {
+      const ShapeResult view = View(result, start, end);
+      EXPECT_EQ(view.NumCharacters(), end - start);
+      EXPECT_EQ(NumGlyphs(view), end - start);
+    }
+  }
+}
+
+// https://issues.chromium.org/issues/531062336
+// A ShapeResultView part can cover characters that map to no glyphs (e.g. the
+// trailing characters of a ligature). The run must be preserved even when the
+// range of its glyphs is empty.
+TEST(ShapeResultViewTest, EmptyGlyphRangePreservesRun) {
+  const Font font(TestFontCache(), TestFontDescription());
+  // "ffi" as a single ligature glyph at character index 0, so the trailing
+  // characters 1 and 2 have no glyph of their own.
+  ShapeResultBuilder builder(0, 3, TextDirection::kLtr);
+  builder.InsertRun({.font = base::WrapRefCounted(&font.PrimaryFont()),
+                     .length = 3,
+                     .glyphs = {{.glyph = 1, .advance = 1 << 16}}},
+                    {}, {});
+  const ShapeResult result = std::move(builder).Build();
+  EXPECT_EQ(result.Width(), 1.0f);
+
+  // A view over the trailing characters [1, 3) therefore contains no glyphs,
+  // but still spans those two characters.
+  const ShapeResult view = View(result, 1, 3);
+  EXPECT_EQ(view.NumCharacters(), 2u);
+  EXPECT_EQ(NumGlyphs(view), 0u);
+  EXPECT_EQ(view.Width(), 0.0f);
+  EXPECT_FALSE(view.IsStartSafeToBreak());
+  ASSERT_EQ(view.runs().size(), 1u);
+  EXPECT_EQ(view.runs()[0].font.get(), &font.PrimaryFont());
+}
+
+TEST(HarfBuzzShaperTest, ShapeTabulationCharacters) {
+  const Font font(TestFontCache(), TestFontDescription());
+  // More than one of Blink's runs can hold.
+  constexpr uint32_t kLength = 0x7FFF * 2 + 1;
+  const ShapeResult result = ShapeResult::CreateForTabulationCharacters(
+      font, TextDirection::kLtr, text::TabSize(8), 0.f, 0, kLength);
+  EXPECT_EQ(result.NumCharacters(), kLength);
+  EXPECT_EQ(NumGlyphs(result), kLength);
+}
+
+// Not one of Blink's tests.
+TEST(ShapeResultTest, TabWidths) {
+  const Font font(TestFontCache(), TestFontDescription());
+  const float space = font.PrimaryFont().space_width();
+  ASSERT_TRUE(space > 0);
+  EXPECT_EQ(font.TabWidth(text::TabSize(8)), 8 * space);
+  EXPECT_EQ(font.TabWidth(text::TabSize(8), 0), 8 * space);
+  EXPECT_EQ(font.TabWidth(text::TabSize(8), 3 * space), 5 * space);
+  EXPECT_EQ(font.TabWidth(text::TabSize(8), -space), space);
+  // A tab is no narrower than half of a space.
+  EXPECT_EQ(font.TabWidth(text::TabSize(8), 7.75f * space), 8.25f * space);
+  const text::TabSize pixels(40, text::TabSizeValueType::kLength);
+  EXPECT_EQ(font.TabWidth(pixels), 40.0f);
+  EXPECT_EQ(font.TabWidth(pixels, 50), 30.0f);
+
+  FontDescription description = TestFontDescription();
+  description.letter_spacing = 2;
+  const Font spaced(TestFontCache(), description);
+  EXPECT_EQ(spaced.TabWidth(text::TabSize(4)), 4 * (space + 2));
+  EXPECT_EQ(spaced.TabWidth(text::TabSize(0)), 2.0f);
+  EXPECT_EQ(spaced.TabWidth(text::TabSize(0), 5), 2.0f);
+
+  const ShapeResult tabs = ShapeResult::CreateForTabulationCharacters(
+      font, TextDirection::kRtl, pixels, /*position=*/50, /*start_index=*/3,
+      /*length=*/2);
+  EXPECT_EQ(tabs.StartIndex(), 3u);
+  EXPECT_EQ(tabs.Width(), 70.0f);
+  EXPECT_EQ(tabs.LayoutWidth(), 70 * 64);
+}
+
+// Not one of Blink's tests.
+TEST(ShapeResultTest, StartSafeToBreak) {
+  const Font font(TestFontCache(), TestFontDescription());
+  EXPECT_FALSE(ShapeResult(0, 0, TextDirection::kLtr).IsStartSafeToBreak());
+  const ShapeResult arabic = font.Shape(u"عرب نص", TextDirection::kRtl);
+  EXPECT_TRUE(arabic.IsStartSafeToBreak());
+  // Between two letters that are joined, and after the space.
+  EXPECT_FALSE(arabic.SubRange(1, 6).IsStartSafeToBreak());
+  EXPECT_TRUE(arabic.SubRange(4, 6).IsStartSafeToBreak());
+}
+
+}  // namespace
+
+}  // namespace mitto::fonts

@@ -91,6 +91,8 @@ source_set("fonts") {
     "harfbuzz_face.h",
     "harfbuzz_shaper.cc",
     "harfbuzz_shaper.h",
+    "justification_context.cc",
+    "justification_context.h",
     "layout_locale.cc",
     "layout_locale.h",
     "layout_tables.cc",
@@ -103,22 +105,27 @@ source_set("fonts") {
     "script_run_iterator.h",
     "shape_result.cc",
     "shape_result.h",
+    "shape_result_expansion.cc",
+    "shape_result_expansion.h",
     "shape_result_spacing.cc",
     "shape_result_spacing.h",
+    "shaping_line_breaker.cc",
+    "shaping_line_breaker.h",
     "simple_font_data.cc",
     "simple_font_data.h",
     "symbols_iterator.cc",
     "symbols_iterator.h",
-    "text_direction.h",
+    "text_spacing_trim.h",
   ]
   public_deps = [
     ":font_files",
+    "//base",
+    "//mitto/text",
     "//third_party/harfbuzz",
     "//third_party/icu:icuuc",
   ]
   deps = [
     ":windows",
-    "//base",
     "//mitto/libraries:emoji_scanner",
   ]
 }
@@ -137,13 +144,31 @@ embedded_data("sample_file") {
 # Checks the widths, the metrics, and the fonts against Chrome's own, as
 # docs/building.md says.
 executable("fonts_test") {
-  sources = [ "//mitto/test/fonts_test.cc" ]
+  sources = [
+    "//mitto/test/fonts/character_test.cc",
+    "//mitto/test/fonts/font_test_helpers.cc",
+    "//mitto/test/fonts/font_test_helpers.h",
+    "//mitto/test/fonts/shape_result_expansion_test.cc",
+    "//mitto/test/fonts/shape_result_test.cc",
+    "//mitto/test/fonts/shaping_line_breaker_test.cc",
+    "//mitto/test/fonts_test.cc",
+    "//mitto/test/text/bidi_paragraph_test.cc",
+    "//mitto/test/text/capitalize_test.cc",
+    "//mitto/test/text/case_map_test.cc",
+    "//mitto/test/text/character_break_iterator_test.cc",
+    "//mitto/test/text/hyphenation_test.cc",
+    "//mitto/test/text/text_break_iterator_test.cc",
+    "//mitto/test/text/text_offset_map_test.cc",
+    "//mitto/test/unit_test.cc",
+    "//mitto/test/unit_test.h",
+  ]
   deps = [
     ":fonts",
     ":sample",
     ":sample_file",
     "//base",
     "//mitto/page:icu_data",
+    "//mitto/text",
     "//third_party/icu:icuuc",
   ]
 }
