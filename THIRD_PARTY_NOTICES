@@ -15200,6 +15200,8 @@ OF THIS SOFTWARE OR ITS FITNESS FOR ANY PARTICULAR PURPOSE.
 
 ================================================================================
 Files:
+  native/css/css_selector_parser.cc
+  native/css/css_selector_parser.h
   native/dom/event_path.cc
   native/dom/event_path.h
   native/dom/html_template_element.cc
@@ -15210,8 +15212,8 @@ Files:
   native/dom/style_sheet_list.cc
   native/dom/style_sheet_list.h
 
-Copyright (C) 2013 Google Inc. All rights reserved.
 Copyright (C) 2012 Google Inc. All rights reserved.
+Copyright (C) 2013 Google Inc. All rights reserved.
 Copyright (C) 2016 Google Inc. All rights reserved.
 Copyright (C) 2011 Google Inc. All rights reserved.
 

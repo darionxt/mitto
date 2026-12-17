@@ -328,6 +328,17 @@
       "color: red; all: initial; top: 1px",
     ].map((text) => of(change, text))]);
   });
+  run("the same values of others", () => {
+    const rule = ruleOf("a { top: 1px; left: 2px }");
+    const { parentStyleSheet: sheet, style } = rule;
+    const p = elementOf("<p style='top: 1px; left: 2px'>");
+    const values = [];
+    for (const text of ["right: 1px; left: 2px", "left: 1px; right: 2px", "--a: 2px; --b: 2px", "--b: 2px; --a: 2px"]) {
+      style.cssText = p.style.cssText = text;
+      values.push([style.cssText, rule.cssText, sheet.cssRules[0].cssText, p.outerHTML]);
+    }
+    return values;
+  });
   run("quirks of a rule", () => {
     const quirks = new DOMParser().parseFromString("<style>a { width: 10; color: ff0000 }</style>", "text/html");
     const { sheet } = quirks.querySelector("style");
