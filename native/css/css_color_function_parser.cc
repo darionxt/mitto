@@ -32,6 +32,7 @@
 
 namespace mitto {
 
+using css_parsing_utils::AllowedColors;
 using css_parsing_utils::ConsumeColor;
 using css_parsing_utils::ConsumeCommaIncludingWhitespace;
 using css_parsing_utils::ConsumeIdent;
@@ -246,8 +247,11 @@ scoped_refptr<const CssPrimitiveValue> PrimitiveOrNull(
 }  // namespace
 
 ColorFunctionParser::ColorFunctionParser(const CssParserContext& context,
-                                         CssParserLocalContext& local_context)
-    : context_(context), local_context_(local_context) {}
+                                         CssParserLocalContext& local_context,
+                                         AllowedColors allowed_colors)
+    : context_(context),
+      local_context_(local_context),
+      allowed_colors_(allowed_colors) {}
 
 ColorFunctionParser::~ColorFunctionParser() = default;
 
@@ -256,7 +260,8 @@ bool ColorFunctionParser::ConsumeColorSpaceAndOriginColor(
     CssValueId function_id) {
   // [from <color>]?
   if (ConsumeIdent<CssValueId::kFrom>(stream)) {
-    origin_color_ = ConsumeColor(stream, context_, local_context_);
+    origin_color_ =
+        ConsumeColor(stream, context_, local_context_, allowed_colors_);
     if (!origin_color_) {
       return false;
     }
@@ -321,7 +326,8 @@ bool ColorFunctionParser::ConsumeChannel(CssTokenStream& stream, int index) {
     channel.type = ChannelType::kRelative;
   }
   // Missing components should not parse.
-  return !!channel.value;
+  return channel.value && css_parsing_utils::IsAllowedColorValue(
+                              channel.value.get(), allowed_colors_);
 }
 
 bool ColorFunctionParser::ConsumeAlpha(CssTokenStream& stream) {
@@ -343,7 +349,8 @@ bool ColorFunctionParser::ConsumeAlpha(CssTokenStream& stream) {
     return false;
   }
   alpha_ = std::move(alpha);
-  return true;
+  return css_parsing_utils::IsAllowedColorValue(alpha_->value.get(),
+                                                allowed_colors_);
 }
 
 // static
@@ -623,7 +630,8 @@ scoped_refptr<const CssValue> ColorFunctionParser::ConsumeRelativeAlphaFunction(
   if (!ConsumeIdent<CssValueId::kFrom>(stream)) {
     return nullptr;
   }
-  origin_color_ = ConsumeColor(stream, context_, local_context_);
+  origin_color_ =
+      ConsumeColor(stream, context_, local_context_, allowed_colors_);
   if (!origin_color_) {
     return nullptr;
   }

@@ -22,27 +22,38 @@
 // Copyright 2014 The Chromium Authors
 // Copyright 2015 The Chromium Authors
 // Copyright 2024 The Chromium Authors
+// Copyright 2020 The Chromium Authors
+// Copyright 2022 The Chromium Authors
+// Copyright 2025 The Chromium Authors
+// Copyright 2023 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
 // The rules of a style sheet as the parser makes them. A rule does not change
 // once it is parsed, and is shared.
 //
-// Known Gap: a rule of an at-rule whose content mitto does not parse yet, such
-// as @container, says only that it was there (StyleRuleUnparsed).
-//
 // Upstream: third_party/blink/renderer/core/css/style_rule.h
 // Upstream: third_party/blink/renderer/core/css/style_rule.cc
+// Upstream: third_party/blink/renderer/core/css/css_position_try_rule.h
+// Upstream: third_party/blink/renderer/core/css/css_position_try_rule.cc
+// Upstream: third_party/blink/renderer/core/css/style_rule_counter_style.h
+// Upstream: third_party/blink/renderer/core/css/style_rule_font_feature_values.h
+// Upstream: third_party/blink/renderer/core/css/style_rule_font_feature_values.cc
+// Upstream: third_party/blink/renderer/core/css/style_rule_font_palette_values.h
+// Upstream: third_party/blink/renderer/core/css/style_rule_function_declarations.h
 // Upstream: third_party/blink/renderer/core/css/style_rule_import.h
 // Upstream: third_party/blink/renderer/core/css/style_rule_keyframe.h
 // Upstream: third_party/blink/renderer/core/css/style_rule_namespace.h
 // Upstream: third_party/blink/renderer/core/css/style_rule_nested_declarations.h
+// Upstream: third_party/blink/renderer/core/css/style_rule_view_transition.h
+// Upstream: third_party/blink/renderer/core/css/style_scope.h
 
 #ifndef MITTO_CSS_STYLE_RULE_H_
 #define MITTO_CSS_STYLE_RULE_H_
 
 #include <stdint.h>
 
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -50,12 +61,14 @@
 
 #include "base/memory/ref_counted.h"
 #include "base/memory/scoped_refptr.h"
+#include "mitto/css/container_query.h"
 #include "mitto/css/css_at_rule_id.h"
 #include "mitto/css/css_property_value_set.h"
 #include "mitto/css/css_selector.h"
 #include "mitto/css/css_syntax_definition.h"
 #include "mitto/css/css_url_data.h"
 #include "mitto/css/css_value_id.h"
+#include "mitto/css/css_variable_data.h"
 #include "mitto/css/media_query.h"
 
 namespace mitto {
@@ -82,7 +95,13 @@ class StyleRuleBase : public base::RefCounted<StyleRuleBase> {
     kKeyframe,
     kPageMargin,
     kProperty,
-    kUnparsed,
+    kCounterStyle,
+    kFontFeatureValues,
+    kFontFeature,
+    kFontPaletteValues,
+    kViewTransition,
+    kPositionTry,
+    kFunctionDeclarations,
 
     // StyleRuleGroup.
     kMedia,
@@ -90,6 +109,9 @@ class StyleRuleBase : public base::RefCounted<StyleRuleBase> {
     kStartingStyle,
     kLayerBlock,
     kPage,
+    kContainer,
+    kScope,
+    kFunction,
   };
 
   StyleRuleBase(const StyleRuleBase&) = delete;
@@ -373,21 +395,176 @@ class StyleRuleProperty final : public StyleRuleBase {
   const bool inherits_;
 };
 
-// An at-rule that Chrome makes a rule of and mitto does not read yet.
-class StyleRuleUnparsed final : public StyleRuleBase {
+// https://drafts.csswg.org/css-counter-styles/#the-counter-style-rule
+class StyleRuleCounterStyle final : public StyleRuleBase {
  public:
   static bool Is(const StyleRuleBase& rule) {
-    return rule.type() == Type::kUnparsed;
+    return rule.type() == Type::kCounterStyle;
   }
 
-  explicit StyleRuleUnparsed(CssAtRuleId id);
+  StyleRuleCounterStyle(std::u16string name,
+                        scoped_refptr<const CssPropertyValueSet> descriptors);
 
-  CssAtRuleId Id() const { return id_; }
+  const std::u16string& Name() const { return name_; }
+  // Its descriptors, as the properties of the same names.
+  const CssPropertyValueSet& Descriptors() const { return *descriptors_; }
 
  private:
-  ~StyleRuleUnparsed() override;
+  ~StyleRuleCounterStyle() override;
 
-  const CssAtRuleId id_;
+  const std::u16string name_;
+  const scoped_refptr<const CssPropertyValueSet> descriptors_;
+};
+
+// Which features of a font a block of @font-feature-values names.
+enum class CssFontFeatureType {
+  kStylistic,
+  kStyleset,
+  kCharacterVariant,
+  kSwash,
+  kOrnaments,
+  kAnnotation,
+};
+
+// A name for the indexes of a font's features.
+struct CssFontFeatureAlias {
+  CssFontFeatureAlias(std::u16string name, std::vector<uint32_t> indexes);
+  CssFontFeatureAlias(const CssFontFeatureAlias&);
+  CssFontFeatureAlias& operator=(const CssFontFeatureAlias&);
+  CssFontFeatureAlias(CssFontFeatureAlias&&);
+  CssFontFeatureAlias& operator=(CssFontFeatureAlias&&);
+  ~CssFontFeatureAlias();
+
+  std::u16string name;
+  std::vector<uint32_t> indexes;
+};
+using CssFontFeatureAliases = std::vector<CssFontFeatureAlias>;
+
+// One block in @font-feature-values, such as @styleset:
+// https://drafts.csswg.org/css-fonts/#font-feature-values-syntax
+class StyleRuleFontFeature final : public StyleRuleBase {
+ public:
+  static bool Is(const StyleRuleBase& rule) {
+    return rule.type() == Type::kFontFeature;
+  }
+
+  StyleRuleFontFeature(CssFontFeatureType feature_type,
+                       CssFontFeatureAliases aliases);
+
+  CssFontFeatureType FeatureType() const { return feature_type_; }
+  // As written: a name may be there more than once.
+  const CssFontFeatureAliases& Aliases() const { return aliases_; }
+
+ private:
+  ~StyleRuleFontFeature() override;
+
+  const CssFontFeatureType feature_type_;
+  const CssFontFeatureAliases aliases_;
+};
+
+// https://drafts.csswg.org/css-fonts/#font-feature-values
+class StyleRuleFontFeatureValues final : public StyleRuleBase {
+ public:
+  static bool Is(const StyleRuleBase& rule) {
+    return rule.type() == Type::kFontFeatureValues;
+  }
+
+  StyleRuleFontFeatureValues(
+      std::vector<std::u16string> families,
+      const std::vector<scoped_refptr<const StyleRuleFontFeature>>& features);
+
+  const std::vector<std::u16string>& Families() const { return families_; }
+  // What all the blocks of the type say, with each name once, where it first
+  // was, and the indexes that it had last. Blink's order is that of its hash
+  // table.
+  const CssFontFeatureAliases& Aliases(CssFontFeatureType type) const;
+
+ private:
+  ~StyleRuleFontFeatureValues() override;
+
+  const std::vector<std::u16string> families_;
+  std::map<CssFontFeatureType, CssFontFeatureAliases> aliases_;
+};
+
+// https://drafts.csswg.org/css-fonts/#font-palette-values
+class StyleRuleFontPaletteValues final : public StyleRuleBase {
+ public:
+  static bool Is(const StyleRuleBase& rule) {
+    return rule.type() == Type::kFontPaletteValues;
+  }
+
+  StyleRuleFontPaletteValues(
+      std::u16string name,
+      scoped_refptr<const CssPropertyValueSet> descriptors);
+
+  const std::u16string& Name() const { return name_; }
+  // Its descriptors, as the properties of the same names.
+  const CssPropertyValueSet& Descriptors() const { return *descriptors_; }
+
+ private:
+  ~StyleRuleFontPaletteValues() override;
+
+  const std::u16string name_;
+  const scoped_refptr<const CssPropertyValueSet> descriptors_;
+};
+
+// https://drafts.csswg.org/css-view-transitions-2/#view-transition-atrule
+class StyleRuleViewTransition final : public StyleRuleBase {
+ public:
+  static bool Is(const StyleRuleBase& rule) {
+    return rule.type() == Type::kViewTransition;
+  }
+
+  explicit StyleRuleViewTransition(
+      scoped_refptr<const CssPropertyValueSet> descriptors);
+
+  // Its descriptors, as the properties of the same names.
+  const CssPropertyValueSet& Descriptors() const { return *descriptors_; }
+
+ private:
+  ~StyleRuleViewTransition() override;
+
+  const scoped_refptr<const CssPropertyValueSet> descriptors_;
+};
+
+// https://drafts.csswg.org/css-anchor-position-1/#fallback-rule
+class StyleRulePositionTry final : public StyleRuleBase {
+ public:
+  static bool Is(const StyleRuleBase& rule) {
+    return rule.type() == Type::kPositionTry;
+  }
+
+  StyleRulePositionTry(std::u16string name,
+                       scoped_refptr<const CssPropertyValueSet> properties);
+
+  const std::u16string& Name() const { return name_; }
+  const CssPropertyValueSet& Properties() const { return *properties_; }
+
+ private:
+  ~StyleRulePositionTry() override;
+
+  const std::u16string name_;
+  const scoped_refptr<const CssPropertyValueSet> properties_;
+};
+
+// The declarations of @function, or of a group rule in it, up to the next rule:
+// https://drafts.csswg.org/css-mixins-1/#cssfunctiondeclarations
+class StyleRuleFunctionDeclarations final : public StyleRuleBase {
+ public:
+  static bool Is(const StyleRuleBase& rule) {
+    return rule.type() == Type::kFunctionDeclarations;
+  }
+
+  explicit StyleRuleFunctionDeclarations(
+      scoped_refptr<const CssPropertyValueSet> descriptors);
+
+  // Its custom properties and the result descriptor.
+  const CssPropertyValueSet& Descriptors() const { return *descriptors_; }
+
+ private:
+  ~StyleRuleFunctionDeclarations() override;
+
+  const scoped_refptr<const CssPropertyValueSet> descriptors_;
 };
 
 // A rule that holds others.
@@ -506,6 +683,93 @@ class StyleRulePage final : public StyleRuleGroup {
 
   const CssPageSelector selector_;
   const scoped_refptr<const CssPropertyValueSet> properties_;
+};
+
+// https://drafts.csswg.org/css-conditional-5/#container-rule
+class StyleRuleContainer final : public StyleRuleGroup {
+ public:
+  static bool Is(const StyleRuleBase& rule) {
+    return rule.type() == Type::kContainer;
+  }
+
+  StyleRuleContainer(scoped_refptr<const ContainerQuerySet> queries,
+                     StyleRuleList child_rules);
+
+  const ContainerQuerySet& ContainerQueries() const { return *queries_; }
+
+ private:
+  ~StyleRuleContainer() override;
+
+  const scoped_refptr<const ContainerQuerySet> queries_;
+};
+
+// https://drafts.csswg.org/css-cascade-6/#scope-atrule
+class StyleRuleScope final : public StyleRuleGroup {
+ public:
+  static bool Is(const StyleRuleBase& rule) {
+    return rule.type() == Type::kScope;
+  }
+
+  StyleRuleScope(scoped_refptr<const CssSelectorList> start,
+                 scoped_refptr<const CssSelectorList> limit,
+                 StyleRuleList child_rules);
+
+  // What the scopes' roots match, or null for the parent of the element that
+  // the style sheet is of.
+  const CssSelectorList* Start() const { return start_.get(); }
+  // What ends them, or null.
+  const CssSelectorList* Limit() const { return limit_.get(); }
+
+ private:
+  ~StyleRuleScope() override;
+
+  const scoped_refptr<const CssSelectorList> start_;
+  const scoped_refptr<const CssSelectorList> limit_;
+};
+
+// A parameter of @function.
+struct CssFunctionParameter {
+  CssFunctionParameter(std::u16string name,
+                       CssSyntaxDefinition type,
+                       scoped_refptr<const CssVariableData> default_value);
+  CssFunctionParameter(const CssFunctionParameter&);
+  CssFunctionParameter& operator=(const CssFunctionParameter&);
+  CssFunctionParameter(CssFunctionParameter&&);
+  CssFunctionParameter& operator=(CssFunctionParameter&&);
+  ~CssFunctionParameter();
+
+  std::u16string name;
+  CssSyntaxDefinition type;
+  // Null for none.
+  scoped_refptr<const CssVariableData> default_value;
+};
+
+// https://drafts.csswg.org/css-mixins-1/#function-rule
+// Its child rules are StyleRuleFunctionDeclarations and conditional group
+// rules.
+class StyleRuleFunction final : public StyleRuleGroup {
+ public:
+  static bool Is(const StyleRuleBase& rule) {
+    return rule.type() == Type::kFunction;
+  }
+
+  StyleRuleFunction(std::u16string name,
+                    std::vector<CssFunctionParameter> parameters,
+                    CssSyntaxDefinition return_type,
+                    StyleRuleList child_rules);
+
+  const std::u16string& Name() const { return name_; }
+  const std::vector<CssFunctionParameter>& Parameters() const {
+    return parameters_;
+  }
+  const CssSyntaxDefinition& ReturnType() const { return return_type_; }
+
+ private:
+  ~StyleRuleFunction() override;
+
+  const std::u16string name_;
+  const std::vector<CssFunctionParameter> parameters_;
+  const CssSyntaxDefinition return_type_;
 };
 
 }  // namespace mitto

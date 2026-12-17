@@ -1,18 +1,28 @@
 #include "mitto/test/css/style_sheet_text.h"
 
+#include <stdint.h>
+
+#include <initializer_list>
+#include <string>
 #include <string_view>
+#include <utility>
 
 #include "base/notreached.h"
 #include "base/strings/strcat.h"
+#include "base/strings/string_number_conversions.h"
 #include "base/strings/utf_string_conversions.h"
+#include "mitto/css/container_query.h"
 #include "mitto/css/css_at_rule_id.h"
+#include "mitto/css/css_font_family_value.h"
 #include "mitto/css/css_primitive_value.h"
 #include "mitto/css/css_property.h"
 #include "mitto/css/css_property_value_set.h"
 #include "mitto/css/css_selector.h"
 #include "mitto/css/css_serialization.h"
+#include "mitto/css/css_syntax_definition.h"
 #include "mitto/css/css_value.h"
 #include "mitto/css/css_value_id.h"
+#include "mitto/css/css_variable_data.h"
 #include "mitto/css/media_query.h"
 #include "mitto/test/css/css_test_helpers.h"
 
@@ -93,24 +103,110 @@ std::u16string KeyframeText(const StyleRuleKeyframe& rule) {
   return BlockText(keys, DeclarationsText(rule.Properties()), {});
 }
 
-std::u16string PropertyText(const StyleRuleProperty& rule) {
-  std::u16string descriptors;
-  for (const CssPropertyId id :
-       {CssPropertyId::kSyntax, CssPropertyId::kInherits,
-        CssPropertyId::kInitialValue}) {
+std::u16string NamedPrelude(std::u16string_view keyword,
+                            std::u16string_view name) {
+  std::u16string prelude = base::StrCat({keyword, u" "});
+  SerializeIdentifier(name, prelude);
+  return prelude;
+}
+
+// `prelude` and a block with those of `descriptors` that `ids` name, in their
+// order.
+std::u16string DescriptorsText(std::u16string_view prelude,
+                               const CssPropertyValueSet& descriptors,
+                               std::initializer_list<CssPropertyId> ids) {
+  std::u16string text;
+  for (const CssPropertyId id : ids) {
     const CssValue* const value =
-        rule.Descriptors().GetPropertyCssValue(CssPropertyName(id));
-    const std::u16string text = value ? value->CssText() : std::u16string();
-    // An empty initial value counts, but CSSPropertyRule leaves it out.
-    if (!text.empty()) {
-      AppendWithSpace(
-          base::StrCat({CssPropertyName(id).ToString(), u": ", text, u";"}),
-          descriptors);
+        descriptors.GetPropertyCssValue(CssPropertyName(id));
+    const std::u16string value_text =
+        value ? value->CssText() : std::u16string();
+    // @property counts an empty initial value, but the text leaves it out.
+    if (!value_text.empty()) {
+      AppendWithSpace(base::StrCat({CssPropertyName(id).ToString(), u": ",
+                                    value_text, u";"}),
+                      text);
     }
   }
-  std::u16string prelude = u"@property ";
-  SerializeIdentifier(rule.Name(), prelude);
-  return BlockText(prelude, descriptors, {});
+  return BlockText(prelude, text, {});
+}
+
+std::u16string FontFeatureValuesText(const StyleRuleFontFeatureValues& rule) {
+  std::u16string families;
+  for (const std::u16string& family : rule.Families()) {
+    base::StrAppend(
+        &families,
+        {families.empty() ? u"" : u", ",
+         base::MakeRefCounted<CssFontFamilyValue>(family)->CssText()});
+  }
+  constexpr std::pair<CssFontFeatureType, const char16_t*> kTypes[] = {
+      {CssFontFeatureType::kAnnotation, u"@annotation"},
+      {CssFontFeatureType::kOrnaments, u"@ornaments"},
+      {CssFontFeatureType::kStylistic, u"@stylistic"},
+      {CssFontFeatureType::kSwash, u"@swash"},
+      {CssFontFeatureType::kCharacterVariant, u"@character-variant"},
+      {CssFontFeatureType::kStyleset, u"@styleset"},
+  };
+  std::u16string blocks;
+  for (const auto& [type, name] : kTypes) {
+    std::u16string aliases;
+    for (const CssFontFeatureAlias& alias : rule.Aliases(type)) {
+      std::u16string text;
+      SerializeIdentifier(alias.name, text);
+      text += u':';
+      for (const uint32_t index : alias.indexes) {
+        base::StrAppend(&text, {u" ", base::NumberToString16(index)});
+      }
+      AppendWithSpace(text + u";", aliases);
+    }
+    if (!aliases.empty()) {
+      AppendWithSpace(BlockText(name, aliases, {}), blocks);
+    }
+  }
+  return BlockText(base::StrCat({u"@font-feature-values ", families}), {},
+                   blocks);
+}
+
+std::u16string ScopeText(const StyleRuleScope& rule) {
+  std::u16string prelude = u"@scope";
+  if (rule.Start()) {
+    base::StrAppend(&prelude, {u" (", rule.Start()->SelectorsText(), u")"});
+  }
+  if (rule.Limit()) {
+    base::StrAppend(&prelude, {u" to (", rule.Limit()->SelectorsText(), u")"});
+  }
+  return BlockText(prelude, {}, RuleListText(rule.ChildRules()));
+}
+
+// https://drafts.csswg.org/css-mixins-1/#typedef-css-type
+std::u16string TypeText(const CssSyntaxDefinition& type) {
+  return type.Components().size() == 1
+             ? type.ToString()
+             : base::StrCat({u"type(", type.ToString(), u")"});
+}
+
+std::u16string FunctionText(const StyleRuleFunction& rule) {
+  std::u16string prelude = NamedPrelude(u"@function", rule.Name());
+  prelude += u'(';
+  bool is_first = true;
+  for (const CssFunctionParameter& parameter : rule.Parameters()) {
+    if (!is_first) {
+      prelude += u", ";
+    }
+    is_first = false;
+    SerializeIdentifier(parameter.name, prelude);
+    if (!parameter.type.IsUniversal()) {
+      base::StrAppend(&prelude, {u" ", TypeText(parameter.type)});
+    }
+    if (parameter.default_value) {
+      base::StrAppend(&prelude, {u": ", parameter.default_value->Serialize()});
+    }
+  }
+  prelude += u')';
+  if (!rule.ReturnType().IsUniversal()) {
+    base::StrAppend(&prelude, {u" returns ", TypeText(rule.ReturnType())});
+  }
+  return BlockText(prelude, {}, RuleListText(rule.ChildRules()));
 }
 
 std::u16string PageText(const StyleRulePage& rule) {
@@ -197,10 +293,51 @@ std::u16string StyleRuleText(const StyleRuleBase& rule) {
       return BlockText(AtRuleText(margin.Id()),
                        DeclarationsText(margin.Properties()), {});
     }
-    case Type::kProperty:
-      return PropertyText(To<StyleRuleProperty>(rule));
-    case Type::kUnparsed:
-      return AtRuleText(To<StyleRuleUnparsed>(rule).Id());
+    case Type::kProperty: {
+      const auto& property = To<StyleRuleProperty>(rule);
+      return DescriptorsText(NamedPrelude(u"@property", property.Name()),
+                             property.Descriptors(),
+                             {CssPropertyId::kSyntax, CssPropertyId::kInherits,
+                              CssPropertyId::kInitialValue});
+    }
+    case Type::kCounterStyle: {
+      const auto& counter_style = To<StyleRuleCounterStyle>(rule);
+      return DescriptorsText(
+          NamedPrelude(u"@counter-style", counter_style.Name()),
+          counter_style.Descriptors(),
+          {CssPropertyId::kSystem, CssPropertyId::kSymbols,
+           CssPropertyId::kAdditiveSymbols, CssPropertyId::kNegative,
+           CssPropertyId::kPrefix, CssPropertyId::kSuffix, CssPropertyId::kPad,
+           CssPropertyId::kRange, CssPropertyId::kFallback,
+           CssPropertyId::kSpeakAs});
+    }
+    case Type::kFontFeatureValues:
+      return FontFeatureValuesText(To<StyleRuleFontFeatureValues>(rule));
+    case Type::kFontFeature:
+      NOTREACHED();
+    case Type::kFontPaletteValues: {
+      const auto& palette = To<StyleRuleFontPaletteValues>(rule);
+      return DescriptorsText(
+          NamedPrelude(u"@font-palette-values", palette.Name()),
+          palette.Descriptors(),
+          {CssPropertyId::kFontFamily, CssPropertyId::kBasePalette,
+           CssPropertyId::kOverrideColors});
+    }
+    case Type::kViewTransition:
+      return DescriptorsText(
+          u"@view-transition", To<StyleRuleViewTransition>(rule).Descriptors(),
+          {CssPropertyId::kNavigation, CssPropertyId::kTypes});
+    case Type::kPositionTry: {
+      const auto& position_try = To<StyleRulePositionTry>(rule);
+      return BlockText(NamedPrelude(u"@position-try", position_try.Name()),
+                       DeclarationsText(position_try.Properties()), {});
+    }
+    case Type::kFunctionDeclarations:
+      return BlockText(
+          {},
+          DeclarationsText(
+              To<StyleRuleFunctionDeclarations>(rule).Descriptors()),
+          {});
     case Type::kMedia: {
       const auto& media = To<StyleRuleMedia>(rule);
       std::u16string prelude = u"@media";
@@ -224,6 +361,16 @@ std::u16string StyleRuleText(const StyleRuleBase& rule) {
     }
     case Type::kPage:
       return PageText(To<StyleRulePage>(rule));
+    case Type::kContainer: {
+      const auto& container = To<StyleRuleContainer>(rule);
+      return BlockText(base::StrCat({u"@container ",
+                                     container.ContainerQueries().CssText()}),
+                       {}, RuleListText(container.ChildRules()));
+    }
+    case Type::kScope:
+      return ScopeText(To<StyleRuleScope>(rule));
+    case Type::kFunction:
+      return FunctionText(To<StyleRuleFunction>(rule));
   }
   NOTREACHED();
 }

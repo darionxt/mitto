@@ -34,12 +34,10 @@
 
 #include <stdint.h>
 
-#include <optional>
 #include <string>
 
 #include "base/memory/scoped_refptr.h"
 #include "mitto/bindings/script_wrappable.h"
-#include "mitto/css/css_at_rule_id.h"
 #include "mitto/css/css_parser_context.h"
 #include "mitto/css/style_rule.h"
 #include "v8/include/cppgc/member.h"
@@ -103,9 +101,6 @@ class CSSRule : public bindings::ScriptWrappable {
   cppgc::Member<CSSRule> parent_rule_;
   cppgc::Member<CSSStyleSheet> parent_style_sheet_;
 };
-
-// The at-rule that `rule` is, if it is one that mitto does not read yet.
-std::optional<CssAtRuleId> UnreadAtRuleId(const StyleRuleBase& rule);
 
 // The text of the declarations in a rule's block, such as "color: red;", or ""
 // for none. Until mitto writes declarations, any are a Known Gap that gives "".
