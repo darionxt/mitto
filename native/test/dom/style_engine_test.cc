@@ -263,6 +263,16 @@ TEST(StyleEngineTest, ScaledDisplay) {
   EXPECT_EQ(style.OutlineWidth(), 3);
 }
 
+// Nothing sets the width, which is `medium` in the zoom of the parent.
+TEST(StyleEngineTest, InitialLineWidthsInZoom) {
+  const StyledDocument document(
+      u"<div style='zoom: 2'><p id=in style='border: solid'></p>"
+      u"<p id=out style='border: solid; zoom: 0.5'></p></div>");
+  EXPECT_EQ(document.StyleOf(u"in").BorderTopWidth(), 6);
+  EXPECT_EQ(document.StyleOf(u"in").OutlineWidth(), 6);
+  EXPECT_EQ(document.StyleOf(u"out").OutlineWidth(), 3);
+}
+
 TEST(StyleEngineTest, DesignMode) {
   const StyledDocument document(
       u"<div id=target><p id=p contenteditable=false></p></div>");
