@@ -76,8 +76,10 @@ enum class PercentageBase { kNonNegative, kAny };
 
 // Whether an anchor() or anchor-size() in `value` has nothing to stand for it,
 // which makes the property invalid at computed-value time. Only layout knows
-// where an anchor is, so each one goes by its fallback.
-bool HasInvalidAnchorFunctions(const CssPrimitiveValue& value);
+// where an anchor is, so each one goes by its fallback. `resolver` hears of the
+// anchors, as the value is not converted if it is invalid.
+bool HasInvalidAnchorFunctions(const CssPrimitiveValue& value,
+                               const CssLengthResolver& resolver);
 
 // `value` is a length, a percentage or a calculation of both, whose anchor
 // functions are valid.

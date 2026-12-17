@@ -64,6 +64,7 @@
 #include "mitto/css/css_random_key.h"
 #include "mitto/css/css_serialization.h"
 #include "mitto/css/css_token_stream.h"
+#include "mitto/css/css_value_clamping.h"
 
 namespace mitto {
 
@@ -456,20 +457,23 @@ std::optional<double> ValueInCanonicalUnit(
       }
       const CssAnchorQuery& query = *node.anchor_query;
       query.Reference(*resolver);
-      if (!query.fallback) {
+      if (!query.fallback || (percentages == MixedPercentages::kNeedLayout &&
+                              !HasCanonicalUnit(node.category))) {
         return std::nullopt;
       }
+      // As Blink's ComputeLength<double>(): the fallback is a value of its own.
       const auto* const math =
           DynamicTo<CssMathFunctionValue>(query.fallback.get());
       if (!math) {
-        return query.fallback->ComputeValueInCanonicalUnit(*resolver);
+        return ClampCssNumber(
+            query.fallback->ComputeValueInCanonicalUnit(*resolver));
       }
       const std::optional<double> value =
           ValueInCanonicalUnit(math->function().root(), resolver, percentages);
       if (!value) {
         return std::nullopt;
       }
-      return math->function().ClampToPermittedRange(*value);
+      return ClampCssNumber(math->function().ClampToPermittedRange(*value));
     }
     case Node::Kind::kSiblingFunction:
       if (!resolver) {
