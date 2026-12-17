@@ -213,6 +213,8 @@ source_set("parser") {
     "css_initial_value.h",
     "css_invalid_variable_value.cc",
     "css_invalid_variable_value.h",
+    "css_length_resolver.cc",
+    "css_length_resolver.h",
     "css_math_expression.cc",
     "css_math_expression.h",
     "css_math_functions.cc",

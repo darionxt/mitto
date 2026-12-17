@@ -52,6 +52,9 @@ class CssParserLocalContext {
   // the value stands in, or the property's own one. Empty without a property.
   std::u16string PropertyName() const;
 
+  // Whether a percentage is of a size that only layout knows, as a width's is.
+  bool PercentagesDependOnUsedValue() const;
+
   // How many random() values the property's value has had, and the place of the
   // one being parsed, from 1.
   void IncrementRandomValueCount() { ++random_value_count_; }

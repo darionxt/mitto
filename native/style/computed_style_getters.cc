@@ -230,6 +230,11 @@ LayoutUnit ComputedStyleGetters::ComputedLineHeightAsFixed() const {
   return LayoutUnit::FromFloatRound(line_height.Pixels());
 }
 
+FontSizeStyle ComputedStyleGetters::GetFontSizeStyle() const {
+  return FontSizeStyle(base::WrapRefCounted(GetFont()), LineHeight(),
+                       EffectiveZoom());
+}
+
 TextEmphasisMark ComputedStyleGetters::GetTextEmphasisMark() const {
   if (TextEmphasisMarkInternal() != TextEmphasisMark::kAuto) {
     return TextEmphasisMarkInternal();

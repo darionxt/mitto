@@ -39,6 +39,7 @@
 #include "mitto/css/color.h"
 #include "mitto/css/computed_style_base.h"
 #include "mitto/geometry/layout_unit.h"
+#include "mitto/style/font_size_style.h"
 #include "mitto/style/writing_direction_mode.h"
 #include "mitto/style/writing_mode_utils.h"
 
@@ -169,6 +170,8 @@ class ComputedStyleGetters : public ComputedStyleBase {
   }
   // The used value of line-height.
   LayoutUnit ComputedLineHeightAsFixed() const;
+  // What the units of the font and of the line go by.
+  FontSizeStyle GetFontSizeStyle() const;
   EVerticalAlign VerticalAlign() const {
     return static_cast<EVerticalAlign>(VerticalAlignInternal());
   }
