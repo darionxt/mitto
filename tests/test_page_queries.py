@@ -65,3 +65,19 @@ def test_queries_and_traversal_give_what_chrome_gives(record: dict[str, Any], pa
         for index, (got, want) in enumerate(pairs):
             assert (index, got) == (index, want)
     assert actual == expected
+
+
+def test_an_escaped_star_is_a_name_and_not_the_universal_selector() -> None:
+    """Chrome 157 gives the same counts: the escaped star matches nothing but as a prefix, where it names any namespace."""
+    path = os.environ.get(_PROGRAM_ENV_VAR)
+    if not path:
+        pytest.skip(f"no Page program; set {_PROGRAM_ENV_VAR} to run this test")
+    script = r"JSON.stringify(['\\*', '*|\\*', '\\*|p', 'p:not(\\*)'].map(s => document.querySelectorAll(s).length))"
+    result = subprocess.run(
+        [path, "--html=<!doctype html><p></p>", script],
+        capture_output=True,
+        encoding="utf-8",
+        timeout=_TIMEOUT_SECONDS,
+        check=False,
+    )
+    assert (result.returncode, result.stderr, json.loads(result.stdout)) == (0, "", [0, 0, 1, 1])

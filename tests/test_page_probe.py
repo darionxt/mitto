@@ -46,7 +46,7 @@ _TIMEOUT_SECONDS = 120
 # writes its digest here again.
 _GROUP_DIGESTS = {
     STYLE: "d85ba4ec6c87",
-    SUPPORTS: "b8536815287c",
+    SUPPORTS: "85a2825c8678",
     TEXT: "a634a79e662e",
     FONTS_CHECK: "9fc53c36fc80",
 }
@@ -184,11 +184,9 @@ def test_a_record_is_written_with_a_line_for_each_property_getter_check_and_valu
     ]
 
 
-def test_a_record_of_format_1_from_before_the_fourth_step_is_read() -> None:
-    assert read_record('{"format": 1, "objects": []}') == {"format": 1, "objects": []}
-
-
-@pytest.mark.parametrize("text", ["[]", '{"format": 3, "objects": []}', '{"format": 2}', '{"format": 1}'])
+@pytest.mark.parametrize(
+    "text", ["[]", '{"format": 1, "objects": []}', '{"format": 3, "objects": []}', '{"format": 2}']
+)
 def test_what_is_no_record_is_refused(text: str) -> None:
     with pytest.raises(ValueError, match="not a record of the probe"):
         read_record(text)

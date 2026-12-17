@@ -235,90 +235,15 @@ class OrNode final : public ConditionalExpNode {
 
 }  // namespace
 
-CssPrimitiveValue CssPrimitiveValue::Literal(double value, CssUnit unit) {
-  return CssPrimitiveValue(value, unit);
-}
-
-CssPrimitiveValue CssPrimitiveValue::Math(CssMathFunction math) {
-  return CssPrimitiveValue(std::move(math));
-}
-
-CssPrimitiveValue::CssPrimitiveValue(double value, CssUnit unit)
-    : value_(value), unit_(unit) {}
-
-CssPrimitiveValue::CssPrimitiveValue(CssMathFunction math)
-    : math_(std::move(math)) {}
-
-CssPrimitiveValue::CssPrimitiveValue(const CssPrimitiveValue&) = default;
-CssPrimitiveValue& CssPrimitiveValue::operator=(const CssPrimitiveValue&) =
-    default;
-CssPrimitiveValue::~CssPrimitiveValue() = default;
-
-bool CssPrimitiveValue::IsNumber() const {
-  if (math_) {
-    return math_->Category() == CssCalcCategory::kNumber;
-  }
-  return unit_ == CssUnit::kNumber || unit_ == CssUnit::kInteger;
-}
-
-bool CssPrimitiveValue::IsInteger() const {
-  if (math_) {
-    return math_->Category() == CssCalcCategory::kNumber;
-  }
-  return unit_ == CssUnit::kInteger;
-}
-
-bool CssPrimitiveValue::IsLength() const {
-  if (math_) {
-    return math_->Category() == CssCalcCategory::kLength;
-  }
-  return IsLengthUnit(unit_);
-}
-
-bool CssPrimitiveValue::IsResolution() const {
-  if (math_) {
-    return math_->Category() == CssCalcCategory::kResolution;
-  }
-  return IsResolutionUnit(unit_);
-}
-
-bool CssPrimitiveValue::IsDotsPerCentimeter() const {
-  return !math_ && unit_ == CssUnit::kDotsPerCentimeter;
-}
-
-std::optional<double> CssPrimitiveValue::GetValueIfKnown() const {
-  if (math_) {
-    return math_->GetValueIfKnown();
-  }
-  return value_;
-}
-
-// As Blink's CSSNumericLiteralValue::ComputeValueInCanonicalUnit().
-double CssPrimitiveValue::ComputeValueInCanonicalUnit(
-    const CssLengthResolver& resolver) const {
-  if (math_) {
-    return math_->ComputeValueInCanonicalUnit(resolver);
-  }
-  if (IsLengthUnit(unit_)) {
-    return resolver.ComputedPixels(value_, unit_);
-  }
-  return value_ * ConversionToCanonicalUnits(unit_);
-}
-
-std::u16string CssPrimitiveValue::CssText() const {
-  if (math_) {
-    return math_->CssText();
-  }
-  return NumericLiteralCssText(value_, unit_);
-}
-
 MediaQueryExpValue::MediaQueryExpValue() = default;
 
-MediaQueryExpValue::MediaQueryExpValue(CssPrimitiveValue value)
+MediaQueryExpValue::MediaQueryExpValue(
+    scoped_refptr<const CssPrimitiveValue> value)
     : type_(Type::kValue), value_(std::move(value)) {}
 
-MediaQueryExpValue::MediaQueryExpValue(CssPrimitiveValue numerator,
-                                       CssPrimitiveValue denominator)
+MediaQueryExpValue::MediaQueryExpValue(
+    scoped_refptr<const CssPrimitiveValue> numerator,
+    scoped_refptr<const CssPrimitiveValue> denominator)
     : type_(Type::kRatio),
       value_(std::move(numerator)),
       denominator_(std::move(denominator)) {}
@@ -330,6 +255,14 @@ MediaQueryExpValue::MediaQueryExpValue(const MediaQueryExpValue&) = default;
 MediaQueryExpValue& MediaQueryExpValue::operator=(const MediaQueryExpValue&) =
     default;
 MediaQueryExpValue::~MediaQueryExpValue() = default;
+
+bool MediaQueryExpValue::IsDotsPerCentimeter() const {
+  if (!IsValue()) {
+    return false;
+  }
+  const auto* literal = DynamicTo<CssNumericLiteralValue>(value_.get());
+  return literal && literal->unit() == CssUnit::kDotsPerCentimeter;
+}
 
 double MediaQueryExpValue::Value(const CssLengthResolver& resolver) const {
   DCHECK(IsValue());

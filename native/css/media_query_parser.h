@@ -51,6 +51,7 @@
 #include <memory>
 #include <string_view>
 
+#include "mitto/bindings/runtime_feature_set.h"
 #include "mitto/css/media_query.h"
 
 namespace mitto {
@@ -69,6 +70,8 @@ struct MediaQueryFeatures {
   bool device_posture = true;
   bool additional_windowing_controls = false;
   bool scrolled_container_queries = true;
+
+  static MediaQueryFeatures From(const bindings::RuntimeFeatureSet& features);
 };
 
 // Parses a media query list. An empty or blank one gives an empty list,

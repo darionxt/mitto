@@ -289,6 +289,7 @@ A Page of an older Persona can turn off a feature, but it cannot take away what 
   - `vendor`, `vendorSub` and `productSub` of `Navigator` moved within the members that are always there, as 157 moved them into the `NavigatorID` mixin.
 
   The walks leave out the prototypes of `Node`'s interfaces, and the Baselines of the Script Fingerprint, which have them, show that none of them moved ([baselines.md](baselines.md#what-differs-from-chrome-157-in-a-page)).
+- **A drag's types.** In Chrome 155, `dataTransfer.types` has `chromium/x-drag-id` while something of the page is dragged over it ([baselines.md](baselines.md#its-baselines-of-input)), and no feature brings it back.
 - **Behaviour that no feature holds.** V8's and Blink's code beside the features is the Engine Release's for every Persona, as the network's is ([What no Baseline covers](#what-no-baseline-covers)). So is what the seed switches through a `base::Feature` that no runtime-enabled feature takes, but unload's deprecation, which `deprecated_unload` carries.
 
 ## What no Baseline covers

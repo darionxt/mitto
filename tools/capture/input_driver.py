@@ -53,6 +53,7 @@ __all__ = [
     "ChromeStuckError",
     "Desktop",
     "Typing",
+    "chosen_cases",
     "chrome_flags",
     "keep_us_layout",
     "main",
@@ -646,12 +647,30 @@ def _parse(argv: Sequence[str] | None) -> argparse.Namespace:
     parser.add_argument("--country", default="us", help="the country Chrome evaluates its field trials for")
     names = [case.name for case in INPUT_CASES]
     parser.add_argument("--case", action="append", choices=names, dest="cases", help="only this case; may repeat")
+    parser.add_argument(
+        "--us-layout",
+        action="store_true",
+        help="record the typing cases too, while the whole desktop has a US keyboard layout",
+    )
     return parser.parse_args(argv)
 
 
-def _cases(names: Iterable[str] | None) -> list[InputCase]:
+def chosen_cases(names: Iterable[str] | None, us_layout: bool) -> list[InputCase]:
+    """Return the cases with these names, or all, but the typing cases only with us_layout: they change the keyboard
+    layout of the whole desktop, which whoever looks after the machine decides.
+
+    Raises:
+        ValueError: A typing case is named without us_layout.
+    """
     chosen = set(names or ())
-    return [case for case in INPUT_CASES if not chosen or case.name in chosen]
+    cases = [case for case in INPUT_CASES if not chosen or case.name in chosen]
+    typing = ", ".join(case.name for case in cases if case.typing)
+    if us_layout or not typing:
+        return cases
+    if chosen:
+        raise ValueError(f"only --us-layout records {typing}: the whole desktop then has a US keyboard layout")
+    logging.info("Left out without --us-layout: %s", typing)
+    return [case for case in cases if not case.typing]
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -670,7 +689,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         # The capture server's threads would otherwise hold a step up for as long as Python's 5 ms.
         sys.setswitchinterval(0.0005)
         with WindowsDesktop() as desktop:
-            _run(_Driver(desktop, args, out), desktop, _cases(args.cases), result)
+            _run(_Driver(desktop, args, out), desktop, chosen_cases(args.cases, args.us_layout), result)
     except Exception as error:
         logging.exception("The recording stopped")
         result["error"] = f"{type(error).__name__}: {error}"

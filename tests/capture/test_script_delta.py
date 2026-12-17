@@ -78,7 +78,7 @@ def set_getter(path: str, name: str, value: RecordValue) -> Callable[[_Record], 
 def test_a_case_like_the_first_keeps_nothing(page: _Record) -> None:
     delta = script_delta(page, copy.deepcopy(page), "page")
 
-    assert delta == {"format": 1, "differs from": "page", "objects": [], "gone": [], "values": {}}
+    assert delta == {"format": 2, "differs from": "page", "objects": [], "gone": [], "values": {}}
     assert canonical(back(page, page)) == canonical(page)
 
 
@@ -188,7 +188,7 @@ def test_each_item_is_a_line_of_its_own(page: _Record) -> None:
 
     assert text.splitlines() == [
         "{",
-        '"format": 1,',
+        '"format": 2,',
         '"differs from": "page",',
         '"objects": [',
         '{"path": "globalThis",',
@@ -242,8 +242,8 @@ def test_a_delta_of_another_first_case_is_refused(page: _Record) -> None:
     "text",
     [
         "[]",
-        '{"format": 1, "objects": [], "values": {}, "reports": []}',
-        '{"format": 1, "differs from": "page", "objects": [], "values": {}}',
+        '{"format": 2, "objects": [], "values": {}, "reports": []}',
+        '{"format": 2, "differs from": "page", "objects": [], "values": {}}',
         '{"format": 3, "differs from": "page", "objects": [], "gone": [], "values": {}}',
     ],
 )

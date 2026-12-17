@@ -28,11 +28,29 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
-// How Blink writes CSS identifiers and numbers back:
+// The author of this software is David M. Gay.
+//
+// Copyright (c) 1991, 2000, 2001 by Lucent Technologies.
+// Copyright (C) 2002, 2005, 2006, 2007, 2008, 2010, 2012 Apple Inc.
+// All rights reserved.
+//
+// Permission to use, copy, modify, and distribute this software for any
+// purpose without fee is hereby granted, provided that this entire notice
+// is included in all copies of any software which is or includes a copy
+// or modification of this software and in all copies of the supporting
+// documentation for such software.
+//
+// THIS SOFTWARE IS BEING PROVIDED "AS IS", WITHOUT ANY EXPRESS OR IMPLIED
+// WARRANTY.  IN PARTICULAR, NEITHER THE AUTHOR NOR LUCENT MAKES ANY
+// REPRESENTATION OR WARRANTY OF ANY KIND CONCERNING THE MERCHANTABILITY
+// OF THIS SOFTWARE OR ITS FITNESS FOR ANY PARTICULAR PURPOSE.
+//
+// How Blink writes CSS identifiers, strings and numbers back:
 // https://drafts.csswg.org/cssom/#serialize-an-identifier
 //
 // Upstream: third_party/blink/renderer/core/css/css_markup.cc
 // Upstream: third_party/blink/renderer/core/css/css_numeric_literal_value.cc
+// Upstream: third_party/blink/renderer/platform/wtf/dtoa.cc
 
 #ifndef MITTO_CSS_CSS_SERIALIZATION_H_
 #define MITTO_CSS_CSS_SERIALIZATION_H_
@@ -44,14 +62,26 @@
 
 namespace mitto {
 
-// Appends `identifier`, escaped as CSSOM's serialize an identifier says.
+// Appends `identifier`, escaped as CSSOM's serialize an identifier says, but
+// for what it says of the first two characters if `skip_start_checks`, as a
+// hash that is no ID has none of an identifier's start.
 void SerializeIdentifier(std::u16string_view identifier,
-                         std::u16string& append_to);
+                         std::u16string& append_to,
+                         bool skip_start_checks = false);
+
+// Appends `string` in double quotes, escaped as CSSOM's serialize a string
+// says.
+void SerializeString(std::u16string_view string, std::u16string& append_to);
 
 // A numeric value as Blink's CSSNumericLiteralValue writes it: an integer as
 // the nearest int, and any other value with at most six significant digits
 // and its unit, such as "0.833333dppx" or "4.29497e+09".
 std::u16string NumericLiteralCssText(double value, CssUnit unit);
+
+// A number as ECMAScript writes it, and one with at most six significant
+// digits, which Blink writes where it appends a number to a string.
+std::u16string ShortestNumberText(double value);
+std::u16string SixDigitNumberText(double value);
 
 }  // namespace mitto
 

@@ -1,13 +1,15 @@
-# The Runtime's CSS: CSS Syntax's tokenizer, Media Queries, which
-# matchMedia() parses and evaluates, the selectors that querySelector()
-# and the like parse, the @import rules of a style sheet, and the CSS colors
-# that a color input takes (css_parser.h), with the tables of style that a
-# generator writes from Blink's CSS data, and the user agent style sheets.
+# The Runtime's CSS: CSS Syntax's tokenizer, the values of properties and the
+# declarations that hold them, Media Queries, which matchMedia() parses and
+# evaluates, the selectors that querySelector() and the like parse, the
+# @import rules of a style sheet, and the CSS colors that a color input takes
+# (css_parser.h), with the tables of style that a generator writes from
+# Blink's CSS data, and the user agent style sheets.
 # Nothing here goes into the library, whose exports and size stay as they are:
 # a Page runs in a process of its own.
 
 import("//build/config/python.gni")
 import("//build/config/sanitizers/sanitizers.gni")
+import("properties.gni")
 
 _blink = "//third_party/blink/renderer"
 
@@ -71,9 +73,18 @@ action_with_pydeps("style_tables") {
     ]
   }
 
-  # A listing of what the generator read, which the release routine compares
-  # between two Engine Releases.
-  outputs = [ "$target_gen_dir/css_properties_listing.txt" ]
+  # With a listing of what the generator read, which the release routine
+  # compares between two Engine Releases.
+  outputs = [
+    "$target_gen_dir/css_properties_listing.txt",
+    "$target_gen_dir/css_property_id.h",
+    "$target_gen_dir/css_property_parsers.h",
+    "$target_gen_dir/css_property_parsing_table.cc",
+    "$target_gen_dir/css_property_table.cc",
+    "$target_gen_dir/css_value_id.cc",
+    "$target_gen_dir/css_value_id.h",
+    "$target_gen_dir/style_property_shorthand_table.cc",
+  ]
   args += [
     "--output-dir",
     rebase_path(target_gen_dir, root_build_dir),
@@ -83,6 +94,13 @@ action_with_pydeps("style_tables") {
       "--output",
       get_path_info(output, "file"),
     ]
+  }
+
+  # In a response file, as the list is long and Windows limits a command line.
+  args += [ "@{{response_file_name}}" ]
+  response_file_contents = []
+  foreach(property, mitto_css_unparsed_properties) {
+    response_file_contents += [ "--unparsed-property=$property" ]
   }
 }
 
@@ -134,31 +152,109 @@ copy("ua_style_sheet_images") {
 }
 
 source_set("parser") {
-  sources = [
+  sources = filter_exclude(get_target_outputs(":style_tables"), [ "*.txt" ])
+  sources += [
+    "allowed_rules.h",
     "color.cc",
     "color.h",
     "color_conversions.cc",
     "color_conversions.h",
     "color_data.cc",
+    "css_at_rule_descriptor_parser.cc",
+    "css_at_rule_descriptor_parser.h",
+    "css_at_rule_id.cc",
+    "css_at_rule_id.h",
+    "css_at_rule_prelude.cc",
+    "css_at_rule_prelude.h",
+    "css_attr_type.cc",
+    "css_attr_type.h",
     "css_color_function_parser.cc",
     "css_color_function_parser.h",
+    "css_custom_ident_value.cc",
+    "css_custom_ident_value.h",
+    "css_font_face_src_value.cc",
+    "css_font_face_src_value.h",
+    "css_font_family_value.cc",
+    "css_font_family_value.h",
+    "css_function_value.cc",
+    "css_function_value.h",
+    "css_identifier_value.cc",
+    "css_identifier_value.h",
+    "css_invalid_variable_value.cc",
+    "css_invalid_variable_value.h",
     "css_math_expression.cc",
     "css_math_expression.h",
+    "css_name_lookup.h",
+    "css_namespaces.cc",
+    "css_namespaces.h",
+    "css_nesting_type.h",
     "css_parser.cc",
     "css_parser.h",
+    "css_parser_context.cc",
+    "css_parser_context.h",
     "css_parser_fast_paths.cc",
     "css_parser_fast_paths.h",
+    "css_parser_idioms.cc",
+    "css_parser_idioms.h",
+    "css_parser_impl.cc",
+    "css_parser_impl.h",
+    "css_parser_local_context.cc",
+    "css_parser_local_context.h",
+    "css_parser_mode.h",
+    "css_parsing_utils.cc",
+    "css_parsing_utils.h",
+    "css_pending_substitution_value.cc",
+    "css_pending_substitution_value.h",
+    "css_primitive_value.cc",
+    "css_primitive_value.h",
+    "css_property.cc",
+    "css_property.h",
+    "css_property_parser.cc",
+    "css_property_parser.h",
+    "css_property_parsing.h",
+    "css_property_value.cc",
+    "css_property_value.h",
+    "css_property_value_set.cc",
+    "css_property_value_set.h",
+    "css_selector.cc",
     "css_selector.h",
     "css_selector_parser.cc",
     "css_selector_parser.h",
     "css_serialization.cc",
     "css_serialization.h",
+    "css_string_value.cc",
+    "css_string_value.h",
+    "css_supports_parser.cc",
+    "css_supports_parser.h",
+    "css_syntax_definition.cc",
+    "css_syntax_definition.h",
     "css_token.cc",
     "css_token.h",
     "css_token_stream.cc",
     "css_token_stream.h",
     "css_tokenizer.cc",
     "css_tokenizer.h",
+    "css_tokenizer_input_stream.h",
+    "css_unicode_range_value.cc",
+    "css_unicode_range_value.h",
+    "css_unparsed_declaration_value.cc",
+    "css_unparsed_declaration_value.h",
+    "css_uri_value.cc",
+    "css_uri_value.h",
+    "css_url_data.cc",
+    "css_url_data.h",
+    "css_value.cc",
+    "css_value.h",
+    "css_value_list.cc",
+    "css_value_list.h",
+    "css_value_pair.cc",
+    "css_value_pair.h",
+    "css_variable_data.cc",
+    "css_variable_data.h",
+    "css_variable_parser.cc",
+    "css_variable_parser.h",
+    "css_wide_keyword_value.cc",
+    "css_wide_keyword_value.h",
     "media_query.cc",
     "media_query.h",
     "media_query_evaluator.cc",
@@ -171,10 +267,24 @@ source_set("parser") {
     "sizes_attribute_parser.h",
     "style_color.cc",
     "style_color.h",
-    "style_sheet_imports.cc",
-    "style_sheet_imports.h",
+    "style_property_shorthand.cc",
+    "style_property_shorthand.h",
+    "style_rule.cc",
+    "style_rule.h",
+    "style_sheet_rules.cc",
+    "style_sheet_rules.h",
   ]
-  deps = [ "//base" ]
+  public_deps = [
+    ":style_tables",
+    "//base",
+    "//mitto/bindings/runtime_features",
+    "//url",
+  ]
+  deps = [
+    "//base/third_party/double_conversion",
+    "//mitto/encoding",
+    "//third_party/icu",
+  ]
 }
 
 # Runs the cases of Blink's media_query_set_test.cc and
@@ -184,6 +294,38 @@ executable("media_query_test") {
   deps = [
     ":parser",
     "//base",
+    "//mitto:icu_data",
+  ]
+}
+
+# Runs Blink's own unit tests of the parser, as far as native/css has what they
+# test, with a small stand-in for GoogleTest.
+executable("css_parser_test") {
+  sources = [
+    "//mitto/test/css/allowed_rules_test.cc",
+    "//mitto/test/css/css_parser_impl_test.cc",
+    "//mitto/test/css/css_property_parser_test.cc",
+    "//mitto/test/css/css_property_value_set_test.cc",
+    "//mitto/test/css/css_selector_parser_test.cc",
+    "//mitto/test/css/css_supports_parser_test.cc",
+    "//mitto/test/css/css_syntax_string_parser_test.cc",
+    "//mitto/test/css/css_test_helpers.cc",
+    "//mitto/test/css/css_test_helpers.h",
+    "//mitto/test/css/css_token_stream_test.cc",
+    "//mitto/test/css/css_tokenizer_test.cc",
+    "//mitto/test/css/css_values_test.cc",
+    "//mitto/test/css/css_variable_parser_test.cc",
+    "//mitto/test/css/style_sheet_rules_test.cc",
+    "//mitto/test/css/style_sheet_text.cc",
+    "//mitto/test/css/style_sheet_text.h",
+    "//mitto/test/unit_test.h",
+    "//mitto/test/unit_test_main.cc",
+  ]
+  deps = [
+    ":parser",
+    "//base",
+    "//mitto:icu_data",
+    "//url",
   ]
 }
 
@@ -196,6 +338,23 @@ if (use_libfuzzer) {
     deps = [
       ":parser",
       "//base",
+      "//mitto:icu_data",
+    ]
+  }
+
+  fuzzer_test("css_parser_fuzzer") {
+    sources = [
+      "//mitto/test/css/css_test_helpers.cc",
+      "//mitto/test/css/css_test_helpers.h",
+      "//mitto/test/css/style_sheet_text.cc",
+      "//mitto/test/css/style_sheet_text.h",
+      "//mitto/test/css_parser_fuzzer.cc",
+    ]
+    deps = [
+      ":parser",
+      "//base",
+      "//mitto:icu_data",
+      "//url",
     ]
   }
 
@@ -204,15 +363,20 @@ if (use_libfuzzer) {
     deps = [
       ":parser",
       "//base",
+      "//mitto:icu_data",
     ]
   }
 }
 
 group("css") {
   testonly = use_libfuzzer
-  deps = [ ":media_query_test" ]
+  deps = [
+    ":css_parser_test",
+    ":media_query_test",
+  ]
   if (use_libfuzzer) {
     deps += [
+      ":css_parser_fuzzer",
       ":css_selector_fuzzer",
       ":media_query_fuzzer",
     ]

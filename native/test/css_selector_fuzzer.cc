@@ -177,9 +177,9 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
     input = base::UTF8ToUTF16(base::as_string_view(bytes));
   }
 
-  const std::unique_ptr<CssSelectorList> list =
+  const scoped_refptr<const CssSelectorList> list =
       mitto::ParseCssSelectorList(input, context);
-  const std::unique_ptr<CssSelectorList> again =
+  const scoped_refptr<const CssSelectorList> again =
       mitto::ParseCssSelectorList(input, context);
   CHECK_EQ(!list, !again);
   if (!list) {

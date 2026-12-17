@@ -13,6 +13,7 @@ from tools.capture.input_driver import (
     WINDOW_POSITION,
     WINDOW_SIZE,
     WINDOWS_INPUT_SETTINGS,
+    chosen_cases,
     chrome_flags,
     keep_us_layout,
     main,
@@ -323,6 +324,17 @@ def test_elsewhere_the_driver_says_it_needs_windows(tmp_path: Path) -> None:
     assert main(["--out", str(tmp_path), "--user-data-dir", str(tmp_path / "profile")]) == 1
     result = json.loads((tmp_path / "input" / RESULT_NAME).read_text(encoding="utf-8"))
     assert result == {"ok": False, "error": "RuntimeError: SendInput needs Windows"}
+
+
+def test_the_typing_cases_are_recorded_only_with_the_us_layout_that_they_need() -> None:
+    mouse = [case for case in INPUT_CASES if not case.typing]
+
+    assert chosen_cases(None, us_layout=True) == list(INPUT_CASES)
+    assert chosen_cases(None, us_layout=False) == mouse
+    assert chosen_cases(["wheel"], us_layout=False) == [case for case in mouse if case.name == "wheel"]
+    assert [case.name for case in chosen_cases(["type_field"], us_layout=True)] == ["type_field"]
+    with pytest.raises(ValueError, match="only --us-layout records type_field"):
+        chosen_cases(["type_field", "wheel"], us_layout=False)
 
 
 def test_windows_own_input_settings_are_usual_and_any_other_is_named() -> None:

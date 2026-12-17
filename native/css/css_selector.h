@@ -55,7 +55,9 @@
 //
 // Blink keeps a list in one array, compounds stored right to left; this keeps
 // a tree of lists, complex selectors and compounds, each from left to right,
-// which holds the same and needs no pointer arithmetic to walk.
+// which holds the same and needs no pointer arithmetic to walk. A list does not
+// change once it is parsed, and is shared: a nesting selector holds the list of
+// the rule that its own is nested in, where Blink's holds the rule.
 //
 // Upstream: third_party/blink/renderer/core/css/css_selector.h
 // Upstream: third_party/blink/renderer/core/css/css_selector.cc
@@ -66,9 +68,14 @@
 
 #include <stdint.h>
 
-#include <memory>
+#include <optional>
 #include <string>
 #include <vector>
+
+#include "base/memory/ref_counted.h"
+#include "base/memory/scoped_refptr.h"
+#include "mitto/css/css_namespaces.h"
+#include "mitto/css/css_nesting_type.h"
 
 namespace mitto {
 
@@ -172,7 +179,8 @@ enum class CssPseudoType : uint8_t {
   kOverscrollBackdrop,
   kOverscrollClosed,
   kOverscrollOpen,
-  // The nesting selector, &, which outside a nested rule matches as :scope.
+  // The nesting selector, &, which matches what the selectors of the parent
+  // rule do, and as :scope outside a nested rule.
   kParent,
   kPart,
   kPastCue,
@@ -228,6 +236,9 @@ enum class CssPseudoType : uint8_t {
   kToolFormActive,
   kToolSubmitActive,
   kUnbounded,
+  // An argument of a forgiving list that does not parse, which is kept for
+  // the nesting selector or the :scope in it, and matches nothing.
+  kUnparsed,
   kUserInvalid,
   kUserValid,
   kValid,
@@ -255,7 +266,7 @@ struct CssSelectorList;
 // One simple selector.
 struct CssSimpleSelector {
   // Blink's CSSSelector::MatchType, but for kUniversalTag, which is a kTag
-  // whose name is "*".
+  // without a name.
   enum class Match : uint8_t {
     kTag,
     kId,
@@ -271,11 +282,12 @@ struct CssSimpleSelector {
     kPseudoElement,
   };
   // The namespace that a type or attribute selector matches: any, which a
-  // type selector without a prefix has with no default namespace, or none,
-  // which an attribute selector without a prefix has.
+  // type selector without a prefix has with no default namespace; none, which
+  // an attribute selector without a prefix has; or that of `namespace_uri`.
   enum class Namespace : uint8_t {
     kAny,
     kNone,
+    kUri,
   };
   // How an attribute selector compares values: as the attribute says, in any
   // case for the flag i, or in case for the flag s.
@@ -286,6 +298,17 @@ struct CssSimpleSelector {
   };
 
   explicit CssSimpleSelector(Match match);
+  // & of a rule nested in one with the selectors `parent`, or of no nested
+  // rule, for null.
+  static CssSimpleSelector Nesting(scoped_refptr<const CssSelectorList> parent,
+                                   bool is_implicit);
+  // `text`, an argument of a forgiving list that does not parse, with a
+  // selector of `nesting_type` in it.
+  static CssSimpleSelector Unparsed(CssNestingType nesting_type,
+                                    std::u16string text);
+
+  CssSimpleSelector(const CssSimpleSelector&);
+  CssSimpleSelector& operator=(const CssSimpleSelector&);
   CssSimpleSelector(CssSimpleSelector&&);
   CssSimpleSelector& operator=(CssSimpleSelector&&);
   ~CssSimpleSelector();
@@ -293,29 +316,55 @@ struct CssSimpleSelector {
   bool IsAttributeSelector() const {
     return match >= Match::kAttributeSet && match <= Match::kAttributeContain;
   }
+  bool IsHostPseudoClass() const {
+    return pseudo_type == CssPseudoType::kHost ||
+           pseudo_type == CssPseudoType::kHostContext;
+  }
+  // Whether it is a placeholder that only says what it was.
+  bool IsUnparsedInvalid() const {
+    return pseudo_type == CssPseudoType::kUnparsed &&
+           unparsed_nesting_type == CssNestingType::kNone;
+  }
+  // kNesting for &, kScope for :scope, what a placeholder holds, and else
+  // kNone. The selectors in its parentheses do not count.
+  CssNestingType NestingType() const;
 
   Match match;
   CssPseudoType pseudo_type = CssPseudoType::kUnknown;
-  // A type selector's local name, "*" for the universal selector; an ID's or
-  // a class's name, in lower case in a document in quirks mode; an attribute
-  // selector's local name; a pseudo-class's or pseudo-element's name in lower
-  // case.
+  // A type selector's local name, empty for the universal selector, as "\*" is
+  // a name too; an ID's or a class's name, in lower case in a document in
+  // quirks mode; an attribute selector's local name; a pseudo-class's or
+  // pseudo-element's name in lower case.
   std::u16string name;
-  // An attribute selector's value.
+  // An attribute selector's value; what a placeholder stands for; or an ID or
+  // a class as it was written, if that is not its name.
   std::u16string value;
   Namespace name_space = Namespace::kAny;
+  // For kUri.
+  CssNamespaceUri namespace_uri;
+  // The prefix that a type or attribute selector is written with, "*" for any
+  // namespace, or nullopt for none, which a type selector in the default
+  // namespace also has.
+  std::optional<std::u16string> namespace_prefix;
+  // Whether the parser put it there: "*" of a default namespace, and & or
+  // :scope before a nested selector that has none.
+  bool is_implicit = false;
+  // What a placeholder holds.
+  CssNestingType unparsed_nesting_type = CssNestingType::kNone;
   AttributeCase attribute_case = AttributeCase::kDefault;
   // The idents in the parentheses of :dir(), :state(), :lang(), ::part(),
   // ::picker(), ::highlight(), ::scroll-button(),
-  // :active-view-transition-type() and the view transition pseudo-elements.
+  // :active-view-transition-type() and the view transition pseudo-elements. An
+  // empty one is the "*" of ::highlight() or a view transition.
   std::vector<std::u16string> arguments;
   // An+B of the :nth-*() pseudo-classes.
   int nth_a = 0;
   int nth_b = 0;
   // The selectors in the parentheses of :is(), :where(), :not(), :has(),
   // :-webkit-any(), :host(), :host-context(), ::cue(), ::slotted(), and of
-  // :nth-child() and :nth-last-child() after "of".
-  std::unique_ptr<CssSelectorList> selector_list;
+  // :nth-child() and :nth-last-child() after "of". For &, the selectors of the
+  // parent rule, or null outside a nested rule.
+  scoped_refptr<const CssSelectorList> selector_list;
 };
 
 // The relation of a compound to the one before it, as Blink's
@@ -338,6 +387,8 @@ enum class CssRelation : uint8_t {
 
 struct CssCompoundSelector {
   CssCompoundSelector();
+  CssCompoundSelector(const CssCompoundSelector&);
+  CssCompoundSelector& operator=(const CssCompoundSelector&);
   CssCompoundSelector(CssCompoundSelector&&);
   CssCompoundSelector& operator=(CssCompoundSelector&&);
   ~CssCompoundSelector();
@@ -350,6 +401,10 @@ struct CssCompoundSelector {
 
 struct CssComplexSelector {
   CssComplexSelector();
+  // Of one compound with one selector.
+  explicit CssComplexSelector(CssSimpleSelector simple);
+  CssComplexSelector(const CssComplexSelector&);
+  CssComplexSelector& operator=(const CssComplexSelector&);
   CssComplexSelector(CssComplexSelector&&);
   CssComplexSelector& operator=(CssComplexSelector&&);
   ~CssComplexSelector();
@@ -357,20 +412,36 @@ struct CssComplexSelector {
   // Whether one of its compounds holds a pseudo-element, which Blink's
   // SelectorQuery leaves out: no element matches it.
   bool HasPseudoElement() const;
+  // As CssSelectorList::NestingType().
+  CssNestingType NestingType() const;
+
+  // Blink's SelectorText(), as CSSOM serializes a selector:
+  // https://drafts.csswg.org/cssom/#serialize-a-selector
+  std::u16string SelectorText() const;
 
   // From left to right.
   std::vector<CssCompoundSelector> compounds;
 };
 
-struct CssSelectorList {
+struct CssSelectorList : public base::RefCounted<CssSelectorList> {
   CssSelectorList();
-  CssSelectorList(CssSelectorList&&);
-  CssSelectorList& operator=(CssSelectorList&&);
-  ~CssSelectorList();
+  explicit CssSelectorList(std::vector<CssComplexSelector> complexes);
+  CssSelectorList(const CssSelectorList&) = delete;
+  CssSelectorList& operator=(const CssSelectorList&) = delete;
+
+  // Blink's SelectorsText(), which selectorText gives.
+  std::u16string SelectorsText() const;
+  // The strongest of what its selectors hold, also in parentheses: & counts as
+  // :scope, but not the other way round.
+  CssNestingType NestingType() const;
 
   // Empty only for a forgiving list, such as that of :is(), where none of
   // its selectors parsed.
   std::vector<CssComplexSelector> complexes;
+
+ private:
+  friend class base::RefCounted<CssSelectorList>;
+  ~CssSelectorList();
 };
 
 }  // namespace mitto

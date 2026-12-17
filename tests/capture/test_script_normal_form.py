@@ -583,7 +583,8 @@ def test_each_baseline_of_a_script_fingerprint_is_a_normal_form_within_its_budge
     else:
         delta = read_script_delta(text)
         assert dumps_script_delta(delta) == text
-        form = with_script_delta(read_record(path.with_name(f"{TOP_LEVEL_PAGE.case}.json").read_text()), delta)
+        first = path.with_name(f"{TOP_LEVEL_PAGE.case}.json").read_text(encoding="utf-8")
+        form = with_script_delta(read_record(first), delta)
 
     assert len(text.encode()) <= run.budget
     assert all(value == "<machine>" for _, value in machine_values(form, run.machine_places))

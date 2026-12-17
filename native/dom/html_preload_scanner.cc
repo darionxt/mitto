@@ -1106,7 +1106,7 @@ TokenPreloadScanner::TokenPreloadScanner(Document& document,
     : document_url_(GURL(document.UrlForBinding())),
       scanner_type_(scanner_type),
       referrer_policy_(document.GetReferrerPolicy()),
-      features_(MediaQueryFeaturesFor(
+      features_(MediaQueryFeatures::From(
           bindings::PerIsolateData::From(v8::Isolate::GetCurrent())
               ->features())),
       device_pixel_ratio_(1) {
