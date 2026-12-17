@@ -185,7 +185,7 @@ void StyleSheetContents::ParseAuthorStyleSheet(std::u16string_view text) {
       bindings::PerIsolateData::From(v8::Isolate::GetCurrent())->features();
   options.mode = document->InQuirksMode() ? CssParserMode::kHtmlQuirksMode
                                           : CssParserMode::kHtmlStandardMode;
-  options.base_url = base_url_.is_valid() ? base_url_ : document->BaseUrl();
+  options.base_url = base_url_;
   options.encoding = charset_;
   options.origin_clean = origin_clean_;
   options.is_html_document = document->IsHTMLDocument();
@@ -220,6 +220,8 @@ bool StyleSheetContents::InsertRule(size_t index,
 
 bool StyleSheetContents::DeleteRule(size_t index) {
   if (const std::optional<size_t> position = ImportIndexAt(*rules_, index)) {
+    // As in Chrome, one that still loads never ends for the sheet's owner,
+    // whose scripts wait on.
     imports_[*position]->ClearParentStyleSheet();
     imports_.erase(*position);
   }
@@ -310,14 +312,12 @@ void StyleSheetImport::RequestStyleSheet() {
     return;
   }
   // A sheet that imports itself, or one above it, imports nothing. An inline
-  // sheet's base URL is the document's, as Blink's parser context gives it,
-  // so that @import "" imports nothing either.
+  // sheet's base URL is what the document's was when the sheet was made, as
+  // Blink's parser context gives it, so that @import "" imports nothing either.
   const StyleSheetContents* root = parent;
   for (const StyleSheetContents* sheet = parent; sheet;
        sheet = sheet->ParentStyleSheet()) {
-    const GURL& base =
-        sheet->BaseUrl().is_valid() ? sheet->BaseUrl() : document->BaseUrl();
-    if (EqualIgnoringFragment(url, base) ||
+    if (EqualIgnoringFragment(url, sheet->BaseUrl()) ||
         EqualIgnoringFragment(url, sheet->OriginalUrl())) {
       return;
     }

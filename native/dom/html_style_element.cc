@@ -258,8 +258,8 @@ HTMLStyleElement::ProcessingResult HTMLStyleElement::Process() {
     document.AddPendingBlockingSheet(*this, sheet_type);
   }
   auto* const contents = bindings::MakeGarbageCollected<StyleSheetContents>(
-      document, GURL(), GURL(), StyleSheetReferrer(), document.Encoding(), this,
-      nullptr);
+      document, document.BaseUrl(), GURL(), StyleSheetReferrer(),
+      document.Encoding(), this, nullptr);
   sheet_ = bindings::MakeGarbageCollected<CSSStyleSheet>(*contents, *this);
   contents->SetRenderBlocking(render_blocking);
   contents->ParseAuthorStyleSheet(text);

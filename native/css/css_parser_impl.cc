@@ -10,6 +10,7 @@
 #include <bitset>
 #include <iterator>
 #include <memory>
+#include <optional>
 #include <set>
 #include <string>
 #include <utility>
@@ -366,12 +367,13 @@ const CssSelectorParserContext& CssParserImpl::SelectorContext() {
   return *selector_context_;
 }
 
-void CssParserImpl::ConsumeRuleList(
+bool CssParserImpl::ConsumeRuleList(
     CssTokenStream& stream,
     AllowedRules allowed_rules,
     base::FunctionRef<void(scoped_refptr<const StyleRuleBase>)> callback) {
   const bool at_top_level = allowed_rules.Has(CssAtRuleId::kImport);
   bool seen_import_or_namespace_rule = false;
+  std::optional<bool> first_rule_parsed;
   while (!stream.AtEnd()) {
     scoped_refptr<const StyleRuleBase> rule;
     switch (stream.Peek().type) {
@@ -395,12 +397,16 @@ void CssParserImpl::ConsumeRuleList(
         rule = ConsumeQualifiedRule(stream, allowed_rules);
         break;
     }
+    if (!first_rule_parsed) {
+      first_rule_parsed = rule != nullptr;
+    }
     if (rule) {
       allowed_rules = AllowedRulesAfter(allowed_rules, *rule,
                                         seen_import_or_namespace_rule);
       callback(std::move(rule));
     }
   }
+  return first_rule_parsed.value_or(false);
 }
 
 // As Blink's CSSParserImpl::ParseRule().

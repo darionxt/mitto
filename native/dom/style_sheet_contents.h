@@ -85,7 +85,8 @@ class StyleSheetContents final
     : public cppgc::GarbageCollected<StyleSheetContents> {
  public:
   // A sheet of `owner`, a top-level one, or of `owner_rule`, an imported
-  // one. Its imports resolve against `base_url`, null for the document's.
+  // one. Its imports resolve against `base_url`, or against what the document's
+  // is then for one that never came, whose `base_url` is null.
   StyleSheetContents(Document& document,
                      GURL base_url,
                      GURL original_url,

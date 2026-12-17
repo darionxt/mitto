@@ -434,6 +434,20 @@ TEST(StyleSheetRulesTest, RulesOfChrome) {
   }
 }
 
+// StyleSheetContents::HasSyntacticallyValidCSSHeader().
+TEST(StyleSheetRulesTest, StartsWithRule) {
+  const auto starts_with_rule = [](std::u16string_view sheet) {
+    return ParseStyleSheet(sheet, MakeTestParserContext())->starts_with_rule;
+  };
+  EXPECT_TRUE(starts_with_rule(u"a { } @unknown;"));
+  EXPECT_TRUE(starts_with_rule(u" /* */ <!-- a { }"));
+  EXPECT_TRUE(starts_with_rule(u"@import 'a.css';"));
+  EXPECT_FALSE(starts_with_rule(u""));
+  EXPECT_FALSE(starts_with_rule(u"/* */"));
+  EXPECT_FALSE(starts_with_rule(u"@unknown; a { }"));
+  EXPECT_FALSE(starts_with_rule(u"a, { } a { }"));
+}
+
 // The parser recurses once for each rule in a rule. Chrome 157 for macOS loads
 // a sheet with 5,000 of them, and loses its renderer at 10,000, where its stack
 // of 8 MiB is full. So does the Page program, past 10,000. This test program

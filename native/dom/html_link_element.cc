@@ -801,7 +801,9 @@ void HTMLLinkElement::StyleSheetFinished(Resource& resource) {
     contents->SetLoadErrorOccurred();
   }
   contents->CheckLoaded();
-  if (contents->Rules().import_rules.empty() && !resource.ErrorOccurred()) {
+  // StyleSheetContents::IsCacheableForResource().
+  if (contents->Rules().starts_with_rule &&
+      contents->Rules().import_rules.empty() && !resource.ErrorOccurred()) {
     contents->SetReferencedFromResource();
   }
 }

@@ -139,6 +139,54 @@
     }
     return record;
   });
+  await run("an import that a script inserts into a link's sheet", async () => {
+    const record = [];
+    for (const href of ["empty.css", "unknown-first.css", "unknown-second.css"]) {
+      const link = makeLink(href);
+      await add(link);
+      const end = ended(link);
+      link.sheet.insertRule("@import 'cors.css';");
+      record.push([href, await end, texts(link.sheet)]);
+      link.remove();
+    }
+    return record;
+  });
+  await run("an import that a script inserts into an imported sheet", async () => {
+    const link = makeLink("redirect.css");
+    await add(link);
+    const record = [document.styleSheets.length];
+    const { styleSheet } = link.sheet.cssRules[0];
+    const end = ended(link);
+    styleSheet.insertRule("@import 'cors.css';");
+    record.push(document.styleSheets.length, await end, document.styleSheets.length);
+    record.push(describe(styleSheet.cssRules[0].styleSheet));
+    document.head.append(document.createElement("style"));
+    return [...record, document.styleSheets.length];
+  });
+  await run("the base URL of an import", async () => {
+    const base = document.createElement("base");
+    base.href = "sub/";
+    const style = document.createElement("style");
+    document.head.append(base);
+    await add(style);
+    base.remove();
+    const end = ended(style);
+    style.sheet.insertRule("@import 'plain.css?\u00e9';");
+    return [await end, url(style.sheet.cssRules[0].styleSheet.href)];
+  });
+  await run("scripts after an import that a script inserts", async () => {
+    const record = [];
+    for (const href of ["import.html", "import-deleted.html"]) {
+      const frame = document.createElement("iframe");
+      frame.src = href;
+      window.ran = false;
+      const end = ended(frame);
+      document.head.append(frame);
+      record.push([href, await end, window.ran, frame.contentDocument.readyState]);
+      frame.remove();
+    }
+    return record;
+  });
   await run("an import that fails", async () => {
     const style = document.createElement("style");
     style.textContent = "@import 'missing.css';";

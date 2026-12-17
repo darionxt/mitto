@@ -124,8 +124,8 @@ class CSSStyleSheet final : public StyleSheet,
   size_t RuleCount() const override;
   CSSRule* CreateRuleAt(size_t index) override;
 
-  // Tells the document of the element that owns the sheet, or one that imports
-  // it, that the style it gives is another.
+  // Tells the document of the element that owns the sheet, if one does, that
+  // the style it gives is another.
   void DidChange();
 
   const cppgc::Member<StyleSheetContents> contents_;

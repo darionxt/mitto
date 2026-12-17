@@ -49,7 +49,8 @@ bindings::ScriptWrappable* CSSStyleSheet::CreateForKnownGap(
     const bindings::WrapperTypeInfo& info) {
   Document& document = Window::Current().GetDocument();
   auto* const contents = bindings::MakeGarbageCollected<StyleSheetContents>(
-      document, GURL(), GURL(), StyleSheetReferrer(), document.Encoding(),
+      document, document.BaseUrl(), GURL(), StyleSheetReferrer(),
+      document.Encoding(),
       /*owner=*/nullptr, /*owner_rule=*/nullptr);
   contents->ParseAuthorStyleSheet(std::u16string_view());
   return bindings::MakeForKnownGap<CSSStyleSheet>(
@@ -297,11 +298,9 @@ CSSRule* CSSStyleSheet::CreateRuleAt(size_t index) {
 }
 
 void CSSStyleSheet::DidChange() {
-  const CSSStyleSheet* root = this;
-  while (const CSSStyleSheet* const parent = root->ParentStyleSheet()) {
-    root = parent;
-  }
-  Element* const owner = root->owner_node_.Get();
+  // CSSStyleSheet::DidMutate(): what changes in an imported sheet, which no
+  // node owns, shows only with the next change of another.
+  Element* const owner = owner_node_.Get();
   if (owner && owner->IsConnected()) {
     owner->GetDocument().DidChangeStyleSheets(owner->TreeRoot());
   }

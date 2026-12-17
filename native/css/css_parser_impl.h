@@ -115,8 +115,9 @@ class CssParserImpl {
 
   // Consumes rules up to the stream's end, and calls `callback` with each:
   // https://drafts.csswg.org/css-syntax/#consume-stylesheet-contents
-  // With kTopLevelRules, `<!--` and `-->` are skipped.
-  void ConsumeRuleList(
+  // With kTopLevelRules, `<!--` and `-->` are skipped. Returns whether the
+  // first one is a rule that Chrome keeps.
+  bool ConsumeRuleList(
       CssTokenStream& stream,
       AllowedRules allowed_rules,
       base::FunctionRef<void(scoped_refptr<const StyleRuleBase>)> callback);
