@@ -7,10 +7,13 @@
 
 #include "base/check.h"
 #include "base/numerics/safe_conversions.h"
+#include "mitto/bindings/per_isolate_data.h"
+#include "mitto/bindings/runtime_feature_set.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/html_tree_builder.h"
 #include "mitto/dom/shadow_root.h"
+#include "mitto/dom/window.h"
 #include "third_party/icu/source/common/unicode/udata.h"
 #include "third_party/icu/source/common/unicode/utypes.h"
 #include "v8/include/libplatform/libplatform.h"
@@ -59,32 +62,36 @@ TestIsolate::TestIsolate() {
       v8::CppHeap::Create(&platform, v8::CppHeapCreateParams({})).release();
   isolate_ = v8::Isolate::New(params);
   isolate_->Enter();
+  data_ = bindings::PerIsolateData::Create(
+      isolate_, bindings::RuntimeFeatureSet::Stable());
 }
 
 TestIsolate::~TestIsolate() {
+  data_.reset();
   isolate_->Exit();
   isolate_.ExtractAsDangling()->Dispose();
 }
 
 TestDocument::TestDocument(std::u16string_view markup)
     : document_(Document::CreateHTML()) {
+  // Its style elements ask the window that made it for its policies.
+  document_->SetCreator(Window::Create());
   ParseHtmlDocument(*document_, markup);
 }
 
 TestDocument::~TestDocument() = default;
 
-const Element& TestDocument::ById(std::u16string_view id) const {
-  const Element* const element = document_->GetElementById(std::u16string(id));
+Element& TestDocument::ById(std::u16string_view id) const {
+  Element* const element = document_->GetElementById(std::u16string(id));
   CHECK(element);
   return *element;
 }
 
-const Element& TestDocument::ById(std::u16string_view host,
-                                  std::u16string_view id) const {
+Element& TestDocument::ById(std::u16string_view host,
+                            std::u16string_view id) const {
   const ShadowRoot* const shadow_root = ById(host).GetShadowRoot();
   CHECK(shadow_root);
-  const Element* const element =
-      shadow_root->GetElementById(std::u16string(id));
+  Element* const element = shadow_root->GetElementById(std::u16string(id));
   CHECK(element);
   return *element;
 }
