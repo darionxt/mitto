@@ -50,8 +50,8 @@ void ChangePositionedBox(LayoutBox* box) {
 
 TEST(SimplifiedLayoutAlgorithmTest, PositionedBoxThatChanges) {
   BoxTreeForTest tree;
-  LayoutBox* const box =
-      tree.AddBox(&tree.View(), "height: 100px; position: relative");
+  LayoutBox* const box = tree.AddBox(
+      &tree.View(), "display: flow-root; height: 100px; position: relative");
   LayoutBox* const first = tree.AddBox(box, "height: 10px");
   LayoutBox* const positioned =
       tree.AddBox(box, "position: absolute; height: 5px; width: 5px");
@@ -79,7 +79,8 @@ TEST(SimplifiedLayoutAlgorithmTest, PositionedBoxThatChanges) {
 
 TEST(SimplifiedLayoutAlgorithmTest, PositionedBoxFurtherDown) {
   BoxTreeForTest tree;
-  LayoutBox* const box = tree.AddBox(&tree.View(), "height: 100px");
+  LayoutBox* const box =
+      tree.AddBox(&tree.View(), "display: flow-root; height: 100px");
   LayoutBox* const first = tree.AddBox(box, "height: 10px");
   LayoutBox* const container =
       tree.AddBox(box, "position: relative; height: 20px");
@@ -101,7 +102,8 @@ TEST(SimplifiedLayoutAlgorithmTest, PositionedBoxFurtherDown) {
 TEST(SimplifiedLayoutAlgorithmTest, HeightThatChanges) {
   // That takes a full layout, whether a child goes by the height or not.
   BoxTreeForTest tree;
-  LayoutBox* const box = tree.AddBox(&tree.View(), "height: 100%");
+  LayoutBox* const box =
+      tree.AddBox(&tree.View(), "display: flow-root; height: 100%");
   LayoutBox* const fixed = tree.AddBox(box, "height: 10px");
   LayoutBox* const half = tree.AddBox(box, "height: 50%");
   const BlockNode node(box);
