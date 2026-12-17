@@ -261,10 +261,19 @@ def print_diffs(
     return moved
 
 
+def _version(text: str) -> str:
+    """Returns a Chromium version, as compare takes one, so that nothing is fetched for what is none."""
+    if not re.fullmatch(r"[0-9]+\.0\.[0-9]+\.[0-9]+", text):
+        raise argparse.ArgumentTypeError(f"{text!r} is not a Chromium version")
+    return text
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("old_tag", help="the Chromium version that the ports follow now, such as 156.0.8078.80")
-    parser.add_argument("new_tag", help="the Chromium version to compare it with, such as 157.0.8103.39")
+    parser.add_argument(
+        "old_tag", type=_version, help="the Chromium version that the ports follow now, such as 156.0.8078.80"
+    )
+    parser.add_argument("new_tag", type=_version, help="the Chromium version to compare it with, such as 157.0.8103.39")
     arguments = parser.parse_args(argv)
     old_tag: str = arguments.old_tag
     new_tag: str = arguments.new_tag

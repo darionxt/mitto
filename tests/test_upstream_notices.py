@@ -472,9 +472,16 @@ def test_icu_s_notice_stands_between_two_copyrights_under_one_licence() -> None:
     )
 
 
-def test_copyright_lines_after_another_licence_than_icu_s_need_their_own() -> None:
+def test_copyright_lines_need_a_licence_unless_they_are_the_second_under_icu_s() -> None:
     with pytest.raises(NoticeError, match="line 5: copyright lines without a licence"):
         upstream_notices.notices_in(CHROMIUM_FILE.partition("\n\n")[0] + "\n\n// Copyright 2020 Someone\n", ".h")
+    icu = (
+        "// © 2016 and later: Unicode, Inc. and others.\n"
+        "// License & terms of use: http://www.unicode.org/copyright.html\n\n"
+        "// Copyright (C) 2005-2015, International Business Machines\n\n"
+    )
+    with pytest.raises(NoticeError, match="line 6: copyright lines without a licence"):
+        upstream_notices.notices_in(icu + "// Copyright 2020 Someone\n", ".h")
 
 
 def test_a_file_of_another_kind_holds_no_notice() -> None:

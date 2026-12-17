@@ -373,9 +373,9 @@ def _found_in(
     A notice takes up the comment of its first copyright line, from the start of that comment or the end of the notice
     before it. The lines up to the start of a licence's text are its copyright lines. Its text ends at a line that ends
     a known licence, or where its block comment does if none does. Mozilla's licence block is a notice from its first
-    line to its last. Another notice may follow, from a copyright line or a title above one. After ICU's notice, that may
-    be a paragraph of copyright lines with no licence of their own, which are under ICU's too. What comes after them,
-    such as a description of the file, is not a notice, unless `anywhere` says to look on. `starts` says by its index
+    line to its last. Another notice may follow, from a copyright line or a title above one. After ICU's notice at the
+    top of a file, that may be one paragraph of copyright lines with no licence of their own, which are under ICU's too.
+    What comes after them, such as a description of the file, is not a notice, unless `anywhere` says to look on. `starts` says by its index
     which line of `lines` starts a notice, if not every copyright line and licence block does.
 
     Raises:
@@ -400,7 +400,7 @@ def _found_in(
         stop = last + 1 if lines[index].enclosed else len(lines)
         text_start = next((at for at in range(index, stop) if _LICENCE_START.match(lines[at].content)), None)
         if text_start is None:
-            if not found or not _TERMS_OF_USE.match(found[-1].notice.text[0]):
+            if len(found) != 1 or not _TERMS_OF_USE.match(found[0].notice.text[0]):
                 raise NoticeError(
                     f"line {lines[index].number + 1}: copyright lines without a licence that follows them"
                 )

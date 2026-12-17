@@ -317,6 +317,14 @@ def test_the_script_says_why_it_cannot_read_a_build(
     assert "upstream: error: Command " in capsys.readouterr().err
 
 
+@pytest.mark.parametrize("version", ["157.0.8103", "157.0.*.39", "main"])
+def test_the_script_takes_only_versions(version: str, capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit):
+        upstream.main([OLD, version])
+
+    assert f"{version!r} is not a Chromium version" in capsys.readouterr().err
+
+
 @needs_git
 def test_the_script_compares_nothing_while_a_port_names_no_upstream(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]

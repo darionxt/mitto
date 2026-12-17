@@ -72,6 +72,10 @@ HOST_NAMES = {export.LINUX.name: "Linux x86_64", export.MAC.name: "macOS arm64",
 # last such directory in a path is the project, so that a project inside another one counts on its own.
 PROJECT_DIRECTORY = re.compile(r"^((?:.+/)?third_party/(?:rust/[^/]+/v[^/]+|[^/]+))(?:/|$)")
 
+# Where Blink lies, which is Chromium's own code though it is under third_party. Directories in it hold the texts of the
+# licences that its files name, which are the files' own and make no project.
+BLINK = "third_party/blink"
+
 # Where the sources of each Rust crate lie. Its README.chromium is in the directory of its target instead.
 RUST_CRATE_SOURCES = "third_party/rust/chromium_crates_io/"
 
@@ -389,14 +393,16 @@ def project_of(src: Path, directory: str) -> str:
     """Returns the project that the code in a directory belongs to, as a directory; Chromium's own is "".
 
     A project's directory holds its README.chromium. One without, such as a project inside another project, is the
-    nearest directory that holds licence files, and one with neither belongs to the project around it. Outside
-    third_party, a directory is Chromium's unless it is in one of the special cases, such as V8's.
+    nearest directory that holds licence files, and one with neither belongs to the project around it. Blink's
+    directories are Chromium's, and so is one outside third_party unless it is in one of the special cases, such as V8's.
     """
     match = PROJECT_DIRECTORY.match(directory)
     if match is None:
         path = PurePosixPath(directory)
         return next((str(name) for name in (path, *path.parents) if str(name) in SPECIAL_CASES), "")
     project = match[1]
+    if project == BLINK:
+        return ""
     if (src / project / README_CHROMIUM).is_file():
         return project
     path = PurePosixPath(directory)
