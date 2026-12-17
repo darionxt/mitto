@@ -170,6 +170,7 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   bool IsLayoutGrid() const { return HasType(kGrid); }
   bool IsLayoutInline() const { return HasType(kInline); }
   bool IsLayoutReplaced() const { return HasType(kReplaced); }
+  bool IsQuote() const { return HasType(kQuote); }
   bool IsLayoutView() const { return HasType(kView); }
   bool IsTable() const { return HasType(kTable); }
   // Whether its element is a button, or an input that looks like one.
@@ -421,6 +422,7 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
     kTableSection = 1 << 17,
     kBody = 1 << 18,
     kSemiReplaced = 1 << 19,
+    kQuote = 1 << 20,
   };
   void AddType(Type type) { types_ |= type; }
   bool HasType(Type type) const { return types_ & type; }

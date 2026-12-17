@@ -78,6 +78,8 @@
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
 // Upstream: third_party/blink/renderer/core/css/resolver/style_resolver.cc
+// Upstream: third_party/blink/renderer/core/css/ordered_scope_tree.h
+// Upstream: third_party/blink/renderer/core/css/style_containment_scope.cc
 // Upstream: third_party/blink/renderer/core/css/style_engine.cc
 // Upstream: third_party/blink/renderer/core/dom/element.cc
 // Upstream: third_party/blink/renderer/core/dom/text.cc
@@ -90,17 +92,21 @@
 
 #include <algorithm>
 #include <utility>
+#include <variant>
 
 #include "base/check.h"
+#include "base/memory/values_equivalent.h"
 #include "base/strings/string_util.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/css/computed_style_base_constants.h"
+#include "mitto/css/css_value_id.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/html_slot_element.h"
 #include "mitto/dom/layout_tree_builder.h"
 #include "mitto/dom/layout_tree_builder_traversal.h"
 #include "mitto/dom/node.h"
+#include "mitto/dom/pseudo_element.h"
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/style_engine.h"
 #include "mitto/dom/text.h"
@@ -112,9 +118,11 @@
 #include "mitto/layout/constraint_space_builder.h"
 #include "mitto/layout/geometry/logical_size.h"
 #include "mitto/layout/layout_object.h"
+#include "mitto/layout/layout_quote.h"
 #include "mitto/layout/layout_view.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
+#include "mitto/style/content_data.h"
 #include "third_party/abseil-cpp/absl/container/flat_hash_set.h"
 
 namespace mitto {
@@ -145,6 +153,7 @@ bool NeedsReattachLayoutTree(const Element& element,
     return false;
   }
   if (!old_style || old_style->Display() != new_style.Display() ||
+      !base::ValuesEquivalent(old_style->Content(), new_style.Content()) ||
       old_style->Overlay() != new_style.Overlay() ||
       old_style->ListStylePosition() != new_style.ListStylePosition() ||
       old_style->HasPseudoElementStyle(kPseudoIdFirstLetter) !=
@@ -191,6 +200,13 @@ bool HidesContent(const ComputedStyle& style) {
          style.Display() != EDisplay::kRubyText;
 }
 
+bool HasQuote(const ContentData* content) {
+  return content &&
+         std::ranges::any_of(content->GetItems(), [](const auto& item) {
+           return std::holds_alternative<CssValueId>(item);
+         });
+}
+
 Text* AsText(Node& node) {
   return node.IsTextNode() ? static_cast<Text*>(&node) : nullptr;
 }
@@ -235,6 +251,7 @@ void BoxTree::Update() {
     view_->SetStyle(StyleForViewport(*style_engine_));
   }
 
+  has_quotes_ = false;
   if (Element* const root = document_->DocumentElement()) {
     root->BoxState().parent = document_;
     const Element* const viewport_defining_element =
@@ -249,6 +266,9 @@ void BoxTree::Update() {
     // element can take other boxes for the texts in it.
     PropagateWritingModeAndDirectionToRoot();
     Rebuild();
+    if (has_quotes_) {
+      UpdateQuotes(*root, /*depth=*/0);
+    }
   }
   body_of_root_ = document_->FirstBodyElement();
   PropagateStyleToViewport();
@@ -280,24 +300,20 @@ void BoxTree::Detach() {
 void BoxTree::DidUpdateStyle(Element& element,
                              const ComputedStyle& style,
                              std::vector<Node*>& children) {
-  // Element::RecalcOwnStyle().
-  const scoped_refptr<const ComputedStyle> old_style(element.BoxStyle());
-  const bool reattach =
-      element.BoxState().needs_reattach ||
-      NeedsReattachLayoutTree(element, old_style.get(), style);
-  element.SetBoxStyle(base::WrapRefCounted(&style));
-
+  const bool reattach = UpdateOwnStyle(element, style);
+  const bool hides_content = HidesContent(style);
   EraseHiddenContent(element, style, children);
-  if (reattach) {
-    SetNeedsReattachLayoutTree(element);
-  } else if (LayoutObject* const box = element.GetLayoutObject()) {
-    UpdateStyleOfBox(element, *old_style, style);
-    if (box->WhitespaceChildrenMayChange()) {
-      if (children.empty()) {
-        box->SetWhitespaceChildrenMayChange(false);
-      } else {
-        MarkAncestorsWithChildNeedsReattachLayoutTree(element);
-      }
+  for (const PseudoId pseudo_id : kElementChildPseudoOrder) {
+    if (pseudo_id != kPseudoIdNone) {
+      UpdatePseudoElement(element, style, pseudo_id, !hides_content, reattach);
+    }
+  }
+  if (LayoutObject* const box = element.GetLayoutObject();
+      box && !reattach && box->WhitespaceChildrenMayChange()) {
+    if (children.empty() && !traversal::FirstChild(element)) {
+      box->SetWhitespaceChildrenMayChange(false);
+    } else {
+      MarkAncestorsWithChildNeedsReattachLayoutTree(element);
     }
   }
 
@@ -320,6 +336,52 @@ void BoxTree::DidUpdateStyle(Element& element,
       }
     }
   }
+}
+
+bool BoxTree::UpdateOwnStyle(Element& element, const ComputedStyle& style) {
+  // Element::RecalcOwnStyle().
+  const scoped_refptr<const ComputedStyle> old_style(element.BoxStyle());
+  const bool reattach =
+      element.BoxState().needs_reattach ||
+      NeedsReattachLayoutTree(element, old_style.get(), style);
+  element.SetBoxStyle(base::WrapRefCounted(&style));
+  if (reattach) {
+    SetNeedsReattachLayoutTree(element);
+  } else if (element.GetLayoutObject()) {
+    UpdateStyleOfBox(element, *old_style, style);
+  }
+  return reattach;
+}
+
+void BoxTree::UpdatePseudoElement(Element& element,
+                                  const ComputedStyle& style,
+                                  PseudoId pseudo_id,
+                                  bool is_shown,
+                                  bool reattach) {
+  PseudoElement* pseudo_element = element.GetPseudoElement(pseudo_id);
+  // Null or marked so without a rule, a box or `content`.
+  const ComputedStyle* const pseudo_style =
+      is_shown && style.HasPseudoElementStyle(pseudo_id)
+          ? style_engine_->EnsurePseudoElementStyle(element, pseudo_id,
+                                                    /*argument=*/{})
+          : nullptr;
+  if (!pseudo_style || pseudo_style->IsEnsuredInDisplayNone()) {
+    if (pseudo_element) {
+      DetachLayoutTree(*pseudo_element);
+      element.SetPseudoElement(pseudo_id, nullptr);
+    }
+    return;
+  }
+  if (!pseudo_element) {
+    pseudo_element =
+        bindings::MakeGarbageCollected<PseudoElement>(element, pseudo_id);
+    element.SetPseudoElement(pseudo_id, pseudo_element);
+  }
+  has_quotes_ = has_quotes_ || HasQuote(pseudo_style->Content());
+  if (reattach) {
+    pseudo_element->BoxState().needs_reattach = true;
+  }
+  UpdateOwnStyle(*pseudo_element, *pseudo_style);
 }
 
 void BoxTree::DidLoseStyle(Element& element) {
@@ -453,6 +515,8 @@ void BoxTree::UpdateStyleOfBox(Element& element,
       return;
     }
     layout_style = LayoutStyleForRoot(style);
+  } else if (element.GetPseudoId() != kPseudoIdNone) {
+    layout_style = static_cast<PseudoElement&>(element).LayoutStyle(style);
   } else {
     layout_style = base::WrapRefCounted(&style);
   }
@@ -601,6 +665,29 @@ void BoxTree::Rebuild() {
   if (NeedsRebuildLayoutTree(root, whitespace_attacher)) {
     RebuildLayoutTree(root, whitespace_attacher);
   }
+}
+
+int BoxTree::UpdateQuotes(Element& element, int depth) {
+  int next_depth = depth;
+  if (element.GetPseudoId() != kPseudoIdNone) {
+    const LayoutObject* const box = element.GetLayoutObject();
+    for (LayoutObject* child = box ? box->SlowFirstChild() : nullptr; child;
+         child = child->NextSibling()) {
+      if (auto* const quote = DynamicTo<LayoutQuote>(child)) {
+        quote->SetDepth(next_depth);
+        next_depth = quote->GetNextDepth();
+      }
+    }
+    return next_depth;
+  }
+  for (Node* const child : traversal::Children(element)) {
+    if (child->IsElementNode()) {
+      next_depth = UpdateQuotes(static_cast<Element&>(*child), next_depth);
+    }
+  }
+  // `contain: style` keeps what its content counts to itself.
+  return element.BoxStyle() && element.BoxStyle()->ContainsStyle() ? depth
+                                                                   : next_depth;
 }
 
 }  // namespace mitto

@@ -119,6 +119,9 @@ class BoxedDocument {
   void SetStyle(std::u16string_view id, std::u16string_view style) const {
     ById(id).SetAttributeWithoutValidation(u"style", std::u16string(style));
   }
+  void SetClass(std::u16string_view id, std::u16string_view names) const {
+    ById(id).SetAttributeWithoutValidation(u"class", std::u16string(names));
+  }
   void Remove(std::u16string_view id) const {
     Element& element = ById(id);
     bindings::ExceptionState exception_state(v8::Isolate::GetCurrent());
@@ -381,6 +384,146 @@ TEST(BoxTreeTest, ShadowTreeInDisplayNone) {
   EXPECT_FALSE(document.ById(u"i").GetLayoutObject());
   document.ById(u"host", u"p").RemoveAttribute(u"style");
   EXPECT_EQ(document.Boxes(), "div#host(p#p(i#i('1')))");
+}
+
+// Pseudo-elements.
+
+TEST(BoxTreeTest, GeneratedText) {
+  const BoxedDocument document(
+      u"<style>.a::before { content: 'x' 'y' } .a::after { content: 'z' }"
+      u".b::before { content: none } .c::before { display: none }</style>"
+      u"<body><p id=p>1</p>");
+  EXPECT_EQ(document.Boxes(), "p#p('1')");
+  document.SetClass(u"p", u"a");
+  EXPECT_EQ(document.Boxes(), "p#p(::before('x' 'y') '1' ::after('z'))");
+  document.SetClass(u"p", u"a b");
+  EXPECT_EQ(document.Boxes(), "p#p('1' ::after('z'))");
+  document.SetClass(u"p", u"a c");
+  EXPECT_EQ(document.Boxes(), "p#p('1' ::after('z'))");
+  document.SetClass(u"p", u"");
+  EXPECT_EQ(document.Boxes(), "p#p('1')");
+  EXPECT_FALSE(document.ById(u"p").GetPseudoElement(kPseudoIdAfter));
+}
+
+TEST(BoxTreeTest, GeneratedTextChanges) {
+  const BoxedDocument document(
+      u"<style>p::before { content: 'a' } .b::before { content: 'b' }</style>"
+      u"<body><p id=p>1</p>");
+  EXPECT_EQ(document.Boxes(), "p#p(::before('a') '1')");
+  const LayoutObject* const box = document.ById(u"p").GetLayoutObject();
+  document.SetClass(u"p", u"b");
+  document.Update();
+  EXPECT_EQ(document.ById(u"p").GetLayoutObject(), box);
+  EXPECT_EQ(document.Boxes(), "p#p(::before('b') '1')");
+}
+
+TEST(BoxTreeTest, GeneratedBoxesAmongBlocks) {
+  const BoxedDocument document(
+      u"<style>div::before { content: 'x' } .b::before { display: block }"
+      u".f::before { float: left }</style><body><div id=a><p>1</p></div>");
+  EXPECT_EQ(document.Boxes(), "div#a(*(::before('x')) p('1'))");
+  document.SetClass(u"a", u"b");
+  EXPECT_EQ(document.Boxes(), "div#a(::before('x') p('1'))");
+  document.SetClass(u"a", u"b f");
+  EXPECT_EQ(document.Boxes(), "div#a(::before('x') p('1'))");
+  document.SetClass(u"a", u"");
+  EXPECT_EQ(document.Boxes(), "div#a(*(::before('x')) p('1'))");
+}
+
+TEST(BoxTreeTest, GeneratedBoxesOfDisplayContents) {
+  // It has an inline box, whose text goes by the style of the pseudo-element.
+  const BoxedDocument document(
+      u"<style>b::before, b::after { content: 'x'; display: contents }</style>"
+      u"<body><b id=a>1</b>");
+  EXPECT_EQ(document.Boxes(), "b#a(::before('x') '1' ::after('x'))");
+  document.SetStyle(u"a", u"display: contents");
+  EXPECT_EQ(document.Boxes(), "::before('x') *('1') ::after('x')");
+}
+
+TEST(BoxTreeTest, WhitespaceBesideGeneratedBoxes) {
+  const BoxedDocument document(
+      u"<style>.a::before { content: 'x' }</style><body><p id=p> <i></i></p>");
+  EXPECT_EQ(document.Boxes(), "p#p(i)");
+  document.SetClass(u"p", u"a");
+  EXPECT_EQ(document.Boxes(), "p#p(::before('x') ' ' i)");
+  document.SetClass(u"p", u"");
+  EXPECT_EQ(document.Boxes(), "p#p(i)");
+}
+
+TEST(BoxTreeTest, GeneratedBoxesOfShadowHost) {
+  const BoxedDocument document(
+      u"<style>#host::before, i::after { content: 'x' }</style>"
+      u"<body><div id=host><template shadowrootmode=open>"
+      u"<p id=p><slot></slot></p></template><i>1</i></div>");
+  EXPECT_EQ(document.Boxes(),
+            "div#host(*(::before('x')) p#p(i('1' ::after('x'))))");
+  document.Remove(u"host");
+  EXPECT_EQ(document.Boxes(), "");
+}
+
+TEST(BoxTreeTest, ControlsWithoutGeneratedBoxes) {
+  const BoxedDocument document(
+      u"<style>textarea::before, input::before { content: 'x' }</style>"
+      u"<body><textarea></textarea><input type=button><input>"
+      u"<input type=checkbox>");
+  EXPECT_EQ(document.Boxes(), "textarea input input input(::before('x'))");
+}
+
+TEST(BoxTreeTest, ImageInPlaceOfElement) {
+  const BoxedDocument document(
+      u"<style>.a, .a::before { content: url('data:,x') }</style>"
+      u"<body><p id=p>1</p>");
+  document.SetClass(u"p", u"a");
+  EXPECT_EQ(document.Boxes(), "p#p");
+  EXPECT_TRUE(document.ById(u"p").GetLayoutObject()->IsLayoutReplaced());
+  document.SetClass(u"p", u"");
+  EXPECT_EQ(document.Boxes(), "p#p('1')");
+}
+
+TEST(BoxTreeTest, Quotes) {
+  const BoxedDocument document(
+      u"<body><q id=a>1<q id=b>2<q id=c>3</q></q></q>");
+  EXPECT_EQ(document.Boxes(),
+            "q#a(::before(*('\u201c')) '1' q#b(::before(*('\u2018')) '2' "
+            "q#c(::before(*('\u2018')) '3' ::after(*('\u2019'))) "
+            "::after(*('\u2019'))) ::after(*('\u201d')))");
+  document.SetStyle(u"a", u"display: none");
+  document.SetStyle(u"a", u"display: contents");
+  document.Remove(u"c");
+  document.Move(u"b", u"a");
+  EXPECT_EQ(document.Boxes(),
+            "::before(*('\u201c')) '1' q#b(::before(*('\u2018')) '2' "
+            "::after(*('\u2019'))) ::after(*('\u201d'))");
+  document.SetStyle(u"b", u"quotes: '<' '>' '(' ')'");
+  EXPECT_EQ(document.Boxes(),
+            "::before(*('\u201c')) '1' q#b(::before(*('(')) '2' "
+            "::after(*(')'))) ::after(*('\u201d'))");
+}
+
+TEST(BoxTreeTest, QuotesOfLanguage) {
+  const BoxedDocument document(
+      u"<body><p lang=de-x-a><q>1<q>2</q></q><p lang=fr><q>3</q>"
+      u"<p lang=xx><q>4</q>");
+  EXPECT_EQ(document.Boxes(),
+            "p(q(::before(*('\u201e')) '1' q(::before(*('\u201a')) '2' "
+            "::after(*('\u2018'))) ::after(*('\u201c')))) "
+            "p(q(::before(*('\u00ab')) '3' ::after(*('\u00bb')))) "
+            "p(q(::before(*('\u201c')) '4' ::after(*('\u201d'))))");
+}
+
+TEST(BoxTreeTest, QuotesInStyleContainment) {
+  const BoxedDocument document(
+      u"<style>p::before { content: open-quote }"
+      u"p::after { content: no-close-quote close-quote }</style>"
+      u"<body><p id=a></p><p id=b></p>"
+      u"<style>#a::after { content: none }</style>");
+  EXPECT_EQ(document.Boxes(),
+            "p#a(::before(*('\u201c'))) "
+            "p#b(::before(*('\u2018')) ::after(*('') *('\u201d')))");
+  document.SetStyle(u"a", u"contain: style");
+  EXPECT_EQ(document.Boxes(),
+            "p#a(::before(*('\u201c'))) "
+            "p#b(::before(*('\u201c')) ::after(*('') *('')))");
 }
 
 // Content that is not laid out.

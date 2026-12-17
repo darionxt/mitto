@@ -130,6 +130,7 @@
 #include "mitto/layout/layout_object_factory.h"
 
 #include <string_view>
+#include <variant>
 
 #include "base/containers/fixed_flat_map.h"
 #include "base/notreached.h"
@@ -157,6 +158,8 @@
 #include "mitto/layout/table/layout_table_row.h"
 #include "mitto/layout/table/layout_table_section.h"
 #include "mitto/style/computed_style.h"
+#include "mitto/style/computed_style_constants.h"
+#include "mitto/style/content_data.h"
 
 namespace mitto {
 
@@ -217,7 +220,19 @@ bool CanExecuteScripts(const Element& element) {
 
 // LayoutObject::CreateObject(). Where a later part of layout has the box of a
 // display type, this gives the nearest one that is here.
+// ShouldUseContentDataForElement(): whether `content` makes an image of the
+// element.
+bool IsReplacedByContent(const Element& element, const ComputedStyle& style) {
+  const ContentData* const content = style.Content();
+  return content && element.GetPseudoId() == kPseudoIdNone &&
+         content->GetItems().size() == 1 &&
+         std::holds_alternative<ContentData::Image>(content->GetItems()[0]);
+}
+
 LayoutObject* CreateForDisplay(Element& element, const ComputedStyle& style) {
+  if (!HasNoBox(style) && IsReplacedByContent(element, style)) {
+    return MakeGarbageCollected<LayoutReplaced>(&element);
+  }
   switch (style.Display()) {
     case EDisplay::kNone:
     case EDisplay::kContents:

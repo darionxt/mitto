@@ -45,6 +45,8 @@ mitto_layout_sources = [
   "//mitto/layout/layout_object_child_list.h",
   "//mitto/layout/layout_object_factory.cc",
   "//mitto/layout/layout_object_factory.h",
+  "//mitto/layout/layout_quote.cc",
+  "//mitto/layout/layout_quote.h",
   "//mitto/layout/layout_replaced.cc",
   "//mitto/layout/layout_replaced.h",
   "//mitto/layout/layout_result.cc",

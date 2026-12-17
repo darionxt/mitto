@@ -95,6 +95,7 @@
 #include "mitto/dom/html_slot_element.h"
 #include "mitto/dom/layout_tree_builder_traversal.h"
 #include "mitto/dom/node.h"
+#include "mitto/dom/pseudo_element.h"
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/text.h"
 #include "mitto/dom/whitespace_attacher.h"
@@ -175,6 +176,12 @@ bool TextLayoutObjectIsNeeded(const Text& text,
          !context.previous_in_flow->IsBR();
 }
 
+PseudoElement* AsPseudoElement(Element& element) {
+  return element.GetPseudoId() == kPseudoIdNone
+             ? nullptr
+             : static_cast<PseudoElement*>(&element);
+}
+
 // LayoutTreeBuilder::NextLayoutObject().
 LayoutObject* NextLayoutObject(const Node& node, AttachContext& context) {
   if (!context.next_sibling_valid) {
@@ -190,7 +197,8 @@ void CreateLayoutObjectFor(Element& element,
                            AttachContext& context) {
   DCHECK(!element.GetLayoutObject());
   LayoutObject& parent = *context.parent;
-  if (!parent.CanHaveChildren()) {
+  if (!parent.CanHaveChildren() || (element.GetPseudoId() != kPseudoIdNone &&
+                                    !CanHaveGeneratedChildren(parent))) {
     return;
   }
   LayoutObject* const new_layout_object = CreateLayoutObject(element, style);
@@ -286,9 +294,12 @@ void AttachElement(Element& element, AttachContext& context) {
   if (!style) {
     return;
   }
+  PseudoElement* const pseudo_element = AsPseudoElement(element);
   AttachContext children_context(context);
   if (context.parent) {
-    CreateLayoutObjectFor(element, *style, context);
+    CreateLayoutObjectFor(
+        element, pseudo_element ? *pseudo_element->LayoutStyle(*style) : *style,
+        context);
     if (LayoutObject* const layout_object = element.GetLayoutObject()) {
       children_context.previous_in_flow = nullptr;
       children_context.parent = layout_object;
@@ -313,6 +324,9 @@ void AttachElement(Element& element, AttachContext& context) {
   if (LayoutObject* const layout_object = element.GetLayoutObject()) {
     if (layout_object->AffectsWhitespaceSiblings()) {
       context.previous_in_flow = layout_object;
+    }
+    if (pseudo_element) {
+      pseudo_element->AttachContent();
     }
   } else {
     context.previous_in_flow = children_context.previous_in_flow;
@@ -359,6 +373,7 @@ void Detach(Node& node, LayoutObject*& parent) {
     if (element.HasHTMLTagName(u"slot")) {
       static_cast<HTMLSlotElement&>(element).BoxChildren().clear();
     }
+    element.ClearPseudoElements();
     element.SetBoxStyle(nullptr);
     element.DidDetachBoxes();
   }
