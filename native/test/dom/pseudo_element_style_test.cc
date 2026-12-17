@@ -453,6 +453,41 @@ TEST(PseudoElementStyleTest, None) {
       kPseudoIdBefore, {}));
 }
 
+TEST(PseudoElementStyleTest, ScrollMarkers) {
+  struct MarkerCase {
+    const char16_t* rules;
+    bool of_scroller;
+    bool of_child;
+  };
+  static constexpr auto kCases = std::to_array<MarkerCase>({
+      {u"#s { scroll-marker-group: after }", false, false},
+      {u"#s { scroll-marker-group: after; overflow: auto }", true, true},
+      {u"#s { scroll-marker-group: before; overflow: hidden }", true, true},
+      {u"#s { scroll-marker-group: after; overflow: clip }", false, false},
+      // Those of the scroller itself are not generated.
+      {u"#s { scroll-marker-group: after; overflow: auto; display: none }",
+       false, true},
+      {u"#s { scroll-marker-group: after; overflow: auto; display: contents }",
+       false, true},
+      {u"#e { scroll-marker-group: after; overflow: auto }", false, true},
+      {u"html { scroll-marker-group: after }", true, true},
+      {u"body { scroll-marker-group: after }", false, false},
+  });
+  for (const MarkerCase& marker_case : kCases) {
+    SCOPED_TRACE(base::UTF16ToUTF8(marker_case.rules));
+    const StyledDocument document(
+        base::StrCat({u"<style>*::scroll-marker { content: 'a' } ",
+                      marker_case.rules, u"</style><div id=s><p id=e>"}));
+    StyleEngine& engine = document.Engine();
+    EXPECT_EQ(!!engine.EnsurePseudoElementStyle(document.ById(u"s"),
+                                                kPseudoIdScrollMarker, {}),
+              marker_case.of_scroller);
+    EXPECT_EQ(!!engine.EnsurePseudoElementStyle(document.ById(u"e"),
+                                                kPseudoIdScrollMarker, {}),
+              marker_case.of_child);
+  }
+}
+
 TEST(PseudoElementStyleTest, FollowsChanges) {
   const StyledDocument document(
       PageOf(u"<style>p::before, div::selection { color: red }"

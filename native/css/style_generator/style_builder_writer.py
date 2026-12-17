@@ -18,7 +18,17 @@ from style_generator.cpp import Lines, frame_header, frame_source, property_id
 from style_generator.errors import UnhandledError
 from style_generator.model import StyleModel
 
-__all__ = ["FONT_MEMBERS", "NOT_APPLIED", "OUTPUTS", "PARTS", "counter_list", "is_applied", "write"]
+__all__ = [
+    "ANIMATION_DATA",
+    "FONT_MEMBERS",
+    "NOT_APPLIED",
+    "OUTPUTS",
+    "PARTS",
+    "animation_part",
+    "counter_list",
+    "is_applied",
+    "write",
+]
 
 OUTPUTS: tuple[str, ...] = ("style_builder_functions.h", "style_builder_table.cc")
 
@@ -26,9 +36,6 @@ OUTPUTS: tuple[str, ...] = ("style_builder_functions.h", "style_builder_table.cc
 # the converter, or the functions that style_builder_functions.h then declares, and remove it here. One whose value has
 # no type in native/style at all is not here: computed_style_writer's WITHOUT_PORT says so.
 NOT_APPLIED: frozenset[str] = frozenset()
-
-# Blink's templates for values that native/style has no type of.
-_TEMPLATES_WITHOUT_PORT = frozenset({"animation", "transition"})
 
 # The getter of what each template sets one part of, its class, the enum of its parts and the template's argument that
 # names the part.
@@ -38,6 +45,9 @@ PARTS: Mapping[str, tuple[str, str, str, str]] = {
     "mask_box": ("MaskBoxImage", "NinePieceImage", "NinePieceImage::Part", "modifier_type"),
     "mask_layer": ("MaskLayers", "FillLayers", "FillLayer::Property", "fill_type"),
 }
+
+# The getter of the lists that each template sets one of.
+ANIMATION_DATA: Mapping[str, str] = {"animation": "Animations", "transition": "Transitions"}
 
 # The member of StyleFontDescription that each property of the font sets, with the converter of its keywords where
 # Blink has none but for the enum.
@@ -140,6 +150,29 @@ def _part_application(property_: Any) -> _Application:
     )
 
 
+def animation_part(property_: Any) -> str:
+    """The enumerator of the list that a property of animations or transitions sets."""
+    attribute = property_.style_builder_template_args["attribute"]
+    # Their durations have another initial value.
+    if property_.style_builder_template == "transition" and attribute == "Duration":
+        attribute = "TransitionDuration"
+    return f"StyleAnimationData::Part::k{attribute}"
+
+
+def _animation_application(property_: Any) -> _Application:
+    getter = ANIMATION_DATA[property_.style_builder_template]
+    part = animation_part(property_)
+
+    def change(value: str) -> Lines:
+        return [f"builder.Set{getter}(StyleAnimationData::With(builder.{getter}(), {part}, {value}));"]
+
+    return _Application(
+        initial=change("nullptr"),
+        inherit=change(f"base::WrapRefCounted(StyleAnimationData::ValueOf(parent.{getter}(), {part}))"),
+        value=change(f"style_builder_converter::ConvertAnimationPart(state, {part}, value)"),
+    )
+
+
 def counter_list(property_: Any) -> str:
     """The style's field that a property of counters sets."""
     return f"Counter{property_.style_builder_template_args['action']}List"
@@ -148,6 +181,8 @@ def counter_list(property_: Any) -> str:
 def _application(name: str, property_: Any) -> _Application:
     if property_.style_builder_template in PARTS:
         return _part_application(property_)
+    if property_.style_builder_template in ANIMATION_DATA:
+        return _animation_application(property_)
     method = property_.name_for_methods
     setter = property_.setter
     inherited = f"builder.{setter}(parent.{property_.getter}());"
@@ -191,7 +226,7 @@ def is_applied(property_: Any) -> bool:
     template = property_.style_builder_template
     if not property_.style_builder_declare or property_.surrogate_for or property_.visited_property_for:
         return False
-    if template == "empty" or template in _TEMPLATES_WITHOUT_PORT or name in NOT_APPLIED:
+    if template == "empty" or name in NOT_APPLIED:
         return False
     if name in LEFT_OUT and name not in _BY_FONT_BUILDER:
         return False
@@ -273,12 +308,15 @@ def write(model: StyleModel) -> dict[str, str]:
     source = frame_source(
         "mitto/style/style_builder_table.h",
         (
+            '"base/memory/ref_counted.h"',
             '"mitto/css/css_identifier_value.h"',
             '"mitto/css/style_builder_functions.h"',
             '"mitto/style/computed_style.h"',
             '"mitto/style/fill_layers.h"',
             '"mitto/style/nine_piece_image.h"',
+            '"mitto/style/style_animation_data.h"',
             '"mitto/style/style_builder_converter.h"',
+            '"mitto/style/style_builder_layout_converter.h"',
             '"mitto/style/style_builder_paint_converter.h"',
             '"mitto/style/style_font.h"',
             '"mitto/style/style_resolver_state.h"',

@@ -172,10 +172,6 @@ scoped_refptr<const CssValue> CSSComputedStyleDeclaration::GetPropertyCssValue(
   const PseudoId pseudo_id = PseudoIdOfSelector(pseudo_element_.type);
   const ComputedStyle* const style = Style();
   if (!style) {
-    if (pseudo_id == kPseudoIdScrollMarker && element_->GetComputedStyle()) {
-      // In Chrome, a scroller with scroll-marker-group may have one.
-      report_known_gap();
-    }
     return nullptr;
   }
   if (name.IsCustomProperty()) {

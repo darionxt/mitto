@@ -57,6 +57,10 @@ OTHER_ENUMS: Mapping[str, str] = {
         "none auto checkbox radio button listbox -internal-media-control menulist menulist-button meter progress-bar "
         "slider-vertical searchfield textfield textarea base-select base"
     ),
+    "ContentDistributionType": "space-between space-around space-evenly stretch",
+    "ContentPosition": (
+        "normal baseline last-baseline center start end flow-start flow-end flex-start flex-end left right"
+    ),
     "EContinue": "normal collapse -webkit-legacy",
     "EDisplay": (
         "none inline block flow-root list-item inline-block table inline-table table-row-group table-header-group "
@@ -66,10 +70,19 @@ OTHER_ENUMS: Mapping[str, str] = {
     ),
     "EMarginTrim": "none block block-start block-end",
     "EVerticalAlign": "top bottom middle baseline text-bottom text-top sub super -webkit-baseline-middle",
+    "FlexWrapMode": "nowrap wrap wrap-reverse",
+    "ItemPosition": (
+        "legacy auto normal stretch baseline last-baseline anchor-center center start end flow-start flow-end "
+        "self-start self-end flex-start flex-end left right"
+    ),
     "LineCap": "butt round square",
     "LineJoin": "miter round bevel",
+    "OverflowAlignment": "unsafe safe",
     "PageOrientation": "upright rotate-left rotate-right",
     "ScrollBehavior": "auto smooth",
+    "SnapAlignment": "none start end center",
+    "SnapAxis": "both x y block inline",
+    "SnapStrictness": "proximity mandatory",
     "StyleFontDescription::Smoothing": "auto none antialiased subpixel-antialiased",
     "StyleFontDescription::TextRendering": "auto optimizespeed optimizelegibility geometricprecision",
     "StyleFontDescription::TextSpacingTrim": "normal trim-start space-all space-first",
@@ -79,6 +92,8 @@ OTHER_ENUMS: Mapping[str, str] = {
     "TextIndentFlags": "each-line hanging",
     "TextJustify": "none auto inter-word inter-character",
     "TextUnderlinePosition": "auto from-font under left right",
+    "TimelineAxis": "block inline x y",
+    "TryTactic": "flip-block flip-inline flip-start flip-x flip-y",
     "WhiteSpaceCollapse": "collapse preserve preserve-breaks break-spaces",
     "WindRule": "nonzero evenodd",
 }

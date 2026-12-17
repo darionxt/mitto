@@ -15562,6 +15562,8 @@ Files:
   native/style/style_builder.h
   native/style/style_color.cc
   native/style/style_color.h
+  native/style/style_grid_types.cc
+  native/style/style_grid_types.h
   native/test/css/color_test.cc
   native/test/css/css_math_expression_test.cc
   native/test/style/css_length_conversion_test.cc
@@ -17805,6 +17807,8 @@ Files:
   native/style/shadow_list.cc
   native/style/shadow_list.h
   native/style/style_builder_functions.cc
+  native/style/style_builder_layout_converter.cc
+  native/style/style_builder_layout_converter.h
   native/style/style_builder_paint_converter.cc
   native/style/style_builder_paint_converter.h
   native/style/style_builder_paint_functions.cc
@@ -18309,8 +18313,12 @@ Files:
   native/style/color_resolution.h
   native/style/registered_value.cc
   native/style/registered_value.h
+  native/style/style_anchor_types.cc
+  native/style/style_anchor_types.h
   native/style/style_builder_converter.cc
   native/style/style_builder_converter.h
+  native/style/style_builder_layout_converter.cc
+  native/style/style_builder_layout_converter.h
   native/style/style_builder_paint_converter.cc
   native/style/style_builder_paint_converter.h
 
@@ -21481,6 +21489,8 @@ Files of mitto:
   native/style/shadow_list.cc
   native/style/shadow_list.h
   native/style/style_builder_functions.cc
+  native/style/style_builder_layout_converter.cc
+  native/style/style_builder_layout_converter.h
   native/style/style_builder_paint_converter.cc
   native/style/style_builder_paint_converter.h
   native/style/style_builder_paint_functions.cc

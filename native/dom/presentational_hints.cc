@@ -294,11 +294,7 @@ class Hints {
     return element_.FindAttribute(name);
   }
 
-  // Nothing for a property that the Runtime does not parse yet.
   void Add(CssPropertyId property, scoped_refptr<const CssValue> value) {
-    if (IsPropertyUnparsed(property)) {
-      return;
-    }
     Declarations().SetLonghandProperty(
         CssPropertyValue(CssPropertyName(property), std::move(value)));
   }

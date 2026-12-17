@@ -137,6 +137,52 @@ void ComputedStyleBuilder::SetHasAutoColumnHeight() {
   ResetColumnHeight();
 }
 
+void ComputedStyleBuilder::SetAnimations(
+    scoped_refptr<const StyleAnimationData> animations) {
+  SetAnimationsInternal(std::move(animations));
+}
+
+void ComputedStyleBuilder::SetTransitions(
+    scoped_refptr<const StyleAnimationData> transitions) {
+  SetTransitionsInternal(std::move(transitions));
+}
+
+void ComputedStyleBuilder::SetColumnRuleColor(GapDataList<StyleColor> colors) {
+  SetMaybeHasGapDecorations();
+  SetColumnRuleColorInternal(std::move(colors));
+}
+
+void ComputedStyleBuilder::SetColumnRuleStyle(
+    GapDataList<EBorderStyle> styles) {
+  SetMaybeHasGapDecorations();
+  SetColumnRuleStyleInternal(std::move(styles));
+}
+
+void ComputedStyleBuilder::SetColumnRuleWidth(GapDataList<int> widths) {
+  SetMaybeHasGapDecorations();
+  SetColumnRuleWidthInternal(std::move(widths));
+}
+
+void ComputedStyleBuilder::SetRowRuleColor(GapDataList<StyleColor> colors) {
+  SetMaybeHasGapDecorations();
+  SetRowRuleColorInternal(std::move(colors));
+}
+
+void ComputedStyleBuilder::SetRowRuleStyle(GapDataList<EBorderStyle> styles) {
+  SetMaybeHasGapDecorations();
+  SetRowRuleStyleInternal(std::move(styles));
+}
+
+void ComputedStyleBuilder::SetRowRuleWidth(GapDataList<int> widths) {
+  SetMaybeHasGapDecorations();
+  SetRowRuleWidthInternal(std::move(widths));
+}
+
+void ComputedStyleBuilder::SetInitialGapRuleWidth(int width) {
+  SetColumnRuleWidthInternal(GapDataList<int>(width));
+  SetRowRuleWidthInternal(GapDataList<int>(width));
+}
+
 void ComputedStyleBuilder::SetMarginTop(Length margin) {
   if (!margin.IsZero() || margin.IsAuto()) {
     SetMayHaveMargin();

@@ -114,8 +114,8 @@ def test_a_value_that_is_not_chromes_is_a_known_gap(
         ("<input placeholder=a>", "::placeholder", True),
         ("<input placeholder=a style='display: none'>", "::placeholder", False),
         ("<input type=file>", "::file-selector-button", True),
-        # There is none in Chrome either, which the Runtime cannot tell yet.
-        ("<p></p>", "::scroll-marker", True),
+        # There is none without a group of them.
+        ("<p></p>", "::scroll-marker", False),
     ],
 )
 def test_what_chrome_reads_off_a_pseudo_elements_box_is_a_known_gap(

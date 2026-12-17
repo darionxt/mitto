@@ -115,6 +115,9 @@ class CssGridIntegerRepeatValue final : public CssValueList {
                             size_t extra_clamp,
                             Values values);
 
+  // How often it repeats, before ClampRepetitions().
+  const CssPrimitiveValue& Repetitions() const { return *repetitions_; }
+  size_t ClampRepetitions(double repetitions) const;
   // Nullopt for a math function that depends on the element.
   std::optional<size_t> GetRepetitionsIfKnown() const;
 

@@ -480,6 +480,10 @@ void AdjustForSvgElement(const Element& element,
     builder.SetHasAutoColumnWidth();
     builder.SetHasAutoColumnHeight();
     builder.SetHasAutoColumnCount();
+    builder.SetColumnRuleColor(
+        GapDataList<StyleColor>(StyleColor::CurrentColor()));
+    builder.SetColumnRuleStyle(GapDataList<EBorderStyle>(EBorderStyle::kNone));
+    builder.SetColumnRuleWidth(GapDataList<int>(3));
     builder.ResetColumnFill();
     builder.ResetColumnWrap();
     builder.ResetColumnSpan();
@@ -762,6 +766,12 @@ void AdjustComputedStyle(const Element& element,
 
   if (builder.GetPosition() == EPosition::kSticky) {
     builder.SetSubtreeIsSticky(true);
+  }
+
+  // `legacy` alone takes the `legacy center` and its like of the parent.
+  if (state.parent_style().JustifyItems().IsLegacy() &&
+      builder.JustifyItems().GetComputedPosition() == ItemPosition::kLegacy) {
+    builder.SetJustifyItems(state.parent_style().JustifyItems());
   }
 
   if (part && part->id == kPseudoIdPlaceholder &&

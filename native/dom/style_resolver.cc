@@ -661,7 +661,7 @@ bool IsOptionOfBaseSelect(const Element& element, const ComputedStyle& style) {
 
 // Element::CanGeneratePseudoElement() and PseudoElementLayoutObjectIsNeeded():
 // whether `element`, whose own style is `style`, has the pseudo-element. Layout
-// says it of those of scrolling.
+// says it of the other ones of scrolling.
 bool HasPseudoElement(const Element& element,
                       const ComputedStyle& style,
                       PseudoId pseudo_id,
@@ -682,6 +682,9 @@ bool HasPseudoElement(const Element& element,
     case kPseudoIdCheckMark:
       return style.HasPseudoElementStyle(pseudo_id) && content &&
              !content->IsNone() && IsOptionOfBaseSelect(element, style);
+    case kPseudoIdScrollMarker:
+      return style.HasPseudoElementStyle(pseudo_id) && content &&
+             !content->IsNone() && style.Display() != EDisplay::kContents;
     case kPseudoIdMarker:
       return style.IsDisplayListItem() && !(content && content->IsNone());
     case kPseudoIdBackdrop:
