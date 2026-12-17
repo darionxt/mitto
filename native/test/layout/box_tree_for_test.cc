@@ -30,7 +30,7 @@
 #include "mitto/layout/length_utils.h"
 #include "mitto/style/computed_style_constants.h"
 #include "mitto/style/length.h"
-#include "mitto/style/style_alignment_data.h"
+#include "mitto/style/style_alignment_types.h"
 #include "mitto/test/layout/geometry_for_test.h"
 #include "third_party/icu/source/common/unicode/udata.h"
 #include "third_party/icu/source/common/unicode/utypes.h"

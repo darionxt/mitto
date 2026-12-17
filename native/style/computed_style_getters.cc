@@ -53,7 +53,7 @@ StyleSelfAlignmentData ResolvedSelfAlignment(
     case ItemPosition::kAuto:
       return normal;
     case ItemPosition::kAnchorCenter:
-      return {ItemPosition::kCenter, value.Overflow(), value.PositionType()};
+      return {ItemPosition::kCenter, value.Overflow(), value.IsLegacy()};
     default:
       return value;
   }

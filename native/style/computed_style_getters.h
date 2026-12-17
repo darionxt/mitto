@@ -43,7 +43,7 @@
 #include "mitto/fonts/font_baseline.h"
 #include "mitto/geometry/layout_unit.h"
 #include "mitto/style/font_size_style.h"
-#include "mitto/style/style_alignment_data.h"
+#include "mitto/style/style_alignment_types.h"
 #include "mitto/style/style_box_types.h"
 #include "mitto/style/writing_direction_mode.h"
 #include "mitto/style/writing_mode_utils.h"
@@ -273,7 +273,6 @@ class ComputedStyleGetters : public ComputedStyleBase {
   // The images that come before Cursor(), or null.
   const CursorList* Cursors() const { return CursorDataInternal(); }
   const ShapeValue* ShapeOutside() const { return ShapeOutsideInternal(); }
-  bool HasPerspective() const { return Perspective() >= 0; }
 
   // Text.
   bool IsHorizontalWritingMode() const {
