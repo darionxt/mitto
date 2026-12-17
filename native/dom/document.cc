@@ -1982,6 +1982,27 @@ void Document::RequestLayoutInFrame(LayoutReason reason) {
   }
 }
 
+void Document::RequestLayoutAtNextChange(LayoutReason reason) {
+  if (!window_ || layout_reasons_at_next_change_.Has(reason)) {
+    return;
+  }
+  const bool is_requested = !layout_reasons_at_next_change_.empty();
+  layout_reasons_at_next_change_.Put(reason);
+  if (!is_requested) {
+    RunAtNextStyleChange(base::BindOnce(
+        [](const cppgc::WeakPersistent<Document>& document) {
+          if (!document) {
+            return;
+          }
+          for (const LayoutReason reason :
+               std::exchange(document->layout_reasons_at_next_change_, {})) {
+            document->RequestLayoutInFrame(reason);
+          }
+        },
+        cppgc::WeakPersistent<Document>(this)));
+  }
+}
+
 void Document::UpdateLayoutInFrame() {
   const LayoutReasons reasons = std::exchange(layout_reasons_, {});
   if (std::ranges::any_of(reasons, NeedsLayoutFor)) {

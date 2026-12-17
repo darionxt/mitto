@@ -383,6 +383,7 @@ class HTMLInputElement final : public TextControlElement {
   // tree (InputType::OnAttach()).
   void RequestAttach();
   void DidAttachBoxes() override;
+  void DidDetachBoxes() override;
 
  protected:
   // Node: a copy keeps the checkedness, whether it is dirty, and the

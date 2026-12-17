@@ -265,6 +265,10 @@ class PluginUpdates final : public cppgc::GarbageCollected<PluginUpdates> {
   // layout tree update, as `element` asks once until then
   // (HTMLInputElement::RequestAttach()).
   void ScheduleImageInputAttach(HTMLInputElement& element);
+  // `element`, a plugin element or an image button, has no box, and gets its
+  // layout object once a change of a style or of the flat tree gives it one,
+  // which the next frame after the change finds.
+  void WaitForBox(Element& element);
   // `element` is laid out at the next layout.
   void ScheduleLayout(HTMLPlugInElement& element);
   // The object, embed and image button elements of `root`'s flat tree get
@@ -303,6 +307,8 @@ class PluginUpdates final : public cppgc::GarbageCollected<PluginUpdates> {
  private:
   // Document::UnblockLoadEventAfterLayoutTreeUpdate().
   void UnblockLoadEventAfterLayoutTreeUpdate();
+  // Forgets those that wait for a box no longer.
+  void UpdateAwaitingBox();
   // Adds the elements of the roots that wait to those that wait to attach.
   void CollectSubtreeAttaches();
   // Document::HaveRenderBlockingStylesheetsLoaded(), and whether the
@@ -320,6 +326,8 @@ class PluginUpdates final : public cppgc::GarbageCollected<PluginUpdates> {
   WeakHeapVector<Node> awaiting_subtree_attach_;
   WeakHeapVector<HTMLPlugInElement> awaiting_attach_;
   WeakHeapVector<HTMLInputElement> awaiting_image_input_attach_;
+  // Those without a box, some more than once.
+  WeakHeapVector<Element> awaiting_box_;
   WeakHeapVector<HTMLPlugInElement> awaiting_layout_;
   WeakHeapVector<HTMLPlugInElement> part_update_set_;
   bool delay_load_event_until_layout_tree_update_ = false;

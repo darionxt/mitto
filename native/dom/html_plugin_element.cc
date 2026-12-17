@@ -342,6 +342,10 @@ void HTMLPlugInElement::DidAttachBoxes() {
 
 void HTMLPlugInElement::DidDetachBoxes() {
   DetachLayoutTree();
+  if (PluginUpdates* const updates = PluginUpdatesOf(*this);
+      updates && IsConnected()) {
+    updates->WaitForBox(*this);
+  }
 }
 
 void HTMLPlugInElement::AttachLayoutTree() {
@@ -350,8 +354,11 @@ void HTMLPlugInElement::AttachLayoutTree() {
     DetachLayoutTree();
   }
   Window* const window = GetDocument().DefaultView();
-  if (!IsConnected() || !window || !window->GetFrame() ||
-      !LayoutObjectIsNeeded()) {
+  if (!IsConnected() || !window || !window->GetFrame()) {
+    return;
+  }
+  if (!LayoutObjectIsNeeded()) {
+    GetDocument().GetPluginUpdates().WaitForBox(*this);
     return;
   }
   // CustomStyleForLayoutObject(): an image's type loads its image as the
@@ -645,6 +652,7 @@ void PluginUpdates::Trace(cppgc::Visitor* visitor) const {
   awaiting_subtree_attach_.Trace(visitor);
   awaiting_attach_.Trace(visitor);
   awaiting_image_input_attach_.Trace(visitor);
+  awaiting_box_.Trace(visitor);
   awaiting_layout_.Trace(visitor);
   part_update_set_.Trace(visitor);
 }
@@ -673,6 +681,24 @@ void PluginUpdates::ScheduleAttach(HTMLPlugInElement& element) {
 void PluginUpdates::ScheduleImageInputAttach(HTMLInputElement& element) {
   awaiting_image_input_attach_.push_back(&element);
   document_->RequestLayoutInFrame(LayoutReason::kPluginElements);
+}
+
+void PluginUpdates::WaitForBox(Element& element) {
+  awaiting_box_.push_back(&element);
+  document_->RequestLayoutAtNextChange(LayoutReason::kPluginElements);
+}
+
+void PluginUpdates::UpdateAwaitingBox() {
+  absl::flat_hash_set<const Element*> seen;
+  awaiting_box_.EraseIf([&](Element* element) {
+    // One with a box has asked for its attach (DidAttachBoxes()).
+    return !element || !element->IsConnected() ||
+           &element->GetDocument() != document_ ||
+           element->GetLayoutObject() || !seen.insert(element).second;
+  });
+  if (!awaiting_box_.empty()) {
+    document_->RequestLayoutAtNextChange(LayoutReason::kPluginElements);
+  }
 }
 
 void PluginUpdates::ScheduleLayout(HTMLPlugInElement& element) {
@@ -826,6 +852,7 @@ void PluginUpdates::UpdateLayoutTree() {
   for (const cppgc::Persistent<HTMLInputElement>& input : inputs) {
     input->AttachLayoutTree();
   }
+  UpdateAwaitingBox();
   UnblockLoadEventAfterLayoutTreeUpdate();
 }
 

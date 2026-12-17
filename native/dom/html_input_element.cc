@@ -902,9 +902,20 @@ void HTMLInputElement::DidAttachBoxes() {
   }
 }
 
+void HTMLInputElement::DidDetachBoxes() {
+  if (IsImageButton() && IsConnected() && GetDocument().DefaultView()) {
+    GetDocument().GetPluginUpdates().WaitForBox(*this);
+  }
+}
+
 void HTMLInputElement::AttachLayoutTree() {
-  if (IsConnected() && HTMLPlugInElement::IsInLaidOutFlatTree(*this)) {
+  if (!IsConnected()) {
+    return;
+  }
+  if (HTMLPlugInElement::IsInLaidOutFlatTree(*this)) {
     GetInputType().OnAttach();
+  } else if (IsImageButton()) {
+    GetDocument().GetPluginUpdates().WaitForBox(*this);
   }
 }
 

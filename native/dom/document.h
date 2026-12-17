@@ -483,6 +483,9 @@ class Document : public Node {
   // Has the next frame update the boxes for `reason`, after its animation frame
   // callbacks, as Blink's frame runs style and layout after them.
   void RequestLayoutInFrame(LayoutReason reason);
+  // The same once something changes that can change a style or the flat tree,
+  // for what waits for a change that gives an element a box.
+  void RequestLayoutAtNextChange(LayoutReason reason);
   // The box of the viewport, or null before the first of these updates.
   LayoutView* GetLayoutView() const;
   // The element whose `overflow` is the viewport's, by the styles that the
@@ -1593,6 +1596,8 @@ class Document : public Node {
   cppgc::Member<PluginUpdates> plugin_updates_;
   // Those that the next frame updates the boxes for.
   LayoutReasons layout_reasons_;
+  // Those of RequestLayoutAtNextChange().
+  LayoutReasons layout_reasons_at_next_change_;
   cppgc::Member<RenderBlockingResourceManager>
       render_blocking_resource_manager_;
   cppgc::Member<Document> template_document_;

@@ -47,13 +47,6 @@ _LOGGED = {
     "referer": "Referer",
     "origin": "Origin",
 }
-# What a case needs that the Runtime does not have yet: style, so that an input that becomes an image button under
-# display:none gets no layout object and loads nothing, as in Chrome, comes with M9; and a slot assignment that brings an
-# image button into the flat tree, which attaches it in Chrome, waits for its next attachment in a Page.
-_KNOWN_GAPS = {
-    "src_then_type_while_display_none": "M9 lays pages out: an image button of display:none loads in a Page",
-    "unslotted_input_then_slotted": "a slot assignment attaches no image button in a Page",
-}
 
 
 def answer(path: str) -> tuple[int, str, bytes]:
@@ -145,15 +138,7 @@ def cases() -> dict[str, Any]:
     return page_cases
 
 
-@pytest.mark.parametrize(
-    "name",
-    [
-        pytest.param(name, marks=pytest.mark.xfail(reason=_KNOWN_GAPS[name], strict=True))
-        if name in _KNOWN_GAPS
-        else name
-        for name in _CHROME_CASES
-    ],
-)
+@pytest.mark.parametrize("name", list(_CHROME_CASES))
 def test_an_input_image_case_gives_what_chrome_gives(cases: dict[str, Any], name: str) -> None:
     assert cases.get(name) == _CHROME_CASES[name]
 
