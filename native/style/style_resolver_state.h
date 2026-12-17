@@ -94,6 +94,7 @@ class StyleResolverState {
     bool quirks_mode = false;
     // Whether the user prefers dark colors.
     bool prefers_dark = false;
+    ContrastTheme contrast_theme = ContrastTheme::kNone;
     // What the document's meta element asks for.
     ColorSchemeFlags page_color_schemes = ColorSchemeFlags::kNormal;
     // What its body element asks for.
@@ -124,6 +125,7 @@ class StyleResolverState {
   bool is_root_element() const { return options_.is_root_element; }
   bool quirks_mode() const { return options_.quirks_mode; }
   bool prefers_dark() const { return options_.prefers_dark; }
+  ContrastTheme contrast_theme() const { return options_.contrast_theme; }
   ColorSchemeFlags page_color_schemes() const {
     return options_.page_color_schemes;
   }

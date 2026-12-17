@@ -377,6 +377,17 @@ Windows 11 has four contrast themes, and Windows 10 four others, in theme files 
 | `high-contrast-black` | 10 | High Contrast Black | `hcblack.theme` | Not read | `dark`. Not confirmed |
 | `high-contrast-white` | 10 | High Contrast White | `hcwhite.theme` | Not read | `light`. Not confirmed |
 
+With a theme on, Chrome takes the [system colours](runtime.md#the-cascade) of CSS from eight of its colours. Windows 11's, from the same files, read again on 2026-12-17:
+
+| `contrast_theme` | ButtonFace | ButtonText | GrayText | Hilight | HilightText | HotTrackingColor |
+| --- | --- | --- | --- | --- | --- | --- |
+| `aquatic` | 32 32 32 | 255 255 255 | 166 166 166 | 142 227 240 | 38 59 80 | 117 233 252 |
+| `desert` | 255 250 239 | 32 32 32 | 103 103 103 | 144 57 9 | 255 245 227 | 28 94 117 |
+| `dusk` | 45 50 54 | 182 246 240 | 166 166 166 | 161 191 222 | 33 45 59 | 112 235 222 |
+| `night-sky` | 0 0 0 | 255 238 50 | 166 166 166 | 214 180 253 | 43 43 43 | 128 128 255 |
+
+With none, `GetSysColor()` gives the same eight there as 240 240 240, 0 0 0, 109 109 109, 0 120 212, 255 255 255 and 0 102 204, with a Window of 255 255 255 and a WindowText of 0 0 0.
+
 Windows 11 still calls the files by Windows 10's names, so each name in Settings goes with the file of its colours. The colour scheme is the one that Chrome 157 takes from the theme. Chrome 155 and 156 keep the colour scheme of the app mode under a contrast theme, so a Machine holds only the scheme that the theme gives, which an app mode of that scheme gives them too, and each of the three Chrome Releases can send it.
 
 Of Windows' colour filters, Chrome reads only the one that inverts colours, and no page of Chrome 155 to 157 can read even that, [as above](#what-a-page-reads-beside-the-hints). A Machine holds the filter all the same, since it is what Windows has. A user can also change a theme's colours, which gives `custom` or `less`, and a Machine holds no such theme.

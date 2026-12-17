@@ -64,8 +64,8 @@ struct ProvidedColors {
   RGBA32 window_text;
 };
 
-// What GetSysColor() gives on a Windows with no contrast theme, which Chrome
-// takes in the light color scheme alone.
+// What GetSysColor() gives on Windows 11 with no contrast theme, which Chrome
+// takes in the light color scheme alone. Read on 26H2.
 constexpr ProvidedColors kLightColors = {
     .active_text = 0xFF0066CC,
     .button_face = 0xFFF0F0F0,
@@ -73,7 +73,7 @@ constexpr ProvidedColors kLightColors = {
     .field = 0xFFFFFFFF,
     .field_text = 0xFF000000,
     .gray_text = 0xFF6D6D6D,
-    .highlight = 0xFF0078D7,
+    .highlight = 0xFF0078D4,
     .highlight_text = 0xFFFFFFFF,
     .link_text = 0xFF0066CC,
     .visited_text = 0xFF0066CC,
@@ -96,6 +96,84 @@ constexpr ProvidedColors kDarkColors = {
     .window = 0xFF121212,
     .window_text = 0xFFFFFFFF,
 };
+
+// What it gives with a contrast theme, which Chrome takes in both color
+// schemes: the [Control Panel\Colors] of the theme's file, from the same one.
+constexpr ProvidedColors kAquaticColors = {
+    .active_text = 0xFF75E9FC,
+    .button_face = 0xFF202020,
+    .button_text = 0xFFFFFFFF,
+    .field = 0xFF202020,
+    .field_text = 0xFFFFFFFF,
+    .gray_text = 0xFFA6A6A6,
+    .highlight = 0xFF8EE3F0,
+    .highlight_text = 0xFF263B50,
+    .link_text = 0xFF75E9FC,
+    .visited_text = 0xFF75E9FC,
+    .window = 0xFF202020,
+    .window_text = 0xFFFFFFFF,
+};
+
+constexpr ProvidedColors kDesertColors = {
+    .active_text = 0xFF1C5E75,
+    .button_face = 0xFFFFFAEF,
+    .button_text = 0xFF202020,
+    .field = 0xFFFFFAEF,
+    .field_text = 0xFF3D3D3D,
+    .gray_text = 0xFF676767,
+    .highlight = 0xFF903909,
+    .highlight_text = 0xFFFFF5E3,
+    .link_text = 0xFF1C5E75,
+    .visited_text = 0xFF1C5E75,
+    .window = 0xFFFFFAEF,
+    .window_text = 0xFF3D3D3D,
+};
+
+constexpr ProvidedColors kDuskColors = {
+    .active_text = 0xFF70EBDE,
+    .button_face = 0xFF2D3236,
+    .button_text = 0xFFB6F6F0,
+    .field = 0xFF2D3236,
+    .field_text = 0xFFFFFFFF,
+    .gray_text = 0xFFA6A6A6,
+    .highlight = 0xFFA1BFDE,
+    .highlight_text = 0xFF212D3B,
+    .link_text = 0xFF70EBDE,
+    .visited_text = 0xFF70EBDE,
+    .window = 0xFF2D3236,
+    .window_text = 0xFFFFFFFF,
+};
+
+constexpr ProvidedColors kNightSkyColors = {
+    .active_text = 0xFF8080FF,
+    .button_face = 0xFF000000,
+    .button_text = 0xFFFFEE32,
+    .field = 0xFF000000,
+    .field_text = 0xFFFFFFFF,
+    .gray_text = 0xFFA6A6A6,
+    .highlight = 0xFFD6B4FD,
+    .highlight_text = 0xFF2B2B2B,
+    .link_text = 0xFF8080FF,
+    .visited_text = 0xFF8080FF,
+    .window = 0xFF000000,
+    .window_text = 0xFFFFFFFF,
+};
+
+const ProvidedColors& ProvidedColorsOf(bool is_dark,
+                                       ContrastTheme contrast_theme) {
+  switch (contrast_theme) {
+    case ContrastTheme::kNone:
+      return is_dark ? kDarkColors : kLightColors;
+    case ContrastTheme::kAquatic:
+      return kAquaticColors;
+    case ContrastTheme::kDesert:
+      return kDesertColors;
+    case ContrastTheme::kDusk:
+      return kDuskColors;
+    case ContrastTheme::kNightSky:
+      return kNightSkyColors;
+  }
+}
 
 constexpr RGBA32 kActiveSelection = 0xFF1967D2;
 constexpr RGBA32 kActiveSelectionText = 0xFFFFFFFF;
@@ -156,8 +234,26 @@ Color ThemeColor(CssValueId keyword, bool is_dark) {
 
 }  // namespace
 
-Color SystemColor(CssValueId keyword, bool is_dark) {
-  const ProvidedColors& colors = is_dark ? kDarkColors : kLightColors;
+ContrastTheme ContrastThemeNamed(std::string_view name) {
+  if (name == "aquatic") {
+    return ContrastTheme::kAquatic;
+  }
+  if (name == "desert") {
+    return ContrastTheme::kDesert;
+  }
+  if (name == "dusk") {
+    return ContrastTheme::kDusk;
+  }
+  if (name == "night-sky") {
+    return ContrastTheme::kNightSky;
+  }
+  return ContrastTheme::kNone;
+}
+
+Color SystemColor(CssValueId keyword,
+                  bool is_dark,
+                  ContrastTheme contrast_theme) {
+  const ProvidedColors& colors = ProvidedColorsOf(is_dark, contrast_theme);
   // The keywords that are deprecated are those that stand under a comment:
   // https://drafts.csswg.org/css-color-4/#deprecated-system-colors
   switch (keyword) {

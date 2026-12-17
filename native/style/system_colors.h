@@ -55,16 +55,26 @@
 #define MITTO_STYLE_SYSTEM_COLORS_H_
 
 #include <optional>
+#include <string_view>
 
 #include "mitto/css/color.h"
 #include "mitto/css/css_value_id.h"
 
 namespace mitto {
 
+// The contrast themes of Windows 11.
+enum class ContrastTheme { kNone, kAquatic, kDesert, kDusk, kNightSky };
+
+// The theme that a Machine has under `name`. Those of Windows 10, whose colors
+// nobody has read yet, count as none.
+ContrastTheme ContrastThemeNamed(std::string_view name);
+
 // What a property gets for `keyword`, a system color, a deprecated one or one
 // of Chrome's own style sheets. DefaultSystemColor() has what a color that no
 // element's style has gets.
-Color SystemColor(CssValueId keyword, bool is_dark);
+Color SystemColor(CssValueId keyword,
+                  bool is_dark,
+                  ContrastTheme contrast_theme = ContrastTheme::kNone);
 
 // -webkit-focus-ring-color.
 Color FocusRingColor(bool is_dark);
