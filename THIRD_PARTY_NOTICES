@@ -16215,6 +16215,8 @@ Files:
   native/page/resource_timing.h
   native/page_host.cc
   native/style/computed_style_constants.h
+  native/style/sheets/mathml_sheet.cc
+  native/style/sheets/svg_sheet.cc
 
 Copyright (C) 2004, 2008, 2009 Apple Inc. All rights reserved.
 Copyright (C) 2008 Collabora Ltd.
@@ -16302,6 +16304,10 @@ Copyright (C) 2009, 2012 Google Inc. All rights reserved.
 Copyright (C) 2006 Apple Computer, Inc.  All rights reserved.
 Copyright (C) 2009 Apple Inc. All Rights Reserved.
 Copyright (C) 2011 Google, Inc.  All rights reserved.
+The default style sheet used to render MathML.
+Copyright (C) 2014 Google Inc. All rights reserved.
+The default style sheet used to render SVG.
+Copyright (C) 2005, 2006 Apple Computer, Inc.  All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions
@@ -17498,6 +17504,8 @@ Files:
   native/style/computed_style_getters.h
   native/style/css_pseudo_id.cc
   native/style/css_pseudo_id.h
+  native/style/default_style_sheets.cc
+  native/style/default_style_sheets.h
   native/style/length.cc
   native/style/length.h
   native/style/length_functions.cc
@@ -17512,8 +17520,11 @@ Files:
   native/style/rule_set.h
   native/style/shadow_list.cc
   native/style/shadow_list.h
+  native/style/sheets/html_sheets.cc
+  native/style/sheets/quirks_sheet.cc
   native/style/style_font.cc
   native/style/style_font.h
+  native/test/style/default_style_sheets_test.cc
 Licence texts:
   //third_party/blink/renderer/core/LICENSE-LGPL-2
 
@@ -17832,16 +17843,21 @@ Copyright (C) 2003, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc. All
 Copyright (C) 2006 Graham Dennis (graham.dennis@gmail.com)
 Copyright (C) 2003, 2005, 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights
     reserved.
+Copyright (C) 2005, 2006, 2007, 2008, 2009, 2010, 2011, 2012 Apple Inc. All
+    rights reserved.
+Copyright (C) 2012 Google Inc. All rights reserved.
+    This file is part of the theme implementation for form controls in WebCore.
 (C) 2001 Dirk Mueller ( mueller@kde.org )
 Copyright (C) 2006 Andrew Wellington (proton@wiretapped.net)
 Copyright (C) 2011 Rik Cabanier (cabanier@adobe.com)
 Copyright (C) 2012 Motorola Mobility, Inc. All rights reserved.
 Copyright (c) 2012, Google Inc. All rights reserved.
 Copyright (C) 2011 Nokia Inc.  All rights reserved.
-Copyright (C) 2005, 2006, 2007, 2008, 2009, 2010, 2011, 2012 Apple Inc. All
-    rights reserved.
 Copyright (C) 2003, 2005, 2006, 2007, 2008, 2009 Apple Inc. All rights
     reserved.
+The default style sheet used to render HTML.
+Additonal style sheet used to render HTML pages in quirks mode.
+Copyright (C) 2000-2003 Lars Knoll (knoll@kde.org)
 
 This library is free software; you can redistribute it and/or
 modify it under the terms of the GNU Library General Public
@@ -20998,6 +21014,8 @@ Files of mitto:
   native/style/computed_style_getters.h
   native/style/css_pseudo_id.cc
   native/style/css_pseudo_id.h
+  native/style/default_style_sheets.cc
+  native/style/default_style_sheets.h
   native/style/length.cc
   native/style/length.h
   native/style/length_functions.cc
@@ -21012,8 +21030,11 @@ Files of mitto:
   native/style/rule_set.h
   native/style/shadow_list.cc
   native/style/shadow_list.h
+  native/style/sheets/html_sheets.cc
+  native/style/sheets/quirks_sheet.cc
   native/style/style_font.cc
   native/style/style_font.h
+  native/test/style/default_style_sheets_test.cc
 Files of Chromium:
   //net/base/registry_controlled_domains/registry_controlled_domain.cc
   //net/base/registry_controlled_domains/registry_controlled_domain.h

@@ -345,6 +345,30 @@ TEST(CssSupportsParserTest, AtSupportsCondition) {
   EXPECT_EQ(Result::kParseFailure, AtSupports(u"(left:0) or(top:0)"));
 }
 
+// Only a sheet of the user agent may ask for Blink's features.
+TEST(CssSupportsParserTest, BlinkFeature) {
+  const auto supports = [](std::u16string_view condition, CssParserMode mode) {
+    return ParseCssSupportsCondition(condition, *MakeTestParserContext(mode));
+  };
+  const auto in_ua_sheet = [&](std::u16string_view condition) {
+    return supports(condition, CssParserMode::kUaSheetMode);
+  };
+  EXPECT_TRUE(in_ua_sheet(u"blink-feature(OverlayProperty)"));
+  EXPECT_TRUE(in_ua_sheet(u"blink-feature( OverlayProperty )"));
+  EXPECT_FALSE(in_ua_sheet(u"not blink-feature(OverlayProperty)"));
+  EXPECT_FALSE(in_ua_sheet(u"blink-feature(AppearanceBase)"));
+  EXPECT_TRUE(in_ua_sheet(u"not blink-feature(AppearanceBase)"));
+  EXPECT_FALSE(in_ua_sheet(u"blink-feature(NoSuchFeature)"));
+  EXPECT_FALSE(in_ua_sheet(u"blink-feature(overlayproperty)"));
+  EXPECT_FALSE(in_ua_sheet(u"blink-feature(OverlayProperty a)"));
+  EXPECT_FALSE(in_ua_sheet(u"blink-feature()"));
+  EXPECT_FALSE(in_ua_sheet(u"blink-feature(1)"));
+  EXPECT_FALSE(supports(u"blink-feature(OverlayProperty)",
+                        CssParserMode::kHtmlStandardMode));
+  EXPECT_TRUE(supports(u"not blink-feature(OverlayProperty)",
+                       CssParserMode::kHtmlStandardMode));
+}
+
 TEST(CssSupportsParserTest, WindowCssSupportsCondition) {
   EXPECT_EQ(Result::kSupported, WindowCssSupports(u"(--x:red)"));
   EXPECT_EQ(Result::kSupported, WindowCssSupports(u"( --x:red )"));

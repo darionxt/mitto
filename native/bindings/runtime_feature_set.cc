@@ -93,4 +93,9 @@ bool RuntimeFeatureSet::IsEnabled(RuntimeFeature feature) const {
   return states_[static_cast<size_t>(feature)];
 }
 
+bool RuntimeFeatureSet::IsEnabled(std::string_view name) const {
+  const std::optional<size_t> index = IndexOf(name);
+  return index && IsEnabled(static_cast<RuntimeFeature>(*index));
+}
+
 }  // namespace mitto::bindings
