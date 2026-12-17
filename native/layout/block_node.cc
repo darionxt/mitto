@@ -10,6 +10,7 @@
 #include "base/check.h"
 #include "base/check_op.h"
 #include "base/compiler_specific.h"
+#include "mitto/dom/box_tree.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/layout/block_break_token.h"
@@ -184,6 +185,38 @@ const LayoutResult* BlockNode::Layout(
   if (!fragment_geometry) {
     fragment_geometry =
         CalculateInitialFragmentGeometry(constraint_space, *this, break_token);
+  }
+
+  // Only consider the size of the first container fragment.
+  BoxTree* const box_tree =
+      !IsBreakInside(break_token) && CanMatchSizeContainerQueries()
+          ? box_->View()->GetBoxTree()
+          : nullptr;
+  if (box_tree) {
+    // Consider scrollbars if they are stable (reset any auto scrollbars).
+    BoxStrut scrollbar = fragment_geometry->scrollbar;
+    const ComputedStyle& style = Style();
+    if (style.IsScrollbarGutterAuto() &&
+        style.OverflowBlockDirection() == EOverflow::kAuto) {
+      scrollbar.inline_start = LayoutUnit();
+      scrollbar.inline_end = LayoutUnit();
+    }
+    if (style.OverflowInlineDirection() == EOverflow::kAuto) {
+      scrollbar.block_start = LayoutUnit();
+      scrollbar.block_end = LayoutUnit();
+    }
+
+    const LogicalSize available_size = CalculateChildAvailableSize(
+        constraint_space, *this, fragment_geometry->border_box_size,
+        fragment_geometry->border + scrollbar + fragment_geometry->padding);
+    box_tree->UpdateForSizeContainer(static_cast<Element&>(*GetDOMNode()),
+                                     available_size, ContainedAxes());
+
+    // Try the cache again. Container query matching may have affected elements
+    // in the subtree, so that we need full layout instead of simplified layout,
+    // for instance.
+    layout_result = box_->CachedLayoutResult(constraint_space, break_token,
+                                             &fragment_geometry, &cache_status);
   }
 
   LayoutAlgorithmParams params(*this, *fragment_geometry, constraint_space);

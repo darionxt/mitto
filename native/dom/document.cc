@@ -1945,6 +1945,9 @@ void Document::UpdateStyleAndLayoutTree() {
         *this, EnsureStyleEngine(window_->Start(), MediaValuesFor(*window_)));
   }
   box_tree_->Update();
+  if (style_engine_->StyleAffectedByLayout()) {
+    box_tree_->Layout(style_engine_->InitialContainingBlockSize());
+  }
 }
 
 void Document::UpdateStyleAndLayout() {
@@ -2067,9 +2070,26 @@ Element* Document::ViewportDefiningElement() const {
 }
 
 void Document::UpdateStyleAndLayoutTreeForElement(Element& element) {
-  if (IsCurrentDocumentOfItsWindow() && element.IsConnected()) {
-    EnsureStyleEngine(window_->Start(), MediaValuesFor(*window_))
-        .EnsureComputedStyle(element);
+  if (!IsCurrentDocumentOfItsWindow() || !element.IsConnected()) {
+    return;
+  }
+  StyleEngine& engine =
+      EnsureStyleEngine(window_->Start(), MediaValuesFor(*window_));
+  engine.EnsureComputedStyle(element);
+  if (!engine.StyleAffectedByLayout()) {
+    return;
+  }
+  // ElementLayoutUpgrade::ShouldUpgrade(). A pseudo-element's style goes by the
+  // size of the element too.
+  for (const Element* ancestor = &element; ancestor;
+       ancestor = ancestor->FlatTreeParentElement()) {
+    const ComputedStyle* const style =
+        ancestor->ComputedStyleOf(engine.Version());
+    if (style && style->IsContainerForSizeContainerQueries()) {
+      UpdateStyleAndLayout();
+      engine.EnsureComputedStyle(element);
+      return;
+    }
   }
 }
 

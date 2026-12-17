@@ -105,6 +105,7 @@
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/css/computed_style_base_constants.h"
 #include "mitto/css/css_value_id.h"
+#include "mitto/dom/container_query_evaluator.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/html_slot_element.h"
@@ -137,6 +138,12 @@ namespace mitto {
 namespace traversal = layout_tree_builder_traversal;
 
 namespace {
+
+// AdjustForAbsoluteZoom::AdjustPhysicalSize().
+PhysicalSize AdjustForAbsoluteZoom(const PhysicalSize& size, float zoom) {
+  return PhysicalSize(LayoutUnit(size.width / zoom),
+                      LayoutUnit(size.height / zoom));
+}
 
 // StyleResolver::StyleForViewport(), before the document's elements have a say
 // in it.
@@ -236,6 +243,7 @@ BoxTree::BoxTree(Document& document, StyleEngine& style_engine)
     : document_(&document),
       style_engine_(&style_engine),
       view_(bindings::MakeGarbageCollected<LayoutView>(document)) {
+  view_->SetBoxTree(*this);
   document.BoxState().box = view_;
 }
 
@@ -308,6 +316,39 @@ void BoxTree::Layout(const PhysicalSize& size) {
   }
 }
 
+void BoxTree::UpdateForSizeContainer(Element& container,
+                                     const LogicalSize& size,
+                                     LogicalAxes contained_axes) {
+  const ComputedStyle& style = container.GetLayoutObject()->Style();
+  const WritingMode writing_mode = style.GetWritingMode();
+  PhysicalSize physical_size = ToPhysicalSize(size, writing_mode);
+  // An indefinite size is 0, as that of a box whose content does not count for
+  // it.
+  physical_size.ClampNegativeToZero();
+  physical_size = AdjustForAbsoluteZoom(physical_size, style.EffectiveZoom());
+  const PhysicalAxes axes = ToPhysicalAxes(contained_axes, writing_mode);
+
+  ContainerSize& known = container.EnsureContainerSize();
+  if (known.size == physical_size && known.contained_axes == axes) {
+    return;
+  }
+  known.size = physical_size;
+  known.contained_axes = axes;
+  if (!known.is_referenced) {
+    return;
+  }
+  known.is_referenced = false;
+  style_engine_->UpdateStylesIn(container, *this);
+  Rebuild();
+  Element& root = *document_->DocumentElement();
+  if (has_quotes_) {
+    UpdateQuotes(root, /*depth=*/0);
+  }
+  if (&container == &root) {
+    PropagateStyleToViewport();
+  }
+}
+
 void BoxTree::Detach() {
   if (Element* const root = document_->DocumentElement()) {
     DetachLayoutTree(*root);
@@ -363,11 +404,15 @@ bool BoxTree::UpdateOwnStyle(Element& element, const ComputedStyle& style) {
       element.BoxState().needs_reattach ||
       NeedsReattachLayoutTree(element, old_style.get(), style);
   element.SetBoxStyle(base::WrapRefCounted(&style));
+  if (reattach || !style.IsContainerForSizeContainerQueries()) {
+    // The layout of its new box, if that has one, tells the size.
+    element.ClearContainerSize();
+  }
   has_sticky_boxes_ =
       has_sticky_boxes_ || style.GetPosition() == EPosition::kSticky;
   if (reattach) {
     SetNeedsReattachLayoutTree(element);
-  } else if (element.GetLayoutObject()) {
+  } else if (element.GetLayoutObject() && old_style != &style) {
     UpdateStyleOfBox(element, *old_style, style);
   }
   return reattach;

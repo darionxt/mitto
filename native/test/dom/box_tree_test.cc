@@ -729,6 +729,77 @@ TEST(BoxTreeTest, LaysOutWhatChanged) {
   EXPECT_EQ(document.Place(u"b"), "800x10@0,0");
 }
 
+// Containers.
+
+TEST(BoxTreeTest, SizeOfContainer) {
+  const BoxedDocument document(
+      u"<!DOCTYPE html><style>"
+      u"@container (width > 100px) { #e { width: 10px } }"
+      u"@container (height = 50px) { #e { height: 20px } }</style>"
+      u"<div id=c style='container-type: size; width: 200px; height: 50px'>"
+      u"<div id=e></div></div>");
+  EXPECT_EQ(document.Place(u"e"), "10x20@0,0");
+  EXPECT_FALSE(document.View().NeedsLayout());
+  // Another size leaves the boxes as they are.
+  const LayoutObject* const box = document.ById(u"e").GetLayoutObject();
+  document.SetStyle(u"c", u"container-type: size; width: 90px; height: 50px");
+  EXPECT_EQ(document.Place(u"e"), "90x20@0,0");
+  EXPECT_EQ(document.ById(u"e").GetLayoutObject(), box);
+  // One axis alone.
+  document.SetStyle(u"c",
+                    u"container-type: inline-size; width: 200px; height: 50px");
+  EXPECT_EQ(document.Place(u"e"), "10x0@0,0");
+  document.SetStyle(u"c", u"width: 200px; height: 50px");
+  EXPECT_EQ(document.Place(u"e"), "200x0@0,0");
+}
+
+TEST(BoxTreeTest, SizeOfContainerWithoutBox) {
+  const BoxedDocument document(
+      u"<!DOCTYPE html><style>"
+      u"@container (width > 100px) { #e { width: 10px } }</style>"
+      u"<div id=c style='container-type: size; width: 200px'>"
+      u"<div id=e style='height: 1px'></div></div>");
+  EXPECT_EQ(document.Place(u"e"), "10x1@0,0");
+  for (const std::u16string_view display : {u"inline", u"contents"}) {
+    document.SetStyle(
+        u"c", base::StrCat({u"container-type: size; display: ", display}));
+    EXPECT_EQ(document.Place(u"e"), "784x1@0,0");
+  }
+  document.SetStyle(u"c", u"container-type: size; width: 101px");
+  EXPECT_EQ(document.Place(u"e"), "10x1@0,0");
+}
+
+TEST(BoxTreeTest, BoxesOfContainerQuery) {
+  const BoxedDocument document(
+      u"<!DOCTYPE html><style>"
+      u"@container (width > 100px) { .a { display: none } "
+      u".b { display: contents } #c::after { content: 'x' } }</style>"
+      u"<body><div id=c style='container-type: inline-size; width: 200px'>"
+      u"<i class=a>1</i><i class=b><b>2</b></i></div>");
+  EXPECT_EQ(document.Place(u"c").substr(0, 4), "200x");
+  EXPECT_EQ(Describe(*document.ById(u"c").GetLayoutObject()),
+            "div#c(b('2') ::after('x'))");
+  document.SetStyle(u"c", u"container-type: inline-size; width: 100px");
+  EXPECT_EQ(document.Place(u"c").substr(0, 4), "100x");
+  EXPECT_EQ(Describe(*document.ById(u"c").GetLayoutObject()),
+            "div#c(i('1') i(b('2')))");
+}
+
+TEST(BoxTreeTest, ContainersInContainer) {
+  const BoxedDocument document(
+      u"<!DOCTYPE html><style>"
+      u"@container (width > 100px) { #i { width: 50px } }"
+      u"@container (width = 50px) { #e { height: 10px } }</style>"
+      u"<div id=o style='container-type: inline-size; width: 200px'>"
+      u"<div id=i style='container-type: inline-size'><div id=e></div>"
+      u"<div id=u style='width: 10cqw; height: 1px'></div></div></div>");
+  EXPECT_EQ(document.Place(u"e"), "50x10@0,0");
+  EXPECT_EQ(document.Place(u"u"), "5x1@0,10");
+  document.SetStyle(u"o", u"container-type: inline-size; width: 80px");
+  EXPECT_EQ(document.Place(u"e"), "80x0@0,0");
+  EXPECT_EQ(document.Place(u"u"), "8x1@0,0");
+}
+
 // Positioned boxes and the top layer.
 
 class TopLayerDocument : public BoxedDocument {

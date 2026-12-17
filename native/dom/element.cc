@@ -56,6 +56,7 @@
 #include "mitto/css/cssom_parser.h"
 #include "mitto/dom/attr.h"
 #include "mitto/dom/child_list_mutation_scope.h"
+#include "mitto/dom/container_query_evaluator.h"
 #include "mitto/dom/content_security_policy.h"
 #include "mitto/dom/custom_element.h"
 #include "mitto/dom/custom_element_definition.h"
@@ -2611,6 +2612,21 @@ void Element::SetComputedStyle(scoped_refptr<const ComputedStyle> style,
   computed_style_ = std::move(style);
   computed_style_version_ = version;
   pseudo_element_styles_.reset();
+}
+
+void Element::ClearComputedStyle() {
+  SetComputedStyle(nullptr, /*version=*/0);
+}
+
+ContainerSize& Element::EnsureContainerSize() {
+  if (!container_size_) {
+    container_size_ = std::make_unique<ContainerSize>();
+  }
+  return *container_size_;
+}
+
+void Element::ClearContainerSize() {
+  container_size_.reset();
 }
 
 Element::PseudoElementStyles& Element::EnsurePseudoElementStyles() {

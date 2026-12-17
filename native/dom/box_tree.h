@@ -115,6 +115,7 @@
 #include <vector>
 
 #include "base/memory/scoped_refptr.h"
+#include "mitto/layout/geometry/axis.h"
 #include "v8/include/cppgc/garbage-collected.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
@@ -126,6 +127,7 @@ class Document;
 class Element;
 class LayoutObject;
 class LayoutView;
+struct LogicalSize;
 class Node;
 struct PhysicalSize;
 enum PseudoId : uint8_t;
@@ -149,6 +151,12 @@ class BoxTree final : public cppgc::GarbageCollected<BoxTree> {
   // LocalFrameView::UpdateLayout(), after Update(). The viewport has `size`, in
   // layout's pixels.
   void Layout(const PhysicalSize& size);
+  // StyleEngine::UpdateStyleAndLayoutTreeForSizeContainer(): `container` keeps
+  // `size` for its content, in layout's pixels, along `contained_axes`. The
+  // styles in it that go by that are made again before they are laid out.
+  void UpdateForSizeContainer(Element& container,
+                              const LogicalSize& size,
+                              LogicalAxes contained_axes);
   // Document::DetachLayoutTree(): takes the boxes off the nodes, after which
   // the document needs another tree.
   void Detach();

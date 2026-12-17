@@ -8,19 +8,34 @@
 #define MITTO_DOM_CONTAINER_QUERY_EVALUATOR_H_
 
 #include <map>
+#include <optional>
 
 #include "base/memory/stack_allocated.h"
 #include "mitto/css/media_query.h"
+#include "mitto/css/media_query_evaluator.h"
+#include "mitto/geometry/physical_size.h"
+#include "mitto/layout/geometry/axis.h"
 #include "mitto/style/computed_style_constants.h"
 
 namespace mitto {
 
 class ContainerQuery;
 class ContainerQuerySet;
+class ComputedStyle;
 class Element;
 class StyleEngine;
 struct StyleContainer;
 struct UserAgentPart;
+
+// What an element that can be a container keeps from its last layout.
+struct ContainerSize {
+  // In CSS pixels.
+  PhysicalSize size;
+  // Those along which the box kept its size from what is in it.
+  PhysicalAxes contained_axes = kPhysicalAxesNone;
+  // Whether a query or a unit in it asked for the size.
+  bool is_referenced = false;
+};
 
 // Answers @container for the rules of one element, or of a pseudo-element of
 // it. The styles around the element must be up to date.
@@ -43,8 +58,14 @@ class ContainerQueryEvaluator {
   // Whether one of the queries holds.
   bool Matches(const ContainerQuerySet& queries);
 
+  // FindSizeForContainerAxis(): what a container unit goes by, in CSS pixels,
+  // or nullopt where no container has a size along `axis`, which is one.
+  std::optional<double> FindSize(PhysicalAxes axis);
+
  private:
   bool Matches(const ContainerQuery& query);
+  // The size of a container as queries see it.
+  ContainerSizeValues SizeOf(Element& container, const ComputedStyle& style);
   // The answer of a container to a feature of a query.
   KleeneValue EvaluateFeature(const MediaQueryExp& feature, Element& container);
 

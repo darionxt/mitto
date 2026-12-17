@@ -38,6 +38,7 @@ namespace mitto {
 
 class Element;
 class StyleEngine;
+struct ContainerSizeValues;
 struct UserAgentPart;
 
 // The styles that the style of an element or a pseudo-element goes by.
@@ -92,6 +93,13 @@ KleeneValue EvaluateContainerStyleFeature(Element& container,
                                           const StyleParents& parents,
                                           const MediaQueryExp& feature,
                                           StyleEngine& engine);
+
+// What a feature of its size in @container comes to for `container`, whose size
+// is `size` and whose style is up to date, as are those around it.
+KleeneValue EvaluateContainerSizeFeature(Element& container,
+                                         const MediaQueryExp& feature,
+                                         const ContainerSizeValues& size,
+                                         StyleEngine& engine);
 
 // CanHaveGeneratedChildren(): whether the box of `element`, if it has one,
 // takes the box of a pseudo-element of it.

@@ -111,6 +111,9 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   // The styles of all elements that have a box, or could have one. `box_tree`
   // hears of each, parents first, or is null where nobody needs the boxes.
   void UpdateStyles(BoxTree* box_tree = nullptr);
+  // RecalcStyleForSizeContainer(): the same for all in `container`, whose size
+  // is another one now, and for its own pseudo-elements.
+  void UpdateStylesIn(Element& container, BoxTree& box_tree);
   // The number of the state that the last update saw. Each state of each
   // document has its own.
   uint64_t Version() const { return version_; }
@@ -146,6 +149,14 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   // up to date.
   KleeneValue EvaluateContainerStyleFeature(Element& container,
                                             const MediaQueryExp& feature);
+  // The same for a feature of its size. Those around it must be up to date too.
+  KleeneValue EvaluateContainerSizeFeature(Element& container,
+                                           const MediaQueryExp& feature,
+                                           const ContainerSizeValues& size);
+  // Whether a style has gone by the size of a container, so that only a layout
+  // can tell whether the styles are up to date.
+  bool StyleAffectedByLayout() const { return style_affected_by_layout_; }
+  void SetStyleAffectedByLayout() { style_affected_by_layout_ = true; }
   // What the root element and the viewport start from.
   const ComputedStyle& InitialStyleForElement() const {
     return *initial_element_style_;
@@ -174,6 +185,8 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
     bool quirks_mode = false;
   };
 
+  // UpdateStyles() from `root` on.
+  void UpdateStylesFrom(Element& root, BoxTree* box_tree);
   // Document::ColorSchemeMetaChanged().
   ColorSchemeFlags FindPageColorSchemes() const;
   void UpdateInitialStyles();
@@ -228,6 +241,7 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   // InitialStyleForElement().
   scoped_refptr<const ComputedStyle> initial_element_style_;
   ColorSchemeFlags page_color_schemes_ = ColorSchemeFlags::kNormal;
+  bool style_affected_by_layout_ = false;
 
   // Those that all elements share.
   RandomBaseValues random_base_values_;

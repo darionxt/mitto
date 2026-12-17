@@ -43,6 +43,7 @@
 #include "mitto/css/container_query.h"
 #include "mitto/css/css_variable_parser.h"
 #include "mitto/css/style_rule.h"
+#include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/style_engine.h"
 #include "mitto/dom/user_agent_part.h"
@@ -227,8 +228,58 @@ KleeneValue ContainerQueryEvaluator::EvaluateFeature(
     return value.IsId() && value.Id() == u"none" ? KleeneValue::kTrue
                                                  : KleeneValue::kFalse;
   }
-  // A container has no size before its layout.
-  return KleeneValue::kUnknown;
+  return engine_.EvaluateContainerSizeFeature(
+      container, feature,
+      SizeOf(container, *container.ComputedStyleOf(engine_.Version())));
+}
+
+ContainerSizeValues ContainerQueryEvaluator::SizeOf(
+    Element& container,
+    const ComputedStyle& style) {
+  engine_.SetStyleAffectedByLayout();
+  ContainerSize& size = container.EnsureContainerSize();
+  size.is_referenced = true;
+  ContainerSizeValues values;
+  values.is_horizontal = style.IsHorizontalWritingMode();
+  values.strict_mode = !engine_.GetDocument().InQuirksMode();
+  // An axis counts only where `container-type` names it and the box is
+  // contained along it, which a layout tells.
+  LogicalAxes type = kLogicalAxesNone;
+  if (style.ContainerType() & kContainerTypeInlineSize) {
+    type |= kLogicalAxesInline;
+  }
+  if (style.ContainerType() & kContainerTypeBlockSize) {
+    type |= kLogicalAxesBlock;
+  }
+  const PhysicalAxes axes =
+      ToPhysicalAxes(type, style.GetWritingMode()) & size.contained_axes;
+  if ((axes & kPhysicalAxesHorizontal) != kPhysicalAxesNone) {
+    values.width = size.size.width.ToDouble();
+  }
+  if ((axes & kPhysicalAxesVertical) != kPhysicalAxesNone) {
+    values.height = size.size.height.ToDouble();
+  }
+  return values;
+}
+
+std::optional<double> ContainerQueryEvaluator::FindSize(PhysicalAxes axis) {
+  const bool is_width = axis == kPhysicalAxesHorizontal;
+  for (Element* container = start_; container;
+       container = container->FlatTreeParentElement()) {
+    const ComputedStyle& style = *container->ComputedStyleOf(engine_.Version());
+    const unsigned type = is_width == style.IsHorizontalWritingMode()
+                              ? kContainerTypeInlineSize
+                              : kContainerTypeBlockSize;
+    if ((style.ContainerType() & type) != type) {
+      continue;
+    }
+    const ContainerSizeValues size = SizeOf(*container, style);
+    if (const std::optional<double>& length =
+            is_width ? size.width : size.height) {
+      return length;
+    }
+  }
+  return std::nullopt;
 }
 
 }  // namespace mitto

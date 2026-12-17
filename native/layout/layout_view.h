@@ -27,15 +27,26 @@
 #ifndef MITTO_LAYOUT_LAYOUT_VIEW_H_
 #define MITTO_LAYOUT_LAYOUT_VIEW_H_
 
+#include "mitto/geometry/physical_size.h"
 #include "mitto/layout/layout_block_flow.h"
+#include "v8/include/cppgc/member.h"
+#include "v8/include/cppgc/visitor.h"
 
 namespace mitto {
+
+class BoxTree;
 
 class LayoutView final : public LayoutBlockFlow {
  public:
   explicit LayoutView(Document& document);
 
+  void Trace(cppgc::Visitor* visitor) const override;
+
   const char* GetName() const override;
+
+  // What updates the styles of these boxes, or null in tests without one.
+  BoxTree* GetBoxTree() const { return box_tree_.Get(); }
+  void SetBoxTree(BoxTree& box_tree) { box_tree_ = &box_tree; }
 
   bool IsChildAllowed(LayoutObject* child,
                       const ComputedStyle& style) const override;
@@ -62,6 +73,7 @@ class LayoutView final : public LayoutBlockFlow {
   void SetHasStandInLayout() { has_stand_in_layout_ = true; }
 
  private:
+  cppgc::Member<BoxTree> box_tree_;
   PhysicalSize initial_containing_block_size_;
   unsigned initial_containing_block_resizes_ = 0;
   bool has_stand_in_layout_ = false;
