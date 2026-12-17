@@ -24,22 +24,27 @@ _VIEWPORT = "756x413"
 _CASES: dict[str, Any] = json.loads((_TESTS / "data" / "layout_cases.json").read_text(encoding="utf-8"))["cases"]
 
 
-@pytest.fixture(scope="module")
-def cases() -> dict[str, Any]:
-    """Return what the cases gave in the Page program, or skip if the environment names none."""
+def _evaluate(script: str) -> Any:
+    """Return what `script` gives as JSON in the Page program, or skip if the environment names none."""
     program = os.environ.get(_PROGRAM_ENV_VAR)
     if not program:
         pytest.skip(f"no Page program; set {_PROGRAM_ENV_VAR} to run this test")
     result = subprocess.run(
         [program, "--html=<!DOCTYPE html><body>", f"--viewport={_VIEWPORT}", "-"],
-        input=(_TESTS / "layout_cases.js").read_text(encoding="utf-8"),
+        input=script,
         capture_output=True,
         encoding="utf-8",
         timeout=TIMEOUT_SECONDS,
         check=False,
     )
     assert (result.returncode, result.stderr) == (0, "")
-    record: dict[str, Any] = json.loads(result.stdout)
+    return json.loads(result.stdout)
+
+
+@pytest.fixture(scope="module")
+def cases() -> dict[str, Any]:
+    """Return what the cases gave in the Page program."""
+    record: dict[str, Any] = _evaluate((_TESTS / "layout_cases.js").read_text(encoding="utf-8"))
     return record
 
 
@@ -50,3 +55,21 @@ def test_a_case_gives_what_chrome_gives(cases: dict[str, Any], name: str) -> Non
 
 def test_the_cases_are_those_of_the_recording(cases: dict[str, Any]) -> None:
     assert list(cases) == list(_CASES)
+
+
+def test_the_first_style_of_a_document_that_goes_by_a_size_is_a_pseudo_elements() -> None:
+    # It has the document laid out, as every later one does. Chrome gives the same.
+    tops = _evaluate(
+        """(() => {
+          document.body.innerHTML = `<style>#c::before { top: 1px }
+            @container (width > 100px) { #c::before { top: 2px } }</style>
+            <div style="width: 500px"><div id=c style="container-type: inline-size"></div></div>`;
+          const c = document.getElementById("c");
+          const read = () => getComputedStyle(c, "::before").top;
+          const tops = [read(), read()];
+          c.parentNode.style.width = "90px";
+          tops.push(read());
+          return JSON.stringify(tops);
+        })()"""
+    )
+    assert tops == ["2px", "2px", "1px"]

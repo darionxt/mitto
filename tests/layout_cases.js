@@ -540,8 +540,8 @@
     return record;
   });
   run("a container that changes", ({ root, element }) => {
-    root.innerHTML = `<style>@container (width > 100px) { #e { width: 11px } } @container (width <= 100px) {
-      #e { width: 22px } } #e { width: 33px }</style>
+    root.innerHTML = `<style>#e { width: 33px } @container (width > 100px) { #e { width: 11px } }
+      @container (width <= 100px) { #e { width: 22px } }</style>
       <div id=around style="width: 300px"><div id=c style="container-type: inline-size"><div id=e></div></div></div>
       <div id=other style="container-type: size; width: 50px; height: 50px"></div>`;
     const e = getComputedStyle(element("e"));
@@ -567,6 +567,19 @@
     change(() => c.append(element("e")));
     change(() => c.remove());
     change(() => root.append(c));
+    return record;
+  });
+  run("a container that changes its slot", ({ root, element }) => {
+    root.innerHTML = `<style>b { display: block; top: 1px } @container (width > 100px) { b { top: 2px } }</style>
+      <div id=host><div id=c slot=wide style="container-type: inline-size"><b id=b></b></div></div>`;
+    element("host").attachShadow({ mode: "open" }).innerHTML =
+      "<slot name=wide></slot><div style='width: 50px'><slot name=narrow></slot></div>";
+    const style = getComputedStyle(element("b"));
+    const record = [style.top];
+    for (const slot of ["narrow", "wide", "none", "narrow"]) {
+      element("c").slot = slot;
+      record.push([style.top, style.width]);
+    }
     return record;
   });
   run("containers of shadow trees", ({ root }) => {

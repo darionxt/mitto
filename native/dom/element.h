@@ -548,6 +548,9 @@ class Element : public Node {
   // Its size as @container sees it, which its layout tells, or null.
   ContainerSize* GetContainerSize() const { return container_size_.get(); }
   ContainerSize& EnsureContainerSize();
+  // For one that loses its box and may get another. The styles that went by the
+  // size are made again when that has a size.
+  void ForgetContainerSize();
   void ClearContainerSize();
   // What an element that loads something for its box does at
   // Element::AttachLayoutTree(), which made the element's boxes, and at

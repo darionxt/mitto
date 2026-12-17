@@ -386,7 +386,7 @@ void Detach(Node& node, LayoutObject*& parent) {
       static_cast<HTMLSlotElement&>(element).BoxChildren().clear();
     }
     element.ClearPseudoElements();
-    element.ClearContainerSize();
+    element.ForgetContainerSize();
     element.SetBoxStyle(nullptr);
     element.DidDetachBoxes();
   }
