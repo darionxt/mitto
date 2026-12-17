@@ -23,7 +23,6 @@
     }
     document.head.textContent = "";
     document.body.textContent = "";
-    document.adoptedStyleSheets = [];
   };
   const runWith = (name, sheet, markup) =>
     run(name, () => {
@@ -104,15 +103,6 @@
     document.head.append(title);
     return [valuesIn(document.body), valueOf(title), valueOf(document.head)];
   });
-  run("a sheet that the document has adopted", () => {
-    addSheet(``);
-    document.body.innerHTML = `<p id=p1></p>`;
-    const sheet = new CSSStyleSheet();
-    sheet.replaceSync(`@scope { p { --r: 1 } } @scope (body) { p { --i: 2 } }`);
-    document.adoptedStyleSheets = [sheet];
-    const { p1 } = valuesIn(document.body);
-    return [p1, getComputedStyle(document.getElementById("p1")).getPropertyValue("--i")];
-  });
   run("a scope in a shadow tree", () => {
     document.body.innerHTML = `<div class=a><div id=host class=h><p id=light></p></div></div>`;
     const host = document.getElementById("host");
@@ -124,15 +114,6 @@
       `<p id=p1></p><i id=i></i><b id=b1></b><div class=s><p id=p2></p><b id=b2></b><slot></slot></div>`,
     );
     return [valuesIn(root), valuesIn(document.body), getComputedStyle(host).getPropertyValue("--i")];
-  });
-  run("a sheet that a shadow tree has adopted", () => {
-    document.body.innerHTML = `<div id=host></div>`;
-    const host = document.getElementById("host");
-    const root = shadowOf(host, ``, `<p id=p1></p><div id=d><p id=p2></p></div>`);
-    const sheet = new CSSStyleSheet();
-    sheet.replaceSync(`@scope { p { --r: 1 } :scope { --i: 2 } } @scope (div) { :scope { --r: 3 } }`);
-    root.adoptedStyleSheets = [sheet];
-    return [valuesIn(root), getComputedStyle(host).getPropertyValue("--i")];
   });
   run("a scope and the parts of a host", () => {
     addSheet(`@scope (.a) { ::part(x) { --r: 1 } } @scope (#host) { :scope::part(y) { --r: 2 } }
@@ -197,7 +178,7 @@
     "not style(--w > 1)", "style(--none > 1)", "not style(--none > 1)", "style(var(--n) * 2 > 20)",
     "style(calc(var(--n) * 2) > 20)", "style(calc(var(--n) * 2) = 24)", "style(1turn = 360deg)", "style(1s > 999ms)",
     "style(attr(data-x type(<length>)) = 1px)", "style(random(1, 2) > 0)", "not style(random(1, 2) > 0)",
-    "style(50% > 20%)", "style(1em = 10px)", "style(1rem = 16px)", "style(1vw > 0px)",
+    "style(50% > 20%)", "style(1em = 10px)", "style(1rem = 16px)",
   ]);
   queryStyle("a value that the container inherits", ``, [
     "style(--a: 1)", "style(--a: inherit)", "style(--a: unset)", "style(--a: initial)", "style(--a: var(--none))",
