@@ -671,7 +671,7 @@ enum class TryTactic : uint8_t {
 };
 
 // Scrolling.
-enum class SnapAxis : uint8_t { kBoth, kX, kY, kBlock, kInline };
+enum class SnapAxis : uint8_t { kBoth, kX, kY, kBlock, kInline, kPair };
 enum class SnapStrictness : uint8_t { kProximity, kMandatory };
 enum class SnapAlignment : uint8_t { kNone, kStart, kEnd, kCenter };
 enum class TimelineAxis : uint8_t { kBlock, kInline, kX, kY };

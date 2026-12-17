@@ -197,7 +197,9 @@ class PositionArea {
 // One of position-try-fallbacks: an area, or a @position-try rule and what
 // flips the style, in the order of the value.
 struct PositionTryFallback {
-  using Tactics = std::array<TryTactic, 3>;
+  // Each of flip-block, flip-inline, flip-start, flip-x and flip-y once. Blink
+  // has room for three, and ends the process at a fourth.
+  using Tactics = std::array<TryTactic, 5>;
 
   PositionTryFallback();
   PositionTryFallback(const PositionTryFallback&);

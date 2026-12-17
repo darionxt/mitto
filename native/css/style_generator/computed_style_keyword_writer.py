@@ -85,7 +85,7 @@ OTHER_ENUMS: Mapping[str, str] = {
     "ScrollBehavior": "auto smooth",
     "ScrollbarGutter": "auto stable both-edges",
     "SnapAlignment": "none start end center",
-    "SnapAxis": "both x y block inline",
+    "SnapAxis": "both x y block inline pair",
     "SnapStrictness": "proximity mandatory",
     "StyleFontDescription::Smoothing": "auto none antialiased subpixel-antialiased",
     "StyleFontDescription::TextRendering": "auto optimizespeed optimizelegibility geometricprecision",

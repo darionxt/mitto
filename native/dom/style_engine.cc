@@ -280,9 +280,13 @@ const ComputedStyle* StyleEngine::EnsurePseudoElementStyle(
         if (!HasScrollMarkerGroup(element, version_)) {
           return nullptr;
         }
+        const auto& styles = element.EnsurePseudoElementStyles();
+        const auto cached = styles.find({pseudo_id, std::u16string(argument)});
         const ComputedStyle& marker =
-            RecalcPseudoElementStyle(element, pseudo_id, argument,
-                                     /*parent=*/nullptr);
+            cached != styles.end()
+                ? *cached->second
+                : RecalcPseudoElementStyle(element, pseudo_id, argument,
+                                           /*parent=*/nullptr);
         return marker.IsEnsuredInDisplayNone() ? nullptr : &marker;
       }
       break;

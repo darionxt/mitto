@@ -1115,6 +1115,14 @@ TEST(ComputedValueTest, ResolvedValues) {
       {"position-try: most-width --a", "position-try", "most-width --a"},
       {"scroll-snap-type: y mandatory", "scroll-snap-type", "y mandatory"},
       {"scroll-snap-type: both proximity", "scroll-snap-type", "both"},
+      {"scroll-snap-type: pair", "scroll-snap-type", "pair"},
+      {"scroll-snap-type: pair mandatory", "scroll-snap-type",
+       "pair mandatory"},
+      // Which ends Chrome's process.
+      {"position-try-fallbacks: flip-y flip-block flip-inline flip-start "
+       "flip-x",
+       "position-try-fallbacks",
+       "flip-y flip-block flip-inline flip-start flip-x"},
       {"scroll-snap-align: start end", "scroll-snap-align", "start end"},
       {"scroll-timeline: --a x, --b", "scroll-timeline", "--a x, --b"},
       {"view-timeline: --a x 10px, --b 5% auto", "view-timeline",

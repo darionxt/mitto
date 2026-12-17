@@ -176,14 +176,14 @@
   inherited("position-area", "position-area", ["top left", "none", "start"]);
   each("position-try-fallbacks", "position-try-fallbacks position-try", ["none", "--a", "flip-block", "--a flip-block flip-inline",
     "flip-start --a", "flip-inline flip-block", "top left", "--a, bottom, flip-inline", "start span-all, flip-start flip-block",
-    "flip-x", "flip-y --b", "flip-inline flip-start flip-block"]);
+    "flip-x", "flip-y --b", "flip-inline flip-start flip-block", "flip-x flip-y flip-start"]);
   each("position-try", "position-try-order position-try-fallbacks position-try", ["none", "most-width --a", "normal flip-block",
     "most-inline-size none", "most-height top, left"]);
   each("position-visibility", "position-visibility", ["always", "anchors-visible", "no-overflow", "anchors-valid",
     "anchors-valid no-overflow", "anchors-visible no-overflow anchors-valid"]);
 
   // Scrolling.
-  each("scroll-snap-type", "scroll-snap-type", ["none", "x", "y mandatory", "both proximity", "block mandatory", "inline"]);
+  each("scroll-snap-type", "scroll-snap-type", ["none", "x", "y mandatory", "both proximity", "block mandatory", "inline", "pair", "pair mandatory"]);
   each("scroll-snap-align", "scroll-snap-align", ["none", "start", "start end", "center center", "none end"]);
   each("scroll-marker-group", "scroll-marker-group", ["none", "before", "after", "before tabs", "links after", "after links"]);
   each("scroll-target-group", "scroll-target-group", ["none", "auto"]);
