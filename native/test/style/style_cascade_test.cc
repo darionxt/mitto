@@ -3,8 +3,9 @@
 // found in the LICENSE file of Chromium's source tree.
 //
 // Blink's own tests of the cascade, without those of animations, visited links,
-// registered custom properties, functions, attr() and @position-try, and
-// without a document: the styles around the element are the test's own.
+// registered custom properties and @position-try, and without a document: the
+// styles around the element are the test's own. attr(), if() and the functions
+// of @function are in style_cascade_substitution_test.cc.
 //
 // Upstream: third_party/blink/renderer/core/css/resolver/style_cascade_test.cc
 
