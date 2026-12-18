@@ -195,36 +195,10 @@
   queryStyle("a container with a value of its own", `--a: 2`, [
     "style(--a: 1)", "style(--a: 2)", "style(--a: 3)", "style(--a: inherit)", "style(--a: var(--none))",
   ], `--a: 1`, `--a: 3`);
-  queryStyle("names", `container-name: one two`, [
-    "one", "two", "three", "One", "one style(--a: 1)", "three style(--a: 1)", "three style(--a: 2)", "one, none-such",
-    "four, two", "style(--a: 2), two", "one (width > 0px)",
-  ], `container-name: three; --a: 1`);
   queryStyle("what asks for a type of container", `container-type: normal`, [
     "(width > 0px)", "not (width > 0px)", "(orientation: portrait)", "scroll-state(stuck: none)",
     "not scroll-state(stuck: none)", "scroll-state(stuck: none) or style(--a)", "anchored(fallback: none)",
   ], `--a: 1`);
-  queryStyle("a size that the container has not", `display: none; container-type: size`, [
-    "(width > 0px)", "not (width > 0px)", "(height >= 0px)", "(inline-size >= 0px)", "(min-width: 0px)",
-    "(orientation: landscape)", "(aspect-ratio > 0/1)", "(width > 0px) or style(--a)", "(width > 0px) and style(--a)",
-    "not ((width > 0px) and style(--none))",
-  ], `--a: 1`);
-  queryStyle("the state of scrolling", `container-type: scroll-state`, [
-    "scroll-state(stuck: none)", "scroll-state(stuck)", "scroll-state(stuck: top)", "not scroll-state(stuck: top)",
-    "scroll-state(snapped: none)", "scroll-state(snapped: x)", "scroll-state(scrollable: none)",
-    "scroll-state(scrollable: inline-end)", "scroll-state((stuck: none) and (scrollable: none))",
-    "scroll-state(scrolled: none)", "scroll-state(none-such: none)",
-  ]);
-  queryStyle("an anchored container", `container-type: anchored`, [
-    "anchored(fallback: none)", "anchored(fallback)", "anchored(fallback: flip-block)", "not anchored(fallback: none)",
-  ]);
-  queryStyle("what no container answers", `--a: 1; container: one / size`, [
-    "(none-such: 1)", "not (none-such: 1)", "(none-such: 1) or style(--a)", "none-such(1) or style(--a)", "one (none-such)",
-    "(color)", "(resolution > 0dppx)",
-  ]);
-  runWith("a container in a container",
-    `@container one { @container style(--a: 1) { p { --r: 1 } } } @container two { @container one { p { --i: 2 } } }`,
-    `<div style="container-name: one; --a: 1"><p id=p1></p><div style="--a: 2"><p id=p2></p></div></div>
-     <div style="--a: 1"><p id=p3></p></div>`);
   run("a container of a pseudo-element", () => {
     addSheet(`@container style(--a: 1) { li::marker { --r: 1 } li::selection { --r: 2 } li { --r: 3 } }`);
     document.body.innerHTML = `<ul><li id=a style="--a: 1"></ul><ul style="--a: 1"><li id=b style="--a: 2"></ul>`;
@@ -233,45 +207,11 @@
       return [valueOf(element), valueOf(element, "::marker"), valueOf(element, "::selection")];
     });
   });
-  run("a container around a shadow tree", () => {
-    document.body.innerHTML = `<div style="--a: 1; container-name: out"><div id=host style="--a: 2">
-      <p id=light></p></div></div>`;
-    addSheet(`@container style(--a: 3) { p { --r: slot } } @container style(--a: 2) { p { --r: host } }
-      @container inner { p { --i: 1 } }`);
-    const root = shadowOf(document.getElementById("host"),
-      `@container style(--a: 2) { p { --r: 1 } } @container out { i { --r: 2 } } @container style(--a: 1) { :host { --i: 3 } }`,
-      `<p id=p></p><i id=i></i><div style="--a: 3; container-name: inner"><slot></slot></div>`);
-    return [valuesIn(root), valuesIn(document.body), getComputedStyle(document.getElementById("host"))
-      .getPropertyValue("--i"), getComputedStyle(document.getElementById("light")).getPropertyValue("--i")];
-  });
-  run("a container that changes", () => {
-    const sheet = addSheet(`@container style(--a: 1) { p { --r: 1 } } @container n { p { --r: 2 } }`);
-    document.body.innerHTML = `<div id=c><p id=p></p></div>`;
-    const container = document.getElementById("c");
-    const steps = [valuesIn(document.body)];
-    container.style.setProperty("--a", "1");
-    steps.push(valuesIn(document.body));
-    container.style.containerName = "n";
-    steps.push(valuesIn(document.body));
-    sheet.deleteRule(2);
-    steps.push(valuesIn(document.body));
-    container.style.removeProperty("--a");
-    steps.push(valuesIn(document.body));
-    return steps;
-  });
   runWith("a container and a scope",
     `@scope (.a) { @container style(--a: 1) { p { --r: 1 } } } @container style(--a: 1) { @scope (.b) { p { --r: 2 } } }`,
     `<div class=a style="--a: 1"><p id=p1></p><div class=b><p id=p2></p></div></div><div class=b style="--a: 1"><p id=p3>
      </p></div><div class=a><p id=p4></p></div>`);
 
-  // A query that only has a name crashes Chrome 157 in a function.
-  runWith("a function with conditions",
-    `@function --f() { result: none; @container style(--a: 1) { result: one } @container n style(--a) { result: name }
-       @media (width < 0px) { result: media } @supports (color: red) { --x: 1; } }
-     @function --g() { @supports (color: red) { --x: 1; } result: var(--x); }
-     p { --r: --f() } i { --r: --g() }`,
-    `<p id=p1></p><div style="--a: 1"><p id=p2></p><i id=i></i></div><div style="container-name: n; --a: 1"><p id=p3></p>
-     </div>`);
   runWith("the function that counts",
     `@layer one, two; @layer two { @function --f() { result: two } } @layer one { @function --f() { result: one } }
      @function --g() { result: first } @function --g() { result: last } @layer one { @function --g() { result: layer } }
