@@ -965,6 +965,32 @@ BoxStrut ComputePadding(const ConstraintSpace& constraint_space,
       .ConvertToLogical(style.GetWritingDirection());
 }
 
+BoxStrut ComputeScrollbars(const ConstraintSpace& constraint_space,
+                           const BlockNode& node) {
+  // The fragments inside a box, such as a column, have none.
+  if (constraint_space.IsAnonymous() ||
+      (!node.Style().IsScrollContainer() &&
+       node.Style().IsScrollbarGutterAuto())) {
+    return BoxStrut();
+  }
+  return node.GetLayoutBox()->ComputeLogicalScrollbars();
+}
+
+void AddScrollbarFreeze(const BoxStrut& scrollbars_before,
+                        const BoxStrut& scrollbars_after,
+                        WritingDirectionMode writing_direction,
+                        bool* freeze_horizontal,
+                        bool* freeze_vertical) {
+  const PhysicalBoxStrut physical_before =
+      scrollbars_before.ConvertToPhysical(writing_direction);
+  const PhysicalBoxStrut physical_after =
+      scrollbars_after.ConvertToPhysical(writing_direction);
+  *freeze_horizontal |= (!physical_before.top && physical_after.top) ||
+                        (!physical_before.bottom && physical_after.bottom);
+  *freeze_vertical |= (!physical_before.left && physical_after.left) ||
+                      (!physical_before.right && physical_after.right);
+}
+
 void ResolveInlineAutoMargins(const ComputedStyle& style,
                               const ComputedStyle& container_style,
                               LayoutUnit available_inline_size,

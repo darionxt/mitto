@@ -12,6 +12,7 @@
 #include "base/memory/scoped_refptr.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
+#include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/layout_view.h"
 #include "mitto/style/computed_style.h"
@@ -46,6 +47,13 @@ class BoxTreeForTest {
   LayoutObject* Add(LayoutObject* parent, EDisplay display);
   LayoutObject* Add(LayoutObject* parent, EDisplay display, StyleFunction set);
 
+  // A box at the end of `parent`, for a new <div> whose style has CSS
+  // declarations, such as "float: left; width: 20px". These know the properties
+  // and values that the tests have a use for. Nothing is inherited.
+  LayoutBox* AddBox(LayoutObject* parent, std::string_view declarations);
+  // Gives a box a new style for its old one.
+  static void SetStyle(LayoutBox* box, std::string_view declarations);
+
   LayoutObject* Text(const std::u16string& data = u"text");
   LayoutObject* AddText(LayoutObject* parent,
                         const std::u16string& data = u"text");
@@ -61,6 +69,15 @@ std::string Dump(const LayoutObject& object);
 
 // Gives a box and all in it what a layout leaves: no marks.
 void ClearMarks(LayoutObject& object);
+
+// Lays out a box as a block in a container that is `inline_size` wide and has
+// no definite height, as Blink's tests do.
+void LayOut(LayoutBox* box, int inline_size);
+// Lays out a box as the root element, in a viewport of 800px by 600px.
+void LayOutRoot(LayoutBox* box);
+
+// The size of a box and its place in its container, such as "30x40@8,0".
+std::string Place(const LayoutBox* box);
 
 }  // namespace mitto
 

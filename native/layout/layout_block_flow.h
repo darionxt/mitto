@@ -31,6 +31,10 @@
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
+// Copyright 2022 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // A block container: the box of every element that lays its children out as
 // blocks or in lines. Its children are either all inline-level or all
 // block-level, beside the floats and the positioned boxes that go with either.
@@ -39,6 +43,7 @@
 //
 // Upstream: third_party/blink/renderer/core/layout/layout_block_flow.h
 // Upstream: third_party/blink/renderer/core/layout/layout_block_flow.cc
+// Upstream: third_party/blink/renderer/core/layout/layout_block_flow_hot.cc
 
 #ifndef MITTO_LAYOUT_LAYOUT_BLOCK_FLOW_H_
 #define MITTO_LAYOUT_LAYOUT_BLOCK_FLOW_H_

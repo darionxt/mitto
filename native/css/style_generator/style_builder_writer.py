@@ -29,6 +29,9 @@ NOT_APPLIED: frozenset[str] = frozenset(
     {
         # Their converters are not written yet.
         "-internal-align-content-block",
+        "align-content",
+        "align-items",
+        "align-self",
         "column-gap",
         "column-rule-inset-cap-end",
         "column-rule-inset-cap-start",
@@ -37,6 +40,9 @@ NOT_APPLIED: frozenset[str] = frozenset(
         "container-name",
         "container-type",
         "grid-auto-flow",
+        "justify-content",
+        "justify-items",
+        "justify-self",
         "page",
         "position-visibility",
         "row-gap",

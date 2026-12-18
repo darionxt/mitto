@@ -58,6 +58,8 @@
 #include "base/notreached.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/html_input_element.h"
+#include "mitto/dom/input_type.h"
 #include "mitto/dom/node.h"
 #include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_box_model_object.h"
@@ -243,6 +245,19 @@ void LayoutObject::DestroyAndCleanupAnonymousWrappers() {
 
 bool LayoutObject::IsDocumentElement() const {
   return node_ && GetDocument().DocumentElement() == node_;
+}
+
+bool LayoutObject::IsButtonOrInputButton() const {
+  const Element* const element = GetElement();
+  if (!element || !element->IsHTMLElement()) {
+    return false;
+  }
+  if (element->LocalName() == u"input") {
+    return static_cast<const HTMLInputElement*>(element)
+        ->GetInputType()
+        .IsButton();
+  }
+  return element->LocalName() == u"button";
 }
 
 bool LayoutObject::IsInTopLayer() const {
