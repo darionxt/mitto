@@ -335,8 +335,12 @@ TEST(ShapeResultTest, TabWidths) {
   description.letter_spacing = 2;
   const Font spaced(TestFontCache(), description);
   EXPECT_EQ(spaced.TabWidth(text::TabSize(4)), 4 * (space + 2));
+  // With no tab size, the stops are letter-spacing apart, as in Blink. From 5
+  // the next one is 1 away, less than half a space, so the tab goes on to the
+  // one after it.
+  ASSERT_TRUE(space / 2 > 1);
   EXPECT_EQ(spaced.TabWidth(text::TabSize(0)), 2.0f);
-  EXPECT_EQ(spaced.TabWidth(text::TabSize(0), 5), 2.0f);
+  EXPECT_EQ(spaced.TabWidth(text::TabSize(0), 5), 3.0f);
 
   const ShapeResult tabs = ShapeResult::CreateForTabulationCharacters(
       font, TextDirection::kRtl, pixels, /*position=*/50, /*start_index=*/3,

@@ -364,11 +364,13 @@ TEST(ShapingLineBreakerTest, Hyphenation) {
     bool is_overflow = false;
   } kCases[] = {
       {0, 10, 8, true},
-      {0, 7, 5, false},
+      // Where no hyphen fits, the line ends after the space before the word,
+      // as the break iterator breaks after a run of spaces.
+      {0, 7, 6, false},
       {0, 4, 2, true},
       {0, 1, 2, true, true},
       // A paragraph's last word is not hyphenated unless it starts a line.
-      {6, 17, 12, false},
+      {6, 17, 13, false},
       {13, 17, 15, true},
   };
   for (const auto& each : kCases) {
