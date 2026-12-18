@@ -54,6 +54,12 @@ NOT_APPLIED: frozenset[str] = frozenset(
         "row-rule-inset-junction-end",
         "row-rule-inset-junction-start",
         "scrollbar-gutter",
+        # Blink applies them with functions that it writes by hand, which are not written yet.
+        "cursor",
+        "size",
+        # The keywords of their flags have no conversion yet: computed_style_keyword_writer does not list them.
+        "contain",
+        "touch-action",
         # Each sets a part of a field that WITHOUT_PORT leaves out, a NinePieceImage or a TransformOrigin, with functions
         # that Blink writes by hand in ComputedStyle.
         "-webkit-border-image",
