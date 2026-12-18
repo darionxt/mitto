@@ -84,6 +84,8 @@ MatchRequest ScopedStyleResolver::Request(const MediaQueryEvaluator& evaluator,
   if (!is_current_ || media_version_ != media_version) {
     is_current_ = true;
     media_version_ = media_version;
+    // It points into the rule sets.
+    layers_.reset();
     rule_sets_.clear();
     implicit_scope_roots_.clear();
     std::vector<const RuleSet*> rule_sets;

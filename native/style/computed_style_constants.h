@@ -140,7 +140,6 @@
 // Upstream: third_party/blink/renderer/platform/graphics/image_node_animation_info.h
 // Upstream: third_party/blink/renderer/platform/graphics/image_orientation.h
 // Upstream: third_party/blink/renderer/platform/text/hanging_punctuation.h
-// Upstream: third_party/blink/renderer/platform/text/text_justify.h
 // Upstream: third_party/blink/renderer/platform/text/unicode_bidi.h
 // Upstream: third_party/blink/renderer/platform/text/writing_mode.h
 // Upstream: third_party/blink/renderer/platform/theme_types.h
@@ -157,7 +156,8 @@
 
 #include "base/check.h"
 #include "mitto/css/wind_rule.h"
-#include "mitto/fonts/text_direction.h"
+#include "mitto/text/text_direction.h"
+#include "mitto/text/text_justify.h"
 
 namespace mitto {
 
@@ -311,8 +311,10 @@ constexpr bool PseudoElementHasArguments(PseudoId pseudo_id) {
           pseudo_id != kPseudoIdViewTransition);
 }
 
-using fonts::IsLtr;
-using fonts::TextDirection;
+using text::IsLtr;
+using text::IsRtl;
+using text::TextDirection;
+using text::TextJustify;
 
 enum class WritingMode : uint8_t {
   kHorizontalTb,
@@ -386,8 +388,6 @@ constexpr bool ShouldPreserveWhiteSpaces(WhiteSpaceCollapse collapse) {
 constexpr bool ShouldPreserveBreaks(WhiteSpaceCollapse collapse) {
   return collapse != WhiteSpaceCollapse::kCollapse;
 }
-
-enum class TextJustify : uint8_t { kAuto, kNone, kInterCharacter, kInterWord };
 
 enum class TextIndentFlags : uint8_t {
   kDefault = 0,

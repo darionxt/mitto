@@ -1619,14 +1619,15 @@ _ABORTED_ENTRY = (
 )
 
 
-@pytest.mark.parametrize("end", ["before the cancel", "answering the cancel"])
-def test_an_aborted_fetchs_entry_counts_the_body_only_of_an_end_that_the_session_sent_first(
+@pytest.mark.parametrize("end", ["before the cancel", "answering the cancel", "cut off by the cancel"])
+def test_an_aborted_fetchs_entry_counts_the_body_only_of_an_end_that_came_with_all_of_it(
     session: _Session, end: str
 ) -> None:
     # fetch()'s abort fails the response, as Blink's ThreadableLoader::Cancel() does, so the entry shows no status or
     # content type. Blink cancels the loader only from a later task, after what had come, so the entry waits for the
-    # Session's end: one that the Session sent before the cancel reached it counts all of the body, and the Session's
-    # answer to the cancel, which has no completion time, none of it, whatever came of the body.
+    # Session's end. All of the body counts if it had come to the Session as the cancel reached it, which sent the end
+    # before that, or answers the cancel with the rest of the body and its end. The end of a body that the cancel cut off,
+    # ERR_ABORTED with no completion time, counts none of it, whatever came.
     session.start()
     _loaded(session)
     session.send(_EVALUATE, struct.pack("<QQ", 1, 0) + _ABORTS_AT_RESPONSE)
@@ -1646,9 +1647,12 @@ def test_an_aborted_fetchs_entry_counts_the_body_only_of_an_end_that_the_session
         pass
     assert message == (_CANCEL, struct.pack("<Q", number))
     if end == "answering the cancel":
+        _body(session, number, b'dy"')
+        session.send(_RESPONSE_ENDED, _ended(number, 0, (6, 306, time.monotonic_ns() // 1000)))
+    elif end == "cut off by the cancel":
         _end(session, number, _ERR_ABORTED)
 
-    sizes = [6, 6] if end == "before the cancel" else [0, 0]
+    sizes = [0, 0] if end == "cut off by the cancel" else [6, 6]
     assert session.evaluate(_ABORTED_ENTRY, 2) == (
         False,
         json.dumps([["http://www.example.test/a", 0, "", *sizes]], separators=(",", ":")),

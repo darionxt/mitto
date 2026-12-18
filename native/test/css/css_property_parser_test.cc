@@ -129,9 +129,13 @@ TEST(CssPropertyTest, VisitedProperties) {
     EXPECT_EQ(property.id, CssProperty::Get(property.visited).unvisited);
 
     // Both take the same values, but for a list of colors, of which the one of
-    // a :visited style takes one.
-    scoped_refptr<const CssValue> value =
-        ParseTestValue(property.id, u"red", *context);
+    // a :visited style takes one. The fast path, which makes one color of
+    // either, has no part here.
+    const auto parse = [&context](CssPropertyId id) {
+      CssTokenStream stream(u"red");
+      return CssPropertyParser::ParseSingleValue(id, stream, *context);
+    };
+    scoped_refptr<const CssValue> value = parse(property.id);
     if (property.id == CssPropertyId::kColumnRuleColor) {
       const auto* const list = DynamicTo<CssValueList>(value);
       ASSERT_TRUE(list);
@@ -139,8 +143,7 @@ TEST(CssPropertyTest, VisitedProperties) {
       value = base::WrapRefCounted(&list->Item(0));
     }
     ASSERT_TRUE(value);
-    const scoped_refptr<const CssValue> visited_value =
-        ParseTestValue(property.visited, u"red", *context);
+    const scoped_refptr<const CssValue> visited_value = parse(property.visited);
     ASSERT_TRUE(visited_value);
     EXPECT_EQ(*value, *visited_value);
   }

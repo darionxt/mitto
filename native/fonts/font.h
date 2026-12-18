@@ -38,6 +38,7 @@
 #include "mitto/fonts/font_description.h"
 #include "mitto/fonts/shape_result.h"
 #include "mitto/fonts/simple_font_data.h"
+#include "mitto/text/tab_size.h"
 
 namespace mitto::fonts {
 
@@ -60,6 +61,14 @@ class Font {
 
   // The first of them, whose metrics lines and the font's units go by.
   const SimpleFontData& PrimaryFont() const { return *fonts_.front(); }
+
+  // The first that has a space, whose width the width of a tab goes by.
+  const SimpleFontData& PrimaryFontForTabSize() const;
+
+  // How far a tab goes, in pixels: from `position` to the next stop, or from
+  // one stop to the other.
+  float TabWidth(const text::TabSize& tab_size) const;
+  float TabWidth(const text::TabSize& tab_size, float position) const;
 
   // What `ch` takes, in pixels, and what `ic` takes.
   float ZeroWidth() const;

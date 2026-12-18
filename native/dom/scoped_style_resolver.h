@@ -67,7 +67,11 @@ class ScopedStyleResolver final
   void Trace(cppgc::Visitor* visitor) const;
 
   // The sheets are others, or one of them changed.
-  void DidChangeStyleSheets() { is_current_ = false; }
+  void DidChangeStyleSheets() {
+    is_current_ = false;
+    // Not to keep what has gone from the document.
+    implicit_scope_roots_.clear();
+  }
 
   // What to look for rules in, where the media are those of `evaluator`, which
   // have changed if `media_version` is another than in the last call. It holds

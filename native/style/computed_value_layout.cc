@@ -37,6 +37,7 @@
 #include "mitto/css/css_grid_values.h"
 #include "mitto/css/css_identifier_value.h"
 #include "mitto/css/css_primitive_value.h"
+#include "mitto/css/css_property.h"
 #include "mitto/css/css_repeat_value.h"
 #include "mitto/css/css_string_value.h"
 #include "mitto/css/css_token.h"
@@ -420,6 +421,18 @@ scoped_refptr<const CssValue> InitialAnimationPart(Part part) {
       return base::MakeRefCounted<CssCustomIdentValue>(CssPropertyId::kAll);
   }
   NOTREACHED();
+}
+
+// ComputedStyleUtils::CreateTransitionPropertyValue(): an item of
+// transition-property that names a property holds the name as text, that of an
+// alias for an alias, where the parser's holds the property.
+scoped_refptr<const CssValue> TransitionPropertyItem(const CssValue& item) {
+  const auto* const ident = DynamicTo<CssCustomIdentValue>(&item);
+  if (!ident || !ident->IsKnownPropertyId()) {
+    return base::WrapRefCounted(&item);
+  }
+  return base::MakeRefCounted<CssCustomIdentValue>(
+      base::ASCIIToUTF16(CssProperty::Get(ident->ValueAsPropertyId()).name));
 }
 
 // The lists of an element's animations, where a shorter one repeats.
@@ -928,6 +941,18 @@ scoped_refptr<const CssValue> ValueOf(const std::vector<TimelineInset>& insets,
 scoped_refptr<const CssValue> AnimationPartValue(
     const StyleAnimationData* data,
     StyleAnimationData::Part part) {
+  if (part == Part::kProperty) {
+    // ComputedStyleUtils::ValueForTransitionProperty().
+    if (!data) {
+      return CommaSeparated({KeywordValue(CssValueId::kAll)});
+    }
+    const AnimationParts transitions(data);
+    Values values;
+    for (size_t i = 0; i < transitions.Count(part); ++i) {
+      values.push_back(TransitionPropertyItem(*transitions.Item(part, i)));
+    }
+    return CommaSeparated(std::move(values));
+  }
   if (const CssValue* const value = StyleAnimationData::ValueOf(data, part)) {
     return base::WrapRefCounted(value);
   }
@@ -1282,12 +1307,16 @@ scoped_refptr<const CssValue> ValueOfTimelineTriggerShorthand(
 
 scoped_refptr<const CssValue> ValueOfTransitionShorthand(
     const ComputedStyle& style) {
+  if (!style.Transitions()) {
+    return SpaceSeparated({KeywordValue(CssValueId::kAll)});
+  }
   const AnimationParts transitions(style.Transitions());
   Values values;
   for (size_t i = 0; i < transitions.Count(Part::kProperty); ++i) {
     Values transition;
     if (!transitions.IsInitial(Part::kProperty, i)) {
-      transition.push_back(transitions.Item(Part::kProperty, i));
+      transition.push_back(
+          TransitionPropertyItem(*transitions.Item(Part::kProperty, i)));
     }
     const bool has_delay = !transitions.IsInitial(Part::kDelayStart, i);
     // The first time in the shorthand is the duration.
@@ -1304,7 +1333,8 @@ scoped_refptr<const CssValue> ValueOfTransitionShorthand(
       transition.push_back(transitions.Item(Part::kBehavior, i));
     }
     if (transition.empty()) {
-      transition.push_back(InitialAnimationPart(Part::kProperty));
+      transition.push_back(
+          TransitionPropertyItem(*InitialAnimationPart(Part::kProperty)));
     }
     values.push_back(SpaceSeparated(std::move(transition)));
   }

@@ -16,7 +16,7 @@
 namespace mitto::fonts {
 
 // What `letter-spacing` and `word-spacing` add to a ShapeResult. Blink's class
-// also justifies text.
+// also justifies text, which ShapeResultExpansion does here.
 class ShapeResultSpacing {
  public:
   // `text` is the whole one, and outlives this. Word spacing goes after a space

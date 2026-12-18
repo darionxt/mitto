@@ -63,6 +63,9 @@ class LayoutLocale {
   // for every Persona.
   static const LayoutLocale& GetDefault();
 
+  // The language tag itself.
+  const std::string& LocaleString() const { return string_; }
+
   // The language whose rules HarfBuzz takes from a font, or null for none.
   // HarfBuzz keeps it for good.
   hb_language_t HarfBuzzLanguage() const { return harfbuzz_language_; }
@@ -77,6 +80,7 @@ class LayoutLocale {
   bool HasScriptForHan() const { return script_for_han_.has_value(); }
 
  private:
+  std::string string_;
   raw_ptr<const hb_language_impl_t> harfbuzz_language_;
   UScriptCode script_for_font_;
   std::optional<UScriptCode> script_for_han_;

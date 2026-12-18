@@ -24,9 +24,33 @@
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
 // THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
+// Copyright (C) 1999 Lars Knoll (knoll@kde.org)
+//           (C) 1999 Antti Koivisto (koivisto@kde.org)
+//           (C) 2000 Dirk Mueller (mueller@kde.org)
+// Copyright (C) 2003, 2006, 2010, 2011 Apple Inc. All rights reserved.
+// Copyright (c) 2007, 2008, 2010 Google Inc. All rights reserved.
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+//
+// Upstream: third_party/blink/renderer/platform/fonts/font.cc
 // Upstream: third_party/blink/renderer/platform/fonts/font_fallback_list.cc
 
 #include "mitto/fonts/font.h"
+
+#include <math.h>
 
 #include <utility>
 
@@ -50,6 +74,43 @@ Font::Font(FontCache& cache, FontDescription description)
 }
 
 Font::~Font() = default;
+
+const SimpleFontData& Font::PrimaryFontForTabSize() const {
+  for (const auto& font : fonts_) {
+    if (font->HasCharacter(' ')) {
+      return *font;
+    }
+  }
+  return *fonts_.back();
+}
+
+float Font::TabWidth(const text::TabSize& tab_size) const {
+  const float width = tab_size.GetPixelSize(
+      PrimaryFontForTabSize().space_width(), description_.letter_spacing,
+      description_.word_spacing);
+  return width ? width : description_.letter_spacing;
+}
+
+float Font::TabWidth(const text::TabSize& tab_size, float position) const {
+  const float base_tab_width = TabWidth(tab_size);
+  if (!base_tab_width) {
+    return description_.letter_spacing;
+  }
+
+  float modulized_position = fmodf(position, base_tab_width);
+  if (modulized_position < 0) [[unlikely]] {
+    modulized_position += base_tab_width;
+  }
+  float distance_to_tab_stop = base_tab_width - modulized_position;
+
+  // Let the minimum width be the half of the space width so that it's always
+  // recognizable.  if the distance to the next tab stop is less than that,
+  // advance an additional tab stop.
+  if (distance_to_tab_stop < PrimaryFontForTabSize().space_width() / 2) {
+    distance_to_tab_stop += base_tab_width;
+  }
+  return distance_to_tab_stop;
+}
 
 float Font::ZeroWidth() const {
   return PrimaryFont().WidthForCharacter('0').value_or(
