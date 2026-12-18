@@ -464,11 +464,17 @@ inline LineBoxStrut ComputeLinePadding(const ConstraintSpace& constraint_space,
                       style.IsFlippedLinesWritingMode());
 }
 
-// Compute the scrollbars and scrollbar gutters. No box has any yet.
-inline BoxStrut ComputeScrollbars(const ConstraintSpace& space,
-                                  const BlockNode& node) {
-  return BoxStrut();
-}
+// Compute the scrollbars and scrollbar gutters.
+BoxStrut ComputeScrollbars(const ConstraintSpace&, const BlockNode&);
+
+// Adds to the axes whose scrollbars are frozen those that have got one between
+// two layouts. One that has come is not to go again in the next layout, as it
+// may come again then, and so on.
+void AddScrollbarFreeze(const BoxStrut& scrollbars_before,
+                        const BoxStrut& scrollbars_after,
+                        WritingDirectionMode,
+                        bool* freeze_horizontal,
+                        bool* freeze_vertical);
 
 // Resolves any 'auto' margins in the inline dimension. All arguments are in
 // the containing-block's writing-mode.
