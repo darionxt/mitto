@@ -375,6 +375,35 @@
     host.textContent = '';
     return `${html} => ${result}`;
   });
+  record['a shape that an element inherits at another zoom'] = [['zoom: 1', 'zoom: 2'], ['zoom: 2', 'zoom: 0.5']]
+    .map(([parentZoom, zoom]) => {
+      host.innerHTML = `<div style="${parentZoom}; shape-outside: circle(10px at 4px 50%); clip-path: inset(2px round 6px)">` +
+        `<div id=e style="${zoom}; shape-outside: inherit; clip-path: inherit"></div></div>`;
+      const style = getComputedStyle(host.querySelector('#e'));
+      const result = `${style.shapeOutside} / ${style.clipPath}`;
+      host.textContent = '';
+      return `${parentZoom} > ${zoom} => ${result}`;
+    });
+  // How far from its box's edge text starts beside a float whose shape leaves 20px of an 80px box, or 50px where
+  // Chrome lays the inherited shape out at the float's own zoom.
+  record['text beside a float that inherits its shape at another zoom'] = [
+    ['', 'width: 80px; height: 80px; shape-outside: inset(0 60px 0 0)'],
+    ['', 'zoom: 2; width: 40px; height: 40px; shape-outside: inset(0 30px 0 0)'],
+    ['shape-outside: inset(0 30px 0 0)', 'zoom: 2; width: 40px; height: 40px; shape-outside: inherit'],
+    ['zoom: 2; shape-outside: inset(0 30px 0 0)', 'zoom: 0.5; width: 80px; height: 80px; shape-outside: inherit'],
+  ].map(([parent, float]) => {
+    host.innerHTML = `<div id=b style="display: flow-root; width: 300px; font: 10px/10px monospace; ${parent}">` +
+      `<div style="float: left; ${float}"></div><span id=e>x</span></div>`;
+    let result;
+    try {
+      result = host.querySelector('#e').getBoundingClientRect().left -
+        host.querySelector('#b').getBoundingClientRect().left;
+    } catch (error) {
+      result = String(error);
+    }
+    host.textContent = '';
+    return `${parent || 'none'} > ${float} => ${result}`;
+  });
   host.remove();
   sheet.remove();
   return JSON.stringify(record);
