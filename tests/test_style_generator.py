@@ -23,8 +23,9 @@ from style_generator.model import (
     keyword_mode,
 )
 from style_generator.shared_parsers import SHARED_LONGHAND_PARSERS, SHARED_SHORTHAND_PARSERS, check_shared_parsers
+from style_generator.style_builder_writer import NOT_APPLIED
 
-from tests.computed_style_model import computed_style
+from tests.computed_style_model import computed_style, enums_with_aliases, value_keywords
 
 CSS = Path(__file__).resolve().parents[1] / "native" / "css"
 
@@ -63,6 +64,9 @@ def _property(name: str, **flags: Any) -> SimpleNamespace:
         "percentages_depend_on_used_value": None,
         "parse_helper": None,
         "property_methods": [],
+        "field_template": None,
+        "style_builder_declare": False,
+        "style_builder_template": None,
     }
     property_ = SimpleNamespace(name=_Name(name), **(defaults | flags))
     property_.ultimate_property = flags.get("ultimate_property", property_)
@@ -254,7 +258,17 @@ def _writer(outputs: tuple[str, ...], written: dict[str, str]) -> Any:
 
 
 def _read_model(_files: DataFiles, unparsed_properties: tuple[str, ...] = ()) -> StyleModel:
-    return replace(_model(unparsed_properties=unparsed_properties), computed_style=computed_style())
+    enums = [
+        _property(f"enum-{index}", field_template="keyword", type_name=type_name, keywords=["none"])
+        for index, type_name in enumerate(enums_with_aliases())
+    ]
+    not_applied = [_property(name, style_builder_declare=True) for name in sorted(NOT_APPLIED)]
+    longhands = [_property("color", inherited=True), _property("margin-top"), *enums, *not_applied]
+    return replace(
+        _model(longhands, unparsed_properties=unparsed_properties),
+        computed_style=computed_style(),
+        value_keywords=value_keywords(),
+    )
 
 
 def _outputs() -> list[str]:

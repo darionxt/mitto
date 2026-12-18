@@ -7,6 +7,7 @@
 // are of, or of a channel of a relative color, whose keywords wait for the
 // color that it starts from.
 //
+// Upstream: third_party/blink/renderer/core/css/css_color_channel_keywords.cc
 // Upstream: third_party/blink/renderer/platform/geometry/calculation_expression_node.h
 // Upstream: third_party/blink/renderer/platform/geometry/calculation_expression_node.cc
 // Upstream: third_party/blink/renderer/platform/geometry/color_channel_keyword.h
@@ -25,6 +26,7 @@
 #include "base/memory/ref_counted.h"
 #include "base/memory/scoped_refptr.h"
 #include "base/memory/stack_allocated.h"
+#include "mitto/css/css_value_id.h"
 #include "mitto/style/length.h"
 
 namespace mitto {
@@ -80,6 +82,9 @@ enum class ColorChannelKeyword {
   kZ,
   kAlpha,
 };
+
+// Of r, alpha and the like, the names that a color function with from takes.
+ColorChannelKeyword ConvertColorChannelKeyword(CssValueId keyword);
 
 // A missing channel has no value.
 using ColorChannelKeywordMap =
