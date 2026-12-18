@@ -798,7 +798,8 @@ TEST(BoxTreeTest, PositionedBoxAmongLines) {
       u"<div id=c style='width: 50%; padding-left: 10%'></div>"
       u"<div id=r style='position: relative; left: 50%'></div>"
       u"<div id=q style='position: relative; right: 10px'></div>"
-      u"<span id=s style='position: relative'></span></div></div>");
+      u"<div id=k style='position: sticky; top: 10%'></div>"
+      u"<span id=s style='display: none'></span></div></div>");
   EXPECT_EQ(document.Place(u"a"), "20x60@0,0");
   EXPECT_EQ(BoxUsedLengths(*document.ById(u"c").GetLayoutObject())
                 .LengthOf(CssPropertyId::kWidth),
@@ -817,6 +818,7 @@ TEST(BoxTreeTest, PositionedBoxAmongLines) {
   document.ById(u"p").InsertBefore((*document).CreateTextNode(u"x"), nullptr,
                                    exception_state);
   document.SetStyle(u"a", u"position: absolute; width: 40px; height: 10%");
+  document.SetStyle(u"s", u"position: relative");
   document.Place(u"p");
   const LayoutObject& moved = *document.ById(u"a").GetLayoutObject();
   EXPECT_EQ(BoxUsedLengths(moved).LengthOf(CssPropertyId::kWidth),
@@ -839,6 +841,10 @@ TEST(BoxTreeTest, PositionedBoxAmongLines) {
   const BoxUsedLengths span(*document.ById(u"s").GetLayoutObject());
   EXPECT_FALSE(span.IsKnownGap(CssPropertyId::kWidth));
   EXPECT_FALSE(span.IsKnownGap(CssPropertyId::kLeft));
+  // A sticky inset goes by the size of the view, which scrolls.
+  EXPECT_EQ(BoxUsedLengths(*document.ById(u"k").GetLayoutObject())
+                .LengthOf(CssPropertyId::kTop),
+            60);
 }
 
 // Chrome's sizes, which the steps of Blink give, odd as two of them are.

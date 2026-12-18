@@ -273,6 +273,11 @@ StickyPosition::Axis ComputeAxis(const LayoutBox& box,
 
 }  // namespace
 
+const LayoutBox* StickyScrollContainer(const LayoutBox& box,
+                                       PhysicalAxis axis) {
+  return ScrollContainerOf(box, axis);
+}
+
 StickyPosition::StickyPosition(const LayoutBox& box) {
   DCHECK(box.IsStickyPositioned());
   const ComputedStyle& style = box.Style();

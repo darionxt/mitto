@@ -118,6 +118,17 @@ bool HasStaleInsetContainer(const LayoutBox& box, CssPropertyId property) {
   return container && BelongsToLines(*container);
 }
 
+// Whether a sticky inset of `box` along the axis of `property` goes by the size
+// of a scroll container of an older layout.
+bool HasStaleScrollContainer(const LayoutBox& box, CssPropertyId property) {
+  const LayoutBox* const container = StickyScrollContainer(
+      box,
+      property == CssPropertyId::kLeft || property == CssPropertyId::kRight
+          ? PhysicalAxis::kHorizontal
+          : PhysicalAxis::kVertical);
+  return container && BelongsToLines(*container);
+}
+
 // Whether a relative inset of `style` needs the size of its containing block:
 // where it, or the opposite one when it is auto, has a percentage.
 bool NeedsContainerSize(const ComputedStyle& style, CssPropertyId property) {
@@ -328,10 +339,20 @@ bool BoxUsedLengths::IsKnownGap(CssPropertyId property_id) const {
       length && length->IsFixed()) {
     return false;
   }
+  const auto* const box = DynamicTo<LayoutBox>(layout_object_);
+  if (!box && (property_id == CssPropertyId::kWidth ||
+               property_id == CssPropertyId::kHeight)) {
+    // That of an inline box is the computed one, in Chrome too.
+    return false;
+  }
+  if (IsPositionOffset(property_id) && layout_object_.IsRelPositioned() &&
+      !NeedsContainerSize(style, property_id)) {
+    // It needs no layout.
+    return false;
+  }
   if (layout_object_.View()->HasStandInLayout()) {
     return true;
   }
-  const auto* const box = DynamicTo<LayoutBox>(layout_object_);
   if (IsPadding(property_id)) {
     // It goes by the containing block alone, which may have no layout yet in
     // Chrome either, but not one of an older layout.
@@ -341,8 +362,14 @@ bool BoxUsedLengths::IsKnownGap(CssPropertyId property_id) const {
     // It goes by the size of a containing block at most, which may be of an
     // older layout.
     return box && (!box->PhysicalFragmentCount() ||
-                   (NeedsContainerSize(style, property_id) &&
-                    HasStaleInsetContainer(*box, property_id)));
+                   HasStaleInsetContainer(*box, property_id));
+  }
+  if (IsPositionOffset(property_id) && layout_object_.IsStickyPositioned() &&
+      box) {
+    // It goes by the size of a scroll container, which may be of an older
+    // layout.
+    return !box->PhysicalFragmentCount() ||
+           HasStaleScrollContainer(*box, property_id);
   }
   if (box && (!box->PhysicalFragmentCount() || BelongsToLines(*box))) {
     return true;
@@ -422,7 +449,9 @@ std::optional<float> BoxUsedLengths::PositionOffset(
   if (layout_object_.IsStickyPositioned()) {
     const auto* const box = DynamicTo<LayoutBox>(layout_object_);
     const StickyPosition* const position =
-        box && !BelongsToLines(*box) ? box->GetStickyPosition() : nullptr;
+        box && !HasStaleScrollContainer(*box, property)
+            ? box->GetStickyPosition()
+            : nullptr;
     const std::optional<LayoutUnit> inset =
         position ? InsetOf(*position, property) : std::nullopt;
     return inset ? UnlessFixed(*offset, *inset) : std::nullopt;
