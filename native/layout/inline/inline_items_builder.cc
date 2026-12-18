@@ -616,7 +616,10 @@ void InlineItemsBuilder::AppendBlockInInline(LayoutObject& layout_object) {
 
   // Prevent the inline box from culling to avoid the need of the special
   // logic when traversing.
-  To<LayoutInline>(layout_object.Parent())->SetShouldCreateBoxFragment();
+  DCHECK(!layout_object.Parent() || IsA<LayoutInline>(layout_object.Parent()));
+  if (LayoutObject* const parent = layout_object.Parent()) {
+    To<LayoutInline>(parent)->SetShouldCreateBoxFragment();
+  }
 }
 
 void InlineItemsBuilder::AppendFloating(LayoutObject& layout_object) {

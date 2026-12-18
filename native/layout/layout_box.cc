@@ -763,11 +763,16 @@ void LayoutBox::StyleWillChange(const ComputedStyle* old_style,
 }
 
 void LayoutBox::UpdateFromStyle() {
+  const bool was_out_of_flow_positioned = IsOutOfFlowPositioned();
   LayoutBoxModelObject::UpdateFromStyle();
   const bool was_floating = IsFloating();
   SetFloating(ShouldBeHandledAsFloating(Style()));
-  if (IsFloating() != was_floating && Parent()) {
-    // A float has no character in the text of the lines around it.
+  // Blink takes a box that begins or ends floating, or being positioned out of
+  // flow, out of the box tree and puts it back, which collects the text of the
+  // lines around it again: a float or a positioned box has no character there.
+  if ((IsFloating() != was_floating ||
+       IsOutOfFlowPositioned() != was_out_of_flow_positioned) &&
+      Parent()) {
     Parent()->SetChildNeedsCollectInlines();
   }
   SetHasNonVisibleOverflow((!Style().IsOverflowVisibleAlongBothAxes() ||
