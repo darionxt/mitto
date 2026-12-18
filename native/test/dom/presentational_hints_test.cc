@@ -398,6 +398,12 @@ TEST(PresentationalHintsTest, Attributes) {
        "width: auto; height: 20px"},
       {u"<math><mspace id=e depth=7px></mspace></math>",
        "width: auto; height: 7px"},
+      // Chrome adds the attributes as they are, so a sum with a unitless 0 is
+      // no length.
+      {u"<math><mspace id=e height=0 depth=7px></mspace></math>",
+       "width: auto; height: auto"},
+      {u"<math><mspace id=e height=0px depth=7px></mspace></math>",
+       "width: auto; height: 7px"},
       {u"<math><mspace id=e width=\"calc(1px + 1em)\"></mspace></math>",
        "width: auto"},
       {u"<body id=e marginwidth=3 marginheight=4>", "margin: 4px 3px"},
