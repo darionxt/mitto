@@ -59,6 +59,11 @@ class ContentData : public base::RefCounted<ContentData> {
   bool operator==(const ContentData& other) const;
 
   bool IsNone() const { return items_.empty(); }
+  // ShouldUseContentDataForElement(): one image, with or without alternative
+  // text, which takes the place of an element whose content it is.
+  bool IsOneImage() const {
+    return items_.size() == 1 && std::holds_alternative<Image>(items_.front());
+  }
   const Items& GetItems() const { return items_; }
   // The text in place of the others for those who do not see them.
   const Items& AltItems() const { return alt_items_; }

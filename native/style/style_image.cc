@@ -128,6 +128,21 @@ class Resolver {
 
   // StyleResolverState::ResolveGradients().
   Value Resolve(const CssValue& value) const {
+    return Resolve(value, /*in_image_set=*/false);
+  }
+
+  static CssGradientValue::Common CommonOf(const CssGradientValue& gradient) {
+    CssGradientValue::Common common;
+    common.is_repeating = gradient.IsRepeating();
+    common.interpolation = gradient.interpolation();
+    common.stops = gradient.Stops();
+    return common;
+  }
+
+ private:
+  // An image within image-set() keeps the weights of its cross-fades as they
+  // are, as StyleImageComputedCSSValueBuilder::BuildImageSet() does.
+  Value Resolve(const CssValue& value, bool in_image_set) const {
     if (const auto* const pair = DynamicTo<CssLightDarkValuePair>(&value)) {
       const CssValue& image =
           state_.builder().DarkColorScheme() ? pair->Dark() : pair->Light();
@@ -135,7 +150,7 @@ class Resolver {
       return IsNone(image)
                  ? base::MakeRefCounted<CssColorImageValue>(
                        base::MakeRefCounted<CssColor>(Color::kTransparent))
-                 : Resolve(image);
+                 : Resolve(image, in_image_set);
     }
     if (const auto* const gradient =
             DynamicTo<CssLinearGradientValue>(&value)) {
@@ -167,28 +182,21 @@ class Resolver {
     }
     if (const auto* const image = DynamicTo<CssCrossfadeValue>(&value)) {
       return base::MakeRefCounted<CssCrossfadeValue>(
-          Resolve(image->FromImage()), Resolve(image->ToImage()),
-          ResolveWeight(image->Percentage()));
+          Resolve(image->FromImage(), in_image_set),
+          Resolve(image->ToImage(), in_image_set),
+          in_image_set ? base::WrapRefCounted(&image->Percentage())
+                       : ResolveWeight(image->Percentage()));
     }
     if (const auto* const set = DynamicTo<CssImageSetValue>(&value)) {
       std::vector<CssImageSetValue::Option> options = set->Options();
       for (CssImageSetValue::Option& option : options) {
-        option.image = Resolve(*option.image);
+        option.image = Resolve(*option.image, /*in_image_set=*/true);
       }
       return base::MakeRefCounted<CssImageSetValue>(std::move(options));
     }
     return base::WrapRefCounted(&value);
   }
 
-  static CssGradientValue::Common CommonOf(const CssGradientValue& gradient) {
-    CssGradientValue::Common common;
-    common.is_repeating = gradient.IsRepeating();
-    common.interpolation = gradient.interpolation();
-    common.stops = gradient.Stops();
-    return common;
-  }
-
- private:
   static bool NeedsResolution(const CssPrimitiveValue& value) {
     // An angle that is no calculation may still not be in degrees.
     return value.IsCalculated() || value.IsAngle() ||

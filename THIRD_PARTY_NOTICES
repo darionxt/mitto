@@ -16223,6 +16223,7 @@ Files:
   native/css/css_image_values.h
   native/css/css_unicode_range_value.cc
   native/css/css_unicode_range_value.h
+  native/css/css_uri_value.cc
   native/css/css_value.cc
   native/css/css_value.h
   native/css/css_value_clamping.h
@@ -17420,6 +17421,7 @@ Files:
   native/css/css_text_values.h
   native/css/css_token.cc
   native/css/css_token.h
+  native/css/css_uri_value.cc
   native/css/css_url_data.cc
   native/css/css_url_data.h
   native/css/css_value.cc
@@ -18125,6 +18127,9 @@ Copyright (C) 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2004, 2006, 2009 Apple Inc. All rights reserved.
 Copyright (C) 2013 Google, Inc.
 Copyright (C) 2003, 2006, 2010 Apple Inc. All rights reserved.
+(C) 2004 Allan Sandfeld Jensen (kde@carewolf.com)
+Copyright (C) 2004, 2005, 2006, 2007, 2008, 2011 Apple Inc.
+    All rights reserved.
 Copyright (C) 2004, 2006, 2008, 2012 Apple Inc. All rights reserved.
 Copyright (C) 2004, 2005, 2006 Rob Buis <buis@kde.org>
 Copyright (C) 2009, 2014 Apple Inc. All rights reserved.
@@ -21076,6 +21081,7 @@ Files of mitto:
   native/css/css_text_values.h
   native/css/css_token.cc
   native/css/css_token.h
+  native/css/css_uri_value.cc
   native/css/css_url_data.cc
   native/css/css_url_data.h
   native/css/css_value.cc

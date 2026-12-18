@@ -4,6 +4,8 @@
 (() => {
   const VALUES = {
     'background-image': [
+      'image-set(-webkit-cross-fade(url(https://a.test/a.png), none, calc(2)) 1x)',
+      'image-set(-webkit-cross-fade(url(https://a.test/a.png), none, 50%) 1x)',
       'none', 'url(https://a.test/a.png)', 'url("https://a.test/a b.png"), none', 'url(#a)',
       'linear-gradient(red, blue)', 'linear-gradient(45deg, currentcolor 10%, 2em, blue calc(10px + 5%))',
       'linear-gradient(to left top, red, 30%, lime 2cm 50%)', 'repeating-linear-gradient(to right, red 0, blue 1em)',
@@ -345,6 +347,23 @@
   ].map(([id, pseudo]) => {
     const style = getComputedStyle(document.getElementById(id), pseudo);
     return `#${id}${pseudo}: ${style.content} / ${style.counterIncrement} / ${style.display}`;
+  });
+  record['the border image of a control'] = [
+    '<input type=checkbox id=e style="border-image: linear-gradient(red, blue) 10% / 3px">',
+    '<input type=radio id=e style="border-image-source: linear-gradient(red, blue)">',
+    '<input type=checkbox id=e style="appearance: none; border-image-source: linear-gradient(red, blue)">',
+  ].map(html => `${html} => ${styleOf(html, ['border-image-source', 'border-image-slice', 'border-image-width'])}`);
+  record['a pseudo-element of an element that an image takes the place of'] = [
+    '<div id=e style="content: url(https://a.test/a.png)">',
+    `<div id=e style="content: url(https://a.test/a.png) / 'alt'">`,
+    `<div id=e style="content: url(https://a.test/a.png) 'text'">`,
+    '<div id=e style="content: linear-gradient(red, blue)">',
+    '<div id=e>',
+  ].map(html => {
+    host.innerHTML = `<style>#e::before { content: ''; transform: scale(2); display: block }</style>${html}`;
+    const result = getComputedStyle(host.querySelector('#e'), '::before').transform;
+    host.textContent = '';
+    return `${html} => ${result}`;
   });
   host.remove();
   sheet.remove();
