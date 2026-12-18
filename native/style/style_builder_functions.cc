@@ -178,8 +178,15 @@ void ApplyInitialColor(StyleResolverState& state) {
 void ApplyInheritColor(StyleResolverState& state) {
   ComputedStyleBuilder& builder = state.builder();
   const ComputedStyle& parent = state.parent_style();
-  builder.SetColor(parent.Color());
-  builder.SetColorIsDerivedFromParent(false);
+  if (builder.ShouldPreserveParentColor()) {
+    builder.SetColor(StyleColor(parent.ShouldForceColor(parent.Color())
+                                    ? parent.GetInternalForcedCurrentColor()
+                                    : parent.GetCurrentColor()));
+    builder.SetColorIsDerivedFromParent(true);
+  } else {
+    builder.SetColor(parent.Color());
+    builder.SetColorIsDerivedFromParent(false);
+  }
   builder.SetColorIsCurrentColor(parent.ColorIsCurrentColor());
 }
 
@@ -203,6 +210,25 @@ void ApplyValueColor(StyleResolverState& state, const CssValue& value) {
   builder.SetColorIsDerivedFromParent(is_of_parent);
   builder.SetColor(std::move(color));
   builder.SetColorIsCurrentColor(false);
+}
+
+void ApplyInitialInternalForcedColor(StyleResolverState& state) {
+  state.builder().ResetInternalForcedColor();
+}
+
+void ApplyInheritInternalForcedColor(StyleResolverState& state) {
+  state.builder().SetInternalForcedColor(
+      state.parent_style().InternalForcedColor());
+}
+
+void ApplyValueInternalForcedColor(StyleResolverState& state,
+                                   const CssValue& value) {
+  StyleColor color = style_builder_converter::ConvertStyleColor(state, value);
+  if (color.IsCurrentColor()) {
+    ApplyInheritInternalForcedColor(state);
+    return;
+  }
+  state.builder().SetInternalForcedColor(std::move(color));
 }
 
 // Fonts.
