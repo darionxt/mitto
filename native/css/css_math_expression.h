@@ -160,6 +160,21 @@ struct CssMathNode {
   bool is_nested_calc = false;
 };
 
+// Nodes for a value that no one wrote, such as a computed one, which simplify
+// as far as those of a parsed one do.
+std::shared_ptr<CssMathNode> CreateMathLiteral(double value, CssUnit unit);
+std::shared_ptr<CssMathNode> CreateMathKeyword(
+    CssValueId keyword,
+    CssMathNode::KeywordContext context);
+// Null if the operator takes no operands of these types.
+std::shared_ptr<CssMathNode> CreateMathOperation(
+    CssMathOperator op,
+    std::vector<std::shared_ptr<CssMathNode>> operands);
+// random(fixed `base_value`, ...).
+std::shared_ptr<CssMathNode> CreateMathRandom(
+    double base_value,
+    std::vector<std::shared_ptr<CssMathNode>> operands);
+
 // The value of a node in its category's canonical unit, or nullopt if it waits
 // for layout or for an element that `resolver` does not have.
 std::optional<double> ComputeValueInCanonicalUnit(
@@ -223,6 +238,7 @@ class CssMathFunction {
   static std::optional<CssMathFunction> Consume(CssTokenStream& stream,
                                                 CssValueRange range);
 
+  CssMathFunction(std::shared_ptr<const CssMathNode> root, CssValueRange range);
   CssMathFunction(const CssMathFunction&);
   CssMathFunction& operator=(const CssMathFunction&);
   ~CssMathFunction();
@@ -260,8 +276,6 @@ class CssMathFunction {
   CssMathFunction Negated() const;
 
  private:
-  CssMathFunction(std::shared_ptr<const CssMathNode> root, CssValueRange range);
-
   std::shared_ptr<const CssMathNode> root_;
   CssValueRange range_;
 };

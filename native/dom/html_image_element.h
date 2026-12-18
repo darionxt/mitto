@@ -95,6 +95,10 @@ class HTMLImageElement final : public HTMLElement {
   void DispatchErrorEvent();
   bool HasLazyLoadingAttribute() const;
 
+  // The source element that gave the source, whose width and height the image
+  // then takes, or null.
+  const HTMLSourceElement* Source() const { return source_.Get(); }
+
   // Picks the source anew, and loads it unless the viewport's change gave
   // the same URL.
   void SelectSourceURL(ImageLoader::UpdateFromElementBehavior behavior);

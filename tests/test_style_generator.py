@@ -12,6 +12,7 @@ from typing import Any
 
 import pytest
 from style_generator import keyword_writer, listing, main, parse_writer, property_writer, shorthand_writer
+from style_generator.computed_value_writer import BY_HAND, CONVERSIONS, WITHOUT_VALUE
 from style_generator.errors import UnhandledError
 from style_generator.model import (
     KNOWN_PARAMETERS,
@@ -263,7 +264,15 @@ def _read_model(_files: DataFiles, unparsed_properties: tuple[str, ...] = ()) ->
         for index, type_name in enumerate(enums_with_aliases())
     ]
     not_applied = [_property(name, style_builder_declare=True) for name in sorted(NOT_APPLIED)]
-    longhands = [_property("color", inherited=True), _property("margin-top"), *enums, *not_applied]
+    # The generator refuses the name of a property that Blink dropped.
+    known = {*BY_HAND, *CONVERSIONS, *WITHOUT_VALUE} - {"color"}
+    longhands = [
+        _property("color", inherited=True),
+        _property("margin-top"),
+        *enums,
+        *not_applied,
+        *map(_property, sorted(known)),
+    ]
     return replace(
         _model(longhands, unparsed_properties=unparsed_properties),
         computed_style=computed_style(),

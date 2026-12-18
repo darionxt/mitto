@@ -97,12 +97,14 @@ namespace mitto {
 
 class Document;
 
-// ParseDimensionValue(): the rules for parsing dimension values, with
-// Blink's deviations, as `value` and whether it is absolute: neither a
-// percentage nor followed by `*`.
+// ParseDimensionValue(): the rules for parsing dimension values, with Blink's
+// deviations.
 struct HtmlDimension {
+  // kRelative is a number with a `*` after it, which is no valid length.
+  enum class Kind { kAbsolute, kPercentage, kRelative };
+
   double value = 0;
-  bool absolute = true;
+  Kind kind = Kind::kAbsolute;
 };
 std::optional<HtmlDimension> ParseDimensionValue(std::u16string_view input);
 
