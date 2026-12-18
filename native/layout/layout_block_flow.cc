@@ -1,0 +1,318 @@
+// Copyright (C) 2013 Google Inc. All rights reserved.
+// Copyright (C) 1999 Lars Knoll (knoll@kde.org)
+//           (C) 1999 Antti Koivisto (koivisto@kde.org)
+//           (C) 2007 David Smith (catfish.man@gmail.com)
+// Copyright (C) 2003-2013 Apple Inc. All rights reserved.
+// Copyright (C) Research In Motion Limited 2010. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions are
+// met:
+//
+//     * Redistributions of source code must retain the above copyright
+// notice, this list of conditions and the following disclaimer.
+//     * Redistributions in binary form must reproduce the above
+// copyright notice, this list of conditions and the following disclaimer
+// in the documentation and/or other materials provided with the
+// distribution.
+//     * Neither the name of Google Inc. nor the names of its
+// contributors may be used to endorse or promote products derived from
+// this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+// "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+// LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+// A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+// OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+// SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+// LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+// DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+// THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+#include "mitto/layout/layout_block_flow.h"
+
+#include <utility>
+
+#include "base/check.h"
+#include "base/check_op.h"
+#include "mitto/bindings/script_wrappable.h"
+
+namespace mitto {
+
+namespace {
+
+bool IsMergeableAnonymousBlock(const LayoutBlockFlow& block) {
+  return block.IsAnonymousBlockFlow() && !block.BeingDestroyed();
+}
+
+// Moves the floats and positioned boxes from `next` on to the end of `to`.
+void ReparentSubsequentFloatingOrOutOfFlow(LayoutBlockFlow* from,
+                                           LayoutBlockFlow* to,
+                                           LayoutObject* next) {
+  while (next && next->IsFloatingOrOutOfFlowPositioned()) {
+    LayoutObject* const sibling = next->NextSibling();
+    from->MoveChildTo(to, next, nullptr, /*full_remove_insert=*/true);
+    next = sibling;
+  }
+}
+
+// Moves `prev` to the start of `to` where it is a float or a positioned box,
+// and what follows it until one that is neither. Blink goes forwards here too:
+// `prev` is the box right before `to`, so that it moves that box alone, and
+// those before it stay.
+void ReparentPrecedingFloatingOrOutOfFlow(LayoutBlockFlow* from,
+                                          LayoutBlockFlow* to,
+                                          LayoutObject* prev) {
+  while (prev && prev->IsFloatingOrOutOfFlowPositioned()) {
+    LayoutObject* const sibling = prev->NextSibling();
+    from->MoveChildTo(to, prev, to->FirstChild(), /*full_remove_insert=*/true);
+    prev = sibling;
+  }
+}
+
+// Finds the first run of children from `start` on that holds something inline,
+// and may hold floats and positioned boxes too. It ends before `boundary`.
+// Both ends are null where there is no such run.
+void GetInlineRun(LayoutObject* start,
+                  LayoutObject* boundary,
+                  LayoutObject*& inline_run_start,
+                  LayoutObject*& inline_run_end) {
+  LayoutObject* current = start;
+  bool saw_inline = false;
+  do {
+    while (current && !current->IsInline() &&
+           !current->IsFloatingOrOutOfFlowPositioned()) {
+      current = current->NextSibling();
+    }
+    inline_run_start = inline_run_end = current;
+    if (!current) {
+      return;
+    }
+    saw_inline = current->IsInline();
+    current = current->NextSibling();
+    while (
+        current &&
+        (current->IsInline() || current->IsFloatingOrOutOfFlowPositioned()) &&
+        current != boundary) {
+      inline_run_end = current;
+      saw_inline |= current->IsInline();
+      current = current->NextSibling();
+    }
+  } while (!saw_inline);
+}
+
+}  // namespace
+
+LayoutBlockFlow::LayoutBlockFlow(Node* node) : LayoutBlock(node) {
+  AddType(kBlockFlow);
+  SetChildrenInline(true);
+}
+
+// static
+LayoutBlockFlow* LayoutBlockFlow::CreateAnonymous(
+    Document& document,
+    scoped_refptr<const ComputedStyle> style) {
+  auto* const block = bindings::MakeGarbageCollected<LayoutBlockFlow>(nullptr);
+  block->SetDocumentForAnonymous(document);
+  block->SetStyle(std::move(style));
+  return block;
+}
+
+const char* LayoutBlockFlow::GetName() const {
+  return "LayoutBlockFlow";
+}
+
+void LayoutBlockFlow::AddChild(LayoutObject* new_child,
+                               LayoutObject* before_child) {
+  if (before_child && before_child->Parent() != this) {
+    AddChildBeforeDescendant(new_child, before_child);
+    return;
+  }
+
+  bool made_boxes_non_inline = false;
+  const bool child_is_block_level =
+      !new_child->IsInline() && !new_child->IsFloatingOrOutOfFlowPositioned();
+  if (ChildrenInline()) {
+    if (child_is_block_level) {
+      MakeChildrenNonInline(before_child);
+      made_boxes_non_inline = true;
+      if (before_child && before_child->Parent() != this) {
+        before_child = before_child->Parent();
+        DCHECK(before_child->IsAnonymousBlockFlow());
+        DCHECK_EQ(before_child->Parent(), this);
+      }
+    }
+  } else if (!child_is_block_level) {
+    // A float or a positioned box may stand among blocks, but goes into an
+    // anonymous block that is there. An inline child has to be in one.
+    LayoutObject* const after_child =
+        before_child ? before_child->PreviousSibling() : LastChild();
+    if (after_child && after_child->IsAnonymousBlockFlow()) {
+      after_child->AddChild(new_child);
+      return;
+    }
+    if (new_child->IsInline()) {
+      auto* const new_block = To<LayoutBlockFlow>(CreateAnonymousBlock());
+      LayoutBox::AddChild(new_block, before_child);
+      // The floats and positioned boxes beside it go with the lines.
+      ReparentPrecedingFloatingOrOutOfFlow(this, new_block,
+                                           new_block->PreviousSibling());
+      new_block->AddChild(new_child);
+      ReparentSubsequentFloatingOrOutOfFlow(this, new_block,
+                                            new_block->NextSibling());
+      return;
+    }
+  }
+
+  // Not LayoutBlock's, which makes anonymous boxes in its own way.
+  LayoutBox::AddChild(new_child, before_child);
+
+  // An anonymous block whose children became block-level is of no use any more:
+  // they go into its parent.
+  auto* const parent = DynamicTo<LayoutBlockFlow>(Parent());
+  if (parent && made_boxes_non_inline && IsMergeableAnonymousBlock(*this)) {
+    LayoutObject* const next_sibling = NextSibling();
+    // Not RemoveChild(), which may destroy the parent.
+    parent->Children()->RemoveChildNode(parent, this);
+    MoveAllChildrenTo(parent, next_sibling, /*full_remove_insert=*/true);
+    Destroy();
+  }
+}
+
+void LayoutBlockFlow::AddChildBeforeDescendant(
+    LayoutObject* new_child,
+    LayoutObject* before_descendant) {
+  DCHECK_NE(before_descendant->Parent(), this);
+  LayoutObject* container = before_descendant->Parent();
+  while (container->Parent() != this) {
+    container = container->Parent();
+  }
+  // Going on with a box that is not anonymous would put the child into some
+  // other element's.
+  CHECK(container->IsAnonymous());
+
+  if (container->IsAnonymousBlockFlow()) {
+    if (new_child->IsInline() || new_child->IsFloatingOrOutOfFlowPositioned() ||
+        before_descendant->PreviousSibling()) {
+      container->AddChild(new_child, before_descendant);
+    } else {
+      AddChild(new_child, before_descendant->Parent());
+    }
+    return;
+  }
+
+  DCHECK(container->IsTable());
+  if (new_child->IsTablePart()) {
+    container->AddChild(new_child, before_descendant);
+    return;
+  }
+  AddChild(new_child, SplitAnonymousBoxesAroundChild(before_descendant));
+}
+
+void LayoutBlockFlow::RemoveChild(LayoutObject* old_child) {
+  // The floats and positioned boxes beside a block-level child go into the
+  // anonymous block that is next to them once the child is gone.
+  LayoutObject* const prev = old_child->PreviousSibling();
+  LayoutObject* const next = old_child->NextSibling();
+  if (prev && next && !old_child->IsInline()) {
+    auto* const prev_block = DynamicTo<LayoutBlockFlow>(prev);
+    if (prev_block && IsMergeableAnonymousBlock(*prev_block)) {
+      ReparentSubsequentFloatingOrOutOfFlow(this, prev_block, next);
+    }
+    auto* const next_block = DynamicTo<LayoutBlockFlow>(prev->NextSibling());
+    if (next_block && IsMergeableAnonymousBlock(*next_block)) {
+      ReparentPrecedingFloatingOrOutOfFlow(this, next_block, prev);
+    }
+  }
+
+  LayoutBlock::RemoveChild(old_child);
+
+  // A single anonymous block is not needed.
+  if (FirstChild() == LastChild()) {
+    auto* const child_block = DynamicTo<LayoutBlockFlow>(FirstChild());
+    if (child_block && IsMergeableAnonymousBlock(*child_block)) {
+      CollapseAnonymousBlockChild(child_block);
+    }
+  }
+
+  if (FirstChild() && !BeingDestroyed() &&
+      !old_child->IsFloatingOrOutOfFlowPositioned() &&
+      !old_child->IsAnonymousBlockFlow()) {
+    MakeChildrenInlineIfPossible();
+  }
+
+  // Nor is an empty one.
+  if (!FirstChild() && IsMergeableAnonymousBlock(*this)) {
+    Destroy();
+  }
+}
+
+bool LayoutBlockFlow::CanMergeWith(const LayoutBoxModelObject& other) const {
+  const auto* const other_block = DynamicTo<LayoutBlockFlow>(other);
+  return other_block && IsMergeableAnonymousBlock(*this) &&
+         IsMergeableAnonymousBlock(*other_block);
+}
+
+void LayoutBlockFlow::CollapseAnonymousBlockChild(LayoutBlockFlow* child) {
+  // The removal of one of its children may have led here from its own
+  // destruction.
+  if (child->BeingDestroyed()) {
+    return;
+  }
+  LayoutObject* const next_sibling = child->NextSibling();
+  Children()->RemoveChildNode(this, child);
+  SetChildrenInline(child->ChildrenInline());
+  child->MoveAllChildrenTo(this, next_sibling, /*full_remove_insert=*/true);
+  child->Destroy();
+}
+
+void LayoutBlockFlow::MakeChildrenInlineIfPossible() {
+  // An anonymous block goes away as a whole where its parent no longer needs
+  // it.
+  if (IsAnonymousBlockFlow()) {
+    return;
+  }
+  for (LayoutObject* child = FirstChild(); child;
+       child = child->NextSibling()) {
+    if (child->IsFloatingOrOutOfFlowPositioned()) {
+      continue;
+    }
+    if (!child->IsAnonymousBlockFlow() || child->BeingDestroyed() ||
+        !child->ChildrenInline()) {
+      return;
+    }
+  }
+
+  for (LayoutObject* child = FirstChild(); child;) {
+    LayoutObject* const next_sibling = child->NextSibling();
+    if (!child->IsFloatingOrOutOfFlowPositioned()) {
+      CollapseAnonymousBlockChild(To<LayoutBlockFlow>(child));
+    }
+    child = next_sibling;
+  }
+  SetChildrenInline(true);
+}
+
+void LayoutBlockFlow::MakeChildrenNonInline(LayoutObject* insertion_point) {
+  DCHECK(!insertion_point || insertion_point->Parent() == this);
+  SetChildrenInline(false);
+
+  LayoutObject* child = FirstChild();
+  while (child) {
+    LayoutObject* inline_run_start = nullptr;
+    LayoutObject* inline_run_end = nullptr;
+    GetInlineRun(child, insertion_point, inline_run_start, inline_run_end);
+    if (!inline_run_start) {
+      break;
+    }
+    child = inline_run_end->NextSibling();
+    LayoutBlock* const block = CreateAnonymousBlock();
+    Children()->InsertChildNode(this, block, inline_run_start);
+    MoveChildrenTo(block, inline_run_start, child, nullptr,
+                   /*full_remove_insert=*/true);
+  }
+}
+
+}  // namespace mitto

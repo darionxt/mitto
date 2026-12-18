@@ -215,7 +215,7 @@ This builds:
 - `html_tree_builder_test`, which runs html5lib's tree construction tests against the HTML parser's tree builder in [`native/dom`](../native/dom): see [The tree builder's tests](#the-tree-builders-tests).
 - `fonts_test`, which checks the fonts that [`native/fonts`](../native/fonts) finds and the widths that it gives against what Chrome made of them: see [The fonts' test](#the-fonts-test).
 - `style_test`, which runs Blink's tests of computed style against [`native/style`](../native/style): see [The tests of computed style](#the-tests-of-computed-style).
-- `layout_test`, which runs Blink's tests of layout against [`native/layout`](../native/layout) and [`native/geometry`](../native/geometry): see [The tests of layout](#the-tests-of-layout).
+- `layout_test`, which runs Blink's tests of layout, and others of the box tree, against [`native/layout`](../native/layout) and [`native/geometry`](../native/geometry): see [The tests of layout](#the-tests-of-layout).
 - `libraries_test`, which links and calls the libraries of [`native/libraries`](../native/libraries/BUILD.gn) that the Page program does not call yet, such as OTS, so that a file which the source export lacks stops the build. It takes no arguments, and CI runs it on every Host.
 - The Web IDL database, `out/runtime/gen/mitto/bindings/web_idl_database.pickle`: see [below](#the-web-idl-database).
 - The bindings, which the bindings generator writes from the database into `out/runtime/gen/mitto/bindings`, with a listing of every interface and member it plans, `web_idl_listing.txt`, and the generator's own test, which checks that it refuses an extended attribute it does not know ([runtime.md](runtime.md#the-bindings)). The generator reads the whole database on every build, so a construct it does not handle stops the build with a message that names it.
@@ -291,7 +291,7 @@ It prints each check that fails, with what it expected and what it got, and fail
 
 ### The tests of layout
 
-`layout_test` holds the tests that Blink has of the files that [`native/geometry`](../native/geometry) and [`native/layout`](../native/layout) port, as the Engine Release has them, as far as they need no document: `LayoutUnit`, sizes, rects, sides and their writing modes, and the exclusion space ([runtime.md](runtime.md#layout)). They are in [`native/test/layout`](../native/test/layout), and run and print as [the tests of computed style](#the-tests-of-computed-style) do:
+`layout_test` holds the tests that Blink has of the files that [`native/geometry`](../native/geometry) and [`native/layout`](../native/layout) port, as the Engine Release has them, as far as they need no document: `LayoutUnit`, sizes, rects, sides and their writing modes, and the exclusion space ([runtime.md](runtime.md#layout)). Others, not Blink's, make box trees by hand and check the anonymous boxes in them, what contains a positioned box, which marks a change leaves, and the box of each kind of element. They are all in [`native/test/layout`](../native/test/layout), and run and print as [the tests of computed style](#the-tests-of-computed-style) do:
 
 ```bash
 out/runtime/layout_test
