@@ -14,7 +14,14 @@ from typing import Any
 from style_generator.cpp import Lines, frame_header, frame_source, property_id
 from style_generator.errors import UnhandledError
 from style_generator.model import StyleModel
-from style_generator.style_builder_writer import FONT_MEMBERS, PARTS, counter_list, is_applied
+from style_generator.style_builder_writer import (
+    ANIMATION_DATA,
+    FONT_MEMBERS,
+    PARTS,
+    animation_part,
+    counter_list,
+    is_applied,
+)
 
 __all__ = ["BY_HAND", "CONVERSIONS", "OUTPUTS", "WITHOUT_VALUE", "write"]
 
@@ -26,17 +33,27 @@ CONVERSIONS: Mapping[str, str] = {
     "-webkit-border-horizontal-spacing": "PixelValue",
     "-webkit-border-vertical-spacing": "PixelValue",
     "-webkit-text-stroke-width": "PixelValue",
+    "column-height": "PixelValue",
+    "column-width": "PixelValue",
+    "contain": "ContainmentValue",
+    "container-name": "SpaceSeparatedNames",
+    "container-type": "ContainerTypeValue",
     "font-optical-sizing": "AutoOrNone",
     "font-stretch": "PercentageValue",
     "font-synthesis-small-caps": "AutoOrNone",
     "font-synthesis-style": "AutoOrNone",
     "font-synthesis-weight": "AutoOrNone",
+    "interest-delay-end": "TimeOrNormal",
+    "interest-delay-start": "TimeOrNormal",
     "outline-offset": "PixelValue",
     "outline-width": "PixelValue",
+    "page": "NameOrAuto",
     "scroll-margin-bottom": "PixelValue",
     "scroll-margin-left": "PixelValue",
     "scroll-margin-right": "PixelValue",
     "scroll-margin-top": "PixelValue",
+    "scrollbar-gutter": "ScrollbarGutterValue",
+    "view-transition-class": "SpaceSeparatedNames",
 }
 
 # The properties whose value is made of more than one part of the style, or of one by a rule of its own.
@@ -47,6 +64,7 @@ BY_HAND: frozenset[str] = frozenset(
         "-webkit-text-combine",
         "-webkit-text-decorations-in-effect",
         "-webkit-text-orientation",
+        "animation-duration",
         "app-region",
         "baseline-shift",
         "border-bottom-width",
@@ -87,6 +105,7 @@ BY_HAND: frozenset[str] = frozenset(
 # The properties that Blink has no computed value for.
 WITHOUT_VALUE: frozenset[str] = frozenset(
     {
+        "-internal-align-content-block",
         "-internal-empty-line-height",
         "-webkit-perspective-origin-x",
         "-webkit-perspective-origin-y",
@@ -95,6 +114,7 @@ WITHOUT_VALUE: frozenset[str] = frozenset(
         "-webkit-transform-origin-z",
         "page-margin-safety",
         "page-orientation",
+        "size",
     }
 )
 
@@ -113,6 +133,9 @@ def _part_expression(property_: Any) -> str:
 def _expression(name: str, property_: Any) -> str:
     if property_.style_builder_template in PARTS:
         return _part_expression(property_)
+    if property_.style_builder_template in ANIMATION_DATA:
+        getter = ANIMATION_DATA[property_.style_builder_template]
+        return f"computed_value_conversion::AnimationPartValue(style.{getter}(), {animation_part(property_)})"
     if property_.font:
         if name not in FONT_MEMBERS:
             raise UnhandledError(
@@ -196,6 +219,7 @@ def write(model: StyleModel) -> dict[str, str]:
             '"mitto/css/computed_value_functions.h"',
             '"mitto/style/computed_style.h"',
             '"mitto/style/computed_value_conversion.h"',
+            '"mitto/style/computed_value_layout.h"',
             '"mitto/style/computed_value_paint.h"',
             '"mitto/style/nine_piece_image.h"',
             '"mitto/style/style_font.h"',

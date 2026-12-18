@@ -1,0 +1,242 @@
+// Copyright (C) 2013 Google Inc. All rights reserved.
+//
+//     * Redistributions of source code must retain the above copyright
+// notice, this list of conditions and the following disclaimer.
+//     * Redistributions in binary form must reproduce the above
+// copyright notice, this list of conditions and the following disclaimer
+// in the documentation and/or other materials provided with the
+// distribution.
+//     * Neither the name of Google Inc. nor the names of its
+// contributors may be used to endorse or promote products derived from
+// this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+// "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+// LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+// A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+// OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+// SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+// LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+// DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+// THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// Copyright 2017 The Chromium Authors
+// Copyright 2023 The Chromium Authors
+// Copyright 2024 The Chromium Authors
+// Copyright 2022 The Chromium Authors
+// Copyright 2025 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
+// What a style says of the anchors that a box is placed by, and the names that
+// styles give and refer to. No name says which tree it is of: what a name of a
+// shadow tree stands for is up to what looks for it.
+//
+// Upstream: third_party/blink/renderer/core/css/resolver/style_builder_converter.cc
+// Upstream: third_party/blink/renderer/core/css/properties/computed_style_utils.cc
+// Upstream: third_party/blink/renderer/core/style/position_area.h
+// Upstream: third_party/blink/renderer/core/style/position_try_fallbacks.h
+// Upstream: third_party/blink/renderer/core/style/scoped_css_name.h
+// Upstream: third_party/blink/renderer/core/style/style_name_scope.h
+// Upstream: third_party/blink/renderer/core/style/style_position_anchor.h
+
+#ifndef MITTO_STYLE_STYLE_ANCHOR_TYPES_H_
+#define MITTO_STYLE_STYLE_ANCHOR_TYPES_H_
+
+#include <stdint.h>
+
+#include <array>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "base/memory/ref_counted.h"
+#include "mitto/css/css_value_id.h"
+#include "mitto/style/computed_style_constants.h"
+
+namespace mitto {
+
+// The names that a property gives, such as anchor-name.
+class StyleNameList : public base::RefCounted<StyleNameList> {
+ public:
+  explicit StyleNameList(std::vector<std::u16string> names);
+  StyleNameList(const StyleNameList&) = delete;
+  StyleNameList& operator=(const StyleNameList&) = delete;
+
+  bool operator==(const StyleNameList& other) const {
+    return names_ == other.names_;
+  }
+
+  // One is empty for `none` in a list, which a timeline may have.
+  const std::vector<std::u16string>& Names() const { return names_; }
+
+ private:
+  friend class base::RefCounted<StyleNameList>;
+  ~StyleNameList();
+
+  const std::vector<std::u16string> names_;
+};
+
+// The names that an element keeps to its subtree: none, all or some, as
+// anchor-scope, timeline-scope and trigger-scope say.
+class StyleNameScope {
+ public:
+  enum class Type : uint8_t { kNone, kAll, kNames };
+
+  // `type` is not kNames.
+  explicit StyleNameScope(Type type = Type::kNone);
+  explicit StyleNameScope(std::vector<std::u16string> names);
+  StyleNameScope(const StyleNameScope&);
+  StyleNameScope(StyleNameScope&&);
+  StyleNameScope& operator=(const StyleNameScope&);
+  StyleNameScope& operator=(StyleNameScope&&);
+  ~StyleNameScope();
+
+  bool operator==(const StyleNameScope&) const = default;
+
+  Type GetType() const { return type_; }
+  const std::vector<std::u16string>& Names() const { return names_; }
+
+ private:
+  Type type_;
+  std::vector<std::u16string> names_;
+};
+
+// One of a property's keywords, or a name: position-anchor and
+// view-transition-group.
+class StyleKeywordOrName {
+ public:
+  explicit StyleKeywordOrName(CssValueId keyword);
+  explicit StyleKeywordOrName(std::u16string name);
+  StyleKeywordOrName(const StyleKeywordOrName&);
+  StyleKeywordOrName(StyleKeywordOrName&&);
+  StyleKeywordOrName& operator=(const StyleKeywordOrName&);
+  StyleKeywordOrName& operator=(StyleKeywordOrName&&);
+  ~StyleKeywordOrName();
+
+  bool operator==(const StyleKeywordOrName&) const = default;
+
+  // kInvalid for a name.
+  CssValueId Keyword() const { return keyword_; }
+  // Empty for a keyword.
+  const std::u16string& Name() const { return name_; }
+
+ private:
+  CssValueId keyword_ = CssValueId::kInvalid;
+  std::u16string name_;
+};
+
+// An end of what position-area picks in one axis. But for the first three and
+// the last, each is a side, of the containing block or of the box itself.
+enum class PositionAreaRegion : uint8_t {
+  kNone,
+  kAll,
+  kCenter,
+  kStart,
+  kEnd,
+  kSelfStart,
+  kSelfEnd,
+  kInlineStart,
+  kInlineEnd,
+  kSelfInlineStart,
+  kSelfInlineEnd,
+  kBlockStart,
+  kBlockEnd,
+  kSelfBlockStart,
+  kSelfBlockEnd,
+  kTop,
+  kBottom,
+  kLeft,
+  kRight,
+  kXStart,
+  kXEnd,
+  kYStart,
+  kYEnd,
+  kSelfXStart,
+  kSelfXEnd,
+  kSelfYStart,
+  kSelfYEnd,
+  // Of a container query alone.
+  kAny,
+};
+
+// position-area: in each of the two axes, which layout tells apart, the regions
+// from one to another. `span-right` goes from the center to the right, and
+// `right` from the right to itself.
+class PositionArea {
+ public:
+  struct Span {
+    PositionAreaRegion start = PositionAreaRegion::kNone;
+    PositionAreaRegion end = PositionAreaRegion::kNone;
+
+    bool operator==(const Span&) const = default;
+
+    // `keyword` is one that position-area takes, or `any`.
+    static Span FromKeyword(CssValueId keyword);
+    CssValueId ToKeyword() const;
+  };
+
+  // none.
+  constexpr PositionArea() = default;
+  constexpr PositionArea(Span first, Span second)
+      : first_(first), second_(second) {}
+
+  bool operator==(const PositionArea&) const = default;
+
+  bool IsNone() const { return first_.start == PositionAreaRegion::kNone; }
+  const Span& First() const { return first_; }
+  const Span& Second() const { return second_; }
+
+ private:
+  Span first_;
+  Span second_;
+};
+
+// One of position-try-fallbacks: an area, or a @position-try rule and what
+// flips the style, in the order of the value.
+struct PositionTryFallback {
+  // Each of flip-block, flip-inline, flip-start, flip-x and flip-y once. Blink
+  // has room for three, and ends the process at a fourth.
+  using Tactics = std::array<TryTactic, 5>;
+
+  PositionTryFallback();
+  PositionTryFallback(const PositionTryFallback&);
+  PositionTryFallback(PositionTryFallback&&);
+  PositionTryFallback& operator=(const PositionTryFallback&);
+  PositionTryFallback& operator=(PositionTryFallback&&);
+  ~PositionTryFallback();
+
+  bool operator==(const PositionTryFallback&) const = default;
+
+  PositionArea position_area;
+  // Empty without a rule.
+  std::u16string rule_name;
+  Tactics tactics = {};
+};
+
+class PositionTryFallbacks : public base::RefCounted<PositionTryFallbacks> {
+ public:
+  explicit PositionTryFallbacks(std::vector<PositionTryFallback> fallbacks);
+  PositionTryFallbacks(const PositionTryFallbacks&) = delete;
+  PositionTryFallbacks& operator=(const PositionTryFallbacks&) = delete;
+
+  bool operator==(const PositionTryFallbacks& other) const {
+    return fallbacks_ == other.fallbacks_;
+  }
+
+  const std::vector<PositionTryFallback>& Fallbacks() const {
+    return fallbacks_;
+  }
+
+ private:
+  friend class base::RefCounted<PositionTryFallbacks>;
+  ~PositionTryFallbacks();
+
+  const std::vector<PositionTryFallback> fallbacks_;
+};
+
+}  // namespace mitto
+
+#endif  // MITTO_STYLE_STYLE_ANCHOR_TYPES_H_

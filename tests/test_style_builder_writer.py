@@ -131,6 +131,20 @@ def test_a_property_of_a_part_sets_that_part(template: str, argument: str, gette
     assert f"whole.SetValue({part}, state, value);" in switches["value"]
 
 
+def test_a_property_of_animations_sets_its_part_of_their_data() -> None:
+    changes = {"style_builder_template": "animation", "style_builder_template_args": {"attribute": "Duration"}}
+    _, switches = _write(_property("animation-duration", **changes))
+
+    part = "StyleAnimationData::Part::kDuration"
+    for kind, how, value in (
+        ("initial", "With", "nullptr"),
+        ("inherit", "WithInherited", "parent.Animations()"),
+        ("value", "With", f"style_builder_converter::ConvertAnimationPart(state, {part}, value)"),
+    ):
+        change = f"StyleAnimationData::{how}(builder.Animations(), {part}, {value})"
+        assert f"builder.SetAnimations({change});" in switches[kind]
+
+
 def test_a_property_of_counters_sets_their_list() -> None:
     changes = {"style_builder_template": "counter", "style_builder_template_args": {"action": "Reset"}}
     _, switches = _write(_property("counter-reset", **changes))

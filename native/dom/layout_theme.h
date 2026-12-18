@@ -26,6 +26,7 @@
 #ifndef MITTO_DOM_LAYOUT_THEME_H_
 #define MITTO_DOM_LAYOUT_THEME_H_
 
+#include "mitto/bindings/runtime_feature_set.h"
 #include "mitto/style/style_resolver_state.h"
 
 namespace mitto {
@@ -37,6 +38,7 @@ class Element;
 // that of `element`.
 void AdjustForTheme(const Element& element,
                     const StyleResolverState::ElementContext& context,
+                    const bindings::RuntimeFeatureSet& features,
                     ComputedStyleBuilder& builder);
 
 }  // namespace mitto

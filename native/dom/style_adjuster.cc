@@ -480,6 +480,10 @@ void AdjustForSvgElement(const Element& element,
     builder.SetHasAutoColumnWidth();
     builder.SetHasAutoColumnHeight();
     builder.SetHasAutoColumnCount();
+    builder.SetColumnRuleColor(
+        GapDataList<StyleColor>(StyleColor::CurrentColor()));
+    builder.SetColumnRuleStyle(GapDataList<EBorderStyle>(EBorderStyle::kNone));
+    builder.SetColumnRuleWidth(GapDataList<int>(3));
     builder.ResetColumnFill();
     builder.ResetColumnWrap();
     builder.ResetColumnSpan();
@@ -561,10 +565,11 @@ void AdjustForBaseAppearance(const StyleResolverState::ElementContext& element,
   }
 }
 
+// A window without a frame is the only one there is.
 bool IsInMainFrame(const Document& document) {
   Window* const window = document.DefaultView();
   const Frame* const frame = window ? window->GetFrame() : nullptr;
-  return frame && !frame->Parent();
+  return window && !(frame && frame->Parent());
 }
 
 StyleIntrinsicLength WithAuto(const StyleIntrinsicLength& length) {
@@ -764,6 +769,12 @@ void AdjustComputedStyle(const Element& element,
     builder.SetSubtreeIsSticky(true);
   }
 
+  // `legacy` alone takes the `legacy center` and its like of the parent.
+  if (state.parent_style().JustifyItems().IsLegacy() &&
+      builder.JustifyItems().GetComputedPosition() == ItemPosition::kLegacy) {
+    builder.SetJustifyItems(state.parent_style().JustifyItems());
+  }
+
   if (part && part->id == kPseudoIdPlaceholder &&
       !builder.TextOverflow().IsClip()) {
     // TextControlElement::ValueForTextOverflow(), as no control has the focus.
@@ -778,7 +789,7 @@ void AdjustComputedStyle(const Element& element,
 
   // RunUncacheableStyleAdjustment().
   if (is_element && builder.Appearance() != AppearanceValue::kNone) {
-    AdjustForTheme(element, state.element(), builder);
+    AdjustForTheme(element, state.element(), state.features(), builder);
   } else {
     builder.SetEffectiveAppearance(AppearanceValue::kNone);
   }

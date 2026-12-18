@@ -84,7 +84,6 @@ PERSONA_PLACES: Final[tuple[Place, ...]] = (
 the platform version among the high entropy values or the time zone among Intl's resolved options."""
 
 GROUPED_UNTIL: Final[Mapping[str, str]] = {
-    STYLE: "#722",
     TEXT: "#725",
     FONTS_CHECK: "#725",
 }

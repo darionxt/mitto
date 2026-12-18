@@ -39,12 +39,14 @@
 // the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
 // Boston, MA 02110-1301, USA.
 //
+// Copyright 2021 The Chromium Authors
 // Copyright 2022 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
 // Upstream: third_party/blink/renderer/core/css/style_engine.cc
 // Upstream: third_party/blink/renderer/core/css/resolver/style_resolver.cc
+// Upstream: third_party/blink/renderer/core/css/style_recalc_context.cc
 // Upstream: third_party/blink/renderer/core/dom/element.cc
 // Upstream: third_party/blink/renderer/core/view_transition/view_transition_utils.cc
 
@@ -123,6 +125,27 @@ fonts::FontCache& FontCacheOf(const PageStart& start) {
   static base::NoDestructor<fonts::FontCache> cache(
       fonts::FontTable::Of(WindowsVersionOf(start)), AcceptLanguages(start));
   return *cache;
+}
+
+// Whether `element` scrolls, or is the root, and has a group of the markers in
+// it. Its style must be up to date.
+bool HasScrollMarkerGroup(const Element& element, uint64_t version) {
+  const ComputedStyle& style = *element.ComputedStyleOf(version);
+  return style.GetScrollMarkerGroup() &&
+         (style.IsScrollContainer() ||
+          &element == element.GetDocument().DocumentElement());
+}
+
+// StyleRecalcContext::has_scroller_ancestor_with_scroll_marker_group_property
+// for what is in `element`'s parent.
+bool IsInScrollMarkerGroup(const Element& element, uint64_t version) {
+  for (const Element* ancestor = element.FlatTreeParentElement(); ancestor;
+       ancestor = ancestor->FlatTreeParentElement()) {
+    if (HasScrollMarkerGroup(*ancestor, version)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 // Chrome knows nothing of a contrast theme where the feature is off.
@@ -258,9 +281,21 @@ const ComputedStyle* StyleEngine::EnsurePseudoElementStyle(
       }
       break;
     case kPseudoIdScrollMarker:
-      // There is one only in a scroller with scroll-marker-group, which is not
-      // parsed yet.
-      return nullptr;
+      // A scroller has one itself if the marker has a box.
+      if (!IsInScrollMarkerGroup(element, version_)) {
+        if (!HasScrollMarkerGroup(element, version_)) {
+          return nullptr;
+        }
+        const auto& styles = element.EnsurePseudoElementStyles();
+        const auto cached = styles.find({pseudo_id, std::u16string(argument)});
+        const ComputedStyle& marker =
+            cached != styles.end()
+                ? *cached->second
+                : RecalcPseudoElementStyle(element, pseudo_id, argument,
+                                           /*parent=*/nullptr);
+        return marker.IsEnsuredInDisplayNone() ? nullptr : &marker;
+      }
+      break;
     default:
       if (HasUserAgentPart(element, pseudo_id)) {
         return &EnsureUserAgentPartStyle(element, pseudo_id);

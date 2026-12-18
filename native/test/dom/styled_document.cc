@@ -82,10 +82,6 @@ std::string ValuesOf(const ComputedStyle& style, std::string_view expected) {
     }
     const CssPropertyId property = ResolveCssPropertyId(CssPropertyIdFromName(
         base::UTF8ToUTF16(name), bindings::RuntimeFeatureSet::Stable()));
-    if (IsPropertyUnparsed(property)) {
-      values += declaration;
-      continue;
-    }
     const scoped_refptr<const CssValue> value =
         ComputedValue(property, style, CssValuePhase::kResolvedValue);
     values += base::StrCat(
