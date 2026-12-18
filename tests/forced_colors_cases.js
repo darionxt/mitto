@@ -84,7 +84,7 @@
   run("background images", () =>
     ["", ", url(https://a.test/a.png)"].flatMap((more) =>
       read(
-        elementOf(`<p id=e style="background-image: linear-gradient(red, blue), linear-gradient(red, lime)${more}">`),
+        elementOf(`<p id=e style="background-image: linear-gradient(crimson, blue), linear-gradient(crimson, lime)${more}">`),
         "background-image background-position",
       ),
     ),
