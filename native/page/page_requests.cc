@@ -403,7 +403,7 @@ void PageRequests::StartSynchronous(
           break;
         }
         case PageMessage::kResponseEnded:
-          OnResponseEnded(frame.ended);
+          OnResponseEnded(std::move(frame.ended));
           break;
         // A synchronous request has neither, so both are refused.
         case PageMessage::kRequestBodyCredit:
@@ -1211,7 +1211,15 @@ void PageRequests::ProcessUploadProgress(const PageUploadProgress& progress) {
   open.client->OnUploadProgress(progress.position, progress.size);
 }
 
-void PageRequests::OnResponseEnded(const PageResponseEnded& ended) {
+void PageRequests::OnResponseEnded(PageResponseEnded ended) {
+  // Bytes of the body that came in the end, of a request that the main
+  // thread's link has not taken them from, go first, in this task.
+  if (!ended.body.empty()) {
+    PageResponseBody body;
+    body.number = ended.number;
+    body.bytes = std::exchange(ended.body, {});
+    OnResponseBody(std::move(body));
+  }
   if (ShouldHold(ended.number)) {
     HoldMessage(ended.number, ended);
     return;

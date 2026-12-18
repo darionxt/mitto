@@ -1117,6 +1117,42 @@ def test_a_page_takes_what_comes_while_its_parser_waits(session: _Session) -> No
     assert session.evaluate("document.getElementById('later').textContent.length") == (False, "2000")
 
 
+@pytest.mark.parametrize(
+    ("with_its_end", "seen"),
+    [
+        pytest.param(True, "load,message complete", id="with-its-end"),
+        pytest.param(False, "message loading,load", id="before-its-end"),
+    ],
+)
+def test_a_documents_last_bytes_that_come_with_its_end_load_it_before_what_its_script_posts_runs(
+    session: _Session, with_its_end: bool, seen: str
+) -> None:
+    # Chrome's commit posts its loader's completion before it reads what has come of the body, so the parse of a body
+    # that has all come ends, and the load event fires, in the task that runs its script, before what the script posts
+    # runs. The Session sends the last bytes of such a body in its end, which the Page takes so. A body whose end comes
+    # later lets the message run first.
+    session.start()
+    document = (
+        b"<!doctype html><script>window.seen = [];"
+        b"onload = () => seen.push('load');"
+        b"onmessage = () => { seen.push('message ' + document.readyState); console.log('message'); };"
+        b"postMessage('', '*');</script>"
+    )
+    _respond(session, 0, _DOCUMENT_URL, "text/html")
+    if with_its_end:
+        session.send(_RESPONSE_ENDED, _ended(0) + document)
+    else:
+        _body(session, 0, document)
+    assert session.receive() == (_CREDIT, struct.pack("<QI", 0, len(document)))
+    if not with_its_end:
+        assert session.receive()[0] == _CONSOLE
+        _end(session, 0)
+    assert session.receive() == (_LOADED, _DOCUMENT)
+
+    assert session.evaluate("seen.join()") == (False, f'"{seen}"')
+    assert session.close() == 0
+
+
 _FETCH_KIND = 2
 _NAVIGATION_KIND = 3
 _CANCEL = 17
@@ -2367,6 +2403,12 @@ def _started_with_digests(digests: bytes, sniffed_mime_type: bytes = b"") -> byt
             _ended(0, 0, (-1, 0, 0)),
             "the end of a response that //net cannot give",
             id="negative-body-size",
+        ),
+        pytest.param(
+            _RESPONSE_ENDED,
+            _ended(0) + b"x" * (_BODY_WINDOW + 1),
+            f"an end of a response with {_BODY_WINDOW + 1} bytes of its body",
+            id="end-with-more-than-a-window",
         ),
     ],
 )

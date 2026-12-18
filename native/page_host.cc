@@ -4642,7 +4642,7 @@ void PageHost::OnBodyRead(Request& request, size_t size) {
     return;
   }
   // What a navigation's reads give at once waits for the next read, so that a
-  // body that has all come reaches the Page with its end, in one piece.
+  // body that has all come reaches the Page in its end's message.
   // Chrome's browser commits a navigation only after the network service has
   // read on into the body's pipe, closed it and sent its completion, so
   // NavigationBodyLoader::StartLoadingBody() finds all of that in the
@@ -4673,7 +4673,7 @@ void PageHost::ReadNavigationBody(uint64_t number) {
   const uint64_t pieces = found->second->pieces_read();
   // This may end the request, and with it delete the Request.
   job->ReadBody();
-  // A read that came at once added to what waits, or sent it with the end.
+  // A read that came at once added to what waits, or sent it in the end.
   // One that waits for the network lets it go now.
   if (const auto again = requests_.find(number);
       again != requests_.end() && again->second->pieces_read() == pieces) {
@@ -4751,8 +4751,6 @@ void PageHost::OnRequestFinished(Request& request, int net_error) {
       channel_->Send(EncodeResponseEnded(ended));
     }
   } else if (channel_) {
-    // What waited of a navigation's body goes with its end.
-    SendHeldPiece(request);
     // A response that has come whole is one the context may name as the
     // referrer of what it imports.
     if (net_error == net::OK && request.started()) {
@@ -4767,6 +4765,11 @@ void PageHost::OnRequestFinished(Request& request, int net_error) {
     ended.encoded_body_size = totals.raw_body_bytes;
     ended.received_bytes = totals.received_bytes;
     ended.completion_time = Microseconds(totals.completion_time);
+    // What waited of a navigation's body goes in its end, which the Page takes
+    // in one task.
+    if (std::optional<std::string> held = request.TakeHeldPiece()) {
+      ended.body = *std::move(held);
+    }
     channel_->Send(EncodeResponseEnded(ended));
   }
   requests_.erase(number);

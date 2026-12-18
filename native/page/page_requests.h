@@ -300,7 +300,7 @@ class PageRequests {
   // What the Session sends.
   void OnResponseStarted(const PageResponseStarted& response);
   void OnResponseBody(PageResponseBody body);
-  void OnResponseEnded(const PageResponseEnded& ended);
+  void OnResponseEnded(PageResponseEnded ended);
   void OnRequestBodyCredit(const PageCredit& credit);
   void OnUploadProgress(const PageUploadProgress& progress);
   void OnIsolation(const PageIsolation& isolation);

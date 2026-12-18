@@ -574,9 +574,27 @@ class SessionLink final : public PageChannel::Delegate
       case PageMessage::kResponseBody:
         runner_->OnResponseBody(std::move(frame.body));
         return;
-      case PageMessage::kResponseEnded:
-        runner_->OnResponseEnded(frame.ended);
+      case PageMessage::kResponseEnded: {
+        // The last bytes of a navigation's body that came with its end: the
+        // end gets a task of its own, posted before the bytes are taken, as
+        // Chrome's commit posts its loader's completion before it reads what
+        // has come of the body (NavigationBodyLoader::StartLoadingBody()). So
+        // the end comes before anything that taking them posts, such as the
+        // parser's pump, and the scripts that the pump runs.
+        if (frame.ended.body.empty()) {
+          runner_->OnResponseEnded(std::move(frame.ended));
+          return;
+        }
+        PageResponseBody body;
+        body.number = frame.ended.number;
+        body.bytes = std::exchange(frame.ended.body, {});
+        networking_->PostTask(
+            FROM_HERE,
+            base::BindOnce(&SessionLink::ResponseOnMainThread,
+                           base::Unretained(this), std::move(frame)));
+        runner_->OnResponseBody(std::move(body));
         return;
+      }
       case PageMessage::kRequestBodyCredit:
         runner_->OnRequestBodyCredit(frame.request_body_credit);
         return;
