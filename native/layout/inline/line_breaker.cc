@@ -530,12 +530,12 @@ void LineBreaker::ComputeBaseDirection() {
     return;
   }
 
-  // Blink keeps a text of Latin-1 alone in a byte for each character, which has
-  // no strong character of the right to the left.
-  const std::u16string& text = Text();
-  if (std::ranges::all_of(text, [](char16_t c) { return c <= 0xFF; })) {
+  // A text of Latin-1 alone has no strong character of the right to the left.
+  // Blink's text for the sticky images quirk is 16-bit as the original is.
+  if (items_data_->text_content_is_8bit) {
     return;
   }
+  const std::u16string& text = Text();
 
   // If 'unicode-bidi: plaintext', compute the base direction for each
   // "paragraph" (separated by forced break.)

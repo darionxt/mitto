@@ -68,6 +68,9 @@ struct InlineItemsData : public cppgc::GarbageCollected<InlineItemsData> {
 
   // Text content for all inline items represented by a single InlineNode.
   std::u16string text_content;
+  // Whether each character of the text is of Latin-1, where Blink's String of
+  // it keeps a byte for each: String::Is8Bit().
+  bool text_content_is_8bit = true;
   InlineItems items;
 
   // The runs of one script in the text, for a HarfBuzzShaper, as a line that
