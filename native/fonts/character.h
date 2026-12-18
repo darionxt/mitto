@@ -28,6 +28,7 @@
 //
 // Copyright 2015 The Chromium Authors
 // Copyright 2024 The Chromium Authors
+// Copyright 2016 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -37,6 +38,8 @@
 // Upstream: third_party/blink/renderer/platform/text/character.h
 // Upstream: third_party/blink/renderer/platform/text/character.cc
 // Upstream: third_party/blink/renderer/platform/text/character_emoji.cc
+// Upstream: third_party/blink/renderer/platform/text/character_property_data.h
+// Upstream: third_party/blink/renderer/platform/text/character_property_data_generator.cc
 // Upstream: third_party/blink/renderer/platform/text/character_variation_sequences.cc
 
 #ifndef MITTO_FONTS_CHARACTER_H_
@@ -129,6 +132,10 @@ inline constexpr bool TreatAsSpace(UChar32 character) {
 }
 
 bool TreatAsZeroWidthSpace(UChar32 character);
+
+// Whether a line that is justified may have space on either side of the
+// character.
+bool IsCjkIdeographOrSymbol(UChar32 character);
 
 }  // namespace mitto::fonts
 

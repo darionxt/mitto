@@ -161,6 +161,7 @@ fonts::FontDescription StyleFontDescription::ToFontDescription() const {
   description.kerning = kerning;
   description.common_ligatures = variant_ligatures.common;
   description.contextual_ligatures = variant_ligatures.contextual;
+  description.text_spacing_trim = text_spacing_trim;
   description.optimizes_speed = text_rendering == TextRendering::kOptimizeSpeed;
   if (locale) {
     description.locale.emplace(base::UTF16ToUTF8(*locale));
