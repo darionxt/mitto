@@ -69,14 +69,41 @@
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
 // Copyright 2022 The Chromium Authors
+// Copyright 2015 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
+//
+// Copyright (C) 2012 Google Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions are
+// met:
+//
+//     * Redistributions of source code must retain the above copyright
+// notice, this list of conditions and the following disclaimer.
+//     * Neither the name of Google Inc. nor the names of its
+// contributors may be used to endorse or promote products derived from
+// this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+// "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+// LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+// A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+// OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+// SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+// LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+// DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+// THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
 // Upstream: third_party/blink/renderer/core/css/resolver/style_resolver.cc
 // Upstream: third_party/blink/renderer/core/css/resolver/element_resolve_context.cc
 // Upstream: third_party/blink/renderer/core/dom/element.cc
+// Upstream: third_party/blink/renderer/core/dom/pseudo_element.cc
 // Upstream: third_party/blink/renderer/core/html/html_marquee_element.cc
 // Upstream: third_party/blink/renderer/core/html/html_quote_element.cc
+// Upstream: third_party/blink/renderer/core/layout/generated_children.h
 // Upstream: third_party/blink/renderer/core/layout/layout_view.cc
 // Upstream: third_party/blink/renderer/core/scroll/scrollbar_theme_aura.cc
 // Upstream: ui/native_theme/native_theme_fluent.h
@@ -90,6 +117,7 @@
 #include <vector>
 
 #include "base/containers/adapters.h"
+#include "base/containers/fixed_flat_set.h"
 #include "base/containers/span.h"
 #include "base/memory/stack_allocated.h"
 #include "base/no_destructor.h"
@@ -109,9 +137,12 @@
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/element_rule_collector.h"
+#include "mitto/dom/html_input_element.h"
 #include "mitto/dom/html_names.h"
+#include "mitto/dom/html_option_element.h"
 #include "mitto/dom/html_select_element.h"
 #include "mitto/dom/html_slot_element.h"
+#include "mitto/dom/input_type.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/part_names.h"
 #include "mitto/dom/presentational_hints.h"
@@ -144,6 +175,18 @@ constexpr StyleResolverState::ScrollbarThickness kScrollbarThickness{
     .normal = 15,
     .thin = 10,
 };
+
+// Element::SupportsBaseAppearance(): Chrome gives the base look to a select
+// alone, and to its picker, and not to one that takes several options in it.
+bool SupportsBaseAppearance(const Element& element,
+                            AppearanceValue appearance) {
+  if (appearance != AppearanceValue::kBaseSelect ||
+      !element.HasHTMLTagName(u"select")) {
+    return false;
+  }
+  const auto& select = static_cast<const HTMLSelectElement&>(element);
+  return !select.UsesMenuList() || !select.IsMultiple();
+}
 
 // What a value asks of the element whose style it is for.
 class ElementContext final : public StyleResolverState::ElementContext {
@@ -182,17 +225,10 @@ class ElementContext final : public StyleResolverState::ElementContext {
                  : engine_.RandomBaseValue(key, element_, kPseudoIdNone);
   }
 
-  // Element::SupportsBaseAppearance(): Chrome gives the base look to a select
-  // alone, and to its picker, and not to one that takes several options in it.
   bool SupportsBaseAppearance(AppearanceValue appearance) const override {
-    const Element& element =
-        part_ && part_->id == kPseudoIdPickerSelect ? part_->host : element_;
-    if (appearance != AppearanceValue::kBaseSelect ||
-        !element.HasHTMLTagName(u"select")) {
-      return false;
-    }
-    const auto& select = static_cast<const HTMLSelectElement&>(element);
-    return !select.UsesMenuList() || !select.IsMultiple();
+    return mitto::SupportsBaseAppearance(
+        part_ && part_->id == kPseudoIdPickerSelect ? part_->host : element_,
+        appearance);
   }
   bool IsFileSelectorButton() const override {
     return part_ && part_->id == kPseudoIdFileSelectorButton;
@@ -557,6 +593,54 @@ bool HasBoxOrContents(const Element& element, EDisplay display) {
          element.HasHTMLTagName(u"frameset");
 }
 
+// Whether `element` is an option that has the base look, with a place for the
+// mark of a chosen one: that of a select that has it, whose picker has it too
+// if the select opens one.
+bool IsOptionOfBaseSelect(const Element& element, const ComputedStyle& style) {
+  if (!element.HasHTMLTagName(u"option") || !style.InBaseAppearance()) {
+    return false;
+  }
+  const HTMLSelectElement* const select =
+      static_cast<const HTMLOptionElement&>(element).OwnerSelectElement();
+  const ComputedStyle* const select_style =
+      select ? select->GetComputedStyle() : nullptr;
+  return select_style &&
+         SupportsBaseAppearance(*select, select_style->EffectiveAppearance());
+}
+
+// Element::CanGeneratePseudoElement() and PseudoElementLayoutObjectIsNeeded():
+// whether `element`, whose own style is `style`, has the pseudo-element. Layout
+// says it of those of scrolling.
+bool HasPseudoElement(const Element& element,
+                      const ComputedStyle& style,
+                      PseudoId pseudo_id,
+                      const ComputedStyleBuilder& pseudo_style) {
+  if (style.Display() == EDisplay::kNone || style.IsEnsuredInDisplayNone() ||
+      pseudo_style.Display() == EDisplay::kNone) {
+    return false;
+  }
+  // No style says yet that a pseudo-element has no content.
+  switch (pseudo_id) {
+    case kPseudoIdBefore:
+    case kPseudoIdAfter:
+      return style.HasPseudoElementStyle(pseudo_id);
+    case kPseudoIdPickerIcon:
+      return style.HasPseudoElementStyle(pseudo_id) &&
+             element.HasHTMLTagName(u"select");
+    case kPseudoIdCheckMark:
+      return style.HasPseudoElementStyle(pseudo_id) &&
+             IsOptionOfBaseSelect(element, style);
+    case kPseudoIdMarker:
+      return style.IsDisplayListItem();
+    case kPseudoIdBackdrop:
+      return style.HasPseudoElementStyle(pseudo_id) &&
+             style.Overlay() == EOverlay::kAuto &&
+             pseudo_class_state::IsInTopLayer(element);
+    default:
+      return false;
+  }
+}
+
 // HTMLQuoteElement::AdjustPseudoStyleLocale(): the marks of a quote that shows
 // them are in the language around it.
 void AdjustLocaleOfQuoteMark(const Element& quote,
@@ -672,6 +756,45 @@ scoped_refptr<const ComputedStyle> ResolveStyle(Element& element,
   return builder.BuildStyle();
 }
 
+bool TakesBoxOfPseudoElement(const Element& element,
+                             const ComputedStyle& style,
+                             PseudoId pseudo_id) {
+  // The box of a ::backdrop is in the top layer. Those of a control's parts,
+  // which are elements in Chrome, are within the control's own.
+  if (pseudo_id == kPseudoIdBackdrop || HasUserAgentPart(element, pseudo_id)) {
+    return true;
+  }
+  const std::u16string& name = element.LocalName();
+  if (element.NamespaceURI() == html_names::kSvgNamespace) {
+    return name == u"foreignObject";
+  }
+  if (element.NamespaceURI() == html_names::kMathMlNamespace) {
+    return name == u"mi" || name == u"mn" || name == u"mo" || name == u"ms" ||
+           name == u"mtext";
+  }
+  if (!element.IsHTMLElement()) {
+    return true;
+  }
+  if (name == u"input") {
+    static constexpr auto kTypes = base::MakeFixedFlatSet<std::u16string_view>(
+        {u"checkbox", u"color", u"date", u"datetime-local", u"file", u"month",
+         u"radio", u"range", u"time", u"week"});
+    return kTypes.contains(static_cast<const HTMLInputElement&>(element)
+                               .GetInputType()
+                               .FormControlTypeAsString());
+  }
+  if (name == u"select") {
+    return !static_cast<const HTMLSelectElement&>(element).UsesMenuList() ||
+           SupportsBaseAppearance(element, style.EffectiveAppearance());
+  }
+  static constexpr auto kWithoutChildren =
+      base::MakeFixedFlatSet<std::u16string_view>(
+          {u"audio", u"br", u"canvas", u"embed", u"frameset", u"geolocation",
+           u"iframe", u"img", u"noscript", u"object", u"textarea", u"video",
+           u"wbr"});
+  return !kWithoutChildren.contains(name);
+}
+
 scoped_refptr<const ComputedStyle> ResolvePseudoElementStyle(
     Element& element,
     PseudoId pseudo_id,
@@ -704,7 +827,10 @@ scoped_refptr<const ComputedStyle> ResolvePseudoElementStyle(
     AdjustLocaleOfQuoteMark(element, pseudo_id, parents.parent, engine,
                             builder);
   }
-  builder.SetIsEnsuredInDisplayNone();
+  if (!HasPseudoElement(element, *element.ComputedStyleOf(engine.Version()),
+                        pseudo_id, builder)) {
+    builder.SetIsEnsuredInDisplayNone();
+  }
   return builder.BuildStyle();
 }
 

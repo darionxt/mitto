@@ -112,11 +112,16 @@ source_set("style") {
     "system_colors.h",
     "system_fonts.cc",
     "system_fonts.h",
+    "variable_names.cc",
+    "variable_names.h",
     "writing_direction_mode.cc",
     "writing_direction_mode.h",
     "writing_mode_utils.h",
   ]
-  deps = [ ":default_style_sheet_texts" ]
+  deps = [
+    ":default_style_sheet_texts",
+    "//mitto:string_hasher",
+  ]
   public_deps = [
     "//base",
     "//mitto/css:parser",
@@ -201,6 +206,7 @@ executable("style_test") {
     "//mitto/test/style/style_color_test.cc",
     "//mitto/test/style/style_font_test.cc",
     "//mitto/test/style/style_variables_test.cc",
+    "//mitto/test/style/variable_names_test.cc",
     "//mitto/test/style/test_cascade.cc",
     "//mitto/test/style/test_cascade.h",
     "//mitto/test/style/writing_mode_test.cc",

@@ -157,6 +157,16 @@ std::optional<const CssVariableData*> StyleVariables::GetData(
   });
 }
 
+void StyleVariables::CollectNames(std::set<std::u16string>& names) const {
+  if (layer_) {
+    for (const auto& [name, entry] : layer_->AllEntries()) {
+      if (entry.data) {
+        names.insert(name);
+      }
+    }
+  }
+}
+
 std::optional<const CssValue*> StyleVariables::GetValue(
     std::u16string_view name) const {
   if (!layer_) {

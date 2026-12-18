@@ -469,6 +469,17 @@ class Element : public Node {
       SynchronizeAttribute(std::u16string_view(name.local_name));
     }
   }
+  // What gives the element's presentational hints calls this, where `has_hints`
+  // is whether any attribute gave one. As Blink's
+  // UpdatePresentationAttributeStyle(), it brings the style attribute up to
+  // date if an attribute is new. Blink asks that of the attributes that can
+  // give hints alone.
+  void DidReadPresentationalHints(bool has_hints) const {
+    if (has_hints && has_new_attributes_) {
+      SynchronizeStyleAttribute();
+    }
+    has_new_attributes_ = false;
+  }
   // The value of the attribute of no namespace whose local name is `name`, or
   // null, as Blink's FastGetAttribute() reads an HTML attribute.
   const std::u16string* FindAttribute(std::u16string_view name) const;
@@ -494,6 +505,11 @@ class Element : public Node {
   // whether there is a box or not. Null out of the flat tree of a document that
   // its window shows.
   const ComputedStyle* EnsureComputedStyle();
+  // The same for a pseudo-element of it, as
+  // StyleEngine::EnsurePseudoElementStyle() has it, or for the element itself
+  // with kPseudoIdNone.
+  const ComputedStyle* EnsureComputedStyle(PseudoId pseudo_id,
+                                           std::u16string_view argument);
   // For StyleEngine: the style of one version of the document, or null.
   const ComputedStyle* ComputedStyleOf(uint64_t version) const {
     return computed_style_version_ == version ? computed_style_.get() : nullptr;
@@ -918,6 +934,9 @@ class Element : public Node {
   mutable raw_ptr<MutableCssPropertyValueSet> mutable_inline_style_ = nullptr;
   // Whether the style attribute has yet to take the text of `inline_style_`.
   mutable bool style_attribute_is_dirty_ = false;
+  // Whether an attribute but the style one changed since the presentational
+  // hints were read.
+  mutable bool has_new_attributes_ = false;
   // Whether the attributes and the inline style are as the parser gave them, or
   // as they were when a copy came of them, like those of Blink's
   // ShareableElementData. Mutable, as a copy makes them so.
