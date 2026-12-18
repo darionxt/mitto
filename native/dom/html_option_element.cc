@@ -29,6 +29,7 @@
 #include "mitto/bindings/exception_state.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_html_option_element.h"
+#include "mitto/css/css_selector.h"
 #include "mitto/dom/character_data.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/html_names.h"
@@ -267,6 +268,7 @@ void HTMLOptionElement::SetSelectedState(bool selected,
   }
 
   is_selected_ = selected;
+  PseudoStateChanged(CssPseudoType::kChecked);
 
   if (HTMLSelectElement* const select = OwnerSelectElement()) {
     select->InvalidateSelectedItems();

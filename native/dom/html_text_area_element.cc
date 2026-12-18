@@ -31,6 +31,7 @@
 
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_html_text_area_element.h"
+#include "mitto/css/css_selector.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/form_control_attributes.h"
 #include "mitto/dom/form_data.h"
@@ -174,6 +175,7 @@ void HTMLTextAreaElement::SetValueCommon(
   const uint32_t selection_end = is_clamp ? SelectionEnd() : 0;
 
   value_ = normalized_value;
+  PseudoStateChanged(CssPseudoType::kPlaceholderShown);
 
   // Programmatic value changes trigger a full-replace update so
   // OpaqueRange offsets are recomputed against the new text. Callers that

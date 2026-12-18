@@ -160,6 +160,7 @@ class HTMLLinkElement final : public HTMLElement,
   // StyleSheetOwner:
   bool SheetLoaded(bool error) override;
   void SetToPendingState() override;
+  void DidLoadImportOfCopy() override;
 
   // Whether a script took its disabled attribute away, which lets its sheet
   // apply whatever its title.

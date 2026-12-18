@@ -114,6 +114,9 @@ void HTMLMetaElement::ProcessContent() {
     return;
   }
   Document& document = GetDocument();
+  if (base::EqualsCaseInsensitiveASCII(*name, u"color-scheme")) {
+    document.SetMayHaveColorSchemeMeta();
+  }
   Window* const window = document.DefaultView();
   if (base::EqualsCaseInsensitiveASCII(*name, u"referrer") && window &&
       window->HasContext() && &window->GetDocument() == &document) {

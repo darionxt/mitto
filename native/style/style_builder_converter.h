@@ -148,6 +148,8 @@ Length ConvertTextUnderlineOffset(StyleResolverState& state,
 StyleAspectRatio ConvertAspectRatio(StyleResolverState& state,
                                     const CssValue& value);
 // Of a border or an outline, in whole device pixels.
+// What layout makes of the width of a border or an outline.
+int ClampLineWidth(double width);
 int ConvertBorderWidth(StyleResolverState& state, const CssValue& value);
 LengthBox ConvertClip(StyleResolverState& state, const CssValue& value);
 Superellipse ConvertCornerShape(StyleResolverState& state,

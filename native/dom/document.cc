@@ -89,6 +89,8 @@
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_document.h"
 #include "mitto/bindings/v8_window.h"
+#include "mitto/css/css_parser_context.h"
+#include "mitto/css/media_values.h"
 #include "mitto/dom/attached_traversals.h"
 #include "mitto/dom/attr.h"
 #include "mitto/dom/before_unload_event.h"
@@ -126,6 +128,7 @@
 #include "mitto/dom/http_refresh_scheduler.h"
 #include "mitto/dom/id_target_observer.h"
 #include "mitto/dom/mathml_element.h"
+#include "mitto/dom/media_query_list.h"
 #include "mitto/dom/miscellaneous_operations.h"
 #include "mitto/dom/navigation.h"
 #include "mitto/dom/navigation_client.h"
@@ -142,10 +145,13 @@
 #include "mitto/dom/render_blocking_resource_manager.h"
 #include "mitto/dom/resource_fetcher.h"
 #include "mitto/dom/sanitizer.h"
+#include "mitto/dom/scoped_style_resolver.h"
 #include "mitto/dom/script_forbidden_scope.h"
 #include "mitto/dom/selection.h"
 #include "mitto/dom/shadow_root.h"
+#include "mitto/dom/style_engine.h"
 #include "mitto/dom/style_sheet_list.h"
+#include "mitto/dom/style_version.h"
 #include "mitto/dom/svg_element.h"
 #include "mitto/dom/svg_element_factory.h"
 #include "mitto/dom/svg_elements.h"
@@ -375,6 +381,8 @@ void Document::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(applets_);
   visitor->Trace(all_);
   visitor->Trace(style_sheets_);
+  visitor->Trace(scoped_style_resolver_);
+  visitor->Trace(style_engine_);
   visitor->Trace(feature_policy_);
   visitor->Trace(content_security_policy_);
   visitor->Trace(script_runner_);
@@ -644,6 +652,7 @@ void Document::SetDesignMode(const std::u16string& value) {
   } else if (base::EqualsCaseInsensitiveASCII(value, u"off")) {
     design_mode_ = false;
   }
+  IncrementStyleVersion();
 }
 
 // Blink's ScrollingElementNoLayout(): the root element in standards mode, and
@@ -1884,6 +1893,55 @@ StyleSheetList* Document::StyleSheets() {
   return style_sheets_.Get();
 }
 
+ScopedStyleResolver& Document::EnsureScopedStyleResolver() {
+  if (!scoped_style_resolver_) {
+    scoped_style_resolver_ =
+        bindings::MakeGarbageCollected<ScopedStyleResolver>(*this,
+                                                            *StyleSheets());
+  }
+  return *scoped_style_resolver_;
+}
+
+StyleEngine& Document::EnsureStyleEngine(const PageStart& start,
+                                         const MediaValues& media) {
+  if (!style_engine_) {
+    style_engine_ =
+        bindings::MakeGarbageCollected<StyleEngine>(*this, start, media);
+  }
+  return *style_engine_;
+}
+
+void Document::UpdateStyleAndLayoutTree() {
+  if (IsCurrentDocumentOfItsWindow()) {
+    EnsureStyleEngine(window_->Start(), MediaValuesFor(*window_))
+        .UpdateStyles();
+  }
+}
+
+void Document::UpdateStyleAndLayoutTreeForElement(Element& element) {
+  if (IsCurrentDocumentOfItsWindow() && element.IsConnected()) {
+    EnsureStyleEngine(window_->Start(), MediaValuesFor(*window_))
+        .EnsureComputedStyle(element);
+  }
+}
+
+void Document::SetMayHaveColorSchemeMeta() {
+  may_have_color_scheme_meta_ = true;
+}
+
+scoped_refptr<const CssParserContext> Document::MakeCssParserContext(
+    CssParserMode mode) const {
+  CssParserContext::Options options;
+  options.features =
+      bindings::PerIsolateData::From(v8::Isolate::GetCurrent())->features();
+  options.mode = mode;
+  options.base_url = BaseUrl();
+  options.encoding = Encoding();
+  options.is_html_document = IsHTMLDocument();
+  options.is_secure_context = window_ && window_->IsSecureContext();
+  return base::MakeRefCounted<CssParserContext>(std::move(options));
+}
+
 // static
 StyleSheetList* Document::ExistingStyleSheetsOf(Node& tree_root) {
   return tree_root.IsDocumentNode()
@@ -1891,16 +1949,48 @@ StyleSheetList* Document::ExistingStyleSheetsOf(Node& tree_root) {
              : static_cast<ShadowRoot&>(tree_root).ExistingStyleSheets();
 }
 
-void Document::DidChangeStyleSheets(Node& tree_root) {
-  if (StyleSheetList* const list = ExistingStyleSheetsOf(tree_root)) {
-    list->DidChangeStyleSheets();
+// static
+void Document::DidChangeRulesOf(Node& tree_root) {
+  ScopedStyleResolver* const resolver =
+      tree_root.IsDocumentNode()
+          ? static_cast<Document&>(tree_root).scoped_style_resolver_.Get()
+          : static_cast<ShadowRoot&>(tree_root).ExistingScopedStyleResolver();
+  if (resolver) {
+    resolver->DidChangeStyleSheets();
   }
 }
 
+void Document::DidChangeStyleSheets(Node& tree_root) {
+  IncrementStyleVersion();
+  if (StyleSheetList* const list = ExistingStyleSheetsOf(tree_root)) {
+    list->DidChangeStyleSheets();
+  }
+  DidChangeRulesOf(tree_root);
+}
+
+void Document::DidLoadImportOfCopy(Node& tree_root) {
+  IncrementStyleVersion();
+  DidChangeRulesOf(tree_root);
+}
+
 void Document::DidChangeStyleSheetCandidates(Node& tree_root) {
+  IncrementStyleVersion();
   if (StyleSheetList* const list = ExistingStyleSheetsOf(tree_root)) {
     list->DidChangeCandidates();
   }
+  DidChangeRulesOf(tree_root);
+}
+
+void Document::SetCompatibilityMode(CompatibilityMode mode) {
+  if (!compat_mode_locked_) {
+    compat_mode_ = mode;
+    IncrementStyleVersion();
+  }
+}
+
+void Document::SetContentLanguage(std::u16string language) {
+  content_language_ = std::move(language);
+  IncrementStyleVersion();
 }
 
 void Document::SetPreferredStyleSheetSetNameIfNotSet(std::u16string_view name) {
@@ -1926,6 +2016,7 @@ void Document::ProcessUrlFragment(const GURL& url) {
   css_target_ = anchor && anchor->IsElementNode()
                     ? static_cast<Element*>(anchor)
                     : nullptr;
+  IncrementStyleVersion();
   // ElementFragmentAnchor::TryCreate() reveals the indicated part where the
   // fragment may scroll to it: on every navigation but one whose scroll
   // offset comes back from history, which a Page, without layout, never

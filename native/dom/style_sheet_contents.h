@@ -45,6 +45,7 @@
 #include "mitto/dom/fetcher.h"
 #include "mitto/dom/heap_vector.h"
 #include "mitto/dom/resource.h"
+#include "mitto/style/rule_set.h"
 #include "url/gurl.h"
 #include "v8/include/cppgc/garbage-collected.h"
 #include "v8/include/cppgc/member.h"
@@ -54,6 +55,7 @@ namespace mitto {
 
 class Document;
 class InlineStyleSheet;
+class MediaQueryEvaluator;
 class StyleSheetImport;
 
 // What owns a top-level sheet: a link's or a style element's.
@@ -66,6 +68,10 @@ class StyleSheetOwner : public cppgc::GarbageCollectedMixin {
   // Node::SetToPendingState(): an import that a script inserted loads, in a
   // sheet that had loaded, and SheetLoaded() comes again.
   virtual void SetToPendingState() = 0;
+  // An import that a script inserted into a copy of a sheet has come. Its
+  // rules apply, though no load comes again and the list of the sheets stays
+  // as it was, as in Chrome.
+  virtual void DidLoadImportOfCopy() = 0;
 };
 
 // CSSParserContext's referrer, which the sheet's imports go with.
@@ -119,6 +125,11 @@ class StyleSheetContents final
   // The fetch of the import at `index` of Rules().import_rules.
   StyleSheetImport& ImportAt(size_t index) const { return *imports_[index]; }
 
+  // EnsureRuleSet(): its rules and those of its imports that apply where the
+  // media are those of `evaluator`.
+  scoped_refptr<const RuleSet> EnsureRuleSet(
+      const MediaQueryEvaluator& evaluator);
+
   // CSSStyleSheet::WillMutateRules(), before each change of its rules, which
   // CSSStyleSheet::RuleMutationScope calls.
   void WillChangeRules();
@@ -160,6 +171,11 @@ class StyleSheetContents final
   }
 
  private:
+  // ClearRuleSet(): the rules of this sheet, and so of those that import it,
+  // are others.
+  void ClearRuleSet();
+  StyleSheetWithImports WithImports() const;
+
   cppgc::WeakMember<Document> document_;
   const GURL base_url_;
   const GURL original_url_;
@@ -172,6 +188,8 @@ class StyleSheetContents final
   std::unique_ptr<StyleSheetRules> rules_;
   // One for each of `rules_->import_rules`.
   HeapVector<StyleSheetImport> imports_;
+  // Null until it is asked for.
+  scoped_refptr<const RuleSet> rule_set_;
   // Whether its owner has heard that it has loaded.
   bool load_completed_ = false;
   bool is_referenced_from_resource_ = false;
