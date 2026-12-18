@@ -3,8 +3,9 @@
 // found in the LICENSE file of Chromium's source tree.
 //
 // Blink's own tests of the cascade, without those of animations, visited links,
-// registered custom properties, functions, attr() and @position-try, and
-// without a document: the styles around the element are the test's own.
+// registered custom properties and @position-try, and without a document: the
+// styles around the element are the test's own. attr(), if() and the functions
+// of @function are in style_cascade_substitution_test.cc.
 //
 // Upstream: third_party/blink/renderer/core/css/resolver/style_cascade_test.cc
 
@@ -198,23 +199,6 @@ TEST(StyleCascadeTest, ApplyingPendingSubstitutionLast) {
   EXPECT_EQ(cascade.ComputedValue("margin-right"), "2px");
   EXPECT_EQ(cascade.ComputedValue("margin-bottom"), "3px");
   EXPECT_EQ(cascade.ComputedValue("margin-left"), "4px");
-}
-
-// Functions that the cascade cannot resolve yet make a declaration invalid.
-TEST(StyleCascadeTest, UnresolvedFunctions) {
-  TestCascade cascade;
-  cascade.Add("margin:1px");
-  cascade.Add("margin:attr(data-margin px)");
-  cascade.Add("padding:if(else: 1px)");
-  cascade.Add("width:--width(1px)");
-  cascade.Add("--x:attr(data-x)");
-  cascade.Add("height:var(--x, 2px)");
-  cascade.Apply();
-  EXPECT_EQ(cascade.ComputedValue("margin-top"), "0px");
-  EXPECT_EQ(cascade.ComputedValue("padding-top"), "0px");
-  EXPECT_EQ(cascade.ComputedValue("width"), "auto");
-  EXPECT_EQ(cascade.ComputedValue("--x"), kNoValue);
-  EXPECT_EQ(cascade.ComputedValue("height"), "2px");
 }
 
 TEST(StyleCascadeTest, PendingSubstitutionInLogicalShorthand) {

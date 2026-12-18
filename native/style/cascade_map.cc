@@ -76,6 +76,7 @@ const CascadePriority* CascadeMap::FindRevertRule(
 void CascadeMap::Reset() {
   longhands_.Reset();
   custom_properties_.clear();
+  custom_property_names_.clear();
   nodes_.clear();
 }
 
@@ -97,9 +98,12 @@ uint32_t CascadeMap::Head(const CssPropertyRef& property) const {
 
 uint32_t& CascadeMap::MutableHead(const CssPropertyRef& property) {
   if (property.IsCustomProperty()) {
-    return custom_properties_
-        .try_emplace(property.custom_property_name(), kNone)
-        .first->second;
+    const std::u16string_view name = property.custom_property_name();
+    const auto [found, is_new] = custom_properties_.try_emplace(name, kNone);
+    if (is_new) {
+      custom_property_names_.push_back(name);
+    }
+    return found->second;
   }
   uint32_t& head = heads_[static_cast<size_t>(property.id())];
   if (!longhands_.Has(property.id())) {

@@ -86,6 +86,8 @@ class CssSyntaxDefinition {
       std::u16string_view string,
       const bindings::RuntimeFeatureSet& features);
   static CssSyntaxDefinition CreateUniversal();
+  // <number> | <length> | <percentage> | <angle> | <time> | <resolution>
+  static CssSyntaxDefinition CreateNumeric();
 
   // `components` is not empty.
   explicit CssSyntaxDefinition(std::vector<CssSyntaxComponent> components);
