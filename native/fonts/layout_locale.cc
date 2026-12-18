@@ -525,7 +525,8 @@ std::optional<UScriptCode> ScriptCodeForHanFromSubtags(
 }  // namespace
 
 LayoutLocale::LayoutLocale(std::string_view locale)
-    : harfbuzz_language_(
+    : string_(locale),
+      harfbuzz_language_(
           hb_language_from_string(locale.data(),
                                   base::checked_cast<int>(locale.size()))),
       script_for_font_(LocaleToScriptCodeForFontSelection(locale)),

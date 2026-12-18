@@ -83,6 +83,7 @@
 #include <vector>
 
 #include "mitto/fonts/layout_locale.h"
+#include "mitto/fonts/text_spacing_trim.h"
 
 namespace mitto::fonts {
 
@@ -158,6 +159,7 @@ struct FontDescription {
   Kerning kerning = Kerning::kAuto;
   LigaturesState common_ligatures = LigaturesState::kNormal;
   LigaturesState contextual_ligatures = LigaturesState::kNormal;
+  TextSpacingTrim text_spacing_trim = TextSpacingTrim::kNormal;
   // Whether `text-rendering` is `optimizeSpeed`, which leaves ligatures out.
   bool optimizes_speed = false;
   // Of `lang`, if the element has a language.

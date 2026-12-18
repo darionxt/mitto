@@ -144,6 +144,16 @@ HanKerningCharType GetHanKerningCharType(char16_t character) {
   return is_fullwidth ? CharType::kClose : CharType::kCloseNarrow;
 }
 
+bool MaybeHanKerningOpen(char16_t character) {
+  const CharType type = GetHanKerningCharType(character);
+  return type == CharType::kOpen || type == CharType::kOpenQuote;
+}
+
+bool MaybeHanKerningClose(char16_t character) {
+  const CharType type = GetHanKerningCharType(character);
+  return type == CharType::kClose || type == CharType::kCloseQuote;
+}
+
 HanKerning::HanKerning(std::u16string_view text, uint32_t start, uint32_t end)
     : text_(text),
       first_kept_(start == 0 ? 0 : start - 1),
