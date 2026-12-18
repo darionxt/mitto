@@ -905,6 +905,9 @@ void Element::UpdateName(const std::u16string* old_value,
 
 void Element::FinishParsingChildren() {
   finished_parsing_children_ = true;
+  // :last-child and its kin wait for this, as in Blink's
+  // CheckForSiblingStyleChanges() for kFinishedParsingChildren.
+  IncrementStyleVersion();
   DidFinishParsingChildren();
   AfterFinishParsingChildren();
 }

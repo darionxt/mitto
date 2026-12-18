@@ -23,7 +23,8 @@
   "/plain.css?pair=0": ["text/css", "a { }", {}],
   "/plain.css?pair=1": ["text/css", "a { }", {}],
   "/plain.css?pair=2": ["text/css", "a { }", {}],
-  "/plain.css?pair=3": ["text/css", "a { }", {}]
+  "/plain.css?pair=3": ["text/css", "a { }", {}],
+  "/sets-r.css": ["text/css", "#copied { --r: imported }", {}]
  },
  "cases": {
   "a link's sheet": [null, [null, 0], "load", {"href": "ORIGIN/plain.css", "title": "T", "media": "screen", "disabled": false, "owner": "link", "ownerRule": "null", "parent": null, "rules": ["a { }"]}, true, true, true],
@@ -53,6 +54,7 @@
   "a sheet that nothing owns imports nothing": [null, 0, {"href": "ORIGIN/plain.css", "title": null, "media": "", "disabled": false, "owner": null, "ownerRule": "null", "parent": null, "rules": ["@import url(\"never.css\");", "a { }"]}, null, 0],
   "a link that a script disables and enables": [[null, null, false, 0], [null, 0], "load", {"href": "ORIGIN/plain.css", "title": null, "media": "", "disabled": false, "owner": "link", "ownerRule": "null", "parent": null, "rules": ["a { }"]}, false],
   "a link that changes": [{"href": "ORIGIN/plain.css", "title": "b", "media": "print", "disabled": false, "owner": "link", "ownerRule": "null", "parent": null, "rules": ["a { }"]}, true, true, 0, "load", {"href": "ORIGIN/sub/plain.css", "title": "b", "media": "print", "disabled": false, "owner": "link", "ownerRule": "null", "parent": null, "rules": ["b { }"]}, null, null, 0],
-  "an alternate sheet": ["load", {"href": "ORIGIN/plain.css", "title": "t", "media": "", "disabled": false, "owner": "link", "ownerRule": "null", "parent": null, "rules": ["a { }"]}, 1]
+  "an alternate sheet": ["load", {"href": "ORIGIN/plain.css", "title": "t", "media": "", "disabled": false, "owner": "link", "ownerRule": "null", "parent": null, "rules": ["a { }"]}, 1],
+  "an import that a script puts in a copy of a sheet": ["own", "no event", "imported"]
  }
 }
