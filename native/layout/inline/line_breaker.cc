@@ -402,14 +402,17 @@ LineBreaker::LineBreaker(InlineNode node,
                            node.IsStickyImagesQuirkForContentSize()),
       items_data_(&node.ItemsData(use_first_line_style_)),
       end_item_index_(static_cast<uint32_t>(items_data_->items.size())),
-      text_content_(
-          !sticky_images_quirk_
-              ? items_data_->text_content
-              : InlineNode::TextContentForStickyImagesQuirk(*items_data_)),
+      text_content_for_sticky_images_quirk_(
+          sticky_images_quirk_
+              ? InlineNode::TextContentForStickyImagesQuirk(*items_data_)
+              : std::u16string()),
+      text_content_(!sticky_images_quirk_
+                        ? items_data_->text_content
+                        : text_content_for_sticky_images_quirk_),
       constraint_space_(space),
       exclusion_space_(exclusion_space),
       break_token_(break_token),
-      break_iterator_(text_content_),
+      break_iterator_(*text_content_),
       leading_floats_(leading_floats),
       base_direction_(node_.BaseDirection()) {
   UpdateAvailableWidth();

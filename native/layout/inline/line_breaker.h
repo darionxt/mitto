@@ -139,7 +139,7 @@ class LineBreaker {
   // Returns true if this LineBreaker is computing min/max content size.
   bool IsComputingContentSize() const;
 
-  const std::u16string& Text() const { return text_content_; }
+  const std::u16string& Text() const { return *text_content_; }
   const InlineItems& Items() const { return items_data_->items; }
 
   InlineItemResult* AddItem(const InlineItem& item,
@@ -371,10 +371,13 @@ class LineBreaker {
   // `end_item_index_` is `Items().size()`.
   uint32_t end_item_index_;
 
-  // The text content of this node. This is same as |items_data_.text_content|
-  // except when sticky images quirk is needed. See
-  // |InlineNode::TextContentForStickyImagesQuirk|.
-  std::u16string text_content_;
+  // The text that the sticky images quirk makes of |items_data_.text_content|,
+  // when it is needed. See |InlineNode::TextContentForStickyImagesQuirk|.
+  std::u16string text_content_for_sticky_images_quirk_;
+  // The text content of this node. This is |items_data_.text_content| except
+  // when sticky images quirk is needed. Blink's String shares its characters;
+  // a copy here would copy the paragraph for each line.
+  const raw_ref<const std::u16string> text_content_;
 
   const raw_ref<const ConstraintSpace> constraint_space_;
   raw_ptr<ExclusionSpace> exclusion_space_;
