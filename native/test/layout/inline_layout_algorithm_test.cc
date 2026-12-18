@@ -421,6 +421,15 @@ TEST(InlineLayoutAlgorithmTest, ContentSizesWithTabs) {
   }
 }
 
+// Ruby text sits on the line beside its base until ruby is laid out, and the
+// max-content width takes it as the line does.
+TEST(InlineLayoutAlgorithmTest, ContentSizesWithRuby) {
+  constexpr std::u16string_view kMarkup =
+      u"<div>AB <ruby>C<rt>DEFGHIJ</rt></ruby> KL</div>";
+  EXPECT_EQ(InlineTreeForTest(kMarkup).ContentSizes().max_size,
+            WidthOf(kMarkup));
+}
+
 // The first line takes text-indent in both. A negative one leaves the first
 // line room for more words, as Blink breaks it without its fast path for
 // min-content, and here room for all of them where it is wide enough.

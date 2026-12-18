@@ -187,6 +187,17 @@ const LayoutResult* InlineNode::Layout(
 
 namespace {
 
+// Blink lays out a ruby column of its own, with its annotations above the base.
+// Until ruby is laid out, they sit on the line beside it.
+bool HasRubyColumn(const LineInfo& line_info) {
+  for (const InlineItemResult& result : line_info.Results()) {
+    if (result.item->Type() == InlineItem::kOpenRubyColumn) {
+      return true;
+    }
+  }
+  return false;
+}
+
 LayoutUnit ComputeContentSize(InlineNode node,
                               WritingMode container_writing_mode,
                               const ConstraintSpace& space,
@@ -492,9 +503,11 @@ LayoutUnit ComputeContentSize(InlineNode node,
           // `box-decoration-break: clone` clones box decorations to each
           // fragment (line) that we cannot compute max-content from
           // min-content.
-          !line_breaker.HasClonedBoxDecorations();
-      // Blink also gives up where a ruby column may overhang, which none does
-      // until ruby is laid out.
+          !line_breaker.HasClonedBoxDecorations() &&
+          // Blink gives up where a ruby column may overhang. The max size
+          // here leaves the annotations out, as Blink's columns hold them, so
+          // it gives up on any ruby column until ruby is laid out.
+          !HasRubyColumn(line_info);
       if (can_compute_max_size_from_min_size) {
         max_size_from_min_size.ComputeFromMinSize(line_info);
       }
