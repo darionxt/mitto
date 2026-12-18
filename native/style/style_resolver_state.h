@@ -112,6 +112,7 @@ class StyleResolverState {
   const bindings::RuntimeFeatureSet& features() const {
     return options_.features;
   }
+  fonts::FontCache& font_cache() const { return options_.font_cache; }
   const ElementContext& element() const { return options_.element; }
   const ComputedStyle& initial_style() const { return options_.initial_style; }
   const ComputedStyle& parent_style() const { return options_.parent_style; }
