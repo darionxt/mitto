@@ -66,6 +66,9 @@
   "a function in a query of a container in a shadow tree": {"p1": "-", "i1": "-", "p5": "more", "i5": "-", "p9": "more", "i9": "same"},
   "a function that asks two containers of itself": {"p": "0", "p1": "1", "p2": "1"},
   "random() in a function on both sides of a range": {"p": "same", "i": "-", "b": "more"},
-  "random() in a function after another change": [40, true, true, true]
+  "random() in a function after another change": [true, true, true, true],
+  "locals of a function in a cycle, in either order": {"p": "2", "q": "safe"},
+  "a scope in a scope whose start lies above the inner root": {"top": "-", "p": "in"},
+  "an escaped name in if()": {"p": "fail"}
  }
 }
