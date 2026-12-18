@@ -1041,13 +1041,6 @@ void PageRequests::ProcessResponseStarted(const PageResponseStarted& response) {
 }
 
 void PageRequests::OnResponseBody(PageResponseBody body) {
-  if (const auto found = open_.find(body.number);
-      found != open_.end() && found->second.end_came) {
-    refuse_.Run(
-        base::StrCat({"more of the body of request ",
-                      base::NumberToString(body.number), " after its end"}));
-    return;
-  }
   if (ShouldHold(body.number)) {
     HoldBody(std::move(body));
     return;
@@ -1218,10 +1211,6 @@ void PageRequests::ProcessUploadProgress(const PageUploadProgress& progress) {
   open.client->OnUploadProgress(progress.position, progress.size);
 }
 
-void PageRequests::OnBodyOfEnd(PageResponseBody body) {
-  TakeBodyOfEnd(std::move(body));
-}
-
 bool PageRequests::TakeBodyOfEnd(PageResponseBody body) {
   const uint64_t number = body.number;
   const Open* const open = Find(number, "the end");
@@ -1235,18 +1224,15 @@ bool PageRequests::TakeBodyOfEnd(PageResponseBody body) {
     return false;
   }
   OnResponseBody(std::move(body));
-  // Anything more of it before its end is refused.
-  const auto found = open_.find(number);
-  if (found == open_.end()) {
-    return false;
-  }
-  found->second.end_came = true;
-  return true;
+  return open_.contains(number);
 }
 
 void PageRequests::OnResponseEnded(PageResponseEnded ended) {
-  // Bytes of the body in an end that no link took them from, which no
-  // worker's request or synchronous one has, go first.
+  // The last bytes of a navigation's body that came in its end go first, and
+  // the end follows in this task, so the end comes before the parser's pump
+  // that takes them and before anything that the document's scripts post, as
+  // Chrome's commit finds the completion of a body that has all come before
+  // the pump runs (NavigationBodyLoader::StartLoadingBody()).
   if (!ended.body.empty()) {
     PageResponseBody body;
     body.number = ended.number;

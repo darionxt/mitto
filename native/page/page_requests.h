@@ -300,9 +300,6 @@ class PageRequests {
   // What the Session sends.
   void OnResponseStarted(const PageResponseStarted& response);
   void OnResponseBody(PageResponseBody body);
-  // The last bytes of a navigation's body that came in its end, which the
-  // Page takes before the end, whose task its link posted first.
-  void OnBodyOfEnd(PageResponseBody body);
   void OnResponseEnded(PageResponseEnded ended);
   void OnRequestBodyCredit(const PageCredit& credit);
   void OnUploadProgress(const PageUploadProgress& progress);
@@ -399,9 +396,6 @@ class PageRequests {
     // Session refuses that response, and whether it has said whether its
     // document is cross-origin isolated.
     bool navigation = false;
-    // Whether the end of a navigation that brought the last bytes of its body
-    // has come, whose own task the Page's link posted.
-    bool end_came = false;
     // The window whose frame tree a navigation is of, and for a frame's
     // navigation, not the top-level frame's, the browsing instance of its page
     // as it started.
@@ -451,8 +445,9 @@ class PageRequests {
   // Whose bytes were counted as it was held, if `held`.
   void ProcessResponseBody(PageResponseBody body, bool held);
   void ProcessResponseEnded(const PageResponseEnded& ended);
-  // OnBodyOfEnd(), which returns whether the request goes on to its end: it
-  // was a navigation, and taking the bytes did not end it.
+  // Takes the last bytes of a navigation's body that came in its end, and
+  // returns whether the request goes on to its end: it is a navigation, and
+  // taking them did not end it.
   bool TakeBodyOfEnd(PageResponseBody body);
   void ProcessRedirect(const PageRedirect& redirect);
   void ProcessRequestBodyCredit(const PageCredit& credit);

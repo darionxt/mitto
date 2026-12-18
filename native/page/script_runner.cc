@@ -515,11 +515,6 @@ void ScriptRunner::OnResponseBody(PageResponseBody body) {
                          base::Unretained(requests_.get()), std::move(body)));
 }
 
-void ScriptRunner::OnBodyOfEnd(PageResponseBody body) {
-  RunTask(base::BindOnce(&PageRequests::OnBodyOfEnd,
-                         base::Unretained(requests_.get()), std::move(body)));
-}
-
 void ScriptRunner::OnResponseEnded(PageResponseEnded ended) {
   RunTask(base::BindOnce(&PageRequests::OnResponseEnded,
                          base::Unretained(requests_.get()), std::move(ended)));
