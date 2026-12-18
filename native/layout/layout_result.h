@@ -112,7 +112,7 @@ class LayoutResult final : public cppgc::GarbageCollected<LayoutResult> {
                : space_.GetExclusionSpace();
   }
 
-  EStatus Status() const { return status_; }
+  EStatus Status() const { return static_cast<EStatus>(status_); }
 
   LayoutUnit BfcLineOffset() const { return bfc_line_offset_; }
 
@@ -238,10 +238,12 @@ class LayoutResult final : public cppgc::GarbageCollected<LayoutResult> {
   const std::optional<LayoutUnit> bfc_block_offset_;
   LayoutUnit intrinsic_block_size_;
 
-  const EStatus status_ : 3;
+  // Unsigned, as Blink has them: a bit-field of an enum or of int is signed in
+  // the Windows ABI.
+  const unsigned status_ : 4;  // EStatus
   const bool is_self_collapsing_ : 1;
   const bool is_pushed_by_floats_ : 1;
-  const AdjoiningObjectTypes adjoining_object_types_ : 3;
+  const unsigned adjoining_object_types_ : 3;  // AdjoiningObjectTypes
   bool is_initial_block_size_indefinite_ : 1 = false;
   const bool has_descendant_that_depends_on_percentage_block_size_ : 1;
   const bool subtree_modified_margin_strut_ : 1;
