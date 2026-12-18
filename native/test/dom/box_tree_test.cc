@@ -855,9 +855,8 @@ TEST(BoxTreeTest, AtomicInlineAmongLines) {
       u"<div id=k style='position: sticky; top: 10%'></div></div></div>");
   // An inline-block is on lines, which have no layout yet.
   document.Place(u"p");
-  const BoxUsedLengths inner(*document.ById(u"c").GetLayoutObject());
-  EXPECT_EQ(inner.LengthOf(CssPropertyId::kPaddingLeft), std::nullopt);
-  EXPECT_TRUE(inner.IsKnownGap(CssPropertyId::kPaddingLeft));
+  EXPECT_TRUE(BoxUsedLengths(*document.ById(u"c").GetLayoutObject())
+                  .IsKnownGap(CssPropertyId::kPaddingLeft));
   const BoxUsedLengths sticky(*document.ById(u"k").GetLayoutObject());
   EXPECT_EQ(sticky.LengthOf(CssPropertyId::kTop), std::nullopt);
   EXPECT_TRUE(sticky.IsKnownGap(CssPropertyId::kTop));

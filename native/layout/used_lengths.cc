@@ -79,14 +79,13 @@ bool IsPadding(CssPropertyId property) {
          property == CssPropertyId::kPaddingLeft;
 }
 
-// Whether the box or one around it is an atomic inline, or a float or a
-// positioned box among the items of lines, which nothing lays out until lines
-// exist. A fragment that it has is from an earlier layout.
+// Whether the box or one around it is a float or a positioned box among the
+// items of lines, which nothing lays out until lines exist. A fragment that it
+// has is from an earlier layout. An atomic inline has none, as it was never
+// laid out, and what is in it goes by its size of nothing, as in Chrome before
+// a layout.
 bool BelongsToLines(const LayoutObject& object) {
   for (const LayoutObject* box = &object; box; box = box->Parent()) {
-    if (box->IsAtomicInline()) {
-      return true;
-    }
     if (!box->IsFloatingOrOutOfFlowPositioned()) {
       continue;
     }
