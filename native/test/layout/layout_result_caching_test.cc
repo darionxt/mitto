@@ -14,6 +14,7 @@
 #include "mitto/dom/document.h"
 #include "mitto/geometry/layout_unit.h"
 #include "mitto/layout/block_node.h"
+#include "mitto/layout/box_fragment_builder.h"
 #include "mitto/layout/casting.h"
 #include "mitto/layout/constraint_space.h"
 #include "mitto/layout/constraint_space_builder.h"
@@ -297,6 +298,26 @@ TEST(LayoutResultCachingTest, MeasuringLayoutLeavesTheResult) {
   // Each is there still.
   EXPECT_EQ(node.Layout(Space(300, 300, measure)), wide);
   EXPECT_EQ(node.Layout(Space(200, 300, measure)), narrow);
+}
+
+// The highest status and adjoining objects come back as they went in. Stored
+// in a bit-field of an enum or of int, they would come back negative in the
+// Windows ABI.
+TEST(LayoutResultCachingTest, KeepsTheHighestKinds) {
+  BoxTreeForTest tree;
+  const BlockNode node(
+      To<LayoutBox>(tree.Add(&tree.View(), EDisplay::kBlock)));
+  const ConstraintSpace space = Space(300, 300);
+  BoxFragmentBuilder builder(node, &node.Style(), space,
+                             space.GetWritingDirection(),
+                             /*previous_break_token=*/nullptr);
+  const AdjoiningObjectTypes all =
+      kAdjoiningFloatBoth | kAdjoiningInlineOutOfFlow;
+  builder.SetAdjoiningObjectTypes(all);
+  const LayoutResult* const result =
+      builder.Abort(LayoutResult::kAlgorithmSpecific1);
+  EXPECT_EQ(result->Status(), LayoutResult::kAlgorithmSpecific1);
+  EXPECT_EQ(result->GetAdjoiningObjectTypes(), all);
 }
 
 }  // namespace
