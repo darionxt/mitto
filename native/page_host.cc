@@ -2193,10 +2193,13 @@ class PageHost::Request final : public RequestClient {
   base::WeakPtr<RunningRequest> job() const { return job_; }
   // How many reads have given a piece of the body.
   uint64_t pieces_read() const { return pieces_read_; }
-  // The piece of a navigation's body that waits for what the next read gives
-  // at once (PageHost::OnBodyRead()).
+  // What the reads of a navigation's body have given at once, which waits for
+  // what the next read gives at once (PageHost::OnBodyRead()).
   void HoldPiece(base::span<const uint8_t> bytes) {
-    held_piece_.emplace(base::as_string_view(bytes));
+    if (!held_piece_) {
+      held_piece_.emplace();
+    }
+    held_piece_->append(base::as_string_view(bytes));
   }
   std::optional<std::string> TakeHeldPiece() {
     return std::exchange(held_piece_, std::nullopt);
@@ -2205,8 +2208,8 @@ class PageHost::Request final : public RequestClient {
   // Reads more of the body, unless a read is under way or the Page has given
   // no credit. A read that completes at once comes back from a later task, so
   // that a body in the cache does not read itself on the stack. A navigation's
-  // read goes through PageHost::ReadNavigationBody(), which sends the piece
-  // that waits for it if it waits; with no read to come, the piece goes now.
+  // read goes through PageHost::ReadNavigationBody(), which sends what waits
+  // for it if it waits; with no read to come, what waits goes now.
   void ReadIfCredited() {
     // A response that ORB blocked reads no more, so that its connection
     // closes with what is left of it.
@@ -3891,8 +3894,8 @@ void PageHost::FinishSniffing(Request& request) {
       sniffing.body.empty()) {
     return;
   }
-  // A navigation's piece waits, as in OnBodyRead(), for the read that
-  // StartResponse() asked for.
+  // A navigation's piece waits, as in OnBodyRead(), for what the read that
+  // StartResponse() asked for gives at once.
   if (request.is_navigation()) {
     request.HoldPiece(base::as_byte_span(sniffing.body));
     request.ReadIfCredited();
@@ -4638,8 +4641,8 @@ void PageHost::OnBodyRead(Request& request, size_t size) {
     }
     return;
   }
-  // A navigation's piece waits for what the next read gives at once, so that
-  // the end of a body that has all come reaches the Page with its last piece.
+  // What a navigation's reads give at once waits for the next read, so that a
+  // body that has all come reaches the Page with its end, in one piece.
   // Chrome's browser commits a navigation only after the network service has
   // read on into the body's pipe, closed it and sent its completion, so
   // NavigationBodyLoader::StartLoadingBody() finds all of that in the
@@ -4649,7 +4652,6 @@ void PageHost::OnBodyRead(Request& request, size_t size) {
   // that such a script starts then counts the document as loaded, and pushes
   // an entry (LocalFrame::NavigationShouldReplaceCurrentHistoryEntry()).
   if (request.is_navigation()) {
-    SendHeldPiece(request);
     request.HoldPiece(bytes);
   } else if (channel_) {
     channel_->Send(
@@ -4671,8 +4673,8 @@ void PageHost::ReadNavigationBody(uint64_t number) {
   const uint64_t pieces = found->second->pieces_read();
   // This may end the request, and with it delete the Request.
   job->ReadBody();
-  // A read that came at once has sent the piece before it, with the next
-  // piece or the end. One that waits for the network lets it go now.
+  // A read that came at once added to what waits, or sent it with the end.
+  // One that waits for the network lets it go now.
   if (const auto again = requests_.find(number);
       again != requests_.end() && again->second->pieces_read() == pieces) {
     SendHeldPiece(*again->second);
@@ -4749,7 +4751,7 @@ void PageHost::OnRequestFinished(Request& request, int net_error) {
       channel_->Send(EncodeResponseEnded(ended));
     }
   } else if (channel_) {
-    // The piece of a navigation's body that waited goes with its end.
+    // What waited of a navigation's body goes with its end.
     SendHeldPiece(request);
     // A response that has come whole is one the context may name as the
     // referrer of what it imports.
