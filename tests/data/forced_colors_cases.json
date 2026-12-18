@@ -52,7 +52,7 @@
   "element: <font id=e color=crimson>a</font>": ["rgb(255, 255, 255)", "rgba(18, 18, 18, 0)", "rgb(255, 255, 255)", "rgb(255, 255, 255)", "auto"],
   "element: <iframe id=e></iframe>": ["rgb(255, 255, 255)", "rgba(18, 18, 18, 0)", "rgb(255, 255, 255)", "rgb(255, 255, 255)", "auto"],
   "pseudo-elements": [["rgb(128, 128, 128)", "rgba(18, 18, 18, 0)"], ["rgb(255, 255, 255)", "rgb(107, 107, 107)", "rgb(255, 255, 255)"], ["rgb(255, 255, 255)"], ["rgb(255, 255, 255)", "rgba(18, 18, 18, 0)"]],
-  "SVG": [["rgb(255, 255, 255)", "rgba(0, 0, 0, 0)", "preserve-parent-color"], ["rgb(255, 255, 255)", "rgba(0, 0, 0, 0)", "preserve-parent-color"], ["rgb(255, 255, 255)", "rgba(18, 18, 18, 0)", "auto"], ["rgb(255, 255, 255)", "rgba(18, 18, 18, 0)", "auto"], ["rgb(0, 0, 255)", "rgba(0, 0, 0, 0)", "preserve-parent-color"], ["rgb(0, 0, 255)", "rgba(0, 0, 0, 0)", "preserve-parent-color"]],
+  "SVG": [["rgb(255, 255, 255)", "rgba(0, 0, 0, 0)", "rgb(0, 0, 0)", "none", "preserve-parent-color"], ["rgb(255, 255, 255)", "rgba(0, 0, 0, 0)", "rgb(0, 0, 0)", "none", "preserve-parent-color"], ["rgb(255, 255, 255)", "rgba(18, 18, 18, 0)", "rgb(0, 0, 0)", "none", "auto"], ["rgb(255, 255, 255)", "rgba(18, 18, 18, 0)", "rgb(0, 0, 0)", "none", "auto"], ["rgb(0, 0, 255)", "rgba(0, 0, 0, 0)", "rgb(0, 0, 0)", "none", "preserve-parent-color"], ["rgb(0, 0, 255)", "rgba(0, 0, 0, 0)", "rgb(220, 20, 60)", "rgb(0, 0, 255)", "preserve-parent-color"]],
   "MathML": ["rgb(255, 255, 255)", "rgba(18, 18, 18, 0)", "auto"]
  }
 }
