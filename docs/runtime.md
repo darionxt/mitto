@@ -1352,7 +1352,16 @@ Known Gaps:
 
 Of the 544 fields that Blink's `ComputedStyle` has at Chromium 157.0.8103.39, besides the flags by which it tells an inherited value from one that is set, a style holds 436. The others have types that the Runtime has no port of, such as those of `transform`, `background` and `grid-template-areas`, or are the colors of forced colors mode, and [`computed_style_writer.py`](../native/css/style_generator/computed_style_writer.py) names them. A field's type is ported with the property that needs it.
 
-`style_test` runs the cases of Blink's tests of these files that need no document ([building.md](building.md#the-tests-of-computed-style)).
+**Which rules apply to an element** is the first half of the cascade, whose other half, which value of a property wins, does not exist yet, so nothing of a Page asks for it:
+
+- **Rule sets** ([`rule_set.h`](../native/style/rule_set.h)) hold the rules of a style sheet and of its imports whose media, supports and layer conditions are met, in the lists of what their selectors ask of the element: an ID, a class, an attribute, a tag name and so on. An element looks only at the rules of its own.
+- **Cascade layers** ([`cascade_layer.h`](../native/style/cascade_layer.h)) form a tree in each rule set, and a `CascadeLayerMap` orders those of all sheets of a tree together.
+- **The collector** ([`element_rule_collector.h`](../native/dom/element_rule_collector.h)) finds the rules that apply to an element, or to a pseudo-element of one, in the sheets of its tree, the `:host` rules of its shadow tree, the `::slotted()` rules of the trees that it is slotted in and the `::part()` rules of those around it, and sorts the rules of each tree by layer, specificity and order. A [`MatchResult`](../native/style/match_result.h) keeps their declarations with the origin and the tree of each. It also keeps the pseudo-elements that rules give a style to, as Blink's does.
+- **Chrome's own style sheets** ([`default_style_sheets.h`](../native/style/default_style_sheets.h)) are Blink's files, which the build puts into the Page program ([`embed_style_sheets.py`](../native/style/embed_style_sheets.py)) with their icons in `data:` URLs. A Page parses each when it first needs it: `html.css`, with `input_multiple_fields.css` after it as on Windows, for HTML and for pseudo-elements, `quirks.css` for documents in quirks mode, and one each for SVG, MathML, the permission elements, the document that shows JSON, and the pseudo-elements that have a sheet of their own. Their `@supports blink-feature()`, which no other sheet may use, asks for the Page's [runtime-enabled features](#runtime-enabled-features).
+
+Chrome's `::placeholder`, `::file-selector-button` and their kin are elements in shadow trees of its own, which a Page does not make, so the collector takes an element that stands for one, with its name there. Links are never visited, so `:visited` matches nothing. Rules in `@container` and in `@scope` do not apply yet.
+
+`style_test` runs the cases of Blink's tests of these files that need no document, and `dom_test` those that do ([building.md](building.md#the-tests-of-computed-style)).
 
 ### The style generator
 
@@ -1371,7 +1380,7 @@ Each writer is a module with `OUTPUTS`, the files that it writes, and `write()`,
 
 The generator takes about 10 seconds.
 
-The same build copies Chrome's user agent style sheets, which `blink_resources.grd` names, into `out/runtime/gen/mitto/css/ua`, with the icons that two of them inline.
+Chrome's user agent style sheets come from the same export. The Page program holds those that a Page uses ([Computed style](#computed-style)), and the build copies the others, with `blink_resources.grd`, which names them all, into `out/runtime/gen/mitto/css/ua`, so that the export keeps them.
 
 ### Fonts and text
 
@@ -1662,7 +1671,8 @@ A Page that has been closed raises a `ValueError`, as a closed Session does. A P
 | `css_parser_test` | The cases of Blink's tests of its CSS tokenizer, token stream, values, property sets, variables, `@supports` conditions, declarations, rules, selectors and syntax strings, and the rules that Chrome 157 gave for a table of sheets, against `native/css`, with a set of features as a Page has them | The native job on every Host, and the sanitizer workflow's `asan` and `ubsan` jobs |
 | `media_query_test` | The cases of Blink's media query tests that need no layout, against the parser and the evaluator in `native/css` | The native job on every Host, and the sanitizer workflow's `asan` and `ubsan` jobs |
 | `fonts_test` | The Machine's fonts against what Chrome on Windows 10 and on Windows 11 made of them: widths, metrics, the faces that styles take, emoji sequences and fallback. The cases of Blink's tests of line breaks, bidirectional text, changes of case and shaped text | The native job on every Host, and the sanitizer workflow's `runtime-asan` and `runtime-ubsan` jobs |
-| `style_test` | The cases of Blink's tests of lengths, calculations, colors, custom properties, `ComputedStyle` and its builder that need no document, against `native/style` | The native job on every Host, and the sanitizer workflow's `runtime-asan` and `runtime-ubsan` jobs |
+| `style_test` | The cases of Blink's tests of lengths, calculations, colors, custom properties, `ComputedStyle` and its builder, rule sets and cascade layers that need no document, against `native/style`, and how many rules each of Chrome's own sheets has | The native job on every Host, and the sanitizer workflow's `runtime-asan` and `runtime-ubsan` jobs |
+| `dom_test` | The cases of Blink's tests of its selector checker and its rule collector that are about style, on documents, against `native/dom` | The same |
 | `layout_test` | The cases of Blink's tests of `LayoutUnit`, of layout's geometry and of the exclusion space, against `native/geometry` and `native/layout` | The native job on every Host, and the sanitizer workflow's `runtime-asan` and `runtime-ubsan` jobs |
 | `page_messages_fuzzer` | How the library reads what a Page sends, and the Page what a Session sends | The sanitizer workflow's fuzz job |
 | `sri_message_signatures_fuzzer` | How the library reads a response's `Signature`, `Signature-Input` and `Unencoded-Digest` lines, and checks its signatures | The sanitizer workflow's fuzz job |

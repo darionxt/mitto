@@ -249,6 +249,8 @@ source_set("dom") {
     "element.h",
     "element_internals.cc",
     "element_internals.h",
+    "element_rule_collector.cc",
+    "element_rule_collector.h",
     "email_input_type.cc",
     "email_input_type.h",
     "entry.cc",
@@ -695,6 +697,8 @@ source_set("dom") {
     "parsed_content_type.h",
     "parsed_specifier.cc",
     "parsed_specifier.h",
+    "part_names.cc",
+    "part_names.h",
     "password_input_type.cc",
     "password_input_type.h",
     "pending_import_map.cc",
@@ -1163,6 +1167,38 @@ executable("html_tree_builder_test") {
 
   # As the Page program leaves it out, since it runs V8 too: see
   # native/page/BUILD.gn.
+  if (is_win) {
+    configs -= [ "//build/config/compiler:cet_shadow_stack" ]
+  }
+}
+
+# Runs Blink's own unit tests of what applies to an element, on V8's C++ heap,
+# with a small stand-in for GoogleTest.
+executable("dom_test") {
+  sources = [
+    "//mitto/test/css/css_test_helpers.cc",
+    "//mitto/test/css/css_test_helpers.h",
+    "//mitto/test/dom/dom_test_helpers.cc",
+    "//mitto/test/dom/dom_test_helpers.h",
+    "//mitto/test/dom/element_rule_collector_test.cc",
+    "//mitto/test/dom/selector_checker_test.cc",
+    "//mitto/test/unit_test.cc",
+    "//mitto/test/unit_test.h",
+    "//mitto/test/unit_test_main.cc",
+  ]
+  deps = [
+    ":dom",
+    "//base",
+    "//mitto/css:parser",
+    "//mitto/page:icu_data",
+    "//mitto/page:v8_snapshot",
+    "//mitto/style",
+    "//third_party/icu",
+    "//url",
+    "//v8",
+  ]
+
+  # As html_tree_builder_test, above.
   if (is_win) {
     configs -= [ "//build/config/compiler:cet_shadow_stack" ]
   }
