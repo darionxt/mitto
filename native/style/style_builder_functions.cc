@@ -190,6 +190,9 @@ void ApplyValueColor(StyleResolverState& state, const CssValue& value) {
     // https://drafts.csswg.org/css-color-4/#resolving-other-colors: as inherit.
     ApplyInheritColor(state);
     builder.SetColorIsCurrentColor(true);
+    if (state.is_for_highlight()) {
+      builder.SetColor(state.originating_style()->Color());
+    }
     return;
   }
   const bool is_of_parent = color.IsUnresolvedColorFunction();

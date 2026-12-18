@@ -67,6 +67,7 @@
 
 #include "mitto/style/style_resolver_state.h"
 
+#include "base/check_op.h"
 #include "mitto/css/css_color_values.h"
 #include "mitto/style/font_size_style.h"
 
@@ -75,10 +76,20 @@ namespace mitto {
 StyleResolverState::StyleResolverState(const Options& options)
     : options_(options),
       viewport_size_(options.viewport_size),
-      builder_(options.initial_style,
-               options.parent_style,
-               options.shadow_boundary),
-      font_builder_(builder_, options.font_cache, options.quirks_mode) {}
+      // A highlight takes every property from its parent's, inherited or not:
+      // https://drafts.csswg.org/css-pseudo-4/#highlight-cascade
+      builder_(is_for_highlight()
+                   ? ComputedStyleBuilder(options.parent_style)
+                   : ComputedStyleBuilder(options.initial_style,
+                                          options.parent_style,
+                                          options.shadow_boundary)),
+      font_builder_(builder_, options.font_cache, options.quirks_mode) {
+  DCHECK_EQ(is_for_highlight(), !!options.originating_style);
+  if (is_for_highlight()) {
+    builder_.CopyHighlightPropertiesFrom(*options.originating_style);
+  }
+  builder_.SetStyleType(options.pseudo_id);
+}
 
 StyleResolverState::~StyleResolverState() = default;
 
@@ -136,10 +147,9 @@ void StyleResolverState::UpdateLineHeight() {
 }
 
 void StyleResolverState::SubtractScrollbarsFromViewport() {
-  const int thickness =
-      builder_.ScrollbarWidth() == EScrollbarWidth::kThin
-          ? options_.scrollbar_thickness.thin
-          : options_.scrollbar_thickness.normal;
+  const int thickness = builder_.ScrollbarWidth() == EScrollbarWidth::kThin
+                            ? options_.scrollbar_thickness.thin
+                            : options_.scrollbar_thickness.normal;
   if (thickness == 0 || builder_.ScrollbarWidth() == EScrollbarWidth::kNone) {
     return;
   }
@@ -169,8 +179,7 @@ void StyleResolverState::SubtractScrollbarsFromViewport() {
 const CssValue& StyleResolverState::ResolveLightDarkPair(
     const CssValue& value) const {
   const CssValue* resolved = &value;
-  while (const auto* const pair =
-             DynamicTo<CssLightDarkValuePair>(resolved)) {
+  while (const auto* const pair = DynamicTo<CssLightDarkValuePair>(resolved)) {
     resolved = builder_.DarkColorScheme() ? &pair->Dark() : &pair->Light();
   }
   return *resolved;

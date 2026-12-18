@@ -54,6 +54,10 @@ class StyledDocument {
   const TestDocument document_;
 };
 
+// What `style` has for the properties of `expected`, such as
+// "width: 1px; height: 2px". One that is not parsed yet has what is expected.
+std::string ValuesOf(const ComputedStyle& style, std::string_view expected);
+
 }  // namespace mitto
 
 #endif  // MITTO_TEST_DOM_STYLED_DOCUMENT_H_

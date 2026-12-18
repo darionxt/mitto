@@ -31,10 +31,14 @@ namespace mitto {
 
 class Element;
 class StyleResolverState;
+struct UserAgentPart;
 
-// StyleAdjuster::AdjustComputedStyle(). `element` is the one whose style it is.
-// The parents' styles of the state must be current.
-void AdjustComputedStyle(const Element& element, StyleResolverState& state);
+// StyleAdjuster::AdjustComputedStyle(). `element` is the one whose style it is,
+// or whose pseudo-element's, or else the one that stands for `part`, which is
+// null for any other. The parents' styles of the state must be current.
+void AdjustComputedStyle(const Element& element,
+                         const UserAgentPart* part,
+                         StyleResolverState& state);
 
 }  // namespace mitto
 

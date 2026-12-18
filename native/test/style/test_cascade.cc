@@ -10,23 +10,18 @@
 #include "base/compiler_specific.h"
 #include "base/containers/span.h"
 #include "base/no_destructor.h"
-#include "base/notreached.h"
 #include "base/strings/strcat.h"
-#include "base/strings/string_number_conversions.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/runtime_feature_set.h"
 #include "mitto/css/css_parser_mode.h"
-#include "mitto/css/css_property.h"
 #include "mitto/css/css_property_id.h"
 #include "mitto/css/css_property_value_set.h"
 #include "mitto/css/css_random_key.h"
+#include "mitto/css/css_value.h"
 #include "mitto/css/css_variable_data.h"
 #include "mitto/fonts/font_table.h"
 #include "mitto/style/font_builder.h"
-#include "mitto/style/length.h"
-#include "mitto/style/logical_property.h"
 #include "mitto/style/style_cascade.h"
-#include "mitto/style/style_color.h"
 #include "mitto/test/css/css_test_helpers.h"
 
 // The numbers of the test font, as tools/fonts/sample.py makes them.
@@ -51,23 +46,6 @@ class TestElement final : public StyleResolverState::ElementContext {
   }
   bool IsFileSelectorButton() const override { return false; }
 };
-
-std::string PixelsText(float pixels) {
-  return base::NumberToString(pixels) + "px";
-}
-
-std::string LengthText(const Length& length) {
-  if (length.IsAuto()) {
-    return "auto";
-  }
-  CHECK(length.IsFixed());
-  return PixelsText(length.Pixels());
-}
-
-std::string ColorText(const StyleColor& color, const ComputedStyle& style) {
-  return base::UTF16ToUTF8(
-      color.Resolve(style.GetCurrentColor()).SerializeAsCssColor());
-}
 
 }  // namespace
 
@@ -96,6 +74,16 @@ scoped_refptr<const ComputedStyle> TestStyle(std::string_view declarations) {
   cascade.Add(declarations);
   cascade.Apply();
   return cascade.Style();
+}
+
+std::string ComputedValueText(std::string_view property,
+                              const ComputedStyle& style,
+                              CssValuePhase phase) {
+  const CssPropertyId id = CssPropertyIdFromName(
+      base::ASCIIToUTF16(property), bindings::RuntimeFeatureSet::Stable());
+  CHECK(id != CssPropertyId::kInvalid) << property;
+  const scoped_refptr<const CssValue> value = ComputedValue(id, style, phase);
+  return value ? base::UTF16ToUTF8(value->CssText()) : std::string();
 }
 
 TestCascade::TestCascade(const CascadeOptions& options)
@@ -157,54 +145,7 @@ std::string TestCascade::ComputedValue(std::string_view name) const {
         style->GetVariableData(base::ASCIIToUTF16(name));
     return data ? base::UTF16ToUTF8(data->Serialize()) : std::string(kNoValue);
   }
-  const CssProperty* property = &CssProperty::Get(CssPropertyIdFromName(
-      base::ASCIIToUTF16(name), bindings::RuntimeFeatureSet::Stable()));
-  if (property->Has(CssProperty::kSurrogate)) {
-    property = &CssProperty::Get(ResolveSurrogate(
-        *property, style->GetWritingMode(), style->Direction()));
-  }
-  switch (property->id) {
-    case CssPropertyId::kColor:
-      return ColorText(style->Color(), *style);
-    case CssPropertyId::kBackgroundColor:
-      return ColorText(style->BackgroundColor(), *style);
-    case CssPropertyId::kFontSize:
-      return PixelsText(style->GetFontDescription().computed_size);
-    case CssPropertyId::kWidth:
-      return LengthText(style->Width());
-    case CssPropertyId::kHeight:
-      return LengthText(style->Height());
-    case CssPropertyId::kMinWidth:
-      return LengthText(style->MinWidth());
-    case CssPropertyId::kMinHeight:
-      return LengthText(style->MinHeight());
-    case CssPropertyId::kTop:
-      return LengthText(style->Top());
-    case CssPropertyId::kRight:
-      return LengthText(style->Right());
-    case CssPropertyId::kBottom:
-      return LengthText(style->Bottom());
-    case CssPropertyId::kLeft:
-      return LengthText(style->Left());
-    case CssPropertyId::kMarginTop:
-      return LengthText(style->MarginTop());
-    case CssPropertyId::kMarginRight:
-      return LengthText(style->MarginRight());
-    case CssPropertyId::kMarginBottom:
-      return LengthText(style->MarginBottom());
-    case CssPropertyId::kMarginLeft:
-      return LengthText(style->MarginLeft());
-    case CssPropertyId::kPaddingTop:
-      return LengthText(style->PaddingTop());
-    case CssPropertyId::kPaddingRight:
-      return LengthText(style->PaddingRight());
-    case CssPropertyId::kPaddingBottom:
-      return LengthText(style->PaddingBottom());
-    case CssPropertyId::kPaddingLeft:
-      return LengthText(style->PaddingLeft());
-    default:
-      NOTREACHED() << name;
-  }
+  return ComputedValueText(name, *style, CssValuePhase::kResolvedValue);
 }
 
 }  // namespace mitto

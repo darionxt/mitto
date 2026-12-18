@@ -22,6 +22,7 @@
 #include "mitto/fonts/font_cache.h"
 #include "mitto/style/cascade_layer.h"
 #include "mitto/style/computed_style.h"
+#include "mitto/style/computed_value.h"
 #include "mitto/style/match_result.h"
 #include "mitto/style/style_resolver_state.h"
 
@@ -39,6 +40,11 @@ const ComputedStyle& TestInitialStyle();
 
 // The style of an element with these declarations and no parent.
 scoped_refptr<const ComputedStyle> TestStyle(std::string_view declarations);
+
+// The text of a property's value, which is empty for none.
+std::string ComputedValueText(std::string_view property,
+                              const ComputedStyle& style,
+                              CssValuePhase phase);
 
 struct AddOptions {
   CascadeOrigin origin = CascadeOrigin::kAuthor;
@@ -81,7 +87,7 @@ class TestCascade {
   StyleResolverState& state() { return *state_; }
   scoped_refptr<const ComputedStyle> Style() const;
 
-  // Of a custom property, a color or a length of a box.
+  // Of any property, a custom one too.
   std::string ComputedValue(std::string_view name) const;
 
  private:

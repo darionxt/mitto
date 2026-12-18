@@ -18,7 +18,7 @@ from style_generator.cpp import Lines, frame_header, frame_source, property_id
 from style_generator.errors import UnhandledError
 from style_generator.model import StyleModel
 
-__all__ = ["NOT_APPLIED", "OUTPUTS", "write"]
+__all__ = ["FONT_MEMBERS", "NOT_APPLIED", "OUTPUTS", "is_applied", "write"]
 
 OUTPUTS: tuple[str, ...] = ("style_builder_functions.h", "style_builder_table.cc")
 
@@ -34,7 +34,7 @@ _TEMPLATES_WITHOUT_PORT = frozenset(
 
 # The member of StyleFontDescription that each property of the font sets, with the converter of its keywords where
 # Blink has none but for the enum.
-_FONT_MEMBERS: Mapping[str, tuple[str, str]] = {
+FONT_MEMBERS: Mapping[str, tuple[str, str]] = {
     "-webkit-font-smoothing": ("smoothing", "ConvertKeyword<StyleFontDescription::Smoothing>"),
     "-webkit-locale": ("locale", ""),
     "font-feature-settings": ("feature_settings", ""),
@@ -96,12 +96,12 @@ def _cpp_type(name: str) -> str:
 
 
 def _font_application(name: str, property_: Any) -> _Application:
-    if name not in _FONT_MEMBERS:
+    if name not in FONT_MEMBERS:
         raise UnhandledError(
-            f"{name} sets a font's property that the generator does not know; add it to _FONT_MEMBERS in "
+            f"{name} sets a font's property that the generator does not know; add it to FONT_MEMBERS in "
             "native/css/style_generator/style_builder_writer.py"
         )
-    member, converter = _FONT_MEMBERS[name]
+    member, converter = FONT_MEMBERS[name]
     place = f"state.font_builder().Description().{member}"
     converted = f"style_builder_converter::{converter}(value)" if converter else _converter(property_)
     return _Application(
@@ -139,7 +139,7 @@ def _application(name: str, property_: Any) -> _Application:
     )
 
 
-def _is_applied(property_: Any) -> bool:
+def is_applied(property_: Any) -> bool:
     """Whether a longhand that the Runtime parses changes the style itself.
 
     A surrogate does so as the property it stands for, and no link ever counts as visited.
@@ -189,7 +189,7 @@ def write(model: StyleModel) -> dict[str, str]:
     cases: dict[str, Lines] = {kind: [] for kind in _KINDS}
     for property_ in longhands:
         name = property_.name.original
-        if name in unparsed or not _is_applied(property_):
+        if name in unparsed or not is_applied(property_):
             continue
         if name in _BY_FONT_BUILDER:
             by_hand = set(_KINDS)

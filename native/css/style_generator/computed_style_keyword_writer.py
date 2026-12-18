@@ -30,7 +30,8 @@
 # (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
 # THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-"""What each keyword of a property is in ComputedStyle: the functions that give an enum's value for a keyword."""
+"""What each keyword of a property is in ComputedStyle: the functions that give an enum's value for a keyword, and the
+keyword for a value."""
 
 # Upstream: third_party/blink/renderer/build/scripts/core/css/make_css_value_id_mappings.py
 # Upstream: third_party/blink/renderer/build/scripts/core/css/templates/css_value_id_mappings_generated.h.tmpl
@@ -133,7 +134,7 @@ ALIASES: Mapping[str, Mapping[str, str]] = {
 
 
 def _mappings(model: StyleModel) -> dict[str, dict[str, str]]:
-    """The enumerator of each keyword, by enum."""
+    """The enumerator of each keyword, by enum, but for what ALIASES says of one."""
     enum_keys = {keyword.name: keyword.enum_key for keyword in model.value_keywords}
 
     def enumerator(type_name: str, keyword: str) -> str:
@@ -151,28 +152,51 @@ def _mappings(model: StyleModel) -> dict[str, dict[str, str]]:
         if type_name in mappings:
             raise UnhandledError(f"Blink's data lists the keywords of {type_name} too")
         mappings[type_name] = {keyword: enumerator(type_name, keyword) for keyword in keywords.split()}
-    for type_name, aliases in ALIASES.items():
+    for type_name in ALIASES:
         if type_name not in mappings:
             raise UnhandledError(f"no property has the type {type_name}, which has aliases")
-        mappings[type_name] |= aliases
     return dict(sorted(mappings.items()))
+
+
+def _from_keyword(type_name: str, mapping: Mapping[str, str], enum_keys: Mapping[str, str]) -> Lines:
+    lines = [
+        "template <>",
+        f"{type_name} FromKeyword<{type_name}>(CssValueId keyword) {{",
+        "  switch (keyword) {",
+    ]
+    for keyword, enumerator in {**mapping, **ALIASES.get(type_name, {})}.items():
+        lines += [f"    case CssValueId::{enum_keys[keyword]}:", f"      return {type_name}::{enumerator};"]
+    return [*lines, "    default:", "      NOTREACHED();", "  }", "}", ""]
+
+
+def _to_keyword(type_name: str, mapping: Mapping[str, str], enum_keys: Mapping[str, str]) -> Lines:
+    aliases = ALIASES.get(type_name, {})
+    keywords: dict[str, str] = {}
+    for keyword, enumerator in mapping.items():
+        if keyword in aliases:
+            continue
+        if enumerator in keywords:
+            raise UnhandledError(
+                f"{keywords[enumerator]} and {keyword} both compute to {type_name}::{enumerator}; add the one that "
+                "Chrome does not show to ALIASES in native/css/style_generator/computed_style_keyword_writer.py"
+            )
+        keywords[enumerator] = keyword
+    lines = [f"CssValueId ToKeyword({type_name} value) {{", "  switch (value) {"]
+    for enumerator, keyword in keywords.items():
+        lines += [f"    case {type_name}::{enumerator}:", f"      return CssValueId::{enum_keys[keyword]};"]
+    return [*lines, "    default:", "      NOTREACHED();", "  }", "}", ""]
 
 
 def write(model: StyleModel) -> dict[str, str]:
     """The declarations of the functions and their definitions, by file name."""
     enum_keys = {keyword.name: keyword.enum_key for keyword in model.value_keywords}
-    declarations: Lines = []
+    from_keywords: Lines = []
+    to_keywords: Lines = []
     definitions: Lines = []
     for type_name, mapping in _mappings(model).items():
-        signature = f"{type_name} FromKeyword<{type_name}>(CssValueId keyword)"
-        declarations += ["template <>", f"{signature};"]
-        definitions += ["template <>", f"{signature} {{", "  switch (keyword) {"]
-        for keyword, enumerator in mapping.items():
-            definitions += [
-                f"    case CssValueId::{enum_keys[keyword]}:",
-                f"      return {type_name}::{enumerator};",
-            ]
-        definitions += ["    default:", "      NOTREACHED();", "  }", "}", ""]
+        from_keywords += ["template <>", f"{type_name} FromKeyword<{type_name}>(CssValueId keyword);"]
+        to_keywords.append(f"CssValueId ToKeyword({type_name} value);")
+        definitions += _from_keyword(type_name, mapping, enum_keys) + _to_keyword(type_name, mapping, enum_keys)
     header = frame_header(
         "MITTO_CSS_COMPUTED_STYLE_KEYWORDS_H_",
         (
@@ -187,7 +211,11 @@ def write(model: StyleModel) -> dict[str, str]:
             "template <typename T>",
             "T FromKeyword(CssValueId keyword);",
             "",
-            *declarations,
+            *from_keywords,
+            "",
+            "// The keyword that a property with the value computes to, which must be one that a",
+            "// keyword alone gives.",
+            *to_keywords,
         ],
     )
     source = frame_source("mitto/css/computed_style_keywords.h", ['"base/notreached.h"'], definitions[:-1])
