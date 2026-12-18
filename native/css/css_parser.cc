@@ -69,12 +69,10 @@ MutableCssPropertyValueSet::SetResult ParseCssValue(
   // Blink's others do.
   const CssPropertyId resolved_property =
       ResolveCssPropertyId(unresolved_property);
-  if (!IsPropertyUnparsed(resolved_property)) {
-    if (scoped_refptr<const CssValue> value =
-            FastPathParseValue(resolved_property, string, *mode_context)) {
-      return declaration.SetLonghandProperty(CssPropertyValue(
-          CssPropertyName(resolved_property), std::move(value), important));
-    }
+  if (scoped_refptr<const CssValue> value =
+          FastPathParseValue(resolved_property, string, *mode_context)) {
+    return declaration.SetLonghandProperty(CssPropertyValue(
+        CssPropertyName(resolved_property), std::move(value), important));
   }
   const CssDeclarationHolder holder =
       CssDeclarationHolderForMode(declaration.mode());

@@ -2,8 +2,9 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
-// What a value is parsed for: the property as its declaration names it, and
-// the shorthand that it is a part of, with what names its random() values.
+// What a value is parsed for: the property as its declaration names it, the
+// shorthand that it is a part of, with what names its random() values, and the
+// functions that the value being parsed is in.
 //
 // Upstream: third_party/blink/renderer/core/css/parser/css_parser_local_context.h
 
@@ -13,10 +14,13 @@
 #include <optional>
 #include <string>
 #include <utility>
+#include <vector>
 
+#include "base/check.h"
 #include "base/memory/stack_allocated.h"
 #include "mitto/css/css_property.h"
 #include "mitto/css/css_property_id.h"
+#include "mitto/css/css_value_id.h"
 
 namespace mitto {
 
@@ -52,7 +56,32 @@ class CssParserLocalContext {
   // the value stands in, or the property's own one. Empty without a property.
   std::u16string PropertyName() const;
 
-  // Whether a percentage is of a size that only layout knows, as a width's is.
+  // The function a value is being parsed in, for as long as it lives: a
+  // percentage in `color-mix()` is a share of a color, while one in
+  // `translate()` is of a box that only layout knows.
+  class FunctionLocalContext {
+    STACK_ALLOCATED();
+
+   public:
+    FunctionLocalContext(CssValueId function_id,
+                         CssParserLocalContext& local_context)
+        : local_context_(local_context) {
+      local_context_.functions_stack_.push_back(function_id);
+    }
+    FunctionLocalContext(const FunctionLocalContext&) = delete;
+    FunctionLocalContext& operator=(const FunctionLocalContext&) = delete;
+    ~FunctionLocalContext() {
+      DCHECK(!local_context_.functions_stack_.empty());
+      local_context_.functions_stack_.pop_back();
+    }
+
+   private:
+    CssParserLocalContext& local_context_;
+  };
+
+  // Whether a percentage is of a size that only layout knows, as a width's is:
+  // the innermost function's answer, else the property's. A random() value
+  // with such percentages stays a random(fixed ...) one when computed.
   bool PercentagesDependOnUsedValue() const;
 
   // How many random() values the property's value has had, and the place of the
@@ -68,9 +97,12 @@ class CssParserLocalContext {
  private:
   CssParserLocalContext();
 
+  bool InFunctionContext() const { return !functions_stack_.empty(); }
+
   CssPropertyId current_shorthand_ = CssPropertyId::kInvalid;
   std::optional<CssPropertyName> unresolved_property_name_;
   int random_value_count_ = 0;
+  std::vector<CssValueId> functions_stack_;
 };
 
 }  // namespace mitto

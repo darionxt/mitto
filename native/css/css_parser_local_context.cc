@@ -8,6 +8,8 @@
 
 #include <utility>
 
+#include "base/notreached.h"
+
 namespace mitto {
 
 CssParserLocalContext::CssParserLocalContext() = default;
@@ -29,6 +31,80 @@ bool CssParserLocalContext::PercentagesDependOnUsedValue() const {
       unresolved_property_name_->id() == CssPropertyId::kInvalid ||
       unresolved_property_name_->IsCustomProperty()) {
     return false;
+  }
+  if (InFunctionContext()) {
+    switch (functions_stack_.back()) {
+      case CssValueId::kCrossFade:
+      case CssValueId::kWebkitCrossFade:
+      case CssValueId::kConicGradient:
+      case CssValueId::kRadialGradient:
+      case CssValueId::kWebkitRadialGradient:
+      case CssValueId::kWebkitGradient:
+      case CssValueId::kInset:
+      case CssValueId::kXywh:
+      case CssValueId::kRect:
+      case CssValueId::kCircle:
+      case CssValueId::kEllipse:
+      case CssValueId::kPolygon:
+      case CssValueId::kShape:
+      case CssValueId::kScale3d:
+      case CssValueId::kScaleZ:
+      case CssValueId::kTranslate:
+      case CssValueId::kTranslateX:
+      case CssValueId::kTranslateY:
+      case CssValueId::kTranslate3d:
+      case CssValueId::kRepeat:
+      case CssValueId::kRay:
+      case CssValueId::kView:
+        return true;
+      case CssValueId::kAttr:
+      case CssValueId::kAlpha:
+      case CssValueId::kBlur:
+      case CssValueId::kBrightness:
+      case CssValueId::kColor:
+      case CssValueId::kColorMix:
+      case CssValueId::kColorStop:
+      case CssValueId::kContrast:
+      case CssValueId::kDropShadow:
+      case CssValueId::kDynamicRangeLimitMix:
+      case CssValueId::kGrayscale:
+      case CssValueId::kHsl:
+      case CssValueId::kHsla:
+      case CssValueId::kHueRotate:
+      case CssValueId::kHwb:
+      case CssValueId::kIf:
+      case CssValueId::kInvert:
+      case CssValueId::kLab:
+      case CssValueId::kLch:
+      case CssValueId::kLinear:
+      case CssValueId::kMatrix:
+      case CssValueId::kMatrix3d:
+      case CssValueId::kOklab:
+      case CssValueId::kOklch:
+      case CssValueId::kOpacity:
+      case CssValueId::kPaletteMix:
+      case CssValueId::kPath:
+      case CssValueId::kPerspective:
+      case CssValueId::kRgb:
+      case CssValueId::kRgba:
+      case CssValueId::kRotate:
+      case CssValueId::kRotate3d:
+      case CssValueId::kRotateX:
+      case CssValueId::kRotateY:
+      case CssValueId::kRotateZ:
+      case CssValueId::kSaturate:
+      case CssValueId::kScale:
+      case CssValueId::kScaleX:
+      case CssValueId::kScaleY:
+      case CssValueId::kSepia:
+      case CssValueId::kSkew:
+      case CssValueId::kSkewX:
+      case CssValueId::kSkewY:
+      case CssValueId::kTranslateZ:
+        return false;
+      default:
+        NOTREACHED();
+    }
   }
   return CssProperty::Get(ResolveCssPropertyId(unresolved_property_name_->id()))
       .Has(CssProperty::kPercentagesDependOnUsedValue);
