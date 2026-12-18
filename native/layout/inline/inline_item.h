@@ -24,6 +24,7 @@
 #include "mitto/dom/heap_vector.h"
 #include "mitto/fonts/shape_result.h"
 #include "mitto/layout/layout_object.h"
+#include "mitto/layout/style_variant.h"
 #include "mitto/text/text_direction.h"
 #include "third_party/icu/source/common/unicode/ubidi.h"
 #include "v8/include/cppgc/garbage-collected.h"
@@ -119,6 +120,9 @@ class InlineItem final : public cppgc::GarbageCollected<InlineItem> {
   // If this item is "empty" for the purpose of empty block calculation.
   // Note: for block-in-inlines, this can't be determined until this is laid
   // out. This function always return |false| for the case.
+  // Blink gives the items of a first line with a style of its own the
+  // first-line variant, which no style here makes yet.
+  StyleVariant GetStyleVariant() const { return StyleVariant::kStandard; }
   bool IsEmptyItem() const { return is_empty_item_; }
   void SetIsEmptyItem(bool value) { is_empty_item_ = value; }
 

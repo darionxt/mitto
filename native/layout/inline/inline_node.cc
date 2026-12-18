@@ -27,6 +27,7 @@
 #include "mitto/layout/inline/inline_break_token.h"
 #include "mitto/layout/inline/inline_child_layout_context.h"
 #include "mitto/layout/inline/inline_items_builder.h"
+#include "mitto/layout/inline/inline_layout_algorithm.h"
 #include "mitto/layout/inline/inline_node_data.h"
 #include "mitto/layout/inline/line_box_fragment_builder.h"
 #include "mitto/layout/layout_inline.h"
@@ -135,25 +136,9 @@ const LayoutResult* InlineNode::Layout(
   DCHECK(context);
   PrepareLayoutIfNeeded();
 
-  LineBoxFragmentBuilder builder(*this, &Style(), space,
-                                 space.GetWritingDirection(),
-                                 To<InlineBreakToken>(break_token));
-  builder.SetBaseDirection(Style().Direction());
-  builder.SetIsSelfCollapsing();
-  builder.SetIsEmptyLineBox();
-  builder.SetBfcLineOffset(space.GetBfcOffset().line_offset);
-  if (std::optional<LayoutUnit> forced_bfc_block_offset =
-          space.ForcedBfcBlockOffset()) {
-    builder.SetBfcBlockOffset(*forced_bfc_block_offset);
-    builder.SetLineBoxBfcBlockOffset(*forced_bfc_block_offset);
-  }
-  builder.SetExclusionSpace(space.GetExclusionSpace());
-  if (!builder.BfcBlockOffset()) {
-    builder.SetAdjoiningObjectTypes(space.GetAdjoiningObjectTypes());
-  }
-  builder.SetLinesUntilClamp(space.LinesUntilClamp());
-  builder.SetEndMarginStrut(space.GetMarginStrut());
-  return builder.ToLineBoxFragment();
+  InlineLayoutAlgorithm algorithm(*this, space,
+                                  To<InlineBreakToken>(break_token), context);
+  return algorithm.Layout();
 }
 
 MinMaxSizesResult InlineNode::ComputeMinMaxSizes(

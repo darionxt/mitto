@@ -75,6 +75,65 @@ FontHeight FontMetrics::GetFontHeight(FontBaseline baseline) const {
                     LayoutUnit(height - from_baseline));
 }
 
+FontHeight FontMetrics::GetFloatFontHeight(FontBaseline baseline) const {
+  return FontHeight(FixedAscent(baseline), FixedDescent(baseline));
+}
+
+float FontMetrics::FloatAscent(FontBaseline baseline) const {
+  switch (baseline) {
+    case kAlphabeticBaseline:
+      return ascent;
+    case kCentralBaseline:
+      return (ascent + descent) / 2;
+    case kTextUnderBaseline:
+    case kIdeographicUnderBaseline:
+      return ascent + descent;
+    case kXMiddleBaseline:
+      return ascent - x_height / 2;
+    case kMathBaseline:
+      return ascent * 0.5f;
+    case kHangingBaseline:
+      return ascent * 0.2f;
+    case kTextOverBaseline:
+      return 0;
+  }
+  NOTREACHED();
+}
+
+float FontMetrics::FloatDescent(FontBaseline baseline) const {
+  if (baseline == kAlphabeticBaseline) {
+    return descent;
+  }
+  return ascent + descent - FloatAscent(baseline);
+}
+
+LayoutUnit FontMetrics::FixedAscent(FontBaseline baseline) const {
+  return LayoutUnit::FromFloatRound(FloatAscent(baseline));
+}
+
+LayoutUnit FontMetrics::FixedDescent(FontBaseline baseline) const {
+  return LayoutUnit::FromFloatRound(FloatDescent(baseline));
+}
+
+LayoutUnit FontMetrics::FixedAlphabetic(FontBaseline baseline) const {
+  return LayoutUnit::FromFloatRound(FloatAscent(baseline) -
+                                    FloatAscent(kAlphabeticBaseline));
+}
+
+LayoutUnit FontMetrics::FixedCapHeight(FontBaseline baseline) const {
+  return LayoutUnit::FromFloatRound(
+      FloatAscent(baseline) - FloatAscent(kAlphabeticBaseline) + cap_height);
+}
+
+LayoutUnit FontMetrics::FixedXHeight(FontBaseline baseline) const {
+  return LayoutUnit::FromFloatRound(
+      FloatAscent(baseline) - FloatAscent(kAlphabeticBaseline) + x_height);
+}
+
+LayoutUnit FontMetrics::FixedLineSpacing() const {
+  return LayoutUnit::FromFloatRound(line_spacing);
+}
+
 SimpleFontData::SimpleFontData(scoped_refptr<const FontFace> face,
                                const FontKey& key,
                                bool subpixel_ascent_descent)
