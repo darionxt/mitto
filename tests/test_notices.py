@@ -747,6 +747,35 @@ def test_a_linked_file_of_another_kind_needs_only_its_own_notice(tree: Path) -> 
     assert notices.file_notices(tree, graph, (notices.LIBRARY, MAC), []) == []
 
 
+def test_a_linked_style_sheet_of_blink_gives_the_notices_of_other_holders(tree: Path) -> None:
+    # Blink keeps the texts of the licences that its files name in a directory above them.
+    write(tree, "third_party/blink/renderer/core/LICENSE-LGPL-2", "GNU LIBRARY GENERAL PUBLIC LICENSE\n")
+    resources = "third_party/blink/renderer/core/html/resources"
+    write(tree, f"{resources}/plain.css", "/*" + CHROMIUM_HEADER.replace("//", " *")[2:] + " */\n\na { color: red }\n")
+    write(
+        tree,
+        f"{resources}/html.css",
+        "/*\n * The default style sheet.\n *\n"
+        + GOOGLE_BSD.removeprefix("/*\n")
+        + '\n@namespace "http://a.example";\n',
+    )
+    graph = {
+        notices.ROOT_TARGET: target("shared_library", ["//ui:sheets"]),
+        "//ui:sheets": target("source_set", sources=[f"//{resources}/plain.css", f"//{resources}/html.css"]),
+    }
+    part = (notices.LIBRARY, MAC)
+    entries = notices.entries_of(tree, graph, part)
+
+    assert [entry.name for entry in entries] == ["The Chromium Project"]
+    assert notices.file_notices(tree, graph, part, entries) == [
+        file_notice(
+            f"//{resources}/html.css",
+            (("The default style sheet.",), ("Copyright (C) 2012 Google Inc. All rights reserved.",)),
+            BSD_TEXT,
+        )
+    ]
+
+
 def test_the_headers_of_linux_s_sysroot_are_not_read_as_chromium_s_code(tree: Path) -> None:
     sysroot_header = "build/linux/debian_bullseye_amd64-sysroot/usr/include/X11/Xlib-xcb.h"
     # A copyright line that no licence follows, which stops the script in a file of Chromium's code.

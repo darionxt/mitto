@@ -114,9 +114,17 @@ _LICENCE_START = re.compile(
     r"^(?:use of this source code is governed|redistribution and use|this (?:library|program|file) is free software|"
     r"permission is hereby granted|permission to use, copy|licensed under|the contents of this file are subject|"
     r"alternatively,|this software is provided|this code is licensed|as a special exception|"
-    r"this special exception was added|the copyright holder specifically disclaims|except as contained in this notice|\[\d+\] https?://)",
+    r"this special exception was added|the copyright holder specifically disclaims|except as contained in this notice|\[\d+\] https?://|"
+    r"license & terms of use: https?://)",
     re.IGNORECASE,
 )
+
+# Words that name a licence, which copyright lines with none do not have.
+_LICENCE_WORDS = re.compile(r"\blicen[cs]e|\bSPDX-", re.IGNORECASE)
+
+# ICU's licence in its files, a line that says where its terms are. It stands between two copyright lines, Unicode's and
+# that of the code's earlier holder, such as IBM's, whose licence the same file holds.
+_TERMS_OF_USE = re.compile(r"\blicense & terms of use: (https?://\S+)", re.IGNORECASE)
 
 # Chromium's notice in one line with the copyright, as a few files have it.
 _LICENCE_IN_LINE = re.compile(r" (?=Use of this source code is governed)")
@@ -129,7 +137,7 @@ _LICENCE_END = re.compile(
     r"without this special exception|under (?:the terms of )?any (?:one )?of the [LMG]+PL, the [LMG]+PL,? or the [LMG]+PL|"
     r"limitations under the license|fitness for any particular purpose|version [\d.]+ of bison|"
     r"enhancements, or modifications|without prior written authorization (?:from \w+|of the copyright holder)|provided that this notice is preserved|"
-    r"^\[\d+\] https?://\S+)\.?$",
+    r"^\[\d+\] https?://\S+|^license & terms of use: https?://\S+)\.?$",
     re.IGNORECASE,
 )
 
@@ -157,6 +165,9 @@ LICENCE_FILES = {
     ("GNU Library General Public License", "2"): "third_party/blink/renderer/core/LICENSE-LGPL-2",
     ("Mozilla Public License", "1.1"): "net/third_party/mozilla_security_manager/LICENSE",
 }
+
+# Where Chromium's source holds the full text of each licence that notices name by the URL of its terms.
+TERMS_FILES = {"http://www.unicode.org/copyright.html": "third_party/icu/LICENSE"}
 
 # A licence that a notice names by its version, within the sentence that names it.
 _LICENCE_VERSION = re.compile(
@@ -277,6 +288,8 @@ def _comment_lines(text: str, suffix: str) -> list[_CommentLine]:
             _CommentLine(number, raw.rstrip(), number if raw.strip() else -1, enclosed=False)
             for number, raw in enumerate(text.splitlines())
         ]
+    if suffix == ".css":
+        return _sheet_comments(text)[0]
     marker = _marker(suffix)
     if marker is None:
         return []
@@ -303,19 +316,25 @@ def _comment_lines(text: str, suffix: str) -> list[_CommentLine]:
             lines.extend(_CommentLine(number, part, block, enclosed=False) for part in _split_in_line(body))
         elif marker == "//" and line.startswith("/*"):
             block += 1
-            body = re.sub(r"^\*+ ?", "", line.removeprefix("/*"))
-            in_block = "*/" not in body
-            lines.append(_CommentLine(number, _unstarred(body.split("*/")[0]), block, enclosed=True))
-            if _code_after(body):
+            body, ended = _block_start(line)
+            in_block = not ended
+            lines.append(_CommentLine(number, body, block, enclosed=True))
+            if _code_after(line):
                 break
         else:
             break
     return lines
 
 
+def _block_start(line: str) -> tuple[str, bool]:
+    """Returns the text of the line that starts a block comment, and whether the comment ends on it."""
+    body, end, _ = line.removeprefix("/*").partition("*/")
+    return _unstarred(body.lstrip("*!").removeprefix(" ")), bool(end)
+
+
 def _code_after(line: str) -> bool:
-    """Says whether code follows the end of a block comment on a line."""
-    return "*/" in line and bool(line.split("*/", 1)[1].strip())
+    """Says whether code follows the end of a block comment on a line, which may start on it too."""
+    return bool(line.removeprefix("/*").partition("*/")[2].strip())
 
 
 def _xml_comment_lines(text: str) -> list[_CommentLine]:
@@ -365,9 +384,10 @@ def _found_in(
     A notice takes up the comment of its first copyright line, from the start of that comment or the end of the notice
     before it. The lines up to the start of a licence's text are its copyright lines. Its text ends at a line that ends
     a known licence, or where its block comment does if none does. Mozilla's licence block is a notice from its first
-    line to its last. Another notice may follow, from a copyright line or a title above one. What comes after them,
-    such as a description of the file, is not a notice, unless `anywhere` says to look on. `starts` says by its index
-    which line of `lines` starts a notice, if not every copyright line and licence block does.
+    line to its last. Another notice may follow, from a copyright line or a title above one. After ICU's notice at the
+    top of a file, that may be one paragraph of copyright lines with no licence of their own, which are under ICU's too.
+    What comes after them, such as a description of the file, is not a notice, unless `anywhere` says to look on.
+    `starts` says by its index which line of `lines` starts a notice, if not every copyright line and licence block does.
 
     Raises:
         NoticeError: If copyright lines are not followed by the text of a licence that ends as known licences end.
@@ -389,16 +409,30 @@ def _found_in(
         while last + 1 < len(lines) and lines[last + 1].block == block:
             last += 1
         stop = last + 1 if lines[index].enclosed else len(lines)
+        after_terms = len(found) == 1 and bool(_TERMS_OF_USE.fullmatch(found[0].notice.text[0]))
+        if after_terms:
+            # The licence after the copyright lines of a later comment is theirs.
+            stop = next((at for at in range(last + 1, stop) if _COPYRIGHT.match(lines[at].content)), stop)
         text_start = next((at for at in range(index, stop) if _LICENCE_START.match(lines[at].content)), None)
         if text_start is None:
-            raise NoticeError(f"line {lines[index].number + 1}: copyright lines without a licence that follows them")
-        if _BLOCK_BEGIN.match(lines[index].content):
+            named = any(_LICENCE_WORDS.search(lines[at].content) for at in range(start, last + 1))
+            if named or not after_terms:
+                raise NoticeError(
+                    f"line {lines[index].number + 1}: copyright lines without a licence that follows them"
+                )
+            # The last line of the copyright lines' paragraph.
+            end = next(at for at in range(index, last + 1) if at == last or not lines[at + 1].content)
+            text = found[-1].notice.text
+            text_start = end + 1
+        elif _BLOCK_BEGIN.match(lines[index].content):
             end = next((at for at in range(text_start, stop) if _BLOCK_END.match(lines[at].content)), None)
             if end is None:
                 raise NoticeError(f"line {lines[index].number + 1}: a licence block that does not end")
+            text = _paragraphs(lines[text_start : end + 1])
         else:
             end = _text_end(lines, text_start, stop)
-        notice = Notice(_paragraphs(lines[start:text_start]), _paragraphs(lines[text_start : end + 1]))
+            text = _paragraphs(lines[text_start : end + 1])
+        notice = Notice(_paragraphs(lines[start:text_start]), text)
         if lines[index].enclosed:
             tail = any(lines[at].content for at in range(end + 1, last + 1))
             found.append(_Found(notice, lines[start].number, lines[last].number, tail))
@@ -439,7 +473,8 @@ def _text_end(lines: Sequence[_CommentLine], text_start: int, stop: int) -> int:
 
     The text goes on to another licence that follows, as in a choice of licences, or to a clause after it, such as a
     special exception, and to a paragraph of the same comment that says what code it is based on, with its copyright.
-    A text that does not end as a known one does ends with its block comment.
+    A text that does not end as a known one does ends with its block comment, and a licence with such a text in a
+    comment after it is one of its own.
 
     Raises:
         NoticeError: If a text in line comments does not end as a known one does.
@@ -451,7 +486,19 @@ def _text_end(lines: Sequence[_CommentLine], text_start: int, stop: int) -> int:
         raise NoticeError(f"line {lines[text_start].number + 1}: a licence whose text does not end as known ones do")
     while (paragraph := _next_paragraph(lines, end)) is not None and paragraph[1] < stop:
         first, last = paragraph
-        if _LICENCE_START.match(lines[first].content) and (later := _licence_end(lines, first, stop)) is not None:
+        if _LICENCE_START.match(lines[first].content):
+            later = _licence_end(lines, first, stop)
+            if later is None:
+                if lines[first].block != lines[end].block and _LICENCE_ALONE.match(lines[first].content):
+                    break
+                after = next((at for at in range(first, stop) if lines[at].block != lines[first].block), stop)
+                if any(_COPYRIGHT.match(lines[at].content) for at in range(first, after)):
+                    break
+                if not lines[first].enclosed:
+                    raise NoticeError(
+                        f"line {lines[first].number + 1}: a licence whose text does not end as known ones do"
+                    )
+                later = after - 1
             end = later
         elif lines[first].block == lines[end].block and _BASED_ON.match(
             " ".join(line.content for line in lines[first : last + 1])
@@ -524,15 +571,50 @@ _OTHER_START = re.compile(r"^(?:Copyright\b|Portions (?:are )?Copyright\b|\([Cc]
 # A line that starts the text of a licence, which is a notice of its own where no copyright line is in its paragraph,
 # as a notice may only point at another project's files. A few of V8's files put their copyright line within the lines
 # of their licence, which is not such a notice.
-_LICENCE_ALONE = re.compile(
-    r"^(?:use of this source code is governed|redistribution and use|this (?:library|program|file) is free software|"
+_ALONE = (
+    r"(?:use of this source code is governed|redistribution and use|this (?:library|program|file) is free software|"
     r"permission is hereby granted|permission to use, copy|licensed under|the contents of this file are subject|"
-    r"this code is licensed)",
-    re.IGNORECASE,
+    r"this code is licensed|license & terms of use: https?://)"
 )
+_LICENCE_ALONE = re.compile(rf"^{_ALONE}", re.IGNORECASE)
 
 # Where the text of Chromium's licence starts within a line of a comment, after a sentence.
 _LICENCE_WITHIN = re.compile(r"(?<=\.) +(?=Use of this source code is governed)")
+
+# Where the text of any of those licences starts within a line of a style sheet's comment, which may have the whole
+# notice in one line. Its first word is capitalised, as it starts a sentence.
+_LICENCE_WITHIN_SHEET = re.compile(rf"(?<=\S) +(?=(?-i:[A-Z]))(?={_ALONE})", re.IGNORECASE)
+
+
+# What holds no comment in a style sheet, a string or an unquoted URL, and a comment.
+_SHEET_COMMENT = re.compile(
+    r""""(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|\burl\([^)"']*\)|/\*(?P<comment>.*?)(?:\*/|\Z)""",
+    re.DOTALL | re.IGNORECASE,
+)
+
+
+def _sheet_comments(text: str) -> list[list[_CommentLine]]:
+    """Returns the runs of comments of a style sheet, each run up to the next text between two comments, the first up to
+    the sheet's first text. A comment may stand anywhere in a line, as a sheet with its spaces taken out has few lines,
+    and its minifier keeps one that starts with "/*!"."""
+    runs: list[list[_CommentLine]] = [[]]
+    end = 0
+    first = 0
+    counted = 0
+    for block, match in enumerate(_SHEET_COMMENT.finditer(text)):
+        if match["comment"] is None or text[end : match.start()].strip():
+            runs.append([])
+        if match["comment"] is None:
+            continue
+        end = match.end()
+        first += text.count("\n", counted, match.start())
+        counted = match.start()
+        runs[-1].append(_CommentLine(first, "", -1, enclosed=False))
+        for offset, raw in enumerate(match["comment"].split("\n")):
+            body = re.sub(r"^\s*\*" if offset else "^[*!]+", "", raw).removeprefix(" ")
+            parts = _LICENCE_WITHIN_SHEET.split(_unstarred(body))
+            runs[-1].extend(_CommentLine(first + offset, part, block, enclosed=True) for part in parts)
+    return runs
 
 
 def _source_comments(text: str) -> list[list[_CommentLine]]:
@@ -560,20 +642,20 @@ def _source_comments(text: str) -> list[list[_CommentLine]]:
             runs[-1].extend(_CommentLine(number, part, block, enclosed=False) for part in _LICENCE_WITHIN.split(body))
         elif line.startswith("/*"):
             block += 1
-            body = re.sub(r"^\*+ ?", "", line.removeprefix("/*"))
-            in_block = "*/" not in body
-            runs[-1].append(_CommentLine(number, _unstarred(body.split("*/")[0]), block, enclosed=True))
-            if _code_after(body):
+            body, ended = _block_start(line)
+            in_block = not ended
+            runs[-1].append(_CommentLine(number, body, block, enclosed=True))
+            if _code_after(line):
                 runs.append([])
         elif runs[-1]:
             runs.append([])
     return [run for run in runs if run]
 
 
-def other_notices(text: str, own: re.Pattern[str]) -> tuple[Notice, ...]:
-    """Returns the notices anywhere in the comments of a C-like source file: those of other holders than the ones that
-    `own` finds in a copyright line, and those of its own holders, so that the caller can tell which licence those are
-    under.
+def other_notices(text: str, suffix: str, own: re.Pattern[str]) -> tuple[Notice, ...]:
+    """Returns the notices anywhere in the comments of a style sheet or a C-like source file, by its suffix: those of
+    other holders than the ones that `own` finds in a copyright line, and those of its own holders, so that the caller
+    can tell which licence those are under.
 
     A file of Chromium's or V8's own code may keep the notice of code that came from elsewhere beside its own, or further
     down, above the code it covers. Each run of comments up to a line of code is read on its own, as the notices that
@@ -587,7 +669,7 @@ def other_notices(text: str, own: re.Pattern[str]) -> tuple[Notice, ...]:
             ones do.
     """
     found: list[Notice] = []
-    for run in _source_comments(text):
+    for run in _sheet_comments(text) if suffix == ".css" else _source_comments(text):
 
         def starts(at: int, run: Sequence[_CommentLine] = run) -> bool:
             content = run[at].content
@@ -707,14 +789,19 @@ def read_upstream(src: Path, paths: Iterable[str]) -> Record:
 
 def named_licence_files(text: Sequence[str]) -> tuple[str, ...]:
     """Returns the files of Chromium's source, by path, that hold the licences that a notice's text names but does not
-    hold: the LICENSE file that it says its licence is in, other than Chromium's own, and the full text of each version
-    of the GPL, the LGPL or the MPL that it names.
+    hold: the LICENSE file that it says its licence is in, other than Chromium's own, the one that holds the terms of
+    use that it names by their URL, and the full text of each version of the GPL, the LGPL or the MPL that it names.
 
     Raises:
-        NoticeError: If it names a version of one of those licences whose text the script does not know where to find.
+        NoticeError: If it names a version of one of those licences, or terms of use, whose text the script does not
+            know where to find.
     """
     words = _normal(" ".join(text))
     files = [match[1] for match in _NAMED_FILE.finditer(words)]
+    for match in _TERMS_OF_USE.finditer(words):
+        if match[1] not in TERMS_FILES:
+            raise NoticeError(f"a notice names the terms of use at {match[1]}, whose text the script cannot find")
+        files.append(TERMS_FILES[match[1]])
     for match in _LICENCE_VERSION.finditer(words):
         version = match[2].removesuffix(".0")
         if (match[1], version) not in LICENCE_FILES:
