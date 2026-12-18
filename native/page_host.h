@@ -1037,6 +1037,11 @@ class PageHost final : public PageChannel::Delegate {
   // What a Request hears of its job.
   void OnResponseStarted(Request& request, RequestEvent event);
   void OnBodyRead(Request& request, size_t size);
+  // Reads more of the body of the navigation numbered `number`, and sends
+  // the piece of it that waits if the read waits for the network.
+  void ReadNavigationBody(uint64_t number);
+  // Sends the piece of a navigation's body that waits, if one does.
+  void SendHeldPiece(Request& request);
   // NavigationRequest::CheckForIsolationOptIn(): the Page hears what a
   // navigation's final response asks of its document's agent cluster, once,
   // as Chrome's browser records it as the response reaches it, after CSP
