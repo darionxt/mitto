@@ -475,7 +475,8 @@ class Element : public Node {
   // What gives the element's presentational hints calls this, where `has_hints`
   // is whether any attribute gave one. As Blink's
   // UpdatePresentationAttributeStyle(), it brings the style attribute up to
-  // date if attributes with hints are new.
+  // date if an attribute is new. Blink asks that of the attributes that can
+  // give hints alone.
   void DidReadPresentationalHints(bool has_hints) const {
     if (has_hints && has_new_attributes_) {
       SynchronizeStyleAttribute();

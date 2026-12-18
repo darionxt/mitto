@@ -466,7 +466,9 @@ SelectorChecker SelectorChecker::WithScope(const Node* scope) const {
 
 const Element* SelectorChecker::ParentForMatching(
     const Element& element) const {
-  if (!shadow_host_) {
+  // A sheet of the user agent does not leave the shadow tree that an element is
+  // in, and one of the document does, as for what ::part() finds.
+  if (!tree_root_) {
     return element.ParentElement();
   }
   if (&element == shadow_host_) {

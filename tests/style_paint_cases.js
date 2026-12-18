@@ -4,6 +4,8 @@
 (() => {
   const VALUES = {
     'background-image': [
+      'image-set(-webkit-cross-fade(url(https://a.test/a.png), none, calc(2)) 1x)',
+      'image-set(-webkit-cross-fade(url(https://a.test/a.png), none, 50%) 1x)',
       'none', 'url(https://a.test/a.png)', 'url("https://a.test/a b.png"), none', 'url(#a)',
       'linear-gradient(red, blue)', 'linear-gradient(45deg, currentcolor 10%, 2em, blue calc(10px + 5%))',
       'linear-gradient(to left top, red, 30%, lime 2cm 50%)', 'repeating-linear-gradient(to right, red 0, blue 1em)',
@@ -65,7 +67,8 @@
       'ellipse(1em 10% at left) content-box', 'inset(1em 2% round 3px 1em / 4px)', 'polygon(evenodd, 0 0, 1em 2em, 10% 50%)',
       'polygon(nonzero, 0 0, 1em calc(1em + 5%))', 'path("M0 0h10")', 'path(evenodd, "m1 2 3 4z")', 'margin-box',
       'border-box circle(5px)', 'rect(1em auto 2em 0)', 'xywh(1em 2em 3em 4em round 5px)',
-      'shape(from 1em 2em, line to 3em 4%, hline by 1em, close)',
+      'shape(from 1em 2em, line to 3em 4%, hline by 1em, close)', 'polygon(round 0, 0 0, 1em 2em)',
+      'polygon(round calc(1em - 20px), 0 0, 1em 2em)', 'polygon(round calc(1em - 19px), 0 0, 1em 2em)',
     ],
     'shape-outside': ['none', 'circle(1em)', 'content-box', 'inset(1em) padding-box', 'linear-gradient(red, blue)'],
     'shape-margin': ['1em', '10%'],
@@ -344,6 +347,62 @@
   ].map(([id, pseudo]) => {
     const style = getComputedStyle(document.getElementById(id), pseudo);
     return `#${id}${pseudo}: ${style.content} / ${style.counterIncrement} / ${style.display}`;
+  });
+  record['the border image of a control'] = [
+    '<input type=checkbox id=e style="border-image: linear-gradient(red, blue) 10% / 3px">',
+    '<input type=radio id=e style="border-image-source: linear-gradient(red, blue)">',
+    '<input type=checkbox id=e style="appearance: none; border-image-source: linear-gradient(red, blue)">',
+  ].map(html => `${html} => ${styleOf(html, ['border-image-source', 'border-image-slice', 'border-image-width'])}`);
+  record['a pseudo-element of an element that an image takes the place of'] = [
+    '<div id=e style="content: url(https://a.test/a.png)">',
+    `<div id=e style="content: url(https://a.test/a.png) / 'alt'">`,
+    `<div id=e style="content: url(https://a.test/a.png) 'text'">`,
+    '<div id=e style="content: linear-gradient(red, blue)">',
+    '<div id=e>',
+  ].map(html => {
+    host.innerHTML = `<style>#e::before { content: ''; transform: scale(2); display: block }</style>${html}`;
+    const result = getComputedStyle(host.querySelector('#e'), '::before').transform;
+    host.textContent = '';
+    return `${html} => ${result}`;
+  });
+  record['the language of quote marks'] = [
+    '<div lang=de><q id=e lang=fr>a</q></div>', '<q id=e lang=fr>a</q>',
+    '<div lang=de><blockquote id=e lang=fr>a</blockquote></div>',
+  ].map(html => {
+    host.innerHTML = html;
+    const e = host.querySelector('#e');
+    const result = ['', '::before', '::after'].map(pseudo => getComputedStyle(e, pseudo).webkitLocale).join(' ');
+    host.textContent = '';
+    return `${html} => ${result}`;
+  });
+  record['a shape that an element inherits at another zoom'] = [['zoom: 1', 'zoom: 2'], ['zoom: 2', 'zoom: 0.5']]
+    .map(([parentZoom, zoom]) => {
+      host.innerHTML = `<div style="${parentZoom}; shape-outside: circle(10px at 4px 50%); clip-path: inset(2px round 6px)">` +
+        `<div id=e style="${zoom}; shape-outside: inherit; clip-path: inherit"></div></div>`;
+      const style = getComputedStyle(host.querySelector('#e'));
+      const result = `${style.shapeOutside} / ${style.clipPath}`;
+      host.textContent = '';
+      return `${parentZoom} > ${zoom} => ${result}`;
+    });
+  // How far from its box's edge text starts beside a float whose shape leaves 20px of an 80px box, or 50px where
+  // Chrome lays the inherited shape out at the float's own zoom.
+  record['text beside a float that inherits its shape at another zoom'] = [
+    ['', 'width: 80px; height: 80px; shape-outside: inset(0 60px 0 0)'],
+    ['', 'zoom: 2; width: 40px; height: 40px; shape-outside: inset(0 30px 0 0)'],
+    ['shape-outside: inset(0 30px 0 0)', 'zoom: 2; width: 40px; height: 40px; shape-outside: inherit'],
+    ['zoom: 2; shape-outside: inset(0 30px 0 0)', 'zoom: 0.5; width: 80px; height: 80px; shape-outside: inherit'],
+  ].map(([parent, float]) => {
+    host.innerHTML = `<div id=b style="display: flow-root; width: 300px; font: 10px/10px monospace; ${parent}">` +
+      `<div style="float: left; ${float}"></div><span id=e>x</span></div>`;
+    let result;
+    try {
+      result = host.querySelector('#e').getBoundingClientRect().left -
+        host.querySelector('#b').getBoundingClientRect().left;
+    } catch (error) {
+      result = String(error);
+    }
+    host.textContent = '';
+    return `${parent || 'none'} > ${float} => ${result}`;
   });
   host.remove();
   sheet.remove();

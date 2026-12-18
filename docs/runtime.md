@@ -1346,7 +1346,7 @@ Known Gaps:
 
 - **Storage**: a style holds its fields in groups, as Blink's `ComputedStyle` does, from Blink's data of which field is in which group: [the style generator](#the-style-generator) writes the classes. Styles share a group until one of them changes a field of it, so a child that sets nothing that its own children inherit holds its parent's inherited groups, and comparing two styles that share most of them is fast. A style never changes once it is built, and it is counted by its references.
 - **The builder**, `ComputedStyleBuilder`, starts from a style, or from the inherited values of a parent's and the others of the initial style, and copies a group when it first changes one of its fields. It clamps values where Blink's does, such as `opacity` to 0 to 1.
-- **Lengths** ([`length.h`](../native/style/length.h)) are numbers of CSS pixels, percentages, the sizing keywords, or a calculation that waits for what its percentages are of ([`calculation_value.h`](../native/style/calculation_value.h)), which keeps the tree of its math functions where pixels and a percentage can't say it ([`calculation_expression_node.h`](../native/style/calculation_expression_node.h)). [`length_functions.h`](../native/style/length_functions.h) gives a length's pixels for a size.
+- **Lengths** ([`length.h`](../native/style/length.h)) are numbers of CSS pixels, percentages, the sizing keywords, or a calculation that waits for what its percentages are of ([`calculation_value.h`](../native/style/calculation_value.h)), which keeps the tree of its math functions where pixels and a percentage can't say it ([`calculation_expression_node.h`](../native/style/calculation_expression_node.h)). [`length_functions.h`](../native/style/length_functions.h) gives a length's pixels for a size, as a `float` or in [layout's units](#layout).
 - **What a length is relative to**: [`css_length_conversion.h`](../native/style/css_length_conversion.h) turns a parsed value into such a length, as Blink's `CSSPrimitiveValue::ConvertToLength()` does, and into the other numbers that a property computes to. [`css_to_length_conversion_data.h`](../native/style/css_to_length_conversion_data.h) says what its units are of: the fonts and the line heights of the element, its parent and the root, the viewport, the container and the zoom. It notes which of them a conversion read, by which the style says what a change of one of them touches. An `anchor()` or `anchor-size()` counts as its fallback, as only layout knows where an anchor is. Both stand on [`css_length_resolver.h`](../native/css/css_length_resolver.h), which media queries and SVG's lengths use with sizes that they know.
 - **Colors** ([`style_color.h`](../native/style/style_color.h)) are a color, a system color, which keeps its keyword, `currentcolor`, or a `color-mix()`, a relative color, `alpha()` or `contrast-color()` that waits for what `currentcolor` is. `Resolve()` gives the color, with the arithmetic of [`color.h`](../native/css/color.h).
 - **Custom properties** ([`style_variables.h`](../native/style/style_variables.h)) are the tokens of each name, and its value where the property is registered. Where Blink keeps them in a trie by the address of the name, a style here puts its own in a layer over its parent's, and gets a copy of all of them once it would be the ninth.
@@ -1408,6 +1408,7 @@ Known Gaps of the cascade:
 - No container has a size yet: a query of one is unknown, so that neither it nor its `not` holds, and a container query unit is of the viewport.
 - Animations and transitions change no style, and `position-try-fallbacks` turns no declaration around.
 - A length that a child inherits, such as a `line-height`, keeps the parent's size on the screen, where Chrome scales it to the child's `zoom`.
+- A shape that an element takes with `shape-outside: inherit` from a parent of another `zoom` keeps the parent's size on the screen for layout, where Chrome lays it out at the element's own zoom. Its computed value is the parent's, as in Chrome.
 - The system colors of other versions of Windows 11 than 26H2, and of Windows 10 than 22H2, count as theirs, though they may differ.
 
 `style_test` runs the cases of Blink's tests of these files that need no document, and `dom_test` those that do ([building.md](building.md#the-tests-of-computed-style)).
@@ -1471,6 +1472,16 @@ A page learns its machine's fonts from how wide text comes out, so a Page has th
 - The baselines other than the alphabetic one that a font's `BASE` table gives, which a canvas's `textBaseline` takes.
 - DirectWrite's choice of a font can go by the language of the page. The table has its choice for a page in English or that names none.
 - A character that no font of the Machine has and that another font of a real machine would draw comes out as the missing glyph, as it does on a Windows with no other fonts.
+
+### Layout
+
+Layout gives each box of a document its size and its place, which a page reads through `getBoundingClientRect()`, `offsetWidth` and `getComputedStyle()`. [`native/layout`](../native/layout) ports Blink's, part by part: so far it has the geometry that layout computes with and the space that floats leave free, and no box asks them yet.
+
+- **Numbers** ([`layout_unit.h`](../native/geometry/layout_unit.h)) are `LayoutUnit`s, fixed-point numbers of 1/64 CSS pixel that stop at their least and greatest value, so that sums come out as Chrome's to the last bit. Text has finer ones. Style measures in them too, so they are in [`native/geometry`](../native/geometry), below both.
+- **Geometry** ([`native/layout/geometry`](../native/layout/geometry)) comes in two kinds. Logical offsets, sizes, rects and sides go along the lines of a box, inline, and across them, block, which is how the algorithms compute, whatever the box's `writing-mode` and `direction`. Physical ones go from the left and the top, which is how boxes are placed and read. [`WritingModeConverter`](../native/layout/geometry/writing_mode_converter.h) turns one into the other.
+- **The exclusion space** ([`exclusion_space.h`](../native/layout/exclusions/exclusion_space.h)) holds the floats of a block formatting context, and gives the places beside and below them where a box of some width fits. Blink keeps it on its garbage collected heap. Here it counts references, so that geometry needs no V8, and a copy of a space still shares what it can with the space it came from, as in Blink.
+
+`layout_test` runs the cases of Blink's tests of these files ([building.md](building.md#the-tests-of-layout)).
 
 ### The tree builder
 
@@ -1693,6 +1704,7 @@ A Page that has been closed raises a `ValueError`, as a closed Session does. A P
 | `fonts_test` | The Machine's fonts against what Chrome on Windows 10 and on Windows 11 made of them: widths, metrics, the faces that styles take, emoji sequences and fallback | The native job on every Host, and the sanitizer workflow's `runtime-asan` and `runtime-ubsan` jobs |
 | `style_test` | The cases of Blink's tests of lengths, calculations, colors, custom properties, `ComputedStyle` and its builder, rule sets and cascade layers that need no document, against `native/style`, and how many rules each of Chrome's own sheets has | The native job on every Host, and the sanitizer workflow's `runtime-asan` and `runtime-ubsan` jobs |
 | `dom_test` | The cases of Blink's tests of its selector checker and its rule collector that are about style, on documents, against `native/dom` | The same |
+| `layout_test` | The cases of Blink's tests of `LayoutUnit`, of layout's geometry and of the exclusion space, against `native/geometry` and `native/layout` | The native job on every Host, and the sanitizer workflow's `runtime-asan` and `runtime-ubsan` jobs |
 | `page_messages_fuzzer` | How the library reads what a Page sends, and the Page what a Session sends | The sanitizer workflow's fuzz job |
 | `sri_message_signatures_fuzzer` | How the library reads a response's `Signature`, `Signature-Input` and `Unencoded-Digest` lines, and checks its signatures | The sanitizer workflow's fuzz job |
 | `media_query_fuzzer` | The CSS tokenizer, and the media query parser and evaluator, on any input: the tokens cover the input in order, and what the parser writes back of what it wrote back of a list whose blocks all end is the same again | The same |

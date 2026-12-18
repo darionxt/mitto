@@ -38,6 +38,7 @@
   "a sheet in the head": [{"p1": "-"}, "2", "-"],
   "a scope in a shadow tree": [{"p1": "2", "i": "5", "b1": "7", "p2": "4", "b2": "-"}, {"host": "1", "light": "-"}, "6"],
   "a scope and the parts of a host": {"x": "1", "y": "2", "z": "0"},
+  "a limit among the parts of a host": [{"x": "0", "y": "2", "i": "2"}, "1", ""],
   "a scope and pseudo-elements": ["1", "-", "2"],
   "a scope that changes": [{"out": "-", "a": "-", "p1": "1", "b": "-", "p2": "-", "a2": "-", "p3": "1"}, {"out": "-", "a": "-", "p1": "-", "b": "-", "p2": "-", "a2": "-", "p3": "1"}, {"out": "-", "a": "-", "p1": "-", "b": "-", "p2": "1", "a2": "-", "p3": "1"}, {"out": "2", "a": "-", "p1": "-", "b": "2", "p2": "1", "a2": "2", "p3": "1"}, {"out": "-", "a": "-", "p1": "-", "b": "-", "p2": "-", "a2": "-", "p3": "-"}],
   "style() of a container": {"style(--a)": "yes 2", "style(--b)": "yes 2", "style(--none)": "- 2", "not style(--none)": "yes 2", "style(--a: x y)": "yes 2", "style(--a: x  y)": "- 2", "style(--a:x y)": "yes 2", "style(--a: x)": "- 2", "style(--b:)": "yes 2", "style(--a: X Y)": "- 2", "style(--A)": "- 2", "style(--a: initial)": "- 2", "style(--none: initial)": "yes 2", "style(--a: inherit)": "- 2", "style(--none: inherit)": "yes 2", "style(--none: unset)": "yes 2", "style(--none: revert)": "- 2", "not style(--none: revert)": "yes 2", "style(--none: revert-layer)": "- 2", "style(--a: var(--a))": "yes 2", "style(--a: var(--n))": "- 2", "style(--n: var(--m, 12))": "yes 2", "style(--a: var(--none))": "- 2", "style(--none: var(--none))": "yes 2", "style(--n: calc(6 * 2))": "- 2", "style(--l: 2em)": "yes 2", "style(--l: 20px)": "- 2", "style(--a) and style(--n: 12)": "yes 2", "style(--none) or style(--n)": "yes 2", "style((--a) and (--n: 12))": "yes 2", "style(not (--a))": "- 2", "style((--none) or (--a: x y))": "yes 2", "(style(--a))": "yes 2", "style(color: red)": "- 2", "not style(color: red)": "- 2", "style(--a) or style(color: red)": "- 2", "style(--a !important)": "- 2", "style(--n: random(1, 2))": "- 2", "not style(--n: random(1, 2))": "- 2", "style(--n: attr(data-x))": "- 2", "style(--none: 1)": "- 2"},
@@ -62,6 +63,16 @@
   "if()": {"p1": "none", "p2": "one", "p3": "other", "i": "none", "b": "one", "c": ""},
   "if() with a bound that is no number": {"p": "no", "i": "", "b": ""},
   "if() with a CSS-wide keyword": {"p": "yes", "i": "no", "b": "yes", "u": "no"},
-  "a function in a query of a container in a shadow tree": {"p1": "-", "i1": "-", "p5": "more", "i5": "-", "p9": "more", "i9": "same"}
+  "a function in a query of a container in a shadow tree": {"p1": "-", "i1": "-", "p5": "more", "i5": "-", "p9": "more", "i9": "same"},
+  "a function that asks two containers of itself": {"p": "0", "p1": "1", "p2": "1"},
+  "random() in a function on both sides of a range": {"p": "same", "i": "-", "b": "more"},
+  "a container that is a part of the user agent's": {"s": "-", "c": "yes"},
+  "a function that two custom properties call": ["", "ok"],
+  "locals that ask for each other, declared in either order": {"g": "safe", "h": "2"},
+  "a query of an inherited value with random()": {"a": "-", "b": "-"},
+  "random() in a function after another change": [true, true, true, true],
+  "locals of a function in a cycle, in either order": {"p": "2", "q": "safe"},
+  "a scope in a scope whose start lies above the inner root": {"top": "-", "p": "in"},
+  "an escaped name in if()": {"p": "fail"}
  }
 }

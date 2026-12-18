@@ -104,6 +104,7 @@ class HTMLStyleElement final : public HTMLElement, public StyleSheetOwner {
   // StyleSheetOwner:
   bool SheetLoaded(bool error) override;
   void SetToPendingState() override;
+  void DidLoadImportOfCopy() override;
 
  private:
   // What StyleElement::Process() gives: whether the policies refused the

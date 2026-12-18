@@ -15,6 +15,7 @@
 #include "base/notreached.h"
 #include "base/numerics/angle_conversions.h"
 #include "mitto/css/css_math_functions.h"
+#include "mitto/geometry/layout_unit.h"
 
 namespace mitto {
 
@@ -523,8 +524,9 @@ float CalculationOperationNode::Evaluate(float max_value,
     // "When evaluating the calc-size calculation, if percentages are not
     // definite in the given context, they resolve to 0px":
     // https://drafts.csswg.org/css-values-5/#resolving-calc-size
-    return operands_[1]->Evaluate(max_value == kIndefiniteSize ? 0 : max_value,
-                                  calculation_input);
+    return operands_[1]->Evaluate(
+        max_value == kIndefiniteSize.ToFloat() ? 0 : max_value,
+        calculation_input);
   }
   std::vector<float> values;
   values.reserve(operands_.size());

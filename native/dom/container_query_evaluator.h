@@ -17,6 +17,7 @@ namespace mitto {
 
 class ContainerQuery;
 class ContainerQuerySet;
+class ComputedStyle;
 class Element;
 class StyleEngine;
 struct StyleContainer;
@@ -44,12 +45,27 @@ class ContainerQueryEvaluator {
   bool Matches(const ContainerQuerySet& queries);
 
  private:
-  bool Matches(const ContainerQuery& query);
-  // The answer of a container to a feature of a query.
-  KleeneValue EvaluateFeature(const MediaQueryExp& feature, Element& container);
+  // An element that can be the container, or the part of its shadow tree of
+  // the user agent's that its child is in, for which Blink's flat tree has an
+  // element of its own.
+  struct Candidate {
+    STACK_ALLOCATED();
 
-  // The nearest element that can be the container, or null.
-  Element* const start_;
+   public:
+    Element* element;
+    PseudoId part;
+  };
+
+  bool Matches(const ContainerQuery& query);
+  // The next one up from `candidate`.
+  static Candidate Next(const Candidate& candidate);
+  const ComputedStyle& StyleOf(const Candidate& candidate);
+  // The answer of a container to a feature of a query.
+  KleeneValue EvaluateFeature(const MediaQueryExp& feature,
+                              const Candidate& container);
+
+  // The nearest that can be the container, with a null element for none.
+  const Candidate start_;
   StyleEngine& engine_;
   std::map<const StyleContainer*, bool> cache_;
 };

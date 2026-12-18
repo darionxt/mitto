@@ -11,13 +11,16 @@
 
 #include <stdint.h>
 
+#include <string>
 #include <string_view>
 #include <vector>
 
+#include "base/strings/string_number_conversions.h"
 #include "mitto/css/css_property_id.h"
 #include "mitto/style/cascade_priority.h"
 #include "mitto/style/css_property_ref.h"
 #include "mitto/style/match_result.h"
+#include "mitto/style/variable_names.h"
 #include "mitto/test/unit_test.h"
 
 namespace mitto {
@@ -81,6 +84,29 @@ TEST(CascadeMapTest, AddAndFind) {
   int count = 0;
   map.ForEachCustomProperty([&count](const CssPropertyRef&) { ++count; });
   EXPECT_EQ(count, 0);
+}
+
+TEST(CascadeMapTest, GivesCustomPropertiesInHashTableOrder) {
+  std::vector<std::u16string> names;
+  for (int i = 0; i < 100; ++i) {
+    names.push_back(u"--" + base::NumberToString16(i * 37 % 100));
+  }
+  CascadeMap map;
+  for (const CascadeOrigin origin :
+       {CascadeOrigin::kUser, CascadeOrigin::kAuthor}) {
+    for (const std::u16string& name : names) {
+      map.Add(CssPropertyRef(name), CascadePriority(origin));
+    }
+  }
+  std::vector<std::u16string> visited;
+  map.ForEachCustomProperty([&visited](const CssPropertyRef& property) {
+    visited.emplace_back(property.custom_property_name());
+  });
+  const std::vector<std::u16string_view> views(names.begin(), names.end());
+  const std::vector<std::u16string_view> ordered =
+      InHashTableOrderAsInserted(views);
+  EXPECT_EQ(visited,
+            std::vector<std::u16string>(ordered.begin(), ordered.end()));
 }
 
 TEST(CascadeMapTest, FindsWhatIsThereToChange) {

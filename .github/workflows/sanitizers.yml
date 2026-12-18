@@ -376,6 +376,13 @@ jobs:
         env:
           ASAN_OPTIONS: detect_leaks=1:external_symbolizer_path=${{ runner.temp }}/native-core/llvm-symbolizer
           UBSAN_OPTIONS: external_symbolizer_path=${{ runner.temp }}/native-core/llvm-symbolizer
+      - name: Run Blink's layout tests
+        if: env.TESTS == 'page'
+        run: |
+          "$RUNNER_TEMP/native-core/layout_test"
+        env:
+          ASAN_OPTIONS: detect_leaks=1:external_symbolizer_path=${{ runner.temp }}/native-core/llvm-symbolizer
+          UBSAN_OPTIONS: external_symbolizer_path=${{ runner.temp }}/native-core/llvm-symbolizer
       - name: Fuzz the code that reads a Session's settings, a request's options, cookies, a SOCKS5 proxy's answers, client hints, a response's signatures, a Content-Security-Policy, what Opaque Response Blocking sniffs, HTML, media queries, style sheets, selectors and what a Page sends
         if: env.TESTS == 'fuzz'
         run: |
@@ -425,7 +432,7 @@ jobs:
       UV_LOCKED: "1"
       CONFIG: runtime-asan
       TESTS: page
-      FILES: mitto_page html_tree_builder_test dom_test fonts_test style_test libsanitizer_shared_hooks.so
+      FILES: mitto_page html_tree_builder_test dom_test fonts_test style_test layout_test libsanitizer_shared_hooks.so
     steps: *steps
 
   runtime-ubsan:
@@ -437,7 +444,7 @@ jobs:
       UV_LOCKED: "1"
       CONFIG: runtime-ubsan
       TESTS: page
-      FILES: mitto_page html_tree_builder_test dom_test fonts_test style_test
+      FILES: mitto_page html_tree_builder_test dom_test fonts_test style_test layout_test
     steps: *steps
 
   # The tree builder's, the XML parsers', XPath's and XSLT's fuzz targets, which build with V8, as the Page program

@@ -201,8 +201,10 @@ class ShapeValue : public base::RefCounted<ShapeValue> {
  public:
   // An image.
   explicit ShapeValue(scoped_refptr<const StyleImage> image);
-  // A computed value that waits for nothing: a shape, a box or both.
-  explicit ShapeValue(scoped_refptr<const CssValue> shape);
+  // A computed value that waits for nothing: a shape, a box or both, and the
+  // same with the shape's lengths times the zoom.
+  ShapeValue(scoped_refptr<const CssValue> shape,
+             scoped_refptr<const CssValue> zoomed_shape);
   ShapeValue(const ShapeValue&) = delete;
   ShapeValue& operator=(const ShapeValue&) = delete;
 
@@ -212,6 +214,10 @@ class ShapeValue : public base::RefCounted<ShapeValue> {
   const StyleImage* GetImage() const { return image_.get(); }
   // Null for an image.
   const CssValue* Shape() const { return shape_.get(); }
+  // Shape() with the lengths of its shape in layout's pixels, times the zoom,
+  // as Blink's shapes keep them; a path() is as in Shape(), unzoomed. Null for
+  // an image.
+  const CssValue* ZoomedShape() const { return zoomed_shape_.get(); }
 
  private:
   friend class base::RefCounted<ShapeValue>;
@@ -219,6 +225,7 @@ class ShapeValue : public base::RefCounted<ShapeValue> {
 
   const scoped_refptr<const StyleImage> image_;
   const scoped_refptr<const CssValue> shape_;
+  const scoped_refptr<const CssValue> zoomed_shape_;
 };
 
 // -webkit-box-reflect
