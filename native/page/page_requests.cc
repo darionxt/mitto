@@ -1048,17 +1048,17 @@ void PageRequests::OnResponseBody(PageResponseBody body) {
   ProcessResponseBody(std::move(body), /*held=*/false);
 }
 
-void PageRequests::ProcessResponseBody(PageResponseBody body, bool held) {
+bool PageRequests::ProcessResponseBody(PageResponseBody body, bool held) {
   Open* const open = Find(body.number, "a body");
   if (!open) {
-    return;
+    return false;
   }
   if (!open->started ||
       (!held && body.bytes.size() > kBodyWindow - open->untaken)) {
     refuse_.Run(base::StrCat({"more of the body of request ",
                               base::NumberToString(body.number),
                               " than the Page has given credit for"}));
-    return;
+    return false;
   }
   // One that FailAndCancel() let go has kept its entry, whose decoded size
   // counts what comes until its end, as the network service counts it.
@@ -1071,7 +1071,7 @@ void PageRequests::ProcessResponseBody(PageResponseBody body, bool held) {
     if (open->drains && !held) {
       SendCredit(body.number, body.bytes.size());
     }
-    return;
+    return true;
   }
   if (!held) {
     open->untaken += body.bytes.size();
@@ -1082,6 +1082,7 @@ void PageRequests::ProcessResponseBody(PageResponseBody body, bool held) {
       isolate, open->timed ? &open->timed->context : nullptr);
   // The client may take the bytes, and give credit, before this returns.
   open->client->OnResponseBody(std::move(body.bytes));
+  return true;
 }
 
 void PageRequests::OnRequestBodyCredit(const PageCredit& credit) {
@@ -1223,7 +1224,12 @@ bool PageRequests::TakeBodyOfEnd(PageResponseBody body) {
                               ", which is not a navigation"}));
     return false;
   }
-  OnResponseBody(std::move(body));
+  // Refused bytes refuse the end that brought them.
+  if (ShouldHold(number)) {
+    HoldBody(std::move(body));
+  } else if (!ProcessResponseBody(std::move(body), /*held=*/false)) {
+    return false;
+  }
   return open_.contains(number);
 }
 
