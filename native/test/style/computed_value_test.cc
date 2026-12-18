@@ -1291,6 +1291,18 @@ TEST(ComputedValueTest, TransitionPropertyHoldsNames) {
   ASSERT_TRUE(all);
   EXPECT_EQ(all->value_id(), CssValueId::kAll);
 
+  // `none` stays a keyword.
+  const scoped_refptr<const CssValue> none = ComputedValue(
+      CssPropertyId::kTransitionProperty,
+      *TestStyle("transition-property:none"), CssValuePhase::kComputedValue);
+  ASSERT_TRUE(none);
+  const auto& none_list = To<CssValueList>(*none);
+  ASSERT_EQ(none_list.size(), 1u);
+  const auto* const none_keyword =
+      DynamicTo<CssIdentifierValue>(&none_list.Item(0));
+  ASSERT_TRUE(none_keyword);
+  EXPECT_EQ(none_keyword->value_id(), CssValueId::kNone);
+
   // With other parts of a transition, the item stands for `all` by name.
   const scoped_refptr<const CssValue> by_name = ComputedValue(
       CssPropertyId::kTransitionProperty, *TestStyle("transition-duration:1s"),
