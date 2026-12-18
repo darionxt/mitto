@@ -489,7 +489,9 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   scoped_refptr<const ComputedStyle> style_;
 
   uint32_t types_ = 0;
-  PositionedState positioned_state_ : 2 = kIsStaticallyPositioned;
+  // Unsigned, as Blink has it: a bit-field of an enum is signed in the
+  // Windows ABI, where kIsOutOfFlowPositioned would read back as -2.
+  unsigned positioned_state_ : 2 = kIsStaticallyPositioned;  // PositionedState
   bool is_anonymous_ : 1;
   bool is_floating_ : 1 = false;
   bool is_inline_ : 1 = true;
