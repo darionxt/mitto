@@ -100,6 +100,14 @@ class LayoutAlgorithm {
   // invoked directly on subclasses.
   ~LayoutAlgorithm() = default;
 
+  enum RelayoutType {
+    kNoRelayout = 0,
+    kRelayoutIgnoringLineClamp = 1 << 0,
+    kRelayoutForMarginTrim = 1 << 1,
+  };
+  // Bitmask of active relayout types (`RelayoutType`).
+  using RelayoutMode = int;
+
   const ConstraintSpace& GetConstraintSpace() const {
     return container_builder_.GetConstraintSpace();
   }
@@ -135,9 +143,41 @@ class LayoutAlgorithm {
     return container_builder_.GetExclusionSpace();
   }
 
+  // Copy data from the previous layout algorithm that's causing us to relayout,
+  // and set up any new relayout data for the additional relayout type.
+  // Subclasses that have data to set up on their own should override this
+  // function and do their stuff in addition to calling this function.
+  void SetupRelayoutData(const LayoutAlgorithm& previous_algorithm,
+                         RelayoutType relayout_type) {
+    container_builder_.SetBoxType(
+        previous_algorithm.container_builder_.GetBoxType());
+  }
+
+  // Re-run this layout algorithm for the specified type of relayout.
+  template <typename Algorithm>
+  const LayoutResult* Relayout(RelayoutType relayout_type) const {
+    // Don't retry with the same type.
+    DCHECK(!(relayout_mode_ & relayout_type));
+
+    LayoutAlgorithmParams params(Node(),
+                                 container_builder_.InitialFragmentGeometry(),
+                                 GetConstraintSpace());
+    params.break_token = GetBreakToken();
+
+    Algorithm relayout_algorithm(params);
+    relayout_algorithm.relayout_mode_ = relayout_mode_ | relayout_type;
+    relayout_algorithm.SetupRelayoutData(*static_cast<const Algorithm*>(this),
+                                         relayout_type);
+    return relayout_algorithm.Layout();
+  }
+
   InputNodeType node_;
 
   BoxFragmentBuilderType container_builder_;
+
+  // The relayout types that are currently active. Every time Relayout() is
+  // called, another RelayoutType is added to this field.
+  RelayoutMode relayout_mode_ = kNoRelayout;
 };
 
 }  // namespace mitto

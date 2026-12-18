@@ -30,6 +30,10 @@
 // THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// Copyright 2022 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
 
 #include "mitto/layout/layout_block_flow.h"
 
@@ -250,6 +254,14 @@ void LayoutBlockFlow::RemoveChild(LayoutObject* old_child) {
 }
 
 bool LayoutBlockFlow::CreatesNewFormattingContext() const {
+  // https://drafts.csswg.org/css-align/#distribution-block
+  // All values other than normal force the block container to establish an
+  // independent formatting context.
+  const StyleContentAlignmentData& align_content = Style().AlignContent();
+  if (align_content.GetComputedPosition() != ContentPosition::kNormal ||
+      align_content.Distribution() != ContentDistributionType::kDefault) {
+    return true;
+  }
   // The specs require this object to establish a new formatting context.
   return IsInline() || IsFloatingOrOutOfFlowPositioned() ||
          IsScrollContainer() || IsFlexItem() || IsDocumentElement() ||
