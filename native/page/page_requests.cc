@@ -1240,13 +1240,13 @@ void PageRequests::ProcessResponseEnded(const PageResponseEnded& ended) {
   // end, so that a script sees its own. A request that the Session refused
   // before it started never loaded, as Blink fails such a fetch first.
   if (timed && !timed->cancelled.is_null()) {
-    // FailAndCancel()'s: an end that the Session sent before the cancel reached
-    // it came with all of the body, as Blink's network service had completed
-    // the load before the task that cancels Blink's loader ran. The Session's
-    // answer to the cancel, ERR_ABORTED with no completion time, ends it as of
-    // the cancel, with none of the body and none of a response that came
-    // after the cancel, and a refusal before the request started, as another
-    // error with no completion time, adds none.
+    // FailAndCancel()'s: an end with a completion time came with all of the
+    // body, which the Session had as the cancel reached it, as Blink's network
+    // service had completed the load before the task that cancels Blink's
+    // loader ran. The end of a body that the cancel cut off, ERR_ABORTED with
+    // no completion time, ends it as of the cancel, with none of the body and
+    // none of a response that came after the cancel, and a refusal before the
+    // request started, as another error with no completion time, adds none.
     if (ended.completion_time != 0) {
       if (timed->response_after_cancel) {
         timed->response = std::move(timed->response_after_cancel);
