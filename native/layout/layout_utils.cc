@@ -10,6 +10,7 @@
 #include "base/check_op.h"
 #include "base/dcheck_is_on.h"
 #include "mitto/layout/block_break_token.h"
+#include "mitto/layout/block_layout_algorithm_utils.h"
 #include "mitto/layout/block_node.h"
 #include "mitto/layout/constraint_space.h"
 #include "mitto/layout/geometry/margin_strut.h"
@@ -323,6 +324,11 @@ LayoutCacheStatus CalculateSizeBasedLayoutCacheStatusWithGeometry(
   // Determine if we need relayout for an alignment baseline change.
   if (new_space.IsTableCell()) {
     DCHECK(old_space.IsTableCell());
+
+    if (ComputeContentAlignmentForTableCell(style) !=
+        BlockContentAlignment::kBaseline) {
+      return LayoutCacheStatus::kHit;
+    }
 
     auto new_alignment_baseline = new_space.TableCellAlignmentBaseline();
     auto old_alignment_baseline = old_space.TableCellAlignmentBaseline();

@@ -6,6 +6,13 @@
 //               All rights reserved.
 // Copyright (C) 2013 Adobe Systems Incorporated. All rights reserved.
 // Copyright (C) 2003, 2006, 2007 Apple Inc. All rights reserved.
+// Copyright (C) 2000 Lars Knoll (knoll@kde.org)
+//           (C) 2000 Antti Koivisto (koivisto@kde.org)
+//           (C) 2000 Dirk Mueller (mueller@kde.org)
+//           (C) 2004 Allan Sandfeld Jensen (kde@carewolf.com)
+// Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2012 Apple Inc.
+//               All rights reserved.
+// Copyright (C) 2009 Google Inc. All rights reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -129,6 +136,75 @@ bool LayoutBox::HasLeftOverflow() const {
   }
 }
 
+PhysicalBoxStrut LayoutBox::BorderOutsets() const {
+  return {LayoutUnit(Style().BorderTopWidth()),
+          LayoutUnit(Style().BorderRightWidth()),
+          LayoutUnit(Style().BorderBottomWidth()),
+          LayoutUnit(Style().BorderLeftWidth())};
+}
+
+PhysicalRect LayoutBox::PhysicalPaddingBoxRect() const {
+  PhysicalRect rect(PhysicalOffset(), StitchedSize());
+  if (!layout_results_.empty()) {
+    const PhysicalBoxFragment& first_fragment = *GetPhysicalFragment(0);
+    const PhysicalBoxFragment& last_fragment =
+        *GetPhysicalFragment(PhysicalFragmentCount() - 1);
+    const WritingDirectionMode writing_direction =
+        Style().GetWritingDirection();
+    BoxStrut insets = (first_fragment.Borders() + first_fragment.Scrollbar())
+                          .ConvertToLogical(writing_direction);
+    insets.block_end = (last_fragment.Borders() + last_fragment.Scrollbar())
+                           .ConvertToLogical(writing_direction)
+                           .block_end;
+    rect.Contract(insets.ConvertToPhysical(writing_direction));
+  }
+  // This may be called in a layout, before the box has its new size. A
+  // scrollbar may be wider than the padding box, too.
+  rect.size.ClampNegativeToZero();
+  return rect;
+}
+
+bool LayoutBox::HasScrollbarGutter() const {
+  const EOverflow overflow = Style().OverflowBlockDirection();
+  return !Style().IsScrollbarGutterAuto() && RespectsCSSOverflow() &&
+         (overflow == EOverflow::kAuto || overflow == EOverflow::kScroll ||
+          overflow == EOverflow::kHidden);
+}
+
+PhysicalBoxStrut LayoutBox::ComputeScrollbars() const {
+  PhysicalBoxStrut scrollbars;
+  if (scrollbars_) {
+    const LayoutUnit vertical_width(scrollbars_->VerticalWidth(*this));
+    if (Style().ShouldPlaceVerticalScrollbarOnLeft()) {
+      scrollbars.left = vertical_width;
+    } else {
+      scrollbars.right = vertical_width;
+    }
+    scrollbars.bottom = LayoutUnit(scrollbars_->HorizontalHeight(*this));
+  }
+
+  if (HasScrollbarGutter()) {
+    const LayoutUnit gutter_size(Scrollbars::Thickness(*this));
+    const LayoutUnit other_gutter_size =
+        Style().IsScrollbarGutterBothEdges() ? gutter_size : LayoutUnit();
+    if (!IsHorizontalWritingMode()) {
+      scrollbars.bottom = gutter_size;
+      scrollbars.top = other_gutter_size;
+    } else if (Style().ShouldPlaceVerticalScrollbarOnLeft()) {
+      scrollbars.left = gutter_size;
+      scrollbars.right = other_gutter_size;
+    } else {
+      scrollbars.right = gutter_size;
+      scrollbars.left = other_gutter_size;
+    }
+  }
+  return scrollbars;
+}
+
+BoxStrut LayoutBox::ComputeLogicalScrollbars() const {
+  return ComputeScrollbars().ConvertToLogical(Style().GetWritingDirection());
+}
+
 OverflowClipAxes LayoutBox::GetOverflowClipAxes() const {
   if (ShouldApplyPaintContainment()) {
     return kOverflowClipBothAxis;
@@ -143,6 +219,31 @@ OverflowClipAxes LayoutBox::GetOverflowClipAxes() const {
                                                      : kOverflowClipX) |
          (Style().OverflowY() == EOverflow::kVisible ? kNoOverflowClip
                                                      : kOverflowClipY);
+}
+
+bool LayoutBox::ShouldApplyOverflowClipMargin() const {
+  // A scroll container clips at its padding box.
+  if (IsScrollContainer()) {
+    return false;
+  }
+  const std::optional<StyleOverflowClipMargin>& margin =
+      Style().OverflowClipMargin();
+  if (!margin || (margin->GetReferenceBox() ==
+                      StyleOverflowClipMargin::ReferenceBox::kPaddingBox &&
+                  margin->GetMargin() == 0)) {
+    return false;
+  }
+
+  // A replaced element clips with any `overflow` but `visible`.
+  const EOverflow overflow_x = Style().OverflowX();
+  const EOverflow overflow_y = Style().OverflowY();
+  const bool is_overflow_clip =
+      IsLayoutReplaced()
+          ? overflow_x != EOverflow::kVisible &&
+                overflow_y != EOverflow::kVisible
+          : overflow_x == EOverflow::kClip && overflow_y == EOverflow::kClip;
+  return (is_overflow_clip || ShouldApplyPaintContainment()) &&
+         RespectsCSSOverflow();
 }
 
 bool LayoutBox::ChildLayoutBlockedByDisplayLock() const {
@@ -521,7 +622,81 @@ const LayoutResult* LayoutBox::CachedLayoutResult(
 }
 
 void LayoutBox::UpdateAfterLayout() {
+  SetScrollableOverflowFromLayoutResults();
+  if (scrollbars_ && scrollbars_->UpdateAfterLayout(*this)) {
+    SetIntrinsicLogicalWidthsDirty();
+  }
   ClearNeedsLayout();
+}
+
+void LayoutBox::SetScrollableOverflowFromLayoutResults() {
+  scrollable_overflow_.reset();
+  if (IsLayoutReplaced()) {
+    return;
+  }
+  const PhysicalRect scrollable_overflow =
+      ComputeScrollableOverflowFromFragments();
+  if (!scrollable_overflow.IsEmpty() &&
+      !PhysicalPaddingBoxRect().Contains(scrollable_overflow)) {
+    scrollable_overflow_ = scrollable_overflow;
+  }
+}
+
+PhysicalRect LayoutBox::ComputeScrollableOverflowFromFragments() const {
+  const WritingMode writing_mode = Style().GetWritingMode();
+  std::optional<PhysicalRect> scrollable_overflow;
+  LayoutUnit consumed_block_size;
+  LayoutUnit fragment_width_sum;
+
+  // Iterate over all the fragments and unite their individual
+  // scrollable-overflow to determine the final scrollable-overflow.
+  for (size_t i = 0; i < PhysicalFragmentCount(); ++i) {
+    const PhysicalBoxFragment& fragment = *GetPhysicalFragment(i);
+    // In order to correctly unite the overflow, we need to shift an individual
+    // fragment's scrollable-overflow by previously consumed block-size so far.
+    PhysicalOffset offset_adjust;
+    switch (writing_mode) {
+      case WritingMode::kHorizontalTb:
+        offset_adjust = {LayoutUnit(), consumed_block_size};
+        break;
+      case WritingMode::kVerticalRl:
+      case WritingMode::kSidewaysRl:
+        // For flipped-blocks writing-modes, we build the total overflow rect
+        // from right-to-left (adding with negative offsets). At the end we
+        // need to make the origin relative to the LHS, so we add the total
+        // fragment width.
+        fragment_width_sum += fragment.Size().width;
+        offset_adjust = {-fragment.Size().width - consumed_block_size,
+                         LayoutUnit()};
+        break;
+      case WritingMode::kVerticalLr:
+      case WritingMode::kSidewaysLr:
+        offset_adjust = {consumed_block_size, LayoutUnit()};
+        break;
+    }
+
+    PhysicalRect fragment_scrollable_overflow = fragment.ScrollableOverflow();
+    fragment_scrollable_overflow.offset += offset_adjust;
+
+    // If we are the first fragment just set the scrollable-overflow.
+    if (!scrollable_overflow) {
+      scrollable_overflow = fragment_scrollable_overflow;
+    } else {
+      scrollable_overflow->UniteEvenIfEmpty(fragment_scrollable_overflow);
+    }
+
+    if (const BlockBreakToken* const break_token = fragment.GetBreakToken()) {
+      consumed_block_size = break_token->ConsumedBlockSize();
+    }
+  }
+
+  if (!scrollable_overflow) {
+    return PhysicalRect();
+  }
+  if (IsFlippedBlocksWritingMode(writing_mode)) {
+    scrollable_overflow->offset.left += fragment_width_sum;
+  }
+  return *scrollable_overflow;
 }
 
 std::optional<MinMaxSizesResult> LayoutBox::CachedIntrinsicLogicalWidths(
@@ -593,6 +768,14 @@ void LayoutBox::UpdateFromStyle() {
   SetHasNonVisibleOverflow((!Style().IsOverflowVisibleAlongBothAxes() ||
                             ShouldApplyPaintContainment()) &&
                            RespectsCSSOverflow());
+  if (!IsScrollContainer()) {
+    scrollbars_.reset();
+    return;
+  }
+  if (!scrollbars_) {
+    scrollbars_ = std::make_unique<Scrollbars>();
+  }
+  scrollbars_->UpdateAfterStyleChange(*this);
 }
 
 void LayoutBox::WillBeDestroyed() {

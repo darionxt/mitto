@@ -76,6 +76,7 @@ source_set("style") {
     "rule_set.h",
     "shadow_list.cc",
     "shadow_list.h",
+    "style_alignment_data.h",
     "style_box_types.cc",
     "style_box_types.h",
     "style_builder.cc",

@@ -3,20 +3,35 @@
 #include <stdint.h>
 #include <string.h>
 
+#include <initializer_list>
 #include <memory>
 #include <optional>
+#include <string_view>
+#include <utility>
+#include <vector>
 
 #include "base/check.h"
 #include "base/check_op.h"
 #include "base/memory/raw_ptr.h"
 #include "base/no_destructor.h"
+#include "base/notreached.h"
 #include "base/numerics/safe_conversions.h"
 #include "base/strings/strcat.h"
+#include "base/strings/string_number_conversions.h"
+#include "base/strings/string_split.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/text.h"
+#include "mitto/layout/block_node.h"
+#include "mitto/layout/casting.h"
+#include "mitto/layout/constraint_space_builder.h"
 #include "mitto/layout/layout_object_factory.h"
 #include "mitto/layout/layout_text.h"
+#include "mitto/layout/length_utils.h"
+#include "mitto/style/computed_style_constants.h"
+#include "mitto/style/length.h"
+#include "mitto/style/style_alignment_data.h"
+#include "mitto/test/layout/geometry_for_test.h"
 #include "third_party/icu/source/common/unicode/udata.h"
 #include "third_party/icu/source/common/unicode/utypes.h"
 #include "v8/include/libplatform/libplatform.h"
@@ -68,6 +83,261 @@ class TestIsolate {
 
 void EnsureIsolate() {
   static base::NoDestructor<TestIsolate> isolate;
+}
+
+std::vector<std::string_view> Split(std::string_view text,
+                                    std::string_view separators) {
+  return base::SplitStringPiece(text, separators, base::TRIM_WHITESPACE,
+                                base::SPLIT_WANT_NONEMPTY);
+}
+
+Length ToLength(std::string_view value) {
+  if (value == "auto") {
+    return Length::Auto();
+  }
+  if (value == "fit-content") {
+    return Length::FitContent();
+  }
+  const bool is_percentage = value.ends_with('%');
+  if (is_percentage) {
+    value.remove_suffix(1);
+  } else if (value.ends_with("px")) {
+    value.remove_suffix(2);
+  }
+  double number;
+  CHECK(base::StringToDouble(value, &number)) << value;
+  return is_percentage ? Length::Percent(number) : Length::Fixed(number);
+}
+
+// The values of a property that has one for each side.
+struct Sides {
+  std::string_view top;
+  std::string_view right;
+  std::string_view bottom;
+  std::string_view left;
+};
+
+Sides ToSides(std::string_view value) {
+  const std::vector<std::string_view> values = Split(value, " ");
+  CHECK(!values.empty() && values.size() <= 4) << value;
+  Sides sides;
+  sides.top = values[0];
+  sides.right = values.size() > 1 ? values[1] : sides.top;
+  sides.bottom = values.size() > 2 ? values[2] : sides.top;
+  sides.left = values.size() > 3 ? values[3] : sides.right;
+  return sides;
+}
+
+template <typename Value>
+using Keywords = std::initializer_list<std::pair<std::string_view, Value>>;
+
+template <typename Value>
+Value ToKeyword(std::string_view value, Keywords<Value> keywords) {
+  for (const auto& [keyword, result] : keywords) {
+    if (keyword == value) {
+      return result;
+    }
+  }
+  NOTREACHED() << value;
+}
+
+EOverflow ToOverflow(std::string_view value) {
+  return ToKeyword<EOverflow>(value, {{"auto", EOverflow::kAuto},
+                                      {"clip", EOverflow::kClip},
+                                      {"hidden", EOverflow::kHidden},
+                                      {"scroll", EOverflow::kScroll},
+                                      {"visible", EOverflow::kVisible}});
+}
+
+// Sets a property whose value is a length. Returns false for another one.
+bool SetLength(ComputedStyleBuilder& builder,
+               std::string_view property,
+               std::string_view value) {
+  using Builder = ComputedStyleBuilder;
+  using Setter = void (*)(Builder&, Length);
+  static constexpr std::pair<std::string_view, Setter> kSetters[] = {
+      {"bottom", [](Builder& b, Length l) { b.SetBottom(std::move(l)); }},
+      {"height", [](Builder& b, Length l) { b.SetHeight(std::move(l)); }},
+      {"left", [](Builder& b, Length l) { b.SetLeft(std::move(l)); }},
+      {"margin-bottom",
+       [](Builder& b, Length l) { b.SetMarginBottom(std::move(l)); }},
+      {"margin-left",
+       [](Builder& b, Length l) { b.SetMarginLeft(std::move(l)); }},
+      {"margin-right",
+       [](Builder& b, Length l) { b.SetMarginRight(std::move(l)); }},
+      {"margin-top",
+       [](Builder& b, Length l) { b.SetMarginTop(std::move(l)); }},
+      {"max-height",
+       [](Builder& b, Length l) { b.SetMaxHeight(std::move(l)); }},
+      {"max-width", [](Builder& b, Length l) { b.SetMaxWidth(std::move(l)); }},
+      {"min-height",
+       [](Builder& b, Length l) { b.SetMinHeight(std::move(l)); }},
+      {"min-width", [](Builder& b, Length l) { b.SetMinWidth(std::move(l)); }},
+      {"padding-bottom",
+       [](Builder& b, Length l) { b.SetPaddingBottom(std::move(l)); }},
+      {"padding-left",
+       [](Builder& b, Length l) { b.SetPaddingLeft(std::move(l)); }},
+      {"padding-right",
+       [](Builder& b, Length l) { b.SetPaddingRight(std::move(l)); }},
+      {"padding-top",
+       [](Builder& b, Length l) { b.SetPaddingTop(std::move(l)); }},
+      {"right", [](Builder& b, Length l) { b.SetRight(std::move(l)); }},
+      {"top", [](Builder& b, Length l) { b.SetTop(std::move(l)); }},
+      {"width", [](Builder& b, Length l) { b.SetWidth(std::move(l)); }},
+  };
+  for (const auto& [name, set] : kSetters) {
+    if (name == property) {
+      set(builder, ToLength(value));
+      return true;
+    }
+  }
+  return false;
+}
+
+void SetKeyword(ComputedStyleBuilder& builder,
+                std::string_view property,
+                std::string_view value) {
+  if (property == "align-content") {
+    builder.SetAlignContent(StyleContentAlignmentData(
+        ToKeyword<ContentPosition>(value, {{"center", ContentPosition::kCenter},
+                                           {"end", ContentPosition::kEnd},
+                                           {"start", ContentPosition::kStart}}),
+        ContentDistributionType::kDefault));
+  } else if (property == "border-width") {
+    // The borders are solid ones, as others have no width.
+    const Sides widths = ToSides(value);
+    const auto width = [](std::string_view side) {
+      return base::checked_cast<int>(ToLength(side).Pixels());
+    };
+    builder.SetBorderTopWidth(width(widths.top));
+    builder.SetBorderTopStyle(EBorderStyle::kSolid);
+    builder.SetBorderRightWidth(width(widths.right));
+    builder.SetBorderRightStyle(EBorderStyle::kSolid);
+    builder.SetBorderBottomWidth(width(widths.bottom));
+    builder.SetBorderBottomStyle(EBorderStyle::kSolid);
+    builder.SetBorderLeftWidth(width(widths.left));
+    builder.SetBorderLeftStyle(EBorderStyle::kSolid);
+  } else if (property == "clear") {
+    builder.SetClear(ToKeyword<EClear>(value, {{"both", EClear::kBoth},
+                                               {"left", EClear::kLeft},
+                                               {"none", EClear::kNone},
+                                               {"right", EClear::kRight}}));
+  } else if (property == "contain") {
+    builder.SetContain(ToKeyword<Containment>(
+        value, {{"layout", kContainsLayout}, {"paint", kContainsPaint}}));
+  } else if (property == "direction") {
+    builder.SetDirection(ToKeyword<TextDirection>(
+        value, {{"ltr", TextDirection::kLtr}, {"rtl", TextDirection::kRtl}}));
+  } else if (property == "display") {
+    builder.SetDisplay(
+        ToKeyword<EDisplay>(value, {{"block", EDisplay::kBlock},
+                                    {"flex", EDisplay::kFlex},
+                                    {"flow-root", EDisplay::kFlowRoot},
+                                    {"inline", EDisplay::kInline},
+                                    {"table", EDisplay::kTable},
+                                    {"table-cell", EDisplay::kTableCell}}));
+  } else if (property == "float") {
+    builder.SetFloating(ToKeyword<EFloat>(
+        value, {{"left", EFloat::kLeft}, {"right", EFloat::kRight}}));
+  } else if (property == "justify-self") {
+    builder.SetJustifySelf(StyleSelfAlignmentData(
+        ToKeyword<ItemPosition>(value, {{"center", ItemPosition::kCenter},
+                                        {"end", ItemPosition::kEnd},
+                                        {"stretch", ItemPosition::kStretch}}),
+        OverflowAlignment::kDefault));
+  } else if (property == "margin-trim") {
+    builder.SetMarginTrim(ToKeyword<EMarginTrim>(
+        value, {{"block", kMarginTrimBlock},
+                {"block-end", kMarginTrimBlockEnd},
+                {"block-start", kMarginTrimBlockStart}}));
+  } else if (property == "overflow-x") {
+    builder.SetOverflowX(ToOverflow(value));
+  } else if (property == "overflow-y") {
+    builder.SetOverflowY(ToOverflow(value));
+  } else if (property == "position") {
+    builder.SetPosition(
+        ToKeyword<EPosition>(value, {{"absolute", EPosition::kAbsolute},
+                                     {"fixed", EPosition::kFixed},
+                                     {"relative", EPosition::kRelative}}));
+  } else if (property == "scrollbar-gutter") {
+    builder.SetScrollbarGutter(ToKeyword<unsigned>(
+        value,
+        {{"both-edges", kScrollbarGutterStable | kScrollbarGutterBothEdges},
+         {"stable", kScrollbarGutterStable}}));
+  } else if (property == "scrollbar-width") {
+    builder.SetScrollbarWidth(ToKeyword<EScrollbarWidth>(
+        value,
+        {{"none", EScrollbarWidth::kNone}, {"thin", EScrollbarWidth::kThin}}));
+  } else if (property == "text-align") {
+    builder.SetTextAlign(ToKeyword<ETextAlign>(
+        value, {{"-webkit-center", ETextAlign::kWebkitCenter},
+                {"-webkit-right", ETextAlign::kWebkitRight}}));
+  } else if (property == "writing-mode") {
+    builder.SetWritingMode(ToKeyword<WritingMode>(
+        value, {{"horizontal-tb", WritingMode::kHorizontalTb},
+                {"vertical-lr", WritingMode::kVerticalLr},
+                {"vertical-rl", WritingMode::kVerticalRl}}));
+  } else {
+    NOTREACHED() << property;
+  }
+}
+
+void SetDeclaration(ComputedStyleBuilder& builder,
+                    std::string_view property,
+                    std::string_view value) {
+  if (SetLength(builder, property, value)) {
+    return;
+  }
+  if (property == "margin" || property == "padding") {
+    const Sides sides = ToSides(value);
+    SetLength(builder, base::StrCat({property, "-top"}), sides.top);
+    SetLength(builder, base::StrCat({property, "-right"}), sides.right);
+    SetLength(builder, base::StrCat({property, "-bottom"}), sides.bottom);
+    SetLength(builder, base::StrCat({property, "-left"}), sides.left);
+    return;
+  }
+  if (property == "overflow") {
+    SetKeyword(builder, "overflow-x", value);
+    SetKeyword(builder, "overflow-y", value);
+    return;
+  }
+  SetKeyword(builder, property, value);
+}
+
+scoped_refptr<const ComputedStyle> StyleWith(std::string_view declarations) {
+  return BoxTreeForTest::Style(
+      EDisplay::kBlock, [&](ComputedStyleBuilder& builder) {
+        bool is_inline = false;
+        bool is_blockified = false;
+        for (const std::string_view declaration : Split(declarations, ";")) {
+          const std::vector<std::string_view> parts = Split(declaration, ":");
+          CHECK_EQ(parts.size(), 2u) << declaration;
+          SetDeclaration(builder, parts[0], parts[1]);
+          is_inline |= parts[0] == "display" && parts[1] == "inline";
+          is_blockified |= parts[0] == "float" || parts[1] == "absolute" ||
+                           parts[1] == "fixed";
+        }
+        builder.SetIsOriginalDisplayInlineType(is_inline);
+        if (is_inline && is_blockified) {
+          builder.SetDisplay(EDisplay::kBlock);
+        }
+      });
+}
+
+// The container is a horizontal one.
+void LayOut(LayoutBox* box, const LogicalSize& size, bool is_new_fc) {
+  const WritingDirectionMode writing_direction =
+      box->Style().GetWritingDirection();
+  ConstraintSpaceBuilder builder(WritingMode::kHorizontalTb, writing_direction,
+                                 is_new_fc);
+  if (writing_direction.IsHorizontal()) {
+    builder.SetInlineAutoBehavior(AutoSizeBehavior::kStretchImplicit);
+  } else {
+    builder.SetOrthogonalFallbackInlineSize(LayoutUnit(600));
+  }
+  builder.SetAvailableSize(size);
+  builder.SetPercentageResolutionSize(size);
+  BlockNode(box).Layout(builder.ToConstraintSpace());
 }
 
 }  // namespace
@@ -126,6 +396,21 @@ LayoutObject* BoxTreeForTest::Add(LayoutObject* parent,
   return box;
 }
 
+LayoutBox* BoxTreeForTest::AddBox(LayoutObject* parent,
+                                  std::string_view declarations) {
+  const scoped_refptr<const ComputedStyle> style = StyleWith(declarations);
+  auto* const box =
+      To<LayoutBox>(CreateLayoutObject(CreateElement(u"div"), *style));
+  box->SetStyle(style);
+  parent->AddChild(box);
+  return box;
+}
+
+// static
+void BoxTreeForTest::SetStyle(LayoutBox* box, std::string_view declarations) {
+  box->SetStyle(StyleWith(declarations));
+}
+
 LayoutObject* BoxTreeForTest::Text(const std::u16string& data) {
   auto* const text = bindings::MakeGarbageCollected<LayoutText>(
       mitto::Text::Create(*document_, data), data);
@@ -163,6 +448,25 @@ void ClearMarks(LayoutObject& object) {
     box->ClearIntrinsicLogicalWidthsDirty();
     box->ClearNeedsCollectInlines();
   }
+}
+
+void LayOut(LayoutBox* box, int inline_size) {
+  LayOut(box, LogicalSize(LayoutUnit(inline_size), kIndefiniteSize),
+         BlockNode(box).CreatesNewFormattingContext());
+}
+
+void LayOutRoot(LayoutBox* box) {
+  LayOut(box, LogicalSize(800, 600), /*is_new_fc=*/true);
+}
+
+std::string Place(const LayoutBox* box) {
+  const PhysicalSize size = box->StitchedSize();
+  const PhysicalOffset offset = box->PhysicalLocation();
+  const auto text = [](LayoutUnit value) {
+    return base::NumberToString(value.ToDouble());
+  };
+  return base::StrCat({text(size.width), "x", text(size.height), "@",
+                       text(offset.left), ",", text(offset.top)});
 }
 
 }  // namespace mitto
