@@ -392,4 +392,40 @@ bool IsResolutionUnit(CssUnit unit) {
   return CssUnitCategoryOf(unit) == CssUnitCategory::kResolution;
 }
 
+bool NeedsInsertedComment(const CssToken& a, const CssToken& b) {
+  using Type = CssTokenType;
+  const auto is_delimiter = [](const CssToken& token, char32_t c) {
+    return token.type == Type::kDelimiter && token.delimiter == c;
+  };
+  const bool b_starts_identifier =
+      b.type == Type::kIdent || b.type == Type::kFunction ||
+      b.type == Type::kUrl || b.type == Type::kBadUrl || b.type == Type::kCdc ||
+      is_delimiter(b, '-');
+  const bool b_is_numeric = b.type == Type::kNumber ||
+                            b.type == Type::kPercentage ||
+                            b.type == Type::kDimension;
+
+  // Rows 1 to 7 of the table.
+  if (a.type == Type::kIdent || a.type == Type::kAtKeyword ||
+      a.type == Type::kHash || a.type == Type::kDimension ||
+      a.type == Type::kNumber || is_delimiter(a, '#') || is_delimiter(a, '-')) {
+    if (a.type == Type::kIdent && b.type == Type::kLeftParenthesis) {
+      return true;
+    }
+    if (a.type == Type::kNumber && b.type == Type::kDelimiter) {
+      return b.delimiter == '%';
+    }
+    return b_starts_identifier || b_is_numeric;
+  }
+  // Row 8.
+  if (is_delimiter(a, '@')) {
+    return b_starts_identifier;
+  }
+  // Rows 9 and 10.
+  if (is_delimiter(a, '.') || is_delimiter(a, '+')) {
+    return b_is_numeric;
+  }
+  return is_delimiter(a, '/') && is_delimiter(b, '*');
+}
+
 }  // namespace mitto

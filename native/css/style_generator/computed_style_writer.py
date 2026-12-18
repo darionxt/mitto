@@ -87,6 +87,8 @@ TYPES: Mapping[str, FieldType] = {
     "uint16_t": FieldType("uint16_t", None, is_scalar=True),
     "unsigned": FieldType("unsigned", None, is_scalar=True),
     "unsigned short": FieldType("uint16_t", None, is_scalar=True),
+    # What values show of the decorations that a box gets from those around it: their lines.
+    "AppliedTextDecorationVector": FieldType("TextDecorationLine", is_scalar=True),
     # A name or a string that a style may lack.
     "AtomicString": FieldType("std::optional<std::u16string>", None),
     "Vector<AtomicString>": FieldType("std::vector<std::u16string>", None),
@@ -120,20 +122,87 @@ TYPES: Mapping[str, FieldType] = {
         "WindRule",
         "WritingMode",
     ),
+    "CSSAnimationData": FieldType("StyleAnimationData", "mitto/style/style_animation_data.h"),
+    "CSSTransitionData": FieldType("StyleAnimationData", "mitto/style/style_animation_data.h"),
     "Font": FieldType("StyleFont", "mitto/style/style_font.h"),
+    # What only painting, scrolling or view transitions would take apart, which a style holds as its computed value.
+    **dict.fromkeys(
+        (
+            "BasicShape",
+            "ClipPathOperation",
+            "CounterPropertyList",
+            "OffsetPathOperation",
+            "SVGDashArray",
+            "ScrollMarkerGroup",
+            "StyleBorderShape",
+            "StylePath",
+            "StyleSVGResource",
+            "StyleViewTransitionName",
+        ),
+        FieldType("CssValue", "mitto/css/css_value.h"),
+    ),
+    "FillLayer": FieldType("FillLayers", "mitto/style/fill_layers.h"),
+    "SVGPaint": FieldType("SvgPaint", "mitto/style/style_paint_types.h"),
+    "ScopedCSSNameList": FieldType("StyleNameList", "mitto/style/style_anchor_types.h"),
+    **dict.fromkeys(
+        ("StyleAnchorScope", "StyleTimelineScope", "StyleTriggerScope"),
+        FieldType("StyleNameScope", "mitto/style/style_anchor_types.h"),
+    ),
+    # In seconds, where there is one.
+    "StyleInterestDelay": FieldType("std::optional<double>", None),
+    **dict.fromkeys(
+        ("StylePositionAnchor", "StyleViewTransitionGroup"),
+        FieldType("StyleKeywordOrName", "mitto/style/style_anchor_types.h"),
+    ),
+    "UnzoomedLength": FieldType("Length", "mitto/style/length.h"),
+    **dict.fromkeys(
+        ("RotateTransformOperation", "ScaleTransformOperation", "TranslateTransformOperation"),
+        FieldType("SharedTransformOperation", "mitto/style/transform_operations.h"),
+    ),
+    "Vector<TimelineAxis>": FieldType("std::vector<TimelineAxis>"),
+    "Vector<TimelineInset>": FieldType("std::vector<TimelineInset>", "mitto/style/style_scroll_types.h"),
+    "cc::ScrollSnapAlign": FieldType("ScrollSnapAlign", "mitto/style/style_scroll_types.h"),
+    "cc::ScrollSnapType": FieldType("ScrollSnapType", "mitto/style/style_scroll_types.h"),
     "std::optional<Length>": FieldType("std::optional<Length>", "mitto/style/length.h"),
     "std::optional<StyleOverflowClipMargin>": FieldType(
         "std::optional<StyleOverflowClipMargin>", "mitto/style/style_box_types.h"
     ),
+    **_of("mitto/style/content_data.h", "ContentData"),
+    **_of("mitto/style/gap_data_list.h", "GapDataList<EBorderStyle>", "GapDataList<StyleColor>", "GapDataList<int>"),
     **_of("mitto/style/length.h", "Length"),
     **_of("mitto/style/length_types.h", "LengthBox", "LengthPoint", "LengthSize"),
     **_of("mitto/style/list_style_type_data.h", "ListStyleTypeData"),
+    **_of("mitto/style/nine_piece_image.h", "NinePieceImage"),
     **_of("mitto/style/quotes_data.h", "QuotesData"),
     **_of("mitto/style/shadow_list.h", "ShadowList"),
-    **_of("mitto/style/style_alignment_data.h", "StyleContentAlignmentData", "StyleSelfAlignmentData"),
+    **_of(
+        "mitto/style/style_alignment_types.h",
+        "StyleContentAlignmentData",
+        "StyleFlexWrapData",
+        "StyleSelfAlignmentData",
+    ),
+    **_of("mitto/style/style_anchor_types.h", "PositionArea", "PositionTryFallbacks"),
     **_of("mitto/style/style_box_types.h", "StyleAspectRatio", "StyleIntrinsicLength", "Superellipse"),
     **_of("mitto/style/style_color_types.h", "StyleAutoColor", "StyleCaretColor", "StyleScrollbarColor"),
     **_of("mitto/style/style_color.h", "StyleColor"),
+    **_of(
+        "mitto/style/style_grid_types.h",
+        "ComputedGridTemplateAreas",
+        "ComputedGridTrackList",
+        "GridPosition",
+        "GridTrackList",
+    ),
+    **_of("mitto/style/style_image.h", "StyleImage"),
+    **_of(
+        "mitto/style/style_paint_types.h",
+        "CursorList",
+        "DynamicRangeLimit",
+        "FilterOperations",
+        "ShapeValue",
+        "StyleOffsetRotation",
+        "StyleReflection",
+        "TransformOrigin",
+    ),
     **_of(
         "mitto/style/style_text_types.h",
         "StyleHyphenateLimitChars",
@@ -147,75 +216,26 @@ TYPES: Mapping[str, FieldType] = {
         "TextSizeAdjust",
     ),
     **_of("mitto/style/style_variables.h", "StyleInheritedVariables", "StyleNonInheritedVariables"),
+    **_of("mitto/style/style_will_change_data.h", "StyleWillChangeData"),
+    **_of("mitto/style/transform_operations.h", "TransformOperations"),
 }
 
 # Blink's types that native/style has no port of: a field of one is left out of ComputedStyle. To port one, write it,
 # and move it to TYPES.
 WITHOUT_PORT: frozenset[str] = frozenset(
     {
-        # Backgrounds, masks, filters, shapes, transforms and SVG's paint.
-        "BasicShape",
-        "ClipPathOperation",
-        "CursorList",
-        "DynamicRangeLimit",
-        "FillLayer",
-        "FilterOperations",
+        # Parameters for SVG images, which are off, and what only painting needs.
         "LinkParameterList",
-        "NinePieceImage",
-        "OffsetPathOperation",
         "PaintImages",
-        "RotateTransformOperation",
-        "SVGDashArray",
-        "SVGPaint",
-        "ScaleTransformOperation",
-        "ShapeValue",
-        "StyleBorderShape",
-        "StyleImage",
-        "StyleOffsetRotation",
-        "StylePath",
-        "StyleReflection",
-        "StyleSVGResource",
-        "TransformOperations",
-        "TransformOrigin",
-        "TranslateTransformOperation",
-        "UnzoomedLength",
-        # Flex, grid, columns, scrolling, anchors, timelines and view transitions.
-        "ComputedGridTemplateAreas",
-        "ComputedGridTrackList",
+        # What only properties take that are off.
         "FlowTolerance",
-        "GapDataList<EBorderStyle>",
-        "GapDataList<StyleColor>",
-        "GapDataList<int>",
         "GridLanesDirection",
-        "GridPosition",
-        "GridTrackList",
         "MaxLinesData",
-        "PositionArea",
-        "PositionTryFallbacks",
-        "ScopedCSSNameList",
-        "ScrollMarkerGroup",
-        "StyleAnchorScope",
-        "StyleFlexWrapData",
-        "StyleInterestDelay",
-        "StylePositionAnchor",
-        "StyleTimelineScope",
-        "StyleTriggerScope",
-        "StyleViewTransitionGroup",
-        "StyleViewTransitionName",
-        "StyleWillChangeData",
-        "Vector<TimelineAxis>",
-        "Vector<TimelineInset>",
-        "cc::ScrollSnapAlign",
-        "cc::ScrollSnapType",
+        # Where layout put a box by its anchors.
         "std::optional<PhysicalOffset>",
         "std::optional<blink::PositionAreaOffsets>",
-        # Generated content, counters, highlights, animations, and what Blink keeps in a style for its own bookkeeping.
-        "AppliedTextDecorationVector",
-        "CSSAnimationData",
-        "CSSTransitionData",
-        "ContentData",
+        # Counters, highlights, and what Blink keeps in a style for its own bookkeeping.
         "CounterDirectiveMap",
-        "CounterPropertyList",
         "GCedHeapHashSet<WeakMember<StyleRule>>",
         "HashSet<AtomicString>",
         "StyleAnimatedSources",
@@ -233,11 +253,7 @@ LEFT_OUT: frozenset[str] = frozenset(
         # The font of a style holds their values, and nothing in Blink uses their fields either.
         "letter-spacing",
         "word-spacing",
-        # The colors of forced colors mode.
-        "-internal-forced-background-color",
-        "-internal-forced-border-color",
-        "-internal-forced-color",
-        "-internal-forced-outline-color",
+        # A color of visited links, which a Page has none of.
         "-internal-forced-visited-color",
     }
 )
@@ -247,13 +263,42 @@ LEFT_OUT: frozenset[str] = frozenset(
 _DEFAULTS: Mapping[str, str] = {
     "AtomicString()": "std::nullopt",
     "g_null_atom": "std::nullopt",
+    "ComputedStyleInitialValues::InitialColumnRuleWidth()": "GapDataList<int>(3)",
+    "ComputedStyleInitialValues::InitialRowRuleWidth()": "GapDataList<int>(3)",
     "ComputedStyleInitialValues::InitialTextEmphasisPosition()": "TextEmphasisPosition::kOverRight",
+    "DynamicRangeLimit(cc::PaintFlags::DynamicRangeLimit::kHigh)": "DynamicRangeLimit()",
+    "EmptyTransformOperations()": "TransformOperations()",
+    "FillLayer(EFillLayerType::kBackground, true)": "FillLayers(FillLayers::Type::kBackground)",
+    "FillLayer(EFillLayerType::kMask, true)": "FillLayers(FillLayers::Type::kMask)",
+    "GapDataList<EBorderStyle>::DefaultGapStyleDataList()": "GapDataList<EBorderStyle>(EBorderStyle::kNone)",
+    "GapDataList<StyleColor>::DefaultGapColorDataList()": "GapDataList<StyleColor>(StyleColor::CurrentColor())",
     "ListStyleTypeData::CreateCounterStyle(keywords::kDisc, nullptr)": 'ListStyleTypeData::CreateCounterStyle(u"disc")',
     "MakeGarbageCollected<Font>()": "StyleFont::Initial()",
+    "NinePieceImage()": "NinePieceImage(NinePieceImage::Type::kBorder)",
+    "NinePieceImage::MaskDefaults()": "NinePieceImage(NinePieceImage::Type::kMask)",
     "RULE_NONZERO": "WindRule::kNonZero",
+    "SVGPaint()": "SvgPaint()",
+    "SVGPaint(Color::kBlack)": "SvgPaint::Black()",
+    "SVGPaint::CreateInitial()": "SvgPaint()",
+    "SVGPaint::CreateInitialBlack()": "SvgPaint::Black()",
+    "StyleColor(CSSValueID::kCanvas)": "StyleColor(Color::kWhite, CssValueId::kCanvas)",
+    "StyleColor(CSSValueID::kCanvastext)": "StyleColor(Color::kBlack, CssValueId::kCanvastext)",
     "StyleColor(LayoutTheme::GetTheme().TapHighlightColor())": "StyleColor(Color::FromRGBA32(0x2e000000))",
+    "StyleAnchorScope()": "StyleNameScope()",
+    "StyleInterestDelay()": "std::nullopt",
+    "StyleOffsetRotation(0, OffsetRotationType::kAuto)": "StyleOffsetRotation()",
+    "StylePositionAnchor::Initial()": "StyleKeywordOrName(CssValueId::kNormal)",
+    "StyleTimelineScope()": "StyleNameScope()",
+    "StyleTriggerScope()": "StyleNameScope()",
+    "StyleViewTransitionGroup::Normal()": "StyleKeywordOrName(CssValueId::kNormal)",
+    "TransformOrigin(Length::Percent(50.0), Length::Percent(50.0), 0)": "TransformOrigin()",
+    "UnzoomedLength(Length::Fixed(1))": "Length::Fixed(1)",
     "Vector<AtomicString, 0>()": "std::vector<std::u16string>()",
     "Vector<AtomicString>()": "std::vector<std::u16string>()",
+    "Vector<TimelineAxis>()": "std::vector<TimelineAxis>()",
+    "Vector<TimelineInset>()": "std::vector<TimelineInset>()",
+    "cc::ScrollSnapAlign()": "ScrollSnapAlign()",
+    "cc::ScrollSnapType()": "ScrollSnapType()",
 }
 
 _KEYWORD_TEMPLATES = frozenset({"keyword", "keyword_custom", "multi_keyword", "bitset_keyword"})
@@ -345,9 +390,11 @@ class _Group:
             yield subgroup
 
 
-def _default(field: Any) -> str:
+def _default(field: Any, type_: FieldType) -> str:
     """A field's initial value, which Blink's data writes as C++."""
     written = str(field.default_value)
+    if written == "nullptr" and type_.is_scalar:
+        return f"{type_.name}::kNone"
     if written in _DEFAULTS:
         return _DEFAULTS[written]
     return written.replace("CSSValueID::", "CssValueId::").replace("mojom::blink::", "")
@@ -366,7 +413,7 @@ def _type(field: Any, enums: Collection[str]) -> tuple[FieldType, bool] | None:
     if name in WITHOUT_PORT:
         return None
     if name in TYPES:
-        return TYPES[name], bool(wrapper)
+        return TYPES[name], bool(wrapper) and not TYPES[name].is_scalar
     if name in enums:
         return FieldType(name, "mitto/css/computed_style_base_constants.h", is_scalar=True), False
     raise UnhandledError(
@@ -398,7 +445,7 @@ def _field(field: Any, path: str, enums: Collection[str]) -> _Field | None:
     if field.reset_on_new_style and field.is_inherited:
         raise UnhandledError(f"field {field.property_name}: a new style resets it and inherits it")
     type_, is_shared = found
-    return _Field(field, type_, _default(field), f"{path}{field.name}", is_shared)
+    return _Field(field, type_, _default(field, type_), f"{path}{field.name}", is_shared)
 
 
 def _group(group: Any, path: str, enums: Collection[str]) -> _Group | None:
@@ -715,6 +762,11 @@ def _base_source(root: _Group) -> str:
     )
 
 
+def _setter_name(field: _Field) -> str:
+    """The setter that the generator writes."""
+    return str(field.blink.internal_setter_method_name if field.is_custom("setter") else field.blink.setter_method_name)
+
+
 def _setters(field: _Field) -> tuple[Lines, Lines]:
     """A field's public functions in the builder, and its protected ones."""
     if field.blink.mutable:
@@ -729,7 +781,7 @@ def _setters(field: _Field) -> tuple[Lines, Lines]:
             setter.append(f"    {place} = true;")
         return [*setter, "  }"], []
     is_custom = field.is_custom("setter")
-    name = field.blink.internal_setter_method_name if is_custom else field.blink.setter_method_name
+    name = _setter_name(field)
     is_scalar = field.bits or field.type.is_scalar
     value = field.stored("value") if is_scalar else "value"
     assignment = f"{place} = {value if is_scalar else 'std::move(value)'};"
@@ -763,12 +815,21 @@ def _builder_header(root: _Group) -> str:
         mine, hidden = _setters(field)
         public += mine
         protected += hidden
+    of_originating_element = [
+        field for field in _sorted(root) if field.blink.highlight_style_comes_from_originating_element
+    ]
     body: Lines = [
         "// What sets the fields of a style that is being built. A group is shared until",
         "// one of its fields changes, and copied then.",
         "class ComputedStyleBuilderBase : public ComputedStyleGetters {",
         " public:",
         *public,
+        "",
+        "  // What a highlight, such as ::selection, takes from its element's style, where",
+        "  // it takes all else from the same highlight of the element's parent.",
+        "  void CopyHighlightPropertiesFrom(const ComputedStyleGetters& style) {",
+        *(f"    {_setter_name(field)}(style.{field.blink.getter_method_name}());" for field in of_originating_element),
+        "  }",
         "",
         " protected:",
         "  using ComputedStyleGetters::ComputedStyleGetters;",

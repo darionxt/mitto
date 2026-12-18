@@ -26,10 +26,13 @@
 
 #include "mitto/style/computed_style_getters.h"
 
+#include <set>
+
 #include "base/check.h"
 #include "mitto/fonts/font.h"
 #include "mitto/fonts/simple_font_data.h"
 #include "mitto/style/length_functions.h"
+#include "mitto/style/variable_names.h"
 
 namespace mitto {
 
@@ -50,7 +53,7 @@ StyleSelfAlignmentData ResolvedSelfAlignment(
     case ItemPosition::kAuto:
       return normal;
     case ItemPosition::kAnchorCenter:
-      return {ItemPosition::kCenter, value.Overflow(), value.PositionType()};
+      return {ItemPosition::kCenter, value.Overflow(), value.IsLegacy()};
     default:
       return value;
   }
@@ -351,12 +354,24 @@ mitto::Color ComputedStyleGetters::GetInternalVisitedCurrentColor() const {
   return InternalVisitedColor().GetColor();
 }
 
+mitto::Color ComputedStyleGetters::GetInternalForcedCurrentColor() const {
+  return Color().IsSystemColor() ? GetCurrentColor()
+                                 : InternalForcedColor().GetColor();
+}
+
 const CssVariableData* ComputedStyleGetters::GetVariableData(
     std::u16string_view name) const {
   if (auto data = InheritedVariables().GetData(name)) {
     return *data;
   }
   return NonInheritedVariables().GetData(name).value_or(nullptr);
+}
+
+std::vector<std::u16string> ComputedStyleGetters::GetVariableNames() const {
+  std::set<std::u16string> names;
+  InheritedVariables().CollectNames(names);
+  NonInheritedVariables().CollectNames(names);
+  return InHashTableOrder(names);
 }
 
 const CssValue* ComputedStyleGetters::GetVariableValue(

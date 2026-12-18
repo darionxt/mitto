@@ -40,6 +40,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include <map>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -56,6 +58,7 @@
 #include "mitto/dom/heap_vector.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/qualified_name.h"
+#include "mitto/style/computed_style_constants.h"
 #include "v8/include/cppgc/garbage-collected.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/persistent.h"
@@ -69,12 +72,15 @@ class Attr;
 class CSSStyleDeclaration;
 class CustomElementDefinition;
 class CustomElementReactionQueue;
+class ComputedStyle;
+class CssPropertyValueSet;
 class DOMStringMap;
 class Element;
 class CustomElementRegistry;
 class InlineCSSStyleDeclaration;
 class NamedNodeMap;
 class ShadowRoot;
+enum class CssPseudoType : uint8_t;
 enum class RegistryAssignment;
 enum class ShadowRootMode;
 enum class SlotAssignmentMode;
@@ -398,9 +404,11 @@ class Element : public Node {
   CustomElementState GetCustomElementState() const {
     return custom_element_state_;
   }
-  void SetCustomElementState(CustomElementState state) {
-    custom_element_state_ = state;
-  }
+  void SetCustomElementState(CustomElementState state);
+  // Element::PseudoStateChanged(): `type` can match the element now where it
+  // did not, or the other way round. A change of the tree or of an attribute
+  // needs no call.
+  void PseudoStateChanged(CssPseudoType type);
   // Whether :defined matches it: uncustomized or custom.
   bool IsDefined() const {
     return custom_element_state_ == CustomElementState::kUncustomized ||
@@ -461,6 +469,20 @@ class Element : public Node {
       SynchronizeAttribute(std::u16string_view(name.local_name));
     }
   }
+  // The DOM standard: an HTML element of an HTML document matches attribute
+  // names in lower case.
+  std::u16string AttributeNameForLookup(const std::u16string& name) const;
+  // What gives the element's presentational hints calls this, where `has_hints`
+  // is whether any attribute gave one. As Blink's
+  // UpdatePresentationAttributeStyle(), it brings the style attribute up to
+  // date if an attribute is new. Blink asks that of the attributes that can
+  // give hints alone.
+  void DidReadPresentationalHints(bool has_hints) const {
+    if (has_hints && has_new_attributes_) {
+      SynchronizeStyleAttribute();
+    }
+    has_new_attributes_ = false;
+  }
   // The value of the attribute of no namespace whose local name is `name`, or
   // null, as Blink's FastGetAttribute() reads an HTML attribute.
   const std::u16string* FindAttribute(std::u16string_view name) const;
@@ -475,6 +497,36 @@ class Element : public Node {
   // and the parser does for the attributes of foreign content.
   void SetAttributeWithoutValidation(const QualifiedName& name,
                                      const std::u16string& value);
+  // Element::GetComputedStyle(): the style that the document's last update
+  // gave, or null for an element that has no box and none in it either, as in
+  // `display: none` and out of the document.
+  // Document::UpdateStyleAndLayoutTree() and its like come first.
+  const ComputedStyle* GetComputedStyle() const;
+  // The same, also of an element in `display: none` whose style was asked for.
+  const ComputedStyle* GetComputedStyleOrEnsured() const;
+  // Element::EnsureComputedStyle(): brings the style up to date and gives it
+  // whether there is a box or not. Null out of the flat tree of a document that
+  // its window shows.
+  const ComputedStyle* EnsureComputedStyle();
+  // The same for a pseudo-element of it, as
+  // StyleEngine::EnsurePseudoElementStyle() has it, or for the element itself
+  // with kPseudoIdNone.
+  const ComputedStyle* EnsureComputedStyle(PseudoId pseudo_id,
+                                           std::u16string_view argument);
+  // For StyleEngine: the style of one version of the document, or null.
+  const ComputedStyle* ComputedStyleOf(uint64_t version) const {
+    return computed_style_version_ == version ? computed_style_.get() : nullptr;
+  }
+  void SetComputedStyle(scoped_refptr<const ComputedStyle> style,
+                        uint64_t version);
+  // By the pseudo-element and the name in its parentheses.
+  using PseudoElementStyles = std::map<std::pair<PseudoId, std::u16string>,
+                                       scoped_refptr<const ComputedStyle>>;
+  // Those of the element's pseudo-elements that were asked for since the
+  // element got its style, by which they go.
+  PseudoElementStyles& EnsurePseudoElementStyles();
+  // The numbers of the element's own random() functions, by their names.
+  std::map<std::u16string, double>& EnsureRandomBaseValues();
 
   // The inline style of an element of HTML, SVG or MathML.
   //
@@ -765,9 +817,6 @@ class Element : public Node {
   void HideNonce();
 
  private:
-  // The DOM standard: an HTML element of an HTML document matches attribute
-  // names in lower case.
-  std::u16string AttributeNameForLookup(const std::u16string& name) const;
   // The index of the first attribute whose qualified name is `name`, as
   // Blink's AttributeCollection::FindHinted() finds it: an attribute without
   // a prefix by its local name, which is compared with `lowered`, the name in
@@ -885,6 +934,9 @@ class Element : public Node {
   mutable raw_ptr<MutableCssPropertyValueSet> mutable_inline_style_ = nullptr;
   // Whether the style attribute has yet to take the text of `inline_style_`.
   mutable bool style_attribute_is_dirty_ = false;
+  // Whether an attribute but the style one changed since the presentational
+  // hints were read.
+  mutable bool has_new_attributes_ = false;
   // Whether the attributes and the inline style are as the parser gave them, or
   // as they were when a copy came of them, like those of Blink's
   // ShareableElementData. Mutable, as a copy makes them so.
@@ -914,6 +966,13 @@ class Element : public Node {
   cppgc::Member<DOMStringMap> dataset_;
   cppgc::Member<InlineCSSStyleDeclaration> style_;
   cppgc::Member<ShadowRoot> shadow_root_;
+
+  scoped_refptr<const ComputedStyle> computed_style_;
+  // The StyleEngine::Version() that `computed_style_` is of.
+  uint64_t computed_style_version_ = 0;
+  std::unique_ptr<PseudoElementStyles> pseudo_element_styles_;
+  // Null until a random() of the element's own asks for a value.
+  std::unique_ptr<std::map<std::u16string, double>> random_base_values_;
 };
 
 }  // namespace mitto

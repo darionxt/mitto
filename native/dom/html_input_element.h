@@ -219,9 +219,7 @@ class HTMLInputElement final : public TextControlElement {
                                 uint32_t end_offset,
                                 bindings::ExceptionState& exception_state);
   bool Indeterminate() const { return is_indeterminate_; }
-  void SetIndeterminate(bool indeterminate) {
-    is_indeterminate_ = indeterminate;
-  }
+  void SetIndeterminate(bool indeterminate);
   // The content attribute's positive integer up to 2147483647, else 20;
   // setting 0 throws.
   uint32_t Size() const;

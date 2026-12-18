@@ -98,14 +98,18 @@ CssGridIntegerRepeatValue::CssGridIntegerRepeatValue(
 
 CssGridIntegerRepeatValue::~CssGridIntegerRepeatValue() = default;
 
+size_t CssGridIntegerRepeatValue::ClampRepetitions(double repetitions) const {
+  return static_cast<size_t>(
+      std::clamp(repetitions, 0.0,
+                 static_cast<double>(std::min(kGridMaxTracks, extra_clamp_))));
+}
+
 std::optional<size_t> CssGridIntegerRepeatValue::GetRepetitionsIfKnown() const {
   const std::optional<double> repetitions = repetitions_->GetValueIfKnown();
   if (!repetitions) {
     return std::nullopt;
   }
-  return static_cast<size_t>(
-      std::clamp(*repetitions, 0.0,
-                 static_cast<double>(std::min(kGridMaxTracks, extra_clamp_))));
+  return ClampRepetitions(*repetitions);
 }
 
 std::u16string CssGridIntegerRepeatValue::CssText() const {

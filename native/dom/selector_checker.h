@@ -126,6 +126,9 @@ class SelectorChecker {
   // or null for none.
   static SelectorChecker ForStyle(const Node* tree_root,
                                   const PartNames* part_names);
+  // The same, but for what :scope and & match, which is `scope` if it is an
+  // element: the root of an @scope.
+  SelectorChecker WithScope(const Node* scope) const;
 
   // Whether a rule with `complex` applies to `target`, or to a pseudo-element
   // of it, which `match` says.
@@ -172,7 +175,10 @@ class SelectorChecker {
     StyleMatch* match = nullptr;
   };
 
-  SelectorChecker(Mode mode, const Node* scope, const PartNames* part_names);
+  SelectorChecker(Mode mode,
+                  const Node* tree_root,
+                  const Node* scope,
+                  const PartNames* part_names);
 
   MatchStatus MatchSelector(const Context& context) const;
   MatchStatus MatchForRelation(const Context& context) const;
@@ -228,6 +234,8 @@ class SelectorChecker {
                     const Context& context) const;
 
   const Mode mode_;
+  // The root of the tree that a style sheet is of, or `scope_`.
+  const raw_ptr<const Node> tree_root_;
   const raw_ptr<const Node> scope_;
   // The host of the shadow tree whose context selectors match in, or null.
   const raw_ptr<const Element> shadow_host_;

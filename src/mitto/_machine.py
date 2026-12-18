@@ -144,7 +144,7 @@ _NO_CONTRAST_THEME = "none"
 # Windows' contrast themes: which Windows offers each, and the colour scheme that Chrome 157 takes from it, by the
 # lightness of its Window colour, as docs/persona.md, "Contrast themes and colour filters", read them. Chrome turns on forced
 # colours with any of them, and finds prefers-contrast: more for a contrast of at least 7:1 between its Window and
-# WindowText colours, which Windows 11's have.
+# WindowText colours, which each of them has.
 # Upstream: ui/native_theme/os_settings_provider.cc
 _CONTRAST_THEMES: Mapping[str, tuple[int, ColorScheme]] = {
     "aquatic": (11, "dark"),

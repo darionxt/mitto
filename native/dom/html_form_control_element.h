@@ -76,8 +76,8 @@ class HTMLFormControlElement : public HTMLElement, public ListedElement {
   // which comes with input (roadmap, M9), until a reset
   // (ClearUserHasEditedTheField()).
   bool IsFormControlElementWithState() const;
-  void ForceUserValid() { force_user_valid_ = true; }
-  void ClearUserHasEditedTheField() { force_user_valid_ = false; }
+  void ForceUserValid() { SetForceUserValid(true); }
+  void ClearUserHasEditedTheField() { SetForceUserValid(false); }
   bool MatchesUserInvalidPseudo() const;
   bool MatchesUserValidPseudo() const;
 
@@ -132,7 +132,10 @@ class HTMLFormControlElement : public HTMLElement, public ListedElement {
   virtual void ResetImpl() {}
 
  private:
+  void SetForceUserValid(bool force);
+
   bool force_user_valid_ = false;
+
   // The popover target and what the popovertargetaction attribute asks of
   // it, as Blink's PopoverTargetElement keeps them, the command that does it.
   struct PopoverTarget {

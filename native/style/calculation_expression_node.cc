@@ -130,6 +130,70 @@ scoped_refptr<const CalculationExpressionNode> Sum(
 
 }  // namespace
 
+ColorChannelKeyword ConvertColorChannelKeyword(CssValueId keyword) {
+  switch (keyword) {
+    case CssValueId::kA:
+      return ColorChannelKeyword::kA;
+    case CssValueId::kAlpha:
+      return ColorChannelKeyword::kAlpha;
+    case CssValueId::kB:
+      return ColorChannelKeyword::kB;
+    case CssValueId::kC:
+      return ColorChannelKeyword::kC;
+    case CssValueId::kG:
+      return ColorChannelKeyword::kG;
+    case CssValueId::kH:
+      return ColorChannelKeyword::kH;
+    case CssValueId::kL:
+      return ColorChannelKeyword::kL;
+    case CssValueId::kR:
+      return ColorChannelKeyword::kR;
+    case CssValueId::kS:
+      return ColorChannelKeyword::kS;
+    case CssValueId::kW:
+      return ColorChannelKeyword::kW;
+    case CssValueId::kX:
+      return ColorChannelKeyword::kX;
+    case CssValueId::kY:
+      return ColorChannelKeyword::kY;
+    case CssValueId::kZ:
+      return ColorChannelKeyword::kZ;
+    default:
+      NOTREACHED();
+  }
+}
+
+CssValueId CssValueIdOf(ColorChannelKeyword keyword) {
+  switch (keyword) {
+    case ColorChannelKeyword::kA:
+      return CssValueId::kA;
+    case ColorChannelKeyword::kAlpha:
+      return CssValueId::kAlpha;
+    case ColorChannelKeyword::kB:
+      return CssValueId::kB;
+    case ColorChannelKeyword::kC:
+      return CssValueId::kC;
+    case ColorChannelKeyword::kG:
+      return CssValueId::kG;
+    case ColorChannelKeyword::kH:
+      return CssValueId::kH;
+    case ColorChannelKeyword::kL:
+      return CssValueId::kL;
+    case ColorChannelKeyword::kR:
+      return CssValueId::kR;
+    case ColorChannelKeyword::kS:
+      return CssValueId::kS;
+    case ColorChannelKeyword::kW:
+      return CssValueId::kW;
+    case ColorChannelKeyword::kX:
+      return CssValueId::kX;
+    case ColorChannelKeyword::kY:
+      return CssValueId::kY;
+    case ColorChannelKeyword::kZ:
+      return CssValueId::kZ;
+  }
+}
+
 CalculationExpressionNode::CalculationExpressionNode(Kind kind) : kind_(kind) {}
 
 CalculationExpressionNode::~CalculationExpressionNode() = default;

@@ -100,8 +100,8 @@ bool IsSVGElementNamed(const Node* node, std::u16string_view local_name) {
          static_cast<const Element*>(node)->LocalName() == local_name;
 }
 
-// Blink's IsOutermostSVGSVGElement(), with no use shadow trees: an svg with
-// no parent, or a parent that is a foreignObject or no SVG element.
+}  // namespace
+
 bool IsOutermostSVGSVGElement(const SVGElement& element) {
   if (element.LocalName() != u"svg") {
     return false;
@@ -110,6 +110,8 @@ bool IsOutermostSVGSVGElement(const SVGElement& element) {
   return !parent || IsSVGElementNamed(parent, u"foreignObject") ||
          !IsSVGElement(parent);
 }
+
+namespace {
 
 // HasLoadListener(): a listener of load at the element, or one that captures
 // it at an ancestor.

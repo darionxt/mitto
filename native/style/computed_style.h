@@ -126,6 +126,43 @@ class ComputedStyleBuilder final : public ComputedStyleBuilderBase {
   void SetPaddingBottom(Length padding);
   void SetPaddingLeft(Length padding);
 
+  void SetBackgroundLayers(FillLayers layers);
+  void SetMaskLayers(FillLayers layers);
+  // See FillLayers::Adjust().
+  void AdjustBackgroundLayers();
+  void AdjustMaskLayers();
+  void ClearBackgroundImages();
+  void SetMaskBoxImage(NinePieceImage image);
+  void SetBorderImageSource(scoped_refptr<const StyleImage> image);
+  void ResetBorderImageSource() { SetBorderImageSource(nullptr); }
+  void SetMaskBoxImageSource(scoped_refptr<const StyleImage> image);
+  void ResetMaskBoxImageSource() { SetMaskBoxImageSource(nullptr); }
+  void SetClipPath(scoped_refptr<const CssValue> clip_path);
+  void SetCursors(scoped_refptr<const CursorList> cursors);
+  void SetPerspectiveOriginX(Length x);
+  void ResetPerspectiveOriginX() { SetPerspectiveOriginX(Length::Percent(50)); }
+  void SetPerspectiveOriginY(Length y);
+  void ResetPerspectiveOriginY() { SetPerspectiveOriginY(Length::Percent(50)); }
+  void SetTransformOriginX(Length x);
+  void ResetTransformOriginX() { SetTransformOriginX(TransformOrigin().x); }
+  void SetTransformOriginY(Length y);
+  void ResetTransformOriginY() { SetTransformOriginY(TransformOrigin().y); }
+  void SetTransformOriginZ(float z);
+  void ResetTransformOriginZ() { SetTransformOriginZ(TransformOrigin().z); }
+
+  void SetAnimations(scoped_refptr<const StyleAnimationData> animations);
+  void SetTransitions(scoped_refptr<const StyleAnimationData> transitions);
+
+  // Each also raises MaybeHasGapDecorations().
+  void SetColumnRuleColor(GapDataList<StyleColor> colors);
+  void SetColumnRuleStyle(GapDataList<EBorderStyle> styles);
+  void SetColumnRuleWidth(GapDataList<int> widths);
+  void SetRowRuleColor(GapDataList<StyleColor> colors);
+  void SetRowRuleStyle(GapDataList<EBorderStyle> styles);
+  void SetRowRuleWidth(GapDataList<int> widths);
+  // The width of a rule that nothing sets.
+  void SetInitialGapRuleWidth(int width);
+
   void SetOpacity(float opacity);
   void SetShapeImageThreshold(float threshold);
   void SetOrphans(int16_t orphans);

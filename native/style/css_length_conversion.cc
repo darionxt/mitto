@@ -264,39 +264,6 @@ CalculationSizingKeywordNode::Keyword SizingKeywordOf(CssValueId keyword) {
   }
 }
 
-ColorChannelKeyword ColorChannelOf(CssValueId keyword) {
-  switch (keyword) {
-    case CssValueId::kA:
-      return ColorChannelKeyword::kA;
-    case CssValueId::kAlpha:
-      return ColorChannelKeyword::kAlpha;
-    case CssValueId::kB:
-      return ColorChannelKeyword::kB;
-    case CssValueId::kC:
-      return ColorChannelKeyword::kC;
-    case CssValueId::kG:
-      return ColorChannelKeyword::kG;
-    case CssValueId::kH:
-      return ColorChannelKeyword::kH;
-    case CssValueId::kL:
-      return ColorChannelKeyword::kL;
-    case CssValueId::kR:
-      return ColorChannelKeyword::kR;
-    case CssValueId::kS:
-      return ColorChannelKeyword::kS;
-    case CssValueId::kW:
-      return ColorChannelKeyword::kW;
-    case CssValueId::kX:
-      return ColorChannelKeyword::kX;
-    case CssValueId::kY:
-      return ColorChannelKeyword::kY;
-    case CssValueId::kZ:
-      return ColorChannelKeyword::kZ;
-    default:
-      NOTREACHED();
-  }
-}
-
 ExpressionNode NumberNode(double value) {
   return base::MakeRefCounted<CalculationNumberNode>(static_cast<float>(value));
 }
@@ -421,7 +388,7 @@ ExpressionNode ToExpression(const Node& node,
       CHECK(node.keyword_context != Node::KeywordContext::kClamp);
       if (node.keyword_context == Node::KeywordContext::kColorChannel) {
         return base::MakeRefCounted<CalculationColorChannelNode>(
-            ColorChannelOf(node.keyword));
+            ConvertColorChannelKeyword(node.keyword));
       }
       return base::MakeRefCounted<CalculationSizingKeywordNode>(
           SizingKeywordOf(node.keyword));
@@ -446,9 +413,9 @@ float ClampLength(float value) {
 }
 
 scoped_refptr<const CalculationValue> ToCalculationValue(
-    const CssMathFunction& function,
-    const CssLengthResolver& resolver,
-    PercentageBase percentage_base) {
+    const CssMathFunctionValue& value,
+    const CssLengthResolver& resolver) {
+  const CssMathFunction& function = value.function();
   DCHECK(function.range() == CssValueRange::kAll ||
          function.range() == CssValueRange::kNonNegative);
   const Length::ValueRange range =
@@ -465,7 +432,8 @@ scoped_refptr<const CalculationValue> ToCalculationValue(
   // Infinite pixels less an infinite percentage are no number, which counts as
   // 0, also where only a negative size makes the percentage negative.
   if (std::isnan(sum->pixels + sum->percent) ||
-      (percentage_base == PercentageBase::kAny && std::isinf(sum->percent))) {
+      (value.percentage_base() == CssMathFunctionValue::PercentageBase::kAny &&
+       std::isinf(sum->percent))) {
     sum = PixelsAndPercent{.has_explicit_pixels = true,
                            .has_explicit_percent = true};
   } else {
@@ -509,20 +477,25 @@ bool HasInvalidAnchorFunctions(const CssPrimitiveValue& value,
 }
 
 Length ConvertToLength(const CssPrimitiveValue& value,
-                       const CssLengthResolver& resolver,
-                       PercentageBase percentage_base) {
+                       const CssLengthResolver& resolver) {
   const auto* math = DynamicTo<CssMathFunctionValue>(&value);
   if (value.IsLength() && !(math && math->function().InvolvesLayout())) {
     return ComputeLength<Length>(value, resolver);
   }
   if (value.IsPercentage() &&
       !(math && (math->function().HasUnresolvablePercentages() ||
-                 percentage_base == PercentageBase::kAny))) {
+                 math->percentage_base() ==
+                     CssMathFunctionValue::PercentageBase::kAny))) {
     return Length::Percent(ComputePercentage(value, resolver));
   }
   CHECK(math);
-  return Length(
-      ToCalculationValue(math->function(), resolver, percentage_base));
+  return Length(ToCalculationValue(*math, resolver));
+}
+
+scoped_refptr<const CalculationValue> ConvertToCalculationValue(
+    const CssMathFunctionValue& value,
+    const CssLengthResolver& resolver) {
+  return ToCalculationValue(value, resolver);
 }
 
 template <typename T>

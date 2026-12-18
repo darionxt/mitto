@@ -43,43 +43,17 @@
 #include "base/memory/values_equivalent.h"
 #include "base/notreached.h"
 #include "mitto/css/css_color_function_parser.h"
+#include "mitto/css/css_color_values.h"
+#include "mitto/css/css_identifier_value.h"
+#include "mitto/css/css_primitive_value.h"
+#include "mitto/css/css_value.h"
+#include "mitto/style/css_length_value.h"
 
 namespace mitto {
 
 namespace {
 
 using Channel = StyleColor::Channel;
-
-ColorChannelKeyword ChannelKeyword(CssValueId id) {
-  switch (id) {
-    case CssValueId::kA:
-      return ColorChannelKeyword::kA;
-    case CssValueId::kB:
-      return ColorChannelKeyword::kB;
-    case CssValueId::kC:
-      return ColorChannelKeyword::kC;
-    case CssValueId::kG:
-      return ColorChannelKeyword::kG;
-    case CssValueId::kH:
-      return ColorChannelKeyword::kH;
-    case CssValueId::kL:
-      return ColorChannelKeyword::kL;
-    case CssValueId::kR:
-      return ColorChannelKeyword::kR;
-    case CssValueId::kS:
-      return ColorChannelKeyword::kS;
-    case CssValueId::kW:
-      return ColorChannelKeyword::kW;
-    case CssValueId::kX:
-      return ColorChannelKeyword::kX;
-    case CssValueId::kY:
-      return ColorChannelKeyword::kY;
-    case CssValueId::kZ:
-      return ColorChannelKeyword::kZ;
-    default:
-      NOTREACHED();
-  }
-}
 
 std::optional<float> OptionalComponent(float value, bool is_none) {
   return is_none ? std::nullopt : std::make_optional(value);
@@ -125,6 +99,12 @@ bool ChannelsEqual(const std::optional<Channel>& a,
          (!a || base::ValuesEquivalent(*a, *b));
 }
 
+// Null for an alpha that is not written.
+scoped_refptr<const CssValue> CssValueOfAlpha(
+    const std::optional<Channel>& alpha) {
+  return alpha ? CssValueOfColorChannel(alpha->get()) : nullptr;
+}
+
 std::optional<float> ToFloat(std::optional<double> value) {
   return value ? std::make_optional(static_cast<float>(*value)) : std::nullopt;
 }
@@ -166,6 +146,7 @@ class StyleColor::ColorFunction : public base::RefCounted<ColorFunction> {
 
   Type type() const { return type_; }
   virtual Color Resolve(const Color& current_color) const = 0;
+  virtual scoped_refptr<const CssValue> ToCssValue() const = 0;
 
  protected:
   friend class base::RefCounted<ColorFunction>;
@@ -200,6 +181,19 @@ class StyleColor::ColorMixFunction final : public ColorFunction {
         color_interpolation_space_, hue_interpolation_method_,
         color1_.ResolveOperand(current_color),
         color2_.ResolveOperand(current_color), percentage_, alpha_multiplier_);
+  }
+
+  scoped_refptr<const CssValue> ToCssValue() const override {
+    return base::MakeRefCounted<CssColorMixValue>(
+        CssColorMixValue::Part{color1_.ToCssValue(),
+                               CssNumericLiteralValue::Create(
+                                   100 * (1 - percentage_) * alpha_multiplier_,
+                                   CssUnit::kPercentage)},
+        CssColorMixValue::Part{
+            color2_.ToCssValue(),
+            CssNumericLiteralValue::Create(
+                100 * percentage_ * alpha_multiplier_, CssUnit::kPercentage)},
+        color_interpolation_space_, hue_interpolation_method_);
   }
 
  private:
@@ -258,7 +252,8 @@ class StyleColor::RelativeColorFunction final : public ColorFunction {
         ColorFunctionParser::ChannelPercentages(color_interpolation_space_);
     EvaluationInput input;
     for (size_t i = 0; i < 3; ++i) {
-      input.color_channels[ChannelKeyword(names[i])] = origin_channels[i];
+      input.color_channels[ConvertColorChannelKeyword(names[i])] =
+          origin_channels[i];
     }
     input.color_channels[ColorChannelKeyword::kAlpha] =
         OptionalComponent(origin.Alpha(), origin.AlphaIsNone());
@@ -274,6 +269,16 @@ class StyleColor::RelativeColorFunction final : public ColorFunction {
     return Color::FromColorSpace(color_interpolation_space_, ToFloat(params[0]),
                                  ToFloat(params[1]), ToFloat(params[2]),
                                  ToFloat(alpha));
+  }
+
+  scoped_refptr<const CssValue> ToCssValue() const override {
+    return base::MakeRefCounted<CssRelativeColorValue>(
+        origin_color_.ToCssValue(), color_interpolation_space_,
+        std::array<scoped_refptr<const CssValue>, 3>{
+            CssValueOfColorChannel(channels_[0].get()),
+            CssValueOfColorChannel(channels_[1].get()),
+            CssValueOfColorChannel(channels_[2].get())},
+        CssValueOfAlpha(alpha_));
   }
 
  private:
@@ -316,6 +321,11 @@ class StyleColor::AlphaColorFunction final : public ColorFunction {
         ToFloat(ToAlphaValue(alpha_, input)));
   }
 
+  scoped_refptr<const CssValue> ToCssValue() const override {
+    return base::MakeRefCounted<CssAlphaColorValue>(origin_color_.ToCssValue(),
+                                                    CssValueOfAlpha(alpha_));
+  }
+
  private:
   ~AlphaColorFunction() override = default;
 
@@ -340,6 +350,10 @@ class StyleColor::ContrastColorFunction final : public ColorFunction {
                    ContrastRatio(Color::kWhite.Rgb(), color)
                ? Color::kBlack
                : Color::kWhite;
+  }
+
+  scoped_refptr<const CssValue> ToCssValue() const override {
+    return base::MakeRefCounted<CssContrastColorValue>(color_.ToCssValue());
   }
 
  private:
@@ -423,6 +437,16 @@ Color StyleColor::Resolve(const Color& current_color) const {
     result.ConvertToColorSpace(Color::ColorSpace::kSRGB);
   }
   return result;
+}
+
+scoped_refptr<const CssValue> StyleColor::ToCssValue() const {
+  if (function_) {
+    return function_->ToCssValue();
+  }
+  if (IsCurrentColor()) {
+    return base::MakeRefCounted<CssIdentifierValue>(keyword_);
+  }
+  return base::MakeRefCounted<CssColor>(color_);
 }
 
 StyleColor StyleColor::AsOperand() const {

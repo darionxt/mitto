@@ -29,6 +29,7 @@
 #include "mitto/bindings/runtime_feature_set.h"
 #include "mitto/bindings/runtime_features.h"
 #include "mitto/bindings/script_wrappable.h"
+#include "mitto/css/css_selector.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/dom_tree_version.h"
 #include "mitto/dom/element.h"
@@ -420,6 +421,9 @@ void ListedElement::SetCustomValidationMessage(const std::u16string& message) {
   // \r\n and \r should be replaced with \n:
   // https://github.com/whatwg/html/pull/10350.
   custom_validation_message_ = NormalizeLineEndingsToLf(message);
+  HTMLElement& element = ToHTMLElement();
+  element.PseudoStateChanged(CssPseudoType::kValid);
+  element.PseudoStateChanged(CssPseudoType::kInvalid);
 }
 
 void ListedElement::SetCustomValidity(const std::u16string& error) {

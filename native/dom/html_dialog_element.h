@@ -112,6 +112,8 @@ class HTMLDialogElement final : public HTMLElement {
                         const std::u16string* new_value) override;
 
  private:
+  void SetIsModal(bool is_modal);
+
   enum class ClosedByState { kAny, kCloseRequest, kNone };
 
   ClosedByState ClosedByStateOf() const;

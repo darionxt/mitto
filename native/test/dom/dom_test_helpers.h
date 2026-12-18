@@ -4,6 +4,7 @@
 #ifndef MITTO_TEST_DOM_DOM_TEST_HELPERS_H_
 #define MITTO_TEST_DOM_DOM_TEST_HELPERS_H_
 
+#include <memory>
 #include <string_view>
 
 #include "base/memory/raw_ptr.h"
@@ -12,10 +13,15 @@
 
 namespace mitto {
 
+namespace bindings {
+class PerIsolateData;
+}
+
 class Document;
 class Element;
 
-// Enters a V8 isolate of its own, whose C++ heap holds what the test makes.
+// Enters a V8 isolate of its own, whose C++ heap holds what the test makes, in
+// a Page of the features that Chrome has.
 class TestIsolate {
  public:
   TestIsolate();
@@ -25,11 +31,12 @@ class TestIsolate {
 
  private:
   raw_ptr<v8::Isolate> isolate_;
+  std::unique_ptr<bindings::PerIsolateData> data_;
 };
 
 // A document of HTML, which is in quirks mode unless `markup` begins with its
-// doctype. It has no window, and templates with a shadowrootmode attach their
-// shadow roots.
+// doctype. No window shows it, as of one that a DOMParser makes, but its
+// templates with a shadowrootmode attach their shadow roots.
 class TestDocument {
  public:
   explicit TestDocument(std::u16string_view markup);
@@ -42,8 +49,8 @@ class TestDocument {
 
   // The element with this id in the document, or in the shadow tree of the one
   // that `host` is the id of. It must be there.
-  const Element& ById(std::u16string_view id) const;
-  const Element& ById(std::u16string_view host, std::u16string_view id) const;
+  Element& ById(std::u16string_view id) const;
+  Element& ById(std::u16string_view host, std::u16string_view id) const;
 
  private:
   // The isolate goes last, after everything on its heap.

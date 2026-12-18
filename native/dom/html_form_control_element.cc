@@ -31,6 +31,7 @@
 #include "mitto/bindings/per_isolate_data.h"
 #include "mitto/bindings/runtime_feature_set.h"
 #include "mitto/bindings/runtime_features.h"
+#include "mitto/css/css_selector.h"
 #include "mitto/dom/event.h"
 #include "mitto/dom/event_target.h"
 #include "mitto/dom/html_form_element.h"
@@ -243,6 +244,15 @@ ListedElement* HTMLFormControlElement::ToListedElementOrNull() {
 
 bool HTMLFormControlElement::IsFormControlElement() const {
   return true;
+}
+
+void HTMLFormControlElement::SetForceUserValid(bool force) {
+  if (force_user_valid_ == force) {
+    return;
+  }
+  force_user_valid_ = force;
+  PseudoStateChanged(CssPseudoType::kUserValid);
+  PseudoStateChanged(CssPseudoType::kUserInvalid);
 }
 
 }  // namespace mitto

@@ -284,7 +284,7 @@ CI runs it where it runs the tree builder's tests.
 
 ### The tests of computed style
 
-`style_test` holds the tests that Blink has of the files that [`native/style`](../native/style) ports, as the Engine Release has them, as far as they need no document: lengths and their calculations, colors that wait for `currentcolor`, custom properties, `ComputedStyle` with its builder, what a CSS length computes to, rule sets and cascade layers ([runtime.md](runtime.md#computed-style)). It has more for what the Runtime does in its own way, such as the layers of custom properties and the groups that styles share, and holds Chrome's own style sheets to the number of rules that each has. They are in [`native/test/style`](../native/test/style), on the same stand-in for GoogleTest as [the CSS parser's](#the-css-parsers-tests), and need no files, as the font that they measure is the sample that [`fonts_test`](#the-fonts-test) has too:
+`style_test` holds the tests that Blink has of the files that [`native/style`](../native/style) ports, as the Engine Release has them, as far as they need no document: lengths and their calculations, colors that wait for `currentcolor`, custom properties, `ComputedStyle` with its builder, what a CSS length computes to, rule sets and cascade layers, the cascade with its priorities, `var()` and `revert`, fonts' sizes, and what each kind of value does to a style ([runtime.md](runtime.md#computed-style)). It has more for what the Runtime does in its own way, such as the layers of custom properties and the groups that styles share, and holds Chrome's own style sheets to the number of rules that each has. They are in [`native/test/style`](../native/test/style), on the same stand-in for GoogleTest as [the CSS parser's](#the-css-parsers-tests), and need no files, as the font that they measure is the sample that [`fonts_test`](#the-fonts-test) has too:
 
 ```bash
 out/runtime/style_test
@@ -292,7 +292,7 @@ out/runtime/style_test
 
 It prints each check that fails, with what it expected and what it got, and fails if any does. With an argument it runs only the tests whose name holds it. CI runs it where it runs the tree builder's tests.
 
-`dom_test` is the same for Blink's tests that need a document, which it parses from HTML on a C++ heap of V8's: what selectors apply to pseudo-elements, to parts and in shadow trees, and which rules an element collects in which order. They are in [`native/test/dom`](../native/test/dom), and it runs as `style_test` does.
+`dom_test` is the same for Blink's tests that need a document, which it parses from HTML on a C++ heap of V8's: what selectors apply to pseudo-elements, to parts and in shadow trees, which rules an element collects in which order, the styles that they give it, what brings those up to date, and what Chrome changes in them for the element's kind and place. They are in [`native/test/dom`](../native/test/dom), and it runs as `style_test` does.
 
 ### The tests of layout
 

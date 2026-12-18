@@ -98,6 +98,15 @@ TEST(CssShapeParsingTest, ShapeOutsideWithoutItsFeatures) {
   }
 }
 
+TEST(SvgPathParserTest, Absolute) {
+  const std::optional<SvgPath> path = ParseSvgPath(
+      u"m1 2h3v4l1 1zm1 1c1 1 2 2 3 3s1 1 2 2q1 1 2 2t1 1a5 6 7 1 0 1 1L1 2");
+  ASSERT_TRUE(path);
+  EXPECT_EQ(SvgPathText(AbsoluteSvgPath(*path)),
+            u"M 1 2 H 4 V 6 L 5 7 Z M 2 3 C 3 4 4 5 5 6 S 6 7 7 8 Q 8 9 9 10 "
+            u"T 10 11 A 5 6 7 1 0 11 12 L 1 2");
+}
+
 TEST(SvgPathParserTest, Valid) {
   const struct {
     std::u16string_view data;

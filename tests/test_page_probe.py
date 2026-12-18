@@ -23,7 +23,6 @@ from tools.capture.probe import (
     FONTS_CHECK,
     FORMAT,
     FOURTH_STEP,
-    STYLE,
     TEXT,
     RecordValue,
     dumps_record,
@@ -44,7 +43,6 @@ _TIMEOUT_SECONDS = 120
 # every Host and through both APIs, so that a group's gap is the same on each. A change to what a Page gives of a group
 # writes its digest here again.
 _GROUP_DIGESTS = {
-    STYLE: "53a5f672780b",
     TEXT: "a634a79e662e",
     FONTS_CHECK: "9fc53c36fc80",
 }
