@@ -1407,6 +1407,7 @@ Known Gaps of the cascade:
 - No container has a size yet: a query of one is unknown, so that neither it nor its `not` holds, and a container query unit is of the viewport.
 - Animations and transitions change no style, and `position-try-fallbacks` turns no declaration around.
 - A length that a child inherits, such as a `line-height`, keeps the parent's size on the screen, where Chrome scales it to the child's `zoom`.
+- A shape that an element takes with `shape-outside: inherit` from a parent of another `zoom` keeps the parent's size on the screen for layout, where Chrome lays it out at the element's own zoom. Its computed value is the parent's, as in Chrome.
 - The system colors of other versions of Windows 11 than 26H2, and of Windows 10 than 22H2, count as theirs, though they may differ.
 - The properties whose fields a style does not hold, such as `animation-name` and `grid-template-areas`: their values change no style and have no computed value.
 
