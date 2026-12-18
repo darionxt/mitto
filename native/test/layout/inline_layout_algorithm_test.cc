@@ -116,6 +116,15 @@ TEST(InlineLayoutAlgorithmTest, NoWrap) {
   EXPECT_EQ(LinesOf(tree.Block()).size(), 1u);
 }
 
+// An empty span that keeps its text on one line ends where the text begins, so
+// no character stands before its end.
+TEST(InlineLayoutAlgorithmTest, EmptyNoWrapSpanBeforeText) {
+  const InlineTreeForTest tree(
+      u"<div><span style='white-space: nowrap'></span>Hello world</div>");
+  LayOut(&tree.Block(), 10);
+  EXPECT_EQ(LinesOf(tree.Block()).size(), 2u);
+}
+
 TEST(InlineLayoutAlgorithmTest, ForcedBreak) {
   const InlineTreeForTest tree(u"<div>Hello<br>world</div>");
   LayOut(&tree.Block(), 800);

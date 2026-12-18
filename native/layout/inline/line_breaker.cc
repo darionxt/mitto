@@ -2764,7 +2764,11 @@ void LineBreaker::HandleCloseTag(const InlineItem& item, LineInfo* line_info) {
           !IsNextNonBidiControlItemOpenTag();
       return;
     }
-    if (auto_wrap_ && !IsBreakableSpace(Text()[item_result->EndOffset() - 1])) {
+    // Blink's String gives 0, which is no space, for the character before the
+    // text when the tag ends where the text begins.
+    if (auto_wrap_ &&
+        (item_result->EndOffset() == 0 ||
+         !IsBreakableSpace(Text()[item_result->EndOffset() - 1]))) {
       ComputeCanBreakAfter(item_result, auto_wrap_, break_iterator_);
     }
   }
