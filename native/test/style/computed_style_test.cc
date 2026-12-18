@@ -19,14 +19,18 @@
 #include <string>
 #include <string_view>
 
+#include "base/memory/ref_counted.h"
 #include "base/memory/scoped_refptr.h"
 #include "mitto/css/color.h"
 #include "mitto/css/css_primitive_value.h"
 #include "mitto/css/css_token.h"
 #include "mitto/css/css_variable_data.h"
+#include "mitto/fonts/font_cache.h"
+#include "mitto/fonts/font_table.h"
 #include "mitto/style/computed_style_constants.h"
 #include "mitto/style/length.h"
 #include "mitto/style/style_color.h"
+#include "mitto/style/style_font.h"
 #include "mitto/test/unit_test.h"
 
 namespace mitto {
@@ -466,6 +470,74 @@ TEST(PseudoIdFlagsTest, Equality) {
   EXPECT_FALSE(before == after);
   EXPECT_FALSE(before == both);
   EXPECT_FALSE(after == both);
+}
+
+TEST(ComputedStyleTest, LogicalSizesAndSides) {
+  const auto set = [](ComputedStyleBuilder& builder) {
+    builder.SetWidth(Length::Fixed(1));
+    builder.SetHeight(Length::Fixed(2));
+    builder.SetMinWidth(Length::Fixed(3));
+    builder.SetMinHeight(Length::Fixed(4));
+    builder.SetMaxWidth(Length::Fixed(5));
+    builder.SetMaxHeight(Length::Fixed(6));
+    builder.SetMarginTop(Length::Fixed(7));
+    builder.SetMarginRight(Length::Fixed(8));
+    builder.SetMarginBottom(Length::Fixed(9));
+    builder.SetMarginLeft(Length::Fixed(10));
+    builder.SetPaddingTop(Length::Fixed(11));
+    builder.SetPaddingRight(Length::Fixed(12));
+    builder.SetPaddingBottom(Length::Fixed(13));
+    builder.SetPaddingLeft(Length::Fixed(14));
+    builder.SetBorderTopStyle(EBorderStyle::kSolid);
+    builder.SetBorderTopWidth(15);
+  };
+  const StylePtr horizontal = Build(set);
+  EXPECT_TRUE(horizontal->LogicalWidth() == Length::Fixed(1));
+  EXPECT_TRUE(horizontal->LogicalHeight() == Length::Fixed(2));
+  EXPECT_TRUE(horizontal->LogicalMinWidth() == Length::Fixed(3));
+  EXPECT_TRUE(horizontal->LogicalMaxHeight() == Length::Fixed(6));
+  EXPECT_TRUE(horizontal->LogicalMargins().InlineStart() == Length::Fixed(10));
+  EXPECT_TRUE(horizontal->LogicalPaddings().BlockEnd() == Length::Fixed(13));
+  EXPECT_EQ(horizontal->LogicalBorderWidths().BlockStart(), 15);
+
+  const StylePtr vertical = Build([&](ComputedStyleBuilder& builder) {
+    set(builder);
+    builder.SetWritingMode(WritingMode::kVerticalRl);
+    builder.SetDirection(TextDirection::kRtl);
+  });
+  EXPECT_TRUE(vertical->LogicalWidth() == Length::Fixed(2));
+  EXPECT_TRUE(vertical->LogicalHeight() == Length::Fixed(1));
+  EXPECT_TRUE(vertical->LogicalMinHeight() == Length::Fixed(3));
+  EXPECT_TRUE(vertical->LogicalMaxWidth() == Length::Fixed(6));
+  EXPECT_TRUE(vertical->LogicalMargins().InlineStart() == Length::Fixed(9));
+  EXPECT_TRUE(vertical->LogicalMargins().BlockStart() == Length::Fixed(8));
+  EXPECT_TRUE(vertical->LogicalPaddings().BlockEnd() == Length::Fixed(14));
+  EXPECT_EQ(vertical->LogicalBorderWidths().InlineEnd(), 15);
+  // The margins by the container's writing mode.
+  EXPECT_TRUE(vertical->LogicalMargins(horizontal->GetWritingDirection())
+                  .InlineStart() == Length::Fixed(10));
+}
+
+TEST(ComputedStyleTest, ComputedLineHeightAsFixed) {
+  EXPECT_EQ(Build([](ComputedStyleBuilder& builder) {
+              builder.SetLineHeight(Length::Fixed(20.01));
+            })->ComputedLineHeightAsFixed(),
+            LayoutUnit::FromFloatRound(20.01f));
+  // A percentage is of the font's size, and the initial font has none.
+  EXPECT_EQ(Build([](ComputedStyleBuilder& builder) {
+              builder.SetLineHeight(Length::Percent(150));
+            })->ComputedLineHeightAsFixed(),
+            LayoutUnit());
+  fonts::FontCache cache(fonts::FontTable::Of(fonts::WindowsVersion::k11),
+                         /*accept_languages=*/{});
+  StyleFontDescription description;
+  description.computed_size = 16;
+  EXPECT_EQ(
+      Build([&](ComputedStyleBuilder& builder) {
+        builder.SetFont(base::MakeRefCounted<StyleFont>(description, cache));
+        builder.SetLineHeight(Length::Percent(150));
+      })->ComputedLineHeightAsFixed(),
+      LayoutUnit(24));
 }
 
 }  // namespace mitto

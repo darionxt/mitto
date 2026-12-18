@@ -635,6 +635,7 @@ if (mitto_enable_runtime) {
       "css:ua_style_sheets",
       "dom:html_tree_builder_test",
       "fonts:fonts_test",
+      "layout:layout_test",
       "libraries",
       "page:mitto_page",
       "style:style_test",

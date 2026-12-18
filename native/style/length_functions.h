@@ -52,11 +52,11 @@
 //
 // Upstream: third_party/blink/renderer/platform/geometry/length_functions.h
 // Upstream: third_party/blink/renderer/platform/geometry/length_functions.cc
-// Upstream: third_party/blink/renderer/platform/geometry/layout_unit.h
 
 #ifndef MITTO_STYLE_LENGTH_FUNCTIONS_H_
 #define MITTO_STYLE_LENGTH_FUNCTIONS_H_
 
+#include "mitto/geometry/layout_unit.h"
 #include "mitto/style/calculation_expression_node.h"
 #include "mitto/style/length.h"
 #include "mitto/style/length_types.h"
@@ -67,11 +67,22 @@ namespace mitto {
 
 // What layout makes of a size: a LayoutUnit holds 64ths of a pixel and leaves
 // out the rest.
-float TruncateToLayoutUnit(float pixels);
+inline float TruncateToLayoutUnit(float pixels) {
+  return LayoutUnit(pixels).ToFloat();
+}
 
 // All of `maximum_value` for auto and stretch. `length` is no other keyword.
 float FloatValueForLength(const Length& length,
                           float maximum_value,
+                          const EvaluationInput& input = {});
+
+// The same in layout's units. `length` is no keyword but auto and stretch, for
+// which the minimum is 0 and the value all of `maximum_value`.
+LayoutUnit MinimumValueForLength(const Length& length,
+                                 LayoutUnit maximum_value,
+                                 const EvaluationInput& input = {});
+LayoutUnit ValueForLength(const Length& length,
+                          LayoutUnit maximum_value,
                           const EvaluationInput& input = {});
 
 gfx::SizeF SizeForLengthSize(const LengthSize& length_size,
