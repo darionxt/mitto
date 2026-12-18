@@ -847,6 +847,22 @@ TEST(BoxTreeTest, PositionedBoxAmongLines) {
             60);
 }
 
+TEST(BoxTreeTest, AtomicInlineAmongLines) {
+  const BoxedDocument document(
+      u"<body style='margin: 0'><div id=p style='width: 200px'>"
+      u"<div id=a style='display: inline-block; width: 50%; overflow: hidden'>"
+      u"<div id=c style='padding-left: 10%'></div>"
+      u"<div id=k style='position: sticky; top: 10%'></div></div></div>");
+  // An inline-block is on lines, which have no layout yet.
+  document.Place(u"p");
+  const BoxUsedLengths inner(*document.ById(u"c").GetLayoutObject());
+  EXPECT_EQ(inner.LengthOf(CssPropertyId::kPaddingLeft), std::nullopt);
+  EXPECT_TRUE(inner.IsKnownGap(CssPropertyId::kPaddingLeft));
+  const BoxUsedLengths sticky(*document.ById(u"k").GetLayoutObject());
+  EXPECT_EQ(sticky.LengthOf(CssPropertyId::kTop), std::nullopt);
+  EXPECT_TRUE(sticky.IsKnownGap(CssPropertyId::kTop));
+}
+
 // Chrome's sizes, which the steps of Blink give, odd as two of them are.
 TEST(BoxTreeTest, PositionedSizesAsChrome) {
   const BoxedDocument document(

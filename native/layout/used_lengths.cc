@@ -79,11 +79,14 @@ bool IsPadding(CssPropertyId property) {
          property == CssPropertyId::kPaddingLeft;
 }
 
-// Whether the box or one around it is a float or a positioned box among the
-// items of lines, which nothing lays out until lines exist. A fragment that it
-// has is from an earlier layout.
+// Whether the box or one around it is an atomic inline, or a float or a
+// positioned box among the items of lines, which nothing lays out until lines
+// exist. A fragment that it has is from an earlier layout.
 bool BelongsToLines(const LayoutObject& object) {
   for (const LayoutObject* box = &object; box; box = box->Parent()) {
+    if (box->IsAtomicInline()) {
+      return true;
+    }
     if (!box->IsFloatingOrOutOfFlowPositioned()) {
       continue;
     }
@@ -126,7 +129,8 @@ bool HasStaleScrollContainer(const LayoutBox& box, CssPropertyId property) {
       property == CssPropertyId::kLeft || property == CssPropertyId::kRight
           ? PhysicalAxis::kHorizontal
           : PhysicalAxis::kVertical);
-  return container && BelongsToLines(*container);
+  return container &&
+         (!container->PhysicalFragmentCount() || BelongsToLines(*container));
 }
 
 // Whether a relative inset of `style` needs the size of its containing block:
