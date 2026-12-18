@@ -862,12 +862,20 @@ TEST(BoxTreeTest, AtomicInlineAmongLines) {
   const BoxUsedLengths sticky(*document.ById(u"k").GetLayoutObject());
   EXPECT_EQ(sticky.LengthOf(CssPropertyId::kTop), std::nullopt);
   EXPECT_TRUE(sticky.IsKnownGap(CssPropertyId::kTop));
-  // Zero percent is nothing at any size.
+  // Zero percent is nothing at any size, after an inset that the last layout
+  // could not give.
+  document.SetStyle(u"k", u"position: sticky; top: calc(10% + 10px)");
+  document.Place(u"p");
   document.SetStyle(u"k", u"position: sticky; top: 0%");
   document.Place(u"p");
   EXPECT_EQ(BoxUsedLengths(*document.ById(u"k").GetLayoutObject())
                 .LengthOf(CssPropertyId::kTop),
             0);
+  document.SetStyle(u"k", u"position: sticky; top: calc(12px + 0%)");
+  document.Place(u"p");
+  EXPECT_EQ(BoxUsedLengths(*document.ById(u"k").GetLayoutObject())
+                .LengthOf(CssPropertyId::kTop),
+            12);
 }
 
 // Chrome's sizes, which the steps of Blink give, odd as two of them are.
