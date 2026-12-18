@@ -1302,6 +1302,10 @@ class Document : public Node {
   // came to the tree of `tree_root`, or left it, which is a change of its
   // sheets too.
   void DidChangeStyleSheetCandidates(Node& tree_root);
+  // An import came into a copy of a sheet of the tree of `tree_root`, which
+  // tells its owner nothing, as in Chrome: the rules apply, and the list of the
+  // sheets stays as it was.
+  void DidLoadImportOfCopy(Node& tree_root);
   // The sheets that its `style` elements share.
   InlineStyleSheetCache& GetInlineStyleSheetCache() {
     return inline_style_sheet_cache_;
