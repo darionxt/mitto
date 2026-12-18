@@ -221,19 +221,9 @@ const InlineNodeData& InlineNode::EnsureData() const {
 }
 
 void InlineNode::PrepareLayoutIfNeeded() const {
+  // The lines clear the layout marks of the texts and inline boxes that they
+  // place, as Blink's do, so this touches no box while the data stays.
   EnsureData();
-  // CollectInlines() takes the texts and the inline boxes as they are, so that
-  // their marks go. One that stays would keep the next from the block.
-  const LayoutBlockFlow* const block = GetLayoutBlockFlow();
-  LayoutObject* child = block->FirstChild();
-  while (child) {
-    if (child->IsText() || child->IsLayoutInline()) {
-      child->ClearNeedsLayout();
-      child = child->NextInPreOrder(block);
-    } else {
-      child = child->NextInPreOrderAfterChildren(block);
-    }
-  }
 }
 
 void InlineNode::CollectInlines(InlineNodeData& data) const {
