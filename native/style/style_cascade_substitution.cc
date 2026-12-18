@@ -45,6 +45,7 @@
 #include <vector>
 
 #include "base/check.h"
+#include "base/containers/span.h"
 #include "base/memory/ref_counted.h"
 #include "base/memory/stack_allocated.h"
 #include "mitto/bindings/runtime_feature_set.h"
@@ -66,6 +67,7 @@
 #include "mitto/style/registered_value.h"
 #include "mitto/style/style_builder_converter.h"
 #include "mitto/style/style_cascade.h"
+#include "mitto/style/variable_names.h"
 
 namespace mitto {
 
@@ -98,6 +100,9 @@ struct StyleCascade::FunctionFrame {
   const Variables& arguments;
   // What the body declares, each with its value once something needs it.
   const Variables& unresolved_locals;
+  // Their names in the order that they come first, by which Blink's hash
+  // table of them gives the order to resolve them in.
+  base::span<const std::u16string_view> unresolved_order;
   Variables locals;
   // Those of the parameters.
   const Types& types;
@@ -534,9 +539,10 @@ KleeneValue StyleCascade::EvaluateContainerStyleFeature(
     queried = data.NeedsVariableResolution()
                   ? cascade.ResolveVariableData(data, scope, resolver)
                   : base::WrapRefCounted(&data);
-    if (queried && HasRandomFunctions(*queried)) {
-      return KleeneValue::kUnknown;
-    }
+  }
+  // However it comes, as StyleResolver::ComputeValue() checks it.
+  if (queried && HasRandomFunctions(*queried)) {
+    return KleeneValue::kUnknown;
   }
   if (!computed || !queried) {
     return ToKleeneValue(computed == queried);
@@ -769,6 +775,7 @@ bool StyleCascade::ResolveFunctionInto(const std::u16string& name,
   // The default values of the parameters that have no valid argument, which may
   // refer to other arguments, as the body does.
   Variables unresolved_defaults;
+  std::vector<std::u16string_view> defaults_order;
   FunctionFrame::Types types;
   for (size_t i = 0; i < parameters.size(); ++i) {
     const CssFunctionParameter& parameter = parameters[i];
@@ -786,7 +793,11 @@ bool StyleCascade::ResolveFunctionInto(const std::u16string& name,
       return false;
     }
     if (!argument && parameter.default_value) {
-      unresolved_defaults.emplace(parameter.name, parameter.default_value);
+      const auto [added, is_new] =
+          unresolved_defaults.emplace(parameter.name, parameter.default_value);
+      if (is_new) {
+        defaults_order.push_back(added->first);
+      }
     } else {
       arguments.emplace(parameter.name, std::move(argument));
     }
@@ -800,6 +811,7 @@ bool StyleCascade::ResolveFunctionInto(const std::u16string& name,
                            .tree = tree,
                            .arguments = arguments,
                            .unresolved_locals = unresolved_defaults,
+                           .unresolved_order = defaults_order,
                            .locals = {},
                            .types = types,
                            .parent = scope.function,
@@ -813,8 +825,9 @@ bool StyleCascade::ResolveFunctionInto(const std::u16string& name,
 
   scoped_refptr<const CssVariableData> unresolved_result;
   Variables unresolved_locals;
+  std::vector<std::u16string_view> locals_order;
   FlattenFunctionBody(function->ChildRules(), unresolved_result,
-                      unresolved_locals);
+                      unresolved_locals, locals_order);
   if (!unresolved_result) {
     return false;
   }
@@ -822,6 +835,7 @@ bool StyleCascade::ResolveFunctionInto(const std::u16string& name,
                       .tree = tree,
                       .arguments = arguments,
                       .unresolved_locals = unresolved_locals,
+                      .unresolved_order = locals_order,
                       .locals = {},
                       .types = types,
                       .parent = scope.function,
@@ -842,7 +856,8 @@ bool StyleCascade::ResolveFunctionInto(const std::u16string& name,
 void StyleCascade::FlattenFunctionBody(
     const StyleRuleList& rules,
     scoped_refptr<const CssVariableData>& result,
-    Variables& locals) {
+    Variables& locals,
+    std::vector<std::u16string_view>& order) {
   for (const scoped_refptr<const StyleRuleBase>& rule : rules) {
     if (const auto* const declarations =
             DynamicTo<StyleRuleFunctionDeclarations>(rule.get())) {
@@ -858,27 +873,30 @@ void StyleCascade::FlattenFunctionBody(
         if (declaration.PropertyId() == CssPropertyId::kResult) {
           result = std::move(data);
         } else if (declaration.PropertyId() == CssPropertyId::kVariable) {
-          locals.insert_or_assign(declaration.name().custom_property_name(),
-                                  std::move(data));
+          const auto [added, is_new] = locals.insert_or_assign(
+              declaration.name().custom_property_name(), std::move(data));
+          if (is_new) {
+            order.push_back(added->first);
+          }
         }
       }
     } else if (const auto* const supports =
                    DynamicTo<StyleRuleSupports>(rule.get())) {
       if (supports->ConditionIsSupported()) {
-        FlattenFunctionBody(supports->ChildRules(), result, locals);
+        FlattenFunctionBody(supports->ChildRules(), result, locals, order);
       }
     } else if (const auto* const media =
                    DynamicTo<StyleRuleMedia>(rule.get())) {
       state_.builder().SetAffectedByFunctionalMedia();
       if (state_.element().MatchesMediaQueries(media->MediaQueries())) {
-        FlattenFunctionBody(media->ChildRules(), result, locals);
+        FlattenFunctionBody(media->ChildRules(), result, locals, order);
       }
     } else if (const auto* const container =
                    DynamicTo<StyleRuleContainer>(rule.get())) {
       state_.builder().SetHasContainerRelativeValue();
       if (state_.element().MatchesContainerQueries(
               container->ContainerQueries())) {
-        FlattenFunctionBody(container->ChildRules(), result, locals);
+        FlattenFunctionBody(container->ChildRules(), result, locals, order);
       }
     }
   }
@@ -887,8 +905,10 @@ void StyleCascade::FlattenFunctionBody(
 void StyleCascade::ApplyLocalVariables(const CssParserContext& context,
                                        FunctionFrame& frame,
                                        CascadeResolver& resolver) {
-  for (const auto& [name, data] : frame.unresolved_locals) {
-    ApplyLocalVariable(name, context, frame, resolver);
+  for (const std::u16string_view name :
+       InHashTableOrderAsInserted(frame.unresolved_order)) {
+    ApplyLocalVariable(frame.unresolved_locals.find(name)->first, context,
+                       frame, resolver);
   }
 }
 

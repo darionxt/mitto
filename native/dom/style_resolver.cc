@@ -419,11 +419,13 @@ class RuleMatcher {
 
  public:
   // `pseudo_id` is kPseudoIdNone for the element itself, which `part` may say
-  // what it stands for.
+  // what it stands for. A scroll button's direction is in the writing mode of
+  // `element_style`, as Blink's MatchScrollButton() takes it.
   RuleMatcher(Element& element,
               const UserAgentPart* part,
               PseudoId pseudo_id,
               std::u16string_view pseudo_argument,
+              const ComputedStyle* element_style,
               StyleEngine& engine,
               MatchResult& result)
       : element_(element),
@@ -437,7 +439,8 @@ class RuleMatcher {
                 .pseudo_elements = pseudo_id == kPseudoIdNone
                                        ? base::span<const PseudoId>()
                                        : base::span_from_ref(pseudo_id_),
-                .pseudo_argument = pseudo_argument},
+                .pseudo_argument = pseudo_argument,
+                .scroll_container_style = element_style},
         result_(result),
         containers_(element, part, pseudo_id, engine),
         // Rules in @starting-style only say what a transition starts from.
@@ -788,8 +791,8 @@ scoped_refptr<const ComputedStyle> ResolveStyle(Element& element,
                                                 bool is_in_display_none,
                                                 StyleEngine& engine) {
   MatchResult match_result;
-  RuleMatcher(element, part, kPseudoIdNone, /*pseudo_argument=*/{}, engine,
-              match_result)
+  RuleMatcher(element, part, kPseudoIdNone, /*pseudo_argument=*/{},
+              /*element_style=*/nullptr, engine, match_result)
       .MatchAllRules();
 
   const ElementContext context(element, part, kPseudoIdNone, engine);
@@ -873,8 +876,8 @@ scoped_refptr<const ComputedStyle> ResolvePseudoElementStyle(
     const StyleParents& parents,
     StyleEngine& engine) {
   MatchResult match_result;
-  RuleMatcher(element, /*part=*/nullptr, pseudo_id, argument, engine,
-              match_result)
+  RuleMatcher(element, /*part=*/nullptr, pseudo_id, argument, &parents.parent,
+              engine, match_result)
       .MatchAllRules();
 
   const ElementContext context(element, /*part=*/nullptr, pseudo_id, engine);
@@ -906,14 +909,15 @@ scoped_refptr<const ComputedStyle> ResolvePseudoElementStyle(
 }
 
 KleeneValue EvaluateContainerStyleFeature(Element& container,
+                                          const UserAgentPart* part,
+                                          const ComputedStyle& style,
                                           const StyleParents& parents,
                                           const MediaQueryExp& feature,
                                           StyleEngine& engine) {
-  const ElementContext context(container, /*part=*/nullptr, kPseudoIdNone,
-                               engine);
-  StyleResolverState::Options options = StateOptions(
-      container, /*part=*/nullptr, context, kPseudoIdNone, parents, engine);
-  options.base_style = container.ComputedStyleOf(engine.Version());
+  const ElementContext context(container, part, kPseudoIdNone, engine);
+  StyleResolverState::Options options =
+      StateOptions(container, part, context, kPseudoIdNone, parents, engine);
+  options.base_style = &style;
   StyleResolverState state(options);
   // Blink looks for the functions of a range in the document's sheets.
   const Node* const tree = feature.bounds.IsRange()
@@ -931,8 +935,8 @@ bool HasRulesForPseudoElement(Element& element,
                               std::u16string_view argument,
                               StyleEngine& engine) {
   MatchResult match_result;
-  RuleMatcher(element, /*part=*/nullptr, pseudo_id, argument, engine,
-              match_result)
+  RuleMatcher(element, /*part=*/nullptr, pseudo_id, argument,
+              element.GetComputedStyle(), engine, match_result)
       .MatchAllRules();
   return std::ranges::any_of(match_result.GetMatchedProperties(),
                              [](const MatchedProperties& matched) {

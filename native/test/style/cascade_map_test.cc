@@ -20,6 +20,7 @@
 #include "mitto/style/cascade_priority.h"
 #include "mitto/style/css_property_ref.h"
 #include "mitto/style/match_result.h"
+#include "mitto/style/variable_names.h"
 #include "mitto/test/unit_test.h"
 
 namespace mitto {
@@ -85,7 +86,7 @@ TEST(CascadeMapTest, AddAndFind) {
   EXPECT_EQ(count, 0);
 }
 
-TEST(CascadeMapTest, GivesCustomPropertiesInTheirOrder) {
+TEST(CascadeMapTest, GivesCustomPropertiesInHashTableOrder) {
   std::vector<std::u16string> names;
   for (int i = 0; i < 100; ++i) {
     names.push_back(u"--" + base::NumberToString16(i * 37 % 100));
@@ -101,7 +102,11 @@ TEST(CascadeMapTest, GivesCustomPropertiesInTheirOrder) {
   map.ForEachCustomProperty([&visited](const CssPropertyRef& property) {
     visited.emplace_back(property.custom_property_name());
   });
-  EXPECT_EQ(visited, names);
+  const std::vector<std::u16string_view> views(names.begin(), names.end());
+  const std::vector<std::u16string_view> ordered =
+      InHashTableOrderAsInserted(views);
+  EXPECT_EQ(visited,
+            std::vector<std::u16string>(ordered.begin(), ordered.end()));
 }
 
 TEST(CascadeMapTest, FindsWhatIsThereToChange) {

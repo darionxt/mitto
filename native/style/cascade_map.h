@@ -23,6 +23,7 @@
 #include "mitto/style/cascade_priority.h"
 #include "mitto/style/css_property_bitset.h"
 #include "mitto/style/css_property_ref.h"
+#include "mitto/style/variable_names.h"
 #include "third_party/abseil-cpp/absl/container/flat_hash_map.h"
 
 namespace mitto {
@@ -57,11 +58,13 @@ class CascadeMap {
 
   // The longhands that have a declaration.
   const CssPropertyBitset& Longhands() const { return longhands_; }
-  // Calls `visit` with each custom property that has one, in the order of their
-  // first declarations: random() in a function goes by it.
+  // Calls `visit` with each custom property that has one, in the order of
+  // Blink's hash table of them, which their first declarations went into: the
+  // order of applying them, which random() in a function and cycles go by.
   template <typename Visitor>
   void ForEachCustomProperty(Visitor visit) const {
-    for (const std::u16string_view name : custom_property_names_) {
+    for (const std::u16string_view name :
+         InHashTableOrderAsInserted(custom_property_names_)) {
       visit(CssPropertyRef(name));
     }
   }
