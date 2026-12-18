@@ -10,6 +10,7 @@
 #include "mitto/css/css_identifier_value.h"
 #include "mitto/css/css_primitive_value.h"
 #include "mitto/css/css_quad_value.h"
+#include "mitto/css/css_repeat_style_value.h"
 #include "mitto/css/css_token.h"
 #include "mitto/css/css_value_id.h"
 #include "mitto/css/css_value_pair.h"
@@ -61,6 +62,20 @@ scoped_refptr<const CssValue> InitialCssValue(CssPropertyId longhand) {
       return Keyword(CssValueId::kNone);
     case CssPropertyId::kBorderImageWidth:
       return AllSides(1, CssUnit::kInteger);
+    case CssPropertyId::kMaskClip:
+    case CssPropertyId::kMaskOrigin:
+      return Keyword(CssValueId::kBorderBox);
+    case CssPropertyId::kMaskComposite:
+      return Keyword(CssValueId::kAdd);
+    case CssPropertyId::kMaskMode:
+      return Keyword(CssValueId::kMatchSource);
+    case CssPropertyId::kMaskRepeat:
+      return base::MakeRefCounted<CssRepeatStyleValue>(CssValueId::kRepeat);
+    case CssPropertyId::kMaskSize:
+      return Keyword(CssValueId::kAuto);
+    case CssPropertyId::kWebkitMaskPositionX:
+    case CssPropertyId::kWebkitMaskPositionY:
+      return CssNumericLiteralValue::Create(0, CssUnit::kPercentage);
     default:
       return base::MakeRefCounted<CssWideKeywordValue>(CssValueId::kInitial);
   }

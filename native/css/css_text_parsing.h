@@ -47,6 +47,13 @@ scoped_refptr<const CssValue> ConsumeTextBoxEdge(CssTokenStream& stream);
 
 // Whether a shadow may have `inset` and a spread, as box-shadow's do.
 enum class AllowInsetAndSpread { kAllow, kForbid };
+// One shadow, or null with the stream anywhere.
+scoped_refptr<const CssValue> ConsumeSingleShadow(
+    CssTokenStream& stream,
+    const CssParserContext& context,
+    CssParserLocalContext& local_context,
+    AllowInsetAndSpread inset_and_spread);
+// `none` or a list of them.
 scoped_refptr<const CssValue> ConsumeShadow(
     CssTokenStream& stream,
     const CssParserContext& context,

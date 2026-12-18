@@ -473,6 +473,19 @@
       () => style.insertRule("@scope { i { } }"),
     ]).concat([tree(style)]);
   });
+  // A rule that is inserted parses without what is around it, so a scope keeps what one in a style rule's text may not
+  // hold.
+  run("insertRule() of a scope rule with a rule that may not nest", () => {
+    const inner = "@scope { @font-face { } i { } }";
+    const [parsed] = sheetOf(`a { ${inner} }`).cssRules;
+    const [style] = sheetOf("a { @scope { } }").cssRules;
+    return [tree(parsed)].concat(treeSteps(style, [
+      (rule) => rule.insertRule(inner),
+      (rule) => rule.cssRules[1].insertRule(inner),
+      (rule) => rule.cssRules[1].insertRule("@font-face { }"),
+      (rule) => rule.insertRule("@media all { @font-face { } i { } }"),
+    ]));
+  });
   run("insertRule() of a function rule", () =>
     treeSteps(sheetOf("@function --a() { result: 1 }").cssRules[0], [
       (rule) => rule.insertRule("@media print { b { } result: 1 }"),
