@@ -80,6 +80,7 @@ namespace mitto {
 class Document;
 class Element;
 class LayoutBox;
+class LayoutView;
 class LayoutObjectChildList;
 class Node;
 
@@ -122,6 +123,9 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   virtual const LayoutObjectChildList* VirtualChildren() const;
 
   bool IsDescendantOf(const LayoutObject* ancestor) const;
+
+  // The view at the root of its tree, or null in a tree that has none.
+  LayoutView* View() const;
 
   LayoutObject* NextInPreOrder() const;
   LayoutObject* NextInPreOrder(const LayoutObject* stay_within) const;
@@ -179,6 +183,10 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
            IsTableRow() || IsTableSection();
   }
   bool IsDocumentElement() const;
+  // Whether it is the box of an HTML body element.
+  bool IsBody() const { return HasType(kBody); }
+  // Whether it is in the top layer, as a modal dialog is.
+  bool IsInTopLayer() const;
 
   // Whether no node made it. A pseudo-element's box is not anonymous, but the
   // texts in it are.
@@ -231,6 +239,18 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   }
 
   bool IsHorizontalWritingMode() const { return is_horizontal_writing_mode_; }
+  // The same, or sideways, where the lines are those of horizontal text.
+  bool IsHorizontalTypographicMode() const;
+
+  // Whether something of it is clipped where it goes beyond the box, which
+  // takes an `overflow` that the box's class respects, or paint containment.
+  bool HasNonVisibleOverflow() const { return has_non_visible_overflow_; }
+  bool IsScrollContainer() const {
+    // A replaced element does not scroll. Any `overflow` but `visible` is like
+    // `clip` there. The class of another box may not respect it at all.
+    return !IsLayoutReplaced() && HasNonVisibleOverflow() &&
+           Style().IsScrollContainer();
+  }
 
   // The node and the style.
 
@@ -294,6 +314,13 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   LayoutBox* EnclosingBox() const;
 
   // Whether it is the container of the absolute or fixed boxes in it.
+  // Whether it is the containing block of the positioned boxes in it whose
+  // position is `position`.
+  bool CanContainOutOfFlowPositionedElement(EPosition position) const {
+    return (position == EPosition::kAbsolute &&
+            CanContainAbsolutePositionObjects()) ||
+           (position == EPosition::kFixed && CanContainFixedPositionObjects());
+  }
   bool CanContainAbsolutePositionObjects() const {
     return can_contain_absolute_position_objects_;
   }
@@ -330,11 +357,16 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   bool IntrinsicLogicalWidthsDirty() const {
     return intrinsic_logical_widths_dirty_;
   }
-  void SetIntrinsicLogicalWidthsDirty(
+  virtual void SetIntrinsicLogicalWidthsDirty(
       MarkingBehavior mark_parents = kMarkContainerChain);
   void ClearIntrinsicLogicalWidthsDirty() {
     intrinsic_logical_widths_dirty_ = false;
   }
+
+  // Whether its last results are not to be used again, as they are from a
+  // layout that did not come to its end.
+  bool ShouldSkipLayoutCache() const { return should_skip_layout_cache_; }
+  void SetShouldSkipLayoutCache(bool skip) { should_skip_layout_cache_ = skip; }
 
   bool NeedsCollectInlines() const { return needs_collect_inlines_; }
   void SetNeedsCollectInlines();
@@ -371,8 +403,21 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
     kTableCol = 1 << 15,
     kTableRow = 1 << 16,
     kTableSection = 1 << 17,
+    kBody = 1 << 18,
+    kSemiReplaced = 1 << 19,
   };
   void AddType(Type type) { types_ |= type; }
+  bool HasType(Type type) const { return types_ & type; }
+
+  // https://www.w3.org/TR/css-contain-1/#containment-paint
+  bool IsEligibleForPaintOrLayoutContainment() const {
+    return IsBox() && !IsTableSection() && !IsTableRow() && !IsLayoutTableCol();
+  }
+  // https://www.w3.org/TR/css-contain-1/#containment-size
+  bool IsEligibleForSizeContainment() const {
+    return IsEligibleForPaintOrLayoutContainment() && !IsTable() &&
+           !IsTableCell();
+  }
 
   enum PositionedState {
     kIsStaticallyPositioned = 0,
@@ -413,6 +458,9 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   void SetIsHorizontalWritingMode(bool is_horizontal) {
     is_horizontal_writing_mode_ = is_horizontal;
   }
+  void SetHasNonVisibleOverflow(bool has_non_visible_overflow) {
+    has_non_visible_overflow_ = has_non_visible_overflow;
+  }
   void SetCanContainAbsolutePositionObjects(bool can_contain) {
     can_contain_absolute_position_objects_ = can_contain;
   }
@@ -422,18 +470,6 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
 
  private:
   friend class LayoutObjectChildList;
-
-  bool HasType(Type type) const { return types_ & type; }
-
-  // https://www.w3.org/TR/css-contain-1/#containment-paint
-  bool IsEligibleForPaintOrLayoutContainment() const {
-    return IsBox() && !IsTableSection() && !IsTableRow() && !IsLayoutTableCol();
-  }
-  // https://www.w3.org/TR/css-contain-1/#containment-size
-  bool IsEligibleForSizeContainment() const {
-    return IsEligibleForPaintOrLayoutContainment() && !IsTable() &&
-           !IsTableCell();
-  }
 
   void SetParent(LayoutObject* parent) { parent_ = parent; }
   void SetPreviousSibling(LayoutObject* previous) { previous_ = previous; }
@@ -461,6 +497,7 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   bool is_inline_ : 1 = true;
   bool is_horizontal_writing_mode_ : 1 = true;
   bool children_inline_ : 1 = false;
+  bool has_non_visible_overflow_ : 1 = false;
   bool can_contain_absolute_position_objects_ : 1 = false;
   bool can_contain_fixed_position_objects_ : 1 = false;
 
@@ -468,6 +505,7 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   bool child_needs_full_layout_ : 1 = false;
   bool needs_simplified_layout_ : 1 = false;
   bool ever_had_layout_ : 1 = false;
+  bool should_skip_layout_cache_ : 1 = false;
   bool intrinsic_logical_widths_dirty_ : 1 = false;
   bool needs_collect_inlines_ : 1 = false;
   bool is_in_inline_formatting_context_ : 1 = false;

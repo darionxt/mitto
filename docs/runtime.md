@@ -1423,7 +1423,7 @@ A page learns its machine's fonts from how wide text comes out, so a Page has th
 
 ### Layout
 
-Layout gives each box of a document its size and its place, which a page reads through `getBoundingClientRect()`, `offsetWidth` and `getComputedStyle()`. [`native/layout`](../native/layout) ports Blink's, part by part: so far it has the geometry that layout computes with, the space that floats leave free, and the boxes themselves. No document has a box tree yet, and nothing places a box.
+Layout gives each box of a document its size and its place, which a page reads through `getBoundingClientRect()`, `offsetWidth` and `getComputedStyle()`. [`native/layout`](../native/layout) ports Blink's, part by part: so far it has the geometry that layout computes with, the space that floats leave free, the boxes themselves, and what every kind of box shares when it is laid out. No document has a box tree yet, and each kind of box is laid out by a stand-in, which puts its children below each other.
 
 - **Numbers** ([`layout_unit.h`](../native/geometry/layout_unit.h)) are `LayoutUnit`s, fixed-point numbers of 1/64 CSS pixel that stop at their least and greatest value, so that sums come out as Chrome's to the last bit. Text has finer ones. Style measures in them too, so they are in [`native/geometry`](../native/geometry), below both.
 - **Geometry** ([`native/layout/geometry`](../native/layout/geometry)) comes in two kinds. Logical offsets, sizes, rects and sides go along the lines of a box, inline, and across them, block, which is how the algorithms compute, whatever the box's `writing-mode` and `direction`. Physical ones go from the left and the top, which is how boxes are placed and read. [`WritingModeConverter`](../native/layout/geometry/writing_mode_converter.h) turns one into the other.
@@ -1432,6 +1432,9 @@ Layout gives each box of a document its size and its place, which a page reads t
 - **The box tree** ([`layout_object.h`](../native/layout/layout_object.h)) mirrors the flat tree: an element with a box has one `LayoutObject`, and so has a text that is laid out. They live on V8's C++ heap beside the nodes, and are part of the same build target, as each holds the other. The class of a box says how it lays out its children. [`layout_object_factory.h`](../native/layout/layout_object_factory.h) picks it by the element and its `display`, as Blink's elements do.
 - **Anonymous boxes** are those that no element asked for. A block container holds either lines or blocks, so a run of inline content among blocks gets a block of its own. A block in an inline box gets one too, which splits the lines around it. A part of a table that stands alone gets the rest of the table around it. The boxes make them in `AddChild()` and take them away in `RemoveChild()`, whatever the order in which a script changes the tree, as Blink does.
 - **Marks** on a box say what the next layout has to do for it: a full layout of the box, or of something in it, or only of a positioned box, its min-content and max-content widths, and the text of its lines. A mark goes up to the root of the tree, through the box that each position is computed against, so a tree without one at its root needs no layout. Any change of a box's style marks it for a full layout, where Blink tells the properties that only paint from the rest: that costs time, not a result.
+- **A layout of a box** ([`block_node.h`](../native/layout/block_node.h)) takes a constraint space and gives a result, and neither changes afterwards. The space ([`constraint_space.h`](../native/layout/constraint_space.h)) is all that the box learns from its parent: the room it has, what percentages are of, whether its size is set already, where it is in its block formatting context, and the floats before it. The result ([`layout_result.h`](../native/layout/layout_result.h)) holds a fragment, the size of the box with its children's fragments and their offsets, and what the parent and the siblings need next, such as the margin that still collapses and the floats after it. `BlockNode::Layout()` runs the algorithm of the box's class, with the size that [`length_utils.h`](../native/layout/length_utils.h) works out from its style.
+- **The min-content and max-content sizes** of a box come from the same algorithm, through `ComputeMinMaxSizes()`, and a parent that shrinks to fit asks for them before it lays the box out.
+- **What a box keeps** ([`layout_box.h`](../native/layout/layout_box.h)) is its last result, up to eight more of layouts that only measured it, and its min-content and max-content sizes. A layout in another space gives the kept result back when the box is not marked and the space would lead to the same one, as Blink's checks tell: the same size, no percentage that comes out otherwise, and no float that reaches the box now or did before. So a change lays out the marked boxes and those whose size it changes, and not the document.
 
 | Box | Elements and `display` values |
 |---|---|
@@ -1444,13 +1447,17 @@ Layout gives each box of a document its size and its place, which a page reads t
 | `LayoutReplaced` | `img`, `canvas`, `video`, `audio` with controls, `iframe`, `frame`, `frameset`, `object` and `embed` with what they loaded, `input type=image`, and the outermost `svg` |
 | `LayoutView` | The document |
 
-Known Gaps of the box tree, where a box stands in for one that Blink has a class for:
+Known Gaps of the box tree and its layout:
 
 - `grid-lanes`, MathML's `math` and `block ruby` make block containers.
 - A list item has no marker, and nothing has the boxes of `::before`, `::after` and the other pseudo-elements.
 - The elements in an `svg` have no boxes.
 - An image that failed to load keeps the box of an image, where Chrome shows its `alt` text.
 - The frames of a `frameset` have no boxes, and neither have the elements in a `canvas` whose `content` is `drawable`.
+- Every box is laid out by the stand-in for a block's algorithm, which knows neither margins, floats, positioned boxes nor columns.
+- Lines have no height, as no text is shaped or broken into lines.
+- A replaced box has no size of its own, as if it had no content.
+- `content-visibility: auto` is as `visible`. `hidden` keeps the children of a box from being laid out, and gives it size containment.
 - A transform, a filter, a backdrop filter and `will-change` do not make a box the container of the fixed boxes in it, as computed style does not have them. `perspective`, `transform-style: preserve-3d` and containment do.
 
 `layout_test` runs the cases of Blink's tests of these files, and others of the box tree's own ([building.md](building.md#the-tests-of-layout)).

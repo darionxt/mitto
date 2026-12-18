@@ -1,0 +1,189 @@
+// Copyright 2016 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
+// What layout makes of a box: its size, borders, padding and scrollbars, its
+// baselines, and its children with their places.
+//
+// Upstream: third_party/blink/renderer/core/layout/physical_box_fragment.h
+// Upstream: third_party/blink/renderer/core/layout/physical_box_fragment.cc
+
+#ifndef MITTO_LAYOUT_PHYSICAL_BOX_FRAGMENT_H_
+#define MITTO_LAYOUT_PHYSICAL_BOX_FRAGMENT_H_
+
+#include <memory>
+#include <optional>
+
+#include "base/check.h"
+#include "base/containers/span.h"
+#include "base/types/pass_key.h"
+#include "mitto/dom/heap_value_vector.h"
+#include "mitto/geometry/layout_unit.h"
+#include "mitto/geometry/physical_offset.h"
+#include "mitto/layout/block_break_token.h"
+#include "mitto/layout/casting.h"
+#include "mitto/layout/geometry/box_sides.h"
+#include "mitto/layout/geometry/box_strut.h"
+#include "mitto/layout/geometry/physical_rect.h"
+#include "mitto/layout/physical_fragment.h"
+#include "mitto/layout/physical_fragment_link.h"
+#include "v8/include/cppgc/visitor.h"
+
+namespace mitto {
+
+class BoxFragmentBuilder;
+
+class PhysicalBoxFragment final : public PhysicalFragment {
+ public:
+  // The children of an inline box are placed in the writing mode of its line.
+  static const PhysicalBoxFragment* Create(
+      BoxFragmentBuilder* builder,
+      WritingMode block_or_line_writing_mode);
+
+  using PassKey = base::PassKey<PhysicalBoxFragment>;
+  PhysicalBoxFragment(PassKey,
+                      BoxFragmentBuilder* builder,
+                      WritingMode block_or_line_writing_mode);
+
+  ~PhysicalBoxFragment();
+
+  // Returns the children of |this|.
+  //
+  // A child may be older than the last fragment of its box, if only the box
+  // was laid out again.
+  base::span<const PhysicalFragmentLink> Children() const {
+    DCHECK(children_valid_);
+    return children_.AsSpan();
+  }
+
+  // Says that the boxes of the children have been laid out with another result
+  // since, so that this fragment's children are not theirs any more.
+  void SetChildrenInvalid() const;
+  bool ChildrenValid() const { return children_valid_; }
+
+  std::optional<LayoutUnit> FirstBaseline() const { return first_baseline_; }
+  std::optional<LayoutUnit> LastBaseline() const { return last_baseline_; }
+
+  bool UseLastBaselineForInlineBaseline() const {
+    return use_last_baseline_for_inline_baseline_;
+  }
+
+  // Some block-axis scroll-containers will force baseline synthesis for the
+  // inline-block baseline algorithm.
+  bool ForceInlineBaselineSynthesis() const;
+
+  // Returns the scrollable-overflow for this fragment.
+  PhysicalRect ScrollableOverflow() const {
+    return rare_data_ && rare_data_->scrollable_overflow
+               ? *rare_data_->scrollable_overflow
+               : LocalRect();
+  }
+
+  PhysicalBoxStrut Borders() const {
+    return rare_data_ ? rare_data_->borders : PhysicalBoxStrut();
+  }
+  PhysicalBoxStrut Scrollbar() const {
+    return rare_data_ ? rare_data_->scrollbar : PhysicalBoxStrut();
+  }
+  PhysicalBoxStrut Padding() const {
+    return rare_data_ ? rare_data_->padding : PhysicalBoxStrut();
+  }
+  PhysicalBoxStrut Margins() const {
+    return rare_data_ ? rare_data_->margins : PhysicalBoxStrut();
+  }
+
+  PhysicalOffset ContentOffset() const {
+    return Borders().Offset() + Padding().Offset();
+  }
+  PhysicalRect ContentRect() const;
+
+  // Returns the bounds of any inflow children for this fragment (specifically
+  // no out-of-flow positioned objects). This will return |std::nullopt| if:
+  //  - The fragment is *not* a scroll container.
+  //  - The scroll container contains no inflow children.
+  // This is normally the union of all inflow children's border-box rects
+  // (without relative positioning applied), however for grid layout it is the
+  // size and position of the grid instead.
+  // This is used for scrollable overflow calculations.
+  std::optional<PhysicalRect> InflowBounds() const {
+    return rare_data_ ? rare_data_->inflow_bounds : std::nullopt;
+  }
+
+  // Return true if this is either a container that establishes an inline
+  // formatting context, or if it's non-atomic inline content participating in
+  // one. Empty blocks don't establish an inline formatting context.
+  //
+  // The return value from this method is undefined and irrelevant if the object
+  // establishes a different type of formatting context than block/inline, such
+  // as table or flexbox.
+  bool IsInlineFormattingContext() const {
+    return is_inline_formatting_context_;
+  }
+
+  // The sides that have a border and padding, which a box that is broken has
+  // on some of its fragments alone.
+  PhysicalBoxSides SidesToInclude() const { return sides_to_include_; }
+
+  const BlockBreakToken* GetBreakToken() const {
+    return To<BlockBreakToken>(PhysicalFragment::GetBreakToken());
+  }
+
+  // Return true if this is the first fragment generated from a node.
+  bool IsFirstForNode() const { return is_first_for_node_; }
+
+  // Return true if this is the only fragment generated from a node.
+  bool IsOnlyForNode() const { return IsFirstForNode() && !GetBreakToken(); }
+
+  // Returns true if we've called moved children in the block or inline
+  // direction (for alignment). See:
+  // `BoxFragmentBuilder::MoveChildrenInDirection`.
+  bool HasMovedChildren() const { return has_moved_children_; }
+
+  // The margins belong to the container, which says what they came to once it
+  // has laid the box out, so they are set on a fragment that exists.
+  void SetMarginsFromContainer(const PhysicalBoxStrut& margins) const;
+
+#if DCHECK_IS_ON()
+  // Checks that a fragment that simplified layout made is the one that a whole
+  // layout would have made.
+  void CheckSameForSimplifiedLayout(const PhysicalBoxFragment& other) const;
+#endif
+
+  void Trace(cppgc::Visitor* visitor) const override;
+
+ private:
+  // What most boxes have none of.
+  struct RareData {
+    PhysicalBoxStrut borders;
+    PhysicalBoxStrut scrollbar;
+    PhysicalBoxStrut padding;
+    PhysicalBoxStrut margins;
+    // Absent if it is the fragment's own rectangle.
+    std::optional<PhysicalRect> scrollable_overflow;
+    std::optional<PhysicalRect> inflow_bounds;
+  };
+
+  RareData& EnsureRareData();
+
+  const bool is_inline_formatting_context_ : 1;
+  const bool is_first_for_node_ : 1;
+  const bool has_moved_children_ : 1;
+  const bool use_last_baseline_for_inline_baseline_ : 1;
+  const PhysicalBoxSides sides_to_include_;
+
+  std::optional<LayoutUnit> first_baseline_;
+  std::optional<LayoutUnit> last_baseline_;
+  std::unique_ptr<RareData> rare_data_;
+  HeapValueVector<PhysicalFragmentLink> children_;
+};
+
+template <>
+struct DowncastTraits<PhysicalBoxFragment> {
+  static bool AllowFrom(const PhysicalFragment& fragment) {
+    return fragment.IsBox();
+  }
+};
+
+}  // namespace mitto
+
+#endif  // MITTO_LAYOUT_PHYSICAL_BOX_FRAGMENT_H_

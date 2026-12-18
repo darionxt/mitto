@@ -22,22 +22,63 @@
 // the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
 // Boston, MA 02110-1301, USA.
 //
+// Copyright 2022 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // A box with a width, a height and a place: every box of the tree but the
-// inline ones. What layout makes of it is not here yet.
+// inline ones.
+//
+// It keeps what layout made of it, a LayoutResult for each of its fragments,
+// and of those that only measured it a few more. A layout looks there for one
+// that still holds, so that a change costs no more than the boxes it reaches.
 //
 // Upstream: third_party/blink/renderer/core/layout/layout_box.h
 // Upstream: third_party/blink/renderer/core/layout/layout_box.cc
+// Upstream: third_party/blink/renderer/core/layout/layout_box_hot.cc
 
 #ifndef MITTO_LAYOUT_LAYOUT_BOX_H_
 #define MITTO_LAYOUT_LAYOUT_BOX_H_
 
+#include <cstddef>
+#include <memory>
+#include <optional>
+
+#include "base/check.h"
+#include "mitto/dom/heap_vector.h"
+#include "mitto/geometry/layout_unit.h"
+#include "mitto/geometry/physical_offset.h"
+#include "mitto/geometry/physical_size.h"
 #include "mitto/layout/layout_box_model_object.h"
+#include "mitto/layout/min_max_sizes.h"
+#include "mitto/layout/min_max_sizes_cache.h"
+#include "v8/include/cppgc/member.h"
+#include "v8/include/cppgc/visitor.h"
 
 namespace mitto {
+
+class BlockBreakToken;
+class ConstraintSpace;
+class LayoutResult;
+class MeasureCache;
+class PhysicalBoxFragment;
+enum class LayoutCacheStatus;
+struct FragmentGeometry;
+
+// The axes along which a box clips what is in it.
+using OverflowClipAxes = unsigned;
+inline constexpr OverflowClipAxes kNoOverflowClip = 0;
+inline constexpr OverflowClipAxes kOverflowClipX = 1 << 0;
+inline constexpr OverflowClipAxes kOverflowClipY = 1 << 1;
+inline constexpr OverflowClipAxes kOverflowClipBothAxis =
+    kOverflowClipX | kOverflowClipY;
 
 class LayoutBox : public LayoutBoxModelObject {
  public:
   explicit LayoutBox(Node* node);
+  ~LayoutBox() override;
+
+  void Trace(cppgc::Visitor* visitor) const override;
 
   // Whether its writing mode is another one than its parent's.
   bool IsWritingModeRoot() const;
@@ -48,6 +89,109 @@ class LayoutBox : public LayoutBoxModelObject {
   }
   bool IsGridItem() const { return Parent() && Parent()->IsLayoutGrid(); }
 
+  // An image or a form control: a box with a content of its own that its
+  // `display` does not change. A fieldset is none, as it has children.
+  bool IsSemiReplaced() const { return HasType(kSemiReplaced); }
+
+  // Neither is here yet, as no box is a multi-column container.
+  bool IsMulticolContainer() const { return false; }
+  bool IsColumnSpanAll() const { return false; }
+
+  // Whether no break may be in it.
+  bool IsMonolithic() const;
+
+  virtual bool CreatesNewFormattingContext() const;
+
+  // Whether a box that is empty has the height of a line.
+  virtual bool HasLineIfEmpty() const;
+
+  // Whether content may overflow the box at its top or its left, rather than
+  // at the other side, which is where it can be scrolled to.
+  bool HasTopOverflow() const;
+  bool HasLeftOverflow() const;
+
+  OverflowClipAxes GetOverflowClipAxes() const;
+
+  // Whether `content-visibility` keeps its children from being laid out.
+  bool ChildLayoutBlockedByDisplayLock() const;
+
+  // The size of its content that `contain-intrinsic-size` gives it along an
+  // axis where it has size containment, or else kIndefiniteSize.
+  LayoutUnit OverrideIntrinsicContentInlineSize() const;
+  LayoutUnit OverrideIntrinsicContentBlockSize() const;
+
+  // The place and the size, as the last layout left them.
+
+  // The size of the border box. Where it is in fragments, their block-sizes
+  // are added up.
+  PhysicalSize StitchedSize() const;
+  // The box that PhysicalLocation() is relative to.
+  LayoutBox* LocationContainer() const;
+  PhysicalOffset PhysicalLocation() const { return location_; }
+  void SetLocation(const PhysicalOffset& location) { location_ = location; }
+
+  // The results of its last layout, in the order of its fragments.
+
+  size_t PhysicalFragmentCount() const { return layout_results_.size(); }
+  const PhysicalBoxFragment* GetPhysicalFragment(size_t index) const;
+  const LayoutResult* GetLayoutResult(size_t index) const {
+    return layout_results_[index];
+  }
+
+  // Keeps a result that only measured the box, and leaves the others.
+  void AddMeasureLayoutResult(const LayoutResult* result);
+  // Keeps the result of a box that is in one fragment. One of a measuring
+  // layout goes into the cache of those as well.
+  void SetCachedLayoutResult(const LayoutResult* result, size_t index);
+  // Keeps the result of the fragment `index`, and drops those behind it that
+  // an earlier layout left where it is the last.
+  void SetLayoutResult(const LayoutResult* result, size_t index);
+  void ShrinkLayoutResults(size_t results_to_keep);
+
+  // The last result for the fragment that `break_token` starts, whether or not
+  // it still holds.
+  const LayoutResult* GetCachedLayoutResult(
+      const BlockBreakToken* break_token) const;
+  // The same for a box that is in one fragment.
+  const LayoutResult* GetSingleCachedLayoutResult() const;
+  // A measuring one that holds in `space`.
+  const LayoutResult* GetCachedMeasureResult(
+      const ConstraintSpace& space,
+      std::optional<FragmentGeometry>* fragment_geometry) const;
+
+  // Looks for a result that a layout in `new_space` would give again, and says
+  // in `out_cache_status` what of a layout is left to do with the one that it
+  // returns. Fills `initial_fragment_geometry` where it had to compute it.
+  const LayoutResult* CachedLayoutResult(
+      const ConstraintSpace& new_space,
+      const BlockBreakToken* break_token,
+      std::optional<FragmentGeometry>* initial_fragment_geometry,
+      LayoutCacheStatus* out_cache_status);
+
+  // What is left to do on the box once its last fragment is there.
+  void UpdateAfterLayout();
+
+  // The min-content and max-content sizes of its border box, which depend on
+  // the block-size that it starts with where a child's do.
+
+  // The ones that hold for any block-size, where none does.
+  MinMaxSizesResult CachedIndefiniteIntrinsicLogicalWidths() const {
+    DCHECK(!IntrinsicLogicalWidthsDirty());
+    return {intrinsic_logical_widths_,
+            intrinsic_logical_widths_depends_on_block_constraints_};
+  }
+  std::optional<MinMaxSizesResult> CachedIntrinsicLogicalWidths(
+      LayoutUnit initial_block_size) const;
+  void SetIntrinsicLogicalWidths(LayoutUnit initial_block_size,
+                                 const MinMaxSizesResult& result);
+  bool IntrinsicLogicalWidthsDependsOnBlockConstraints() const {
+    return intrinsic_logical_widths_depends_on_block_constraints_;
+  }
+
+  // Forgets them, and the same of its containers as `mark_parents` says.
+  void SetIntrinsicLogicalWidthsDirty(
+      MarkingBehavior mark_parents = kMarkContainerChain) override;
+
   // A new anonymous box of its class in one of `parent`'s style. Only for the
   // classes that may be anonymous.
   virtual LayoutBox* CreateAnonymousBoxWithSameTypeAs(
@@ -57,9 +201,37 @@ class LayoutBox : public LayoutBoxModelObject {
   void StyleWillChange(const ComputedStyle* old_style,
                        const ComputedStyle& new_style) override;
   void UpdateFromStyle() override;
+  void WillBeDestroyed() override;
+
+  // Whether `overflow` does something on a box of its class.
+  virtual bool RespectsCSSOverflow() const;
 
  private:
+  friend class LayoutView;
+
   bool ShouldBeHandledAsFloating(const ComputedStyle& style) const;
+
+  size_t FragmentIndex(const BlockBreakToken* break_token) const;
+  PhysicalSize ComputeSize() const;
+
+  PhysicalOffset location_;
+  mutable PhysicalSize size_;
+  mutable bool has_valid_size_ = false;
+
+  HeapVector<const LayoutResult> layout_results_;
+  cppgc::Member<MeasureCache> measure_cache_;
+
+  bool intrinsic_logical_widths_depends_on_block_constraints_ = true;
+  // Which of the two below is out of date: the sizes for an indefinite
+  // block-size, or those for a definite one.
+  bool indefinite_intrinsic_logical_widths_dirty_ = true;
+  bool definite_intrinsic_logical_widths_dirty_ = true;
+  MinMaxSizes intrinsic_logical_widths_;
+  std::unique_ptr<MinMaxSizesCache> min_max_sizes_cache_;
+
+  // The view's InitialContainingBlockResizes() at its last layout, where that
+  // depended on the size of the initial containing block.
+  unsigned initial_containing_block_resizes_ = 0;
 };
 
 template <>
