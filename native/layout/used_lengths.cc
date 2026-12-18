@@ -292,6 +292,14 @@ std::optional<LayoutUnit> InsetOf(const StickyPosition& position,
   }
 }
 
+// Whether the sticky inset of `box` at `property` goes by the size of a scroll
+// container of an older layout. Zero percent is nothing at any size.
+bool HasStaleStickyInset(const LayoutBox& box, CssPropertyId property) {
+  const Length& inset = *PhysicalLength(box.Style(), property);
+  return !(inset.IsPercent() && inset.IsZero()) &&
+         HasStaleScrollContainer(box, property);
+}
+
 // A fixed length is the same as computed and as used.
 std::optional<float> UnlessFixed(const Length& length, LayoutUnit used) {
   if (length.IsFixed()) {
@@ -372,7 +380,7 @@ bool BoxUsedLengths::IsKnownGap(CssPropertyId property_id) const {
     // It goes by the size of a scroll container, which may be of an older
     // layout.
     return !box->PhysicalFragmentCount() ||
-           HasStaleScrollContainer(*box, property_id);
+           HasStaleStickyInset(*box, property_id);
   }
   if (box && (!box->PhysicalFragmentCount() || BelongsToLines(*box))) {
     return true;
@@ -452,7 +460,7 @@ std::optional<float> BoxUsedLengths::PositionOffset(
   if (layout_object_.IsStickyPositioned()) {
     const auto* const box = DynamicTo<LayoutBox>(layout_object_);
     const StickyPosition* const position =
-        box && !HasStaleScrollContainer(*box, property)
+        box && !HasStaleStickyInset(*box, property)
             ? box->GetStickyPosition()
             : nullptr;
     const std::optional<LayoutUnit> inset =

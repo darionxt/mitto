@@ -853,13 +853,21 @@ TEST(BoxTreeTest, AtomicInlineAmongLines) {
       u"<div id=a style='display: inline-block; width: 50%; overflow: hidden'>"
       u"<div id=c style='padding-left: 10%'></div>"
       u"<div id=k style='position: sticky; top: 10%'></div></div></div>");
-  // An inline-block is on lines, which have no layout yet.
+  // An inline-block is on lines, which have no layout yet. What is in it goes
+  // by its size of nothing, as in Chrome before a layout.
   document.Place(u"p");
-  EXPECT_TRUE(BoxUsedLengths(*document.ById(u"c").GetLayoutObject())
-                  .IsKnownGap(CssPropertyId::kPaddingLeft));
+  const BoxUsedLengths inner(*document.ById(u"c").GetLayoutObject());
+  EXPECT_EQ(inner.LengthOf(CssPropertyId::kPaddingLeft), 0);
+  EXPECT_TRUE(inner.IsKnownGap(CssPropertyId::kPaddingLeft));
   const BoxUsedLengths sticky(*document.ById(u"k").GetLayoutObject());
   EXPECT_EQ(sticky.LengthOf(CssPropertyId::kTop), std::nullopt);
   EXPECT_TRUE(sticky.IsKnownGap(CssPropertyId::kTop));
+  // Zero percent is nothing at any size.
+  document.SetStyle(u"k", u"position: sticky; top: 0%");
+  document.Place(u"p");
+  EXPECT_EQ(BoxUsedLengths(*document.ById(u"k").GetLayoutObject())
+                .LengthOf(CssPropertyId::kTop),
+            0);
 }
 
 // Chrome's sizes, which the steps of Blink give, odd as two of them are.
