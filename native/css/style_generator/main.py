@@ -58,7 +58,7 @@ def _parse(argv: list[str]) -> argparse.Namespace:
         "--unparsed-property",
         action="append",
         default=[],
-        help="a property of native/css/properties.gni, whose values the Runtime does not parse",
+        help="a property of native/css/properties.gni, for which the Runtime has no parser",
     )
     parser.add_argument("--output-dir", type=Path, required=True, help="where the files go")
     parser.add_argument("--output", action="append", default=[], help="a file that GN expects in the output directory")

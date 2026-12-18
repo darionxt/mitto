@@ -552,6 +552,8 @@ scoped_refptr<const CssValue> ColorFunctionParser::ConsumeFunctionalSyntaxColor(
   if (!IsValidColorFunction(function_id)) {
     return nullptr;
   }
+  CssParserLocalContext::FunctionLocalContext function_context(function_id,
+                                                               local_context_);
 
   bool is_legacy_syntax = false;
   {
@@ -625,6 +627,8 @@ scoped_refptr<const CssValue> ColorFunctionParser::ConsumeFunctionalSyntaxColor(
 
 scoped_refptr<const CssValue> ColorFunctionParser::ConsumeRelativeAlphaFunction(
     CssTokenStream& stream) {
+  CssParserLocalContext::FunctionLocalContext function_context(
+      CssValueId::kAlpha, local_context_);
   CssTokenStream::RestoringBlockGuard guard(stream);
   stream.ConsumeWhitespace();
   if (!ConsumeIdent<CssValueId::kFrom>(stream)) {
