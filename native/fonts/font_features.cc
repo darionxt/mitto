@@ -43,8 +43,9 @@ std::vector<hb_feature_t> GetFontFeatures(const FontDescription& description) {
     features.push_back(ForWholeText(HB_TAG('c', 'a', 'l', 't'), 0));
   }
 
-  // `text-spacing-trim` is at its initial value.
-  features.push_back(ForWholeText(HB_TAG('c', 'h', 'w', 's'), 1));
+  if (ShouldTrimAdjacent(description.text_spacing_trim)) {
+    features.push_back(ForWholeText(HB_TAG('c', 'h', 'w', 's'), 1));
+  }
   return features;
 }
 

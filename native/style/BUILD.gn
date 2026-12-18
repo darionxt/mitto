@@ -150,6 +150,7 @@ source_set("style") {
     "//mitto/fonts",
     "//mitto/geometry",
     "//mitto/skia:geometry_skia",
+    "//mitto/text",
     "//third_party/abseil-cpp:absl",
     "//ui/gfx/geometry",
   ]
@@ -235,6 +236,7 @@ executable("style_test") {
     "//mitto/test/style/test_cascade.cc",
     "//mitto/test/style/test_cascade.h",
     "//mitto/test/style/writing_mode_test.cc",
+    "//mitto/test/unit_test.cc",
     "//mitto/test/unit_test.h",
     "//mitto/test/unit_test_main.cc",
   ]
