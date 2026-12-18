@@ -1,0 +1,52 @@
+// Copyright 2017 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+
+#include "mitto/layout/block_break_token.h"
+
+#include "mitto/bindings/script_wrappable.h"
+#include "mitto/layout/box_fragment_builder.h"
+
+namespace mitto {
+
+// static
+const BlockBreakToken* BlockBreakToken::Create(BoxFragmentBuilder* builder) {
+  return bindings::MakeGarbageCollected<BlockBreakToken>(PassKey(), builder);
+}
+
+// static
+const BlockBreakToken* BlockBreakToken::CreateBreakBefore(
+    LayoutInputNode node,
+    bool is_forced_break) {
+  return bindings::MakeGarbageCollected<BlockBreakToken>(PassKey(), node,
+                                                         is_forced_break);
+}
+
+BlockBreakToken::BlockBreakToken(PassKey, BoxFragmentBuilder* builder)
+    : BreakToken(builder->node_),
+      box_(builder->node_.GetLayoutBox()),
+      child_break_tokens_(builder->child_break_tokens_),
+      consumed_block_size_(builder->consumed_block_size_),
+      sequence_number_(builder->sequence_number_),
+      is_at_block_end_(builder->is_at_block_end_),
+      has_seen_all_children_(builder->has_seen_all_children_) {}
+
+BlockBreakToken::BlockBreakToken(PassKey,
+                                 LayoutInputNode node,
+                                 bool is_forced_break)
+    : BreakToken(node),
+      box_(node.GetLayoutBox()),
+      is_break_before_(true),
+      is_forced_break_(is_forced_break) {}
+
+bool BlockBreakToken::IsInParallelFlow() const {
+  return IsAtBlockEnd();
+}
+
+void BlockBreakToken::Trace(cppgc::Visitor* visitor) const {
+  visitor->Trace(box_);
+  visitor->Trace(child_break_tokens_);
+  BreakToken::Trace(visitor);
+}
+
+}  // namespace mitto

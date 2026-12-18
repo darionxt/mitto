@@ -126,15 +126,16 @@ LayoutObject* BoxTreeForTest::Add(LayoutObject* parent,
   return box;
 }
 
-LayoutObject* BoxTreeForTest::Text() {
+LayoutObject* BoxTreeForTest::Text(const std::u16string& data) {
   auto* const text = bindings::MakeGarbageCollected<LayoutText>(
-      mitto::Text::Create(*document_, u"text"), u"text");
+      mitto::Text::Create(*document_, data), data);
   text->SetStyle(Style(EDisplay::kInline));
   return text;
 }
 
-LayoutObject* BoxTreeForTest::AddText(LayoutObject* parent) {
-  LayoutObject* const text = Text();
+LayoutObject* BoxTreeForTest::AddText(LayoutObject* parent,
+                                      const std::u16string& data) {
+  LayoutObject* const text = Text(data);
   parent->AddChild(text);
   return text;
 }

@@ -2,9 +2,9 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
-// The tests of the lengths and colors that parse without a tokenizer where they
-// stand alone, which are Blink's of CSSParserFastPaths, and of where their
-// values are others than the same text has in a declaration.
+// The tests of the lengths, colors and transforms that parse without a
+// tokenizer where they stand alone, which are Blink's of CSSParserFastPaths,
+// and of where their values are others than the same text has in a declaration.
 // css_property_parser_test.cc has the tests of the keywords.
 //
 // Upstream: third_party/blink/renderer/core/css/parser/css_parser_fast_paths_test.cc
@@ -100,6 +100,36 @@ TEST(CssParserFastPathsTest, VariousNumberOfDecimalsInLength) {
     ASSERT_TRUE(literal);
     EXPECT_DOUBLE_EQ(test_case.expected, literal->DoubleValue());
   }
+}
+
+TEST(CssParserFastPathsTest, ParseTransform) {
+  const auto transform = [](std::u16string_view text) {
+    return FastPathText(CssPropertyId::kTransform, text);
+  };
+  EXPECT_EQ(u"translate(5.5px, 5px)", transform(u"translate(5.5px, 5px)"));
+  EXPECT_EQ(u"translate3d(5px, 5px, 10.1px)",
+            transform(u"translate3d(5px, 5px, 10.1px)"));
+  // Random whitespace is on purpose.
+  EXPECT_EQ(
+      u"translateX(5px) translateZ(20.5px) translateY(10px) scale3d(0.5, 1, "
+      u"0.7) matrix3d(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16)",
+      transform(u"translateX(5px) translateZ(20.5px)   translateY(10px) "
+                u"scale3d(0.5, 1, 0.7)   matrix3d(1, 2, 3, 4, 5, 6, 7, 8, 9, "
+                u"10, 11, 12, 13, 14, 15, 16)   "));
+  // Not on the fast path.
+  // As Chrome for Testing 157 takes it, though its slow path refuses it.
+  EXPECT_EQ(u"rotate(0deg) translateX(1px)",
+            transform(u"rotate() translateX(1px)"));
+  EXPECT_EQ(u"rotateZ(0deg) rotate(45deg)",
+            transform(u"rotateZ() rotate(45deg)"));
+  EXPECT_EQ(u"none", transform(u"rotate()"));
+  EXPECT_EQ(u"none", transform(u"rotate( ) rotate(45deg)"));
+  EXPECT_EQ(u"none", transform(u"translateX() rotate(45deg)"));
+  EXPECT_EQ(u"none", transform(u"rotateX(1deg)"));
+  EXPECT_EQ(u"none", transform(u"translateZ(1px) rotateX(1deg)"));
+  // Not a transform.
+  EXPECT_EQ(u"none", transform(u"rotateX(1deg"));
+  EXPECT_EQ(u"none", transform(u"translateZ(1px) (1px, 1px) rotateX(1deg"));
 }
 
 TEST(CssParserFastPathsTest, ParseColor) {

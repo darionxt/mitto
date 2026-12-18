@@ -46,8 +46,9 @@ class BoxTreeForTest {
   LayoutObject* Add(LayoutObject* parent, EDisplay display);
   LayoutObject* Add(LayoutObject* parent, EDisplay display, StyleFunction set);
 
-  LayoutObject* Text();
-  LayoutObject* AddText(LayoutObject* parent);
+  LayoutObject* Text(const std::u16string& data = u"text");
+  LayoutObject* AddText(LayoutObject* parent,
+                        const std::u16string& data = u"text");
 
  private:
   cppgc::Persistent<Document> document_;

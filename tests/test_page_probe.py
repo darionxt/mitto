@@ -46,7 +46,7 @@ _TIMEOUT_SECONDS = 120
 # writes its digest here again.
 _GROUP_DIGESTS = {
     STYLE: "53a5f672780b",
-    SUPPORTS: "ea419b0d98b6",
+    SUPPORTS: "fdc86de09deb",
     TEXT: "a634a79e662e",
     FONTS_CHECK: "9fc53c36fc80",
 }

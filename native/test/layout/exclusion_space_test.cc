@@ -15,8 +15,11 @@
 #include "base/memory/stack_allocated.h"
 #include "mitto/css/computed_style_base_constants.h"
 #include "mitto/geometry/layout_unit.h"
+#include "mitto/layout/constraint_space.h"
+#include "mitto/layout/constraint_space_builder.h"
 #include "mitto/layout/exclusions/exclusion_area.h"
 #include "mitto/layout/exclusions/layout_opportunity.h"
+#include "mitto/layout/exclusions/line_layout_opportunity.h"
 #include "mitto/layout/geometry/bfc_offset.h"
 #include "mitto/layout/geometry/bfc_rect.h"
 #include "mitto/style/computed_style_constants.h"
@@ -135,6 +138,51 @@ TEST(ExclusionSpaceTest, Empty) {
   EXPECT_EQ(1u, opportunites.size());
   TEST_OPPORTUNITY(opportunites[0], BfcOffset(LayoutUnit(30), LayoutUnit(100)),
                    BfcOffset(LayoutUnit(80), LayoutUnit::Max()));
+}
+
+TEST(ExclusionSpaceTest, LineLayoutOpportunityClampsNonDominantSide) {
+  auto create_space = [](TextDirection direction) {
+    ConstraintSpaceBuilder builder(WritingMode::kHorizontalTb,
+                                   {WritingMode::kHorizontalTb, direction},
+                                   /*is_new_fc=*/false);
+    builder.SetAvailableSize({LayoutUnit(100), LayoutUnit(100)});
+    builder.SetBfcOffset({LayoutUnit(10), LayoutUnit()});
+    return builder.ToConstraintSpace();
+  };
+
+  const ConstraintSpace ltr_space = create_space(TextDirection::kLtr);
+  const LayoutOpportunity ltr_opportunity(BfcRect(
+      {LayoutUnit(20), LayoutUnit()}, {LayoutUnit(150), LayoutUnit(100)}));
+  const LineLayoutOpportunity ltr_line =
+      ltr_opportunity.ComputeLineLayoutOpportunity(ltr_space, LayoutUnit(10),
+                                                   LayoutUnit());
+  EXPECT_EQ(LayoutUnit(20), ltr_line.line_left_offset);
+  EXPECT_EQ(LayoutUnit(110), ltr_line.line_right_offset);
+
+  const LayoutOpportunity ltr_opportunity_past_available_space(BfcRect(
+      {LayoutUnit(120), LayoutUnit()}, {LayoutUnit(150), LayoutUnit(100)}));
+  const LineLayoutOpportunity ltr_line_past_available_space =
+      ltr_opportunity_past_available_space.ComputeLineLayoutOpportunity(
+          ltr_space, LayoutUnit(10), LayoutUnit());
+  EXPECT_EQ(LayoutUnit(120), ltr_line_past_available_space.line_left_offset);
+  EXPECT_EQ(LayoutUnit(120), ltr_line_past_available_space.line_right_offset);
+
+  const ConstraintSpace rtl_space = create_space(TextDirection::kRtl);
+  const LayoutOpportunity rtl_opportunity(BfcRect(
+      {LayoutUnit(-50), LayoutUnit()}, {LayoutUnit(100), LayoutUnit(100)}));
+  const LineLayoutOpportunity rtl_line =
+      rtl_opportunity.ComputeLineLayoutOpportunity(rtl_space, LayoutUnit(10),
+                                                   LayoutUnit());
+  EXPECT_EQ(LayoutUnit(10), rtl_line.line_left_offset);
+  EXPECT_EQ(LayoutUnit(100), rtl_line.line_right_offset);
+
+  const LayoutOpportunity rtl_opportunity_past_available_space(BfcRect(
+      {LayoutUnit(-50), LayoutUnit()}, {LayoutUnit(), LayoutUnit(100)}));
+  const LineLayoutOpportunity rtl_line_past_available_space =
+      rtl_opportunity_past_available_space.ComputeLineLayoutOpportunity(
+          rtl_space, LayoutUnit(10), LayoutUnit());
+  EXPECT_EQ(LayoutUnit(), rtl_line_past_available_space.line_left_offset);
+  EXPECT_EQ(LayoutUnit(), rtl_line_past_available_space.line_right_offset);
 }
 
 TEST(ExclusionSpaceTest, SingleExclusion) {

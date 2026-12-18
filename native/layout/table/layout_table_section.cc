@@ -56,6 +56,10 @@ void LayoutTableSection::AddChild(LayoutObject* new_child,
   row->AddChild(new_child);
 }
 
+bool LayoutTableSection::RespectsCSSOverflow() const {
+  return false;
+}
+
 void LayoutTableSection::AddChildBeforeDescendant(
     LayoutObject* new_child,
     LayoutObject* before_descendant) {

@@ -68,6 +68,14 @@ void LayoutBlock::AddChild(LayoutObject* new_child,
   new_box->AddChild(new_child);
 }
 
+bool LayoutBlock::HasLineIfEmpty() const {
+  return FirstLineStyleRef().HasLineIfEmpty();
+}
+
+bool LayoutBlock::RespectsCSSOverflow() const {
+  return true;
+}
+
 void LayoutBlock::AddChildBeforeDescendant(LayoutObject* new_child,
                                            LayoutObject* before_descendant) {
   DCHECK(!IsLayoutBlockFlow());

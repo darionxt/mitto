@@ -56,6 +56,8 @@ class LayoutBlock : public LayoutBox {
 
   // A new anonymous box in `parent`, of the class that `display` has where it
   // is one of a flex container or a grid, and else a block container.
+  bool HasLineIfEmpty() const override;
+
   static LayoutBlock* CreateAnonymousWithParentAndDisplay(
       const LayoutObject* parent,
       EDisplay display);
@@ -68,6 +70,8 @@ class LayoutBlock : public LayoutBox {
  protected:
   void StyleDidChange(const ComputedStyle* old_style,
                       const ComputedStyle& new_style) override;
+
+  bool RespectsCSSOverflow() const override;
 
  private:
   LayoutObjectChildList* VirtualChildren() final;

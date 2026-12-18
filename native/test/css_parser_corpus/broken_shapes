@@ -1,0 +1,1 @@
+a { left: 1px; clip-path: border-box shape(from 0 0, line); top: 2px } b { & { offset: auto shape(from 0 0, [a]); clip-path: border-box shape(from 0 0, hline) } clip-path: shape(from 0 0, curve to 1px 2px with 3px 4px from (a)) border-box } @supports (shape-outside: margin-box shape(from 0 0, arc)) { c { transform: rotate() translateX(1px) } }
