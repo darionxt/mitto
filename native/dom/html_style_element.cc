@@ -329,7 +329,7 @@ void HTMLStyleElement::SetToPendingState() {
 }
 
 void HTMLStyleElement::DidLoadImportOfCopy() {
-  GetDocument().DidChangeStyleSheets(TreeRoot());
+  GetDocument().DidLoadImportOfCopy(TreeRoot());
 }
 
 void HTMLStyleElement::ScheduleEvent(bool loaded) {
