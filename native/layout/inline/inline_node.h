@@ -29,9 +29,6 @@ struct InlineNodeData;
 
 // Represents an anonymous block box to be laid out, that contains consecutive
 // inline nodes and their descendants.
-//
-// The lines are not laid out yet: whatever the content is, it comes to a single
-// one that is empty and has no size.
 class InlineNode : public LayoutInputNode {
  public:
   explicit InlineNode(LayoutBlockFlow* block);
