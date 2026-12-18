@@ -26,6 +26,7 @@
 // SUCH DAMAGE.
 //
 // Upstream: third_party/blink/renderer/core/css/basic_shape_functions.cc
+// Upstream: third_party/blink/renderer/core/style/basic_shapes.h
 
 #include "mitto/style/basic_shape.h"
 
@@ -79,11 +80,17 @@ class ShapeComputer {
       for (CssPosition& point : points) {
         point = {.x = LengthValue(*point.x), .y = LengthValue(*point.y)};
       }
+      // A rounding that comes to 0 is none, as Blink's polygon has a rounding
+      // only if it is not 0.
+      scoped_refptr<const CssPrimitiveValue> rounding_radius;
+      if (polygon->RoundingRadius()) {
+        const Length radius = ConvertLength(state_, *polygon->RoundingRadius());
+        if (!radius.IsZero()) {
+          rounding_radius = ValueOf(radius);
+        }
+      }
       return base::MakeRefCounted<CssPolygonValue>(
-          polygon->wind_rule(),
-          polygon->RoundingRadius() ? LengthValue(*polygon->RoundingRadius())
-                                    : nullptr,
-          std::move(points));
+          polygon->wind_rule(), std::move(rounding_radius), std::move(points));
     }
     if (const auto* const rectangle = DynamicTo<CssRectangleValue>(&shape)) {
       return Inset(*rectangle);
