@@ -4,6 +4,10 @@
 
 import("//build/config/sanitizers/sanitizers.gni")
 import("//mitto/bindings/generated_files.gni")
+import("//mitto/layout/flex/flex.gni")
+import("//mitto/layout/grid/grid.gni")
+import("//mitto/layout/layout.gni")
+import("//mitto/layout/table/table.gni")
 
 # The Sanitizer API's built-in configurations, from Blink's copies of them.
 action("sanitizer_builtin_tables") {
@@ -130,6 +134,8 @@ source_set("dom") {
     "css.h",
     "css_at_rules.cc",
     "css_at_rules.h",
+    "css_computed_style_declaration.cc",
+    "css_computed_style_declaration.h",
     "css_grouping_rule.cc",
     "css_grouping_rule.h",
     "css_import_rule.cc",
@@ -142,6 +148,8 @@ source_set("dom") {
     "css_rule.h",
     "css_rule_list.cc",
     "css_rule_list.h",
+    "css_style_declaration.cc",
+    "css_style_declaration.h",
     "css_style_rule.cc",
     "css_style_rule.h",
     "css_style_sheet.cc",
@@ -755,6 +763,8 @@ source_set("dom") {
     "progress_event.h",
     "promise_rejection_event.cc",
     "promise_rejection_event.h",
+    "property_set_css_style_declaration.cc",
+    "property_set_css_style_declaration.h",
     "pseudo_class_state.cc",
     "pseudo_class_state.h",
     "public_url_manager.cc",
@@ -1104,12 +1114,17 @@ source_set("dom") {
     sources += [ "$root_gen_dir/mitto/bindings/$file" ]
   }
   sources += get_target_outputs(":sanitizer_builtin_tables")
+
+  # A box and its node hold each other, so layout's boxes are in here too.
+  sources += mitto_layout_sources + mitto_layout_flex_sources +
+             mitto_layout_grid_sources + mitto_layout_table_sources
   public_deps = [
     # Frame and HTMLFrameOwnerElement hold sandbox flags.
     "//mitto:content_security_policy",
     "//mitto:page_channel",
     "//mitto/bindings",
     "//mitto/css:parser",
+    "//mitto/style",
   ]
   deps = [
     ":sanitizer_builtin_tables",

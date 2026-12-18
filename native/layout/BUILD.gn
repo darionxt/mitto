@@ -1,5 +1,6 @@
 # Layout: what places the boxes of a document. docs/runtime.md says how it
-# works.
+# works. The boxes themselves are in //mitto/dom, from the lists in layout.gni
+# and those of the directories here.
 
 # The geometry that layout computes with, and the space that floats leave free.
 # Nothing here knows a box, the DOM or V8.
@@ -40,13 +41,19 @@ source_set("geometry") {
   ]
 }
 
-# Runs Blink's own unit tests of layout's geometry and of the space that floats
-# leave free, with a small stand-in for GoogleTest.
+# Runs the unit tests of layout, with a small stand-in for GoogleTest: Blink's
+# own of the geometry and of the space that floats leave free, and ours of the
+# box tree, on V8's C++ heap.
 executable("layout_test") {
   sources = [
+    "//mitto/test/layout/anonymous_boxes_test.cc",
     "//mitto/test/layout/box_sides_test.cc",
+    "//mitto/test/layout/box_tree_for_test.cc",
+    "//mitto/test/layout/box_tree_for_test.h",
     "//mitto/test/layout/exclusion_space_test.cc",
     "//mitto/test/layout/geometry_for_test.h",
+    "//mitto/test/layout/layout_object_factory_test.cc",
+    "//mitto/test/layout/layout_object_test.cc",
     "//mitto/test/layout/layout_unit_test.cc",
     "//mitto/test/layout/rect_test.cc",
     "//mitto/test/layout/writing_mode_converter_test.cc",
@@ -57,9 +64,19 @@ executable("layout_test") {
   deps = [
     ":geometry",
     "//base",
-    "//mitto:icu_data",
+    "//mitto/dom",
     "//mitto/geometry",
+    "//mitto/page:icu_data",
+    "//mitto/page:v8_snapshot",
     "//mitto/style",
+    "//third_party/icu",
     "//ui/gfx/geometry",
+    "//v8",
   ]
+
+  # As the Page program leaves it out, since it runs V8 too: see
+  # native/page/BUILD.gn.
+  if (is_win) {
+    configs -= [ "//build/config/compiler:cet_shadow_stack" ]
+  }
 }

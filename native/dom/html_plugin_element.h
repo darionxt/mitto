@@ -88,7 +88,7 @@ class HTMLPlugInElement : public HTMLFrameOwnerElement {
   // The named setter, which runs for each assignment, as the bindings of an
   // interface that abuses named properties run it, and does the same as the
   // getter, as PluginWrapper() lays out, leaving the assignment to go on.
-  void AnonymousNamedSetter(const std::u16string& name,
+  bool AnonymousNamedSetter(const std::u16string& name,
                             v8::Local<v8::Value> value);
 
   // The object and embed elements in `root`, its shadow trees included, get
@@ -101,6 +101,10 @@ class HTMLPlugInElement : public HTMLFrameOwnerElement {
   // under no ancestor whose layout lays none of its children out. Its style
   // is a Known Gap until a Page has styles.
   static bool IsInLaidOutFlatTree(const Element& element);
+
+  // HTMLObjectElement::UseFallbackContent(): whether it shows its fallback
+  // content in place of what it loaded, which an embed has none of.
+  virtual bool UsesFallbackContent() const;
 
   // HTMLPlugInElement::ImageLoader(): the loader of the element's image, for
   // an image's type, null until the element first loads one.
@@ -182,10 +186,6 @@ class HTMLPlugInElement : public HTMLFrameOwnerElement {
   // URL becomes its HTML player's, of type text/html, as Chrome's renderer
   // client rewrites it (flash_embed_rewrite.h).
   void OverrideFlashEmbedWithHtml();
-
-  // HTMLObjectElement::UseFallbackContent(): whether it shows its fallback
-  // content in place of what it loaded, which an embed has none of.
-  virtual bool UsesFallbackContent() const;
 
   // Whether the element would have a layout object: none inside an element
   // whose layout lays none of its children out, such as an object that shows

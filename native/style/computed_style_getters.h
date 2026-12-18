@@ -134,6 +134,8 @@ class ComputedStyleGetters : public ComputedStyleBase {
             BorderBottomWidth(), BorderLeftWidth()};
   }
 
+  bool HasPerspective() const { return Perspective() >= 0; }
+
   // Overflow.
   bool IsScrollContainer() const {
     return IsScrollable(OverflowX()) || IsScrollable(OverflowY());

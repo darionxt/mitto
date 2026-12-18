@@ -1,0 +1,28 @@
+# The box tree: the classes of boxes, and what makes one for an element. They
+# are part of //mitto/dom, as a box and its node hold each other. The
+# directories in here have lists of their own.
+mitto_layout_sources = [
+  "//mitto/layout/casting.h",
+  "//mitto/layout/layout_block.cc",
+  "//mitto/layout/layout_block.h",
+  "//mitto/layout/layout_block_flow.cc",
+  "//mitto/layout/layout_block_flow.h",
+  "//mitto/layout/layout_box.cc",
+  "//mitto/layout/layout_box.h",
+  "//mitto/layout/layout_box_model_object.cc",
+  "//mitto/layout/layout_box_model_object.h",
+  "//mitto/layout/layout_inline.cc",
+  "//mitto/layout/layout_inline.h",
+  "//mitto/layout/layout_object.cc",
+  "//mitto/layout/layout_object.h",
+  "//mitto/layout/layout_object_child_list.cc",
+  "//mitto/layout/layout_object_child_list.h",
+  "//mitto/layout/layout_object_factory.cc",
+  "//mitto/layout/layout_object_factory.h",
+  "//mitto/layout/layout_replaced.cc",
+  "//mitto/layout/layout_replaced.h",
+  "//mitto/layout/layout_text.cc",
+  "//mitto/layout/layout_text.h",
+  "//mitto/layout/layout_view.cc",
+  "//mitto/layout/layout_view.h",
+]

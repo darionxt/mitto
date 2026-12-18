@@ -1930,8 +1930,8 @@ class _InterfaceWriter:
         setter_fields = ["nullptr", "nullptr", "nullptr"]
         if named_setter is not None:
             setter_fields[0] = self._named_setter(named_setter)
-            # bind_gen's make_named_property_setter_callback() and definer: these interfaces abuse named properties,
-            # so their setter intercepts no assignment and their definer no definition.
+            # bind_gen's make_named_property_definer_callback(): the definer of an interface that abuses named
+            # properties intercepts no definition.
             if interface.name in _ABUSING_NAMED_PROPERTIES:
                 flags.append("kNamedPropertiesAbused")
         if named_deleter is not None:
@@ -1962,26 +1962,35 @@ class _InterfaceWriter:
 
     def _named_setter(self, special: SpecialOperation) -> str:
         """The function that converts a named property setter's value and calls the class's setter, as bind_gen's
-        make_named_property_setter_callback() does: an error converting or setting stays pending."""
+        make_named_property_setter_callback() does: an error converting or setting stays pending.
+
+        It says whether it set the property, which another interface's setter than one that abuses named properties
+        always did. One of those leaves a name that is none of its properties to an ordinary [[Set]]."""
         where = f"named setter of {self.interface.name}"
         operation = special.operation
         _check_written(where, operation.extended_attributes)
         value_argument = operation.arguments[1]
-        site = Site(fail="return;")
+        site = Site(fail="return true;")
         conversion = self.types.from_v8(value_argument.idl_type, "value", "property_value", site, where)
         passed = ["name", "property_value"]
         if "RaisesException" in operation.extended_attributes:
             passed.append("exception_state")
         scope = self._ce_reactions_scope("CEReactions" in operation.extended_attributes)
+        call = f"HolderOf(isolate, holder)->{self._special_method(special)}({', '.join(passed)});"
+        body = (
+            [f"  return {call}"]
+            if self.interface.name in _ABUSING_NAMED_PROPERTIES
+            else [f"  {call}", "  return true;"]
+        )
         self.callbacks.append(
             "\n".join(
                 [
-                    "void NamedPropertySetter(v8::Isolate* isolate, v8::Local<v8::Object> holder,",
+                    "bool NamedPropertySetter(v8::Isolate* isolate, v8::Local<v8::Object> holder,",
                     "                         const std::u16string& name, v8::Local<v8::Value> value) {",
                     *_indent(scope),
                     "  ExceptionState exception_state(isolate);",
                     *_indent(conversion),
-                    f"  HolderOf(isolate, holder)->{self._special_method(special)}({', '.join(passed)});",
+                    *body,
                     "}",
                 ]
             )
@@ -3479,8 +3488,8 @@ def _interfaces_in(idl_type: IdlType) -> list[str]:
     return [name for member in idl_type.members for name in _interfaces_in(member)]
 
 
-# The interfaces that bind_gen says abuse named properties, whose named setter runs for each assignment but
-# intercepts none, and whose definer intercepts nothing.
+# The interfaces that bind_gen says abuse named properties, whose named setter runs for each assignment and says
+# whether it intercepted it, and whose definer intercepts nothing.
 _ABUSING_NAMED_PROPERTIES = frozenset({"CSSStyleDeclaration", "HTMLEmbedElement", "HTMLObjectElement"})
 
 

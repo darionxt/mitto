@@ -1,0 +1,87 @@
+// Copyright (C) 1999 Lars Knoll (knoll@kde.org)
+//           (C) 1999 Antti Koivisto (koivisto@kde.org)
+// Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009 Apple Inc.
+//               All rights reserved.
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+//
+// An inline box: the box of an element in a line, which has one for each line
+// that its content is in. A block-level child goes into an anonymous block in
+// it, which splits the lines that the box is in.
+//
+// Upstream: third_party/blink/renderer/core/layout/layout_inline.h
+// Upstream: third_party/blink/renderer/core/layout/layout_inline.cc
+
+#ifndef MITTO_LAYOUT_LAYOUT_INLINE_H_
+#define MITTO_LAYOUT_LAYOUT_INLINE_H_
+
+#include "mitto/layout/layout_box_model_object.h"
+#include "mitto/layout/layout_object_child_list.h"
+
+namespace mitto {
+
+class LayoutBlockFlow;
+
+class LayoutInline : public LayoutBoxModelObject {
+ public:
+  explicit LayoutInline(Node* node);
+
+  static LayoutInline* CreateAnonymous(
+      Document& document,
+      scoped_refptr<const ComputedStyle> style);
+
+  void Trace(cppgc::Visitor* visitor) const override;
+
+  const char* GetName() const override;
+
+  LayoutObject* FirstChild() const { return children_.FirstChild(); }
+  LayoutObject* LastChild() const { return children_.LastChild(); }
+  // FirstChild() and LastChild() do without the virtual calls.
+  void SlowFirstChild() const = delete;
+  void SlowLastChild() const = delete;
+
+  void AddChild(LayoutObject* new_child,
+                LayoutObject* before_child = nullptr) override;
+
+ protected:
+  void StyleDidChange(const ComputedStyle* old_style,
+                      const ComputedStyle& new_style) override;
+  bool ShouldBeHandledAsInline(const ComputedStyle& style) const override;
+  bool AnonymousHasStylePropagationOverride() const final;
+  LayoutBox* CreateAnonymousBoxToSplit(
+      const LayoutBox* box_to_split) const final;
+
+ private:
+  LayoutObjectChildList* VirtualChildren() final;
+  const LayoutObjectChildList* VirtualChildren() const final;
+
+  void AddChildAsBlockInInline(LayoutObject* new_child,
+                               LayoutObject* before_child);
+  LayoutBlockFlow* CreateAnonymousContainerForBlockChildren() const;
+
+  LayoutObjectChildList children_;
+};
+
+template <>
+struct DowncastTraits<LayoutInline> {
+  static bool AllowFrom(const LayoutObject& object) {
+    return object.IsLayoutInline();
+  }
+};
+
+}  // namespace mitto
+
+#endif  // MITTO_LAYOUT_LAYOUT_INLINE_H_
