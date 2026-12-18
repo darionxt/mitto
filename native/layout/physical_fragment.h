@@ -76,7 +76,7 @@ class PhysicalFragment : public cppgc::GarbageCollected<PhysicalFragment> {
   PhysicalFragment(const PhysicalFragment&) = delete;
   PhysicalFragment& operator=(const PhysicalFragment&) = delete;
 
-  FragmentType Type() const { return type_; }
+  FragmentType Type() const { return static_cast<FragmentType>(type_); }
   bool IsBox() const { return Type() == FragmentType::kFragmentBox; }
   bool IsLineBox() const { return Type() == FragmentType::kFragmentLineBox; }
 
@@ -296,7 +296,9 @@ class PhysicalFragment : public cppgc::GarbageCollected<PhysicalFragment> {
   cppgc::Member<LayoutObject> layout_object_;
   PhysicalSize size_;
 
-  const FragmentType type_ : 1;
+  // Unsigned, as Blink has it: a bit-field of an enum is signed in the Windows
+  // ABI, where kFragmentLineBox would read back as -1.
+  const uint8_t type_ : 1;  // FragmentType
   const uint8_t sub_type_ : 4;  // BoxType, or LineBoxType
   const StyleVariant style_variant_ : 2;
 
