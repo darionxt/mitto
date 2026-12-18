@@ -309,9 +309,11 @@ TEST(InlineNodeTest, NeedsCollectInlinesOnRemove) {
   }
 }
 
-// A box that begins to float, or to be positioned, leaves the text.
+// A box that begins to float, or to be positioned, leaves the text. Its display
+// is then a block's, as style makes it.
 TEST(InlineNodeTest, NeedsCollectInlinesOnLeavingTheFlow) {
-  for (const std::string_view style : {"float: left", "position: absolute"}) {
+  for (const std::string_view style :
+       {"display: block; float: left", "display: block; position: absolute"}) {
     SCOPED_TRACE(style);
     InlineTreeForTest tree(
         u"<div>a<span id=box style='display: inline-block'>x</span>b</div>");
