@@ -1,0 +1,75 @@
+// Copyright 2020 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
+// Upstream: third_party/blink/renderer/core/css/container_query_evaluator.h
+
+#ifndef MITTO_DOM_CONTAINER_QUERY_EVALUATOR_H_
+#define MITTO_DOM_CONTAINER_QUERY_EVALUATOR_H_
+
+#include <map>
+
+#include "base/memory/stack_allocated.h"
+#include "mitto/css/media_query.h"
+#include "mitto/style/computed_style_constants.h"
+
+namespace mitto {
+
+class ContainerQuery;
+class ContainerQuerySet;
+class ComputedStyle;
+class Element;
+class StyleEngine;
+struct StyleContainer;
+struct UserAgentPart;
+
+// Answers @container for the rules of one element, or of a pseudo-element of
+// it. The styles around the element must be up to date.
+// https://drafts.csswg.org/css-conditional-5/#container-queries
+class ContainerQueryEvaluator {
+  STACK_ALLOCATED();
+
+ public:
+  // `part` is what `element` stands for, or null where it is itself.
+  ContainerQueryEvaluator(Element& element,
+                          const UserAgentPart* part,
+                          PseudoId pseudo_id,
+                          StyleEngine& engine);
+  ContainerQueryEvaluator(const ContainerQueryEvaluator&) = delete;
+  ContainerQueryEvaluator& operator=(const ContainerQueryEvaluator&) = delete;
+  ~ContainerQueryEvaluator();
+
+  // Whether the rule applies, and all that it is in.
+  bool Matches(const StyleContainer& container);
+  // Whether one of the queries holds.
+  bool Matches(const ContainerQuerySet& queries);
+
+ private:
+  // An element that can be the container, or the part of its shadow tree of
+  // the user agent's that its child is in, for which Blink's flat tree has an
+  // element of its own.
+  struct Candidate {
+    STACK_ALLOCATED();
+
+   public:
+    Element* element;
+    PseudoId part;
+  };
+
+  bool Matches(const ContainerQuery& query);
+  // The next one up from `candidate`.
+  static Candidate Next(const Candidate& candidate);
+  const ComputedStyle& StyleOf(const Candidate& candidate);
+  // The answer of a container to a feature of a query.
+  KleeneValue EvaluateFeature(const MediaQueryExp& feature,
+                              const Candidate& container);
+
+  // The nearest that can be the container, with a null element for none.
+  const Candidate start_;
+  StyleEngine& engine_;
+  std::map<const StyleContainer*, bool> cache_;
+};
+
+}  // namespace mitto
+
+#endif  // MITTO_DOM_CONTAINER_QUERY_EVALUATOR_H_

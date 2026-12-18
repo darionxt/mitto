@@ -12,7 +12,11 @@
 #ifndef MITTO_CSS_CSS_VARIABLE_PARSER_H_
 #define MITTO_CSS_CSS_VARIABLE_PARSER_H_
 
+#include <stddef.h>
+
+#include <string>
 #include <string_view>
+#include <vector>
 
 #include "base/memory/scoped_refptr.h"
 #include "mitto/css/css_parser_context.h"
@@ -65,6 +69,13 @@ class CssVariableParser {
   ParseUniversalSyntaxValue(std::u16string_view text,
                             const CssParserContext& context,
                             bool is_animation_tainted);
+
+  // The texts of the arguments of a --name() that parsed, as many as the
+  // function takes at most, without the {} around one.
+  // https://drafts.csswg.org/css-values-5/#component-function-commas
+  static std::vector<std::u16string> ConsumeFunctionArguments(
+      CssTokenStream& stream,
+      size_t max_count);
 
   // Whether the name or ident is a custom property's, such as "--a".
   static bool IsValidVariableName(const CssToken& token);

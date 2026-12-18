@@ -30,6 +30,7 @@
 
 #include "base/memory/scoped_refptr.h"
 #include "base/memory/stack_allocated.h"
+#include "mitto/css/media_query.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
 
@@ -78,6 +79,15 @@ scoped_refptr<const ComputedStyle> ResolvePseudoElementStyle(
     std::u16string_view argument,
     const StyleParents& parents,
     StyleEngine& engine);
+
+// What a style() in @container comes to for `container`, whose style is
+// `style`, and which `part` may say what it stands for.
+KleeneValue EvaluateContainerStyleFeature(Element& container,
+                                          const UserAgentPart* part,
+                                          const ComputedStyle& style,
+                                          const StyleParents& parents,
+                                          const MediaQueryExp& feature,
+                                          StyleEngine& engine);
 
 // CanHaveGeneratedChildren(): whether that pseudo-element of `element`, whose
 // own style is `style` and which has a box, has a box too if it is there.

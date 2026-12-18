@@ -35,6 +35,7 @@
 #define MITTO_CSS_MEDIA_QUERY_EVALUATOR_H_
 
 #include "base/memory/raw_ref.h"
+#include "mitto/css/css_value.h"
 #include "mitto/css/media_query.h"
 #include "mitto/css/media_values.h"
 
@@ -52,6 +53,14 @@ class MediaQueryEvaluator {
   KleeneValue Eval(const MediaQuery& query) const;
   KleeneValue Eval(const ConditionalExpNode& node) const;
   KleeneValue EvalFeature(const MediaQueryExp& exp) const;
+
+  // Whether `reference` compares with `query` as a <style-range> has it. Both
+  // are computed values. `query` comes before `op` if `is_reversed`, as 1px in
+  // style(1px < --a).
+  static KleeneValue EvalStyleRange(const CssValue& reference,
+                                    const CssValue& query,
+                                    MediaQueryOperator op,
+                                    bool is_reversed);
 
  private:
   bool MediaTypeMatch(const std::u16string& media_type) const;
