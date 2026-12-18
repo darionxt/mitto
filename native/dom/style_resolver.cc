@@ -24,6 +24,13 @@
 // Copyright (C) 2003, 2007, 2010 Apple Inc. All rights reserved.
 //           (C) 2000 Simon Hausmann <hausmann@kde.org>
 // Copyright (C) 2003, 2006, 2010 Apple Inc. All rights reserved.
+//           (C) 2000 Dirk Mueller (mueller@kde.org)
+//           (C) 2004 Allan Sandfeld Jensen (kde@carewolf.com)
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2011 Apple Inc.
+//               All rights reserved.
+// Copyright (C) 2009 Google Inc. All rights reserved.
+// Copyright (C) 2009 Torch Mobile Inc. All rights reserved.
+//               (http://www.torchmobile.com/)
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -106,6 +113,7 @@
 // Upstream: third_party/blink/renderer/core/html/html_marquee_element.cc
 // Upstream: third_party/blink/renderer/core/html/html_quote_element.cc
 // Upstream: third_party/blink/renderer/core/layout/generated_children.h
+// Upstream: third_party/blink/renderer/core/layout/layout_object.cc
 // Upstream: third_party/blink/renderer/core/layout/layout_view.cc
 // Upstream: third_party/blink/renderer/core/scroll/scrollbar_theme_aura.cc
 // Upstream: ui/native_theme/native_theme_fluent.h
@@ -422,11 +430,13 @@ class RuleMatcher {
 
  public:
   // `pseudo_id` is kPseudoIdNone for the element itself, which `part` may say
-  // what it stands for.
+  // what it stands for. A scroll button's direction is in the writing mode of
+  // `element_style`, as Blink's MatchScrollButton() takes it.
   RuleMatcher(Element& element,
               const UserAgentPart* part,
               PseudoId pseudo_id,
               std::u16string_view pseudo_argument,
+              const ComputedStyle* element_style,
               StyleEngine& engine,
               MatchResult& result)
       : element_(element),
@@ -440,7 +450,8 @@ class RuleMatcher {
                 .pseudo_elements = pseudo_id == kPseudoIdNone
                                        ? base::span<const PseudoId>()
                                        : base::span_from_ref(pseudo_id_),
-                .pseudo_argument = pseudo_argument},
+                .pseudo_argument = pseudo_argument,
+                .scroll_container_style = element_style},
         result_(result),
         containers_(element, part, pseudo_id, engine),
         // Rules in @starting-style only say what a transition starts from.
@@ -801,8 +812,8 @@ scoped_refptr<const ComputedStyle> ResolveStyle(Element& element,
                                                 bool is_in_display_none,
                                                 StyleEngine& engine) {
   MatchResult match_result;
-  RuleMatcher(element, part, kPseudoIdNone, /*pseudo_argument=*/{}, engine,
-              match_result)
+  RuleMatcher(element, part, kPseudoIdNone, /*pseudo_argument=*/{},
+              /*element_style=*/nullptr, engine, match_result)
       .MatchAllRules();
 
   const ElementContext context(element, part, kPseudoIdNone, engine);
@@ -844,6 +855,12 @@ bool TakesBoxOfPseudoElement(const Element& element,
       HasUserAgentPart(element, pseudo_id)) {
     return true;
   }
+  // LayoutObject::CreateObject(): an element whose content is one image is an
+  // image, with no box of a pseudo-element in it.
+  if (const ContentData* const content = style.Content();
+      content && content->IsOneImage()) {
+    return false;
+  }
   const std::u16string& name = element.LocalName();
   if (element.NamespaceURI() == html_names::kSvgNamespace) {
     return name == u"foreignObject";
@@ -882,8 +899,8 @@ scoped_refptr<const ComputedStyle> ResolvePseudoElementStyle(
     const StyleParents& parents,
     StyleEngine& engine) {
   MatchResult match_result;
-  RuleMatcher(element, /*part=*/nullptr, pseudo_id, argument, engine,
-              match_result)
+  RuleMatcher(element, /*part=*/nullptr, pseudo_id, argument, &parents.parent,
+              engine, match_result)
       .MatchAllRules();
 
   // A generated one is an element of its own in Blink, so that it takes the
@@ -931,14 +948,15 @@ scoped_refptr<const ComputedStyle> ResolvePseudoElementStyle(
 }
 
 KleeneValue EvaluateContainerStyleFeature(Element& container,
+                                          const UserAgentPart* part,
+                                          const ComputedStyle& style,
                                           const StyleParents& parents,
                                           const MediaQueryExp& feature,
                                           StyleEngine& engine) {
-  const ElementContext context(container, /*part=*/nullptr, kPseudoIdNone,
-                               engine);
-  StyleResolverState::Options options = StateOptions(
-      container, /*part=*/nullptr, context, kPseudoIdNone, parents, engine);
-  options.base_style = container.ComputedStyleOf(engine.Version());
+  const ElementContext context(container, part, kPseudoIdNone, engine);
+  StyleResolverState::Options options =
+      StateOptions(container, part, context, kPseudoIdNone, parents, engine);
+  options.base_style = &style;
   StyleResolverState state(options);
   // Blink looks for the functions of a range in the document's sheets.
   const Node* const tree = feature.bounds.IsRange()
@@ -975,8 +993,8 @@ bool HasRulesForPseudoElement(Element& element,
                               std::u16string_view argument,
                               StyleEngine& engine) {
   MatchResult match_result;
-  RuleMatcher(element, /*part=*/nullptr, pseudo_id, argument, engine,
-              match_result)
+  RuleMatcher(element, /*part=*/nullptr, pseudo_id, argument,
+              element.GetComputedStyle(), engine, match_result)
       .MatchAllRules();
   return std::ranges::any_of(match_result.GetMatchedProperties(),
                              [](const MatchedProperties& matched) {

@@ -263,6 +263,8 @@ scoped_refptr<const CssValue> ConsumeFilterFunction(
   if (!IsFilterFunction(function)) {
     return nullptr;
   }
+  CssParserLocalContext::FunctionLocalContext function_context(function,
+                                                               local_context);
   CssValueList::Values values;
   {
     CssTokenStream::RestoringBlockGuard guard(stream);
@@ -295,6 +297,8 @@ scoped_refptr<const CssValue> ConsumeTransformValue(
   if (function == CssValueId::kInvalid) {
     return nullptr;
   }
+  CssParserLocalContext::FunctionLocalContext function_context(function,
+                                                               local_context);
   CssValueList::Values values;
   {
     CssTokenStream::RestoringBlockGuard guard(stream);

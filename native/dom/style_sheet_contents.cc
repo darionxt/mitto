@@ -301,8 +301,13 @@ void StyleSheetContents::CheckLoaded() {
     return;
   }
   StyleSheetOwner* const owner = owner_.Get();
-  if (owner && !load_completed_) {
+  if (!owner) {
+    return;
+  }
+  if (!load_completed_) {
     load_completed_ = owner->SheetLoaded(did_load_error_occur_);
+  } else if (is_copy_) {
+    owner->DidLoadImportOfCopy();
   }
 }
 

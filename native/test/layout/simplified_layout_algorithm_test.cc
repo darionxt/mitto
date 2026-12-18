@@ -139,8 +139,7 @@ TEST(SimplifiedLayoutAlgorithmTest, PositionedBoxInAMeasuringLayout) {
   LayoutBox* const box = tree.AddBox(
       &tree.View(),
       "writing-mode: vertical-rl; height: 100%; position: relative");
-  tree.AddBox(box,
-              "writing-mode: vertical-rl; width: 10px; margin-right: 10%");
+  tree.AddBox(box, "writing-mode: vertical-rl; width: 10px; margin-right: 10%");
   LayoutBox* const positioned =
       tree.AddBox(box, "writing-mode: vertical-rl; position: absolute");
   const auto space = [](int block_size) {

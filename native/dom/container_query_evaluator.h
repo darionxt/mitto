@@ -65,14 +65,29 @@ class ContainerQueryEvaluator {
   std::optional<double> FindSize(PhysicalAxes axis);
 
  private:
+  // An element that can be the container, or the part of its shadow tree of
+  // the user agent's that its child is in, for which Blink's flat tree has an
+  // element of its own.
+  struct Candidate {
+    STACK_ALLOCATED();
+
+   public:
+    Element* element;
+    PseudoId part;
+  };
+
   bool Matches(const ContainerQuery& query);
+  // The next one up from `candidate`.
+  static Candidate Next(const Candidate& candidate);
+  const ComputedStyle& StyleOf(const Candidate& candidate);
   // The size of a container as queries see it.
   ContainerSizeValues SizeOf(Element& container, const ComputedStyle& style);
   // The answer of a container to a feature of a query.
-  KleeneValue EvaluateFeature(const MediaQueryExp& feature, Element& container);
+  KleeneValue EvaluateFeature(const MediaQueryExp& feature,
+                              const Candidate& container);
 
-  // The nearest element that can be the container, or null.
-  Element* const start_;
+  // The nearest that can be the container, with a null element for none.
+  const Candidate start_;
   StyleEngine& engine_;
   std::map<const StyleContainer*, bool> cache_;
 };

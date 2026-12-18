@@ -49,6 +49,8 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <tuple>
+#include <utility>
 
 #include "base/memory/raw_ref.h"
 #include "base/memory/scoped_refptr.h"
@@ -148,9 +150,10 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   const CssToLengthConversionData::ViewportSize& ViewportSize() const {
     return viewport_size_;
   }
-  // What the container answers to a feature in style(). Its own style must be
-  // up to date.
+  // What the container answers to a feature in style(): `container`, or its
+  // part `part` unless that is kPseudoIdNone. Its own style must be up to date.
   KleeneValue EvaluateContainerStyleFeature(Element& container,
+                                            PseudoId part,
                                             const MediaQueryExp& feature);
   // The same for a feature of its size. Those around it must be up to date too.
   KleeneValue EvaluateContainerSizeFeature(Element& container,
@@ -167,6 +170,10 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   // The size of the viewport in layout's pixels, which the root box is laid out
   // in.
   PhysicalSize InitialContainingBlockSize() const;
+  // The style of the part of `host` that `pseudo_id` names, where
+  // user_agent_part.h has one. The host's must be up to date.
+  const ComputedStyle& EnsureUserAgentPartStyle(Element& host,
+                                                PseudoId pseudo_id);
   bool PrefersDark() const;
   SystemTheme GetSystemTheme() const { return system_theme_; }
   ColorSchemeFlags PageColorSchemes() const { return page_color_schemes_; }
@@ -215,11 +222,6 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
                                                 std::u16string_view argument,
                                                 const ComputedStyle* parent);
 
-  // The style of the part of `host` that `pseudo_id` names, where
-  // user_agent_part.h has one. The host's must be up to date.
-  const ComputedStyle& EnsureUserAgentPartStyle(Element& host,
-                                                PseudoId pseudo_id);
-
   const cppgc::Member<Document> document_;
   const bindings::RuntimeFeatureSet features_;
   const raw_ref<fonts::FontCache> font_cache_;
@@ -245,6 +247,15 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   scoped_refptr<const ComputedStyle> initial_element_style_;
   ColorSchemeFlags page_color_schemes_ = ColorSchemeFlags::kNormal;
   bool style_affected_by_layout_ = false;
+
+  // What containers answered to features while the outermost question of
+  // EvaluateContainerStyleFeature() is open. A function that asks the next
+  // container of itself more than once would double the questions with each
+  // one.
+  std::map<std::tuple<const Element*, PseudoId, const MediaQueryExp*>,
+           KleeneValue>
+      container_answers_;
+  bool is_asking_container_ = false;
 
   // Those that all elements share.
   RandomBaseValues random_base_values_;

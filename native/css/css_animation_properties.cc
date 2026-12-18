@@ -49,6 +49,7 @@
 #include "mitto/css/css_custom_ident_value.h"
 #include "mitto/css/css_identifier_value.h"
 #include "mitto/css/css_initial_value.h"
+#include "mitto/css/css_parser_local_context.h"
 #include "mitto/css/css_parsing_utils.h"
 #include "mitto/css/css_property.h"
 #include "mitto/css/css_property_parsers.h"
@@ -196,6 +197,8 @@ scoped_refptr<const CssValue> ConsumeLinear(
     CssTokenStream& stream,
     const CssParserContext& context,
     CssParserLocalContext& local_context) {
+  CssParserLocalContext::FunctionLocalContext function_context(
+      CssValueId::kLinear, local_context);
   std::vector<LinearStop> stops;
   {
     CssTokenStream::RestoringBlockGuard guard(stream);
@@ -470,6 +473,8 @@ scoped_refptr<const CssValue> ConsumeViewFunction(
     CssTokenStream& stream,
     const CssParserContext& context,
     CssParserLocalContext& local_context) {
+  CssParserLocalContext::FunctionLocalContext function_context(
+      CssValueId::kView, local_context);
   scoped_refptr<const CssValue> axis;
   scoped_refptr<const CssValue> inset;
   {

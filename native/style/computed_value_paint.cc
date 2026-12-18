@@ -5,6 +5,7 @@
 //
 // Upstream: third_party/blink/renderer/core/css/properties/computed_style_utils.cc
 // Upstream: third_party/blink/renderer/core/css/properties/longhands/longhands_custom.cc
+// Upstream: third_party/blink/renderer/core/css/properties/shorthands/shorthands_custom.cc
 
 #include "mitto/style/computed_value_paint.h"
 

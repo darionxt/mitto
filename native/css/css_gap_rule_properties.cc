@@ -25,6 +25,7 @@
 #include "mitto/css/css_color_parsing.h"
 #include "mitto/css/css_identifier_value.h"
 #include "mitto/css/css_parser_fast_paths.h"
+#include "mitto/css/css_parser_local_context.h"
 #include "mitto/css/css_parsing_utils.h"
 #include "mitto/css/css_primitive_value.h"
 #include "mitto/css/css_property_parsers.h"
@@ -98,6 +99,8 @@ scoped_refptr<const CssRepeatValue> ConsumePartRepeat(
     CssTokenStream& stream,
     const CssParserContext& context,
     CssParserLocalContext& local_context) {
+  CssParserLocalContext::FunctionLocalContext function_context(
+      CssValueId::kRepeat, local_context);
   scoped_refptr<const CssRepeatValue> value;
   {
     CssTokenStream::RestoringBlockGuard guard(stream);

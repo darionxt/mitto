@@ -48,6 +48,11 @@ bool IsBasicShape(const CssValue& value);
 scoped_refptr<const CssValue> ComputeBasicShape(StyleResolverState& state,
                                                 const CssValue& shape);
 
+// The same with its lengths times the zoom, as Blink's classes keep them for
+// layout. A path() is the same in both: Blink zooms its path where it is used.
+scoped_refptr<const CssValue> ComputeZoomedBasicShape(StyleResolverState& state,
+                                                      const CssValue& shape);
+
 }  // namespace mitto
 
 #endif  // MITTO_STYLE_BASIC_SHAPE_H_

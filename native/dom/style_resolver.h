@@ -87,9 +87,11 @@ bool TakesBoxOfPseudoElement(const Element& element,
                              const ComputedStyle& style,
                              PseudoId pseudo_id);
 
-// What a style() in @container comes to for `container`, whose style is up to
-// date.
+// What a style() in @container comes to for `container`, whose style is
+// `style`, and which `part` may say what it stands for.
 KleeneValue EvaluateContainerStyleFeature(Element& container,
+                                          const UserAgentPart* part,
+                                          const ComputedStyle& style,
                                           const StyleParents& parents,
                                           const MediaQueryExp& feature,
                                           StyleEngine& engine);

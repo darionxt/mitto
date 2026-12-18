@@ -40,6 +40,7 @@
 // Boston, MA 02110-1301, USA.
 //
 // Copyright 2021 The Chromium Authors
+// Copyright 2022 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -47,6 +48,7 @@
 // Upstream: third_party/blink/renderer/core/css/resolver/style_resolver.cc
 // Upstream: third_party/blink/renderer/core/css/style_recalc_context.cc
 // Upstream: third_party/blink/renderer/core/dom/element.cc
+// Upstream: third_party/blink/renderer/core/view_transition/view_transition_utils.cc
 
 #include "mitto/dom/style_engine.h"
 
@@ -54,6 +56,7 @@
 #include <utility>
 #include <vector>
 
+#include "base/auto_reset.h"
 #include "base/containers/adapters.h"
 #include "base/no_destructor.h"
 #include "base/numerics/safe_conversions.h"
@@ -149,11 +152,17 @@ bool IsInScrollMarkerGroup(const Element& element, uint64_t version) {
   return false;
 }
 
-SystemTheme SystemThemeOf(const PageStart& start) {
-  return ContrastThemeNamed(start.contrast_theme)
-      .value_or(WindowsVersionOf(start) == fonts::WindowsVersion::k10
-                    ? SystemTheme::kWindows10
-                    : SystemTheme::kWindows11);
+// Chrome knows nothing of a contrast theme where the feature is off.
+SystemTheme SystemThemeOf(const PageStart& start,
+                          const bindings::RuntimeFeatureSet& features) {
+  const std::optional<SystemTheme> contrast_theme =
+      features.IsEnabled(bindings::RuntimeFeature::kForcedColors)
+          ? ContrastThemeNamed(start.contrast_theme)
+          : std::nullopt;
+  return contrast_theme.value_or(WindowsVersionOf(start) ==
+                                         fonts::WindowsVersion::k10
+                                     ? SystemTheme::kWindows10
+                                     : SystemTheme::kWindows11);
 }
 
 // ViewTransitionUtils::ParentViewTransitionPseudoId(): the pseudo-element that
@@ -198,7 +207,7 @@ StyleEngine::StyleEngine(Document& document,
       font_cache_(FontCacheOf(start)),
       viewport_size_(start.viewport_width, start.viewport_height),
       zoom_(static_cast<float>(start.scale)),
-      system_theme_(SystemThemeOf(start)),
+      system_theme_(SystemThemeOf(start, features_)),
       media_values_(media),
       evaluator_(media_values_) {}
 
@@ -557,11 +566,40 @@ const ComputedStyle& StyleEngine::RecalcStyle(Element& element) {
 
 KleeneValue StyleEngine::EvaluateContainerStyleFeature(
     Element& container,
+    PseudoId part,
     const MediaQueryExp& feature) {
-  bool is_in_display_none;
-  return mitto::EvaluateContainerStyleFeature(
-      container, FindStyleParents(container, is_in_display_none), feature,
-      *this);
+  const std::tuple key(&container, part, &feature);
+  const auto found = container_answers_.find(key);
+  if (found != container_answers_.end()) {
+    return found->second;
+  }
+  const bool is_outermost = !is_asking_container_;
+  const base::AutoReset<bool> is_asking(&is_asking_container_, true);
+  KleeneValue answer;
+  if (part == kPseudoIdNone) {
+    bool is_in_display_none;
+    answer = mitto::EvaluateContainerStyleFeature(
+        container, /*part=*/nullptr, *container.ComputedStyleOf(version_),
+        FindStyleParents(container, is_in_display_none), feature, *this);
+  } else {
+    // As EnsureUserAgentPartStyle() resolves the part's style.
+    const ComputedStyle& part_style = EnsureUserAgentPartStyle(container, part);
+    const ComputedStyle& parent = *container.ComputedStyleOf(version_);
+    const UserAgentPart user_agent_part{.host = container, .id = part};
+    const StyleParents parents{
+        .parent = parent,
+        .layout_parent = StyleWithBox(&container, parent),
+        .root = document_->DocumentElement()->ComputedStyleOf(version_)};
+    answer = mitto::EvaluateContainerStyleFeature(
+        *user_agent_parts_[part - kPseudoIdPlaceholder], &user_agent_part,
+        part_style, parents, feature, *this);
+  }
+  if (is_outermost) {
+    container_answers_.clear();
+  } else {
+    container_answers_.emplace(key, answer);
+  }
+  return answer;
 }
 
 KleeneValue StyleEngine::EvaluateContainerSizeFeature(

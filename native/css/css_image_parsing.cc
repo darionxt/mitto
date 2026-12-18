@@ -21,6 +21,7 @@
 #include "mitto/css/css_image_values.h"
 #include "mitto/css/css_math_expression.h"
 #include "mitto/css/css_parser_context.h"
+#include "mitto/css/css_parser_local_context.h"
 #include "mitto/css/css_parser_mode.h"
 #include "mitto/css/css_parsing_utils.h"
 #include "mitto/css/css_position_parsing.h"
@@ -91,6 +92,11 @@ bool ConsumeColorStops(CssTokenStream& stream,
                        ColorHints color_hints,
                        StopOffsets offsets,
                        std::vector<Stop>& stops) {
+  // As in Blink, a color stop is no function, but has a context of its own:
+  // its percentages are of the gradient's line, while those of a radial or
+  // conic gradient's center are of the box.
+  CssParserLocalContext::FunctionLocalContext function_context(
+      CssValueId::kColorStop, local_context);
   const auto consume_offset = [&] {
     return offsets == StopOffsets::kAngles
                ? ConsumeGradientAngleOrPercent(stream, context, local_context)
@@ -234,6 +240,10 @@ bool ConsumeDeprecatedColorStop(CssTokenStream& stream,
       stop.offset = CssNumericLiteralValue::Create(
           function == CssValueId::kFrom ? 0 : 1, CssUnit::kNumber);
     }
+    // As in Blink, only the color is in the context of a color stop: the
+    // offset is in -webkit-gradient()'s.
+    const CssParserLocalContext::FunctionLocalContext function_context(
+        CssValueId::kColorStop, local_context);
     if (stream.Peek().Id() == CssValueId::kCurrentcolor) {
       return false;
     }
@@ -251,6 +261,8 @@ scoped_refptr<const CssValue> ConsumeDeprecatedGradient(
     CssTokenStream& stream,
     const CssParserContext& context,
     CssParserLocalContext& local_context) {
+  CssParserLocalContext::FunctionLocalContext function_context(
+      CssValueId::kWebkitGradient, local_context);
   const CssValueId id = stream.Peek().Id();
   if (id != CssValueId::kRadial && id != CssValueId::kLinear) {
     return nullptr;
@@ -337,6 +349,8 @@ scoped_refptr<const CssValue> ConsumePrefixedRadialGradient(
     const CssParserContext& context,
     CssParserLocalContext& local_context,
     bool is_repeating) {
+  CssParserLocalContext::FunctionLocalContext function_context(
+      CssValueId::kWebkitRadialGradient, local_context);
   std::optional<CssPosition> center =
       ConsumeOneOrTwoValuedPosition(stream, context, local_context);
   if (center && !ConsumeCommaIncludingWhitespace(stream)) {
@@ -460,6 +474,8 @@ scoped_refptr<const CssValue> ConsumeRadialGradient(
     const CssParserContext& context,
     CssParserLocalContext& local_context,
     bool is_repeating) {
+  CssParserLocalContext::FunctionLocalContext function_context(
+      CssValueId::kRadialGradient, local_context);
   CssGradientValue::Common common;
   common.is_repeating = is_repeating;
   CssRadialGradientValue::EndingShape ending_shape;
@@ -490,6 +506,8 @@ scoped_refptr<const CssValue> ConsumeConicGradient(
     const CssParserContext& context,
     CssParserLocalContext& local_context,
     bool is_repeating) {
+  CssParserLocalContext::FunctionLocalContext function_context(
+      CssValueId::kConicGradient, local_context);
   CssGradientValue::Common common;
   common.is_repeating = is_repeating;
   if (!MaybeConsumeInterpolation(stream, context, common.interpolation)) {
@@ -524,6 +542,8 @@ scoped_refptr<const CssValue> ConsumeCrossfade(
     CssTokenStream& stream,
     const CssParserContext& context,
     CssParserLocalContext& local_context) {
+  CssParserLocalContext::FunctionLocalContext function_context(
+      CssValueId::kWebkitCrossFade, local_context);
   scoped_refptr<const CssValue> from =
       ConsumeImageOrNone(stream, context, local_context);
   if (!from || !ConsumeCommaIncludingWhitespace(stream)) {
