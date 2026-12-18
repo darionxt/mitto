@@ -100,6 +100,12 @@ bool BelongsToLines(const LayoutObject& object) {
   return false;
 }
 
+// Whether the size of the box's containing block is of an older layout.
+bool HasStaleContainingBlock(const LayoutBox& box) {
+  const LayoutBox* const container = box.ContainingBlock();
+  return container && BelongsToLines(*container);
+}
+
 // The room in the box beside its border, padding and scrollbars.
 PhysicalSize ContentSize(const LayoutBox& box) {
   PhysicalRect rect = box.PhysicalPaddingBoxRect();
@@ -282,12 +288,12 @@ bool BoxUsedLengths::IsKnownGap(CssPropertyId property_id) const {
   if (layout_object_.View()->HasStandInLayout()) {
     return true;
   }
+  const auto* const box = DynamicTo<LayoutBox>(layout_object_);
   if (IsPadding(property_id)) {
     // It goes by the containing block alone, which may have no layout yet in
-    // Chrome either.
-    return false;
+    // Chrome either, but not one of an older layout.
+    return box && HasStaleContainingBlock(*box);
   }
-  const auto* const box = DynamicTo<LayoutBox>(layout_object_);
   if (box && (!box->PhysicalFragmentCount() || BelongsToLines(*box))) {
     return true;
   }
@@ -310,7 +316,10 @@ std::optional<float> BoxUsedLengths::LengthOf(CssPropertyId longhand) const {
   }
   const ComputedStyle& style = box->Style();
   // The padding goes by the containing block alone, whose size is 0 before its
-  // first layout.
+  // first layout, and of an older layout where it belongs to lines.
+  if (IsPadding(longhand) && HasStaleContainingBlock(*box)) {
+    return std::nullopt;
+  }
   switch (longhand) {
     case CssPropertyId::kPaddingTop:
       return UnlessFixed(style.PaddingTop(), ComputedPadding(*box).top);
