@@ -1406,6 +1406,7 @@ Known Gaps of the cascade:
 - The children of an `<option>` have a style as if they had a box, where Chrome puts those that are elements into a slot without one, but in a select with `appearance: base-select`.
 - The preferred color scheme of a frame is the Machine's, where Chrome's goes by the color scheme of the `<iframe>`.
 - `scroll-state()` and `anchored()` are unknown in a container's query, so that neither one nor its `not` holds.
+- A `::details-content` container gets no size in container queries or container units, where Chrome gives it one.
 - Animations and transitions change no style, and `position-try-fallbacks` turns no declaration around.
 - A length that a child inherits, such as a `line-height`, keeps the parent's size on the screen, where Chrome scales it to the child's `zoom`.
 - A shape that an element takes with `shape-outside: inherit` from a parent of another `zoom` keeps the parent's size on the screen for layout, where Chrome lays it out at the element's own zoom. Its computed value is the parent's, as in Chrome.
