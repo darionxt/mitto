@@ -6,6 +6,10 @@
 
 #include <utility>
 
+#include "base/memory/ref_counted.h"
+#include "mitto/css/css_parsing_utils.h"
+#include "mitto/css/css_primitive_value.h"
+#include "mitto/css/css_string_value.h"
 #include "mitto/css/css_value_id.h"
 
 namespace mitto {
@@ -75,6 +79,29 @@ std::optional<CssAttrType> CssAttrType::Consume(
   }
   stream.ConsumeWhitespace();
   return type;
+}
+
+scoped_refptr<const CssValue> CssAttrType::Parse(
+    std::u16string_view text,
+    const CssParserContext& context,
+    CssParserLocalContext& local_context) const {
+  if (IsString()) {
+    return base::MakeRefCounted<CssStringValue>(std::u16string(text));
+  }
+  if (syntax_) {
+    return syntax_->Parse(text, context, local_context);
+  }
+  // As in Blink, whatever comes after the number does not matter.
+  CssTokenStream stream(text);
+  const scoped_refptr<const CssPrimitiveValue> number =
+      css_parsing_utils::ConsumeNumber(stream, context, local_context,
+                                       CssValueRange::kAll);
+  const auto* const literal = DynamicTo<CssNumericLiteralValue>(number.get());
+  if (!literal || *dimension_unit_ == CssUnit::kUnknown) {
+    return nullptr;
+  }
+  return base::MakeRefCounted<CssNumericLiteralValue>(
+      literal->ClampedDoubleValue(), *dimension_unit_);
 }
 
 CssAttrType::CssAttrType() = default;

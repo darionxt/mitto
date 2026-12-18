@@ -33,6 +33,7 @@
 #include <string_view>
 #include <utility>
 
+#include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
 #include "mitto/css/css_length_resolver.h"
 #include "mitto/css/css_parser_context.h"
@@ -45,11 +46,18 @@ namespace mitto {
 
 namespace {
 
-// Where a random() stands: its property, with the place among the random()
-// values of the property's value unless all of them share one.
+// Where a random() stands: the function that it is in and its property, with
+// the place among the random() values of the property's value unless all of
+// them share one. Where each element has its own value, each call of the
+// function has one too.
 std::u16string PropertyIdent(const CssParserLocalContext& local_context,
+                             bool is_element_scoped,
                              bool with_index) {
-  std::u16string result = u"ua-" + local_context.PropertyName();
+  std::u16string result = base::StrCat(
+      {u"ua-",
+       is_element_scoped ? local_context.CustomFunctionNameAndInvocation()
+                         : local_context.CustomFunctionName(),
+       local_context.PropertyName()});
   if (with_index) {
     result += u'-';
     result += base::NumberToString16(local_context.CurrentRandomValueIndex());
@@ -133,7 +141,14 @@ scoped_refptr<const CssRandomKey> CssRandomKey::Consume(
     return nullptr;
   }
   if (is_property_scoped || is_property_index_scoped) {
-    ua_ident = PropertyIdent(local_context, is_property_index_scoped);
+    ua_ident = PropertyIdent(local_context, is_element_scoped,
+                             is_property_index_scoped);
+  } else if (is_element_scoped) {
+    const std::u16string function =
+        local_context.CustomFunctionNameAndInvocation();
+    if (!function.empty()) {
+      ua_ident = (ua_ident.empty() ? u"ua-" : ua_ident) + function;
+    }
   }
   return base::MakeRefCounted<CssRandomKey>(std::move(ident), is_element_scoped,
                                             std::move(ua_ident));
@@ -144,7 +159,8 @@ scoped_refptr<const CssRandomKey> CssRandomKey::Auto(
     const CssParserLocalContext& local_context) {
   return base::MakeRefCounted<CssRandomKey>(
       std::u16string(), /*is_element_scoped=*/true,
-      PropertyIdent(local_context, /*with_index=*/true));
+      PropertyIdent(local_context, /*is_element_scoped=*/true,
+                    /*with_index=*/true));
 }
 
 CssRandomKey::CssRandomKey(scoped_refptr<const CssPrimitiveValue> fixed)

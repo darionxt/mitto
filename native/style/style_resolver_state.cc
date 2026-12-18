@@ -78,8 +78,9 @@ StyleResolverState::StyleResolverState(const Options& options)
       viewport_size_(options.viewport_size),
       // A highlight takes every property from its parent's, inherited or not:
       // https://drafts.csswg.org/css-pseudo-4/#highlight-cascade
-      builder_(is_for_highlight()
-                   ? ComputedStyleBuilder(options.parent_style)
+      builder_(is_for_highlight() ? ComputedStyleBuilder(options.parent_style)
+               : options.base_style
+                   ? ComputedStyleBuilder(*options.base_style)
                    : ComputedStyleBuilder(options.initial_style,
                                           options.parent_style,
                                           options.shadow_boundary)),
@@ -89,6 +90,9 @@ StyleResolverState::StyleResolverState(const Options& options)
     builder_.CopyHighlightPropertiesFrom(*options.originating_style);
   }
   builder_.SetStyleType(options.pseudo_id);
+  if (options.base_style) {
+    UpdateLineHeight();
+  }
 }
 
 StyleResolverState::~StyleResolverState() = default;
