@@ -120,6 +120,9 @@ class PhysicalFragment : public cppgc::GarbageCollected<PhysicalFragment> {
   bool IsOutOfFlowPositioned() const {
     return IsBox() && GetBoxType() == BoxType::kOutOfFlowPositioned;
   }
+  bool IsFixedPositioned() const {
+    return IsCSSBox() && layout_object_->IsFixedPositioned();
+  }
   bool IsFloatingOrOutOfFlowPositioned() const {
     return IsFloating() || IsOutOfFlowPositioned();
   }
@@ -214,6 +217,12 @@ class PhysicalFragment : public cppgc::GarbageCollected<PhysicalFragment> {
     return box ? box->GetOverflowClipAxes() : kNoOverflowClip;
   }
 
+  // Whether `overflow-clip-margin` moves the edge that it clips at.
+  bool ShouldApplyOverflowClipMargin() const {
+    const auto* const box = DynamicTo<LayoutBox>(GetLayoutObject());
+    return box && box->ShouldApplyOverflowClipMargin();
+  }
+
   bool HasNonVisibleBlockOverflow() const {
     OverflowClipAxes clip_axes = GetOverflowClipAxes();
     if (Style().IsHorizontalWritingMode()) {
@@ -298,7 +307,7 @@ class PhysicalFragment : public cppgc::GarbageCollected<PhysicalFragment> {
 
   // Unsigned, as Blink has it: a bit-field of an enum is signed in the Windows
   // ABI, where kFragmentLineBox would read back as -1.
-  const uint8_t type_ : 1;  // FragmentType
+  const uint8_t type_ : 1;      // FragmentType
   const uint8_t sub_type_ : 4;  // BoxType, or LineBoxType
   const StyleVariant style_variant_ : 2;
 
