@@ -26,6 +26,7 @@
 #include <utility>
 
 #include "base/check.h"
+#include "base/check_op.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/text/character_break_iterator.h"
@@ -200,6 +201,28 @@ LayoutWordBreak::LayoutWordBreak(Node* node)
 
 const char* LayoutWordBreak::GetName() const {
   return "LayoutWordBreak";
+}
+
+bool LayoutText::HasInlineFragments() const {
+  if (IsInInlineFormattingContext()) {
+    return first_fragment_item_index_ != 0u;
+  }
+  return false;
+}
+
+uint32_t LayoutText::FirstInlineFragmentItemIndex() const {
+  return first_fragment_item_index_;
+}
+
+void LayoutText::ClearFirstInlineFragmentItemIndex() {
+  CHECK(IsInInlineFormattingContext());
+  first_fragment_item_index_ = 0u;
+}
+
+void LayoutText::SetFirstInlineFragmentItemIndex(uint32_t index) {
+  CHECK(IsInInlineFormattingContext());
+  DCHECK_NE(index, 0u);
+  first_fragment_item_index_ = index;
 }
 
 }  // namespace mitto

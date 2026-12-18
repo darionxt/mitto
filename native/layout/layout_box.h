@@ -144,6 +144,12 @@ class LayoutBox : public LayoutBoxModelObject {
   PhysicalOffset PhysicalLocation() const { return location_; }
   void SetLocation(const PhysicalOffset& location) { location_ = location; }
 
+  // The fragment items of an atomic inline or a float in a line.
+  bool HasInlineFragments() const final;
+  uint32_t FirstInlineFragmentItemIndex() const final;
+  void ClearFirstInlineFragmentItemIndex() final;
+  void SetFirstInlineFragmentItemIndex(uint32_t) final;
+
   // Where an out-of-flow positioned box would be if it were in the flow, in
   // its parent, as the last layout of that found it.
   const LogicalStaticPosition& GetStaticPosition() const {
@@ -264,8 +270,14 @@ class LayoutBox : public LayoutBoxModelObject {
   size_t FragmentIndex(const BlockBreakToken* break_token) const;
   PhysicalSize ComputeSize() const;
 
+  // Whether the fragments hold the items of lines, and tells their objects
+  // which items are theirs once the last fragment is there.
+  bool HasFragmentItems() const;
+  void FinalizeLayoutResults();
+
   PhysicalOffset location_;
   LogicalStaticPosition static_position_;
+  uint32_t first_fragment_item_index_ = 0u;
   mutable PhysicalSize size_;
   mutable bool has_valid_size_ = false;
 
