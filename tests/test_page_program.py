@@ -2139,10 +2139,9 @@ def test_a_page_refuses_more_of_a_body_than_it_has_given_credit_for(session: _Se
     assert session.refusal() == "more of the body of request 0 than the Page has given credit for"
 
 
-def test_a_page_refuses_an_end_that_brings_more_of_a_body_than_it_has_given_credit_for(session: _Session) -> None:
+def test_a_page_refuses_an_end_that_brings_bytes_of_a_body_whose_response_has_not_started(session: _Session) -> None:
+    # The bytes are refused as any body before its response is, and the end that brought them with them.
     session.start()
-    _respond(session, 0, _DOCUMENT_URL, "text/html")
-    _body(session, 0, b"x" * _BODY_WINDOW)
 
     session.send(_RESPONSE_ENDED, _ended(0) + b"x")
 
