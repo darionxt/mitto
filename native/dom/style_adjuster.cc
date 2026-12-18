@@ -49,9 +49,12 @@
 
 #include "mitto/dom/style_adjuster.h"
 
+#include <utility>
+
 #include "base/containers/fixed_flat_set.h"
 #include "base/memory/scoped_refptr.h"
 #include "base/notreached.h"
+#include "mitto/css/css_value_id.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/html_frame_owner_element.h"
@@ -65,7 +68,10 @@
 #include "mitto/style/length_functions.h"
 #include "mitto/style/list_style_type_data.h"
 #include "mitto/style/style_box_types.h"
+#include "mitto/style/style_color.h"
+#include "mitto/style/style_font.h"
 #include "mitto/style/style_resolver_state.h"
+#include "mitto/style/system_colors.h"
 
 namespace mitto {
 
@@ -557,6 +563,49 @@ StyleIntrinsicLength WithAuto(const StyleIntrinsicLength& length) {
   return StyleIntrinsicLength(/*has_auto=*/true, length.GetLength());
 }
 
+// What a page gives up at computed value time where its colors are forced:
+// https://drafts.csswg.org/css-color-adjust-1/#forced-colors-properties
+void AdjustForForcedColorsMode(const StyleResolverState& state,
+                               ComputedStyleBuilder& builder) {
+  if (!builder.InForcedColorsMode() ||
+      builder.ForcedColorAdjust() != EForcedColorAdjust::kAuto) {
+    return;
+  }
+  builder.ResetTextShadow();
+  builder.ResetBoxShadow();
+  builder.SetColorScheme({u"light", u"dark"});
+  builder.ResetScrollbarColor();
+  if (const StyleAutoColor& accent_color = builder.AccentColor();
+      !accent_color.IsAutoColor() &&
+      builder.ShouldForceColor(accent_color.ToStyleColor())) {
+    builder.ResetAccentColor();
+  }
+
+  // As the theme has them, which the initial values know nothing of.
+  const auto resolved = [&state](const StyleColor& color) {
+    const CssValueId keyword = color.SystemColorKeyword();
+    return StyleColor(
+        SystemColor(keyword, state.prefers_dark(), state.system_theme()),
+        keyword);
+  };
+  if (builder.InternalForcedBackgroundColor().IsSystemColor()) {
+    builder.SetInternalForcedBackgroundColor(
+        resolved(builder.InternalForcedBackgroundColor()));
+  }
+  if (builder.InternalForcedColor().IsSystemColor()) {
+    builder.SetInternalForcedColor(resolved(builder.InternalForcedColor()));
+  }
+
+  using VariantEmoji = StyleFontDescription::VariantEmoji;
+  if (const VariantEmoji emoji = builder.GetFontDescription().variant_emoji;
+      emoji == VariantEmoji::kNormal || emoji == VariantEmoji::kUnicode) {
+    StyleFontDescription description = builder.GetFontDescription();
+    description.variant_emoji = VariantEmoji::kText;
+    builder.SetFont(base::MakeRefCounted<StyleFont>(std::move(description),
+                                                    state.font_cache()));
+  }
+}
+
 }  // namespace
 
 void AdjustComputedStyle(const Element& element,
@@ -682,6 +731,8 @@ void AdjustComputedStyle(const Element& element,
     // What the text would have without any highlight.
     builder.SetColor(state.originating_style()->Color());
   }
+
+  AdjustForForcedColorsMode(state, builder);
 
   AdjustForEditing(builder);
 

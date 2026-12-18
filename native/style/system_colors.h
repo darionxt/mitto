@@ -80,6 +80,10 @@ enum class SystemTheme {
 // The contrast theme that a Machine has under `name`, or nullopt for "none".
 std::optional<SystemTheme> ContrastThemeNamed(std::string_view name);
 
+// Whether Chrome forces its colors on a page under `theme`, as it does under
+// each contrast theme: https://drafts.csswg.org/css-color-adjust-1/#forced
+bool IsContrastTheme(SystemTheme theme);
+
 // What a property gets for `keyword`, a system color, a deprecated one or one
 // of Chrome's own style sheets. DefaultSystemColor() has what a color that no
 // element's style has gets.

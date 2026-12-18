@@ -143,6 +143,7 @@ _default_style_sheets = [
   "$_core/css/svg.css",
   "$_core/css/transition.css",
   "$_core/html/resources/capability_element.css",
+  "$_core/html/resources/forced_colors.css",
   "$_core/html/resources/html.css",
   "$_core/html/resources/input_multiple_fields.css",
   "$_core/html/resources/quirks.css",

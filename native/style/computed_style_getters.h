@@ -212,6 +212,22 @@ class ComputedStyleGetters : public ComputedStyleBase {
     return color.Resolve(GetCurrentColor());
   }
 
+  // Forced colors mode, in which the colors of a page give way to those of the
+  // user's contrast theme:
+  // https://drafts.csswg.org/css-color-adjust-1/#forced-colors-properties
+  bool ShouldForceColor(const StyleColor& color) const {
+    return InForcedColorsMode() &&
+           ForcedColorAdjust() == EForcedColorAdjust::kAuto &&
+           !color.IsSystemColor();
+  }
+  // As for the text in an svg element, which keeps the color around it.
+  bool ShouldPreserveParentColor() const {
+    return InForcedColorsMode() &&
+           ForcedColorAdjust() == EForcedColorAdjust::kPreserveParentColor;
+  }
+  // What stands for currentcolor in a color that is forced.
+  mitto::Color GetInternalForcedCurrentColor() const;
+
   // Custom properties.
   const StyleInheritedVariables& InheritedVariables() const {
     return InheritedVariablesInternal();

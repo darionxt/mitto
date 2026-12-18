@@ -259,6 +259,16 @@ const scoped_refptr<const CssPropertyValueSet>& RootDeclarations() {
   return *declarations;
 }
 
+// ForcedColorsUserAgentDeclarations(): an element that keeps its parent's color
+// keeps the one that the parent is painted with.
+const scoped_refptr<const CssPropertyValueSet>& ForcedColorsDeclarations() {
+  static const base::NoDestructor<scoped_refptr<const CssPropertyValueSet>>
+      declarations(DeclarationsOf(
+          CssPropertyId::kColor,
+          base::MakeRefCounted<CssWideKeywordValue>(CssValueId::kInherit)));
+  return *declarations;
+}
+
 // The direction of an element that takes it from its text.
 const scoped_refptr<const CssPropertyValueSet>& LeftToRightDeclaration() {
   static const base::NoDestructor<scoped_refptr<const CssPropertyValueSet>>
@@ -347,6 +357,17 @@ std::vector<scoped_refptr<const RuleSet>> UserAgentRules(const Element& element,
   if (document.InQuirksMode()) {
     rules.push_back(sheets.Rules(DefaultStyleSheet::kQuirks));
   }
+  if (IsContrastTheme(engine.GetSystemTheme())) {
+    // Blink has the other sheets here once more, which only tells from what is
+    // above where quirks mode is between them.
+    if (document.InQuirksMode() && element.IsHTMLElement()) {
+      rules.push_back(sheets.Rules(DefaultStyleSheet::kHtml));
+    }
+    rules.push_back(sheets.Rules(DefaultStyleSheet::kForcedColors));
+    if (namespace_uri == html_names::kSvgNamespace) {
+      rules.push_back(sheets.Rules(DefaultStyleSheet::kForcedColorsSvg));
+    }
+  }
   if (document.IsJsonDocument()) {
     rules.push_back(sheets.Rules(DefaultStyleSheet::kJsonDocument));
   }
@@ -393,6 +414,10 @@ class RuleMatcher {
 
   // StyleResolver::MatchAllRules().
   void MatchAllRules() {
+    if (is_element() && IsContrastTheme(engine_.GetSystemTheme())) {
+      result_.AddMatchedProperties({.properties = ForcedColorsDeclarations(),
+                                    .origin = CascadeOrigin::kUserAgent});
+    }
     if (is_element() && &element_ == engine_.GetDocument().DocumentElement()) {
       result_.AddMatchedProperties({.properties = RootDeclarations(),
                                     .origin = CascadeOrigin::kUserAgent});

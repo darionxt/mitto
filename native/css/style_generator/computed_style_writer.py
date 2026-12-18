@@ -235,11 +235,7 @@ LEFT_OUT: frozenset[str] = frozenset(
         # The font of a style holds their values, and nothing in Blink uses their fields either.
         "letter-spacing",
         "word-spacing",
-        # The colors of forced colors mode.
-        "-internal-forced-background-color",
-        "-internal-forced-border-color",
-        "-internal-forced-color",
-        "-internal-forced-outline-color",
+        # A color of visited links, which a Page has none of.
         "-internal-forced-visited-color",
     }
 )
@@ -253,6 +249,8 @@ _DEFAULTS: Mapping[str, str] = {
     "ListStyleTypeData::CreateCounterStyle(keywords::kDisc, nullptr)": 'ListStyleTypeData::CreateCounterStyle(u"disc")',
     "MakeGarbageCollected<Font>()": "StyleFont::Initial()",
     "RULE_NONZERO": "WindRule::kNonZero",
+    "StyleColor(CSSValueID::kCanvas)": "StyleColor(Color::kWhite, CssValueId::kCanvas)",
+    "StyleColor(CSSValueID::kCanvastext)": "StyleColor(Color::kBlack, CssValueId::kCanvastext)",
     "StyleColor(LayoutTheme::GetTheme().TapHighlightColor())": "StyleColor(Color::FromRGBA32(0x2e000000))",
     "Vector<AtomicString, 0>()": "std::vector<std::u16string>()",
     "Vector<AtomicString>()": "std::vector<std::u16string>()",
