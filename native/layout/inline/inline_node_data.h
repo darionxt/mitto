@@ -18,6 +18,7 @@
 
 #include "mitto/fonts/run_segmenter.h"
 #include "mitto/layout/inline/inline_item.h"
+#include "mitto/layout/inline/inline_item_text_index.h"
 #include "mitto/text/text_direction.h"
 #include "v8/include/cppgc/garbage-collected.h"
 #include "v8/include/cppgc/member.h"
@@ -39,6 +40,11 @@ struct InlineItemsData : public cppgc::GarbageCollected<InlineItemsData> {
 #if DCHECK_IS_ON()
   void CheckConsistency() const;
 #endif
+
+  InlineItemTextIndex End() const {
+    return {static_cast<uint32_t>(items.size()),
+            static_cast<uint32_t>(text_content.size())};
+  }
 
   // Text content for all inline items represented by a single InlineNode.
   std::u16string text_content;

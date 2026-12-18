@@ -93,6 +93,7 @@ class ComputedStyleGetters : public ComputedStyleBase {
   // take the direction of the containing block.
   using ComputedStyleBase::Clear;
   using ComputedStyleBase::Floating;
+  using ComputedStyleBase::GetTextAlign;
   EFloat Floating(TextDirection container) const;
   EClear Clear(TextDirection container) const;
   // The index that stacking takes, 0 where z-index does not apply.
@@ -296,6 +297,11 @@ class ComputedStyleGetters : public ComputedStyleBase {
   std::u16string ApplyTextTransform(std::u16string_view text,
                                     UChar32 previous_character,
                                     text::TextOffsetMap* offset_map) const;
+  // The text that ends a line that breaks inside a word.
+  std::u16string HyphenString() const;
+  // text-align, or for the last line of a paragraph what text-align-last makes
+  // of it.
+  ETextAlign GetTextAlign(bool is_last_line) const;
   bool IsTextIndentHanging() const {
     return static_cast<unsigned>(GetTextIndentFlags()) &
            static_cast<unsigned>(TextIndentFlags::kHanging);
