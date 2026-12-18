@@ -17472,7 +17472,6 @@ Files:
   native/encoding/text_encoding_registry.h
   native/fonts/font_baseline.h
   native/fonts/font_description.h
-  native/fonts/text_direction.h
   native/header_rules.h
   native/http_header_map.h
   native/layout/layout_object_child_list.cc
@@ -17484,6 +17483,7 @@ Files:
   native/page/resource_timing.h
   native/page_host.cc
   native/style/computed_style_constants.h
+  native/text/text_direction.h
 
 Copyright (C) 2004, 2008, 2009 Apple Inc. All rights reserved.
 Copyright (C) 2008 Collabora Ltd.
@@ -18878,6 +18878,7 @@ Files:
   native/dom/xslt_processor.h
   native/encoding/text_resource_decoder.cc
   native/encoding/text_resource_decoder.h
+  native/fonts/font.cc
   native/fonts/font.h
   native/fonts/font_description.h
   native/fonts/shape_result.cc
@@ -18942,6 +18943,12 @@ Files:
   native/style/style_font.cc
   native/style/style_font.h
   native/test/style/default_style_sheets_test.cc
+  native/text/break_iterators.cc
+  native/text/break_iterators.h
+  native/text/character_break_iterator.cc
+  native/text/character_break_iterator.h
+  native/text/text_break_iterator.cc
+  native/text/text_break_iterator.h
 Licence texts:
   //third_party/blink/renderer/core/LICENSE-LGPL-2
 
@@ -19255,6 +19262,8 @@ Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2012 Apple Inc. All
 Copyright (C) 2005, 2006, 2007 Alexey Proskuryakov (ap@nypop.com)
 Copyright (C) 2006 Alexey Proskuryakov (ap@nypop.com)
 Copyright (C) 2006, 2008 Apple Inc. All rights reserved.
+Copyright (C) 2003, 2006, 2010, 2011 Apple Inc. All rights reserved.
+Copyright (c) 2007, 2008, 2010 Google Inc. All rights reserved.
 Copyright (C) 2000 Lars Knoll (knoll@kde.org)
 (C) 2000 Antti Koivisto (koivisto@kde.org)
 Copyright (C) 2003, 2006, 2007, 2010, 2011 Apple Inc. All rights reserved.
@@ -19310,6 +19319,8 @@ Copyright (c) 2012, Google Inc. All rights reserved.
 Copyright (C) 2011 Nokia Inc.  All rights reserved.
 Copyright (C) 2003, 2005, 2006, 2007, 2008, 2009 Apple Inc. All rights
     reserved.
+Copyright (C) 2006 Lars Knoll <lars@trolltech.com>
+Copyright (C) 2007, 2011, 2012 Apple Inc. All rights reserved.
 
 This library is free software; you can redistribute it and/or
 modify it under the terms of the GNU Library General Public
@@ -19330,11 +19341,15 @@ Boston, MA 02110-1301, USA.
 Files:
   native/dom/dom_token_list.cc
   native/dom/dom_token_list.h
+  native/text/break_iterators.cc
+  native/text/break_iterators.h
 Licence texts:
   //third_party/blink/renderer/core/LICENSE-LGPL-2
 
 Copyright (C) 2007 David Smith (catfish.man@gmail.com)
 Copyright (C) 2007, 2008, 2011, 2012 Apple Inc. All rights reserved.
+Copyright (C) 2007 Apple Inc. All rights reserved.
+Copyright (C) 2008, 2009 Google Inc.
 
 This library is free software; you can redistribute it and/or
 modify it under the terms of the GNU Library General Public
@@ -22487,6 +22502,7 @@ Files of mitto:
   native/dom/xslt_processor.h
   native/encoding/text_resource_decoder.cc
   native/encoding/text_resource_decoder.h
+  native/fonts/font.cc
   native/fonts/font.h
   native/fonts/font_description.h
   native/fonts/shape_result.cc
@@ -22553,6 +22569,12 @@ Files of mitto:
   native/style/style_font.cc
   native/style/style_font.h
   native/test/style/default_style_sheets_test.cc
+  native/text/break_iterators.cc
+  native/text/break_iterators.h
+  native/text/character_break_iterator.cc
+  native/text/character_break_iterator.h
+  native/text/text_break_iterator.cc
+  native/text/text_break_iterator.h
 Files of Chromium:
   //net/base/registry_controlled_domains/registry_controlled_domain.cc
   //net/base/registry_controlled_domains/registry_controlled_domain.h
