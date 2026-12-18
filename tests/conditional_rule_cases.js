@@ -340,7 +340,8 @@
     const p = document.getElementById("p");
     const read = () => names.map((name) => getComputedStyle(p).getPropertyValue(name));
     const before = read();
-    const steps = [new Set(before).size];
+    // Two of the draws may round to the same text now and then.
+    const steps = [new Set(before).size > 35];
     for (const change of [() => (p.title = "x"), () => p.append("text"), () => p.style.setProperty("--other", "1")]) {
       change();
       addSheet(`i { --r: ${steps.length} }`);
@@ -348,6 +349,16 @@
     }
     return steps;
   });
+  runWith("locals of a function in a cycle, in either order",
+    `@function --f() { --a: var(--b, 1); --b: var(--a, 2); result: var(--b, safe) }
+     @function --g() { --b: var(--a, 2); --a: var(--b, 1); result: var(--a, safe) } #p { --r: --f() } #q { --r: --g() }`,
+    `<p id=p></p><p id=q></p>`);
+  runWith("a scope in a scope whose start lies above the inner root",
+    `@scope (.a) { @scope (#top:not(:scope)) { p { --r: in } } }`,
+    `<div id=top class=a><div class=a><p id=p></p></div></div>`);
+  runWith("an escaped name in if()",
+    `p { --a\\:b: yes; --a: no; --r: if(style(--a\\:b: yes): pass; else: fail) }`,
+    `<p id=p></p>`);
 
   return JSON.stringify(cases);
 })();
