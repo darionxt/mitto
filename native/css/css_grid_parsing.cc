@@ -24,6 +24,7 @@
 #include "mitto/css/css_identifier_value.h"
 #include "mitto/css/css_initial_value.h"
 #include "mitto/css/css_parser_idioms.h"
+#include "mitto/css/css_parser_local_context.h"
 #include "mitto/css/css_parsing_utils.h"
 #include "mitto/css/css_property_parsers.h"
 #include "mitto/css/css_value_list.h"
@@ -232,6 +233,8 @@ scoped_refptr<const CssValue> ConsumeTrackRepeat(
     bool& is_auto_repeat,
     bool& all_tracks_are_fixed) {
   DCHECK_EQ(stream.Peek().type, CssTokenType::kFunction);
+  CssParserLocalContext::FunctionLocalContext function_context(
+      CssValueId::kRepeat, local_context);
   CssTokenStream::BlockGuard guard(stream);
   stream.ConsumeWhitespace();
 

@@ -237,6 +237,7 @@ void AdjustCheckable(AppearanceValue appearance,
   builder.ResetPaddingBottom();
   builder.ResetPaddingLeft();
 
+  builder.ResetBorderImage();
   builder.ResetBorderTopStyle();
   builder.ResetBorderTopWidth();
   builder.ResetBorderTopColor();

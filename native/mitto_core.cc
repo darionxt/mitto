@@ -70,6 +70,7 @@
 #include "base/process/process_handle.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_util.h"
+#include "base/strings/string_view_util.h"
 #include "base/synchronization/lock.h"
 #include "base/synchronization/waitable_event.h"
 #include "base/task/sequenced_task_runner.h"
@@ -531,23 +532,37 @@ class RequestJob final : public net::URLRequest::Delegate,
     Finish(net::ERR_ABORTED);
   }
 
-  void AbandonAfterReading() override {
+  std::optional<RestOfBody> AbandonAfterReading(size_t room) override {
     client_ = nullptr;
+    std::optional<RestOfBody> rest;
     // What has come is read into a pipe of Chrome's size. A read under way
     // waits already, and a full pipe leaves //net to drain or close what is
     // left, as it does for Chrome's.
     if (request_ && response_started_ && !read_in_progress_) {
       const auto bucket =
           base::MakeRefCounted<net::IOBufferWithSize>(kBodyBucketSize);
+      std::string bytes;
+      bool fits = true;
       for (int read = 0; read < kBodyPipeSize;) {
         const int result = request_->Read(bucket.get(), bucket->size());
         if (result <= 0) {
+          // Only 0 is the body's end. One whose next part, or whose end, has
+          // yet to come gives ERR_IO_PENDING, and is cut off here.
+          if (result == 0 && fits) {
+            rest.emplace(std::move(bytes), Totals());
+          }
           break;
         }
         read += result;
+        const auto size = static_cast<size_t>(result);
+        fits = fits && size <= room - bytes.size();
+        if (fits) {
+          bytes.append(base::as_string_view(bucket->first(size)));
+        }
       }
     }
     Finish(net::ERR_ABORTED);
+    return rest;
   }
 
   void AbortAndCloseConnection() override {
@@ -1224,10 +1239,8 @@ class RequestJob final : public net::URLRequest::Delegate,
         std::min({2 * delay, kLongestSentCheck, send_deadline_ - now}));
   }
 
-  // `result` is net::OK when the body ended, otherwise a net error. This deletes
-  // the job, so nothing may touch it afterwards.
-  void Finish(int result) {
-    // What URLLoader's completion status carries, before the request goes.
+  // What URLLoader's completion status carries, as of now.
+  RequestTotals Totals() const {
     RequestTotals totals;
     totals.completion_time = base::TimeTicks::Now();
     if (request_) {
@@ -1236,6 +1249,14 @@ class RequestJob final : public net::URLRequest::Delegate,
       totals.received_bytes =
           static_cast<int64_t>(request_->GetTotalReceivedBytes().InBytes());
     }
+    return totals;
+  }
+
+  // `result` is net::OK when the body ended, otherwise a net error. This deletes
+  // the job, so nothing may touch it afterwards.
+  void Finish(int result) {
+    // Before the request goes.
+    const RequestTotals totals = Totals();
     CompleteUpload();
     // Deleting the request from its delegate's callback is allowed.
     preflight_.reset();

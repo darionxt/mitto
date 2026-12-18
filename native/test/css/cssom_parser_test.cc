@@ -169,7 +169,18 @@ TEST(CssomParserTest, DeclarationList) {
   EXPECT_EQ(u"clear: both;", parse(u"@media print { } clear: both"));
   EXPECT_EQ(u"float: right;",
             parse(u"a { float: left } clear: both; float: right"));
-  EXPECT_EQ(u"", parse(u"color: red", CssParserMode::kCssFontFaceRuleMode));
+  // The mode says whose declarations they are: those of a descriptor stand in
+  // its own rule alone, where a style rule's do not.
+  constexpr std::u16string_view kFontFace =
+      u"font-display: swap; unicode-range: U+26; color: red";
+  EXPECT_EQ(u"font-display: swap; unicode-range: U+26;",
+            parse(kFontFace, CssParserMode::kCssFontFaceRuleMode));
+  EXPECT_EQ(u"color: red;", parse(kFontFace));
+  constexpr std::u16string_view kProperty =
+      u"syntax: \"*\"; inherits: false; color: red";
+  EXPECT_EQ(u"syntax: \"*\"; inherits: false;",
+            parse(kProperty, CssParserMode::kCssPropertyRuleMode));
+  EXPECT_EQ(u"color: red;", parse(kProperty));
 }
 
 }  // namespace

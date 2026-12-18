@@ -78,6 +78,8 @@ scoped_refptr<const CssValue> ConsumeDynamicRangeLimitMix(
     CssTokenStream& stream,
     const CssParserContext& context,
     CssParserLocalContext& local_context) {
+  CssParserLocalContext::FunctionLocalContext function_context(
+      CssValueId::kDynamicRangeLimitMix, local_context);
   std::vector<CssDynamicRangeLimitMixValue::Part> parts;
   bool are_all_zero = true;
   {

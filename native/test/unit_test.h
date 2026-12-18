@@ -12,6 +12,7 @@
 
 #include <concepts>
 #include <memory>
+#include <ranges>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -59,6 +60,12 @@ std::string Describe(const T& value) {
     stream << +value;
   } else if constexpr (requires { value.CssText(); }) {
     stream << '"' << base::UTF16ToUTF8(value.CssText()) << '"';
+  } else if constexpr (std::ranges::input_range<const T&>) {
+    stream << '{';
+    for (const auto& item : value) {
+      stream << Describe(item) << ", ";
+    }
+    stream << '}';
   } else {
     stream << "a value of " << sizeof(T) << " bytes";
   }

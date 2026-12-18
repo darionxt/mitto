@@ -154,9 +154,9 @@ ContainerQueryEvaluator::ContainerQueryEvaluator(Element& element,
                                                  const UserAgentPart* part,
                                                  PseudoId pseudo_id,
                                                  StyleEngine& engine)
-    : start_(part                         ? &part->host
-             : pseudo_id != kPseudoIdNone ? &element
-                                          : element.FlatTreeParentElement()),
+    : start_(part ? Candidate{&part->host, kPseudoIdNone}
+             : pseudo_id != kPseudoIdNone ? Candidate{&element, kPseudoIdNone}
+                                          : Next({&element, kPseudoIdNone})),
       engine_(engine) {}
 
 ContainerQueryEvaluator::~ContainerQueryEvaluator() = default;
@@ -185,20 +185,19 @@ bool ContainerQueryEvaluator::Matches(const ContainerQuery& query) {
     return false;
   }
   const ContainerSelector selector(query);
-  Element* container = start_;
-  while (container &&
-         !selector.Matches(*container->ComputedStyleOf(engine_.Version()))) {
-    container = container->FlatTreeParentElement();
+  Candidate container = start_;
+  while (container.element && !selector.Matches(StyleOf(container))) {
+    container = Next(container);
   }
-  if (!container || !condition) {
-    return !!container;
+  if (!container.element || !condition) {
+    return !!container.element;
   }
 
   class Visitor final : public ConditionalExpNodeVisitor {
     STACK_ALLOCATED();
 
    public:
-    Visitor(ContainerQueryEvaluator& evaluator, Element& container)
+    Visitor(ContainerQueryEvaluator& evaluator, const Candidate& container)
         : evaluator_(evaluator), container_(container) {}
 
     KleeneValue EvaluateFeature(const MediaQueryExp& feature) override {
@@ -207,17 +206,37 @@ bool ContainerQueryEvaluator::Matches(const ContainerQuery& query) {
 
    private:
     ContainerQueryEvaluator& evaluator_;
-    Element& container_;
+    const Candidate& container_;
   };
-  Visitor visitor(*this, *container);
+  Visitor visitor(*this, container);
   return condition->Evaluate(visitor) == KleeneValue::kTrue;
+}
+
+// static
+ContainerQueryEvaluator::Candidate ContainerQueryEvaluator::Next(
+    const Candidate& candidate) {
+  if (candidate.part != kPseudoIdNone) {
+    return {candidate.element, kPseudoIdNone};
+  }
+  Element* const parent = candidate.element->FlatTreeParentElement();
+  return {parent, parent ? UserAgentPartAround(*parent, *candidate.element)
+                         : kPseudoIdNone};
+}
+
+const ComputedStyle& ContainerQueryEvaluator::StyleOf(
+    const Candidate& candidate) {
+  return candidate.part != kPseudoIdNone
+             ? engine_.EnsureUserAgentPartStyle(*candidate.element,
+                                                candidate.part)
+             : *candidate.element->ComputedStyleOf(engine_.Version());
 }
 
 KleeneValue ContainerQueryEvaluator::EvaluateFeature(
     const MediaQueryExp& feature,
-    Element& container) {
+    const Candidate& container) {
   if (IsStyleFeature(feature)) {
-    return engine_.EvaluateContainerStyleFeature(container, feature);
+    return engine_.EvaluateContainerStyleFeature(*container.element,
+                                                 container.part, feature);
   }
   if (IsScrollStateFeature(feature.feature) ||
       IsAnchoredFeature(feature.feature)) {
