@@ -20,6 +20,7 @@
 #define MITTO_STYLE_STYLE_VARIABLES_H_
 
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 
@@ -50,6 +51,10 @@ class StyleVariables {
   void SetValue(std::u16string_view name, scoped_refptr<const CssValue> value);
 
   bool IsEmpty() const { return !layer_; }
+
+  // Adds the names of the properties that GetData() gives something for, null
+  // too.
+  void CollectNames(std::set<std::u16string>& names) const;
 
  private:
   struct Entry;

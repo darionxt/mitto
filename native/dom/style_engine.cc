@@ -111,8 +111,10 @@ std::vector<std::string> AcceptLanguages(const PageStart& start) {
 }
 
 fonts::WindowsVersion WindowsVersionOf(const PageStart& start) {
-  return fonts::WindowsVersionOf(
-      start.navigator.user_agent_data.platform_version);
+  const std::string& version = start.navigator.user_agent_data.platform_version;
+  // The standalone program has no Persona, and so none.
+  return version.empty() ? fonts::WindowsVersion::k11
+                         : fonts::WindowsVersionOf(version);
 }
 
 // The fonts of the Page's Machine, which all documents share.
