@@ -10,8 +10,10 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 
 #include "base/memory/scoped_refptr.h"
+#include "mitto/css/css_parser.h"
 #include "mitto/css/css_parser_context.h"
 #include "mitto/css/css_property.h"
 #include "mitto/css/css_property_value_set.h"
@@ -19,6 +21,7 @@
 #include "mitto/css/white_space.h"
 #include "mitto/test/css/css_test_helpers.h"
 #include "mitto/test/unit_test.h"
+#include "url/gurl.h"
 
 namespace mitto {
 
@@ -185,6 +188,204 @@ TEST(StylePropertySerializerTest, Texts) {
 
 // A shorthand whose own value does not parse here yet still has one where its
 // longhands can say it.
+TEST(StylePropertySerializerTest, Backgrounds) {
+  ExpectTexts({
+      {u"background: none;"},
+      {u"background: red;"},
+      {u"background: initial;"},
+      {u"background: 0% 0% url(a.png)", u"background: url(\"a.png\") 0% 0%;"},
+      {u"background: left 10px top 20px / auto repeat;"},
+      {u"background: url(a.png) 10px / 5px repeat-x fixed border-box",
+       u"background: url(\"a.png\") 10px center / 5px auto repeat-x fixed "
+       u"border-box border-box;"},
+      {u"background: url(a.png) padding-box border-box, content-box blue",
+       u"background: url(\"a.png\") padding-box border-box, content-box "
+       u"content-box blue;"},
+      {u"background: border-box border-box url(a.png)",
+       u"background: url(\"a.png\") border-box border-box;"},
+      {u"background: text content-box url(a.png)",
+       u"background: url(\"a.png\") content-box text;"},
+      {u"background: url(a.png), none center, red",
+       u"background: url(\"a.png\"), none center center, red;"},
+      {u"background: none; background-position: 1px 2px",
+       u"background: none 1px 2px;"},
+      {u"background: none; background-size: cover",
+       u"background: none 0% 0% / cover;"},
+      {u"background: red; background-image: url(a.png), url(b.png)",
+       u"background: url(\"a.png\"), url(\"b.png\") red;"},
+      {u"background: url(a.png), url(b.png); background-repeat: round",
+       u"background: url(\"a.png\") round, url(\"b.png\");"},
+      {u"background: none; background-position-x: 1px, 2px",
+       u"background: none 1px, 2px;"},
+      {u"background: none; background-color: inherit",
+       u"background-image: none; background-position: initial; "
+       u"background-size: initial; background-repeat: initial; "
+       u"background-attachment: initial; background-origin: initial; "
+       u"background-clip: initial; background-color: inherit;"},
+      {u"background: none !important; background-color: red !important",
+       u"background: none red !important;"},
+      {u"background-position-x: 1px; background-position-y: 2px",
+       u"background-position: 1px 2px;"},
+      {u"background-position-x: 1px, 2px; background-position-y: 2px",
+       u"background-position: 1px 2px, 2px;"},
+      {u"background-position: left 10px bottom; background-position-y: initial",
+       u"background-position-x: left 10px; background-position-y: initial;"},
+      {u"background-position: initial; background-position-x: inherit",
+       u"background-position-y: initial; background-position-x: inherit;"},
+      {u"background-image: none; background-position: 0 0; background-size: "
+       u"auto; background-repeat: repeat; background-attachment: scroll; "
+       u"background-origin: initial; background-clip: border-box; "
+       u"background-color: transparent",
+       u"background: none 0px 0px / auto repeat scroll border-box "
+       u"transparent;"},
+  });
+}
+
+TEST(StylePropertySerializerTest, Masks) {
+  ExpectTexts({
+      {u"mask: none;"},
+      {u"mask: none, none;"},
+      {u"mask: url(a.png)", u"mask: url(\"a.png\");"},
+      {u"mask: url(a.png) 10px 20px / cover no-repeat",
+       u"mask: url(\"a.png\") 10px 20px / cover no-repeat;"},
+      {u"mask: url(a.png) content-box content-box",
+       u"mask: url(\"a.png\") content-box;"},
+      {u"mask: url(a.png) border-box border-box", u"mask: url(\"a.png\");"},
+      {u"mask: url(a.png) content-box border-box",
+       u"mask: url(\"a.png\") content-box border-box;"},
+      {u"mask: url(a.png) border-box no-clip",
+       u"mask: url(\"a.png\") no-clip;"},
+      {u"mask: url(a.png) no-clip add match-source",
+       u"mask: url(\"a.png\") no-clip;"},
+      {u"mask: url(a.png) subtract alpha, linear-gradient(red, blue) luminance",
+       u"mask: url(\"a.png\") subtract alpha, linear-gradient(red, blue) "
+       u"luminance;"},
+      {u"mask: 0 0", u"mask: 0px 0px;"},
+      {u"mask: 0 0 / 10px", u"mask: 0px 0px / 10px auto;"},
+      {u"mask: none; mask-mode: alpha, luminance", u"mask: alpha, luminance;"},
+      {u"mask: none; mask-size: cover", u"mask:  0% 0% / cover;"},
+      {u"mask: url(a.png); mask-origin: fill-box",
+       u"mask: url(\"a.png\") fill-box border-box;"},
+      {u"mask: none; mask-clip: inherit",
+       u"mask-image: none; mask-position: 0% 0%; mask-size: auto; mask-repeat: "
+       u"repeat; mask-origin: border-box; mask-composite: add; mask-mode: "
+       u"match-source; mask-clip: inherit;"},
+      {u"-webkit-mask: text url(a.png)",
+       u"mask: url(\"a.png\") border-box text;"},
+      {u"mask-position: 10px center; -webkit-mask-position-x: left",
+       u"mask-position: left center;"},
+      {u"-webkit-mask-position-x: 1px; -webkit-mask-position-y: 2px, 3px",
+       u"mask-position: 1px 2px, 3px;"},
+      {u"mask: url(a.png); mask-border-source: none", u"mask: url(\"a.png\");"},
+  });
+}
+
+TEST(StylePropertySerializerTest, BorderImages) {
+  ExpectTexts({
+      {u"border-image: none;"},
+      {u"border-image: 10", u"border-image: none 10 / 1 / 0 stretch;"},
+      {u"border-image: url(a.png) 100% / 1 / 0 stretch",
+       u"border-image: url(\"a.png\");"},
+      {u"border-image: url(a.png) 10 fill / 1px",
+       u"border-image: url(\"a.png\") 10 fill / 1px / 0 stretch;"},
+      {u"border-image: url(a.png) 10 / / 2",
+       u"border-image: url(\"a.png\") 10 / 1 / 2 stretch;"},
+      {u"border-image: url(a.png) round",
+       u"border-image: url(\"a.png\") 100% / 1 / 0 round;"},
+      {u"border-image: none; border-image-width: 2",
+       u"border-image: none 100% / 2 / 0 stretch;"},
+      {u"border-image: none; border-image-width: inherit",
+       u"border-image-source: none; border-image-slice: 100%; "
+       u"border-image-outset: 0; border-image-repeat: stretch; "
+       u"border-image-width: inherit;"},
+      {u"border-image: none; border-image-slice: 10",
+       u"border-image: none 10 / 1 / 0 stretch;"},
+      {u"border-image: none; border-image-repeat: space round",
+       u"border-image: none 100% / 1 / 0 space round;"},
+      {u"border-image-source: none; border-image-slice: 1; border-image-width: "
+       u"1; border-image-outset: 0;"},
+      {u"-webkit-mask-box-image: url(a.png) 10 / 1px",
+       u"-webkit-mask-box-image-source: url(\"a.png\"); "
+       u"-webkit-mask-box-image-slice: 10 fill; -webkit-mask-box-image-width: "
+       u"1px; -webkit-mask-box-image-outset: initial; "
+       u"-webkit-mask-box-image-repeat: initial;"},
+      {u"-webkit-mask-box-image: none; -webkit-mask-box-image-slice: 1; "
+       u"-webkit-mask-box-image-width: 1; -webkit-mask-box-image-outset: 1; "
+       u"-webkit-mask-box-image-repeat: round",
+       u"-webkit-mask-box-image-source: none; -webkit-mask-box-image-slice: 1; "
+       u"-webkit-mask-box-image-width: 1; -webkit-mask-box-image-outset: 1; "
+       u"-webkit-mask-box-image-repeat: round;"},
+      {u"-webkit-border-image: url(a.png) 10",
+       u"-webkit-border-image: url(\"a.png\") 10 fill;"},
+  });
+}
+
+TEST(StylePropertySerializerTest, OffsetsListsAndMarkers) {
+  ExpectTexts({
+      {u"offset: none", u"offset: normal;"},
+      {u"offset: normal;"},
+      {u"offset: auto;"},
+      {u"offset: 10px 20px none", u"offset: 10px 20px;"},
+      {u"offset: path(\"M0 0\")", u"offset: path(\"M 0 0\");"},
+      {u"offset: path(\"M0 0\") 10px", u"offset: path(\"M 0 0\") 10px;"},
+      {u"offset: path(\"M0 0\") 0px auto", u"offset: path(\"M 0 0\");"},
+      {u"offset: path(\"M0 0\") 45deg", u"offset: path(\"M 0 0\") 45deg;"},
+      {u"offset: 10px / auto", u"offset: 10px center;"},
+      {u"offset: none; offset-distance: 10px", u"offset: none 10px;"},
+      {u"offset: none; offset-rotate: reverse", u"offset: none reverse;"},
+      {u"offset: auto; offset-anchor: center",
+       u"offset: auto / center center;"},
+      {u"offset: none; offset-anchor: inherit",
+       u"offset-position: normal; offset-path: none; offset-distance: 0px; "
+       u"offset-rotate: auto; offset-anchor: inherit;"},
+      {u"offset-position: normal; offset-path: none; offset-distance: 0; "
+       u"offset-rotate: auto",
+       u"offset-position: normal; offset-path: none; offset-distance: 0px; "
+       u"offset-rotate: auto;"},
+      {u"list-style: none;"},
+      {u"list-style: none none;"},
+      {u"list-style: disc;"},
+      {u"list-style: inside;"},
+      {u"list-style: outside disc none", u"list-style: outside none disc;"},
+      {u"list-style: url(a.png) inside 'x'",
+       u"list-style: inside url(\"a.png\") \"x\";"},
+      {u"list-style: none; list-style-image: url(a.png)",
+       u"list-style: url(\"a.png\") none;"},
+      {u"list-style-position: outside; list-style-image: none; "
+       u"list-style-type: disc",
+       u"list-style: outside none disc;"},
+      {u"marker: none;"},
+      {u"marker: url(#a)", u"marker: url(\"#a\");"},
+      {u"marker: url(#a); marker-mid: none",
+       u"marker-start: url(\"#a\"); marker-end: url(\"#a\"); marker-mid: "
+       u"none;"},
+      {u"marker-start: none; marker-mid: none; marker-end: none",
+       u"marker: none;"},
+      {u"marker-start: none; marker-mid: none; marker-end: none !important;"},
+  });
+}
+
+// The markers of one URL are the same, however they write it.
+TEST(StylePropertySerializerTest, MarkersOfOneUrl) {
+  CssParserContext::Options options;
+  options.base_url = GURL("https://example.test/a/");
+  const auto marker = [context = base::MakeRefCounted<CssParserContext>(
+                           std::move(options))](std::u16string_view text) {
+    return ParseInlineStyleDeclaration(text, *context)
+        ->GetPropertyValue(
+            *CssPropertyName::From(u"marker", context->features()),
+            context->features());
+  };
+  EXPECT_EQ(u"url(\"a.svg\")",
+            marker(u"marker-start: url(a.svg); marker-mid: url(./a.svg); "
+                   u"marker-end: url(a.svg)"));
+  EXPECT_EQ(u"url(\"./a.svg\")",
+            marker(u"marker-start: url(./a.svg); marker-mid: url(a.svg); "
+                   u"marker-end: url(a.svg)"));
+  EXPECT_EQ(u"", marker(u"marker-start: url(a.svg); marker-mid: url(b.svg); "
+                        u"marker-end: url(a.svg)"));
+}
+
 TEST(StylePropertySerializerTest, LonghandsOfUnparsedShorthands) {
   ExpectTexts({
       {u"background: initial; background-color: red", u"background: red;"},

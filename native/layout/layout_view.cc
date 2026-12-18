@@ -39,4 +39,19 @@ bool LayoutView::IsChildAllowed(LayoutObject* child,
   return child->IsBox();
 }
 
+void LayoutView::SetInitialContainingBlockSize(const PhysicalSize& size) {
+  if (size == initial_containing_block_size_) {
+    return;
+  }
+  initial_containing_block_size_ = size;
+  ++initial_containing_block_resizes_;
+  SetChildNeedsLayout();
+}
+
+bool LayoutView::AffectedByResizedInitialContainingBlock(
+    const LayoutBox& box) const {
+  return box.initial_containing_block_resizes_ !=
+         initial_containing_block_resizes_;
+}
+
 }  // namespace mitto

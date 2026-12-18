@@ -1,0 +1,166 @@
+// Copyright 2016 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+
+#include "mitto/layout/physical_box_fragment.h"
+
+#include "base/check_op.h"
+#include "base/dcheck_is_on.h"
+#include "mitto/bindings/script_wrappable.h"
+#include "mitto/layout/box_fragment_builder.h"
+#include "mitto/layout/geometry/writing_mode_converter.h"
+#include "mitto/style/computed_style.h"
+
+namespace mitto {
+
+// static
+const PhysicalBoxFragment* PhysicalBoxFragment::Create(
+    BoxFragmentBuilder* builder,
+    WritingMode block_or_line_writing_mode) {
+#if DCHECK_IS_ON()
+  if (builder->needs_inflow_bounds_explicitly_set_ && builder->node_ &&
+      builder->node_.IsScrollContainer() &&
+      !builder->IsFragmentainerBoxType()) {
+    DCHECK(builder->is_inflow_bounds_explicitly_set_);
+  }
+  if (builder->needs_may_have_descendant_above_block_start_explicitly_set_) {
+    DCHECK(builder->is_may_have_descendant_above_block_start_explicitly_set_);
+  }
+#endif
+  return bindings::MakeGarbageCollected<PhysicalBoxFragment>(
+      PassKey(), builder, block_or_line_writing_mode);
+}
+
+PhysicalBoxFragment::PhysicalBoxFragment(PassKey,
+                                         BoxFragmentBuilder* builder,
+                                         WritingMode block_or_line_writing_mode)
+    : PhysicalFragment(builder, kFragmentBox, builder->GetBoxType()),
+      is_inline_formatting_context_(builder->is_inline_formatting_context_),
+      is_first_for_node_(builder->is_first_for_node_),
+      has_moved_children_(builder->has_moved_children_),
+      use_last_baseline_for_inline_baseline_(
+          builder->use_last_baseline_for_inline_baseline_),
+      sides_to_include_(builder->sides_to_include_, builder->GetWritingMode()) {
+  DCHECK(layout_object_->IsBoxModelObject());
+  DCHECK(!builder->break_token_ || builder->break_token_->IsBlockType());
+  is_table_part_ = builder->is_table_part_;
+
+  const WritingModeConverter converter(
+      {block_or_line_writing_mode, builder->Direction()}, Size());
+  children_.reserve(builder->children_.size());
+  for (const LogicalFragmentLink& child : builder->children_) {
+    children_.push_back(
+        {child.fragment,
+         converter.ToPhysical(child.offset, child.fragment->Size())});
+  }
+
+  const auto writing_direction = builder->GetWritingDirection();
+  const PhysicalBoxStrut borders =
+      builder->ApplicableBorders().ConvertToPhysical(writing_direction);
+  const PhysicalBoxStrut scrollbar =
+      builder->ApplicableScrollbar().ConvertToPhysical(writing_direction);
+  const PhysicalBoxStrut padding =
+      builder->ApplicablePadding().ConvertToPhysical(writing_direction);
+  if (!borders.IsZero() || !scrollbar.IsZero() || !padding.IsZero()) {
+    RareData& rare_data = EnsureRareData();
+    rare_data.borders = borders;
+    rare_data.scrollbar = scrollbar;
+    rare_data.padding = padding;
+  }
+  if (builder->inflow_bounds_) {
+    EnsureRareData().inflow_bounds =
+        WritingModeConverter(writing_direction, Size())
+            .ToPhysical(*builder->inflow_bounds_);
+  }
+
+  if (!layout_object_->ShouldApplyLayoutContainment() ||
+      layout_object_->IsTableCell()) {
+    first_baseline_ = builder->first_baseline_;
+    last_baseline_ = builder->last_baseline_;
+  }
+}
+
+PhysicalBoxFragment::~PhysicalBoxFragment() = default;
+
+void PhysicalBoxFragment::SetChildrenInvalid() const {
+  if (!children_valid_) {
+    return;
+  }
+  // The children are let go, as they may keep a whole old tree alive.
+  const_cast<PhysicalBoxFragment*>(this)->children_.clear();
+  children_valid_ = false;
+}
+
+bool PhysicalBoxFragment::ForceInlineBaselineSynthesis() const {
+  return use_last_baseline_for_inline_baseline_ && IsScrollContainer() &&
+         Style().IsOverflowValueScrollableBlock() &&
+         !Style().ShouldIgnoreOverflowPropertyForInlineBlockBaseline();
+}
+
+PhysicalRect PhysicalBoxFragment::ContentRect() const {
+  PhysicalRect rect(PhysicalOffset(), Size());
+  rect.Contract(Borders() + Padding());
+  DCHECK_GE(rect.size.width, LayoutUnit());
+  DCHECK_GE(rect.size.height, LayoutUnit());
+  return rect;
+}
+
+void PhysicalBoxFragment::SetMarginsFromContainer(
+    const PhysicalBoxStrut& margins) const {
+  const_cast<PhysicalBoxFragment*>(this)->EnsureRareData().margins = margins;
+}
+
+#if DCHECK_IS_ON()
+void PhysicalBoxFragment::CheckSameForSimplifiedLayout(
+    const PhysicalBoxFragment& other) const {
+  DCHECK_EQ(layout_object_, other.layout_object_);
+  DCHECK(size_ == other.size_);
+
+  // "simplified" layout doesn't work within a fragmentation context.
+  DCHECK(!break_token_ && !other.break_token_);
+
+  DCHECK_EQ(type_, other.type_);
+  DCHECK_EQ(sub_type_, other.sub_type_);
+  DCHECK(style_variant_ == other.style_variant_);
+  DCHECK_EQ(is_block_in_inline_, other.is_block_in_inline_);
+  DCHECK_EQ(has_adjoining_object_descendants_,
+            other.has_adjoining_object_descendants_);
+  DCHECK_EQ(may_have_descendant_above_block_start_,
+            other.may_have_descendant_above_block_start_);
+
+  // `depends_on_percentage_block_size_` can change within out-of-flow
+  // simplified layout (a different position-try rule can be selected).
+  if (!IsOutOfFlowPositioned()) {
+    DCHECK_EQ(depends_on_percentage_block_size_,
+              other.depends_on_percentage_block_size_);
+  }
+
+  DCHECK_EQ(is_table_part_, other.is_table_part_);
+  DCHECK_EQ(is_inline_formatting_context_, other.is_inline_formatting_context_);
+  DCHECK(sides_to_include_ == other.sides_to_include_);
+
+  // The oof_positioned_descendants_ vector can change during "simplified"
+  // layout. This occurs when an OOF-descendant changes from "fixed" to
+  // "absolute" (or visa versa) changing its containing block.
+
+  DCHECK(FirstBaseline() == other.FirstBaseline());
+  DCHECK(LastBaseline() == other.LastBaseline());
+  DCHECK(Borders() == other.Borders());
+  DCHECK(Padding() == other.Padding());
+  // NOTE: The |InflowBounds| can change if scrollbars are added/removed.
+}
+#endif
+
+void PhysicalBoxFragment::Trace(cppgc::Visitor* visitor) const {
+  visitor->Trace(children_);
+  PhysicalFragment::Trace(visitor);
+}
+
+PhysicalBoxFragment::RareData& PhysicalBoxFragment::EnsureRareData() {
+  if (!rare_data_) {
+    rare_data_ = std::make_unique<RareData>();
+  }
+  return *rare_data_;
+}
+
+}  // namespace mitto

@@ -6,6 +6,7 @@ import("//build/config/sanitizers/sanitizers.gni")
 import("//mitto/bindings/generated_files.gni")
 import("//mitto/layout/flex/flex.gni")
 import("//mitto/layout/grid/grid.gni")
+import("//mitto/layout/inline/inline.gni")
 import("//mitto/layout/layout.gni")
 import("//mitto/layout/table/table.gni")
 
@@ -340,6 +341,7 @@ source_set("dom") {
     "headers.cc",
     "headers.h",
     "heap_deque.h",
+    "heap_value_vector.h",
     "heap_vector.h",
     "hash_change_event.cc",
     "hash_change_event.h",
@@ -1121,13 +1123,15 @@ source_set("dom") {
 
   # A box and its node hold each other, so layout's boxes are in here too.
   sources += mitto_layout_sources + mitto_layout_flex_sources +
-             mitto_layout_grid_sources + mitto_layout_table_sources
+             mitto_layout_grid_sources + mitto_layout_inline_sources +
+             mitto_layout_table_sources
   public_deps = [
     # Frame and HTMLFrameOwnerElement hold sandbox flags.
     "//mitto:content_security_policy",
     "//mitto:page_channel",
     "//mitto/bindings",
     "//mitto/css:parser",
+    "//mitto/layout:geometry",
     "//mitto/style",
   ]
   deps = [

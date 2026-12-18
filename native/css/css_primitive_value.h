@@ -158,6 +158,8 @@ class CssMathFunctionValue final : public CssPrimitiveValue {
   explicit CssMathFunctionValue(CssMathFunction function);
 
   const CssMathFunction& function() const { return function_; }
+  // The value times -1, which is a literal if it is known.
+  scoped_refptr<const CssPrimitiveValue> Negated() const;
   CssCalcCategory Category() const { return function_.Category(); }
 
   bool IsNumber() const override;

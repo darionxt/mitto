@@ -24,10 +24,14 @@
 #include "base/strings/string_util.h"
 #include "mitto/bindings/runtime_feature_set.h"
 #include "mitto/css/css_color_values.h"
+#include "mitto/css/css_function_value.h"
 #include "mitto/css/css_parser_mode.h"
 #include "mitto/css/css_parsing_utils.h"
 #include "mitto/css/css_primitive_value.h"
 #include "mitto/css/css_property.h"
+#include "mitto/css/css_value.h"
+#include "mitto/css/css_value_id.h"
+#include "mitto/css/css_value_list.h"
 
 namespace mitto {
 
@@ -880,6 +884,171 @@ bool ColorPropertyAllowsQuirkyColor(CssPropertyId property_id) {
   }
 }
 
+// Takes the characters up to the next `delimiter` off the start of `chars`,
+// with it, and returns them, or nullopt if there is none.
+std::optional<LSpan> TakeUntil(LSpan& chars, char delimiter) {
+  const auto end = std::ranges::find(chars, static_cast<LChar>(delimiter));
+  if (end == chars.end()) {
+    return std::nullopt;
+  }
+  const size_t length = static_cast<size_t>(end - chars.begin());
+  const LSpan taken = chars.first(length);
+  chars = chars.subspan(length + 1);
+  return taken;
+}
+
+// Each of these takes the arguments of a function off the start of `chars`,
+// with the ")" after them, or returns an empty list.
+CssValueList::Values ParseTranslateArguments(LSpan& chars, int count) {
+  CssValueList::Values values;
+  for (int i = 0; i < count; ++i) {
+    std::optional<LSpan> argument = TakeUntil(chars, i + 1 < count ? ',' : ')');
+    if (!argument) {
+      return {};
+    }
+    const bool has_unit = argument->size() > 2 &&
+                          ((*argument)[argument->size() - 2] | 0x20) == 'p' &&
+                          (argument->back() | 0x20) == 'x';
+    if (has_unit) {
+      argument = argument->first(argument->size() - 2);
+    }
+    double number;
+    if (!ParseDoubleWithPrefix(*argument, number) || (number && !has_unit)) {
+      return {};
+    }
+    values.push_back(CssNumericLiteralValue::Create(
+        std::clamp(number, -double{std::numeric_limits<float>::max()},
+                   double{std::numeric_limits<float>::max()}),
+        CssUnit::kPixels));
+  }
+  return values;
+}
+
+CssValueList::Values ParseNumberArguments(LSpan& chars, int count) {
+  CssValueList::Values values;
+  for (int i = 0; i < count; ++i) {
+    const std::optional<LSpan> argument =
+        TakeUntil(chars, i + 1 < count ? ',' : ')');
+    double number;
+    if (!argument || !ParseDoubleWithPrefix(*argument, number)) {
+      return {};
+    }
+    values.push_back(CssNumericLiteralValue::Create(number, CssUnit::kNumber));
+  }
+  return values;
+}
+
+CssValueList::Values ParseRotateArgument(LSpan& chars) {
+  const std::optional<LSpan> argument = TakeUntil(chars, ')');
+  // Without an angle it is zero here, as in Chrome, whose own variable is never
+  // set then and starts as zero in its releases.
+  AngleUnit unit = AngleUnit::kNumber;
+  double number = 0;
+  if (!argument ||
+      ParseSimpleAngle(*argument, unit, number) != argument->size() ||
+      (unit == AngleUnit::kNumber && number != 0)) {
+    return {};
+  }
+  const auto css_unit = [&] {
+    switch (unit) {
+      // A zero without a unit.
+      case AngleUnit::kNumber:
+      case AngleUnit::kDegrees:
+        return CssUnit::kDegrees;
+      case AngleUnit::kRadians:
+        return CssUnit::kRadians;
+      case AngleUnit::kGradians:
+        return CssUnit::kGradians;
+      case AngleUnit::kTurns:
+        return CssUnit::kTurns;
+    }
+  };
+  return {CssNumericLiteralValue::Create(number, css_unit())};
+}
+
+// The transform function that `chars` starts with, which it takes off them, or
+// null for one that has to go through the slow path.
+scoped_refptr<const CssValue> ParseSimpleTransformFunction(LSpan& chars) {
+  constexpr size_t kShortestTransform = 12;
+  if (chars.size() < kShortestTransform) {
+    return nullptr;
+  }
+  CssValueId function;
+  CssValueList::Values arguments;
+  if (MatchesLiteral(chars, "translate")) {
+    int count = 1;
+    size_t start = 11;
+    const LChar axis = chars[9] | 0x20;
+    if (axis >= 'x' && axis <= 'z' && chars[10] == '(') {
+      constexpr std::array<CssValueId, 3> kFunctions = {
+          CssValueId::kTranslateX, CssValueId::kTranslateY,
+          CssValueId::kTranslateZ};
+      function = kFunctions[axis - 'x'];
+    } else if (chars[9] == '(') {
+      function = CssValueId::kTranslate;
+      count = 2;
+      start = 10;
+    } else if (MatchesLiteral(chars.subspan(9u), "3d(")) {
+      function = CssValueId::kTranslate3d;
+      count = 3;
+      start = 12;
+    } else {
+      return nullptr;
+    }
+    chars = chars.subspan(start);
+    arguments = ParseTranslateArguments(chars, count);
+  } else if (MatchesLiteral(chars, "matrix3d(")) {
+    function = CssValueId::kMatrix3d;
+    chars = chars.subspan(9u);
+    arguments = ParseNumberArguments(chars, 16);
+  } else if (MatchesLiteral(chars, "scale3d(")) {
+    function = CssValueId::kScale3d;
+    chars = chars.subspan(8u);
+    arguments = ParseNumberArguments(chars, 3);
+  } else if (MatchesLiteral(chars, "rotate(")) {
+    function = CssValueId::kRotate;
+    chars = chars.subspan(7u);
+    arguments = ParseRotateArgument(chars);
+  } else if (MatchesLiteral(chars, "rotate") && (chars[6] | 0x20) == 'z' &&
+             chars[7] == '(') {
+    function = CssValueId::kRotateZ;
+    chars = chars.subspan(8u);
+    arguments = ParseRotateArgument(chars);
+  } else {
+    return nullptr;
+  }
+  return arguments.empty() ? nullptr
+                           : base::MakeRefCounted<CssFunctionValue>(
+                                 function, CssValueList::Separator::kComma,
+                                 std::move(arguments));
+}
+
+scoped_refptr<const CssValue> ParseSimpleTransform(CssPropertyId property_id,
+                                                   LSpan chars) {
+  if (property_id != CssPropertyId::kTransform) {
+    return nullptr;
+  }
+  CssValueList::Values functions;
+  while (true) {
+    while (!chars.empty() && chars.front() == ' ') {
+      chars = chars.subspan(1u);
+    }
+    if (chars.empty()) {
+      break;
+    }
+    scoped_refptr<const CssValue> function =
+        ParseSimpleTransformFunction(chars);
+    if (!function) {
+      return nullptr;
+    }
+    functions.push_back(std::move(function));
+  }
+  return functions.empty()
+             ? nullptr
+             : base::MakeRefCounted<CssValueList>(
+                   CssValueList::Separator::kSpace, std::move(functions));
+}
+
 // `string` in Latin-1, or nothing if it has other characters, which none of the
 // fast paths takes.
 std::optional<std::vector<LChar>> ToLatin1(std::u16string_view string) {
@@ -924,7 +1093,7 @@ scoped_refptr<const CssValue> FastPathParseValue(
                                  ColorPropertyAllowsQuirkyColor(property_id))) {
     return base::MakeRefCounted<CssColor>(color);
   }
-  return nullptr;
+  return ParseSimpleTransform(property_id, LSpan(*chars));
 }
 
 bool FastPathTakesKeyword(CssPropertyId property_id,

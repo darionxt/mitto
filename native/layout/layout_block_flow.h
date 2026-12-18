@@ -61,6 +61,8 @@ class LayoutBlockFlow : public LayoutBlock {
                 LayoutObject* before_child = nullptr) override;
   void RemoveChild(LayoutObject* old_child) override;
 
+  bool CreatesNewFormattingContext() const override;
+
   bool CanMergeWith(const LayoutBoxModelObject& other) const override;
   // Takes the children of an anonymous block in it over, and the block away.
   void CollapseAnonymousBlockChild(LayoutBlockFlow* child);

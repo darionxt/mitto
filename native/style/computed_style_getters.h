@@ -40,6 +40,7 @@
 #include "mitto/css/computed_style_base.h"
 #include "mitto/geometry/layout_unit.h"
 #include "mitto/style/font_size_style.h"
+#include "mitto/style/style_box_types.h"
 #include "mitto/style/writing_direction_mode.h"
 #include "mitto/style/writing_mode_utils.h"
 
@@ -140,9 +141,50 @@ class ComputedStyleGetters : public ComputedStyleBase {
   bool IsScrollContainer() const {
     return IsScrollable(OverflowX()) || IsScrollable(OverflowY());
   }
+  bool IsOverflowValueScrollableInline() const {
+    return IsScrollable(IsHorizontalWritingMode() ? OverflowX() : OverflowY());
+  }
+  bool IsOverflowValueScrollableBlock() const {
+    return IsScrollable(IsHorizontalWritingMode() ? OverflowY() : OverflowX());
+  }
   bool IsOverflowVisibleAlongBothAxes() const {
     return OverflowX() == EOverflow::kVisible &&
            OverflowY() == EOverflow::kVisible;
+  }
+
+  // Whether -webkit-line-clamp clamps the lines in it, which takes the
+  // `display` of the old flexible boxes.
+  bool HasLineClamp() const {
+    return IsSpecifiedDisplayWebkitBox() && WebkitLineClamp();
+  }
+  // Whether it asks for columns, and so for a multi-column container.
+  bool SpecifiesColumns() const {
+    return !HasAutoColumnCount() || !HasAutoColumnWidth() ||
+           !HasAutoColumnHeight();
+  }
+
+  // The box that the ratio of aspect-ratio is of.
+  EBoxSizing BoxSizingForAspectRatio() const {
+    return AspectRatio().GetType() == EAspectRatioType::kRatio
+               ? BoxSizing()
+               : EBoxSizing::kContentBox;
+  }
+
+  // Whether container queries may ask for the size of the box.
+  bool IsContainerForSizeContainerQueries() const {
+    return (ContainerType() & kContainerTypeSize) &&
+           StyleType() == kPseudoIdNone;
+  }
+
+  // The size that contain-intrinsic-size gives the content of a box whose size
+  // does not come from it.
+  const StyleIntrinsicLength& ContainIntrinsicInlineSize() const {
+    return IsHorizontalWritingMode() ? ContainIntrinsicWidth()
+                                     : ContainIntrinsicHeight();
+  }
+  const StyleIntrinsicLength& ContainIntrinsicBlockSize() const {
+    return IsHorizontalWritingMode() ? ContainIntrinsicHeight()
+                                     : ContainIntrinsicWidth();
   }
 
   // The containment of contain and of what implies some of it, such as
@@ -166,6 +208,9 @@ class ComputedStyleGetters : public ComputedStyleBase {
   // Text.
   bool IsHorizontalWritingMode() const {
     return mitto::IsHorizontalWritingMode(GetWritingMode());
+  }
+  bool IsFlippedLinesWritingMode() const {
+    return mitto::IsFlippedLinesWritingMode(GetWritingMode());
   }
   const StyleFontDescription& GetFontDescription() const {
     return GetFont()->GetFontDescription();

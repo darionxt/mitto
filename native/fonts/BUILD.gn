@@ -64,6 +64,7 @@ source_set("fonts") {
     "copied_face.h",
     "font.cc",
     "font.h",
+    "font_baseline.h",
     "font_cache.cc",
     "font_cache.h",
     "font_copies.cc",
@@ -79,6 +80,7 @@ source_set("fonts") {
     "font_fallback_win.h",
     "font_features.cc",
     "font_features.h",
+    "font_height.h",
     "font_platform_data.cc",
     "font_platform_data.h",
     "font_table.cc",
@@ -120,6 +122,7 @@ source_set("fonts") {
   public_deps = [
     ":font_files",
     "//base",
+    "//mitto/geometry",
     "//mitto/text",
     "//third_party/harfbuzz",
     "//third_party/icu:icuuc",

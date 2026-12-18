@@ -331,6 +331,13 @@ constexpr bool IsFlippedLinesWritingMode(WritingMode writing_mode) {
   return writing_mode == WritingMode::kVerticalLr;
 }
 
+// The writing mode in which a line's over side is on the side of the block's
+// start, so that line-relative sides are logical ones.
+constexpr WritingMode ToLineWritingMode(WritingMode writing_mode) {
+  return IsFlippedLinesWritingMode(writing_mode) ? WritingMode::kVerticalRl
+                                                 : writing_mode;
+}
+
 constexpr bool IsParallelWritingMode(WritingMode a, WritingMode b) {
   return IsHorizontalWritingMode(a) == IsHorizontalWritingMode(b);
 }
