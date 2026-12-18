@@ -24,6 +24,7 @@ from style_generator.model import (
     keyword_mode,
 )
 from style_generator.shared_parsers import SHARED_LONGHAND_PARSERS, SHARED_SHORTHAND_PARSERS, check_shared_parsers
+from style_generator.style_builder_writer import NOT_APPLIED
 
 from tests.computed_style_model import computed_style, enums_with_aliases, value_keywords
 
@@ -262,12 +263,14 @@ def _read_model(_files: DataFiles, unparsed_properties: tuple[str, ...] = ()) ->
         _property(f"enum-{index}", field_template="keyword", type_name=type_name, keywords=["none"])
         for index, type_name in enumerate(enums_with_aliases())
     ]
+    not_applied = [_property(name, style_builder_declare=True) for name in sorted(NOT_APPLIED)]
     # The generator refuses the name of a property that Blink dropped.
     known = {*BY_HAND, *CONVERSIONS, *WITHOUT_VALUE} - {"color"}
     longhands = [
         _property("color", inherited=True),
         _property("margin-top"),
         *enums,
+        *not_applied,
         *map(_property, sorted(known)),
     ]
     return replace(

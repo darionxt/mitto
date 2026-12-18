@@ -8,6 +8,7 @@ import pytest
 from style_generator import style_builder_writer
 from style_generator.errors import UnhandledError
 from style_generator.model import StyleModel
+from style_generator.style_builder_writer import NOT_APPLIED
 
 
 def _property(name: str, **changes: Any) -> SimpleNamespace:
@@ -34,7 +35,9 @@ def _property(name: str, **changes: Any) -> SimpleNamespace:
 
 def _write(*properties: SimpleNamespace, unparsed: Sequence[str] = ()) -> tuple[str, dict[str, str]]:
     """The functions that are declared, and the switches by name, with their white space made one space."""
-    model = SimpleNamespace(properties=SimpleNamespace(longhands=properties), unparsed_properties=tuple(unparsed))
+    # The generator refuses the name of a property that Blink dropped.
+    everything = [*properties, *(_property(name) for name in sorted(NOT_APPLIED))]
+    model = SimpleNamespace(properties=SimpleNamespace(longhands=everything), unparsed_properties=tuple(unparsed))
     files = style_builder_writer.write(cast(StyleModel, model))
     header, source = (" ".join(files[name].split()) for name in style_builder_writer.OUTPUTS)
     _, initial, inherit, value = source.split("void Apply")
@@ -172,3 +175,12 @@ def test_a_property_that_the_runtime_does_not_parse_has_no_case() -> None:
 def test_what_the_generator_cannot_write_is_refused(property_: SimpleNamespace, message: str) -> None:
     with pytest.raises(UnhandledError, match=message):
         _write(property_)
+
+
+def test_a_property_to_leave_out_must_be_one_that_is_parsed() -> None:
+    with pytest.raises(UnhandledError, match="NOT_APPLIED names column-gap, whose values the Runtime does not"):
+        _write(unparsed=["column-gap"])
+
+    model = SimpleNamespace(properties=SimpleNamespace(longhands=[]), unparsed_properties=())
+    with pytest.raises(UnhandledError, match="which Blink has no style builder for"):
+        style_builder_writer.write(cast(StyleModel, model))
