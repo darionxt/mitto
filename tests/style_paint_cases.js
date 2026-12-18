@@ -365,6 +365,16 @@
     host.textContent = '';
     return `${html} => ${result}`;
   });
+  record['the language of quote marks'] = [
+    '<div lang=de><q id=e lang=fr>a</q></div>', '<q id=e lang=fr>a</q>',
+    '<div lang=de><blockquote id=e lang=fr>a</blockquote></div>',
+  ].map(html => {
+    host.innerHTML = html;
+    const e = host.querySelector('#e');
+    const result = ['', '::before', '::after'].map(pseudo => getComputedStyle(e, pseudo).webkitLocale).join(' ');
+    host.textContent = '';
+    return `${html} => ${result}`;
+  });
   host.remove();
   sheet.remove();
   return JSON.stringify(record);
