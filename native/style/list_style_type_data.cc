@@ -4,6 +4,10 @@
 
 #include "mitto/style/list_style_type_data.h"
 
+#include <utility>
+
+#include "mitto/css/css_text_values.h"
+
 namespace mitto {
 
 // static
@@ -18,9 +22,26 @@ scoped_refptr<const ListStyleTypeData> ListStyleTypeData::CreateString(
   return base::WrapRefCounted(new ListStyleTypeData(Type::kString, value));
 }
 
+// static
+scoped_refptr<const ListStyleTypeData> ListStyleTypeData::CreateSymbols(
+    scoped_refptr<const CssSymbolsValue> symbols) {
+  return base::WrapRefCounted(new ListStyleTypeData(std::move(symbols)));
+}
+
 ListStyleTypeData::ListStyleTypeData(Type type,
                                      std::u16string_view name_or_string)
     : type_(type), name_or_string_(name_or_string) {}
+
+ListStyleTypeData::ListStyleTypeData(
+    scoped_refptr<const CssSymbolsValue> symbols)
+    : type_(Type::kSymbols), symbols_(std::move(symbols)) {
+  CHECK(symbols_);
+}
+
+bool ListStyleTypeData::operator==(const ListStyleTypeData& other) const {
+  return type_ == other.type_ && name_or_string_ == other.name_or_string_ &&
+         (symbols_ ? *symbols_ == *other.symbols_ : true);
+}
 
 ListStyleTypeData::~ListStyleTypeData() = default;
 

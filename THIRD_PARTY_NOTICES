@@ -16742,6 +16742,8 @@ Files:
   native/style/length_functions.h
   native/style/shadow_list.cc
   native/style/shadow_list.h
+  native/style/style_builder.cc
+  native/style/style_builder.h
   native/style/style_color.cc
   native/style/style_color.h
   native/test/css/color_test.cc
@@ -16798,6 +16800,17 @@ Copyright (c) 2006, 2007, 2008, 2009, 2010, 2012 Google Inc. All rights
 Copyright (c) 2006, 2007, 2008, Google Inc. All rights reserved.
 Copyright (c) 2012 Google Inc. All rights reserved.
 Copyright (C) 2013 BlackBerry Limited. All rights reserved.
+Copyright (C) 1999 Lars Knoll (knoll@kde.org)
+(C) 2004-2005 Allan Sandfeld Jensen (kde@carewolf.com)
+Copyright (C) 2006, 2007 Nicholas Shanks (webkit@nickshanks.com)
+Copyright (C) 2005, 2006, 2007, 2008, 2009, 2010, 2011, 2012, 2013 Apple Inc.
+    All rights reserved.
+Copyright (C) 2007 Alexey Proskuryakov <ap@webkit.org>
+Copyright (C) 2007, 2008 Eric Seidel <eric@webkit.org>
+Copyright (C) 2008, 2009 Torch Mobile Inc. All rights reserved.
+    (http://www.torchmobile.com/)
+Copyright (c) 2011, Code Aurora Forum. All rights reserved.
+Copyright (C) Research In Motion Limited 2011. All rights reserved.
 Copyright (c) 2022, Google Inc. All rights reserved.
 Copyright (c) 2013, Google Inc. All rights reserved.
 
@@ -16962,6 +16975,7 @@ Files:
   native/page/session_indexed_db.cc
   native/page/session_indexed_db.h
   native/page_host.cc
+  native/style/font_size_functions.cc
   native/style/style_font.cc
   native/style/style_font.h
   native/test/style/style_font_test.cc
@@ -17424,6 +17438,8 @@ Files:
   native/page/resource_timing.h
   native/page_host.cc
   native/style/computed_style_constants.h
+  native/style/system_fonts.cc
+  native/style/system_fonts.h
 
 Copyright (C) 2004, 2008, 2009 Apple Inc. All rights reserved.
 Copyright (C) 2008 Collabora Ltd.
@@ -17513,6 +17529,7 @@ Copyright (C) 2009, 2012 Google Inc. All rights reserved.
 Copyright (C) 2006 Apple Computer, Inc.  All rights reserved.
 Copyright (C) 2009 Apple Inc. All Rights Reserved.
 Copyright (C) 2011 Google, Inc.  All rights reserved.
+Copyright (C) 2012 Google Inc.  All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions
@@ -18019,6 +18036,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
 Files:
+  native/css/style_generator/computed_style_keyword_writer.py
   native/dom/xpath_evaluator.cc
   native/dom/xpath_evaluator.h
   native/dom/xpath_expression.cc
@@ -18048,6 +18066,12 @@ Files:
   native/dom/xslt_extensions.cc
   native/dom/xslt_extensions.h
 
+Copyright (C) 2007 Alexey Proskuryakov <ap@nypop.com>.
+Copyright (C) 2008, 2009, 2010, 2011 Apple Inc. All rights reserved.
+Copyright (C) 2009 Torch Mobile Inc. All rights reserved.
+    (http://www.torchmobile.com/)
+Copyright (C) 2009 Jeff Schiller <codedread@gmail.com>
+Copyright (C) Research In Motion Limited 2010. All rights reserved.
 Copyright 2005 Frerich Raabe <raabe@kde.org>
 Copyright (C) 2006 Apple Computer, Inc.
 Copyright (C) 2005 Frerich Raabe <raabe@kde.org>
@@ -18385,6 +18409,54 @@ version of this file only under the terms of one of those two
 licenses (the MPL or the GPL) and not to allow others to use your
 version of this file under the LGPL, indicate your decision by
 deleting the provisions above and replace them with the notice and
+other provisions required by the MPL or the GPL, as the case may be.
+If you do not delete the provisions above, a recipient may use your
+version of this file under any of the LGPL, the MPL or the GPL.
+
+================================================================================
+Files:
+  native/style/style_resolver_state.cc
+Licence texts:
+  //third_party/blink/renderer/core/LICENSE-LGPL-2.1
+  //net/third_party/mozilla_security_manager/LICENSE
+  //third_party/rust-toolchain/share/doc/rustc/licenses/GPL-2.0-only.txt
+
+Copyright (C) 2006, 2007, 2008, 2009, 2010, 2011, 2012 Apple Inc. All rights
+    reserved.
+Portions are Copyright (C) 1998 Netscape Communications Corporation.
+Other contributors:
+    Robert O'Callahan <roc+@cs.cmu.edu>
+    David Baron <dbaron@dbaron.org>
+    Christian Biesinger <cbiesinger@gmail.com>
+    Randall Jesup <rjesup@wgate.com>
+    Roland Mainz <roland.mainz@informatik.med.uni-giessen.de>
+    Josh Soref <timeless@mac.com>
+    Boris Zbarsky <bzbarsky@mit.edu>
+
+This library is free software; you can redistribute it and/or
+modify it under the terms of the GNU Lesser General Public
+License as published by the Free Software Foundation; either
+version 2.1 of the License, or (at your option) any later version.
+
+This library is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+Lesser General Public License for more details.
+
+You should have received a copy of the GNU Lesser General Public
+License along with this library; if not, write to the Free Software
+Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA
+
+Alternatively, the contents of this file may be used under the terms
+of either the Mozilla Public License Version 1.1, found at
+http://www.mozilla.org/MPL/ (the "MPL") or the GNU General Public
+License Version 2.0, found at http://www.fsf.org/copyleft/gpl.html
+(the "GPL"), in which case the provisions of the MPL or the GPL are
+applicable instead of those above.  If you wish to allow use of your
+version of this file only under the terms of one of those two
+licenses (the MPL or the GPL) and not to allow others to use your
+version of this file under the LGPL, indicate your decision by
+deletingthe provisions above and replace them with the notice and
 other provisions required by the MPL or the GPL, as the case may be.
 If you do not delete the provisions above, a recipient may use your
 version of this file under any of the LGPL, the MPL or the GPL.
@@ -18753,6 +18825,10 @@ Files:
   native/style/css_pseudo_id.h
   native/style/default_style_sheets.cc
   native/style/default_style_sheets.h
+  native/style/font_builder.cc
+  native/style/font_builder.h
+  native/style/font_size_functions.cc
+  native/style/font_size_functions.h
   native/style/font_size_style.cc
   native/style/font_size_style.h
   native/style/length.cc
@@ -18769,8 +18845,13 @@ Files:
   native/style/rule_set.h
   native/style/shadow_list.cc
   native/style/shadow_list.h
+  native/style/style_builder_functions.cc
   native/style/style_font.cc
   native/style/style_font.h
+  native/style/style_resolver_state.cc
+  native/style/style_resolver_state.h
+  native/style/system_colors.cc
+  native/style/system_colors.h
   native/test/style/default_style_sheets_test.cc
 Licence texts:
   //third_party/blink/renderer/core/LICENSE-LGPL-2
@@ -19102,6 +19183,7 @@ Copyright (C) 2005, 2006, 2007, 2008, 2009, 2010, 2011, 2012 Apple Inc. All
     rights reserved.
 Copyright (C) 2012 Google Inc. All rights reserved.
     This file is part of the theme implementation for form controls in WebCore.
+Copyright (C) 2015 Collabora Ltd. All rights reserved.
 (C) 2001 Dirk Mueller ( mueller@kde.org )
 Copyright (C) 2006 Andrew Wellington (proton@wiretapped.net)
 Copyright (C) 2011 Rik Cabanier (cabanier@adobe.com)
@@ -19110,6 +19192,13 @@ Copyright (c) 2012, Google Inc. All rights reserved.
 Copyright (C) 2011 Nokia Inc.  All rights reserved.
 Copyright (C) 2003, 2005, 2006, 2007, 2008, 2009 Apple Inc. All rights
     reserved.
+Copyright (C) Research In Motion Limited 2010-2011. All rights reserved.
+    This file is part of the theme implementation for form controls in WebCore.
+Copyright (C) 2007 Apple Inc.
+Copyright (C) 2007 Alp Toker <alp@atoker.com>
+Copyright (C) 2008 Collabora Ltd.
+Copyright (C) 2008, 2009 Google Inc.
+Copyright (C) 2009 Kenneth Rohde Christiansen
 
 This library is free software; you can redistribute it and/or
 modify it under the terms of the GNU Library General Public
@@ -19213,6 +19302,36 @@ USA.
 
 This code is based on the java implementation in HTTPClient
 package by Ronald Tschalaer Copyright (C) 1996-1999.
+
+================================================================================
+Files:
+  native/style/color_resolution.cc
+  native/style/color_resolution.h
+  native/style/style_builder_converter.cc
+  native/style/style_builder_converter.h
+
+Copyright (C) 2013 Google Inc. All rights reserved.
+* Redistributions of source code must retain the above copyright
+    notice, this list of conditions and the following disclaimer.
+    * Redistributions in binary form must reproduce the above
+    copyright notice, this list of conditions and the following disclaimer
+    in the documentation and/or other materials provided with the
+    distribution.
+    * Neither the name of Google Inc. nor the names of its
+    contributors may be used to endorse or promote products derived from
+    this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
 Files:
@@ -22302,6 +22421,10 @@ Files of mitto:
   native/style/css_pseudo_id.h
   native/style/default_style_sheets.cc
   native/style/default_style_sheets.h
+  native/style/font_builder.cc
+  native/style/font_builder.h
+  native/style/font_size_functions.cc
+  native/style/font_size_functions.h
   native/style/font_size_style.cc
   native/style/font_size_style.h
   native/style/length.cc
@@ -22318,8 +22441,13 @@ Files of mitto:
   native/style/rule_set.h
   native/style/shadow_list.cc
   native/style/shadow_list.h
+  native/style/style_builder_functions.cc
   native/style/style_font.cc
   native/style/style_font.h
+  native/style/style_resolver_state.cc
+  native/style/style_resolver_state.h
+  native/style/system_colors.cc
+  native/style/system_colors.h
   native/test/style/default_style_sheets_test.cc
 Files of Chromium:
   //net/base/registry_controlled_domains/registry_controlled_domain.cc

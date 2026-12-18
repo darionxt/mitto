@@ -364,7 +364,7 @@ The locale stays the Persona's. [`accept_language=`](api.md#accept_language) cha
 
 #### Contrast themes and colour filters
 
-Windows 11 has four contrast themes, and Windows 10 four others, in theme files of the same names. Each turns on forced colours. Each of Windows 11's has a contrast of at least 7:1 between its Window and WindowText colours, so it gives `prefers-contrast: more`, and Windows 10's are taken to give the same. Read on Windows 11 26H2 on 2026-11-12, from `C:\Windows\Resources\Ease of Access Themes`:
+Windows 11 has four contrast themes, and Windows 10 four others, in theme files of the same names. Each turns on forced colours. Each has a contrast of at least 7:1 between its Window and WindowText colours, so it gives `prefers-contrast: more`. Read from `C:\Windows\Resources\Ease of Access Themes`, on Windows 11 26H2 on 2026-11-12 and on Windows 10 22H2 on 2026-12-17:
 
 | A Machine's `contrast_theme` | Windows | In Settings | File | Window, WindowText | Colour scheme |
 | --- | --- | --- | --- | --- | --- |
@@ -372,10 +372,25 @@ Windows 11 has four contrast themes, and Windows 10 four others, in theme files 
 | `desert` | 11 | Desert | `hcwhite.theme` | 255 250 239, 61 61 61 | `light` |
 | `dusk` | 11 | Dusk | `hc1.theme` | 45 50 54, 255 255 255 | `dark` |
 | `night-sky` | 11 | Night sky | `hc2.theme` | 0 0 0, 255 255 255 | `dark` |
-| `high-contrast-1` | 10 | High Contrast #1 | `hc1.theme` | Not read | `dark`. Not confirmed |
-| `high-contrast-2` | 10 | High Contrast #2 | `hc2.theme` | Not read | `dark`. Not confirmed |
-| `high-contrast-black` | 10 | High Contrast Black | `hcblack.theme` | Not read | `dark`. Not confirmed |
-| `high-contrast-white` | 10 | High Contrast White | `hcwhite.theme` | Not read | `light`. Not confirmed |
+| `high-contrast-1` | 10 | High Contrast #1 | `hc1.theme` | 0 0 0, 255 255 0 | `dark` |
+| `high-contrast-2` | 10 | High Contrast #2 | `hc2.theme` | 0 0 0, 0 255 0 | `dark` |
+| `high-contrast-black` | 10 | High Contrast Black | `hcblack.theme` | 0 0 0, 255 255 255 | `dark` |
+| `high-contrast-white` | 10 | High Contrast White | `hcwhite.theme` | 255 255 255, 0 0 0 | `light` |
+
+With a theme on, Chrome takes the [system colours](runtime.md#the-cascade) of CSS from eight of its colours. From the same files, both read on 2026-12-17:
+
+| `contrast_theme` | ButtonFace | ButtonText | GrayText | Hilight | HilightText | HotTrackingColor |
+| --- | --- | --- | --- | --- | --- | --- |
+| `aquatic` | 32 32 32 | 255 255 255 | 166 166 166 | 142 227 240 | 38 59 80 | 117 233 252 |
+| `desert` | 255 250 239 | 32 32 32 | 103 103 103 | 144 57 9 | 255 245 227 | 28 94 117 |
+| `dusk` | 45 50 54 | 182 246 240 | 166 166 166 | 161 191 222 | 33 45 59 | 112 235 222 |
+| `night-sky` | 0 0 0 | 255 238 50 | 166 166 166 | 214 180 253 | 43 43 43 | 128 128 255 |
+| `high-contrast-1` | 0 0 0 | 255 255 255 | 0 255 0 | 0 128 0 | 255 255 255 | 128 128 255 |
+| `high-contrast-2` | 0 0 0 | 255 255 255 | 192 192 192 | 0 0 255 | 255 255 255 | 128 128 255 |
+| `high-contrast-black` | 0 0 0 | 255 255 255 | 63 242 63 | 26 235 255 | 0 0 0 | 255 255 0 |
+| `high-contrast-white` | 255 255 255 | 0 0 0 | 96 0 0 | 55 0 110 | 255 255 255 | 0 0 159 |
+
+With none, `GetSysColor()` gives the same eight as 240 240 240, 0 0 0, 109 109 109, 0 120 212, 255 255 255 and 0 102 204, with a Window of 255 255 255 and a WindowText of 0 0 0. Windows 10's Hilight is 0 120 215, and its other seven are the same.
 
 Windows 11 still calls the files by Windows 10's names, so each name in Settings goes with the file of its colours. The colour scheme is the one that Chrome 157 takes from the theme. Chrome 155 and 156 keep the colour scheme of the app mode under a contrast theme, so a Machine holds only the scheme that the theme gives, which an app mode of that scheme gives them too, and each of the three Chrome Releases can send it.
 

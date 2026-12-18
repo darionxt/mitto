@@ -7,12 +7,14 @@ from pathlib import Path
 from typing import Protocol
 
 from style_generator import (
+    computed_style_keyword_writer,
     computed_style_writer,
     keyword_writer,
     listing,
     parse_writer,
     property_writer,
     shorthand_writer,
+    style_builder_writer,
 )
 from style_generator.errors import UnhandledError
 from style_generator.model import DataFiles, StyleModel, read_model
@@ -36,6 +38,8 @@ WRITERS: tuple[Writer, ...] = (
     shorthand_writer,
     parse_writer,
     computed_style_writer,
+    computed_style_keyword_writer,
+    style_builder_writer,
 )
 
 
