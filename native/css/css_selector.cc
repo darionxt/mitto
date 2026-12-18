@@ -46,8 +46,13 @@
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
+// Copyright 2014 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // Upstream: third_party/blink/renderer/core/css/css_selector.cc
 // Upstream: third_party/blink/renderer/core/css/css_selector_list.cc
+// Upstream: third_party/blink/renderer/core/css/parser/css_selector_parser.cc
 
 #include "mitto/css/css_selector.h"
 
@@ -362,6 +367,122 @@ CssNestingType CssSimpleSelector::NestingType() const {
   }
 }
 
+bool CssSimpleSelector::ContainsHostPseudoClass() const {
+  return IsHostPseudoClass() ||
+         (selector_list &&
+          std::ranges::any_of(
+              selector_list->complexes, [](const CssComplexSelector& complex) {
+                return std::ranges::any_of(
+                    complex.compounds.back().simples,
+                    &CssSimpleSelector::ContainsHostPseudoClass);
+              }));
+}
+
+bool CssSimpleSelector::IsDeeplyHostPseudoClass() const {
+  if ((pseudo_type == Pseudo::kIs || pseudo_type == Pseudo::kWhere ||
+       pseudo_type == Pseudo::kParent) &&
+      selector_list && selector_list->complexes.size() == 1) {
+    return selector_list->complexes.front()
+        .Subject()
+        .front()
+        .IsDeeplyHostPseudoClass();
+  }
+  return IsHostPseudoClass();
+}
+
+CssImplicitCombinator CssSimpleSelector::ImplicitCombinator() const {
+  switch (pseudo_type) {
+    case Pseudo::kSlotted:
+      return CssImplicitCombinator::kShadowSlot;
+    case Pseudo::kWebKitCustomElement:
+    case Pseudo::kBlinkInternalElement:
+    case Pseudo::kCue:
+    case Pseudo::kDetailsContent:
+    case Pseudo::kPlaceholder:
+    case Pseudo::kFileSelectorButton:
+    case Pseudo::kPicker:
+    case Pseudo::kPermissionIcon:
+    case Pseudo::kSelectListbox:
+      return CssImplicitCombinator::kUaShadow;
+    case Pseudo::kPart:
+      return CssImplicitCombinator::kShadowPart;
+    default:
+      return CssImplicitCombinator::kNone;
+  }
+}
+
+// CSSSelector::SpecificityForOneSelector().
+uint32_t CssSimpleSelector::Specificity() const {
+  switch (match) {
+    case Match::kId:
+      return kCssIdSpecificity;
+    case Match::kPseudoClass:
+      switch (pseudo_type) {
+        case Pseudo::kWhere:
+        case Pseudo::kRelativeAnchor:
+          return 0;
+        case Pseudo::kHost:
+        case Pseudo::kHostContext:
+        case Pseudo::kNthChild:
+        case Pseudo::kNthLastChild:
+          return kCssClassLikeSpecificity +
+                 (selector_list ? selector_list->MaximumSpecificity() : 0);
+        case Pseudo::kNot:
+        case Pseudo::kIs:
+        case Pseudo::kHas:
+          return selector_list->MaximumSpecificity();
+        case Pseudo::kParent: {
+          uint32_t specificity = 0;
+          if (selector_list) {
+            // Those that end in a pseudo-element do not count, as they can be
+            // in no parentheses:
+            // https://github.com/w3c/csswg-drafts/issues/9600
+            for (const CssComplexSelector& complex : selector_list->complexes) {
+              if (!complex.compounds.back().HasPseudoElement()) {
+                specificity = std::max(specificity, complex.Specificity());
+              }
+            }
+          }
+          return specificity;
+        }
+        case Pseudo::kScope:
+          // https://drafts.csswg.org/css-cascade-6/#scope-effects
+          return is_implicit ? 0 : kCssClassLikeSpecificity;
+        default:
+          return kCssClassLikeSpecificity;
+      }
+    case Match::kPseudoElement:
+      switch (pseudo_type) {
+        case Pseudo::kSlotted:
+          return kCssTagSpecificity + selector_list->MaximumSpecificity();
+        case Pseudo::kViewTransitionGroup:
+        case Pseudo::kViewTransitionGroupChildren:
+        case Pseudo::kViewTransitionImagePair:
+        case Pseudo::kViewTransitionOld:
+        case Pseudo::kViewTransitionNew:
+        case Pseudo::kHighlight:
+          // "*" alone counts for nothing.
+          return arguments.size() == 1 && arguments.front().empty()
+                     ? 0
+                     : kCssTagSpecificity;
+        default:
+          return kCssTagSpecificity;
+      }
+    case Match::kTag:
+      return name.empty() ? 0 : kCssTagSpecificity;
+    case Match::kClass:
+    case Match::kAttributeSet:
+    case Match::kAttributeExact:
+    case Match::kAttributeList:
+    case Match::kAttributeHyphen:
+    case Match::kAttributeBegin:
+    case Match::kAttributeEnd:
+    case Match::kAttributeContain:
+      return kCssClassLikeSpecificity;
+  }
+  NOTREACHED();
+}
+
 CssCompoundSelector::CssCompoundSelector() = default;
 CssCompoundSelector::CssCompoundSelector(const CssCompoundSelector&) = default;
 CssCompoundSelector& CssCompoundSelector::operator=(
@@ -370,6 +491,23 @@ CssCompoundSelector::CssCompoundSelector(CssCompoundSelector&&) = default;
 CssCompoundSelector& CssCompoundSelector::operator=(CssCompoundSelector&&) =
     default;
 CssCompoundSelector::~CssCompoundSelector() = default;
+
+bool CssCompoundSelector::HasPseudoElement() const {
+  return std::ranges::any_of(simples, [](const CssSimpleSelector& simple) {
+    return simple.match == Match::kPseudoElement;
+  });
+}
+
+size_t CssCompoundSelector::StartOfElement(size_t end) const {
+  size_t start = end;
+  while (start > 0) {
+    --start;
+    if (simples[start].ImplicitCombinator() != CssImplicitCombinator::kNone) {
+      break;
+    }
+  }
+  return start;
+}
 
 CssComplexSelector::CssComplexSelector() = default;
 CssComplexSelector::CssComplexSelector(CssSimpleSelector simple) {
@@ -384,13 +522,7 @@ CssComplexSelector& CssComplexSelector::operator=(CssComplexSelector&&) =
 CssComplexSelector::~CssComplexSelector() = default;
 
 bool CssComplexSelector::HasPseudoElement() const {
-  return std::ranges::any_of(
-      compounds, [](const CssCompoundSelector& compound) {
-        return std::ranges::any_of(
-            compound.simples, [](const CssSimpleSelector& simple) {
-              return simple.match == CssSimpleSelector::Match::kPseudoElement;
-            });
-      });
+  return std::ranges::any_of(compounds, &CssCompoundSelector::HasPseudoElement);
 }
 
 CssNestingType CssComplexSelector::NestingType() const {
@@ -404,6 +536,28 @@ CssNestingType CssComplexSelector::NestingType() const {
     }
   }
   return result;
+}
+
+base::span<const CssSimpleSelector> CssComplexSelector::Subject() const {
+  const CssCompoundSelector& last = compounds.back();
+  return base::span(last.simples)
+      .subspan(last.StartOfElement(last.simples.size()));
+}
+
+uint32_t CssComplexSelector::Specificity() const {
+  constexpr uint32_t kMasks[] = {0xff0000, 0x00ff00, 0x0000ff};
+  uint32_t total = 0;
+  for (const CssCompoundSelector& compound : compounds) {
+    for (const CssSimpleSelector& simple : compound.simples) {
+      const uint32_t specificity = simple.Specificity();
+      uint32_t sum = 0;
+      for (const uint32_t mask : kMasks) {
+        sum |= std::min((total & mask) + (specificity & mask), mask);
+      }
+      total = sum;
+    }
+  }
+  return total;
 }
 
 std::u16string CssComplexSelector::SelectorText() const {
@@ -446,6 +600,14 @@ std::u16string CssSelectorList::SelectorsText() const {
     text += complex.SelectorText();
   }
   return text;
+}
+
+uint32_t CssSelectorList::MaximumSpecificity() const {
+  uint32_t specificity = 0;
+  for (const CssComplexSelector& complex : complexes) {
+    specificity = std::max(specificity, complex.Specificity());
+  }
+  return specificity;
 }
 
 CssNestingType CssSelectorList::NestingType() const {

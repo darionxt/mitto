@@ -48,6 +48,8 @@ class RuntimeFeatureSet {
   // Whether `feature` is on: off if a feature it depends on is off, on if a
   // feature that implies it is on, and otherwise as the set has it.
   bool IsEnabled(RuntimeFeature feature) const;
+  // The same by a feature's name, and false for a name that is none.
+  bool IsEnabled(std::string_view name) const;
 
  private:
   RuntimeFeatureSet();

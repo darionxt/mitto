@@ -15965,6 +15965,38 @@ THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
 Files:
+  //third_party/blink/renderer/core/css/mathml.css
+    Page program on: Linux x86_64, macOS arm64, Windows x64
+    The default style sheet used to render MathML.
+    Copyright (C) 2014 Google Inc. All rights reserved.
+  //third_party/blink/renderer/core/css/svg.css
+    Page program on: Linux x86_64, macOS arm64, Windows x64
+    The default style sheet used to render SVG.
+    Copyright (C) 2005, 2006 Apple Computer, Inc.  All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+1. Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+2. Redistributions in binary form must reproduce the above copyright
+   notice, this list of conditions and the following disclaimer in the
+   documentation and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY APPLE COMPUTER, INC. ``AS IS'' AND ANY
+EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL APPLE COMPUTER, INC. OR
+CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY
+OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+================================================================================
+Files:
   //net/base/registry_controlled_domains/registry_controlled_domain.cc
     Library on: Linux x86_64, macOS arm64, Windows x64
     Page program on: Linux x86_64, macOS arm64, Windows x64
@@ -16158,6 +16190,36 @@ the provisions above, a recipient may use your version of this file under
 the terms of any one of the MPL, the GPL or the LGPL.
 
 ***** END LICENSE BLOCK *****
+
+================================================================================
+Files:
+  //third_party/blink/renderer/core/html/resources/html.css
+    Page program on: Linux x86_64, macOS arm64, Windows x64
+    The default style sheet used to render HTML.
+    Copyright (C) 2000 Lars Knoll (knoll@kde.org)
+    Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc. All rights reserved.
+  //third_party/blink/renderer/core/html/resources/quirks.css
+    Page program on: Linux x86_64, macOS arm64, Windows x64
+    Additonal style sheet used to render HTML pages in quirks mode.
+    Copyright (C) 2000-2003 Lars Knoll (knoll@kde.org)
+    Copyright (C) 2004, 2006, 2007 Apple Inc. All rights reserved.
+Licence texts:
+  //third_party/blink/renderer/core/LICENSE-LGPL-2
+
+This library is free software; you can redistribute it and/or
+modify it under the terms of the GNU Library General Public
+License as published by the Free Software Foundation; either
+version 2 of the License, or (at your option) any later version.
+
+This library is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+Library General Public License for more details.
+
+You should have received a copy of the GNU Library General Public License
+along with this library; see the file COPYING.LIB.  If not, write to
+the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+Boston, MA 02110-1301, USA.
 
 ================================================================================
 Files:
@@ -17129,8 +17191,10 @@ Files:
   native/dom/event_handlers.cc
   native/style/length_types.cc
   native/style/length_types.h
+  native/test/style/rule_set_test.cc
 
 Copyright (c) 2013, Opera Software ASA. All rights reserved.
+Copyright (c) 2014, Google Inc. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions
@@ -18460,6 +18524,8 @@ Files:
   native/dom/dom_parser.cc
   native/dom/dom_parser.h
   native/dom/element.h
+  native/dom/element_rule_collector.cc
+  native/dom/element_rule_collector.h
   native/dom/email_input_type.cc
   native/dom/email_input_type.h
   native/dom/event.cc
@@ -18738,6 +18804,10 @@ Files:
   native/style/computed_style_getters.h
   native/style/css_length_conversion.cc
   native/style/css_length_conversion.h
+  native/style/css_pseudo_id.cc
+  native/style/css_pseudo_id.h
+  native/style/default_style_sheets.cc
+  native/style/default_style_sheets.h
   native/style/font_size_style.cc
   native/style/font_size_style.h
   native/style/length.cc
@@ -18746,12 +18816,17 @@ Files:
   native/style/length_functions.h
   native/style/length_types.cc
   native/style/length_types.h
+  native/style/match_result.cc
+  native/style/match_result.h
   native/style/quotes_data.cc
   native/style/quotes_data.h
+  native/style/rule_set.cc
+  native/style/rule_set.h
   native/style/shadow_list.cc
   native/style/shadow_list.h
   native/style/style_font.cc
   native/style/style_font.h
+  native/test/style/default_style_sheets_test.cc
 Licence texts:
   //third_party/blink/renderer/core/LICENSE-LGPL-2
 
@@ -18864,6 +18939,17 @@ Copyright (C) 2008 Torch Mobile Inc. All rights reserved.
 Copyright (C) 2003-2011, 2013, 2014 Apple Inc. All rights reserved.
 (C) 2007 David Smith (catfish.man@gmail.com)
 (C) 2007 Eric Seidel (eric@webkit.org)
+(C) 2004-2005 Allan Sandfeld Jensen (kde@carewolf.com)
+Copyright (C) 2006, 2007 Nicholas Shanks (webkit@nickshanks.com)
+Copyright (C) 2005, 2006, 2007, 2008, 2009, 2010, 2011, 2012, 2013 Apple Inc.
+    All rights reserved.
+Copyright (C) 2007, 2008 Eric Seidel <eric@webkit.org>
+Copyright (c) 2011, Code Aurora Forum. All rights reserved.
+Copyright (C) Research In Motion Limited 2011. All rights reserved.
+Copyright (C) 2012 Google Inc. All rights reserved.
+Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc.
+    All rights reserved.
+Copyright (C) 2013 Google Inc. All rights reserved.
 Copyright (C) 2003, 2005, 2006, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008 Apple Inc. All rights
     reserved.
@@ -18971,7 +19057,6 @@ Copyright (C) 2004, 2005, 2007 Nikolas Zimmermann <zimmermann@kde.org>
 Copyright (C) 2004, 2005, 2007, 2008, 2009 Rob Buis <buis@kde.org>
 Copyright (C) 2007 Eric Seidel <eric@webkit.org>
 Copyright (C) 2009 Google, Inc.
-Copyright (C) Research In Motion Limited 2011. All rights reserved.
 Copyright (C) 2004, 2005, 2006, 2007, 2009, 2010 Apple Inc. All rights
     reserved.
 Copyright (C) 2004, 2009 Apple Inc. All rights reserved.
@@ -19006,13 +19091,6 @@ Copyright (C) 2006, 2008, 2009 Apple Inc. All rights reserved.
 Copyright (C) 2005, 2006, 2009 Apple Inc. All rights reserved.
 (C) 2000 Gunnstein Lye (gunnstein@netcom.no)
 (C) 2000 Frederik Holljen (frederik.holljen@hig.no)
-Copyright (C) 2013 Google Inc. All rights reserved.
-(C) 2004-2005 Allan Sandfeld Jensen (kde@carewolf.com)
-Copyright (C) 2006, 2007 Nicholas Shanks (webkit@nickshanks.com)
-Copyright (C) 2005, 2006, 2007, 2008, 2009, 2010, 2011, 2012, 2013 Apple Inc.
-    All rights reserved.
-Copyright (C) 2007, 2008 Eric Seidel <eric@webkit.org>
-Copyright (c) 2011, Code Aurora Forum. All rights reserved.
 Copyright (C) 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2004, 2006, 2008, 2012 Apple Inc. All rights reserved.
 Copyright (C) 2002, 2003 The Karbon Developers
@@ -19062,8 +19140,6 @@ Copyright (C) 2007-2009 Torch Mobile, Inc.
 This file is part of the internal font implementation.
 Copyright (C) 2006, 2008, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2007-2008 Torch Mobile, Inc.
-Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc.
-    All rights reserved.
 Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2010 Apple Inc.
     All rights reserved.
 (C) 2005 Allan Sandfeld Jensen (kde@carewolf.com)
@@ -19077,7 +19153,6 @@ Copyright (C) 2003, 2006, 2007, 2009 Apple Inc. All rights reserved.
 (C) 2004 Allan Sandfeld Jensen (kde@carewolf.com)
 Copyright (C) 2004, 2005, 2006, 2007, 2008, 2011 Apple Inc.
     All rights reserved.
-Copyright (C) 2012 Google Inc. All rights reserved.
 Copyright (C) 2004, 2005, 2006, 2008, 2009, 2011 Apple Inc. All rights
     reserved.
 Copyright (C) 2004, 2006, 2009 Apple Inc. All rights reserved.
@@ -19102,6 +19177,10 @@ Copyright (C) 2003, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc. All
     rights reserved.
 Copyright (C) 2003, 2005, 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights
     reserved.
+Copyright (C) 2005, 2006, 2007, 2008, 2009, 2010, 2011, 2012 Apple Inc. All
+    rights reserved.
+Copyright (C) 2012 Google Inc. All rights reserved.
+    This file is part of the theme implementation for form controls in WebCore.
 (C) 2001 Dirk Mueller ( mueller@kde.org )
 Copyright (C) 2011 Rik Cabanier (cabanier@adobe.com)
 Copyright (C) 2012 Motorola Mobility, Inc. All rights reserved.
@@ -22024,6 +22103,8 @@ Files of mitto:
   native/dom/dom_token_list.cc
   native/dom/dom_token_list.h
   native/dom/element.h
+  native/dom/element_rule_collector.cc
+  native/dom/element_rule_collector.h
   native/dom/email_input_type.cc
   native/dom/email_input_type.h
   native/dom/event.cc
@@ -22318,6 +22399,10 @@ Files of mitto:
   native/style/computed_style_getters.h
   native/style/css_length_conversion.cc
   native/style/css_length_conversion.h
+  native/style/css_pseudo_id.cc
+  native/style/css_pseudo_id.h
+  native/style/default_style_sheets.cc
+  native/style/default_style_sheets.h
   native/style/font_size_style.cc
   native/style/font_size_style.h
   native/style/length.cc
@@ -22326,12 +22411,17 @@ Files of mitto:
   native/style/length_functions.h
   native/style/length_types.cc
   native/style/length_types.h
+  native/style/match_result.cc
+  native/style/match_result.h
   native/style/quotes_data.cc
   native/style/quotes_data.h
+  native/style/rule_set.cc
+  native/style/rule_set.h
   native/style/shadow_list.cc
   native/style/shadow_list.h
   native/style/style_font.cc
   native/style/style_font.h
+  native/test/style/default_style_sheets_test.cc
 Files of Chromium:
   //net/base/registry_controlled_domains/registry_controlled_domain.cc
   //net/base/registry_controlled_domains/registry_controlled_domain.h
@@ -22340,6 +22430,8 @@ Files of Chromium:
   //net/cookies/parsed_cookie.cc
   //net/http/http_chunked_decoder.cc
   //net/http/http_chunked_decoder.h
+  //third_party/blink/renderer/core/html/resources/html.css
+  //third_party/blink/renderer/core/html/resources/quirks.css
 
 For a version X.Y.Z of mitto, the complete source of its library and of its Page
 program is in two parts:

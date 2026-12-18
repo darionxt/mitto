@@ -108,51 +108,19 @@ action_with_pydeps("style_tables") {
   }
 }
 
-# The user agent style sheets of Windows Chrome, and the icons that Chrome's
-# build inlines into two of them, as Blink's resources name them in
-# blink_resources.grd. A Page parses them with its runtime-enabled features.
+# The user agent style sheets that //mitto/style does not embed, with the list
+# of them all, here so that the source export has them.
 copy("ua_style_sheets") {
   sources = [
     "$_blink/core/css/fullscreen.css",
-    "$_blink/core/css/json-document.css",
-    "$_blink/core/css/marker.css",
-    "$_blink/core/css/mathml.css",
     "$_blink/core/css/overscroll.css",
-    "$_blink/core/css/scroll_button.css",
-    "$_blink/core/css/scroll_marker.css",
-    "$_blink/core/css/svg.css",
-    "$_blink/core/css/transition.css",
     "$_blink/core/css/view-source.css",
-    "$_blink/core/html/resources/capability_element.css",
     "$_blink/core/html/resources/forced_colors.css",
-    "$_blink/core/html/resources/html.css",
-    "$_blink/core/html/resources/input_multiple_fields.css",
-    "$_blink/core/html/resources/quirks.css",
     "$_blink/core/skeleton/skeleton.css",
     "$_blink/core/xml/DocumentXMLTreeViewer.css",
     "//third_party/blink/public/blink_resources.grd",
   ]
   outputs = [ "$target_gen_dir/ua/{{source_file_part}}" ]
-  deps = [ ":ua_style_sheet_images" ]
-}
-
-copy("ua_style_sheet_images") {
-  _images = "$_blink/core/html/resources/images"
-  sources = [
-    "$_images/calendar_icon.svg",
-    "$_images/calendar_icon_white.svg",
-    "$_images/password_reveal_off.svg",
-    "$_images/password_reveal_on.svg",
-    "$_images/permission_icon_camera.svg",
-    "$_images/permission_icon_install.svg",
-    "$_images/permission_icon_install_launch.svg",
-    "$_images/permission_icon_location.svg",
-    "$_images/permission_icon_location_precise.svg",
-    "$_images/permission_icon_microphone.svg",
-    "$_images/time_icon.svg",
-    "$_images/time_icon_white.svg",
-  ]
-  outputs = [ "$target_gen_dir/ua/images/{{source_file_part}}" ]
 }
 
 source_set("parser") {
@@ -387,6 +355,7 @@ executable("css_parser_test") {
     "//mitto/test/css/css_property_parser_test.cc",
     "//mitto/test/css/css_property_value_set_test.cc",
     "//mitto/test/css/css_selector_parser_test.cc",
+    "//mitto/test/css/css_selector_test.cc",
     "//mitto/test/css/css_supports_parser_test.cc",
     "//mitto/test/css/css_syntax_string_parser_test.cc",
     "//mitto/test/css/css_test_helpers.cc",
