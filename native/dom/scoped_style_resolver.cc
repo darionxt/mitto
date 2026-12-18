@@ -58,6 +58,7 @@
 #include "base/memory/raw_ptr.h"
 #include "mitto/css/media_query_evaluator.h"
 #include "mitto/dom/css_style_sheet.h"
+#include "mitto/dom/element.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/style_sheet_contents.h"
 #include "mitto/dom/style_sheet_list.h"
@@ -73,6 +74,9 @@ ScopedStyleResolver::~ScopedStyleResolver() = default;
 void ScopedStyleResolver::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(tree_root_);
   visitor->Trace(sheets_);
+  for (const auto& root : implicit_scope_roots_) {
+    visitor->Trace(root);
+  }
 }
 
 MatchRequest ScopedStyleResolver::Request(const MediaQueryEvaluator& evaluator,
@@ -83,18 +87,44 @@ MatchRequest ScopedStyleResolver::Request(const MediaQueryEvaluator& evaluator,
     // It points into the rule sets.
     layers_.reset();
     rule_sets_.clear();
+    implicit_scope_roots_.clear();
     std::vector<const RuleSet*> rule_sets;
     for (const CSSStyleSheet* const sheet : sheets_->ActiveStyleSheets()) {
       if (evaluator.Eval(sheet->MediaQueries())) {
         rule_sets_.push_back(sheet->Contents().EnsureRuleSet(evaluator));
         rule_sets.push_back(rule_sets_.back().get());
+        // The parent of the element that has the sheet, and the host for a
+        // sheet that the tree has adopted.
+        const Node* const owner = sheet->OwnerNode();
+        implicit_scope_roots_.push_back(owner
+                                            ? owner->ParentOrShadowHostElement()
+                                            : tree_root_->OwnerShadowHost());
       }
     }
     layers_.emplace(rule_sets);
+    functions_.clear();
+    for (const RuleSet* const rule_set : rule_sets) {
+      // AddNameDefiningRules(): the last in the highest layer counts.
+      for (const auto& function : rule_set->FunctionRules()) {
+        const auto [found, is_new] =
+            functions_.try_emplace(function.rule->Name(), function);
+        if (!is_new && layers_->LayerOrder(found->second.layer) <=
+                           layers_->LayerOrder(function.layer)) {
+          found->second = function;
+        }
+      }
+    }
   }
   return {.rule_sets = rule_sets_,
+          .implicit_scope_roots = implicit_scope_roots_,
           .tree_root = tree_root_.Get(),
           .layers = &*layers_};
+}
+
+const StyleRuleFunction* ScopedStyleResolver::FindFunction(
+    std::u16string_view name) const {
+  const auto found = functions_.find(name);
+  return found == functions_.end() ? nullptr : found->second.rule.get();
 }
 
 }  // namespace mitto

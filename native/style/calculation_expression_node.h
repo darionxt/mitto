@@ -85,6 +85,7 @@ enum class ColorChannelKeyword {
 
 // Of r, alpha and the like, the names that a color function with from takes.
 ColorChannelKeyword ConvertColorChannelKeyword(CssValueId keyword);
+CssValueId CssValueIdOf(ColorChannelKeyword keyword);
 
 // A missing channel has no value.
 using ColorChannelKeywordMap =

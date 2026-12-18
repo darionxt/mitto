@@ -113,8 +113,9 @@ class MatchResult {
   // Which pseudo-elements of the element rules give a style to.
   PseudoIdFlags PseudoElementStyles() const { return pseudo_element_styles_; }
   // The tree of a `tree_order`, as tree-scoped names are looked up in it.
-  const Node& TreeRootFromTreeOrder(uint16_t tree_order) const {
-    return *tree_roots_[tree_order];
+  // Null where no tree has the rules, as in a test.
+  const Node* TreeRootFromTreeOrder(uint16_t tree_order) const {
+    return tree_order < tree_roots_.size() ? tree_roots_[tree_order] : nullptr;
   }
 
  private:
