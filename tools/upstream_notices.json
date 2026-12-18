@@ -2168,7 +2168,8 @@
 "url_utils_read_only.h":[["b1430f90","Copyright (C) 2011 Google Inc. All rights reserved.","Copyright (C) 2012 Motorola Mobility Inc."]]
 },
 "third_party/blink/renderer/core/view_transition":{
-"page_reveal_event.h":[["0a940c1a","Copyright 2023 The Chromium Authors"]]
+"page_reveal_event.h":[["0a940c1a","Copyright 2023 The Chromium Authors"]],
+"view_transition_utils.cc":[["0a940c1a","Copyright 2022 The Chromium Authors"]]
 },
 "third_party/blink/renderer/core/workers":{
 "abstract_worker.cc":[["62026297","Copyright (C) 2010 Google Inc. All rights reserved."]],

@@ -318,6 +318,21 @@ TEST(PseudoElementStyleTest, Values) {
        "color: rgb(0, 0, 0); display: inline; user-select: auto"},
       {u"<p id=e>", kPseudoIdScrollButton, u"inline-start",
        "color: rgb(0, 0, 0); display: inline; user-select: auto"},
+      // Left and up are a start or an end in the writing mode of the element.
+      {u"<style>#e::scroll-button(left) { color: lime }</style><p id=e "
+       u"dir=rtl>",
+       kPseudoIdScrollButtonInlineEnd, u"", "color: rgb(0, 255, 0)"},
+      {u"<style>#e::scroll-button(left) { color: lime }</style><p id=e "
+       u"dir=rtl>",
+       kPseudoIdScrollButtonInlineStart, u"", "color: rgb(0, 0, 0)"},
+      {u"<style>#e::scroll-button(up) { color: lime } "
+       u"#e::scroll-button(left) { color: blue }</style><p id=e "
+       u"style=\"writing-mode: vertical-rl\">",
+       kPseudoIdScrollButtonInlineStart, u"", "color: rgb(0, 255, 0)"},
+      {u"<style>#e::scroll-button(up) { color: lime } "
+       u"#e::scroll-button(left) { color: blue }</style><p id=e "
+       u"style=\"writing-mode: vertical-rl\">",
+       kPseudoIdScrollButtonBlockEnd, u"", "color: rgb(0, 0, 255)"},
       {u"<p id=e>", kPseudoIdColumn, u"",
        "color: rgb(0, 0, 0); display: inline"},
       {u"<html id=e>", kPseudoIdViewTransition, u"",
@@ -518,6 +533,22 @@ TEST(PseudoElementStyleTest, PartsOfControlsInOtherTrees) {
   };
   EXPECT_EQ(values_of(document.ById(u"host", u"part")), "top: auto; left: 1px");
   EXPECT_EQ(values_of(document.ById(u"slotted")), "top: 3px; left: auto");
+}
+
+// :host::part() in the host's own tree reaches the part, but not the parts of
+// its control, as in Chrome.
+TEST(PseudoElementStyleTest, PartsOfControlsInTheirOwnTree) {
+  const StyledDocument document(PageOf(
+      u"<div id=host><template shadowrootmode=open><style>"
+      u":host::part(a) { top: 1px } :host::part(a)::placeholder { left: 2px }"
+      u"</style><input id=part part=a placeholder=a></template></div>"));
+  Element& part = document.ById(u"host", u"part");
+  EXPECT_EQ(ValuesOf(*document.Engine().EnsureComputedStyle(part), "top: "),
+            "top: 1px");
+  EXPECT_EQ(ValuesOf(*document.Engine().EnsurePseudoElementStyle(
+                         part, kPseudoIdPlaceholder, {}),
+                     "left: "),
+            "left: auto");
 }
 
 // Each control has random() values of its own, though one element stands for
