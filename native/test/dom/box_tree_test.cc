@@ -795,7 +795,8 @@ TEST(BoxTreeTest, PositionedBoxAmongLines) {
   const BoxedDocument document(
       u"<!DOCTYPE html><body style='margin: 0'><div id=p>"
       u"<div id=a style='position: absolute; width: 20px; height: 10%'>"
-      u"<div id=c style='width: 50%; padding-left: 10%'></div></div></div>");
+      u"<div id=c style='width: 50%; padding-left: 10%'></div>"
+      u"<div id=r style='position: relative; left: 50%'></div></div></div>");
   EXPECT_EQ(document.Place(u"a"), "20x60@0,0");
   EXPECT_EQ(BoxUsedLengths(*document.ById(u"c").GetLayoutObject())
                 .LengthOf(CssPropertyId::kWidth),
@@ -803,6 +804,9 @@ TEST(BoxTreeTest, PositionedBoxAmongLines) {
   EXPECT_EQ(BoxUsedLengths(*document.ById(u"c").GetLayoutObject())
                 .LengthOf(CssPropertyId::kPaddingLeft),
             2);
+  EXPECT_EQ(BoxUsedLengths(*document.ById(u"r").GetLayoutObject())
+                .LengthOf(CssPropertyId::kLeft),
+            10);
   const LayoutObject& box = *document.ById(u"a").GetLayoutObject();
   EXPECT_EQ(BoxUsedLengths(box).LengthOf(CssPropertyId::kWidth), 20);
   EXPECT_FALSE(BoxUsedLengths(box).IsKnownGap(CssPropertyId::kHeight));
@@ -823,6 +827,9 @@ TEST(BoxTreeTest, PositionedBoxAmongLines) {
   EXPECT_TRUE(inner.IsKnownGap(CssPropertyId::kWidth));
   EXPECT_EQ(inner.LengthOf(CssPropertyId::kPaddingLeft), std::nullopt);
   EXPECT_TRUE(inner.IsKnownGap(CssPropertyId::kPaddingLeft));
+  const BoxUsedLengths relative(*document.ById(u"r").GetLayoutObject());
+  EXPECT_EQ(relative.LengthOf(CssPropertyId::kLeft), std::nullopt);
+  EXPECT_TRUE(relative.IsKnownGap(CssPropertyId::kLeft));
 }
 
 // Chrome's sizes, which the steps of Blink give, odd as two of them are.

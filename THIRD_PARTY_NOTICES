@@ -17382,6 +17382,8 @@ version of this file under any of the LGPL, the MPL or the GPL.
 Files:
   native/layout/scrollbars.cc
   native/layout/scrollbars.h
+  native/layout/sticky_position.cc
+  native/layout/sticky_position.h
   native/style/style_resolver_state.cc
 Licence texts:
   //third_party/blink/renderer/core/LICENSE-LGPL-2.1

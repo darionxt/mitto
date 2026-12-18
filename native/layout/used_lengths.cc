@@ -294,7 +294,8 @@ bool BoxUsedLengths::IsKnownGap(CssPropertyId property_id) const {
     // Chrome either, but not one of an older layout.
     return box && HasStaleContainingBlock(*box);
   }
-  if (box && (!box->PhysicalFragmentCount() || BelongsToLines(*box))) {
+  if ((box && !box->PhysicalFragmentCount()) ||
+      BelongsToLines(layout_object_)) {
     return true;
   }
   if (IsPositionOffset(property_id)) {
@@ -357,9 +358,13 @@ std::optional<float> BoxUsedLengths::PositionOffset(
     CssPropertyId property) const {
   const ComputedStyle& style = layout_object_.Style();
   const Length* const offset = PhysicalLength(style, property);
+  if (BelongsToLines(layout_object_)) {
+    // Its place, and the size of its containing block, are of an older layout.
+    return std::nullopt;
+  }
   if (layout_object_.IsOutOfFlowPositioned()) {
     const auto& box = To<LayoutBox>(layout_object_);
-    if (!box.PhysicalFragmentCount() || BelongsToLines(box)) {
+    if (!box.PhysicalFragmentCount()) {
       return std::nullopt;
     }
     const PhysicalBoxStrut insets =
