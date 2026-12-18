@@ -41,6 +41,26 @@ struct InlineItemsData : public cppgc::GarbageCollected<InlineItemsData> {
   void CheckConsistency() const;
 #endif
 
+  bool IsValidOffset(uint32_t index, uint32_t offset) const {
+    return index < items.size() && items[index]->IsValidOffset(offset);
+  }
+  bool IsValidOffset(const InlineItemTextIndex& index) const {
+    return IsValidOffset(index.item_index, index.text_offset);
+  }
+  void AssertOffset(uint32_t index, uint32_t offset) const {
+    items[index]->AssertOffset(offset);
+  }
+  void AssertOffset(const InlineItemTextIndex& index) const {
+    AssertOffset(index.item_index, index.text_offset);
+  }
+
+  // The open tags among the `size` items from `start_index` that are not
+  // closed there.
+  using OpenTagItems = std::vector<const InlineItem*>;
+  void GetOpenTagItems(uint32_t start_index,
+                       uint32_t size,
+                       OpenTagItems* open_items) const;
+
   InlineItemTextIndex End() const {
     return {static_cast<uint32_t>(items.size()),
             static_cast<uint32_t>(text_content.size())};

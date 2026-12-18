@@ -1,0 +1,439 @@
+// Copyright 2017 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
+// Breaks the items of a block into lines: measures each item, finds where the
+// text may break, places floats, and fills a LineInfo for each line.
+//
+// Upstream: third_party/blink/renderer/core/layout/inline/line_breaker.h
+// Upstream: third_party/blink/renderer/core/layout/inline/line_breaker.cc
+
+#ifndef MITTO_LAYOUT_INLINE_LINE_BREAKER_H_
+#define MITTO_LAYOUT_INLINE_LINE_BREAKER_H_
+
+#include <stdint.h>
+
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "base/memory/raw_ptr.h"
+#include "base/memory/raw_ref.h"
+#include "mitto/fonts/harfbuzz_shaper.h"
+#include "mitto/fonts/shape_result.h"
+#include "mitto/fonts/shape_result_spacing.h"
+#include "mitto/geometry/layout_unit.h"
+#include "mitto/layout/exclusions/line_layout_opportunity.h"
+#include "mitto/layout/inline/inline_item.h"
+#include "mitto/layout/inline/inline_item_result.h"
+#include "mitto/layout/inline/inline_item_text_index.h"
+#include "mitto/layout/inline/inline_node.h"
+#include "mitto/layout/inline/inline_node_data.h"
+#include "mitto/layout/inline/line_break_point.h"
+#include "mitto/text/text_break_iterator.h"
+#include "mitto/text/text_direction.h"
+#include "v8/include/cppgc/macros.h"
+
+namespace mitto {
+
+namespace fonts {
+class ShapingLineBreaker;
+}
+namespace text {
+class Hyphenation;
+}
+
+class BlockBreakToken;
+class ComputedStyle;
+class ConstraintSpace;
+class ExclusionSpace;
+class InlineBreakToken;
+class LeadingFloats;
+class LineInfo;
+struct UnpositionedFloat;
+
+// The line breaker needs to know which mode its in to properly handle floats.
+enum class LineBreakerMode { kContent, kMinContent, kMaxContent };
+
+// Represents a line breaker.
+//
+// This class measures each InlineItem and determines items to form a line,
+// so that InlineLayoutAlgorithm can build a line box from the output.
+class LineBreaker {
+  CPPGC_STACK_ALLOCATED();
+
+ public:
+  LineBreaker(InlineNode node,
+              LineBreakerMode mode,
+              const ConstraintSpace& space,
+              const LineLayoutOpportunity& line_opportunity,
+              const LeadingFloats& leading_floats,
+              const InlineBreakToken* break_token,
+              ExclusionSpace* exclusion_space);
+  LineBreaker(const LineBreaker&) = delete;
+  LineBreaker& operator=(const LineBreaker&) = delete;
+  ~LineBreaker();
+
+  const InlineItemsData& ItemsData() const { return *items_data_; }
+
+  // True if the last line has `box-decoration-break: clone`, which affected the
+  // size.
+  bool HasClonedBoxDecorations() const { return has_cloned_box_decorations_; }
+
+  // Compute the next line break point and produces InlineItemResults for
+  // the line.
+  void NextLine(LineInfo* line_info);
+
+  bool IsFinished() const { return current_.item_index >= Items().size(); }
+
+  // True if there are items that the score line breaker doesn't support.
+  // Conditions that can be determined by `CollectInlines` are not looked at
+  // here, but some conditions can change without `CollectInlines`. They are
+  // determined by this.
+  bool ShouldDisableScoreLineBreak() const { return disable_score_line_break_; }
+  // True if there are items that the bisect line breaker doesn't support.
+  bool ShouldDisableBisectLineBreak() const {
+    return disable_bisect_line_break_;
+  }
+
+  void SetLineOpportunity(const LineLayoutOpportunity& line_opportunity);
+  // Override the available width to compute line breaks. This is reset after
+  // each `NextLine`.
+  void OverrideAvailableWidth(LayoutUnit available_width);
+  // Specify to break at the `offset` rather than the available width.
+  void SetBreakAt(const LineBreakPoint& offset);
+
+  // Computing |LineBreakerMode::kMinContent| with |MaxSizeCache| caches
+  // information that can help computing |kMaxContent|. It is recommended to set
+  // this when computing both |kMinContent| and |kMaxContent|.
+  using MaxSizeCache = std::vector<LayoutUnit>;
+  void SetIntrinsicSizeOutputs(MaxSizeCache* max_size_cache,
+                               bool* depends_on_block_constraints_out);
+
+  // Compute InlineItemResult for an open tag item.
+  // Returns true if this item has edge and may have non-zero inline size.
+  static bool ComputeOpenTagResult(const InlineItem& item,
+                                   const ConstraintSpace& space,
+                                   InlineItemResult* item_result);
+
+  // This enum is private, except for |WhitespaceStateForTesting()|. See
+  // |whitespace_| member.
+  enum class WhitespaceState {
+    kLeading,
+    kNone,
+    kUnknown,
+    kCollapsible,
+    kCollapsed,
+    kPreserved,
+  };
+  WhitespaceState TrailingWhitespaceForTesting() const {
+    return trailing_whitespace_;
+  }
+
+ private:
+  class ItemShapingLineBreaker;
+
+  Document& GetDocument() const { return node_.GetDocument(); }
+
+  // Returns true if this LineBreaker is computing min/max content size.
+  bool IsComputingContentSize() const;
+
+  const std::u16string& Text() const { return text_content_; }
+  const InlineItems& Items() const { return items_data_->items; }
+
+  InlineItemResult* AddItem(const InlineItem& item,
+                            uint32_t end_offset,
+                            LineInfo* line_info);
+  InlineItemResult* AddItem(const InlineItem& item, LineInfo* line_info);
+  InlineItemResult* AddEmptyItem(const InlineItem& item, LineInfo* line_info);
+
+  void BreakLine(LineInfo* line_info);
+  void PrepareNextLine(LineInfo* line_info);
+
+  void ComputeLineLocation(LineInfo* line_info) const;
+
+  // Returns true if CSS property "white-space" specified in |style| allows
+  // wrap.
+  bool ShouldAutoWrap(const ComputedStyle& style) const;
+
+  enum class LineBreakState {
+    // The line breaking is complete.
+    kDone,
+
+    // Overflow is detected without any earlier break opportunities. This line
+    // should break at the earliest break opportunity.
+    kOverflow,
+
+    // Should complete the line at the earliest possible point.
+    // Trailing spaces, <br>, or close tags should be included to the line even
+    // when it is overflowing.
+    kTrailing,
+
+    // Looking for more items to fit into the current line.
+    kContinue,
+  };
+
+  void HandleText(const InlineItem& item,
+                  const fonts::SharedShapeResult& shape_result,
+                  LineInfo* line_info);
+  enum BreakResult { kSuccess, kOverflow, kBreakAt };
+  BreakResult BreakText(InlineItemResult* item_result,
+                        const InlineItem& item,
+                        const fonts::SharedShapeResult& shape_result,
+                        LayoutUnit available_width,
+                        LayoutUnit available_width_with_hyphens,
+                        LineInfo* line_info);
+  bool BreakTextAt(InlineItemResult* item_result,
+                   const InlineItem& item,
+                   fonts::ShapingLineBreaker& breaker,
+                   LineInfo* line_info);
+  bool BreakTextAtPreviousBreakOpportunity(InlineItemResults& results,
+                                           uint32_t item_result_index);
+  bool HandleTextForFastMinContent(InlineItemResult* item_result,
+                                   const InlineItem& item,
+                                   const fonts::ShapeResult& shape_result,
+                                   LineInfo* line_info);
+  void HandleEmptyText(const InlineItem& item, LineInfo* line_info);
+
+  fonts::SharedShapeResult TruncateLineEndResult(
+      const LineInfo& line_info,
+      const InlineItemResult& item_result,
+      uint32_t end_offset);
+  void UpdateShapeResult(const LineInfo& line_info,
+                         InlineItemResult* item_result);
+  fonts::ShapeResult ShapeText(const InlineItem& item,
+                               uint32_t start,
+                               uint32_t end,
+                               fonts::HanKerning::Options options = {});
+
+  void HandleTrailingSpaces(const InlineItem& item, LineInfo* line_info);
+  void HandleTrailingSpaces(const InlineItem& item,
+                            const fonts::SharedShapeResult& shape_result,
+                            LineInfo* line_info);
+  void RemoveTrailingCollapsibleSpace(LineInfo* line_info);
+  void SplitTrailingBidiPreservedSpace(LineInfo* line_info);
+  LayoutUnit TrailingCollapsibleSpaceWidth(LineInfo* line_info);
+  void ComputeTrailingCollapsibleSpace(LineInfo* line_info);
+  void RewindTrailingOpenTags(LineInfo* line_info);
+
+  void HandleControlItem(const InlineItem& item, LineInfo* line_info);
+  void HandleForcedLineBreak(const InlineItem* item, LineInfo* line_info);
+  void HandleBidiControlItem(const InlineItem& item, LineInfo* line_info);
+  void HandleAtomicInline(const InlineItem& item, LineInfo* line_info);
+  void HandleBlockInInline(const InlineItem& item,
+                           const BlockBreakToken* block_break_token,
+                           LineInfo* line_info);
+  void ComputeMinMaxContentSizeForBlockChild(const InlineItem& item,
+                                             InlineItemResult* item_result);
+
+  bool CanBreakAfterAtomicInline(const InlineItem& item) const;
+  bool CanBreakAfter(const InlineItem& item) const;
+  // Returns true when text content at |offset| is
+  //    kObjectReplacementCharacter (U+FFFC), or
+  //    kNoBreakSpace (U+00A0) if |sticky_images_quirk_|.
+  bool MayBeAtomicInline(uint32_t offset) const;
+  const InlineItem* TryGetAtomicInlineItemAfter(const InlineItem& item) const;
+  uint32_t IgnorableBidiControlLength(const InlineItem& item) const;
+
+  bool ShouldPushFloatAfterLine(UnpositionedFloat* unpositioned_float,
+                                LineInfo* line_info);
+  void HandleFloat(const InlineItem& item, LineInfo* line_info);
+  void UpdateLineOpportunity();
+  void RewindFloats(uint32_t new_end,
+                    LineInfo& line_info,
+                    InlineItemResults& item_results);
+
+  void HandleOutOfFlowPositioned(const InlineItem& item, LineInfo* line_info);
+
+  void HandleOpenTag(const InlineItem& item, LineInfo* line_info);
+  void HandleCloseTag(const InlineItem& item, LineInfo* line_info);
+
+  bool HandleOverflowIfNeeded(LineInfo* line_info);
+  void HandleOverflow(LineInfo* line_info);
+  void RetryAfterOverflow(LineInfo* line_info, InlineItemResults* item_results);
+  void RewindOverflow(uint32_t new_end, LineInfo* line_info);
+  void Rewind(uint32_t new_end, LineInfo* line_info);
+  void ResetRewindLoopDetector() { last_rewind_.reset(); }
+
+  const ComputedStyle& ComputeCurrentStyle(uint32_t item_result_index,
+                                           LineInfo* line_info) const;
+  void SetCurrentStyle(const ComputedStyle& style);
+  void SetCurrentStyleForce(const ComputedStyle& style);
+
+  bool IsPreviousItemOfType(InlineItem::InlineItemType type);
+  bool IsNextNonBidiControlItemOpenTag() const;
+  void MoveToNextOf(const InlineItem& item);
+  void MoveToNextOf(const InlineItemResult& item_result);
+  bool IsAtEnd() const { return current_.item_index >= end_item_index_; }
+
+  void ComputeBaseDirection();
+  LayoutUnit ComputeFloatOffset() const;
+  void RecalcClonedBoxDecorations();
+
+  LayoutUnit AvailableWidth() const { return available_width_; }
+  LayoutUnit AvailableWidthToFit() const {
+    return AvailableWidth().AddEpsilon();
+  }
+  LayoutUnit RemainingAvailableWidth() const {
+    return AvailableWidthToFit() - position_;
+  }
+  bool CanFitOnLine() const { return position_ <= AvailableWidthToFit(); }
+  void UpdateAvailableWidth();
+  void UpdateAvailableWidthFromBaseAvailableWidth();
+
+  // True if the current line is hyphenated.
+  bool HasHyphen() const { return hyphen_index_.has_value(); }
+  LayoutUnit AddHyphen(InlineItemResults* item_results,
+                       uint32_t index,
+                       InlineItemResult* item_result);
+  LayoutUnit AddHyphen(InlineItemResults* item_results, uint32_t index);
+  LayoutUnit AddHyphen(InlineItemResults* item_results,
+                       InlineItemResult* item_result);
+  LayoutUnit RemoveHyphen(InlineItemResults* item_results);
+  void RestoreLastHyphen(InlineItemResults* item_results);
+  void FinalizeHyphen(InlineItemResults* item_results);
+
+  // Create an InlineBreakToken for the last line returned by NextLine().
+  // Only call once per instance.
+  const InlineBreakToken* CreateBreakToken(const LineInfo& line_info);
+
+  // Represents the current offset of the input.
+  LineBreakState state_;
+  InlineItemTextIndex current_;
+  LineBreakPoint break_at_;
+
+  // |WhitespaceState| of the current end. When a line is broken, this indicates
+  // the state of trailing whitespaces.
+  WhitespaceState trailing_whitespace_ = WhitespaceState::kUnknown;
+  // The state just after starting BreakLine().
+  WhitespaceState initial_whitespace_ = WhitespaceState::kLeading;
+
+  // The current position from inline_start. Unlike InlineLayoutAlgorithm
+  // that computes position in visual order, this position in logical order.
+  LayoutUnit position_;
+
+  LayoutUnit applied_text_indent_;
+  LayoutUnit available_width_;
+  // Available width without `box-decoration-break`.
+  LayoutUnit base_available_width_;
+  LineLayoutOpportunity line_opportunity_;
+
+  InlineNode node_;
+
+  LineBreakerMode mode_;
+
+  // True if this line is the "first formatted line".
+  // https://www.w3.org/TR/CSS22/selector.html#first-formatted-line
+  bool is_first_formatted_line_ = false;
+
+  bool use_first_line_style_ = false;
+
+  // True when current box allows line wrapping.
+  bool auto_wrap_ = false;
+
+  // True when current box should fallback to break anywhere if it overflows.
+  bool break_anywhere_if_overflow_ = false;
+
+  // Force LineBreakType::kBreakCharacter by ignoring the current style if
+  // |break_anywhere_if_overflow_| is set. Set to find grapheme cluster
+  // boundaries for 'break-word' after overflow.
+  bool override_break_anywhere_ = false;
+
+  // Disable `LineBreakType::kPhrase` even if specified by the CSS.
+  bool disable_phrase_ = false;
+
+  bool disable_score_line_break_ = false;
+  bool disable_bisect_line_break_ = false;
+
+  // True when the line should be non-empty if |IsLastLine|..
+  bool force_non_empty_if_last_line_ = false;
+
+  // Set when the line ended with a forced break, one for the current line and
+  // another for the previous line.
+  bool is_forced_break_ = false;
+  bool previous_line_had_forced_break_ = false;
+
+  // Set in quirks mode when we're not supposed to break inside table cells
+  // between images, and between text and images.
+  bool sticky_images_quirk_ = false;
+
+  // True if the block-in-inline broke inside, and it is to be resumed in the
+  // same flow.
+  bool resume_block_in_inline_in_same_flow_ = false;
+
+#if DCHECK_IS_ON()
+  bool has_considered_creating_break_token_ = false;
+#endif
+
+  raw_ptr<const InlineItemsData> items_data_;
+
+  // `end_item_index_` is `Items().size()`.
+  uint32_t end_item_index_;
+
+  // The text content of this node. This is same as |items_data_.text_content|
+  // except when sticky images quirk is needed. See
+  // |InlineNode::TextContentForStickyImagesQuirk|.
+  std::u16string text_content_;
+
+  const raw_ref<const ConstraintSpace> constraint_space_;
+  raw_ptr<ExclusionSpace> exclusion_space_;
+  raw_ptr<const InlineBreakToken> break_token_;
+  raw_ptr<const ComputedStyle> current_style_ = nullptr;
+
+  text::LazyLineBreakIterator break_iterator_;
+  // The letter-spacing and word-spacing of the current style.
+  std::optional<fonts::ShapeResultSpacing> spacing_;
+  raw_ptr<const text::Hyphenation> hyphenation_ = nullptr;
+
+  std::optional<uint32_t> hyphen_index_;
+  bool has_any_hyphens_ = false;
+
+  // Cache the result of |ComputeTrailingCollapsibleSpace| to avoid shaping
+  // multiple times.
+  struct TrailingCollapsibleSpace {
+    CPPGC_STACK_ALLOCATED();
+
+   public:
+    raw_ptr<InlineItemResults> item_results = nullptr;
+    uint32_t item_result_index = 0;
+    fonts::SharedShapeResult collapsed_shape_result;
+
+    InlineItemResult& ItemResult() const {
+      return (*item_results)[item_result_index];
+    }
+  };
+  std::optional<TrailingCollapsibleSpace> trailing_collapsible_space_;
+
+  LayoutUnit override_available_width_;
+
+  // Keep track of handled float items. See HandleFloat().
+  const raw_ref<const LeadingFloats> leading_floats_;
+  uint32_t leading_floats_index_ = 0u;
+
+  // Cache for computing |MinMaxSize|. See |MaxSizeCache|.
+  raw_ptr<MaxSizeCache> max_size_cache_ = nullptr;
+
+  raw_ptr<bool> depends_on_block_constraints_out_ = nullptr;
+
+  // The current base direction for the bidi algorithm.
+  // This is copied from InlineNode, then updated after each forced line break
+  // if 'unicode-bidi: plaintext'.
+  TextDirection base_direction_;
+
+  // Fields for `box-decoration-break: clone`.
+  uint32_t cloned_box_decorations_count_ = 0;
+  LayoutUnit cloned_box_decorations_initial_size_;
+  LayoutUnit cloned_box_decorations_end_size_;
+  bool has_cloned_box_decorations_ = false;
+
+  // These fields are to detect rewind-loop.
+  struct RewindIndex {
+    uint32_t from_item_index;
+    uint32_t to_index;
+  };
+  std::optional<RewindIndex> last_rewind_;
+};
+
+}  // namespace mitto
+
+#endif  // MITTO_LAYOUT_INLINE_LINE_BREAKER_H_

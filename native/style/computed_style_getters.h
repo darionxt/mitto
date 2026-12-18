@@ -112,6 +112,11 @@ class ComputedStyleGetters : public ComputedStyleBase {
 
   // Whether the box has something to paint under its content.
   bool HasBoxDecorationBackground() const;
+  // Whether its text has a decoration line. Blink also counts those that its
+  // ancestors apply to it, which no style here carries yet.
+  bool HasAppliedTextDecorations() const {
+    return GetTextDecorationLine() != TextDecorationLine::kNone;
+  }
   // Whether outline asks for one. HasPaintedOutline() says whether it shows.
   bool HasOutline() const {
     return OutlineWidth() > 0 ? OutlineStyle() > EBorderStyle::kHidden
@@ -288,6 +293,23 @@ class ComputedStyleGetters : public ComputedStyleBase {
   bool ShouldPreserveBreaks() const {
     return mitto::ShouldPreserveBreaks(GetWhiteSpaceCollapse());
   }
+  bool ShouldTextBoxTrimStart() const {
+    const ETextBoxTrim text_box_trim = TextBoxTrim();
+    return text_box_trim == ETextBoxTrim::kTrimStart ||
+           text_box_trim == ETextBoxTrim::kTrimBoth;
+  }
+  bool ShouldTextBoxTrimEnd() const {
+    const ETextBoxTrim text_box_trim = TextBoxTrim();
+    return text_box_trim == ETextBoxTrim::kTrimEnd ||
+           text_box_trim == ETextBoxTrim::kTrimBoth;
+  }
+  bool ShouldBreakOnlyAfterWhiteSpace() const {
+    return (ShouldPreserveWhiteSpaces() && ShouldWrapLine()) ||
+           GetLineBreak() == LineBreak::kAfterWhiteSpace;
+  }
+  bool ShouldBreakSpaces() const {
+    return GetWhiteSpaceCollapse() == WhiteSpaceCollapse::kBreakSpaces;
+  }
   bool ShouldWrapLine() const {
     return GetTextWrapMode() == TextWrapMode::kWrap;
   }
@@ -302,6 +324,10 @@ class ComputedStyleGetters : public ComputedStyleBase {
   // text-align, or for the last line of a paragraph what text-align-last makes
   // of it.
   ETextAlign GetTextAlign(bool is_last_line) const;
+  bool IsTextIndentEachLine() const {
+    return static_cast<unsigned>(GetTextIndentFlags()) &
+           static_cast<unsigned>(TextIndentFlags::kEachLine);
+  }
   bool IsTextIndentHanging() const {
     return static_cast<unsigned>(GetTextIndentFlags()) &
            static_cast<unsigned>(TextIndentFlags::kHanging);

@@ -64,6 +64,12 @@ class InlineNode : public LayoutInputNode {
   // See https://quirks.spec.whatwg.org/#the-table-cell-width-calculation-quirk
   bool IsStickyImagesQuirkForContentSize() const;
 
+  // Returns the text content to use for content sizing. This is normally the
+  // same as |items_data.text_content|, except when sticky images quirk is
+  // needed.
+  static std::u16string TextContentForStickyImagesQuirk(
+      const InlineItemsData& items_data);
+
   bool HasFloats() const;
 
   // Whether there is nothing in it but floats, positioned boxes and spaces that
@@ -73,6 +79,21 @@ class InlineNode : public LayoutInputNode {
   // The text and the items of the block, whose glyphs are in them. They are
   // made from the box tree where they are out of date.
   const InlineNodeData& EnsureData() const;
+
+  // The items of the first line, or of the others.
+  const InlineItemsData& ItemsData(bool is_first_line) const;
+  // Whether the first line has items of its own, as `::first-line` gives it
+  // another font.
+  bool UseFirstLineStyleItemsData() const;
+
+  // The direction of the block's text, for the bidi algorithm.
+  TextDirection BaseDirection() const;
+  // True if the text has characters that need bidi reordering.
+  bool IsBidiEnabled() const;
+
+  bool CanContainFirstFormattedLine() const {
+    return GetLayoutBlockFlow()->CanContainFirstFormattedLine();
+  }
 
   // Prepares the text and the items for layout. Layout(), and what asks for
   // the text's positions, must have called it before.

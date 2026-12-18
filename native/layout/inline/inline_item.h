@@ -103,6 +103,11 @@ class InlineItem final : public cppgc::GarbageCollected<InlineItem> {
     return !Length() || IsFloatingOrOutOfFlowPositioned();
   }
 
+  // The index in `InlineItems`. The value is valid only after `UpdateIndex()`
+  // was run.
+  uint32_t Index() const { return index_; }
+  static void UpdateIndex(InlineItems& items);
+
   // The glyphs of a text, or null before it is shaped.
   const fonts::SharedShapeResult& TextShapeResult() const {
     return shape_result_;
@@ -152,6 +157,13 @@ class InlineItem final : public cppgc::GarbageCollected<InlineItem> {
   void SetEndOffset(uint32_t end_offset) {
     SetOffset(start_offset_, end_offset);
   }
+
+  bool ShouldCreateBoxFragment() const;
+
+  // Whether its box is an image, as Blink's LayoutImage is.
+  bool IsImage() const;
+
+  void AssertOffset(uint32_t offset) const { DCHECK(IsValidOffset(offset)); }
 
   // Use the |ComputedStyle| in |LayoutObject|, because not all style changes
   // re-run |CollectInlines()|.
@@ -221,6 +233,7 @@ class InlineItem final : public cppgc::GarbageCollected<InlineItem> {
   uint32_t end_offset_;
   fonts::SharedShapeResult shape_result_;
   const cppgc::Member<LayoutObject> layout_object_;
+  uint32_t index_ = 0;
 
   const InlineItemType type_;
   TextItemType text_type_ = TextItemType::kNormal;

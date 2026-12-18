@@ -46,6 +46,7 @@ using fonts::RunSegmenter;
 using fonts::ShapeResult;
 
 constexpr char16_t kZeroWidthNonJoiner = u'\u200C';
+constexpr char16_t kNoBreakSpace = u'\u00A0';
 constexpr char16_t kObjectReplacementCharacter = u'\uFFFC';
 
 // Returns whether this text should break shaping. Even within a box, text runs
@@ -170,6 +171,36 @@ bool InlineNode::IsStickyImagesQuirkForContentSize() const {
          Style().LogicalWidth().IsAuto();
 }
 
+std::u16string InlineNode::TextContentForStickyImagesQuirk(
+    const InlineItemsData& items_data) {
+  std::u16string text_content = items_data.text_content;
+  for (size_t i = 0; i < items_data.items.size(); ++i) {
+    const InlineItem& item = *items_data.items[i];
+    if (item.Type() == InlineItem::kAtomicInline && item.IsImage()) {
+      DCHECK_EQ(text_content[item.StartOffset()], kObjectReplacementCharacter);
+      text_content[item.StartOffset()] = kNoBreakSpace;
+    }
+  }
+  return text_content;
+}
+
+const InlineItemsData& InlineNode::ItemsData(bool is_first_line) const {
+  return EnsureData();
+}
+
+bool InlineNode::UseFirstLineStyleItemsData() const {
+  // No rule gives the first line a style of its own yet.
+  return false;
+}
+
+TextDirection InlineNode::BaseDirection() const {
+  return EnsureData().base_direction;
+}
+
+bool InlineNode::IsBidiEnabled() const {
+  return EnsureData().is_bidi_enabled;
+}
+
 bool InlineNode::HasFloats() const {
   return EnsureData().has_floats;
 }
@@ -197,6 +228,7 @@ const InlineNodeData& InlineNode::EnsureData() const {
          .end = base::checked_cast<uint32_t>(data->text_content.size()),
          .script = USCRIPT_LATIN}};
   }
+  InlineItem::UpdateIndex(data->items);
   ShapeText(*data);
   block->SetInlineNodeData(data);
   block->ClearNeedsCollectInlines();
