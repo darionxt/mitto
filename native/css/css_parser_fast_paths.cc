@@ -25,7 +25,9 @@
 #include "mitto/bindings/runtime_feature_set.h"
 #include "mitto/css/css_color_values.h"
 #include "mitto/css/css_parser_mode.h"
+#include "mitto/css/css_parsing_utils.h"
 #include "mitto/css/css_primitive_value.h"
+#include "mitto/css/css_property.h"
 
 namespace mitto {
 
@@ -923,6 +925,18 @@ scoped_refptr<const CssValue> FastPathParseValue(
     return base::MakeRefCounted<CssColor>(color);
   }
   return nullptr;
+}
+
+bool FastPathTakesKeyword(CssPropertyId property_id,
+                          std::u16string_view string,
+                          const bindings::RuntimeFeatureSet& features) {
+  if (css_parsing_utils::IsCssWideKeyword(string, features)) {
+    const CssProperty& property = CssProperty::Get(property_id);
+    return property.IsProperty() && !property.IsShorthand();
+  }
+  return (IsColorProperty(property_id) ||
+          IsHandledByKeywordFastPath(property_id)) &&
+         CssValueIdFromName(string) != CssValueId::kInvalid;
 }
 
 bool IsHandledByKeywordFastPath(CssPropertyId property_id) {

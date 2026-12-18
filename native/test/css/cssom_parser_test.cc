@@ -8,7 +8,11 @@
 #include <string_view>
 #include <vector>
 
+#include "base/memory/ref_counted.h"
+#include "base/memory/scoped_refptr.h"
 #include "mitto/css/css_namespaces.h"
+#include "mitto/css/css_parser_mode.h"
+#include "mitto/css/css_property_value_set.h"
 #include "mitto/test/css/css_test_helpers.h"
 #include "mitto/test/css/style_sheet_text.h"
 #include "mitto/test/unit_test.h"
@@ -139,6 +143,44 @@ TEST(CssomParserTest, PageSelector) {
   EXPECT_FALSE(ParseCssPageSelector(u"a b").has_value());
   EXPECT_FALSE(ParseCssPageSelector(u":nope").has_value());
   EXPECT_FALSE(ParseCssPageSelector(u"a, b").has_value());
+}
+
+TEST(CssomParserTest, DeclarationList) {
+  const auto parse = [](std::u16string_view text,
+                        CssParserMode mode = CssParserMode::kHtmlStandardMode) {
+    const scoped_refptr<MutableCssPropertyValueSet> declarations =
+        base::MakeRefCounted<MutableCssPropertyValueSet>(mode);
+    ParseCssDeclarationList(*declarations, u"display: none",
+                            *MakeTestParserContext());
+    ParseCssDeclarationList(*declarations, text, *MakeTestParserContext());
+    return DeclarationsText(*declarations);
+  };
+  EXPECT_EQ(u"", parse(u""));
+  EXPECT_EQ(u"", parse(u"nope"));
+  EXPECT_EQ(u"float: left; clear: both;", parse(u"float: left; clear: both"));
+  EXPECT_EQ(u"clear: both;", parse(u"float: nope; clear: both; nope: 1"));
+  EXPECT_EQ(u"float: right;", parse(u"float: left; float: right"));
+  // Two declarations too have the important one at the end, though those of a
+  // rule in a sheet or of a `style` attribute keep their order.
+  EXPECT_EQ(u"clear: both; float: left !important;",
+            parse(u"float: left !important; clear: both"));
+  // A rule is none of them, and one that is no at-rule goes to the next
+  // semicolon.
+  EXPECT_EQ(u"clear: both;", parse(u"@media print { } clear: both"));
+  EXPECT_EQ(u"float: right;",
+            parse(u"a { float: left } clear: both; float: right"));
+  // The mode says whose declarations they are: those of a descriptor stand in
+  // its own rule alone, where a style rule's do not.
+  constexpr std::u16string_view kFontFace =
+      u"font-display: swap; unicode-range: U+26; color: red";
+  EXPECT_EQ(u"font-display: swap; unicode-range: U+26;",
+            parse(kFontFace, CssParserMode::kCssFontFaceRuleMode));
+  EXPECT_EQ(u"color: red;", parse(kFontFace));
+  constexpr std::u16string_view kProperty =
+      u"syntax: \"*\"; inherits: false; color: red";
+  EXPECT_EQ(u"syntax: \"*\"; inherits: false;",
+            parse(kProperty, CssParserMode::kCssPropertyRuleMode));
+  EXPECT_EQ(u"color: red;", parse(kProperty));
 }
 
 }  // namespace

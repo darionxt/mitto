@@ -23,6 +23,7 @@
 #include "mitto/css/css_namespaces.h"
 #include "mitto/css/css_parser_context.h"
 #include "mitto/css/css_parser_impl.h"
+#include "mitto/css/css_property_value_set.h"
 #include "mitto/css/css_selector.h"
 #include "mitto/css/style_rule.h"
 
@@ -61,6 +62,12 @@ std::vector<CssKeyframeOffset> ParseCssKeyframeKeyList(
     scoped_refptr<const CssParserContext> context);
 
 std::optional<CssPageSelector> ParseCssPageSelector(std::u16string_view text);
+
+// Puts the declarations of `text` in the place of those in `declarations`,
+// whose mode takes the place of the context's.
+void ParseCssDeclarationList(MutableCssPropertyValueSet& declarations,
+                             std::u16string_view text,
+                             const CssParserContext& context);
 
 }  // namespace mitto
 

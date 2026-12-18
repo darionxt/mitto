@@ -101,6 +101,7 @@
 #include "base/unguessable_token.h"
 #include "mitto/bindings/trusted_string.h"
 #include "mitto/content_security_policy.h"
+#include "mitto/css/css_parser_context.h"
 #include "mitto/dom/document_parser.h"
 #include "mitto/dom/fetcher.h"
 #include "mitto/dom/heap_vector.h"
@@ -820,6 +821,9 @@ class Document : public Node {
   // takes from its creator or from the navigation's initiator, and a srcdoc
   // document from its parent, as Blink's fallback base URL is.
   void SetAboutBaseUrl(GURL url);
+  // What an element's inline style parses in, but for its mode, as Blink's
+  // Document::ElementSheet() gives it.
+  scoped_refptr<const CssParserContext> ElementSheetParserContext();
   const GURL& AboutBaseUrl() const { return about_base_url_; }
   // Blink's Document::CookieURL(): the URL whose cookies the document's
   // CookieStore reads and writes, the document's own unless it took another,
@@ -1526,6 +1530,8 @@ class Document : public Node {
   // none, and the base URL that it gives, empty for one that is not valid.
   GURL base_element_url_;
   GURL base_url_ = GURL("about:blank");
+  // Null until something asks for it, after each change of `base_url_` too.
+  scoped_refptr<const CssParserContext> element_sheet_parser_context_;
   GURL about_base_url_;
   GURL cookie_url_;
   cppgc::Member<DocumentScriptRunner> script_runner_;

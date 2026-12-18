@@ -1622,12 +1622,20 @@ scoped_refptr<const CssPropertyValueSet> CssParserImpl::TakePropertyValueSet(
   return base::MakeRefCounted<CssPropertyValueSet>(std::move(properties), mode);
 }
 
+std::vector<CssPropertyValue> CssParserImpl::TakeFilteredProperties() {
+  return FilterProperties(std::exchange(parsed_properties_, {}));
+}
+
 CssDeclarationHolder CssDeclarationHolderForMode(CssParserMode mode) {
   switch (mode) {
     case CssParserMode::kCssKeyframeRuleMode:
       return CssDeclarationHolder::kKeyframe;
     case CssParserMode::kCssPositionTryRuleMode:
       return CssDeclarationHolder::kPositionTry;
+    case CssParserMode::kCssFontFaceRuleMode:
+      return CssDeclarationHolder::kFontFace;
+    case CssParserMode::kCssPropertyRuleMode:
+      return CssDeclarationHolder::kProperty;
     default:
       return CssDeclarationHolder::kStyle;
   }
