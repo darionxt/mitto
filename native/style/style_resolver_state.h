@@ -83,6 +83,9 @@ class StyleResolverState {
     const ComputedStyle& parent_style;
     // That of the nearest ancestor with a box.
     const ComputedStyle& layout_parent_style;
+    // The element's own, if this is for a highlight of it. The other two are
+    // then the style of the same highlight in the element's parent.
+    const ComputedStyle* originating_style = nullptr;
     // Null for the root element itself.
     const ComputedStyle* root_style = nullptr;
     CssToLengthConversionData::ViewportSize viewport_size;
@@ -114,6 +117,9 @@ class StyleResolverState {
   const ComputedStyle& parent_style() const { return options_.parent_style; }
   const ComputedStyle& layout_parent_style() const {
     return options_.layout_parent_style;
+  }
+  const ComputedStyle* originating_style() const {
+    return options_.originating_style;
   }
   const ComputedStyle* root_style() const { return options_.root_style; }
   PseudoId pseudo_id() const { return options_.pseudo_id; }

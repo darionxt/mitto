@@ -1,12 +1,24 @@
 #include "mitto/test/dom/styled_document.h"
 
+#include <string>
+#include <string_view>
+
 #include "base/check.h"
+#include "base/memory/scoped_refptr.h"
+#include "base/strings/strcat.h"
+#include "base/strings/string_split.h"
+#include "base/strings/utf_string_conversions.h"
+#include "mitto/bindings/runtime_feature_set.h"
+#include "mitto/css/css_property_id.h"
+#include "mitto/css/css_property_parsing.h"
+#include "mitto/css/css_value.h"
 #include "mitto/css/media_values.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/style_engine.h"
 #include "mitto/page_messages.h"
 #include "mitto/style/computed_style.h"
+#include "mitto/style/computed_value.h"
 
 namespace mitto {
 
@@ -58,6 +70,28 @@ const ComputedStyle& StyledDocument::StyleOf(std::u16string_view id) const {
 
 const ComputedStyle& StyledDocument::RootStyle() const {
   return StyleOf(*document_->DocumentElement());
+}
+
+std::string ValuesOf(const ComputedStyle& style, std::string_view expected) {
+  std::string values;
+  for (const std::string_view declaration : base::SplitStringPieceUsingSubstr(
+           expected, "; ", base::KEEP_WHITESPACE, base::SPLIT_WANT_ALL)) {
+    const std::string_view name = declaration.substr(0, declaration.find(':'));
+    if (!values.empty()) {
+      values += "; ";
+    }
+    const CssPropertyId property = ResolveCssPropertyId(CssPropertyIdFromName(
+        base::UTF8ToUTF16(name), bindings::RuntimeFeatureSet::Stable()));
+    if (IsPropertyUnparsed(property)) {
+      values += declaration;
+      continue;
+    }
+    const scoped_refptr<const CssValue> value =
+        ComputedValue(property, style, CssValuePhase::kResolvedValue);
+    values += base::StrCat(
+        {name, ": ", value ? base::UTF16ToUTF8(value->CssText()) : ""});
+  }
+  return values;
 }
 
 }  // namespace mitto

@@ -44,9 +44,11 @@
 
 #include <stdint.h>
 
+#include <array>
 #include <map>
 #include <optional>
 #include <string>
+#include <string_view>
 
 #include "base/memory/raw_ref.h"
 #include "base/memory/scoped_refptr.h"
@@ -56,6 +58,7 @@
 #include "mitto/dom/element_rule_collector.h"
 #include "mitto/style/color_scheme_flags.h"
 #include "mitto/style/computed_style.h"
+#include "mitto/style/computed_style_constants.h"
 #include "mitto/style/css_to_length_conversion_data.h"
 #include "mitto/style/default_style_sheets.h"
 #include "mitto/style/system_colors.h"
@@ -94,6 +97,13 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   // Element::EnsureComputedStyle(): the element's style as it is now, with a
   // box or without, or null where no flat tree of the document has it.
   const ComputedStyle* EnsureComputedStyle(Element& element);
+  // The same for a pseudo-element of it, whether it is there or not: a
+  // highlight such as ::selection, or what is generated, such as ::before.
+  // `argument` is the name in its parentheses. Null also for what no element
+  // can have.
+  const ComputedStyle* EnsurePseudoElementStyle(Element& element,
+                                                PseudoId pseudo_id,
+                                                std::u16string_view argument);
   // Document::UpdateStyleAndLayoutTree(): the styles of all elements that have
   // a box, or could have one.
   void UpdateStyles();
@@ -119,11 +129,12 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   bool PrefersDark() const;
   SystemTheme GetSystemTheme() const { return system_theme_; }
   ColorSchemeFlags PageColorSchemes() const { return page_color_schemes_; }
-  const TextLinkColors& GetTextLinkColors() const { return text_link_colors_; }
-  void SetTextColor(const Color& color) { text_link_colors_.text = color; }
   // StyleEngine::GetCachedRandomBaseValue(): the same for the same key, and for
-  // the same element if the key is of one.
-  double RandomBaseValue(const CssRandomKey& key, Element& element);
+  // the same element if the key is of one. `part` says which of the user
+  // agent's parts of the element it is for, or is kPseudoIdNone.
+  double RandomBaseValue(const CssRandomKey& key,
+                         Element& element,
+                         PseudoId part);
 
  private:
   // What the two initial styles are made from.
@@ -143,6 +154,27 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   void UpdateInitialStyles();
   // Element::RecalcOwnStyle(), whose parent must be up to date.
   const ComputedStyle& RecalcStyle(Element& element);
+  // The style of the nearest of `ancestor`, the parts that its ancestors have
+  // around what is in them, and those ancestors, that has a box. Their styles
+  // must be up to date. `style` is that of `ancestor`.
+  const ComputedStyle& StyleWithBox(const Element* ancestor,
+                                    const ComputedStyle& style);
+  // StyleHighlightData::Style() of the element's parent: the nearest ancestor
+  // with rules for the highlight, whose own the highlight inherits.
+  Element* ParentOfHighlight(const Element& element,
+                             PseudoId pseudo_id,
+                             std::u16string_view argument);
+  // Element::EnsureOwnComputedStyle(), where `parent` is that of the highlight
+  // or of the pseudo-element around this one, and null for none.
+  const ComputedStyle& RecalcPseudoElementStyle(Element& element,
+                                                PseudoId pseudo_id,
+                                                std::u16string_view argument,
+                                                const ComputedStyle* parent);
+
+  // The style of the part of `host` that `pseudo_id` names, where
+  // user_agent_part.h has one. The host's must be up to date.
+  const ComputedStyle& EnsureUserAgentPartStyle(Element& host,
+                                                PseudoId pseudo_id);
 
   const cppgc::Member<Document> document_;
   const bindings::RuntimeFeatureSet features_;
@@ -168,10 +200,15 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   // What the root element inherits: InitialStyleForElement().
   scoped_refptr<const ComputedStyle> initial_element_style_;
   ColorSchemeFlags page_color_schemes_ = ColorSchemeFlags::kNormal;
-  TextLinkColors text_link_colors_;
 
   // Those that all elements share.
   RandomBaseValues random_base_values_;
+
+  // What stands for each part of a control from kPseudoIdPlaceholder to
+  // kPseudoIdPickerSelect, once it was asked for.
+  std::array<cppgc::Member<Element>,
+             kPseudoIdPickerSelect - kPseudoIdPlaceholder + 1>
+      user_agent_parts_;
 };
 
 }  // namespace mitto

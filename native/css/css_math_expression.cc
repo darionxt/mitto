@@ -2057,6 +2057,71 @@ bool AnyNode(const Node& node, bool (*predicate)(const Node&)) {
 
 }  // namespace
 
+NodePtr CreateMathLiteral(double value, CssUnit unit) {
+  return CreateLiteral(value, unit);
+}
+
+NodePtr CreateMathKeyword(CssValueId keyword, Node::KeywordContext context) {
+  return CreateKeyword(keyword, context);
+}
+
+NodePtr CreateMathOperation(CssMathOperator op, Operands operands) {
+  switch (op) {
+    case CssMathOperator::kAdd:
+    case CssMathOperator::kSubtract:
+    case CssMathOperator::kMultiply:
+    case CssMathOperator::kDivide:
+      DCHECK_EQ(operands.size(), 2u);
+      return CreateArithmeticOperation(operands[0], operands[1], op);
+    case CssMathOperator::kInvert:
+      DCHECK_EQ(operands.size(), 1u);
+      return CreateInvertFunction(operands[0]);
+    case CssMathOperator::kMin:
+    case CssMathOperator::kMax:
+    case CssMathOperator::kClamp:
+      return CreateComparisonFunction(std::move(operands), op);
+    case CssMathOperator::kRoundNearest:
+    case CssMathOperator::kRoundUp:
+    case CssMathOperator::kRoundDown:
+    case CssMathOperator::kRoundToZero:
+    case CssMathOperator::kMod:
+    case CssMathOperator::kRem:
+      return CreateSteppedValueFunction(std::move(operands), op);
+    case CssMathOperator::kHypot:
+    case CssMathOperator::kLog:
+    case CssMathOperator::kExp:
+    case CssMathOperator::kSqrt:
+    case CssMathOperator::kPow:
+      return CreateExponentialFunction(std::move(operands), op);
+    case CssMathOperator::kAbs:
+    case CssMathOperator::kSign:
+      return CreateSignRelatedFunction(std::move(operands), op);
+    case CssMathOperator::kProgress:
+      // As in Blink, with no look at the operands' types and values.
+      DCHECK_EQ(operands.size(), 3u);
+      return CreateOperation(op, std::move(operands), CssCalcCategory::kNumber);
+    case CssMathOperator::kCalcSize:
+      DCHECK_EQ(operands.size(), 2u);
+      return CreateCalcSizeOperation(std::move(operands[0]),
+                                     std::move(operands[1]));
+    case CssMathOperator::kSin:
+    case CssMathOperator::kCos:
+    case CssMathOperator::kTan:
+    case CssMathOperator::kAsin:
+    case CssMathOperator::kAcos:
+    case CssMathOperator::kAtan:
+    case CssMathOperator::kAtan2:
+      return CreateTrigonometricFunction(std::move(operands), op);
+  }
+}
+
+NodePtr CreateMathRandom(double base_value, Operands operands) {
+  return CreateRandomFunction(
+      base::MakeRefCounted<CssRandomKey>(
+          CssNumericLiteralValue::Create(base_value, CssUnit::kNumber)),
+      std::move(operands), /*percentages_depend_on_used_value=*/false);
+}
+
 std::optional<double> ComputeValueInCanonicalUnit(
     const CssMathNode& node,
     const CssLengthResolver& resolver) {
