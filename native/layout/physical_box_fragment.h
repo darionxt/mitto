@@ -92,6 +92,10 @@ class PhysicalBoxFragment final : public PhysicalFragment {
     return rare_data_ ? rare_data_->margins : PhysicalBoxStrut();
   }
 
+  // How far the edge that `overflow-clip-margin` clips at is outside of the
+  // border box, on the sides that the fragment has.
+  PhysicalBoxStrut OverflowClipMarginOutsets() const;
+
   PhysicalOffset ContentOffset() const {
     return Borders().Offset() + Padding().Offset();
   }

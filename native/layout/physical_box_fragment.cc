@@ -9,6 +9,7 @@
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/layout/box_fragment_builder.h"
 #include "mitto/layout/geometry/writing_mode_converter.h"
+#include "mitto/layout/scrollable_overflow_calculator.h"
 #include "mitto/style/computed_style.h"
 
 namespace mitto {
@@ -67,10 +68,28 @@ PhysicalBoxFragment::PhysicalBoxFragment(PassKey,
     rare_data.scrollbar = scrollbar;
     rare_data.padding = padding;
   }
+  std::optional<PhysicalRect> inflow_bounds;
   if (builder->inflow_bounds_) {
-    EnsureRareData().inflow_bounds =
-        WritingModeConverter(writing_direction, Size())
-            .ToPhysical(*builder->inflow_bounds_);
+    inflow_bounds = WritingModeConverter(writing_direction, Size())
+                        .ToPhysical(*builder->inflow_bounds_);
+    EnsureRareData().inflow_bounds = inflow_bounds;
+  }
+
+  if (builder->node_ && !builder->node_.IsReplaced()) {
+    ScrollableOverflowCalculator calculator(
+        To<BlockNode>(builder->node_),
+        /*is_css_box=*/!builder->IsFragmentainerBoxType(), borders, scrollbar,
+        padding, Size());
+    for (const PhysicalFragmentLink& child : children_) {
+      if (const auto* const box_fragment =
+              DynamicTo<PhysicalBoxFragment>(child.fragment.Get())) {
+        calculator.AddChild(*box_fragment, child.offset);
+      }
+    }
+    const PhysicalRect scrollable_overflow = calculator.Result(inflow_bounds);
+    if (scrollable_overflow != LocalRect()) {
+      EnsureRareData().scrollable_overflow = scrollable_overflow;
+    }
   }
 
   if (!layout_object_->ShouldApplyLayoutContainment() ||
@@ -103,6 +122,30 @@ PhysicalRect PhysicalBoxFragment::ContentRect() const {
   DCHECK_GE(rect.size.width, LayoutUnit());
   DCHECK_GE(rect.size.height, LayoutUnit());
   return rect;
+}
+
+PhysicalBoxStrut PhysicalBoxFragment::OverflowClipMarginOutsets() const {
+  DCHECK(ShouldApplyOverflowClipMargin());
+  const StyleOverflowClipMargin& clip_margin = *Style().OverflowClipMargin();
+
+  // First inset the border box to the reference box.
+  PhysicalBoxStrut outsets;
+  switch (clip_margin.GetReferenceBox()) {
+    case StyleOverflowClipMargin::ReferenceBox::kBorderBox:
+      break;
+    case StyleOverflowClipMargin::ReferenceBox::kPaddingBox:
+      outsets -= Borders();
+      break;
+    case StyleOverflowClipMargin::ReferenceBox::kContentBox:
+      outsets -= Borders();
+      outsets -= Padding();
+      break;
+  }
+
+  // Now expand the rect based on the given margin.
+  outsets += PhysicalBoxStrut(LayoutUnit(clip_margin.GetMargin()));
+  outsets.TruncateSides(SidesToInclude());
+  return outsets;
 }
 
 void PhysicalBoxFragment::SetMarginsFromContainer(

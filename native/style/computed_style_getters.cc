@@ -43,6 +43,22 @@ int BorderWidth(EBorderStyle style, int width) {
                                                                         : width;
 }
 
+// anchor-center centers a box that no anchor places.
+StyleSelfAlignmentData ResolvedSelfAlignment(
+    const StyleSelfAlignmentData& value,
+    const StyleSelfAlignmentData& normal) {
+  switch (value.GetComputedPosition()) {
+    case ItemPosition::kLegacy:
+    case ItemPosition::kNormal:
+    case ItemPosition::kAuto:
+      return normal;
+    case ItemPosition::kAnchorCenter:
+      return {ItemPosition::kCenter, value.Overflow(), value.PositionType()};
+    default:
+      return value;
+  }
+}
+
 }  // namespace
 
 ComputedStyleGetters::ComputedStyleGetters(const ComputedStyleGetters&) =
@@ -215,6 +231,89 @@ unsigned ComputedStyleGetters::EffectiveContainment() const {
     effective |= kContainsLayout;
   }
   return effective;
+}
+
+EFloat ComputedStyleGetters::Floating(TextDirection container) const {
+  const EFloat value = Floating();
+  switch (value) {
+    case EFloat::kInlineStart:
+      return IsLtr(container) ? EFloat::kLeft : EFloat::kRight;
+    case EFloat::kInlineEnd:
+      return IsLtr(container) ? EFloat::kRight : EFloat::kLeft;
+    default:
+      return value;
+  }
+}
+
+EClear ComputedStyleGetters::Clear(TextDirection container) const {
+  const EClear value = Clear();
+  switch (value) {
+    case EClear::kInlineStart:
+      return IsLtr(container) ? EClear::kLeft : EClear::kRight;
+    case EClear::kInlineEnd:
+      return IsLtr(container) ? EClear::kRight : EClear::kLeft;
+    default:
+      return value;
+  }
+}
+
+StyleSelfAlignmentData ComputedStyleGetters::ResolvedAlignSelf(
+    const StyleSelfAlignmentData& normal,
+    const ComputedStyleGetters* parent_style) const {
+  if (!parent_style ||
+      AlignSelf().GetComputedPosition() != ItemPosition::kAuto) {
+    return ResolvedSelfAlignment(AlignSelf(), normal);
+  }
+  return ResolvedSelfAlignment(parent_style->AlignItems(), normal);
+}
+
+StyleSelfAlignmentData ComputedStyleGetters::ResolvedJustifySelf(
+    const StyleSelfAlignmentData& normal,
+    const ComputedStyleGetters* parent_style) const {
+  if (!parent_style ||
+      JustifySelf().GetComputedPosition() != ItemPosition::kAuto) {
+    return ResolvedSelfAlignment(JustifySelf(), normal);
+  }
+  return ResolvedSelfAlignment(parent_style->JustifyItems(), normal);
+}
+
+FontBaseline ComputedStyleGetters::GetFontBaseline() const {
+  // Only a box of SVG has a value besides auto here, and none has one of the
+  // three that the cascade computes away.
+  switch (CssDominantBaseline()) {
+    case EDominantBaseline::kAuto:
+      break;
+    case EDominantBaseline::kMiddle:
+      return kXMiddleBaseline;
+    case EDominantBaseline::kAlphabetic:
+      return kAlphabeticBaseline;
+    case EDominantBaseline::kHanging:
+      return kHangingBaseline;
+    case EDominantBaseline::kCentral:
+      return kCentralBaseline;
+    case EDominantBaseline::kTextBeforeEdge:
+      return kTextOverBaseline;
+    case EDominantBaseline::kTextAfterEdge:
+      return kTextUnderBaseline;
+    case EDominantBaseline::kIdeographic:
+      return kIdeographicUnderBaseline;
+    case EDominantBaseline::kMathematical:
+      return kMathBaseline;
+    case EDominantBaseline::kUseScript:
+    case EDominantBaseline::kNoChange:
+    case EDominantBaseline::kResetSize:
+      NOTREACHED();
+  }
+
+  // Vertical flow (except 'text-orientation: sideways') uses the central
+  // baseline: https://drafts.csswg.org/css-writing-modes-3/#text-baselines
+  const bool is_vertical = GetWritingMode() == WritingMode::kVerticalRl ||
+                           GetWritingMode() == WritingMode::kVerticalLr;
+  const ETextOrientation orientation = GetTextOrientation();
+  return is_vertical && (orientation == ETextOrientation::kMixed ||
+                         orientation == ETextOrientation::kUpright)
+             ? kCentralBaseline
+             : kAlphabeticBaseline;
 }
 
 LayoutUnit ComputedStyleGetters::ComputedLineHeightAsFixed() const {
