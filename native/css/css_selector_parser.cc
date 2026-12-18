@@ -26,6 +26,30 @@
 // along with this library; see the file COPYING.LIB.  If not, write to
 // the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
 // Boston, MA 02110-1301, USA.
+//
+// Copyright (C) 2012 Google Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions are
+// met:
+//
+//     * Redistributions of source code must retain the above copyright
+// notice, this list of conditions and the following disclaimer.
+//     * Neither the name of Google Inc. nor the names of its
+// contributors may be used to endorse or promote products derived from
+// this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+// "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+// LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+// A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+// OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+// SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+// LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+// DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+// THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include "mitto/css/css_selector_parser.h"
 
@@ -1052,6 +1076,17 @@ class Parser {
         ConsumeComplexSelector(stream, CssNestingType::kNone);
     return complex && !failed_parsing_ && stream.AtEnd() &&
            !ContainsUnknownWebkitPseudoElement(*complex);
+  }
+
+  // What is left of `stream` as one pseudo-element, or nothing.
+  std::optional<CssSimpleSelector> ConsumeOnlyPseudoElement(
+      CssTokenStream& stream) {
+    CssSimpleSelector selector(Match::kPseudoClass);
+    if (!ConsumePseudo(stream, selector) || !stream.AtEnd() ||
+        selector.match != Match::kPseudoElement) {
+      return std::nullopt;
+    }
+    return selector;
   }
 
  private:
@@ -2299,6 +2334,84 @@ scoped_refptr<CssSelectorList> ConsumeCssScopeBoundary(
 bool SupportsComplexSelector(CssTokenStream& stream,
                              const CssSelectorParserContext& context) {
   return Parser(context, /*parent=*/nullptr).SupportsComplexSelector(stream);
+}
+
+CssPseudoElementArgument ParseCssPseudoElement(
+    std::u16string_view text,
+    const bindings::RuntimeFeatureSet& features) {
+  const CssPseudoElementArgument invalid = {.is_valid = false};
+  CssSelectorParserContext context;
+  context.features = CssSelectorFeatures::From(features);
+  {
+    CssTokenStream stream(text);
+    int colons = 0;
+    while (colons < 2 && stream.Peek().type == CssTokenType::kColon) {
+      stream.Consume();
+      ++colons;
+    }
+    if (stream.Peek().type == CssTokenType::kIdent) {
+      const std::u16string name = base::ToLowerASCII(stream.Consume().value);
+      if (!base::IsStringASCII(name) ||
+          stream.Peek().type != CssTokenType::kEndOfFile) {
+        return invalid;
+      }
+      const Pseudo type =
+          ParsePseudoType(name, /*has_arguments=*/false, context.features);
+      switch (type) {
+        case Pseudo::kBefore:
+        case Pseudo::kAfter:
+        case Pseudo::kFirstLetter:
+        case Pseudo::kFirstLine:
+          return {.type = type};
+        case Pseudo::kWebKitCustomElement:
+        case Pseudo::kBlinkInternalElement:
+          if (colons == 2) {
+            return {};
+          }
+          break;
+        default:
+          break;
+      }
+    }
+    if (colons != 2) {
+      return colons == 1 ? invalid : CssPseudoElementArgument();
+    }
+  }
+  CssTokenStream stream(text);
+  std::optional<CssSimpleSelector> selector =
+      Parser(context, /*parent=*/nullptr).ConsumeOnlyPseudoElement(stream);
+  if (!selector) {
+    return invalid;
+  }
+  switch (selector->pseudo_type) {
+    // CSSSelector::GetPseudoId() has none for these.
+    case Pseudo::kCue:
+    case Pseudo::kPart:
+    case Pseudo::kSlotted:
+    case Pseudo::kWebKitCustomElement:
+    case Pseudo::kBlinkInternalElement:
+    // PseudoElement::IsWebExposed().
+    case Pseudo::kOverscrollAreaParent:
+      return invalid;
+    case Pseudo::kScrollButton:
+    case Pseudo::kHighlight:
+      return {.type = selector->pseudo_type,
+              .argument = std::move(selector->arguments.front())};
+    case Pseudo::kViewTransitionGroup:
+    case Pseudo::kViewTransitionGroupChildren:
+    case Pseudo::kViewTransitionImagePair:
+    case Pseudo::kViewTransitionOld:
+    case Pseudo::kViewTransitionNew:
+      // One name, and not "*".
+      if (selector->arguments.size() != 1 ||
+          selector->arguments.front().empty()) {
+        return invalid;
+      }
+      return {.type = selector->pseudo_type,
+              .argument = std::move(selector->arguments.front())};
+    default:
+      return {.type = selector->pseudo_type};
+  }
 }
 
 // static

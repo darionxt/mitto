@@ -593,7 +593,11 @@ void CustomElementDefinition::Upgrade(Element& element) {
   // The callbacks that the upgrade queues before the constructor runs: each
   // observed attribute's, then connectedCallback if it is connected.
   if (!observed_attributes_.empty()) {
-    const std::vector<Element::Attribute> attributes = element.attributes();
+    for (const std::u16string& name : observed_attributes_) {
+      element.SynchronizeAttribute(name);
+    }
+    const std::vector<Element::Attribute> attributes =
+        element.AttributesWithoutUpdate();
     for (const Element::Attribute& attribute : attributes) {
       if (HasAttributeChangedCallback(attribute.name)) {
         EnqueueAttributeChangedCallback(element, attribute.name, std::nullopt,

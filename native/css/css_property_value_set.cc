@@ -153,6 +153,23 @@ CssPropertyId CssPropertyValueSet::GetPropertyShorthand(
   return index ? properties_[*index].ShorthandId() : CssPropertyId::kInvalid;
 }
 
+bool CssPropertyValueSet::PropertyIsImportant(
+    const CssPropertyName& name,
+    const bindings::RuntimeFeatureSet& features) const {
+  if (const std::optional<size_t> index = FindPropertyIndex(name)) {
+    return properties_[*index].IsImportant();
+  }
+  if (name.IsCustomProperty()) {
+    return false;
+  }
+  const base::span<const CssPropertyId> longhands =
+      ShorthandForProperty(name.id(), features).longhands;
+  return !longhands.empty() &&
+         std::ranges::all_of(longhands, [&](CssPropertyId longhand) {
+           return PropertyIsImportant(CssPropertyName(longhand), features);
+         });
+}
+
 scoped_refptr<MutableCssPropertyValueSet> CssPropertyValueSet::MutableCopy()
     const {
   return base::MakeRefCounted<MutableCssPropertyValueSet>(properties_, mode_);
@@ -175,7 +192,11 @@ MutableCssPropertyValueSet::SetLonghandProperty(CssPropertyValue property) {
   if (id == CssPropertyId::kVariable) {
     index = FindPropertyIndex(property.name());
   } else {
-    DCHECK(id == CssPropertyId::kAll || !CssProperty::Get(id).IsShorthand());
+    // The font-variant of @font-face is one descriptor, whose name is also a
+    // shorthand's.
+    DCHECK(id == CssPropertyId::kAll ||
+           mode() == CssParserMode::kCssFontFaceRuleMode ||
+           !CssProperty::Get(id).IsShorthand());
     if (id == CssPropertyId::kAll) {
       RemovePropertiesAffectedByAll();
     }
@@ -254,6 +275,11 @@ bool MutableCssPropertyValueSet::RemovePropertiesInSet(
   return RemoveIf([&](const CssPropertyValue& property) {
     return std::ranges::contains(ids, property.PropertyId());
   });
+}
+
+void MutableCssPropertyValueSet::Clear() {
+  properties_.clear();
+  has_all_ = false;
 }
 
 std::optional<size_t> MutableCssPropertyValueSet::FindInsertionPointForId(

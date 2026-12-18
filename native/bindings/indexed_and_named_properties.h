@@ -45,9 +45,8 @@ inline constexpr uint8_t kNamedGetterHasSideEffects = 1 << 2;
 // prototype chain of the same name.
 inline constexpr uint8_t kNamedPropertiesOverrideBuiltIns = 1 << 3;
 // What bind_gen does for the interfaces that it says abuse named properties,
-// HTMLEmbedElement and HTMLObjectElement among them: the named property
-// setter runs for each assignment, which it then leaves to an ordinary
-// [[Set]], and a definition is always an ordinary one.
+// CSSStyleDeclaration, HTMLEmbedElement and HTMLObjectElement: a definition is
+// always an ordinary one.
 inline constexpr uint8_t kNamedPropertiesAbused = 1 << 4;
 
 // What the class of an interface gives: each function reads the object that
@@ -78,8 +77,10 @@ struct IndexedAndNamedProperties {
                    const std::u16string& name);
   uint8_t flags;
   // The named property setter, which converts `value` and may throw, leaving
-  // the exception pending. Null without one.
-  void (*named_setter)(v8::Isolate* isolate,
+  // the exception pending: whether it took the assignment, or else leaves it
+  // to an ordinary [[Set]], as an interface that abuses named properties does
+  // for a name that is none of its own. Null without one.
+  bool (*named_setter)(v8::Isolate* isolate,
                        v8::Local<v8::Object> holder,
                        const std::u16string& name,
                        v8::Local<v8::Value> value);

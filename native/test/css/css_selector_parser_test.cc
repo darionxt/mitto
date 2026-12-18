@@ -446,6 +446,40 @@ TEST(CssSelectorParserTest, NestingTypeImpliedDescendant) {
             GetImplicitlyAddedPseudo(u":scope .foo", CssNestingType::kNone));
 }
 
+// Blink has no test of ParsePseudoElement()'s own; Chrome 157 gave or refused a
+// style for these.
+TEST(CssSelectorParserTest, PseudoElementArgument) {
+  const auto parse = [](std::u16string_view text) {
+    return ParseCssPseudoElement(text, MakeTestParserContext()->features());
+  };
+  // The element itself.
+  for (const char16_t* const text :
+       {u"", u"marker", u"no-such", u"-webkit-no-such", u"::-webkit-no-such",
+        u" ::before"}) {
+    SCOPED_TRACE(std::u16string_view(text));
+    EXPECT_TRUE(parse(text).is_valid);
+    EXPECT_EQ(CssPseudoType::kUnknown, parse(text).type);
+  }
+  for (const char16_t* const text :
+       {u"before", u":before", u"::before", u"::BEFORE", u"::b\\65 fore"}) {
+    SCOPED_TRACE(std::u16string_view(text));
+    EXPECT_TRUE(parse(text).is_valid);
+    EXPECT_EQ(CssPseudoType::kBefore, parse(text).type);
+  }
+  EXPECT_EQ(CssPseudoType::kMarker, parse(u"::marker").type);
+  for (const char16_t* const text :
+       {u":::before", u"::before ", u"::before::after", u":marker", u":no-such",
+        u"::no-such", u"::slotted(a)", u"::part(a)", u"::cue(a)",
+        u"::highlight", u"::highlight()", u"::highlight(a, b)"}) {
+    SCOPED_TRACE(std::u16string_view(text));
+    EXPECT_FALSE(parse(text).is_valid);
+  }
+  const CssPseudoElementArgument highlight = parse(u"::highlight(a)");
+  EXPECT_TRUE(highlight.is_valid);
+  EXPECT_EQ(CssPseudoType::kHighlight, highlight.type);
+  EXPECT_EQ(u"a", highlight.argument);
+}
+
 }  // namespace
 
 }  // namespace mitto
