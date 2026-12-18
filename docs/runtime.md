@@ -1422,13 +1422,37 @@ A page learns its machine's fonts from how wide text comes out, so a Page has th
 
 ### Layout
 
-Layout gives each box of a document its size and its place, which a page reads through `getBoundingClientRect()`, `offsetWidth` and `getComputedStyle()`. [`native/layout`](../native/layout) ports Blink's, part by part: so far it has the geometry that layout computes with and the space that floats leave free, and no box asks them yet.
+Layout gives each box of a document its size and its place, which a page reads through `getBoundingClientRect()`, `offsetWidth` and `getComputedStyle()`. [`native/layout`](../native/layout) ports Blink's, part by part: so far it has the geometry that layout computes with, the space that floats leave free, and the boxes themselves. No document has a box tree yet, and nothing places a box.
 
 - **Numbers** ([`layout_unit.h`](../native/geometry/layout_unit.h)) are `LayoutUnit`s, fixed-point numbers of 1/64 CSS pixel that stop at their least and greatest value, so that sums come out as Chrome's to the last bit. Text has finer ones. Style measures in them too, so they are in [`native/geometry`](../native/geometry), below both.
 - **Geometry** ([`native/layout/geometry`](../native/layout/geometry)) comes in two kinds. Logical offsets, sizes, rects and sides go along the lines of a box, inline, and across them, block, which is how the algorithms compute, whatever the box's `writing-mode` and `direction`. Physical ones go from the left and the top, which is how boxes are placed and read. [`WritingModeConverter`](../native/layout/geometry/writing_mode_converter.h) turns one into the other.
 - **The exclusion space** ([`exclusion_space.h`](../native/layout/exclusions/exclusion_space.h)) holds the floats of a block formatting context, and gives the places beside and below them where a box of some width fits. Blink keeps it on its garbage collected heap. Here it counts references, so that geometry needs no V8, and a copy of a space still shares what it can with the space it came from, as in Blink.
 
-`layout_test` runs the cases of Blink's tests of these files ([building.md](building.md#the-tests-of-layout)).
+- **The box tree** ([`layout_object.h`](../native/layout/layout_object.h)) mirrors the flat tree: an element with a box has one `LayoutObject`, and so has a text that is laid out. They live on V8's C++ heap beside the nodes, and are part of the same build target, as each holds the other. The class of a box says how it lays out its children. [`layout_object_factory.h`](../native/layout/layout_object_factory.h) picks it by the element and its `display`, as Blink's elements do.
+- **Anonymous boxes** are those that no element asked for. A block container holds either lines or blocks, so a run of inline content among blocks gets a block of its own. A block in an inline box gets one too, which splits the lines around it. A part of a table that stands alone gets the rest of the table around it. The boxes make them in `AddChild()` and take them away in `RemoveChild()`, whatever the order in which a script changes the tree, as Blink does.
+- **Marks** on a box say what the next layout has to do for it: a full layout of the box, or of something in it, or only of a positioned box, its min-content and max-content widths, and the text of its lines. A mark goes up to the root of the tree, through the box that each position is computed against, so a tree without one at its root needs no layout. Any change of a box's style marks it for a full layout, where Blink tells the properties that only paint from the rest: that costs time, not a result.
+
+| Box | Elements and `display` values |
+|---|---|
+| `LayoutBlockFlow` | `block`, `flow-root`, `inline-block` and `list-item`, and `button`, `fieldset`, `textarea` and most types of `input` whatever their `display` |
+| `LayoutInline` | `inline`, `ruby` and `ruby-text` |
+| `LayoutText`, `LayoutBR`, `LayoutWordBreak` | A text, `br` and `wbr` |
+| `LayoutFlexibleBox` | `flex`, `-webkit-box`, a drop-down `select` and `input type=range` |
+| `LayoutGrid` | `grid` |
+| `LayoutTable` and its parts | `table` and the `table-*` values |
+| `LayoutReplaced` | `img`, `canvas`, `video`, `audio` with controls, `iframe`, `frame`, `frameset`, `object` and `embed` with what they loaded, `input type=image`, and the outermost `svg` |
+| `LayoutView` | The document |
+
+Known Gaps of the box tree, where a box stands in for one that Blink has a class for:
+
+- `grid-lanes`, MathML's `math` and `block ruby` make block containers.
+- A list item has no marker, and nothing has the boxes of `::before`, `::after` and the other pseudo-elements.
+- The elements in an `svg` have no boxes.
+- An image that failed to load keeps the box of an image, where Chrome shows its `alt` text.
+- The frames of a `frameset` have no boxes, and neither have the elements in a `canvas` whose `content` is `drawable`.
+- A transform, a filter, a backdrop filter and `will-change` do not make a box the container of the fixed boxes in it, as computed style does not have them. `perspective`, `transform-style: preserve-3d` and containment do.
+
+`layout_test` runs the cases of Blink's tests of these files, and others of the box tree's own ([building.md](building.md#the-tests-of-layout)).
 
 ### The tree builder
 

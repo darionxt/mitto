@@ -4,6 +4,10 @@
 
 import("//build/config/sanitizers/sanitizers.gni")
 import("//mitto/bindings/generated_files.gni")
+import("//mitto/layout/flex/flex.gni")
+import("//mitto/layout/grid/grid.gni")
+import("//mitto/layout/layout.gni")
+import("//mitto/layout/table/table.gni")
 
 # The Sanitizer API's built-in configurations, from Blink's copies of them.
 action("sanitizer_builtin_tables") {
@@ -1114,6 +1118,10 @@ source_set("dom") {
     sources += [ "$root_gen_dir/mitto/bindings/$file" ]
   }
   sources += get_target_outputs(":sanitizer_builtin_tables")
+
+  # A box and its node hold each other, so layout's boxes are in here too.
+  sources += mitto_layout_sources + mitto_layout_flex_sources +
+             mitto_layout_grid_sources + mitto_layout_table_sources
   public_deps = [
     # Frame and HTMLFrameOwnerElement hold sandbox flags.
     "//mitto:content_security_policy",

@@ -1,0 +1,5 @@
+# The boxes of grids, which //mitto/dom holds.
+mitto_layout_grid_sources = [
+  "//mitto/layout/grid/layout_grid.cc",
+  "//mitto/layout/grid/layout_grid.h",
+]

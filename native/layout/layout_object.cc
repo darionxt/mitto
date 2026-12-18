@@ -1,0 +1,585 @@
+// Copyright (C) 1999 Lars Knoll (knoll@kde.org)
+//           (C) 1999 Antti Koivisto (koivisto@kde.org)
+//           (C) 2000 Dirk Mueller (mueller@kde.org)
+//           (C) 2004 Allan Sandfeld Jensen (kde@carewolf.com)
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2011 Apple Inc.
+//               All rights reserved.
+// Copyright (C) 2009 Google Inc. All rights reserved.
+// Copyright (C) 2009 Torch Mobile Inc. All rights reserved.
+//               (http://www.torchmobile.com/)
+// Copyright (C) 2000 Lars Knoll (knoll@kde.org)
+//           (C) 2000 Antti Koivisto (koivisto@kde.org)
+// Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2012 Apple Inc.
+//               All rights reserved.
+//           (C) 2004-2005 Allan Sandfeld Jensen (kde@carewolf.com)
+// Copyright (C) 2006, 2007 Nicholas Shanks (webkit@nickshanks.com)
+// Copyright (C) 2005, 2006, 2007, 2008, 2009, 2010, 2011, 2012, 2013 Apple Inc.
+// All rights reserved.
+// Copyright (C) 2007 Alexey Proskuryakov <ap@webkit.org>
+// Copyright (C) 2007, 2008 Eric Seidel <eric@webkit.org>
+// Copyright (C) 2008, 2009 Torch Mobile Inc. All rights reserved.
+// (http://www.torchmobile.com/)
+// Copyright (c) 2011, Code Aurora Forum. All rights reserved.
+// Copyright (C) Research In Motion Limited 2011. All rights reserved.
+// Copyright (C) 2012 Google Inc. All rights reserved.
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+//
+// Copyright 2022 The Chromium Authors
+// Copyright 2014 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
+// Upstream: third_party/blink/renderer/core/css/resolver/style_resolver.cc
+// Upstream: third_party/blink/renderer/core/layout/layout_object.cc
+// Upstream: third_party/blink/renderer/core/layout/layout_object.h
+// Upstream: third_party/blink/renderer/core/layout/layout_object_hot.cc
+// Upstream: third_party/blink/renderer/core/layout/layout_object_inl.h
+// Upstream: third_party/blink/renderer/core/layout/layout_object_inlines.h
+
+#include "mitto/layout/layout_object.h"
+
+#include <utility>
+
+#include "base/check_op.h"
+#include "base/notreached.h"
+#include "mitto/dom/document.h"
+#include "mitto/dom/element.h"
+#include "mitto/dom/node.h"
+#include "mitto/layout/layout_box.h"
+#include "mitto/layout/layout_box_model_object.h"
+#include "mitto/layout/layout_object_child_list.h"
+#include "mitto/layout/table/layout_table.h"
+
+namespace mitto {
+
+namespace {
+
+// Whether an inner width that a change makes dirty leaves one around it dirty
+// even where this box's own was so before.
+bool ShouldInvalidateBeyond(const LayoutObject& object) {
+  // No width is ever computed for text, inline boxes, and a table's rows and
+  // sections alone, so that nothing clears their marks.
+  return object.IsLayoutInline() || object.IsText() || object.IsTableRow() ||
+         object.IsTableSection();
+}
+
+}  // namespace
+
+scoped_refptr<const ComputedStyle> CreateAnonymousStyle(
+    const ComputedStyle& parent_style,
+    EDisplay display) {
+  ComputedStyleBuilder builder(ComputedStyle::Initial(), parent_style);
+  builder.SetUnicodeBidi(parent_style.GetUnicodeBidi());
+  builder.SetDisplay(display);
+  return builder.BuildStyle();
+}
+
+LayoutObject::LayoutObject(Node* node) : node_(node), is_anonymous_(!node) {}
+
+LayoutObject::~LayoutObject() = default;
+
+void LayoutObject::Trace(cppgc::Visitor* visitor) const {
+  visitor->Trace(node_);
+  visitor->Trace(parent_);
+  visitor->Trace(previous_);
+  visitor->Trace(next_);
+}
+
+LayoutObject* LayoutObject::SlowFirstChild() const {
+  const LayoutObjectChildList* const children = VirtualChildren();
+  return children ? children->FirstChild() : nullptr;
+}
+
+LayoutObject* LayoutObject::SlowLastChild() const {
+  const LayoutObjectChildList* const children = VirtualChildren();
+  return children ? children->LastChild() : nullptr;
+}
+
+LayoutObjectChildList* LayoutObject::VirtualChildren() {
+  return nullptr;
+}
+
+const LayoutObjectChildList* LayoutObject::VirtualChildren() const {
+  return nullptr;
+}
+
+bool LayoutObject::IsDescendantOf(const LayoutObject* ancestor) const {
+  for (const LayoutObject* object = this; object; object = object->Parent()) {
+    if (object == ancestor) {
+      return true;
+    }
+  }
+  return false;
+}
+
+LayoutObject* LayoutObject::NextInPreOrder() const {
+  if (LayoutObject* const child = SlowFirstChild()) {
+    return child;
+  }
+  return NextInPreOrderAfterChildren();
+}
+
+LayoutObject* LayoutObject::NextInPreOrder(
+    const LayoutObject* stay_within) const {
+  if (LayoutObject* const child = SlowFirstChild()) {
+    return child;
+  }
+  return NextInPreOrderAfterChildren(stay_within);
+}
+
+LayoutObject* LayoutObject::NextInPreOrderAfterChildren() const {
+  return NextInPreOrderAfterChildren(nullptr);
+}
+
+LayoutObject* LayoutObject::NextInPreOrderAfterChildren(
+    const LayoutObject* stay_within) const {
+  for (const LayoutObject* object = this; object && object != stay_within;
+       object = object->Parent()) {
+    if (object->NextSibling()) {
+      return object->NextSibling();
+    }
+  }
+  return nullptr;
+}
+
+LayoutObject* LayoutObject::PreviousInPreOrder() const {
+  LayoutObject* object = PreviousSibling();
+  if (!object) {
+    return Parent();
+  }
+  while (LayoutObject* const last_child = object->SlowLastChild()) {
+    object = last_child;
+  }
+  return object;
+}
+
+bool LayoutObject::CanHaveChildren() const {
+  return VirtualChildren();
+}
+
+bool LayoutObject::IsChildAllowed(LayoutObject* child,
+                                  const ComputedStyle& style) const {
+  return true;
+}
+
+void LayoutObject::AddChild(LayoutObject* new_child,
+                            LayoutObject* before_child) {
+  LayoutObjectChildList* const children = VirtualChildren();
+  CHECK(children);
+  if (!RequiresAnonymousTableWrappers(new_child)) {
+    children->InsertChildNode(this, new_child, before_child);
+    return;
+  }
+
+  // A part of a table that is in none: it goes into the anonymous table before
+  // it, or into a new one.
+  // https://www.w3.org/TR/CSS2/tables.html#anonymous-boxes
+  LayoutObject* const after_child =
+      before_child ? before_child->PreviousSibling() : children->LastChild();
+  LayoutObject* table = nullptr;
+  if (after_child && after_child->IsAnonymous() && after_child->IsTable()) {
+    table = after_child;
+  } else {
+    table = LayoutTable::CreateAnonymousWithParent(*this);
+    children->InsertChildNode(this, table, before_child);
+  }
+  table->AddChild(new_child);
+}
+
+void LayoutObject::RemoveChild(LayoutObject* old_child) {
+  LayoutObjectChildList* const children = VirtualChildren();
+  CHECK(children);
+
+  // With the child gone, the anonymous boxes on both sides of it may be one.
+  auto* const previous_sibling =
+      DynamicTo<LayoutBoxModelObject>(old_child->PreviousSibling());
+  auto* const next_sibling =
+      DynamicTo<LayoutBoxModelObject>(old_child->NextSibling());
+  children->RemoveChildNode(this, old_child);
+  LayoutBoxModelObject::AttemptToMerge(previous_sibling, next_sibling);
+}
+
+void LayoutObject::Destroy() {
+  // Set first, so that RemoveChild() of the parent and of the anonymous boxes
+  // around this one leave it alone.
+  being_destroyed_ = true;
+  WillBeDestroyed();
+}
+
+void LayoutObject::DestroyAndCleanupAnonymousWrappers() {
+  LayoutObject* destroy_root = this;
+  for (LayoutObject* parent = destroy_root->Parent();
+       parent && parent->IsAnonymous(); parent = parent->Parent()) {
+    if (destroy_root->PreviousSibling() || destroy_root->NextSibling()) {
+      break;
+    }
+    destroy_root = parent;
+  }
+  destroy_root->Destroy();
+}
+
+bool LayoutObject::IsDocumentElement() const {
+  return node_ && GetDocument().DocumentElement() == node_;
+}
+
+Element* LayoutObject::GetElement() const {
+  Node* const node = GetNode();
+  return node && node->IsElementNode() ? static_cast<Element*>(node) : nullptr;
+}
+
+Document& LayoutObject::GetDocument() const {
+  CHECK(node_);
+  return node_->GetDocument();
+}
+
+void LayoutObject::SetStyle(scoped_refptr<const ComputedStyle> new_style) {
+  if (style_ == new_style) {
+    return;
+  }
+  if (style_ && *style_ == *new_style) {
+    style_ = std::move(new_style);
+    return;
+  }
+  StyleWillChange(style_.get(), *new_style);
+  const scoped_refptr<const ComputedStyle> old_style =
+      std::exchange(style_, std::move(new_style));
+  StyleDidChange(old_style.get(), *style_);
+}
+
+LayoutObject* LayoutObject::Container() const {
+  if (IsText()) {
+    return Parent();
+  }
+  switch (Style().GetPosition()) {
+    case EPosition::kFixed:
+      return ContainerForFixedPosition();
+    case EPosition::kAbsolute:
+      return ContainerForAbsolutePosition();
+    case EPosition::kStatic:
+    case EPosition::kRelative:
+    case EPosition::kSticky:
+      return Parent();
+  }
+  NOTREACHED();
+}
+
+LayoutObject* LayoutObject::ContainerForAbsolutePosition() const {
+  LayoutObject* object = Parent();
+  while (object && !object->CanContainAbsolutePositionObjects()) {
+    object = object->Parent();
+  }
+  return object;
+}
+
+LayoutObject* LayoutObject::ContainerForFixedPosition() const {
+  LayoutObject* object = Parent();
+  while (object && !object->CanContainFixedPositionObjects()) {
+    object = object->Parent();
+  }
+  return object;
+}
+
+LayoutBox* LayoutObject::ContainingBlock() const {
+  LayoutObject* const container = Container();
+  return container ? container->InclusiveContainingBlock() : nullptr;
+}
+
+LayoutBox* LayoutObject::ContainingBlockForAbsolutePosition() const {
+  LayoutObject* const container = ContainerForAbsolutePosition();
+  return container ? container->InclusiveContainingBlock() : nullptr;
+}
+
+LayoutBox* LayoutObject::ContainingBlockForFixedPosition() const {
+  LayoutObject* const container = ContainerForFixedPosition();
+  return container ? container->InclusiveContainingBlock() : nullptr;
+}
+
+LayoutBox* LayoutObject::InclusiveContainingBlock() {
+  LayoutBox* const box = DynamicTo<LayoutBox>(this);
+  return box ? box : ContainingBlock();
+}
+
+LayoutBox* LayoutObject::EnclosingBox() const {
+  for (LayoutObject* object = const_cast<LayoutObject*>(this); object;
+       object = object->Parent()) {
+    if (object->IsBox()) {
+      return To<LayoutBox>(object);
+    }
+  }
+  return nullptr;
+}
+
+void LayoutObject::SetNeedsLayout(MarkingBehavior mark_parents) {
+  const bool already_needed_layout = self_needs_full_layout_;
+  self_needs_full_layout_ = true;
+  if (!already_needed_layout && mark_parents == kMarkContainerChain) {
+    MarkContainerChainForLayout();
+  }
+}
+
+void LayoutObject::SetNeedsLayoutAndIntrinsicWidthsRecalc() {
+  SetNeedsLayout();
+  SetIntrinsicLogicalWidthsDirty();
+}
+
+void LayoutObject::SetChildNeedsLayout(MarkingBehavior mark_parents) {
+  const bool already_needed_layout = child_needs_full_layout_;
+  child_needs_full_layout_ = true;
+  if (!already_needed_layout && mark_parents == kMarkContainerChain) {
+    MarkContainerChainForLayout();
+  }
+}
+
+void LayoutObject::SetNeedsSimplifiedLayout() {
+  const bool already_needed_layout = needs_simplified_layout_;
+  needs_simplified_layout_ = true;
+  if (!already_needed_layout) {
+    MarkContainerChainForLayout();
+  }
+}
+
+void LayoutObject::ClearNeedsLayout() {
+  ever_had_layout_ = true;
+  self_needs_full_layout_ = false;
+  child_needs_full_layout_ = false;
+  needs_simplified_layout_ = false;
+}
+
+void LayoutObject::MarkContainerChainForLayout() {
+  LayoutObject* object = Container();
+  const LayoutObject* last = this;
+  bool simplified_normal_flow_layout = NeedsSimplifiedLayoutOnly();
+  while (object) {
+    if (object->SelfNeedsFullLayout()) {
+      return;
+    }
+
+    // The outermost box of a tree without a view gets no mark. It gets one as
+    // the tree goes into the document's.
+    LayoutObject* container = object->Container();
+    if (!container && !object->IsLayoutView()) {
+      return;
+    }
+
+    if (!last->IsText() && last->Style().HasOutOfFlowPosition()) {
+      object = last->ContainingBlock();
+      container = object->Container();
+      simplified_normal_flow_layout = true;
+    }
+
+    if (simplified_normal_flow_layout) {
+      if (object->NeedsSimplifiedLayout()) {
+        return;
+      }
+      object->needs_simplified_layout_ = true;
+    } else {
+      if (object->ChildNeedsFullLayout()) {
+        return;
+      }
+      object->child_needs_full_layout_ = true;
+    }
+    last = object;
+    object = container;
+  }
+}
+
+void LayoutObject::MarkParentForOutOfFlowPositionedChange() {
+  LayoutObject* object = Parent();
+  if (!object) {
+    return;
+  }
+
+  // The lines that the box would be in have a character in its place.
+  object->SetChildNeedsCollectInlines();
+
+  const LayoutBox* const containing_block = ContainingBlock();
+  while (object != containing_block) {
+    object->SetChildNeedsLayout(kMarkOnlyThis);
+    object = object->Container();
+  }
+  if (object) {
+    object->SetChildNeedsLayout();
+  }
+}
+
+void LayoutObject::SetIntrinsicLogicalWidthsDirty(
+    MarkingBehavior mark_parents) {
+  intrinsic_logical_widths_dirty_ = true;
+  if (mark_parents == kMarkContainerChain &&
+      (IsText() || !Style().HasOutOfFlowPosition())) {
+    InvalidateContainerIntrinsicLogicalWidths();
+  }
+}
+
+void LayoutObject::InvalidateContainerIntrinsicLogicalWidths() {
+  LayoutObject* object = Container();
+  while (object && (!object->IntrinsicLogicalWidthsDirty() ||
+                    ShouldInvalidateBeyond(*object))) {
+    LayoutObject* const container = object->Container();
+    // As in MarkContainerChainForLayout().
+    if (!container && !object->IsLayoutView()) {
+      break;
+    }
+    object->intrinsic_logical_widths_dirty_ = true;
+    // A positioned box has no part in the sizes of its containing block.
+    if (object->Style().HasOutOfFlowPosition()) {
+      break;
+    }
+    object = container;
+  }
+}
+
+void LayoutObject::SetNeedsCollectInlines() {
+  if (NeedsCollectInlines()) {
+    return;
+  }
+  needs_collect_inlines_ = true;
+  if (Parent()) {
+    Parent()->SetChildNeedsCollectInlines();
+  }
+}
+
+void LayoutObject::SetChildNeedsCollectInlines() {
+  for (LayoutObject* object = this; object && !object->NeedsCollectInlines();
+       object = object->Parent()) {
+    object->needs_collect_inlines_ = true;
+    // What is not an inline box holds the lines, and ends the search.
+    if (!object->IsLayoutInline()) {
+      break;
+    }
+  }
+}
+
+LayoutObject::PositionedState LayoutObject::ToPositionedState(
+    EPosition position) {
+  switch (position) {
+    case EPosition::kStatic:
+      return kIsStaticallyPositioned;
+    case EPosition::kRelative:
+      return kIsRelativelyPositioned;
+    case EPosition::kAbsolute:
+    case EPosition::kFixed:
+      return kIsOutOfFlowPositioned;
+    case EPosition::kSticky:
+      return kIsStickyPositioned;
+  }
+  NOTREACHED();
+}
+
+void LayoutObject::SetDocumentForAnonymous(Document& document) {
+  DCHECK(is_anonymous_);
+  node_ = &document;
+}
+
+void LayoutObject::StyleDidChange(const ComputedStyle* old_style,
+                                  const ComputedStyle& new_style) {
+  // A box that gets its first style is not in the tree yet, and gets its mark
+  // as it goes in.
+  if (!old_style) {
+    return;
+  }
+  // SetNeedsLayout() does not go up from a box that has its mark already, and
+  // another position may have given it another container since.
+  if (SelfNeedsFullLayout() &&
+      old_style->GetPosition() != new_style.GetPosition()) {
+    MarkContainerChainForLayout();
+  }
+  SetNeedsLayoutAndIntrinsicWidthsRecalc();
+}
+
+void LayoutObject::PropagateStyleToAnonymousChildren() {
+  for (LayoutObject* child = SlowFirstChild(); child;
+       child = child->NextSibling()) {
+    if (!child->IsAnonymous() || child->Style().StyleType() != kPseudoIdNone ||
+        child->AnonymousHasStylePropagationOverride()) {
+      continue;
+    }
+    child->SetStyle(CreateAnonymousStyle(Style(), child->Style().Display()));
+  }
+
+  // The texts of a pseudo-element have its own style.
+  if (Style().StyleType() == kPseudoIdNone) {
+    return;
+  }
+  LayoutObject* child = NextInPreOrder(this);
+  while (child) {
+    if (!child->IsAnonymous()) {
+      child = child->NextInPreOrderAfterChildren(this);
+      continue;
+    }
+    if (child->IsText()) {
+      child->SetStyle(style_);
+    }
+    child = child->NextInPreOrder(this);
+  }
+}
+
+bool LayoutObject::AnonymousHasStylePropagationOverride() const {
+  return false;
+}
+
+void LayoutObject::WillBeDestroyed() {
+  if (LayoutObjectChildList* const children = VirtualChildren()) {
+    children->DestroyLeftoverChildren();
+  }
+  Remove();
+}
+
+bool LayoutObject::RequiresAnonymousTableWrappers(
+    const LayoutObject* new_child) const {
+  // https://www.w3.org/TR/CSS2/tables.html#anonymous-boxes
+  if (new_child->IsLayoutTableCol()) {
+    const bool is_column_in_column_group =
+        new_child->Style().Display() == EDisplay::kTableColumn &&
+        IsLayoutTableCol();
+    return !IsTable() && !is_column_in_column_group;
+  }
+  if (new_child->IsTableCaption() || new_child->IsTableSection()) {
+    return !IsTable();
+  }
+  if (new_child->IsTableRow()) {
+    return !IsTableSection();
+  }
+  if (new_child->IsTableCell()) {
+    return !IsTableRow();
+  }
+  return false;
+}
+
+bool LayoutObject::ComputeIsFixedContainer(const ComputedStyle& style) const {
+  // The view holds what nothing else does.
+  if (IsLayoutView()) {
+    return true;
+  }
+  // https://www.w3.org/TR/css-transforms-1/#containing-block-for-all-descendants
+  // Of the properties that make a box one, these two are in a style so far. A
+  // transform, a filter, a backdrop filter and `will-change` are not.
+  if (IsBox() && (style.HasPerspective() ||
+                  style.TransformStyle3D() == ETransformStyle3D::kPreserve3d)) {
+    return true;
+  }
+  // https://www.w3.org/TR/css-contain-1/#containment-layout
+  return ShouldApplyPaintContainment(style) ||
+         ShouldApplyLayoutContainment(style);
+}
+
+bool LayoutObject::ComputeIsAbsoluteContainer(const ComputedStyle& style,
+                                              bool is_fixed_container) const {
+  return is_fixed_container || style.GetPosition() != EPosition::kStatic;
+}
+
+}  // namespace mitto
