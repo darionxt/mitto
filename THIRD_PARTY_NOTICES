@@ -970,7 +970,7 @@ limitations under the License.
 ================================================================================
 Name: bitflags
 Directory: //third_party/rust/bitflags/v2
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://crates.io/crates/bitflags
 Licence: Apache-2.0
 
@@ -1458,7 +1458,7 @@ THE SOFTWARE.
 ================================================================================
 Name: bytemuck
 Directory: //third_party/rust/bytemuck/v1
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://crates.io/crates/bytemuck
 Licence: Apache-2.0
 
@@ -3752,7 +3752,7 @@ limitations under the License.
 ================================================================================
 Name: Emoji Segmenter
 Directory: //third_party/emoji-segmenter
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://github.com/googlei18n/emoji-segmenter
 Licence: Apache-2.0
 
@@ -4129,7 +4129,7 @@ the following restrictions:
 ================================================================================
 Name: font-types
 Directory: //third_party/rust/font_types/v0_12
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://crates.io/crates/font-types
 Licence: Apache-2.0
 
@@ -4541,7 +4541,7 @@ Licence file: //base/third_party/symbolize/LICENSE
 ================================================================================
 Name: harfbuzz
 Directory: //third_party/harfbuzz
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: http://harfbuzz.org
 Licence: MIT-Modern-Variant
 
@@ -4593,7 +4593,7 @@ PROVIDE MAINTENANCE, SUPPORT, UPDATES, ENHANCEMENTS, OR MODIFICATIONS.
 ================================================================================
 Name: harfrust
 Directory: //third_party/rust/harfrust/v0_14
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://crates.io/crates/harfrust
 Licence: MIT
 
@@ -6449,7 +6449,7 @@ ICU 1.8.1 to ICU 57.1 © 1995-2016 International Business Machines Corporation a
 ================================================================================
 Name: icu_properties
 Directory: //third_party/rust/icu_properties/v2
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://crates.io/crates/icu_properties
 Licence: Unicode-3.0
 
@@ -6505,7 +6505,7 @@ ICU 1.8.1 to ICU 57.1 © 1995-2016 International Business Machines Corporation a
 ================================================================================
 Name: icu_properties_data
 Directory: //third_party/rust/icu_properties_data/v2
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://crates.io/crates/icu_properties_data
 Licence: Unicode-3.0
 
@@ -10086,7 +10086,7 @@ DEALINGS IN THE SOFTWARE.
 ================================================================================
 Name: once_cell
 Directory: //third_party/rust/once_cell/v1
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://crates.io/crates/once_cell
 Licence: Apache-2.0
 
@@ -11130,7 +11130,7 @@ Licence file: //third_party/re2/LICENSE
 ================================================================================
 Name: read-fonts
 Directory: //third_party/rust/read_fonts/v0_45
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://crates.io/crates/read-fonts
 Licence: Apache-2.0
 
@@ -12799,7 +12799,7 @@ For more information, please see
 ================================================================================
 Name: skrifa
 Directory: //third_party/rust/skrifa/v0_48
-Page program on: macOS arm64
+Page program on: Linux x86_64, macOS arm64, Windows x64
 URL: https://crates.io/crates/skrifa
 Licence: Apache-2.0
 
@@ -15966,11 +15966,11 @@ THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ================================================================================
 Files:
   //third_party/blink/renderer/core/css/mathml.css
-    Page program on: macOS arm64
+    Page program on: Linux x86_64, macOS arm64, Windows x64
     The default style sheet used to render MathML.
     Copyright (C) 2014 Google Inc. All rights reserved.
   //third_party/blink/renderer/core/css/svg.css
-    Page program on: macOS arm64
+    Page program on: Linux x86_64, macOS arm64, Windows x64
     The default style sheet used to render SVG.
     Copyright (C) 2005, 2006 Apple Computer, Inc.  All rights reserved.
 
@@ -16194,12 +16194,12 @@ the terms of any one of the MPL, the GPL or the LGPL.
 ================================================================================
 Files:
   //third_party/blink/renderer/core/html/resources/html.css
-    Page program on: macOS arm64
+    Page program on: Linux x86_64, macOS arm64, Windows x64
     The default style sheet used to render HTML.
     Copyright (C) 2000 Lars Knoll (knoll@kde.org)
     Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc. All rights reserved.
   //third_party/blink/renderer/core/html/resources/quirks.css
-    Page program on: macOS arm64
+    Page program on: Linux x86_64, macOS arm64, Windows x64
     Additonal style sheet used to render HTML pages in quirks mode.
     Copyright (C) 2000-2003 Lars Knoll (knoll@kde.org)
     Copyright (C) 2004, 2006, 2007 Apple Inc. All rights reserved.
