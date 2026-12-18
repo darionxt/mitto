@@ -273,7 +273,6 @@ class ComputedStyleGetters : public ComputedStyleBase {
   // The images that come before Cursor(), or null.
   const CursorList* Cursors() const { return CursorDataInternal(); }
   const ShapeValue* ShapeOutside() const { return ShapeOutsideInternal(); }
-  bool HasPerspective() const { return Perspective() >= 0; }
 
   // Text.
   bool IsHorizontalWritingMode() const {
