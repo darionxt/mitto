@@ -26,6 +26,7 @@
 // SUCH DAMAGE.
 //
 // Upstream: third_party/blink/renderer/core/css/basic_shape_functions.cc
+// Upstream: third_party/blink/renderer/core/style/basic_shapes.h
 
 #include "mitto/style/basic_shape.h"
 
@@ -62,7 +63,9 @@ class ShapeComputer {
   STACK_ALLOCATED();
 
  public:
-  explicit ShapeComputer(StyleResolverState& state) : state_(state) {}
+  // The lengths come out in pixels of a style whose zoom is `output_zoom`.
+  ShapeComputer(StyleResolverState& state, float output_zoom)
+      : state_(state), output_zoom_(output_zoom) {}
 
   scoped_refptr<const CssValue> Compute(const CssValue& shape) const {
     if (const auto* const circle = DynamicTo<CssCircleValue>(&shape)) {
@@ -79,11 +82,17 @@ class ShapeComputer {
       for (CssPosition& point : points) {
         point = {.x = LengthValue(*point.x), .y = LengthValue(*point.y)};
       }
+      // A rounding that comes to 0 is none, as Blink's polygon has a rounding
+      // only if it is not 0.
+      scoped_refptr<const CssPrimitiveValue> rounding_radius;
+      if (polygon->RoundingRadius()) {
+        const Length radius = ConvertLength(state_, *polygon->RoundingRadius());
+        if (!radius.IsZero()) {
+          rounding_radius = ValueOf(radius);
+        }
+      }
       return base::MakeRefCounted<CssPolygonValue>(
-          polygon->wind_rule(),
-          polygon->RoundingRadius() ? LengthValue(*polygon->RoundingRadius())
-                                    : nullptr,
-          std::move(points));
+          polygon->wind_rule(), std::move(rounding_radius), std::move(points));
     }
     if (const auto* const rectangle = DynamicTo<CssRectangleValue>(&shape)) {
       return Inset(*rectangle);
@@ -108,12 +117,12 @@ class ShapeComputer {
   }
 
  private:
-  // A value of `length` for a style with the zoom of this one.
+  // A value of `length` for a style with the output zoom.
   scoped_refptr<const CssPrimitiveValue> ValueOf(const Length& length) const {
     // Only a length that no shape takes, such as auto, has a value of another
     // type.
-    return base::WrapRefCounted(&To<CssPrimitiveValue>(
-        *CssValueOfLength(length, state_.LengthConversionData().zoom())));
+    return base::WrapRefCounted(
+        &To<CssPrimitiveValue>(*CssValueOfLength(length, output_zoom_)));
   }
 
   scoped_refptr<const CssPrimitiveValue> LengthValue(
@@ -269,6 +278,7 @@ class ShapeComputer {
   }
 
   StyleResolverState& state_;
+  const float output_zoom_;
 };
 
 }  // namespace
@@ -282,7 +292,13 @@ bool IsBasicShape(const CssValue& value) {
 
 scoped_refptr<const CssValue> ComputeBasicShape(StyleResolverState& state,
                                                 const CssValue& shape) {
-  return ShapeComputer(state).Compute(shape);
+  return ShapeComputer(state, state.LengthConversionData().zoom())
+      .Compute(shape);
+}
+
+scoped_refptr<const CssValue> ComputeZoomedBasicShape(StyleResolverState& state,
+                                                      const CssValue& shape) {
+  return ShapeComputer(state, /*output_zoom=*/1).Compute(shape);
 }
 
 }  // namespace mitto

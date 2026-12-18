@@ -40,6 +40,7 @@
 #include "base/containers/span.h"
 #include "base/memory/scoped_refptr.h"
 #include "base/notreached.h"
+#include "base/strings/strcat.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/css/media_query_evaluator.h"
 #include "mitto/css/media_values.h"
@@ -81,6 +82,23 @@ std::string LayerOf(const RuleSet& rule_set, std::u16string_view id) {
 }
 
 }  // namespace
+
+// A rule keeps 24 bits of its selector's specificity, as Blink's RuleData does,
+// so the bit that a full argument of :nth-child() carries out is dropped.
+TEST(RuleSetTest, SpecificityHasTwentyFourBits) {
+  std::u16string argument;
+  for (int i = 0; i < 255; ++i) {
+    argument += i ? u" c" : u"c";
+  }
+  for (int i = 0; i < 255; ++i) {
+    argument += u"#a.b";
+  }
+  const auto rule_set =
+      MakeRuleSet(base::StrCat({u":nth-child(1 of ", argument, u") { }"}));
+  ASSERT_EQ(rule_set->UniversalRules().size(), 1u);
+  EXPECT_EQ(rule_set->UniversalRules()[0].Selector().Specificity(), 0x10000ffu);
+  EXPECT_EQ(rule_set->UniversalRules()[0].Specificity(), 0x0000ffu);
+}
 
 TEST(RuleSetTest, CustomPseudoElements) {
   const auto rule_set = MakeRuleSet(u"summary::-webkit-details-marker { }");

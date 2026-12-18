@@ -1969,6 +1969,11 @@ void Document::DidChangeStyleSheets(Node& tree_root) {
   DidChangeRulesOf(tree_root);
 }
 
+void Document::DidLoadImportOfCopy(Node& tree_root) {
+  IncrementStyleVersion();
+  DidChangeRulesOf(tree_root);
+}
+
 void Document::DidChangeStyleSheetCandidates(Node& tree_root) {
   IncrementStyleVersion();
   if (StyleSheetList* const list = ExistingStyleSheetsOf(tree_root)) {

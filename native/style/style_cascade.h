@@ -16,6 +16,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "base/memory/scoped_refptr.h"
 #include "base/memory/stack_allocated.h"
@@ -223,10 +224,11 @@ class StyleCascade {
   using Variables = std::
       map<std::u16string, scoped_refptr<const CssVariableData>, std::less<>>;
   // The last declaration of each name, and of the result, whose conditions
-  // hold.
+  // hold. `order` gets the names as they come first.
   void FlattenFunctionBody(const StyleRuleList& rules,
                            scoped_refptr<const CssVariableData>& result,
-                           Variables& locals);
+                           Variables& locals,
+                           std::vector<std::u16string_view>& order);
   void ApplyLocalVariables(const CssParserContext& context,
                            FunctionFrame& frame,
                            CascadeResolver& resolver);

@@ -29,12 +29,14 @@
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
 // Copyright 2024 The Chromium Authors
+// Copyright 2018 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
 // Upstream: third_party/blink/renderer/platform/fonts/shaping/shape_result.h
 // Upstream: third_party/blink/renderer/platform/fonts/shaping/shape_result_run.h
 // Upstream: third_party/blink/renderer/platform/fonts/shaping/glyph_data.h
+// Upstream: third_party/blink/renderer/platform/fonts/shaping/shape_result_view.h
 
 #ifndef MITTO_FONTS_SHAPE_RESULT_H_
 #define MITTO_FONTS_SHAPE_RESULT_H_
@@ -46,19 +48,27 @@
 #include <stdint.h>
 
 #include <map>
-#include <optional>
 #include <string_view>
 #include <vector>
 
 #include "base/containers/span.h"
+#include "base/memory/raw_ref.h"
+#include "base/memory/ref_counted.h"
 #include "base/memory/scoped_refptr.h"
 #include "mitto/fonts/font_face.h"
 #include "mitto/fonts/simple_font_data.h"
-#include "mitto/fonts/text_direction.h"
+#include "mitto/text/tab_size.h"
+#include "mitto/text/text_direction.h"
+#include "mitto/text/text_justify.h"
 
 namespace mitto::fonts {
 
+class Font;
+class ShapeResultExpansion;
 class ShapeResultSpacing;
+struct ShapeResultSegment;
+
+using text::TextDirection;
 
 enum class AdjustMidCluster {
   // Adjust the middle of a grapheme cluster to the logical end boundary.
@@ -84,10 +94,9 @@ struct ShapedGlyph {
 struct ShapedRun {
   // Whether `other` can be merged at the end of this.
   bool CanMerge(const ShapedRun& other) const;
-  // The part from `from` to `to`, or nullopt if no glyph stands for it.
-  std::optional<ShapedRun> SubRun(uint32_t from,
-                                  uint32_t to,
-                                  TextDirection direction) const;
+  // The part from `from` to `to`, which has no glyph if it lies within what one
+  // before it stands for.
+  ShapedRun SubRun(uint32_t from, uint32_t to, TextDirection direction) const;
 
   scoped_refptr<const SimpleFontData> font;
   hb_script_t script = HB_SCRIPT_COMMON;
@@ -116,6 +125,24 @@ class ShapeResult {
   ShapeResult& operator=(ShapeResult&&);
   ~ShapeResult();
 
+  // Joins parts of shaped texts of one direction, in the order in which they
+  // are read, to one that starts where the first does. Blink has a class for
+  // these, ShapeResultView, which points at the parts that a line takes from
+  // its paragraph's glyphs; here a line has its own.
+  //
+  // The characters are numbered from the left: as in Blink, those of the last
+  // part of a right-to-left text come first.
+  static ShapeResult Concatenate(base::span<const ShapeResultSegment> segments);
+
+  // The glyphs of `length` tabs from `start_index` on, the first of which
+  // starts `position` pixels into its line.
+  static ShapeResult CreateForTabulationCharacters(const Font& font,
+                                                   TextDirection direction,
+                                                   const text::TabSize& size,
+                                                   float position,
+                                                   uint32_t start_index,
+                                                   uint32_t length);
+
   uint32_t StartIndex() const { return start_index_; }
   uint32_t EndIndex() const { return start_index_ + num_characters_; }
   uint32_t NumCharacters() const { return num_characters_; }
@@ -127,13 +154,26 @@ class ShapeResult {
   const std::vector<ShapedRun>& runs() const { return runs_; }
 
   // In pixels, as canvas's measureText() gives it, and up to the next 1/64 px,
-  // as layout takes it.
+  // as layout takes it: in pixels too, and in layout's units.
   float Width() const { return width_; }
   float SnappedWidth() const;
+  int32_t LayoutWidth() const;
 
   // Adds `letter-spacing` and `word-spacing`, at most once. The spacing's text
   // is the whole one.
   void ApplySpacing(const ShapeResultSpacing& spacing);
+
+  // Adds what justifies the line that this is a part of, at most once and after
+  // ApplySpacing(), if at all. `text_start_offset` is what a character's index
+  // in the expansion's text has more than here. Returns what went after the
+  // last glyph, in 1/65536 px.
+  int32_t ApplyExpansion(text::TextJustify method,
+                         ShapeResultExpansion& expansion,
+                         int32_t text_start_offset);
+
+  // Whether the text can be cut before its first character, so that it does not
+  // have to be shaped again as the start of a line.
+  bool IsStartSafeToBreak() const;
 
   // Returns the next or previous indices respectively at which it is safe to
   // break without reshaping.
@@ -216,6 +256,9 @@ class ShapeResult {
                                   GlyphIndexResult& result) const;
   GlyphIndexResult OffsetForPosition(float target_x, bool break_glyphs) const;
 
+  // Adds one part of those that Concatenate() joins.
+  void AppendSegment(const ShapeResultSegment& segment);
+
   // The runs' glyphs have changed.
   void Invalidate();
 
@@ -223,6 +266,7 @@ class ShapeResult {
   uint32_t num_characters_;
   TextDirection direction_;
   bool is_applied_spacing_ = false;
+  bool is_applied_expansion_ = false;
   std::vector<ShapedRun> runs_;
   // Blink sums the runs' widths, and all the advances once it has computed the
   // positions.
@@ -230,6 +274,18 @@ class ShapeResult {
   mutable std::vector<Graphemes> graphemes_;
   mutable std::vector<CharacterData> character_position_;
 };
+
+// The part of a shaped text between two indices, or as much of it as there is.
+struct ShapeResultSegment {
+  raw_ref<const ShapeResult> result;
+  uint32_t start_index = 0;
+  uint32_t end_index = 0;
+};
+
+// A shaped text that an item, and the line that takes the whole of it, have in
+// common.
+using SharedShapeResult =
+    scoped_refptr<const base::RefCountedData<ShapeResult>>;
 
 // Collects the runs of a text while it is shaped. Those of its fallback fonts
 // come after all of the first font's, wherever in the text they are.

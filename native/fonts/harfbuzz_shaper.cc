@@ -441,6 +441,8 @@ void HarfBuzzShaper::ShapeSegment(const Font& font,
   const uint32_t window_end = std::min(result.EndIndex(), segment.end);
   CHECK_GT(window_end, window_start);
   HanKerning han_kerning(text_, window_start, window_end);
+  const bool trims_punctuation =
+      ShouldTrimAdjacent(font.description().text_spacing_trim);
   FontFallbackIterator fallback_iterator(*cache_, font,
                                          segment.font_fallback_priority);
 
@@ -496,7 +498,7 @@ void HarfBuzzShaper::ShapeSegment(const Font& font,
 
     std::vector<hb_feature_t> features = font_features;
     bool is_han_kerning_computed = false;
-    if (han_kerning.MayApply()) {
+    if (han_kerning.MayApply() && trims_punctuation) {
       const bool is_at_start = result.StartIndex() == shape_start;
       std::vector<uint32_t> indices;
       is_han_kerning_computed = han_kerning.AppendIndices(

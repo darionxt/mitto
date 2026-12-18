@@ -26,7 +26,10 @@
 
 #include <set>
 #include <string>
+#include <string_view>
 #include <vector>
+
+#include "base/containers/span.h"
 
 namespace mitto {
 
@@ -36,6 +39,12 @@ namespace mitto {
 // so their order changes from one load of a page to the next.
 std::vector<std::u16string> InHashTableOrder(
     const std::set<std::u16string>& names);
+// The same for `names` in the order that they went into the table, which says
+// which of two whose hashes meet comes first, as in the table of the custom
+// properties that a cascade has declarations of, or of the locals of a
+// function.
+std::vector<std::u16string_view> InHashTableOrderAsInserted(
+    base::span<const std::u16string_view> names);
 
 }  // namespace mitto
 

@@ -686,8 +686,7 @@ TEST(LayoutResultCachingTest, HitDifferentLineOffset) {
 // Windows ABI.
 TEST(LayoutResultCachingTest, KeepsTheHighestKinds) {
   BoxTreeForTest tree;
-  const BlockNode node(
-      To<LayoutBox>(tree.Add(&tree.View(), EDisplay::kBlock)));
+  const BlockNode node(To<LayoutBox>(tree.Add(&tree.View(), EDisplay::kBlock)));
   const ConstraintSpace space = Space(300, 300);
   BoxFragmentBuilder builder(node, &node.Style(), space,
                              space.GetWritingDirection(),

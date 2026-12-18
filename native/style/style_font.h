@@ -133,6 +133,7 @@
 #include "base/memory/scoped_refptr.h"
 #include "base/numerics/safe_conversions.h"
 #include "mitto/fonts/font_description.h"
+#include "mitto/fonts/text_spacing_trim.h"
 #include "mitto/style/length.h"
 
 namespace mitto::fonts {
@@ -194,12 +195,7 @@ struct StyleFontDescription {
     kOptimizeLegibility,
     kGeometricPrecision,
   };
-  enum class TextSpacingTrim : uint8_t {
-    kNormal,
-    kSpaceAll,
-    kSpaceFirst,
-    kTrimStart,
-  };
+  using TextSpacingTrim = fonts::TextSpacingTrim;
 
   struct VariantLigatures {
     bool operator==(const VariantLigatures& other) const = default;

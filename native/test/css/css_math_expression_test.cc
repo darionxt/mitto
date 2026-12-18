@@ -37,17 +37,25 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "base/memory/scoped_refptr.h"
 #include "base/strings/strcat.h"
+#include "mitto/css/css_animation_values.h"
+#include "mitto/css/css_image_values.h"
 #include "mitto/css/css_math_type.h"
 #include "mitto/css/css_parser_context.h"
 #include "mitto/css/css_parser_local_context.h"
+#include "mitto/css/css_primitive_value.h"
 #include "mitto/css/css_property.h"
 #include "mitto/css/css_property_id.h"
 #include "mitto/css/css_property_value_set.h"
+#include "mitto/css/css_shape_values.h"
 #include "mitto/css/css_token_stream.h"
+#include "mitto/css/css_value.h"
 #include "mitto/css/css_value_id.h"
+#include "mitto/css/css_value_list.h"
+#include "mitto/css/css_value_pair.h"
 #include "mitto/test/css/css_test_helpers.h"
 #include "mitto/test/unit_test.h"
 
@@ -354,6 +362,104 @@ TEST(CssMathExpressionTest, FixedRandomFunctionInOtherFunctions) {
   for (const auto& test : tests) {
     SCOPED_TRACE(test.text);
     EXPECT_EQ(test.serialized, CalcText(test.text));
+  }
+}
+
+// As in Blink, the innermost function that a percentage is in says whether it
+// is of a size that only layout knows, and outside of any the property does.
+TEST(CssMathExpressionTest, PercentagesAskTheInnermostFunction) {
+  CssParserLocalContext width(CssPropertyName(CssPropertyId::kWidth),
+                              CssPropertyId::kInvalid);
+  EXPECT_TRUE(width.PercentagesDependOnUsedValue());
+  {
+    const CssParserLocalContext::FunctionLocalContext mix(CssValueId::kColorMix,
+                                                          width);
+    EXPECT_FALSE(width.PercentagesDependOnUsedValue());
+    {
+      const CssParserLocalContext::FunctionLocalContext translate(
+          CssValueId::kTranslate, width);
+      EXPECT_TRUE(width.PercentagesDependOnUsedValue());
+    }
+    EXPECT_FALSE(width.PercentagesDependOnUsedValue());
+  }
+  EXPECT_TRUE(width.PercentagesDependOnUsedValue());
+
+  CssParserLocalContext timeline(
+      CssPropertyName(CssPropertyId::kAnimationTimeline),
+      CssPropertyId::kInvalid);
+  EXPECT_FALSE(timeline.PercentagesDependOnUsedValue());
+  {
+    const CssParserLocalContext::FunctionLocalContext view(CssValueId::kView,
+                                                           timeline);
+    EXPECT_TRUE(timeline.PercentagesDependOnUsedValue());
+  }
+
+  // Without a property, as for a descriptor, no function counts.
+  CssParserLocalContext descriptor = CssParserLocalContext::WithoutProperty();
+  const CssParserLocalContext::FunctionLocalContext view(CssValueId::kView,
+                                                         descriptor);
+  EXPECT_FALSE(descriptor.PercentagesDependOnUsedValue());
+}
+
+// The one math function in the values that the cases below parse to.
+const CssMathFunction* FindMathFunction(const CssValue* value) {
+  if (!value) {
+    return nullptr;
+  }
+  if (const auto* math = DynamicTo<CssMathFunctionValue>(value)) {
+    return &math->function();
+  }
+  std::vector<const CssValue*> parts;
+  if (const auto* list = DynamicTo<CssValueList>(value)) {
+    for (size_t i = 0; i < list->size(); ++i) {
+      parts.push_back(&list->Item(i));
+    }
+  } else if (const auto* pair = DynamicTo<CssValuePair>(value)) {
+    parts = {&pair->First(), &pair->Second()};
+  } else if (const auto* view = DynamicTo<CssViewValue>(value)) {
+    parts = {view->Axis(), view->Inset()};
+  } else if (const auto* circle = DynamicTo<CssCircleValue>(value)) {
+    parts = {circle->Radius(), circle->Center().x.get(),
+             circle->Center().y.get()};
+  } else if (const auto* gradient = DynamicTo<CssRadialGradientValue>(value)) {
+    parts = {gradient->Center().x.get(), gradient->Center().y.get()};
+  }
+  for (const CssValue* part : parts) {
+    if (const CssMathFunction* math = FindMathFunction(part)) {
+      return math;
+    }
+  }
+  return nullptr;
+}
+
+// A random() of percentages stays one for layout where the function it is in
+// says so, whatever the property says: the case of view() is the one that
+// Chrome for Testing 157 keeps unreduced in a computed animation-timeline.
+TEST(CssMathExpressionTest, RandomPercentagesInFunctions) {
+  struct {
+    CssPropertyId property;
+    std::u16string_view text;
+    bool unresolvable;
+  } tests[] = {
+      {CssPropertyId::kAnimationTimeline, u"view(random(fixed 0.5, 0%, 100%))",
+       true},
+      {CssPropertyId::kAnimationTimeline,
+       u"view(random(fixed 0.5, 0px, 100px))", false},
+      {CssPropertyId::kTransform, u"translate(random(fixed 0.5, 0%, 100%))",
+       true},
+      {CssPropertyId::kClipPath, u"circle(random(fixed 0.5, 0%, 100%))", true},
+      {CssPropertyId::kBackgroundImage,
+       u"radial-gradient(at random(fixed 0.5, 0%, 100%) 50%, red, blue)", true},
+      {CssPropertyId::kWidth, u"random(fixed 0.5, 0%, 100%)", true},
+  };
+  const scoped_refptr<const CssParserContext> context = MakeTestParserContext();
+  for (const auto& test : tests) {
+    SCOPED_TRACE(test.text);
+    const scoped_refptr<const CssValue> value =
+        ParseTestValue(test.property, test.text, *context);
+    const CssMathFunction* random = FindMathFunction(value.get());
+    ASSERT_TRUE(random);
+    EXPECT_EQ(test.unresolvable, random->HasUnresolvablePercentages());
   }
 }
 
