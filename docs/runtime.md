@@ -1410,7 +1410,7 @@ Known Gaps of the cascade:
 - A length that a child inherits, such as a `line-height`, keeps the parent's size on the screen, where Chrome scales it to the child's `zoom`.
 - A shape that an element takes with `shape-outside: inherit` from a parent of another `zoom` keeps the parent's size on the screen for layout, where Chrome lays it out at the element's own zoom. Its computed value is the parent's, as in Chrome.
 - The system colors of other versions of Windows 11 than 26H2, and of Windows 10 than 22H2, count as theirs, though they may differ.
-- `container-name`, `container-type`, `grid-auto-flow`, `page`, `position-visibility`, `scrollbar-gutter`, and the gaps and the insets of their rules: their values parse but change no style yet, for want of their converters.
+- `contain`, `container-name`, `container-type`, `grid-auto-flow`, `page`, `position-visibility`, `scrollbar-gutter`, `size`, `touch-action`, and the gaps and the insets of their rules: their values parse but change no style yet, for want of their converters.
 - The properties whose fields a style does not hold, such as `animation-name` and `grid-template-areas`: their values change no style and have no computed value.
 
 `style_test` runs the cases of Blink's tests of these files that need no document, and `dom_test` those that do ([building.md](building.md#the-tests-of-computed-style)).

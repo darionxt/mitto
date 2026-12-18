@@ -27,6 +27,7 @@ OUTPUTS: tuple[str, ...] = ("style_builder_functions.h", "style_builder_table.cc
 # no type in native/style at all is not here: computed_style_writer's WITHOUT_PORT says so.
 NOT_APPLIED: frozenset[str] = frozenset(
     {
+        # Their converters are not written yet.
         "-internal-align-content-block",
         "column-gap",
         "column-rule-inset-cap-end",
@@ -44,6 +45,11 @@ NOT_APPLIED: frozenset[str] = frozenset(
         "row-rule-inset-junction-end",
         "row-rule-inset-junction-start",
         "scrollbar-gutter",
+        # Blink applies it with functions that it writes by hand, which are not written yet.
+        "size",
+        # The keywords of their flags have no conversion yet: computed_style_keyword_writer does not list them.
+        "contain",
+        "touch-action",
     }
 )
 
