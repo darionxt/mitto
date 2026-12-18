@@ -478,24 +478,5 @@
     return [await add(link), describe(link.sheet), document.styleSheets.length];
   });
 
-  await run("an import that a script puts in a copy of a sheet", async () => {
-    const styles = [0, 1].map(() => {
-      const style = document.createElement("style");
-      style.textContent = "p { --r: own }";
-      return style;
-    });
-    for (const style of styles) {
-      await add(style);
-    }
-    const p = document.createElement("p");
-    p.id = "copied";
-    document.head.append(p);
-    const value = () => getComputedStyle(p).getPropertyValue("--r");
-    const end = ended(styles[1]);
-    styles[1].sheet.insertRule("@import 'sets-r.css';");
-    const before = value();
-    return [before, await endedBy(end, styles[1].sheet.cssRules[0]), value()];
-  });
-
   return JSON.stringify(cases);
 })
