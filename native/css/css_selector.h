@@ -66,12 +66,14 @@
 #ifndef MITTO_CSS_CSS_SELECTOR_H_
 #define MITTO_CSS_CSS_SELECTOR_H_
 
+#include <stddef.h>
 #include <stdint.h>
 
 #include <optional>
 #include <string>
 #include <vector>
 
+#include "base/containers/span.h"
 #include "base/memory/ref_counted.h"
 #include "base/memory/scoped_refptr.h"
 #include "mitto/css/css_namespaces.h"
@@ -263,6 +265,25 @@ enum class CssPseudoType : uint8_t {
 
 struct CssSelectorList;
 
+// How much a selector counts in the cascade, as CSSSelector::Specificity() has
+// it: a byte each for IDs, for classes with what counts as them, and for types
+// with pseudo-elements, each at its most if there are more.
+// https://drafts.csswg.org/selectors/#specificity-rules
+inline constexpr uint32_t kCssIdSpecificity = 0x010000;
+inline constexpr uint32_t kCssClassLikeSpecificity = 0x000100;
+inline constexpr uint32_t kCssTagSpecificity = 0x000001;
+
+// The combinator that a pseudo-element has before it without being written with
+// one, as Blink's parser puts it there: the element that the selectors before
+// it match is the host of the user agent's shadow tree that holds it, the slot
+// that it is assigned to, or the host that shows it as a part.
+enum class CssImplicitCombinator : uint8_t {
+  kNone,
+  kUaShadow,
+  kShadowSlot,
+  kShadowPart,
+};
+
 // One simple selector.
 struct CssSimpleSelector {
   // Blink's CSSSelector::MatchType, but for kUniversalTag, which is a kTag
@@ -328,6 +349,16 @@ struct CssSimpleSelector {
   // kNesting for &, kScope for :scope, what a placeholder holds, and else
   // kNone. The selectors in its parentheses do not count.
   CssNestingType NestingType() const;
+  // IsOrContainsHostPseudoClass(): whether it is a host pseudo-class, or one of
+  // the selectors in its parentheses, or of the parent rule for &, has one in
+  // its last compound.
+  bool ContainsHostPseudoClass() const;
+  // IsDeeplyHostPseudoClass(): whether it is a host pseudo-class, or stands for
+  // a single selector that begins its last compound with one.
+  bool IsDeeplyHostPseudoClass() const;
+  // GetImplicitCombinatorForMatching().
+  CssImplicitCombinator ImplicitCombinator() const;
+  uint32_t Specificity() const;
 
   Match match;
   CssPseudoType pseudo_type = CssPseudoType::kUnknown;
@@ -393,6 +424,12 @@ struct CssCompoundSelector {
   CssCompoundSelector& operator=(CssCompoundSelector&&);
   ~CssCompoundSelector();
 
+  bool HasPseudoElement() const;
+  // Where the simple selectors that match one element begin, of those before
+  // `end`: at the last pseudo-element with a combinator of its own, if there is
+  // one, and else at the first.
+  size_t StartOfElement(size_t end) const;
+
   CssRelation relation = CssRelation::kNone;
   // From left to right. Never empty: a type selector that matches any
   // element in any namespace is left out.
@@ -414,6 +451,10 @@ struct CssComplexSelector {
   bool HasPseudoElement() const;
   // As CssSelectorList::NestingType().
   CssNestingType NestingType() const;
+  uint32_t Specificity() const;
+  // The simple selectors that match the element at its end, which a rule with
+  // this selector is for. Never empty.
+  base::span<const CssSimpleSelector> Subject() const;
 
   // Blink's SelectorText(), as CSSOM serializes a selector:
   // https://drafts.csswg.org/cssom/#serialize-a-selector
@@ -434,6 +475,8 @@ struct CssSelectorList : public base::RefCounted<CssSelectorList> {
   // The strongest of what its selectors hold, also in parentheses: & counts as
   // :scope, but not the other way round.
   CssNestingType NestingType() const;
+  // That of the most specific of its selectors.
+  uint32_t MaximumSpecificity() const;
 
   // Empty only for a forgiving list, such as that of :is(), where none of
   // its selectors parsed.
