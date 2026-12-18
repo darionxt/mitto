@@ -71,6 +71,18 @@ TEST(PseudoElementStyleTest, Values) {
        "color: rgb(255, 0, 0); text-align: -webkit-center"},
       {u"<div lang=de><q id=e lang=fr>a</q></div>", kPseudoIdMarker, u"",
        "-webkit-locale: \"fr\""},
+      {u"<style>q { color: red } q::before { width: 1px }</style><q id=e "
+       u"lang=fr></q>",
+       kPseudoIdBefore, u"", "color: rgb(255, 0, 0); -webkit-locale: auto"},
+      {u"<style>q::before { width: 1px }</style><div lang=de><q id=e "
+       u"lang=fr>a</q></div>",
+       kPseudoIdBefore, u"", "-webkit-locale: \"de\""},
+      {u"<style>q::after { width: 1px }</style><div lang=de><q id=e "
+       u"lang=fr>a</q></div>",
+       kPseudoIdAfter, u"", "-webkit-locale: \"de\""},
+      {u"<style>q::before { width: 1px }</style><div><q id=e "
+       u"lang=fr>a</q></div>",
+       kPseudoIdBefore, u"", "-webkit-locale: auto"},
       {u"<ul><li id=e>a</ul>", kPseudoIdMarker, u"",
        "display: inline-block; white-space: pre; margin-left: 0px; "
        "margin-right: 0px; unicode-bidi: isolate; font-variant-numeric: "

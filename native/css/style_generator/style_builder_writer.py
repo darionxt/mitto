@@ -18,19 +18,21 @@ from style_generator.cpp import Lines, frame_header, frame_source, property_id
 from style_generator.errors import UnhandledError
 from style_generator.model import StyleModel
 
-__all__ = ["FONT_MEMBERS", "NOT_APPLIED", "OUTPUTS", "is_applied", "write"]
+__all__ = ["FONT_MEMBERS", "OUTPUTS", "PARTS", "counter_list", "is_applied", "write"]
 
 OUTPUTS: tuple[str, ...] = ("style_builder_functions.h", "style_builder_table.cc")
 
-# The properties that the Runtime parses and that change no style yet, for want of their converter. To apply one, write
-# the converter, or the functions that style_builder_functions.h then declares, and remove it here. One whose value has
-# no type in native/style at all is not here: computed_style_writer's WITHOUT_PORT says so.
-NOT_APPLIED: frozenset[str] = frozenset({"font-palette", "font-variant-alternates"})
-
 # Blink's templates for values that native/style has no type of.
-_TEMPLATES_WITHOUT_PORT = frozenset(
-    {"animation", "background_layer", "border_image", "counter", "mask_box", "mask_layer", "transition"}
-)
+_TEMPLATES_WITHOUT_PORT = frozenset({"animation", "transition"})
+
+# The getter of what each template sets one part of, its class, the enum of its parts and the template's argument that
+# names the part.
+PARTS: Mapping[str, tuple[str, str, str, str]] = {
+    "background_layer": ("BackgroundLayers", "FillLayers", "FillLayer::Property", "fill_type"),
+    "border_image": ("BorderImage", "NinePieceImage", "NinePieceImage::Part", "modifier_type"),
+    "mask_box": ("MaskBoxImage", "NinePieceImage", "NinePieceImage::Part", "modifier_type"),
+    "mask_layer": ("MaskLayers", "FillLayers", "FillLayer::Property", "fill_type"),
+}
 
 # The member of StyleFontDescription that each property of the font sets, with the converter of its keywords where
 # Blink has none but for the enum.
@@ -41,12 +43,14 @@ FONT_MEMBERS: Mapping[str, tuple[str, str]] = {
     "font-kerning": ("kerning", ""),
     "font-language-override": ("language_override", ""),
     "font-optical-sizing": ("optical_sizing", ""),
+    "font-palette": ("palette", ""),
     "font-size-adjust": ("size_adjust", ""),
     "font-stretch": ("stretch", ""),
     "font-style": ("style", ""),
     "font-synthesis-small-caps": ("synthesis_small_caps", "ConvertFontSynthesis"),
     "font-synthesis-style": ("synthesis_style", "ConvertFontSynthesis"),
     "font-synthesis-weight": ("synthesis_weight", "ConvertFontSynthesis"),
+    "font-variant-alternates": ("variant_alternates", ""),
     "font-variant-caps": ("variant_caps", ""),
     "font-variant-east-asian": ("variant_east_asian", ""),
     "font-variant-emoji": ("variant_emoji", ""),
@@ -111,7 +115,34 @@ def _font_application(name: str, property_: Any) -> _Application:
     )
 
 
+def _part_application(property_: Any) -> _Application:
+    getter, class_, enum, argument = PARTS[property_.style_builder_template]
+    part = f"{enum}::k{property_.style_builder_template_args[argument]}"
+
+    def change(call: str) -> Lines:
+        return [
+            "{",
+            f"  {class_} whole = builder.{getter}();",
+            f"  whole.{call};",
+            f"  builder.Set{getter}(std::move(whole));",
+            "}",
+        ]
+
+    return _Application(
+        initial=change(f"SetInitial({part})"),
+        inherit=change(f"Inherit({part}, parent.{getter}())"),
+        value=change(f"SetValue({part}, state, value)"),
+    )
+
+
+def counter_list(property_: Any) -> str:
+    """The style's field that a property of counters sets."""
+    return f"Counter{property_.style_builder_template_args['action']}List"
+
+
 def _application(name: str, property_: Any) -> _Application:
+    if property_.style_builder_template in PARTS:
+        return _part_application(property_)
     method = property_.name_for_methods
     setter = property_.setter
     inherited = f"builder.{setter}(parent.{property_.getter}());"
@@ -127,6 +158,13 @@ def _application(name: str, property_: Any) -> _Application:
                 f"  builder.{setter}({_converter(property_)});",
                 "}",
             ],
+        )
+    if property_.style_builder_template == "counter":
+        field = counter_list(property_)
+        return _Application(
+            initial=[f"builder.Reset{field}();"],
+            inherit=[f"builder.Set{field}(parent.{field}());"],
+            value=[f"builder.Set{field}(style_builder_converter::ConvertCounters(state, value));"],
         )
     if property_.style_builder_template not in {None, "color"}:
         raise UnhandledError(
@@ -148,7 +186,7 @@ def is_applied(property_: Any) -> bool:
     template = property_.style_builder_template
     if not property_.style_builder_declare or property_.surrogate_for or property_.visited_property_for:
         return False
-    if template == "empty" or template in _TEMPLATES_WITHOUT_PORT or name in NOT_APPLIED:
+    if template == "empty" or template in _TEMPLATES_WITHOUT_PORT:
         return False
     if name in LEFT_OUT and name not in _BY_FONT_BUILDER:
         return False
@@ -157,14 +195,6 @@ def is_applied(property_: Any) -> bool:
     if type_name.startswith(wrapper):
         type_name = type_name.removeprefix(wrapper).removesuffix(">")
     return type_name not in WITHOUT_PORT
-
-
-def _check_not_applied(properties: list[Any], unparsed: set[str]) -> None:
-    known = {property_.name.original for property_ in properties if property_.style_builder_declare}
-    if unknown := sorted(NOT_APPLIED - known):
-        raise UnhandledError(f"NOT_APPLIED names {', '.join(unknown)}, which Blink has no style builder for")
-    if needless := sorted(NOT_APPLIED & unparsed):
-        raise UnhandledError(f"NOT_APPLIED names {', '.join(needless)}, whose values the Runtime does not parse")
 
 
 def _switch(name: str, parameters: str, unused: str, cases: Lines) -> Lines:
@@ -184,7 +214,6 @@ def write(model: StyleModel) -> dict[str, str]:
     """The declarations of the functions written by hand, and the switches, by file name."""
     longhands: list[Any] = model.properties.longhands
     unparsed = set(model.unparsed_properties)
-    _check_not_applied(longhands, unparsed)
     declarations: Lines = []
     cases: dict[str, Lines] = {kind: [] for kind in _KINDS}
     for property_ in longhands:
@@ -233,7 +262,10 @@ def write(model: StyleModel) -> dict[str, str]:
             '"mitto/css/css_identifier_value.h"',
             '"mitto/css/style_builder_functions.h"',
             '"mitto/style/computed_style.h"',
+            '"mitto/style/fill_layers.h"',
+            '"mitto/style/nine_piece_image.h"',
             '"mitto/style/style_builder_converter.h"',
+            '"mitto/style/style_builder_paint_converter.h"',
             '"mitto/style/style_font.h"',
             '"mitto/style/style_resolver_state.h"',
         ),

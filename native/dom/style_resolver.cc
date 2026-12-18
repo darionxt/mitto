@@ -24,6 +24,13 @@
 // Copyright (C) 2003, 2007, 2010 Apple Inc. All rights reserved.
 //           (C) 2000 Simon Hausmann <hausmann@kde.org>
 // Copyright (C) 2003, 2006, 2010 Apple Inc. All rights reserved.
+//           (C) 2000 Dirk Mueller (mueller@kde.org)
+//           (C) 2004 Allan Sandfeld Jensen (kde@carewolf.com)
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2011 Apple Inc.
+//               All rights reserved.
+// Copyright (C) 2009 Google Inc. All rights reserved.
+// Copyright (C) 2009 Torch Mobile Inc. All rights reserved.
+//               (http://www.torchmobile.com/)
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -104,6 +111,7 @@
 // Upstream: third_party/blink/renderer/core/html/html_marquee_element.cc
 // Upstream: third_party/blink/renderer/core/html/html_quote_element.cc
 // Upstream: third_party/blink/renderer/core/layout/generated_children.h
+// Upstream: third_party/blink/renderer/core/layout/layout_object.cc
 // Upstream: third_party/blink/renderer/core/layout/layout_view.cc
 // Upstream: third_party/blink/renderer/core/scroll/scrollbar_theme_aura.cc
 // Upstream: ui/native_theme/native_theme_fluent.h
@@ -156,6 +164,7 @@
 #include "mitto/dom/user_agent_part.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
+#include "mitto/style/content_data.h"
 #include "mitto/style/css_to_length_conversion_data.h"
 #include "mitto/style/default_style_sheets.h"
 #include "mitto/style/match_result.h"
@@ -673,19 +682,24 @@ bool HasPseudoElement(const Element& element,
       pseudo_style.Display() == EDisplay::kNone) {
     return false;
   }
-  // No style says yet that a pseudo-element has no content.
+  const ContentData* const content = pseudo_style.Content();
   switch (pseudo_id) {
     case kPseudoIdBefore:
     case kPseudoIdAfter:
-      return style.HasPseudoElementStyle(pseudo_id);
+      return style.HasPseudoElementStyle(pseudo_id) && content &&
+             !content->IsNone();
     case kPseudoIdPickerIcon:
-      return style.HasPseudoElementStyle(pseudo_id) &&
-             element.HasHTMLTagName(u"select");
+      return style.HasPseudoElementStyle(pseudo_id) && content &&
+             !content->IsNone() && element.HasHTMLTagName(u"select");
     case kPseudoIdCheckMark:
-      return style.HasPseudoElementStyle(pseudo_id) &&
-             IsOptionOfBaseSelect(element, style);
+      return style.HasPseudoElementStyle(pseudo_id) && content &&
+             !content->IsNone() && IsOptionOfBaseSelect(element, style);
     case kPseudoIdMarker:
-      return style.IsDisplayListItem();
+      if (!style.IsDisplayListItem()) {
+        return false;
+      }
+      return content ? !content->IsNone()
+                     : style.ListStyleType() || style.ListStyleImage();
     case kPseudoIdBackdrop:
       return style.HasPseudoElementStyle(pseudo_id) &&
              style.Overlay() == EOverlay::kAuto &&
@@ -817,6 +831,12 @@ bool TakesBoxOfPseudoElement(const Element& element,
   // which are elements in Chrome, are within the control's own.
   if (pseudo_id == kPseudoIdBackdrop || HasUserAgentPart(element, pseudo_id)) {
     return true;
+  }
+  // LayoutObject::CreateObject(): an element whose content is one image is an
+  // image, with no box of a pseudo-element in it.
+  if (const ContentData* const content = style.Content();
+      content && content->IsOneImage()) {
+    return false;
   }
   const std::u16string& name = element.LocalName();
   if (element.NamespaceURI() == html_names::kSvgNamespace) {

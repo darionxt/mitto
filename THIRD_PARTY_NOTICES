@@ -16897,6 +16897,38 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
 Files:
+  native/style/nine_piece_image.h
+
+Copyright (c) 2013, Opera Software ASA. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+    * Redistributions of source code must retain the above copyright
+notice, this list of conditions and the following disclaimer.
+    * Redistributions in binary form must reproduce the above
+copyright notice, this list of conditions and the following disclaimer
+in the documentation and/or other materials provided with the
+distribution.
+    * Neither the name of Opera Software ASA nor the names of its
+contributors may be used to endorse or promote products derived from
+this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+================================================================================
+Files:
   native/dom/visual_viewport.cc
   native/dom/visual_viewport.h
   native/dom/xml_document.cc
@@ -17397,6 +17429,7 @@ Files:
   native/css/css_image_values.h
   native/css/css_unicode_range_value.cc
   native/css/css_unicode_range_value.h
+  native/css/css_uri_value.cc
   native/css/css_value.cc
   native/css/css_value.h
   native/css/css_value_clamping.h
@@ -17509,6 +17542,9 @@ Files:
   native/style/computed_style_constants.h
   native/style/css_length_value.cc
   native/style/css_length_value.h
+  native/style/style_image.cc
+  native/style/style_paint_types.cc
+  native/style/style_paint_types.h
   native/style/system_fonts.cc
   native/style/system_fonts.h
 
@@ -17669,11 +17705,13 @@ Files:
   native/dom/resolved_url.h
   native/encoding/url_with_encoding.cc
   native/encoding/url_with_encoding.h
+  native/style/transform_operations.h
 
 Copyright (C) 2008 Apple Inc.  All rights reserved.
 Copyright (C) 2004, 2007, 2008, 2011, 2012 Apple Inc. All rights reserved.
 Copyright (C) 2012 Research In Motion Limited. All rights reserved.
 Copyright (C) 2008, 2009, 2011 Google Inc. All rights reserved.
+Copyright (C) 2009 Apple Inc. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions
@@ -17872,6 +17910,7 @@ Files:
   native/page/page_isolate.h
   native/style/style_font.cc
   native/style/style_font.h
+  native/style/style_image.cc
 
 Copyright (C) 2009 Google Inc. All rights reserved.
 Copyright (C) 2012 Google Inc. All rights reserved.
@@ -18200,6 +18239,10 @@ Files:
   native/css/css_shape_values.h
   native/dom/css_grouping_rule.cc
   native/dom/css_grouping_rule.h
+  native/style/basic_shape.cc
+  native/style/basic_shape.h
+  native/style/style_paint_types.cc
+  native/style/style_paint_types.h
 
 Copyright (C) 2012 Adobe Systems Incorporated. All rights reserved.
 Copyright (C) 2012 Apple Inc. All rights reserved.
@@ -18594,6 +18637,7 @@ Files:
   native/css/css_text_values.h
   native/css/css_token.cc
   native/css/css_token.h
+  native/css/css_uri_value.cc
   native/css/css_url_data.cc
   native/css/css_url_data.h
   native/css/css_value.cc
@@ -18966,6 +19010,8 @@ Files:
   native/style/computed_style_constants.h
   native/style/computed_style_getters.cc
   native/style/computed_style_getters.h
+  native/style/content_data.cc
+  native/style/content_data.h
   native/style/css_length_conversion.cc
   native/style/css_length_conversion.h
   native/style/css_length_value.cc
@@ -18974,6 +19020,8 @@ Files:
   native/style/css_pseudo_id.h
   native/style/default_style_sheets.cc
   native/style/default_style_sheets.h
+  native/style/fill_layers.cc
+  native/style/fill_layers.h
   native/style/font_builder.cc
   native/style/font_builder.h
   native/style/font_size_functions.cc
@@ -18988,6 +19036,8 @@ Files:
   native/style/length_types.h
   native/style/match_result.cc
   native/style/match_result.h
+  native/style/nine_piece_image.cc
+  native/style/nine_piece_image.h
   native/style/quotes_data.cc
   native/style/quotes_data.h
   native/style/rule_set.cc
@@ -18995,12 +19045,21 @@ Files:
   native/style/shadow_list.cc
   native/style/shadow_list.h
   native/style/style_builder_functions.cc
+  native/style/style_builder_paint_converter.cc
+  native/style/style_builder_paint_converter.h
+  native/style/style_builder_paint_functions.cc
   native/style/style_font.cc
   native/style/style_font.h
+  native/style/style_image.cc
+  native/style/style_image.h
+  native/style/style_paint_types.cc
+  native/style/style_paint_types.h
   native/style/style_resolver_state.cc
   native/style/style_resolver_state.h
   native/style/system_colors.cc
   native/style/system_colors.h
+  native/style/transform_operations.cc
+  native/style/transform_operations.h
   native/style/variable_names.cc
   native/style/variable_names.h
   native/test/style/default_style_sheets_test.cc
@@ -19292,6 +19351,8 @@ Copyright (C) 2007 Apple Inc. All rights reserved.
 Copyright (C) 2014 Google, Inc.
 Copyright (C) 2004, 2005, 2007, 2008 Nikolas Zimmermann <zimmermann@kde.org>
 Copyright (C) 2004, 2005, 2006, 2007, 2008 Rob Buis <buis@kde.org>
+Copyright (C) 2004, 2005, 2006, 2007 Rob Buis <buis@kde.org>
+Copyright (C) Research In Motion Limited 2012. All rights reserved.
 Copyright (C) 2006, 2008, 2009 Apple Inc. All rights reserved.
 Copyright (C) 2005, 2006, 2009 Apple Inc. All rights reserved.
 (C) 2000 Gunnstein Lye (gunnstein@netcom.no)
@@ -19300,15 +19361,16 @@ Copyright (C) 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2004, 2006, 2009 Apple Inc. All rights reserved.
 Copyright (C) 2013 Google, Inc.
 Copyright (C) 2003, 2006, 2010 Apple Inc. All rights reserved.
+(C) 2004 Allan Sandfeld Jensen (kde@carewolf.com)
+Copyright (C) 2004, 2005, 2006, 2007, 2008, 2011 Apple Inc.
+    All rights reserved.
 Copyright (C) 2004, 2006, 2008, 2012 Apple Inc. All rights reserved.
 Copyright (C) 2004, 2005, 2006 Rob Buis <buis@kde.org>
 Copyright (C) 2009, 2014 Apple Inc. All rights reserved.
 Copyright (C) 2004, 2005 Rob Buis <buis@kde.org>
 Copyright (C) 2010 Dirk Schulze <krit@webkit.org>
-Copyright (C) 2004, 2005, 2006, 2007 Rob Buis <buis@kde.org>
 Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009 Rob Buis <buis@kde.org>
 Copyright (C) 2004, 2005 Nikolas Zimmermann <zimmermann@kde.org>
-Copyright (C) Research In Motion Limited 2012. All rights reserved.
 Copyright (C) 2004, 2005, 2008, 2009 Nikolas Zimmermann <zimmermann@kde.org>
 Copyright (C) 2011 Torch Mobile (Beijing) Co. Ltd. All rights reserved.
 Copyright (C) 2012 University of Szeged
@@ -19346,9 +19408,6 @@ Copyright (C) 2013 Adobe Systems Incorporated. All rights reserved.
 Copyright (C) 2003, 2006, 2007 Apple Inc. All rights reserved.
 Copyright (C) 2005, 2006, 2007, 2008, 2009 Apple Inc. All rights reserved.
 Copyright (C) 2003, 2006, 2007, 2009 Apple Inc. All rights reserved.
-(C) 2004 Allan Sandfeld Jensen (kde@carewolf.com)
-Copyright (C) 2004, 2005, 2006, 2007, 2008, 2011 Apple Inc.
-    All rights reserved.
 Copyright (C) 2000 Dirk Mueller (mueller@kde.org)
 Copyright (C) Research In Motion Limited 2011-2012. All rights reserved.
 Copyright (C) 2004, 2005, 2006, 2007, 2009 Apple Inc. All rights reserved.
@@ -19365,18 +19424,29 @@ Copyright (C) 2003, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc. All
     rights reserved.
 Copyright (C) 2003, 2005, 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights
     reserved.
+Copyright (C) 2003, 2005, 2006, 2007, 2008, 2010 Apple Inc. All rights
+    reserved.
 Copyright (C) 2005, 2006, 2007, 2008, 2009, 2010, 2011, 2012 Apple Inc. All
     rights reserved.
 Copyright (C) 2012 Google Inc. All rights reserved.
     This file is part of the theme implementation for form controls in WebCore.
+Copyright (C) 2003, 2005, 2006, 2007, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2015 Collabora Ltd. All rights reserved.
 (C) 2001 Dirk Mueller ( mueller@kde.org )
 Copyright (C) 2011 Rik Cabanier (cabanier@adobe.com)
 Copyright (C) 2012 Motorola Mobility, Inc. All rights reserved.
 Copyright (c) 2012, Google Inc. All rights reserved.
+Copyright (C) 2003, 2005, 2006, 2007, 2008, 2013 Apple Inc. All rights
+    reserved.
 Copyright (C) 2011 Nokia Inc.  All rights reserved.
 Copyright (C) 2003, 2005, 2006, 2007, 2008, 2009 Apple Inc. All rights
     reserved.
+Copyright (C) 2004, 2005, 2007 Nikolas Zimmermann <zimmermann@kde.org>
+    2004, 2005 Rob Buis <buis@kde.org>
+Based on khtml code by:
+Copyright (C) 2000-2003 Lars Knoll (knoll@kde.org)
+(C) 2000-2003 Dirk Mueller (mueller@kde.org)
+(C) 2002-2003 Apple Computer, Inc.
 Copyright (C) Research In Motion Limited 2010-2011. All rights reserved.
     This file is part of the theme implementation for form controls in WebCore.
 Copyright (C) 2007 Apple Inc.
@@ -19496,6 +19566,8 @@ Files:
   native/style/registered_value.h
   native/style/style_builder_converter.cc
   native/style/style_builder_converter.h
+  native/style/style_builder_paint_converter.cc
+  native/style/style_builder_paint_converter.h
 
 Copyright (C) 2013 Google Inc. All rights reserved.
 * Redistributions of source code must retain the above copyright
@@ -22256,6 +22328,7 @@ Files of mitto:
   native/css/css_text_values.h
   native/css/css_token.cc
   native/css/css_token.h
+  native/css/css_uri_value.cc
   native/css/css_url_data.cc
   native/css/css_url_data.h
   native/css/css_value.cc
@@ -22649,6 +22722,8 @@ Files of mitto:
   native/style/computed_style_constants.h
   native/style/computed_style_getters.cc
   native/style/computed_style_getters.h
+  native/style/content_data.cc
+  native/style/content_data.h
   native/style/css_length_conversion.cc
   native/style/css_length_conversion.h
   native/style/css_length_value.cc
@@ -22657,6 +22732,8 @@ Files of mitto:
   native/style/css_pseudo_id.h
   native/style/default_style_sheets.cc
   native/style/default_style_sheets.h
+  native/style/fill_layers.cc
+  native/style/fill_layers.h
   native/style/font_builder.cc
   native/style/font_builder.h
   native/style/font_size_functions.cc
@@ -22671,6 +22748,8 @@ Files of mitto:
   native/style/length_types.h
   native/style/match_result.cc
   native/style/match_result.h
+  native/style/nine_piece_image.cc
+  native/style/nine_piece_image.h
   native/style/quotes_data.cc
   native/style/quotes_data.h
   native/style/rule_set.cc
@@ -22678,12 +22757,21 @@ Files of mitto:
   native/style/shadow_list.cc
   native/style/shadow_list.h
   native/style/style_builder_functions.cc
+  native/style/style_builder_paint_converter.cc
+  native/style/style_builder_paint_converter.h
+  native/style/style_builder_paint_functions.cc
   native/style/style_font.cc
   native/style/style_font.h
+  native/style/style_image.cc
+  native/style/style_image.h
+  native/style/style_paint_types.cc
+  native/style/style_paint_types.h
   native/style/style_resolver_state.cc
   native/style/style_resolver_state.h
   native/style/system_colors.cc
   native/style/system_colors.h
+  native/style/transform_operations.cc
+  native/style/transform_operations.h
   native/style/variable_names.cc
   native/style/variable_names.h
   native/test/style/default_style_sheets_test.cc

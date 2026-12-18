@@ -111,6 +111,12 @@ ALIASES: Mapping[str, Mapping[str, str]] = {
     # outline-style alone takes auto.
     "EBorderStyle": {"auto": "kDotted"},
     "EBoxOrient": {"block-axis": "kVertical", "inline-axis": "kHorizontal"},
+    "ECursor": {
+        "-webkit-grab": "kGrab",
+        "-webkit-grabbing": "kGrabbing",
+        "-webkit-zoom-in": "kZoomIn",
+        "-webkit-zoom-out": "kZoomOut",
+    },
     "EDisplay": {"-webkit-flex": "kFlex", "-webkit-inline-flex": "kInlineFlex", "flow": "kBlock"},
     "ETextAlign": {"-internal-center": "kCenter", "-webkit-auto": "kStart"},
     # What -webkit-text-combine takes.

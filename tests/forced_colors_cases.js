@@ -80,6 +80,16 @@
     );
   }
 
+  // An image of a URL keeps all of the images.
+  run("background images", () =>
+    ["", ", url(https://a.test/a.png)"].flatMap((more) =>
+      read(
+        elementOf(`<p id=e style="background-image: linear-gradient(crimson, blue), linear-gradient(crimson, lime)${more}">`),
+        "background-image background-position",
+      ),
+    ),
+  );
+
   run("a child of", () =>
     [
       "color: crimson",

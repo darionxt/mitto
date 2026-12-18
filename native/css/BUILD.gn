@@ -361,6 +361,7 @@ source_set("parser") {
     "svg_path.h",
     "white_space.cc",
     "white_space.h",
+    "wind_rule.h",
   ]
   public_deps = [
     ":style_tables",
