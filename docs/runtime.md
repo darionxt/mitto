@@ -1393,7 +1393,7 @@ Known Gaps of the cascade:
 - Animations and transitions change no style, and `position-try-fallbacks` turns no declaration around.
 - A length that a child inherits, such as a `line-height`, keeps the parent's size on the screen, where Chrome scales it to the child's `zoom`.
 - The system colors of other versions of Windows 11 than 26H2, and of Windows 10 than 22H2, count as theirs, though they may differ.
-- Properties whose values parse but that change no style yet, for want of their converters: `font-palette`, `font-variant-alternates`, `container-name`, `container-type`, `grid-auto-flow`, `image-orientation`, `object-position`, `offset-anchor`, `offset-position`, `page`, `paint-order`, `perspective`, `perspective-origin`, `position-visibility`, `scrollbar-gutter`, and the gaps and the insets of their rules. Nor do the properties whose fields a style does not hold.
+- Properties whose values parse but that change no style yet, for want of their converters: `font-palette`, `font-variant-alternates`, `contain`, `container-name`, `container-type`, `cursor`, `grid-auto-flow`, `image-orientation`, `object-position`, `offset-anchor`, `offset-position`, `page`, `paint-order`, `perspective`, `perspective-origin`, `position-visibility`, `scrollbar-gutter`, `size`, `touch-action`, and the gaps and the insets of their rules. Nor do the properties whose fields a style does not hold.
 
 `style_test` runs the cases of Blink's tests of these files that need no document, and `dom_test` those that do ([building.md](building.md#the-tests-of-computed-style)).
 
