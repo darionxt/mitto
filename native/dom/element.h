@@ -40,6 +40,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include <map>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -69,12 +71,15 @@ class Attr;
 class CSSStyleDeclaration;
 class CustomElementDefinition;
 class CustomElementReactionQueue;
+class ComputedStyle;
+class CssPropertyValueSet;
 class DOMStringMap;
 class Element;
 class CustomElementRegistry;
 class InlineCSSStyleDeclaration;
 class NamedNodeMap;
 class ShadowRoot;
+enum class CssPseudoType : uint8_t;
 enum class RegistryAssignment;
 enum class ShadowRootMode;
 enum class SlotAssignmentMode;
@@ -398,9 +403,11 @@ class Element : public Node {
   CustomElementState GetCustomElementState() const {
     return custom_element_state_;
   }
-  void SetCustomElementState(CustomElementState state) {
-    custom_element_state_ = state;
-  }
+  void SetCustomElementState(CustomElementState state);
+  // Element::PseudoStateChanged(): `type` can match the element now where it
+  // did not, or the other way round. A change of the tree or of an attribute
+  // needs no call.
+  void PseudoStateChanged(CssPseudoType type);
   // Whether :defined matches it: uncustomized or custom.
   bool IsDefined() const {
     return custom_element_state_ == CustomElementState::kUncustomized ||
@@ -475,6 +482,25 @@ class Element : public Node {
   // and the parser does for the attributes of foreign content.
   void SetAttributeWithoutValidation(const QualifiedName& name,
                                      const std::u16string& value);
+  // Element::GetComputedStyle(): the style that the document's last update
+  // gave, or null for an element that has no box and none in it either, as in
+  // `display: none` and out of the document.
+  // Document::UpdateStyleAndLayoutTree() and its like come first.
+  const ComputedStyle* GetComputedStyle() const;
+  // The same, also of an element in `display: none` whose style was asked for.
+  const ComputedStyle* GetComputedStyleOrEnsured() const;
+  // Element::EnsureComputedStyle(): brings the style up to date and gives it
+  // whether there is a box or not. Null out of the flat tree of a document that
+  // its window shows.
+  const ComputedStyle* EnsureComputedStyle();
+  // For StyleEngine: the style of one version of the document, or null.
+  const ComputedStyle* ComputedStyleOf(uint64_t version) const {
+    return computed_style_version_ == version ? computed_style_.get() : nullptr;
+  }
+  void SetComputedStyle(scoped_refptr<const ComputedStyle> style,
+                        uint64_t version);
+  // The numbers of the element's own random() functions, by their names.
+  std::map<std::u16string, double>& EnsureRandomBaseValues();
 
   // The inline style of an element of HTML, SVG or MathML.
   //
@@ -914,6 +940,12 @@ class Element : public Node {
   cppgc::Member<DOMStringMap> dataset_;
   cppgc::Member<InlineCSSStyleDeclaration> style_;
   cppgc::Member<ShadowRoot> shadow_root_;
+
+  scoped_refptr<const ComputedStyle> computed_style_;
+  // The StyleEngine::Version() that `computed_style_` is of.
+  uint64_t computed_style_version_ = 0;
+  // Null until a random() of the element's own asks for a value.
+  std::unique_ptr<std::map<std::u16string, double>> random_base_values_;
 };
 
 }  // namespace mitto
