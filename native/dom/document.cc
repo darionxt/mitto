@@ -72,6 +72,7 @@
 #include "base/containers/span.h"
 #include "base/functional/bind.h"
 #include "base/memory/raw_ref.h"
+#include "base/memory/ref_counted.h"
 #include "base/no_destructor.h"
 #include "base/notreached.h"
 #include "base/strings/strcat.h"
@@ -2422,6 +2423,22 @@ void Document::UpdateBaseUrl() {
   if (!base_url_.is_valid()) {
     base_url_ = GURL();
   }
+  element_sheet_parser_context_ = nullptr;
+}
+
+scoped_refptr<const CssParserContext> Document::ElementSheetParserContext() {
+  if (!element_sheet_parser_context_) {
+    const Window* const window = ExecutionContextWindow();
+    CssParserContext::Options options;
+    options.features =
+        bindings::PerIsolateData::From(v8::Isolate::GetCurrent())->features();
+    options.base_url = base_url_;
+    options.is_html_document = IsHTMLDocument();
+    options.is_secure_context = window && window->IsSecureContext();
+    element_sheet_parser_context_ =
+        base::MakeRefCounted<CssParserContext>(std::move(options));
+  }
+  return element_sheet_parser_context_;
 }
 
 namespace {

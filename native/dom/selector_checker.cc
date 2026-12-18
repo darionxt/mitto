@@ -207,7 +207,9 @@ bool AnyAttributeMatches(const CssSimpleSelector& selector,
   }
   const bool any_namespace =
       selector.name_space == CssSimpleSelector::Namespace::kAny;
-  for (const Element::Attribute& attribute : element.attributes()) {
+  element.SynchronizeAttribute(selector.name);
+  for (const Element::Attribute& attribute :
+       element.AttributesWithoutUpdate()) {
     const QualifiedName& name = attribute.name;
     const bool namespace_matches =
         any_namespace ||

@@ -31,6 +31,7 @@
 #include <utility>
 
 #include "base/check.h"
+#include "mitto/css/css_at_rule_descriptor_parser.h"
 #include "mitto/css/css_parser_local_context.h"
 #include "mitto/css/css_parsing_utils.h"
 #include "mitto/css/css_pending_substitution_value.h"
@@ -191,6 +192,17 @@ bool CssPropertyParser::ParseValue(CssPropertyId unresolved_property,
   stream.ConsumeWhitespace();
   stream.EnsureLookAhead();
   const CssPropertyId property_id = ResolveCssPropertyId(unresolved_property);
+  if (holder == CssDeclarationHolder::kFontFace) {
+    scoped_refptr<const CssValue> value =
+        ParseFontFaceDescriptor(property_id, stream, context);
+    if (!value) {
+      return false;
+    }
+    css_parsing_utils::AddProperty(
+        property_id, CssPropertyId::kInvalid, std::move(value),
+        /*important=*/false, IsImplicitProperty::kNotImplicit, properties);
+    return true;
+  }
   if (ParseCssWideKeyword(property_id, stream, context, properties)) {
     return true;
   }

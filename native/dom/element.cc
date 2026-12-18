@@ -35,7 +35,7 @@
 #include <memory>
 #include <utility>
 
-#include "base/auto_reset.h"
+#include "base/memory/ref_counted.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/string_util.h"
@@ -52,6 +52,7 @@
 #include "mitto/css/css_parser_mode.h"
 #include "mitto/css/css_property_value_set.h"
 #include "mitto/css/css_selector.h"
+#include "mitto/css/cssom_parser.h"
 #include "mitto/dom/attr.h"
 #include "mitto/dom/child_list_mutation_scope.h"
 #include "mitto/dom/content_security_policy.h"
@@ -76,7 +77,9 @@
 #include "mitto/dom/libxml_tree_builder.h"
 #include "mitto/dom/markup_serializer.h"
 #include "mitto/dom/mutation_observer.h"
+#include "mitto/dom/mutation_record.h"
 #include "mitto/dom/named_node_map.h"
+#include "mitto/dom/property_set_css_style_declaration.h"
 #include "mitto/dom/render_blocking_resource_manager.h"
 #include "mitto/dom/script_values.h"
 #include "mitto/dom/selector_query.h"
@@ -263,6 +266,7 @@ void Element::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(class_list_);
   visitor->Trace(part_);
   visitor->Trace(dataset_);
+  visitor->Trace(style_);
   visitor->Trace(shadow_root_);
   visitor->Trace(custom_element_definition_);
   visitor->Trace(reaction_queue_);
@@ -433,6 +437,7 @@ void Element::AppendAttributeInternal(const QualifiedName& name,
     UpdateName(nullptr, &value);
   }
   IncrementDomTreeVersion();
+  has_shareable_data_ = false;
   attributes_.push_back({name, value});
   // The hook reads a copy of the attribute as it is stored, as Blink's
   // AttributeModificationParams hold the caller's values, since what a hook
@@ -481,6 +486,7 @@ void Element::SetAttributeValueInternal(size_t index,
   IncrementDomTreeVersion();
   const std::u16string old_value =
       std::exchange(attributes_[index].value, value);
+  has_shareable_data_ &= old_value == value;
   if (in_document_tree && IsIdAttribute(attributes_[index].name)) {
     UpdateId(&old_value, &attributes_[index].value);
   } else if (IsIdAttribute(attributes_[index].name) && IsInShadowTree()) {
@@ -525,6 +531,7 @@ void Element::RemoveAttributeInternal(size_t index, bool record) {
     attr->DetachFromElementWithValue(attributes_[index].value);
     attr_nodes_.EraseIf([attr](Attr* node) { return node == attr; });
   }
+  has_shareable_data_ = false;
   const Attribute removed = std::move(attributes_[index]);
   attributes_.erase(attributes_.begin() + index);
   if (in_document_tree && IsIdAttribute(removed.name)) {
@@ -1048,11 +1055,13 @@ Attr* Element::DetachAttributeAt(size_t index) {
 }
 
 Attr* Element::DetachAttribute(const QualifiedName& name) {
+  SynchronizeStyleAttribute();
   const std::optional<size_t> index = FindAttributeIndex(name);
   return index ? DetachAttributeAt(*index) : nullptr;
 }
 
 Attr* Element::DetachAttributeByQualifiedName(const std::u16string& name) {
+  SynchronizeStyleAttribute();
   const std::optional<size_t> index =
       FindAttributeIndexHinted(name, AttributeNameForLookup(name));
   return index ? DetachAttributeAt(*index) : nullptr;
@@ -1101,19 +1110,21 @@ DOMTokenList* Element::Part() {
 }
 
 Attr* Element::GetAttributeNode(const std::u16string& name) {
-  const std::optional<size_t> index =
-      FindAttributeIndexHinted(name, AttributeNameForLookup(name));
+  const std::u16string lookup = AttributeNameForLookup(name);
+  SynchronizeAttribute(lookup);
+  const std::optional<size_t> index = FindAttributeIndexHinted(name, lookup);
   return index ? EnsureAttr(attributes_[*index].name) : nullptr;
 }
 
 Attr* Element::GetAttributeNodeNS(
     const std::optional<std::u16string>& namespace_uri,
     const std::u16string& local_name) {
-  const std::optional<size_t> index = FindAttributeIndex(
-      QualifiedName{.local_name = local_name,
-                    .namespace_uri = namespace_uri && !namespace_uri->empty()
-                                         ? namespace_uri
-                                         : std::nullopt});
+  const QualifiedName name{
+      .local_name = local_name,
+      .namespace_uri = namespace_uri && !namespace_uri->empty() ? namespace_uri
+                                                                : std::nullopt};
+  SynchronizeAttribute(name);
+  const std::optional<size_t> index = FindAttributeIndex(name);
   return index ? EnsureAttr(attributes_[*index].name) : nullptr;
 }
 
@@ -1140,6 +1151,7 @@ Attr* Element::SetAttributeNode(Attr* attr,
         "of another Element; attribute nodes must be explicitly cloned.");
     return nullptr;
   }
+  SynchronizeStyleAttribute();
   const std::optional<size_t> index = FindAttributeIndex(name);
   if (index) {
     if (old_attr) {
@@ -1170,6 +1182,7 @@ Attr* Element::RemoveAttributeNode(Attr* attr,
         "NotFoundError", "The node provided is owned by another element.");
     return nullptr;
   }
+  SynchronizeAttribute(attr->GetQualifiedName());
   const std::optional<size_t> index =
       FindAttributeIndex(attr->GetQualifiedName());
   if (!index) {
@@ -1182,6 +1195,7 @@ Attr* Element::RemoveAttributeNode(Attr* attr,
 }
 
 const std::u16string* Element::FindAttribute(std::u16string_view name) const {
+  SynchronizeAttribute(name);
   for (const Attribute& attribute : attributes_) {
     if (!attribute.name.namespace_uri && attribute.name.local_name == name) {
       return &attribute.value;
@@ -1191,14 +1205,17 @@ const std::u16string* Element::FindAttribute(std::u16string_view name) const {
 }
 
 const std::u16string* Element::FindAttribute(const QualifiedName& name) const {
+  SynchronizeAttribute(name);
   const std::optional<size_t> index = FindAttributeIndex(name);
   return index ? &attributes_[*index].value : nullptr;
 }
 
 std::optional<std::u16string> Element::GetAttribute(
     const std::u16string& name) const {
+  const std::u16string lookup = AttributeNameForLookup(name);
+  SynchronizeAttribute(lookup);
   if (const std::optional<size_t> index =
-          FindAttributeIndexHinted(name, AttributeNameForLookup(name))) {
+          FindAttributeIndexHinted(name, lookup)) {
     return attributes_[*index].value;
   }
   return std::nullopt;
@@ -1221,8 +1238,8 @@ std::optional<std::u16string> Element::GetAttributeNS(
 
 std::vector<std::u16string> Element::GetAttributeNamesForBindings() const {
   std::vector<std::u16string> names;
-  names.reserve(attributes_.size());
-  for (const Attribute& attribute : attributes_) {
+  names.reserve(attributes().size());
+  for (const Attribute& attribute : attributes()) {
     names.push_back(attribute.name.ToString());
   }
   return names;
@@ -1236,6 +1253,7 @@ void Element::SetAttributeWithoutValidation(std::u16string_view name,
 
 void Element::SetAttributeWithoutValidation(const QualifiedName& name,
                                             const std::u16string& value) {
+  SynchronizeAttribute(name);
   if (const std::optional<size_t> index = FindAttributeIndex(name)) {
     SetAttributeValueInternal(*index, value);
     return;
@@ -1299,6 +1317,7 @@ void Element::SetAttribute(const std::u16string& name,
   // Blink's SetAttributeHinted(): the attribute that the qualified name
   // finds, or a new one of no namespace, whose value Trusted Types check.
   const std::u16string lookup = AttributeNameForLookup(name);
+  SynchronizeAttribute(lookup);
   std::optional<size_t> index = FindAttributeIndexHinted(name, lookup);
   const QualifiedName q_name =
       index ? attributes_[*index].name : QualifiedName{.local_name = lookup};
@@ -1350,9 +1369,12 @@ void Element::SetAttributeNS(const std::optional<std::u16string>& namespace_uri,
 }
 
 void Element::RemoveAttribute(const std::u16string& name) {
+  const std::u16string lookup = AttributeNameForLookup(name);
   if (const std::optional<size_t> index =
-          FindAttributeIndexHinted(name, AttributeNameForLookup(name))) {
+          FindAttributeIndexHinted(name, lookup)) {
     RemoveAttributeInternal(*index);
+  } else if (style_attribute_is_dirty_ && lookup == u"style") {
+    RemoveAllInlineStyleProperties();
   }
 }
 
@@ -1375,6 +1397,7 @@ bool Element::ToggleAttribute(const std::u16string& name,
   }
   // Blink's toggleAttribute() looks up the lower-case name both ways.
   const std::u16string lookup = AttributeNameForLookup(name);
+  SynchronizeAttribute(lookup);
   const std::optional<size_t> index = FindAttributeIndexHinted(lookup, lookup);
   if (!index) {
     if (force.value_or(true)) {
@@ -1392,8 +1415,9 @@ bool Element::ToggleAttribute(const std::u16string& name,
 }
 
 bool Element::HasAttribute(const std::u16string& name) const {
-  return FindAttributeIndexHinted(name, AttributeNameForLookup(name))
-      .has_value();
+  const std::u16string lookup = AttributeNameForLookup(name);
+  SynchronizeAttribute(lookup);
+  return FindAttributeIndexHinted(name, lookup).has_value();
 }
 
 bool Element::HasAttributeNS(const std::optional<std::u16string>& namespace_uri,
@@ -1408,7 +1432,7 @@ std::optional<std::u16string> Element::LocateNamespacePrefix(
     if (element->Prefix() && element->NamespaceURI() == namespace_uri) {
       return element->Prefix();
     }
-    for (const Attribute& attribute : element->attributes_) {
+    for (const Attribute& attribute : element->attributes()) {
       if (attribute.name.prefix == u"xmlns" &&
           attribute.value == namespace_uri) {
         return attribute.name.local_name;
@@ -1433,7 +1457,7 @@ std::optional<std::u16string> Element::LocateNamespace(
     }
     // As Blink, which looks at an attribute's prefix and local name, not its
     // namespace.
-    for (const Attribute& attribute : element->attributes_) {
+    for (const Attribute& attribute : element->attributes()) {
       if ((attribute.name.prefix == u"xmlns" &&
            attribute.name.local_name == prefix) ||
           (attribute.name.local_name == u"xmlns" && !prefix)) {
@@ -2442,11 +2466,7 @@ Node* Element::CloneWithoutChildren(Document& document) const {
   Element* const copy =
       document.CreateElement(tag_name_.namespace_uri, tag_name_.prefix,
                              tag_name_.local_name, is_value_, registry);
-  copy->attributes_ = attributes_;
-  // As in Blink, a copy takes a style attribute that the policy refused.
-  if (copy->IsStyledElement() && FindAttribute(u"style")) {
-    copy->inline_style_state_ = InlineStyleState::kUnparsed;
-  }
+  copy->attributes_ = attributes();
   if (is_value_ && tag_name_.namespace_uri != html_names::kXhtmlNamespace) {
     copy->SetIsValue(*is_value_);
   }
@@ -2461,6 +2481,7 @@ Node* Element::CloneWithoutChildren(Document& document) const {
     const CloningAttributesScope cloning;
     copy->DidCloneAttributes();
   }
+  copy->CloneInlineStyleFrom(*this);
   if (!attributes_.empty()) {
     document.IncDOMTreeVersion();
   }
@@ -2479,18 +2500,6 @@ void Element::UpdateNonce(const QualifiedName& name,
   }
 }
 
-namespace {
-
-// Whether SetInlineStyleProperties() runs.
-bool g_setting_inline_style_properties = false;
-
-}  // namespace
-
-void Element::SetInlineStyleProperties(const std::u16string& style) {
-  const base::AutoReset<bool> setting(&g_setting_inline_style_properties, true);
-  SetAttributeWithoutValidation(u"style", style);
-}
-
 bool Element::IsStyledElement() const {
   return tag_name_.namespace_uri == html_names::kXhtmlNamespace ||
          tag_name_.namespace_uri == html_names::kSvgNamespace ||
@@ -2500,33 +2509,31 @@ bool Element::IsStyledElement() const {
 void Element::StyleAttributeChanged(const QualifiedName& name,
                                     const std::u16string* old_value,
                                     const std::u16string* value) {
-  // Element::AttributeChanged(): the style attribute of a styled element,
-  // unless its value stays the same.
+  // Element::AttributeChanged(): a value that stays the same changes nothing.
   if (name.namespace_uri || name.local_name != u"style" || !IsStyledElement() ||
       (old_value && value && *old_value == *value)) {
     return;
   }
   if (!value) {
-    inline_style_state_ = InlineStyleState::kNone;
-    inline_style_ = nullptr;
-  } else if (g_setting_inline_style_properties ||
-             IsStyleAttributeChangeAllowed(*value)) {
-    inline_style_state_ = InlineStyleState::kUnparsed;
-    inline_style_ = nullptr;
-  } else if (inline_style_state_ == InlineStyleState::kUnparsed) {
-    // It keeps what the attribute said before.
-    inline_style_ = ParseInlineStyle(*old_value);
-    inline_style_state_ = InlineStyleState::kParsed;
+    ClearInlineStyle();
+  } else if (IsStyleAttributeChangeAllowed(*value)) {
+    SetInlineStyleFromString(*value);
   }
+  InlineStyleChanged(/*is_attribute_behind=*/false);
+}
+
+void Element::InlineStyleChanged(bool is_attribute_behind) {
+  style_attribute_is_dirty_ = is_attribute_behind;
+  IncrementStyleVersion();
 }
 
 bool Element::IsStyleAttributeChangeAllowed(const std::u16string& value) {
-  // CSP is bypassed for an element in a user agent shadow tree, of which a Page
-  // has none. Without policies, which allow everything, nothing more is asked,
-  // so the parser's style attributes cost nothing.
+  // CSP is bypassed for an element in a user agent shadow tree, of which a
+  // Page has none. Without policies, which allow everything, nothing more is
+  // asked, so the parser's style attributes cost no more than their parsing.
   Window* const context = GetDocument().ExecutionContextWindow();
   if (!context) {
-    return true;
+    return false;
   }
   ContentSecurityPolicy* const csp = context->GetContentSecurityPolicy();
   if (csp->GetParsedPolicies().empty()) {
@@ -2546,25 +2553,6 @@ bool Element::IsStyleAttributeChangeAllowed(const std::u16string& value) {
                           this, value, std::u16string_view(), location);
 }
 
-scoped_refptr<const CssPropertyValueSet> Element::ParseInlineStyle(
-    const std::u16string& text) const {
-  // CSSParserImpl::ParseInlineStyleDeclaration().
-  const Document& document = GetDocument();
-  return ParseInlineStyleDeclaration(
-      text,
-      *document.MakeCssParserContext(IsHTMLElement() && !document.InQuirksMode()
-                                         ? CssParserMode::kHtmlStandardMode
-                                         : CssParserMode::kHtmlQuirksMode));
-}
-
-scoped_refptr<const CssPropertyValueSet> Element::InlineStyle() const {
-  if (inline_style_state_ == InlineStyleState::kUnparsed) {
-    inline_style_ = ParseInlineStyle(*FindAttribute(u"style"));
-    inline_style_state_ = InlineStyleState::kParsed;
-  }
-  return inline_style_;
-}
-
 const ComputedStyle* Element::GetComputedStyle() const {
   const ComputedStyle* const style = GetComputedStyleOrEnsured();
   return style && !style->IsEnsuredInDisplayNone() ? style : nullptr;
@@ -2577,10 +2565,6 @@ const ComputedStyle* Element::GetComputedStyleOrEnsured() const {
 
 const ComputedStyle* Element::EnsureComputedStyle() {
   Document& document = GetDocument();
-  if (!document.IsCurrentDocumentOfItsWindow()) {
-    // Such as that of a frame that was removed, whose styles nothing renews.
-    return nullptr;
-  }
   document.UpdateStyleAndLayoutTreeForElement(*this);
   return GetComputedStyleOrEnsured();
 }
@@ -2604,6 +2588,144 @@ std::map<std::u16string, double>& Element::EnsureRandomBaseValues() {
     random_base_values_ = std::make_unique<std::map<std::u16string, double>>();
   }
   return *random_base_values_;
+}
+
+void Element::SetInlineStyleFromString(const std::u16string& value) {
+  if (mutable_inline_style_) {
+    ParseCssDeclarationList(InlineStyleToChange(), value,
+                            *GetDocument().ElementSheetParserContext());
+    return;
+  }
+  inline_style_ = ParseInlineStyleDeclaration(
+      value,
+      *GetDocument().ElementSheetParserContext()->WithMode(InlineStyleMode()));
+}
+
+CssParserMode Element::InlineStyleMode() const {
+  return IsHTMLElement() && !GetDocument().InQuirksMode()
+             ? CssParserMode::kHtmlStandardMode
+             : CssParserMode::kHtmlQuirksMode;
+}
+
+void Element::CloneInlineStyleFrom(const Element& other) {
+  // Classes and IDs are case-insensitive in quirks mode alone, so an element
+  // with some does not share its data with a copy in a document of another
+  // mode.
+  const std::u16string* const classes = other.FindAttribute(u"class");
+  if ((other.FindAttribute(u"id") || (classes && !classes->empty())) &&
+      GetDocument().InQuirksMode() != other.GetDocument().InQuirksMode()) {
+    // The copy's style parses anew, in the mode of the copy's document, unless
+    // script changed the element, whose declarations are then copied with the
+    // mode that they have.
+    if (other.inline_style_ && !other.has_shareable_data_) {
+      const scoped_refptr<MutableCssPropertyValueSet> style =
+          other.inline_style_->MutableCopy();
+      mutable_inline_style_ = style.get();
+      inline_style_ = style;
+    }
+    if (const std::u16string* const value = FindAttribute(u"style");
+        value && IsStyledElement()) {
+      SetInlineStyleFromString(*value);
+    }
+    has_shareable_data_ = false;
+    return;
+  }
+  has_shareable_data_ = other.has_shareable_data_ = true;
+  // No policy checks a copy. So one of an element whose style a policy refused
+  // has the style, and since Chrome's copies share their data, so does the
+  // element from then on.
+  if (!other.inline_style_ && IsStyledElement()) {
+    if (const std::u16string* const value = FindAttribute(u"style")) {
+      SetInlineStyleFromString(*value);
+      other.inline_style_ = inline_style_;
+    }
+    return;
+  }
+  inline_style_ = other.inline_style_;
+  other.mutable_inline_style_ = nullptr;
+}
+
+void Element::ClearInlineStyle() {
+  mutable_inline_style_ = nullptr;
+  inline_style_ = nullptr;
+}
+
+const CssPropertyValueSet& Element::InlineStyleForScript() {
+  if (!mutable_inline_style_) {
+    has_shareable_data_ = false;
+    const scoped_refptr<MutableCssPropertyValueSet> style =
+        inline_style_ ? inline_style_->MutableCopy()
+                      : base::MakeRefCounted<MutableCssPropertyValueSet>(
+                            InlineStyleMode());
+    mutable_inline_style_ = style.get();
+    inline_style_ = style;
+  }
+  return *inline_style_;
+}
+
+MutableCssPropertyValueSet& Element::InlineStyleToChange() {
+  if (!InlineStyleForScript().HasOneRef()) {
+    const scoped_refptr<MutableCssPropertyValueSet> style =
+        inline_style_->MutableCopy();
+    mutable_inline_style_ = style.get();
+    inline_style_ = style;
+  }
+  return *mutable_inline_style_;
+}
+
+void Element::DidChangeInlineStyle() {
+  if (inline_style_->empty()) {
+    ClearInlineStyle();
+  }
+  InlineStyleChanged(/*is_attribute_behind=*/true);
+}
+
+void Element::SetInlineStyleProperties(std::u16string_view style) {
+  ParseCssDeclarationList(InlineStyleToChange(), style,
+                          *GetDocument().ElementSheetParserContext());
+  DidChangeInlineStyle();
+}
+
+CSSStyleDeclaration* Element::Style() {
+  if (!style_) {
+    style_ = bindings::MakeGarbageCollected<InlineCSSStyleDeclaration>(*this);
+  }
+  return style_.Get();
+}
+
+void Element::SynchronizeStyleAttributeInternal() const {
+  style_attribute_is_dirty_ = false;
+  // SetSynchronizedLazyAttribute(), which tells nobody.
+  std::u16string value;
+  if (inline_style_) {
+    value = inline_style_->AsText(
+        bindings::PerIsolateData::From(v8::Isolate::GetCurrent())->features());
+  }
+  const QualifiedName name{.local_name = u"style"};
+  if (const std::optional<size_t> index = FindAttributeIndex(name)) {
+    attributes_[*index].value = std::move(value);
+  } else {
+    attributes_.push_back({name, std::move(value)});
+  }
+}
+
+void Element::RemoveAllInlineStyleProperties() {
+  if (!inline_style_) {
+    return;
+  }
+  // The inline style stays, without a declaration. So the attribute, which is
+  // written the next time, comes back empty.
+  InlineStyleToChange().Clear();
+  InlineStyleChanged(/*is_attribute_behind=*/true);
+  const QualifiedName name{.local_name = u"style"};
+  if (MutationObserverInterestGroup* const observers =
+          MutationObserverInterestGroup::CreateForAttributesMutation(*this,
+                                                                     name)) {
+    observers->EnqueueMutationRecord(
+        MutationRecord::CreateAttributes(this, name, std::nullopt));
+    // Later records have the right old value with it.
+    SynchronizeStyleAttribute();
+  }
 }
 
 void Element::HideNonce() {
