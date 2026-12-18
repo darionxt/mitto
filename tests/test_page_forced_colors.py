@@ -6,6 +6,7 @@ for tests: --force-high-contrast. So a color counts as the same here if the same
 it is one that a page chose.
 """
 
+import dataclasses
 import json
 import re
 from pathlib import Path
@@ -15,6 +16,7 @@ import pytest
 
 import mitto
 from mitto import _native
+from mitto._machine import ContrastTheme
 from tests.page_server import TIMEOUT_SECONDS, RecordingServer
 
 _TESTS = Path(__file__).resolve().parent
@@ -22,9 +24,8 @@ _SCRIPT = (_TESTS / "forced_colors_cases.js").read_text(encoding="utf-8")
 _CASES: dict[str, Any] = json.loads((_TESTS / "data" / "forced_colors_cases.json").read_text(encoding="utf-8"))["cases"]
 _SYSTEM_COLORS = "system colors"
 _COLOR = re.compile(r"rgba?\(([0-9]+, [0-9]+, [0-9]+)(?:, ([0-9.]+))?\)")
-# The colors of Chrome's recording that are a system color there and also one that a case names: red, and the black of
-# text that no rule colors.
-_CHOSEN = frozenset({"255, 0, 0", "0, 0, 0"})
+# The black of text that no rule colors is also a system color of Chrome's recording. No color that a case names is one.
+_CHOSEN = frozenset({"0, 0, 0"})
 # One theme with a light background and one with a dark one.
 _THEMES = ("high-contrast-white", "dusk")
 
@@ -81,8 +82,24 @@ def test_the_cases_are_those_of_the_recording(cases: dict[str, Any]) -> None:
     assert list(cases) == list(_CASES)
 
 
-def test_a_machine_without_a_contrast_theme_forces_no_color() -> None:
-    cases = _run(mitto.Machine.draw(seed=3, contrast_theme="none"))
-    assert cases["media"] == [False, False]
-    red = next(value for name, value in cases.items() if name.startswith("colors: color: red"))
-    assert red[:3] == ["rgb(255, 0, 0)", "rgba(0, 0, 255, 0.5)", "rgb(0, 255, 0)"]
+@pytest.mark.parametrize(
+    ("contrast_theme", "disable", "media"),
+    [
+        ("none", (), [False, False]),
+        ("dusk", ("ForcedColors",), [False, True]),
+    ],
+)
+def test_no_color_is_forced_without_a_contrast_theme_or_the_feature(
+    contrast_theme: ContrastTheme, disable: tuple[str, ...], media: list[bool], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    to_option = _native.PageFeatures.to_option
+
+    def switched(features: _native.PageFeatures) -> dict[str, object]:
+        disabled = (*features.disable_blink_features, *disable)
+        return to_option(dataclasses.replace(features, disable_blink_features=disabled))
+
+    monkeypatch.setattr(_native.PageFeatures, "to_option", switched)
+    cases = _run(mitto.Machine.draw(seed=3, contrast_theme=contrast_theme))
+    assert cases["media"] == media
+    chosen = next(value for name, value in cases.items() if name.startswith("colors: color: crimson"))
+    assert chosen[:3] == ["rgb(220, 20, 60)", "rgba(0, 0, 255, 0.5)", "rgb(0, 255, 0)"]

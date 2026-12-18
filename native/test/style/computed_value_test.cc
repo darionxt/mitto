@@ -4,6 +4,8 @@
 
 #include "mitto/style/computed_value.h"
 
+#include <stddef.h>
+
 #include <array>
 #include <string>
 #include <string_view>
@@ -12,11 +14,15 @@
 #include "base/strings/strcat.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/runtime_feature_set.h"
+#include "mitto/css/css_custom_ident_value.h"
+#include "mitto/css/css_identifier_value.h"
 #include "mitto/css/css_property.h"
 #include "mitto/css/css_property_id.h"
 #include "mitto/css/css_property_parsing.h"
 #include "mitto/css/css_property_value_set.h"
+#include "mitto/css/css_value_list.h"
 #include "mitto/style/computed_style.h"
+#include "mitto/style/style_paint_types.h"
 #include "mitto/test/css/css_test_helpers.h"
 #include "mitto/test/style/test_cascade.h"
 #include "mitto/test/unit_test.h"
@@ -1185,6 +1191,46 @@ TEST(ComputedValueTest, ComputedValues) {
   }
 }
 
+// Layout takes the lengths of a shape times the zoom, as Blink keeps them,
+// while getComputedStyle() gives them without it. A path() is unzoomed in both.
+TEST(ComputedValueTest, ZoomedShapeOutside) {
+  struct Case {
+    std::string_view declarations;
+    std::string_view value;
+    std::string_view zoomed;
+  };
+  static constexpr auto kCases = std::to_array<Case>({
+      {"shape-outside:circle(4px at 2px 50%) content-box; zoom:1.5",
+       "circle(4px at 2px 50%) content-box",
+       "circle(6px at 3px 50%) content-box"},
+      {"shape-outside:inset(1px 2px round 4px); zoom:2",
+       "inset(1px 2px round 4px)", "inset(2px 4px round 8px)"},
+      {"shape-outside:path('M 0 0 L 10 10'); zoom:2", "path(\"M 0 0 L 10 10\")",
+       "path(\"M 0 0 L 10 10\")"},
+  });
+  for (const Case& test : kCases) {
+    SCOPED_TRACE(test.declarations);
+    const scoped_refptr<const ComputedStyle> style =
+        TestStyle(test.declarations);
+    EXPECT_EQ(ComputedValueText("shape-outside", *style,
+                                CssValuePhase::kResolvedValue),
+              test.value);
+    const ShapeValue* const shape = style->ShapeOutside();
+    ASSERT_TRUE(shape && shape->ZoomedShape());
+    EXPECT_EQ(base::UTF16ToUTF8(shape->ZoomedShape()->CssText()), test.zoomed);
+  }
+  // At a zoom of 1 the two are one value.
+  for (std::string_view declarations :
+       {"shape-outside:circle(4px)", "shape-outside:circle(4px) margin-box",
+        "shape-outside:margin-box; zoom:2"}) {
+    SCOPED_TRACE(declarations);
+    const scoped_refptr<const ComputedStyle> style = TestStyle(declarations);
+    const ShapeValue* const shape = style->ShapeOutside();
+    ASSERT_TRUE(shape && shape->Shape());
+    EXPECT_EQ(shape->ZoomedShape(), shape->Shape());
+  }
+}
+
 // The display values that a style adjuster changes for an element of HTML.
 TEST(ComputedValueTest, DisplayOfMathAndRuby) {
   EXPECT_EQ(ComputedValueText("display", *TestStyle("display:block math"),
@@ -1212,6 +1258,64 @@ TEST(ComputedValueTest, MinSizeOfItem) {
   EXPECT_EQ(ComputedValueText("min-width", *builder.BuildStyle(),
                               CssValuePhase::kResolvedValue),
             "auto");
+}
+
+// The items of transition-property hold names, not the parser's properties, so
+// that computedStyleMap() reads each as a keyword, as Chrome's does. Without
+// transitions, the one item is the keyword `all`.
+TEST(ComputedValueTest, TransitionPropertyHoldsNames) {
+  const scoped_refptr<const CssValue> value = ComputedValue(
+      CssPropertyId::kTransitionProperty,
+      *TestStyle("transition-property:left, -webkit-transform, foo, all, --x"),
+      CssValuePhase::kComputedValue);
+  ASSERT_TRUE(value);
+  const auto& list = To<CssValueList>(*value);
+  static constexpr auto kNames = std::to_array<std::string_view>(
+      {"left", "-webkit-transform", "foo", "all", "--x"});
+  ASSERT_EQ(list.size(), kNames.size());
+  for (size_t i = 0; i < kNames.size(); ++i) {
+    SCOPED_TRACE(kNames[i]);
+    const auto* const ident = DynamicTo<CssCustomIdentValue>(&list.Item(i));
+    ASSERT_TRUE(ident);
+    EXPECT_FALSE(ident->IsKnownPropertyId());
+    EXPECT_EQ(base::UTF16ToUTF8(ident->CssText()), kNames[i]);
+  }
+
+  const scoped_refptr<const CssValue> initial =
+      ComputedValue(CssPropertyId::kTransitionProperty, TestInitialStyle(),
+                    CssValuePhase::kComputedValue);
+  ASSERT_TRUE(initial);
+  const auto& initial_list = To<CssValueList>(*initial);
+  ASSERT_EQ(initial_list.size(), 1u);
+  const auto* const all = DynamicTo<CssIdentifierValue>(&initial_list.Item(0));
+  ASSERT_TRUE(all);
+  EXPECT_EQ(all->value_id(), CssValueId::kAll);
+
+  // `none` stays a keyword.
+  const scoped_refptr<const CssValue> none = ComputedValue(
+      CssPropertyId::kTransitionProperty,
+      *TestStyle("transition-property:none"), CssValuePhase::kComputedValue);
+  ASSERT_TRUE(none);
+  const auto& none_list = To<CssValueList>(*none);
+  ASSERT_EQ(none_list.size(), 1u);
+  const auto* const none_keyword =
+      DynamicTo<CssIdentifierValue>(&none_list.Item(0));
+  ASSERT_TRUE(none_keyword);
+  EXPECT_EQ(none_keyword->value_id(), CssValueId::kNone);
+
+  // With other parts of a transition, the item stands for `all` by name.
+  const scoped_refptr<const CssValue> by_name = ComputedValue(
+      CssPropertyId::kTransitionProperty, *TestStyle("transition-duration:1s"),
+      CssValuePhase::kComputedValue);
+  ASSERT_TRUE(by_name);
+  const auto* const ident =
+      DynamicTo<CssCustomIdentValue>(&To<CssValueList>(*by_name).Item(0));
+  ASSERT_TRUE(ident);
+  EXPECT_FALSE(ident->IsKnownPropertyId());
+  EXPECT_EQ(base::UTF16ToUTF8(ident->CssText()), "all");
+  EXPECT_EQ(ComputedValueText("transition", *TestStyle("transition:left 1s"),
+                              CssValuePhase::kComputedValue),
+            "left 1s");
 }
 
 TEST(ComputedValueTest, HoldsValueOf) {

@@ -123,6 +123,15 @@
       `<style>* { --r: 0 }</style><p id=x part=x></p><p id=y part=y></p><p id=z part=z></p>`);
     return valuesIn(root);
   });
+  run("a limit among the parts of a host", () => {
+    addSheet(`@scope (#host) to (:scope > *) { :scope::part(x) { --r: 1 } } @scope (#host) to (:scope > p > *) {
+      :scope::part(x) { --i: 1 } } @scope (#host) to (.a *) { :scope::part(y) { --r: 2 } }`);
+    document.body.innerHTML = `<div class=a><div id=host></div></div>`;
+    const root = shadowOf(document.getElementById("host"), ``,
+      `<style>* { --r: 0 }</style><p id=x part=x></p><p id=y part=y></p><p><i id=i part="x y"></i></p>`);
+    return [valuesIn(root), ...["x", "i"].map((id) =>
+      getComputedStyle(root.getElementById(id)).getPropertyValue("--i"))];
+  });
   run("a scope and pseudo-elements", () => {
     addSheet(`@scope (.a) { li::marker { --r: 1 } :scope::selection { --r: 2 } } @scope (li) { ::marker { --r: 3 } }`);
     document.body.innerHTML = `<ul class=a><li><ul><li id=e></ul></ul><li id=f>`;
@@ -313,6 +322,60 @@
        @container style(--n: --f()) { i { --r: same } }`,
       [1, 5, 9].map((n) => `<div style="--n: ${n}"><p id=p${n}></p><i id=i${n}></i></div>`).join("")));
   });
+  runWith("a function that asks two containers of itself",
+    `@function --f() { result: 0; @container style(--f() = 1) { result: 2 } @container style(--f() = 2) { result: 1 }
+       @container style(--a: 1) { result: 1 } }
+     p { --r: --f() }`,
+    `<p id=p></p><div style="--a: 1"><p id=p1></p>${"<div>".repeat(40)}<p id=p2></p>${"</div>".repeat(40)}</div>`);
+  runWith("random() in a function on both sides of a range",
+    `@function --roll() returns <number> { result: random(0, 100) } p { --r: no }
+     @container style(--roll() = --roll()) { p { --r: same } } @container style(--roll() < --roll()) { i { --r: less } }
+     @container style(--roll() >= 0) { b { --r: more } }`,
+    `<div><p id=p></p><i id=i></i><b id=b></b></div>`);
+  runWith("a container that is a part of the user agent's",
+    `details::details-content { --theme: dark } @container style(--theme: dark) { #c, #s { --r: yes } }`,
+    `<details open><summary id=s>s</summary><p id=c>a</p></details>`);
+  run("a function that two custom properties call", () => {
+    addSheet(`@function --f() { result: var(--a, ok); } #p { --b: --f(); --a: --f(); }`);
+    document.body.innerHTML = `<p id=p></p>`;
+    const style = getComputedStyle(document.getElementById("p"));
+    return [style.getPropertyValue("--a"), style.getPropertyValue("--b")];
+  });
+  runWith("locals that ask for each other, declared in either order",
+    `@function --g() { --b: var(--d, 1); --d: var(--b, 2); result: var(--d, safe); }
+     @function --h() { --d: var(--b, 1); --b: var(--d, 2); result: var(--b, safe); }
+     #g { --r: --g() } #h { --r: --h() }`,
+    `<p id=g></p><p id=h></p>`);
+  runWith("a query of an inherited value with random()",
+    `@container not style(--n: inherit) { #a { --r: not } } @container style(--n: inherit) { #b { --r: same } }`,
+    `<div style="--n: random(1, 2)"><div style="--n: 3"><p id=a></p><p id=b></p></div></div>`);
+  run("random() in a function after another change", () => {
+    const names = Array.from({ length: 40 }, (_, index) => `--c${index}`);
+    addSheet(`@function --roll() returns <number> { result: random(0, 1000000) }
+      p { ${names.map((name) => `${name}: --roll()`).join("; ")} }`);
+    document.body.innerHTML = `<p id=p></p>`;
+    const p = document.getElementById("p");
+    const read = () => names.map((name) => getComputedStyle(p).getPropertyValue(name));
+    const before = read();
+    // Two of the draws may round to the same text now and then.
+    const steps = [new Set(before).size > 35];
+    for (const change of [() => (p.title = "x"), () => p.append("text"), () => p.style.setProperty("--other", "1")]) {
+      change();
+      addSheet(`i { --r: ${steps.length} }`);
+      steps.push(read().join() === before.join());
+    }
+    return steps;
+  });
+  runWith("locals of a function in a cycle, in either order",
+    `@function --f() { --a: var(--b, 1); --b: var(--a, 2); result: var(--b, safe) }
+     @function --g() { --b: var(--a, 2); --a: var(--b, 1); result: var(--a, safe) } #p { --r: --f() } #q { --r: --g() }`,
+    `<p id=p></p><p id=q></p>`);
+  runWith("a scope in a scope whose start lies above the inner root",
+    `@scope (.a) { @scope (#top:not(:scope)) { p { --r: in } } }`,
+    `<div id=top class=a><div class=a><p id=p></p></div></div>`);
+  runWith("an escaped name in if()",
+    `p { --a\\:b: yes; --a: no; --r: if(style(--a\\:b: yes): pass; else: fail) }`,
+    `<p id=p></p>`);
 
   return JSON.stringify(cases);
 })();

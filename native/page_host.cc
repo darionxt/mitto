@@ -1817,13 +1817,16 @@ class PageHost::Request final : public RequestClient {
       job_->Abandon();
     }
   }
-  // Ends the job once it has read what has come of the body
+  // Ends the job once it has read what has come of the body, and returns what
+  // was left of a body that had all come, if the Page has room for it
   // (RunningRequest::AbandonAfterReading()).
-  void AbandonAfterReading() {
-    if (job_) {
-      job_->AbandonAfterReading();
-      job_ = nullptr;
+  std::optional<RestOfBody> AbandonAfterReading() {
+    if (!job_) {
+      return std::nullopt;
     }
+    std::optional<RestOfBody> rest = job_->AbandonAfterReading(credit_);
+    job_ = nullptr;
+    return rest;
   }
 
   uint64_t number() const { return number_; }
@@ -3471,7 +3474,24 @@ void PageHost::OnCancel(uint64_t number) {
   // URLLoader go: a body that has all come reaches the HTTP cache whole, and
   // one that is still coming is cut off
   // (RunningRequest::AbandonAfterReading()).
-  found->second->AbandonAfterReading();
+  Request& request = *found->second;
+  std::optional<RestOfBody> rest = request.AbandonAfterReading();
+  // URLLoader has told the renderer of the whole body, and of its completion,
+  // by then too. So the request ends as it would have, had its job read that
+  // far before the cancel came: the Page gets the rest of the body, which its
+  // entry counts, and an end with what the request took. A navigation's entry
+  // waits for no end, and a response that sniffing or ORB still holds back
+  // ends with the cancel.
+  if (rest && request.started() && !request.is_navigation() &&
+      !request.sniffing() && !request.orb_sniffing() &&
+      !request.orb_blocked()) {
+    if (!rest->bytes.empty()) {
+      channel_->Send(EncodeResponseBody(number, rest->bytes));
+    }
+    request.OnTotals(rest->totals);
+    OnRequestFinished(request, net::OK);
+    return;
+  }
   requests_.erase(found);
   PageResponseEnded ended;
   ended.number = number;

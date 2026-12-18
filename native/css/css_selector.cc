@@ -544,17 +544,35 @@ base::span<const CssSimpleSelector> CssComplexSelector::Subject() const {
       .subspan(last.StartOfElement(last.simples.size()));
 }
 
+// CSSSelector::Specificity(). Where a simple selector's specificity would carry
+// a component past its maximum, that component stays at it and the rest of the
+// simple selector's is dropped, so the order counts: Blink's, which stores
+// compounds from right to left, the parts of a compound that begin at a
+// pseudo-element with a combinator of its own from the last, and the simple
+// selectors of a part from left to right. A functional pseudo-class's own
+// specificity can carry.
 uint32_t CssComplexSelector::Specificity() const {
-  constexpr uint32_t kMasks[] = {0xff0000, 0x00ff00, 0x0000ff};
+  constexpr uint32_t kIdMask = 0xff0000;
+  constexpr uint32_t kClassMask = 0x00ff00;
+  constexpr uint32_t kElementMask = 0x0000ff;
   uint32_t total = 0;
-  for (const CssCompoundSelector& compound : compounds) {
-    for (const CssSimpleSelector& simple : compound.simples) {
-      const uint32_t specificity = simple.Specificity();
-      uint32_t sum = 0;
-      for (const uint32_t mask : kMasks) {
-        sum |= std::min((total & mask) + (specificity & mask), mask);
+  for (auto compound = compounds.rbegin(); compound != compounds.rend();
+       ++compound) {
+    for (size_t end = compound->simples.size(); end > 0;) {
+      const size_t start = compound->StartOfElement(end);
+      for (size_t i = start; i < end; ++i) {
+        const uint32_t sum = total + compound->simples[i].Specificity();
+        if ((sum & kIdMask) < (total & kIdMask)) {
+          total |= kIdMask;
+        } else if ((sum & kClassMask) < (total & kClassMask)) {
+          total |= kClassMask;
+        } else if ((sum & kElementMask) < (total & kElementMask)) {
+          total |= kElementMask;
+        } else {
+          total = sum;
+        }
       }
-      total = sum;
+      end = start;
     }
   }
   return total;

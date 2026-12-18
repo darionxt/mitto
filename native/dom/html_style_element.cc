@@ -328,6 +328,10 @@ void HTMLStyleElement::SetToPendingState() {
   GetDocument().AddPendingBlockingSheet(*this, pending_sheet_type_);
 }
 
+void HTMLStyleElement::DidLoadImportOfCopy() {
+  GetDocument().DidLoadImportOfCopy(TreeRoot());
+}
+
 void HTMLStyleElement::ScheduleEvent(bool loaded) {
   Document& document = GetDocument();
   // The old document of a window that a navigation has replaced fires

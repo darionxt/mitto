@@ -299,11 +299,16 @@ scoped_refptr<const ShapeValue> ConvertShapeValue(StyleResolverState& state,
   if (!list) {
     return base::MakeRefCounted<ShapeValue>(StyleImage::Create(state, value));
   }
-  // The shape comes first, whichever the page has first.
+  // The shape comes first, whichever the page has first. Layout takes the
+  // shape's lengths times the zoom, which are the same at a zoom of 1.
+  const bool is_zoomed = state.LengthConversionData().zoom() != 1;
   CssValueList::Values values;
+  CssValueList::Values zoomed_values;
   for (const scoped_refptr<const CssValue>& item : *list) {
     if (IsBasicShape(*item)) {
       values.push_back(ComputeBasicShape(state, *item));
+      zoomed_values.push_back(is_zoomed ? ComputeZoomedBasicShape(state, *item)
+                                        : values.back());
     }
   }
   for (const scoped_refptr<const CssValue>& item : *list) {
@@ -311,11 +316,18 @@ scoped_refptr<const ShapeValue> ConvertShapeValue(StyleResolverState& state,
     if (box != CssValueId::kInvalid &&
         (values.empty() || box != CssValueId::kMarginBox)) {
       values.push_back(item);
+      zoomed_values.push_back(item);
     }
   }
-  return base::MakeRefCounted<ShapeValue>(
-      values.size() == 1 ? std::move(values[0])
-                         : SpaceSeparated(std::move(values)));
+  if (values.size() == 1) {
+    return base::MakeRefCounted<ShapeValue>(std::move(values[0]),
+                                            std::move(zoomed_values[0]));
+  }
+  scoped_refptr<const CssValue> shape = SpaceSeparated(std::move(values));
+  scoped_refptr<const CssValue> zoomed_shape =
+      is_zoomed ? SpaceSeparated(std::move(zoomed_values)) : shape;
+  return base::MakeRefCounted<ShapeValue>(std::move(shape),
+                                          std::move(zoomed_shape));
 }
 
 StyleOffsetRotation ConvertOffsetRotate(StyleResolverState& state,

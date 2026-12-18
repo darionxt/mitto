@@ -12,6 +12,9 @@
 // how many there are, and exits with an error if they are not as many as
 // `kKnownGaps` says.
 //
+// It also runs Blink's tests of line breaks and of shaped text, which go by no
+// file and which the folders text and fonts beside this hold.
+//
 // With `--fonts=FOLDER` it shapes text by the font files of that folder, as for
 // a caller who has copies of Windows' own (docs/runtime.md). Then fewer cases
 // may differ than are known to, and none that does not without the files.
@@ -66,6 +69,7 @@
 #include "mitto/fonts/run_segmenter.h"
 #include "mitto/fonts/shape_result.h"
 #include "mitto/fonts/shape_result_spacing.h"
+#include "mitto/test/unit_test.h"
 #include "third_party/icu/source/common/unicode/ubidi.h"
 #include "third_party/icu/source/common/unicode/udata.h"
 
@@ -1358,5 +1362,6 @@ int main(int argc, char** argv) {
     fprintf(stderr, "usage: fonts_test [--all] [--fonts=FOLDER] CASES.json\n");
     return 2;
   }
-  return mitto::fonts::Run(base::FilePath(arguments[0])) ? 0 : 1;
+  const int tests = mitto::unit_test::RunAllTests(/*filter=*/"");
+  return mitto::fonts::Run(base::FilePath(arguments[0])) ? tests : 1;
 }

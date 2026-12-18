@@ -18,6 +18,7 @@
 #include "mitto/css/css_font_values.h"
 #include "mitto/css/css_function_value.h"
 #include "mitto/css/css_math_expression.h"
+#include "mitto/css/css_parser_local_context.h"
 #include "mitto/css/css_parser_mode.h"
 #include "mitto/css/css_primitive_value.h"
 #include "mitto/css/css_token.h"
@@ -129,6 +130,8 @@ scoped_refptr<const CssValue> ConsumePaletteMixFunction(
     CssTokenStream& stream,
     const CssParserContext& context,
     CssParserLocalContext& local_context) {
+  CssParserLocalContext::FunctionLocalContext function_context(
+      CssValueId::kPaletteMix, local_context);
   scoped_refptr<const CssValue> result;
   {
     CssTokenStream::RestoringBlockGuard guard(stream);
