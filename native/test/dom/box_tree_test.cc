@@ -480,6 +480,21 @@ TEST(BoxTreeTest, ImageInPlaceOfElement) {
   EXPECT_EQ(document.Boxes(), "p#p('1')");
 }
 
+TEST(BoxTreeTest, ImageInPlaceOfLineBreak) {
+  const BoxedDocument document(
+      u"<style>.a { content: url('data:,x') } .t { content: 'x' }</style>"
+      u"<body><br id=b>");
+  const Element& br = document.ById(u"b");
+  EXPECT_TRUE(br.GetLayoutObject()->IsBR());
+  // Text leaves it a line break, as in Blink.
+  document.SetClass(u"b", u"t");
+  EXPECT_TRUE(br.GetLayoutObject()->IsBR());
+  document.SetClass(u"b", u"a");
+  EXPECT_TRUE(br.GetLayoutObject()->IsLayoutReplaced());
+  document.SetClass(u"b", u"");
+  EXPECT_TRUE(br.GetLayoutObject()->IsBR());
+}
+
 TEST(BoxTreeTest, Quotes) {
   const BoxedDocument document(
       u"<body><q id=a>1<q id=b>2<q id=c>3</q></q></q>");

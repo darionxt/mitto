@@ -409,6 +409,10 @@ LayoutObject* CreateLayoutObject(Element& element, const ComputedStyle& style) {
   }
   switch (tag->second) {
     case Tag::kBr:
+      // HTMLBRElement::CreateLayoutObject().
+      if (IsReplacedByContent(element, style)) {
+        return CreateForDisplay(element, style);
+      }
       return MakeGarbageCollected<LayoutBR>(&element);
     case Tag::kWbr:
       return MakeGarbageCollected<LayoutWordBreak>(&element);
