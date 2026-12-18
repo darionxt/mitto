@@ -1209,6 +1209,7 @@ executable("dom_test") {
     "//mitto/test/dom/style_engine_test.cc",
     "//mitto/test/dom/styled_document.cc",
     "//mitto/test/dom/styled_document.h",
+    "//mitto/test/unit_test.cc",
     "//mitto/test/unit_test.h",
     "//mitto/test/unit_test_main.cc",
   ]

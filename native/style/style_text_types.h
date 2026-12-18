@@ -21,7 +21,6 @@
 // Upstream: third_party/blink/renderer/core/style/text_fit.h
 // Upstream: third_party/blink/renderer/core/style/text_overflow_data.h
 // Upstream: third_party/blink/renderer/core/style/text_size_adjust.h
-// Upstream: third_party/blink/renderer/platform/text/tab_size.h
 
 #ifndef MITTO_STYLE_STYLE_TEXT_TYPES_H_
 #define MITTO_STYLE_STYLE_TEXT_TYPES_H_
@@ -36,29 +35,12 @@
 #include "base/check_op.h"
 #include "mitto/css/css_value_id.h"
 #include "mitto/style/length.h"
+#include "mitto/text/tab_size.h"
 
 namespace mitto {
 
-// tab-size, in spaces or in pixels.
-enum class TabSizeValueType : uint8_t { kLength, kSpace };
-
-struct TabSize {
-  TabSize(float value, TabSizeValueType type = TabSizeValueType::kSpace)
-      : value(value), type(type) {}
-
-  bool operator==(const TabSize& other) const = default;
-
-  bool IsSpaces() const { return type == TabSizeValueType::kSpace; }
-  float GetPixelSize(float space_width,
-                     float letter_spacing,
-                     float word_spacing) const {
-    return IsSpaces() ? value * (space_width + letter_spacing + word_spacing)
-                      : value;
-  }
-
-  float value;
-  TabSizeValueType type;
-};
+using text::TabSize;
+using text::TabSizeValueType;
 
 // text-size-adjust.
 class TextSizeAdjust {

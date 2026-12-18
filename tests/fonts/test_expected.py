@@ -13,7 +13,7 @@ from tools.fonts.write import Gathered
 
 ROOT = Path(__file__).parents[2]
 CASES = ROOT / "native/test/fonts"
-VERSIONS = sorted(path.stem for path in CASES.iterdir())
+VERSIONS = sorted(path.stem for path in CASES.glob("windows_*.json"))
 
 
 def _read(path: Path) -> Any:
