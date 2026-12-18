@@ -1771,14 +1771,17 @@ void LineBreaker::HandleTrailingSpaces(
     item_result->should_create_line_box = true;
     item_result->has_only_pre_wrap_trailing_spaces = true;
     item_result->has_only_bidi_trailing_spaces = true;
-    item_result->shape_result = View(shape_result);
     if (item_result->StartOffset() == item.StartOffset() &&
         item_result->EndOffset() == item.EndOffset()) {
+      item_result->shape_result = View(shape_result);
       item_result->inline_size =
           item_result->shape_result && mode_ != LineBreakerMode::kMinContent
               ? SnappedWidth(item_result->shape_result->data)
               : LayoutUnit();
     } else {
+      // The part comes from the item's own glyphs, where a view of them all
+      // would copy each, as Blink's ShapeResultView does not.
+      item_result->shape_result = shape_result;
       UpdateShapeResult(*line_info, item_result);
       if (mode_ == LineBreakerMode::kMinContent) {
         item_result->inline_size = LayoutUnit();
