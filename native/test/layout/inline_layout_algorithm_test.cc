@@ -145,7 +145,7 @@ TEST(InlineLayoutAlgorithmTest, FixedLineHeight) {
 // A taller font in a span makes the line taller than the block's own.
 TEST(InlineLayoutAlgorithmTest, TallerSpan) {
   const InlineTreeForTest tree(
-      u"<div>Hello <span style='font-size: 40px'>world</span></div>");
+      u"<div>Hello <span id=span style='font-size: 40px'>world</span></div>");
   LayOut(&tree.Block(), 800);
   const std::vector<Line> lines = LinesOf(tree.Block());
   ASSERT_EQ(lines.size(), 1u);

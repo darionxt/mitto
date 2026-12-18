@@ -331,7 +331,13 @@ void SetKeyword(ComputedStyleBuilder& builder,
   } else if (property == "text-align") {
     builder.SetTextAlign(ToKeyword<ETextAlign>(
         value, {{"-webkit-center", ETextAlign::kWebkitCenter},
-                {"-webkit-right", ETextAlign::kWebkitRight}}));
+                {"-webkit-right", ETextAlign::kWebkitRight},
+                {"center", ETextAlign::kCenter},
+                {"end", ETextAlign::kEnd},
+                {"justify", ETextAlign::kJustify},
+                {"left", ETextAlign::kLeft},
+                {"right", ETextAlign::kRight},
+                {"start", ETextAlign::kStart}}));
   } else if (property == "text-indent") {
     builder.SetTextIndent(ToLength(value));
   } else if (property == "text-transform") {
