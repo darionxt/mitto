@@ -49,6 +49,7 @@
 #include <utility>
 #include <vector>
 
+#include "base/auto_reset.h"
 #include "base/containers/adapters.h"
 #include "base/no_destructor.h"
 #include "base/rand_util.h"
@@ -499,10 +500,23 @@ const ComputedStyle& StyleEngine::RecalcStyle(Element& element) {
 KleeneValue StyleEngine::EvaluateContainerStyleFeature(
     Element& container,
     const MediaQueryExp& feature) {
+  const std::pair key(&container, &feature);
+  const auto found = container_answers_.find(key);
+  if (found != container_answers_.end()) {
+    return found->second;
+  }
+  const bool is_outermost = !is_asking_container_;
+  const base::AutoReset<bool> is_asking(&is_asking_container_, true);
   bool is_in_display_none;
-  return mitto::EvaluateContainerStyleFeature(
+  const KleeneValue answer = mitto::EvaluateContainerStyleFeature(
       container, FindStyleParents(container, is_in_display_none), feature,
       *this);
+  if (is_outermost) {
+    container_answers_.clear();
+  } else {
+    container_answers_.emplace(key, answer);
+  }
+  return answer;
 }
 
 const ComputedStyle& StyleEngine::EnsureUserAgentPartStyle(Element& host,

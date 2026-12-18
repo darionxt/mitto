@@ -49,6 +49,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 
 #include "base/memory/raw_ref.h"
 #include "base/memory/scoped_refptr.h"
@@ -218,6 +219,14 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   // What the root element inherits: InitialStyleForElement().
   scoped_refptr<const ComputedStyle> initial_element_style_;
   ColorSchemeFlags page_color_schemes_ = ColorSchemeFlags::kNormal;
+
+  // What containers answered to features while the outermost question of
+  // EvaluateContainerStyleFeature() is open. A function that asks the next
+  // container of itself more than once would double the questions with each
+  // one.
+  std::map<std::pair<const Element*, const MediaQueryExp*>, KleeneValue>
+      container_answers_;
+  bool is_asking_container_ = false;
 
   // Those that all elements share.
   RandomBaseValues random_base_values_;

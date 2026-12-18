@@ -123,6 +123,15 @@
       `<style>* { --r: 0 }</style><p id=x part=x></p><p id=y part=y></p><p id=z part=z></p>`);
     return valuesIn(root);
   });
+  run("a limit among the parts of a host", () => {
+    addSheet(`@scope (#host) to (:scope > *) { :scope::part(x) { --r: 1 } } @scope (#host) to (:scope > p > *) {
+      :scope::part(x) { --i: 1 } } @scope (#host) to (.a *) { :scope::part(y) { --r: 2 } }`);
+    document.body.innerHTML = `<div class=a><div id=host></div></div>`;
+    const root = shadowOf(document.getElementById("host"), ``,
+      `<style>* { --r: 0 }</style><p id=x part=x></p><p id=y part=y></p><p><i id=i part="x y"></i></p>`);
+    return [valuesIn(root), ...["x", "i"].map((id) =>
+      getComputedStyle(root.getElementById(id)).getPropertyValue("--i"))];
+  });
   run("a scope and pseudo-elements", () => {
     addSheet(`@scope (.a) { li::marker { --r: 1 } :scope::selection { --r: 2 } } @scope (li) { ::marker { --r: 3 } }`);
     document.body.innerHTML = `<ul class=a><li><ul><li id=e></ul></ul><li id=f>`;
@@ -312,6 +321,32 @@
       `@function --f() { result: 9 } @container style(--n > --f()) { p { --r: more } }
        @container style(--n: --f()) { i { --r: same } }`,
       [1, 5, 9].map((n) => `<div style="--n: ${n}"><p id=p${n}></p><i id=i${n}></i></div>`).join("")));
+  });
+  runWith("a function that asks two containers of itself",
+    `@function --f() { result: 0; @container style(--f() = 1) { result: 2 } @container style(--f() = 2) { result: 1 }
+       @container style(--a: 1) { result: 1 } }
+     p { --r: --f() }`,
+    `<p id=p></p><div style="--a: 1"><p id=p1></p>${"<div>".repeat(40)}<p id=p2></p>${"</div>".repeat(40)}</div>`);
+  runWith("random() in a function on both sides of a range",
+    `@function --roll() returns <number> { result: random(0, 100) } p { --r: no }
+     @container style(--roll() = --roll()) { p { --r: same } } @container style(--roll() < --roll()) { i { --r: less } }
+     @container style(--roll() >= 0) { b { --r: more } }`,
+    `<div><p id=p></p><i id=i></i><b id=b></b></div>`);
+  run("random() in a function after another change", () => {
+    const names = Array.from({ length: 40 }, (_, index) => `--c${index}`);
+    addSheet(`@function --roll() returns <number> { result: random(0, 1000000) }
+      p { ${names.map((name) => `${name}: --roll()`).join("; ")} }`);
+    document.body.innerHTML = `<p id=p></p>`;
+    const p = document.getElementById("p");
+    const read = () => names.map((name) => getComputedStyle(p).getPropertyValue(name));
+    const before = read();
+    const steps = [new Set(before).size];
+    for (const change of [() => (p.title = "x"), () => p.append("text"), () => p.style.setProperty("--other", "1")]) {
+      change();
+      addSheet(`i { --r: ${steps.length} }`);
+      steps.push(read().join() === before.join());
+    }
+    return steps;
   });
 
   return JSON.stringify(cases);
