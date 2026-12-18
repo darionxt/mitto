@@ -13,6 +13,7 @@
 
 #include "base/check.h"
 #include "base/memory/scoped_refptr.h"
+#include "base/strings/strcat.h"
 #include "mitto/css/css_selector_parser.h"
 #include "mitto/test/css/css_test_helpers.h"
 #include "mitto/test/unit_test.h"
@@ -32,7 +33,33 @@ uint32_t Specificity(std::u16string_view text) {
   return Parse(text)->complexes.front().Specificity();
 }
 
+std::u16string Repeated(std::u16string_view part, int times) {
+  std::u16string text;
+  for (int i = 0; i < times; ++i) {
+    text += part;
+  }
+  return text;
+}
+
 }  // namespace
+
+// As Blink's: a functional pseudo-class adds its argument's whole number, which
+// can carry, and where a simple selector carries a component past its maximum,
+// the component stays at it and the rest of that selector's is dropped. Blink
+// adds the compounds from right to left, the parts of one split at a
+// pseudo-element with a combinator of its own from the last, and the simple
+// selectors of a part from left to right.
+TEST(CssSelectorTest, SpecificityOverflow) {
+  const std::u16string classes = Repeated(u".a", 255);
+  EXPECT_EQ(Specificity(base::StrCat({u":nth-child(1 of ", classes, u")"})),
+            0x010000u);
+  EXPECT_EQ(Specificity(base::StrCat({classes, u".b"})), 0x00ff00u);
+  EXPECT_EQ(Specificity(base::StrCat({u"#x", classes, u":is(.b)"})), 0x01ff00u);
+  EXPECT_EQ(Specificity(base::StrCat({classes, u":is(#x.b)"})), 0x00ff00u);
+  EXPECT_EQ(Specificity(base::StrCat({classes, u" :is(#x.b)"})), 0x01ff00u);
+  EXPECT_EQ(Specificity(base::StrCat({classes, u"::slotted(#x.b)"})),
+            0x01ff01u);
+}
 
 TEST(CssSelectorTest, Specificity_Is) {
   EXPECT_EQ(Specificity(u".a :is(.b, div.c)"), Specificity(u".a div.c"));

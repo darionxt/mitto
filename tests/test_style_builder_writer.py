@@ -1,0 +1,162 @@
+"""Tests of how the style generator writes what applies a property to a style, on stand-ins for Blink's properties."""
+
+from collections.abc import Sequence
+from types import SimpleNamespace
+from typing import Any, cast
+
+import pytest
+from style_generator import style_builder_writer
+from style_generator.errors import UnhandledError
+from style_generator.model import StyleModel
+from style_generator.style_builder_writer import NOT_APPLIED
+
+
+def _property(name: str, **changes: Any) -> SimpleNamespace:
+    """A longhand with a length and no function written by hand, but for `changes`."""
+    method = "".join(word.capitalize() for word in name.split("-"))
+    defaults: dict[str, Any] = {
+        "name": SimpleNamespace(original=name),
+        "enum_key": f"k{method}",
+        "name_for_methods": method,
+        "getter": method,
+        "setter": f"Set{method}",
+        "converter": "ConvertLength",
+        "type_name": "Length",
+        "wrapper_pointer_name": None,
+        "font": False,
+        "surrogate_for": None,
+        "visited_property_for": None,
+        "style_builder_declare": True,
+        "style_builder_template": None,
+        "style_builder_custom_functions": [],
+    }
+    return SimpleNamespace(**(defaults | changes))
+
+
+def _write(*properties: SimpleNamespace, unparsed: Sequence[str] = ()) -> tuple[str, dict[str, str]]:
+    """The functions that are declared, and the switches by name, with their white space made one space."""
+    # The generator refuses the name of a property that Blink dropped.
+    everything = [*properties, *(_property(name) for name in sorted(NOT_APPLIED))]
+    model = SimpleNamespace(properties=SimpleNamespace(longhands=everything), unparsed_properties=tuple(unparsed))
+    files = style_builder_writer.write(cast(StyleModel, model))
+    header, source = (" ".join(files[name].split()) for name in style_builder_writer.OUTPUTS)
+    _, initial, inherit, value = source.split("void Apply")
+    return header, {"initial": initial, "inherit": inherit, "value": value}
+
+
+def test_a_property_sets_its_field() -> None:
+    header, switches = _write(_property("min-width"))
+
+    assert "ApplyInitial" not in header
+    assert "case CssPropertyId::kMinWidth: builder.ResetMinWidth(); return;" in switches["initial"]
+    assert "case CssPropertyId::kMinWidth: builder.SetMinWidth(parent.MinWidth()); return;" in switches["inherit"]
+    assert (
+        "case CssPropertyId::kMinWidth: "
+        "builder.SetMinWidth(style_builder_converter::ConvertLength(state, value)); return;"
+    ) in switches["value"]
+
+
+def test_a_property_that_may_be_auto_sets_that_by_itself() -> None:
+    _, switches = _write(_property("z-index", style_builder_template="auto", converter="ConvertInteger"))
+
+    assert "kZIndex: builder.SetHasAutoZIndex(); return;" in switches["initial"]
+    assert (
+        "if (parent.HasAutoZIndex()) { builder.SetHasAutoZIndex(); } else { builder.SetZIndex(parent.ZIndex()); }"
+    ) in switches["inherit"]
+    assert (
+        "if (IsAuto(value)) { builder.SetHasAutoZIndex(); } else { "
+        "builder.SetZIndex(style_builder_converter::ConvertInteger(state, value)); }"
+    ) in switches["value"]
+
+
+@pytest.mark.parametrize(
+    ("converter", "type_name", "call"),
+    [
+        ("CSSIdentifierValue", "blink::EClear", "ConvertKeyword<blink::EClear>(value)"),
+        ("CSSIdentifierValue", "mojom::blink::ScrollBehavior", "ConvertKeyword<ScrollBehavior>(value)"),
+        ("CSSPrimitiveValue", "float", "ConvertNumber<float>(state, value)"),
+        ("CSSPrimitiveValue", "short", "ConvertNumber<int16_t>(state, value)"),
+        ("ConvertString<CSSValueID::kAuto>", "String", "ConvertString<CssValueId::kAuto>(state, value)"),
+        ("ConvertFlags<blink::Containment>", "unsigned", "ConvertFlags<Containment>(state, value)"),
+    ],
+)
+def test_a_converter_takes_mittos_names(converter: str, type_name: str, call: str) -> None:
+    _, switches = _write(_property("clear", converter=converter, type_name=type_name))
+
+    assert f"builder.SetClear(style_builder_converter::{call});" in switches["value"]
+
+
+def test_a_property_of_the_font_sets_the_next_fonts_description() -> None:
+    _, switches = _write(
+        _property("font-weight", font=True, converter="ConvertFontWeight"),
+        _property("font-synthesis-style", font=True, converter="CSSIdentifierValue"),
+    )
+
+    place = "state.font_builder().Description()"
+    assert f"{place}.weight = StyleFontDescription().weight;" in switches["initial"]
+    assert f"{place}.weight = parent.GetFontDescription().weight;" in switches["inherit"]
+    assert f"{place}.weight = style_builder_converter::ConvertFontWeight(state, value);" in switches["value"]
+    assert f"{place}.synthesis_style = style_builder_converter::ConvertFontSynthesis(value);" in switches["value"]
+
+
+def test_what_blink_writes_by_hand_is_declared_and_called() -> None:
+    header, switches = _write(_property("display", style_builder_custom_functions=["inherit", "value"]))
+
+    assert "void ApplyInitialDisplay" not in header
+    assert "void ApplyInheritDisplay(StyleResolverState& state);" in header
+    assert "void ApplyValueDisplay(StyleResolverState& state, const CssValue& value);" in header
+    assert "builder.ResetDisplay();" in switches["initial"]
+    assert "style_builder_functions::ApplyInheritDisplay(state);" in switches["inherit"]
+    assert "style_builder_functions::ApplyValueDisplay(state, value);" in switches["value"]
+
+
+def test_the_family_and_the_size_of_a_font_are_set_by_hand() -> None:
+    header, switches = _write(_property("font-size", font=True))
+
+    for kind, switch in switches.items():
+        assert f"void Apply{kind.capitalize()}FontSize(StyleResolverState& state" in header
+        assert f"style_builder_functions::Apply{kind.capitalize()}FontSize(state" in switch
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"surrogate_for": "width"},
+        {"visited_property_for": "color"},
+        {"style_builder_declare": False},
+        {"style_builder_template": "empty"},
+        {"style_builder_template": "background_layer"},
+        {"type_name": "StyleImage", "wrapper_pointer_name": "Member"},
+    ],
+)
+def test_a_property_that_changes_no_style_has_no_case(changes: dict[str, Any]) -> None:
+    _, switches = _write(_property("other", **changes))
+
+    assert not any("kOther" in switch for switch in switches.values())
+
+
+def test_a_property_that_the_runtime_does_not_parse_has_no_case() -> None:
+    _, switches = _write(_property("other"), unparsed=["other"])
+
+    assert not any("kOther" in switch for switch in switches.values())
+
+
+@pytest.mark.parametrize(
+    ("property_", "message"),
+    [
+        (_property("font-new", font=True), "font-new sets a font's property that the generator does not know"),
+        (_property("other", style_builder_template="new"), "other: the generator does not know the style builder"),
+    ],
+)
+def test_what_the_generator_cannot_write_is_refused(property_: SimpleNamespace, message: str) -> None:
+    with pytest.raises(UnhandledError, match=message):
+        _write(property_)
+
+
+def test_a_property_to_leave_out_must_be_one_that_is_parsed() -> None:
+    with pytest.raises(UnhandledError, match="NOT_APPLIED names font-palette, whose values the Runtime does not"):
+        _write(unparsed=["font-palette"])
+
+    model = SimpleNamespace(properties=SimpleNamespace(longhands=[]), unparsed_properties=())
+    with pytest.raises(UnhandledError, match="which Blink has no style builder for"):
+        style_builder_writer.write(cast(StyleModel, model))
