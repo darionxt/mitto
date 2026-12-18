@@ -79,9 +79,15 @@ enum class HanKerningCharType : uint8_t {
 
 HanKerningCharType GetHanKerningCharType(char16_t character);
 
-// The behavior of the CSS `text-spacing-trim` property at its initial value:
-// next to other punctuation, full-width punctuation takes half of its width. A
-// font has the half widths in its `halt` feature.
+// Check the `HanKerningCharType` of a character without knowing the font.
+// It depends on fonts, so it may not be `kOpen` or `kClose` even when this
+// function returns `true`.
+bool MaybeHanKerningOpen(char16_t character);
+bool MaybeHanKerningClose(char16_t character);
+
+// The behavior of the CSS `text-spacing-trim` property: next to other
+// punctuation, full-width punctuation takes half of its width, unless the
+// property says `space-all`. A font has the half widths in its `halt` feature.
 //
 // https://drafts.csswg.org/css-text-4/#text-spacing-trim-property
 class HanKerning {

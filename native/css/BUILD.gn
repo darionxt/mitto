@@ -430,6 +430,7 @@ executable("css_parser_test") {
     "//mitto/test/css/style_sheet_rules_test.cc",
     "//mitto/test/css/style_sheet_text.cc",
     "//mitto/test/css/style_sheet_text.h",
+    "//mitto/test/unit_test.cc",
     "//mitto/test/unit_test.h",
     "//mitto/test/unit_test_main.cc",
   ]
