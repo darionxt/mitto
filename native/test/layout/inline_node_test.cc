@@ -463,7 +463,10 @@ TEST(InlineNodeTest, BoxesBreakShaping) {
       TextWidth(u"<div>A<span style='padding: 1px 1px 1px 0'>V</span></div>"),
       TextWidth(u"<div>AV</div>"));
   EXPECT_EQ(TextWidth(u"<div>A<wbr>V</div>"), apart);
-  EXPECT_EQ(TextWidth(u"<div>A\u200CV</div>"), apart);
+  // ZWNJ ends an item only where spaces are kept. Elsewhere it is in the text
+  // that is shaped as one, and kerning skips it.
+  EXPECT_EQ(TextWidth(u"<div style='white-space: pre'>A\u200CV</div>"), apart);
+  EXPECT_EQ(TextWidth(u"<div>A\u200CV</div>"), TextWidth(u"<div>AV</div>"));
 }
 
 TEST(InlineNodeTest, FontsBreakShaping) {
