@@ -126,6 +126,8 @@ scoped_refptr<const CssValue> ConsumeColorMixFunction(
     const CssParserContext& context,
     CssParserLocalContext& local_context,
     AllowedColors allowed_colors) {
+  CssParserLocalContext::FunctionLocalContext function_context(
+      CssValueId::kColorMix, local_context);
   scoped_refptr<const CssValue> result;
   {
     CssTokenStream::RestoringBlockGuard guard(stream);

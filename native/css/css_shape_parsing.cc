@@ -16,6 +16,7 @@
 #include "base/memory/stack_allocated.h"
 #include "mitto/css/css_box_parsing.h"
 #include "mitto/css/css_math_type.h"
+#include "mitto/css/css_parser_local_context.h"
 #include "mitto/css/css_parsing_utils.h"
 #include "mitto/css/css_position_parsing.h"
 #include "mitto/css/css_primitive_value.h"
@@ -501,6 +502,8 @@ scoped_refptr<const CssValue> ConsumeShape(Arguments& args) {
 
 // https://drafts.csswg.org/motion/#ray-function
 scoped_refptr<const CssValue> ConsumeRay(Arguments& args) {
+  CssParserLocalContext::FunctionLocalContext function_context(
+      CssValueId::kRay, args.local_context);
   scoped_refptr<const CssPrimitiveValue> angle;
   scoped_refptr<const CssIdentifierValue> size;
   bool contain = false;
@@ -649,9 +652,14 @@ scoped_refptr<const CssValue> ConsumeBasicShape(
     const CssParserContext& context,
     CssParserLocalContext& local_context,
     AllowedShapes allowed) {
-  const ShapeParser parser = ShapeParserOf(stream.Peek().FunctionId(), allowed);
-  return parser ? ConsumeFunction(stream, context, local_context, parser)
-                : nullptr;
+  const CssValueId function = stream.Peek().FunctionId();
+  const ShapeParser parser = ShapeParserOf(function, allowed);
+  if (!parser) {
+    return nullptr;
+  }
+  CssParserLocalContext::FunctionLocalContext function_context(function,
+                                                               local_context);
+  return ConsumeFunction(stream, context, local_context, parser);
 }
 
 scoped_refptr<const CssValue> ConsumeOffsetPath(
