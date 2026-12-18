@@ -837,6 +837,8 @@ def test_record_reads_a_rust_file(tmp_path: Path) -> None:
         ("a/b.h.tmpl", CHROMIUM_FILE, (chromium(2014),)),
         # As css_value_keywords.cc.tmpl starts.
         ("a/b.cc.tmpl", "%{\n" + CHROMIUM_FILE, (chromium(2014),)),
+        # As style_builder_functions.tmpl starts, whose macros are of C++.
+        ("a/b.tmpl", CHROMIUM_FILE + "{% macro apply() %}{% endmacro %}\n", (chromium(2014),)),
         # The licence has a line that starts with "copyright notice".
         (
             "a/b.h.tmpl",

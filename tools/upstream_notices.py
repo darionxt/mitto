@@ -259,11 +259,16 @@ def text_id(text: Sequence[str]) -> str:
     return hashlib.sha256(_normal(" ".join(text)).encode()).hexdigest()[:8]
 
 
-def _kind(file: Path) -> str:
+def _kind(file: Path, text: str) -> str:
     """Returns the suffix that says how a file writes its comments, which for a Jinja template is that of the file that
-    it makes: ".h" for "style_property_shorthand.h.tmpl"."""
-    made = Path(file.stem).suffix if file.suffix == ".tmpl" else ""
-    return made if _marker(made) else file.suffix
+    it makes: ".h" for "style_property_shorthand.h.tmpl". The name of one that holds only macros may not say it, as that
+    of "style_builder_functions.tmpl", which starts with a comment of C++."""
+    if file.suffix != ".tmpl":
+        return file.suffix
+    made = Path(file.stem).suffix
+    if _marker(made):
+        return made
+    return ".cc" if text.startswith("//") else file.suffix
 
 
 def _marker(suffix: str) -> str | None:
@@ -769,7 +774,7 @@ def read_upstream(src: Path, paths: Iterable[str]) -> Record:
             continue
         text = file.read_text(encoding="utf-8", errors="replace")
         try:
-            found = notices_in(text, _kind(file))
+            found = notices_in(text, _kind(file, text))
         except NoticeError as error:
             errors.append(f"{path}:{error}")
             continue

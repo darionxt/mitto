@@ -225,7 +225,8 @@ RuleData::RuleData(scoped_refptr<const StyleRule> rule,
       layer_(layer),
       selector_index_(static_cast<uint32_t>(selector_index)),
       position_(position),
-      specificity_(Selector().Specificity()),
+      // Blink's RuleData keeps 24 bits of it.
+      specificity_(Selector().Specificity() & 0xffffff),
       property_filter_(DeterminePropertyFilter(Selector())),
       is_starting_style_(is_starting_style) {}
 RuleData::RuleData(const RuleData&) = default;
