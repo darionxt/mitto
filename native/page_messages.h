@@ -158,8 +158,9 @@ enum class PageMessage : uint32_t {
   // document's cookies as a Cookie header's line holds them.
   kCookies = 16,
   // To the Session: the number of a request, as a 64-bit number, which the
-  // Page no longer wants. Its end follows, with net::ERR_ABORTED unless it
-  // has ended already.
+  // Page no longer wants. Its end follows, unless it has ended already: 0,
+  // after the rest of its body, when all of that has come and the Page has
+  // credit for it, and otherwise net::ERR_ABORTED.
   kCancel = 17,
   // To the Session: the name of a member whose behaviour the Runtime lacks, a
   // Known Gap, such as "URL.prototype.href", in UTF-8, the first time the
