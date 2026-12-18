@@ -106,6 +106,49 @@ bool HasStaleContainingBlock(const LayoutBox& box) {
   return container && BelongsToLines(*container);
 }
 
+// Whether a relative inset of `box` along the axis of `property` resolves
+// against the size of a box of an older layout.
+bool HasStaleInsetContainer(const LayoutBox& box, CssPropertyId property) {
+  const bool is_horizontal =
+      property == CssPropertyId::kLeft || property == CssPropertyId::kRight;
+  const LayoutObject* const container =
+      is_horizontal == box.ContainingBlock()->Style().IsHorizontalWritingMode()
+          ? box.ContainingBlock()
+          : box.Container();
+  return container && BelongsToLines(*container);
+}
+
+// Whether a relative inset of `style` needs the size of its containing block:
+// where it, or the opposite one when it is auto, has a percentage.
+bool NeedsContainerSize(const ComputedStyle& style, CssPropertyId property) {
+  const Length* offset = nullptr;
+  const Length* opposite = nullptr;
+  switch (property) {
+    case CssPropertyId::kLeft:
+      offset = &style.Left();
+      opposite = &style.Right();
+      break;
+    case CssPropertyId::kRight:
+      offset = &style.Right();
+      opposite = &style.Left();
+      break;
+    case CssPropertyId::kTop:
+      offset = &style.Top();
+      opposite = &style.Bottom();
+      break;
+    case CssPropertyId::kBottom:
+      offset = &style.Bottom();
+      opposite = &style.Top();
+      break;
+    default:
+      NOTREACHED();
+  }
+  const auto by_size = [](const Length& length) {
+    return length.IsPercent() || length.IsCalculated();
+  };
+  return by_size(*offset) || (offset->IsAuto() && by_size(*opposite));
+}
+
 // The room in the box beside its border, padding and scrollbars.
 PhysicalSize ContentSize(const LayoutBox& box) {
   PhysicalRect rect = box.PhysicalPaddingBoxRect();
@@ -294,8 +337,14 @@ bool BoxUsedLengths::IsKnownGap(CssPropertyId property_id) const {
     // Chrome either, but not one of an older layout.
     return box && HasStaleContainingBlock(*box);
   }
-  if ((box && !box->PhysicalFragmentCount()) ||
-      BelongsToLines(layout_object_)) {
+  if (IsPositionOffset(property_id) && layout_object_.IsRelPositioned()) {
+    // It goes by the size of a containing block at most, which may be of an
+    // older layout.
+    return box && (!box->PhysicalFragmentCount() ||
+                   (NeedsContainerSize(style, property_id) &&
+                    HasStaleInsetContainer(*box, property_id)));
+  }
+  if (box && (!box->PhysicalFragmentCount() || BelongsToLines(*box))) {
     return true;
   }
   if (IsPositionOffset(property_id)) {
@@ -358,13 +407,9 @@ std::optional<float> BoxUsedLengths::PositionOffset(
     CssPropertyId property) const {
   const ComputedStyle& style = layout_object_.Style();
   const Length* const offset = PhysicalLength(style, property);
-  if (BelongsToLines(layout_object_)) {
-    // Its place, and the size of its containing block, are of an older layout.
-    return std::nullopt;
-  }
   if (layout_object_.IsOutOfFlowPositioned()) {
     const auto& box = To<LayoutBox>(layout_object_);
-    if (!box.PhysicalFragmentCount()) {
+    if (!box.PhysicalFragmentCount() || BelongsToLines(box)) {
       return std::nullopt;
     }
     const PhysicalBoxStrut insets =
@@ -377,7 +422,7 @@ std::optional<float> BoxUsedLengths::PositionOffset(
   if (layout_object_.IsStickyPositioned()) {
     const auto* const box = DynamicTo<LayoutBox>(layout_object_);
     const StickyPosition* const position =
-        box ? box->GetStickyPosition() : nullptr;
+        box && !BelongsToLines(*box) ? box->GetStickyPosition() : nullptr;
     const std::optional<LayoutUnit> inset =
         position ? InsetOf(*position, property) : std::nullopt;
     return inset ? UnlessFixed(*offset, *inset) : std::nullopt;
@@ -407,6 +452,10 @@ std::optional<float> BoxUsedLengths::PositionOffset(
   }
 
   const auto* const box = DynamicTo<LayoutBox>(layout_object_);
+  if (box && NeedsContainerSize(style, property) &&
+      HasStaleInsetContainer(*box, property)) {
+    return std::nullopt;
+  }
   const auto containing_block_size = [box, is_horizontal] {
     return is_horizontal ==
                    box->ContainingBlock()->Style().IsHorizontalWritingMode()
