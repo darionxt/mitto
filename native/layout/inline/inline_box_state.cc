@@ -857,13 +857,15 @@ InlineLayoutStateStack::BoxData::BoxData(uint32_t start,
       item(item),
       rect(LogicalOffset(), size) {}
 
+// A piece of a box that bidi reordering splits takes no edges of the box until
+// UpdateFragmentEdges() gives it one.
 InlineLayoutStateStack::BoxData::BoxData(const BoxData& other,
                                          uint32_t start,
                                          uint32_t end)
-    : BoxData(other) {
-  fragment_start = start;
-  fragment_end = end;
-}
+    : fragment_start(start),
+      fragment_end(end),
+      item(other.item),
+      rect(other.rect) {}
 
 InlineLayoutStateStack::BoxData::BoxData(const BoxData&) = default;
 InlineLayoutStateStack::BoxData& InlineLayoutStateStack::BoxData::operator=(

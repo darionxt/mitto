@@ -269,5 +269,15 @@ TEST(InlineLayoutAlgorithmTest, InlineBoxEdges) {
   EXPECT_EQ(boxed, plain + LayoutUnit(2 * (3 + 2 + 5)));
 }
 
+// An inline box that bidi reordering splits into pieces has its padding once.
+TEST(InlineLayoutAlgorithmTest, ReorderedInlineBoxEdgesOnce) {
+  const LayoutUnit plain =
+      WidthOf(u"<div><span>abc \u05D0\u05D1</span>\u05D2\u05D3</div>");
+  const LayoutUnit padded = WidthOf(
+      u"<div><span style='padding-left: 10px'>abc \u05D0\u05D1</span>"
+      u"\u05D2\u05D3</div>");
+  EXPECT_EQ(padded, plain + LayoutUnit(10));
+}
+
 }  // namespace
 }  // namespace mitto
