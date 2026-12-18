@@ -10,8 +10,11 @@
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/string_util.h"
 #include "mitto/geometry/layout_unit.h"
+#include "mitto/layout/inline/inline_node.h"
 #include "mitto/layout/inline/physical_line_box_fragment.h"
 #include "mitto/layout/layout_block_flow.h"
+#include "mitto/layout/layout_object.h"
+#include "mitto/layout/layout_text.h"
 #include "mitto/layout/physical_box_fragment.h"
 #include "mitto/layout/physical_fragment_link.h"
 #include "mitto/style/computed_style.h"
@@ -70,6 +73,27 @@ LayoutUnit WidthOf(std::u16string_view markup) {
   const std::vector<Line> lines = LinesOf(tree.Block());
   CHECK_EQ(lines.size(), 1u);
   return lines[0].width;
+}
+
+// Lays the block out, after which no text or inline box in it may keep a mark
+// of layout: one that stayed would keep the next change to it from marking the
+// block. Changes the first text to see that.
+void ExpectLayoutLeavesNoMarks(const InlineTreeForTest& tree,
+                               bool is_block_level) {
+  LayOut(&tree.Block(), 800);
+  EXPECT_EQ(InlineNode(&tree.Block()).IsBlockLevel(), is_block_level);
+  EXPECT_FALSE(tree.Block().NeedsLayout());
+  LayoutText* first_text = nullptr;
+  for (LayoutObject* object = tree.Block().FirstChild(); object;
+       object = object->NextInPreOrder(&tree.Block())) {
+    EXPECT_FALSE(object->NeedsLayout()) << Dump(*object);
+    if (!first_text) {
+      first_text = DynamicTo<LayoutText>(object);
+    }
+  }
+  ASSERT_TRUE(first_text);
+  first_text->SetText(u"other");
+  EXPECT_TRUE(tree.Block().NeedsLayout());
 }
 
 TEST(InlineLayoutAlgorithmTest, OneLine) {
@@ -277,6 +301,32 @@ TEST(InlineLayoutAlgorithmTest, ReorderedInlineBoxEdgesOnce) {
       u"<div><span style='padding-left: 10px'>abc \u05D0\u05D1</span>"
       u"\u05D2\u05D3</div>");
   EXPECT_EQ(padded, plain + LayoutUnit(10));
+}
+
+TEST(InlineLayoutAlgorithmTest, LinesLeaveNoMarks) {
+  ExpectLayoutLeavesNoMarks(InlineTreeForTest(u"<div>a<span>text</span></div>"),
+                            /*is_block_level=*/false);
+}
+
+// Text that collapses to nothing takes no room on its line, which still clears
+// its mark, as Blink's LineBreaker::HandleEmptyText() says.
+TEST(InlineLayoutAlgorithmTest, CollapsedTextKeepsNoMark) {
+  ExpectLayoutLeavesNoMarks(InlineTreeForTest(u"<div><span> </span></div>"),
+                            /*is_block_level=*/false);
+  ExpectLayoutLeavesNoMarks(
+      InlineTreeForTest(
+          u"<div><span> <div style='float: left'></div> </span></div>"),
+      /*is_block_level=*/false);
+}
+
+// A block whose inline content is only floats and text that collapses lays out
+// no line: BlockNode::FirstChild() and NextBlockSibling() clear the texts.
+TEST(InlineLayoutAlgorithmTest, TextBesideFloatsKeepsNoMark) {
+  ExpectLayoutLeavesNoMarks(InlineTreeForTest(u"<div> </div>"),
+                            /*is_block_level=*/true);
+  ExpectLayoutLeavesNoMarks(
+      InlineTreeForTest(u"<div> <div style='float: left'></div> </div>"),
+      /*is_block_level=*/true);
 }
 
 }  // namespace
