@@ -17,6 +17,7 @@
 #include "mitto/css/css_property_parsing.h"
 #include "mitto/css/css_property_value_set.h"
 #include "mitto/style/computed_style.h"
+#include "mitto/style/style_paint_types.h"
 #include "mitto/test/css/css_test_helpers.h"
 #include "mitto/test/style/test_cascade.h"
 #include "mitto/test/unit_test.h"
@@ -918,6 +919,46 @@ TEST(ComputedValueTest, ComputedValues) {
     EXPECT_EQ(ComputedValueText(test.property, *TestStyle(test.declarations),
                                 CssValuePhase::kComputedValue),
               test.value);
+  }
+}
+
+// Layout takes the lengths of a shape times the zoom, as Blink keeps them,
+// while getComputedStyle() gives them without it. A path() is unzoomed in both.
+TEST(ComputedValueTest, ZoomedShapeOutside) {
+  struct Case {
+    std::string_view declarations;
+    std::string_view value;
+    std::string_view zoomed;
+  };
+  static constexpr auto kCases = std::to_array<Case>({
+      {"shape-outside:circle(4px at 2px 50%) content-box; zoom:1.5",
+       "circle(4px at 2px 50%) content-box",
+       "circle(6px at 3px 50%) content-box"},
+      {"shape-outside:inset(1px 2px round 4px); zoom:2",
+       "inset(1px 2px round 4px)", "inset(2px 4px round 8px)"},
+      {"shape-outside:path('M 0 0 L 10 10'); zoom:2", "path(\"M 0 0 L 10 10\")",
+       "path(\"M 0 0 L 10 10\")"},
+  });
+  for (const Case& test : kCases) {
+    SCOPED_TRACE(test.declarations);
+    const scoped_refptr<const ComputedStyle> style =
+        TestStyle(test.declarations);
+    EXPECT_EQ(ComputedValueText("shape-outside", *style,
+                                CssValuePhase::kResolvedValue),
+              test.value);
+    const ShapeValue* const shape = style->ShapeOutside();
+    ASSERT_TRUE(shape && shape->ZoomedShape());
+    EXPECT_EQ(base::UTF16ToUTF8(shape->ZoomedShape()->CssText()), test.zoomed);
+  }
+  // At a zoom of 1 the two are one value.
+  for (std::string_view declarations :
+       {"shape-outside:circle(4px)", "shape-outside:circle(4px) margin-box",
+        "shape-outside:margin-box; zoom:2"}) {
+    SCOPED_TRACE(declarations);
+    const scoped_refptr<const ComputedStyle> style = TestStyle(declarations);
+    const ShapeValue* const shape = style->ShapeOutside();
+    ASSERT_TRUE(shape && shape->Shape());
+    EXPECT_EQ(shape->ZoomedShape(), shape->Shape());
   }
 }
 

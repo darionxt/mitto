@@ -117,14 +117,16 @@ FilterOperation::~FilterOperation() = default;
 ShapeValue::ShapeValue(scoped_refptr<const StyleImage> image)
     : image_(std::move(image)) {}
 
-ShapeValue::ShapeValue(scoped_refptr<const CssValue> shape)
-    : shape_(std::move(shape)) {}
+ShapeValue::ShapeValue(scoped_refptr<const CssValue> shape,
+                       scoped_refptr<const CssValue> zoomed_shape)
+    : shape_(std::move(shape)), zoomed_shape_(std::move(zoomed_shape)) {}
 
 ShapeValue::~ShapeValue() = default;
 
 bool ShapeValue::operator==(const ShapeValue& other) const {
   return base::ValuesEquivalent(image_, other.image_) &&
-         base::ValuesEquivalent(shape_, other.shape_);
+         base::ValuesEquivalent(shape_, other.shape_) &&
+         base::ValuesEquivalent(zoomed_shape_, other.zoomed_shape_);
 }
 
 StyleReflection::StyleReflection(CssValueId direction,

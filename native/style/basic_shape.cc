@@ -63,7 +63,9 @@ class ShapeComputer {
   STACK_ALLOCATED();
 
  public:
-  explicit ShapeComputer(StyleResolverState& state) : state_(state) {}
+  // The lengths come out in pixels of a style whose zoom is `output_zoom`.
+  ShapeComputer(StyleResolverState& state, float output_zoom)
+      : state_(state), output_zoom_(output_zoom) {}
 
   scoped_refptr<const CssValue> Compute(const CssValue& shape) const {
     if (const auto* const circle = DynamicTo<CssCircleValue>(&shape)) {
@@ -115,12 +117,12 @@ class ShapeComputer {
   }
 
  private:
-  // A value of `length` for a style with the zoom of this one.
+  // A value of `length` for a style with the output zoom.
   scoped_refptr<const CssPrimitiveValue> ValueOf(const Length& length) const {
     // Only a length that no shape takes, such as auto, has a value of another
     // type.
-    return base::WrapRefCounted(&To<CssPrimitiveValue>(
-        *CssValueOfLength(length, state_.LengthConversionData().zoom())));
+    return base::WrapRefCounted(
+        &To<CssPrimitiveValue>(*CssValueOfLength(length, output_zoom_)));
   }
 
   scoped_refptr<const CssPrimitiveValue> LengthValue(
@@ -276,6 +278,7 @@ class ShapeComputer {
   }
 
   StyleResolverState& state_;
+  const float output_zoom_;
 };
 
 }  // namespace
@@ -289,7 +292,13 @@ bool IsBasicShape(const CssValue& value) {
 
 scoped_refptr<const CssValue> ComputeBasicShape(StyleResolverState& state,
                                                 const CssValue& shape) {
-  return ShapeComputer(state).Compute(shape);
+  return ShapeComputer(state, state.LengthConversionData().zoom())
+      .Compute(shape);
+}
+
+scoped_refptr<const CssValue> ComputeZoomedBasicShape(StyleResolverState& state,
+                                                      const CssValue& shape) {
+  return ShapeComputer(state, /*output_zoom=*/1).Compute(shape);
 }
 
 }  // namespace mitto
