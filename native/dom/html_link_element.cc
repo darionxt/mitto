@@ -831,7 +831,7 @@ void HTMLLinkElement::SetToPendingState() {
 }
 
 void HTMLLinkElement::DidLoadImportOfCopy() {
-  GetDocument().DidChangeStyleSheets(TreeRoot());
+  GetDocument().DidLoadImportOfCopy(TreeRoot());
 }
 
 void HTMLLinkElement::AddPendingSheet(Document::PendingSheetType type) {
