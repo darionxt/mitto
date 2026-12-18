@@ -21,23 +21,40 @@
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
-// The direction that text runs in.
+// The direction that text reads in.
 //
 // Upstream: third_party/blink/renderer/platform/text/text_direction.h
 
-#ifndef MITTO_FONTS_TEXT_DIRECTION_H_
-#define MITTO_FONTS_TEXT_DIRECTION_H_
+#ifndef MITTO_TEXT_TEXT_DIRECTION_H_
+#define MITTO_TEXT_TEXT_DIRECTION_H_
 
 #include <stdint.h>
 
-namespace mitto::fonts {
+namespace mitto::text {
 
+// The direction of text in bidirectional scripts such as Arabic or Hebrew.
+//
+// Used for explicit directions such as in the HTML dir attribute or the CSS
+// 'direction' property.
+// https://html.spec.whatwg.org/C/#the-dir-attribute
+// https://drafts.csswg.org/css-writing-modes/#direction
+//
+// Also used for resolved directions by UAX#9 UNICODE BIDIRECTIONAL ALGORITHM.
+// http://unicode.org/reports/tr9/
 enum class TextDirection : uint8_t { kLtr, kRtl };
 
 constexpr bool IsLtr(TextDirection direction) {
   return direction == TextDirection::kLtr;
 }
 
-}  // namespace mitto::fonts
+constexpr bool IsRtl(TextDirection direction) {
+  return direction != TextDirection::kLtr;
+}
 
-#endif  // MITTO_FONTS_TEXT_DIRECTION_H_
+constexpr TextDirection DirectionFromLevel(uint32_t level) {
+  return level & 1 ? TextDirection::kRtl : TextDirection::kLtr;
+}
+
+}  // namespace mitto::text
+
+#endif  // MITTO_TEXT_TEXT_DIRECTION_H_
