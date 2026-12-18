@@ -332,6 +332,20 @@
      @container style(--roll() = --roll()) { p { --r: same } } @container style(--roll() < --roll()) { i { --r: less } }
      @container style(--roll() >= 0) { b { --r: more } }`,
     `<div><p id=p></p><i id=i></i><b id=b></b></div>`);
+  run("a function that two custom properties call", () => {
+    addSheet(`@function --f() { result: var(--a, ok); } #p { --b: --f(); --a: --f(); }`);
+    document.body.innerHTML = `<p id=p></p>`;
+    const style = getComputedStyle(document.getElementById("p"));
+    return [style.getPropertyValue("--a"), style.getPropertyValue("--b")];
+  });
+  runWith("locals that ask for each other, declared in either order",
+    `@function --g() { --b: var(--d, 1); --d: var(--b, 2); result: var(--d, safe); }
+     @function --h() { --d: var(--b, 1); --b: var(--d, 2); result: var(--b, safe); }
+     #g { --r: --g() } #h { --r: --h() }`,
+    `<p id=g></p><p id=h></p>`);
+  runWith("a query of an inherited value with random()",
+    `@container not style(--n: inherit) { #a { --r: not } } @container style(--n: inherit) { #b { --r: same } }`,
+    `<div style="--n: random(1, 2)"><div style="--n: 3"><p id=a></p><p id=b></p></div></div>`);
   run("random() in a function after another change", () => {
     const names = Array.from({ length: 40 }, (_, index) => `--c${index}`);
     addSheet(`@function --roll() returns <number> { result: random(0, 1000000) }
