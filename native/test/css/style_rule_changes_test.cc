@@ -4,6 +4,8 @@
 #include <string_view>
 #include <utility>
 
+#include "base/memory/scoped_refptr.h"
+#include "mitto/css/css_property_value_set.h"
 #include "mitto/css/cssom_parser.h"
 #include "mitto/css/media_query_parser.h"
 #include "mitto/test/css/css_test_helpers.h"
@@ -189,6 +191,49 @@ TEST(StyleRuleChangesTest, PageSelector) {
       WithSelector(To<StyleRulePage>(*rule), *ParseCssPageSelector(u"b:left"));
   EXPECT_EQ(u"b", changed->Selector().page_type.value_or(u""));
   EXPECT_EQ(1u, changed->ChildRules().size());
+}
+
+TEST(StyleRuleChangesTest, Declarations) {
+  for (const char16_t* const text :
+       {u"a { float: left; }", u"@page { float: left; }"}) {
+    SCOPED_TRACE(std::u16string_view(text));
+    const scoped_refptr<const StyleRuleBase> rule = Parse(text);
+    ASSERT_TRUE(rule);
+    const scoped_refptr<const StyleRuleBase> changed =
+        WithDeclarations(*rule, ParseTestDeclarations(u"clear: both"));
+    EXPECT_EQ(u"clear: both;", DeclarationsText(DeclarationsOf(*changed)));
+    EXPECT_EQ(u"float: left;", DeclarationsText(DeclarationsOf(*rule)));
+  }
+}
+
+TEST(StyleRuleChangesTest, DeclarationsKeepTheRest) {
+  const scoped_refptr<const StyleRuleBase> style =
+      Parse(u"a, b { float: left; c { } }");
+  EXPECT_EQ(u"a, b { clear: both; & c { } }",
+            StyleRuleText(*WithDeclarations(
+                *style, ParseTestDeclarations(u"clear: both"))));
+
+  const scoped_refptr<const StyleRuleBase> page =
+      Parse(u"@page a { float: left; @top-left { clear: both } }");
+  const scoped_refptr<const StyleRuleBase> changed_page =
+      WithDeclarations(*page, ParseTestDeclarations(u""));
+  EXPECT_EQ(
+      u"a",
+      To<StyleRulePage>(*changed_page).Selector().page_type.value_or(u""));
+  ASSERT_EQ(1u, ChildRulesOf(*changed_page).size());
+  EXPECT_EQ(
+      u"clear: both;",
+      DeclarationsText(DeclarationsOf(*ChildRulesOf(*changed_page).front())));
+
+  const scoped_refptr<const StyleRuleBase> keyframes =
+      Parse(u"@keyframes a { 50% { float: left } }");
+  const scoped_refptr<const StyleRuleBase> changed_keyframe =
+      WithDeclarations(*To<StyleRuleKeyframes>(*keyframes).Keyframes().front(),
+                       ParseTestDeclarations(u"clear: both"));
+  EXPECT_EQ(0.5,
+            To<StyleRuleKeyframe>(*changed_keyframe).Keys().front().fraction);
+  EXPECT_EQ(u"clear: both;",
+            DeclarationsText(DeclarationsOf(*changed_keyframe)));
 }
 
 }  // namespace

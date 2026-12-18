@@ -2798,8 +2798,8 @@ def test_a_not_enumerable_named_getter_gives_no_names() -> None:
 def test_the_plugin_elements_abuse_named_properties_as_bind_gen_says() -> None:
     # HTMLObjectElement's and HTMLEmbedElement's `[NotEnumerable] getter any (DOMString name)` and
     # `setter any (DOMString name, any value)`, of an interface with [LegacyOverrideBuiltIns]: bind_gen names both
-    # among the interfaces that abuse named properties, whose setter runs for each assignment but intercepts none and
-    # whose definer intercepts nothing, which the same declarations of another interface do not get.
+    # among the interfaces that abuse named properties, whose setter runs for each assignment and says whether it
+    # intercepted it and whose definer intercepts nothing, which the same declarations of another interface do not get.
     name = Argument("name", IdlType(TypeKind.STRING, "DOMString"), False, False, None)
     value = Argument("value", IdlType(TypeKind.ANY, "any"), False, False, None)
     any_type = IdlType(TypeKind.ANY, "any")
@@ -2829,9 +2829,14 @@ def test_the_plugin_elements_abuse_named_properties_as_bind_gen_says() -> None:
 
     for interface_name in ("HTMLObjectElement", "HTMLEmbedElement"):
         assert "kNamedPropertiesOverrideBuiltIns | kNamedPropertiesAbused" in sources[interface_name]
-        assert "HolderOf(isolate, holder)->AnonymousNamedSetter(name, property_value);" in sources[interface_name]
+        assert (
+            "return HolderOf(isolate, holder)->AnonymousNamedSetter(name, property_value);" in sources[interface_name]
+        )
     assert "kNamedPropertiesOverrideBuiltIns" in sources["Thing"]
     assert "kNamedPropertiesAbused" not in sources["Thing"]
+    assert (
+        "  HolderOf(isolate, holder)->AnonymousNamedSetter(name, property_value);\n  return true;" in sources["Thing"]
+    )
 
 
 def test_an_indexed_getter_takes_the_length_that_its_interface_inherits() -> None:

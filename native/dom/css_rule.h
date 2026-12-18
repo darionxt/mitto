@@ -45,7 +45,9 @@
 
 namespace mitto {
 
+class CSSStyleDeclaration;
 class CSSStyleSheet;
+class StyleRuleCSSStyleDeclaration;
 
 // https://drafts.csswg.org/cssom/#the-cssrule-interface
 // It is also the class of the rules of no class, such as @counter-style, which
@@ -71,6 +73,9 @@ class CSSRule : public bindings::ScriptWrappable {
   void SetCssText(const std::u16string& text) {}
   CSSRule* ParentRule() const { return parent_rule_.Get(); }
   CSSStyleSheet* ParentStyleSheet() const;
+  // The `style` of the interfaces whose rules have declarations, the same
+  // object on each read.
+  CSSStyleDeclaration* Style();
 
   const StyleRuleBase& Rule() const { return *rule_; }
   // Puts the rule in no other rule and no sheet, as one that was deleted is.
@@ -96,14 +101,18 @@ class CSSRule : public bindings::ScriptWrappable {
   scoped_refptr<const CssParserContext> ParserContext() const;
 
  private:
+  // Its `style`, which changes the rule.
+  friend class StyleRuleCSSStyleDeclaration;
+
   scoped_refptr<const StyleRuleBase> rule_;
   // Set for a rule in another, and the sheet for one at the top of a sheet.
   cppgc::Member<CSSRule> parent_rule_;
   cppgc::Member<CSSStyleSheet> parent_style_sheet_;
+  cppgc::Member<StyleRuleCSSStyleDeclaration> style_;
 };
 
 // The text of the declarations in a rule's block, such as "color: red;", or ""
-// for none. Until mitto writes declarations, any are a Known Gap that gives "".
+// for none.
 std::u16string CssDeclarationsText(const CssPropertyValueSet& declarations);
 
 // The name of a cascade layer, with a dot between its parts, or "" for an

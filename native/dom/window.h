@@ -119,6 +119,7 @@ class StorageBucketHost;
 class CookieStore;
 class Storage;
 class Crypto;
+class CSSStyleDeclaration;
 class CustomElementRegistry;
 class DeferredFetches;
 class Document;
@@ -257,6 +258,9 @@ class Window final : public WindowProperties, public ExecutionContext {
   int32_t OuterHeight() const { return Start().window_height; }
   double DevicePixelRatio() const { return Start().scale; }
   MediaQueryList* MatchMedia(const std::u16string& query);
+  CSSStyleDeclaration* GetComputedStyle(
+      Element* element,
+      const std::optional<std::optional<std::u16string>>& pseudo_element);
   // The window's place in its frame's tree, as Blink's DOMWindow gives it:
   // itself for frames, its top-level frame's window, its parent frame's, or
   // its own for a top-level window, which has no opener. A window that has
