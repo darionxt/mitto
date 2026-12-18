@@ -34,13 +34,18 @@
 
 #include "base/memory/ref_counted.h"
 #include "base/memory/scoped_refptr.h"
+#include "mitto/fonts/font_baseline.h"
+#include "mitto/fonts/font_height.h"
 #include "mitto/fonts/font_platform_data.h"
 #include "mitto/fonts/han_kerning.h"
 
 namespace mitto::fonts {
-
 // In pixels, upwards from the baseline but for the descent.
 struct FontMetrics {
+  // How far the font reaches above and below `baseline`, in whole pixels, as
+  // lines take it.
+  FontHeight GetFontHeight(FontBaseline baseline = kAlphabeticBaseline) const;
+
   float ascent = 0;
   float descent = 0;
   float line_gap = 0;
