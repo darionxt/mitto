@@ -1165,6 +1165,18 @@ FontSelectionValue ConvertFontWeight(StyleResolverState& state,
 
 // Text.
 
+namespace {
+
+// Whether `value` is the integer that it computes to.
+bool IsComputedInteger(const CssPrimitiveValue& value,
+                       const CssToLengthConversionData& conversion_data) {
+  const auto* const literal = DynamicTo<CssNumericLiteralValue>(&value);
+  return literal && literal->unit() == CssUnit::kInteger &&
+         literal->DoubleValue() == ComputeInteger(value, conversion_data);
+}
+
+}  // namespace
+
 scoped_refptr<const CssValue> ConvertCounters(StyleResolverState& state,
                                               const CssValue& value) {
   const auto* const list = DynamicTo<CssValueList>(&value);
@@ -1174,6 +1186,14 @@ scoped_refptr<const CssValue> ConvertCounters(StyleResolverState& state,
   CssValueList::Values counters;
   for (const scoped_refptr<const CssValue>& item : *list) {
     const auto& counter = To<CssCounterValue>(*item);
+    // A counter equals another only with the same objects in it, as Blink's
+    // specified one does, so one that the sheet holds computed already is
+    // kept: a style found again from the same rules is then equal to the last.
+    // Blink's computed counters are a map, which compares the values.
+    if (IsComputedInteger(counter.Value(), state.LengthConversionData())) {
+      counters.push_back(item);
+      continue;
+    }
     counters.push_back(base::MakeRefCounted<CssCounterValue>(
         base::WrapRefCounted(&counter.Identifier()),
         CssNumericLiteralValue::Create(
