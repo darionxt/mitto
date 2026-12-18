@@ -332,6 +332,9 @@
      @container style(--roll() = --roll()) { p { --r: same } } @container style(--roll() < --roll()) { i { --r: less } }
      @container style(--roll() >= 0) { b { --r: more } }`,
     `<div><p id=p></p><i id=i></i><b id=b></b></div>`);
+  runWith("a container that is a part of the user agent's",
+    `details::details-content { --theme: dark } @container style(--theme: dark) { #c, #s { --r: yes } }`,
+    `<details open><summary id=s>s</summary><p id=c>a</p></details>`);
   run("a function that two custom properties call", () => {
     addSheet(`@function --f() { result: var(--a, ok); } #p { --b: --f(); --a: --f(); }`);
     document.body.innerHTML = `<p id=p></p>`;

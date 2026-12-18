@@ -498,18 +498,34 @@ const ComputedStyle& StyleEngine::RecalcStyle(Element& element) {
 
 KleeneValue StyleEngine::EvaluateContainerStyleFeature(
     Element& container,
+    PseudoId part,
     const MediaQueryExp& feature) {
-  const std::pair key(&container, &feature);
+  const std::tuple key(&container, part, &feature);
   const auto found = container_answers_.find(key);
   if (found != container_answers_.end()) {
     return found->second;
   }
   const bool is_outermost = !is_asking_container_;
   const base::AutoReset<bool> is_asking(&is_asking_container_, true);
-  bool is_in_display_none;
-  const KleeneValue answer = mitto::EvaluateContainerStyleFeature(
-      container, FindStyleParents(container, is_in_display_none), feature,
-      *this);
+  KleeneValue answer;
+  if (part == kPseudoIdNone) {
+    bool is_in_display_none;
+    answer = mitto::EvaluateContainerStyleFeature(
+        container, /*part=*/nullptr, *container.ComputedStyleOf(version_),
+        FindStyleParents(container, is_in_display_none), feature, *this);
+  } else {
+    // As EnsureUserAgentPartStyle() resolves the part's style.
+    const ComputedStyle& part_style = EnsureUserAgentPartStyle(container, part);
+    const ComputedStyle& parent = *container.ComputedStyleOf(version_);
+    const UserAgentPart user_agent_part{.host = container, .id = part};
+    const StyleParents parents{
+        .parent = parent,
+        .layout_parent = StyleWithBox(&container, parent),
+        .root = document_->DocumentElement()->ComputedStyleOf(version_)};
+    answer = mitto::EvaluateContainerStyleFeature(
+        *user_agent_parts_[part - kPseudoIdPlaceholder], &user_agent_part,
+        part_style, parents, feature, *this);
+  }
   if (is_outermost) {
     container_answers_.clear();
   } else {

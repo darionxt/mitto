@@ -66,6 +66,7 @@
   "a function in a query of a container in a shadow tree": {"p1": "-", "i1": "-", "p5": "more", "i5": "-", "p9": "more", "i9": "same"},
   "a function that asks two containers of itself": {"p": "0", "p1": "1", "p2": "1"},
   "random() in a function on both sides of a range": {"p": "same", "i": "-", "b": "more"},
+  "a container that is a part of the user agent's": {"s": "-", "c": "yes"},
   "a function that two custom properties call": ["", "ok"],
   "locals that ask for each other, declared in either order": {"g": "safe", "h": "2"},
   "a query of an inherited value with random()": {"a": "-", "b": "-"},

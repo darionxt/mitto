@@ -861,14 +861,15 @@ scoped_refptr<const ComputedStyle> ResolvePseudoElementStyle(
 }
 
 KleeneValue EvaluateContainerStyleFeature(Element& container,
+                                          const UserAgentPart* part,
+                                          const ComputedStyle& style,
                                           const StyleParents& parents,
                                           const MediaQueryExp& feature,
                                           StyleEngine& engine) {
-  const ElementContext context(container, /*part=*/nullptr, kPseudoIdNone,
-                               engine);
-  StyleResolverState::Options options = StateOptions(
-      container, /*part=*/nullptr, context, kPseudoIdNone, parents, engine);
-  options.base_style = container.ComputedStyleOf(engine.Version());
+  const ElementContext context(container, part, kPseudoIdNone, engine);
+  StyleResolverState::Options options =
+      StateOptions(container, part, context, kPseudoIdNone, parents, engine);
+  options.base_style = &style;
   StyleResolverState state(options);
   // Blink looks for the functions of a range in the document's sheets.
   const Node* const tree = feature.bounds.IsRange()

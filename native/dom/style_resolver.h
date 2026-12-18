@@ -80,9 +80,11 @@ scoped_refptr<const ComputedStyle> ResolvePseudoElementStyle(
     const StyleParents& parents,
     StyleEngine& engine);
 
-// What a style() in @container comes to for `container`, whose style is up to
-// date.
+// What a style() in @container comes to for `container`, whose style is
+// `style`, and which `part` may say what it stands for.
 KleeneValue EvaluateContainerStyleFeature(Element& container,
+                                          const UserAgentPart* part,
+                                          const ComputedStyle& style,
                                           const StyleParents& parents,
                                           const MediaQueryExp& feature,
                                           StyleEngine& engine);
