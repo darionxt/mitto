@@ -4,6 +4,8 @@
 
 #include "mitto/style/computed_value.h"
 
+#include <stddef.h>
+
 #include <array>
 #include <string>
 #include <string_view>
@@ -12,10 +14,13 @@
 #include "base/strings/strcat.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/runtime_feature_set.h"
+#include "mitto/css/css_custom_ident_value.h"
+#include "mitto/css/css_identifier_value.h"
 #include "mitto/css/css_property.h"
 #include "mitto/css/css_property_id.h"
 #include "mitto/css/css_property_parsing.h"
 #include "mitto/css/css_property_value_set.h"
+#include "mitto/css/css_value_list.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/style_paint_types.h"
 #include "mitto/test/css/css_test_helpers.h"
@@ -1253,6 +1258,52 @@ TEST(ComputedValueTest, MinSizeOfItem) {
   EXPECT_EQ(ComputedValueText("min-width", *builder.BuildStyle(),
                               CssValuePhase::kResolvedValue),
             "auto");
+}
+
+// The items of transition-property hold names, not the parser's properties, so
+// that computedStyleMap() reads each as a keyword, as Chrome's does. Without
+// transitions, the one item is the keyword `all`.
+TEST(ComputedValueTest, TransitionPropertyHoldsNames) {
+  const scoped_refptr<const CssValue> value = ComputedValue(
+      CssPropertyId::kTransitionProperty,
+      *TestStyle("transition-property:left, -webkit-transform, foo, all, --x"),
+      CssValuePhase::kComputedValue);
+  ASSERT_TRUE(value);
+  const auto& list = To<CssValueList>(*value);
+  static constexpr auto kNames = std::to_array<std::string_view>(
+      {"left", "-webkit-transform", "foo", "all", "--x"});
+  ASSERT_EQ(list.size(), kNames.size());
+  for (size_t i = 0; i < kNames.size(); ++i) {
+    SCOPED_TRACE(kNames[i]);
+    const auto* const ident = DynamicTo<CssCustomIdentValue>(&list.Item(i));
+    ASSERT_TRUE(ident);
+    EXPECT_FALSE(ident->IsKnownPropertyId());
+    EXPECT_EQ(base::UTF16ToUTF8(ident->CssText()), kNames[i]);
+  }
+
+  const scoped_refptr<const CssValue> initial =
+      ComputedValue(CssPropertyId::kTransitionProperty, TestInitialStyle(),
+                    CssValuePhase::kComputedValue);
+  ASSERT_TRUE(initial);
+  const auto& initial_list = To<CssValueList>(*initial);
+  ASSERT_EQ(initial_list.size(), 1u);
+  const auto* const all = DynamicTo<CssIdentifierValue>(&initial_list.Item(0));
+  ASSERT_TRUE(all);
+  EXPECT_EQ(all->value_id(), CssValueId::kAll);
+
+  // With other parts of a transition, the item stands for `all` by name.
+  const scoped_refptr<const CssValue> by_name = ComputedValue(
+      CssPropertyId::kTransitionProperty, *TestStyle("transition-duration:1s"),
+      CssValuePhase::kComputedValue);
+  ASSERT_TRUE(by_name);
+  const auto* const ident =
+      DynamicTo<CssCustomIdentValue>(&To<CssValueList>(*by_name).Item(0));
+  ASSERT_TRUE(ident);
+  EXPECT_FALSE(ident->IsKnownPropertyId());
+  EXPECT_EQ(base::UTF16ToUTF8(ident->CssText()), "all");
+  EXPECT_EQ(ComputedValueText("transition", *TestStyle("transition:left 1s"),
+                              CssValuePhase::kComputedValue),
+            "left 1s");
 }
 
 TEST(ComputedValueTest, HoldsValueOf) {
