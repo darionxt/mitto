@@ -25,7 +25,47 @@ OUTPUTS: tuple[str, ...] = ("style_builder_functions.h", "style_builder_table.cc
 # The properties that the Runtime parses and that change no style yet, for want of their converter. To apply one, write
 # the converter, or the functions that style_builder_functions.h then declares, and remove it here. One whose value has
 # no type in native/style at all is not here: computed_style_writer's WITHOUT_PORT says so.
-NOT_APPLIED: frozenset[str] = frozenset({"font-palette", "font-variant-alternates"})
+NOT_APPLIED: frozenset[str] = frozenset(
+    {
+        # Their converters are not written yet.
+        "-internal-align-content-block",
+        "column-gap",
+        "column-rule-inset-cap-end",
+        "column-rule-inset-cap-start",
+        "column-rule-inset-junction-end",
+        "column-rule-inset-junction-start",
+        "container-name",
+        "container-type",
+        "font-palette",
+        "font-variant-alternates",
+        "grid-auto-flow",
+        "image-orientation",
+        "object-position",
+        "offset-anchor",
+        "offset-position",
+        "page",
+        "paint-order",
+        "perspective",
+        "perspective-origin",
+        "position-visibility",
+        "row-gap",
+        "row-rule-inset-cap-end",
+        "row-rule-inset-cap-start",
+        "row-rule-inset-junction-end",
+        "row-rule-inset-junction-start",
+        "scrollbar-gutter",
+        # Each sets a part of a field that WITHOUT_PORT leaves out, a NinePieceImage or a TransformOrigin, with functions
+        # that Blink writes by hand in ComputedStyle.
+        "-webkit-border-image",
+        "-webkit-mask-box-image-source",
+        "-webkit-perspective-origin-x",
+        "-webkit-perspective-origin-y",
+        "-webkit-transform-origin-x",
+        "-webkit-transform-origin-y",
+        "-webkit-transform-origin-z",
+        "border-image-source",
+    }
+)
 
 # Blink's templates for values that native/style has no type of.
 _TEMPLATES_WITHOUT_PORT = frozenset(
