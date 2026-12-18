@@ -69,7 +69,8 @@ class StyleSheetOwner : public cppgc::GarbageCollectedMixin {
   // sheet that had loaded, and SheetLoaded() comes again.
   virtual void SetToPendingState() = 0;
   // An import that a script inserted into a copy of a sheet has come. Its
-  // rules apply, though no load comes again, as in Chrome.
+  // rules apply, though no load comes again and the list of the sheets stays
+  // as it was, as in Chrome.
   virtual void DidLoadImportOfCopy() = 0;
 };
 
