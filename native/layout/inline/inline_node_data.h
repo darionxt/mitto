@@ -107,9 +107,10 @@ struct InlineNodeData final : public InlineItemsData {
   // done to pick up block-level static-position behaviour.
   bool is_block_level = false;
 
-  // Whether a text or an inline box has a style that the lines are not laid out
-  // as Chrome's are for yet: vertical text, text emphasis marks or
-  // hyphens: auto. A change in their styles collects the items again.
+  // Whether the items hold a ruby column, or a text or an inline box with a
+  // style that the lines are not laid out as Chrome's are for yet: vertical
+  // text, text emphasis marks or hyphens: auto. A change in their styles
+  // collects the items again.
   bool has_stand_in_items = false;
 };
 

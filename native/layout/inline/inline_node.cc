@@ -146,6 +146,10 @@ LayoutUnit SnappedWidth(const ShapeResult& shape_result) {
 bool HasStandInItems(const InlineItemsData& data) {
   for (size_t i = 0; i < data.items.size(); ++i) {
     const InlineItem& item = *data.items[i];
+    // A ruby column, with an annotation or without one.
+    if (item.Type() == InlineItem::kOpenRubyColumn) {
+      return true;
+    }
     if (item.Type() != InlineItem::kText &&
         item.Type() != InlineItem::kOpenTag) {
       continue;
@@ -622,7 +626,7 @@ bool InlineNode::IsBlockLevel() const {
 
 bool InlineNode::HasStandInLayout() const {
   const InlineNodeData& data = EnsureData();
-  if (data.has_ruby || data.has_stand_in_items) {
+  if (data.has_stand_in_items) {
     return true;
   }
   // A change in the block's style that its texts do not inherit collects no

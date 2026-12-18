@@ -406,6 +406,8 @@ TEST(InlineNodeTest, StandInLayoutOfStyles) {
            u"<div style='writing-mode: vertical-rl'>a</div>",
            u"<div>a <span style='writing-mode: vertical-lr'>b</span></div>",
            u"<div>a<ruby>b<rt>c</rt></ruby></div>",
+           u"<div>a<ruby>b</ruby></div>",
+           u"<div>a<rt>b</rt></div>",
            u"<div style='text-align: justify'>a</div>",
        }) {
     SCOPED_TRACE(base::UTF16ToUTF8(markup));
