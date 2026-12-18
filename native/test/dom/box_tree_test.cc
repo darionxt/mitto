@@ -871,6 +871,8 @@ TEST(BoxTreeTest, AtomicInlineAmongLines) {
   EXPECT_EQ(BoxUsedLengths(*document.ById(u"k").GetLayoutObject())
                 .LengthOf(CssPropertyId::kTop),
             0);
+  EXPECT_FALSE(BoxUsedLengths(*document.ById(u"k").GetLayoutObject())
+                   .IsKnownGap(CssPropertyId::kTop));
   document.SetStyle(u"k", u"position: sticky; top: calc(12px + 0%)");
   document.Place(u"p");
   EXPECT_EQ(BoxUsedLengths(*document.ById(u"k").GetLayoutObject())

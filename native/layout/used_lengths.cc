@@ -371,6 +371,12 @@ bool BoxUsedLengths::IsKnownGap(CssPropertyId property_id) const {
     // It needs no layout.
     return false;
   }
+  if (IsPositionOffset(property_id) && layout_object_.IsStickyPositioned() &&
+      box && HasStaleScrollContainer(*box, property_id) &&
+      IsOfAnySize(*PhysicalLength(style, property_id))) {
+    // PositionOffset() gives it from the style.
+    return false;
+  }
   if (layout_object_.View()->HasStandInLayout()) {
     return true;
   }
