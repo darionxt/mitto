@@ -226,6 +226,7 @@ jobs:
             page-program: mitto_page
             html-tokenizer-test: html_tokenizer_test
             html-tree-builder-test: html_tree_builder_test
+            dom-test: dom_test
             fonts-test: fonts_test
             style-test: style_test
             layout-test: layout_test
@@ -359,6 +360,7 @@ jobs:
           PAGE_PROGRAM: ${{ matrix.page-program }}
           PAGE_PROGRAM_SYMBOLS: ${{ matrix.page-program-symbols }}
           HTML_TREE_BUILDER_TEST: ${{ matrix.html-tree-builder-test }}
+          DOM_TEST: ${{ matrix.dom-test }}
           FONTS_TEST: ${{ matrix.fonts-test }}
           STYLE_TEST: ${{ matrix.style-test }}
           LAYOUT_TEST: ${{ matrix.layout-test }}
@@ -367,7 +369,7 @@ jobs:
           uv run tools/workspace/export.py build "$RUNNER_TEMP/export" --config runtime ${JOBS:+--jobs "$JOBS"}
           build_dir="$RUNNER_TEMP/export/chromium-$TAG/src/out/runtime"
           mkdir "$RUNNER_TEMP/runtime"
-          for file in $PAGE_PROGRAM $PAGE_PROGRAM_SYMBOLS $HTML_TREE_BUILDER_TEST $FONTS_TEST $STYLE_TEST $LAYOUT_TEST $LIBRARIES_TEST; do
+          for file in $PAGE_PROGRAM $PAGE_PROGRAM_SYMBOLS $HTML_TREE_BUILDER_TEST $DOM_TEST $FONTS_TEST $STYLE_TEST $LAYOUT_TEST $LIBRARIES_TEST; do
             cp "$build_dir/$file" "$RUNNER_TEMP/runtime"
           done
           # The notices of what the Page program links, which the test of the wheel's notices compares with them.
@@ -433,6 +435,12 @@ jobs:
           STYLE_TEST: ${{ matrix.style-test }}
         run: |
           "$RUNNER_TEMP/runtime/$STYLE_TEST"
+      # What rules apply to an element, against Blink's own tests of it.
+      - name: Run Blink's selector and rule collector tests
+        env:
+          DOM_TEST: ${{ matrix.dom-test }}
+        run: |
+          "$RUNNER_TEMP/runtime/$DOM_TEST"
       # Layout, against Blink's own tests of it.
       - name: Run Blink's layout tests
         env:
@@ -492,6 +500,7 @@ jobs:
             runtime-jobs: 3
             html-tokenizer-test: html_tokenizer_test
             html-tree-builder-test: html_tree_builder_test
+            dom-test: dom_test
             fonts-test: fonts_test
             style-test: style_test
             layout-test: layout_test
@@ -523,6 +532,7 @@ jobs:
             page-program-symbols: mitto_page.exe.pdb
             html-tokenizer-test: html_tokenizer_test.exe
             html-tree-builder-test: html_tree_builder_test.exe
+            dom-test: dom_test.exe
             fonts-test: fonts_test.exe
             style-test: style_test.exe
             layout-test: layout_test.exe

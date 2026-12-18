@@ -62,6 +62,9 @@ class CssSupportsParser {
   bool ConsumeAtRuleFn(CssTokenStream& stream);
   // <supports-named-feature-fn> = named-feature( <ident> )
   bool ConsumeNamedFeatureFn(CssTokenStream& stream);
+  // blink-feature( <ident> ), for a sheet of the user agent alone: whether a
+  // runtime feature of this name is on.
+  bool ConsumeBlinkFeatureFn(CssTokenStream& stream);
   // <supports-decl> = ( <declaration> )
   bool ConsumeSupportsDecl(CssTokenStream& stream);
   // <general-enclosed> = [ <function-token> <any-value>? ) ]

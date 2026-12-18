@@ -100,6 +100,7 @@ include = [
     "native/dom/make_sanitizer_builtins.py",
     "native/fonts/make_font_data.py",
     "native/page_protocol_version.py",
+    "native/style/embed_style_sheets.py",
 ]
 # The bindings and style generators are packages in native/bindings and native/css, which GN runs from there. Naming
 # any path drops pyright's implicit src, so it is named too.
