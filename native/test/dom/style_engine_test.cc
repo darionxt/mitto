@@ -481,6 +481,18 @@ TEST(StyleEngineTest, StyleLastsUntilChange) {
   EXPECT_NE(document.Engine().Version(), version);
 }
 
+TEST(StyleEngineTest, ParentThatFinishesParsing) {
+  const StyledDocument document(
+      u"<style>b:last-child { color: green }</style><div id=d><b "
+      u"id=b></b></div>");
+  Element& parent = document.ById(u"d");
+  parent.BeginParsingChildren();
+  EXPECT_EQ(ColorOf(document.StyleOf(u"b")), Rgb(0, 0, 0));
+
+  parent.FinishParsingChildren();
+  EXPECT_EQ(ColorOf(document.StyleOf(u"b")), Rgb(0, 128, 0));
+}
+
 TEST(StyleEngineTest, EmptyPseudo) {
   const StyledDocument document(
       u"<style>.empty:empty + span { color: green }</style>"
