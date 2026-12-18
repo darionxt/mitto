@@ -2204,6 +2204,8 @@ class PageHost::Request final : public RequestClient {
   std::optional<std::string> TakeHeldPiece() {
     return std::exchange(held_piece_, std::nullopt);
   }
+  // How many of the body's bytes wait to go, which the Page has not had.
+  size_t held_size() const { return held_piece_ ? held_piece_->size() : 0; }
 
   // Reads more of the body, unless a read is under way or the Page has given
   // no credit. A read that completes at once comes back from a later task, so
@@ -3539,7 +3541,9 @@ void PageHost::OnCredit(const PageCredit& credit) {
     return;
   }
   Request& request = *found->second;
-  if (credit.bytes > kBodyWindow - request.credit()) {
+  // What waits to go is not the Page's to give credit for.
+  if (uint64_t{credit.bytes} + request.credit() + request.held_size() >
+      kBodyWindow) {
     Refuse(base::StrCat({"credit for more of request ",
                          base::NumberToString(credit.number),
                          " than the library sent"}));
@@ -4652,6 +4656,10 @@ void PageHost::OnBodyRead(Request& request, size_t size) {
   // that such a script starts then counts the document as loaded, and pushes
   // an entry (LocalFrame::NavigationShouldReplaceCurrentHistoryEntry()).
   if (request.is_navigation()) {
+    // What waits never passes a window, whatever credit the Page gave.
+    if (request.held_size() + bytes.size() > kBodyWindow) {
+      SendHeldPiece(request);
+    }
     request.HoldPiece(bytes);
   } else if (channel_) {
     channel_->Send(

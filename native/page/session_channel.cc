@@ -592,7 +592,7 @@ class SessionLink final : public PageChannel::Delegate
             FROM_HERE,
             base::BindOnce(&SessionLink::ResponseOnMainThread,
                            base::Unretained(this), std::move(frame)));
-        runner_->OnResponseBody(std::move(body));
+        runner_->OnBodyOfEnd(std::move(body));
         return;
       }
       case PageMessage::kRequestBodyCredit:

@@ -103,6 +103,7 @@ class ScriptRunner final : public base::TaskObserver {
   // runs in the context that made the request.
   void OnResponseStarted(PageResponseStarted response);
   void OnResponseBody(PageResponseBody body);
+  void OnBodyOfEnd(PageResponseBody body);
   void OnResponseEnded(PageResponseEnded ended);
   void OnRequestBodyCredit(PageCredit credit);
   void OnUploadProgress(PageUploadProgress progress);

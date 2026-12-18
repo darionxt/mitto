@@ -1140,17 +1140,46 @@ def test_a_documents_last_bytes_that_come_with_its_end_load_it_before_what_its_s
     )
     _respond(session, 0, _DOCUMENT_URL, "text/html")
     if with_its_end:
+        # The end comes before the parser takes the bytes, so they need no credit.
         session.send(_RESPONSE_ENDED, _ended(0) + document)
     else:
         _body(session, 0, document)
-    assert session.receive() == (_CREDIT, struct.pack("<QI", 0, len(document)))
-    if not with_its_end:
+        assert session.receive() == (_CREDIT, struct.pack("<QI", 0, len(document)))
         assert session.receive()[0] == _CONSOLE
         _end(session, 0)
     assert session.receive() == (_LOADED, _DOCUMENT)
 
     assert session.evaluate("seen.join()") == (False, f'"{seen}"')
     assert session.close() == 0
+
+
+def test_a_page_refuses_bytes_of_the_body_in_the_end_of_a_request_that_is_not_a_navigation(session: _Session) -> None:
+    # Only a navigation's end brings the last of its body.
+    session.start()
+    _loaded(session)
+    session.send(_EVALUATE, struct.pack("<QQ", 1, 0) + b"fetch('/a').catch(() => null); null")
+    assert session.receive()[0] == _REQUEST
+    assert session.evaluated() == (1, False, "null")
+    _respond(session, 1, "http://www.example.test/a", "text/plain")
+
+    session.send(_RESPONSE_ENDED, _ended(1) + b"a")
+
+    assert session.refusal() == "bytes of the body in the end of request 1, which is not a navigation"
+
+
+def test_a_page_refuses_more_of_a_body_after_the_end_that_brought_its_last_bytes(session: _Session) -> None:
+    # The end's own task comes after what came before it was posted, which may be more of the body: that is refused as
+    # what comes after the end, or, once the end has come, as what comes of no request.
+    session.start()
+    _respond(session, 0, _DOCUMENT_URL, "text/html")
+
+    session.send(_RESPONSE_ENDED, _ended(0) + b"<p>a</p>")
+    _body(session, 0, b"<p>b</p>")
+
+    assert session.refusal() in {
+        "more of the body of request 0 after its end",
+        "a body of request 0, which is not in progress",
+    }
 
 
 _FETCH_KIND = 2
