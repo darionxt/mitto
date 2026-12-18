@@ -1,0 +1,1 @@
+- A Page, whose API stays private, reads and writes declarations as Chrome 157 does: the `style` of rules and of elements, its members for each property, and `getComputedStyle()`, whose values are not there yet. As in Chrome, the `style` attribute takes what a script wrote to an element's `style` only once something reads the attribute ([runtime.md](docs/runtime.md#the-cssom)).

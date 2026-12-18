@@ -25,6 +25,7 @@
 
 #include <algorithm>
 #include <bitset>
+#include <functional>
 #include <optional>
 #include <string_view>
 #include <utility>
@@ -46,10 +47,12 @@
 #include "mitto/css/css_property.h"
 #include "mitto/css/css_property_value.h"
 #include "mitto/css/css_property_value_set.h"
+#include "mitto/css/css_repeat_style_value.h"
 #include "mitto/css/css_serialization.h"
 #include "mitto/css/css_unparsed_declaration_value.h"
 #include "mitto/css/css_value.h"
 #include "mitto/css/css_value_id.h"
+#include "mitto/css/css_value_list.h"
 #include "mitto/css/css_value_pair.h"
 #include "mitto/css/css_wide_keyword_value.h"
 #include "mitto/css/style_property_shorthand.h"
@@ -176,6 +179,52 @@ std::optional<CssValueId> FontStretchKeyword(const CssValue& value) {
   return std::nullopt;
 }
 
+bool IsZero(const CssValue& value) {
+  const auto* const number = DynamicTo<CssNumericLiteralValue>(&value);
+  return number && number->DoubleValue() == 0;
+}
+
+bool IsZeroPercent(const CssValue& value) {
+  return IsZero(value) && To<CssNumericLiteralValue>(value).IsPercentage();
+}
+
+// mask-origin and mask-clip, as `mask` has them in one or two keywords.
+void AppendMaskBoxes(CssValueId origin,
+                     CssValueId clip,
+                     std::u16string& result) {
+  if (origin == CssValueId::kBorderBox && clip == CssValueId::kBorderBox) {
+    return;
+  }
+  // mask-origin has no `no-clip`, so that this alone is the clip.
+  if (origin != CssValueId::kBorderBox || clip != CssValueId::kNoClip) {
+    AppendWithSpace(base::ASCIIToUTF16(CssValueName(origin)), result);
+  }
+  if (origin != clip) {
+    AppendWithSpace(base::ASCIIToUTF16(CssValueName(clip)), result);
+  }
+}
+
+// Whether `mask` sets the longhand to `value` where it does not say it.
+bool IsImpliedByMask(CssPropertyId longhand, const CssValue& value) {
+  switch (longhand) {
+    case CssPropertyId::kMaskImage:
+      return IsKeyword(value, CssValueId::kNone);
+    case CssPropertyId::kMaskComposite:
+      return IsKeyword(value, CssValueId::kAdd);
+    case CssPropertyId::kMaskMode:
+      return IsKeyword(value, CssValueId::kMatchSource);
+    case CssPropertyId::kMaskRepeat: {
+      const auto* const repeat = DynamicTo<CssRepeatStyleValue>(&value);
+      return repeat && repeat->X() == CssValueId::kRepeat &&
+             repeat->Y() == CssValueId::kRepeat;
+    }
+    case CssPropertyId::kMaskSize:
+      return IsKeyword(value, CssValueId::kAuto);
+    default:
+      return false;
+  }
+}
+
 // Whether the shorthand can be written with a longhand at `initial` next to
 // others that are not. Blink names those that once set the longhands that their
 // value leaves out to `initial`.
@@ -291,6 +340,10 @@ class StylePropertySerializer {
   std::u16string Columns() const;
   std::u16string ContainIntrinsicSize(Longhands longhands) const;
   std::optional<std::u16string> Font(Longhands longhands) const;
+  // The shorthands that have a value for each layer, such as `background`.
+  std::u16string Layers(CssPropertyId shorthand, Longhands longhands) const;
+  std::u16string Marker() const;
+  std::u16string Offset() const;
   std::u16string FontSynthesis() const;
   std::u16string FontVariant() const;
   std::optional<std::u16string> PageBreak(Longhands longhands) const;
@@ -562,8 +615,15 @@ std::optional<std::u16string> StylePropertySerializer::Shorthand(
     case CssPropertyId::kRuleBreak:
     case CssPropertyId::kRuleVisibilityItems:
       return BothRules(longhands);
-    // Of the longhands of background, the color alone has values here.
     case CssPropertyId::kBackground:
+    case CssPropertyId::kBackgroundPosition:
+    case CssPropertyId::kMask:
+    case CssPropertyId::kMaskPosition:
+      return Layers(shorthand.id, longhands);
+    case CssPropertyId::kMarker:
+      return Marker();
+    case CssPropertyId::kOffset:
+      return Offset();
     case CssPropertyId::kBorderBlockEnd:
     case CssPropertyId::kBorderBlockStart:
     case CssPropertyId::kBorderInlineEnd:
@@ -657,6 +717,14 @@ std::optional<std::u16string> StylePropertySerializer::CommonText(
     common = std::move(text);
   }
   return common;
+}
+
+std::u16string StylePropertySerializer::Marker() const {
+  const CssValue& start = ValueOf(CssPropertyId::kMarkerStart);
+  return start == ValueOf(CssPropertyId::kMarkerMid) &&
+                 start == ValueOf(CssPropertyId::kMarkerEnd)
+             ? start.CssText()
+             : u"";
 }
 
 std::u16string StylePropertySerializer::BorderSide(Longhands longhands) const {
@@ -858,6 +926,140 @@ std::u16string StylePropertySerializer::FontSynthesis() const {
     AppendWithSpace(u"small-caps", result);
   }
   return result.empty() ? u"none" : result;
+}
+
+std::u16string StylePropertySerializer::Layers(CssPropertyId shorthand,
+                                               Longhands longhands) const {
+  const auto list_of = [](const CssValue& value) {
+    return value.type() == CssValue::Type::kValueList ? &To<CssValueList>(value)
+                                                      : nullptr;
+  };
+  std::vector<std::reference_wrapper<const CssValue>> values;
+  size_t layers = 1;
+  for (CssPropertyId longhand : longhands) {
+    const CssValue& value = values.emplace_back(ValueOf(longhand));
+    if (const CssValueList* const list = list_of(value)) {
+      layers = std::max(layers, list->size());
+    }
+  }
+
+  std::u16string result;
+  for (size_t layer = 0; layer < layers; ++layer) {
+    // The value that the longhand at `index` has for the layer, or null.
+    const auto value_at = [&](size_t index) -> const CssValue* {
+      const CssValue& value = values[index];
+      if (const CssValueList* const list = list_of(value)) {
+        return layer < list->size() ? &list->Item(layer) : nullptr;
+      }
+      // A color is of the last layer, and a value alone of the first.
+      const size_t own_layer =
+          longhands[index] == CssPropertyId::kBackgroundColor ? layers - 1 : 0;
+      return layer == own_layer ? &value : nullptr;
+    };
+    std::u16string text;
+    bool has_position = false;
+    CssValueId mask_origin = CssValueId::kBorderBox;
+    for (size_t i = 0; i < longhands.size(); ++i) {
+      const CssPropertyId longhand = longhands[i];
+      const CssValue* const value = value_at(i);
+      if (!value) {
+        continue;
+      }
+      if (shorthand == CssPropertyId::kMask) {
+        const auto* const keyword = DynamicTo<CssIdentifierValue>(value);
+        if (longhand == CssPropertyId::kMaskOrigin) {
+          // It goes with mask-clip.
+          if (keyword) {
+            mask_origin = keyword->value_id();
+          }
+          continue;
+        }
+        if (longhand == CssPropertyId::kMaskClip) {
+          AppendMaskBoxes(
+              mask_origin,
+              keyword ? keyword->value_id() : CssValueId::kBorderBox, text);
+          continue;
+        }
+        if (longhand == CssPropertyId::kWebkitMaskPositionX) {
+          continue;
+        }
+        if (longhand == CssPropertyId::kWebkitMaskPositionY) {
+          CHECK_EQ(longhands[i - 1], CssPropertyId::kWebkitMaskPositionX);
+          const CssValue* const x = value_at(i - 1);
+          if (x && (!IsZeroPercent(*x) || !IsZeroPercent(*value))) {
+            has_position = true;
+            AppendWithSpace(x->CssText() + u' ' + value->CssText(), text);
+          }
+          continue;
+        }
+        if (IsImpliedByMask(longhand, *value)) {
+          continue;
+        }
+      }
+      if (IsInitial(*value)) {
+        continue;
+      }
+      if (longhand == CssPropertyId::kBackgroundSize ||
+          longhand == CssPropertyId::kMaskSize) {
+        // A size has to have a position before it.
+        text += has_position ? u" / " : u" 0% 0% / ";
+        text += value->CssText();
+        continue;
+      }
+      AppendWithSpace(value->CssText(), text);
+      has_position |= longhand == CssPropertyId::kBackgroundPositionX ||
+                      longhand == CssPropertyId::kBackgroundPositionY;
+    }
+    if (text.empty() && shorthand == CssPropertyId::kMask) {
+      text = u"none";
+    }
+    if (!text.empty()) {
+      if (!result.empty()) {
+        result += u", ";
+      }
+      result += text;
+    }
+  }
+  return result;
+}
+
+std::u16string StylePropertySerializer::Offset() const {
+  const CssValue& position = ValueOf(CssPropertyId::kOffsetPosition);
+  const CssValue& path = ValueOf(CssPropertyId::kOffsetPath);
+  const CssValue& distance = ValueOf(CssPropertyId::kOffsetDistance);
+  const CssValue& rotate = ValueOf(CssPropertyId::kOffsetRotate);
+  const CssValue& anchor = ValueOf(CssPropertyId::kOffsetAnchor);
+
+  const bool uses_distance = !IsZero(distance);
+  const auto* const rotate_list = DynamicTo<CssValueList>(&rotate);
+  const bool is_rotate_zero =
+      rotate_list && rotate_list->size() == 1 && IsZero(rotate_list->Item(0));
+  const bool is_rotate_auto =
+      IsKeyword(rotate, CssValueId::kAuto) ||
+      (rotate_list && rotate_list->size() <= 2 &&
+       IsKeyword(rotate_list->Item(0), CssValueId::kAuto) &&
+       (rotate_list->size() == 1 || IsZero(rotate_list->Item(1))));
+  const bool uses_rotate = (uses_distance && is_rotate_zero) || !is_rotate_auto;
+  const bool uses_path =
+      uses_rotate || uses_distance || !IsKeyword(path, CssValueId::kNone);
+
+  std::u16string result;
+  if (!uses_path || !IsKeyword(position, CssValueId::kNormal)) {
+    result = position.CssText();
+  }
+  if (uses_path) {
+    AppendWithSpace(path.CssText(), result);
+  }
+  if (uses_distance) {
+    AppendWithSpace(distance.CssText(), result);
+  }
+  if (uses_rotate) {
+    AppendWithSpace(rotate.CssText(), result);
+  }
+  if (!IsKeyword(anchor, CssValueId::kAuto)) {
+    result += u" / " + anchor.CssText();
+  }
+  return result;
 }
 
 // https://drafts.csswg.org/css-break/#page-break-properties

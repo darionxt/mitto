@@ -53,6 +53,15 @@ scoped_refptr<const CssValue> FastPathParseValue(
     std::u16string_view string,
     const CssParserContext& context);
 
+// Whether MaybeParseValue() takes `string`, which is one keyword alone, if the
+// property does: a CSS-wide keyword, or any of a property whose value is a
+// color or that IsHandledByKeywordFastPath(). As the fast path does not ask
+// what holds a declaration, script can set such a property in an @font-face
+// rule.
+bool FastPathTakesKeyword(CssPropertyId property_id,
+                          std::u16string_view string,
+                          const bindings::RuntimeFeatureSet& features);
+
 // Whether IsValidKeywordPropertyAndValue() says all that the property takes.
 bool IsHandledByKeywordFastPath(CssPropertyId property_id);
 

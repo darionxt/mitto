@@ -17,6 +17,7 @@
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/css/css_color_parsing.h"
 #include "mitto/css/css_custom_ident_value.h"
+#include "mitto/css/css_image_parsing.h"
 #include "mitto/css/css_math_expression.h"
 #include "mitto/css/css_parser_idioms.h"
 #include "mitto/css/css_parser_mode.h"
@@ -24,6 +25,7 @@
 #include "mitto/css/css_serialization.h"
 #include "mitto/css/css_token.h"
 #include "mitto/css/css_tokenizer_input_stream.h"
+#include "mitto/css/css_transform_parsing.h"
 #include "mitto/css/css_unparsed_declaration_value.h"
 #include "mitto/css/css_value_list.h"
 #include "mitto/css/css_variable_parser.h"
@@ -247,23 +249,15 @@ scoped_refptr<const CssValue> ConsumeSingleType(
     case kString:
       return css_parsing_utils::ConsumeString(stream);
     case kImage:
-    case kTokenStream:
+      return css_parsing_utils::ConsumeImage(stream, context, local_context);
     case kTransformFunction:
+      return css_parsing_utils::ConsumeTransformValue(stream, context,
+                                                      local_context);
     case kTransformList:
+      return css_parsing_utils::ConsumeTransformList(stream, context,
+                                                     local_context);
+    case kTokenStream:
       NOTREACHED();
-  }
-}
-
-// Whether any value fits the type, see Parse().
-bool IsUnparsedType(CssSyntaxType type) {
-  switch (type) {
-    case CssSyntaxType::kImage:
-    case CssSyntaxType::kTokenStream:
-    case CssSyntaxType::kTransformFunction:
-    case CssSyntaxType::kTransformList:
-      return true;
-    default:
-      return false;
   }
 }
 
@@ -425,7 +419,7 @@ scoped_refptr<const CssValue> CssSyntaxDefinition::Parse(
     const CssParserContext& context,
     CssParserLocalContext& local_context) const {
   for (const CssSyntaxComponent& component : components_) {
-    if (IsUnparsedType(component.type)) {
+    if (component.type == CssSyntaxType::kTokenStream) {
       return CssVariableParser::ParseUniversalSyntaxValue(
           text, context, /*is_animation_tainted=*/false);
     }

@@ -88,7 +88,7 @@ class HTMLPlugInElement : public HTMLFrameOwnerElement {
   // The named setter, which runs for each assignment, as the bindings of an
   // interface that abuses named properties run it, and does the same as the
   // getter, as PluginWrapper() lays out, leaving the assignment to go on.
-  void AnonymousNamedSetter(const std::u16string& name,
+  bool AnonymousNamedSetter(const std::u16string& name,
                             v8::Local<v8::Value> value);
 
   // The object and embed elements in `root`, its shadow trees included, get

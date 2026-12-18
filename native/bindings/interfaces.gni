@@ -246,7 +246,6 @@ mitto_bindings_interfaces = [
     name = "CSSFontFaceRule"
     file = "css_font_face_rule"
     header = "css_at_rules"
-    missing = [ "style" ]
   },
   {
     name = "CSSGroupingRule"
@@ -260,7 +259,6 @@ mitto_bindings_interfaces = [
     name = "CSSKeyframeRule"
     file = "css_keyframe_rule"
     header = "css_keyframes_rule"
-    missing = [ "style" ]
   },
   {
     name = "CSSKeyframesRule"
@@ -280,7 +278,6 @@ mitto_bindings_interfaces = [
     name = "CSSMarginRule"
     file = "css_margin_rule"
     header = "css_page_rule"
-    missing = [ "style" ]
   },
   {
     name = "CSSMediaRule"
@@ -296,12 +293,10 @@ mitto_bindings_interfaces = [
     name = "CSSNestedDeclarations"
     file = "css_nested_declarations"
     header = "css_style_rule"
-    missing = [ "style" ]
   },
   {
     name = "CSSPageRule"
     file = "css_page_rule"
-    missing = [ "style" ]
   },
   {
     name = "CSSPropertyRule"
@@ -322,12 +317,14 @@ mitto_bindings_interfaces = [
     header = "css_grouping_rule"
   },
   {
+    name = "CSSStyleDeclaration"
+    file = "css_style_declaration"
+    made_by_known_gaps = true
+  },
+  {
     name = "CSSStyleRule"
     file = "css_style_rule"
-    missing = [
-      "style",
-      "styleMap",
-    ]
+    missing = [ "styleMap" ]
   },
   {
     name = "CSSStyleSheet"
@@ -1040,6 +1037,7 @@ mitto_bindings_interfaces = [
     name = "HTMLElement"
     file = "html_element"
     implemented = [
+      "style",
       "autocapitalize",
       "dir",
       "translate",
@@ -1838,6 +1836,7 @@ mitto_bindings_interfaces = [
     name = "MathMLElement"
     file = "mathml_element"
     implemented = [
+      "style",
       "tabIndex",
       "dataset",
       "nonce",
@@ -2562,6 +2561,7 @@ mitto_bindings_interfaces = [
     name = "SVGElement"
     file = "svg_element"
     implemented = [
+      "style",
       "tabIndex",
       "dataset",
       "className",
@@ -3694,6 +3694,7 @@ mitto_bindings_interfaces = [
       "outerHeight",
       "devicePixelRatio",
       "matchMedia",
+      "getComputedStyle",
       "frames",
       "length",
       "indexed getter",

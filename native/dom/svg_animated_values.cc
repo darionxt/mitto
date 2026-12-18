@@ -54,7 +54,6 @@
 
 #include "mitto/dom/svg_animated_values.h"
 
-#include <cmath>
 #include <limits>
 #include <string>
 #include <utility>
@@ -70,6 +69,7 @@
 #include "mitto/bindings/v8_svg_animated_number.h"
 #include "mitto/bindings/v8_svg_animated_string.h"
 #include "mitto/css/css_serialization.h"
+#include "mitto/css/svg_path.h"
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/svg_element.h"
 #include "mitto/dom/svg_geometry.h"
@@ -89,141 +89,17 @@ bool IsDigit(char16_t c) {
   return c >= '0' && c <= '9';
 }
 
-void SkipSpaces(std::u16string_view& value) {
-  while (!value.empty() && IsHTMLSpace(value.front())) {
-    value.remove_prefix(1);
-  }
-}
-
-// SkipOptionalSVGSpacesOrDelimiter() with a comma.
-void SkipSpacesOrComma(std::u16string_view& value) {
-  if (!value.empty() && !IsHTMLSpace(value.front()) && value.front() != ',') {
-    return;
-  }
-  SkipSpaces(value);
-  if (!value.empty() && value.front() == ',') {
-    value.remove_prefix(1);
-    SkipSpaces(value);
-  }
-}
-
-bool IsValidRange(float value) {
-  constexpr float kMax = std::numeric_limits<float>::max();
-  return value >= -kMax && value <= kMax;
-}
-
-enum WhitespaceMode {
-  kAllowLeadingWhitespace = 1,
-  kAllowTrailingWhitespace = 2,
-  kAllowLeadingAndTrailingWhitespace = 3,
-};
-
-// GenericParseNumber() for a float: a number from the start of `value`, which
-// it then starts after, in Blink's arithmetic of floats.
-bool ParseNumber(std::u16string_view& value,
-                 float& number,
-                 int mode = kAllowLeadingAndTrailingWhitespace) {
-  if (mode & kAllowLeadingWhitespace) {
-    SkipSpaces(value);
-  }
-  std::u16string_view rest = value;
-  int sign = 1;
-  if (!rest.empty() && rest.front() == '+') {
-    rest.remove_prefix(1);
-  } else if (!rest.empty() && rest.front() == '-') {
-    rest.remove_prefix(1);
-    sign = -1;
-  }
-  if (rest.empty() || (!IsDigit(rest.front()) && rest.front() != '.')) {
-    return false;
-  }
-  size_t digits_count = 0;
-  while (digits_count < rest.size() && IsDigit(rest[digits_count])) {
-    ++digits_count;
-  }
-  float integer = 0;
-  if (digits_count != 0) {
-    float multiplier = 1;
-    for (size_t index = digits_count; index > 0; --index) {
-      integer += multiplier * static_cast<float>(rest[index - 1] - '0');
-      multiplier *= 10;
-    }
-    if (!IsValidRange(integer)) {
-      return false;
-    }
-    rest.remove_prefix(digits_count);
-  }
-  float decimal = 0;
-  if (!rest.empty() && rest.front() == '.') {
-    rest.remove_prefix(1);
-    // A digit must follow the point.
-    if (rest.empty() || !IsDigit(rest.front())) {
-      return false;
-    }
-    float fraction = 1;
-    size_t decimal_count = 0;
-    while (decimal_count < rest.size() && IsDigit(rest[decimal_count])) {
-      fraction *= static_cast<float>(0.1);
-      decimal += (rest[decimal_count] - '0') * fraction;
-      ++decimal_count;
-    }
-    rest.remove_prefix(decimal_count);
-  }
-  number = integer + decimal;
-  number *= sign;
-  // An exponent, but not the start of a unit such as ex or em.
-  if (rest.size() > 1 && (rest[0] == 'e' || rest[0] == 'E') && rest[1] != 'x' &&
-      rest[1] != 'm') {
-    rest.remove_prefix(1);
-    bool exponent_is_negative = false;
-    if (rest.front() == '+') {
-      rest.remove_prefix(1);
-    } else if (rest.front() == '-') {
-      rest.remove_prefix(1);
-      exponent_is_negative = true;
-    }
-    if (rest.empty() || !IsDigit(rest.front())) {
-      return false;
-    }
-    float exponent = 0;
-    size_t exponent_count = 0;
-    while (exponent_count < rest.size() && IsDigit(rest[exponent_count])) {
-      exponent *= static_cast<float>(10);
-      exponent += rest[exponent_count] - '0';
-      ++exponent_count;
-    }
-    if (exponent_is_negative) {
-      exponent = -exponent;
-    }
-    if (exponent > std::numeric_limits<float>::max_exponent10) {
-      return false;
-    }
-    if (exponent) {
-      number *= static_cast<float>(std::pow(10.0, exponent));
-    }
-    rest.remove_prefix(exponent_count);
-  }
-  if (!IsValidRange(number)) {
-    return false;
-  }
-  value = rest;
-  if (mode & kAllowTrailingWhitespace) {
-    SkipSpacesOrComma(value);
-  }
-  return true;
-}
-
 // SVGNumberAcceptPercentage's parse: a hundredth of a percentage.
 std::optional<float> ParseNumberOrPercentage(std::u16string_view value) {
   float number = 0;
-  if (!ParseNumber(value, number, kAllowLeadingWhitespace)) {
+  if (!ParseSvgNumber(value, number, kAllowLeadingWhitespace)) {
     return std::nullopt;
   }
   if (!value.empty() && value.front() == '%') {
     value.remove_prefix(1);
     number /= 100;
   }
-  SkipSpaces(value);
+  SkipSvgSpaces(value);
   if (!value.empty()) {
     return std::nullopt;
   }
@@ -238,12 +114,12 @@ std::optional<std::pair<float, float>> ParseNumberOptionalNumber(
   }
   float x = 0;
   float y = 0;
-  if (!ParseNumber(value, x)) {
+  if (!ParseSvgNumber(value, x)) {
     return std::nullopt;
   }
   if (value.empty()) {
     y = x;
-  } else if (!ParseNumber(value, y)) {
+  } else if (!ParseSvgNumber(value, y)) {
     return std::nullopt;
   }
   if (!value.empty()) {
@@ -264,7 +140,7 @@ bool IsSpaceOrNewline(char16_t c) {
 // spaces, which takes a sign but nothing past the digits, and no number that
 // an int cannot hold.
 std::optional<int32_t> ParseInteger(std::u16string_view value) {
-  SkipSpaces(value);
+  SkipSvgSpaces(value);
   while (!value.empty() && IsHTMLSpace(value.back())) {
     value.remove_suffix(1);
   }
@@ -321,7 +197,7 @@ std::u16string FloatToString(float value) {
 
 std::optional<float> ParseSVGNumber(std::u16string_view value) {
   float number = 0;
-  if (!ParseNumber(value, number) || !value.empty()) {
+  if (!ParseSvgNumber(value, number) || !value.empty()) {
     return std::nullopt;
   }
   return number;
@@ -330,10 +206,10 @@ std::optional<float> ParseSVGNumber(std::u16string_view value) {
 std::optional<std::vector<float>> ParseSVGNumberList(
     std::u16string_view value) {
   std::vector<float> numbers;
-  SkipSpaces(value);
+  SkipSvgSpaces(value);
   while (!value.empty()) {
     float number = 0;
-    if (!ParseNumber(value, number)) {
+    if (!ParseSvgNumber(value, number)) {
       return std::nullopt;
     }
     numbers.push_back(number);
@@ -343,12 +219,13 @@ std::optional<std::vector<float>> ParseSVGNumberList(
 
 std::optional<std::array<float, 4>> ParseSVGRect(std::u16string_view value) {
   std::array<float, 4> numbers;
-  if (!ParseNumber(value, numbers[0]) || !ParseNumber(value, numbers[1]) ||
-      !ParseNumber(value, numbers[2]) ||
-      !ParseNumber(value, numbers[3], kAllowLeadingWhitespace)) {
+  if (!ParseSvgNumber(value, numbers[0]) ||
+      !ParseSvgNumber(value, numbers[1]) ||
+      !ParseSvgNumber(value, numbers[2]) ||
+      !ParseSvgNumber(value, numbers[3], kAllowLeadingWhitespace)) {
     return std::nullopt;
   }
-  SkipSpaces(value);
+  SkipSvgSpaces(value);
   if (!value.empty()) {
     return std::nullopt;
   }
@@ -358,21 +235,21 @@ std::optional<std::array<float, 4>> ParseSVGRect(std::u16string_view value) {
 std::optional<std::vector<std::array<float, 2>>> ParseSVGPoints(
     std::u16string_view value) {
   std::vector<std::array<float, 2>> points;
-  SkipSpaces(value);
+  SkipSvgSpaces(value);
   std::array<float, 2> pair = {0, 0};
   size_t count = 0;
   while (!value.empty()) {
-    if (!ParseNumber(value, pair[count % 2], /*mode=*/0)) {
+    if (!ParseSvgNumber(value, pair[count % 2], /*mode=*/0)) {
       return std::nullopt;
     }
     ++count;
     if (count % 2 == 0) {
       points.push_back(pair);
     }
-    SkipSpaces(value);
+    SkipSvgSpaces(value);
     if (!value.empty() && value.front() == ',') {
       value.remove_prefix(1);
-      SkipSpaces(value);
+      SkipSvgSpaces(value);
     }
   }
   return points;
@@ -383,7 +260,7 @@ std::optional<std::vector<std::array<float, 2>>> ParseSVGPoints(
 std::optional<std::pair<float, uint8_t>> ParseSVGAngle(
     std::u16string_view value) {
   float number = 0;
-  if (!ParseNumber(value, number, kAllowLeadingWhitespace)) {
+  if (!ParseSvgNumber(value, number, kAllowLeadingWhitespace)) {
     return std::nullopt;
   }
   constexpr uint8_t kUnspecified = 1;
@@ -413,7 +290,7 @@ std::optional<std::pair<float, uint8_t>> ParseSVGAngle(
     skip = 4;
   }
   value.remove_prefix(skip);
-  SkipSpaces(value);
+  SkipSvgSpaces(value);
   if (!unit || !value.empty()) {
     return std::nullopt;
   }
@@ -437,7 +314,7 @@ std::optional<std::vector<SVGTransformArguments>> ParseSVGTransforms(
   };
   std::vector<SVGTransformArguments> transforms;
   bool delimiter = false;
-  SkipSpaces(value);
+  SkipSvgSpaces(value);
   while (!value.empty()) {
     delimiter = false;
     SVGTransformArguments transform;
@@ -459,7 +336,7 @@ std::optional<std::vector<SVGTransformArguments>> ParseSVGTransforms(
     if (!transform.type) {
       return std::nullopt;
     }
-    SkipSpaces(value);
+    SkipSvgSpaces(value);
     if (value.empty() || value.front() != '(') {
       return std::nullopt;
     }
@@ -470,7 +347,7 @@ std::optional<std::vector<SVGTransformArguments>> ParseSVGTransforms(
     while (transform.count < all) {
       std::u16string_view rest = value;
       float number = 0;
-      if (!ParseNumber(rest, number, kAllowLeadingWhitespace)) {
+      if (!ParseSvgNumber(rest, number, kAllowLeadingWhitespace)) {
         break;
       }
       value = rest;
@@ -479,7 +356,7 @@ std::optional<std::vector<SVGTransformArguments>> ParseSVGTransforms(
       if (transform.count == all) {
         break;
       }
-      SkipSpaces(value);
+      SkipSvgSpaces(value);
       if (!value.empty() && value.front() == ',') {
         value.remove_prefix(1);
         trailing_delimiter = true;
@@ -489,18 +366,18 @@ std::optional<std::vector<SVGTransformArguments>> ParseSVGTransforms(
         trailing_delimiter) {
       return std::nullopt;
     }
-    SkipSpaces(value);
+    SkipSvgSpaces(value);
     if (value.empty() || value.front() != ')') {
       return std::nullopt;
     }
     value.remove_prefix(1);
     transforms.push_back(transform);
-    SkipSpaces(value);
+    SkipSvgSpaces(value);
     if (!value.empty() && value.front() == ',') {
       value.remove_prefix(1);
       delimiter = true;
     }
-    SkipSpaces(value);
+    SkipSvgSpaces(value);
   }
   if (delimiter) {
     return std::nullopt;

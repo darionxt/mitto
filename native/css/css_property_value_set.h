@@ -93,6 +93,10 @@ class CssPropertyValueSet : public base::RefCounted<CssPropertyValueSet> {
   std::u16string AsText(const bindings::RuntimeFeatureSet& features) const;
   // The shorthand whose value set the property, or kInvalid.
   CssPropertyId GetPropertyShorthand(CssPropertyId id) const;
+  // Whether the property's declaration is important, or that of each longhand
+  // of a shorthand.
+  bool PropertyIsImportant(const CssPropertyName& name,
+                           const bindings::RuntimeFeatureSet& features) const;
 
   scoped_refptr<MutableCssPropertyValueSet> MutableCopy() const;
 
@@ -142,6 +146,7 @@ class MutableCssPropertyValueSet final : public CssPropertyValueSet {
                       const bindings::RuntimeFeatureSet& features,
                       std::u16string* return_text = nullptr);
   bool RemovePropertiesInSet(base::span<const CssPropertyId> ids);
+  void Clear();
 
  private:
   ~MutableCssPropertyValueSet() override;

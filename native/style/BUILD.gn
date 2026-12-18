@@ -17,6 +17,8 @@ source_set("style") {
     "calculation_expression_node.h",
     "calculation_value.cc",
     "calculation_value.h",
+    "cascade_layer.cc",
+    "cascade_layer.h",
     "computed_style.cc",
     "computed_style.h",
     "computed_style_constants.h",
@@ -24,8 +26,12 @@ source_set("style") {
     "computed_style_getters.h",
     "css_length_conversion.cc",
     "css_length_conversion.h",
+    "css_pseudo_id.cc",
+    "css_pseudo_id.h",
     "css_to_length_conversion_data.cc",
     "css_to_length_conversion_data.h",
+    "default_style_sheets.cc",
+    "default_style_sheets.h",
     "font_size_style.cc",
     "font_size_style.h",
     "length.cc",
@@ -36,8 +42,12 @@ source_set("style") {
     "length_types.h",
     "list_style_type_data.cc",
     "list_style_type_data.h",
+    "match_result.cc",
+    "match_result.h",
     "quotes_data.cc",
     "quotes_data.h",
+    "rule_set.cc",
+    "rule_set.h",
     "shadow_list.cc",
     "shadow_list.h",
     "style_alignment_data.h",
@@ -57,13 +67,62 @@ source_set("style") {
     "writing_direction_mode.h",
     "writing_mode_utils.h",
   ]
+  deps = [ ":default_style_sheet_texts" ]
   public_deps = [
     "//base",
     "//mitto/css:parser",
     "//mitto/fonts",
     "//mitto/geometry",
+    "//third_party/abseil-cpp:absl",
     "//ui/gfx/geometry",
   ]
+}
+
+# The style sheets that Windows Chrome brings, as Blink has them.
+_core = "//third_party/blink/renderer/core"
+_default_style_sheets = [
+  "$_core/css/json-document.css",
+  "$_core/css/marker.css",
+  "$_core/css/mathml.css",
+  "$_core/css/scroll_button.css",
+  "$_core/css/scroll_marker.css",
+  "$_core/css/svg.css",
+  "$_core/css/transition.css",
+  "$_core/html/resources/capability_element.css",
+  "$_core/html/resources/html.css",
+  "$_core/html/resources/input_multiple_fields.css",
+  "$_core/html/resources/quirks.css",
+]
+
+action("embed_default_style_sheets") {
+  _icons = [
+    "$_core/html/resources/images/calendar_icon.svg",
+    "$_core/html/resources/images/calendar_icon_white.svg",
+    "$_core/html/resources/images/password_reveal_off.svg",
+    "$_core/html/resources/images/password_reveal_on.svg",
+    "$_core/html/resources/images/time_icon.svg",
+    "$_core/html/resources/images/time_icon_white.svg",
+  ]
+  script = "embed_style_sheets.py"
+  inputs = _default_style_sheets + _icons
+  outputs = [ "$target_gen_dir/default_style_sheet_texts.cc" ]
+  args = [
+           "--header=mitto/style/default_style_sheet_texts.h",
+           "--output",
+           rebase_path(outputs[0], root_build_dir),
+           "--icons",
+         ] + rebase_path(_icons, root_build_dir) + [ "--" ] +
+         rebase_path(_default_style_sheets, root_build_dir)
+}
+
+source_set("default_style_sheet_texts") {
+  sources = get_target_outputs(":embed_default_style_sheets")
+
+  # The sheets themselves, which compile to nothing, are here for
+  # tools/workspace/notices.py: it reads what a binary links for the notices of
+  # other holders, which some of them have. gn takes no such file as a source.
+  public = [ "default_style_sheet_texts.h" ] + _default_style_sheets
+  deps = [ ":embed_default_style_sheets" ]
 }
 
 # Runs Blink's own unit tests of computed style, as far as it needs no document,
@@ -73,10 +132,13 @@ executable("style_test") {
     "//mitto/test/css/css_test_helpers.cc",
     "//mitto/test/css/css_test_helpers.h",
     "//mitto/test/style/calculation_expression_node_test.cc",
+    "//mitto/test/style/cascade_layer_test.cc",
     "//mitto/test/style/computed_style_test.cc",
     "//mitto/test/style/css_length_conversion_test.cc",
     "//mitto/test/style/css_to_length_conversion_data_test.cc",
+    "//mitto/test/style/default_style_sheets_test.cc",
     "//mitto/test/style/length_test.cc",
+    "//mitto/test/style/rule_set_test.cc",
     "//mitto/test/style/style_color_test.cc",
     "//mitto/test/style/style_font_test.cc",
     "//mitto/test/style/style_variables_test.cc",
@@ -93,5 +155,6 @@ executable("style_test") {
     "//mitto/fonts:sample",
     "//mitto/geometry",
     "//ui/gfx/geometry",
+    "//url",
   ]
 }
