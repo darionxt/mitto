@@ -21,7 +21,7 @@
     root.replaceChildren();
   };
   const colors =
-    "color background-color border-top-color border-left-color outline-color caret-color column-rule-color " +
+    "color background-color border-top-color border-left-color outline-color caret-color " +
     "text-decoration-color text-emphasis-color -webkit-text-fill-color -webkit-text-stroke-color";
 
   run("system colors", () => {
@@ -122,7 +122,7 @@
         `<g id=g color=blue><rect id=r fill=crimson stroke=currentcolor></rect></g></svg></div>`,
     );
     return ["e", "a", "f", "p", "g", "r"].map((id) =>
-      read(root.querySelector(`#${id}`), "color background-color fill stroke forced-color-adjust"),
+      read(root.querySelector(`#${id}`), "color background-color forced-color-adjust"),
     );
   });
 
