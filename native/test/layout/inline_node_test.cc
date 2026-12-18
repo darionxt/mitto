@@ -77,6 +77,17 @@ std::u16string NeedCollecting(const InlineTreeForTest& tree) {
   return dirty;
 }
 
+// Restyles a box as Blink does one that begins or ends floating or being
+// positioned out of flow: Element::RecalcOwnStyle() takes it out of the box
+// tree, gives it the style and puts it back where it was.
+void Reinsert(LayoutObject& box, std::string_view declarations) {
+  LayoutObject* const parent = box.Parent();
+  LayoutObject* const next = box.NextSibling();
+  box.Remove();
+  InlineTreeForTest::AddStyle(box, declarations);
+  parent->AddChild(&box, next);
+}
+
 TEST(InlineNodeTest, CollectInlinesText) {
   InlineTreeForTest tree(u"<div>Hello <span>inline</span> world.</div>");
   EXPECT_FALSE(tree.Data().is_bidi_enabled);
@@ -318,10 +329,28 @@ TEST(InlineNodeTest, NeedsCollectInlinesOnLeavingTheFlow) {
     InlineTreeForTest tree(
         u"<div>a<span id=box style='display: inline-block'>x</span>b</div>");
     EXPECT_EQ(tree.Text(), u"a\uFFFCb");
-    InlineTreeForTest::AddStyle(tree.BoxOf(u"box"), style);
+    Reinsert(tree.BoxOf(u"box"), style);
     EXPECT_TRUE(tree.Block().NeedsCollectInlines());
+    EXPECT_TRUE(tree.Block().NeedsLayout());
     EXPECT_EQ(tree.Text(), u"ab");
   }
+}
+
+// A positioned block that comes back into the flow among lines puts the text
+// before and after it in anonymous blocks.
+TEST(InlineNodeTest, BlockReturningToTheFlowSplitsTheLines) {
+  InlineTreeForTest tree(
+      u"<div>a<div id=box style='position: absolute'>x</div>b</div>");
+  EXPECT_EQ(tree.Text(), u"ab");
+  Reinsert(tree.BoxOf(u"box"), "position: static");
+  EXPECT_FALSE(tree.Block().ChildrenInline());
+  tree.Update();
+  const auto* const before =
+      DynamicTo<LayoutBlockFlow>(tree.Block().FirstChild());
+  ASSERT_TRUE(before);
+  EXPECT_TRUE(before->IsAnonymousBlockFlow());
+  ASSERT_TRUE(before->GetInlineNodeData());
+  EXPECT_EQ(before->GetInlineNodeData()->text_content, u"a");
 }
 
 TEST(InlineNodeTest, SpaceRestoredByInsertingWord) {
