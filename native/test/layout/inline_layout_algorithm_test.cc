@@ -1,20 +1,30 @@
-// The tests of how text breaks into lines and what the lines are, with the
-// widths and heights of Windows' fonts measured rather than written down.
+// The tests of how text breaks into lines, what the lines are and how wide they
+// can be, with the widths and heights of Windows' fonts measured rather than
+// written down.
 
 #include "mitto/layout/inline/inline_layout_algorithm.h"
 
 #include <string>
+#include <string_view>
 #include <vector>
 
+#include "base/check_op.h"
+#include "base/notreached.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/string_util.h"
+#include "mitto/fonts/shape_result.h"
 #include "mitto/geometry/layout_unit.h"
+#include "mitto/layout/casting.h"
+#include "mitto/layout/inline/inline_item.h"
 #include "mitto/layout/inline/inline_node.h"
+#include "mitto/layout/inline/inline_node_data.h"
 #include "mitto/layout/inline/physical_line_box_fragment.h"
 #include "mitto/layout/layout_block_flow.h"
+#include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/layout_text.h"
+#include "mitto/layout/min_max_sizes.h"
 #include "mitto/layout/physical_box_fragment.h"
 #include "mitto/layout/physical_fragment_link.h"
 #include "mitto/style/computed_style.h"
@@ -73,6 +83,29 @@ LayoutUnit WidthOf(std::u16string_view markup) {
   const std::vector<Line> lines = LinesOf(tree.Block());
   CHECK_EQ(lines.size(), 1u);
   return lines[0].width;
+}
+
+// The width of a word of the block's text as the min-content width of lines
+// takes it, as Blink's ShapeResult::CachedWidth() gives it: from the places of
+// its characters in the text it is shaped with, each rounded up to a layout
+// unit. Laid out alone, the word can be a layout unit wider.
+LayoutUnit WordWidth(std::u16string_view markup, std::u16string_view word) {
+  const InlineTreeForTest tree(markup);
+  const InlineNodeData& data = tree.Data();
+  const size_t start = data.text_content.find(word);
+  CHECK_NE(start, std::u16string::npos);
+  const size_t end = start + word.size();
+  for (size_t i = 0; i < data.items.size(); ++i) {
+    const InlineItem& item = *data.items[i];
+    if (item.Type() == InlineItem::kText && item.StartOffset() <= start &&
+        end <= item.EndOffset()) {
+      const fonts::ShapeResult& shape_result = item.TextShapeResult()->data;
+      shape_result.EnsurePositionData();
+      return LayoutUnit::FromRawValue(shape_result.CachedWidth(
+          static_cast<uint32_t>(start), static_cast<uint32_t>(end)));
+    }
+  }
+  NOTREACHED();
 }
 
 // Lays the block out, after which no text or inline box in it may keep a mark
@@ -327,6 +360,101 @@ TEST(InlineLayoutAlgorithmTest, TextBesideFloatsKeepsNoMark) {
   ExpectLayoutLeavesNoMarks(
       InlineTreeForTest(u"<div> <div style='float: left'></div> </div>"),
       /*is_block_level=*/true);
+}
+
+// The min-content width of lines is that of their widest word, and the
+// max-content width that of all of their text on one line.
+TEST(InlineLayoutAlgorithmTest, ContentSizesOfWords) {
+  constexpr std::u16string_view kMarkup = u"<div>AB CDEFGH</div>";
+  const MinMaxSizes sizes = InlineTreeForTest(kMarkup).ContentSizes();
+  EXPECT_EQ(sizes.min_size, WordWidth(kMarkup, u"CDEFGH"));
+  EXPECT_EQ(sizes.max_size, WidthOf(kMarkup));
+}
+
+// A forced break ends a line for the max-content width too.
+TEST(InlineLayoutAlgorithmTest, ContentSizesWithForcedBreak) {
+  constexpr std::u16string_view kMarkup =
+      u"<div>AB CD<br>EFGHIJ KLMNOPQR</div>";
+  const MinMaxSizes sizes = InlineTreeForTest(kMarkup).ContentSizes();
+  EXPECT_EQ(sizes.min_size, WordWidth(kMarkup, u"KLMNOPQR"));
+  EXPECT_EQ(sizes.max_size, WidthOf(u"<div>EFGHIJ KLMNOPQR</div>"));
+}
+
+// An inline-block takes its width and its margins in both.
+TEST(InlineLayoutAlgorithmTest, ContentSizesWithInlineBlock) {
+  constexpr std::u16string_view kMarkup =
+      u"<div>AB <span style='display: inline-block; width: 300px; "
+      u"margin-left: 10px'></span> CD</div>";
+  const MinMaxSizes sizes = InlineTreeForTest(kMarkup).ContentSizes();
+  EXPECT_EQ(sizes.min_size, LayoutUnit(310));
+  EXPECT_EQ(sizes.max_size, WidthOf(kMarkup));
+}
+
+// A float counts with its own width, beside the line it is on in the
+// max-content width. One that clears the float before it starts another line
+// of floats, as Blink's FloatsMaxSize does.
+TEST(InlineLayoutAlgorithmTest, ContentSizesWithFloats) {
+  constexpr std::u16string_view kFloat =
+      u"<div>AB <div style='float: left; width: 100px'></div> CD</div>";
+  const MinMaxSizes sizes = InlineTreeForTest(kFloat).ContentSizes();
+  EXPECT_EQ(sizes.min_size, LayoutUnit(100));
+  EXPECT_EQ(sizes.max_size, WidthOf(kFloat) + LayoutUnit(100));
+
+  constexpr std::u16string_view kClearance =
+      u"<div>AB <div style='float: left; width: 40px'></div>"
+      u"<div style='float: right; clear: left; width: 50px'></div>"
+      u"<div style='float: left; width: 40px'></div> CD</div>";
+  const MinMaxSizes cleared = InlineTreeForTest(kClearance).ContentSizes();
+  EXPECT_EQ(cleared.min_size, LayoutUnit(50));
+  EXPECT_EQ(cleared.max_size, WidthOf(kClearance) + LayoutUnit(90));
+}
+
+// Tabs reach the next stop from where they start, which the max-content width
+// adds up as the line does.
+TEST(InlineLayoutAlgorithmTest, ContentSizesWithTabs) {
+  for (const std::u16string_view markup :
+       {u"<div style='white-space: pre'>AB\tC</div>",
+        u"<div style='white-space: pre'>AB\t\tC</div>"}) {
+    const MinMaxSizes sizes = InlineTreeForTest(markup).ContentSizes();
+    EXPECT_EQ(sizes.min_size, WidthOf(markup));
+    EXPECT_EQ(sizes.max_size, WidthOf(markup));
+  }
+}
+
+// The first line takes text-indent in both. A negative one leaves the first
+// line room for more words, as Blink breaks it without its fast path for
+// min-content, and here room for all of them where it is wide enough.
+TEST(InlineLayoutAlgorithmTest, ContentSizesWithTextIndent) {
+  const MinMaxSizes sizes =
+      InlineTreeForTest(u"<div style='text-indent: 100px'>AB CD</div>")
+          .ContentSizes();
+  EXPECT_EQ(sizes.min_size, WidthOf(u"<div>AB</div>") + LayoutUnit(100));
+  EXPECT_EQ(sizes.max_size, WidthOf(u"<div>AB CD</div>") + LayoutUnit(100));
+
+  constexpr std::u16string_view kNegative =
+      u"<div style='text-indent: -10px'>AB CDEF</div>";
+  const MinMaxSizes negative = InlineTreeForTest(kNegative).ContentSizes();
+  EXPECT_EQ(negative.min_size, WordWidth(kNegative, u"CDEF"));
+  EXPECT_EQ(negative.max_size, WidthOf(u"<div>AB CDEF</div>") - LayoutUnit(10));
+
+  const MinMaxSizes all_in_indent =
+      InlineTreeForTest(u"<div style='text-indent: -1000px'>AB CDEF</div>")
+          .ContentSizes();
+  EXPECT_EQ(all_in_indent.min_size, LayoutUnit());
+  EXPECT_EQ(all_in_indent.max_size, LayoutUnit());
+}
+
+// A float shrinks to fit its lines: as wide as their text on one line where
+// there is room, and as their widest word where there is none.
+TEST(InlineLayoutAlgorithmTest, FloatShrinksToItsLines) {
+  const InlineTreeForTest tree(
+      u"<div><div id=float style='float: left'>AB CDEFGHIJ</div></div>");
+  const auto& box = To<LayoutBox>(tree.BoxOf(u"float"));
+  LayOut(&tree.Block(), 800);
+  EXPECT_EQ(box.StitchedSize().width, WidthOf(u"<div>AB CDEFGHIJ</div>"));
+  LayOut(&tree.Block(), 20);
+  EXPECT_EQ(box.StitchedSize().width,
+            WordWidth(u"<div>AB CDEFGHIJ</div>", u"CDEFGHIJ"));
 }
 
 }  // namespace

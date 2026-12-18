@@ -17,6 +17,10 @@
 #include "mitto/dom/html_tree_builder.h"
 #include "mitto/dom/text.h"
 #include "mitto/layout/casting.h"
+#include "mitto/layout/constraint_space.h"
+#include "mitto/layout/constraint_space_builder.h"
+#include "mitto/layout/inline/inline_node.h"
+#include "mitto/layout/layout_input_node.h"
 #include "mitto/layout/layout_object_factory.h"
 #include "mitto/layout/layout_text.h"
 #include "mitto/style/computed_style.h"
@@ -175,6 +179,19 @@ void InlineTreeForTest::AddStyle(LayoutObject& box,
   ComputedStyleBuilder builder(box.Style());
   BoxTreeForTest::SetDeclarations(builder, declarations);
   box.SetStyle(builder.BuildStyle());
+}
+
+MinMaxSizes InlineTreeForTest::ContentSizes() const {
+  const InlineNode node(block_);
+  const ComputedStyle& style = node.Style();
+  const ConstraintSpace space =
+      ConstraintSpaceBuilder(style.GetWritingMode(),
+                             style.GetWritingDirection(), /*is_new_fc=*/false)
+          .ToConstraintSpace();
+  return node
+      .ComputeMinMaxSizes(style.GetWritingMode(), space,
+                          MinMaxSizesInput::Unconstrained())
+      .sizes;
 }
 
 const InlineNodeData& InlineTreeForTest::Data() const {
