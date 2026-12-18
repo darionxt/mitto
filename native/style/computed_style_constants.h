@@ -491,6 +491,54 @@ enum EMarginTrim : uint8_t {
 template <>
 inline constexpr bool kIsStyleFlags<EMarginTrim> = true;
 
+enum class ItemPosition : uint8_t {
+  kLegacy,
+  kAuto,
+  kNormal,
+  kStretch,
+  kBaseline,
+  kLastBaseline,
+  kAnchorCenter,
+  kCenter,
+  kStart,
+  kEnd,
+  kFlowStart,
+  kFlowEnd,
+  kSelfStart,
+  kSelfEnd,
+  kFlexStart,
+  kFlexEnd,
+  kLeft,
+  kRight
+};
+
+enum class OverflowAlignment : uint8_t { kDefault, kUnsafe, kSafe };
+
+enum class ItemPositionType : uint8_t { kNonLegacy, kLegacy };
+
+enum class ContentPosition : uint8_t {
+  kNormal,
+  kBaseline,
+  kLastBaseline,
+  kCenter,
+  kStart,
+  kEnd,
+  kFlowStart,
+  kFlowEnd,
+  kFlexStart,
+  kFlexEnd,
+  kLeft,
+  kRight
+};
+
+enum class ContentDistributionType : uint8_t {
+  kDefault,
+  kSpaceBetween,
+  kSpaceAround,
+  kSpaceEvenly,
+  kStretch
+};
+
 enum ScrollbarGutter : uint8_t {
   kScrollbarGutterAuto = 0,
   kScrollbarGutterStable = 1 << 0,
@@ -617,54 +665,7 @@ enum EPaintOrder : uint8_t {
   kPaintOrderMarkersStrokeFill,
 };
 
-// Alignment, by https://drafts.csswg.org/css-align-3/. In both positions, every
-// value from kCenter on may have an overflow alignment.
-enum class ItemPosition : uint8_t {
-  kLegacy,
-  kAuto,
-  kNormal,
-  kStretch,
-  kBaseline,
-  kLastBaseline,
-  kAnchorCenter,
-  kCenter,
-  kStart,
-  kEnd,
-  kFlowStart,
-  kFlowEnd,
-  kSelfStart,
-  kSelfEnd,
-  kFlexStart,
-  kFlexEnd,
-  kLeft,
-  kRight,
-};
-
-enum class ContentPosition : uint8_t {
-  kNormal,
-  kBaseline,
-  kLastBaseline,
-  kCenter,
-  kStart,
-  kEnd,
-  kFlowStart,
-  kFlowEnd,
-  kFlexStart,
-  kFlexEnd,
-  kLeft,
-  kRight,
-};
-
-enum class ContentDistributionType : uint8_t {
-  kDefault,
-  kSpaceBetween,
-  kSpaceAround,
-  kSpaceEvenly,
-  kStretch,
-};
-
-enum class OverflowAlignment : uint8_t { kDefault, kUnsafe, kSafe };
-
+// flex-wrap.
 enum class FlexWrapMode : uint8_t { kNowrap, kWrap, kWrapReverse };
 
 // What a fallback of position-try-fallbacks does to the style that it changes.

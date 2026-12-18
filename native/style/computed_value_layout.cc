@@ -581,7 +581,7 @@ scoped_refptr<const CssValue> ValueOf(const StyleFlexWrapData& data,
 scoped_refptr<const CssValue> ValueOf(const StyleSelfAlignmentData& data,
                                       const ComputedStyle& style) {
   const ItemPosition position = data.GetComputedPosition();
-  if (data.IsLegacy()) {
+  if (data.PositionType() == ItemPositionType::kLegacy) {
     return DistinctPair(KeywordValue(CssValueId::kLegacy),
                         ValueOf(position, style));
   }

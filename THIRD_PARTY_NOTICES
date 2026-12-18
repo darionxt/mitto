@@ -16868,6 +16868,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ================================================================================
 Files:
   native/dom/style_resolver.cc
+  native/layout/scrollbars.cc
+  native/layout/scrollbars.h
 
 Copyright (c) 2008, 2009, Google Inc. All rights reserved.
 
@@ -18562,15 +18564,26 @@ version of this file under any of the LGPL, the MPL or the GPL.
 
 ================================================================================
 Files:
+  native/layout/scrollbars.cc
+  native/layout/scrollbars.h
   native/style/style_resolver_state.cc
 Licence texts:
   //third_party/blink/renderer/core/LICENSE-LGPL-2.1
   //net/third_party/mozilla_security_manager/LICENSE
   //third_party/rust-toolchain/share/doc/rustc/licenses/GPL-2.0-only.txt
 
+Copyright (C) 2003, 2009, 2012 Apple Inc. All rights reserved.
+Portions are Copyright (C) 1998 Netscape Communications Corporation.
+Other contributors:
+    Robert O'Callahan <roc+@cs.cmu.edu>
+    David Baron <dbaron@dbaron.org>
+    Christian Biesinger <cbiesinger@web.de>
+    Randall Jesup <rjesup@wgate.com>
+    Roland Mainz <roland.mainz@informatik.med.uni-giessen.de>
+    Josh Soref <timeless@mac.com>
+    Boris Zbarsky <bzbarsky@mit.edu>
 Copyright (C) 2006, 2007, 2008, 2009, 2010, 2011, 2012 Apple Inc. All rights
     reserved.
-Portions are Copyright (C) 1998 Netscape Communications Corporation.
 Other contributors:
     Robert O'Callahan <roc+@cs.cmu.edu>
     David Baron <dbaron@dbaron.org>
@@ -22731,6 +22744,8 @@ Files of mitto:
   native/layout/layout_text.h
   native/layout/layout_view.cc
   native/layout/layout_view.h
+  native/layout/scrollbars.cc
+  native/layout/scrollbars.h
   native/page/favicon_loader.cc
   native/page/favicon_loader.h
   native/page/page_fetcher.cc

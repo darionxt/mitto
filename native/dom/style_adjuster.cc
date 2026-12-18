@@ -770,7 +770,8 @@ void AdjustComputedStyle(const Element& element,
   }
 
   // `legacy` alone takes the `legacy center` and its like of the parent.
-  if (state.parent_style().JustifyItems().IsLegacy() &&
+  if (state.parent_style().JustifyItems().PositionType() ==
+          ItemPositionType::kLegacy &&
       builder.JustifyItems().GetComputedPosition() == ItemPosition::kLegacy) {
     builder.SetJustifyItems(state.parent_style().JustifyItems());
   }

@@ -29,6 +29,8 @@
 #include "mitto/layout/logical_fragment.h"
 #include "mitto/layout/physical_box_fragment.h"
 #include "mitto/layout/replaced_layout_algorithm.h"
+#include "mitto/layout/scrollbars.h"
+#include "mitto/layout/simplified_layout_algorithm.h"
 #include "mitto/layout/space_utils.h"
 #include "mitto/layout/table/table_layout_algorithm.h"
 #include "mitto/layout/table/table_row_layout_algorithm.h"
@@ -178,11 +180,98 @@ const LayoutResult* BlockNode::Layout(
         CalculateInitialFragmentGeometry(constraint_space, *this, break_token);
   }
 
-  // Nothing makes use of `kNeedsSimplifiedLayout` yet.
   LayoutAlgorithmParams params(*this, *fragment_geometry, constraint_space);
   params.break_token = break_token;
-  layout_result = LayoutWithAlgorithm(params);
+
+  // Try to perform "simplified" layout.
+  if (cache_status == LayoutCacheStatus::kNeedsSimplifiedLayout) {
+    DCHECK(layout_result);
+#if DCHECK_IS_ON()
+    const LayoutResult* const previous_result = layout_result;
+#endif
+
+    // A child may have changed size while performing "simplified" layout (it
+    // may have gained or removed scrollbars, changing its size). In these
+    // cases "simplified" layout will return a null layout-result, indicating
+    // we need to perform a full layout.
+    layout_result = SimplifiedLayoutAlgorithm(params, *layout_result).Layout();
+
+#if DCHECK_IS_ON()
+    if (layout_result) {
+      layout_result->CheckSameForSimplifiedLayout(*previous_result);
+    }
+#endif
+  } else {
+    layout_result = nullptr;
+  }
+
+  // All these variables may change after layout due to scrollbars changing.
+  BoxStrut scrollbars_before = ComputeScrollbars(constraint_space, *this);
+  const LayoutUnit inline_size_before =
+      fragment_geometry->border_box_size.inline_size;
+  const bool intrinsic_logical_widths_dirty_before =
+      box_->IntrinsicLogicalWidthsDirty();
+
+  if (!layout_result) {
+    layout_result = LayoutWithAlgorithm(params);
+  }
   FinishLayout(constraint_space, break_token, layout_result);
+
+  // We may be intrinsicly sized (shrink-to-fit), if our intrinsic logical
+  // widths are now dirty, re-calculate our inline-size for comparison.
+  if (!intrinsic_logical_widths_dirty_before &&
+      box_->IntrinsicLogicalWidthsDirty()) {
+    fragment_geometry =
+        CalculateInitialFragmentGeometry(constraint_space, *this, break_token);
+  }
+
+  // If our scrollbars have changed, or our inline-size has changed, we need to
+  // perform another layout.
+  BoxStrut scrollbars_after = ComputeScrollbars(constraint_space, *this);
+  if ((scrollbars_before == scrollbars_after &&
+       inline_size_before == fragment_geometry->border_box_size.inline_size) ||
+      DisableLayoutSideEffectsScope::IsDisabled() ||
+      IsBreakInside(break_token)) {
+    return layout_result;
+  }
+
+  bool freeze_horizontal = false;
+  bool freeze_vertical = false;
+  // If we're in a measure pass, freeze both scrollbars right away, to avoid
+  // quadratic time complexity for deeply nested flexboxes.
+  if (constraint_space.CacheSlot() == LayoutResultCacheSlot::kMeasure) {
+    freeze_horizontal = true;
+    freeze_vertical = true;
+  }
+  do {
+    // Freeze any scrollbars that appeared, and relayout. Repeat until both
+    // have appeared, or until the scrollbar situation doesn't change,
+    // whichever comes first.
+    AddScrollbarFreeze(scrollbars_before, scrollbars_after,
+                       constraint_space.GetWritingDirection(),
+                       &freeze_horizontal, &freeze_vertical);
+    scrollbars_before = scrollbars_after;
+    const Scrollbars::FreezeScope freeze_scope(
+        box_->GetScrollbars(), freeze_horizontal, freeze_vertical);
+
+    // We need to clear any previous results when scrollbars change. For
+    // example - we may have stored a "measure" layout result which will be
+    // incorrect if we try and reuse it.
+    box_->SetShouldSkipLayoutCache(true);
+
+    // Scrollbar changes are hard to detect. Make sure everyone gets the
+    // message.
+    box_->SetNeedsLayout(kMarkOnlyThis);
+
+    fragment_geometry =
+        CalculateInitialFragmentGeometry(constraint_space, *this, break_token);
+    layout_result = LayoutWithAlgorithm(params);
+    FinishLayout(constraint_space, break_token, layout_result);
+
+    scrollbars_after = ComputeScrollbars(constraint_space, *this);
+    DCHECK(!freeze_horizontal || !freeze_vertical ||
+           scrollbars_after == scrollbars_before);
+  } while (scrollbars_after != scrollbars_before);
   return layout_result;
 }
 

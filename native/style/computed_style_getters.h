@@ -40,8 +40,10 @@
 
 #include "mitto/css/color.h"
 #include "mitto/css/computed_style_base.h"
+#include "mitto/fonts/font_baseline.h"
 #include "mitto/geometry/layout_unit.h"
 #include "mitto/style/font_size_style.h"
+#include "mitto/style/style_alignment_data.h"
 #include "mitto/style/style_box_types.h"
 #include "mitto/style/writing_direction_mode.h"
 #include "mitto/style/writing_mode_utils.h"
@@ -83,6 +85,13 @@ class ComputedStyleGetters : public ComputedStyleBase {
     return position == EPosition::kAbsolute || position == EPosition::kFixed;
   }
   bool IsFloating() const { return Floating() != EFloat::kNone; }
+  bool HasClear() const { return Clear() != EClear::kNone; }
+  // The sides that float and clear name, where inline-start and inline-end
+  // take the direction of the containing block.
+  using ComputedStyleBase::Clear;
+  using ComputedStyleBase::Floating;
+  EFloat Floating(TextDirection container) const;
+  EClear Clear(TextDirection container) const;
   // The index that stacking takes, 0 where z-index does not apply.
   int EffectiveZIndex() const { return AllowsZIndex() ? ZIndex() : 0; }
 
@@ -130,6 +139,14 @@ class ComputedStyleGetters : public ComputedStyleBase {
   PhysicalToLogical<const Length&> LogicalMargins() const {
     return LogicalMargins(GetWritingDirection());
   }
+  // Whether a margin is one that the user agent's style sheet gives for quirks
+  // mode, which collapses away at the edge of a cell or the body.
+  bool HasMarginBlockStartQuirk() const {
+    return MayHaveMargin() && LogicalMargins().BlockStart().Quirk();
+  }
+  bool HasMarginBlockEndQuirk() const {
+    return MayHaveMargin() && LogicalMargins().BlockEnd().Quirk();
+  }
   PhysicalToLogical<const Length&> LogicalPaddings() const {
     return {GetWritingDirection(), PaddingTop(), PaddingRight(),
             PaddingBottom(), PaddingLeft()};
@@ -145,16 +162,44 @@ class ComputedStyleGetters : public ComputedStyleBase {
   bool IsScrollContainer() const {
     return IsScrollable(OverflowX()) || IsScrollable(OverflowY());
   }
+  EOverflow OverflowInlineDirection() const {
+    return IsHorizontalWritingMode() ? OverflowX() : OverflowY();
+  }
+  EOverflow OverflowBlockDirection() const {
+    return IsHorizontalWritingMode() ? OverflowY() : OverflowX();
+  }
   bool IsOverflowValueScrollableInline() const {
-    return IsScrollable(IsHorizontalWritingMode() ? OverflowX() : OverflowY());
+    return IsScrollable(OverflowInlineDirection());
   }
   bool IsOverflowValueScrollableBlock() const {
-    return IsScrollable(IsHorizontalWritingMode() ? OverflowY() : OverflowX());
+    return IsScrollable(OverflowBlockDirection());
   }
   bool IsOverflowVisibleAlongBothAxes() const {
     return OverflowX() == EOverflow::kVisible &&
            OverflowY() == EOverflow::kVisible;
   }
+
+  // Scrollbars.
+  bool IsScrollbarGutterAuto() const {
+    return ScrollbarGutter() == kScrollbarGutterAuto;
+  }
+  bool IsScrollbarGutterBothEdges() const {
+    return ScrollbarGutter() & kScrollbarGutterBothEdges;
+  }
+  // Whether the scrollbar that scrolls up and down is on the left.
+  bool ShouldPlaceVerticalScrollbarOnLeft() const {
+    return Direction() == TextDirection::kRtl && IsHorizontalWritingMode();
+  }
+
+  // Alignment. The value of align-self or justify-self where the parent's
+  // align-items or justify-items stands in for auto, and `normal` for the
+  // values that each kind of layout gives a meaning of its own.
+  StyleSelfAlignmentData ResolvedAlignSelf(
+      const StyleSelfAlignmentData& normal,
+      const ComputedStyleGetters* parent_style = nullptr) const;
+  StyleSelfAlignmentData ResolvedJustifySelf(
+      const StyleSelfAlignmentData& normal,
+      const ComputedStyleGetters* parent_style = nullptr) const;
 
   // Whether -webkit-line-clamp clamps the lines in it, which takes the
   // `display` of the old flexible boxes.
@@ -240,6 +285,12 @@ class ComputedStyleGetters : public ComputedStyleBase {
   const StyleFontDescription& GetFontDescription() const {
     return GetFont()->GetFontDescription();
   }
+  bool IsTextIndentHanging() const {
+    return static_cast<unsigned>(GetTextIndentFlags()) &
+           static_cast<unsigned>(TextIndentFlags::kHanging);
+  }
+  // The baseline that the text of the box aligns its glyphs to.
+  FontBaseline GetFontBaseline() const;
   // The used value of line-height.
   LayoutUnit ComputedLineHeightAsFixed() const;
   // What the units of the font and of the line go by.

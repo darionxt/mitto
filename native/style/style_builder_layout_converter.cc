@@ -548,7 +548,7 @@ StyleSelfAlignmentData ConvertSelfOrDefaultAlignmentData(
     case CssValueId::kLegacy:
       return StyleSelfAlignmentData(
           ConvertKeyword<ItemPosition>(pair->Second()),
-          OverflowAlignment::kDefault, /*is_legacy=*/true);
+          OverflowAlignment::kDefault, ItemPositionType::kLegacy);
     case CssValueId::kFirst:
       return StyleSelfAlignmentData(ItemPosition::kBaseline,
                                     OverflowAlignment::kDefault);
