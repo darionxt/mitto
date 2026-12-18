@@ -25,7 +25,7 @@ namespace mitto {
 
 // The value of a property that is no shorthand and that no keyword fast path
 // handles, or null with the stream anywhere. It is null for a property that
-// properties.gni says is a Known Gap.
+// properties.gni names.
 scoped_refptr<const CssValue> ParseSingleValue(
     CssPropertyId property_id,
     CssTokenStream& stream,
@@ -33,16 +33,14 @@ scoped_refptr<const CssValue> ParseSingleValue(
     CssParserLocalContext& local_context);
 
 // Adds what a shorthand's value sets to `properties`, or returns false with
-// some of it added and the stream anywhere. It is false for a Known Gap too.
+// some of it added and the stream anywhere. It is false for one that
+// properties.gni names.
 bool ParseShorthand(CssPropertyId property_id,
                     bool important,
                     CssTokenStream& stream,
                     const CssParserContext& context,
                     CssParserLocalContext& local_context,
                     std::vector<CssPropertyValue>& properties);
-
-// Whether properties.gni says that the property is a Known Gap.
-bool IsPropertyUnparsed(CssPropertyId property_id);
 
 }  // namespace mitto
 

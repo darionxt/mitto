@@ -89,8 +89,8 @@ class StyleModel:
         value_keywords: the value keywords, in the order of css_value_keywords.json5, which is that of CSSValueID.
         at_rule_descriptors: the descriptors of at-rules, in the order of at_rule_names.json5.
         media_features: the names of media features, in the order of media_feature_names.json5.
-        unparsed_properties: the names of the properties that native/css/properties.gni says the Runtime does not
-            parse.
+        unparsed_properties: the names of the properties that native/css/properties.gni leaves out, as
+            their features are off.
     """
 
     properties: Any

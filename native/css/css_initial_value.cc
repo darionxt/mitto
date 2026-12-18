@@ -6,6 +6,8 @@
 
 #include "mitto/css/css_initial_value.h"
 
+#include <utility>
+
 #include "mitto/css/css_border_image_slice_value.h"
 #include "mitto/css/css_identifier_value.h"
 #include "mitto/css/css_primitive_value.h"
@@ -13,6 +15,7 @@
 #include "mitto/css/css_repeat_style_value.h"
 #include "mitto/css/css_token.h"
 #include "mitto/css/css_value_id.h"
+#include "mitto/css/css_value_list.h"
 #include "mitto/css/css_value_pair.h"
 #include "mitto/css/css_wide_keyword_value.h"
 
@@ -22,6 +25,11 @@ namespace {
 
 scoped_refptr<const CssValue> Keyword(CssValueId id) {
   return base::MakeRefCounted<CssIdentifierValue>(id);
+}
+
+scoped_refptr<const CssValue> CommaList(scoped_refptr<const CssValue> value) {
+  return base::MakeRefCounted<CssValueList>(
+      CssValueList::Separator::kComma, CssValueList::Values{std::move(value)});
 }
 
 scoped_refptr<const CssQuadValue> AllSides(double value, CssUnit unit) {
@@ -34,6 +42,59 @@ scoped_refptr<const CssQuadValue> AllSides(double value, CssUnit unit) {
 
 scoped_refptr<const CssValue> InitialCssValue(CssPropertyId longhand) {
   switch (longhand) {
+    case CssPropertyId::kAnimationComposition:
+      return CommaList(Keyword(CssValueId::kReplace));
+    case CssPropertyId::kAnimationDelay:
+    case CssPropertyId::kTransitionDelay:
+    case CssPropertyId::kTransitionDuration:
+      return CssNumericLiteralValue::Create(0, CssUnit::kSeconds);
+    case CssPropertyId::kAnimationDirection:
+    case CssPropertyId::kAnimationRangeEnd:
+    case CssPropertyId::kAnimationRangeStart:
+    case CssPropertyId::kPositionTryOrder:
+    case CssPropertyId::kTimelineTriggerActivationRangeEnd:
+    case CssPropertyId::kTimelineTriggerActivationRangeStart:
+    case CssPropertyId::kTransitionBehavior:
+      return Keyword(CssValueId::kNormal);
+    case CssPropertyId::kAnimationDuration:
+    case CssPropertyId::kAnimationTimeline:
+    case CssPropertyId::kGridAutoColumns:
+    case CssPropertyId::kGridAutoRows:
+    case CssPropertyId::kTimelineTriggerActiveRangeEnd:
+    case CssPropertyId::kTimelineTriggerActiveRangeStart:
+    case CssPropertyId::kTimelineTriggerSource:
+      return Keyword(CssValueId::kAuto);
+    case CssPropertyId::kAnimationFillMode:
+    case CssPropertyId::kAnimationName:
+    case CssPropertyId::kAnimationTrigger:
+    case CssPropertyId::kGridTemplateAreas:
+    case CssPropertyId::kTimelineTriggerName:
+      return Keyword(CssValueId::kNone);
+    case CssPropertyId::kAnimationIterationCount:
+      return CssNumericLiteralValue::Create(1, CssUnit::kNumber);
+    case CssPropertyId::kAnimationPlayState:
+      return Keyword(CssValueId::kRunning);
+    case CssPropertyId::kAnimationTimingFunction:
+    case CssPropertyId::kTransitionTimingFunction:
+      return Keyword(CssValueId::kEase);
+    case CssPropertyId::kFlexDirection:
+    case CssPropertyId::kGridAutoFlow:
+      return Keyword(CssValueId::kRow);
+    case CssPropertyId::kFlexWrap:
+      return Keyword(CssValueId::kNowrap);
+    case CssPropertyId::kScrollTimelineAxis:
+    case CssPropertyId::kViewTimelineAxis:
+      return CommaList(Keyword(CssValueId::kBlock));
+    case CssPropertyId::kScrollTimelineName:
+    case CssPropertyId::kViewTimelineName:
+      return CommaList(Keyword(CssValueId::kNone));
+    case CssPropertyId::kTransitionProperty:
+      return Keyword(CssValueId::kAll);
+    case CssPropertyId::kViewTimelineInset:
+      return CommaList(base::MakeRefCounted<CssValuePair>(
+          Keyword(CssValueId::kAuto), Keyword(CssValueId::kAuto),
+          CssValuePair::IdenticalValuesPolicy::kDropIdenticalValues));
+
     case CssPropertyId::kBorderBottomColor:
     case CssPropertyId::kBorderLeftColor:
     case CssPropertyId::kBorderRightColor:
