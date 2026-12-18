@@ -1,10 +1,38 @@
 // Copyright 2019 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
+//
+// Copyright (C) 1999 Lars Knoll (knoll@kde.org)
+//           (C) 1999 Antti Koivisto (koivisto@kde.org)
+//           (C) 2001 Peter Kelly (pmk@post.com)
+//           (C) 2001 Dirk Mueller (mueller@kde.org)
+//           (C) 2007 David Smith (catfish.man@gmail.com)
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2012, 2013 Apple Inc.
+// All rights reserved.
+//           (C) 2007 Eric Seidel (eric@webkit.org)
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+//
+// Upstream: third_party/blink/renderer/core/dom/element.cc
 
 #include "mitto/dom/element.h"
 
 #include <algorithm>
+#include <map>
+#include <memory>
 #include <utility>
 
 #include "base/memory/ref_counted.h"
@@ -20,6 +48,10 @@
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_element.h"
 #include "mitto/css/css_parser.h"
+#include "mitto/css/css_parser_context.h"
+#include "mitto/css/css_parser_mode.h"
+#include "mitto/css/css_property_value_set.h"
+#include "mitto/css/css_selector.h"
 #include "mitto/css/cssom_parser.h"
 #include "mitto/dom/attr.h"
 #include "mitto/dom/child_list_mutation_scope.h"
@@ -53,9 +85,12 @@
 #include "mitto/dom/selector_query.h"
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/slot_assignment.h"
+#include "mitto/dom/style_engine.h"
+#include "mitto/dom/style_version.h"
 #include "mitto/dom/text.h"
 #include "mitto/dom/trusted_types_util.h"
 #include "mitto/dom/window.h"
+#include "mitto/style/computed_style.h"
 #include "url/gurl.h"
 #include "v8/include/v8-context.h"
 
@@ -282,8 +317,17 @@ void Element::SetIsValue(const std::u16string& is_value) {
   is_value_ = is_value;
   if (custom_element_state_ == CustomElementState::kUncustomized &&
       IsHTMLElement()) {
-    custom_element_state_ = CustomElementState::kUndefined;
+    SetCustomElementState(CustomElementState::kUndefined);
   }
+}
+
+void Element::PseudoStateChanged(CssPseudoType type) {
+  IncrementStyleVersion();
+}
+
+void Element::SetCustomElementState(CustomElementState state) {
+  custom_element_state_ = state;
+  PseudoStateChanged(CssPseudoType::kDefined);
 }
 
 CustomElementDefinition* Element::GetCustomElementDefinition() const {
@@ -292,7 +336,7 @@ CustomElementDefinition* Element::GetCustomElementDefinition() const {
 
 void Element::SetCustomElementDefinition(CustomElementDefinition* definition) {
   custom_element_definition_ = definition;
-  custom_element_state_ = CustomElementState::kCustom;
+  SetCustomElementState(CustomElementState::kCustom);
 }
 
 CustomElementReactionQueue* Element::GetReactionQueue() const {
@@ -861,6 +905,9 @@ void Element::UpdateName(const std::u16string* old_value,
 
 void Element::FinishParsingChildren() {
   finished_parsing_children_ = true;
+  // :last-child and its kin wait for this, as in Blink's
+  // CheckForSiblingStyleChanges() for kFinishedParsingChildren.
+  IncrementStyleVersion();
   DidFinishParsingChildren();
   AfterFinishParsingChildren();
 }
@@ -2477,6 +2524,7 @@ void Element::StyleAttributeChanged(const QualifiedName& name,
 
 void Element::InlineStyleChanged(bool is_attribute_behind) {
   style_attribute_is_dirty_ = is_attribute_behind;
+  IncrementStyleVersion();
 }
 
 bool Element::IsStyleAttributeChangeAllowed(const std::u16string& value) {
@@ -2503,6 +2551,35 @@ bool Element::IsStyleAttributeChangeAllowed(const std::u16string& value) {
   }
   return csp->AllowInline(ContentSecurityPolicy::InlineType::kStyleAttribute,
                           this, value, std::u16string_view(), location);
+}
+
+const ComputedStyle* Element::GetComputedStyle() const {
+  const ComputedStyle* const style = GetComputedStyleOrEnsured();
+  return style && !style->IsEnsuredInDisplayNone() ? style : nullptr;
+}
+
+const ComputedStyle* Element::GetComputedStyleOrEnsured() const {
+  const StyleEngine* const engine = GetDocument().GetStyleEngine();
+  return engine && IsConnected() ? ComputedStyleOf(engine->Version()) : nullptr;
+}
+
+const ComputedStyle* Element::EnsureComputedStyle() {
+  Document& document = GetDocument();
+  document.UpdateStyleAndLayoutTreeForElement(*this);
+  return GetComputedStyleOrEnsured();
+}
+
+void Element::SetComputedStyle(scoped_refptr<const ComputedStyle> style,
+                               uint64_t version) {
+  computed_style_ = std::move(style);
+  computed_style_version_ = version;
+}
+
+std::map<std::u16string, double>& Element::EnsureRandomBaseValues() {
+  if (!random_base_values_) {
+    random_base_values_ = std::make_unique<std::map<std::u16string, double>>();
+  }
+  return *random_base_values_;
 }
 
 void Element::SetInlineStyleFromString(const std::u16string& value) {

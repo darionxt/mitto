@@ -11,6 +11,7 @@
 #include "mitto/bindings/pair_iterable.h"
 #include "mitto/bindings/v8_conversions.h"
 #include "mitto/bindings/v8_custom_state_set.h"
+#include "mitto/css/css_selector.h"
 #include "mitto/dom/element.h"
 
 namespace mitto {
@@ -72,6 +73,7 @@ void CustomStateSet::Add(const std::u16string& value,
                          bindings::ExceptionState& exception_state) {
   if (!Has(value)) {
     list_.push_back(value);
+    element_->PseudoStateChanged(CssPseudoType::kState);
   }
 }
 
@@ -86,6 +88,7 @@ bool CustomStateSet::DeleteForBinding(const std::u16string& value) {
   }
   const size_t index = static_cast<size_t>(found - list_.begin());
   list_.erase(found);
+  element_->PseudoStateChanged(CssPseudoType::kState);
   // The live iterators move back, and the ones that the collector took go, as
   // they do from Blink's weak set of them.
   iterators_.EraseIf([index](IterationSource* const iterator) {
@@ -101,6 +104,7 @@ bool CustomStateSet::DeleteForBinding(const std::u16string& value) {
 
 void CustomStateSet::ClearForBinding() {
   list_.clear();
+  element_->PseudoStateChanged(CssPseudoType::kState);
 }
 
 bindings::PairIterationSource* CustomStateSet::CreateIterationSource() {

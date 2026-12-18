@@ -1,0 +1,41 @@
+// Copyright (C) 2013 Google, Inc.
+// Copyright (C) 1999 Lars Knoll (knoll@kde.org)
+// Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc.
+// All rights reserved.
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+//
+// What changes in an element's style once every property has its value: display
+// by what is around the element and where it is positioned, and what Chrome
+// holds some elements to whatever the rules say.
+//
+// Upstream: third_party/blink/renderer/core/css/resolver/style_adjuster.h
+
+#ifndef MITTO_DOM_STYLE_ADJUSTER_H_
+#define MITTO_DOM_STYLE_ADJUSTER_H_
+
+namespace mitto {
+
+class Element;
+class StyleResolverState;
+
+// StyleAdjuster::AdjustComputedStyle(). `element` is the one whose style it is.
+// The parents' styles of the state must be current.
+void AdjustComputedStyle(const Element& element, StyleResolverState& state);
+
+}  // namespace mitto
+
+#endif  // MITTO_DOM_STYLE_ADJUSTER_H_
