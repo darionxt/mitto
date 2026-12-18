@@ -288,10 +288,8 @@ struct BreakOpportunityTestData {
 
 TEST(ShapingLineBreakerTest, BreakOpportunity) {
   const BreakOpportunityTestData kCases[] = {
-      {u"x y z", {2, 4, 5}, {2, 4, 5}},
-      {u"y\u00ADz", {2, 3}, {3}},
-      {u"\u00ADz", {1, 2}, {2}},
-      {u"y\u00AD", {2}, {2}},
+      {u"x y z", {2, 4, 5}, {2, 4, 5}}, {u"y\u00ADz", {2, 3}, {3}},
+      {u"\u00ADz", {1, 2}, {2}},        {u"y\u00AD", {2}, {2}},
       {u"\u00AD\u00ADz", {2, 3}, {3}},
   };
   for (const BreakOpportunityTestData& data : kCases) {
