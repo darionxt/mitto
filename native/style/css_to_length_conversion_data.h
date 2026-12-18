@@ -44,6 +44,7 @@
 #include "mitto/css/css_length_resolver.h"
 #include "mitto/style/computed_style_constants.h"
 #include "mitto/style/font_size_style.h"
+#include "ui/gfx/geometry/size.h"
 
 namespace mitto {
 
@@ -121,6 +122,8 @@ class CssToLengthConversionData final : public CssLengthResolver {
           dynamic_height(height) {}
 
     bool operator==(const ViewportSize& other) const = default;
+
+    void Subtract(const gfx::Size& scrollbars);
 
     // v*, lv*
     double large_width = 0;

@@ -199,6 +199,10 @@ class CssPropertyName {
 
   CssPropertyId id() const { return id_; }
   bool IsCustomProperty() const { return id_ == CssPropertyId::kVariable; }
+  // Empty but for a custom property.
+  const std::u16string& custom_property_name() const {
+    return custom_property_name_;
+  }
   std::u16string ToString() const;
 
  private:

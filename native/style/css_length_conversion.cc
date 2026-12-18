@@ -264,39 +264,6 @@ CalculationSizingKeywordNode::Keyword SizingKeywordOf(CssValueId keyword) {
   }
 }
 
-ColorChannelKeyword ColorChannelOf(CssValueId keyword) {
-  switch (keyword) {
-    case CssValueId::kA:
-      return ColorChannelKeyword::kA;
-    case CssValueId::kAlpha:
-      return ColorChannelKeyword::kAlpha;
-    case CssValueId::kB:
-      return ColorChannelKeyword::kB;
-    case CssValueId::kC:
-      return ColorChannelKeyword::kC;
-    case CssValueId::kG:
-      return ColorChannelKeyword::kG;
-    case CssValueId::kH:
-      return ColorChannelKeyword::kH;
-    case CssValueId::kL:
-      return ColorChannelKeyword::kL;
-    case CssValueId::kR:
-      return ColorChannelKeyword::kR;
-    case CssValueId::kS:
-      return ColorChannelKeyword::kS;
-    case CssValueId::kW:
-      return ColorChannelKeyword::kW;
-    case CssValueId::kX:
-      return ColorChannelKeyword::kX;
-    case CssValueId::kY:
-      return ColorChannelKeyword::kY;
-    case CssValueId::kZ:
-      return ColorChannelKeyword::kZ;
-    default:
-      NOTREACHED();
-  }
-}
-
 ExpressionNode NumberNode(double value) {
   return base::MakeRefCounted<CalculationNumberNode>(static_cast<float>(value));
 }
@@ -421,7 +388,7 @@ ExpressionNode ToExpression(const Node& node,
       CHECK(node.keyword_context != Node::KeywordContext::kClamp);
       if (node.keyword_context == Node::KeywordContext::kColorChannel) {
         return base::MakeRefCounted<CalculationColorChannelNode>(
-            ColorChannelOf(node.keyword));
+            ConvertColorChannelKeyword(node.keyword));
       }
       return base::MakeRefCounted<CalculationSizingKeywordNode>(
           SizingKeywordOf(node.keyword));
@@ -523,6 +490,13 @@ Length ConvertToLength(const CssPrimitiveValue& value,
   CHECK(math);
   return Length(
       ToCalculationValue(math->function(), resolver, percentage_base));
+}
+
+scoped_refptr<const CalculationValue> ConvertToCalculationValue(
+    const CssMathFunctionValue& value,
+    const CssLengthResolver& resolver) {
+  return ToCalculationValue(value.function(), resolver,
+                            PercentageBase::kNonNegative);
 }
 
 template <typename T>
