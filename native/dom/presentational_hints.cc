@@ -191,6 +191,7 @@
 // Upstream: third_party/blink/renderer/core/svg/svg_ellipse_element.cc
 // Upstream: third_party/blink/renderer/core/svg/svg_foreign_object_element.cc
 // Upstream: third_party/blink/renderer/core/svg/svg_image_element.cc
+// Upstream: third_party/blink/renderer/core/svg/svg_length.cc
 // Upstream: third_party/blink/renderer/core/svg/svg_mask_element.cc
 // Upstream: third_party/blink/renderer/core/svg/svg_rect_element.cc
 // Upstream: third_party/blink/renderer/core/svg/svg_svg_element.cc
@@ -339,8 +340,13 @@ class Hints {
   }
   // Whatever `value` parses as, or nothing.
   void AddText(CssPropertyId property, std::u16string_view value) {
+    AddText(property, value, Context());
+  }
+  void AddText(CssPropertyId property,
+               std::u16string_view value,
+               const CssParserContext& context) {
     ParseCssValue(Declarations(), property, value, /*important=*/false,
-                  Context());
+                  context);
   }
   void AddIdent(CssPropertyId property, std::u16string_view ident) {
     Add(property,
@@ -402,6 +408,16 @@ class Hints {
     }
     return *context_;
   }
+  // That of the document's own sheet, in the document's mode.
+  const CssParserContext& DocumentContext() {
+    if (!document_context_) {
+      Document& document = element_.GetDocument();
+      document_context_ = document.ElementSheetParserContext()->WithMode(
+          document.InQuirksMode() ? CssParserMode::kHtmlQuirksMode
+                                  : CssParserMode::kHtmlStandardMode);
+    }
+    return *document_context_;
+  }
 
   // Null for nothing.
   scoped_refptr<const CssPropertyValueSet> Take() {
@@ -420,6 +436,7 @@ class Hints {
   const Element& element_;
   const CssParserMode mode_;
   scoped_refptr<const CssParserContext> context_;
+  scoped_refptr<const CssParserContext> document_context_;
   scoped_refptr<MutableCssPropertyValueSet> declarations_;
 };
 
@@ -846,18 +863,20 @@ void AddInputHint(Hints& hints,
   if (AddSpace(hints, name, value)) {
     return;
   }
-  const std::u16string type =
-      static_cast<const HTMLInputElement&>(hints.element()).Type();
-  const bool is_image = type == u"image";
+  // Only these attributes need the type, which Type() finds among them all.
+  const auto type = [&hints] {
+    return static_cast<const HTMLInputElement&>(hints.element()).Type();
+  };
   if (name == u"align") {
-    if (is_image) {
+    if (type() == u"image") {
       AddAlignment(hints, value);
     }
   } else if (name == u"width" || name == u"height") {
-    if (is_image || type == u"hidden") {
+    const std::u16string input_type = type();
+    if (input_type == u"image" || input_type == u"hidden") {
       AddSizeWithAspectRatio(hints, name, value);
     }
-  } else if (name == u"border" && is_image) {
+  } else if (name == u"border" && type() == u"image") {
     AddBorder(hints, value);
   } else {
     AddHtmlElementHint(hints, name, value);
@@ -1424,8 +1443,14 @@ void AddSvgLength(Hints& hints,
     hints.Add(hint.property, hint.initial, hint.initial_unit);
     return;
   }
-  if (is_math_with_percentage || !length->IsNumeric()) {
+  if (is_math_with_percentage) {
     hints.AddText(hint.property, value);
+    return;
+  }
+  // SVGLength::SetValueAsString(): a variable's value comes in the document's
+  // mode, which takes no unitless length in standards mode, and not in SVG's.
+  if (!length->IsNumeric()) {
+    hints.AddText(hint.property, value, hints.DocumentContext());
     return;
   }
   // SVG takes a negative size, and CSS does not.
