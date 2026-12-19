@@ -73,7 +73,8 @@ class XmlReader {
   virtual bool SawError() const = 0;
   // Builds the tree from what has been read. Returns the script element whose
   // end tag it reached, which the parser processes before it calls this
-  // again, or null once it needs more input or is done.
+  // again, or null once it needs more input, waits for a style sheet or is
+  // done.
   virtual Element* Pump() = 0;
   // The end of the document's parse, once the parser has taken all of the
   // input: the block of the errors, or the text that waits.
@@ -115,11 +116,15 @@ class XmlDomBuilder {
     kYes = 1,
   };
 
+  // What reads the markup: Blink's XMLDocumentParserRs or XMLDocumentParser.
+  enum class Reader { kRustXml, kLibxml2 };
+
   // For the document that `references` holds, or, with `fragment`, for that
   // fragment of it, whose context is `context_element`, which may be null.
   // With `scripts_already_started`, as for a document of DOMParser, of no
   // window or a fragment, the script elements it makes never run.
-  XmlDomBuilder(HtmlTreeBuilderReferences& references,
+  XmlDomBuilder(Reader reader,
+                HtmlTreeBuilderReferences& references,
                 Node* fragment,
                 Element* context_element,
                 bool scripts_already_started);
@@ -161,6 +166,10 @@ class XmlDomBuilder {
   // The script element whose end tag it was, which runs before the parse
   // goes on, or null.
   Element* EndElement();
+  // Whether the document's parser waits, since the last end tag or processing
+  // instruction, which on the Rust reader has to be one of CSS, for a style
+  // sheet that loads, until when the reader builds nothing more.
+  bool IsWaitingForStyleSheets() const;
   void Characters(std::u16string_view text);
   void CData(const std::u16string& data);
   void Comment(const std::u16string& data);
@@ -189,9 +198,12 @@ class XmlDomBuilder {
   void CreateLeafTextNodeIfNeeded();
   bool UpdateLeafTextNode();
   void KeepReferences();
+  // XMLDocumentParser::CheckIfBlockingStyleSheetAdded().
+  void CheckIfBlockingStyleSheetAdded();
 
   const raw_ref<HtmlTreeBuilderReferences> references_;
   const raw_ptr<Node> fragment_;
+  const Reader reader_;
   const bool scripts_already_started_;
   XmlErrors errors_;
   raw_ptr<Node> current_node_;
