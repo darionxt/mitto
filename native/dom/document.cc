@@ -92,6 +92,7 @@
 #include "mitto/bindings/v8_window.h"
 #include "mitto/css/css_parser_context.h"
 #include "mitto/css/media_values.h"
+#include "mitto/css/property_registry.h"
 #include "mitto/dom/adopted_style_sheet_list.h"
 #include "mitto/dom/attached_traversals.h"
 #include "mitto/dom/attr.h"
@@ -2465,6 +2466,13 @@ scoped_refptr<const CssParserContext> Document::ElementSheetParserContext() {
         base::MakeRefCounted<CssParserContext>(std::move(options));
   }
   return element_sheet_parser_context_;
+}
+
+PropertyRegistry& Document::EnsurePropertyRegistry() {
+  if (!property_registry_) {
+    property_registry_ = std::make_unique<PropertyRegistry>();
+  }
+  return *property_registry_;
 }
 
 namespace {
