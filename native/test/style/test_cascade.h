@@ -48,10 +48,13 @@ const ComputedStyle& TestInitialStyle();
 // The style of an element with these declarations and no parent.
 scoped_refptr<const ComputedStyle> TestStyle(std::string_view declarations);
 
-// The text of a property's value, which is empty for none.
+// The text of a property's value, which is empty for none. The property is
+// one of `features`.
 std::string ComputedValueText(std::string_view property,
                               const ComputedStyle& style,
-                              CssValuePhase phase);
+                              CssValuePhase phase,
+                              const bindings::RuntimeFeatureSet& features =
+                                  bindings::RuntimeFeatureSet::Stable());
 
 struct AddOptions {
   CascadeOrigin origin = CascadeOrigin::kAuthor;
@@ -73,9 +76,11 @@ struct CascadeOptions {
   std::vector<std::pair<std::string_view, std::string_view>> attributes;
   // A style sheet with the @function rules.
   std::string_view functions;
-  // The features that are on, and then those that are off, besides the stable
-  // ones, separated by commas, as Chrome's --enable-blink-features and
-  // --disable-blink-features give them.
+  // The features of the cascade, from parsing its declarations and function
+  // rules to naming the properties of its values: the stable ones, with those
+  // that are on and then without those that are off, each a list separated by
+  // commas, as Chrome's --enable-blink-features and --disable-blink-features
+  // give them.
   std::string_view enabled_features;
   std::string_view disabled_features;
 };
@@ -84,7 +89,8 @@ class TestElement final : public StyleResolverState::ElementContext {
   STACK_ALLOCATED();
 
  public:
-  explicit TestElement(const CascadeOptions& options);
+  TestElement(const CascadeOptions& options,
+              const bindings::RuntimeFeatureSet& features);
   TestElement(const TestElement&) = delete;
   TestElement& operator=(const TestElement&) = delete;
   ~TestElement();

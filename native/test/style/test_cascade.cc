@@ -16,6 +16,7 @@
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/runtime_feature_set.h"
+#include "mitto/css/css_parser.h"
 #include "mitto/css/css_parser_mode.h"
 #include "mitto/css/css_property_id.h"
 #include "mitto/css/css_property_value_set.h"
@@ -69,18 +70,22 @@ scoped_refptr<const ComputedStyle> TestStyle(std::string_view declarations) {
 
 std::string ComputedValueText(std::string_view property,
                               const ComputedStyle& style,
-                              CssValuePhase phase) {
-  const CssPropertyId id = CssPropertyIdFromName(
-      base::ASCIIToUTF16(property), bindings::RuntimeFeatureSet::Stable());
+                              CssValuePhase phase,
+                              const bindings::RuntimeFeatureSet& features) {
+  const CssPropertyId id =
+      CssPropertyIdFromName(base::ASCIIToUTF16(property), features);
   CHECK(id != CssPropertyId::kInvalid) << property;
   const scoped_refptr<const CssValue> value = ComputedValue(id, style, phase);
   return value ? base::UTF16ToUTF8(value->CssText()) : std::string();
 }
 
-TestElement::TestElement(const CascadeOptions& options)
-    : functions_(ParseStyleSheet(base::UTF8ToUTF16(options.functions),
-                                 MakeTestParserContext())
-                     ->child_rules) {
+TestElement::TestElement(const CascadeOptions& options,
+                         const bindings::RuntimeFeatureSet& features)
+    : functions_(
+          ParseStyleSheet(
+              base::UTF8ToUTF16(options.functions),
+              MakeTestParserContext(CssParserMode::kHtmlStandardMode, features))
+              ->child_rules) {
   for (const auto& [name, value] : options.attributes) {
     attributes_.emplace(base::UTF8ToUTF16(name), base::UTF8ToUTF16(value));
   }
@@ -160,7 +165,7 @@ TestCascade::TestCascade(const CascadeOptions& options)
               .value()),
       parent_style_(options.parent_style),
       root_style_(options.root_style),
-      element_(options) {
+      element_(options, features_) {
   const ComputedStyle& parent_style =
       parent_style_ ? *parent_style_ : TestInitialStyle();
   state_.emplace(StyleResolverState::Options{
@@ -183,11 +188,12 @@ TestCascade::~TestCascade() = default;
 void TestCascade::Add(std::string_view declarations,
                       const AddOptions& options) {
   match_result_.AddMatchedProperties(
-      {.properties =
-           ParseTestDeclarations(base::UTF8ToUTF16(declarations),
-                                 options.origin == CascadeOrigin::kUserAgent
-                                     ? CssParserMode::kUaSheetMode
-                                     : CssParserMode::kHtmlStandardMode),
+      {.properties = ParseInlineStyleDeclaration(
+           base::UTF8ToUTF16(declarations),
+           *MakeTestParserContext(options.origin == CascadeOrigin::kUserAgent
+                                      ? CssParserMode::kUaSheetMode
+                                      : CssParserMode::kHtmlStandardMode,
+                                  features_)),
        .origin = options.origin,
        .layer_order = options.layer_order});
 }
@@ -217,7 +223,8 @@ std::string TestCascade::ComputedValue(std::string_view name) const {
         style->GetVariableData(base::ASCIIToUTF16(name));
     return data ? base::UTF16ToUTF8(data->Serialize()) : std::string(kNoValue);
   }
-  return ComputedValueText(name, *style, CssValuePhase::kResolvedValue);
+  return ComputedValueText(name, *style, CssValuePhase::kResolvedValue,
+                           features_);
 }
 
 }  // namespace mitto

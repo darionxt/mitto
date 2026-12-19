@@ -1482,6 +1482,15 @@ TEST(StyleCascadeTest,
   }
 }
 
+// A cascade parses its declarations with its own features.
+TEST(StyleCascadeTest, ParsesWithItsFeatures) {
+  TestCascade cascade({.disabled_features = "CSSHexAlphaColor"});
+  cascade.Add("color:#abc; background-color:#abcd");
+  cascade.Apply();
+  EXPECT_EQ(cascade.ComputedValue("color"), "rgb(170, 187, 204)");
+  EXPECT_EQ(cascade.ComputedValue("background-color"), "rgba(0, 0, 0, 0)");
+}
+
 TEST(StyleCascadeTest, InheritedLengthsKeepTheirZoomWithoutAChange) {
   TestCascade parent;
   parent.Add("zoom:200%; width:100px; line-height:20px");
