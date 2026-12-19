@@ -353,6 +353,19 @@ TEST(InlineNodeTest, BlockReturningToTheFlowSplitsTheLines) {
   EXPECT_EQ(before->GetInlineNodeData()->text_content, u"a");
 }
 
+// Blink's text of the lines keeps a byte for each character while all are of
+// Latin-1, and the character that stands for a box is not.
+TEST(InlineNodeTest, TextContentIs8Bit) {
+  EXPECT_TRUE(
+      InlineTreeForTest(u"<div>caf\u00E9</div>").Data().text_content_is_8bit);
+  EXPECT_FALSE(
+      InlineTreeForTest(u"<div>\u05D0</div>").Data().text_content_is_8bit);
+  EXPECT_FALSE(InlineTreeForTest(
+                   u"<div>a<span style='display: inline-block'></span></div>")
+                   .Data()
+                   .text_content_is_8bit);
+}
+
 TEST(InlineNodeTest, SpaceRestoredByInsertingWord) {
   InlineTreeForTest tree(u"<div>before <span id=x></span> after</div>");
   EXPECT_EQ(tree.Text(), u"before after");
