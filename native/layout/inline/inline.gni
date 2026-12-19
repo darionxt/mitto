@@ -14,6 +14,8 @@ mitto_layout_inline_sources = [
   "//mitto/layout/inline/inline_break_token.h",
   "//mitto/layout/inline/inline_child_layout_context.cc",
   "//mitto/layout/inline/inline_child_layout_context.h",
+  "//mitto/layout/inline/inline_cursor.cc",
+  "//mitto/layout/inline/inline_cursor.h",
   "//mitto/layout/inline/inline_item.cc",
   "//mitto/layout/inline/inline_item.h",
   "//mitto/layout/inline/inline_item_result.cc",

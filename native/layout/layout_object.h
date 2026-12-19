@@ -79,6 +79,7 @@ namespace mitto {
 
 class Document;
 class Element;
+class LayoutBlockFlow;
 class LayoutBox;
 class LayoutView;
 class LayoutObjectChildList;
@@ -264,6 +265,12 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
 
   // Null for an anonymous one.
   Node* GetNode() const { return is_anonymous_ ? nullptr : node_.Get(); }
+  // Returns the DOM node, or nullptr if it's anonymous or a pseudo element.
+  // The Runtime has no pseudo elements yet.
+  Node* NonPseudoNode() const { return GetNode(); }
+  // True if style makes it rather than a node: it is anonymous, or of a
+  // pseudo element.
+  bool IsStyleGenerated() const;
   // The node as an element: null for an anonymous one, a text and the view.
   Element* GetElement() const;
   Document& GetDocument() const;
@@ -316,6 +323,12 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   LayoutObject* Container() const;
   // The box that Container() is or is in.
   LayoutBox* ContainingBlock() const;
+  // The block whose fragment items hold this object's: the block of the
+  // inline formatting context that it is in.
+  LayoutBlockFlow* FragmentItemsContainer() const;
+  // Whether its first fragment item can be read: the block that holds its
+  // lines does not need layout.
+  bool IsFirstInlineFragmentSafe() const;
   // The same for a box of the position `absolute` or `fixed` in this one.
   LayoutBox* ContainingBlockForAbsolutePosition() const;
   LayoutBox* ContainingBlockForFixedPosition() const;

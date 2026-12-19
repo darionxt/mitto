@@ -4,15 +4,18 @@
 
 #include "mitto/layout/inline/fragment_item.h"
 
+#include <ostream>
 #include <utility>
 
 #include "base/check.h"
 #include "base/notreached.h"
+#include "base/strings/utf_string_conversions.h"
 #include "mitto/layout/casting.h"
 #include "mitto/layout/geometry/logical_size.h"
 #include "mitto/layout/inline/fragment_items.h"
 #include "mitto/layout/inline/inline_break_token.h"
 #include "mitto/layout/inline/logical_line_item.h"
+#include "mitto/layout/layout_block_flow.h"
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/layout_result.h"
 #include "mitto/layout/physical_box_fragment.h"
@@ -263,6 +266,128 @@ std::u16string_view FragmentItem::Text(const FragmentItems& items) const {
   NOTREACHED();
 }
 
+bool FragmentItem::IsStyleGeneratedText() const {
+  if (Type() == kText) {
+    return GetLayoutObject()->IsStyleGenerated();
+  }
+  return false;
+}
+
+bool FragmentItem::IsGeneratedText() const {
+  return IsLayoutGeneratedText() || IsStyleGeneratedText();
+}
+
+bool FragmentItem::IsListMarker() const {
+  return false;
+}
+
+LayoutObject& FragmentItem::BlockInInline() const {
+  DCHECK(IsBlockInInline());
+  auto* const block = To<LayoutBlockFlow>(GetLayoutObject())->FirstChild();
+  DCHECK(block) << this;
+  return *block;
+}
+
+LayoutUnit FragmentItem::CaretInlinePositionForOffset(std::u16string_view text,
+                                                      unsigned offset) const {
+  DCHECK_GE(offset, StartOffset());
+  DCHECK_LE(offset, EndOffset());
+  DCHECK_EQ(text.length(), TextLength());
+
+  offset -= StartOffset();
+  if (const fonts::ShapeResult* shape_result = TextShapeResult()) {
+    return LayoutUnit::FromFloatRound(shape_result->CaretPositionForOffset(
+        offset, text, fonts::AdjustMidCluster::kToEnd));
+  }
+
+  // This fragment is a flow control because otherwise ShapeResult exists.
+  DCHECK(IsFlowControl());
+  DCHECK_EQ(1u, text.length());
+  if (!offset) {
+    return LayoutUnit();
+  }
+  if (IsRtl(Style().Direction())) [[unlikely]] {
+    return LayoutUnit();
+  }
+  return IsHorizontal() ? Size().width : Size().height;
+}
+
+std::pair<LayoutUnit, LayoutUnit> FragmentItem::LineLeftAndRightForOffsets(
+    std::u16string_view text,
+    unsigned start_offset,
+    unsigned end_offset) const {
+  DCHECK_LE(start_offset, EndOffset());
+  DCHECK_GE(start_offset, StartOffset());
+  DCHECK_GE(end_offset, StartOffset());
+  DCHECK_LE(end_offset, EndOffset());
+  DCHECK_EQ(text.length(), TextLength());
+
+  start_offset -= StartOffset();
+  end_offset -= StartOffset();
+
+  LayoutUnit start_position;
+  LayoutUnit end_position;
+  if (const fonts::ShapeResult* shape_result = TextShapeResult()) {
+    const float unrounded_start_position = shape_result->CaretPositionForOffset(
+        start_offset, text, fonts::AdjustMidCluster::kToStart);
+    const float unrounded_end_position = shape_result->CaretPositionForOffset(
+        end_offset, text, fonts::AdjustMidCluster::kToEnd);
+    const auto rounded_positions = LayoutUnit::FromFloatEncompassRound(
+        unrounded_start_position, unrounded_end_position);
+    start_position = rounded_positions.first;
+    end_position = rounded_positions.second;
+  } else {
+    // This fragment is a flow control because otherwise ShapeResult exists.
+    DCHECK(IsFlowControl());
+    DCHECK_EQ(1u, text.length());
+    if (!start_offset) {
+      start_position = LayoutUnit();
+    } else if (IsRtl(Style().Direction())) [[unlikely]] {
+      start_position = LayoutUnit();
+    } else {
+      start_position = IsHorizontal() ? Size().width : Size().height;
+    }
+
+    if (!end_offset) {
+      end_position = LayoutUnit();
+    } else if (IsRtl(Style().Direction())) [[unlikely]] {
+      end_position = LayoutUnit();
+    } else {
+      end_position = IsHorizontal() ? Size().width : Size().height;
+    }
+  }
+
+  // Swap positions if RTL.
+  if (start_position > end_position) [[unlikely]] {
+    return std::make_pair(end_position, start_position);
+  }
+  return std::make_pair(start_position, end_position);
+}
+
+PhysicalRect FragmentItem::LocalRect(std::u16string_view text,
+                                     unsigned start_offset,
+                                     unsigned end_offset) const {
+  const LayoutUnit width = Size().width;
+  const LayoutUnit height = Size().height;
+  if (start_offset == StartOffset() && end_offset == EndOffset()) {
+    return {LayoutUnit(), LayoutUnit(), width, height};
+  }
+  const auto [start_position, end_position] =
+      LineLeftAndRightForOffsets(text, start_offset, end_offset);
+  const LayoutUnit inline_size = end_position - start_position;
+  switch (GetWritingMode()) {
+    case WritingMode::kHorizontalTb:
+      return {start_position, LayoutUnit(), inline_size, height};
+    case WritingMode::kVerticalRl:
+    case WritingMode::kVerticalLr:
+    case WritingMode::kSidewaysRl:
+      return {LayoutUnit(), start_position, width, inline_size};
+    case WritingMode::kSidewaysLr:
+      return {LayoutUnit(), height - end_position, width, inline_size};
+  }
+  NOTREACHED();
+}
+
 TextDirection FragmentItem::BaseDirection() const {
   DCHECK_EQ(Type(), kLine);
   return static_cast<TextDirection>(text_direction_);
@@ -276,6 +401,56 @@ TextDirection FragmentItem::ResolvedDirection() const {
 void FragmentItem::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(fragment_);
   visitor->Trace(layout_object_);
+}
+
+std::ostream& operator<<(std::ostream& ostream, const FragmentItem& item) {
+  ostream << "{";
+  switch (item.Type()) {
+    case FragmentItem::kInvalid:
+      NOTREACHED() << "Invalid FragmentItem";
+    case FragmentItem::kText:
+      ostream << "Text " << item.StartOffset() << "-" << item.EndOffset() << " "
+              << (IsLtr(item.ResolvedDirection()) ? "LTR" : "RTL");
+      break;
+    case FragmentItem::kGeneratedText:
+      ostream << "GeneratedText \"" << base::UTF16ToUTF8(item.GeneratedText())
+              << "\"";
+      break;
+    case FragmentItem::kLine:
+      ostream << "Line #descendants=" << item.DescendantsCount() << " "
+              << (IsLtr(item.BaseDirection()) ? "LTR" : "RTL");
+      break;
+    case FragmentItem::kBox:
+      ostream << "Box #descendants=" << item.DescendantsCount();
+      if (item.IsAtomicInline()) {
+        ostream << " AtomicInline"
+                << (IsLtr(item.ResolvedDirection()) ? "LTR" : "RTL");
+      }
+      break;
+  }
+  ostream << " ";
+  switch (item.GetStyleVariant()) {
+    case StyleVariant::kStandard:
+      ostream << "Standard";
+      break;
+    case StyleVariant::kFirstLine:
+      ostream << "FirstLine";
+      break;
+    case StyleVariant::kStandardEllipsis:
+      ostream << "StandardEllipsis";
+      break;
+    case StyleVariant::kFirstLineEllipsis:
+      ostream << "FirstLineEllipsis";
+      break;
+  }
+  return ostream << "}";
+}
+
+std::ostream& operator<<(std::ostream& ostream, const FragmentItem* item) {
+  if (!item) {
+    return ostream << "<null>";
+  }
+  return ostream << *item;
 }
 
 }  // namespace mitto
