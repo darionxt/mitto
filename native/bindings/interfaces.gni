@@ -329,12 +329,6 @@ mitto_bindings_interfaces = [
   {
     name = "CSSStyleSheet"
     file = "css_style_sheet"
-    made_by_known_gaps = true
-    missing = [
-      "constructor",
-      "replace",
-      "replaceSync",
-    ]
   },
   {
     name = "CSSSupportsRule"
@@ -593,6 +587,7 @@ mitto_bindings_interfaces = [
       "forms",
       "scripts",
       "styleSheets",
+      "adoptedStyleSheets",
       "anchors",
       "applets",
       "all",
@@ -3396,6 +3391,7 @@ mitto_bindings_interfaces = [
       "get fullscreenElement",
       "getSelection",
       "styleSheets",
+      "adoptedStyleSheets",
       "customElementRegistry",
       "setHTMLUnsafe",
       "setHTML",

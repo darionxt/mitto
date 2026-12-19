@@ -3,6 +3,7 @@
 
 #include "mitto/css/style_sheet_rules.h"
 
+#include <memory>
 #include <string>
 #include <string_view>
 
@@ -1104,6 +1105,50 @@ TEST(StyleSheetRulesTest, StartsWithRule) {
   // Blink's ConsumeCharsetRule() takes every one for an error.
   EXPECT_FALSE(starts_with_rule(u"@charset \"utf-8\"; a { }"));
   EXPECT_FALSE(starts_with_rule(u"a, { } a { }"));
+}
+
+// CSSStyleSheet::SetText() with CSSImportRules::kIgnoreWithWarning.
+TEST(StyleSheetRulesTest, RefusedImports) {
+  struct TestCase {
+    const char16_t* sheet;
+    const char16_t* rules;
+    bool had_refused_import;
+  };
+  static constexpr TestCase kRefusedImportCases[] = {
+      {u"a { }", u"a { }", false},
+      {u"@import 'a.css'; b { }", u"b { }", true},
+      {u"@import 'a.css'; @import 'b.css';", u"", true},
+      {u"@layer a; @import 'a.css'; @layer b; c { }",
+       u"@layer a; @layer b; c { }", true},
+      {u"@import 'a.css'; @namespace a url(b); a|c { }",
+       u"@namespace a url(\"b\"); a|c { }", true},
+      // Where no @import may stand, it is an error, which drops it anyway.
+      {u"a { } @import 'a.css';", u"a { }", false},
+  };
+  for (const TestCase& test : kRefusedImportCases) {
+    SCOPED_TRACE(std::u16string_view(test.sheet));
+    const std::unique_ptr<StyleSheetRules> rules =
+        ParseConstructedStyleSheet(test.sheet, MakeTestParserContext());
+    EXPECT_EQ(std::u16string_view(test.rules), StyleSheetText(*rules));
+    EXPECT_EQ(test.had_refused_import, rules->had_refused_import);
+    EXPECT_TRUE(rules->import_rules.empty());
+  }
+}
+
+// StyleSheetContents::ClearRules(), which leaves the namespaces.
+TEST(StyleSheetRulesTest, NamespacesOfReplacedRules) {
+  std::unique_ptr<StyleSheetRules> rules = ParseConstructedStyleSheet(
+      u"@namespace p url(a); @namespace url(b); p|a { }",
+      MakeTestParserContext());
+  const auto replace = [&rules](std::u16string_view text) {
+    rules = ParseConstructedStyleSheet(text, MakeTestParserContext(),
+                                       std::move(rules->namespaces));
+    return StyleSheetText(*rules);
+  };
+  EXPECT_EQ(u"p|a { } *|c { }", replace(u"p|a { } q|b { } *|c { }"));
+  EXPECT_EQ(u"@namespace q url(\"c\"); q|b { }",
+            replace(u"@namespace q url(c); q|b { }"));
+  EXPECT_EQ(u"p|a { } q|b { }", replace(u"p|a { } q|b { }"));
 }
 
 // The parser recurses once for each rule in a rule. Chrome 157 for macOS loads

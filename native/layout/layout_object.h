@@ -227,6 +227,12 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   // Whether it is inline-level: text, an inline box or an atomic inline.
   bool IsInline() const { return is_inline_; }
   bool IsAtomicInline() const { return IsInline() && IsBox(); }
+  bool IsInlineRuby() const {
+    return IsLayoutInline() && Style().Display() == EDisplay::kRuby;
+  }
+  bool IsInlineRubyText() const {
+    return IsLayoutInline() && Style().Display() == EDisplay::kRubyText;
+  }
   // The anonymous block that holds the block-level children of an inline box.
   bool IsBlockInInline() const {
     return IsAnonymous() && !IsInline() && !IsFloatingOrOutOfFlowPositioned() &&
