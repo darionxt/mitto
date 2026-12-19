@@ -187,6 +187,10 @@ class LayoutBox : public LayoutBoxModelObject {
     return layout_results_[index];
   }
 
+  // Whether the fragments may hold the items of lines, and whether they do.
+  bool MayHaveFragmentItems() const;
+  bool HasFragmentItems() const;
+
   // Keeps a result that only measured the box, and leaves the others.
   void AddMeasureLayoutResult(const LayoutResult* result);
   // Keeps the result of a box that is in one fragment. One of a measuring
@@ -270,9 +274,8 @@ class LayoutBox : public LayoutBoxModelObject {
   size_t FragmentIndex(const BlockBreakToken* break_token) const;
   PhysicalSize ComputeSize() const;
 
-  // Whether the fragments hold the items of lines, and tells their objects
-  // which items are theirs once the last fragment is there.
-  bool HasFragmentItems() const;
+  // Tells the objects of the lines' items which items are theirs once the last
+  // fragment is there.
   void FinalizeLayoutResults();
 
   PhysicalOffset location_;

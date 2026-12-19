@@ -28,6 +28,12 @@ FragmentItems::FragmentItems(FragmentItemsBuilder* builder)
 FragmentItems::~FragmentItems() = default;
 
 // static
+bool FragmentItems::IsSubSpan(const Span& span) const {
+  const Span items = Items();
+  return span.empty() || (span.data() >= items.data() && !items.empty() &&
+                          &span.back() <= &items.back());
+}
+
 void FragmentItems::FinalizeAfterLayout(const LayoutBox& container) {
   // The last item of each object so far. Nothing allocates on the heap while
   // the map lives, and the items do not move.

@@ -28,6 +28,7 @@
 #include "base/check.h"
 #include "base/check_op.h"
 #include "mitto/bindings/script_wrappable.h"
+#include "mitto/layout/inline/inline_cursor.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/text/character_break_iterator.h"
 #include "third_party/icu/source/common/unicode/utf16.h"
@@ -223,6 +224,53 @@ void LayoutText::SetFirstInlineFragmentItemIndex(uint32_t index) {
   CHECK(IsInInlineFormattingContext());
   DCHECK_NE(index, 0u);
   first_fragment_item_index_ = index;
+}
+
+template <typename PhysicalRectCollector>
+void LayoutText::CollectLineBoxRects(const PhysicalRectCollector& yield,
+                                     ClippingOption option) const {
+  if (IsInInlineFormattingContext()) {
+    InlineCursor cursor;
+    cursor.MoveTo(*this);
+    for (; cursor; cursor.MoveToNextForSameLayoutObject()) {
+      if (option != ClippingOption::kNoClipping) [[unlikely]] {
+        DCHECK_EQ(option, ClippingOption::kClipToEllipsis);
+        if (cursor.Current().IsHiddenDueToLayout()) {
+          continue;
+        }
+      }
+      yield(cursor.Current().RectInContainerFragment());
+    }
+    return;
+  }
+}
+
+PhysicalOffset LayoutText::FirstLineBoxTopLeft() const {
+  if (IsInInlineFormattingContext()) {
+    // TODO(kojii): Some clients call this against dirty-tree, but NG fragments
+    // are not safe to read for dirty-tree. crbug.com/963103
+    if (!IsFirstInlineFragmentSafe()) [[unlikely]] {
+      return PhysicalOffset();
+    }
+    InlineCursor cursor;
+    cursor.MoveTo(*this);
+    return cursor ? cursor.Current().OffsetInContainerFragment()
+                  : PhysicalOffset();
+  }
+  return PhysicalOffset();
+}
+
+PhysicalRect LayoutText::PhysicalLinesBoundingBox() const {
+  PhysicalRect result;
+  CollectLineBoxRects(
+      [&result](const PhysicalRect& r) { result.UniteIfNonZero(r); });
+  // Some callers expect correct offset even if the rect is empty.
+  if (result == PhysicalRect()) {
+    result.offset = FirstLineBoxTopLeft();
+  }
+  // Note: |result.offset| is relative to container fragment. Blink adjusts it
+  // for text-combine-upright, which the Runtime does not lay out yet.
+  return result;
 }
 
 }  // namespace mitto

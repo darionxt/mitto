@@ -43,6 +43,7 @@
 #include "mitto/layout/inline/line_box_fragment_builder.h"
 #include "mitto/layout/inline/line_breaker.h"
 #include "mitto/layout/inline/line_info.h"
+#include "mitto/layout/inline/offset_mapping.h"
 #include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_inline.h"
 #include "mitto/layout/layout_text.h"
@@ -685,6 +686,26 @@ const InlineNodeData& InlineNode::EnsureData() const {
   block->SetInlineNodeData(data);
   block->ClearNeedsCollectInlines();
   return *data;
+}
+
+// static
+const OffsetMapping* InlineNode::GetOffsetMapping(
+    LayoutBlockFlow* layout_block_flow) {
+  if (layout_block_flow->NeedsLayout()) [[unlikely]] {
+    // TODO(kojii): This shouldn't happen, but is not easy to fix all cases.
+    // Return nullptr so that callers can chose to fail gracefully, or
+    // null-deref. crbug.com/946004
+    return nullptr;
+  }
+  // The items builder makes the mapping with the items, where Blink makes it
+  // when it is first asked for. Blink CHECKs that the data is there. A block
+  // whose children are blocks has none, and gets no mapping here.
+  const InlineNodeData* data = layout_block_flow->GetInlineNodeData();
+  if (!data) [[unlikely]] {
+    return nullptr;
+  }
+  DCHECK(!layout_block_flow->NeedsCollectInlines());
+  return data->offset_mapping.Get();
 }
 
 void InlineNode::PrepareLayoutIfNeeded() const {
