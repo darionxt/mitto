@@ -25,6 +25,8 @@
 namespace mitto {
 
 CssNamespaces::CssNamespaces() = default;
+CssNamespaces::CssNamespaces(CssNamespaces&&) = default;
+CssNamespaces& CssNamespaces::operator=(CssNamespaces&&) = default;
 CssNamespaces::~CssNamespaces() = default;
 
 void CssNamespaces::Add(const std::optional<std::u16string>& prefix,

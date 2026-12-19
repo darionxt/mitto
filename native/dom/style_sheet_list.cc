@@ -117,6 +117,13 @@ std::vector<CSSStyleSheet*> StyleSheetList::ActiveStyleSheets() {
   std::erase_if(sheets, [preferred_name](const CSSStyleSheet* sheet) {
     return !sheet->CanBeActivated(preferred_name);
   });
+  // https://drafts.csswg.org/cssom/#documentorshadowroot-final-css-style-sheets
+  for (CSSStyleSheet* const sheet :
+       Document::AdoptedStyleSheetsOf(*tree_root_)) {
+    if (sheet->CanBeActivated(std::u16string_view())) {
+      sheets.push_back(sheet);
+    }
+  }
   return sheets;
 }
 
