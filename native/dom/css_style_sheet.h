@@ -48,6 +48,8 @@
 #include "v8/include/cppgc/visitor.h"
 #include "v8/include/v8-local-handle.h"
 
+class GURL;
+
 namespace v8 {
 class Promise;
 }  // namespace v8
@@ -75,6 +77,11 @@ class CSSStyleSheet final : public StyleSheet,
   // current window's document.
   static CSSStyleSheet* Create(const bindings::CSSStyleSheetInit& options,
                                bindings::ExceptionState& exception_state);
+  // The sheet of a CSS module at `base_url`, which the trees of `document` can
+  // adopt: https://html.spec.whatwg.org/C/#creating-a-css-module-script
+  static CSSStyleSheet* CreateForModule(Document& document,
+                                        const GURL& base_url,
+                                        std::u16string_view text);
 
   // The sheet of `owner_node`, a link or a style element, or of `owner_rule`.
   CSSStyleSheet(StyleSheetContents& contents, Element& owner_node);
@@ -160,6 +167,10 @@ class CSSStyleSheet final : public StyleSheet,
   void SetMediaQueries(std::unique_ptr<const MediaQuerySet> queries) override;
 
  private:
+  // An empty one of `document`, whose URLs resolve against `base_url`.
+  static CSSStyleSheet* CreateConstructed(Document& document,
+                                          const GURL& base_url);
+
   // CSSRuleList::Owner:
   size_t RuleCount() const override;
   CSSRule* CreateRuleAt(size_t index) override;

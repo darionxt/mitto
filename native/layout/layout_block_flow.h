@@ -72,6 +72,10 @@ class LayoutBlockFlow : public LayoutBlock {
 
   bool CreatesNewFormattingContext() const override;
 
+  // Whether its first line is the first formatted line of an element, which
+  // `text-indent` and `::first-line` apply to.
+  bool CanContainFirstFormattedLine() const;
+
   bool CanMergeWith(const LayoutBoxModelObject& other) const override;
   // Takes the children of an anonymous block in it over, and the block away.
   void CollapseAnonymousBlockChild(LayoutBlockFlow* child);

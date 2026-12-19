@@ -8,6 +8,7 @@
 #include <utility>
 
 #include "mitto/bindings/script_wrappable.h"
+#include "mitto/layout/block_layout_algorithm_utils.h"
 #include "mitto/layout/block_node.h"
 #include "mitto/layout/casting.h"
 #include "mitto/layout/geometry/writing_mode_converter.h"
@@ -90,6 +91,50 @@ void FragmentBuilder::AddOutOfFlowChildCandidate(
     return;
   }
   oof_positioned_candidates_.emplace_back(child, static_position);
+}
+
+void FragmentBuilder::AddOutOfFlowInlineChildCandidate(
+    BlockNode child,
+    const LogicalOffset& child_offset,
+    WritingDirectionMode inline_container_writing_direction,
+    LayoutUnit line_box_block_size) {
+  DCHECK(node_.IsInline() || layout_object_->IsLayoutInline());
+
+  // As all inline-level fragments are built in the line-logical coordinate
+  // system (Direction() is kLtr), we need to know the direction of the
+  // parent element to correctly determine an OOF childs static position.
+  LogicalStaticPosition static_pos(child_offset);
+
+  // 'align-items' and 'justify-items' don't apply in inline layout, so don't
+  // apply them to OOF items.
+  static_pos.inline_edge = InlineStaticPositionEdge(
+      child, /*justify_items_style=*/nullptr,
+      inline_container_writing_direction,
+      /*should_swap_inline_axis=*/
+      !IsLtr(inline_container_writing_direction.Direction()));
+  static_pos.block_edge = BlockStaticPositionEdge(
+      child, /*align_items_style=*/nullptr, inline_container_writing_direction);
+  switch (static_pos.block_edge) {
+    case LogicalStaticPosition::BlockEdge::kBlockCenter:
+      static_pos.offset.block_offset += line_box_block_size / 2;
+      break;
+    case LogicalStaticPosition::BlockEdge::kBlockEnd:
+      static_pos.offset.block_offset += line_box_block_size;
+      break;
+    case LogicalStaticPosition::BlockEdge::kBlockStart:
+      break;
+  }
+
+  AddOutOfFlowChildCandidate(child, static_pos);
+}
+
+void FragmentBuilder::PropagateFromLayoutResultAndFragment(
+    const LayoutResult& child_result,
+    LogicalOffset child_offset,
+    LogicalOffset relative_offset) {
+  PropagateFromLayoutResult(child_result);
+  PropagateFromFragment(child_result.GetPhysicalFragment(), child_offset,
+                        relative_offset);
 }
 
 void FragmentBuilder::AddOutOfFlowDescendant(

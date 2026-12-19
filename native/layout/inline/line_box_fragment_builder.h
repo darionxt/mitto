@@ -22,6 +22,9 @@
 
 namespace mitto {
 
+class LogicalLineContainer;
+class LogicalLineItems;
+
 class LineBoxFragmentBuilder final : public FragmentBuilder {
   CPPGC_STACK_ALLOCATED();
 
@@ -32,6 +35,10 @@ class LineBoxFragmentBuilder final : public FragmentBuilder {
                          WritingDirectionMode writing_direction,
                          const InlineBreakToken* break_token);
   ~LineBoxFragmentBuilder();
+
+  // Clears what a try of the line left, to try it in the next layout
+  // opportunity.
+  void Reset();
 
   const InlineBreakToken* PreviousBreakToken() const {
     return To<InlineBreakToken>(previous_break_token_);
@@ -76,9 +83,15 @@ class LineBoxFragmentBuilder final : public FragmentBuilder {
   }
 
   // Creates the fragment. Can only be called once.
+  // Propagate data in |container| to this fragment, such as the floats and
+  // the out-of-flow boxes of the line.
+  void PropagateChildrenData(LogicalLineContainer& container);
+
   const LayoutResult* ToLineBoxFragment();
 
  private:
+  void PropagateChildrenDataFromLineItems(LogicalLineItems& children);
+
   std::optional<LayoutUnit> line_box_bfc_block_offset_;
   std::optional<LayoutUnit> clearance_after_line_;
   FontHeight metrics_ = FontHeight::Empty();

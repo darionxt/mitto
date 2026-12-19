@@ -1,0 +1,827 @@
+// Copyright 2016 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+
+#include "mitto/layout/inline/inline_layout_algorithm.h"
+
+#include <utility>
+
+#include "base/check_op.h"
+#include "mitto/bindings/script_wrappable.h"
+#include "mitto/dom/document.h"
+#include "mitto/layout/block_node.h"
+#include "mitto/layout/constraint_space.h"
+#include "mitto/layout/exclusions/exclusion_space.h"
+#include "mitto/layout/exclusions/layout_opportunity.h"
+#include "mitto/layout/exclusions/line_layout_opportunity.h"
+#include "mitto/layout/floats_utils.h"
+#include "mitto/layout/inline/inline_box_state.h"
+#include "mitto/layout/inline/inline_child_layout_context.h"
+#include "mitto/layout/inline/inline_item.h"
+#include "mitto/layout/inline/inline_item_result.h"
+#include "mitto/layout/inline/inline_node_data.h"
+#include "mitto/layout/inline/leading_floats.h"
+#include "mitto/layout/inline/line_breaker.h"
+#include "mitto/layout/inline/line_info.h"
+#include "mitto/layout/inline/logical_line_builder.h"
+#include "mitto/layout/inline/logical_line_container.h"
+#include "mitto/layout/inline/logical_line_item.h"
+#include "mitto/layout/layout_box.h"
+#include "mitto/layout/layout_object.h"
+#include "mitto/layout/layout_result.h"
+#include "mitto/layout/length_utils.h"
+#include "mitto/layout/logical_box_fragment.h"
+#include "mitto/layout/logical_fragment.h"
+#include "mitto/layout/physical_box_fragment.h"
+#include "mitto/layout/relative_utils.h"
+#include "mitto/layout/space_utils.h"
+#include "mitto/layout/unpositioned_float.h"
+#include "mitto/style/computed_style.h"
+
+namespace mitto {
+
+namespace {
+
+void PlaceRelativePositionedItems(const ConstraintSpace& constraint_space,
+                                  LogicalLineItems* line_box) {
+  for (LogicalLineItem& child : *line_box) {
+    const PhysicalFragment* physical_fragment = child.GetPhysicalFragment();
+    if (!physical_fragment) {
+      continue;
+    }
+    child.rect.offset += ComputeRelativeOffsetForInline(
+        constraint_space, physical_fragment->Style());
+  }
+}
+
+LayoutUnit AdjustLineOffsetForHanging(LineInfo* line_info) {
+  if (IsLtr(line_info->BaseDirection())) {
+    return LayoutUnit();
+  }
+
+  // If there are any hanging spaces, the starting position of the line must be
+  // offset by the width of the hanging spaces so that the text starts at
+  // line_offset.
+  return -line_info->HangWidth();
+}
+
+}  // namespace
+
+InlineLayoutAlgorithm::InlineLayoutAlgorithm(
+    InlineNode inline_node,
+    const ConstraintSpace& space,
+    const InlineBreakToken* break_token,
+    InlineChildLayoutContext* context)
+    : LayoutAlgorithm(inline_node,
+                      &inline_node.Style(),
+                      space,
+                      // Use LTR direction since inline layout handles bidi by
+                      // itself and lays out in visual order.
+                      TextDirection::kLtr,
+                      break_token),
+      box_states_(nullptr),
+      context_(context),
+      baseline_type_(inline_node.Style().GetFontBaseline()),
+      quirks_mode_(!inline_node.GetDocument().InNoQuirksMode()) {
+  DCHECK(context);
+}
+
+// Define the destructor here, so that we can forward-declare more in the
+// header.
+InlineLayoutAlgorithm::~InlineLayoutAlgorithm() = default;
+
+// Prepare InlineLayoutStateStack for a new line.
+void InlineLayoutAlgorithm::PrepareBoxStates(
+    const LineInfo& line_info,
+    const InlineBreakToken* break_token) {
+  // Use the initial box states if no break token; i.e., a line from the start.
+  if (!break_token) {
+    box_states_ = context_->ResetBoxStates();
+    return;
+  }
+
+  // Check if the box states in InlineChildLayoutContext is valid for this line.
+  // If the previous line was ::first-line, always rebuild because box states
+  // have ::first-line styles.
+  const InlineItems& items = line_info.ItemsData().items;
+  if (!break_token->UseFirstLineStyle()) {
+    box_states_ = context_->BoxStatesIfValidForItemIndex(
+        items, break_token->StartItemIndex());
+    if (box_states_) {
+      return;
+    }
+  }
+
+  // If not, rebuild the box states for the break token.
+  box_states_ = context_->ResetBoxStates();
+  LogicalLineBuilder(Node(), GetConstraintSpace(), box_states_, context_)
+      .RebuildBoxStates(line_info, 0u, break_token->StartItemIndex());
+}
+
+InlineLayoutAlgorithm::LineClampState InlineLayoutAlgorithm::GetLineClampState(
+    const LineInfo* line_info) const {
+  const std::optional<int> lines_until_clamp =
+      GetConstraintSpace().LinesUntilClamp();
+  if (lines_until_clamp && *lines_until_clamp <= 0) {
+    return LineClampState::kHide;
+  }
+
+  // Line clamp can't be enabled on a block-in-inline.
+  if (!(line_info && line_info->IsBlockInInline()) && lines_until_clamp &&
+      *lines_until_clamp == 1) {
+    return LineClampState::kLineClampEllipsis;
+  }
+
+  return LineClampState::kShow;
+}
+
+void InlineLayoutAlgorithm::CreateLine(const LineLayoutOpportunity& opportunity,
+                                       LineInfo* line_info,
+                                       LogicalLineContainer* line_container) {
+  LogicalLineItems* line_box = &line_container->BaseLine();
+
+  // Apply justification before placing items, because it affects size/position
+  // of items, which are needed to compute inline static positions.
+  const LayoutUnit line_offset_for_text_align = ApplyTextAlign(line_info);
+
+  // Clear the current line without releasing the buffer.
+  line_container->Shrink();
+
+  LogicalLineBuilder line_builder(Node(), GetConstraintSpace(), box_states_,
+                                  context_);
+  line_builder.CreateLine(line_info, line_box, this);
+
+  const LayoutUnit hang_width = line_info->HangWidth();
+  const LayoutUnit position = AdjustLineOffsetForHanging(line_info);
+  LayoutUnit inline_size = box_states_->ComputeInlinePositions(
+      line_box, position, line_info->IsBlockInInline());
+  if (hang_width) [[unlikely]] {
+    // If we've shifted the line items the inline-size is already correct.
+    if (position == LayoutUnit()) {
+      inline_size -= hang_width;
+    }
+  }
+
+  // Force an editable empty line or a line with ruby annotations to have
+  // metrics, so that is has a height.
+  if (line_info->HasLineEvenIfEmpty()) [[unlikely]] {
+    box_states_->LineBoxState().EnsureTextMetrics(
+        line_info->LineStyle(), *box_states_->LineBoxState().font,
+        baseline_type_);
+  }
+
+  const FontHeight& line_box_metrics = box_states_->LineBoxState().metrics;
+
+  // Blink truncates the last line `-webkit-line-clamp` shows, and a line of
+  // `text-overflow: ellipsis` that overflows, with an ellipsis.
+  const LineClampState line_clamp_state = GetLineClampState(line_info);
+  if (line_clamp_state == LineClampState::kHide) [[unlikely]] {
+    for (LogicalLineItem& child : *line_box) {
+      child.is_hidden_due_to_layout = true;
+    }
+  }
+
+  // Negative margins can make the position negative, but the inline size is
+  // always positive or 0.
+  inline_size = inline_size.ClampNegativeToZero();
+
+  if (line_info->IsBlockInInline()) {
+    container_builder_.SetBfcLineOffset(
+        GetConstraintSpace().GetBfcOffset().line_offset);
+  } else {
+    // Other 'text-align' values than 'justify' move line boxes as a whole, but
+    // indivisual items do not change their relative position to the line box.
+    LayoutUnit bfc_line_offset =
+        line_info->GetBfcOffset().line_offset + line_offset_for_text_align;
+
+    if (IsLtr(line_info->BaseDirection())) {
+      bfc_line_offset += line_info->TextIndent();
+    }
+
+    container_builder_.SetBfcLineOffset(bfc_line_offset);
+  }
+
+  // Place out-of-flow positioned objects.
+  // This adjusts the LogicalLineItem::offset member to contain
+  // the static position of the OOF positioned children relative to the linebox.
+  if (line_builder.HasOutOfFlowPositionedItems()) {
+    DCHECK(!line_info->IsBlockInInline());
+    PlaceOutOfFlowObjects(*line_info, line_box_metrics, line_box);
+  }
+
+  // Place floating objects.
+  // This adjusts the  LogicalLineItem::offset member to
+  // contain the position of the float relative to the linebox.
+  // Additionally it will perform layout on any unpositioned floats which
+  // needed the line height to correctly determine their final position.
+  if (line_builder.HasFloatingItems()) {
+    DCHECK(!line_info->IsBlockInInline());
+    PlaceFloatingObjects(line_box_metrics, opportunity, line_info, line_box);
+  }
+
+  // Apply any relative positioned offsets to *items* which have relative
+  // positioning, (atomic-inlines, and floats). This will only move the
+  // individual item.
+  if (line_builder.HasRelativePositionedItems()) {
+    PlaceRelativePositionedItems(GetConstraintSpace(), line_box);
+  }
+
+  // Apply any relative positioned offsets to any boxes (and their children).
+  box_states_->ApplyRelativePositioning(GetConstraintSpace(), line_box);
+
+  // Create box fragments if needed. After this point forward, |line_box| is a
+  // tree structure.
+  // The individual children don't move position within the |line_box|, rather
+  // the children have their layout_result, fragment, (or similar) set to null,
+  // creating a "hole" in the array.
+  box_states_->CreateBoxFragments(GetConstraintSpace(), line_box,
+                                  line_box_metrics.LineHeight(),
+                                  line_info->IsBlockInInline());
+
+  // Update item index of the box states in the context.
+  context_->SetItemIndex(line_info->ItemsData().items,
+                         line_info->EndItemIndex());
+
+  if (line_info->UseFirstLineStyle()) {
+    container_builder_.SetStyleVariant(StyleVariant::kFirstLine);
+  }
+
+  // Even if we have something in-flow, it may just be empty items that
+  // shouldn't trigger creation of a line. Exit now if that's the case.
+  if (line_info->IsEmptyLine()) {
+    return;
+  }
+
+  if (!line_box_metrics.IsEmpty()) {
+    container_builder_.SetMetrics(line_box_metrics);
+  }
+
+  // Blink trims the line box here for `text-box-trim`.
+
+  // |container_builder_| is already set up by |PlaceBlockInInline|.
+  if (line_info->IsBlockInInline()) {
+    return;
+  }
+
+  // Up until this point, children are placed so that the dominant baseline is
+  // at 0. Move them to the final baseline position, and set the logical top of
+  // the line box to the line top.
+  //
+  // Convert baseline relative block offset of `LogicalLineItem::rect` to
+  // to line box relative block offset.
+  line_container->MoveInBlockDirection(line_box_metrics.ascent);
+
+  container_builder_.SetInlineSize(inline_size);
+}
+
+void InlineLayoutAlgorithm::PlaceBlockInInline(const InlineItem& item,
+                                               InlineItemResult* item_result,
+                                               LogicalLineItems* line_box) {
+  DCHECK_EQ(item.Type(), InlineItem::kBlockInInline);
+  LayoutObject* layout_object = item.GetLayoutObject();
+  DCHECK(layout_object);
+  DCHECK(layout_object->IsAnonymous());
+  DCHECK(!layout_object->IsInline());
+  DCHECK(item_result->layout_result);
+  const LayoutResult& result = *item_result->layout_result;
+  const auto& box_fragment =
+      To<PhysicalBoxFragment>(result.GetPhysicalFragment());
+  LogicalBoxFragment fragment(GetConstraintSpace().GetWritingDirection(),
+                              box_fragment);
+
+  // Setup |container_builder_|. Set it up here instead of in |CreateLine|,
+  // because there should be only one block-in-inline, and we need data only
+  // from the block-in-inline, not from other |InlineItem|s.
+  container_builder_.SetIsBlockInInline();
+  container_builder_.SetInlineSize(fragment.InlineSize());
+
+  if (!result.IsSelfCollapsing()) {
+    // Block-in-inline is wrapped in an anonymous block that has no margins.
+    const FontHeight metrics = fragment.BaselineMetrics(
+        /*margins=*/LineBoxStrut(), baseline_type_);
+    box_states_->OnBlockInInline(metrics, line_box);
+  }
+
+  end_margin_strut_ = result.EndMarginStrut();
+  container_builder_.SetExclusionSpace(result.GetExclusionSpace());
+  container_builder_.SetAdjoiningObjectTypes(result.GetAdjoiningObjectTypes());
+  lines_until_clamp_ = result.LinesUntilClamp();
+  if (box_fragment.MayHaveDescendantAboveBlockStart()) [[unlikely]] {
+    container_builder_.SetMayHaveDescendantAboveBlockStart(true);
+  }
+
+  line_box->AddChild(item_result->layout_result.Get(),
+                     /*offset=*/LogicalOffset(), item_result->inline_size,
+                     /*children_count=*/0, item.BidiLevel());
+  item_result->layout_result = nullptr;
+}
+
+// Place all out-of-flow objects in |line_box_|.
+void InlineLayoutAlgorithm::PlaceOutOfFlowObjects(
+    const LineInfo& line_info,
+    const FontHeight& line_box_metrics,
+    LogicalLineItems* line_box) {
+  DCHECK(line_info.IsEmptyLine() || !line_box_metrics.IsEmpty())
+      << "Non-empty lines must have a valid set of linebox metrics.";
+
+  // All children within the linebox are positioned relative to the baseline,
+  // then shifted later using LineBoxFragmentBuilder::MoveInBlockDirection.
+  const FontHeight metrics =
+      line_info.IsEmptyLine() ? FontHeight() : line_box_metrics;
+
+  // The location of the "next" line.
+  //
+  // This uses ConstraintSpace::Direction rather than
+  // LineInfo::BaseDirection as this is for a block-level object rather than
+  // an inline-level object.
+  //
+  // Similarly this uses the available size to determine which edge to align
+  // to, and *does not* avoid floats.
+  const LayoutUnit block_level_line_location =
+      IsLtr(GetConstraintSpace().Direction())
+          ? LayoutUnit()
+          : GetConstraintSpace().AvailableSize().inline_size;
+
+  // This offset represents the position of the "next" line, relative to the
+  // line we are currently creating, (this takes into account text-indent, etc).
+  const LayoutUnit block_level_inline_offset =
+      block_level_line_location -
+      (container_builder_.BfcLineOffset() -
+       GetConstraintSpace().GetBfcOffset().line_offset);
+
+  // To correctly determine which "line" block-level out-of-flow positioned
+  // object is placed on, we need to keep track of if there is any inline-level
+  // content preceeding it.
+  bool has_preceding_inline_level_content = false;
+  bool has_rtl_block_level_out_of_flow_objects = false;
+  const bool is_ltr = IsLtr(line_info.BaseDirection());
+
+  for (LogicalLineItem& child : *line_box) {
+    has_preceding_inline_level_content |=
+        child.HasInFlowFragment() || child.has_non_empty_inline_box_start;
+
+    const LayoutObject* box = child.out_of_flow_positioned_box;
+    if (!box) {
+      continue;
+    }
+
+    LogicalOffset static_offset(LayoutUnit(), -metrics.ascent);
+    if (box->Style().IsOriginalDisplayInlineType()) {
+      // An inline-level OOF element positions itself within the line, at the
+      // position it would have been if it was in-flow.
+      static_offset.inline_offset = child.rect.offset.inline_offset;
+
+      // The static-position of inline-level OOF-positioned nodes depends on
+      // previous floats (if any).
+      //
+      // If we are an empty-inline we may not have the correct BFC block-offset
+      // yet. Due to this we need to mark this node as having adjoining
+      // objects, and perform a re-layout if our position shifts.
+      container_builder_.AddAdjoiningObjectTypes(kAdjoiningInlineOutOfFlow);
+    } else {
+      // A block-level OOF element positions itself on the "next" line. However
+      // only shifts down if there is preceding inline-level content.
+      static_offset.inline_offset = block_level_inline_offset;
+      if (is_ltr) {
+        if (has_preceding_inline_level_content) {
+          static_offset.block_offset += metrics.LineHeight();
+        }
+      } else {
+        // "Preceding" is in logical order, but this loop is in visual order. In
+        // RTL, move objects down in the reverse-order loop below.
+        has_rtl_block_level_out_of_flow_objects = true;
+      }
+    }
+
+    child.rect.offset = static_offset;
+  }
+
+  if (has_rtl_block_level_out_of_flow_objects) [[unlikely]] {
+    has_preceding_inline_level_content = false;
+    for (uint32_t i = line_box->size(); i > 0; --i) {
+      LogicalLineItem& child = (*line_box)[i - 1];
+      const LayoutObject* box = child.out_of_flow_positioned_box;
+      if (!box) {
+        has_preceding_inline_level_content |=
+            child.HasInFlowFragment() || child.has_non_empty_inline_box_start;
+        continue;
+      }
+      if (has_preceding_inline_level_content &&
+          !box->Style().IsOriginalDisplayInlineType()) {
+        child.rect.offset.block_offset += metrics.LineHeight();
+      }
+    }
+  }
+}
+
+void InlineLayoutAlgorithm::PlaceFloatingObjects(
+    const FontHeight& line_box_metrics,
+    const LineLayoutOpportunity& opportunity,
+    LineInfo* line_info,
+    LogicalLineItems* line_box) {
+  DCHECK(line_info->IsEmptyLine() || !line_box_metrics.IsEmpty())
+      << "Non-empty lines must have a valid set of linebox metrics.";
+
+  // All children within the linebox are positioned relative to the baseline,
+  // then shifted later using LineBoxFragmentBuilder::MoveInBlockDirection.
+  const FontHeight metrics =
+      line_info->IsEmptyLine() ? FontHeight() : line_box_metrics;
+
+  const LayoutUnit origin_bfc_block_offset =
+      opportunity.bfc_block_offset + metrics.LineHeight();
+
+  const LayoutUnit bfc_line_offset = container_builder_.BfcLineOffset();
+  const LayoutUnit bfc_block_offset =
+      line_info->IsEmptyLine() ? GetConstraintSpace().ExpectedBfcBlockOffset()
+                               : line_info->GetBfcOffset().block_offset;
+
+  for (LogicalLineItem& child : *line_box) {
+    // We need to position any floats which should be on the "next" line now.
+    // If this is an empty inline, all floats are positioned during the
+    // PositionLeadingFloats step.
+    if (child.unpositioned_float) {
+      PositionedFloat positioned_float =
+          PositionFloat(origin_bfc_block_offset, child.unpositioned_float.Get(),
+                        &GetExclusionSpace());
+      child.layout_result = positioned_float.layout_result;
+      child.bfc_offset = positioned_float.bfc_offset;
+      child.unpositioned_float = nullptr;
+    }
+
+    // Skip any children which aren't positioned floats.
+    if (!child.layout_result ||
+        !child.layout_result->GetPhysicalFragment().IsFloating()) {
+      continue;
+    }
+
+    LayoutUnit block_offset;
+    if (IsFlippedLinesWritingMode(GetConstraintSpace().GetWritingMode())) {
+      const LogicalFragment fragment(
+          GetConstraintSpace().GetWritingDirection(),
+          child.layout_result->GetPhysicalFragment());
+      block_offset = -fragment.BlockSize() - child.bfc_offset.block_offset +
+                     bfc_block_offset + metrics.descent;
+    } else {
+      block_offset =
+          child.bfc_offset.block_offset - bfc_block_offset - metrics.ascent;
+    }
+
+    // We need to manually account for the flipped-lines writing mode here :(.
+    child.rect.offset = {child.bfc_offset.line_offset - bfc_line_offset,
+                         block_offset};
+  }
+}
+
+// Apply `text-align` property to the line.
+// Returns the aligned offset.
+//
+// Blink justifies the line of `text-align: justify`, which aligns to the start
+// here.
+LayoutUnit InlineLayoutAlgorithm::ApplyTextAlign(LineInfo* line_info) {
+  const LayoutUnit space =
+      line_info->AvailableWidth() - line_info->WidthForAlignment();
+
+  ETextAlign text_align = line_info->TextAlign();
+  if (text_align == ETextAlign::kJustify) {
+    text_align = ETextAlign::kStart;
+  }
+
+  return LineOffsetForTextAlign(text_align, line_info->BaseDirection(), space);
+}
+
+// Blink also asks for a break when the clearance does not fit in the
+// fragmentainer.
+void InlineLayoutAlgorithm::AddAnyClearanceAfterLine(
+    const LineInfo& line_info) {
+  const InlineItemResults& line_items = line_info.Results();
+  if (line_items.empty()) {
+    return;
+  }
+
+  // If the last item was a <br> we need to adjust the content_size to clear
+  // floats if specified. The <br> element must be at the back of the item
+  // result list as it forces a line to break.
+  const InlineItemResult& item_result = line_items.back();
+  DCHECK(item_result.item);
+  const InlineItem& item = *item_result.item;
+  const LayoutObject* layout_object = item.GetLayoutObject();
+  const LayoutUnit content_size = container_builder_.LineHeight();
+
+  // layout_object may be null in certain cases, e.g. if it's a kBidiControl.
+  if (layout_object && layout_object->IsBR()) {
+    const LayoutUnit line_box_bfc_block_offset =
+        *container_builder_.LineBoxBfcBlockOffset();
+    BfcOffset bfc_offset = {LayoutUnit(),
+                            line_box_bfc_block_offset + content_size};
+    const LayoutUnit block_end_offset_without_clearence =
+        bfc_offset.block_offset;
+    const EClear clear_type = item.Style().Clear(Style().Direction());
+    if (clear_type != EClear::kNone) {
+      AdjustToClearance(GetExclusionSpace().ClearanceOffset(clear_type),
+                        &bfc_offset);
+
+      // Unlike regular CSS clearance (which adds space *before* content), BR
+      // clearance is about adding space *after* content. Store the amount of
+      // space to add, so that we push subsequent content (and stretch the
+      // container) past the relevant floats.
+      container_builder_.SetClearanceAfterLine(
+          bfc_offset.block_offset - block_end_offset_without_clearence);
+    }
+  }
+}
+
+const LayoutResult* InlineLayoutAlgorithm::Layout() {
+  const ConstraintSpace& constraint_space = GetConstraintSpace();
+  ExclusionSpace initial_exclusion_space;
+  initial_exclusion_space.CopyFrom(constraint_space.GetExclusionSpace());
+
+  end_margin_strut_ = constraint_space.GetMarginStrut();
+  container_builder_.SetAdjoiningObjectTypes(
+      constraint_space.GetAdjoiningObjectTypes());
+  lines_until_clamp_ = constraint_space.LinesUntilClamp();
+
+  // In order to get the correct list of layout opportunities, we need to
+  // position any "leading" floats within the exclusion space first.
+  LeadingFloats leading_floats;
+  PositionLeadingFloats(initial_exclusion_space, leading_floats);
+
+  // Determine our BFC block-offset, but *don't* set it on the builder yet as
+  // we might be an empty line.
+  bool is_pushed_by_floats = false;
+  LayoutUnit bfc_block_offset =
+      constraint_space.ForcedBfcBlockOffset().value_or(
+          constraint_space.GetBfcOffset().block_offset +
+          constraint_space.GetMarginStrut().Sum());
+
+  // Also apply clearance if necessary.
+  if (constraint_space.HasClearanceOffset() &&
+      bfc_block_offset < constraint_space.ClearanceOffset()) {
+    bfc_block_offset = constraint_space.ClearanceOffset();
+    is_pushed_by_floats = true;
+  }
+
+  // We query all the layout opportunities on the initial exclusion space up
+  // front, as if the line breaker may add floats and change the opportunities.
+  const LayoutOpportunityVector opportunities =
+      initial_exclusion_space.AllLayoutOpportunities(
+          {constraint_space.GetBfcOffset().line_offset, bfc_block_offset},
+          constraint_space.AvailableSize().inline_size,
+          constraint_space.Direction());
+
+  const InlineBreakToken* break_token = GetBreakToken();
+
+  // Blink takes the container from the fragment items of the block, which
+  // keeps the items of the line.
+  LogicalLineContainer* const line_container =
+      bindings::MakeGarbageCollected<LogicalLineContainer>();
+
+  bool is_line_created = false;
+  LayoutUnit line_block_size;
+  LayoutUnit block_delta;
+  uint32_t opportunities_index = 0;
+  while (opportunities_index < opportunities.size()) {
+    const LayoutOpportunity& opportunity = opportunities[opportunities_index];
+
+#if DCHECK_IS_ON()
+    // Make sure the last opportunity has the correct properties.
+    if ((opportunities_index + 1) == opportunities.size()) {
+      // We shouldn't have any shapes affecting the last opportunity.
+      DCHECK(!opportunity.HasShapeExclusions());
+      DCHECK_EQ(line_block_size, LayoutUnit());
+      DCHECK_EQ(block_delta, LayoutUnit());
+
+      // The opportunity should match the given available size, (however need
+      // to check if the inline-size got saturated first).
+      if (opportunity.rect.InlineSize() != LayoutUnit::Max()) {
+        DCHECK_EQ(opportunity.rect.InlineSize(),
+                  constraint_space.AvailableSize().inline_size);
+      }
+      DCHECK_EQ(opportunity.rect.BlockSize(), LayoutUnit::Max());
+    }
+#endif
+
+    // Reset any state that may have been modified in a previous pass.
+    container_builder_.Reset();
+    container_builder_.SetExclusionSpace(initial_exclusion_space);
+    is_line_created = false;
+
+    const LineLayoutOpportunity line_opportunity =
+        opportunity.ComputeLineLayoutOpportunity(constraint_space,
+                                                 line_block_size, block_delta);
+
+    LineInfo& line_info = context_->GetLineInfo();
+    {
+      LineBreaker line_breaker(
+          Node(), LineBreakerMode::kContent, constraint_space, line_opportunity,
+          leading_floats, break_token, &GetExclusionSpace());
+      line_breaker.NextLine(&line_info);
+    }
+
+    if (const LayoutResult* block_in_inline_result =
+            line_info.BlockInInlineLayoutResult()) {
+      if (block_in_inline_result->Status() != LayoutResult::kSuccess)
+          [[unlikely]] {
+        return block_in_inline_result;
+      }
+
+      if (block_in_inline_result->IsPushedByFloats()) {
+        container_builder_.SetIsPushedByFloats();
+      } else if (block_in_inline_result->SubtreeModifiedMarginStrut()) {
+        container_builder_.SetSubtreeModifiedMarginStrut();
+      }
+    }
+
+    // Set our BFC block-offset if we aren't an empty line.
+    if (!line_info.IsEmptyLine()) {
+      const LayoutResult* block_in_inline_result =
+          line_info.BlockInInlineLayoutResult();
+      if (block_in_inline_result && block_in_inline_result->BfcBlockOffset()) {
+        const LayoutUnit result_bfc_block_offset =
+            *block_in_inline_result->BfcBlockOffset();
+        container_builder_.SetBfcBlockOffset(result_bfc_block_offset);
+        container_builder_.SetLineBoxBfcBlockOffset(result_bfc_block_offset);
+      } else {
+        container_builder_.SetBfcBlockOffset(bfc_block_offset);
+        container_builder_.SetLineBoxBfcBlockOffset(
+            line_info.GetBfcOffset().block_offset);
+        if (is_pushed_by_floats) {
+          container_builder_.SetIsPushedByFloats();
+        }
+      }
+
+      // Abort if something before needs to know the correct BFC block-offset.
+      if (container_builder_.GetAdjoiningObjectTypes() &&
+          bfc_block_offset != constraint_space.ExpectedBfcBlockOffset()) {
+        return container_builder_.Abort(LayoutResult::kBfcBlockOffsetResolved);
+      }
+    }
+
+    // If this fragment will be larger than the inline-size of the opportunity,
+    // *and* the opportunity is smaller than the available inline-size, and the
+    // container autowraps, continue to the next opportunity.
+    if (line_info.HasOverflow() &&
+        line_opportunity.AvailableFloatInlineSize() !=
+            constraint_space.AvailableSize().inline_size &&
+        Node().Style().ShouldWrapLine()) {
+      DCHECK(!line_info.IsBlockInInline());
+
+      // Shapes are *special*. We need to potentially increment the block-delta
+      // by 1px each loop to properly test each potential position of the line.
+      if (opportunity.HasShapeExclusions() &&
+          block_delta < opportunity.rect.BlockSize() &&
+          !opportunity.IsBlockDeltaBelowShapes(block_delta)) [[unlikely]] {
+        block_delta += LayoutUnit(1);
+        line_block_size = LayoutUnit();
+        continue;
+      }
+      // We've either don't have any shapes, or run out of block-delta space
+      // to test, proceed to the next layout opportunity.
+      if ((opportunities_index + 1) != opportunities.size()) {
+        block_delta = LayoutUnit();
+        line_block_size = LayoutUnit();
+        ++opportunities_index;
+        continue;
+      }
+      // Normally the last opportunity should fit the line, but arithmetic
+      // overflow can lead to failures for all opportunities. Just let the line
+      // to overflow in that case.
+    }
+
+    PrepareBoxStates(line_info, break_token);
+
+    CreateLine(line_opportunity, &line_info, line_container);
+    is_line_created = true;
+
+    // Blink adjusts the block start of the line for ruby annotations and the
+    // initial letter here, which no line has yet.
+    const LayoutUnit total_block_size = container_builder_.LineHeight();
+
+    // We now can check the block-size of the fragment, and it fits within the
+    // opportunity. Also include the ruby annotations so that they don't
+    // overlap with inline-start floats.
+    if (opportunity.HasShapeExclusions() && !line_info.IsEmptyLine())
+        [[unlikely]] {
+      const LayoutUnit new_inline_size =
+          opportunity
+              .ComputeLineLayoutOpportunity(constraint_space, total_block_size,
+                                            block_delta)
+              .AvailableInlineSize();
+      if (new_inline_size < line_opportunity.AvailableInlineSize() &&
+          line_block_size != total_block_size) {
+        line_block_size = total_block_size;
+        continue;
+      }
+    }
+
+    // Check if the line will fit in the current opportunity.
+    if (total_block_size + block_delta > opportunity.rect.BlockSize()) {
+      block_delta = LayoutUnit();
+      line_block_size = LayoutUnit();
+      ++opportunities_index;
+      continue;
+    }
+
+    // Success!
+    container_builder_.SetBreakToken(line_info.GetBreakToken());
+    container_builder_.SetBaseDirection(line_info.BaseDirection());
+
+    if (line_info.IsEmptyLine()) {
+      DCHECK_EQ(container_builder_.BlockSize(), LayoutUnit());
+      DCHECK(!container_builder_.BfcBlockOffset());
+
+      container_builder_.SetIsSelfCollapsing();
+      container_builder_.SetIsEmptyLineBox();
+
+      // Finally respect the forced BFC block-offset if present.
+      if (std::optional<LayoutUnit> forced_bfc_block_offset =
+              constraint_space.ForcedBfcBlockOffset()) {
+        container_builder_.SetBfcBlockOffset(*forced_bfc_block_offset);
+        container_builder_.SetLineBoxBfcBlockOffset(*forced_bfc_block_offset);
+      }
+    } else {
+      AddAnyClearanceAfterLine(line_info);
+      container_builder_.SetBlockSize(container_builder_.LineHeight());
+
+      // Margins should only collapse across "certain zero-height line boxes".
+      // https://drafts.csswg.org/css2/box.html#collapsing-margins
+      if (!line_info.IsBlockInInline()) {
+        end_margin_strut_ = MarginStrut();
+        if (lines_until_clamp_) {
+          *lines_until_clamp_ = *lines_until_clamp_ - 1;
+        }
+      }
+
+      // As we aren't an empty inline we should have correctly placed all
+      // our adjoining objects, and shouldn't propagate this information
+      // to siblings.
+      container_builder_.ResetAdjoiningObjectTypes();
+    }
+    break;
+  }
+
+  CHECK(is_line_created);
+  container_builder_.SetEndMarginStrut(end_margin_strut_);
+  if (lines_until_clamp_) {
+    container_builder_.SetLinesUntilClamp(lines_until_clamp_);
+  }
+
+  container_builder_.PropagateChildrenData(*line_container);
+  return container_builder_.ToLineBoxFragment();
+}
+
+// This positions any "leading" floats within the given exclusion space.
+// If we are also an empty inline, it will add any out-of-flow descendants.
+void InlineLayoutAlgorithm::PositionLeadingFloats(
+    ExclusionSpace& exclusion_space,
+    LeadingFloats& leading_floats) {
+  const InlineItems& items = Node().ItemsData(/*is_first_line=*/false).items;
+
+  uint32_t index = GetBreakToken() ? GetBreakToken()->StartItemIndex() : 0;
+  for (; index < items.size(); ++index) {
+    const InlineItem& item = *items[index];
+
+    // Abort if we've found something non-empty.
+    if (!item.IsEmptyItem()) {
+      break;
+    }
+
+    if (item.Type() != InlineItem::kFloating) {
+      continue;
+    }
+
+    container_builder_.AddAdjoiningObjectTypes(
+        item.GetLayoutObject()->Style().Floating(
+            GetConstraintSpace().Direction()) == EFloat::kLeft
+            ? kAdjoiningFloatLeft
+            : kAdjoiningFloatRight);
+
+    // If we are an empty inline, and don't have the special empty-inline
+    // exclusion space, we can just use the initial exclusion space.
+    const LayoutUnit origin_bfc_block_offset =
+        GetConstraintSpace().ExpectedBfcBlockOffset();
+
+    const PositionedFloat positioned_float = PositionFloat(
+        origin_bfc_block_offset, item.GetLayoutObject(), &exclusion_space);
+    leading_floats.Add(positioned_float);
+  }
+  leading_floats.SetHandledIndex(index);
+}
+
+PositionedFloat InlineLayoutAlgorithm::PositionFloat(
+    LayoutUnit origin_bfc_block_offset,
+    LayoutObject* floating_object,
+    ExclusionSpace* exclusion_space) {
+  const ConstraintSpace& space = GetConstraintSpace();
+  const BfcOffset origin_bfc_offset = {space.GetBfcOffset().line_offset,
+                                       origin_bfc_block_offset};
+
+  const BlockNode child(To<LayoutBox>(floating_object));
+  UnpositionedFloat unpositioned_float(
+      child, space.AvailableSize(),
+      child.IsReplaced() ? space.ReplacedChildPercentageResolutionSize()
+                         : space.PercentageResolutionSize(),
+      origin_bfc_offset, space, Style());
+  return ::mitto::PositionFloat(&unpositioned_float, exclusion_space);
+}
+
+}  // namespace mitto
