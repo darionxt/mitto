@@ -876,6 +876,14 @@ TEST(ComputedValueTest, MinSizeOfItem) {
             "auto");
 }
 
+TEST(ComputedValueTest, HoldsValueOf) {
+  EXPECT_TRUE(HoldsValueOf(CssPropertyId::kAll));
+  EXPECT_TRUE(HoldsValueOf(CssPropertyId::kBorder));
+  EXPECT_TRUE(HoldsValueOf(CssPropertyId::kFont));
+  EXPECT_TRUE(HoldsValueOf(CssPropertyId::kColor));
+  EXPECT_FALSE(HoldsValueOf(CssPropertyId::kCounterReset));
+}
+
 // A property that the Runtime comes to parse needs its computed value too.
 TEST(ComputedValueTest, EveryParsedPropertyHasValue) {
   static constexpr auto kWithoutValue = base::MakeFixedFlatSet<CssPropertyId>({

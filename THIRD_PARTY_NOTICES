@@ -16414,6 +16414,7 @@ Files:
   native/dom/security_policy_violation_event.cc
   native/dom/shadow_root.cc
   native/dom/shadow_root.h
+  native/dom/style_resolver.cc
   native/dom/style_sheet_list.cc
   native/dom/style_sheet_list.h
 
@@ -19021,6 +19022,8 @@ Files:
   native/style/style_resolver_state.h
   native/style/system_colors.cc
   native/style/system_colors.h
+  native/style/variable_names.cc
+  native/style/variable_names.h
   native/test/style/default_style_sheets_test.cc
   native/text/break_iterators.cc
   native/text/break_iterators.h
@@ -22724,6 +22727,8 @@ Files of mitto:
   native/style/style_resolver_state.h
   native/style/system_colors.cc
   native/style/system_colors.h
+  native/style/variable_names.cc
+  native/style/variable_names.h
   native/test/style/default_style_sheets_test.cc
   native/text/break_iterators.cc
   native/text/break_iterators.h

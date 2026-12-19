@@ -389,8 +389,22 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
     return is_in_inline_formatting_context_;
   }
   void SetIsInInlineFormattingContext(bool is_in) {
+    // The items of its last lines are not its any more.
+    if (is_in_inline_formatting_context_ && !is_in) {
+      ClearFirstInlineFragmentItemIndex();
+    }
     is_in_inline_formatting_context_ = is_in;
   }
+
+  // Return true if |this| produces one or more inline fragments, including
+  // whitespace-only text fragments.
+  virtual bool HasInlineFragments() const;
+
+  // The index of the first fragment item of the lines that holds it, counted
+  // from 1 over the items of all the fragments of its block, or 0.
+  virtual uint32_t FirstInlineFragmentItemIndex() const;
+  virtual void ClearFirstInlineFragmentItemIndex() {}
+  virtual void SetFirstInlineFragmentItemIndex(uint32_t) {}
 
  protected:
   // The classes that it is of. The constructor of each adds its own, as calls

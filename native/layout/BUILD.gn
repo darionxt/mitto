@@ -61,6 +61,7 @@ executable("layout_test") {
     "//mitto/test/layout/box_tree_for_test.h",
     "//mitto/test/layout/constraint_space_builder_test.cc",
     "//mitto/test/layout/exclusion_space_test.cc",
+    "//mitto/test/layout/fragment_items_test.cc",
     "//mitto/test/layout/geometry_for_test.h",
     "//mitto/test/layout/heap_value_vector_test.cc",
     "//mitto/test/layout/inline_items_builder_test.cc",
