@@ -23,6 +23,7 @@ PhysicalFragment::PhysicalFragment(FragmentBuilder* builder,
           builder->has_adjoining_object_descendants_),
       depends_on_percentage_block_size_(DependsOnPercentageBlockSize(*builder)),
       is_block_in_inline_(builder->is_block_in_inline_),
+      is_opaque_(builder->is_opaque_),
       may_have_descendant_above_block_start_(
           builder->may_have_descendant_above_block_start_),
       break_token_(builder->break_token_) {

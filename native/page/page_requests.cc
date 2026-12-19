@@ -124,6 +124,7 @@ PageRequests::Timed PageRequests::TimedFor(const PageRequest& request,
     initiator_type = request.kind == PageRequestKind::kScript ||
                              request.kind == PageRequestKind::kModule ||
                              request.kind == PageRequestKind::kModuleJson ||
+                             request.kind == PageRequestKind::kModuleCss ||
                              timed.outside_settings
                          ? u"script"
                          : u"fetch";

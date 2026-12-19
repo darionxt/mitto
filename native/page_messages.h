@@ -485,6 +485,8 @@ enum class PageRequestKind : uint8_t {
   // A text track, to the destination track, which a link preloads, as
   // Blink's RawResource::FetchTextTrack() asks for it.
   kTrack = 24,
+  // What a module imports with `with {type: "css"}`.
+  kModuleCss = 25,
 };
 
 // Whether `kind` is that of a frame's navigation, an iframe's, an object's or

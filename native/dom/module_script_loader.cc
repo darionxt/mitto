@@ -41,6 +41,7 @@
 #include "base/memory/raw_ptr.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_util.h"
+#include "mitto/bindings/per_context_data.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/blob_url_registry.h"
 #include "mitto/dom/data_url.h"
@@ -64,7 +65,9 @@
 #include "url/scheme_host_port.h"
 #include "url/url_constants.h"
 #include "v8/include/cppgc/persistent.h"
+#include "v8/include/v8-context.h"
 #include "v8/include/v8-isolate.h"
+#include "v8/include/v8-local-handle.h"
 
 namespace mitto {
 namespace {
@@ -591,25 +594,36 @@ void ModuleScriptLoader::NotifyFetchFinished(int net_error,
   if (params.response_referrer_policy != FetchReferrerPolicy::kDefault) {
     options_.referrer_policy = params.response_referrer_policy;
   }
+  Finish(CreateModuleScript(params));
+}
+
+ModuleScript* ModuleScriptLoader::CreateModuleScript(
+    const ModuleScriptCreationParams& params) {
+  // The script is of the settings object's realm, which is not the current one
+  // where a script of another window has the fetch of a data: URL end at once.
+  v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+  const v8::HandleScope handle_scope(isolate);
+  v8::Local<v8::Context> context;
+  if (!ExecutionContext::V8ContextOf(isolate, modulator_->GetExecutionContext())
+           .ToLocal(&context)) {
+    return nullptr;
+  }
+  const v8::Context::Scope context_scope(context);
+  // Nor is the realm of the receiver whose member has the fetch started, such
+  // as a link that the window has adopted from another's document.
+  const bindings::ReceiverRealmScope module_realm(isolate, context);
   switch (params.module_type) {
     case ResolvedModuleType::kJSON:
-      Finish(
-          ValueWrapperSyntheticModuleScript::
-              CreateJSONWrapperSyntheticModuleScript(params, modulator_.Get()));
-      return;
+      return ValueWrapperSyntheticModuleScript::
+          CreateJSONWrapperSyntheticModuleScript(params, modulator_.Get());
     case ResolvedModuleType::kText:
-      Finish(
-          ValueWrapperSyntheticModuleScript::
-              CreateTextWrapperSyntheticModuleScript(params, modulator_.Get()));
-      return;
+      return ValueWrapperSyntheticModuleScript::
+          CreateTextWrapperSyntheticModuleScript(params, modulator_.Get());
     case ResolvedModuleType::kCSS:
-      // A CSS module script's CSSStyleSheet comes with M9's CSSOM: a Known
-      // Gap, which fails as a fetch does.
-      Finish(nullptr);
-      return;
+      return ValueWrapperSyntheticModuleScript::
+          CreateCSSWrapperSyntheticModuleScript(params, modulator_.Get());
     case ResolvedModuleType::kJavaScript:
-      Finish(JSModuleScript::Create(params, modulator_.Get(), options_));
-      return;
+      return JSModuleScript::Create(params, modulator_.Get(), options_);
   }
 }
 

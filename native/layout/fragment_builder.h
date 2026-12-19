@@ -163,6 +163,13 @@ class FragmentBuilder {
   void AddOutOfFlowChildCandidate(const BlockNode& child,
                                   const LogicalStaticPosition& static_position,
                                   bool allow_top_layer_nodes = false);
+  // A positioned box in an inline formatting context, whose static position is
+  // `child_offset` in the line or in the inline box.
+  void AddOutOfFlowInlineChildCandidate(
+      BlockNode child,
+      const LogicalOffset& child_offset,
+      WritingDirectionMode inline_container_writing_direction,
+      LayoutUnit line_box_block_size);
   void AddOutOfFlowDescendant(const LogicalOofPositionedNode& descendant);
 
   // Hands over the candidates, and forgets them.
@@ -215,6 +222,16 @@ class FragmentBuilder {
   }
 
   void SetIsBlockInInline() { is_block_in_inline_ = true; }
+  // The fragment is opaque for layout and paint, as if it did not exist, as the
+  // inline boxes around a block in an inline are.
+  void SetIsOpaque() { is_opaque_ = true; }
+
+  // Takes over what an inline formatting context's child has to give its
+  // container, at `child_offset` with `relative_offset` from `position:
+  // relative`.
+  void PropagateFromLayoutResultAndFragment(const LayoutResult& child_result,
+                                            LogicalOffset child_offset,
+                                            LogicalOffset relative_offset);
 
   void SetHasDescendantThatDependsOnPercentageBlockSize(bool b = true) {
     has_descendant_that_depends_on_percentage_block_size_ = b;
@@ -280,6 +297,7 @@ class FragmentBuilder {
   bool subtree_modified_margin_strut_ = false;
   bool is_new_fc_ = false;
   bool is_block_in_inline_ = false;
+  bool is_opaque_ = false;
   bool has_descendant_that_depends_on_percentage_block_size_ = false;
   bool has_orthogonal_fallback_size_descendant_ = false;
   bool may_have_descendant_above_block_start_ = false;

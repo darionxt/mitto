@@ -64,14 +64,7 @@ CSSStyleSheet* CSSStyleSheet::Create(
       return nullptr;
     }
   }
-  // As Blink's, which takes no encoding of the document's, so that the queries
-  // of the sheet's URLs are in UTF-8.
-  auto* const contents = bindings::MakeGarbageCollected<StyleSheetContents>(
-      document, base_url, GURL(), StyleSheetReferrer(),
-      /*charset=*/std::string(), /*owner=*/nullptr, /*owner_rule=*/nullptr);
-  contents->ParseAuthorStyleSheet(std::u16string_view());
-  auto* const sheet =
-      bindings::MakeGarbageCollected<CSSStyleSheet>(*contents, document);
+  CSSStyleSheet* const sheet = CreateConstructed(document, base_url);
   if (const auto* text = std::get_if<std::u16string>(&options.media)) {
     sheet->media_queries_ = ParseMediaText(*text);
   } else {
@@ -81,6 +74,27 @@ CSSStyleSheet* CSSStyleSheet::Create(
   sheet->is_alternate_ = options.alternate;
   sheet->disabled_ = options.disabled;
   return sheet;
+}
+
+// static
+CSSStyleSheet* CSSStyleSheet::CreateForModule(Document& document,
+                                              const GURL& base_url,
+                                              std::u16string_view text) {
+  CSSStyleSheet* const sheet = CreateConstructed(document, base_url);
+  sheet->SetText(text);
+  return sheet;
+}
+
+// static
+CSSStyleSheet* CSSStyleSheet::CreateConstructed(Document& document,
+                                                const GURL& base_url) {
+  // As Blink's, which takes no encoding of the document's, so that the queries
+  // of the sheet's URLs are in UTF-8.
+  auto* const contents = bindings::MakeGarbageCollected<StyleSheetContents>(
+      document, base_url, GURL(), StyleSheetReferrer(),
+      /*charset=*/std::string(), /*owner=*/nullptr, /*owner_rule=*/nullptr);
+  contents->ParseAuthorStyleSheet(std::u16string_view());
+  return bindings::MakeGarbageCollected<CSSStyleSheet>(*contents, document);
 }
 
 CSSStyleSheet::CSSStyleSheet(StyleSheetContents& contents, Element& owner_node)
