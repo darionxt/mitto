@@ -1,0 +1,118 @@
+{
+ "chrome": "Chrome/157.0.8103.79, headless on macOS, over HTTP from 127.0.0.1",
+ "cases": {
+  "show() focuses the first element that can have the focus": "[string:n,string:n,string:focus>n,string:focusin>n]",
+  "show() prefers an element with autofocus": "[string:b,string:focus>b,string:focusin>b]",
+  "show() of a dialog with nothing to focus takes the focus away": "[string:d,string:o,string:focus>o,string:focusin>o,string:blur>o,string:focusout>o,string:focus>d,string:focusin>d,string:blur>d,string:focusout>d,string:focus>o,string:focusin>o]",
+  "show() of a dialog with a tabindex and nothing inside focuses the dialog": "[string:d,string:focus>d,string:focusin>d]",
+  "show() skips what a dialog inside holds": "string:inner",
+  "show() looks into a shadow tree in the flat tree": "string:host/inner",
+  "show() of a dialog that is not in the document focuses nothing": "[boolean:true,string:o,string:focus>o,string:focusin>o]",
+  "showModal() and close() give the focus back": "[string:a,string:o,string:blur>o,string:focusout>o,string:focus>a,string:focusin>a,string:blur>a,string:focusout>a,string:focus>o,string:focusin>o]",
+  "close() of a dialog gives the focus back only if it was modal or holds the focus": "[string:a,string:p,string:o]",
+  "a listener of the focus that close() gives back": "[string:p,boolean:false,string:blur>a,string:focusout>a,string:focus>o,string:blur>o,string:focusout>o,string:focus>p,string:focusin>p]",
+  "showModal() makes the rest of the document inert": "[string:a,boolean:true,string:o:a,string:i:a,string:a:a,string:o]",
+  "the modal dialog that opened last is the one that is not inert": "[string:a2,string:a2,string:a1,string:a1]",
+  "a modal dialog that leaves the document": "threw TypeError: Cannot read properties of null (reading 'open')",
+  "showPopover() focuses its autofocus element and hidePopover() gives the focus back": "[string:b,string:o,string:blur>o,string:focusout>o,string:focus>b,string:focusin>b,string:blur>b,string:focusout>b,string:focus>o,string:focusin>o]",
+  "showPopover() without autofocus leaves the focus": "[string:o]",
+  "a popover with autofocus takes the focus itself": "string:p",
+  "hidePopover() gives the focus back only if it is in the popover": "string:q",
+  "only the first popover of the stack gives the focus back": "[string:a1,string:a2,string:o]",
+  "a manual popover gives no focus back": "[string:a,string:a]",
+  "a popover whose type changes gives the focus back": "[string:a,string:o,boolean:false]",
+  "a popover that leaves the document gives no focus back": "string:BODY",
+  "a dialog that shows as a popover runs the dialog focusing steps": "[string:b,string:o]",
+  "a command that shows and hides a popover": "[string:a,string:c]",
+  "reportValidity() of a control focuses it": "[boolean:true,string:o,boolean:false,string:a,string:blur>o,string:focusout>o,string:focus>a,string:focusin>a]",
+  "reportValidity() of a control whose invalid event is canceled focuses nothing": "[boolean:false,string:o]",
+  "reportValidity() of a form focuses its first invalid control that can have the focus": "[boolean:false,string:a,string:h,string:c,string:a,string:b]",
+  "requestSubmit() focuses the first invalid control and submits nothing": "[boolean:false,string:a]",
+  "a form whose invalid controls can't have the focus": "[boolean:false,string:BODY]",
+  "the validation anchor of a form-associated custom element": "[boolean:false,string:c/inner]",
+  "an invalid custom element that delegates its focus": "[boolean:false,string:c/inner]"
+ },
+ "console": [
+  [
+   "error",
+   "An invalid form control with name='hidden-control' is not focusable."
+  ],
+  [
+   "error",
+   "An invalid form control with name='first-hidden' is not focusable."
+  ],
+  [
+   "error",
+   "An invalid form control with name='second-hidden' is not focusable."
+  ]
+ ],
+ "autofocus": {
+  "the parser's autofocus element": {
+   "result": "[\"b\",\"b\",\"focus>b\",\"focusin>b\"]",
+   "console": []
+  },
+  "the first autofocus element": {
+   "result": "[\"a\",\"a\",\"focus>a\",\"focusin>a\"]",
+   "console": []
+  },
+  "an autofocus element that a script inserts": {
+   "result": "[\"b\",\"b\",\"focus>b\",\"focusin>b\"]",
+   "console": []
+  },
+  "autofocus is processed once": {
+   "result": "[\"a\",\"a\",\"focus>a\",\"focusin>a\"]",
+   "console": []
+  },
+  "an element that has the focus stops autofocus": {
+   "result": "[\"x\",\"x\",\"focus>x\",\"focusin>x\"]",
+   "console": [
+    [
+     "info",
+     "Autofocus processing was blocked because a document already has a focused element."
+    ]
+   ]
+  },
+  "a fragment stops autofocus": {
+   "result": "[\"BODY\",\"BODY\"]",
+   "console": [
+    [
+     "info",
+     "Autofocus processing was blocked because a document's URL has a fragment '#target'."
+    ]
+   ]
+  },
+  "a candidate that can't have the focus is passed over": {
+   "result": "[\"b\",\"b\",\"focus>b\",\"focusin>b\"]",
+   "console": []
+  },
+  "a candidate that a script removed is passed over": {
+   "result": "[\"b\",\"b\",\"focus>b\",\"focusin>b\"]",
+   "console": []
+  },
+  "autofocus in a shadow tree": {
+   "result": "[\"host/s\",\"host/s\",\"focus>host\",\"focusin>host\"]",
+   "console": []
+  },
+  "autofocus in a frame": {
+   "result": "[\"not kept\",\"f/i\"]",
+   "console": []
+  },
+  "autofocus in a sandboxed frame": {
+   "result": "[\"not kept\",\"BODY\"]",
+   "console": [
+    [
+     "error",
+     "Blocked autofocusing on a <input> element because the element's frame is sandboxed and the 'allow-scripts' permission is not set."
+    ]
+   ]
+  },
+  "the dialog focusing steps end autofocus": {
+   "result": "[\"b\",\"b\",\"focus>b\",\"focusin>b\"]",
+   "console": []
+  },
+  "a popover's focusing steps end autofocus": {
+   "result": "[\"b\",\"b\",\"focus>b\",\"focusin>b\"]",
+   "console": []
+  }
+ }
+}
