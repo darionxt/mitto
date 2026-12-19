@@ -153,6 +153,26 @@ TEST(FragmentItemsTest, FloatLocation) {
             PhysicalOffset(LayoutUnit(750), LayoutUnit()));
 }
 
+// A block that comes among the lines puts them in anonymous blocks of their
+// own. A float before them stays in the block, and keeps no item of its old
+// lines, though the block's children are not inline any more when it is laid
+// out again.
+TEST(FragmentItemsTest, FloatLeavesItsItemsWhenABlockComes) {
+  InlineTreeForTest tree(
+      u"<div><span id=f style='float: left; width: 50px; height: 10px'>"
+      u"</span>Hello</div>");
+  LayOut(&tree.Block(), 800);
+  auto& box = To<LayoutBox>(tree.BoxOf(u"f"));
+  ASSERT_TRUE(box.HasInlineFragments());
+
+  tree.Add(tree.Block(), u"<div>block</div>", box.NextSibling());
+  ASSERT_EQ(box.Parent(), &tree.Block());
+  ASSERT_FALSE(tree.Block().ChildrenInline());
+  LayOut(&tree.Block(), 800);
+  EXPECT_FALSE(tree.Block().GetPhysicalFragment(0)->HasItems());
+  EXPECT_FALSE(box.HasInlineFragments());
+}
+
 // A line of text wider than its block overflows it.
 TEST(FragmentItemsTest, ScrollableOverflowOfText) {
   const LayoutUnit width = WidthOf(u"<div>Hello world again</div>");
