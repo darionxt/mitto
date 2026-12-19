@@ -156,6 +156,43 @@ EOverflow ToOverflow(std::string_view value) {
                                       {"visible", EOverflow::kVisible}});
 }
 
+double ToNumber(std::string_view value) {
+  double number;
+  CHECK(base::StringToDouble(value, &number)) << value;
+  return number;
+}
+
+StyleContentAlignmentData ToContentAlignment(std::string_view value) {
+  using Position = ContentPosition;
+  using Distribution = ContentDistributionType;
+  return ToKeyword<StyleContentAlignmentData>(
+      value,
+      {{"center", {Position::kCenter, Distribution::kDefault}},
+       {"end", {Position::kEnd, Distribution::kDefault}},
+       {"flex-end", {Position::kFlexEnd, Distribution::kDefault}},
+       {"flex-start", {Position::kFlexStart, Distribution::kDefault}},
+       {"normal", {Position::kNormal, Distribution::kDefault}},
+       {"space-around", {Position::kNormal, Distribution::kSpaceAround}},
+       {"space-between", {Position::kNormal, Distribution::kSpaceBetween}},
+       {"space-evenly", {Position::kNormal, Distribution::kSpaceEvenly}},
+       {"start", {Position::kStart, Distribution::kDefault}},
+       {"stretch", {Position::kNormal, Distribution::kStretch}}});
+}
+
+StyleSelfAlignmentData ToSelfAlignment(std::string_view value) {
+  return StyleSelfAlignmentData(
+      ToKeyword<ItemPosition>(value, {{"auto", ItemPosition::kAuto},
+                                      {"baseline", ItemPosition::kBaseline},
+                                      {"center", ItemPosition::kCenter},
+                                      {"end", ItemPosition::kEnd},
+                                      {"flex-end", ItemPosition::kFlexEnd},
+                                      {"flex-start", ItemPosition::kFlexStart},
+                                      {"normal", ItemPosition::kNormal},
+                                      {"start", ItemPosition::kStart},
+                                      {"stretch", ItemPosition::kStretch}}),
+      OverflowAlignment::kDefault);
+}
+
 // Sets a property whose value is a length. Returns false for another one.
 bool SetLength(ComputedStyleBuilder& builder,
                std::string_view property,
@@ -164,6 +201,8 @@ bool SetLength(ComputedStyleBuilder& builder,
   using Setter = void (*)(Builder&, Length);
   static constexpr std::pair<std::string_view, Setter> kSetters[] = {
       {"bottom", [](Builder& b, Length l) { b.SetBottom(std::move(l)); }},
+      {"flex-basis",
+       [](Builder& b, Length l) { b.SetFlexBasis(std::move(l)); }},
       {"height", [](Builder& b, Length l) { b.SetHeight(std::move(l)); }},
       {"left", [](Builder& b, Length l) { b.SetLeft(std::move(l)); }},
       {"margin-bottom",
@@ -237,7 +276,13 @@ void SetWhiteSpace(ComputedStyleBuilder& builder, std::string_view value) {
 void SetKeyword(ComputedStyleBuilder& builder,
                 std::string_view property,
                 std::string_view value) {
-  if (property == "-webkit-line-clamp") {
+  if (property == "-webkit-box-flex") {
+    builder.SetBoxFlex(static_cast<float>(ToNumber(value)));
+  } else if (property == "-webkit-box-orient") {
+    builder.SetBoxOrient(
+        ToKeyword<EBoxOrient>(value, {{"horizontal", EBoxOrient::kHorizontal},
+                                      {"vertical", EBoxOrient::kVertical}}));
+  } else if (property == "-webkit-line-clamp") {
     // With `display: -webkit-box` and `-webkit-box-orient: vertical`, which
     // the style adjuster makes a block of.
     int lines = 0;
@@ -251,11 +296,11 @@ void SetKeyword(ComputedStyleBuilder& builder,
                                          {"disc", ETextSecurity::kDisc},
                                          {"square", ETextSecurity::kSquare}}));
   } else if (property == "align-content") {
-    builder.SetAlignContent(StyleContentAlignmentData(
-        ToKeyword<ContentPosition>(value, {{"center", ContentPosition::kCenter},
-                                           {"end", ContentPosition::kEnd},
-                                           {"start", ContentPosition::kStart}}),
-        ContentDistributionType::kDefault));
+    builder.SetAlignContent(ToContentAlignment(value));
+  } else if (property == "align-items") {
+    builder.SetAlignItems(ToSelfAlignment(value));
+  } else if (property == "align-self") {
+    builder.SetAlignSelf(ToSelfAlignment(value));
   } else if (property == "border-width") {
     // The borders are solid ones, as others have no width.
     const Sides widths = ToSides(value);
@@ -275,6 +320,8 @@ void SetKeyword(ComputedStyleBuilder& builder,
                                                {"left", EClear::kLeft},
                                                {"none", EClear::kNone},
                                                {"right", EClear::kRight}}));
+  } else if (property == "column-gap") {
+    builder.SetColumnGap(ToLength(value));
   } else if (property == "contain") {
     builder.SetContain(ToKeyword<Containment>(
         value, {{"layout", kContainsLayout}, {"paint", kContainsPaint}}));
@@ -283,7 +330,8 @@ void SetKeyword(ComputedStyleBuilder& builder,
         value, {{"ltr", TextDirection::kLtr}, {"rtl", TextDirection::kRtl}}));
   } else if (property == "display") {
     builder.SetDisplay(
-        ToKeyword<EDisplay>(value, {{"block", EDisplay::kBlock},
+        ToKeyword<EDisplay>(value, {{"-webkit-box", EDisplay::kWebkitBox},
+                                    {"block", EDisplay::kBlock},
                                     {"flex", EDisplay::kFlex},
                                     {"flow-root", EDisplay::kFlowRoot},
                                     {"inline", EDisplay::kInline},
@@ -292,6 +340,21 @@ void SetKeyword(ComputedStyleBuilder& builder,
                                     {"ruby-text", EDisplay::kRubyText},
                                     {"table", EDisplay::kTable},
                                     {"table-cell", EDisplay::kTableCell}}));
+  } else if (property == "flex-direction") {
+    builder.SetFlexDirection(ToKeyword<EFlexDirection>(
+        value, {{"column", EFlexDirection::kColumn},
+                {"column-reverse", EFlexDirection::kColumnReverse},
+                {"row", EFlexDirection::kRow},
+                {"row-reverse", EFlexDirection::kRowReverse}}));
+  } else if (property == "flex-grow") {
+    builder.SetFlexGrow(static_cast<float>(ToNumber(value)));
+  } else if (property == "flex-shrink") {
+    builder.SetFlexShrink(static_cast<float>(ToNumber(value)));
+  } else if (property == "flex-wrap") {
+    builder.SetFlexWrap(StyleFlexWrapData(ToKeyword<FlexWrapMode>(
+        value, {{"nowrap", FlexWrapMode::kNowrap},
+                {"wrap", FlexWrapMode::kWrap},
+                {"wrap-reverse", FlexWrapMode::kWrapReverse}})));
   } else if (property == "float") {
     builder.SetFloating(ToKeyword<EFloat>(
         value, {{"left", EFloat::kLeft}, {"right", EFloat::kRight}}));
@@ -302,6 +365,8 @@ void SetKeyword(ComputedStyleBuilder& builder,
       description.computed_size = size;
       description.adjusted_size = size;
     });
+  } else if (property == "justify-content") {
+    builder.SetJustifyContent(ToContentAlignment(value));
   } else if (property == "justify-self") {
     builder.SetJustifySelf(StyleSelfAlignmentData(
         ToKeyword<ItemPosition>(value, {{"center", ItemPosition::kCenter},
@@ -319,6 +384,10 @@ void SetKeyword(ComputedStyleBuilder& builder,
         value, {{"block", kMarginTrimBlock},
                 {"block-end", kMarginTrimBlockEnd},
                 {"block-start", kMarginTrimBlockStart}}));
+  } else if (property == "order") {
+    int order;
+    CHECK(base::StringToInt(value, &order)) << value;
+    builder.SetOrder(order);
   } else if (property == "overflow-x") {
     builder.SetOverflowX(ToOverflow(value));
   } else if (property == "overflow-y") {
@@ -329,6 +398,13 @@ void SetKeyword(ComputedStyleBuilder& builder,
                                      {"fixed", EPosition::kFixed},
                                      {"relative", EPosition::kRelative},
                                      {"static", EPosition::kStatic}}));
+  } else if (property == "reading-flow") {
+    builder.SetReadingFlow(ToKeyword<EReadingFlow>(
+        value, {{"flex-flow", EReadingFlow::kFlexFlow},
+                {"flex-visual", EReadingFlow::kFlexVisual},
+                {"normal", EReadingFlow::kNormal}}));
+  } else if (property == "row-gap") {
+    builder.SetRowGap(ToLength(value));
   } else if (property == "scrollbar-gutter") {
     builder.SetScrollbarGutter(ToKeyword<unsigned>(
         value,
@@ -439,6 +515,20 @@ void SetDeclaration(ComputedStyleBuilder& builder,
   if (property == "overflow") {
     SetKeyword(builder, "overflow-x", value);
     SetKeyword(builder, "overflow-y", value);
+    return;
+  }
+  if (property == "gap") {
+    SetKeyword(builder, "row-gap", value);
+    SetKeyword(builder, "column-gap", value);
+    return;
+  }
+  if (property == "flex") {
+    // The grow factor, the shrink factor and the basis, as in "1 0 20px".
+    const std::vector<std::string_view> values = Split(value, " ");
+    CHECK_EQ(values.size(), 3u) << value;
+    SetKeyword(builder, "flex-grow", values[0]);
+    SetKeyword(builder, "flex-shrink", values[1]);
+    SetLength(builder, "flex-basis", values[2]);
     return;
   }
   SetKeyword(builder, property, value);

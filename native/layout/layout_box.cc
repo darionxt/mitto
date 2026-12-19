@@ -329,6 +329,30 @@ const PhysicalBoxFragment* LayoutBox::GetPhysicalFragment(size_t index) const {
       layout_results_[index]->GetPhysicalFragment());
 }
 
+bool LayoutBox::IsReadingFlowContainer() const {
+  switch (Style().ReadingFlow()) {
+    case EReadingFlow::kNormal:
+      return false;
+    case EReadingFlow::kFlexVisual:
+    case EReadingFlow::kFlexFlow:
+      return IsFlexibleBox();
+    case EReadingFlow::kGridRows:
+    case EReadingFlow::kGridColumns:
+    case EReadingFlow::kGridOrder:
+      return IsLayoutGrid();
+    case EReadingFlow::kSourceOrder:
+      return IsLayoutBlock() || IsFlexibleBox() || IsLayoutGrid();
+  }
+  return false;
+}
+
+base::span<const cppgc::Member<Node>> LayoutBox::ReadingFlowNodes() const {
+  if (!PhysicalFragmentCount()) {
+    return {};
+  }
+  return GetPhysicalFragment(0)->ReadingFlowNodes();
+}
+
 void LayoutBox::AddMeasureLayoutResult(const LayoutResult* result) {
   // Ensure the given result is valid for the measure cache.
   if (result->Status() != LayoutResult::kSuccess ||

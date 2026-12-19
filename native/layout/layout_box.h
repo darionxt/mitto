@@ -53,6 +53,7 @@
 #include <optional>
 
 #include "base/check.h"
+#include "base/containers/span.h"
 #include "mitto/dom/heap_vector.h"
 #include "mitto/geometry/layout_unit.h"
 #include "mitto/geometry/physical_offset.h"
@@ -101,6 +102,11 @@ class LayoutBox : public LayoutBoxModelObject {
   }
   bool IsGridItem() const { return Parent() && Parent()->IsLayoutGrid(); }
 
+  // Whether reading-flow orders the children of this box, and the order it
+  // gives their nodes once the box is laid out.
+  bool IsReadingFlowContainer() const;
+  base::span<const cppgc::Member<Node>> ReadingFlowNodes() const;
+
   // An image or a form control: a box with a content of its own that its
   // `display` does not change. A fieldset is none, as it has children.
   bool IsSemiReplaced() const { return HasType(kSemiReplaced); }
@@ -119,8 +125,8 @@ class LayoutBox : public LayoutBoxModelObject {
 
   // Whether content may overflow the box at its top or its left, rather than
   // at the other side, which is where it can be scrolled to.
-  bool HasTopOverflow() const;
-  bool HasLeftOverflow() const;
+  virtual bool HasTopOverflow() const;
+  virtual bool HasLeftOverflow() const;
 
   OverflowClipAxes GetOverflowClipAxes() const;
   // Whether `overflow-clip-margin` moves the edge that it clips at.
