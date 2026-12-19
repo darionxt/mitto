@@ -292,6 +292,10 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   // The same with the style that it has, whose effect on the box has changed.
   void ReapplyStyle() { StyleDidChange(&Style(), Style()); }
 
+  // Whether `overflow` counts for it. Otherwise HasNonVisibleOverflow() is
+  // false, and it gets no scrollable area, whatever its overflow.
+  virtual bool RespectsCSSOverflow() const { return false; }
+
   // Containment of the style, for the boxes that may have it.
   bool ShouldApplyPaintContainment(const ComputedStyle& style) const {
     return style.ContainsPaint() && IsEligibleForPaintOrLayoutContainment();

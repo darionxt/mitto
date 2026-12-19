@@ -29,8 +29,6 @@ class LayoutTableSection final : public LayoutBlock {
   LayoutBox* CreateAnonymousBoxWithSameTypeAs(
       const LayoutObject* parent) const override;
   bool CanMergeWith(const LayoutBoxModelObject& other) const override;
-
- protected:
   bool RespectsCSSOverflow() const override;
 
  private:
