@@ -293,7 +293,7 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
 
   // Whether `overflow` counts for it. Otherwise HasNonVisibleOverflow() is
   // false, and it gets no scrollable area, whatever its overflow.
-  virtual bool RespectsCSSOverflow() const { return false; }
+  virtual bool RespectsCSSOverflow() const;
 
   // Containment of the style, for the boxes that may have it.
   bool ShouldApplyPaintContainment(const ComputedStyle& style) const {
