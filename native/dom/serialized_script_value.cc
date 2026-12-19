@@ -69,6 +69,11 @@
 #include "mitto/bindings/v8_blob.h"
 #include "mitto/bindings/v8_conversions.h"
 #include "mitto/bindings/v8_dom_exception.h"
+#include "mitto/bindings/v8_dom_matrix.h"
+#include "mitto/bindings/v8_dom_matrix_read_only.h"
+#include "mitto/bindings/v8_dom_point.h"
+#include "mitto/bindings/v8_dom_point_read_only.h"
+#include "mitto/bindings/v8_dom_quad.h"
 #include "mitto/bindings/v8_dom_rect.h"
 #include "mitto/bindings/v8_dom_rect_read_only.h"
 #include "mitto/bindings/v8_file.h"
@@ -81,6 +86,11 @@
 #include "mitto/dom/blob.h"
 #include "mitto/dom/blob_data.h"
 #include "mitto/dom/dom_exception.h"
+#include "mitto/dom/dom_matrix.h"
+#include "mitto/dom/dom_matrix_read_only.h"
+#include "mitto/dom/dom_point.h"
+#include "mitto/dom/dom_point_read_only.h"
+#include "mitto/dom/dom_quad.h"
 #include "mitto/dom/dom_rect.h"
 #include "mitto/dom/dom_rect_read_only.h"
 #include "mitto/dom/execution_context.h"
@@ -110,8 +120,15 @@ constexpr uint8_t kMessagePortTag = 'M';
 constexpr uint8_t kBlobTag = 'b';
 constexpr uint8_t kFileTag = 'f';
 constexpr uint8_t kFileListTag = 'l';
+constexpr uint8_t kDOMPointTag = 'Q';
+constexpr uint8_t kDOMPointReadOnlyTag = 'W';
 constexpr uint8_t kDOMRectTag = 'E';
 constexpr uint8_t kDOMRectReadOnlyTag = 'R';
+constexpr uint8_t kDOMQuadTag = 'T';
+constexpr uint8_t kDOMMatrixTag = 'Y';
+constexpr uint8_t kDOMMatrixReadOnlyTag = 'U';
+constexpr uint8_t kDOMMatrix2DTag = 'I';
+constexpr uint8_t kDOMMatrix2DReadOnlyTag = 'O';
 constexpr uint8_t kDOMExceptionTag = 'x';
 constexpr uint8_t kQuotaExceededErrorTag = 'q';
 constexpr uint8_t kReadableStreamTransferTag = 'r';
@@ -499,6 +516,15 @@ class Serializer final : public v8::ValueSerializer::Delegate {
     serializer_.WriteUint32(0);
   }
 
+  // A point's x, y, z and w, as Blink writes a DOMPoint and each of a
+  // DOMQuad's.
+  void WritePoint(const DOMPointReadOnly& point) {
+    serializer_.WriteDouble(point.X());
+    serializer_.WriteDouble(point.Y());
+    serializer_.WriteDouble(point.Z());
+    serializer_.WriteDouble(point.W());
+  }
+
   // V8ScriptValueSerializer::WriteDOMObject(), for the objects of the
   // Runtime's: whether it wrote `wrappable`. It throws why not where Blink
   // does, and sets `thrown_`.
@@ -541,6 +567,49 @@ class Serializer final : public v8::ValueSerializer::Delegate {
       serializer_.WriteDouble(rect.Y());
       serializer_.WriteDouble(rect.Width());
       serializer_.WriteDouble(rect.Height());
+      return true;
+    }
+    if (info == &bindings::V8DOMPoint::kWrapperTypeInfo ||
+        info == &bindings::V8DOMPointReadOnly::kWrapperTypeInfo) {
+      WriteAndRequireInterfaceTag(
+          info == &bindings::V8DOMPoint::kWrapperTypeInfo
+              ? kDOMPointTag
+              : kDOMPointReadOnlyTag);
+      WritePoint(static_cast<const DOMPointReadOnly&>(wrappable));
+      return true;
+    }
+    if (info == &bindings::V8DOMQuad::kWrapperTypeInfo) {
+      const auto& quad = static_cast<const DOMQuad&>(wrappable);
+      WriteAndRequireInterfaceTag(kDOMQuadTag);
+      for (const DOMPoint* point :
+           {quad.P1(), quad.P2(), quad.P3(), quad.P4()}) {
+        WritePoint(*point);
+      }
+      return true;
+    }
+    if (info == &bindings::V8DOMMatrix::kWrapperTypeInfo ||
+        info == &bindings::V8DOMMatrixReadOnly::kWrapperTypeInfo) {
+      const auto& matrix = static_cast<const DOMMatrixReadOnly&>(wrappable);
+      const bool is_read_only =
+          info == &bindings::V8DOMMatrixReadOnly::kWrapperTypeInfo;
+      if (matrix.Is2D()) {
+        WriteAndRequireInterfaceTag(is_read_only ? kDOMMatrix2DReadOnlyTag
+                                                 : kDOMMatrix2DTag);
+        for (const double value : {matrix.A(), matrix.B(), matrix.C(),
+                                   matrix.D(), matrix.E(), matrix.F()}) {
+          serializer_.WriteDouble(value);
+        }
+      } else {
+        WriteAndRequireInterfaceTag(is_read_only ? kDOMMatrixReadOnlyTag
+                                                 : kDOMMatrixTag);
+        for (const double value :
+             {matrix.M11(), matrix.M12(), matrix.M13(), matrix.M14(),
+              matrix.M21(), matrix.M22(), matrix.M23(), matrix.M24(),
+              matrix.M31(), matrix.M32(), matrix.M33(), matrix.M34(),
+              matrix.M41(), matrix.M42(), matrix.M43(), matrix.M44()}) {
+          serializer_.WriteDouble(value);
+        }
+      }
       return true;
     }
     if (info == &bindings::V8MessagePort::kWrapperTypeInfo) {
@@ -850,6 +919,24 @@ std::vector<uint8_t> RequiredInterfaces(const std::vector<uint8_t>& data) {
   return std::vector<uint8_t>(tags.begin(), tags.end());
 }
 
+// What a Known Gap makes of the geometry interface `info`, which has a class.
+bindings::ScriptWrappable* DefaultGeometryObject(
+    const bindings::WrapperTypeInfo& info) {
+  if (&info == &bindings::V8DOMPoint::kWrapperTypeInfo) {
+    return DOMPoint::CreateForKnownGap(info);
+  }
+  if (&info == &bindings::V8DOMPointReadOnly::kWrapperTypeInfo) {
+    return DOMPointReadOnly::CreateForKnownGap(info);
+  }
+  if (&info == &bindings::V8DOMQuad::kWrapperTypeInfo) {
+    return DOMQuad::CreateForKnownGap(info);
+  }
+  if (&info == &bindings::V8DOMMatrix::kWrapperTypeInfo) {
+    return DOMMatrix::CreateForKnownGap(info);
+  }
+  return DOMMatrixReadOnly::CreateForKnownGap(info);
+}
+
 // The interface of the Runtime's that Blink's tag `tag` stands for, or null.
 const bindings::WrapperTypeInfo* InterfaceOfTag(uint8_t tag) {
   switch (tag) {
@@ -863,6 +950,18 @@ const bindings::WrapperTypeInfo* InterfaceOfTag(uint8_t tag) {
       return &bindings::V8DOMRect::kWrapperTypeInfo;
     case kDOMRectReadOnlyTag:
       return &bindings::V8DOMRectReadOnly::kWrapperTypeInfo;
+    case kDOMPointTag:
+      return &bindings::V8DOMPoint::kWrapperTypeInfo;
+    case kDOMPointReadOnlyTag:
+      return &bindings::V8DOMPointReadOnly::kWrapperTypeInfo;
+    case kDOMQuadTag:
+      return &bindings::V8DOMQuad::kWrapperTypeInfo;
+    case kDOMMatrix2DTag:
+    case kDOMMatrixTag:
+      return &bindings::V8DOMMatrix::kWrapperTypeInfo;
+    case kDOMMatrix2DReadOnlyTag:
+    case kDOMMatrixReadOnlyTag:
+      return &bindings::V8DOMMatrixReadOnly::kWrapperTypeInfo;
     case kDOMExceptionTag:
       return &bindings::V8DOMException::kWrapperTypeInfo;
     case kQuotaExceededErrorTag:
@@ -1104,6 +1203,15 @@ class Deserializer final : public v8::ValueDeserializer::Delegate {
 
   // The wrapper of `object`, which V8 read, as ScriptWrappable::ToV8() makes
   // one.
+  // A point's x, y, z and w, as Blink reads a DOMPoint and each of a
+  // DOMQuad's.
+  bool ReadPoint(bindings::DOMPointInit& point) {
+    return deserializer_.ReadDouble(&point.x) &&
+           deserializer_.ReadDouble(&point.y) &&
+           deserializer_.ReadDouble(&point.z) &&
+           deserializer_.ReadDouble(&point.w);
+  }
+
   v8::MaybeLocal<v8::Object> NewWrapper(bindings::ScriptWrappable* object) {
     v8::Local<v8::Object> wrapper;
     if (!NewInstance(*object->GetWrapperTypeInfo()).ToLocal(&wrapper)) {
@@ -1145,6 +1253,46 @@ class Deserializer final : public v8::ValueDeserializer::Delegate {
           return NewWrapper(DOMRect::Create(x, y, width, height));
         }
         return NewWrapper(DOMRectReadOnly::Create(x, y, width, height));
+      }
+      case kDOMPointTag:
+      case kDOMPointReadOnlyTag: {
+        bindings::DOMPointInit point;
+        if (!ReadPoint(point)) {
+          return {};
+        }
+        if (tag == kDOMPointTag) {
+          return NewWrapper(DOMPoint::FromPoint(point));
+        }
+        return NewWrapper(DOMPointReadOnly::FromPoint(point));
+      }
+      case kDOMQuadTag: {
+        std::array<bindings::DOMPointInit, 4> points;
+        for (bindings::DOMPointInit& point : points) {
+          if (!ReadPoint(point)) {
+            return {};
+          }
+        }
+        return NewWrapper(
+            DOMQuad::Create(points[0], points[1], points[2], points[3]));
+      }
+      case kDOMMatrix2DTag:
+      case kDOMMatrix2DReadOnlyTag:
+      case kDOMMatrixTag:
+      case kDOMMatrixReadOnlyTag: {
+        std::array<double, 16> values = {};
+        const size_t count =
+            tag == kDOMMatrix2DTag || tag == kDOMMatrix2DReadOnlyTag ? 6 : 16;
+        for (size_t i = 0; i < count; ++i) {
+          if (!deserializer_.ReadDouble(&values[i])) {
+            return {};
+          }
+        }
+        const base::span<const double> sequence =
+            base::span(values).first(count);
+        if (tag == kDOMMatrix2DTag || tag == kDOMMatrixTag) {
+          return NewWrapper(DOMMatrix::CreateForSerialization(sequence));
+        }
+        return NewWrapper(DOMMatrixReadOnly::CreateForSerialization(sequence));
       }
       case kMessagePortTag: {
         uint32_t index = 0;
@@ -1259,6 +1407,19 @@ class Deserializer final : public v8::ValueDeserializer::Delegate {
         // keeps one, which was always empty: an empty FileList now.
         if (interfaces[index].info == &bindings::V8FileList::kWrapperTypeInfo) {
           return NewWrapper(bindings::MakeGarbageCollected<FileList>());
+        }
+        // A geometry object that a Runtime without its class stored, which a
+        // Known Gap made with nothing given: one of the defaults that its
+        // class makes for a Known Gap now.
+        for (const bindings::WrapperTypeInfo* const geometry :
+             {&bindings::V8DOMPoint::kWrapperTypeInfo,
+              &bindings::V8DOMPointReadOnly::kWrapperTypeInfo,
+              &bindings::V8DOMQuad::kWrapperTypeInfo,
+              &bindings::V8DOMMatrix::kWrapperTypeInfo,
+              &bindings::V8DOMMatrixReadOnly::kWrapperTypeInfo}) {
+          if (interfaces[index].info == geometry) {
+            return NewWrapper(DefaultGeometryObject(*geometry));
+          }
         }
         // An object of the interface with nothing behind it, as
         // NewObjectOfInterface() makes one, from the template alone.

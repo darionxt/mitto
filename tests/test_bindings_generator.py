@@ -3569,6 +3569,18 @@ def test_a_stringifier_operation_calls_the_classs_to_string() -> None:
     assert '"toString", kInterfaceName, StringifierCallback, 0, v8::None' in source
 
 
+def test_a_stringifier_operation_that_raises_passes_an_exception_state() -> None:
+    # DOMMatrixReadOnly's `[Exposed=Window, RaisesException] stringifier;`, which throws for a NaN.
+    thing = _interface(stringifier="", stringifier_raises=True)
+
+    source = _bindings_of(thing, ImplementedInterface("Thing", "mitto/dom/thing.h"))
+
+    callback = source[source.index("void StringifierCallback") :]
+    callback = callback[: callback.index("\n}")]
+    assert "impl->ToString(exception_state)" in callback
+    assert callback.index("if (exception_state.HadException()) {") < callback.index("info.GetReturnValue().Set(")
+
+
 def test_an_attribute_setter_throws_blinks_message_for_a_value_that_is_no_object_of_its_interface() -> None:
     # TreeWalker's currentNode: NativeValueTraitsInterfaceNotOfType() without an argument index.
     node = IdlType(TypeKind.INTERFACE, "Thing")
