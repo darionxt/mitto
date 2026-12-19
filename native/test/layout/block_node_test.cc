@@ -334,11 +334,16 @@ TEST(BlockNodeTest, TextMarksItsBlockEachTime) {
 
 TEST(BlockNodeTest, BreakIsNoWhiteSpace) {
   BoxTreeForTest tree;
+  auto* const spaces =
+      To<LayoutBlockFlow>(tree.Add(&tree.View(), EDisplay::kBlock));
+  tree.AddText(spaces, u" ");
+  EXPECT_TRUE(InlineNode(spaces).IsBlockLevel());
+
+  // A block that was never laid out keeps the text it collected when a child
+  // comes in, so the break goes in a block of its own.
   auto* const container =
       To<LayoutBlockFlow>(tree.Add(&tree.View(), EDisplay::kBlock));
   tree.AddText(container, u" ");
-  EXPECT_TRUE(InlineNode(container).IsBlockLevel());
-
   auto* const line_break =
       bindings::MakeGarbageCollected<LayoutBR>(&tree.CreateElement(u"br"));
   line_break->SetStyle(BoxTreeForTest::Style(EDisplay::kInline));

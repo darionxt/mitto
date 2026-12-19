@@ -18,6 +18,8 @@ source_set("text") {
     "hyphenation.h",
     "latin_line_breaks.cc",
     "latin_line_breaks.h",
+    "math_transform.cc",
+    "math_transform.h",
     "tab_size.h",
     "text_break_iterator.cc",
     "text_break_iterator.h",
