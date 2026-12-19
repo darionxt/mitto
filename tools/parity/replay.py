@@ -143,8 +143,8 @@ class Replay:
             none. For a navigation, the path that the window it went in asks for last, in a window that the page opened,
             where the Page's own document stays.
         settles: Whether the Page then stays until its document has navigated no further for a while, for a page whose
-            own script navigates on once it has asked for the request, so that closing the Page cancels none of those
-            navigations.
+            own script navigates on once it has asked for the request, or still has requests under way, so that closing
+            the Page cancels none of them.
         shows_next: Whether the Page then stays until the page shows its "next" link, for a page that asks for nothing
             more once its own script has seen each of its requests end, so that closing the Page cancels none.
     """
@@ -539,17 +539,26 @@ def _style_replays() -> dict[str, Replay]:
     """Return what produces each case of the style runs: a Page that lays its document out, as Chrome's did.
 
     Only a Page makes each of them, once it asks for what an element's style names, loads a paint worklet or a CSS
-    module, or raises an image's priority when its layout finds the image in the viewport. Each names the issue that
-    makes a Page do so. A Page of the first page stays until the page says that the case's part is done, which each
-    part does by itself, so that an issue can clear its marks before another clears its own. A Page of the images'
-    page stays until the run's last request. The kind of a paint worklet's module and of a CSS module is the nearest
-    that a caller has, which only says that the request is no navigation: their makers add the Request Kinds that the
+    module, or raises an image's priority when its layout finds the image in the viewport. Each that no Page makes yet
+    names the issue that makes a Page do so. A Page of the first page stays until the page says that the case's part is
+    done, which each part does by itself, so that an issue can clear its marks before another clears its own, and then
+    for a while longer, since the requests that say so are still under way and closing the Page would cancel them. A
+    Page of the images' page stays until the run's last request. The kind of a paint worklet's module is the nearest
+    that a caller has, which only says that the request is no navigation: its maker adds the Request Kind that the
     Baselines show.
     """
     done = STYLE_RUNS[0].done_path
 
-    def style(kind: RequestKind, made_by: int, until: str, host: str | None = None) -> Replay:
-        return Replay(kind, host=host, page=STYLE_START_PATH, made_by_a_page=made_by, through_page=True, until=until)
+    def style(kind: RequestKind, made_by: int | None, until: str, host: str | None = None) -> Replay:
+        return Replay(
+            kind,
+            host=host,
+            page=STYLE_START_PATH,
+            made_by_a_page=made_by,
+            through_page=True,
+            until=until,
+            settles=True,
+        )
 
     images = (
         "style_background_image",
@@ -573,8 +582,8 @@ def _style_replays() -> dict[str, Replay]:
         "paint_worklet": style(RequestKind.MODULE, 724, paint_worklets),
         "paint_worklet_import": style(RequestKind.MODULE, 724, paint_worklets),
         "paint_worklet_cross_site": style(RequestKind.MODULE, 724, paint_worklets, CROSS_SITE_HOST),
-        "css_module": style(RequestKind.STYLE, 723, css_modules),
-        "css_module_cross_site": style(RequestKind.STYLE, 723, css_modules, CROSS_SITE_HOST),
+        "css_module": style(RequestKind.MODULE_CSS, None, css_modules),
+        "css_module_cross_site": style(RequestKind.MODULE_CSS, None, css_modules, CROSS_SITE_HOST),
         "priority_image_in_viewport": priority,
         "priority_image_below": priority,
     }
