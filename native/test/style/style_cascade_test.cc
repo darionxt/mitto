@@ -1535,7 +1535,7 @@ TEST(StyleCascadeTest, EveryLengthInheritsTheSameAtAnotherZoom) {
       break;
     }
   }
-  EXPECT_GT(checked, 60);
+  EXPECT_TRUE(checked > 60) << checked;
 }
 
 }  // namespace mitto
