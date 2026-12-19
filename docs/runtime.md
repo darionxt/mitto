@@ -1402,6 +1402,7 @@ Known Gaps of the cascade:
 - The preferred color scheme of a frame is the Machine's, where Chrome's goes by the color scheme of the `<iframe>`.
 - With a contrast theme the system colors are the theme's, and nothing else changes: no property is forced to them.
 - A container query unit is of the viewport, as no container has a size yet.
+- `inherit` under a changed `zoom` takes the parent's value as it is, where Blink applies it again at the child's zoom for each of the 129 properties that zoom affects, so a length that the child inherits comes out scaled by the parent's zoom over the child's.
 - The sheets of `adoptedStyleSheets` give no rules to the cascade.
 - Animations and transitions change no style, and `position-try-fallbacks` turns no declaration around.
 - A length that a child inherits, such as a `line-height`, keeps the parent's size on the screen, where Chrome scales it to the child's `zoom`.
