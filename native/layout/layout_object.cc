@@ -622,4 +622,12 @@ bool LayoutObject::ComputeIsAbsoluteContainer(const ComputedStyle& style,
   return is_fixed_container || style.GetPosition() != EPosition::kStatic;
 }
 
+bool LayoutObject::HasInlineFragments() const {
+  return false;
+}
+
+uint32_t LayoutObject::FirstInlineFragmentItemIndex() const {
+  return 0u;
+}
+
 }  // namespace mitto
