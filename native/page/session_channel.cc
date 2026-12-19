@@ -575,7 +575,7 @@ class SessionLink final : public PageChannel::Delegate
         runner_->OnResponseBody(std::move(frame.body));
         return;
       case PageMessage::kResponseEnded:
-        runner_->OnResponseEnded(frame.ended);
+        runner_->OnResponseEnded(std::move(frame.ended));
         return;
       case PageMessage::kRequestBodyCredit:
         runner_->OnRequestBodyCredit(frame.request_body_credit);

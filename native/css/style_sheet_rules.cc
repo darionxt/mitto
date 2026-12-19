@@ -51,6 +51,27 @@ void Append(StyleSheetRules& rules, scoped_refptr<const StyleRuleBase> rule) {
   }
 }
 
+std::unique_ptr<StyleSheetRules> Parse(
+    std::u16string_view text,
+    scoped_refptr<const CssParserContext> context,
+    CssNamespaces namespaces,
+    bool takes_imports) {
+  auto rules = std::make_unique<StyleSheetRules>();
+  rules->namespaces = std::move(namespaces);
+  CssParserImpl parser(std::move(context), &rules->namespaces);
+  CssTokenStream stream(text);
+  rules->starts_with_rule = parser.ConsumeRuleList(
+      stream, CssParserImpl::kTopLevelRules, CssParserImpl::Nesting(),
+      [&](scoped_refptr<const StyleRuleBase> rule) {
+        if (!takes_imports && DynamicTo<StyleRuleImport>(rule)) {
+          rules->had_refused_import = true;
+          return;
+        }
+        Append(*rules, std::move(rule));
+      });
+  return rules;
+}
+
 }  // namespace
 
 StyleSheetRules::StyleSheetRules() = default;
@@ -59,15 +80,16 @@ StyleSheetRules::~StyleSheetRules() = default;
 std::unique_ptr<StyleSheetRules> ParseStyleSheet(
     std::u16string_view text,
     scoped_refptr<const CssParserContext> context) {
-  auto rules = std::make_unique<StyleSheetRules>();
-  CssParserImpl parser(std::move(context), &rules->namespaces);
-  CssTokenStream stream(text);
-  rules->starts_with_rule = parser.ConsumeRuleList(
-      stream, CssParserImpl::kTopLevelRules, CssParserImpl::Nesting(),
-      [&rules](scoped_refptr<const StyleRuleBase> rule) {
-        Append(*rules, std::move(rule));
-      });
-  return rules;
+  return Parse(text, std::move(context), CssNamespaces(),
+               /*takes_imports=*/true);
+}
+
+std::unique_ptr<StyleSheetRules> ParseConstructedStyleSheet(
+    std::u16string_view text,
+    scoped_refptr<const CssParserContext> context,
+    CssNamespaces namespaces) {
+  return Parse(text, std::move(context), std::move(namespaces),
+               /*takes_imports=*/false);
 }
 
 }  // namespace mitto

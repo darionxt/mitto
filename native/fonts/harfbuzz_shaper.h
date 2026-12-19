@@ -36,7 +36,9 @@
 #include <string_view>
 #include <vector>
 
+#include "base/containers/span.h"
 #include "base/memory/raw_ref.h"
+#include "base/memory/raw_span.h"
 #include "mitto/fonts/han_kerning.h"
 #include "mitto/fonts/run_segmenter.h"
 #include "mitto/fonts/shape_result.h"
@@ -53,6 +55,11 @@ class HarfBuzzShaper {
   // `cache` and `text` outlive the shaper. The text is the whole of a line or
   // of a paragraph, for the characters around a part choose its glyphs too.
   HarfBuzzShaper(FontCache& cache, std::u16string_view text);
+  // The same for a text whose segments its owner keeps, as it shapes parts of
+  // it again and again. They cover the text, and outlive the shaper.
+  HarfBuzzShaper(FontCache& cache,
+                 std::u16string_view text,
+                 base::span<const RunSegmenter::Range> segments);
 
   HarfBuzzShaper(const HarfBuzzShaper&) = delete;
   HarfBuzzShaper& operator=(const HarfBuzzShaper&) = delete;
@@ -75,7 +82,8 @@ class HarfBuzzShaper {
 
   const raw_ref<FontCache> cache_;
   const std::u16string_view text_;
-  const std::vector<RunSegmenter::Range> segments_;
+  const std::vector<RunSegmenter::Range> own_segments_;
+  const base::raw_span<const RunSegmenter::Range> segments_;
 };
 
 }  // namespace mitto::fonts

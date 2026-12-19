@@ -714,7 +714,7 @@ void DedicatedWorkerThread::Scope::OnResponse(FrameFromSession frame) {
       requests_->OnResponseBody(std::move(frame.body));
       return;
     case PageMessage::kResponseEnded:
-      requests_->OnResponseEnded(frame.ended);
+      requests_->OnResponseEnded(std::move(frame.ended));
       return;
     case PageMessage::kRequestBodyCredit:
       requests_->OnRequestBodyCredit(frame.request_body_credit);
