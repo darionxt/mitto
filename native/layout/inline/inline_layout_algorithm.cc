@@ -7,7 +7,6 @@
 #include <utility>
 
 #include "base/check_op.h"
-#include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/document.h"
 #include "mitto/layout/block_node.h"
 #include "mitto/layout/constraint_space.h"
@@ -15,6 +14,7 @@
 #include "mitto/layout/exclusions/layout_opportunity.h"
 #include "mitto/layout/exclusions/line_layout_opportunity.h"
 #include "mitto/layout/floats_utils.h"
+#include "mitto/layout/inline/fragment_items_builder.h"
 #include "mitto/layout/inline/inline_box_state.h"
 #include "mitto/layout/inline/inline_child_layout_context.h"
 #include "mitto/layout/inline/inline_item.h"
@@ -160,6 +160,7 @@ void InlineLayoutAlgorithm::CreateLine(const LineLayoutOpportunity& opportunity,
     if (position == LayoutUnit()) {
       inline_size -= hang_width;
     }
+    container_builder_.SetHangInlineSize(hang_width);
   }
 
   // Force an editable empty line or a line with ruby annotations to have
@@ -570,10 +571,11 @@ const LayoutResult* InlineLayoutAlgorithm::Layout() {
 
   const InlineBreakToken* break_token = GetBreakToken();
 
-  // Blink takes the container from the fragment items of the block, which
-  // keeps the items of the line.
+  FragmentItemsBuilder* const items_builder = context_->ItemsBuilder();
+  DCHECK(items_builder);
   LogicalLineContainer* const line_container =
-      bindings::MakeGarbageCollected<LogicalLineContainer>();
+      items_builder->AcquireLogicalLineContainer();
+  DCHECK(line_container);
 
   bool is_line_created = false;
   LayoutUnit line_block_size;
@@ -765,8 +767,12 @@ const LayoutResult* InlineLayoutAlgorithm::Layout() {
     container_builder_.SetLinesUntilClamp(lines_until_clamp_);
   }
 
+  DCHECK(items_builder);
   container_builder_.PropagateChildrenData(*line_container);
-  return container_builder_.ToLineBoxFragment();
+  const LayoutResult* layout_result = container_builder_.ToLineBoxFragment();
+  items_builder->AssociateLogicalLineContainer(
+      line_container, layout_result->GetPhysicalFragment());
+  return layout_result;
 }
 
 // This positions any "leading" floats within the given exclusion space.
