@@ -112,6 +112,7 @@
 #include "mitto/dom/node.h"
 #include "mitto/dom/permissions_policy_state.h"
 #include "mitto/dom/sandbox_flags.h"
+#include "mitto/style/system_colors.h"
 #include "url/gurl.h"
 #include "url/origin.h"
 #include "v8/include/cppgc/member.h"
@@ -455,6 +456,9 @@ class Document : public Node {
   // Document::GetStyleEngine(), or null before EnsureStyleEngine(), which the
   // first that asks for a style calls.
   StyleEngine* GetStyleEngine() const { return style_engine_.Get(); }
+  // The color that the body's style has, and those that the attributes of the
+  // last body element to get them name, which need not be in the document.
+  TextLinkColors& GetTextLinkColors() { return text_link_colors_; }
   // `start` and `media` count in the first call alone.
   StyleEngine& EnsureStyleEngine(const PageStart& start,
                                  const MediaValues& media);
@@ -1561,6 +1565,7 @@ class Document : public Node {
   cppgc::Member<StyleSheetList> style_sheets_;
   cppgc::Member<ScopedStyleResolver> scoped_style_resolver_;
   cppgc::Member<StyleEngine> style_engine_;
+  TextLinkColors text_link_colors_;
   bool may_have_color_scheme_meta_ = false;
   bool is_json_document_ = false;
   // Null until a page asks for it.

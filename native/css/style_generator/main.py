@@ -9,6 +9,7 @@ from typing import Protocol
 from style_generator import (
     computed_style_keyword_writer,
     computed_style_writer,
+    computed_value_writer,
     keyword_writer,
     listing,
     parse_writer,
@@ -40,6 +41,7 @@ WRITERS: tuple[Writer, ...] = (
     computed_style_writer,
     computed_style_keyword_writer,
     style_builder_writer,
+    computed_value_writer,
 )
 
 

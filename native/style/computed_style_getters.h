@@ -81,8 +81,10 @@ class ComputedStyleGetters : public ComputedStyleBase {
 
   // Position.
 
-  // The computed value, as a table's columns do not stick.
+  // What the box takes, as a table's columns do not stick.
   EPosition GetPosition() const;
+  // The computed value, with the sticky of such a column.
+  EPosition ComputedPosition() const { return PositionInternal(); }
   bool HasOutOfFlowPosition() const {
     const EPosition position = GetPosition();
     return position == EPosition::kAbsolute || position == EPosition::kFixed;
@@ -346,6 +348,18 @@ class ComputedStyleGetters : public ComputedStyleBase {
   // The mark, where filled or open alone stands for a dot in horizontal text
   // and for a sesame in vertical text.
   TextEmphasisMark GetTextEmphasisMark() const;
+
+  // The decorating lines of the text in the box, of its own and of the boxes
+  // around it, which BaseTextDecorationData() has.
+  // https://drafts.csswg.org/css-text-decor-3/#decorating-box
+  TextDecorationLine TextDecorationsInEffect() const {
+    return GetTextDecorationLine() | BaseTextDecorationData();
+  }
+  // Those that go on to the boxes in this one.
+  TextDecorationLine AppliedTextDecorationData() const {
+    return Display() == EDisplay::kContents ? BaseTextDecorationData()
+                                            : TextDecorationsInEffect();
+  }
 
   GridAutoFlow GetGridAutoFlow() const { return GridAutoFlowInternal(); }
 
