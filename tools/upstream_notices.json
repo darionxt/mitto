@@ -1191,6 +1191,7 @@
 },
 "third_party/blink/renderer/core/css/properties":{
 "computed_style_utils.cc":[["0a940c1a","Copyright 2017 The Chromium Authors"]],
+"computed_style_utils.h":[["0a940c1a","Copyright 2017 The Chromium Authors"]],
 "css_bitset.h":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
 "css_color_function_parser.cc":[["0a940c1a","Copyright 2023 The Chromium Authors"]],
 "css_color_function_parser_test.cc":[["0a940c1a","Copyright 2024 The Chromium Authors"]],

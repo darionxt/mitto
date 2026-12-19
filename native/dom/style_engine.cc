@@ -547,7 +547,13 @@ const ComputedStyle& StyleEngine::EnsureUserAgentPartStyle(Element& host,
     cppgc::Member<Element>& stand_in =
         user_agent_parts_[pseudo_id - kPseudoIdPlaceholder];
     if (!stand_in) {
+      // Its attributes, which no script sees, change no style, so the styles
+      // that this update has stay up to date.
+      const bool is_up_to_date = dom_tree_version_ == DomTreeVersion();
       stand_in = CreateUserAgentPart(*document_, pseudo_id);
+      if (is_up_to_date) {
+        dom_tree_version_ = DomTreeVersion();
+      }
     }
     const ComputedStyle& parent = *host.ComputedStyleOf(version_);
     const UserAgentPart part{.host = host, .id = pseudo_id};
