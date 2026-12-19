@@ -38,6 +38,8 @@ class LayoutReplaced : public LayoutBox {
   explicit LayoutReplaced(Node* node);
 
   const char* GetName() const override;
+
+  bool RespectsCSSOverflow() const override;
 };
 
 template <>
