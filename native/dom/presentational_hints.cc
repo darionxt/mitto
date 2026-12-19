@@ -230,6 +230,7 @@
 #include "mitto/css/css_primitive_value.h"
 #include "mitto/css/css_property_id.h"
 #include "mitto/css/css_property_parsing.h"
+#include "mitto/css/css_property_value.h"
 #include "mitto/css/css_property_value_set.h"
 #include "mitto/css/css_serialization.h"
 #include "mitto/css/css_token_stream.h"
@@ -323,13 +324,20 @@ class Hints {
   }
   // Whatever `value` parses as, or nothing.
   void AddText(CssPropertyId property, std::u16string_view value) {
-    AddText(property, value, Context());
+    ParseCssValue(Declarations(), property, value, /*important=*/false,
+                  Context());
   }
+  // As in `context`'s mode, which ParseCssValue() would otherwise take from
+  // the declarations that it adds to.
   void AddText(CssPropertyId property,
                std::u16string_view value,
                const CssParserContext& context) {
-    ParseCssValue(Declarations(), property, value, /*important=*/false,
-                  context);
+    const auto parsed =
+        base::MakeRefCounted<MutableCssPropertyValueSet>(context.mode());
+    ParseCssValue(*parsed, property, value, /*important=*/false, context);
+    for (const CssPropertyValue& declaration : parsed->Properties()) {
+      Declarations().SetLonghandProperty(declaration);
+    }
   }
   void AddIdent(CssPropertyId property, std::u16string_view ident) {
     Add(property,
@@ -1408,14 +1416,14 @@ void AddSvgLength(Hints& hints,
     hints.Add(hint.property, hint.initial, hint.initial_unit);
     return;
   }
-  if (is_math_with_percentage) {
-    hints.AddText(hint.property, value);
-    return;
-  }
   // SVGLength::SetValueAsString(): a variable's value comes in the document's
   // mode, which takes no unitless length in standards mode, and not in SVG's.
-  if (!length->IsNumeric()) {
+  if (length && length->IsUnparsed()) {
     hints.AddText(hint.property, value, hints.DocumentContext());
+    return;
+  }
+  if (is_math_with_percentage || !length->IsNumeric()) {
+    hints.AddText(hint.property, value);
     return;
   }
   // SVG takes a negative size, and CSS does not.
