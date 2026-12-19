@@ -464,6 +464,47 @@ TEST(BoxTreeTest, OverflowOfBody) {
   EXPECT_TRUE(document.ById(u"body").GetLayoutObject()->IsScrollContainer());
 }
 
+// LayoutReplaced::RespectsCSSOverflow(): the boxes of these elements take the
+// `overflow` that html.css and svg.css give them, and those of the others no
+// `overflow` at all.
+TEST(BoxTreeTest, ReplacedElementsThatRespectOverflow) {
+  const BoxedDocument document(
+      u"<!DOCTYPE html><body>"
+      u"<img id=img><video id=video></video><canvas id=canvas></canvas>"
+      u"<embed id=embed type=text/plain><svg id=svg></svg>"
+      u"<audio id=audio controls style='overflow: hidden'></audio>"
+      u"<input id=input type=image style='overflow: hidden'>"
+      u"<img id=gutter style='overflow: hidden; scrollbar-gutter: stable'>"
+      u"<input id=input_gutter type=image"
+      u" style='overflow: hidden; scrollbar-gutter: stable'>");
+  document.Update();
+  const auto box = [&](std::u16string_view id) -> const LayoutBox& {
+    const LayoutObject* const object = document.ById(id).GetLayoutObject();
+    CHECK(object && object->IsLayoutReplaced());
+    return To<LayoutBox>(*object);
+  };
+  for (const std::u16string_view id :
+       {u"img", u"video", u"canvas", u"embed", u"svg"}) {
+    SCOPED_TRACE(id);
+    EXPECT_TRUE(box(id).RespectsCSSOverflow());
+    EXPECT_FALSE(box(id).IsScrollContainer());
+    EXPECT_TRUE(box(id).HasNonVisibleOverflow());
+    EXPECT_EQ(box(id).GetOverflowClipAxes(), kOverflowClipBothAxis);
+    EXPECT_TRUE(box(id).ShouldApplyOverflowClipMargin());
+  }
+  for (const std::u16string_view id : {u"audio", u"input"}) {
+    SCOPED_TRACE(id);
+    EXPECT_FALSE(box(id).RespectsCSSOverflow());
+    EXPECT_FALSE(box(id).HasNonVisibleOverflow());
+    EXPECT_EQ(box(id).GetOverflowClipAxes(), kNoOverflowClip);
+  }
+
+  // HasScrollbarGutters(): a box that respects it keeps room for a scrollbar
+  // that it never shows.
+  EXPECT_EQ(box(u"gutter").ComputeScrollbars().right, LayoutUnit(15));
+  EXPECT_EQ(box(u"input_gutter").ComputeScrollbars().right, LayoutUnit());
+}
+
 TEST(BoxTreeTest, WritingModeOfBody) {
   const BoxedDocument document(
       u"<html id=html><body id=body style='writing-mode: vertical-rl; "

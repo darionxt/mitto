@@ -593,6 +593,8 @@ class Element : public Node {
   bool HasHTMLTagName(std::u16string_view name) const {
     return IsHTMLElement() && tag_name_.local_name == name;
   }
+  // Whether the box of this replaced element takes its `overflow`.
+  bool IsReplacedElementRespectingCSSOverflow() const;
   // Blink's SetSynchronizedLazyAttribute(): sets the attribute `name` to
   // `value` as an SVG animated value writes back what a page set, with no
   // record for mutation observers.
