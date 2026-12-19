@@ -397,29 +397,30 @@ FontFallbackIterator::HintCharList CollectFallbackHintChars(
 // Blink keeps text whose characters all are of Latin-1 in one byte each, and
 // then shapes it as one run of Latin.
 std::vector<RunSegmenter::Range> GetSegments(std::u16string_view text) {
-  std::vector<RunSegmenter::Range> segments;
-  if (text.empty()) {
-    return segments;
+  if (!text.empty() && std::ranges::all_of(text, [](char16_t character) {
+        return character <= 0xFF;
+      })) {
+    return {{.start = 0,
+             .end = base::checked_cast<uint32_t>(text.size()),
+             .script = USCRIPT_LATIN}};
   }
-  if (std::ranges::all_of(
-          text, [](char16_t character) { return character <= 0xFF; })) {
-    segments.push_back({.start = 0,
-                        .end = base::checked_cast<uint32_t>(text.size()),
-                        .script = USCRIPT_LATIN});
-    return segments;
-  }
-  RunSegmenter segmenter(text);
-  RunSegmenter::Range segment;
-  while (segmenter.Consume(&segment)) {
-    segments.push_back(segment);
-  }
-  return segments;
+  return RunSegmenter::Segment(text);
 }
 
 }  // namespace
 
 HarfBuzzShaper::HarfBuzzShaper(FontCache& cache, std::u16string_view text)
-    : cache_(cache), text_(text), segments_(GetSegments(text)) {}
+    : cache_(cache),
+      text_(text),
+      own_segments_(GetSegments(text)),
+      segments_(own_segments_) {}
+
+HarfBuzzShaper::HarfBuzzShaper(FontCache& cache,
+                               std::u16string_view text,
+                               base::span<const RunSegmenter::Range> segments)
+    : cache_(cache), text_(text), segments_(segments) {
+  CHECK_EQ(segments_.empty() ? 0u : segments_.back().end, text_.size());
+}
 
 HarfBuzzShaper::~HarfBuzzShaper() = default;
 
