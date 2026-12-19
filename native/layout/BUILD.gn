@@ -51,6 +51,8 @@ source_set("geometry") {
 # heap.
 executable("layout_test") {
   sources = [
+    "//mitto/test/css/css_test_helpers.cc",
+    "//mitto/test/css/css_test_helpers.h",
     "//mitto/test/fonts/font_test_helpers.cc",
     "//mitto/test/fonts/font_test_helpers.h",
     "//mitto/test/layout/anonymous_boxes_test.cc",
@@ -65,6 +67,7 @@ executable("layout_test") {
     "//mitto/test/layout/flex_layout_algorithm_test.cc",
     "//mitto/test/layout/fragment_items_test.cc",
     "//mitto/test/layout/geometry_for_test.h",
+    "//mitto/test/layout/grid_layout_algorithm_test.cc",
     "//mitto/test/layout/grid_track_collection_test.cc",
     "//mitto/test/layout/heap_value_vector_test.cc",
     "//mitto/test/layout/inline_cursor_test.cc",
@@ -92,6 +95,8 @@ executable("layout_test") {
     "//mitto/test/layout/simplified_layout_algorithm_test.cc",
     "//mitto/test/layout/text_auto_space_test.cc",
     "//mitto/test/layout/writing_mode_converter_test.cc",
+    "//mitto/test/style/test_cascade.cc",
+    "//mitto/test/style/test_cascade.h",
     "//mitto/test/unit_test.cc",
     "//mitto/test/unit_test.h",
     "//mitto/test/unit_test_main.cc",
@@ -99,8 +104,10 @@ executable("layout_test") {
   deps = [
     ":geometry",
     "//base",
+    "//mitto/css:parser",
     "//mitto/dom",
     "//mitto/fonts",
+    "//mitto/fonts:sample",
     "//mitto/geometry",
     "//mitto/page:icu_data",
     "//mitto/page:v8_snapshot",
@@ -108,6 +115,7 @@ executable("layout_test") {
     "//mitto/text",
     "//third_party/icu",
     "//ui/gfx/geometry",
+    "//url",
     "//v8",
   ]
 

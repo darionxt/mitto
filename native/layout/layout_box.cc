@@ -857,6 +857,67 @@ void LayoutBox::StyleWillChange(const ComputedStyle* old_style,
   LayoutBoxModelObject::StyleWillChange(old_style, new_style);
 }
 
+void LayoutBox::StyleDidChange(const ComputedStyle* old_style,
+                               const ComputedStyle& new_style) {
+  LayoutBoxModelObject::StyleDidChange(old_style, new_style);
+  UpdateGridPositionAfterStyleChange(old_style);
+}
+
+namespace {
+
+bool GridStyleChanged(const ComputedStyle* old_style,
+                      const ComputedStyle& current_style) {
+  return old_style->GridColumnStart() != current_style.GridColumnStart() ||
+         old_style->GridColumnEnd() != current_style.GridColumnEnd() ||
+         old_style->GridRowStart() != current_style.GridRowStart() ||
+         old_style->GridRowEnd() != current_style.GridRowEnd() ||
+         old_style->Order() != current_style.Order() ||
+         old_style->HasOutOfFlowPosition() !=
+             current_style.HasOutOfFlowPosition();
+}
+
+bool AlignmentChanged(const ComputedStyle* old_style,
+                      const ComputedStyle& current_style) {
+  return old_style->AlignSelf() != current_style.AlignSelf() ||
+         old_style->JustifySelf() != current_style.JustifySelf();
+}
+
+}  // namespace
+
+void LayoutBox::UpdateGridPositionAfterStyleChange(
+    const ComputedStyle* old_style) {
+  if (!old_style) {
+    return;
+  }
+
+  LayoutObject* parent = Parent();
+  const bool was_out_of_flow = old_style->HasOutOfFlowPosition();
+  const bool is_out_of_flow = Style().HasOutOfFlowPosition();
+
+  LayoutBox* containing_block = ContainingBlock();
+  if ((containing_block && containing_block->IsLayoutGrid()) &&
+      GridStyleChanged(old_style, Style())) {
+    // Out-of-flow items do not impact grid placement.
+    if (!was_out_of_flow || !is_out_of_flow) {
+      containing_block->SetGridPlacementDirty(true);
+    }
+
+    // For out-of-flow elements with grid container as containing block, we
+    // need to run the entire algorithm to place and size them correctly. As a
+    // result, we trigger a full layout.
+    if (is_out_of_flow) {
+      containing_block->SetNeedsLayout(kMarkContainerChain);
+    }
+  }
+
+  // GridNG computes static positions for out-of-flow elements at layout time,
+  // with alignment offsets baked in. So if alignment changes, we need to
+  // schedule a layout.
+  if (is_out_of_flow && parent && AlignmentChanged(old_style, Style())) {
+    parent->SetNeedsLayout(kMarkContainerChain);
+  }
+}
+
 void LayoutBox::UpdateFromStyle() {
   LayoutBoxModelObject::UpdateFromStyle();
   SetFloating(ShouldBeHandledAsFloating(Style()));

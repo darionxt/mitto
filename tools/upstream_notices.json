@@ -2084,16 +2084,25 @@
 "writing_mode_converter_test.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]]
 },
 "third_party/blink/renderer/core/layout/grid":{
+"grid_baseline_accumulator.h":[["0a940c1a","Copyright 2025 The Chromium Authors"]],
 "grid_data.h":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
 "grid_item.cc":[["0a940c1a","Copyright 2021 The Chromium Authors"]],
 "grid_item.h":[["0a940c1a","Copyright 2021 The Chromium Authors"]],
+"grid_layout_algorithm.cc":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
 "grid_layout_algorithm.h":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
+"grid_layout_algorithm_test.cc":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
+"grid_layout_utils.cc":[["0a940c1a","Copyright 2025 The Chromium Authors"]],
+"grid_layout_utils.h":[["0a940c1a","Copyright 2025 The Chromium Authors"]],
 "grid_line_resolver.cc":[["0a940c1a","Copyright 2022 The Chromium Authors"]],
 "grid_line_resolver.h":[["0a940c1a","Copyright 2022 The Chromium Authors"]],
 "grid_named_line_collection.cc":[["0a940c1a","Copyright 2022 The Chromium Authors"]],
 "grid_named_line_collection.h":[["0a940c1a","Copyright 2022 The Chromium Authors"]],
+"grid_node.cc":[["0a940c1a","Copyright 2021 The Chromium Authors"]],
+"grid_node.h":[["0a940c1a","Copyright 2021 The Chromium Authors"]],
 "grid_placement.cc":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
 "grid_placement.h":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
+"grid_sizing_tree.cc":[["0a940c1a","Copyright 2023 The Chromium Authors"]],
+"grid_sizing_tree.h":[["0a940c1a","Copyright 2021 The Chromium Authors"]],
 "grid_subtree.h":[["0a940c1a","Copyright 2023 The Chromium Authors"]],
 "grid_track_collection.cc":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
 "grid_track_collection.h":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
@@ -2101,7 +2110,8 @@
 "grid_track_sizing_algorithm.cc":[["0a940c1a","Copyright 2025 The Chromium Authors"]],
 "grid_track_sizing_algorithm.h":[["0a940c1a","Copyright 2025 The Chromium Authors"]],
 "layout_grid.cc":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
-"layout_grid.h":[["0a940c1a","Copyright 2020 The Chromium Authors"]]
+"layout_grid.h":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
+"subgrid_min_max_sizes_cache.h":[["0a940c1a","Copyright 2024 The Chromium Authors"]]
 },
 "third_party/blink/renderer/core/layout/inline":{
 "fragment_item.cc":[["0a940c1a","Copyright 2019 The Chromium Authors"]],

@@ -396,6 +396,18 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   // line's layout tells.
   bool IsTruncated() const { return is_truncated_; }
   void SetIsTruncated(bool is_truncated) { is_truncated_ = is_truncated; }
+  // Grid item placement is cached on `LayoutGrid`. While this is set, the
+  // cached item placements are invalid.
+  bool IsGridPlacementDirty() const { return is_grid_placement_dirty_; }
+  void SetGridPlacementDirty(bool b) { is_grid_placement_dirty_ = b; }
+  // Subgrid `MinMaxSizes` are cached on `LayoutGrid`. While this is set, a
+  // subgrid's cached `MinMaxSizes` are invalid.
+  bool IsSubgridMinMaxSizesCacheDirty() const {
+    return is_subgrid_min_max_sizes_cache_dirty_;
+  }
+  void SetSubgridMinMaxSizesCacheDirty(bool b) {
+    is_subgrid_min_max_sizes_cache_dirty_ = b;
+  }
 
   bool NeedsCollectInlines() const { return needs_collect_inlines_; }
   void SetNeedsCollectInlines();
@@ -554,6 +566,8 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   bool needs_collect_inlines_ : 1 = false;
   bool is_in_inline_formatting_context_ : 1 = false;
   bool is_truncated_ : 1 = false;
+  bool is_grid_placement_dirty_ : 1 = true;
+  bool is_subgrid_min_max_sizes_cache_dirty_ : 1 = true;
 
   bool being_destroyed_ : 1 = false;
 };

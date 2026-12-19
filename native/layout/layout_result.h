@@ -191,6 +191,11 @@ class LayoutResult final : public cppgc::GarbageCollected<LayoutResult> {
   // Returns the space which generated this object for caching purposes.
   const ConstraintSpace& GetConstraintSpaceForCaching() const { return space_; }
 
+  // The tracks of a grid, for its subgrids and for getComputedStyle().
+  const GridLayoutData* GetGridLayoutData() const {
+    return grid_layout_data_.Get();
+  }
+
 #if DCHECK_IS_ON()
   // Checks that a result that simplified layout gave is the one that a whole
   // layout would have given.
@@ -233,6 +238,9 @@ class LayoutResult final : public cppgc::GarbageCollected<LayoutResult> {
 
   const ConstraintSpace space_;
   const cppgc::Member<const PhysicalFragment> physical_fragment_;
+  // Blink keeps it in its rare data, which is on its heap. This rare data is
+  // not, so the result traces it itself.
+  cppgc::Member<const GridLayoutData> grid_layout_data_;
   std::unique_ptr<RareData> rare_data_;
   const LayoutUnit bfc_line_offset_;
   const std::optional<LayoutUnit> bfc_block_offset_;

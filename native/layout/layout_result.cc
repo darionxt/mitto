@@ -28,6 +28,7 @@ LayoutResult::LayoutResult(const LayoutResult& other,
                            LayoutUnit block_offset_delta)
     : space_(new_space),
       physical_fragment_(other.physical_fragment_),
+      grid_layout_data_(other.grid_layout_data_),
       rare_data_(other.rare_data_
                      ? std::make_unique<RareData>(*other.rare_data_)
                      : nullptr),
@@ -77,6 +78,7 @@ LayoutResult::LayoutResult(base::PassKey<BoxFragmentBuilder>,
   is_initial_block_size_indefinite_ =
       builder->is_initial_block_size_indefinite_;
   intrinsic_block_size_ = builder->intrinsic_block_size_;
+  grid_layout_data_ = builder->grid_layout_data_;
 }
 
 LayoutResult::LayoutResult(base::PassKey<LineBoxFragmentBuilder>,
@@ -204,6 +206,7 @@ void LayoutResult::AssertSoleBoxFragment() const {
 
 void LayoutResult::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(physical_fragment_);
+  visitor->Trace(grid_layout_data_);
 }
 
 }  // namespace mitto

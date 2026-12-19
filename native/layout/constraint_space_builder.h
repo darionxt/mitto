@@ -67,10 +67,12 @@ class ConstraintSpaceBuilder final {
             is_new_fc,
             adjust_inline_size_if_needed,
             force_orthogonal_writing_mode_root) {
-    if (parent_space.ShouldPropagateChildBreakValues())
+    if (parent_space.ShouldPropagateChildBreakValues()) {
       SetShouldPropagateChildBreakValues();
-    if (parent_space.ShouldRepeat())
+    }
+    if (parent_space.ShouldRepeat()) {
       SetShouldRepeat(true);
+    }
     SetIsInsideRepeatableContent(parent_space.IsInsideRepeatableContent());
     SetContainsAnnotations(parent_space.ContainsAnnotations());
   }
@@ -98,8 +100,9 @@ class ConstraintSpaceBuilder final {
   void AdjustInlineSizeIfNeeded(LayoutUnit* inline_size) {
     DCHECK(!is_in_parallel_flow_);
     DCHECK(adjust_inline_size_if_needed_);
-    if (*inline_size != kIndefiniteSize)
+    if (*inline_size != kIndefiniteSize) {
       return;
+    }
     DCHECK_NE(orthogonal_fallback_inline_size_, kIndefiniteSize);
     *inline_size = orthogonal_fallback_inline_size_;
     EnsureRareData()->uses_orthogonal_fallback_inline_size = true;
@@ -174,8 +177,9 @@ class ConstraintSpaceBuilder final {
     DCHECK(!checks_.is_fragmentainer_block_size_set);
     checks_.is_fragmentainer_block_size_set = true;
 #endif
-    if (size != kIndefiniteSize)
+    if (size != kIndefiniteSize) {
       EnsureRareData()->fragmentainer_block_size = size;
+    }
   }
 
   // This function may be called after having set available size (and thus
@@ -212,8 +216,9 @@ class ConstraintSpaceBuilder final {
     DCHECK(!checks_.is_fragmentainer_offset_set);
     checks_.is_fragmentainer_offset_set = true;
 #endif
-    if (offset != LayoutUnit())
+    if (offset != LayoutUnit()) {
       EnsureRareData()->fragmentainer_offset = offset;
+    }
   }
 
   void SetIsAtFragmentainerStart() {
@@ -223,8 +228,9 @@ class ConstraintSpaceBuilder final {
   void SetShouldRepeat(bool b) { EnsureRareData()->should_repeat = b; }
 
   void SetIsInsideRepeatableContent(bool b) {
-    if (!b && !space_.rare_data_)
+    if (!b && !space_.rare_data_) {
       return;
+    }
     EnsureRareData()->is_inside_repeatable_content = b;
   }
 
@@ -350,9 +356,18 @@ class ConstraintSpaceBuilder final {
   }
 
   void SetHideTableCellIfEmpty(bool b) {
-    if (!b && !space_.rare_data_)
+    if (!b && !space_.rare_data_) {
       return;
+    }
     EnsureRareData()->hide_table_cell_if_empty = b;
+  }
+
+  void SetGridLayoutSubtree(const GridLayoutSubtree* grid_layout_subtree) {
+#if DCHECK_IS_ON()
+    DCHECK(!checks_.is_grid_layout_subtree_set);
+    checks_.is_grid_layout_subtree_set = true;
+#endif
+    EnsureRareData()->grid_layout_subtree = grid_layout_subtree;
   }
 
   void SetIsAnonymous(bool b) { space_.bitfields_.is_anonymous = b; }
@@ -384,8 +399,9 @@ class ConstraintSpaceBuilder final {
     space_.bitfields_.contains_annotations = b;
   }
   void SetBlockStartAnnotationSpace(LayoutUnit space) {
-    if (space)
+    if (space) {
       EnsureRareData()->block_start_annotation_space = space;
+    }
   }
 
   void SetPreviousSiblingBlockEndAnnotationSpace(LayoutUnit space) {
@@ -461,8 +477,9 @@ class ConstraintSpaceBuilder final {
     DCHECK(!checks_.is_clearance_offset_set);
     checks_.is_clearance_offset_set = true;
 #endif
-    if (!IsNewFc() && clearance_offset != LayoutUnit::Min())
+    if (!IsNewFc() && clearance_offset != LayoutUnit::Min()) {
       EnsureBlockData().clearance_offset = clearance_offset;
+    }
   }
 
   void SetTableCellBorders(const BoxStrut& table_cell_borders,
@@ -518,8 +535,9 @@ class ConstraintSpaceBuilder final {
   }
 
   void SetExclusionSpace(const ExclusionSpace& exclusion_space) {
-    if (!IsNewFc())
+    if (!IsNewFc()) {
       space_.exclusion_space_ = exclusion_space;
+    }
   }
 
   // See `ConstraintSpace::LinesUntilClamp()`.
@@ -650,6 +668,7 @@ class ConstraintSpaceBuilder final {
     bool is_table_cell_alignment_baseline_set = false;
     bool is_table_cell_column_index_set = false;
     bool is_table_cell_with_collapsed_borders_set = false;
+    bool is_grid_layout_subtree_set = false;
     bool to_constraint_space_called = false;
   } checks_;
 #endif
@@ -671,8 +690,9 @@ class MinMaxConstraintSpaceBuilder final {
                   is_new_fc) {
     SetOrthogonalFallbackInlineSizeIfNeeded(parent_style, child, &delegate_);
     delegate_.SetCacheSlot(LayoutResultCacheSlot::kMeasure);
-    if (parent_space.IsInColumnBfc() && !child.CreatesNewFormattingContext())
+    if (parent_space.IsInColumnBfc() && !child.CreatesNewFormattingContext()) {
       delegate_.SetIsInColumnBfc();
+    }
   }
 
   void SetAvailableBlockSize(LayoutUnit block_size) {
