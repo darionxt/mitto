@@ -124,6 +124,9 @@ class ModuleScriptLoader final
                            bool opaque,
                            std::string body,
                            IntegrityResult integrity);
+  // The script of `params`' text, or null if the settings object's realm has
+  // gone.
+  ModuleScript* CreateModuleScript(const ModuleScriptCreationParams& params);
   void Finish(ModuleScript* module_script);
 
   cppgc::Member<Modulator> modulator_;

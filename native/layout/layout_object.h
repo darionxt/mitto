@@ -276,6 +276,9 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   // The style that it has in the first formatted line of a block. No element
   // has a ::first-line style here yet, so it is the same one.
   const ComputedStyle& FirstLineStyleRef() const { return Style(); }
+  const ComputedStyle& Style(bool first_line) const {
+    return first_line ? FirstLineStyleRef() : Style();
+  }
 
   // Gives it `new_style`, and marks it for layout where the two differ. In
   // contrast to Blink, which tells the properties that move a box from those

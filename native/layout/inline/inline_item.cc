@@ -7,6 +7,9 @@
 
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/element.h"
+#include "mitto/layout/casting.h"
+#include "mitto/layout/layout_inline.h"
 #include "mitto/style/computed_style.h"
 
 namespace mitto {
@@ -136,6 +139,37 @@ void InlineItem::Split(InlineItems& items, size_t index, uint32_t offset) {
   source.end_offset_ = offset;
   rest->start_offset_ = offset;
   items.insert(index + 1, rest);
+}
+
+bool InlineItem::ShouldCreateBoxFragment() const {
+  if (Type() == kOpenTag || Type() == kCloseTag) {
+    return To<LayoutInline>(layout_object_.Get())->ShouldCreateBoxFragment();
+  }
+  DCHECK_EQ(Type(), kAtomicInline);
+  return false;
+}
+
+bool InlineItem::IsImage() const {
+  // Blink makes a LayoutImage for an image, an image button, a <video> and an
+  // <audio>, and for an <object> or <embed> whose resource is an image, which
+  // mitto does not load.
+  const LayoutObject* const object = GetLayoutObject();
+  if (!object || !object->IsLayoutReplaced()) {
+    return false;
+  }
+  const Node* const node = object->GetNode();
+  if (!node || !node->IsElementNode()) {
+    return false;
+  }
+  const auto& element = static_cast<const Element&>(*node);
+  return element.HasHTMLTagName(u"img") || element.HasHTMLTagName(u"input") ||
+         element.HasHTMLTagName(u"video") || element.HasHTMLTagName(u"audio");
+}
+
+void InlineItem::UpdateIndex(InlineItems& items) {
+  for (size_t index = 0; index < items.size(); ++index) {
+    items[index]->index_ = static_cast<uint32_t>(index);
+  }
 }
 
 #if DCHECK_IS_ON()

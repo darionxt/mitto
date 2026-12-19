@@ -1,5 +1,5 @@
 """Tests of how a Page runs module scripts: their order beside classic scripts, their graphs and errors, import(),
-import.meta, top-level await, import maps, and JSON and text modules.
+import.meta, top-level await, import maps, and JSON, CSS and text modules.
 
 Each case is a page that logs what runs, in order, and the local server of `tests.script_pages`, which holds a response
 until the page sends a mark, so that an order does not hang on the network's timing. The orders are what Chrome
@@ -24,6 +24,7 @@ _TIMEOUT_SECONDS = 30.0
 
 _JAVASCRIPT = "text/javascript"
 _JSON = "application/json"
+_CSS = "text/css"
 _HTML = "text/html; charset=utf-8"
 
 # What every case's page starts with: `log()` and `finish()`, which settles `done` with what was logged, a mark that
@@ -241,6 +242,65 @@ _CASES["module_lines"] = Case(
     }
 )
 
+# A CSS module's default export is a constructed style sheet of the window's document, the same for each import of its
+# URL. Text that does not parse is no error, and an @import in it is left out. A module of another type is refused, and
+# so is a CSS module that a worker imports, which fetches nothing.
+_CASES["css_modules"] = Case(
+    {
+        "/": _page(
+            "<body><script type=module>"
+            "import sheet, * as first from './sub/a.css' with {type: 'css'};"
+            "import again from './sub/a.css' with {type: 'css'};"
+            "const text = sheet => [...sheet.cssRules].map(rule => rule.cssText).join(' ');"
+            "const attempt = async (name, f) => {"
+            "  try { log(name + ' ' + await f()); } catch (e) { log(name + ' ' + e.name + ': ' + path(e.message)); }"
+            "};"
+            "const get = async url => (await import(url, {with: {type: 'css'}})).default;"
+            "log([sheet instanceof CSSStyleSheet, sheet === again, Object.keys(first), text(sheet), sheet.href,"
+            "  sheet.ownerNode, sheet.title, sheet.media.length, sheet.disabled].join(' | '));"
+            "sheet.insertRule('b { }', 1);"
+            "await attempt('dynamic', async () => [await get('./sub/a.css') === sheet, text(sheet)]);"
+            "await attempt('fragment', async () => [await get('./sub/a.css#f') === sheet]);"
+            "await attempt('adopted', () => {"
+            "  document.adoptedStyleSheets = [sheet]; return document.adoptedStyleSheets[0] === sheet; });"
+            "await attempt('a frame', () => {"
+            "  const frame = document.body.appendChild(document.createElement('iframe'));"
+            "  frame.contentDocument.adoptedStyleSheets = [sheet]; });"
+            "await attempt('replaced', async () => { await sheet.replace('c { }'); return text(await get('./sub/a.css')); });"
+            "await attempt('malformed', async () => text(await get('./malformed.css')));"
+            "await attempt('empty', async () => (await get('./empty.css')).cssRules.length);"
+            "await attempt('imports', async () => text(await get('./imports.css')));"
+            "await attempt('charset', async () => text(await get('./charset.css')));"
+            "await attempt('data', async () => text(await get('data:text/css,d{}')));"
+            "await attempt('redirect', async () => text(await get('./redirect.css')));"
+            "await attempt('plain', () => get('./plain.txt'));"
+            "await attempt('missing', () => get('./missing.css'));"
+            "await attempt('script', () => import('./sub/a.css'));"
+            "await attempt('as css', () => get('./script.js'));"
+            "await attempt('a worker', () => new Promise(resolve => {"
+            "  new Worker('./worker.js', {type: 'module'}).onmessage = e => resolve(e.data); }));"
+            "finish(logged);"
+            "</script>"
+        ),
+        "/sub/a.css": Route("@namespace url(x); a { color: red }", _CSS),
+        "/malformed.css": Route("a { } } b { } c { color: } } @nonsense { } d { ", _CSS),
+        "/empty.css": Route("", _CSS),
+        "/imports.css": Route("@import './imported.css'; a { }", _CSS),
+        "/charset.css": Route(
+            '@charset "windows-1252"; a::after { content: "\u00e9" }', "text/css; charset=windows-1252"
+        ),
+        "/redirect.css": Route("", "", 302, [("Location", "/sub/b.css")]),
+        "/sub/b.css": Route("b { }", "TEXT/CSS"),
+        "/plain.txt": Route("a { }", "text/plain"),
+        "/script.js": _js(""),
+        "/worker.js": _js(
+            "import('./sub/worker.css', {with: {type: 'css'}})"
+            ".then(() => postMessage('imported'), e => postMessage(e.name + ': ' + e.message));"
+        ),
+        "/sub/worker.css": Route("a { }", _CSS),
+    }
+)
+
 # A link with rel=modulepreload fetches a single module script into the module map, without running it, and fires load,
 # or error where the fetch, its as or its integrity fails, whether from the integrity attribute or the import map's. One
 # with no href, or whose media does not match, fetches nothing and fires nothing. What imports the module later takes it
@@ -293,7 +353,7 @@ _CASES["modulepreload_lines"] = Case(
         "/": _page(
             "<script>"
             "Promise.all(["
-            "  ['/inserted.js', 'script'], ['/inserted.json', 'json']"
+            "  ['/inserted.js', 'script'], ['/inserted.json', 'json'], ['/inserted.css', 'style']"
             "].map(([href, as]) => new Promise(resolve => {"
             "  const link = Object.assign(document.createElement('link'), {rel: 'modulepreload', href, as});"
             "  link.onload = () => resolve(as + ' load'); link.onerror = () => resolve(as + ' error');"
@@ -303,6 +363,7 @@ _CASES["modulepreload_lines"] = Case(
         ),
         "/inserted.js": _js("log('inserted ran');"),
         "/inserted.json": Route("{}", _JSON),
+        "/inserted.css": Route("a { }", _CSS),
     }
 )
 
@@ -444,8 +505,86 @@ _CASES["failed_again"] = Case(
     }
 )
 
+# A module that a frame's link preloads is of the frame's realm, though a script of another window has the link fetch it,
+# from a data: URL at once. One that a link of the page preloads is of the page's, though a frame made the link.
+_CASES["frame_preload"] = Case(
+    {
+        "/": _page(
+            "<body><script type=module>"
+            "const attempt = f => { try { return f(); } catch (e) { return e.name; } };"
+            "for (const [type, as, href] of [['css', 'style', 'data:text/css,d{}'], ['css', 'style', '/d.css'],"
+            "  ['json', 'json', 'data:application/json,{}']]) {"
+            "  const frame = document.createElement('iframe');"
+            "  frame.src = '/frame.html';"
+            "  const loaded = new Promise(resolve => { frame.onload = resolve; });"
+            "  document.body.append(frame);"
+            "  await loaded;"
+            "  const {contentWindow, contentDocument} = frame;"
+            "  const link = contentDocument.createElement('link');"
+            "  link.rel = 'modulepreload';"
+            "  link.as = as;"
+            "  const preloaded = new Promise(resolve => { link.onload = link.onerror = e => resolve(e.type); });"
+            "  contentDocument.head.append(link);"
+            "  link.href = href;"
+            "  log(href + ' ' + await preloaded);"
+            "  const value = (await contentWindow.load(href, type)).default;"
+            "  log([value instanceof contentWindow.Object, value instanceof Object].join(' '));"
+            "  if (type === 'css') {"
+            "    log([contentDocument, document].map(d =>"
+            "      attempt(() => { d.adoptedStyleSheets = [value]; return d.adoptedStyleSheets.length; })).join(' '));"
+            "  }"
+            "}"
+            "const link = document.querySelector('iframe').contentDocument.createElement('link');"
+            "link.rel = 'modulepreload';"
+            "link.as = 'style';"
+            "document.head.append(link);"
+            "Object.getOwnPropertyDescriptor(HTMLLinkElement.prototype, 'href').set.call(link, 'data:text/css,e{}');"
+            "const {default: sheet} = await import('data:text/css,e{}', {with: {type: 'css'}});"
+            "document.adoptedStyleSheets = [sheet];"
+            "log([link instanceof HTMLLinkElement, sheet instanceof CSSStyleSheet].join(' '));"
+            "finish(logged);"
+            "</script>"
+        ),
+        "/frame.html": Route(
+            "<!doctype html><script>window.load = (url, type) => import(url, {with: {type}});</script>", "text/html"
+        ),
+        "/d.css": Route("d { }", _CSS),
+    }
+)
+
 # What Chrome 157 logged for each case.
 _CHROME: dict[str, list[str]] = {
+    "css_modules": [
+        'true | true | default | @namespace url("x"); a { color: red; } |  |  |  | 0 | false',
+        'dynamic true,@namespace url("x"); b { } a { color: red; }',
+        "fragment false",
+        "adopted true",
+        "a frame NotAllowedError: Failed to set the 'adoptedStyleSheets' property on 'Document': "
+        "Sharing constructed stylesheets in multiple documents is not allowed",
+        "replaced c { }",
+        "malformed a { } c { } d { }",
+        "empty 0",
+        "imports a { }",
+        'charset a::after { content: "\u00e9"; }',
+        "data d { }",
+        "redirect b { }",
+        "plain TypeError: Failed to fetch dynamically imported module: /plain.txt",
+        "missing TypeError: Failed to fetch dynamically imported module: /missing.css",
+        "script TypeError: Failed to fetch dynamically imported module: /sub/a.css",
+        "as css TypeError: Failed to fetch dynamically imported module: /script.js",
+        'a worker TypeError: "css" is not a valid module type.',
+    ],
+    "frame_preload": [
+        "data:text/css,d{} load",
+        "true false",
+        "1 NotAllowedError",
+        "/d.css load",
+        "true false",
+        "1 NotAllowedError",
+        "data:application/json,{} load",
+        "true false",
+        "false true",
+    ],
     "data_urls": [
         "static interactive",
         "javascript ok 42",
@@ -536,7 +675,7 @@ _CHROME: dict[str, list[str]] = {
         "preloaded ran",
         'json {"a":1}',
     ],
-    "modulepreload_lines": ["script load", "json load"],
+    "modulepreload_lines": ["script load", "json load", "style load"],
     "order": [
         "c1 loading c1",
         "dep interactive null",
@@ -638,6 +777,35 @@ def test_a_json_module_sends_the_accept_and_sec_fetch_dest_of_its_destination(
         assert lines["/t.txt"] == ("*/*", "script")
 
 
+# The console messages that Chrome 157 gave for the css_modules case, with its page's address left out.
+_CHROME_CSS_MODULES_CONSOLE = [
+    "@import rules are not allowed here. See "
+    "https://github.com/WICG/construct-stylesheets/issues/119#issuecomment-588352418.",
+    'Failed to load module script: Expected a CSS module script but the server responded with a MIME type of "text/plain'
+    '". Strict MIME type checking is enforced for module scripts per HTML spec.',
+    "Failed to load module script: Expected a JavaScript-or-Wasm module script but the server responded with a MIME "
+    'type of "text/css". Strict MIME type checking is enforced for module scripts per HTML spec.',
+    'Failed to load module script: Expected a CSS module script but the server responded with a MIME type of "text/java'
+    'script". Strict MIME type checking is enforced for module scripts per HTML spec.',
+]
+
+
+def test_a_css_module_sends_the_accept_and_sec_fetch_dest_of_its_destination(
+    session: mitto.Session, server: ScriptServer
+) -> None:
+    page, _ = _run(session, server, "css_modules")
+    with page:
+        lines = {path: (h.get("accept"), h.get("sec-fetch-dest")) for path, h in server.request_headers.items()}
+        # As Windows Chrome's Baselines have css_module.
+        asked = {"/malformed.css", "/redirect.css", "/sub/b.css", "/plain.txt", "/missing.css", "/script.js"}
+        assert {lines[path] for path in asked} == {("text/css,*/*;q=0.1", "style")}
+        # An import that names no type goes as a JavaScript module, though the URL has been a CSS module's.
+        assert lines["/sub/a.css"] == ("*/*", "script")
+        assert "/imported.css" not in lines
+        assert "/sub/worker.css" not in lines
+        assert [message.text for message in page.console_messages] == _CHROME_CSS_MODULES_CONSOLE
+
+
 def test_a_module_preload_sends_the_lines_of_its_module_type_and_runs_nothing(
     session: mitto.Session, server: ScriptServer
 ) -> None:
@@ -652,6 +820,7 @@ def test_a_module_preload_sends_the_lines_of_its_module_type_and_runs_nothing(
         page_url = server.url()
         assert lines["/inserted.js"] == ("*/*", "script", "cors", page_url)
         assert lines["/inserted.json"] == ("application/json,*/*;q=0.5", "json", "cors", page_url)
+        assert lines["/inserted.css"] == ("text/css,*/*;q=0.1", "style", "cors", page_url)
 
 
 def test_a_module_preload_fetches_each_module_once_for_what_imports_it_later(
