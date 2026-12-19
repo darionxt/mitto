@@ -19,6 +19,21 @@ RunSegmenter::RunSegmenter(std::u16string_view text)
 
 RunSegmenter::~RunSegmenter() = default;
 
+// static
+std::vector<RunSegmenter::Range> RunSegmenter::Segment(
+    std::u16string_view text) {
+  std::vector<Range> segments;
+  if (text.empty()) {
+    return segments;
+  }
+  RunSegmenter segmenter(text);
+  Range segment;
+  while (segmenter.Consume(&segment)) {
+    segments.push_back(segment);
+  }
+  return segments;
+}
+
 template <typename Iterator, typename Category>
 void RunSegmenter::ConsumeIteratorPastLastSplit(Iterator& iterator,
                                                 uint32_t* iterator_position,

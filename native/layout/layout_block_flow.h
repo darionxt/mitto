@@ -52,6 +52,8 @@
 
 namespace mitto {
 
+struct InlineNodeData;
+
 class LayoutBlockFlow : public LayoutBlock {
  public:
   explicit LayoutBlockFlow(Node* node);
@@ -59,6 +61,8 @@ class LayoutBlockFlow : public LayoutBlock {
   static LayoutBlockFlow* CreateAnonymous(
       Document& document,
       scoped_refptr<const ComputedStyle> style);
+
+  void Trace(cppgc::Visitor* visitor) const override;
 
   const char* GetName() const override;
 
@@ -72,6 +76,15 @@ class LayoutBlockFlow : public LayoutBlock {
   // Takes the children of an anonymous block in it over, and the block away.
   void CollapseAnonymousBlockChild(LayoutBlockFlow* child);
 
+  // What the last layout collected from its inline children, or null before it
+  // and where they are not inline.
+  InlineNodeData* GetInlineNodeData() const { return inline_node_data_.Get(); }
+  void SetInlineNodeData(InlineNodeData* data);
+
+ protected:
+  void StyleDidChange(const ComputedStyle* old_style,
+                      const ComputedStyle& new_style) override;
+
  private:
   void AddChildBeforeDescendant(LayoutObject* new_child,
                                 LayoutObject* before_descendant);
@@ -81,6 +94,8 @@ class LayoutBlockFlow : public LayoutBlock {
   void MakeChildrenNonInline(LayoutObject* insertion_point);
   // Takes the anonymous blocks away where nothing else is in this one.
   void MakeChildrenInlineIfPossible();
+
+  cppgc::Member<InlineNodeData> inline_node_data_;
 };
 
 template <>

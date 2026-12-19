@@ -24,12 +24,14 @@ class BreakToken;
 class ConstraintSpace;
 class InlineChildLayoutContext;
 class LayoutResult;
+struct InlineItemsData;
+struct InlineNodeData;
 
 // Represents an anonymous block box to be laid out, that contains consecutive
 // inline nodes and their descendants.
 //
-// Text and the boxes among it are not laid out yet: whatever the content is, it
-// comes to a single line that is empty and has no size.
+// The lines are not laid out yet: whatever the content is, it comes to a single
+// one that is empty and has no size.
 class InlineNode : public LayoutInputNode {
  public:
   explicit InlineNode(LayoutBlockFlow* block);
@@ -68,9 +70,21 @@ class InlineNode : public LayoutInputNode {
   // collapse, so that its children are laid out as the block's own.
   bool IsBlockLevel() const;
 
-  // Prepare inline and text content for layout. Layout(), and what asks for the
-  // text's positions, must have called it before.
+  // The text and the items of the block, whose glyphs are in them. They are
+  // made from the box tree where they are out of date.
+  const InlineNodeData& EnsureData() const;
+
+  // Prepares the text and the items for layout. Layout(), and what asks for
+  // the text's positions, must have called it before.
   void PrepareLayoutIfNeeded() const;
+
+ private:
+  // Scans the children, and gives their text in `data` as one, as the
+  // directions and the glyphs of a part depend on what is around it.
+  void CollectInlines(InlineNodeData& data) const;
+  // Splits the items where the direction of the text changes.
+  void SegmentBidiRuns(InlineNodeData& data) const;
+  void ShapeText(InlineItemsData& data) const;
 };
 
 template <>

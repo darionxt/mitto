@@ -56,6 +56,14 @@ class LayoutInline : public LayoutBoxModelObject {
   void AddChild(LayoutObject* new_child,
                 LayoutObject* before_child = nullptr) override;
 
+  // Whether it has a fragment of its own in each line. The others are only as
+  // large as the texts in them, whose fragments tell where they are.
+  bool ShouldCreateBoxFragment() const { return should_create_box_fragment_; }
+  void SetShouldCreateBoxFragment() { should_create_box_fragment_ = true; }
+  // Finds out again as it goes into the lines of a block. The content and the
+  // boxes around it may ask for a fragment too.
+  void UpdateShouldCreateBoxFragment();
+
  protected:
   void StyleDidChange(const ComputedStyle* old_style,
                       const ComputedStyle& new_style) override;
@@ -72,7 +80,10 @@ class LayoutInline : public LayoutBoxModelObject {
                                LayoutObject* before_child);
   LayoutBlockFlow* CreateAnonymousContainerForBlockChildren() const;
 
+  bool ComputeInitialShouldCreateBoxFragment() const;
+
   LayoutObjectChildList children_;
+  bool should_create_box_fragment_ = false;
 };
 
 template <>

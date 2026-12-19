@@ -42,6 +42,7 @@
 #include "base/check.h"
 #include "base/check_op.h"
 #include "mitto/bindings/script_wrappable.h"
+#include "mitto/layout/inline/inline_node_data.h"
 
 namespace mitto {
 
@@ -124,8 +125,27 @@ LayoutBlockFlow* LayoutBlockFlow::CreateAnonymous(
   return block;
 }
 
+void LayoutBlockFlow::Trace(cppgc::Visitor* visitor) const {
+  visitor->Trace(inline_node_data_);
+  LayoutBlock::Trace(visitor);
+}
+
 const char* LayoutBlockFlow::GetName() const {
   return "LayoutBlockFlow";
+}
+
+void LayoutBlockFlow::SetInlineNodeData(InlineNodeData* data) {
+  inline_node_data_ = data;
+}
+
+void LayoutBlockFlow::StyleDidChange(const ComputedStyle* old_style,
+                                     const ComputedStyle& new_style) {
+  LayoutBlock::StyleDidChange(old_style, new_style);
+  // The direction of the block's text and the white space in it go by the
+  // block's style.
+  if (old_style && ChildrenInline()) {
+    SetChildNeedsCollectInlines();
+  }
 }
 
 void LayoutBlockFlow::AddChild(LayoutObject* new_child,
@@ -323,6 +343,7 @@ void LayoutBlockFlow::MakeChildrenInlineIfPossible() {
 void LayoutBlockFlow::MakeChildrenNonInline(LayoutObject* insertion_point) {
   DCHECK(!insertion_point || insertion_point->Parent() == this);
   SetChildrenInline(false);
+  inline_node_data_ = nullptr;
 
   LayoutObject* child = FirstChild();
   while (child) {

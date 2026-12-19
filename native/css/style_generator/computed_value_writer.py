@@ -26,6 +26,8 @@ CONVERSIONS: Mapping[str, str] = {
     "-webkit-border-horizontal-spacing": "PixelValue",
     "-webkit-border-vertical-spacing": "PixelValue",
     "-webkit-text-stroke-width": "PixelValue",
+    "column-height": "PixelValue",
+    "column-width": "PixelValue",
     "font-optical-sizing": "AutoOrNone",
     "font-stretch": "PercentageValue",
     "font-synthesis-small-caps": "AutoOrNone",

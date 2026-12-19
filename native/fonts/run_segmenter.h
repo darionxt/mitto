@@ -10,6 +10,7 @@
 #include <stdint.h>
 
 #include <string_view>
+#include <vector>
 
 #include "mitto/fonts/font_fallback_priority.h"
 #include "mitto/fonts/script_run_iterator.h"
@@ -37,6 +38,9 @@ class RunSegmenter {
   RunSegmenter& operator=(const RunSegmenter&) = delete;
 
   ~RunSegmenter();
+
+  // All the runs of a text, which may be empty.
+  static std::vector<Range> Segment(std::u16string_view text);
 
   // Gives the next run. False if there are no more.
   bool Consume(Range* next_range);

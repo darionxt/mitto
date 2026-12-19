@@ -60,6 +60,18 @@
 // Copyright (C) 2014 Google, Inc.
 // Copyright (C) 2004, 2005, 2007, 2008 Nikolas Zimmermann <zimmermann@kde.org>
 // Copyright (C) 2004, 2005, 2006, 2007, 2008 Rob Buis <buis@kde.org>
+// Copyright (C) 2004, 2005, 2006, 2008 Nikolas Zimmermann <zimmermann@kde.org>
+// Copyright (C) 2004, 2005, 2006, 2007 Rob Buis <buis@kde.org>
+// Copyright (C) 2006 Apple Inc. All rights reserved.
+// Copyright (C) 2008 Nikolas Zimmermann <zimmermann@kde.org>
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009 Rob Buis <buis@kde.org>
+// Copyright (C) 2006 Alexander Kellett <lypanov@kde.org>
+// Copyright (C) 2005 Alexander Kellett <lypanov@kde.org>
+// Copyright (C) 2009 Dirk Schulze <krit@webkit.org>
+// Copyright (C) Research In Motion Limited 2009-2010. All rights reserved.
+// Copyright (C) 2011 Torch Mobile (Beijing) Co. Ltd. All rights reserved.
+// Copyright (C) 2012 University of Szeged
+// Copyright (C) 2012 Renata Hodovan <reni@webkit.org>
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -105,6 +117,7 @@
 // Copyright 2019 The Chromium Authors
 // Copyright 2020 The Chromium Authors
 // Copyright 2022 The Chromium Authors
+// Copyright 2025 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -168,9 +181,17 @@
 // Upstream: third_party/blink/renderer/core/mathml/mathml_space_element.cc
 // Upstream: third_party/blink/renderer/core/mathml/mathml_token_element.cc
 // Upstream: third_party/blink/renderer/core/svg/svg_animated_length.cc
+// Upstream: third_party/blink/renderer/core/svg/svg_circle_element.cc
 // Upstream: third_party/blink/renderer/core/svg/svg_element.cc
+// Upstream: third_party/blink/renderer/core/svg/svg_ellipse_element.cc
+// Upstream: third_party/blink/renderer/core/svg/svg_foreign_object_element.cc
+// Upstream: third_party/blink/renderer/core/svg/svg_image_element.cc
+// Upstream: third_party/blink/renderer/core/svg/svg_mask_element.cc
+// Upstream: third_party/blink/renderer/core/svg/svg_rect_element.cc
 // Upstream: third_party/blink/renderer/core/svg/svg_svg_element.cc
 // Upstream: third_party/blink/renderer/core/svg/svg_text_content_element.cc
+// Upstream: third_party/blink/renderer/core/svg/svg_use_element.cc
+// Upstream: third_party/blink/renderer/core/svg/svg_viewport_container_element.cc
 
 #include "mitto/dom/presentational_hints.h"
 
@@ -277,11 +298,7 @@ class Hints {
     return element_.FindAttribute(name);
   }
 
-  // Nothing for a property that the Runtime does not parse yet.
   void Add(CssPropertyId property, scoped_refptr<const CssValue> value) {
-    if (IsPropertyUnparsed(property)) {
-      return;
-    }
     Declarations().SetLonghandProperty(
         CssPropertyValue(CssPropertyName(property), std::move(value)));
   }

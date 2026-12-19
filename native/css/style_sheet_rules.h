@@ -28,6 +28,7 @@
 // Upstream: third_party/blink/renderer/core/css/style_sheet_contents.h
 // Upstream: third_party/blink/renderer/core/css/style_sheet_contents.cc
 // Upstream: third_party/blink/renderer/core/css/parser/css_parser.cc
+// Upstream: third_party/blink/renderer/core/css/parser/css_parser_impl.cc
 
 #ifndef MITTO_CSS_STYLE_SHEET_RULES_H_
 #define MITTO_CSS_STYLE_SHEET_RULES_H_
@@ -57,13 +58,16 @@ struct StyleSheetRules {
   // The others.
   StyleRuleList child_rules;
 
-  // What `namespace_rules` declare.
+  // What `namespace_rules` declare, and what those that have gone declared.
   CssNamespaces namespaces;
 
   // Whether the text started with a rule that parsed, after white space,
   // comments, `<!--` and `-->`: StyleSheetContents'
   // HasSyntacticallyValidCSSHeader().
   bool starts_with_rule = false;
+  // Whether the text had an @import that its sheet cannot have:
+  // ParseSheetResult::kHasUnallowedImportRule.
+  bool had_refused_import = false;
 };
 
 // Parses the text of a style sheet:
@@ -71,6 +75,13 @@ struct StyleSheetRules {
 std::unique_ptr<StyleSheetRules> ParseStyleSheet(
     std::u16string_view text,
     scoped_refptr<const CssParserContext> context);
+// As ParseStyleSheet() for a constructed sheet, which cannot have @import
+// rules. `namespaces`, what the rules that the text replaces have declared,
+// stay declared in it, as they do in Blink.
+std::unique_ptr<StyleSheetRules> ParseConstructedStyleSheet(
+    std::u16string_view text,
+    scoped_refptr<const CssParserContext> context,
+    CssNamespaces namespaces = CssNamespaces());
 
 }  // namespace mitto
 
