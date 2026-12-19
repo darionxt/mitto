@@ -101,6 +101,7 @@
 #include "base/unguessable_token.h"
 #include "mitto/bindings/trusted_string.h"
 #include "mitto/content_security_policy.h"
+#include "mitto/css/css_parser_mode.h"
 #include "mitto/css/css_parser_context.h"
 #include "mitto/dom/document_parser.h"
 #include "mitto/dom/fetcher.h"
@@ -127,6 +128,7 @@ class AttachedTraversals;
 class PluginUpdates;
 class Attr;
 class CDATASection;
+class CssParserContext;
 class CSSStyleSheet;
 class Comment;
 class CacheStorageHost;
@@ -157,7 +159,9 @@ class ProcessingInstruction;
 class Range;
 class RenderBlockingResourceManager;
 class SVGSVGElement;
+class ScopedStyleResolver;
 class Selection;
+class StyleEngine;
 class StyleSheetList;
 class Text;
 class TransformSource;
@@ -167,6 +171,8 @@ class Window;
 class XPathExpression;
 class XPathResult;
 class WindowTasks;
+struct MediaValues;
+struct PageStart;
 struct StreamingSanitizer;
 
 class Document : public Node {
@@ -444,6 +450,26 @@ class Document : public Node {
   HTMLCollection* Applets();
   HTMLAllCollection* All();
   StyleSheetList* StyleSheets();
+  // The rules of the sheets of its tree, as TreeScope has them.
+  ScopedStyleResolver& EnsureScopedStyleResolver();
+  // Document::GetStyleEngine(), or null before EnsureStyleEngine(), which the
+  // first that asks for a style calls.
+  StyleEngine* GetStyleEngine() const { return style_engine_.Get(); }
+  // `start` and `media` count in the first call alone.
+  StyleEngine& EnsureStyleEngine(const PageStart& start,
+                                 const MediaValues& media);
+  // Document::UpdateStyleAndLayoutTree(): brings the style of every element
+  // that has a box up to date, if its window shows the document.
+  void UpdateStyleAndLayoutTree();
+  // The same for `element` alone, with its ancestors.
+  void UpdateStyleAndLayoutTreeForElement(Element& element);
+  // Whether a meta element of its tree may have named color schemes.
+  bool MayHaveColorSchemeMeta() const { return may_have_color_scheme_meta_; }
+  void SetMayHaveColorSchemeMeta();
+  // What text of CSS in the document is read in, but for a style sheet's:
+  // ElementSheet()'s parser context.
+  scoped_refptr<const CssParserContext> MakeCssParserContext(
+      CssParserMode mode) const;
   // DocumentOrShadowRoot's adoptedStyleSheets.
   bindings::ObservableArray* AdoptedStyleSheets();
   void SetAdoptedStyleSheets(const std::vector<CSSStyleSheet*>& sheets,
@@ -658,12 +684,11 @@ class Document : public Node {
   CompatibilityMode GetCompatibilityMode() const { return compat_mode_; }
   // Sets the mode unless it is locked, as a text, JSON, image or media
   // document's no-quirks mode is.
-  void SetCompatibilityMode(CompatibilityMode mode) {
-    if (!compat_mode_locked_) {
-      compat_mode_ = mode;
-    }
-  }
+  void SetCompatibilityMode(CompatibilityMode mode);
   void LockCompatibilityMode() { compat_mode_locked_ = true; }
+  // Whether it shows a JSON response, which has a sheet of the user agent.
+  bool IsJsonDocument() const { return is_json_document_; }
+  void SetIsJsonDocument() { is_json_document_ = true; }
   bool InQuirksMode() const {
     return compat_mode_ == CompatibilityMode::kQuirks;
   }
@@ -1280,9 +1305,7 @@ class Document : public Node {
   const std::optional<std::u16string>& ContentLanguage() const {
     return content_language_;
   }
-  void SetContentLanguage(std::u16string language) {
-    content_language_ = std::move(language);
-  }
+  void SetContentLanguage(std::u16string language);
 
   // Document::IsActive(): a window whose context still runs shows it.
   bool IsCurrentDocumentOfItsWindow() const;
@@ -1299,6 +1322,10 @@ class Document : public Node {
   // came to the tree of `tree_root`, or left it, which is a change of its
   // sheets too.
   void DidChangeStyleSheetCandidates(Node& tree_root);
+  // An import came into a copy of a sheet of the tree of `tree_root`, which
+  // tells its owner nothing, as in Chrome: the rules apply, and the list of the
+  // sheets stays as it was.
+  void DidLoadImportOfCopy(Node& tree_root);
   // The sheets that its `style` elements share.
   InlineStyleSheetCache& GetInlineStyleSheetCache() {
     return inline_style_sheet_cache_;
@@ -1399,6 +1426,8 @@ class Document : public Node {
   // The list of `tree_root`, the document or one of its shadow roots, or null
   // until something has asked for it.
   static StyleSheetList* ExistingStyleSheetsOf(Node& tree_root);
+  // Makes the rules of that tree anew for the next style.
+  static void DidChangeRulesOf(Node& tree_root);
   // The document's policy changed, which the entry it is at in the session
   // history takes.
   void DidChangeReferrerPolicy();
@@ -1530,6 +1559,10 @@ class Document : public Node {
   cppgc::Member<HTMLCollection> applets_;
   cppgc::Member<HTMLAllCollection> all_;
   cppgc::Member<StyleSheetList> style_sheets_;
+  cppgc::Member<ScopedStyleResolver> scoped_style_resolver_;
+  cppgc::Member<StyleEngine> style_engine_;
+  bool may_have_color_scheme_meta_ = false;
+  bool is_json_document_ = false;
   // Null until a page asks for it.
   cppgc::Member<AdoptedStyleSheetList> adopted_style_sheets_;
   cppgc::Member<IdTargetObserverRegistry> id_target_observer_registry_;

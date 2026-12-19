@@ -830,6 +830,10 @@ void HTMLLinkElement::SetToPendingState() {
   AddPendingSheet(Document::PendingSheetType::kBlocking);
 }
 
+void HTMLLinkElement::DidLoadImportOfCopy() {
+  GetDocument().DidLoadImportOfCopy(TreeRoot());
+}
+
 void HTMLLinkElement::AddPendingSheet(Document::PendingSheetType type) {
   if (type <= pending_sheet_type_) {
     return;

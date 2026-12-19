@@ -41,6 +41,7 @@
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_conversions.h"
 #include "mitto/bindings/v8_html_element.h"
+#include "mitto/css/css_selector.h"
 #include "mitto/dom/command_event.h"
 #include "mitto/dom/custom_element.h"
 #include "mitto/dom/custom_element_definition.h"
@@ -1033,6 +1034,7 @@ void HTMLElement::ShowPopoverInternal(
   }
 
   popover_data_->set_visibility_state(PopoverVisibilityState::kShowing);
+  PseudoStateChanged(CssPseudoType::kPopoverOpen);
   popover_data_->set_invoker(invoker);
 
   // Queue the "opening" toggle event, keeping the old state of one that is
@@ -1141,6 +1143,7 @@ void HTMLElement::HidePopoverInternal(
   }
   popover_data_->set_invoker(nullptr);
   popover_data_->set_visibility_state(PopoverVisibilityState::kHidden);
+  PseudoStateChanged(CssPseudoType::kPopoverOpen);
 }
 
 // static

@@ -34,6 +34,7 @@
 #include "mitto/bindings/exception_state.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_html_dialog_element.h"
+#include "mitto/css/css_selector.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/event.h"
 #include "mitto/dom/toggle_event.h"
@@ -171,7 +172,7 @@ void HTMLDialogElement::ShowModalInternal(
   if (!DispatchToggleEvents(/*opening=*/true, invoker, /*as_modal=*/true)) {
     return;
   }
-  is_modal_ = true;
+  SetIsModal(true);
   // This makes the close watcher, now that the dialog is modal.
   SetAttributeWithoutValidation(u"open", std::u16string());
   SetCloseWatcherEnabledState();
@@ -201,7 +202,7 @@ void HTMLDialogElement::CloseInternal(
     return;
   }
   RemoveAttribute(QualifiedName{.local_name = u"open"});
-  is_modal_ = false;
+  SetIsModal(false);
   if (return_value) {
     return_value_ = *return_value;
   }
@@ -343,7 +344,7 @@ void HTMLDialogElement::RemovedFrom(Node& insertion_point) {
       !insertion_point.IsConnected()) {
     return;
   }
-  is_modal_ = false;
+  SetIsModal(false);
   DestroyCloseWatcher();
 }
 
@@ -450,6 +451,11 @@ void HTMLDialogElement::SetCloseWatcherEnabledState() {
     return;
   }
   close_watcher_enabled_ = ClosedByStateOf() != ClosedByState::kNone;
+}
+
+void HTMLDialogElement::SetIsModal(bool is_modal) {
+  is_modal_ = is_modal;
+  PseudoStateChanged(CssPseudoType::kModal);
 }
 
 }  // namespace mitto

@@ -16860,6 +16860,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
 Files:
+  native/dom/style_resolver.cc
   native/layout/scrollbars.cc
   native/layout/scrollbars.h
 
@@ -17017,9 +17018,11 @@ Files:
   native/header_rules.cc
   native/header_rules.h
   native/mitto_core.cc
+  native/page/document_loader.cc
   native/page/document_loader.h
   native/page/page_frame.cc
   native/page/page_frame.h
+  native/page/resource_timing.cc
   native/page/resource_timing.h
   native/page/session_history.cc
   native/page/session_history.h
@@ -17495,6 +17498,7 @@ Files:
   native/layout/layout_object_factory.h
   native/page/dedicated_worker_thread.cc
   native/page/dedicated_worker_thread.h
+  native/page/resource_timing.cc
   native/page/resource_timing.h
   native/page_host.cc
   native/style/computed_style_constants.h
@@ -17852,6 +17856,8 @@ Files:
   native/dom/navigator_content_utils.cc
   native/dom/navigator_content_utils.h
   native/dom/platform_locale.h
+  native/dom/scoped_style_resolver.cc
+  native/dom/scoped_style_resolver.h
   native/dom/security_policy_violation_event.h
   native/dom/trusted_script.cc
   native/dom/trusted_script.h
@@ -17874,6 +17880,9 @@ Copyright (C) 2010 Google Inc. All rights reserved.
 Copyright (C) 2011, Google Inc. All rights reserved.
 Copyright (C) 2014, Samsung Electronics. All rights reserved.
 Copyright (C) 2012, Samsung Electronics. All rights reserved.
+Copyright (C) 1999 Lars Knoll (knoll@kde.org)
+Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc.
+    All rights reserved.
 Copyright (C) 2013 Google Inc. All rights reserved.
 Copyright (C) 2012, Google Inc. All rights reserved.
 Copyright (C) 2017 Apple Inc. All rights reserved.
@@ -18667,6 +18676,7 @@ Files:
   native/dom/dom_implementation.h
   native/dom/dom_parser.cc
   native/dom/dom_parser.h
+  native/dom/element.cc
   native/dom/element.h
   native/dom/element_rule_collector.cc
   native/dom/element_rule_collector.h
@@ -18689,6 +18699,7 @@ Files:
   native/dom/form_control_attributes.h
   native/dom/form_data_encoder.cc
   native/dom/form_data_encoder.h
+  native/dom/frame.cc
   native/dom/frame.h
   native/dom/frame_loader.h
   native/dom/frame_navigation.cc
@@ -18839,6 +18850,7 @@ Files:
   native/dom/resource.h
   native/dom/resource_fetcher.cc
   native/dom/resource_fetcher.h
+  native/dom/scoped_style_resolver.cc
   native/dom/script_element_base.cc
   native/dom/script_element_base.h
   native/dom/script_loader.cc
@@ -18857,6 +18869,12 @@ Files:
   native/dom/storage_area_map.h
   native/dom/string_hash_table_order.cc
   native/dom/string_hash_table_order.h
+  native/dom/style_adjuster.cc
+  native/dom/style_adjuster.h
+  native/dom/style_engine.cc
+  native/dom/style_engine.h
+  native/dom/style_resolver.cc
+  native/dom/style_resolver.h
   native/dom/style_sheet.h
   native/dom/style_sheet_contents.cc
   native/dom/style_sheet_contents.h
@@ -19113,9 +19131,9 @@ Copyright (C) 2008 Nokia Corporation and/or its subsidiary(-ies)
 Copyright (C) 2008 Holger Hans Peter Freyther
 Copyright (C) 2008 Torch Mobile Inc. All rights reserved.
     (http://www.torchmobile.com/)
-Copyright (C) 2003-2011, 2013, 2014 Apple Inc. All rights reserved.
 (C) 2007 David Smith (catfish.man@gmail.com)
 (C) 2007 Eric Seidel (eric@webkit.org)
+Copyright (C) 2003-2011, 2013, 2014 Apple Inc. All rights reserved.
 (C) 2004-2005 Allan Sandfeld Jensen (kde@carewolf.com)
 Copyright (C) 2006, 2007 Nicholas Shanks (webkit@nickshanks.com)
 Copyright (C) 2005, 2006, 2007, 2008, 2009, 2010, 2011, 2012, 2013 Apple Inc.
@@ -19268,6 +19286,12 @@ Copyright (C) 2005, 2006, 2009 Apple Inc. All rights reserved.
 (C) 2000 Gunnstein Lye (gunnstein@netcom.no)
 (C) 2000 Frederik Holljen (frederik.holljen@hig.no)
 Copyright (C) 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights reserved.
+Copyright (C) 2004, 2006, 2009 Apple Inc. All rights reserved.
+Copyright (C) 2004, 2005, 2006, 2007, 2008 Nikolas Zimmermann
+    <zimmermann@kde.org>
+Copyright (C) 2008 Alp Toker <alp@atoker.com>
+Copyright (C) 2009 Cameron McCormack <cam@mcc.id.au>
+Copyright (C) 2013 Google, Inc.
 Copyright (C) 2004, 2006, 2008, 2012 Apple Inc. All rights reserved.
 Copyright (C) 2004, 2005, 2006 Rob Buis <buis@kde.org>
 Copyright (C) 2009, 2014 Apple Inc. All rights reserved.
@@ -19282,8 +19306,6 @@ Copyright (C) 2004, 2005, 2006, 2007, 2008 Rob Buis <buis@kde.org>
 Copyright (C) 2004, 2005 Nikolas Zimmermann <zimmermann@kde.org>
 Copyright (C) Research In Motion Limited 2012. All rights reserved.
 Copyright (C) 2004, 2005, 2008, 2009 Nikolas Zimmermann <zimmermann@kde.org>
-Copyright (C) 2004, 2005, 2006, 2007, 2008 Nikolas Zimmermann
-    <zimmermann@kde.org>
 Copyright (C) 2011 Torch Mobile (Beijing) Co. Ltd. All rights reserved.
 Copyright (C) 2012 University of Szeged
 Copyright (C) 2012 Renata Hodovan <reni@webkit.org>
@@ -19327,9 +19349,6 @@ Copyright (C) 2004, 2005, 2006, 2007, 2008, 2011 Apple Inc.
     All rights reserved.
 Copyright (C) 2004, 2005, 2006, 2008, 2009, 2011 Apple Inc. All rights
     reserved.
-Copyright (C) 2004, 2006, 2009 Apple Inc. All rights reserved.
-Copyright (C) 2008 Alp Toker <alp@atoker.com>
-Copyright (C) 2009 Cameron McCormack <cam@mcc.id.au>
 Copyright (C) 2004, 2005, 2006, 2007, 2008, 2010 Rob Buis <buis@kde.org>
 Copyright (C) 2014 Google, Inc.
 Copyright (C) 2000 Dirk Mueller (mueller@kde.org)
@@ -22324,6 +22343,7 @@ Files of mitto:
   native/dom/dom_parser.h
   native/dom/dom_token_list.cc
   native/dom/dom_token_list.h
+  native/dom/element.cc
   native/dom/element.h
   native/dom/element_rule_collector.cc
   native/dom/element_rule_collector.h
@@ -22347,6 +22367,7 @@ Files of mitto:
   native/dom/form_control_attributes.h
   native/dom/form_data_encoder.cc
   native/dom/form_data_encoder.h
+  native/dom/frame.cc
   native/dom/frame.h
   native/dom/frame_loader.h
   native/dom/frame_navigation.cc
@@ -22508,6 +22529,7 @@ Files of mitto:
   native/dom/resource.h
   native/dom/resource_fetcher.cc
   native/dom/resource_fetcher.h
+  native/dom/scoped_style_resolver.cc
   native/dom/script_element_base.cc
   native/dom/script_element_base.h
   native/dom/script_loader.cc
@@ -22526,6 +22548,12 @@ Files of mitto:
   native/dom/storage_area_map.h
   native/dom/string_hash_table_order.cc
   native/dom/string_hash_table_order.h
+  native/dom/style_adjuster.cc
+  native/dom/style_adjuster.h
+  native/dom/style_engine.cc
+  native/dom/style_engine.h
+  native/dom/style_resolver.cc
+  native/dom/style_resolver.h
   native/dom/style_sheet.h
   native/dom/style_sheet_contents.cc
   native/dom/style_sheet_contents.h
