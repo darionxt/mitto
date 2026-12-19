@@ -191,6 +191,7 @@
 // Upstream: third_party/blink/renderer/core/svg/svg_ellipse_element.cc
 // Upstream: third_party/blink/renderer/core/svg/svg_foreign_object_element.cc
 // Upstream: third_party/blink/renderer/core/svg/svg_image_element.cc
+// Upstream: third_party/blink/renderer/core/svg/svg_length.cc
 // Upstream: third_party/blink/renderer/core/svg/svg_mask_element.cc
 // Upstream: third_party/blink/renderer/core/svg/svg_rect_element.cc
 // Upstream: third_party/blink/renderer/core/svg/svg_svg_element.cc
@@ -240,6 +241,7 @@
 #include "mitto/css/css_primitive_value.h"
 #include "mitto/css/css_property_id.h"
 #include "mitto/css/css_property_parsing.h"
+#include "mitto/css/css_property_value.h"
 #include "mitto/css/css_property_value_set.h"
 #include "mitto/css/css_serialization.h"
 #include "mitto/css/css_shape_values.h"
@@ -342,6 +344,18 @@ class Hints {
     ParseCssValue(Declarations(), property, value, /*important=*/false,
                   Context());
   }
+  // As in `context`'s mode, which ParseCssValue() would otherwise take from
+  // the declarations that it adds to.
+  void AddText(CssPropertyId property,
+               std::u16string_view value,
+               const CssParserContext& context) {
+    const auto parsed =
+        base::MakeRefCounted<MutableCssPropertyValueSet>(context.mode());
+    ParseCssValue(*parsed, property, value, /*important=*/false, context);
+    for (const CssPropertyValue& declaration : parsed->Properties()) {
+      Declarations().SetLonghandProperty(declaration);
+    }
+  }
   void AddIdent(CssPropertyId property, std::u16string_view ident) {
     Add(property,
         base::MakeRefCounted<CssCustomIdentValue>(std::u16string(ident)));
@@ -402,6 +416,16 @@ class Hints {
     }
     return *context_;
   }
+  // That of the document's own sheet, in the document's mode.
+  const CssParserContext& DocumentContext() {
+    if (!document_context_) {
+      Document& document = element_.GetDocument();
+      document_context_ = document.ElementSheetParserContext()->WithMode(
+          document.InQuirksMode() ? CssParserMode::kHtmlQuirksMode
+                                  : CssParserMode::kHtmlStandardMode);
+    }
+    return *document_context_;
+  }
 
   // Null for nothing.
   scoped_refptr<const CssPropertyValueSet> Take() {
@@ -420,6 +444,7 @@ class Hints {
   const Element& element_;
   const CssParserMode mode_;
   scoped_refptr<const CssParserContext> context_;
+  scoped_refptr<const CssParserContext> document_context_;
   scoped_refptr<MutableCssPropertyValueSet> declarations_;
 };
 
@@ -846,18 +871,20 @@ void AddInputHint(Hints& hints,
   if (AddSpace(hints, name, value)) {
     return;
   }
-  const std::u16string type =
-      static_cast<const HTMLInputElement&>(hints.element()).Type();
-  const bool is_image = type == u"image";
+  // Only these attributes need the type, which Type() finds among them all.
+  const auto type = [&hints] {
+    return static_cast<const HTMLInputElement&>(hints.element()).Type();
+  };
   if (name == u"align") {
-    if (is_image) {
+    if (type() == u"image") {
       AddAlignment(hints, value);
     }
   } else if (name == u"width" || name == u"height") {
-    if (is_image || type == u"hidden") {
+    const std::u16string input_type = type();
+    if (input_type == u"image" || input_type == u"hidden") {
       AddSizeWithAspectRatio(hints, name, value);
     }
-  } else if (name == u"border" && is_image) {
+  } else if (name == u"border" && type() == u"image") {
     AddBorder(hints, value);
   } else {
     AddHtmlElementHint(hints, name, value);
@@ -1422,6 +1449,12 @@ void AddSvgLength(Hints& hints,
       !length && IsMathWithPercentage(value, hint.property, hints.Context());
   if (!length && !is_math_with_percentage) {
     hints.Add(hint.property, hint.initial, hint.initial_unit);
+    return;
+  }
+  // SVGLength::SetValueAsString(): a variable's value comes in the document's
+  // mode, which takes no unitless length in standards mode, and not in SVG's.
+  if (length && length->IsUnparsed()) {
+    hints.AddText(hint.property, value, hints.DocumentContext());
     return;
   }
   if (is_math_with_percentage || !length->IsNumeric()) {

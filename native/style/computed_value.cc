@@ -29,6 +29,7 @@
 #include "mitto/css/style_property_shorthand.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_value_conversion.h"
+#include "mitto/style/computed_value_layout.h"
 #include "mitto/style/computed_value_paint.h"
 #include "mitto/style/computed_value_table.h"
 #include "mitto/style/length_types.h"
@@ -381,6 +382,12 @@ scoped_refptr<const CssValue> ShorthandValue(CssPropertyId shorthand,
     case CssPropertyId::kBorderInline:
       return values.Common(
           {CssPropertyId::kBorderInlineStart, CssPropertyId::kBorderInlineEnd});
+    case CssPropertyId::kRuleBreak:
+      return values.Common(
+          {CssPropertyId::kColumnRuleBreak, CssPropertyId::kRowRuleBreak});
+    case CssPropertyId::kRuleVisibilityItems:
+      return values.Common({CssPropertyId::kColumnRuleVisibilityItems,
+                            CssPropertyId::kRowRuleVisibilityItems});
 
     case CssPropertyId::kBorderBottom:
     case CssPropertyId::kBorderLeft:
@@ -445,6 +452,8 @@ scoped_refptr<const CssValue> ShorthandValue(CssPropertyId shorthand,
       return LayerPositionsValue(style.BackgroundLayers(), style);
     case CssPropertyId::kBorderImage:
       return style.BorderImage().WholeValue(style);
+    case CssPropertyId::kColumns:
+      return computed_value_functions::ValueOfColumnsShorthand(style, phase);
     case CssPropertyId::kMarker:
       return computed_value_functions::ValueOfMarkerShorthand(style);
     case CssPropertyId::kMask:
@@ -453,6 +462,21 @@ scoped_refptr<const CssValue> ShorthandValue(CssPropertyId shorthand,
       return LayerPositionsValue(style.MaskLayers(), style);
     case CssPropertyId::kOffset:
       return computed_value_functions::ValueOfOffsetShorthand(style);
+    case CssPropertyId::kPageBreakAfter:
+      return computed_value_functions::ValueOfPageBreak(style.BreakAfter());
+    case CssPropertyId::kPageBreakBefore:
+      return computed_value_functions::ValueOfPageBreak(style.BreakBefore());
+    case CssPropertyId::kPageBreakInside:
+      return computed_value_functions::ValueOfPageBreak(style.BreakInside());
+    case CssPropertyId::kWebkitColumnBreakAfter:
+      return computed_value_functions::ValueOfWebkitColumnBreak(
+          style.BreakAfter());
+    case CssPropertyId::kWebkitColumnBreakBefore:
+      return computed_value_functions::ValueOfWebkitColumnBreak(
+          style.BreakBefore());
+    case CssPropertyId::kWebkitColumnBreakInside:
+      return computed_value_functions::ValueOfWebkitColumnBreak(
+          style.BreakInside());
     case CssPropertyId::kWebkitMaskBoxImage:
       return style.MaskBoxImage().WholeValue(style);
 
