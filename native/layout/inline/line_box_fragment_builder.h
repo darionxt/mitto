@@ -52,6 +52,10 @@ class LineBoxFragmentBuilder final : public FragmentBuilder {
     size_.inline_size = inline_size;
   }
 
+  void SetHangInlineSize(LayoutUnit hang_inline_size) {
+    hang_inline_size_ = hang_inline_size;
+  }
+
   // Mark this line box is an "empty" line box. See LineBoxType.
   void SetIsEmptyLineBox() {
     line_box_type_ = PhysicalLineBoxFragment::kEmptyLineBox;
@@ -95,6 +99,7 @@ class LineBoxFragmentBuilder final : public FragmentBuilder {
   std::optional<LayoutUnit> line_box_bfc_block_offset_;
   std::optional<LayoutUnit> clearance_after_line_;
   FontHeight metrics_ = FontHeight::Empty();
+  LayoutUnit hang_inline_size_;
   PhysicalLineBoxFragment::LineBoxType line_box_type_ =
       PhysicalLineBoxFragment::kNormalLineBox;
   TextDirection base_direction_ = TextDirection::kLtr;

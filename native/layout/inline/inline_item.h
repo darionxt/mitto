@@ -46,6 +46,8 @@ enum class TextItemType : uint8_t {
   // Flow controls are not to be painted. In particular, a tabulation
   // character and a soft-wrap opportunity.
   kFlowControl,
+  // Text that layout makes, such as a hyphen. Only fragment items have it.
+  kLayoutGenerated,
 };
 
 class InlineItem final : public cppgc::GarbageCollected<InlineItem> {

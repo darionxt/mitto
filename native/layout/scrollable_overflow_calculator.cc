@@ -8,6 +8,8 @@
 
 #include "base/check_op.h"
 #include "mitto/geometry/layout_unit.h"
+#include "mitto/layout/inline/fragment_item.h"
+#include "mitto/layout/inline/physical_line_box_fragment.h"
 #include "mitto/layout/layout_box.h"
 #include "mitto/layout/physical_box_fragment.h"
 
@@ -61,6 +63,7 @@ ScrollableOverflowCalculator::ScrollableOverflowCalculator(
     const PhysicalSize& size)
     : is_scroll_container_(is_css_box && node.IsScrollContainer()),
       is_view_(node.IsView()),
+      is_horizontal_(IsHorizontalWritingMode(node.Style().GetWritingMode())),
       has_left_overflow_(is_css_box && node.HasLeftOverflow()),
       has_top_overflow_(is_css_box && node.HasTopOverflow()),
       padding_(padding),
@@ -101,6 +104,76 @@ void ScrollableOverflowCalculator::AddChild(
       ScrollableOverflowForPropagation(child_fragment);
   child_overflow.offset += offset;
   AddOverflow(child_overflow, child_fragment.IsFragmentainerBox());
+}
+
+void ScrollableOverflowCalculator::AddItems(
+    const LayoutObject* layout_object,
+    base::span<const FragmentItem> items) {
+  bool has_hanging = false;
+  PhysicalRect line_rect;
+
+  for (const FragmentItem& item : items) {
+    if (item.IsHiddenDueToLayout()) {
+      continue;
+    }
+
+    if (const auto* line_box = item.LineBoxFragment()) {
+      has_hanging = line_box->HasHanging();
+      line_rect = item.RectInContainerFragment();
+
+      if (line_rect.IsEmpty()) {
+        continue;
+      }
+
+      scrollable_overflow_.UniteEvenIfEmpty(line_rect);
+      continue;
+    }
+
+    if (item.IsText()) {
+      PhysicalRect child_overflow = item.RectInContainerFragment();
+      if (has_hanging) [[unlikely]] {
+        child_overflow = AdjustOverflowForHanging(line_rect, child_overflow);
+      }
+      AddOverflow(child_overflow, /*child_is_fragmentainer=*/false);
+      continue;
+    }
+
+    if (const auto* child_box_fragment = item.BoxFragment()) {
+      // Use the default box-fragment overflow logic.
+      PhysicalRect child_overflow =
+          ScrollableOverflowForPropagation(*child_box_fragment);
+      child_overflow.offset += item.OffsetInContainerFragment();
+
+      // Only inline-boxes (not atomic-inlines) should be adjusted.
+      if (child_box_fragment->IsInlineBox() && has_hanging) {
+        child_overflow = AdjustOverflowForHanging(line_rect, child_overflow);
+      }
+
+      AddOverflow(child_overflow, /*child_is_fragmentainer=*/false);
+      continue;
+    }
+  }
+}
+
+PhysicalRect ScrollableOverflowCalculator::AdjustOverflowForHanging(
+    const PhysicalRect& line_rect,
+    PhysicalRect overflow) const {
+  if (is_horizontal_) {
+    if (overflow.offset.left < line_rect.offset.left) {
+      overflow.offset.left = line_rect.offset.left;
+    }
+    if (overflow.Right() > line_rect.Right()) {
+      overflow.ShiftRightEdgeTo(line_rect.Right());
+    }
+  } else {
+    if (overflow.offset.top < line_rect.offset.top) {
+      overflow.offset.top = line_rect.offset.top;
+    }
+    if (overflow.Bottom() > line_rect.Bottom()) {
+      overflow.ShiftBottomEdgeTo(line_rect.Bottom());
+    }
+  }
+  return overflow;
 }
 
 void ScrollableOverflowCalculator::AddOverflow(PhysicalRect child_overflow,

@@ -1493,6 +1493,7 @@ Layout gives each box of a document its size and its place, which a page reads t
 - **A simplified layout** ([`simplified_layout_algorithm.h`](../native/layout/simplified_layout_algorithm.h)) takes the children's places from the last result. It is enough when nothing in the flow of a box changed, but only a positioned box in it.
 - **The min-content and max-content sizes** of a box come from the same algorithm, through `ComputeMinMaxSizes()`, and a parent that shrinks to fit asks for them before it lays the box out.
 - **Lines** ([`inline_layout_algorithm.h`](../native/layout/inline/inline_layout_algorithm.h)) are laid out one at a time, as Blink does. [`LineBreaker`](../native/layout/inline/line_breaker.h) fills a line with the items of a block's text up to a break opportunity that ICU gives as Blink asks for it, in the room that the floats leave. [`LogicalLineBuilder`](../native/layout/inline/logical_line_builder.h) then places the items on the line in the visual order of bidi, as high as the fonts' metrics, `line-height` and `vertical-align` make them. A line box takes its place in the block from `text-align` and `text-indent`.
+- **Fragment items** ([`fragment_items.h`](../native/layout/inline/fragment_items.h)) are what a block keeps of its lines once they are laid out, as Blink keeps them: one list of each line and of the texts and boxes in it, with their rects in the block. A text or an inline box knows its first item, and each item the next one of the same box. An inline-block, an image or a float among text takes its place in the block from its item, and the lines and what they hold count in the block's scrollable overflow, but for the spaces that hang at the end of a line.
 - **What a box keeps** ([`layout_box.h`](../native/layout/layout_box.h)) is its last result, up to eight more of layouts that only measured it, and its min-content and max-content sizes. A layout in another space gives the kept result back when the box is not marked and the space would lead to the same one, as Blink's checks tell: the same size, no percentage that comes out otherwise, and no float that reaches the box now or did before. So a change lays out the marked boxes and those whose size it changes, and not the document.
 
 | Box | Elements and `display` values |
@@ -1520,7 +1521,8 @@ Known Gaps of the box tree and its layout:
 - `::-webkit-scrollbar` does not change the scrollbars, and there are no overlay scrollbars, which Chrome on Windows has only behind a flag.
 - The scrollable overflow takes no transforms into account.
 - A block that can be edited and has nothing in it is as high as its content, where Chrome gives it one line.
-- What a line holds is not kept after it is laid out, so a text and an inline box have no rects of their own, and an inline-block, an image or a float among text has no place in its block. A line box has its size and place.
+- Nothing finds the items of a text or an inline box yet, as the cursor over the items comes later, so their rects are not read.
+- A line that `-webkit-line-clamp` hides keeps its line box and inline boxes in the scrollable overflow; only its texts are left out.
 - The min-content and max-content sizes of a block's lines are 0.
 - `text-align: justify` aligns a line to its start.
 - A line that overflows a block of `text-overflow: ellipsis`, and the last line that `-webkit-line-clamp` shows, keep all of their text, with no ellipsis.

@@ -6,15 +6,40 @@
 
 #include "base/check_op.h"
 #include "mitto/bindings/script_wrappable.h"
+#include "mitto/layout/box_fragment_builder.h"
+#include "mitto/layout/constraint_space.h"
 #include "mitto/layout/inline/logical_line_item.h"
 
 namespace mitto {
 
+namespace {
+
+// Return true if we're inside a fragmentainer with known block-size (i.e. not
+// if we're in an initial column balancing pass, in which case the fragmentainer
+// block-size would be unconstrained). This information will be used to
+// determine whether it's reasonable to pre-allocate a buffer for all the
+// estimated fragment items inside the node.
+bool IsBlockFragmented(const BoxFragmentBuilder& fragment_builder) {
+  const ConstraintSpace& space = fragment_builder.GetConstraintSpace();
+  return space.HasBlockFragmentation() &&
+         space.HasKnownFragmentainerBlockSize();
+}
+
+}  // namespace
+
 InlineChildLayoutContext::InlineChildLayoutContext(
     const InlineNode& node,
-    BoxFragmentBuilder* container_builder) {}
+    BoxFragmentBuilder* container_builder)
+    : container_builder_(container_builder),
+      items_builder_(node,
+                     container_builder->GetWritingDirection(),
+                     IsBlockFragmented(*container_builder)) {
+  container_builder->SetItemsBuilder(ItemsBuilder());
+}
 
-InlineChildLayoutContext::~InlineChildLayoutContext() = default;
+InlineChildLayoutContext::~InlineChildLayoutContext() {
+  container_builder_->SetItemsBuilder(nullptr);
+}
 
 LogicalLineItems& InlineChildLayoutContext::AcquireTempLogicalLineItems() {
   if (LogicalLineItems* line_items = temp_logical_line_items_) {

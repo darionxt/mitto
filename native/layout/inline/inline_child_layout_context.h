@@ -12,6 +12,9 @@
 
 #include <optional>
 
+#include "base/memory/raw_ptr.h"
+#include "mitto/layout/inline/fragment_items_builder.h"
+
 #include "mitto/layout/inline/inline_box_state.h"
 #include "mitto/layout/inline/inline_node.h"
 #include "mitto/layout/inline/line_info.h"
@@ -41,6 +44,8 @@ class InlineChildLayoutContext {
 
   LineInfo& GetLineInfo() { return line_info_; }
 
+  FragmentItemsBuilder* ItemsBuilder() { return &items_builder_; }
+
   // Acquire/release temporary |LogicalLineItems|.
   LogicalLineItems& AcquireTempLogicalLineItems();
   void ReleaseTempLogicalLineItems(LogicalLineItems&);
@@ -62,6 +67,8 @@ class InlineChildLayoutContext {
   }
 
  private:
+  const raw_ptr<BoxFragmentBuilder> container_builder_;
+  FragmentItemsBuilder items_builder_;
   LineInfo line_info_;
 
   LogicalLineItems* temp_logical_line_items_ = nullptr;
