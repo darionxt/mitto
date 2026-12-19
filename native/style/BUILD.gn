@@ -45,6 +45,8 @@ source_set("style") {
     "computed_value_conversion.cc",
     "computed_value_conversion.h",
     "computed_value_functions.cc",
+    "computed_value_layout.cc",
+    "computed_value_layout.h",
     "computed_value_table.h",
     "css_length_conversion.cc",
     "css_length_conversion.h",
