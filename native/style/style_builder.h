@@ -38,6 +38,7 @@
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
 // Copyright 2018 The Chromium Authors
+// Copyright 2024 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -45,11 +46,13 @@
 //
 // Upstream: third_party/blink/renderer/core/css/resolver/style_builder.h
 // Upstream: third_party/blink/renderer/core/css/resolver/style_builder.cc
+// Upstream: third_party/blink/renderer/core/css/properties/longhand.cc
 // Upstream: third_party/blink/renderer/core/css/properties/longhands/custom_property.cc
 
 #ifndef MITTO_STYLE_STYLE_BUILDER_H_
 #define MITTO_STYLE_STYLE_BUILDER_H_
 
+#include "mitto/css/css_property_id.h"
 #include "mitto/css/css_value.h"
 #include "mitto/style/css_property_ref.h"
 #include "mitto/style/style_resolver_state.h"
@@ -63,6 +66,13 @@ namespace mitto {
 void ApplyProperty(const CssPropertyRef& property,
                    const CssValue& value,
                    StyleResolverState& state);
+
+// Applies the parent's computed value of a longhand that is no surrogate again,
+// at the element's own zoom, where its effective zoom is not its parent's, and
+// says whether it did. `inherit` does so for each property that the zoom
+// affects, as an inherited length is the same length at another zoom.
+bool ApplyParentValueIfZoomChanged(CssPropertyId property_id,
+                                   StyleResolverState& state);
 
 }  // namespace mitto
 

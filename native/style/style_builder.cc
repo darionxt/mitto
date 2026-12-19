@@ -38,6 +38,7 @@
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
 // Copyright 2018 The Chromium Authors
+// Copyright 2024 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 
@@ -53,6 +54,7 @@
 #include "mitto/css/css_variable_data.h"
 #include "mitto/css/css_wide_keyword_value.h"
 #include "mitto/style/computed_style.h"
+#include "mitto/style/computed_value.h"
 #include "mitto/style/style_builder_table.h"
 
 namespace mitto {
@@ -134,6 +136,20 @@ void ApplyProperty(const CssPropertyRef& property,
       ApplyValue(property.id(), state, value);
       return;
   }
+}
+
+bool ApplyParentValueIfZoomChanged(CssPropertyId property_id,
+                                   StyleResolverState& state) {
+  if (state.parent_style().EffectiveZoom() == state.builder().EffectiveZoom()) {
+    return false;
+  }
+  // The computed value is the parent's length unzoomed by the parent's zoom,
+  // which applying it zooms by the element's.
+  const scoped_refptr<const CssValue> parent_value = ComputedValue(
+      property_id, state.parent_style(), CssValuePhase::kComputedValue);
+  CHECK(parent_value);
+  ApplyValue(property_id, state, *parent_value);
+  return true;
 }
 
 }  // namespace mitto
