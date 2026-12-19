@@ -1449,6 +1449,39 @@ TEST(StyleCascadeTest, InheritedLengthsGoByTheZoom) {
   EXPECT_EQ(cascade.Style()->LineHeight().Pixels(), 160);
 }
 
+// Without the standardized zoom, an inherited length keeps the parent's size
+// on the screen, as in Chrome started with
+// --disable-blink-features=StandardizedBrowserZoom or with
+// --enable-blink-features=StandardizedBrowserZoomOptOut.
+TEST(StyleCascadeTest,
+     InheritedLengthsKeepTheirSizeWithoutTheStandardizedZoom) {
+  static constexpr struct {
+    std::string_view enabled;
+    std::string_view disabled;
+  } kFeatures[] = {
+      {.disabled = "StandardizedBrowserZoom"},
+      {.enabled = "StandardizedBrowserZoomOptOut"},
+  };
+  for (const auto& features : kFeatures) {
+    SCOPED_TRACE(base::StrCat({features.enabled, " | ", features.disabled}));
+    TestCascade parent({.enabled_features = features.enabled,
+                        .disabled_features = features.disabled});
+    parent.Add("zoom:400%; width:100px; line-height:20px; vertical-align:10px");
+    parent.Apply();
+
+    TestCascade cascade({.parent_style = parent.Style().get(),
+                         .enabled_features = features.enabled,
+                         .disabled_features = features.disabled});
+    cascade.Add("zoom:200%; width:inherit; vertical-align:inherit");
+    cascade.Apply();
+    EXPECT_EQ(cascade.Style()->Width().Pixels(), 400);
+    EXPECT_EQ(cascade.Style()->LineHeight().Pixels(), 80);
+    EXPECT_EQ(cascade.ComputedValue("width"), "50px");
+    EXPECT_EQ(cascade.ComputedValue("line-height"), "10px");
+    EXPECT_EQ(cascade.ComputedValue("vertical-align"), "5px");
+  }
+}
+
 TEST(StyleCascadeTest, InheritedLengthsKeepTheirZoomWithoutAChange) {
   TestCascade parent;
   parent.Add("zoom:200%; width:100px; line-height:20px");

@@ -73,6 +73,11 @@ struct CascadeOptions {
   std::vector<std::pair<std::string_view, std::string_view>> attributes;
   // A style sheet with the @function rules.
   std::string_view functions;
+  // The features that are on, and then those that are off, besides the stable
+  // ones, separated by commas, as Chrome's --enable-blink-features and
+  // --disable-blink-features give them.
+  std::string_view enabled_features;
+  std::string_view disabled_features;
 };
 
 class TestElement final : public StyleResolverState::ElementContext {
@@ -136,8 +141,7 @@ class TestCascade {
 
  private:
   // The state refers to it.
-  const bindings::RuntimeFeatureSet features_ =
-      bindings::RuntimeFeatureSet::Stable();
+  const bindings::RuntimeFeatureSet features_;
   const scoped_refptr<const ComputedStyle> parent_style_;
   const scoped_refptr<const ComputedStyle> root_style_;
   const TestElement element_;

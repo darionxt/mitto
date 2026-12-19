@@ -154,7 +154,11 @@ bool TestElement::MatchesContainerQueries(
 }
 
 TestCascade::TestCascade(const CascadeOptions& options)
-    : parent_style_(options.parent_style),
+    : features_(
+          bindings::RuntimeFeatureSet::FromSwitches(options.enabled_features,
+                                                    options.disabled_features)
+              .value()),
+      parent_style_(options.parent_style),
       root_style_(options.root_style),
       element_(options) {
   const ComputedStyle& parent_style =
