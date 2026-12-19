@@ -35,14 +35,17 @@
 #include "mitto/bindings/per_isolate_data.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_processing_instruction.h"
+#include "mitto/dom/css_style_sheet.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/document_xslt.h"
 #include "mitto/dom/markup_serializer.h"
+#include "mitto/dom/media_list.h"
 #include "mitto/dom/qualified_name.h"
 #include "mitto/dom/resource_fetcher.h"
 #include "mitto/dom/window.h"
 #include "mitto/dom/xsl_style_sheet.h"
 #include "mitto/dom/xsl_style_sheet_resource.h"
+#include "mitto/encoding/text_encoding_registry.h"
 #include "third_party/icu/source/common/unicode/uchar.h"
 #include "third_party/icu/source/common/unicode/utf16.h"
 #include "url/url_constants.h"
@@ -348,19 +351,29 @@ const bindings::WrapperTypeInfo* ProcessingInstruction::GetWrapperTypeInfo()
 
 void ProcessingInstruction::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(resource_);
-  visitor->Trace(sheet_);
+  visitor->Trace(css_sheet_);
+  visitor->Trace(xsl_sheet_);
   CharacterData::Trace(visitor);
 }
 
 bool ProcessingInstruction::IsXMLStylesheet() const {
-  return target_ == u"xml-stylesheet" && GetDocument().DefaultView() &&
+  // Blink's GetFrame(): not in a document that has lost its frame.
+  return target_ == u"xml-stylesheet" &&
+         GetDocument().IsCurrentDocumentOfItsWindow() &&
          ParentNode() == &GetDocument();
 }
 
+StyleSheet* ProcessingInstruction::Sheet() const {
+  if (css_sheet_) {
+    return css_sheet_.Get();
+  }
+  return xsl_sheet_.Get();
+}
+
 bool ProcessingInstruction::IsLoading() const {
-  // A sheet's imports and includes load as it parses, so it never loads
+  // An XSLT sheet's imports and includes load as it parses, so it never loads
   // after that.
-  return loading_;
+  return loading_ || (css_sheet_ && css_sheet_->Contents().IsLoading());
 }
 
 Node::InsertionNotificationRequest ProcessingInstruction::InsertedInto(
@@ -376,10 +389,12 @@ Node::InsertionNotificationRequest ProcessingInstruction::InsertedInto(
 void ProcessingInstruction::DidNotifySubtreeInsertionsToDocument() {
   CharacterData::DidNotifySubtreeInsertionsToDocument();
   std::u16string href;
-  const bool is_valid = CheckStyleSheet(href);
+  std::u16string charset;
+  const bool is_valid = CheckStyleSheet(href, charset);
   DocumentXslt::ProcessingInstructionInsertedIntoDocument(GetDocument(), *this);
+  GetDocument().DidChangeStyleSheetCandidates(GetDocument());
   if (is_valid) {
-    ProcessStylesheet(href);
+    ProcessStylesheet(href, charset);
   }
 }
 
@@ -389,11 +404,16 @@ void ProcessingInstruction::RemovedFrom(Node& insertion_point) {
     return;
   }
   DocumentXslt::ProcessingInstructionRemovedFromDocument(GetDocument(), *this);
-  sheet_ = nullptr;
+  GetDocument().DidChangeStyleSheetCandidates(GetDocument());
+  if (IsLoading()) {
+    RemovePendingSheet();
+  }
+  ClearSheet();
   ClearResource();
 }
 
-bool ProcessingInstruction::CheckStyleSheet(std::u16string& href) {
+bool ProcessingInstruction::CheckStyleSheet(std::u16string& href,
+                                            std::u16string& charset) {
   if (!IsXMLStylesheet()) {
     return false;
   }
@@ -416,19 +436,62 @@ bool ProcessingInstruction::CheckStyleSheet(std::u16string& href) {
     }
   }
   href = GetAttribute(u"href").value_or(u"");
+  charset = GetAttribute(u"charset").value_or(u"");
+  alternate_ = GetAttribute(u"alternate").value_or(u"") == u"yes";
+  title_ = GetAttribute(u"title").value_or(u"");
+  media_ = GetAttribute(u"media").value_or(u"");
   // An alternate sheet needs a title.
-  return GetAttribute(u"alternate").value_or(u"") != u"yes" ||
-         !GetAttribute(u"title").value_or(u"").empty();
+  return !alternate_ || !title_.empty();
 }
 
-void ProcessingInstruction::ProcessStylesheet(const std::u16string& href) {
+void ProcessingInstruction::ProcessStylesheet(const std::u16string& href,
+                                              const std::u16string& charset) {
   ClearResource();
-  // A sheet of CSS loads nothing yet (M9), and neither does one whose href
-  // names an element of the document: Blink makes an embedded sheet with no
-  // tree, which no transform compiles.
-  if (!is_xsl_ || (!href.empty() && href.front() == u'#')) {
+  // One whose href names an element of the document loads nothing, and is no
+  // sheet of CSS.
+  if (href.size() > 1 && href.front() == u'#') {
+    if (is_xsl_) {
+      // Its URL is what follows the `#`, as Blink has it.
+      const GURL url(std::u16string_view(href).substr(1));
+      xsl_sheet_ = bindings::MakeGarbageCollected<XSLStyleSheet>(
+          nullptr, this, url.possibly_invalid_spec(), url, /*embedded=*/true);
+    }
     return;
   }
+  if (is_xsl_) {
+    ProcessXslStylesheet(href);
+  } else {
+    ProcessCssStylesheet(href, charset);
+  }
+}
+
+void ProcessingInstruction::ProcessCssStylesheet(
+    const std::u16string& href,
+    const std::u16string& charset) {
+  Document& document = GetDocument();
+  FetchParameters params;
+  // The sheet keeps what the canonicalizer gave for a URL that is not valid.
+  params.url = document.CompleteUrlKeepingFailure(href);
+  params.type = ResourceType::kCSSStyleSheet;
+  // A charset that names no encoding leaves the sheet none.
+  params.charset = charset.empty() ? document.Encoding()
+                                   : CanonicalTextEncodingName(charset);
+  params.initiator_name = u"processinginstruction";
+  loading_ = true;
+  // Whatever its media, and however it came.
+  document.AddPendingBlockingSheet(*this,
+                                   Document::PendingSheetType::kBlocking);
+  Resource* const resource = document.Fetcher().RequestResource(params);
+  if (!resource) {
+    // A fetch that never starts fails at once, with an empty sheet.
+    CssSheetFinished(params.url, nullptr);
+    return;
+  }
+  resource_ = resource;
+  resource->AddClient(this);
+}
+
+void ProcessingInstruction::ProcessXslStylesheet(const std::u16string& href) {
   Document& document = GetDocument();
   FetchParameters params;
   params.url = document.CompleteUrl(href);
@@ -470,10 +533,10 @@ void ProcessingInstruction::ProcessStylesheet(const std::u16string& href) {
           : nullptr;
   if (!resource) {
     loading_ = false;
-    sheet_ = bindings::MakeGarbageCollected<XSLStyleSheet>(nullptr, this,
-                                                           params.url);
-    sheet_->ParseString(std::u16string());
-    SheetLoaded();
+    xsl_sheet_ = bindings::MakeGarbageCollected<XSLStyleSheet>(
+        nullptr, this, params.url.possibly_invalid_spec(), params.url);
+    xsl_sheet_->ParseString(std::u16string());
+    SheetLoaded(/*error=*/true);
     return;
   }
   resource_ = resource;
@@ -484,10 +547,14 @@ void ProcessingInstruction::UpdateStylesheetIfNeeded() {
   if (!IsXMLStylesheet()) {
     return;
   }
-  sheet_ = nullptr;
+  if (css_sheet_ && css_sheet_->Contents().IsLoading()) {
+    RemovePendingSheet();
+  }
+  ClearSheet();
   std::u16string href;
-  if (CheckStyleSheet(href)) {
-    ProcessStylesheet(href);
+  std::u16string charset;
+  if (CheckStyleSheet(href, charset)) {
+    ProcessStylesheet(href, charset);
   }
 }
 
@@ -509,6 +576,15 @@ void ProcessingInstruction::NotifyFinished(Resource& resource) {
     loading_ = false;
     return;
   }
+  if (resource.GetType() == ResourceType::kCSSStyleSheet) {
+    CssSheetFinished(resource.Url(), &resource);
+    return;
+  }
+  // Its data has come to name no XSLT sheet since.
+  if (!is_xsl_) {
+    loading_ = false;
+    return;
+  }
   // The load event waits while the sheet parses, which loads its imports and
   // includes, and while its document's transform may run.
   const cppgc::Persistent<Document> document = &GetDocument();
@@ -517,20 +593,96 @@ void ProcessingInstruction::NotifyFinished(Resource& resource) {
   // a load that failed, by its status too, or that gave no body.
   const FetchResponseHead& head = resource.Response();
   const GURL final_url = head.url.empty() ? resource.Url() : GURL(head.url);
-  sheet_ =
-      bindings::MakeGarbageCollected<XSLStyleSheet>(nullptr, this, final_url);
-  sheet_->ParseString(resource.ErrorOccurred() || resource.Body().empty()
-                          ? std::u16string()
-                          : DecodeXslStyleSheet(head, resource.Body()));
+  xsl_sheet_ = bindings::MakeGarbageCollected<XSLStyleSheet>(
+      nullptr, this, resource.Url().possibly_invalid_spec(), final_url);
+  xsl_sheet_->ParseString(resource.ErrorOccurred() || resource.Body().empty()
+                              ? std::u16string()
+                              : DecodeXslStyleSheet(head, resource.Body()));
   loading_ = false;
-  SheetLoaded();
+  SheetLoaded(/*error=*/false);
   document->DecrementLoadEventDelayCountAndCheckLoadEvent();
 }
 
-void ProcessingInstruction::SheetLoaded() {
-  if (!IsLoading() && is_xsl_) {
-    DocumentXslt::SheetLoaded(GetDocument(), *this);
+void ProcessingInstruction::CssSheetFinished(const GURL& url,
+                                             const Resource* resource) {
+  Document& document = GetDocument();
+  // The sheet's imports resolve against its response's URL and go with it as
+  // their referrer, under the policy that the response names. The sheet needs
+  // the MIME type of one, whatever the document's mode.
+  GURL base_url = url;
+  StyleSheetReferrer referrer;
+  DecodedStyleSheet decoded;
+  if (resource) {
+    const FetchResponseHead& head = resource->Response();
+    if (!head.url.empty()) {
+      base_url = GURL(head.url);
+    }
+    referrer.policy = StyleSheetReferrerPolicy(*resource);
+    decoded = DecodeStyleSheet(*resource, /*lax=*/false);
   }
+  referrer.referrer = base_url.possibly_invalid_spec();
+  auto* const contents = bindings::MakeGarbageCollected<StyleSheetContents>(
+      document, base_url, url, std::move(referrer), std::move(decoded.encoding),
+      this, nullptr);
+  contents->SetOriginClean(resource && resource->IsCorsSameOrigin());
+  css_sheet_ = bindings::MakeGarbageCollected<CSSStyleSheet>(*contents, *this);
+  css_sheet_->SetDisabled(alternate_);
+  css_sheet_->SetTitle(title_);
+  if (!alternate_) {
+    document.SetPreferredStyleSheetSetNameIfNotSet(title_);
+  }
+  css_sheet_->SetMediaQueries(ParseMediaText(media_));
+  contents->ParseAuthorStyleSheet(decoded.text);
+  loading_ = false;
+  // One whose data has come to name no style sheet at all since blocks scripts
+  // for good, as in Blink.
+  if (is_css_) {
+    contents->CheckLoaded();
+  }
+}
+
+bool ProcessingInstruction::SheetLoaded(bool error) {
+  if (IsLoading()) {
+    return false;
+  }
+  if (is_xsl_) {
+    DocumentXslt::SheetLoaded(GetDocument(), *this);
+  } else {
+    RemovePendingSheet();
+  }
+  return true;
+}
+
+void ProcessingInstruction::SetToPendingState() {
+  // Blink has no such function for a processing instruction, and Chrome stops
+  // the page's process here.
+  GetDocument().AddPendingBlockingSheet(*this,
+                                        Document::PendingSheetType::kBlocking);
+}
+
+void ProcessingInstruction::DidLoadImportOfCopy() {
+  GetDocument().DidLoadImportOfCopy(TreeRoot());
+}
+
+void ProcessingInstruction::ClearSheet() {
+  if (CSSStyleSheet* const sheet = css_sheet_.Get()) {
+    css_sheet_ = nullptr;
+    sheet->ClearOwnerNode();
+  }
+  if (XSLStyleSheet* const sheet = xsl_sheet_.Get()) {
+    xsl_sheet_ = nullptr;
+    sheet->ClearOwnerNode();
+  }
+}
+
+void ProcessingInstruction::RemovePendingSheet() {
+  if (is_xsl_) {
+    return;
+  }
+  Document& document = GetDocument();
+  document.DidChangeStyleSheets(document);
+  document.RemovePendingBlockingSheet(*this,
+                                      Document::PendingSheetType::kBlocking);
 }
 
 uint16_t ProcessingInstruction::GetNodeType() const {
@@ -551,8 +703,10 @@ void ProcessingInstruction::DidChangeData() {
   // transform hears whether it is one of XSLT.
   const bool was_xsl = is_xsl_;
   std::u16string href;
-  CheckStyleSheet(href);
+  std::u16string charset;
+  CheckStyleSheet(href, charset);
   if (IsConnected()) {
+    GetDocument().DidChangeStyleSheetCandidates(GetDocument());
     if (was_xsl && !is_xsl_) {
       DocumentXslt::ProcessingInstructionRemovedFromDocument(GetDocument(),
                                                              *this);

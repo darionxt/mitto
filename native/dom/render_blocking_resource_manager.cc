@@ -25,21 +25,22 @@ namespace mitto {
 
 namespace {
 
-// Whether `items` holds `element`, and so whether Blink's set would. Nothing
-// here allocates, so the collector cannot run while it reads.
-bool HoldsElement(const WeakHeapVector<Element>& items,
-                  const Element& element) {
+// Whether `items` holds `node`, and so whether Blink's set would. Nothing here
+// allocates, so the collector cannot run while it reads.
+template <typename T>
+bool HoldsNode(const WeakHeapVector<T>& items, const T& node) {
   for (size_t i = 0; i < items.size(); ++i) {
-    if (items[i] == &element) {
+    if (items[i] == &node) {
       return true;
     }
   }
   return false;
 }
 
-// Whether `items` holds an element that the collector has not taken, as
-// Blink's set of weak members drops those.
-bool HoldsAny(const WeakHeapVector<Element>& items) {
+// Whether `items` holds a node that the collector has not taken, as Blink's set
+// of weak members drops those.
+template <typename T>
+bool HoldsAny(const WeakHeapVector<T>& items) {
   for (size_t i = 0; i < items.size(); ++i) {
     if (items[i]) {
       return true;
@@ -48,13 +49,14 @@ bool HoldsAny(const WeakHeapVector<Element>& items) {
   return false;
 }
 
-// Removes `element` from `items`, with those the collector took, and says
-// whether it was there.
-bool RemoveElement(WeakHeapVector<Element>& items, const Element& element) {
+// Removes `node` from `items`, with those the collector took, and says whether
+// it was there.
+template <typename T>
+bool RemoveNode(WeakHeapVector<T>& items, const T& node) {
   bool found = false;
-  items.EraseIf([&element, &found](const Element* item) {
-    found |= item == &element;
-    return item == &element || !item;
+  items.EraseIf([&node, &found](const T* item) {
+    found |= item == &node;
+    return item == &node || !item;
   });
   return found;
 }
@@ -88,21 +90,20 @@ bool RenderBlockingResourceManager::HasPendingStylesheets() const {
   return HoldsAny(pending_stylesheet_owner_nodes_);
 }
 
-bool RenderBlockingResourceManager::AddPendingStylesheet(Element& owner) {
+bool RenderBlockingResourceManager::AddPendingStylesheet(Node& owner) {
   if (document_->Body()) {
     return false;
   }
   // One already taken stays taken, as when a link's sheet that a script
   // inserted comes to block scripts too.
-  if (!HoldsElement(pending_stylesheet_owner_nodes_, owner)) {
+  if (!HoldsNode(pending_stylesheet_owner_nodes_, owner)) {
     pending_stylesheet_owner_nodes_.push_back(&owner);
   }
   return true;
 }
 
-bool RenderBlockingResourceManager::RemovePendingStylesheet(
-    const Element& owner) {
-  if (!RemoveElement(pending_stylesheet_owner_nodes_, owner)) {
+bool RenderBlockingResourceManager::RemovePendingStylesheet(const Node& owner) {
+  if (!RemoveNode(pending_stylesheet_owner_nodes_, owner)) {
     return false;
   }
   RenderBlockingResourceUnblocked();
@@ -112,14 +113,14 @@ bool RenderBlockingResourceManager::RemovePendingStylesheet(
 void RenderBlockingResourceManager::AddPendingScript(Element& script) {
   // A script that a default policy's src change prepares again while it is
   // prepared is taken once, as Blink's set takes it.
-  if (document_->Body() || HoldsElement(pending_scripts_, script)) {
+  if (document_->Body() || HoldsNode(pending_scripts_, script)) {
     return;
   }
   pending_scripts_.push_back(&script);
 }
 
 void RenderBlockingResourceManager::RemovePendingScript(const Element& script) {
-  if (!RemoveElement(pending_scripts_, script)) {
+  if (!RemoveNode(pending_scripts_, script)) {
     return;
   }
   RenderBlockingResourceUnblocked();
@@ -127,7 +128,7 @@ void RenderBlockingResourceManager::RemovePendingScript(const Element& script) {
 
 void RenderBlockingResourceManager::AddPendingFontPreload(Element& link) {
   if (font_preload_timer_has_fired_ || document_->Body() ||
-      HoldsElement(pending_font_preloads_, link)) {
+      HoldsNode(pending_font_preloads_, link)) {
     return;
   }
   pending_font_preloads_.push_back(&link);
@@ -136,7 +137,7 @@ void RenderBlockingResourceManager::AddPendingFontPreload(Element& link) {
 
 void RenderBlockingResourceManager::RemovePendingFontPreload(
     const Element& link) {
-  if (!RemoveElement(pending_font_preloads_, link)) {
+  if (!RemoveNode(pending_font_preloads_, link)) {
     return;
   }
   RenderBlockingResourceUnblocked();
