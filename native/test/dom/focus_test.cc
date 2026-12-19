@@ -1,0 +1,148 @@
+// Copyright 2016 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
+// Which elements can have the focus, as Blink decides it for a document with
+// boxes: by their kind, their tabindex, their style and inertness, and which
+// of them sequential navigation reaches. A document that no window shows
+// takes the focus nowhere and has no editing host, so focus() itself, the
+// events, the pseudo-classes and contenteditable are the Page tests'.
+//
+// Upstream: third_party/blink/renderer/core/dom/element_test.cc
+
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "base/strings/utf_string_conversions.h"
+#include "mitto/dom/document.h"
+#include "mitto/dom/element.h"
+#include "mitto/test/dom/styled_document.h"
+#include "mitto/test/unit_test.h"
+
+namespace mitto {
+
+namespace {
+
+// The ids among `ids` of the elements that `test` holds for.
+template <typename Test>
+std::vector<std::string> Holding(const StyledDocument& document,
+                                 const std::vector<std::u16string_view>& ids,
+                                 Test test) {
+  std::vector<std::string> holding;
+  for (const std::u16string_view id : ids) {
+    if (test(document.ById(id))) {
+      holding.push_back(base::UTF16ToUTF8(id));
+    }
+  }
+  return holding;
+}
+
+std::vector<std::string> Focusable(
+    const StyledDocument& document,
+    const std::vector<std::u16string_view>& ids) {
+  return Holding(document, ids,
+                 [](const Element& element) { return element.IsFocusable(); });
+}
+
+TEST(FocusTest, ByKind) {
+  const StyledDocument document(
+      u"<!DOCTYPE html><body>"
+      u"<a id=link href=x>a</a><a id=anchor>a</a>"
+      u"<button id=button></button><button id=disabled disabled></button>"
+      u"<input id=input><input id=hidden type=hidden><textarea id=textarea>"
+      u"</textarea>"
+      u"<fieldset id=fieldset disabled><legend><input id=in-legend></legend>"
+      u"<input id=in-fieldset></fieldset>"
+      u"<select id=select><option id=option>o</option>"
+      u"<optgroup id=group label=g><option id=grouped>p</option></optgroup>"
+      u"</select>"
+      u"<output id=output></output><output id=output-tabindex tabindex=0>"
+      u"</output>"
+      u"<details open><summary id=summary>s</summary>"
+      u"<summary id=second>t</summary></details>"
+      u"<video id=video controls></video><video id=silent></video>"
+      u"<dialog id=closed></dialog><dialog id=open open></dialog>"
+      u"<span id=span tabindex=-1>s</span><div id=div>d</div>"
+      u"<img id=img alt=i>");
+  EXPECT_EQ(
+      Focusable(document,
+                {u"link",      u"anchor",      u"button",   u"disabled",
+                 u"input",     u"hidden",      u"textarea", u"fieldset",
+                 u"in-legend", u"in-fieldset", u"select",   u"option",
+                 u"group",     u"grouped",     u"output",   u"output-tabindex",
+                 u"summary",   u"second",      u"video",    u"silent",
+                 u"closed",    u"open",        u"span",     u"div",
+                 u"img"}),
+      (std::vector<std::string>{"link", "button", "input", "textarea",
+                                "in-legend", "select", "output-tabindex",
+                                "summary", "video", "open", "span"}));
+}
+
+TEST(FocusTest, ByTabIndex) {
+  const StyledDocument document(
+      u"<!DOCTYPE html><body>"
+      u"<div id=zero tabindex=0>a</div><div id=negative tabindex=-1>b</div>"
+      u"<div id=positive tabindex=3>c</div><div id=empty tabindex=''>d</div>"
+      u"<div id=junk tabindex=x>e</div>"
+      u"<button id=button tabindex=-1></button><a id=link href=x>f</a>");
+  const std::vector<std::u16string_view> ids = {
+      u"zero", u"negative", u"positive", u"empty", u"junk", u"button", u"link"};
+  EXPECT_EQ(Focusable(document, ids),
+            (std::vector<std::string>{"zero", "negative", "positive", "button",
+                                      "link"}));
+  // A negative tabindex keeps sequential navigation away, and a link is in
+  // it as Chrome tabs to links.
+  EXPECT_EQ(Holding(document, ids,
+                    [](const Element& element) {
+                      return element.IsKeyboardFocusable();
+                    }),
+            (std::vector<std::string>{"zero", "positive", "link"}));
+}
+
+TEST(FocusTest, ByStyle) {
+  const StyledDocument document(
+      u"<!DOCTYPE html><body>"
+      u"<div id=none style=display:none tabindex=0></div>"
+      u"<div id=hidden hidden tabindex=0></div>"
+      u"<div id=invisible style=visibility:hidden tabindex=0></div>"
+      u"<div id=visible-inside style=visibility:hidden>"
+      u"<div id=visible style=visibility:visible tabindex=0>v</div></div>"
+      u"<div id=contents style=display:contents tabindex=0>c</div>"
+      u"<div id=shown tabindex=0>s</div>");
+  EXPECT_EQ(Focusable(document, {u"none", u"hidden", u"invisible", u"visible",
+                                 u"contents", u"shown"}),
+            (std::vector<std::string>{"visible", "shown"}));
+}
+
+TEST(FocusTest, Inertness) {
+  const StyledDocument document(
+      u"<!DOCTYPE html><body>"
+      u"<div id=inert inert tabindex=0><button id=in-inert></button></div>"
+      u"<div id=css style=interactivity:inert tabindex=0>"
+      u"<button id=in-css></button>"
+      u"<button id=auto style=interactivity:auto></button></div>"
+      u"<button id=outside></button>");
+  // interactivity: auto inside a subtree that it made inert does not undo it.
+  EXPECT_EQ(Focusable(document, {u"inert", u"in-inert", u"css", u"in-css",
+                                 u"auto", u"outside"}),
+            (std::vector<std::string>{"outside"}));
+  document.ById(u"inert").RemoveAttribute(std::u16string(u"inert"));
+  EXPECT_EQ(Focusable(document, {u"inert", u"in-inert"}),
+            (std::vector<std::string>{"inert", "in-inert"}));
+}
+
+TEST(FocusTest, NothingHasTheFocusWithoutAWindow) {
+  const StyledDocument document(
+      u"<!DOCTYPE html><body><button id=button></button>");
+  Element& button = document.ById(u"button");
+  button.Focus();
+  EXPECT_FALSE(button.IsFocused());
+  EXPECT_FALSE(document->FocusedElement());
+  EXPECT_FALSE(document->HasFocus());
+  EXPECT_EQ(document->ActiveElement(), document->Body());
+}
+
+}  // namespace
+
+}  // namespace mitto

@@ -103,4 +103,12 @@ void HTMLOptGroupElement::RemovedFrom(Node& insertion_point) {
   HTMLElement::RemovedFrom(insertion_point);
 }
 
+Element::FocusableState HTMLOptGroupElement::SupportsFocus() const {
+  if (const HTMLSelectElement* const select = OwnerSelectElement();
+      select && select->UsesMenuList()) {
+    return FocusableState::kNotFocusable;
+  }
+  return HTMLElement::SupportsFocus();
+}
+
 }  // namespace mitto

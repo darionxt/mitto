@@ -810,7 +810,8 @@ Node* Node::InsertBefore(Node* node,
     return AppendChild(node, exception_state);
   }
   const NodeVector nodes = {node};
-  if (!EnsurePreInsertionValidity(nodes, child, nullptr, exception_state)) {
+  if (!EnsurePreInsertionValidity(nodes, child, nullptr, exception_state) ||
+      !RemoveFocusBeforeInsertion(nodes, child, nullptr, exception_state)) {
     return node;
   }
   Node* next = child;
@@ -847,8 +848,6 @@ void Node::MoveBefore(Node* node,
     return;
   }
   DCHECK(old_parent);
-  // Element::MovedFrom()'s part that fixes :focus-within stays out, since it
-  // needs focus, which a Page does not have yet.
   node->MovedFrom(*old_parent);
 }
 
@@ -859,7 +858,8 @@ Node* Node::AppendChild(Node* node, bindings::ExceptionState& exception_state) {
     return nullptr;
   }
   const NodeVector nodes = {node};
-  if (!EnsurePreInsertionValidity(nodes, nullptr, nullptr, exception_state)) {
+  if (!EnsurePreInsertionValidity(nodes, nullptr, nullptr, exception_state) ||
+      !RemoveFocusBeforeInsertion(nodes, nullptr, nullptr, exception_state)) {
     return node;
   }
   InsertNodes(nodes, nullptr);
@@ -875,7 +875,8 @@ Node* Node::ReplaceChild(Node* node,
     return nullptr;
   }
   const NodeVector nodes = {node};
-  if (!EnsurePreInsertionValidity(nodes, nullptr, child, exception_state)) {
+  if (!EnsurePreInsertionValidity(nodes, nullptr, child, exception_state) ||
+      !RemoveFocusBeforeInsertion(nodes, nullptr, child, exception_state)) {
     return child;
   }
   Node* next = child->NextSibling();
@@ -909,6 +910,16 @@ Node* Node::RemoveChild(Node* child,
   if (child->ParentNode() != this) {
     exception_state.ThrowDOMException(
         kNotFoundError, "The node to be removed is not a child of this node.");
+    return nullptr;
+  }
+  const cppgc::Persistent<Node> held(child);
+  GetDocument().RemoveFocusedElementOfSubtree(*child);
+  // The events that the focus fires as it leaves can move the child.
+  if (child->ParentNode() != this) {
+    exception_state.ThrowDOMException(
+        kNotFoundError,
+        "The node to be removed is no longer a child of this node. Perhaps it "
+        "was moved in a 'blur' event handler?");
     return nullptr;
   }
   ParserRemoveChild(*child);
@@ -1013,10 +1024,47 @@ NodeVector Node::ConvertNodeUnionsIntoNodes(
   return result;
 }
 
+bool Node::RemoveFocusBeforeInsertion(
+    const NodeVector& nodes,
+    const Node* next,
+    Node* old_child,
+    bindings::ExceptionState& exception_state) {
+  bool fired = false;
+  const auto remove_focus = [&](Node& node) {
+    Node* const parent = node.ParentNode();
+    if (!parent || !node.GetDocument().RemoveFocusedElementOfSubtree(node)) {
+      return true;
+    }
+    fired = true;
+    if (node.ParentNode() == parent) {
+      return true;
+    }
+    exception_state.ThrowDOMException(
+        kNotFoundError,
+        "The node to be removed is no longer a child of this node. Perhaps it "
+        "was moved in a 'blur' event handler?");
+    return false;
+  };
+  const cppgc::Persistent<Node> held_old_child(old_child);
+  for (const cppgc::Persistent<Node>& node : nodes) {
+    // A fragment's children are in no document's tree, so have no focus.
+    if (!node->IsDocumentFragmentNode() && !remove_focus(*node)) {
+      return false;
+    }
+  }
+  if (old_child && !remove_focus(*old_child)) {
+    return false;
+  }
+  // Blink's RecheckNodeInsertionStructuralPrereq() after the listeners ran.
+  return !fired ||
+         EnsurePreInsertionValidity(nodes, next, old_child, exception_state);
+}
+
 void Node::InsertNodeVector(const NodeVector& nodes,
                             Node* next,
                             bindings::ExceptionState& exception_state) {
-  if (!EnsurePreInsertionValidity(nodes, next, nullptr, exception_state)) {
+  if (!EnsurePreInsertionValidity(nodes, next, nullptr, exception_state) ||
+      !RemoveFocusBeforeInsertion(nodes, next, nullptr, exception_state)) {
     return;
   }
   if (nodes.size() == 1 && next == nodes[0].Get()) {
@@ -1077,7 +1125,8 @@ void Node::ReplaceChildren(const NodeVector& nodes,
                                       kUnsupportedMethod);
     return;
   }
-  if (!EnsurePreInsertionValidity(nodes, nullptr, nullptr, exception_state)) {
+  if (!EnsurePreInsertionValidity(nodes, nullptr, nullptr, exception_state) ||
+      !RemoveFocusBeforeInsertion(nodes, nullptr, nullptr, exception_state)) {
     return;
   }
   // 3. Replace all with node within this.
@@ -1146,6 +1195,8 @@ void Node::ReplaceWith(const std::vector<bindings::NodeOrDOMString>& nodes,
   }
   // Blink's ContainerNode::ReplaceChild() for a vector of nodes.
   if (!parent->EnsurePreInsertionValidity(converted, nullptr, this,
+                                          exception_state) ||
+      !parent->RemoveFocusBeforeInsertion(converted, nullptr, this,
                                           exception_state)) {
     return;
   }
@@ -1675,6 +1726,12 @@ void Node::RemoveChildChecking(Node& child, bool check_slot_change) {
 }
 
 void Node::RemoveChildren() {
+  if (!FirstChild()) {
+    return;
+  }
+  // The focus leaves first, which fires events, among the children only.
+  GetDocument().RemoveFocusedElementOfSubtree(*this,
+                                              /*among_children_only=*/true);
   // One record for all of them, as Blink's WillRemoveChildren() makes, which
   // checks the slots of all of them before any leaves.
   const ChildListMutationScope mutation(*this);

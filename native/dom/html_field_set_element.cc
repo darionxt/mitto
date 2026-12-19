@@ -157,4 +157,11 @@ bool HTMLFieldSetElement::RecalcWillValidate() const {
   return false;
 }
 
+Element::FocusableState HTMLFieldSetElement::SupportsFocus() const {
+  if (IsDisabledFormControl()) {
+    return FocusableState::kNotFocusable;
+  }
+  return HTMLElement::SupportsFocus();
+}
+
 }  // namespace mitto

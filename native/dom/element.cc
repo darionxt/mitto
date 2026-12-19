@@ -2295,6 +2295,17 @@ void Element::SetOuterHTML(const bindings::TrustedString& trusted_html,
     return;
   }
   const cppgc::Persistent<Element> self(this);
+  const cppgc::Persistent<Node> held_parent(parent);
+  // The focus leaves first, as in Blink's ReplaceChild(), whose listeners can
+  // move the element.
+  GetDocument().RemoveFocusedElementOfSubtree(*this);
+  if (ParentNode() != parent) {
+    exception_state.ThrowDOMException(
+        "NotFoundError",
+        "The node to be removed is no longer a child of this node. Perhaps it "
+        "was moved in a 'blur' event handler?");
+    return;
+  }
   Node* const next = NextSibling();
   // One record for observers, as Blink's ReplaceChild() of the fragment.
   const ChildListMutationScope mutation(*parent);

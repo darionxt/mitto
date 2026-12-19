@@ -985,4 +985,18 @@ void PluginUpdates::DidDispatchLoadEvent() {
   }
 }
 
+bool HTMLPlugInElement::IsFocusableStyle() const {
+  if (HTMLElement::SupportsFocus() != FocusableState::kNotFocusable &&
+      HTMLFrameOwnerElement::IsFocusableStyle()) {
+    return true;
+  }
+  if (UsesFallbackContent() || !HTMLFrameOwnerElement::IsFocusableStyle()) {
+    return false;
+  }
+  // plugin_is_available_: its layout object is an embedded object's, and no
+  // plugin that it needs is missing, as one of a plugin's type is in a Page.
+  return has_layout_object_ && !layout_object_is_image_ &&
+         GetObjectContentType() != ObjectContentType::kPlugin;
+}
+
 }  // namespace mitto

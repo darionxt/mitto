@@ -33,6 +33,7 @@
 #include "mitto/bindings/v8_html_text_area_element.h"
 #include "mitto/css/css_selector.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/focus_params.h"
 #include "mitto/dom/form_control_attributes.h"
 #include "mitto/dom/form_data.h"
 #include "mitto/dom/html_parser_idioms.h"
@@ -259,6 +260,17 @@ uint32_t HTMLTextAreaElement::InnerEditorValueLength() const {
 
 int32_t HTMLTextAreaElement::DefaultTabIndex() const {
   return 0;
+}
+
+void HTMLTextAreaElement::UpdateSelectionOnFocus(
+    SelectionBehaviorOnFocus behavior,
+    const bindings::FocusOptions& options) {
+  if (behavior == SelectionBehaviorOnFocus::kNone) {
+    return;
+  }
+  RestoreCachedSelection();
+  // Then Blink scrolls the selection into view unless `options` prevent it,
+  // which a Page does not yet (roadmap, M9).
 }
 
 bool HTMLTextAreaElement::IsInteractiveContent() const {

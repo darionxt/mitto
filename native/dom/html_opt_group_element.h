@@ -53,6 +53,9 @@ class HTMLOptGroupElement final : public HTMLElement {
 
   // Node: its disabled attribute.
   bool IsDisabledFormControl() const override;
+  // Element: an optgroup of a drop-down select can't have the focus; another
+  // can as an HTML element can, by a tabindex.
+  FocusableState SupportsFocus() const override;
 
   // :enabled and :disabled, which a disabled select disables too.
   bool MatchesEnabledPseudoClass() const;

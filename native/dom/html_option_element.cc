@@ -482,4 +482,13 @@ void HTMLOptionElement::FinishParsingChildren() {
   }
 }
 
+Element::FocusableState HTMLOptionElement::SupportsFocus() const {
+  const FocusableState superclass_focusable = HTMLElement::SupportsFocus();
+  if (const HTMLSelectElement* const select = OwnerSelectElement();
+      select && select->UsesMenuList()) {
+    return FocusableState::kNotFocusable;
+  }
+  return superclass_focusable;
+}
+
 }  // namespace mitto

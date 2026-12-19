@@ -100,6 +100,7 @@
 #include "mitto/dom/error_reporting.h"
 #include "mitto/dom/event_loop.h"
 #include "mitto/dom/fetch_later.h"
+#include "mitto/dom/focus_controller.h"
 #include "mitto/dom/frame_loader.h"
 #include "mitto/dom/history_item.h"
 #include "mitto/dom/html_frame_owner_element.h"
@@ -2026,6 +2027,11 @@ void PageFrame::Detach() {
     // events started.
     StopFetching();
     DetachWindow();
+  }
+  // Frame::Detach(): no frame has the focus once the one that had it goes,
+  // which its window, gone too, hears nothing of.
+  if (FocusController* const focus = ExistingFocusController()) {
+    focus->FrameDetached(*this);
   }
   // The Session forgets the frame's document and everything under it, so it
   // hears nothing more of the frame's storage, which outlives the frame for

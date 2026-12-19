@@ -502,6 +502,15 @@ class Node : public EventTarget {
       const Node* next,
       const Node* old_child,
       bindings::ExceptionState& exception_state) const;
+  // What Blink's RemoveChild() does first for each of `nodes` that leaves a
+  // parent to come here, and then for `old_child`, which they replace: the
+  // focus leaves it, which fires events, unless a move keeps it. False, with
+  // an exception, where a listener took one of them out of its parent, as
+  // RemoveChild() throws then, or made the insertion invalid.
+  bool RemoveFocusBeforeInsertion(const NodeVector& nodes,
+                                  const Node* next,
+                                  Node* old_child,
+                                  bindings::ExceptionState& exception_state);
   // Whether a node of `type` may be a child of this one.
   bool ChildTypeAllowed(uint16_t type) const;
   // ContainerNode::CheckParserAcceptChild(): whether the parser's insertion

@@ -1,0 +1,78 @@
+"""Focus in a Page that a Session opened, as Chrome 157 gives it.
+
+tests/focus_cases.js runs in a Page at an empty page that a local server gives, and each case's value is compared
+with what Chrome for Testing 157.0.8103.79 gave for the same script on the same page, in tests/data/focus_cases.json:
+focus(), blur(), activeElement and hasFocus(), the focus events and their order, which elements can have the focus,
+shadow trees and delegatesFocus, what removal, moveBefore(), an attribute and a style do to the focused element,
+:focus, :focus-visible and :focus-within, labels, select(), editing hosts, and the focus of frames. A Session's Page
+runs them, as some wait for animation frames and tasks. docs/runtime.md, "Focus", says what a Page does.
+"""
+
+import http.server
+import json
+import threading
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+import mitto
+from mitto import _native
+from tests.local_server import QuietServer
+
+_TIMEOUT_SECONDS = 60
+_TESTS = Path(__file__).resolve().parent
+_CASES = (_TESTS / "focus_cases.js").read_text(encoding="utf-8")
+_PAGE = b"<!DOCTYPE html><html><head><title>t</title></head><body></body></html>"
+_CHROME_CASES: dict[str, str] = json.loads((_TESTS / "data" / "focus_cases.json").read_text(encoding="utf-8"))["cases"]
+
+
+@pytest.fixture(scope="module")
+def page_url() -> Iterator[str]:
+    """Serve the empty page at 127.0.0.1, and return its URL."""
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(_PAGE)))
+            self.end_headers()
+            self.wfile.write(_PAGE)
+
+        def log_message(self, format: str, *args: Any) -> None:
+            pass
+
+    server = QuietServer(("127.0.0.1", 0), Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield f"http://127.0.0.1:{server.server_port}/"
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+@pytest.fixture(scope="module")
+def cases(native_library: Any, page_url: str) -> dict[str, str]:
+    """Return what each case gave in a Page at the empty page, or skip without a Page program."""
+    library_path = _native.find_library()
+    assert library_path is not None
+    if not library_path.with_name(_native.PAGE_PROGRAM_NAME).is_file():
+        pytest.skip("no Page program beside the library")
+    with (
+        mitto.Session() as session,
+        session._open_page(page_url, timeout=_TIMEOUT_SECONDS) as page,  # pyright: ignore[reportPrivateUsage]
+    ):
+        result = page.evaluate(_CASES, timeout=_TIMEOUT_SECONDS)
+    page_cases: dict[str, str] = json.loads(result)
+    return page_cases
+
+
+@pytest.mark.parametrize("name", list(_CHROME_CASES))
+def test_a_focus_case_gives_what_chrome_gives(cases: dict[str, str], name: str) -> None:
+    assert cases.get(name) == _CHROME_CASES[name]
+
+
+def test_the_page_runs_every_case_that_chrome_ran(cases: dict[str, str]) -> None:
+    assert list(cases) == list(_CHROME_CASES)

@@ -22,6 +22,10 @@
 
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_html_area_element.h"
+#include "mitto/dom/document.h"
+#include "mitto/dom/html_collection.h"
+#include "mitto/layout/layout_object.h"
+#include "mitto/style/computed_style.h"
 
 namespace mitto {
 
@@ -35,6 +39,59 @@ HTMLAreaElement::HTMLAreaElement(Document& document)
 
 const bindings::WrapperTypeInfo* HTMLAreaElement::GetWrapperTypeInfo() const {
   return &bindings::V8HTMLAreaElement::kWrapperTypeInfo;
+}
+
+bool HTMLAreaElement::IsFocusableStyle() const {
+  Element* const image = ImageElement();
+  if (!image) {
+    return false;
+  }
+  GetDocument().UpdateStyleAndLayoutTree();
+  const LayoutObject* const layout_object = image->GetLayoutObject();
+  if (!layout_object) {
+    return false;
+  }
+  const ComputedStyle& style = layout_object->Style();
+  return !style.IsInert() && style.Visibility() == EVisibility::kVisible &&
+         TabIndex() >= 0 && SupportsFocus() != FocusableState::kNotFocusable;
+}
+
+Element::FocusableState HTMLAreaElement::IsFocusableState() const {
+  return HTMLElement::IsFocusableState();
+}
+
+bool HTMLAreaElement::IsKeyboardFocusable() const {
+  return Element::IsKeyboardFocusable();
+}
+
+Element* HTMLAreaElement::ImageElement() const {
+  const Element* map = nullptr;
+  for (const Element* ancestor = ParentElement(); ancestor;
+       ancestor = ancestor->ParentElement()) {
+    if (ancestor->HasHTMLTagName(u"map")) {
+      map = ancestor;
+      break;
+    }
+  }
+  if (!map) {
+    return nullptr;
+  }
+  const std::u16string* const name = map->FindAttribute(u"name");
+  const std::u16string* const id = map->FindAttribute(u"id");
+  HTMLCollection* const images = GetDocument().Images();
+  for (uint32_t i = 0; Element* const image = images->Item(i); ++i) {
+    // usemap starts with the '#' that it drops.
+    const std::u16string* const use_map = image->FindAttribute(u"usemap");
+    if (!use_map || use_map->size() <= 1) {
+      continue;
+    }
+    const std::u16string_view use_map_name =
+        std::u16string_view(*use_map).substr(1);
+    if ((name && use_map_name == *name) || (id && use_map_name == *id)) {
+      return image;
+    }
+  }
+  return nullptr;
 }
 
 }  // namespace mitto

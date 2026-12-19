@@ -458,4 +458,13 @@ void HTMLDialogElement::SetIsModal(bool is_modal) {
   PseudoStateChanged(CssPseudoType::kModal);
 }
 
+bool HTMLDialogElement::IsKeyboardFocusable() const {
+  if (!IsFocusable()) {
+    return false;
+  }
+  // As <dialog tabindex=0> and <dialog contenteditable> are.
+  return Element::SupportsFocus() != FocusableState::kNotFocusable &&
+         ReflectedIntegerAttribute(u"tabindex") >= 0;
+}
+
 }  // namespace mitto

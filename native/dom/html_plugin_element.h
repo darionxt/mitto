@@ -106,6 +106,11 @@ class HTMLPlugInElement : public HTMLFrameOwnerElement {
   // content in place of what it loaded, which an embed has none of.
   virtual bool UsesFallbackContent() const;
 
+  // Element's: what makes any element focusable makes it so; otherwise it is
+  // while it shows a plugin, or what it loaded into its frame, which
+  // HTMLPlugInElement's plugin_is_available_ says.
+  bool IsFocusableStyle() const override;
+
   // HTMLPlugInElement::ImageLoader(): the loader of the element's image, for
   // an image's type, null until the element first loads one.
   ImageLoader* GetImageLoader() const { return image_loader_.Get(); }

@@ -310,6 +310,13 @@ class HTMLInputElement final : public TextControlElement {
   std::u16string InnerEditorValue() const override;
   uint32_t InnerEditorValueLength() const override;
 
+  // Element: a text field and a date or time brings up a keyboard, which
+  // :focus-visible reads. A text field that takes the focus selects its text
+  // or puts back its selection.
+  bool MayTriggerVirtualKeyboard() const final;
+  void UpdateSelectionOnFocus(SelectionBehaviorOnFocus behavior,
+                              const bindings::FocusOptions& options) final;
+
   // The value in the mode of its type, as Blink's Value() gives it: its own
   // value, its value attribute (empty for none), that attribute or "on", or
   // the name of its first file.

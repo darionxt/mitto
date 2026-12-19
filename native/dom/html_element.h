@@ -205,8 +205,10 @@ class HTMLElement : public Element {
   virtual bool IsInteractiveContent() const;
 
   // Element's: the summary of its parent details, its first summary child,
-  // is focusable, as Blink's HTMLSummaryElement is.
+  // is focusable, as Blink's HTMLSummaryElement is, and a disabled form
+  // control is not.
   int32_t DefaultTabIndex() const override;
+  FocusableState SupportsFocus() const override;
 
   // Node's: a summary has activation behaviour, as Blink's
   // HTMLSummaryElement has: a click on the main summary of a details element

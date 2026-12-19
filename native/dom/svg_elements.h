@@ -102,8 +102,17 @@ class SVGGraphicsElement : public SVGElement {
   // The members of the interface.
   SVGAnimatedTransformList* Transform();
 
+  // Element's: one that is rendered can have the focus with a listener of a
+  // focus event, or for what makes any element focusable.
+  FocusableState SupportsFocus() const override;
+
  protected:
   SVGGraphicsElement(Document& document, const std::u16string& local_name);
+
+  // Blink's IsNonRendered(): it has no box, or one inside a hidden
+  // container. Only an outermost svg has a box in a Page
+  // (layout_object_factory.cc).
+  bool IsNonRendered() const { return !GetLayoutObject(); }
 };
 
 class SVGGeometryElement : public SVGGraphicsElement {
@@ -156,6 +165,9 @@ class SVGAElement final : public SVGGraphicsElement {
   // The members of the interface.
   SVGAnimatedString* SvgTarget();
   int32_t DefaultTabIndex() const override;
+  // Element's: a link that is not editable can have the focus while it is
+  // rendered.
+  FocusableState SupportsFocus() const override;
   // Node's: activation behaviour, href or not, as Blink's SVGAElement has,
   // which runs nothing of its own. Its default event handler follows the
   // link that a click activates, as Blink's DefaultEventHandler() does,
@@ -228,6 +240,10 @@ class SVGDefsElement final : public SVGGraphicsElement {
   explicit SVGDefsElement(Document& document);
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
+  // Element's: never focusable.
+  FocusableState SupportsFocus() const override {
+    return FocusableState::kNotFocusable;
+  }
 };
 
 class SVGDescElement final : public SVGElement {

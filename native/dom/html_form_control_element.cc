@@ -255,4 +255,13 @@ void HTMLFormControlElement::SetForceUserValid(bool force) {
   PseudoStateChanged(CssPseudoType::kUserInvalid);
 }
 
+Element::FocusableState HTMLFormControlElement::SupportsFocus() const {
+  return IsDisabledFormControl() ? FocusableState::kNotFocusable
+                                 : FocusableState::kFocusable;
+}
+
+bool HTMLFormControlElement::IsKeyboardFocusable() const {
+  return IsFocusable() && TabIndex() >= 0;
+}
+
 }  // namespace mitto

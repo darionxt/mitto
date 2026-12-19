@@ -39,6 +39,19 @@ class HTMLAreaElement final : public HTMLAnchorElementBase {
   explicit HTMLAreaElement(Document& document);
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
+
+  // Element's: an area goes by the style of the image whose map holds it, as
+  // it has no box of its own, and skips the anchor's rules for a click and
+  // for sequential navigation.
+  bool IsFocusableStyle() const override;
+  FocusableState IsFocusableState() const override;
+  bool IsKeyboardFocusable() const override;
+
+ private:
+  // The first image of the document whose usemap names the map that holds
+  // the area, by its name or its ID, as HTMLMapElement::ImageElement() finds
+  // it, or null.
+  Element* ImageElement() const;
 };
 
 }  // namespace mitto

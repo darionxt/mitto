@@ -84,6 +84,14 @@ class SVGElement : public Element {
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
   void Trace(cppgc::Visitor* visitor) const override;
 
+  // Element's: an element of SVG can't have the focus, but a graphics
+  // element can (svg_elements.h).
+  FocusableState SupportsFocus() const override {
+    return FocusableState::kNotFocusable;
+  }
+  // Whether a listener of focus, blur, focusin or focusout is on it.
+  bool HasFocusEventListeners() const;
+
   // The members of the interface, and of SVGURIReference and
   // SVGFilterPrimitiveStandardAttributes, which the interfaces that include
   // them reach here.
