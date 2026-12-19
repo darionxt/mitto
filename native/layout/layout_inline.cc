@@ -189,4 +189,23 @@ bool LayoutInline::ShouldBeHandledAsInline(const ComputedStyle& style) const {
   return true;
 }
 
+bool LayoutInline::HasInlineFragments() const {
+  return first_fragment_item_index_ != 0u;
+}
+
+uint32_t LayoutInline::FirstInlineFragmentItemIndex() const {
+  return first_fragment_item_index_;
+}
+
+void LayoutInline::ClearFirstInlineFragmentItemIndex() {
+  CHECK(IsInInlineFormattingContext());
+  first_fragment_item_index_ = 0u;
+}
+
+void LayoutInline::SetFirstInlineFragmentItemIndex(uint32_t index) {
+  CHECK(IsInInlineFormattingContext());
+  DCHECK_NE(index, 0u);
+  first_fragment_item_index_ = index;
+}
+
 }  // namespace mitto

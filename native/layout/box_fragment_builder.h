@@ -27,6 +27,8 @@
 
 namespace mitto {
 
+class FragmentItemsBuilder;
+
 class BoxFragmentBuilder final : public FragmentBuilder {
   CPPGC_STACK_ALLOCATED();
 
@@ -201,6 +203,14 @@ class BoxFragmentBuilder final : public FragmentBuilder {
   }
 
   void SetIsTablePart() { is_table_part_ = true; }
+
+  // The builder of the fragment items of the lines, while the lines of an
+  // inline formatting context are laid out. The fragment takes the items.
+  FragmentItemsBuilder* ItemsBuilder() const { return items_builder_; }
+  void SetItemsBuilder(FragmentItemsBuilder* builder) {
+    items_builder_ = builder;
+  }
+
   void SetIsInlineFormattingContext(bool is_inline_formatting_context) {
     is_inline_formatting_context_ = is_inline_formatting_context;
   }
@@ -271,6 +281,7 @@ class BoxFragmentBuilder final : public FragmentBuilder {
   const LayoutResult* ToBoxFragment(WritingMode block_or_line_writing_mode);
 
   const FragmentGeometry* initial_fragment_geometry_ = nullptr;
+  FragmentItemsBuilder* items_builder_ = nullptr;
   BoxStrut border_padding_;
   BoxStrut border_scrollbar_padding_;
   LayoutUnit original_border_scrollbar_padding_block_start_;

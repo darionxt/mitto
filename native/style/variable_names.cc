@@ -23,6 +23,7 @@
 
 #include <stddef.h>
 
+#include <string_view>
 #include <utility>
 
 #include "mitto/string_hasher.h"
@@ -32,9 +33,9 @@ namespace mitto {
 namespace {
 
 // Null for a bucket without a name.
-using Buckets = std::vector<const std::u16string*>;
+using Buckets = std::vector<const std::u16string_view*>;
 
-void Insert(const std::u16string& name, Buckets& buckets) {
+void Insert(const std::u16string_view& name, Buckets& buckets) {
   const size_t mask = buckets.size() - 1;
   size_t index = HashWideString24(name) & mask;
   for (size_t probe_count = 1; buckets[index]; ++probe_count) {
@@ -47,14 +48,22 @@ void Insert(const std::u16string& name, Buckets& buckets) {
 
 std::vector<std::u16string> InHashTableOrder(
     const std::set<std::u16string>& names) {
+  const std::vector<std::u16string_view> views(names.begin(), names.end());
+  const std::vector<std::u16string_view> ordered =
+      InHashTableOrderAsInserted(views);
+  return std::vector<std::u16string>(ordered.begin(), ordered.end());
+}
+
+std::vector<std::u16string_view> InHashTableOrderAsInserted(
+    base::span<const std::u16string_view> names) {
   // KeyTraits::kMinimumTableSize, and twice as many once half of them are full.
   Buckets buckets(8);
   size_t count = 0;
-  for (const std::u16string& name : names) {
+  for (const std::u16string_view& name : names) {
     Insert(name, buckets);
     if (++count * 2 >= buckets.size()) {
       Buckets larger(buckets.size() * 2);
-      for (const std::u16string* const moved : buckets) {
+      for (const std::u16string_view* const moved : buckets) {
         if (moved) {
           Insert(*moved, larger);
         }
@@ -62,9 +71,9 @@ std::vector<std::u16string> InHashTableOrder(
       buckets = std::move(larger);
     }
   }
-  std::vector<std::u16string> ordered;
+  std::vector<std::u16string_view> ordered;
   ordered.reserve(names.size());
-  for (const std::u16string* const name : buckets) {
+  for (const std::u16string_view* const name : buckets) {
     if (name) {
       ordered.push_back(*name);
     }

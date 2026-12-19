@@ -18100,6 +18100,8 @@ Files:
   native/css/media_query_evaluator.h
   native/css/media_query_parser.cc
   native/css/media_query_parser.h
+  native/dom/container_query_evaluator.cc
+  native/style/style_cascade_substitution.cc
 
 CSS Media Query
 Copyright (C) 2005, 2006 Kimmo Kinnunen <kimmo.t.kinnunen@nokia.com>.
@@ -18885,10 +18887,14 @@ Files:
   native/dom/string_hash_table_order.h
   native/dom/style_adjuster.cc
   native/dom/style_adjuster.h
+  native/dom/style_element.cc
+  native/dom/style_element.h
   native/dom/style_engine.cc
   native/dom/style_engine.h
   native/dom/style_resolver.cc
   native/dom/style_resolver.h
+  native/dom/style_scope_activations.cc
+  native/dom/style_scope_activations.h
   native/dom/style_sheet.h
   native/dom/style_sheet_contents.cc
   native/dom/style_sheet_contents.h
@@ -18910,6 +18916,8 @@ Files:
   native/dom/svg_length.h
   native/dom/svg_lists.cc
   native/dom/svg_lists.h
+  native/dom/svg_style_element.cc
+  native/dom/svg_style_element.h
   native/dom/svg_transforms.cc
   native/dom/svg_transforms.h
   native/dom/svg_uri_reference.cc
@@ -19526,6 +19534,8 @@ package by Ronald Tschalaer Copyright (C) 1996-1999.
 Files:
   native/style/color_resolution.cc
   native/style/color_resolution.h
+  native/style/registered_value.cc
+  native/style/registered_value.h
   native/style/style_builder_converter.cc
   native/style/style_builder_converter.h
 
@@ -22580,10 +22590,14 @@ Files of mitto:
   native/dom/string_hash_table_order.h
   native/dom/style_adjuster.cc
   native/dom/style_adjuster.h
+  native/dom/style_element.cc
+  native/dom/style_element.h
   native/dom/style_engine.cc
   native/dom/style_engine.h
   native/dom/style_resolver.cc
   native/dom/style_resolver.h
+  native/dom/style_scope_activations.cc
+  native/dom/style_scope_activations.h
   native/dom/style_sheet.h
   native/dom/style_sheet_contents.cc
   native/dom/style_sheet_contents.h
@@ -22605,6 +22619,8 @@ Files of mitto:
   native/dom/svg_length.h
   native/dom/svg_lists.cc
   native/dom/svg_lists.h
+  native/dom/svg_style_element.cc
+  native/dom/svg_style_element.h
   native/dom/svg_transforms.cc
   native/dom/svg_transforms.h
   native/dom/svg_uri_reference.cc

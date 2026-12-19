@@ -49,6 +49,7 @@
 #include "mitto/style/color_resolution.h"
 #include "mitto/style/font_size_functions.h"
 #include "mitto/style/length_functions.h"
+#include "mitto/style/registered_value.h"
 #include "mitto/style/system_fonts.h"
 
 namespace mitto::style_builder_converter {
@@ -230,6 +231,13 @@ std::vector<StyleFontDescription::Setting<T>> SettingsOf(
     settings.push_back({.tag = tag, .value = value});
   }
   return settings;
+}
+
+ColorContext ColorContextOf(StyleResolverState& state) {
+  return {.length_resolver = state.LengthConversionData(),
+          .text_link_colors = state.text_link_colors(),
+          .is_dark = state.builder().DarkColorScheme(),
+          .system_theme = state.system_theme()};
 }
 
 }  // namespace
@@ -498,14 +506,19 @@ LengthSize ConvertRadius(StyleResolverState& state, const CssValue& value) {
                     ConvertLength(state, pair.Second()));
 }
 
+// Registered custom properties, and the typed values of @function.
+
+scoped_refptr<const CssValue> ConvertRegisteredPropertyValue(
+    StyleResolverState& state,
+    const CssValue& value,
+    const CssParserContext* parser_context) {
+  return ComputeRegisteredValue(value, ColorContextOf(state), parser_context);
+}
+
 // Colors.
 
 StyleColor ConvertStyleColor(StyleResolverState& state, const CssValue& value) {
-  return ResolveColorValue(value,
-                           {.length_resolver = state.LengthConversionData(),
-                            .text_link_colors = state.text_link_colors(),
-                            .is_dark = state.builder().DarkColorScheme(),
-                            .system_theme = state.system_theme()});
+  return ResolveColorValue(value, ColorContextOf(state));
 }
 
 StyleAutoColor ConvertStyleAutoColor(StyleResolverState& state,

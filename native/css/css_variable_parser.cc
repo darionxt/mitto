@@ -343,6 +343,16 @@ bool ConsumeUnparsedValue(CssTokenStream& stream,
   return !error;
 }
 
+// The text up to a token of one of `types` outside any block, or to the end of
+// the block that the stream is in.
+template <CssTokenType... types>
+std::u16string_view ConsumeTextUntil(CssTokenStream& stream) {
+  stream.EnsureLookAhead();
+  const size_t start = stream.LookAheadOffset();
+  stream.SkipUntilPeekedTypeIs<types...>();
+  return stream.StringRangeAt(start, stream.LookAheadOffset() - start);
+}
+
 }  // namespace
 
 // static
@@ -438,6 +448,31 @@ CssVariableParser::ParseUniversalSyntaxValue(std::u16string_view text,
     return nullptr;
   }
   return ParseDeclarationValue(text, is_animation_tainted, context);
+}
+
+// static
+std::vector<std::u16string> CssVariableParser::ConsumeFunctionArguments(
+    CssTokenStream& stream,
+    size_t max_count) {
+  std::vector<std::u16string> arguments;
+  while (arguments.size() < max_count) {
+    stream.ConsumeWhitespace();
+    if (stream.AtEnd() ||
+        (!arguments.empty() && stream.Peek().type != CssTokenType::kComma)) {
+      break;
+    }
+    if (stream.Peek().type == CssTokenType::kComma) {
+      stream.ConsumeIncludingWhitespace();
+    }
+    if (stream.Peek().type == CssTokenType::kLeftBrace) {
+      const CssTokenStream::BlockGuard guard(stream);
+      stream.ConsumeWhitespace();
+      arguments.emplace_back(ConsumeTextUntil<>(stream));
+    } else {
+      arguments.emplace_back(ConsumeTextUntil<CssTokenType::kComma>(stream));
+    }
+  }
+  return arguments;
 }
 
 // static
