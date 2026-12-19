@@ -119,6 +119,9 @@ class BoxedDocument {
   void SetStyle(std::u16string_view id, std::u16string_view style) const {
     ById(id).SetAttributeWithoutValidation(u"style", std::u16string(style));
   }
+  void SetClass(std::u16string_view id, std::u16string_view names) const {
+    ById(id).SetAttributeWithoutValidation(u"class", std::u16string(names));
+  }
   void Remove(std::u16string_view id) const {
     Element& element = ById(id);
     bindings::ExceptionState exception_state(v8::Isolate::GetCurrent());
