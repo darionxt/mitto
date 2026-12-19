@@ -548,6 +548,15 @@ TEST(StyleEngineTest, RemovedElement) {
   EXPECT_FALSE(target.EnsureComputedStyle());
 }
 
+// As Blink's with InActiveDocument(): no window shows this document, so its
+// elements give no style, also one that was read before.
+TEST(StyleEngineTest, DocumentThatNoWindowShows) {
+  const StyledDocument document(u"<div id=target></div>");
+  Element& target = document.ById(u"target");
+  EXPECT_TRUE(document.StyleOf(target).Width().IsAuto());
+  EXPECT_FALSE(target.EnsureComputedStyle());
+}
+
 TEST(StyleEngineTest, SystemColorsOfWindows) {
   constexpr std::u16string_view kHtml =
       u"<div id=target style='color: Highlight'></div>";
