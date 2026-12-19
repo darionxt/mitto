@@ -789,10 +789,6 @@ void LayoutBox::WillBeDestroyed() {
   LayoutBoxModelObject::WillBeDestroyed();
 }
 
-bool LayoutBox::RespectsCSSOverflow() const {
-  return false;
-}
-
 bool LayoutBox::ShouldBeHandledAsFloating(const ComputedStyle& style) const {
   return style.IsFloating() &&
          ToPositionedState(style.GetPosition()) != kIsOutOfFlowPositioned &&

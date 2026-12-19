@@ -246,9 +246,6 @@ class LayoutBox : public LayoutBoxModelObject {
   void UpdateFromStyle() override;
   void WillBeDestroyed() override;
 
-  // Whether `overflow` does something on a box of its class.
-  virtual bool RespectsCSSOverflow() const;
-
  private:
   friend class LayoutView;
 
