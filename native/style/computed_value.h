@@ -39,6 +39,10 @@ scoped_refptr<const CssValue> ComputedValue(CssPropertyId property_id,
                                             const ComputedStyle& style,
                                             CssValuePhase phase);
 
+// Whether a style holds the value of a property, which ComputedValue() may
+// still have none of for a shorthand.
+bool HoldsValueOf(CssPropertyId property_id);
+
 }  // namespace mitto
 
 #endif  // MITTO_STYLE_COMPUTED_VALUE_H_

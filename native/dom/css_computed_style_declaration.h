@@ -51,6 +51,7 @@ namespace bindings {
 class ExceptionState;
 }  // namespace bindings
 
+class ComputedStyle;
 class Element;
 
 // https://drafts.csswg.org/cssom/#resolved-values
@@ -94,12 +95,20 @@ class CSSComputedStyleDeclaration final : public CSSStyleDeclaration {
                 bool important,
                 bindings::ExceptionState& exception_state) override;
 
+  // ComputeComputedStyle(): the style as it is now, or null where there is
+  // none, such as out of the document.
+  const ComputedStyle* Style() const;
   // The names of the custom properties that the element has, which follow the
   // properties in the list.
-  std::vector<std::u16string> CustomPropertyNames() const;
+  const std::vector<std::u16string>& CustomPropertyNames() const;
 
   const cppgc::Member<Element> element_;
   const CssPseudoElementArgument pseudo_element_;
+
+  // The names that the last style asked for them has, for a page that goes
+  // through the list.
+  mutable scoped_refptr<const ComputedStyle> named_style_;
+  mutable std::vector<std::u16string> custom_property_names_;
 };
 
 }  // namespace mitto

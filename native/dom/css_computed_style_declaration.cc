@@ -24,8 +24,11 @@
 
 #include "mitto/dom/css_computed_style_declaration.h"
 
+#include <algorithm>
 #include <optional>
 
+#include "base/memory/ref_counted.h"
+#include "base/memory/scoped_refptr.h"
 #include "base/no_destructor.h"
 #include "base/numerics/safe_conversions.h"
 #include "base/strings/strcat.h"
@@ -33,9 +36,22 @@
 #include "mitto/bindings/exception_state.h"
 #include "mitto/bindings/per_isolate_data.h"
 #include "mitto/bindings/runtime_feature_set.h"
+#include "mitto/css/css_identifier_value.h"
+#include "mitto/css/css_property.h"
+#include "mitto/css/css_selector.h"
+#include "mitto/css/css_unparsed_declaration_value.h"
+#include "mitto/css/css_value_id.h"
+#include "mitto/css/style_property_shorthand.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/pseudo_class_state.h"
+#include "mitto/dom/style_resolver.h"
 #include "mitto/dom/window.h"
+#include "mitto/style/computed_style.h"
+#include "mitto/style/computed_style_constants.h"
+#include "mitto/style/computed_value.h"
+#include "mitto/style/computed_value_conversion.h"
+#include "mitto/style/css_pseudo_id.h"
 #include "v8/include/v8-isolate.h"
 
 namespace mitto {
@@ -60,6 +76,18 @@ const std::vector<CssPropertyId>& ComputableProperties() {
     return exposed;
   }());
   return *properties;
+}
+
+// Whether Chrome reads the value of `property`, or of one of its longhands, off
+// the box. Blink marks some shorthands themselves, but not those of the logical
+// paddings.
+bool IsLayoutDependent(CssPropertyId property) {
+  const auto is_marked = [](CssPropertyId id) {
+    return CssProperty::Get(id).Has(CssProperty::kLayoutDependent);
+  };
+  return is_marked(property) ||
+         std::ranges::any_of(
+             ShorthandForProperty(property, Features()).longhands, is_marked);
 }
 
 void ThrowReadOnly(std::string_view property_name,
@@ -151,10 +179,61 @@ std::u16string CSSComputedStyleDeclaration::RemoveProperty(
 
 scoped_refptr<const CssValue> CSSComputedStyleDeclaration::GetPropertyCssValue(
     const CssPropertyName& name) const {
-  // Without the cascade no property has a value.
-  bindings::PerIsolateData::From(v8::Isolate::GetCurrent())
-      ->ReportKnownGapOfBehaviour("Window.prototype.getComputedStyle");
-  return nullptr;
+  const auto report_known_gap = [] {
+    bindings::PerIsolateData::From(v8::Isolate::GetCurrent())
+        ->ReportKnownGapOfBehaviour("Window.prototype.getComputedStyle");
+  };
+  const PseudoId pseudo_id = PseudoIdOfSelector(pseudo_element_.type);
+  const ComputedStyle* const style = Style();
+  if (!style) {
+    if (pseudo_id == kPseudoIdScrollMarker && element_->GetComputedStyle()) {
+      // In Chrome, a scroller with scroll-marker-group may have one.
+      report_known_gap();
+    }
+    return nullptr;
+  }
+  if (name.IsCustomProperty()) {
+    // CustomProperty::CSSValueFromComputedStyleInternal().
+    if (const CssValue* const value =
+            style->GetVariableValue(name.custom_property_name())) {
+      return value;
+    }
+    const CssVariableData* const data =
+        style->GetVariableData(name.custom_property_name());
+    return data ? base::MakeRefCounted<CssUnparsedDeclarationValue>(
+                      base::WrapRefCounted(data), /*context=*/nullptr)
+                : nullptr;
+  }
+
+  const bool is_element = pseudo_id == kPseudoIdNone;
+  const bool has_box =
+      !style->IsEnsuredInDisplayNone() && style->Display() != EDisplay::kNone &&
+      style->Display() != EDisplay::kContents &&
+      (is_element ||
+       TakesBoxOfPseudoElement(
+           *element_, *element_->GetComputedStyleOrEnsured(), pseudo_id));
+  if (name.id() == CssPropertyId::kTransform && !has_box) {
+    return base::MakeRefCounted<CssIdentifierValue>(CssValueId::kNone);
+  }
+  scoped_refptr<const CssValue> value =
+      name.id() == CssPropertyId::kOverlay && is_element && has_box &&
+              pseudo_class_state::IsInTopLayer(*element_)
+          ? computed_value_conversion::ValueOf(style->Overlay(), *style)
+          : ComputedValue(name.id(), *style, CssValuePhase::kResolvedValue);
+  // A value that no style has yet, or that Chrome reads off the box.
+  if ((!value && !HoldsValueOf(name.id())) ||
+      (has_box && IsLayoutDependent(name.id()))) {
+    report_known_gap();
+  }
+  return value;
+}
+
+const ComputedStyle* CSSComputedStyleDeclaration::Style() const {
+  return pseudo_element_.is_valid
+             ? element_->EnsureComputedStyle(
+                   PseudoIdOfSelector(pseudo_element_.type),
+                   pseudo_element_.argument)
+             : nullptr;
 }
 
 std::u16string CSSComputedStyleDeclaration::ValueOf(
@@ -173,9 +252,15 @@ void CSSComputedStyleDeclaration::SetValue(
   ThrowReadOnly(CssProperty::Get(unresolved_property).name, exception_state);
 }
 
-std::vector<std::u16string> CSSComputedStyleDeclaration::CustomPropertyNames()
-    const {
-  return {};
+const std::vector<std::u16string>&
+CSSComputedStyleDeclaration::CustomPropertyNames() const {
+  const ComputedStyle* const style = Style();
+  if (style != named_style_.get()) {
+    named_style_ = style;
+    custom_property_names_ =
+        style ? style->GetVariableNames() : std::vector<std::u16string>();
+  }
+  return custom_property_names_;
 }
 
 }  // namespace mitto

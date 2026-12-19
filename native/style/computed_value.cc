@@ -496,4 +496,18 @@ scoped_refptr<const CssValue> ComputedValue(CssPropertyId property_id,
                                 : LonghandValue(property_id, style, phase);
 }
 
+bool HoldsValueOf(CssPropertyId property_id) {
+  switch (property_id) {
+    // Chrome has no value for these three either.
+    case CssPropertyId::kAll:
+    case CssPropertyId::kPageMarginSafety:
+    case CssPropertyId::kPageOrientation:
+      return true;
+    default:
+      // Every shorthand can say what the initial values are.
+      return !!ComputedValue(property_id, ComputedStyle::Initial(),
+                             CssValuePhase::kResolvedValue);
+  }
+}
+
 }  // namespace mitto
