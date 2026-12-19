@@ -424,7 +424,7 @@ The defaults keep a page's script running where Chrome's runs, and with it the r
 | `Cache`: 7 members; `CacheStorage`: `keys()`, `has()`, `match()`, `delete()` | 19.8% | Its behaviour | The Session's caches, which its Pages share ([The Cache API](#the-cache-api)) |
 | `Element`: `attachShadow()` | 22.3% | Its behaviour | A shadow root ([Shadow trees](#shadow-trees)) |
 | `CustomElementRegistry`: `define()`; `HTMLElement`: `focusGroup` | 19.6% | `define()`'s behaviour, `focusGroup`'s default | Custom elements, as [Custom elements](#custom-elements) says. `focusGroup` is behind a feature that is off |
-| `Element`: `getBoundingClientRect()`, `getClientRects()`, `checkVisibility()`, `computedStyleMap()`; `Range`: `getBoundingClientRect()`, `getClientRects()`; `Document`: `elementFromPoint()`, `elementsFromPoint()`, `caretPositionFromPoint()` | 70.2% | Its default until M9 | Layout and hit testing |
+| `Element`: `getBoundingClientRect()`, `getClientRects()`, `checkVisibility()`, `computedStyleMap()`; `Range`: `getBoundingClientRect()`, `getClientRects()`; `Document`: `elementFromPoint()`, `elementsFromPoint()`, `caretPositionFromPoint()` | 70.2% | `Element`'s first three their behaviour, the others their default until M9 | The geometry of boxes, as [Geometry](#geometry) says, and hit testing |
 | `IntersectionObserver`, `ResizeObserver`: their constructors | 57.1% | Its default until M9 | Layout |
 | `MouseEvent`: 12 members; `PointerEvent`: 14 members; `WheelEvent`: `deltaMode`; `TextEvent`: `data` | 44.0% | Its default until M9 | Events of input. A page's own event gets what its init dictionary gives, as `CookieChangeEvent`'s above, but for the attributes that Chrome works out, such as `x` and `altitudeAngle` |
 | `HTMLElement`: `innerText`, `attributeStyleMap`; `SVGElement`, `MathMLElement`: `attributeStyleMap` | 43.2% | Its default until M9 | Style and layout |
@@ -1529,6 +1529,28 @@ Known Gaps of the box tree and its layout:
 - A transform, a filter, a backdrop filter and `will-change` do not make a box the container of the fixed boxes in it, as computed style does not have them. `perspective`, `transform-style: preserve-3d` and containment do.
 
 `layout_test` runs the cases of Blink's tests of these files, and others of the box tree's own ([building.md](building.md#the-tests-of-layout)).
+
+### Geometry
+
+What a script reads of the boxes goes by CSSOM View's members, as Blink's give them: `getBoundingClientRect()` and `getClientRects()`, `offsetParent`, `offsetTop`, `offsetLeft`, `offsetWidth` and `offsetHeight`, `clientTop`, `clientLeft`, `clientWidth`, `clientHeight`, `scrollWidth` and `scrollHeight`, `checkVisibility()`, `currentCSSZoom`, and an image's `x` and `y` ([`element_geometry.cc`](../native/dom/element_geometry.cc)).
+
+- **Each read brings the document up to date first**, its styles and its layout, as Blink's `UpdateStyleAndLayoutForNode()` does, so a script reads what Chrome would give right after the change it made. `checkVisibility()` and `currentCSSZoom` need only the styles and boxes.
+- **A box maps to the viewport** ([`map_coordinates.h`](../native/layout/map_coordinates.h)) through each container in turn, as Blink's `MapLocalToAncestor()` goes: by the place that layout gave the box in its container, which holds a relative offset, and by the container's scroll offset, which is 0 as nothing scrolls yet. A positioned box goes to the container that its position names, a fixed box to the view without its scroll. The view maps to nothing further, so the viewport's coordinates are the view's.
+- **Units and rounding.** Layout's units have the scale of the Machine's display in them, as its zoom ([Layout](#layout)), so a read divides by it, as Blink's `AdjustForAbsoluteZoom` does. Chrome 157 standardizes the browser's zoom, so the rects of `getBoundingClientRect()` and `getClientRects()` divide by the display's scale alone and keep the 1/64 pixels of layout, while the offsets and the client and scroll sizes divide by the effective zoom of the element's style, which holds CSS `zoom` as well, and are then rounded to whole pixels. The viewport's client size is the view's without its scrollbars, and its scroll size, which the scrolling element gives, the view's scrollable overflow in whole pixels, each divided as Blink's `AdjustInt()` divides them, which rounds up a little at scales above 1. An image's `x` and `y` are its corner in layout's units, not divided, and without transforms, as in Chrome.
+- **`offsetParent`** is null for the root and `body`, and else the nearest ancestor box that boxes positioned absolutely are placed against, or `body`, or for a box that is not positioned the nearest `table`, `td` or `th`; for a fixed box, only an ancestor that fixed boxes are placed against, else null. It stops where the zoom changes, as Blink's `LayoutObject::OffsetParent()` does. It walks the boxes, so through slots and shadow roots, but it skips the elements of shadow trees that the element cannot see into, and `offsetTop` and `offsetLeft` then add up the offsets through those to the one it gives, as Blink's do.
+- **Visual rects**: what of a box shows in an ancestor, or in the viewport, is clipped on the way by each container's overflow clip, with its `overflow-clip-margin` and without its scrollbars, and by the `clip` property of a box positioned absolutely, as Blink's `MapToVisualRectInAncestorSpace()` works it out without paint property trees. The viewport clips by the view's overflow clip.
+- **`checkVisibility()`** is false for an element with no box, and with its options for `visibility` other than `visible` and for `opacity: 0` on the element or an ancestor in the flat tree.
+- **Mouse events**: [`mouse_event_geometry.h`](../native/dom/mouse_event_geometry.h) works out where a point is from the padding box of an event's target, as Blink's `MouseEvent` does for `offsetX` and `offsetY`, for the class of mouse events to give them.
+
+Known Gaps of geometry, beside those of layout, which its values show:
+
+- Transforms are not applied: a transformed element reads as if it had none.
+- Inline boxes and text have no rects, as lines have no geometry yet: `getClientRects()` of an inline element is empty, its `getBoundingClientRect()` and `offsetWidth` are 0, and offsets from an inline `offsetParent` count from its containing block.
+- An element of SVG but the outermost `svg` has no box, so it has no rects.
+- A box has one fragment, as nothing breaks across columns or pages.
+- A filter does not widen what shows of a box, as computed style has no filters yet.
+- `content-visibility: auto` hides nothing, so `checkVisibility({contentVisibilityAuto: true})` is true for content that Chrome skips off-screen.
+- An image's `width` and `height` are its attributes or its natural size even with a box, where Chrome gives the box's content size, as replaced boxes have no size of their own yet.
 
 ### The tree builder
 

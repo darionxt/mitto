@@ -329,15 +329,20 @@ void LayoutObject::SetStyle(scoped_refptr<const ComputedStyle> new_style) {
   StyleDidChange(old_style.get(), *style_);
 }
 
-LayoutObject* LayoutObject::Container() const {
+LayoutObject* LayoutObject::Container(AncestorSkipInfo* skip_info) const {
+#if DCHECK_IS_ON()
+  if (skip_info) {
+    DCHECK(!skip_info->AncestorSkipped());
+  }
+#endif
   if (IsText()) {
     return Parent();
   }
   switch (Style().GetPosition()) {
     case EPosition::kFixed:
-      return ContainerForFixedPosition();
+      return ContainerForFixedPosition(skip_info);
     case EPosition::kAbsolute:
-      return ContainerForAbsolutePosition();
+      return ContainerForAbsolutePosition(skip_info);
     case EPosition::kStatic:
     case EPosition::kRelative:
     case EPosition::kSticky:
@@ -346,17 +351,26 @@ LayoutObject* LayoutObject::Container() const {
   NOTREACHED();
 }
 
-LayoutObject* LayoutObject::ContainerForAbsolutePosition() const {
+// FindAncestorByPredicate() of each: no box here spans columns.
+LayoutObject* LayoutObject::ContainerForAbsolutePosition(
+    AncestorSkipInfo* skip_info) const {
   LayoutObject* object = Parent();
   while (object && !object->CanContainAbsolutePositionObjects()) {
+    if (skip_info) {
+      skip_info->Update(*object);
+    }
     object = object->Parent();
   }
   return object;
 }
 
-LayoutObject* LayoutObject::ContainerForFixedPosition() const {
+LayoutObject* LayoutObject::ContainerForFixedPosition(
+    AncestorSkipInfo* skip_info) const {
   LayoutObject* object = Parent();
   while (object && !object->CanContainFixedPositionObjects()) {
+    if (skip_info) {
+      skip_info->Update(*object);
+    }
     object = object->Parent();
   }
   return object;

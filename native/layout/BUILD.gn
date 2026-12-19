@@ -33,6 +33,8 @@ source_set("geometry") {
     "geometry/physical_rect.cc",
     "geometry/physical_rect.h",
     "geometry/static_position.h",
+    "geometry/transform_state.cc",
+    "geometry/transform_state.h",
     "geometry/writing_mode_converter.cc",
     "geometry/writing_mode_converter.h",
     "min_max_sizes.h",
