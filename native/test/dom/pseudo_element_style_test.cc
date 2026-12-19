@@ -639,6 +639,10 @@ TEST(PseudoElementStyleTest, ChangesNothing) {
   EXPECT_TRUE(document.Engine().EnsurePseudoElementStyle(
       document.ById(u"select"), kPseudoIdPickerSelect, {}));
   EXPECT_EQ(document->DomTreeVersion(), version);
+  // Nor does it outdate the styles of the engine.
+  const uint64_t style_version = document.Engine().Version();
+  document.Engine().UpdateStyles();
+  EXPECT_EQ(document.Engine().Version(), style_version);
 }
 
 }  // namespace mitto
