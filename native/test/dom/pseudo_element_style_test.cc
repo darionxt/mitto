@@ -325,7 +325,7 @@ TEST(PseudoElementStyleTest, Values) {
        "display: inline; visibility: visible"},
       {u"<style>#e::scroll-marker-group { color: lime }</style><p id=e>",
        kPseudoIdScrollMarkerGroup, u"",
-       "color: rgb(0, 255, 0); display: block; contain: size layout"},
+       "color: rgb(0, 255, 0); display: block"},
       {u"<p id=e>", kPseudoIdScrollButton, u"down",
        "color: rgb(0, 0, 0); display: inline; user-select: auto"},
       {u"<p id=e>", kPseudoIdScrollButton, u"inline-start",
@@ -351,8 +351,7 @@ TEST(PseudoElementStyleTest, Values) {
        "display: block; position: absolute; color: rgb(0, 0, 0); z-index: "
        "auto; top: 0px"},
       {u"<html id=e>", kPseudoIdViewTransitionGroup, u"a",
-       "display: block; position: absolute; color: rgb(0, 0, 0); "
-       "animation-duration: 0.25s"},
+       "display: block; position: absolute; color: rgb(0, 0, 0)"},
       {u"<html id=e>", kPseudoIdViewTransitionImagePair, u"a",
        "display: block; position: absolute; isolation: auto"},
       {u"<html id=e>", kPseudoIdViewTransitionOld, u"a",

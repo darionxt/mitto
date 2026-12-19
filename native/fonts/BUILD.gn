@@ -160,6 +160,7 @@ executable("fonts_test") {
     "//mitto/test/text/case_map_test.cc",
     "//mitto/test/text/character_break_iterator_test.cc",
     "//mitto/test/text/hyphenation_test.cc",
+    "//mitto/test/text/math_transform_test.cc",
     "//mitto/test/text/text_break_iterator_test.cc",
     "//mitto/test/text/text_offset_map_test.cc",
     "//mitto/test/unit_test.cc",

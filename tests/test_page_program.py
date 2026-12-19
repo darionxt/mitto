@@ -1117,6 +1117,60 @@ def test_a_page_takes_what_comes_while_its_parser_waits(session: _Session) -> No
     assert session.evaluate("document.getElementById('later').textContent.length") == (False, "2000")
 
 
+@pytest.mark.parametrize(
+    ("before_its_end", "seen"),
+    [
+        pytest.param(0, "load,message complete", id="all-with-its-end"),
+        pytest.param(len(b"<!doctype html>"), "load,message complete", id="the-rest-with-its-end"),
+        pytest.param(None, "message loading,load", id="all-before-its-end"),
+    ],
+)
+def test_a_documents_last_bytes_that_come_with_its_end_load_it_before_what_its_script_posts_runs(
+    session: _Session, before_its_end: int | None, seen: str
+) -> None:
+    # Chrome's commit finds the completion of a body that has all come before its parser's pump runs, so the parse
+    # ends, and the load event fires, in the task that runs the document's script, before what the script posts runs.
+    # The Session sends the last bytes of such a body in its end, which the Page takes with the end, in one task, also
+    # after a piece that came before. A body whose end comes later lets the message run first.
+    session.start()
+    document = (
+        b"<!doctype html><script>window.seen = [];"
+        b"onload = () => seen.push('load');"
+        b"onmessage = () => { seen.push('message ' + document.readyState); console.log('message'); };"
+        b"postMessage('', '*');</script>"
+    )
+    _respond(session, 0, _DOCUMENT_URL, "text/html")
+    if before_its_end is None:
+        _body(session, 0, document)
+        assert session.receive() == (_CREDIT, struct.pack("<QI", 0, len(document)))
+        assert session.receive()[0] == _CONSOLE
+        _end(session, 0)
+    else:
+        if before_its_end:
+            _body(session, 0, document[:before_its_end])
+            assert session.receive() == (_CREDIT, struct.pack("<QI", 0, before_its_end))
+        # The end comes before the parser takes the rest, which then needs no credit.
+        session.send(_RESPONSE_ENDED, _ended(0) + document[before_its_end:])
+    assert session.receive() == (_LOADED, _DOCUMENT)
+
+    assert session.evaluate("seen.join()") == (False, f'"{seen}"')
+    assert session.close() == 0
+
+
+def test_a_page_refuses_bytes_of_the_body_in_the_end_of_a_request_that_is_not_a_navigation(session: _Session) -> None:
+    # Only a navigation's end brings the last of its body.
+    session.start()
+    _loaded(session)
+    session.send(_EVALUATE, struct.pack("<QQ", 1, 0) + b"fetch('/a').catch(() => null); null")
+    assert session.receive()[0] == _REQUEST
+    assert session.evaluated() == (1, False, "null")
+    _respond(session, 1, "http://www.example.test/a", "text/plain")
+
+    session.send(_RESPONSE_ENDED, _ended(1) + b"a")
+
+    assert session.refusal() == "bytes of the body in the end of request 1, which is not a navigation"
+
+
 _FETCH_KIND = 2
 _NAVIGATION_KIND = 3
 _CANCEL = 17
@@ -2085,6 +2139,15 @@ def test_a_page_refuses_more_of_a_body_than_it_has_given_credit_for(session: _Se
     assert session.refusal() == "more of the body of request 0 than the Page has given credit for"
 
 
+def test_a_page_refuses_an_end_that_brings_bytes_of_a_body_whose_response_has_not_started(session: _Session) -> None:
+    # The bytes are refused as any body before its response is, and the end that brought them with them.
+    session.start()
+
+    session.send(_RESPONSE_ENDED, _ended(0) + b"x")
+
+    assert session.refusal() == "more of the body of request 0 than the Page has given credit for"
+
+
 def _started_with_digests(digests: bytes, sniffed_mime_type: bytes = b"") -> bytes:
     """The start of a response of request 1 whose digests of an Unencoded-Digest line are `digests`, as the Session
     writes them, after the type that it sniffed, and which has no header lines after them."""
@@ -2367,6 +2430,12 @@ def _started_with_digests(digests: bytes, sniffed_mime_type: bytes = b"") -> byt
             _ended(0, 0, (-1, 0, 0)),
             "the end of a response that //net cannot give",
             id="negative-body-size",
+        ),
+        pytest.param(
+            _RESPONSE_ENDED,
+            _ended(0) + b"x" * (_BODY_WINDOW + 1),
+            f"an end of a response with {_BODY_WINDOW + 1} bytes of its body",
+            id="end-with-more-than-a-window",
         ),
     ],
 )

@@ -142,6 +142,10 @@ class StyleSheetContents final
 
   // ParseAuthorStyleSheet(): reads the sheet's text and fetches its imports.
   void ParseAuthorStyleSheet(std::u16string_view text);
+  // CSSStyleSheet::SetText(): puts the rules of `text` in place of those of a
+  // constructed sheet, in the context that it was made in. Returns whether the
+  // text had an @import, which such a sheet leaves out.
+  bool ReplaceText(std::u16string_view text);
   // Whether an import of it, or of what it imports, still loads.
   bool IsLoading() const;
   // CheckLoaded(): tells its parent, or its owner, once nothing loads.

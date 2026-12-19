@@ -205,6 +205,8 @@ source_set("bindings") {
     "interface_table.h",
     "known_gap.cc",
     "known_gap.h",
+    "observable_array.cc",
+    "observable_array.h",
     "pair_iterable.cc",
     "pair_iterable.h",
     "per_context_data.cc",

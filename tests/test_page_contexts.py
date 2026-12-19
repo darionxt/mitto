@@ -329,6 +329,42 @@ _FAKE_PAGE_OF_A_CANCEL_BEFORE_THE_END = _FAKE_PAGE_HELPERS + textwrap.dedent(
     """
 )
 
+# A frame's navigation to {url}. The call gives how many bytes of its body came before its end, and its end's net error
+# and the bytes of the body in it. Once the body has all come before its end, the Page lets the navigation go.
+_FAKE_PAGE_OF_A_FRAMES_NAVIGATION = _FAKE_PAGE_HELPERS + textwrap.dedent(
+    """\
+    import json
+
+    hello()
+    send(70, struct.pack("<QBBQ", 1, 0, 0, 0))
+    wait_for_end(0)
+    send(70, struct.pack("<QBBQQ", 2, 1, 0, 0, 0))
+    send(12, struct.pack("<Q", 2))
+    while True:
+        message_type, payload = receive()
+        if message_type == 4:
+            call = struct.unpack_from("<Q", payload)[0]
+            break
+    send(70, struct.pack("<QBBQ", 3, 0, 0, 2))
+    send(8, request(2, 1, 11, "{url}", target=3))
+    before = 0
+    while True:
+        message_type, payload = receive()
+        if message_type not in (14, 15) or struct.unpack_from("<Q", payload)[0] != 1:
+            continue
+        if message_type == 14:
+            before += len(payload) - 8
+            if before == {size}:
+                send(17, struct.pack("<Q", 1))
+            continue
+        (net_error,) = struct.unpack_from("<i", payload, 8)
+        break
+    send(5, struct.pack("<QB", call, 0) + json.dumps([before, net_error, len(payload) - 36]).encode())
+    while channel.recv(65536):
+        pass
+    """
+)
+
 # A frame's about:blank, of the top-level document's HTTP origin, that says a navigation within it gave it an HTTP URL of
 # that origin, which no about:blank may take.
 _FAKE_PAGE_OF_A_LOCAL_URL = _FAKE_PAGE_HELPERS + textwrap.dedent(
@@ -629,7 +665,8 @@ class _Server:
                 if self.path == "/coep-page":
                     self.send_header("Cross-Origin-Embedder-Policy", "require-corp")
                 # A body with no length ends only as its connection closes.
-                if self.path == "/body-and-open-end":
+                open_end = self.path in ("/body-and-open-end", "/open-end-page")
+                if open_end:
                     self.send_header("Connection", "close")
                 else:
                     self.send_header("Content-Length", str(len(body)))
@@ -637,7 +674,7 @@ class _Server:
                 self.wfile.write(body)
                 if self.path.startswith("/body"):
                     server.body_sent.set()
-                if self.path == "/body-and-open-end":
+                if open_end:
                     # Until the client closes it.
                     self.rfile.read(1)
 
@@ -792,6 +829,28 @@ def test_a_cancel_ends_a_request_whose_body_has_all_come_as_one_that_has_ended(
     )
 
     assert _run_fake_page(tmp_path, program, _SESSION, top.url("/page"), top.url("/set")) == printed
+
+
+@pytest.mark.parametrize(
+    ("path", "printed"),
+    [
+        # All of it in the end, which the Page takes with its end.
+        pytest.param("/whole-page", [0, 0, len(b"<p>page</p>")], id="whole"),
+        # All of it before an end that waits for the network, which the Page's cancel brings.
+        pytest.param("/open-end-page", [len(b"<p>page</p>"), -3, 0], id="its-end-yet-to-come"),
+    ],
+)
+def test_a_navigations_body_that_has_all_come_comes_in_its_end(
+    tmp_path: Path, top: _Server, path: str, printed: list[int]
+) -> None:
+    # Chrome's commit finds a body that has all come with its loader's completion, so the Session holds back what it
+    # reads of a navigation's body at once, and sends the last of it in the end. What it has read goes as soon as a
+    # read waits for the network, so a body whose end has yet to come is not held back.
+    program = _FAKE_PAGE_OF_A_FRAMES_NAVIGATION.format(
+        python=sys.executable, url=top.url(path), size=len(b"<p>page</p>")
+    )
+
+    assert _run_fake_page(tmp_path, program, _SESSION, top.url("/page"), top.url("/set")) == str(printed)
 
 
 def test_a_workers_requests_send_no_client_hints_and_its_script_as_referrer(
