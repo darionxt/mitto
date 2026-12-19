@@ -352,6 +352,9 @@ TEST(PresentationalHintsTest, Attributes) {
        "width: 10px; height: auto; x: 5px; rx: 2px"},
       {u"<svg><rect id=e width=2em height=10% y=1mm /></svg>",
        "width: 32px; height: 10%; y: 3.77953px"},
+      {u"<svg><rect id=e style=\"--a: 20; --b: 5px\" width=var(--a) "
+       u"height=var(--b) x=var(--a) /></svg>",
+       "width: auto; height: 5px; x: 0px"},
       {u"<svg><text id=e xml:space=preserve></text></svg>",
        "white-space: pre; white-space-collapse: preserve; text-wrap-mode: "
        "nowrap"},
