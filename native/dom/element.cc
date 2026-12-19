@@ -274,6 +274,7 @@ void Element::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(class_list_);
   visitor->Trace(part_);
   visitor->Trace(dataset_);
+  visitor->Trace(focusgroup_last_focused_);
   visitor->Trace(style_);
   visitor->Trace(attribute_style_map_);
   visitor->Trace(shadow_root_);
@@ -848,6 +849,16 @@ Node::InsertionNotificationRequest Element::InsertedInto(
   // to the document, but its tree's observers of its ID hear of it.
   if (IsNotifyingShadowTree()) {
     return InsertionNotificationRequest::kInsertionDone;
+  }
+  // The focusgroup attribute's value, as Blink parses it once the element is
+  // in a tree, and again for the shadow tree of a host, whose elements went
+  // in before it.
+  if (const std::u16string* const focusgroup = FindAttribute(u"focusgroup")) {
+    const std::u16string value = *focusgroup;
+    UpdateFocusgroup(&value);
+  }
+  if (GetShadowRoot()) {
+    UpdateFocusgroupInShadowRootIfNeeded();
   }
   if (!insertion_point.IsInDocumentTree()) {
     if (insertion_point.IsInShadowTree()) {

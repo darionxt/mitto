@@ -54,6 +54,34 @@
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
+// Copyright (C) 2012 Google Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions are
+// met:
+//
+//     * Redistributions of source code must retain the above copyright
+// notice, this list of conditions and the following disclaimer.
+//     * Neither the name of Google Inc. nor the names of its
+// contributors may be used to endorse or promote products derived from
+// this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+// "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+// LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+// A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+// OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+// SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+// LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+// DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+// THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// Copyright 2019 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The focus of a document, as Blink's Document has it: the element that has
 // it, the focus update steps that move it, and the fixups that take it away
 // from an element that is removed or can't have it any more.
@@ -65,23 +93,66 @@
 // Upstream: third_party/blink/renderer/core/dom/document.cc
 // Upstream: third_party/blink/renderer/core/dom/node.cc
 // Upstream: third_party/blink/renderer/core/dom/tree_scope.cc
+// Upstream: third_party/blink/renderer/core/dom/flat_tree_traversal.cc
+// Upstream: third_party/blink/renderer/core/page/scrolling/element_fragment_anchor.cc
 
 #include <utility>
 
 #include "base/auto_reset.h"
 #include "base/functional/bind.h"
+#include "mitto/bindings/exception_state.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/event_loop.h"
+#include "mitto/dom/flat_tree.h"
 #include "mitto/dom/focus_controller.h"
 #include "mitto/dom/focus_params.h"
+#include "mitto/dom/focusgroup.h"
 #include "mitto/dom/frame.h"
 #include "mitto/dom/html_frame_owner_element.h"
+#include "mitto/dom/range.h"
 #include "mitto/dom/window.h"
 #include "mitto/dom/window_tasks.h"
 #include "v8/include/cppgc/persistent.h"
+#include "v8/include/v8-exception.h"
+#include "v8/include/v8-isolate.h"
 
 namespace mitto {
+
+namespace {
+
+// ElementTraversal::Previous() and Next() of the whole tree: the element
+// before or after `node` in tree order, or null.
+Element* PreviousElementInTree(const Node& node) {
+  for (const Node* current = &node;;) {
+    if (Node* const sibling = current->PreviousSibling()) {
+      current = sibling;
+      while (Node* const last = current->LastChild()) {
+        current = last;
+      }
+    } else {
+      current = current->ParentNode();
+    }
+    if (!current) {
+      return nullptr;
+    }
+    if (current->IsElementNode()) {
+      return static_cast<Element*>(const_cast<Node*>(current));
+    }
+  }
+}
+
+Element* NextElementInTree(const Node& node) {
+  for (Node* current = node.NextInTree(nullptr); current;
+       current = current->NextInTree(nullptr)) {
+    if (current->IsElementNode()) {
+      return static_cast<Element*>(current);
+    }
+  }
+  return nullptr;
+}
+
+}  // namespace
 
 Frame* Document::GetFrame() const {
   return window_ && IsCurrentDocumentOfItsWindow() ? window_->GetFrame()
@@ -220,8 +291,7 @@ bool Document::SetFocusedElement(Element* new_focused_element,
     focus_options_ = params.options;
     // The frames that follow check that it can still have the focus.
     RequestLayoutAtNextChange(LayoutReason::kFocusedElement);
-    // SetSequentialFocusNavigationStartingPoint() and focusgroup's memory of
-    // the last focused item: sequential navigation (roadmap, M9).
+    SetSequentialFocusNavigationStartingPoint(focused_element_.Get());
 
     // The last move by the user, not by a script or the Page.
     if (params.type != FocusType::kNone && params.type != FocusType::kScript) {
@@ -235,6 +305,8 @@ bool Document::SetFocusedElement(Element* new_focused_element,
       return false;
     }
     focused_element_->SetHasFocusWithinUpToAncestor(true, ancestor);
+    // Its focusgroup remembers it, unless it says nomemory.
+    focusgroup::UpdateLastFocused(*focused_element_);
     if (shifted()) {
       return false;
     }
@@ -349,6 +421,104 @@ void Document::ClearFocusedElementIfNeeded() {
             }
           },
           cppgc::WeakPersistent<Document>(this), focus_change_count_));
+}
+
+void Document::SetSequentialFocusNavigationStartingPoint(Node* node) {
+  if (!window_) {
+    return;
+  }
+  if (!node || &node->GetDocument() != this) {
+    sequential_focus_navigation_starting_point_ = nullptr;
+    return;
+  }
+  if (!sequential_focus_navigation_starting_point_) {
+    sequential_focus_navigation_starting_point_ = Range::Create(*this);
+  }
+  // The nodes that the starting point takes, elements and text of the
+  // document, are no doctype, the one node that selectNodeContents()
+  // refuses.
+  v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+  const v8::TryCatch try_catch(isolate);
+  bindings::ExceptionState exception_state(isolate);
+  sequential_focus_navigation_starting_point_->SelectNodeContents(
+      node, exception_state);
+}
+
+bool Document::HasSequentialFocusNavigationStartingPoint() const {
+  return sequential_focus_navigation_starting_point_;
+}
+
+Element* Document::SequentialFocusNavigationStartingPoint(
+    FocusType type) const {
+  // A scroll marker that has the focus would start from its scroll target:
+  // no scroll marker is an element of a Page.
+  if (focused_element_) {
+    return focused_element_.Get();
+  }
+  const Range* const range = sequential_focus_navigation_starting_point_.Get();
+  if (!range) {
+    return nullptr;
+  }
+  if (!range->Collapsed()) {
+    Node* const node = range->StartContainer();
+    if (node->IsElementNode()) {
+      return static_cast<Element*>(node);
+    }
+    if (Element* const neighbor = type == FocusType::kForward
+                                      ? PreviousElementInTree(*node)
+                                      : NextElementInTree(*node)) {
+      return neighbor;
+    }
+    return node->ParentOrShadowHostElement();
+  }
+
+  // selectNodeContents() of an element with no children selects nothing.
+  Node* const start = range->StartContainer();
+  if (start->IsElementNode() && !start->FirstChild() &&
+      range->StartOffset() == 0) {
+    return static_cast<Element*>(start);
+  }
+
+  // The node whose contents the range selected was removed from the tree.
+  if (Node* const next_node = range->FirstNode()) {
+    if (next_node->IsShadowRoot()) {
+      return next_node->OwnerShadowHost();
+    }
+    // Blink walks the flat tree here, unlike its navigation, which walks
+    // each scope's tree (crbug.com/606582).
+    if (type == FocusType::kForward) {
+      for (Node* previous = FlatTreePrevious(*next_node); previous;
+           previous = FlatTreePrevious(*previous)) {
+        if (previous->IsElementNode()) {
+          return static_cast<Element*>(previous);
+        }
+      }
+    }
+    for (Node* next = next_node; next; next = FlatTreeNext(*next)) {
+      if (next->IsElementNode()) {
+        return static_cast<Element*>(next);
+      }
+    }
+  }
+  return nullptr;
+}
+
+bool Document::ApplyFragmentAnchorFocus(Node& anchor_node) {
+  if (!HaveRenderBlockingResourcesLoaded()) {
+    return false;
+  }
+  UpdateStyleAndLayoutTree();
+  // The keyboard's user goes on from the fragment's element: it gets the
+  // focus, scrolled into view, or sequential navigation starts there and the
+  // focus leaves the element that had it, as other browsers do.
+  if (anchor_node.IsElementNode() &&
+      static_cast<Element&>(anchor_node).IsFocusable()) {
+    static_cast<Element&>(anchor_node).Focus();
+  } else {
+    SetSequentialFocusNavigationStartingPoint(&anchor_node);
+    ClearFocusedElement();
+  }
+  return true;
 }
 
 }  // namespace mitto

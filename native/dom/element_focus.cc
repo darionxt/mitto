@@ -81,10 +81,13 @@
 #include "mitto/dom/focus_params.h"
 #include "mitto/dom/frame.h"
 #include "mitto/dom/frame_selection.h"
+#include "mitto/dom/heap_vector.h"
+#include "mitto/dom/html_element.h"
 #include "mitto/dom/html_frame_owner_element.h"
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/html_parser_idioms.h"
 #include "mitto/dom/objects_behind.h"
+#include "mitto/dom/popover_data.h"
 #include "mitto/dom/pseudo_class_state.h"
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/style_version.h"
@@ -393,9 +396,21 @@ void Element::MovedFrom(Node& old_parent) {
 void Element::AttributeChanged(const QualifiedName& name,
                                const std::u16string* old_value,
                                const std::u16string* new_value) {
+  if (name.namespace_uri) {
+    return;
+  }
+  // The focusgroup attribute's value is parsed once the element is in a
+  // tree, as Blink's comment has it, and each time it changes after, its
+  // removal too.
+  if (name.local_name == u"focusgroup") {
+    if (ParentNode()) {
+      UpdateFocusgroup(new_value);
+    }
+    return;
+  }
   // Blink's part for tabindex, which needs the style to tell whether the
   // element can still have the focus.
-  if (name.namespace_uri || name.local_name != u"tabindex" ||
+  if (name.local_name != u"tabindex" ||
       AdjustedFocusedElementInTreeScope() != this) {
     return;
   }
@@ -652,6 +667,72 @@ void Element::UpdateSelectionOnFocus(SelectionBehaviorOnFocus behavior,
   }
   // ScrollRectToVisible() of the element's box, which leaves the scroll
   // offsets as they are: scrolling into view is not done yet (roadmap, M9).
+}
+
+HTMLElement* Element::GetOpenPopoverTarget() const {
+  const Node& root = TreeRoot();
+  if (!root.IsDocumentNode() && !root.IsShadowRoot()) {
+    return nullptr;
+  }
+  HeapVector<HTMLElement>& invoked = GetDocument().InvokedPopovers();
+  for (size_t i = 0; i < invoked.size(); ++i) {
+    HTMLElement* const popover = invoked[i];
+    if (popover->GetPopoverData()->invoker() != this ||
+        !popover->PopoverOpen()) {
+      continue;
+    }
+    // A popover that holds its own invoker would loop (crbug.com/542274292).
+    for (const Node* ancestor = this; ancestor;
+         ancestor = ancestor->FlatTreeParent()) {
+      if (ancestor == popover) {
+        return nullptr;
+      }
+    }
+    return popover;
+  }
+  return nullptr;
+}
+
+Element* Element::GetFocusgroupLastFocused() const {
+  if (focusgroup_data_.flags & FocusgroupFlags::kNoMemory) {
+    return nullptr;
+  }
+  return focusgroup_last_focused_.Get();
+}
+
+void Element::UpdateFocusgroup(const std::u16string* input) {
+  if (ShadowRoot* const shadow_root = ContainingShadowRoot()) {
+    shadow_root->SetHasFocusgroupAttributeOnDescendant(true);
+  }
+  focusgroup_data_ =
+      focusgroup::ParseFocusgroup(*this, input ? *input : std::u16string());
+}
+
+void Element::UpdateFocusgroupInShadowRootIfNeeded() {
+  ShadowRoot* const shadow_root = GetShadowRoot();
+  // Nothing to parse again if no element of the tree had the attribute. The
+  // bit stays set when an element loses it, so it is reset here, for each
+  // UpdateFocusgroup() to set again.
+  if (!shadow_root->HasFocusgroupAttributeOnDescendant()) {
+    return;
+  }
+  shadow_root->SetHasFocusgroupAttributeOnDescendant(false);
+  for (Node* next = FlatTreeNext(*this, this); next;) {
+    bool skip_subtree = false;
+    if (next->IsElementNode()) {
+      Element* const element = static_cast<Element*>(next);
+      if (const std::u16string* const value =
+              element->FindAttribute(u"focusgroup")) {
+        const std::u16string copied = *value;
+        element->UpdateFocusgroup(&copied);
+      }
+      if (const ShadowRoot* const next_shadow_root = element->GetShadowRoot()) {
+        skip_subtree = !next_shadow_root->HasFocusgroupAttributeOnDescendant();
+      }
+    }
+    next = skip_subtree ? FlatTreeNextSkippingChildren(*next, this)
+                        : FlatTreeNext(*next, this);
+  }
 }
 
 }  // namespace mitto

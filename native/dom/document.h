@@ -463,6 +463,9 @@ class Document : public Node {
   // After a layout: a focused element that can't have the focus any more
   // loses it, with a blur event, in a task.
   void ClearFocusedElementIfNeeded();
+  // ElementFragmentAnchor::ApplyFocusIfNeeded() of ProcessUrlFragment(): false
+  // if what blocks rendering keeps it waiting.
+  bool ApplyFragmentAnchorFocus(Node& anchor_node);
   // hasFocus(): whether a frame inside the one that shows the document, or
   // that one, has the focus.
   bool HasFocus() const;
@@ -476,6 +479,18 @@ class Document : public Node {
   void SetHadKeyboardEvent(bool had_keyboard_event) {
     had_keyboard_event_ = had_keyboard_event;
   }
+  // The sequential focus navigation starting point, which Blink keeps as a
+  // Range of the node's contents, so that the DOM's changes move it: `node`,
+  // an element or text of this document, or none for null or a node of
+  // another document, in a document that a window shows. Moving the focus
+  // sets it to the element that gets the focus.
+  void SetSequentialFocusNavigationStartingPoint(Node* node);
+  bool HasSequentialFocusNavigationStartingPoint() const;
+  // The element that sequential navigation in the direction of `type` starts
+  // after or before: the focused element, or else the element at the
+  // starting point, or the one next to its node, or around the place where
+  // its node was removed, or null.
+  Element* SequentialFocusNavigationStartingPoint(FocusType type) const;
   // The options that the focused element got the focus with.
   const bindings::FocusOptions* GetFocusOptions() const {
     return focus_options_ ? &*focus_options_ : nullptr;
@@ -1393,7 +1408,11 @@ class Document : public Node {
   // indicates, or none, once the document has finished parsing and after each
   // navigation within it. The indicated part is revealed: each closed details
   // element around it opens, and each ancestor hidden "until-found" gets
-  // beforematch and shows.
+  // beforematch and shows. Then the element gets the focus if it can have it,
+  // and otherwise sequential navigation starts from it and no element has the
+  // focus, as ElementFragmentAnchor::ApplyFocusIfNeeded() does: at once if
+  // nothing that blocks rendering is left, else in the next animation frame,
+  // if nothing is left then.
   void ProcessUrlFragment(const GURL& url);
 
   // The language that the response's Content-Language and a content-language
@@ -1469,6 +1488,9 @@ class Document : public Node {
     return popover_hint_stack_parent_.Get();
   }
   void SetPopoverHintStackParent(HTMLElement* parent);
+  // The open popovers that have an invoker, which Blink's InvokerData of
+  // each invoker points back to, for Element::GetOpenPopoverTarget().
+  HeapVector<HTMLElement>& InvokedPopovers() { return invoked_popovers_; }
   // Whether a popover is being shown, and how many are being hidden, as
   // Blink's PopoverShowing() and PopoverHidingNestingCount() keep it.
   bool PopoverShowing() const { return popover_showing_; }
@@ -1758,6 +1780,7 @@ class Document : public Node {
   HeapVector<HTMLElement> popover_auto_stack_;
   HeapVector<HTMLElement> popover_hint_stack_;
   cppgc::Member<HTMLElement> popover_hint_stack_parent_;
+  HeapVector<HTMLElement> invoked_popovers_;
   bool popover_showing_ = false;
   int popover_hiding_nesting_count_ = 0;
   cppgc::Member<Node> popover_removal_root_;
@@ -1765,6 +1788,7 @@ class Document : public Node {
   cppgc::Member<ContentSecurityPolicy> content_security_policy_;
   cppgc::Member<Element> focused_element_;
   std::optional<bindings::FocusOptions> focus_options_;
+  cppgc::Member<Range> sequential_focus_navigation_starting_point_;
   FocusType last_focus_type_ = FocusType::kNone;
   bool had_keyboard_event_ = false;
   // Blink's clear_focused_element_timer_: whether its task is posted, and the

@@ -365,6 +365,8 @@ source_set("dom") {
     "focus_controller.cc",
     "focus_controller.h",
     "focus_params.h",
+    "focusgroup.cc",
+    "focusgroup.h",
     "form_control_attributes.cc",
     "form_control_attributes.h",
     "form_data.cc",

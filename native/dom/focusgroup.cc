@@ -1,0 +1,688 @@
+// Copyright 2022 The Chromium Authors
+// Copyright 2026 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
+// Upstream: third_party/blink/renderer/core/dom/focusgroup_flags.h
+// Upstream: third_party/blink/renderer/core/dom/focusgroup_flags.cc
+// Upstream: third_party/blink/renderer/core/page/focusgroup_controller_utils.h
+// Upstream: third_party/blink/renderer/core/page/focusgroup_controller_utils.cc
+// Upstream: third_party/blink/renderer/core/dom/focusgroup_dom_token_list.cc
+
+#include "mitto/dom/focusgroup.h"
+
+#include <algorithm>
+#include <string>
+#include <vector>
+
+#include "base/strings/strcat.h"
+#include "base/strings/string_util.h"
+#include "base/strings/utf_string_conversions.h"
+#include "mitto/dom/document.h"
+#include "mitto/dom/element.h"
+#include "mitto/dom/flat_tree.h"
+#include "mitto/dom/html_element.h"
+#include "mitto/dom/html_input_element.h"
+#include "mitto/dom/html_parser_idioms.h"
+#include "mitto/dom/input_type.h"
+#include "mitto/dom/pseudo_class_state.h"
+#include "mitto/dom/window.h"
+#include "mitto/page_messages.h"
+#include "mitto/style/computed_style.h"
+
+namespace mitto::focusgroup {
+
+namespace {
+
+// "nowrap" takes wrapping away rather than adding it, and so has no flag.
+constexpr std::u16string_view kNowrapToken = u"nowrap";
+
+struct FlagMapping {
+  std::u16string_view token;
+  FocusgroupFlags flag;
+};
+
+struct BehaviorMapping {
+  std::u16string_view token;
+  FocusgroupBehavior behavior;
+  FocusgroupFlags default_flags;
+};
+
+constexpr BehaviorMapping kBehaviorMap[] = {
+    {u"toolbar", FocusgroupBehavior::kToolbar, FocusgroupFlags::kInline},
+    {u"tablist", FocusgroupBehavior::kTablist,
+     FocusgroupFlags::kInline | FocusgroupFlags::kWrapInline},
+    {u"radiogroup", FocusgroupBehavior::kRadiogroup,
+     FocusgroupFlags::kWrapInline | FocusgroupFlags::kWrapBlock},
+    {u"listbox", FocusgroupBehavior::kListbox, FocusgroupFlags::kBlock},
+    {u"menu", FocusgroupBehavior::kMenu,
+     FocusgroupFlags::kBlock | FocusgroupFlags::kWrapBlock},
+    {u"menubar", FocusgroupBehavior::kMenubar,
+     FocusgroupFlags::kInline | FocusgroupFlags::kWrapInline},
+    {u"feed", FocusgroupBehavior::kFeed,
+     FocusgroupFlags::kBlock | FocusgroupFlags::kItemControls},
+    {u"grid", FocusgroupBehavior::kGrid, FocusgroupFlags::kItemControls},
+    {u"none", FocusgroupBehavior::kOptOut, FocusgroupFlags::kNone},
+};
+
+constexpr FlagMapping kModifierMap[] = {
+    {u"inline", FocusgroupFlags::kInline},
+    {u"block", FocusgroupFlags::kBlock},
+    {u"wrap", FocusgroupFlags::kWrapInline | FocusgroupFlags::kWrapBlock},
+    {u"rowwrap", FocusgroupFlags::kWrapInline},
+    {u"colwrap", FocusgroupFlags::kWrapBlock},
+    {u"flow", FocusgroupFlags::kRowFlow | FocusgroupFlags::kColFlow},
+    {u"rowflow", FocusgroupFlags::kRowFlow},
+    {u"colflow", FocusgroupFlags::kColFlow},
+    {u"nomemory", FocusgroupFlags::kNoMemory},
+    {u"itemcontrols", FocusgroupFlags::kItemControls},
+    {u"manual", FocusgroupFlags::kManual},
+};
+
+// Whether a modifier means anything only to a grid, of FocusgroupV2: a flow,
+// a wrap along one axis, or manual.
+bool IsGridOnlyFlag(FocusgroupFlags flag) {
+  const bool any_flow =
+      flag & (FocusgroupFlags::kRowFlow | FocusgroupFlags::kColFlow);
+  const bool wrap_inline = flag & FocusgroupFlags::kWrapInline;
+  const bool wrap_block = flag & FocusgroupFlags::kWrapBlock;
+  return any_flow || wrap_inline != wrap_block ||
+         flag & FocusgroupFlags::kManual;
+}
+
+// ValidBehaviorTokenListString() and ValidTokenListString() with
+// FocusgroupV2 off: the behaviours but grid, feed and none, and the
+// modifiers but the grid's and itemcontrols, with nowrap.
+constexpr char kValidBehaviorTokens[] =
+    "toolbar, tablist, radiogroup, listbox, menu, menubar";
+constexpr char kValidTokens[] = "inline, block, wrap, nomemory, nowrap";
+
+FocusgroupFlags FocusgroupFlagFromString(std::u16string_view token) {
+  for (const FlagMapping& mapping : kModifierMap) {
+    if (token == mapping.token) {
+      return mapping.flag;
+    }
+  }
+  return FocusgroupFlags::kNone;
+}
+
+FocusgroupBehavior FocusgroupBehaviorFromString(std::u16string_view token) {
+  for (const BehaviorMapping& mapping : kBehaviorMap) {
+    if (token == mapping.token) {
+      return mapping.behavior;
+    }
+  }
+  return FocusgroupBehavior::kNoBehavior;
+}
+
+// SpaceSplitString: the tokens in order, each once.
+std::vector<std::u16string> SplitTokens(std::u16string_view input) {
+  std::vector<std::u16string> tokens;
+  size_t start = 0;
+  while (start < input.size()) {
+    while (start < input.size() && IsHTMLSpace(input[start])) {
+      ++start;
+    }
+    size_t end = start;
+    while (end < input.size() && !IsHTMLSpace(input[end])) {
+      ++end;
+    }
+    if (end > start) {
+      std::u16string token(input.substr(start, end - start));
+      if (!std::ranges::contains(tokens, token)) {
+        tokens.push_back(std::move(token));
+      }
+    }
+    start = end;
+  }
+  return tokens;
+}
+
+// Document::AddConsoleMessage(): nothing for a document of no window.
+void AddConsoleMessage(const Element& element,
+                       ConsoleLevel level,
+                       std::string text) {
+  if (Window* const window = element.GetDocument().DefaultView()) {
+    window->AddConsoleMessage(level, std::move(text));
+  }
+}
+
+bool HasExplicitOptOut(const Element* element) {
+  return element &&
+         element->GetFocusgroupData().behavior == FocusgroupBehavior::kOptOut;
+}
+
+bool IsFocusgroupStart(const Element& element) {
+  return element.FindAttribute(u"focusgroupstart") != nullptr;
+}
+
+bool IsFocusedElementInDocument(const Element& element) {
+  return element.GetDocument().FocusedElement() == &element;
+}
+
+// FlatTreeTraversal::IsDescendantOf() and IsInclusiveDescendantOf().
+bool IsFlatTreeInclusiveDescendantOf(const Element& element,
+                                     const Element& ancestor) {
+  for (const Node* node = &element; node; node = node->FlatTreeParent()) {
+    if (node == &ancestor) {
+      return true;
+    }
+  }
+  return false;
+}
+
+bool IsFlatTreeDescendantOf(const Element& element, const Element& ancestor) {
+  return &element != &ancestor &&
+         IsFlatTreeInclusiveDescendantOf(element, ancestor);
+}
+
+// Whether the element is the root of a subtree that focusgroup="none" takes
+// out of the group around it, or one in the top layer that is no group of
+// its own.
+bool IsExcludedSubtreeRoot(const Element* element) {
+  if (!element) {
+    return false;
+  }
+  if (HasExplicitOptOut(element)) {
+    return true;
+  }
+  return IsInTopLayer(*element) &&
+         !IsActualFocusgroup(element->GetFocusgroupData());
+}
+
+// Whether the element is out of the groups around it: in the top layer, even
+// as a group of its own, or in an excluded subtree.
+bool IsExcludedFromAncestorFocusgroup(const Element* element) {
+  if (!element) {
+    return false;
+  }
+  if (IsInTopLayer(*element)) {
+    return true;
+  }
+  return FindExcludedSubtreeRoot(element) != nullptr;
+}
+
+const Element* FindDirectionalKeyHandlerRootForAxes(
+    const Element* element,
+    const Element* focusgroup_owner,
+    FocusgroupFlags axes) {
+  for (const Element* current = element; current && current != focusgroup_owner;
+       current = current->FlatTreeParentElement()) {
+    if (NativeArrowKeyAxes(*current) & axes) {
+      return current;
+    }
+  }
+  return nullptr;
+}
+
+const Element* GetDirectionalKeyHandlerRoot(const Element* element) {
+  if (!element) {
+    return nullptr;
+  }
+  const Element* const owner = FindFocusgroupOwner(element);
+  if (!owner) {
+    return nullptr;
+  }
+  const FocusgroupData owner_data = owner->GetFocusgroupData();
+  if (!IsActualFocusgroup(owner_data)) {
+    return nullptr;
+  }
+  constexpr FocusgroupFlags kAxes =
+      FocusgroupFlags::kInline | FocusgroupFlags::kBlock;
+  const FocusgroupFlags flags = owner_data.flags & kAxes;
+  return FindDirectionalKeyHandlerRootForAxes(element, owner,
+                                              flags ? flags : kAxes);
+}
+
+// FocusgroupControllerUtils::NextElement() and PreviousElement() in the flat
+// tree. Blink's FocusgroupVisualOrderTraversalContext follows the
+// reading-flow order of a flex or grid container in place of the tree's,
+// which waits for that layout (roadmap, M9).
+Element* NextElement(const Element& current, bool skip_subtree) {
+  for (Node* node = skip_subtree ? FlatTreeNextSkippingChildren(current)
+                                 : FlatTreeNext(current);
+       node; node = FlatTreeNext(*node)) {
+    if (node->IsElementNode()) {
+      return static_cast<Element*>(node);
+    }
+  }
+  return nullptr;
+}
+
+Element* PreviousElement(const Element& current, bool skip_subtree) {
+  for (Node* node = skip_subtree ? FlatTreePreviousAbsoluteSibling(current)
+                                 : FlatTreePrevious(current);
+       node; node = FlatTreePrevious(*node)) {
+    if (node->IsElementNode()) {
+      return static_cast<Element*>(node);
+    }
+  }
+  return nullptr;
+}
+
+Element* NextInDirection(const Element& current,
+                         bool forward,
+                         bool skip_subtree) {
+  return forward ? NextElement(current, skip_subtree)
+                 : PreviousElement(current, skip_subtree);
+}
+
+bool ContainsKeyboardFocusableContent(const Element& element) {
+  if (element.IsKeyboardFocusable()) {
+    return true;
+  }
+  for (Node* node = FlatTreeNext(element, &element); node;
+       node = FlatTreeNext(*node, &element)) {
+    if (node->IsElementNode() &&
+        static_cast<Element*>(node)->IsKeyboardFocusable()) {
+      return true;
+    }
+  }
+  return false;
+}
+
+bool ContainsFocusedElement(const Element& element) {
+  const Element* const focused = element.GetDocument().FocusedElement();
+  return focused && IsFlatTreeInclusiveDescendantOf(*focused, element);
+}
+
+// The next or previous item of the segment that `item` is in, which a nested
+// group or an excluded subtree that holds something focusable, or the edge of
+// the group, ends.
+const Element* NextFocusgroupItemInSegmentInDirection(const Element& item,
+                                                      const Element& owner,
+                                                      bool forward) {
+  const Element* element =
+      NextInDirection(item, forward, /*skip_subtree=*/false);
+  while (element && IsFlatTreeDescendantOf(*element, owner)) {
+    const Element* opted_out_subtree_root = nullptr;
+    const Element* nested_focusgroup_owner = nullptr;
+    if (!forward) {
+      // Going back, the element may be deep in an excluded subtree.
+      opted_out_subtree_root = FindExcludedSubtreeRoot(element);
+      if (!opted_out_subtree_root && IsInTopLayer(*element)) {
+        opted_out_subtree_root = element;
+      }
+      nested_focusgroup_owner = FindFocusgroupOwner(element);
+      if (nested_focusgroup_owner == &owner) {
+        nested_focusgroup_owner = nullptr;
+      }
+    } else if (IsExcludedSubtreeRoot(element) || IsInTopLayer(*element)) {
+      opted_out_subtree_root = element;
+    } else if (IsActualFocusgroup(element->GetFocusgroupData())) {
+      nested_focusgroup_owner = element;
+    }
+    if (nested_focusgroup_owner) {
+      if (ContainsKeyboardFocusableContent(*nested_focusgroup_owner)) {
+        return nullptr;
+      }
+      element = NextInDirection(*nested_focusgroup_owner, forward,
+                                /*skip_subtree=*/true);
+      continue;
+    }
+    if (opted_out_subtree_root) {
+      // The element that has the focus always ends the segment, so that Tab
+      // can leave it.
+      if (ContainsFocusedElement(*opted_out_subtree_root) ||
+          ContainsKeyboardFocusableContent(*opted_out_subtree_root)) {
+        return nullptr;
+      }
+      element = NextInDirection(*opted_out_subtree_root, forward,
+                                /*skip_subtree=*/true);
+      continue;
+    }
+    // An item that has the focus without the keyboard counts too, for the
+    // entry's search.
+    if (element->IsKeyboardFocusable() ||
+        IsFocusedElementInDocument(*element)) {
+      return element;
+    }
+    element = NextInDirection(*element, forward, /*skip_subtree=*/false);
+  }
+  return nullptr;
+}
+
+const Element* GetEntryElementForFocusgroupSegment(const Element& item,
+                                                   const Element& owner) {
+  const Element* const first_item_in_segment =
+      FocusgroupItemInSegment(item, ItemPosition::kFirst);
+  if (!first_item_in_segment) {
+    return nullptr;
+  }
+  return GetEntryElementForFocusgroupSegmentFromFirst(*first_item_in_segment,
+                                                      owner);
+}
+
+}  // namespace
+
+FocusgroupData ParseFocusgroup(const Element& element,
+                               std::u16string_view input) {
+  const auto warn = [&element](std::string text) {
+    AddConsoleMessage(element, ConsoleLevel::kWarning, std::move(text));
+  };
+  const auto error = [&element](std::string text) {
+    AddConsoleMessage(element, ConsoleLevel::kError, std::move(text));
+  };
+  const std::string first_token_error_message =
+      base::StrCat({"focusgroup requires a recognized behavior token (",
+                    kValidBehaviorTokens, ")."});
+
+  const std::vector<std::u16string> tokens =
+      SplitTokens(base::ToLowerASCII(input));
+  if (tokens.empty()) {
+    error(first_token_error_message);
+    return {};
+  }
+  // "none" anywhere opts out, whatever else the value has.
+  for (const std::u16string& token : tokens) {
+    if (FocusgroupBehaviorFromString(token) == FocusgroupBehavior::kOptOut) {
+      return {FocusgroupBehavior::kOptOut, FocusgroupFlags::kNone};
+    }
+  }
+
+  // The first behaviour that FocusgroupV2's being off leaves.
+  FocusgroupData data;
+  size_t behavior_index = tokens.size();
+  for (size_t i = 0; i < tokens.size(); ++i) {
+    const FocusgroupBehavior behavior = FocusgroupBehaviorFromString(tokens[i]);
+    if (behavior == FocusgroupBehavior::kFeed) {
+      continue;
+    }
+    if (behavior != FocusgroupBehavior::kNoBehavior) {
+      data.behavior = behavior;
+      behavior_index = i;
+      break;
+    }
+  }
+  if (data.behavior == FocusgroupBehavior::kNoBehavior) {
+    error(first_token_error_message);
+    return {};
+  }
+  if (data.behavior == FocusgroupBehavior::kGrid) {
+    error("Focusgroup behavior 'grid' requires Focusgroup V2.");
+    return {};
+  }
+
+  bool has_inline = false;
+  bool has_block = false;
+  bool has_wrap = false;
+  bool has_no_memory = false;
+  bool has_nowrap = false;
+  std::vector<std::string> invalid_tokens;
+  for (size_t i = 0; i < tokens.size(); ++i) {
+    if (i == behavior_index) {
+      continue;
+    }
+    const std::u16string& token = tokens[i];
+    if (token == kNowrapToken) {
+      has_nowrap = true;
+      continue;
+    }
+    // Only the first behaviour counts, and the others are unrecognized.
+    if (FocusgroupBehaviorFromString(token) !=
+        FocusgroupBehavior::kNoBehavior) {
+      invalid_tokens.push_back(base::UTF16ToUTF8(token));
+      continue;
+    }
+    FocusgroupFlags flag = FocusgroupFlagFromString(token);
+    if (flag == FocusgroupFlags::kItemControls) {
+      flag = FocusgroupFlags::kNone;
+    }
+    // A grid's modifier is ignored, with a warning of its own.
+    if (IsGridOnlyFlag(flag)) {
+      warn(base::StrCat({"focusgroup attribute value '",
+                         base::UTF16ToUTF8(token),
+                         "' ignored because grid focusgroups are disabled."}));
+      continue;
+    }
+    if (flag == FocusgroupFlags::kNone) {
+      invalid_tokens.push_back(base::UTF16ToUTF8(token));
+      continue;
+    }
+    if (flag & FocusgroupFlags::kNoMemory) {
+      has_no_memory = true;
+    } else if (flag & FocusgroupFlags::kInline) {
+      has_inline = true;
+    } else if (flag & FocusgroupFlags::kBlock) {
+      has_block = true;
+    } else {
+      has_wrap = true;
+    }
+  }
+  if (!invalid_tokens.empty()) {
+    warn(base::StrCat({"Unrecognized focusgroup attribute values encountered: ",
+                       base::JoinString(invalid_tokens, ", "),
+                       ". Valid tokens are: ", kValidTokens, "."}));
+  }
+  if (has_no_memory) {
+    data.flags |= FocusgroupFlags::kNoMemory;
+  }
+
+  const BehaviorMapping* const current_behavior = std::ranges::find_if(
+      kBehaviorMap, [&data](const BehaviorMapping& mapping) {
+        return mapping.behavior == data.behavior;
+      });
+  if (has_wrap && has_nowrap) {
+    error(
+        "Specifying both 'wrap' and 'nowrap' is an author error; both are "
+        "ignored.");
+    has_wrap = false;
+    has_nowrap = false;
+  }
+  constexpr FocusgroupFlags kAxisMask =
+      FocusgroupFlags::kInline | FocusgroupFlags::kBlock;
+  if (has_inline && has_block &&
+      !(current_behavior->default_flags & kAxisMask)) {
+    warn(
+        "Focusgroup attribute values 'inline' and 'block' used together "
+        "are redundant (this is the default behavior for linear focusgroups) "
+        "and can be omitted.");
+  }
+
+  // The axes: the author's, else the behaviour's, else both.
+  if (has_inline || has_block) {
+    if (has_inline) {
+      data.flags |= FocusgroupFlags::kInline;
+    }
+    if (has_block) {
+      data.flags |= FocusgroupFlags::kBlock;
+    }
+  } else if (current_behavior->default_flags & kAxisMask) {
+    data.flags |= current_behavior->default_flags & kAxisMask;
+  } else {
+    data.flags |= kAxisMask;
+  }
+  // Wrapping along those axes: none for nowrap, else for wrap or the
+  // behaviour's default.
+  if (!has_nowrap && (has_wrap || current_behavior->default_flags &
+                                      (FocusgroupFlags::kWrapInline |
+                                       FocusgroupFlags::kWrapBlock))) {
+    if (data.flags & FocusgroupFlags::kInline) {
+      data.flags |= FocusgroupFlags::kWrapInline;
+    }
+    if (data.flags & FocusgroupFlags::kBlock) {
+      data.flags |= FocusgroupFlags::kWrapBlock;
+    }
+  }
+  return data;
+}
+
+bool IsActualFocusgroup(const FocusgroupData& data) {
+  return data.behavior != FocusgroupBehavior::kNoBehavior &&
+         data.behavior != FocusgroupBehavior::kOptOut;
+}
+
+bool IsValidFocusgroupToken(std::u16string_view token) {
+  for (const BehaviorMapping& mapping : kBehaviorMap) {
+    if (token == mapping.token) {
+      return mapping.behavior != FocusgroupBehavior::kGrid &&
+             mapping.behavior != FocusgroupBehavior::kFeed;
+    }
+  }
+  for (const FlagMapping& mapping : kModifierMap) {
+    if (token == mapping.token) {
+      return !IsGridOnlyFlag(mapping.flag) &&
+             mapping.flag != FocusgroupFlags::kItemControls;
+    }
+  }
+  return token == kNowrapToken;
+}
+
+Element* FindFocusgroupOwner(const Element* element) {
+  for (Element* ancestor = element->FlatTreeParentElement(); ancestor;
+       ancestor = ancestor->FlatTreeParentElement()) {
+    if (HasExplicitOptOut(ancestor)) {
+      return nullptr;
+    }
+    if (IsActualFocusgroup(ancestor->GetFocusgroupData())) {
+      return ancestor;
+    }
+  }
+  return nullptr;
+}
+
+Element* GetFocusgroupOwnerOfItem(const Element* element) {
+  if (!element || !element->IsFocusable() ||
+      IsExcludedFromAncestorFocusgroup(element)) {
+    return nullptr;
+  }
+  return FindFocusgroupOwner(element);
+}
+
+FocusgroupFlags NativeArrowKeyAxes(const Element& element) {
+  constexpr FocusgroupFlags kBothAxes =
+      FocusgroupFlags::kInline | FocusgroupFlags::kBlock;
+  if (element.IsHTMLElement()) {
+    if (element.HasHTMLTagName(u"textarea") ||
+        element.HasHTMLTagName(u"select") ||
+        element.HasHTMLTagName(u"iframe") || element.HasHTMLTagName(u"frame") ||
+        element.HasHTMLTagName(u"object") || element.HasHTMLTagName(u"embed")) {
+      return kBothAxes;
+    }
+    if (element.HasHTMLTagName(u"input")) {
+      const InputType& type =
+          static_cast<const HTMLInputElement&>(element).GetInputType();
+      if (type.IsTextFieldInputType() || type.IsSteppable() ||
+          type.type() == InputType::Type::kRadio) {
+        return kBothAxes;
+      }
+    }
+    // A media element shows its controls by its controls attribute, as no
+    // document of a Page is a media document.
+    if ((element.HasHTMLTagName(u"audio") ||
+         element.HasHTMLTagName(u"video")) &&
+        element.FindAttribute(u"controls")) {
+      return kBothAxes;
+    }
+    if (static_cast<const HTMLElement&>(element)
+            .IsContentEditableForBinding()) {
+      return kBothAxes;
+    }
+  }
+  // A focusable scroller, along each axis it scrolls.
+  FocusgroupFlags axes = FocusgroupFlags::kNone;
+  if (element.IsFocusable()) {
+    if (const ComputedStyle* const style = element.GetComputedStyle()) {
+      if (style->ScrollsOverflowX()) {
+        axes |= FocusgroupFlags::kInline;
+      }
+      if (style->ScrollsOverflowY()) {
+        axes |= FocusgroupFlags::kBlock;
+      }
+    }
+  }
+  return axes;
+}
+
+const Element* GetDirectionalKeyHandlerRootForFocusedElement(
+    const Document& document) {
+  return GetDirectionalKeyHandlerRoot(document.FocusedElement());
+}
+
+const Element* FocusgroupItemInSegment(const Element& item,
+                                       ItemPosition position) {
+  const Element* const owner = FindFocusgroupOwner(&item);
+  if (!owner || !item.IsKeyboardFocusable()) {
+    return nullptr;
+  }
+  // The edge of the segment, back for the first and on for the last.
+  const bool forward = position == ItemPosition::kLast;
+  const Element* result = &item;
+  for (const Element* next =
+           NextFocusgroupItemInSegmentInDirection(item, *owner, forward);
+       next;
+       next = NextFocusgroupItemInSegmentInDirection(*next, *owner, forward)) {
+    result = next;
+  }
+  return result;
+}
+
+const Element* GetEntryElementForFocusgroupSegmentFromFirst(
+    const Element& first_item_in_segment,
+    const Element& owner) {
+  const Element* const memory_item = owner.GetFocusgroupLastFocused();
+  const Element* entry_priority_item = nullptr;
+  const Element* first_item = nullptr;
+  bool memory_item_in_segment = false;
+  for (const Element* item_in_segment = &first_item_in_segment; item_in_segment;
+       item_in_segment = NextFocusgroupItemInSegmentInDirection(
+           *item_in_segment, owner, /*forward=*/true)) {
+    // Only one item of a segment is in the sequential order, and one that
+    // has the focus is it, even one that uses the arrow keys itself.
+    if (IsFocusedElementInDocument(*item_in_segment)) {
+      return item_in_segment;
+    }
+    // The item that the group remembers wins, once no other has the focus.
+    if (memory_item && item_in_segment == memory_item) {
+      memory_item_in_segment = true;
+      continue;
+    }
+    if (!entry_priority_item && IsFocusgroupStart(*item_in_segment)) {
+      entry_priority_item = item_in_segment;
+    }
+    if (!first_item) {
+      first_item = item_in_segment;
+    }
+  }
+  if (memory_item_in_segment) {
+    return memory_item;
+  }
+  return entry_priority_item ? entry_priority_item : first_item;
+}
+
+bool IsEntryElementForFocusgroupSegment(const Element& item,
+                                        const Element& owner) {
+  if (GetFocusgroupOwnerOfItem(&item) != &owner) {
+    return false;
+  }
+  return &item == GetEntryElementForFocusgroupSegment(item, owner);
+}
+
+bool IsNonEntryFocusgroupScopeOwner(const Element& element) {
+  const Element* const owner = GetFocusgroupOwnerOfItem(&element);
+  return owner && !IsEntryElementForFocusgroupSegment(element, *owner);
+}
+
+const Element* FindExcludedSubtreeRoot(const Element* element) {
+  for (const Element* current = element; current;
+       current = current->FlatTreeParentElement()) {
+    if (IsExcludedSubtreeRoot(current)) {
+      return current;
+    }
+    // Up to the nearest group's owner.
+    if (IsActualFocusgroup(current->GetFocusgroupData())) {
+      return nullptr;
+    }
+  }
+  return nullptr;
+}
+
+void UpdateLastFocused(Element& focused_element) {
+  Element* const owner = GetFocusgroupOwnerOfItem(&focused_element);
+  if (owner &&
+      !(owner->GetFocusgroupData().flags & FocusgroupFlags::kNoMemory)) {
+    owner->SetFocusgroupLastFocused(focused_element);
+  }
+}
+
+}  // namespace mitto::focusgroup

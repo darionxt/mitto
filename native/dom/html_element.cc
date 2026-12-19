@@ -1045,7 +1045,7 @@ void HTMLElement::ShowPopoverInternal(
 
   popover_data_->set_visibility_state(PopoverVisibilityState::kShowing);
   PseudoStateChanged(CssPseudoType::kPopoverOpen);
-  popover_data_->set_invoker(invoker);
+  SetPopoverInvoker(invoker);
 
   // Queue the "opening" toggle event, keeping the old state of one that is
   // queued already.
@@ -1151,7 +1151,7 @@ void HTMLElement::HidePopoverInternal(
       StackErase(auto_stack, this);
     }
   }
-  popover_data_->set_invoker(nullptr);
+  SetPopoverInvoker(nullptr);
   popover_data_->set_visibility_state(PopoverVisibilityState::kHidden);
   PseudoStateChanged(CssPseudoType::kPopoverOpen);
 }
@@ -1231,12 +1231,21 @@ const HTMLElement* HTMLElement::TopLayerElementPopoverAncestor(
                                     /*is_popover=*/false);
 }
 
+void HTMLElement::SetPopoverInvoker(Element* invoker) {
+  popover_data_->set_invoker(invoker);
+  HeapVector<HTMLElement>& invoked = GetDocument().InvokedPopovers();
+  invoked.EraseIf([this](HTMLElement* item) { return item == this; });
+  if (invoker) {
+    invoked.push_back(this);
+  }
+}
+
 void HTMLElement::InvokePopover(Element& invoker) {
   CHECK(IsPopover());
   if (!PopoverOpen()) {
     ShowPopoverInternal(&invoker, /*exception_state=*/nullptr);
   } else {
-    popover_data_->set_invoker(&invoker);
+    SetPopoverInvoker(&invoker);
   }
 }
 
@@ -1400,7 +1409,7 @@ bool HTMLElement::HandleCommandInternal(HTMLElement& invoker,
   }
   if (command == CommandEventType::kShowPopover && PopoverOpen()) {
     // A show-popover command invoker "upgrades" to a command invoker.
-    popover_data_->set_invoker(&invoker);
+    SetPopoverInvoker(&invoker);
     return true;
   }
   // The fullscreen commands that follow in Blink are behind

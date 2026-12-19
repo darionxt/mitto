@@ -1,22 +1,33 @@
 // Copyright 2016 The Chromium Authors
+// Copyright 2024 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
 // Which elements can have the focus, as Blink decides it for a document with
 // boxes: by their kind, their tabindex, their style and inertness, and which
-// of them sequential navigation reaches. A document that no window shows
-// takes the focus nowhere and has no editing host, so focus() itself, the
-// events, the pseudo-classes and contenteditable are the Page tests'.
+// of them sequential navigation reaches, in which order. A document that no
+// window shows takes the focus nowhere and has no editing host, so focus()
+// itself, the events, the pseudo-classes and contenteditable are the Page
+// tests', and so are popovers, which open only in a window. The orders of
+// shadow trees and focusgroups are those of web-platform-tests that Chrome
+// passes, which press Tab and wait for input (roadmap, M9).
 //
 // Upstream: third_party/blink/renderer/core/dom/element_test.cc
+// Upstream: third_party/blink/renderer/core/page/focus_controller_test.cc
+// Upstream: third_party/blink/renderer/core/dom/focusgroup_flags_test.cc
 
 #include <string>
 #include <string_view>
 #include <vector>
 
+#include "base/strings/string_split.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/focus_controller.h"
+#include "mitto/dom/focus_params.h"
+#include "mitto/dom/focusgroup.h"
+#include "mitto/dom/shadow_root.h"
 #include "mitto/test/dom/styled_document.h"
 #include "mitto/test/unit_test.h"
 
@@ -43,6 +54,45 @@ std::vector<std::string> Focusable(
     const std::vector<std::u16string_view>& ids) {
   return Holding(document, ids,
                  [](const Element& element) { return element.IsFocusable(); });
+}
+
+// The element at `path`, as web-platform-tests' focus-utils.js names one: the
+// ids of the hosts on the way into nested shadow trees, then its own, with
+// "/" between them.
+Element& ByPath(const StyledDocument& document, std::u16string_view path) {
+  const std::vector<std::u16string_view> ids = base::SplitStringPiece(
+      path, u"/", base::KEEP_WHITESPACE, base::SPLIT_WANT_ALL);
+  Element* element = &document.ById(ids.front());
+  for (size_t i = 1; i < ids.size(); ++i) {
+    const ShadowRoot* const shadow_root = element->GetShadowRoot();
+    CHECK(shadow_root);
+    element = shadow_root->GetElementById(std::u16string(ids[i]));
+    CHECK(element);
+  }
+  return *element;
+}
+
+Element* Next(Element& element) {
+  return FocusController::FindFocusableElementForTesting(FocusType::kForward,
+                                                         element);
+}
+
+Element* Previous(Element& element) {
+  return FocusController::FindFocusableElementForTesting(FocusType::kBackward,
+                                                         element);
+}
+
+// That sequential navigation goes through `paths` in order, and back the
+// other way, as assert_focus_navigation_bidirectional() checks.
+void ExpectOrder(const StyledDocument& document,
+                 const std::vector<std::u16string_view>& paths) {
+  for (size_t i = 0; i + 1 < paths.size(); ++i) {
+    Element& from = ByPath(document, paths[i]);
+    Element& to = ByPath(document, paths[i + 1]);
+    EXPECT_EQ(Next(from), &to) << "after " << base::UTF16ToUTF8(paths[i]);
+    EXPECT_EQ(Previous(to), &from)
+        << "before " << base::UTF16ToUTF8(paths[i + 1]);
+  }
 }
 
 TEST(FocusTest, ByKind) {
@@ -141,6 +191,247 @@ TEST(FocusTest, NothingHasTheFocusWithoutAWindow) {
   EXPECT_FALSE(document->FocusedElement());
   EXPECT_FALSE(document->HasFocus());
   EXPECT_EQ(document->ActiveElement(), document->Body());
+}
+
+TEST(FocusTest, FindFocusableAfterElement) {
+  const StyledDocument document(
+      u"<!DOCTYPE html><body><input id=first><div id=second></div>"
+      u"<input id=third><div id=fourth tabindex=0></div>");
+  Element& first = document.ById(u"first");
+  Element& second = document.ById(u"second");
+  Element& third = document.ById(u"third");
+  Element& fourth = document.ById(u"fourth");
+  EXPECT_EQ(Next(first), &third);
+  EXPECT_EQ(Next(second), &third);
+  EXPECT_EQ(Next(third), &fourth);
+  EXPECT_EQ(Next(fourth), nullptr);
+  EXPECT_EQ(Previous(first), nullptr);
+  EXPECT_EQ(Previous(second), &first);
+  EXPECT_EQ(Previous(third), &first);
+  EXPECT_EQ(Previous(fourth), &third);
+}
+
+TEST(FocusTest, OrderByTabIndex) {
+  const StyledDocument document(
+      u"<!DOCTYPE html><body>"
+      u"<div id=a tabindex=2>a</div><div id=b tabindex=0>b</div>"
+      u"<div id=c tabindex=1>c</div><div id=d tabindex=2>d</div>"
+      u"<div id=e tabindex=0>e</div><div id=f tabindex=-1>f</div>");
+  // Positive tabindexes first, the lowest first and equal ones in tree
+  // order, then the rest in tree order.
+  ExpectOrder(document, {u"c", u"a", u"d", u"b", u"e"});
+  EXPECT_EQ(Previous(document.ById(u"c")), nullptr);
+  EXPECT_EQ(Next(document.ById(u"e")), nullptr);
+  // From an element that sequential navigation never reaches, it goes on in
+  // tree order.
+  EXPECT_EQ(Next(document.ById(u"f")), nullptr);
+  EXPECT_EQ(Previous(document.ById(u"f")), &document.ById(u"e"));
+}
+
+TEST(FocusTest, FindScopeOwnerSlot) {
+  const StyledDocument document(
+      u"<!DOCTYPE html><body><div id=host>"
+      u"<template shadowrootmode=open><slot id=slot></slot></template>"
+      u"<div id=inner1></div><div id=inner2></div></div>");
+  Element& host = document.ById(u"host");
+  Element& slot = document.ById(u"host", u"slot");
+  EXPECT_EQ(FocusController::FindScopeOwnerSlotOrReadingFlowContainer(host),
+            nullptr);
+  EXPECT_EQ(FocusController::FindScopeOwnerSlotOrReadingFlowContainer(slot),
+            nullptr);
+  EXPECT_EQ(FocusController::FindScopeOwnerSlotOrReadingFlowContainer(
+                document.ById(u"inner1")),
+            &slot);
+  EXPECT_EQ(FocusController::FindScopeOwnerSlotOrReadingFlowContainer(
+                document.ById(u"inner2")),
+            &slot);
+}
+
+// shadow-dom/focus-navigation/focus-navigation-slots.html.
+TEST(FocusTest, OrderThroughSlots) {
+  const StyledDocument document(
+      u"<!DOCTYPE html><body><input id=i0 tabindex=0>"
+      u"<div id=x-foo>"
+      u"<input id=i2 slot=s1 tabindex=2><input id=i1 slot=s1 tabindex=1>"
+      u"<input id=i3 slot=s2 tabindex=3><input id=i4 slot=s4 tabindex=4>"
+      u"<input id=i5 slot=s4 tabindex=5>"
+      u"<template shadowrootmode=open>"
+      u"<div id=x-bar tabindex=5><slot id=s4 name=s4 slot=s3></slot>"
+      u"<template shadowrootmode=open>"
+      u"<slot id=s3 name=s3 tabindex=2></slot><input id=k1 tabindex=1>"
+      u"</template></div>"
+      u"<input id=j1 tabindex=1><slot id=s2 name=s2 tabindex=3></slot>"
+      u"<slot id=s1 name=s1 tabindex=2></slot><input id=j2 tabindex=4>"
+      u"</template></div>");
+  ExpectOrder(document, {u"i0", u"x-foo/j1", u"i1", u"i2", u"i3", u"x-foo/j2",
+                         u"x-foo/x-bar", u"x-foo/x-bar/k1", u"i4", u"i5"});
+}
+
+// shadow-dom/focus-navigation/focus-with-negative-index.html.
+TEST(FocusTest, OrderPastNegativeTabIndexes) {
+  const StyledDocument document(
+      u"<!DOCTYPE html><body><input id=i0 tabindex=0>"
+      u"<div id=x-foo>"
+      u"<input id=i2 slot=s1 tabindex=2><input id=i1 slot=s1 tabindex=1>"
+      u"<template shadowrootmode=open>"
+      u"<div id=x-bar tabindex=4>"
+      u"<input id=j1 slot=s2 tabindex=1><slot id=s1 name=s1 slot=s2></slot>"
+      u"<input id=j0 slot=s2 tabindex=0><input id=j3 slot=s2 tabindex=2>"
+      u"<div id=j4 slot=s2 tabindex=3><input id=j2 tabindex=1></div>"
+      u"<template shadowrootmode=open>"
+      u"<input id=k0 tabindex=0><slot id=s2 name=s2 tabindex=-1></slot>"
+      u"<input id=k1 tabindex=1>"
+      u"</template></div>"
+      u"<div id=to-be-ignored-host tabindex=-1>"
+      u"<template shadowrootmode=open>"
+      u"<input id=ignored1 tabindex=1><input id=ignored2 tabindex=2>"
+      u"</template></div>"
+      u"<input id=j6 tabindex=4><input id=j5 tabindex=3>"
+      u"</template></div>");
+  // A slot of a negative tabindex keeps what it takes out of the order.
+  ExpectOrder(document, {u"i0", u"x-foo/j5", u"x-foo/x-bar", u"x-foo/x-bar/k1",
+                         u"x-foo/x-bar/k0", u"x-foo/j6"});
+  // From inside a host of a negative tabindex, it goes on in tree order.
+  Element& ignored1 = ByPath(document, u"x-foo/to-be-ignored-host/ignored1");
+  Element& ignored2 = ByPath(document, u"x-foo/to-be-ignored-host/ignored2");
+  EXPECT_EQ(Next(ignored1), &ignored2);
+  EXPECT_EQ(Next(ignored2), &ByPath(document, u"x-foo/j6"));
+  EXPECT_EQ(Previous(ignored2), &ignored1);
+  EXPECT_EQ(Previous(ignored1), &ByPath(document, u"x-foo/x-bar/k0"));
+}
+
+// A group of radio buttons is one stop: its checked button.
+TEST(FocusTest, OrderOfRadioButtons) {
+  const StyledDocument document(
+      u"<!DOCTYPE html><body><button id=before></button>"
+      u"<input id=a type=radio name=r><input id=b type=radio name=r checked>"
+      u"<input id=c type=radio name=r><button id=after></button>");
+  ExpectOrder(document, {u"before", u"b", u"after"});
+  const std::vector<std::u16string_view> ids = {u"a", u"b", u"c"};
+  EXPECT_EQ(Holding(document, ids,
+                    [](const Element& element) {
+                      return element.IsKeyboardFocusable();
+                    }),
+            (std::vector<std::string>{"b"}));
+  // Each can still have the focus, as a click gives it.
+  EXPECT_EQ(Focusable(document, ids),
+            (std::vector<std::string>{"a", "b", "c"}));
+}
+
+TEST(FocusTest, FocusgroupBehaviorsAndTheirAxes) {
+  using focusgroup::FocusgroupBehavior;
+  const StyledDocument document(u"<!DOCTYPE html><body><div id=div></div>");
+  const Element& div = document.ById(u"div");
+  const auto parse = [&div](std::u16string_view value) {
+    return focusgroup::ParseFocusgroup(div, value);
+  };
+  EXPECT_EQ(parse(u"toolbar"), (FocusgroupData{FocusgroupBehavior::kToolbar,
+                                               FocusgroupFlags::kInline}));
+  EXPECT_EQ(
+      parse(u"toolbar block"),
+      (FocusgroupData{FocusgroupBehavior::kToolbar, FocusgroupFlags::kBlock}));
+  EXPECT_EQ(parse(u"tablist"),
+            (FocusgroupData{
+                FocusgroupBehavior::kTablist,
+                FocusgroupFlags::kInline | FocusgroupFlags::kWrapInline}));
+  EXPECT_EQ(
+      parse(u"tablist block"),
+      (FocusgroupData{FocusgroupBehavior::kTablist,
+                      FocusgroupFlags::kBlock | FocusgroupFlags::kWrapBlock}));
+  EXPECT_EQ(
+      parse(u"tablist nowrap"),
+      (FocusgroupData{FocusgroupBehavior::kTablist, FocusgroupFlags::kInline}));
+  EXPECT_EQ(parse(u"menu"), (FocusgroupData{FocusgroupBehavior::kMenu,
+                                            FocusgroupFlags::kBlock |
+                                                FocusgroupFlags::kWrapBlock}));
+  EXPECT_EQ(parse(u"menu inline"),
+            (FocusgroupData{
+                FocusgroupBehavior::kMenu,
+                FocusgroupFlags::kInline | FocusgroupFlags::kWrapInline}));
+  EXPECT_EQ(parse(u"menubar"),
+            (FocusgroupData{
+                FocusgroupBehavior::kMenubar,
+                FocusgroupFlags::kInline | FocusgroupFlags::kWrapInline}));
+  EXPECT_EQ(parse(u"radiogroup"),
+            (FocusgroupData{FocusgroupBehavior::kRadiogroup,
+                            FocusgroupFlags::kInline | FocusgroupFlags::kBlock |
+                                FocusgroupFlags::kWrapInline |
+                                FocusgroupFlags::kWrapBlock}));
+  EXPECT_EQ(parse(u"listbox"), (FocusgroupData{FocusgroupBehavior::kListbox,
+                                               FocusgroupFlags::kBlock}));
+  // The behaviour may come anywhere, after a modifier or a token that is not
+  // one, and "none" anywhere opts out.
+  EXPECT_EQ(parse(u"wrap toolbar"),
+            (FocusgroupData{
+                FocusgroupBehavior::kToolbar,
+                FocusgroupFlags::kInline | FocusgroupFlags::kWrapInline}));
+  EXPECT_EQ(
+      parse(u"invalid toolbar"),
+      (FocusgroupData{FocusgroupBehavior::kToolbar, FocusgroupFlags::kInline}));
+  EXPECT_EQ(
+      parse(u"toolbar nomemory"),
+      (FocusgroupData{FocusgroupBehavior::kToolbar,
+                      FocusgroupFlags::kInline | FocusgroupFlags::kNoMemory}));
+  EXPECT_EQ(parse(u"toolbar none"), (FocusgroupData{FocusgroupBehavior::kOptOut,
+                                                    FocusgroupFlags::kNone}));
+  // No behaviour, or one of FocusgroupV2, which Chrome has off: no group.
+  for (const std::u16string_view value :
+       {u"", u"wrap block", u"nomemory", u"grid", u"feed"}) {
+    EXPECT_EQ(parse(value), FocusgroupData()) << base::UTF16ToUTF8(value);
+  }
+  EXPECT_TRUE(focusgroup::IsValidFocusgroupToken(u"toolbar"));
+  EXPECT_TRUE(focusgroup::IsValidFocusgroupToken(u"nomemory"));
+  EXPECT_FALSE(focusgroup::IsValidFocusgroupToken(u"grid"));
+  EXPECT_FALSE(focusgroup::IsValidFocusgroupToken(u"rowwrap"));
+  EXPECT_FALSE(focusgroup::IsValidFocusgroupToken(u"feed"));
+}
+
+// html/interaction/focus/focusgroup/tentative/sequential-navigation/
+// basic-tab-behavior.html: a group is one stop, its first item.
+TEST(FocusTest, FocusgroupIsOneStop) {
+  const StyledDocument document(
+      u"<!DOCTYPE html><body><div id=before tabindex=0>b</div>"
+      u"<div focusgroup='toolbar nomemory'>"
+      u"<span id=item1 tabindex=0>1</span><span id=item2 tabindex=0>2</span>"
+      u"<span id=item3 tabindex=0>3</span></div>"
+      u"<div id=after tabindex=0>a</div>");
+  ExpectOrder(document, {u"before", u"item1", u"after"});
+  EXPECT_EQ(Next(document.ById(u"item2")), &document.ById(u"after"));
+}
+
+// focusgroup-segments.html: what focusgroup="none" takes out keeps its own
+// stops, and splits the group into segments, each a stop.
+TEST(FocusTest, FocusgroupSegments) {
+  const StyledDocument document(
+      u"<!DOCTYPE html><body><div id=before tabindex=0>b</div>"
+      u"<div focusgroup='toolbar inline block wrap'>"
+      u"<button tabindex=0 id=bold focusgroupstart>B</button>"
+      u"<button tabindex=0 id=italic>I</button>"
+      u"<span focusgroup=none><button tabindex=0 id=help>H</button>"
+      u"<button tabindex=0 id=shortcuts>S</button></span>"
+      u"<button tabindex=0 id=underline focusgroupstart>U</button></div>"
+      u"<div id=after tabindex=0>a</div>");
+  ExpectOrder(document, {u"before", u"bold", u"help", u"shortcuts",
+                         u"underline", u"after"});
+}
+
+// memory-behavior.html: a group goes back to the item that had the focus,
+// but for nomemory, and else to its focusgroupstart.
+TEST(FocusTest, FocusgroupMemory) {
+  const StyledDocument document(
+      u"<!DOCTYPE html><body><div id=before tabindex=0>b</div>"
+      u"<div focusgroup=toolbar><button tabindex=0 id=m1>1</button>"
+      u"<button tabindex=0 id=m2 focusgroupstart>2</button>"
+      u"<button tabindex=0 id=m3>3</button></div>"
+      u"<div id=between tabindex=0>b</div>"
+      u"<div focusgroup='toolbar nomemory'><button tabindex=0 id=n1>1</button>"
+      u"<button tabindex=0 id=n2 focusgroupstart>2</button>"
+      u"<button tabindex=0 id=n3>3</button></div>"
+      u"<div id=after tabindex=0>a</div>");
+  ExpectOrder(document, {u"before", u"m2", u"between", u"n2", u"after"});
+  focusgroup::UpdateLastFocused(document.ById(u"m3"));
+  focusgroup::UpdateLastFocused(document.ById(u"n3"));
+  ExpectOrder(document, {u"before", u"m3", u"between", u"n2", u"after"});
 }
 
 }  // namespace
