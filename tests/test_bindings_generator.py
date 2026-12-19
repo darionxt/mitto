@@ -2583,6 +2583,23 @@ def test_a_put_forwards_setter_sets_the_forwarded_attribute_through_v8() -> None
     assert 'v8::String::NewFromUtf8Literal(isolate, "value"), info[0]' in setter
 
 
+def test_an_observable_array_is_the_class_s_own_and_its_setter_takes_a_sequence() -> None:
+    # DocumentOrShadowRoot's adoptedStyleSheets.
+    array = IdlType(TypeKind.OBSERVABLE_ARRAY, "ObservableArray", members=(IdlType(TypeKind.INTERFACE, "Thing"),))
+    attribute = Attribute("things", array, False, False, ExtendedAttributes(), ALWAYS)
+    thing = _interface(attributes=(attribute,))
+
+    source = _bindings_of(thing, ImplementedInterface("Thing", "mitto/dom/thing.h"))
+
+    getter = source[source.index("void ThingsAttributeGetCallback") :]
+    assert "info.GetReturnValue().Set(impl->Things()->ToV8(isolate));" in getter[: getter.index("\n}")]
+    setter = source[source.index("void ThingsAttributeSetCallback") :]
+    setter = setter[: setter.index("\n}")]
+    assert "std::vector<mitto::Thing*> value;" in setter
+    assert "IterateSequence(isolate, info[0], exception_state, " in setter
+    assert "impl->SetThings(value, exception_state);" in setter
+
+
 def test_an_attribute_setter_of_an_enumeration_ignores_another_string_with_blinks_warning() -> None:
     # History's scrollRestoration: Web IDL's attribute setter returns for a string that is none of the enumeration's,
     # and bind_gen's ReportInvalidEnumSetToAttribute() warns in the console.

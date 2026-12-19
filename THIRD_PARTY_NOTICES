@@ -16488,6 +16488,7 @@ Files:
   native/bindings/exception_state.h
   native/bindings/idl_conversions.cc
   native/bindings/idl_conversions.h
+  native/bindings/observable_array.cc
   native/bindings/per_context_data.cc
   native/bindings/per_context_data.h
   native/bindings/script_function.cc
@@ -16774,6 +16775,7 @@ Copyright (C) 2013 Google Inc. All rights reserved.
 Copyright (C) 2011, 2012 Google Inc. All rights reserved.
 Copyright (C) 2017 Google Inc. All rights reserved.
 Copyright (C) 2012 Ericsson AB. All rights reserved.
+Copyright (C) 2006, 2007, 2008, 2009 Google Inc. All rights reserved.
 Copyright (C) 2012 Google Inc. All rights reserved.
 Copyright (C) 2010 Google Inc. All rights reserved.
 Copyright (C) 2013 Igalia, S.L. All rights reserved.
@@ -17705,6 +17707,8 @@ Files:
   native/css/css_selector.h
   native/css/style_rule_changes.cc
   native/css/style_rule_changes.h
+  native/dom/adopted_style_sheet_list.cc
+  native/dom/adopted_style_sheet_list.h
   native/dom/document_kinds.cc
   native/dom/document_kinds.h
   native/dom/document_parser.cc
@@ -17780,11 +17784,12 @@ Copyright (C) 2017 Apple Inc. All rights reserved.
 Copyright (C) 2008, 2012 Apple Inc. All rights reserved.
 Copyright (C) 2009 Google Inc. All rights reserved.
 Copyright (C) 2008 Apple Inc. All rights reserved.
+Copyright (C) 2011 Google Inc. All Rights Reserved.
+Copyright (C) 2012 Apple Inc. All rights reserved.
+Copyright (C) 2012 Apple Inc. All Rights Reserved.
 Copyright (C) 2008 Apple Inc. All Rights Reserved.
 Copyright (C) 2010 Google, Inc. All Rights Reserved.
 Copyright (C) 2010 Google Inc. All Rights Reserved.
-Copyright (C) 2011 Google Inc. All Rights Reserved.
-Copyright (C) 2012 Apple Inc. All rights reserved.
 Copyright (C) 2008, 2009, 2010, 2011 Apple Inc. All Rights Reserved.
 Copyright (C) 2009 Torch Mobile, Inc.
 Copyright 2010, The Android Open Source Project
@@ -18867,6 +18872,8 @@ Files:
   native/dom/select_type.h
   native/dom/selector_checker.cc
   native/dom/selector_checker.h
+  native/dom/shadow_root.cc
+  native/dom/shadow_root.h
   native/dom/slot_assignment.cc
   native/dom/slot_assignment.h
   native/dom/step_range.cc
@@ -22555,6 +22562,8 @@ Files of mitto:
   native/dom/select_type.h
   native/dom/selector_checker.cc
   native/dom/selector_checker.h
+  native/dom/shadow_root.cc
+  native/dom/shadow_root.h
   native/dom/slot_assignment.cc
   native/dom/slot_assignment.h
   native/dom/step_range.cc

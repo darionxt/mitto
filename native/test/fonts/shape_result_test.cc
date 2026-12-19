@@ -23,6 +23,7 @@
 #include "base/numerics/safe_conversions.h"
 #include "mitto/fonts/font.h"
 #include "mitto/fonts/harfbuzz_shaper.h"
+#include "mitto/fonts/run_segmenter.h"
 #include "mitto/test/fonts/font_test_helpers.h"
 #include "mitto/test/unit_test.h"
 #include "mitto/text/tab_size.h"
@@ -359,6 +360,24 @@ TEST(ShapeResultTest, StartSafeToBreak) {
   // Between two letters that are joined, and after the space.
   EXPECT_FALSE(arabic.SubRange(1, 6).IsStartSafeToBreak());
   EXPECT_TRUE(arabic.SubRange(4, 6).IsStartSafeToBreak());
+}
+
+// The runs of a text's scripts can be found once for all of its shapers.
+TEST(HarfBuzzShaperTest, GivenSegments) {
+  const Font font(TestFontCache(), TestFontDescription());
+  constexpr std::u16string_view kText = u"AV \u05D0\u05D1 \u3042";
+  const std::vector<RunSegmenter::Range> segments =
+      RunSegmenter::Segment(kText);
+  EXPECT_EQ(segments.size(), 3u);
+  const HarfBuzzShaper own(TestFontCache(), kText);
+  const HarfBuzzShaper given(TestFontCache(), kText, segments);
+  const uint32_t length = static_cast<uint32_t>(kText.size());
+  for (uint32_t start = 0; start < length; ++start) {
+    EXPECT_TRUE(AreSameGlyphs(
+        GlyphsOf(own.Shape(font, TextDirection::kLtr, start, length)),
+        GlyphsOf(given.Shape(font, TextDirection::kLtr, start, length))));
+  }
+  EXPECT_TRUE(RunSegmenter::Segment({}).empty());
 }
 
 }  // namespace

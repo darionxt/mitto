@@ -12,7 +12,10 @@
 
 #include "base/check.h"
 #include "base/check_op.h"
+#include "base/functional/function_ref.h"
 #include "base/memory/raw_ptr.h"
+#include "base/memory/ref_counted.h"
+#include "base/memory/scoped_refptr.h"
 #include "base/no_destructor.h"
 #include "base/notreached.h"
 #include "base/numerics/safe_conversions.h"
@@ -31,6 +34,8 @@
 #include "mitto/style/computed_style_constants.h"
 #include "mitto/style/length.h"
 #include "mitto/style/style_alignment_data.h"
+#include "mitto/style/style_font.h"
+#include "mitto/test/fonts/font_test_helpers.h"
 #include "mitto/test/layout/geometry_for_test.h"
 #include "third_party/icu/source/common/unicode/udata.h"
 #include "third_party/icu/source/common/unicode/utypes.h"
@@ -194,10 +199,48 @@ bool SetLength(ComputedStyleBuilder& builder,
   return false;
 }
 
+// Of the Machine's standard family, 16 pixels high.
+scoped_refptr<const StyleFont> TestStyleFont() {
+  StyleFontDescription description;
+  description.generic_family = StyleFontDescription::GenericFamily::kStandard;
+  description.specified_size = 16;
+  description.computed_size = 16;
+  description.adjusted_size = 16;
+  return base::MakeRefCounted<StyleFont>(std::move(description),
+                                         fonts::TestFontCache());
+}
+
+// Gives the style another font, as the old one may be that of other styles too.
+void ChangeFont(ComputedStyleBuilder& builder,
+                base::FunctionRef<void(StyleFontDescription&)> change) {
+  StyleFontDescription description = builder.BuildStyle()->GetFontDescription();
+  change(description);
+  builder.SetFont(base::MakeRefCounted<StyleFont>(std::move(description),
+                                                  fonts::TestFontCache()));
+}
+
+void SetWhiteSpace(ComputedStyleBuilder& builder, std::string_view value) {
+  builder.SetWhiteSpaceCollapse(ToKeyword<WhiteSpaceCollapse>(
+      value, {{"break-spaces", WhiteSpaceCollapse::kBreakSpaces},
+              {"normal", WhiteSpaceCollapse::kCollapse},
+              {"nowrap", WhiteSpaceCollapse::kCollapse},
+              {"pre", WhiteSpaceCollapse::kPreserve},
+              {"pre-line", WhiteSpaceCollapse::kPreserveBreaks},
+              {"pre-wrap", WhiteSpaceCollapse::kPreserve}}));
+  builder.SetTextWrapMode(value == "nowrap" || value == "pre"
+                              ? TextWrapMode::kNowrap
+                              : TextWrapMode::kWrap);
+}
+
 void SetKeyword(ComputedStyleBuilder& builder,
                 std::string_view property,
                 std::string_view value) {
-  if (property == "align-content") {
+  if (property == "-webkit-text-security") {
+    builder.SetTextSecurity(
+        ToKeyword<ETextSecurity>(value, {{"circle", ETextSecurity::kCircle},
+                                         {"disc", ETextSecurity::kDisc},
+                                         {"square", ETextSecurity::kSquare}}));
+  } else if (property == "align-content") {
     builder.SetAlignContent(StyleContentAlignmentData(
         ToKeyword<ContentPosition>(value, {{"center", ContentPosition::kCenter},
                                            {"end", ContentPosition::kEnd},
@@ -234,17 +277,31 @@ void SetKeyword(ComputedStyleBuilder& builder,
                                     {"flex", EDisplay::kFlex},
                                     {"flow-root", EDisplay::kFlowRoot},
                                     {"inline", EDisplay::kInline},
+                                    {"inline-block", EDisplay::kInlineBlock},
+                                    {"ruby", EDisplay::kRuby},
+                                    {"ruby-text", EDisplay::kRubyText},
                                     {"table", EDisplay::kTable},
                                     {"table-cell", EDisplay::kTableCell}}));
   } else if (property == "float") {
     builder.SetFloating(ToKeyword<EFloat>(
         value, {{"left", EFloat::kLeft}, {"right", EFloat::kRight}}));
+  } else if (property == "font-size") {
+    ChangeFont(builder, [&](StyleFontDescription& description) {
+      const float size = ToLength(value).Pixels();
+      description.specified_size = size;
+      description.computed_size = size;
+      description.adjusted_size = size;
+    });
   } else if (property == "justify-self") {
     builder.SetJustifySelf(StyleSelfAlignmentData(
         ToKeyword<ItemPosition>(value, {{"center", ItemPosition::kCenter},
                                         {"end", ItemPosition::kEnd},
                                         {"stretch", ItemPosition::kStretch}}),
         OverflowAlignment::kDefault));
+  } else if (property == "letter-spacing") {
+    ChangeFont(builder, [&](StyleFontDescription& description) {
+      description.letter_spacing = ToLength(value);
+    });
   } else if (property == "margin-trim") {
     builder.SetMarginTrim(ToKeyword<EMarginTrim>(
         value, {{"block", kMarginTrimBlock},
@@ -258,7 +315,8 @@ void SetKeyword(ComputedStyleBuilder& builder,
     builder.SetPosition(
         ToKeyword<EPosition>(value, {{"absolute", EPosition::kAbsolute},
                                      {"fixed", EPosition::kFixed},
-                                     {"relative", EPosition::kRelative}}));
+                                     {"relative", EPosition::kRelative},
+                                     {"static", EPosition::kStatic}}));
   } else if (property == "scrollbar-gutter") {
     builder.SetScrollbarGutter(ToKeyword<unsigned>(
         value,
@@ -272,6 +330,28 @@ void SetKeyword(ComputedStyleBuilder& builder,
     builder.SetTextAlign(ToKeyword<ETextAlign>(
         value, {{"-webkit-center", ETextAlign::kWebkitCenter},
                 {"-webkit-right", ETextAlign::kWebkitRight}}));
+  } else if (property == "text-transform") {
+    builder.SetTextTransform(ToKeyword<ETextTransform>(
+        value, {{"capitalize", ETextTransform::kCapitalize},
+                {"none", ETextTransform::kNone},
+                {"uppercase", ETextTransform::kUppercase}}));
+  } else if (property == "unicode-bidi") {
+    builder.SetUnicodeBidi(ToKeyword<UnicodeBidi>(
+        value, {{"bidi-override", UnicodeBidi::kBidiOverride},
+                {"isolate", UnicodeBidi::kIsolate},
+                {"isolate-override", UnicodeBidi::kIsolateOverride},
+                {"normal", UnicodeBidi::kNormal},
+                {"plaintext", UnicodeBidi::kPlaintext}}));
+  } else if (property == "vertical-align") {
+    builder.SetVerticalAlign(ToKeyword<EVerticalAlign>(
+        value,
+        {{"super", EVerticalAlign::kSuper}, {"top", EVerticalAlign::kTop}}));
+  } else if (property == "white-space") {
+    SetWhiteSpace(builder, value);
+  } else if (property == "word-spacing") {
+    ChangeFont(builder, [&](StyleFontDescription& description) {
+      description.word_spacing = ToLength(value);
+    });
   } else if (property == "writing-mode") {
     builder.SetWritingMode(ToKeyword<WritingMode>(
         value, {{"horizontal-tb", WritingMode::kHorizontalTb},
@@ -307,20 +387,7 @@ void SetDeclaration(ComputedStyleBuilder& builder,
 scoped_refptr<const ComputedStyle> StyleWith(std::string_view declarations) {
   return BoxTreeForTest::Style(
       EDisplay::kBlock, [&](ComputedStyleBuilder& builder) {
-        bool is_inline = false;
-        bool is_blockified = false;
-        for (const std::string_view declaration : Split(declarations, ";")) {
-          const std::vector<std::string_view> parts = Split(declaration, ":");
-          CHECK_EQ(parts.size(), 2u) << declaration;
-          SetDeclaration(builder, parts[0], parts[1]);
-          is_inline |= parts[0] == "display" && parts[1] == "inline";
-          is_blockified |= parts[0] == "float" || parts[1] == "absolute" ||
-                           parts[1] == "fixed";
-        }
-        builder.SetIsOriginalDisplayInlineType(is_inline);
-        if (is_inline && is_blockified) {
-          builder.SetDisplay(EDisplay::kBlock);
-        }
+        BoxTreeForTest::SetDeclarations(builder, declarations);
       });
 }
 
@@ -362,6 +429,7 @@ scoped_refptr<const ComputedStyle> BoxTreeForTest::Style(EDisplay display) {
 scoped_refptr<const ComputedStyle> BoxTreeForTest::Style(EDisplay display,
                                                          StyleFunction set) {
   ComputedStyleBuilder builder(ComputedStyle::Initial());
+  builder.SetFont(TestStyleFont());
   builder.SetDisplay(display);
   set(builder);
   return builder.BuildStyle();
@@ -411,10 +479,33 @@ void BoxTreeForTest::SetStyle(LayoutBox* box, std::string_view declarations) {
   box->SetStyle(StyleWith(declarations));
 }
 
+// static
+void BoxTreeForTest::SetDeclarations(ComputedStyleBuilder& builder,
+                                     std::string_view declarations) {
+  bool is_blockified = false;
+  for (const std::string_view declaration : Split(declarations, ";")) {
+    const std::vector<std::string_view> parts = Split(declaration, ":");
+    CHECK_EQ(parts.size(), 2u) << declaration;
+    SetDeclaration(builder, parts[0], parts[1]);
+    is_blockified |=
+        parts[0] == "float" || parts[1] == "absolute" || parts[1] == "fixed";
+  }
+  const bool is_inline = builder.BuildStyle()->Display() == EDisplay::kInline;
+  builder.SetIsOriginalDisplayInlineType(is_inline);
+  if (is_inline && is_blockified) {
+    builder.SetDisplay(EDisplay::kBlock);
+  }
+}
+
 LayoutObject* BoxTreeForTest::Text(const std::u16string& data) {
+  return Text(data, [](ComputedStyleBuilder&) {});
+}
+
+LayoutObject* BoxTreeForTest::Text(const std::u16string& data,
+                                   StyleFunction set) {
   auto* const text = bindings::MakeGarbageCollected<LayoutText>(
       mitto::Text::Create(*document_, data), data);
-  text->SetStyle(Style(EDisplay::kInline));
+  text->SetStyle(Style(EDisplay::kInline, set));
   return text;
 }
 

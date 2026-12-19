@@ -1255,7 +1255,10 @@ class _InterfaceWriter:
             return self._add_callback(name, body)
         cpp_name = self.method_name(attribute)
         raises = extended.values_of("RaisesException")
-        if "RaisesException" in extended and (not raises or "Setter" in raises):
+        # The class may refuse an element of an observable array, whatever the IDL says of the attribute.
+        if (
+            "RaisesException" in extended and (not raises or "Setter" in raises)
+        ) or reduced.kind is TypeKind.OBSERVABLE_ARRAY:
             body.append(f"impl->Set{cpp_name}(value, exception_state);")
         else:
             body.append(f"impl->Set{cpp_name}(value);")
@@ -2748,6 +2751,7 @@ class _InterfaceWriter:
             "mitto/bindings/indexed_and_named_properties.h",
             "mitto/bindings/interface_table.h",
             "mitto/bindings/known_gap.h",
+            "mitto/bindings/observable_array.h",
             "mitto/bindings/per_context_data.h",
             "mitto/bindings/per_isolate_data.h",
             "mitto/bindings/runtime_feature_set.h",
