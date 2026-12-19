@@ -494,7 +494,8 @@ const char* Utf16EncodingName() {
 
 LibxmlTreeBuilder::LibxmlTreeBuilder(HtmlTreeBuilderReferences& references,
                                      bool scripts_already_started)
-    : builder_(references,
+    : builder_(XmlDomBuilder::Reader::kLibxml2,
+               references,
                /*fragment=*/nullptr,
                /*context_element=*/nullptr,
                scripts_already_started) {}
@@ -502,7 +503,8 @@ LibxmlTreeBuilder::LibxmlTreeBuilder(HtmlTreeBuilderReferences& references,
 LibxmlTreeBuilder::LibxmlTreeBuilder(HtmlTreeBuilderReferences& references,
                                      DocumentFragment& fragment,
                                      Element* context_element)
-    : builder_(references,
+    : builder_(XmlDomBuilder::Reader::kLibxml2,
+               references,
                &fragment,
                context_element,
                /*scripts_already_started=*/true) {}
@@ -648,6 +650,9 @@ Element* LibxmlTreeBuilder::Pump() {
     }
     if (ended_script_) {
       return std::exchange(ended_script_, nullptr).get();
+    }
+    if (builder_.IsWaitingForStyleSheets()) {
+      return nullptr;
     }
   }
   return nullptr;

@@ -32,10 +32,13 @@
 #include "base/check.h"
 #include "base/containers/span.h"
 #include "base/numerics/safe_conversions.h"
+#include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/script_wrappable.h"
+#include "mitto/bindings/v8_style_sheet.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/libxml_tree_builder.h"
 #include "mitto/dom/node.h"
+#include "mitto/dom/transform_source.h"
 #include "mitto/dom/xml_document_parser_scope.h"
 #include "mitto/dom/xsl_style_sheet_resource.h"
 #include "mitto/dom/xslt_extensions.h"
@@ -44,10 +47,15 @@
 
 namespace mitto {
 
-XSLStyleSheet::XSLStyleSheet(Document* owner_document, Node* root, GURL url)
+XSLStyleSheet::XSLStyleSheet(Document* owner_document,
+                             Node* root,
+                             std::string original_url,
+                             GURL final_url,
+                             bool embedded)
     : owner_node_(root),
-      original_url_(url.possibly_invalid_spec()),
-      final_url_(std::move(url)),
+      original_url_(std::move(original_url)),
+      final_url_(std::move(final_url)),
+      embedded_(embedded),
       owner_document_(owner_document) {}
 
 XSLStyleSheet::XSLStyleSheet(XSLStyleSheet* parent,
@@ -65,7 +73,44 @@ XSLStyleSheet::~XSLStyleSheet() {
   }
 }
 
+const bindings::WrapperTypeInfo* XSLStyleSheet::GetWrapperTypeInfo() const {
+  return &bindings::V8StyleSheet::kWrapperTypeInfo;
+}
+
+std::u16string XSLStyleSheet::Type() const {
+  return u"text/xml";
+}
+
+std::optional<std::u16string> XSLStyleSheet::Href() const {
+  return base::UTF8ToUTF16(original_url_);
+}
+
+Node* XSLStyleSheet::OwnerNode() const {
+  return owner_node_.Get();
+}
+
+XSLStyleSheet* XSLStyleSheet::ParentStyleSheet() const {
+  return parent_style_sheet_.Get();
+}
+
+std::optional<std::u16string> XSLStyleSheet::Title() const {
+  return std::u16string();
+}
+
+MediaList* XSLStyleSheet::Media() {
+  return nullptr;
+}
+
+bool XSLStyleSheet::Disabled() const {
+  return disabled_;
+}
+
+void XSLStyleSheet::SetDisabled(bool disabled) {
+  disabled_ = disabled;
+}
+
 void XSLStyleSheet::Trace(cppgc::Visitor* visitor) const {
+  StyleSheet::Trace(visitor);
   visitor->Trace(owner_node_);
   children_.Trace(visitor);
   visitor->Trace(parent_style_sheet_);
@@ -241,8 +286,26 @@ void XSLStyleSheet::MarkAsProcessed() {
   stylesheet_doc_taken_ = true;
 }
 
+xmlDocPtr XSLStyleSheet::GetDocument() const {
+  if (embedded_) {
+    if (const Document* const document = OwnerDocument()) {
+      if (const TransformSource* const source =
+              document->GetTransformSource()) {
+        return source->PlatformSource();
+      }
+    }
+  }
+  return stylesheet_doc_;
+}
+
 xsltStylesheetPtr XSLStyleSheet::CompileStyleSheet() {
   InitializeLibXslt();
+
+  // libxslt finds the element by the document's processing instruction, and
+  // compiles a copy of it.
+  if (embedded_) {
+    return xsltLoadStylesheetPI(GetDocument());
+  }
 
   // libxslt may spoil the tree of a sheet that fails to compile, so a second
   // try is unsafe.
