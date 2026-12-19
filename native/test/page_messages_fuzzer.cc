@@ -200,7 +200,8 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
                 frame->request.kind == mitto::PageRequestKind::kStyle ||
                 frame->request.kind == mitto::PageRequestKind::kFont ||
                 frame->request.kind == mitto::PageRequestKind::kModule ||
-                frame->request.kind == mitto::PageRequestKind::kModuleJson);
+                frame->request.kind == mitto::PageRequestKind::kModuleJson ||
+                frame->request.kind == mitto::PageRequestKind::kModuleCss);
           CHECK_LE(frame->request.expected_public_keys.size(),
                    mitto::kMaxExpectedPublicKeys);
           CHECK_LE(std::ranges::count_if(
