@@ -2143,13 +2143,11 @@ void LineBreaker::HandleControlItem(const InlineItem& item,
   switch (character) {
     case kTab: {
       const ComputedStyle& style = item.Style();
-      // A tab takes the font of the block, where Blink gives ::first-letter
-      // that of its container.
       const fonts::SharedShapeResult shape_result =
           ToShared(fonts::ShapeResult::CreateForTabulationCharacters(
-              node_.Style().GetFont()->GetFont(), item.Direction(),
-              style.GetTabSize(), (position_ + ComputeFloatOffset()).ToFloat(),
-              item.StartOffset(), item.Length()));
+              node_.FontForTab(), item.Direction(), style.GetTabSize(),
+              (position_ + ComputeFloatOffset()).ToFloat(), item.StartOffset(),
+              item.Length()));
       HandleText(item, shape_result, line_info);
       return;
     }
