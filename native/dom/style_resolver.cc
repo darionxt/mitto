@@ -21,6 +21,9 @@
 //           (C) 2007 Eric Seidel (eric@webkit.org)
 // Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009 Apple Inc.
 //               All rights reserved.
+// Copyright (C) 2003, 2007, 2010 Apple Inc. All rights reserved.
+//           (C) 2000 Simon Hausmann <hausmann@kde.org>
+// Copyright (C) 2003, 2006, 2010 Apple Inc. All rights reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -72,25 +75,35 @@
 // Upstream: third_party/blink/renderer/core/css/resolver/style_resolver.cc
 // Upstream: third_party/blink/renderer/core/css/resolver/element_resolve_context.cc
 // Upstream: third_party/blink/renderer/core/dom/element.cc
+// Upstream: third_party/blink/renderer/core/html/html_marquee_element.cc
+// Upstream: third_party/blink/renderer/core/html/html_quote_element.cc
 // Upstream: third_party/blink/renderer/core/layout/layout_view.cc
 // Upstream: third_party/blink/renderer/core/scroll/scrollbar_theme_aura.cc
 // Upstream: ui/native_theme/native_theme_fluent.h
 
 #include "mitto/dom/style_resolver.h"
 
+#include <algorithm>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "base/containers/adapters.h"
+#include "base/containers/span.h"
 #include "base/memory/stack_allocated.h"
 #include "base/no_destructor.h"
+#include "base/strings/string_util.h"
+#include "mitto/css/css_identifier_value.h"
+#include "mitto/css/css_parser.h"
+#include "mitto/css/css_parser_context.h"
 #include "mitto/css/css_parser_mode.h"
 #include "mitto/css/css_property.h"
 #include "mitto/css/css_property_id.h"
 #include "mitto/css/css_property_value.h"
 #include "mitto/css/css_property_value_set.h"
 #include "mitto/css/css_random_key.h"
+#include "mitto/css/css_value.h"
 #include "mitto/css/css_value_id.h"
 #include "mitto/css/css_wide_keyword_value.h"
 #include "mitto/dom/document.h"
@@ -101,12 +114,14 @@
 #include "mitto/dom/html_slot_element.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/part_names.h"
+#include "mitto/dom/presentational_hints.h"
 #include "mitto/dom/pseudo_class_state.h"
 #include "mitto/dom/selector_checker.h"
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/slot_assignment.h"
 #include "mitto/dom/style_adjuster.h"
 #include "mitto/dom/style_engine.h"
+#include "mitto/dom/user_agent_part.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
 #include "mitto/style/css_to_length_conversion_data.h"
@@ -115,6 +130,7 @@
 #include "mitto/style/rule_set.h"
 #include "mitto/style/style_builder_converter.h"
 #include "mitto/style/style_cascade.h"
+#include "mitto/style/style_font.h"
 #include "mitto/style/style_resolver_state.h"
 
 namespace mitto {
@@ -134,8 +150,10 @@ class ElementContext final : public StyleResolverState::ElementContext {
   STACK_ALLOCATED();
 
  public:
-  ElementContext(Element& element, StyleEngine& engine)
-      : element_(element), engine_(engine) {}
+  ElementContext(Element& element,
+                 const UserAgentPart* part,
+                 StyleEngine& engine)
+      : element_(element), part_(part), engine_(engine) {}
 
   // No box says how large a container is yet.
   std::optional<double> ContainerWidth() const override { return std::nullopt; }
@@ -160,43 +178,119 @@ class ElementContext final : public StyleResolverState::ElementContext {
     return count;
   }
   double RandomBaseValue(const CssRandomKey& key) const override {
-    return engine_.RandomBaseValue(key, element_);
+    return part_ ? engine_.RandomBaseValue(key, part_->host, part_->id)
+                 : engine_.RandomBaseValue(key, element_, kPseudoIdNone);
   }
 
   // Element::SupportsBaseAppearance(): Chrome gives the base look to a select
-  // alone, and not to one that takes several options in its popup.
+  // alone, and to its picker, and not to one that takes several options in it.
   bool SupportsBaseAppearance(AppearanceValue appearance) const override {
+    const Element& element =
+        part_ && part_->id == kPseudoIdPickerSelect ? part_->host : element_;
     if (appearance != AppearanceValue::kBaseSelect ||
-        !element_.HasHTMLTagName(u"select")) {
+        !element.HasHTMLTagName(u"select")) {
       return false;
     }
-    const auto& select = static_cast<const HTMLSelectElement&>(element_);
+    const auto& select = static_cast<const HTMLSelectElement&>(element);
     return !select.UsesMenuList() || !select.IsMultiple();
   }
-  // It is in the user agent's shadow tree of a file input, which a Page does
-  // not make.
-  bool IsFileSelectorButton() const override { return false; }
+  bool IsFileSelectorButton() const override {
+    return part_ && part_->id == kPseudoIdFileSelectorButton;
+  }
 
  private:
   Element& element_;
+  const UserAgentPart* const part_;
   StyleEngine& engine_;
 };
+
+scoped_refptr<const CssPropertyValueSet> DeclarationsOf(
+    CssPropertyId property,
+    scoped_refptr<const CssValue> value) {
+  return base::MakeRefCounted<CssPropertyValueSet>(
+      std::vector<CssPropertyValue>{
+          CssPropertyValue(CssPropertyName(property), std::move(value))},
+      CssParserMode::kHtmlStandardMode);
+}
 
 // DocumentElementUserAgentDeclarations(): the color that the root element has
 // before any rule goes by its color scheme.
 const scoped_refptr<const CssPropertyValueSet>& RootDeclarations() {
   static const base::NoDestructor<scoped_refptr<const CssPropertyValueSet>>
-      declarations(base::MakeRefCounted<CssPropertyValueSet>(
-          std::vector<CssPropertyValue>{CssPropertyValue(
-              CssPropertyName(CssPropertyId::kColor),
-              base::MakeRefCounted<CssWideKeywordValue>(CssValueId::kInitial))},
-          CssParserMode::kHtmlStandardMode));
+      declarations(DeclarationsOf(
+          CssPropertyId::kColor,
+          base::MakeRefCounted<CssWideKeywordValue>(CssValueId::kInitial)));
   return *declarations;
+}
+
+// The direction of an element that takes it from its text.
+const scoped_refptr<const CssPropertyValueSet>& LeftToRightDeclaration() {
+  static const base::NoDestructor<scoped_refptr<const CssPropertyValueSet>>
+      declaration(DeclarationsOf(
+          CssPropertyId::kDirection,
+          base::MakeRefCounted<CssIdentifierValue>(CssValueId::kLtr)));
+  return *declaration;
+}
+
+const scoped_refptr<const CssPropertyValueSet>& RightToLeftDeclaration() {
+  static const base::NoDestructor<scoped_refptr<const CssPropertyValueSet>>
+      declaration(DeclarationsOf(
+          CssPropertyId::kDirection,
+          base::MakeRefCounted<CssIdentifierValue>(CssValueId::kRtl)));
+  return *declaration;
+}
+
+// HTMLMarqueeElement::DidAddUserAgentShadowRoot(): what the sheet in the shadow
+// tree of a marquee says of its host.
+const scoped_refptr<const CssPropertyValueSet>& DeclarationsOfMarquee(
+    const Element& marquee) {
+  const auto parse = [](std::u16string_view text) {
+    return ParseInlineStyleDeclaration(text, *DefaultCssParserContext());
+  };
+  static const base::NoDestructor<scoped_refptr<const CssPropertyValueSet>>
+      across(parse(u"display: inline-block; overflow: hidden; "
+                   u"text-align: initial; white-space: nowrap"));
+  static const base::NoDestructor<scoped_refptr<const CssPropertyValueSet>>
+      up_or_down(parse(u"display: inline-block; overflow: initial; "
+                       u"overflow-y: hidden; text-align: initial; "
+                       u"white-space: initial"));
+  const std::u16string* const direction = marquee.FindAttribute(u"direction");
+  return direction && (base::EqualsCaseInsensitiveASCII(*direction, u"up") ||
+                       base::EqualsCaseInsensitiveASCII(*direction, u"down"))
+             ? *up_or_down
+             : *across;
+}
+
+// The sheet that
+// CSSDefaultStyleSheets::EnsureDefaultStyleSheetsForPseudoElement() loads for
+// the pseudo-element, besides what the others say of it.
+std::optional<DefaultStyleSheet> SheetOfPseudoElement(PseudoId pseudo_id) {
+  switch (pseudo_id) {
+    case kPseudoIdMarker:
+      return DefaultStyleSheet::kMarker;
+    case kPseudoIdScrollButtonBlockStart:
+    case kPseudoIdScrollButtonInlineStart:
+    case kPseudoIdScrollButtonInlineEnd:
+    case kPseudoIdScrollButtonBlockEnd:
+      return DefaultStyleSheet::kScrollButton;
+    case kPseudoIdScrollMarker:
+      return DefaultStyleSheet::kScrollMarker;
+    case kPseudoIdViewTransition:
+    case kPseudoIdViewTransitionGroup:
+    case kPseudoIdViewTransitionGroupChildren:
+    case kPseudoIdViewTransitionImagePair:
+    case kPseudoIdViewTransitionOld:
+    case kPseudoIdViewTransitionNew:
+      return DefaultStyleSheet::kViewTransition;
+    default:
+      return std::nullopt;
+  }
 }
 
 // StyleResolver::ForEachUARulesForElement(). A Page has no fullscreen element
 // and no view of a page's source.
 std::vector<scoped_refptr<const RuleSet>> UserAgentRules(const Element& element,
+                                                         PseudoId pseudo_id,
                                                          StyleEngine& engine) {
   DefaultStyleSheets& sheets = engine.GetDefaultStyleSheets();
   const Document& document = engine.GetDocument();
@@ -220,18 +314,41 @@ std::vector<scoped_refptr<const RuleSet>> UserAgentRules(const Element& element,
   if (document.IsJsonDocument()) {
     rules.push_back(sheets.Rules(DefaultStyleSheet::kJsonDocument));
   }
+  if (const std::optional<DefaultStyleSheet> sheet =
+          SheetOfPseudoElement(pseudo_id)) {
+    rules.push_back(sheets.Rules(*sheet));
+  }
   return rules;
 }
 
-// Finds the rules for one element.
+// Finds the rules for one element, or for one pseudo-element of it.
 class RuleMatcher {
   STACK_ALLOCATED();
 
  public:
-  RuleMatcher(Element& element, StyleEngine& engine, MatchResult& result)
+  // `pseudo_id` is kPseudoIdNone for the element itself, which `part` may say
+  // what it stands for. A scroll button's direction is in the writing mode of
+  // `element_style`, as Blink's MatchScrollButton() takes it.
+  RuleMatcher(Element& element,
+              const UserAgentPart* part,
+              PseudoId pseudo_id,
+              std::u16string_view pseudo_argument,
+              const ComputedStyle* element_style,
+              StyleEngine& engine,
+              MatchResult& result)
       : element_(element),
+        part_(part),
         engine_(engine),
-        target_{.element = &element},
+        pseudo_id_(pseudo_id),
+        target_{.element = &element,
+                .shadow_host = part ? &part->host : nullptr,
+                .shadow_pseudo_id =
+                    part ? ShadowPseudoIdOf(part->id) : std::u16string_view(),
+                .pseudo_elements = pseudo_id == kPseudoIdNone
+                                       ? base::span<const PseudoId>()
+                                       : base::span_from_ref(pseudo_id_),
+                .pseudo_argument = pseudo_argument,
+                .scroll_container_style = element_style},
         result_(result),
         // Rules in @starting-style only say what a transition starts from.
         collector_(target_,
@@ -240,37 +357,74 @@ class RuleMatcher {
 
   // StyleResolver::MatchAllRules().
   void MatchAllRules() {
-    if (&element_ == engine_.GetDocument().DocumentElement()) {
+    if (is_element() && &element_ == engine_.GetDocument().DocumentElement()) {
       result_.AddMatchedProperties({.properties = RootDeclarations(),
                                     .origin = CascadeOrigin::kUserAgent});
     }
     const std::vector<scoped_refptr<const RuleSet>> user_agent_rules =
-        UserAgentRules(element_, engine_);
+        UserAgentRules(element_, pseudo_id_, engine_);
     collector_.CollectMatchingRules({.rule_sets = user_agent_rules});
     collector_.SortAndTransferMatchedRules(CascadeOrigin::kUserAgent);
 
-    // MatchAuthorRules().
-    MatchHostRules();
-    MatchSlottedRules();
-    std::optional<PartNames> part_names;
-    if (const std::u16string* const part = element_.FindAttribute(u"part");
-        part && element_.IsInShadowTree()) {
-      part_names.emplace(*part);
-      if (part_names->empty()) {
-        part_names.reset();
-      }
+    if (is_element()) {
+      MatchPresentationalHints();
     }
+
+    // MatchAuthorRules().
+    if (part_) {
+      MatchRulesAroundPart();
+      return;
+    }
+    MatchHostRules();
+    MatchSlottedRules(element_);
+    std::optional<PartNames> part_names;
+    FindPartNames(element_, part_names);
     MatchElementScopeRules(part_names ? &*part_names : nullptr);
     if (part_names) {
-      MatchOuterScopeRules(*part_names);
+      MatchOuterScopeRules(*part_names, /*for_part_above=*/false);
     }
   }
 
  private:
+  bool is_element() const { return pseudo_id_ == kPseudoIdNone; }
+
+  // Leaves `names` without a value for an element that is no part.
+  static void FindPartNames(const Element& element,
+                            std::optional<PartNames>& names) {
+    const std::u16string* const part = element.FindAttribute(u"part");
+    if (part && element.IsInShadowTree()) {
+      names.emplace(*part);
+      if (names->empty()) {
+        names.reset();
+      }
+    }
+  }
+
+  // StyleResolver::MatchPresentationalHints().
+  void MatchPresentationalHints() {
+    constexpr CascadeOrigin kOrigin = CascadeOrigin::kAuthorPresentationalHint;
+    collector_.AddElementStyleProperties(PresentationAttributeStyle(element_),
+                                         kOrigin);
+    collector_.AddElementStyleProperties(
+        AdditionalPresentationAttributeStyle(element_), kOrigin);
+    if (HasDirectionAuto(element_)) {
+      collector_.AddElementStyleProperties(
+          pseudo_class_state::IsRightToLeft(element_)
+              ? RightToLeftDeclaration()
+              : LeftToRightDeclaration(),
+          kOrigin);
+    }
+  }
+
   // The rules with :host in the element's own shadow tree.
   void MatchHostRules() {
     ShadowRoot* const shadow_root = element_.GetShadowRoot();
     if (!shadow_root) {
+      if (is_element() && element_.HasHTMLTagName(u"marquee")) {
+        result_.BeginAddingAuthorRulesForTreeScope(element_);
+        collector_.AddElementStyleProperties(DeclarationsOfMarquee(element_),
+                                             CascadeOrigin::kAuthor);
+      }
       return;
     }
     result_.BeginAddingAuthorRulesForTreeScope(*shadow_root);
@@ -278,11 +432,12 @@ class RuleMatcher {
     collector_.SortAndTransferMatchedRules(CascadeOrigin::kAuthor);
   }
 
-  // The rules with ::slotted() in the tree of the slot that takes the element,
-  // of the slot that takes that slot, and so on, the last of them first.
-  void MatchSlottedRules() {
+  // The rules with ::slotted() in the tree of the slot that takes `element`, of
+  // the slot that takes that slot, and so on, the last of them first. It is the
+  // element, or the host that a part of the user agent's is in.
+  void MatchSlottedRules(const Element& element) {
     std::vector<HTMLSlotElement*> slots;
-    for (HTMLSlotElement* slot = slot_assignment::FindSlot(element_); slot;
+    for (HTMLSlotElement* slot = slot_assignment::FindSlot(element); slot;
          slot = slot_assignment::FindSlot(*slot)) {
       slots.push_back(slot);
     }
@@ -305,20 +460,61 @@ class RuleMatcher {
       collector_.CollectMatchingPartPseudoRules(request, *part_names);
     }
     collector_.SortAndTransferMatchedRules(CascadeOrigin::kAuthor);
-    collector_.AddElementStyleProperties(element_.InlineStyle(),
-                                         CascadeOrigin::kAuthor,
-                                         /*is_inline_style=*/true);
+    if (is_element()) {
+      collector_.AddElementStyleProperties(element_.InlineStyle(),
+                                           CascadeOrigin::kAuthor,
+                                           /*is_inline_style=*/true);
+    }
+  }
+
+  // The rules for a part that the tree of its host has, as its own tree has
+  // none.
+  void MatchRulesAroundPart() {
+    // MatchSlottedRulesForUAHost().
+    MatchSlottedRules(part_->host);
+    const scoped_refptr<const CssPropertyValueSet> inline_style =
+        InlineStyleOf(*part_);
+    const auto add_inline_style = [this, &inline_style] {
+      collector_.AddElementStyleProperties(inline_style, CascadeOrigin::kAuthor,
+                                           /*is_inline_style=*/true);
+    };
+    Node& tree_root = part_->host.TreeRoot();
+    // UAShadowPseudoCascading(): a style attribute loses to rules for a
+    // pseudo-element of the standards, and wins over those for an older one.
+    const bool is_older = target_.shadow_pseudo_id.starts_with(u'-');
+    if (!is_older) {
+      result_.BeginAddingAuthorRulesForTreeScope(element_);
+      add_inline_style();
+    }
+    result_.BeginAddingAuthorRulesForTreeScope(tree_root);
+    collector_.CollectMatchingRules(engine_.RulesOf(tree_root));
+    collector_.SortAndTransferMatchedRules(CascadeOrigin::kAuthor);
+    if (is_older) {
+      add_inline_style();
+    }
+    std::optional<PartNames> part_names;
+    FindPartNames(part_->host, part_names);
+    if (part_names) {
+      MatchOuterScopeRules(*part_names, /*for_part_above=*/true);
+    }
   }
 
   // The rules with ::part() in the trees around the element's, as far as the
-  // hosts export its names.
-  void MatchOuterScopeRules(PartNames& part_names) {
-    for (const Element* host = element_.OwnerShadowHost(); host;
+  // hosts export its names. `for_part_above` says that the names are those of
+  // the host that a part of the user agent's is in, as they are for
+  // ::part(a)::placeholder.
+  void MatchOuterScopeRules(PartNames& part_names, bool for_part_above) {
+    const Element& element = for_part_above ? part_->host : element_;
+    for (const Element* host = element.OwnerShadowHost(); host;
          host = host->OwnerShadowHost()) {
       Node& tree_root = host->TreeRoot();
+      const MatchRequest request = engine_.RulesOf(tree_root);
       result_.BeginAddingAuthorRulesForTreeScope(tree_root);
-      collector_.CollectMatchingPartPseudoRules(engine_.RulesOf(tree_root),
-                                                part_names);
+      if (for_part_above) {
+        collector_.CollectMatchingRules(request, &part_names);
+      } else {
+        collector_.CollectMatchingPartPseudoRules(request, part_names);
+      }
       collector_.SortAndTransferMatchedRules(CascadeOrigin::kAuthor);
       const std::u16string* const exported =
           host->FindAttribute(u"exportparts");
@@ -333,16 +529,20 @@ class RuleMatcher {
   }
 
   Element& element_;
+  const UserAgentPart* const part_;
   StyleEngine& engine_;
+  const PseudoId pseudo_id_;
   const StyleTarget target_;
   MatchResult& result_;
   ElementRuleCollector collector_;
 };
 
 // IsAtShadowBoundary().
-ComputedStyleBuilder::ShadowBoundary ShadowBoundaryOf(const Element& element) {
+ComputedStyleBuilder::ShadowBoundary ShadowBoundaryOf(
+    const Element& element,
+    const UserAgentPart* part) {
   const Node* const parent = element.ParentNode();
-  return parent && parent->IsShadowRoot()
+  return part || (parent && parent->IsShadowRoot())
              ? ComputedStyleBuilder::ShadowBoundary::kCrossed
              : ComputedStyleBuilder::ShadowBoundary::kNone;
 }
@@ -355,6 +555,70 @@ bool HasBoxOrContents(const Element& element, EDisplay display) {
   }
   return element.HasHTMLTagName(u"area") || element.HasHTMLTagName(u"frame") ||
          element.HasHTMLTagName(u"frameset");
+}
+
+// HTMLQuoteElement::AdjustPseudoStyleLocale(): the marks of a quote that shows
+// them are in the language around it.
+void AdjustLocaleOfQuoteMark(const Element& quote,
+                             PseudoId pseudo_id,
+                             const ComputedStyle& quote_style,
+                             const StyleEngine& engine,
+                             ComputedStyleBuilder& builder) {
+  if (!(quote.HasHTMLTagName(u"q") || quote.HasHTMLTagName(u"blockquote")) ||
+      quote_style.IsEnsuredInDisplayNone() ||
+      !quote_style.HasPseudoElementStyle(pseudo_id) ||
+      builder.Display() == EDisplay::kNone) {
+    return;
+  }
+  StyleFontDescription description = builder.GetFontDescription();
+  const Element* const around = quote.ParentOrShadowHostElement();
+  const std::u16string language =
+      around ? pseudo_class_state::InheritedLanguage(*around)
+             : std::u16string();
+  description.locale =
+      language.empty() ? std::nullopt : std::optional(language);
+  builder.SetFont(base::MakeRefCounted<StyleFont>(std::move(description),
+                                                  engine.GetFontCache()));
+}
+
+// What the style of `element` starts from, or that of its pseudo-element.
+// `context` outlives it.
+StyleResolverState::Options StateOptions(const Element& element,
+                                         const UserAgentPart* part,
+                                         const ElementContext& context,
+                                         PseudoId pseudo_id,
+                                         const StyleParents& parents,
+                                         const StyleEngine& engine) {
+  const bool is_element = pseudo_id == kPseudoIdNone;
+  Document& document = engine.GetDocument();
+  // LayoutView::SubtractUnconditionalScrollbarsFromViewportUnits(): the root's
+  // scrollbars narrow the viewport of all others.
+  CssToLengthConversionData::ViewportSize viewport_size = engine.ViewportSize();
+  if (parents.root) {
+    viewport_size.Subtract(parents.root->UnconditionalScrollbarSize());
+  }
+  return {
+      .features = engine.features(),
+      .font_cache = engine.GetFontCache(),
+      .element = context,
+      .initial_style = engine.InitialStyle(),
+      .parent_style = parents.parent,
+      .layout_parent_style = parents.layout_parent,
+      .originating_style = parents.originating,
+      .root_style = parents.root,
+      .viewport_size = viewport_size,
+      .scrollbar_thickness = kScrollbarThickness,
+      .pseudo_id = pseudo_id,
+      .shadow_boundary = is_element
+                             ? ShadowBoundaryOf(element, part)
+                             : ComputedStyleBuilder::ShadowBoundary::kNone,
+      .is_root_element = is_element && &element == document.DocumentElement(),
+      .quirks_mode = document.InQuirksMode(),
+      .prefers_dark = engine.PrefersDark(),
+      .system_theme = engine.GetSystemTheme(),
+      .page_color_schemes = engine.PageColorSchemes(),
+      .text_link_colors = document.GetTextLinkColors(),
+  };
 }
 
 }  // namespace
@@ -370,38 +634,18 @@ void SetZoomedInitialLineWidths(float zoom, ComputedStyleBuilder& builder) {
 }
 
 scoped_refptr<const ComputedStyle> ResolveStyle(Element& element,
+                                                const UserAgentPart* part,
                                                 const StyleParents& parents,
                                                 bool is_in_display_none,
                                                 StyleEngine& engine) {
   MatchResult match_result;
-  RuleMatcher(element, engine, match_result).MatchAllRules();
+  RuleMatcher(element, part, kPseudoIdNone, /*pseudo_argument=*/{},
+              /*element_style=*/nullptr, engine, match_result)
+      .MatchAllRules();
 
-  const Document& document = engine.GetDocument();
-  const ElementContext context(element, engine);
-  // LayoutView::SubtractUnconditionalScrollbarsFromViewportUnits(): the root's
-  // scrollbars narrow the viewport of all others.
-  CssToLengthConversionData::ViewportSize viewport_size = engine.ViewportSize();
-  if (parents.root) {
-    viewport_size.Subtract(parents.root->UnconditionalScrollbarSize());
-  }
-  StyleResolverState state({
-      .features = engine.features(),
-      .font_cache = engine.GetFontCache(),
-      .element = context,
-      .initial_style = engine.InitialStyle(),
-      .parent_style = parents.parent,
-      .layout_parent_style = parents.layout_parent,
-      .root_style = parents.root,
-      .viewport_size = viewport_size,
-      .scrollbar_thickness = kScrollbarThickness,
-      .shadow_boundary = ShadowBoundaryOf(element),
-      .is_root_element = &element == document.DocumentElement(),
-      .quirks_mode = document.InQuirksMode(),
-      .prefers_dark = engine.PrefersDark(),
-      .system_theme = engine.GetSystemTheme(),
-      .page_color_schemes = engine.PageColorSchemes(),
-      .text_link_colors = engine.GetTextLinkColors(),
-  });
+  const ElementContext context(element, part, engine);
+  StyleResolverState state(
+      StateOptions(element, part, context, kPseudoIdNone, parents, engine));
   ComputedStyleBuilder& builder = state.builder();
   // The cascade sees to the zoom of the element's own.
   if (parents.parent.EffectiveZoom() != engine.InitialZoom()) {
@@ -413,7 +657,7 @@ scoped_refptr<const ComputedStyle> ResolveStyle(Element& element,
   }
   StyleCascade(match_result, state).Apply();
   builder.SetIsOriginalDisplayInlineType(builder.IsDisplayInlineType());
-  AdjustComputedStyle(element, state);
+  AdjustComputedStyle(element, part, state);
 
   builder.SetPseudoElementStyles(match_result.PseudoElementStyles().bits());
   // A Page keeps no history of visited links.
@@ -423,9 +667,59 @@ scoped_refptr<const ComputedStyle> ResolveStyle(Element& element,
     builder.SetIsEnsuredInDisplayNone();
   }
   if (element.HasHTMLTagName(u"body")) {
-    engine.SetTextColor(builder.GetCurrentColor());
+    engine.GetDocument().GetTextLinkColors().text = builder.GetCurrentColor();
   }
   return builder.BuildStyle();
+}
+
+scoped_refptr<const ComputedStyle> ResolvePseudoElementStyle(
+    Element& element,
+    PseudoId pseudo_id,
+    std::u16string_view argument,
+    const StyleParents& parents,
+    StyleEngine& engine) {
+  MatchResult match_result;
+  RuleMatcher(element, /*part=*/nullptr, pseudo_id, argument, &parents.parent,
+              engine, match_result)
+      .MatchAllRules();
+
+  const ElementContext context(element, /*part=*/nullptr, engine);
+  StyleResolverState state(StateOptions(element, /*part=*/nullptr, context,
+                                        pseudo_id, parents, engine));
+  ComputedStyleBuilder& builder = state.builder();
+  if (!state.is_for_highlight() &&
+      parents.parent.EffectiveZoom() != engine.InitialZoom()) {
+    SetZoomedInitialLineWidths(parents.parent.EffectiveZoom(), builder);
+  }
+  StyleCascade(match_result, state).Apply();
+  builder.SetIsOriginalDisplayInlineType(builder.IsDisplayInlineType());
+  AdjustComputedStyle(element, /*part=*/nullptr, state);
+
+  // A highlight is in the link that its element is, or in none.
+  builder.SetInsideLink(!state.is_for_highlight() ? parents.parent.InsideLink()
+                        : pseudo_class_state::IsLink(element)
+                            ? EInsideLink::kInsideUnvisitedLink
+                            : EInsideLink::kNotInsideLink);
+  if (pseudo_id == kPseudoIdBefore || pseudo_id == kPseudoIdAfter) {
+    AdjustLocaleOfQuoteMark(element, pseudo_id, parents.parent, engine,
+                            builder);
+  }
+  builder.SetIsEnsuredInDisplayNone();
+  return builder.BuildStyle();
+}
+
+bool HasRulesForPseudoElement(Element& element,
+                              PseudoId pseudo_id,
+                              std::u16string_view argument,
+                              StyleEngine& engine) {
+  MatchResult match_result;
+  RuleMatcher(element, /*part=*/nullptr, pseudo_id, argument,
+              element.GetComputedStyle(), engine, match_result)
+      .MatchAllRules();
+  return std::ranges::any_of(match_result.GetMatchedProperties(),
+                             [](const MatchedProperties& matched) {
+                               return !matched.properties->empty();
+                             });
 }
 
 }  // namespace mitto

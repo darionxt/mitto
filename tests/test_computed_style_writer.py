@@ -146,6 +146,33 @@ def test_a_setter_copies_the_groups_that_others_hold_and_only_for_another_value(
     assert "void ResetGap() { SetGap(Length()); }" in builder
 
 
+def test_a_highlight_copies_the_fields_that_come_from_its_element() -> None:
+    _, _, _, builder = _files(
+        [field("display"), field("line-height", highlight_style_comes_from_originating_element=True)]
+    )
+
+    assert (
+        "void CopyHighlightPropertiesFrom(const ComputedStyleGetters& style) { SetLineHeight(style.LineHeight()); }"
+    ) in builder
+
+
+def test_the_decorations_around_a_box_are_kept_as_their_lines() -> None:
+    _, header, _, builder = _files(
+        [
+            field(
+                "base-text-decoration-data",
+                "Member<AppliedTextDecorationVector>",
+                "nullptr",
+                field_template="pointer",
+                wrapper_pointer_name="Member",
+            )
+        ]
+    )
+
+    assert "TextDecorationLine BaseTextDecorationData() const" in header
+    assert "void ResetBaseTextDecorationData() { SetBaseTextDecorationData(TextDecorationLine::kNone); }" in builder
+
+
 def test_a_flag_is_only_raised() -> None:
     _, header, _, builder = _files(
         [field("has-viewport-units", "bool", "false", field_template="monotonic_flag", size=1)]

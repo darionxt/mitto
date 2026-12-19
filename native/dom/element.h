@@ -58,6 +58,7 @@
 #include "mitto/dom/heap_vector.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/qualified_name.h"
+#include "mitto/style/computed_style_constants.h"
 #include "v8/include/cppgc/garbage-collected.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/persistent.h"
@@ -499,6 +500,12 @@ class Element : public Node {
   }
   void SetComputedStyle(scoped_refptr<const ComputedStyle> style,
                         uint64_t version);
+  // By the pseudo-element and the name in its parentheses.
+  using PseudoElementStyles = std::map<std::pair<PseudoId, std::u16string>,
+                                       scoped_refptr<const ComputedStyle>>;
+  // Those of the element's pseudo-elements that were asked for since the
+  // element got its style, by which they go.
+  PseudoElementStyles& EnsurePseudoElementStyles();
   // The numbers of the element's own random() functions, by their names.
   std::map<std::u16string, double>& EnsureRandomBaseValues();
 
@@ -944,6 +951,7 @@ class Element : public Node {
   scoped_refptr<const ComputedStyle> computed_style_;
   // The StyleEngine::Version() that `computed_style_` is of.
   uint64_t computed_style_version_ = 0;
+  std::unique_ptr<PseudoElementStyles> pseudo_element_styles_;
   // Null until a random() of the element's own asks for a value.
   std::unique_ptr<std::map<std::u16string, double>> random_base_values_;
 };

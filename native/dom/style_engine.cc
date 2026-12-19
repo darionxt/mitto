@@ -39,9 +39,14 @@
 // the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
 // Boston, MA 02110-1301, USA.
 //
+// Copyright 2022 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // Upstream: third_party/blink/renderer/core/css/style_engine.cc
 // Upstream: third_party/blink/renderer/core/css/resolver/style_resolver.cc
 // Upstream: third_party/blink/renderer/core/dom/element.cc
+// Upstream: third_party/blink/renderer/core/view_transition/view_transition_utils.cc
 
 #include "mitto/dom/style_engine.h"
 
@@ -52,6 +57,7 @@
 #include "base/containers/adapters.h"
 #include "base/no_destructor.h"
 #include "base/rand_util.h"
+#include "base/strings/string_number_conversions.h"
 #include "base/strings/string_split.h"
 #include "base/strings/string_util.h"
 #include "mitto/bindings/per_isolate_data.h"
@@ -73,6 +79,7 @@
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/style_resolver.h"
 #include "mitto/dom/style_version.h"
+#include "mitto/dom/user_agent_part.h"
 #include "mitto/fonts/font_cache.h"
 #include "mitto/fonts/font_table.h"
 #include "mitto/page_messages.h"
@@ -142,9 +149,27 @@ void AppendFlatTreeChildren(const Element& element,
   const Node* const shadow_root = element.GetShadowRoot();
   const Node& parent = shadow_root ? *shadow_root : element;
   for (Node* child = parent.FirstChild(); child; child = child->NextSibling()) {
-    if (child->IsElementNode()) {
+    if (child->IsElementNode() &&
+        (shadow_root || !IsHiddenByUserAgent(element, *child))) {
       children.push_back(static_cast<Element*>(child));
     }
+  }
+}
+
+// ViewTransitionUtils::ParentViewTransitionPseudoId(): the pseudo-element that
+// this one of a view transition is in.
+PseudoId ParentOfViewTransition(PseudoId pseudo_id) {
+  switch (pseudo_id) {
+    case kPseudoIdViewTransitionNew:
+    case kPseudoIdViewTransitionOld:
+      return kPseudoIdViewTransitionImagePair;
+    case kPseudoIdViewTransitionImagePair:
+    case kPseudoIdViewTransitionGroupChildren:
+      return kPseudoIdViewTransitionGroup;
+    case kPseudoIdViewTransitionGroup:
+      return kPseudoIdViewTransition;
+    default:
+      return kPseudoIdNone;
   }
 }
 
@@ -175,6 +200,9 @@ StyleEngine::~StyleEngine() = default;
 
 void StyleEngine::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(document_);
+  for (const cppgc::Member<Element>& part : user_agent_parts_) {
+    visitor->Trace(part);
+  }
 }
 
 const ComputedStyle* StyleEngine::EnsureComputedStyle(Element& element) {
@@ -197,6 +225,68 @@ const ComputedStyle* StyleEngine::EnsureComputedStyle(Element& element) {
     RecalcStyle(*ancestor);
   }
   return element.ComputedStyleOf(version_);
+}
+
+const ComputedStyle* StyleEngine::EnsurePseudoElementStyle(
+    Element& element,
+    PseudoId pseudo_id,
+    std::u16string_view argument) {
+  DCHECK_NE(pseudo_id, kPseudoIdNone);
+  if (!EnsureComputedStyle(element)) {
+    return nullptr;
+  }
+  switch (pseudo_id) {
+    case kPseudoIdSearchText:
+      if (!features_.IsEnabled(
+              bindings::RuntimeFeature::kSearchTextHighlightPseudo)) {
+        return nullptr;
+      }
+      break;
+    case kPseudoIdScrollMarker:
+      // There is one only in a scroller with scroll-marker-group, which is not
+      // parsed yet.
+      return nullptr;
+    default:
+      if (HasUserAgentPart(element, pseudo_id)) {
+        return &EnsureUserAgentPartStyle(element, pseudo_id);
+      }
+      break;
+  }
+
+  const std::pair<PseudoId, std::u16string> key(pseudo_id, argument);
+  const auto find = [&key](Element& of) -> const ComputedStyle* {
+    const auto& styles = of.EnsurePseudoElementStyles();
+    const auto it = styles.find(key);
+    return it == styles.end() ? nullptr : it->second.get();
+  };
+  if (const ComputedStyle* const style = find(element)) {
+    return style;
+  }
+
+  const ComputedStyle* parent = nullptr;
+  if (IsHighlightPseudoElement(pseudo_id)) {
+    // The highlights that it inherits from, from the outermost inwards.
+    std::vector<Element*> outdated;
+    for (Element* ancestor = ParentOfHighlight(element, pseudo_id, argument);
+         ancestor;
+         ancestor = ParentOfHighlight(*ancestor, pseudo_id, argument)) {
+      parent = find(*ancestor);
+      if (parent) {
+        break;
+      }
+      outdated.push_back(ancestor);
+    }
+    for (Element* const ancestor : base::Reversed(outdated)) {
+      parent =
+          &RecalcPseudoElementStyle(*ancestor, pseudo_id, argument, parent);
+    }
+  } else if (const PseudoId around = ParentOfViewTransition(pseudo_id);
+             around != kPseudoIdNone) {
+    parent = EnsurePseudoElementStyle(
+        element, around,
+        around == kPseudoIdViewTransition ? std::u16string_view() : argument);
+  }
+  return &RecalcPseudoElementStyle(element, pseudo_id, argument, parent);
 }
 
 void StyleEngine::UpdateStyles() {
@@ -239,11 +329,19 @@ bool StyleEngine::PrefersDark() const {
   return media_values_.preferred_color_scheme == MediaColorScheme::kDark;
 }
 
-double StyleEngine::RandomBaseValue(const CssRandomKey& key, Element& element) {
+double StyleEngine::RandomBaseValue(const CssRandomKey& key,
+                                    Element& element,
+                                    PseudoId part) {
   RandomBaseValues& values = key.IsElementScoped()
                                  ? element.EnsureRandomBaseValues()
                                  : random_base_values_;
-  const auto [value, is_new] = values.try_emplace(NameOf(key), 0);
+  std::u16string name = NameOf(key);
+  if (key.IsElementScoped() && part != kPseudoIdNone) {
+    // No name of an author holds this character.
+    name += u'\0';
+    name += base::NumberToString16(part);
+  }
+  const auto [value, is_new] = values.try_emplace(std::move(name), 0);
   if (is_new) {
     value->second = base::RandDouble();
   }
@@ -350,27 +448,127 @@ void StyleEngine::UpdateInitialStyles() {
 
 const ComputedStyle& StyleEngine::RecalcStyle(Element& element) {
   Element* const parent = element.FlatTreeParentElement();
-  const ComputedStyle* const parent_style =
+  const ComputedStyle* parent_style =
       parent ? parent->ComputedStyleOf(version_) : initial_element_style_.get();
-  // LayoutTreeBuilderTraversal::LayoutParentElement().
-  const ComputedStyle* layout_parent_style = parent_style;
-  for (Element* ancestor = parent;
-       ancestor && layout_parent_style->Display() == EDisplay::kContents;) {
-    ancestor = ancestor->FlatTreeParentElement();
-    if (ancestor) {
-      layout_parent_style = ancestor->ComputedStyleOf(version_);
+  const ComputedStyle* layout_parent_style =
+      &StyleWithBox(parent, *parent_style);
+  bool is_in_display_none = parent && parent_style->IsEnsuredInDisplayNone();
+  if (const PseudoId part =
+          parent ? UserAgentPartAround(*parent, element) : kPseudoIdNone;
+      part != kPseudoIdNone) {
+    parent_style = &EnsureUserAgentPartStyle(*parent, part);
+    if (parent_style->Display() != EDisplay::kContents) {
+      layout_parent_style = parent_style;
     }
+    is_in_display_none |= parent_style->IsEnsuredInDisplayNone();
   }
   Element* const root = document_->DocumentElement();
   const StyleParents parents{
       .parent = *parent_style,
       .layout_parent = *layout_parent_style,
       .root = &element == root ? nullptr : root->ComputedStyleOf(version_)};
-  element.SetComputedStyle(
-      ResolveStyle(element, parents,
-                   parent && parent_style->IsEnsuredInDisplayNone(), *this),
-      version_);
+  element.SetComputedStyle(ResolveStyle(element, /*part=*/nullptr, parents,
+                                        is_in_display_none, *this),
+                           version_);
   return *element.ComputedStyleOf(version_);
+}
+
+const ComputedStyle& StyleEngine::EnsureUserAgentPartStyle(Element& host,
+                                                           PseudoId pseudo_id) {
+  scoped_refptr<const ComputedStyle>& style =
+      host.EnsurePseudoElementStyles()[{pseudo_id, std::u16string()}];
+  if (!style) {
+    cppgc::Member<Element>& stand_in =
+        user_agent_parts_[pseudo_id - kPseudoIdPlaceholder];
+    if (!stand_in) {
+      // Its attributes, which no script sees, change no style, so the styles
+      // that this update has stay up to date.
+      const bool is_up_to_date = dom_tree_version_ == DomTreeVersion();
+      stand_in = CreateUserAgentPart(*document_, pseudo_id);
+      if (is_up_to_date) {
+        dom_tree_version_ = DomTreeVersion();
+      }
+    }
+    const ComputedStyle& parent = *host.ComputedStyleOf(version_);
+    const UserAgentPart part{.host = host, .id = pseudo_id};
+    const StyleParents parents{
+        .parent = parent,
+        .layout_parent = StyleWithBox(&host, parent),
+        .root = document_->DocumentElement()->ComputedStyleOf(version_)};
+    style = ResolveStyle(*stand_in, &part, parents,
+                         parent.IsEnsuredInDisplayNone(), *this);
+  }
+  return *style;
+}
+
+const ComputedStyle& StyleEngine::StyleWithBox(const Element* ancestor,
+                                               const ComputedStyle& style) {
+  // LayoutTreeBuilderTraversal::LayoutParentElement().
+  const ComputedStyle* result = &style;
+  while (ancestor && result->Display() == EDisplay::kContents) {
+    Element* const parent = ancestor->FlatTreeParentElement();
+    if (!parent) {
+      break;
+    }
+    const PseudoId part = UserAgentPartAround(*parent, *ancestor);
+    if (part != kPseudoIdNone) {
+      result = &EnsureUserAgentPartStyle(*parent, part);
+    }
+    if (part == kPseudoIdNone || result->Display() == EDisplay::kContents) {
+      result = parent->ComputedStyleOf(version_);
+    }
+    ancestor = parent;
+  }
+  return *result;
+}
+
+Element* StyleEngine::ParentOfHighlight(const Element& element,
+                                        PseudoId pseudo_id,
+                                        std::u16string_view argument) {
+  for (Element* ancestor = element.FlatTreeParentElement(); ancestor;
+       ancestor = ancestor->FlatTreeParentElement()) {
+    if (ancestor->ComputedStyleOf(version_)->HasPseudoElementStyle(pseudo_id) &&
+        (pseudo_id != kPseudoIdHighlight ||
+         HasRulesForPseudoElement(*ancestor, pseudo_id, argument, *this))) {
+      return ancestor;
+    }
+  }
+  return nullptr;
+}
+
+const ComputedStyle& StyleEngine::RecalcPseudoElementStyle(
+    Element& element,
+    PseudoId pseudo_id,
+    std::u16string_view argument,
+    const ComputedStyle* parent) {
+  const ComputedStyle& style = *element.ComputedStyleOf(version_);
+  const ComputedStyle& root =
+      *document_->DocumentElement()->ComputedStyleOf(version_);
+  scoped_refptr<const ComputedStyle> result;
+  if (IsHighlightPseudoElement(pseudo_id)) {
+    const ComputedStyle& inherited = parent ? *parent : *initial_element_style_;
+    result = ResolvePseudoElementStyle(element, pseudo_id, argument,
+                                       {.parent = inherited,
+                                        .layout_parent = inherited,
+                                        .root = &root,
+                                        .originating = &style},
+                                       *this);
+  } else {
+    // ParentLayoutObject() gives none in `display: none`.
+    result = ResolvePseudoElementStyle(
+        element, pseudo_id, argument,
+        {.parent = parent ? *parent : style,
+         .layout_parent = style.IsEnsuredInDisplayNone()
+                              ? style
+                              : StyleWithBox(&element, style),
+         .root = &root},
+        *this);
+  }
+  scoped_refptr<const ComputedStyle>& cached =
+      element
+          .EnsurePseudoElementStyles()[{pseudo_id, std::u16string(argument)}];
+  cached = std::move(result);
+  return *cached;
 }
 
 }  // namespace mitto

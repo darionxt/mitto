@@ -180,6 +180,10 @@ class SVGElement : public Element {
   bool synchronizing_ = false;
 };
 
+// Blink's IsOutermostSVGSVGElement(), with no use shadow trees: an svg with no
+// parent, or a parent that is a foreignObject or no SVG element.
+bool IsOutermostSVGSVGElement(const SVGElement& element);
+
 }  // namespace mitto
 
 #endif  // MITTO_DOM_SVG_ELEMENT_H_

@@ -73,6 +73,7 @@
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/slot_assignment.h"
 #include "mitto/dom/text.h"
+#include "mitto/dom/user_agent_part.h"
 #include "mitto/dom/window.h"
 #include "third_party/abseil-cpp/absl/container/flat_hash_set.h"
 #include "v8/include/cppgc/persistent.h"
@@ -1280,6 +1281,9 @@ Node* Node::FlatTreeParent() const {
     auto* const element = static_cast<Element*>(parent);
     if (element->GetShadowRoot()) {
       return slot_assignment::FindSlot(*this);
+    }
+    if (IsHiddenByUserAgent(*element, *this)) {
+      return nullptr;
     }
     if (element->HasHTMLTagName(u"slot")) {
       auto* const slot = static_cast<HTMLSlotElement*>(element);

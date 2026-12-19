@@ -24,9 +24,16 @@
 
 #include "mitto/dom/html_body_element.h"
 
+#include <optional>
+
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_html_body_element.h"
+#include "mitto/css/color.h"
+#include "mitto/dom/document.h"
 #include "mitto/dom/event_handler_attributes.h"
+#include "mitto/dom/presentational_hints.h"
+#include "mitto/dom/style_version.h"
+#include "mitto/style/system_colors.h"
 
 namespace mitto {
 
@@ -40,6 +47,37 @@ HTMLBodyElement::HTMLBodyElement(Document& document)
 
 const bindings::WrapperTypeInfo* HTMLBodyElement::GetWrapperTypeInfo() const {
   return &bindings::V8HTMLBodyElement::kWrapperTypeInfo;
+}
+
+void HTMLBodyElement::AttributeChanged(const QualifiedName& name,
+                                       const std::u16string* old_value,
+                                       const std::u16string* new_value) {
+  LinkColorChanged(name, new_value);
+  HTMLElement::AttributeChanged(name, old_value, new_value);
+}
+
+void HTMLBodyElement::DidCloneAttributes() {
+  for (const Attribute& attribute : attributes()) {
+    LinkColorChanged(attribute.name, &attribute.value);
+  }
+  HTMLElement::DidCloneAttributes();
+}
+
+void HTMLBodyElement::LinkColorChanged(const QualifiedName& name,
+                                       const std::u16string* value) {
+  // No link counts as visited, whose color vlink is.
+  const bool is_active = name.local_name == u"alink";
+  if (name.namespace_uri || (!is_active && name.local_name != u"link")) {
+    return;
+  }
+  const std::optional<Color> color =
+      value ? ParseColorWithLegacyRules(*value) : std::nullopt;
+  if (value && !color) {
+    return;
+  }
+  TextLinkColors& colors = GetDocument().GetTextLinkColors();
+  (is_active ? colors.active_link : colors.link) = color;
+  IncrementStyleVersion();
 }
 
 std::u16string_view HTMLBodyElement::WindowEventNameForAttributeName(
