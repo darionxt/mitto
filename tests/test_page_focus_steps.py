@@ -4,7 +4,7 @@ tests/focus_steps_cases.js runs in a Page at an empty page that a local server g
 close() of a dialog focus, the inertness of a modal dialog, what showPopover() and hidePopover() focus, and the focus
 that reportValidity() and a form's submission give the first invalid control. A top-level document processes its
 autofocus candidates once, so each autofocus case is a page of its own, _AUTOFOCUS_PAGES, which a Page of its own
-opens: the page's markup in a body whose head watches the focus events at the window and the focused element at the
+opens: the page's markup in a body whose head watches the focus events at elements and the focused element at the
 first animation frame, and _AUTOFOCUS_RESULT gives what they saw and the focused element after the page's own steps.
 Each case's value, and the console messages that the page's documents added, are compared with what Chrome for Testing
 157.0.8103.79 gave for the same pages and scripts, in tests/data/focus_steps_cases.json, whose messages are those that
@@ -31,8 +31,10 @@ _CASES = (_TESTS / "focus_steps_cases.js").read_text(encoding="utf-8")
 _PAGE = b"<!DOCTYPE html><html><head><title>t</title></head><body></body></html>"
 _AUTOFOCUS_PATH = "/autofocus/"
 
-# What the head of each autofocus page does: it names each focus event at the window and keeps the focused element
-# of the first animation frame, which follows frames and shadow roots, as chain() does.
+# What the head of each autofocus page does: it names each focus event that the window sees at an element, and keeps
+# the focused element of the first animation frame, which follows frames and shadow roots, as chain() does. The
+# window's own events are not kept: Chrome fires its focus as the tab takes the focus at load, before the page's
+# steps or after them.
 _AUTOFOCUS_HEAD = """<!DOCTYPE html><html><head><title>t</title><script>
 const named = (target) => {
   if (target === null) return "null";
@@ -42,7 +44,7 @@ const named = (target) => {
 };
 window.events = [];
 for (const type of ["focus", "blur", "focusin", "focusout"]) {
-  window.addEventListener(type, (e) => events.push(e.type + ">" + named(e.target)), true);
+  window.addEventListener(type, (e) => e.target !== window && events.push(e.type + ">" + named(e.target)), true);
 }
 window.chain = () => {
   const chain = [];
