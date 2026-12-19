@@ -300,7 +300,7 @@ class PageRequests {
   // What the Session sends.
   void OnResponseStarted(const PageResponseStarted& response);
   void OnResponseBody(PageResponseBody body);
-  void OnResponseEnded(const PageResponseEnded& ended);
+  void OnResponseEnded(PageResponseEnded ended);
   void OnRequestBodyCredit(const PageCredit& credit);
   void OnUploadProgress(const PageUploadProgress& progress);
   void OnIsolation(const PageIsolation& isolation);
@@ -442,9 +442,14 @@ class PageRequests {
   static bool IsFrozen(const Open& open);
   // What the On...() methods do with what they do not hold.
   void ProcessResponseStarted(const PageResponseStarted& response);
-  // Whose bytes were counted as it was held, if `held`.
-  void ProcessResponseBody(PageResponseBody body, bool held);
+  // Whose bytes were counted as it was held, if `held`. Returns false if it
+  // refused them, or found no request.
+  bool ProcessResponseBody(PageResponseBody body, bool held);
   void ProcessResponseEnded(const PageResponseEnded& ended);
+  // Takes the last bytes of a navigation's body that came in its end, and
+  // returns whether the request goes on to its end: it is a navigation, the
+  // Page did not refuse them, and taking them did not end it.
+  bool TakeBodyOfEnd(PageResponseBody body);
   void ProcessRedirect(const PageRedirect& redirect);
   void ProcessRequestBodyCredit(const PageCredit& credit);
   void ProcessUploadProgress(const PageUploadProgress& progress);
