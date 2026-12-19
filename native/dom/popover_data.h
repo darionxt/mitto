@@ -42,6 +42,14 @@ class PopoverData final : public cppgc::GarbageCollected<PopoverData> {
   void set_invoker(Element* invoker) { invoker_ = invoker; }
   bool hiding_this_popover() const { return hiding_this_popover_; }
   void set_hiding_this_popover(bool hiding) { hiding_this_popover_ = hiding; }
+  // The element that had the focus as the popover showed, the first of the
+  // stacks, which gets it back as the popover hides.
+  Element* previously_focused_element() const {
+    return previously_focused_element_.Get();
+  }
+  void set_previously_focused_element(Element* element) {
+    previously_focused_element_ = element;
+  }
 
   // The task that dispatches the queued toggle event, as Blink's
   // PostCancellableTask() handle: 0 for none, and another number once a
@@ -69,6 +77,7 @@ class PopoverData final : public cppgc::GarbageCollected<PopoverData> {
   PopoverValueType type_;
   PopoverVisibilityState visibility_state_ = PopoverVisibilityState::kHidden;
   cppgc::Member<Element> invoker_;
+  cppgc::Member<Element> previously_focused_element_;
   bool hiding_this_popover_ = false;
   uint64_t pending_toggle_event_task_ = 0;
   bool pending_toggle_event_started_closed_ = false;

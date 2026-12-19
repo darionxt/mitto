@@ -415,6 +415,8 @@ void Document::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(popover_removal_root_);
   visitor->Trace(focused_element_);
   visitor->Trace(sequential_focus_navigation_starting_point_);
+  autofocus_candidates_.Trace(visitor);
+  modal_dialogs_.Trace(visitor);
 }
 
 void Document::SetPopoverHintStackParent(HTMLElement* parent) {

@@ -51,6 +51,7 @@
 #include "mitto/dom/event.h"
 #include "mitto/dom/event_handler_attributes.h"
 #include "mitto/dom/event_target.h"
+#include "mitto/dom/focus_params.h"
 #include "mitto/dom/html_details_element.h"
 #include "mitto/dom/html_dialog_element.h"
 #include "mitto/dom/html_form_element.h"
@@ -789,10 +790,12 @@ HTMLElement* FindTopmostPopoverAncestor(
 // CloseEntirePopoverStack(): hides the stack's popovers, the topmost first.
 void CloseEntirePopoverStack(
     PopoverStack& stack,
+    HTMLElement::HidePopoverFocusBehavior focus_behavior,
     HTMLElement::HidePopoverTransitionBehavior transition_behavior) {
   while (!stack.empty()) {
     HTMLElement* const stack_top = stack.back();
-    stack_top->HidePopoverInternal(/*invoker=*/nullptr, transition_behavior,
+    stack_top->HidePopoverInternal(/*invoker=*/nullptr, focus_behavior,
+                                   transition_behavior,
                                    /*exception_state=*/nullptr);
     // One that could not hide stays: stop rather than loop.
     if (!stack.empty() && stack.back() == stack_top) {
@@ -821,7 +824,7 @@ void HTMLElement::UpdatePopoverAttribute(const std::u16string* value) {
     // If the popover type is changing, hide it.
     if (PopoverOpen()) {
       HidePopoverInternal(
-          /*invoker=*/nullptr,
+          /*invoker=*/nullptr, HidePopoverFocusBehavior::kFocusPreviousElement,
           HidePopoverTransitionBehavior::kFireEventsAndWaitForTransitions,
           /*exception_state=*/nullptr);
       // Event handlers could have changed the popover attribute.
@@ -952,7 +955,7 @@ void HTMLElement::ShowPopover(
 
 void HTMLElement::HidePopover(bindings::ExceptionState& exception_state) {
   HidePopoverInternal(
-      /*invoker=*/nullptr,
+      /*invoker=*/nullptr, HidePopoverFocusBehavior::kFocusPreviousElement,
       HidePopoverTransitionBehavior::kFireEventsAndWaitForTransitions,
       &exception_state);
 }
@@ -985,6 +988,7 @@ void HTMLElement::ShowPopoverInternal(
     return;
   }
 
+  bool should_restore_focus = false;
   const PopoverValueType original_type = PopoverType();
   bool new_popover_is_auto = original_type == PopoverValueType::kAuto;
   if (new_popover_is_auto || original_type == PopoverValueType::kHint) {
@@ -1002,6 +1006,7 @@ void HTMLElement::ShowPopoverInternal(
                             /*include_event_handler_text=*/true,
                             &original_document);
     };
+    constexpr auto kFocus = HidePopoverFocusBehavior::kNone;
     constexpr auto kTransition =
         HidePopoverTransitionBehavior::kFireEventsAndWaitForTransitions;
     HTMLElement* parent = FindTopmostPopoverAncestor(*this, invoker,
@@ -1009,10 +1014,10 @@ void HTMLElement::ShowPopoverInternal(
     if (parent && StackContains(hint_stack, parent)) {
       // An auto popover nested in a hint is demoted to a hint.
       new_popover_is_auto = false;
-      HideAllPopoversUntil(parent, original_document, kTransition);
+      HideAllPopoversUntil(parent, original_document, kFocus, kTransition);
       append_to_stack = &hint_stack;
     } else {
-      CloseEntirePopoverStack(hint_stack, kTransition);
+      CloseEntirePopoverStack(hint_stack, kFocus, kTransition);
       original_document.SetPopoverHintStackParent(nullptr);
       if (!check_popover_validity("The value of the popover attribute was "
                                   "changed while hiding hint popovers.")) {
@@ -1020,7 +1025,7 @@ void HTMLElement::ShowPopoverInternal(
       }
       parent = FindTopmostPopoverAncestor(*this, invoker, /*is_popover=*/true);
       if (new_popover_is_auto) {
-        HideAllPopoversUntil(parent, original_document, kTransition);
+        HideAllPopoversUntil(parent, original_document, kFocus, kTransition);
         if (!check_popover_validity(
                 "The popover attribute changed while hiding other "
                 "popovers.")) {
@@ -1039,32 +1044,53 @@ void HTMLElement::ShowPopoverInternal(
                                 "changed while hiding popovers.")) {
       return;
     }
+    // Only the first popover of the stacks gives the focus back when it
+    // hides, as there is no other open now.
+    should_restore_focus = original_document.PopoverHintStack().empty() &&
+                           original_document.PopoverAutoStack().empty();
     // Add this popover to the appropriate popover stack.
     append_to_stack->push_back(this);
   }
 
+  popover_data_->set_previously_focused_element(nullptr);
+  const cppgc::Persistent<Element> originally_focused_element(
+      original_document.FocusedElement());
   popover_data_->set_visibility_state(PopoverVisibilityState::kShowing);
   PseudoStateChanged(CssPseudoType::kPopoverOpen);
   SetPopoverInvoker(invoker);
 
+  // The focus's listeners may change the popover, which the steps after see.
+  SetPopoverFocusOnShow();
+  if (should_restore_focus && IsPopover() && PopoverOpen()) {
+    popover_data_->set_previously_focused_element(
+        originally_focused_element.Get());
+  }
+
   // Queue the "opening" toggle event, keeping the old state of one that is
-  // queued already.
+  // queued already, which no newer one replaces if the focus's listeners
+  // hid the popover.
   std::u16string old_state = u"closed";
-  if (popover_data_->has_pending_toggle_event_task()) {
-    old_state = popover_data_->pending_toggle_event_started_closed() ? u"closed"
-                                                                     : u"open";
-    popover_data_->cancel_pending_toggle_event_task();
-  } else {
-    popover_data_->set_pending_toggle_event_started_closed(true);
+  const bool open = PopoverOpen();
+  if (open) {
+    if (popover_data_->has_pending_toggle_event_task()) {
+      old_state = popover_data_->pending_toggle_event_started_closed()
+                      ? u"closed"
+                      : u"open";
+      popover_data_->cancel_pending_toggle_event_task();
+    } else {
+      popover_data_->set_pending_toggle_event_started_closed(true);
+    }
   }
   ToggleEvent* const after_event = ToggleEvent::CreateTrusted(
       u"toggle", old_state, u"open", /*cancelable=*/false, invoker);
   after_event->SetComposed(invoker && ShadowRootReferenceTargetEnabled());
-  QueueToggleEvent(*this, popover_data_, after_event, /*cancelable=*/true);
+  QueueToggleEvent(*this, open ? popover_data_.Get() : nullptr, after_event,
+                   /*cancelable=*/open);
 }
 
 void HTMLElement::HidePopoverInternal(
     Element* invoker,
+    HidePopoverFocusBehavior focus_behavior,
     HidePopoverTransitionBehavior transition_behavior,
     bindings::ExceptionState* exception_state) {
   if (!IsPopoverReady(PopoverTriggerAction::kHide, exception_state,
@@ -1086,10 +1112,10 @@ void HTMLElement::HidePopoverInternal(
       PopoverType() == PopoverValueType::kHint) {
     // Hide any popovers above us in the stack.
     if (document.PopoverHintStackParent() == this) {
-      CloseEntirePopoverStack(hint_stack, transition_behavior);
+      CloseEntirePopoverStack(hint_stack, focus_behavior, transition_behavior);
       document.SetPopoverHintStackParent(nullptr);
     }
-    HideAllPopoversUntil(this, document, transition_behavior);
+    HideAllPopoversUntil(this, document, focus_behavior, transition_behavior);
     // The 'beforetoggle' event handlers could have changed this popover.
     if (!IsPopoverReady(PopoverTriggerAction::kHide, exception_state,
                         /*include_event_handler_text=*/true, &document)) {
@@ -1116,7 +1142,7 @@ void HTMLElement::HidePopoverInternal(
     // one: it hides again, with no events.
     if (stack_containing_this && !stack_containing_this->empty() &&
         stack_containing_this->back() != this) {
-      HideAllPopoversUntil(this, document,
+      HideAllPopoversUntil(this, document, focus_behavior,
                            HidePopoverTransitionBehavior::kNoEventsNoWaiting);
       if (!IsPopoverReady(PopoverTriggerAction::kHide, exception_state,
                           /*include_event_handler_text=*/true, &document)) {
@@ -1154,29 +1180,50 @@ void HTMLElement::HidePopoverInternal(
   SetPopoverInvoker(nullptr);
   popover_data_->set_visibility_state(PopoverVisibilityState::kHidden);
   PseudoStateChanged(CssPseudoType::kPopoverOpen);
+
+  // The element that had the focus before the popover showed gets it back,
+  // if the focus is in the popover and the hiding asks for it. A Page has
+  // no interest invokers, whose next focus Blink would suppress.
+  const cppgc::Persistent<Element> previously_focused_element(
+      popover_data_->previously_focused_element());
+  if (!previously_focused_element) {
+    return;
+  }
+  popover_data_->set_previously_focused_element(nullptr);
+  if (focus_behavior == HidePopoverFocusBehavior::kFocusPreviousElement &&
+      Contains(document.AdjustedFocusedElementIn(document))) {
+    bindings::FocusOptions options;
+    options.prevent_scroll = true;
+    previously_focused_element->Focus(FocusParams(
+        SelectionBehaviorOnFocus::kRestore, FocusType::kScript, options));
+  }
 }
 
 // static
 void HTMLElement::HideAllPopoversUntil(
     const HTMLElement* endpoint,
     Document& document,
+    HidePopoverFocusBehavior focus_behavior,
     HidePopoverTransitionBehavior transition_behavior) {
   if (endpoint && !endpoint->PopoverOpen()) {
     return;
   }
   if (!endpoint) {
-    CloseEntirePopoverStack(document.PopoverHintStack(), transition_behavior);
+    CloseEntirePopoverStack(document.PopoverHintStack(), focus_behavior,
+                            transition_behavior);
     document.SetPopoverHintStackParent(nullptr);
-    CloseEntirePopoverStack(document.PopoverAutoStack(), transition_behavior);
+    CloseEntirePopoverStack(document.PopoverAutoStack(), focus_behavior,
+                            transition_behavior);
     return;
   }
 
   // Hides the popovers above `until` in `stack`, the topmost first, as
   // Blink's hide_stack_until with PopoverHintNewBehavior.
-  const auto hide_stack_until = [transition_behavior](const HTMLElement* until,
-                                                      PopoverStack& stack) {
+  const auto hide_stack_until = [focus_behavior, transition_behavior](
+                                    const HTMLElement* until,
+                                    PopoverStack& stack) {
     if (!StackContains(stack, until)) {
-      CloseEntirePopoverStack(stack, transition_behavior);
+      CloseEntirePopoverStack(stack, focus_behavior, transition_behavior);
       return;
     }
     // The popover just above `until`, which is the last to hide.
@@ -1187,7 +1234,8 @@ void HTMLElement::HideAllPopoversUntil(
     const HTMLElement* const last_to_hide = stack[*position + 1];
     while (last_to_hide && last_to_hide->PopoverOpen() && !stack.empty()) {
       HTMLElement* const stack_top = stack.back();
-      stack_top->HidePopoverInternal(/*invoker=*/nullptr, transition_behavior,
+      stack_top->HidePopoverInternal(/*invoker=*/nullptr, focus_behavior,
+                                     transition_behavior,
                                      /*exception_state=*/nullptr);
       // One that could not hide stays: stop rather than loop.
       if (!stack.empty() && stack.back() == stack_top) {
@@ -1205,7 +1253,8 @@ void HTMLElement::HideAllPopoversUntil(
       if (hint_parent && StackContains(auto_stack, hint_parent)) {
         hide_stack_until(hint_parent, auto_stack);
       } else {
-        CloseEntirePopoverStack(auto_stack, transition_behavior);
+        CloseEntirePopoverStack(auto_stack, focus_behavior,
+                                transition_behavior);
       }
     }
     return;
@@ -1214,13 +1263,28 @@ void HTMLElement::HideAllPopoversUntil(
     return;
   }
   if (document.PopoverHidingNestingCount() == 0) {
-    CloseEntirePopoverStack(hint_stack, transition_behavior);
+    CloseEntirePopoverStack(hint_stack, focus_behavior, transition_behavior);
     document.SetPopoverHintStackParent(nullptr);
   }
   if (!StackContains(auto_stack, endpoint)) {
     return;
   }
   hide_stack_until(endpoint, auto_stack);
+}
+
+void HTMLElement::SetPopoverFocusOnShow() {
+  GetDocument().UpdateStyleAndLayoutTreeForElement(*this);
+  if (HasHTMLTagName(u"dialog")) {
+    static_cast<HTMLDialogElement*>(this)->SetFocusForDialog();
+    return;
+  }
+  Element* const control = IsAutofocusable() ? this : GetAutofocusDelegate();
+  if (!control) {
+    return;
+  }
+  const cppgc::Persistent<Element> held(control);
+  control->Focus();
+  control->GetDocument().FinalizeAutofocusAfterFocusingSteps();
 }
 
 // static
@@ -1384,8 +1448,8 @@ bool HTMLElement::HandleCommandInternal(HTMLElement& invoker,
   }
   const cppgc::Persistent<HTMLElement> self(this);
   Document& document = GetDocument();
-  // Blink's light dismiss, focus and the top layer, which come first or go
-  // with it in Chrome, are not a Page's yet (roadmap, M9).
+  // Blink's light dismiss and the top layer, which come first or go with it
+  // in Chrome, are not a Page's yet (roadmap, M9).
   const bool can_show =
       IsPopoverReady(PopoverTriggerAction::kShow, /*exception_state=*/nullptr,
                      /*include_event_handler_text=*/true, &document) &&
@@ -1398,7 +1462,7 @@ bool HTMLElement::HandleCommandInternal(HTMLElement& invoker,
        command == CommandEventType::kHidePopover);
   if (can_hide) {
     HidePopoverInternal(
-        &invoker,
+        &invoker, HidePopoverFocusBehavior::kFocusPreviousElement,
         HidePopoverTransitionBehavior::kFireEventsAndWaitForTransitions,
         /*exception_state=*/nullptr);
     return true;
@@ -1448,7 +1512,7 @@ void HTMLElement::RemovedFrom(Node& insertion_point) {
     Document& document = GetDocument();
     Node* const previous_root = document.PopoverRemovalRoot();
     document.SetPopoverRemovalRoot(&TreeRoot());
-    HidePopoverInternal(/*invoker=*/nullptr,
+    HidePopoverInternal(/*invoker=*/nullptr, HidePopoverFocusBehavior::kNone,
                         HidePopoverTransitionBehavior::kNoEventsNoWaiting,
                         /*exception_state=*/nullptr);
     document.SetPopoverRemovalRoot(previous_root);

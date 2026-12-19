@@ -27,9 +27,10 @@
 //
 // The HTML Standard's dialog element: show(), showModal(), close() and
 // requestClose() with their beforetoggle, toggle, cancel and close events, as
-// Blink's HTMLDialogElement fires them. Without layout, focus or input, a
-// modal one is only modal for :modal: it puts nothing in a top layer, makes
-// nothing inert, moves no focus, and no Escape key or click outside closes
+// Blink's HTMLDialogElement fires them, and the focus, which the dialog
+// focusing steps move into it and close() gives back. A modal one matches
+// :modal and makes the rest of its document inert, but puts nothing in a top
+// layer, which a Page has none of, and no Escape key or click outside closes
 // it.
 //
 // Upstream: third_party/blink/renderer/core/html/html_dialog_element.h
@@ -105,6 +106,13 @@ class HTMLDialogElement final : public HTMLElement {
   bool HandleCommandInternal(HTMLElement& invoker,
                              CommandEventType command) override;
 
+  // Blink's SetFocusForDialog(), the dialog focusing steps of a dialog that
+  // shows as a popover: its focus delegate, or the dialog itself if it has
+  // autofocus or no delegate, gets the focus, which a modal dialog that
+  // can't have it takes from the document, and the autofocus candidates go.
+  // The element that had the focus gets it back when the dialog closes.
+  void SetFocusForDialog();
+
   // Whether it has the open attribute.
   bool IsOpen() const;
   // Whether showModal() opened it, which :modal matches, until close() or a
@@ -121,6 +129,12 @@ class HTMLDialogElement final : public HTMLElement {
 
  private:
   void SetIsModal(bool is_modal);
+  // SetFocusForDialogLegacy(), the dialog focusing steps of show() and
+  // showModal(), as DialogNewFocusBehavior is off: in the flat tree inside,
+  // but for that of a dialog inside, the first element that has autofocus and
+  // can have the focus gets it, or else the first that can, or else the
+  // dialog, or no element if it can't either.
+  void SetFocusForDialogLegacy();
 
   enum class ClosedByState { kAny, kCloseRequest, kNone };
 
@@ -158,6 +172,9 @@ class HTMLDialogElement final : public HTMLElement {
   // Blink, so that a request that a listener canceled keeps nothing alive.
   cppgc::WeakMember<Element> request_close_source_element_;
   bool is_modal_ = false;
+  // The element that had the focus when the dialog focusing steps ran, which
+  // close() gives it back to.
+  cppgc::Member<Element> previously_focused_element_;
   // close() runs, so that removing the open attribute does nothing else.
   bool is_closing_ = false;
   cppgc::Member<ToggleEvent> pending_toggle_event_;

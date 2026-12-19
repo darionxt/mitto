@@ -182,6 +182,29 @@ TEST(FocusTest, Inertness) {
             (std::vector<std::string>{"inert", "in-inert"}));
 }
 
+TEST(FocusTest, FocusDelegates) {
+  const StyledDocument document(
+      u"<!DOCTYPE html><body>"
+      u"<dialog id=dialog open><div id=dialog-minus tabindex=-1></div>"
+      u"<input id=dialog-input></dialog>"
+      u"<dialog id=dialog-auto open><input id=first>"
+      u"<div autofocus><input id=inner autofocus></div>"
+      u"<input autofocus></dialog>"
+      u"<div id=div><div id=div-minus tabindex=-1></div><input></div>");
+  // A dialog's focus goes only to what the sequential order has. An element
+  // with autofocus that can't have the focus is passed over, and what it
+  // holds is not.
+  EXPECT_EQ(document.ById(u"dialog").GetFocusDelegate(),
+            &document.ById(u"dialog-input"));
+  EXPECT_EQ(document.ById(u"dialog").GetAutofocusDelegate(), nullptr);
+  EXPECT_EQ(document.ById(u"dialog-auto").GetFocusDelegate(),
+            &document.ById(u"inner"));
+  EXPECT_EQ(document.ById(u"dialog-auto").GetAutofocusDelegate(),
+            &document.ById(u"inner"));
+  EXPECT_EQ(document.ById(u"div").GetFocusDelegate(),
+            &document.ById(u"div-minus"));
+}
+
 TEST(FocusTest, NothingHasTheFocusWithoutAWindow) {
   const StyledDocument document(
       u"<!DOCTYPE html><body><button id=button></button>");

@@ -117,8 +117,9 @@ class HTMLElement : public Element {
   // hidePopover() run it: the beforetoggle event, the popover stacks, which
   // showing an auto or hint popover closes down to its nearest open popover
   // ancestor, and the toggle event that a task fires, which a later change
-  // folds into itself. A Page has no focus, top layer, close watcher or
-  // light dismiss for a popover yet.
+  // folds into itself, and the focus, which a popover's autofocus delegate
+  // gets as it shows, and the element that had it gets back as it hides. A
+  // Page has no top layer, close watcher or light dismiss for a popover yet.
   bool TogglePopover(
       const std::optional<bindings::TogglePopoverOptionsOrBoolean>& options,
       bindings::ExceptionState& exception_state);
@@ -137,6 +138,12 @@ class HTMLElement : public Element {
   // the popover it invoked while the popover is open with it.
   void SetPopoverInvoker(Element* invoker);
 
+  // Whether a popover that hides gives the focus back to the element that
+  // had it before it showed, if the focus is in it.
+  enum class HidePopoverFocusBehavior {
+    kNone,
+    kFocusPreviousElement,
+  };
   enum class HidePopoverTransitionBehavior {
     kFireEventsAndWaitForTransitions,
     kNoEventsNoWaiting,
@@ -144,6 +151,7 @@ class HTMLElement : public Element {
   void ShowPopoverInternal(Element* invoker,
                            bindings::ExceptionState* exception_state);
   void HidePopoverInternal(Element* invoker,
+                           HidePopoverFocusBehavior focus_behavior,
                            HidePopoverTransitionBehavior transition_behavior,
                            bindings::ExceptionState* exception_state);
   // Hides every open popover above `endpoint` in its stack, or every one for
@@ -151,6 +159,7 @@ class HTMLElement : public Element {
   static void HideAllPopoversUntil(
       const HTMLElement* endpoint,
       Document& document,
+      HidePopoverFocusBehavior focus_behavior,
       HidePopoverTransitionBehavior transition_behavior);
   // The open popover that an element entering the top layer, such as a
   // dialog that shows, is nested in, whose stack keeps its popovers open.
@@ -326,6 +335,11 @@ class HTMLElement : public Element {
   // Blink's UpdatePopoverAttribute(): a change of type hides it, and no valid
   // value leaves it no popover.
   void UpdatePopoverAttribute(const std::u16string* value);
+  // Blink's SetPopoverFocusOnShow(): a dialog runs the dialog focusing steps;
+  // any other popover gives the focus to itself if it has autofocus, or else
+  // to its autofocus delegate, and the autofocus candidates go, or leaves the
+  // focus where it is if it has neither.
+  void SetPopoverFocusOnShow();
 
   cppgc::Member<PopoverData> popover_data_;
   cppgc::Member<ElementInternals> internals_;

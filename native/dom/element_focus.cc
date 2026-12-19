@@ -11,6 +11,8 @@
 // Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2012, 2013 Apple Inc.
 // All rights reserved.
 //           (C) 2007 Eric Seidel (eric@webkit.org)
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2013 Apple Inc. All rights
+// reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -62,12 +64,15 @@
 // Page (layout_object_factory.cc), so it can't have the focus, a Known Gap.
 //
 // Upstream: third_party/blink/renderer/core/dom/element.cc
+// Upstream: third_party/blink/renderer/core/dom/container_node.cc
 // Upstream: third_party/blink/renderer/core/dom/user_action_element_traversal.h
 // Upstream: third_party/blink/renderer/core/page/spatial_navigation.cc
 
 #include <algorithm>
 #include <vector>
 
+#include "base/strings/strcat.h"
+#include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/dictionaries.h"
 #include "mitto/bindings/interfaces_without_class.h"
 #include "mitto/bindings/known_gap.h"
@@ -89,6 +94,7 @@
 #include "mitto/dom/objects_behind.h"
 #include "mitto/dom/popover_data.h"
 #include "mitto/dom/pseudo_class_state.h"
+#include "mitto/dom/sandbox_flags.h"
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/style_version.h"
 #include "mitto/dom/window.h"
@@ -521,18 +527,13 @@ Element* Element::GetFocusableArea() const {
   return GetFocusDelegate();
 }
 
-Element* Element::GetFocusDelegate() const {
-  const ShadowRoot* const shadow_root = GetShadowRoot();
-  if (shadow_root && !shadow_root->DelegatesFocus()) {
-    return nullptr;
-  }
-  const Node& where_to_look = IsShadowHostWithDelegatesFocus()
-                                  ? static_cast<const Node&>(*shadow_root)
-                                  : static_cast<const Node&>(*this);
-  // ContainerNode::GetAutofocusDelegate(): the first element with autofocus
-  // that has a focusable area.
-  for (Node* node = where_to_look.FirstChild(); node;
-       node = node->NextInTree(&where_to_look)) {
+namespace {
+
+// ContainerNode::GetAutofocusDelegate() of `container`: the first element
+// inside, in tree order, that has autofocus and a focusable area.
+Element* AutofocusDelegateOf(const Node& container) {
+  for (Node* node = container.FirstChild(); node;
+       node = node->NextInTree(&container)) {
     if (!node->IsElementNode()) {
       continue;
     }
@@ -547,13 +548,37 @@ Element* Element::GetFocusDelegate() const {
       return area;
     }
   }
+  return nullptr;
+}
+
+}  // namespace
+
+Element* Element::GetAutofocusDelegate() const {
+  return AutofocusDelegateOf(*this);
+}
+
+Element* Element::GetFocusDelegate() const {
+  const ShadowRoot* const shadow_root = GetShadowRoot();
+  if (shadow_root && !shadow_root->DelegatesFocus()) {
+    return nullptr;
+  }
+  const Node& where_to_look = IsShadowHostWithDelegatesFocus()
+                                  ? static_cast<const Node&>(*shadow_root)
+                                  : static_cast<const Node&>(*this);
+  if (Element* const autofocus_delegate = AutofocusDelegateOf(where_to_look)) {
+    return autofocus_delegate;
+  }
+  // A dialog gives the focus at first only to an element that sequential
+  // navigation could reach, not to one that only a click could.
+  const bool is_dialog = HasHTMLTagName(u"dialog");
   for (Node* node = where_to_look.FirstChild(); node;
        node = node->NextInTree(&where_to_look)) {
     if (!node->IsElementNode()) {
       continue;
     }
     auto& descendant = static_cast<Element&>(*node);
-    if (descendant.IsFocusable()) {
+    if (descendant.IsFocusable() &&
+        (!is_dialog || FocusController::AdjustedTabIndex(descendant) >= 0)) {
       return &descendant;
     }
     if (Element* const area = descendant.GetFocusableArea()) {
@@ -611,6 +636,43 @@ bool Element::ContainsKeyboardFocusableElementsSlow() const {
 bool Element::IsAutofocusable() const {
   return (IsHTMLElement() || NamespaceURI() == html_names::kSvgNamespace) &&
          FindAttribute(u"autofocus");
+}
+
+void Element::EnqueueAutofocus() {
+  if (!IsAutofocusable()) {
+    return;
+  }
+  // A document that its window no longer shows has none, as Blink's
+  // domWindow() is null once the document shut down.
+  Document& document = GetDocument();
+  Window* const window = document.DefaultView();
+  if (!window || !document.IsCurrentDocumentOfItsWindow()) {
+    return;
+  }
+  if (document.IsSandboxed(SandboxFlags::kAutomaticFeatures)) {
+    window->AddConsoleMessage(
+        ConsoleLevel::kError,
+        base::StrCat({"Blocked autofocusing on a <",
+                      base::UTF16ToUTF8(TagQName().ToString()),
+                      "> element because the element's frame is sandboxed and "
+                      "the 'allow-scripts' permission is not set."}));
+    return;
+  }
+  // Frame::IsCrossOriginToOutermostMainFrame() of each frame from the
+  // element's up.
+  for (Frame* frame = document.GetFrame(); frame; frame = frame->Parent()) {
+    const Window* const frame_window = frame->DomWindow();
+    if (!frame_window || frame_window->CanAccessTop()) {
+      continue;
+    }
+    window->AddConsoleMessage(
+        ConsoleLevel::kError,
+        base::StrCat({"Blocked autofocusing on a <",
+                      base::UTF16ToUTF8(TagQName().ToString()),
+                      "> element in a cross-origin subframe."}));
+    return;
+  }
+  document.TopDocument().EnqueueAutofocusCandidate(*this);
 }
 
 bool Element::MayTriggerVirtualKeyboard() const {

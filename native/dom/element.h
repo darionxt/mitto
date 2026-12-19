@@ -425,8 +425,12 @@ class Element : public Node {
   Element* GetFocusableArea() const;
   // The focus delegate of the element, or of its shadow root if that
   // delegates the focus: the first element inside that has autofocus and a
-  // focusable area, or else the first focusable one, or null.
+  // focusable area, or else the first focusable one, which for a dialog is
+  // one that sequential navigation can reach, or null.
   Element* GetFocusDelegate() const;
+  // ContainerNode::GetAutofocusDelegate(): the first element inside, not in
+  // a shadow tree, that has autofocus and a focusable area, or null.
+  Element* GetAutofocusDelegate() const;
   // TreeScope::AdjustedFocusedElement() of the element's tree: the element
   // that has the focus, or the host in this tree of the shadow tree that holds
   // it, or the element of the frame that holds it.
@@ -1005,6 +1009,12 @@ class Element : public Node {
   // parsed before the host's was in one, as their insertion is.
   void UpdateFocusgroup(const std::u16string* input);
   void UpdateFocusgroupInShadowRootIfNeeded();
+  // EnqueueAutofocus() of Element::InsertedInto(): an element with autofocus
+  // that went into a document of a window becomes a candidate of the
+  // top-level document, unless a sandbox without allow-scripts, or a frame
+  // around whose origin is not the top-level frame's, stops it, which the
+  // console says.
+  void EnqueueAutofocus();
   void UpdateName(const std::u16string* old_value,
                   const std::u16string* new_value);
   void UpdateId(const std::u16string* old_value,

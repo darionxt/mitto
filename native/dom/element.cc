@@ -811,6 +811,11 @@ Node::InsertionNotificationRequest Element::InsertedInto(
   // insertion point is, and in the insertion point's tree unless it is in a
   // shadow tree that moves with its host, so that neither needs a walk up
   // from it, as Blink's flags and tree scopes need none.
+  // An element with autofocus becomes a candidate, before its
+  // connectedCallback, as in Blink's Element::InsertedInto().
+  if (insertion_point.IsConnected()) {
+    EnqueueAutofocus();
+  }
   // A custom element queues connectedCallback, or connectedMoveCallback in a
   // moveBefore(), as Blink's Element::InsertedInto() does. The state goes
   // first, so that an element that queues nothing takes no walk.

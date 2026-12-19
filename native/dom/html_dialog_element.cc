@@ -37,6 +37,8 @@
 #include "mitto/css/css_selector.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/event.h"
+#include "mitto/dom/flat_tree.h"
+#include "mitto/dom/focus_params.h"
 #include "mitto/dom/toggle_event.h"
 #include "mitto/dom/window.h"
 #include "mitto/dom/window_tasks.h"
@@ -63,6 +65,7 @@ void HTMLDialogElement::Trace(cppgc::Visitor* visitor) const {
   HTMLElement::Trace(visitor);
   visitor->Trace(pending_toggle_event_);
   visitor->Trace(request_close_source_element_);
+  visitor->Trace(previously_focused_element_);
 }
 
 bool HTMLDialogElement::IsOpen() const {
@@ -131,7 +134,9 @@ void HTMLDialogElement::Show(bindings::ExceptionState& exception_state) {
   // others close.
   HideAllPopoversUntil(
       TopLayerElementPopoverAncestor(*this), GetDocument(),
+      HidePopoverFocusBehavior::kNone,
       HidePopoverTransitionBehavior::kFireEventsAndWaitForTransitions);
+  SetFocusForDialogLegacy();
 }
 
 void HTMLDialogElement::ShowModal(bindings::ExceptionState& exception_state) {
@@ -178,7 +183,9 @@ void HTMLDialogElement::ShowModalInternal(
   SetCloseWatcherEnabledState();
   HideAllPopoversUntil(
       TopLayerElementPopoverAncestor(*this), GetDocument(),
+      HidePopoverFocusBehavior::kNone,
       HidePopoverTransitionBehavior::kFireEventsAndWaitForTransitions);
+  SetFocusForDialogLegacy();
 }
 
 void HTMLDialogElement::Close(
@@ -192,22 +199,49 @@ void HTMLDialogElement::CloseInternal(
   if (is_closing_) {
     return;
   }
-  const base::AutoReset<bool> closing(&is_closing_, true);
-  if (!IsOpen()) {
+  bool was_modal = false;
+  {
+    const base::AutoReset<bool> closing(&is_closing_, true);
+    if (!IsOpen()) {
+      return;
+    }
+    DispatchToggleEvents(/*opening=*/false, invoker, /*as_modal=*/false);
+    // A beforetoggle listener may have removed the open attribute itself.
+    if (!IsOpen()) {
+      return;
+    }
+    RemoveAttribute(QualifiedName{.local_name = u"open"});
+    was_modal = is_modal_;
+    SetIsModal(false);
+    if (return_value) {
+      return_value_ = *return_value;
+    }
+    ScheduleCloseEvent();
+    DestroyCloseWatcher();
+  }
+  // The element that had the focus before the dialog focusing steps gets it
+  // back, last, as its listeners may change the dialog: if the dialog was
+  // modal, or the focus is in it in the flat tree.
+  const cppgc::Persistent<Element> previously_focused_element(
+      previously_focused_element_.Get());
+  if (!previously_focused_element) {
     return;
   }
-  DispatchToggleEvents(/*opening=*/false, invoker, /*as_modal=*/false);
-  // A beforetoggle listener may have removed the open attribute itself.
-  if (!IsOpen()) {
-    return;
+  previously_focused_element_ = nullptr;
+  bool focus_is_inside = false;
+  for (const Node* node = GetDocument().FocusedElement(); node;
+       node = node->FlatTreeParent()) {
+    if (node == this) {
+      focus_is_inside = true;
+      break;
+    }
   }
-  RemoveAttribute(QualifiedName{.local_name = u"open"});
-  SetIsModal(false);
-  if (return_value) {
-    return_value_ = *return_value;
+  if (was_modal || focus_is_inside) {
+    bindings::FocusOptions options;
+    options.prevent_scroll = true;
+    previously_focused_element->Focus(FocusParams(
+        SelectionBehaviorOnFocus::kNone, FocusType::kScript, options));
   }
-  ScheduleCloseEvent();
-  DestroyCloseWatcher();
 }
 
 // RequestCloseInternal() and CloseWatcher::RequestClose(): cancel, which a
@@ -455,7 +489,63 @@ void HTMLDialogElement::SetCloseWatcherEnabledState() {
 
 void HTMLDialogElement::SetIsModal(bool is_modal) {
   is_modal_ = is_modal;
+  // Blink's AddToTopLayer() and InertSubtreesChanged(): the modal dialog
+  // that opened last makes the rest of its document inert.
+  GetDocument().ModalDialogChanged(*this, is_modal);
   PseudoStateChanged(CssPseudoType::kModal);
+}
+
+void HTMLDialogElement::SetFocusForDialogLegacy() {
+  if (!IsConnected()) {
+    return;
+  }
+  Document& document = GetDocument();
+  previously_focused_element_ = document.FocusedElement();
+  Element* control = nullptr;
+  Node* next = nullptr;
+  for (Node* node = FlatTreeNext(*this, this); node; node = next) {
+    next = node->IsElementNode() &&
+                   static_cast<Element*>(node)->HasHTMLTagName(u"dialog")
+               ? FlatTreeNextSkippingChildren(*node, this)
+               : FlatTreeNext(*node, this);
+    if (!node->IsElementNode()) {
+      continue;
+    }
+    auto* const element = static_cast<Element*>(node);
+    if (element->IsAutofocusable() && element->IsFocusable()) {
+      control = element;
+      break;
+    }
+    if (!control && element->IsFocusable()) {
+      control = element;
+    }
+  }
+  if (!control) {
+    control = this;
+  }
+  // Its listeners may move the control out of the document.
+  const cppgc::Persistent<Element> held(control);
+  if (control->IsFocusable()) {
+    control->Focus();
+  } else {
+    document.ClearFocusedElement();
+  }
+  control->GetDocument().FinalizeAutofocusAfterFocusingSteps();
+}
+
+void HTMLDialogElement::SetFocusForDialog() {
+  previously_focused_element_ = GetDocument().FocusedElement();
+  Element* control = GetFocusDelegate();
+  if (IsAutofocusable() || !control) {
+    control = this;
+  }
+  const cppgc::Persistent<Element> held(control);
+  if (control->IsFocusable()) {
+    control->Focus();
+  } else if (is_modal_) {
+    control->GetDocument().ClearFocusedElement();
+  }
+  control->GetDocument().FinalizeAutofocusAfterFocusingSteps();
 }
 
 bool HTMLDialogElement::IsKeyboardFocusable() const {
