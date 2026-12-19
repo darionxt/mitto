@@ -302,6 +302,8 @@ void SetKeyword(ComputedStyleBuilder& builder,
     ChangeFont(builder, [&](StyleFontDescription& description) {
       description.letter_spacing = ToLength(value);
     });
+  } else if (property == "line-height") {
+    builder.SetLineHeight(value == "normal" ? Length::Auto() : ToLength(value));
   } else if (property == "margin-trim") {
     builder.SetMarginTrim(ToKeyword<EMarginTrim>(
         value, {{"block", kMarginTrimBlock},
@@ -329,7 +331,15 @@ void SetKeyword(ComputedStyleBuilder& builder,
   } else if (property == "text-align") {
     builder.SetTextAlign(ToKeyword<ETextAlign>(
         value, {{"-webkit-center", ETextAlign::kWebkitCenter},
-                {"-webkit-right", ETextAlign::kWebkitRight}}));
+                {"-webkit-right", ETextAlign::kWebkitRight},
+                {"center", ETextAlign::kCenter},
+                {"end", ETextAlign::kEnd},
+                {"justify", ETextAlign::kJustify},
+                {"left", ETextAlign::kLeft},
+                {"right", ETextAlign::kRight},
+                {"start", ETextAlign::kStart}}));
+  } else if (property == "text-indent") {
+    builder.SetTextIndent(ToLength(value));
   } else if (property == "text-transform") {
     builder.SetTextTransform(ToKeyword<ETextTransform>(
         value, {{"capitalize", ETextTransform::kCapitalize},
@@ -344,8 +354,13 @@ void SetKeyword(ComputedStyleBuilder& builder,
                 {"plaintext", UnicodeBidi::kPlaintext}}));
   } else if (property == "vertical-align") {
     builder.SetVerticalAlign(ToKeyword<EVerticalAlign>(
-        value,
-        {{"super", EVerticalAlign::kSuper}, {"top", EVerticalAlign::kTop}}));
+        value, {{"bottom", EVerticalAlign::kBottom},
+                {"middle", EVerticalAlign::kMiddle},
+                {"sub", EVerticalAlign::kSub},
+                {"super", EVerticalAlign::kSuper},
+                {"text-bottom", EVerticalAlign::kTextBottom},
+                {"text-top", EVerticalAlign::kTextTop},
+                {"top", EVerticalAlign::kTop}}));
   } else if (property == "white-space") {
     SetWhiteSpace(builder, value);
   } else if (property == "word-spacing") {

@@ -45,6 +45,19 @@ struct FontMetrics {
   // How far the font reaches above and below `baseline`, in whole pixels, as
   // lines take it.
   FontHeight GetFontHeight(FontBaseline baseline = kAlphabeticBaseline) const;
+  // The same in layout units, from the unrounded ascent and descent. Blink
+  // reads a face's baseline tables only for SVG text.
+  FontHeight GetFloatFontHeight(FontBaseline baseline) const;
+  float FloatAscent(FontBaseline baseline = kAlphabeticBaseline) const;
+  float FloatDescent(FontBaseline baseline = kAlphabeticBaseline) const;
+  LayoutUnit FixedAscent(FontBaseline baseline = kAlphabeticBaseline) const;
+  LayoutUnit FixedDescent(FontBaseline baseline = kAlphabeticBaseline) const;
+  // Where the alphabetic baseline, the cap height and the x-height lie, from
+  // `baseline` up.
+  LayoutUnit FixedAlphabetic(FontBaseline baseline) const;
+  LayoutUnit FixedCapHeight(FontBaseline baseline) const;
+  LayoutUnit FixedXHeight(FontBaseline baseline) const;
+  LayoutUnit FixedLineSpacing() const;
 
   float ascent = 0;
   float descent = 0;

@@ -72,6 +72,7 @@ mitto_layout_sources = [
   "//mitto/layout/physical_fragment.cc",
   "//mitto/layout/physical_fragment.h",
   "//mitto/layout/physical_fragment_link.h",
+  "//mitto/layout/positioned_float.cc",
   "//mitto/layout/positioned_float.h",
   "//mitto/layout/relative_utils.cc",
   "//mitto/layout/relative_utils.h",

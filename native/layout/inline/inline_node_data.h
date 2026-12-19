@@ -18,6 +18,7 @@
 
 #include "mitto/fonts/run_segmenter.h"
 #include "mitto/layout/inline/inline_item.h"
+#include "mitto/layout/inline/inline_item_text_index.h"
 #include "mitto/text/text_direction.h"
 #include "v8/include/cppgc/garbage-collected.h"
 #include "v8/include/cppgc/member.h"
@@ -40,8 +41,36 @@ struct InlineItemsData : public cppgc::GarbageCollected<InlineItemsData> {
   void CheckConsistency() const;
 #endif
 
+  bool IsValidOffset(uint32_t index, uint32_t offset) const {
+    return index < items.size() && items[index]->IsValidOffset(offset);
+  }
+  bool IsValidOffset(const InlineItemTextIndex& index) const {
+    return IsValidOffset(index.item_index, index.text_offset);
+  }
+  void AssertOffset(uint32_t index, uint32_t offset) const {
+    items[index]->AssertOffset(offset);
+  }
+  void AssertOffset(const InlineItemTextIndex& index) const {
+    AssertOffset(index.item_index, index.text_offset);
+  }
+
+  // The open tags among the `size` items from `start_index` that are not
+  // closed there.
+  using OpenTagItems = std::vector<const InlineItem*>;
+  void GetOpenTagItems(uint32_t start_index,
+                       uint32_t size,
+                       OpenTagItems* open_items) const;
+
+  InlineItemTextIndex End() const {
+    return {static_cast<uint32_t>(items.size()),
+            static_cast<uint32_t>(text_content.size())};
+  }
+
   // Text content for all inline items represented by a single InlineNode.
   std::u16string text_content;
+  // Whether each character of the text is of Latin-1, where Blink's String of
+  // it keeps a byte for each: String::Is8Bit().
+  bool text_content_is_8bit = true;
   InlineItems items;
 
   // The runs of one script in the text, for a HarfBuzzShaper, as a line that

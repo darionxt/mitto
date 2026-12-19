@@ -1482,6 +1482,7 @@ Layout gives each box of a document its size and its place, which a page reads t
 - **The scrollable overflow** ([`scrollable_overflow_calculator.h`](../native/layout/scrollable_overflow_calculator.h)) of a box is the rect that holds its padding box and what comes out of it, which says whether it needs a scrollbar, and how far it scrolls. Content on the side where a scroll container starts does not count, as nothing can scroll there.
 - **A simplified layout** ([`simplified_layout_algorithm.h`](../native/layout/simplified_layout_algorithm.h)) takes the children's places from the last result. It is enough when nothing in the flow of a box changed, but only a positioned box in it.
 - **The min-content and max-content sizes** of a box come from the same algorithm, through `ComputeMinMaxSizes()`, and a parent that shrinks to fit asks for them before it lays the box out.
+- **Lines** ([`inline_layout_algorithm.h`](../native/layout/inline/inline_layout_algorithm.h)) are laid out one at a time, as Blink does. [`LineBreaker`](../native/layout/inline/line_breaker.h) fills a line with the items of a block's text up to a break opportunity that ICU gives as Blink asks for it, in the room that the floats leave. [`LogicalLineBuilder`](../native/layout/inline/logical_line_builder.h) then places the items on the line in the visual order of bidi, as high as the fonts' metrics, `line-height` and `vertical-align` make them. A line box takes its place in the block from `text-align` and `text-indent`.
 - **What a box keeps** ([`layout_box.h`](../native/layout/layout_box.h)) is its last result, up to eight more of layouts that only measured it, and its min-content and max-content sizes. A layout in another space gives the kept result back when the box is not marked and the space would lead to the same one, as Blink's checks tell: the same size, no percentage that comes out otherwise, and no float that reaches the box now or did before. So a change lays out the marked boxes and those whose size it changes, and not the document.
 
 | Box | Elements and `display` values |
@@ -1509,7 +1510,16 @@ Known Gaps of the box tree and its layout:
 - `::-webkit-scrollbar` does not change the scrollbars, and there are no overlay scrollbars, which Chrome on Windows has only behind a flag.
 - The scrollable overflow takes no transforms into account.
 - A block that can be edited and has nothing in it is as high as its content, where Chrome gives it one line.
-- Lines have no height. The text of a block is collected and shaped, but not broken into lines yet.
+- What a line holds is not kept after it is laid out, so a text and an inline box have no rects of their own, and an inline-block, an image or a float among text has no place in its block. A line box has its size and place.
+- The min-content and max-content sizes of a block's lines are 0.
+- `text-align: justify` aligns a line to its start.
+- A line that overflows a block of `text-overflow: ellipsis`, and the last line that `-webkit-line-clamp` shows, keep all of their text, with no ellipsis.
+- `text-box-trim` trims no line.
+- `text-wrap: balance` and `pretty` break lines as `wrap` does.
+- `hyphens: auto` breaks a word only at a soft hyphen, as the Runtime has no hyphenation dictionaries.
+- Ruby text sits in the line beside its base.
+- Text emphasis marks add nothing to the height of a line.
+- Under an ancestor's text decoration, the last word of a line is not shaped again without the space after it, so the kerning with that space stays in its width.
 - `::first-line` and `::first-letter` change nothing.
 - The text of a block is collected and shaped from its start after any change in it, where Blink takes over what stays the same. That costs time, not a result.
 - A replaced box has no size of its own, as if it had no content.

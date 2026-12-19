@@ -1,0 +1,333 @@
+// The tests of how text breaks into lines and what the lines are, with the
+// widths and heights of Windows' fonts measured rather than written down.
+
+#include "mitto/layout/inline/inline_layout_algorithm.h"
+
+#include <string>
+#include <vector>
+
+#include "base/strings/strcat.h"
+#include "base/strings/string_number_conversions.h"
+#include "base/strings/string_util.h"
+#include "mitto/geometry/layout_unit.h"
+#include "mitto/layout/inline/inline_node.h"
+#include "mitto/layout/inline/physical_line_box_fragment.h"
+#include "mitto/layout/layout_block_flow.h"
+#include "mitto/layout/layout_object.h"
+#include "mitto/layout/layout_text.h"
+#include "mitto/layout/physical_box_fragment.h"
+#include "mitto/layout/physical_fragment_link.h"
+#include "mitto/style/computed_style.h"
+#include "mitto/test/layout/box_tree_for_test.h"
+#include "mitto/test/layout/inline_tree_for_test.h"
+#include "mitto/test/unit_test.h"
+
+namespace mitto {
+namespace {
+
+std::string Number(LayoutUnit value) {
+  return base::NumberToString(value.ToDouble());
+}
+
+// A line box of a block, with its place in the block.
+struct Line {
+  LayoutUnit left;
+  LayoutUnit top;
+  LayoutUnit width;
+  LayoutUnit height;
+};
+
+// The line boxes of the block that hold something, in their order.
+std::vector<Line> LinesOf(const LayoutBlockFlow& block) {
+  std::vector<Line> lines;
+  for (const PhysicalFragmentLink& child :
+       block.GetPhysicalFragment(0)->Children()) {
+    const auto* line = DynamicTo<PhysicalLineBoxFragment>(child.get());
+    if (!line || line->IsEmptyLineBox()) {
+      continue;
+    }
+    lines.push_back({child.offset.left, child.offset.top, line->Size().width,
+                     line->Size().height});
+  }
+  return lines;
+}
+
+// The places of the lines, such as "0,0 0,18".
+std::string Places(const LayoutBlockFlow& block) {
+  std::vector<std::string> places;
+  for (const Line& line : LinesOf(block)) {
+    places.push_back(base::StrCat({Number(line.left), ",", Number(line.top)}));
+  }
+  return base::JoinString(places, " ");
+}
+
+// The height of a line of the block's text, which its style gives.
+LayoutUnit LineHeight(const LayoutBlockFlow& block) {
+  return block.Style().ComputedLineHeightAsFixed();
+}
+
+// The width that the text of a block takes on one line.
+LayoutUnit WidthOf(std::u16string_view markup) {
+  const InlineTreeForTest tree(markup);
+  LayOut(&tree.Block(), 800);
+  const std::vector<Line> lines = LinesOf(tree.Block());
+  CHECK_EQ(lines.size(), 1u);
+  return lines[0].width;
+}
+
+// Lays the block out, after which no text or inline box in it may keep a mark
+// of layout: one that stayed would keep the next change to it from marking the
+// block. Changes the first text to see that.
+void ExpectLayoutLeavesNoMarks(const InlineTreeForTest& tree,
+                               bool is_block_level) {
+  LayOut(&tree.Block(), 800);
+  EXPECT_EQ(InlineNode(&tree.Block()).IsBlockLevel(), is_block_level);
+  EXPECT_FALSE(tree.Block().NeedsLayout());
+  LayoutText* first_text = nullptr;
+  for (LayoutObject* object = tree.Block().FirstChild(); object;
+       object = object->NextInPreOrder(&tree.Block())) {
+    EXPECT_FALSE(object->NeedsLayout()) << Dump(*object);
+    if (!first_text) {
+      first_text = DynamicTo<LayoutText>(object);
+    }
+  }
+  ASSERT_TRUE(first_text);
+  first_text->SetText(u"other");
+  EXPECT_TRUE(tree.Block().NeedsLayout());
+}
+
+TEST(InlineLayoutAlgorithmTest, OneLine) {
+  const InlineTreeForTest tree(u"<div>Hello world</div>");
+  LayOut(&tree.Block(), 800);
+  const std::vector<Line> lines = LinesOf(tree.Block());
+  ASSERT_EQ(lines.size(), 1u);
+  EXPECT_EQ(lines[0].height, LineHeight(tree.Block()));
+  EXPECT_EQ(Places(tree.Block()), "0,0");
+  EXPECT_EQ(tree.Block().StitchedSize().height, LineHeight(tree.Block()));
+  EXPECT_TRUE(lines[0].width > LayoutUnit());
+}
+
+// A line breaks at the space before a word that does not fit, and the space
+// takes no room at the end of the line.
+TEST(InlineLayoutAlgorithmTest, BreaksAtSpaces) {
+  const LayoutUnit hello = WidthOf(u"<div>Hello</div>");
+  const LayoutUnit world = WidthOf(u"<div>world</div>");
+  const InlineTreeForTest tree(u"<div>Hello world</div>");
+  LayOut(&tree.Block(), hello.ToInt() + 1);
+  const std::vector<Line> lines = LinesOf(tree.Block());
+  ASSERT_EQ(lines.size(), 2u);
+  EXPECT_EQ(lines[0].width, hello);
+  EXPECT_EQ(lines[1].width, world);
+  const LayoutUnit line_height = LineHeight(tree.Block());
+  EXPECT_EQ(lines[1].top, line_height);
+  EXPECT_EQ(tree.Block().StitchedSize().height, line_height * 2);
+}
+
+// A word wider than the line overflows it rather than break inside.
+TEST(InlineLayoutAlgorithmTest, LongWordOverflows) {
+  const LayoutUnit word = WidthOf(u"<div>Unbreakable</div>");
+  const InlineTreeForTest tree(u"<div>Unbreakable</div>");
+  LayOut(&tree.Block(), 10);
+  const std::vector<Line> lines = LinesOf(tree.Block());
+  ASSERT_EQ(lines.size(), 1u);
+  EXPECT_EQ(lines[0].width, word);
+}
+
+TEST(InlineLayoutAlgorithmTest, NoWrap) {
+  const InlineTreeForTest tree(
+      u"<div style='white-space: nowrap'>Hello world again</div>");
+  LayOut(&tree.Block(), 10);
+  EXPECT_EQ(LinesOf(tree.Block()).size(), 1u);
+}
+
+// An empty span that keeps its text on one line ends where the text begins, so
+// no character stands before its end.
+TEST(InlineLayoutAlgorithmTest, EmptyNoWrapSpanBeforeText) {
+  const InlineTreeForTest tree(
+      u"<div><span style='white-space: nowrap'></span>Hello world</div>");
+  LayOut(&tree.Block(), 10);
+  EXPECT_EQ(LinesOf(tree.Block()).size(), 2u);
+}
+
+TEST(InlineLayoutAlgorithmTest, ForcedBreak) {
+  const InlineTreeForTest tree(u"<div>Hello<br>world</div>");
+  LayOut(&tree.Block(), 800);
+  const LayoutUnit line_height = LineHeight(tree.Block());
+  EXPECT_EQ(Places(tree.Block()),
+            base::StrCat({"0,0 0,", Number(line_height)}));
+}
+
+TEST(InlineLayoutAlgorithmTest, PreservedNewline) {
+  const InlineTreeForTest tree(
+      u"<div style='white-space: pre'>Hello\nworld\nagain</div>");
+  LayOut(&tree.Block(), 800);
+  EXPECT_EQ(LinesOf(tree.Block()).size(), 3u);
+}
+
+TEST(InlineLayoutAlgorithmTest, FixedLineHeight) {
+  const InlineTreeForTest tree(
+      u"<div style='line-height: 40px'>Hello<br>world</div>");
+  LayOut(&tree.Block(), 800);
+  const std::vector<Line> lines = LinesOf(tree.Block());
+  ASSERT_EQ(lines.size(), 2u);
+  EXPECT_EQ(lines[0].height, LayoutUnit(40));
+  EXPECT_EQ(Places(tree.Block()), "0,0 0,40");
+  EXPECT_EQ(tree.Block().StitchedSize().height, LayoutUnit(80));
+}
+
+// A taller font in a span makes the line taller than the block's own.
+TEST(InlineLayoutAlgorithmTest, TallerSpan) {
+  const InlineTreeForTest tree(
+      u"<div>Hello <span id=span style='font-size: 40px'>world</span></div>");
+  LayOut(&tree.Block(), 800);
+  const std::vector<Line> lines = LinesOf(tree.Block());
+  ASSERT_EQ(lines.size(), 1u);
+  EXPECT_TRUE(lines[0].height > LineHeight(tree.Block()));
+  EXPECT_TRUE(lines[0].height >=
+              tree.BoxOf(u"span").Style().ComputedLineHeightAsFixed());
+}
+
+// An inline-block sits on the baseline with the bottom of its margin box, as
+// it holds no line.
+TEST(InlineLayoutAlgorithmTest, InlineBlockOnTheBaseline) {
+  const InlineTreeForTest tree(
+      u"<div>Hello<span style='display: inline-block; width: 10px; "
+      u"height: 100px'></span></div>");
+  LayOut(&tree.Block(), 800);
+  const std::vector<Line> lines = LinesOf(tree.Block());
+  ASSERT_EQ(lines.size(), 1u);
+  EXPECT_TRUE(lines[0].height > LayoutUnit(100));
+  EXPECT_TRUE(lines[0].height < LayoutUnit(100) + LineHeight(tree.Block()));
+  EXPECT_EQ(tree.Block().StitchedSize().height, lines[0].height);
+}
+
+TEST(InlineLayoutAlgorithmTest, VerticalAlignTopAndBottom) {
+  const InlineTreeForTest top(
+      u"<div>Hello<span style='display: inline-block; width: 10px; "
+      u"height: 100px; vertical-align: top'></span></div>");
+  LayOut(&top.Block(), 800);
+  ASSERT_EQ(LinesOf(top.Block()).size(), 1u);
+  EXPECT_EQ(LinesOf(top.Block())[0].height, LayoutUnit(100));
+
+  const InlineTreeForTest bottom(
+      u"<div>Hello<span style='display: inline-block; width: 10px; "
+      u"height: 100px; vertical-align: bottom'></span></div>");
+  LayOut(&bottom.Block(), 800);
+  ASSERT_EQ(LinesOf(bottom.Block()).size(), 1u);
+  EXPECT_EQ(LinesOf(bottom.Block())[0].height, LayoutUnit(100));
+}
+
+TEST(InlineLayoutAlgorithmTest, TextAlign) {
+  const LayoutUnit hello = WidthOf(u"<div>Hello</div>");
+
+  const InlineTreeForTest right(u"<div style='text-align: right'>Hello</div>");
+  LayOut(&right.Block(), 200);
+  EXPECT_EQ(Places(right.Block()),
+            base::StrCat({Number(LayoutUnit(200) - hello), ",0"}));
+
+  const InlineTreeForTest center(
+      u"<div style='text-align: center'>Hello</div>");
+  LayOut(&center.Block(), 200);
+  EXPECT_EQ(Places(center.Block()),
+            base::StrCat({Number((LayoutUnit(200) - hello) / 2), ",0"}));
+}
+
+// The start of a line of right-to-left text is on the right.
+TEST(InlineLayoutAlgorithmTest, RightToLeft) {
+  const LayoutUnit width = WidthOf(u"<div>שלום</div>");
+  const InlineTreeForTest tree(u"<div style='direction: rtl'>שלום</div>");
+  LayOut(&tree.Block(), 200);
+  EXPECT_EQ(Places(tree.Block()),
+            base::StrCat({Number(LayoutUnit(200) - width), ",0"}));
+}
+
+// Only the first line is indented.
+TEST(InlineLayoutAlgorithmTest, TextIndent) {
+  const InlineTreeForTest tree(
+      u"<div style='text-indent: 20px'>Hello<br>world</div>");
+  LayOut(&tree.Block(), 800);
+  const LayoutUnit line_height = LineHeight(tree.Block());
+  EXPECT_EQ(Places(tree.Block()),
+            base::StrCat({"20,0 0,", Number(line_height)}));
+}
+
+TEST(InlineLayoutAlgorithmTest, WordSpacing) {
+  const LayoutUnit normal = WidthOf(u"<div>a b c</div>");
+  const LayoutUnit spaced =
+      WidthOf(u"<div style='word-spacing: 10px'>a b c</div>");
+  EXPECT_EQ(spaced, normal + LayoutUnit(20));
+}
+
+TEST(InlineLayoutAlgorithmTest, LetterSpacing) {
+  const LayoutUnit normal = WidthOf(u"<div>abc</div>");
+  const LayoutUnit spaced =
+      WidthOf(u"<div style='letter-spacing: 5px'>abc</div>");
+  EXPECT_EQ(spaced, normal + LayoutUnit(15));
+}
+
+// A float at the start of the text pushes the line to its side.
+TEST(InlineLayoutAlgorithmTest, LeadingFloat) {
+  const InlineTreeForTest tree(
+      u"<div><span style='float: left; width: 50px; height: 10px'></span>"
+      u"Hello</div>");
+  LayOut(&tree.Block(), 800);
+  EXPECT_EQ(Places(tree.Block()), "50,0");
+}
+
+// A line that does not fit beside a float goes below it.
+TEST(InlineLayoutAlgorithmTest, LineBelowFloat) {
+  const LayoutUnit hello = WidthOf(u"<div>Hello</div>");
+  const InlineTreeForTest tree(
+      u"<div><span style='float: left; width: 50px; height: 100px'></span>"
+      u"Hello</div>");
+  LayOut(&tree.Block(), 50 + hello.ToInt() / 2);
+  EXPECT_EQ(Places(tree.Block()), "0,100");
+}
+
+// Padding, borders and margins of an inline box take room on the line.
+TEST(InlineLayoutAlgorithmTest, InlineBoxEdges) {
+  const LayoutUnit plain = WidthOf(u"<div>a<span>b</span>c</div>");
+  const LayoutUnit boxed = WidthOf(
+      u"<div>a<span style='padding: 0 3px; border-width: 2px; "
+      u"margin: 0 5px'>b</span>c</div>");
+  EXPECT_EQ(boxed, plain + LayoutUnit(2 * (3 + 2 + 5)));
+}
+
+// An inline box that bidi reordering splits into pieces has its padding once.
+TEST(InlineLayoutAlgorithmTest, ReorderedInlineBoxEdgesOnce) {
+  const LayoutUnit plain =
+      WidthOf(u"<div><span>abc \u05D0\u05D1</span>\u05D2\u05D3</div>");
+  const LayoutUnit padded = WidthOf(
+      u"<div><span style='padding-left: 10px'>abc \u05D0\u05D1</span>"
+      u"\u05D2\u05D3</div>");
+  EXPECT_EQ(padded, plain + LayoutUnit(10));
+}
+
+TEST(InlineLayoutAlgorithmTest, LinesLeaveNoMarks) {
+  ExpectLayoutLeavesNoMarks(InlineTreeForTest(u"<div>a<span>text</span></div>"),
+                            /*is_block_level=*/false);
+}
+
+// Text that collapses to nothing takes no room on its line, which still clears
+// its mark, as Blink's LineBreaker::HandleEmptyText() says.
+TEST(InlineLayoutAlgorithmTest, CollapsedTextKeepsNoMark) {
+  ExpectLayoutLeavesNoMarks(InlineTreeForTest(u"<div><span> </span></div>"),
+                            /*is_block_level=*/false);
+  ExpectLayoutLeavesNoMarks(
+      InlineTreeForTest(
+          u"<div><span> <div style='float: left'></div> </span></div>"),
+      /*is_block_level=*/false);
+}
+
+// A block whose inline content is only floats and text that collapses lays out
+// no line: BlockNode::FirstChild() and NextBlockSibling() clear the texts.
+TEST(InlineLayoutAlgorithmTest, TextBesideFloatsKeepsNoMark) {
+  ExpectLayoutLeavesNoMarks(InlineTreeForTest(u"<div> </div>"),
+                            /*is_block_level=*/true);
+  ExpectLayoutLeavesNoMarks(
+      InlineTreeForTest(u"<div> <div style='float: left'></div> </div>"),
+      /*is_block_level=*/true);
+}
+
+}  // namespace
+}  // namespace mitto
