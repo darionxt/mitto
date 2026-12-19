@@ -26,6 +26,7 @@
 
 #include "mitto/style/computed_style_getters.h"
 
+#include <set>
 #include <string>
 
 #include "base/check.h"
@@ -34,6 +35,7 @@
 #include "mitto/fonts/font.h"
 #include "mitto/fonts/simple_font_data.h"
 #include "mitto/style/length_functions.h"
+#include "mitto/style/variable_names.h"
 #include "mitto/text/capitalize.h"
 #include "mitto/text/case_map.h"
 #include "mitto/text/math_transform.h"
@@ -485,6 +487,13 @@ const CssVariableData* ComputedStyleGetters::GetVariableData(
     return *data;
   }
   return NonInheritedVariables().GetData(name).value_or(nullptr);
+}
+
+std::vector<std::u16string> ComputedStyleGetters::GetVariableNames() const {
+  std::set<std::u16string> names;
+  InheritedVariables().CollectNames(names);
+  NonInheritedVariables().CollectNames(names);
+  return InHashTableOrder(names);
 }
 
 const CssValue* ComputedStyleGetters::GetVariableValue(
