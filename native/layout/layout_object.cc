@@ -64,6 +64,7 @@
 #include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_box_model_object.h"
 #include "mitto/layout/layout_object_child_list.h"
+#include "mitto/layout/layout_text.h"
 #include "mitto/layout/layout_view.h"
 #include "mitto/layout/table/layout_table.h"
 
@@ -193,6 +194,9 @@ void LayoutObject::AddChild(LayoutObject* new_child,
   CHECK(children);
   if (!RequiresAnonymousTableWrappers(new_child)) {
     children->InsertChildNode(this, new_child, before_child);
+    if (auto* const text = DynamicTo<LayoutText>(new_child)) {
+      text->PreviousTextMayHaveChanged();
+    }
     return;
   }
 

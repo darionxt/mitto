@@ -33,6 +33,8 @@ class BoxTreeForTest {
   Document& GetDocument() { return *document_; }
   LayoutView& View() { return *view_; }
 
+  // A style without a value of its own but for its font, which is one of the
+  // Machine's, as text has a size in it.
   static scoped_refptr<const ComputedStyle> Style(EDisplay display);
   static scoped_refptr<const ComputedStyle> Style(EDisplay display,
                                                   StyleFunction set);
@@ -53,8 +55,12 @@ class BoxTreeForTest {
   LayoutBox* AddBox(LayoutObject* parent, std::string_view declarations);
   // Gives a box a new style for its old one.
   static void SetStyle(LayoutBox* box, std::string_view declarations);
+  // Sets what such declarations say.
+  static void SetDeclarations(ComputedStyleBuilder& builder,
+                              std::string_view declarations);
 
   LayoutObject* Text(const std::u16string& data = u"text");
+  LayoutObject* Text(const std::u16string& data, StyleFunction set);
   LayoutObject* AddText(LayoutObject* parent,
                         const std::u16string& data = u"text");
 

@@ -119,11 +119,17 @@
 
 namespace mitto {
 
+namespace bindings {
+class ObservableArray;
+}  // namespace bindings
+
+class AdoptedStyleSheetList;
 class AttachedTraversals;
 class PluginUpdates;
 class Attr;
 class CDATASection;
 class CssParserContext;
+class CSSStyleSheet;
 class Comment;
 class CacheStorageHost;
 class ContentSecurityPolicy;
@@ -464,6 +470,10 @@ class Document : public Node {
   // ElementSheet()'s parser context.
   scoped_refptr<const CssParserContext> MakeCssParserContext(
       CssParserMode mode) const;
+  // DocumentOrShadowRoot's adoptedStyleSheets.
+  bindings::ObservableArray* AdoptedStyleSheets();
+  void SetAdoptedStyleSheets(const std::vector<CSSStyleSheet*>& sheets,
+                             bindings::ExceptionState& exception_state);
   // A document that is not its window's current one, as one that a frame's
   // next document replaced or whose frame went, has no browsing context, so
   // its cookie reads empty and sets nothing, as in Chrome.
@@ -682,6 +692,9 @@ class Document : public Node {
   bool InQuirksMode() const {
     return compat_mode_ == CompatibilityMode::kQuirks;
   }
+  bool InNoQuirksMode() const {
+    return compat_mode_ == CompatibilityMode::kNoQuirks;
+  }
   // The window whose document this is, which defaultView gives. A document
   // that its window leaves keeps the window's registry, as Blink's
   // Document::Shutdown() keeps it.
@@ -821,6 +834,10 @@ class Document : public Node {
   Document& EnsureTemplateDocument();
   // Whether it is another document's template document.
   bool IsTemplateDocument() const { return template_document_host_; }
+  // The document whose template document this is, or null.
+  Document* TemplateDocumentHost() const {
+    return template_document_host_.Get();
+  }
 
   // The URLs a document resolves, as Blink's Document has them.
   //
@@ -1297,6 +1314,9 @@ class Document : public Node {
   // `tree_root`, the document or one of its shadow roots, are others, or one of
   // them has other rules, media or titles, or is disabled or no longer is.
   void DidChangeStyleSheets(Node& tree_root);
+  // The sheets that the tree of `tree_root`, a document or a shadow root,
+  // adopts.
+  static std::vector<CSSStyleSheet*> AdoptedStyleSheetsOf(Node& tree_root);
   // StyleEngine::AddStyleSheetCandidateNode() and
   // RemoveStyleSheetCandidateNode(): an element that can have a style sheet
   // came to the tree of `tree_root`, or left it, which is a change of its
@@ -1543,6 +1563,8 @@ class Document : public Node {
   cppgc::Member<StyleEngine> style_engine_;
   bool may_have_color_scheme_meta_ = false;
   bool is_json_document_ = false;
+  // Null until a page asks for it.
+  cppgc::Member<AdoptedStyleSheetList> adopted_style_sheets_;
   cppgc::Member<IdTargetObserverRegistry> id_target_observer_registry_;
   cppgc::Member<PermissionsPolicy> feature_policy_;
   std::unique_ptr<PermissionsPolicyState> permissions_policy_state_;

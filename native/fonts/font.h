@@ -51,6 +51,7 @@ class Font {
   Font(const Font&) = delete;
   Font& operator=(const Font&) = delete;
 
+  FontCache& cache() const { return *cache_; }
   const FontDescription& description() const { return description_; }
 
   // The fonts of the style's families that the Machine has, and Chrome's
