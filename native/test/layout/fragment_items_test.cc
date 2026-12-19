@@ -51,6 +51,9 @@ TEST(FragmentItemsTest, OneLine) {
   EXPECT_EQ(line.LineBoxFragment(), line_link.get());
   EXPECT_EQ(line.Size(), line_link->Size());
   EXPECT_EQ(line.FragmentId(), FragmentItem::kInitialLineFragmentId);
+  // A line belongs to the block that holds it.
+  EXPECT_EQ(line.GetLayoutObject(), &tree.Block());
+  EXPECT_FALSE(line.IsLayoutObjectDestroyedOrMoved());
 
   const FragmentItem& text = items[1];
   EXPECT_EQ(text.Type(), FragmentItem::kText);

@@ -75,7 +75,8 @@ FragmentItem::FragmentItem(const PhysicalLineBoxFragment& line)
     : fragment_(&line),
       descendants_count_(1),
       rect_({PhysicalOffset(), line.Size()}),
-      layout_object_(line.GetLayoutObject()),
+      // Blink's ContainerLayoutObject(): the block that holds the line.
+      layout_object_(line.GetSelfOrContainerLayoutObject()),
       type_(kLine),
       sub_type_(static_cast<unsigned>(line.GetLineBoxType())),
       style_variant_(static_cast<unsigned>(line.GetStyleVariant())),
