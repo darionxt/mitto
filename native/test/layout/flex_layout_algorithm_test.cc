@@ -22,6 +22,7 @@
 #include "mitto/dom/node.h"
 #include "mitto/layout/block_node.h"
 #include "mitto/layout/constraint_space_builder.h"
+#include "mitto/layout/geometry/static_position.h"
 #include "mitto/layout/layout_box.h"
 #include "mitto/layout/length_utils.h"
 #include "mitto/layout/min_max_sizes.h"
@@ -515,7 +516,9 @@ TEST(FlexLayoutAlgorithmTest, WebkitBox) {
   EXPECT_EQ(Place(fixed), "50x20@0,80");
 }
 
-// A positioned child is placed as if it were the only item.
+// A positioned child is placed as if it were the only item. Positioned boxes
+// have no layout yet, so this checks where the box would go with no insets:
+// its middle goes to the middle of the flexbox.
 TEST(FlexLayoutAlgorithmTest, AbsoluteChild) {
   BoxTreeForTest tree;
   LayoutBox* const flexbox = tree.AddBox(
@@ -526,7 +529,11 @@ TEST(FlexLayoutAlgorithmTest, AbsoluteChild) {
       tree.AddBox(flexbox, "position: absolute; width: 20px; height: 10px");
   LayoutBox* const item = tree.AddBox(flexbox, "width: 10px; height: 10px");
   LayOut(flexbox, 800);
-  EXPECT_EQ(Place(positioned), "20x10@40,20");
+  const LogicalStaticPosition& position = positioned->GetStaticPosition();
+  EXPECT_EQ(position.offset.inline_offset.ToDouble(), 50);
+  EXPECT_EQ(position.offset.block_offset.ToDouble(), 25);
+  EXPECT_EQ(position.inline_edge, LogicalStaticPosition::kInlineCenter);
+  EXPECT_EQ(position.block_edge, LogicalStaticPosition::kBlockCenter);
   EXPECT_EQ(Place(item), "10x10@45,20");
 }
 
