@@ -384,6 +384,7 @@ scoped_refptr<const CssValue> ShorthandValue(CssPropertyId shorthand,
     case CssPropertyId::kBorderLeft:
     case CssPropertyId::kBorderRight:
     case CssPropertyId::kBorderTop:
+    case CssPropertyId::kFlex:
     case CssPropertyId::kOutline:
     case CssPropertyId::kTextEmphasis:
     case CssPropertyId::kWebkitTextStroke:
