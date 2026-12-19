@@ -713,6 +713,7 @@ TEST(ComputedValueTest, ResolvedValues) {
       {"padding:1px 2px", "padding", "1px 2px"},
       {"padding-inline:1px 2px", "padding-inline", "1px 2px"},
       {"border:1px solid red", "border", "1px solid rgb(255, 0, 0)"},
+      {"flex:1", "flex", "1 1 0%"},
       {"border:1px solid red; border-left-color:blue", "border", ""},
       {"border:2.7px solid", "border-top-width", "2px"},
       {"border-top:3px none green", "border-top", "0px none rgb(0, 128, 0)"},
