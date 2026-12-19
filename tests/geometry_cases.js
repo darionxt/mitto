@@ -1,11 +1,15 @@
 // The geometry that CSSOM View gives scripts, which tests/test_page_geometry.py runs in the Page program and compares
 // with what Chrome 157 gave for the same script, in tests/data/geometry_cases.json. Its value is the record as JSON:
 // what each case gave, by name. No case has text, a scrollbar, a form control or a box that is positioned out of the
-// flow and read for its place.
+// flow and read for its place. Motion paths follow basic shapes and boxes alone, as path(), shape(), ray() and url()
+// are Known Gaps.
 
 (() => {
   const cases = {};
   const rect = (r) => `${r.x},${r.y} ${r.width}x${r.height}`;
+  // To 1/10000 of a pixel, as a transform's sines may end in another last bit.
+  const near = (v) => Math.round(v * 10000) / 10000 || 0;
+  const nearRect = (r) => `${near(r.x)},${near(r.y)} ${near(r.width)}x${near(r.height)}`;
   const name = (e) => (e === null ? "null" : e.id || e.localName);
   const offsets = (e) => `${e.offsetLeft},${e.offsetTop} ${e.offsetWidth}x${e.offsetHeight} ${name(e.offsetParent)}`;
   const sizes = (e) =>
@@ -143,6 +147,114 @@
      <img id=none style="display: none">`,
     (e) => `${e.x},${e.y}`,
   );
+  markup(
+    "rects of transformed boxes",
+    `<div id=turned style="width: 100px; height: 50px; transform: rotate(90deg)"></div>
+     <div id=scaled style="width: 40px; height: 20px; transform: scale(2) translate(5px, 3px)"></div>
+     <div id=origin style="width: 40px; height: 20px; transform: rotate(45deg); transform-origin: 0 0"></div>
+     <div id=percent style="width: 40px; height: 20px; transform: translate(50%, -25%)"></div>
+     <div id=individual style="width: 30px; height: 30px; translate: 10px 5px; rotate: 30deg; scale: 1.5"></div>
+     <div id=both style="width: 30px; height: 30px; translate: 10px; transform: rotate(90deg)"></div>
+     <div id=skewed style="width: 30px; height: 30px; transform: skewX(30deg) matrix(1, 0, 0, 1, 2, 3)"></div>
+     <div id=content_box style="width: 40px; height: 20px; padding: 5px 10px; transform-box: content-box;
+       transform: rotate(90deg); transform-origin: 0 0"></div>
+     <div style="transform: translateX(20px)"><div id=in_transformed style="height: 5px; margin-left: 3px"></div></div>
+     <div style="perspective: 100px; width: 50px; height: 50px">
+       <div id=perspective style="width: 50px; height: 50px; transform: translateZ(50px)"></div></div>
+     <div style="perspective: 200px; perspective-origin: 0 0"><div>
+       <div id=not_child style="width: 50px; height: 50px; transform: translateZ(100px)"></div></div></div>
+     <div style="width: 50px; transform-style: preserve-3d; transform: rotateY(60deg)">
+       <div id=preserved style="width: 50px; height: 50px; transform: rotateY(-60deg)"></div></div>
+     <div style="width: 50px; transform: rotateY(60deg)">
+       <div id=flattened style="width: 50px; height: 50px; transform: rotateY(-60deg)"></div></div>
+     <div style="width: 50px; opacity: 0.5; transform-style: preserve-3d; transform: rotateY(60deg)">
+       <div id=grouped style="width: 50px; height: 50px; transform: rotateY(-60deg)"></div></div>
+     <div style="width: 50px; overflow: hidden; transform-style: preserve-3d; transform: rotateY(60deg)">
+       <div id=clipped style="width: 50px; height: 50px; transform: rotateY(-60deg)"></div></div>
+     <div id=behind style="width: 20px; height: 20px; transform: rotateX(180deg)"></div>
+     <div id=none style="display: none; transform: scale(2)"></div>`,
+    (e) => nearRect(e.getBoundingClientRect()),
+  );
+  run("offsets and sizes of transformed boxes", ({ root, element }) => {
+    root.innerHTML = `<div id=rel style="position: relative; transform: translate(7px, 9px) scale(0.5)">
+        <div id=turned style="margin: 4px; width: 60px; height: 20px; padding: 2px; transform: rotate(30deg)"></div>
+      </div>`;
+    const turned = element("turned");
+    return {
+      offsets: offsets(turned),
+      sizes: sizes(turned),
+      rects: [...turned.getClientRects()].map(nearRect).join(" | "),
+      rel: nearRect(element("rel").getBoundingClientRect()),
+    };
+  });
+  markup(
+    "scroll sizes beside transformed boxes",
+    `<div id=moved style="width: 100px; height: 100px"><div style="width: 100px; height: 100px;
+       transform: translateX(150px)"></div></div>
+     <div id=scaled style="width: 100px; height: 100px"><div style="width: 100px; height: 100px;
+       transform: scale(3); transform-origin: 0 0"></div></div>
+     <div id=turned style="width: 100px; height: 100px; overflow: hidden"><div style="width: 200px; height: 20px;
+       transform: rotate(90deg)"></div></div>
+     <div id=nested style="width: 100px; height: 100px"><div style="transform: translateY(40px)">
+       <div style="width: 10px; height: 100px; transform: translateX(300px)"></div></div></div>`,
+    sizes,
+  );
+  run("computed transforms", ({ root, element }) => {
+    root.innerHTML = `<div id=box style="width: 200px; height: 100px; padding: 5px; border: 1px solid;
+        transform: translate(50%, 10px) rotate(90deg); transform-origin: 25% 10px 3px;
+        perspective-origin: 10% 100%; translate: 10% 2px"></div>
+      <div id=plain style="width: 200px; height: 100px"></div>
+      <div id=three style="transform: translate3d(1px, 2px, 3px) rotateX(10deg)"></div>
+      <div id=none style="display: none; transform: translate(50%); transform-origin: 25% 10%"></div>`;
+    const read = (e) => {
+      const style = getComputedStyle(e);
+      return [style.transform, style.transformOrigin, style.perspectiveOrigin, style.translate].join(" | ");
+    };
+    return {
+      box: read(element("box")),
+      plain: read(element("plain")),
+      three: read(element("three")),
+      none: read(element("none")),
+      detached: read(document.createElement("div")),
+    };
+  });
+  markup(
+    "motion paths",
+    `<div style="width: 200px; height: 100px; padding: 10px; border: 5px solid; border-radius: 20px">
+       <div id=inset style="width: 20px; height: 20px; offset-path: inset(0); offset-distance: 100px"></div>
+       <div id=inset_far style="width: 20px; height: 20px; offset-path: inset(0); offset-distance: 250px"></div>
+       <div id=fixed_rotate style="width: 20px; height: 20px; offset-path: inset(0); offset-distance: 250px;
+         offset-rotate: 30deg"></div>
+       <div id=reverse style="width: 20px; height: 20px; offset-path: inset(0); offset-distance: 250px;
+         offset-rotate: reverse"></div>
+       <div id=percent style="width: 20px; height: 20px; offset-path: inset(10px round 5px); offset-distance: 30%"></div>
+       <div id=negative style="width: 20px; height: 20px; offset-path: inset(0); offset-distance: -50px"></div>
+       <div id=circle style="width: 20px; height: 20px; offset-path: circle(50px at 50% 50%); offset-distance: 25%"></div>
+       <div id=circle_at_position style="width: 20px; height: 20px; offset-path: circle(30px);
+         offset-position: 40px 60px; offset-distance: 10%"></div>
+       <div id=circle_at_place style="width: 20px; height: 20px; offset-path: circle(30px); offset-distance: 10%"></div>
+       <div id=ellipse style="width: 20px; height: 20px; offset-path: ellipse(60px 30px); offset-position: center;
+         offset-distance: 50%"></div>
+       <div id=polygon style="width: 20px; height: 20px;
+         offset-path: polygon(0 0, 100px 0, 100px 50px); offset-distance: 120px"></div>
+       <div id=rounded_polygon style="width: 20px; height: 20px;
+         offset-path: polygon(0 0, 100px 0, 100px 50px round 10px); offset-distance: 120px"></div>
+       <div id=rect style="width: 20px; height: 20px; offset-path: rect(10px 150px 90px 20px); offset-distance: 40px"></div>
+       <div id=xywh style="width: 20px; height: 20px; offset-path: xywh(5px 5px 50% 50px); offset-distance: 60%"></div>
+       <div id=content_box style="width: 20px; height: 20px; offset-path: inset(0) content-box;
+         offset-distance: 100px"></div>
+       <div id=padding_box style="width: 20px; height: 20px; offset-path: circle(40px) padding-box;
+         offset-distance: 0"></div>
+       <div id=box_alone style="width: 20px; height: 20px; offset-path: border-box; offset-distance: 10px"></div>
+       <div id=padding_alone style="width: 20px; height: 20px; offset-path: padding-box; offset-distance: 30%"></div>
+       <div id=anchor style="width: 20px; height: 20px; offset-path: inset(0); offset-distance: 100px;
+         offset-anchor: 0 0"></div>
+       <div id=with_transform style="width: 20px; height: 20px; offset-path: inset(0); offset-distance: 100px;
+         transform: scale(2); transform-origin: 0 0"></div>
+       <div id=none style="width: 20px; height: 20px; offset-path: none; offset-distance: 100px"></div>
+     </div>`,
+    (e) => nearRect(e.getBoundingClientRect()),
+  );
   run("reads after a change", ({ root, element }) => {
     root.innerHTML = `<div id=a style="height: 10px"></div><div id=b style="height: 5px"></div>`;
     const before = rect(element("b").getBoundingClientRect());
@@ -151,7 +263,10 @@
     element("b").style.width = "40px";
     const width = element("b").offsetWidth;
     element("a").style.display = "none";
-    return { before, after, width, top: element("b").offsetTop };
+    const top = element("b").offsetTop;
+    element("b").style.transform = "translateX(15px) scale(2)";
+    const transformed = rect(element("b").getBoundingClientRect());
+    return { before, after, width, top, transformed };
   });
   run("elements without boxes", () => {
     const detached = document.createElement("div");

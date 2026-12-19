@@ -6,9 +6,14 @@
 // only through what the boxes give.
 //
 // A box maps to its container by its location there, as layout placed it,
-// and by the scroll offset of the container, which is 0 as nothing scrolls
-// yet. The view maps to nothing further: the frames of other documents are not
-// gone through. A visual rect is clipped by the containers on the way.
+// by the scroll offset of the container, which is 0 as nothing scrolls yet,
+// and by its transform and the container's perspective, which a box that
+// preserves 3D keeps in three dimensions up to the next that flattens. The
+// view maps to nothing further: the frames of other documents are not gone
+// through. A visual rect is clipped by the containers on the way.
+//
+// A box has the transform that its layer would have in Blink, which is worked
+// out from its style and size where it is read, as there are no layers.
 //
 // Upstream: third_party/blink/renderer/core/layout/layout_object.cc
 // Upstream: third_party/blink/renderer/core/layout/layout_object.h
@@ -18,24 +23,31 @@
 // Upstream: third_party/blink/renderer/core/layout/layout_box_model_object.h
 // Upstream: third_party/blink/renderer/core/layout/layout_inline.cc
 // Upstream: third_party/blink/renderer/core/layout/layout_view.cc
+// Upstream: third_party/blink/renderer/core/layout/transform_utils.cc
+// Upstream: third_party/blink/renderer/core/paint/paint_layer.cc
 // Upstream: third_party/blink/renderer/core/paint/paint_layer_scrollable_area.cc
+// Upstream: third_party/blink/renderer/core/style/computed_style.cc
 // Upstream: third_party/blink/renderer/platform/geometry/infinite_int_rect.h
 
 #ifndef MITTO_LAYOUT_MAP_COORDINATES_H_
 #define MITTO_LAYOUT_MAP_COORDINATES_H_
 
+#include <optional>
 #include <vector>
 
 #include "mitto/geometry/layout_unit.h"
 #include "mitto/geometry/physical_offset.h"
+#include "mitto/geometry/physical_size.h"
 #include "mitto/layout/geometry/physical_rect.h"
 #include "mitto/layout/geometry/transform_state.h"
 #include "mitto/layout/map_coordinates_flags.h"
+#include "mitto/style/computed_style.h"
 #include "ui/gfx/geometry/point_f.h"
 #include "ui/gfx/geometry/quad_f.h"
 #include "ui/gfx/geometry/rect.h"
 #include "ui/gfx/geometry/rect_f.h"
 #include "ui/gfx/geometry/size.h"
+#include "ui/gfx/geometry/transform.h"
 
 namespace mitto {
 
@@ -44,6 +56,7 @@ class LayoutBox;
 class LayoutBoxModelObject;
 class LayoutObject;
 class Node;
+class PhysicalBoxFragment;
 
 // Mapping between boxes. An ancestor of null is the view, whose coordinates
 // are called absolute, as in Blink.
@@ -57,6 +70,65 @@ PhysicalOffset OffsetFromContainer(const LayoutObject& object,
 // through the containers between, none of which may be transformed.
 PhysicalOffset OffsetFromAncestor(const LayoutObject& object,
                                   const LayoutObject* ancestor_container);
+
+// Transforms.
+
+// LayoutObject::HasTransformRelatedProperty(): whether `object` is a box whose
+// style has a transform, preserves 3D, has a perspective or will change one of
+// them. Blink sets it on boxes alone, which transforms apply to.
+bool HasTransformRelatedProperty(const LayoutObject& object);
+// LayoutObject::HasTransform(): whether `object` is a box with a transform, a
+// motion path, or translate, rotate or scale, which its layer would have.
+bool HasTransform(const LayoutObject& object);
+// LayoutObject::HasPerspective(): whether `object` is a box with a
+// perspective, which the boxes in it are seen through.
+bool HasPerspective(const LayoutObject& object);
+// PaintLayer::Transform() as UpdateTransform() makes it: the transform of a
+// box that HasTransform(), around its transform-origin in its reference box,
+// or nullopt.
+std::optional<gfx::Transform> LayerTransform(const LayoutObject& object);
+// ComputeReferenceBox() of transform_utils.cc: the box of `box` that
+// transform-box picks, which percentages of its transform and its
+// transform-origin are of, or that of one fragment.
+PhysicalRect ComputeReferenceBox(const LayoutBox& box);
+PhysicalRect ComputeReferenceBox(const PhysicalBoxFragment& fragment);
+// LayoutBox::PerspectiveOrigin(): in a box of `size`, or of `box`'s own.
+gfx::PointF PerspectiveOrigin(const LayoutBox& box,
+                              const PhysicalSize* size = nullptr);
+// ComputedStyle::ApplyTransform(): `style`'s transform functions, translate,
+// rotate, scale and motion path, of `box` with `bounding_box` as its
+// reference box, after `result`.
+void ApplyTransform(const ComputedStyle& style,
+                    gfx::Transform& result,
+                    const LayoutBox* box,
+                    const gfx::RectF& bounding_box,
+                    ComputedStyle::ApplyTransformOperations apply_operations,
+                    ComputedStyle::ApplyTransformOrigin apply_origin,
+                    ComputedStyle::ApplyMotionPath apply_motion_path,
+                    ComputedStyle::ApplyIndependentTransformProperties
+                        apply_independent_transform_properties);
+// LayoutObject::ShouldUseTransformFromContainer() and
+// GetTransformFromContainer(): whether `object` maps to `container` by more
+// than its offset there, and the transform that it does: of its layer,
+// then by `offset_in_container`, then through the container's perspective
+// where the container is its parent. A perspective origin is of `size` if one
+// is given, and `fragment_transform` stands for the layer's if one is given.
+bool ShouldUseTransformFromContainer(const LayoutObject& object,
+                                     const LayoutObject* container);
+void GetTransformFromContainer(
+    const LayoutObject& object,
+    const LayoutObject* container,
+    const PhysicalOffset& offset_in_container,
+    gfx::Transform& transform,
+    const PhysicalSize* size = nullptr,
+    const gfx::Transform* fragment_transform = nullptr);
+// GetTransformForChildFragment() of transform_utils.cc: the transform of
+// `child_fragment` in `container_object`, a box of `container_size` that
+// layout may not have placed yet, or nullopt if it maps there by its offset.
+std::optional<gfx::Transform> GetTransformForChildFragment(
+    const PhysicalBoxFragment& child_fragment,
+    const LayoutObject& container_object,
+    PhysicalSize container_size);
 
 // LayoutObject::MapLocalToAncestor() and MapAncestorToLocal(): what
 // `transform_state` carries, mapped from `object`'s coordinates to

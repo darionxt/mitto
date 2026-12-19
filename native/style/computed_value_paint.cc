@@ -567,8 +567,9 @@ scoped_refptr<const CssValue> ValueOfTransform(const ComputedStyle& style,
     }
     return SpaceSeparated(std::move(values));
   }
-  // An element without a box resolves to none, which the caller knows of.
-  // Percentages are of the box, which there is none of yet.
+  // An element without a box resolves to none, which the caller knows of, and
+  // one with a box by its size, which BoxUsedLengths::TransformValueOf() gives.
+  // This is the matrix of an empty box.
   return SpaceSeparated(
       {MatrixValue(TransformOf(operations, gfx::SizeF()), style.EffectiveZoom(),
                    /*force_matrix3d=*/false)});

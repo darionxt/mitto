@@ -29,25 +29,29 @@
 // Boston, MA 02110-1301, USA.
 //
 // What a box that has been laid out gives for the properties whose resolved
-// value is the used one.
+// value is the used one, and for those whose percentages are of its border
+// box: transform, transform-origin and perspective-origin.
 //
 // Upstream: third_party/blink/renderer/core/css/properties/computed_style_utils.h
 // Upstream: third_party/blink/renderer/core/css/properties/computed_style_utils.cc
 // Upstream: third_party/blink/renderer/core/css/properties/longhands/longhands_custom.cc
 // Upstream: third_party/blink/renderer/core/layout/layout_box.cc
 // Upstream: third_party/blink/renderer/core/layout/layout_box_model_object.cc
+// Upstream: third_party/blink/renderer/platform/transforms/translate_transform_operation.h
 
 #ifndef MITTO_LAYOUT_USED_LENGTHS_H_
 #define MITTO_LAYOUT_USED_LENGTHS_H_
 
 #include <optional>
 
+#include "base/memory/scoped_refptr.h"
 #include "base/memory/stack_allocated.h"
 #include "mitto/css/css_property_id.h"
 #include "mitto/style/computed_value.h"
 
 namespace mitto {
 
+class CssValue;
 class LayoutBox;
 class LayoutObject;
 
@@ -63,6 +67,12 @@ class BoxUsedLengths final : public UsedLengths {
   // Whether layout does not have everything yet that Blink goes by for the
   // property, which may be a logical one or a shorthand too.
   bool IsKnownGap(CssPropertyId property) const;
+
+  // The resolved value of transform, transform-origin or perspective-origin,
+  // which ComputedStyleUtils::ResolvedTransform() and the longhands'
+  // CSSValueFromComputedStyleInternal() give from the border box. Null for
+  // another longhand.
+  scoped_refptr<const CssValue> TransformValueOf(CssPropertyId longhand) const;
 
   // UsedLengths.
   std::optional<float> LengthOf(CssPropertyId longhand) const override;

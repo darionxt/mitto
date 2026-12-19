@@ -5,8 +5,6 @@
 // How far what is in a fragment goes beyond it, which says what a scroll
 // container can scroll to.
 //
-// A transform of a child does not move its overflow yet.
-//
 // Upstream: third_party/blink/renderer/core/layout/scrollable_overflow_calculator.h
 // Upstream: third_party/blink/renderer/core/layout/scrollable_overflow_calculator.cc
 
@@ -54,6 +52,8 @@ class ScrollableOverflowCalculator {
 
   void AddOverflow(PhysicalRect child_overflow, bool child_is_fragmentainer);
 
+  const BlockNode node_;
+  const PhysicalSize size_;
   const bool is_scroll_container_;
   const bool is_view_;
   const bool has_left_overflow_;

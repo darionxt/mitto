@@ -26,12 +26,18 @@
 
 #include "mitto/style/computed_style_getters.h"
 
+#include <algorithm>
 #include <set>
+#include <variant>
 
 #include "base/check.h"
 #include "mitto/fonts/font.h"
 #include "mitto/fonts/simple_font_data.h"
+#include "mitto/style/fill_layers.h"
 #include "mitto/style/length_functions.h"
+#include "mitto/style/nine_piece_image.h"
+#include "mitto/style/style_will_change_data.h"
+#include "mitto/style/transform_operations.h"
 #include "mitto/style/variable_names.h"
 
 namespace mitto {
@@ -254,6 +260,189 @@ bool ComputedStyleGetters::ShouldApplyAnyContainment() const {
           display == EDisplay::kInlineTable ||
           display == EDisplay::kTableCell ||
           display == EDisplay::kTableCaption);
+}
+
+bool ComputedStyleGetters::Has3DTransformOperation() const {
+  // TransformOperations::HasNonPerspective3DOperation().
+  const bool has_non_perspective_3d_operation =
+      std::ranges::any_of(Transform(), [](const TransformOperation& operation) {
+        switch (operation.function) {
+          case CssValueId::kScaleZ:
+          case CssValueId::kScale3d:
+          case CssValueId::kTranslateZ:
+          case CssValueId::kTranslate3d:
+          case CssValueId::kRotateX:
+          case CssValueId::kRotateY:
+          case CssValueId::kRotate3d:
+          case CssValueId::kMatrix3d:
+            return true;
+          default:
+            return false;
+        }
+      });
+  if (has_non_perspective_3d_operation) {
+    return true;
+  }
+  if (const SharedTransformOperation* translate = Translate();
+      translate &&
+      std::get<TransformOperation::Translate>(translate->data.parts).z != 0) {
+    return true;
+  }
+  if (const SharedTransformOperation* rotate = Rotate()) {
+    const gfx::Vector3dF& axis =
+        std::get<TransformOperation::Rotate>(rotate->data.parts).axis;
+    if (axis.x() != 0 || axis.y() != 0) {
+      return true;
+    }
+  }
+  const SharedTransformOperation* scale = Scale();
+  return scale && std::get<TransformOperation::Scale>(scale->data.parts).z != 1;
+}
+
+bool ComputedStyleGetters::HasWillChangeAnyTransformProperty() const {
+  // What the will-change longhand's ApplyValue() sets as
+  // has_any_transform_property.
+  const StyleWillChangeData* will_change = WillChange();
+  if (!will_change) {
+    return false;
+  }
+  return std::ranges::any_of(
+      std::initializer_list<CssPropertyId>{
+          CssPropertyId::kTransform, CssPropertyId::kPerspective,
+          CssPropertyId::kTransformStyle, CssPropertyId::kTranslate,
+          CssPropertyId::kScale, CssPropertyId::kRotate,
+          CssPropertyId::kOffsetPath, CssPropertyId::kOffsetPosition},
+      [&](CssPropertyId id) { return will_change->Longhands().Has(id); });
+}
+
+bool ComputedStyleGetters::HasWillChangeProperty(CssPropertyId id) const {
+  return WillChange() && WillChange()->Longhands().Has(id);
+}
+
+bool ComputedStyleGetters::HasMask() const {
+  // FillLayers::AnyLayerHasImage() and NinePieceImage::HasImage().
+  return std::ranges::any_of(
+             MaskLayers().Layers(),
+             [](const FillLayer& layer) { return layer.image != nullptr; }) ||
+         MaskBoxImage().GetImage();
+}
+
+bool ComputedStyleGetters::HasStackingGroupingProperty(
+    bool has_box_reflection) const {
+  if (HasNonInitialOpacity()) {
+    return true;
+  }
+  if (HasNonInitialFilter()) {
+    return true;
+  }
+  if (has_box_reflection) {
+    return true;
+  }
+  if (HasClipPath()) {
+    return true;
+  }
+  if (HasIsolation()) {
+    return true;
+  }
+  if (HasMask()) {
+    return true;
+  }
+  if (HasBlendMode()) {
+    return true;
+  }
+  if (HasNonInitialBackdropFilter()) {
+    return true;
+  }
+  if (ViewTransitionName() || ElementIsViewTransitionParticipant()) {
+    return true;
+  }
+  return false;
+}
+
+bool ComputedStyleGetters::HasGroupingProperty(bool has_box_reflection) const {
+  if (HasStackingGroupingProperty(has_box_reflection)) {
+    return true;
+  }
+  // TODO(pdr): Also check for overflow because the spec requires "overflow:
+  // any value other than visible or clip."
+  if (!HasAutoClip() && HasOutOfFlowPosition()) {
+    return true;
+  }
+  return false;
+}
+
+bool ComputedStyleGetters::HasGroupingPropertyForUsedTransformStyle3D() const {
+  return HasGroupingProperty(HasBoxReflect()) ||
+         !IsOverflowVisibleAlongBothAxes();
+}
+
+bool ComputedStyleGetters::RequireTransformOrigin(
+    ApplyTransformOrigin apply_origin,
+    ApplyMotionPath apply_motion_path) const {
+  // transform-origin brackets the transform with translate operations.
+  // Optimize for the case where the only transform is a translation, since the
+  // transform-origin is irrelevant in that case.
+  if (apply_origin != kIncludeTransformOrigin) {
+    return false;
+  }
+
+  if (apply_motion_path == kIncludeMotionPath) {
+    return true;
+  }
+
+  for (const TransformOperation& operation : Transform()) {
+    const CssValueId type = operation.function;
+    if (type != CssValueId::kTranslateX && type != CssValueId::kTranslateY &&
+        type != CssValueId::kTranslate && type != CssValueId::kTranslateZ &&
+        type != CssValueId::kTranslate3d) {
+      return true;
+    }
+  }
+
+  return Scale() || Rotate();
+}
+
+ETransformBox ComputedStyleGetters::UsedTransformBox(
+    TransformBoxContext box_context) const {
+  ETransformBox transform_box = TransformBox();
+  if (box_context == TransformBoxContext::kSvg) {
+    // For SVG elements without associated CSS layout box, the used value for
+    // content-box is fill-box and for border-box is stroke-box.
+    switch (transform_box) {
+      case ETransformBox::kContentBox:
+        transform_box = ETransformBox::kFillBox;
+        break;
+      case ETransformBox::kBorderBox:
+        transform_box = ETransformBox::kStrokeBox;
+        break;
+      case ETransformBox::kFillBox:
+      case ETransformBox::kStrokeBox:
+      case ETransformBox::kViewBox:
+        break;
+    }
+    // If transform-box is stroke-box and the element has "vector-effect:
+    // non-scaling-stroke", then the used transform-box is fill-box.
+    if (transform_box == ETransformBox::kStrokeBox &&
+        VectorEffect() == EVectorEffect::kNonScalingStroke) {
+      transform_box = ETransformBox::kFillBox;
+    }
+  } else {
+    // For elements with associated CSS layout box, the used value for fill-box
+    // is content-box and for stroke-box and view-box is border-box.
+    switch (transform_box) {
+      case ETransformBox::kContentBox:
+      case ETransformBox::kBorderBox:
+        break;
+      case ETransformBox::kFillBox:
+        transform_box = ETransformBox::kContentBox;
+        break;
+      case ETransformBox::kStrokeBox:
+      case ETransformBox::kViewBox:
+        transform_box = ETransformBox::kBorderBox;
+        break;
+    }
+  }
+  return transform_box;
 }
 
 EFloat ComputedStyleGetters::Floating(TextDirection container) const {

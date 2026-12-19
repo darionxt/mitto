@@ -5,48 +5,60 @@
 #include "mitto/layout/scrollable_overflow_calculator.h"
 
 #include <algorithm>
+#include <optional>
 
 #include "base/check_op.h"
 #include "mitto/geometry/layout_unit.h"
 #include "mitto/layout/layout_box.h"
+#include "mitto/layout/map_coordinates.h"
 #include "mitto/layout/physical_box_fragment.h"
+#include "ui/gfx/geometry/rect_f.h"
+#include "ui/gfx/geometry/transform.h"
 
 namespace mitto {
 
 namespace {
 
-// What `child_fragment` adds to the overflow of its container.
+// What `child_fragment` adds to the overflow of its container, `container`
+// of `container_size`.
 PhysicalRect ScrollableOverflowForPropagation(
-    const PhysicalBoxFragment& child_fragment) {
+    const PhysicalBoxFragment& child_fragment,
+    const LayoutBox& container,
+    const PhysicalSize& container_size) {
   // If the fragment is anonymous, just return its scrollable-overflow.
   if (!child_fragment.IsCSSBox()) {
     return child_fragment.ScrollableOverflow();
   }
 
   PhysicalRect overflow({}, child_fragment.Size());
-  if (child_fragment.ShouldApplyLayoutContainment() ||
-      child_fragment.IsInlineBox()) {
-    return overflow;
+  if (!child_fragment.ShouldApplyLayoutContainment() &&
+      !child_fragment.IsInlineBox()) {
+    PhysicalRect child_overflow = child_fragment.ScrollableOverflow();
+    const OverflowClipAxes clip_axes = child_fragment.GetOverflowClipAxes();
+    if (child_fragment.ShouldApplyOverflowClipMargin()) {
+      DCHECK_EQ(clip_axes, kOverflowClipBothAxis);
+      PhysicalRect clip_rect = overflow;
+      clip_rect.Expand(child_fragment.OverflowClipMarginOutsets());
+      child_overflow.Intersect(clip_rect);
+    } else {
+      if (clip_axes & kOverflowClipX) {
+        child_overflow.offset.left = LayoutUnit();
+        child_overflow.size.width = child_fragment.Size().width;
+      }
+      if (clip_axes & kOverflowClipY) {
+        child_overflow.offset.top = LayoutUnit();
+        child_overflow.size.height = child_fragment.Size().height;
+      }
+    }
+    overflow.UniteEvenIfEmpty(child_overflow);
   }
 
-  PhysicalRect child_overflow = child_fragment.ScrollableOverflow();
-  const OverflowClipAxes clip_axes = child_fragment.GetOverflowClipAxes();
-  if (child_fragment.ShouldApplyOverflowClipMargin()) {
-    DCHECK_EQ(clip_axes, kOverflowClipBothAxis);
-    PhysicalRect clip_rect = overflow;
-    clip_rect.Expand(child_fragment.OverflowClipMarginOutsets());
-    child_overflow.Intersect(clip_rect);
-  } else {
-    if (clip_axes & kOverflowClipX) {
-      child_overflow.offset.left = LayoutUnit();
-      child_overflow.size.width = child_fragment.Size().width;
-    }
-    if (clip_axes & kOverflowClipY) {
-      child_overflow.offset.top = LayoutUnit();
-      child_overflow.size.height = child_fragment.Size().height;
-    }
+  // Apply any transforms to the overflow.
+  if (std::optional<gfx::Transform> transform = GetTransformForChildFragment(
+          child_fragment, container, container_size)) {
+    overflow =
+        PhysicalRect::EnclosingRect(transform->MapRect(gfx::RectF(overflow)));
   }
-  overflow.UniteEvenIfEmpty(child_overflow);
   return overflow;
 }
 
@@ -59,7 +71,9 @@ ScrollableOverflowCalculator::ScrollableOverflowCalculator(
     const PhysicalBoxStrut& scrollbar,
     const PhysicalBoxStrut& padding,
     const PhysicalSize& size)
-    : is_scroll_container_(is_css_box && node.IsScrollContainer()),
+    : node_(node),
+      size_(size),
+      is_scroll_container_(is_css_box && node.IsScrollContainer()),
       is_view_(node.IsView()),
       has_left_overflow_(is_css_box && node.HasLeftOverflow()),
       has_top_overflow_(is_css_box && node.HasTopOverflow()),
@@ -97,8 +111,8 @@ void ScrollableOverflowCalculator::AddChild(
   if (is_view_ && child_fragment.IsFixedPositioned()) {
     return;
   }
-  PhysicalRect child_overflow =
-      ScrollableOverflowForPropagation(child_fragment);
+  PhysicalRect child_overflow = ScrollableOverflowForPropagation(
+      child_fragment, *node_.GetLayoutBox(), size_);
   child_overflow.offset += offset;
   AddOverflow(child_overflow, child_fragment.IsFragmentainerBox());
 }

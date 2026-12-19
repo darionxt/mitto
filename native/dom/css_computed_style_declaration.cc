@@ -252,8 +252,11 @@ scoped_refptr<const CssValue> CSSComputedStyleDeclaration::GetPropertyCssValue(
     value = computed_value_conversion::ValueOf(style->Overlay(), *style);
   } else if (layout_object) {
     const BoxUsedLengths used_lengths(*layout_object);
-    value = ComputedValue(name.id(), *style, CssValuePhase::kResolvedValue,
-                          &used_lengths);
+    value = used_lengths.TransformValueOf(name.id());
+    if (!value) {
+      value = ComputedValue(name.id(), *style, CssValuePhase::kResolvedValue,
+                            &used_lengths);
+    }
     is_known_gap = used_lengths.IsKnownGap(name.id());
   } else {
     value = ComputedValue(name.id(), *style, CssValuePhase::kResolvedValue);
