@@ -832,18 +832,20 @@ void AddInputHint(Hints& hints,
   if (AddSpace(hints, name, value)) {
     return;
   }
-  const std::u16string type =
-      static_cast<const HTMLInputElement&>(hints.element()).Type();
-  const bool is_image = type == u"image";
+  // Only these attributes need the type, which Type() finds among them all.
+  const auto type = [&hints] {
+    return static_cast<const HTMLInputElement&>(hints.element()).Type();
+  };
   if (name == u"align") {
-    if (is_image) {
+    if (type() == u"image") {
       AddAlignment(hints, value);
     }
   } else if (name == u"width" || name == u"height") {
-    if (is_image || type == u"hidden") {
+    const std::u16string input_type = type();
+    if (input_type == u"image" || input_type == u"hidden") {
       AddSizeWithAspectRatio(hints, name, value);
     }
-  } else if (name == u"border" && is_image) {
+  } else if (name == u"border" && type() == u"image") {
     AddBorder(hints, value);
   } else {
     AddHtmlElementHint(hints, name, value);
