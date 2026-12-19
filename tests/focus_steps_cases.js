@@ -3,7 +3,9 @@
 // page, in tests/data/focus_steps_cases.json: what show(), showModal() and close() of a dialog focus, the inertness of
 // a modal dialog, what showPopover() and hidePopover() focus, and the focus that reportValidity() and a form's
 // submission give the first invalid control. Its value is a promise of the record as JSON, each case's value or
-// error by name.
+// error by name. Its cases run once the page has loaded and has the focus, so they keep the focus events whose target
+// is the window. The autofocus pages of tests/test_page_focus_steps.py keep none: Chrome fires the window's own focus
+// as the tab takes the focus at load, which comes before the page's steps or after them.
 
 (async () => {
   const show = (value) => {
