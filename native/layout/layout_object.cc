@@ -305,6 +305,10 @@ bool LayoutObject::IsHorizontalTypographicMode() const {
   return mode != WritingMode::kVerticalRl && mode != WritingMode::kVerticalLr;
 }
 
+bool LayoutObject::RespectsCSSOverflow() const {
+  return false;
+}
+
 Element* LayoutObject::GetElement() const {
   Node* const node = GetNode();
   return node && node->IsElementNode() ? static_cast<Element*>(node) : nullptr;
