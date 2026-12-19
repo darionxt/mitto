@@ -1,0 +1,1 @@
+- A Page, whose API stays private, loads no `<object>`, `<embed>` or image `<input>` inside a `<progress>`, `<meter>` or `<textarea>`, or inside a `<select>` that does not show it, as Chrome 157 lays none of them out.
