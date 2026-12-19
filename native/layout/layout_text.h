@@ -21,7 +21,8 @@
 // Boston, MA 02110-1301, USA.
 //
 // A text in the box tree. It has the style of the box that it is in, and no
-// width or height of its own: the lines of a block hold pieces of it.
+// width or height of its own: the lines of a block hold pieces of it, after
+// `text-transform` and `-webkit-text-security` have changed it.
 //
 // Upstream: third_party/blink/renderer/core/layout/layout_text.h
 // Upstream: third_party/blink/renderer/core/layout/layout_text.cc
@@ -29,15 +30,19 @@
 #ifndef MITTO_LAYOUT_LAYOUT_TEXT_H_
 #define MITTO_LAYOUT_LAYOUT_TEXT_H_
 
+#include <memory>
 #include <string>
 
 #include "mitto/layout/layout_object.h"
+#include "mitto/text/text_offset_map.h"
+#include "third_party/icu/source/common/unicode/umachine.h"
 
 namespace mitto {
 
 class LayoutText : public LayoutObject {
  public:
   LayoutText(Node* node, std::u16string text);
+  ~LayoutText() override;
 
   static LayoutText* CreateAnonymous(Document& document,
                                      scoped_refptr<const ComputedStyle> style,
@@ -45,16 +50,47 @@ class LayoutText : public LayoutObject {
 
   const char* GetName() const override;
 
-  const std::u16string& Text() const { return text_; }
+  // The text as the node has it, and as the lines show it.
+  const std::u16string& OriginalText() const { return original_text_; }
+  const std::u16string& TransformedText() const {
+    return transformed_ ? transformed_->text : original_text_;
+  }
   // Takes the node's new data.
   void SetText(std::u16string text);
+
+  // Which character of the transformed text stands for which of the original
+  // one, or null where each stands for the one at its own place.
+  const text::TextOffsetMap* GetTextOffsetMap() const {
+    return transformed_ && !transformed_->offset_map.IsEmpty()
+               ? &transformed_->offset_map
+               : nullptr;
+  }
+
+  // Transforms the text again, as `text-transform: capitalize` looks at the
+  // character before it, which is another one now.
+  void PreviousTextMayHaveChanged();
 
  protected:
   void StyleDidChange(const ComputedStyle* old_style,
                       const ComputedStyle& new_style) override;
 
  private:
-  std::u16string text_;
+  struct Transformed {
+    std::u16string text;
+    // Empty if no change of the text changed its length.
+    text::TextOffsetMap offset_map;
+  };
+
+  // The last character of the text before this one in the same block, or a
+  // space if none is.
+  UChar32 PreviousCharacter() const;
+
+  void UpdateTransformedText();
+  void TextDidChange();
+
+  std::u16string original_text_;
+  // Null if it is the original one.
+  std::unique_ptr<const Transformed> transformed_;
 };
 
 template <>

@@ -385,6 +385,10 @@ constexpr bool ShouldPreserveWhiteSpaces(WhiteSpaceCollapse collapse) {
          collapse == WhiteSpaceCollapse::kBreakSpaces;
 }
 
+constexpr bool ShouldCollapseWhiteSpaces(WhiteSpaceCollapse collapse) {
+  return !ShouldPreserveWhiteSpaces(collapse);
+}
+
 constexpr bool ShouldPreserveBreaks(WhiteSpaceCollapse collapse) {
   return collapse != WhiteSpaceCollapse::kCollapse;
 }

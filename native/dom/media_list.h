@@ -65,6 +65,8 @@ class MediaList final : public bindings::ScriptWrappable {
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
   void Trace(cppgc::Visitor* visitor) const override;
 
+  const MediaQuerySet& Queries() const { return owner_->MediaQueries(); }
+
   // The members of the interface.
   std::u16string MediaText() const;
   void SetMediaText(const std::u16string& text);

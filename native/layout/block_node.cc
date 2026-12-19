@@ -369,6 +369,12 @@ void BlockNode::FinishLayout(const ConstraintSpace& constraint_space,
     UpdateChildLocations(physical_fragment);
   }
 
+  auto* const block = DynamicTo<LayoutBlockFlow>(box_.Get());
+  if (block && !block->FirstChild()) {
+    // The items are of children that it has no more.
+    block->SetInlineNodeData(nullptr);
+  }
+
   if (!physical_fragment.GetBreakToken()) {
     box_->UpdateAfterLayout();
   }

@@ -687,6 +687,7 @@ TEST(ComputedValueTest, ResolvedValues) {
       {"width:2em; font-size:20px; zoom:2", "width", "40px"},
       {"width:calc(10px + 50%); zoom:2", "width", "calc(50% + 10px)"},
       {"width:min(10px, 50%); zoom:2", "width", "min(10px, 50%)"},
+      {"column-width:12px; zoom:2", "column-width", "12px"},
       {"width:calc(1px * sin(sign(50% - 1px)))", "width",
        "calc(1px * sin(sign(50% - 1px)))"},
       // An angle counts as pixels in a length that waits for a percentage.
