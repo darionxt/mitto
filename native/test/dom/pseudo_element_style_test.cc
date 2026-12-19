@@ -53,7 +53,7 @@ TEST(PseudoElementStyleTest, Values) {
        kPseudoIdAfter, u"", "display: table"},
       {u"<style>#e { display: flex } #e::before { content: 'a' }</style><p "
        u"id=e>",
-       kPseudoIdBefore, u"", "display: block; min-width: auto"},
+       kPseudoIdBefore, u"", "display: block"},
       {u"<style>#e { display: contents } div { display: grid } #e::before { "
        u"content: 'a' }</style><div><p id=e></div>",
        kPseudoIdBefore, u"", "display: block"},

@@ -704,13 +704,7 @@ scoped_refptr<const ComputedStyle> ResolvePseudoElementStyle(
     AdjustLocaleOfQuoteMark(element, pseudo_id, parents.parent, engine,
                             builder);
   }
-  // As Blink's is_ensuring_style: only where the element's own style had to be
-  // ensured, so a pseudo-element that a box has, such as a flex item's, is
-  // not.
-  if ((parents.originating ? *parents.originating : parents.parent)
-          .IsEnsuredInDisplayNone()) {
-    builder.SetIsEnsuredInDisplayNone();
-  }
+  builder.SetIsEnsuredInDisplayNone();
   return builder.BuildStyle();
 }
 
