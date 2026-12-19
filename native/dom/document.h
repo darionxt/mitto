@@ -667,6 +667,9 @@ class Document : public Node {
   bool InQuirksMode() const {
     return compat_mode_ == CompatibilityMode::kQuirks;
   }
+  bool InNoQuirksMode() const {
+    return compat_mode_ == CompatibilityMode::kNoQuirks;
+  }
   // The window whose document this is, which defaultView gives. A document
   // that its window leaves keeps the window's registry, as Blink's
   // Document::Shutdown() keeps it.
