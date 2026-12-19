@@ -273,6 +273,18 @@ void LayoutBlockFlow::RemoveChild(LayoutObject* old_child) {
   }
 }
 
+bool LayoutBlockFlow::CanContainFirstFormattedLine() const {
+  // The 'text-indent' only affects a line if it is the first formatted
+  // line of an element. For example, the first line of an anonymous block
+  // box is only affected if it is the first child of its parent element.
+  // https://drafts.csswg.org/css-text-3/#text-indent-property
+  //
+  // Blink looks past an outside list marker before it, which there is none of
+  // here yet.
+  return !IsAnonymousBlockFlow() || !PreviousSibling() || IsFlexItem() ||
+         IsGridItem();
+}
+
 bool LayoutBlockFlow::CreatesNewFormattingContext() const {
   // https://drafts.csswg.org/css-align/#distribution-block
   // All values other than normal force the block container to establish an

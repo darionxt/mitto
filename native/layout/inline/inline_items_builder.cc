@@ -923,6 +923,8 @@ void InlineItemsBuilder::ExitInline(LayoutInline& layout_inline) {
 void InlineItemsBuilder::DidFinishCollectInlines(InlineNodeData& data) {
   data.offset_mapping = mapping_builder_.Build();
   data.text_content = std::move(text_);
+  data.text_content_is_8bit = std::ranges::all_of(
+      data.text_content, [](char16_t character) { return character <= 0xFF; });
   data.has_non_latin1_characters =
       std::ranges::any_of(data.text_content, [](char16_t character) {
         return character > 0xFF && character != kObjectReplacementCharacter;
