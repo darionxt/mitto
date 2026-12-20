@@ -1,0 +1,1 @@
+- A Page, whose API stays private, has the members of the other at-rules' objects as Chrome 157 does: those of `@container`, `@counter-style`, `@font-feature-values`, `@font-palette-values`, `@function`, `@position-try`, `@scope` and `@view-transition` ([runtime.md](docs/runtime.md#the-cssom)).

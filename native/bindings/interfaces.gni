@@ -234,6 +234,7 @@ mitto_bindings_interfaces = [
     implemented = [
       "escape",
       "highlights",
+      "registerProperty",
       "supports",
     ]
   },
@@ -243,9 +244,50 @@ mitto_bindings_interfaces = [
     header = "css_grouping_rule"
   },
   {
+    name = "CSSContainerRule"
+    file = "css_container_rule"
+    header = "css_grouping_rule"
+  },
+  {
+    name = "CSSCounterStyleRule"
+    file = "css_counter_style_rule"
+  },
+  {
     name = "CSSFontFaceRule"
     file = "css_font_face_rule"
     header = "css_at_rules"
+  },
+  {
+    name = "CSSFontFeatureValuesMap"
+    file = "css_font_feature_values_map"
+    header = "css_font_feature_values_rule"
+    implemented = [
+      "maplike",
+      "set",
+    ]
+  },
+  {
+    name = "CSSFontFeatureValuesRule"
+    file = "css_font_feature_values_rule"
+  },
+  {
+    name = "CSSFontPaletteValuesRule"
+    file = "css_font_palette_values_rule"
+    header = "css_at_rules"
+  },
+  {
+    name = "CSSFunctionDeclarations"
+    file = "css_function_declarations"
+    header = "css_function_rule"
+  },
+  {
+    name = "CSSFunctionDescriptors"
+    file = "css_function_descriptors"
+    header = "css_function_rule"
+  },
+  {
+    name = "CSSFunctionRule"
+    file = "css_function_rule"
   },
   {
     name = "CSSGroupingRule"
@@ -299,6 +341,15 @@ mitto_bindings_interfaces = [
     file = "css_page_rule"
   },
   {
+    name = "CSSPositionTryDescriptors"
+    file = "css_position_try_descriptors"
+    header = "css_position_try_rule"
+  },
+  {
+    name = "CSSPositionTryRule"
+    file = "css_position_try_rule"
+  },
+  {
     name = "CSSPropertyRule"
     file = "css_property_rule"
     header = "css_at_rules"
@@ -312,6 +363,11 @@ mitto_bindings_interfaces = [
     file = "css_rule_list"
   },
   {
+    name = "CSSScopeRule"
+    file = "css_scope_rule"
+    header = "css_grouping_rule"
+  },
+  {
     name = "CSSStartingStyleRule"
     file = "css_starting_style_rule"
     header = "css_grouping_rule"
@@ -319,7 +375,6 @@ mitto_bindings_interfaces = [
   {
     name = "CSSStyleDeclaration"
     file = "css_style_declaration"
-    made_by_known_gaps = true
   },
   {
     name = "CSSStyleRule"
@@ -334,6 +389,11 @@ mitto_bindings_interfaces = [
     name = "CSSSupportsRule"
     file = "css_supports_rule"
     header = "css_grouping_rule"
+  },
+  {
+    name = "CSSViewTransitionRule"
+    file = "css_view_transition_rule"
+    header = "css_at_rules"
   },
   {
     name = "CustomElementRegistry"

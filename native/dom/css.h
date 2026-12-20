@@ -1,4 +1,5 @@
 // Copyright 2021 The Chromium Authors
+// Copyright 2016 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -38,6 +39,7 @@
 // Known Gaps.
 //
 // Upstream: third_party/blink/renderer/core/css/dom_window_css.cc
+// Upstream: third_party/blink/renderer/core/css/property_registration.cc
 // Upstream: third_party/blink/renderer/core/highlight/css_highlight_registry.cc
 
 #ifndef MITTO_DOM_CSS_H_
@@ -48,6 +50,11 @@
 namespace mitto {
 
 class HighlightRegistry;
+
+namespace bindings {
+class ExceptionState;
+struct PropertyDefinition;
+}  // namespace bindings
 
 class CSS final {
  public:
@@ -67,6 +74,13 @@ class CSS final {
   // the current window's registry, as Blink's
   // CSSHighlightRegistry::highlights() gives it.
   static HighlightRegistry* Highlights();
+
+  // CSS.registerProperty(), of the partial namespace of the Properties and
+  // Values API, in the current window's document, as Blink's
+  // PropertyRegistration::registerProperty():
+  // https://drafts.css-houdini.org/css-properties-values-api-1/#the-registerproperty-function
+  static void RegisterProperty(const bindings::PropertyDefinition& definition,
+                               bindings::ExceptionState& exception_state);
 };
 
 }  // namespace mitto

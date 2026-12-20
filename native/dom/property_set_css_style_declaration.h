@@ -125,11 +125,12 @@ class PropertySetCSSStyleDeclaration : public CSSStyleDeclaration {
   // Whether they are a keyframe's, whose custom properties are tainted:
   // https://drafts.csswg.org/css-variables/#animation-tainted
   virtual bool IsKeyframeStyle() const;
+  // Whether setProperty() sets the property or alias, or kVariable.
+  virtual bool IsPropertyValid(CssPropertyId unresolved_property) const;
 };
 
 // The `style` of a rule, whose declarations are DeclarationsOf() it.
-class StyleRuleCSSStyleDeclaration final
-    : public PropertySetCSSStyleDeclaration {
+class StyleRuleCSSStyleDeclaration : public PropertySetCSSStyleDeclaration {
  public:
   explicit StyleRuleCSSStyleDeclaration(CSSRule& parent_rule);
   ~StyleRuleCSSStyleDeclaration() override;
@@ -137,15 +138,15 @@ class StyleRuleCSSStyleDeclaration final
   void Trace(cppgc::Visitor* visitor) const override;
 
   // CSSStyleDeclaration:
-  CSSRule* ParentRule() const override;
+  CSSRule* ParentRule() const final;
 
  private:
   // PropertySetCSSStyleDeclaration:
-  const CssPropertyValueSet& PropertySet() const override;
+  const CssPropertyValueSet& PropertySet() const final;
   void Change(base::FunctionRef<SetResult(MutableCssPropertyValueSet&)> change)
-      override;
-  scoped_refptr<const CssParserContext> ParserContext() const override;
-  bool IsKeyframeStyle() const override;
+      final;
+  scoped_refptr<const CssParserContext> ParserContext() const final;
+  bool IsKeyframeStyle() const final;
 
   const cppgc::Member<CSSRule> parent_rule_;
 };
