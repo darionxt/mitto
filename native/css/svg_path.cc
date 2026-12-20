@@ -27,6 +27,7 @@
 //
 // Upstream: third_party/blink/renderer/core/svg/svg_parser_utilities.cc
 // Upstream: third_party/blink/renderer/core/svg/svg_path_data.h
+// Upstream: third_party/blink/renderer/core/svg/svg_path_parser.cc
 // Upstream: third_party/blink/renderer/core/svg/svg_path_parser.h
 // Upstream: third_party/blink/renderer/core/svg/svg_path_string_builder.cc
 // Upstream: third_party/blink/renderer/core/svg/svg_path_string_source.cc
@@ -49,6 +50,11 @@ namespace {
 
 bool IsHTMLSpace(char16_t c) {
   return c == ' ' || c == '\t' || c == '\n' || c == '\f' || c == '\r';
+}
+
+bool IsRelative(SvgPathCommand command) {
+  return command >= SvgPathCommand::kMoveToAbs &&
+         std::to_underlying(command) % 2 == 1;
 }
 
 bool IsDigit(char16_t c) {
@@ -269,6 +275,21 @@ void AppendSegment(const SvgPathSegment& segment, std::u16string& result) {
   }
 }
 
+// The segments before the first error.
+SvgPath ParsePath(std::u16string_view data, bool& has_error) {
+  SvgPath path;
+  SvgPathReader reader(data);
+  while (reader.HasMoreData()) {
+    const std::optional<SvgPathSegment> segment = reader.ReadSegment();
+    if (!segment) {
+      has_error = true;
+      break;
+    }
+    path.push_back(*segment);
+  }
+  return path;
+}
+
 }  // namespace
 
 void SkipSvgSpaces(std::u16string_view& value) {
@@ -380,16 +401,57 @@ bool ParseSvgNumber(std::u16string_view& value, float& number, int mode) {
 }
 
 std::optional<SvgPath> ParseSvgPath(std::u16string_view data) {
-  SvgPath path;
-  SvgPathReader reader(data);
-  while (reader.HasMoreData()) {
-    const std::optional<SvgPathSegment> segment = reader.ReadSegment();
-    if (!segment) {
-      return std::nullopt;
-    }
-    path.push_back(*segment);
+  bool has_error = false;
+  SvgPath path = ParsePath(data, has_error);
+  if (has_error) {
+    return std::nullopt;
   }
   return path;
+}
+
+SvgPath ParseSvgPathUntilError(std::u16string_view data) {
+  bool has_error = false;
+  return ParsePath(data, has_error);
+}
+
+// SVGPathAbsolutizer.
+SvgPath AbsoluteSvgPath(const SvgPath& path) {
+  SvgPath result = path;
+  SvgPathPoint current;
+  SvgPathPoint sub_path;
+  const auto add_current = [&](SvgPathPoint& point) {
+    point.x += current.x;
+    point.y += current.y;
+  };
+  for (SvgPathSegment& segment : result) {
+    if (IsRelative(segment.command)) {
+      segment.command =
+          static_cast<SvgPathCommand>(std::to_underlying(segment.command) - 1);
+      if (segment.command != SvgPathCommand::kArcAbs) {
+        add_current(segment.point1);
+        add_current(segment.point2);
+      }
+      add_current(segment.target);
+    }
+    switch (segment.command) {
+      case SvgPathCommand::kClosePath:
+        current = sub_path;
+        break;
+      case SvgPathCommand::kLineToHorizontalAbs:
+        current.x = segment.target.x;
+        break;
+      case SvgPathCommand::kLineToVerticalAbs:
+        current.y = segment.target.y;
+        break;
+      case SvgPathCommand::kMoveToAbs:
+        current = sub_path = segment.target;
+        break;
+      default:
+        current = segment.target;
+        break;
+    }
+  }
+  return result;
 }
 
 std::u16string SvgPathText(const SvgPath& path) {

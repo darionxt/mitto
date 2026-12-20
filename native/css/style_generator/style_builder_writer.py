@@ -18,7 +18,7 @@ from style_generator.cpp import Lines, frame_header, frame_source, property_id
 from style_generator.errors import UnhandledError
 from style_generator.model import StyleModel
 
-__all__ = ["FONT_MEMBERS", "NOT_APPLIED", "OUTPUTS", "is_applied", "write"]
+__all__ = ["FONT_MEMBERS", "NOT_APPLIED", "OUTPUTS", "PARTS", "counter_list", "is_applied", "write"]
 
 OUTPUTS: tuple[str, ...] = ("style_builder_functions.h", "style_builder_table.cc")
 
@@ -39,20 +39,11 @@ NOT_APPLIED: frozenset[str] = frozenset(
         "column-rule-inset-junction-start",
         "container-name",
         "container-type",
-        "font-palette",
-        "font-variant-alternates",
         "grid-auto-flow",
-        "image-orientation",
         "justify-content",
         "justify-items",
         "justify-self",
-        "object-position",
-        "offset-anchor",
-        "offset-position",
         "page",
-        "paint-order",
-        "perspective",
-        "perspective-origin",
         "position-visibility",
         "row-gap",
         "row-rule-inset-cap-end",
@@ -60,29 +51,25 @@ NOT_APPLIED: frozenset[str] = frozenset(
         "row-rule-inset-junction-end",
         "row-rule-inset-junction-start",
         "scrollbar-gutter",
-        # Blink applies them with functions that it writes by hand, which are not written yet.
-        "cursor",
+        # Blink applies it with functions that it writes by hand, which are not written yet.
         "size",
         # The keywords of their flags have no conversion yet: computed_style_keyword_writer does not list them.
         "contain",
         "touch-action",
-        # Each sets a part of a field that WITHOUT_PORT leaves out, a NinePieceImage or a TransformOrigin, with functions
-        # that Blink writes by hand in ComputedStyle.
-        "-webkit-border-image",
-        "-webkit-mask-box-image-source",
-        "-webkit-perspective-origin-x",
-        "-webkit-perspective-origin-y",
-        "-webkit-transform-origin-x",
-        "-webkit-transform-origin-y",
-        "-webkit-transform-origin-z",
-        "border-image-source",
     }
 )
 
 # Blink's templates for values that native/style has no type of.
-_TEMPLATES_WITHOUT_PORT = frozenset(
-    {"animation", "background_layer", "border_image", "counter", "mask_box", "mask_layer", "transition"}
-)
+_TEMPLATES_WITHOUT_PORT = frozenset({"animation", "transition"})
+
+# The getter of what each template sets one part of, its class, the enum of its parts and the template's argument that
+# names the part.
+PARTS: Mapping[str, tuple[str, str, str, str]] = {
+    "background_layer": ("BackgroundLayers", "FillLayers", "FillLayer::Property", "fill_type"),
+    "border_image": ("BorderImage", "NinePieceImage", "NinePieceImage::Part", "modifier_type"),
+    "mask_box": ("MaskBoxImage", "NinePieceImage", "NinePieceImage::Part", "modifier_type"),
+    "mask_layer": ("MaskLayers", "FillLayers", "FillLayer::Property", "fill_type"),
+}
 
 # The member of StyleFontDescription that each property of the font sets, with the converter of its keywords where
 # Blink has none but for the enum.
@@ -93,12 +80,14 @@ FONT_MEMBERS: Mapping[str, tuple[str, str]] = {
     "font-kerning": ("kerning", ""),
     "font-language-override": ("language_override", ""),
     "font-optical-sizing": ("optical_sizing", ""),
+    "font-palette": ("palette", ""),
     "font-size-adjust": ("size_adjust", ""),
     "font-stretch": ("stretch", ""),
     "font-style": ("style", ""),
     "font-synthesis-small-caps": ("synthesis_small_caps", "ConvertFontSynthesis"),
     "font-synthesis-style": ("synthesis_style", "ConvertFontSynthesis"),
     "font-synthesis-weight": ("synthesis_weight", "ConvertFontSynthesis"),
+    "font-variant-alternates": ("variant_alternates", ""),
     "font-variant-caps": ("variant_caps", ""),
     "font-variant-east-asian": ("variant_east_asian", ""),
     "font-variant-emoji": ("variant_emoji", ""),
@@ -168,7 +157,34 @@ def _font_application(name: str, property_: Any) -> _Application:
     )
 
 
+def _part_application(property_: Any) -> _Application:
+    getter, class_, enum, argument = PARTS[property_.style_builder_template]
+    part = f"{enum}::k{property_.style_builder_template_args[argument]}"
+
+    def change(call: str) -> Lines:
+        return [
+            "{",
+            f"  {class_} whole = builder.{getter}();",
+            f"  whole.{call};",
+            f"  builder.Set{getter}(std::move(whole));",
+            "}",
+        ]
+
+    return _Application(
+        initial=change(f"SetInitial({part})"),
+        inherit=change(f"Inherit({part}, parent.{getter}())"),
+        value=change(f"SetValue({part}, state, value)"),
+    )
+
+
+def counter_list(property_: Any) -> str:
+    """The style's field that a property of counters sets."""
+    return f"Counter{property_.style_builder_template_args['action']}List"
+
+
 def _application(name: str, property_: Any) -> _Application:
+    if property_.style_builder_template in PARTS:
+        return _part_application(property_)
     method = property_.name_for_methods
     setter = property_.setter
     inherited = f"builder.{setter}(parent.{property_.getter}());"
@@ -184,6 +200,13 @@ def _application(name: str, property_: Any) -> _Application:
                 f"  builder.{setter}({_converter(property_)});",
                 "}",
             ],
+        )
+    if property_.style_builder_template == "counter":
+        field = counter_list(property_)
+        return _Application(
+            initial=[f"builder.Reset{field}();"],
+            inherit=[f"builder.Set{field}(parent.{field}());"],
+            value=[f"builder.Set{field}(style_builder_converter::ConvertCounters(state, value));"],
         )
     if property_.style_builder_template not in {None, "color"}:
         raise UnhandledError(
@@ -292,8 +315,11 @@ def write(model: StyleModel) -> dict[str, str]:
             '"mitto/css/css_identifier_value.h"',
             '"mitto/css/style_builder_functions.h"',
             '"mitto/style/computed_style.h"',
+            '"mitto/style/fill_layers.h"',
+            '"mitto/style/nine_piece_image.h"',
             '"mitto/style/style_builder.h"',
             '"mitto/style/style_builder_converter.h"',
+            '"mitto/style/style_builder_paint_converter.h"',
             '"mitto/style/style_font.h"',
             '"mitto/style/style_resolver_state.h"',
         ),

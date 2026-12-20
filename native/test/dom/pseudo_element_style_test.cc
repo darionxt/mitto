@@ -43,7 +43,8 @@ std::u16string PageOf(std::u16string_view markup) {
 TEST(PseudoElementStyleTest, Values) {
   static constexpr PseudoElementCase kCases[] = {
       {u"<style>#e { color: red; display: block }</style><p id=e>",
-       kPseudoIdBefore, u"", "display: inline; color: rgb(255, 0, 0)"},
+       kPseudoIdBefore, u"",
+       "content: none; display: inline; color: rgb(255, 0, 0)"},
       {u"<style>#e::before { content: 'a'; color: lime; float: left "
        u"}</style><p id=e>",
        kPseudoIdBefore, u"",
@@ -70,6 +71,18 @@ TEST(PseudoElementStyleTest, Values) {
        "color: rgb(255, 0, 0); text-align: -webkit-center"},
       {u"<div lang=de><q id=e lang=fr>a</q></div>", kPseudoIdMarker, u"",
        "-webkit-locale: \"fr\""},
+      {u"<style>q { color: red } q::before { width: 1px }</style><q id=e "
+       u"lang=fr></q>",
+       kPseudoIdBefore, u"", "color: rgb(255, 0, 0); -webkit-locale: auto"},
+      {u"<style>q::before { width: 1px }</style><div lang=de><q id=e "
+       u"lang=fr>a</q></div>",
+       kPseudoIdBefore, u"", "-webkit-locale: \"de\""},
+      {u"<style>q::after { width: 1px }</style><div lang=de><q id=e "
+       u"lang=fr>a</q></div>",
+       kPseudoIdAfter, u"", "-webkit-locale: \"de\""},
+      {u"<style>q::before { width: 1px }</style><div><q id=e "
+       u"lang=fr>a</q></div>",
+       kPseudoIdBefore, u"", "-webkit-locale: auto"},
       {u"<ul><li id=e>a</ul>", kPseudoIdMarker, u"",
        "display: inline-block; white-space: pre; margin-left: 0px; "
        "margin-right: 0px; unicode-bidi: isolate; font-variant-numeric: "
@@ -306,6 +319,21 @@ TEST(PseudoElementStyleTest, Values) {
        "display: inline; color: rgb(0, 0, 0)"},
       {u"<select id=e>", kPseudoIdPickerIcon, u"",
        "display: block; margin-left: auto"},
+      // Base appearance reaches an icon that is generated, and one that isn't
+      // if it has the appearance itself.
+      {u"<select id=e style=\"appearance: base-select\">", kPseudoIdPickerIcon,
+       u"", "content: counter(fake-counter-name, disclosure-open)"},
+      {u"<style>#e::picker-icon { appearance: none }</style>"
+       u"<select id=e style=\"appearance: base-select\">",
+       kPseudoIdPickerIcon, u"",
+       "content: counter(fake-counter-name, disclosure-open)"},
+      {u"<select id=e style=\"appearance: base-select; display: none\">",
+       kPseudoIdPickerIcon, u"", "content: none"},
+      {u"<style>#e::picker-icon { appearance: base-select }</style>"
+       u"<select id=e>",
+       kPseudoIdPickerIcon, u"",
+       "content: counter(fake-counter-name, disclosure-open); "
+       "margin-left: auto"},
       {u"<option id=e>", kPseudoIdCheckMark, u"",
        "display: inline; visibility: visible"},
       {u"<select><option id=e></select>", kPseudoIdCheckMark, u"",

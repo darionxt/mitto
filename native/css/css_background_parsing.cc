@@ -322,6 +322,17 @@ bool ConsumeBorderImageSizes(CssTokenStream& stream,
   return false;
 }
 
+// An image may be larger than its area, which makes what its percentages are of
+// negative. As in Blink, a value says so if it comes from a declaration of both
+// positions alone, and not from one of them or from `background`.
+void AllowNegativePercentageBase(scoped_refptr<const CssValue>& position) {
+  if (const auto* const function =
+          DynamicTo<CssMathFunctionValue>(position.get())) {
+    position = base::MakeRefCounted<CssMathFunctionValue>(
+        function->function(), CssMathFunctionValue::PercentageBase::kAny);
+  }
+}
+
 }  // namespace
 
 scoped_refptr<const CssValue> ConsumeBackgroundAttachment(
@@ -533,6 +544,8 @@ bool ParseBackgroundOrMaskPosition(CssPropertyId shorthand,
     if (!position) {
       return false;
     }
+    AllowNegativePercentageBase(position->x);
+    AllowNegativePercentageBase(position->y);
     x.push_back(std::move(position->x));
     y.push_back(std::move(position->y));
   } while (ConsumeCommaIncludingWhitespace(stream));

@@ -177,6 +177,8 @@ struct SVGTransformValue {
   void SetRotate(float new_angle, float cx, float cy);
   void SetSkewX(float new_angle);
   void SetSkewY(float new_angle);
+  // RotationCenter(): of a rotation.
+  std::array<float, 2> Center() const;
   // ValueAsString(): the function and its arguments, each to six significant
   // digits, a rotation's center found again from its matrix.
   std::u16string Text() const;

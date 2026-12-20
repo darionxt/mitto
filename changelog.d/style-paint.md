@@ -1,0 +1,1 @@
+- A Page, whose API stays private, has the computed values of backgrounds, masks, borders with images, shapes, filters, transforms, generated content and SVG's painting, as Chrome 157 gives them ([runtime.md](docs/runtime.md#computed-style)).

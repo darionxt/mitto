@@ -80,6 +80,16 @@
     );
   }
 
+  // An image of a URL keeps all of the images.
+  run("background images", () =>
+    ["", ", url(https://a.test/a.png)"].flatMap((more) =>
+      read(
+        elementOf(`<p id=e style="background-image: linear-gradient(crimson, blue), linear-gradient(crimson, lime)${more}">`),
+        "background-image background-position",
+      ),
+    ),
+  );
+
   run("a child of", () =>
     [
       "color: crimson",
@@ -122,7 +132,7 @@
         `<g id=g color=blue><rect id=r fill=crimson stroke=currentcolor></rect></g></svg></div>`,
     );
     return ["e", "a", "f", "p", "g", "r"].map((id) =>
-      read(root.querySelector(`#${id}`), "color background-color forced-color-adjust"),
+      read(root.querySelector(`#${id}`), "color background-color fill stroke forced-color-adjust"),
     );
   });
 

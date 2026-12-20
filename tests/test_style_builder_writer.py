@@ -136,14 +136,38 @@ def test_the_family_and_the_size_of_a_font_are_set_by_hand() -> None:
 
 
 @pytest.mark.parametrize(
+    ("template", "argument", "getter", "part"),
+    [
+        ("mask_layer", "fill_type", "MaskLayers", "FillLayer::Property::kOrigin"),
+        ("mask_box", "modifier_type", "MaskBoxImage", "NinePieceImage::Part::kOrigin"),
+    ],
+)
+def test_a_property_of_a_part_sets_that_part(template: str, argument: str, getter: str, part: str) -> None:
+    changes = {"style_builder_template": template, "style_builder_template_args": {argument: "Origin"}}
+    _, switches = _write(_property("other", **changes))
+
+    assert f"whole.SetInitial({part}); builder.Set{getter}(std::move(whole));" in switches["initial"]
+    assert f"whole.Inherit({part}, parent.{getter}());" in switches["inherit"]
+    assert f"whole.SetValue({part}, state, value);" in switches["value"]
+
+
+def test_a_property_of_counters_sets_their_list() -> None:
+    changes = {"style_builder_template": "counter", "style_builder_template_args": {"action": "Reset"}}
+    _, switches = _write(_property("counter-reset", **changes))
+
+    assert "builder.ResetCounterResetList();" in switches["initial"]
+    assert "builder.SetCounterResetList(parent.CounterResetList());" in switches["inherit"]
+    assert "builder.SetCounterResetList(style_builder_converter::ConvertCounters(state, value));" in switches["value"]
+
+
+@pytest.mark.parametrize(
     "changes",
     [
         {"surrogate_for": "width"},
         {"visited_property_for": "color"},
         {"style_builder_declare": False},
         {"style_builder_template": "empty"},
-        {"style_builder_template": "background_layer"},
-        {"type_name": "StyleImage", "wrapper_pointer_name": "Member"},
+        {"type_name": "PaintImages", "wrapper_pointer_name": "Member"},
     ],
 )
 def test_a_property_that_changes_no_style_has_no_case(changes: dict[str, Any]) -> None:
@@ -171,8 +195,8 @@ def test_what_the_generator_cannot_write_is_refused(property_: SimpleNamespace, 
 
 
 def test_a_property_to_leave_out_must_be_one_that_is_parsed() -> None:
-    with pytest.raises(UnhandledError, match="NOT_APPLIED names font-palette, whose values the Runtime does not"):
-        _write(unparsed=["font-palette"])
+    with pytest.raises(UnhandledError, match="NOT_APPLIED names column-gap, whose values the Runtime does not"):
+        _write(unparsed=["column-gap"])
 
     model = SimpleNamespace(properties=SimpleNamespace(longhands=[]), unparsed_properties=())
     with pytest.raises(UnhandledError, match="which Blink has no style builder for"):

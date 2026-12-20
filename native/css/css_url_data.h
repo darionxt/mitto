@@ -104,6 +104,12 @@ class CssUrlData {
   CssUrlData MakeResolved(const GURL& base_url,
                           std::string_view encoding) const;
 
+  // The same with what the URL resolved to already, if it did.
+  CssUrlData MakeComputed() const;
+
+  // Resolves the URL against another document's base.
+  void ReResolveUrl(const GURL& base_url, std::string_view encoding);
+
   std::u16string CssText() const;
 
  private:

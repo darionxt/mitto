@@ -17,6 +17,7 @@
 #include "mitto/css/css_property_parsing.h"
 #include "mitto/css/css_property_value_set.h"
 #include "mitto/style/computed_style.h"
+#include "mitto/style/style_paint_types.h"
 #include "mitto/test/css/css_test_helpers.h"
 #include "mitto/test/style/test_cascade.h"
 #include "mitto/test/unit_test.h"
@@ -29,13 +30,62 @@ TEST(ComputedValueTest, InitialValues) {
     std::string_view value;
   };
   static constexpr auto kCases = std::to_array<Case>({
+      {"-webkit-border-horizontal-spacing", "0px"},
+      {"-webkit-border-image", "none"},
+      {"-webkit-border-vertical-spacing", "0px"},
+      {"-webkit-box-align", "stretch"},
+      {"-webkit-box-decoration-break", "slice"},
+      {"-webkit-box-direction", "normal"},
+      {"-webkit-box-orient", "horizontal"},
+      {"-webkit-box-pack", "start"},
+      {"-webkit-box-reflect", "none"},
+      {"-webkit-column-break-after", "auto"},
+      {"-webkit-column-break-before", "auto"},
+      {"-webkit-column-break-inside", "auto"},
+      {"-webkit-font-smoothing", "auto"},
+      {"-webkit-line-break", "auto"},
+      {"-webkit-line-clamp", "none"},
+      {"-webkit-locale", "auto"},
+      {"-webkit-mask-box-image", "none"},
+      {"-webkit-mask-box-image-outset", "0"},
+      {"-webkit-mask-box-image-repeat", "stretch"},
+      {"-webkit-mask-box-image-slice", "0 fill"},
+      {"-webkit-mask-box-image-source", "none"},
+      {"-webkit-mask-box-image-width", "auto"},
+      {"-webkit-mask-position-x", "0%"},
+      {"-webkit-mask-position-y", "0%"},
+      {"-webkit-rtl-ordering", "logical"},
+      {"-webkit-ruby-position", "before"},
+      {"-webkit-tap-highlight-color", "rgba(0, 0, 0, 0.18)"},
+      {"-webkit-text-combine", "none"},
+      {"-webkit-text-fill-color", "rgb(0, 0, 0)"},
+      {"-webkit-text-orientation", "vertical-right"},
+      {"-webkit-text-security", "none"},
+      {"-webkit-text-stroke", "0px rgb(0, 0, 0)"},
+      {"-webkit-text-stroke-color", "rgb(0, 0, 0)"},
+      {"-webkit-text-stroke-width", "0px"},
+      {"-webkit-user-drag", "auto"},
+      {"-webkit-user-modify", "read-only"},
+      {"-webkit-writing-mode", "horizontal-tb"},
       {"accent-color", "auto"},
       {"alignment-baseline", "auto"},
       {"app-region", "none"},
       {"appearance", "none"},
       {"aspect-ratio", "auto"},
+      {"backdrop-filter", "none"},
       {"backface-visibility", "visible"},
+      {"background",
+       "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box "
+       "border-box"},
+      {"background-attachment", "scroll"},
+      {"background-blend-mode", "normal"},
+      {"background-clip", "border-box"},
       {"background-color", "rgba(0, 0, 0, 0)"},
+      {"background-image", "none"},
+      {"background-origin", "padding-box"},
+      {"background-position", "0% 0%"},
+      {"background-repeat", "repeat"},
+      {"background-size", "auto"},
       {"baseline-shift", "0px"},
       {"baseline-source", "auto"},
       {"block-size", "auto"},
@@ -62,6 +112,12 @@ TEST(ComputedValueTest, InitialValues) {
       {"border-color", "rgb(0, 0, 0)"},
       {"border-end-end-radius", "0px"},
       {"border-end-start-radius", "0px"},
+      {"border-image", "none"},
+      {"border-image-outset", "0"},
+      {"border-image-repeat", "stretch"},
+      {"border-image-slice", "100%"},
+      {"border-image-source", "none"},
+      {"border-image-width", "1"},
       {"border-inline", "0px none rgb(0, 0, 0)"},
       {"border-inline-color", "rgb(0, 0, 0)"},
       {"border-inline-end", "0px none rgb(0, 0, 0)"},
@@ -83,6 +139,7 @@ TEST(ComputedValueTest, InitialValues) {
       {"border-right-color", "rgb(0, 0, 0)"},
       {"border-right-style", "none"},
       {"border-right-width", "0px"},
+      {"border-shape", "none"},
       {"border-spacing", "0px"},
       {"border-start-end-radius", "0px"},
       {"border-start-start-radius", "0px"},
@@ -108,6 +165,7 @@ TEST(ComputedValueTest, InitialValues) {
       {"caret-shape", "auto"},
       {"clear", "none"},
       {"clip", "auto"},
+      {"clip-path", "none"},
       {"clip-rule", "nonzero"},
       {"color", "rgb(0, 0, 0)"},
       {"color-interpolation", "srgb"},
@@ -125,6 +183,7 @@ TEST(ComputedValueTest, InitialValues) {
       {"contain-intrinsic-inline-size", "none"},
       {"contain-intrinsic-size", "none"},
       {"contain-intrinsic-width", "none"},
+      {"content", "normal"},
       {"content-visibility", "visible"},
       {"corner-block-end-shape", "superellipse(1)"},
       {"corner-block-start-shape", "superellipse(1)"},
@@ -143,13 +202,23 @@ TEST(ComputedValueTest, InitialValues) {
       {"corner-top-left-shape", "superellipse(1)"},
       {"corner-top-right-shape", "superellipse(1)"},
       {"corner-top-shape", "superellipse(1)"},
+      {"counter-increment", "none"},
+      {"counter-reset", "none"},
+      {"counter-set", "none"},
+      {"cursor", "auto"},
+      {"cx", "0px"},
+      {"cy", "0px"},
+      {"d", "none"},
       {"direction", "ltr"},
       {"display", "inline"},
       {"dominant-baseline", "auto"},
+      {"dynamic-range-limit", "no-limit"},
       {"empty-cells", "show"},
       {"field-sizing", "fixed"},
+      {"fill", "rgb(0, 0, 0)"},
       {"fill-opacity", "1"},
       {"fill-rule", "nonzero"},
+      {"filter", "none"},
       {"flex-direction", "row"},
       {"float", "none"},
       {"flood-color", "rgb(0, 0, 0)"},
@@ -160,6 +229,7 @@ TEST(ComputedValueTest, InitialValues) {
       {"font-kerning", "auto"},
       {"font-language-override", "normal"},
       {"font-optical-sizing", "auto"},
+      {"font-palette", "normal"},
       {"font-size", "16px"},
       {"font-size-adjust", "none"},
       {"font-stretch", "100%"},
@@ -169,6 +239,7 @@ TEST(ComputedValueTest, InitialValues) {
       {"font-synthesis-style", "auto"},
       {"font-synthesis-weight", "auto"},
       {"font-variant", "normal"},
+      {"font-variant-alternates", "normal"},
       {"font-variant-caps", "normal"},
       {"font-variant-east-asian", "normal"},
       {"font-variant-emoji", "normal"},
@@ -183,6 +254,7 @@ TEST(ComputedValueTest, InitialValues) {
       {"hyphenate-character", "auto"},
       {"hyphenate-limit-chars", "auto"},
       {"hyphens", "manual"},
+      {"image-orientation", "from-image"},
       {"image-rendering", "auto"},
       {"initial-letter", "normal"},
       {"inline-size", "auto"},
@@ -201,6 +273,8 @@ TEST(ComputedValueTest, InitialValues) {
       {"lighting-color", "rgb(255, 255, 255)"},
       {"line-break", "auto"},
       {"line-height", "normal"},
+      {"list-style", "outside none disc"},
+      {"list-style-image", "none"},
       {"list-style-position", "outside"},
       {"list-style-type", "disc"},
       {"margin", "0px"},
@@ -215,6 +289,19 @@ TEST(ComputedValueTest, InitialValues) {
       {"margin-right", "0px"},
       {"margin-top", "0px"},
       {"margin-trim", "none"},
+      {"marker", "none"},
+      {"marker-end", "none"},
+      {"marker-mid", "none"},
+      {"marker-start", "none"},
+      {"mask", "none"},
+      {"mask-clip", "border-box"},
+      {"mask-composite", "add"},
+      {"mask-image", "none"},
+      {"mask-mode", "match-source"},
+      {"mask-origin", "border-box"},
+      {"mask-position", "0% 0%"},
+      {"mask-repeat", "repeat"},
+      {"mask-size", "auto"},
       {"mask-type", "luminance"},
       {"math-depth", "0"},
       {"math-shift", "normal"},
@@ -229,6 +316,14 @@ TEST(ComputedValueTest, InitialValues) {
       {"min-width", "0px"},
       {"mix-blend-mode", "normal"},
       {"object-fit", "fill"},
+      {"object-position", "50% 50%"},
+      {"object-view-box", "none"},
+      {"offset", "none 0px auto 0deg"},
+      {"offset-anchor", "auto"},
+      {"offset-distance", "0px"},
+      {"offset-path", "none"},
+      {"offset-position", "normal"},
+      {"offset-rotate", "auto 0deg"},
       {"opacity", "1"},
       {"order", "0"},
       {"orphans", "2"},
@@ -265,14 +360,19 @@ TEST(ComputedValueTest, InitialValues) {
       {"page-break-after", "auto"},
       {"page-break-before", "auto"},
       {"page-break-inside", "auto"},
+      {"paint-order", "normal"},
+      {"perspective", "none"},
+      {"perspective-origin", "50% 50%"},
       {"pointer-events", "auto"},
       {"position", "static"},
       {"position-try-order", "normal"},
       {"print-color-adjust", "economy"},
       {"quotes", "auto"},
+      {"r", "0px"},
       {"reading-flow", "normal"},
       {"resize", "none"},
       {"right", "auto"},
+      {"rotate", "none"},
       {"row-rule-break", "normal"},
       {"row-rule-visibility-items", "normal"},
       {"ruby-align", "space-around"},
@@ -281,6 +381,9 @@ TEST(ComputedValueTest, InitialValues) {
       {"rule-break", "normal"},
       {"rule-overlap", "row-over-column"},
       {"rule-visibility-items", "normal"},
+      {"rx", "auto"},
+      {"ry", "auto"},
+      {"scale", "none"},
       {"scroll-axis-lock", "auto"},
       {"scroll-behavior", "auto"},
       {"scroll-initial-target", "none"},
@@ -310,13 +413,21 @@ TEST(ComputedValueTest, InitialValues) {
       {"scroll-target-group", "none"},
       {"scrollbar-color", "auto"},
       {"scrollbar-width", "auto"},
+      {"shape-image-threshold", "0"},
+      {"shape-margin", "0px"},
+      {"shape-outside", "none"},
       {"shape-rendering", "auto"},
       {"speak", "normal"},
       {"stop-color", "rgb(0, 0, 0)"},
       {"stop-opacity", "1"},
+      {"stroke", "none"},
+      {"stroke-dasharray", "none"},
+      {"stroke-dashoffset", "0px"},
       {"stroke-linecap", "butt"},
       {"stroke-linejoin", "miter"},
+      {"stroke-miterlimit", "4"},
       {"stroke-opacity", "1"},
+      {"stroke-width", "1px"},
       {"tab-size", "8"},
       {"table-layout", "auto"},
       {"text-align", "start"},
@@ -354,41 +465,17 @@ TEST(ComputedValueTest, InitialValues) {
       {"text-wrap-mode", "wrap"},
       {"text-wrap-style", "auto"},
       {"top", "auto"},
+      {"transform", "none"},
       {"transform-box", "view-box"},
+      {"transform-origin", "50% 50%"},
       {"transform-style", "flat"},
+      {"translate", "none"},
       {"unicode-bidi", "normal"},
       {"user-select", "auto"},
       {"vector-effect", "none"},
       {"vertical-align", "baseline"},
       {"view-transition-scope", "none"},
       {"visibility", "visible"},
-      {"-webkit-border-horizontal-spacing", "0px"},
-      {"-webkit-border-vertical-spacing", "0px"},
-      {"-webkit-box-align", "stretch"},
-      {"-webkit-box-decoration-break", "slice"},
-      {"-webkit-box-direction", "normal"},
-      {"-webkit-box-orient", "horizontal"},
-      {"-webkit-box-pack", "start"},
-      {"-webkit-column-break-after", "auto"},
-      {"-webkit-column-break-before", "auto"},
-      {"-webkit-column-break-inside", "auto"},
-      {"-webkit-font-smoothing", "auto"},
-      {"-webkit-line-break", "auto"},
-      {"-webkit-line-clamp", "none"},
-      {"-webkit-locale", "auto"},
-      {"-webkit-rtl-ordering", "logical"},
-      {"-webkit-ruby-position", "before"},
-      {"-webkit-tap-highlight-color", "rgba(0, 0, 0, 0.18)"},
-      {"-webkit-text-combine", "none"},
-      {"-webkit-text-fill-color", "rgb(0, 0, 0)"},
-      {"-webkit-text-orientation", "vertical-right"},
-      {"-webkit-text-security", "none"},
-      {"-webkit-text-stroke", "0px rgb(0, 0, 0)"},
-      {"-webkit-text-stroke-color", "rgb(0, 0, 0)"},
-      {"-webkit-text-stroke-width", "0px"},
-      {"-webkit-user-drag", "auto"},
-      {"-webkit-user-modify", "read-only"},
-      {"-webkit-writing-mode", "horizontal-tb"},
       {"white-space", "normal"},
       {"white-space-collapse", "collapse"},
       {"widows", "2"},
@@ -397,6 +484,8 @@ TEST(ComputedValueTest, InitialValues) {
       {"word-break", "normal"},
       {"word-spacing", "0px"},
       {"writing-mode", "horizontal-tb"},
+      {"x", "0px"},
+      {"y", "0px"},
       {"z-index", "auto"},
       {"zoom", "1"},
   });
@@ -815,6 +904,15 @@ TEST(ComputedValueTest, ResolvedValues) {
       {"columns: 2 / 5em", "columns", "2 / 80px"},
       {"break-after: page", "page-break-after", "always"},
       {"break-after: avoid-column", "-webkit-column-break-after", "avoid"},
+      // Two shape() of one box are one, as two circle() are.
+      {"border-shape:shape(from 0px 0px, line to 10px 10px) "
+       "shape(from 0px 0px, line to 10px 10px) border-box",
+       "border-shape", "shape(from 0px 0px, line to 10px 10px) border-box"},
+      {"border-shape:shape(from 0px 0px, line to 10px 10px) "
+       "shape(from 0px 0px, line to 10px 20px) border-box",
+       "border-shape",
+       "shape(from 0px 0px, line to 10px 10px) "
+       "shape(from 0px 0px, line to 10px 20px) border-box"},
   });
   for (const Case& test : kCases) {
     SCOPED_TRACE(base::StrCat({test.declarations, " | ", test.property}));
@@ -845,6 +943,85 @@ TEST(ComputedValueTest, ComputedValues) {
                                 CssValuePhase::kComputedValue),
               test.value);
   }
+}
+
+// Layout takes the lengths of a shape times the zoom, as Blink keeps them,
+// while getComputedStyle() gives them without it. A path() is unzoomed in both.
+TEST(ComputedValueTest, ZoomedShapeOutside) {
+  struct Case {
+    std::string_view declarations;
+    std::string_view value;
+    std::string_view zoomed;
+  };
+  static constexpr auto kCases = std::to_array<Case>({
+      {"shape-outside:circle(4px at 2px 50%) content-box; zoom:1.5",
+       "circle(4px at 2px 50%) content-box",
+       "circle(6px at 3px 50%) content-box"},
+      {"shape-outside:inset(1px 2px round 4px); zoom:2",
+       "inset(1px 2px round 4px)", "inset(2px 4px round 8px)"},
+      {"shape-outside:path('M 0 0 L 10 10'); zoom:2", "path(\"M 0 0 L 10 10\")",
+       "path(\"M 0 0 L 10 10\")"},
+  });
+  for (const Case& test : kCases) {
+    SCOPED_TRACE(test.declarations);
+    const scoped_refptr<const ComputedStyle> style =
+        TestStyle(test.declarations);
+    EXPECT_EQ(ComputedValueText("shape-outside", *style,
+                                CssValuePhase::kResolvedValue),
+              test.value);
+    const ShapeValue* const shape = style->ShapeOutside();
+    ASSERT_TRUE(shape && shape->ZoomedShape());
+    EXPECT_EQ(base::UTF16ToUTF8(shape->ZoomedShape()->CssText()), test.zoomed);
+  }
+  // At a zoom of 1 the two are one value.
+  for (std::string_view declarations :
+       {"shape-outside:circle(4px)", "shape-outside:circle(4px) margin-box",
+        "shape-outside:margin-box; zoom:2"}) {
+    SCOPED_TRACE(declarations);
+    const scoped_refptr<const ComputedStyle> style = TestStyle(declarations);
+    const ShapeValue* const shape = style->ShapeOutside();
+    ASSERT_TRUE(shape && shape->Shape());
+    EXPECT_EQ(shape->ZoomedShape(), shape->Shape());
+  }
+}
+
+// A shape that an element inherits at another zoom is the parent's computed
+// value, which layout takes at the element's own zoom, as in Chrome.
+TEST(ComputedValueTest, ShapeOutsideInheritedAtAnotherZoom) {
+  struct Case {
+    std::string_view parent;
+    std::string_view element;
+    std::string_view zoomed;
+  };
+  static constexpr auto kCases = std::to_array<Case>({
+      {"shape-outside:inset(30px)", "zoom:2; shape-outside:inherit",
+       "inset(60px)"},
+      {"zoom:2; shape-outside:inset(30px)", "zoom:0.5; shape-outside:inherit",
+       "inset(30px)"},
+  });
+  for (const Case& test : kCases) {
+    SCOPED_TRACE(base::StrCat({test.parent, " > ", test.element}));
+    TestCascade parent;
+    parent.Add(test.parent);
+    parent.Apply();
+    TestCascade cascade({.parent_style = parent.Style().get()});
+    cascade.Add(test.element);
+    cascade.Apply();
+    EXPECT_EQ(cascade.ComputedValue("shape-outside"), "inset(30px)");
+    const scoped_refptr<const ComputedStyle> style = cascade.Style();
+    const ShapeValue* const shape = style->ShapeOutside();
+    ASSERT_TRUE(shape && shape->ZoomedShape());
+    EXPECT_EQ(base::UTF16ToUTF8(shape->ZoomedShape()->CssText()), test.zoomed);
+  }
+  // A box alone is its keyword in getComputedStyle(), which Blink's converter
+  // takes for none.
+  TestCascade parent;
+  parent.Add("shape-outside:content-box");
+  parent.Apply();
+  TestCascade cascade({.parent_style = parent.Style().get()});
+  cascade.Add("zoom:2; shape-outside:inherit");
+  cascade.Apply();
+  EXPECT_EQ(cascade.ComputedValue("shape-outside"), "none");
 }
 
 // The display values that a style adjuster changes for an element of HTML.
@@ -881,7 +1058,7 @@ TEST(ComputedValueTest, HoldsValueOf) {
   EXPECT_TRUE(HoldsValueOf(CssPropertyId::kBorder));
   EXPECT_TRUE(HoldsValueOf(CssPropertyId::kFont));
   EXPECT_TRUE(HoldsValueOf(CssPropertyId::kColor));
-  EXPECT_FALSE(HoldsValueOf(CssPropertyId::kCounterReset));
+  EXPECT_FALSE(HoldsValueOf(CssPropertyId::kGridTemplateColumns));
 }
 
 // A property that the Runtime comes to parse needs its computed value too.
@@ -919,30 +1096,10 @@ TEST(ComputedValueTest, EveryParsedPropertyHasValue) {
        CssPropertyId::kAnimationTimeline,
        CssPropertyId::kAnimationTimingFunction,
        CssPropertyId::kAnimationTrigger,
-       CssPropertyId::kBackdropFilter,
-       CssPropertyId::kBackground,
-       CssPropertyId::kBackgroundAttachment,
-       CssPropertyId::kBackgroundBlendMode,
-       CssPropertyId::kBackgroundClip,
-       CssPropertyId::kBackgroundImage,
-       CssPropertyId::kBackgroundOrigin,
-       CssPropertyId::kBackgroundPosition,
-       CssPropertyId::kBackgroundPositionX,
-       CssPropertyId::kBackgroundPositionY,
-       CssPropertyId::kBackgroundRepeat,
-       CssPropertyId::kBackgroundSize,
        CssPropertyId::kBorderEndEndRadius,
        CssPropertyId::kBorderEndStartRadius,
-       CssPropertyId::kBorderImage,
-       CssPropertyId::kBorderImageOutset,
-       CssPropertyId::kBorderImageRepeat,
-       CssPropertyId::kBorderImageSlice,
-       CssPropertyId::kBorderImageSource,
-       CssPropertyId::kBorderImageWidth,
-       CssPropertyId::kBorderShape,
        CssPropertyId::kBorderStartEndRadius,
        CssPropertyId::kBorderStartStartRadius,
-       CssPropertyId::kClipPath,
        CssPropertyId::kColumnGap,
        CssPropertyId::kColumnRule,
        CssPropertyId::kColumnRuleColor,
@@ -961,19 +1118,8 @@ TEST(ComputedValueTest, EveryParsedPropertyHasValue) {
        CssPropertyId::kContainer,
        CssPropertyId::kContainerName,
        CssPropertyId::kContainerType,
-       CssPropertyId::kContent,
-       CssPropertyId::kCounterIncrement,
-       CssPropertyId::kCounterReset,
-       CssPropertyId::kCounterSet,
-       CssPropertyId::kCursor,
-       CssPropertyId::kD,
-       CssPropertyId::kDynamicRangeLimit,
-       CssPropertyId::kFill,
-       CssPropertyId::kFilter,
        CssPropertyId::kFlexFlow,
        CssPropertyId::kFlexWrap,
-       CssPropertyId::kFontPalette,
-       CssPropertyId::kFontVariantAlternates,
        CssPropertyId::kGap,
        CssPropertyId::kGrid,
        CssPropertyId::kGridArea,
@@ -990,39 +1136,13 @@ TEST(ComputedValueTest, EveryParsedPropertyHasValue) {
        CssPropertyId::kGridTemplateAreas,
        CssPropertyId::kGridTemplateColumns,
        CssPropertyId::kGridTemplateRows,
-       CssPropertyId::kImageOrientation,
        CssPropertyId::kInterestDelay,
        CssPropertyId::kInterestDelayEnd,
        CssPropertyId::kInterestDelayStart,
        CssPropertyId::kJustifyContent,
        CssPropertyId::kJustifyItems,
        CssPropertyId::kJustifySelf,
-       CssPropertyId::kListStyle,
-       CssPropertyId::kListStyleImage,
-       CssPropertyId::kMarker,
-       CssPropertyId::kMarkerEnd,
-       CssPropertyId::kMarkerMid,
-       CssPropertyId::kMarkerStart,
-       CssPropertyId::kMask,
-       CssPropertyId::kMaskClip,
-       CssPropertyId::kMaskComposite,
-       CssPropertyId::kMaskImage,
-       CssPropertyId::kMaskMode,
-       CssPropertyId::kMaskOrigin,
-       CssPropertyId::kMaskPosition,
-       CssPropertyId::kMaskRepeat,
-       CssPropertyId::kMaskSize,
-       CssPropertyId::kObjectPosition,
-       CssPropertyId::kObjectViewBox,
-       CssPropertyId::kOffset,
-       CssPropertyId::kOffsetAnchor,
-       CssPropertyId::kOffsetPath,
-       CssPropertyId::kOffsetPosition,
-       CssPropertyId::kOffsetRotate,
        CssPropertyId::kPage,
-       CssPropertyId::kPaintOrder,
-       CssPropertyId::kPerspective,
-       CssPropertyId::kPerspectiveOrigin,
        CssPropertyId::kPlaceContent,
        CssPropertyId::kPlaceItems,
        CssPropertyId::kPlaceSelf,
@@ -1031,7 +1151,6 @@ TEST(ComputedValueTest, EveryParsedPropertyHasValue) {
        CssPropertyId::kPositionTry,
        CssPropertyId::kPositionTryFallbacks,
        CssPropertyId::kPositionVisibility,
-       CssPropertyId::kRotate,
        CssPropertyId::kRowGap,
        CssPropertyId::kRowRule,
        CssPropertyId::kRowRuleColor,
@@ -1055,7 +1174,6 @@ TEST(ComputedValueTest, EveryParsedPropertyHasValue) {
        CssPropertyId::kRuleInsetStart,
        CssPropertyId::kRuleStyle,
        CssPropertyId::kRuleWidth,
-       CssPropertyId::kScale,
        CssPropertyId::kScrollMarkerGroup,
        CssPropertyId::kScrollSnapAlign,
        CssPropertyId::kScrollSnapType,
@@ -1063,10 +1181,6 @@ TEST(ComputedValueTest, EveryParsedPropertyHasValue) {
        CssPropertyId::kScrollTimelineAxis,
        CssPropertyId::kScrollTimelineName,
        CssPropertyId::kScrollbarGutter,
-       CssPropertyId::kShapeOutside,
-       CssPropertyId::kStroke,
-       CssPropertyId::kStrokeDasharray,
-       CssPropertyId::kStrokeWidth,
        CssPropertyId::kTimelineScope,
        CssPropertyId::kTimelineTrigger,
        CssPropertyId::kTimelineTriggerActivationRange,
@@ -1078,15 +1192,12 @@ TEST(ComputedValueTest, EveryParsedPropertyHasValue) {
        CssPropertyId::kTimelineTriggerName,
        CssPropertyId::kTimelineTriggerSource,
        CssPropertyId::kTouchAction,
-       CssPropertyId::kTransform,
-       CssPropertyId::kTransformOrigin,
        CssPropertyId::kTransition,
        CssPropertyId::kTransitionBehavior,
        CssPropertyId::kTransitionDelay,
        CssPropertyId::kTransitionDuration,
        CssPropertyId::kTransitionProperty,
        CssPropertyId::kTransitionTimingFunction,
-       CssPropertyId::kTranslate,
        CssPropertyId::kTriggerScope,
        CssPropertyId::kVariable,
        CssPropertyId::kViewTimeline,
@@ -1096,16 +1207,6 @@ TEST(ComputedValueTest, EveryParsedPropertyHasValue) {
        CssPropertyId::kViewTransitionClass,
        CssPropertyId::kViewTransitionGroup,
        CssPropertyId::kViewTransitionName,
-       CssPropertyId::kWebkitBorderImage,
-       CssPropertyId::kWebkitBoxReflect,
-       CssPropertyId::kWebkitMaskBoxImage,
-       CssPropertyId::kWebkitMaskBoxImageOutset,
-       CssPropertyId::kWebkitMaskBoxImageRepeat,
-       CssPropertyId::kWebkitMaskBoxImageSlice,
-       CssPropertyId::kWebkitMaskBoxImageSource,
-       CssPropertyId::kWebkitMaskBoxImageWidth,
-       CssPropertyId::kWebkitMaskPositionX,
-       CssPropertyId::kWebkitMaskPositionY,
        CssPropertyId::kWillChange});
   const bindings::RuntimeFeatureSet features =
       bindings::RuntimeFeatureSet::Stable();
