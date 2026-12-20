@@ -96,6 +96,21 @@ TEST(LayoutTextFragmentTest, CapitalizeLooksBeforeItsStart) {
   EXPECT_EQ(CutFirstText(supplementary, 2).TransformedText(), u"b");
 }
 
+// As in Blink, a part given its text again transforms it again, from where the
+// part started until then.
+TEST(LayoutTextFragmentTest, SameTextTransformsFromTheOldStart) {
+  const InlineTreeForTest tree(
+      u"<div style='text-transform: capitalize'>ab cd</div>");
+  LayoutTextFragment& rest = CutFirstText(tree, 3);
+  EXPECT_EQ(rest.TransformedText(), u"Cd");
+  // From 3, after the space.
+  rest.SetTextFragment(u"cd", 1, 2);
+  EXPECT_EQ(rest.TransformedText(), u"Cd");
+  // From 1, after the "a".
+  rest.SetTextFragment(u"cd", 3, 2);
+  EXPECT_EQ(rest.TransformedText(), u"cd");
+}
+
 // A part cut again keeps its new place, and a new text is all of it.
 TEST(LayoutTextFragmentTest, NewTextIsAllOfIt) {
   const InlineTreeForTest tree(u"<div>abc def</div>");

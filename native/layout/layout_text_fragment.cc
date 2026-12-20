@@ -109,8 +109,10 @@ void LayoutTextFragment::TextDidChange() {
 void LayoutTextFragment::SetTextFragment(std::u16string text,
                                          uint32_t start,
                                          uint32_t length) {
-  // Not TextDidChange(), which would take the place of the whole text.
-  if (OriginalText() != text) {
+  // Not TextDidChange(), which would take the place of the whole text. As in
+  // Blink, the transformed text is what differs, so that the same text with a
+  // transform is transformed again, from the start the part had until now.
+  if (TransformedText() != text) {
     SetTextInternal(std::move(text));
     LayoutText::TextDidChange();
   }
