@@ -34,6 +34,7 @@
 #include <stdint.h>
 
 #include <iterator>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -114,6 +115,9 @@ class StringHashMap {
     const size_t index = IndexOf(key);
     return index == kNone ? nullptr : &table_[index].entry.value;
   }
+  Value* Find(std::u16string_view key) {
+    return const_cast<Value*>(std::as_const(*this).Find(key));
+  }
 
   // HashMap::Set(): a key that is there keeps its bucket.
   void Set(std::u16string key, Value value) {
@@ -125,20 +129,53 @@ class StringHashMap {
     }
   }
 
+  // Adds `key`, which the map does not hold, as Set() would, without looking
+  // for it first.
+  void Insert(std::u16string key, Value value) {
+    if (table_.empty()) {
+      Expand();
+    }
+    // HashTable::insert(): the probe goes on to an empty bucket, and the last
+    // deleted bucket on the way takes the key, if there was one.
+    Probe probe(key, table_.size());
+    size_t deleted = kNone;
+    for (; table_[probe.index()].state != Bucket::State::kEmpty; probe.Next()) {
+      if (table_[probe.index()].state == Bucket::State::kDeleted) {
+        deleted = probe.index();
+      }
+    }
+    if (deleted != kNone) {
+      --deleted_count_;
+    }
+    table_[deleted == kNone ? probe.index() : deleted] =
+        Bucket{.state = Bucket::State::kFull,
+               .entry = {.key = std::move(key), .value = std::move(value)}};
+    ++key_count_;
+    if ((key_count_ + deleted_count_) * kMaxLoad >= table_.size()) {
+      Expand();
+    }
+  }
+
   // Returns false if there was no such key.
   bool Erase(std::u16string_view key) {
     const size_t index = IndexOf(key);
     if (index == kNone) {
       return false;
     }
-    table_[index] = Bucket{.state = Bucket::State::kDeleted, .entry = {}};
-    ++deleted_count_;
-    --key_count_;
-    if (key_count_ * kMinLoad < table_.size() &&
-        table_.size() > kMinimumTableSize) {
-      Rehash(table_.size() / 2);
-    }
+    EraseAt(index);
     return true;
+  }
+
+  // HashMap::Take(): removes `key` and gives its value, or nullopt if there was
+  // no such key.
+  std::optional<Value> Take(std::u16string_view key) {
+    const size_t index = IndexOf(key);
+    if (index == kNone) {
+      return std::nullopt;
+    }
+    std::optional<Value> value(std::move(table_[index].entry.value));
+    EraseAt(index);
+    return value;
   }
 
   void Clear() {
@@ -185,29 +222,13 @@ class StringHashMap {
     }
   }
 
-  // Adds `key`, which the table does not hold.
-  void Insert(std::u16string key, Value value) {
-    if (table_.empty()) {
-      Expand();
-    }
-    // HashTable::insert(): the probe goes on to an empty bucket, and the last
-    // deleted bucket on the way takes the key, if there was one.
-    Probe probe(key, table_.size());
-    size_t deleted = kNone;
-    for (; table_[probe.index()].state != Bucket::State::kEmpty; probe.Next()) {
-      if (table_[probe.index()].state == Bucket::State::kDeleted) {
-        deleted = probe.index();
-      }
-    }
-    if (deleted != kNone) {
-      --deleted_count_;
-    }
-    table_[deleted == kNone ? probe.index() : deleted] =
-        Bucket{.state = Bucket::State::kFull,
-               .entry = {.key = std::move(key), .value = std::move(value)}};
-    ++key_count_;
-    if ((key_count_ + deleted_count_) * kMaxLoad >= table_.size()) {
-      Expand();
+  void EraseAt(size_t index) {
+    table_[index] = Bucket{.state = Bucket::State::kDeleted, .entry = {}};
+    ++deleted_count_;
+    --key_count_;
+    if (key_count_ * kMinLoad < table_.size() &&
+        table_.size() > kMinimumTableSize) {
+      Rehash(table_.size() / 2);
     }
   }
 

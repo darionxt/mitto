@@ -58,16 +58,15 @@ void StorageAreaMap::SetItemIgnoringQuota(const std::u16string& key,
 
 bool StorageAreaMap::RemoveItem(const std::u16string& key,
                                 std::optional<std::u16string>* old_value) {
-  const std::u16string* const value = items_.Find(key);
+  std::optional<std::u16string> value = items_.Take(key);
   if (!value) {
     return false;
   }
+  last_key_.reset();
   quota_used_ -= QuotaForString(key) + QuotaForString(*value);
   if (old_value) {
-    *old_value = *value;
+    *old_value = std::move(value);
   }
-  last_key_.reset();
-  items_.Erase(key);
   return true;
 }
 
@@ -75,7 +74,7 @@ bool StorageAreaMap::SetItemInternal(const std::u16string& key,
                                      const std::u16string& value,
                                      std::optional<std::u16string>* old_value,
                                      bool check_quota) {
-  const std::u16string* const present = items_.Find(key);
+  std::u16string* const present = items_.Find(key);
   size_t old_item_size = 0;
   if (present) {
     old_item_size = QuotaForString(key) + QuotaForString(*present);
@@ -92,7 +91,12 @@ bool StorageAreaMap::SetItemInternal(const std::u16string& key,
     return false;
   }
   last_key_.reset();
-  items_.Set(key, value);
+  // HashMap::Set(): a key that is there keeps its bucket.
+  if (present) {
+    *present = value;
+  } else {
+    items_.Insert(key, value);
+  }
   quota_used_ = new_quota_used;
   return true;
 }

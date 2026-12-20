@@ -62,8 +62,14 @@ std::vector<v8::Local<v8::Value>> IndexesToV8(
 
 class IterationSource final : public bindings::PairIterationSource {
  public:
-  explicit IterationSource(CssFontFeatureAliases aliases)
-      : aliases_(std::move(aliases)), next_(aliases_.begin()) {}
+  IterationSource(const CSSFontFeatureValuesMap& map,
+                  CssFontFeatureAliases aliases)
+      : map_(&map), aliases_(std::move(aliases)), next_(aliases_.begin()) {}
+
+  void Trace(cppgc::Visitor* visitor) const override {
+    bindings::PairIterationSource::Trace(visitor);
+    visitor->Trace(map_);
+  }
 
  protected:
   bool FetchNextItem(v8::Isolate* isolate,
@@ -84,6 +90,9 @@ class IterationSource final : public bindings::PairIterationSource {
   }
 
  private:
+  // Keeps the map, and so its wrapper, as long as the iterator, as Blink's
+  // FontFeatureValuesMapIterationSource does.
+  const cppgc::Member<const CSSFontFeatureValuesMap> map_;
   const CssFontFeatureAliases aliases_;
   CssFontFeatureAliases::const_iterator next_;
 };
@@ -238,7 +247,7 @@ void CSSFontFeatureValuesMap::ClearForBinding() {
 
 bindings::PairIterationSource* CSSFontFeatureValuesMap::CreateIterationSource()
     const {
-  return bindings::MakeGarbageCollected<IterationSource>(Aliases());
+  return bindings::MakeGarbageCollected<IterationSource>(*this, Aliases());
 }
 
 const CssFontFeatureAliases& CSSFontFeatureValuesMap::Aliases() const {
