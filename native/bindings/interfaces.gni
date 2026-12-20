@@ -2279,10 +2279,6 @@ mitto_bindings_interfaces = [
   {
     name = "ProcessingInstruction"
     file = "processing_instruction"
-
-    # A processing instruction that is not a style sheet has no sheet, which
-    # the Known Gap's null is.
-    missing = [ "sheet" ]
   },
   {
     name = "ProgressEvent"
@@ -3223,8 +3219,6 @@ mitto_bindings_interfaces = [
   {
     name = "SVGStyleElement"
     file = "svg_style_element"
-    header = "svg_elements"
-    implemented = []
   },
   {
     name = "SVGSwitchElement"

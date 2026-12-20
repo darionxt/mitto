@@ -29,6 +29,7 @@ def _property(name: str, **changes: Any) -> SimpleNamespace:
         "style_builder_declare": True,
         "style_builder_template": None,
         "style_builder_custom_functions": [],
+        "affected_by_zoom": False,
     }
     return SimpleNamespace(**(defaults | changes))
 
@@ -108,6 +109,22 @@ def test_what_blink_writes_by_hand_is_declared_and_called() -> None:
     assert "builder.ResetDisplay();" in switches["initial"]
     assert "style_builder_functions::ApplyInheritDisplay(state);" in switches["inherit"]
     assert "style_builder_functions::ApplyValueDisplay(state, value);" in switches["value"]
+
+
+def test_a_property_that_the_zoom_affects_inherits_again_at_another_zoom() -> None:
+    _, switches = _write(
+        _property("min-width", affected_by_zoom=True),
+        _property("display", affected_by_zoom=True, style_builder_custom_functions=["inherit"]),
+    )
+
+    assert (
+        "case CssPropertyId::kMinWidth: if (ApplyParentValueIfZoomChanged(property_id, state)) { return; } "
+        "builder.SetMinWidth(parent.MinWidth()); return;"
+    ) in switches["inherit"]
+    # What Blink writes by hand checks the zoom itself.
+    by_hand = "case CssPropertyId::kDisplay: style_builder_functions::ApplyInheritDisplay(state); return;"
+    assert by_hand in switches["inherit"]
+    assert "ApplyParentValueIfZoomChanged" not in switches["initial"] + switches["value"]
 
 
 def test_the_family_and_the_size_of_a_font_are_set_by_hand() -> None:

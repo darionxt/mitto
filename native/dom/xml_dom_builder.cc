@@ -46,11 +46,11 @@
 #include "mitto/dom/html_link_element.h"
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/html_script_element.h"
-#include "mitto/dom/html_style_element.h"
 #include "mitto/dom/html_template_element.h"
 #include "mitto/dom/html_tree_builder.h"
 #include "mitto/dom/processing_instruction.h"
 #include "mitto/dom/qualified_name.h"
+#include "mitto/dom/style_element.h"
 #include "mitto/dom/svg_elements.h"
 #include "mitto/dom/text.h"
 #include "mitto/dom/xml_tree_viewer.h"
@@ -94,12 +94,14 @@ void RethrowInFragment(v8::TryCatch& try_catch, bool fragment) {
 
 }  // namespace
 
-XmlDomBuilder::XmlDomBuilder(HtmlTreeBuilderReferences& references,
+XmlDomBuilder::XmlDomBuilder(Reader reader,
+                             HtmlTreeBuilderReferences& references,
                              Node* fragment,
                              Element* context_element,
                              bool scripts_already_started)
     : references_(references),
       fragment_(fragment),
+      reader_(reader),
       scripts_already_started_(scripts_already_started),
       current_node_(fragment ? fragment
                              : static_cast<Node*>(&references.document())) {
@@ -216,6 +218,9 @@ void XmlDomBuilder::ProcessingInstruction(const std::u16string& target,
   }
   if (pi->IsCSS()) {
     saw_css_ = true;
+  }
+  if (pi->IsCSS() || reader_ == Reader::kLibxml2) {
+    CheckIfBlockingStyleSheetAdded();
   }
   saw_xsl_transform_ = !saw_first_element_ && pi->IsXSL();
   if (saw_xsl_transform_ && !document().IsXsltResult()) {
@@ -376,13 +381,12 @@ void XmlDomBuilder::StartElement(
         script.SetAlreadyStarted();
       }
       script.SetStartPosition(position.line, position.column);
-    } else if (created.HasHTMLTagName(u"style")) {
+    } else if (StyleElement* const style = StyleElement::From(created)) {
       // A style element makes its sheet of all of its text, which starts
-      // where the reader is, though its sheet blocks nothing, as this parser
-      // does not wait for style sheets.
-      static_cast<HTMLStyleElement&>(created).SetCreatedByXmlParser();
+      // where the reader is.
+      style->SetCreatedByParser();
     } else if (created.HasHTMLTagName(u"link")) {
-      static_cast<HTMLLinkElement&>(created).SetCreatedByXmlParser();
+      static_cast<HTMLLinkElement&>(created).SetCreatedByParser();
     }
   };
 
@@ -511,8 +515,8 @@ Element* XmlDomBuilder::EndElement() {
   // and the element's own, which an object and a style element wait for
   // too, in the order that its override has them. A template's is never
   // called, as its contents are the current node.
-  if (element->HasHTMLTagName(u"style")) {
-    static_cast<HTMLStyleElement*>(element)->FinishParsingChildren();
+  if (StyleElement* const style = StyleElement::From(*element)) {
+    style->FinishParsingText();
     element->FinishParsingChildren();
   } else {
     element->FinishParsingChildren();
@@ -526,12 +530,28 @@ Element* XmlDomBuilder::EndElement() {
       static_cast<HTMLLinkElement*>(element)->FinishParsingChildren();
     }
   }
+  CheckIfBlockingStyleSheetAdded();
   // A script runs only where scripts run, and only while it is connected;
   // the parser processes it before it reads on.
   if (scripts_already_started_ || !element->IsConnected()) {
     return nullptr;
   }
   return IsHtmlScript(*element) || IsSvgScript(*element) ? element : nullptr;
+}
+
+void XmlDomBuilder::CheckIfBlockingStyleSheetAdded() {
+  if (fragment_) {
+    return;
+  }
+  if (DocumentParser* const parser = document().Parser()) {
+    parser->CheckIfBlockingStylesheetAdded();
+  }
+}
+
+bool XmlDomBuilder::IsWaitingForStyleSheets() const {
+  const DocumentParser* const parser =
+      fragment_ ? nullptr : document().Parser();
+  return parser && parser->IsWaitingForStyleSheets();
 }
 
 void XmlDomBuilder::Characters(std::u16string_view text) {

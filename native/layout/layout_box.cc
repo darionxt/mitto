@@ -45,6 +45,7 @@
 #include "mitto/layout/constraint_space.h"
 #include "mitto/layout/disable_layout_side_effects_scope.h"
 #include "mitto/layout/geometry/writing_mode_converter.h"
+#include "mitto/layout/inline/fragment_items.h"
 #include "mitto/layout/layout_result.h"
 #include "mitto/layout/layout_utils.h"
 #include "mitto/layout/layout_view.h"
@@ -385,15 +386,81 @@ void LayoutBox::SetLayoutResult(const LayoutResult* result, size_t index) {
   }
 
   has_valid_size_ = false;
+  const auto& box_fragment =
+      To<PhysicalBoxFragment>(result->GetPhysicalFragment());
   if (index == layout_results_.size()) {
     layout_results_.push_back(result);
+    if (!box_fragment.GetBreakToken()) {
+      FinalizeLayoutResults();
+    }
     return;
   }
-  layout_results_.set(index, result);
+
   // If we have reached the end, remove surplus results from previous layout.
-  if (!result->GetPhysicalFragment().GetBreakToken()) {
+  if (layout_results_.size() > index + 1 && !box_fragment.GetBreakToken()) {
+    // Before forgetting any old fragments and their items, we need to clear
+    // associations.
+    if (box_fragment.IsInlineFormattingContext()) {
+      FragmentItems::ClearAssociatedFragments(this);
+    }
     ShrinkLayoutResults(index + 1);
   }
+
+  const LayoutResult* const old_result = layout_results_[index];
+  if (old_result == result) {
+    return;
+  }
+  const bool got_new_fragment =
+      &old_result->GetPhysicalFragment() != &box_fragment;
+  if (got_new_fragment && HasFragmentItems()) {
+    FragmentItems::ClearAssociatedFragments(this);
+  }
+  layout_results_.set(index, result);
+  if (got_new_fragment && !box_fragment.GetBreakToken()) {
+    DCHECK_EQ(index, layout_results_.size() - 1);
+    FinalizeLayoutResults();
+  }
+}
+
+bool LayoutBox::HasFragmentItems() const {
+  // When the tree is not clean, `ChildrenInline()` is not reliable.
+  if ((!ChildrenInline() && !NeedsLayout()) || layout_results_.empty() ||
+      !GetPhysicalFragment(0)->IsInlineFormattingContext()) {
+    return false;
+  }
+  for (size_t index = 0; index < layout_results_.size(); ++index) {
+    if (GetPhysicalFragment(index)->HasItems()) {
+      return true;
+    }
+  }
+  return false;
+}
+
+void LayoutBox::FinalizeLayoutResults() {
+  DCHECK(!layout_results_.empty());
+  DCHECK(!layout_results_.back()->GetPhysicalFragment().GetBreakToken());
+  if (HasFragmentItems()) {
+    FragmentItems::FinalizeAfterLayout(*this);
+  }
+}
+
+bool LayoutBox::HasInlineFragments() const {
+  return first_fragment_item_index_ != 0u;
+}
+
+uint32_t LayoutBox::FirstInlineFragmentItemIndex() const {
+  return first_fragment_item_index_;
+}
+
+void LayoutBox::ClearFirstInlineFragmentItemIndex() {
+  CHECK(IsInInlineFormattingContext());
+  first_fragment_item_index_ = 0u;
+}
+
+void LayoutBox::SetFirstInlineFragmentItemIndex(uint32_t index) {
+  CHECK(IsInInlineFormattingContext());
+  DCHECK_NE(index, 0u);
+  first_fragment_item_index_ = index;
 }
 
 void LayoutBox::ShrinkLayoutResults(size_t results_to_keep) {

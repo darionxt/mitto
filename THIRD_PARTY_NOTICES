@@ -18931,6 +18931,8 @@ Files:
   native/dom/string_hash_table_order.h
   native/dom/style_adjuster.cc
   native/dom/style_adjuster.h
+  native/dom/style_element.cc
+  native/dom/style_element.h
   native/dom/style_engine.cc
   native/dom/style_engine.h
   native/dom/style_resolver.cc
@@ -18958,6 +18960,8 @@ Files:
   native/dom/svg_length.h
   native/dom/svg_lists.cc
   native/dom/svg_lists.h
+  native/dom/svg_style_element.cc
+  native/dom/svg_style_element.h
   native/dom/svg_transforms.cc
   native/dom/svg_transforms.h
   native/dom/svg_uri_reference.cc
@@ -19065,6 +19069,8 @@ Files:
   native/style/rule_set.h
   native/style/shadow_list.cc
   native/style/shadow_list.h
+  native/style/style_builder.cc
+  native/style/style_builder.h
   native/style/style_builder_functions.cc
   native/style/style_builder_paint_converter.cc
   native/style/style_builder_paint_converter.h
@@ -22659,6 +22665,8 @@ Files of mitto:
   native/dom/string_hash_table_order.h
   native/dom/style_adjuster.cc
   native/dom/style_adjuster.h
+  native/dom/style_element.cc
+  native/dom/style_element.h
   native/dom/style_engine.cc
   native/dom/style_engine.h
   native/dom/style_resolver.cc
@@ -22686,6 +22694,8 @@ Files of mitto:
   native/dom/svg_length.h
   native/dom/svg_lists.cc
   native/dom/svg_lists.h
+  native/dom/svg_style_element.cc
+  native/dom/svg_style_element.h
   native/dom/svg_transforms.cc
   native/dom/svg_transforms.h
   native/dom/svg_uri_reference.cc
@@ -22799,6 +22809,8 @@ Files of mitto:
   native/style/rule_set.h
   native/style/shadow_list.cc
   native/style/shadow_list.h
+  native/style/style_builder.cc
+  native/style/style_builder.h
   native/style/style_builder_functions.cc
   native/style/style_builder_paint_converter.cc
   native/style/style_builder_paint_converter.h

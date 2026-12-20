@@ -70,6 +70,12 @@ class LayoutText : public LayoutObject {
   // character before it, which is another one now.
   void PreviousTextMayHaveChanged();
 
+  // The fragment items of the lines that hold it.
+  bool HasInlineFragments() const final;
+  uint32_t FirstInlineFragmentItemIndex() const final;
+  void ClearFirstInlineFragmentItemIndex() final;
+  void SetFirstInlineFragmentItemIndex(uint32_t) final;
+
  protected:
   void StyleDidChange(const ComputedStyle* old_style,
                       const ComputedStyle& new_style) override;
@@ -91,6 +97,7 @@ class LayoutText : public LayoutObject {
   std::u16string original_text_;
   // Null if it is the original one.
   std::unique_ptr<const Transformed> transformed_;
+  uint32_t first_fragment_item_index_ = 0u;
 };
 
 template <>

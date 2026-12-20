@@ -64,7 +64,6 @@ struct CSSStyleSheetInit;
 class CSSImportRule;
 class CSSRule;
 class Document;
-class Element;
 class Node;
 class StyleSheetContents;
 
@@ -83,8 +82,9 @@ class CSSStyleSheet final : public StyleSheet,
                                         const GURL& base_url,
                                         std::u16string_view text);
 
-  // The sheet of `owner_node`, a link or a style element, or of `owner_rule`.
-  CSSStyleSheet(StyleSheetContents& contents, Element& owner_node);
+  // The sheet of `owner_node`, a link, a style element or a processing
+  // instruction, or of `owner_rule`.
+  CSSStyleSheet(StyleSheetContents& contents, Node& owner_node);
   CSSStyleSheet(StyleSheetContents& contents, CSSImportRule& owner_rule);
   // One that a page constructs, of `constructor_document`.
   CSSStyleSheet(StyleSheetContents& contents, Document& constructor_document);
@@ -142,12 +142,12 @@ class CSSStyleSheet final : public StyleSheet,
   };
 
   StyleSheetContents& Contents() const { return *contents_; }
-  // The title of the element that owns it.
+  // The title of the node that owns it.
   void SetTitle(std::u16string_view title) { title_ = title; }
-  // StyleSheetContents' ClearOwner() too: the sheet is none of its element's.
+  // StyleSheetContents' ClearOwner() too: the sheet is none of its node's.
   void ClearOwnerNode();
   // The document that a page constructed the sheet in, the only one whose trees
-  // can adopt it, or null for a sheet of an element or a rule.
+  // can adopt it, or null for a sheet of a node or a rule.
   Document* ConstructorDocument() const { return constructor_document_.Get(); }
   // The tree of `tree_root`, a document or a shadow root of the same document,
   // has the sheet once more in its adoptedStyleSheets, or once less.
@@ -175,7 +175,7 @@ class CSSStyleSheet final : public StyleSheet,
   size_t RuleCount() const override;
   CSSRule* CreateRuleAt(size_t index) override;
 
-  // Tells the document of the element that owns the sheet, or of the trees that
+  // Tells the document of the node that owns the sheet, or of the trees that
   // adopt it, that the style it gives is another.
   void DidChange();
   // CSSStyleSheet::SetText(), of a constructed sheet.
@@ -184,7 +184,7 @@ class CSSStyleSheet final : public StyleSheet,
   void ProcessAdoptingTrees(const cppgc::LivenessBroker& broker);
 
   const cppgc::Member<StyleSheetContents> contents_;
-  cppgc::Member<Element> owner_node_;
+  cppgc::Member<Node> owner_node_;
   const cppgc::Member<CSSImportRule> owner_rule_;
   const cppgc::Member<Document> constructor_document_;
   // The roots of the trees that adopt it, each with how often its
