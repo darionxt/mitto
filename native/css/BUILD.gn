@@ -369,6 +369,7 @@ source_set("parser") {
   public_deps = [
     ":style_tables",
     "//base",
+    "//mitto:string_hash_map",
     "//mitto/bindings/runtime_features",
     "//url",
   ]

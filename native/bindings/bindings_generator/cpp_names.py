@@ -10,7 +10,7 @@
 
 import re
 
-__all__ = ["file_name", "function_name", "member_name"]
+__all__ = ["attribute_function_name", "file_name", "function_name", "member_name"]
 
 
 # Blink's tokens that its patterns alone would split, longest first, as name_style_converter.py lists them.
@@ -47,6 +47,12 @@ def file_name(name: str) -> str:
 def function_name(name: str) -> str:
     """The C++ name of a method for an operation or attribute, such as "InitEvent" or "HasUAVisualTransition"."""
     return "".join(word[0].upper() + word[1:] for word in _words(name))
+
+
+def attribute_function_name(name: str) -> str:
+    """What the names of the callbacks of an attribute start with: "MarginTop" for marginTop, and "DashedMarginTop" for
+    margin-top, which CSSPositionTryDescriptors has too."""
+    return ("Dashed" if "-" in name else "") + function_name(name)
 
 
 def member_name(name: str) -> str:
