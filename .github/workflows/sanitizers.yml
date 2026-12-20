@@ -84,6 +84,7 @@ on:
       - tests/data/slot_cases.json
       - tests/data/stream_html_cases.json
       - tests/data/stream_script_cases.json
+      - tests/data/style_layout_cases.json
       - tests/data/style_paint_cases.json
       - tests/data/style_property_map_cases.json
       - tests/data/trusted_types_cases.json
@@ -115,6 +116,7 @@ on:
       - tests/slot_cases.js
       - tests/stream_html_cases.js
       - tests/stream_script_cases.js
+      - tests/style_layout_cases.js
       - tests/style_paint_cases.js
       - tests/style_property_map_cases.js
       - tests/trusted_types_cases.js
@@ -162,6 +164,7 @@ on:
       - tests/test_page_set_html.py
       - tests/test_page_shadow_dom.py
       - tests/test_page_stream_html.py
+      - tests/test_page_style_layout.py
       - tests/test_page_style_paint.py
       - tests/test_page_style_property_maps.py
       - tests/test_page_text_controls.py
@@ -360,7 +363,7 @@ jobs:
           UBSAN_OPTIONS: external_symbolizer_path=${{ runner.temp }}/native-core/llvm-symbolizer
       - name: Run the Page program's tests
         if: env.TESTS == 'page'
-        run: uv run pytest tests/test_page_program.py -rs tests/test_page_abort.py tests/test_page_bindings.py tests/test_page_button_commands.py tests/test_page_common_members.py tests/test_page_computed_style.py tests/test_page_conditional_rules.py tests/test_page_constraint_validation.py tests/test_page_css.py tests/test_page_cssom.py tests/test_page_cssom_constructed.py tests/test_page_cssom_declarations.py tests/test_page_cssom_more_rules.py tests/test_page_custom_elements.py tests/test_page_document.py tests/test_page_document_encodings.py tests/test_page_file_lists.py tests/test_page_form_associated.py tests/test_page_form_data_set.py tests/test_page_form_owners.py tests/test_page_form_post.py tests/test_page_form_submission.py tests/test_page_input_colors.py tests/test_page_input_image.py tests/test_page_input_temporal.py tests/test_page_input_value_warnings.py tests/test_page_input_values.py tests/test_page_known_gaps.py tests/test_page_label_activation.py tests/test_page_media.py tests/test_page_observable.py tests/test_page_parse_html.py tests/test_page_performance.py tests/test_page_positional_html.py tests/test_page_probe.py tests/test_page_reachable_objects.py tests/test_page_registered_properties.py tests/test_page_sanitizer.py tests/test_page_select_options.py tests/test_page_selected_content.py tests/test_page_set_html.py tests/test_page_shadow_dom.py tests/test_page_stream_html.py tests/test_page_style_paint.py tests/test_page_style_property_maps.py tests/test_page_text_controls.py tests/test_page_text_encoding.py tests/test_page_trusted_types.py tests/test_page_typed_om_values.py
+        run: uv run pytest tests/test_page_program.py -rs tests/test_page_abort.py tests/test_page_bindings.py tests/test_page_button_commands.py tests/test_page_common_members.py tests/test_page_computed_style.py tests/test_page_conditional_rules.py tests/test_page_constraint_validation.py tests/test_page_css.py tests/test_page_cssom.py tests/test_page_cssom_constructed.py tests/test_page_cssom_declarations.py tests/test_page_cssom_more_rules.py tests/test_page_custom_elements.py tests/test_page_document.py tests/test_page_document_encodings.py tests/test_page_file_lists.py tests/test_page_form_associated.py tests/test_page_form_data_set.py tests/test_page_form_owners.py tests/test_page_form_post.py tests/test_page_form_submission.py tests/test_page_input_colors.py tests/test_page_input_image.py tests/test_page_input_temporal.py tests/test_page_input_value_warnings.py tests/test_page_input_values.py tests/test_page_known_gaps.py tests/test_page_label_activation.py tests/test_page_media.py tests/test_page_observable.py tests/test_page_parse_html.py tests/test_page_performance.py tests/test_page_positional_html.py tests/test_page_probe.py tests/test_page_reachable_objects.py tests/test_page_registered_properties.py tests/test_page_sanitizer.py tests/test_page_select_options.py tests/test_page_selected_content.py tests/test_page_set_html.py tests/test_page_shadow_dom.py tests/test_page_stream_html.py tests/test_page_style_layout.py tests/test_page_style_paint.py tests/test_page_style_property_maps.py tests/test_page_text_controls.py tests/test_page_text_encoding.py tests/test_page_trusted_types.py tests/test_page_typed_om_values.py
         env:
           MITTO_PAGE_PROGRAM: ${{ runner.temp }}/native-core/mitto_page
           ASAN_OPTIONS: detect_leaks=1:external_symbolizer_path=${{ runner.temp }}/native-core/llvm-symbolizer

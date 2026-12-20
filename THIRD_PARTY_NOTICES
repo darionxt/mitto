@@ -16818,6 +16818,8 @@ Files:
   native/style/style_builder.h
   native/style/style_color.cc
   native/style/style_color.h
+  native/style/style_grid_types.cc
+  native/style/style_grid_types.h
   native/test/css/color_test.cc
   native/test/css/css_math_expression_test.cc
   native/test/layout/layout_unit_test.cc
@@ -19072,6 +19074,8 @@ Files:
   native/layout/layout_replaced.h
   native/layout/layout_text.cc
   native/layout/layout_text.h
+  native/layout/layout_text_fragment.cc
+  native/layout/layout_text_fragment.h
   native/layout/layout_view.cc
   native/layout/layout_view.h
   native/page/favicon_loader.cc
@@ -19127,6 +19131,8 @@ Files:
   native/style/style_builder.cc
   native/style/style_builder.h
   native/style/style_builder_functions.cc
+  native/style/style_builder_layout_converter.cc
+  native/style/style_builder_layout_converter.h
   native/style/style_builder_paint_converter.cc
   native/style/style_builder_paint_converter.h
   native/style/style_builder_paint_functions.cc
@@ -19664,8 +19670,12 @@ Files:
   native/style/color_resolution.h
   native/style/registered_value.cc
   native/style/registered_value.h
+  native/style/style_anchor_types.cc
+  native/style/style_anchor_types.h
   native/style/style_builder_converter.cc
   native/style/style_builder_converter.h
+  native/style/style_builder_layout_converter.cc
+  native/style/style_builder_layout_converter.h
   native/style/style_builder_paint_converter.cc
   native/style/style_builder_paint_converter.h
 
@@ -22812,6 +22822,8 @@ Files of mitto:
   native/layout/layout_replaced.h
   native/layout/layout_text.cc
   native/layout/layout_text.h
+  native/layout/layout_text_fragment.cc
+  native/layout/layout_text_fragment.h
   native/layout/layout_view.cc
   native/layout/layout_view.h
   native/layout/scrollbars.cc
@@ -22869,6 +22881,8 @@ Files of mitto:
   native/style/style_builder.cc
   native/style/style_builder.h
   native/style/style_builder_functions.cc
+  native/style/style_builder_layout_converter.cc
+  native/style/style_builder_layout_converter.h
   native/style/style_builder_paint_converter.cc
   native/style/style_builder_paint_converter.h
   native/style/style_builder_paint_functions.cc

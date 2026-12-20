@@ -146,6 +146,7 @@
 // Upstream: third_party/blink/public/common/css/page_orientation.h
 // Upstream: third_party/blink/public/common/css/page_size_type.h
 // Upstream: third_party/blink/public/mojom/scroll/scroll_enums.mojom
+// Upstream: cc/input/scroll_snap_data.h
 // Upstream: cc/input/touch_action.h
 
 #ifndef MITTO_STYLE_COMPUTED_STYLE_CONSTANTS_H_
@@ -168,6 +169,12 @@ template <typename Enum>
   requires kIsStyleFlags<Enum>
 constexpr Enum operator|(Enum a, Enum b) {
   return static_cast<Enum>(static_cast<unsigned>(a) | static_cast<unsigned>(b));
+}
+
+template <typename Enum>
+  requires kIsStyleFlags<Enum>
+constexpr Enum operator&(Enum a, Enum b) {
+  return static_cast<Enum>(static_cast<unsigned>(a) & static_cast<unsigned>(b));
 }
 
 template <typename Enum>
@@ -661,6 +668,25 @@ enum EPaintOrder : uint8_t {
   kPaintOrderMarkersFillStroke,
   kPaintOrderMarkersStrokeFill,
 };
+
+// flex-wrap.
+enum class FlexWrapMode : uint8_t { kNowrap, kWrap, kWrapReverse };
+
+// What a fallback of position-try-fallbacks does to the style that it changes.
+enum class TryTactic : uint8_t {
+  kNone,
+  kFlipBlock,
+  kFlipInline,
+  kFlipStart,
+  kFlipX,
+  kFlipY,
+};
+
+// Scrolling.
+enum class SnapAxis : uint8_t { kBoth, kX, kY, kBlock, kInline, kPair };
+enum class SnapStrictness : uint8_t { kProximity, kMandatory };
+enum class SnapAlignment : uint8_t { kNone, kStart, kEnd, kCenter };
+enum class TimelineAxis : uint8_t { kBlock, kInline, kX, kY };
 
 // The largest computed font size, in pixels.
 inline constexpr float kMaximumAllowedFontSize = 10000;

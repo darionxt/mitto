@@ -679,7 +679,7 @@ bool IsOptionOfBaseSelect(const Element& element, const ComputedStyle& style) {
 
 // Element::CanGeneratePseudoElement() and PseudoElementLayoutObjectIsNeeded():
 // whether `element`, whose own style is `style`, has the pseudo-element. Layout
-// says it of those of scrolling.
+// says it of the other ones of scrolling.
 bool HasPseudoElement(const Element& element,
                       const ComputedStyle& style,
                       PseudoId pseudo_id,
@@ -700,6 +700,9 @@ bool HasPseudoElement(const Element& element,
     case kPseudoIdCheckMark:
       return style.HasPseudoElementStyle(pseudo_id) && content &&
              !content->IsNone() && IsOptionOfBaseSelect(element, style);
+    case kPseudoIdScrollMarker:
+      return style.HasPseudoElementStyle(pseudo_id) && content &&
+             !content->IsNone() && style.Display() != EDisplay::kContents;
     case kPseudoIdMarker:
       if (!style.IsDisplayListItem()) {
         return false;
@@ -789,6 +792,7 @@ void SetZoomedInitialLineWidths(float zoom, ComputedStyleBuilder& builder) {
   builder.SetBorderBottomWidth(line_width);
   builder.SetBorderLeftWidth(line_width);
   builder.SetOutlineWidth(line_width);
+  builder.SetInitialGapRuleWidth(line_width);
 }
 
 scoped_refptr<const ComputedStyle> ResolveStyle(Element& element,
@@ -813,14 +817,14 @@ scoped_refptr<const ComputedStyle> ResolveStyle(Element& element,
   if (is_link) {
     builder.SetIsLink();
   }
+  // A Page keeps no history of visited links.
+  builder.SetInsideLink(is_link ? EInsideLink::kInsideUnvisitedLink
+                                : parents.parent.InsideLink());
   StyleCascade(match_result, state).Apply();
   builder.SetIsOriginalDisplayInlineType(builder.IsDisplayInlineType());
   AdjustComputedStyle(element, part, state);
 
   builder.SetPseudoElementStyles(match_result.PseudoElementStyles().bits());
-  // A Page keeps no history of visited links.
-  builder.SetInsideLink(is_link ? EInsideLink::kInsideUnvisitedLink
-                                : parents.parent.InsideLink());
   if (is_in_display_none || !HasBoxOrContents(element, builder.Display())) {
     builder.SetIsEnsuredInDisplayNone();
   }
@@ -833,9 +837,11 @@ scoped_refptr<const ComputedStyle> ResolveStyle(Element& element,
 bool TakesBoxOfPseudoElement(const Element& element,
                              const ComputedStyle& style,
                              PseudoId pseudo_id) {
-  // The box of a ::backdrop is in the top layer. Those of a control's parts,
-  // which are elements in Chrome, are within the control's own.
-  if (pseudo_id == kPseudoIdBackdrop || HasUserAgentPart(element, pseudo_id)) {
+  // The box of a ::backdrop is in the top layer, and that of a
+  // ::scroll-marker in the scroller's group. Those of a control's parts, which
+  // are elements in Chrome, are within the control's own.
+  if (pseudo_id == kPseudoIdBackdrop || pseudo_id == kPseudoIdScrollMarker ||
+      HasUserAgentPart(element, pseudo_id)) {
     return true;
   }
   // LayoutObject::CreateObject(): an element whose content is one image is an
@@ -902,16 +908,16 @@ scoped_refptr<const ComputedStyle> ResolvePseudoElementStyle(
         parents.parent.EffectiveZoom() != engine.InitialZoom()) {
       SetZoomedInitialLineWidths(parents.parent.EffectiveZoom(), builder);
     }
-    StyleCascade(match_result, state).Apply();
-    builder.SetIsOriginalDisplayInlineType(builder.IsDisplayInlineType());
-    AdjustComputedStyle(element, /*part=*/nullptr, state);
-
     // A highlight is in the link that its element is, or in none.
     builder.SetInsideLink(!state.is_for_highlight()
                               ? parents.parent.InsideLink()
                           : pseudo_class_state::IsLink(element)
                               ? EInsideLink::kInsideUnvisitedLink
                               : EInsideLink::kNotInsideLink);
+    StyleCascade(match_result, state).Apply();
+    builder.SetIsOriginalDisplayInlineType(builder.IsDisplayInlineType());
+    AdjustComputedStyle(element, /*part=*/nullptr, state);
+
     if (pseudo_id == kPseudoIdBefore || pseudo_id == kPseudoIdAfter) {
       AdjustLocaleOfQuoteMark(element, pseudo_id, parents.parent, engine,
                               builder);

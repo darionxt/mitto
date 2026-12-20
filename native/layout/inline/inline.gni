@@ -55,5 +55,7 @@ mitto_layout_inline_sources = [
   "//mitto/layout/inline/offset_mapping_builder.h",
   "//mitto/layout/inline/physical_line_box_fragment.cc",
   "//mitto/layout/inline/physical_line_box_fragment.h",
+  "//mitto/layout/inline/text_auto_space.cc",
+  "//mitto/layout/inline/text_auto_space.h",
   "//mitto/layout/inline/text_offset_range.h",
 ]

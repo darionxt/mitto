@@ -83,12 +83,14 @@ T ConvertKeyword(const CssValue& value) {
   return FromKeyword<T>(To<CssIdentifierValue>(value).value_id());
 }
 
-// One keyword or a list of them, each of which is a flag.
-template <typename T>
+// One keyword or a list of them, each of which is a flag but `kZeroValue`.
+template <typename T, CssValueId kZeroValue = CssValueId::kNone>
 T ConvertFlags(StyleResolverState& state, const CssValue& value) {
   const auto* const list = DynamicTo<CssValueList>(&value);
   if (!list) {
-    return ConvertKeyword<T>(value);
+    return To<CssIdentifierValue>(value).value_id() == kZeroValue
+               ? T{}
+               : ConvertKeyword<T>(value);
   }
   T flags{};
   for (const scoped_refptr<const CssValue>& item : *list) {

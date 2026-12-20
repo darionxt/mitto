@@ -10,16 +10,36 @@
 #include "base/check_op.h"
 #include "base/notreached.h"
 #include "mitto/bindings/script_wrappable.h"
+#include "mitto/layout/casting.h"
 #include "mitto/layout/layout_text.h"
+#include "mitto/layout/layout_text_fragment.h"
 
 namespace mitto {
+
+namespace {
+
+// Returns 0 unless |layout_object| is the remaining text of a node styled with
+// ::first-letter, in which case it returns the start offset of the remaining
+// text. When ::first-letter is applied to generated content, e.g. ::before,
+// remaining part contains text for remaining part only instead of all text.
+uint32_t GetAssociatedStartOffset(const LayoutObject* layout_object) {
+  const auto* const text_fragment =
+      DynamicTo<LayoutTextFragment>(layout_object);
+  if (!text_fragment || !text_fragment->AssociatedTextNode()) {
+    return 0;
+  }
+  return text_fragment->Start();
+}
+
+}  // namespace
 
 OffsetMappingBuilder::SourceScope::SourceScope(
     OffsetMappingBuilder& builder,
     const LayoutObject* layout_object)
     : builder_(builder),
       layout_object_(&builder.current_layout_object_, layout_object),
-      offset_(&builder.current_offset_, 0) {
+      offset_(&builder.current_offset_,
+              GetAssociatedStartOffset(layout_object)) {
   builder_.has_open_unit_ = false;
 }
 
