@@ -232,9 +232,74 @@ mitto_bindings_interfaces = [
     name = "CSS"
     file = "css"
     implemented = [
+      "cap",
+      "ch",
+      "cm",
+      "cqb",
+      "cqh",
+      "cqi",
+      "cqmax",
+      "cqmin",
+      "cqw",
+      "deg",
+      "dpcm",
+      "dpi",
+      "dppx",
+      "dvb",
+      "dvh",
+      "dvi",
+      "dvmax",
+      "dvmin",
+      "dvw",
+      "em",
       "escape",
+      "ex",
+      "fr",
+      "grad",
       "highlights",
+      "Hz",
+      "ic",
+      "in",
+      "kHz",
+      "lh",
+      "lvb",
+      "lvh",
+      "lvi",
+      "lvmax",
+      "lvmin",
+      "lvw",
+      "mm",
+      "ms",
+      "number",
+      "pc",
+      "percent",
+      "pt",
+      "px",
+      "Q",
+      "rad",
+      "rcap",
+      "rch",
+      "registerProperty",
+      "rem",
+      "rex",
+      "ric",
+      "rlh",
+      "s",
       "supports",
+      "svb",
+      "svh",
+      "svi",
+      "svmax",
+      "svmin",
+      "svw",
+      "turn",
+      "vb",
+      "vh",
+      "vi",
+      "vmax",
+      "vmin",
+      "vw",
+      "x",
     ]
   },
   {
@@ -243,9 +308,50 @@ mitto_bindings_interfaces = [
     header = "css_grouping_rule"
   },
   {
+    name = "CSSContainerRule"
+    file = "css_container_rule"
+    header = "css_grouping_rule"
+  },
+  {
+    name = "CSSCounterStyleRule"
+    file = "css_counter_style_rule"
+  },
+  {
     name = "CSSFontFaceRule"
     file = "css_font_face_rule"
     header = "css_at_rules"
+  },
+  {
+    name = "CSSFontFeatureValuesMap"
+    file = "css_font_feature_values_map"
+    header = "css_font_feature_values_rule"
+    implemented = [
+      "maplike",
+      "set",
+    ]
+  },
+  {
+    name = "CSSFontFeatureValuesRule"
+    file = "css_font_feature_values_rule"
+  },
+  {
+    name = "CSSFontPaletteValuesRule"
+    file = "css_font_palette_values_rule"
+    header = "css_at_rules"
+  },
+  {
+    name = "CSSFunctionDeclarations"
+    file = "css_function_declarations"
+    header = "css_function_rule"
+  },
+  {
+    name = "CSSFunctionDescriptors"
+    file = "css_function_descriptors"
+    header = "css_function_rule"
+  },
+  {
+    name = "CSSFunctionRule"
+    file = "css_function_rule"
   },
   {
     name = "CSSGroupingRule"
@@ -265,6 +371,11 @@ mitto_bindings_interfaces = [
     file = "css_keyframes_rule"
   },
   {
+    name = "CSSKeywordValue"
+    file = "css_keyword_value"
+    header = "cssom/css_keyword_value"
+  },
+  {
     name = "CSSLayerBlockRule"
     file = "css_layer_block_rule"
     header = "css_grouping_rule"
@@ -278,6 +389,46 @@ mitto_bindings_interfaces = [
     name = "CSSMarginRule"
     file = "css_margin_rule"
     header = "css_page_rule"
+  },
+  {
+    name = "CSSMathClamp"
+    file = "css_math_clamp"
+    header = "cssom/css_math_value"
+  },
+  {
+    name = "CSSMathInvert"
+    file = "css_math_invert"
+    header = "cssom/css_math_value"
+  },
+  {
+    name = "CSSMathMax"
+    file = "css_math_max"
+    header = "cssom/css_math_value"
+  },
+  {
+    name = "CSSMathMin"
+    file = "css_math_min"
+    header = "cssom/css_math_value"
+  },
+  {
+    name = "CSSMathNegate"
+    file = "css_math_negate"
+    header = "cssom/css_math_value"
+  },
+  {
+    name = "CSSMathProduct"
+    file = "css_math_product"
+    header = "cssom/css_math_value"
+  },
+  {
+    name = "CSSMathSum"
+    file = "css_math_sum"
+    header = "cssom/css_math_value"
+  },
+  {
+    name = "CSSMathValue"
+    file = "css_math_value"
+    header = "cssom/css_math_value"
   },
   {
     name = "CSSMediaRule"
@@ -295,13 +446,47 @@ mitto_bindings_interfaces = [
     header = "css_style_rule"
   },
   {
+    name = "CSSNumericArray"
+    file = "css_numeric_array"
+    header = "cssom/css_numeric_value"
+  },
+  {
+    name = "CSSNumericValue"
+    file = "css_numeric_value"
+    header = "cssom/css_numeric_value"
+  },
+  {
     name = "CSSPageRule"
     file = "css_page_rule"
+  },
+  {
+    name = "CSSPerspective"
+    file = "css_perspective"
+    header = "cssom/css_transform_component"
+  },
+  {
+    name = "CSSPositionTryDescriptors"
+    file = "css_position_try_descriptors"
+    header = "css_position_try_rule"
+  },
+  {
+    name = "CSSPositionTryRule"
+    file = "css_position_try_rule"
+  },
+  {
+    name = "CSSPositionValue"
+    file = "css_position_value"
+    header = "cssom/css_position_value"
   },
   {
     name = "CSSPropertyRule"
     file = "css_property_rule"
     header = "css_at_rules"
+  },
+  {
+    name = "CSSRotate"
+    file = "css_rotate"
+    header = "cssom/css_transform_component"
   },
   {
     name = "CSSRule"
@@ -312,6 +497,31 @@ mitto_bindings_interfaces = [
     file = "css_rule_list"
   },
   {
+    name = "CSSScale"
+    file = "css_scale"
+    header = "cssom/css_transform_component"
+  },
+  {
+    name = "CSSScopeRule"
+    file = "css_scope_rule"
+    header = "css_grouping_rule"
+  },
+  {
+    name = "CSSSkew"
+    file = "css_skew"
+    header = "cssom/css_transform_component"
+  },
+  {
+    name = "CSSSkewX"
+    file = "css_skew_x"
+    header = "cssom/css_transform_component"
+  },
+  {
+    name = "CSSSkewY"
+    file = "css_skew_y"
+    header = "cssom/css_transform_component"
+  },
+  {
     name = "CSSStartingStyleRule"
     file = "css_starting_style_rule"
     header = "css_grouping_rule"
@@ -319,7 +529,6 @@ mitto_bindings_interfaces = [
   {
     name = "CSSStyleDeclaration"
     file = "css_style_declaration"
-    made_by_known_gaps = true
   },
   {
     name = "CSSStyleRule"
@@ -329,17 +538,67 @@ mitto_bindings_interfaces = [
   {
     name = "CSSStyleSheet"
     file = "css_style_sheet"
+  },
+  {
+    name = "CSSStyleValue"
+    file = "css_style_value"
+    header = "cssom/css_style_value"
     made_by_known_gaps = true
+
+    # parse() and parseAll() need the table of what each property takes.
     missing = [
-      "constructor",
-      "replace",
-      "replaceSync",
+      "parse",
+      "parseAll",
     ]
   },
   {
     name = "CSSSupportsRule"
     file = "css_supports_rule"
     header = "css_grouping_rule"
+  },
+  {
+    name = "CSSTransformComponent"
+    file = "css_transform_component"
+    header = "cssom/css_transform_component"
+    made_by_known_gaps = true
+
+    missing = [
+      "toMatrix",
+    ]
+  },
+  {
+    name = "CSSTransformValue"
+    file = "css_transform_value"
+    header = "cssom/css_transform_value"
+
+    missing = [
+      "toMatrix",
+    ]
+  },
+  {
+    name = "CSSTranslate"
+    file = "css_translate"
+    header = "cssom/css_transform_component"
+  },
+  {
+    name = "CSSUnitValue"
+    file = "css_unit_value"
+    header = "cssom/css_unit_value"
+  },
+  {
+    name = "CSSUnparsedValue"
+    file = "css_unparsed_value"
+    header = "cssom/css_unparsed_value"
+  },
+  {
+    name = "CSSVariableReferenceValue"
+    file = "css_variable_reference_value"
+    header = "cssom/css_variable_reference_value"
+  },
+  {
+    name = "CSSViewTransitionRule"
+    file = "css_view_transition_rule"
+    header = "css_at_rules"
   },
   {
     name = "CustomElementRegistry"
@@ -593,6 +852,7 @@ mitto_bindings_interfaces = [
       "forms",
       "scripts",
       "styleSheets",
+      "adoptedStyleSheets",
       "anchors",
       "applets",
       "all",
@@ -2284,10 +2544,6 @@ mitto_bindings_interfaces = [
   {
     name = "ProcessingInstruction"
     file = "processing_instruction"
-
-    # A processing instruction that is not a style sheet has no sheet, which
-    # the Known Gap's null is.
-    missing = [ "sheet" ]
   },
   {
     name = "ProgressEvent"
@@ -3228,8 +3484,6 @@ mitto_bindings_interfaces = [
   {
     name = "SVGStyleElement"
     file = "svg_style_element"
-    header = "svg_elements"
-    implemented = []
   },
   {
     name = "SVGSwitchElement"
@@ -3396,6 +3650,7 @@ mitto_bindings_interfaces = [
       "get fullscreenElement",
       "getSelection",
       "styleSheets",
+      "adoptedStyleSheets",
       "customElementRegistry",
       "setHTMLUnsafe",
       "setHTML",

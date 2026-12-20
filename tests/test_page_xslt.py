@@ -1075,7 +1075,7 @@ def test_the_result_is_a_document_of_its_method_in_its_encoding(
         (b"nope.xsl", None, ["7:xml-stylesheet"], {"/nope.xsl": 1}, ["deprecation"]),
         # One of another origin is refused before anything is asked, with Chrome's console error.
         (b"http://localhost:PORT/s.xsl", _HTML_SHEET, ["7:xml-stylesheet"], {"/s.xsl": 0}, ["refused", "deprecation"]),
-        # One that names an element of the document loads nothing, and no transform compiles it.
+        # One that names an element that the document does not have loads nothing, and no transform compiles it.
         (b"#s", None, ["7:xml-stylesheet"], {}, ["deprecation"]),
         # One that runs into an error makes an empty result, which takes the document's place.
         (
@@ -1112,6 +1112,33 @@ def test_a_transform_that_fails_or_makes_nothing(
         ) == ["XMLDocument", "application/xml", "complete", children]
         assert _messages(page) == [refused if kind == "refused" else ("warning", _DEPRECATION) for kind in console]
     assert {path: server.hits[path] for path in asked} == asked
+
+
+@pytest.mark.parametrize(
+    ("before", "name"),
+    [(b"<!DOCTYPE d [<!ATTLIST xsl:stylesheet id ID #REQUIRED>]>", b"id"), (b"", b"xml:id")],
+    ids=["dtd", "xml_id"],
+)
+def test_a_sheet_in_the_document_itself_transforms_it(
+    session: mitto.Session, server: _Server, before: bytes, name: bytes
+):
+    # The href names the element by its ID, which a document type or xml:id gives it. Nothing is asked for.
+    url = server.serve(
+        "/doc.xml",
+        "application/xml",
+        b'<?xml-stylesheet type="text/xsl" href="#s"?>'
+        + before
+        + b"<d><i>text</i><xsl:stylesheet "
+        + name
+        + b'="s" version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform"><xsl:template match="/">'
+        b'<o><xsl:value-of select="d/i"/></o></xsl:template></xsl:stylesheet></d>',
+    )
+    with _open_page(session, url) as page:
+        assert page.evaluate(
+            "[document.contentType, document.documentElement.nodeName, document.documentElement.lastChild.data]"
+        ) == ["application/xml", "o", "text"]
+        assert _messages(page) == [("warning", _DEPRECATION)]
+    assert [path for path in server.hits if path != "/favicon.ico"] == ["/doc.xml"]
 
 
 def test_an_xml_stylesheet_after_the_root_element_transforms_nothing(session: mitto.Session, server: _Server):

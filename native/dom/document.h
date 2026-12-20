@@ -121,12 +121,18 @@
 
 namespace mitto {
 
+namespace bindings {
+class ObservableArray;
+}  // namespace bindings
+
+class AdoptedStyleSheetList;
 class AttachedTraversals;
 class PluginUpdates;
 class Attr;
 class BoxTree;
 class CDATASection;
 class CssParserContext;
+class CSSStyleSheet;
 class Comment;
 class CacheStorageHost;
 class ContentSecurityPolicy;
@@ -154,6 +160,7 @@ class Location;
 class NodeIterator;
 class PermissionsPolicy;
 class ProcessingInstruction;
+class PropertyRegistry;
 class Range;
 class RenderBlockingResourceManager;
 class SVGSVGElement;
@@ -500,6 +507,10 @@ class Document : public Node {
   // ElementSheet()'s parser context.
   scoped_refptr<const CssParserContext> MakeCssParserContext(
       CssParserMode mode) const;
+  // DocumentOrShadowRoot's adoptedStyleSheets.
+  bindings::ObservableArray* AdoptedStyleSheets();
+  void SetAdoptedStyleSheets(const std::vector<CSSStyleSheet*>& sheets,
+                             bindings::ExceptionState& exception_state);
   // A document that is not its window's current one, as one that a frame's
   // next document replaced or whose frame went, has no browsing context, so
   // its cookie reads empty and sets nothing, as in Chrome.
@@ -720,6 +731,9 @@ class Document : public Node {
   bool InQuirksMode() const {
     return compat_mode_ == CompatibilityMode::kQuirks;
   }
+  bool InNoQuirksMode() const {
+    return compat_mode_ == CompatibilityMode::kNoQuirks;
+  }
   // The window whose document this is, which defaultView gives. A document
   // that its window leaves keeps the window's registry, as Blink's
   // Document::Shutdown() keeps it.
@@ -859,6 +873,10 @@ class Document : public Node {
   Document& EnsureTemplateDocument();
   // Whether it is another document's template document.
   bool IsTemplateDocument() const { return template_document_host_; }
+  // The document whose template document this is, or null.
+  Document* TemplateDocumentHost() const {
+    return template_document_host_.Get();
+  }
 
   // The URLs a document resolves, as Blink's Document has them.
   //
@@ -887,6 +905,12 @@ class Document : public Node {
   // What an element's inline style parses in, but for its mode, as Blink's
   // Document::ElementSheet() gives it.
   scoped_refptr<const CssParserContext> ElementSheetParserContext();
+  // The custom properties that the document has registered, or null for none
+  // ever. Its Version() tells what depends on them of a change.
+  const PropertyRegistry* GetPropertyRegistry() const {
+    return property_registry_.get();
+  }
+  PropertyRegistry& EnsurePropertyRegistry();
   const GURL& AboutBaseUrl() const { return about_base_url_; }
   // Blink's Document::CookieURL(): the URL whose cookies the document's
   // CookieStore reads and writes, the document's own unless it took another,
@@ -984,7 +1008,7 @@ class Document : public Node {
   void PopCurrentScript(Element* element);
   // Whether no style sheet blocks scripts.
   bool IsScriptExecutionReady() const {
-    return pending_script_blocking_stylesheets_ == 0;
+    return pending_script_blocking_stylesheets_ <= 0;
   }
   // Blink's PendingSheetType: what a style sheet that loads holds back.
   enum class PendingSheetType {
@@ -998,13 +1022,13 @@ class Document : public Node {
     kBlocking,
   };
   // StyleEngine::AddPendingBlockingSheet() and RemovePendingBlockingSheet()
-  // of a sheet that `owner`, a link or a style element, loads: one of type
-  // kBlocking blocks scripts, and before the body rendering, or in it the
-  // parser. Removing the last that blocks scripts lets the scripts that wait
-  // for them run, from a task, as Document::DidLoadAllScriptBlockingResources()
-  // posts it.
-  void AddPendingBlockingSheet(Element& owner, PendingSheetType type);
-  void RemovePendingBlockingSheet(Element& owner, PendingSheetType type);
+  // of a sheet that `owner`, a link, a style element or a processing
+  // instruction, loads: one of type kBlocking blocks scripts, and before the
+  // body rendering, or in it the parser. Removing the last that blocks scripts
+  // lets the scripts that wait for them run, from a task, as
+  // Document::DidLoadAllScriptBlockingResources() posts it.
+  void AddPendingBlockingSheet(Node& owner, PendingSheetType type);
+  void RemovePendingBlockingSheet(Node& owner, PendingSheetType type);
   // What holds the load event back, such as an async script that has not
   // run. Once nothing does, CheckCompleted() runs from a task, as Blink's
   // load event delay timer runs it.
@@ -1335,6 +1359,9 @@ class Document : public Node {
   // `tree_root`, the document or one of its shadow roots, are others, or one of
   // them has other rules, media or titles, or is disabled or no longer is.
   void DidChangeStyleSheets(Node& tree_root);
+  // The sheets that the tree of `tree_root`, a document or a shadow root,
+  // adopts.
+  static std::vector<CSSStyleSheet*> AdoptedStyleSheetsOf(Node& tree_root);
   // StyleEngine::AddStyleSheetCandidateNode() and
   // RemoveStyleSheetCandidateNode(): an element that can have a style sheet
   // came to the tree of `tree_root`, or left it, which is a change of its
@@ -1597,6 +1624,8 @@ class Document : public Node {
   TextLinkColors text_link_colors_;
   bool may_have_color_scheme_meta_ = false;
   bool is_json_document_ = false;
+  // Null until a page asks for it.
+  cppgc::Member<AdoptedStyleSheetList> adopted_style_sheets_;
   cppgc::Member<IdTargetObserverRegistry> id_target_observer_registry_;
   cppgc::Member<PermissionsPolicy> feature_policy_;
   std::unique_ptr<PermissionsPolicyState> permissions_policy_state_;
@@ -1623,6 +1652,7 @@ class Document : public Node {
   GURL base_url_ = GURL("about:blank");
   // Null until something asks for it, after each change of `base_url_` too.
   scoped_refptr<const CssParserContext> element_sheet_parser_context_;
+  std::unique_ptr<PropertyRegistry> property_registry_;
   GURL about_base_url_;
   GURL cookie_url_;
   cppgc::Member<DocumentScriptRunner> script_runner_;

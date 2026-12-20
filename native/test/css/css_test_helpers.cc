@@ -16,11 +16,18 @@ scoped_refptr<const CssParserContext> MakeTestParserContext(
     CssParserMode mode,
     std::string_view disabled_features,
     std::string_view enabled_features) {
-  CssParserContext::Options options;
+  bindings::RuntimeFeatureSet features = bindings::RuntimeFeatureSet::Stable();
+  CHECK(!features.Enable(enabled_features));
+  CHECK(!features.Disable(disabled_features));
+  return MakeTestParserContext(mode, features);
+}
+
+scoped_refptr<const CssParserContext> MakeTestParserContext(
+    CssParserMode mode,
+    const bindings::RuntimeFeatureSet& features) {
+  CssParserContext::Options options(features);
   options.mode = mode;
   options.is_html_document = true;
-  CHECK(!options.features.Enable(enabled_features));
-  CHECK(!options.features.Disable(disabled_features));
   return base::MakeRefCounted<CssParserContext>(std::move(options));
 }
 

@@ -92,6 +92,8 @@
 #include "mitto/bindings/v8_window.h"
 #include "mitto/css/css_parser_context.h"
 #include "mitto/css/media_values.h"
+#include "mitto/css/property_registry.h"
+#include "mitto/dom/adopted_style_sheet_list.h"
 #include "mitto/dom/attached_traversals.h"
 #include "mitto/dom/attr.h"
 #include "mitto/dom/before_unload_event.h"
@@ -387,6 +389,7 @@ void Document::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(scoped_style_resolver_);
   visitor->Trace(style_engine_);
   visitor->Trace(box_tree_);
+  visitor->Trace(adopted_style_sheets_);
   visitor->Trace(feature_policy_);
   visitor->Trace(content_security_policy_);
   visitor->Trace(script_runner_);
@@ -2090,6 +2093,30 @@ scoped_refptr<const CssParserContext> Document::MakeCssParserContext(
   return base::MakeRefCounted<CssParserContext>(std::move(options));
 }
 
+bindings::ObservableArray* Document::AdoptedStyleSheets() {
+  if (!adopted_style_sheets_) {
+    adopted_style_sheets_ =
+        bindings::MakeGarbageCollected<AdoptedStyleSheetList>(*this);
+  }
+  return adopted_style_sheets_.Get();
+}
+
+void Document::SetAdoptedStyleSheets(
+    const std::vector<CSSStyleSheet*>& sheets,
+    bindings::ExceptionState& exception_state) {
+  AdoptedStyleSheets();
+  adopted_style_sheets_->Assign(sheets, exception_state);
+}
+
+// static
+std::vector<CSSStyleSheet*> Document::AdoptedStyleSheetsOf(Node& tree_root) {
+  const AdoptedStyleSheetList* const sheets =
+      tree_root.IsDocumentNode()
+          ? static_cast<Document&>(tree_root).adopted_style_sheets_.Get()
+          : static_cast<ShadowRoot&>(tree_root).ExistingAdoptedStyleSheets();
+  return sheets ? sheets->Sheets() : std::vector<CSSStyleSheet*>();
+}
+
 // static
 StyleSheetList* Document::ExistingStyleSheetsOf(Node& tree_root) {
   return tree_root.IsDocumentNode()
@@ -2588,6 +2615,13 @@ scoped_refptr<const CssParserContext> Document::ElementSheetParserContext() {
   return element_sheet_parser_context_;
 }
 
+PropertyRegistry& Document::EnsurePropertyRegistry() {
+  if (!property_registry_) {
+    property_registry_ = std::make_unique<PropertyRegistry>();
+  }
+  return *property_registry_;
+}
+
 namespace {
 
 // NavigationControllerImpl::ShouldProtectUrlInNavigationApi().
@@ -2902,7 +2936,7 @@ void Document::RenderBlockingResourceUnblocked() {
   }
 }
 
-void Document::AddPendingBlockingSheet(Element& owner, PendingSheetType type) {
+void Document::AddPendingBlockingSheet(Node& owner, PendingSheetType type) {
   RenderBlockingResourceManager* const manager =
       render_blocking_resource_manager_.Get();
   const bool is_render_blocking =
@@ -2922,8 +2956,7 @@ void Document::AddPendingBlockingSheet(Element& owner, PendingSheetType type) {
   }
 }
 
-void Document::RemovePendingBlockingSheet(Element& owner,
-                                          PendingSheetType type) {
+void Document::RemovePendingBlockingSheet(Node& owner, PendingSheetType type) {
   RenderBlockingResourceManager* const manager =
       render_blocking_resource_manager_.Get();
   const bool was_render_blocking =
@@ -2931,14 +2964,15 @@ void Document::RemovePendingBlockingSheet(Element& owner,
   if (type != PendingSheetType::kBlocking) {
     return;
   }
-  if (!was_render_blocking && pending_parser_blocking_stylesheets_ > 0 &&
-      --pending_parser_blocking_stylesheets_ == 0) {
+  // As in Blink, a sheet that goes though it was never counted leaves a count
+  // below zero, so that the next sheet holds back no script, or the parser for
+  // good.
+  if (!was_render_blocking && --pending_parser_blocking_stylesheets_ == 0) {
     if (DocumentParser* const parser = parser_.Get()) {
       parser->DidLoadAllPendingParserBlockingStylesheets();
     }
   }
-  CHECK_GT(pending_script_blocking_stylesheets_, 0);
-  if (--pending_script_blocking_stylesheets_ > 0) {
+  if (--pending_script_blocking_stylesheets_ != 0) {
     return;
   }
   // DidLoadAllScriptBlockingResources(): the scripts that wait for style

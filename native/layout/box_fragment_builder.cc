@@ -8,6 +8,8 @@
 
 #include "base/types/pass_key.h"
 #include "mitto/bindings/script_wrappable.h"
+#include "mitto/layout/inline/fragment_items_builder.h"
+#include "mitto/layout/inline/physical_line_box_fragment.h"
 #include "mitto/layout/layout_result.h"
 #include "mitto/layout/length_utils.h"
 #include "mitto/layout/logical_fragment.h"
@@ -73,6 +75,14 @@ void BoxFragmentBuilder::AddResult(const LayoutResult& child_layout_result,
                                    std::optional<LogicalOffset> relative_offset,
                                    const LayoutInline* inline_container) {
   const PhysicalFragment& fragment = child_layout_result.GetPhysicalFragment();
+
+  if (!fragment.IsBox() && items_builder_) {
+    if (const auto* line = DynamicTo<PhysicalLineBoxFragment>(&fragment)) {
+      items_builder_->AddLine(*line, offset);
+      // TODO(kojii): We probably don't need to AddChild this line, but there
+      // maybe OOF objects. Investigate how to handle them.
+    }
+  }
 
   const MarginStrut end_margin_strut = child_layout_result.EndMarginStrut();
   // No margins should pierce outside formatting-context roots.
@@ -267,6 +277,10 @@ void BoxFragmentBuilder::MoveChildrenInDirection(LayoutUnit offset,
   }
   for (LogicalOofPositionedNode& candidate : oof_positioned_candidates_) {
     candidate.IncreaseStaticPositionOffset(increase);
+  }
+
+  if (FragmentItemsBuilder* items_builder = ItemsBuilder()) {
+    items_builder->MoveChildrenInDirection(offset, is_block_direction);
   }
 }
 

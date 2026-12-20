@@ -27,11 +27,13 @@
 #include "mitto/layout/geometry/physical_rect.h"
 #include "mitto/layout/physical_fragment.h"
 #include "mitto/layout/physical_fragment_link.h"
+#include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
 
 namespace mitto {
 
 class BoxFragmentBuilder;
+class FragmentItems;
 
 class PhysicalBoxFragment final : public PhysicalFragment {
  public:
@@ -60,6 +62,10 @@ class PhysicalBoxFragment final : public PhysicalFragment {
   // since, so that this fragment's children are not theirs any more.
   void SetChildrenInvalid() const;
   bool ChildrenValid() const { return children_valid_; }
+
+  // The items of the lines of an inline formatting context, if it has lines.
+  bool HasItems() const { return !!items_; }
+  const FragmentItems* Items() const { return items_.Get(); }
 
   std::optional<LayoutUnit> FirstBaseline() const { return first_baseline_; }
   std::optional<LayoutUnit> LastBaseline() const { return last_baseline_; }
@@ -179,6 +185,7 @@ class PhysicalBoxFragment final : public PhysicalFragment {
   std::optional<LayoutUnit> last_baseline_;
   std::unique_ptr<RareData> rare_data_;
   HeapValueVector<PhysicalFragmentLink> children_;
+  cppgc::Member<const FragmentItems> items_;
 };
 
 template <>

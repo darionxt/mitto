@@ -33,7 +33,7 @@
 
 #include <stddef.h>
 
-#include <string_view>
+#include <map>
 #include <utility>
 
 #include "base/check.h"
@@ -152,17 +152,6 @@ StyleRuleCounterStyle::StyleRuleCounterStyle(
 }
 StyleRuleCounterStyle::~StyleRuleCounterStyle() = default;
 
-CssFontFeatureAlias::CssFontFeatureAlias(std::u16string name,
-                                         std::vector<uint32_t> indexes)
-    : name(std::move(name)), indexes(std::move(indexes)) {}
-CssFontFeatureAlias::CssFontFeatureAlias(const CssFontFeatureAlias&) = default;
-CssFontFeatureAlias& CssFontFeatureAlias::operator=(
-    const CssFontFeatureAlias&) = default;
-CssFontFeatureAlias::CssFontFeatureAlias(CssFontFeatureAlias&&) = default;
-CssFontFeatureAlias& CssFontFeatureAlias::operator=(CssFontFeatureAlias&&) =
-    default;
-CssFontFeatureAlias::~CssFontFeatureAlias() = default;
-
 StyleRuleFontFeature::StyleRuleFontFeature(CssFontFeatureType feature_type,
                                            CssFontFeatureAliases aliases)
     : StyleRuleBase(Type::kFontFeature),
@@ -174,28 +163,32 @@ StyleRuleFontFeatureValues::StyleRuleFontFeatureValues(
     std::vector<std::u16string> families,
     const std::vector<scoped_refptr<const StyleRuleFontFeature>>& features)
     : StyleRuleBase(Type::kFontFeatureValues), families_(std::move(families)) {
-  // Where in the aliases of its type each name is.
-  std::map<std::pair<CssFontFeatureType, std::u16string_view>, size_t> places;
+  std::map<CssFontFeatureType, CssFontFeatureAliases> all;
   for (const scoped_refptr<const StyleRuleFontFeature>& feature : features) {
-    CssFontFeatureAliases& aliases = aliases_[feature->FeatureType()];
-    for (const CssFontFeatureAlias& alias : feature->Aliases()) {
-      const auto [place, is_new] = places.try_emplace(
-          {feature->FeatureType(), alias.name}, aliases.size());
-      if (is_new) {
-        aliases.push_back(alias);
-      } else {
-        aliases[place->second] = alias;
-      }
+    CssFontFeatureAliases& aliases = all[feature->FeatureType()];
+    for (const auto& [name, indexes] : feature->Aliases()) {
+      aliases.Set(name, indexes);
     }
   }
+  for (auto& [type, aliases] : all) {
+    aliases_[type] =
+        base::MakeRefCounted<base::RefCountedData<CssFontFeatureAliases>>(
+            std::move(aliases));
+  }
 }
+StyleRuleFontFeatureValues::StyleRuleFontFeatureValues(
+    std::vector<std::u16string> families,
+    CssFontFeatureAliasesByType aliases)
+    : StyleRuleBase(Type::kFontFeatureValues),
+      families_(std::move(families)),
+      aliases_(std::move(aliases)) {}
 StyleRuleFontFeatureValues::~StyleRuleFontFeatureValues() = default;
 
 const CssFontFeatureAliases& StyleRuleFontFeatureValues::Aliases(
     CssFontFeatureType type) const {
   static const base::NoDestructor<CssFontFeatureAliases> kNone;
   const auto aliases = aliases_.find(type);
-  return aliases == aliases_.end() ? *kNone : aliases->second;
+  return aliases == aliases_.end() ? *kNone : aliases->second->data;
 }
 
 StyleRuleFontPaletteValues::StyleRuleFontPaletteValues(
