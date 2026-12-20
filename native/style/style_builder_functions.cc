@@ -52,6 +52,7 @@
 #include "mitto/style/css_length_conversion.h"
 #include "mitto/style/font_builder.h"
 #include "mitto/style/list_style_type_data.h"
+#include "mitto/style/style_builder.h"
 #include "mitto/style/style_builder_converter.h"
 #include "mitto/style/style_resolver_state.h"
 
@@ -320,6 +321,9 @@ void ApplyInitialLetterSpacing(StyleResolverState& state) {
 }
 
 void ApplyInheritLetterSpacing(StyleResolverState& state) {
+  if (ApplyParentValueIfZoomChanged(CssPropertyId::kLetterSpacing, state)) {
+    return;
+  }
   state.font_builder().SetLetterSpacing(
       state.parent_style().GetFontDescription().letter_spacing);
 }
@@ -334,6 +338,9 @@ void ApplyInitialWordSpacing(StyleResolverState& state) {
 }
 
 void ApplyInheritWordSpacing(StyleResolverState& state) {
+  if (ApplyParentValueIfZoomChanged(CssPropertyId::kWordSpacing, state)) {
+    return;
+  }
   state.font_builder().SetWordSpacing(
       state.parent_style().GetFontDescription().word_spacing);
 }
@@ -412,6 +419,9 @@ void ApplyInitialBorderBottomWidth(StyleResolverState& state) {
 }
 
 void ApplyInheritBorderBottomWidth(StyleResolverState& state) {
+  if (ApplyParentValueIfZoomChanged(CssPropertyId::kBorderBottomWidth, state)) {
+    return;
+  }
   state.builder().SetBorderBottomWidth(
       state.parent_style().SpecifiedBorderBottomWidth());
 }
@@ -421,6 +431,9 @@ void ApplyInitialBorderLeftWidth(StyleResolverState& state) {
 }
 
 void ApplyInheritBorderLeftWidth(StyleResolverState& state) {
+  if (ApplyParentValueIfZoomChanged(CssPropertyId::kBorderLeftWidth, state)) {
+    return;
+  }
   state.builder().SetBorderLeftWidth(
       state.parent_style().SpecifiedBorderLeftWidth());
 }
@@ -430,6 +443,9 @@ void ApplyInitialBorderRightWidth(StyleResolverState& state) {
 }
 
 void ApplyInheritBorderRightWidth(StyleResolverState& state) {
+  if (ApplyParentValueIfZoomChanged(CssPropertyId::kBorderRightWidth, state)) {
+    return;
+  }
   state.builder().SetBorderRightWidth(
       state.parent_style().SpecifiedBorderRightWidth());
 }
@@ -439,6 +455,9 @@ void ApplyInitialBorderTopWidth(StyleResolverState& state) {
 }
 
 void ApplyInheritBorderTopWidth(StyleResolverState& state) {
+  if (ApplyParentValueIfZoomChanged(CssPropertyId::kBorderTopWidth, state)) {
+    return;
+  }
   state.builder().SetBorderTopWidth(
       state.parent_style().SpecifiedBorderTopWidth());
 }
@@ -448,6 +467,9 @@ void ApplyInitialOutlineWidth(StyleResolverState& state) {
 }
 
 void ApplyInheritOutlineWidth(StyleResolverState& state) {
+  if (ApplyParentValueIfZoomChanged(CssPropertyId::kOutlineWidth, state)) {
+    return;
+  }
   state.builder().SetOutlineWidth(state.parent_style().OutlineWidth());
 }
 
@@ -570,6 +592,9 @@ void ApplyValueWindowDrag(StyleResolverState& state, const CssValue& value) {
 // Text.
 
 void ApplyInheritBaselineShift(StyleResolverState& state) {
+  if (ApplyParentValueIfZoomChanged(CssPropertyId::kBaselineShift, state)) {
+    return;
+  }
   state.builder().SetBaselineShiftType(
       state.parent_style().BaselineShiftType());
   state.builder().SetBaselineShift(state.parent_style().BaselineShift());
@@ -601,6 +626,9 @@ void ApplyValueBaselineShift(StyleResolverState& state, const CssValue& value) {
 }
 
 void ApplyInheritVerticalAlign(StyleResolverState& state) {
+  if (ApplyParentValueIfZoomChanged(CssPropertyId::kVerticalAlign, state)) {
+    return;
+  }
   const ComputedStyle& parent = state.parent_style();
   if (parent.VerticalAlign() == EVerticalAlign::kLength) {
     state.builder().SetVerticalAlignLength(parent.GetVerticalAlignLength());

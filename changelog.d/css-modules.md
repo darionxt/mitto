@@ -1,0 +1,1 @@
+- [`RequestKind`](docs/api.md#requestkind) has a new member, `MODULE_CSS`, for a CSS module that a module imports with `with {type: "css"}`, which Chrome sends as a module with the `Accept` and `Sec-Fetch-Dest` of its destination, `style`, as Windows Chrome's Baselines say. A Page, whose API stays private, sends it so, and gives the importing script its `CSSStyleSheet`.

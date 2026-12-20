@@ -131,8 +131,9 @@ struct WrapperTypeInfo : v8::Object::WrapperTypeInfo {
 // interface has, above those of every interface in Blink's database: the
 // holder of a ScriptFunction (script_function.h), the C++ side of an
 // asynchronous iterator (async_iterable.h), that of an iterator of a pair
-// iterable (pair_iterable.h) and the interface objects that a context made
-// (per_context_data.h).
+// iterable (pair_iterable.h), the interface objects that a context made
+// (per_context_data.h) and the array behind the Proxy of an observable array
+// (observable_array.h).
 inline constexpr v8::CppHeapPointerTag kFunctionHolderTag =
     static_cast<v8::CppHeapPointerTag>(0x6e00);
 inline constexpr v8::CppHeapPointerTag kAsyncIteratorTag =
@@ -141,6 +142,8 @@ inline constexpr v8::CppHeapPointerTag kPairIteratorTag =
     static_cast<v8::CppHeapPointerTag>(0x6e02);
 inline constexpr v8::CppHeapPointerTag kInterfaceObjectsTag =
     static_cast<v8::CppHeapPointerTag>(0x6e03);
+inline constexpr v8::CppHeapPointerTag kObservableArrayTag =
+    static_cast<v8::CppHeapPointerTag>(0x6e04);
 
 }  // namespace mitto::bindings
 

@@ -50,6 +50,8 @@
 // Copyright 2016 The Chromium Authors
 // Copyright 2021 The Chromium Authors
 // Copyright 2023 The Chromium Authors
+// Copyright 2020 The Chromium Authors
+// Copyright 2022 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -91,6 +93,8 @@
 // Upstream: third_party/blink/renderer/core/css/css_supports_rule.cc
 // Upstream: third_party/blink/renderer/core/css/css_layer_block_rule.cc
 // Upstream: third_party/blink/renderer/core/css/css_starting_style_rule.cc
+// Upstream: third_party/blink/renderer/core/css/css_container_rule.cc
+// Upstream: third_party/blink/renderer/core/css/css_scope_rule.cc
 
 #ifndef MITTO_DOM_CSS_GROUPING_RULE_H_
 #define MITTO_DOM_CSS_GROUPING_RULE_H_
@@ -99,6 +103,7 @@
 #include <stdint.h>
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -111,6 +116,9 @@
 #include "mitto/dom/media_list.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
+#include "v8/include/v8-forward.h"
+#include "v8/include/v8-local-handle.h"
+#include "v8/include/v8-traced-handle.h"
 
 namespace mitto {
 
@@ -172,8 +180,6 @@ class CSSGroupingRule : public CSSParentRule {
  public:
   explicit CSSGroupingRule(scoped_refptr<const StyleRuleBase> rule);
 
-  const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
-
  protected:
   // cssText of a group that starts with `prelude`.
   std::u16string GroupText(std::u16string_view prelude) const;
@@ -184,10 +190,8 @@ class CSSConditionRule : public CSSGroupingRule {
  public:
   explicit CSSConditionRule(scoped_refptr<const StyleRuleBase> rule);
 
-  const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
-
-  // The member of the interface, which is a Known Gap for a rule of no class.
-  virtual std::u16string ConditionText() const;
+  // The member of the interface.
+  virtual std::u16string ConditionText() const = 0;
 };
 
 // https://drafts.csswg.org/css-conditional-3/#the-cssmediarule-interface
@@ -224,6 +228,45 @@ class CSSSupportsRule final : public CSSConditionRule {
   std::u16string CssText() const override;
   // CSSConditionRule:
   std::u16string ConditionText() const override;
+};
+
+// https://drafts.csswg.org/css-conditional-5/#the-csscontainerrule-interface
+class CSSContainerRule final : public CSSConditionRule {
+ public:
+  explicit CSSContainerRule(scoped_refptr<const StyleRuleBase> rule);
+
+  const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
+  void Trace(cppgc::Visitor* visitor) const override;
+
+  // The members of the interface. The name and the query are those of a rule
+  // with one query, and "" for another. The conditions are the same frozen
+  // array on each read.
+  std::u16string ContainerName() const;
+  std::u16string ContainerQuery() const;
+  v8::Local<v8::Value> Conditions();
+
+  // CSSRule:
+  std::u16string CssText() const override;
+  // CSSConditionRule:
+  std::u16string ConditionText() const override;
+
+ private:
+  v8::TracedReference<v8::Array> conditions_;
+};
+
+// https://drafts.csswg.org/css-cascade-6/#the-cssscoperule-interface
+class CSSScopeRule final : public CSSGroupingRule {
+ public:
+  explicit CSSScopeRule(scoped_refptr<const StyleRuleBase> rule);
+
+  const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
+
+  // The members of the interface.
+  std::optional<std::u16string> Start() const;
+  std::optional<std::u16string> End() const;
+
+  // CSSRule:
+  std::u16string CssText() const override;
 };
 
 // https://drafts.csswg.org/css-cascade-5/#the-csslayerblockrule-interface

@@ -218,6 +218,7 @@ The kinds after the first four come from [the cases of documents](baselines.md#d
 | `embed_image` | `embed_image` | None | `client_hints_image` |
 | `track` | `preload_track` | None | `client_hints_script` |
 | `module_json` | `module_json` | None | `client_hints_script` |
+| `module_css` | `css_module` | None | `client_hints_script` |
 | `prefetch` | `prefetch` | None | `client_hints_script` |
 | `xslt` | `xslt_import`, and `xslt_processing_instruction`, which does not wait as the imports do, for the priority | None | `client_hints_script` |
 | `ping` | `ping`, with `<ping-to>` and `<ping-from>` for the values of `Ping-To` and `Ping-From` | `ping`, whose `text/ping` goes with the body `PING` that the Session makes | `client_hints_fetch_post` |

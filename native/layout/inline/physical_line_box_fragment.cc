@@ -23,7 +23,8 @@ PhysicalLineBoxFragment::PhysicalLineBoxFragment(
     LineBoxFragmentBuilder* builder)
     : PhysicalFragment(builder, kFragmentLineBox, builder->line_box_type_),
       metrics_(builder->metrics_),
-      base_direction_(builder->base_direction_) {
+      base_direction_(builder->base_direction_),
+      has_hanging_(builder->hang_inline_size_ != 0) {
   // A line box must have a metrics unless it's an empty line box.
   DCHECK(!metrics_.IsEmpty() || IsEmptyLineBox());
 }

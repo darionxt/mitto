@@ -261,6 +261,7 @@ bool TakesFrameCacheMode(PageRequestKind kind) {
     case PageRequestKind::kXhr:
     case PageRequestKind::kBeacon:
     case PageRequestKind::kModuleJson:
+    case PageRequestKind::kModuleCss:
     case PageRequestKind::kPrefetch:
     case PageRequestKind::kXslt:
     case PageRequestKind::kPing:
@@ -291,7 +292,8 @@ bool IsRequestKind(uint8_t kind) {
          kind == static_cast<uint8_t>(PageRequestKind::kEmbed) ||
          kind == static_cast<uint8_t>(PageRequestKind::kObjectImage) ||
          kind == static_cast<uint8_t>(PageRequestKind::kEmbedImage) ||
-         kind == static_cast<uint8_t>(PageRequestKind::kTrack);
+         kind == static_cast<uint8_t>(PageRequestKind::kTrack) ||
+         kind == static_cast<uint8_t>(PageRequestKind::kModuleCss);
 }
 
 // What a hyperlink's ping holds, as PingLoader::SendLinkAuditPing() makes it:
@@ -918,6 +920,7 @@ bool CarriesIntegrity(PageRequestKind kind) {
     case PageRequestKind::kFont:
     case PageRequestKind::kModule:
     case PageRequestKind::kModuleJson:
+    case PageRequestKind::kModuleCss:
       return true;
     default:
       return false;
@@ -1112,6 +1115,7 @@ std::optional<std::string> CheckRequestModes(const PageRequest& request) {
     case PageRequestKind::kXhr:
     case PageRequestKind::kModule:
     case PageRequestKind::kModuleJson:
+    case PageRequestKind::kModuleCss:
       if (!is_default_mode && mode != PageRequestMode::kCors) {
         return "a request in a mode that its kind never has";
       }
@@ -2322,7 +2326,7 @@ base::expected<PageResponseBody, std::string> ReadResponseBody(
 
 base::expected<PageResponseEnded, std::string> ReadResponseEnded(
     std::string_view payload) {
-  if (payload.size() != 36) {
+  if (payload.size() < 36) {
     return base::unexpected(
         base::StrCat({"an end of a response of ",
                       base::NumberToString(payload.size()), " bytes"}));
@@ -2342,6 +2346,12 @@ base::expected<PageResponseEnded, std::string> ReadResponseEnded(
       ended.completion_time < 0) {
     return base::unexpected("the end of a response that //net cannot give");
   }
+  if (payload.size() - 36 > kBodyWindow) {
+    return base::unexpected(base::StrCat(
+        {"an end of a response with ",
+         base::NumberToString(payload.size() - 36), " bytes of its body"}));
+  }
+  ended.body = std::string(payload.substr(36));
   return ended;
 }
 
@@ -2448,6 +2458,14 @@ PageResponseBody::PageResponseBody() = default;
 PageResponseBody::PageResponseBody(PageResponseBody&&) = default;
 PageResponseBody& PageResponseBody::operator=(PageResponseBody&&) = default;
 PageResponseBody::~PageResponseBody() = default;
+
+PageResponseEnded::PageResponseEnded() = default;
+PageResponseEnded::PageResponseEnded(const PageResponseEnded&) = default;
+PageResponseEnded::PageResponseEnded(PageResponseEnded&&) = default;
+PageResponseEnded& PageResponseEnded::operator=(const PageResponseEnded&) =
+    default;
+PageResponseEnded& PageResponseEnded::operator=(PageResponseEnded&&) = default;
+PageResponseEnded::~PageResponseEnded() = default;
 
 PageUserAgentData::PageUserAgentData() = default;
 PageUserAgentData::PageUserAgentData(const PageUserAgentData&) = default;
@@ -2968,12 +2986,13 @@ std::string EncodeResponseBody(uint64_t number, std::string_view bytes) {
 }
 
 std::string EncodeResponseEnded(const PageResponseEnded& ended) {
+  CHECK_LE(ended.body.size(), kBodyWindow);
   return EncodeFrame(
       PageMessage::kResponseEnded,
       base::StrCat({EncodeUint64(ended.number), EncodeInt32(ended.net_error),
                     EncodeInt64(ended.encoded_body_size),
                     EncodeInt64(ended.received_bytes),
-                    EncodeInt64(ended.completion_time)}));
+                    EncodeInt64(ended.completion_time), ended.body}));
 }
 
 std::string EncodeCookies(uint64_t answer, std::string_view line) {
@@ -4027,7 +4046,7 @@ base::expected<FrameFromSession, std::string> ReadFrameFromSession(
       if (!ended.has_value()) {
         return base::unexpected(std::move(ended).error());
       }
-      frame.ended = *ended;
+      frame.ended = *std::move(ended);
       return frame;
     }
     case PageMessage::kCookies:

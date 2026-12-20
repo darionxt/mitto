@@ -341,10 +341,10 @@ TEST(CssParserImplTest, FontFeatureValuesRuleParsing) {
   const CssFontFeatureAliases& styleset =
       rule->Aliases(CssFontFeatureType::kStyleset);
   ASSERT_EQ(4u, styleset.size());
-  EXPECT_EQ(u"curly", styleset[0].name);
-  EXPECT_EQ((std::vector<uint32_t>{4, 3, 2, 1}), styleset[0].indexes);
-  EXPECT_EQ(u"cool", styleset[2].name);
-  EXPECT_EQ(u"yo", styleset[3].name);
+  ASSERT_TRUE(styleset.Find(u"curly"));
+  EXPECT_EQ((std::vector<uint32_t>{4, 3, 2, 1}), *styleset.Find(u"curly"));
+  EXPECT_TRUE(styleset.Find(u"cool"));
+  EXPECT_TRUE(styleset.Find(u"yo"));
 }
 
 TEST(CssParserImplTest, CssFunction) {

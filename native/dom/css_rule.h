@@ -4,6 +4,16 @@
 // Copyright (C) 2011 Andreas Kling (kling@webkit.org)
 // Copyright (C) 2002, 2005, 2006, 2007, 2012 Apple Inc. All rights reserved.
 // Copyright (C) 2002, 2005, 2006, 2008, 2012 Apple Inc. All rights reserved.
+// Copyright (C) 2003 Lars Knoll (knoll@kde.org)
+// Copyright (C) 2005 Allan Sandfeld Jensen (kde@carewolf.com)
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011, 2012 Apple Inc.
+// All rights reserved.
+// Copyright (C) 2007 Nicholas Shanks <webkit@nickshanks.com>
+// Copyright (C) 2008 Eric Seidel <eric@webkit.org>
+// Copyright (C) 2009 Torch Mobile Inc. All rights reserved.
+// (http://www.torchmobile.com/)
+// Copyright (C) 2012 Adobe Systems Incorporated. All rights reserved.
+// Copyright (C) 2012 Intel Corporation. All rights reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -27,6 +37,7 @@
 //
 // Upstream: third_party/blink/renderer/core/css/css_rule.h
 // Upstream: third_party/blink/renderer/core/css/css_rule.cc
+// Upstream: third_party/blink/renderer/core/css/css_markup.cc
 // Upstream: third_party/blink/renderer/core/css/style_rule.cc
 
 #ifndef MITTO_DOM_CSS_RULE_H_
@@ -39,6 +50,8 @@
 #include "base/memory/scoped_refptr.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/css/css_parser_context.h"
+#include "mitto/css/css_property_id.h"
+#include "mitto/css/css_property_value_set.h"
 #include "mitto/css/style_rule.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
@@ -50,8 +63,6 @@ class CSSStyleSheet;
 class StyleRuleCSSStyleDeclaration;
 
 // https://drafts.csswg.org/cssom/#the-cssrule-interface
-// It is also the class of the rules of no class, such as @counter-style, which
-// have an interface and no content yet.
 class CSSRule : public bindings::ScriptWrappable {
  public:
   // A wrapper for `rule`, which is not an @import rule, of the interface of its
@@ -60,15 +71,13 @@ class CSSRule : public bindings::ScriptWrappable {
                          CSSStyleSheet* parent_style_sheet,
                          CSSRule* parent_rule);
 
-  explicit CSSRule(scoped_refptr<const StyleRuleBase> rule);
   ~CSSRule() override;
 
-  const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
   void Trace(cppgc::Visitor* visitor) const override;
 
   // The members of the interface.
   uint16_t Type() const;
-  virtual std::u16string CssText() const;
+  virtual std::u16string CssText() const = 0;
   // https://drafts.csswg.org/cssom/#dom-cssrule-csstext
   void SetCssText(const std::u16string& text) {}
   CSSRule* ParentRule() const { return parent_rule_.Get(); }
@@ -85,6 +94,8 @@ class CSSRule : public bindings::ScriptWrappable {
   virtual void Reattach(scoped_refptr<const StyleRuleBase> rule);
 
  protected:
+  explicit CSSRule(scoped_refptr<const StyleRuleBase> rule);
+
   void SetParentStyleSheet(CSSStyleSheet& sheet) {
     parent_style_sheet_ = &sheet;
   }
@@ -104,12 +115,24 @@ class CSSRule : public bindings::ScriptWrappable {
   // Its `style`, which changes the rule.
   friend class StyleRuleCSSStyleDeclaration;
 
+  virtual StyleRuleCSSStyleDeclaration* CreateStyle();
+
   scoped_refptr<const StyleRuleBase> rule_;
   // Set for a rule in another, and the sheet for one at the top of a sheet.
   cppgc::Member<CSSRule> parent_rule_;
   cppgc::Member<CSSStyleSheet> parent_style_sheet_;
   cppgc::Member<StyleRuleCSSStyleDeclaration> style_;
 };
+
+// Appends " name: value;" to `text`, which is the cssText of a rule of
+// descriptors, if it has the descriptor `id`.
+void AppendCssDescriptorText(const CssPropertyValueSet& descriptors,
+                             CssPropertyId id,
+                             std::u16string& text);
+
+// The text of the value of a descriptor, or "" for none.
+std::u16string CssDescriptorValueText(const CssPropertyValueSet& descriptors,
+                                      CssPropertyId id);
 
 // The text of the declarations in a rule's block, such as "color: red;", or ""
 // for none.

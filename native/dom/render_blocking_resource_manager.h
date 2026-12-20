@@ -43,6 +43,7 @@ namespace mitto {
 class Document;
 class Element;
 class HTMLLinkElement;
+class Node;
 
 class RenderBlockingResourceManager final
     : public cppgc::GarbageCollected<RenderBlockingResourceManager> {
@@ -66,12 +67,13 @@ class RenderBlockingResourceManager final
   // it for 100 ms more at most.
   void WillInsertDocumentBody();
 
-  // Whether the style sheet that `owner`, a link or a style element, loads is
-  // taken as one that blocks rendering, which it is before the body.
-  bool AddPendingStylesheet(Element& owner);
+  // Whether the style sheet that `owner`, a link, a style element or a
+  // processing instruction, loads is taken as one that blocks rendering, which
+  // it is before the body.
+  bool AddPendingStylesheet(Node& owner);
   // Whether the style sheet of `owner` blocked rendering, which then no
   // longer waits for it.
-  bool RemovePendingStylesheet(const Element& owner);
+  bool RemovePendingStylesheet(const Node& owner);
 
   void AddPendingScript(Element& script);
   void RemovePendingScript(const Element& script);
@@ -115,9 +117,9 @@ class RenderBlockingResourceManager final
   bool StartFontPreloadingTimer(base::TimeDelta delay);
   void FontPreloadingTimerFired();
 
-  // The elements that block rendering, of which Blink keeps hash sets of weak
+  // The nodes that block rendering, of which Blink keeps hash sets of weak
   // members: each at most once, and none that the collector took.
-  WeakHeapVector<Element> pending_stylesheet_owner_nodes_;
+  WeakHeapVector<Node> pending_stylesheet_owner_nodes_;
   WeakHeapVector<Element> pending_scripts_;
   WeakHeapVector<Element> pending_font_preloads_;
   RenderBlockingElementLinkMap element_render_blocking_links_;

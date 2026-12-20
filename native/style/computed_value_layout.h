@@ -25,7 +25,7 @@
 #include "mitto/style/computed_value.h"
 #include "mitto/style/gap_data_list.h"
 #include "mitto/style/length.h"
-#include "mitto/style/style_alignment_types.h"
+#include "mitto/style/style_alignment_data.h"
 #include "mitto/style/style_anchor_types.h"
 #include "mitto/style/style_animation_data.h"
 #include "mitto/style/style_color.h"

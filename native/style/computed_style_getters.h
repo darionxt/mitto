@@ -41,12 +41,18 @@
 #include "mitto/css/color.h"
 #include "mitto/css/computed_style_base.h"
 #include "mitto/fonts/font_baseline.h"
+#include "mitto/fonts/font_height.h"
 #include "mitto/geometry/layout_unit.h"
 #include "mitto/style/font_size_style.h"
-#include "mitto/style/style_alignment_types.h"
+#include "mitto/style/style_alignment_data.h"
 #include "mitto/style/style_box_types.h"
 #include "mitto/style/writing_direction_mode.h"
 #include "mitto/style/writing_mode_utils.h"
+#include "third_party/icu/source/common/unicode/umachine.h"
+
+namespace mitto::text {
+class TextOffsetMap;
+}  // namespace mitto::text
 
 namespace mitto {
 
@@ -90,6 +96,7 @@ class ComputedStyleGetters : public ComputedStyleBase {
   // take the direction of the containing block.
   using ComputedStyleBase::Clear;
   using ComputedStyleBase::Floating;
+  using ComputedStyleBase::GetTextAlign;
   EFloat Floating(TextDirection container) const;
   EClear Clear(TextDirection container) const;
   // The index that stacking takes, 0 where z-index does not apply.
@@ -105,6 +112,22 @@ class ComputedStyleGetters : public ComputedStyleBase {
     return BorderTopWidth() || BorderRightWidth() || BorderBottomWidth() ||
            BorderLeftWidth();
   }
+
+  // Whether the box has something to paint under its content.
+  bool HasBoxDecorationBackground() const;
+  // Whether its text has a decoration line. Blink also counts those that its
+  // ancestors apply to it, which no style here carries yet.
+  bool HasAppliedTextDecorations() const {
+    return GetTextDecorationLine() != TextDecorationLine::kNone;
+  }
+  // Whether outline asks for one. HasPaintedOutline() says whether it shows.
+  bool HasOutline() const {
+    return OutlineWidth() > 0 ? OutlineStyle() > EBorderStyle::kHidden
+                              : OutlineStyleIsAuto();
+  }
+  // Whether the box and what is in it are painted as one before they go over
+  // what is behind them.
+  bool HasStackingGroupingProperty() const;
 
   // Sizes along the lines of the box, which are its widths, and across them.
   WritingDirectionMode GetWritingDirection() const {
@@ -284,12 +307,58 @@ class ComputedStyleGetters : public ComputedStyleBase {
   const StyleFontDescription& GetFontDescription() const {
     return GetFont()->GetFontDescription();
   }
+  bool ShouldPreserveWhiteSpaces() const {
+    return mitto::ShouldPreserveWhiteSpaces(GetWhiteSpaceCollapse());
+  }
+  bool ShouldCollapseWhiteSpaces() const {
+    return mitto::ShouldCollapseWhiteSpaces(GetWhiteSpaceCollapse());
+  }
+  bool ShouldPreserveBreaks() const {
+    return mitto::ShouldPreserveBreaks(GetWhiteSpaceCollapse());
+  }
+  bool ShouldTextBoxTrimStart() const {
+    const ETextBoxTrim text_box_trim = TextBoxTrim();
+    return text_box_trim == ETextBoxTrim::kTrimStart ||
+           text_box_trim == ETextBoxTrim::kTrimBoth;
+  }
+  bool ShouldTextBoxTrimEnd() const {
+    const ETextBoxTrim text_box_trim = TextBoxTrim();
+    return text_box_trim == ETextBoxTrim::kTrimEnd ||
+           text_box_trim == ETextBoxTrim::kTrimBoth;
+  }
+  bool ShouldBreakOnlyAfterWhiteSpace() const {
+    return (ShouldPreserveWhiteSpaces() && ShouldWrapLine()) ||
+           GetLineBreak() == LineBreak::kAfterWhiteSpace;
+  }
+  bool ShouldBreakSpaces() const {
+    return GetWhiteSpaceCollapse() == WhiteSpaceCollapse::kBreakSpaces;
+  }
+  bool ShouldWrapLine() const {
+    return GetTextWrapMode() == TextWrapMode::kWrap;
+  }
+  // The text that text-transform makes of `text`, which comes after
+  // `previous_character`. `offset_map`, which is empty before, gets an entry
+  // for each change of the text's length.
+  std::u16string ApplyTextTransform(std::u16string_view text,
+                                    UChar32 previous_character,
+                                    text::TextOffsetMap* offset_map) const;
+  // The text that ends a line that breaks inside a word.
+  std::u16string HyphenString() const;
+  // text-align, or for the last line of a paragraph what text-align-last makes
+  // of it.
+  ETextAlign GetTextAlign(bool is_last_line) const;
+  bool IsTextIndentEachLine() const {
+    return static_cast<unsigned>(GetTextIndentFlags()) &
+           static_cast<unsigned>(TextIndentFlags::kEachLine);
+  }
   bool IsTextIndentHanging() const {
     return static_cast<unsigned>(GetTextIndentFlags()) &
            static_cast<unsigned>(TextIndentFlags::kHanging);
   }
   // The baseline that the text of the box aligns its glyphs to.
   FontBaseline GetFontBaseline() const;
+  // How far the font of its text reaches above and below that baseline.
+  FontHeight GetFontHeight() const;
   // The used value of line-height.
   LayoutUnit ComputedLineHeightAsFixed() const;
   // What the units of the font and of the line go by.

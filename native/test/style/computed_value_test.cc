@@ -687,6 +687,7 @@ TEST(ComputedValueTest, ResolvedValues) {
       {"width:2em; font-size:20px; zoom:2", "width", "40px"},
       {"width:calc(10px + 50%); zoom:2", "width", "calc(50% + 10px)"},
       {"width:min(10px, 50%); zoom:2", "width", "min(10px, 50%)"},
+      {"column-width:12px; zoom:2", "column-width", "12px"},
       {"width:calc(1px * sin(sign(50% - 1px)))", "width",
        "calc(1px * sin(sign(50% - 1px)))"},
       // An angle counts as pixels in a length that waits for a percentage.
@@ -712,6 +713,7 @@ TEST(ComputedValueTest, ResolvedValues) {
       {"padding:1px 2px", "padding", "1px 2px"},
       {"padding-inline:1px 2px", "padding-inline", "1px 2px"},
       {"border:1px solid red", "border", "1px solid rgb(255, 0, 0)"},
+      {"flex:1", "flex", "1 1 0%"},
       {"border:1px solid red; border-left-color:blue", "border", ""},
       {"border:2.7px solid", "border-top-width", "2px"},
       {"border-top:3px none green", "border-top", "0px none rgb(0, 128, 0)"},
@@ -1159,6 +1161,15 @@ TEST(ComputedValueTest, ResolvedValues) {
       {"will-change: Scroll-Position, Contents", "will-change",
        "scroll-position, contents"},
       {"will-change: opacity, TOP", "will-change", "opacity, TOP"},
+      // Two shape() of one box are one, as two circle() are.
+      {"border-shape:shape(from 0px 0px, line to 10px 10px) "
+       "shape(from 0px 0px, line to 10px 10px) border-box",
+       "border-shape", "shape(from 0px 0px, line to 10px 10px) border-box"},
+      {"border-shape:shape(from 0px 0px, line to 10px 10px) "
+       "shape(from 0px 0px, line to 10px 20px) border-box",
+       "border-shape",
+       "shape(from 0px 0px, line to 10px 10px) "
+       "shape(from 0px 0px, line to 10px 20px) border-box"},
   });
   for (const Case& test : kCases) {
     SCOPED_TRACE(base::StrCat({test.declarations, " | ", test.property}));
@@ -1229,6 +1240,45 @@ TEST(ComputedValueTest, ZoomedShapeOutside) {
     ASSERT_TRUE(shape && shape->Shape());
     EXPECT_EQ(shape->ZoomedShape(), shape->Shape());
   }
+}
+
+// A shape that an element inherits at another zoom is the parent's computed
+// value, which layout takes at the element's own zoom, as in Chrome.
+TEST(ComputedValueTest, ShapeOutsideInheritedAtAnotherZoom) {
+  struct Case {
+    std::string_view parent;
+    std::string_view element;
+    std::string_view zoomed;
+  };
+  static constexpr auto kCases = std::to_array<Case>({
+      {"shape-outside:inset(30px)", "zoom:2; shape-outside:inherit",
+       "inset(60px)"},
+      {"zoom:2; shape-outside:inset(30px)", "zoom:0.5; shape-outside:inherit",
+       "inset(30px)"},
+  });
+  for (const Case& test : kCases) {
+    SCOPED_TRACE(base::StrCat({test.parent, " > ", test.element}));
+    TestCascade parent;
+    parent.Add(test.parent);
+    parent.Apply();
+    TestCascade cascade({.parent_style = parent.Style().get()});
+    cascade.Add(test.element);
+    cascade.Apply();
+    EXPECT_EQ(cascade.ComputedValue("shape-outside"), "inset(30px)");
+    const scoped_refptr<const ComputedStyle> style = cascade.Style();
+    const ShapeValue* const shape = style->ShapeOutside();
+    ASSERT_TRUE(shape && shape->ZoomedShape());
+    EXPECT_EQ(base::UTF16ToUTF8(shape->ZoomedShape()->CssText()), test.zoomed);
+  }
+  // A box alone is its keyword in getComputedStyle(), which Blink's converter
+  // takes for none.
+  TestCascade parent;
+  parent.Add("shape-outside:content-box");
+  parent.Apply();
+  TestCascade cascade({.parent_style = parent.Style().get()});
+  cascade.Add("zoom:2; shape-outside:inherit");
+  cascade.Apply();
+  EXPECT_EQ(cascade.ComputedValue("shape-outside"), "none");
 }
 
 // The display values that a style adjuster changes for an element of HTML.
