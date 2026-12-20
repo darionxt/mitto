@@ -167,6 +167,8 @@ source_set("dom") {
     "css_style_rule.h",
     "css_style_sheet.cc",
     "css_style_sheet.h",
+    "cssom/computed_style_property_map.cc",
+    "cssom/computed_style_property_map.h",
     "cssom/css_image_value.cc",
     "cssom/css_image_value.h",
     "cssom/css_keyword_value.cc",

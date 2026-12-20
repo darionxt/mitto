@@ -135,16 +135,3 @@ def test_a_value_that_a_map_gives_keeps_its_url_when_its_element_is_adopted() ->
         return getComputedStyle(target).backgroundImage;
     })()"""
     assert _run(script).strip() == 'url("https://example.test/base/read.png")'
-
-
-def test_the_known_gap_of_a_computed_map_gives_an_empty_map() -> None:
-    # docs/runtime.md, "The Typed OM": computedStyleMap() is a Known Gap, whose map has no values, but takes a
-    # property's name as Chrome's does.
-    script = """(() => {
-        const map = document.body.computedStyleMap();
-        let error;
-        try { map.get('not-a-property'); } catch (e) { error = e.name; }
-        return [Object.getPrototypeOf(map) === StylePropertyMapReadOnly.prototype, map.size, map.get('width'),
-                map.has('width'), map.getAll('width').length, [...map].length, error].join('|');
-    })()"""
-    assert _run(script).strip() == "true|0||false|0|0|TypeError"

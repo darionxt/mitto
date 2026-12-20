@@ -88,22 +88,6 @@ scoped_refptr<const CssValue> PluralPositionVisibilityValue(
                                             std::move(keywords));
 }
 
-// ComputableProperties(), in their order. The features stay as they are for as
-// long as the process runs.
-const std::vector<CssPropertyId>& ComputableProperties() {
-  static const base::NoDestructor<std::vector<CssPropertyId>> properties([] {
-    const bindings::RuntimeFeatureSet& features = Features();
-    std::vector<CssPropertyId> exposed;
-    for (const CssPropertyId property : ComputableCssProperties()) {
-      if (CssProperty::Get(property).IsWebExposed(features)) {
-        exposed.push_back(property);
-      }
-    }
-    return exposed;
-  }());
-  return *properties;
-}
-
 // Whether Chrome reads the value of `property`, or of one of its longhands, off
 // the box. Blink marks some shorthands themselves, but not those of the logical
 // paddings.
@@ -125,6 +109,21 @@ void ThrowReadOnly(std::string_view property_name,
 }
 
 }  // namespace
+
+const std::vector<CssPropertyId>& ComputableProperties() {
+  // The features stay as they are for as long as the process runs.
+  static const base::NoDestructor<std::vector<CssPropertyId>> properties([] {
+    const bindings::RuntimeFeatureSet& features = Features();
+    std::vector<CssPropertyId> exposed;
+    for (const CssPropertyId property : ComputableCssProperties()) {
+      if (CssProperty::Get(property).IsWebExposed(features)) {
+        exposed.push_back(property);
+      }
+    }
+    return exposed;
+  }());
+  return *properties;
+}
 
 CSSComputedStyleDeclaration::CSSComputedStyleDeclaration(
     Element& element,

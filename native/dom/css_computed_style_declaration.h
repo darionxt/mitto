@@ -54,6 +54,10 @@ class ExceptionState;
 class ComputedStyle;
 class Element;
 
+// ComputableProperties(): the properties that a computed style lists, in their
+// order, which are those that a page sees.
+const std::vector<CssPropertyId>& ComputableProperties();
+
 // https://drafts.csswg.org/cssom/#resolved-values
 class CSSComputedStyleDeclaration final : public CSSStyleDeclaration {
  public:
