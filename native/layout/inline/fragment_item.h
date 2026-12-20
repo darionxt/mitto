@@ -2,6 +2,31 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
+// Copyright (C) 1999 Lars Knoll (knoll@kde.org)
+//           (C) 1999 Antti Koivisto (koivisto@kde.org)
+//           (C) 2000 Dirk Mueller (mueller@kde.org)
+//           (C) 2004 Allan Sandfeld Jensen (kde@carewolf.com)
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2011 Apple Inc.
+//               All rights reserved.
+// Copyright (C) 2009 Google Inc. All rights reserved.
+// Copyright (C) 2009 Torch Mobile Inc. All rights reserved.
+//               (http://www.torchmobile.com/)
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+//
 // One item of what the lines of an inline formatting context hold after
 // layout: a line, a text, a text that layout makes, such as a hyphen, or the
 // box of an inline box, an atomic inline or a float. The items of a block are
@@ -11,6 +36,7 @@
 //
 // Upstream: third_party/blink/renderer/core/layout/inline/fragment_item.h
 // Upstream: third_party/blink/renderer/core/layout/inline/fragment_item.cc
+// Upstream: third_party/blink/renderer/core/layout/layout_object.cc
 
 #ifndef MITTO_LAYOUT_INLINE_FRAGMENT_ITEM_H_
 #define MITTO_LAYOUT_INLINE_FRAGMENT_ITEM_H_
