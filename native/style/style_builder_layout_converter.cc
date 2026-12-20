@@ -909,15 +909,18 @@ scoped_refptr<const CssValue> ConvertAnimationPart(
                                             std::move(values));
 }
 
-scoped_refptr<const CssValue> InheritedAnimationPart(
+scoped_refptr<const StyleAnimationData> InheritedAnimationData(
     StyleResolverState& state,
+    const StyleAnimationData* data,
     StyleAnimationData::Part part,
     const StyleAnimationData* parent_data) {
   using Part = StyleAnimationData::Part;
+  scoped_refptr<const StyleAnimationData> inherited =
+      StyleAnimationData::WithInherited(data, part, parent_data);
   const CssValue* const value = StyleAnimationData::ValueOf(parent_data, part);
   const float parent_zoom = state.parent_style().EffectiveZoom();
   if (!value || parent_zoom == state.builder().EffectiveZoom()) {
-    return base::WrapRefCounted(value);
+    return inherited;
   }
   switch (part) {
     case Part::kRangeEnd:
@@ -930,14 +933,16 @@ scoped_refptr<const CssValue> InheritedAnimationPart(
     case Part::kTimelineTriggerSource:
       break;
     default:
-      return base::WrapRefCounted(value);
+      return inherited;
   }
   CssValueList::Values values;
   for (const scoped_refptr<const CssValue>& item : To<CssValueList>(*value)) {
     values.push_back(RezoomedAnimationItem(state, *item, parent_zoom));
   }
-  return base::MakeRefCounted<CssValueList>(CssValueList::Separator::kComma,
-                                            std::move(values));
+  return StyleAnimationData::With(
+      inherited.get(), part,
+      base::MakeRefCounted<CssValueList>(CssValueList::Separator::kComma,
+                                         std::move(values)));
 }
 
 std::optional<double> ConvertInterestDelayValue(StyleResolverState& state,

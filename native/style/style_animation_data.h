@@ -64,6 +64,12 @@ class StyleAnimationData : public base::RefCounted<StyleAnimationData> {
       Part part,
       scoped_refptr<const CssValue> value);
 
+  // `data` with the part of `parent_data`, which is null like `data`.
+  static scoped_refptr<const StyleAnimationData> WithInherited(
+      const StyleAnimationData* data,
+      Part part,
+      const StyleAnimationData* parent_data);
+
   // The computed value of a part, a list, or null for the initial one. A length
   // in it is in pixels without the zoom.
   static const CssValue* ValueOf(const StyleAnimationData* data, Part part) {

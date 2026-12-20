@@ -167,7 +167,10 @@ def _animation_application(property_: Any) -> _Application:
 
     return _Application(
         initial=change("nullptr"),
-        inherit=change(f"style_builder_converter::InheritedAnimationPart(state, {part}, parent.{getter}())"),
+        inherit=[
+            f"builder.Set{getter}(style_builder_converter::InheritedAnimationData("
+            f"state, builder.{getter}(), {part}, parent.{getter}()));"
+        ],
         value=change(f"style_builder_converter::ConvertAnimationPart(state, {part}, value)"),
     )
 

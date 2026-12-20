@@ -200,12 +200,14 @@ scoped_refptr<const CssValue> ConvertAnimationPart(
     StyleAnimationData::Part part,
     const CssValue& value);
 
-// The part of `parent_data`, null for the initial value, for this style. Where
-// the zoom is not the parent's and no zoom check applied the parent's value
-// again, Blink copies the parent's zoomed lengths, which this style's zoom then
-// unzooms, so the lengths of timelines and ranges change by the ratio.
-scoped_refptr<const CssValue> InheritedAnimationPart(
+// `data` with the part of `parent_data`, as StyleAnimationData::WithInherited()
+// gives it. Where the zoom is not the parent's and no zoom check applied the
+// parent's value again, Blink copies the parent's zoomed lengths, which this
+// style's zoom then unzooms, so the lengths of timelines and ranges change by
+// the ratio.
+scoped_refptr<const StyleAnimationData> InheritedAnimationData(
     StyleResolverState& state,
+    const StyleAnimationData* data,
     StyleAnimationData::Part part,
     const StyleAnimationData* parent_data);
 
