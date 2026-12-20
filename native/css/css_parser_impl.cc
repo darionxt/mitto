@@ -426,7 +426,7 @@ std::optional<CssFontFeatureAliases> ConsumeFontFeatureAliases(
       }
       indexes.push_back(base::saturated_cast<int>(*value));
     } while (!stream.AtEnd() && stream.Peek().type != CssTokenType::kSemicolon);
-    aliases.emplace_back(std::move(name), std::move(indexes));
+    aliases.Set(std::move(name), std::move(indexes));
 
     // As in Blink, one more semicolon may follow, and no third one.
     for (int i = 0; i < 2 && stream.Peek().type == CssTokenType::kSemicolon;
@@ -652,6 +652,15 @@ std::optional<CssPageSelector> CssParserImpl::ConsumeOnlyPageSelector(
     CssTokenStream& stream) {
   std::optional<CssPageSelector> selector = ConsumePageSelector(stream);
   return stream.AtEnd() ? selector : std::nullopt;
+}
+
+// static
+std::optional<std::u16string> CssParserImpl::ConsumeOnlyCounterStyleName(
+    CssTokenStream& stream,
+    const CssParserContext& context) {
+  std::optional<std::u16string> name =
+      ConsumeCounterStyleRuleName(stream, context);
+  return stream.AtEnd() ? name : std::nullopt;
 }
 
 void CssParserImpl::ConsumeDeclarationList(CssTokenStream& stream,
@@ -1595,6 +1604,8 @@ CssDeclarationHolder CssDeclarationHolderForMode(CssParserMode mode) {
       return CssDeclarationHolder::kFontFace;
     case CssParserMode::kCssPropertyRuleMode:
       return CssDeclarationHolder::kProperty;
+    case CssParserMode::kCssFunctionDescriptorsMode:
+      return CssDeclarationHolder::kFunction;
     default:
       return CssDeclarationHolder::kStyle;
   }

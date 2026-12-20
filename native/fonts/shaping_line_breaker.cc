@@ -331,6 +331,13 @@ SharedShapeResult ShapingLineBreaker::ShapeLine(uint32_t start,
       base::ClampAdd(start_position, FlipRtl(available_space));
   uint32_t candidate_break =
       result.CachedOffsetForPosition(end_position) + range_start;
+  if (candidate_break < range_end &&
+      result.HasAutoSpacingAfter(candidate_break)) [[unlikely]] {
+    // If there's an auto-space after the `candidate_break`, check if it can fit
+    // without the auto-space.
+    candidate_break = result.AdjustOffsetForAutoSpacing(
+        TextAutoSpaceInlineSize(), candidate_break, end_position);
+  }
 
   // Extend the `candidate_break` if the next character can fit by applying the
   // `HanKerning` at the line end.
@@ -552,6 +559,13 @@ SharedShapeResult ShapingLineBreaker::ShapeLine(uint32_t start,
 
   if (!line_end_result) {
     last_safe = break_opportunity.offset;
+    DCHECK_GT(last_safe, start);
+    if (result.HasAutoSpacingBefore(last_safe)) [[unlikely]] {
+      last_safe = result.CachedPreviousSafeToBreakOffset(last_safe - 1);
+      DCHECK_LT(last_safe, break_opportunity.offset);
+      line_end_result = result.UnapplyAutoSpacing(
+          TextAutoSpaceInlineSize(), last_safe, break_opportunity.offset);
+    }
   }
 
   // It is critical to move forward, or callers may end up in an infinite loop.

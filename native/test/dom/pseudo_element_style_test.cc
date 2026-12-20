@@ -54,7 +54,7 @@ TEST(PseudoElementStyleTest, Values) {
        kPseudoIdAfter, u"", "display: table"},
       {u"<style>#e { display: flex } #e::before { content: 'a' }</style><p "
        u"id=e>",
-       kPseudoIdBefore, u"", "display: block"},
+       kPseudoIdBefore, u"", "display: block; min-width: auto"},
       {u"<style>#e { display: contents } div { display: grid } #e::before { "
        u"content: 'a' }</style><div><p id=e></div>",
        kPseudoIdBefore, u"", "display: block"},
@@ -639,6 +639,10 @@ TEST(PseudoElementStyleTest, ChangesNothing) {
   EXPECT_TRUE(document.Engine().EnsurePseudoElementStyle(
       document.ById(u"select"), kPseudoIdPickerSelect, {}));
   EXPECT_EQ(document->DomTreeVersion(), version);
+  // Nor does it outdate the styles of the engine.
+  const uint64_t style_version = document.Engine().Version();
+  document.Engine().UpdateStyles();
+  EXPECT_EQ(document.Engine().Version(), style_version);
 }
 
 }  // namespace mitto

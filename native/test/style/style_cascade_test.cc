@@ -16,10 +16,17 @@
 
 #include "base/memory/scoped_refptr.h"
 #include "base/strings/strcat.h"
+#include "base/strings/utf_string_conversions.h"
+#include "mitto/bindings/runtime_feature_set.h"
+#include "mitto/css/css_property.h"
+#include "mitto/css/css_property_id.h"
+#include "mitto/css/css_property_value_set.h"
 #include "mitto/css/css_variable_data.h"
+#include "mitto/style/cascade_expansion.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
 #include "mitto/style/match_result.h"
+#include "mitto/test/css/css_test_helpers.h"
 #include "mitto/test/style/test_cascade.h"
 #include "mitto/test/unit_test.h"
 
@@ -382,6 +389,29 @@ TEST(StyleCascadeTest, CycleMultipleUnusedFallback) {
   EXPECT_EQ(cascade.ComputedValue("--g"), "pink");
 
   // [1] https://github.com/w3c/csswg-drafts/issues/11500
+}
+
+// web-platform-tests' css/css-variables/variable-cycles.html, "Cycle with
+// overlapping secondary cycle". Which properties take part in the cycle
+// depends on which one the cascade applies first: from --c, --b is already
+// invalid and off the stack when --a needs it, so --a takes its fallback.
+// Blink applies them in the order of its hash table of their names, where --x
+// comes before the others.
+TEST(StyleCascadeTest, CycleWithOverlappingSecondaryCycle) {
+  TestCascade cascade;
+  cascade.Add(
+      "--x:var(--a, valid); --a:var(--b, cycle); --b:var(--c, cycle); "
+      "--c:var(--d, cycle) var(--a, cycle); --d:var(--b, cycle) var(--y); "
+      "--y:valid; --sanity:valid");
+  cascade.Apply();
+
+  EXPECT_EQ(cascade.ComputedValue("--a"), kNoValue);
+  EXPECT_EQ(cascade.ComputedValue("--b"), kNoValue);
+  EXPECT_EQ(cascade.ComputedValue("--c"), kNoValue);
+  EXPECT_EQ(cascade.ComputedValue("--d"), kNoValue);
+  EXPECT_EQ(cascade.ComputedValue("--x"), "valid");
+  EXPECT_EQ(cascade.ComputedValue("--y"), "valid");
+  EXPECT_EQ(cascade.ComputedValue("--sanity"), "valid");
 }
 
 TEST(StyleCascadeTest, CycleReferencedFromStandardProperty) {
@@ -1393,6 +1423,262 @@ TEST(StyleCascadeTest, LengthsThatSnapGoByTheZoom) {
   cascade.Apply();
   EXPECT_EQ(cascade.Style()->Width().Pixels(), 20);
   EXPECT_EQ(cascade.Style()->SpecifiedBorderTopWidth(), 6);
+}
+
+// web-platform-tests' css/css-viewport/zoom/
+// length-implicit-and-explicit-inheritance.html: a length is the same length
+// in a child at another zoom, whether it inherits it or is told to.
+TEST(StyleCascadeTest, InheritedLengthsGoByTheZoom) {
+  TestCascade parent;
+  parent.Add(
+      "zoom:400%; width:100px; height:100px; word-spacing:100px; "
+      "line-height:20px; vertical-align:10px");
+  parent.Apply();
+
+  TestCascade cascade({.parent_style = parent.Style().get()});
+  cascade.Add(
+      "zoom:200%; width:inherit; height:inherit; word-spacing:unset; "
+      "vertical-align:inherit");
+  cascade.Apply();
+  EXPECT_EQ(cascade.ComputedValue("width"), "100px");
+  EXPECT_EQ(cascade.ComputedValue("height"), "100px");
+  EXPECT_EQ(cascade.ComputedValue("word-spacing"), "100px");
+  EXPECT_EQ(cascade.ComputedValue("line-height"), "20px");
+  EXPECT_EQ(cascade.ComputedValue("vertical-align"), "10px");
+  EXPECT_EQ(cascade.Style()->Width().Pixels(), 800);
+  EXPECT_EQ(cascade.Style()->LineHeight().Pixels(), 160);
+}
+
+// Without the standardized zoom, an inherited length keeps the parent's size
+// on the screen, as in Chrome started with
+// --disable-blink-features=StandardizedBrowserZoom or with
+// --enable-blink-features=StandardizedBrowserZoomOptOut.
+TEST(StyleCascadeTest,
+     InheritedLengthsKeepTheirSizeWithoutTheStandardizedZoom) {
+  static constexpr struct {
+    std::string_view enabled;
+    std::string_view disabled;
+  } kFeatures[] = {
+      {.disabled = "StandardizedBrowserZoom"},
+      {.enabled = "StandardizedBrowserZoomOptOut"},
+  };
+  for (const auto& features : kFeatures) {
+    SCOPED_TRACE(base::StrCat({features.enabled, " | ", features.disabled}));
+    TestCascade parent({.enabled_features = features.enabled,
+                        .disabled_features = features.disabled});
+    parent.Add("zoom:400%; width:100px; line-height:20px; vertical-align:10px");
+    parent.Apply();
+
+    TestCascade cascade({.parent_style = parent.Style().get(),
+                         .enabled_features = features.enabled,
+                         .disabled_features = features.disabled});
+    cascade.Add("zoom:200%; width:inherit; vertical-align:inherit");
+    cascade.Apply();
+    EXPECT_EQ(cascade.Style()->Width().Pixels(), 400);
+    EXPECT_EQ(cascade.Style()->LineHeight().Pixels(), 80);
+    EXPECT_EQ(cascade.ComputedValue("width"), "50px");
+    EXPECT_EQ(cascade.ComputedValue("line-height"), "10px");
+    EXPECT_EQ(cascade.ComputedValue("vertical-align"), "5px");
+  }
+}
+
+// The inherits that Blink writes by hand for the widths of gap rules and the
+// tracks of a grid apply the parent's value again at another zoom as the others
+// do, and only under the standardized zoom.
+TEST(StyleCascadeTest, HandWrittenInheritsApplyTheParentsValueAtTheZoom) {
+  static constexpr struct {
+    std::string_view enabled;
+    std::string_view disabled;
+    std::string_view length;
+  } kCases[] = {
+      {.length = "10px"},
+      {.disabled = "StandardizedBrowserZoom", .length = "5px"},
+      {.enabled = "StandardizedBrowserZoomOptOut", .length = "5px"},
+  };
+  static constexpr std::string_view kProperties[] = {
+      "column-rule-width", "row-rule-width", "grid-template-columns",
+      "grid-template-rows"};
+  for (const auto& test_case : kCases) {
+    SCOPED_TRACE(base::StrCat({test_case.enabled, " | ", test_case.disabled}));
+    TestCascade parent({.enabled_features = test_case.enabled,
+                        .disabled_features = test_case.disabled});
+    parent.Add(
+        "zoom:400%; column-rule-width:10px; row-rule-width:10px;"
+        "grid-template-columns:10px; grid-template-rows:10px");
+    parent.Apply();
+
+    TestCascade cascade({.parent_style = parent.Style().get(),
+                         .enabled_features = test_case.enabled,
+                         .disabled_features = test_case.disabled});
+    cascade.Add(
+        "zoom:200%; column-rule-width:inherit; row-rule-width:inherit;"
+        "grid-template-columns:inherit; grid-template-rows:inherit");
+    cascade.Apply();
+    for (std::string_view property : kProperties) {
+      EXPECT_EQ(cascade.ComputedValue(property), test_case.length) << property;
+    }
+  }
+}
+
+// The initial values of the timelines' lists apply again at another zoom as the
+// lists that Blink's InitialValue() gives.
+TEST(StyleCascadeTest, InitialTimelineListsApplyAgainAtTheZoom) {
+  TestCascade parent;
+  parent.Apply();
+
+  TestCascade cascade({.parent_style = parent.Style().get()});
+  cascade.Add(
+      "zoom:200%; view-timeline-inset:inherit; view-timeline-axis:inherit");
+  cascade.Apply();
+  EXPECT_EQ(cascade.ComputedValue("view-timeline-inset"), "auto");
+  EXPECT_EQ(cascade.ComputedValue("view-timeline-axis"), "block");
+}
+
+// Where no zoom check applies the parent's value again, the lengths of
+// timelines and ranges are the parent's zoomed ones, which the element's zoom
+// unzooms, as Blink copies them.
+TEST(StyleCascadeTest, InheritedTimelinesKeepTheParentsZoomedLengths) {
+  static constexpr struct {
+    std::string_view disabled;
+    std::string_view timeline;
+    std::string_view range;
+  } kCases[] = {
+      {.timeline = "view(10px)", .range = "cover 10px"},
+      {.disabled = "StandardizedBrowserZoom",
+       .timeline = "view(5px)",
+       .range = "cover 5px"},
+  };
+  for (const auto& test_case : kCases) {
+    SCOPED_TRACE(test_case.disabled);
+    TestCascade parent({.disabled_features = test_case.disabled});
+    parent.Add(
+        "animation-timeline:view(10px); animation-range-start:cover 10px;"
+        "timeline-trigger-source:view(10px)");
+    parent.Apply();
+
+    TestCascade cascade({.parent_style = parent.Style().get(),
+                         .disabled_features = test_case.disabled});
+    cascade.Add(
+        "zoom:200%; animation-timeline:inherit; animation-range-start:inherit;"
+        "timeline-trigger-source:inherit");
+    cascade.Apply();
+    EXPECT_EQ(cascade.ComputedValue("animation-timeline"), test_case.timeline);
+    EXPECT_EQ(cascade.ComputedValue("animation-range-start"), test_case.range);
+    // The zoom does not affect it, so no zoom check applies it again.
+    EXPECT_EQ(cascade.ComputedValue("timeline-trigger-source"), "view(5px)");
+  }
+}
+
+// A group of scroll markers has no mode where its modes are off, as Chrome
+// gives it.
+TEST(StyleCascadeTest, ScrollMarkerGroupsHaveModesWithTheirFeature) {
+  for (const bool enabled : {true, false}) {
+    SCOPED_TRACE(enabled ? "modes on" : "modes off");
+    TestCascade cascade(
+        {.disabled_features = enabled ? "" : "CSSScrollMarkerGroupModes"});
+    cascade.Add("scroll-marker-group:after");
+    cascade.Apply();
+    EXPECT_EQ(cascade.ComputedValue("scroll-marker-group"),
+              enabled ? "after links" : "after");
+  }
+}
+
+// A cascade parses its declarations with its own features.
+TEST(StyleCascadeTest, ParsesWithItsFeatures) {
+  TestCascade cascade({.disabled_features = "CSSHexAlphaColor"});
+  cascade.Add("color:#abc; background-color:#abcd");
+  cascade.Apply();
+  EXPECT_EQ(cascade.ComputedValue("color"), "rgb(170, 187, 204)");
+  EXPECT_EQ(cascade.ComputedValue("background-color"), "rgba(0, 0, 0, 0)");
+}
+
+TEST(StyleCascadeTest, InheritedLengthsKeepTheirZoomWithoutAChange) {
+  TestCascade parent;
+  parent.Add("zoom:200%; width:100px; line-height:20px");
+  parent.Apply();
+
+  TestCascade cascade({.parent_style = parent.Style().get()});
+  cascade.Add("width:inherit");
+  cascade.Apply();
+  EXPECT_EQ(cascade.ComputedValue("width"), "100px");
+  EXPECT_EQ(cascade.ComputedValue("line-height"), "20px");
+  EXPECT_EQ(cascade.Style()->Width().Pixels(), 200);
+  EXPECT_EQ(cascade.Style()->LineHeight().Pixels(), 40);
+}
+
+// web-platform-tests' css/css-viewport/zoom/explicit-inherit/
+// all-length-properties.html: each longhand whose value has a length in pixels
+// keeps it when a child at another zoom inherits it.
+TEST(StyleCascadeTest, EveryLengthInheritsTheSameAtAnotherZoom) {
+  static constexpr std::string_view kCandidates[] = {
+      "10px",
+      "10px 20px",
+      "10px 20px 30px",
+      "10px 20px 30px 40px",
+      "10px / 20px",
+      "10px 20px / 30px 40px",
+      "10px auto",
+      "auto 10px",
+      "10px normal",
+      "normal 10px",
+      "10px solid black",
+      "solid 10px black",
+      "translate(10px, 20px)",
+      "translateX(10px)",
+      "perspective(10px)",
+      "blur(10px)",
+      "drop-shadow(10px 20px 30px black)",
+      "10px 20px 30px black",
+      "inset 10px 20px 30px black",
+      "inset(10px)",
+      "circle(10px at 20px 30px)",
+      "ellipse(10px 20px at 30px 40px)",
+      "rect(10px 20px 30px 40px)",
+      "xywh(10px 20px 30px 40px)",
+      "polygon(10px 20px, 30px 40px, 50px 60px)",
+      "linear-gradient(black 10px, white 20px)",
+      "radial-gradient(circle 10px at 20px 30px, black, white)",
+      "below 10px",
+  };
+  const bindings::RuntimeFeatureSet features =
+      bindings::RuntimeFeatureSet::Stable();
+  int checked = 0;
+  for (int number = kFirstCssPropertyId; number <= kLastCssPropertyId;
+       ++number) {
+    const CssPropertyId id = static_cast<CssPropertyId>(number);
+    if (id == CssPropertyId::kZoom || !IsInAllExpansion(id, features) ||
+        CssProperty::Get(id).Has(CssProperty::kVisited)) {
+      continue;
+    }
+    const std::string name = base::UTF16ToUTF8(CssPropertyName(id).ToString());
+    for (const std::string_view candidate : kCandidates) {
+      const std::string declaration = base::StrCat({name, ":", candidate});
+      if (ParseTestDeclarations(base::UTF8ToUTF16(declaration))->empty()) {
+        continue;
+      }
+      TestCascade parent;
+      parent.Add(declaration);
+      parent.Apply();
+      const std::string parent_value = parent.ComputedValue(name);
+      if (parent_value.find("px") == std::string::npos) {
+        continue;
+      }
+      // As the test, only what a child at the same zoom inherits as it is.
+      TestCascade same({.parent_style = parent.Style().get()});
+      same.Add(name, "inherit");
+      same.Apply();
+      if (same.ComputedValue(name) != parent_value) {
+        continue;
+      }
+      TestCascade zoomed({.parent_style = parent.Style().get()});
+      zoomed.Add(base::StrCat({"zoom:3; ", name, ":inherit"}));
+      zoomed.Apply();
+      EXPECT_EQ(zoomed.ComputedValue(name), parent_value) << declaration;
+      ++checked;
+      break;
+    }
+  }
+  EXPECT_TRUE(checked > 60) << checked;
 }
 
 }  // namespace mitto

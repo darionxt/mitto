@@ -379,7 +379,8 @@ class TypeMapper:
             # arrays of elements that reflect ARIA's relationships.
             element = self.value_type(idl_type.members[0], where)
             return f"const std::optional<std::vector<{element}>>&"
-        if kind is TypeKind.SEQUENCE and not idl_type.nullable:
+        if kind in (TypeKind.SEQUENCE, TypeKind.OBSERVABLE_ARRAY) and not idl_type.nullable:
+            # Web IDL's setter of an observable array takes a sequence of its elements.
             if self._holds_no_object(idl_type.members[0]):
                 # Always empty: no object is of an interface without a class, as no ShadowRoot is for
                 # GetHTMLOptions' shadowRoots.
@@ -459,6 +460,9 @@ class TypeMapper:
             # The class makes the frozen array, as Blink's ToV8Traits<IDLArray> do, and keeps it where Blink keeps the
             # one that a page reads again, such as for [CachedAttribute].
             return "v8::Local<v8::Value>"
+        if kind is TypeKind.OBSERVABLE_ARRAY:
+            # The class derives from it, and keeps the elements.
+            return "bindings::ObservableArray*"
         if kind is TypeKind.OBJECT and idl_type.nullable:
             # The object, or null, which the class makes, as File's lastModifiedDate gives a Date.
             return "v8::Local<v8::Value>"
@@ -525,6 +529,10 @@ class TypeMapper:
                     if member.kind is TypeKind.INTERFACE:
                         self.used_interfaces.add(member.name)
                 return "std::vector<v8::Local<v8::Value>>"
+            if reduced.kind in (TypeKind.DICTIONARY, TypeKind.INTEGER) and not reduced.nullable:
+                # The object or number of each, which the class makes, as CSSFunctionRule's getParameters() gives
+                # objects and CSSFontFeatureValuesMap's get() numbers.
+                return "std::vector<v8::Local<v8::Value>>"
         raise self._refuse(idl_type, where, "a return value")
 
     def to_v8(self, idl_type: IdlType, expression: str) -> str:
@@ -570,6 +578,8 @@ class TypeMapper:
             return expression
         if kind is TypeKind.INTERFACE or self._is_union_of_classes(idl_type):
             return f"ToV8(isolate, {expression})"
+        if kind is TypeKind.OBSERVABLE_ARRAY:
+            return f"{expression}->ToV8(isolate)"
         if self._is_union_of_values(idl_type):
             return expression
         if kind is TypeKind.CALLBACK_INTERFACE:
@@ -906,7 +916,7 @@ class TypeMapper:
                 f"  {target} = std::move({items});",
                 "}",
             ]
-        if kind is TypeKind.SEQUENCE:
+        if kind in (TypeKind.SEQUENCE, TypeKind.OBSERVABLE_ARRAY):
             if idl_type.nullable:
                 raise self._refuse(idl_type, where, "a value")
             element_type = idl_type.members[0]

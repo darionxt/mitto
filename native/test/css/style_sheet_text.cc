@@ -150,11 +150,11 @@ std::u16string FontFeatureValuesText(const StyleRuleFontFeatureValues& rule) {
   std::u16string blocks;
   for (const auto& [type, name] : kTypes) {
     std::u16string aliases;
-    for (const CssFontFeatureAlias& alias : rule.Aliases(type)) {
+    for (const auto& [alias, indexes] : rule.Aliases(type)) {
       std::u16string text;
-      SerializeIdentifier(alias.name, text);
+      SerializeIdentifier(alias, text);
       text += u':';
-      for (const uint32_t index : alias.indexes) {
+      for (const uint32_t index : indexes) {
         base::StrAppend(&text, {u" ", base::NumberToString16(index)});
       }
       AppendWithSpace(text + u";", aliases);

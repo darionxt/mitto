@@ -76,6 +76,11 @@ FONT_MEMBERS: Mapping[str, tuple[str, str]] = {
 _BY_FONT_BUILDER = frozenset({"font-family", "font-size", "letter-spacing", "word-spacing"})
 
 _KINDS = ("initial", "inherit", "value")
+
+# What inheriting a property that the zoom affects starts with, as Blink's StandardizedBrowserZoom, which Chrome 157
+# ships, has it: where the element's zoom is not its parent's, the parent's computed value applied again.
+_ZOOM_CHECK: Lines = ["if (ApplyParentValueIfZoomChanged(property_id, state)) {", "  return;", "}"]
+
 _PARAMETERS = "StyleResolverState& state"
 _VALUE_PARAMETERS = f"{_PARAMETERS}, const CssValue& value"
 
@@ -162,7 +167,10 @@ def _animation_application(property_: Any) -> _Application:
 
     return _Application(
         initial=change("nullptr"),
-        inherit=change(f"parent.{getter}()", "WithInherited"),
+        inherit=[
+            f"builder.Set{getter}(style_builder_converter::InheritedAnimationData("
+            f"state, builder.{getter}(), {part}, parent.{getter}()));"
+        ],
         value=change(f"style_builder_converter::ConvertAnimationPart(state, {part}, value)"),
     )
 
@@ -267,6 +275,8 @@ def write(model: StyleModel) -> dict[str, str]:
                 declarations.append(f"void {function}({_VALUE_PARAMETERS if kind == 'value' else _PARAMETERS});")
                 arguments = "state, value" if kind == "value" else "state"
                 statements = [f"style_builder_functions::{function}({arguments});"]
+            elif kind == "inherit" and property_.affected_by_zoom:
+                statements = [*_ZOOM_CHECK, *statements]
             cases[kind] += [
                 f"    case {property_id(property_)}:",
                 *(f"      {line}" for line in statements),
@@ -300,6 +310,7 @@ def write(model: StyleModel) -> dict[str, str]:
             '"mitto/style/fill_layers.h"',
             '"mitto/style/nine_piece_image.h"',
             '"mitto/style/style_animation_data.h"',
+            '"mitto/style/style_builder.h"',
             '"mitto/style/style_builder_converter.h"',
             '"mitto/style/style_builder_layout_converter.h"',
             '"mitto/style/style_builder_paint_converter.h"',

@@ -23,10 +23,7 @@ _SCRIPT = (_TESTS / "style_paint_cases.js").read_text(encoding="utf-8")
 _CASES: dict[str, Any] = json.loads((_TESTS / "data" / "style_paint_cases.json").read_text(encoding="utf-8"))["cases"]
 # The cases that a Page does not give as Chrome does, with why.
 _KNOWN_GAPS = {
-    "text beside a float that inherits its shape at another zoom": (
-        "a Page lays out no box yet, and a shape that shape-outside: inherit takes across a zoom change keeps the"
-        " parent's zoom for layout (docs/runtime.md, Known Gaps)"
-    ),
+    "text beside a float that inherits its shape at another zoom": "a Page lays out no box yet",
 }
 
 
