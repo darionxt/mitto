@@ -1911,6 +1911,8 @@
 "layout_result_caching_test.cc":[["0a940c1a","Copyright 2019 The Chromium Authors"]],
 "layout_text.cc":[["874c456c","(C) 1999 Lars Knoll (knoll@kde.org)","(C) 2000 Dirk Mueller (mueller@kde.org)","Copyright (C) 2004, 2005, 2006, 2007 Apple Inc. All rights reserved.","Copyright (C) 2006 Andrew Wellington (proton@wiretapped.net)","Copyright (C) 2006 Graham Dennis (graham.dennis@gmail.com)"]],
 "layout_text.h":[["874c456c","(C) 1999 Lars Knoll (knoll@kde.org)","(C) 2000 Dirk Mueller (mueller@kde.org)","Copyright (C) 2004-2009, 2013 Apple Inc. All rights reserved."]],
+"layout_text_fragment.cc":[["874c456c","(C) 1999 Lars Knoll (knoll@kde.org)","(C) 2000 Dirk Mueller (mueller@kde.org)","Copyright (C) 2004, 2005, 2006, 2007 Apple Inc. All rights reserved."]],
+"layout_text_fragment.h":[["874c456c","(C) 1999 Lars Knoll (knoll@kde.org)","(C) 2000 Dirk Mueller (mueller@kde.org)","Copyright (C) 2004, 2005, 2006, 2007 Apple Inc. All rights reserved."]],
 "layout_theme.cc":[["874c456c","This file is part of the theme implementation for form controls in WebCore.","","Copyright (C) 2005, 2006, 2007, 2008, 2009, 2010, 2012 Apple Computer, Inc."]],
 "layout_theme.h":[["874c456c","This file is part of the theme implementation for form controls in WebCore.","","Copyright (C) 2005, 2006, 2007, 2008, 2009, 2010, 2012 Apple Computer, Inc."]],
 "layout_theme_default.cc":[["874c456c","Copyright (C) 2007 Apple Inc.","Copyright (C) 2007 Alp Toker <alp@atoker.com>","Copyright (C) 2008 Collabora Ltd.","Copyright (C) 2008, 2009 Google Inc.","Copyright (C) 2009 Kenneth Rohde Christiansen"]],

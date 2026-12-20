@@ -19072,6 +19072,8 @@ Files:
   native/layout/layout_replaced.h
   native/layout/layout_text.cc
   native/layout/layout_text.h
+  native/layout/layout_text_fragment.cc
+  native/layout/layout_text_fragment.h
   native/layout/layout_view.cc
   native/layout/layout_view.h
   native/page/favicon_loader.cc
@@ -22812,6 +22814,8 @@ Files of mitto:
   native/layout/layout_replaced.h
   native/layout/layout_text.cc
   native/layout/layout_text.h
+  native/layout/layout_text_fragment.cc
+  native/layout/layout_text_fragment.h
   native/layout/layout_view.cc
   native/layout/layout_view.h
   native/layout/scrollbars.cc

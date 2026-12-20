@@ -448,6 +448,7 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
     kTableSection = 1 << 17,
     kBody = 1 << 18,
     kSemiReplaced = 1 << 19,
+    kTextFragment = 1 << 20,
   };
   void AddType(Type type) { types_ |= type; }
   bool HasType(Type type) const { return types_ & type; }

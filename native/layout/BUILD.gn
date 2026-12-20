@@ -74,6 +74,7 @@ executable("layout_test") {
     "//mitto/test/layout/layout_object_factory_test.cc",
     "//mitto/test/layout/layout_object_test.cc",
     "//mitto/test/layout/layout_result_caching_test.cc",
+    "//mitto/test/layout/layout_text_fragment_test.cc",
     "//mitto/test/layout/layout_text_test.cc",
     "//mitto/test/layout/layout_unit_test.cc",
     "//mitto/test/layout/length_utils_test.cc",

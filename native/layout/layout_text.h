@@ -52,6 +52,9 @@ class LayoutText : public LayoutObject {
 
   const char* GetName() const override;
 
+  // Whether it is a part of its node's text, as `::first-letter` cuts it.
+  bool IsTextFragment() const { return HasType(kTextFragment); }
+
   // The text as the node has it, and as the lines show it.
   const std::u16string& OriginalText() const { return original_text_; }
   const std::u16string& TransformedText() const {
@@ -59,6 +62,9 @@ class LayoutText : public LayoutObject {
   }
   // Takes the node's new data.
   void SetText(std::u16string text);
+  // Where its text starts in that of its node: after the first letter, for
+  // the rest of a text that `::first-letter` styles.
+  virtual uint32_t TextStartOffset() const { return 0; }
 
   // Which character of the transformed text stands for which of the original
   // one, or null where each stands for the one at its own place.
@@ -89,6 +95,16 @@ class LayoutText : public LayoutObject {
   void StyleDidChange(const ComputedStyle* old_style,
                       const ComputedStyle& new_style) override;
 
+  // Takes `text` and transforms it, as SetText() does, but tells no one.
+  void SetTextInternal(std::u16string text);
+  // Tells layout that the text is another. A part of a text takes the whole of
+  // the new one.
+  virtual void TextDidChange();
+
+  // The last character of the text before this one in the same block, or a
+  // space if none is.
+  virtual UChar32 PreviousCharacter() const;
+
  private:
   struct Transformed {
     std::u16string text;
@@ -96,12 +112,7 @@ class LayoutText : public LayoutObject {
     text::TextOffsetMap offset_map;
   };
 
-  // The last character of the text before this one in the same block, or a
-  // space if none is.
-  UChar32 PreviousCharacter() const;
-
   void UpdateTransformedText();
-  void TextDidChange();
 
   // PhysicalRectCollector should be like a function:
   // void (const PhysicalRect&).
