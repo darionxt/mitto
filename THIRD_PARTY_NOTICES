@@ -19019,6 +19019,8 @@ Files:
   native/style/rule_set.h
   native/style/shadow_list.cc
   native/style/shadow_list.h
+  native/style/style_builder.cc
+  native/style/style_builder.h
   native/style/style_builder_functions.cc
   native/style/style_font.cc
   native/style/style_font.h
@@ -22728,6 +22730,8 @@ Files of mitto:
   native/style/rule_set.h
   native/style/shadow_list.cc
   native/style/shadow_list.h
+  native/style/style_builder.cc
+  native/style/style_builder.h
   native/style/style_builder_functions.cc
   native/style/style_font.cc
   native/style/style_font.h

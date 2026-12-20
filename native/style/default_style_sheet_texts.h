@@ -8,6 +8,7 @@
 namespace mitto {
 
 extern const char kCapabilityElementSheet[];
+extern const char kForcedColorsSheet[];
 extern const char kHtmlSheet[];
 extern const char kInputMultipleFieldsSheet[];
 extern const char kJsonDocumentSheet[];

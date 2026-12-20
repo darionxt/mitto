@@ -5,12 +5,14 @@
 //
 // Upstream: third_party/blink/renderer/core/css/properties/computed_style_utils.cc
 // Upstream: third_party/blink/renderer/core/css/properties/css_property.cc
+// Upstream: third_party/blink/renderer/core/css/properties/longhands/longhands_custom.cc
 // Upstream: third_party/blink/renderer/core/css/properties/shorthands/shorthands_custom.cc
 
 #include "mitto/style/computed_value.h"
 
 #include <array>
 #include <initializer_list>
+#include <optional>
 #include <utility>
 
 #include "base/containers/fixed_flat_map.h"
@@ -18,6 +20,7 @@
 #include "base/memory/ref_counted.h"
 #include "base/no_destructor.h"
 #include "mitto/bindings/runtime_feature_set.h"
+#include "mitto/css/css_color_values.h"
 #include "mitto/css/css_identifier_value.h"
 #include "mitto/css/css_property.h"
 #include "mitto/css/css_value_id.h"
@@ -481,6 +484,59 @@ scoped_refptr<const CssValue> ShorthandValue(CssPropertyId shorthand,
   }
 }
 
+// The color that a property has where the colors of a page are forced, or
+// nullopt where it keeps the one that the page gives it. Every property of
+// https://drafts.csswg.org/css-color-adjust-1/#forced-colors-properties is
+// painted with a forced color, but only these show it to a page.
+std::optional<Color> ForcedColorOf(CssPropertyId property_id,
+                                   const ComputedStyle& style) {
+  const auto forced_unless_system =
+      [&style](const StyleColor& color,
+               const StyleColor& forced) -> std::optional<Color> {
+    if (!style.ShouldForceColor(color)) {
+      return std::nullopt;
+    }
+    return forced.Resolve(style.GetInternalForcedCurrentColor());
+  };
+  switch (property_id) {
+    case CssPropertyId::kColor:
+      return forced_unless_system(style.Color(), StyleColor::CurrentColor());
+    case CssPropertyId::kCaretColor: {
+      const StyleAutoColor& color = style.CaretColor().FillColor();
+      return forced_unless_system(color.IsAutoColor()
+                                      ? StyleColor::CurrentColor()
+                                      : color.ToStyleColor(),
+                                  StyleColor::CurrentColor());
+    }
+    case CssPropertyId::kBackgroundColor: {
+      std::optional<Color> color = forced_unless_system(
+          style.BackgroundColor(), style.InternalForcedBackgroundColor());
+      if (color) {
+        // A page may depend on what shines through.
+        color->SetAlpha(style.ResolvedColor(style.BackgroundColor()).Alpha());
+      }
+      return color;
+    }
+    case CssPropertyId::kBorderTopColor:
+      return forced_unless_system(style.BorderTopColor(),
+                                  style.InternalForcedBorderColor());
+    case CssPropertyId::kBorderRightColor:
+      return forced_unless_system(style.BorderRightColor(),
+                                  style.InternalForcedBorderColor());
+    case CssPropertyId::kBorderBottomColor:
+      return forced_unless_system(style.BorderBottomColor(),
+                                  style.InternalForcedBorderColor());
+    case CssPropertyId::kBorderLeftColor:
+      return forced_unless_system(style.BorderLeftColor(),
+                                  style.InternalForcedBorderColor());
+    case CssPropertyId::kOutlineColor:
+      return forced_unless_system(style.OutlineColor(),
+                                  style.InternalForcedOutlineColor());
+    default:
+      return std::nullopt;
+  }
+}
+
 }  // namespace
 
 scoped_refptr<const CssValue> ComputedValue(CssPropertyId property_id,
@@ -492,8 +548,15 @@ scoped_refptr<const CssValue> ComputedValue(CssPropertyId property_id,
         ResolveSurrogate(property, style.GetWritingMode(), style.Direction()),
         style, phase);
   }
-  return property.IsShorthand() ? ShorthandValue(property_id, style, phase)
-                                : LonghandValue(property_id, style, phase);
+  if (property.IsShorthand()) {
+    return ShorthandValue(property_id, style, phase);
+  }
+  if (style.InForcedColorsMode() && phase == CssValuePhase::kResolvedValue) {
+    if (const std::optional<Color> color = ForcedColorOf(property_id, style)) {
+      return base::MakeRefCounted<CssColor>(*color);
+    }
+  }
+  return LonghandValue(property_id, style, phase);
 }
 
 bool HoldsValueOf(CssPropertyId property_id) {
