@@ -6,11 +6,14 @@
 #include "mitto/layout/inline/line_breaker.h"
 
 #include <algorithm>
+#include <optional>
 #include <ranges>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #include "base/check_op.h"
+#include "base/dcheck_is_on.h"
 #include "base/notreached.h"
 #include "base/numerics/safe_conversions.h"
 #include "mitto/dom/document.h"
@@ -29,6 +32,7 @@
 #include "mitto/layout/floats_utils.h"
 #include "mitto/layout/inline/inline_break_token.h"
 #include "mitto/layout/inline/leading_floats.h"
+#include "mitto/layout/inline/line_break_candidate.h"
 #include "mitto/layout/inline/line_info.h"
 #include "mitto/layout/layout_block_flow.h"
 #include "mitto/layout/layout_box.h"
@@ -42,6 +46,7 @@
 #include "mitto/style/length_functions.h"
 #include "mitto/style/style_font.h"
 #include "mitto/text/bidi_paragraph.h"
+#include "mitto/text/hyphenation.h"
 #include "third_party/icu/source/common/unicode/uchar.h"
 
 namespace mitto {
@@ -147,6 +152,20 @@ inline bool IsAllBreakableSpaces(const std::u16string& string,
 
 inline bool IsBidiTrailingSpace(char16_t c) {
   return u_charDirection(c) == UCharDirection::U_WHITE_SPACE_NEUTRAL;
+}
+
+inline LayoutUnit HyphenAdvance(const ComputedStyle& style,
+                                bool is_ltr,
+                                const HyphenResult& hyphen_result,
+                                std::optional<LayoutUnit>& cache) {
+  if (cache) {
+    return *cache;
+  }
+  const LayoutUnit size = hyphen_result ? hyphen_result.InlineSize()
+                                        : HyphenResult(style).InlineSize();
+  const LayoutUnit advance = is_ltr ? size : -size;
+  cache = advance;
+  return advance;
 }
 
 // True if the item is "trailable". Trailable items should be included in the
@@ -1653,6 +1672,310 @@ fonts::ShapeResult LineBreaker::ShapeText(const InlineItem& item,
     shape_result.ApplySpacing(*spacing_);
   }
   return shape_result;
+}
+
+void LineBreaker::AppendCandidates(const InlineItemResult& item_result,
+                                   const LineInfo& line_info,
+                                   LineBreakCandidateContext& context) {
+  DCHECK(item_result.item);
+  const InlineItem& item = *item_result.item;
+  const uint32_t item_index = item_result.item_index;
+  DCHECK(context.GetState() == LineBreakCandidateContext::kBreak ||
+         !context.Candidates().empty());
+
+  DCHECK_EQ(item.Type(), InlineItem::kText);
+  if (!item.Length()) {
+    // Fully collapsed spaces don't have break opportunities.
+    context.AppendTrailingSpaces(
+        item_result.can_break_after ? LineBreakCandidateContext::kBreak
+                                    : context.GetState(),
+        {item_result.item_index, item.EndOffset()}, context.Position());
+    context.SetLast(&item, item.EndOffset());
+    return;
+  }
+
+  DCHECK(item.TextShapeResult());
+  struct ShapeResultWrapper {
+    CPPGC_STACK_ALLOCATED();
+
+   public:
+    explicit ShapeResultWrapper(const fonts::ShapeResult& shape_result)
+        : shape_result(shape_result),
+          shape_result_start_index(shape_result.StartIndex()),
+          is_ltr(shape_result.IsLtr()) {
+      shape_result.EnsurePositionData();
+    }
+
+    bool IsLtr() const { return is_ltr; }
+
+    // The returned position is in the external coordinate system set by
+    // `SetBasePosition`, not the internal one of the `ShapeResult`.
+    float PositionForOffset(uint32_t offset) const {
+      DCHECK_GE(offset, shape_result_start_index);
+      const float position = CachedPositionForOffset(offset);
+      return IsLtr() ? base_position + position : base_position - position;
+    }
+
+    // Adjusts the internal coordinate system of the `ShapeResult` to the
+    // specified one.
+    void SetBasePosition(uint32_t offset, float adjusted) {
+      DCHECK_GE(offset, shape_result_start_index);
+      const float position = CachedPositionForOffset(offset);
+      base_position = IsLtr() ? adjusted - position : adjusted + position;
+      DCHECK_EQ(adjusted, PositionForOffset(offset));
+    }
+
+    uint32_t PreviousSafeToBreakOffset(uint32_t offset) const {
+      // Unlike `PositionForOffset`, `PreviousSafeToBreakOffset` takes the
+      // "external" offset that takes care of `StartIndex()`.
+      return shape_result.CachedPreviousSafeToBreakOffset(offset);
+    }
+
+    // Blink's `ShapeResult::CachedPositionForOffset()` gives a `LayoutUnit`,
+    // where mitto's gives its raw value.
+    float CachedPositionForOffset(uint32_t offset) const {
+      return LayoutUnit::FromRawValue(shape_result.CachedPositionForOffset(
+                                          offset - shape_result_start_index))
+          .ToFloat();
+    }
+
+    const fonts::ShapeResult& shape_result;
+    const uint32_t shape_result_start_index;
+    float base_position = .0f;
+    const bool is_ltr;
+  } shape_result(item.TextShapeResult()->data);
+  const std::u16string& text_content = Text();
+
+  // Extend the end offset to the end of the item or the end of this line,
+  // whichever earlier. This is not only for performance but also to include
+  // trailing spaces that may be removed by the line breaker.
+  TextOffsetRange offset = item_result.TextOffset();
+  offset.end = std::max(offset.end,
+                        std::min(item.EndOffset(), line_info.EndTextOffset()));
+
+  // Extend the start offset to `context.last_end_offset`. Trailing spaces may
+  // be skipped, or leading spaces may be already handled.
+  if (context.LastItem()) {
+    DCHECK_GE(context.LastEndOffset(), item.StartOffset());
+    if (context.LastEndOffset() >= offset.end) {
+      return;  // Return if all characters were already handled.
+    }
+    offset.start = context.LastEndOffset();
+    offset.AssertNotEmpty();
+    shape_result.SetBasePosition(offset.start, context.Position());
+
+    // Handle leading/trailing spaces if they were skipped.
+    if (IsBreakableSpace(text_content[offset.start])) {
+      DCHECK_GE(offset.start, item.StartOffset());
+      do {
+        ++offset.start;
+      } while (offset.start < offset.end &&
+               IsBreakableSpace(text_content[offset.start]));
+      const float end_position = shape_result.PositionForOffset(offset.start);
+      if (!offset.Length()) {
+        context.AppendTrailingSpaces(item_result.can_break_after
+                                         ? LineBreakCandidateContext::kBreak
+                                         : LineBreakCandidateContext::kMidWord,
+                                     {item_index, offset.start}, end_position);
+        context.SetLast(&item, offset.end);
+        return;
+      }
+      context.AppendTrailingSpaces(auto_wrap_
+                                       ? LineBreakCandidateContext::kBreak
+                                       : LineBreakCandidateContext::kMidWord,
+                                   {item_index, offset.start}, end_position);
+    }
+  } else {
+    shape_result.SetBasePosition(offset.start, context.Position());
+  }
+  offset.AssertNotEmpty();
+  DCHECK_GE(offset.start, item.StartOffset());
+  DCHECK_GE(offset.start, context.LastEndOffset());
+  DCHECK_LE(offset.end, item.EndOffset());
+  context.SetLast(&item, offset.end);
+
+  // Setup the style and its derived fields for this `item`.
+  if (offset.start < break_iterator_.StartOffset()) {
+    break_iterator_.SetStartOffset(offset.start);
+  }
+  SetCurrentStyle(item.Style());
+
+  // Find all break opportunities in `item_result`.
+  std::optional<LayoutUnit> hyphen_advance_cache;
+  for (;;) {
+    // Compute the offset of the next break opportunity.
+    uint32_t next_offset;
+    if (auto_wrap_) {
+      const uint32_t len =
+          std::min(offset.end + 1, static_cast<uint32_t>(text_content.size()));
+      next_offset = break_iterator_.NextBreakOpportunity(offset.start + 1, len);
+    } else {
+      next_offset = offset.end + 1;
+    }
+    if (next_offset > offset.end && item_result.can_break_after) {
+      // If `can_break_after`, honor it over `next_offset`. CSS can allow the
+      // break at the end. E.g., fast/inline/line-break-atomic-inline.html
+      next_offset = offset.end;
+    }
+
+    // Compute the position of the break opportunity and the end of the word.
+    uint32_t end_offset;
+    float next_position;
+    float end_position;
+    LineBreakCandidateContext::State next_state =
+        LineBreakCandidateContext::kBreak;
+    float penalty = 0;
+    bool is_hyphenated = false;
+    if (next_offset > offset.end) {
+      // If the next break opportunity is beyond this item, stop at the end of
+      // this item and set `is_middle_word`.
+      end_offset = next_offset = offset.end;
+      end_position = next_position =
+          shape_result.PositionForOffset(next_offset);
+      next_state = LineBreakCandidateContext::kMidWord;
+    } else {
+      if (next_offset == offset.end && !item_result.can_break_after) {
+        // Can't break at `next_offset` by higher level protocols.
+        // E.g., `<span>1 </span>2`.
+        next_state = LineBreakCandidateContext::kMidWord;
+      }
+      next_position = shape_result.PositionForOffset(next_offset);
+
+      // Exclude trailing spaces if any.
+      end_offset = next_offset;
+      DCHECK_GT(end_offset, offset.start);
+      char16_t last_ch = text_content[end_offset - 1];
+      while (IsBreakableSpace(last_ch)) {
+        --end_offset;
+        if (end_offset == offset.start) {
+          last_ch = 0;
+          break;
+        }
+        last_ch = text_content[end_offset - 1];
+      }
+      DCHECK_LE(end_offset, offset.end);
+
+      if (hyphenation_) [[unlikely]] {
+        const LayoutUnit hyphen_advance =
+            HyphenAdvance(*current_style_, shape_result.IsLtr(),
+                          item_result.hyphen, hyphen_advance_cache);
+        DCHECK_GT(end_offset, offset.start);
+        const uint32_t word_len = end_offset - offset.start;
+        const std::u16string_view word =
+            std::u16string_view(text_content).substr(offset.start, word_len);
+        const std::vector<uint32_t> locations =
+            hyphenation_->HyphenLocations(word);
+        // |locations| is a list of hyphenation points in the descending order.
+#if EXPENSIVE_DCHECKS_ARE_ON()
+        DCHECK(!std::ranges::contains(locations, 0u));
+        DCHECK(!std::ranges::contains(locations, word_len));
+        DCHECK(std::is_sorted(locations.rbegin(), locations.rend()));
+#endif  // EXPENSIVE_DCHECKS_ARE_ON()
+        const float hyphen_penalty = context.HyphenPenalty();
+        InlineItemTextIndex hyphen_offset = {item_index, 0};
+        for (const uint32_t location : std::views::reverse(locations)) {
+          hyphen_offset.text_offset = offset.start + location;
+          const float position =
+              shape_result.PositionForOffset(hyphen_offset.text_offset);
+          context.Append(LineBreakCandidateContext::kBreak, hyphen_offset,
+                         hyphen_offset, position, position + hyphen_advance,
+                         hyphen_penalty,
+                         /*is_hyphenated=*/true);
+        }
+      }
+
+      // Compute the end position of this word, excluding trailing spaces.
+      uint32_t end_safe_offset;
+      switch (next_state) {
+        case LineBreakCandidateContext::kBreak:
+          end_safe_offset = shape_result.PreviousSafeToBreakOffset(end_offset);
+          if (end_safe_offset < offset.start) {
+            DCHECK_EQ(context.Candidates().back().offset.text_offset,
+                      offset.start);
+            end_safe_offset = offset.start;
+          }
+          break;
+        case LineBreakCandidateContext::kMidWord:
+          end_safe_offset = end_offset;
+          break;
+      }
+      if (end_safe_offset == end_offset) {
+        if (end_offset == next_offset) {
+          end_position = next_position;
+        } else {
+          end_position = shape_result.PositionForOffset(end_offset);
+        }
+      } else {
+        DCHECK_LT(end_safe_offset, end_offset);
+        end_position = shape_result.PositionForOffset(end_safe_offset);
+        const fonts::ShapeResult end_shape_result =
+            ShapeText(item, end_safe_offset, end_offset);
+        end_position += end_shape_result.Width();
+      }
+
+      DCHECK(!is_hyphenated);
+      if (end_offset == item_result.EndOffset()) {
+        is_hyphenated = item_result.is_hyphenated;
+      } else if (last_ch == kSoftHyphen &&
+                 next_state == LineBreakCandidateContext::kBreak) [[unlikely]] {
+        is_hyphenated = true;
+      }
+      if (is_hyphenated) {
+        end_position += HyphenAdvance(*current_style_, shape_result.IsLtr(),
+                                      item_result.hyphen, hyphen_advance_cache);
+        penalty = context.HyphenPenalty();
+      }
+    }
+
+    context.Append(next_state, {item_index, next_offset},
+                   {item_index, end_offset}, next_position, end_position,
+                   penalty, is_hyphenated);
+    if (next_offset >= offset.end) {
+      break;
+    }
+    offset.start = next_offset;
+  }
+}
+
+bool LineBreaker::CanBreakInside(const LineInfo& line_info) {
+  const InlineItemResults& item_results = line_info.Results();
+  for (size_t i = 0; i < item_results.size() - 1; ++i) {
+    if (item_results[i].can_break_after) {
+      for (++i; i < item_results.size(); ++i) {
+        if (!item_results[i].item->IsFloatingOrOutOfFlowPositioned()) {
+          return true;
+        }
+      }
+    }
+  }
+  for (const InlineItemResult& item_result : item_results) {
+    DCHECK(item_result.item);
+    const InlineItem& item = *item_result.item;
+    if (item.Type() == InlineItem::kText) {
+      if (item_result.may_break_inside && CanBreakInside(item_result)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+bool LineBreaker::CanBreakInside(const InlineItemResult& item_result) {
+  DCHECK(item_result.may_break_inside);
+  DCHECK(item_result.item);
+  const InlineItem& item = *item_result.item;
+  DCHECK_EQ(item.Type(), InlineItem::kText);
+  SetCurrentStyle(item.Style());
+  if (!auto_wrap_) {
+    return false;
+  }
+  const TextOffsetRange& offset = item_result.TextOffset();
+  if (offset.start < break_iterator_.StartOffset()) {
+    break_iterator_.SetStartOffset(offset.start);
+  }
+  const uint32_t next_offset =
+      break_iterator_.NextBreakOpportunity(offset.start + 1);
+  return next_offset < offset.end;
 }
 
 fonts::SharedShapeResult LineBreaker::TruncateLineEndResult(

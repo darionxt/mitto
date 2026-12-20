@@ -50,6 +50,7 @@ class ConstraintSpace;
 class ExclusionSpace;
 class InlineBreakToken;
 class LeadingFloats;
+class LineBreakCandidateContext;
 class LineInfo;
 struct UnpositionedFloat;
 
@@ -130,6 +131,15 @@ class LineBreaker {
   WhitespaceState TrailingWhitespaceForTesting() const {
     return trailing_whitespace_;
   }
+
+  // Find break candidates in the `item_result` and append to `context`. See
+  // `LineBreakCandidate` and `LineBreakCandidateContext` for more details.
+  void AppendCandidates(const InlineItemResult& item_result,
+                        const LineInfo& line_info,
+                        LineBreakCandidateContext& context);
+  // True if there are any break opportunities in the `line_info`.
+  bool CanBreakInside(const LineInfo& line_info);
+  bool CanBreakInside(const InlineItemResult& item_result);
 
  private:
   class ItemShapingLineBreaker;
