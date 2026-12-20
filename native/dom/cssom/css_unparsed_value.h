@@ -20,6 +20,7 @@
 #include "mitto/css/css_value.h"
 #include "mitto/dom/cssom/css_style_value.h"
 #include "mitto/dom/heap_vector.h"
+#include "third_party/abseil-cpp/absl/container/flat_hash_set.h"
 #include "v8/include/cppgc/garbage-collected.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
@@ -88,8 +89,9 @@ class CSSUnparsedValue final : public CSSStyleValue {
   // Appends the segments with an empty comment between each two, or returns
   // false for a value that is one of its own fallbacks. `values_on_stack` are
   // those that this one is a fallback in.
-  bool AppendSegments(std::vector<const CSSUnparsedValue*>& values_on_stack,
-                      std::u16string& text) const;
+  bool AppendSegments(
+      absl::flat_hash_set<const CSSUnparsedValue*>& values_on_stack,
+      std::u16string& text) const;
 
   HeapVector<Segment> segments_;
 };

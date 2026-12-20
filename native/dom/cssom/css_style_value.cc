@@ -12,6 +12,24 @@
 
 namespace mitto {
 
+namespace {
+
+class StyleValueForKnownGap : public CSSStyleValue {
+ public:
+  StyleValueForKnownGap() : CSSStyleValue(Kind::kKnownGap) {}
+
+  scoped_refptr<const CssValue> ToCssValue() const override { return nullptr; }
+};
+
+}  // namespace
+
+// static
+bindings::ScriptWrappable* CSSStyleValue::CreateForKnownGap(
+    const bindings::WrapperTypeInfo& info) {
+  return bindings::MakeForKnownGap<StyleValueForKnownGap>(
+      info, bindings::V8CSSStyleValue::kWrapperTypeInfo);
+}
+
 CSSStyleValue::CSSStyleValue(Kind kind) : kind_(kind) {}
 
 CSSStyleValue::~CSSStyleValue() = default;

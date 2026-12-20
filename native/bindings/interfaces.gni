@@ -543,6 +543,7 @@ mitto_bindings_interfaces = [
     name = "CSSStyleValue"
     file = "css_style_value"
     header = "cssom/css_style_value"
+    made_by_known_gaps = true
 
     # parse() and parseAll() need the table of what each property takes.
     missing = [
@@ -559,6 +560,7 @@ mitto_bindings_interfaces = [
     name = "CSSTransformComponent"
     file = "css_transform_component"
     header = "cssom/css_transform_component"
+    made_by_known_gaps = true
 
     missing = [
       "toMatrix",

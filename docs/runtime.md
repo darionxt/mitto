@@ -1357,8 +1357,8 @@ Where Blink makes a calculation that stops its renderer, such as a scale of two 
 
 Known Gaps:
 
-- `toMatrix()` of a transform and of its components, and `CSSMatrixComponent`, which need `DOMMatrix`.
-- `CSSStyleValue.parse()` and `parseAll()`, and the maps of the values of rules and elements: `styleMap` and `attributeStyleMap` give their defaults.
+- `toMatrix()` of a transform and of its components, and `CSSMatrixComponent`, which need `DOMMatrix`: a `CSSMatrixComponent` has no text and is not 2D.
+- `CSSStyleValue.parse()`, which gives a `CSSStyleValue` with no text, `parseAll()`, and the maps of the values of rules and elements: `styleMap` and `attributeStyleMap` give their defaults.
 - `CSSImageValue`.
 
 [`tests/test_page_typed_om_values.py`](../tests/test_page_typed_om_values.py) has what Chrome 157 gave for a script that makes such values.

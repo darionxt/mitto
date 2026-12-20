@@ -42,7 +42,14 @@ class CSSStyleValue : public bindings::ScriptWrappable {
     kClamp,
     kTransform,
     kPosition,
+    // What a Known Gap gives, which CSS has no text for.
+    kKnownGap,
   };
+
+  // One whose wrapper is of `info`, for a Known Gap that gives one, such as
+  // CSSStyleValue.parse().
+  static bindings::ScriptWrappable* CreateForKnownGap(
+      const bindings::WrapperTypeInfo& info);
 
   ~CSSStyleValue() override;
 

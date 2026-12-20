@@ -190,6 +190,7 @@ std::u16string_view CSSMathValue::GetOperator() const {
     case Kind::kUnit:
     case Kind::kTransform:
     case Kind::kPosition:
+    case Kind::kKnownGap:
       break;
   }
   NOTREACHED();

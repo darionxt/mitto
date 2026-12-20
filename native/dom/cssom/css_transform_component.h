@@ -49,6 +49,12 @@ class CSSKeywordValue;
 // https://drafts.css-houdini.org/css-typed-om-1/#csstransformcomponent
 class CSSTransformComponent : public bindings::ScriptWrappable {
  public:
+  // One whose wrapper is of `info`, for a Known Gap that gives one, such as
+  // CSSMatrixComponent's constructor: CSS has no text for it, and it is not
+  // 2D, as a Known Gap's boolean is false.
+  static bindings::ScriptWrappable* CreateForKnownGap(
+      const bindings::WrapperTypeInfo& info);
+
   ~CSSTransformComponent() override;
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;

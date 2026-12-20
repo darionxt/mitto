@@ -4,8 +4,6 @@
 
 #include "mitto/dom/cssom/css_unparsed_value.h"
 
-#include <algorithm>
-
 #include "base/memory/ref_counted.h"
 #include "mitto/bindings/exception_state.h"
 #include "mitto/bindings/v8_conversions.h"
@@ -83,7 +81,7 @@ void CSSUnparsedValue::AnonymousIndexedSetter(
 
 std::u16string CSSUnparsedValue::ToString() const {
   std::u16string segments;
-  std::vector<const CSSUnparsedValue*> values_on_stack;
+  absl::flat_hash_set<const CSSUnparsedValue*> values_on_stack;
   std::u16string text;
   if (!AppendSegments(values_on_stack, segments)) {
     return text;
@@ -121,12 +119,11 @@ void CSSUnparsedValue::Append(const CSSUnparsedSegment& segment) {
 }
 
 bool CSSUnparsedValue::AppendSegments(
-    std::vector<const CSSUnparsedValue*>& values_on_stack,
+    absl::flat_hash_set<const CSSUnparsedValue*>& values_on_stack,
     std::u16string& text) const {
-  if (std::ranges::contains(values_on_stack, this)) {
+  if (!values_on_stack.insert(this).second) {
     return false;
   }
-  values_on_stack.push_back(this);
   for (size_t i = 0; i < segments_.size(); ++i) {
     if (i) {
       text += u"/**/";
@@ -147,7 +144,7 @@ bool CSSUnparsedValue::AppendSegments(
     }
     text += u")";
   }
-  values_on_stack.pop_back();
+  values_on_stack.erase(this);
   return true;
 }
 

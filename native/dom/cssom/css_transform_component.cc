@@ -103,7 +103,21 @@ CSSStyleValue* PerspectiveLength(const CSSPerspectiveValue& length,
   return nullptr;
 }
 
+class TransformComponentForKnownGap : public CSSTransformComponent {
+ public:
+  TransformComponentForKnownGap() : CSSTransformComponent(/*is_2d=*/false) {}
+
+  scoped_refptr<const CssValue> ToCssValue() const override { return nullptr; }
+};
+
 }  // namespace
+
+// static
+bindings::ScriptWrappable* CSSTransformComponent::CreateForKnownGap(
+    const bindings::WrapperTypeInfo& info) {
+  return bindings::MakeForKnownGap<TransformComponentForKnownGap>(
+      info, bindings::V8CSSTransformComponent::kWrapperTypeInfo);
+}
 
 CSSTransformComponent::CSSTransformComponent(bool is_2d) : is_2d_(is_2d) {}
 
