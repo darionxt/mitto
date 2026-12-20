@@ -392,6 +392,11 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   bool ShouldSkipLayoutCache() const { return should_skip_layout_cache_; }
   void SetShouldSkipLayoutCache(bool skip) { should_skip_layout_cache_ = skip; }
 
+  // Whether the ellipsis of its line hides it, an atomic inline, which its
+  // line's layout tells.
+  bool IsTruncated() const { return is_truncated_; }
+  void SetIsTruncated(bool is_truncated) { is_truncated_ = is_truncated; }
+
   bool NeedsCollectInlines() const { return needs_collect_inlines_; }
   void SetNeedsCollectInlines();
   void SetChildNeedsCollectInlines();
@@ -547,6 +552,7 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   bool intrinsic_logical_widths_dirty_ : 1 = false;
   bool needs_collect_inlines_ : 1 = false;
   bool is_in_inline_formatting_context_ : 1 = false;
+  bool is_truncated_ : 1 = false;
 
   bool being_destroyed_ : 1 = false;
 };

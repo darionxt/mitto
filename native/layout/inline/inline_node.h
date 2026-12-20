@@ -81,8 +81,8 @@ class InlineNode : public LayoutInputNode {
   // Whether the lines are laid out otherwise than Chrome's are, as the Runtime
   // has not got all of it yet: vertical text, ruby, ::first-line and
   // ::first-letter, text-box-trim, text-wrap: balance and pretty, text emphasis
-  // marks, text-align: justify and hyphens: auto. Then the sizes of the lines,
-  // and of the boxes around them, may not be Chrome's.
+  // marks and hyphens: auto. Then the sizes of the lines, and of the boxes
+  // around them, may not be Chrome's.
   bool HasStandInLayout() const;
 
   const fonts::Font& FontForTab() const;

@@ -16780,6 +16780,12 @@ Files:
   native/fonts/shape_result.h
   native/geometry/layout_unit.cc
   native/geometry/layout_unit.h
+  native/layout/inline/inline_items_builder.cc
+  native/layout/inline/inline_items_builder.h
+  native/layout/inline/inline_layout_algorithm.cc
+  native/layout/inline/inline_layout_algorithm.h
+  native/layout/inline/line_truncator.cc
+  native/layout/inline/line_truncator.h
   native/layout/layout_block_flow.cc
   native/layout/layout_block_flow.h
   native/layout/layout_object_factory.cc
@@ -19048,6 +19054,8 @@ Files:
   native/fonts/simple_font_data.h
   native/http_header_map.cc
   native/http_header_map.h
+  native/layout/inline/fragment_item.cc
+  native/layout/inline/fragment_item.h
   native/layout/layout_block.cc
   native/layout/layout_block.h
   native/layout/layout_box.cc
@@ -22786,6 +22794,8 @@ Files of mitto:
   native/fonts/simple_font_data.h
   native/http_header_map.cc
   native/http_header_map.h
+  native/layout/inline/fragment_item.cc
+  native/layout/inline/fragment_item.h
   native/layout/layout_block.cc
   native/layout/layout_block.h
   native/layout/layout_box.cc
