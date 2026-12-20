@@ -150,6 +150,19 @@ class ComputedStyleBuilder final : public ComputedStyleBuilderBase {
   void SetTransformOriginZ(float z);
   void ResetTransformOriginZ() { SetTransformOriginZ(TransformOrigin().z); }
 
+  void SetAnimations(scoped_refptr<const StyleAnimationData> animations);
+  void SetTransitions(scoped_refptr<const StyleAnimationData> transitions);
+
+  // Each also raises MaybeHasGapDecorations().
+  void SetColumnRuleColor(GapDataList<StyleColor> colors);
+  void SetColumnRuleStyle(GapDataList<EBorderStyle> styles);
+  void SetColumnRuleWidth(GapDataList<int> widths);
+  void SetRowRuleColor(GapDataList<StyleColor> colors);
+  void SetRowRuleStyle(GapDataList<EBorderStyle> styles);
+  void SetRowRuleWidth(GapDataList<int> widths);
+  // The width of a rule that nothing sets.
+  void SetInitialGapRuleWidth(int width);
+
   void SetOpacity(float opacity);
   void SetShapeImageThreshold(float threshold);
   void SetOrphans(int16_t orphans);

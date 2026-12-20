@@ -57,8 +57,8 @@ struct StyleParents {
   const ComputedStyle* originating = nullptr;
 };
 
-// StyleResolver::SetZoomedInitialLineWidths(): the initial widths of borders
-// and outlines where lengths have that zoom.
+// StyleResolver::SetZoomedInitialLineWidths(): the initial widths of borders,
+// outlines and gap rules where lengths have that zoom.
 void SetZoomedInitialLineWidths(float zoom, ComputedStyleBuilder& builder);
 
 // StyleResolver::ResolveStyle(). `part` says what `element` stands for, and is

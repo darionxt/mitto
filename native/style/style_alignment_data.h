@@ -1,11 +1,14 @@
 // Copyright 2015 The Chromium Authors
+// Copyright 2025 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
 // The values of the alignment properties: align-content and justify-content,
-// and align-items, align-self, justify-items and justify-self.
+// and align-items, align-self, justify-items and justify-self; and of
+// flex-wrap.
 //
 // Upstream: third_party/blink/renderer/core/style/style_content_alignment_data.h
+// Upstream: third_party/blink/renderer/core/style/style_flex_wrap_data.h
 // Upstream: third_party/blink/renderer/core/style/style_self_alignment_data.h
 
 #ifndef MITTO_STYLE_STYLE_ALIGNMENT_DATA_H_
@@ -87,6 +90,24 @@ class StyleSelfAlignmentData {
   ItemPosition position_;
   ItemPositionType position_type_;
   OverflowAlignment overflow_;
+};
+
+// flex-wrap.
+class StyleFlexWrapData {
+ public:
+  // `is_balanced` goes with a mode that wraps.
+  explicit constexpr StyleFlexWrapData(FlexWrapMode wrap_mode,
+                                       bool is_balanced = false)
+      : wrap_mode_(wrap_mode), is_balanced_(is_balanced) {}
+
+  constexpr bool operator==(const StyleFlexWrapData&) const = default;
+
+  FlexWrapMode GetWrapMode() const { return wrap_mode_; }
+  bool IsBalanced() const { return is_balanced_; }
+
+ private:
+  FlexWrapMode wrap_mode_;
+  bool is_balanced_;
 };
 
 }  // namespace mitto

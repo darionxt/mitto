@@ -21,7 +21,7 @@
     root.replaceChildren();
   };
   const colors =
-    "color background-color border-top-color border-left-color outline-color caret-color " +
+    "color background-color border-top-color border-left-color outline-color caret-color column-rule-color " +
     "text-decoration-color text-emphasis-color -webkit-text-fill-color -webkit-text-stroke-color";
 
   run("system colors", () => {

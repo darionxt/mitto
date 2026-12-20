@@ -8,7 +8,6 @@ import pytest
 from style_generator import style_builder_writer
 from style_generator.errors import UnhandledError
 from style_generator.model import StyleModel
-from style_generator.style_builder_writer import NOT_APPLIED
 
 
 def _property(name: str, **changes: Any) -> SimpleNamespace:
@@ -36,9 +35,7 @@ def _property(name: str, **changes: Any) -> SimpleNamespace:
 
 def _write(*properties: SimpleNamespace, unparsed: Sequence[str] = ()) -> tuple[str, dict[str, str]]:
     """The functions that are declared, and the switches by name, with their white space made one space."""
-    # The generator refuses the name of a property that Blink dropped.
-    everything = [*properties, *(_property(name) for name in sorted(NOT_APPLIED))]
-    model = SimpleNamespace(properties=SimpleNamespace(longhands=everything), unparsed_properties=tuple(unparsed))
+    model = SimpleNamespace(properties=SimpleNamespace(longhands=properties), unparsed_properties=tuple(unparsed))
     files = style_builder_writer.write(cast(StyleModel, model))
     header, source = (" ".join(files[name].split()) for name in style_builder_writer.OUTPUTS)
     _, initial, inherit, value = source.split("void Apply")
@@ -151,6 +148,21 @@ def test_a_property_of_a_part_sets_that_part(template: str, argument: str, gette
     assert f"whole.SetValue({part}, state, value);" in switches["value"]
 
 
+def test_a_property_of_animations_sets_its_part_of_their_data() -> None:
+    changes = {"style_builder_template": "animation", "style_builder_template_args": {"attribute": "Duration"}}
+    _, switches = _write(_property("animation-duration", **changes))
+
+    part = "StyleAnimationData::Part::kDuration"
+    for kind, value in (
+        ("initial", "nullptr"),
+        ("value", f"style_builder_converter::ConvertAnimationPart(state, {part}, value)"),
+    ):
+        change = f"StyleAnimationData::With(builder.Animations(), {part}, {value})"
+        assert f"builder.SetAnimations({change});" in switches[kind]
+    inherited = f"InheritedAnimationData(state, builder.Animations(), {part}, parent.Animations())"
+    assert f"builder.SetAnimations(style_builder_converter::{inherited});" in switches["inherit"]
+
+
 def test_a_property_of_counters_sets_their_list() -> None:
     changes = {"style_builder_template": "counter", "style_builder_template_args": {"action": "Reset"}}
     _, switches = _write(_property("counter-reset", **changes))
@@ -192,12 +204,3 @@ def test_a_property_that_the_runtime_does_not_parse_has_no_case() -> None:
 def test_what_the_generator_cannot_write_is_refused(property_: SimpleNamespace, message: str) -> None:
     with pytest.raises(UnhandledError, match=message):
         _write(property_)
-
-
-def test_a_property_to_leave_out_must_be_one_that_is_parsed() -> None:
-    with pytest.raises(UnhandledError, match="NOT_APPLIED names column-gap, whose values the Runtime does not"):
-        _write(unparsed=["column-gap"])
-
-    model = SimpleNamespace(properties=SimpleNamespace(longhands=[]), unparsed_properties=())
-    with pytest.raises(UnhandledError, match="which Blink has no style builder for"):
-        style_builder_writer.write(cast(StyleModel, model))
