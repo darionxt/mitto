@@ -6,11 +6,14 @@
 
 #include <stddef.h>
 
+#include <ranges>
+
 #include "base/check.h"
 #include "base/compiler_specific.h"
 #include "base/containers/span.h"
 #include "base/no_destructor.h"
 #include "base/strings/strcat.h"
+#include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/runtime_feature_set.h"
 #include "mitto/css/css_parser_mode.h"
@@ -19,6 +22,9 @@
 #include "mitto/css/css_random_key.h"
 #include "mitto/css/css_value.h"
 #include "mitto/css/css_variable_data.h"
+#include "mitto/css/media_query_evaluator.h"
+#include "mitto/css/media_values.h"
+#include "mitto/css/style_sheet_rules.h"
 #include "mitto/fonts/font_table.h"
 #include "mitto/style/font_builder.h"
 #include "mitto/style/style_cascade.h"
@@ -32,22 +38,7 @@ extern const uint64_t mitto_fonts_sample_size;
 
 namespace mitto {
 
-namespace {
-
-class TestElement final : public StyleResolverState::ElementContext {
- public:
-  std::optional<double> ContainerWidth() const override { return 300; }
-  std::optional<double> ContainerHeight() const override { return 200; }
-  double SiblingIndex() const override { return 2; }
-  double SiblingCount() const override { return 5; }
-  double RandomBaseValue(const CssRandomKey& key) const override { return 0.5; }
-  bool SupportsBaseAppearance(AppearanceValue appearance) const override {
-    return false;
-  }
-  bool IsFileSelectorButton() const override { return false; }
-};
-
-}  // namespace
+namespace {}  // namespace
 
 fonts::FontCache& TestFontCache() {
   static const base::NoDestructor<fonts::FontTable> table(
@@ -86,15 +77,92 @@ std::string ComputedValueText(std::string_view property,
   return value ? base::UTF16ToUTF8(value->CssText()) : std::string();
 }
 
+TestElement::TestElement(const CascadeOptions& options)
+    : functions_(ParseStyleSheet(base::UTF8ToUTF16(options.functions),
+                                 MakeTestParserContext())
+                     ->child_rules) {
+  for (const auto& [name, value] : options.attributes) {
+    attributes_.emplace(base::UTF8ToUTF16(name), base::UTF8ToUTF16(value));
+  }
+}
+
+TestElement::~TestElement() = default;
+
+std::optional<double> TestElement::ContainerWidth() const {
+  return 300;
+}
+
+std::optional<double> TestElement::ContainerHeight() const {
+  return 200;
+}
+
+double TestElement::SiblingIndex() const {
+  return 2;
+}
+
+double TestElement::SiblingCount() const {
+  return 5;
+}
+
+double TestElement::RandomBaseValue(const CssRandomKey& key) const {
+  random_keys_.push_back(base::UTF16ToUTF8(key.ua_ident()));
+  return 0.5;
+}
+
+bool TestElement::SupportsBaseAppearance(AppearanceValue appearance) const {
+  return false;
+}
+
+bool TestElement::IsFileSelectorButton() const {
+  return false;
+}
+
+const Node* TestElement::Document() const {
+  return nullptr;
+}
+
+const std::u16string* TestElement::FindAttribute(
+    std::u16string_view name) const {
+  // As an HTML element in an HTML document does.
+  const auto found = attributes_.find(base::ToLowerASCII(name));
+  return found == attributes_.end() ? nullptr : &found->second;
+}
+
+TestElement::FunctionMatch TestElement::FindFunction(std::u16string_view name,
+                                                     const Node* tree) const {
+  // The last of two with the same name counts.
+  for (const scoped_refptr<const StyleRuleBase>& rule :
+       std::views::reverse(functions_)) {
+    const auto* const function = DynamicTo<StyleRuleFunction>(rule.get());
+    if (function && function->Name() == name) {
+      return {.function = function};
+    }
+  }
+  return {};
+}
+
+bool TestElement::MatchesMediaQueries(const MediaQuerySet& queries) const {
+  MediaValues values;
+  values.viewport_width = 800;
+  values.viewport_height = 600;
+  return MediaQueryEvaluator(values).Eval(queries);
+}
+
+bool TestElement::MatchesContainerQueries(
+    const ContainerQuerySet& queries) const {
+  return false;
+}
+
 TestCascade::TestCascade(const CascadeOptions& options)
-    : parent_style_(options.parent_style), root_style_(options.root_style) {
-  static constexpr TestElement kElement;
+    : parent_style_(options.parent_style),
+      root_style_(options.root_style),
+      element_(options) {
   const ComputedStyle& parent_style =
       parent_style_ ? *parent_style_ : TestInitialStyle();
   state_.emplace(StyleResolverState::Options{
       .features = features_,
       .font_cache = TestFontCache(),
-      .element = kElement,
+      .element = element_,
       .initial_style = TestInitialStyle(),
       .parent_style = parent_style,
       .layout_parent_style = parent_style,

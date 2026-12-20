@@ -20,6 +20,10 @@
 
 namespace mitto {
 
+namespace fonts {
+class Font;
+}  // namespace fonts
+
 class BreakToken;
 class ConstraintSpace;
 class InlineChildLayoutContext;
@@ -72,6 +76,15 @@ class InlineNode : public LayoutInputNode {
   // Whether there is nothing in it but floats, positioned boxes and spaces that
   // collapse, so that its children are laid out as the block's own.
   bool IsBlockLevel() const;
+
+  // Whether the lines are laid out otherwise than Chrome's are, as the Runtime
+  // has not got all of it yet: vertical text, ruby, ::first-line and
+  // ::first-letter, text-box-trim, text-wrap: balance and pretty, text emphasis
+  // marks, text-align: justify and hyphens: auto. Then the sizes of the lines,
+  // and of the boxes around them, may not be Chrome's.
+  bool HasStandInLayout() const;
+
+  const fonts::Font& FontForTab() const;
 
   // The text and the items of the block, whose glyphs are in them. They are
   // made from the box tree where they are out of date.

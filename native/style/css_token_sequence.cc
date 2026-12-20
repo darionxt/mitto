@@ -46,8 +46,7 @@ void CssTokenSequence::Append(const CssToken& token,
   AppendText(text, is_attr_tainted);
 }
 
-bool CssTokenSequence::Append(const CssVariableData& data) {
-  const std::u16string_view text = data.OriginalText();
+bool CssTokenSequence::Append(std::u16string_view text, bool is_attr_tainted) {
   if (!HasRoomFor(text)) {
     return false;
   }
@@ -71,12 +70,30 @@ bool CssTokenSequence::Append(const CssVariableData& data) {
     // A comment follows the last token.
     last_token_ = CssToken();
   }
-  AppendText(text, data.IsAttrTainted());
+  AppendText(text, is_attr_tainted);
+  return true;
+}
+
+bool CssTokenSequence::Append(const CssVariableData& data) {
+  if (!Append(data.OriginalText(), data.IsAttrTainted())) {
+    return false;
+  }
   is_animation_tainted_ |= data.IsAnimationTainted();
   return true;
 }
 
-bool CssTokenSequence::AppendFallback(const CssTokenSequence& fallback) {
+bool CssTokenSequence::Append(const CssTokenSequence& sequence,
+                              bool is_attr_tainted) {
+  if (!Append(sequence.text_,
+              is_attr_tainted || !sequence.attr_taint_ranges_.empty())) {
+    return false;
+  }
+  is_animation_tainted_ |= sequence.is_animation_tainted_;
+  return true;
+}
+
+bool CssTokenSequence::AppendFallback(const CssTokenSequence& fallback,
+                                      bool is_attr_tainted) {
   if (!HasRoomFor(fallback.text_)) {
     return false;
   }
@@ -93,7 +110,7 @@ bool CssTokenSequence::AppendFallback(const CssTokenSequence& fallback) {
   last_non_whitespace_token_ = fallback.last_non_whitespace_token_;
   is_animation_tainted_ |= fallback.is_animation_tainted_;
   features_.PutAll(fallback.features_);
-  AppendText(text, !fallback.attr_taint_ranges_.empty());
+  AppendText(text, is_attr_tainted);
   return true;
 }
 
