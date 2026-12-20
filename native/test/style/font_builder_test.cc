@@ -14,10 +14,13 @@
 
 #include "base/memory/scoped_refptr.h"
 #include "mitto/fonts/font.h"
+#include "mitto/fonts/font_cache.h"
 #include "mitto/fonts/font_description.h"
 #include "mitto/fonts/font_orientation.h"
+#include "mitto/fonts/font_table.h"
 #include "mitto/fonts/simple_font_data.h"
 #include "mitto/style/computed_style.h"
+#include "mitto/style/font_size_functions.h"
 #include "mitto/style/length.h"
 #include "mitto/style/style_font.h"
 #include "mitto/test/style/test_cascade.h"
@@ -256,6 +259,40 @@ TEST(FontBuilderTest, AdjustedSizes) {
   EXPECT_EQ(adjusted("font-size-adjust:1"), 40);
   EXPECT_EQ(adjusted("font-size-adjust:from-font"), 20);
   EXPECT_EQ(adjusted("font-size-adjust:cap-height 0.35"), 10);
+  // Without a "0", ch-width is 0.5, and without a CJK character, ic-height
+  // is 1.
+  EXPECT_EQ(adjusted("font-size-adjust:ch-width 0.25"), 10);
+  EXPECT_EQ(adjusted("font-size-adjust:ic-height 0.5"), 10);
+}
+
+// Not one of Blink's tests: the aspects of ch and ic. In Malgun Gothic of
+// Windows 11, of 2048 units to the em, "0" is 1128 wide and 1601 high, and
+// U+6C34 is 2048 wide and 2176 high. At 32px no width is rounded.
+TEST(FontBuilderTest, AspectValues) {
+  using Metric = Description::SizeAdjust::Metric;
+  using fonts::FontOrientation;
+  fonts::FontCache cache(fonts::FontTable::Of(fonts::WindowsVersion::k11),
+                         /*accept_languages=*/{});
+  const auto aspect = [&](Metric metric, FontOrientation orientation) {
+    Description description;
+    description.families = {fonts::FontFamily{u"Malgun Gothic"}};
+    description.specified_size = 32;
+    description.computed_size = 32;
+    description.orientation = orientation;
+    const fonts::Font font(cache, description.ToFontDescription());
+    return FontAspectValue(font.PrimaryFont(), metric);
+  };
+  EXPECT_EQ(aspect(Metric::kChWidth, FontOrientation::kHorizontal),
+            1128.0f / 2048);
+  EXPECT_EQ(aspect(Metric::kChWidth, FontOrientation::kVerticalMixed),
+            1128.0f / 2048);
+  EXPECT_EQ(aspect(Metric::kChWidth, FontOrientation::kVerticalUpright),
+            1601.0f / 2048);
+  for (const FontOrientation orientation :
+       {FontOrientation::kHorizontal, FontOrientation::kVerticalUpright}) {
+    EXPECT_EQ(aspect(Metric::kIcWidth, orientation), 1);
+    EXPECT_EQ(aspect(Metric::kIcHeight, orientation), 2176.0f / 2048);
+  }
 }
 
 // Not one of Blink's tests: the font takes the orientation that the writing
