@@ -25,6 +25,7 @@
 #include "base/check.h"
 #include "base/check_op.h"
 #include "mitto/bindings/script_wrappable.h"
+#include "mitto/layout/inline/inline_cursor.h"
 #include "mitto/layout/layout_block_flow.h"
 
 namespace mitto {
@@ -206,6 +207,22 @@ void LayoutInline::SetFirstInlineFragmentItemIndex(uint32_t index) {
   CHECK(IsInInlineFormattingContext());
   DCHECK_NE(index, 0u);
   first_fragment_item_index_ = index;
+}
+
+PhysicalRect LayoutInline::PhysicalLinesBoundingBox() const {
+  if (IsInInlineFormattingContext()) {
+    InlineCursor cursor;
+    cursor.MoveToIncludingCulledInline(*this);
+    PhysicalRect bounding_box;
+    // TODO(layout-dev): Current().RectInContainerFragment() is unsuitable when
+    // there are multiple container fragments (block fragmentation). Use
+    // CurrentRectInFirstContainerFragment() instead.
+    for (; cursor; cursor.MoveToNextForSameLayoutObject()) {
+      bounding_box.UniteIfNonZero(cursor.Current().RectInContainerFragment());
+    }
+    return bounding_box;
+  }
+  return PhysicalRect();
 }
 
 }  // namespace mitto

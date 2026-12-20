@@ -157,6 +157,7 @@ class Location;
 class NodeIterator;
 class PermissionsPolicy;
 class ProcessingInstruction;
+class PropertyRegistry;
 class Range;
 class RenderBlockingResourceManager;
 class SVGSVGElement;
@@ -870,6 +871,12 @@ class Document : public Node {
   // What an element's inline style parses in, but for its mode, as Blink's
   // Document::ElementSheet() gives it.
   scoped_refptr<const CssParserContext> ElementSheetParserContext();
+  // The custom properties that the document has registered, or null for none
+  // ever. Its Version() tells what depends on them of a change.
+  const PropertyRegistry* GetPropertyRegistry() const {
+    return property_registry_.get();
+  }
+  PropertyRegistry& EnsurePropertyRegistry();
   const GURL& AboutBaseUrl() const { return about_base_url_; }
   // Blink's Document::CookieURL(): the URL whose cookies the document's
   // CookieStore reads and writes, the document's own unless it took another,
@@ -1592,6 +1599,7 @@ class Document : public Node {
   GURL base_url_ = GURL("about:blank");
   // Null until something asks for it, after each change of `base_url_` too.
   scoped_refptr<const CssParserContext> element_sheet_parser_context_;
+  std::unique_ptr<PropertyRegistry> property_registry_;
   GURL about_base_url_;
   GURL cookie_url_;
   cppgc::Member<DocumentScriptRunner> script_runner_;

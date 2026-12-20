@@ -12,6 +12,8 @@
 
 #include "base/check.h"
 #include "base/check_op.h"
+#include "mitto/layout/inline/inline_node.h"
+#include "mitto/layout/layout_block_flow.h"
 #include "mitto/layout/layout_object.h"
 
 namespace mitto {
@@ -116,6 +118,18 @@ OffsetMapping::OffsetMapping(HeapValueVector<OffsetMappingUnit> units)
 }
 
 OffsetMapping::~OffsetMapping() = default;
+
+// static
+const OffsetMapping* OffsetMapping::GetFor(const LayoutObject* layout_object) {
+  if (!layout_object) {
+    return nullptr;
+  }
+  LayoutBlockFlow* context = layout_object->FragmentItemsContainer();
+  if (!context) {
+    return nullptr;
+  }
+  return InlineNode::GetOffsetMapping(context);
+}
 
 void OffsetMapping::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(units_);

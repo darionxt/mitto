@@ -43,6 +43,10 @@ class FragmentItems final : public cppgc::GarbageCollected<FragmentItems> {
 
   using Span = base::span<const FragmentItem>;
   Span Items() const { return items_.AsSpan(); }
+  bool Equals(const Span& span) const {
+    return Items().data() == span.data() && Size() == span.size();
+  }
+  bool IsSubSpan(const Span& span) const;
 
   const FragmentItem& operator[](uint32_t index) const { return items_[index]; }
   const FragmentItem& front() const {

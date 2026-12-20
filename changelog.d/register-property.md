@@ -1,0 +1,1 @@
+- A Page, whose API stays private, has `CSS.registerProperty()` as Chrome 157 does, with its errors for a syntax or an initial value that Chrome refuses ([runtime.md](docs/runtime.md#the-cssom)).
