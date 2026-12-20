@@ -1482,6 +1482,44 @@ TEST(StyleCascadeTest,
   }
 }
 
+// The inherits that Blink writes by hand for the widths of gap rules and the
+// tracks of a grid apply the parent's value again at another zoom as the others
+// do, and only under the standardized zoom.
+TEST(StyleCascadeTest, HandWrittenInheritsApplyTheParentsValueAtTheZoom) {
+  static constexpr struct {
+    std::string_view enabled;
+    std::string_view disabled;
+    std::string_view length;
+  } kCases[] = {
+      {.length = "10px"},
+      {.disabled = "StandardizedBrowserZoom", .length = "5px"},
+      {.enabled = "StandardizedBrowserZoomOptOut", .length = "5px"},
+  };
+  static constexpr std::string_view kProperties[] = {
+      "column-rule-width", "row-rule-width", "grid-template-columns",
+      "grid-template-rows"};
+  for (const auto& test_case : kCases) {
+    SCOPED_TRACE(base::StrCat({test_case.enabled, " | ", test_case.disabled}));
+    TestCascade parent({.enabled_features = test_case.enabled,
+                        .disabled_features = test_case.disabled});
+    parent.Add(
+        "zoom:400%; column-rule-width:10px; row-rule-width:10px;"
+        "grid-template-columns:10px; grid-template-rows:10px");
+    parent.Apply();
+
+    TestCascade cascade({.parent_style = parent.Style().get(),
+                         .enabled_features = test_case.enabled,
+                         .disabled_features = test_case.disabled});
+    cascade.Add(
+        "zoom:200%; column-rule-width:inherit; row-rule-width:inherit;"
+        "grid-template-columns:inherit; grid-template-rows:inherit");
+    cascade.Apply();
+    for (std::string_view property : kProperties) {
+      EXPECT_EQ(cascade.ComputedValue(property), test_case.length) << property;
+    }
+  }
+}
+
 // A cascade parses its declarations with its own features.
 TEST(StyleCascadeTest, ParsesWithItsFeatures) {
   TestCascade cascade({.disabled_features = "CSSHexAlphaColor"});

@@ -25,13 +25,11 @@
 #include "mitto/css/style_builder_functions.h"
 #include "mitto/css/style_property_shorthand.h"
 #include "mitto/style/computed_style.h"
-#include "mitto/style/computed_value.h"
-#include "mitto/style/computed_value_table.h"
 #include "mitto/style/css_property_bitset.h"
 #include "mitto/style/gap_data_list.h"
 #include "mitto/style/style_anchor_types.h"
+#include "mitto/style/style_builder.h"
 #include "mitto/style/style_builder_layout_converter.h"
-#include "mitto/style/style_builder_table.h"
 #include "mitto/style/style_resolver_state.h"
 #include "mitto/style/style_will_change_data.h"
 
@@ -41,17 +39,6 @@ namespace {
 
 // Takes the parent's computed value as if it were written here, if the zoom of
 // the two differs. Says whether it did.
-bool ApplyParentValueIfZoomChanged(CssPropertyId id,
-                                   StyleResolverState& state) {
-  const ComputedStyle& parent = state.parent_style();
-  if (parent.EffectiveZoom() == state.builder().EffectiveZoom()) {
-    return false;
-  }
-  ApplyValue(id, state,
-             *LonghandValue(id, parent, CssValuePhase::kComputedValue));
-  return true;
-}
-
 // Not snapped to the pixels of the screen, unlike the width of a rule that
 // nothing sets.
 GapDataList<int> InitialGapRuleWidth(const StyleResolverState& state) {
