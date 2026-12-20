@@ -12,7 +12,6 @@
 group("libraries") {
   deps = [
     ":libraries_test",
-    "//mitto/skia:geometry_skia",
     "//mitto/skia:path",
     "//third_party/ots",
     "//third_party/woff2:woff2_dec",
