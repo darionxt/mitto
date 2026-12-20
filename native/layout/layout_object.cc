@@ -61,6 +61,7 @@
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/input_type.h"
 #include "mitto/dom/node.h"
+#include "mitto/layout/layout_block_flow.h"
 #include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_box_model_object.h"
 #include "mitto/layout/layout_object_child_list.h"
@@ -337,6 +338,17 @@ LayoutBox* LayoutObject::ContainingBlock() const {
   return container ? container->InclusiveContainingBlock() : nullptr;
 }
 
+LayoutBlockFlow* LayoutObject::FragmentItemsContainer() const {
+  DCHECK(!IsOutOfFlowPositioned());
+  return DynamicTo<LayoutBlockFlow>(ContainingBlock());
+}
+
+bool LayoutObject::IsFirstInlineFragmentSafe() const {
+  DCHECK(IsInline());
+  LayoutBlockFlow* block_flow = FragmentItemsContainer();
+  return block_flow && !block_flow->NeedsLayout();
+}
+
 LayoutBox* LayoutObject::ContainingBlockForAbsolutePosition() const {
   LayoutObject* const container = ContainerForAbsolutePosition();
   return container ? container->InclusiveContainingBlock() : nullptr;
@@ -350,6 +362,10 @@ LayoutBox* LayoutObject::ContainingBlockForFixedPosition() const {
 LayoutBox* LayoutObject::InclusiveContainingBlock() {
   LayoutBox* const box = DynamicTo<LayoutBox>(this);
   return box ? box : ContainingBlock();
+}
+
+bool LayoutObject::IsStyleGenerated() const {
+  return !GetNode();
 }
 
 LayoutBox* LayoutObject::EnclosingBox() const {

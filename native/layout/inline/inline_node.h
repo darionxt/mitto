@@ -28,6 +28,7 @@ class BreakToken;
 class ConstraintSpace;
 class InlineChildLayoutContext;
 class LayoutResult;
+class OffsetMapping;
 struct InlineItemsData;
 struct InlineNodeData;
 
@@ -108,6 +109,12 @@ class InlineNode : public LayoutInputNode {
   // Prepares the text and the items for layout. Layout(), and what asks for
   // the text's positions, must have called it before.
   void PrepareLayoutIfNeeded() const;
+
+  // The offset mapping of a block that is laid out, or null if it needs
+  // layout or its children are not inline. A block of floats has one, as
+  // Blink's has.
+  static const OffsetMapping* GetOffsetMapping(
+      LayoutBlockFlow* layout_block_flow);
 
  private:
   // Scans the children, and gives their text in `data` as one, as the

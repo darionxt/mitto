@@ -33,6 +33,8 @@
 #include <memory>
 #include <string>
 
+#include "mitto/geometry/physical_offset.h"
+#include "mitto/layout/geometry/physical_rect.h"
 #include "mitto/layout/layout_object.h"
 #include "mitto/text/text_offset_map.h"
 #include "third_party/icu/source/common/unicode/umachine.h"
@@ -76,6 +78,13 @@ class LayoutText : public LayoutObject {
   void ClearFirstInlineFragmentItemIndex() final;
   void SetFirstInlineFragmentItemIndex(uint32_t) final;
 
+  // The union of the rects of its fragment items, in the fragment of the block
+  // that holds its lines.
+  PhysicalRect PhysicalLinesBoundingBox() const;
+  PhysicalOffset FirstLineBoxTopLeft() const;
+
+  enum ClippingOption { kNoClipping, kClipToEllipsis };
+
  protected:
   void StyleDidChange(const ComputedStyle* old_style,
                       const ComputedStyle& new_style) override;
@@ -93,6 +102,12 @@ class LayoutText : public LayoutObject {
 
   void UpdateTransformedText();
   void TextDidChange();
+
+  // PhysicalRectCollector should be like a function:
+  // void (const PhysicalRect&).
+  template <typename PhysicalRectCollector>
+  void CollectLineBoxRects(const PhysicalRectCollector&,
+                           ClippingOption option = kNoClipping) const;
 
   std::u16string original_text_;
   // Null if it is the original one.

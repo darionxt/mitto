@@ -17,11 +17,14 @@
 
 #include <stdint.h>
 
+#include <ostream>
 #include <string>
 #include <string_view>
+#include <utility>
 
 #include "base/check_op.h"
 #include "mitto/fonts/shape_result.h"
+#include "mitto/geometry/layout_unit.h"
 #include "mitto/geometry/physical_offset.h"
 #include "mitto/geometry/physical_size.h"
 #include "mitto/layout/geometry/physical_rect.h"
@@ -85,6 +88,15 @@ class FragmentItem final {
   bool IsFloating() const;
   bool IsEmptyLineBox() const;
   bool IsHiddenDueToLayout() const { return is_hidden_due_to_layout_; }
+
+  // True if this is an outside list marker. The Runtime has no list markers
+  // yet, so none is.
+  bool IsListMarker() const;
+  // True if this is the ellipsis of a line that overflows.
+  bool IsEllipsis() const { return mitto::IsEllipsis(GetStyleVariant()); }
+
+  // The block of a block-in-inline.
+  LayoutObject& BlockInInline() const;
 
   // A sequence number of fragments generated from a |LayoutObject|.
   // For line boxes, please see |kInitialLineFragmentId|.
@@ -203,6 +215,16 @@ class FragmentItem final {
   // A text that layout makes, which is in no text node.
   bool IsLayoutGeneratedText() const { return Type() == kGeneratedText; }
 
+  // Returns true if the text is generated (from, e.g., list marker,
+  // pseudo-element, ...) instead of from a DOM text node.
+  //  * CSS content         kText
+  //  * ellipsis            kGeneratedText
+  //  * first-letter-part   kText
+  //  * list marker         kGeneratedText
+  //  * soft hyphen         kGeneratedText
+  bool IsStyleGeneratedText() const;
+  bool IsGeneratedText() const;
+
   // True if this item is a formatting context root, such as an inline-block.
   bool IsFormattingContextRoot() const;
 
@@ -219,6 +241,24 @@ class FragmentItem final {
     DCHECK_EQ(Type(), kGeneratedText);
     return generated_text_;
   }
+
+  // Compute the inline position from text offset, in logical coordinate
+  // relative to this fragment.
+  LayoutUnit CaretInlinePositionForOffset(std::u16string_view text,
+                                          unsigned offset) const;
+  // Compute line-relative coordinates for given offsets, this is not
+  // flow-relative:
+  // https://drafts.csswg.org/css-writing-modes-3/#line-directions
+  std::pair<LayoutUnit, LayoutUnit> LineLeftAndRightForOffsets(
+      std::u16string_view text,
+      unsigned start_offset,
+      unsigned end_offset) const;
+
+  // The layout box of text in (start, end) range in local coordinate.
+  // Start and end offsets must be between StartOffset() and EndOffset().
+  PhysicalRect LocalRect(std::u16string_view text,
+                         unsigned start_offset,
+                         unsigned end_offset) const;
 
   // The base direction of line. Also known as the paragraph direction. This
   // may be different from the direction of the container box when first-line
@@ -282,6 +322,9 @@ class FragmentItem final {
   mutable unsigned is_dirty_ : 1 = 0;
   mutable unsigned is_last_for_node_ : 1 = 1;
 };
+
+std::ostream& operator<<(std::ostream&, const FragmentItem&);
+std::ostream& operator<<(std::ostream&, const FragmentItem*);
 
 }  // namespace mitto
 

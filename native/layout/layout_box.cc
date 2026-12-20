@@ -422,10 +422,14 @@ void LayoutBox::SetLayoutResult(const LayoutResult* result, size_t index) {
   }
 }
 
-bool LayoutBox::HasFragmentItems() const {
+bool LayoutBox::MayHaveFragmentItems() const {
   // When the tree is not clean, `ChildrenInline()` is not reliable.
-  if ((!ChildrenInline() && !NeedsLayout()) || layout_results_.empty() ||
-      !GetPhysicalFragment(0)->IsInlineFormattingContext()) {
+  return (ChildrenInline() || NeedsLayout()) && !layout_results_.empty() &&
+         GetPhysicalFragment(0)->IsInlineFormattingContext();
+}
+
+bool LayoutBox::HasFragmentItems() const {
+  if (!MayHaveFragmentItems()) {
     return false;
   }
   for (size_t index = 0; index < layout_results_.size(); ++index) {
