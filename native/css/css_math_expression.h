@@ -170,6 +170,11 @@ std::shared_ptr<CssMathNode> CreateMathKeyword(
 std::shared_ptr<CssMathNode> CreateMathOperation(
     CssMathOperator op,
     std::vector<std::shared_ptr<CssMathNode>> operands);
+// The same for an arithmetic operator, worked out as far as the units allow.
+std::shared_ptr<CssMathNode> CreateSimplifiedMathOperation(
+    CssMathOperator op,
+    const std::shared_ptr<CssMathNode>& left,
+    const std::shared_ptr<CssMathNode>& right);
 // random(fixed `base_value`, ...).
 std::shared_ptr<CssMathNode> CreateMathRandom(
     double base_value,
@@ -223,6 +228,10 @@ struct CssMathOptions {
   const CssColorChannelMap* color_channels = nullptr;
 };
 
+// The unit that a node's value has without anything else to resolve it
+// against, or kUnknown.
+CssUnit ResolvedMathUnit(const CssMathNode& node);
+
 // A math function's value, as Blink's CSSMathFunctionValue holds one.
 class CssMathFunction {
  public:
@@ -237,6 +246,14 @@ class CssMathFunction {
   // The same outside a style sheet, as for an attribute, with no percentages.
   static std::optional<CssMathFunction> Consume(CssTokenStream& stream,
                                                 CssValueRange range);
+  // Parses the calculation that a calc() could hold up to the end of the
+  // stream, of any type, or returns nullopt and leaves the stream anywhere.
+  static std::optional<CssMathFunction> ConsumeCalculation(
+      CssTokenStream& stream,
+      const CssParserContext& context,
+      CssParserLocalContext& local_context,
+      CssValueRange range,
+      const CssMathOptions& options = {});
 
   CssMathFunction(std::shared_ptr<const CssMathNode> root, CssValueRange range);
   CssMathFunction(const CssMathFunction&);
