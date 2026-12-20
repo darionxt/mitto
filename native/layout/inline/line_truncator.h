@@ -85,12 +85,12 @@ class LineTruncator final {
   LogicalLineItem TruncateText(const LogicalLineItem& item,
                                const fonts::ShapeResult& shape_result,
                                uint32_t offset_to_fit,
-                               TextDirection direction);
+                               text::TextDirection direction);
   void HideChild(LogicalLineItem* child);
 
   raw_ptr<const ComputedStyle> line_style_;
   LayoutUnit available_width_;
-  TextDirection line_direction_;
+  text::TextDirection line_direction_;
 
   // The following 2 data members are available after SetupEllipsis().
   raw_ptr<const fonts::SimpleFontData> ellipsis_font_data_ = nullptr;

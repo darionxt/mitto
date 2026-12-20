@@ -63,7 +63,7 @@ TEST(JustificationUtilsTest, JustifiesAllButTheLastLine) {
       base::StrCat({u"<div style='text-align: justify'>", kWords, u"</div>"}));
   LayOut(&tree.Block(), 150);
   const std::vector<Line> lines = LinesOf(tree.Block());
-  ASSERT_GE(lines.size(), 3u);
+  ASSERT_TRUE(lines.size() >= 3u);
   for (size_t i = 0; i + 1 < lines.size(); ++i) {
     SCOPED_TRACE(base::NumberToString(i));
     EXPECT_EQ(lines[i].left, LayoutUnit());

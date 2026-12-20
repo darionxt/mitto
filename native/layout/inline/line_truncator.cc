@@ -146,13 +146,13 @@ void LineTruncator::SetupEllipsis() {
   ellipsis_font_data_ = &font.PrimaryFont();
   DCHECK(ellipsis_font_data_);
   const std::u16string ellipsis_text = ComputeEllipsisText();
-  std::optional<BidiParagraph> bidi;
+  std::optional<text::BidiParagraph> bidi;
   if (!ellipsis_text.empty() &&
       std::ranges::any_of(ellipsis_text, MaybeBidiRtl)) {
     bidi.emplace(ellipsis_text, line_direction_);
   }
   if (bidi && (!bidi->IsUnidirectional() || IsRtl(bidi->BaseDirection()))) {
-    for (const BidiParagraph::Run& bidi_run : bidi->GetVisualRuns()) {
+    for (const text::BidiParagraph::Run& bidi_run : bidi->GetVisualRuns()) {
       std::u16string run_text =
           ellipsis_text.substr(bidi_run.start, bidi_run.Length());
       const fonts::HarfBuzzShaper shaper(font.cache(), run_text);
