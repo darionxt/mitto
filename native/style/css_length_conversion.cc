@@ -413,9 +413,9 @@ float ClampLength(float value) {
 }
 
 scoped_refptr<const CalculationValue> ToCalculationValue(
-    const CssMathFunction& function,
-    const CssLengthResolver& resolver,
-    PercentageBase percentage_base) {
+    const CssMathFunctionValue& value,
+    const CssLengthResolver& resolver) {
+  const CssMathFunction& function = value.function();
   DCHECK(function.range() == CssValueRange::kAll ||
          function.range() == CssValueRange::kNonNegative);
   const Length::ValueRange range =
@@ -432,7 +432,8 @@ scoped_refptr<const CalculationValue> ToCalculationValue(
   // Infinite pixels less an infinite percentage are no number, which counts as
   // 0, also where only a negative size makes the percentage negative.
   if (std::isnan(sum->pixels + sum->percent) ||
-      (percentage_base == PercentageBase::kAny && std::isinf(sum->percent))) {
+      (value.percentage_base() == CssMathFunctionValue::PercentageBase::kAny &&
+       std::isinf(sum->percent))) {
     sum = PixelsAndPercent{.has_explicit_pixels = true,
                            .has_explicit_percent = true};
   } else {
@@ -476,27 +477,25 @@ bool HasInvalidAnchorFunctions(const CssPrimitiveValue& value,
 }
 
 Length ConvertToLength(const CssPrimitiveValue& value,
-                       const CssLengthResolver& resolver,
-                       PercentageBase percentage_base) {
+                       const CssLengthResolver& resolver) {
   const auto* math = DynamicTo<CssMathFunctionValue>(&value);
   if (value.IsLength() && !(math && math->function().InvolvesLayout())) {
     return ComputeLength<Length>(value, resolver);
   }
   if (value.IsPercentage() &&
       !(math && (math->function().HasUnresolvablePercentages() ||
-                 percentage_base == PercentageBase::kAny))) {
+                 math->percentage_base() ==
+                     CssMathFunctionValue::PercentageBase::kAny))) {
     return Length::Percent(ComputePercentage(value, resolver));
   }
   CHECK(math);
-  return Length(
-      ToCalculationValue(math->function(), resolver, percentage_base));
+  return Length(ToCalculationValue(*math, resolver));
 }
 
 scoped_refptr<const CalculationValue> ConvertToCalculationValue(
     const CssMathFunctionValue& value,
     const CssLengthResolver& resolver) {
-  return ToCalculationValue(value.function(), resolver,
-                            PercentageBase::kNonNegative);
+  return ToCalculationValue(value, resolver);
 }
 
 template <typename T>

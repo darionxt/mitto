@@ -21,6 +21,7 @@
   "values: font-variant-emoji: emoji": ["none", "none", "light dark", "auto", "auto", "emoji", "auto"],
   "values: font-variant-emoji: unicode": ["none", "none", "light dark", "auto", "auto", "text", "auto"],
   "values: forced-color-adjust: none; text-shadow: 1px 1px crimson; color-scheme: dark; scrollbar-color: crimson blue; accent-color: crimson": ["rgb(220, 20, 60) 1px 1px 0px", "none", "dark", "rgb(220, 20, 60) rgb(0, 0, 255)", "rgb(220, 20, 60)", "text", "none"],
+  "background images": ["none, none", "0% 0%, 0% 0%", "linear-gradient(rgb(220, 20, 60), rgb(0, 0, 255)), linear-gradient(rgb(220, 20, 60), rgb(0, 255, 0)), url(\"https://a.test/a.png\")", "0% 0%, 0% 0%, 0% 0%"],
   "a child of": [["rgb(255, 255, 255)", "auto"], ["rgb(255, 255, 255)", "auto"], ["rgb(255, 255, 255)", "auto"], ["rgb(255, 255, 255)", "preserve-parent-color"], ["rgb(158, 158, 255)", "auto"], ["rgb(158, 158, 255)", "auto"], ["rgb(158, 158, 255)", "auto"], ["rgb(158, 158, 255)", "preserve-parent-color"], ["rgb(220, 20, 60)", "none"], ["rgb(220, 20, 60)", "none"], ["rgb(255, 255, 255)", "auto"], ["rgb(220, 20, 60)", "preserve-parent-color"], ["rgb(158, 158, 255)", "none"], ["rgb(158, 158, 255)", "none"], ["rgb(158, 158, 255)", "auto"], ["rgb(158, 158, 255)", "preserve-parent-color"]],
   "element: <a id=e href=x>a</a>": ["rgb(158, 158, 255)", "rgba(18, 18, 18, 0)", "rgb(158, 158, 255)", "rgb(158, 158, 255)", "auto"],
   "element: <a id=e>a</a>": ["rgb(255, 255, 255)", "rgba(18, 18, 18, 0)", "rgb(255, 255, 255)", "rgb(255, 255, 255)", "auto"],
@@ -51,7 +52,7 @@
   "element: <font id=e color=crimson>a</font>": ["rgb(255, 255, 255)", "rgba(18, 18, 18, 0)", "rgb(255, 255, 255)", "rgb(255, 255, 255)", "auto"],
   "element: <iframe id=e></iframe>": ["rgb(255, 255, 255)", "rgba(18, 18, 18, 0)", "rgb(255, 255, 255)", "rgb(255, 255, 255)", "auto"],
   "pseudo-elements": [["rgb(128, 128, 128)", "rgba(18, 18, 18, 0)"], ["rgb(255, 255, 255)", "rgb(107, 107, 107)", "rgb(255, 255, 255)"], ["rgb(255, 255, 255)"], ["rgb(255, 255, 255)", "rgba(18, 18, 18, 0)"]],
-  "SVG": [["rgb(255, 255, 255)", "rgba(0, 0, 0, 0)", "preserve-parent-color"], ["rgb(255, 255, 255)", "rgba(0, 0, 0, 0)", "preserve-parent-color"], ["rgb(255, 255, 255)", "rgba(18, 18, 18, 0)", "auto"], ["rgb(255, 255, 255)", "rgba(18, 18, 18, 0)", "auto"], ["rgb(0, 0, 255)", "rgba(0, 0, 0, 0)", "preserve-parent-color"], ["rgb(0, 0, 255)", "rgba(0, 0, 0, 0)", "preserve-parent-color"]],
+  "SVG": [["rgb(255, 255, 255)", "rgba(0, 0, 0, 0)", "rgb(0, 0, 0)", "none", "preserve-parent-color"], ["rgb(255, 255, 255)", "rgba(0, 0, 0, 0)", "rgb(0, 0, 0)", "none", "preserve-parent-color"], ["rgb(255, 255, 255)", "rgba(18, 18, 18, 0)", "rgb(0, 0, 0)", "none", "auto"], ["rgb(255, 255, 255)", "rgba(18, 18, 18, 0)", "rgb(0, 0, 0)", "none", "auto"], ["rgb(0, 0, 255)", "rgba(0, 0, 0, 0)", "rgb(0, 0, 0)", "none", "preserve-parent-color"], ["rgb(0, 0, 255)", "rgba(0, 0, 0, 0)", "rgb(220, 20, 60)", "rgb(0, 0, 255)", "preserve-parent-color"]],
   "MathML": ["rgb(255, 255, 255)", "rgba(18, 18, 18, 0)", "auto"]
  }
 }

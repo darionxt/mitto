@@ -154,6 +154,7 @@
 #include <stdint.h>
 
 #include "base/check.h"
+#include "mitto/css/wind_rule.h"
 #include "mitto/text/text_direction.h"
 #include "mitto/text/text_justify.h"
 
@@ -650,7 +651,6 @@ enum class BlendMode : uint8_t {
 
 enum LineCap : uint8_t { kButtCap, kRoundCap, kSquareCap };
 enum LineJoin : uint8_t { kMiterJoin, kRoundJoin, kBevelJoin };
-enum class WindRule : uint8_t { kNonZero, kEvenOdd };
 
 enum EPaintOrder : uint8_t {
   kPaintOrderNormal,

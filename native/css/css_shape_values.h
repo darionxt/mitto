@@ -53,11 +53,9 @@
 #include "mitto/css/css_value_id.h"
 #include "mitto/css/css_value_pair.h"
 #include "mitto/css/svg_path.h"
+#include "mitto/css/wind_rule.h"
 
 namespace mitto {
-
-// Which parts of a shape that crosses itself are inside it.
-enum class WindRule { kNonZero, kEvenOdd };
 
 // The center of a shape, or a point of it. Both are null where none is given.
 struct CssPosition {

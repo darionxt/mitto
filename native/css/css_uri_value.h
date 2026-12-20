@@ -32,6 +32,9 @@ class CssUriValue final : public CssValue {
       const GURL& base_url,
       std::string_view encoding) const;
 
+  // For ReResolveUrls(), below.
+  void ReResolveUrl(const GURL& base_url, std::string_view encoding) const;
+
   std::u16string CssText() const override;
 
  private:
@@ -39,8 +42,17 @@ class CssUriValue final : public CssValue {
 
   bool EqualsSameType(const CssValue& other) const override;
 
-  const CssUrlData url_data_;
+  // As in Blink, the one part of a value that changes: each declaration that
+  // shares the value then has the new URL.
+  mutable CssUrlData url_data_;
 };
+
+// CSSValue::ReResolveUrl(): resolves the url() that `value` is, or those that
+// are items of it if it is a list, against another base URL. As in Blink, the
+// images that other values hold, such as those of image-set(), keep their URLs.
+void ReResolveUrls(const CssValue& value,
+                   const GURL& base_url,
+                   std::string_view encoding);
 
 }  // namespace mitto
 
