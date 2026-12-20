@@ -47,10 +47,9 @@ struct LineLayoutOpportunity;
 // Uses LineBreaker to find InlineItems to form a line.
 //
 // Blink's algorithm also balances lines (`text-wrap: balance`), scores them
-// (`text-wrap: pretty`), fits text (`text-fit`), justifies them, truncates them
-// with an ellipsis, trims them (`text-box-trim`), places ruby annotations and
-// the initial letter, and breaks floats across fragmentainers; none of those
-// is laid out here yet.
+// (`text-wrap: pretty`), fits text (`text-fit`), places ruby annotations and
+// the initial letter, and breaks floats across fragmentainers; none of those is
+// laid out here yet.
 class InlineLayoutAlgorithm final
     : public LayoutAlgorithm<InlineNode,
                              LineBoxFragmentBuilder,
@@ -80,8 +79,6 @@ class InlineLayoutAlgorithm final
     kLineClampEllipsis,
     // The line overflows its block of `text-overflow: ellipsis`.
     kTextOverflowEllipsis,
-    // The line is past the clamp point.
-    kHide,
   };
   LineClampState GetLineClampState(const LineInfo*) const;
 
@@ -100,6 +97,8 @@ class InlineLayoutAlgorithm final
                             LineInfo*,
                             LogicalLineItems* line_box);
   LayoutUnit ApplyTextAlign(LineInfo*);
+  // Trims the over and the under sides of the line for `text-box-trim`.
+  void ApplyTextBoxTrim(const LineInfo&, bool is_truncated);
 
   void AddAnyClearanceAfterLine(const LineInfo&);
 

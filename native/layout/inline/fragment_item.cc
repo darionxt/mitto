@@ -16,6 +16,7 @@
 #include "mitto/layout/inline/inline_break_token.h"
 #include "mitto/layout/inline/logical_line_item.h"
 #include "mitto/layout/layout_block_flow.h"
+#include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/layout_result.h"
 #include "mitto/layout/physical_box_fragment.h"
@@ -95,6 +96,9 @@ FragmentItem::FragmentItem(const PhysicalBoxFragment& box,
       layout_object_(box.GetLayoutObject()),
       type_(kBox),
       style_variant_(static_cast<unsigned>(box.GetStyleVariant())),
+      // Blink's PhysicalFragment::IsHiddenDueToLayout() also tells whether
+      // `-webkit-line-clamp` hides the box, which its lines are not yet.
+      is_hidden_due_to_layout_(box.GetLayoutObject()->IsTruncated()),
       text_direction_(static_cast<unsigned>(resolved_direction)) {
   DCHECK_EQ(IsFormattingContextRoot(), box.IsFormattingContextRoot());
 }
@@ -202,7 +206,16 @@ bool FragmentItem::IsFormattingContextRoot() const {
   return box && box->IsFormattingContextRoot();
 }
 
+// Blink's LayoutObject::EffectiveStyle().
 const ComputedStyle& FragmentItem::Style() const {
+  // The ellipsis is styled according to the line style.
+  // https://www.w3.org/TR/css-overflow-3/#ellipsing-details
+  if (IsEllipsis()) [[unlikely]] {
+    DCHECK(layout_object_->IsInline());
+    if (const LayoutObject* block = layout_object_->ContainingBlock()) {
+      return block->Style(UsesFirstLineStyle());
+    }
+  }
   return layout_object_->Style(UsesFirstLineStyle());
 }
 

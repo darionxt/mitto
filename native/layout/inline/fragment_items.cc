@@ -106,7 +106,9 @@ void FragmentItems::FinalizeAfterLayout(const LayoutBox& container) {
       // last item except:
       // a. |IsLastForNode| is computed from break token. The last item already
       //    has the correct value.
-      if (!use_break_token) {
+      // b. Ellipses for atomic inlines. |IsLastForNode| of the last box item
+      //    should be set to ease handling of this edge case.
+      if (!use_break_token && !(layout_object->IsBox() && item.IsEllipsis())) {
         last_item->SetIsLastForNode(false);
       }
 

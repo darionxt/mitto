@@ -4,6 +4,7 @@
 
 #include "mitto/layout/inline/inline_layout_algorithm.h"
 
+#include <optional>
 #include <utility>
 
 #include "base/check_op.h"
@@ -20,12 +21,15 @@
 #include "mitto/layout/inline/inline_item.h"
 #include "mitto/layout/inline/inline_item_result.h"
 #include "mitto/layout/inline/inline_node_data.h"
+#include "mitto/layout/inline/justification_utils.h"
 #include "mitto/layout/inline/leading_floats.h"
 #include "mitto/layout/inline/line_breaker.h"
 #include "mitto/layout/inline/line_info.h"
+#include "mitto/layout/inline/line_truncator.h"
 #include "mitto/layout/inline/logical_line_builder.h"
 #include "mitto/layout/inline/logical_line_container.h"
 #include "mitto/layout/inline/logical_line_item.h"
+#include "mitto/layout/layout_block_flow.h"
 #include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/layout_result.h"
@@ -41,6 +45,35 @@
 namespace mitto {
 
 namespace {
+
+// text-overflow only applies to block containers.
+bool CanApplyTextOverflow(const LayoutObject& object) {
+  return object.IsLayoutBlockFlow() && object.Style().IsDisplayBlockContainer();
+}
+
+// Blink's LayoutBlockFlow::ShouldTruncateOverflowingText().
+//
+// Blink takes the box that scrolls the text from the inner editor of a text
+// control, and does not truncate the text that holds the selection's focus;
+// neither is here yet.
+bool ShouldTruncateOverflowingText(const LayoutBlockFlow& block) {
+  // The object owning the text-overflow style and the object that actually
+  // scrolls the text are usually the same, but not for a <textarea>.
+  const LayoutObject* style_object = &block;
+  if (block.IsAnonymousBlockFlow()) {
+    const LayoutObject* parent = block.Parent();
+    if (!parent || !CanApplyTextOverflow(*parent)) {
+      return false;
+    }
+    style_object = parent;
+  }
+  const LayoutObject* scroll_object = style_object;
+  if (!scroll_object->HasNonVisibleOverflow() ||
+      style_object->Style().TextOverflow().IsClip()) {
+    return false;
+  }
+  return true;
+}
 
 void PlaceRelativePositionedItems(const ConstraintSpace& constraint_space,
                                   LogicalLineItems* line_box) {
@@ -120,16 +153,19 @@ void InlineLayoutAlgorithm::PrepareBoxStates(
 
 InlineLayoutAlgorithm::LineClampState InlineLayoutAlgorithm::GetLineClampState(
     const LineInfo* line_info) const {
+  // Blink hides the lines past the clamp point only for `line-clamp`, whose
+  // feature 157 does not turn on, and shows those of `-webkit-line-clamp`.
   const std::optional<int> lines_until_clamp =
       GetConstraintSpace().LinesUntilClamp();
-  if (lines_until_clamp && *lines_until_clamp <= 0) {
-    return LineClampState::kHide;
-  }
 
   // Line clamp can't be enabled on a block-in-inline.
   if (!(line_info && line_info->IsBlockInInline()) && lines_until_clamp &&
       *lines_until_clamp == 1) {
     return LineClampState::kLineClampEllipsis;
+  }
+  if (line_info && !line_info->IsBlockInInline() && line_info->HasOverflow() &&
+      ShouldTruncateOverflowingText(*Node().GetLayoutBlockFlow())) {
+    return LineClampState::kTextOverflowEllipsis;
   }
 
   return LineClampState::kShow;
@@ -173,13 +209,22 @@ void InlineLayoutAlgorithm::CreateLine(const LineLayoutOpportunity& opportunity,
 
   const FontHeight& line_box_metrics = box_states_->LineBoxState().metrics;
 
-  // Blink truncates the last line `-webkit-line-clamp` shows, and a line of
-  // `text-overflow: ellipsis` that overflows, with an ellipsis.
+  // Truncate the line if:
+  //  - 'text-overflow: ellipsis' is set and we *aren't* a line-clamp context.
+  //  - If we've reached the line-clamp limit.
+  //
+  // Blink breaks the last line that `-webkit-line-clamp` shows with room for
+  // its ellipsis only with a feature that 157 does not turn on, so it
+  // truncates that line too.
   const LineClampState line_clamp_state = GetLineClampState(line_info);
-  if (line_clamp_state == LineClampState::kHide) [[unlikely]] {
-    for (LogicalLineItem& child : *line_box) {
-      child.is_hidden_due_to_layout = true;
-    }
+  if (line_clamp_state == LineClampState::kTextOverflowEllipsis ||
+      line_clamp_state == LineClampState::kLineClampEllipsis) [[unlikely]] {
+    DCHECK(!line_info->IsBlockInInline());
+    LineTruncator truncator(
+        *line_info,
+        /*is_ellipsis_caused_by_line_clamp=*/line_clamp_state ==
+            LineClampState::kLineClampEllipsis);
+    inline_size = truncator.TruncateLine(inline_size, line_box, box_states_);
   }
 
   // Negative margins can make the position negative, but the inline size is
@@ -257,7 +302,17 @@ void InlineLayoutAlgorithm::CreateLine(const LineLayoutOpportunity& opportunity,
     container_builder_.SetMetrics(line_box_metrics);
   }
 
-  // Blink trims the line box here for `text-box-trim`.
+  const ConstraintSpace& space = GetConstraintSpace();
+  if (space.ShouldTextBoxTrimNodeStart() || space.ShouldTextBoxTrimNodeEnd() ||
+      space.ShouldTextBoxTrimFragmentainerStart() ||
+      space.ShouldTextBoxTrimFragmentainerEnd() ||
+      space.ShouldTextBoxTrimInsideWhenLineClamp()) [[unlikely]] {
+    // Blink also counts a line that `line-clamp` cuts by height, whose feature
+    // 157 does not turn on.
+    const std::optional<int> lines_until_clamp = space.LinesUntilClamp();
+    const bool is_truncated = lines_until_clamp && *lines_until_clamp == 1;
+    ApplyTextBoxTrim(*line_info, is_truncated);
+  }
 
   // |container_builder_| is already set up by |PlaceBlockInInline|.
   if (line_info->IsBlockInInline()) {
@@ -273,6 +328,76 @@ void InlineLayoutAlgorithm::CreateLine(const LineLayoutOpportunity& opportunity,
   line_container->MoveInBlockDirection(line_box_metrics.ascent);
 
   container_builder_.SetInlineSize(inline_size);
+}
+
+// Blink scales the trimmed metrics of a line of `text-fit`, and cancels the
+// adjustments of the block start for ruby annotations and the initial letter,
+// which come with them.
+void InlineLayoutAlgorithm::ApplyTextBoxTrim(const LineInfo& line_info,
+                                             bool is_truncated) {
+  const ConstraintSpace& space = GetConstraintSpace();
+  if (line_info.BlockInInlineLayoutResult()) {
+    // If this is a wrapper line of a block-in-inline, any trimming takes place
+    // on a line box inside that block. Nothing to do here.
+    return;
+  }
+
+  const bool should_apply_start = (space.ShouldTextBoxTrimNodeStart() &&
+                                   line_info.IsFirstFormattedLine()) ||
+                                  space.ShouldTextBoxTrimFragmentainerStart();
+  const bool should_apply_end =
+      (space.ShouldTextBoxTrimNodeEnd() && !line_info.GetBreakToken()) ||
+      (space.ShouldTextBoxTrimInsideWhenLineClamp() && is_truncated) ||
+      space.ShouldForceTextBoxTrimEnd();
+  if (!should_apply_start && !should_apply_end) {
+    return;
+  }
+
+  const ComputedStyle& line_style = line_info.LineStyle();
+  const bool is_flipped_line = line_style.IsFlippedLinesWritingMode();
+  bool should_apply_over = should_apply_start;
+  bool should_apply_under = should_apply_end;
+  if (is_flipped_line) [[unlikely]] {
+    should_apply_over = should_apply_end;
+    should_apply_under = should_apply_start;
+  }
+
+  const FontHeight line_box_metrics = container_builder_.Metrics();
+  FontHeight intrinsic_metrics = line_box_metrics;
+  InlineBoxState::AdjustEdges(line_style, line_style.GetFont()->GetFont(),
+                              baseline_type_, should_apply_over,
+                              should_apply_under, intrinsic_metrics);
+
+  if (should_apply_start) {
+    // Apply `text-box-trim: start` if this is the first formatted line.
+    LayoutUnit offset_for_trimming_box;
+    if (is_flipped_line) [[unlikely]] {
+      offset_for_trimming_box =
+          intrinsic_metrics.descent - line_box_metrics.descent;
+    } else {
+      offset_for_trimming_box =
+          intrinsic_metrics.ascent - line_box_metrics.ascent;
+    }
+    container_builder_.SetLineBoxBfcBlockOffset(
+        container_builder_.LineBoxBfcBlockOffset()
+            ? offset_for_trimming_box +
+                  container_builder_.LineBoxBfcBlockOffset().value()
+            : offset_for_trimming_box);
+  }
+
+  if (should_apply_end) {
+    container_builder_.SetIsBlockEndTrimmableLine();
+    // Ask the block layout algorithm to trim the end of the line box.
+    LayoutUnit block_end_to_be_trimmed;
+    if (is_flipped_line) [[unlikely]] {
+      block_end_to_be_trimmed =
+          line_box_metrics.ascent - intrinsic_metrics.ascent;
+    } else {
+      block_end_to_be_trimmed =
+          line_box_metrics.descent - intrinsic_metrics.descent;
+    }
+    container_builder_.SetTrimBlockEndBy(block_end_to_be_trimmed);
+  }
 }
 
 void InlineLayoutAlgorithm::PlaceBlockInInline(const InlineItem& item,
@@ -476,14 +601,24 @@ void InlineLayoutAlgorithm::PlaceFloatingObjects(
 // Apply `text-align` property to the line.
 // Returns the aligned offset.
 //
-// Blink justifies the line of `text-align: justify`, which aligns to the start
-// here.
+// Blink justifies the bases and texts of ruby, and SVG text, in their own ways,
+// which come with them.
 LayoutUnit InlineLayoutAlgorithm::ApplyTextAlign(LineInfo* line_info) {
+  // LineInfo::WidthForAlignment may return a negative value, as text-indent
+  // can accept negative values. We need to use this un-clamped value for
+  // alignment, instead of just LineInfo::Width.
   const LayoutUnit space =
       line_info->AvailableWidth() - line_info->WidthForAlignment();
 
   ETextAlign text_align = line_info->TextAlign();
   if (text_align == ETextAlign::kJustify) {
+    const std::optional<LayoutUnit> offset =
+        ApplyJustification(space, JustificationTarget::kNormal, line_info);
+    if (offset) {
+      return *offset;
+    }
+
+    // If justification fails, fallback to 'text-align: start'.
     text_align = ETextAlign::kStart;
   }
 
