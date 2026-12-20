@@ -60,9 +60,12 @@ std::string TextOf(DefaultStyleSheet sheet,
       return features.IsEnabled(RuntimeFeature::kInputMultipleFieldsUI)
                  ? base::StrCat({kHtmlSheet, kInputMultipleFieldsSheet})
                  : kHtmlSheet;
+    case DefaultStyleSheet::kForcedColors:
+      return kForcedColorsSheet;
     case DefaultStyleSheet::kQuirks:
       return kQuirksSheet;
     case DefaultStyleSheet::kSvg:
+    case DefaultStyleSheet::kForcedColorsSvg:
       return kSvgSheet;
     case DefaultStyleSheet::kMathMl:
       return kMathmlSheet;
@@ -79,6 +82,15 @@ std::string TextOf(DefaultStyleSheet sheet,
     case DefaultStyleSheet::kViewTransition:
       return kTransitionSheet;
   }
+}
+
+// The type of the medium that the sheet's @media rules are for, as ScreenEval()
+// and ForcedColorsEval() have it. Nothing else of the medium counts.
+std::string_view MediaTypeOf(DefaultStyleSheet sheet) {
+  return sheet == DefaultStyleSheet::kForcedColors ||
+                 sheet == DefaultStyleSheet::kForcedColorsSvg
+             ? "ua-forced-colors"
+             : "screen";
 }
 
 }  // namespace
@@ -98,9 +110,8 @@ const scoped_refptr<const RuleSet>& DefaultStyleSheets::Rules(
     const std::unique_ptr<StyleSheetRules> parsed = ParseStyleSheet(
         base::ASCIIToUTF16(TextOf(sheet, features_)),
         base::MakeRefCounted<CssParserContext>(std::move(options)));
-    // ScreenEval(): nothing but the type of the medium counts.
     MediaValues values;
-    values.media_type = "screen";
+    values.media_type = MediaTypeOf(sheet);
     rules = base::MakeRefCounted<RuleSet>(StyleSheetWithImports(parsed.get()),
                                           MediaQueryEvaluator(values));
   }

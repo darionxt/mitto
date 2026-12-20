@@ -52,6 +52,7 @@
 #include "mitto/style/css_length_conversion.h"
 #include "mitto/style/font_builder.h"
 #include "mitto/style/list_style_type_data.h"
+#include "mitto/style/style_builder.h"
 #include "mitto/style/style_builder_converter.h"
 #include "mitto/style/style_resolver_state.h"
 
@@ -178,8 +179,15 @@ void ApplyInitialColor(StyleResolverState& state) {
 void ApplyInheritColor(StyleResolverState& state) {
   ComputedStyleBuilder& builder = state.builder();
   const ComputedStyle& parent = state.parent_style();
-  builder.SetColor(parent.Color());
-  builder.SetColorIsDerivedFromParent(false);
+  if (builder.ShouldPreserveParentColor()) {
+    builder.SetColor(StyleColor(parent.ShouldForceColor(parent.Color())
+                                    ? parent.GetInternalForcedCurrentColor()
+                                    : parent.GetCurrentColor()));
+    builder.SetColorIsDerivedFromParent(true);
+  } else {
+    builder.SetColor(parent.Color());
+    builder.SetColorIsDerivedFromParent(false);
+  }
   builder.SetColorIsCurrentColor(parent.ColorIsCurrentColor());
 }
 
@@ -203,6 +211,25 @@ void ApplyValueColor(StyleResolverState& state, const CssValue& value) {
   builder.SetColorIsDerivedFromParent(is_of_parent);
   builder.SetColor(std::move(color));
   builder.SetColorIsCurrentColor(false);
+}
+
+void ApplyInitialInternalForcedColor(StyleResolverState& state) {
+  state.builder().ResetInternalForcedColor();
+}
+
+void ApplyInheritInternalForcedColor(StyleResolverState& state) {
+  state.builder().SetInternalForcedColor(
+      state.parent_style().InternalForcedColor());
+}
+
+void ApplyValueInternalForcedColor(StyleResolverState& state,
+                                   const CssValue& value) {
+  StyleColor color = style_builder_converter::ConvertStyleColor(state, value);
+  if (color.IsCurrentColor()) {
+    ApplyInheritInternalForcedColor(state);
+    return;
+  }
+  state.builder().SetInternalForcedColor(std::move(color));
 }
 
 // Fonts.
@@ -294,6 +321,9 @@ void ApplyInitialLetterSpacing(StyleResolverState& state) {
 }
 
 void ApplyInheritLetterSpacing(StyleResolverState& state) {
+  if (ApplyParentValueIfZoomChanged(CssPropertyId::kLetterSpacing, state)) {
+    return;
+  }
   state.font_builder().SetLetterSpacing(
       state.parent_style().GetFontDescription().letter_spacing);
 }
@@ -308,6 +338,9 @@ void ApplyInitialWordSpacing(StyleResolverState& state) {
 }
 
 void ApplyInheritWordSpacing(StyleResolverState& state) {
+  if (ApplyParentValueIfZoomChanged(CssPropertyId::kWordSpacing, state)) {
+    return;
+  }
   state.font_builder().SetWordSpacing(
       state.parent_style().GetFontDescription().word_spacing);
 }
@@ -386,6 +419,9 @@ void ApplyInitialBorderBottomWidth(StyleResolverState& state) {
 }
 
 void ApplyInheritBorderBottomWidth(StyleResolverState& state) {
+  if (ApplyParentValueIfZoomChanged(CssPropertyId::kBorderBottomWidth, state)) {
+    return;
+  }
   state.builder().SetBorderBottomWidth(
       state.parent_style().SpecifiedBorderBottomWidth());
 }
@@ -395,6 +431,9 @@ void ApplyInitialBorderLeftWidth(StyleResolverState& state) {
 }
 
 void ApplyInheritBorderLeftWidth(StyleResolverState& state) {
+  if (ApplyParentValueIfZoomChanged(CssPropertyId::kBorderLeftWidth, state)) {
+    return;
+  }
   state.builder().SetBorderLeftWidth(
       state.parent_style().SpecifiedBorderLeftWidth());
 }
@@ -404,6 +443,9 @@ void ApplyInitialBorderRightWidth(StyleResolverState& state) {
 }
 
 void ApplyInheritBorderRightWidth(StyleResolverState& state) {
+  if (ApplyParentValueIfZoomChanged(CssPropertyId::kBorderRightWidth, state)) {
+    return;
+  }
   state.builder().SetBorderRightWidth(
       state.parent_style().SpecifiedBorderRightWidth());
 }
@@ -413,6 +455,9 @@ void ApplyInitialBorderTopWidth(StyleResolverState& state) {
 }
 
 void ApplyInheritBorderTopWidth(StyleResolverState& state) {
+  if (ApplyParentValueIfZoomChanged(CssPropertyId::kBorderTopWidth, state)) {
+    return;
+  }
   state.builder().SetBorderTopWidth(
       state.parent_style().SpecifiedBorderTopWidth());
 }
@@ -422,6 +467,9 @@ void ApplyInitialOutlineWidth(StyleResolverState& state) {
 }
 
 void ApplyInheritOutlineWidth(StyleResolverState& state) {
+  if (ApplyParentValueIfZoomChanged(CssPropertyId::kOutlineWidth, state)) {
+    return;
+  }
   state.builder().SetOutlineWidth(state.parent_style().OutlineWidth());
 }
 
@@ -544,6 +592,9 @@ void ApplyValueWindowDrag(StyleResolverState& state, const CssValue& value) {
 // Text.
 
 void ApplyInheritBaselineShift(StyleResolverState& state) {
+  if (ApplyParentValueIfZoomChanged(CssPropertyId::kBaselineShift, state)) {
+    return;
+  }
   state.builder().SetBaselineShiftType(
       state.parent_style().BaselineShiftType());
   state.builder().SetBaselineShift(state.parent_style().BaselineShift());
@@ -575,6 +626,9 @@ void ApplyValueBaselineShift(StyleResolverState& state, const CssValue& value) {
 }
 
 void ApplyInheritVerticalAlign(StyleResolverState& state) {
+  if (ApplyParentValueIfZoomChanged(CssPropertyId::kVerticalAlign, state)) {
+    return;
+  }
   const ComputedStyle& parent = state.parent_style();
   if (parent.VerticalAlign() == EVerticalAlign::kLength) {
     state.builder().SetVerticalAlignLength(parent.GetVerticalAlignLength());
