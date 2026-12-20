@@ -329,6 +329,10 @@ std::optional<SystemTheme> ContrastThemeNamed(std::string_view name) {
                                 : std::optional<SystemTheme>(theme->second);
 }
 
+bool IsContrastTheme(SystemTheme theme) {
+  return theme >= SystemTheme::kAquatic;
+}
+
 Color SystemColor(CssValueId keyword, bool is_dark, SystemTheme system_theme) {
   const ProvidedColors& colors = ProvidedColorsOf(is_dark, system_theme);
   // The keywords that are deprecated are those that stand under a comment:

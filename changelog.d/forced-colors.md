@@ -1,0 +1,2 @@
+- A Page, whose API stays private, forces its colors with a Machine's contrast theme as Chrome 157 does: `getComputedStyle()` gives a page the theme's colors in place of its own, as `forced-color-adjust` has it ([runtime.md](docs/runtime.md#computed-style)).
+- In a Page, whose API stays private, a length that an element inherits, or is told to inherit, at another `zoom` than its parent's is the same length, as in Chrome 157 ([runtime.md](docs/runtime.md#the-cascade)).

@@ -59,6 +59,9 @@ TEST(DefaultStyleSheetsTest, RuleCounts) {
   } constexpr kCases[] = {
       {DefaultStyleSheet::kQuirks, 16, 0},
       {DefaultStyleSheet::kSvg, 17, 1},
+      {DefaultStyleSheet::kForcedColors, 93, 0},
+      // The sheet's other rules are there once more.
+      {DefaultStyleSheet::kForcedColorsSvg, 19, 1},
       {DefaultStyleSheet::kMathMl, 37, 24},
       {DefaultStyleSheet::kCapabilityElement, 37, 0},
       {DefaultStyleSheet::kJsonDocument, 4, 0},

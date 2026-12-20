@@ -115,6 +115,11 @@ FONT_MEMBERS: Mapping[str, tuple[str, str]] = {
 _BY_FONT_BUILDER = frozenset({"font-family", "font-size", "letter-spacing", "word-spacing"})
 
 _KINDS = ("initial", "inherit", "value")
+
+# What inheriting a property that the zoom affects starts with, as Blink's StandardizedBrowserZoom, which Chrome 157
+# ships, has it: where the element's zoom is not its parent's, the parent's computed value applied again.
+_ZOOM_CHECK: Lines = ["if (ApplyParentValueIfZoomChanged(property_id, state)) {", "  return;", "}"]
+
 _PARAMETERS = "StyleResolverState& state"
 _VALUE_PARAMETERS = f"{_PARAMETERS}, const CssValue& value"
 
@@ -256,6 +261,8 @@ def write(model: StyleModel) -> dict[str, str]:
                 declarations.append(f"void {function}({_VALUE_PARAMETERS if kind == 'value' else _PARAMETERS});")
                 arguments = "state, value" if kind == "value" else "state"
                 statements = [f"style_builder_functions::{function}({arguments});"]
+            elif kind == "inherit" and property_.affected_by_zoom:
+                statements = [*_ZOOM_CHECK, *statements]
             cases[kind] += [
                 f"    case {property_id(property_)}:",
                 *(f"      {line}" for line in statements),
@@ -285,6 +292,7 @@ def write(model: StyleModel) -> dict[str, str]:
             '"mitto/css/css_identifier_value.h"',
             '"mitto/css/style_builder_functions.h"',
             '"mitto/style/computed_style.h"',
+            '"mitto/style/style_builder.h"',
             '"mitto/style/style_builder_converter.h"',
             '"mitto/style/style_font.h"',
             '"mitto/style/style_resolver_state.h"',

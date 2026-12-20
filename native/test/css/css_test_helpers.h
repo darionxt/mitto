@@ -8,6 +8,7 @@
 #include <string_view>
 
 #include "base/memory/scoped_refptr.h"
+#include "mitto/bindings/runtime_feature_set.h"
 #include "mitto/css/css_parser_context.h"
 #include "mitto/css/css_parser_mode.h"
 #include "mitto/css/css_property_id.h"
@@ -24,6 +25,10 @@ scoped_refptr<const CssParserContext> MakeTestParserContext(
     CssParserMode mode = CssParserMode::kHtmlStandardMode,
     std::string_view disabled_features = {},
     std::string_view enabled_features = {});
+// The same with `features`.
+scoped_refptr<const CssParserContext> MakeTestParserContext(
+    CssParserMode mode,
+    const bindings::RuntimeFeatureSet& features);
 
 // The declarations of a block, without its braces.
 scoped_refptr<const CssPropertyValueSet> ParseTestDeclarations(
