@@ -40,7 +40,9 @@ const CSSUnitValue* CSSUnitValue::From(const CSSNumericValue& value) {
 }
 
 CSSUnitValue::CSSUnitValue(double value, CssUnit unit)
-    : CSSNumericValue(Kind::kUnit, CSSNumericValueType(unit)), value_(value), unit_(unit) {}
+    : CSSNumericValue(Kind::kUnit, CSSNumericValueType(unit)),
+      value_(value),
+      unit_(unit) {}
 
 CSSUnitValue::~CSSUnitValue() = default;
 

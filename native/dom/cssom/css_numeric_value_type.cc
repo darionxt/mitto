@@ -112,8 +112,8 @@ bool CSSNumericValueType::MatchesNumber() const {
 
 void CSSNumericValueType::ApplyPercentHint(BaseType hint) {
   DCHECK_NE(hint, BaseType::kPercent);
-  SetExponent(hint, base::WrappingAdd(Exponent(hint),
-                                      Exponent(BaseType::kPercent)));
+  SetExponent(hint,
+              base::WrappingAdd(Exponent(hint), Exponent(BaseType::kPercent)));
   SetExponent(BaseType::kPercent, 0);
   percent_hint_ = hint;
 }
@@ -139,9 +139,8 @@ bool CSSNumericValueType::HasNoExponents() const {
 
 bool CSSNumericValueType::IsOnly(BaseType base_type) const {
   return Exponent(base_type) == 1 &&
-         std::ranges::count_if(exponents_, [](int exponent) {
-           return exponent != 0;
-         }) == 1;
+         std::ranges::count_if(exponents_,
+                               [](int exponent) { return exponent != 0; }) == 1;
 }
 
 }  // namespace mitto

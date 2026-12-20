@@ -165,25 +165,27 @@ scoped_refptr<const CssValue> CSSTranslate::ToCssValue() const {
 }
 
 void CSSTranslate::SetX(CSSNumericValue* x,
-                 bindings::ExceptionState& exception_state) {
+                        bindings::ExceptionState& exception_state) {
   if (!IsLengthOrPercentage(*x)) {
-    exception_state.ThrowTypeError("Must pass length or percentage to X of CSSTranslate");
+    exception_state.ThrowTypeError(
+        "Must pass length or percentage to X of CSSTranslate");
     return;
   }
   x_ = x;
 }
 
 void CSSTranslate::SetY(CSSNumericValue* y,
-                 bindings::ExceptionState& exception_state) {
+                        bindings::ExceptionState& exception_state) {
   if (!IsLengthOrPercentage(*y)) {
-    exception_state.ThrowTypeError("Must pass length or percent to Y of CSSTranslate");
+    exception_state.ThrowTypeError(
+        "Must pass length or percent to Y of CSSTranslate");
     return;
   }
   y_ = y;
 }
 
 void CSSTranslate::SetZ(CSSNumericValue* z,
-                 bindings::ExceptionState& exception_state) {
+                        bindings::ExceptionState& exception_state) {
   if (!IsLength(*z)) {
     exception_state.ThrowTypeError("Must pass length to Z of CSSTranslate");
     return;
@@ -252,7 +254,7 @@ scoped_refptr<const CssValue> CSSRotate::ToCssValue() const {
 }
 
 void CSSRotate::SetAngle(CSSNumericValue* angle,
-                 bindings::ExceptionState& exception_state) {
+                         bindings::ExceptionState& exception_state) {
   if (!IsAngle(*angle)) {
     exception_state.ThrowTypeError("Must pass an angle to CSSRotate");
     return;
@@ -261,7 +263,7 @@ void CSSRotate::SetAngle(CSSNumericValue* angle,
 }
 
 void CSSRotate::SetX(const CSSNumberish& x,
-                 bindings::ExceptionState& exception_state) {
+                     bindings::ExceptionState& exception_state) {
   CSSNumericValue* const value = CSSNumericValue::FromNumberish(x);
   if (!IsNumber(*value)) {
     exception_state.ThrowTypeError("Must specify a number unit");
@@ -271,7 +273,7 @@ void CSSRotate::SetX(const CSSNumberish& x,
 }
 
 void CSSRotate::SetY(const CSSNumberish& y,
-                 bindings::ExceptionState& exception_state) {
+                     bindings::ExceptionState& exception_state) {
   CSSNumericValue* const value = CSSNumericValue::FromNumberish(y);
   if (!IsNumber(*value)) {
     exception_state.ThrowTypeError("Must specify a number unit");
@@ -281,7 +283,7 @@ void CSSRotate::SetY(const CSSNumberish& y,
 }
 
 void CSSRotate::SetZ(const CSSNumberish& z,
-                 bindings::ExceptionState& exception_state) {
+                     bindings::ExceptionState& exception_state) {
   CSSNumericValue* const value = CSSNumericValue::FromNumberish(z);
   if (!IsNumber(*value)) {
     exception_state.ThrowTypeError("Must specify a number unit");
@@ -300,9 +302,8 @@ CSSScale* CSSScale::Create(const CSSNumberish& x,
   CSSNumericValue* const z_value =
       z ? CSSNumericValue::FromNumberish(*z) : CSSUnitValue::Create(1);
   if (!IsScale(*x_value) || !IsScale(*y_value) || !IsScale(*z_value)) {
-    exception_state.ThrowTypeError(
-        z ? "Must specify a number for X, Y and Z"
-          : "Must specify an number unit");
+    exception_state.ThrowTypeError(z ? "Must specify a number for X, Y and Z"
+                                     : "Must specify an number unit");
     return nullptr;
   }
   return bindings::MakeGarbageCollected<CSSScale>(x_value, y_value, z_value,
@@ -335,7 +336,7 @@ scoped_refptr<const CssValue> CSSScale::ToCssValue() const {
 }
 
 void CSSScale::SetX(const CSSNumberish& x,
-                 bindings::ExceptionState& exception_state) {
+                    bindings::ExceptionState& exception_state) {
   CSSNumericValue* const value = CSSNumericValue::FromNumberish(x);
   if (!IsScale(*value)) {
     exception_state.ThrowTypeError("Must specify a number unit");
@@ -345,7 +346,7 @@ void CSSScale::SetX(const CSSNumberish& x,
 }
 
 void CSSScale::SetY(const CSSNumberish& y,
-                 bindings::ExceptionState& exception_state) {
+                    bindings::ExceptionState& exception_state) {
   CSSNumericValue* const value = CSSNumericValue::FromNumberish(y);
   if (!IsScale(*value)) {
     exception_state.ThrowTypeError("Must specify a number unit");
@@ -355,7 +356,7 @@ void CSSScale::SetY(const CSSNumberish& y,
 }
 
 void CSSScale::SetZ(const CSSNumberish& z,
-                 bindings::ExceptionState& exception_state) {
+                    bindings::ExceptionState& exception_state) {
   CSSNumericValue* const value = CSSNumericValue::FromNumberish(z);
   if (!IsScale(*value)) {
     exception_state.ThrowTypeError("Must specify a number unit");
@@ -401,7 +402,7 @@ scoped_refptr<const CssValue> CSSSkew::ToCssValue() const {
 void CSSSkew::SetIs2D(bool is_2d) {}
 
 void CSSSkew::SetAx(CSSNumericValue* ax,
-                 bindings::ExceptionState& exception_state) {
+                    bindings::ExceptionState& exception_state) {
   if (!IsAngle(*ax)) {
     exception_state.ThrowTypeError("Must specify an angle unit");
     return;
@@ -410,7 +411,7 @@ void CSSSkew::SetAx(CSSNumericValue* ax,
 }
 
 void CSSSkew::SetAy(CSSNumericValue* ay,
-                 bindings::ExceptionState& exception_state) {
+                    bindings::ExceptionState& exception_state) {
   if (!IsAngle(*ay)) {
     exception_state.ThrowTypeError("Must specify an angle unit");
     return;
@@ -449,7 +450,7 @@ scoped_refptr<const CssValue> CSSSkewX::ToCssValue() const {
 void CSSSkewX::SetIs2D(bool is_2d) {}
 
 void CSSSkewX::SetAx(CSSNumericValue* ax,
-                 bindings::ExceptionState& exception_state) {
+                     bindings::ExceptionState& exception_state) {
   if (!IsAngle(*ax)) {
     exception_state.ThrowTypeError("Must specify an angle unit");
     return;
@@ -488,7 +489,7 @@ scoped_refptr<const CssValue> CSSSkewY::ToCssValue() const {
 void CSSSkewY::SetIs2D(bool is_2d) {}
 
 void CSSSkewY::SetAy(CSSNumericValue* ay,
-                 bindings::ExceptionState& exception_state) {
+                     bindings::ExceptionState& exception_state) {
   if (!IsAngle(*ay)) {
     exception_state.ThrowTypeError("Must specify an angle unit");
     return;
@@ -535,8 +536,7 @@ scoped_refptr<const CssValue> CSSPerspective::ToCssValue() const {
     length = length_->ToCssValue();
   }
   return length ? base::MakeRefCounted<CssFunctionValue>(
-                      CssValueId::kPerspective,
-                      CssValueList::Separator::kComma,
+                      CssValueId::kPerspective, CssValueList::Separator::kComma,
                       CssValueList::Values{std::move(length)})
                 : nullptr;
 }
@@ -549,8 +549,7 @@ v8::Local<v8::Value> CSSPerspective::Length() const {
 
 void CSSPerspective::SetLength(const CSSPerspectiveValue& length,
                                bindings::ExceptionState& exception_state) {
-  if (CSSStyleValue* const value =
-          PerspectiveLength(length, exception_state)) {
+  if (CSSStyleValue* const value = PerspectiveLength(length, exception_state)) {
     length_ = value;
   }
 }

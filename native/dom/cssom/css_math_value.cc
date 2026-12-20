@@ -280,7 +280,7 @@ CSSMathSum* CSSMathSum::CreateOrThrow(
 
 // static
 CSSMathSum* CSSMathSum::Create(const std::vector<CSSNumberish>& values,
-                             bindings::ExceptionState& exception_state) {
+                               bindings::ExceptionState& exception_state) {
   return CheckNotEmpty(values, exception_state)
              ? CreateOrThrow(FromNumberishes(values), exception_state)
              : nullptr;
@@ -349,14 +349,16 @@ CSSMathProduct* CSSMathProduct::CreateOrThrow(
 }
 
 // static
-CSSMathProduct* CSSMathProduct::Create(const std::vector<CSSNumberish>& values,
-                             bindings::ExceptionState& exception_state) {
+CSSMathProduct* CSSMathProduct::Create(
+    const std::vector<CSSNumberish>& values,
+    bindings::ExceptionState& exception_state) {
   return CheckNotEmpty(values, exception_state)
              ? CreateOrThrow(FromNumberishes(values), exception_state)
              : nullptr;
 }
 
-CSSMathProduct::CSSMathProduct(CSSNumericArray* values, const CSSNumericValueType& type)
+CSSMathProduct::CSSMathProduct(CSSNumericArray* values,
+                               const CSSNumericValueType& type)
     : CSSMathVariadic(Kind::kProduct, values, type) {}
 
 CSSMathProduct::~CSSMathProduct() = default;
@@ -424,7 +426,7 @@ CSSMathMin* CSSMathMin::CreateOrThrow(
 
 // static
 CSSMathMin* CSSMathMin::Create(const std::vector<CSSNumberish>& values,
-                             bindings::ExceptionState& exception_state) {
+                               bindings::ExceptionState& exception_state) {
   return CheckNotEmpty(values, exception_state)
              ? CreateOrThrow(FromNumberishes(values), exception_state)
              : nullptr;
@@ -470,7 +472,7 @@ CSSMathMax* CSSMathMax::CreateOrThrow(
 
 // static
 CSSMathMax* CSSMathMax::Create(const std::vector<CSSNumberish>& values,
-                             bindings::ExceptionState& exception_state) {
+                               bindings::ExceptionState& exception_state) {
   return CheckNotEmpty(values, exception_state)
              ? CreateOrThrow(FromNumberishes(values), exception_state)
              : nullptr;
@@ -540,7 +542,8 @@ std::optional<CSSNumericSumValue> CSSMathNegate::SumValue() const {
 
 bool CSSMathNegate::EqualsValue(const CSSNumericValue& other) const {
   return other.GetKind() == Kind::kNegate &&
-         value_->EqualsValue(static_cast<const CSSMathNegate&>(other).Operand());
+         value_->EqualsValue(
+             static_cast<const CSSMathNegate&>(other).Operand());
 }
 
 std::shared_ptr<CssMathNode> CSSMathNegate::ToMathNode() const {
@@ -605,7 +608,8 @@ bool CSSMathInvert::EqualsValue(const CSSNumericValue& other) const {
   // Blink asks for a CSSMathNegate here, so an inversion equals a negation of
   // the same value, and not another inversion of it.
   return other.GetKind() == Kind::kNegate &&
-         value_->EqualsValue(static_cast<const CSSMathNegate&>(other).Operand());
+         value_->EqualsValue(
+             static_cast<const CSSMathNegate&>(other).Operand());
 }
 
 std::shared_ptr<CssMathNode> CSSMathInvert::ToMathNode() const {
@@ -654,7 +658,10 @@ CSSMathClamp::CSSMathClamp(CSSNumericValue* lower,
                            CSSNumericValue* value,
                            CSSNumericValue* upper,
                            const CSSNumericValueType& type)
-    : CSSMathValue(Kind::kClamp, type), lower_(lower), value_(value), upper_(upper) {}
+    : CSSMathValue(Kind::kClamp, type),
+      lower_(lower),
+      value_(value),
+      upper_(upper) {}
 
 CSSMathClamp::~CSSMathClamp() = default;
 

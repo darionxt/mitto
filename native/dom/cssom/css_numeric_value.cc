@@ -417,7 +417,7 @@ CSSNumericValue* CSSNumericValue::Min(
   for (const CSSNumberish& value : values) {
     operands->Append(FromNumberish(value));
   }
-  if (CSSUnitValue* const result = SimplifyAsUnitValue(
+  if (CSSUnitValue *const result = SimplifyAsUnitValue(
           *operands, [](double a, double b) { return std::min(a, b); })) {
     return result;
   }
@@ -431,7 +431,7 @@ CSSNumericValue* CSSNumericValue::Max(
   for (const CSSNumberish& value : values) {
     operands->Append(FromNumberish(value));
   }
-  if (CSSUnitValue* const result = SimplifyAsUnitValue(
+  if (CSSUnitValue *const result = SimplifyAsUnitValue(
           *operands, [](double a, double b) { return std::max(a, b); })) {
     return result;
   }
@@ -540,9 +540,8 @@ v8::Local<v8::Object> CSSNumericValue::Type() const {
   add_exponent(BaseType::kLength);
   add_exponent(BaseType::kPercent);
   if (const std::optional<BaseType> hint = type_.PercentHint()) {
-    members.emplace_back(
-        "percentHint",
-        bindings::ToV8StringFromUtf8(isolate, BaseTypeName(*hint)));
+    members.emplace_back("percentHint", bindings::ToV8StringFromUtf8(
+                                            isolate, BaseTypeName(*hint)));
   }
   add_exponent(BaseType::kResolution);
   add_exponent(BaseType::kTime);

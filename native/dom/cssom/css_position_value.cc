@@ -25,9 +25,8 @@ bool CheckCoordinate(const CSSNumericValue& value,
           CSSNumericValueType::BaseType::kLength)) {
     return true;
   }
-  exception_state.ThrowTypeError(
-      base::StrCat({"Must pass length or percentage to ", name,
-                    " in CSSPositionValue"}));
+  exception_state.ThrowTypeError(base::StrCat(
+      {"Must pass length or percentage to ", name, " in CSSPositionValue"}));
   return false;
 }
 

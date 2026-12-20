@@ -99,10 +99,10 @@ class CSSMathSum final : public CSSMathVariadic {
   // together.
   static CSSMathSum* Create(CSSNumericArray* values);
   static CSSMathSum* CreateOrThrow(CSSNumericArray* values,
-                                  bindings::ExceptionState& exception_state);
+                                   bindings::ExceptionState& exception_state);
   // The constructor of the interface.
   static CSSMathSum* Create(const std::vector<CSSNumberish>& values,
-                           bindings::ExceptionState& exception_state);
+                            bindings::ExceptionState& exception_state);
 
   CSSMathSum(CSSNumericArray* values, const CSSNumericValueType& type);
   ~CSSMathSum() override;
@@ -119,11 +119,12 @@ class CSSMathProduct final : public CSSMathVariadic {
   // Null if the types of the values, of which there is at least one, do not go
   // together.
   static CSSMathProduct* Create(CSSNumericArray* values);
-  static CSSMathProduct* CreateOrThrow(CSSNumericArray* values,
-                                  bindings::ExceptionState& exception_state);
+  static CSSMathProduct* CreateOrThrow(
+      CSSNumericArray* values,
+      bindings::ExceptionState& exception_state);
   // The constructor of the interface.
   static CSSMathProduct* Create(const std::vector<CSSNumberish>& values,
-                           bindings::ExceptionState& exception_state);
+                                bindings::ExceptionState& exception_state);
 
   CSSMathProduct(CSSNumericArray* values, const CSSNumericValueType& type);
   ~CSSMathProduct() override;
@@ -141,10 +142,10 @@ class CSSMathMin final : public CSSMathVariadic {
   // together.
   static CSSMathMin* Create(CSSNumericArray* values);
   static CSSMathMin* CreateOrThrow(CSSNumericArray* values,
-                                  bindings::ExceptionState& exception_state);
+                                   bindings::ExceptionState& exception_state);
   // The constructor of the interface.
   static CSSMathMin* Create(const std::vector<CSSNumberish>& values,
-                           bindings::ExceptionState& exception_state);
+                            bindings::ExceptionState& exception_state);
 
   CSSMathMin(CSSNumericArray* values, const CSSNumericValueType& type);
   ~CSSMathMin() override;
@@ -162,10 +163,10 @@ class CSSMathMax final : public CSSMathVariadic {
   // together.
   static CSSMathMax* Create(CSSNumericArray* values);
   static CSSMathMax* CreateOrThrow(CSSNumericArray* values,
-                                  bindings::ExceptionState& exception_state);
+                                   bindings::ExceptionState& exception_state);
   // The constructor of the interface.
   static CSSMathMax* Create(const std::vector<CSSNumberish>& values,
-                           bindings::ExceptionState& exception_state);
+                            bindings::ExceptionState& exception_state);
 
   CSSMathMax(CSSNumericArray* values, const CSSNumericValueType& type);
   ~CSSMathMax() override;
