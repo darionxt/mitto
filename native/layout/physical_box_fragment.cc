@@ -9,6 +9,8 @@
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/layout/box_fragment_builder.h"
 #include "mitto/layout/geometry/writing_mode_converter.h"
+#include "mitto/layout/inline/fragment_items.h"
+#include "mitto/layout/inline/fragment_items_builder.h"
 #include "mitto/layout/scrollable_overflow_calculator.h"
 #include "mitto/style/computed_style.h"
 
@@ -55,6 +57,13 @@ PhysicalBoxFragment::PhysicalBoxFragment(PassKey,
          converter.ToPhysical(child.offset, child.fragment->Size())});
   }
 
+  if (FragmentItemsBuilder* items_builder = builder->ItemsBuilder();
+      items_builder && items_builder->Size()) {
+    DCHECK_EQ(items_builder->GetWritingMode(), block_or_line_writing_mode);
+    DCHECK_EQ(items_builder->Direction(), builder->Direction());
+    items_ = items_builder->ToFragmentItems(Size());
+  }
+
   const auto writing_direction = builder->GetWritingDirection();
   const PhysicalBoxStrut borders =
       builder->ApplicableBorders().ConvertToPhysical(writing_direction);
@@ -80,6 +89,9 @@ PhysicalBoxFragment::PhysicalBoxFragment(PassKey,
         To<BlockNode>(builder->node_),
         /*is_css_box=*/!builder->IsFragmentainerBoxType(), borders, scrollbar,
         padding, Size());
+    if (items_) {
+      calculator.AddItems(GetLayoutObject(), items_->Items());
+    }
     for (const PhysicalFragmentLink& child : children_) {
       if (const auto* const box_fragment =
               DynamicTo<PhysicalBoxFragment>(child.fragment.Get())) {
@@ -196,6 +208,7 @@ void PhysicalBoxFragment::CheckSameForSimplifiedLayout(
 
 void PhysicalBoxFragment::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(children_);
+  visitor->Trace(items_);
   PhysicalFragment::Trace(visitor);
 }
 

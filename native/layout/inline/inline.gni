@@ -1,5 +1,11 @@
 # What lays out the lines of a block, which //mitto/dom holds.
 mitto_layout_inline_sources = [
+  "//mitto/layout/inline/fragment_item.cc",
+  "//mitto/layout/inline/fragment_item.h",
+  "//mitto/layout/inline/fragment_items.cc",
+  "//mitto/layout/inline/fragment_items.h",
+  "//mitto/layout/inline/fragment_items_builder.cc",
+  "//mitto/layout/inline/fragment_items_builder.h",
   "//mitto/layout/inline/hyphen_result.cc",
   "//mitto/layout/inline/hyphen_result.h",
   "//mitto/layout/inline/inline_box_state.cc",

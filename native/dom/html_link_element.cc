@@ -1038,7 +1038,7 @@ Resource* HTMLLinkElement::PreloadIfNeeded() {
   // LinkLoader::LoadLink(): its nonce, and whether the parser made the link,
   // which 'strict-dynamic' takes for a script.
   params.nonce = Nonce();
-  params.parser_disposition = created_by_parser_ || created_by_xml_parser_
+  params.parser_disposition = created_by_parser_
                                   ? ParserDisposition::kParserInserted
                                   : ParserDisposition::kNotParserInserted;
   // A font blocks rendering from before its fetch starts, so that one that

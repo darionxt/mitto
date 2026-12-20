@@ -931,15 +931,6 @@ class SVGStopElement final : public SVGElement {
   SVGAnimatedNumber* Offset();
 };
 
-class SVGStyleElement final : public SVGElement {
- public:
-  static SVGStyleElement* Create(Document& document);
-
-  explicit SVGStyleElement(Document& document);
-
-  const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
-};
-
 class SVGSwitchElement final : public SVGGraphicsElement {
  public:
   static SVGSwitchElement* Create(Document& document);

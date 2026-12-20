@@ -19,6 +19,8 @@
 #include "mitto/layout/disable_layout_side_effects_scope.h"
 #include "mitto/layout/flex/flex_layout_algorithm.h"
 #include "mitto/layout/grid/grid_layout_algorithm.h"
+#include "mitto/layout/inline/fragment_item.h"
+#include "mitto/layout/inline/fragment_items.h"
 #include "mitto/layout/inline/inline_node.h"
 #include "mitto/layout/layout_algorithm.h"
 #include "mitto/layout/layout_block.h"
@@ -410,9 +412,28 @@ void BlockNode::UpdateChildLocations(
   if (ChildLayoutBlockedByDisplayLock()) {
     return;
   }
+  // The atomic inlines and the floats in the lines.
+  if (const FragmentItems* items = fragment.Items()) {
+    for (const FragmentItem& item : items->Items()) {
+      const PhysicalBoxFragment* child_box_fragment = item.BoxFragment();
+      if (!child_box_fragment) {
+        continue;
+      }
+      if (LayoutBox* child_box = DynamicTo<LayoutBox>(
+              child_box_fragment->GetMutableLayoutObject())) {
+        child_box->SetLocation(item.OffsetInContainerFragment());
+      }
+    }
+  }
   for (const PhysicalFragmentLink& child : fragment.Children()) {
-    if (LayoutBox* child_box =
-            DynamicTo<LayoutBox>(child.fragment->GetMutableLayoutObject())) {
+    // A line box is of this block itself.
+    const auto* child_box_fragment =
+        DynamicTo<PhysicalBoxFragment>(child.fragment.Get());
+    if (!child_box_fragment) {
+      continue;
+    }
+    if (LayoutBox* child_box = DynamicTo<LayoutBox>(
+            child_box_fragment->GetMutableLayoutObject())) {
       child_box->SetLocation(child.offset);
     }
   }
