@@ -186,7 +186,9 @@ const LayoutResult* InlineNode::Layout(
     InlineChildLayoutContext* context) const {
   DCHECK(context);
   PrepareLayoutIfNeeded();
-  if (HasStandInLayout()) {
+  // The first line checks for all of them, whose items and styles stay the
+  // same; with no lines reused from the last layout, each layout starts there.
+  if (!break_token && HasStandInLayout()) {
     GetLayoutBox()->View()->SetHasStandInLayout();
   }
 
