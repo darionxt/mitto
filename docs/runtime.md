@@ -1541,7 +1541,8 @@ Known Gaps of the box tree and its layout:
 - Ruby text sits in the line beside its base.
 - Text emphasis marks add nothing to the height of a line.
 - Under an ancestor's text decoration, the last word of a line is not shaped again without the space after it, so the kerning with that space stays in its width.
-- `::first-line` changes nothing. Nor does `::first-letter`, as nothing makes its pseudo-element's box yet: the parts of a text that it cuts are here, but no part of the first letter knows the text node that it comes from.
+- `::first-line` changes nothing. Nor does `::first-letter`, as nothing makes its pseudo-element's box yet: the parts of a text that it cuts are here, but the first letter's part maps to no node, since [`LayoutTextFragment::AssociatedTextNode()`](../native/layout/layout_text_fragment.h) would find its text node through that pseudo-element.
+- `initial-letter` makes no first letter larger. Its box is the `::first-letter` pseudo-element's, which is not here yet, and Blink sizes the box by the ink of its glyphs, which `native/fonts` does not have, as neither its numbers nor the caller's copies of fonts hold outlines.
 - The text of a block is collected and shaped from its start after any change in it, where Blink takes over what stays the same. That costs time, not a result.
 - A replaced box has no size of its own, as if it had no content.
 - `content-visibility: auto` is as `visible`. `hidden` keeps the children of a box from being laid out, and gives it size containment.
