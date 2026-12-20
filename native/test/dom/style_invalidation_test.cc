@@ -442,6 +442,31 @@ TEST(StyleInvalidationTest, OnlyWhatRulesAskFor) {
   EXPECT_EQ(set(u"lang", u"de"), "");
 }
 
+// An element in no document has no style that the others go by, so no change of
+// it renews theirs, as the user agent's stand-ins for parts need.
+TEST(StyleInvalidationTest, ElementsInNoDocument) {
+  const StyledDocument document(
+      u"<!DOCTYPE html><style>.a { color: red } [lang] { color: blue }</style>"
+      u"<div id=d><p id=e></p></div><p id=f></p>");
+  Element& input = *document->CreateElement(html_names::kXhtmlNamespace,
+                                            std::nullopt, u"input");
+  EXPECT_EQ(Kept(document, u"def",
+                 [&] {
+                   input.SetAttributeWithoutValidation(u"type", u"checkbox");
+                   input.SetAttributeWithoutValidation(u"lang", u"de");
+                   input.SetAttributeWithoutValidation(u"style", u"color: red");
+                 }),
+            "def");
+  Element& removed = document.ById(u"e");
+  Remove(removed);
+  EXPECT_EQ(Kept(document, u"df",
+                 [&] {
+                   removed.SetAttributeWithoutValidation(u"lang", u"de");
+                   removed.SetAttributeWithoutValidation(u"class", u"a");
+                 }),
+            "df");
+}
+
 TEST(StyleInvalidationTest, ChildrenWithoutStructuralRules) {
   const StyledDocument document(
       u"<!DOCTYPE html><style>.a { color: red }</style>"

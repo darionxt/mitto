@@ -9,7 +9,8 @@
 // attribute that nothing but a selector reads, and of children that are no more
 // than elements and text. All others renew every style.
 //
-// Nothing is to be done before a style was asked for.
+// Nothing is to be done before a style was asked for, nor for a node in no
+// document.
 
 #ifndef MITTO_DOM_STYLE_INVALIDATION_H_
 #define MITTO_DOM_STYLE_INVALIDATION_H_

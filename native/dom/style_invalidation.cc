@@ -30,6 +30,15 @@ StyleEngine* EngineFor(const Node& node) {
   return engine && !engine->IsEverythingOutdated() ? engine : nullptr;
 }
 
+// The same for a change of the element itself, which changes no style while it
+// is in no document, as Blink's StyleEngine::ShouldSkipInvalidationFor() has
+// it.
+StyleEngine* EngineForChangeOf(const Element& element) {
+  // The engine first, as the other walks up to the root.
+  StyleEngine* const engine = EngineFor(element);
+  return engine && element.IsConnected() ? engine : nullptr;
+}
+
 // Whether the document's own sheets, the presentational hints and the states of
 // elements leave the attribute alone, so that only a selector or attr() reads
 // it. Of the rest, few change often.
@@ -178,7 +187,7 @@ void DidChangeAttribute(Element& element,
                         const QualifiedName& name,
                         const std::u16string* old_value,
                         const std::u16string* new_value) {
-  StyleEngine* const engine = EngineFor(element);
+  StyleEngine* const engine = EngineForChangeOf(element);
   if (!engine) {
     return;
   }
@@ -209,7 +218,7 @@ void DidChangeAttribute(Element& element,
 }
 
 void DidChangeInlineStyle(Element& element) {
-  if (StyleEngine* const engine = EngineFor(element)) {
+  if (StyleEngine* const engine = EngineForChangeOf(element)) {
     // The attribute may come later, and tells nobody then.
     engine->DidChange(element,
                       std::max(StyleReach::kElement,
@@ -218,7 +227,7 @@ void DidChangeInlineStyle(Element& element) {
 }
 
 void DidChangePseudoClass(Element& element, CssPseudoType type) {
-  StyleEngine* const engine = EngineFor(element);
+  StyleEngine* const engine = EngineForChangeOf(element);
   if (!engine) {
     return;
   }
