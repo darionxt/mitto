@@ -135,7 +135,7 @@ bool CanHaveWhitespaceChildren(const ComputedStyle& style,
     }
     return ShouldPreserveBreaks(style.GetWhiteSpaceCollapse()) ||
            !EndsWithWhitespace(
-               To<LayoutText>(context.previous_in_flow)->Text());
+               To<LayoutText>(context.previous_in_flow)->TransformedText());
   }
   return true;
 }
@@ -171,7 +171,7 @@ bool TextLayoutObjectIsNeeded(const Text& text,
   }
   if (context.previous_in_flow->IsText()) {
     return !EndsWithWhitespace(
-        To<LayoutText>(context.previous_in_flow)->Text());
+        To<LayoutText>(context.previous_in_flow)->TransformedText());
   }
   return context.previous_in_flow->IsInline() &&
          !context.previous_in_flow->IsBR();
