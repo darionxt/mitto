@@ -561,10 +561,11 @@ void AdjustForBaseAppearance(const StyleResolverState::ElementContext& element,
   }
 }
 
+// A window without a frame is the only one there is.
 bool IsInMainFrame(const Document& document) {
   Window* const window = document.DefaultView();
   const Frame* const frame = window ? window->GetFrame() : nullptr;
-  return frame && !frame->Parent();
+  return window && !(frame && frame->Parent());
 }
 
 StyleIntrinsicLength WithAuto(const StyleIntrinsicLength& length) {

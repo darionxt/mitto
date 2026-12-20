@@ -319,6 +319,21 @@ TEST(PseudoElementStyleTest, Values) {
        "display: inline; color: rgb(0, 0, 0)"},
       {u"<select id=e>", kPseudoIdPickerIcon, u"",
        "display: block; margin-left: auto"},
+      // Base appearance reaches an icon that is generated, and one that isn't
+      // if it has the appearance itself.
+      {u"<select id=e style=\"appearance: base-select\">", kPseudoIdPickerIcon,
+       u"", "content: counter(fake-counter-name, disclosure-open)"},
+      {u"<style>#e::picker-icon { appearance: none }</style>"
+       u"<select id=e style=\"appearance: base-select\">",
+       kPseudoIdPickerIcon, u"",
+       "content: counter(fake-counter-name, disclosure-open)"},
+      {u"<select id=e style=\"appearance: base-select; display: none\">",
+       kPseudoIdPickerIcon, u"", "content: none"},
+      {u"<style>#e::picker-icon { appearance: base-select }</style>"
+       u"<select id=e>",
+       kPseudoIdPickerIcon, u"",
+       "content: counter(fake-counter-name, disclosure-open); "
+       "margin-left: auto"},
       {u"<option id=e>", kPseudoIdCheckMark, u"",
        "display: inline; visibility: visible"},
       {u"<select><option id=e></select>", kPseudoIdCheckMark, u"",
