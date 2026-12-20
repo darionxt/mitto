@@ -102,19 +102,28 @@ const char* LayoutText::GetName() const {
   return "LayoutText";
 }
 
+uint32_t LayoutText::TextStartOffset() const {
+  return 0;
+}
+
 void LayoutText::SetText(std::u16string text) {
   if (original_text_ == text) {
     return;
   }
+  SetTextInternal(std::move(text));
+  TextDidChange();
+}
+
+void LayoutText::SetTextInternal(std::u16string text) {
   original_text_ = std::move(text);
   UpdateTransformedText();
-  TextDidChange();
 }
 
 void LayoutText::PreviousTextMayHaveChanged() {
   if (Style().TextTransform() == ETextTransform::kCapitalize) {
     UpdateTransformedText();
-    TextDidChange();
+    // The same text in another form, which keeps a part of a text where it is.
+    LayoutText::TextDidChange();
   }
 }
 
@@ -181,7 +190,7 @@ void LayoutText::StyleDidChange(const ComputedStyle* old_style,
        old_style->GetFontDescription().locale !=
            new_style.GetFontDescription().locale)) {
     UpdateTransformedText();
-    TextDidChange();
+    LayoutText::TextDidChange();
   }
   SetNeedsCollectInlines();
   SetIsHorizontalWritingMode(new_style.IsHorizontalWritingMode());

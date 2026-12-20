@@ -189,4 +189,12 @@ std::optional<float> SimpleFontData::WidthForCharacter(
   return platform_data_.GetAdvance(*glyph) / 65536.0f;
 }
 
+float SimpleFontData::TextAutoSpaceInlineSize() const {
+  // Use the advance of the CJK water character U+6C34 as the approximated
+  // advance of fullwidth ideographic characters, as specified at
+  // https://drafts.csswg.org/css-values-4/#ic.
+  constexpr uint32_t kCjkWater = 0x6C34;
+  return WidthForCharacter(kCjkWater).value_or(platform_data_.size()) / 8;
+}
+
 }  // namespace mitto::fonts

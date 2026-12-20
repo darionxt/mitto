@@ -12,9 +12,12 @@
 
 #include "base/check.h"
 #include "base/check_op.h"
+#include "mitto/dom/text.h"
+#include "mitto/layout/casting.h"
 #include "mitto/layout/inline/inline_node.h"
 #include "mitto/layout/layout_block_flow.h"
 #include "mitto/layout/layout_object.h"
+#include "mitto/layout/layout_text_fragment.h"
 
 namespace mitto {
 
@@ -39,6 +42,10 @@ void OffsetMappingUnit::Trace(cppgc::Visitor* visitor) const {
 }
 
 const Node* OffsetMappingUnit::GetNode() const {
+  if (const auto* const text_fragment =
+          DynamicTo<LayoutTextFragment>(layout_object_.Get())) {
+    return text_fragment->AssociatedTextNode();
+  }
   return layout_object_->GetNode();
 }
 
@@ -47,6 +54,15 @@ bool OffsetMappingUnit::Concatenate(const OffsetMappingUnit& other) {
       dom_end_ != other.dom_start_ ||
       text_content_end_ != other.text_content_start_) {
     return false;
+  }
+  // Don't merge first letter and remaining text
+  if (const auto* const text_fragment =
+          DynamicTo<LayoutTextFragment>(layout_object_.Get())) {
+    // TODO(layout-dev): Fix offset calculation for text-transform
+    if (text_fragment->IsRemainingTextLayoutObject() &&
+        other.dom_start_ == text_fragment->TextStartOffset()) {
+      return false;
+    }
   }
   dom_end_ = other.dom_end_;
   text_content_end_ = other.text_content_end_;

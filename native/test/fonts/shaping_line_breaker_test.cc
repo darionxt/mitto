@@ -22,6 +22,7 @@
 #include "mitto/fonts/han_kerning.h"
 #include "mitto/fonts/harfbuzz_shaper.h"
 #include "mitto/fonts/shape_result.h"
+#include "mitto/fonts/simple_font_data.h"
 #include "mitto/fonts/text_spacing_trim.h"
 #include "mitto/test/fonts/font_test_helpers.h"
 #include "mitto/test/unit_test.h"
@@ -90,6 +91,9 @@ class HarfBuzzShapingLineBreaker : public ShapingLineBreaker {
                     HanKerning::Options options) override {
     return shaper_->Shape(*font_, GetShapeResult().Direction(), start, end,
                           options);
+  }
+  float TextAutoSpaceInlineSize() const override {
+    return font_->PrimaryFont().TextAutoSpaceInlineSize();
   }
 
  private:
