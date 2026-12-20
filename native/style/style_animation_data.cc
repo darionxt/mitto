@@ -29,19 +29,6 @@ scoped_refptr<const StyleAnimationData> StyleAnimationData::With(
   return base::WrapRefCounted(new StyleAnimationData(std::move(values)));
 }
 
-scoped_refptr<const StyleAnimationData> StyleAnimationData::WithInherited(
-    const StyleAnimationData* data,
-    Part part,
-    const StyleAnimationData* parent_data) {
-  if (!parent_data) {
-    return With(data, part, /*value=*/nullptr);
-  }
-  Values values = data ? data->values_ : Values();
-  values[static_cast<size_t>(part)] =
-      parent_data->values_[static_cast<size_t>(part)];
-  return base::WrapRefCounted(new StyleAnimationData(std::move(values)));
-}
-
 bool StyleAnimationData::operator==(const StyleAnimationData& other) const {
   return std::ranges::equal(values_, other.values_,
                             [](const auto& a, const auto& b) {

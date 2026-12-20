@@ -199,6 +199,16 @@ scoped_refptr<const CssValue> ConvertAnimationPart(
     StyleResolverState& state,
     StyleAnimationData::Part part,
     const CssValue& value);
+
+// The part of `parent_data`, null for the initial value, for this style. Where
+// the zoom is not the parent's and no zoom check applied the parent's value
+// again, Blink copies the parent's zoomed lengths, which this style's zoom then
+// unzooms, so the lengths of timelines and ranges change by the ratio.
+scoped_refptr<const CssValue> InheritedAnimationPart(
+    StyleResolverState& state,
+    StyleAnimationData::Part part,
+    const StyleAnimationData* parent_data);
+
 // In seconds, or nullopt for normal.
 std::optional<double> ConvertInterestDelayValue(StyleResolverState& state,
                                                 const CssValue& value);

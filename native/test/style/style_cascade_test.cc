@@ -1520,6 +1520,69 @@ TEST(StyleCascadeTest, HandWrittenInheritsApplyTheParentsValueAtTheZoom) {
   }
 }
 
+// The initial values of the timelines' lists apply again at another zoom as the
+// lists that Blink's InitialValue() gives.
+TEST(StyleCascadeTest, InitialTimelineListsApplyAgainAtTheZoom) {
+  TestCascade parent;
+  parent.Apply();
+
+  TestCascade cascade({.parent_style = parent.Style().get()});
+  cascade.Add(
+      "zoom:200%; view-timeline-inset:inherit; view-timeline-axis:inherit");
+  cascade.Apply();
+  EXPECT_EQ(cascade.ComputedValue("view-timeline-inset"), "auto");
+  EXPECT_EQ(cascade.ComputedValue("view-timeline-axis"), "block");
+}
+
+// Where no zoom check applies the parent's value again, the lengths of
+// timelines and ranges are the parent's zoomed ones, which the element's zoom
+// unzooms, as Blink copies them.
+TEST(StyleCascadeTest, InheritedTimelinesKeepTheParentsZoomedLengths) {
+  static constexpr struct {
+    std::string_view disabled;
+    std::string_view timeline;
+    std::string_view range;
+  } kCases[] = {
+      {.timeline = "view(10px)", .range = "cover 10px"},
+      {.disabled = "StandardizedBrowserZoom",
+       .timeline = "view(5px)",
+       .range = "cover 5px"},
+  };
+  for (const auto& test_case : kCases) {
+    SCOPED_TRACE(test_case.disabled);
+    TestCascade parent({.disabled_features = test_case.disabled});
+    parent.Add(
+        "animation-timeline:view(10px); animation-range-start:cover 10px;"
+        "timeline-trigger-source:view(10px)");
+    parent.Apply();
+
+    TestCascade cascade({.parent_style = parent.Style().get(),
+                         .disabled_features = test_case.disabled});
+    cascade.Add(
+        "zoom:200%; animation-timeline:inherit; animation-range-start:inherit;"
+        "timeline-trigger-source:inherit");
+    cascade.Apply();
+    EXPECT_EQ(cascade.ComputedValue("animation-timeline"), test_case.timeline);
+    EXPECT_EQ(cascade.ComputedValue("animation-range-start"), test_case.range);
+    // The zoom does not affect it, so no zoom check applies it again.
+    EXPECT_EQ(cascade.ComputedValue("timeline-trigger-source"), "view(5px)");
+  }
+}
+
+// A group of scroll markers has no mode where its modes are off, as Chrome
+// gives it.
+TEST(StyleCascadeTest, ScrollMarkerGroupsHaveModesWithTheirFeature) {
+  for (const bool enabled : {true, false}) {
+    SCOPED_TRACE(enabled ? "modes on" : "modes off");
+    TestCascade cascade(
+        {.disabled_features = enabled ? "" : "CSSScrollMarkerGroupModes"});
+    cascade.Add("scroll-marker-group:after");
+    cascade.Apply();
+    EXPECT_EQ(cascade.ComputedValue("scroll-marker-group"),
+              enabled ? "after links" : "after");
+  }
+}
+
 // A cascade parses its declarations with its own features.
 TEST(StyleCascadeTest, ParsesWithItsFeatures) {
   TestCascade cascade({.disabled_features = "CSSHexAlphaColor"});

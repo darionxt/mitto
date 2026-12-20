@@ -155,7 +155,7 @@ def test_a_property_of_animations_sets_its_part_of_their_data() -> None:
     part = "StyleAnimationData::Part::kDuration"
     for kind, how, value in (
         ("initial", "With", "nullptr"),
-        ("inherit", "WithInherited", "parent.Animations()"),
+        ("inherit", "With", f"style_builder_converter::InheritedAnimationPart(state, {part}, parent.Animations())"),
         ("value", "With", f"style_builder_converter::ConvertAnimationPart(state, {part}, value)"),
     ):
         change = f"StyleAnimationData::{how}(builder.Animations(), {part}, {value})"
