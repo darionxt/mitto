@@ -443,20 +443,14 @@ TEST(InlineNodeTest, StandInLayoutOfTheBlockAndAbove) {
     flags.Set(pseudo_id);
     return flags.bits();
   };
-  const auto block_cases = {
-      +[](ComputedStyleBuilder& builder) {
-        builder.SetTextWrapStyle(TextWrapStyle::kBalance);
-      },
-      +[](ComputedStyleBuilder& builder) {
-        builder.SetTextWrapStyle(TextWrapStyle::kPretty);
-      },
-  };
-  for (const auto set : block_cases) {
+  {
     const InlineTreeForTest tree(u"<div>a</div>");
     const InlineNode node(&tree.Block());
     tree.Update();
     EXPECT_FALSE(node.HasStandInLayout());
-    Restyle(tree.Block(), set);
+    Restyle(tree.Block(), [](ComputedStyleBuilder& builder) {
+      builder.SetWritingMode(WritingMode::kVerticalRl);
+    });
     EXPECT_TRUE(node.HasStandInLayout());
   }
   for (const uint32_t bits :
@@ -478,6 +472,18 @@ TEST(InlineNodeTest, StandInLayoutOfTheBlockAndAbove) {
     builder.SetTextBoxTrim(ETextBoxTrim::kTrimBoth);
   });
   EXPECT_TRUE(InlineNode(&tree.Block()).HasStandInLayout());
+}
+
+// `text-wrap: balance` and `pretty` break lines as Blink's do.
+TEST(InlineNodeTest, BalanceAndPrettyAreNoStandIn) {
+  for (const std::u16string_view markup : {
+           u"<div style='text-wrap: balance'>a b c</div>",
+           u"<div style='text-wrap: pretty'>a b c</div>",
+       }) {
+    SCOPED_TRACE(base::UTF16ToUTF8(markup));
+    const InlineTreeForTest tree(markup);
+    EXPECT_FALSE(InlineNode(&tree.Block()).HasStandInLayout());
+  }
 }
 
 TEST(InlineNodeTest, SpaceRestoredByInsertingWord) {

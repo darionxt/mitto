@@ -82,6 +82,10 @@ class BlockLayoutAlgorithm
       const LayoutResult*);
 
   NOINLINE const LayoutResult* LayoutInlineChild(const InlineNode& node);
+  // Ditto, for OptimalInlineChildLayoutContext.
+  template <uint32_t capacity>
+  NOINLINE const LayoutResult* LayoutWithOptimalInlineChildLayoutContext(
+      const InlineNode& child);
 
   inline const LayoutResult* Layout(
       InlineChildLayoutContext* inline_child_layout_context);
