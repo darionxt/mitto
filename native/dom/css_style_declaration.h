@@ -80,11 +80,6 @@ class CSSRule;
 // https://drafts.csswg.org/cssom/#the-cssstyledeclaration-interface
 class CSSStyleDeclaration : public bindings::ScriptWrappable {
  public:
-  // Declarations of no rule, none at first, for the `style` of a rule that has
-  // no class yet.
-  static bindings::ScriptWrappable* CreateForKnownGap(
-      const bindings::WrapperTypeInfo& info);
-
   ~CSSStyleDeclaration() override;
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;

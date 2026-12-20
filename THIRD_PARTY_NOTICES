@@ -18973,8 +18973,6 @@ Files:
   native/dom/slot_assignment.h
   native/dom/step_range.cc
   native/dom/step_range.h
-  native/dom/storage_area_map.cc
-  native/dom/storage_area_map.h
   native/dom/string_hash_table_order.cc
   native/dom/string_hash_table_order.h
   native/dom/style_adjuster.cc
@@ -19076,6 +19074,7 @@ Files:
   native/page/page_window.cc
   native/page/page_window.h
   native/page_host.h
+  native/string_hash_map.h
   native/string_hasher.cc
   native/string_hasher.h
   native/style/computed_style.cc
@@ -19211,6 +19210,11 @@ Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2012 Apple Inc. All
 Copyright (C) 2002, 2005, 2006, 2008, 2012 Apple Inc. All rights reserved.
 Copyright (C) 2002, 2006, 2008, 2012, 2013 Apple Inc. All rights reserved.
 Copyright (C) 2002, 2006, 2008, 2012 Apple Inc. All rights reserved.
+(C) 1999 Antti Koivisto (koivisto@kde.org)
+Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008 Apple Inc. All rights
+    reserved.
+Copyright (C) 2006 Andrew Wellington (proton@wiretapped.net)
+Copyright (C) 2010 Daniel Bates (dbates@intudata.com)
 Copyright (C) 2002, 2003 The Karbon Developers
 Copyright (C) 2006 Alexander Kellett <lypanov@kde.org>
 Copyright (C) 2006, 2007 Rob Buis <buis@kde.org>
@@ -19222,7 +19226,6 @@ Copyright (C) Research In Motion Limited 2010. All rights reserved.
 Copyright (C) Research In Motion Limited 2010-2011. All rights reserved.
 Copyright (C) 2013 Apple Inc. All rights reserved.
 Copyright (C) Research In Motion Limited 2010, 2012. All rights reserved.
-(C) 1999 Antti Koivisto (koivisto@kde.org)
 (C) 2001 Dirk Mueller (mueller@kde.org)
 (C) 2006 Alexey Proskuryakov (ap@webkit.org)
 Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2011, 2012 Apple Inc. All
@@ -19283,8 +19286,6 @@ Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc.
     All rights reserved.
 Copyright (C) 2013 Google Inc. All rights reserved.
 Copyright (C) 2003, 2005, 2006, 2008 Apple Inc. All rights reserved.
-Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008 Apple Inc. All rights
-    reserved.
 Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc. All
     rights reserved.
 Copyright (C) 2004-2008, 2013, 2014 Apple Inc. All rights reserved.
@@ -19497,7 +19498,6 @@ Copyright (C) 2003, 2006, 2007, 2009 Apple Inc. All rights reserved.
 Copyright (C) 2000 Dirk Mueller (mueller@kde.org)
 Copyright (C) Research In Motion Limited 2011-2012. All rights reserved.
 Copyright (C) 2004, 2005, 2006, 2007, 2009 Apple Inc. All rights reserved.
-Copyright (C) 2006 Andrew Wellington (proton@wiretapped.net)
 Copyright (C) 2006 Graham Dennis (graham.dennis@gmail.com)
 Copyright (C) 2004-2009, 2013 Apple Inc. All rights reserved.
 Copyright (C) 2006, 2007, 2008, 2009, 2010, 2011, 2012, 2013 Apple Inc. All
@@ -22707,8 +22707,6 @@ Files of mitto:
   native/dom/slot_assignment.h
   native/dom/step_range.cc
   native/dom/step_range.h
-  native/dom/storage_area_map.cc
-  native/dom/storage_area_map.h
   native/dom/string_hash_table_order.cc
   native/dom/string_hash_table_order.h
   native/dom/style_adjuster.cc
@@ -22816,6 +22814,7 @@ Files of mitto:
   native/page/page_window.cc
   native/page/page_window.h
   native/page_host.h
+  native/string_hash_map.h
   native/string_hasher.cc
   native/string_hasher.h
   native/style/computed_style.cc

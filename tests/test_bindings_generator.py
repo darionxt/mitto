@@ -3708,3 +3708,53 @@ def test_the_writer_refuses_x_slash_n_when_another_overload_takes_as_few_argumen
 
     with pytest.raises(UnhandledError, match=r"must take fewer arguments than the rest$"):
         _bindings_of(interface, ImplementedInterface("Thing", "mitto/dom/thing.h", implemented=("x/1",)))
+
+
+def test_a_dashed_attribute_has_callbacks_beside_those_of_the_same_name_in_camel_case() -> None:
+    # CSSPositionTryDescriptors' marginTop and margin-top, both of which the class has.
+    names = ("marginTop", "margin-top")
+    thing = _interface(attributes=tuple(_attribute(name, readonly=False) for name in names))
+
+    source = _bindings_of(thing, ImplementedInterface("Thing", "mitto/dom/thing.h"))
+
+    assert source.count("void MarginTopAttributeGetCallback(") == 1
+    assert source.count("void DashedMarginTopAttributeGetCallback(") == 1
+    assert source.count("void DashedMarginTopAttributeSetCallback(") == 1
+
+
+@pytest.mark.parametrize(
+    "element", [IdlType(TypeKind.DICTIONARY, "FunctionParameter"), IdlType(TypeKind.INTEGER, "unsigned long")]
+)
+def test_a_sequence_of_dictionaries_or_numbers_holds_the_values_that_the_class_makes(element: IdlType) -> None:
+    # CSSFunctionRule's getParameters() and CSSFontFeatureValuesMap's get().
+    values = IdlType(TypeKind.SEQUENCE, f"sequence<{element.name}>", members=(element,))
+    operation = Operation("getValues", (), values, False, ExtendedAttributes(), ALWAYS)
+    thing = _interface(
+        operation_groups=(OperationGroup("getValues", (operation,), False, 0, ExtendedAttributes(), ALWAYS),)
+    )
+    dictionary = Dictionary("FunctionParameter", None, (), ExtendedAttributes())
+
+    source = _bindings_of(thing, ImplementedInterface("Thing", "mitto/dom/thing.h"), {"FunctionParameter": dictionary})
+
+    assert "std::vector<v8::Local<v8::Value>> result = impl->GetValues();" in source
+    assert "info.GetReturnValue().Set(ToV8Array(isolate, result));" in source
+
+
+def test_an_interface_without_exposed_is_no_global_but_one_exposed_elsewhere_is_refused() -> None:
+    # CSSFontFeatureValuesMap has no [Exposed], and its prototype object gives its interface object.
+    window = _interface(
+        name="Window",
+        tag=2,
+        max_subclass_tag=2,
+        extended_attributes=_extended("Global"),
+        exposed_constructs=("Window",),
+        exposed=(ExposedConstruct("Window", "interface", "Window", ALWAYS),),
+    )
+    implemented = [ImplementedInterface(name, f"mitto/dom/{name.lower()}.h") for name in ("Thing", "Window")]
+
+    def write(thing: Interface) -> dict[str, str]:
+        return write_bindings(Definitions({"Thing": thing, "Window": window}, {}, {}, {}, frozenset()), implemented)
+
+    assert "v8_thing.cc" in write(_interface())
+    with pytest.raises(UnhandledError, match="interfaces not exposed on Window: Thing"):
+        write(_interface(extended_attributes=_extended("Exposed")))
