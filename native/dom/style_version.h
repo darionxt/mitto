@@ -1,7 +1,6 @@
-// A number that changes each time that something may change the style of an
-// element that DomTreeVersion() does not count: what a pseudo-class tells of a
-// form control, a dialog or a popover, a text's data, a document's style
-// sheets, or its mode.
+// A number that changes each time that something other than an element, which
+// style_invalidation.h hears of, may change any style: a document's style
+// sheets, its language, its target or its mode.
 //
 // A Page runs one thread, so one number serves every document.
 

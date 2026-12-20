@@ -52,6 +52,7 @@
 
 #include "mitto/dom/style_engine.h"
 
+#include <algorithm>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -73,7 +74,6 @@
 #include "mitto/css/css_value.h"
 #include "mitto/css/css_value_list.h"
 #include "mitto/dom/document.h"
-#include "mitto/dom/dom_tree_version.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/html_parser_idioms.h"
 #include "mitto/dom/html_slot_element.h"
@@ -125,6 +125,18 @@ fonts::FontCache& FontCacheOf(const PageStart& start) {
   static base::NoDestructor<fonts::FontCache> cache(
       fonts::FontTable::Of(WindowsVersionOf(start)), AcceptLanguages(start));
   return *cache;
+}
+
+// Whether a child has the same style below `a` as below `b`: they are equal,
+// and so are those of the fields that equality leaves out, as Blink's does,
+// which a child inherits or reads.
+bool IsSameForChildren(const ComputedStyle& a, const ComputedStyle& b) {
+  return a == b && a.IsEnsuredInDisplayNone() == b.IsEnsuredInDisplayNone() &&
+         a.DarkColorScheme() == b.DarkColorScheme() &&
+         a.ColorSchemeFlagsIsNormal() == b.ColorSchemeFlagsIsNormal() &&
+         a.ColorSchemeForced() == b.ColorSchemeForced() &&
+         a.IsInBlockifyingDisplay() == b.IsInBlockifyingDisplay() &&
+         a.IsInInlinifyingDisplay() == b.IsInInlinifyingDisplay();
 }
 
 // Whether `element` scrolls, or is the root, and has a group of the markers in
@@ -260,7 +272,7 @@ const ComputedStyle* StyleEngine::EnsureComputedStyle(Element& element) {
     ancestor = parent;
   }
   for (Element* const ancestor : base::Reversed(outdated)) {
-    RecalcStyle(*ancestor);
+    UpdateStyle(*ancestor);
   }
   return element.ComputedStyleOf(version_);
 }
@@ -351,7 +363,7 @@ void StyleEngine::UpdateStyles() {
     pending.pop_back();
     const ComputedStyle* style = element->ComputedStyleOf(version_);
     if (!style) {
-      style = &RecalcStyle(*element);
+      style = &UpdateStyle(*element);
     }
     if (style->IsEnsuredInDisplayNone()) {
       continue;
@@ -362,25 +374,79 @@ void StyleEngine::UpdateStyles() {
   }
 }
 
-DefaultStyleSheets& StyleEngine::GetDefaultStyleSheets() const {
-  static base::NoDestructor<DefaultStyleSheets> sheets(features_);
-  return *sheets;
+void StyleEngine::DidChange(Element& element, StyleReach reach) {
+  switch (reach) {
+    case StyleReach::kNone:
+      return;
+    case StyleReach::kElement:
+      element.GetStyleMarks().is_outdated = true;
+      has_changed_ = true;
+      return;
+    case StyleReach::kDescendants:
+      element.GetStyleMarks().is_outdated = true;
+      DidChangeContentOf(element);
+      return;
+    case StyleReach::kSiblings:
+      if (Element* const parent = element.ParentOrShadowHostElement()) {
+        DidChangeContentOf(*parent);
+        return;
+      }
+      break;
+    case StyleReach::kDocument:
+      break;
+  }
+  DidChangeEverything();
 }
 
-MatchRequest StyleEngine::RulesOf(Node& tree_root) const {
-  return ScopedStyleResolverOf(tree_root).Request(evaluator_, media_version_);
+void StyleEngine::DidChangeContentOf(Element& element) {
+  // The next version has this number or, where another document has taken it, a
+  // higher one.
+  element.GetStyleMarks().descendants_outdated_from = g_last_version + 1;
+  has_changed_ = true;
+}
+
+void StyleEngine::AddFeaturesOf(const RuleSet& rules, bool with_structure) {
+  if (!rules_with_features_.insert(rules.Id()).second) {
+    return;
+  }
+  if (with_structure) {
+    rule_features_.Add(rules.Features());
+  } else {
+    rule_features_.AddWithoutStructure(rules.Features());
+  }
+}
+
+const scoped_refptr<const RuleSet>& StyleEngine::DefaultRules(
+    DefaultStyleSheet sheet) {
+  static base::NoDestructor<DefaultStyleSheets> sheets(features_);
+  const scoped_refptr<const RuleSet>& rules = sheets->Rules(sheet);
+  // They count children only where style_invalidation.cc renews every style.
+  AddFeaturesOf(*rules, /*with_structure=*/false);
+  return rules;
+}
+
+MatchRequest StyleEngine::RulesOf(Node& tree_root) {
+  ScopedStyleResolver& resolver = ScopedStyleResolverOf(tree_root);
+  const bool has_same_rules = resolver.IsCurrent(rules_version_);
+  const MatchRequest request = resolver.Request(evaluator_, rules_version_);
+  if (!has_same_rules) {
+    for (const scoped_refptr<const RuleSet>& rules : request.rule_sets) {
+      AddFeaturesOf(*rules, /*with_structure=*/true);
+    }
+  }
+  return request;
 }
 
 StyleResolverState::ElementContext::FunctionMatch StyleEngine::FindFunction(
     std::u16string_view name,
-    const Node* tree_root) const {
+    const Node* tree_root) {
   while (tree_root) {
     // It is asked for rules again, as no element in it may have been, where it
     // is the tree around that of a ::part() rule's element.
-    ScopedStyleResolver& resolver =
-        ScopedStyleResolverOf(const_cast<Node&>(*tree_root));
-    resolver.Request(evaluator_, media_version_);
-    if (const StyleRuleFunction* const function = resolver.FindFunction(name)) {
+    Node& root = const_cast<Node&>(*tree_root);
+    RulesOf(root);
+    if (const StyleRuleFunction* const function =
+            ScopedStyleResolverOf(root).FindFunction(name)) {
       return {.function = function, .tree = tree_root};
     }
     const Element* const host = tree_root->OwnerShadowHost();
@@ -413,23 +479,31 @@ double StyleEngine::RandomBaseValue(const CssRandomKey& key,
 }
 
 void StyleEngine::UpdateVersion() {
-  const uint64_t dom_tree_version = DomTreeVersion();
-  const uint64_t flat_tree_version = document_->FlatTreeVersion();
-  const uint64_t style_version = StyleVersion();
-  if (version_ != 0 && dom_tree_version_ == dom_tree_version &&
-      flat_tree_version_ == flat_tree_version &&
-      style_version_ == style_version) {
+  if (const uint64_t style_version = StyleVersion();
+      style_version_ != style_version) {
+    style_version_ = style_version;
+    is_everything_outdated_ = true;
+    // The rules may be others. Each tree tells of its own when it is next asked
+    // for them, before a style goes by them.
+    rule_features_ = RuleFeatures();
+    rules_with_features_.clear();
+    ++rules_version_;
+  }
+  if (!has_changed_ && !is_everything_outdated_) {
     return;
   }
-  dom_tree_version_ = dom_tree_version;
-  flat_tree_version_ = flat_tree_version;
-  style_version_ = style_version;
   version_ = ++g_last_version;
+  has_changed_ = false;
+  if (!is_everything_outdated_) {
+    return;
+  }
+  is_everything_outdated_ = false;
+  valid_from_ = version_;
 
   const bool strict_mode = !document_->InQuirksMode();
   if (media_values_.strict_mode != strict_mode) {
     media_values_.strict_mode = strict_mode;
-    ++media_version_;
+    ++rules_version_;
   }
   page_color_schemes_ = FindPageColorSchemes();
   UpdateInitialStyles();
@@ -534,13 +608,60 @@ StyleParents StyleEngine::FindStyleParents(Element& element,
           .root = &element == root ? nullptr : root->ComputedStyleOf(version_)};
 }
 
-const ComputedStyle& StyleEngine::RecalcStyle(Element& element) {
+bool StyleEngine::CanKeepStyle(Element& element, Element* parent) const {
+  const uint64_t last_version = element.ComputedStyleVersion();
+  if (!element.LastComputedStyle() || last_version < valid_from_ ||
+      element.GetStyleMarks().is_outdated) {
+    return false;
+  }
+  if (!parent) {
+    return true;
+  }
+  const Element::StyleMarks& marks = parent->GetStyleMarks();
+  return last_version >= marks.children_outdated_from &&
+         last_version >= marks.descendants_outdated_from;
+}
+
+const ComputedStyle& StyleEngine::UpdateStyle(Element& element) {
+  Element* const parent = element.FlatTreeParentElement();
+  Element::StyleMarks& marks = element.GetStyleMarks();
+  if (parent) {
+    // What is in the parent is also in the element.
+    const uint64_t outdated_from =
+        parent->GetStyleMarks().descendants_outdated_from;
+    if (element.ComputedStyleVersion() < outdated_from) {
+      marks.descendants_outdated_from =
+          std::max(marks.descendants_outdated_from, outdated_from);
+    }
+  }
+  if (CanKeepStyle(element, parent)) {
+    element.KeepComputedStyle(version_);
+    return *element.LastComputedStyle();
+  }
+
+  const scoped_refptr<const ComputedStyle> last = element.LastComputedStyle();
+  element.SetComputedStyle(RecalcStyle(element), version_);
+  const ComputedStyle& style = *element.LastComputedStyle();
+  // The children also go by the parts of the element that they are in, and
+  // without a box of its own by the style of what it is in.
+  if (last && IsSameForChildren(*last, style) &&
+      style.Display() != EDisplay::kContents &&
+      !HasUserAgentPartAroundChildren(element)) {
+    return style;
+  }
+  marks.children_outdated_from = version_;
+  // Lengths in rem go by the root element's style.
+  if (asks_for_containers_ || &element == document_->DocumentElement()) {
+    marks.descendants_outdated_from = version_;
+  }
+  return style;
+}
+
+scoped_refptr<const ComputedStyle> StyleEngine::RecalcStyle(Element& element) {
   bool is_in_display_none;
   const StyleParents parents = FindStyleParents(element, is_in_display_none);
-  element.SetComputedStyle(ResolveStyle(element, /*part=*/nullptr, parents,
-                                        is_in_display_none, *this),
-                           version_);
-  return *element.ComputedStyleOf(version_);
+  return ResolveStyle(element, /*part=*/nullptr, parents, is_in_display_none,
+                      *this);
 }
 
 KleeneValue StyleEngine::EvaluateContainerStyleFeature(

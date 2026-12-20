@@ -1,0 +1,612 @@
+// Which styles a change of a document makes the StyleEngine renew: all that it
+// can concern, which a full renewal shows, and not many more.
+
+#include "mitto/dom/style_invalidation.h"
+
+#include <stdint.h>
+
+#include <array>
+#include <memory>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+#include "base/containers/span.h"
+#include "base/memory/scoped_refptr.h"
+#include "base/strings/strcat.h"
+#include "base/strings/string_number_conversions.h"
+#include "base/strings/utf_string_conversions.h"
+#include "mitto/bindings/exception_state.h"
+#include "mitto/css/css_parser_mode.h"
+#include "mitto/css/css_property.h"
+#include "mitto/css/css_property_id.h"
+#include "mitto/css/css_value.h"
+#include "mitto/css/style_rule.h"
+#include "mitto/css/style_sheet_rules.h"
+#include "mitto/dom/character_data.h"
+#include "mitto/dom/document.h"
+#include "mitto/dom/element.h"
+#include "mitto/dom/html_names.h"
+#include "mitto/dom/node.h"
+#include "mitto/dom/selector_checker.h"
+#include "mitto/dom/shadow_root.h"
+#include "mitto/dom/style_engine.h"
+#include "mitto/dom/style_version.h"
+#include "mitto/dom/text.h"
+#include "mitto/style/computed_style.h"
+#include "mitto/style/computed_style_constants.h"
+#include "mitto/style/computed_value.h"
+#include "mitto/test/css/css_test_helpers.h"
+#include "mitto/test/dom/styled_document.h"
+#include "mitto/test/unit_test.h"
+#include "v8/include/cppgc/persistent.h"
+#include "v8/include/v8-isolate.h"
+
+namespace mitto {
+
+namespace {
+
+using Style = scoped_refptr<const ComputedStyle>;
+
+// Whether each of the elements has the same style object as before the change.
+template <typename Change>
+std::string Kept(const StyledDocument& document,
+                 std::u16string_view ids,
+                 Change change) {
+  std::vector<Style> before;
+  for (const char16_t id : ids) {
+    before.emplace_back(&document.StyleOf(std::u16string_view(&id, 1u)));
+  }
+  change();
+  std::string kept;
+  for (size_t i = 0; i < ids.size(); ++i) {
+    if (&document.StyleOf(ids.substr(i, 1)) == before[i].get()) {
+      kept += static_cast<char>(ids[i]);
+    }
+  }
+  return kept;
+}
+
+void Set(const StyledDocument& document,
+         std::u16string_view id,
+         std::u16string_view name,
+         std::u16string_view value) {
+  document.ById(id).SetAttributeWithoutValidation(name, std::u16string(value));
+}
+
+void Remove(Element& element) {
+  bindings::ExceptionState exception_state(v8::Isolate::GetCurrent());
+  element.Remove(exception_state);
+}
+
+void Insert(Node& parent, Node& child, Node* next) {
+  bindings::ExceptionState exception_state(v8::Isolate::GetCurrent());
+  parent.InsertBefore(&child, next, exception_state);
+}
+
+// The same numbers in each run, by a linear congruential generator.
+class Numbers {
+ public:
+  explicit Numbers(uint32_t seed) : state_(seed) {}
+
+  size_t Below(size_t end) {
+    state_ = state_ * 6364136223846793005u + 1442695040888963407u;
+    return static_cast<size_t>(state_ >> 33) % end;
+  }
+  template <typename T, size_t size>
+  const T& Of(const std::array<T, size>& values) {
+    return base::span(values)[Below(size)];
+  }
+
+ private:
+  uint64_t state_;
+};
+
+constexpr std::u16string_view kMarkup =
+    u"<style id=extra></style>"
+    u"<div id=root class=a><section class=b><p class=c>one<i></i><b></b></p>"
+    u"<p class='a d'><i class=e><b class=c></b></i><u></u></p></section>"
+    u"<div class='b e'><p><b class=a></b><i class=d></i></p>two<u></u></div>"
+    u"<ul class=c><li><b></b></li><li class=d></li><li></li></ul>"
+    u"<div id=host class=b><template shadowrootmode=open><style>"
+    u":host(.a) .in { color: olive } :host-context(.c) .in { order: 4 }"
+    u".a slot::slotted(.b) { order: 5 } ::slotted(*) { letter-spacing: 2px }"
+    u".in + .in { order: 6 } :host { text-indent: 7px }"
+    u"</style><p class=in></p><div class=a><slot></slot></div>"
+    u"<p class=in part=x></p></template><p class=b></p><i></i></div>"
+    u"<details class=d><summary class=b></summary><p class=a></p></details>"
+    u"<select required><button></button><div></div><option><option class=b>c"
+    u"</select></div>";
+
+// Rules whose styles stay apart from one another.
+constexpr std::u16string_view kRules =
+    u".a { color: red } .a .b { color: green } .b > .c { font-size: 1.5em }"
+    u".c + .d { margin-top: 1px } .d ~ .a { padding-left: 2px }"
+    u".a:not(.b .c) { word-spacing: 2px } :is(.a + .b, #x) .d { order: 3 }"
+    u"#y { --v: 5 } .c { width: calc(var(--v, 2) * 1px) } #x#y { --w: 1 }"
+    u"[data-n] { z-index: 1 } [title=t] + * { opacity: 0.5 }"
+    u".d { height: attr(data-n type(<length>), 7px) } .e { font-size: 2rem }"
+    u".a::before { content: attr(title); color: blue }"
+    u".b .a::before { color: lime } .c::selection { color: red }"
+    u".a .c::selection { color: green } .d::details-content { color: teal }"
+    u"@layer { .e { background-color: purple } }"
+    u"@scope (.b) to (.c) { .d { background-color: teal } }"
+    u"::part(x) { order: 9 } .e::part(x) { order: 10 }"
+    u".d { display: contents } .e .d { line-height: 2 }"
+    u".b .e { forced-color-adjust: none; border-color: light-dark(red, blue) }"
+    u"select:invalid { left: 3px } :valid > .b { right: 3px }";
+
+constexpr auto kSheets = std::to_array<std::u16string_view>({
+    u"",
+    // Those that a change of children concerns.
+    u".e:first-child { left: 1px } .b:last-child { left: 2px }"
+    u":nth-child(2n of .a) { right: 1px } i:only-child { right: 2px }"
+    u":nth-last-child(2) { top: 1px } b:first-of-type { top: 2px }"
+    u"p:empty { bottom: 1px } :empty + u { bottom: 2px }",
+    u".c:has(.a) { left: 1px } .b:has(+ .d) p { left: 2px }",
+    u"@container style(--v: 5) { .c { left: 1px } }"
+    u"@container style(attr(data-n type(<length>)) = 3px) { i { top: 1px } }"
+    u"b { left: "
+    u"calc(sibling-index() * 1px); right: if(style(--v: 5): 1px; else: 2px) }",
+    u":dir(rtl) { left: 1px } :lang(de) { right: 1px }",
+});
+
+constexpr auto kClasses =
+    std::to_array<std::u16string_view>({u"a", u"b", u"c", u"d", u"e"});
+constexpr auto kTags = std::to_array<std::u16string_view>(
+    {u"p", u"i", u"b", u"u", u"div", u"li", u"hr", u"option", u"details",
+     u"summary", u"style"});
+constexpr auto kInlineStyles = std::to_array<std::u16string_view>(
+    {u"", u"color: navy", u"display: none", u"display: contents",
+     u"display: grid", u"display: ruby", u"display: inline", u"--v: 5",
+     u"--v: 4", u"font-size: 11px", u"order: 1", u"color-scheme: dark",
+     u"color-scheme: light", u"direction: rtl", u"zoom: 2"});
+constexpr auto kAttributes =
+    std::to_array<std::pair<std::u16string_view, std::u16string_view>>({
+        {u"title", u"t"},
+        {u"title", u"u"},
+        {u"data-n", u"3px"},
+        {u"data-n", u"4px"},
+        {u"data-m", u"1"},
+        {u"id", u"x"},
+        {u"id", u"y"},
+        {u"dir", u"rtl"},
+        {u"dir", u"auto"},
+        {u"lang", u"de"},
+        {u"hidden", u""},
+        {u"open", u""},
+        {u"align", u"center"},
+        {u"part", u"x"},
+    });
+constexpr auto kTexts = std::to_array<std::u16string_view>(
+    {u"", u"text", u"א", u"p { color: gray }"});
+constexpr auto kPseudoElements = std::to_array<PseudoId>(
+    {kPseudoIdBefore, kPseudoIdSelection, kPseudoIdDetailsContent});
+
+// Changes a document at random and reads styles in between.
+class RandomChanges {
+ public:
+  RandomChanges(const StyledDocument& document, uint32_t seed)
+      : document_(document), numbers_(seed) {}
+
+  // The elements of the document and of its shadow trees.
+  std::vector<cppgc::Persistent<Element>> Elements() const {
+    std::vector<cppgc::Persistent<Element>> elements;
+    AddElements(**document_, elements);
+    return elements;
+  }
+
+  void Change() {
+    std::vector<cppgc::Persistent<Element>> elements = Elements();
+    // All but html, head and body.
+    Element& element = *elements[3 + numbers_.Below(elements.size() - 3)];
+    switch (numbers_.Below(10)) {
+      case 0:
+      case 1:
+      case 2:
+        ToggleClass(element);
+        return;
+      case 3: {
+        const auto& [name, value] = numbers_.Of(kAttributes);
+        Log(element, {name, u"=", value});
+        element.SetAttributeWithoutValidation(name, std::u16string(value));
+        return;
+      }
+      case 4: {
+        const std::u16string name(numbers_.Of(kAttributes).first);
+        Log(element, {u"no ", name});
+        element.RemoveAttribute(name);
+        return;
+      }
+      case 5: {
+        const std::u16string_view style = numbers_.Of(kInlineStyles);
+        Log(element, {u"style=", style});
+        element.SetAttributeWithoutValidation(u"style", std::u16string(style));
+        return;
+      }
+      case 6: {
+        const std::u16string_view tag = numbers_.Of(kTags);
+        Log(element, {u"new ", tag, u" in"});
+        Element& child =
+            *(*document_)
+                 ->CreateElement(html_names::kXhtmlNamespace, std::nullopt,
+                                 std::u16string(tag));
+        ToggleClass(child);
+        Insert(element, child, ChildOf(element));
+        return;
+      }
+      case 7:
+        // The tree stays as large as it is.
+        if (elements.size() > 60) {
+          Log(element, {u"remove"});
+          Remove(element);
+        }
+        return;
+      case 8: {
+        Element& parent = *elements[3 + numbers_.Below(elements.size() - 3)];
+        if (!element.IsHostIncludingInclusiveAncestorOf(parent)) {
+          Node* const next = ChildOf(parent);
+          Log(element, {u"move"});
+          Log(parent, {u"to"});
+          Insert(parent, element, next == &element ? nullptr : next);
+        }
+        return;
+      }
+      case 9:
+        ChangeText(element);
+        return;
+    }
+  }
+
+  // Reads the style of one element, or of all.
+  void Read() {
+    if (numbers_.Below(4) == 0) {
+      (*document_).Engine().UpdateStyles();
+      return;
+    }
+    const std::vector<cppgc::Persistent<Element>> elements = Elements();
+    Element& element = *elements[numbers_.Below(elements.size())];
+    (*document_).Engine().EnsureComputedStyle(element);
+  }
+
+  const std::string& log() const { return log_; }
+
+ private:
+  static void AddElements(Node& root,
+                          std::vector<cppgc::Persistent<Element>>& elements) {
+    for (Node* node = &root; node; node = node->NextInTree(&root)) {
+      if (!node->IsElementNode()) {
+        continue;
+      }
+      auto& element = static_cast<Element&>(*node);
+      elements.emplace_back(&element);
+      if (ShadowRoot* const shadow_root = element.GetShadowRoot()) {
+        AddElements(*shadow_root, elements);
+      }
+    }
+  }
+
+  // One of the children, or null for the end.
+  Node* ChildOf(Node& parent) {
+    size_t count = 0;
+    for (Node* child = parent.FirstChild(); child;
+         child = child->NextSibling()) {
+      ++count;
+    }
+    Node* result = parent.FirstChild();
+    for (size_t index = numbers_.Below(count + 1); index > 0; --index) {
+      result = result->NextSibling();
+    }
+    return result;
+  }
+
+  void ToggleClass(Element& element) {
+    const std::u16string_view name = numbers_.Of(kClasses);
+    const std::u16string* const classes = element.FindAttribute(u"class");
+    std::u16string changed;
+    bool had_name = false;
+    for (const std::u16string_view other : kClasses) {
+      const bool has_other =
+          classes && classes->find(other) != std::u16string::npos;
+      had_name |= has_other && other == name;
+      if (has_other != (other == name)) {
+        base::StrAppend(&changed, {other, u" "});
+      }
+    }
+    Log(element, {had_name ? u"not ." : u".", name});
+    element.SetAttributeWithoutValidation(u"class", changed);
+  }
+
+  void ChangeText(Element& element) {
+    const std::u16string_view text = numbers_.Of(kTexts);
+    Log(element, {u"text ", text});
+    for (Node* child = element.FirstChild(); child;
+         child = child->NextSibling()) {
+      if (child->IsTextNode()) {
+        static_cast<CharacterData&>(*child).SetData(std::u16string(text));
+        return;
+      }
+    }
+    Insert(element, *Text::Create(**document_, std::u16string(text)),
+           ChildOf(element));
+  }
+
+  void Log(const Element& element,
+           std::initializer_list<std::u16string_view> what) {
+    base::StrAppend(&log_, {"; ", base::UTF16ToUTF8(base::StrCat(what)), " <",
+                            base::UTF16ToUTF8(element.LocalName()), " ",
+                            base::NumberToString(NumberOf(element)), ">"});
+  }
+
+  size_t NumberOf(const Element& element) const {
+    const std::vector<cppgc::Persistent<Element>> elements = Elements();
+    for (size_t i = 0; i < elements.size(); ++i) {
+      if (elements[i].Get() == &element) {
+        return i;
+      }
+    }
+    return 0;
+  }
+
+  const raw_ref<const StyledDocument> document_;
+  Numbers numbers_;
+  std::string log_;
+};
+
+// The first property whose values differ, with both.
+std::string DifferenceOf(const ComputedStyle& a, const ComputedStyle& b) {
+  const auto text_of = [](CssPropertyId property, const ComputedStyle& style) {
+    const scoped_refptr<const CssValue> value =
+        ComputedValue(property, style, CssValuePhase::kComputedValue);
+    return value ? base::UTF16ToUTF8(value->CssText()) : std::string();
+  };
+  for (const CssPropertyId property : ComputableCssProperties()) {
+    const std::string in_a = text_of(property, a);
+    const std::string in_b = text_of(property, b);
+    if (in_a != in_b) {
+      return base::StrCat(
+          {base::UTF16ToUTF8(CssPropertyName(property).ToString()), ": ", in_a,
+           " instead of ", in_b});
+    }
+  }
+  return "something that no property has";
+}
+
+// The styles of the elements, and after each those of its pseudo-elements.
+std::vector<Style> StylesOf(
+    const StyledDocument& document,
+    const std::vector<cppgc::Persistent<Element>>& elements) {
+  std::vector<Style> styles;
+  for (const cppgc::Persistent<Element>& element : elements) {
+    styles.emplace_back(document.Engine().EnsureComputedStyle(*element));
+    for (const PseudoId pseudo_id : kPseudoElements) {
+      styles.emplace_back(
+          document.Engine().EnsurePseudoElementStyle(*element, pseudo_id, u""));
+    }
+  }
+  return styles;
+}
+
+// Compares the styles with those after a full renewal, and returns whether they
+// are the same.
+bool CheckStyles(const StyledDocument& document, const RandomChanges& changes) {
+  const std::vector<cppgc::Persistent<Element>> elements = changes.Elements();
+  const std::vector<Style> styles = StylesOf(document, elements);
+  IncrementStyleVersion();
+  const std::vector<Style> renewed = StylesOf(document, elements);
+  for (size_t i = 0; i < styles.size(); ++i) {
+    const ComputedStyle* const style = styles[i].get();
+    const ComputedStyle* const expected = renewed[i].get();
+    if (!style && !expected) {
+      continue;
+    }
+    if (style && expected && *style == *expected &&
+        style->IsEnsuredInDisplayNone() == expected->IsEnsuredInDisplayNone()) {
+      continue;
+    }
+    const size_t number = i / (kPseudoElements.size() + 1);
+    SCOPED_TRACE(base::StrCat(
+        {"element ", base::NumberToString(number), " <",
+         base::UTF16ToUTF8(elements[number]->LocalName()), ">, pseudo-element ",
+         base::NumberToString(i % (kPseudoElements.size() + 1)), ", ",
+         style && expected ? DifferenceOf(*style, *expected)
+                           : "a style or none",
+         changes.log()}));
+    EXPECT_TRUE(false);
+    return false;
+  }
+  return true;
+}
+
+}  // namespace
+
+TEST(StyleInvalidationTest, OnlyWhatRulesAskFor) {
+  const StyledDocument document(
+      u"<!DOCTYPE html><style>.a { color: red } .b p { color: blue }"
+      u".c + p { color: green } #z { color: gray } [data-x] { color: teal }"
+      u"</style><div id=f><div id=d><p id=e></p></div><p id=g></p></div>"
+      u"<p id=h></p>");
+  const auto set = [&](std::u16string_view name, std::u16string_view value) {
+    return Kept(document, u"defgh", [&] { Set(document, u"d", name, value); });
+  };
+  EXPECT_EQ(set(u"class", u"none"), "defgh");
+  EXPECT_EQ(set(u"data-y", u"1"), "defgh");
+  EXPECT_EQ(set(u"class", u"a"), "fgh");
+  EXPECT_EQ(set(u"data-x", u"1"), "fgh");
+  // The rule for what is in it changes nothing of the element itself.
+  EXPECT_EQ(set(u"class", u"a b"), "fgh");
+  EXPECT_EQ(set(u"class", u"a b c"), "fh");
+  EXPECT_EQ(set(u"style", u"--x: 1"), "fgh");
+  EXPECT_EQ(set(u"lang", u"de"), "");
+}
+
+TEST(StyleInvalidationTest, ChildrenWithoutStructuralRules) {
+  const StyledDocument document(
+      u"<!DOCTYPE html><style>.a { color: red }</style>"
+      u"<div id=d><p id=e></p><p id=f></p></div><p id=g></p>");
+  EXPECT_EQ(Kept(document, u"dfg", [&] { Remove(document.ById(u"e")); }),
+            "dfg");
+  Element& child =
+      *document->CreateElement(html_names::kXhtmlNamespace, std::nullopt, u"p");
+  EXPECT_EQ(
+      Kept(document, u"dfg",
+           [&] { Insert(document.ById(u"d"), child, &document.ById(u"f")); }),
+      "dfg");
+  EXPECT_EQ(Kept(document, u"dfg",
+                 [&] { document.ById(u"f").SetTextContent(u"text"); }),
+            "dfg");
+}
+
+TEST(StyleInvalidationTest, ChildrenWithStructuralRules) {
+  const StyledDocument document(
+      u"<!DOCTYPE html><style>:last-child { color: red }</style>"
+      u"<div id=d><p id=e></p><p id=f></p></div><div id=g><p id=h></p></div>");
+  EXPECT_EQ(Kept(document, u"degh", [&] { Remove(document.ById(u"f")); }),
+            "dgh");
+}
+
+// What a query asks of the direction of an element by its text leaves the
+// styles as they were, where a style that asks it goes by the text from then
+// on.
+TEST(StyleInvalidationTest, DirectionByText) {
+  const StyledDocument document(
+      u"<!DOCTYPE html><style>.a { color: red }</style>"
+      u"<div id=d><p id=e></p><p id=f></p></div><p id=g></p>");
+  Element& bdi = *document->CreateElement(html_names::kXhtmlNamespace,
+                                          std::nullopt, u"bdi");
+  bindings::ExceptionState exception_state(v8::Isolate::GetCurrent());
+  EXPECT_TRUE(bdi.Matches(u":dir(ltr)", exception_state));
+  EXPECT_EQ(Kept(document, u"dfg", [&] { Remove(document.ById(u"e")); }),
+            "dfg");
+
+  const StyledDocument by_text(
+      u"<!DOCTYPE html><style>:dir(rtl) { color: red }</style>"
+      u"<div id=d dir=auto><p id=e></p><p id=f></p></div><p id=g></p>");
+  EXPECT_EQ(Kept(by_text, u"dfg", [&] { Remove(by_text.ById(u"e")); }), "");
+}
+
+TEST(StyleInvalidationTest, TextInOption) {
+  const StyledDocument document(
+      u"<!DOCTYPE html><style>select:invalid { color: red }</style>"
+      u"<select id=s required><option><span id=t>a</span></select>");
+  const Style before = &document.StyleOf(u"s");
+  document.ById(u"t").SetTextContent(u"");
+  EXPECT_FALSE(*before == document.StyleOf(u"s"));
+}
+
+TEST(StyleInvalidationTest, IdsThatStylesAskFor) {
+  const StyledDocument document(
+      u"<!DOCTYPE html><style>.a { color: red }</style><p id=p></p>"
+      u"<input id=i type=range list=x><datalist id=x></datalist>");
+  EXPECT_EQ(Kept(document, u"i", [&] { Set(document, u"p", u"id", u"q"); }),
+            "i");
+  // Chrome's sheet asks whether such an input has a datalist, the first element
+  // with the ID, for its ::-webkit-slider-container, a part that a Page does
+  // not make. A style that asks it goes by the IDs from then on.
+  const std::unique_ptr<StyleSheetRules> sheet =
+      ParseStyleSheet(u"input:-internal-has-datalist {}",
+                      MakeTestParserContext(CssParserMode::kUaSheetMode));
+  SelectorChecker::StyleMatch match;
+  EXPECT_TRUE(
+      SelectorChecker::ForStyle(/*tree_root=*/nullptr, /*part_names=*/nullptr)
+          .MatchesForStyle(static_cast<const StyleRule&>(*sheet->child_rules[0])
+                               .Selectors()
+                               ->complexes[0],
+                           {.element = &document.ById(u"i")}, match));
+  EXPECT_TRUE(document.Engine().AsksForElementsById());
+  EXPECT_EQ(Kept(document, u"i", [&] { Set(document, u"q", u"id", u"x"); }),
+            "");
+  EXPECT_EQ(Kept(document, u"i", [&] { Remove(document.ById(u"x")); }), "");
+}
+
+TEST(StyleInvalidationTest, AttributesInQueries) {
+  const StyledDocument document(
+      u"<!DOCTYPE html><style>@container style(--a: attr(data-a)) { p { color: "
+      u"red } } @container style(--a: attr(style)) { p { color: blue } }"
+      u"</style><div id=d style=\"--a: '1'\"><p id=p></p></div>");
+  EXPECT_EQ(Kept(document, u"p", [&] { Set(document, u"d", u"data-a", u"1"); }),
+            "");
+  EXPECT_EQ(Kept(document, u"p",
+                 [&] { Set(document, u"d", u"style", u"--a: '1' "); }),
+            "");
+}
+
+TEST(StyleInvalidationTest, RulesThatAreGone) {
+  const StyledDocument document(
+      u"<!DOCTYPE html><style id=s>:has(.a) { color: red }</style>"
+      u"<div id=d><p id=e></p></div><p id=f></p>");
+  const auto set = [&](std::u16string_view value) {
+    return Kept(document, u"def",
+                [&] { Set(document, u"e", u"class", value); });
+  };
+  EXPECT_EQ(set(u"a"), "");
+  document.ById(u"s").SetTextContent(u".b { color: red }");
+  EXPECT_EQ(set(u"c"), "def");
+  EXPECT_EQ(set(u"b a"), "df");
+}
+
+TEST(StyleInvalidationTest, SeparatorsInSelect) {
+  const StyledDocument document(
+      u"<!DOCTYPE html><style>select:invalid { color: red }</style>"
+      u"<select id=s required><div id=d></div><option></select>");
+  const Style before = &document.StyleOf(u"s");
+  Element& separator = *document->CreateElement(html_names::kXhtmlNamespace,
+                                                std::nullopt, u"hr");
+  Insert(document.ById(u"d"), separator, nullptr);
+  const Style with_separator = &document.StyleOf(u"s");
+  EXPECT_FALSE(*before == *with_separator);
+  Remove(separator);
+  EXPECT_TRUE(*before == document.StyleOf(u"s"));
+}
+
+// What a child reads of its parent's style where no property of that differs.
+TEST(StyleInvalidationTest, ParentsWithEqualProperties) {
+  const StyledDocument document(
+      u"<!DOCTYPE html><div id=d><span id=s><p id=p></p></span></div>");
+  EXPECT_EQ(ValuesOf(document.StyleOf(u"p"), "display: block"),
+            "display: block");
+  Set(document, u"d", u"style", u"display: ruby");
+  EXPECT_EQ(ValuesOf(document.StyleOf(u"p"), "display: inline-block"),
+            "display: inline-block");
+
+  const StyledDocument forced(
+      u"<!DOCTYPE html><div id=d style='color-scheme: light'><p id=p "
+      u"style='forced-color-adjust: none; color: light-dark(red, blue)'></p>"
+      u"</div>",
+      {.contrast_theme = "dusk"});
+  EXPECT_EQ(ValuesOf(forced.StyleOf(u"p"), "color: rgb(255, 0, 0)"),
+            "color: rgb(255, 0, 0)");
+  Set(forced, u"d", u"style", u"color-scheme: dark");
+  EXPECT_EQ(ValuesOf(forced.StyleOf(u"p"), "color: rgb(0, 0, 255)"),
+            "color: rgb(0, 0, 255)");
+}
+
+TEST(StyleInvalidationTest, SameStylesAsOfFullRenewal) {
+  for (size_t sheet = 0; sheet < kSheets.size(); ++sheet) {
+    for (uint32_t seed = 0; seed < 12; ++seed) {
+      const StyledDocument document(
+          base::StrCat({seed % 4 == 0 ? u"" : u"<!DOCTYPE html>", u"<style>",
+                        kRules, base::span(kSheets)[sheet], u"</style>",
+                        kMarkup}),
+          {.prefers_dark = seed % 2 == 1,
+           .contrast_theme = seed % 3 == 2 ? "dusk" : "none"});
+      RandomChanges changes(document, seed * 100 + sheet);
+      SCOPED_TRACE(base::StrCat({"sheet ", base::NumberToString(sheet),
+                                 ", seed ", base::NumberToString(seed)}));
+      for (int round = 0; round < 25; ++round) {
+        const size_t steps = round % 5 + 1;
+        for (size_t step = 0; step < steps; ++step) {
+          changes.Change();
+          changes.Read();
+        }
+        if (!CheckStyles(document, changes)) {
+          break;
+        }
+      }
+    }
+  }
+}
+
+}  // namespace mitto

@@ -35,7 +35,7 @@
 #include "mitto/dom/html_stream.h"
 #include "mitto/dom/mutation_observer.h"
 #include "mitto/dom/mutation_record.h"
-#include "mitto/dom/style_version.h"
+#include "mitto/dom/style_invalidation.h"
 #include "mitto/dom/trusted_types_util.h"
 #include "mitto/dom/window.h"
 #include "v8/include/cppgc/persistent.h"
@@ -301,10 +301,6 @@ void CharacterData::ReplaceDataInternal(uint32_t offset,
 
 void CharacterData::ModifyData(
     base::FunctionRef<void(std::u16string& data)> change) {
-  // `:empty` and `:dir()` of those around it read its text.
-  if (IsTextNode()) {
-    IncrementStyleVersion();
-  }
   // Blink's CharacterData::DidModifyData(): a record for the observers that
   // the change concerns, which no script can change meanwhile. The old data is
   // kept only for them, since copying it for each append would make the
@@ -314,11 +310,13 @@ void CharacterData::ModifyData(
       MutationObserverInterestGroup::CreateForCharacterDataMutation(*this);
   if (!recipients) {
     change(data_);
+    style_invalidation::DidChangeText(*this);
     return;
   }
   const cppgc::Persistent<MutationObserverInterestGroup> held(recipients);
   const std::u16string old_data = data_;
   change(data_);
+  style_invalidation::DidChangeText(*this);
   recipients->EnqueueMutationRecord(
       MutationRecord::CreateCharacterData(this, old_data));
 }
