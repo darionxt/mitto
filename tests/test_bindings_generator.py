@@ -2036,6 +2036,36 @@ def test_a_union_of_a_class_and_a_string_is_a_value_the_class_makes() -> None:
     assert "info.GetReturnValue().Set(ToV8Array(isolate, result));" in source
 
 
+def test_a_union_of_undefined_and_a_class_is_a_value_the_class_makes() -> None:
+    # StylePropertyMapReadOnly's get(), (undefined or CSSStyleValue): the class gives undefined or the value's wrapper.
+    union = IdlType(TypeKind.UNION, "undefined or Value", members=(UNDEFINED, IdlType(TypeKind.INTERFACE, "Value")))
+    get = Operation("get", (), union, False, ExtendedAttributes(), ALWAYS)
+    thing = _interface(operation_groups=(OperationGroup("get", (get,), False, 0, ExtendedAttributes(), ALWAYS),))
+    value = _interface(name="Value", tag=3, max_subclass_tag=3)
+    window = _interface(
+        name="Window",
+        tag=2,
+        max_subclass_tag=2,
+        extended_attributes=_extended("Global"),
+        exposed_constructs=("Thing", "Value", "Window"),
+        exposed=tuple(ExposedConstruct(n, "interface", n, ALWAYS) for n in ("Thing", "Value", "Window")),
+    )
+    definitions = Definitions({"Thing": thing, "Value": value, "Window": window}, {}, {}, {}, frozenset())
+    files = write_bindings(
+        definitions,
+        [
+            ImplementedInterface("Thing", "mitto/dom/thing.h"),
+            ImplementedInterface("Value", "mitto/dom/value.h"),
+            ImplementedInterface("Window", "mitto/dom/window.h"),
+        ],
+    )
+
+    source = files["v8_thing.cc"]
+    assert "v8::Local<v8::Value> result = impl->Get();" in source
+    assert "info.GetReturnValue().Set(result);" in source
+    assert '#include "mitto/dom/value.h"' in source
+
+
 def test_overloads_with_optional_arguments_choose_by_count_then_by_type() -> None:
     # Window's postMessage(message, USVString targetOrigin, optional sequence<object> transfer = []) and
     # postMessage(message, optional options = {}).
