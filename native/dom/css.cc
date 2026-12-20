@@ -67,11 +67,8 @@
 
 namespace mitto {
 
-namespace {
-
-// Blink's CSSParserContext of the document of the current realm's window, in
-// the standard mode, which CSS.supports() parses in whatever the document's.
-scoped_refptr<const CssParserContext> CurrentParserContext() {
+// static
+scoped_refptr<const CssParserContext> CSS::CurrentParserContext() {
   const Window& window = Window::Current();
   const Document& document = window.GetDocument();
   CssParserContext::Options options;
@@ -82,8 +79,6 @@ scoped_refptr<const CssParserContext> CurrentParserContext() {
   options.is_secure_context = window.IsSecureContext();
   return base::MakeRefCounted<CssParserContext>(std::move(options));
 }
-
-}  // namespace
 
 // static
 bool CSS::Supports(const std::u16string& property,
@@ -145,8 +140,8 @@ void CSS::RegisterProperty(const bindings::PropertyDefinition& definition,
   }
   const scoped_refptr<const CssParserContext> context =
       document.ElementSheetParserContext();
-  std::optional<CssSyntaxDefinition> syntax = CssSyntaxDefinition::FromString(
-      definition.syntax, context->features());
+  std::optional<CssSyntaxDefinition> syntax =
+      CssSyntaxDefinition::FromString(definition.syntax, context->features());
   if (!syntax) {
     exception_state.ThrowDOMException(
         "SyntaxError",

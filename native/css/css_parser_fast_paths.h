@@ -46,8 +46,8 @@ bool FastPathParseColor(std::u16string_view string,
 // CSSParserFastPaths::MaybeParseValue(), for what it gives otherwise than the
 // parser does: the length, percentage or color that `string` alone is as the
 // value of a longhand, or null. It leaves out the decimals of a number past the
-// seventh, and reads any three or six hexadecimal digits as a color in quirks
-// mode.
+// seventh, reads any three or six hexadecimal digits as a color in quirks mode,
+// and gives the one color of a gap's rule without the list around it.
 scoped_refptr<const CssValue> FastPathParseValue(
     CssPropertyId property_id,
     std::u16string_view string,

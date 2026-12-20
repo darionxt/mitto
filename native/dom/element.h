@@ -48,6 +48,7 @@
 #include <vector>
 
 #include "base/containers/span.h"
+#include "base/functional/function_ref.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/scoped_refptr.h"
 #include "base/memory/stack_allocated.h"
@@ -78,8 +79,10 @@ class DOMStringMap;
 class Element;
 class CustomElementRegistry;
 class InlineCSSStyleDeclaration;
+class InlineStylePropertyMap;
 class NamedNodeMap;
 class ShadowRoot;
+class StylePropertyMap;
 enum class CssPseudoType : uint8_t;
 enum class RegistryAssignment;
 enum class ShadowRootMode;
@@ -545,12 +548,20 @@ class Element : public Node {
   // The declarations to change. DidChangeInlineStyle() follows a change.
   MutableCssPropertyValueSet& InlineStyleToChange();
   void DidChangeInlineStyle();
+  // Runs `change`, which changes the declarations for script and says what came
+  // of it, as Blink does in a StyleAttributeMutationScope: mutation observers
+  // get a record of a change, and a custom element its attributeChangedCallback
+  // for each write, whether or not it changed anything.
+  void ChangeInlineStyle(
+      base::FunctionRef<MutableCssPropertyValueSet::SetResult()> change);
   // Blink's SetInlineStyleProperty() calls, which no policy checks: sets the
   // declarations to those of `style`, as a document of a kind builds its
   // elements' style.
   void SetInlineStyleProperties(std::u16string_view style);
   // The member of ElementCSSInlineStyle, the same object on each read.
   CSSStyleDeclaration* Style();
+  // The other one, the same object on each read too.
+  StylePropertyMap* AttributeStyleMap();
 
   // Blink's SetAttributeWithValidation(): sets the value of `attribute`, a
   // node of this element's, to what Trusted Types give for `value`, unless
@@ -965,6 +976,7 @@ class Element : public Node {
   cppgc::Member<DOMTokenList> part_;
   cppgc::Member<DOMStringMap> dataset_;
   cppgc::Member<InlineCSSStyleDeclaration> style_;
+  cppgc::Member<InlineStylePropertyMap> attribute_style_map_;
   cppgc::Member<ShadowRoot> shadow_root_;
 
   scoped_refptr<const ComputedStyle> computed_style_;

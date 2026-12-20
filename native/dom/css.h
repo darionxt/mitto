@@ -49,9 +49,12 @@
 
 #include <string>
 
+#include "base/memory/scoped_refptr.h"
+
 namespace mitto {
 
 class CSSUnitValue;
+class CssParserContext;
 class HighlightRegistry;
 
 namespace bindings {
@@ -61,6 +64,11 @@ struct PropertyDefinition;
 
 class CSS final {
  public:
+  // Blink's CSSParserContext of an ExecutionContext: that of the document of
+  // the current realm's window, in the standard mode whatever the document's,
+  // in which CSS.supports() and the Typed OM parse.
+  static scoped_refptr<const CssParserContext> CurrentParserContext();
+
   CSS() = delete;
 
   // Whether Chrome has the property and it takes the value, which

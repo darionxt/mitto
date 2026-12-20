@@ -48,6 +48,10 @@ class CSSUnitValue final : public CSSNumericValue {
 
   // CSSStyleValue:
   scoped_refptr<const CssValue> ToCssValue() const override;
+  // A value that the property has no literal for, such as -1px for a width,
+  // is a calc() of it, which computes to the nearest one that it has.
+  scoped_refptr<const CssValue> ToCssValueForProperty(
+      CssPropertyId property) const override;
 
   // CSSNumericValue:
   CSSNumericValue* Negate() override;

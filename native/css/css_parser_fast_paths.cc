@@ -25,6 +25,7 @@
 #include "mitto/bindings/runtime_feature_set.h"
 #include "mitto/css/css_color_values.h"
 #include "mitto/css/css_function_value.h"
+#include "mitto/css/css_identifier_value.h"
 #include "mitto/css/css_parser_mode.h"
 #include "mitto/css/css_parsing_utils.h"
 #include "mitto/css/css_primitive_value.h"
@@ -32,6 +33,7 @@
 #include "mitto/css/css_value.h"
 #include "mitto/css/css_value_id.h"
 #include "mitto/css/css_value_list.h"
+#include "mitto/css/style_color.h"
 
 namespace mitto {
 
@@ -1092,6 +1094,15 @@ scoped_refptr<const CssValue> FastPathParseValue(
                              IsQuirksModeBehavior(context.mode()) &&
                                  ColorPropertyAllowsQuirkyColor(property_id))) {
     return base::MakeRefCounted<CssColor>(color);
+  }
+  if (const CssValueId keyword = CssValueIdFromName(string);
+      IsColorProperty(property_id) && IsColorKeyword(keyword) &&
+      IsValueAllowedInMode(keyword, context.mode()) &&
+      ((keyword != CssValueId::kAccentcolor &&
+        keyword != CssValueId::kAccentcolortext) ||
+       context.features().IsEnabled(
+           bindings::RuntimeFeature::kCSSAccentColorKeyword))) {
+    return base::MakeRefCounted<CssIdentifierValue>(keyword);
   }
   return ParseSimpleTransform(property_id, LSpan(*chars));
 }

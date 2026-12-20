@@ -3798,3 +3798,15 @@ def test_overloads_that_take_each_count_in_turn_never_fail_by_their_count() -> N
     source = _bindings_of(thing, ImplementedInterface("Thing", "mitto/dom/thing.h", implemented=("request",)))
 
     assert "Overload resolution failed." not in source
+
+
+def test_a_union_with_undefined_is_a_value_that_the_class_makes() -> None:
+    # StylePropertyMapReadOnly's get(), (undefined or CSSStyleValue).
+    union = IdlType(TypeKind.UNION, "undefined or Thing", members=(UNDEFINED, IdlType(TypeKind.INTERFACE, "Thing")))
+    get = Operation("get", (), union, False, ExtendedAttributes(), ALWAYS)
+    thing = _interface(operation_groups=(OperationGroup("get", (get,), False, 0, ExtendedAttributes(), ALWAYS),))
+
+    source = _bindings_of(thing, ImplementedInterface("Thing", "mitto/dom/thing.h"))
+
+    assert "v8::Local<v8::Value> result = impl->Get();" in source
+    assert "info.GetReturnValue().Set(result);" in source
