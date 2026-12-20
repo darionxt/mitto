@@ -29,17 +29,38 @@ bool IsBlockFragmented(const BoxFragmentBuilder& fragment_builder) {
 
 InlineChildLayoutContext::InlineChildLayoutContext(
     const InlineNode& node,
-    BoxFragmentBuilder* container_builder)
+    BoxFragmentBuilder* container_builder,
+    LineInfo* line_info)
     : container_builder_(container_builder),
       items_builder_(node,
                      container_builder->GetWritingDirection(),
-                     IsBlockFragmented(*container_builder)) {
+                     IsBlockFragmented(*container_builder)),
+      line_info_(line_info) {
+  container_builder->SetItemsBuilder(ItemsBuilder());
+}
+
+InlineChildLayoutContext::InlineChildLayoutContext(
+    const InlineNode& node,
+    BoxFragmentBuilder* container_builder,
+    ScoreLineBreakContext* score_line_break_context)
+    : container_builder_(container_builder),
+      items_builder_(node,
+                     container_builder->GetWritingDirection(),
+                     IsBlockFragmented(*container_builder)),
+      score_line_break_context_(score_line_break_context) {
   container_builder->SetItemsBuilder(ItemsBuilder());
 }
 
 InlineChildLayoutContext::~InlineChildLayoutContext() {
   container_builder_->SetItemsBuilder(nullptr);
 }
+
+SimpleInlineChildLayoutContext::SimpleInlineChildLayoutContext(
+    const InlineNode& node,
+    BoxFragmentBuilder* container_builder)
+    : InlineChildLayoutContext(node, container_builder, &line_info_storage_) {}
+
+SimpleInlineChildLayoutContext::~SimpleInlineChildLayoutContext() = default;
 
 LogicalLineItems& InlineChildLayoutContext::AcquireTempLogicalLineItems() {
   if (LogicalLineItems* line_items = temp_logical_line_items_) {
