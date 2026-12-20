@@ -220,7 +220,6 @@ def test_the_comparisons_look_at_the_fields_they_name() -> None:
     [
         field("is-x-inherited", "bool", is_inherited_flag=True),
         field("is-stacking-context", "bool", field_template="derived_flag"),
-        field("background", "FillLayer"),
         field("letter-spacing", "float"),
     ],
 )

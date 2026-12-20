@@ -24,6 +24,13 @@
 // Copyright (C) 2003, 2007, 2010 Apple Inc. All rights reserved.
 //           (C) 2000 Simon Hausmann <hausmann@kde.org>
 // Copyright (C) 2003, 2006, 2010 Apple Inc. All rights reserved.
+//           (C) 2000 Dirk Mueller (mueller@kde.org)
+//           (C) 2004 Allan Sandfeld Jensen (kde@carewolf.com)
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2011 Apple Inc.
+//               All rights reserved.
+// Copyright (C) 2009 Google Inc. All rights reserved.
+// Copyright (C) 2009 Torch Mobile Inc. All rights reserved.
+//               (http://www.torchmobile.com/)
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -104,6 +111,7 @@
 // Upstream: third_party/blink/renderer/core/html/html_marquee_element.cc
 // Upstream: third_party/blink/renderer/core/html/html_quote_element.cc
 // Upstream: third_party/blink/renderer/core/layout/generated_children.h
+// Upstream: third_party/blink/renderer/core/layout/layout_object.cc
 // Upstream: third_party/blink/renderer/core/layout/layout_view.cc
 // Upstream: third_party/blink/renderer/core/scroll/scrollbar_theme_aura.cc
 // Upstream: ui/native_theme/native_theme_fluent.h
@@ -156,6 +164,7 @@
 #include "mitto/dom/user_agent_part.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
+#include "mitto/style/content_data.h"
 #include "mitto/style/css_to_length_conversion_data.h"
 #include "mitto/style/default_style_sheets.h"
 #include "mitto/style/match_result.h"
@@ -197,11 +206,13 @@ class ElementContext final : public StyleResolverState::ElementContext {
   ElementContext(Element& element,
                  const UserAgentPart* part,
                  PseudoId pseudo_id,
-                 StyleEngine& engine)
+                 StyleEngine& engine,
+                 bool is_generated = false)
       : element_(element),
         part_(part),
         pseudo_id_(pseudo_id),
-        engine_(engine) {}
+        engine_(engine),
+        is_generated_(is_generated) {}
 
   // No box says how large a container is yet.
   std::optional<double> ContainerWidth() const override { return std::nullopt; }
@@ -231,9 +242,11 @@ class ElementContext final : public StyleResolverState::ElementContext {
   }
 
   bool SupportsBaseAppearance(AppearanceValue appearance) const override {
-    return mitto::SupportsBaseAppearance(
-        part_ && part_->id == kPseudoIdPickerSelect ? part_->host : element_,
-        appearance);
+    return !is_generated_ &&
+           mitto::SupportsBaseAppearance(
+               part_ && part_->id == kPseudoIdPickerSelect ? part_->host
+                                                           : element_,
+               appearance);
   }
   bool IsFileSelectorButton() const override {
     return part_ && part_->id == kPseudoIdFileSelectorButton;
@@ -264,6 +277,8 @@ class ElementContext final : public StyleResolverState::ElementContext {
   const UserAgentPart* const part_;
   const PseudoId pseudo_id_;
   StyleEngine& engine_;
+  // Whether it is for a pseudo-element that Blink has an element for.
+  const bool is_generated_;
 };
 
 scoped_refptr<const CssPropertyValueSet> DeclarationsOf(
@@ -673,19 +688,24 @@ bool HasPseudoElement(const Element& element,
       pseudo_style.Display() == EDisplay::kNone) {
     return false;
   }
-  // No style says yet that a pseudo-element has no content.
+  const ContentData* const content = pseudo_style.Content();
   switch (pseudo_id) {
     case kPseudoIdBefore:
     case kPseudoIdAfter:
-      return style.HasPseudoElementStyle(pseudo_id);
+      return style.HasPseudoElementStyle(pseudo_id) && content &&
+             !content->IsNone();
     case kPseudoIdPickerIcon:
-      return style.HasPseudoElementStyle(pseudo_id) &&
-             element.HasHTMLTagName(u"select");
+      return style.HasPseudoElementStyle(pseudo_id) && content &&
+             !content->IsNone() && element.HasHTMLTagName(u"select");
     case kPseudoIdCheckMark:
-      return style.HasPseudoElementStyle(pseudo_id) &&
-             IsOptionOfBaseSelect(element, style);
+      return style.HasPseudoElementStyle(pseudo_id) && content &&
+             !content->IsNone() && IsOptionOfBaseSelect(element, style);
     case kPseudoIdMarker:
-      return style.IsDisplayListItem();
+      if (!style.IsDisplayListItem()) {
+        return false;
+      }
+      return content ? !content->IsNone()
+                     : style.ListStyleType() || style.ListStyleImage();
     case kPseudoIdBackdrop:
       return style.HasPseudoElementStyle(pseudo_id) &&
              style.Overlay() == EOverlay::kAuto &&
@@ -818,6 +838,12 @@ bool TakesBoxOfPseudoElement(const Element& element,
   if (pseudo_id == kPseudoIdBackdrop || HasUserAgentPart(element, pseudo_id)) {
     return true;
   }
+  // LayoutObject::CreateObject(): an element whose content is one image is an
+  // image, with no box of a pseudo-element in it.
+  if (const ContentData* const content = style.Content();
+      content && content->IsOneImage()) {
+    return false;
+  }
   const std::u16string& name = element.LocalName();
   if (element.NamespaceURI() == html_names::kSvgNamespace) {
     return name == u"foreignObject";
@@ -860,32 +886,48 @@ scoped_refptr<const ComputedStyle> ResolvePseudoElementStyle(
               engine, match_result)
       .MatchAllRules();
 
-  const ElementContext context(element, /*part=*/nullptr, pseudo_id, engine);
-  StyleResolverState state(StateOptions(element, /*part=*/nullptr, context,
-                                        pseudo_id, parents, engine));
-  ComputedStyleBuilder& builder = state.builder();
-  if (!state.is_for_highlight() &&
-      parents.parent.EffectiveZoom() != engine.InitialZoom()) {
-    SetZoomedInitialLineWidths(parents.parent.EffectiveZoom(), builder);
-  }
-  StyleCascade(match_result, state).Apply();
-  builder.SetIsOriginalDisplayInlineType(builder.IsDisplayInlineType());
-  AdjustComputedStyle(element, /*part=*/nullptr, state);
+  // A generated one is an element of its own in Blink, so that it takes the
+  // base appearance from around it, where any other asks its element for that.
+  // Only a select's answer makes a difference.
+  const bool is_select = element.HasHTMLTagName(u"select");
+  // Null where that shows that a select's is not generated.
+  const auto resolve =
+      [&](bool is_generated) -> scoped_refptr<const ComputedStyle> {
+    const ElementContext context(element, /*part=*/nullptr, pseudo_id, engine,
+                                 is_generated);
+    StyleResolverState state(StateOptions(element, /*part=*/nullptr, context,
+                                          pseudo_id, parents, engine));
+    ComputedStyleBuilder& builder = state.builder();
+    if (!state.is_for_highlight() &&
+        parents.parent.EffectiveZoom() != engine.InitialZoom()) {
+      SetZoomedInitialLineWidths(parents.parent.EffectiveZoom(), builder);
+    }
+    StyleCascade(match_result, state).Apply();
+    builder.SetIsOriginalDisplayInlineType(builder.IsDisplayInlineType());
+    AdjustComputedStyle(element, /*part=*/nullptr, state);
 
-  // A highlight is in the link that its element is, or in none.
-  builder.SetInsideLink(!state.is_for_highlight() ? parents.parent.InsideLink()
-                        : pseudo_class_state::IsLink(element)
-                            ? EInsideLink::kInsideUnvisitedLink
-                            : EInsideLink::kNotInsideLink);
-  if (pseudo_id == kPseudoIdBefore || pseudo_id == kPseudoIdAfter) {
-    AdjustLocaleOfQuoteMark(element, pseudo_id, parents.parent, engine,
-                            builder);
-  }
-  if (!HasPseudoElement(element, *element.ComputedStyleOf(engine.Version()),
-                        pseudo_id, builder)) {
-    builder.SetIsEnsuredInDisplayNone();
-  }
-  return builder.BuildStyle();
+    // A highlight is in the link that its element is, or in none.
+    builder.SetInsideLink(!state.is_for_highlight()
+                              ? parents.parent.InsideLink()
+                          : pseudo_class_state::IsLink(element)
+                              ? EInsideLink::kInsideUnvisitedLink
+                              : EInsideLink::kNotInsideLink);
+    if (pseudo_id == kPseudoIdBefore || pseudo_id == kPseudoIdAfter) {
+      AdjustLocaleOfQuoteMark(element, pseudo_id, parents.parent, engine,
+                              builder);
+    }
+    if (!is_generated ||
+        !HasPseudoElement(element, *element.ComputedStyleOf(engine.Version()),
+                          pseudo_id, builder)) {
+      if (is_generated && is_select) {
+        return nullptr;
+      }
+      builder.SetIsEnsuredInDisplayNone();
+    }
+    return builder.BuildStyle();
+  };
+  scoped_refptr<const ComputedStyle> style = resolve(/*is_generated=*/true);
+  return style ? style : resolve(/*is_generated=*/false);
 }
 
 KleeneValue EvaluateContainerStyleFeature(Element& container,

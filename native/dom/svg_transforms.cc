@@ -338,6 +338,10 @@ void SVGTransformValue::SetSkewY(float new_angle) {
   matrix.SkewY(new_angle);
 }
 
+std::array<float, 2> SVGTransformValue::Center() const {
+  return RotationCenter(matrix, angle);
+}
+
 std::u16string SVGTransformValue::Text() const {
   std::array<double, 6> arguments;
   size_t count = 0;
@@ -364,7 +368,7 @@ std::u16string SVGTransformValue::Text() const {
     case kRotate: {
       text = u"rotate(";
       arguments[count++] = angle;
-      const std::array<float, 2> center = RotationCenter(matrix, angle);
+      const std::array<float, 2> center = Center();
       if (center[0] != 0 || center[1] != 0) {
         arguments[count++] = center[0];
         arguments[count++] = center[1];

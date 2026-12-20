@@ -30,6 +30,7 @@
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_value_conversion.h"
 #include "mitto/style/computed_value_layout.h"
+#include "mitto/style/computed_value_paint.h"
 #include "mitto/style/computed_value_table.h"
 #include "mitto/style/length_types.h"
 #include "mitto/style/logical_property.h"
@@ -41,6 +42,7 @@ namespace mitto {
 namespace {
 
 using computed_value_conversion::KeywordValue;
+using computed_value_conversion::LayerPositionsValue;
 using computed_value_conversion::PixelValue;
 using computed_value_conversion::SpaceSeparated;
 using computed_value_conversion::ValueOf;
@@ -219,7 +221,8 @@ scoped_refptr<const CssValue> ShorthandValues::Font() const {
       !font.language_override.empty() || font.kerning != initial.kerning ||
       !font.optical_sizing || font.size_adjust ||
       font.variant_position != initial.variant_position ||
-      font.variant_emoji != initial.variant_emoji) {
+      font.variant_emoji != initial.variant_emoji ||
+      font.variant_alternates.get()) {
     return nullptr;
   }
   const auto stretch = kStretchKeywords.find(font.stretch.value());
@@ -278,8 +281,7 @@ scoped_refptr<const CssValue> ShorthandValues::FontVariant() const {
   for (const CssPropertyId longhand : LonghandsOf(shorthand_)) {
     scoped_refptr<const CssValue> value =
         LonghandValue(longhand, style_, phase_);
-    // A style holds no font-variant-alternates yet, which then is normal.
-    if (value && !IsNormal(*value)) {
+    if (!IsNormal(*value)) {
       values.push_back(std::move(value));
     }
   }
@@ -392,6 +394,7 @@ scoped_refptr<const CssValue> ShorthandValue(CssPropertyId shorthand,
     case CssPropertyId::kBorderRight:
     case CssPropertyId::kBorderTop:
     case CssPropertyId::kFlex:
+    case CssPropertyId::kListStyle:
     case CssPropertyId::kOutline:
     case CssPropertyId::kTextEmphasis:
     case CssPropertyId::kWebkitTextStroke:
@@ -443,8 +446,22 @@ scoped_refptr<const CssValue> ShorthandValue(CssPropertyId shorthand,
     case CssPropertyId::kOverscrollBehavior:
       return values.DistinctPair();
 
+    case CssPropertyId::kBackground:
+      return computed_value_functions::ValueOfBackgroundShorthand(style, phase);
+    case CssPropertyId::kBackgroundPosition:
+      return LayerPositionsValue(style.BackgroundLayers(), style);
+    case CssPropertyId::kBorderImage:
+      return style.BorderImage().WholeValue(style);
     case CssPropertyId::kColumns:
       return computed_value_functions::ValueOfColumnsShorthand(style, phase);
+    case CssPropertyId::kMarker:
+      return computed_value_functions::ValueOfMarkerShorthand(style);
+    case CssPropertyId::kMask:
+      return computed_value_functions::ValueOfMaskShorthand(style);
+    case CssPropertyId::kMaskPosition:
+      return LayerPositionsValue(style.MaskLayers(), style);
+    case CssPropertyId::kOffset:
+      return computed_value_functions::ValueOfOffsetShorthand(style);
     case CssPropertyId::kPageBreakAfter:
       return computed_value_functions::ValueOfPageBreak(style.BreakAfter());
     case CssPropertyId::kPageBreakBefore:
@@ -460,6 +477,8 @@ scoped_refptr<const CssValue> ShorthandValue(CssPropertyId shorthand,
     case CssPropertyId::kWebkitColumnBreakInside:
       return computed_value_functions::ValueOfWebkitColumnBreak(
           style.BreakInside());
+    case CssPropertyId::kWebkitMaskBoxImage:
+      return style.MaskBoxImage().WholeValue(style);
 
     case CssPropertyId::kBorderRadius:
       return values.BorderRadius();
