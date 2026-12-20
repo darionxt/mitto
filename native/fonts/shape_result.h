@@ -110,6 +110,13 @@ struct ShapedRun {
   std::vector<ShapedGlyph> glyphs;
 };
 
+// The space that `text-autospace` adds before the character at an index, in
+// pixels.
+struct OffsetWithSpacing {
+  uint32_t offset = 0;
+  float spacing = 0;
+};
+
 // Text as glyphs with their widths. An offset is in UTF-16 code units, from the
 // start of the result if nothing else is said; an index is one into the whole
 // text that was shaped. Layout's units are of 1/64 px.
@@ -170,6 +177,25 @@ class ShapeResult {
   int32_t ApplyExpansion(text::TextJustify method,
                          ShapeResultExpansion& expansion,
                          int32_t text_start_offset);
+
+  // Adds the space that `text-autospace` puts before the characters at the
+  // indices, which ascend and are within this. The character before each index
+  // then has auto-spacing after it, which a copy, as of a part, does not know.
+  void ApplyTextAutoSpacing(
+      base::span<const OffsetWithSpacing> offsets_with_spacing);
+  bool HasAutoSpacingAfter(uint32_t index) const;
+  bool HasAutoSpacingBefore(uint32_t index) const;
+  // The part between two indices without the auto-spacing before
+  // `break_index`, which a line that ends there does not have.
+  ShapeResult UnapplyAutoSpacing(float spacing_width,
+                                 uint32_t start_index,
+                                 uint32_t break_index) const;
+  // The index after `index`, if the character there, with auto-spacing after
+  // it, fits before `position` without it, or `index`. `position` is from the
+  // left, in layout's units, and EnsurePositionData() is to be called before.
+  uint32_t AdjustOffsetForAutoSpacing(float spacing_width,
+                                      uint32_t index,
+                                      int32_t position) const;
 
   // Whether the text can be cut before its first character, so that it does not
   // have to be shaped again as the start of a line.
@@ -262,12 +288,31 @@ class ShapeResult {
   // The runs' glyphs have changed.
   void Invalidate();
 
+  template <TextDirection kDirection, typename Iterator>
+  void ApplyTextAutoSpacingCore(Iterator offset_begin, Iterator offset_end);
+
   uint32_t start_index_;
   uint32_t num_characters_;
   TextDirection direction_;
   bool is_applied_spacing_ = false;
   bool is_applied_expansion_ = false;
   std::vector<ShapedRun> runs_;
+  // Of each character from the start, whether `text-autospace` put space after
+  // it, or empty if it put none. Blink keeps it with the characters' places,
+  // which a copy does not take, though a move does.
+  struct AutoSpacingAfter {
+    AutoSpacingAfter() = default;
+    AutoSpacingAfter(const AutoSpacingAfter&) {}
+    AutoSpacingAfter& operator=(const AutoSpacingAfter&) {
+      flags.clear();
+      return *this;
+    }
+    AutoSpacingAfter(AutoSpacingAfter&&) = default;
+    AutoSpacingAfter& operator=(AutoSpacingAfter&&) = default;
+
+    std::vector<bool> flags;
+  };
+  AutoSpacingAfter has_auto_spacing_after_;
   // Blink sums the runs' widths, and all the advances once it has computed the
   // positions.
   mutable float width_ = 0;

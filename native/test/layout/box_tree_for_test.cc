@@ -357,6 +357,10 @@ void SetKeyword(ComputedStyleBuilder& builder,
                                           {"left", ETextAlignLast::kLeft},
                                           {"right", ETextAlignLast::kRight},
                                           {"start", ETextAlignLast::kStart}}));
+  } else if (property == "text-autospace") {
+    builder.SetTextAutospace(ToKeyword<ETextAutospace>(
+        value, {{"no-autospace", ETextAutospace::kNoAutospace},
+                {"normal", ETextAutospace::kNormal}}));
   } else if (property == "text-indent") {
     builder.SetTextIndent(ToLength(value));
   } else if (property == "text-justify") {
@@ -365,6 +369,11 @@ void SetKeyword(ComputedStyleBuilder& builder,
                 {"inter-character", TextJustify::kInterCharacter},
                 {"inter-word", TextJustify::kInterWord},
                 {"none", TextJustify::kNone}}));
+  } else if (property == "text-orientation") {
+    builder.SetTextOrientation(ToKeyword<ETextOrientation>(
+        value, {{"mixed", ETextOrientation::kMixed},
+                {"sideways", ETextOrientation::kSideways},
+                {"upright", ETextOrientation::kUpright}}));
   } else if (property == "text-overflow") {
     // A string is in double quotes.
     if (value.size() >= 2 && value.front() == '"' && value.back() == '"') {

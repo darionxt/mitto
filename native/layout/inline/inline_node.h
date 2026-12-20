@@ -122,7 +122,8 @@ class InlineNode : public LayoutInputNode {
   void CollectInlines(InlineNodeData& data) const;
   // Splits the items where the direction of the text changes.
   void SegmentBidiRuns(InlineNodeData& data) const;
-  void ShapeText(InlineItemsData& data) const;
+  // Shapes the text of the items, and adds the space of `text-autospace`.
+  void ShapeText(InlineNodeData& data) const;
 };
 
 template <>

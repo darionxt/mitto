@@ -100,6 +100,12 @@ int32_t CeilToLayoutUnit(float pixels) {
   return base::saturated_cast<int32_t>(ceilf(pixels * (1 << kLayoutBits)));
 }
 
+// HarfBuzzRunGlyphData::AddAdvance(float).
+void AddAdvance(ShapedGlyph& glyph, float value) {
+  glyph.advance = base::ClampAdd(
+      glyph.advance, base::ClampRound<int32_t>(value * (1 << kAdvanceBits)));
+}
+
 int64_t SumAdvances(base::span<const ShapedGlyph> glyphs) {
   int64_t total = 0;
   for (const ShapedGlyph& glyph : glyphs) {
@@ -356,6 +362,214 @@ int32_t ShapeResult::ApplyExpansion(text::TextJustify method,
   }
   Invalidate();
   return spacing_after;
+}
+
+bool ShapeResult::HasAutoSpacingAfter(uint32_t index) const {
+  if (!has_auto_spacing_after_.flags.empty() && index >= StartIndex() &&
+      index < EndIndex()) {
+    return has_auto_spacing_after_.flags[index - StartIndex()];
+  }
+  return false;
+}
+
+bool ShapeResult::HasAutoSpacingBefore(uint32_t index) const {
+  return HasAutoSpacingAfter(index - 1);
+}
+
+void ShapeResult::ApplyTextAutoSpacing(
+    base::span<const OffsetWithSpacing> offsets_with_spacing) {
+  // `offsets_with_spacing` must be non-empty, ascending list without the same
+  // offsets.
+  DCHECK(!offsets_with_spacing.empty());
+  DCHECK(std::ranges::adjacent_find(
+             offsets_with_spacing,
+             [](const OffsetWithSpacing& lhs, const OffsetWithSpacing& rhs) {
+               return lhs.offset >= rhs.offset;
+             }) == offsets_with_spacing.end());
+  DCHECK_GE(offsets_with_spacing.front().offset, StartIndex());
+  DCHECK_LE(offsets_with_spacing.back().offset, EndIndex());
+
+  if (has_auto_spacing_after_.flags.empty()) {
+    has_auto_spacing_after_.flags.resize(num_characters_);
+  }
+  if (IsLtr()) [[likely]] {
+    ApplyTextAutoSpacingCore<TextDirection::kLtr>(offsets_with_spacing.begin(),
+                                                  offsets_with_spacing.end());
+  } else {
+    ApplyTextAutoSpacingCore<TextDirection::kRtl>(offsets_with_spacing.rbegin(),
+                                                  offsets_with_spacing.rend());
+  }
+  // Blink computes the width from all the advances again, as the places of the
+  // characters are.
+  int64_t total_advance = 0;
+  for (const ShapedRun& run : runs_) {
+    total_advance += SumAdvances(run.glyphs);
+  }
+  width_ = ToFloat(total_advance);
+  Invalidate();
+}
+
+template <TextDirection kDirection, typename Iterator>
+void ShapeResult::ApplyTextAutoSpacingCore(Iterator offset_begin,
+                                           Iterator offset_end) {
+  DCHECK(offset_begin != offset_end);
+  Iterator current_offset = offset_begin;
+  if (current_offset->offset == StartIndex()) [[unlikely]] {
+    // Enter this branch if the previous item's direction is RTL and current
+    // item's direction is LTR. In this case, spacing cannot be added to the
+    // advance of the previous run, otherwise it might be a wrong position after
+    // line break. Instead, the spacing is added to the offset of the first run.
+    if (Direction() == TextDirection::kRtl) {
+      // TODO(https://crbug.com/1463890): Here should be item's direction !=
+      // base direction .
+      ++current_offset;
+    } else {
+      for (ShapedRun& run : runs_) {
+        if (run.glyphs.empty()) [[unlikely]] {
+          continue;
+        }
+        DCHECK_EQ(run.start, current_offset->offset);
+        // Blink also moves the glyphs of the first character by the spacing,
+        // which changes no width.
+        size_t last_glyph_of_first_char = 0;
+        for (size_t i = 0; i < run.glyphs.size(); ++i) {
+          if (run.glyphs[i].character_index != 0) {
+            break;
+          }
+          last_glyph_of_first_char = i;
+        }
+        AddAdvance(run.glyphs[last_glyph_of_first_char],
+                   current_offset->spacing);
+        run.width += current_offset->spacing;
+        ++current_offset;
+        break;
+      }
+    }
+  }
+
+  for (ShapedRun& run : runs_) {
+    if (current_offset == offset_end) {
+      break;
+    }
+    uint32_t offset = current_offset->offset;
+    DCHECK_GE(offset, run.start);
+    uint32_t offset_in_run = offset - run.start;
+    if (offset_in_run > run.length) {
+      continue;
+    }
+
+    float total_space_for_run = 0;
+    std::vector<ShapedGlyph>& glyphs = run.glyphs;
+    for (size_t i = 0; i < glyphs.size(); ++i) {
+      // `character_index` may repeat or skip. Add the spacing to the glyph
+      // before the first one that is equal to or greater than `offset_in_run`.
+      const uint32_t next_character_index =
+          i + 1 < glyphs.size() ? glyphs[i + 1].character_index : run.length;
+      bool should_add_spacing;
+      if constexpr (kDirection == TextDirection::kLtr) {
+        // In the following example, add the spacing to the glyph 2 if the
+        // `offset_in_run` is 1, 2, or 3.
+        //   Glyph|0|1|2|3|4|5|
+        //   Char |0|0|0|3|3|4|
+        should_add_spacing = next_character_index >= offset_in_run;
+      } else {
+        // TODO(crbug.com/1463890): RTL might need more considerations, both
+        // the protocol and the logic.
+        // In the following example, add the spacing to the glyph 2 if the
+        // `offset_in_run` is 1, 2, or 3.
+        //   Glyph|0|1|2|3|4|5|
+        //   Char |4|3|3|0|0|0|
+        if (offset_in_run == run.length) {
+          // Except when adding to the end of the run. In that case, add to the
+          // last glyph.
+          should_add_spacing = i == glyphs.size() - 1;
+        } else {
+          should_add_spacing = next_character_index < offset_in_run;
+        }
+      }
+      if (should_add_spacing) {
+        AddAdvance(glyphs[i], current_offset->spacing);
+        total_space_for_run += current_offset->spacing;
+
+        const uint32_t before = offset - 1 - StartIndex();
+        DCHECK(!has_auto_spacing_after_.flags[before]);
+        has_auto_spacing_after_.flags[before] = true;
+
+        if (++current_offset == offset_end) {
+          break;
+        }
+        offset = current_offset->offset;
+        DCHECK_GE(offset, run.start);
+        offset_in_run = offset - run.start;
+      }
+    }
+    run.width += total_space_for_run;
+  }
+}
+
+ShapeResult ShapeResult::UnapplyAutoSpacing(float spacing_width,
+                                            uint32_t start_index,
+                                            uint32_t break_index) const {
+  DCHECK_GE(start_index, StartIndex());
+  DCHECK_GT(break_index, start_index);
+  DCHECK_LE(break_index, EndIndex());
+  DCHECK(HasAutoSpacingBefore(break_index));
+
+  // Create a `ShapeResult` for the character before `break_index`.
+  ShapeResult sub_range = SubRange(start_index, break_index);
+
+  // Remove the auto-spacing from the last glyph.
+  for (ShapedRun& run : std::views::reverse(sub_range.runs_)) {
+    if (run.glyphs.empty()) [[unlikely]] {
+      continue;
+    }
+    ShapedGlyph& last_glyph = run.glyphs.back();
+    DCHECK_GE(ToFloat(last_glyph.advance), spacing_width);
+    AddAdvance(last_glyph, -spacing_width);
+    run.width -= spacing_width;
+    sub_range.width_ -= spacing_width;
+    break;
+  }
+  sub_range.Invalidate();
+  return sub_range;
+}
+
+uint32_t ShapeResult::AdjustOffsetForAutoSpacing(float spacing_width,
+                                                 uint32_t index,
+                                                 int32_t position) const {
+  CHECK_EQ(character_position_.size(), NumCharacters());
+  DCHECK(HasAutoSpacingAfter(index));
+  DCHECK_GE(index, StartIndex());
+  uint32_t offset = index - StartIndex();
+  DCHECK_LT(offset, NumCharacters());
+  const auto x_position_at = [this](uint32_t i) {
+    return static_cast<float>(character_position_[i].x_position) /
+           (1 << kLayoutBits);
+  };
+  // If the next character fits in `position + spacing_width`, then advance
+  // the break offset. The auto-spacing at line edges will be removed by
+  // `UnapplyAutoSpacing`.
+  float x = static_cast<float>(position) / (1 << kLayoutBits);
+  if (IsLtr()) {
+    x += spacing_width;
+    if (offset + 1 < NumCharacters()) {
+      if (x_position_at(offset + 1) <= x) {
+        ++offset;
+      }
+    } else if (Width() <= x) {
+      offset = NumCharacters();
+    }
+  } else {
+    x -= spacing_width;
+    if (offset + 1 < NumCharacters()) {
+      if (x_position_at(offset + 1) >= x) {
+        ++offset;
+      }
+    } else if (Width() <= -x) {
+      offset = NumCharacters();
+    }
+  }
+  return offset + StartIndex();
 }
 
 bool ShapeResult::IsStartSafeToBreak() const {
