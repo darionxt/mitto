@@ -13,7 +13,10 @@
 #include <utility>
 
 #include "base/memory/scoped_refptr.h"
+#include "mitto/fonts/font.h"
 #include "mitto/fonts/font_description.h"
+#include "mitto/fonts/font_orientation.h"
+#include "mitto/fonts/simple_font_data.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/length.h"
 #include "mitto/style/style_font.h"
@@ -253,6 +256,56 @@ TEST(FontBuilderTest, AdjustedSizes) {
   EXPECT_EQ(adjusted("font-size-adjust:1"), 40);
   EXPECT_EQ(adjusted("font-size-adjust:from-font"), 20);
   EXPECT_EQ(adjusted("font-size-adjust:cap-height 0.35"), 10);
+}
+
+// Not one of Blink's tests: the font takes the orientation that the writing
+// mode and text-orientation give it, once the builder is told of a change to
+// either, as Blink's FontBuilder is.
+TEST(FontBuilderTest, Orientation) {
+  using fonts::FontOrientation;
+  ComputedStyleBuilder builder(TestInitialStyle());
+  FontBuilder font_builder(builder, TestFontCache(), /*quirks_mode=*/false);
+  builder.SetWritingMode(WritingMode::kVerticalRl);
+  font_builder.CreateFont(TestInitialStyle());
+  EXPECT_EQ(builder.GetFontDescription().orientation,
+            FontOrientation::kHorizontal);
+
+  font_builder.DidChangeWritingMode();
+  font_builder.CreateFont(TestInitialStyle());
+  EXPECT_EQ(builder.GetFontDescription().orientation,
+            FontOrientation::kVerticalMixed);
+
+  builder.SetTextOrientation(ETextOrientation::kUpright);
+  font_builder.DidChangeTextOrientation();
+  font_builder.CreateFont(TestInitialStyle());
+  EXPECT_EQ(builder.GetFontDescription().orientation,
+            FontOrientation::kVerticalUpright);
+  EXPECT_EQ(
+      builder.GetFont()->GetFont().PrimaryFont().platform_data().Orientation(),
+      FontOrientation::kVerticalUpright);
+
+  // A change that leaves the orientation as it is keeps the font.
+  const StyleFont* const font = builder.GetFont();
+  font_builder.DidChangeTextOrientation();
+  font_builder.CreateFont(TestInitialStyle());
+  EXPECT_TRUE(builder.GetFont() == font);
+
+  builder.SetWritingMode(WritingMode::kSidewaysRl);
+  font_builder.DidChangeWritingMode();
+  font_builder.CreateFont(TestInitialStyle());
+  EXPECT_EQ(builder.GetFontDescription().orientation,
+            FontOrientation::kHorizontal);
+}
+
+// Not one of Blink's tests.
+TEST(FontBuilderTest, InitialFontOrientation) {
+  ComputedStyleBuilder builder(TestInitialStyle());
+  builder.SetWritingMode(WritingMode::kVerticalLr);
+  builder.SetTextOrientation(ETextOrientation::kSideways);
+  FontBuilder(builder, TestFontCache(), /*quirks_mode=*/false)
+      .CreateInitialFont();
+  EXPECT_EQ(builder.GetFontDescription().orientation,
+            fonts::FontOrientation::kVerticalRotated);
 }
 
 }  // namespace mitto

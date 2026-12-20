@@ -531,6 +531,9 @@ TEST(HarfBuzzShaperTest, UprightAdvances) {
   EXPECT_EQ(data.IdeographicInlineSize(), 12.0f);
   EXPECT_EQ(data.ZeroInlineSize(), 12.0f);
   EXPECT_EQ(data.TextAutoSpaceInlineSize(), 1.5f);
+  // What `ch` and `ic` take.
+  EXPECT_EQ(upright.ZeroWidth(), 12.0f);
+  EXPECT_EQ(upright.IdeographicWidth(), 12.0f);
 
   // Across the line, "0" is half as wide.
   const Font horizontal(TestFontCache(), TestFontDescription(u"MS Gothic"));
