@@ -31,7 +31,6 @@
 #include "mitto/css/css_value_pair.h"
 #include "mitto/css/css_wide_keyword_value.h"
 #include "mitto/css/style_rule.h"
-#include "mitto/dom/css.h"
 #include "mitto/dom/css_style_rule.h"
 #include "mitto/dom/cssom/css_keyword_value.h"
 #include "mitto/dom/cssom/css_numeric_value.h"
@@ -42,6 +41,7 @@
 #include "mitto/dom/cssom/style_value_factory.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/execution_context.h"
 #include "v8/include/v8-isolate.h"
 
 namespace mitto {
@@ -346,8 +346,10 @@ void StylePropertyMap::Set(const std::u16string& property,
     ThrowInvalidName("Invalid propertyName: ", property, exception_state);
     return;
   }
+  // That of the receiver, as Blink's bindings give an operation of an
+  // instance.
   const scoped_refptr<const CssParserContext> context =
-      CSS::CurrentParserContext();
+      ParserContextOf(ExecutionContext::OfReceiver());
   const CssProperty* const longhand =
       name->IsCustomProperty() ? nullptr : &CssProperty::Get(name->id());
   if (longhand && longhand->IsShorthand()) {
@@ -443,8 +445,8 @@ void StylePropertyMap::Append(const std::u16string& property,
     separator = list->separator();
     items = list->values();
   }
-  const scoped_refptr<const CssValue> appended =
-      CoerceList(*name, values, *CSS::CurrentParserContext());
+  const scoped_refptr<const CssValue> appended = CoerceList(
+      *name, values, *ParserContextOf(ExecutionContext::OfReceiver()));
   const auto* const list = DynamicTo<CssValueList>(appended);
   if (!list) {
     ThrowInvalidType(exception_state);

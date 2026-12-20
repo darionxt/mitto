@@ -12,8 +12,8 @@
 #include "mitto/bindings/v8_css_style_value.h"
 #include "mitto/css/css_parser_context.h"
 #include "mitto/css/css_property.h"
-#include "mitto/dom/css.h"
 #include "mitto/dom/cssom/style_value_factory.h"
+#include "mitto/dom/execution_context.h"
 
 namespace mitto {
 
@@ -25,8 +25,9 @@ void ParseStyleValue(const std::u16string& property,
                      const std::u16string& css_text,
                      CSSStyleValueVector& result,
                      bindings::ExceptionState& exception_state) {
+  // That of the current realm, as Blink's bindings give a static operation.
   const scoped_refptr<const CssParserContext> context =
-      CSS::CurrentParserContext();
+      ParserContextOf(ExecutionContext::Current());
   const std::optional<CssPropertyName> name =
       CssPropertyName::From(property, context->features());
   if (!name) {

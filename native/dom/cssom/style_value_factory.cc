@@ -6,10 +6,12 @@
 
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "base/check_op.h"
 #include "base/memory/scoped_refptr.h"
+#include "mitto/bindings/per_isolate_data.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_conversions.h"
 #include "mitto/css/css_color_values.h"
@@ -38,6 +40,8 @@
 #include "mitto/dom/cssom/css_transform_value.h"
 #include "mitto/dom/cssom/css_unparsed_value.h"
 #include "mitto/dom/cssom/css_unsupported_style_value.h"
+#include "mitto/dom/execution_context.h"
+#include "url/gurl.h"
 #include "v8/include/v8-isolate.h"
 
 namespace mitto {
@@ -72,9 +76,13 @@ CSSStyleValue* CreateFromSingleValue(CssPropertyId property,
         std::nullopt, value.CssText());
   }
   // A url() may also name something else than an image, such as a clip path.
+  // The value holds a copy of it, as Blink's CSSImageValue::Clone() makes one,
+  // whose URL stays what it resolved to when the declaration's is resolved
+  // again, as an adopted element's is.
   if (const auto* const url = DynamicTo<CssUriValue>(&value);
       url && TypedOmTypesOf(property).Has(CssTypedOmType::kImage)) {
-    return bindings::MakeGarbageCollected<CSSImageValue>(url);
+    return bindings::MakeGarbageCollected<CSSImageValue>(
+        base::MakeRefCounted<CssUriValue>(url->UrlData()));
   }
   return nullptr;
 }
@@ -256,6 +264,16 @@ void AppendStyleValuesFromCssValue(const CssPropertyName& name,
   for (size_t i = 0; i < items.size(); ++i) {
     result.push_back(items[i]);
   }
+}
+
+scoped_refptr<const CssParserContext> ParserContextOf(
+    const ExecutionContext& context) {
+  CssParserContext::Options options(
+      bindings::PerIsolateData::From(v8::Isolate::GetCurrent())->features());
+  options.base_url = GURL(context.Url());
+  options.is_html_document = true;
+  options.is_secure_context = context.IsSecureContext();
+  return base::MakeRefCounted<CssParserContext>(std::move(options));
 }
 
 bool AppendStyleValuesFromString(const CssPropertyName& name,

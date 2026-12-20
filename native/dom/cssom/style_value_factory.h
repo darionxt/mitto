@@ -13,6 +13,7 @@
 #include <string_view>
 #include <vector>
 
+#include "base/memory/scoped_refptr.h"
 #include "mitto/css/css_parser_context.h"
 #include "mitto/css/css_property.h"
 #include "mitto/css/css_value.h"
@@ -21,6 +22,7 @@
 namespace mitto {
 
 class CSSStyleValue;
+class ExecutionContext;
 
 using CSSStyleValueVector = HeapVector<CSSStyleValue>;
 
@@ -34,6 +36,12 @@ CSSStyleValue* StyleValueFromCssValue(const CssPropertyName& name,
 void AppendStyleValuesFromCssValue(const CssPropertyName& name,
                                    const CssValue& css_value,
                                    CSSStyleValueVector& result);
+
+// Blink's CSSParserContext(const ExecutionContext&), in which the Typed OM
+// parses text: of an HTML document in the standard mode, whose URLs resolve
+// against the URL of `context`, not against a document's base URL.
+scoped_refptr<const CssParserContext> ParserContextOf(
+    const ExecutionContext& context);
 
 // Appends the values that `css_text` is for the property, which is `name` or
 // one of the longhands of the shorthand `name`. Returns false and appends

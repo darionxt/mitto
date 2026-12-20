@@ -73,6 +73,49 @@ def test_the_cases_with_a_frame_give_what_chrome_gives() -> None:
     assert {name: record[name] for name in _FRAME_CASES} == {name: _CASES[name] for name in _FRAME_CASES}
 
 
+def test_urls_resolve_against_the_url_of_the_context_and_keep_what_they_resolved_to() -> None:
+    # Blink's Typed OM parses text in CSSParserContext(const ExecutionContext&), whose URLs resolve against the URL of
+    # the realm's document, not against its base URL as a declaration's do. A value that a map gives holds a copy of
+    # its URL, as CSSImageValue::Clone() makes one, which adopting the element that it came from does not resolve
+    # again. The computed value gives what a URL resolved to.
+    library_path = _native.find_library()
+    if library_path is None or not library_path.with_name(_native.PAGE_PROGRAM_NAME).is_file():
+        pytest.skip("no Page program beside the library")
+    script = """(() => {
+        const target = document.body.appendChild(document.createElement('div'));
+        const map = target.attributeStyleMap;
+        const result = [];
+        const computed = () => result.push(getComputedStyle(target).backgroundImage);
+        map.set('background-image', CSSStyleValue.parse('background-image', 'url(parsed.png)'));
+        computed();
+        map.set('background-image', 'url(set.png)');
+        map.append('background-image', 'url(appended.png)');
+        computed();
+        target.style.backgroundImage = 'url(declared.png)';
+        computed();
+        const moved = document.createElement('div');
+        moved.style.backgroundImage = 'url(read.png)';
+        const read = moved.attributeStyleMap.get('background-image');
+        const other = document.implementation.createHTMLDocument('');
+        other.head.innerHTML = '<base href="https://other.test/">';
+        other.body.append(other.adoptNode(moved));
+        map.set('background-image', read);
+        computed();
+        return JSON.stringify(result);
+    })()"""
+    with RecordingServer() as server, mitto.Session() as session:
+        url = server.page("/document/", '<!doctype html><meta charset=utf-8><base href="/base/"><body>')
+        with session._open_page(url, timeout=TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
+            result = json.loads(page.evaluate(script, timeout=TIMEOUT_SECONDS))
+    base = server.url("/base/")
+    assert result == [
+        f'url("{url}parsed.png")',
+        f'url("{url}set.png"), url("{url}appended.png")',
+        f'url("{base}declared.png")',
+        f'url("{base}read.png")',
+    ]
+
+
 def test_the_known_gap_of_a_computed_map_gives_an_empty_map() -> None:
     # docs/runtime.md, "The Typed OM": computedStyleMap() is a Known Gap, whose map has no values, but takes a
     # property's name as Chrome's does.

@@ -6,6 +6,7 @@
 
 #include "base/memory/ref_counted.h"
 #include "mitto/bindings/exception_state.h"
+#include "mitto/bindings/per_isolate_data.h"
 #include "mitto/bindings/v8_conversions.h"
 #include "mitto/bindings/v8_css_unparsed_value.h"
 #include "mitto/bindings/v8_css_variable_reference_value.h"
@@ -17,7 +18,6 @@
 #include "mitto/css/css_value_id.h"
 #include "mitto/css/css_variable_data.h"
 #include "mitto/css/css_variable_parser.h"
-#include "mitto/dom/css.h"
 #include "mitto/dom/cssom/css_variable_reference_value.h"
 #include "v8/include/v8-isolate.h"
 #include "v8/include/v8-value.h"
@@ -125,8 +125,13 @@ bool CSSUnparsedValue::IsValidDeclarationValue() const {
   const std::u16string text = ToString();
   CssTokenStream stream(text);
   bool important = false;
-  return !!CssVariableParser::ConsumeUnparsedDeclaration(
-      stream, {}, important, *CSS::CurrentParserContext());
+  // Blink's StrictCSSParserContext(): the standard mode, with no URL.
+  const auto context =
+      base::MakeRefCounted<CssParserContext>(CssParserContext::Options(
+          bindings::PerIsolateData::From(v8::Isolate::GetCurrent())
+              ->features()));
+  return !!CssVariableParser::ConsumeUnparsedDeclaration(stream, {}, important,
+                                                         *context);
 }
 
 uint32_t CSSUnparsedValue::Length() const {
