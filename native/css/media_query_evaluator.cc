@@ -815,6 +815,14 @@ constexpr FeatureFunction kFeatureFunctions[] = {
     {u"video-dynamic-range", DynamicRangeMediaFeatureEval},
 };
 
+bool TypesMatch(const CssNumericLiteralValue& a,
+                const CssNumericLiteralValue& b) {
+  return (a.IsNumber() && b.IsNumber()) ||
+         (a.IsPercentage() && b.IsPercentage()) ||
+         (a.IsLength() && b.IsLength()) || (a.IsAngle() && b.IsAngle()) ||
+         (a.IsTime() && b.IsTime()) || (a.IsResolution() && b.IsResolution());
+}
+
 Op ReverseOperator(Op op) {
   switch (op) {
     case Op::kNone:
@@ -917,6 +925,36 @@ KleeneValue MediaQueryEvaluator::EvalFeature(const MediaQueryExp& exp) const {
                    *media_values_);
   }
   return result ? KleeneValue::kTrue : KleeneValue::kFalse;
+}
+
+// static
+KleeneValue MediaQueryEvaluator::EvalStyleRange(const CssValue& reference,
+                                                const CssValue& query,
+                                                MediaQueryOperator op,
+                                                bool is_reversed) {
+  const auto* const reference_number =
+      DynamicTo<CssNumericLiteralValue>(&reference);
+  const auto* const query_number = DynamicTo<CssNumericLiteralValue>(&query);
+  // Blink has no answer for a calculation with a percentage, whose value only
+  // layout knows.
+  if (!reference_number || !query_number) {
+    return KleeneValue::kFalse;
+  }
+  // Zero is any length too.
+  const auto is_zero_for = [](const CssNumericLiteralValue& zero,
+                              const CssNumericLiteralValue& length) {
+    return zero.IsNumber() && zero.DoubleValue() == 0 && length.IsLength();
+  };
+  if (!TypesMatch(*reference_number, *query_number) &&
+      !is_zero_for(*reference_number, *query_number) &&
+      !is_zero_for(*query_number, *reference_number)) {
+    return KleeneValue::kFalse;
+  }
+  return CompareDoubleValue(reference_number->DoubleValue(),
+                            query_number->DoubleValue(),
+                            is_reversed ? ReverseOperator(op) : op)
+             ? KleeneValue::kTrue
+             : KleeneValue::kFalse;
 }
 
 }  // namespace mitto
