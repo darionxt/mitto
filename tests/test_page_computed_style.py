@@ -87,6 +87,10 @@ def test_the_case_with_a_frame_gives_what_chrome_gives() -> None:
         ("", "::before", "width", "auto", False),
         ("grid-template-columns: 1fr 2fr", "", "grid-template-columns", "1fr 2fr", False),
         ("display: grid; grid-template-columns: 1fr 2fr", "", "grid-template-columns", "1fr 2fr", True),
+        # A flexible box, `-webkit-box` included, has the layout of Chrome's.
+        ("display: flex", "", "width", "200px", False),
+        ("display: -webkit-box", "", "width", "200px", False),
+        ("display: inline-flex", "", "width", "0px", False),
         ("padding-left: 10%", "", "padding-left", "20px", False),
         # It lays nothing out for this one, whose containing block has no size yet.
         ("padding-inline: 10%", "", "padding-inline", "0px", False),
@@ -106,6 +110,18 @@ def test_a_value_that_is_not_chromes_is_a_known_gap(
     )
     assert result == value
     assert ("Window.prototype.getComputedStyle" in known_gaps) == is_gap
+
+
+def test_an_item_of_a_flexible_box_has_the_size_that_its_line_gives_it() -> None:
+    result, known_gaps = _evaluate(
+        """(() => {
+          document.body.innerHTML =
+              "<div style='display: flex; width: 200px'><p style='flex: 1'></p><p style='width: 50px'></p></div>";
+          return JSON.stringify(getComputedStyle(document.querySelector('p')).width);
+        })()"""
+    )
+    assert result == "150px"
+    assert "Window.prototype.getComputedStyle" not in known_gaps
 
 
 # Chrome 157's order of the attributes, where a style of the element comes

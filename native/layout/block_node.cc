@@ -59,8 +59,8 @@ template <typename Callback>
 NOINLINE void DetermineAlgorithmAndRun(const LayoutAlgorithmParams& params,
                                        const Callback& callback) {
   const LayoutBox& box = *params.node.GetLayoutBox();
-  if (box.IsFlexibleBox() || box.IsTable() || box.IsTableRow() ||
-      box.IsTableSection() || box.IsLayoutGrid() || box.IsMulticolContainer()) {
+  if (box.IsTable() || box.IsTableRow() || box.IsTableSection() ||
+      box.IsLayoutGrid() || box.IsMulticolContainer()) {
     // Their algorithms are the one for blocks.
     box.View()->SetHasStandInLayout();
   }
