@@ -34,6 +34,7 @@
 
 #include "mitto/css/css_math_expression.h"
 
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -546,6 +547,36 @@ TEST(CssMathExpressionTest, DeeplyNestedAnchorFallbacks) {
   text += u"1px" + std::u16string(kDepth, u')');
   EXPECT_EQ(text, DeclarationsText(*ParseTestDeclarations(u"left:" + text))
                       .substr(6, text.size()));
+}
+
+// SimplifyCalculationTree(), which Blink tests through the Typed OM: the tree
+// that the Typed OM makes of 0rad + 0deg becomes one value, which stays in a
+// calc(), and one of terms that no unit joins stays a sum.
+TEST(CssMathExpressionTest, SimplifyCalculationTree) {
+  const std::shared_ptr<const CssMathNode> angle =
+      SimplifyCalculationTree(CreateMathOperation(
+          CssMathOperator::kAdd, {CreateMathLiteral(0, CssUnit::kRadians),
+                                  CreateMathLiteral(0, CssUnit::kDegrees)}));
+  ASSERT_TRUE(angle);
+  EXPECT_EQ(CssMathNode::Kind::kLiteral, angle->kind);
+  EXPECT_EQ(CssUnit::kDegrees, angle->unit);
+  EXPECT_EQ(0, angle->value);
+  EXPECT_TRUE(angle->is_nested_calc);
+  EXPECT_EQ(u"calc(0deg)",
+            CssMathFunction(angle, CssValueRange::kAll).CssText());
+
+  const CssMathFunction length(
+      CreateMathOperation(CssMathOperator::kAdd,
+                          {CreateMathLiteral(1, CssUnit::kPixels),
+                           CreateMathLiteral(2, CssUnit::kEms)}),
+      CssValueRange::kAll);
+  const CssMathFunction simplified = length.Simplified();
+  EXPECT_EQ(CssMathNode::Kind::kOperation, simplified.root().kind);
+  EXPECT_EQ(length.CssText(), simplified.CssText());
+
+  const std::shared_ptr<const CssMathNode> literal =
+      CreateMathLiteral(1, CssUnit::kPixels);
+  EXPECT_EQ(literal, SimplifyCalculationTree(literal));
 }
 
 constexpr auto kNumber = CssCalcCategory::kNumber;

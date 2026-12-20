@@ -135,3 +135,20 @@ def test_a_value_that_a_map_gives_keeps_its_url_when_its_element_is_adopted() ->
         return getComputedStyle(target).backgroundImage;
     })()"""
     assert _run(script).strip() == 'url("https://example.test/base/read.png")'
+
+
+def test_a_calculation_set_for_offset_rotate_is_simplified_and_stays_a_sum() -> None:
+    # The only property whose calculations Blink simplifies in set(), as csswg-drafts#9451 resolved for the Typed OM.
+    # A sum that becomes one value stays in a calc(), so that get() gives a CSSMathSum of it, as Chrome for Testing
+    # 157.0.8103.79 gave for this script, headless, twice: the value that
+    # css/css-typed-om/the-stylepropertymap/properties/offset-rotate.html takes for "a calc angle".
+    script = """(() => {
+        const map = document.body.attributeStyleMap;
+        map.set('offset-rotate', new CSSMathSum(CSS.rad(0), CSS.deg(0)));
+        const read = map.get('offset-rotate');
+        return JSON.stringify([
+            read.constructor.name, read.values.length, read.values[0].constructor.name, read.values[0].value,
+            read.values[0].unit,
+        ]);
+    })()"""
+    assert json.loads(_run(script)) == ["CSSMathSum", 1, "CSSUnitValue", 0, "deg"]

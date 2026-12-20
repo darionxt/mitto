@@ -2139,6 +2139,45 @@ NodePtr CreateSimplifiedMathOperation(CssMathOperator op,
   return CreateArithmeticOperationSimplified(left, right, op);
 }
 
+namespace {
+
+NodePtr SimplifiedOperand(const NodePtr& node);
+
+// A sum or a product of two operands, rebuilt of the operands simplified,
+// which combines terms of one category in other units: 0rad + 0deg is 0deg.
+// Null if it does not simplify.
+NodePtr SimplifiedOperation(const Node& operation) {
+  CHECK_EQ(operation.operands.size(), 2u);
+  NodePtr result = CreateArithmeticOperationSimplified(
+      SimplifiedOperand(operation.operands[0]),
+      SimplifiedOperand(operation.operands[1]), operation.op);
+  // One that becomes a single value keeps its calc(), so that the Typed OM
+  // gives it as a CSSMathSum, as it gives a parsed one.
+  if (result && !IsOperation(*result)) {
+    result->is_nested_calc = true;
+  }
+  return result;
+}
+
+NodePtr SimplifiedOperand(const NodePtr& node) {
+  if (!IsAddOrSubtract(*node) && !IsMultiplyOrDivide(*node)) {
+    return node;
+  }
+  NodePtr result = SimplifiedOperation(*node);
+  return result ? result : node;
+}
+
+}  // namespace
+
+std::shared_ptr<const CssMathNode> SimplifyCalculationTree(
+    const std::shared_ptr<const CssMathNode>& node) {
+  if (!IsAddOrSubtract(*node) && !IsMultiplyOrDivide(*node)) {
+    return node;
+  }
+  NodePtr result = SimplifiedOperation(*node);
+  return result ? result : node;
+}
+
 CssUnit ResolvedMathUnit(const CssMathNode& node) {
   return ResolvedUnit(node);
 }
@@ -2227,6 +2266,10 @@ CssMathFunction CssMathFunction::Negated() const {
   // Only clamp()'s 'none' gives null, and no function is that alone.
   CHECK(root);
   return CssMathFunction(std::move(root), CssValueRange::kAll);
+}
+
+CssMathFunction CssMathFunction::Simplified() const {
+  return CssMathFunction(SimplifyCalculationTree(root_), range_);
 }
 
 bool CssMathFunction::HasPercentage() const {
