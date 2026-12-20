@@ -2133,6 +2133,16 @@ CssMathNode::CssMathNode(const CssMathNode&) = default;
 CssMathNode& CssMathNode::operator=(const CssMathNode&) = default;
 CssMathNode::~CssMathNode() = default;
 
+NodePtr CreateSimplifiedMathOperation(CssMathOperator op,
+                                      const NodePtr& left,
+                                      const NodePtr& right) {
+  return CreateArithmeticOperationSimplified(left, right, op);
+}
+
+CssUnit ResolvedMathUnit(const CssMathNode& node) {
+  return ResolvedUnit(node);
+}
+
 // As Blink's MathFunctionParser.
 std::optional<CssMathFunction> CssMathFunction::Consume(
     CssTokenStream& stream,
@@ -2170,6 +2180,20 @@ std::optional<CssMathFunction> CssMathFunction::Consume(CssTokenStream& stream,
   CssParserLocalContext local_context =
       CssParserLocalContext::WithoutProperty();
   return Consume(stream, *DefaultCssParserContext(), local_context, range);
+}
+
+// static
+std::optional<CssMathFunction> CssMathFunction::ConsumeCalculation(
+    CssTokenStream& stream,
+    const CssParserContext& context,
+    CssParserLocalContext& local_context,
+    CssValueRange range,
+    const CssMathOptions& options) {
+  NodePtr root =
+      Parser(context, local_context, options)
+          .ParseMathFunction(CssValueId::kCalc, stream, Parser::State());
+  return root ? std::optional(CssMathFunction(std::move(root), range))
+              : std::nullopt;
 }
 
 CssMathFunction::CssMathFunction(std::shared_ptr<const CssMathNode> root,

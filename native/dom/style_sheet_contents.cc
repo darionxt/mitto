@@ -238,6 +238,13 @@ StyleSheetWithImports StyleSheetContents::WithImports() const {
   return sheet;
 }
 
+bool StyleSheetContents::ReplaceText(std::u16string_view text) {
+  rules_ = ParseConstructedStyleSheet(text, parser_context_,
+                                      std::move(rules_->namespaces));
+  ClearRuleSet();
+  return rules_->had_refused_import;
+}
+
 void StyleSheetContents::WillChangeRules() {
   if (is_referenced_from_resource_ ||
       (inline_sheet_ && inline_sheet_->is_used_again())) {

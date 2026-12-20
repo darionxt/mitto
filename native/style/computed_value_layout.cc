@@ -36,6 +36,7 @@
 #include "mitto/css/css_function_value.h"
 #include "mitto/css/css_grid_values.h"
 #include "mitto/css/css_identifier_value.h"
+#include "mitto/css/css_initial_value.h"
 #include "mitto/css/css_primitive_value.h"
 #include "mitto/css/css_property.h"
 #include "mitto/css/css_repeat_value.h"
@@ -581,7 +582,7 @@ scoped_refptr<const CssValue> ValueOf(const StyleFlexWrapData& data,
 scoped_refptr<const CssValue> ValueOf(const StyleSelfAlignmentData& data,
                                       const ComputedStyle& style) {
   const ItemPosition position = data.GetComputedPosition();
-  if (data.IsLegacy()) {
+  if (data.PositionType() == ItemPositionType::kLegacy) {
     return DistinctPair(KeywordValue(CssValueId::kLegacy),
                         ValueOf(position, style));
   }
@@ -914,10 +915,13 @@ scoped_refptr<const CssValue> ValueOf(const ScrollSnapType& type,
                       ValueOf(type.strictness, style));
 }
 
+// An empty list gives the initial value, a list, as the InitialValue() of
+// Blink's ScrollTimelineAxis and ViewTimelineAxis has it, which the converter
+// takes back where a zoom change applies the parent's value again.
 scoped_refptr<const CssValue> ValueOf(const std::vector<TimelineAxis>& axes,
                                       const ComputedStyle& style) {
   if (axes.empty()) {
-    return ValueOf(TimelineAxis::kBlock, style);
+    return InitialCssValue(CssPropertyId::kViewTimelineAxis);
   }
   Values values;
   for (const TimelineAxis axis : axes) {
@@ -926,10 +930,11 @@ scoped_refptr<const CssValue> ValueOf(const std::vector<TimelineAxis>& axes,
   return CommaSeparated(std::move(values));
 }
 
+// The same of ViewTimelineInset's.
 scoped_refptr<const CssValue> ValueOf(const std::vector<TimelineInset>& insets,
                                       const ComputedStyle& style) {
   if (insets.empty()) {
-    return AutoValue();
+    return InitialCssValue(CssPropertyId::kViewTimelineInset);
   }
   Values values;
   for (const TimelineInset& inset : insets) {

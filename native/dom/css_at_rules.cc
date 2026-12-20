@@ -1,6 +1,8 @@
 // Copyright 2015 The Chromium Authors
 // Copyright 2021 The Chromium Authors
 // Copyright 2019 The Chromium Authors
+// Copyright 2022 The Chromium Authors
+// Copyright 2023 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -31,15 +33,19 @@
 #include "base/strings/strcat.h"
 #include "mitto/bindings/per_context_data.h"
 #include "mitto/bindings/v8_css_font_face_rule.h"
+#include "mitto/bindings/v8_css_font_palette_values_rule.h"
 #include "mitto/bindings/v8_css_layer_statement_rule.h"
 #include "mitto/bindings/v8_css_namespace_rule.h"
 #include "mitto/bindings/v8_css_property_rule.h"
+#include "mitto/bindings/v8_css_view_transition_rule.h"
+#include "mitto/css/css_custom_ident_value.h"
 #include "mitto/css/css_property.h"
 #include "mitto/css/css_property_id.h"
 #include "mitto/css/css_property_value_set.h"
 #include "mitto/css/css_serialization.h"
 #include "mitto/css/css_string_value.h"
 #include "mitto/css/css_value.h"
+#include "mitto/css/css_value_list.h"
 #include "mitto/dom/script_values.h"
 #include "v8/include/v8-container.h"
 #include "v8/include/v8-context.h"
@@ -167,13 +173,103 @@ std::u16string CSSPropertyRule::CssText() const {
   for (const CssPropertyId id :
        {CssPropertyId::kSyntax, CssPropertyId::kInherits,
         CssPropertyId::kInitialValue}) {
-    const CssValue* const value = Descriptor(*this, id);
-    const std::u16string value_text =
-        value ? value->CssText() : std::u16string();
-    if (!value_text.empty()) {
-      base::StrAppend(&text, {u" ", CssPropertyName(id).ToString(), u": ",
-                              value_text, u";"});
+    AppendCssDescriptorText(To<StyleRuleProperty>(Rule()).Descriptors(), id,
+                            text);
+  }
+  return text + u" }";
+}
+
+CSSFontPaletteValuesRule::CSSFontPaletteValuesRule(
+    scoped_refptr<const StyleRuleBase> rule)
+    : CSSRule(std::move(rule)) {}
+
+const bindings::WrapperTypeInfo* CSSFontPaletteValuesRule::GetWrapperTypeInfo()
+    const {
+  return &bindings::V8CSSFontPaletteValuesRule::kWrapperTypeInfo;
+}
+
+std::u16string CSSFontPaletteValuesRule::Name() const {
+  return To<StyleRuleFontPaletteValues>(Rule()).Name();
+}
+
+std::u16string CSSFontPaletteValuesRule::FontFamily() const {
+  return CssDescriptorValueText(
+      To<StyleRuleFontPaletteValues>(Rule()).Descriptors(),
+      CssPropertyId::kFontFamily);
+}
+
+std::u16string CSSFontPaletteValuesRule::BasePalette() const {
+  return CssDescriptorValueText(
+      To<StyleRuleFontPaletteValues>(Rule()).Descriptors(),
+      CssPropertyId::kBasePalette);
+}
+
+std::u16string CSSFontPaletteValuesRule::OverrideColors() const {
+  return CssDescriptorValueText(
+      To<StyleRuleFontPaletteValues>(Rule()).Descriptors(),
+      CssPropertyId::kOverrideColors);
+}
+
+std::u16string CSSFontPaletteValuesRule::CssText() const {
+  std::u16string text = u"@font-palette-values ";
+  SerializeIdentifier(Name(), text);
+  text += u" {";
+  for (const CssPropertyId id :
+       {CssPropertyId::kFontFamily, CssPropertyId::kBasePalette,
+        CssPropertyId::kOverrideColors}) {
+    AppendCssDescriptorText(
+        To<StyleRuleFontPaletteValues>(Rule()).Descriptors(), id, text);
+  }
+  return text + u" }";
+}
+
+CSSViewTransitionRule::CSSViewTransitionRule(
+    scoped_refptr<const StyleRuleBase> rule)
+    : CSSRule(std::move(rule)) {}
+
+const bindings::WrapperTypeInfo* CSSViewTransitionRule::GetWrapperTypeInfo()
+    const {
+  return &bindings::V8CSSViewTransitionRule::kWrapperTypeInfo;
+}
+
+void CSSViewTransitionRule::Trace(cppgc::Visitor* visitor) const {
+  CSSRule::Trace(visitor);
+  visitor->Trace(types_);
+}
+
+std::u16string CSSViewTransitionRule::Navigation() const {
+  return CssDescriptorValueText(
+      To<StyleRuleViewTransition>(Rule()).Descriptors(),
+      CssPropertyId::kNavigation);
+}
+
+v8::Local<v8::Value> CSSViewTransitionRule::Types() {
+  v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+  if (types_.IsEmpty()) {
+    // ExtractTypesFromCSSValue(): none for `none`, which is no list.
+    std::vector<std::u16string> types;
+    const CssValue* const value =
+        To<StyleRuleViewTransition>(Rule()).Descriptors().GetPropertyCssValue(
+            CssPropertyName(CssPropertyId::kTypes));
+    if (value && CssValueList::Is(*value)) {
+      for (const scoped_refptr<const CssValue>& type :
+           To<CssValueList>(*value).values()) {
+        types.push_back(To<CssCustomIdentValue>(*type).Value());
+      }
     }
+    const v8::Context::Scope context_scope(
+        bindings::ReceiverRealmScope::CreationContext(isolate));
+    types_.Reset(isolate, FrozenArrayOfStrings(isolate, types));
+  }
+  return types_.Get(isolate);
+}
+
+std::u16string CSSViewTransitionRule::CssText() const {
+  std::u16string text = u"@view-transition {";
+  for (const CssPropertyId id :
+       {CssPropertyId::kNavigation, CssPropertyId::kTypes}) {
+    AppendCssDescriptorText(To<StyleRuleViewTransition>(Rule()).Descriptors(),
+                            id, text);
   }
   return text + u" }";
 }

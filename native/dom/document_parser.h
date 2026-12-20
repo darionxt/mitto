@@ -220,15 +220,19 @@ class DocumentParser final : public cppgc::GarbageCollected<DocumentParser> {
   // for, and lets go of the document.
   void Detach();
 
-  // A style sheet in the body that blocks the parser came, or the last such
-  // went: the parser waits once the token that added one ends, as Blink's
-  // CheckIfBlockingStylesheetAdded() stops it.
+  // A style sheet that blocks the parser came, in the body or in an XML
+  // document, or the last such went: the parser waits once the token that added
+  // one ends, which the XML parser's tree builder finds at a processing
+  // instruction or an end tag, as Blink's CheckIfBlockingStylesheetAdded()
+  // stops it.
   void DidAddPendingParserBlockingStylesheet() {
     added_pending_parser_blocking_stylesheet_ = true;
   }
   void DidLoadAllPendingParserBlockingStylesheets() {
     added_pending_parser_blocking_stylesheet_ = false;
   }
+  void CheckIfBlockingStylesheetAdded();
+  bool IsWaitingForStyleSheets() const { return waiting_for_stylesheets_; }
   // HTMLDocumentParser::ExecuteScriptsWaitingForResources(): no style sheet
   // blocks scripts any more, so the script that waits runs, and the parser
   // goes on.
@@ -272,7 +276,6 @@ class DocumentParser final : public cppgc::GarbageCollected<DocumentParser> {
   bool IsPaused() const {
     return parser_blocking_script_ || waiting_for_stylesheets_;
   }
-  void CheckIfBlockingStylesheetAdded();
   // Whether Blink's parser would have an HTMLResourcePreloader: for a
   // document of a window.
   bool HasPreloader() const;

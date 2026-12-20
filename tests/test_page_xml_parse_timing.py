@@ -227,8 +227,8 @@ def test_another_frame_sees_an_xml_document_with_each_piece_of_its_body_parsed(
     # it sniffs, and parses what came in that task, so its parent sees it loading with its first piece parsed, then with
     # each next one, then complete, and never empty. A body that comes whole is parsed whole in that
     # task. Chrome's parent then sees the document loading, as the response's end comes from a later task, once the
-    # commit has bound its loader's client. A Page's end comes in the task after the body, so its parent may see the
-    # document complete at its first look, a Known Gap.
+    # commit has bound its loader's client. A Page's end comes with the body's last bytes, in their task, so its parent
+    # may see the document complete at its first look, a Known Gap.
     server.serve(
         "/t.xml",
         _Route(

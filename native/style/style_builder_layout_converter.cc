@@ -72,6 +72,8 @@
 #include "base/memory/stack_allocated.h"
 #include "base/notreached.h"
 #include "base/numerics/safe_conversions.h"
+#include "mitto/bindings/runtime_feature_set.h"
+#include "mitto/bindings/runtime_features.h"
 #include "mitto/css/computed_style_keywords.h"
 #include "mitto/css/css_anchor_parsing.h"
 #include "mitto/css/css_animation_values.h"
@@ -407,6 +409,49 @@ scoped_refptr<const CssValue> ConvertRange(StyleResolverState& state,
                                             std::move(values));
 }
 
+// A length, a percentage or auto of a computed value at `zoom`, as the element
+// reads it: Blink keeps a length zoomed and unzooms it by the element's zoom.
+scoped_refptr<const CssValue> RezoomedLength(StyleResolverState& state,
+                                             const CssValue& value,
+                                             float zoom) {
+  const auto* const length = DynamicTo<CssPrimitiveValue>(&value);
+  if (!length || !(length->IsLength() || length->IsCalculated())) {
+    return base::WrapRefCounted(&value);
+  }
+  return UnzoomedValue(
+      state,
+      ConvertToLength(*length,
+                      state.LengthConversionData().CopyWithAdjustedZoom(zoom)));
+}
+
+// The same of an item of a timeline or a range.
+scoped_refptr<const CssValue> RezoomedAnimationItem(StyleResolverState& state,
+                                                    const CssValue& item,
+                                                    float zoom) {
+  if (const auto* const view = DynamicTo<CssViewValue>(&item)) {
+    if (!view->Inset()) {
+      return base::WrapRefCounted(&item);
+    }
+    const auto& inset = To<CssValuePair>(*view->Inset());
+    return base::MakeRefCounted<CssViewValue>(
+        base::WrapRefCounted(view->Axis()),
+        base::MakeRefCounted<CssValuePair>(
+            RezoomedLength(state, inset.First(), zoom),
+            RezoomedLength(state, inset.Second(), zoom),
+            CssValuePair::IdenticalValuesPolicy::kDropIdenticalValues));
+  }
+  const auto* const range = DynamicTo<CssValueList>(&item);
+  if (!range) {
+    return base::WrapRefCounted(&item);
+  }
+  CssValueList::Values values;
+  for (const scoped_refptr<const CssValue>& part : *range) {
+    values.push_back(RezoomedLength(state, *part, zoom));
+  }
+  return base::MakeRefCounted<CssValueList>(range->separator(),
+                                            std::move(values));
+}
+
 scoped_refptr<const CssValue> ConvertTimingFunction(StyleResolverState& state,
                                                     const CssValue& value) {
   using StepPosition = CssStepsTimingFunctionValue::StepPosition;
@@ -548,7 +593,7 @@ StyleSelfAlignmentData ConvertSelfOrDefaultAlignmentData(
     case CssValueId::kLegacy:
       return StyleSelfAlignmentData(
           ConvertKeyword<ItemPosition>(pair->Second()),
-          OverflowAlignment::kDefault, /*is_legacy=*/true);
+          OverflowAlignment::kDefault, ItemPositionType::kLegacy);
     case CssValueId::kFirst:
       return StyleSelfAlignmentData(ItemPosition::kBaseline,
                                     OverflowAlignment::kDefault);
@@ -777,7 +822,11 @@ scoped_refptr<const CssValue> ConvertScrollMarkerGroup(
   if (IsKeyword(value, CssValueId::kNone)) {
     return nullptr;
   }
-  if (CssValuePair::Is(value)) {
+  // ScrollMarkerGroup::CSSValueFromComputedStyleInternal() gives the position
+  // alone where the modes are off.
+  if (CssValuePair::Is(value) ||
+      !state.features().IsEnabled(
+          bindings::RuntimeFeature::kCSSScrollMarkerGroupModes)) {
     return base::WrapRefCounted(&value);
   }
   return base::MakeRefCounted<CssValuePair>(
@@ -858,6 +907,42 @@ scoped_refptr<const CssValue> ConvertAnimationPart(
   }
   return base::MakeRefCounted<CssValueList>(CssValueList::Separator::kComma,
                                             std::move(values));
+}
+
+scoped_refptr<const StyleAnimationData> InheritedAnimationData(
+    StyleResolverState& state,
+    const StyleAnimationData* data,
+    StyleAnimationData::Part part,
+    const StyleAnimationData* parent_data) {
+  using Part = StyleAnimationData::Part;
+  scoped_refptr<const StyleAnimationData> inherited =
+      StyleAnimationData::WithInherited(data, part, parent_data);
+  const CssValue* const value = StyleAnimationData::ValueOf(parent_data, part);
+  const float parent_zoom = state.parent_style().EffectiveZoom();
+  if (!value || parent_zoom == state.builder().EffectiveZoom()) {
+    return inherited;
+  }
+  switch (part) {
+    case Part::kRangeEnd:
+    case Part::kRangeStart:
+    case Part::kTimeline:
+    case Part::kTimelineTriggerActivationRangeEnd:
+    case Part::kTimelineTriggerActivationRangeStart:
+    case Part::kTimelineTriggerActiveRangeEnd:
+    case Part::kTimelineTriggerActiveRangeStart:
+    case Part::kTimelineTriggerSource:
+      break;
+    default:
+      return inherited;
+  }
+  CssValueList::Values values;
+  for (const scoped_refptr<const CssValue>& item : To<CssValueList>(*value)) {
+    values.push_back(RezoomedAnimationItem(state, *item, parent_zoom));
+  }
+  return StyleAnimationData::With(
+      inherited.get(), part,
+      base::MakeRefCounted<CssValueList>(CssValueList::Separator::kComma,
+                                         std::move(values)));
 }
 
 std::optional<double> ConvertInterestDelayValue(StyleResolverState& state,

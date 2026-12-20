@@ -101,7 +101,7 @@ source_set("style") {
     "rule_set.h",
     "shadow_list.cc",
     "shadow_list.h",
-    "style_alignment_types.h",
+    "style_alignment_data.h",
     "style_anchor_types.cc",
     "style_anchor_types.h",
     "style_animation_data.cc",

@@ -21,7 +21,8 @@
 // Boston, MA 02110-1301, USA.
 //
 // A text in the box tree. It has the style of the box that it is in, and no
-// width or height of its own: the lines of a block hold pieces of it.
+// width or height of its own: the lines of a block hold pieces of it, after
+// `text-transform` and `-webkit-text-security` have changed it.
 //
 // Upstream: third_party/blink/renderer/core/layout/layout_text.h
 // Upstream: third_party/blink/renderer/core/layout/layout_text.cc
@@ -29,15 +30,21 @@
 #ifndef MITTO_LAYOUT_LAYOUT_TEXT_H_
 #define MITTO_LAYOUT_LAYOUT_TEXT_H_
 
+#include <memory>
 #include <string>
 
+#include "mitto/geometry/physical_offset.h"
+#include "mitto/layout/geometry/physical_rect.h"
 #include "mitto/layout/layout_object.h"
+#include "mitto/text/text_offset_map.h"
+#include "third_party/icu/source/common/unicode/umachine.h"
 
 namespace mitto {
 
 class LayoutText : public LayoutObject {
  public:
   LayoutText(Node* node, std::u16string text);
+  ~LayoutText() override;
 
   static LayoutText* CreateAnonymous(Document& document,
                                      scoped_refptr<const ComputedStyle> style,
@@ -45,16 +52,78 @@ class LayoutText : public LayoutObject {
 
   const char* GetName() const override;
 
-  const std::u16string& Text() const { return text_; }
+  // Whether it is a part of its node's text, as `::first-letter` cuts it.
+  bool IsTextFragment() const { return HasType(kTextFragment); }
+
+  // The text as the node has it, and as the lines show it.
+  const std::u16string& OriginalText() const { return original_text_; }
+  const std::u16string& TransformedText() const {
+    return transformed_ ? transformed_->text : original_text_;
+  }
   // Takes the node's new data.
   void SetText(std::u16string text);
+  // Where its text starts in that of its node: after the first letter, for
+  // the rest of a text that `::first-letter` styles.
+  virtual uint32_t TextStartOffset() const;
+
+  // Which character of the transformed text stands for which of the original
+  // one, or null where each stands for the one at its own place.
+  const text::TextOffsetMap* GetTextOffsetMap() const {
+    return transformed_ && !transformed_->offset_map.IsEmpty()
+               ? &transformed_->offset_map
+               : nullptr;
+  }
+
+  // Transforms the text again, as `text-transform: capitalize` looks at the
+  // character before it, which is another one now.
+  void PreviousTextMayHaveChanged();
+
+  // The fragment items of the lines that hold it.
+  bool HasInlineFragments() const final;
+  uint32_t FirstInlineFragmentItemIndex() const final;
+  void ClearFirstInlineFragmentItemIndex() final;
+  void SetFirstInlineFragmentItemIndex(uint32_t) final;
+
+  // The union of the rects of its fragment items, in the fragment of the block
+  // that holds its lines.
+  PhysicalRect PhysicalLinesBoundingBox() const;
+  PhysicalOffset FirstLineBoxTopLeft() const;
+
+  enum ClippingOption { kNoClipping, kClipToEllipsis };
 
  protected:
   void StyleDidChange(const ComputedStyle* old_style,
                       const ComputedStyle& new_style) override;
 
+  // Takes `text` and transforms it, as SetText() does, but tells no one.
+  void SetTextInternal(std::u16string text);
+  // Tells layout that the text is another. A part of a text takes the whole of
+  // the new one.
+  virtual void TextDidChange();
+
+  // The last character of the text before this one in the same block, or a
+  // space if none is.
+  virtual UChar32 PreviousCharacter() const;
+
  private:
-  std::u16string text_;
+  struct Transformed {
+    std::u16string text;
+    // Empty if no change of the text changed its length.
+    text::TextOffsetMap offset_map;
+  };
+
+  void UpdateTransformedText();
+
+  // PhysicalRectCollector should be like a function:
+  // void (const PhysicalRect&).
+  template <typename PhysicalRectCollector>
+  void CollectLineBoxRects(const PhysicalRectCollector&,
+                           ClippingOption option = kNoClipping) const;
+
+  std::u16string original_text_;
+  // Null if it is the original one.
+  std::unique_ptr<const Transformed> transformed_;
+  uint32_t first_fragment_item_index_ = 0u;
 };
 
 template <>

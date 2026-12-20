@@ -36,6 +36,8 @@
 #include "mitto/fonts/layout_locale.h"
 
 #include <algorithm>
+#include <array>
+#include <string_view>
 #include <vector>
 
 #include "base/no_destructor.h"
@@ -542,6 +544,23 @@ const LayoutLocale& LayoutLocale::GetDefault() {
 
 UScriptCode LayoutLocale::GetScriptForHan() const {
   return script_for_han_.value_or(USCRIPT_SIMPLIFIED_HAN);
+}
+
+bool LayoutLocale::IsMacrolanguageChinese() const {
+  // This list is from the IANA language-subtag-registry:
+  // https://www.iana.org/assignments/language-subtag-registry/language-subtag-registry
+  // where "Type: language" and "Macrolanguage: zh".
+  static constexpr auto kMacrolanguageChineseLanguageTags =
+      std::to_array<std::string_view>({"cdo", "cjy", "cmn", "cnp", "cpx",
+                                       "csp", "czh", "czo", "gan", "hak",
+                                       "hnm", "hsn", "luh", "lzh", "mnp",
+                                       "nan", "sjc", "wuu", "yue", "zh"});
+  const std::string_view language_tag =
+      std::string_view(string_).substr(0, string_.find('-'));
+  return std::ranges::any_of(
+      kMacrolanguageChineseLanguageTags, [language_tag](std::string_view tag) {
+        return base::EqualsCaseInsensitiveASCII(tag, language_tag);
+      });
 }
 
 std::optional<UScriptCode> ScriptForHan(

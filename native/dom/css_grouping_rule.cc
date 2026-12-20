@@ -50,6 +50,8 @@
 // Copyright 2016 The Chromium Authors
 // Copyright 2021 The Chromium Authors
 // Copyright 2023 The Chromium Authors
+// Copyright 2020 The Chromium Authors
+// Copyright 2022 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -84,6 +86,7 @@
 
 #include <algorithm>
 #include <utility>
+#include <vector>
 
 #include "base/check_op.h"
 #include "base/numerics/safe_conversions.h"
@@ -91,19 +94,26 @@
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/exception_state.h"
-#include "mitto/bindings/per_isolate_data.h"
+#include "mitto/bindings/per_context_data.h"
 #include "mitto/bindings/script_wrappable.h"
-#include "mitto/bindings/v8_css_condition_rule.h"
-#include "mitto/bindings/v8_css_grouping_rule.h"
+#include "mitto/bindings/v8_conversions.h"
+#include "mitto/bindings/v8_css_container_rule.h"
 #include "mitto/bindings/v8_css_layer_block_rule.h"
 #include "mitto/bindings/v8_css_media_rule.h"
+#include "mitto/bindings/v8_css_scope_rule.h"
 #include "mitto/bindings/v8_css_starting_style_rule.h"
 #include "mitto/bindings/v8_css_supports_rule.h"
+#include "mitto/css/container_query.h"
 #include "mitto/css/css_namespaces.h"
 #include "mitto/css/css_nesting_type.h"
+#include "mitto/css/css_selector.h"
+#include "mitto/css/css_serialization.h"
 #include "mitto/css/style_rule_changes.h"
 #include "mitto/dom/css_style_sheet.h"
+#include "mitto/dom/script_values.h"
 #include "mitto/dom/style_sheet_contents.h"
+#include "v8/include/v8-container.h"
+#include "v8/include/v8-context.h"
 #include "v8/include/v8-isolate.h"
 
 namespace mitto {
@@ -134,6 +144,18 @@ bool IsInStyleRule(const CSSRule* rule) {
     }
   }
   return false;
+}
+
+// ContainerQuerySet::SingleQuery(): the query of an @container rule that has no
+// other, or null.
+const ContainerQuery* SingleQuery(const StyleRuleBase& rule) {
+  const std::vector<std::unique_ptr<ContainerQuery>>& queries =
+      To<StyleRuleContainer>(rule).ContainerQueries().Queries();
+  return queries.size() == 1 ? queries.front().get() : nullptr;
+}
+
+std::u16string ConditionTextOf(const ContainerQuery& query) {
+  return query.Condition() ? query.Condition()->Serialize() : std::u16string();
 }
 
 }  // namespace
@@ -301,10 +323,6 @@ scoped_refptr<const StyleRuleBase> CSSParentRule::ParseRuleForInsert(
 CSSGroupingRule::CSSGroupingRule(scoped_refptr<const StyleRuleBase> rule)
     : CSSParentRule(std::move(rule)) {}
 
-const bindings::WrapperTypeInfo* CSSGroupingRule::GetWrapperTypeInfo() const {
-  return &bindings::V8CSSGroupingRule::kWrapperTypeInfo;
-}
-
 std::u16string CSSGroupingRule::GroupText(std::u16string_view prelude) const {
   // https://drafts.csswg.org/cssom/#serialize-a-css-rule
   return base::StrCat({prelude, u" {\n", ChildRulesText(u"  ", u"\n"), u"}"});
@@ -312,16 +330,6 @@ std::u16string CSSGroupingRule::GroupText(std::u16string_view prelude) const {
 
 CSSConditionRule::CSSConditionRule(scoped_refptr<const StyleRuleBase> rule)
     : CSSGroupingRule(std::move(rule)) {}
-
-const bindings::WrapperTypeInfo* CSSConditionRule::GetWrapperTypeInfo() const {
-  return &bindings::V8CSSConditionRule::kWrapperTypeInfo;
-}
-
-std::u16string CSSConditionRule::ConditionText() const {
-  bindings::PerIsolateData::From(v8::Isolate::GetCurrent())
-      ->ReportKnownGapOfBehaviour("CSSConditionRule.prototype.conditionText");
-  return std::u16string();
-}
 
 CSSMediaRule::CSSMediaRule(scoped_refptr<const StyleRuleBase> rule)
     : CSSConditionRule(std::move(rule)) {}
@@ -372,6 +380,86 @@ std::u16string CSSSupportsRule::CssText() const {
 
 std::u16string CSSSupportsRule::ConditionText() const {
   return To<StyleRuleSupports>(Rule()).ConditionText();
+}
+
+CSSContainerRule::CSSContainerRule(scoped_refptr<const StyleRuleBase> rule)
+    : CSSConditionRule(std::move(rule)) {}
+
+const bindings::WrapperTypeInfo* CSSContainerRule::GetWrapperTypeInfo() const {
+  return &bindings::V8CSSContainerRule::kWrapperTypeInfo;
+}
+
+void CSSContainerRule::Trace(cppgc::Visitor* visitor) const {
+  CSSConditionRule::Trace(visitor);
+  visitor->Trace(conditions_);
+}
+
+std::u16string CSSContainerRule::ContainerName() const {
+  std::u16string name;
+  if (const mitto::ContainerQuery* const query = SingleQuery(Rule());
+      query && !query->Name().empty()) {
+    SerializeIdentifier(query->Name(), name);
+  }
+  return name;
+}
+
+std::u16string CSSContainerRule::ContainerQuery() const {
+  const mitto::ContainerQuery* const query = SingleQuery(Rule());
+  return query ? ConditionTextOf(*query) : std::u16string();
+}
+
+v8::Local<v8::Value> CSSContainerRule::Conditions() {
+  v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+  if (conditions_.IsEmpty()) {
+    const v8::Context::Scope context_scope(
+        bindings::ReceiverRealmScope::CreationContext(isolate));
+    std::vector<v8::Local<v8::Value>> conditions;
+    for (const std::unique_ptr<mitto::ContainerQuery>& query :
+         To<StyleRuleContainer>(Rule()).ContainerQueries().Queries()) {
+      conditions.push_back(PlainObject(
+          isolate,
+          {{"name", bindings::ToV8String(isolate, query->Name())},
+           {"query", bindings::ToV8String(isolate, ConditionTextOf(*query))}}));
+    }
+    conditions_.Reset(isolate, FrozenArray(isolate, conditions));
+  }
+  return conditions_.Get(isolate);
+}
+
+std::u16string CSSContainerRule::CssText() const {
+  return GroupText(base::StrCat({u"@container ", ConditionText()}));
+}
+
+std::u16string CSSContainerRule::ConditionText() const {
+  return To<StyleRuleContainer>(Rule()).ContainerQueries().CssText();
+}
+
+CSSScopeRule::CSSScopeRule(scoped_refptr<const StyleRuleBase> rule)
+    : CSSGroupingRule(std::move(rule)) {}
+
+const bindings::WrapperTypeInfo* CSSScopeRule::GetWrapperTypeInfo() const {
+  return &bindings::V8CSSScopeRule::kWrapperTypeInfo;
+}
+
+std::optional<std::u16string> CSSScopeRule::Start() const {
+  const CssSelectorList* const start = To<StyleRuleScope>(Rule()).Start();
+  return start ? std::optional(start->SelectorsText()) : std::nullopt;
+}
+
+std::optional<std::u16string> CSSScopeRule::End() const {
+  const CssSelectorList* const limit = To<StyleRuleScope>(Rule()).Limit();
+  return limit ? std::optional(limit->SelectorsText()) : std::nullopt;
+}
+
+std::u16string CSSScopeRule::CssText() const {
+  std::u16string prelude = u"@scope";
+  if (const std::optional<std::u16string> start = Start()) {
+    base::StrAppend(&prelude, {u" (", *start, u")"});
+  }
+  if (const std::optional<std::u16string> end = End()) {
+    base::StrAppend(&prelude, {u" to (", *end, u")"});
+  }
+  return GroupText(prelude);
 }
 
 CSSLayerBlockRule::CSSLayerBlockRule(scoped_refptr<const StyleRuleBase> rule)
