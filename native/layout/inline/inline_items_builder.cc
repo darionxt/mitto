@@ -504,6 +504,7 @@ void InlineItemsBuilder::AppendPreserveWhitespace(
                        InlineItem::kControl)
             .SetTextType(TextItemType::kFlowControl);
         start = end;
+        is_score_line_break_disabled_ = true;
         break;
       }
       case kCarriageReturn:
@@ -563,10 +564,16 @@ void InlineItemsBuilder::AppendForcedBreak(LayoutText& layout_text) {
   item.SetEndCollapseType(InlineItem::kCollapsible);
 
   // Then re-add bidi controls to restore the bidi context.
-  const OffsetMappingBuilder::SourceScope scope(mapping_builder_, nullptr);
-  for (const BidiContext& bidi : bidi_context_) {
-    AppendOpaque(InlineItem::kBidiControl, bidi.enter, &layout_text);
+  {
+    const OffsetMappingBuilder::SourceScope scope(mapping_builder_, nullptr);
+    for (const BidiContext& bidi : bidi_context_) {
+      AppendOpaque(InlineItem::kBidiControl, bidi.enter, &layout_text);
+    }
   }
+
+  // Bisecting available widths can't handle multiple logical paragraphs, so
+  // forced break should disable it. See `ParagraphLineBreaker`.
+  is_bisect_line_break_disabled_ = true;
 }
 
 void InlineItemsBuilder::AppendForcedBreakCollapseWhitespace(
@@ -648,6 +655,11 @@ void InlineItemsBuilder::AppendBlockInInline(LayoutObject& layout_object) {
   if (LayoutObject* const parent = layout_object.Parent()) {
     To<LayoutInline>(parent)->SetShouldCreateBoxFragment();
   }
+
+  // Block-in-inline produces 3 logical paragraphs. It requires to bisect
+  // block-in-inline, before it and after it separately. See
+  // `ParagraphLineBreaker`.
+  is_bisect_line_break_disabled_ = true;
 }
 
 void InlineItemsBuilder::AppendFloating(LayoutObject& layout_object) {
@@ -655,6 +667,10 @@ void InlineItemsBuilder::AppendFloating(LayoutObject& layout_object) {
   // https://drafts.csswg.org/css-text-3/#text-encoding
   AppendOpaque(InlineItem::kFloating, &layout_object);
   has_floats_ = true;
+  // Floats/exclusions require computing line heights, which is currently
+  // skipped during the bisect. See `ParagraphLineBreaker`.
+  is_bisect_line_break_disabled_ = true;
+  // `ScoreLineBreaker` supports "simple" floats. See `LineWidths`.
 }
 
 void InlineItemsBuilder::AppendOutOfFlowPositioned(
@@ -893,6 +909,7 @@ void InlineItemsBuilder::EnterInline(LayoutInline& layout_inline) {
       // This creates a ruby column with a placeholder-only ruby-base.
       OpenRubyColumn(nullptr, style);
       AppendOpaque(InlineItem::kRubyLinePlaceholder, nullptr);
+      is_score_line_break_disabled_ = true;
     }
   }
   AppendOpaque(InlineItem::kOpenTag, &layout_inline);
@@ -903,6 +920,7 @@ void InlineItemsBuilder::EnterInline(LayoutInline& layout_inline) {
     // Blink has no forced breaks in a ruby's base until its columns can break.
     ++ruby_nesting_level_;
     AppendOpaque(InlineItem::kRubyLinePlaceholder, &layout_inline);
+    is_score_line_break_disabled_ = true;
   } else if (is_ruby_text) {
     AppendOpaque(InlineItem::kRubyLinePlaceholder, &layout_inline);
   }
@@ -940,6 +958,7 @@ void InlineItemsBuilder::ExitInline(LayoutInline& layout_inline) {
       // The beginning part of this function removes such ruby-columns.
       OpenRubyColumn(parent, parent->Style());
       AppendOpaque(InlineItem::kRubyLinePlaceholder, &layout_inline);
+      is_score_line_break_disabled_ = true;
     } else {
       CloseRubyColumn(nullptr);
     }
@@ -965,6 +984,8 @@ void InlineItemsBuilder::DidFinishCollectInlines(InlineNodeData& data) {
   data.has_out_of_flow_positioned = has_out_of_flow_positioned_;
   data.has_ruby = has_ruby_;
   data.is_block_level = is_block_level_;
+  data.is_bisect_line_break_disabled = is_bisect_line_break_disabled_;
+  data.is_score_line_break_disabled = is_score_line_break_disabled_;
 #if DCHECK_IS_ON()
   data.CheckConsistency();
 #endif
