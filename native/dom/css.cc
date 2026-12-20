@@ -1,4 +1,5 @@
 // Copyright 2021 The Chromium Authors
+// Copyright 2016 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -30,20 +31,31 @@
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
 // Upstream: third_party/blink/renderer/core/css/dom_window_css.cc
+// Upstream: third_party/blink/renderer/core/css/property_registration.cc
 // Upstream: third_party/blink/renderer/core/highlight/css_highlight_registry.cc
 
 #include "mitto/dom/css.h"
 
+#include <optional>
+#include <string>
 #include <utility>
 
 #include "base/memory/scoped_refptr.h"
+#include "mitto/bindings/dictionaries.h"
+#include "mitto/bindings/exception_state.h"
 #include "mitto/bindings/per_isolate_data.h"
 #include "mitto/css/css_parser.h"
 #include "mitto/css/css_parser_context.h"
+#include "mitto/css/css_parser_local_context.h"
 #include "mitto/css/css_parser_mode.h"
 #include "mitto/css/css_property.h"
 #include "mitto/css/css_property_value_set.h"
 #include "mitto/css/css_serialization.h"
+#include "mitto/css/css_syntax_definition.h"
+#include "mitto/css/css_value.h"
+#include "mitto/css/css_variable_parser.h"
+#include "mitto/css/property_registration.h"
+#include "mitto/css/property_registry.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/highlight_registry.h"
 #include "mitto/dom/window.h"
@@ -107,6 +119,67 @@ HighlightRegistry* CSS::Highlights() {
   // The window of the current realm, the namespace object's, as Blink's
   // ScriptState gives it, which a saved CSS of another window keeps.
   return HighlightRegistry::From(Window::Current());
+}
+
+// static
+void CSS::RegisterProperty(const bindings::PropertyDefinition& definition,
+                           bindings::ExceptionState& exception_state) {
+  // Both members are required, so a converted dictionary has them.
+  const std::u16string& name = *definition.name;
+  if (!CssVariableParser::IsValidVariableName(name)) {
+    exception_state.ThrowDOMException(
+        "SyntaxError", "Custom property names must start with '--'.");
+    return;
+  }
+  Document& document = Window::Current().GetDocument();
+  PropertyRegistry& registry = document.EnsurePropertyRegistry();
+  if (registry.IsInRegisteredPropertySet(name)) {
+    exception_state.ThrowDOMException(
+        "InvalidModificationError",
+        "The name provided has already been registered.");
+    return;
+  }
+  const scoped_refptr<const CssParserContext> context =
+      document.ElementSheetParserContext();
+  std::optional<CssSyntaxDefinition> syntax = CssSyntaxDefinition::FromString(
+      definition.syntax, context->features());
+  if (!syntax) {
+    exception_state.ThrowDOMException(
+        "SyntaxError",
+        "The syntax provided is not a valid custom property syntax.");
+    return;
+  }
+  scoped_refptr<const CssValue> initial;
+  if (definition.initial_value) {
+    CssParserLocalContext local_context{CssPropertyName(name),
+                                        CssPropertyId::kInvalid};
+    initial = syntax->Parse(
+        *definition.initial_value,
+        *context->WithMode(document.InQuirksMode()
+                               ? CssParserMode::kHtmlQuirksMode
+                               : CssParserMode::kHtmlStandardMode),
+        local_context);
+    if (!initial) {
+      exception_state.ThrowDOMException(
+          "SyntaxError",
+          "The initial value provided does not parse for the given syntax.");
+      return;
+    }
+    if (!initial->IsComputationallyIndependent()) {
+      exception_state.ThrowDOMException(
+          "SyntaxError",
+          "The initial value provided is not computationally independent.");
+      return;
+    }
+  } else if (!syntax->IsUniversal()) {
+    exception_state.ThrowDOMException(
+        "SyntaxError",
+        "An initial value must be provided if the syntax is not '*'");
+    return;
+  }
+  registry.RegisterProperty(
+      name, base::MakeRefCounted<PropertyRegistration>(
+                *std::move(syntax), *definition.inherits, std::move(initial)));
 }
 
 }  // namespace mitto
