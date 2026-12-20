@@ -9,6 +9,8 @@
 #include <utility>
 
 #include "base/notreached.h"
+#include "base/strings/strcat.h"
+#include "base/strings/string_number_conversions.h"
 
 namespace mitto {
 
@@ -19,6 +21,16 @@ CssParserLocalContext::CssParserLocalContext(CssPropertyName property_name,
     : current_shorthand_(current_shorthand),
       unresolved_property_name_(std::move(property_name)) {}
 
+CssParserLocalContext::CssParserLocalContext(
+    CssPropertyName property_name,
+    CssPropertyId current_shorthand,
+    std::u16string custom_function_name,
+    int invocation)
+    : current_shorthand_(current_shorthand),
+      unresolved_property_name_(std::move(property_name)),
+      custom_function_name_(std::move(custom_function_name)),
+      custom_function_invocation_(invocation) {}
+
 CssParserLocalContext::~CssParserLocalContext() = default;
 
 // static
@@ -27,7 +39,7 @@ CssParserLocalContext CssParserLocalContext::WithoutProperty() {
 }
 
 bool CssParserLocalContext::PercentagesDependOnUsedValue() const {
-  if (!unresolved_property_name_ ||
+  if (is_in_condition_ || !unresolved_property_name_ ||
       unresolved_property_name_->id() == CssPropertyId::kInvalid ||
       unresolved_property_name_->IsCustomProperty()) {
     return false;
@@ -123,6 +135,19 @@ std::u16string CssParserLocalContext::PropertyName() const {
   }
   return CssPropertyName(ResolveCssPropertyId(unresolved_property_name_->id()))
       .ToString();
+}
+
+std::u16string CssParserLocalContext::CustomFunctionName() const {
+  return custom_function_name_.empty() ? std::u16string()
+                                       : custom_function_name_ + u';';
+}
+
+std::u16string CssParserLocalContext::CustomFunctionNameAndInvocation() const {
+  return custom_function_name_.empty()
+             ? std::u16string()
+             : base::StrCat(
+                   {custom_function_name_,
+                    base::NumberToString16(custom_function_invocation_), u";"});
 }
 
 }  // namespace mitto

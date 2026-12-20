@@ -35,12 +35,16 @@
 #include <stdint.h>
 
 #include <optional>
+#include <string>
+#include <string_view>
 #include <vector>
 
 #include "base/memory/scoped_refptr.h"
+#include "mitto/css/style_rule.h"
 #include "mitto/dom/element_rule_collector.h"
 #include "mitto/style/cascade_layer.h"
 #include "mitto/style/rule_set.h"
+#include "third_party/abseil-cpp/absl/container/flat_hash_map.h"
 #include "v8/include/cppgc/garbage-collected.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
@@ -63,20 +67,31 @@ class ScopedStyleResolver final
   void Trace(cppgc::Visitor* visitor) const;
 
   // The sheets are others, or one of them changed.
-  void DidChangeStyleSheets() { is_current_ = false; }
+  void DidChangeStyleSheets() {
+    is_current_ = false;
+    // Not to keep what has gone from the document.
+    implicit_scope_roots_.clear();
+  }
 
   // What to look for rules in, where the media are those of `evaluator`, which
   // have changed if `media_version` is another than in the last call. It holds
   // until the next call.
   MatchRequest Request(const MediaQueryEvaluator& evaluator,
                        uint64_t media_version);
+  // The @function of the name that counts in the tree as of the last request,
+  // or null.
+  const StyleRuleFunction* FindFunction(std::u16string_view name) const;
 
  private:
   const cppgc::Member<Node> tree_root_;
   const cppgc::Member<StyleSheetList> sheets_;
   std::vector<scoped_refptr<const RuleSet>> rule_sets_;
+  // For each of them, ImplicitScopeTrigger() of its sheet.
+  std::vector<cppgc::Member<const Element>> implicit_scope_roots_;
   // None until the first request.
   std::optional<CascadeLayerMap> layers_;
+  absl::flat_hash_map<std::u16string, RuleSet::Layered<StyleRuleFunction>>
+      functions_;
   bool is_current_ = false;
   uint64_t media_version_ = 0;
 };

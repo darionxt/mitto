@@ -68,12 +68,13 @@ TEST(CssTokenSequenceTest, FallbacksLoseTheirEnd) {
   CssTokenSequence fallback;
   EXPECT_TRUE(fallback.Append(*Data(u" a /* b */ ")));
   CssTokenSequence sequence;
-  EXPECT_TRUE(sequence.AppendFallback(fallback));
+  EXPECT_TRUE(sequence.AppendFallback(fallback, /*is_attr_tainted=*/false));
   EXPECT_EQ(sequence.Text(), u" a");
   AppendToken(sequence, u"b");
   EXPECT_EQ(sequence.Text(), u" a/**/b");
 
-  EXPECT_TRUE(sequence.AppendFallback(CssTokenSequence()));
+  EXPECT_TRUE(
+      sequence.AppendFallback(CssTokenSequence(), /*is_attr_tainted=*/false));
   EXPECT_EQ(sequence.Text(), u" a/**/b");
 }
 

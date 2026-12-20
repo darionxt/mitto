@@ -37,11 +37,13 @@ class CssTokenSequence {
   void Append(const CssToken& token,
               std::u16string_view text,
               bool is_attr_tainted);
-  // These two return false, and leave the sequence as it is, where it would
-  // have more than kMaxVariableLength characters.
+  // These return false, and leave the sequence as it is, where it would have
+  // more than kMaxVariableLength characters.
+  bool Append(std::u16string_view text, bool is_attr_tainted);
   bool Append(const CssVariableData& data);
+  bool Append(const CssTokenSequence& sequence, bool is_attr_tainted);
   // Without the whitespace and the comments at the fallback's end.
-  bool AppendFallback(const CssTokenSequence& fallback);
+  bool AppendFallback(const CssTokenSequence& fallback, bool is_attr_tainted);
 
   const std::u16string& Text() const { return text_; }
   const CssTokenStream::AttrTaintRanges& AttrTaintRanges() const {
