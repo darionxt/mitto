@@ -904,6 +904,15 @@ TEST(ComputedValueTest, ResolvedValues) {
       {"columns: 2 / 5em", "columns", "2 / 80px"},
       {"break-after: page", "page-break-after", "always"},
       {"break-after: avoid-column", "-webkit-column-break-after", "avoid"},
+      // Two shape() of one box are one, as two circle() are.
+      {"border-shape:shape(from 0px 0px, line to 10px 10px) "
+       "shape(from 0px 0px, line to 10px 10px) border-box",
+       "border-shape", "shape(from 0px 0px, line to 10px 10px) border-box"},
+      {"border-shape:shape(from 0px 0px, line to 10px 10px) "
+       "shape(from 0px 0px, line to 10px 20px) border-box",
+       "border-shape",
+       "shape(from 0px 0px, line to 10px 10px) "
+       "shape(from 0px 0px, line to 10px 20px) border-box"},
   });
   for (const Case& test : kCases) {
     SCOPED_TRACE(base::StrCat({test.declarations, " | ", test.property}));
@@ -1004,6 +1013,15 @@ TEST(ComputedValueTest, ShapeOutsideInheritedAtAnotherZoom) {
     ASSERT_TRUE(shape && shape->ZoomedShape());
     EXPECT_EQ(base::UTF16ToUTF8(shape->ZoomedShape()->CssText()), test.zoomed);
   }
+  // A box alone is its keyword in getComputedStyle(), which Blink's converter
+  // takes for none.
+  TestCascade parent;
+  parent.Add("shape-outside:content-box");
+  parent.Apply();
+  TestCascade cascade({.parent_style = parent.Style().get()});
+  cascade.Add("zoom:2; shape-outside:inherit");
+  cascade.Apply();
+  EXPECT_EQ(cascade.ComputedValue("shape-outside"), "none");
 }
 
 // The display values that a style adjuster changes for an element of HTML.
