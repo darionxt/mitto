@@ -976,6 +976,36 @@ TEST(ComputedValueTest, ZoomedShapeOutside) {
   }
 }
 
+// A shape that an element inherits at another zoom is the parent's computed
+// value, which layout takes at the element's own zoom, as in Chrome.
+TEST(ComputedValueTest, ShapeOutsideInheritedAtAnotherZoom) {
+  struct Case {
+    std::string_view parent;
+    std::string_view element;
+    std::string_view zoomed;
+  };
+  static constexpr auto kCases = std::to_array<Case>({
+      {"shape-outside:inset(30px)", "zoom:2; shape-outside:inherit",
+       "inset(60px)"},
+      {"zoom:2; shape-outside:inset(30px)", "zoom:0.5; shape-outside:inherit",
+       "inset(30px)"},
+  });
+  for (const Case& test : kCases) {
+    SCOPED_TRACE(base::StrCat({test.parent, " > ", test.element}));
+    TestCascade parent;
+    parent.Add(test.parent);
+    parent.Apply();
+    TestCascade cascade({.parent_style = parent.Style().get()});
+    cascade.Add(test.element);
+    cascade.Apply();
+    EXPECT_EQ(cascade.ComputedValue("shape-outside"), "inset(30px)");
+    const scoped_refptr<const ComputedStyle> style = cascade.Style();
+    const ShapeValue* const shape = style->ShapeOutside();
+    ASSERT_TRUE(shape && shape->ZoomedShape());
+    EXPECT_EQ(base::UTF16ToUTF8(shape->ZoomedShape()->CssText()), test.zoomed);
+  }
+}
+
 // The display values that a style adjuster changes for an element of HTML.
 TEST(ComputedValueTest, DisplayOfMathAndRuby) {
   EXPECT_EQ(ComputedValueText("display", *TestStyle("display:block math"),

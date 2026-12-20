@@ -1412,7 +1412,6 @@ Known Gaps of the cascade:
 - No container has a size yet: a query of one is unknown, so that neither it nor its `not` holds, and a container query unit is of the viewport.
 - The sheets of `adoptedStyleSheets` give no rules to the cascade.
 - Animations and transitions change no style, and `position-try-fallbacks` turns no declaration around.
-- A shape that an element takes with `shape-outside: inherit` from a parent of another `zoom` keeps the parent's size on the screen for layout, where Chrome lays it out at the element's own zoom. Its computed value is the parent's, as in Chrome.
 - The system colors of other versions of Windows 11 than 26H2, and of Windows 10 than 22H2, count as theirs, though they may differ.
 - `align-content`, `align-items`, `align-self`, `justify-content`, `justify-items`, `justify-self`, `contain`, `container-name`, `container-type`, `grid-auto-flow`, `page`, `position-visibility`, `scrollbar-gutter`, `size`, `touch-action`, and the gaps and the insets of their rules: their values parse but change no style yet, for want of their converters.
 - The properties whose fields a style does not hold, such as `animation-name` and `grid-template-areas`: their values change no style and have no computed value.
