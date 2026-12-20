@@ -107,6 +107,12 @@ struct InlineNodeData final : public InlineItemsData {
   // done to pick up block-level static-position behaviour.
   bool is_block_level = false;
 
+  // Whether the items hold what `ParagraphLineBreaker`, or `ScoreLineBreaker`,
+  // can't break; see `InlineNode::IsBisectLineBreakDisabled()` and
+  // `InlineNode::IsScoreLineBreakDisabled()`.
+  bool is_bisect_line_break_disabled = false;
+  bool is_score_line_break_disabled = false;
+
   // Whether the items hold a ruby column, or a text or an inline box with a
   // style that the lines are not laid out as Chrome's are for yet: vertical
   // text, text emphasis marks or hyphens: auto. A change in their styles

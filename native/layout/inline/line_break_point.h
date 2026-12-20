@@ -9,8 +9,13 @@
 #ifndef MITTO_LAYOUT_INLINE_LINE_BREAK_POINT_H_
 #define MITTO_LAYOUT_INLINE_LINE_BREAK_POINT_H_
 
+#include "base/dcheck_is_on.h"
 #include "mitto/layout/inline/inline_item_text_index.h"
 #include "v8/include/cppgc/macros.h"
+
+#if EXPENSIVE_DCHECKS_ARE_ON()
+#include "mitto/geometry/layout_unit.h"
+#endif  // EXPENSIVE_DCHECKS_ARE_ON()
 
 namespace mitto {
 
@@ -49,6 +54,10 @@ struct LineBreakPoint {
   InlineItemTextIndex end;
   // True when this break point has a hyphen.
   bool is_hyphenated = false;
+
+#if EXPENSIVE_DCHECKS_ARE_ON()
+  LayoutUnit line_width;
+#endif  // EXPENSIVE_DCHECKS_ARE_ON()
 };
 
 }  // namespace mitto

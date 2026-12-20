@@ -78,11 +78,19 @@ class InlineNode : public LayoutInputNode {
   // collapse, so that its children are laid out as the block's own.
   bool IsBlockLevel() const;
 
+  // True if this node can't use the bisection in `ParagraphLineBreaker`, that
+  // can be determined by `CollectInlines`. `LineBreaker` checks conditions
+  // that can change without `CollectInlines`.
+  bool IsBisectLineBreakDisabled() const;
+  // True if this node can't use the `ScoreLineBreaker`, that can be
+  // determined by `CollectInlines`. Conditions that can change without
+  // `CollectInlines` are in `LineBreaker::ShouldDisableScoreLineBreak()`.
+  bool IsScoreLineBreakDisabled() const;
+
   // Whether the lines are laid out otherwise than Chrome's are, as the Runtime
   // has not got all of it yet: vertical text, ruby, ::first-line and
-  // ::first-letter, text-box-trim, text-wrap: balance and pretty, text emphasis
-  // marks and hyphens: auto. Then the sizes of the lines, and of the boxes
-  // around them, may not be Chrome's.
+  // ::first-letter, text-box-trim, text emphasis marks and hyphens: auto. Then
+  // the sizes of the lines, and of the boxes around them, may not be Chrome's.
   bool HasStandInLayout() const;
 
   const fonts::Font& FontForTab() const;

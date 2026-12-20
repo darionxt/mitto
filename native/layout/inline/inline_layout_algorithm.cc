@@ -36,6 +36,8 @@
 #include <utility>
 
 #include "base/check_op.h"
+#include "base/containers/span.h"
+#include "base/dcheck_is_on.h"
 #include "mitto/dom/document.h"
 #include "mitto/layout/block_node.h"
 #include "mitto/layout/constraint_space.h"
@@ -54,9 +56,13 @@
 #include "mitto/layout/inline/line_breaker.h"
 #include "mitto/layout/inline/line_info.h"
 #include "mitto/layout/inline/line_truncator.h"
+#include "mitto/layout/inline/line_widths.h"
 #include "mitto/layout/inline/logical_line_builder.h"
 #include "mitto/layout/inline/logical_line_container.h"
 #include "mitto/layout/inline/logical_line_item.h"
+#include "mitto/layout/inline/paragraph_line_breaker.h"
+#include "mitto/layout/inline/score_line_break_context.h"
+#include "mitto/layout/inline/score_line_breaker.h"
 #include "mitto/layout/layout_block_flow.h"
 #include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_object.h"
@@ -73,6 +79,165 @@
 namespace mitto {
 
 namespace {
+
+// This class provides hooks to switch between the default line breaker,
+// `text-wrap: balance`, and `text-wrap: pretty`.
+class LineBreakStrategy {
+  CPPGC_STACK_ALLOCATED();
+
+ public:
+  // Blink uses neither for a line of a column spanner's path, which mitto has
+  // no columns for.
+  LineBreakStrategy(InlineChildLayoutContext* context,
+                    const InlineNode& node,
+                    const ComputedStyle& block_style,
+                    const InlineBreakToken* break_token) {
+    const TextWrapStyle text_wrap = block_style.GetTextWrapStyle();
+    if (text_wrap == TextWrapStyle::kBalance) [[unlikely]] {
+      score_line_break_context_ = context->GetScoreLineBreakContext();
+      initiate_balancing_ = !break_token;
+      if (initiate_balancing_) {
+        DCHECK(!score_line_break_context_ ||
+               score_line_break_context_->IsActive());
+        use_score_line_break_ = score_line_break_context_;
+      }
+    } else if (text_wrap == TextWrapStyle::kPretty) [[unlikely]] {
+      score_line_break_context_ = context->GetScoreLineBreakContext();
+      use_score_line_break_ =
+          score_line_break_context_ && score_line_break_context_->IsActive();
+    } else {
+      DCHECK(text_wrap == TextWrapStyle::kAuto ||
+             text_wrap == TextWrapStyle::kStable);
+    }
+#if EXPENSIVE_DCHECKS_ARE_ON()
+    // `ScoreLineBreakContext()` must be null if `IsScoreLineBreakDisabled()`,
+    // see `NeedsOptimalInlineChildLayoutContext()`, but the opposite may not be
+    // true because some callsites such as MathML don't setup the context for
+    // the score line breaker.
+    DCHECK(!context->GetScoreLineBreakContext() ||
+           !node.IsScoreLineBreakDisabled());
+    DCHECK(!use_score_line_break_ || !node.IsScoreLineBreakDisabled());
+#endif  // EXPENSIVE_DCHECKS_ARE_ON()
+  }
+  LineBreakStrategy(const LineBreakStrategy&) = delete;
+  LineBreakStrategy& operator=(const LineBreakStrategy&) = delete;
+
+  bool NeedsToPrepare() const {
+    return initiate_balancing_ || use_score_line_break_;
+  }
+
+  void Prepare(InlineChildLayoutContext* context,
+               const InlineNode& node,
+               const ConstraintSpace& space,
+               base::span<const LayoutOpportunity> opportunities,
+               const LineLayoutOpportunity& line_opportunity,
+               const LeadingFloats& leading_floats,
+               const InlineBreakToken* break_token,
+               ExclusionSpace* exclusion_space) {
+    if (initiate_balancing_) {
+      Balance(context, node, space, opportunities, line_opportunity,
+              leading_floats, break_token, exclusion_space);
+    } else if (use_score_line_break_) {
+      Optimize(node, space, opportunities, leading_floats, break_token,
+               exclusion_space);
+    }
+  }
+
+  void SetupLineBreaker(InlineChildLayoutContext* context,
+                        LineBreaker& line_breaker) {
+    if (const std::optional<LayoutUnit>& balanced_available_width =
+            context->BalancedAvailableWidth()) [[unlikely]] {
+      DCHECK(!score_line_break_context_ ||
+             !score_line_break_context_->CurrentLineBreakPoint());
+      line_breaker.OverrideAvailableWidth(*balanced_available_width);
+    } else if (score_line_break_context_) [[unlikely]] {
+      if (const LineBreakPoint* break_point =
+              score_line_break_context_->CurrentLineBreakPoint()) {
+        line_breaker.SetBreakAt(*break_point);
+      }
+    }
+  }
+
+  void DidCreateLine(bool is_end_paragraph) {
+    if (score_line_break_context_) [[unlikely]] {
+      score_line_break_context_->DidCreateLine(is_end_paragraph);
+    }
+  }
+
+ private:
+  // Blink also times these for its histograms.
+  void Balance(InlineChildLayoutContext* context,
+               const InlineNode& node,
+               const ConstraintSpace& space,
+               const base::span<const LayoutOpportunity>& opportunities,
+               const LineLayoutOpportunity& line_opportunity,
+               const LeadingFloats& leading_floats,
+               const InlineBreakToken* break_token,
+               ExclusionSpace* exclusion_space) {
+    // `initiate_balancing` should have checked these conditions.
+    DCHECK(!context->BalancedAvailableWidth());
+    DCHECK_GT(opportunities.size(), 0u);
+    DCHECK(!opportunities.back().HasShapeExclusions());
+
+    // Try `ScoreLineBreaker` first if it's applicable.
+    if (use_score_line_break_ && score_line_break_context_->IsActive()) {
+      DCHECK(score_line_break_context_->GetLineBreakPoints().empty());
+      DCHECK_EQ(score_line_break_context_->LineBreakPointsIndex(), 0u);
+      LineWidths line_widths;
+      if (line_widths.Set(node, opportunities)) {
+        ScoreLineBreaker optimizer(node, space, line_widths, break_token,
+                                   exclusion_space);
+        optimizer.BalanceBreakPoints(leading_floats,
+                                     *score_line_break_context_);
+        if (!score_line_break_context_->GetLineBreakPoints().empty()) {
+          return;
+        }
+      }
+      // Fallback to the bisection if `ScoreLineBreaker` failed.
+    }
+
+    // Then try the bisection algorithm.
+    // Exclusions and negative inline sizes are not supported.
+    if (opportunities.size() == 1 &&
+        line_opportunity.AvailableInlineSize() > LayoutUnit()) {
+      if (const std::optional<LayoutUnit> balanced_available_width =
+              ParagraphLineBreaker::AttemptParagraphBalancing(
+                  node, space, line_opportunity)) {
+        context->SetBalancedAvailableWidth(balanced_available_width);
+        if (score_line_break_context_) {
+          score_line_break_context_->GetLineInfoList().Clear();
+        }
+        return;
+      }
+    }
+  }
+
+  void Optimize(const InlineNode& node,
+                const ConstraintSpace& space,
+                const base::span<const LayoutOpportunity>& opportunities,
+                const LeadingFloats& leading_floats,
+                const InlineBreakToken* break_token,
+                ExclusionSpace* exclusion_space) {
+    DCHECK(score_line_break_context_->GetLineBreakPoints().empty());
+    DCHECK_EQ(score_line_break_context_->LineBreakPointsIndex(), 0u);
+    if (!score_line_break_context_->IsActive()) [[unlikely]] {
+      return;
+    }
+    LineWidths line_widths;
+    if (!line_widths.Set(node, opportunities, break_token)) [[unlikely]] {
+      // The next line may have less opportunities that keep running, without
+      // suspending the context.
+      return;
+    }
+    ScoreLineBreaker optimizer(node, space, line_widths, break_token,
+                               exclusion_space);
+    optimizer.OptimalBreakPoints(leading_floats, *score_line_break_context_);
+  }
+
+  bool initiate_balancing_ = false;
+  bool use_score_line_break_ = false;
+  ScoreLineBreakContext* score_line_break_context_ = nullptr;
+};
 
 // text-overflow only applies to block containers.
 bool CanApplyTextOverflow(const LayoutObject& object) {
@@ -739,8 +904,10 @@ const LayoutResult* InlineLayoutAlgorithm::Layout() {
   LogicalLineContainer* const line_container =
       items_builder->AcquireLogicalLineContainer();
   DCHECK(line_container);
-
+  // Determine which line breaker to use.
+  LineBreakStrategy line_break_strategy(context_, Node(), Style(), break_token);
   bool is_line_created = false;
+  bool is_end_paragraph = false;
   LayoutUnit line_block_size;
   LayoutUnit block_delta;
   uint32_t opportunities_index = 0;
@@ -773,12 +940,25 @@ const LayoutResult* InlineLayoutAlgorithm::Layout() {
     const LineLayoutOpportunity line_opportunity =
         opportunity.ComputeLineLayoutOpportunity(constraint_space,
                                                  line_block_size, block_delta);
-
-    LineInfo& line_info = context_->GetLineInfo();
-    {
+    if (line_break_strategy.NeedsToPrepare()) [[unlikely]] {
+      line_break_strategy.Prepare(
+          context_, Node(), constraint_space,
+          base::span(opportunities).subspan(opportunities_index),
+          line_opportunity, leading_floats, break_token, &GetExclusionSpace());
+    }
+    bool is_line_info_cached = false;
+    LineInfo& line_info =
+        context_->GetLineInfo(break_token, is_line_info_cached);
+    if (is_line_info_cached) [[unlikely]] {
+      // Update the BFC offset because it was not known when the `line_info` was
+      // cached.
+      line_info.SetBfcOffset({line_opportunity.line_left_offset,
+                              line_opportunity.bfc_block_offset});
+    } else {
       LineBreaker line_breaker(
           Node(), LineBreakerMode::kContent, constraint_space, line_opportunity,
           leading_floats, break_token, &GetExclusionSpace());
+      line_break_strategy.SetupLineBreaker(context_, line_breaker);
       line_breaker.NextLine(&line_info);
     }
 
@@ -856,6 +1036,7 @@ const LayoutResult* InlineLayoutAlgorithm::Layout() {
 
     CreateLine(line_opportunity, &line_info, line_container);
     is_line_created = true;
+    is_end_paragraph = line_info.IsEndParagraph();
 
     // Blink adjusts the block start of the line for ruby annotations and the
     // initial letter here, which no line has yet.
@@ -935,6 +1116,7 @@ const LayoutResult* InlineLayoutAlgorithm::Layout() {
   const LayoutResult* layout_result = container_builder_.ToLineBoxFragment();
   items_builder->AssociateLogicalLineContainer(
       line_container, layout_result->GetPhysicalFragment());
+  line_break_strategy.DidCreateLine(is_end_paragraph);
   return layout_result;
 }
 

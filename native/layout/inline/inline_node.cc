@@ -632,6 +632,16 @@ bool InlineNode::IsBlockLevel() const {
   return EnsureData().is_block_level;
 }
 
+bool InlineNode::IsBisectLineBreakDisabled() const {
+  return EnsureData().is_bisect_line_break_disabled;
+}
+
+bool InlineNode::IsScoreLineBreakDisabled() const {
+  // Blink also disables it where `::first-line` gives the first line items of
+  // its own, which mitto has none of yet.
+  return EnsureData().is_score_line_break_disabled;
+}
+
 bool InlineNode::HasStandInLayout() const {
   const InlineNodeData& data = EnsureData();
   if (data.has_stand_in_items) {
@@ -639,11 +649,7 @@ bool InlineNode::HasStandInLayout() const {
   }
   // A change in the block's style that its texts do not inherit collects no
   // items again, so its own counts here.
-  const ComputedStyle& style = Style();
-  const TextWrapStyle text_wrap = style.GetTextWrapStyle();
-  if (!style.IsHorizontalWritingMode() ||
-      text_wrap == TextWrapStyle::kBalance ||
-      text_wrap == TextWrapStyle::kPretty) {
+  if (!Style().IsHorizontalWritingMode()) {
     return true;
   }
   // ::first-line, ::first-letter and text-box-trim reach into the first and
