@@ -136,15 +136,29 @@ TEST(JustificationUtilsTest, OverflowingLineAlignsToTheStart) {
   EXPECT_EQ(lines[0].left, LayoutUnit(50) - width);
 }
 
-// An inline-block is a place that takes space, as a character of its own.
-TEST(JustificationUtilsTest, AtomicInlineTakesSpace) {
-  const InlineTreeForTest tree(
-      u"<div style='text-align-last: justify'>a<span style='display: "
-      u"inline-block; width: 10px; height: 10px'></span>b</div>");
-  LayOut(&tree.Block(), 200);
-  const std::vector<Line> lines = LinesOf(tree.Block());
-  ASSERT_EQ(lines.size(), 1u);
-  EXPECT_EQ(lines[0].width, LayoutUnit(200));
+// An inline-block takes space as a character of its own where `text-justify:
+// inter-character` asks for it. With `auto` it is no opportunity, as U+FFFC
+// is not a CJK ideograph or symbol, so the line keeps to the start.
+TEST(JustificationUtilsTest, AtomicInlineTakesSpaceBetweenCharacters) {
+  constexpr std::u16string_view kContent =
+      u"a<span style='display: inline-block; width: 10px; height: "
+      u"10px'></span>b</div>";
+  const InlineTreeForTest inter_character(
+      base::StrCat({u"<div style='text-align-last: justify; text-justify: "
+                    u"inter-character'>",
+                    kContent}));
+  LayOut(&inter_character.Block(), 200);
+  const std::vector<Line> spaced = LinesOf(inter_character.Block());
+  ASSERT_EQ(spaced.size(), 1u);
+  EXPECT_EQ(spaced[0].width, LayoutUnit(200));
+
+  const InlineTreeForTest automatic(
+      base::StrCat({u"<div style='text-align-last: justify'>", kContent}));
+  LayOut(&automatic.Block(), 200);
+  const std::vector<Line> unspaced = LinesOf(automatic.Block());
+  ASSERT_EQ(unspaced.size(), 1u);
+  EXPECT_EQ(unspaced[0].left, LayoutUnit());
+  EXPECT_TRUE(unspaced[0].width < LayoutUnit(200));
 }
 
 }  // namespace

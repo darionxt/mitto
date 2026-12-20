@@ -359,6 +359,12 @@ void SetKeyword(ComputedStyleBuilder& builder,
                                           {"start", ETextAlignLast::kStart}}));
   } else if (property == "text-indent") {
     builder.SetTextIndent(ToLength(value));
+  } else if (property == "text-justify") {
+    builder.SetTextJustify(ToKeyword<TextJustify>(
+        value, {{"auto", TextJustify::kAuto},
+                {"inter-character", TextJustify::kInterCharacter},
+                {"inter-word", TextJustify::kInterWord},
+                {"none", TextJustify::kNone}}));
   } else if (property == "text-overflow") {
     // A string is in double quotes.
     if (value.size() >= 2 && value.front() == '"' && value.back() == '"') {

@@ -450,9 +450,6 @@ TEST(InlineNodeTest, StandInLayoutOfTheBlockAndAbove) {
       +[](ComputedStyleBuilder& builder) {
         builder.SetTextWrapStyle(TextWrapStyle::kPretty);
       },
-      +[](ComputedStyleBuilder& builder) {
-        builder.SetTextAlignLast(ETextAlignLast::kJustify);
-      },
   };
   for (const auto set : block_cases) {
     const InlineTreeForTest tree(u"<div>a</div>");
