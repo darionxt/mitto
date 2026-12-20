@@ -29,6 +29,7 @@
 // Copyright 2015 The Chromium Authors
 // Copyright 2024 The Chromium Authors
 // Copyright 2016 The Chromium Authors
+// Copyright 2025 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -41,6 +42,7 @@
 // Upstream: third_party/blink/renderer/platform/text/character_property_data.h
 // Upstream: third_party/blink/renderer/platform/text/character_property_data_generator.cc
 // Upstream: third_party/blink/renderer/platform/text/character_variation_sequences.cc
+// Upstream: third_party/blink/renderer/platform/text/east_asian_spacing_type.h
 
 #ifndef MITTO_FONTS_CHARACTER_H_
 #define MITTO_FONTS_CHARACTER_H_
@@ -136,6 +138,32 @@ bool TreatAsZeroWidthSpace(UChar32 character);
 // Whether a line that is justified may have space on either side of the
 // character.
 bool IsCjkIdeographOrSymbol(UChar32 character);
+
+inline bool IsGcMark(UChar32 character) {
+  return U_GET_GC_MASK(character) & U_GC_M_MASK;
+}
+
+// What UTR #59, East Asian Spacing, says of a character, by which
+// `text-autospace` puts space between ideographs and other letters.
+// https://unicode.org/reports/tr59/
+enum class EastAsianSpacingType : uint8_t {
+  kOther = 0,
+  kNarrow,
+  kConditional,
+  kWide,
+};
+
+EastAsianSpacingType GetEastAsianSpacingType(UChar32 character);
+
+inline bool MayNeedEastAsianSpacing(UChar32 character) {
+  // `EastAsianSpacingType::kWide` may need the spacing. U+02C7 is the minimum
+  // code point of `kWide`.
+  return character >= 0x02C7 && character != 0xFFFC &&
+         // U+2000-206F General Punctuation has rather popular characters, such
+         // as ZWSP and curly quotation marks. Exclude the largest range of
+         // non-`kWide` that include them.
+         !IsInRange(character, 0x1200, 0x3004);
+}
 
 }  // namespace mitto::fonts
 

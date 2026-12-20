@@ -212,6 +212,108 @@ icu::UnicodeSet MakeCjkIdeographsAndSymbols() {
   return set;
 }
 
+// The characters of each type but `kOther`, as Blink's
+// character_property_data_generator.cc finds them from the data of UTR #59.
+// https://www.unicode.org/reports/tr59/#data
+struct EastAsianSpacingSets {
+  EastAsianSpacingSets();
+
+  icu::UnicodeSet wide;
+  icu::UnicodeSet conditional;
+  icu::UnicodeSet narrow;
+};
+
+EastAsianSpacingSets::EastAsianSpacingSets() {
+  UErrorCode error = U_ZERO_ERROR;
+  const icu::UnicodeSet unassigned(u"[:General_Category=Cn:]", error);
+  CHECK(U_SUCCESS(error));
+
+  // 1. Set for the "Wide" property
+  //
+  // 1.1 Include if the Script property is one of the following values:
+  // Bopomofo (Bopo) Han (Hani) Hangul (Hang) Hiragana (Hira) Katakana (Kana)
+  // Khitan_Small_Script (Kits) Nushu (Nshu) Tangut (Tang) Yi (Yiii)
+  wide.applyPattern(
+      u"[[:sc=Bopomofo:][:sc=Han:][:sc=Hangul:][:sc=Hiragana:][:sc="
+      u"Katakana:][:sc=Khitan_Small_Script:][:sc=Nushu:][:sc=Tangut:][:sc="
+      u"Yi:]]",
+      error);
+  CHECK(U_SUCCESS(error));
+  {
+    // 1.2. Include if the Script_Extensions property is one of the values
+    // above, except when the East_Asian_Width property is "Neutral (N)" or
+    // "Narrow (Na)".
+    const icu::UnicodeSet temp_set(
+        u"[[[:scx=Bopo:][:scx=Hani:][:scx=Hang:][:scx=Hira:]["
+        u":scx=Kana:][:scx=Kits:][:scx=Nshu:][:scx=Tang:][:"
+        u"scx=Yiii:]]-[:East_Asian_Width=Narrow:]-[:East_"
+        u"Asian_Width=Neutral:]]",
+        error);
+    CHECK(U_SUCCESS(error));
+    wide.addAll(temp_set);
+  }
+  {
+    // 1.3 Exclude if the East_Asian_Width property is "East Asian Halfwidth
+    // (H)".
+    // 1.4 Exclude if the General_Category property is "Punctuation (P)" or
+    // "Other_Number (No)".
+    // 1.5 Exclude if the General_Category property is "Symbol (S)" except
+    // "Modifier_Symbol (Sk)".
+    const icu::UnicodeSet temp_set(
+        u"[[:East_Asian_Width=H:][:General_Category=P:][:"
+        u"General_Category=No:]"
+        u"[[:General_Category=S:]-[:General_Category=Sk:]]]",
+        error);
+    CHECK(U_SUCCESS(error));
+    wide.removeAll(temp_set);
+  }
+  // 1.6 Include the following code point: U+3013 GETA MARK
+  wide.add(0x3013);
+  wide.removeAll(unassigned);
+
+  // 2. Set for the Conditional property
+  //
+  // 2.1 Include if the General_Category property is "Other_Punctuation (Po)".
+  // 2.2 Exclude if the East_Asian_Width property is "East Asian Fullwidth
+  // (F)", "East Asian Halfwidth (H)", or "East Asian Wide (W)".
+  conditional.applyPattern(
+      u"[[:General_Category=Po:]-[:East_Asian_Width=F:]-[:"
+      u"East_Asian_Width=H:]-[:East_Asian_Width=W:]]",
+      error);
+  CHECK(U_SUCCESS(error));
+  // 2.3 Exclude the following code points: U+0022 QUOTATION MARK U+0027
+  // APOSTROPHE U+002A ASTERISK U+002F SOLIDUS U+00B7 MIDDLE DOT U+2020 DAGGER
+  // U+2021 DOUBLE DAGGER U+2026 HORIZONTAL ELLIPSIS
+  conditional.remove(0x0022);  // QUOTATION MARK
+  conditional.remove(0x0027);  // APOSTROPHE
+  conditional.remove(0x002A);  // ASTERISK
+  conditional.remove(0x002F);  // SOLIDUS
+  conditional.remove(0x00B7);  // MIDDLE DOT
+  conditional.remove(0x2020);  // DAGGER
+  conditional.remove(0x2021);  // DOUBLE DAGGER
+  conditional.remove(0x2026);  // HORIZONTAL ELLIPSIS
+  conditional.removeAll(unassigned);
+
+  // 3. Set for the Narrow property
+  // 3.1 Include if the General_Category property is "Letter (L)", "Mark (M)",
+  // or "Decimal_Number (Nd)".
+  // 3.2 Exclude if the East_Asian_Width property is "East Asian Fullwidth
+  // (F)", "East Asian Halfwidth (H)", or "East Asian Wide (W)".
+  narrow.applyPattern(
+      u"[[:General_Category=Letter:][:General_Category=M:][:"
+      u"General_Category=Nd:]-[:East_Asian_Width=F:]-[:"
+      u"East_Asian_Width=H:]-[:East_Asian_Width=W:]]",
+      error);
+  CHECK(U_SUCCESS(error));
+  // The intersection set of kWide and kConditional is not empty, so remove
+  // the chars which have been assigned the kWide property from narrow.
+  narrow.removeAll(wide);
+
+  wide.freeze();
+  conditional.freeze();
+  narrow.freeze();
+}
+
 }  // namespace
 
 bool IsEmoji(UChar32 character) {
@@ -291,6 +393,22 @@ bool IsCjkIdeographOrSymbol(UChar32 character) {
   static const base::NoDestructor<icu::UnicodeSet> set(
       MakeCjkIdeographsAndSymbols());
   return set->contains(character);
+}
+
+EastAsianSpacingType GetEastAsianSpacingType(UChar32 character) {
+  static const base::NoDestructor<EastAsianSpacingSets> sets;
+  // Blink's generator sets the types in the order of the sets above, so a
+  // character that is both wide and conditional is conditional.
+  if (sets->narrow.contains(character)) {
+    return EastAsianSpacingType::kNarrow;
+  }
+  if (sets->conditional.contains(character)) {
+    return EastAsianSpacingType::kConditional;
+  }
+  if (sets->wide.contains(character)) {
+    return EastAsianSpacingType::kWide;
+  }
+  return EastAsianSpacingType::kOther;
 }
 
 }  // namespace mitto::fonts

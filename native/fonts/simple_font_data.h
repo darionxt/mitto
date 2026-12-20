@@ -90,6 +90,11 @@ class SimpleFontData : public base::RefCounted<SimpleFontData> {
   // `ch` and `ic` take of "0" and of U+6C34.
   std::optional<float> WidthForCharacter(uint32_t character) const;
 
+  // The space that `text-autospace` puts between ideographs and other letters:
+  // an eighth of the advance of U+6C34, or of the font's size if it has none.
+  // Blink takes the advance from top to bottom for upright vertical text.
+  float TextAutoSpaceInlineSize() const;
+
   float space_width() const { return space_width_; }
   // What a text field's `size` counts.
   float avg_char_width() const { return avg_char_width_; }

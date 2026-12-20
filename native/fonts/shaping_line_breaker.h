@@ -33,8 +33,7 @@ namespace mitto::fonts {
 // reshaping when absolutely necessarily and by only evaluating likely candidate
 // break opportunities instead of measuring and evaluating all possible options.
 //
-// Blink also gives up the space that `text-autospace` adds at a line's edge,
-// which no text has here yet. Widths are in layout's units, of 1/64 px.
+// Widths are in layout's units, of 1/64 px.
 class ShapingLineBreaker {
  public:
   // `result` is of the part of the iterator's text that is to be broken. The
@@ -98,6 +97,9 @@ class ShapingLineBreaker {
   virtual ShapeResult Shape(uint32_t start,
                             uint32_t end,
                             HanKerning::Options options) = 0;
+  // The space that `text-autospace` adds in the text's font, which a line
+  // gives up at its end.
+  virtual float TextAutoSpaceInlineSize() const = 0;
 
  private:
   friend class ShapingLineBreakerTest;

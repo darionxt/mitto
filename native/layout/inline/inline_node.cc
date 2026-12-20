@@ -44,6 +44,7 @@
 #include "mitto/layout/inline/line_breaker.h"
 #include "mitto/layout/inline/line_info.h"
 #include "mitto/layout/inline/offset_mapping.h"
+#include "mitto/layout/inline/text_auto_space.h"
 #include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_inline.h"
 #include "mitto/layout/layout_text.h"
@@ -827,10 +828,11 @@ void InlineNode::SegmentBidiRuns(InlineNodeData& data) const {
   }
 }
 
-void InlineNode::ShapeText(InlineItemsData& data) const {
+void InlineNode::ShapeText(InlineNodeData& data) const {
   const std::u16string& text_content = data.text_content;
   const InlineItems& items = data.items;
   const bool allow_word_spacing_anywhere = Style().ShouldPreserveWhiteSpaces();
+  TextAutoSpace auto_space(data);
   bool is_start_of_paragraph = true;
   for (size_t index = 0; index < items.size();) {
     const InlineItem& start_item = *items[index];
@@ -886,6 +888,8 @@ void InlineNode::ShapeText(InlineItemsData& data) const {
       }
     }
   }
+
+  auto_space.ApplyIfNeeded(*this, data, data.has_ruby);
 }
 
 }  // namespace mitto

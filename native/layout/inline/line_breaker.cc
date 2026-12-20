@@ -18,6 +18,7 @@
 #include "mitto/fonts/harfbuzz_shaper.h"
 #include "mitto/fonts/shape_result_spacing.h"
 #include "mitto/fonts/shaping_line_breaker.h"
+#include "mitto/fonts/simple_font_data.h"
 #include "mitto/layout/block_break_token.h"
 #include "mitto/layout/block_node.h"
 #include "mitto/layout/casting.h"
@@ -39,6 +40,7 @@
 #include "mitto/layout/unpositioned_float.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/length_functions.h"
+#include "mitto/style/style_font.h"
 #include "mitto/text/bidi_paragraph.h"
 #include "third_party/icu/source/common/unicode/uchar.h"
 
@@ -344,6 +346,13 @@ class LineBreaker::ItemShapingLineBreaker final
                            uint32_t end,
                            fonts::HanKerning::Options options) final {
     return line_breaker_->ShapeText(*item_, start, end, options);
+  }
+  float TextAutoSpaceInlineSize() const final {
+    return item_->Style()
+        .GetFont()
+        ->GetFont()
+        .PrimaryFont()
+        .TextAutoSpaceInlineSize();
   }
 
  private:
