@@ -1,0 +1,1 @@
+- A Page, whose API stays private, loads no `<object>` or `<embed>` inside a `<progress>`, `<meter>` or `<textarea>`, or inside a `<select>` that does not show it, as Chrome 157 lays none of them out. An image `<input>` there still loads its image when its `src` is set, as in Chrome, but not when a change of its type makes it an image button.

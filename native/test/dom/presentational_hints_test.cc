@@ -352,6 +352,14 @@ TEST(PresentationalHintsTest, Attributes) {
        "width: 10px; height: auto; x: 5px; rx: 2px"},
       {u"<svg><rect id=e width=2em height=10% y=1mm /></svg>",
        "width: 32px; height: 10%; y: 3.77953px"},
+      // A variable's value comes in the document's mode, but SVG's geometry
+      // properties take a unitless length in any mode.
+      {u"<svg><rect id=e style=\"--a: 20; --b: 5px\" width=var(--a) "
+       u"height=var(--b) x=var(--a) /></svg>",
+       "width: auto; height: 5px; x: 20px"},
+      {u"<svg><rect id=e style=\"--a: 20\" y=var(--a) rx=var(--a) "
+       u"height=var(--a) /></svg>",
+       "y: 20px; rx: 20px; height: auto"},
       {u"<svg><text id=e xml:space=preserve></text></svg>",
        "white-space: pre; white-space-collapse: preserve; text-wrap-mode: "
        "nowrap"},

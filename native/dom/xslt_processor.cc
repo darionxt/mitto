@@ -911,10 +911,11 @@ bool XSLTProcessor::TransformToString(Node& source,
   // no parent. Its parse loads its imports and includes.
   if (!stylesheet_ && stylesheet_root_node_) {
     Node* const root = stylesheet_root_node_.Get();
+    const GURL url(root->GetDocument().UrlForBinding());
     stylesheet_ = bindings::MakeGarbageCollected<XSLStyleSheet>(
         root->ParentNode() ? &root->ParentNode()->GetDocument()
                            : document_.Get(),
-        root, GURL(root->GetDocument().UrlForBinding()));
+        root, url.possibly_invalid_spec(), url);
     // Whatever the node is, its markup is the sheet.
     stylesheet_->ParseString(SerializeNode(*root));
   }

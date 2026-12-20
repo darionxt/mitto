@@ -129,6 +129,30 @@ TEST(CharacterTest, HanKerning) {
   }
 }
 
+// The test data are sampled from the ground truth.
+TEST(CharacterTest, TestEastAsianSpacingPropertySampling) {
+  // MICRO SIGN
+  EXPECT_EQ(GetEastAsianSpacingType(0x00B5), EastAsianSpacingType::kNarrow);
+  // WAVY DASH
+  EXPECT_EQ(GetEastAsianSpacingType(0x3030), EastAsianSpacingType::kOther);
+  // KAWI DANDA
+  EXPECT_EQ(GetEastAsianSpacingType(0x11F43),
+            EastAsianSpacingType::kConditional);
+  // KATAKANA LETTER SMALL KO
+  EXPECT_EQ(GetEastAsianSpacingType(0x1B155), EastAsianSpacingType::kWide);
+}
+
+// No character that MayNeedEastAsianSpacing() leaves out is wide, as Blink's
+// test of all characters checks.
+TEST(CharacterTest, MayNeedEastAsianSpacing) {
+  for (UChar32 character = 0; character <= 0x10FFFF; ++character) {
+    if (!MayNeedEastAsianSpacing(character)) {
+      EXPECT_NE(GetEastAsianSpacingType(character), EastAsianSpacingType::kWide)
+          << base::NumberToString(character);
+    }
+  }
+}
+
 }  // namespace
 
 }  // namespace mitto::fonts

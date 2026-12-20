@@ -4,6 +4,16 @@
 // Copyright (C) 2002, 2006, 2007, 2012 Apple Inc. All rights reserved.
 // Copyright (C) 2011 Andreas Kling (kling@webkit.org)
 // Copyright (C) 2002, 2005, 2006, 2008, 2012 Apple Inc. All rights reserved.
+// Copyright (C) 2003 Lars Knoll (knoll@kde.org)
+// Copyright (C) 2005 Allan Sandfeld Jensen (kde@carewolf.com)
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011, 2012 Apple Inc.
+// All rights reserved.
+// Copyright (C) 2007 Nicholas Shanks <webkit@nickshanks.com>
+// Copyright (C) 2008 Eric Seidel <eric@webkit.org>
+// Copyright (C) 2009 Torch Mobile Inc. All rights reserved.
+// (http://www.torchmobile.com/)
+// Copyright (C) 2012 Adobe Systems Incorporated. All rights reserved.
+// Copyright (C) 2012 Intel Corporation. All rights reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -26,17 +36,19 @@
 
 #include "base/memory/ref_counted.h"
 #include "base/notreached.h"
-#include "mitto/bindings/interfaces_without_class.h"
+#include "base/strings/strcat.h"
 #include "mitto/bindings/per_isolate_data.h"
-#include "mitto/bindings/v8_css_condition_rule.h"
-#include "mitto/bindings/v8_css_grouping_rule.h"
-#include "mitto/bindings/v8_css_rule.h"
-#include "mitto/css/css_property_value_set.h"
+#include "mitto/css/css_property.h"
 #include "mitto/css/css_serialization.h"
+#include "mitto/css/css_value.h"
 #include "mitto/dom/css_at_rules.h"
+#include "mitto/dom/css_counter_style_rule.h"
+#include "mitto/dom/css_font_feature_values_rule.h"
+#include "mitto/dom/css_function_rule.h"
 #include "mitto/dom/css_grouping_rule.h"
 #include "mitto/dom/css_keyframes_rule.h"
 #include "mitto/dom/css_page_rule.h"
+#include "mitto/dom/css_position_try_rule.h"
 #include "mitto/dom/css_style_rule.h"
 #include "mitto/dom/css_style_sheet.h"
 #include "mitto/dom/property_set_css_style_declaration.h"
@@ -47,15 +59,6 @@
 namespace mitto {
 
 namespace {
-
-// The wrapper of a rule whose interface has own members that are Known Gaps, as
-// an object of that interface.
-template <typename T>
-CSSRule* CreateWithoutMembers(const bindings::WrapperTypeInfo& info,
-                              scoped_refptr<const StyleRuleBase> rule) {
-  return bindings::MakeGarbageCollected<bindings::OfInterface<T>>(
-      info, std::move(rule));
-}
 
 CSSRule* CreateOfType(scoped_refptr<const StyleRuleBase> rule) {
   using Type = StyleRuleBase::Type;
@@ -95,35 +98,29 @@ CSSRule* CreateOfType(scoped_refptr<const StyleRuleBase> rule) {
     case Type::kPage:
       return bindings::MakeGarbageCollected<CSSPageRule>(std::move(rule));
     case Type::kCounterStyle:
-      return CreateWithoutMembers<CSSRule>(
-          bindings::V8CSSCounterStyleRule::kWrapperTypeInfo, std::move(rule));
+      return bindings::MakeGarbageCollected<CSSCounterStyleRule>(
+          std::move(rule));
     case Type::kFontFeatureValues:
-      return CreateWithoutMembers<CSSRule>(
-          bindings::V8CSSFontFeatureValuesRule::kWrapperTypeInfo,
+      return bindings::MakeGarbageCollected<CSSFontFeatureValuesRule>(
           std::move(rule));
     case Type::kFontPaletteValues:
-      return CreateWithoutMembers<CSSRule>(
-          bindings::V8CSSFontPaletteValuesRule::kWrapperTypeInfo,
+      return bindings::MakeGarbageCollected<CSSFontPaletteValuesRule>(
           std::move(rule));
     case Type::kPositionTry:
-      return CreateWithoutMembers<CSSRule>(
-          bindings::V8CSSPositionTryRule::kWrapperTypeInfo, std::move(rule));
+      return bindings::MakeGarbageCollected<CSSPositionTryRule>(
+          std::move(rule));
     case Type::kViewTransition:
-      return CreateWithoutMembers<CSSRule>(
-          bindings::V8CSSViewTransitionRule::kWrapperTypeInfo, std::move(rule));
+      return bindings::MakeGarbageCollected<CSSViewTransitionRule>(
+          std::move(rule));
     case Type::kFunctionDeclarations:
-      return CreateWithoutMembers<CSSRule>(
-          bindings::V8CSSFunctionDeclarations::kWrapperTypeInfo,
+      return bindings::MakeGarbageCollected<CSSFunctionDeclarations>(
           std::move(rule));
     case Type::kContainer:
-      return CreateWithoutMembers<CSSConditionRule>(
-          bindings::V8CSSContainerRule::kWrapperTypeInfo, std::move(rule));
+      return bindings::MakeGarbageCollected<CSSContainerRule>(std::move(rule));
     case Type::kScope:
-      return CreateWithoutMembers<CSSGroupingRule>(
-          bindings::V8CSSScopeRule::kWrapperTypeInfo, std::move(rule));
+      return bindings::MakeGarbageCollected<CSSScopeRule>(std::move(rule));
     case Type::kFunction:
-      return CreateWithoutMembers<CSSGroupingRule>(
-          bindings::V8CSSFunctionRule::kWrapperTypeInfo, std::move(rule));
+      return bindings::MakeGarbageCollected<CSSFunctionRule>(std::move(rule));
     case Type::kFontFeature:
       // Only within the rule of an @font-feature-values, which shows no rules.
       NOTREACHED();
@@ -146,10 +143,6 @@ CSSRule::CSSRule(scoped_refptr<const StyleRuleBase> rule)
     : rule_(std::move(rule)) {}
 
 CSSRule::~CSSRule() = default;
-
-const bindings::WrapperTypeInfo* CSSRule::GetWrapperTypeInfo() const {
-  return &bindings::V8CSSRule::kWrapperTypeInfo;
-}
 
 void CSSRule::Trace(cppgc::Visitor* visitor) const {
   bindings::ScriptWrappable::Trace(visitor);
@@ -192,12 +185,6 @@ uint16_t CSSRule::Type() const {
   }
 }
 
-std::u16string CSSRule::CssText() const {
-  bindings::PerIsolateData::From(v8::Isolate::GetCurrent())
-      ->ReportKnownGapOfBehaviour("CSSRule.prototype.cssText");
-  return std::u16string();
-}
-
 CSSStyleSheet* CSSRule::ParentStyleSheet() const {
   const CSSRule* rule = this;
   while (const CSSRule* const parent = rule->parent_rule_.Get()) {
@@ -208,10 +195,13 @@ CSSStyleSheet* CSSRule::ParentStyleSheet() const {
 
 CSSStyleDeclaration* CSSRule::Style() {
   if (!style_) {
-    style_ =
-        bindings::MakeGarbageCollected<StyleRuleCSSStyleDeclaration>(*this);
+    style_ = CreateStyle();
   }
   return style_.Get();
+}
+
+StyleRuleCSSStyleDeclaration* CSSRule::CreateStyle() {
+  return bindings::MakeGarbageCollected<StyleRuleCSSStyleDeclaration>(*this);
 }
 
 void CSSRule::ClearParent() {
@@ -250,6 +240,24 @@ scoped_refptr<const CssParserContext> CSSRule::ParserContext() const {
       bindings::PerIsolateData::From(v8::Isolate::GetCurrent())->features();
   options.is_secure_context = Window::Current().IsSecureContext();
   return base::MakeRefCounted<CssParserContext>(std::move(options));
+}
+
+void AppendCssDescriptorText(const CssPropertyValueSet& descriptors,
+                             CssPropertyId id,
+                             std::u16string& text) {
+  // AppendDescriptorIfNotEmpty().
+  const std::u16string value = CssDescriptorValueText(descriptors, id);
+  if (!value.empty()) {
+    base::StrAppend(&text,
+                    {u" ", CssPropertyName(id).ToString(), u": ", value, u";"});
+  }
+}
+
+std::u16string CssDescriptorValueText(const CssPropertyValueSet& descriptors,
+                                      CssPropertyId id) {
+  const CssValue* const value =
+      descriptors.GetPropertyCssValue(CssPropertyName(id));
+  return value ? value->CssText() : std::u16string();
 }
 
 std::u16string CssDeclarationsText(const CssPropertyValueSet& declarations) {

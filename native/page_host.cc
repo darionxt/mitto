@@ -427,6 +427,7 @@ constexpr auto kRequestKindNames =
         {"object_image", PageRequestKind::kObjectImage},
         {"embed_image", PageRequestKind::kEmbedImage},
         {"track", PageRequestKind::kTrack},
+        {"module_css", PageRequestKind::kModuleCss},
     });
 constexpr std::string_view kWithBodySuffix = "_with_body";
 // The line of a hyperlink's ping that says where the link was followed from.
@@ -2190,17 +2191,44 @@ class PageHost::Request final : public RequestClient {
     credit_ -= static_cast<uint32_t>(size);
     return buffer_->first(size);
   }
+  base::WeakPtr<RunningRequest> job() const { return job_; }
+  // How many reads have given a piece of the body.
+  uint64_t pieces_read() const { return pieces_read_; }
+  // What the reads of a navigation's body have given at once, which waits for
+  // what the next read gives at once (PageHost::OnBodyRead()).
+  void HoldPiece(base::span<const uint8_t> bytes) {
+    if (!held_piece_) {
+      held_piece_.emplace();
+    }
+    held_piece_->append(base::as_string_view(bytes));
+  }
+  std::optional<std::string> TakeHeldPiece() {
+    return std::exchange(held_piece_, std::nullopt);
+  }
+  // How many of the body's bytes wait to go, which the Page has not had.
+  size_t held_size() const { return held_piece_ ? held_piece_->size() : 0; }
 
   // Reads more of the body, unless a read is under way or the Page has given
   // no credit. A read that completes at once comes back from a later task, so
-  // that a body in the cache does not read itself on the stack.
+  // that a body in the cache does not read itself on the stack. A navigation's
+  // read goes through PageHost::ReadNavigationBody(), which sends what waits
+  // for it if it waits; with no read to come, what waits goes now.
   void ReadIfCredited() {
     // A response that ORB blocked reads no more, so that its connection
     // closes with what is left of it.
     if (!started_ || reading_ || credit_ == 0 || !job_ || orb_blocked_) {
+      if (!reading_) {
+        host_->SendHeldPiece(*this);
+      }
       return;
     }
     reading_ = true;
+    if (is_navigation()) {
+      base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
+          FROM_HERE, base::BindOnce(&PageHost::ReadNavigationBody,
+                                    host_->GetWeakPtr(), number_));
+      return;
+    }
     base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
         FROM_HERE, base::BindOnce(&RunningRequest::ReadBody, job_));
   }
@@ -2302,6 +2330,7 @@ class PageHost::Request final : public RequestClient {
   int read_size() const override { return static_cast<int>(credit_); }
   void OnBodyRead(size_t size) override {
     reading_ = false;
+    ++pieces_read_;
     host_->OnBodyRead(*this, size);
   }
   void OnUploadProgress(uint64_t position, uint64_t size) override {
@@ -2416,6 +2445,8 @@ class PageHost::Request final : public RequestClient {
   uint32_t credit_ = kBodyWindow;
   bool started_ = false;
   bool reading_ = false;
+  uint64_t pieces_read_ = 0;
+  std::optional<std::string> held_piece_;
   bool reports_upload_ = false;
   // For the Performance Timeline.
   bool timing_allow_failed_ = false;
@@ -2833,7 +2864,8 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
     const bool own = document_origin.IsSameOriginWith(referrer) ||
                      (!context.is_worker && document_origin.opaque() &&
                       (asked.kind == PageRequestKind::kModule ||
-                       asked.kind == PageRequestKind::kModuleJson) &&
+                       asked.kind == PageRequestKind::kModuleJson ||
+                       asked.kind == PageRequestKind::kModuleCss) &&
                       precursor.IsValid() && referrer.SchemeIsHTTPOrHTTPS() &&
                       precursor == url::SchemeHostPort(referrer));
     if (!referrer.is_valid() ||
@@ -3511,7 +3543,9 @@ void PageHost::OnCredit(const PageCredit& credit) {
     return;
   }
   Request& request = *found->second;
-  if (credit.bytes > kBodyWindow - request.credit()) {
+  // What waits to go is not the Page's to give credit for.
+  if (uint64_t{credit.bytes} + request.credit() + request.held_size() >
+      kBodyWindow) {
     Refuse(base::StrCat({"credit for more of request ",
                          base::NumberToString(credit.number),
                          " than the library sent"}));
@@ -3861,9 +3895,17 @@ void PageHost::FinishSniffing(Request& request) {
     }
     return;
   }
-  if (StartResponse(request, sniffing.response, sniffing.response.headers,
-                    sniffing.sniffed) &&
-      channel_ && !sniffing.body.empty()) {
+  if (!StartResponse(request, sniffing.response, sniffing.response.headers,
+                     sniffing.sniffed) ||
+      sniffing.body.empty()) {
+    return;
+  }
+  // A navigation's piece waits, as in OnBodyRead(), for what the read that
+  // StartResponse() asked for gives at once.
+  if (request.is_navigation()) {
+    request.HoldPiece(base::as_byte_span(sniffing.body));
+    request.ReadIfCredited();
+  } else if (channel_) {
     channel_->Send(EncodeResponseBody(request.number(), sniffing.body));
   }
 }
@@ -4605,11 +4647,55 @@ void PageHost::OnBodyRead(Request& request, size_t size) {
     }
     return;
   }
-  if (channel_) {
+  // What a navigation's reads give at once waits for the next read, so that a
+  // body that has all come reaches the Page in its end's message.
+  // Chrome's browser commits a navigation only after the network service has
+  // read on into the body's pipe, closed it and sent its completion, so
+  // NavigationBodyLoader::StartLoadingBody() finds all of that in the
+  // commit's task, and the completion's task comes before the parser's: the
+  // document's parse ends, and its load event fires, in the task that runs
+  // its scripts, before anything that they post to it runs. A navigation
+  // that such a script starts then counts the document as loaded, and pushes
+  // an entry (LocalFrame::NavigationShouldReplaceCurrentHistoryEntry()).
+  if (request.is_navigation()) {
+    // What waits never passes a window, whatever credit the Page gave.
+    if (request.held_size() + bytes.size() > kBodyWindow) {
+      SendHeldPiece(request);
+    }
+    request.HoldPiece(bytes);
+  } else if (channel_) {
     channel_->Send(
         EncodeResponseBody(request.number(), base::as_string_view(bytes)));
   }
   request.ReadIfCredited();
+}
+
+void PageHost::ReadNavigationBody(uint64_t number) {
+  const auto found = requests_.find(number);
+  if (found == requests_.end()) {
+    return;
+  }
+  const base::WeakPtr<RunningRequest> job = found->second->job();
+  if (!job) {
+    SendHeldPiece(*found->second);
+    return;
+  }
+  const uint64_t pieces = found->second->pieces_read();
+  // This may end the request, and with it delete the Request.
+  job->ReadBody();
+  // A read that came at once added to what waits, or sent it in the end.
+  // One that waits for the network lets it go now.
+  if (const auto again = requests_.find(number);
+      again != requests_.end() && again->second->pieces_read() == pieces) {
+    SendHeldPiece(*again->second);
+  }
+}
+
+void PageHost::SendHeldPiece(Request& request) {
+  std::optional<std::string> held = request.TakeHeldPiece();
+  if (held && channel_) {
+    channel_->Send(EncodeResponseBody(request.number(), *held));
+  }
 }
 
 void PageHost::OnRequestFinished(Request& request, int net_error) {
@@ -4689,6 +4775,11 @@ void PageHost::OnRequestFinished(Request& request, int net_error) {
     ended.encoded_body_size = totals.raw_body_bytes;
     ended.received_bytes = totals.received_bytes;
     ended.completion_time = Microseconds(totals.completion_time);
+    // What waited of a navigation's body goes in its end, which the Page takes
+    // in one task.
+    if (std::optional<std::string> held = request.TakeHeldPiece()) {
+      ended.body = *std::move(held);
+    }
     channel_->Send(EncodeResponseEnded(ended));
   }
   requests_.erase(number);

@@ -20,16 +20,20 @@
 
 namespace mitto {
 
+namespace fonts {
+class Font;
+}  // namespace fonts
+
 class BreakToken;
 class ConstraintSpace;
 class InlineChildLayoutContext;
 class LayoutResult;
+class OffsetMapping;
+struct InlineItemsData;
+struct InlineNodeData;
 
 // Represents an anonymous block box to be laid out, that contains consecutive
 // inline nodes and their descendants.
-//
-// Text and the boxes among it are not laid out yet: whatever the content is, it
-// comes to a single line that is empty and has no size.
 class InlineNode : public LayoutInputNode {
  public:
   explicit InlineNode(LayoutBlockFlow* block);
@@ -62,15 +66,64 @@ class InlineNode : public LayoutInputNode {
   // See https://quirks.spec.whatwg.org/#the-table-cell-width-calculation-quirk
   bool IsStickyImagesQuirkForContentSize() const;
 
+  // Returns the text content to use for content sizing. This is normally the
+  // same as |items_data.text_content|, except when sticky images quirk is
+  // needed.
+  static std::u16string TextContentForStickyImagesQuirk(
+      const InlineItemsData& items_data);
+
   bool HasFloats() const;
 
   // Whether there is nothing in it but floats, positioned boxes and spaces that
   // collapse, so that its children are laid out as the block's own.
   bool IsBlockLevel() const;
 
-  // Prepare inline and text content for layout. Layout(), and what asks for the
-  // text's positions, must have called it before.
+  // Whether the lines are laid out otherwise than Chrome's are, as the Runtime
+  // has not got all of it yet: vertical text, ruby, ::first-line and
+  // ::first-letter, text-box-trim, text-wrap: balance and pretty, text emphasis
+  // marks and hyphens: auto. Then the sizes of the lines, and of the boxes
+  // around them, may not be Chrome's.
+  bool HasStandInLayout() const;
+
+  const fonts::Font& FontForTab() const;
+
+  // The text and the items of the block, whose glyphs are in them. They are
+  // made from the box tree where they are out of date.
+  const InlineNodeData& EnsureData() const;
+
+  // The items of the first line, or of the others.
+  const InlineItemsData& ItemsData(bool is_first_line) const;
+  // Whether the first line has items of its own, as `::first-line` gives it
+  // another font.
+  bool UseFirstLineStyleItemsData() const;
+
+  // The direction of the block's text, for the bidi algorithm.
+  TextDirection BaseDirection() const;
+  // True if the text has characters that need bidi reordering.
+  bool IsBidiEnabled() const;
+
+  bool CanContainFirstFormattedLine() const {
+    return GetLayoutBlockFlow()->CanContainFirstFormattedLine();
+  }
+
+  // Prepares the text and the items for layout. Layout(), and what asks for
+  // the text's positions, must have called it before.
   void PrepareLayoutIfNeeded() const;
+
+  // The offset mapping of a block that is laid out, or null if it needs
+  // layout or its children are not inline. A block of floats has one, as
+  // Blink's has.
+  static const OffsetMapping* GetOffsetMapping(
+      LayoutBlockFlow* layout_block_flow);
+
+ private:
+  // Scans the children, and gives their text in `data` as one, as the
+  // directions and the glyphs of a part depend on what is around it.
+  void CollectInlines(InlineNodeData& data) const;
+  // Splits the items where the direction of the text changes.
+  void SegmentBidiRuns(InlineNodeData& data) const;
+  // Shapes the text of the items, and adds the space of `text-autospace`.
+  void ShapeText(InlineNodeData& data) const;
 };
 
 template <>

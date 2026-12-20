@@ -112,7 +112,8 @@ void PropertySetCSSStyleDeclaration::SetProperty(
     bindings::ExceptionState& exception_state) {
   const CssPropertyId unresolved_property =
       UnresolvedCssPropertyId(name, Features());
-  if (unresolved_property == CssPropertyId::kInvalid) {
+  if (unresolved_property == CssPropertyId::kInvalid ||
+      !IsPropertyValid(unresolved_property)) {
     return;
   }
   const bool important =
@@ -192,6 +193,11 @@ bool PropertySetCSSStyleDeclaration::SetNumber(
 
 bool PropertySetCSSStyleDeclaration::IsKeyframeStyle() const {
   return false;
+}
+
+bool PropertySetCSSStyleDeclaration::IsPropertyValid(
+    CssPropertyId unresolved_property) const {
+  return true;
 }
 
 StyleRuleCSSStyleDeclaration::StyleRuleCSSStyleDeclaration(CSSRule& parent_rule)

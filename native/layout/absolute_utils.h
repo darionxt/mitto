@@ -14,7 +14,7 @@
 #include "mitto/layout/geometry/box_strut.h"
 #include "mitto/layout/geometry/logical_size.h"
 #include "mitto/style/computed_style_constants.h"
-#include "mitto/style/style_alignment_types.h"
+#include "mitto/style/style_alignment_data.h"
 #include "mitto/style/writing_direction_mode.h"
 
 // The sizes, the margins and the places of absolutely positioned and fixed

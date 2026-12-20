@@ -25,6 +25,7 @@
 // Boston, MA 02110-1301, USA.
 //
 // Copyright 2019 The Chromium Authors
+// Copyright 2014 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -50,6 +51,7 @@
 //
 // Upstream: third_party/blink/renderer/core/css/css_markup.cc
 // Upstream: third_party/blink/renderer/core/css/css_numeric_literal_value.cc
+// Upstream: third_party/blink/renderer/core/css/parser/css_parser_token.cc
 // Upstream: third_party/blink/renderer/platform/wtf/dtoa.cc
 
 #ifndef MITTO_CSS_CSS_SERIALIZATION_H_
@@ -83,6 +85,14 @@ std::u16string NumericLiteralCssText(double value, CssUnit unit);
 std::u16string ShortestNumberText(double value);
 std::u16string PrecisionNumberText(double value, int precision);
 std::u16string SixDigitNumberText(double value);
+
+// Appends `token`, which is not the end of the input, as Blink writes one
+// back.
+void SerializeToken(const CssToken& token, std::u16string& append_to);
+// Whether `first` and `second`, written next to each other, read back as
+// something else without a comment between them:
+// https://drafts.csswg.org/css-syntax/#serialization
+bool NeedsCommentBetween(const CssToken& first, const CssToken& second);
 
 }  // namespace mitto
 

@@ -152,7 +152,9 @@ enum class PageMessage : uint32_t {
   kResponseBody = 14,
   // To the Page: the number of a request, as a 64-bit number, and a net error,
   // as a 32-bit number: 0 when all of the body has come, and otherwise why the
-  // request failed, with or without a response.
+  // request failed, with or without a response. Then what the request took,
+  // and the last bytes of a navigation's body that came with its end, as
+  // PageResponseEnded says.
   kResponseEnded = 15,
   // To the Page: the number of a kGetCookies, as a 64-bit number, and the
   // document's cookies as a Cookie header's line holds them.
@@ -483,6 +485,8 @@ enum class PageRequestKind : uint8_t {
   // A text track, to the destination track, which a link preloads, as
   // Blink's RawResource::FetchTextTrack() asks for it.
   kTrack = 24,
+  // What a module imports with `with {type: "css"}`.
+  kModuleCss = 25,
 };
 
 // Whether `kind` is that of a frame's navigation, an iframe's, an object's or
@@ -1528,6 +1532,13 @@ struct PageResponseBody {
 
 // The end of a request.
 struct PageResponseEnded {
+  PageResponseEnded();
+  PageResponseEnded(const PageResponseEnded&);
+  PageResponseEnded(PageResponseEnded&&);
+  PageResponseEnded& operator=(const PageResponseEnded&);
+  PageResponseEnded& operator=(PageResponseEnded&&);
+  ~PageResponseEnded();
+
   uint64_t number = 0;
   // net::OK when all of the body has come.
   int32_t net_error = 0;
@@ -1539,6 +1550,12 @@ struct PageResponseEnded {
   int64_t encoded_body_size = 0;
   int64_t received_bytes = 0;
   int64_t completion_time = 0;
+  // The last bytes of a navigation's body, at most kBodyWindow, that the
+  // Session read at once with its end, which the Page takes with the end, in
+  // one task, as Chrome's commit finds a body that has all come with its
+  // completion (NavigationBodyLoader::StartLoadingBody()). Empty for any
+  // other end.
+  std::string body;
 };
 
 // CookieSameSite's values, and none for a cookie whose same-site mode is

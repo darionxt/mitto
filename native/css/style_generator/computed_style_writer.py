@@ -176,7 +176,7 @@ TYPES: Mapping[str, FieldType] = {
     **_of("mitto/style/quotes_data.h", "QuotesData"),
     **_of("mitto/style/shadow_list.h", "ShadowList"),
     **_of(
-        "mitto/style/style_alignment_types.h",
+        "mitto/style/style_alignment_data.h",
         "StyleContentAlignmentData",
         "StyleFlexWrapData",
         "StyleSelfAlignmentData",

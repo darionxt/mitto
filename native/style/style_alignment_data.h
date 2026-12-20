@@ -3,20 +3,23 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
-// How a style aligns boxes and wraps the lines of a flex container.
+// The values of the alignment properties: align-content and justify-content,
+// and align-items, align-self, justify-items and justify-self; and of
+// flex-wrap.
 //
 // Upstream: third_party/blink/renderer/core/style/style_content_alignment_data.h
 // Upstream: third_party/blink/renderer/core/style/style_flex_wrap_data.h
 // Upstream: third_party/blink/renderer/core/style/style_self_alignment_data.h
 
-#ifndef MITTO_STYLE_STYLE_ALIGNMENT_TYPES_H_
-#define MITTO_STYLE_STYLE_ALIGNMENT_TYPES_H_
+#ifndef MITTO_STYLE_STYLE_ALIGNMENT_DATA_H_
+#define MITTO_STYLE_STYLE_ALIGNMENT_DATA_H_
 
 #include "mitto/style/computed_style_constants.h"
 
 namespace mitto {
 
-// align-content and justify-content.
+// align-content and justify-content:
+// <content-distribution> || [ <overflow-position>? && <content-position> ]
 class StyleContentAlignmentData {
  public:
   constexpr StyleContentAlignmentData(
@@ -25,10 +28,12 @@ class StyleContentAlignmentData {
       OverflowAlignment overflow = OverflowAlignment::kDefault)
       : position_(position), distribution_(distribution), overflow_(overflow) {}
 
-  constexpr bool operator==(const StyleContentAlignmentData&) const = default;
+  bool operator==(const StyleContentAlignmentData& other) const = default;
 
   ContentPosition GetComputedPosition() const { return position_; }
-  // What layout goes by, as flex-start and flex-end are the flow's sides.
+  // Returns the used position, which is the keyword that we are actually using
+  // internally. In the case of 'flex-start'/'flex-end', it aliases to
+  // 'flow-start'/'flow-end', which is what we use internally.
   ContentPosition GetUsedPosition() const {
     switch (position_) {
       case ContentPosition::kFlexStart:
@@ -48,19 +53,25 @@ class StyleContentAlignmentData {
   OverflowAlignment overflow_;
 };
 
-// align-items, align-self, justify-items and justify-self.
+// align-items, align-self, justify-items and justify-self:
+// [ <self-position> && <overflow-position>? ]
+// | [ legacy && [ left | right | center ] ]
 class StyleSelfAlignmentData {
  public:
-  // Where `is_legacy`, the value is one of `legacy` and a side or the center.
-  constexpr StyleSelfAlignmentData(ItemPosition position,
-                                   OverflowAlignment overflow,
-                                   bool is_legacy = false)
-      : position_(position), overflow_(overflow), is_legacy_(is_legacy) {}
+  constexpr StyleSelfAlignmentData(
+      ItemPosition position,
+      OverflowAlignment overflow,
+      ItemPositionType position_type = ItemPositionType::kNonLegacy)
+      : position_(position),
+        position_type_(position_type),
+        overflow_(overflow) {}
 
-  constexpr bool operator==(const StyleSelfAlignmentData&) const = default;
+  bool operator==(const StyleSelfAlignmentData& other) const = default;
 
   ItemPosition GetComputedPosition() const { return position_; }
-  // What layout goes by, as flex-start and flex-end are the flow's sides.
+  // Returns the used position, which is the keyword that we are actually using
+  // internally. In the case of 'flex-start'/'flex-end', it aliases to
+  // 'flow-start'/'flow-end', which is what we use internally.
   ItemPosition GetUsedPosition() const {
     switch (position_) {
       case ItemPosition::kFlexStart:
@@ -71,13 +82,14 @@ class StyleSelfAlignmentData {
         return position_;
     }
   }
+  // Whether the value has the `legacy` keyword.
+  ItemPositionType PositionType() const { return position_type_; }
   OverflowAlignment Overflow() const { return overflow_; }
-  bool IsLegacy() const { return is_legacy_; }
 
  private:
   ItemPosition position_;
+  ItemPositionType position_type_;
   OverflowAlignment overflow_;
-  bool is_legacy_;
 };
 
 // flex-wrap.
@@ -100,4 +112,4 @@ class StyleFlexWrapData {
 
 }  // namespace mitto
 
-#endif  // MITTO_STYLE_STYLE_ALIGNMENT_TYPES_H_
+#endif  // MITTO_STYLE_STYLE_ALIGNMENT_DATA_H_

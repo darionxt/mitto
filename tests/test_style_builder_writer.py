@@ -28,6 +28,7 @@ def _property(name: str, **changes: Any) -> SimpleNamespace:
         "style_builder_declare": True,
         "style_builder_template": None,
         "style_builder_custom_functions": [],
+        "affected_by_zoom": False,
     }
     return SimpleNamespace(**(defaults | changes))
 
@@ -107,6 +108,22 @@ def test_what_blink_writes_by_hand_is_declared_and_called() -> None:
     assert "style_builder_functions::ApplyValueDisplay(state, value);" in switches["value"]
 
 
+def test_a_property_that_the_zoom_affects_inherits_again_at_another_zoom() -> None:
+    _, switches = _write(
+        _property("min-width", affected_by_zoom=True),
+        _property("display", affected_by_zoom=True, style_builder_custom_functions=["inherit"]),
+    )
+
+    assert (
+        "case CssPropertyId::kMinWidth: if (ApplyParentValueIfZoomChanged(property_id, state)) { return; } "
+        "builder.SetMinWidth(parent.MinWidth()); return;"
+    ) in switches["inherit"]
+    # What Blink writes by hand checks the zoom itself.
+    by_hand = "case CssPropertyId::kDisplay: style_builder_functions::ApplyInheritDisplay(state); return;"
+    assert by_hand in switches["inherit"]
+    assert "ApplyParentValueIfZoomChanged" not in switches["initial"] + switches["value"]
+
+
 def test_the_family_and_the_size_of_a_font_are_set_by_hand() -> None:
     header, switches = _write(_property("font-size", font=True))
 
@@ -136,13 +153,14 @@ def test_a_property_of_animations_sets_its_part_of_their_data() -> None:
     _, switches = _write(_property("animation-duration", **changes))
 
     part = "StyleAnimationData::Part::kDuration"
-    for kind, how, value in (
-        ("initial", "With", "nullptr"),
-        ("inherit", "WithInherited", "parent.Animations()"),
-        ("value", "With", f"style_builder_converter::ConvertAnimationPart(state, {part}, value)"),
+    for kind, value in (
+        ("initial", "nullptr"),
+        ("value", f"style_builder_converter::ConvertAnimationPart(state, {part}, value)"),
     ):
-        change = f"StyleAnimationData::{how}(builder.Animations(), {part}, {value})"
+        change = f"StyleAnimationData::With(builder.Animations(), {part}, {value})"
         assert f"builder.SetAnimations({change});" in switches[kind]
+    inherited = f"InheritedAnimationData(state, builder.Animations(), {part}, parent.Animations())"
+    assert f"builder.SetAnimations(style_builder_converter::{inherited});" in switches["inherit"]
 
 
 def test_a_property_of_counters_sets_their_list() -> None:

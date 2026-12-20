@@ -64,6 +64,18 @@
 // Copyright (C) 2004, 2005, 2006, 2007 Rob Buis <buis@kde.org>
 // Copyright (C) 2007 Eric Seidel <eric@webkit.org>
 // Copyright (C) Research In Motion Limited 2012. All rights reserved.
+// Copyright (C) 2004, 2005, 2006, 2008 Nikolas Zimmermann <zimmermann@kde.org>
+// Copyright (C) 2004, 2005, 2006, 2007 Rob Buis <buis@kde.org>
+// Copyright (C) 2006 Apple Inc. All rights reserved.
+// Copyright (C) 2008 Nikolas Zimmermann <zimmermann@kde.org>
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009 Rob Buis <buis@kde.org>
+// Copyright (C) 2006 Alexander Kellett <lypanov@kde.org>
+// Copyright (C) 2005 Alexander Kellett <lypanov@kde.org>
+// Copyright (C) 2009 Dirk Schulze <krit@webkit.org>
+// Copyright (C) Research In Motion Limited 2009-2010. All rights reserved.
+// Copyright (C) 2011 Torch Mobile (Beijing) Co. Ltd. All rights reserved.
+// Copyright (C) 2012 University of Szeged
+// Copyright (C) 2012 Renata Hodovan <reni@webkit.org>
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -109,6 +121,7 @@
 // Copyright 2019 The Chromium Authors
 // Copyright 2020 The Chromium Authors
 // Copyright 2022 The Chromium Authors
+// Copyright 2025 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -173,10 +186,19 @@
 // Upstream: third_party/blink/renderer/core/mathml/mathml_token_element.cc
 // Upstream: third_party/blink/renderer/core/svg/svg_animated_length.cc
 // Upstream: third_party/blink/renderer/core/svg/svg_animated_path.cc
+// Upstream: third_party/blink/renderer/core/svg/svg_circle_element.cc
 // Upstream: third_party/blink/renderer/core/svg/svg_element.cc
+// Upstream: third_party/blink/renderer/core/svg/svg_ellipse_element.cc
+// Upstream: third_party/blink/renderer/core/svg/svg_foreign_object_element.cc
+// Upstream: third_party/blink/renderer/core/svg/svg_image_element.cc
+// Upstream: third_party/blink/renderer/core/svg/svg_length.cc
+// Upstream: third_party/blink/renderer/core/svg/svg_mask_element.cc
+// Upstream: third_party/blink/renderer/core/svg/svg_rect_element.cc
 // Upstream: third_party/blink/renderer/core/svg/svg_svg_element.cc
 // Upstream: third_party/blink/renderer/core/svg/svg_text_content_element.cc
 // Upstream: third_party/blink/renderer/core/svg/svg_transform_list.cc
+// Upstream: third_party/blink/renderer/core/svg/svg_use_element.cc
+// Upstream: third_party/blink/renderer/core/svg/svg_viewport_container_element.cc
 
 #include "mitto/dom/presentational_hints.h"
 
@@ -219,6 +241,7 @@
 #include "mitto/css/css_primitive_value.h"
 #include "mitto/css/css_property_id.h"
 #include "mitto/css/css_property_parsing.h"
+#include "mitto/css/css_property_value.h"
 #include "mitto/css/css_property_value_set.h"
 #include "mitto/css/css_serialization.h"
 #include "mitto/css/css_shape_values.h"
@@ -321,6 +344,18 @@ class Hints {
     ParseCssValue(Declarations(), property, value, /*important=*/false,
                   Context());
   }
+  // As in `context`'s mode, which ParseCssValue() would otherwise take from
+  // the declarations that it adds to.
+  void AddText(CssPropertyId property,
+               std::u16string_view value,
+               const CssParserContext& context) {
+    const auto parsed =
+        base::MakeRefCounted<MutableCssPropertyValueSet>(context.mode());
+    ParseCssValue(*parsed, property, value, /*important=*/false, context);
+    for (const CssPropertyValue& declaration : parsed->Properties()) {
+      Declarations().SetLonghandProperty(declaration);
+    }
+  }
   void AddIdent(CssPropertyId property, std::u16string_view ident) {
     Add(property,
         base::MakeRefCounted<CssCustomIdentValue>(std::u16string(ident)));
@@ -381,6 +416,16 @@ class Hints {
     }
     return *context_;
   }
+  // That of the document's own sheet, in the document's mode.
+  const CssParserContext& DocumentContext() {
+    if (!document_context_) {
+      Document& document = element_.GetDocument();
+      document_context_ = document.ElementSheetParserContext()->WithMode(
+          document.InQuirksMode() ? CssParserMode::kHtmlQuirksMode
+                                  : CssParserMode::kHtmlStandardMode);
+    }
+    return *document_context_;
+  }
 
   // Null for nothing.
   scoped_refptr<const CssPropertyValueSet> Take() {
@@ -399,6 +444,7 @@ class Hints {
   const Element& element_;
   const CssParserMode mode_;
   scoped_refptr<const CssParserContext> context_;
+  scoped_refptr<const CssParserContext> document_context_;
   scoped_refptr<MutableCssPropertyValueSet> declarations_;
 };
 
@@ -825,18 +871,20 @@ void AddInputHint(Hints& hints,
   if (AddSpace(hints, name, value)) {
     return;
   }
-  const std::u16string type =
-      static_cast<const HTMLInputElement&>(hints.element()).Type();
-  const bool is_image = type == u"image";
+  // Only these attributes need the type, which Type() finds among them all.
+  const auto type = [&hints] {
+    return static_cast<const HTMLInputElement&>(hints.element()).Type();
+  };
   if (name == u"align") {
-    if (is_image) {
+    if (type() == u"image") {
       AddAlignment(hints, value);
     }
   } else if (name == u"width" || name == u"height") {
-    if (is_image || type == u"hidden") {
+    const std::u16string input_type = type();
+    if (input_type == u"image" || input_type == u"hidden") {
       AddSizeWithAspectRatio(hints, name, value);
     }
-  } else if (name == u"border" && is_image) {
+  } else if (name == u"border" && type() == u"image") {
     AddBorder(hints, value);
   } else {
     AddHtmlElementHint(hints, name, value);
@@ -1401,6 +1449,12 @@ void AddSvgLength(Hints& hints,
       !length && IsMathWithPercentage(value, hint.property, hints.Context());
   if (!length && !is_math_with_percentage) {
     hints.Add(hint.property, hint.initial, hint.initial_unit);
+    return;
+  }
+  // SVGLength::SetValueAsString(): a variable's value comes in the document's
+  // mode, which takes no unitless length in standards mode, and not in SVG's.
+  if (length && length->IsUnparsed()) {
+    hints.AddText(hint.property, value, hints.DocumentContext());
     return;
   }
   if (is_math_with_percentage || !length->IsNumeric()) {

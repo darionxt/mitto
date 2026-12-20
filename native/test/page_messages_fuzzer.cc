@@ -2,7 +2,8 @@
 // their channel: the frame reader and the checks of each message. They come
 // from the Page process, which runs a site's scripts and may be hostile. Each
 // frame goes to the Page's reader of what a Session sends too, which refuses
-// one that only a Page sends, and reads a Cache API answer back as its bytes.
+// one that only a Page sends, and reads a Cache API answer, and a response's
+// end, back as its bytes.
 //
 // The first byte of the input says how the channel cuts up the rest, which is
 // the frames.
@@ -38,6 +39,13 @@ void ReadAsFromSession(uint32_t type, const std::string& payload) {
   CHECK_EQ(static_cast<uint32_t>(frame->type), type);
   if (frame->type == mitto::PageMessage::kCacheStorageAnswer) {
     CHECK_EQ(mitto::EncodeCacheStorageAnswer(frame->cache_storage_answer),
+             payload);
+  }
+  // An end, with the last bytes of a body that may come in it.
+  if (frame->type == mitto::PageMessage::kResponseEnded) {
+    CHECK_LE(frame->ended.body.size(), mitto::kBodyWindow);
+    CHECK_EQ(mitto::EncodeResponseEnded(frame->ended)
+                 .substr(mitto::kFrameHeaderSize),
              payload);
   }
 }
@@ -192,7 +200,8 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
                 frame->request.kind == mitto::PageRequestKind::kStyle ||
                 frame->request.kind == mitto::PageRequestKind::kFont ||
                 frame->request.kind == mitto::PageRequestKind::kModule ||
-                frame->request.kind == mitto::PageRequestKind::kModuleJson);
+                frame->request.kind == mitto::PageRequestKind::kModuleJson ||
+                frame->request.kind == mitto::PageRequestKind::kModuleCss);
           CHECK_LE(frame->request.expected_public_keys.size(),
                    mitto::kMaxExpectedPublicKeys);
           CHECK_LE(std::ranges::count_if(

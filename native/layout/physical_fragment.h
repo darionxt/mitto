@@ -112,6 +112,10 @@ class PhysicalFragment : public cppgc::GarbageCollected<PhysicalFragment> {
   // True if this box is a block-in-inline, or if this line contains a
   // block-in-inline.
   bool IsBlockInInline() const { return is_block_in_inline_; }
+  // This fragment is opaque for layout and paint, as if it does not exist and
+  // does not paint its backgrounds and borders, but it can have regular
+  // children and paint properties such as filters can apply.
+  bool IsOpaque() const { return is_opaque_; }
   // True if this fragment is in-flow in an inline formatting context.
   bool IsInline() const { return IsInlineBox() || IsAtomicInline(); }
   bool IsFloating() const {
@@ -315,6 +319,7 @@ class PhysicalFragment : public cppgc::GarbageCollected<PhysicalFragment> {
   const bool depends_on_percentage_block_size_ : 1;
   mutable bool children_valid_ : 1 = true;
   const bool is_block_in_inline_ : 1;
+  const bool is_opaque_ : 1;
   const bool may_have_descendant_above_block_start_ : 1;
   bool is_table_part_ : 1 = false;
 

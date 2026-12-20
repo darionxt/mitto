@@ -45,6 +45,31 @@
 // OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// Copyright (C) 1999 Lars Knoll (knoll@kde.org)
+//           (C) 1999 Antti Koivisto (koivisto@kde.org)
+//           (C) 2001 Dirk Mueller (mueller@kde.org)
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc. All
+// rights reserved.
+// Copyright (C) 2008 Nokia Corporation and/or its subsidiary(-ies)
+// Copyright (C) 2009 Torch Mobile Inc. All rights reserved.
+// (http://www.torchmobile.com/)
+// Copyright (C) 2011 Google Inc. All rights reserved.
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
 
 #include "mitto/dom/shadow_root.h"
 
@@ -53,6 +78,7 @@
 #include "mitto/bindings/exception_state.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_shadow_root.h"
+#include "mitto/dom/adopted_style_sheet_list.h"
 #include "mitto/dom/attr.h"
 #include "mitto/dom/child_list_mutation_scope.h"
 #include "mitto/dom/custom_element_registry.h"
@@ -96,6 +122,7 @@ void ShadowRoot::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(selection_);
   visitor->Trace(style_sheets_);
   visitor->Trace(scoped_style_resolver_);
+  visitor->Trace(adopted_style_sheets_);
   visitor->Trace(reference_target_id_observer_);
   visitor->Trace(id_target_observer_registry_);
   visitor->RegisterWeakCallbackMethod<ShadowRoot,
@@ -195,6 +222,13 @@ void ShadowRoot::DidMoveToNewDocument(Document& old_document) {
   // at the attributes, as Blink's does.
   for (Attr* const attr : detached_attrs_) {
     attr->FollowScopeToDocument(GetDocument());
+  }
+  // TreeScopeAdopter::MoveShadowTreeToNewDocument(): another document's trees
+  // cannot adopt the sheets, but a template's contents come and go with them.
+  if (adopted_style_sheets_ &&
+      old_document.TemplateDocumentHost() != &GetDocument() &&
+      GetDocument().TemplateDocumentHost() != &old_document) {
+    adopted_style_sheets_->Clear();
   }
 }
 
@@ -449,6 +483,21 @@ ScopedStyleResolver& ShadowRoot::EnsureScopedStyleResolver() {
                                                             *StyleSheets());
   }
   return *scoped_style_resolver_;
+}
+
+bindings::ObservableArray* ShadowRoot::AdoptedStyleSheets() {
+  if (!adopted_style_sheets_) {
+    adopted_style_sheets_ =
+        bindings::MakeGarbageCollected<AdoptedStyleSheetList>(*this);
+  }
+  return adopted_style_sheets_.Get();
+}
+
+void ShadowRoot::SetAdoptedStyleSheets(
+    const std::vector<CSSStyleSheet*>& sheets,
+    bindings::ExceptionState& exception_state) {
+  AdoptedStyleSheets();
+  adopted_style_sheets_->Assign(sheets, exception_state);
 }
 
 Selection* ShadowRoot::GetSelection() {

@@ -51,10 +51,11 @@ _REFUSED: dict[str, Json] = {"refused": True}
 _REFUSAL = "ERR_ALPN_NEGOTIATION_FAILED"
 _CANCEL: Json = {"type": "RST_STREAM", "flags": [], "payload": "00000008"}
 _WHERE_A_REQUEST_WENT = {":method", ":authority", ":scheme", ":path", "host"}
-# The issue that makes a Page make each case of the style and clicks runs: what a page's style asks for, a CSS module,
-# an image whose priority layout decides, and a navigation that a person's click starts.
+# The issue that makes a Page make each case of the style and clicks runs, or None for one that a Page makes: what a
+# page's style asks for, a CSS module, an image whose priority layout decides, and a navigation that a person's click
+# starts.
 _NAMES_OF_STYLE = frozenset(case.name for case in STYLE_CASES)
-_MADE_BY_A_PAGE_OF_M9 = {
+_MADE_BY_A_PAGE_OF_M9: dict[str, int | None] = {
     **dict.fromkeys(
         (
             "style_background_image",
@@ -74,8 +75,8 @@ _MADE_BY_A_PAGE_OF_M9 = {
         ),
         724,
     ),
-    "css_module": 723,
-    "css_module_cross_site": 723,
+    "css_module": None,
+    "css_module_cross_site": None,
     "priority_image_in_viewport": 735,
     "priority_image_below": 735,
     "user_link": 739,
@@ -143,7 +144,7 @@ def test_of_the_documents_only_a_text_module_waits_for_a_page_and_names_a_later_
     assert waiting == {"module_text": 291}
 
 
-def test_every_case_of_style_and_clicks_waits_for_the_issue_of_m9_that_makes_a_page_make_it() -> None:
+def test_a_case_of_style_or_clicks_that_no_page_makes_yet_waits_for_its_issue_of_m9() -> None:
     waiting = {name: replay.made_by_a_page for name, replay in REPLAYS.items() if name in _MADE_BY_A_PAGE_OF_M9}
 
     assert {case.name for case in (*STYLE_CASES, *CLICK_CASES)} == set(_MADE_BY_A_PAGE_OF_M9)
@@ -170,7 +171,7 @@ def test_the_replay_of_a_case_of_style_or_clicks_goes_through_a_page_of_its_run_
     assert makers_of_each_part == {
         STYLE_IMAGES_AND_FONTS_DONE_PATH: {724},
         STYLE_PAINT_WORKLETS_DONE_PATH: {724},
-        STYLE_CSS_MODULES_DONE_PATH: {723},
+        STYLE_CSS_MODULES_DONE_PATH: {None},
     }
     assert {name for name, steps in REPLAYS.items() if name in _NAMES_OF_STYLE and steps.host == CROSS_SITE_HOST} == {
         "style_image_cross_site",
