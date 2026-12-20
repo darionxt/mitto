@@ -22,6 +22,7 @@
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/string_split.h"
+#include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/text.h"
@@ -35,6 +36,7 @@
 #include "mitto/style/length.h"
 #include "mitto/style/style_alignment_data.h"
 #include "mitto/style/style_font.h"
+#include "mitto/style/style_text_types.h"
 #include "mitto/test/fonts/font_test_helpers.h"
 #include "mitto/test/layout/geometry_for_test.h"
 #include "third_party/icu/source/common/unicode/udata.h"
@@ -235,7 +237,15 @@ void SetWhiteSpace(ComputedStyleBuilder& builder, std::string_view value) {
 void SetKeyword(ComputedStyleBuilder& builder,
                 std::string_view property,
                 std::string_view value) {
-  if (property == "-webkit-text-security") {
+  if (property == "-webkit-line-clamp") {
+    // With `display: -webkit-box` and `-webkit-box-orient: vertical`, which
+    // the style adjuster makes a block of.
+    int lines = 0;
+    CHECK(base::StringToInt(value, &lines)) << value;
+    builder.SetWebkitLineClamp(lines);
+    builder.SetDisplay(EDisplay::kFlowRoot);
+    builder.SetIsSpecifiedDisplayWebkitBox();
+  } else if (property == "-webkit-text-security") {
     builder.SetTextSecurity(
         ToKeyword<ETextSecurity>(value, {{"circle", ETextSecurity::kCircle},
                                          {"disc", ETextSecurity::kDisc},
@@ -338,8 +348,34 @@ void SetKeyword(ComputedStyleBuilder& builder,
                 {"left", ETextAlign::kLeft},
                 {"right", ETextAlign::kRight},
                 {"start", ETextAlign::kStart}}));
+  } else if (property == "text-align-last") {
+    builder.SetTextAlignLast(
+        ToKeyword<ETextAlignLast>(value, {{"auto", ETextAlignLast::kAuto},
+                                          {"center", ETextAlignLast::kCenter},
+                                          {"end", ETextAlignLast::kEnd},
+                                          {"justify", ETextAlignLast::kJustify},
+                                          {"left", ETextAlignLast::kLeft},
+                                          {"right", ETextAlignLast::kRight},
+                                          {"start", ETextAlignLast::kStart}}));
   } else if (property == "text-indent") {
     builder.SetTextIndent(ToLength(value));
+  } else if (property == "text-justify") {
+    builder.SetTextJustify(ToKeyword<TextJustify>(
+        value, {{"auto", TextJustify::kAuto},
+                {"inter-character", TextJustify::kInterCharacter},
+                {"inter-word", TextJustify::kInterWord},
+                {"none", TextJustify::kNone}}));
+  } else if (property == "text-overflow") {
+    // A string is in double quotes.
+    if (value.size() >= 2 && value.front() == '"' && value.back() == '"') {
+      builder.SetTextOverflow(TextOverflowData(
+          base::UTF8ToUTF16(value.substr(1, value.size() - 2))));
+    } else {
+      builder.SetTextOverflow(
+          TextOverflowData(ToKeyword<TextOverflowData::Type>(
+              value, {{"clip", TextOverflowData::Type::kClip},
+                      {"ellipsis", TextOverflowData::Type::kEllipsis}})));
+    }
   } else if (property == "text-transform") {
     builder.SetTextTransform(ToKeyword<ETextTransform>(
         value, {{"capitalize", ETextTransform::kCapitalize},

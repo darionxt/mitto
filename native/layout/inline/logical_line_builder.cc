@@ -293,6 +293,7 @@ InlineBoxState* LogicalLineBuilder::PlaceAtomicInline(
   DCHECK(layout_object);
   DCHECK(layout_object->IsAtomicInline());
   DCHECK(To<LayoutBox>(layout_object)->IsMonolithic());
+  layout_object->SetIsTruncated(false);
 
   InlineBoxState* box = box_states_->OnOpenTag(
       constraint_space_, item, *item_result, baseline_type_, *line_box);
