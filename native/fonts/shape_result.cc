@@ -364,6 +364,24 @@ int32_t ShapeResult::ApplyExpansion(text::TextJustify method,
   return spacing_after;
 }
 
+ShapeResult::AutoSpacingAfter::AutoSpacingAfter() = default;
+
+// A copy, as of a part, does not know where the space is.
+ShapeResult::AutoSpacingAfter::AutoSpacingAfter(const AutoSpacingAfter&) {}
+
+ShapeResult::AutoSpacingAfter& ShapeResult::AutoSpacingAfter::operator=(
+    const AutoSpacingAfter&) {
+  flags.clear();
+  return *this;
+}
+
+ShapeResult::AutoSpacingAfter::AutoSpacingAfter(AutoSpacingAfter&&) = default;
+
+ShapeResult::AutoSpacingAfter& ShapeResult::AutoSpacingAfter::operator=(
+    AutoSpacingAfter&&) = default;
+
+ShapeResult::AutoSpacingAfter::~AutoSpacingAfter() = default;
+
 bool ShapeResult::HasAutoSpacingAfter(uint32_t index) const {
   if (!has_auto_spacing_after_.flags.empty() && index >= StartIndex() &&
       index < EndIndex()) {

@@ -84,6 +84,10 @@ const char* LayoutTextFragment::GetName() const {
   return "LayoutTextFragment";
 }
 
+uint32_t LayoutTextFragment::TextStartOffset() const {
+  return Start();
+}
+
 const std::u16string& LayoutTextFragment::CompleteText() const {
   const Text* const text = AssociatedTextNode();
   return text ? text->Data() : ContentString();
@@ -122,7 +126,7 @@ UChar32 LayoutTextFragment::PreviousCharacter() const {
       // CapitalizeAfterSupplementaryCharacterFix, which 157 has.
       size_t offset = Start();
       UChar32 character = 0;
-      U16_PREV(original.data(), 0, offset, character);
+      U16_PREV(original, 0, offset, character);
       return character;
     }
   }

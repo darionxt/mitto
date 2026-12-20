@@ -71,7 +71,7 @@ class LayoutTextFragment : public LayoutText {
 
   uint32_t Start() const { return start_; }
   uint32_t FragmentLength() const { return fragment_length_; }
-  uint32_t TextStartOffset() const override { return Start(); }
+  uint32_t TextStartOffset() const override;
 
   // Takes all of `text`.
   void SetContentString(std::u16string text);

@@ -102,6 +102,10 @@ const char* LayoutText::GetName() const {
   return "LayoutText";
 }
 
+uint32_t LayoutText::TextStartOffset() const {
+  return 0;
+}
+
 void LayoutText::SetText(std::u16string text) {
   if (original_text_ == text) {
     return;

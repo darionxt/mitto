@@ -64,7 +64,7 @@ class LayoutText : public LayoutObject {
   void SetText(std::u16string text);
   // Where its text starts in that of its node: after the first letter, for
   // the rest of a text that `::first-letter` styles.
-  virtual uint32_t TextStartOffset() const { return 0; }
+  virtual uint32_t TextStartOffset() const;
 
   // Which character of the transformed text stands for which of the original
   // one, or null where each stands for the one at its own place.

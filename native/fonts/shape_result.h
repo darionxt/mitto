@@ -301,14 +301,12 @@ class ShapeResult {
   // it, or empty if it put none. Blink keeps it with the characters' places,
   // which a copy does not take, though a move does.
   struct AutoSpacingAfter {
-    AutoSpacingAfter() = default;
-    AutoSpacingAfter(const AutoSpacingAfter&) {}
-    AutoSpacingAfter& operator=(const AutoSpacingAfter&) {
-      flags.clear();
-      return *this;
-    }
-    AutoSpacingAfter(AutoSpacingAfter&&) = default;
-    AutoSpacingAfter& operator=(AutoSpacingAfter&&) = default;
+    AutoSpacingAfter();
+    AutoSpacingAfter(const AutoSpacingAfter&);
+    AutoSpacingAfter& operator=(const AutoSpacingAfter&);
+    AutoSpacingAfter(AutoSpacingAfter&&);
+    AutoSpacingAfter& operator=(AutoSpacingAfter&&);
+    ~AutoSpacingAfter();
 
     std::vector<bool> flags;
   };
