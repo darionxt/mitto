@@ -636,9 +636,7 @@ bool InlineNode::HasStandInLayout() const {
   const TextWrapStyle text_wrap = style.GetTextWrapStyle();
   if (!style.IsHorizontalWritingMode() ||
       text_wrap == TextWrapStyle::kBalance ||
-      text_wrap == TextWrapStyle::kPretty ||
-      style.GetTextAlign(/*is_last_line=*/false) == ETextAlign::kJustify ||
-      style.GetTextAlign(/*is_last_line=*/true) == ETextAlign::kJustify) {
+      text_wrap == TextWrapStyle::kPretty) {
     return true;
   }
   // ::first-line, ::first-letter and text-box-trim reach into the first and

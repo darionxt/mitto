@@ -69,6 +69,19 @@ class LineBoxFragmentBuilder final : public FragmentBuilder {
     line_box_bfc_block_offset_ = offset;
   }
 
+  // How much of the end of the line `text-box-trim` trims, which the layout of
+  // the block takes off. Blink's LayoutResult carries it and whether the line
+  // is one to trim, which Blink keeps in FragmentBuilder for boxes too; the
+  // block's side of it is not here yet.
+  const std::optional<LayoutUnit>& TrimBlockEndBy() const {
+    return trim_block_end_by_;
+  }
+  void SetTrimBlockEndBy(LayoutUnit trim_block_end_by) {
+    trim_block_end_by_ = trim_block_end_by;
+  }
+  bool IsBlockEndTrimmableLine() const { return is_block_end_trimmable_line_; }
+  void SetIsBlockEndTrimmableLine() { is_block_end_trimmable_line_ = true; }
+
   const FontHeight& Metrics() const { return metrics_; }
   void SetMetrics(const FontHeight& metrics) { metrics_ = metrics; }
 
@@ -97,12 +110,14 @@ class LineBoxFragmentBuilder final : public FragmentBuilder {
   void PropagateChildrenDataFromLineItems(LogicalLineItems& children);
 
   std::optional<LayoutUnit> line_box_bfc_block_offset_;
+  std::optional<LayoutUnit> trim_block_end_by_;
   std::optional<LayoutUnit> clearance_after_line_;
   FontHeight metrics_ = FontHeight::Empty();
   LayoutUnit hang_inline_size_;
   PhysicalLineBoxFragment::LineBoxType line_box_type_ =
       PhysicalLineBoxFragment::kNormalLineBox;
   TextDirection base_direction_ = TextDirection::kLtr;
+  bool is_block_end_trimmable_line_ = false;
 
   friend class LayoutResult;
   friend class PhysicalLineBoxFragment;

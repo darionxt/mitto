@@ -1,6 +1,31 @@
 // Copyright 2019 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
+//
+// Copyright (C) 1999 Lars Knoll (knoll@kde.org)
+//           (C) 1999 Antti Koivisto (koivisto@kde.org)
+//           (C) 2000 Dirk Mueller (mueller@kde.org)
+//           (C) 2004 Allan Sandfeld Jensen (kde@carewolf.com)
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2011 Apple Inc.
+//               All rights reserved.
+// Copyright (C) 2009 Google Inc. All rights reserved.
+// Copyright (C) 2009 Torch Mobile Inc. All rights reserved.
+//               (http://www.torchmobile.com/)
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
 
 #include "mitto/layout/inline/fragment_item.h"
 
@@ -16,6 +41,7 @@
 #include "mitto/layout/inline/inline_break_token.h"
 #include "mitto/layout/inline/logical_line_item.h"
 #include "mitto/layout/layout_block_flow.h"
+#include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/layout_result.h"
 #include "mitto/layout/physical_box_fragment.h"
@@ -95,6 +121,9 @@ FragmentItem::FragmentItem(const PhysicalBoxFragment& box,
       layout_object_(box.GetLayoutObject()),
       type_(kBox),
       style_variant_(static_cast<unsigned>(box.GetStyleVariant())),
+      // Blink's PhysicalFragment::IsHiddenDueToLayout() also tells whether
+      // `-webkit-line-clamp` hides the box, which its lines are not yet.
+      is_hidden_due_to_layout_(box.GetLayoutObject()->IsTruncated()),
       text_direction_(static_cast<unsigned>(resolved_direction)) {
   DCHECK_EQ(IsFormattingContextRoot(), box.IsFormattingContextRoot());
 }
@@ -202,7 +231,16 @@ bool FragmentItem::IsFormattingContextRoot() const {
   return box && box->IsFormattingContextRoot();
 }
 
+// Blink's LayoutObject::EffectiveStyle().
 const ComputedStyle& FragmentItem::Style() const {
+  // The ellipsis is styled according to the line style.
+  // https://www.w3.org/TR/css-overflow-3/#ellipsing-details
+  if (IsEllipsis()) [[unlikely]] {
+    DCHECK(layout_object_->IsInline());
+    if (const LayoutObject* block = layout_object_->ContainingBlock()) {
+      return block->Style(UsesFirstLineStyle());
+    }
+  }
   return layout_object_->Style(UsesFirstLineStyle());
 }
 

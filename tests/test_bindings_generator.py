@@ -3758,3 +3758,43 @@ def test_an_interface_without_exposed_is_no_global_but_one_exposed_elsewhere_is_
     assert "v8_thing.cc" in write(_interface())
     with pytest.raises(UnhandledError, match="interfaces not exposed on Window: Thing"):
         write(_interface(extended_attributes=_extended("Exposed")))
+
+
+def test_a_count_between_overloads_without_optional_arguments_fails_overload_resolution() -> None:
+    # CSSRotate's constructors, of an angle and of three numbers and an angle.
+    arguments = tuple(Argument(name, BOOLEAN, False, False, None) for name in ("angle", "x", "y", "z"))
+    raises = _extended("RaisesException")
+    constructors = OperationGroup(
+        "constructor",
+        (
+            Operation("constructor", arguments[:1], UNDEFINED, False, raises, ALWAYS),
+            Operation("constructor", arguments, UNDEFINED, False, raises, ALWAYS),
+        ),
+        False,
+        1,
+        ExtendedAttributes(),
+        ALWAYS,
+    )
+
+    source = _bindings_of(
+        _interface(constructor_group=constructors), ImplementedInterface("Thing", "mitto/dom/thing.h")
+    )
+
+    body = source[source.index("void ConstructorCallback") :]
+    all_four = body.index("if (info.Length() >= 4) {")
+    neither = body.index("if (info.Length() > 1) {")
+    assert all_four < neither < body.index("Overload resolution failed.") < body.rindex("Thing::Create(")
+
+
+def test_overloads_that_take_each_count_in_turn_never_fail_by_their_count() -> None:
+    name = Argument("name", IdlType(TypeKind.STRING, "DOMString"), False, False, None)
+    flag = Argument("flag", BOOLEAN, False, False, None)
+    overloads = (
+        Operation("request", (name,), UNDEFINED, False, ExtendedAttributes(), ALWAYS),
+        Operation("request", (name, flag), UNDEFINED, False, ExtendedAttributes(), ALWAYS),
+    )
+    thing = _interface(operation_groups=(OperationGroup("request", overloads, False, 1, ExtendedAttributes(), ALWAYS),))
+
+    source = _bindings_of(thing, ImplementedInterface("Thing", "mitto/dom/thing.h", implemented=("request",)))
+
+    assert "Overload resolution failed." not in source

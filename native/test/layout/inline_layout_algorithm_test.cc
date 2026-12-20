@@ -9,13 +9,22 @@
 #include <vector>
 
 #include "base/check_op.h"
+#include "base/functional/function_ref.h"
 #include "base/notreached.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/string_util.h"
+#include "mitto/fonts/font.h"
 #include "mitto/fonts/shape_result.h"
+#include "mitto/fonts/simple_font_data.h"
 #include "mitto/geometry/layout_unit.h"
+#include "mitto/layout/block_node.h"
+#include "mitto/layout/box_fragment_builder.h"
 #include "mitto/layout/casting.h"
+#include "mitto/layout/constraint_space.h"
+#include "mitto/layout/constraint_space_builder.h"
+#include "mitto/layout/geometry/bfc_offset.h"
+#include "mitto/layout/inline/inline_child_layout_context.h"
 #include "mitto/layout/inline/inline_item.h"
 #include "mitto/layout/inline/inline_node.h"
 #include "mitto/layout/inline/inline_node_data.h"
@@ -23,11 +32,13 @@
 #include "mitto/layout/layout_block_flow.h"
 #include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_object.h"
+#include "mitto/layout/layout_result.h"
 #include "mitto/layout/layout_text.h"
 #include "mitto/layout/min_max_sizes.h"
 #include "mitto/layout/physical_box_fragment.h"
 #include "mitto/layout/physical_fragment_link.h"
 #include "mitto/style/computed_style.h"
+#include "mitto/style/style_font.h"
 #include "mitto/test/layout/box_tree_for_test.h"
 #include "mitto/test/layout/inline_tree_for_test.h"
 #include "mitto/test/unit_test.h"
@@ -464,6 +475,71 @@ TEST(InlineLayoutAlgorithmTest, FloatShrinksToItsLines) {
   LayOut(&tree.Block(), 20);
   EXPECT_EQ(box.StitchedSize().width,
             WordWidth(u"<div>AB CDEFGHIJ</div>", u"CDEFGHIJ"));
+}
+
+// The result of the block's first line, laid out 800 pixels wide in the space
+// that the block's layout would give its lines, and that `set` gives more.
+const LayoutResult* LayOutFirstLine(
+    const InlineTreeForTest& tree,
+    base::FunctionRef<void(ConstraintSpaceBuilder&)> set) {
+  LayoutBlockFlow& block = tree.Block();
+  const WritingDirectionMode writing_direction =
+      block.Style().GetWritingDirection();
+  ConstraintSpaceBuilder builder(WritingMode::kHorizontalTb, writing_direction,
+                                 /*is_new_fc=*/false);
+  builder.SetAvailableSize({LayoutUnit(800), kIndefiniteSize});
+  builder.SetPercentageResolutionSize({LayoutUnit(800), kIndefiniteSize});
+  builder.SetBfcOffset(BfcOffset());
+  builder.SetForcedBfcBlockOffset(LayoutUnit());
+  set(builder);
+  const ConstraintSpace space = builder.ToConstraintSpace();
+  BoxFragmentBuilder container_builder(BlockNode(&block), &block.Style(), space,
+                                       writing_direction,
+                                       /*previous_break_token=*/nullptr);
+  const InlineNode node(&block);
+  InlineChildLayoutContext context(node, &container_builder);
+  return node.Layout(space, /*break_token=*/nullptr, &context);
+}
+
+// The first line of a block that `text-box-trim` trims at its start rises by
+// what is above its text's over edge, which the layout of the block asks for.
+TEST(InlineLayoutAlgorithmTest, TextBoxTrimStart) {
+  const InlineTreeForTest tree(
+      u"<div style='line-height: 40px'>Hello<br>world</div>");
+  const LayoutResult* plain =
+      LayOutFirstLine(tree, [](ConstraintSpaceBuilder&) {});
+  ASSERT_EQ(plain->Status(), LayoutResult::kSuccess);
+  EXPECT_EQ(plain->LineBoxBfcBlockOffset(), LayoutUnit());
+
+  const LayoutResult* trimmed =
+      LayOutFirstLine(tree, [](ConstraintSpaceBuilder& builder) {
+        builder.SetShouldTextBoxTrimNodeStart(true);
+      });
+  ASSERT_EQ(trimmed->Status(), LayoutResult::kSuccess);
+  const auto& line =
+      To<PhysicalLineBoxFragment>(trimmed->GetPhysicalFragment());
+  const LayoutUnit text_ascent = tree.Block()
+                                     .Style()
+                                     .GetFont()
+                                     ->GetFont()
+                                     .PrimaryFont()
+                                     .metrics()
+                                     .FixedAscent();
+  EXPECT_TRUE(text_ascent < line.Metrics().ascent);
+  EXPECT_EQ(trimmed->LineBoxBfcBlockOffset(),
+            text_ascent - line.Metrics().ascent);
+}
+
+// Trimming the end of the last line leaves its start where it is, and the
+// layout of the block takes off its end, which is not here yet.
+TEST(InlineLayoutAlgorithmTest, TextBoxTrimEndKeepsTheStart) {
+  const InlineTreeForTest tree(u"<div style='line-height: 40px'>Hello</div>");
+  const LayoutResult* trimmed =
+      LayOutFirstLine(tree, [](ConstraintSpaceBuilder& builder) {
+        builder.SetShouldTextBoxTrimNodeEnd(true);
+      });
+  ASSERT_EQ(trimmed->Status(), LayoutResult::kSuccess);
+  EXPECT_EQ(trimmed->LineBoxBfcBlockOffset(), LayoutUnit());
 }
 
 }  // namespace
