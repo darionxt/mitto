@@ -32,7 +32,7 @@ import dataclasses
 import enum
 from collections.abc import Callable, Iterable
 
-from bindings_generator.cpp_names import file_name, function_name, member_name
+from bindings_generator.cpp_names import attribute_function_name, file_name, function_name, member_name
 from bindings_generator.cpp_types import TRUSTED_STRING_TYPES, Site, TypeMapper, flat_members, header_of, union_name
 from bindings_generator.errors import UnhandledError
 from bindings_generator.extended_attributes import KNOWN, Role
@@ -1046,7 +1046,7 @@ class _InterfaceWriter:
 
     def attribute_getter(self, attribute: Attribute) -> str:
         where = f"attribute {self.where(attribute.name)}"
-        name = f"{function_name(attribute.name)}AttributeGetCallback"
+        name = f"{attribute_function_name(attribute.name)}AttributeGetCallback"
         collection = self._collection_with_behaviour()
         if collection is not None and attribute in collection.attributes:
             return self._collection_member(collection, name, attribute)
@@ -1202,7 +1202,7 @@ class _InterfaceWriter:
 
     def attribute_setter(self, attribute: Attribute) -> str:
         where = f"attribute {self.where(attribute.name)}"
-        name = f"{function_name(attribute.name)}AttributeSetCallback"
+        name = f"{attribute_function_name(attribute.name)}AttributeSetCallback"
         reflected = reflected_attribute(attribute)
         lenient = "LegacyLenientThis" in attribute.extended_attributes
         if not self._has_attribute_behaviour(attribute, None):
@@ -2269,7 +2269,7 @@ class _InterfaceWriter:
         as its receiver. It makes its wrappers in the current realm, as the getter that the caller may call does, but a
         window's Location, in the holder's (_wraps_in_receivers_realm())."""
         where = f"attribute {self.where(attribute.name)}"
-        name = f"{function_name(attribute.name)}AttributeGetCallbackCrossOrigin"
+        name = f"{attribute_function_name(attribute.name)}AttributeGetCallbackCrossOrigin"
         raises = attribute.extended_attributes.values_of("RaisesException")
         if (
             not self._has_attribute_behaviour(attribute, "get")
@@ -2314,7 +2314,7 @@ class _InterfaceWriter:
         as its receiver: [PutForwards]'s steps (make_steps_of_put_forwards()), which set the forwarded attribute
         through V8, or the class's setter of the value converted in the current realm."""
         where = f"attribute {self.where(attribute.name)}"
-        name = f"{function_name(attribute.name)}AttributeSetCallbackCrossOrigin"
+        name = f"{attribute_function_name(attribute.name)}AttributeSetCallbackCrossOrigin"
         extended = attribute.extended_attributes
         if name in self.callback_names:
             raise UnhandledError(f"interface {self.interface.name}: two callbacks named {name}")
@@ -3369,8 +3369,13 @@ def _write_interface_objects(definitions: Definitions, implemented: dict[str, Im
     globals_ = _page_globals(definitions, implemented)
     exposed = {name for global_ in globals_ for name in definitions.interfaces[global_].exposed_constructs}
     not_exposed = set(implemented) - exposed
+    # An interface without [Exposed], as CSSFontFeatureValuesMap is, has an interface object, which only the prototype
+    # object's "constructor" gives.
     hidden = {
-        name for name in not_exposed if "LegacyNoInterfaceObject" in definitions.interfaces[name].extended_attributes
+        name
+        for name in not_exposed
+        if "LegacyNoInterfaceObject" in definitions.interfaces[name].extended_attributes
+        or "Exposed" not in definitions.interfaces[name].extended_attributes
     }
     if not_exposed - hidden:
         raise UnhandledError(

@@ -9,6 +9,12 @@
 // reserved.
 // Copyright (C) 2008 David Smith (catfish.man@gmail.com)
 // Copyright (C) 2010 Google Inc. All rights reserved.
+// Copyright (C) 1999 Lars Knoll (knoll@kde.org)
+//           (C) 1999 Antti Koivisto (koivisto@kde.org)
+// Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008 Apple Inc. All rights
+// reserved.
+// Copyright (C) 2006 Andrew Wellington (proton@wiretapped.net)
+// Copyright (C) 2010 Daniel Bates (dbates@intudata.com)
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -50,6 +56,7 @@
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
 // Copyright 2022 The Chromium Authors
+// Copyright 2020 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 
@@ -60,8 +67,13 @@
 #include "base/check.h"
 #include "base/no_destructor.h"
 #include "base/notreached.h"
+#include "mitto/css/css_identifier_value.h"
 #include "mitto/css/css_nesting_type.h"
+#include "mitto/css/css_property_value.h"
 #include "mitto/css/css_property_value_set.h"
+#include "mitto/css/css_value_id.h"
+#include "mitto/css/css_value_list.h"
+#include "mitto/css/css_value_pair.h"
 
 namespace mitto {
 
@@ -146,6 +158,45 @@ scoped_refptr<const StyleRuleBase> Renest(
     child_rule = Renest(child_rule, old_parent, new_parent);
   }
   return WithChildRules(*rule, std::move(child_rules));
+}
+
+// The keyword of a system descriptor, which names its algorithm, or
+// CssValueId::kSymbolic for none.
+CssValueId CounterStyleSystem(const CssValue* system) {
+  if (!system) {
+    return CssValueId::kSymbolic;
+  }
+  // "fixed" and "extends" have a value after them.
+  return CssValuePair::Is(*system)
+             ? To<CssIdentifierValue>(To<CssValuePair>(*system).First())
+                   .value_id()
+             : To<CssIdentifierValue>(*system).value_id();
+}
+
+// StyleRuleCounterStyle::HasValidSymbols():
+// https://drafts.csswg.org/css-counter-styles-3/#counter-style-symbols
+bool HasValidSymbols(const CssValue* system,
+                     const CssValue* symbols,
+                     const CssValue* additive_symbols) {
+  const size_t symbol_count =
+      symbols ? To<CssValueList>(*symbols).values().size() : 0;
+  switch (CounterStyleSystem(system)) {
+    case CssValueId::kCyclic:
+    case CssValueId::kFixed:
+    case CssValueId::kSymbolic:
+      return symbol_count > 0;
+    case CssValueId::kAlphabetic:
+    case CssValueId::kNumeric:
+      return symbol_count > 1;
+    case CssValueId::kAdditive:
+      return additive_symbols &&
+             !To<CssValueList>(*additive_symbols).values().empty();
+    case CssValueId::kExtends:
+      return !symbols && !additive_symbols;
+    default:
+      // Those of Chrome's own styles.
+      return true;
+  }
 }
 
 }  // namespace
@@ -234,6 +285,10 @@ const CssPropertyValueSet& DeclarationsOf(const StyleRuleBase& rule) {
       return To<StyleRulePage>(rule).Properties();
     case StyleRuleBase::Type::kPageMargin:
       return To<StyleRulePageMargin>(rule).Properties();
+    case StyleRuleBase::Type::kPositionTry:
+      return To<StyleRulePositionTry>(rule).Properties();
+    case StyleRuleBase::Type::kFunctionDeclarations:
+      return To<StyleRuleFunctionDeclarations>(rule).Descriptors();
     default:
       NOTREACHED();
   }
@@ -269,6 +324,12 @@ scoped_refptr<const StyleRuleBase> WithDeclarations(
     case StyleRuleBase::Type::kPageMargin:
       return base::MakeRefCounted<StyleRulePageMargin>(
           To<StyleRulePageMargin>(rule).Id(), std::move(declarations));
+    case StyleRuleBase::Type::kPositionTry:
+      return base::MakeRefCounted<StyleRulePositionTry>(
+          To<StyleRulePositionTry>(rule).Name(), std::move(declarations));
+    case StyleRuleBase::Type::kFunctionDeclarations:
+      return base::MakeRefCounted<StyleRuleFunctionDeclarations>(
+          std::move(declarations));
     default:
       NOTREACHED();
   }
@@ -331,6 +392,65 @@ scoped_refptr<const StyleRuleKeyframes> WithKeyframes(
     std::vector<scoped_refptr<const StyleRuleKeyframe>> keyframes) {
   return base::MakeRefCounted<StyleRuleKeyframes>(
       rule.Name(), rule.IsVendorPrefixed(), std::move(keyframes));
+}
+
+scoped_refptr<const StyleRuleCounterStyle> WithName(
+    const StyleRuleCounterStyle& rule,
+    std::u16string name) {
+  return base::MakeRefCounted<StyleRuleCounterStyle>(
+      std::move(name), base::WrapRefCounted(&rule.Descriptors()));
+}
+
+scoped_refptr<const StyleRuleCounterStyle> WithDescriptor(
+    const StyleRuleCounterStyle& rule,
+    CssPropertyId id,
+    scoped_refptr<const CssValue> value) {
+  const auto descriptor = [&rule](CssPropertyId id) {
+    return rule.Descriptors().GetPropertyCssValue(CssPropertyName(id));
+  };
+  // StyleRuleCounterStyle::NewValueInvalidOrEqual().
+  if (const CssValue* const old_value = descriptor(id);
+      old_value && *old_value == *value) {
+    return nullptr;
+  }
+  const CssValue* const system = descriptor(CssPropertyId::kSystem);
+  bool is_valid = true;
+  if (id == CssPropertyId::kSystem) {
+    is_valid = CounterStyleSystem(system) == CounterStyleSystem(value.get());
+  } else if (id == CssPropertyId::kSymbols) {
+    is_valid = HasValidSymbols(system, value.get(),
+                               descriptor(CssPropertyId::kAdditiveSymbols));
+  } else if (id == CssPropertyId::kAdditiveSymbols) {
+    is_valid = HasValidSymbols(system, descriptor(CssPropertyId::kSymbols),
+                               value.get());
+  }
+  if (!is_valid) {
+    return nullptr;
+  }
+  const scoped_refptr<MutableCssPropertyValueSet> descriptors =
+      rule.Descriptors().MutableCopy();
+  descriptors->SetLonghandProperty(CssPropertyValue(
+      CssPropertyName(id), std::move(value), /*important=*/false));
+  return base::MakeRefCounted<StyleRuleCounterStyle>(rule.Name(), descriptors);
+}
+
+scoped_refptr<const StyleRuleFontFeatureValues> WithFamilies(
+    const StyleRuleFontFeatureValues& rule,
+    std::vector<std::u16string> families) {
+  return base::MakeRefCounted<StyleRuleFontFeatureValues>(std::move(families),
+                                                          rule.Aliases());
+}
+
+scoped_refptr<const StyleRuleFontFeatureValues> WithAliases(
+    const StyleRuleFontFeatureValues& rule,
+    CssFontFeatureType type,
+    CssFontFeatureAliases aliases) {
+  CssFontFeatureAliasesByType all = rule.Aliases();
+  all[type] =
+      base::MakeRefCounted<base::RefCountedData<CssFontFeatureAliases>>(
+          std::move(aliases));
+  return base::MakeRefCounted<StyleRuleFontFeatureValues>(rule.Families(),
+                                                          std::move(all));
 }
 
 }  // namespace mitto

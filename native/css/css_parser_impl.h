@@ -173,6 +173,10 @@ class CssParserImpl {
       CssTokenStream& stream);
   static std::optional<CssPageSelector> ConsumeOnlyPageSelector(
       CssTokenStream& stream);
+  // The name of an @counter-style rule.
+  static std::optional<std::u16string> ConsumeOnlyCounterStyleName(
+      CssTokenStream& stream,
+      const CssParserContext& context);
 
   // What the functions above parsed, in order.
   std::vector<CssPropertyValue>& ParsedProperties() {

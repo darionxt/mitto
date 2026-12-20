@@ -529,6 +529,10 @@ class TypeMapper:
                     if member.kind is TypeKind.INTERFACE:
                         self.used_interfaces.add(member.name)
                 return "std::vector<v8::Local<v8::Value>>"
+            if reduced.kind in (TypeKind.DICTIONARY, TypeKind.INTEGER) and not reduced.nullable:
+                # The object or number of each, which the class makes, as CSSFunctionRule's getParameters() gives
+                # objects and CSSFontFeatureValuesMap's get() numbers.
+                return "std::vector<v8::Local<v8::Value>>"
         raise self._refuse(idl_type, where, "a return value")
 
     def to_v8(self, idl_type: IdlType, expression: str) -> str:
