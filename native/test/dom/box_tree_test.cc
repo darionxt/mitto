@@ -50,7 +50,7 @@ namespace {
 // anonymous, with what is in it: "div#a(b('x') *(i('y')))".
 std::string Describe(const LayoutObject& object) {
   if (const auto* const text = DynamicTo<LayoutText>(object)) {
-    return base::StrCat({"'", base::UTF16ToUTF8(text->Text()), "'"});
+    return base::StrCat({"'", base::UTF16ToUTF8(text->OriginalText()), "'"});
   }
   std::string description = "*";
   if (const Element* const element = object.GetElement()) {
