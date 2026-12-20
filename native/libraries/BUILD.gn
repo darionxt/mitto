@@ -1,8 +1,7 @@
 # The libraries that the Runtime's web fonts and layout build on, as Chromium
-# builds them: OTS and woff2, which sanitize and decode a web font, and Skia's
-# paths. The source export holds what this group's builds read
-# (docs/building.md, "Make the source export"), so that each can be used without
-# a new export.
+# builds them: OTS and woff2, which sanitize and decode a web font. The source
+# export holds what this group's builds read (docs/building.md, "Make the
+# source export"), so that each can be used without a new export.
 #
 # The Page program links none of them yet: //mitto:runtime builds this group
 # for the export, and the target that first links one takes it out of here.
@@ -12,7 +11,6 @@
 group("libraries") {
   deps = [
     ":libraries_test",
-    "//mitto/skia:path",
     "//third_party/ots",
     "//third_party/woff2:woff2_dec",
   ]
