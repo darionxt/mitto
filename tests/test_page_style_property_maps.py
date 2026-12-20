@@ -116,6 +116,27 @@ def test_urls_resolve_against_the_url_of_the_context_and_keep_what_they_resolved
     ]
 
 
+def test_a_value_that_a_map_gives_keeps_its_url_when_its_element_is_adopted() -> None:
+    # The adoption of test_urls_resolve_against_the_url_of_the_context_and_keep_what_they_resolved_to in the Page
+    # program alone, which the sanitizers' jobs have: the value holds a copy of its URL, as CSSImageValue::Clone()
+    # makes one, which adopting the element that it came from into a document of another base URL does not resolve
+    # again.
+    script = """(() => {
+        const base = document.head.appendChild(document.createElement('base'));
+        base.href = 'https://example.test/base/';
+        const target = document.body.appendChild(document.createElement('div'));
+        const moved = document.createElement('div');
+        moved.style.backgroundImage = 'url(read.png)';
+        const read = moved.attributeStyleMap.get('background-image');
+        const other = document.implementation.createHTMLDocument('');
+        other.head.innerHTML = '<base href="https://other.test/">';
+        other.body.append(other.adoptNode(moved));
+        target.attributeStyleMap.set('background-image', read);
+        return getComputedStyle(target).backgroundImage;
+    })()"""
+    assert _run(script).strip() == 'url("https://example.test/base/read.png")'
+
+
 def test_the_known_gap_of_a_computed_map_gives_an_empty_map() -> None:
     # docs/runtime.md, "The Typed OM": computedStyleMap() is a Known Gap, whose map has no values, but takes a
     # property's name as Chrome's does.
