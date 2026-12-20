@@ -1,3 +1,4 @@
+// Copyright (C) 2005, 2006, 2007, 2008, 2011 Apple Inc. All rights reserved.
 // Copyright (C) 2005, 2006, 2007, 2008, 2011, 2012 Apple Inc. All rights
 // reserved.
 // Copyright (C) 2008 David Levin <levin@chromium.org>
@@ -25,6 +26,7 @@
 // that a removal leaves deleted until the next rehash. A copy has the buckets
 // of what it copies, as WTF's has.
 //
+// Upstream: third_party/blink/renderer/platform/wtf/hash_map.h
 // Upstream: third_party/blink/renderer/platform/wtf/hash_table.h
 
 #ifndef MITTO_STRING_HASH_MAP_H_

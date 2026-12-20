@@ -93,7 +93,8 @@ bool StorageAreaMap::SetItemInternal(const std::u16string& key,
   last_key_.reset();
   // HashMap::Set(): a key that is there keeps its bucket.
   if (present) {
-    *present = value;
+    // A new string, as WTF's would be: the old one's buffer goes with it.
+    *present = std::u16string(value);
   } else {
     items_.Insert(key, value);
   }
