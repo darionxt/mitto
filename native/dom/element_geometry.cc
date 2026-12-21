@@ -78,6 +78,24 @@ namespace mitto {
 
 namespace {
 
+// Document::UpdateStyleAndLayoutForNode(): brings the styles and the layout up
+// to date for a read of `node`, which a node outside the document skips, as it
+// has no box to read.
+void UpdateStyleAndLayoutForNode(const Node& node) {
+  if (node.IsConnected()) {
+    node.GetDocument().UpdateStyleAndLayout();
+  }
+}
+
+// Document::UpdateStyleAndLayoutTreeForElement(): the same for the styles and
+// the boxes alone. Blink's brings the boxes up to date too, where the
+// Document's of that name updates the element's style alone.
+void UpdateStyleAndLayoutTreeForNode(const Node& node) {
+  if (node.IsConnected()) {
+    node.GetDocument().UpdateStyleAndLayoutTree();
+  }
+}
+
 const LayoutBox* GetLayoutBox(const Element& element) {
   return DynamicTo<LayoutBox>(element.GetLayoutObject());
 }
@@ -114,6 +132,20 @@ PhysicalRect PhysicalClientRect(const LayoutBox& box) {
   return rect;
 }
 
+// The scroll size of `box`, which HTMLInputElement's scrollWidth() and
+// scrollHeight() take for a text field from the box of its inner editor: its
+// scroll size, with what the field's client rect has around it. A Page builds
+// no inner editor, so a text field's is its client rect's, which Blink's is
+// while the value fits.
+LayoutUnit ScrollWidthOfBox(const LayoutBox& box) {
+  return IsTextField(box) ? PhysicalClientRect(box).Width()
+                          : mitto::ScrollWidth(box);
+}
+LayoutUnit ScrollHeightOfBox(const LayoutBox& box) {
+  return IsTextField(box) ? PhysicalClientRect(box).Height()
+                          : mitto::ScrollHeight(box);
+}
+
 // Element::IsViewportScrollElement(): the element whose client size is the
 // viewport's.
 bool IsViewportScrollElement(const Element& element) {
@@ -128,9 +160,8 @@ bool IsViewportScrollElement(const Element& element) {
 // box scrolls itself, and else the document element.
 const Element* ScrollingElementNoLayout(const Document& document) {
   if (document.InQuirksMode()) {
-    // FirstBodyElement().
-    const HTMLElement* const body = document.Body();
-    if (!body || !body->HasHTMLTagName(u"body")) {
+    const Element* const body = document.FirstBodyElement();
+    if (!body) {
       return nullptr;
     }
     const LayoutObject* const box = body->GetLayoutObject();
@@ -171,7 +202,7 @@ std::vector<gfx::QuadF> ClientQuads(const Element& element) {
 // Element::OffsetParent(): the offset parent that sees into every shadow
 // tree, from which HTMLElement's members add up offsets.
 Element* OffsetParentOf(Element& element) {
-  element.GetDocument().UpdateStyleAndLayout();
+  UpdateStyleAndLayoutForNode(element);
   const LayoutObject* const layout_object = element.GetLayoutObject();
   return layout_object ? OffsetParent(*layout_object, nullptr) : nullptr;
 }
@@ -186,7 +217,7 @@ int32_t AdjustedOffsetForZoom(const Element& element, LayoutUnit offset) {
 
 // HTMLElement::OffsetTopOrLeft().
 int32_t OffsetTopOrLeft(HTMLElement& element, bool top) {
-  element.GetDocument().UpdateStyleAndLayout();
+  UpdateStyleAndLayoutForNode(element);
   if (!GetLayoutBoxModelObject(element)) {
     return 0;
   }
@@ -220,7 +251,7 @@ int32_t OffsetTopOrLeft(HTMLElement& element, bool top) {
 
 DOMRectList* Element::GetClientRects() {
   // Element::GetClientRectsNoAdjustment().
-  GetDocument().UpdateStyleAndLayout();
+  UpdateStyleAndLayoutForNode(*this);
   const std::vector<gfx::QuadF> quads = ClientQuads(*this);
   if (quads.empty()) {
     return bindings::MakeGarbageCollected<DOMRectList>();
@@ -240,7 +271,7 @@ DOMRectList* Element::GetClientRects() {
 }
 
 DOMRect* Element::GetBoundingClientRectForBinding() {
-  GetDocument().UpdateStyleAndLayout();
+  UpdateStyleAndLayoutForNode(*this);
   // Element::GetBoundingClientRectNoLifecycleUpdateNoAdjustment().
   gfx::RectF result;
   for (const gfx::QuadF& quad : ClientQuads(*this)) {
@@ -260,7 +291,7 @@ bool Element::CheckVisibility(const bindings::CheckVisibilityOptions& options) {
   // content-visibility: auto locks nothing here, as it is as visible, so the
   // option asks for nothing more, and what an ancestor's hidden hides has no
   // box.
-  GetDocument().UpdateStyleAndLayoutTree();
+  UpdateStyleAndLayoutTreeForNode(*this);
 
   if (!GetLayoutObject()) {
     return false;
@@ -291,7 +322,7 @@ bool Element::CheckVisibility(const bindings::CheckVisibilityOptions& options) {
 }
 
 int32_t Element::ScrollWidth() {
-  GetDocument().UpdateStyleAndLayout();
+  UpdateStyleAndLayoutForNode(*this);
 
   if (ScrollingElementNoLayout(GetDocument()) == this) {
     if (const LayoutView* view = GetDocument().GetLayoutView()) {
@@ -303,7 +334,7 @@ int32_t Element::ScrollWidth() {
   }
 
   if (const LayoutBox* box = GetLayoutBox(*this)) {
-    return AdjustForAbsoluteZoom::AdjustLayoutUnit(mitto::ScrollWidth(*box),
+    return AdjustForAbsoluteZoom::AdjustLayoutUnit(ScrollWidthOfBox(*box),
                                                    box->Style())
         .Round();
   }
@@ -311,7 +342,7 @@ int32_t Element::ScrollWidth() {
 }
 
 int32_t Element::ScrollHeight() {
-  GetDocument().UpdateStyleAndLayout();
+  UpdateStyleAndLayoutForNode(*this);
 
   if (ScrollingElementNoLayout(GetDocument()) == this) {
     if (const LayoutView* view = GetDocument().GetLayoutView()) {
@@ -323,7 +354,7 @@ int32_t Element::ScrollHeight() {
   }
 
   if (const LayoutBox* box = GetLayoutBox(*this)) {
-    return AdjustForAbsoluteZoom::AdjustLayoutUnit(mitto::ScrollHeight(*box),
+    return AdjustForAbsoluteZoom::AdjustLayoutUnit(ScrollHeightOfBox(*box),
                                                    box->Style())
         .Round();
   }
@@ -331,7 +362,7 @@ int32_t Element::ScrollHeight() {
 }
 
 int32_t Element::ClientTop() {
-  GetDocument().UpdateStyleAndLayout();
+  UpdateStyleAndLayoutForNode(*this);
   // Element::ClientTopNoLayout().
   if (const LayoutBox* box = GetLayoutBox(*this)) {
     return AdjustForAbsoluteZoom::AdjustLayoutUnit(
@@ -342,7 +373,7 @@ int32_t Element::ClientTop() {
 }
 
 int32_t Element::ClientLeft() {
-  GetDocument().UpdateStyleAndLayout();
+  UpdateStyleAndLayoutForNode(*this);
   // Element::ClientLeftNoLayout().
   if (const LayoutBox* box = GetLayoutBox(*this)) {
     return AdjustForAbsoluteZoom::AdjustLayoutUnit(
@@ -353,7 +384,7 @@ int32_t Element::ClientLeft() {
 }
 
 int32_t Element::ClientWidth() {
-  GetDocument().UpdateStyleAndLayout();
+  UpdateStyleAndLayoutForNode(*this);
 
   // When in strict mode, clientWidth for the document element should return the
   // width of the containing frame.
@@ -379,7 +410,7 @@ int32_t Element::ClientWidth() {
 }
 
 int32_t Element::ClientHeight() {
-  GetDocument().UpdateStyleAndLayout();
+  UpdateStyleAndLayoutForNode(*this);
 
   // When in strict mode, clientHeight for the document element should return
   // the height of the containing frame.
@@ -405,9 +436,7 @@ int32_t Element::ClientHeight() {
 }
 
 double Element::CurrentCSSZoom() {
-  // Blink's UpdateStyleAndLayoutTreeForElement() brings the boxes up to date
-  // too, where the Document's of that name updates the element's style alone.
-  GetDocument().UpdateStyleAndLayoutTree();
+  UpdateStyleAndLayoutTreeForNode(*this);
   if (const LayoutObject* layout_object = GetLayoutObject()) {
     return layout_object->Style().EffectiveZoom() /
            GetDocument().GetStyleEngine()->InitialZoom();
@@ -416,7 +445,7 @@ double Element::CurrentCSSZoom() {
 }
 
 Element* HTMLElement::UnclosedOffsetParent() {
-  GetDocument().UpdateStyleAndLayout();
+  UpdateStyleAndLayoutForNode(*this);
 
   const LayoutObject* const layout_object = GetLayoutObject();
   if (!layout_object) {
@@ -435,7 +464,7 @@ int32_t HTMLElement::OffsetLeftForBinding() {
 }
 
 int32_t HTMLElement::OffsetWidthForBinding() {
-  GetDocument().UpdateStyleAndLayout();
+  UpdateStyleAndLayoutForNode(*this);
   int32_t result = 0;
   if (const LayoutBoxModelObject* layout_object =
           GetLayoutBoxModelObject(*this)) {
@@ -445,7 +474,7 @@ int32_t HTMLElement::OffsetWidthForBinding() {
 }
 
 int32_t HTMLElement::OffsetHeightForBinding() {
-  GetDocument().UpdateStyleAndLayout();
+  UpdateStyleAndLayoutForNode(*this);
   int32_t result = 0;
   if (const LayoutBoxModelObject* layout_object =
           GetLayoutBoxModelObject(*this)) {
@@ -455,7 +484,7 @@ int32_t HTMLElement::OffsetHeightForBinding() {
 }
 
 int32_t HTMLImageElement::X() {
-  GetDocument().UpdateStyleAndLayout();
+  UpdateStyleAndLayoutForNode(*this);
   const LayoutObject* const layout_object = GetLayoutObject();
   if (!layout_object) {
     return 0;
@@ -468,7 +497,7 @@ int32_t HTMLImageElement::X() {
 }
 
 int32_t HTMLImageElement::Y() {
-  GetDocument().UpdateStyleAndLayout();
+  UpdateStyleAndLayoutForNode(*this);
   const LayoutObject* const layout_object = GetLayoutObject();
   if (!layout_object) {
     return 0;

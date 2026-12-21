@@ -33,7 +33,10 @@ std::optional<gfx::PointF> MouseEventOffsetInTarget(
     Node& target,
     const gfx::PointF& client_point) {
   // Must have an updated layout tree for this math to work correctly.
-  target.GetDocument().UpdateStyleAndLayout();
+  // Document::UpdateStyleAndLayoutForNode() skips a node outside the document.
+  if (target.IsConnected()) {
+    target.GetDocument().UpdateStyleAndLayout();
+  }
 
   // FindTargetLayoutObject(): an element of SVG goes to its outermost svg,
   // which its box is in, once the elements in an svg have boxes.

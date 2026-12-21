@@ -1596,6 +1596,7 @@ Known Gaps of geometry, beside those of layout, which its values show:
 - A filter does not widen what shows of a box, as Blink's `PaintLayer::MapRectForFilter()` is not ported.
 - `content-visibility: auto` hides nothing, so `checkVisibility({contentVisibilityAuto: true})` is true for content that Chrome skips off-screen.
 - An image's `width` and `height` are its attributes or its natural size even with a box, where Chrome gives the box's content size, as replaced boxes have no size of their own yet.
+- A text field's `scrollWidth` and `scrollHeight` are its client size, as Chrome's are while its value fits: Chrome's come from the box of the field's inner editor, which a Page does not build, so a value wider than the field does not widen them.
 
 ### The tree builder
 
