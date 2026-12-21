@@ -10,9 +10,15 @@
 #include "base/strings/strcat.h"
 #include "mitto/bindings/exception_state.h"
 #include "mitto/bindings/v8_css_position_value.h"
+#include "mitto/css/css_identifier_value.h"
+#include "mitto/css/css_primitive_value.h"
+#include "mitto/css/css_token.h"
+#include "mitto/css/css_value_id.h"
 #include "mitto/css/css_value_pair.h"
+#include "mitto/dom/cssom/css_math_value.h"
 #include "mitto/dom/cssom/css_numeric_value.h"
 #include "mitto/dom/cssom/css_numeric_value_type.h"
+#include "mitto/dom/cssom/css_unit_value.h"
 
 namespace mitto {
 
@@ -30,6 +36,45 @@ bool CheckCoordinate(const CSSNumericValue& value,
   return false;
 }
 
+// The coordinate that one side of a position is, or null.
+CSSNumericValue* CoordinateFromCssValue(const CssValue& value) {
+  const auto percentage = [](double number) {
+    return CSSUnitValue::Create(number, CssUnit::kPercentage);
+  };
+  if (const auto* const side = DynamicTo<CssIdentifierValue>(&value)) {
+    switch (side->value_id()) {
+      case CssValueId::kLeft:
+      case CssValueId::kTop:
+        return percentage(0);
+      case CssValueId::kCenter:
+        return percentage(50);
+      case CssValueId::kRight:
+      case CssValueId::kBottom:
+        return percentage(100);
+      default:
+        return nullptr;
+    }
+  }
+  if (const auto* const primitive = DynamicTo<CssPrimitiveValue>(&value)) {
+    return CSSNumericValue::FromCssValue(*primitive);
+  }
+  const auto* const pair = DynamicTo<CssValuePair>(&value);
+  const auto* const side =
+      pair ? DynamicTo<CssIdentifierValue>(&pair->First()) : nullptr;
+  const auto* const primitive =
+      pair ? DynamicTo<CssPrimitiveValue>(&pair->Second()) : nullptr;
+  CSSNumericValue* const offset =
+      side && primitive ? CSSNumericValue::FromCssValue(*primitive) : nullptr;
+  if (!offset || side->value_id() == CssValueId::kLeft ||
+      side->value_id() == CssValueId::kTop) {
+    return offset;
+  }
+  auto* const values = bindings::MakeGarbageCollected<CSSNumericArray>();
+  values->Append(percentage(100));
+  values->Append(offset->Negate());
+  return CSSMathSum::Create(values);
+}
+
 }  // namespace
 
 // static
@@ -41,6 +86,18 @@ CSSPositionValue* CSSPositionValue::Create(
                  CheckCoordinate(*y, "y", exception_state)
              ? bindings::MakeGarbageCollected<CSSPositionValue>(x, y)
              : nullptr;
+}
+
+// static
+CSSPositionValue* CSSPositionValue::FromCssValue(const CssValue& value) {
+  const auto* const pair = DynamicTo<CssValuePair>(&value);
+  if (!pair) {
+    return nullptr;
+  }
+  CSSNumericValue* const x = CoordinateFromCssValue(pair->First());
+  CSSNumericValue* const y = CoordinateFromCssValue(pair->Second());
+  return x && y ? bindings::MakeGarbageCollected<CSSPositionValue>(x, y)
+                : nullptr;
 }
 
 CSSPositionValue::CSSPositionValue(CSSNumericValue* x, CSSNumericValue* y)

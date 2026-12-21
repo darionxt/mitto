@@ -57,6 +57,10 @@ class CSSTransformComponent : public bindings::ScriptWrappable {
 
   ~CSSTransformComponent() override;
 
+  // The component that a transform function is, or null. A matrix has none, as
+  // its component holds a DOMMatrix.
+  static CSSTransformComponent* FromCssValue(const CssValue& value);
+
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
 
   // The function as a declaration holds it, or null for one that CSS has no
