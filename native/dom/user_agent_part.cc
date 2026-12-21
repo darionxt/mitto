@@ -209,21 +209,15 @@ bool IsHiddenByUserAgent(const Element& host, const Node& child) {
     return host.NamespaceURI() == html_names::kSvgNamespace &&
            host.LocalName() == u"use";
   }
+  // An input of a type that needs no such tree, as a checkbox, gets one at its
+  // first child all the same (HTMLInputElement::ChildrenChanged()).
   static constexpr auto kHostsWithoutSlot =
       base::MakeFixedFlatSet<std::u16string_view>(
-          {u"audio", u"geolocation", u"meter", u"progress", u"textarea",
-           u"usermedia", u"video"});
+          {u"audio", u"geolocation", u"input", u"meter", u"progress",
+           u"textarea", u"usermedia", u"video"});
   const std::u16string_view name = host.LocalName();
   if (kHostsWithoutSlot.contains(name)) {
     return true;
-  }
-  if (name == u"input") {
-    // InputTypeView::NeedsShadowSubtree().
-    static constexpr auto kTypesWithoutTree =
-        base::MakeFixedFlatSet<std::u16string_view>(
-            {u"checkbox", u"hidden", u"radio"});
-    return !kTypesWithoutTree.contains(
-        static_cast<const HTMLInputElement&>(host).Type());
   }
   if (name == u"select" &&
       !static_cast<const HTMLSelectElement&>(host).UsesMenuList()) {
