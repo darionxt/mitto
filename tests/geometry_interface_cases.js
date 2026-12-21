@@ -2,8 +2,8 @@
 // Chrome 157 gave for the same script on the same markup, in tests/data/geometry_interface_cases.json: DOMPoint and
 // DOMPointReadOnly, DOMQuad, DOMMatrix, DOMMatrixReadOnly and WebKitCSSMatrix, their constructors, transforms, strings
 // and JSON, and their structured clones. Its value is the record as JSON, each case's value or error by name.
-// perspective(none) in a string is left out, as Chrome 157's renderer crashes on it. What a worker has of them is in
-// tests/geometry_interface_worker_cases.js.
+// perspective(none) in a string is left out, as Chrome 157's renderer crashes on it. What a worker or another frame has
+// of them is in tests/geometry_interface_session_cases.js.
 
 (() => {
   const show = (value) => {
@@ -283,20 +283,6 @@
   run("clone: an object of each", () => {
     const copy = structuredClone({ p: new DOMPoint(1), m: new DOMMatrix(), q: new DOMQuad() });
     return [show(copy.p), show(copy.m), show(copy.q)].join(",");
-  });
-
-  // A matrix's typed arrays are of its own realm, whichever realm's method gives them.
-  run("matrix: the typed arrays of another realm's matrix", () => {
-    const frame = document.body.appendChild(document.createElement("iframe"));
-    const other = frame.contentWindow;
-    const m = new other.DOMMatrix([1, 2, 3, 4, 5, 6]);
-    const arrays = [
-      DOMMatrixReadOnly.prototype.toFloat32Array.call(m) instanceof other.Float32Array,
-      DOMMatrixReadOnly.prototype.toFloat64Array.call(m) instanceof other.Float64Array,
-      DOMMatrixReadOnly.prototype.toFloat64Array.call(m) instanceof Float64Array,
-    ];
-    frame.remove();
-    return arrays.join(",");
   });
 
   return JSON.stringify(cases);

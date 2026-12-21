@@ -99,7 +99,7 @@ on:
       - tests/form_post_cases.js
       - tests/form_submission_cases.js
       - tests/geometry_interface_cases.js
-      - tests/geometry_interface_worker_cases.js
+      - tests/geometry_interface_session_cases.js
       - tests/input_color_cases.js
       - tests/input_image_cases.js
       - tests/input_temporal_cases.js

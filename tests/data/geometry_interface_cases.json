@@ -116,10 +116,10 @@
   "clone: a 3D matrix": "string:[object DOMMatrix](1,0,0,0,0,1,0,0,0,0,1,0,1,2,3,1)3d",
   "clone: a read-only matrix": "string:[object DOMMatrixReadOnly](1,2,0,0,3,4,0,0,0,0,1,0,5,6,0,1)2d [object DOMMatrix](1,0,0,0,0,1,0,0,0,0,2,0,0,0,0,1)3d",
   "clone: a matrix that left the plane and came back": "string:[object DOMMatrix](1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1)3d",
-  "clone: an object of each": "string:[object DOMPoint],[object DOMMatrix],[object DOMQuad]",
-  "matrix: the typed arrays of another realm's matrix": "string:true,true,false"
+  "clone: an object of each": "string:[object DOMPoint],[object DOMMatrix],[object DOMQuad]"
  },
- "worker_cases": {
+ "session_cases": {
+  "matrix: the typed arrays of another realm's matrix": "string:true,true,false",
   "worker: geometry": "string:[object DOMMatrix] | 2 | threw TypeError: Failed to construct 'DOMMatrix': DOMMatrix can't be constructed with strings on workers. | undefined | undefined | threw TypeError: (intermediate value).setMatrixValue is not a function",
   "worker: a clone from the window": "string:[object DOMMatrixReadOnly],[object DOMMatrixReadOnly],7"
  }

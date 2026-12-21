@@ -1,7 +1,7 @@
 """The geometry interfaces in a Page, as Chrome 157 gives them.
 
 tests/geometry_interface_cases.js runs on an empty document in the Page program, and
-tests/geometry_interface_worker_cases.js in a Page of a Session, whose workers start as Chrome's do. Each case's value is
+tests/geometry_interface_session_cases.js in a Page of a Session, whose workers and frames work as Chrome's do. Each case's value is
 compared with what Chrome for Testing 157.0.8103.79 gave for the same script on the same markup, in
 tests/data/geometry_interface_cases.json: points, quads and matrices, their constructors, transforms, strings and JSON,
 their structured clones, and what a worker has of them. docs/runtime.md, "What the DOM has", says what a Page does.
@@ -22,7 +22,7 @@ from tests.page_server import TIMEOUT_SECONDS, RecordingServer
 _PROGRAM_ENV_VAR = "MITTO_PAGE_PROGRAM"
 _TESTS = Path(__file__).resolve().parent
 _CASES = _TESTS / "geometry_interface_cases.js"
-_WORKER_CASES = _TESTS / "geometry_interface_worker_cases.js"
+_SESSION_CASES = _TESTS / "geometry_interface_session_cases.js"
 # The document the cases run in, as Chrome's case page has it.
 _PAGE = "<!DOCTYPE html><html><head><title>t</title></head><body></body></html>"
 # The cases that docs/runtime.md lists among the Known Gaps of the bindings, by name.
@@ -31,7 +31,7 @@ _KNOWN_GAPS = {
 }
 _RECORD = json.loads((_TESTS / "data" / "geometry_interface_cases.json").read_text(encoding="utf-8"))
 _CHROME_CASES: dict[str, str] = _RECORD["cases"]
-_CHROME_WORKER_CASES: dict[str, str] = _RECORD["worker_cases"]
+_CHROME_SESSION_CASES: dict[str, str] = _RECORD["session_cases"]
 
 
 def _run_in_program(script: str) -> str:
@@ -60,8 +60,8 @@ def cases() -> dict[str, str]:
 
 
 @pytest.fixture(scope="module")
-def worker_cases() -> dict[str, str]:
-    """Return what each worker case gave in a Page of a Session, or skip if there is no Page program beside the
+def session_cases() -> dict[str, str]:
+    """Return what each case of workers and frames gave in a Page of a Session, or skip if there is no Page program beside the
     library."""
     library_path = _native.find_library()
     if library_path is None or not library_path.with_name(_native.PAGE_PROGRAM_NAME).is_file():
@@ -69,7 +69,7 @@ def worker_cases() -> dict[str, str]:
     with RecordingServer() as server, mitto.Session(persona=WINDOWS_PERSONAS["157"]) as session:
         url = server.page("/", _PAGE)
         with session._open_page(url, timeout=TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
-            record: str = page.evaluate(_WORKER_CASES.read_text(encoding="utf-8"), timeout=TIMEOUT_SECONDS)
+            record: str = page.evaluate(_SESSION_CASES.read_text(encoding="utf-8"), timeout=TIMEOUT_SECONDS)
     page_cases: dict[str, str] = json.loads(record)
     return page_cases
 
@@ -91,13 +91,13 @@ def test_the_page_runs_every_case_that_chrome_ran(cases: dict[str, str]) -> None
     assert list(cases) == list(_CHROME_CASES)
 
 
-@pytest.mark.parametrize("name", list(_CHROME_WORKER_CASES))
-def test_a_worker_case_gives_what_chrome_gives(worker_cases: dict[str, str], name: str) -> None:
-    assert worker_cases.get(name) == _CHROME_WORKER_CASES[name]
+@pytest.mark.parametrize("name", list(_CHROME_SESSION_CASES))
+def test_a_case_of_workers_and_frames_gives_what_chrome_gives(session_cases: dict[str, str], name: str) -> None:
+    assert session_cases.get(name) == _CHROME_SESSION_CASES[name]
 
 
-def test_the_page_runs_every_worker_case_that_chrome_ran(worker_cases: dict[str, str]) -> None:
-    assert list(worker_cases) == list(_CHROME_WORKER_CASES)
+def test_the_page_runs_every_case_of_workers_and_frames_that_chrome_ran(session_cases: dict[str, str]) -> None:
+    assert list(session_cases) == list(_CHROME_SESSION_CASES)
 
 
 def test_a_perspective_of_none_in_a_string_is_no_perspective() -> None:

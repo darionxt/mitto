@@ -1,5 +1,5 @@
-// What a worker has of the geometry interfaces, which tests/test_page_geometry_interfaces.py runs in a Page of a Session,
-// whose workers start as Chrome's do, and compares with what Chrome 157 gave for the same script on the same markup, in
+// What a worker or another frame has of the geometry interfaces, which tests/test_page_geometry_interfaces.py runs in a
+// Page of a Session, whose workers and frames work as Chrome's do, and compares with what Chrome 157 gave for the same script on the same markup, in
 // tests/data/geometry_interface_cases.json. Its value is the record as JSON, each case's value or error by name.
 
 (async () => {
@@ -19,6 +19,19 @@
       cases[name] = "threw " + e.name + ": " + e.message;
     }
   };
+
+  // A matrix's typed arrays are of its own realm, whichever realm's method gives them.
+  await runAsync("matrix: the typed arrays of another realm's matrix", async () => {
+    const frame = document.body.appendChild(document.createElement("iframe"));
+    const other = frame.contentWindow;
+    const m = new other.DOMMatrix([1, 2, 3, 4, 5, 6]);
+    const arrays = [
+      DOMMatrixReadOnly.prototype.toFloat32Array.call(m) instanceof other.Float32Array,
+      DOMMatrixReadOnly.prototype.toFloat64Array.call(m) instanceof other.Float64Array,
+      DOMMatrixReadOnly.prototype.toFloat64Array.call(m) instanceof Float64Array,
+    ];
+    return arrays.join(",");
+  });
 
   // A worker has the interfaces, but a matrix of a string is the window's alone.
   await runAsync("worker: geometry", async () => {
