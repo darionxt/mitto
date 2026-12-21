@@ -23,6 +23,16 @@
 // Copyright (C) Research In Motion Limited 2010-2011. All rights reserved.
 // Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009 Apple Inc.
 //               All rights reserved.
+// Copyright (C) 2000 Lars Knoll (knoll@kde.org)
+//           (C) 2000 Antti Koivisto (koivisto@kde.org)
+//           (C) 2000 Dirk Mueller (mueller@kde.org)
+//           (C) 2004 Allan Sandfeld Jensen (kde@carewolf.com)
+// Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2012 Apple Inc.
+//               All rights reserved.
+// Copyright (C) 2009 Google Inc. All rights reserved.
+// Copyright (C) 2003, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc. All
+// rights reserved.
+// Copyright (C) 2006 Graham Dennis (graham.dennis@gmail.com)
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -79,8 +89,10 @@
 // Upstream: third_party/blink/renderer/core/html/html_element.cc
 // Upstream: third_party/blink/renderer/core/html/html_image_element.cc
 // Upstream: third_party/blink/renderer/core/dom/document.cc
+// Upstream: third_party/blink/renderer/core/layout/layout_object.h
 // Upstream: third_party/blink/renderer/core/layout/layout_view.cc
 // Upstream: third_party/blink/renderer/core/scroll/scrollable_area.cc
+// Upstream: third_party/blink/renderer/core/style/computed_style.h
 
 #include <algorithm>
 #include <string_view>
@@ -171,19 +183,20 @@ void ReportIfKnownGapOfLayout(const Element& element, std::string_view member) {
 
 // Whether a transform moves `layout_object` or a box that it is in, which the
 // mappings do not apply yet: that of transform, translate, rotate, scale or a
-// motion path, or an animation of one, as ComputedStyle::HasTransform() has
-// them.
+// motion path, as ComputedStyle::HasTransform() has them, on a box, as
+// LayoutObject::HasTransform() takes them, which an inline box ignores. An
+// animation changes no style yet, so it moves nothing here either.
 bool IsInTransformedBox(const LayoutObject& layout_object) {
   for (const LayoutObject* object = &layout_object;
        object && !object->IsLayoutView(); object = object->Parent()) {
+    if (!object->IsBox()) {
+      continue;
+    }
     const ComputedStyle& style = object->Style();
     if (!style.Transform().empty() || style.Translate() || style.Rotate() ||
         style.Scale() || style.OffsetPath() ||
         (!style.OffsetPosition().X().IsAuto() &&
-         !style.OffsetPosition().X().IsNone()) ||
-        style.HasCurrentTransformAnimation() ||
-        style.HasCurrentTranslateAnimation() ||
-        style.HasCurrentRotateAnimation() || style.HasCurrentScaleAnimation()) {
+         !style.OffsetPosition().X().IsNone())) {
       return true;
     }
   }

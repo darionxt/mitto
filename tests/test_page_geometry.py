@@ -93,6 +93,8 @@ _READS = (
             "<div style='transform: translateX(5px)'><p id=target></p></div>",
             ("Element.prototype.getBoundingClientRect",),
         ),
+        # An inline box ignores a transform.
+        ("<p><span style='transform: translateX(5px)'><img id=target></span></p>", ()),
         # A text field's scroll size is its client size, which Chrome's is while its value fits.
         ("<input id=target>", ()),
         ("<input id=target value=text>", ("Element.prototype.scrollWidth",)),
