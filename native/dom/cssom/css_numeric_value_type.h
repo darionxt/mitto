@@ -60,6 +60,7 @@ class CSSNumericValueType {
   // https://drafts.css-houdini.org/css-typed-om-1/#cssnumericvalue-match
   // `base_type` is not kPercent.
   bool MatchesBaseType(BaseType base_type) const;
+  bool MatchesPercentage() const;
   bool MatchesBaseTypePercentage(BaseType base_type) const;
   bool MatchesNumber() const;
 

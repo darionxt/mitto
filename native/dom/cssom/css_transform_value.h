@@ -36,6 +36,10 @@ class CSSTransformValue final : public CSSStyleValue {
       const std::vector<CSSTransformComponent*>& components,
       bindings::ExceptionState& exception_state);
 
+  // Null for what is no list of transform functions, or one with a function
+  // that CSSTransformComponent::FromCssValue() has no component for.
+  static CSSTransformValue* FromCssValue(const CssValue& value);
+
   CSSTransformValue();
   ~CSSTransformValue() override;
 
