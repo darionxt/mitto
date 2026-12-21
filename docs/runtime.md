@@ -1585,10 +1585,10 @@ What a script reads of the boxes goes by CSSOM View's members, as Blink's give t
 Known Gaps of geometry, beside those of layout, which its values show:
 
 - Transforms are not applied: a transformed element reads as if it had none.
-- Inline boxes and text have no rects, as lines have no geometry yet: `getClientRects()` of an inline element is empty, its `getBoundingClientRect()` and `offsetWidth` are 0, and offsets from an inline `offsetParent` count from its containing block.
+- Inline boxes and text have no rects yet: `getClientRects()` of an inline element is empty, its `getBoundingClientRect()` and `offsetWidth` are 0, and offsets from an inline `offsetParent` count from its containing block.
 - An element of SVG but the outermost `svg` has no box, so it has no rects.
 - A box has one fragment, as nothing breaks across columns or pages.
-- A filter does not widen what shows of a box, as computed style has no filters yet.
+- A filter does not widen what shows of a box, as Blink's `PaintLayer::MapRectForFilter()` is not ported.
 - `content-visibility: auto` hides nothing, so `checkVisibility({contentVisibilityAuto: true})` is true for content that Chrome skips off-screen.
 - An image's `width` and `height` are its attributes or its natural size even with a box, where Chrome gives the box's content size, as replaced boxes have no size of their own yet.
 
