@@ -1,0 +1,209 @@
+// Copyright (C) 2012 Google Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions are
+// met:
+//
+//     * Redistributions of source code must retain the above copyright
+// notice, this list of conditions and the following disclaimer.
+//     * Neither the name of Google Inc. nor the names of its
+// contributors may be used to endorse or promote products derived from
+// this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+// "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+// LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+// A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+// OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+// SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+// LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+// DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+// THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// Copyright 2016 The Chromium Authors
+// Copyright 2015 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
+// Copyright (C) 1999 Lars Knoll (knoll@kde.org)
+//           (C) 1999 Antti Koivisto (koivisto@kde.org)
+//           (C) 2001 Dirk Mueller (mueller@kde.org)
+// Copyright (C) 2004-2011, 2014 Apple Inc. All rights reserved.
+// Copyright (C) 2008, 2009 Torch Mobile Inc. All rights reserved.
+// (http://www.torchmobile.com/)
+// Copyright (C) 1999 Antti Koivisto (koivisto@kde.org)
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights
+// reserved.
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+//
+// Upstream: third_party/blink/renderer/core/dom/pseudo_element.h
+// Upstream: third_party/blink/renderer/core/dom/pseudo_element.cc
+// Upstream: third_party/blink/renderer/core/dom/pseudo_element_data.h
+// Upstream: third_party/blink/renderer/core/dom/node.h
+// Upstream: third_party/blink/renderer/core/layout/generated_children.h
+// Upstream: third_party/blink/renderer/core/style/content_data.cc
+
+#include "mitto/dom/pseudo_element.h"
+
+#include <algorithm>
+#include <optional>
+#include <string>
+#include <variant>
+
+#include "base/check.h"
+#include "base/notreached.h"
+#include "mitto/bindings/script_wrappable.h"
+#include "mitto/css/css_value_id.h"
+#include "mitto/dom/html_input_element.h"
+#include "mitto/dom/html_select_element.h"
+#include "mitto/dom/input_type.h"
+#include "mitto/layout/layout_object.h"
+#include "mitto/layout/layout_quote.h"
+#include "mitto/layout/layout_text.h"
+#include "mitto/style/content_data.h"
+
+namespace mitto {
+
+namespace {
+
+// PseudoElementTagName().
+std::u16string NameOf(PseudoId pseudo_id) {
+  switch (pseudo_id) {
+    case kPseudoIdBefore:
+      return u"::before";
+    case kPseudoIdAfter:
+      return u"::after";
+    default:
+      NOTREACHED();
+  }
+}
+
+// ContentData::CreateLayoutObject(), for a box of `style`. Null for what has no
+// box yet.
+LayoutObject* CreateLayoutObjectFor(const ContentData::Item& item,
+                                    Document& document,
+                                    const ComputedStyle& style) {
+  if (const auto* const text = std::get_if<std::u16string>(&item)) {
+    return LayoutText::CreateAnonymous(document, base::WrapRefCounted(&style),
+                                       *text);
+  }
+  if (const auto* const quote = std::get_if<CssValueId>(&item)) {
+    auto* const box =
+        bindings::MakeGarbageCollected<LayoutQuote>(document, *quote);
+    // Quotes are also LayoutInline, so we need to create an inherited style to
+    // avoid getting an inline with positioning or an invalid display.
+    box->SetStyle(CreateAnonymousStyle(style, EDisplay::kInline));
+    return box;
+  }
+  return nullptr;
+}
+
+}  // namespace
+
+PseudoElement::PseudoElement(Element& originating_element, PseudoId pseudo_id)
+    : Element(originating_element.GetDocument(),
+              /*namespace_uri=*/std::nullopt,
+              /*prefix=*/std::nullopt,
+              NameOf(pseudo_id)),
+      pseudo_id_(pseudo_id) {
+  BoxState().parent = &originating_element;
+}
+
+PseudoId PseudoElement::GetPseudoId() const {
+  return pseudo_id_;
+}
+
+scoped_refptr<const ComputedStyle> PseudoElement::LayoutStyle(
+    const ComputedStyle& style) const {
+  if (style.Display() != EDisplay::kContents) {
+    return base::WrapRefCounted(&style);
+  }
+  // AdjustedLayoutStyle().
+  ComputedStyleBuilder builder(*CreateAnonymousStyle(style, EDisplay::kInline));
+  builder.SetContent(base::WrapRefCounted(style.Content()));
+  builder.SetStyleType(pseudo_id_);
+  return builder.BuildStyle();
+}
+
+void PseudoElement::AttachContent() {
+  LayoutObject& box = *GetLayoutObject();
+  const ComputedStyle& style = box.Style();
+  const ContentData* const content = style.Content();
+  DCHECK(content);
+  DCHECK(!content->IsNone());
+  for (const ContentData::Item& item : content->GetItems()) {
+    LayoutObject* const child =
+        CreateLayoutObjectFor(item, GetDocument(), style);
+    if (!child) {
+      continue;
+    }
+    if (box.IsChildAllowed(child, style)) {
+      box.AddChild(child);
+    } else {
+      child->Destroy();
+    }
+  }
+}
+
+PseudoElementData::PseudoElementData() = default;
+
+PseudoElementData::~PseudoElementData() = default;
+
+void PseudoElementData::Trace(cppgc::Visitor* visitor) const {
+  for (const cppgc::Member<PseudoElement>& element : elements_) {
+    visitor->Trace(element);
+  }
+}
+
+PseudoElement* PseudoElementData::Get(PseudoId pseudo_id) const {
+  const auto it = std::ranges::find(kElementChildPseudoOrder, pseudo_id);
+  return it == kElementChildPseudoOrder.end()
+             ? nullptr
+             : elements_[it - kElementChildPseudoOrder.begin()].Get();
+}
+
+void PseudoElementData::Set(PseudoId pseudo_id, PseudoElement* pseudo_element) {
+  const auto it = std::ranges::find(kElementChildPseudoOrder, pseudo_id);
+  CHECK(it != kElementChildPseudoOrder.end());
+  elements_[it - kElementChildPseudoOrder.begin()] = pseudo_element;
+}
+
+bool CanHaveGeneratedChildren(const LayoutObject& layout_object) {
+  // FIXME: LayoutMedia::layout makes assumptions about what children are
+  // allowed so we can't support generated content.
+  if (const Element* const element = layout_object.GetElement()) {
+    if (element->HasHTMLTagName(u"textarea")) {
+      return false;
+    }
+    if (element->HasHTMLTagName(u"input")) {
+      const auto& input = static_cast<const HTMLInputElement&>(*element);
+      if (input.IsTextControl() || input.GetInputType().IsButton()) {
+        return false;
+      }
+    }
+    if (element->HasHTMLTagName(u"select") &&
+        static_cast<const HTMLSelectElement*>(element)->UsesMenuList()) {
+      // appearance:base-select <select>s should be allowed to have ::after etc.
+      return layout_object.Style().InBaseAppearance();
+    }
+  }
+  return layout_object.CanHaveChildren();
+}
+
+}  // namespace mitto

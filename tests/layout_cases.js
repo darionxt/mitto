@@ -219,6 +219,28 @@
     record.push(read());
     return record;
   });
+  run("pseudo-elements", ({ root, element, read }) => {
+    root.innerHTML = `<style>
+        .x::before { content: ""; display: block; height: 10px; width: 50%; margin: 5px auto }
+        .x::after { content: ""; display: block; clear: both; padding-top: 10% }
+        .y::before { display: block } .y::after { content: none; height: 9px }
+      </style>
+      <div id=a class=x><div style="float: left; width: 1px; height: 30px"></div></div>
+      <div id=b class=y><div style="height: 3px; margin: 2px 0"></div></div>`;
+    const readOf = (id, pseudo) => {
+      const style = getComputedStyle(element(id), pseudo);
+      return ["width", "height", "margin-left", "padding-top", "display"].map((name) => style.getPropertyValue(name));
+    };
+    const record = [];
+    for (const name of ["x", "y", "", "x"]) {
+      element("a").className = name;
+      record.push(read(), readOf("a", "::before"), readOf("a", "::after"));
+    }
+    record.push(readOf("b", "::before"), readOf("b", "::after"));
+    element("a").style.display = "none";
+    record.push(readOf("a", "::before"));
+    return record;
+  });
   // padding-inline and padding-block give used values without asking for a layout.
   run("the shorthands of two paddings", ({ root, element }) => {
     root.innerHTML = `<div id=in style="padding: 5px 10%"></div>`;

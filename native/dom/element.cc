@@ -87,6 +87,7 @@
 #include "mitto/dom/mutation_record.h"
 #include "mitto/dom/named_node_map.h"
 #include "mitto/dom/property_set_css_style_declaration.h"
+#include "mitto/dom/pseudo_element.h"
 #include "mitto/dom/render_blocking_resource_manager.h"
 #include "mitto/dom/script_values.h"
 #include "mitto/dom/selector_query.h"
@@ -272,6 +273,7 @@ void Element::Trace(cppgc::Visitor* visitor) const {
   token_lists_.Trace(visitor);
   visitor->Trace(attribute_map_);
   visitor->Trace(class_list_);
+  visitor->Trace(pseudo_elements_);
   visitor->Trace(part_);
   visitor->Trace(dataset_);
   visitor->Trace(style_);
@@ -2617,6 +2619,21 @@ const ComputedStyle* Element::EnsureComputedStyle(
 
 void Element::SetBoxStyle(scoped_refptr<const ComputedStyle> style) {
   box_style_ = std::move(style);
+}
+
+PseudoElement* Element::GetPseudoElement(PseudoId pseudo_id) const {
+  return pseudo_elements_ ? pseudo_elements_->Get(pseudo_id) : nullptr;
+}
+
+void Element::SetPseudoElement(PseudoId pseudo_id,
+                               PseudoElement* pseudo_element) {
+  if (!pseudo_elements_) {
+    if (!pseudo_element) {
+      return;
+    }
+    pseudo_elements_ = bindings::MakeGarbageCollected<PseudoElementData>();
+  }
+  pseudo_elements_->Set(pseudo_id, pseudo_element);
 }
 
 void Element::SetComputedStyle(scoped_refptr<const ComputedStyle> style,
