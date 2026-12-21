@@ -61,6 +61,7 @@
 #include "mitto/bindings/dictionaries.h"
 #include "mitto/bindings/trusted_string.h"
 #include "mitto/dom/event_target.h"
+#include "mitto/style/computed_style_constants.h"
 #include "v8/include/cppgc/macros.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/persistent.h"
@@ -320,6 +321,8 @@ class Node : public EventTarget {
   // caller brings that tree up to date first
   // (Document::UpdateStyleAndLayoutTree()).
   LayoutObject* GetLayoutObject() const { return box_state_.box.Get(); }
+  // Which pseudo-element it is, or kPseudoIdNone for every node of the DOM.
+  virtual PseudoId GetPseudoId() const;
   // For the code that builds the tree.
   NodeBoxState& BoxState() { return box_state_; }
   const NodeBoxState& BoxState() const { return box_state_; }
