@@ -91,15 +91,18 @@ TEST(FlexLayoutAlgorithmTest, DevtoolsWrap) {
 
 TEST(FlexLayoutAlgorithmTest, DevtoolsCoordinates) {
   BoxTreeForTest tree;
+  // The block that places the flexbox at its margin, which a box that is laid
+  // out alone has no place for.
+  LayoutBox* const container = tree.AddBox(&tree.View(), "display: block");
   LayoutBox* const flexbox = tree.AddBox(
-      &tree.View(),
+      container,
       "display: flex; width: 100px; flex-wrap: wrap; border-width: 2px 0 0 3px;"
       "padding: 3px 0 0 5px; margin-left: 19px");
   LayoutBox* const first =
       tree.AddBox(flexbox, "margin-left: 5px; min-width: 95px; height: 50px");
   LayoutBox* const second =
       tree.AddBox(flexbox, "flex: 1 0 20px; height: 90px");
-  LayOut(flexbox, 800);
+  LayOut(container, 800);
   EXPECT_EQ(Place(flexbox), "108x145@19,0");
   EXPECT_EQ(Place(first), "95x50@13,5");
   EXPECT_EQ(Place(second), "100x90@8,55");
@@ -153,7 +156,9 @@ TEST(FlexLayoutAlgorithmTest, DevtoolsColumnWrapOrtho) {
       "height: 100px");
   LayoutBox* const item =
       tree.AddBox(flexbox, "height: 200px; writing-mode: vertical-lr");
-  LayoutBox* const inner = tree.AddBox(item, "width: 90%");
+  // The tree's boxes inherit no style, where Chrome's inherit writing-mode.
+  LayoutBox* const inner =
+      tree.AddBox(item, "width: 90%; writing-mode: vertical-lr");
   LayOut(flexbox, 800);
   EXPECT_EQ(Place(flexbox), "300x100@0,0");
   EXPECT_EQ(Place(item), "300x100@0,0");
@@ -167,8 +172,11 @@ TEST(FlexLayoutAlgorithmTest, DevtoolsRowWrapOrtho) {
       "display: flex; flex-wrap: wrap; width: 300px; height: 100px");
   LayoutBox* const item =
       tree.AddBox(flexbox, "height: 200px; writing-mode: vertical-lr");
-  LayoutBox* const first = tree.AddBox(item, "width: 90%");
-  LayoutBox* const second = tree.AddBox(item, "height: 90%");
+  // The tree's boxes inherit no style, where Chrome's inherit writing-mode.
+  LayoutBox* const first =
+      tree.AddBox(item, "width: 90%; writing-mode: vertical-lr");
+  LayoutBox* const second =
+      tree.AddBox(item, "height: 90%; writing-mode: vertical-lr");
   LayOut(flexbox, 800);
   EXPECT_EQ(Place(flexbox), "300x100@0,0");
   EXPECT_EQ(Place(item), "0x200@0,0");
