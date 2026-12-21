@@ -25,8 +25,11 @@
 #include "mitto/css/css_primitive_value.h"
 #include "mitto/css/css_token.h"
 #include "mitto/css/css_variable_data.h"
+#include "mitto/fonts/font.h"
 #include "mitto/fonts/font_cache.h"
+#include "mitto/fonts/font_orientation.h"
 #include "mitto/fonts/font_table.h"
+#include "mitto/fonts/simple_font_data.h"
 #include "mitto/style/computed_style_constants.h"
 #include "mitto/style/length.h"
 #include "mitto/style/style_color.h"
@@ -538,6 +541,55 @@ TEST(ComputedStyleTest, ComputedLineHeightAsFixed) {
         builder.SetLineHeight(Length::Percent(150));
       })->ComputedLineHeightAsFixed(),
       LayoutUnit(24));
+}
+
+// Not one of Blink's tests: the fonts' orientation, which text-orientation
+// changes in vertical typographic modes alone.
+TEST(ComputedStyleTest, FontOrientation) {
+  using fonts::FontOrientation;
+  static constexpr struct {
+    WritingMode writing_mode;
+    ETextOrientation text_orientation;
+    FontOrientation orientation;
+  } kCases[] = {
+      {WritingMode::kHorizontalTb, ETextOrientation::kUpright,
+       FontOrientation::kHorizontal},
+      {WritingMode::kSidewaysRl, ETextOrientation::kUpright,
+       FontOrientation::kHorizontal},
+      {WritingMode::kSidewaysLr, ETextOrientation::kMixed,
+       FontOrientation::kHorizontal},
+      {WritingMode::kVerticalRl, ETextOrientation::kMixed,
+       FontOrientation::kVerticalMixed},
+      {WritingMode::kVerticalLr, ETextOrientation::kUpright,
+       FontOrientation::kVerticalUpright},
+      {WritingMode::kVerticalRl, ETextOrientation::kSideways,
+       FontOrientation::kVerticalRotated},
+  };
+  fonts::FontCache cache(fonts::FontTable::Of(fonts::WindowsVersion::k11),
+                         /*accept_languages=*/{});
+  StyleFontDescription description;
+  description.computed_size = 16;
+  for (const auto& test_case : kCases) {
+    ComputedStyleBuilder builder(ComputedStyle::Initial());
+    builder.SetFont(base::MakeRefCounted<StyleFont>(description, cache));
+    builder.SetWritingMode(test_case.writing_mode);
+    builder.SetTextOrientation(test_case.text_orientation);
+    EXPECT_EQ(builder.ComputeFontOrientation(), test_case.orientation);
+
+    // UpdateFontOrientation() gives the font that orientation, and keeps the
+    // font that has it.
+    const StyleFont* const before = builder.GetFont();
+    builder.UpdateFontOrientation();
+    EXPECT_EQ(builder.GetFontDescription().orientation, test_case.orientation);
+    EXPECT_EQ(builder.GetFont() == before,
+              test_case.orientation == FontOrientation::kHorizontal);
+    EXPECT_EQ(builder.GetFont()
+                  ->GetFont()
+                  .PrimaryFont()
+                  .platform_data()
+                  .Orientation(),
+              test_case.orientation);
+  }
 }
 
 }  // namespace mitto

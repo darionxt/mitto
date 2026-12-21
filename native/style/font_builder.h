@@ -83,6 +83,10 @@ class FontBuilder {
 
   // The fonts of the style have its effective zoom, which changed.
   void DidChangeEffectiveZoom() { zoom_changed_ = true; }
+  // And the orientation that its writing mode and `text-orientation` give
+  // them, of which one changed.
+  void DidChangeTextOrientation() { orientation_changed_ = true; }
+  void DidChangeWritingMode() { orientation_changed_ = true; }
 
   // Gives the style its font, if any of the above changed it.
   void CreateFont(const ComputedStyle& parent_style);
@@ -104,6 +108,7 @@ class FontBuilder {
   // The style's description with the changes, once there is one.
   std::optional<StyleFontDescription> description_;
   bool zoom_changed_ = false;
+  bool orientation_changed_ = false;
 };
 
 }  // namespace mitto

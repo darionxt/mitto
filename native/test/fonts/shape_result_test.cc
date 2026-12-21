@@ -16,6 +16,7 @@
 #include <stdint.h>
 
 #include <cmath>
+#include <optional>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -24,9 +25,15 @@
 #include "base/memory/raw_ref.h"
 #include "base/memory/scoped_refptr.h"
 #include "base/numerics/safe_conversions.h"
+#include "mitto/fonts/canvas_rotation_in_vertical.h"
 #include "mitto/fonts/font.h"
+#include "mitto/fonts/font_description.h"
+#include "mitto/fonts/font_orientation.h"
+#include "mitto/fonts/font_width_variant.h"
 #include "mitto/fonts/harfbuzz_shaper.h"
 #include "mitto/fonts/run_segmenter.h"
+#include "mitto/fonts/simple_font_data.h"
+#include "mitto/fonts/text_spacing_trim.h"
 #include "mitto/test/fonts/font_test_helpers.h"
 #include "mitto/test/unit_test.h"
 #include "mitto/text/tab_size.h"
@@ -450,6 +457,173 @@ TEST(HarfBuzzShaperTest, GivenSegments) {
         GlyphsOf(given.Shape(font, TextDirection::kLtr, start, length))));
   }
   EXPECT_TRUE(RunSegmenter::Segment({}).empty());
+}
+
+FontDescription VerticalDescription(FontOrientation orientation,
+                                    std::u16string_view family = {}) {
+  FontDescription description = TestFontDescription(family);
+  description.orientation = orientation;
+  return description;
+}
+
+// Shapes a text whole and in two parts, which CopyRange() joins.
+void ExpectSameWidthInParts(const Font& font,
+                            std::u16string_view string,
+                            uint32_t split,
+                            float tolerance = 0) {
+  const TextDirection direction = TextDirection::kLtr;
+  const HarfBuzzShaper shaper(TestFontCache(), string);
+  const uint32_t length = static_cast<uint32_t>(string.size());
+  const ShapeResult result = shaper.Shape(font, direction, 0, length);
+
+  // Shape each run and merge them using CopyRange. Width() should match.
+  const ShapeResult result1 = shaper.Shape(font, direction, 0, split);
+  const ShapeResult result2 = shaper.Shape(font, direction, split, length);
+
+  ShapeResult composite_result(0, 0, direction);
+  result1.CopyRange(0, split, composite_result);
+  result2.CopyRange(split, length, composite_result);
+
+  EXPECT_TRUE(std::abs(result.Width() - composite_result.Width()) <= tolerance)
+      << result.Width() << composite_result.Width();
+}
+
+TEST(HarfBuzzShaperTest, ShapeVerticalUpright) {
+  const Font font(TestFontCache(),
+                  VerticalDescription(FontOrientation::kVerticalUpright));
+
+  // This string should create 2 runs, ideographic and Latin, both in upright.
+  ExpectSameWidthInParts(font, u"\u65E5\u65E5\u65E5lllll", 3);
+}
+
+TEST(HarfBuzzShaperTest, ShapeVerticalUprightIdeograph) {
+  const Font font(TestFontCache(),
+                  VerticalDescription(FontOrientation::kVerticalUpright));
+
+  // This string should create one ideograph run.
+  // Rounding of x and width may be off by ~0.1 on Mac.
+  ExpectSameWidthInParts(font, u"\u65E5\u65E6\u65E0\u65D3\u65D0", 3, 0.1f);
+}
+
+TEST(HarfBuzzShaperTest, ShapeVerticalMixed) {
+  const Font font(TestFontCache(),
+                  VerticalDescription(FontOrientation::kVerticalMixed));
+
+  // This string should create 2 runs, ideographic in upright and Latin in
+  // rotated horizontal.
+  ExpectSameWidthInParts(font, u"\u65E5\u65E5\u65E5lllll", 3);
+}
+
+// Not one of Blink's tests: as in Blink, a width variant's `hwid` excludes
+// `halt`, so `text-spacing-trim` trims no punctuation. Of two opening brackets
+// in Yu Gothic, `normal` trims the second.
+TEST(HarfBuzzShaperTest, WidthVariantTrimsNoPunctuation) {
+  constexpr std::u16string_view kText = u"\u3042\uFF08\uFF08\u3044";
+  const auto width = [&](TextSpacingTrim trim, FontWidthVariant variant) {
+    FontDescription description = TestFontDescription(u"Yu Gothic");
+    description.computed_size = 20;
+    description.text_spacing_trim = trim;
+    description.width_variant = variant;
+    const Font font(TestFontCache(), description);
+    const HarfBuzzShaper shaper(TestFontCache(), kText);
+    return shaper.Shape(font, TextDirection::kLtr, 0, 4).Width();
+  };
+  EXPECT_EQ(width(TextSpacingTrim::kSpaceAll, kRegularWidth), 80);
+  EXPECT_EQ(width(TextSpacingTrim::kNormal, kRegularWidth), 70);
+  EXPECT_EQ(width(TextSpacingTrim::kNormal, kHalfWidth),
+            width(TextSpacingTrim::kSpaceAll, kHalfWidth));
+}
+
+// Not one of Blink's tests: upright glyphs take their advances from top to
+// bottom, which MS Gothic has as 1em for U+6C34 and for "0".
+TEST(HarfBuzzShaperTest, UprightAdvances) {
+  const Font upright(
+      TestFontCache(),
+      VerticalDescription(FontOrientation::kVerticalUpright, u"MS Gothic"));
+  const ShapeResult result =
+      upright.Shape(u"\u6C34\u6C34\u6C34", TextDirection::kLtr);
+  ASSERT_EQ(result.runs().size(), 1u);
+  EXPECT_FALSE(result.runs()[0].IsHorizontal());
+  EXPECT_EQ(result.runs()[0].CanvasRotation(),
+            CanvasRotationInVertical::kRotateCanvasUpright);
+  EXPECT_EQ(result.Width(), 36.0f);
+
+  const SimpleFontData& data = upright.PrimaryFont();
+  EXPECT_EQ(data.IdeographicAdvanceHeight(), 12.0f);
+  EXPECT_EQ(data.IdeographicInlineSize(), 12.0f);
+  EXPECT_EQ(data.ZeroInlineSize(), 12.0f);
+  EXPECT_EQ(data.TextAutoSpaceInlineSize(), 1.5f);
+  // What `ch` and `ic` take.
+  EXPECT_EQ(upright.ZeroWidth(), 12.0f);
+  EXPECT_EQ(upright.IdeographicWidth(), 12.0f);
+
+  // Across the line, "0" is half as wide.
+  const Font horizontal(TestFontCache(), TestFontDescription(u"MS Gothic"));
+  const SimpleFontData& across = horizontal.PrimaryFont();
+  EXPECT_EQ(across.ZeroInlineSize(), across.WidthForCharacter('0'));
+  EXPECT_EQ(across.IdeographicInlineSize(), across.IdeographicAdvanceWidth());
+  EXPECT_EQ(across.IdeographicAdvanceHeight(), 12.0f);
+  EXPECT_NE(&across, &data);
+}
+
+// Not one of Blink's tests: a face without vertical metrics gives each upright
+// glyph its rounded ascent and descent, which `ch` takes of its "0" too.
+TEST(HarfBuzzShaperTest, UprightWithoutVerticalMetrics) {
+  const Font font(
+      TestFontCache(),
+      VerticalDescription(FontOrientation::kVerticalUpright, u"Arial"));
+  const SimpleFontData& data = font.PrimaryFont();
+  const float height = static_cast<float>(lroundf(data.metrics().ascent) +
+                                          lroundf(data.metrics().descent));
+  ASSERT_TRUE(height > 0);
+  const ShapeResult result = font.Shape(u"lll", TextDirection::kLtr);
+  EXPECT_EQ(result.Width(), 3 * height);
+  EXPECT_EQ(data.ZeroInlineSize(), height);
+}
+
+// Not one of Blink's tests: in mixed text, what is turned on its side keeps
+// its horizontal advances, and ideographs stand upright.
+TEST(HarfBuzzShaperTest, MixedRotatesLatin) {
+  const Font mixed(
+      TestFontCache(),
+      VerticalDescription(FontOrientation::kVerticalMixed, u"MS Gothic"));
+  const Font horizontal(TestFontCache(), TestFontDescription(u"MS Gothic"));
+  constexpr std::u16string_view kText = u"\u6C34\u6C34ll";
+  const ShapeResult result = mixed.Shape(kText, TextDirection::kLtr);
+  ASSERT_EQ(result.runs().size(), 2u);
+  EXPECT_FALSE(result.runs()[0].IsHorizontal());
+  EXPECT_TRUE(result.runs()[1].IsHorizontal());
+  EXPECT_EQ(result.runs()[0].width, 24.0f);
+  EXPECT_EQ(result.runs()[1].width,
+            horizontal.Shape(u"ll", TextDirection::kLtr).Width());
+
+  // In mixed text, `ic` and `ch` take the advances across, as Blink's do.
+  EXPECT_EQ(mixed.PrimaryFont().IdeographicInlineSize(),
+            horizontal.PrimaryFont().IdeographicAdvanceWidth());
+  EXPECT_EQ(mixed.PrimaryFont().ZeroInlineSize(),
+            horizontal.PrimaryFont().ZeroInlineSize());
+
+  // Segments that the owner keeps say the same, if they are cut for mixed
+  // text.
+  const std::vector<RunSegmenter::Range> segments =
+      RunSegmenter::Segment(kText, FontOrientation::kVerticalMixed);
+  const HarfBuzzShaper given(TestFontCache(), kText, segments);
+  EXPECT_TRUE(AreSameGlyphs(
+      GlyphsOf(result),
+      GlyphsOf(given.Shape(mixed, TextDirection::kLtr, 0,
+                           static_cast<uint32_t>(kText.size())))));
+}
+
+// Not one of Blink's tests: a shaper's own segments of text of Latin-1 alone
+// are one run that stands upright in mixed text, as in Blink, which keeps such
+// text in one byte each. Layout gives the shaper segments cut by orientation.
+TEST(HarfBuzzShaperTest, MixedLatin1StaysUpright) {
+  const Font mixed(
+      TestFontCache(),
+      VerticalDescription(FontOrientation::kVerticalMixed, u"Arial"));
+  const ShapeResult result = mixed.Shape(u"lll", TextDirection::kLtr);
+  ASSERT_EQ(result.runs().size(), 1u);
+  EXPECT_FALSE(result.runs()[0].IsHorizontal());
 }
 
 }  // namespace

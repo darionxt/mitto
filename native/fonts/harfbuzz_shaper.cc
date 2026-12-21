@@ -74,13 +74,16 @@
 #include "base/memory/raw_span.h"
 #include "base/notreached.h"
 #include "base/numerics/safe_conversions.h"
+#include "mitto/fonts/canvas_rotation_in_vertical.h"
 #include "mitto/fonts/character.h"
 #include "mitto/fonts/font.h"
 #include "mitto/fonts/font_cache.h"
 #include "mitto/fonts/font_fallback_iterator.h"
 #include "mitto/fonts/font_features.h"
+#include "mitto/fonts/font_orientation.h"
 #include "mitto/fonts/harfbuzz_face.h"
 #include "mitto/fonts/layout_locale.h"
+#include "mitto/fonts/orientation_iterator.h"
 #include "third_party/icu/source/common/unicode/utf16.h"
 
 namespace mitto::fonts {
@@ -177,7 +180,7 @@ ShapedRange ShapeRange(hb_buffer_t* buffer,
                        const SimpleFontData& font,
                        hb_language_t language,
                        hb_script_t script,
-                       TextDirection direction,
+                       hb_direction_t direction,
                        VariationSelectorMode variation_selector_mode) {
   hb_buffer_reset(buffer);
   static_assert(sizeof(uint16_t) == sizeof(char16_t));
@@ -186,9 +189,7 @@ ShapedRange ShapeRange(hb_buffer_t* buffer,
                       base::checked_cast<int>(end - start));
   hb_buffer_set_language(buffer, language);
   hb_buffer_set_script(buffer, script);
-  hb_buffer_set_direction(buffer, direction == TextDirection::kLtr
-                                      ? HB_DIRECTION_LTR
-                                      : HB_DIRECTION_RTL);
+  hb_buffer_set_direction(buffer, direction);
 
   HarfBuzzFace& face = font.platform_data().GetHarfBuzzFace();
   face.SetVariationSelectorMode(variation_selector_mode);
@@ -246,6 +247,7 @@ class ShapeResultExtractor {
 
   void Extract(const ShapedRange& shaped,
                const scoped_refptr<const SimpleFontData>& font,
+               CanvasRotationInVertical canvas_rotation,
                FallbackFontStage& fallback_stage) {
     enum class ClusterResult { kShaped, kNotDef, kUnknown };
     ClusterResult current_cluster_result = ClusterResult::kUnknown;
@@ -263,7 +265,7 @@ class ShapeResultExtractor {
           ComputeSlice(shaped, result_->Direction(), from, to);
       // We also commit when we've reached the last resort font.
       if (is_shaped || IsLastFontToShape(fallback_stage)) {
-        CommitGlyphs(shaped, font, slice);
+        CommitGlyphs(shaped, font, canvas_rotation, slice);
       } else {
         QueueCharacters(slice, fallback_stage);
       }
@@ -340,10 +342,12 @@ class ShapeResultExtractor {
  private:
   void CommitGlyphs(const ShapedRange& shaped,
                     const scoped_refptr<const SimpleFontData>& font,
+                    CanvasRotationInVertical canvas_rotation,
                     const BufferSlice& slice) {
     result_->InsertRun(
         {.font = font,
          .script = script_,
+         .canvas_rotation = canvas_rotation,
          .start = slice.start_character_index,
          .length = slice.num_characters},
         shaped.infos.subspan(slice.start_glyph_index, slice.num_glyphs),
@@ -394,9 +398,50 @@ FontFallbackIterator::HintCharList CollectFallbackHintChars(
   return hint;
 }
 
-// Blink keeps text whose characters all are of Latin-1 in one byte each, and
-// then shapes it as one run of Latin.
-std::vector<RunSegmenter::Range> GetSegments(std::u16string_view text) {
+CanvasRotationInVertical CanvasRotationForRun(
+    FontOrientation font_orientation,
+    OrientationIterator::RenderOrientation render_orientation,
+    const FontDescription& font_description) {
+  if (font_orientation == FontOrientation::kVerticalUpright) {
+    return font_description.IsSyntheticOblique()
+               ? CanvasRotationInVertical::kRotateCanvasUprightOblique
+               : CanvasRotationInVertical::kRotateCanvasUpright;
+  }
+
+  if (font_orientation == FontOrientation::kVerticalMixed) {
+    if (render_orientation == OrientationIterator::kOrientationKeep) {
+      return font_description.IsSyntheticOblique()
+                 ? CanvasRotationInVertical::kRotateCanvasUprightOblique
+                 : CanvasRotationInVertical::kRotateCanvasUpright;
+    }
+    return font_description.IsSyntheticOblique()
+               ? CanvasRotationInVertical::kOblique
+               : CanvasRotationInVertical::kRegular;
+  }
+
+  return CanvasRotationInVertical::kRegular;
+}
+
+// RangeContext::HarfBuzzDirection(): upright text from top to bottom, and the
+// rest, turned on its side in vertical text, as horizontal text.
+hb_direction_t HarfBuzzDirection(FontOrientation orientation,
+                                 CanvasRotationInVertical canvas_rotation,
+                                 TextDirection text_direction) {
+  hb_direction_t direction =
+      IsVerticalAnyUpright(orientation) &&
+              IsCanvasRotationInVerticalUpright(canvas_rotation)
+          ? HB_DIRECTION_TTB
+          : HB_DIRECTION_LTR;
+  return text_direction == TextDirection::kRtl ? HB_DIRECTION_REVERSE(direction)
+                                               : direction;
+}
+
+// The runs that Blink's Shape() cuts the whole of a text into for a font of
+// `orientation`. Blink keeps text whose characters all are of Latin-1 in one
+// byte each, and then shapes it as one run of Latin that stands as it is,
+// whatever the orientation.
+std::vector<RunSegmenter::Range> GetSegments(std::u16string_view text,
+                                             FontOrientation orientation) {
   if (!text.empty() && std::ranges::all_of(text, [](char16_t character) {
         return character <= 0xFF;
       })) {
@@ -404,7 +449,7 @@ std::vector<RunSegmenter::Range> GetSegments(std::u16string_view text) {
              .end = base::checked_cast<uint32_t>(text.size()),
              .script = USCRIPT_LATIN}};
   }
-  return RunSegmenter::Segment(text);
+  return RunSegmenter::Segment(text, orientation);
 }
 
 }  // namespace
@@ -412,8 +457,9 @@ std::vector<RunSegmenter::Range> GetSegments(std::u16string_view text) {
 HarfBuzzShaper::HarfBuzzShaper(FontCache& cache, std::u16string_view text)
     : cache_(cache),
       text_(text),
-      own_segments_(GetSegments(text)),
-      segments_(own_segments_) {}
+      own_segments_(GetSegments(text, FontOrientation::kHorizontal)),
+      segments_(own_segments_),
+      owns_segments_(true) {}
 
 HarfBuzzShaper::HarfBuzzShaper(FontCache& cache,
                                std::u16string_view text,
@@ -497,13 +543,21 @@ void HarfBuzzShaper::ShapeSegment(const Font& font,
     const uint32_t shape_end = item.start_index + item.num_characters;
     CHECK_GT(shape_end, shape_start);
 
+    const CanvasRotationInVertical canvas_rotation =
+        CanvasRotationForRun(current_font->platform_data().Orientation(),
+                             segment.render_orientation, font.description());
+    const hb_direction_t direction = HarfBuzzDirection(
+        font.description().orientation, canvas_rotation, result.Direction());
     std::vector<hb_feature_t> features = font_features;
     bool is_han_kerning_computed = false;
-    if (han_kerning.MayApply() && trims_punctuation) {
+    // In upright vertical text Blink takes `vhal` and `vchw` instead, which the
+    // numbers do not hold, as for a font without them.
+    if (han_kerning.MayApply() && trims_punctuation &&
+        HB_DIRECTION_IS_HORIZONTAL(direction)) {
       const bool is_at_start = result.StartIndex() == shape_start;
       std::vector<uint32_t> indices;
       is_han_kerning_computed = han_kerning.AppendIndices(
-          shape_start, shape_end, *current_font,
+          shape_start, shape_end, *current_font, features,
           {.is_line_start = options.is_line_start && is_at_start,
            .apply_start = options.apply_start && is_at_start,
            .apply_end = options.apply_end && result.EndIndex() == shape_end},
@@ -518,8 +572,8 @@ void HarfBuzzShaper::ShapeSegment(const Font& font,
 
     extractor.Extract(ShapeRange(buffer.get(), text_, shape_start, shape_end,
                                  features, *current_font, language, script,
-                                 result.Direction(), variation_selector_mode),
-                      current_font, fallback_stage);
+                                 direction, variation_selector_mode),
+                      current_font, canvas_rotation, fallback_stage);
 
     if (is_han_kerning_computed) {
       result.AddUnsafeToBreak(han_kerning.TakeUnsafeToBreakBefore());
@@ -543,13 +597,22 @@ ShapeResult HarfBuzzShaper::Shape(const Font& font,
   }
   // Run segmentation needs to operate on the entire string, regardless of the
   // shaping window (defined by the start and end parameters). Only shape
-  // segments overlapping with it, not only those strictly within.
+  // segments overlapping with it, not only those strictly within. The shaper's
+  // own segments are of horizontal text, and those of mixed vertical text are
+  // cut by orientation too.
+  std::vector<RunSegmenter::Range> mixed_segments;
+  base::span<const RunSegmenter::Range> segments = segments_;
+  if (owns_segments_ &&
+      font.description().orientation == FontOrientation::kVerticalMixed) {
+    mixed_segments = GetSegments(text_, FontOrientation::kVerticalMixed);
+    segments = mixed_segments;
+  }
   const auto first = std::ranges::partition_point(
-      segments_, [start](const RunSegmenter::Range& segment) {
+      segments, [start](const RunSegmenter::Range& segment) {
         return segment.end <= start;
       });
   const auto last = std::ranges::partition_point(
-      first, segments_.end(), [end](const RunSegmenter::Range& segment) {
+      first, segments.end(), [end](const RunSegmenter::Range& segment) {
         return segment.start < end;
       });
   for (const RunSegmenter::Range& segment :
