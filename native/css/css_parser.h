@@ -27,6 +27,7 @@
 #include "mitto/css/css_parser_context.h"
 #include "mitto/css/css_property_id.h"
 #include "mitto/css/css_property_value_set.h"
+#include "mitto/css/css_value.h"
 
 namespace mitto {
 
@@ -48,6 +49,13 @@ MutableCssPropertyValueSet::SetResult ParseCssValueForCustomProperty(
     bool important,
     const CssParserContext& context,
     bool is_animation_tainted);
+
+// The value that `string` is for `unresolved_property`, which is no shorthand
+// and no custom property, or null. References in it are an error.
+scoped_refptr<const CssValue> ParseCssSingleValue(
+    CssPropertyId unresolved_property,
+    std::u16string_view string,
+    const CssParserContext& context);
 
 // The declarations of a style attribute, in the mode of `context`, which is
 // the standard one only for an HTML element of a document not in quirks mode.

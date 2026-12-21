@@ -58,6 +58,7 @@
 #include "mitto/css/media_query_evaluator.h"
 #include "mitto/css/media_values.h"
 #include "mitto/dom/element_rule_collector.h"
+#include "mitto/geometry/physical_size.h"
 #include "mitto/style/color_scheme_flags.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
@@ -75,6 +76,7 @@ namespace fonts {
 class FontCache;
 }
 
+class BoxTree;
 class Color;
 class CssRandomKey;
 class Document;
@@ -108,12 +110,15 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   const ComputedStyle* EnsurePseudoElementStyle(Element& element,
                                                 PseudoId pseudo_id,
                                                 std::u16string_view argument);
-  // Document::UpdateStyleAndLayoutTree(): the styles of all elements that have
-  // a box, or could have one.
-  void UpdateStyles();
+  // The styles of all elements that have a box, or could have one. `box_tree`
+  // hears of each, parents first, or is null where nobody needs the boxes.
+  void UpdateStyles(BoxTree* box_tree = nullptr);
   // The number of the state that the last update saw. Each state of each
   // document has its own.
   uint64_t Version() const { return version_; }
+  // Looks whether anything that styles go by has changed, and gives the number
+  // of the state as it is now.
+  uint64_t UpdateVersion();
 
   // What ResolveStyle() asks for.
   Document& GetDocument() const { return *document_; }
@@ -144,6 +149,13 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   KleeneValue EvaluateContainerStyleFeature(Element& container,
                                             PseudoId part,
                                             const MediaQueryExp& feature);
+  // What the root element and the viewport start from.
+  const ComputedStyle& InitialStyleForElement() const {
+    return *initial_element_style_;
+  }
+  // The size of the viewport in layout's pixels, which the root box is laid out
+  // in.
+  PhysicalSize InitialContainingBlockSize() const;
   // The style of the part of `host` that `pseudo_id` names, where
   // user_agent_part.h has one. The host's must be up to date.
   const ComputedStyle& EnsureUserAgentPartStyle(Element& host,
@@ -169,8 +181,6 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
     bool quirks_mode = false;
   };
 
-  // Looks whether anything that styles go by has changed.
-  void UpdateVersion();
   // Document::ColorSchemeMetaChanged().
   ColorSchemeFlags FindPageColorSchemes() const;
   void UpdateInitialStyles();
@@ -217,7 +227,7 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   // None before the first update.
   std::optional<InitialStyleInputs> initial_style_inputs_;
   scoped_refptr<const ComputedStyle> initial_style_;
-  // What the root element inherits: InitialStyleForElement().
+  // InitialStyleForElement().
   scoped_refptr<const ComputedStyle> initial_element_style_;
   ColorSchemeFlags page_color_schemes_ = ColorSchemeFlags::kNormal;
 

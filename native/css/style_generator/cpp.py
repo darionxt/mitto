@@ -45,8 +45,9 @@ def frame_header(guard: str, includes: Iterable[str], body: Sequence[str]) -> st
 
 def frame_source(header: str, includes: Iterable[str], body: Sequence[str]) -> str:
     """A source file that includes `header` first, with `body` in mitto's namespace."""
+    others = f"{block}\n" if (block := _includes(includes)) else ""
     return (
-        f'{_NOTICE}\n#include "{header}"\n\n{_includes(includes)}\nnamespace mitto {{\n\n'
+        f'{_NOTICE}\n#include "{header}"\n\n{others}namespace mitto {{\n\n'
         + "\n".join(body)
         + "\n\n}  // namespace mitto\n"
     )

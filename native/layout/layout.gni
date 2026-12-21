@@ -92,4 +92,6 @@ mitto_layout_sources = [
   "//mitto/layout/space_utils.h",
   "//mitto/layout/style_variant.h",
   "//mitto/layout/unpositioned_float.h",
+  "//mitto/layout/used_lengths.cc",
+  "//mitto/layout/used_lengths.h",
 ]

@@ -21,6 +21,8 @@
 
 #include "mitto/layout/layout_replaced.h"
 
+#include "mitto/dom/element.h"
+
 namespace mitto {
 
 LayoutReplaced::LayoutReplaced(Node* node) : LayoutBox(node) {
@@ -29,6 +31,11 @@ LayoutReplaced::LayoutReplaced(Node* node) : LayoutBox(node) {
 
 const char* LayoutReplaced::GetName() const {
   return "LayoutReplaced";
+}
+
+bool LayoutReplaced::RespectsCSSOverflow() const {
+  const Element* const element = GetElement();
+  return element && element->IsReplacedElementRespectingCSSOverflow();
 }
 
 }  // namespace mitto

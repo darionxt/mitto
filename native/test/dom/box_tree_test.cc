@@ -1,0 +1,601 @@
+// Copyright 2016 The Chromium Authors
+// Copyright 2017 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
+// The boxes of a document: which ones its elements and texts have, and that a
+// change leaves the same ones as a new tree would have.
+//
+// Upstream: third_party/blink/renderer/core/css/style_engine_test.cc
+// Upstream: third_party/blink/renderer/core/dom/layout_tree_builder_traversal_test.cc
+// Upstream: third_party/blink/renderer/core/dom/whitespace_attacher_test.cc
+
+#include "mitto/dom/box_tree.h"
+
+#include <string>
+#include <string_view>
+
+#include "base/check.h"
+#include "base/strings/strcat.h"
+#include "base/strings/string_number_conversions.h"
+#include "base/strings/utf_string_conversions.h"
+#include "mitto/bindings/exception_state.h"
+#include "mitto/bindings/script_wrappable.h"
+#include "mitto/dom/character_data.h"
+#include "mitto/dom/document.h"
+#include "mitto/dom/element.h"
+#include "mitto/dom/html_input_element.h"
+#include "mitto/dom/node.h"
+#include "mitto/dom/style_engine.h"
+#include "mitto/dom/text.h"
+#include "mitto/geometry/layout_unit.h"
+#include "mitto/geometry/physical_size.h"
+#include "mitto/layout/casting.h"
+#include "mitto/layout/layout_box.h"
+#include "mitto/layout/layout_object.h"
+#include "mitto/layout/layout_text.h"
+#include "mitto/layout/layout_view.h"
+#include "mitto/style/computed_style.h"
+#include "mitto/style/computed_style_constants.h"
+#include "mitto/test/dom/styled_document.h"
+#include "mitto/test/unit_test.h"
+#include "v8/include/cppgc/persistent.h"
+#include "v8/include/v8-isolate.h"
+
+namespace mitto {
+
+namespace {
+
+// `object` by its element's name and id, its text, or a star where it is
+// anonymous, with what is in it: "div#a(b('x') *(i('y')))".
+std::string Describe(const LayoutObject& object) {
+  if (const auto* const text = DynamicTo<LayoutText>(object)) {
+    return base::StrCat({"'", base::UTF16ToUTF8(text->OriginalText()), "'"});
+  }
+  std::string description = "*";
+  if (const Element* const element = object.GetElement()) {
+    description = base::UTF16ToUTF8(element->LocalName());
+    if (const std::u16string* const id = element->FindAttribute(u"id")) {
+      description += "#" + base::UTF16ToUTF8(*id);
+    }
+  }
+  std::string children;
+  for (const LayoutObject* child = object.SlowFirstChild(); child;
+       child = child->NextSibling()) {
+    if (!children.empty()) {
+      children += " ";
+    }
+    children += Describe(*child);
+  }
+  return children.empty() ? description
+                          : base::StrCat({description, "(", children, ")"});
+}
+
+class BoxedDocument {
+ public:
+  explicit BoxedDocument(std::u16string_view markup)
+      : document_(markup),
+        tree_(bindings::MakeGarbageCollected<BoxTree>(*document_,
+                                                      document_.Engine())) {}
+
+  Document& operator*() const { return *document_; }
+  LayoutView& View() const { return tree_->View(); }
+  Element& ById(std::u16string_view id) const { return document_.ById(id); }
+  Element& ById(std::u16string_view host, std::u16string_view id) const {
+    return document_.ById(host, id);
+  }
+
+  // What the body's box has in it, after an update. It must be the same as in
+  // boxes that are all new.
+  std::string Boxes() const {
+    tree_->Update();
+    const std::string boxes = InBody();
+    const std::string view = StyleOfView();
+    document_->DocumentElement()->SetNeedsNewBoxes();
+    tree_->Update();
+    EXPECT_EQ(boxes, InBody());
+    EXPECT_EQ(view, StyleOfView());
+    return boxes;
+  }
+
+  // An update alone.
+  void Update() const { tree_->Update(); }
+  void Detach() const { tree_->Detach(); }
+
+  // The box of an element after layout, such as "30x40@8,0".
+  std::string Place(std::u16string_view id) const {
+    tree_->Update();
+    tree_->Layout(PhysicalSize(LayoutUnit(800), LayoutUnit(600)));
+    const auto& box = *To<LayoutBox>(ById(id).GetLayoutObject());
+    const PhysicalSize size = box.StitchedSize();
+    const PhysicalOffset offset = box.PhysicalLocation();
+    const auto text = [](LayoutUnit value) {
+      return base::NumberToString(value.ToDouble());
+    };
+    return base::StrCat({text(size.width), "x", text(size.height), "@",
+                         text(offset.left), ",", text(offset.top)});
+  }
+
+  void SetStyle(std::u16string_view id, std::u16string_view style) const {
+    ById(id).SetAttributeWithoutValidation(u"style", std::u16string(style));
+  }
+  void SetClass(std::u16string_view id, std::u16string_view names) const {
+    ById(id).SetAttributeWithoutValidation(u"class", std::u16string(names));
+  }
+  void Remove(std::u16string_view id) const {
+    Element& element = ById(id);
+    bindings::ExceptionState exception_state(v8::Isolate::GetCurrent());
+    element.ParentNode()->RemoveChild(&element, exception_state);
+  }
+  // Puts `id` before `next`, or at the end of `parent`.
+  void Move(std::u16string_view id,
+            std::u16string_view parent,
+            Node* next = nullptr) const {
+    bindings::ExceptionState exception_state(v8::Isolate::GetCurrent());
+    ById(parent).InsertBefore(&ById(id), next, exception_state);
+  }
+
+ private:
+  std::string InBody() const {
+    const LayoutObject* const body =
+        document_->Body() ? document_->Body()->GetLayoutObject() : nullptr;
+    if (!body) {
+      return "no body";
+    }
+    const std::string description = Describe(*body);
+    const size_t start = description.find('(');
+    return start == std::string::npos
+               ? std::string()
+               : description.substr(start + 1, description.size() - start - 2);
+  }
+  std::string StyleOfView() const {
+    const ComputedStyle& style = View().Style();
+    return base::StrCat(
+        {style.IsHorizontalWritingMode() ? "horizontal " : "vertical ",
+         style.Direction() == TextDirection::kRtl ? "rtl " : "ltr ",
+         style.OverflowX() == EOverflow::kAuto ? "auto " : "other ",
+         style.OverflowY() == EOverflow::kAuto ? "auto" : "other"});
+  }
+
+  const StyledDocument document_;
+  const cppgc::Persistent<BoxTree> tree_;
+};
+
+CharacterData& TextIn(Element& element) {
+  CHECK(element.FirstChild()->IsTextNode());
+  return static_cast<CharacterData&>(*element.FirstChild());
+}
+
+TEST(BoxTreeTest, ElementsAndTexts) {
+  const BoxedDocument document(
+      u"<body><div id=a>one<b>two</b></div><p id=p>three</p>four");
+  EXPECT_EQ(document.Boxes(), "div#a('one' b('two')) p#p('three') *('four')");
+}
+
+TEST(BoxTreeTest, RootAndBody) {
+  const BoxedDocument document(u"<body>");
+  EXPECT_EQ(document.Boxes(), "");
+  EXPECT_EQ(Describe(document.View()), "*(html(body))");
+}
+
+TEST(BoxTreeTest, NoBoxForDisplayNone) {
+  const BoxedDocument document(
+      u"<body><div id=a style='display: none'><b>x</b></div><div id=b></div>");
+  EXPECT_EQ(document.Boxes(), "div#b");
+  document.SetStyle(u"a", u"");
+  EXPECT_EQ(document.Boxes(), "div#a(b('x')) div#b");
+  document.SetStyle(u"a", u"display: none");
+  EXPECT_EQ(document.Boxes(), "div#b");
+  EXPECT_FALSE(document.ById(u"a").GetLayoutObject());
+  EXPECT_FALSE(document.ById(u"a").FirstChild()->GetLayoutObject());
+}
+
+TEST(BoxTreeTest, RootInDisplayNone) {
+  const BoxedDocument document(u"<body><div id=a></div>");
+  EXPECT_EQ(document.Boxes(), "div#a");
+  (*document).DocumentElement()->SetAttributeWithoutValidation(
+      u"style", u"display: none");
+  EXPECT_EQ(document.Boxes(), "no body");
+  EXPECT_EQ(Describe(document.View()), "*");
+  (*document).DocumentElement()->RemoveAttribute(u"style");
+  EXPECT_EQ(document.Boxes(), "div#a");
+}
+
+TEST(BoxTreeTest, DisplayContents) {
+  const BoxedDocument document(
+      u"<body><div id=a>1<div id=b>2<i>3</i></div>4</div>");
+  EXPECT_EQ(document.Boxes(), "div#a(*('1') div#b('2' i('3')) *('4'))");
+  document.SetStyle(u"b", u"display: contents");
+  EXPECT_EQ(document.Boxes(), "div#a('1' '2' i('3') '4')");
+  // Its text takes a box around it for what it inherits.
+  document.SetStyle(u"b", u"display: contents; color: red");
+  EXPECT_EQ(document.Boxes(), "div#a('1' *('2') i('3') '4')");
+  document.SetStyle(u"b", u"");
+  EXPECT_EQ(document.Boxes(), "div#a(*('1') div#b('2' i('3')) *('4'))");
+}
+
+TEST(BoxTreeTest, InsertionAndRemoval) {
+  const BoxedDocument document(
+      u"<body><div id=a></div><div id=b></div><div id=c><i id=i>x</i></div>");
+  EXPECT_EQ(document.Boxes(), "div#a div#b div#c(i#i('x'))");
+  document.Move(u"i", u"a");
+  EXPECT_EQ(document.Boxes(), "div#a(i#i('x')) div#b div#c");
+  document.Remove(u"b");
+  EXPECT_EQ(document.Boxes(), "div#a(i#i('x')) div#c");
+  document.Move(u"c", u"a", &document.ById(u"i"));
+  EXPECT_EQ(document.Boxes(), "div#a(div#c *(i#i('x')))");
+}
+
+TEST(BoxTreeTest, RemovedBeforeAnUpdate) {
+  const BoxedDocument document(u"<body><div id=a><b>x</b></div>y");
+  EXPECT_EQ(document.Boxes(), "div#a(b('x')) *('y')");
+  Element& element = document.ById(u"a");
+  document.Remove(u"a");
+  // At once, as nothing finds it any more.
+  EXPECT_FALSE(element.GetLayoutObject());
+  EXPECT_FALSE(element.FirstChild()->GetLayoutObject());
+  EXPECT_EQ(document.Boxes(), "'y'");
+}
+
+// White space.
+
+TEST(BoxTreeTest, Detach) {
+  const BoxedDocument document(u"<body><p id=a>x<b>y</b></p>");
+  EXPECT_EQ(document.Boxes(), "p#a('x' b('y'))");
+  document.Detach();
+  EXPECT_FALSE((*document).DocumentElement()->GetLayoutObject());
+  EXPECT_FALSE((*document).GetLayoutObject());
+  EXPECT_FALSE(document.ById(u"a").GetLayoutObject());
+  EXPECT_FALSE(document.ById(u"a").BoxStyle());
+}
+
+TEST(BoxTreeTest, WhitespaceBetweenBlocks) {
+  const BoxedDocument document(
+      u"<body><div id=a></div> <div id=b></div> <i id=i></i> <i id=j></i>");
+  EXPECT_EQ(document.Boxes(), "div#a div#b *(i#i ' ' i#j)");
+  document.SetStyle(u"a", u"display: inline");
+  EXPECT_EQ(document.Boxes(), "*(div#a ' ') div#b *(i#i ' ' i#j)");
+  document.SetStyle(u"b", u"display: inline");
+  EXPECT_EQ(document.Boxes(), "div#a ' ' div#b ' ' i#i ' ' i#j");
+  document.SetStyle(u"i", u"display: none");
+  EXPECT_EQ(document.Boxes(), "div#a ' ' div#b ' ' i#j");
+  document.SetStyle(u"b", u"float: left");
+  EXPECT_EQ(document.Boxes(), "div#a ' ' div#b i#j");
+  document.SetStyle(u"a", u"");
+  EXPECT_EQ(document.Boxes(), "div#a *(div#b i#j)");
+}
+
+TEST(BoxTreeTest, WhitespaceAfterRemoval) {
+  const BoxedDocument document(u"<body><i id=i>x</i> <b id=b>y</b>");
+  EXPECT_EQ(document.Boxes(), "i#i('x') ' ' b#b('y')");
+  document.Remove(u"i");
+  EXPECT_EQ(document.Boxes(), "b#b('y')");
+}
+
+TEST(BoxTreeTest, WhitespaceAroundDisplayContents) {
+  const BoxedDocument document(
+      u"<body><div id=c style='display: contents'><i id=i></i></div> <b></b>");
+  EXPECT_EQ(document.Boxes(), "i#i ' ' b");
+  document.SetStyle(u"i", u"display: none");
+  EXPECT_EQ(document.Boxes(), "b");
+  document.SetStyle(u"i", u"");
+  EXPECT_EQ(document.Boxes(), "i#i ' ' b");
+  document.SetStyle(u"c", u"display: none");
+  EXPECT_EQ(document.Boxes(), "b");
+}
+
+TEST(BoxTreeTest, PreservedWhitespace) {
+  const BoxedDocument document(u"<body id=body><div id=a></div>\n<div></div>");
+  EXPECT_EQ(document.Boxes(), "div#a div");
+  document.SetStyle(u"a", u"color: red");
+  document.SetStyle(u"body", u"white-space: pre");
+  EXPECT_EQ(document.Boxes(), "div#a *('\n') div");
+}
+
+// Texts.
+
+TEST(BoxTreeTest, TextData) {
+  const BoxedDocument document(u"<body><div id=a>x</div>");
+  EXPECT_EQ(document.Boxes(), "div#a('x')");
+  CharacterData& text = TextIn(document.ById(u"a"));
+  const LayoutObject* const box = text.GetLayoutObject();
+  text.SetData(u"more");
+  document.Update();
+  EXPECT_EQ(text.GetLayoutObject(), box);
+  EXPECT_EQ(document.Boxes(), "div#a('more')");
+  text.SetData(u"");
+  EXPECT_EQ(document.Boxes(), "div#a");
+  text.SetData(u" ");
+  EXPECT_EQ(document.Boxes(), "div#a");
+  text.SetData(u"y");
+  EXPECT_EQ(document.Boxes(), "div#a('y')");
+}
+
+// Boxes that stay.
+
+TEST(BoxTreeTest, BoxStaysWithAnotherStyle) {
+  const BoxedDocument document(
+      u"<body><div id=a style='color: red'>x<b id=b>y</b></div>");
+  document.Update();
+  const LayoutObject* const box = document.ById(u"a").GetLayoutObject();
+  const LayoutObject* const child = document.ById(u"b").GetLayoutObject();
+  document.SetStyle(u"a", u"color: blue; width: 10px");
+  document.Update();
+  EXPECT_EQ(document.ById(u"a").GetLayoutObject(), box);
+  EXPECT_EQ(document.ById(u"b").GetLayoutObject(), child);
+  EXPECT_EQ(&box->Style(), document.ById(u"a").GetComputedStyle());
+  EXPECT_EQ(&child->Style(), document.ById(u"b").GetComputedStyle());
+  // A text has the style of the box that it is in.
+  EXPECT_EQ(&document.ById(u"a").FirstChild()->GetLayoutObject()->Style(),
+            &box->Style());
+}
+
+TEST(BoxTreeTest, OutOfTheFlowAndBack) {
+  const BoxedDocument document(
+      u"<body><div id=a>x<div id=b></div><i id=i></i></div>");
+  EXPECT_EQ(document.Boxes(), "div#a(*('x') div#b *(i#i))");
+  const LayoutObject* const box = document.ById(u"b").GetLayoutObject();
+  document.SetStyle(u"b", u"position: absolute");
+  document.Update();
+  // The same box, at another place.
+  EXPECT_EQ(document.ById(u"b").GetLayoutObject(), box);
+  EXPECT_EQ(document.Boxes(), "div#a('x' div#b i#i)");
+  document.SetStyle(u"b", u"float: left");
+  EXPECT_EQ(document.Boxes(), "div#a('x' div#b i#i)");
+  document.SetStyle(u"b", u"");
+  EXPECT_EQ(document.Boxes(), "div#a(*('x') div#b *(i#i))");
+}
+
+TEST(BoxTreeTest, InputType) {
+  const BoxedDocument document(u"<body><input id=a type=hidden>");
+  EXPECT_EQ(document.Boxes(), "");
+  document.ById(u"a").SetAttributeWithoutValidation(u"type", u"text");
+  EXPECT_EQ(document.Boxes(), "input#a");
+}
+
+// Shadow trees.
+
+TEST(BoxTreeTest, Slots) {
+  const BoxedDocument document(
+      u"<body><div id=host><template shadowrootmode=open>"
+      u"<p id=p><slot id=s name=x>none</slot></p></template>"
+      u"<i id=i slot=x>1</i><b id=b>2</b></div>");
+  EXPECT_EQ(document.Boxes(), "div#host(p#p(i#i('1')))");
+  document.ById(u"b").SetAttributeWithoutValidation(u"slot", u"x");
+  EXPECT_EQ(document.Boxes(), "div#host(p#p(i#i('1') b#b('2')))");
+  document.Move(u"b", u"host", &document.ById(u"i"));
+  EXPECT_EQ(document.Boxes(), "div#host(p#p(b#b('2') i#i('1')))");
+  document.ById(u"b").RemoveAttribute(u"slot");
+  document.ById(u"i").RemoveAttribute(u"slot");
+  EXPECT_EQ(document.Boxes(), "div#host(p#p('none'))");
+  EXPECT_FALSE(document.ById(u"b").GetLayoutObject());
+  document.ById(u"i").SetAttributeWithoutValidation(u"slot", u"x");
+  EXPECT_EQ(document.Boxes(), "div#host(p#p(i#i('1')))");
+}
+
+TEST(BoxTreeTest, ShadowTreeInDisplayNone) {
+  const BoxedDocument document(
+      u"<body><div id=host><template shadowrootmode=open>"
+      u"<p id=p><slot></slot></p></template><i id=i>1</i></div>");
+  EXPECT_EQ(document.Boxes(), "div#host(p#p(i#i('1')))");
+  document.ById(u"host", u"p")
+      .SetAttributeWithoutValidation(u"style", u"display: none");
+  EXPECT_EQ(document.Boxes(), "div#host");
+  EXPECT_FALSE(document.ById(u"i").GetLayoutObject());
+  document.ById(u"host", u"p").RemoveAttribute(u"style");
+  EXPECT_EQ(document.Boxes(), "div#host(p#p(i#i('1')))");
+}
+
+// Content that is not laid out.
+
+TEST(BoxTreeTest, HiddenContent) {
+  const BoxedDocument document(u"<body><div id=a>x<b>y</b></div><i id=i>z</i>");
+  EXPECT_EQ(document.Boxes(), "div#a('x' b('y')) *(i#i('z'))");
+  document.SetStyle(u"a", u"content-visibility: hidden");
+  EXPECT_EQ(document.Boxes(), "div#a *(i#i('z'))");
+  document.SetStyle(u"a", u"");
+  EXPECT_EQ(document.Boxes(), "div#a('x' b('y')) *(i#i('z'))");
+  // An inline box has no size to contain.
+  document.SetStyle(u"i", u"content-visibility: hidden");
+  EXPECT_EQ(document.Boxes(), "div#a('x' b('y')) *(i#i('z'))");
+}
+
+TEST(BoxTreeTest, HiddenContentOfTables) {
+  const BoxedDocument document(
+      u"<body><div id=t style=\"display: table\">"
+      u"<div id=c style=\"display: table-caption\">1</div>"
+      u"<div id=r style=\"display: table-row\">"
+      u"<div id=d style=\"display: table-cell\">2</div></div></div>");
+  const std::string boxes = document.Boxes();
+  for (const std::u16string_view id : {u"t", u"c", u"r"}) {
+    const std::u16string style = *document.ById(id).FindAttribute(u"style");
+    document.SetStyle(id,
+                      base::StrCat({style, u"; content-visibility: hidden"}));
+    EXPECT_EQ(document.Boxes(), boxes);
+    document.SetStyle(id, style);
+  }
+  document.SetStyle(u"d", u"display: table-cell; content-visibility: hidden");
+  EXPECT_EQ(document.Boxes(), "div#t(div#c('1') *(div#r(div#d)))");
+}
+
+TEST(BoxTreeTest, HiddenShadowTree) {
+  const BoxedDocument document(
+      u"<body><div id=host><template shadowrootmode=open>"
+      u"<p id=p><slot></slot></p></template><i id=i>1</i></div>");
+  EXPECT_EQ(document.Boxes(), "div#host(p#p(i#i('1')))");
+  document.SetStyle(u"host", u"content-visibility: hidden");
+  EXPECT_EQ(document.Boxes(), "div#host");
+  EXPECT_FALSE(document.ById(u"i").GetLayoutObject());
+  document.SetStyle(u"host", u"");
+  EXPECT_EQ(document.Boxes(), "div#host(p#p(i#i('1')))");
+}
+
+TEST(BoxTreeTest, Details) {
+  const BoxedDocument document(
+      u"<body><details id=d><summary>s</summary>x<b>y</b></details>");
+  EXPECT_EQ(document.Boxes(), "details#d(summary('s'))");
+  document.ById(u"d").SetAttributeWithoutValidation(u"open", u"");
+  EXPECT_EQ(document.Boxes(), "details#d(summary('s') *('x' b('y')))");
+  document.ById(u"d").RemoveAttribute(u"open");
+  EXPECT_EQ(document.Boxes(), "details#d(summary('s'))");
+}
+
+// The viewport.
+
+TEST(BoxTreeTest, OverflowOfBody) {
+  const BoxedDocument document(u"<html id=html><body id=body>");
+  document.Update();
+  EXPECT_EQ((*document).ViewportDefiningElement(), &document.ById(u"body"));
+  EXPECT_EQ(document.View().Style().OverflowY(), EOverflow::kAuto);
+
+  document.SetStyle(u"body", u"overflow: hidden");
+  document.Update();
+  EXPECT_EQ(document.View().Style().OverflowY(), EOverflow::kHidden);
+  EXPECT_FALSE(document.ById(u"body").GetLayoutObject()->IsScrollContainer());
+
+  // The root element's comes first, and the body's is its own then.
+  document.SetStyle(u"html", u"overflow: scroll");
+  document.Update();
+  EXPECT_EQ((*document).ViewportDefiningElement(), &document.ById(u"html"));
+  EXPECT_EQ(document.View().Style().OverflowY(), EOverflow::kScroll);
+  EXPECT_TRUE(document.ById(u"body").GetLayoutObject()->IsScrollContainer());
+
+  document.SetStyle(u"html", u"contain: paint");
+  document.Update();
+  EXPECT_EQ((*document).ViewportDefiningElement(), &document.ById(u"html"));
+  EXPECT_EQ(document.View().Style().OverflowY(), EOverflow::kAuto);
+  EXPECT_TRUE(document.ById(u"body").GetLayoutObject()->IsScrollContainer());
+}
+
+// LayoutReplaced::RespectsCSSOverflow(): the boxes of these elements take the
+// `overflow` that html.css and svg.css give them, and those of the others no
+// `overflow` at all.
+TEST(BoxTreeTest, ReplacedElementsThatRespectOverflow) {
+  const BoxedDocument document(
+      u"<!DOCTYPE html><body>"
+      u"<img id=img><video id=video></video><canvas id=canvas></canvas>"
+      u"<embed id=embed type=text/plain><svg id=svg></svg>"
+      u"<audio id=audio controls style='overflow: hidden'></audio>"
+      u"<input id=input type=image style='overflow: hidden'>"
+      u"<img id=gutter style='overflow: hidden; scrollbar-gutter: stable'>"
+      u"<input id=input_gutter type=image"
+      u" style='overflow: hidden; scrollbar-gutter: stable'>");
+  document.Update();
+  const auto box = [&](std::u16string_view id) -> const LayoutBox& {
+    const LayoutObject* const object = document.ById(id).GetLayoutObject();
+    CHECK(object && object->IsLayoutReplaced());
+    return To<LayoutBox>(*object);
+  };
+  for (const std::u16string_view id :
+       {u"img", u"video", u"canvas", u"embed", u"svg"}) {
+    SCOPED_TRACE(id);
+    EXPECT_TRUE(box(id).RespectsCSSOverflow());
+    EXPECT_FALSE(box(id).IsScrollContainer());
+    EXPECT_TRUE(box(id).HasNonVisibleOverflow());
+    EXPECT_EQ(box(id).GetOverflowClipAxes(), kOverflowClipBothAxis);
+    EXPECT_TRUE(box(id).ShouldApplyOverflowClipMargin());
+  }
+  for (const std::u16string_view id : {u"audio", u"input"}) {
+    SCOPED_TRACE(id);
+    EXPECT_FALSE(box(id).RespectsCSSOverflow());
+    EXPECT_FALSE(box(id).HasNonVisibleOverflow());
+    EXPECT_EQ(box(id).GetOverflowClipAxes(), kNoOverflowClip);
+  }
+
+  // HasScrollbarGutters(): a box that respects it keeps room for a scrollbar
+  // that it never shows.
+  EXPECT_EQ(box(u"gutter").ComputeScrollbars().right, LayoutUnit(15));
+  EXPECT_EQ(box(u"input_gutter").ComputeScrollbars().right, LayoutUnit());
+}
+
+TEST(BoxTreeTest, WritingModeOfBody) {
+  const BoxedDocument document(
+      u"<html id=html><body id=body style='writing-mode: vertical-rl; "
+      u"direction: rtl'>");
+  document.Update();
+  const Element& root = document.ById(u"html");
+  EXPECT_FALSE(root.GetLayoutObject()->Style().IsHorizontalWritingMode());
+  EXPECT_EQ(root.GetLayoutObject()->Style().Direction(), TextDirection::kRtl);
+  EXPECT_FALSE(document.View().Style().IsHorizontalWritingMode());
+  // What getComputedStyle() gives is the element's own.
+  EXPECT_TRUE(root.GetComputedStyle()->IsHorizontalWritingMode());
+
+  document.SetStyle(u"body", u"");
+  document.Update();
+  EXPECT_TRUE(root.GetLayoutObject()->Style().IsHorizontalWritingMode());
+  EXPECT_TRUE(document.View().Style().IsHorizontalWritingMode());
+}
+
+TEST(BoxTreeTest, WritingModeOfBodyInContainer) {
+  const BoxedDocument document(
+      u"<html id=html><body id=body style='writing-mode: vertical-rl'>");
+  const auto is_vertical = [&document] {
+    document.Update();
+    return !document.ById(u"html")
+                .GetLayoutObject()
+                ->Style()
+                .IsHorizontalWritingMode();
+  };
+  EXPECT_TRUE(is_vertical());
+  // A root or a body that becomes a container leaves the root the writing mode
+  // until it gets another style.
+  for (const std::u16string_view id : {u"html", u"body"}) {
+    document.SetStyle(id, id == u"html" ? u"container-type: size"
+                                        : u"container-type: size; "
+                                          u"writing-mode: vertical-rl");
+    EXPECT_TRUE(is_vertical());
+    document.SetClass(u"body", u"d");
+    EXPECT_TRUE(is_vertical());
+    document.SetStyle(u"html", id == u"html"
+                                   ? u"container-type: size; color: red"
+                                   : u"color: red");
+    EXPECT_FALSE(is_vertical());
+    document.SetStyle(u"html", u"");
+    document.SetStyle(u"body", u"writing-mode: vertical-rl");
+    EXPECT_TRUE(is_vertical());
+  }
+  // One that is a container as the body changes has never had it.
+  document.SetStyle(u"body", u"");
+  EXPECT_FALSE(is_vertical());
+  document.SetStyle(u"html", u"container-type: size");
+  document.SetStyle(u"body", u"writing-mode: vertical-rl");
+  EXPECT_FALSE(is_vertical());
+}
+
+// Layout.
+
+TEST(BoxTreeTest, LaysOutBlocks) {
+  const BoxedDocument document(
+      u"<!DOCTYPE html><html id=html><body id=body>"
+      u"<div id=a style='height: 20px; margin: 10px 5%'></div>"
+      u"<div id=b style='height: 50%; width: 30px'></div>");
+  EXPECT_EQ(document.Place(u"html"), "800x40@0,0");
+  EXPECT_EQ(document.Place(u"body"), "784x20@8,10");
+  EXPECT_EQ(document.Place(u"a"), "705.625x20@39.1875,0");
+  EXPECT_EQ(document.Place(u"b"), "30x0@0,30");
+}
+
+TEST(BoxTreeTest, LaysOutWhatChanged) {
+  const BoxedDocument document(
+      u"<!DOCTYPE html><body style='margin: 0'>"
+      u"<div id=a style='height: 20px'></div>"
+      u"<div id=b style='height: 10px'></div>");
+  EXPECT_EQ(document.Place(u"b"), "800x10@0,20");
+  document.SetStyle(u"a", u"height: 50px");
+  document.Update();
+  EXPECT_TRUE(document.View().NeedsLayout());
+  EXPECT_EQ(document.Place(u"b"), "800x10@0,50");
+  EXPECT_FALSE(document.View().NeedsLayout());
+  // What is for paint alone asks for no layout.
+  document.SetStyle(u"a",
+                    u"height: 50px; color: red; background-color: blue; "
+                    u"border-color: green; box-shadow: 1px 1px");
+  document.Update();
+  EXPECT_FALSE(document.View().NeedsLayout());
+  document.Remove(u"a");
+  EXPECT_EQ(document.Place(u"b"), "800x10@0,0");
+}
+
+}  // namespace
+
+}  // namespace mitto

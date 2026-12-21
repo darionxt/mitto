@@ -16,6 +16,7 @@ style_generator/property_writer.py
 style_generator/shared_parsers.py
 style_generator/shorthand_writer.py
 style_generator/style_builder_writer.py
+style_generator/typed_om_writer.py
 ../../third_party/blink/renderer/build/scripts/blinkbuild/__init__.py
 ../../third_party/blink/renderer/build/scripts/blinkbuild/name_style_converter.py
 ../../third_party/blink/renderer/build/scripts/core/__init__.py

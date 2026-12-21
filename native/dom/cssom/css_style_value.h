@@ -14,9 +14,11 @@
 #include <stdint.h>
 
 #include <string>
+#include <vector>
 
 #include "base/memory/scoped_refptr.h"
 #include "mitto/bindings/script_wrappable.h"
+#include "mitto/css/css_property_id.h"
 #include "mitto/css/css_value.h"
 
 namespace mitto {
@@ -42,14 +44,9 @@ class CSSStyleValue : public bindings::ScriptWrappable {
     kClamp,
     kTransform,
     kPosition,
-    // What a Known Gap gives, which CSS has no text for.
-    kKnownGap,
+    kImage,
+    kUnsupported,
   };
-
-  // One whose wrapper is of `info`, for a Known Gap that gives one, such as
-  // CSSStyleValue.parse().
-  static bindings::ScriptWrappable* CreateForKnownGap(
-      const bindings::WrapperTypeInfo& info);
 
   ~CSSStyleValue() override;
 
@@ -64,7 +61,18 @@ class CSSStyleValue : public bindings::ScriptWrappable {
   // for, such as a sum that no calc() can hold.
   virtual scoped_refptr<const CssValue> ToCssValue() const = 0;
 
+  // The same for a declaration of `property`.
+  virtual scoped_refptr<const CssValue> ToCssValueForProperty(
+      CssPropertyId property) const;
+
   // The members of the interface.
+  static CSSStyleValue* Parse(const std::u16string& property,
+                              const std::u16string& css_text,
+                              bindings::ExceptionState& exception_state);
+  static std::vector<CSSStyleValue*> ParseAll(
+      const std::u16string& property,
+      const std::u16string& css_text,
+      bindings::ExceptionState& exception_state);
   // https://drafts.css-houdini.org/css-typed-om-1/#stylevalue-serialization
   virtual std::u16string ToString() const;
 

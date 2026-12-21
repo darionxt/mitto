@@ -27,6 +27,8 @@
 #include "base/check.h"
 #include "base/check_op.h"
 #include "mitto/bindings/script_wrappable.h"
+#include "mitto/dom/document.h"
+#include "mitto/dom/element.h"
 #include "mitto/layout/flex/layout_flexible_box.h"
 #include "mitto/layout/grid/layout_grid.h"
 #include "mitto/layout/layout_block_flow.h"
@@ -73,7 +75,9 @@ bool LayoutBlock::HasLineIfEmpty() const {
 }
 
 bool LayoutBlock::RespectsCSSOverflow() const {
-  return true;
+  // If overflow has been propagated to the viewport, it has no effect here.
+  return (!IsDocumentElement() && !IsBody()) ||
+         GetElement() != GetDocument().ViewportDefiningElement();
 }
 
 void LayoutBlock::AddChildBeforeDescendant(LayoutObject* new_child,

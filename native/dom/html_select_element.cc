@@ -951,6 +951,7 @@ void HTMLSelectElement::ChangeRendering() {
   UpdateUsesMenuList();
   if (UsesMenuList() != old_uses_menu_list) {
     select_type_ = SelectType::Create(*this);
+    SetNeedsNewBoxes();
   }
 }
 

@@ -27,6 +27,7 @@
 #include "mitto/layout/layout_block_flow.h"
 #include "mitto/layout/layout_result.h"
 #include "mitto/layout/layout_utils.h"
+#include "mitto/layout/layout_view.h"
 #include "mitto/layout/length_utils.h"
 #include "mitto/layout/logical_fragment.h"
 #include "mitto/layout/physical_box_fragment.h"
@@ -58,6 +59,11 @@ template <typename Callback>
 NOINLINE void DetermineAlgorithmAndRun(const LayoutAlgorithmParams& params,
                                        const Callback& callback) {
   const LayoutBox& box = *params.node.GetLayoutBox();
+  if (box.IsFlexibleBox() || box.IsTable() || box.IsTableRow() ||
+      box.IsTableSection() || box.IsLayoutGrid() || box.IsMulticolContainer()) {
+    // Their algorithms are the one for blocks.
+    box.View()->SetHasStandInLayout();
+  }
   if (box.IsFlexibleBox()) {
     CreateAlgorithmAndRun<FlexLayoutAlgorithm>(params, callback);
   } else if (box.IsTable()) {
