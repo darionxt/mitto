@@ -47,6 +47,8 @@ using CssNamespaceUri =
 class CssNamespaces {
  public:
   CssNamespaces();
+  CssNamespaces(CssNamespaces&&);
+  CssNamespaces& operator=(CssNamespaces&&);
   CssNamespaces(const CssNamespaces&) = delete;
   CssNamespaces& operator=(const CssNamespaces&) = delete;
   ~CssNamespaces();

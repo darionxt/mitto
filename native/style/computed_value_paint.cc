@@ -31,6 +31,7 @@
 #include "mitto/css/css_value_id.h"
 #include "mitto/css/css_value_list.h"
 #include "mitto/css/css_value_pair.h"
+#include "mitto/style/basic_shape.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_value_conversion.h"
 #include "mitto/style/content_data.h"
@@ -452,9 +453,14 @@ scoped_refptr<const CssValue> ValueOf(RespectImageOrientationEnum orientation,
 
 scoped_refptr<const CssValue> ValueOf(const ShapeValue* shape,
                                       const ComputedStyle& style) {
-  return shape && shape->Shape()
-             ? base::WrapRefCounted(shape->Shape())
-             : ValueOf(shape ? shape->GetImage() : nullptr, style);
+  if (!shape || !shape->Shape()) {
+    return ValueOf(shape ? shape->GetImage() : nullptr, style);
+  }
+  // As ComputedStyleUtils::ValueForShape(): a shape is a list, with its box
+  // unless that is margin-box, and a box alone is its keyword.
+  const CssValue& value = *shape->Shape();
+  return IsBasicShape(value) ? SpaceSeparated({base::WrapRefCounted(&value)})
+                             : base::WrapRefCounted(&value);
 }
 
 scoped_refptr<const CssValue> ValueOf(const StyleReflection* reflection,

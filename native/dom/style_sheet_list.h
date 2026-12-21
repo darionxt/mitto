@@ -76,7 +76,6 @@ namespace mitto {
 
 class CSSStyleSheet;
 class Document;
-class Element;
 class Node;
 class StyleSheet;
 
@@ -110,10 +109,11 @@ class StyleSheetList final : public bindings::ScriptWrappable {
   }
 
  private:
-  // The tree's elements' sheets, but for those of links that still load.
+  // The sheets of the tree's nodes, but for those of links that still load.
   std::vector<CSSStyleSheet*> CollectStyleSheets();
-  // Finds the tree's `style` and `link` elements anew once one came or went,
-  // so that a change of a rule alone does not walk the tree.
+  // Finds the tree's `style` and `link` elements and its processing
+  // instructions anew once one came or went, so that a change of a rule alone
+  // does not walk the tree.
   void UpdateCandidates();
   // Collects the sheets anew once a change came to them.
   void Update();
@@ -121,7 +121,7 @@ class StyleSheetList final : public bindings::ScriptWrappable {
   const cppgc::Member<Node> tree_root_;
   // TreeScopeStyleSheetCollection::style_sheet_candidate_nodes_, in the order
   // of the tree.
-  HeapVector<Element, cppgc::WeakMember<Element>> candidates_;
+  HeapVector<Node, cppgc::WeakMember<Node>> candidates_;
   bool has_current_candidates_ = false;
   HeapVector<CSSStyleSheet> sheets_;
   // The document that `sheets_` were collected in, null before that.

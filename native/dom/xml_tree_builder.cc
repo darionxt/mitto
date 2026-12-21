@@ -50,7 +50,8 @@ std::u16string ToUtf16(const rust::String& string) {
 
 XmlTreeBuilder::XmlTreeBuilder(HtmlTreeBuilderReferences& references,
                                bool scripts_already_started)
-    : builder_(references,
+    : builder_(XmlDomBuilder::Reader::kRustXml,
+               references,
                /*fragment=*/nullptr,
                /*context_element=*/nullptr,
                scripts_already_started),
@@ -93,6 +94,9 @@ Element* XmlTreeBuilder::Pump() {
     xml_ffi::process_next_event(*read_state_);
     if (ended_script_) {
       return std::exchange(ended_script_, nullptr).get();
+    }
+    if (builder_.IsWaitingForStyleSheets()) {
+      return nullptr;
     }
   }
   if (!xml_ffi::saw_error(*read_state_)) {

@@ -117,9 +117,10 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
   const mitto::XmlDocumentParserScope scope(
       nullptr, mitto::XSLTProcessor::GenericErrorFunc, nullptr, nullptr);
   xsltSetLoaderFunc(LoadNothing);
+  const GURL sheet_url("https://example.test/sheet.xsl");
   const cppgc::Persistent<mitto::XSLStyleSheet> sheet(
       mitto::bindings::MakeGarbageCollected<mitto::XSLStyleSheet>(
-          nullptr, nullptr, GURL("https://example.test/sheet.xsl")));
+          nullptr, nullptr, sheet_url.spec(), sheet_url));
   if (sheet->ParseString(sheet_markup)) {
     if (xsltStylesheetPtr const compiled = sheet->CompileStyleSheet()) {
       sheet->ClearDocuments();

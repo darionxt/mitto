@@ -13,6 +13,8 @@
 
 #include <optional>
 
+#include "base/containers/span.h"
+
 #include "mitto/geometry/physical_offset.h"
 #include "mitto/geometry/physical_size.h"
 #include "mitto/layout/block_node.h"
@@ -22,6 +24,8 @@
 
 namespace mitto {
 
+class FragmentItem;
+class LayoutObject;
 class PhysicalBoxFragment;
 
 // This class contains the logic for correctly determining the
@@ -46,7 +50,13 @@ class ScrollableOverflowCalculator {
   void AddChild(const PhysicalBoxFragment& child_fragment,
                 const PhysicalOffset& offset);
 
+  // Adds scrollable-overflow from the fragment items of the lines.
+  void AddItems(const LayoutObject* layout_object,
+                base::span<const FragmentItem> items);
+
  private:
+  PhysicalRect AdjustOverflowForHanging(const PhysicalRect& line_rect,
+                                        PhysicalRect overflow) const;
   PhysicalRect AdjustOverflowForScrollOrigin(
       const PhysicalRect& overflow) const;
 
@@ -56,6 +66,7 @@ class ScrollableOverflowCalculator {
   const PhysicalSize size_;
   const bool is_scroll_container_;
   const bool is_view_;
+  const bool is_horizontal_;
   const bool has_left_overflow_;
   const bool has_top_overflow_;
   const PhysicalBoxStrut padding_;

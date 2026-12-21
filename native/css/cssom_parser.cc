@@ -8,6 +8,7 @@
 
 #include "mitto/css/allowed_rules.h"
 #include "mitto/css/css_at_rule_id.h"
+#include "mitto/css/css_counter_style_descriptor_parser.h"
 #include "mitto/css/css_nesting_type.h"
 #include "mitto/css/css_selector_parser.h"
 #include "mitto/css/css_token_stream.h"
@@ -78,6 +79,21 @@ std::vector<CssKeyframeOffset> ParseCssKeyframeKeyList(
 std::optional<CssPageSelector> ParseCssPageSelector(std::u16string_view text) {
   CssTokenStream stream(text);
   return CssParserImpl::ConsumeOnlyPageSelector(stream);
+}
+
+std::optional<std::u16string> ParseCssCounterStyleName(
+    std::u16string_view text,
+    const CssParserContext& context) {
+  CssTokenStream stream(text);
+  return CssParserImpl::ConsumeOnlyCounterStyleName(stream, context);
+}
+
+scoped_refptr<const CssValue> ParseCssCounterStyleDescriptor(
+    CssPropertyId id,
+    std::u16string_view text,
+    const CssParserContext& context) {
+  CssTokenStream stream(text);
+  return ParseCounterStyleDescriptor(id, stream, context);
 }
 
 void ParseCssDeclarationList(MutableCssPropertyValueSet& declarations,

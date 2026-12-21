@@ -3,8 +3,10 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #include "base/memory/scoped_refptr.h"
+#include "mitto/css/css_property_id.h"
 #include "mitto/css/css_property_value_set.h"
 #include "mitto/css/cssom_parser.h"
 #include "mitto/css/media_query_parser.h"
@@ -234,6 +236,77 @@ TEST(StyleRuleChangesTest, DeclarationsKeepTheRest) {
             To<StyleRuleKeyframe>(*changed_keyframe).Keys().front().fraction);
   EXPECT_EQ(u"clear: both;",
             DeclarationsText(DeclarationsOf(*changed_keyframe)));
+}
+
+TEST(StyleRuleChangesTest, DeclarationsOfAtRules) {
+  const scoped_refptr<const StyleRuleBase> position_try =
+      Parse(u"@position-try --a { top: 1px; }");
+  ASSERT_TRUE(position_try);
+  EXPECT_EQ(u"@position-try --a { left: 2px; }",
+            StyleRuleText(*WithDeclarations(
+                *position_try, ParseTestDeclarations(u"left: 2px"))));
+
+  const scoped_refptr<const StyleRuleBase> function =
+      Parse(u"@function --a() { result: 1; }");
+  ASSERT_TRUE(function);
+  ASSERT_EQ(1u, ChildRulesOf(*function).size());
+  const StyleRuleBase& declarations = *ChildRulesOf(*function).front();
+  EXPECT_EQ(u"result: 1;", DeclarationsText(DeclarationsOf(declarations)));
+  EXPECT_EQ(u"--b: 2;",
+            DeclarationsText(DeclarationsOf(*WithDeclarations(
+                declarations, ParseTestDeclarations(u"--b: 2")))));
+}
+
+TEST(StyleRuleChangesTest, CounterStyle) {
+  const auto changed = [](std::u16string_view rule_text, CssPropertyId id,
+                          std::u16string_view value) {
+    const scoped_refptr<const StyleRuleBase> rule = Parse(rule_text);
+    const scoped_refptr<const StyleRuleCounterStyle> result = WithDescriptor(
+        To<StyleRuleCounterStyle>(*rule), id,
+        ParseCssCounterStyleDescriptor(id, value, *MakeTestParserContext()));
+    return result ? StyleRuleText(*result) : std::u16string(u"unchanged");
+  };
+  EXPECT_EQ(u"@counter-style a { symbols: b; }",
+            changed(u"@counter-style a { symbols: a }", CssPropertyId::kSymbols,
+                    u"b"));
+  EXPECT_EQ(u"unchanged", changed(u"@counter-style a { symbols: a }",
+                                  CssPropertyId::kSymbols, u"a"));
+  // One symbol is too few for this system.
+  EXPECT_EQ(u"unchanged",
+            changed(u"@counter-style a { system: numeric; symbols: a b }",
+                    CssPropertyId::kSymbols, u"a"));
+  EXPECT_EQ(u"unchanged",
+            changed(u"@counter-style a { system: extends b }",
+                    CssPropertyId::kSymbols, u"a b"));
+  // Another algorithm, and the same with another argument.
+  EXPECT_EQ(u"unchanged",
+            changed(u"@counter-style a { system: fixed; symbols: a b }",
+                    CssPropertyId::kSystem, u"cyclic"));
+  EXPECT_EQ(u"@counter-style a { system: fixed 2; symbols: a b; }",
+            changed(u"@counter-style a { system: fixed; symbols: a b }",
+                    CssPropertyId::kSystem, u"fixed 2"));
+
+  const scoped_refptr<const StyleRuleBase> rule =
+      Parse(u"@counter-style a { symbols: a }");
+  EXPECT_EQ(u"@counter-style b { symbols: a; }",
+            StyleRuleText(*WithName(To<StyleRuleCounterStyle>(*rule), u"b")));
+}
+
+TEST(StyleRuleChangesTest, FontFeatureValues) {
+  const scoped_refptr<const StyleRuleBase> rule =
+      Parse(u"@font-feature-values a { @swash { b: 1 } @styleset { c: 2 } }");
+  const auto& values = To<StyleRuleFontFeatureValues>(*rule);
+  const scoped_refptr<const StyleRuleFontFeatureValues> families =
+      WithFamilies(values, {u"d", u"e f"});
+  EXPECT_EQ((std::vector<std::u16string>{u"d", u"e f"}), families->Families());
+  EXPECT_EQ(1u, families->Aliases(CssFontFeatureType::kSwash).size());
+  const scoped_refptr<const StyleRuleFontFeatureValues> aliases =
+      WithAliases(values, CssFontFeatureType::kSwash, {});
+  EXPECT_EQ(values.Families(), aliases->Families());
+  EXPECT_TRUE(aliases->Aliases(CssFontFeatureType::kSwash).empty());
+  EXPECT_EQ(1u, aliases->Aliases(CssFontFeatureType::kStyleset).size());
+  // The first one stays as it was.
+  EXPECT_EQ(1u, values.Aliases(CssFontFeatureType::kSwash).size());
 }
 
 }  // namespace

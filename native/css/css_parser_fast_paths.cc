@@ -25,6 +25,7 @@
 #include "mitto/bindings/runtime_feature_set.h"
 #include "mitto/css/css_color_values.h"
 #include "mitto/css/css_function_value.h"
+#include "mitto/css/css_identifier_value.h"
 #include "mitto/css/css_parser_mode.h"
 #include "mitto/css/css_parsing_utils.h"
 #include "mitto/css/css_primitive_value.h"
@@ -32,6 +33,7 @@
 #include "mitto/css/css_value.h"
 #include "mitto/css/css_value_id.h"
 #include "mitto/css/css_value_list.h"
+#include "mitto/css/style_color.h"
 
 namespace mitto {
 
@@ -1063,6 +1065,45 @@ std::optional<std::vector<LChar>> ToLatin1(std::u16string_view string) {
   return chars;
 }
 
+enum class ParseColorResult {
+  kFailure,
+  // The string is a color keyword.
+  kKeyword,
+  // The string is a color.
+  kColor,
+};
+
+// Blink's ParseColor(): whether `string`, which `chars` holds in Latin-1, is a
+// color keyword, which it gives in `out_color_keyword`, or a color, which it
+// gives in `out_color`.
+ParseColorResult ParseColor(CssPropertyId property_id,
+                            std::u16string_view string,
+                            LSpan chars,
+                            CssParserMode parser_mode,
+                            const bindings::RuntimeFeatureSet& features,
+                            Color& out_color,
+                            CssValueId& out_color_keyword) {
+  DCHECK(IsColorProperty(property_id));
+  const CssValueId value_id = CssValueIdFromName(string);
+  if ((value_id == CssValueId::kAccentcolor ||
+       value_id == CssValueId::kAccentcolortext) &&
+      !features.IsEnabled(RuntimeFeature::kCSSAccentColorKeyword)) {
+    return ParseColorResult::kFailure;
+  }
+  if (IsColorKeyword(value_id)) {
+    if (!IsValueAllowedInMode(value_id, parser_mode)) {
+      return ParseColorResult::kFailure;
+    }
+    out_color_keyword = value_id;
+    return ParseColorResult::kKeyword;
+  }
+  const bool quirks_mode = IsQuirksModeBehavior(parser_mode) &&
+                           ColorPropertyAllowsQuirkyColor(property_id);
+  return FastParseColorInternal(out_color, chars, features, quirks_mode)
+             ? ParseColorResult::kColor
+             : ParseColorResult::kFailure;
+}
+
 }  // namespace
 
 bool FastPathParseColor(std::u16string_view string,
@@ -1086,13 +1127,21 @@ scoped_refptr<const CssValue> FastPathParseValue(
           ParseSimpleLengthValue(property_id, LSpan(*chars), context.mode())) {
     return length;
   }
-  if (Color color;
-      IsColorProperty(property_id) &&
-      FastParseColorInternal(color, LSpan(*chars), context.features(),
-                             IsQuirksModeBehavior(context.mode()) &&
-                                 ColorPropertyAllowsQuirkyColor(property_id))) {
-    return base::MakeRefCounted<CssColor>(color);
+  if (IsColorProperty(property_id)) {
+    Color color;
+    CssValueId color_id;
+    switch (ParseColor(property_id, string, LSpan(*chars), context.mode(),
+                       context.features(), color, color_id)) {
+      case ParseColorResult::kFailure:
+        break;
+      case ParseColorResult::kKeyword:
+        return base::MakeRefCounted<CssIdentifierValue>(color_id);
+      case ParseColorResult::kColor:
+        return base::MakeRefCounted<CssColor>(color);
+    }
   }
+  // Blink's ParseKeywordValue() gives what the parser gives for the keywords
+  // that FastPathTakesKeyword() takes, so it has no place here.
   return ParseSimpleTransform(property_id, LSpan(*chars));
 }
 

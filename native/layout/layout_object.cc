@@ -61,9 +61,11 @@
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/input_type.h"
 #include "mitto/dom/node.h"
+#include "mitto/layout/layout_block_flow.h"
 #include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_box_model_object.h"
 #include "mitto/layout/layout_object_child_list.h"
+#include "mitto/layout/layout_text.h"
 #include "mitto/layout/layout_view.h"
 #include "mitto/layout/table/layout_table.h"
 
@@ -227,6 +229,9 @@ void LayoutObject::AddChild(LayoutObject* new_child,
   CHECK(children);
   if (!RequiresAnonymousTableWrappers(new_child)) {
     children->InsertChildNode(this, new_child, before_child);
+    if (auto* const text = DynamicTo<LayoutText>(new_child)) {
+      text->PreviousTextMayHaveChanged();
+    }
     return;
   }
 
@@ -305,6 +310,10 @@ bool LayoutObject::IsHorizontalTypographicMode() const {
   return mode != WritingMode::kVerticalRl && mode != WritingMode::kVerticalLr;
 }
 
+bool LayoutObject::RespectsCSSOverflow() const {
+  return false;
+}
+
 Element* LayoutObject::GetElement() const {
   Node* const node = GetNode();
   return node && node->IsElementNode() ? static_cast<Element*>(node) : nullptr;
@@ -381,6 +390,17 @@ LayoutBox* LayoutObject::ContainingBlock() const {
   return container ? container->InclusiveContainingBlock() : nullptr;
 }
 
+LayoutBlockFlow* LayoutObject::FragmentItemsContainer() const {
+  DCHECK(!IsOutOfFlowPositioned());
+  return DynamicTo<LayoutBlockFlow>(ContainingBlock());
+}
+
+bool LayoutObject::IsFirstInlineFragmentSafe() const {
+  DCHECK(IsInline());
+  LayoutBlockFlow* block_flow = FragmentItemsContainer();
+  return block_flow && !block_flow->NeedsLayout();
+}
+
 LayoutBox* LayoutObject::ContainingBlockForAbsolutePosition() const {
   LayoutObject* const container = ContainerForAbsolutePosition();
   return container ? container->InclusiveContainingBlock() : nullptr;
@@ -394,6 +414,10 @@ LayoutBox* LayoutObject::ContainingBlockForFixedPosition() const {
 LayoutBox* LayoutObject::InclusiveContainingBlock() {
   LayoutBox* const box = DynamicTo<LayoutBox>(this);
   return box ? box : ContainingBlock();
+}
+
+bool LayoutObject::IsStyleGenerated() const {
+  return !GetNode();
 }
 
 LayoutBox* LayoutObject::EnclosingBox() const {
@@ -666,6 +690,14 @@ bool LayoutObject::ComputeIsFixedContainer(const ComputedStyle& style) const {
 bool LayoutObject::ComputeIsAbsoluteContainer(const ComputedStyle& style,
                                               bool is_fixed_container) const {
   return is_fixed_container || style.GetPosition() != EPosition::kStatic;
+}
+
+bool LayoutObject::HasInlineFragments() const {
+  return false;
+}
+
+uint32_t LayoutObject::FirstInlineFragmentItemIndex() const {
+  return 0u;
 }
 
 }  // namespace mitto

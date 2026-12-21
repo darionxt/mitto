@@ -112,6 +112,22 @@ MutableCssPropertyValueSet::SetResult ParseCssValueForCustomProperty(
   return AddParsedProperties(declaration, parser, important);
 }
 
+scoped_refptr<const CssValue> ParseCssSingleValue(
+    CssPropertyId unresolved_property,
+    std::u16string_view string,
+    const CssParserContext& context) {
+  if (string.empty()) {
+    return nullptr;
+  }
+  if (scoped_refptr<const CssValue> value = FastPathParseValue(
+          ResolveCssPropertyId(unresolved_property), string, context)) {
+    return value;
+  }
+  CssTokenStream stream(string);
+  return CssPropertyParser::ParseSingleValue(unresolved_property, stream,
+                                             context);
+}
+
 scoped_refptr<const CssPropertyValueSet> ParseInlineStyleDeclaration(
     std::u16string_view string,
     const CssParserContext& context) {

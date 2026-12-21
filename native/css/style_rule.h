@@ -70,6 +70,7 @@
 #include "mitto/css/css_value_id.h"
 #include "mitto/css/css_variable_data.h"
 #include "mitto/css/media_query.h"
+#include "mitto/string_hash_map.h"
 
 namespace mitto {
 
@@ -426,19 +427,15 @@ enum class CssFontFeatureType {
   kAnnotation,
 };
 
-// A name for the indexes of a font's features.
-struct CssFontFeatureAlias {
-  CssFontFeatureAlias(std::u16string name, std::vector<uint32_t> indexes);
-  CssFontFeatureAlias(const CssFontFeatureAlias&);
-  CssFontFeatureAlias& operator=(const CssFontFeatureAlias&);
-  CssFontFeatureAlias(CssFontFeatureAlias&&);
-  CssFontFeatureAlias& operator=(CssFontFeatureAlias&&);
-  ~CssFontFeatureAlias();
+// The names of the indexes of a font's features, in the order in which Blink
+// walks them: that of its hash table.
+using CssFontFeatureAliases = StringHashMap<std::vector<uint32_t>>;
 
-  std::u16string name;
-  std::vector<uint32_t> indexes;
-};
-using CssFontFeatureAliases = std::vector<CssFontFeatureAlias>;
+// Those of each type that a rule has, which the rules that a page makes of it
+// share.
+using CssFontFeatureAliasesByType =
+    std::map<CssFontFeatureType,
+             scoped_refptr<const base::RefCountedData<CssFontFeatureAliases>>>;
 
 // One block in @font-feature-values, such as @styleset:
 // https://drafts.csswg.org/css-fonts/#font-feature-values-syntax
@@ -452,7 +449,6 @@ class StyleRuleFontFeature final : public StyleRuleBase {
                        CssFontFeatureAliases aliases);
 
   CssFontFeatureType FeatureType() const { return feature_type_; }
-  // As written: a name may be there more than once.
   const CssFontFeatureAliases& Aliases() const { return aliases_; }
 
  private:
@@ -472,18 +468,20 @@ class StyleRuleFontFeatureValues final : public StyleRuleBase {
   StyleRuleFontFeatureValues(
       std::vector<std::u16string> families,
       const std::vector<scoped_refptr<const StyleRuleFontFeature>>& features);
+  StyleRuleFontFeatureValues(std::vector<std::u16string> families,
+                             CssFontFeatureAliasesByType aliases);
 
   const std::vector<std::u16string>& Families() const { return families_; }
-  // What all the blocks of the type say, with each name once, where it first
-  // was, and the indexes that it had last. Blink's order is that of its hash
-  // table.
+  // What all the blocks of the type say, with the indexes that each name had
+  // last.
   const CssFontFeatureAliases& Aliases(CssFontFeatureType type) const;
+  const CssFontFeatureAliasesByType& Aliases() const { return aliases_; }
 
  private:
   ~StyleRuleFontFeatureValues() override;
 
   const std::vector<std::u16string> families_;
-  std::map<CssFontFeatureType, CssFontFeatureAliases> aliases_;
+  CssFontFeatureAliasesByType aliases_;
 };
 
 // https://drafts.csswg.org/css-fonts/#font-palette-values

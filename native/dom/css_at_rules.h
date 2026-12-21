@@ -1,6 +1,8 @@
 // Copyright 2015 The Chromium Authors
 // Copyright 2021 The Chromium Authors
 // Copyright 2019 The Chromium Authors
+// Copyright 2022 The Chromium Authors
+// Copyright 2023 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -23,13 +25,17 @@
 // the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
 // Boston, MA 02110-1301, USA.
 //
-// The rules that hold no other: those of @namespace, of @layer without a
-// block, of @font-face and of @property.
+// The rules that hold no other and that a page changes nothing of but a
+// `style`: those of @namespace, of @layer without a block, of @font-face, of
+// @property, of @font-palette-values and of @view-transition.
 //
 // Upstream: third_party/blink/renderer/core/css/css_namespace_rule.cc
 // Upstream: third_party/blink/renderer/core/css/css_layer_statement_rule.cc
 // Upstream: third_party/blink/renderer/core/css/css_font_face_rule.cc
 // Upstream: third_party/blink/renderer/core/css/css_property_rule.cc
+// Upstream: third_party/blink/renderer/core/css/css_font_palette_values_rule.cc
+// Upstream: third_party/blink/renderer/core/css/css_view_transition_rule.cc
+// Upstream: third_party/blink/renderer/core/css/style_rule_view_transition.cc
 
 #ifndef MITTO_DOM_CSS_AT_RULES_H_
 #define MITTO_DOM_CSS_AT_RULES_H_
@@ -40,8 +46,10 @@
 #include "base/memory/scoped_refptr.h"
 #include "mitto/css/style_rule.h"
 #include "mitto/dom/css_rule.h"
+#include "v8/include/cppgc/visitor.h"
 #include "v8/include/v8-forward.h"
 #include "v8/include/v8-local-handle.h"
+#include "v8/include/v8-traced-handle.h"
 
 namespace mitto {
 
@@ -100,6 +108,43 @@ class CSSPropertyRule final : public CSSRule {
 
   // CSSRule:
   std::u16string CssText() const override;
+};
+
+// https://drafts.csswg.org/css-fonts/#cssfontpalettevaluesrule
+class CSSFontPaletteValuesRule final : public CSSRule {
+ public:
+  explicit CSSFontPaletteValuesRule(scoped_refptr<const StyleRuleBase> rule);
+
+  const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
+
+  // The members of the interface.
+  std::u16string Name() const;
+  std::u16string FontFamily() const;
+  std::u16string BasePalette() const;
+  std::u16string OverrideColors() const;
+
+  // CSSRule:
+  std::u16string CssText() const override;
+};
+
+// https://drafts.csswg.org/css-view-transitions-2/#cssviewtransitionrule
+class CSSViewTransitionRule final : public CSSRule {
+ public:
+  explicit CSSViewTransitionRule(scoped_refptr<const StyleRuleBase> rule);
+
+  const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
+  void Trace(cppgc::Visitor* visitor) const override;
+
+  // The members of the interface. The types are the same frozen array on each
+  // read.
+  std::u16string Navigation() const;
+  v8::Local<v8::Value> Types();
+
+  // CSSRule:
+  std::u16string CssText() const override;
+
+ private:
+  v8::TracedReference<v8::Array> types_;
 };
 
 }  // namespace mitto

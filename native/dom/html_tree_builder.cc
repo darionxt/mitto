@@ -69,13 +69,13 @@
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/html_option_element.h"
 #include "mitto/dom/html_script_element.h"
-#include "mitto/dom/html_style_element.h"
 #include "mitto/dom/html_template_element.h"
 #include "mitto/dom/listed_element.h"
 #include "mitto/dom/processing_instruction.h"
 #include "mitto/dom/qualified_name.h"
 #include "mitto/dom/sanitizer.h"
 #include "mitto/dom/shadow_root.h"
+#include "mitto/dom/style_element.h"
 #include "mitto/dom/svg_elements.h"
 #include "mitto/dom/text.h"
 #include "mitto/dom/window.h"
@@ -1149,8 +1149,8 @@ class HtmlTreeBuilder {
     // loads nothing until the parser has put in its children.
     if (!foreign && token.name == u"link") {
       static_cast<HTMLLinkElement*>(element)->SetCreatedByParser();
-    } else if (!foreign && token.name == u"style") {
-      static_cast<HTMLStyleElement*>(element)->SetCreatedByParser();
+    } else if (StyleElement* const style = StyleElement::From(*element)) {
+      style->SetCreatedByParser();
     } else if (element->HasHTMLTagName(u"object")) {
       static_cast<HTMLObjectElement*>(element)->SetCreatedByParser();
     }
@@ -1551,6 +1551,9 @@ class HtmlTreeBuilder {
       auto* const element = static_cast<Element*>(child);
       element->BeginParsingChildren();
       if (self_closing) {
+        if (StyleElement* const style = StyleElement::From(*element)) {
+          style->FinishParsingText();
+        }
         element->FinishParsingChildren();
       }
     }
@@ -1964,9 +1967,9 @@ class HtmlTreeBuilder {
   // override has them: a patching template's patch finishes
   // (Patch::Finalize()), its markers and the template going.
   void FinishParsingChildren(Element& element) {
-    if (element.HasHTMLTagName(u"style")) {
-      // HTMLStyleElement's processes the style sheet first.
-      static_cast<HTMLStyleElement&>(element).FinishParsingChildren();
+    if (StyleElement* const style = StyleElement::From(element)) {
+      // A style element's processes the style sheet first.
+      style->FinishParsingText();
       element.FinishParsingChildren();
     } else {
       element.FinishParsingChildren();
