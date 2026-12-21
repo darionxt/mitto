@@ -45,6 +45,7 @@
 
 #include "base/memory/raw_ptr.h"
 #include "base/memory/raw_ref.h"
+#include "mitto/fonts/open_type_vertical_data.h"
 
 namespace mitto::fonts {
 
@@ -89,6 +90,13 @@ class HarfBuzzFace {
   // The glyph of a space, or the missing one.
   hb_codepoint_t space_glyph() const { return space_glyph_; }
 
+  // How the glyphs are measured from top to bottom, for upright vertical text.
+  const OpenTypeVerticalData& VerticalData() const { return vertical_data_; }
+
+  // HarfBuzzFontData::height_fallback_: the advance from top to bottom of a
+  // glyph that the numbers say none for.
+  int height_fallback() const { return height_fallback_; }
+
   VariationSelectorMode variation_selector_mode() const {
     return variation_selector_mode_;
   }
@@ -101,6 +109,8 @@ class HarfBuzzFace {
   const raw_ptr<const CopiedFace> copy_;
   const hb::unique_ptr<hb_font_t> font_;
   hb_codepoint_t space_glyph_ = 0;
+  OpenTypeVerticalData vertical_data_;
+  int height_fallback_ = 0;
   VariationSelectorMode variation_selector_mode_ =
       VariationSelectorMode::kUseSpecifiedVariationSelector;
 };

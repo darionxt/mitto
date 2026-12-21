@@ -22,6 +22,7 @@
 #include "base/memory/raw_ptr.h"
 #include "base/memory/ref_counted.h"
 #include "base/memory/scoped_refptr.h"
+#include "base/strings/string_number_conversions.h"
 #include "mitto/css/css_length_resolver.h"
 #include "mitto/css/css_primitive_value.h"
 #include "mitto/css/css_property_id.h"
@@ -29,6 +30,7 @@
 #include "mitto/css/css_value.h"
 #include "mitto/fonts/font_cache.h"
 #include "mitto/fonts/font_description.h"
+#include "mitto/fonts/font_orientation.h"
 #include "mitto/fonts/font_table.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/css_length_conversion.h"
@@ -71,6 +73,8 @@ class Styles {
     // The zoom of the conversion, if it is another.
     std::optional<float> data_zoom;
     WritingMode writing_mode = WritingMode::kHorizontalTb;
+    // The fonts', which the writing mode leaves as it is here.
+    fonts::FontOrientation orientation = fonts::FontOrientation::kHorizontal;
     raw_ptr<const Data::ElementContext> element = nullptr;
   };
 
@@ -87,6 +91,7 @@ class Styles {
       description.families = {fonts::FontFamily{u"Mitto Sample Static"}};
       description.specified_size = font_size;
       description.computed_size = font_size * options.css_zoom;
+      description.orientation = options.orientation;
       ComputedStyleBuilder builder(ComputedStyle::Initial());
       builder.SetEffectiveZoom(options.css_zoom);
       builder.SetFont(base::MakeRefCounted<const StyleFont>(
@@ -154,6 +159,60 @@ TEST(CssToLengthConversionDataTest, Normal) {
   Styles styles;
   Data::Flags flags = 0;
   ExpectUnits(styles.ConversionData({}, flags), 1);
+}
+
+// Not one of Blink's tests: in upright vertical text, ch and ic take their
+// glyphs' advances from top to bottom. MS Gothic of Windows 11 has 1em for
+// both, where its "0" is half as wide. 24px is a size without its bitmaps.
+TEST(CssToLengthConversionDataTest, VerticalUpright) {
+  fonts::FontCache cache(fonts::FontTable::Of(fonts::WindowsVersion::k11),
+                         /*accept_languages=*/{});
+  static constexpr struct {
+    fonts::FontOrientation orientation;
+    float ch;
+    float ic;
+  } kCases[] = {
+      {fonts::FontOrientation::kHorizontal, 12, 24},
+      {fonts::FontOrientation::kVerticalMixed, 12, 24},
+      {fonts::FontOrientation::kVerticalRotated, 12, 24},
+      {fonts::FontOrientation::kVerticalUpright, 24, 24},
+  };
+  for (const auto& test_case : kCases) {
+    SCOPED_TRACE(base::NumberToString(static_cast<int>(test_case.orientation)));
+    StyleFontDescription description;
+    description.families = {fonts::FontFamily{u"MS Gothic"}};
+    description.specified_size = 24;
+    description.computed_size = 24;
+    description.orientation = test_case.orientation;
+    ComputedStyleBuilder builder(ComputedStyle::Initial());
+    builder.SetFont(
+        base::MakeRefCounted<const StyleFont>(std::move(description), cache));
+    builder.SetWritingMode(WritingMode::kVerticalRl);
+    const scoped_refptr<const ComputedStyle> style = builder.BuildStyle();
+    Data::Flags flags = 0;
+    const Data data(*style, style.get(), style.get(),
+                    Data::ViewportSize(800, 600), /*zoom=*/1, flags,
+                    /*element=*/nullptr);
+    EXPECT_EQ(ConvertPx(data, u"1ch"), test_case.ch);
+    EXPECT_EQ(ConvertPx(data, u"1rch"), test_case.ch);
+    EXPECT_EQ(ConvertPx(data, u"1ic"), test_case.ic);
+    EXPECT_EQ(ConvertPx(data, u"1ric"), test_case.ic);
+  }
+}
+
+// Not one of Blink's tests: the test font has no "0", which leaves ch 1em in
+// upright vertical text, and no CJK character, which leaves ic 1em in any.
+TEST(CssToLengthConversionDataTest, VerticalUprightWithoutGlyphs) {
+  Styles styles;
+  Data::Flags flags = 0;
+  const Data data = styles.ConversionData(
+      {.writing_mode = WritingMode::kVerticalRl,
+       .orientation = fonts::FontOrientation::kVerticalUpright},
+      flags);
+  EXPECT_EQ(ConvertPx(data, u"1ch"), 20);
+  EXPECT_EQ(ConvertPx(data, u"1rch"), 10);
+  EXPECT_EQ(ConvertPx(data, u"1ic"), 20);
+  EXPECT_EQ(ConvertPx(data, u"1ric"), 10);
 }
 
 TEST(CssToLengthConversionDataTest, Zoomed) {

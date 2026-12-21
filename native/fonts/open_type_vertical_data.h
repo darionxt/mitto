@@ -1,0 +1,69 @@
+// Copyright (C) 2012 Koji Ishii <kojiishi@gmail.com>
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions
+// are met:
+// 1. Redistributions of source code must retain the above copyright
+//    notice, this list of conditions and the following disclaimer.
+// 2. Redistributions in binary form must reproduce the above copyright
+//    notice, this list of conditions and the following disclaimer in the
+//    documentation and/or other materials provided with the distribution.
+//
+// THIS SOFTWARE IS PROVIDED BY APPLE INC. AND ITS CONTRIBUTORS ``AS IS''
+// AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO,
+// THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+// PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL APPLE INC. OR ITS CONTRIBUTORS
+// BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+// CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+// SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+// INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+// CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+// ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
+// THE POSSIBILITY OF SUCH DAMAGE.
+//
+// Upstream: third_party/blink/renderer/platform/fonts/opentype/open_type_vertical_data.h
+
+#ifndef MITTO_FONTS_OPEN_TYPE_VERTICAL_DATA_H_
+#define MITTO_FONTS_OPEN_TYPE_VERTICAL_DATA_H_
+
+#include "base/containers/span.h"
+#include "base/memory/raw_ref.h"
+#include "mitto/fonts/font_face.h"
+#include "mitto/fonts/font_table.h"
+
+namespace mitto::fonts {
+
+// What vertical text measures a font's glyphs by: their advances from top to
+// bottom, which the numbers hold for the glyphs of characters, and where the
+// glyphs stand.
+class OpenTypeVerticalData {
+ public:
+  // `face` outlives the data.
+  explicit OpenTypeVerticalData(const FontFace& face);
+
+  OpenTypeVerticalData(const OpenTypeVerticalData&) = delete;
+  OpenTypeVerticalData& operator=(const OpenTypeVerticalData&) = delete;
+
+  void SetScaleAndFallbackMetrics(float size_per_unit,
+                                  float ascent,
+                                  int height);
+  bool HasVerticalMetrics() const { return advance_heights_.length != 0; }
+  float AdvanceHeight(Glyph) const;
+  // The point from which each glyph is drawn, two numbers each, as offsets of
+  // the glyph's horizontal origin. The numbers hold no `VORG` and no top side
+  // bearings, so a glyph always hangs from the ascent, as in a face without
+  // them. Only where glyphs are drawn depends on it.
+  void GetVerticalTranslationsForGlyphs(base::span<const Glyph> glyphs,
+                                        base::span<float> out_xy_array) const;
+
+ private:
+  const raw_ref<const FontFace> face_;
+  TableList advance_heights_;
+  float size_per_unit_ = 0;
+  float ascent_fallback_ = 0;
+  int height_fallback_ = 0;
+};
+
+}  // namespace mitto::fonts
+
+#endif  // MITTO_FONTS_OPEN_TYPE_VERTICAL_DATA_H_
