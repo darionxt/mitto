@@ -93,7 +93,6 @@
 
 #include "base/check.h"
 #include "base/check_op.h"
-#include "base/containers/contains.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/node.h"
@@ -1025,7 +1024,8 @@ Element* OffsetParent(const LayoutObject& object, const Element* base) {
     // closed shadow hidden from |base|. If we keep going up the flat tree, then
     // we will eventually get to a node which is not closed shadow hidden from
     // |base|. https://github.com/w3c/csswg-drafts/issues/159
-    if (base && !base::Contains(ancestor_tree_scopes, &TreeScopeRoot(*node))) {
+    if (base &&
+        !std::ranges::contains(ancestor_tree_scopes, &TreeScopeRoot(*node))) {
       // If a fixed position containing block is found within the shadow tree,
       // we should treat it as exiting the fixed position mode.
       if (ancestor->CanContainFixedPositionObjects()) {

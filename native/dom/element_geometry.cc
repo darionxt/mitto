@@ -49,9 +49,9 @@
 // Upstream: third_party/blink/renderer/core/html/html_image_element.cc
 // Upstream: third_party/blink/renderer/core/dom/document.cc
 
+#include <algorithm>
 #include <vector>
 
-#include "base/containers/contains.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/dom_rect.h"
 #include "mitto/dom/dom_rect_list.h"
@@ -199,8 +199,9 @@ int32_t OffsetTopOrLeft(HTMLElement& element, bool top) {
       offset += top ? offset_point.top : offset_point.left;
     }
     offset_parent = next_offset_parent;
-  } while (offset_parent && !base::Contains(ancestor_tree_scopes,
-                                            &TreeScopeRoot(*offset_parent)));
+  } while (offset_parent &&
+           !std::ranges::contains(ancestor_tree_scopes,
+                                  &TreeScopeRoot(*offset_parent)));
 
   return AdjustedOffsetForZoom(element, offset);
 }
