@@ -155,6 +155,7 @@
 #include "mitto/layout/layout_block_flow.h"
 #include "mitto/layout/layout_inline.h"
 #include "mitto/layout/layout_replaced.h"
+#include "mitto/layout/layout_ruby_as_block.h"
 #include "mitto/layout/layout_text.h"
 #include "mitto/layout/table/layout_table.h"
 #include "mitto/layout/table/layout_table_caption.h"
@@ -253,7 +254,6 @@ LayoutObject* CreateForDisplay(Element& element, const ComputedStyle& style) {
     case EDisplay::kListItem:
     case EDisplay::kFlowRootListItem:
     case EDisplay::kInlineFlowRootListItem:
-    case EDisplay::kBlockRuby:
     case EDisplay::kMath:
     case EDisplay::kBlockMath:
     case EDisplay::kGridLanes:
@@ -261,6 +261,8 @@ LayoutObject* CreateForDisplay(Element& element, const ComputedStyle& style) {
     case EDisplay::kLayoutCustom:
     case EDisplay::kInlineLayoutCustom:
       return MakeGarbageCollected<LayoutBlockFlow>(&element);
+    case EDisplay::kBlockRuby:
+      return MakeGarbageCollected<LayoutRubyAsBlock>(&element);
     case EDisplay::kTable:
     case EDisplay::kInlineTable:
       return MakeGarbageCollected<LayoutTable>(&element);
