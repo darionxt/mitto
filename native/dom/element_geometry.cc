@@ -21,6 +21,8 @@
 // Copyright (C) 2008, 2009, 2011, 2012 Google Inc. All rights reserved.
 // Copyright (C) 2010 Nokia Corporation and/or its subsidiary(-ies)
 // Copyright (C) Research In Motion Limited 2010-2011. All rights reserved.
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009 Apple Inc.
+//               All rights reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -37,6 +39,35 @@
 // the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
 // Boston, MA 02110-1301, USA.
 //
+// Copyright (c) 2010, Google Inc. All rights reserved.
+// Copyright (C) 2008, 2011 Apple Inc. All Rights Reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions are
+// met:
+//
+//     * Redistributions of source code must retain the above copyright
+// notice, this list of conditions and the following disclaimer.
+//     * Redistributions in binary form must reproduce the above
+// copyright notice, this list of conditions and the following disclaimer
+// in the documentation and/or other materials provided with the
+// distribution.
+//     * Neither the name of Google Inc. nor the names of its
+// contributors may be used to endorse or promote products derived from
+// this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+// "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+// LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+// A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+// OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+// SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+// LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+// DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+// THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
 // CSSOM View's members of Element, HTMLElement and HTMLImageElement that read
 // the geometry of boxes, as Blink's give them: each brings the document's
 // style and layout up to date first, maps the box through
@@ -48,10 +79,14 @@
 // Upstream: third_party/blink/renderer/core/html/html_element.cc
 // Upstream: third_party/blink/renderer/core/html/html_image_element.cc
 // Upstream: third_party/blink/renderer/core/dom/document.cc
+// Upstream: third_party/blink/renderer/core/layout/layout_view.cc
+// Upstream: third_party/blink/renderer/core/scroll/scrollable_area.cc
 
 #include <algorithm>
+#include <string_view>
 #include <vector>
 
+#include "mitto/bindings/per_isolate_data.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/dom_rect.h"
 #include "mitto/dom/dom_rect_list.h"
@@ -73,6 +108,7 @@
 #include "mitto/style/computed_style.h"
 #include "ui/gfx/geometry/quad_f.h"
 #include "ui/gfx/geometry/rect_f.h"
+#include "v8/include/v8-isolate.h"
 
 namespace mitto {
 
@@ -93,6 +129,43 @@ void UpdateStyleAndLayoutForNode(const Node& node) {
 void UpdateStyleAndLayoutTreeForNode(const Node& node) {
   if (node.IsConnected()) {
     node.GetDocument().UpdateStyleAndLayoutTree();
+  }
+}
+
+// Whether the geometry that layout gives `layout_object` may not be Chrome's:
+// once a box of the document is laid out by what only stands in for its kind
+// of layout, as a flex container is; for a box positioned out of flow, or in
+// one, which layout does not place yet; and for an inline box or text, which
+// have no rects yet.
+bool IsKnownGapOfLayout(const LayoutObject& layout_object) {
+  if (layout_object.View()->HasStandInLayout() || !layout_object.IsBox()) {
+    return true;
+  }
+  for (const LayoutObject* object = &layout_object;
+       object && !object->IsLayoutView(); object = object->Parent()) {
+    if (object->IsOutOfFlowPositioned()) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// Reports `member` as a Known Gap, as getComputedStyle() reports a length
+// that it reads off a box that is not Chrome's. A test's isolate, which has no
+// Page's data, hears of nothing.
+void ReportKnownGap(std::string_view member) {
+  v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+  if (isolate && bindings::PerIsolateData::FeaturesOf(isolate)) {
+    bindings::PerIsolateData::From(isolate)->ReportKnownGapOfBehaviour(member);
+  }
+}
+
+// The same when what `member` reads off the box of `element` may not be
+// Chrome's.
+void ReportIfKnownGapOfLayout(const Element& element, std::string_view member) {
+  if (const LayoutObject* const layout_object = element.GetLayoutObject();
+      layout_object && IsKnownGapOfLayout(*layout_object)) {
+    ReportKnownGap(member);
   }
 }
 
@@ -221,6 +294,9 @@ int32_t OffsetTopOrLeft(HTMLElement& element, bool top) {
   if (!GetLayoutBoxModelObject(element)) {
     return 0;
   }
+  // An offset from an inline offsetParent counts from its containing block,
+  // as inline boxes have no rects yet.
+  bool is_known_gap = IsKnownGapOfLayout(*element.GetLayoutObject());
 
   TreeScopeRoots roots;
   const std::vector<const Node*> ancestor_tree_scopes =
@@ -234,6 +310,10 @@ int32_t OffsetTopOrLeft(HTMLElement& element, bool top) {
   do {
     // offset_parent->OffsetParent() may update style and layout:
     Element* next_offset_parent = OffsetParentOf(*offset_parent);
+    if (next_offset_parent && next_offset_parent->GetLayoutObject() &&
+        !next_offset_parent->GetLayoutObject()->IsBox()) {
+      is_known_gap = true;
+    }
     if (const LayoutBoxModelObject* offset_parent_layout_object =
             GetLayoutBoxModelObject(*offset_parent)) {
       const PhysicalOffset offset_point =
@@ -244,6 +324,10 @@ int32_t OffsetTopOrLeft(HTMLElement& element, bool top) {
   } while (offset_parent && !std::ranges::contains(ancestor_tree_scopes,
                                                    &roots.Of(*offset_parent)));
 
+  if (is_known_gap) {
+    ReportKnownGap(top ? "HTMLElement.prototype.offsetTop"
+                       : "HTMLElement.prototype.offsetLeft");
+  }
   return AdjustedOffsetForZoom(element, offset);
 }
 
@@ -252,6 +336,7 @@ int32_t OffsetTopOrLeft(HTMLElement& element, bool top) {
 DOMRectList* Element::GetClientRects() {
   // Element::GetClientRectsNoAdjustment().
   UpdateStyleAndLayoutForNode(*this);
+  ReportIfKnownGapOfLayout(*this, "Element.prototype.getClientRects");
   const std::vector<gfx::QuadF> quads = ClientQuads(*this);
   if (quads.empty()) {
     return bindings::MakeGarbageCollected<DOMRectList>();
@@ -272,6 +357,7 @@ DOMRectList* Element::GetClientRects() {
 
 DOMRect* Element::GetBoundingClientRectForBinding() {
   UpdateStyleAndLayoutForNode(*this);
+  ReportIfKnownGapOfLayout(*this, "Element.prototype.getBoundingClientRect");
   // Element::GetBoundingClientRectNoLifecycleUpdateNoAdjustment().
   gfx::RectF result;
   for (const gfx::QuadF& quad : ClientQuads(*this)) {
@@ -330,6 +416,7 @@ bool Element::CheckVisibility(const bindings::CheckVisibilityOptions& options) {
 
 int32_t Element::ScrollWidth() {
   UpdateStyleAndLayoutForNode(*this);
+  ReportIfKnownGapOfLayout(*this, "Element.prototype.scrollWidth");
 
   if (ScrollingElementNoLayout(GetDocument()) == this) {
     if (const LayoutView* view = GetDocument().GetLayoutView()) {
@@ -350,6 +437,7 @@ int32_t Element::ScrollWidth() {
 
 int32_t Element::ScrollHeight() {
   UpdateStyleAndLayoutForNode(*this);
+  ReportIfKnownGapOfLayout(*this, "Element.prototype.scrollHeight");
 
   if (ScrollingElementNoLayout(GetDocument()) == this) {
     if (const LayoutView* view = GetDocument().GetLayoutView()) {
@@ -370,6 +458,7 @@ int32_t Element::ScrollHeight() {
 
 int32_t Element::ClientTop() {
   UpdateStyleAndLayoutForNode(*this);
+  ReportIfKnownGapOfLayout(*this, "Element.prototype.clientTop");
   // Element::ClientTopNoLayout().
   if (const LayoutBox* box = GetLayoutBox(*this)) {
     return AdjustForAbsoluteZoom::AdjustLayoutUnit(
@@ -381,6 +470,7 @@ int32_t Element::ClientTop() {
 
 int32_t Element::ClientLeft() {
   UpdateStyleAndLayoutForNode(*this);
+  ReportIfKnownGapOfLayout(*this, "Element.prototype.clientLeft");
   // Element::ClientLeftNoLayout().
   if (const LayoutBox* box = GetLayoutBox(*this)) {
     return AdjustForAbsoluteZoom::AdjustLayoutUnit(
@@ -392,6 +482,7 @@ int32_t Element::ClientLeft() {
 
 int32_t Element::ClientWidth() {
   UpdateStyleAndLayoutForNode(*this);
+  ReportIfKnownGapOfLayout(*this, "Element.prototype.clientWidth");
 
   // When in strict mode, clientWidth for the document element should return the
   // width of the containing frame.
@@ -418,6 +509,7 @@ int32_t Element::ClientWidth() {
 
 int32_t Element::ClientHeight() {
   UpdateStyleAndLayoutForNode(*this);
+  ReportIfKnownGapOfLayout(*this, "Element.prototype.clientHeight");
 
   // When in strict mode, clientHeight for the document element should return
   // the height of the containing frame.
@@ -472,6 +564,7 @@ int32_t HTMLElement::OffsetLeftForBinding() {
 
 int32_t HTMLElement::OffsetWidthForBinding() {
   UpdateStyleAndLayoutForNode(*this);
+  ReportIfKnownGapOfLayout(*this, "HTMLElement.prototype.offsetWidth");
   int32_t result = 0;
   if (const LayoutBoxModelObject* layout_object =
           GetLayoutBoxModelObject(*this)) {
@@ -482,6 +575,7 @@ int32_t HTMLElement::OffsetWidthForBinding() {
 
 int32_t HTMLElement::OffsetHeightForBinding() {
   UpdateStyleAndLayoutForNode(*this);
+  ReportIfKnownGapOfLayout(*this, "HTMLElement.prototype.offsetHeight");
   int32_t result = 0;
   if (const LayoutBoxModelObject* layout_object =
           GetLayoutBoxModelObject(*this)) {
@@ -492,6 +586,7 @@ int32_t HTMLElement::OffsetHeightForBinding() {
 
 int32_t HTMLImageElement::X() {
   UpdateStyleAndLayoutForNode(*this);
+  ReportIfKnownGapOfLayout(*this, "HTMLImageElement.prototype.x");
   const LayoutObject* const layout_object = GetLayoutObject();
   if (!layout_object) {
     return 0;
@@ -505,6 +600,7 @@ int32_t HTMLImageElement::X() {
 
 int32_t HTMLImageElement::Y() {
   UpdateStyleAndLayoutForNode(*this);
+  ReportIfKnownGapOfLayout(*this, "HTMLImageElement.prototype.y");
   const LayoutObject* const layout_object = GetLayoutObject();
   if (!layout_object) {
     return 0;

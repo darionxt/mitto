@@ -16615,6 +16615,7 @@ Files:
   native/dom/dom_file_system.h
   native/dom/dom_timer.cc
   native/dom/dom_timer.h
+  native/dom/element_geometry.cc
   native/dom/email_input_type.h
   native/dom/entry.cc
   native/dom/entry.h
@@ -16856,6 +16857,8 @@ Copyright (C) 2009 Google Inc. All rights reserved.
 Copyright 2006-2008 the V8 project authors. All rights reserved.
 Copyright (C) 2008, 2009, 2011 Google Inc. All rights reserved.
 Copyright (C) 2007-2009 Google Inc. All rights reserved.
+Copyright (c) 2010, Google Inc. All rights reserved.
+Copyright (C) 2008, 2011 Apple Inc. All Rights Reserved.
 Copyright (C) 2006, 2007, 2008, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2010 Nokia Corporation and/or its subsidiary(-ies)
 Copyright (C) 2013 Samsung Electronics. All rights reserved.

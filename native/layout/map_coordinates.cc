@@ -222,8 +222,7 @@ PhysicalRect BoundingBoxRelativeToFirstFragment(const LayoutBox& box) {
 }  // namespace
 
 PhysicalOffset OffsetFromContainer(const LayoutObject& object,
-                                   const LayoutObject& container,
-                                   MapCoordinatesFlags mode) {
+                                   const LayoutObject& container) {
   DCHECK_EQ(&container, object.Container());
   // LayoutBox::OffsetFromContainerInternal(): the location that layout gave
   // the box. LayoutBoxModelObject's adds a sticky box's offset, which no box
@@ -291,7 +290,7 @@ void MapLocalToAncestor(const LayoutObject& object,
   // in.
   CHECK(!skip_info.AncestorSkipped() || ancestor);
 
-  transform_state.Move(OffsetFromContainer(object, *container, mode));
+  transform_state.Move(OffsetFromContainer(object, *container));
 
   if (skip_info.AncestorSkipped()) {
     // There can't be a transform between |ancestor| and |o|, because transforms
@@ -329,7 +328,7 @@ void MapAncestorToLocal(const LayoutObject& object,
     MapAncestorToLocal(*container, ancestor, transform_state, mode);
   }
 
-  transform_state.Move(OffsetFromContainer(object, *container, mode));
+  transform_state.Move(OffsetFromContainer(object, *container));
 
   if (skip_info.AncestorSkipped()) {
     transform_state.Move(-OffsetFromAncestor(*ancestor, container));
