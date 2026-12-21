@@ -1,7 +1,8 @@
 // The geometry that CSSOM View gives scripts, which tests/test_page_geometry.py runs in the Page program and compares
 // with what Chrome 157 gave for the same script, in tests/data/geometry_cases.json. Its value is the record as JSON:
 // what each case gave, by name. No case has text, a scrollbar, a form control or a box that is positioned out of the
-// flow and read for its place.
+// flow and read for its place. Images without a source have a size in CSS, as Chrome shows their fallback content,
+// whose line would go by the platform's fonts.
 
 (() => {
   const cases = {};
@@ -138,8 +139,8 @@
   );
   markup(
     "image x and y",
-    `<img id=block style="display: block; margin-left: 7px">
-     <div style="padding: 3px; border: 2px solid"><img id=nested style="display: block"></div>
+    `<img id=block style="display: block; margin-left: 7px; width: 10px; height: 6px">
+     <div style="padding: 3px; border: 2px solid"><img id=nested style="display: block; width: 10px; height: 6px"></div>
      <img id=none style="display: none">`,
     (e) => `${e.x},${e.y}`,
   );
