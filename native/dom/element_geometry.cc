@@ -169,6 +169,37 @@ void ReportIfKnownGapOfLayout(const Element& element, std::string_view member) {
   }
 }
 
+// Whether a transform moves `layout_object` or a box that it is in, which the
+// mappings do not apply yet: that of transform, translate, rotate, scale or a
+// motion path, or an animation of one, as ComputedStyle::HasTransform() has
+// them.
+bool IsInTransformedBox(const LayoutObject& layout_object) {
+  for (const LayoutObject* object = &layout_object;
+       object && !object->IsLayoutView(); object = object->Parent()) {
+    const ComputedStyle& style = object->Style();
+    if (!style.Transform().empty() || style.Translate() || style.Rotate() ||
+        style.Scale() || style.OffsetPath() ||
+        (!style.OffsetPosition().X().IsAuto() &&
+         !style.OffsetPosition().X().IsNone()) ||
+        style.HasCurrentTransformAnimation() ||
+        style.HasCurrentTranslateAnimation() ||
+        style.HasCurrentRotateAnimation() || style.HasCurrentScaleAnimation()) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// The same for the rects of `element` in the viewport, which a transform on
+// the way moves too.
+void ReportIfKnownGapOfRects(const Element& element, std::string_view member) {
+  if (const LayoutObject* const layout_object = element.GetLayoutObject();
+      layout_object && (IsKnownGapOfLayout(*layout_object) ||
+                        IsInTransformedBox(*layout_object))) {
+    ReportKnownGap(member);
+  }
+}
+
 const LayoutBox* GetLayoutBox(const Element& element) {
   return DynamicTo<LayoutBox>(element.GetLayoutObject());
 }
@@ -210,6 +241,13 @@ PhysicalRect PhysicalClientRect(const LayoutBox& box) {
 // scroll size, with what the field's client rect has around it. A Page builds
 // no inner editor, so a text field's is its client rect's, which Blink's is
 // while the value fits.
+// A text field with a value reports `member`, as the value may not fit.
+void ReportIfTextFieldWithValue(const LayoutBox& box, std::string_view member) {
+  if (IsTextField(box) && static_cast<const HTMLInputElement*>(box.GetElement())
+                                  ->InnerEditorValueLength() != 0) {
+    ReportKnownGap(member);
+  }
+}
 LayoutUnit ScrollWidthOfBox(const LayoutBox& box) {
   return IsTextField(box) ? PhysicalClientRect(box).Width()
                           : mitto::ScrollWidth(box);
@@ -336,7 +374,7 @@ int32_t OffsetTopOrLeft(HTMLElement& element, bool top) {
 DOMRectList* Element::GetClientRects() {
   // Element::GetClientRectsNoAdjustment().
   UpdateStyleAndLayoutForNode(*this);
-  ReportIfKnownGapOfLayout(*this, "Element.prototype.getClientRects");
+  ReportIfKnownGapOfRects(*this, "Element.prototype.getClientRects");
   const std::vector<gfx::QuadF> quads = ClientQuads(*this);
   if (quads.empty()) {
     return bindings::MakeGarbageCollected<DOMRectList>();
@@ -357,7 +395,7 @@ DOMRectList* Element::GetClientRects() {
 
 DOMRect* Element::GetBoundingClientRectForBinding() {
   UpdateStyleAndLayoutForNode(*this);
-  ReportIfKnownGapOfLayout(*this, "Element.prototype.getBoundingClientRect");
+  ReportIfKnownGapOfRects(*this, "Element.prototype.getBoundingClientRect");
   // Element::GetBoundingClientRectNoLifecycleUpdateNoAdjustment().
   gfx::RectF result;
   for (const gfx::QuadF& quad : ClientQuads(*this)) {
@@ -428,6 +466,7 @@ int32_t Element::ScrollWidth() {
   }
 
   if (const LayoutBox* box = GetLayoutBox(*this)) {
+    ReportIfTextFieldWithValue(*box, "Element.prototype.scrollWidth");
     return AdjustForAbsoluteZoom::AdjustLayoutUnit(ScrollWidthOfBox(*box),
                                                    box->Style())
         .Round();
@@ -449,6 +488,7 @@ int32_t Element::ScrollHeight() {
   }
 
   if (const LayoutBox* box = GetLayoutBox(*this)) {
+    ReportIfTextFieldWithValue(*box, "Element.prototype.scrollHeight");
     return AdjustForAbsoluteZoom::AdjustLayoutUnit(ScrollHeightOfBox(*box),
                                                    box->Style())
         .Round();

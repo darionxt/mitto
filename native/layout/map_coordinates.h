@@ -106,8 +106,7 @@
 // Upstream: third_party/blink/renderer/core/layout/layout_box_model_object.h
 // Upstream: third_party/blink/renderer/core/layout/layout_inline.cc
 // Upstream: third_party/blink/renderer/core/layout/layout_view.cc
-// Upstream:
-// third_party/blink/renderer/core/paint/paint_layer_scrollable_area.cc
+// Upstream: third_party/blink/renderer/core/paint/paint_layer_scrollable_area.cc
 // Upstream: third_party/blink/renderer/platform/geometry/infinite_int_rect.h
 
 #ifndef MITTO_LAYOUT_MAP_COORDINATES_H_

@@ -69,6 +69,7 @@ def _evaluate(script: str) -> tuple[Any, tuple[str, ...]]:
 
 _READS = (
     "Element.prototype.getBoundingClientRect",
+    "Element.prototype.scrollWidth",
     "HTMLElement.prototype.offsetWidth",
     "HTMLElement.prototype.offsetTop",
 )
@@ -87,6 +88,14 @@ _READS = (
             "<p style='position: relative'><span style='position: relative'><img id=target></span></p>",
             ("HTMLElement.prototype.offsetTop",),
         ),
+        # The mappings do not apply transforms yet, which move a box's rects and not its sizes.
+        (
+            "<div style='transform: translateX(5px)'><p id=target></p></div>",
+            ("Element.prototype.getBoundingClientRect",),
+        ),
+        # A text field's scroll size is its client size, which Chrome's is while its value fits.
+        ("<input id=target>", ()),
+        ("<input id=target value=text>", ("Element.prototype.scrollWidth",)),
     ],
 )
 def test_a_read_of_layout_that_is_not_chromes_is_a_known_gap(markup: str, known_gaps: tuple[str, ...]) -> None:
@@ -94,7 +103,9 @@ def test_a_read_of_layout_that_is_not_chromes_is_a_known_gap(markup: str, known_
         f"""((markup) => {{
           document.body.innerHTML = markup;
           const target = document.getElementById('target');
-          return JSON.stringify([target.getBoundingClientRect().width, target.offsetWidth, target.offsetTop]);
+          return JSON.stringify([
+            target.getBoundingClientRect().width, target.scrollWidth, target.offsetWidth, target.offsetTop,
+          ]);
         }})({json.dumps(markup)})"""
     )
     assert tuple(name for name in _READS if name in reported) == known_gaps
