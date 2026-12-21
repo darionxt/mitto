@@ -10,7 +10,9 @@
 // than elements and text. All others renew every style.
 //
 // Nothing is to be done before a style was asked for, nor for a node in no
-// document.
+// document. Changes of the inline style, of pseudo-classes and of text, and the
+// end of an element's children, which no other number counts, run what waits
+// for the next change of a style (style_version.h) in any case.
 
 #ifndef MITTO_DOM_STYLE_INVALIDATION_H_
 #define MITTO_DOM_STYLE_INVALIDATION_H_

@@ -18,6 +18,7 @@
 #include "mitto/dom/qualified_name.h"
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/style_engine.h"
+#include "mitto/dom/style_version.h"
 #include "mitto/style/rule_features.h"
 
 namespace mitto::style_invalidation {
@@ -218,6 +219,7 @@ void DidChangeAttribute(Element& element,
 }
 
 void DidChangeInlineStyle(Element& element) {
+  RunStyleChangeCallbacks();
   if (StyleEngine* const engine = EngineForChangeOf(element)) {
     // The attribute may come later, and tells nobody then.
     engine->DidChange(element,
@@ -227,6 +229,7 @@ void DidChangeInlineStyle(Element& element) {
 }
 
 void DidChangePseudoClass(Element& element, CssPseudoType type) {
+  RunStyleChangeCallbacks();
   StyleEngine* const engine = EngineForChangeOf(element);
   if (!engine) {
     return;
@@ -270,18 +273,20 @@ void DidRemoveChild(Node& parent,
 }
 
 void DidChangeText(CharacterData& text) {
-  Node* const parent = text.ParentNode();
-  if (!parent || !text.IsTextNode()) {
+  if (!text.IsTextNode()) {
     return;
   }
+  RunStyleChangeCallbacks();
+  Node* const parent = text.ParentNode();
   StyleEngine* const engine = EngineFor(text);
-  if (engine && text.IsConnected()) {
+  if (parent && engine && text.IsConnected()) {
     DidChangeChildren(*engine, *parent, text, /*previous=*/nullptr,
                       /*next=*/nullptr);
   }
 }
 
 void DidFinishParsingChildren(Element& element) {
+  RunStyleChangeCallbacks();
   StyleEngine* const engine = EngineFor(element);
   if (!engine || !element.IsConnected()) {
     return;

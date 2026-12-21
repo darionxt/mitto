@@ -14,6 +14,8 @@
 #include <vector>
 
 #include "base/containers/span.h"
+#include "base/functional/bind.h"
+#include "base/functional/callback.h"
 #include "base/memory/scoped_refptr.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
@@ -22,6 +24,7 @@
 #include "mitto/css/css_parser_mode.h"
 #include "mitto/css/css_property.h"
 #include "mitto/css/css_property_id.h"
+#include "mitto/css/css_selector.h"
 #include "mitto/css/css_value.h"
 #include "mitto/css/style_rule.h"
 #include "mitto/css/style_sheet_rules.h"
@@ -513,6 +516,32 @@ TEST(StyleInvalidationTest, TextAndChildrenMoveTheVersion) {
   // Text in no document has no box.
   Remove(e);
   EXPECT_EQ(after([&] { one.AppendData(u" four"); }), "dfg");
+}
+
+// What waits for the next change that can change a style or a box, as
+// Document::RequestLayoutAtNextChange() does, hears of those that no other
+// number counts, also while every style is out of date.
+TEST(StyleInvalidationTest, ChangesRunWhatWaitsForThem) {
+  const StyledDocument document(
+      u"<!DOCTYPE html><style>.a { color: red }</style>"
+      u"<div id=d><p id=e>one</p></div>");
+  Element& e = document.ById(u"e");
+  document.StyleOf(e);
+  // Whether the change runs what waits for the next one.
+  const auto runs = [](const auto& change) {
+    bool ran = false;
+    RunAtNextStyleChange(base::BindOnce([](bool* ran) { *ran = true; }, &ran));
+    change();
+    const bool result = ran;
+    // So that nothing is left for the next.
+    RunStyleChangeCallbacks();
+    return result;
+  };
+  EXPECT_TRUE(runs([&] { e.SetInlineStyleProperties(u"display: block"); }));
+  EXPECT_TRUE(runs([&] { e.PseudoStateChanged(CssPseudoType::kHover); }));
+  EXPECT_TRUE(runs([&] {
+    static_cast<CharacterData&>(*e.FirstChild()).AppendData(u" two");
+  }));
 }
 
 TEST(StyleInvalidationTest, ChildrenWithStructuralRules) {
