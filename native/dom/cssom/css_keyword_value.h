@@ -31,6 +31,12 @@ class CSSKeywordValue final : public CSSStyleValue {
   static CSSKeywordValue* Create(const std::u16string& keyword,
                                  bindings::ExceptionState& exception_state);
 
+  // The keyword or identifier that `value` is, or null for a property's name,
+  // which Blink keeps as no text.
+  static CSSKeywordValue* FromCssValue(const CssValue& value);
+
+  static const CSSKeywordValue* From(const CSSStyleValue& value);
+
   explicit CSSKeywordValue(std::u16string keyword);
   ~CSSKeywordValue() override;
 

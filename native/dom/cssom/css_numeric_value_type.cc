@@ -101,6 +101,10 @@ bool CSSNumericValueType::MatchesBaseType(BaseType base_type) const {
   return IsOnly(base_type) && !percent_hint_;
 }
 
+bool CSSNumericValueType::MatchesPercentage() const {
+  return IsOnly(BaseType::kPercent);
+}
+
 bool CSSNumericValueType::MatchesBaseTypePercentage(BaseType base_type) const {
   DCHECK_NE(base_type, BaseType::kPercent);
   return IsOnly(base_type) || IsOnly(BaseType::kPercent);

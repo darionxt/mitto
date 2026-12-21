@@ -32,6 +32,24 @@ CSSTransformValue* CSSTransformValue::Create(
   return value;
 }
 
+// static
+CSSTransformValue* CSSTransformValue::FromCssValue(const CssValue& value) {
+  const auto* const list = DynamicTo<CssValueList>(&value);
+  if (!list) {
+    return nullptr;
+  }
+  auto* const result = bindings::MakeGarbageCollected<CSSTransformValue>();
+  for (const scoped_refptr<const CssValue>& function : *list) {
+    CSSTransformComponent* const component =
+        CSSTransformComponent::FromCssValue(*function);
+    if (!component) {
+      return nullptr;
+    }
+    result->components_.push_back(component);
+  }
+  return result;
+}
+
 CSSTransformValue::CSSTransformValue() : CSSStyleValue(Kind::kTransform) {}
 
 CSSTransformValue::~CSSTransformValue() = default;

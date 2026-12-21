@@ -37,6 +37,7 @@ class ExceptionState;
 }  // namespace bindings
 
 class CSSVariableReferenceValue;
+class CssVariableData;
 
 // https://drafts.css-houdini.org/css-typed-om-1/#typedefdef-cssunparsedsegment
 using CSSUnparsedSegment =
@@ -49,6 +50,11 @@ class CSSUnparsedValue final : public CSSStyleValue {
   static CSSUnparsedValue* Create(
       const std::vector<CSSUnparsedSegment>& segments);
 
+  // The text of `data`, cut at each var().
+  static CSSUnparsedValue* FromCssVariableData(const CssVariableData& data);
+
+  static const CSSUnparsedValue* From(const CSSStyleValue& value);
+
   CSSUnparsedValue();
   ~CSSUnparsedValue() override;
 
@@ -57,6 +63,12 @@ class CSSUnparsedValue final : public CSSStyleValue {
 
   // CSSStyleValue:
   scoped_refptr<const CssValue> ToCssValue() const override;
+
+  // Only while script has not seen the value.
+  void Append(const CSSUnparsedSegment& segment);
+
+  // Whether a declaration may hold the text.
+  bool IsValidDeclarationValue() const;
 
   // The members of the interface.
   uint32_t Length() const;
@@ -85,7 +97,6 @@ class CSSUnparsedValue final : public CSSStyleValue {
     const cppgc::Member<CSSVariableReferenceValue> reference_;
   };
 
-  void Append(const CSSUnparsedSegment& segment);
   // Appends the segments with an empty comment between each two, or returns
   // false for a value that is one of its own fallbacks. `values_on_stack` are
   // those that this one is a fallback in.
