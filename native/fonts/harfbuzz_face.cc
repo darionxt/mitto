@@ -26,16 +26,23 @@
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
+// Copyright 2019 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // Upstream: third_party/blink/renderer/platform/fonts/shaping/harfbuzz_face.cc
+// Upstream: third_party/blink/renderer/platform/fonts/shaping/harfbuzz_font_data.h
 
 #include "mitto/fonts/harfbuzz_face.h"
 
 #include <stddef.h>
 
+#include <cmath>
 #include <optional>
 #include <type_traits>
 
 #include "base/compiler_specific.h"
+#include "base/containers/span.h"
 #include "base/no_destructor.h"
 #include "mitto/fonts/character.h"
 #include "mitto/fonts/copied_face.h"
@@ -196,6 +203,52 @@ void GetHorizontalAdvances(hb_font_t*,
   }
 }
 
+// The table's number of a glyph that HarfBuzz shapes with, or nullopt for a
+// glyph of the caller's copy that the table does not have.
+std::optional<Glyph> GlyphInTable(const HarfBuzzFace& face,
+                                  hb_codepoint_t glyph) {
+  if (const CopiedFace* const copy = face.copy()) {
+    return copy->GlyphInTable(glyph);
+  }
+  if (glyph >= face.platform_data().face().numbers().glyphs) {
+    return std::nullopt;
+  }
+  return static_cast<Glyph>(glyph);
+}
+
+hb_bool_t GetVerticalOrigin(hb_font_t*,
+                            void* font_data,
+                            hb_codepoint_t glyph,
+                            hb_position_t* x,
+                            hb_position_t* y,
+                            void*) {
+  const HarfBuzzFace& face = FaceOf(font_data);
+  // A glyph of a copy that the table lacks is placed as the missing one, which
+  // changes no advance.
+  float result[] = {0, 0};
+  const Glyph the_glyph = GlyphInTable(face, glyph).value_or(kMissingGlyph);
+  face.VerticalData().GetVerticalTranslationsForGlyphs(
+      base::span_from_ref(the_glyph), result);
+  *x = ToHarfBuzzPosition(-result[0]);
+  *y = ToHarfBuzzPosition(-result[1]);
+  return true;
+}
+
+// A glyph of a copy that the table lacks takes the face's height, as Blink
+// gives every glyph of a face without `vmtx`.
+hb_position_t GetVerticalAdvance(hb_font_t*,
+                                 void* font_data,
+                                 hb_codepoint_t glyph,
+                                 void*) {
+  const HarfBuzzFace& face = FaceOf(font_data);
+  const std::optional<Glyph> the_glyph = GlyphInTable(face, glyph);
+  if (!the_glyph) {
+    return ToHarfBuzzPosition(static_cast<float>(-face.height_fallback()));
+  }
+  float advance_height = -face.VerticalData().AdvanceHeight(*the_glyph);
+  return ToHarfBuzzPosition(advance_height);
+}
+
 hb_font_funcs_t* GetFontFunctions() {
   static const base::NoDestructor<hb::unique_ptr<hb_font_funcs_t>> functions(
       [] {
@@ -210,6 +263,10 @@ hb_font_funcs_t* GetFontFunctions() {
                                                nullptr, nullptr);
         hb_font_funcs_set_glyph_h_advances_func(
             made.get(), GetHorizontalAdvances, nullptr, nullptr);
+        hb_font_funcs_set_glyph_v_advance_func(made.get(), GetVerticalAdvance,
+                                               nullptr, nullptr);
+        hb_font_funcs_set_glyph_v_origin_func(made.get(), GetVerticalOrigin,
+                                              nullptr, nullptr);
         hb_font_funcs_make_immutable(made.get());
         return made;
       }());
@@ -222,13 +279,30 @@ HarfBuzzFace::HarfBuzzFace(const FontPlatformData& platform_data)
     : platform_data_(platform_data),
       copy_(platform_data.face().GetCopy()),
       font_(copy_ ? hb_font_create_sub_font(copy_->font())
-                  : hb_font_create(platform_data.face().GetHarfBuzzFace())) {
+                  : hb_font_create(platform_data.face().GetHarfBuzzFace())),
+      vertical_data_(platform_data.face()) {
   hb_font_set_funcs(font_.get(), GetFontFunctions(), this, nullptr);
   const int32_t scale = ToHarfBuzzPosition(platform_data.size());
   hb_font_set_scale(font_.get(), scale, scale);
   if (!GetOwnGlyph(*this, kSpace, &space_glyph_)) {
     space_glyph_ = kMissingGlyph;
   }
+
+  // HarfBuzzFontData::UpdateFallbackMetricsAndScale() for vertical layout,
+  // whose FontMetrics::AscentDescentWithHacks() rounds both on Windows as
+  // SkScalarRoundToScalar() does.
+  const PlatformMetrics metrics = platform_data.GetMetrics();
+  const float ascent = std::floor(metrics.ascent + 0.5f);
+  const float descent = std::floor(metrics.descent + 0.5f);
+  // Simulate the rounding that FontMetrics does so far for returning the
+  // integer Height()
+  height_fallback_ = static_cast<int>(lroundf(ascent) + lroundf(descent));
+  const int32_t units_per_em = platform_data.face().numbers().units_per_em;
+  const float size_per_unit =
+      platform_data.size() /
+      static_cast<float>(units_per_em ? units_per_em : 1);
+  vertical_data_.SetScaleAndFallbackMetrics(size_per_unit, ascent,
+                                            height_fallback_);
 }
 
 HarfBuzzFace::~HarfBuzzFace() = default;

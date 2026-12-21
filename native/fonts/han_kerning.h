@@ -37,12 +37,16 @@
 #ifndef MITTO_FONTS_HAN_KERNING_H_
 #define MITTO_FONTS_HAN_KERNING_H_
 
+// clang-format off
+#include <hb.h>
+// clang-format on
 #include <stdint.h>
 
 #include <string_view>
 #include <utility>
 #include <vector>
 
+#include "base/containers/span.h"
 #include "mitto/fonts/font_face.h"
 
 namespace mitto::fonts {
@@ -134,10 +138,12 @@ class HanKerning {
   };
 
   // Adds the places of the characters from `start` to `end` that `halt` narrows
-  // in `font`. False if the font trims nothing.
+  // in `font`. False if the font trims nothing, or if `features` turn on one
+  // that excludes `halt`, such as the `hwid` of a width variant.
   bool AppendIndices(uint32_t start,
                      uint32_t end,
                      const SimpleFontData& font,
+                     base::span<const hb_feature_t> features,
                      Options options,
                      std::vector<uint32_t>& indices);
 

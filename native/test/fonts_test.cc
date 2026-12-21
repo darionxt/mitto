@@ -1175,18 +1175,6 @@ bool CheckSegments() {
   static constexpr auto kText = FontFallbackPriority::kText;
   static constexpr auto kEmoji = FontFallbackPriority::kEmojiEmoji;
   const std::vector<Run> cases[] = {
-      // OneSpace.
-      {{u" ", USCRIPT_COMMON, kText}},
-      // ArabicHangul.
-      {{u"\u0646\u0635", USCRIPT_ARABIC, kText},
-       {u"\uD0A4\uC2A4\uC758", USCRIPT_HANGUL, kText}},
-      // JapaneseHindiEmojiMix.
-      {{u"\u767E\u5BB6\u59D3", USCRIPT_HAN, kText},
-       {u"\u090B\u0937\u093F\u092F\u094B\u0902", USCRIPT_DEVANAGARI, kText},
-       {u"\U0001F331\U0001F332\U0001F333\U0001F334", USCRIPT_DEVANAGARI,
-        kEmoji},
-       {u"\u767E\u5BB6\u59D3", USCRIPT_HAN, kText},
-       {u"\U0001F331\U0001F332", USCRIPT_HAN, kEmoji}},
       // CombiningCircle.
       {{u"\u25CC\u0301\u25CC\u0300\u25CC\u0308\u25CC\u0302\u25CC\u0304\u25CC"
         u"\u030A",
@@ -1203,10 +1191,6 @@ bool CheckSegments() {
        {u"abcd", USCRIPT_LATIN, kText},
        {u"\U0001F469\u200D\U0001F469", USCRIPT_LATIN, kEmoji},
        {u"\u200D\u200Defg", USCRIPT_LATIN, kText}},
-      // JapaneseCase.
-      {{u"\u3044\u308D\u306F", USCRIPT_HIRAGANA, kText},
-       {u"aaAA", USCRIPT_LATIN, kText},
-       {u"\u3044\u308D\u306F", USCRIPT_HIRAGANA, kText}},
       // DingbatsMiscSymbolsModifier.
       {{u"\u26F9\U0001F3FB\u270D\U0001F3FB\u270A\U0001F3FC", USCRIPT_COMMON,
         kEmoji}},

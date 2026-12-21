@@ -82,6 +82,8 @@
 #include <string>
 #include <vector>
 
+#include "mitto/fonts/font_orientation.h"
+#include "mitto/fonts/font_width_variant.h"
 #include "mitto/fonts/layout_locale.h"
 #include "mitto/fonts/text_spacing_trim.h"
 
@@ -144,6 +146,22 @@ struct FontDescription {
   // The script whose font settings the text takes.
   UScriptCode GetScriptForFont() const;
 
+  bool IsVerticalAnyUpright() const {
+    return ::mitto::fonts::IsVerticalAnyUpright(orientation);
+  }
+  bool IsVerticalNonCJKUpright() const {
+    return ::mitto::fonts::IsVerticalNonCJKUpright(orientation);
+  }
+  bool IsVerticalBaseline() const {
+    return ::mitto::fonts::IsVerticalBaseline(orientation);
+  }
+
+  // Blink's UpdateSyntheticOblique(): in upright vertical text, a slant of
+  // `font-style: oblique` with a negative angle is drawn rather than matched.
+  // A face is matched as for `normal` then, as GetFontStyle() does for any
+  // negative angle.
+  bool IsSyntheticOblique() const;
+
   // The style's, or none for the page's default font.
   std::vector<FontFamily> families;
   GenericFamily generic_family = GenericFamily::kNone;
@@ -160,6 +178,10 @@ struct FontDescription {
   LigaturesState common_ligatures = LigaturesState::kNormal;
   LigaturesState contextual_ligatures = LigaturesState::kNormal;
   TextSpacingTrim text_spacing_trim = TextSpacingTrim::kNormal;
+  // Of `writing-mode` and `text-orientation`.
+  FontOrientation orientation = FontOrientation::kHorizontal;
+  // The narrower glyphs that `text-combine-upright` asks for.
+  FontWidthVariant width_variant = kRegularWidth;
   // Whether `text-rendering` is `optimizeSpeed`, which leaves ligatures out.
   bool optimizes_speed = false;
   // Of `lang`, if the element has a language.

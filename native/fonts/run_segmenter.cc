@@ -12,21 +12,27 @@
 
 namespace mitto::fonts {
 
-RunSegmenter::RunSegmenter(std::u16string_view text)
+RunSegmenter::RunSegmenter(std::u16string_view text,
+                           FontOrientation run_orientation)
     : size_(base::checked_cast<uint32_t>(text.size())),
       script_run_iterator_(text),
-      symbols_iterator_(text) {}
+      symbols_iterator_(text) {
+  if (run_orientation == FontOrientation::kVerticalMixed) [[unlikely]] {
+    orientation_iterator_.emplace(text, run_orientation);
+  }
+}
 
 RunSegmenter::~RunSegmenter() = default;
 
 // static
 std::vector<RunSegmenter::Range> RunSegmenter::Segment(
-    std::u16string_view text) {
+    std::u16string_view text,
+    FontOrientation run_orientation) {
   std::vector<Range> segments;
   if (text.empty()) {
     return segments;
   }
-  RunSegmenter segmenter(text);
+  RunSegmenter segmenter(text, run_orientation);
   Range segment;
   while (segmenter.Consume(&segment)) {
     segments.push_back(segment);
@@ -57,8 +63,18 @@ bool RunSegmenter::Consume(Range* next_range) {
                                &candidate_range_.script);
   ConsumeIteratorPastLastSplit(symbols_iterator_, &symbols_iterator_position_,
                                &candidate_range_.font_fallback_priority);
-  last_split_ =
-      std::min(script_run_iterator_position_, symbols_iterator_position_);
+  if (orientation_iterator_) [[unlikely]] {
+    ConsumeIteratorPastLastSplit(*orientation_iterator_,
+                                 &orientation_iterator_position_,
+                                 &candidate_range_.render_orientation);
+    const uint32_t positions[] = {script_run_iterator_position_,
+                                  symbols_iterator_position_,
+                                  orientation_iterator_position_};
+    last_split_ = *std::ranges::min_element(positions);
+  } else {
+    last_split_ =
+        std::min(script_run_iterator_position_, symbols_iterator_position_);
+  }
 
   candidate_range_.start = candidate_range_.end;
   candidate_range_.end = last_split_;

@@ -137,13 +137,15 @@ std::optional<float> FontAspectValue(
       }
       break;
     case Metric::kChWidth:
-      size = font.WidthForCharacter('0');
+      // Blink's ZeroWidth(), which every font has: 0.5em without a "0", and
+      // the advance from top to bottom in upright vertical text.
+      size = font.ZeroInlineSize();
       break;
     case Metric::kIcWidth:
-      size = font.WidthForCharacter(0x6C34);
+      size = font.IdeographicAdvanceWidth();
       break;
     case Metric::kIcHeight:
-      // This needs the metrics of vertical text, which no font here has read.
+      size = font.IdeographicAdvanceHeight();
       break;
   }
   const float aspect = size ? *size / font_size : 1.0f;
