@@ -1,4 +1,5 @@
 // Copyright 2016 The Chromium Authors
+// Copyright 2018 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -59,6 +60,7 @@
 //
 // Upstream: third_party/blink/renderer/core/css/computed_style_css_value_mapping.cc
 // Upstream: third_party/blink/renderer/core/css/cssom/computed_style_property_map.cc
+// Upstream: third_party/blink/renderer/core/css/properties/longhands/custom_property.cc
 // Upstream: third_party/blink/renderer/core/dom/document.cc
 // Upstream: third_party/blink/renderer/core/dom/node.cc
 
@@ -80,6 +82,9 @@
 #include "mitto/dom/element.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_value.h"
+#include "v8/include/cppgc/garbage-collected.h"
+#include "v8/include/cppgc/member.h"
+#include "v8/include/cppgc/visitor.h"
 #include "v8/include/v8-isolate.h"
 
 namespace mitto {
@@ -194,25 +199,48 @@ std::vector<StylePropertyMapReadOnly::Entry> ComputedStylePropertyMap::Entries()
   return entries;
 }
 
+// A map and the document that it was read in, which keeps the map only while
+// the collector has not taken the document, and the next entry.
+class ComputedStyleMaps::MapInDocument final
+    : public cppgc::GarbageCollected<MapInDocument> {
+ public:
+  MapInDocument(const Document& document,
+                ComputedStylePropertyMap& map,
+                MapInDocument* next)
+      : map_(&document, &map), next_(next) {}
+
+  void Trace(cppgc::Visitor* visitor) const {
+    visitor->Trace(map_);
+    visitor->Trace(next_);
+  }
+
+  // Null once the collector has taken the document.
+  const Document* document() const { return map_.key.Get(); }
+  ComputedStylePropertyMap* map() const { return map_.value.Get(); }
+  MapInDocument* next() const { return next_.Get(); }
+  void set_next(MapInDocument* next) { next_ = next; }
+
+ private:
+  cppgc::EphemeronPair<const Document, ComputedStylePropertyMap> map_;
+  cppgc::Member<MapInDocument> next_;
+};
+
 ComputedStyleMaps::ComputedStyleMaps() = default;
 
 ComputedStyleMaps::~ComputedStyleMaps() = default;
 
 void ComputedStyleMaps::Trace(cppgc::Visitor* visitor) const {
-  for (const auto& [document, map] : maps_) {
-    visitor->Trace(document);
-    visitor->Trace(map);
-  }
+  visitor->Trace(first_);
 }
 
 ComputedStylePropertyMap* ComputedStyleMaps::MapOf(Element& element) {
   const Document& document = element.GetDocument();
-  if (const auto found = Find(document); found != maps_.end()) {
-    return found->second.Get();
+  if (const MapInDocument* const found = Find(document)) {
+    return found->map();
   }
   auto* const map =
       bindings::MakeGarbageCollected<ComputedStylePropertyMap>(element);
-  maps_.emplace_back(&document, map);
+  Add(document, *map);
   return map;
 }
 
@@ -223,23 +251,56 @@ void ComputedStyleMaps::DidMoveToNewDocument(const Document& old_document,
       new_document.IsCurrentDocumentOfItsWindow()) {
     return;
   }
-  const auto found = Find(old_document);
-  if (found == maps_.end()) {
+  const MapInDocument* const found = Find(old_document);
+  if (!found) {
     return;
   }
-  ComputedStylePropertyMap* const map = found->second.Get();
-  maps_.erase(found);
-  if (Find(new_document) == maps_.end()) {
-    maps_.emplace_back(&new_document, map);
+  ComputedStylePropertyMap* const map = found->map();
+  Remove(*found);
+  if (!Find(new_document)) {
+    Add(new_document, *map);
   }
 }
 
-std::vector<ComputedStyleMaps::MapInDocument>::iterator ComputedStyleMaps::Find(
+ComputedStyleMaps::MapInDocument* ComputedStyleMaps::Find(
     const Document& document) {
-  std::erase_if(maps_, [](const MapInDocument& map) { return !map.first; });
-  return std::ranges::find(maps_, &document, [](const MapInDocument& map) {
-    return map.first.Get();
-  });
+  MapInDocument* found = nullptr;
+  MapInDocument* previous = nullptr;
+  for (MapInDocument* entry = first_.Get(); entry; entry = entry->next()) {
+    if (!entry->document()) {
+      if (previous) {
+        previous->set_next(entry->next());
+      } else {
+        first_ = entry->next();
+      }
+      continue;
+    }
+    if (entry->document() == &document) {
+      found = entry;
+    }
+    previous = entry;
+  }
+  return found;
+}
+
+void ComputedStyleMaps::Add(const Document& document,
+                            ComputedStylePropertyMap& map) {
+  first_ = bindings::MakeGarbageCollected<MapInDocument>(document, map,
+                                                         first_.Get());
+}
+
+void ComputedStyleMaps::Remove(const MapInDocument& entry) {
+  if (first_.Get() == &entry) {
+    first_ = entry.next();
+    return;
+  }
+  for (MapInDocument* previous = first_.Get(); previous;
+       previous = previous->next()) {
+    if (previous->next() == &entry) {
+      previous->set_next(entry.next());
+      return;
+    }
+  }
 }
 
 }  // namespace mitto

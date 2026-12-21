@@ -4,7 +4,8 @@ tests/computed_style_map_cases.js runs in the Page program. What it gives is com
 same script, which tests/data/computed_style_map_cases.json holds.
 
 The recording comes from Chrome for Testing 157.0.8103.79 on macOS, headless, twice with the same result.
-docs/runtime.md, "The Typed OM", says where a Page's map differs, which are the cases of _KNOWN_GAPS.
+docs/runtime.md, "The Typed OM", says where a Page's map differs, which is what _KNOWN_GAPS holds: each part of the
+recording there must differ, and the rest must not.
 """
 
 import json
@@ -23,12 +24,36 @@ _SCRIPT = (_TESTS / "computed_style_map_cases.js").read_text(encoding="utf-8")
 _CASES: dict[str, Any] = json.loads(
     (_TESTS / "data" / "computed_style_map_cases.json").read_text(encoding="utf-8"),
 )["cases"]
-# The cases that a Page does not give as Chrome does, with why.
-_KNOWN_GAPS = {
-    "what depends on a box": "a Page lays out no box yet",
-    "transforms": "a matrix needs DOMMatrix",
-    "registered properties": "the cascade does not compute registered custom properties yet",
+# The value of getComputedStyle() in a row of the box's case, its last.
+_COMPUTED = "getComputedStyle()"
+_NO_BOX = "getComputedStyle() reads the box, which a Page does not lay out yet"
+_NO_MATRIX = "a matrix needs DOMMatrix"
+_NO_REGISTRATION = "the cascade does not compute registered custom properties yet"
+# What a Page does not give as Chrome does, with why: a whole case, a row of a case's list by its first value, or the
+# value of getComputedStyle() in one.
+_KNOWN_GAPS: dict[tuple[str, ...], str] = {
+    **{
+        ("what depends on a box", name, _COMPUTED): _NO_BOX
+        for name in (
+            "width",
+            "height",
+            "margin-top",
+            "margin",
+            "padding-left",
+            "padding",
+            "top",
+            "bottom",
+            "transform",
+            "transform-origin",
+            "inline-size",
+            "block-size",
+        )
+    },
+    **{("transforms", text): _NO_MATRIX for text in ("matrix(1, 2, 3, 4, 5, 6)", "scale(2) matrix(1, 0, 0, 1, 0, 0)")},
+    ("registered properties",): _NO_REGISTRATION,
 }
+# What stands for a known gap where a case is compared.
+_GAP = "<a known gap>"
 
 
 @pytest.fixture(scope="module")
@@ -50,18 +75,88 @@ def cases() -> dict[str, Any]:
     return record
 
 
+def _without_known_gaps(name: str, value: Any) -> Any:
+    """Return what a case gave, with _GAP for each of its known gaps."""
+    if (name,) in _KNOWN_GAPS:
+        return _GAP
+    if not any(path[0] == name for path in _KNOWN_GAPS):
+        return value
+    rows: list[Any] = []
+    for row in value:
+        if (name, row[0]) in _KNOWN_GAPS:
+            rows.append(_GAP)
+        elif (name, row[0], _COMPUTED) in _KNOWN_GAPS:
+            rows.append([*row[:-1], _GAP])
+        else:
+            rows.append(row)
+    return rows
+
+
+def _known_gap(value: Any, path: tuple[str, ...]) -> Any:
+    """Return the part of what a case gave that a known gap's path names."""
+    if len(path) == 1:
+        return value
+    row = next(row for row in value if row[0] == path[1])
+    return row if len(path) == 2 else row[-1]
+
+
+@pytest.mark.parametrize("name", list(_CASES))
+def test_a_case_gives_what_chrome_gives(cases: dict[str, Any], name: str) -> None:
+    assert _without_known_gaps(name, cases[name]) == _without_known_gaps(name, _CASES[name])
+
+
 @pytest.mark.parametrize(
-    "name",
+    "path",
     [
-        pytest.param(name, marks=pytest.mark.xfail(reason=_KNOWN_GAPS[name], strict=True))
-        if name in _KNOWN_GAPS
-        else name
-        for name in _CASES
+        pytest.param(
+            path, marks=pytest.mark.xfail(reason=reason, raises=AssertionError, strict=True), id=" / ".join(path)
+        )
+        for path, reason in _KNOWN_GAPS.items()
     ],
 )
-def test_a_case_gives_what_chrome_gives(cases: dict[str, Any], name: str) -> None:
-    assert cases[name] == _CASES[name]
+def test_a_known_gap_differs_from_chrome(cases: dict[str, Any], path: tuple[str, ...]) -> None:
+    assert _known_gap(cases[path[0]], path) == _known_gap(_CASES[path[0]], path)
 
 
 def test_the_cases_are_those_of_the_recording(cases: dict[str, Any]) -> None:
     assert list(cases) == list(_CASES)
+
+
+def test_a_map_goes_with_the_document_that_it_was_read_in() -> None:
+    # Blink keeps an element's maps in the documents that they were read in, so the map of a document that the element
+    # left goes with that document, though the element lives on, and the map of one that lives stays: true,true,true in
+    # Chrome for Testing 157.0.8103.79 with --expose-gc, headless, twice. gc() is V8's, which --expose-gc gives the Page
+    # program.
+    program = os.environ.get(_PROGRAM_ENV_VAR)
+    if not program:
+        pytest.skip(f"no Page program; set {_PROGRAM_ENV_VAR} to run this test")
+    script = """(async () => {
+        const element = document.createElement('div');
+        const stays = document.implementation.createHTMLDocument('');
+        let gone;
+        let kept;
+        let control;
+        (() => {
+            const left = document.implementation.createHTMLDocument('');
+            left.body.append(left.adoptNode(element));
+            gone = new WeakRef(element.computedStyleMap());
+            stays.body.append(stays.adoptNode(element));
+            kept = new WeakRef(element.computedStyleMap());
+            control = new WeakRef({});
+        })();
+        document.documentElement.append(element);
+        await new Promise((resolve) => setTimeout(resolve));
+        gc();
+        await new Promise((resolve) => setTimeout(resolve));
+        gc();
+        return [gone.deref() === undefined, kept.deref() !== undefined, control.deref() === undefined].join();
+    })()"""
+    result = subprocess.run(
+        [program, "--js-flags=--expose-gc", "-"],
+        input=script,
+        capture_output=True,
+        encoding="utf-8",
+        timeout=TIMEOUT_SECONDS,
+        check=False,
+    )
+    assert (result.returncode, result.stderr, result.stdout) == (0, "", "true,true,true\n")

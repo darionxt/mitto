@@ -1361,7 +1361,6 @@ Where Blink makes a calculation that stops its renderer, such as a scale of two 
 Known Gaps:
 
 - `toMatrix()` of a transform and of its components, and `CSSMatrixComponent`, which need `DOMMatrix`: a `CSSMatrixComponent` that a page makes has no text and is not 2D, and a `transform` with a matrix is a `CSSStyleValue` of its text.
-- What `computedStyleMap()` gives where Chrome reads the element's box, such as a `width` of 50%: the value that an element without a box has, as for `getComputedStyle()`.
 - The values in `computedStyleMap()` of the properties that the Runtime does not parse yet, which its map lacks, though its `size` counts them.
 
 [`tests/test_page_typed_om_values.py`](../tests/test_page_typed_om_values.py) has what Chrome 157 gave for a script that makes such values, and [`tests/test_page_style_property_maps.py`](../tests/test_page_style_property_maps.py) for one that uses the maps, with 40 texts and 42 values for every property. [`tests/test_page_computed_style_map.py`](../tests/test_page_computed_style_map.py) does the same for `computedStyleMap()`.

@@ -14,7 +14,6 @@
 #include <stdint.h>
 
 #include <string>
-#include <utility>
 #include <vector>
 
 #include "base/memory/scoped_refptr.h"
@@ -54,8 +53,12 @@ class ComputedStylePropertyMap final : public StylePropertyMapReadOnly {
   const cppgc::Member<Element> element_;
 };
 
-// The maps of an element, one for each document that it was read in: Blink
-// keeps them in the documents.
+// The maps of an element, one for each document that it was read in. Blink
+// keeps them in the documents, in a table whose entries last as long as their
+// elements do. Here an element keeps them, and each lasts only as long as its
+// document does, so that a map lasts as long as both, as in Blink. The entries
+// are objects on the heap, which V8's collector traces on threads of its own
+// while a script adds them (heap_vector.h).
 class ComputedStyleMaps final
     : public cppgc::GarbageCollected<ComputedStyleMaps> {
  public:
@@ -73,12 +76,15 @@ class ComputedStyleMaps final
                             const Document& new_document);
 
  private:
-  using MapInDocument = std::pair<cppgc::WeakMember<const Document>,
-                                  cppgc::Member<ComputedStylePropertyMap>>;
+  class MapInDocument;
 
-  std::vector<MapInDocument>::iterator Find(const Document& document);
+  // The entry of `document`, or null. It drops those whose documents the
+  // collector has taken.
+  MapInDocument* Find(const Document& document);
+  void Add(const Document& document, ComputedStylePropertyMap& map);
+  void Remove(const MapInDocument& entry);
 
-  std::vector<MapInDocument> maps_;
+  cppgc::Member<MapInDocument> first_;
 };
 
 }  // namespace mitto
