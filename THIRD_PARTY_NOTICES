@@ -18801,6 +18801,8 @@ Files:
   native/dom/document_type.h
   native/dom/dom_implementation.cc
   native/dom/dom_implementation.h
+  native/dom/dom_matrix_read_only.cc
+  native/dom/dom_matrix_read_only.h
   native/dom/dom_parser.cc
   native/dom/dom_parser.h
   native/dom/element.cc
@@ -19320,6 +19322,11 @@ Copyright (C) 2008 Nokia Corporation and/or its subsidiary(-ies)
 Copyright (C) 2008 Holger Hans Peter Freyther
 Copyright (C) 2008 Torch Mobile Inc. All rights reserved.
     (http://www.torchmobile.com/)
+Copyright (C) 2000 Lars Knoll (knoll@kde.org)
+(C) 2000 Antti Koivisto (koivisto@kde.org)
+(C) 2000 Dirk Mueller (mueller@kde.org)
+Copyright (C) 2003, 2005, 2006, 2007, 2008 Apple Inc. All rights reserved.
+Copyright (C) 2006 Graham Dennis (graham.dennis@gmail.com)
 Copyright (C) 2003-2011, 2013, 2014 Apple Inc. All rights reserved.
 Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc.
     All rights reserved.
@@ -19392,7 +19399,6 @@ Copyright (C) 2004, 2005, 2006, 2007, 2008, 2010 Apple Inc. All rights
     reserved.
 Copyright (C) 2004, 2008, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2012 Samsung Electronics. All rights reserved.
-(C) 2000 Dirk Mueller (mueller@kde.org)
 Copyright (C) 2005, 2011 Apple Inc. All rights reserved.
 Copyright (C) 2006, 2007, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2009 Rob Buis (rwlbuis@gmail.com)
@@ -19512,8 +19518,6 @@ Copyright (C) 2006 Alexey Proskuryakov (ap@nypop.com)
 Copyright (C) 2006, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2003, 2006, 2010, 2011 Apple Inc. All rights reserved.
 Copyright (c) 2007, 2008, 2010 Google Inc. All rights reserved.
-Copyright (C) 2000 Lars Knoll (knoll@kde.org)
-(C) 2000 Antti Koivisto (koivisto@kde.org)
 Copyright (C) 2003, 2006, 2007, 2010, 2011 Apple Inc. All rights reserved.
 Copyright (C) 2006, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2007-2009 Torch Mobile, Inc.
@@ -19533,7 +19537,6 @@ Copyright (C) 2003, 2006, 2007, 2009 Apple Inc. All rights reserved.
 Copyright (C) 2000 Dirk Mueller (mueller@kde.org)
 Copyright (C) Research In Motion Limited 2011-2012. All rights reserved.
 Copyright (C) 2004, 2005, 2006, 2007, 2009 Apple Inc. All rights reserved.
-Copyright (C) 2006 Graham Dennis (graham.dennis@gmail.com)
 Copyright (C) 2004-2009, 2013 Apple Inc. All rights reserved.
 Copyright (C) 2006, 2007, 2008, 2009, 2010, 2011, 2012, 2013 Apple Inc. All
     Rights Reserved.
@@ -19549,7 +19552,6 @@ Copyright (C) 2005, 2006, 2007, 2008, 2009, 2010, 2011, 2012 Apple Inc. All
     rights reserved.
 Copyright (C) 2012 Google Inc. All rights reserved.
     This file is part of the theme implementation for form controls in WebCore.
-Copyright (C) 2003, 2005, 2006, 2007, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2015 Collabora Ltd. All rights reserved.
 (C) 2001 Dirk Mueller ( mueller@kde.org )
 Copyright (C) 2011 Rik Cabanier (cabanier@adobe.com)
@@ -22537,6 +22539,8 @@ Files of mitto:
   native/dom/document_type.h
   native/dom/dom_implementation.cc
   native/dom/dom_implementation.h
+  native/dom/dom_matrix_read_only.cc
+  native/dom/dom_matrix_read_only.h
   native/dom/dom_parser.cc
   native/dom/dom_parser.h
   native/dom/dom_token_list.cc

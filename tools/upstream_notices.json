@@ -1670,6 +1670,17 @@
 "geolocation_position_error.h":[["490846d7","Copyright (C) 2008 Apple Inc. All Rights Reserved."]]
 },
 "third_party/blink/renderer/core/geometry":{
+"dom_matrix.cc":[["0a940c1a","Copyright 2014 The Chromium Authors"]],
+"dom_matrix.h":[["0a940c1a","Copyright 2014 The Chromium Authors"]],
+"dom_matrix_read_only.cc":[["0a940c1a","Copyright 2014 The Chromium Authors"]],
+"dom_matrix_read_only.h":[["0a940c1a","Copyright 2014 The Chromium Authors"]],
+"dom_matrix_test.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
+"dom_point.cc":[["0a940c1a","Copyright 2014 The Chromium Authors"]],
+"dom_point.h":[["0a940c1a","Copyright 2014 The Chromium Authors"]],
+"dom_point_read_only.cc":[["0a940c1a","Copyright 2014 The Chromium Authors"]],
+"dom_point_read_only.h":[["0a940c1a","Copyright 2014 The Chromium Authors"]],
+"dom_quad.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
+"dom_quad.h":[["0a940c1a","Copyright 2017 The Chromium Authors"]],
 "dom_rect.cc":[["0a940c1a","Copyright 2014 The Chromium Authors"]],
 "dom_rect_read_only.cc":[["0a940c1a","Copyright 2014 The Chromium Authors"]],
 "geometry_util.h":[["0a940c1a","Copyright 2020 The Chromium Authors"]]
