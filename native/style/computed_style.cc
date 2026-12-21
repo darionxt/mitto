@@ -32,6 +32,8 @@
 #include <utility>
 
 #include "base/no_destructor.h"
+#include "base/notreached.h"
+#include "mitto/style/style_font.h"
 
 namespace mitto {
 
@@ -372,6 +374,43 @@ bool ComputedStyleBuilder::SetEffectiveZoom(float zoom) {
   }
   SetEffectiveZoomInternal(zoom);
   return true;
+}
+
+// Compute the FontOrientation from this style. It's derived from WritingMode
+// and TextOrientation.
+fonts::FontOrientation ComputedStyleBuilder::ComputeFontOrientation() const {
+  // https://drafts.csswg.org/css-writing-modes/#propdef-text-orientation
+  // > the property has no effect in horizontal typographic modes.
+  const WritingMode writing_mode = GetWritingMode();
+  if (writing_mode == WritingMode::kHorizontalTb ||
+      writing_mode == WritingMode::kSidewaysLr ||
+      writing_mode == WritingMode::kSidewaysRl) {
+    return fonts::FontOrientation::kHorizontal;
+  }
+  switch (GetTextOrientation()) {
+    case ETextOrientation::kMixed:
+      return fonts::FontOrientation::kVerticalMixed;
+    case ETextOrientation::kUpright:
+      return fonts::FontOrientation::kVerticalUpright;
+    case ETextOrientation::kSideways:
+      return fonts::FontOrientation::kVerticalRotated;
+    default:
+      NOTREACHED();
+  }
+}
+
+// Update FontOrientation in FontDescription if it is different. FontBuilder
+// takes care of updating it, but if WritingMode or TextOrientation were
+// changed after the style was constructed, this function synchronizes
+// FontOrientation to match to this style.
+void ComputedStyleBuilder::UpdateFontOrientation() {
+  const fonts::FontOrientation orientation = ComputeFontOrientation();
+  if (GetFontDescription().orientation == orientation) {
+    return;
+  }
+  StyleFontDescription font_description = GetFontDescription();
+  font_description.orientation = orientation;
+  SetFont(GetFont()->WithDescription(std::move(font_description)));
 }
 
 void ComputedStyleBuilder::SetVariableData(
