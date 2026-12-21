@@ -28,6 +28,13 @@ class LayoutFlexibleBox final : public LayoutBlock {
 
   const char* GetName() const override;
 
+  // Whether Chrome lays out parts of the element's own shadow tree in this
+  // box, which have no boxes here, so that the box's layout is not Chrome's:
+  // those of a `select`, a `meter`, a `progress`, a `details` and a `marquee`,
+  // and of an `input` other than a checkbox or a radio button. Blink has no
+  // such method, as it has the parts.
+  bool HasPartsWithoutBoxes() const;
+
  protected:
   bool IsChildAllowed(LayoutObject* child,
                       const ComputedStyle& style) const override;

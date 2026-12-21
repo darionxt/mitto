@@ -7,7 +7,9 @@
 #include <utility>
 
 #include "mitto/dom/element.h"
+#include "mitto/dom/html_input_element.h"
 #include "mitto/dom/html_select_element.h"
+#include "mitto/dom/input_type.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/writing_mode_utils.h"
 
@@ -68,6 +70,25 @@ bool LayoutFlexibleBox::HasLeftOverflow() const {
 
 const char* LayoutFlexibleBox::GetName() const {
   return "LayoutFlexibleBox";
+}
+
+bool LayoutFlexibleBox::HasPartsWithoutBoxes() const {
+  const Node* const node = GetNode();
+  if (!node || !node->IsElementNode()) {
+    return false;
+  }
+  const auto& element = static_cast<const Element&>(*node);
+  if (element.HasHTMLTagName(u"input")) {
+    const InputType::Type type =
+        static_cast<const HTMLInputElement&>(element).GetInputType().type();
+    return type != InputType::Type::kCheckbox &&
+           type != InputType::Type::kRadio;
+  }
+  return element.HasHTMLTagName(u"select") ||
+         element.HasHTMLTagName(u"meter") ||
+         element.HasHTMLTagName(u"progress") ||
+         element.HasHTMLTagName(u"details") ||
+         element.HasHTMLTagName(u"marquee");
 }
 
 bool LayoutFlexibleBox::IsChildAllowed(LayoutObject* child,

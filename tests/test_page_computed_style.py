@@ -124,6 +124,28 @@ def test_an_item_of_a_flexible_box_has_the_size_that_its_line_gives_it() -> None
     assert "Window.prototype.getComputedStyle" not in known_gaps
 
 
+@pytest.mark.parametrize(
+    "markup",
+    [
+        "<select><option>a</option></select>",
+        "<input type=range>",
+        "<input type=date style='display: flex'>",
+        "<details style='display: flex'><summary>a</summary></details>",
+        "<meter style='display: flex; width: auto'></meter>",
+        "<progress style='appearance: none; display: flex; width: auto'></progress>",
+    ],
+)
+def test_a_flexible_box_whose_parts_have_no_boxes_is_a_known_gap(markup: str) -> None:
+    """Chrome lays out parts of the element's own shadow tree in its box, which have none here."""
+    _, known_gaps = _evaluate(
+        f"""((markup) => {{
+          document.body.innerHTML = markup;
+          return JSON.stringify(getComputedStyle(document.body.firstElementChild).width);
+        }})({json.dumps(markup)})"""
+    )
+    assert "Window.prototype.getComputedStyle" in known_gaps
+
+
 # Chrome 157's order of the attributes, where a style of the element comes
 # between the write of its inline style and that of its ID.
 @pytest.mark.parametrize(
