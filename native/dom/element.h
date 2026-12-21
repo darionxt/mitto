@@ -82,6 +82,8 @@ class InlineCSSStyleDeclaration;
 class ComputedStyleMaps;
 class InlineStylePropertyMap;
 class NamedNodeMap;
+class PseudoElement;
+class PseudoElementData;
 class ShadowRoot;
 class StylePropertyMap;
 class StylePropertyMapReadOnly;
@@ -537,6 +539,11 @@ class Element : public Node {
   // nowhere.
   const ComputedStyle* BoxStyle() const { return box_style_.get(); }
   void SetBoxStyle(scoped_refptr<const ComputedStyle> style);
+  // Its pseudo-element that has a box, as the last update left them, or null.
+  PseudoElement* GetPseudoElement(PseudoId pseudo_id) const;
+  bool HasPseudoElements() const { return pseudo_elements_; }
+  void SetPseudoElement(PseudoId pseudo_id, PseudoElement* pseudo_element);
+  void ClearPseudoElements() { pseudo_elements_ = nullptr; }
   // What an element that loads something for its box does at
   // Element::AttachLayoutTree(), which made the element's boxes, and at
   // Element::DetachLayoutTree(), after which it has none. Neither may change
@@ -1003,6 +1010,7 @@ class Element : public Node {
   uint64_t computed_style_version_ = 0;
   std::unique_ptr<PseudoElementStyles> pseudo_element_styles_;
   scoped_refptr<const ComputedStyle> box_style_;
+  cppgc::Member<PseudoElementData> pseudo_elements_;
   // Null until a random() of the element's own asks for a value.
   std::unique_ptr<std::map<std::u16string, double>> random_base_values_;
 };

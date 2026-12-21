@@ -147,7 +147,8 @@ def test_a_style_writes_the_style_attribute_where_chrome_does(rules: str, attrib
 @pytest.mark.parametrize(
     ("markup", "pseudo_element", "is_gap"),
     [
-        ("<style>p::before { content: 'a' }</style><p></p>", "::before", True),
+        # A ::before has its box, so its used width is no gap.
+        ("<style>p::before { content: 'a' }</style><p></p>", "::before", False),
         ("<p></p>", "::before", False),
         # Nothing shows what an image's rules put before or after it.
         ("<style>img::before { content: 'a' }</style><img>", "::before", False),

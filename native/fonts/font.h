@@ -71,7 +71,7 @@ class Font {
   float TabWidth(const text::TabSize& tab_size) const;
   float TabWidth(const text::TabSize& tab_size, float position) const;
 
-  // What `ch` takes, in pixels, and what `ic` takes.
+  // What `ch` takes, in pixels, and what `ic` takes, along the line.
   float ZeroWidth() const;
   float IdeographicWidth() const;
 
