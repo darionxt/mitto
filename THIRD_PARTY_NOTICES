@@ -17513,6 +17513,8 @@ Files:
   native/dom/data_transfer.h
   native/dom/data_transfer_item_list.cc
   native/dom/data_transfer_item_list.h
+  native/dom/dom_rect_list.cc
+  native/dom/dom_rect_list.h
   native/dom/dom_timer.cc
   native/dom/dom_timer.h
   native/dom/error_reporting.cc
@@ -17599,6 +17601,8 @@ Files:
   native/fonts/font_width_variant.h
   native/header_rules.h
   native/http_header_map.h
+  native/layout/geometry/transform_state.cc
+  native/layout/geometry/transform_state.h
   native/layout/layout_object_child_list.cc
   native/layout/layout_object_child_list.h
   native/layout/layout_object_factory.cc
@@ -17641,6 +17645,7 @@ Copyright (C) 2010 Nokia Corporation and/or its subsidiary(-ies)
 Copyright (C) 2006, 2007, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2006, 2007 Apple Inc.  All rights reserved.
 Copyright (C) 2008, 2009 Google Inc.
+Copyright (C) 2009 Apple Inc. All Rights Reserved.
 Copyright (C) 2008 Apple Inc. All Rights Reserved.
 Copyright (C) 2006, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2009 Google Inc. All rights reserved.
@@ -17711,7 +17716,6 @@ Copyright (C) 2009, 2012 Google Inc. All rights reserved.
 Copyright (C) 2006 Apple Computer, Inc.  All rights reserved.
 Copyright (C) 2009, 2010 Apple Inc. All rights reserved.
 Copyright (C) Research In Motion Limited 2010. All rights reserved.
-Copyright (C) 2009 Apple Inc. All Rights Reserved.
 Copyright (C) 2011 Google, Inc.  All rights reserved.
 Copyright (C) 2012 Google Inc.  All rights reserved.
 
@@ -18636,6 +18640,8 @@ version of this file under any of the LGPL, the MPL or the GPL.
 
 ================================================================================
 Files:
+  native/layout/map_coordinates.cc
+  native/layout/map_coordinates.h
   native/layout/scrollbars.cc
   native/layout/scrollbars.h
   native/style/style_resolver_state.cc
@@ -18644,22 +18650,22 @@ Licence texts:
   //net/third_party/mozilla_security_manager/LICENSE
   //third_party/rust-toolchain/share/doc/rustc/licenses/GPL-2.0-only.txt
 
-Copyright (C) 2003, 2009, 2012 Apple Inc. All rights reserved.
+Copyright (C) 2006, 2007, 2008, 2009, 2010, 2011, 2012 Apple Inc. All rights
+    reserved.
 Portions are Copyright (C) 1998 Netscape Communications Corporation.
 Other contributors:
     Robert O'Callahan <roc+@cs.cmu.edu>
     David Baron <dbaron@dbaron.org>
-    Christian Biesinger <cbiesinger@web.de>
+    Christian Biesinger <cbiesinger@gmail.com>
     Randall Jesup <rjesup@wgate.com>
     Roland Mainz <roland.mainz@informatik.med.uni-giessen.de>
     Josh Soref <timeless@mac.com>
     Boris Zbarsky <bzbarsky@mit.edu>
-Copyright (C) 2006, 2007, 2008, 2009, 2010, 2011, 2012 Apple Inc. All rights
-    reserved.
+Copyright (C) 2003, 2009, 2012 Apple Inc. All rights reserved.
 Other contributors:
     Robert O'Callahan <roc+@cs.cmu.edu>
     David Baron <dbaron@dbaron.org>
-    Christian Biesinger <cbiesinger@gmail.com>
+    Christian Biesinger <cbiesinger@web.de>
     Randall Jesup <rjesup@wgate.com>
     Roland Mainz <roland.mainz@informatik.med.uni-giessen.de>
     Josh Soref <timeless@mac.com>
@@ -18805,6 +18811,7 @@ Files:
   native/dom/dom_parser.h
   native/dom/element.cc
   native/dom/element.h
+  native/dom/element_geometry.cc
   native/dom/element_rule_collector.cc
   native/dom/element_rule_collector.h
   native/dom/email_input_type.cc
@@ -18944,6 +18951,8 @@ Files:
   native/dom/media_list.cc
   native/dom/media_list.h
   native/dom/media_query_list.h
+  native/dom/mouse_event_geometry.cc
+  native/dom/mouse_event_geometry.h
   native/dom/mutation_observer.cc
   native/dom/mutation_observer.h
   native/dom/named_node_map.cc
@@ -19073,6 +19082,7 @@ Files:
   native/fonts/simple_font_data.h
   native/http_header_map.cc
   native/http_header_map.h
+  native/layout/adjust_for_absolute_zoom.h
   native/layout/inline/fragment_item.cc
   native/layout/inline/fragment_item.h
   native/layout/layout_block.cc
@@ -19095,6 +19105,8 @@ Files:
   native/layout/layout_text_fragment.h
   native/layout/layout_view.cc
   native/layout/layout_view.h
+  native/layout/map_coordinates.cc
+  native/layout/map_coordinates.h
   native/layout/used_lengths.cc
   native/layout/used_lengths.h
   native/page/favicon_loader.cc
@@ -19321,14 +19333,16 @@ Copyright (C) 2008 Holger Hans Peter Freyther
 Copyright (C) 2008 Torch Mobile Inc. All rights reserved.
     (http://www.torchmobile.com/)
 Copyright (C) 2003-2011, 2013, 2014 Apple Inc. All rights reserved.
+Copyright (C) 2004-2008, 2013, 2014 Apple Inc. All rights reserved.
+Copyright (C) 2011 Motorola Mobility. All rights reserved.
+Copyright (C) 2004, 2005, 2006, 2007, 2008, 2010 Apple Inc. All rights
+    reserved.
 Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc.
     All rights reserved.
 Copyright (C) 2013 Google Inc. All rights reserved.
 Copyright (C) 2003, 2005, 2006, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc. All
     rights reserved.
-Copyright (C) 2004-2008, 2013, 2014 Apple Inc. All rights reserved.
-Copyright (C) 2011 Motorola Mobility. All rights reserved.
 Copyright (C) 2004, 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights
     reserved.
 Copyright (C) 2004, 2006, 2009, 2010 Apple Inc. All rights reserved.
@@ -19388,8 +19402,6 @@ Copyright (C) 2003, 2004, 2005, 2006, 2007, 2010, 2011, 2012 Apple Inc. All
 Copyright (C) 2006, 2007, 2009 Apple Inc. All rights reserved.
 Copyright (C) 2004, 2006, 2008, 2009 Apple Inc. All rights reserved.
 Copyright (C) 2009 Ericsson AB. All rights reserved.
-Copyright (C) 2004, 2005, 2006, 2007, 2008, 2010 Apple Inc. All rights
-    reserved.
 Copyright (C) 2004, 2008, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2012 Samsung Electronics. All rights reserved.
 (C) 2000 Dirk Mueller (mueller@kde.org)
@@ -19520,6 +19532,9 @@ Copyright (C) 2007-2009 Torch Mobile, Inc.
 This file is part of the internal font implementation.
 Copyright (C) 2006, 2008, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2007-2008 Torch Mobile, Inc.
+Copyright (C) 2003, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc. All
+    rights reserved.
+Copyright (C) 2006 Graham Dennis (graham.dennis@gmail.com)
 Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2010 Apple Inc.
     All rights reserved.
 (C) 2005 Allan Sandfeld Jensen (kde@carewolf.com)
@@ -19533,14 +19548,11 @@ Copyright (C) 2003, 2006, 2007, 2009 Apple Inc. All rights reserved.
 Copyright (C) 2000 Dirk Mueller (mueller@kde.org)
 Copyright (C) Research In Motion Limited 2011-2012. All rights reserved.
 Copyright (C) 2004, 2005, 2006, 2007, 2009 Apple Inc. All rights reserved.
-Copyright (C) 2006 Graham Dennis (graham.dennis@gmail.com)
 Copyright (C) 2004-2009, 2013 Apple Inc. All rights reserved.
 Copyright (C) 2006, 2007, 2008, 2009, 2010, 2011, 2012, 2013 Apple Inc. All
     Rights Reserved.
 Copyright (C) 2006, 2007, 2008, 2012, 2013 Apple Inc. All rights reserved
 Copyright (C) Research In Motion Limited 2009. All rights reserved.
-Copyright (C) 2003, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc. All
-    rights reserved.
 Copyright (C) 2003, 2005, 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights
     reserved.
 Copyright (C) 2003, 2005, 2006, 2007, 2008, 2010 Apple Inc. All rights
@@ -22543,6 +22555,7 @@ Files of mitto:
   native/dom/dom_token_list.h
   native/dom/element.cc
   native/dom/element.h
+  native/dom/element_geometry.cc
   native/dom/element_rule_collector.cc
   native/dom/element_rule_collector.h
   native/dom/email_input_type.cc
@@ -22687,6 +22700,8 @@ Files of mitto:
   native/dom/mime_type.h
   native/dom/mime_type_array.cc
   native/dom/mime_type_array.h
+  native/dom/mouse_event_geometry.cc
+  native/dom/mouse_event_geometry.h
   native/dom/mutation_observer.cc
   native/dom/mutation_observer.h
   native/dom/named_node_map.cc
@@ -22827,6 +22842,7 @@ Files of mitto:
   native/fonts/simple_font_data.h
   native/http_header_map.cc
   native/http_header_map.h
+  native/layout/adjust_for_absolute_zoom.h
   native/layout/inline/fragment_item.cc
   native/layout/inline/fragment_item.h
   native/layout/layout_block.cc
@@ -22849,6 +22865,8 @@ Files of mitto:
   native/layout/layout_text_fragment.h
   native/layout/layout_view.cc
   native/layout/layout_view.h
+  native/layout/map_coordinates.cc
+  native/layout/map_coordinates.h
   native/layout/scrollbars.cc
   native/layout/scrollbars.h
   native/layout/used_lengths.cc

@@ -1,3 +1,8 @@
+// Copyright 2016 The Chromium Authors
+// Copyright 2023 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // What a mapping of coordinates between boxes leaves out, as Blink's
 // MapCoordinatesFlags says, and how a visual rect is clipped on its way, as
 // its VisualRectFlags say. Blink's modes for the paint property trees, frames
