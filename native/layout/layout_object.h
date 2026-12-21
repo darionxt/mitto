@@ -189,8 +189,8 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
            IsTableRow() || IsTableSection();
   }
   bool IsDocumentElement() const;
-  // Whether it is the box of an HTML body element.
-  bool IsBody() const { return HasType(kBody); }
+  // Whether it is the box of an HTML body element, whatever its `display`.
+  bool IsBody() const;
   // Whether it is in the top layer, as a modal dialog is.
   bool IsInTopLayer() const;
 
@@ -467,7 +467,6 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
     kTableCol = 1 << 15,
     kTableRow = 1 << 16,
     kTableSection = 1 << 17,
-    kBody = 1 << 18,
     kSemiReplaced = 1 << 19,
     kTextFragment = 1 << 20,
     kQuote = 1 << 21,

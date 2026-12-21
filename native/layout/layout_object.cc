@@ -286,6 +286,11 @@ bool LayoutObject::IsDocumentElement() const {
   return node_ && GetDocument().DocumentElement() == node_;
 }
 
+bool LayoutObject::IsBody() const {
+  const Element* const element = GetElement();
+  return element && element->HasHTMLTagName(u"body");
+}
+
 bool LayoutObject::IsButtonOrInputButton() const {
   const Element* const element = GetElement();
   if (!element || !element->IsHTMLElement()) {

@@ -75,9 +75,6 @@ LayoutBox::LayoutBox(Node* node) : LayoutBoxModelObject(node) {
   if (!element.IsHTMLElement()) {
     return;
   }
-  if (element.LocalName() == u"body") {
-    AddType(kBody);
-  }
   if (element.LocalName() == u"img" ||
       (static_cast<const HTMLElement&>(element).IsFormControlElement() &&
        element.LocalName() != u"fieldset")) {
