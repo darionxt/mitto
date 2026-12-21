@@ -1559,7 +1559,7 @@ Known Gaps of the box tree and its layout:
 - A box whose position is computed against an inline box goes by the nearest block container instead, as an inline box has no place, and a sticky inline box does not move.
 - A sticky box is where it is while nothing has scrolled, as nothing scrolls.
 - `shape-outside` leaves a float a rectangle.
-- A fieldset scrolls as a whole, where Chrome scrolls the content below its legend.
+- A fieldset has no anonymous box for what is below its legend, where Blink's `LayoutFieldset` gives it one that takes the fieldset's `display`, padding and scrolling. So a fieldset scrolls as a whole, where Chrome scrolls the content below its legend, and one whose `display` is `flex` or `grid` lays out its children as a block container does.
 - `::-webkit-scrollbar` does not change the scrollbars, and there are no overlay scrollbars, which Chrome on Windows has only behind a flag.
 - The scrollable overflow takes no transforms into account.
 - A block that can be edited and has nothing in it is as high as its content, where Chrome gives it one line.
