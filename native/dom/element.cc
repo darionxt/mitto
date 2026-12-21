@@ -10,6 +10,10 @@
 // Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2012, 2013 Apple Inc.
 // All rights reserved.
 //           (C) 2007 Eric Seidel (eric@webkit.org)
+// (C) 1999-2003 Lars Knoll (knoll@kde.org)
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2012 Apple Inc. All
+// rights reserved.
+// Copyright (C) 2011 Research In Motion Limited. All rights reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -58,6 +62,7 @@
 #include "mitto/dom/attr.h"
 #include "mitto/dom/child_list_mutation_scope.h"
 #include "mitto/dom/content_security_policy.h"
+#include "mitto/dom/cssom/style_property_map.h"
 #include "mitto/dom/custom_element.h"
 #include "mitto/dom/custom_element_definition.h"
 #include "mitto/dom/custom_element_reactions.h"
@@ -270,6 +275,7 @@ void Element::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(part_);
   visitor->Trace(dataset_);
   visitor->Trace(style_);
+  visitor->Trace(attribute_style_map_);
   visitor->Trace(shadow_root_);
   visitor->Trace(custom_element_definition_);
   visitor->Trace(reaction_queue_);
@@ -2724,6 +2730,39 @@ void Element::DidChangeInlineStyle() {
   InlineStyleChanged(/*is_attribute_behind=*/true);
 }
 
+// Upstream: third_party/blink/renderer/core/css/style_attribute_mutation_scope.cc
+void Element::ChangeInlineStyle(
+    base::FunctionRef<MutableCssPropertyValueSet::SetResult()> change) {
+  // The old value is read, which writes the style attribute where it was not,
+  // only for someone who wants it.
+  const QualifiedName name{.local_name = u"style"};
+  MutationObserverInterestGroup* const observers =
+      MutationObserverInterestGroup::CreateForAttributesMutation(*this, name);
+  const CustomElementDefinition* const definition =
+      GetCustomElementDefinition();
+  const bool has_callback =
+      definition && definition->HasAttributeChangedCallback(name);
+  const auto attribute_value = [&] {
+    const std::u16string* const value = FindAttribute(name);
+    return value ? std::optional(*value) : std::nullopt;
+  };
+  std::optional<std::u16string> old_value;
+  if (has_callback || (observers && observers->IsOldValueRequested())) {
+    old_value = attribute_value();
+  }
+  if (change() > MutableCssPropertyValueSet::SetResult::kUnchanged) {
+    DidChangeInlineStyle();
+    if (observers) {
+      observers->EnqueueMutationRecord(
+          MutationRecord::CreateAttributes(this, name, old_value));
+    }
+  }
+  if (has_callback) {
+    custom_element::EnqueueAttributeChangedCallback(*this, name, old_value,
+                                                    attribute_value());
+  }
+}
+
 void Element::SetInlineStyleProperties(std::u16string_view style) {
   ParseCssDeclarationList(InlineStyleToChange(), style,
                           *GetDocument().ElementSheetParserContext());
@@ -2735,6 +2774,14 @@ CSSStyleDeclaration* Element::Style() {
     style_ = bindings::MakeGarbageCollected<InlineCSSStyleDeclaration>(*this);
   }
   return style_.Get();
+}
+
+StylePropertyMap* Element::AttributeStyleMap() {
+  if (!attribute_style_map_) {
+    attribute_style_map_ =
+        bindings::MakeGarbageCollected<InlineStylePropertyMap>(*this);
+  }
+  return attribute_style_map_.Get();
 }
 
 void Element::SynchronizeStyleAttributeInternal() const {

@@ -356,7 +356,7 @@ v8::Local<v8::Value> ToV8StringArray(v8::Isolate* isolate,
   for (const std::u16string& text : texts) {
     strings.push_back(ToV8String(isolate, text));
   }
-  return v8::Array::New(isolate, strings.data(), strings.size());
+  return ToV8Array(isolate, strings);
 }
 
 v8::Local<v8::Value> ToV8Array(
@@ -811,7 +811,7 @@ v8::Local<v8::Value> ToV8ByteStringArray(
   for (const std::string& text : texts) {
     strings.push_back(ToV8ByteString(isolate, text));
   }
-  return v8::Array::New(isolate, strings.data(), strings.size());
+  return ToV8Array(isolate, strings);
 }
 
 ExceptionToRejectPromiseScope::ExceptionToRejectPromiseScope(

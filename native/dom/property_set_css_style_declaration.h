@@ -55,7 +55,6 @@
 // Upstream: third_party/blink/renderer/core/css/style_rule_css_style_declaration.cc
 // Upstream: third_party/blink/renderer/core/css/inline_css_style_declaration.h
 // Upstream: third_party/blink/renderer/core/css/inline_css_style_declaration.cc
-// Upstream: third_party/blink/renderer/core/css/style_attribute_mutation_scope.cc
 
 #ifndef MITTO_DOM_PROPERTY_SET_CSS_STYLE_DECLARATION_H_
 #define MITTO_DOM_PROPERTY_SET_CSS_STYLE_DECLARATION_H_
@@ -143,8 +142,8 @@ class StyleRuleCSSStyleDeclaration : public PropertySetCSSStyleDeclaration {
  private:
   // PropertySetCSSStyleDeclaration:
   const CssPropertyValueSet& PropertySet() const final;
-  void Change(base::FunctionRef<SetResult(MutableCssPropertyValueSet&)> change)
-      final;
+  void Change(
+      base::FunctionRef<SetResult(MutableCssPropertyValueSet&)> change) final;
   scoped_refptr<const CssParserContext> ParserContext() const final;
   bool IsKeyframeStyle() const final;
 
@@ -162,9 +161,6 @@ class InlineCSSStyleDeclaration final : public PropertySetCSSStyleDeclaration {
  private:
   // PropertySetCSSStyleDeclaration:
   const CssPropertyValueSet& PropertySet() const override;
-  // Mutation observers get a record of a change, and a custom element its
-  // attributeChangedCallback for each write, whether or not it changed
-  // anything.
   void Change(base::FunctionRef<SetResult(MutableCssPropertyValueSet&)> change)
       override;
   scoped_refptr<const CssParserContext> ParserContext() const override;
