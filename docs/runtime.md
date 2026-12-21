@@ -1547,6 +1547,7 @@ Known Gaps of the box tree and its layout:
 - A list item has no marker, and no pseudo-element but `::before` and `::after` has boxes.
 - `counter()` and `counters()` in a `content` give no text, and an image in the `content` of a pseudo-element has no box.
 - The parts of Chrome's own shadow trees have no boxes, such as the one around the content of a `details`, which is laid out in the `details` itself.
+- A child that a script appends to a checkbox, a radio button or a hidden input is in the flat tree, so it has a style of its own and a box, where Chrome hides it in a shadow tree of the user agent's.
 - The elements in an `svg` have no boxes.
 - An image that failed to load keeps the box of an image, where Chrome shows its `alt` text.
 - The frames of a `frameset` have no boxes, and neither have the elements in a `canvas` whose `content` is `drawable`.
