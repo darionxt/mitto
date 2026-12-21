@@ -1,5 +1,6 @@
 // Copyright 2016 The Chromium Authors
 // Copyright 2017 The Chromium Authors
+// Copyright 2015 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 
@@ -13,6 +14,130 @@
 #include "mitto/dom/cssom/css_math_value.h"
 
 namespace mitto {
+
+namespace {
+
+// The values that a property takes as literals.
+enum class LiteralRange {
+  kAll,
+  kNonNegative,
+  kInteger,
+  kPositiveInteger,
+  kNonNegativeIntegerOrLength,
+  kFontWeight,
+};
+
+// LengthPropertyFunctions::GetValueRange() and the cases of Blink's
+// IsValueOutOfRangeForProperty().
+LiteralRange LiteralRangeOf(CssPropertyId property) {
+  switch (property) {
+    case CssPropertyId::kAnimationDuration:
+    case CssPropertyId::kAnimationIterationCount:
+    case CssPropertyId::kBackgroundSize:
+    case CssPropertyId::kBlockSize:
+    case CssPropertyId::kBorderBlockEndWidth:
+    case CssPropertyId::kBorderBlockStartWidth:
+    case CssPropertyId::kBorderBottomWidth:
+    case CssPropertyId::kBorderImageOutset:
+    case CssPropertyId::kBorderImageSlice:
+    case CssPropertyId::kBorderImageWidth:
+    case CssPropertyId::kBorderInlineEndWidth:
+    case CssPropertyId::kBorderInlineStartWidth:
+    case CssPropertyId::kBorderLeftWidth:
+    case CssPropertyId::kBorderRightWidth:
+    case CssPropertyId::kBorderTopWidth:
+    case CssPropertyId::kColumnGap:
+    case CssPropertyId::kColumnHeight:
+    case CssPropertyId::kColumnRuleWidth:
+    case CssPropertyId::kColumnWidth:
+    case CssPropertyId::kFlexBasis:
+    case CssPropertyId::kFlexGrow:
+    case CssPropertyId::kFlexShrink:
+    case CssPropertyId::kFlowTolerance:
+    case CssPropertyId::kFontSize:
+    case CssPropertyId::kFontSizeAdjust:
+    case CssPropertyId::kFontStretch:
+    case CssPropertyId::kGridAutoColumns:
+    case CssPropertyId::kGridAutoRows:
+    case CssPropertyId::kHeight:
+    case CssPropertyId::kInlineSize:
+    case CssPropertyId::kLineHeight:
+    case CssPropertyId::kMaxBlockSize:
+    case CssPropertyId::kMaxHeight:
+    case CssPropertyId::kMaxInlineSize:
+    case CssPropertyId::kMaxWidth:
+    case CssPropertyId::kMinBlockSize:
+    case CssPropertyId::kMinHeight:
+    case CssPropertyId::kMinInlineSize:
+    case CssPropertyId::kMinWidth:
+    case CssPropertyId::kOutlineWidth:
+    case CssPropertyId::kPaddingBlockEnd:
+    case CssPropertyId::kPaddingBlockStart:
+    case CssPropertyId::kPaddingBottom:
+    case CssPropertyId::kPaddingInlineEnd:
+    case CssPropertyId::kPaddingInlineStart:
+    case CssPropertyId::kPaddingLeft:
+    case CssPropertyId::kPaddingRight:
+    case CssPropertyId::kPaddingTop:
+    case CssPropertyId::kPathLength:
+    case CssPropertyId::kPerspective:
+    case CssPropertyId::kR:
+    case CssPropertyId::kRowGap:
+    case CssPropertyId::kRx:
+    case CssPropertyId::kRy:
+    case CssPropertyId::kScrollPaddingBlockEnd:
+    case CssPropertyId::kScrollPaddingBlockStart:
+    case CssPropertyId::kScrollPaddingBottom:
+    case CssPropertyId::kScrollPaddingInlineEnd:
+    case CssPropertyId::kScrollPaddingInlineStart:
+    case CssPropertyId::kScrollPaddingLeft:
+    case CssPropertyId::kScrollPaddingRight:
+    case CssPropertyId::kScrollPaddingTop:
+    case CssPropertyId::kShapeMargin:
+    case CssPropertyId::kStrokeMiterlimit:
+    case CssPropertyId::kStrokeWidth:
+    case CssPropertyId::kTransitionDuration:
+    case CssPropertyId::kWebkitBorderHorizontalSpacing:
+    case CssPropertyId::kWebkitBorderVerticalSpacing:
+    case CssPropertyId::kWidth:
+      return LiteralRange::kNonNegative;
+    case CssPropertyId::kMathDepth:
+    case CssPropertyId::kOrder:
+    case CssPropertyId::kReadingOrder:
+    case CssPropertyId::kZIndex:
+      return LiteralRange::kInteger;
+    case CssPropertyId::kColumnCount:
+    case CssPropertyId::kOrphans:
+    case CssPropertyId::kWidows:
+      return LiteralRange::kPositiveInteger;
+    case CssPropertyId::kTabSize:
+      return LiteralRange::kNonNegativeIntegerOrLength;
+    case CssPropertyId::kFontWeight:
+      return LiteralRange::kFontWeight;
+    default:
+      return LiteralRange::kAll;
+  }
+}
+
+bool IsInRange(LiteralRange range, double value, CssUnit unit) {
+  const bool is_integer = std::round(value) == value;
+  switch (range) {
+    case LiteralRange::kAll:
+      return true;
+    case LiteralRange::kNonNegative:
+      return !(value < 0);
+    case LiteralRange::kInteger:
+      return is_integer;
+    case LiteralRange::kPositiveInteger:
+      return is_integer && !(value < 1);
+    case LiteralRange::kNonNegativeIntegerOrLength:
+      return !(value < 0) && (is_integer || unit != CssUnit::kNumber);
+    case LiteralRange::kFontWeight:
+      return !(value < 1 || value > 1000);
+  }
+}
+
+}  // namespace
 
 // static
 CSSUnitValue* CSSUnitValue::Create(double value, CssUnit unit) {
@@ -52,6 +177,20 @@ const bindings::WrapperTypeInfo* CSSUnitValue::GetWrapperTypeInfo() const {
 
 scoped_refptr<const CssValue> CSSUnitValue::ToCssValue() const {
   return CssNumericLiteralValue::Create(value_, unit_);
+}
+
+scoped_refptr<const CssValue> CSSUnitValue::ToCssValueForProperty(
+    CssPropertyId property) const {
+  const LiteralRange range = LiteralRangeOf(property);
+  // No calc() holds a flexible length.
+  if (unit_ == CssUnit::kFlex || IsInRange(range, value_, unit_)) {
+    return ToCssValue();
+  }
+  const std::shared_ptr<CssMathNode> node = CreateMathLiteral(value_, unit_);
+  node->is_nested_calc = true;
+  return base::MakeRefCounted<CssMathFunctionValue>(CssMathFunction(
+      node, range == LiteralRange::kInteger ? CssValueRange::kAll
+                                            : CssValueRange::kNonNegative));
 }
 
 CSSNumericValue* CSSUnitValue::Negate() {

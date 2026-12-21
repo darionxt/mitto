@@ -9,10 +9,20 @@
 
 #include <stdint.h>
 
+#include "base/functional/callback_forward.h"
+
 namespace mitto {
 
 uint64_t StyleVersion();
 void IncrementStyleVersion();
+
+// Runs `callback` once, at the next change that this number,
+// DomTreeVersion() or a document's FlatTreeVersion() counts. The change may be
+// half done then, so the callback only asks for something later.
+void RunAtNextStyleChange(base::OnceClosure callback);
+// What IncrementDomTreeVersion() and Document::IncFlatTreeVersion() run for
+// it.
+void RunStyleChangeCallbacks();
 
 }  // namespace mitto
 

@@ -41,6 +41,7 @@
 #include "mitto/css/css_property.h"
 #include "mitto/css/css_serialization.h"
 #include "mitto/css/css_value.h"
+#include "mitto/css/style_rule_changes.h"
 #include "mitto/dom/css_at_rules.h"
 #include "mitto/dom/css_counter_style_rule.h"
 #include "mitto/dom/css_font_feature_values_rule.h"
@@ -212,6 +213,18 @@ void CSSRule::ClearParent() {
 void CSSRule::Reattach(scoped_refptr<const StyleRuleBase> rule) {
   CHECK(rule->type() == rule_->type());
   rule_ = std::move(rule);
+}
+
+void CSSRule::ChangeDeclarations(
+    base::FunctionRef<MutableCssPropertyValueSet::SetResult(
+        MutableCssPropertyValueSet&)> change) {
+  const CSSStyleSheet::RuleMutationScope scope(ParentStyleSheet());
+  const scoped_refptr<MutableCssPropertyValueSet> declarations =
+      DeclarationsOf(*rule_).MutableCopy();
+  // Whatever comes of it, as Blink's DidMutate() tells the sheet of each write,
+  // and `all` can take other declarations away where its own stays the same.
+  change(*declarations);
+  ReplaceRule(WithDeclarations(*rule_, declarations));
 }
 
 void CSSRule::ReplaceRule(scoped_refptr<const StyleRuleBase> rule) {

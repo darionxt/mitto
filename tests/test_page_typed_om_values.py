@@ -80,15 +80,13 @@ def test_what_crashes_chrome_throws(expression: str) -> None:
     assert _run(script).strip() == "TypeError"
 
 
-def test_a_known_gap_gives_a_value_with_no_text() -> None:
-    # docs/runtime.md, "The Typed OM": where Chrome gives 10px and a matrix(), a Page gives values that CSS has no text
-    # for, of the interfaces Chrome's are of, and a transform with such a component has none either.
+def test_a_matrix_component_has_no_text() -> None:
+    # docs/runtime.md, "The Typed OM": where Chrome gives a matrix(), a Page gives a CSSMatrixComponent that CSS has no
+    # text for, and a transform with one has none either.
     script = """(() => {
-        const parsed = CSSStyleValue.parse('width', '10px');
         const matrix = new CSSMatrixComponent(new DOMMatrixReadOnly());
         const transform = new CSSTransformValue([new CSSRotate(CSS.deg(1)), matrix]);
-        return [Object.getPrototypeOf(parsed) === CSSStyleValue.prototype, String(parsed),
-                Object.getPrototypeOf(matrix) === CSSMatrixComponent.prototype, String(matrix), matrix.is2D,
+        return [Object.getPrototypeOf(matrix) === CSSMatrixComponent.prototype, String(matrix), matrix.is2D,
                 transform.length, String(transform)].join('|');
     })()"""
-    assert _run(script).strip() == "true||true||false|2|"
+    assert _run(script).strip() == "true||false|2|"

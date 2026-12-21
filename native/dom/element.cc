@@ -10,6 +10,10 @@
 // Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2012, 2013 Apple Inc.
 // All rights reserved.
 //           (C) 2007 Eric Seidel (eric@webkit.org)
+// (C) 1999-2003 Lars Knoll (knoll@kde.org)
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2012 Apple Inc. All
+// rights reserved.
+// Copyright (C) 2011 Research In Motion Limited. All rights reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -47,6 +51,7 @@
 #include "mitto/bindings/runtime_features.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_element.h"
+#include "mitto/bindings/v8_html_fenced_frame_element.h"
 #include "mitto/css/css_parser.h"
 #include "mitto/css/css_parser_context.h"
 #include "mitto/css/css_parser_mode.h"
@@ -57,6 +62,7 @@
 #include "mitto/dom/attr.h"
 #include "mitto/dom/child_list_mutation_scope.h"
 #include "mitto/dom/content_security_policy.h"
+#include "mitto/dom/cssom/style_property_map.h"
 #include "mitto/dom/custom_element.h"
 #include "mitto/dom/custom_element_definition.h"
 #include "mitto/dom/custom_element_reactions.h"
@@ -88,6 +94,7 @@
 #include "mitto/dom/slot_assignment.h"
 #include "mitto/dom/style_engine.h"
 #include "mitto/dom/style_invalidation.h"
+#include "mitto/dom/svg_element.h"
 #include "mitto/dom/text.h"
 #include "mitto/dom/trusted_types_util.h"
 #include "mitto/dom/window.h"
@@ -268,6 +275,7 @@ void Element::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(part_);
   visitor->Trace(dataset_);
   visitor->Trace(style_);
+  visitor->Trace(attribute_style_map_);
   visitor->Trace(shadow_root_);
   visitor->Trace(custom_element_definition_);
   visitor->Trace(reaction_queue_);
@@ -358,6 +366,25 @@ void Element::ClearReactionQueue() {
 
 bool Element::IsHTMLElement() const {
   return tag_name_.namespace_uri == html_names::kXhtmlNamespace;
+}
+
+bool Element::IsReplacedElementRespectingCSSOverflow() const {
+  // See https://github.com/w3c/csswg-drafts/issues/7144 for details on enabling
+  // ink overflow for replaced elements. Blink's view transition pseudo-elements
+  // respect it too, which have no boxes here.
+  if (tag_name_.namespace_uri == html_names::kSvgNamespace) {
+    return IsOutermostSVGSVGElement(static_cast<const SVGElement&>(*this)) &&
+           GetDocument().DocumentElement() != this;
+  }
+  // The last five are Blink's HTMLFrameOwnerElement. A fencedframe is one only
+  // in a browser with fenced frames.
+  return HasHTMLTagName(u"video") || HasHTMLTagName(u"canvas") ||
+         HasHTMLTagName(u"img") || HasHTMLTagName(u"iframe") ||
+         HasHTMLTagName(u"frame") || HasHTMLTagName(u"object") ||
+         HasHTMLTagName(u"embed") ||
+         (HasHTMLTagName(u"fencedframe") &&
+          GetWrapperTypeInfo() ==
+              &bindings::V8HTMLFencedFrameElement::kWrapperTypeInfo);
 }
 
 void Element::SetPrefixForCreateElementNS(
@@ -2594,6 +2621,10 @@ const ComputedStyle* Element::EnsureComputedStyle(
              : style;
 }
 
+void Element::SetBoxStyle(scoped_refptr<const ComputedStyle> style) {
+  box_style_ = std::move(style);
+}
+
 void Element::SetComputedStyle(scoped_refptr<const ComputedStyle> style,
                                uint64_t version) {
   computed_style_ = std::move(style);
@@ -2711,6 +2742,39 @@ void Element::DidChangeInlineStyle() {
   InlineStyleChanged(/*is_attribute_behind=*/true);
 }
 
+// Upstream: third_party/blink/renderer/core/css/style_attribute_mutation_scope.cc
+void Element::ChangeInlineStyle(
+    base::FunctionRef<MutableCssPropertyValueSet::SetResult()> change) {
+  // The old value is read, which writes the style attribute where it was not,
+  // only for someone who wants it.
+  const QualifiedName name{.local_name = u"style"};
+  MutationObserverInterestGroup* const observers =
+      MutationObserverInterestGroup::CreateForAttributesMutation(*this, name);
+  const CustomElementDefinition* const definition =
+      GetCustomElementDefinition();
+  const bool has_callback =
+      definition && definition->HasAttributeChangedCallback(name);
+  const auto attribute_value = [&] {
+    const std::u16string* const value = FindAttribute(name);
+    return value ? std::optional(*value) : std::nullopt;
+  };
+  std::optional<std::u16string> old_value;
+  if (has_callback || (observers && observers->IsOldValueRequested())) {
+    old_value = attribute_value();
+  }
+  if (change() > MutableCssPropertyValueSet::SetResult::kUnchanged) {
+    DidChangeInlineStyle();
+    if (observers) {
+      observers->EnqueueMutationRecord(
+          MutationRecord::CreateAttributes(this, name, old_value));
+    }
+  }
+  if (has_callback) {
+    custom_element::EnqueueAttributeChangedCallback(*this, name, old_value,
+                                                    attribute_value());
+  }
+}
+
 void Element::SetInlineStyleProperties(std::u16string_view style) {
   ParseCssDeclarationList(InlineStyleToChange(), style,
                           *GetDocument().ElementSheetParserContext());
@@ -2722,6 +2786,14 @@ CSSStyleDeclaration* Element::Style() {
     style_ = bindings::MakeGarbageCollected<InlineCSSStyleDeclaration>(*this);
   }
   return style_.Get();
+}
+
+StylePropertyMap* Element::AttributeStyleMap() {
+  if (!attribute_style_map_) {
+    attribute_style_map_ =
+        bindings::MakeGarbageCollected<InlineStylePropertyMap>(*this);
+  }
+  return attribute_style_map_.Get();
 }
 
 void Element::SynchronizeStyleAttributeInternal() const {

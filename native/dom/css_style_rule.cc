@@ -34,15 +34,25 @@
 #include "mitto/css/cssom_parser.h"
 #include "mitto/css/style_rule_changes.h"
 #include "mitto/dom/css_style_sheet.h"
+#include "mitto/dom/cssom/style_property_map.h"
 #include "mitto/dom/style_sheet_contents.h"
 
 namespace mitto {
 
 CSSStyleRule::CSSStyleRule(scoped_refptr<const StyleRuleBase> rule)
-    : CSSParentRule(std::move(rule)) {}
+    : CSSParentRule(std::move(rule)),
+      style_map_(
+          bindings::MakeGarbageCollected<DeclaredStylePropertyMap>(*this)) {}
+
+CSSStyleRule::~CSSStyleRule() = default;
 
 const bindings::WrapperTypeInfo* CSSStyleRule::GetWrapperTypeInfo() const {
   return &bindings::V8CSSStyleRule::kWrapperTypeInfo;
+}
+
+void CSSStyleRule::Trace(cppgc::Visitor* visitor) const {
+  CSSParentRule::Trace(visitor);
+  visitor->Trace(style_map_);
 }
 
 std::u16string CSSStyleRule::SelectorText() const {

@@ -33,6 +33,9 @@ class CSSPositionValue final : public CSSStyleValue {
                                   CSSNumericValue* y,
                                   bindings::ExceptionState& exception_state);
 
+  // Null for what is no position.
+  static CSSPositionValue* FromCssValue(const CssValue& value);
+
   CSSPositionValue(CSSNumericValue* x, CSSNumericValue* y);
   ~CSSPositionValue() override;
 

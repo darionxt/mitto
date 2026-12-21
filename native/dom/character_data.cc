@@ -301,6 +301,10 @@ void CharacterData::ReplaceDataInternal(uint32_t offset,
 
 void CharacterData::ModifyData(
     base::FunctionRef<void(std::u16string& data)> change) {
+  // Its box takes the text again.
+  if (IsTextNode()) {
+    BoxState().text_changed = true;
+  }
   // Blink's CharacterData::DidModifyData(): a record for the observers that
   // the change concerns, which no script can change meanwhile. The old data is
   // kept only for them, since copying it for each append would make the

@@ -98,8 +98,8 @@ class HTMLPlugInElement : public HTMLFrameOwnerElement {
 
   // Whether `element` has a place that layout gives a layout object: in its
   // document's flat tree, which a host's child that no slot takes is not, and
-  // under no ancestor whose layout lays none of its children out. Its style
-  // is a Known Gap until a Page has styles.
+  // under no ancestor whose layout lays none of its children out. Its styles
+  // are up to date.
   static bool IsInLaidOutFlatTree(const Element& element);
 
   // HTMLObjectElement::UseFallbackContent(): whether it shows its fallback
@@ -121,6 +121,8 @@ class HTMLPlugInElement : public HTMLFrameOwnerElement {
   void DidNotifySubtreeInsertionsToDocument() override;
   void RemovedFrom(Node& insertion_point) override;
   void DidMoveToNewDocument(Document& old_document) override;
+  void DidAttachBoxes() override;
+  void DidDetachBoxes() override;
 
  protected:
   friend class PluginUpdates;
@@ -191,8 +193,7 @@ class HTMLPlugInElement : public HTMLFrameOwnerElement {
   // whose layout lays none of its children out, such as an object that shows
   // what it loaded rather than its fallback content, a frame, an image or a
   // video, and, for an embed, none without src or type
-  // (HTMLEmbedElement::LayoutObjectIsNeeded()). Its style, display:none among
-  // it, is a Known Gap until a Page has styles.
+  // (HTMLEmbedElement::LayoutObjectIsNeeded()). Its styles are up to date.
   virtual bool LayoutObjectIsNeeded() const;
 
  private:
@@ -264,6 +265,10 @@ class PluginUpdates final : public cppgc::GarbageCollected<PluginUpdates> {
   // layout tree update, as `element` asks once until then
   // (HTMLInputElement::RequestAttach()).
   void ScheduleImageInputAttach(HTMLInputElement& element);
+  // `element`, a plugin element or an image button, has no box, and gets its
+  // layout object once a change of a style or of the flat tree gives it one,
+  // which the next frame after the change finds.
+  void WaitForBox(Element& element);
   // `element` is laid out at the next layout.
   void ScheduleLayout(HTMLPlugInElement& element);
   // The object, embed and image button elements of `root`'s flat tree get
@@ -300,12 +305,10 @@ class PluginUpdates final : public cppgc::GarbageCollected<PluginUpdates> {
   void Trace(cppgc::Visitor* visitor) const;
 
  private:
-  // The layout that the next rendering opportunity's post-lifecycle steps
-  // run, after its animation frame callbacks, as Blink's frame runs style
-  // and layout after them.
-  void RequestLayoutUpdate();
   // Document::UnblockLoadEventAfterLayoutTreeUpdate().
   void UnblockLoadEventAfterLayoutTreeUpdate();
+  // Forgets those that wait for a box no longer.
+  void UpdateAwaitingBox();
   // Adds the elements of the roots that wait to those that wait to attach.
   void CollectSubtreeAttaches();
   // Document::HaveRenderBlockingStylesheetsLoaded(), and whether the
@@ -323,10 +326,11 @@ class PluginUpdates final : public cppgc::GarbageCollected<PluginUpdates> {
   WeakHeapVector<Node> awaiting_subtree_attach_;
   WeakHeapVector<HTMLPlugInElement> awaiting_attach_;
   WeakHeapVector<HTMLInputElement> awaiting_image_input_attach_;
+  // Those without a box, some more than once.
+  WeakHeapVector<Element> awaiting_box_;
   WeakHeapVector<HTMLPlugInElement> awaiting_layout_;
   WeakHeapVector<HTMLPlugInElement> part_update_set_;
   bool delay_load_event_until_layout_tree_update_ = false;
-  bool layout_update_requested_ = false;
   // The tasks that wait, by number, 0 for none.
   uint64_t plugin_loading_task_ = 0;
   uint64_t update_plugins_task_ = 0;

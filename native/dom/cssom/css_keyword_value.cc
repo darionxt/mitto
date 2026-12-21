@@ -8,10 +8,12 @@
 #include <utility>
 
 #include "base/memory/ref_counted.h"
+#include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/exception_state.h"
 #include "mitto/bindings/v8_css_keyword_value.h"
 #include "mitto/css/css_custom_ident_value.h"
 #include "mitto/css/css_identifier_value.h"
+#include "mitto/css/css_scoped_keyword_value.h"
 #include "mitto/css/css_wide_keyword_value.h"
 
 namespace mitto {
@@ -36,6 +38,33 @@ CSSKeywordValue* CSSKeywordValue::Create(
     bindings::ExceptionState& exception_state) {
   return CheckKeyword(keyword, exception_state)
              ? bindings::MakeGarbageCollected<CSSKeywordValue>(keyword)
+             : nullptr;
+}
+
+// static
+CSSKeywordValue* CSSKeywordValue::FromCssValue(const CssValue& value) {
+  CssValueId keyword = CssValueId::kInvalid;
+  if (const auto* const wide = DynamicTo<CssWideKeywordValue>(&value)) {
+    keyword = wide->value_id();
+  } else if (const auto* const scoped =
+                 DynamicTo<CssScopedKeywordValue>(&value)) {
+    keyword = scoped->value_id();
+  } else if (const auto* const ident = DynamicTo<CssCustomIdentValue>(&value)) {
+    return ident->IsKnownPropertyId()
+               ? nullptr
+               : bindings::MakeGarbageCollected<CSSKeywordValue>(
+                     ident->Value());
+  } else {
+    keyword = To<CssIdentifierValue>(value).value_id();
+  }
+  return bindings::MakeGarbageCollected<CSSKeywordValue>(
+      base::ASCIIToUTF16(CssValueName(keyword)));
+}
+
+// static
+const CSSKeywordValue* CSSKeywordValue::From(const CSSStyleValue& value) {
+  return value.GetKind() == Kind::kKeyword
+             ? static_cast<const CSSKeywordValue*>(&value)
              : nullptr;
 }
 
