@@ -557,7 +557,7 @@ void HarfBuzzShaper::ShapeSegment(const Font& font,
       const bool is_at_start = result.StartIndex() == shape_start;
       std::vector<uint32_t> indices;
       is_han_kerning_computed = han_kerning.AppendIndices(
-          shape_start, shape_end, *current_font,
+          shape_start, shape_end, *current_font, features,
           {.is_line_start = options.is_line_start && is_at_start,
            .apply_start = options.apply_start && is_at_start,
            .apply_end = options.apply_end && result.EndIndex() == shape_end},

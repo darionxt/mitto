@@ -29,9 +29,11 @@
 #include "mitto/fonts/font.h"
 #include "mitto/fonts/font_description.h"
 #include "mitto/fonts/font_orientation.h"
+#include "mitto/fonts/font_width_variant.h"
 #include "mitto/fonts/harfbuzz_shaper.h"
 #include "mitto/fonts/run_segmenter.h"
 #include "mitto/fonts/simple_font_data.h"
+#include "mitto/fonts/text_spacing_trim.h"
 #include "mitto/test/fonts/font_test_helpers.h"
 #include "mitto/test/unit_test.h"
 #include "mitto/text/tab_size.h"
@@ -510,6 +512,26 @@ TEST(HarfBuzzShaperTest, ShapeVerticalMixed) {
   // This string should create 2 runs, ideographic in upright and Latin in
   // rotated horizontal.
   ExpectSameWidthInParts(font, u"\u65E5\u65E5\u65E5lllll", 3);
+}
+
+// Not one of Blink's tests: as in Blink, a width variant's `hwid` excludes
+// `halt`, so `text-spacing-trim` trims no punctuation. Of two opening brackets
+// in Yu Gothic, `normal` trims the second.
+TEST(HarfBuzzShaperTest, WidthVariantTrimsNoPunctuation) {
+  constexpr std::u16string_view kText = u"\u3042\uFF08\uFF08\u3044";
+  const auto width = [&](TextSpacingTrim trim, FontWidthVariant variant) {
+    FontDescription description = TestFontDescription(u"Yu Gothic");
+    description.computed_size = 20;
+    description.text_spacing_trim = trim;
+    description.width_variant = variant;
+    const Font font(TestFontCache(), description);
+    const HarfBuzzShaper shaper(TestFontCache(), kText);
+    return shaper.Shape(font, TextDirection::kLtr, 0, 4).Width();
+  };
+  EXPECT_EQ(width(TextSpacingTrim::kSpaceAll, kRegularWidth), 80);
+  EXPECT_EQ(width(TextSpacingTrim::kNormal, kRegularWidth), 70);
+  EXPECT_EQ(width(TextSpacingTrim::kNormal, kHalfWidth),
+            width(TextSpacingTrim::kSpaceAll, kHalfWidth));
 }
 
 // Not one of Blink's tests: upright glyphs take their advances from top to

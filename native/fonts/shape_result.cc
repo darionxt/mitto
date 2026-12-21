@@ -1264,9 +1264,12 @@ void ShapeResultBuilder::InsertRun(
          .is_safe_to_break_before = IsSafeToBreakBefore(infos, i, Direction()),
          .character_index = character_index,
          // One out of x_advance and y_advance is zero, depending on
-         // whether the buffer direction is horizontal or vertical.
+         // whether the buffer direction is horizontal or vertical. Blink
+         // negates the latter as a LayoutUnit, which saturates as this does.
          .advance = is_horizontal_run ? positions[i].x_advance
-                                      : -positions[i].y_advance});
+                                      : (-base::ClampedNumeric<int32_t>(
+                                             positions[i].y_advance))
+                                            .RawValue()});
   }
   run.width = ToFloat(std::max<int64_t>(SumAdvances(run.glyphs), 0));
   // As in Blink, the sum of floats is in the order of the calls.
