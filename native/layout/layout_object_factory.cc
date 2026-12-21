@@ -49,6 +49,11 @@
 // Copyright (C) 2004, 2005, 2006, 2007, 2008, 2010 Rob Buis <buis@kde.org>
 // Copyright (C) 2007 Apple Inc. All rights reserved.
 // Copyright (C) 2014 Google, Inc.
+// Copyright (C) 2000 Lars Knoll (knoll@kde.org)
+//           (C) 2000 Antti Koivisto (koivisto@kde.org)
+// Copyright (C) 2003, 2005, 2006, 2007, 2008, 2010 Apple Inc. All rights
+// reserved.
+// Copyright (C) 2006 Graham Dennis (graham.dennis@gmail.com)
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -130,6 +135,7 @@
 #include "mitto/layout/layout_object_factory.h"
 
 #include <string_view>
+#include <variant>
 
 #include "base/containers/fixed_flat_map.h"
 #include "base/notreached.h"
@@ -149,6 +155,7 @@
 #include "mitto/layout/layout_block_flow.h"
 #include "mitto/layout/layout_inline.h"
 #include "mitto/layout/layout_replaced.h"
+#include "mitto/layout/layout_ruby_as_block.h"
 #include "mitto/layout/layout_text.h"
 #include "mitto/layout/table/layout_table.h"
 #include "mitto/layout/table/layout_table_caption.h"
@@ -157,6 +164,8 @@
 #include "mitto/layout/table/layout_table_row.h"
 #include "mitto/layout/table/layout_table_section.h"
 #include "mitto/style/computed_style.h"
+#include "mitto/style/computed_style_constants.h"
+#include "mitto/style/content_data.h"
 
 namespace mitto {
 
@@ -215,9 +224,21 @@ bool CanExecuteScripts(const Element& element) {
   return !element.GetDocument().IsSandboxed(SandboxFlags::kScripts);
 }
 
+// ShouldUseContentDataForElement(): whether `content` makes an image of the
+// element.
+bool IsReplacedByContent(const Element& element, const ComputedStyle& style) {
+  const ContentData* const content = style.Content();
+  return content && element.GetPseudoId() == kPseudoIdNone &&
+         content->GetItems().size() == 1 &&
+         std::holds_alternative<ContentData::Image>(content->GetItems()[0]);
+}
+
 // LayoutObject::CreateObject(). Where a later part of layout has the box of a
 // display type, this gives the nearest one that is here.
 LayoutObject* CreateForDisplay(Element& element, const ComputedStyle& style) {
+  if (!HasNoBox(style) && IsReplacedByContent(element, style)) {
+    return MakeGarbageCollected<LayoutReplaced>(&element);
+  }
   switch (style.Display()) {
     case EDisplay::kNone:
     case EDisplay::kContents:
@@ -233,7 +254,6 @@ LayoutObject* CreateForDisplay(Element& element, const ComputedStyle& style) {
     case EDisplay::kListItem:
     case EDisplay::kFlowRootListItem:
     case EDisplay::kInlineFlowRootListItem:
-    case EDisplay::kBlockRuby:
     case EDisplay::kMath:
     case EDisplay::kBlockMath:
     case EDisplay::kGridLanes:
@@ -241,6 +261,8 @@ LayoutObject* CreateForDisplay(Element& element, const ComputedStyle& style) {
     case EDisplay::kLayoutCustom:
     case EDisplay::kInlineLayoutCustom:
       return MakeGarbageCollected<LayoutBlockFlow>(&element);
+    case EDisplay::kBlockRuby:
+      return MakeGarbageCollected<LayoutRubyAsBlock>(&element);
     case EDisplay::kTable:
     case EDisplay::kInlineTable:
       return MakeGarbageCollected<LayoutTable>(&element);
@@ -389,6 +411,10 @@ LayoutObject* CreateLayoutObject(Element& element, const ComputedStyle& style) {
   }
   switch (tag->second) {
     case Tag::kBr:
+      // HTMLBRElement::CreateLayoutObject().
+      if (IsReplacedByContent(element, style)) {
+        return CreateForDisplay(element, style);
+      }
       return MakeGarbageCollected<LayoutBR>(&element);
     case Tag::kWbr:
       return MakeGarbageCollected<LayoutWordBreak>(&element);
