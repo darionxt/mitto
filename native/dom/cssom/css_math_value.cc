@@ -268,7 +268,9 @@ std::shared_ptr<CssMathNode> CSSMathVariadic::ArithmeticNodeOf(
     CssMathOperator op,
     std::vector<std::shared_ptr<CssMathNode>> operands) {
   std::shared_ptr<CssMathNode> node = std::move(operands.front());
-  for (size_t i = 1; i < operands.size(); ++i) {
+  // A step that CSS does not take, such as 1px + 1deg, ends the calculation's
+  // node.
+  for (size_t i = 1; node && i < operands.size(); ++i) {
     node = CreateMathOperation(op, {std::move(node), std::move(operands[i])});
   }
   return node;

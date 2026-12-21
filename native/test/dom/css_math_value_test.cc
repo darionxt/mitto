@@ -1,6 +1,7 @@
-// The tree of a calculation of the Typed OM that a page nests as deep as it
-// likes, which Chrome 157 takes: setting a loop of `new CSSMathSum(sum,
-// CSS.deg(1))` of 100,000 for offset-rotate gives calc(100000deg).
+// The tree of a calculation of the Typed OM: the fold of its operands, and one
+// that a page nests as deep as it likes, which Chrome 157 takes: setting a loop
+// of `new CSSMathSum(sum, CSS.deg(1))` of 100,000 for offset-rotate gives
+// calc(100000deg).
 
 #include "mitto/dom/cssom/css_math_value.h"
 
@@ -18,6 +19,21 @@
 namespace mitto {
 
 namespace {
+
+// Lets the tests call the fold of a sum's or a product's operands.
+class FoldOf : public CSSMathVariadic {
+ public:
+  using CSSMathVariadic::ArithmeticNodeOf;
+};
+
+// A step of the fold that CSS does not take, such as 1px + 1deg, ends it, and
+// the calculation has no node.
+TEST(CSSMathValueTest, FoldEndsAtAStepThatFails) {
+  EXPECT_FALSE(FoldOf::ArithmeticNodeOf(
+      CssMathOperator::kAdd, {CreateMathLiteral(1, CssUnit::kPixels),
+                              CreateMathLiteral(1, CssUnit::kDegrees),
+                              CreateMathLiteral(1, CssUnit::kPixels)}));
+}
 
 // The node of the calculation is made, and released, with stacks of their own,
 // and not the thread's.
