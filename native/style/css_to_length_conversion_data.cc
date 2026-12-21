@@ -41,9 +41,6 @@ namespace mitto {
 
 namespace {
 
-// The character whose advance ic takes: water.
-constexpr uint32_t kCjkWater = 0x6C34;
-
 const fonts::SimpleFontData& PrimaryFont(const FontSizeStyle& style) {
   return style.font->GetFont().PrimaryFont();
 }
@@ -71,9 +68,12 @@ float Ch(const FontSizeStyle& style, float zoom) {
 }
 
 float Ic(const FontSizeStyle& style, float zoom) {
-  const std::optional<float> width =
-      PrimaryFont(style).WidthForCharacter(kCjkWater);
-  return width ? Rezoom(*width, style, zoom) : Em(style, zoom);
+  // Blink takes the first font for U+6C34, which is the primary font while no
+  // font is a part of a family by unicode-range. Its advance is from top to
+  // bottom in upright vertical text.
+  const std::optional<float> full_width =
+      PrimaryFont(style).IdeographicInlineSize();
+  return full_width ? Rezoom(*full_width, style, zoom) : Em(style, zoom);
 }
 
 float Cap(const FontSizeStyle& style, float zoom) {

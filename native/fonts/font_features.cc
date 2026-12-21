@@ -22,10 +22,13 @@ constexpr hb_feature_t ForWholeText(hb_tag_t tag, uint32_t value) {
 std::vector<hb_feature_t> GetFontFeatures(const FontDescription& description) {
   using LigaturesState = FontDescription::LigaturesState;
   std::vector<hb_feature_t> features;
+  const bool is_horizontal = !description.IsVerticalAnyUpright();
 
-  // kern is enabled by default in HarfBuzz
+  // kern/vkrn are enabled by default in HarfBuzz
   if (description.kerning == FontDescription::Kerning::kNone) {
-    features.push_back(ForWholeText(HB_TAG('k', 'e', 'r', 'n'), 0));
+    features.push_back(ForWholeText(
+        is_horizontal ? HB_TAG('k', 'e', 'r', 'n') : HB_TAG('v', 'k', 'r', 'n'),
+        0));
   }
 
   const bool letter_spacing = description.letter_spacing != 0;
@@ -43,8 +46,24 @@ std::vector<hb_feature_t> GetFontFeatures(const FontDescription& description) {
     features.push_back(ForWholeText(HB_TAG('c', 'a', 'l', 't'), 0));
   }
 
+  switch (description.width_variant) {
+    case kHalfWidth:
+      features.push_back(ForWholeText(HB_TAG('h', 'w', 'i', 'd'), 1));
+      break;
+    case kThirdWidth:
+      features.push_back(ForWholeText(HB_TAG('t', 'w', 'i', 'd'), 1));
+      break;
+    case kQuarterWidth:
+      features.push_back(ForWholeText(HB_TAG('q', 'w', 'i', 'd'), 1));
+      break;
+    case kRegularWidth:
+      break;
+  }
+
   if (ShouldTrimAdjacent(description.text_spacing_trim)) {
-    features.push_back(ForWholeText(HB_TAG('c', 'h', 'w', 's'), 1));
+    features.push_back(ForWholeText(
+        is_horizontal ? HB_TAG('c', 'h', 'w', 's') : HB_TAG('v', 'c', 'h', 'w'),
+        1));
   }
   return features;
 }

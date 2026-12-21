@@ -51,6 +51,20 @@ namespace {
 
 using CharType = HanKerningCharType;
 
+// https://learn.microsoft.com/en-us/typography/opentype/spec/features_ae#chws
+// https://learn.microsoft.com/en-us/typography/opentype/spec/features_uz#vchw
+constexpr hb_tag_t kExclusiveFeatures[] = {
+    HB_TAG('h', 'a', 'l', 't'), HB_TAG('h', 'w', 'i', 'd'),
+    HB_TAG('p', 'a', 'l', 't'), HB_TAG('p', 'w', 'i', 'd'),
+    HB_TAG('q', 'w', 'i', 'd'), HB_TAG('t', 'w', 'i', 'd'),
+    HB_TAG('v', 'a', 'l', 't'), HB_TAG('v', 'h', 'a', 'l'),
+    HB_TAG('v', 'p', 'a', 'l'),
+};
+
+bool IsExclusiveFeature(hb_tag_t tag) {
+  return std::ranges::contains(kExclusiveFeatures, tag);
+}
+
 // Check if the character may be `kOpen` or `kClose` only by ranges, without
 // getting the Unicode property.
 bool MaybeHanKerningOpenOrCloseFast(char16_t character) {
@@ -182,6 +196,7 @@ HanKerning::CharType HanKerning::GetCharType(uint32_t index,
 bool HanKerning::AppendIndices(uint32_t start,
                                uint32_t end,
                                const SimpleFontData& font,
+                               base::span<const hb_feature_t> features,
                                Options options,
                                std::vector<uint32_t>& indices) {
   DCHECK_GT(end, start);
@@ -191,6 +206,11 @@ bool HanKerning::AppendIndices(uint32_t start,
   const FontData& font_data = font.han_kerning_data();
   if (!font_data.has_alternate_spacing) {
     return false;
+  }
+  for (const hb_feature_t& feature : features) {
+    if (feature.value && IsExclusiveFeature(feature.tag)) [[unlikely]] {
+      return false;
+    }
   }
 
   last_start_ = start;
