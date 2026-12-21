@@ -184,6 +184,31 @@ TEST(BoxTreeTest, RootAndBody) {
   EXPECT_EQ(Describe(document.View()), "*(html(body))");
 }
 
+// Blink asks a box's element whether it is the body's, so an inline body is the
+// body too, and neither its pseudo-elements nor the anonymous block around a
+// text in it are.
+TEST(BoxTreeTest, BodyWhateverItsDisplay) {
+  const BoxedDocument document(
+      u"<style>body::before { content: 'a' }</style>"
+      u"<body id=b><div id=d></div>text");
+  EXPECT_EQ(document.Boxes(), "*(::before('a')) div#d *('text')");
+  const LayoutObject& body = *document.ById(u"b").GetLayoutObject();
+  EXPECT_TRUE(body.IsBody());
+  const LayoutObject& anonymous = *body.SlowFirstChild();
+  EXPECT_FALSE(anonymous.IsBody());
+  EXPECT_FALSE(anonymous.SlowFirstChild()->IsBody());
+  EXPECT_FALSE(document.ById(u"d").GetLayoutObject()->IsBody());
+  EXPECT_FALSE(body.SlowLastChild()->IsBody());
+  EXPECT_FALSE(document.View().IsBody());
+  EXPECT_FALSE(document.View().SlowFirstChild()->IsBody());
+
+  document.SetStyle(u"b", u"display: inline");
+  document.Update();
+  const LayoutObject& inline_body = *document.ById(u"b").GetLayoutObject();
+  EXPECT_TRUE(inline_body.IsLayoutInline());
+  EXPECT_TRUE(inline_body.IsBody());
+}
+
 TEST(BoxTreeTest, NoBoxForDisplayNone) {
   const BoxedDocument document(
       u"<body><div id=a style='display: none'><b>x</b></div><div id=b></div>");
