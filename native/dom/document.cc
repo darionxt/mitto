@@ -97,6 +97,7 @@
 #include "mitto/dom/attached_traversals.h"
 #include "mitto/dom/attr.h"
 #include "mitto/dom/before_unload_event.h"
+#include "mitto/dom/box_tree.h"
 #include "mitto/dom/cdata_section.h"
 #include "mitto/dom/child_list_mutation_scope.h"
 #include "mitto/dom/comment.h"
@@ -386,6 +387,7 @@ void Document::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(style_sheets_);
   visitor->Trace(scoped_style_resolver_);
   visitor->Trace(style_engine_);
+  visitor->Trace(box_tree_);
   visitor->Trace(adopted_style_sheets_);
   visitor->Trace(feature_policy_);
   visitor->Trace(content_security_policy_);
@@ -1386,6 +1388,20 @@ void Document::SetTitle(const std::u16string& title) {
   }
 }
 
+Element* Document::FirstBodyElement() const {
+  const Element* const root = DocumentElement();
+  if (!root || !root->HasHTMLTagName(u"html")) {
+    return nullptr;
+  }
+  for (Node* child = root->FirstChild(); child; child = child->NextSibling()) {
+    if (child->IsElementNode() &&
+        static_cast<Element*>(child)->HasHTMLTagName(u"body")) {
+      return static_cast<Element*>(child);
+    }
+  }
+  return nullptr;
+}
+
 HTMLElement* Document::Body() const {
   Element* const root = DocumentElement();
   if (!root || !root->HasHTMLTagName(u"html")) {
@@ -1916,10 +1932,117 @@ StyleEngine& Document::EnsureStyleEngine(const PageStart& start,
 }
 
 void Document::UpdateStyleAndLayoutTree() {
-  if (IsCurrentDocumentOfItsWindow()) {
-    EnsureStyleEngine(window_->Start(), MediaValuesFor(*window_))
-        .UpdateStyles();
+  if (!IsCurrentDocumentOfItsWindow()) {
+    // Shutdown() drops them once the window has another document, which shows
+    // only here.
+    if (box_tree_) {
+      box_tree_->Detach();
+      box_tree_ = nullptr;
+    }
+    return;
   }
+  if (!box_tree_) {
+    box_tree_ = bindings::MakeGarbageCollected<BoxTree>(
+        *this, EnsureStyleEngine(window_->Start(), MediaValuesFor(*window_)));
+  }
+  box_tree_->Update();
+}
+
+void Document::UpdateStyleAndLayout() {
+  UpdateStyleAndLayoutTree();
+  if (box_tree_) {
+    box_tree_->Layout(style_engine_->InitialContainingBlockSize());
+  }
+}
+
+namespace {
+
+// Whether `reason` takes the geometry of the boxes, and not the boxes alone.
+bool NeedsLayoutFor(LayoutReason reason) {
+  switch (reason) {
+    case LayoutReason::kPluginElements:
+      return false;
+  }
+  NOTREACHED();
+}
+
+}  // namespace
+
+void Document::IncFlatTreeVersion() {
+  ++flat_tree_version_;
+  RunStyleChangeCallbacks();
+}
+
+void Document::RequestLayoutInFrame(LayoutReason reason) {
+  if (!window_ || layout_reasons_.Has(reason)) {
+    return;
+  }
+  const bool is_requested = !layout_reasons_.empty();
+  layout_reasons_.Put(reason);
+  if (!is_requested) {
+    window_->RequestPostLifecycleSteps(base::BindOnce(
+        [](const cppgc::WeakPersistent<Document>& document) {
+          if (document) {
+            document->UpdateLayoutInFrame();
+          }
+        },
+        cppgc::WeakPersistent<Document>(this)));
+  }
+}
+
+void Document::RequestLayoutAtNextChange(LayoutReason reason) {
+  if (!window_ || layout_reasons_at_next_change_.Has(reason)) {
+    return;
+  }
+  const bool is_requested = !layout_reasons_at_next_change_.empty();
+  layout_reasons_at_next_change_.Put(reason);
+  if (!is_requested) {
+    RunAtNextStyleChange(base::BindOnce(
+        [](const cppgc::WeakPersistent<Document>& document) {
+          if (!document) {
+            return;
+          }
+          for (const LayoutReason reason :
+               std::exchange(document->layout_reasons_at_next_change_, {})) {
+            document->RequestLayoutInFrame(reason);
+          }
+        },
+        cppgc::WeakPersistent<Document>(this)));
+  }
+}
+
+void Document::UpdateLayoutInFrame() {
+  const LayoutReasons reasons = std::exchange(layout_reasons_, {});
+  if (std::ranges::any_of(reasons, NeedsLayoutFor)) {
+    UpdateStyleAndLayout();
+  } else {
+    UpdateStyleAndLayoutTree();
+  }
+  if (reasons.Has(LayoutReason::kPluginElements)) {
+    GetPluginUpdates().UpdateLayout();
+  }
+}
+
+LayoutView* Document::GetLayoutView() const {
+  return box_tree_ ? &box_tree_->View() : nullptr;
+}
+
+Element* Document::ViewportDefiningElement() const {
+  Element* const root = DocumentElement();
+  const ComputedStyle* const root_style = root ? root->BoxStyle() : nullptr;
+  if (!root_style) {
+    return nullptr;
+  }
+  if (!root_style->IsOverflowVisibleAlongBothAxes()) {
+    return root;
+  }
+  Element* const body = FirstBodyElement();
+  const ComputedStyle* const body_style = body ? body->BoxStyle() : nullptr;
+  if (!body_style || root_style->ShouldApplyAnyContainment() ||
+      body_style->ShouldApplyAnyContainment()) {
+    return root;
+  }
+  return body;
 }
 
 void Document::UpdateStyleAndLayoutTreeForElement(Element& element) {

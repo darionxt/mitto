@@ -9,11 +9,13 @@
 // HTML parser builds from MARKUP. With --worker, the context is a dedicated
 // worker's, whose global object is a DedicatedWorkerGlobalScope, with no
 // document. SCRIPT "-" reads the script from standard input, for one longer
-// than a command line holds. Both are in UTF-8.
+// than a command line holds. Both are in UTF-8. The viewport has no size unless
+// the command line gives it one, in CSS pixels.
 //
 // Usage: mitto_page [--enable-blink-features=NAMES]
 //                   [--disable-blink-features=NAMES] [--js-flags=FLAGS]
-//                   [--html=MARKUP | --worker] SCRIPT
+//                   [--html=MARKUP [--viewport=WIDTHxHEIGHT] | --worker]
+//                   SCRIPT
 //        mitto_page [--enable-blink-features=NAMES]
 //                   [--disable-blink-features=NAMES] [--js-flags=FLAGS]
 //                   --session=CHANNEL,PARENT
@@ -59,6 +61,8 @@
 #include "base/memory/scoped_refptr.h"
 #include "base/numerics/safe_conversions.h"
 #include "base/run_loop.h"
+#include "base/strings/string_number_conversions.h"
+#include "base/strings/string_split.h"
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/task/current_thread.h"
@@ -133,7 +137,8 @@ constexpr int kWrongArguments = 2;
 constexpr std::string_view kUsage =
     "usage: mitto_page [--enable-blink-features=NAMES] "
     "[--disable-blink-features=NAMES] [--js-flags=FLAGS] "
-    "[--html=MARKUP | --worker] SCRIPT | --session=CHANNEL,PARENT | --version";
+    "[--html=MARKUP [--viewport=WIDTHxHEIGHT] | --worker] SCRIPT | "
+    "--session=CHANNEL,PARENT | --version";
 constexpr std::string_view kEnableFeatures = "--enable-blink-features=";
 constexpr std::string_view kDisableFeatures = "--disable-blink-features=";
 constexpr std::string_view kJsFlags = "--js-flags=";
@@ -142,6 +147,7 @@ constexpr std::string_view kJsFlags = "--js-flags=";
 // takes its Machine's from its start.
 constexpr int kMemoryGib = 8;
 constexpr std::string_view kHtml = "--html=";
+constexpr std::string_view kViewport = "--viewport=";
 constexpr std::string_view kWorker = "--worker";
 constexpr std::string_view kStandardInput = "-";
 
@@ -419,12 +425,24 @@ class CommandLineLoop final : public base::TaskObserver {
   raw_ptr<base::RunLoop> run_loop_;
 };
 
-// Runs `source` in a new context, a window's whose document `html` builds or,
-// for `worker`, a dedicated worker's, then the event loop until nothing is
-// left, and writes what the script returns to standard output, or what it
-// threw to standard error. Returns whether it finished without throwing.
+// Gives `start` the viewport that "--viewport=" names, or returns false if
+// `size` is none.
+bool ParseViewport(std::string_view size, mitto::PageStart& start) {
+  const std::optional<std::pair<std::string_view, std::string_view>> parts =
+      base::SplitStringOnce(size, 'x');
+  return parts && base::StringToInt(parts->first, &start.viewport_width) &&
+         base::StringToInt(parts->second, &start.viewport_height) &&
+         start.viewport_width >= 0 && start.viewport_height >= 0;
+}
+
+// Runs `source` in a new context, a window's, with `start`, whose document
+// `html` builds or, for `worker`, a dedicated worker's, then the event loop
+// until nothing is left, and writes what the script returns to standard output,
+// or what it threw to standard error. Returns whether it finished without
+// throwing.
 bool RunScript(v8::Isolate* isolate,
                std::string_view html,
+               const mitto::PageStart& start,
                bool worker,
                std::string_view source) {
   const v8::HandleScope handle_scope(isolate);
@@ -461,6 +479,7 @@ bool RunScript(v8::Isolate* isolate,
     // The window's document is its tab's one entry, whose history.state and
     // scrollRestoration a script reads and sets.
     mitto::Window& window = mitto::Window::Current();
+    window.SetStart(start, window.Connection());
     window.SetCurrentHistoryItem(mitto::HistoryItem::Create(
         GURL(base::UTF16ToUTF8(window.GetDocument().UrlForBinding()))));
   }
@@ -599,6 +618,8 @@ int main(int argc, char** argv) {
   bool enable_given = false;
   bool disable_given = false;
   std::optional<std::string_view> html;
+  mitto::PageStart start;
+  bool viewport_given = false;
   bool worker = false;
   for (const std::string_view option :
        base::span(arguments).subspan(1u).first(arguments.size() - 2)) {
@@ -612,6 +633,12 @@ int main(int argc, char** argv) {
       js_flags = option.substr(kJsFlags.size());
     } else if (option.starts_with(kHtml)) {
       html = option.substr(kHtml.size());
+    } else if (option.starts_with(kViewport)) {
+      viewport_given = true;
+      if (!ParseViewport(option.substr(kViewport.size()), start)) {
+        WriteLine(stderr, "--viewport= names no size");
+        return kWrongArguments;
+      }
     } else if (option == kWorker) {
       worker = true;
     } else {
@@ -627,14 +654,14 @@ int main(int argc, char** argv) {
       WriteLine(stderr, "--session= names no channel and process");
       return kWrongArguments;
     }
-    if (html || worker || enable_given || disable_given) {
+    if (html || viewport_given || worker || enable_given || disable_given) {
       // A Session's Page gets its document from the Session, and its features
       // in its start message.
       WriteLine(stderr, kUsage);
       return kWrongArguments;
     }
   }
-  if (html && worker) {
+  if ((html || viewport_given) && worker) {
     // A worker has no document.
     WriteLine(stderr, kUsage);
     return kWrongArguments;
@@ -695,7 +722,8 @@ int main(int argc, char** argv) {
       // Its isolate is a worker's, whose templates are a worker's.
       mitto::bindings::PerIsolateData::From(v8.isolate)->set_worker();
     }
-    finished = RunScript(v8.isolate, html.value_or(""), worker, argument);
+    finished =
+        RunScript(v8.isolate, html.value_or(""), start, worker, argument);
   }
   StopV8(v8, std::move(main_thread));
   return finished ? 0 : kScriptThrew;

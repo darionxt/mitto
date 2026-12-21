@@ -93,8 +93,12 @@ class ShorthandValues {
  public:
   ShorthandValues(CssPropertyId shorthand,
                   const ComputedStyle& style,
-                  CssValuePhase phase)
-      : shorthand_(shorthand), style_(style), phase_(phase) {}
+                  CssValuePhase phase,
+                  const UsedLengths* used_lengths)
+      : shorthand_(shorthand),
+        style_(style),
+        phase_(phase),
+        used_lengths_(used_lengths) {}
   ShorthandValues(const ShorthandValues&) = delete;
   ShorthandValues& operator=(const ShorthandValues&) = delete;
 
@@ -147,7 +151,7 @@ class ShorthandValues {
     scoped_refptr<const CssValue> common;
     for (const CssPropertyId property : properties) {
       scoped_refptr<const CssValue> value =
-          ComputedValue(property, style_, phase_);
+          ComputedValue(property, style_, phase_, used_lengths_);
       if (!value || (common && !(*common == *value))) {
         return nullptr;
       }
@@ -171,7 +175,7 @@ class ShorthandValues {
     Values values;
     for (const CssPropertyId longhand : LonghandsOf(shorthand_)) {
       scoped_refptr<const CssValue> value =
-          ComputedValue(longhand, style_, phase_);
+          ComputedValue(longhand, style_, phase_, used_lengths_);
       CHECK(value);
       values.push_back(std::move(value));
     }
@@ -181,6 +185,7 @@ class ShorthandValues {
   const CssPropertyId shorthand_;
   const ComputedStyle& style_;
   const CssValuePhase phase_;
+  const UsedLengths* const used_lengths_;
 };
 
 scoped_refptr<const CssValue> ShorthandValues::BorderRadius() const {
@@ -384,8 +389,9 @@ scoped_refptr<const CssValue> ShorthandValues::WhiteSpace() const {
 
 scoped_refptr<const CssValue> ShorthandValue(CssPropertyId shorthand,
                                              const ComputedStyle& style,
-                                             CssValuePhase phase) {
-  const ShorthandValues values(shorthand, style, phase);
+                                             CssValuePhase phase,
+                                             const UsedLengths* used_lengths) {
+  const ShorthandValues values(shorthand, style, phase, used_lengths);
   switch (shorthand) {
     case CssPropertyId::kBorder:
       return values.Common(
@@ -675,19 +681,26 @@ std::optional<Color> ForcedColorOf(CssPropertyId property_id,
 
 scoped_refptr<const CssValue> ComputedValue(CssPropertyId property_id,
                                             const ComputedStyle& style,
-                                            CssValuePhase phase) {
+                                            CssValuePhase phase,
+                                            const UsedLengths* used_lengths) {
   const CssProperty& property = CssProperty::Get(property_id);
   if (property.IsLogical()) {
     return ComputedValue(
         ResolveSurrogate(property, style.GetWritingMode(), style.Direction()),
-        style, phase);
+        style, phase, used_lengths);
   }
   if (property.IsShorthand()) {
-    return ShorthandValue(property_id, style, phase);
+    return ShorthandValue(property_id, style, phase, used_lengths);
   }
   if (style.InForcedColorsMode() && phase == CssValuePhase::kResolvedValue) {
     if (const std::optional<Color> color = ForcedColorOf(property_id, style)) {
       return base::MakeRefCounted<CssColor>(*color);
+    }
+  }
+  if (used_lengths) {
+    if (const std::optional<float> length =
+            used_lengths->LengthOf(property_id)) {
+      return PixelValue(*length, style);
     }
   }
   return LonghandValue(property_id, style, phase);

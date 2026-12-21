@@ -530,6 +530,17 @@ class Element : public Node {
   PseudoElementStyles& EnsurePseudoElementStyles();
   // The numbers of the element's own random() functions, by their names.
   std::map<std::u16string, double>& EnsureRandomBaseValues();
+  // For the tree of boxes: the style that its last update built the element's
+  // boxes from, or null where it found the element in `display: none` or
+  // nowhere.
+  const ComputedStyle* BoxStyle() const { return box_style_.get(); }
+  void SetBoxStyle(scoped_refptr<const ComputedStyle> style);
+  // What an element that loads something for its box does at
+  // Element::AttachLayoutTree(), which made the element's boxes, and at
+  // Element::DetachLayoutTree(), after which it has none. Neither may change
+  // the tree or run a script.
+  virtual void DidAttachBoxes() {}
+  virtual void DidDetachBoxes() {}
 
   // The inline style of an element of HTML, SVG or MathML.
   //
@@ -593,6 +604,8 @@ class Element : public Node {
   bool HasHTMLTagName(std::u16string_view name) const {
     return IsHTMLElement() && tag_name_.local_name == name;
   }
+  // Whether the box of this replaced element takes its `overflow`.
+  bool IsReplacedElementRespectingCSSOverflow() const;
   // Blink's SetSynchronizedLazyAttribute(): sets the attribute `name` to
   // `value` as an SVG animated value writes back what a page set, with no
   // record for mutation observers.
@@ -983,6 +996,7 @@ class Element : public Node {
   // The StyleEngine::Version() that `computed_style_` is of.
   uint64_t computed_style_version_ = 0;
   std::unique_ptr<PseudoElementStyles> pseudo_element_styles_;
+  scoped_refptr<const ComputedStyle> box_style_;
   // Null until a random() of the element's own asks for a value.
   std::unique_ptr<std::map<std::u16string, double>> random_base_values_;
 };
