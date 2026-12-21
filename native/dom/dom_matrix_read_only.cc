@@ -84,6 +84,7 @@
 #include "base/notreached.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/exception_state.h"
+#include "mitto/bindings/per_context_data.h"
 #include "mitto/bindings/per_isolate_data.h"
 #include "mitto/bindings/v8_dom_matrix_read_only.h"
 #include "mitto/css/css_function_value.h"
@@ -260,10 +261,13 @@ std::optional<std::vector<double>> TypedArrayValues(
   return std::vector<double>(elements.begin(), elements.begin() + length);
 }
 
-// The matrix's values in column-major order, as a typed array of `Array`.
+// The matrix's values in column-major order, as a typed array of `Array` of
+// the receiver's realm, whose ScriptState Blink's bindings wrap it with.
 template <typename Array, typename Element>
 v8::Local<Array> NewArray(const std::array<Element, 16>& values) {
   v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+  const v8::Context::Scope realm_scope(
+      bindings::ReceiverRealmScope::CreationContext(isolate));
   const v8::Local<v8::ArrayBuffer> buffer =
       v8::ArrayBuffer::New(isolate, sizeof(values));
   // SAFETY: the new buffer holds sizeof(values) bytes, which the values fill.

@@ -285,5 +285,19 @@
     return [show(copy.p), show(copy.m), show(copy.q)].join(",");
   });
 
+  // A matrix's typed arrays are of its own realm, whichever realm's method gives them.
+  run("matrix: the typed arrays of another realm's matrix", () => {
+    const frame = document.body.appendChild(document.createElement("iframe"));
+    const other = frame.contentWindow;
+    const m = new other.DOMMatrix([1, 2, 3, 4, 5, 6]);
+    const arrays = [
+      DOMMatrixReadOnly.prototype.toFloat32Array.call(m) instanceof other.Float32Array,
+      DOMMatrixReadOnly.prototype.toFloat64Array.call(m) instanceof other.Float64Array,
+      DOMMatrixReadOnly.prototype.toFloat64Array.call(m) instanceof Float64Array,
+    ];
+    frame.remove();
+    return arrays.join(",");
+  });
+
   return JSON.stringify(cases);
 })();
