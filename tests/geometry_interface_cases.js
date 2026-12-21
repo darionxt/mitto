@@ -1,10 +1,11 @@
-// The geometry interfaces, which tests/test_page_geometry_interfaces.py runs in a Page of a Session and compares with what
+// The geometry interfaces, which tests/test_page_geometry_interfaces.py runs in the Page program and compares with what
 // Chrome 157 gave for the same script on the same markup, in tests/data/geometry_interface_cases.json: DOMPoint and
 // DOMPointReadOnly, DOMQuad, DOMMatrix, DOMMatrixReadOnly and WebKitCSSMatrix, their constructors, transforms, strings
 // and JSON, and their structured clones. Its value is the record as JSON, each case's value or error by name.
-// perspective(none) in a string is left out, as Chrome 157's renderer crashes on it.
+// perspective(none) in a string is left out, as Chrome 157's renderer crashes on it. What a worker has of them is in
+// tests/geometry_interface_worker_cases.js.
 
-(async () => {
+(() => {
   const show = (value) => {
     if (value === null) return "null";
     if (value === undefined) return "undefined";
@@ -17,13 +18,6 @@
   const run = (name, f) => {
     try {
       cases[name] = show(f());
-    } catch (e) {
-      cases[name] = "threw " + e.name + ": " + e.message;
-    }
-  };
-  const runAsync = async (name, f) => {
-    try {
-      cases[name] = show(await f());
     } catch (e) {
       cases[name] = "threw " + e.name + ": " + e.message;
     }
@@ -289,49 +283,6 @@
   run("clone: an object of each", () => {
     const copy = structuredClone({ p: new DOMPoint(1), m: new DOMMatrix(), q: new DOMQuad() });
     return [show(copy.p), show(copy.m), show(copy.q)].join(",");
-  });
-
-  // A worker has the interfaces, but a matrix of a string is the window's alone.
-  await runAsync("worker: geometry", async () => {
-    const source = `
-      const results = [];
-      for (const f of [
-        () => new DOMMatrix([1, 2, 3, 4, 5, 6]).translate(1).toString(),
-        () => new DOMPoint(1, 2).matrixTransform({ a: 2 }).x,
-        () => new DOMMatrix("translate(1px)").toString(),
-        () => typeof WebKitCSSMatrix,
-        () => typeof DOMMatrix.prototype.setMatrixValue,
-        () => new DOMMatrix().setMatrixValue("none"),
-      ]) {
-        try {
-          results.push(String(f()));
-        } catch (e) {
-          results.push("threw " + e.name + ": " + e.message);
-        }
-      }
-      postMessage(results.join(" | "));
-    `;
-    const url = URL.createObjectURL(new Blob([source], { type: "text/javascript" }));
-    const worker = new Worker(url);
-    const data = await new Promise((resolve, reject) => {
-      worker.onmessage = (e) => resolve(e.data);
-      worker.onerror = (e) => reject(new Error(e.message));
-    });
-    worker.terminate();
-    URL.revokeObjectURL(url);
-    return data;
-  });
-  await runAsync("worker: a clone from the window", async () => {
-    const source = `onmessage = (e) =>
-      postMessage([Object.prototype.toString.call(e.data.m), e.data.m.toString(), e.data.p.y].join(","));`;
-    const url = URL.createObjectURL(new Blob([source], { type: "text/javascript" }));
-    const worker = new Worker(url);
-    const data = new Promise((resolve) => (worker.onmessage = (e) => resolve(e.data)));
-    worker.postMessage({ m: new DOMMatrixReadOnly([1, 2, 3, 4, 5, 6]), p: new DOMPoint(0, 7) });
-    const result = await data;
-    worker.terminate();
-    URL.revokeObjectURL(url);
-    return result;
   });
 
   return JSON.stringify(cases);
