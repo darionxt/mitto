@@ -27,6 +27,45 @@
 
 namespace mitto {
 
+TransformState::TransformState(TransformDirection mapping_direction,
+                               const gfx::PointF& p,
+                               const gfx::QuadF& quad)
+    : last_planar_point_(p),
+      last_planar_quad_(quad),
+      force_accumulating_transform_(false),
+      map_point_(true),
+      map_quad_(true),
+      direction_(mapping_direction) {}
+
+TransformState::TransformState(TransformDirection mapping_direction,
+                               const gfx::PointF& p)
+    : last_planar_point_(p),
+      force_accumulating_transform_(false),
+      map_point_(true),
+      map_quad_(false),
+      direction_(mapping_direction) {}
+
+TransformState::TransformState(TransformDirection mapping_direction,
+                               const gfx::QuadF& quad)
+    : last_planar_quad_(quad),
+      force_accumulating_transform_(false),
+      map_point_(false),
+      map_quad_(true),
+      direction_(mapping_direction) {}
+
+TransformState::TransformState(TransformDirection mapping_direction)
+    : accumulated_transform_(std::make_unique<gfx::Transform>()),
+      force_accumulating_transform_(true),
+      map_point_(false),
+      map_quad_(false),
+      direction_(mapping_direction) {}
+
+TransformState::TransformState(const TransformState& other) {
+  *this = other;
+}
+
+TransformState::~TransformState() = default;
+
 TransformState& TransformState::operator=(const TransformState& other) {
   accumulated_offset_ = other.accumulated_offset_;
   map_point_ = other.map_point_;

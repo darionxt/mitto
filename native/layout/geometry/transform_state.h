@@ -52,37 +52,13 @@ class TransformState {
 
   TransformState(TransformDirection mapping_direction,
                  const gfx::PointF& p,
-                 const gfx::QuadF& quad)
-      : last_planar_point_(p),
-        last_planar_quad_(quad),
-        force_accumulating_transform_(false),
-        map_point_(true),
-        map_quad_(true),
-        direction_(mapping_direction) {}
-
-  TransformState(TransformDirection mapping_direction, const gfx::PointF& p)
-      : last_planar_point_(p),
-        force_accumulating_transform_(false),
-        map_point_(true),
-        map_quad_(false),
-        direction_(mapping_direction) {}
-
-  TransformState(TransformDirection mapping_direction, const gfx::QuadF& quad)
-      : last_planar_quad_(quad),
-        force_accumulating_transform_(false),
-        map_point_(false),
-        map_quad_(true),
-        direction_(mapping_direction) {}
-
+                 const gfx::QuadF& quad);
+  TransformState(TransformDirection mapping_direction, const gfx::PointF& p);
+  TransformState(TransformDirection mapping_direction, const gfx::QuadF& quad);
   // Accumulate a transform but don't map any points directly.
-  explicit TransformState(TransformDirection mapping_direction)
-      : accumulated_transform_(std::make_unique<gfx::Transform>()),
-        force_accumulating_transform_(true),
-        map_point_(false),
-        map_quad_(false),
-        direction_(mapping_direction) {}
-
-  TransformState(const TransformState& other) { *this = other; }
+  explicit TransformState(TransformDirection mapping_direction);
+  TransformState(const TransformState& other);
+  ~TransformState();
   TransformState& operator=(const TransformState&);
 
   // Note: this overrides the quad and ignores any accumulatedOffset.
