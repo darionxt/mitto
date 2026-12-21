@@ -12797,6 +12797,45 @@ For more information, please see
 <http://creativecommons.org/publicdomain/zero/1.0/>
 
 ================================================================================
+Name: Skia
+Directory: //third_party/skia
+Page program on: Linux x86_64, macOS arm64, Windows x64
+URL: This is the canonical public repository
+Licence: BSD-3-Clause
+
+Licence file: //third_party/skia/LICENSE
+
+Copyright (c) 2011 Google Inc. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+  * Redistributions of source code must retain the above copyright
+    notice, this list of conditions and the following disclaimer.
+
+  * Redistributions in binary form must reproduce the above copyright
+    notice, this list of conditions and the following disclaimer in
+    the documentation and/or other materials provided with the
+    distribution.
+
+  * Neither the name of the copyright holder nor the names of its
+    contributors may be used to endorse or promote products derived
+    from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+================================================================================
 Name: skrifa
 Directory: //third_party/rust/skrifa/v0_48
 Page program on: Linux x86_64, macOS arm64, Windows x64
@@ -16270,6 +16309,15 @@ license that can be found in the LICENSE file [3].
 [3] https://golang.org/LICENSE
 
 ================================================================================
+Files:
+  //skia/config/SkUserConfig.h
+    Page program on: Linux x86_64, macOS arm64, Windows x64
+    Copyright 2006 The Android Open Source Project
+
+Use of this source code is governed by a BSD-style license that can be
+found in the LICENSE file.
+
+================================================================================
 Notices of the code that mitto ports
 
 Much of the library and of the Page program is ported from Chromium's source
@@ -16409,8 +16457,12 @@ Files:
   native/css/css_selector_parser.h
   native/dom/event_path.cc
   native/dom/event_path.h
+  native/dom/flat_tree.cc
+  native/dom/flat_tree.h
   native/dom/html_template_element.cc
   native/dom/html_template_element.h
+  native/dom/layout_tree_builder_traversal.cc
+  native/dom/layout_tree_builder_traversal.h
   native/dom/security_policy_violation_event.cc
   native/dom/shadow_root.cc
   native/dom/shadow_root.h
@@ -16524,6 +16576,8 @@ Files:
   native/dom/blob.h
   native/dom/blob_data.cc
   native/dom/blob_data.h
+  native/dom/box_tree.cc
+  native/dom/box_tree.h
   native/dom/button_input_type.cc
   native/dom/button_input_type.h
   native/dom/checkbox_input_type.cc
@@ -16611,6 +16665,8 @@ Files:
   native/dom/json_values.cc
   native/dom/json_values.h
   native/dom/layout_theme.cc
+  native/dom/layout_tree_builder.cc
+  native/dom/layout_tree_builder.h
   native/dom/locale_win.cc
   native/dom/locale_win.h
   native/dom/location.cc
@@ -16732,6 +16788,12 @@ Files:
   native/fonts/shape_result.h
   native/geometry/layout_unit.cc
   native/geometry/layout_unit.h
+  native/layout/inline/inline_items_builder.cc
+  native/layout/inline/inline_items_builder.h
+  native/layout/inline/inline_layout_algorithm.cc
+  native/layout/inline/inline_layout_algorithm.h
+  native/layout/inline/line_truncator.cc
+  native/layout/inline/line_truncator.h
   native/layout/layout_block_flow.cc
   native/layout/layout_block_flow.h
   native/layout/layout_object_factory.cc
@@ -16764,6 +16826,8 @@ Files:
   native/style/style_builder.h
   native/style/style_color.cc
   native/style/style_color.h
+  native/style/style_grid_types.cc
+  native/style/style_grid_types.h
   native/test/css/color_test.cc
   native/test/css/css_math_expression_test.cc
   native/test/layout/layout_unit_test.cc
@@ -16783,6 +16847,7 @@ Copyright (C) 2013 Igalia, S.L. All rights reserved.
 Copyright (C) 2013 Intel Corporation. All rights reserved.
 Copyright (C) 2011 Apple Inc. All rights reserved.
 Copyright (C) 2005, 2006, 2008 Apple Inc. All rights reserved.
+Copyright (C) 2015 Google Inc. All rights reserved.
 Copyright (C) 2011 Google Inc. All rights reserved.
 Copyright (C) 2007-2011 Google Inc. All rights reserved.
 Copyright (c) 2008, 2009, 2012 Google Inc. All rights reserved.
@@ -16798,7 +16863,6 @@ Copyright (C) 2010 Nokia Corporation and/or its subsidiary(-ies).
 Copyright (C) 2010 Apple Inc. All rights reserved.
 Copyright (c) 2009, Google Inc. All rights reserved.
 Copyright (c) 2010 Google Inc. All rights reserved.
-Copyright (C) 2015 Google Inc. All rights reserved.
 Copyright (C) 2013 Apple Inc. All rights reserved.
 Copyright (c) 2012, Google Inc. All rights reserved.
 Copyright (C) 2012 Samsung Electronics. All rights reserved.
@@ -18696,6 +18760,8 @@ Files:
   native/dom/base_text_input_type.h
   native/dom/before_unload_event.cc
   native/dom/before_unload_event.h
+  native/dom/box_tree.cc
+  native/dom/box_tree.h
   native/dom/cdata_section.cc
   native/dom/cdata_section.h
   native/dom/character_data.cc
@@ -18862,6 +18928,8 @@ Files:
   native/dom/labels_node_list.h
   native/dom/layout_theme.cc
   native/dom/layout_theme.h
+  native/dom/layout_tree_builder.cc
+  native/dom/layout_tree_builder.h
   native/dom/libxml_tree_builder.cc
   native/dom/libxml_tree_builder.h
   native/dom/listed_element.cc
@@ -18925,12 +18993,12 @@ Files:
   native/dom/slot_assignment.h
   native/dom/step_range.cc
   native/dom/step_range.h
-  native/dom/storage_area_map.cc
-  native/dom/storage_area_map.h
   native/dom/string_hash_table_order.cc
   native/dom/string_hash_table_order.h
   native/dom/style_adjuster.cc
   native/dom/style_adjuster.h
+  native/dom/style_element.cc
+  native/dom/style_element.h
   native/dom/style_engine.cc
   native/dom/style_engine.h
   native/dom/style_resolver.cc
@@ -18958,6 +19026,8 @@ Files:
   native/dom/svg_length.h
   native/dom/svg_lists.cc
   native/dom/svg_lists.h
+  native/dom/svg_style_element.cc
+  native/dom/svg_style_element.h
   native/dom/svg_transforms.cc
   native/dom/svg_transforms.h
   native/dom/svg_uri_reference.cc
@@ -18998,6 +19068,8 @@ Files:
   native/fonts/simple_font_data.h
   native/http_header_map.cc
   native/http_header_map.h
+  native/layout/inline/fragment_item.cc
+  native/layout/inline/fragment_item.h
   native/layout/layout_block.cc
   native/layout/layout_block.h
   native/layout/layout_box.cc
@@ -19014,8 +19086,12 @@ Files:
   native/layout/layout_replaced.h
   native/layout/layout_text.cc
   native/layout/layout_text.h
+  native/layout/layout_text_fragment.cc
+  native/layout/layout_text_fragment.h
   native/layout/layout_view.cc
   native/layout/layout_view.h
+  native/layout/used_lengths.cc
+  native/layout/used_lengths.h
   native/page/favicon_loader.cc
   native/page/favicon_loader.h
   native/page/page_fetcher.cc
@@ -19024,6 +19100,7 @@ Files:
   native/page/page_window.cc
   native/page/page_window.h
   native/page_host.h
+  native/string_hash_map.h
   native/string_hasher.cc
   native/string_hasher.h
   native/style/computed_style.cc
@@ -19065,7 +19142,11 @@ Files:
   native/style/rule_set.h
   native/style/shadow_list.cc
   native/style/shadow_list.h
+  native/style/style_builder.cc
+  native/style/style_builder.h
   native/style/style_builder_functions.cc
+  native/style/style_builder_layout_converter.cc
+  native/style/style_builder_layout_converter.h
   native/style/style_builder_paint_converter.cc
   native/style/style_builder_paint_converter.h
   native/style/style_builder_paint_functions.cc
@@ -19157,6 +19238,11 @@ Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2012 Apple Inc. All
 Copyright (C) 2002, 2005, 2006, 2008, 2012 Apple Inc. All rights reserved.
 Copyright (C) 2002, 2006, 2008, 2012, 2013 Apple Inc. All rights reserved.
 Copyright (C) 2002, 2006, 2008, 2012 Apple Inc. All rights reserved.
+(C) 1999 Antti Koivisto (koivisto@kde.org)
+Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008 Apple Inc. All rights
+    reserved.
+Copyright (C) 2006 Andrew Wellington (proton@wiretapped.net)
+Copyright (C) 2010 Daniel Bates (dbates@intudata.com)
 Copyright (C) 2002, 2003 The Karbon Developers
 Copyright (C) 2006 Alexander Kellett <lypanov@kde.org>
 Copyright (C) 2006, 2007 Rob Buis <buis@kde.org>
@@ -19168,7 +19254,6 @@ Copyright (C) Research In Motion Limited 2010. All rights reserved.
 Copyright (C) Research In Motion Limited 2010-2011. All rights reserved.
 Copyright (C) 2013 Apple Inc. All rights reserved.
 Copyright (C) Research In Motion Limited 2010, 2012. All rights reserved.
-(C) 1999 Antti Koivisto (koivisto@kde.org)
 (C) 2001 Dirk Mueller (mueller@kde.org)
 (C) 2006 Alexey Proskuryakov (ap@webkit.org)
 Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2011, 2012 Apple Inc. All
@@ -19189,6 +19274,22 @@ Copyright (C) 2001 Tobias Anton (anton@stud.fbi.fh-darmstadt.de)
 Copyright (C) 2006 Samuel Weinig (sam.weinig@gmail.com)
 Copyright (C) 2003, 2004, 2005, 2006 Apple Computer, Inc.
 Copyright (C) 2013 Samsung Electronics.
+(C) 2004-2005 Allan Sandfeld Jensen (kde@carewolf.com)
+Copyright (C) 2006, 2007 Nicholas Shanks (webkit@nickshanks.com)
+Copyright (C) 2005, 2006, 2007, 2008, 2009, 2010, 2011, 2012, 2013 Apple Inc.
+    All rights reserved.
+Copyright (C) 2007, 2008 Eric Seidel <eric@webkit.org>
+Copyright (c) 2011, Code Aurora Forum. All rights reserved.
+Copyright (C) Research In Motion Limited 2011. All rights reserved.
+Copyright (C) 2012 Google Inc. All rights reserved.
+(C) 2007 David Smith (catfish.man@gmail.com)
+(C) 2007 Eric Seidel (eric@webkit.org)
+(C) 2000 Simon Hausmann (hausmann@kde.org)
+Copyright (C) 2004, 2006, 2010 Apple Inc. All rights reserved.
+Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009 Apple Inc.
+    All rights reserved.
+Copyright (C) 1999 Antti Koivisto (koivisto@kde.org)
+Copyright (C) 2011 Adobe Systems Incorporated. All rights reserved.
 Copyright (C) 2003, 2008, 2009 Apple Inc. All rights reserved.
 Copyright (C) 2003, 2009 Apple Inc. All rights reserved.
 Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2013 Apple Inc. All
@@ -19214,28 +19315,15 @@ Copyright (C) 2008 Nokia Corporation and/or its subsidiary(-ies)
 Copyright (C) 2008 Holger Hans Peter Freyther
 Copyright (C) 2008 Torch Mobile Inc. All rights reserved.
     (http://www.torchmobile.com/)
-(C) 2007 David Smith (catfish.man@gmail.com)
-(C) 2007 Eric Seidel (eric@webkit.org)
 Copyright (C) 2003-2011, 2013, 2014 Apple Inc. All rights reserved.
-(C) 2004-2005 Allan Sandfeld Jensen (kde@carewolf.com)
-Copyright (C) 2006, 2007 Nicholas Shanks (webkit@nickshanks.com)
-Copyright (C) 2005, 2006, 2007, 2008, 2009, 2010, 2011, 2012, 2013 Apple Inc.
-    All rights reserved.
-Copyright (C) 2007, 2008 Eric Seidel <eric@webkit.org>
-Copyright (c) 2011, Code Aurora Forum. All rights reserved.
-Copyright (C) Research In Motion Limited 2011. All rights reserved.
-Copyright (C) 2012 Google Inc. All rights reserved.
 Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc.
     All rights reserved.
 Copyright (C) 2013 Google Inc. All rights reserved.
 Copyright (C) 2003, 2005, 2006, 2008 Apple Inc. All rights reserved.
-Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008 Apple Inc. All rights
-    reserved.
 Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc. All
     rights reserved.
 Copyright (C) 2004-2008, 2013, 2014 Apple Inc. All rights reserved.
 Copyright (C) 2011 Motorola Mobility. All rights reserved.
-(C) 2000 Simon Hausmann (hausmann@kde.org)
 Copyright (C) 2004, 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights
     reserved.
 Copyright (C) 2004, 2006, 2009, 2010 Apple Inc. All rights reserved.
@@ -19292,12 +19380,9 @@ Copyright (C) 2004-2007, 2009, 2014 Apple Inc. All rights reserved.
 Copyright (C) 2004, 2005, 2006, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2003, 2004, 2005, 2006, 2007, 2010, 2011, 2012 Apple Inc. All
     rights reserved.
-Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009 Apple Inc. All rights
-    reserved.
 Copyright (C) 2006, 2007, 2009 Apple Inc. All rights reserved.
 Copyright (C) 2004, 2006, 2008, 2009 Apple Inc. All rights reserved.
 Copyright (C) 2009 Ericsson AB. All rights reserved.
-Copyright (C) 2004, 2006, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2004, 2005, 2006, 2007, 2008, 2010 Apple Inc. All rights
     reserved.
 Copyright (C) 2004, 2008, 2010 Apple Inc. All rights reserved.
@@ -19342,12 +19427,12 @@ Copyright (C) 2008 Rob Buis <buis@kde.org>
 Copyright (C) 2009, 2010, 2011, 2012 Google Inc. All rights reserved.
 Copyright (C) 2004, 2007, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2010 Nokia Inc. All rights reserved.
+Copyright (C) 2004-2011, 2014 Apple Inc. All rights reserved.
 Copyright (C) 2005, 2006, 2007 Apple Inc. All rights reserved.
 Copyright (C) 2004, 2006, 2008, 2009, 2010, 2012 Apple Inc. All rights
     reserved.
 Copyright (C) 2003, 2004, 2005, 2006, 2008, 2010, 2013 Apple Inc. All rights
     reserved.
-Copyright (C) 2004-2011, 2014 Apple Inc. All rights reserved.
 Copyright (C) 2004, 2005, 2006, 2007, 2009, 2010, 2011, 2013 Apple Inc. All
     rights reserved.
 Copyright (C) 2000 Frederik Holljen (frederik.holljen@hig.no)
@@ -19443,15 +19528,12 @@ Copyright (C) 2003, 2006, 2007, 2009 Apple Inc. All rights reserved.
 Copyright (C) 2000 Dirk Mueller (mueller@kde.org)
 Copyright (C) Research In Motion Limited 2011-2012. All rights reserved.
 Copyright (C) 2004, 2005, 2006, 2007, 2009 Apple Inc. All rights reserved.
-Copyright (C) 2006 Andrew Wellington (proton@wiretapped.net)
 Copyright (C) 2006 Graham Dennis (graham.dennis@gmail.com)
 Copyright (C) 2004-2009, 2013 Apple Inc. All rights reserved.
 Copyright (C) 2006, 2007, 2008, 2009, 2010, 2011, 2012, 2013 Apple Inc. All
     Rights Reserved.
 Copyright (C) 2006, 2007, 2008, 2012, 2013 Apple Inc. All rights reserved
 Copyright (C) Research In Motion Limited 2009. All rights reserved.
-Copyright (C) 1999 Antti Koivisto (koivisto@kde.org)
-Copyright (C) 2011 Adobe Systems Incorporated. All rights reserved.
 Copyright (C) 2003, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc. All
     rights reserved.
 Copyright (C) 2003, 2005, 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights
@@ -19602,8 +19684,12 @@ Files:
   native/style/color_resolution.h
   native/style/registered_value.cc
   native/style/registered_value.h
+  native/style/style_anchor_types.cc
+  native/style/style_anchor_types.h
   native/style/style_builder_converter.cc
   native/style/style_builder_converter.h
+  native/style/style_builder_layout_converter.cc
+  native/style/style_builder_layout_converter.h
   native/style/style_builder_paint_converter.cc
   native/style/style_builder_paint_converter.h
 
@@ -22407,6 +22493,8 @@ Files of mitto:
   native/dom/base_text_input_type.h
   native/dom/before_unload_event.cc
   native/dom/before_unload_event.h
+  native/dom/box_tree.cc
+  native/dom/box_tree.h
   native/dom/cdata_section.cc
   native/dom/cdata_section.h
   native/dom/character_data.cc
@@ -22579,6 +22667,8 @@ Files of mitto:
   native/dom/labels_node_list.h
   native/dom/layout_theme.cc
   native/dom/layout_theme.h
+  native/dom/layout_tree_builder.cc
+  native/dom/layout_tree_builder.h
   native/dom/libxml_tree_builder.cc
   native/dom/libxml_tree_builder.h
   native/dom/listed_element.cc
@@ -22653,12 +22743,12 @@ Files of mitto:
   native/dom/slot_assignment.h
   native/dom/step_range.cc
   native/dom/step_range.h
-  native/dom/storage_area_map.cc
-  native/dom/storage_area_map.h
   native/dom/string_hash_table_order.cc
   native/dom/string_hash_table_order.h
   native/dom/style_adjuster.cc
   native/dom/style_adjuster.h
+  native/dom/style_element.cc
+  native/dom/style_element.h
   native/dom/style_engine.cc
   native/dom/style_engine.h
   native/dom/style_resolver.cc
@@ -22686,6 +22776,8 @@ Files of mitto:
   native/dom/svg_length.h
   native/dom/svg_lists.cc
   native/dom/svg_lists.h
+  native/dom/svg_style_element.cc
+  native/dom/svg_style_element.h
   native/dom/svg_transforms.cc
   native/dom/svg_transforms.h
   native/dom/svg_uri_reference.cc
@@ -22730,6 +22822,8 @@ Files of mitto:
   native/fonts/simple_font_data.h
   native/http_header_map.cc
   native/http_header_map.h
+  native/layout/inline/fragment_item.cc
+  native/layout/inline/fragment_item.h
   native/layout/layout_block.cc
   native/layout/layout_block.h
   native/layout/layout_box.cc
@@ -22746,10 +22840,14 @@ Files of mitto:
   native/layout/layout_replaced.h
   native/layout/layout_text.cc
   native/layout/layout_text.h
+  native/layout/layout_text_fragment.cc
+  native/layout/layout_text_fragment.h
   native/layout/layout_view.cc
   native/layout/layout_view.h
   native/layout/scrollbars.cc
   native/layout/scrollbars.h
+  native/layout/used_lengths.cc
+  native/layout/used_lengths.h
   native/page/favicon_loader.cc
   native/page/favicon_loader.h
   native/page/page_fetcher.cc
@@ -22758,6 +22856,7 @@ Files of mitto:
   native/page/page_window.cc
   native/page/page_window.h
   native/page_host.h
+  native/string_hash_map.h
   native/string_hasher.cc
   native/string_hasher.h
   native/style/computed_style.cc
@@ -22799,7 +22898,11 @@ Files of mitto:
   native/style/rule_set.h
   native/style/shadow_list.cc
   native/style/shadow_list.h
+  native/style/style_builder.cc
+  native/style/style_builder.h
   native/style/style_builder_functions.cc
+  native/style/style_builder_layout_converter.cc
+  native/style/style_builder_layout_converter.h
   native/style/style_builder_paint_converter.cc
   native/style/style_builder_paint_converter.h
   native/style/style_builder_paint_functions.cc

@@ -112,6 +112,12 @@ class OffsetMapping final : public cppgc::GarbageCollected<OffsetMapping> {
 
   void Trace(cppgc::Visitor* visitor) const;
 
+  // ------ Static getters for offset mapping objects  ------
+
+  // The mapping of the block whose inline content holds the given
+  // LayoutObject, or null if it has none or needs layout.
+  static const OffsetMapping* GetFor(const LayoutObject*);
+
   base::span<const OffsetMappingUnit> GetUnits() const {
     return units_.AsSpan();
   }

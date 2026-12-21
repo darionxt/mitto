@@ -1,18 +1,21 @@
 // Copyright 2014 The Chromium Authors
 // Copyright 2018 The Chromium Authors
+// Copyright 2019 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
-// The tests of how shaped text is cut and joined, and of tabs. Blink's join its
-// views.
+// The tests of how shaped text is cut and joined, of tabs, and of the space
+// that `text-autospace` adds. Blink's join its views.
 //
 // Upstream: third_party/blink/renderer/platform/fonts/shaping/harfbuzz_shaper_test.cc
+// Upstream: third_party/blink/renderer/platform/fonts/shaping/shape_result_test.cc
 // Upstream: third_party/blink/renderer/platform/fonts/shaping/shape_result_view_test.cc
 
 #include "mitto/fonts/shape_result.h"
 
 #include <stdint.h>
 
+#include <cmath>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -360,6 +363,75 @@ TEST(ShapeResultTest, StartSafeToBreak) {
   // Between two letters that are joined, and after the space.
   EXPECT_FALSE(arabic.SubRange(1, 6).IsStartSafeToBreak());
   EXPECT_TRUE(arabic.SubRange(4, 6).IsStartSafeToBreak());
+}
+
+struct TextAutoSpaceTextData {
+  // The string that should be processed.
+  std::u16string_view string;
+  // Precalculated insertion points' offsets.
+  std::vector<uint32_t> offsets;
+};
+
+// Tests the spacing should be appended at the correct positions.
+TEST(ShapeResultTest, AddAutoSpacingToIdeograph) {
+  const Font font(TestFontCache(), TestFontDescription());
+  const TextAutoSpaceTextData kTextAutoSpaceTestData[] = {
+      {u"Abcあああ", {3}},
+      {u"ああ123あああ", {2, 5}},
+      {u"ああ123ああ", {2, 5}},
+      {u"ああ123ああ", {1, 2, 3, 4, 5, 6, 7}},
+  };
+  for (const TextAutoSpaceTextData& test_data : kTextAutoSpaceTestData) {
+    SCOPED_TRACE(test_data.string);
+    ShapeResult result = font.Shape(test_data.string, TextDirection::kLtr);
+    const uint32_t length =
+        base::checked_cast<uint32_t>(test_data.string.size());
+
+    // Record the position before applying text-autospace, and fill the spacing
+    // widths with different values.
+    std::vector<float> before_adding_spacing;
+    for (uint32_t i = 0; i < length; ++i) {
+      before_adding_spacing.push_back(result.PositionForOffset(i));
+    }
+    std::vector<OffsetWithSpacing> offsets;
+    for (size_t i = 0; i < test_data.offsets.size(); ++i) {
+      offsets.push_back({.offset = test_data.offsets[i],
+                         .spacing = static_cast<float>(0.1 * (i + 1))});
+    }
+    result.ApplyTextAutoSpacing(offsets);
+    float accumulated_spacing = 0.0;
+    for (uint32_t i = 0, j = 0; i < length; i++) {
+      if (j < offsets.size() && offsets[j].offset == i) {
+        accumulated_spacing += offsets[j].spacing;
+        j++;
+      }
+      const float added =
+          result.PositionForOffset(i) - before_adding_spacing[i];
+      EXPECT_TRUE(std::abs(accumulated_spacing - added) <= 1e-5)
+          << i << accumulated_spacing << added;
+    }
+  }
+}
+
+// A line that ends where `text-autospace` added space gives the space up. Only
+// the result that the space was added to knows where it is, as in Blink, and
+// not a copy.
+TEST(ShapeResultTest, UnapplyAutoSpacing) {
+  const Font font(TestFontCache(), TestFontDescription());
+  ShapeResult result = font.Shape(u"ああ123", TextDirection::kLtr);
+  const float width = result.Width();
+  const OffsetWithSpacing offset{.offset = 2, .spacing = 2};
+  result.ApplyTextAutoSpacing(base::span_from_ref(offset));
+  EXPECT_TRUE(std::abs(result.Width() - (width + 2)) <= 1e-4);
+  EXPECT_TRUE(result.HasAutoSpacingAfter(1));
+  EXPECT_TRUE(result.HasAutoSpacingBefore(2));
+  EXPECT_FALSE(result.HasAutoSpacingAfter(2));
+  EXPECT_FALSE(result.SubRange(0, 5).HasAutoSpacingAfter(1));
+  EXPECT_FALSE(ShapeResult(result).HasAutoSpacingAfter(1));
+
+  const ShapeResult line = result.UnapplyAutoSpacing(2, 0, 2);
+  EXPECT_TRUE(std::abs(line.Width() - (result.SubRange(0, 2).Width() - 2)) <=
+              1e-4);
 }
 
 // The runs of a text's scripts can be found once for all of its shapers.

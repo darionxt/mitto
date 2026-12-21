@@ -529,6 +529,10 @@ class TypeMapper:
                     if member.kind is TypeKind.INTERFACE:
                         self.used_interfaces.add(member.name)
                 return "std::vector<v8::Local<v8::Value>>"
+            if reduced.kind in (TypeKind.DICTIONARY, TypeKind.INTEGER) and not reduced.nullable:
+                # The object or number of each, which the class makes, as CSSFunctionRule's getParameters() gives
+                # objects and CSSFontFeatureValuesMap's get() numbers.
+                return "std::vector<v8::Local<v8::Value>>"
         raise self._refuse(idl_type, where, "a return value")
 
     def to_v8(self, idl_type: IdlType, expression: str) -> str:
@@ -606,8 +610,8 @@ class TypeMapper:
         return reduced.kind is TypeKind.INTERFACE and not reduced.nullable and reduced.name not in self._implemented
 
     def _is_union_of_values(self, idl_type: IdlType) -> bool:
-        """Whether the type is a union whose members are all booleans, numbers, strings, buffer sources or interfaces
-        with a class, as FormData's (File or USVString) is."""
+        """Whether the type is a union whose members are all booleans, numbers, strings, buffer sources, undefined or
+        interfaces with a class, as FormData's (File or USVString) is."""
         return idl_type.kind is TypeKind.UNION and all(
             (
                 member.kind
@@ -617,6 +621,7 @@ class TypeMapper:
                     TypeKind.FLOATING_POINT,
                     TypeKind.STRING,
                     TypeKind.BUFFER_SOURCE,
+                    TypeKind.UNDEFINED,
                 )
                 or (member.kind is TypeKind.INTERFACE and member.name in self._implemented)
             )

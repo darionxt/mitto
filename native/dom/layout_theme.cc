@@ -56,6 +56,8 @@
 #include <string_view>
 
 #include "base/containers/fixed_flat_map.h"
+#include "mitto/bindings/runtime_feature_set.h"
+#include "mitto/bindings/runtime_features.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/html_select_element.h"
@@ -228,6 +230,7 @@ EDisplay DisplayOfControl(EDisplay display) {
 // AdjustCheckboxStyle() and AdjustRadioStyle(): the theme draws the whole of
 // the box, with a border and padding of its own.
 void AdjustCheckable(AppearanceValue appearance,
+                     const bindings::RuntimeFeatureSet& features,
                      ComputedStyleBuilder& builder) {
   builder.ResetPaddingTop();
   builder.ResetPaddingRight();
@@ -249,9 +252,11 @@ void AdjustCheckable(AppearanceValue appearance,
   builder.ResetBorderLeftColor();
 
   // The shape that the theme draws, which shadows and outlines go around.
-  const Length radius = appearance == AppearanceValue::kRadio
-                            ? Length::Percent(50)
-                            : Length::Fixed(0);
+  const bool is_round =
+      appearance == AppearanceValue::kRadio &&
+      features.IsEnabled(
+          bindings::RuntimeFeature::kRadioButtonCircularBorderRadius);
+  const Length radius = is_round ? Length::Percent(50) : Length::Fixed(0);
   const LengthSize radii(radius, radius);
   builder.SetBorderTopLeftRadius(radii);
   builder.SetBorderTopRightRadius(radii);
@@ -266,6 +271,7 @@ void AdjustCheckable(AppearanceValue appearance,
 
 void AdjustForTheme(const Element& element,
                     const StyleResolverState::ElementContext& context,
+                    const bindings::RuntimeFeatureSet& features,
                     ComputedStyleBuilder& builder) {
   const AppearanceValue auto_appearance = AutoAppearanceFor(element);
   AppearanceValue appearance =
@@ -286,7 +292,7 @@ void AdjustForTheme(const Element& element,
   switch (appearance) {
     case AppearanceValue::kCheckbox:
     case AppearanceValue::kRadio:
-      AdjustCheckable(appearance, builder);
+      AdjustCheckable(appearance, features, builder);
       break;
     case AppearanceValue::kMenulist:
     case AppearanceValue::kMenulistButton:

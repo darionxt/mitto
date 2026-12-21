@@ -267,7 +267,10 @@ unsigned ComputedStyleGetters::EffectiveContainment() const {
   if (ContentVisibility() != EContentVisibility::kVisible) {
     effective |= kContainsStyle | kContainsLayout | kContainsPaint;
   }
-  if (SkipsContents() || HasSizeContainmentForViewTransitionScope()) {
+  // Blink marks the style of an element whose contents it skips, which those of
+  // `content-visibility: hidden` always are.
+  if (SkipsContents() || ContentVisibility() == EContentVisibility::kHidden ||
+      HasSizeContainmentForViewTransitionScope()) {
     effective |= kContainsSize;
   }
   const bool is_overscroll_container =
@@ -277,6 +280,26 @@ unsigned ComputedStyleGetters::EffectiveContainment() const {
     effective |= kContainsLayout;
   }
   return effective;
+}
+
+bool ComputedStyleGetters::ShouldApplyAnyContainment() const {
+  if (ContainsStyle()) {
+    return true;
+  }
+  const EDisplay display = Display();
+  if (display == EDisplay::kNone || display == EDisplay::kContents ||
+      display == EDisplay::kInline) {
+    return false;
+  }
+  if ((EffectiveContainment() & kContainsSize) &&
+      (!IsDisplayTableType() || display == EDisplay::kTableCaption)) {
+    return true;
+  }
+  return (ContainsLayout() || ContainsPaint()) &&
+         (!IsDisplayTableType() || display == EDisplay::kTable ||
+          display == EDisplay::kInlineTable ||
+          display == EDisplay::kTableCell ||
+          display == EDisplay::kTableCaption);
 }
 
 EFloat ComputedStyleGetters::Floating(TextDirection container) const {
@@ -413,6 +436,53 @@ std::u16string ComputedStyleGetters::ApplyTextTransform(
     case ETextTransform::kFullWidth:
     case ETextTransform::kFullSizeKana:
       break;
+  }
+  NOTREACHED();
+}
+
+std::u16string ComputedStyleGetters::HyphenString() const {
+  if (const std::optional<std::u16string>& hyphenation_string =
+          HyphenationString()) {
+    return *hyphenation_string;
+  }
+  // FIXME: This should depend on locale.
+  constexpr char16_t kHyphen = 0x2010;
+  constexpr char16_t kHyphenMinus = u'-';
+  return std::u16string(1,
+                        GetFont()->GetFont().PrimaryFont().HasCharacter(kHyphen)
+                            ? kHyphen
+                            : kHyphenMinus);
+}
+
+ETextAlign ComputedStyleGetters::GetTextAlign(bool is_last_line) const {
+  if (!is_last_line) {
+    return GetTextAlign();
+  }
+
+  // When this is the last line of a block, or the line ends with a forced line
+  // break.
+  // https://drafts.csswg.org/css-text-3/#propdef-text-align-last
+  switch (TextAlignLast()) {
+    case ETextAlignLast::kStart:
+      return ETextAlign::kStart;
+    case ETextAlignLast::kEnd:
+      return ETextAlign::kEnd;
+    case ETextAlignLast::kLeft:
+      return ETextAlign::kLeft;
+    case ETextAlignLast::kRight:
+      return ETextAlign::kRight;
+    case ETextAlignLast::kCenter:
+      return ETextAlign::kCenter;
+    case ETextAlignLast::kJustify:
+      return ETextAlign::kJustify;
+    case ETextAlignLast::kMatchParent:
+      return ETextAlign::kMatchParent;
+    case ETextAlignLast::kAuto:
+      const ETextAlign text_align = GetTextAlign();
+      if (text_align == ETextAlign::kJustify) {
+        return ETextAlign::kStart;
+      }
+      return text_align;
   }
   NOTREACHED();
 }

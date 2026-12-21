@@ -64,14 +64,7 @@ CSSStyleSheet* CSSStyleSheet::Create(
       return nullptr;
     }
   }
-  // As Blink's, which takes no encoding of the document's, so that the queries
-  // of the sheet's URLs are in UTF-8.
-  auto* const contents = bindings::MakeGarbageCollected<StyleSheetContents>(
-      document, base_url, GURL(), StyleSheetReferrer(),
-      /*charset=*/std::string(), /*owner=*/nullptr, /*owner_rule=*/nullptr);
-  contents->ParseAuthorStyleSheet(std::u16string_view());
-  auto* const sheet =
-      bindings::MakeGarbageCollected<CSSStyleSheet>(*contents, document);
+  CSSStyleSheet* const sheet = CreateConstructed(document, base_url);
   if (const auto* text = std::get_if<std::u16string>(&options.media)) {
     sheet->media_queries_ = ParseMediaText(*text);
   } else {
@@ -83,7 +76,28 @@ CSSStyleSheet* CSSStyleSheet::Create(
   return sheet;
 }
 
-CSSStyleSheet::CSSStyleSheet(StyleSheetContents& contents, Element& owner_node)
+// static
+CSSStyleSheet* CSSStyleSheet::CreateForModule(Document& document,
+                                              const GURL& base_url,
+                                              std::u16string_view text) {
+  CSSStyleSheet* const sheet = CreateConstructed(document, base_url);
+  sheet->SetText(text);
+  return sheet;
+}
+
+// static
+CSSStyleSheet* CSSStyleSheet::CreateConstructed(Document& document,
+                                                const GURL& base_url) {
+  // As Blink's, which takes no encoding of the document's, so that the queries
+  // of the sheet's URLs are in UTF-8.
+  auto* const contents = bindings::MakeGarbageCollected<StyleSheetContents>(
+      document, base_url, GURL(), StyleSheetReferrer(),
+      /*charset=*/std::string(), /*owner=*/nullptr, /*owner_rule=*/nullptr);
+  contents->ParseAuthorStyleSheet(std::u16string_view());
+  return bindings::MakeGarbageCollected<CSSStyleSheet>(*contents, document);
+}
+
+CSSStyleSheet::CSSStyleSheet(StyleSheetContents& contents, Node& owner_node)
     : contents_(&contents),
       owner_node_(&owner_node),
       media_queries_(std::make_unique<MediaQuerySet>()) {}
@@ -370,7 +384,11 @@ bool CSSStyleSheet::CanBeActivated(std::u16string_view preferred_name) const {
   if (disabled_) {
     return false;
   }
-  const Element* const owner = owner_node_.Get();
+  // A processing instruction has no element's attributes.
+  const Element* const owner =
+      owner_node_ && owner_node_->IsElementNode()
+          ? static_cast<const Element*>(owner_node_.Get())
+          : nullptr;
   const auto* const link = owner && owner->HasHTMLTagName(u"link")
                                ? static_cast<const HTMLLinkElement*>(owner)
                                : nullptr;
@@ -385,8 +403,8 @@ bool CSSStyleSheet::CanBeActivated(std::u16string_view preferred_name) const {
   const std::u16string* const rel =
       owner ? owner->FindAttribute(u"rel") : nullptr;
   const bool is_alternate =
-      owner ? rel && rel->find(u"alternate") != std::u16string::npos
-            : is_alternate_;
+      owner_node_ ? rel && rel->find(u"alternate") != std::u16string::npos
+                  : is_alternate_;
   return !is_alternate || !title_.empty();
 }
 
@@ -424,7 +442,7 @@ CSSRule* CSSStyleSheet::CreateRuleAt(size_t index) {
 void CSSStyleSheet::DidChange() {
   // CSSStyleSheet::DidMutate(): what changes in an imported sheet, which no
   // node owns, shows only with the next change of another.
-  Element* const owner = owner_node_.Get();
+  Node* const owner = owner_node_.Get();
   if (owner && owner->IsConnected()) {
     owner->GetDocument().DidChangeStyleSheets(owner->TreeRoot());
   }

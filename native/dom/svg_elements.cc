@@ -83,7 +83,6 @@
 #include "mitto/bindings/v8_svg_script_element.h"
 #include "mitto/bindings/v8_svg_set_element.h"
 #include "mitto/bindings/v8_svg_stop_element.h"
-#include "mitto/bindings/v8_svg_style_element.h"
 #include "mitto/bindings/v8_svg_svg_element.h"
 #include "mitto/bindings/v8_svg_switch_element.h"
 #include "mitto/bindings/v8_svg_symbol_element.h"
@@ -1948,18 +1947,6 @@ const bindings::WrapperTypeInfo* SVGStopElement::GetWrapperTypeInfo() const {
 SVGAnimatedNumber* SVGStopElement::Offset() {
   return AnimatedNumber(u"offset", 0,
                         SVGAnimatedNumber::Syntax::kNumberOrPercentage);
-}
-
-// static
-SVGStyleElement* SVGStyleElement::Create(Document& document) {
-  return bindings::MakeGarbageCollected<SVGStyleElement>(document);
-}
-
-SVGStyleElement::SVGStyleElement(Document& document)
-    : SVGElement(document, u"style") {}
-
-const bindings::WrapperTypeInfo* SVGStyleElement::GetWrapperTypeInfo() const {
-  return &bindings::V8SVGStyleElement::kWrapperTypeInfo;
 }
 
 // static

@@ -4,12 +4,17 @@
 
 #include "mitto/layout/inline/inline_node.h"
 
+#include <algorithm>
 #include <optional>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include "base/check.h"
+#include "base/check_op.h"
+#include "base/dcheck_is_on.h"
+#include "base/memory/raw_ptr.h"
+#include "base/memory/raw_ref.h"
 #include "base/memory/ref_counted.h"
 #include "base/memory/scoped_refptr.h"
 #include "base/memory/values_equivalent.h"
@@ -23,18 +28,34 @@
 #include "mitto/fonts/shape_result.h"
 #include "mitto/fonts/shape_result_spacing.h"
 #include "mitto/fonts/text_spacing_trim.h"
+#include "mitto/layout/block_node.h"
 #include "mitto/layout/constraint_space.h"
+#include "mitto/layout/constraint_space_builder.h"
+#include "mitto/layout/exclusions/exclusion_space.h"
+#include "mitto/layout/exclusions/line_layout_opportunity.h"
 #include "mitto/layout/inline/inline_break_token.h"
 #include "mitto/layout/inline/inline_child_layout_context.h"
+#include "mitto/layout/inline/inline_item_result.h"
 #include "mitto/layout/inline/inline_items_builder.h"
+#include "mitto/layout/inline/inline_layout_algorithm.h"
 #include "mitto/layout/inline/inline_node_data.h"
+#include "mitto/layout/inline/leading_floats.h"
 #include "mitto/layout/inline/line_box_fragment_builder.h"
+#include "mitto/layout/inline/line_breaker.h"
+#include "mitto/layout/inline/line_info.h"
+#include "mitto/layout/inline/offset_mapping.h"
+#include "mitto/layout/inline/text_auto_space.h"
+#include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_inline.h"
 #include "mitto/layout/layout_text.h"
+#include "mitto/layout/layout_view.h"
+#include "mitto/layout/length_utils.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/style_font.h"
 #include "mitto/text/bidi_paragraph.h"
+#include "mitto/text/tab_size.h"
 #include "third_party/icu/source/common/unicode/uscript.h"
+#include "v8/include/cppgc/macros.h"
 
 namespace mitto {
 
@@ -45,7 +66,10 @@ using fonts::HanKerning;
 using fonts::RunSegmenter;
 using fonts::ShapeResult;
 
+constexpr char16_t kTab = u'\t';
+constexpr char16_t kLineFeed = u'\n';
 constexpr char16_t kZeroWidthNonJoiner = u'\u200C';
+constexpr char16_t kNoBreakSpace = u'\u00A0';
 constexpr char16_t kObjectReplacementCharacter = u'\uFFFC';
 
 // Returns whether this text should break shaping. Even within a box, text runs
@@ -114,6 +138,35 @@ size_t FindShapingEnd(const InlineItemsData& data, size_t start) {
   return end;
 }
 
+// The width of a text rounded up to layout units, as Blink's
+// ShapeResult::SnappedWidth() gives it.
+LayoutUnit SnappedWidth(const ShapeResult& shape_result) {
+  return LayoutUnit::FromRawValue(shape_result.LayoutWidth());
+}
+
+// Whether the style of a text or an inline box asks for what the lines are not
+// laid out as Chrome's are for yet. InlineNode::HasStandInLayout() reads it.
+bool HasStandInItems(const InlineItemsData& data) {
+  for (size_t i = 0; i < data.items.size(); ++i) {
+    const InlineItem& item = *data.items[i];
+    // A ruby column, with an annotation or without one.
+    if (item.Type() == InlineItem::kOpenRubyColumn) {
+      return true;
+    }
+    if (item.Type() != InlineItem::kText &&
+        item.Type() != InlineItem::kOpenTag) {
+      continue;
+    }
+    const ComputedStyle& style = item.Style();
+    if (!style.IsHorizontalWritingMode() ||
+        style.GetTextEmphasisMark() != TextEmphasisMark::kNone ||
+        style.GetHyphens() == Hyphens::kAuto) {
+      return true;
+    }
+  }
+  return false;
+}
+
 fonts::SharedShapeResult ToShared(ShapeResult result) {
   return base::MakeRefCounted<const base::RefCountedData<ShapeResult>>(
       std::move(result));
@@ -133,41 +186,442 @@ const LayoutResult* InlineNode::Layout(
     InlineChildLayoutContext* context) const {
   DCHECK(context);
   PrepareLayoutIfNeeded();
+  // The first line checks for all of them, whose items and styles stay the
+  // same; with no lines reused from the last layout, each layout starts there.
+  if (!break_token && HasStandInLayout()) {
+    GetLayoutBox()->View()->SetHasStandInLayout();
+  }
 
-  LineBoxFragmentBuilder builder(*this, &Style(), space,
-                                 space.GetWritingDirection(),
-                                 To<InlineBreakToken>(break_token));
-  builder.SetBaseDirection(Style().Direction());
-  builder.SetIsSelfCollapsing();
-  builder.SetIsEmptyLineBox();
-  builder.SetBfcLineOffset(space.GetBfcOffset().line_offset);
-  if (std::optional<LayoutUnit> forced_bfc_block_offset =
-          space.ForcedBfcBlockOffset()) {
-    builder.SetBfcBlockOffset(*forced_bfc_block_offset);
-    builder.SetLineBoxBfcBlockOffset(*forced_bfc_block_offset);
-  }
-  builder.SetExclusionSpace(space.GetExclusionSpace());
-  if (!builder.BfcBlockOffset()) {
-    builder.SetAdjoiningObjectTypes(space.GetAdjoiningObjectTypes());
-  }
-  builder.SetLinesUntilClamp(space.LinesUntilClamp());
-  builder.SetEndMarginStrut(space.GetMarginStrut());
-  return builder.ToLineBoxFragment();
+  InlineLayoutAlgorithm algorithm(*this, space,
+                                  To<InlineBreakToken>(break_token), context);
+  return algorithm.Layout();
 }
+
+namespace {
+
+// Blink lays out a ruby column of its own, with its annotations above the base.
+// Until ruby is laid out, they sit on the line beside it.
+bool HasRubyColumn(const LineInfo& line_info) {
+  for (const InlineItemResult& result : line_info.Results()) {
+    if (result.item->Type() == InlineItem::kOpenRubyColumn) {
+      return true;
+    }
+  }
+  return false;
+}
+
+LayoutUnit ComputeContentSize(InlineNode node,
+                              WritingMode container_writing_mode,
+                              const ConstraintSpace& space,
+                              const MinMaxSizesInput& input,
+                              LineBreakerMode mode,
+                              LineBreaker::MaxSizeCache* max_size_cache,
+                              std::optional<LayoutUnit>* max_size_out,
+                              bool* depends_on_block_constraints_out) {
+  const ComputedStyle& style = node.Style();
+  const LayoutUnit available_inline_size = ([&]() {
+    switch (mode) {
+      case LineBreakerMode::kMinContent:
+        return LayoutUnit();
+      case LineBreakerMode::kContent:
+        return input.constrained_inline_size;
+      case LineBreakerMode::kMaxContent:
+        return LayoutUnit::Max();
+    }
+  })();
+
+  ExclusionSpace empty_exclusion_space;
+  LeadingFloats empty_leading_floats;
+  LineLayoutOpportunity line_opportunity(available_inline_size);
+  LayoutUnit result;
+  LineBreaker line_breaker(node, mode, space, line_opportunity,
+                           empty_leading_floats,
+                           /* break_token */ nullptr, &empty_exclusion_space);
+  if (mode != LineBreakerMode::kContent) {
+    line_breaker.SetIntrinsicSizeOutputs(max_size_cache,
+                                         depends_on_block_constraints_out);
+  }
+  const InlineItemsData& items_data = line_breaker.ItemsData();
+
+  // Computes max-size for floats in inline formatting context.
+  class FloatsMaxSize {
+    CPPGC_STACK_ALLOCATED();
+
+   public:
+    explicit FloatsMaxSize(const MinMaxSizesInput& input)
+        : floats_inline_size_(input.float_left_inline_size +
+                              input.float_right_inline_size) {
+      DCHECK_GE(floats_inline_size_, 0);
+    }
+
+    void AddFloat(const ComputedStyle& float_style,
+                  const ComputedStyle& style,
+                  LayoutUnit float_inline_max_size_with_margin) {
+      floating_objects_.push_back(
+          FloatingObject{raw_ref(float_style), raw_ref(style),
+                         float_inline_max_size_with_margin});
+    }
+
+    LayoutUnit ComputeMaxSizeForLine(LayoutUnit line_inline_size,
+                                     LayoutUnit max_inline_size) {
+      if (floating_objects_.empty()) {
+        return std::max(max_inline_size, line_inline_size);
+      }
+
+      EFloat previous_float_type = EFloat::kNone;
+      for (const auto& floating_object : floating_objects_) {
+        const EClear float_clear = floating_object.float_style->Clear(
+            floating_object.style->Direction());
+
+        // If this float clears the previous float we start a new "line".
+        // This is subtly different to block layout which will only reset either
+        // the left or the right float size trackers.
+        if ((previous_float_type == EFloat::kLeft &&
+             (float_clear == EClear::kBoth || float_clear == EClear::kLeft)) ||
+            (previous_float_type == EFloat::kRight &&
+             (float_clear == EClear::kBoth || float_clear == EClear::kRight))) {
+          max_inline_size =
+              std::max(max_inline_size, line_inline_size + floats_inline_size_);
+          floats_inline_size_ = LayoutUnit();
+        }
+
+        // When negative margins move the float outside the content area,
+        // such float should not affect the content size.
+        floats_inline_size_ += floating_object.float_inline_max_size_with_margin
+                                   .ClampNegativeToZero();
+        previous_float_type = floating_object.float_style->Floating(
+            floating_object.style->Direction());
+      }
+      max_inline_size =
+          std::max(max_inline_size, line_inline_size + floats_inline_size_);
+      floats_inline_size_ = LayoutUnit();
+      floating_objects_.clear();
+      return max_inline_size;
+    }
+
+   private:
+    struct FloatingObject {
+      raw_ref<const ComputedStyle> float_style;
+      raw_ref<const ComputedStyle> style;
+      LayoutUnit float_inline_max_size_with_margin;
+    };
+
+    LayoutUnit floats_inline_size_;
+    std::vector<FloatingObject> floating_objects_;
+  };
+
+  // This struct computes the max size from the line break results for the min
+  // size.
+  struct MaxSizeFromMinSize {
+    CPPGC_STACK_ALLOCATED();
+
+   public:
+    LayoutUnit position;
+    LayoutUnit max_size;
+    const raw_ref<const InlineItemsData> items_data;
+    uint32_t next_item_index = 0;
+    // Blink binds a reference to it, which is null for kContent. Only
+    // kMinContent reads it.
+    const raw_ptr<const LineBreaker::MaxSizeCache> max_size_cache;
+    const raw_ref<const InlineNode> node;
+    const raw_ptr<FloatsMaxSize> floats;
+    bool is_after_break = true;
+    uint32_t annotation_nesting_level = 0;
+
+    explicit MaxSizeFromMinSize(const InlineItemsData& items_data,
+                                const LineBreaker::MaxSizeCache* max_size_cache,
+                                const InlineNode& node,
+                                FloatsMaxSize* floats)
+        : items_data(items_data),
+          max_size_cache(max_size_cache),
+          node(node),
+          floats(floats) {}
+
+    // Add all text items up to |end|. The line break results for min size
+    // may break text into multiple lines, and may remove trailing spaces. For
+    // max size, use the original text widths from InlineItem instead.
+    void AddTextUntil(uint32_t end_item_index) {
+      for (; next_item_index < end_item_index; ++next_item_index) {
+        const InlineItem& item = *items_data->items[next_item_index];
+        if (item.Type() == InlineItem::kOpenTag &&
+            item.GetLayoutObject()->IsInlineRubyText()) {
+          ++annotation_nesting_level;
+        } else if (item.Type() == InlineItem::kCloseTag &&
+                   item.GetLayoutObject()->IsInlineRubyText()) {
+          --annotation_nesting_level;
+        } else if (item.Type() == InlineItem::kText && item.Length() &&
+                   annotation_nesting_level == 0) {
+          DCHECK(item.TextShapeResult());
+          position +=
+              SnappedWidth(item.TextShapeResult()->data).ClampNegativeToZero();
+        }
+      }
+    }
+
+    void ForceLineBreak(const LineInfo& line_info) {
+      // Add all text up to the end of the line. There may be spaces that were
+      // removed during the line breaking.
+      CHECK_LE(line_info.EndItemIndex(), items_data->items.size());
+      AddTextUntil(line_info.EndItemIndex());
+      max_size = floats->ComputeMaxSizeForLine(position.ClampNegativeToZero(),
+                                               max_size);
+      position = LayoutUnit();
+      is_after_break = true;
+    }
+
+    void AddTabulationCharacters(const InlineItem& item, uint32_t length) {
+      DCHECK_GE(length, 1u);
+      AddTextUntil(item.Index());
+      const ComputedStyle& style = item.Style();
+      const text::TabSize& tab_size = style.GetTabSize();
+      const Font& font = node->FontForTab();
+      // Sync with `ShapeResult::CreateForTabulationCharacters()`.
+      TextRunLayoutUnit glyph_advance = TextRunLayoutUnit::FromFloatRound(
+          font.TabWidth(tab_size, position.ToFloat()));
+      InlineLayoutUnit run_advance = glyph_advance;
+      DCHECK_GE(length, 1u);
+      if (length > 1u) {
+        glyph_advance =
+            TextRunLayoutUnit::FromFloatRound(font.TabWidth(tab_size));
+        run_advance += glyph_advance.To<InlineLayoutUnit>() * (length - 1);
+      }
+      position += run_advance.ToCeil<LayoutUnit>().ClampNegativeToZero();
+    }
+
+    LayoutUnit Finish() {
+      AddTextUntil(base::checked_cast<uint32_t>(items_data->items.size()));
+      return floats->ComputeMaxSizeForLine(position.ClampNegativeToZero(),
+                                           max_size);
+    }
+
+    void ComputeFromMinSize(const LineInfo& line_info) {
+      if (is_after_break) {
+        position += line_info.TextIndent();
+        is_after_break = false;
+      }
+
+      ComputeFromMinSizeInternal(line_info);
+
+      // Compute the forced break after all results were handled, because
+      // when close tags appear after a forced break, they are included in
+      // the line, and they may have inline sizes. crbug.com/991320.
+      if (line_info.HasForcedBreak()) {
+        ForceLineBreak(line_info);
+      }
+    }
+
+    void ComputeFromMinSizeInternal(const LineInfo& line_info) {
+      for (const InlineItemResult& result : line_info.Results()) {
+        const InlineItem& item = *result.item;
+        if (item.Type() == InlineItem::kText) {
+          // Text in InlineItemResult may be wrapped and trailing spaces
+          // may be removed. Ignore them, but add text later from
+          // InlineItem.
+          continue;
+        }
+#if DCHECK_IS_ON()
+        if (item.Type() == InlineItem::kBlockInInline) {
+          DCHECK(line_info.HasForcedBreak());
+        }
+#endif
+        if (item.Type() == InlineItem::kAtomicInline ||
+            item.Type() == InlineItem::kBlockInInline) {
+          // The max-size for atomic inlines are cached in |max_size_cache|.
+          const uint32_t item_index = item.Index();
+          position += (*max_size_cache)[item_index];
+          continue;
+        }
+        if (item.Type() == InlineItem::kControl) {
+          const char16_t c = items_data->text_content[item.StartOffset()];
+          DCHECK(c != kLineFeed || line_info.HasForcedBreak());
+          // Tabulation characters change the widths by their positions, so
+          // their widths for the max size may be different from the widths for
+          // the min size. Fall back to 2 pass for now.
+          if (c == kTab) {
+            AddTabulationCharacters(item, result.Length());
+            continue;
+          }
+        }
+        // Blink adds the base line of a ruby column here, which no result has
+        // until ruby is laid out.
+        position += result.inline_size;
+      }
+    }
+  };
+
+  // Blink measures an initial letter box here, which no box is until
+  // ::first-letter is laid out.
+
+  FloatsMaxSize floats_max_size(input);
+  bool can_compute_max_size_from_min_size = true;
+  MaxSizeFromMinSize max_size_from_min_size(items_data, max_size_cache, node,
+                                            &floats_max_size);
+
+  LineInfo line_info;
+  do {
+    line_breaker.NextLine(&line_info);
+    if (line_info.Results().empty()) {
+      break;
+    }
+
+    LayoutUnit inline_size = line_info.Width();
+    for (const InlineItemResult& item_result : line_info.Results()) {
+      DCHECK(item_result.item);
+      const InlineItem& item = *item_result.item;
+      if (item.Type() != InlineItem::kFloating) {
+        continue;
+      }
+      LayoutObject* floating_object = item.GetLayoutObject();
+      DCHECK(floating_object && floating_object->IsFloating());
+
+      BlockNode float_node(To<LayoutBox>(floating_object));
+
+      MinMaxConstraintSpaceBuilder builder(space, style, float_node,
+                                           /* is_new_fc */ true);
+      builder.SetAvailableBlockSize(space.AvailableSize().block_size);
+      builder.SetPercentageResolutionBlockSize(
+          float_node.IsReplaced()
+              ? space.ReplacedChildPercentageResolutionBlockSize()
+              : space.PercentageResolutionBlockSize());
+      const auto float_space = builder.ToConstraintSpace();
+
+      const MinMaxSizesResult child_result =
+          ComputeMinAndMaxContentContribution(
+              style, float_node, float_space,
+              MinMaxSizesInput::Unconstrained());
+      LayoutUnit child_inline_margins =
+          ComputeMarginsFor(float_space, float_node.Style(),
+                            space.GetWritingDirection())
+              .InlineSum();
+
+      if (depends_on_block_constraints_out) {
+        *depends_on_block_constraints_out |=
+            child_result.depends_on_block_constraints;
+      }
+
+      if (mode == LineBreakerMode::kMinContent) {
+        result = std::max(result,
+                          child_result.sizes.min_size + child_inline_margins);
+      }
+      floats_max_size.AddFloat(
+          float_node.Style(), style,
+          child_result.sizes.max_size + child_inline_margins);
+    }
+
+    if (mode == LineBreakerMode::kMinContent) {
+      result = std::max(result, inline_size);
+      can_compute_max_size_from_min_size =
+          can_compute_max_size_from_min_size &&
+          // `box-decoration-break: clone` clones box decorations to each
+          // fragment (line) that we cannot compute max-content from
+          // min-content.
+          !line_breaker.HasClonedBoxDecorations() &&
+          // Blink gives up where a ruby column may overhang. The max size
+          // here leaves the annotations out, as Blink's columns hold them, so
+          // it gives up on any ruby column until ruby is laid out.
+          !HasRubyColumn(line_info);
+      if (can_compute_max_size_from_min_size) {
+        max_size_from_min_size.ComputeFromMinSize(line_info);
+      }
+    } else {
+      result = floats_max_size.ComputeMaxSizeForLine(inline_size, result);
+    }
+  } while (!line_breaker.IsFinished());
+
+  if (mode == LineBreakerMode::kMinContent &&
+      can_compute_max_size_from_min_size) {
+    // Blink gives SVG <text> the min size here, which the Runtime has none of.
+    *max_size_out = max_size_from_min_size.Finish();
+
+#if EXPENSIVE_DCHECKS_ARE_ON()
+    // Check the max size matches to the value computed from 2 pass.
+    LayoutUnit content_size = ComputeContentSize(
+        node, container_writing_mode, space, input,
+        LineBreakerMode::kMaxContent, max_size_cache, nullptr, nullptr);
+    bool values_might_be_saturated =
+        (*max_size_out)->MightBeSaturated() || content_size.MightBeSaturated();
+    if (!values_might_be_saturated) {
+      DCHECK_EQ((*max_size_out)->Round(), content_size.Round());
+    }
+#endif
+  }
+
+  return result;
+}
+
+}  // namespace
 
 MinMaxSizesResult InlineNode::ComputeMinMaxSizes(
     WritingMode container_writing_mode,
     const ConstraintSpace& space,
     const MinMaxSizesInput& input) const {
   PrepareLayoutIfNeeded();
-  return MinMaxSizesResult(MinMaxSizes(),
-                           /*depends_on_block_constraints=*/false);
+
+  // Compute the max of inline sizes of all line boxes with 0 available inline
+  // size. This gives the min-content, the width where lines wrap at every
+  // break opportunity.
+  LineBreaker::MaxSizeCache max_size_cache;
+  MinMaxSizes sizes;
+  std::optional<LayoutUnit> max_size;
+  bool depends_on_block_constraints = false;
+  sizes.min_size = ComputeContentSize(
+      *this, container_writing_mode, space, input, LineBreakerMode::kMinContent,
+      &max_size_cache, &max_size, &depends_on_block_constraints);
+  if (Style().IsInShrinkToFitSubtree()) {
+    sizes.max_size =
+        input.constrained_inline_size <= sizes.min_size
+            ? sizes.min_size
+            : ComputeContentSize(*this, container_writing_mode, space, input,
+                                 LineBreakerMode::kContent, nullptr, nullptr,
+                                 nullptr);
+  } else if (max_size) {
+    sizes.max_size = *max_size;
+  } else {
+    sizes.max_size = ComputeContentSize(*this, container_writing_mode, space,
+                                        input, LineBreakerMode::kMaxContent,
+                                        &max_size_cache, nullptr, nullptr);
+  }
+
+  // Negative text-indent can make min > max. Ensure max encompasses the min.
+  sizes.max_size = std::max(sizes.min_size, sizes.max_size);
+
+  return MinMaxSizesResult(sizes, depends_on_block_constraints);
 }
 
 bool InlineNode::IsStickyImagesQuirkForContentSize() const {
   return GetDocument().InQuirksMode() &&
          Style().Display() == EDisplay::kTableCell &&
          Style().LogicalWidth().IsAuto();
+}
+
+std::u16string InlineNode::TextContentForStickyImagesQuirk(
+    const InlineItemsData& items_data) {
+  std::u16string text_content = items_data.text_content;
+  for (size_t i = 0; i < items_data.items.size(); ++i) {
+    const InlineItem& item = *items_data.items[i];
+    if (item.Type() == InlineItem::kAtomicInline && item.IsImage()) {
+      DCHECK_EQ(text_content[item.StartOffset()], kObjectReplacementCharacter);
+      text_content[item.StartOffset()] = kNoBreakSpace;
+    }
+  }
+  return text_content;
+}
+
+const InlineItemsData& InlineNode::ItemsData(bool is_first_line) const {
+  return EnsureData();
+}
+
+bool InlineNode::UseFirstLineStyleItemsData() const {
+  // No rule gives the first line a style of its own yet.
+  return false;
+}
+
+TextDirection InlineNode::BaseDirection() const {
+  return EnsureData().base_direction;
+}
+
+bool InlineNode::IsBidiEnabled() const {
+  return EnsureData().is_bidi_enabled;
 }
 
 bool InlineNode::HasFloats() const {
@@ -178,6 +632,46 @@ bool InlineNode::IsBlockLevel() const {
   return EnsureData().is_block_level;
 }
 
+bool InlineNode::IsBisectLineBreakDisabled() const {
+  return EnsureData().is_bisect_line_break_disabled;
+}
+
+bool InlineNode::IsScoreLineBreakDisabled() const {
+  // Blink also disables it where `::first-line` gives the first line items of
+  // its own, which mitto has none of yet.
+  return EnsureData().is_score_line_break_disabled;
+}
+
+bool InlineNode::HasStandInLayout() const {
+  const InlineNodeData& data = EnsureData();
+  if (data.has_stand_in_items) {
+    return true;
+  }
+  // A change in the block's style that its texts do not inherit collects no
+  // items again, so its own counts here.
+  if (!Style().IsHorizontalWritingMode()) {
+    return true;
+  }
+  // ::first-line, ::first-letter and text-box-trim reach into the first and
+  // the last lines of the blocks inside, which this does not tell apart.
+  for (const LayoutObject* object = GetLayoutBox(); object;
+       object = object->Parent()) {
+    const ComputedStyle& object_style = object->Style();
+    if (object_style.TextBoxTrim() != ETextBoxTrim::kNone ||
+        object_style.HasPseudoElementStyle(kPseudoIdFirstLine) ||
+        object_style.HasPseudoElementStyle(kPseudoIdFirstLetter)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+const Font& InlineNode::FontForTab() const {
+  // Blink gives ::first-letter the font of its container, which is not laid
+  // out yet.
+  return Style().GetFont()->GetFont();
+}
+
 const InlineNodeData& InlineNode::EnsureData() const {
   LayoutBlockFlow* const block = GetLayoutBlockFlow();
   InlineNodeData* data = block->GetInlineNodeData();
@@ -186,6 +680,7 @@ const InlineNodeData& InlineNode::EnsureData() const {
   }
   data = bindings::MakeGarbageCollected<InlineNodeData>();
   CollectInlines(*data);
+  data->has_stand_in_items = HasStandInItems(*data);
   SegmentBidiRuns(*data);
   // Blink keeps text whose characters all are of Latin-1 in one byte each, and
   // then shapes it as one run of Latin.
@@ -197,26 +692,37 @@ const InlineNodeData& InlineNode::EnsureData() const {
          .end = base::checked_cast<uint32_t>(data->text_content.size()),
          .script = USCRIPT_LATIN}};
   }
+  InlineItem::UpdateIndex(data->items);
   ShapeText(*data);
   block->SetInlineNodeData(data);
   block->ClearNeedsCollectInlines();
   return *data;
 }
 
-void InlineNode::PrepareLayoutIfNeeded() const {
-  EnsureData();
-  // CollectInlines() takes the texts and the inline boxes as they are, so that
-  // their marks go. One that stays would keep the next from the block.
-  const LayoutBlockFlow* const block = GetLayoutBlockFlow();
-  LayoutObject* child = block->FirstChild();
-  while (child) {
-    if (child->IsText() || child->IsLayoutInline()) {
-      child->ClearNeedsLayout();
-      child = child->NextInPreOrder(block);
-    } else {
-      child = child->NextInPreOrderAfterChildren(block);
-    }
+// static
+const OffsetMapping* InlineNode::GetOffsetMapping(
+    LayoutBlockFlow* layout_block_flow) {
+  if (layout_block_flow->NeedsLayout()) [[unlikely]] {
+    // TODO(kojii): This shouldn't happen, but is not easy to fix all cases.
+    // Return nullptr so that callers can chose to fail gracefully, or
+    // null-deref. crbug.com/946004
+    return nullptr;
   }
+  // The items builder makes the mapping with the items, where Blink makes it
+  // when it is first asked for. Blink CHECKs that the data is there. A block
+  // whose children are blocks has none, and gets no mapping here.
+  const InlineNodeData* data = layout_block_flow->GetInlineNodeData();
+  if (!data) [[unlikely]] {
+    return nullptr;
+  }
+  DCHECK(!layout_block_flow->NeedsCollectInlines());
+  return data->offset_mapping.Get();
+}
+
+void InlineNode::PrepareLayoutIfNeeded() const {
+  // The lines clear the layout marks of the texts and inline boxes that they
+  // place, as Blink's do, so this touches no box while the data stays.
+  EnsureData();
 }
 
 void InlineNode::CollectInlines(InlineNodeData& data) const {
@@ -334,10 +840,11 @@ void InlineNode::SegmentBidiRuns(InlineNodeData& data) const {
   }
 }
 
-void InlineNode::ShapeText(InlineItemsData& data) const {
+void InlineNode::ShapeText(InlineNodeData& data) const {
   const std::u16string& text_content = data.text_content;
   const InlineItems& items = data.items;
   const bool allow_word_spacing_anywhere = Style().ShouldPreserveWhiteSpaces();
+  TextAutoSpace auto_space(data);
   bool is_start_of_paragraph = true;
   for (size_t index = 0; index < items.size();) {
     const InlineItem& start_item = *items[index];
@@ -393,6 +900,8 @@ void InlineNode::ShapeText(InlineItemsData& data) const {
       }
     }
   }
+
+  auto_space.ApplyIfNeeded(*this, data, data.has_ruby);
 }
 
 }  // namespace mitto

@@ -25,6 +25,7 @@
 #include "mitto/dom/heap_value_vector.h"
 #include "mitto/dom/node.h"
 #include "mitto/layout/layout_block_flow.h"
+#include "mitto/layout/layout_object.h"
 #include "mitto/layout/layout_text.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/test/layout/box_tree_for_test.h"
@@ -451,6 +452,40 @@ TEST(OffsetMappingTest, RangesOfTheText) {
   // The collapsed one is between them.
   EXPECT_EQ(count(3, 5), 3u);
   EXPECT_EQ(count(7, 7), 0u);
+}
+
+// The mapping of a box is that of the block whose lines hold it, once the
+// block is laid out.
+TEST(OffsetMappingTest, GetForLayoutObject) {
+  InlineTreeForTest tree(u"<div>foo <b id=b>bar</b></div>");
+  LayoutObject* const foo = tree.Block().FirstChild();
+  LayoutObject& b = tree.BoxOf(u"b");
+  EXPECT_TRUE(OffsetMapping::GetFor(nullptr) == nullptr);
+  EXPECT_TRUE(OffsetMapping::GetFor(foo) == nullptr);
+
+  tree.Update();
+  const OffsetMapping* const mapping = &tree.Mapping();
+  EXPECT_TRUE(OffsetMapping::GetFor(foo) == mapping);
+  EXPECT_TRUE(OffsetMapping::GetFor(&b) == mapping);
+  EXPECT_TRUE(OffsetMapping::GetFor(b.SlowFirstChild()) == mapping);
+
+  tree.Block().SetNeedsLayout();
+  EXPECT_TRUE(OffsetMapping::GetFor(foo) == nullptr);
+  tree.Update();
+  EXPECT_TRUE(OffsetMapping::GetFor(foo) == &tree.Mapping());
+}
+
+// A box among blocks is in no lines, so it has no mapping, and the text in it
+// has that of its own block.
+TEST(OffsetMappingTest, GetForBlockLevelBox) {
+  InlineTreeForTest tree(u"<div><div id=c>foo</div></div>");
+  tree.Update();
+  LayoutObject& c = tree.BoxOf(u"c");
+  EXPECT_TRUE(OffsetMapping::GetFor(&c) == nullptr);
+  const OffsetMapping* const mapping =
+      OffsetMapping::GetFor(c.SlowFirstChild());
+  ASSERT_TRUE(mapping != nullptr);
+  EXPECT_EQ(mapping->GetUnits().size(), 1u);
 }
 
 }  // namespace

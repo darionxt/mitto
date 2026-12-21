@@ -319,13 +319,28 @@ TEST(PseudoElementStyleTest, Values) {
        "display: inline; color: rgb(0, 0, 0)"},
       {u"<select id=e>", kPseudoIdPickerIcon, u"",
        "display: block; margin-left: auto"},
+      // Base appearance reaches an icon that is generated, and one that isn't
+      // if it has the appearance itself.
+      {u"<select id=e style=\"appearance: base-select\">", kPseudoIdPickerIcon,
+       u"", "content: counter(fake-counter-name, disclosure-open)"},
+      {u"<style>#e::picker-icon { appearance: none }</style>"
+       u"<select id=e style=\"appearance: base-select\">",
+       kPseudoIdPickerIcon, u"",
+       "content: counter(fake-counter-name, disclosure-open)"},
+      {u"<select id=e style=\"appearance: base-select; display: none\">",
+       kPseudoIdPickerIcon, u"", "content: none"},
+      {u"<style>#e::picker-icon { appearance: base-select }</style>"
+       u"<select id=e>",
+       kPseudoIdPickerIcon, u"",
+       "content: counter(fake-counter-name, disclosure-open); "
+       "margin-left: auto"},
       {u"<option id=e>", kPseudoIdCheckMark, u"",
        "display: inline; visibility: visible"},
       {u"<select><option id=e></select>", kPseudoIdCheckMark, u"",
        "display: inline; visibility: visible"},
       {u"<style>#e::scroll-marker-group { color: lime }</style><p id=e>",
        kPseudoIdScrollMarkerGroup, u"",
-       "color: rgb(0, 255, 0); display: block"},
+       "color: rgb(0, 255, 0); display: block; contain: size layout"},
       {u"<p id=e>", kPseudoIdScrollButton, u"down",
        "color: rgb(0, 0, 0); display: inline; user-select: auto"},
       {u"<p id=e>", kPseudoIdScrollButton, u"inline-start",
@@ -351,7 +366,8 @@ TEST(PseudoElementStyleTest, Values) {
        "display: block; position: absolute; color: rgb(0, 0, 0); z-index: "
        "auto; top: 0px"},
       {u"<html id=e>", kPseudoIdViewTransitionGroup, u"a",
-       "display: block; position: absolute; color: rgb(0, 0, 0)"},
+       "display: block; position: absolute; color: rgb(0, 0, 0); "
+       "animation-duration: 0.25s"},
       {u"<html id=e>", kPseudoIdViewTransitionImagePair, u"a",
        "display: block; position: absolute; isolation: auto"},
       {u"<html id=e>", kPseudoIdViewTransitionOld, u"a",
@@ -465,6 +481,41 @@ TEST(PseudoElementStyleTest, None) {
   EXPECT_FALSE(engine.EnsurePseudoElementStyle(
       *document->CreateElement(html_names::kXhtmlNamespace, std::nullopt, u"p"),
       kPseudoIdBefore, {}));
+}
+
+TEST(PseudoElementStyleTest, ScrollMarkers) {
+  struct MarkerCase {
+    const char16_t* rules;
+    bool of_scroller;
+    bool of_child;
+  };
+  static constexpr auto kCases = std::to_array<MarkerCase>({
+      {u"#s { scroll-marker-group: after }", false, false},
+      {u"#s { scroll-marker-group: after; overflow: auto }", true, true},
+      {u"#s { scroll-marker-group: before; overflow: hidden }", true, true},
+      {u"#s { scroll-marker-group: after; overflow: clip }", false, false},
+      // Those of the scroller itself are not generated.
+      {u"#s { scroll-marker-group: after; overflow: auto; display: none }",
+       false, true},
+      {u"#s { scroll-marker-group: after; overflow: auto; display: contents }",
+       false, true},
+      {u"#e { scroll-marker-group: after; overflow: auto }", false, true},
+      {u"html { scroll-marker-group: after }", true, true},
+      {u"body { scroll-marker-group: after }", false, false},
+  });
+  for (const MarkerCase& marker_case : kCases) {
+    SCOPED_TRACE(base::UTF16ToUTF8(marker_case.rules));
+    const StyledDocument document(
+        base::StrCat({u"<style>*::scroll-marker { content: 'a' } ",
+                      marker_case.rules, u"</style><div id=s><p id=e>"}));
+    StyleEngine& engine = document.Engine();
+    EXPECT_EQ(!!engine.EnsurePseudoElementStyle(document.ById(u"s"),
+                                                kPseudoIdScrollMarker, {}),
+              marker_case.of_scroller);
+    EXPECT_EQ(!!engine.EnsurePseudoElementStyle(document.ById(u"e"),
+                                                kPseudoIdScrollMarker, {}),
+              marker_case.of_child);
+  }
 }
 
 TEST(PseudoElementStyleTest, FollowsChanges) {

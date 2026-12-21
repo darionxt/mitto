@@ -22,6 +22,7 @@
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/string_split.h"
+#include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/text.h"
@@ -35,6 +36,7 @@
 #include "mitto/style/length.h"
 #include "mitto/style/style_alignment_data.h"
 #include "mitto/style/style_font.h"
+#include "mitto/style/style_text_types.h"
 #include "mitto/test/fonts/font_test_helpers.h"
 #include "mitto/test/layout/geometry_for_test.h"
 #include "third_party/icu/source/common/unicode/udata.h"
@@ -235,7 +237,15 @@ void SetWhiteSpace(ComputedStyleBuilder& builder, std::string_view value) {
 void SetKeyword(ComputedStyleBuilder& builder,
                 std::string_view property,
                 std::string_view value) {
-  if (property == "-webkit-text-security") {
+  if (property == "-webkit-line-clamp") {
+    // With `display: -webkit-box` and `-webkit-box-orient: vertical`, which
+    // the style adjuster makes a block of.
+    int lines = 0;
+    CHECK(base::StringToInt(value, &lines)) << value;
+    builder.SetWebkitLineClamp(lines);
+    builder.SetDisplay(EDisplay::kFlowRoot);
+    builder.SetIsSpecifiedDisplayWebkitBox();
+  } else if (property == "-webkit-text-security") {
     builder.SetTextSecurity(
         ToKeyword<ETextSecurity>(value, {{"circle", ETextSecurity::kCircle},
                                          {"disc", ETextSecurity::kDisc},
@@ -260,6 +270,10 @@ void SetKeyword(ComputedStyleBuilder& builder,
     builder.SetBorderBottomStyle(EBorderStyle::kSolid);
     builder.SetBorderLeftWidth(width(widths.left));
     builder.SetBorderLeftStyle(EBorderStyle::kSolid);
+  } else if (property == "box-decoration-break") {
+    builder.SetBoxDecorationBreak(ToKeyword<EBoxDecorationBreak>(
+        value, {{"clone", EBoxDecorationBreak::kClone},
+                {"slice", EBoxDecorationBreak::kSlice}}));
   } else if (property == "clear") {
     builder.SetClear(ToKeyword<EClear>(value, {{"both", EClear::kBoth},
                                                {"left", EClear::kLeft},
@@ -285,6 +299,12 @@ void SetKeyword(ComputedStyleBuilder& builder,
   } else if (property == "float") {
     builder.SetFloating(ToKeyword<EFloat>(
         value, {{"left", EFloat::kLeft}, {"right", EFloat::kRight}}));
+  } else if (property == "font-family") {
+    // One family, by its name.
+    ChangeFont(builder, [&](StyleFontDescription& description) {
+      description.families = {{.name = base::UTF8ToUTF16(value)}};
+      description.generic_family = StyleFontDescription::GenericFamily::kNone;
+    });
   } else if (property == "font-size") {
     ChangeFont(builder, [&](StyleFontDescription& description) {
       const float size = ToLength(value).Pixels();
@@ -292,6 +312,10 @@ void SetKeyword(ComputedStyleBuilder& builder,
       description.computed_size = size;
       description.adjusted_size = size;
     });
+  } else if (property == "hyphens") {
+    builder.SetHyphens(ToKeyword<Hyphens>(value, {{"auto", Hyphens::kAuto},
+                                                  {"manual", Hyphens::kManual},
+                                                  {"none", Hyphens::kNone}}));
   } else if (property == "justify-self") {
     builder.SetJustifySelf(StyleSelfAlignmentData(
         ToKeyword<ItemPosition>(value, {{"center", ItemPosition::kCenter},
@@ -302,11 +326,18 @@ void SetKeyword(ComputedStyleBuilder& builder,
     ChangeFont(builder, [&](StyleFontDescription& description) {
       description.letter_spacing = ToLength(value);
     });
+  } else if (property == "line-height") {
+    builder.SetLineHeight(value == "normal" ? Length::Auto() : ToLength(value));
   } else if (property == "margin-trim") {
     builder.SetMarginTrim(ToKeyword<EMarginTrim>(
         value, {{"block", kMarginTrimBlock},
                 {"block-end", kMarginTrimBlockEnd},
                 {"block-start", kMarginTrimBlockStart}}));
+  } else if (property == "overflow-wrap") {
+    builder.SetOverflowWrap(ToKeyword<EOverflowWrap>(
+        value, {{"anywhere", EOverflowWrap::kAnywhere},
+                {"break-word", EOverflowWrap::kBreakWord},
+                {"normal", EOverflowWrap::kNormal}}));
   } else if (property == "overflow-x") {
     builder.SetOverflowX(ToOverflow(value));
   } else if (property == "overflow-y") {
@@ -329,12 +360,62 @@ void SetKeyword(ComputedStyleBuilder& builder,
   } else if (property == "text-align") {
     builder.SetTextAlign(ToKeyword<ETextAlign>(
         value, {{"-webkit-center", ETextAlign::kWebkitCenter},
-                {"-webkit-right", ETextAlign::kWebkitRight}}));
+                {"-webkit-right", ETextAlign::kWebkitRight},
+                {"center", ETextAlign::kCenter},
+                {"end", ETextAlign::kEnd},
+                {"justify", ETextAlign::kJustify},
+                {"left", ETextAlign::kLeft},
+                {"right", ETextAlign::kRight},
+                {"start", ETextAlign::kStart}}));
+  } else if (property == "text-align-last") {
+    builder.SetTextAlignLast(
+        ToKeyword<ETextAlignLast>(value, {{"auto", ETextAlignLast::kAuto},
+                                          {"center", ETextAlignLast::kCenter},
+                                          {"end", ETextAlignLast::kEnd},
+                                          {"justify", ETextAlignLast::kJustify},
+                                          {"left", ETextAlignLast::kLeft},
+                                          {"right", ETextAlignLast::kRight},
+                                          {"start", ETextAlignLast::kStart}}));
+  } else if (property == "text-autospace") {
+    builder.SetTextAutospace(ToKeyword<ETextAutospace>(
+        value, {{"no-autospace", ETextAutospace::kNoAutospace},
+                {"normal", ETextAutospace::kNormal}}));
+  } else if (property == "text-indent") {
+    builder.SetTextIndent(ToLength(value));
+  } else if (property == "text-justify") {
+    builder.SetTextJustify(ToKeyword<TextJustify>(
+        value, {{"auto", TextJustify::kAuto},
+                {"inter-character", TextJustify::kInterCharacter},
+                {"inter-word", TextJustify::kInterWord},
+                {"none", TextJustify::kNone}}));
+  } else if (property == "text-orientation") {
+    builder.SetTextOrientation(ToKeyword<ETextOrientation>(
+        value, {{"mixed", ETextOrientation::kMixed},
+                {"sideways", ETextOrientation::kSideways},
+                {"upright", ETextOrientation::kUpright}}));
+  } else if (property == "text-overflow") {
+    // A string is in double quotes.
+    if (value.size() >= 2 && value.front() == '"' && value.back() == '"') {
+      builder.SetTextOverflow(TextOverflowData(
+          base::UTF8ToUTF16(value.substr(1, value.size() - 2))));
+    } else {
+      builder.SetTextOverflow(
+          TextOverflowData(ToKeyword<TextOverflowData::Type>(
+              value, {{"clip", TextOverflowData::Type::kClip},
+                      {"ellipsis", TextOverflowData::Type::kEllipsis}})));
+    }
   } else if (property == "text-transform") {
     builder.SetTextTransform(ToKeyword<ETextTransform>(
         value, {{"capitalize", ETextTransform::kCapitalize},
                 {"none", ETextTransform::kNone},
                 {"uppercase", ETextTransform::kUppercase}}));
+  } else if (property == "text-wrap") {
+    // Only the style, as `white-space` gives the mode here.
+    builder.SetTextWrapStyle(
+        ToKeyword<TextWrapStyle>(value, {{"auto", TextWrapStyle::kAuto},
+                                         {"balance", TextWrapStyle::kBalance},
+                                         {"pretty", TextWrapStyle::kPretty},
+                                         {"stable", TextWrapStyle::kStable}}));
   } else if (property == "unicode-bidi") {
     builder.SetUnicodeBidi(ToKeyword<UnicodeBidi>(
         value, {{"bidi-override", UnicodeBidi::kBidiOverride},
@@ -344,8 +425,13 @@ void SetKeyword(ComputedStyleBuilder& builder,
                 {"plaintext", UnicodeBidi::kPlaintext}}));
   } else if (property == "vertical-align") {
     builder.SetVerticalAlign(ToKeyword<EVerticalAlign>(
-        value,
-        {{"super", EVerticalAlign::kSuper}, {"top", EVerticalAlign::kTop}}));
+        value, {{"bottom", EVerticalAlign::kBottom},
+                {"middle", EVerticalAlign::kMiddle},
+                {"sub", EVerticalAlign::kSub},
+                {"super", EVerticalAlign::kSuper},
+                {"text-bottom", EVerticalAlign::kTextBottom},
+                {"text-top", EVerticalAlign::kTextTop},
+                {"top", EVerticalAlign::kTop}}));
   } else if (property == "white-space") {
     SetWhiteSpace(builder, value);
   } else if (property == "word-spacing") {

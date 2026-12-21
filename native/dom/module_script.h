@@ -28,11 +28,9 @@
 //
 // A module script, as Blink's ModuleScript has it: its record, its base URL
 // and fetch options, its parse error and its error to rethrow, and running it.
-// A JavaScript module script compiles its source text; a JSON or text module
-// script is a synthetic module whose default export is the value, as Blink's
-// ValueWrapperSyntheticModuleScript makes it. A CSS module script needs a
-// CSSStyleSheet, which comes with M9's CSSOM: a Known Gap, which fails as a
-// fetch does.
+// A JavaScript module script compiles its source text; a JSON, CSS or text
+// module script is a synthetic module whose default export is the value, as
+// Blink's ValueWrapperSyntheticModuleScript makes it.
 //
 // Upstream: third_party/blink/renderer/core/script/module_script.cc
 // Upstream: third_party/blink/renderer/core/script/js_module_script.cc
@@ -198,6 +196,12 @@ class ValueWrapperSyntheticModuleScript final : public ModuleScript {
   // error.
   static ValueWrapperSyntheticModuleScript*
   CreateJSONWrapperSyntheticModuleScript(
+      const ModuleScriptCreationParams& params,
+      Modulator* settings_object);
+  // A CSS module script: a constructed style sheet of the source text, for the
+  // window's document to adopt.
+  static ValueWrapperSyntheticModuleScript*
+  CreateCSSWrapperSyntheticModuleScript(
       const ModuleScriptCreationParams& params,
       Modulator* settings_object);
   // A text module script: the source text as a string.

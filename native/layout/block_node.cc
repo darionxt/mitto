@@ -19,12 +19,15 @@
 #include "mitto/layout/disable_layout_side_effects_scope.h"
 #include "mitto/layout/flex/flex_layout_algorithm.h"
 #include "mitto/layout/grid/grid_layout_algorithm.h"
+#include "mitto/layout/inline/fragment_item.h"
+#include "mitto/layout/inline/fragment_items.h"
 #include "mitto/layout/inline/inline_node.h"
 #include "mitto/layout/layout_algorithm.h"
 #include "mitto/layout/layout_block.h"
 #include "mitto/layout/layout_block_flow.h"
 #include "mitto/layout/layout_result.h"
 #include "mitto/layout/layout_utils.h"
+#include "mitto/layout/layout_view.h"
 #include "mitto/layout/length_utils.h"
 #include "mitto/layout/logical_fragment.h"
 #include "mitto/layout/physical_box_fragment.h"
@@ -56,6 +59,11 @@ template <typename Callback>
 NOINLINE void DetermineAlgorithmAndRun(const LayoutAlgorithmParams& params,
                                        const Callback& callback) {
   const LayoutBox& box = *params.node.GetLayoutBox();
+  if (box.IsFlexibleBox() || box.IsTable() || box.IsTableRow() ||
+      box.IsTableSection() || box.IsLayoutGrid() || box.IsMulticolContainer()) {
+    // Their algorithms are the one for blocks.
+    box.View()->SetHasStandInLayout();
+  }
   if (box.IsFlexibleBox()) {
     CreateAlgorithmAndRun<FlexLayoutAlgorithm>(params, callback);
   } else if (box.IsTable()) {
@@ -410,9 +418,28 @@ void BlockNode::UpdateChildLocations(
   if (ChildLayoutBlockedByDisplayLock()) {
     return;
   }
+  // The atomic inlines and the floats in the lines.
+  if (const FragmentItems* items = fragment.Items()) {
+    for (const FragmentItem& item : items->Items()) {
+      const PhysicalBoxFragment* child_box_fragment = item.BoxFragment();
+      if (!child_box_fragment) {
+        continue;
+      }
+      if (LayoutBox* child_box = DynamicTo<LayoutBox>(
+              child_box_fragment->GetMutableLayoutObject())) {
+        child_box->SetLocation(item.OffsetInContainerFragment());
+      }
+    }
+  }
   for (const PhysicalFragmentLink& child : fragment.Children()) {
-    if (LayoutBox* child_box =
-            DynamicTo<LayoutBox>(child.fragment->GetMutableLayoutObject())) {
+    // A line box is of this block itself.
+    const auto* child_box_fragment =
+        DynamicTo<PhysicalBoxFragment>(child.fragment.Get());
+    if (!child_box_fragment) {
+      continue;
+    }
+    if (LayoutBox* child_box = DynamicTo<LayoutBox>(
+            child_box_fragment->GetMutableLayoutObject())) {
       child_box->SetLocation(child.offset);
     }
   }

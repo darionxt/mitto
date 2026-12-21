@@ -46,6 +46,7 @@
 
 #include "mitto/dom/character_data.h"
 #include "mitto/dom/resource.h"
+#include "mitto/dom/style_sheet_contents.h"
 #include "v8/include/cppgc/member.h"
 
 namespace cppgc {
@@ -54,10 +55,13 @@ class Visitor;
 
 namespace mitto {
 
+class CSSStyleSheet;
+class StyleSheet;
 class XSLStyleSheet;
 
 class ProcessingInstruction final : public CharacterData,
-                                    public ResourceClient {
+                                    public ResourceClient,
+                                    public StyleSheetOwner {
  public:
   static ProcessingInstruction* Create(Document& document,
                                        const std::u16string& target,
@@ -83,10 +87,13 @@ class ProcessingInstruction final : public CharacterData,
   // sheet of CSS, or of XSLT, which XSLT's being off would leave false.
   bool IsCSS() const { return is_css_; }
   bool IsXSL() const { return is_xsl_; }
+  // The style sheet of CSS that it loaded, or null.
+  CSSStyleSheet* CssSheet() const { return css_sheet_.Get(); }
   // The XSLT style sheet that it loaded, which a href that only names an
   // element of the document never gives, as Blink's embedded sheet has no
-  // tree, and whether it loads still.
-  XSLStyleSheet* XslSheet() const { return sheet_.Get(); }
+  // tree.
+  XSLStyleSheet* XslSheet() const { return xsl_sheet_.Get(); }
+  // Whether its sheet, or an import of it, still loads.
   bool IsLoading() const;
   // Whether DocumentXSLT's listener of the document's DOMContentLoaded is its,
   // which it holds while it is an XSLT style sheet of a frame's document.
@@ -95,6 +102,7 @@ class ProcessingInstruction final : public CharacterData,
 
   // The members of the interface.
   const std::u16string& Target() const { return target_; }
+  StyleSheet* Sheet() const;
   std::optional<std::u16string> GetAttribute(const std::u16string& name);
   bool HasAttribute(const std::u16string& name);
   void SetAttribute(const std::u16string& name,
@@ -114,8 +122,14 @@ class ProcessingInstruction final : public CharacterData,
   void DidNotifySubtreeInsertionsToDocument() override;
   void RemovedFrom(Node& insertion_point) override;
 
-  // ResourceClient's: the XSLT style sheet's load has ended.
+  // ResourceClient's: the style sheet's load has ended.
   void NotifyFinished(Resource& resource) override;
+
+  // StyleSheetOwner's. The sheet of either kind has loaded, or failed, with
+  // its imports.
+  bool SheetLoaded(bool error) override;
+  void SetToPendingState() override;
+  void DidLoadImportOfCopy() override;
 
  protected:
   Node* CloneWithoutChildren(Document& document) const override;
@@ -130,18 +144,27 @@ class ProcessingInstruction final : public CharacterData,
   // UpdateDataFromAttributes(): name="value" for each, in order.
   void UpdateDataFromAttributes();
   // Blink's CheckStyleSheet(): whether it is a style sheet that loads, of CSS
-  // or of XSLT, and its href.
-  bool CheckStyleSheet(std::u16string& href);
-  // ProcessStylesheet(): its XSLT style sheet's load from `href`, which
-  // nothing loads for one that only names an element of the document.
-  void ProcessStylesheet(const std::u16string& href);
+  // or of XSLT, and its href and charset.
+  bool CheckStyleSheet(std::u16string& href, std::u16string& charset);
+  // ProcessStylesheet(): its style sheet's load from `href`, which nothing
+  // loads for one that only names an element of the document.
+  void ProcessStylesheet(const std::u16string& href,
+                         const std::u16string& charset);
+  void ProcessCssStylesheet(const std::u16string& href,
+                            const std::u16string& charset);
+  void ProcessXslStylesheet(const std::u16string& href);
+  // NotifyFinished() of a sheet of CSS that `url` names, whose `resource` is
+  // null for one whose fetch never started.
+  void CssSheetFinished(const GURL& url, const Resource* resource);
+  // ClearSheet(): lets go of the sheet, which tells it nothing more.
+  void ClearSheet();
+  // Its style sheet of CSS blocks scripts no more.
+  void RemovePendingSheet();
   // UpdateStylesheetIfNeeded(): its sheet goes, and loads again as its data
   // now says.
   void UpdateStylesheetIfNeeded();
   // The load that waits, if any, goes.
   void ClearResource();
-  // SheetLoaded(): its sheet has loaded, or failed, with its imports.
-  void SheetLoaded();
 
   const std::u16string target_;
   std::vector<std::pair<std::u16string, std::u16string>> attributes_;
@@ -151,11 +174,18 @@ class ProcessingInstruction final : public CharacterData,
   bool attributes_dirty_ = true;
   bool is_css_ = false;
   bool is_xsl_ = false;
+  // What its attributes of these names said of the sheet when it was last
+  // checked.
+  bool alternate_ = false;
+  std::u16string title_;
+  std::u16string media_;
   bool listens_for_xslt_ = false;
-  // Whether its XSLT style sheet's load waits, and that load's resource.
+  // Whether its style sheet's load waits, and that load's resource.
   bool loading_ = false;
   cppgc::Member<Resource> resource_;
-  cppgc::Member<XSLStyleSheet> sheet_;
+  // At most one of the two.
+  cppgc::Member<CSSStyleSheet> css_sheet_;
+  cppgc::Member<XSLStyleSheet> xsl_sheet_;
 };
 
 }  // namespace mitto

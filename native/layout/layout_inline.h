@@ -28,6 +28,7 @@
 #ifndef MITTO_LAYOUT_LAYOUT_INLINE_H_
 #define MITTO_LAYOUT_LAYOUT_INLINE_H_
 
+#include "mitto/layout/geometry/physical_rect.h"
 #include "mitto/layout/layout_box_model_object.h"
 #include "mitto/layout/layout_object_child_list.h"
 
@@ -64,6 +65,17 @@ class LayoutInline : public LayoutBoxModelObject {
   // boxes around it may ask for a fragment too.
   void UpdateShouldCreateBoxFragment();
 
+  // The fragment items of the lines that hold it.
+  bool HasInlineFragments() const final;
+  uint32_t FirstInlineFragmentItemIndex() const final;
+  void ClearFirstInlineFragmentItemIndex() final;
+  void SetFirstInlineFragmentItemIndex(uint32_t) final;
+
+  // The union of the rects of its fragment items, or of those of its
+  // descendants where it has none of its own, in the fragment of the block
+  // that holds its lines.
+  PhysicalRect PhysicalLinesBoundingBox() const;
+
  protected:
   void StyleDidChange(const ComputedStyle* old_style,
                       const ComputedStyle& new_style) override;
@@ -83,6 +95,7 @@ class LayoutInline : public LayoutBoxModelObject {
   bool ComputeInitialShouldCreateBoxFragment() const;
 
   LayoutObjectChildList children_;
+  uint32_t first_fragment_item_index_ = 0u;
   bool should_create_box_fragment_ = false;
 };
 

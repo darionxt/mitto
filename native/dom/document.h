@@ -91,6 +91,7 @@
 #include <utility>
 #include <vector>
 
+#include "base/containers/enum_set.h"
 #include "base/functional/callback.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/raw_ref.h"
@@ -101,8 +102,8 @@
 #include "base/unguessable_token.h"
 #include "mitto/bindings/trusted_string.h"
 #include "mitto/content_security_policy.h"
-#include "mitto/css/css_parser_mode.h"
 #include "mitto/css/css_parser_context.h"
+#include "mitto/css/css_parser_mode.h"
 #include "mitto/dom/document_parser.h"
 #include "mitto/dom/fetcher.h"
 #include "mitto/dom/heap_vector.h"
@@ -128,6 +129,7 @@ class AdoptedStyleSheetList;
 class AttachedTraversals;
 class PluginUpdates;
 class Attr;
+class BoxTree;
 class CDATASection;
 class CssParserContext;
 class CSSStyleSheet;
@@ -153,10 +155,12 @@ class HTMLHeadElement;
 class HTMLScriptElement;
 class HttpRefreshScheduler;
 class IdTargetObserverRegistry;
+class LayoutView;
 class Location;
 class NodeIterator;
 class PermissionsPolicy;
 class ProcessingInstruction;
+class PropertyRegistry;
 class Range;
 class RenderBlockingResourceManager;
 class SVGSVGElement;
@@ -175,6 +179,18 @@ class WindowTasks;
 struct MediaValues;
 struct PageStart;
 struct StreamingSanitizer;
+
+// Why a frame updates the boxes of a document that no script has read since.
+// Blink does it in every frame, to paint them. Here only a document with one of
+// these does, so that a page pays for nothing that it cannot see. Where a
+// reason takes layout too, NeedsLayoutFor() in document.cc says so.
+enum class LayoutReason {
+  // An object or embed element or an image button, which loads what it names
+  // once it has a box.
+  kPluginElements,
+  kMinValue = kPluginElements,
+  kMaxValue = kPluginElements,
+};
 
 class Document : public Node {
  public:
@@ -318,6 +334,9 @@ class Document : public Node {
     SetBodyAttribute(u"alink", color);
   }
   HTMLElement* Body() const;
+  // The first body element in the root element of an HTML document, or null. A
+  // frameset is none.
+  Element* FirstBodyElement() const;
   // Blink's setBody(): a body or frameset element takes the place of the
   // body, or goes at the end of the document element, with its checks.
   void SetBody(HTMLElement* body, bindings::ExceptionState& exception_state);
@@ -462,9 +481,23 @@ class Document : public Node {
   // `start` and `media` count in the first call alone.
   StyleEngine& EnsureStyleEngine(const PageStart& start,
                                  const MediaValues& media);
-  // Document::UpdateStyleAndLayoutTree(): brings the style of every element
-  // that has a box up to date, if its window shows the document.
+  // Document::UpdateStyleAndLayoutTree(): brings the styles and the boxes up to
+  // date, if its window shows the document.
   void UpdateStyleAndLayoutTree();
+  // Document::UpdateStyleAndLayout(): the same, and lays out the boxes that
+  // need it, so that their geometry can be read.
+  void UpdateStyleAndLayout();
+  // Has the next frame update the boxes for `reason`, after its animation frame
+  // callbacks, as Blink's frame runs style and layout after them.
+  void RequestLayoutInFrame(LayoutReason reason);
+  // The same once something changes that can change a style or the flat tree,
+  // for what waits for a change that gives an element a box.
+  void RequestLayoutAtNextChange(LayoutReason reason);
+  // The box of the viewport, or null before the first of these updates.
+  LayoutView* GetLayoutView() const;
+  // The element whose `overflow` is the viewport's, by the styles that the
+  // boxes have: <html>, or <body> where that has none of its own.
+  Element* ViewportDefiningElement() const;
   // The same for `element` alone, with its ancestors.
   void UpdateStyleAndLayoutTreeForElement(Element& element);
   // Whether a meta element of its tree may have named color schemes.
@@ -650,7 +683,9 @@ class Document : public Node {
   // to what a slot takes, which the plugin elements that a layout pass
   // attaches compare, as a script that one's attach runs may move another.
   uint64_t FlatTreeVersion() const { return flat_tree_version_; }
-  void IncFlatTreeVersion() { ++flat_tree_version_; }
+  // Runs what waits for the next change, as a slot that takes another node
+  // changes no tree.
+  void IncFlatTreeVersion();
   // Whether an XML declaration said standalone, as Blink's StandaloneStatus.
   enum class StandaloneStatus {
     kStandaloneUnspecified,
@@ -870,6 +905,12 @@ class Document : public Node {
   // What an element's inline style parses in, but for its mode, as Blink's
   // Document::ElementSheet() gives it.
   scoped_refptr<const CssParserContext> ElementSheetParserContext();
+  // The custom properties that the document has registered, or null for none
+  // ever. Its Version() tells what depends on them of a change.
+  const PropertyRegistry* GetPropertyRegistry() const {
+    return property_registry_.get();
+  }
+  PropertyRegistry& EnsurePropertyRegistry();
   const GURL& AboutBaseUrl() const { return about_base_url_; }
   // Blink's Document::CookieURL(): the URL whose cookies the document's
   // CookieStore reads and writes, the document's own unless it took another,
@@ -967,7 +1008,7 @@ class Document : public Node {
   void PopCurrentScript(Element* element);
   // Whether no style sheet blocks scripts.
   bool IsScriptExecutionReady() const {
-    return pending_script_blocking_stylesheets_ == 0;
+    return pending_script_blocking_stylesheets_ <= 0;
   }
   // Blink's PendingSheetType: what a style sheet that loads holds back.
   enum class PendingSheetType {
@@ -981,13 +1022,13 @@ class Document : public Node {
     kBlocking,
   };
   // StyleEngine::AddPendingBlockingSheet() and RemovePendingBlockingSheet()
-  // of a sheet that `owner`, a link or a style element, loads: one of type
-  // kBlocking blocks scripts, and before the body rendering, or in it the
-  // parser. Removing the last that blocks scripts lets the scripts that wait
-  // for them run, from a task, as Document::DidLoadAllScriptBlockingResources()
-  // posts it.
-  void AddPendingBlockingSheet(Element& owner, PendingSheetType type);
-  void RemovePendingBlockingSheet(Element& owner, PendingSheetType type);
+  // of a sheet that `owner`, a link, a style element or a processing
+  // instruction, loads: one of type kBlocking blocks scripts, and before the
+  // body rendering, or in it the parser. Removing the last that blocks scripts
+  // lets the scripts that wait for them run, from a task, as
+  // Document::DidLoadAllScriptBlockingResources() posts it.
+  void AddPendingBlockingSheet(Node& owner, PendingSheetType type);
+  void RemovePendingBlockingSheet(Node& owner, PendingSheetType type);
   // What holds the load event back, such as an async script that has not
   // run. Once nothing does, CheckCompleted() runs from a task, as Blink's
   // load event delay timer runs it.
@@ -1427,6 +1468,11 @@ class Document : public Node {
   virtual Document* CloneDocumentWithoutChildren() const;
 
  private:
+  using LayoutReasons = base::
+      EnumSet<LayoutReason, LayoutReason::kMinValue, LayoutReason::kMaxValue>;
+
+  // What RequestLayoutInFrame() asked for.
+  void UpdateLayoutInFrame();
   // The list of `tree_root`, the document or one of its shadow roots, or null
   // until something has asked for it.
   static StyleSheetList* ExistingStyleSheetsOf(Node& tree_root);
@@ -1565,6 +1611,8 @@ class Document : public Node {
   cppgc::Member<StyleSheetList> style_sheets_;
   cppgc::Member<ScopedStyleResolver> scoped_style_resolver_;
   cppgc::Member<StyleEngine> style_engine_;
+  // Null until something asks for a box.
+  cppgc::Member<BoxTree> box_tree_;
   TextLinkColors text_link_colors_;
   bool may_have_color_scheme_meta_ = false;
   bool is_json_document_ = false;
@@ -1581,6 +1629,10 @@ class Document : public Node {
   cppgc::Member<FrameSelection> frame_selection_;
   cppgc::Member<Selection> selection_;
   cppgc::Member<PluginUpdates> plugin_updates_;
+  // Those that the next frame updates the boxes for.
+  LayoutReasons layout_reasons_;
+  // Those of RequestLayoutAtNextChange().
+  LayoutReasons layout_reasons_at_next_change_;
   cppgc::Member<RenderBlockingResourceManager>
       render_blocking_resource_manager_;
   cppgc::Member<Document> template_document_;
@@ -1592,6 +1644,7 @@ class Document : public Node {
   GURL base_url_ = GURL("about:blank");
   // Null until something asks for it, after each change of `base_url_` too.
   scoped_refptr<const CssParserContext> element_sheet_parser_context_;
+  std::unique_ptr<PropertyRegistry> property_registry_;
   GURL about_base_url_;
   GURL cookie_url_;
   cppgc::Member<DocumentScriptRunner> script_runner_;

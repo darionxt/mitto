@@ -1,5 +1,7 @@
 #include "mitto/dom/dom_tree_version.h"
 
+#include "mitto/dom/style_version.h"
+
 namespace mitto {
 
 namespace {
@@ -14,6 +16,7 @@ uint64_t DomTreeVersion() {
 
 void IncrementDomTreeVersion() {
   ++g_dom_tree_version;
+  RunStyleChangeCallbacks();
 }
 
 }  // namespace mitto

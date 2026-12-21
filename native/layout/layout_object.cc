@@ -61,6 +61,7 @@
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/input_type.h"
 #include "mitto/dom/node.h"
+#include "mitto/layout/layout_block_flow.h"
 #include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_box_model_object.h"
 #include "mitto/layout/layout_object_child_list.h"
@@ -71,6 +72,40 @@
 namespace mitto {
 
 namespace {
+
+// Whether a box is to be laid out after the change, as
+// ComputedStyle::VisualInvalidationDiff() says. The colors and shadows of a
+// box, which pages change most, are for paint alone, with what the style tells
+// of where they come from; any other change counts.
+bool NeedsLayoutAfter(const ComputedStyle& old_style,
+                      const ComputedStyle& new_style) {
+  ComputedStyleBuilder builder(old_style);
+  builder.SetColor(new_style.Color());
+  builder.SetColorIsCurrentColor(new_style.ColorIsCurrentColor());
+  builder.SetColorIsDerivedFromParent(new_style.ColorIsDerivedFromParent());
+  builder.SetInternalVisitedColor(new_style.InternalVisitedColor());
+  builder.SetInternalVisitedColorIsCurrentColor(
+      new_style.InternalVisitedColorIsCurrentColor());
+  if (new_style.HasAuthorHighlightColors()) {
+    builder.SetHasAuthorHighlightColors();
+  }
+  builder.SetBackgroundColor(new_style.BackgroundColor());
+  if (new_style.HasAuthorBackground()) {
+    builder.SetHasAuthorBackground();
+  }
+  builder.SetInternalVisitedBackgroundColor(
+      new_style.InternalVisitedBackgroundColor());
+  builder.SetBorderTopColor(new_style.BorderTopColor());
+  builder.SetBorderRightColor(new_style.BorderRightColor());
+  builder.SetBorderBottomColor(new_style.BorderBottomColor());
+  builder.SetBorderLeftColor(new_style.BorderLeftColor());
+  if (new_style.HasAuthorBorder()) {
+    builder.SetHasAuthorBorder();
+  }
+  builder.SetOutlineColor(new_style.OutlineColor());
+  builder.SetBoxShadow(new_style.BoxShadow());
+  return !(*builder.BuildStyle() == new_style);
+}
 
 // Whether an inner width that a change makes dirty leaves one around it dirty
 // even where this box's own was so before.
@@ -275,6 +310,10 @@ bool LayoutObject::IsHorizontalTypographicMode() const {
   return mode != WritingMode::kVerticalRl && mode != WritingMode::kVerticalLr;
 }
 
+bool LayoutObject::RespectsCSSOverflow() const {
+  return false;
+}
+
 Element* LayoutObject::GetElement() const {
   Node* const node = GetNode();
   return node && node->IsElementNode() ? static_cast<Element*>(node) : nullptr;
@@ -337,6 +376,17 @@ LayoutBox* LayoutObject::ContainingBlock() const {
   return container ? container->InclusiveContainingBlock() : nullptr;
 }
 
+LayoutBlockFlow* LayoutObject::FragmentItemsContainer() const {
+  DCHECK(!IsOutOfFlowPositioned());
+  return DynamicTo<LayoutBlockFlow>(ContainingBlock());
+}
+
+bool LayoutObject::IsFirstInlineFragmentSafe() const {
+  DCHECK(IsInline());
+  LayoutBlockFlow* block_flow = FragmentItemsContainer();
+  return block_flow && !block_flow->NeedsLayout();
+}
+
 LayoutBox* LayoutObject::ContainingBlockForAbsolutePosition() const {
   LayoutObject* const container = ContainerForAbsolutePosition();
   return container ? container->InclusiveContainingBlock() : nullptr;
@@ -350,6 +400,10 @@ LayoutBox* LayoutObject::ContainingBlockForFixedPosition() const {
 LayoutBox* LayoutObject::InclusiveContainingBlock() {
   LayoutBox* const box = DynamicTo<LayoutBox>(this);
   return box ? box : ContainingBlock();
+}
+
+bool LayoutObject::IsStyleGenerated() const {
+  return !GetNode();
 }
 
 LayoutBox* LayoutObject::EnclosingBox() const {
@@ -538,7 +592,9 @@ void LayoutObject::StyleDidChange(const ComputedStyle* old_style,
       old_style->GetPosition() != new_style.GetPosition()) {
     MarkContainerChainForLayout();
   }
-  SetNeedsLayoutAndIntrinsicWidthsRecalc();
+  if (NeedsLayoutAfter(*old_style, new_style)) {
+    SetNeedsLayoutAndIntrinsicWidthsRecalc();
+  }
 }
 
 void LayoutObject::PropagateStyleToAnonymousChildren() {
@@ -620,6 +676,14 @@ bool LayoutObject::ComputeIsFixedContainer(const ComputedStyle& style) const {
 bool LayoutObject::ComputeIsAbsoluteContainer(const ComputedStyle& style,
                                               bool is_fixed_container) const {
   return is_fixed_container || style.GetPosition() != EPosition::kStatic;
+}
+
+bool LayoutObject::HasInlineFragments() const {
+  return false;
+}
+
+uint32_t LayoutObject::FirstInlineFragmentItemIndex() const {
+  return 0u;
 }
 
 }  // namespace mitto

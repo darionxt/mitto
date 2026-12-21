@@ -26,6 +26,7 @@
 
 #include <algorithm>
 #include <optional>
+#include <utility>
 
 #include "base/memory/ref_counted.h"
 #include "base/memory/scoped_refptr.h"
@@ -36,21 +37,26 @@
 #include "mitto/bindings/exception_state.h"
 #include "mitto/bindings/per_isolate_data.h"
 #include "mitto/bindings/runtime_feature_set.h"
+#include "mitto/bindings/runtime_features.h"
 #include "mitto/css/css_identifier_value.h"
 #include "mitto/css/css_property.h"
 #include "mitto/css/css_selector.h"
 #include "mitto/css/css_unparsed_declaration_value.h"
 #include "mitto/css/css_value_id.h"
+#include "mitto/css/css_value_list.h"
 #include "mitto/css/style_property_shorthand.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/pseudo_class_state.h"
 #include "mitto/dom/style_resolver.h"
 #include "mitto/dom/window.h"
+#include "mitto/layout/layout_object.h"
+#include "mitto/layout/used_lengths.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
 #include "mitto/style/computed_value.h"
 #include "mitto/style/computed_value_conversion.h"
+#include "mitto/style/computed_value_layout.h"
 #include "mitto/style/css_pseudo_id.h"
 #include "v8/include/v8-isolate.h"
 
@@ -60,6 +66,28 @@ namespace {
 
 const bindings::RuntimeFeatureSet& Features() {
   return bindings::PerIsolateData::From(v8::Isolate::GetCurrent())->features();
+}
+
+// The value of position-visibility before Chrome 157, which says
+// anchors-visible for anchor-visible.
+scoped_refptr<const CssValue> PluralPositionVisibilityValue(
+    const ComputedStyle& style) {
+  scoped_refptr<const CssValue> value =
+      computed_value_conversion::ValueOf(style.GetPositionVisibility(), style);
+  const auto* const list = DynamicTo<CssValueList>(value.get());
+  if (!list) {
+    return value;
+  }
+  CssValueList::Values keywords;
+  for (const scoped_refptr<const CssValue>& item : *list) {
+    const bool is_visible =
+        To<CssIdentifierValue>(*item).value_id() == CssValueId::kAnchorVisible;
+    keywords.push_back(is_visible ? base::MakeRefCounted<CssIdentifierValue>(
+                                        CssValueId::kAnchorsVisible)
+                                  : item);
+  }
+  return base::MakeRefCounted<CssValueList>(CssValueList::Separator::kSpace,
+                                            std::move(keywords));
 }
 
 // ComputableProperties(), in their order. The features stay as they are for as
@@ -184,12 +212,9 @@ scoped_refptr<const CssValue> CSSComputedStyleDeclaration::GetPropertyCssValue(
         ->ReportKnownGapOfBehaviour("Window.prototype.getComputedStyle");
   };
   const PseudoId pseudo_id = PseudoIdOfSelector(pseudo_element_.type);
+  const LayoutObject* const layout_object = UpdateLayoutFor(name);
   const ComputedStyle* const style = Style();
   if (!style) {
-    if (pseudo_id == kPseudoIdScrollMarker && element_->GetComputedStyle()) {
-      // In Chrome, a scroller with scroll-marker-group may have one.
-      report_known_gap();
-    }
     return nullptr;
   }
   if (name.IsCustomProperty()) {
@@ -215,17 +240,53 @@ scoped_refptr<const CssValue> CSSComputedStyleDeclaration::GetPropertyCssValue(
   if (name.id() == CssPropertyId::kTransform && !has_box) {
     return base::MakeRefCounted<CssIdentifierValue>(CssValueId::kNone);
   }
-  scoped_refptr<const CssValue> value =
-      name.id() == CssPropertyId::kOverlay && is_element && has_box &&
-              pseudo_class_state::IsInTopLayer(*element_)
-          ? computed_value_conversion::ValueOf(style->Overlay(), *style)
-          : ComputedValue(name.id(), *style, CssValuePhase::kResolvedValue);
-  // A value that no style has yet, or that Chrome reads off the box.
-  if ((!value && !HoldsValueOf(name.id())) ||
-      (has_box && IsLayoutDependent(name.id()))) {
+  if (name.id() == CssPropertyId::kPositionVisibility &&
+      !Features().IsEnabled(
+          bindings::RuntimeFeature::kPositionVisibilitySingularValues)) {
+    return PluralPositionVisibilityValue(*style);
+  }
+  scoped_refptr<const CssValue> value;
+  bool is_known_gap = false;
+  if (name.id() == CssPropertyId::kOverlay && is_element && has_box &&
+      pseudo_class_state::IsInTopLayer(*element_)) {
+    value = computed_value_conversion::ValueOf(style->Overlay(), *style);
+  } else if (layout_object) {
+    const BoxUsedLengths used_lengths(*layout_object);
+    value = ComputedValue(name.id(), *style, CssValuePhase::kResolvedValue,
+                          &used_lengths);
+    is_known_gap = used_lengths.IsKnownGap(name.id());
+  } else {
+    value = ComputedValue(name.id(), *style, CssValuePhase::kResolvedValue);
+    is_known_gap = has_box && IsLayoutDependent(name.id());
+  }
+  // Or a value that no style has yet.
+  if (is_known_gap || (!value && !HoldsValueOf(name.id()))) {
     report_known_gap();
   }
   return value;
+}
+
+const LayoutObject* CSSComputedStyleDeclaration::UpdateLayoutFor(
+    const CssPropertyName& name) const {
+  // UpdateStyleAndLayoutIfNeeded(). A pseudo-element has no box of its own yet.
+  // These two give their longhands' used values without asking for a layout, so
+  // they go by the last one.
+  const bool goes_by_last_layout = name.id() == CssPropertyId::kPaddingBlock ||
+                                   name.id() == CssPropertyId::kPaddingInline;
+  if (name.IsCustomProperty() || !element_->IsConnected() ||
+      !pseudo_element_.is_valid ||
+      PseudoIdOfSelector(pseudo_element_.type) != kPseudoIdNone ||
+      !(goes_by_last_layout ||
+        CssProperty::Get(name.id()).Has(CssProperty::kLayoutDependent))) {
+    return nullptr;
+  }
+  Document& document = element_->GetDocument();
+  document.UpdateStyleAndLayoutTree();
+  if (!element_->GetLayoutObject() || goes_by_last_layout) {
+    return element_->GetLayoutObject();
+  }
+  document.UpdateStyleAndLayout();
+  return element_->GetLayoutObject();
 }
 
 const ComputedStyle* CSSComputedStyleDeclaration::Style() const {

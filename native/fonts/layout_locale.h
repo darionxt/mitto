@@ -79,6 +79,10 @@ class LayoutLocale {
   UScriptCode GetScriptForHan() const;
   bool HasScriptForHan() const { return script_for_han_.has_value(); }
 
+  // Whether the language is one of those that the macrolanguage Chinese has.
+  // Blink keeps it once it has been asked for.
+  bool IsMacrolanguageChinese() const;
+
  private:
   std::string string_;
   raw_ptr<const hb_language_impl_t> harfbuzz_language_;

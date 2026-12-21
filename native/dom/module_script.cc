@@ -38,8 +38,10 @@
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_conversions.h"
+#include "mitto/dom/css_style_sheet.h"
 #include "mitto/dom/modulator.h"
 #include "mitto/dom/module_record.h"
+#include "mitto/dom/window.h"
 #include "v8/include/v8-exception.h"
 #include "v8/include/v8-function.h"
 #include "v8/include/v8-isolate.h"
@@ -324,6 +326,20 @@ ValueWrapperSyntheticModuleScript::CreateJSONWrapperSyntheticModuleScript(
   }
   return CreateWithDefaultExport(parsed_json, settings_object,
                                  params.source_url);
+}
+
+// static
+ValueWrapperSyntheticModuleScript*
+ValueWrapperSyntheticModuleScript::CreateCSSWrapperSyntheticModuleScript(
+    const ModuleScriptCreationParams& params,
+    Modulator* settings_object) {
+  v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+  const v8::HandleScope handle_scope(isolate);
+  CSSStyleSheet* const sheet =
+      CSSStyleSheet::CreateForModule(Window::Current().GetDocument(),
+                                     params.base_url, params.source_text);
+  return CreateWithDefaultExport(bindings::ToV8(isolate, sheet),
+                                 settings_object, params.source_url);
 }
 
 // static

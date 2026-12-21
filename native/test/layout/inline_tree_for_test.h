@@ -16,6 +16,7 @@
 #include "mitto/layout/inline/offset_mapping.h"
 #include "mitto/layout/layout_block_flow.h"
 #include "mitto/layout/layout_object.h"
+#include "mitto/layout/min_max_sizes.h"
 #include "mitto/test/layout/box_tree_for_test.h"
 #include "v8/include/cppgc/persistent.h"
 
@@ -49,6 +50,9 @@ class InlineTreeForTest {
 
   // Lays the block out where it has changed.
   void Update() const { LayOut(block_, 800); }
+  // The min-content and max-content widths of the block's lines, which leave
+  // the marks of layout as they are.
+  MinMaxSizes ContentSizes() const;
   // What that makes of the text.
   const InlineNodeData& Data() const;
   const std::u16string& Text() const { return Data().text_content; }

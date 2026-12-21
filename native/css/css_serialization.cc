@@ -25,6 +25,7 @@
 // Boston, MA 02110-1301, USA.
 //
 // Copyright 2019 The Chromium Authors
+// Copyright 2014 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -47,11 +48,17 @@
 
 #include "mitto/css/css_serialization.h"
 
-#include <cmath>
+#include <stdint.h>
 
+#include <algorithm>
+#include <cmath>
+#include <initializer_list>
+
+#include "base/notreached.h"
 #include "base/numerics/safe_conversions.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/stringprintf.h"
+#include "base/strings/utf_string_conversion_utils.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/third_party/double_conversion/double-conversion/double-conversion.h"
 #include "base/third_party/icu/icu_utf.h"
@@ -206,6 +213,183 @@ std::u16string PrecisionNumberText(double value, int precision) {
 
 std::u16string SixDigitNumberText(double value) {
   return PrecisionNumberText(value, 6);
+}
+
+// As Blink's CSSParserToken::Serialize().
+void SerializeToken(const CssToken& token, std::u16string& append_to) {
+  switch (token.type) {
+    case CssTokenType::kIdent:
+      SerializeIdentifier(token.value, append_to);
+      return;
+    case CssTokenType::kFunction:
+      SerializeIdentifier(token.value, append_to);
+      append_to += u"(";
+      return;
+    case CssTokenType::kAtKeyword:
+      append_to += u"@";
+      SerializeIdentifier(token.value, append_to);
+      return;
+    case CssTokenType::kHash:
+      append_to += u"#";
+      SerializeIdentifier(
+          token.value, append_to,
+          /*skip_start_checks=*/token.hash_type == CssHashType::kUnrestricted);
+      return;
+    case CssTokenType::kUrl:
+      append_to += u"url(";
+      SerializeIdentifier(token.value, append_to);
+      append_to += u")";
+      return;
+    case CssTokenType::kDelimiter:
+      if (token.delimiter == U'\\') {
+        append_to += u"\\\n";
+      } else {
+        base::WriteUnicodeCharacter(token.delimiter, &append_to);
+      }
+      return;
+    case CssTokenType::kNumber: {
+      if (token.numeric_value_type == CssNumericValueType::kInteger) {
+        append_to += base::NumberToString16(
+            base::saturated_cast<int64_t>(token.numeric_value));
+        return;
+      }
+      const std::u16string number = ShortestNumberText(token.numeric_value);
+      append_to += number;
+      // One that was no integer must not read back as an integer.
+      if (number.find_first_of(u".e") == std::u16string::npos) {
+        append_to += u".0";
+      }
+      return;
+    }
+    case CssTokenType::kPercentage:
+      append_to += SixDigitNumberText(token.numeric_value);
+      append_to += u"%";
+      return;
+    case CssTokenType::kDimension:
+      append_to += ShortestNumberText(token.numeric_value);
+      SerializeIdentifier(token.value, append_to);
+      return;
+    case CssTokenType::kUnicodeRange:
+      append_to += base::ASCIIToUTF16(base::StringPrintf(
+          "U+%X-%X", static_cast<unsigned>(token.unicode_range_start),
+          static_cast<unsigned>(token.unicode_range_end)));
+      return;
+    case CssTokenType::kString:
+      SerializeString(token.value, append_to);
+      return;
+    case CssTokenType::kIncludeMatch:
+      append_to += u"~=";
+      return;
+    case CssTokenType::kDashMatch:
+      append_to += u"|=";
+      return;
+    case CssTokenType::kPrefixMatch:
+      append_to += u"^=";
+      return;
+    case CssTokenType::kSuffixMatch:
+      append_to += u"$=";
+      return;
+    case CssTokenType::kSubstringMatch:
+      append_to += u"*=";
+      return;
+    case CssTokenType::kColumn:
+      append_to += u"||";
+      return;
+    case CssTokenType::kCdo:
+      append_to += u"<!--";
+      return;
+    case CssTokenType::kCdc:
+      append_to += u"-->";
+      return;
+    case CssTokenType::kBadString:
+      append_to += u"'\n";
+      return;
+    case CssTokenType::kBadUrl:
+      append_to += u"url(()";
+      return;
+    case CssTokenType::kWhitespace:
+      append_to += u" ";
+      return;
+    case CssTokenType::kColon:
+      append_to += u":";
+      return;
+    case CssTokenType::kSemicolon:
+      append_to += u";";
+      return;
+    case CssTokenType::kComma:
+      append_to += u",";
+      return;
+    case CssTokenType::kLeftParenthesis:
+      append_to += u"(";
+      return;
+    case CssTokenType::kRightParenthesis:
+      append_to += u")";
+      return;
+    case CssTokenType::kLeftBracket:
+      append_to += u"[";
+      return;
+    case CssTokenType::kRightBracket:
+      append_to += u"]";
+      return;
+    case CssTokenType::kLeftBrace:
+      append_to += u"{";
+      return;
+    case CssTokenType::kRightBrace:
+      append_to += u"}";
+      return;
+    case CssTokenType::kEndOfFile:
+      break;
+  }
+  NOTREACHED();
+}
+
+// As Blink's function of the same purpose, by the rows of the specification's
+// table.
+bool NeedsCommentBetween(const CssToken& first, const CssToken& second) {
+  const auto is_delimiter = [](const CssToken& token, char32_t delimiter) {
+    return token.type == CssTokenType::kDelimiter &&
+           token.delimiter == delimiter;
+  };
+  const auto is_one_of = [&second](std::initializer_list<CssTokenType> types) {
+    return std::ranges::contains(types, second.type);
+  };
+  using enum CssTokenType;
+  switch (first.type) {
+    case kIdent:
+    case kAtKeyword:
+    case kHash:
+    case kDimension:
+    case kNumber:
+      break;
+    case kDelimiter:
+      switch (first.delimiter) {
+        case U'#':
+        case U'-':
+          break;
+        case U'@':
+          return is_one_of({kIdent, kFunction, kUrl, kBadUrl, kCdc}) ||
+                 is_delimiter(second, U'-');
+        case U'.':
+        case U'+':
+          return is_one_of({kNumber, kPercentage, kDimension});
+        case U'/':
+          return is_delimiter(second, U'*');
+        default:
+          return false;
+      }
+      break;
+    default:
+      return false;
+  }
+  if (first.type == kIdent && second.type == kLeftParenthesis) {
+    return true;
+  }
+  if (first.type == kNumber && second.type == kDelimiter) {
+    return second.delimiter == U'%';
+  }
+  return is_one_of({kIdent, kFunction, kUrl, kBadUrl, kNumber, kPercentage,
+                    kDimension, kCdc}) ||
+         is_delimiter(second, U'-');
 }
 
 }  // namespace mitto

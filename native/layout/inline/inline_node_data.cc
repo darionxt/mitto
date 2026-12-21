@@ -4,6 +4,7 @@
 
 #include "mitto/layout/inline/inline_node_data.h"
 
+#include "base/check_op.h"
 #include "mitto/layout/inline/offset_mapping.h"
 
 namespace mitto {
@@ -11,6 +12,20 @@ namespace mitto {
 InlineItemsData::InlineItemsData() = default;
 
 InlineItemsData::~InlineItemsData() = default;
+
+void InlineItemsData::GetOpenTagItems(uint32_t start_index,
+                                      uint32_t size,
+                                      OpenTagItems* open_items) const {
+  DCHECK_LE(size, items.size());
+  for (uint32_t index = start_index; index < start_index + size; ++index) {
+    const InlineItem& item = *items[index];
+    if (item.Type() == InlineItem::kOpenTag) {
+      open_items->push_back(&item);
+    } else if (item.Type() == InlineItem::kCloseTag) {
+      open_items->pop_back();
+    }
+  }
+}
 
 void InlineItemsData::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(items);

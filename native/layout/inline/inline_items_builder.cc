@@ -2,6 +2,34 @@
 // Copyright 2023 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
+//
+// Copyright (C) 2014 Google Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions are
+// met:
+//
+//     * Redistributions of source code must retain the above copyright
+// notice, this list of conditions and the following disclaimer.
+//     * Redistributions in binary form must reproduce the above
+// copyright notice, this list of conditions and the following disclaimer
+// in the documentation and/or other materials provided with the
+// distribution.
+//     * Neither the name of Google Inc. nor the names of its
+// contributors may be used to endorse or promote products derived from
+// this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+// "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+// LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+// A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+// OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+// SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+// LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+// DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+// THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include "mitto/layout/inline/inline_items_builder.h"
 
@@ -476,6 +504,7 @@ void InlineItemsBuilder::AppendPreserveWhitespace(
                        InlineItem::kControl)
             .SetTextType(TextItemType::kFlowControl);
         start = end;
+        is_score_line_break_disabled_ = true;
         break;
       }
       case kCarriageReturn:
@@ -535,10 +564,16 @@ void InlineItemsBuilder::AppendForcedBreak(LayoutText& layout_text) {
   item.SetEndCollapseType(InlineItem::kCollapsible);
 
   // Then re-add bidi controls to restore the bidi context.
-  const OffsetMappingBuilder::SourceScope scope(mapping_builder_, nullptr);
-  for (const BidiContext& bidi : bidi_context_) {
-    AppendOpaque(InlineItem::kBidiControl, bidi.enter, &layout_text);
+  {
+    const OffsetMappingBuilder::SourceScope scope(mapping_builder_, nullptr);
+    for (const BidiContext& bidi : bidi_context_) {
+      AppendOpaque(InlineItem::kBidiControl, bidi.enter, &layout_text);
+    }
   }
+
+  // Bisecting available widths can't handle multiple logical paragraphs, so
+  // forced break should disable it. See `ParagraphLineBreaker`.
+  is_bisect_line_break_disabled_ = true;
 }
 
 void InlineItemsBuilder::AppendForcedBreakCollapseWhitespace(
@@ -620,6 +655,11 @@ void InlineItemsBuilder::AppendBlockInInline(LayoutObject& layout_object) {
   if (LayoutObject* const parent = layout_object.Parent()) {
     To<LayoutInline>(parent)->SetShouldCreateBoxFragment();
   }
+
+  // Block-in-inline produces 3 logical paragraphs. It requires to bisect
+  // block-in-inline, before it and after it separately. See
+  // `ParagraphLineBreaker`.
+  is_bisect_line_break_disabled_ = true;
 }
 
 void InlineItemsBuilder::AppendFloating(LayoutObject& layout_object) {
@@ -627,6 +667,10 @@ void InlineItemsBuilder::AppendFloating(LayoutObject& layout_object) {
   // https://drafts.csswg.org/css-text-3/#text-encoding
   AppendOpaque(InlineItem::kFloating, &layout_object);
   has_floats_ = true;
+  // Floats/exclusions require computing line heights, which is currently
+  // skipped during the bisect. See `ParagraphLineBreaker`.
+  is_bisect_line_break_disabled_ = true;
+  // `ScoreLineBreaker` supports "simple" floats. See `LineWidths`.
 }
 
 void InlineItemsBuilder::AppendOutOfFlowPositioned(
@@ -865,6 +909,7 @@ void InlineItemsBuilder::EnterInline(LayoutInline& layout_inline) {
       // This creates a ruby column with a placeholder-only ruby-base.
       OpenRubyColumn(nullptr, style);
       AppendOpaque(InlineItem::kRubyLinePlaceholder, nullptr);
+      is_score_line_break_disabled_ = true;
     }
   }
   AppendOpaque(InlineItem::kOpenTag, &layout_inline);
@@ -875,6 +920,7 @@ void InlineItemsBuilder::EnterInline(LayoutInline& layout_inline) {
     // Blink has no forced breaks in a ruby's base until its columns can break.
     ++ruby_nesting_level_;
     AppendOpaque(InlineItem::kRubyLinePlaceholder, &layout_inline);
+    is_score_line_break_disabled_ = true;
   } else if (is_ruby_text) {
     AppendOpaque(InlineItem::kRubyLinePlaceholder, &layout_inline);
   }
@@ -912,6 +958,7 @@ void InlineItemsBuilder::ExitInline(LayoutInline& layout_inline) {
       // The beginning part of this function removes such ruby-columns.
       OpenRubyColumn(parent, parent->Style());
       AppendOpaque(InlineItem::kRubyLinePlaceholder, &layout_inline);
+      is_score_line_break_disabled_ = true;
     } else {
       CloseRubyColumn(nullptr);
     }
@@ -923,6 +970,8 @@ void InlineItemsBuilder::ExitInline(LayoutInline& layout_inline) {
 void InlineItemsBuilder::DidFinishCollectInlines(InlineNodeData& data) {
   data.offset_mapping = mapping_builder_.Build();
   data.text_content = std::move(text_);
+  data.text_content_is_8bit = std::ranges::all_of(
+      data.text_content, [](char16_t character) { return character <= 0xFF; });
   data.has_non_latin1_characters =
       std::ranges::any_of(data.text_content, [](char16_t character) {
         return character > 0xFF && character != kObjectReplacementCharacter;
@@ -935,6 +984,8 @@ void InlineItemsBuilder::DidFinishCollectInlines(InlineNodeData& data) {
   data.has_out_of_flow_positioned = has_out_of_flow_positioned_;
   data.has_ruby = has_ruby_;
   data.is_block_level = is_block_level_;
+  data.is_bisect_line_break_disabled = is_bisect_line_break_disabled_;
+  data.is_score_line_break_disabled = is_score_line_break_disabled_;
 #if DCHECK_IS_ON()
   data.CheckConsistency();
 #endif

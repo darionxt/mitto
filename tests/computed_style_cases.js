@@ -218,6 +218,35 @@
     ];
   });
 
+  run("scroll markers", () => {
+    const marker = "#s::scroll-marker, #m::scroll-marker, #p::scroll-marker { content: 'a'; color: red }";
+    return [
+      marker,
+      `${marker} #s { scroll-marker-group: after }`,
+      ...["auto", "hidden", "scroll", "clip"].map(
+        (overflow) => `${marker} #s { scroll-marker-group: after; overflow: ${overflow} }`,
+      ),
+      `${marker} #s { scroll-marker-group: before; overflow: auto }`,
+      "#s { scroll-marker-group: after; overflow: auto }",
+      `${marker} #s { scroll-marker-group: after; overflow: auto; display: none }`,
+      `${marker} #s { scroll-marker-group: after; overflow: auto } #m { display: none }`,
+      `${marker} #m { scroll-marker-group: after; overflow: auto }`,
+      `${marker} html { scroll-marker-group: after }`,
+      `${marker} body { scroll-marker-group: after }`,
+      "#m::scroll-marker { color: red } #s { scroll-marker-group: after; overflow: auto }",
+      `${marker} #m::scroll-marker { content: none } #s { scroll-marker-group: after; overflow: auto }`,
+    ].map((rules) => {
+      document.head.textContent = "";
+      sheetOf(rules);
+      const s = elementOf("<div id=s><div id=m><p id=p></p></div></div>");
+      const markers = ["s", "m", "p"].map((id) => {
+        const style = getComputedStyle(document.getElementById(id), "::scroll-marker");
+        return [style.length > 0, valuesOf(style, ["display", "content", "color", "position"])];
+      });
+      return [...markers, read(s, "display", "::scroll-marker-group")];
+    });
+  });
+
   run("attributes that stand for declarations", () =>
     [
       [`<table id=e border=2 cellspacing=3 width=50% bgcolor=red align=center style="display: none">`,

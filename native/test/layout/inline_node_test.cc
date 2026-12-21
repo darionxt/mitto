@@ -3,8 +3,8 @@
 // found in the LICENSE file of Chromium's source tree.
 //
 // The text of a block: what it is collected from and when, where its direction
-// changes, and which of it is shaped as one. The tests with a name that Blink
-// has are Blink's.
+// changes, which of it is shaped as one, and whether its lines are laid out as
+// Chrome's are. The tests with a name that Blink has are Blink's.
 //
 // Upstream: third_party/blink/renderer/core/layout/inline/inline_node_test.cc
 
@@ -17,6 +17,8 @@
 #include <string_view>
 #include <vector>
 
+#include "base/functional/function_ref.h"
+#include "base/strings/utf_string_conversions.h"
 #include "mitto/fonts/run_segmenter.h"
 #include "mitto/fonts/shape_result.h"
 #include "mitto/layout/casting.h"
@@ -26,6 +28,8 @@
 #include "mitto/layout/layout_inline.h"
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/layout_text.h"
+#include "mitto/style/computed_style.h"
+#include "mitto/style/computed_style_constants.h"
 #include "mitto/test/layout/box_tree_for_test.h"
 #include "mitto/test/layout/inline_tree_for_test.h"
 #include "mitto/test/unit_test.h"
@@ -75,6 +79,14 @@ std::u16string NeedCollecting(const InlineTreeForTest& tree) {
     }
   }
   return dirty;
+}
+
+// Restyles a box with what BoxTreeForTest does not declare.
+void Restyle(LayoutObject& box,
+             base::FunctionRef<void(ComputedStyleBuilder&)> set) {
+  ComputedStyleBuilder builder(box.Style());
+  set(builder);
+  box.SetStyle(builder.BuildStyle());
 }
 
 // Restyles a box as Blink does one that begins or ends floating or being
@@ -351,6 +363,127 @@ TEST(InlineNodeTest, BlockReturningToTheFlowSplitsTheLines) {
   EXPECT_TRUE(before->IsAnonymousBlockFlow());
   ASSERT_TRUE(before->GetInlineNodeData());
   EXPECT_EQ(before->GetInlineNodeData()->text_content, u"a");
+}
+
+// Blink's text of the lines keeps a byte for each character while all are of
+// Latin-1, and the character that stands for a box is not.
+TEST(InlineNodeTest, TextContentIs8Bit) {
+  EXPECT_TRUE(
+      InlineTreeForTest(u"<div>caf\u00E9</div>").Data().text_content_is_8bit);
+  EXPECT_FALSE(
+      InlineTreeForTest(u"<div>\u05D0</div>").Data().text_content_is_8bit);
+  EXPECT_FALSE(InlineTreeForTest(
+                   u"<div>a<span style='display: inline-block'></span></div>")
+                   .Data()
+                   .text_content_is_8bit);
+}
+
+// For http://crbug.com/1116713
+TEST(InlineNodeTest, MinMaxSizesNeedsLayout) {
+  const InlineTreeForTest tree(u"<div style='width: 20px'> a <b>b</b></div>");
+  tree.Update();
+  auto& text = To<LayoutText>(*tree.Block().FirstChild());
+  EXPECT_FALSE(text.NeedsLayout());
+
+  text.SetText(u"Xa ");
+  EXPECT_TRUE(text.NeedsLayout());
+
+  tree.ContentSizes();
+  EXPECT_TRUE(text.NeedsLayout());
+}
+
+TEST(InlineNodeTest, PlainLinesAreNoStandIn) {
+  const InlineTreeForTest tree(
+      u"<div>a <span>b</span> <span style='display: inline-block'>c</span>"
+      u"<div style='float: left'>d</div></div>");
+  EXPECT_FALSE(InlineNode(&tree.Block()).HasStandInLayout());
+}
+
+// What the lines are not laid out as Chrome's are for yet makes them a
+// stand-in, whether the block, a text or an inline box asks for it.
+TEST(InlineNodeTest, StandInLayoutOfStyles) {
+  for (const std::u16string_view markup : {
+           u"<div style='writing-mode: vertical-rl'>a</div>",
+           u"<div>a <span style='writing-mode: vertical-lr'>b</span></div>",
+           u"<div>a<ruby>b<rt>c</rt></ruby></div>",
+           u"<div>a<ruby>b</ruby></div>",
+           u"<div>a<rt>b</rt></div>",
+       }) {
+    SCOPED_TRACE(base::UTF16ToUTF8(markup));
+    const InlineTreeForTest tree(markup);
+    EXPECT_TRUE(InlineNode(&tree.Block()).HasStandInLayout());
+  }
+}
+
+// A text that changes its style is collected again, which the items tell.
+TEST(InlineNodeTest, StandInLayoutOfRestyledText) {
+  for (const auto set : {
+           +[](ComputedStyleBuilder& builder) {
+             builder.SetHyphens(Hyphens::kAuto);
+           },
+           +[](ComputedStyleBuilder& builder) {
+             builder.SetTextEmphasisMark(TextEmphasisMark::kDot);
+           },
+       }) {
+    const InlineTreeForTest tree(u"<div>a</div>");
+    const InlineNode node(&tree.Block());
+    tree.Update();
+    EXPECT_FALSE(node.HasStandInLayout());
+    Restyle(*tree.Block().FirstChild(), set);
+    EXPECT_TRUE(node.HasStandInLayout());
+  }
+}
+
+// The style of the block counts when asked, as a change in what its texts do
+// not inherit collects nothing again. ::first-line, ::first-letter and
+// text-box-trim count from any box above the lines too.
+TEST(InlineNodeTest, StandInLayoutOfTheBlockAndAbove) {
+  const auto pseudo = [](PseudoId pseudo_id) {
+    PseudoIdFlags flags;
+    flags.Set(pseudo_id);
+    return flags.bits();
+  };
+  {
+    const InlineTreeForTest tree(u"<div>a</div>");
+    const InlineNode node(&tree.Block());
+    tree.Update();
+    EXPECT_FALSE(node.HasStandInLayout());
+    Restyle(tree.Block(), [](ComputedStyleBuilder& builder) {
+      builder.SetWritingMode(WritingMode::kVerticalRl);
+    });
+    EXPECT_TRUE(node.HasStandInLayout());
+  }
+  for (const uint32_t bits :
+       {pseudo(kPseudoIdFirstLine), pseudo(kPseudoIdFirstLetter)}) {
+    for (const bool on_block : {true, false}) {
+      const InlineTreeForTest tree(u"<div>a</div>");
+      const InlineNode node(&tree.Block());
+      tree.Update();
+      Restyle(on_block ? tree.Block() : *tree.Block().Parent(),
+              [bits](ComputedStyleBuilder& builder) {
+                builder.SetPseudoElementStyles(bits);
+              });
+      EXPECT_TRUE(node.HasStandInLayout());
+    }
+  }
+  const InlineTreeForTest tree(u"<div>a</div>");
+  tree.Update();
+  Restyle(*tree.Block().Parent(), [](ComputedStyleBuilder& builder) {
+    builder.SetTextBoxTrim(ETextBoxTrim::kTrimBoth);
+  });
+  EXPECT_TRUE(InlineNode(&tree.Block()).HasStandInLayout());
+}
+
+// `text-wrap: balance` and `pretty` break lines as Blink's do.
+TEST(InlineNodeTest, BalanceAndPrettyAreNoStandIn) {
+  for (const std::u16string_view markup : {
+           u"<div style='text-wrap: balance'>a b c</div>",
+           u"<div style='text-wrap: pretty'>a b c</div>",
+       }) {
+    SCOPED_TRACE(base::UTF16ToUTF8(markup));
+    const InlineTreeForTest tree(markup);
+    EXPECT_FALSE(InlineNode(&tree.Block()).HasStandInLayout());
+  }
 }
 
 TEST(InlineNodeTest, SpaceRestoredByInsertingWord) {
