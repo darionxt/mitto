@@ -1,0 +1,1 @@
+- A Page, whose API stays private, gives `::before` and `::after` their boxes, with the texts and quotation marks of their `content`, and an element whose `content` is one image, a `br` too, the box of that image, so that they take room as in Chrome, and `getComputedStyle()` gives their used sizes ([runtime.md](docs/runtime.md#layout)).

@@ -48,6 +48,7 @@
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/pseudo_class_state.h"
+#include "mitto/dom/pseudo_element.h"
 #include "mitto/dom/style_resolver.h"
 #include "mitto/dom/window.h"
 #include "mitto/layout/layout_object.h"
@@ -268,25 +269,30 @@ scoped_refptr<const CssValue> CSSComputedStyleDeclaration::GetPropertyCssValue(
 
 const LayoutObject* CSSComputedStyleDeclaration::UpdateLayoutFor(
     const CssPropertyName& name) const {
-  // UpdateStyleAndLayoutIfNeeded(). A pseudo-element has no box of its own yet.
-  // These two give their longhands' used values without asking for a layout, so
-  // they go by the last one.
+  // UpdateStyleAndLayoutIfNeeded(). These two give their longhands' used values
+  // without asking for a layout, so they go by the last one.
   const bool goes_by_last_layout = name.id() == CssPropertyId::kPaddingBlock ||
                                    name.id() == CssPropertyId::kPaddingInline;
   if (name.IsCustomProperty() || !element_->IsConnected() ||
       !pseudo_element_.is_valid ||
-      PseudoIdOfSelector(pseudo_element_.type) != kPseudoIdNone ||
       !(goes_by_last_layout ||
         CssProperty::Get(name.id()).Has(CssProperty::kLayoutDependent))) {
     return nullptr;
   }
   Document& document = element_->GetDocument();
   document.UpdateStyleAndLayoutTree();
-  if (!element_->GetLayoutObject() || goes_by_last_layout) {
-    return element_->GetLayoutObject();
+  const PseudoId pseudo_id = PseudoIdOfSelector(pseudo_element_.type);
+  const Element* const styled_element =
+      pseudo_id == kPseudoIdNone ? element_.Get()
+                                 : element_->GetPseudoElement(pseudo_id);
+  if (!styled_element || !styled_element->GetLayoutObject()) {
+    return nullptr;
+  }
+  if (goes_by_last_layout) {
+    return styled_element->GetLayoutObject();
   }
   document.UpdateStyleAndLayout();
-  return element_->GetLayoutObject();
+  return styled_element->GetLayoutObject();
 }
 
 const ComputedStyle* CSSComputedStyleDeclaration::Style() const {

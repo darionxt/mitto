@@ -350,6 +350,10 @@ void Node::Trace(cppgc::Visitor* visitor) const {
   box_state_.Trace(visitor);
 }
 
+PseudoId Node::GetPseudoId() const {
+  return kPseudoIdNone;
+}
+
 void NodeBoxState::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(box);
   visitor->Trace(parent);
