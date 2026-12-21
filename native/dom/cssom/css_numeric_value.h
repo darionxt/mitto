@@ -25,6 +25,7 @@
 #include <vector>
 
 #include "mitto/css/css_math_expression.h"
+#include "mitto/css/css_primitive_value.h"
 #include "mitto/css/css_token.h"
 #include "mitto/dom/cssom/css_numeric_value_type.h"
 #include "mitto/dom/cssom/css_style_value.h"
@@ -79,6 +80,10 @@ class CSSNumericValue : public CSSStyleValue {
   ~CSSNumericValue() override;
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
+
+  // Null for what the Typed OM has no class for, such as anchor() or a size in
+  // calc-size().
+  static CSSNumericValue* FromCssValue(const CssPrimitiveValue& value);
 
   // https://drafts.css-houdini.org/css-typed-om-1/#rectify-a-numberish-value
   static CSSNumericValue* FromNumberish(const CSSNumberish& value);

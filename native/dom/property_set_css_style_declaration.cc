@@ -21,7 +21,6 @@
 // Upstream: third_party/blink/renderer/core/css/abstract_property_set_css_style_declaration.cc
 // Upstream: third_party/blink/renderer/core/css/style_rule_css_style_declaration.cc
 // Upstream: third_party/blink/renderer/core/css/inline_css_style_declaration.cc
-// Upstream: third_party/blink/renderer/core/css/style_attribute_mutation_scope.cc
 
 #include "mitto/dom/property_set_css_style_declaration.h"
 
@@ -39,14 +38,8 @@
 #include "mitto/css/style_rule.h"
 #include "mitto/css/style_rule_changes.h"
 #include "mitto/dom/css_rule.h"
-#include "mitto/dom/css_style_sheet.h"
-#include "mitto/dom/custom_element.h"
-#include "mitto/dom/custom_element_definition.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
-#include "mitto/dom/mutation_observer.h"
-#include "mitto/dom/mutation_record.h"
-#include "mitto/dom/qualified_name.h"
 #include "v8/include/v8-isolate.h"
 
 namespace mitto {
@@ -220,15 +213,7 @@ const CssPropertyValueSet& StyleRuleCSSStyleDeclaration::PropertySet() const {
 
 void StyleRuleCSSStyleDeclaration::Change(
     base::FunctionRef<SetResult(MutableCssPropertyValueSet&)> change) {
-  const CSSStyleSheet::RuleMutationScope scope(
-      parent_rule_->ParentStyleSheet());
-  const scoped_refptr<MutableCssPropertyValueSet> declarations =
-      PropertySet().MutableCopy();
-  // Whatever comes of it, as Blink's DidMutate() tells the sheet of each write,
-  // and `all` can take other declarations away where its own stays the same.
-  change(*declarations);
-  parent_rule_->ReplaceRule(
-      WithDeclarations(parent_rule_->Rule(), declarations));
+  parent_rule_->ChangeDeclarations(change);
 }
 
 scoped_refptr<const CssParserContext>
@@ -256,35 +241,8 @@ const CssPropertyValueSet& InlineCSSStyleDeclaration::PropertySet() const {
 
 void InlineCSSStyleDeclaration::Change(
     base::FunctionRef<SetResult(MutableCssPropertyValueSet&)> change) {
-  // StyleAttributeMutationScope. The old value is read, which writes the style
-  // attribute where it was not, only for someone who wants it.
-  const QualifiedName name{.local_name = u"style"};
-  MutationObserverInterestGroup* const observers =
-      MutationObserverInterestGroup::CreateForAttributesMutation(*element_,
-                                                                 name);
-  const CustomElementDefinition* const definition =
-      element_->GetCustomElementDefinition();
-  const bool has_callback =
-      definition && definition->HasAttributeChangedCallback(name);
-  const auto attribute_value = [&] {
-    const std::u16string* const value = element_->FindAttribute(name);
-    return value ? std::optional(*value) : std::nullopt;
-  };
-  std::optional<std::u16string> old_value;
-  if (has_callback || (observers && observers->IsOldValueRequested())) {
-    old_value = attribute_value();
-  }
-  if (change(element_->InlineStyleToChange()) > SetResult::kUnchanged) {
-    element_->DidChangeInlineStyle();
-    if (observers) {
-      observers->EnqueueMutationRecord(
-          MutationRecord::CreateAttributes(element_.Get(), name, old_value));
-    }
-  }
-  if (has_callback) {
-    custom_element::EnqueueAttributeChangedCallback(*element_, name, old_value,
-                                                    attribute_value());
-  }
+  element_->ChangeInlineStyle(
+      [&] { return change(element_->InlineStyleToChange()); });
 }
 
 scoped_refptr<const CssParserContext> InlineCSSStyleDeclaration::ParserContext()

@@ -16,6 +16,7 @@ from style_generator import (
     property_writer,
     shorthand_writer,
     style_builder_writer,
+    typed_om_writer,
 )
 from style_generator.errors import UnhandledError
 from style_generator.model import DataFiles, StyleModel, read_model
@@ -42,6 +43,7 @@ WRITERS: tuple[Writer, ...] = (
     computed_style_keyword_writer,
     style_builder_writer,
     computed_value_writer,
+    typed_om_writer,
 )
 
 
