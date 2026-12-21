@@ -729,6 +729,18 @@ def test_a_dictionary_with_a_required_member_takes_no_undefined_or_null() -> Non
     assert "value->IsNullOrUndefined()" in "\n".join(optional_source)
 
 
+def test_a_dictionary_that_blink_converts_back_to_an_object_converts_as_any_other() -> None:
+    # DOMPointInit, which DOMPoint.fromPoint() and DOMMatrix's transformPoint() take.
+    types = TypeMapper(frozenset(), frozenset())
+    member = DictionaryMember(
+        "x", IdlType(TypeKind.FLOATING_POINT, "unrestricted double"), False, "0", ExtendedAttributes(), ALWAYS
+    )
+    plain = Dictionary("DOMPointInit", None, (member,), ExtendedAttributes())
+    convertible = dataclasses.replace(plain, extended_attributes=ExtendedAttributes((("ConvertibleToObject", ()),)))
+
+    assert cpp_writer._write_dictionary(convertible, types) == cpp_writer._write_dictionary(plain, types)  # pyright: ignore[reportPrivateUsage]
+
+
 def test_a_union_converts_a_string_to_its_enumeration_member() -> None:
     # Sanitizer's constructor: (SanitizerConfig or SanitizerPresets), whose enumeration Web IDL counts as a string type.
     types = TypeMapper(frozenset(), frozenset({"SanitizerConfig"}), {"SanitizerPresets": ("default",)})

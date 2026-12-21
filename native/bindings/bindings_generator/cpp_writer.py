@@ -109,6 +109,9 @@ WRITTEN = frozenset(
         # as contentDocument and frameElement do.
         "CheckSecurity",
         "ContextEnabled",
+        # Blink's compiler also writes the dictionary's conversion back to an object, for its own C++. A page sees such
+        # an object only from a member that returns the dictionary, whose class makes the object.
+        "ConvertibleToObject",
         "CrossOrigin",
         # condition_test() installs the construct where PerContextData says the context is cross-origin isolated.
         "CrossOriginIsolated",
