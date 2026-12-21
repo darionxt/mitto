@@ -610,8 +610,8 @@ class TypeMapper:
         return reduced.kind is TypeKind.INTERFACE and not reduced.nullable and reduced.name not in self._implemented
 
     def _is_union_of_values(self, idl_type: IdlType) -> bool:
-        """Whether the type is a union whose members are all booleans, numbers, strings, buffer sources or interfaces
-        with a class, as FormData's (File or USVString) is."""
+        """Whether the type is a union whose members are all booleans, numbers, strings, buffer sources, undefined or
+        interfaces with a class, as FormData's (File or USVString) is."""
         return idl_type.kind is TypeKind.UNION and all(
             (
                 member.kind
@@ -621,6 +621,7 @@ class TypeMapper:
                     TypeKind.FLOATING_POINT,
                     TypeKind.STRING,
                     TypeKind.BUFFER_SOURCE,
+                    TypeKind.UNDEFINED,
                 )
                 or (member.kind is TypeKind.INTERFACE and member.name in self._implemented)
             )

@@ -5,6 +5,7 @@
 
 #include "mitto/dom/cssom/css_transform_component.h"
 
+#include <array>
 #include <initializer_list>
 #include <memory>
 #include <utility>
@@ -21,6 +22,7 @@
 #include "mitto/bindings/v8_css_transform_component.h"
 #include "mitto/bindings/v8_css_translate.h"
 #include "mitto/css/css_function_value.h"
+#include "mitto/css/css_identifier_value.h"
 #include "mitto/css/css_math_expression.h"
 #include "mitto/css/css_primitive_value.h"
 #include "mitto/css/css_token.h"
@@ -110,6 +112,23 @@ class TransformComponentForKnownGap : public CSSTransformComponent {
   scoped_refptr<const CssValue> ToCssValue() const override { return nullptr; }
 };
 
+// Whether `function` is one of three dimensions by its name.
+bool Is3DFunction(CssValueId function) {
+  switch (function) {
+    case CssValueId::kRotate3d:
+    case CssValueId::kRotateX:
+    case CssValueId::kRotateY:
+    case CssValueId::kRotateZ:
+    case CssValueId::kScale3d:
+    case CssValueId::kScaleZ:
+    case CssValueId::kTranslate3d:
+    case CssValueId::kTranslateZ:
+      return true;
+    default:
+      return false;
+  }
+}
+
 }  // namespace
 
 // static
@@ -117,6 +136,93 @@ bindings::ScriptWrappable* CSSTransformComponent::CreateForKnownGap(
     const bindings::WrapperTypeInfo& info) {
   return bindings::MakeForKnownGap<TransformComponentForKnownGap>(
       info, bindings::V8CSSTransformComponent::kWrapperTypeInfo);
+}
+
+// static
+CSSTransformComponent* CSSTransformComponent::FromCssValue(
+    const CssValue& value) {
+  const auto* const function = DynamicTo<CssFunctionValue>(&value);
+  if (!function || function->empty() || function->size() > 4) {
+    return nullptr;
+  }
+  const CssValueId type = function->FunctionType();
+  if (type == CssValueId::kPerspective &&
+      IsA<CssIdentifierValue>(function->First())) {
+    return bindings::MakeGarbageCollected<CSSPerspective>(
+        CSSKeywordValue::FromCssValue(function->First()));
+  }
+  std::array<CSSNumericValue*, 4> arguments{};
+  for (size_t i = 0; i < function->size(); ++i) {
+    const auto* const argument =
+        DynamicTo<CssPrimitiveValue>(&function->Item(i));
+    arguments[i] =
+        argument ? CSSNumericValue::FromCssValue(*argument) : nullptr;
+    if (!arguments[i]) {
+      return nullptr;
+    }
+  }
+  const auto& [first, second, third, fourth] = arguments;
+  const bool is_2d = !Is3DFunction(type);
+  const auto number = [](double number) {
+    return CSSUnitValue::Create(number);
+  };
+  const auto no_length = [] {
+    return CSSUnitValue::Create(0, CssUnit::kPixels);
+  };
+  const auto translate = [is_2d](CSSNumericValue* x, CSSNumericValue* y,
+                                 CSSNumericValue* z) {
+    return bindings::MakeGarbageCollected<CSSTranslate>(x, y, z, is_2d);
+  };
+  const auto rotate = [is_2d](CSSNumericValue* x, CSSNumericValue* y,
+                              CSSNumericValue* z, CSSNumericValue* angle) {
+    return bindings::MakeGarbageCollected<CSSRotate>(x, y, z, angle, is_2d);
+  };
+  const auto scale = [is_2d](CSSNumericValue* x, CSSNumericValue* y,
+                             CSSNumericValue* z) {
+    return bindings::MakeGarbageCollected<CSSScale>(x, y, z, is_2d);
+  };
+  switch (type) {
+    case CssValueId::kTranslate:
+      return translate(first, second ? second : no_length(), no_length());
+    case CssValueId::kTranslateX:
+      return translate(first, no_length(), no_length());
+    case CssValueId::kTranslateY:
+      return translate(no_length(), first, no_length());
+    case CssValueId::kTranslateZ:
+      return translate(no_length(), no_length(), first);
+    case CssValueId::kTranslate3d:
+      return translate(first, second, third);
+    case CssValueId::kRotate:
+    case CssValueId::kRotateZ:
+      return rotate(number(0), number(0), number(1), first);
+    case CssValueId::kRotateX:
+      return rotate(number(1), number(0), number(0), first);
+    case CssValueId::kRotateY:
+      return rotate(number(0), number(1), number(0), first);
+    case CssValueId::kRotate3d:
+      return rotate(first, second, third, fourth);
+    case CssValueId::kScale:
+      return scale(first, second ? second : first, number(1));
+    case CssValueId::kScaleX:
+      return scale(first, number(1), number(1));
+    case CssValueId::kScaleY:
+      return scale(number(1), first, number(1));
+    case CssValueId::kScaleZ:
+      return scale(number(1), number(1), first);
+    case CssValueId::kScale3d:
+      return scale(first, second, third);
+    case CssValueId::kSkew:
+      return bindings::MakeGarbageCollected<CSSSkew>(
+          first, second ? second : CSSUnitValue::Create(0, CssUnit::kDegrees));
+    case CssValueId::kSkewX:
+      return bindings::MakeGarbageCollected<CSSSkewX>(first);
+    case CssValueId::kSkewY:
+      return bindings::MakeGarbageCollected<CSSSkewY>(first);
+    case CssValueId::kPerspective:
+      return bindings::MakeGarbageCollected<CSSPerspective>(first);
+    default:
+      return nullptr;
+  }
 }
 
 CSSTransformComponent::CSSTransformComponent(bool is_2d) : is_2d_(is_2d) {}

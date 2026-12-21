@@ -47,6 +47,7 @@
 
 #include <string>
 
+#include "base/functional/function_ref.h"
 #include "base/memory/scoped_refptr.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/css/css_parser_context.h"
@@ -93,6 +94,14 @@ class CSSRule : public bindings::ScriptWrappable {
   // changed around it.
   virtual void Reattach(scoped_refptr<const StyleRuleBase> rule);
 
+  // Lets `change` change the declarations in the rule, and tells the sheet.
+  void ChangeDeclarations(
+      base::FunctionRef<MutableCssPropertyValueSet::SetResult(
+          MutableCssPropertyValueSet&)> change);
+  // What text for the rule parses in: the sheet's context, or for a rule in no
+  // sheet one without a URL, in standard mode.
+  scoped_refptr<const CssParserContext> ParserContext() const;
+
  protected:
   explicit CSSRule(scoped_refptr<const StyleRuleBase> rule);
 
@@ -107,14 +116,7 @@ class CSSRule : public bindings::ScriptWrappable {
   virtual void ReplaceChildRule(const StyleRuleBase& old_rule,
                                 scoped_refptr<const StyleRuleBase> new_rule);
 
-  // What text for the rule parses in: the sheet's context, or for a rule in no
-  // sheet one without a URL, in standard mode.
-  scoped_refptr<const CssParserContext> ParserContext() const;
-
  private:
-  // Its `style`, which changes the rule.
-  friend class StyleRuleCSSStyleDeclaration;
-
   virtual StyleRuleCSSStyleDeclaration* CreateStyle();
 
   scoped_refptr<const StyleRuleBase> rule_;

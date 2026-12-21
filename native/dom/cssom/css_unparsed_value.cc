@@ -6,6 +6,7 @@
 
 #include "base/memory/ref_counted.h"
 #include "mitto/bindings/exception_state.h"
+#include "mitto/bindings/per_isolate_data.h"
 #include "mitto/bindings/v8_conversions.h"
 #include "mitto/bindings/v8_css_unparsed_value.h"
 #include "mitto/bindings/v8_css_variable_reference_value.h"
@@ -14,12 +15,66 @@
 #include "mitto/css/css_token.h"
 #include "mitto/css/css_token_stream.h"
 #include "mitto/css/css_unparsed_declaration_value.h"
+#include "mitto/css/css_value_id.h"
 #include "mitto/css/css_variable_data.h"
+#include "mitto/css/css_variable_parser.h"
 #include "mitto/dom/cssom/css_variable_reference_value.h"
 #include "v8/include/v8-isolate.h"
 #include "v8/include/v8-value.h"
 
 namespace mitto {
+
+namespace {
+
+// The value of the tokens up to the end of the block that the stream is in. As
+// Blink's ParserTokenStreamToTokens().
+CSSUnparsedValue* FromTokens(CssTokenStream& stream) {
+  auto* const value = bindings::MakeGarbageCollected<CSSUnparsedValue>();
+  std::u16string text;
+  const auto end_text = [&] {
+    if (!text.empty()) {
+      value->Append(std::exchange(text, {}));
+    }
+  };
+  int nesting_level = 0;
+  while (stream.Peek().type != CssTokenType::kEndOfFile) {
+    const CssToken& token = stream.Peek();
+    if (token.FunctionId() == CssValueId::kVar ||
+        token.FunctionId() == CssValueId::kEnv) {
+      end_text();
+      const CssTokenStream::BlockGuard guard(stream);
+      stream.ConsumeWhitespace();
+      std::u16string name;
+      if (stream.Peek().type == CssTokenType::kIdent) {
+        name = stream.Consume().value;
+      }
+      stream.ConsumeWhitespace();
+      if (stream.Peek().type == CssTokenType::kComma) {
+        stream.Consume();
+      }
+      CSSUnparsedValue* const fallback = FromTokens(stream);
+      if (!name.starts_with(u"--")) {
+        // An env() names no custom property. Blink drops it with all that
+        // follows.
+        break;
+      }
+      value->Append(bindings::MakeGarbageCollected<CSSVariableReferenceValue>(
+          std::move(name), fallback->Length() ? fallback : nullptr));
+      continue;
+    }
+    if (token.block_type == CssBlockType::kBlockStart) {
+      ++nesting_level;
+    } else if (token.block_type == CssBlockType::kBlockEnd &&
+               --nesting_level < 0) {
+      break;
+    }
+    SerializeToken(stream.ConsumeRaw(), text);
+  }
+  end_text();
+  return value;
+}
+
+}  // namespace
 
 // static
 CSSUnparsedValue* CSSUnparsedValue::Create(
@@ -29,6 +84,20 @@ CSSUnparsedValue* CSSUnparsedValue::Create(
     value->Append(segment);
   }
   return value;
+}
+
+// static
+CSSUnparsedValue* CSSUnparsedValue::FromCssVariableData(
+    const CssVariableData& data) {
+  CssTokenStream stream(data.OriginalText());
+  return FromTokens(stream);
+}
+
+// static
+const CSSUnparsedValue* CSSUnparsedValue::From(const CSSStyleValue& value) {
+  return value.GetKind() == Kind::kUnparsed
+             ? static_cast<const CSSUnparsedValue*>(&value)
+             : nullptr;
 }
 
 CSSUnparsedValue::CSSUnparsedValue() : CSSStyleValue(Kind::kUnparsed) {}
@@ -50,6 +119,19 @@ scoped_refptr<const CssValue> CSSUnparsedValue::ToCssValue() const {
                               /*is_attr_tainted=*/false,
                               /*has_references=*/false),
       /*context=*/nullptr);
+}
+
+bool CSSUnparsedValue::IsValidDeclarationValue() const {
+  const std::u16string text = ToString();
+  CssTokenStream stream(text);
+  bool important = false;
+  // Blink's StrictCSSParserContext(): the standard mode, with no URL.
+  const auto context =
+      base::MakeRefCounted<CssParserContext>(CssParserContext::Options(
+          bindings::PerIsolateData::From(v8::Isolate::GetCurrent())
+              ->features()));
+  return !!CssVariableParser::ConsumeUnparsedDeclaration(stream, {}, important,
+                                                         *context);
 }
 
 uint32_t CSSUnparsedValue::Length() const {

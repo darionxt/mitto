@@ -39,23 +39,36 @@
 #include "mitto/css/style_rule.h"
 #include "mitto/dom/css_grouping_rule.h"
 #include "mitto/dom/css_rule.h"
+#include "v8/include/cppgc/member.h"
+#include "v8/include/cppgc/visitor.h"
 
 namespace mitto {
+
+class StylePropertyMap;
 
 // https://drafts.csswg.org/cssom/#the-cssstylerule-interface
 class CSSStyleRule final : public CSSParentRule {
  public:
   explicit CSSStyleRule(scoped_refptr<const StyleRuleBase> rule);
 
+  ~CSSStyleRule() override;
+
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
+
+  void Trace(cppgc::Visitor* visitor) const override;
 
   // The members of the interface, beside CSSParentRule's. A text that is no
   // selector list changes nothing.
   std::u16string SelectorText() const;
   void SetSelectorText(const std::u16string& text);
+  // The same object on each read.
+  StylePropertyMap* StyleMap() { return style_map_.Get(); }
 
   // CSSRule:
   std::u16string CssText() const override;
+
+ private:
+  const cppgc::Member<StylePropertyMap> style_map_;
 };
 
 // https://drafts.csswg.org/css-nesting/#the-cssnestrule
