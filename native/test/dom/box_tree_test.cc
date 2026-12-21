@@ -33,6 +33,7 @@
 #include "mitto/layout/casting.h"
 #include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_object.h"
+#include "mitto/layout/layout_ruby_as_block.h"
 #include "mitto/layout/layout_text.h"
 #include "mitto/layout/layout_view.h"
 #include "mitto/style/computed_style.h"
@@ -553,6 +554,26 @@ TEST(BoxTreeTest, QuotesInStyleContainment) {
   EXPECT_EQ(document.Boxes(),
             "p#a(::before(*('\u201c'))) "
             "p#b(::before(*('\u201c')) ::after(*('') *('')))");
+}
+
+TEST(BoxTreeTest, BlockRuby) {
+  const BoxedDocument document(
+      u"<style>#r { display: block ruby }</style>"
+      u"<body><div id=r>a<rt>b</rt><span>c</span></div>");
+  EXPECT_EQ(document.Boxes(), "div#r(*('a' rt('b') span('c')))");
+  const LayoutObject& block = *document.ById(u"r").GetLayoutObject();
+  ASSERT_TRUE(IsA<LayoutRubyAsBlock>(block));
+  const LayoutObject& inline_ruby = *block.SlowFirstChild();
+  EXPECT_TRUE(inline_ruby.IsInlineRuby());
+  EXPECT_FALSE(IsA<LayoutRubyAsBlock>(inline_ruby));
+  EXPECT_FALSE(inline_ruby.NextSibling());
+  // The inline box takes the block's new style, and keeps its display.
+  document.SetStyle(u"r", u"direction: rtl");
+  document.Update();
+  ASSERT_EQ(document.ById(u"r").GetLayoutObject(), &block);
+  EXPECT_EQ(block.SlowFirstChild(), &inline_ruby);
+  EXPECT_EQ(inline_ruby.Style().Direction(), TextDirection::kRtl);
+  EXPECT_EQ(inline_ruby.Style().Display(), EDisplay::kRuby);
 }
 
 // Content that is not laid out.

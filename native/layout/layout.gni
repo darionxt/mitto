@@ -49,6 +49,8 @@ mitto_layout_sources = [
   "//mitto/layout/layout_quote.h",
   "//mitto/layout/layout_replaced.cc",
   "//mitto/layout/layout_replaced.h",
+  "//mitto/layout/layout_ruby_as_block.cc",
+  "//mitto/layout/layout_ruby_as_block.h",
   "//mitto/layout/layout_result.cc",
   "//mitto/layout/layout_result.h",
   "//mitto/layout/layout_text.cc",
