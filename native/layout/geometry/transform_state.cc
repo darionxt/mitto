@@ -67,6 +67,9 @@ TransformState::TransformState(const TransformState& other) {
 TransformState::~TransformState() = default;
 
 TransformState& TransformState::operator=(const TransformState& other) {
+  if (this == &other) {
+    return *this;
+  }
   accumulated_offset_ = other.accumulated_offset_;
   map_point_ = other.map_point_;
   map_quad_ = other.map_quad_;

@@ -241,6 +241,7 @@ PhysicalOffset OffsetFromContainer(const LayoutObject& object,
 
 PhysicalOffset OffsetFromAncestor(const LayoutObject& object,
                                   const LayoutObject* ancestor_container) {
+  DCHECK(ancestor_container);
   if (ancestor_container == &object) {
     return PhysicalOffset();
   }

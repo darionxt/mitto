@@ -307,12 +307,19 @@ bool Element::CheckVisibility(const bindings::CheckVisibilityOptions& options) {
     return false;
   }
 
-  // Check for opacity:0 on the flat tree's inclusive ancestors.
+  // Check for opacity:0 on the flat tree's inclusive ancestors. Each is
+  // connected, as this element is, so its style is that of the document's last
+  // update, which GetComputedStyle() would give after walking up to the root
+  // to see that it is connected.
   if (options.check_opacity || options.opacity_property) {
+    const StyleEngine* const engine = GetDocument().GetStyleEngine();
+    DCHECK(engine);
     for (const Element* ancestor = this; ancestor;
          ancestor = ancestor->FlatTreeParentElement()) {
-      if (const ComputedStyle* ancestor_style = ancestor->GetComputedStyle();
-          ancestor_style && ancestor_style->Opacity() == 0.f) {
+      if (const ComputedStyle* ancestor_style =
+              ancestor->ComputedStyleOf(engine->Version());
+          ancestor_style && !ancestor_style->IsEnsuredInDisplayNone() &&
+          ancestor_style->Opacity() == 0.f) {
         return false;
       }
     }

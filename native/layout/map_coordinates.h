@@ -145,7 +145,9 @@ PhysicalOffset OffsetFromContainer(const LayoutObject& object,
                                    const LayoutObject& container,
                                    MapCoordinatesFlags mode = {});
 // LayoutObject::OffsetFromAncestor(): the same from an ancestor container,
-// through the containers between, none of which may be transformed.
+// through the containers between, none of which may be transformed. Unlike
+// the mappings, it takes no null for the view, as Blink's callers never pass
+// one.
 PhysicalOffset OffsetFromAncestor(const LayoutObject& object,
                                   const LayoutObject* ancestor_container);
 
