@@ -113,12 +113,11 @@ float Font::TabWidth(const text::TabSize& tab_size, float position) const {
 }
 
 float Font::ZeroWidth() const {
-  return PrimaryFont().WidthForCharacter('0').value_or(
-      PrimaryFont().platform_data().size() * 0.5f);
+  return PrimaryFont().ZeroInlineSize();
 }
 
 float Font::IdeographicWidth() const {
-  return PrimaryFont().WidthForCharacter(0x6C34).value_or(
+  return PrimaryFont().IdeographicInlineSize().value_or(
       PrimaryFont().platform_data().size());
 }
 

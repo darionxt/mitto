@@ -164,7 +164,8 @@ bool IsSafeToBreakBefore(base::span<const hb_glyph_info_t> infos,
 }  // namespace
 
 bool ShapedRun::CanMerge(const ShapedRun& other) const {
-  return start + length == other.start && font == other.font &&
+  return start + length == other.start &&
+         canvas_rotation == other.canvas_rotation && font == other.font &&
          script == other.script;
 }
 
@@ -187,6 +188,7 @@ ShapedRun ShapedRun::SubRun(uint32_t from,
       });
   ShapedRun run{.font = font,
                 .script = script,
+                .canvas_rotation = canvas_rotation,
                 .start = start + from,
                 .length = std::min(to - from, length),
                 .glyphs = {first, last}};
@@ -1252,6 +1254,7 @@ void ShapeResultBuilder::InsertRun(
   CHECK_EQ(infos.size(), positions.size());
   // HarfBuzz returns result in visual order, no need to flip for RTL.
   run.glyphs.reserve(infos.size());
+  const bool is_horizontal_run = run.IsHorizontal();
   for (size_t i = 0; i < infos.size(); ++i) {
     CHECK_GE(infos[i].cluster, run.start);
     const uint32_t character_index = infos[i].cluster - run.start;
@@ -1260,7 +1263,13 @@ void ShapeResultBuilder::InsertRun(
         {.glyph = static_cast<Glyph>(infos[i].codepoint),
          .is_safe_to_break_before = IsSafeToBreakBefore(infos, i, Direction()),
          .character_index = character_index,
-         .advance = positions[i].x_advance});
+         // One out of x_advance and y_advance is zero, depending on
+         // whether the buffer direction is horizontal or vertical. Blink
+         // negates the latter as a LayoutUnit, which saturates as this does.
+         .advance = is_horizontal_run ? positions[i].x_advance
+                                      : (-base::ClampedNumeric<int32_t>(
+                                             positions[i].y_advance))
+                                            .RawValue()});
   }
   run.width = ToFloat(std::max<int64_t>(SumAdvances(run.glyphs), 0));
   // As in Blink, the sum of floats is in the order of the calls.

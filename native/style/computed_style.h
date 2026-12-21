@@ -44,6 +44,7 @@
 #include "base/memory/scoped_refptr.h"
 #include "base/memory/stack_allocated.h"
 #include "mitto/css/computed_style_builder_base.h"
+#include "mitto/fonts/font_orientation.h"
 #include "mitto/style/computed_style_getters.h"
 
 namespace mitto {
@@ -177,6 +178,13 @@ class ComputedStyleBuilder final : public ComputedStyleBuilderBase {
 
   // Says whether it changes the zoom.
   bool SetEffectiveZoom(float zoom);
+
+  // The orientation of the style's fonts, from the writing mode and
+  // `text-orientation`, which FontBuilder gives them.
+  fonts::FontOrientation ComputeFontOrientation() const;
+  // Gives the font that orientation if it has another, after a change to the
+  // writing mode or to `text-orientation` that came after FontBuilder.
+  void UpdateFontOrientation();
 
   // Null where the property is invalid at computed-value time.
   void SetVariableData(std::u16string_view name,

@@ -96,6 +96,9 @@ bool IsEmojiEmojiDefault(UChar32 character);
 // This allows handling future Emoji code points.
 bool IsEmojiIncludingReserved(UChar32 character);
 bool IsEmojiModifierBase(UChar32 character);
+// Unicode's Extended_Pictographic, which joins emoji into one grapheme cluster
+// across a ZWJ.
+bool IsExtendedPictographic(UChar32 character);
 inline constexpr bool IsEmojiKeycapBase(UChar32 character) {
   return IsInRange(character, '0', '9') || character == '#' || character == '*';
 }
@@ -138,6 +141,15 @@ bool TreatAsZeroWidthSpace(UChar32 character);
 // Whether a line that is justified may have space on either side of the
 // character.
 bool IsCjkIdeographOrSymbol(UChar32 character);
+
+inline bool IsGraphemeExtended(UChar32 character) {
+  // http://unicode.org/reports/tr29/#Extend
+  return u_hasBinaryProperty(character, UCHAR_GRAPHEME_EXTEND);
+}
+
+// Whether a character stands upright in `text-orientation: mixed`, by its
+// Unicode Vertical_Orientation.
+bool IsUprightInMixedVertical(UChar32 character);
 
 inline bool IsGcMark(UChar32 character) {
   return U_GET_GC_MASK(character) & U_GC_M_MASK;

@@ -94,6 +94,16 @@ struct TrimNumbers {
   TableList changes;
 };
 
+// A face's `vhea` and its glyphs' advances from top to bottom in `vmtx`, those
+// of the glyphs of characters, as make_font_data.py's `vertical` packs them.
+struct VerticalNumbers {
+  int32_t ascent;
+  int32_t descent;
+  int32_t line_gap;
+  // Segments, as FindInSegments() reads them.
+  TableList advances;
+};
+
 // A range of a list, with what its glyphs or characters have in common.
 struct TableRange {
   uint32_t first;

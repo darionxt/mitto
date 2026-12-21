@@ -184,6 +184,8 @@ fonts::FontDescription StyleFontDescription::ToFontDescription() const {
   description.common_ligatures = variant_ligatures.common;
   description.contextual_ligatures = variant_ligatures.contextual;
   description.text_spacing_trim = text_spacing_trim;
+  description.orientation = orientation;
+  description.width_variant = width_variant;
   description.optimizes_speed = text_rendering == TextRendering::kOptimizeSpeed;
   if (locale) {
     description.locale.emplace(base::UTF16ToUTF8(*locale));
@@ -217,9 +219,18 @@ scoped_refptr<const StyleFont> StyleFont::Initial() {
 StyleFont::StyleFont() = default;
 
 StyleFont::StyleFont(StyleFontDescription description, fonts::FontCache& cache)
-    : description_(std::move(description)), cache_(&cache) {}
+    : StyleFont(std::move(description), &cache) {}
+
+StyleFont::StyleFont(StyleFontDescription description, fonts::FontCache* cache)
+    : description_(std::move(description)), cache_(cache) {}
 
 StyleFont::~StyleFont() = default;
+
+scoped_refptr<const StyleFont> StyleFont::WithDescription(
+    StyleFontDescription description) const {
+  return base::WrapRefCounted(
+      new StyleFont(std::move(description), cache_.get()));
+}
 
 bool StyleFont::operator==(const StyleFont& other) const {
   return cache_ == other.cache_ && description_ == other.description_;
