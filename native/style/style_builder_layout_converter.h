@@ -72,7 +72,7 @@
 #include "mitto/css/css_value.h"
 #include "mitto/style/computed_style_constants.h"
 #include "mitto/style/gap_data_list.h"
-#include "mitto/style/style_alignment_types.h"
+#include "mitto/style/style_alignment_data.h"
 #include "mitto/style/style_anchor_types.h"
 #include "mitto/style/style_animation_data.h"
 #include "mitto/style/style_color.h"
@@ -199,6 +199,18 @@ scoped_refptr<const CssValue> ConvertAnimationPart(
     StyleResolverState& state,
     StyleAnimationData::Part part,
     const CssValue& value);
+
+// `data` with the part of `parent_data`, as StyleAnimationData::WithInherited()
+// gives it. Where the zoom is not the parent's and no zoom check applied the
+// parent's value again, Blink copies the parent's zoomed lengths, which this
+// style's zoom then unzooms, so the lengths of timelines and ranges change by
+// the ratio.
+scoped_refptr<const StyleAnimationData> InheritedAnimationData(
+    StyleResolverState& state,
+    const StyleAnimationData* data,
+    StyleAnimationData::Part part,
+    const StyleAnimationData* parent_data);
+
 // In seconds, or nullopt for normal.
 std::optional<double> ConvertInterestDelayValue(StyleResolverState& state,
                                                 const CssValue& value);

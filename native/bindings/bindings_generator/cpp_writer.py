@@ -30,9 +30,10 @@ element's accessors.
 
 import dataclasses
 import enum
+import itertools
 from collections.abc import Callable, Iterable
 
-from bindings_generator.cpp_names import file_name, function_name, member_name
+from bindings_generator.cpp_names import attribute_function_name, file_name, function_name, member_name
 from bindings_generator.cpp_types import TRUSTED_STRING_TYPES, Site, TypeMapper, flat_members, header_of, union_name
 from bindings_generator.errors import UnhandledError
 from bindings_generator.extended_attributes import KNOWN, Role
@@ -1046,7 +1047,7 @@ class _InterfaceWriter:
 
     def attribute_getter(self, attribute: Attribute) -> str:
         where = f"attribute {self.where(attribute.name)}"
-        name = f"{function_name(attribute.name)}AttributeGetCallback"
+        name = f"{attribute_function_name(attribute.name)}AttributeGetCallback"
         collection = self._collection_with_behaviour()
         if collection is not None and attribute in collection.attributes:
             return self._collection_member(collection, name, attribute)
@@ -1202,7 +1203,7 @@ class _InterfaceWriter:
 
     def attribute_setter(self, attribute: Attribute) -> str:
         where = f"attribute {self.where(attribute.name)}"
-        name = f"{function_name(attribute.name)}AttributeSetCallback"
+        name = f"{attribute_function_name(attribute.name)}AttributeSetCallback"
         reflected = reflected_attribute(attribute)
         lenient = "LegacyLenientThis" in attribute.extended_attributes
         if not self._has_attribute_behaviour(attribute, None):
@@ -1255,7 +1256,10 @@ class _InterfaceWriter:
             return self._add_callback(name, body)
         cpp_name = self.method_name(attribute)
         raises = extended.values_of("RaisesException")
-        if "RaisesException" in extended and (not raises or "Setter" in raises):
+        # The class may refuse an element of an observable array, whatever the IDL says of the attribute.
+        if (
+            "RaisesException" in extended and (not raises or "Setter" in raises)
+        ) or reduced.kind is TypeKind.OBSERVABLE_ARRAY:
             body.append(f"impl->Set{cpp_name}(value, exception_state);")
         else:
             body.append(f"impl->Set{cpp_name}(value);")
@@ -1568,10 +1572,19 @@ class _InterfaceWriter:
                 "}",
             ]
         body += deferred_receiver
-        for length in lengths[:-1]:
+        for length, next_length in itertools.pairwise(lengths):
             body += [f"if (info.Length() >= {length}) {{"]
             body += _indent(calls_by_length[length])
             body += ["  return;", "}"]
+            if next_length < length - 1:
+                # A count between the two, which no overload takes, as CSSRotate's 3 between its constructors of 1 and
+                # of 4, fails overload resolution, as bind_gen's dispatcher falls through to it.
+                body += [
+                    f"if (info.Length() > {next_length}) {{",
+                    '  exception_state.ThrowTypeError("Overload resolution failed.");',
+                    "  return;",
+                    "}",
+                ]
         body += calls_by_length[fewest]
         return body
 
@@ -2266,7 +2279,7 @@ class _InterfaceWriter:
         as its receiver. It makes its wrappers in the current realm, as the getter that the caller may call does, but a
         window's Location, in the holder's (_wraps_in_receivers_realm())."""
         where = f"attribute {self.where(attribute.name)}"
-        name = f"{function_name(attribute.name)}AttributeGetCallbackCrossOrigin"
+        name = f"{attribute_function_name(attribute.name)}AttributeGetCallbackCrossOrigin"
         raises = attribute.extended_attributes.values_of("RaisesException")
         if (
             not self._has_attribute_behaviour(attribute, "get")
@@ -2311,7 +2324,7 @@ class _InterfaceWriter:
         as its receiver: [PutForwards]'s steps (make_steps_of_put_forwards()), which set the forwarded attribute
         through V8, or the class's setter of the value converted in the current realm."""
         where = f"attribute {self.where(attribute.name)}"
-        name = f"{function_name(attribute.name)}AttributeSetCallbackCrossOrigin"
+        name = f"{attribute_function_name(attribute.name)}AttributeSetCallbackCrossOrigin"
         extended = attribute.extended_attributes
         if name in self.callback_names:
             raise UnhandledError(f"interface {self.interface.name}: two callbacks named {name}")
@@ -2748,6 +2761,7 @@ class _InterfaceWriter:
             "mitto/bindings/indexed_and_named_properties.h",
             "mitto/bindings/interface_table.h",
             "mitto/bindings/known_gap.h",
+            "mitto/bindings/observable_array.h",
             "mitto/bindings/per_context_data.h",
             "mitto/bindings/per_isolate_data.h",
             "mitto/bindings/runtime_feature_set.h",
@@ -3365,8 +3379,13 @@ def _write_interface_objects(definitions: Definitions, implemented: dict[str, Im
     globals_ = _page_globals(definitions, implemented)
     exposed = {name for global_ in globals_ for name in definitions.interfaces[global_].exposed_constructs}
     not_exposed = set(implemented) - exposed
+    # An interface without [Exposed], as CSSFontFeatureValuesMap is, has an interface object, which only the prototype
+    # object's "constructor" gives.
     hidden = {
-        name for name in not_exposed if "LegacyNoInterfaceObject" in definitions.interfaces[name].extended_attributes
+        name
+        for name in not_exposed
+        if "LegacyNoInterfaceObject" in definitions.interfaces[name].extended_attributes
+        or "Exposed" not in definitions.interfaces[name].extended_attributes
     }
     if not_exposed - hidden:
         raise UnhandledError(

@@ -1,0 +1,1 @@
+- A Page, whose API stays private, constructs style sheets as Chrome 157 does: `new CSSStyleSheet()`, `replace()`, `replaceSync()` and the `adoptedStyleSheets` of documents and shadow roots, with Chrome's errors and its console warning for an `@import` ([runtime.md](docs/runtime.md#the-cssom)).

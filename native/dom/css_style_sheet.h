@@ -42,18 +42,29 @@
 #include "mitto/dom/css_rule_list.h"
 #include "mitto/dom/media_list.h"
 #include "mitto/dom/style_sheet.h"
+#include "third_party/abseil-cpp/absl/container/flat_hash_map.h"
+#include "v8/include/cppgc/liveness-broker.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
+#include "v8/include/v8-local-handle.h"
+
+class GURL;
+
+namespace v8 {
+class Promise;
+}  // namespace v8
 
 namespace mitto {
 
 namespace bindings {
 class ExceptionState;
+struct CSSStyleSheetInit;
 }  // namespace bindings
 
 class CSSImportRule;
 class CSSRule;
-class Element;
+class Document;
+class Node;
 class StyleSheetContents;
 
 // https://drafts.csswg.org/cssom/#the-cssstylesheet-interface
@@ -61,16 +72,22 @@ class CSSStyleSheet final : public StyleSheet,
                             public CSSRuleList::Owner,
                             public MediaList::Owner {
  public:
-  // An empty one that nothing owns, as a Known Gap gives for `new
-  // CSSStyleSheet()`.
-  static bindings::ScriptWrappable* CreateForKnownGap(
-      const bindings::WrapperTypeInfo& info);
+  // https://drafts.csswg.org/cssom/#dom-cssstylesheet-cssstylesheet, of the
+  // current window's document.
+  static CSSStyleSheet* Create(const bindings::CSSStyleSheetInit& options,
+                               bindings::ExceptionState& exception_state);
+  // The sheet of a CSS module at `base_url`, which the trees of `document` can
+  // adopt: https://html.spec.whatwg.org/C/#creating-a-css-module-script
+  static CSSStyleSheet* CreateForModule(Document& document,
+                                        const GURL& base_url,
+                                        std::u16string_view text);
 
-  // The sheet of `owner_node`, a link or a style element, or of `owner_rule`.
-  CSSStyleSheet(StyleSheetContents& contents, Element& owner_node);
+  // The sheet of `owner_node`, a link, a style element or a processing
+  // instruction, or of `owner_rule`.
+  CSSStyleSheet(StyleSheetContents& contents, Node& owner_node);
   CSSStyleSheet(StyleSheetContents& contents, CSSImportRule& owner_rule);
-  // One that nothing owns.
-  explicit CSSStyleSheet(StyleSheetContents& contents);
+  // One that a page constructs, of `constructor_document`.
+  CSSStyleSheet(StyleSheetContents& contents, Document& constructor_document);
   ~CSSStyleSheet() override;
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
@@ -101,6 +118,12 @@ class CSSStyleSheet final : public StyleSheet,
                   std::optional<uint32_t> index,
                   bindings::ExceptionState& exception_state);
   void RemoveRule(uint32_t index, bindings::ExceptionState& exception_state);
+  // https://drafts.csswg.org/cssom/#dom-cssstylesheet-replace, which parses
+  // the text at once, as Blink does.
+  v8::Local<v8::Promise> Replace(const std::u16string& text,
+                                 bindings::ExceptionState& exception_state);
+  void ReplaceSync(const std::u16string& text,
+                   bindings::ExceptionState& exception_state);
 
   // While a rule of `sheet` changes, or a rule that is in none. As in Blink, a
   // setter that opens one before it reads its text makes a change of text that
@@ -119,10 +142,17 @@ class CSSStyleSheet final : public StyleSheet,
   };
 
   StyleSheetContents& Contents() const { return *contents_; }
-  // The title of the element that owns it.
+  // The title of the node that owns it.
   void SetTitle(std::u16string_view title) { title_ = title; }
-  // StyleSheetContents' ClearOwner() too: the sheet is none of its element's.
+  // StyleSheetContents' ClearOwner() too: the sheet is none of its node's.
   void ClearOwnerNode();
+  // The document that a page constructed the sheet in, the only one whose trees
+  // can adopt it, or null for a sheet of a node or a rule.
+  Document* ConstructorDocument() const { return constructor_document_.Get(); }
+  // The tree of `tree_root`, a document or a shadow root of the same document,
+  // has the sheet once more in its adoptedStyleSheets, or once less.
+  void WasAdoptedByTree(Node& tree_root);
+  void WasRemovedFromTree(Node& tree_root);
   // Whether it applies where the name of the preferred set of sheets is
   // `preferred_name`, if its media match:
   // https://drafts.csswg.org/cssom/#css-style-sheet-collections
@@ -137,20 +167,34 @@ class CSSStyleSheet final : public StyleSheet,
   void SetMediaQueries(std::unique_ptr<const MediaQuerySet> queries) override;
 
  private:
+  // An empty one of `document`, whose URLs resolve against `base_url`.
+  static CSSStyleSheet* CreateConstructed(Document& document,
+                                          const GURL& base_url);
+
   // CSSRuleList::Owner:
   size_t RuleCount() const override;
   CSSRule* CreateRuleAt(size_t index) override;
 
-  // Tells the document of the element that owns the sheet, if one does, that
-  // the style it gives is another.
+  // Tells the document of the node that owns the sheet, or of the trees that
+  // adopt it, that the style it gives is another.
   void DidChange();
+  // CSSStyleSheet::SetText(), of a constructed sheet.
+  void SetText(std::u16string_view text);
+  // Forgets the trees that the collector frees.
+  void ProcessAdoptingTrees(const cppgc::LivenessBroker& broker);
 
   const cppgc::Member<StyleSheetContents> contents_;
-  cppgc::Member<Element> owner_node_;
+  cppgc::Member<Node> owner_node_;
   const cppgc::Member<CSSImportRule> owner_rule_;
+  const cppgc::Member<Document> constructor_document_;
+  // The roots of the trees that adopt it, each with how often its
+  // adoptedStyleSheets has the sheet, as Blink's HeapHashMap of WeakMembers.
+  absl::flat_hash_map<Node*, size_t> adopting_trees_;
   std::unique_ptr<const MediaQuerySet> media_queries_;
   std::u16string title_;
   bool disabled_ = false;
+  // The `alternate` that it was constructed with.
+  bool is_alternate_ = false;
   // Null until a page asks for them.
   cppgc::Member<CSSRuleList> css_rules_;
   cppgc::Member<MediaList> media_;

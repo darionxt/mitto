@@ -23,8 +23,10 @@
 #include "mitto/css/css_namespaces.h"
 #include "mitto/css/css_parser_context.h"
 #include "mitto/css/css_parser_impl.h"
+#include "mitto/css/css_property_id.h"
 #include "mitto/css/css_property_value_set.h"
 #include "mitto/css/css_selector.h"
+#include "mitto/css/css_value.h"
 #include "mitto/css/style_rule.h"
 
 namespace mitto {
@@ -62,6 +64,17 @@ std::vector<CssKeyframeOffset> ParseCssKeyframeKeyList(
     scoped_refptr<const CssParserContext> context);
 
 std::optional<CssPageSelector> ParseCssPageSelector(std::u16string_view text);
+
+// The name of an @counter-style rule, which no white space may come before.
+std::optional<std::u16string> ParseCssCounterStyleName(
+    std::u16string_view text,
+    const CssParserContext& context);
+
+// The value of the descriptor `id` of an @counter-style rule.
+scoped_refptr<const CssValue> ParseCssCounterStyleDescriptor(
+    CssPropertyId id,
+    std::u16string_view text,
+    const CssParserContext& context);
 
 // Puts the declarations of `text` in the place of those in `declarations`,
 // whose mode takes the place of the context's.

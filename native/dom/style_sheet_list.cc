@@ -63,7 +63,9 @@
 #include "mitto/dom/html_link_element.h"
 #include "mitto/dom/html_style_element.h"
 #include "mitto/dom/node.h"
+#include "mitto/dom/processing_instruction.h"
 #include "mitto/dom/shadow_root.h"
+#include "mitto/dom/style_element.h"
 
 namespace mitto {
 
@@ -117,6 +119,13 @@ std::vector<CSSStyleSheet*> StyleSheetList::ActiveStyleSheets() {
   std::erase_if(sheets, [preferred_name](const CSSStyleSheet* sheet) {
     return !sheet->CanBeActivated(preferred_name);
   });
+  // https://drafts.csswg.org/cssom/#documentorshadowroot-final-css-style-sheets
+  for (CSSStyleSheet* const sheet :
+       Document::AdoptedStyleSheetsOf(*tree_root_)) {
+    if (sheet->CanBeActivated(std::u16string_view())) {
+      sheets.push_back(sheet);
+    }
+  }
   return sheets;
 }
 
@@ -128,11 +137,18 @@ void StyleSheetList::UpdateCandidates() {
   candidates_.clear();
   Node* const root = tree_root_.Get();
   for (Node* node = root; node; node = node->NextInTree(root)) {
+    if (node->GetNodeType() == Node::kProcessingInstructionNode) {
+      // Only one among the document's children is a style sheet.
+      if (node->ParentNode() == root) {
+        candidates_.push_back(node);
+      }
+      continue;
+    }
     if (!node->IsElementNode()) {
       continue;
     }
     auto* const element = static_cast<Element*>(node);
-    if (element->HasHTMLTagName(u"style") || element->HasHTMLTagName(u"link")) {
+    if (StyleElement::From(*element) || element->HasHTMLTagName(u"link")) {
       candidates_.push_back(element);
     }
   }
@@ -144,15 +160,18 @@ std::vector<CSSStyleSheet*> StyleSheetList::CollectStyleSheets() {
     return sheets;
   }
   UpdateCandidates();
-  for (Element* const element : candidates_.ToVector()) {
-    CSSStyleSheet* sheet = nullptr;
-    if (!element) {
+  for (Node* const node : candidates_.ToVector()) {
+    if (!node) {
       continue;
     }
-    if (element->HasHTMLTagName(u"style")) {
-      sheet = static_cast<HTMLStyleElement*>(element)->Sheet();
+    CSSStyleSheet* sheet = nullptr;
+    if (!node->IsElementNode()) {
+      sheet = static_cast<ProcessingInstruction*>(node)->CssSheet();
+    } else if (StyleElement* const style =
+                   StyleElement::From(static_cast<Element&>(*node))) {
+      sheet = style->Sheet();
     } else {
-      auto* const link = static_cast<HTMLLinkElement*>(element);
+      auto* const link = static_cast<HTMLLinkElement*>(node);
       sheet = link->IsEnabledAndLoading() ? nullptr : link->Sheet();
     }
     if (sheet) {

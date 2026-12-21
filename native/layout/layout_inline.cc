@@ -25,9 +25,35 @@
 #include "base/check.h"
 #include "base/check_op.h"
 #include "mitto/bindings/script_wrappable.h"
+#include "mitto/layout/inline/inline_cursor.h"
 #include "mitto/layout/layout_block_flow.h"
 
 namespace mitto {
+
+namespace {
+
+// Whether what the style paints or adds to the box's size takes a fragment.
+bool NeedsBoxFragment(const ComputedStyle& style) {
+  if (style.HasBoxDecorationBackground() || style.MayHavePadding() ||
+      style.MayHaveMargin() || style.TextBoxTrim() != ETextBoxTrim::kNone ||
+      (style.HasOutline() && style.Visibility() == EVisibility::kVisible)) {
+    return true;
+  }
+  switch (style.StyleType()) {
+    case kPseudoIdBefore:
+    case kPseudoIdCheckMark:
+    case kPseudoIdExpandIcon:
+    case kPseudoIdPickerIcon:
+    case kPseudoIdInterestButton:
+    case kPseudoIdAfter:
+    case kPseudoIdFirstLetter:
+      return true;
+    default:
+      return false;
+  }
+}
+
+}  // namespace
 
 LayoutInline::LayoutInline(Node* node) : LayoutBoxModelObject(node) {
   AddType(kInline);
@@ -124,6 +150,26 @@ LayoutBox* LayoutInline::CreateAnonymousBoxToSplit(
   return CreateAnonymousContainerForBlockChildren();
 }
 
+void LayoutInline::UpdateShouldCreateBoxFragment() {
+  // Once it has a fragment in its lines, it keeps one until it goes into
+  // others.
+  if (!IsInInlineFormattingContext()) {
+    SetIsInInlineFormattingContext(true);
+    should_create_box_fragment_ = false;
+  }
+  if (!should_create_box_fragment_) {
+    should_create_box_fragment_ = ComputeInitialShouldCreateBoxFragment();
+  }
+}
+
+bool LayoutInline::ComputeInitialShouldCreateBoxFragment() const {
+  // The first three have a layer of their own.
+  return IsRelPositioned() || IsStickyPositioned() ||
+         Style().HasStackingGroupingProperty() ||
+         CanContainAbsolutePositionObjects() || NeedsBoxFragment(Style()) ||
+         NeedsBoxFragment(FirstLineStyleRef());
+}
+
 const char* LayoutInline::GetName() const {
   return "LayoutInline";
 }
@@ -142,6 +188,41 @@ bool LayoutInline::AnonymousHasStylePropagationOverride() const {
 
 bool LayoutInline::ShouldBeHandledAsInline(const ComputedStyle& style) const {
   return true;
+}
+
+bool LayoutInline::HasInlineFragments() const {
+  return first_fragment_item_index_ != 0u;
+}
+
+uint32_t LayoutInline::FirstInlineFragmentItemIndex() const {
+  return first_fragment_item_index_;
+}
+
+void LayoutInline::ClearFirstInlineFragmentItemIndex() {
+  CHECK(IsInInlineFormattingContext());
+  first_fragment_item_index_ = 0u;
+}
+
+void LayoutInline::SetFirstInlineFragmentItemIndex(uint32_t index) {
+  CHECK(IsInInlineFormattingContext());
+  DCHECK_NE(index, 0u);
+  first_fragment_item_index_ = index;
+}
+
+PhysicalRect LayoutInline::PhysicalLinesBoundingBox() const {
+  if (IsInInlineFormattingContext()) {
+    InlineCursor cursor;
+    cursor.MoveToIncludingCulledInline(*this);
+    PhysicalRect bounding_box;
+    // TODO(layout-dev): Current().RectInContainerFragment() is unsuitable when
+    // there are multiple container fragments (block fragmentation). Use
+    // CurrentRectInFirstContainerFragment() instead.
+    for (; cursor; cursor.MoveToNextForSameLayoutObject()) {
+      bounding_box.UniteIfNonZero(cursor.Current().RectInContainerFragment());
+    }
+    return bounding_box;
+  }
+  return PhysicalRect();
 }
 
 }  // namespace mitto

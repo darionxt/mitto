@@ -503,7 +503,32 @@ BlockLayoutAlgorithm::HandleNonsuccessfulLayoutResult(
 
 NOINLINE const LayoutResult* BlockLayoutAlgorithm::LayoutInlineChild(
     const InlineNode& node) {
-  InlineChildLayoutContext context(node, &container_builder_);
+  // Blink first lays out the lines to measure the scale of `text-fit`, which
+  // mitto has no layout of.
+  const TextWrapStyle wrap = node.Style().GetTextWrapStyle();
+  if (wrap == TextWrapStyle::kPretty) [[unlikely]] {
+    if (!node.IsScoreLineBreakDisabled()) {
+      return LayoutWithOptimalInlineChildLayoutContext<kMaxLinesForOptimal>(
+          node);
+    }
+  } else if (wrap == TextWrapStyle::kBalance) [[unlikely]] {
+    if (!node.IsScoreLineBreakDisabled()) {
+      return LayoutWithOptimalInlineChildLayoutContext<kMaxLinesForBalance>(
+          node);
+    }
+  } else {
+    DCHECK(wrap == TextWrapStyle::kAuto || wrap == TextWrapStyle::kStable);
+  }
+
+  SimpleInlineChildLayoutContext context(node, &container_builder_);
+  return Layout(&context);
+}
+
+template <uint32_t capacity>
+NOINLINE const LayoutResult*
+BlockLayoutAlgorithm::LayoutWithOptimalInlineChildLayoutContext(
+    const InlineNode& child) {
+  OptimalInlineChildLayoutContext<capacity> context(child, &container_builder_);
   return Layout(&context);
 }
 

@@ -12,7 +12,9 @@
 #include "base/memory/scoped_refptr.h"
 #include "mitto/css/css_namespaces.h"
 #include "mitto/css/css_parser_mode.h"
+#include "mitto/css/css_property_id.h"
 #include "mitto/css/css_property_value_set.h"
+#include "mitto/css/css_value.h"
 #include "mitto/test/css/css_test_helpers.h"
 #include "mitto/test/css/style_sheet_text.h"
 #include "mitto/test/unit_test.h"
@@ -143,6 +145,36 @@ TEST(CssomParserTest, PageSelector) {
   EXPECT_FALSE(ParseCssPageSelector(u"a b").has_value());
   EXPECT_FALSE(ParseCssPageSelector(u":nope").has_value());
   EXPECT_FALSE(ParseCssPageSelector(u"a, b").has_value());
+}
+
+TEST(CssomParserTest, CounterStyleName) {
+  const auto parse = [](std::u16string_view text) {
+    return ParseCssCounterStyleName(text, *MakeTestParserContext())
+        .value_or(u"none");
+  };
+  EXPECT_EQ(u"a", parse(u"a"));
+  EXPECT_EQ(u"a", parse(u"a "));
+  // As in Blink, white space may follow the name alone.
+  EXPECT_EQ(u"none", parse(u" a"));
+  EXPECT_EQ(u"none", parse(u"a b"));
+  EXPECT_EQ(u"none", parse(u"decimal"));
+  EXPECT_EQ(u"none", parse(u"'a'"));
+  EXPECT_EQ(u"none", parse(u""));
+  // The name of a style that Chrome has is lower case in any case.
+  EXPECT_EQ(u"upper-roman", parse(u"Upper-Roman"));
+}
+
+TEST(CssomParserTest, CounterStyleDescriptor) {
+  const auto parse = [](CssPropertyId id, std::u16string_view text) {
+    const scoped_refptr<const CssValue> value =
+        ParseCssCounterStyleDescriptor(id, text, *MakeTestParserContext());
+    return value ? value->CssText() : std::u16string(u"none");
+  };
+  EXPECT_EQ(u"fixed 1", parse(CssPropertyId::kSystem, u" fixed "));
+  EXPECT_EQ(u"2 \"0\"", parse(CssPropertyId::kPad, u"'0' 2"));
+  EXPECT_EQ(u"none", parse(CssPropertyId::kPad, u"'0' 2 3"));
+  EXPECT_EQ(u"none", parse(CssPropertyId::kSuffix, u""));
+  EXPECT_EQ(u"none", parse(CssPropertyId::kSuffix, u"initial"));
 }
 
 TEST(CssomParserTest, DeclarationList) {

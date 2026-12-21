@@ -1,0 +1,1 @@
+- A Page, whose API stays private, loads the style sheets of SVG `style` elements and of `xml-stylesheet` processing instructions, with the requests of both, and its XML parser waits for a style sheet that loads, as Chrome 157 does. An XML document whose `xml-stylesheet` names an XSLT sheet in the document itself is transformed by it ([runtime.md](docs/runtime.md#the-cssom)).

@@ -49,9 +49,13 @@ class PhysicalLineBoxFragment final : public PhysicalFragment {
   // first-line style is used, or when 'unicode-bidi: plaintext' is used.
   TextDirection BaseDirection() const { return base_direction_; }
 
+  // True if there's hanging (e.g., preserved trailing spaces) in this line.
+  bool HasHanging() const { return has_hanging_; }
+
  private:
   const FontHeight metrics_;
   const TextDirection base_direction_;
+  const bool has_hanging_;
 };
 
 template <>

@@ -2036,6 +2036,36 @@ def test_a_union_of_a_class_and_a_string_is_a_value_the_class_makes() -> None:
     assert "info.GetReturnValue().Set(ToV8Array(isolate, result));" in source
 
 
+def test_a_union_of_undefined_and_a_class_is_a_value_the_class_makes() -> None:
+    # StylePropertyMapReadOnly's get(), (undefined or CSSStyleValue): the class gives undefined or the value's wrapper.
+    union = IdlType(TypeKind.UNION, "undefined or Value", members=(UNDEFINED, IdlType(TypeKind.INTERFACE, "Value")))
+    get = Operation("get", (), union, False, ExtendedAttributes(), ALWAYS)
+    thing = _interface(operation_groups=(OperationGroup("get", (get,), False, 0, ExtendedAttributes(), ALWAYS),))
+    value = _interface(name="Value", tag=3, max_subclass_tag=3)
+    window = _interface(
+        name="Window",
+        tag=2,
+        max_subclass_tag=2,
+        extended_attributes=_extended("Global"),
+        exposed_constructs=("Thing", "Value", "Window"),
+        exposed=tuple(ExposedConstruct(n, "interface", n, ALWAYS) for n in ("Thing", "Value", "Window")),
+    )
+    definitions = Definitions({"Thing": thing, "Value": value, "Window": window}, {}, {}, {}, frozenset())
+    files = write_bindings(
+        definitions,
+        [
+            ImplementedInterface("Thing", "mitto/dom/thing.h"),
+            ImplementedInterface("Value", "mitto/dom/value.h"),
+            ImplementedInterface("Window", "mitto/dom/window.h"),
+        ],
+    )
+
+    source = files["v8_thing.cc"]
+    assert "v8::Local<v8::Value> result = impl->Get();" in source
+    assert "info.GetReturnValue().Set(result);" in source
+    assert '#include "mitto/dom/value.h"' in source
+
+
 def test_overloads_with_optional_arguments_choose_by_count_then_by_type() -> None:
     # Window's postMessage(message, USVString targetOrigin, optional sequence<object> transfer = []) and
     # postMessage(message, optional options = {}).
@@ -2581,6 +2611,23 @@ def test_a_put_forwards_setter_sets_the_forwarded_attribute_through_v8() -> None
     assert 'v8::String::NewFromUtf8Literal(isolate, "classList")' in setter
     assert '"The attribute value is not an object"' in setter
     assert 'v8::String::NewFromUtf8Literal(isolate, "value"), info[0]' in setter
+
+
+def test_an_observable_array_is_the_class_s_own_and_its_setter_takes_a_sequence() -> None:
+    # DocumentOrShadowRoot's adoptedStyleSheets.
+    array = IdlType(TypeKind.OBSERVABLE_ARRAY, "ObservableArray", members=(IdlType(TypeKind.INTERFACE, "Thing"),))
+    attribute = Attribute("things", array, False, False, ExtendedAttributes(), ALWAYS)
+    thing = _interface(attributes=(attribute,))
+
+    source = _bindings_of(thing, ImplementedInterface("Thing", "mitto/dom/thing.h"))
+
+    getter = source[source.index("void ThingsAttributeGetCallback") :]
+    assert "info.GetReturnValue().Set(impl->Things()->ToV8(isolate));" in getter[: getter.index("\n}")]
+    setter = source[source.index("void ThingsAttributeSetCallback") :]
+    setter = setter[: setter.index("\n}")]
+    assert "std::vector<mitto::Thing*> value;" in setter
+    assert "IterateSequence(isolate, info[0], exception_state, " in setter
+    assert "impl->SetThings(value, exception_state);" in setter
 
 
 def test_an_attribute_setter_of_an_enumeration_ignores_another_string_with_blinks_warning() -> None:
@@ -3691,3 +3738,105 @@ def test_the_writer_refuses_x_slash_n_when_another_overload_takes_as_few_argumen
 
     with pytest.raises(UnhandledError, match=r"must take fewer arguments than the rest$"):
         _bindings_of(interface, ImplementedInterface("Thing", "mitto/dom/thing.h", implemented=("x/1",)))
+
+
+def test_a_dashed_attribute_has_callbacks_beside_those_of_the_same_name_in_camel_case() -> None:
+    # CSSPositionTryDescriptors' marginTop and margin-top, both of which the class has.
+    names = ("marginTop", "margin-top")
+    thing = _interface(attributes=tuple(_attribute(name, readonly=False) for name in names))
+
+    source = _bindings_of(thing, ImplementedInterface("Thing", "mitto/dom/thing.h"))
+
+    assert source.count("void MarginTopAttributeGetCallback(") == 1
+    assert source.count("void DashedMarginTopAttributeGetCallback(") == 1
+    assert source.count("void DashedMarginTopAttributeSetCallback(") == 1
+
+
+@pytest.mark.parametrize(
+    "element", [IdlType(TypeKind.DICTIONARY, "FunctionParameter"), IdlType(TypeKind.INTEGER, "unsigned long")]
+)
+def test_a_sequence_of_dictionaries_or_numbers_holds_the_values_that_the_class_makes(element: IdlType) -> None:
+    # CSSFunctionRule's getParameters() and CSSFontFeatureValuesMap's get().
+    values = IdlType(TypeKind.SEQUENCE, f"sequence<{element.name}>", members=(element,))
+    operation = Operation("getValues", (), values, False, ExtendedAttributes(), ALWAYS)
+    thing = _interface(
+        operation_groups=(OperationGroup("getValues", (operation,), False, 0, ExtendedAttributes(), ALWAYS),)
+    )
+    dictionary = Dictionary("FunctionParameter", None, (), ExtendedAttributes())
+
+    source = _bindings_of(thing, ImplementedInterface("Thing", "mitto/dom/thing.h"), {"FunctionParameter": dictionary})
+
+    assert "std::vector<v8::Local<v8::Value>> result = impl->GetValues();" in source
+    assert "info.GetReturnValue().Set(ToV8Array(isolate, result));" in source
+
+
+def test_an_interface_without_exposed_is_no_global_but_one_exposed_elsewhere_is_refused() -> None:
+    # CSSFontFeatureValuesMap has no [Exposed], and its prototype object gives its interface object.
+    window = _interface(
+        name="Window",
+        tag=2,
+        max_subclass_tag=2,
+        extended_attributes=_extended("Global"),
+        exposed_constructs=("Window",),
+        exposed=(ExposedConstruct("Window", "interface", "Window", ALWAYS),),
+    )
+    implemented = [ImplementedInterface(name, f"mitto/dom/{name.lower()}.h") for name in ("Thing", "Window")]
+
+    def write(thing: Interface) -> dict[str, str]:
+        return write_bindings(Definitions({"Thing": thing, "Window": window}, {}, {}, {}, frozenset()), implemented)
+
+    assert "v8_thing.cc" in write(_interface())
+    with pytest.raises(UnhandledError, match="interfaces not exposed on Window: Thing"):
+        write(_interface(extended_attributes=_extended("Exposed")))
+
+
+def test_a_count_between_overloads_without_optional_arguments_fails_overload_resolution() -> None:
+    # CSSRotate's constructors, of an angle and of three numbers and an angle.
+    arguments = tuple(Argument(name, BOOLEAN, False, False, None) for name in ("angle", "x", "y", "z"))
+    raises = _extended("RaisesException")
+    constructors = OperationGroup(
+        "constructor",
+        (
+            Operation("constructor", arguments[:1], UNDEFINED, False, raises, ALWAYS),
+            Operation("constructor", arguments, UNDEFINED, False, raises, ALWAYS),
+        ),
+        False,
+        1,
+        ExtendedAttributes(),
+        ALWAYS,
+    )
+
+    source = _bindings_of(
+        _interface(constructor_group=constructors), ImplementedInterface("Thing", "mitto/dom/thing.h")
+    )
+
+    body = source[source.index("void ConstructorCallback") :]
+    all_four = body.index("if (info.Length() >= 4) {")
+    neither = body.index("if (info.Length() > 1) {")
+    assert all_four < neither < body.index("Overload resolution failed.") < body.rindex("Thing::Create(")
+
+
+def test_overloads_that_take_each_count_in_turn_never_fail_by_their_count() -> None:
+    name = Argument("name", IdlType(TypeKind.STRING, "DOMString"), False, False, None)
+    flag = Argument("flag", BOOLEAN, False, False, None)
+    overloads = (
+        Operation("request", (name,), UNDEFINED, False, ExtendedAttributes(), ALWAYS),
+        Operation("request", (name, flag), UNDEFINED, False, ExtendedAttributes(), ALWAYS),
+    )
+    thing = _interface(operation_groups=(OperationGroup("request", overloads, False, 1, ExtendedAttributes(), ALWAYS),))
+
+    source = _bindings_of(thing, ImplementedInterface("Thing", "mitto/dom/thing.h", implemented=("request",)))
+
+    assert "Overload resolution failed." not in source
+
+
+def test_a_union_with_undefined_is_a_value_that_the_class_makes() -> None:
+    # StylePropertyMapReadOnly's get(), (undefined or CSSStyleValue).
+    union = IdlType(TypeKind.UNION, "undefined or Thing", members=(UNDEFINED, IdlType(TypeKind.INTERFACE, "Thing")))
+    get = Operation("get", (), union, False, ExtendedAttributes(), ALWAYS)
+    thing = _interface(operation_groups=(OperationGroup("get", (get,), False, 0, ExtendedAttributes(), ALWAYS),))
+
+    source = _bindings_of(thing, ImplementedInterface("Thing", "mitto/dom/thing.h"))
+
+    assert "v8::Local<v8::Value> result = impl->Get();" in source
+    assert "info.GetReturnValue().Set(result);" in source

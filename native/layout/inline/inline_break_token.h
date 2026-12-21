@@ -10,20 +10,107 @@
 #ifndef MITTO_LAYOUT_INLINE_INLINE_BREAK_TOKEN_H_
 #define MITTO_LAYOUT_INLINE_INLINE_BREAK_TOKEN_H_
 
+#include <stdint.h>
+
+#include "base/memory/scoped_refptr.h"
 #include "base/types/pass_key.h"
 #include "mitto/layout/break_token.h"
 #include "mitto/layout/casting.h"
+#include "mitto/layout/inline/inline_item_text_index.h"
 #include "mitto/layout/inline/inline_node.h"
+#include "v8/include/cppgc/member.h"
+#include "v8/include/cppgc/visitor.h"
 
 namespace mitto {
 
+class BlockBreakToken;
+class ComputedStyle;
+
+// Represents a break token for an inline node.
 class InlineBreakToken final : public BreakToken {
  public:
-  static const InlineBreakToken* Create(InlineNode node);
+  enum InlineBreakTokenFlags {
+    kDefault = 0,
+    kIsForcedBreak = 1 << 0,
+    kUseFirstLineStyle = 1 << 1,
+    kHasClonedBoxDecorations = 1 << 2,
+    kIsPastFirstFormattedLine = 1 << 3,
+    kIsLineClampDisplacedLine = 1 << 4,
+  };
 
-  InlineBreakToken(base::PassKey<InlineBreakToken>, InlineNode node);
+  // Creates a break token for a node which did fragment, and can potentially
+  // produce more fragments.
+  static const InlineBreakToken* Create(
+      InlineNode node,
+      const ComputedStyle* style,
+      const InlineItemTextIndex& start,
+      unsigned flags /* InlineBreakTokenFlags */,
+      const BlockBreakToken* sub_break_token = nullptr);
 
+  // The style at the end of this break token. The next line should start with
+  // this style.
+  const ComputedStyle* Style() const { return style_.get(); }
+
+  // The point where the next layout should start, or where the previous layout
+  // ended.
+  const InlineItemTextIndex& Start() const { return start_; }
+  uint32_t StartItemIndex() const { return start_.item_index; }
+  uint32_t StartTextOffset() const { return start_.text_offset; }
+
+  static bool IsStartEqual(const InlineBreakToken* lhs,
+                           const InlineBreakToken* rhs) {
+    if (!lhs) {
+      return !rhs;
+    }
+    return rhs && lhs->Start() == rhs->Start();
+  }
+
+  bool UseFirstLineStyle() const { return flags_ & kUseFirstLineStyle; }
+
+  // Were the contents of this line completely displaced by the line-clamp
+  // ellipsis?
+  bool IsLineClampDisplacedLine() const {
+    return flags_ & kIsLineClampDisplacedLine;
+  }
+
+  bool IsForcedBreak() const { return flags_ & kIsForcedBreak; }
+
+  // The BreakToken when a block-in-inline is block-fragmented.
+  const BlockBreakToken* GetBlockBreakToken() const {
+    return sub_break_token_.Get();
+  }
+
+  // True if the current position has open tags that has `box-decoration-break:
+  // clone`. They should be cloned to the start of the next line.
+  bool HasClonedBoxDecorations() const {
+    return flags_ & kHasClonedBoxDecorations;
+  }
+
+  // Return true if we're past the first formatted line, meaning that we have at
+  // least one line with actual inline content (as opposed to e.g. "lines"
+  // consisting only of floats).
+  bool IsPastFirstFormattedLine() const {
+    return flags_ & kIsPastFirstFormattedLine;
+  }
+
+  // There are no fragmentainers, so no parallel flows.
   bool IsInParallelFlow() const override;
+
+  InlineBreakToken(base::PassKey<InlineBreakToken>,
+                   InlineNode node,
+                   const ComputedStyle* style,
+                   const InlineItemTextIndex& start,
+                   unsigned flags /* InlineBreakTokenFlags */,
+                   const BlockBreakToken* sub_break_token);
+  ~InlineBreakToken();
+
+  void Trace(cppgc::Visitor* visitor) const override;
+
+ private:
+  const scoped_refptr<const ComputedStyle> style_;
+  const InlineItemTextIndex start_;
+  const cppgc::Member<const BlockBreakToken> sub_break_token_;
+  const unsigned flags_;
 };
 
 template <>
