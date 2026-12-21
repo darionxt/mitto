@@ -137,6 +137,9 @@ void FontBuilder::SetSize(const Size& size) {
 }
 
 void FontBuilder::CreateFont(const ComputedStyle& parent_style) {
+  if (orientation_changed_) {
+    Description().orientation = builder_.ComputeFontOrientation();
+  }
   const bool changed =
       zoom_changed_ ||
       (description_ && *description_ != builder_.GetFontDescription());
@@ -145,6 +148,7 @@ void FontBuilder::CreateFont(const ComputedStyle& parent_style) {
   }
   description_.reset();
   zoom_changed_ = false;
+  orientation_changed_ = false;
 }
 
 void FontBuilder::CreateInitialFont() {
@@ -153,9 +157,11 @@ void FontBuilder::CreateInitialFont() {
   description_->locale = before.locale;
   SetFamily(InitialFamily());
   SetSize(InitialSize());
+  description_->orientation = builder_.ComputeFontOrientation();
   Finish(std::move(*description_), before);
   description_.reset();
   zoom_changed_ = false;
+  orientation_changed_ = false;
 }
 
 void FontBuilder::SetLetterSpacing(Length spacing) {
