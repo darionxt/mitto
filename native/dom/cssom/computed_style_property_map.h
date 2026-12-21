@@ -70,8 +70,9 @@ class ComputedStyleMaps final
   // The map of `element` in the document that it is in.
   ComputedStylePropertyMap* MapOf(Element& element);
   // Node::WillMoveToNewDocument(): the element's map goes with it out of a
-  // document that a frame shows into one that none does, unless the new one
-  // has kept a map of the element.
+  // document that a frame shows into one of another page, such as a popup's,
+  // or one that no frame shows, unless the new one has kept a map of the
+  // element. Between the frames of one tree each document keeps its own.
   void DidMoveToNewDocument(const Document& old_document,
                             const Document& new_document);
 

@@ -66,28 +66,6 @@ const bindings::RuntimeFeatureSet& Features() {
   return bindings::PerIsolateData::From(v8::Isolate::GetCurrent())->features();
 }
 
-// The value of position-visibility before Chrome 157, which says
-// anchors-visible for anchor-visible.
-scoped_refptr<const CssValue> PluralPositionVisibilityValue(
-    const ComputedStyle& style) {
-  scoped_refptr<const CssValue> value =
-      computed_value_conversion::ValueOf(style.GetPositionVisibility(), style);
-  const auto* const list = DynamicTo<CssValueList>(value.get());
-  if (!list) {
-    return value;
-  }
-  CssValueList::Values keywords;
-  for (const scoped_refptr<const CssValue>& item : *list) {
-    const bool is_visible =
-        To<CssIdentifierValue>(*item).value_id() == CssValueId::kAnchorVisible;
-    keywords.push_back(is_visible ? base::MakeRefCounted<CssIdentifierValue>(
-                                        CssValueId::kAnchorsVisible)
-                                  : item);
-  }
-  return base::MakeRefCounted<CssValueList>(CssValueList::Separator::kSpace,
-                                            std::move(keywords));
-}
-
 // Whether Chrome reads the value of `property`, or of one of its longhands, off
 // the box. Blink marks some shorthands themselves, but not those of the logical
 // paddings.
@@ -109,6 +87,30 @@ void ThrowReadOnly(std::string_view property_name,
 }
 
 }  // namespace
+
+scoped_refptr<const CssValue> PluralPositionVisibilityValue(
+    const ComputedStyle& style) {
+  if (Features().IsEnabled(
+          bindings::RuntimeFeature::kPositionVisibilitySingularValues)) {
+    return nullptr;
+  }
+  scoped_refptr<const CssValue> value =
+      computed_value_conversion::ValueOf(style.GetPositionVisibility(), style);
+  const auto* const list = DynamicTo<CssValueList>(value.get());
+  if (!list) {
+    return value;
+  }
+  CssValueList::Values keywords;
+  for (const scoped_refptr<const CssValue>& item : *list) {
+    const bool is_visible =
+        To<CssIdentifierValue>(*item).value_id() == CssValueId::kAnchorVisible;
+    keywords.push_back(is_visible ? base::MakeRefCounted<CssIdentifierValue>(
+                                        CssValueId::kAnchorsVisible)
+                                  : item);
+  }
+  return base::MakeRefCounted<CssValueList>(CssValueList::Separator::kSpace,
+                                            std::move(keywords));
+}
 
 const std::vector<CssPropertyId>& ComputableProperties() {
   // The features stay as they are for as long as the process runs.
@@ -236,10 +238,11 @@ scoped_refptr<const CssValue> CSSComputedStyleDeclaration::GetPropertyCssValue(
   if (name.id() == CssPropertyId::kTransform && !has_box) {
     return base::MakeRefCounted<CssIdentifierValue>(CssValueId::kNone);
   }
-  if (name.id() == CssPropertyId::kPositionVisibility &&
-      !Features().IsEnabled(
-          bindings::RuntimeFeature::kPositionVisibilitySingularValues)) {
-    return PluralPositionVisibilityValue(*style);
+  if (name.id() == CssPropertyId::kPositionVisibility) {
+    if (scoped_refptr<const CssValue> plural =
+            PluralPositionVisibilityValue(*style)) {
+      return plural;
+    }
   }
   scoped_refptr<const CssValue> value =
       name.id() == CssPropertyId::kOverlay && is_element && has_box &&

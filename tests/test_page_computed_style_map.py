@@ -16,7 +16,10 @@ from typing import Any
 
 import pytest
 
-from tests.page_server import TIMEOUT_SECONDS
+import mitto
+from mitto import _native
+from mitto._persona import WINDOWS_PERSONAS
+from tests.page_server import TIMEOUT_SECONDS, RecordingServer
 
 _TESTS = Path(__file__).resolve().parent
 _PROGRAM_ENV_VAR = "MITTO_PAGE_PROGRAM"
@@ -160,3 +163,87 @@ def test_a_map_goes_with_the_document_that_it_was_read_in() -> None:
         check=False,
     )
     assert (result.returncode, result.stderr, result.stdout) == (0, "", "true,true,true\n")
+
+
+def _evaluate(script: str, release: str = "157", *, allow_popups: bool = False) -> tuple[Any, tuple[str, ...]]:
+    """Return what `script` gives as JSON in a Page of that Chrome Release, and the known gaps that the Page reports."""
+    library_path = _native.find_library()
+    if library_path is None or not library_path.with_name(_native.PAGE_PROGRAM_NAME).is_file():
+        pytest.skip("no Page program beside the library")
+    persona = WINDOWS_PERSONAS[release]
+    with RecordingServer() as server, mitto.Session(persona=persona, _allow_popups=allow_popups) as session:
+        url = server.page("/", "<!doctype html><meta charset=utf-8><body>")
+        with session._open_page(url, timeout=TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
+            result = json.loads(page.evaluate(script, timeout=TIMEOUT_SECONDS))
+            return result, tuple(page.known_gaps)
+
+
+def test_a_map_goes_with_its_element_into_a_popup() -> None:
+    # Blink moves a map with its element out of a document whose page is not the new document's: a popup's page is
+    # another, the page of a frame in the same tree the same, where each document keeps its own map. false,true,true in
+    # Chrome for Testing 157.0.8103.79 with its pop-up blocker off, headless, twice, which a Session that allows pop-ups
+    # models.
+    script = """JSON.stringify((() => {
+        const element = document.body.appendChild(document.createElement('div'));
+        const read = element.computedStyleMap();
+        const frame = document.body.appendChild(document.createElement('iframe'));
+        frame.contentDocument.body.append(element);
+        const inFrame = element.computedStyleMap();
+        document.body.append(element);
+        const back = element.computedStyleMap();
+        const popup = open();
+        popup.document.body.append(element);
+        const inPopup = element.computedStyleMap();
+        popup.close();
+        return [inFrame === read, back === read, inPopup === read].join();
+    })())"""
+    result, _ = _evaluate(script, allow_popups=True)
+    assert result == "false,true,true"
+
+
+@pytest.mark.parametrize(
+    ("release", "position_visibility"),
+    [("155", "anchors-visible"), ("156", "anchors-visible"), ("157", "anchor-visible")],
+)
+def test_a_value_is_that_of_the_chrome_release(release: str, position_visibility: str) -> None:
+    # Blink spells the value in the property's own conversion, which getComputedStyle() and the map share, as
+    # tests/test_page_computed_style.py's test of the same name checks for the first.
+    result, _ = _evaluate(
+        """(() => {
+          const element = document.body.appendChild(document.createElement("div"));
+          element.style.positionVisibility = "anchors-visible";
+          const map = element.computedStyleMap();
+          const entry = [...map].find(([name]) => name === "position-visibility");
+          return JSON.stringify([
+            getComputedStyle(element).positionVisibility, String(map.get("position-visibility")), String(entry[1][0]),
+          ]);
+        })()""",
+        release,
+    )
+    assert result == [position_visibility] * 3
+
+
+@pytest.mark.parametrize(
+    ("read", "is_gap"),
+    [
+        ("map.get('--registered')", True),
+        ("map.has('--registered')", True),
+        ("map.size", True),
+        ("[...map].length", True),
+        ("map.get('--other')", False),
+    ],
+)
+def test_a_read_of_a_registered_property_is_a_known_gap(read: str, is_gap: bool) -> None:
+    # The cascade does not compute a registered custom property yet (docs/runtime.md, the Known Gaps of computed
+    # style), so a read that gives one, or every property, reports the map's Known Gap, and one of another does not.
+    _, known_gaps = _evaluate(
+        f"""(() => {{
+          CSS.registerProperty({{name: "--registered", syntax: "<length>", inherits: false, initialValue: "2px"}});
+          const element = document.body.appendChild(document.createElement("div"));
+          element.style.setProperty("--other", "1px");
+          const map = element.computedStyleMap();
+          map.get("width");
+          return JSON.stringify(String({read}));
+        }})()"""
+    )
+    assert ("Element.prototype.computedStyleMap" in known_gaps) == is_gap

@@ -77,9 +77,12 @@
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/css/css_unparsed_declaration_value.h"
 #include "mitto/css/css_variable_data.h"
+#include "mitto/css/property_registry.h"
 #include "mitto/dom/css_computed_style_declaration.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/frame.h"
+#include "mitto/dom/window.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_value.h"
 #include "v8/include/cppgc/garbage-collected.h"
@@ -98,6 +101,36 @@ std::tuple<int, std::u16string_view> SortKeyOf(std::u16string_view name) {
                     : name.starts_with(u'-') ? 1
                                              : 0;
   return {group, name};
+}
+
+void ReportKnownGap() {
+  bindings::PerIsolateData::From(v8::Isolate::GetCurrent())
+      ->ReportKnownGapOfBehaviour("Element.prototype.computedStyleMap");
+}
+
+// Whether the element's document registers `name`, or any custom property for
+// an empty one, whose computed value the cascade does not give yet: each custom
+// property is tokens there.
+bool IsRegistered(const Element& element, std::u16string_view name) {
+  const PropertyRegistry* const registry =
+      element.GetDocument().GetPropertyRegistry();
+  return registry &&
+         (name.empty() ? !registry->IsEmpty() : !!registry->Registration(name));
+}
+
+// Document::GetPage(): what stands for the document's page, the top-level frame
+// of its frame tree, or null for a document that no window shows. The
+// standalone program's window, which never has a frame, stands for a page of
+// its own.
+const void* PageOf(const Document& document) {
+  if (!document.IsCurrentDocumentOfItsWindow()) {
+    return nullptr;
+  }
+  const Window* const window = document.DefaultView();
+  if (Frame* const frame = window->GetFrame()) {
+    return &frame->Top();
+  }
+  return window->LostFrame() ? nullptr : window;
 }
 
 // CustomProperty::CSSValueFromComputedStyleInternal().
@@ -130,12 +163,17 @@ NamedValues CustomPropertyValues(const ComputedStyle& style) {
 // The computed value of a property or a shorthand.
 scoped_refptr<const CssValue> PropertyValue(const ComputedStyle& style,
                                             CssPropertyId property) {
+  if (property == CssPropertyId::kPositionVisibility) {
+    if (scoped_refptr<const CssValue> plural =
+            PluralPositionVisibilityValue(style)) {
+      return plural;
+    }
+  }
   scoped_refptr<const CssValue> value =
       ComputedValue(property, style, CssValuePhase::kComputedValue);
   if (!value && !HoldsValueOf(property)) {
     // No style has the value yet.
-    bindings::PerIsolateData::From(v8::Isolate::GetCurrent())
-        ->ReportKnownGapOfBehaviour("Element.prototype.computedStyleMap");
+    ReportKnownGap();
   }
   return value;
 }
@@ -154,6 +192,9 @@ void ComputedStylePropertyMap::Trace(cppgc::Visitor* visitor) const {
 
 uint32_t ComputedStylePropertyMap::Size() const {
   const ComputedStyle* const style = element_->EnsureComputedStyle();
+  if (style && IsRegistered(*element_, {})) {
+    ReportKnownGap();
+  }
   return style
              ? base::checked_cast<uint32_t>(ComputableProperties().size() +
                                             CustomPropertyValues(*style).size())
@@ -166,9 +207,13 @@ scoped_refptr<const CssValue> ComputedStylePropertyMap::ValueOf(
   if (!style) {
     return nullptr;
   }
-  return name.IsCustomProperty()
-             ? CustomPropertyValue(*style, name.custom_property_name())
-             : PropertyValue(*style, name.id());
+  if (!name.IsCustomProperty()) {
+    return PropertyValue(*style, name.id());
+  }
+  if (IsRegistered(*element_, name.custom_property_name())) {
+    ReportKnownGap();
+  }
+  return CustomPropertyValue(*style, name.custom_property_name());
 }
 
 std::u16string ComputedStylePropertyMap::ShorthandText(
@@ -184,6 +229,9 @@ std::vector<StylePropertyMapReadOnly::Entry> ComputedStylePropertyMap::Entries()
   const ComputedStyle* const style = element_->EnsureComputedStyle();
   if (!style) {
     return {};
+  }
+  if (IsRegistered(*element_, {})) {
+    ReportKnownGap();
   }
   std::vector<Entry> entries = CustomPropertyValues(*style);
   for (const CssPropertyId property : ComputableProperties()) {
@@ -246,9 +294,8 @@ ComputedStylePropertyMap* ComputedStyleMaps::MapOf(Element& element) {
 
 void ComputedStyleMaps::DidMoveToNewDocument(const Document& old_document,
                                              const Document& new_document) {
-  // Both or neither have a page, which is the same for all frames.
-  if (!old_document.IsCurrentDocumentOfItsWindow() ||
-      new_document.IsCurrentDocumentOfItsWindow()) {
+  const void* const old_page = PageOf(old_document);
+  if (!old_page || old_page == PageOf(new_document)) {
     return;
   }
   const MapInDocument* const found = Find(old_document);
