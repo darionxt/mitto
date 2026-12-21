@@ -72,6 +72,7 @@
 #include "mitto/layout/casting.h"
 #include "mitto/style/computed_style.h"
 #include "v8/include/cppgc/garbage-collected.h"
+#include "v8/include/cppgc/macros.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
 
@@ -340,6 +341,8 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   // Blink's LayoutObject::AncestorSkipInfo does for the mappings of
   // coordinates, which then stop there.
   class AncestorSkipInfo {
+    CPPGC_STACK_ALLOCATED();
+
    public:
     explicit AncestorSkipInfo(const LayoutObject* ancestor)
         : ancestor_(ancestor) {}
