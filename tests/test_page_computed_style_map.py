@@ -39,7 +39,6 @@ _KNOWN_GAPS: dict[tuple[str, ...], str] = {
         ("what depends on a box", name, _COMPUTED): _NO_BOX
         for name in (
             "width",
-            "height",
             "margin-top",
             "margin",
             "padding-left",
@@ -49,7 +48,6 @@ _KNOWN_GAPS: dict[tuple[str, ...], str] = {
             "transform",
             "transform-origin",
             "inline-size",
-            "block-size",
         )
     },
     **{("transforms", text): _NO_MATRIX for text in ("matrix(1, 2, 3, 4, 5, 6)", "scale(2) matrix(1, 0, 0, 1, 0, 0)")},
@@ -221,6 +219,31 @@ def test_a_value_is_that_of_the_chrome_release(release: str, position_visibility
         release,
     )
     assert result == [position_visibility] * 3
+
+
+@pytest.mark.parametrize(
+    ("name", "value", "computed"),
+    [
+        ("border-image-slice", "CSS.number(3.14)", ["CSSStyleValue", "100%", "100%"]),
+        ("border-image-slice", "CSS.percent(3.14)", ["CSSStyleValue", "100%", "100%"]),
+        ("scrollbar-gutter", "new CSSKeywordValue('stable')", ["CSSKeywordValue", "stable", "stable"]),
+    ],
+)
+def test_a_value_that_set_gives_is_computed_as_chrome_computes_it(name: str, value: str, computed: list[str]) -> None:
+    # set() gives border-image-slice a number or a percentage, which is no value of its slices, and Blink's style
+    # builder keeps the slices that the element has; and it gives scrollbar-gutter: stable as a keyword alone. Chrome
+    # for Testing 157.0.8103.79 gave each, headless, twice.
+    result, _ = _evaluate(
+        f"""(() => {{
+          const element = document.body.appendChild(document.createElement("div"));
+          element.attributeStyleMap.set("{name}", {value});
+          const value = element.computedStyleMap().get("{name}");
+          return JSON.stringify([
+            value.constructor.name, String(value), getComputedStyle(element).getPropertyValue("{name}"),
+          ]);
+        }})()"""
+    )
+    assert result == computed
 
 
 @pytest.mark.parametrize(
