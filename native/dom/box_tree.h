@@ -77,6 +77,11 @@
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
+// Copyright 2025 The Chromium Authors
+// Copyright 2023 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The boxes of a document, and what keeps them as its styles ask for.
 //
 // An update goes through the elements twice. First StyleEngine brings their
@@ -92,6 +97,8 @@
 // lays out what is marked.
 //
 // Upstream: third_party/blink/renderer/core/css/resolver/style_resolver.cc
+// Upstream: third_party/blink/renderer/core/css/ordered_scope_tree.h
+// Upstream: third_party/blink/renderer/core/css/style_containment_scope.cc
 // Upstream: third_party/blink/renderer/core/css/style_engine.cc
 // Upstream: third_party/blink/renderer/core/dom/element.cc
 // Upstream: third_party/blink/renderer/core/dom/text.cc
@@ -121,6 +128,7 @@ class LayoutObject;
 class LayoutView;
 class Node;
 struct PhysicalSize;
+enum PseudoId : uint8_t;
 class StyleEngine;
 class Text;
 
@@ -155,6 +163,17 @@ class BoxTree final : public cppgc::GarbageCollected<BoxTree> {
   void DidLoseStyle(Element& element);
 
  private:
+  // Takes `style` for `element`, and gives it to its box unless that has to be
+  // another one, which this returns.
+  bool UpdateOwnStyle(Element& element, const ComputedStyle& style);
+  // Element::UpdatePseudoElement(): makes the pseudo-element, updates it or
+  // takes it away. `is_shown` is false where the element's content is hidden,
+  // and `reattach` tells that the element gets other boxes.
+  void UpdatePseudoElement(Element& element,
+                           const ComputedStyle& style,
+                           PseudoId pseudo_id,
+                           bool is_shown,
+                           bool reattach);
   void EraseHiddenContent(Element& element,
                           const ComputedStyle& style,
                           std::vector<Node*>& children);
@@ -184,6 +203,10 @@ class BoxTree final : public cppgc::GarbageCollected<BoxTree> {
   bool ForbidsScrollbars() const;
 
   void Rebuild();
+  // StyleContainmentScope's UpdateQuotesRecursively(): tells the quotes in
+  // `element` how many are open before them, where `depth` are before the
+  // first, and returns how many are after the last.
+  int UpdateQuotes(Element& element, int depth);
 
   const cppgc::Member<Document> document_;
   const cppgc::Member<StyleEngine> style_engine_;
@@ -192,6 +215,8 @@ class BoxTree final : public cppgc::GarbageCollected<BoxTree> {
   cppgc::WeakMember<const Element> body_of_root_;
   // The StyleEngine::Version() that the boxes are of.
   uint64_t version_ = 0;
+  // Whether some `content` had a quote at the last update.
+  bool has_quotes_ = false;
 };
 
 }  // namespace mitto
