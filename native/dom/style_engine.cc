@@ -632,7 +632,12 @@ const ComputedStyle& StyleEngine::UpdateStyle(Element& element) {
     return *element.LastComputedStyle();
   }
 
-  const scoped_refptr<const ComputedStyle> last = element.LastComputedStyle();
+  // Where every style is renewed, those of the children are anyway, and none
+  // of theirs is newer than the element's.
+  const scoped_refptr<const ComputedStyle> last =
+      element.ComputedStyleVersion() >= valid_from_
+          ? element.LastComputedStyle()
+          : nullptr;
   element.SetComputedStyle(RecalcStyle(element), version_);
   const ComputedStyle& style = *element.LastComputedStyle();
   // The children also go by the parts of the element that they are in, and
