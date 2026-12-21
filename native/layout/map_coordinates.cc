@@ -89,6 +89,7 @@
 #include "mitto/layout/map_coordinates.h"
 
 #include <algorithm>
+#include <unordered_map>
 #include <vector>
 
 #include "base/check.h"
@@ -990,11 +991,37 @@ const Node& TreeScopeRoot(const Node& node) {
   return node.GetDocument();
 }
 
-std::vector<const Node*> AncestorTreeScopes(const Element& element) {
+TreeScopeRoots::TreeScopeRoots() = default;
+
+TreeScopeRoots::~TreeScopeRoots() = default;
+
+const Node& TreeScopeRoots::Of(const Node& node) {
+  std::vector<const Node*> passed;
+  const Node* tree_root = &node;
+  for (const Node* current = &node; current; current = current->ParentNode()) {
+    if (const auto found = tree_roots_.find(current);
+        found != tree_roots_.end()) {
+      tree_root = found->second;
+      break;
+    }
+    passed.push_back(current);
+    tree_root = current;
+  }
+  for (const Node* passed_node : passed) {
+    tree_roots_.emplace(passed_node, tree_root);
+  }
+  if (tree_root->IsShadowRoot()) {
+    return *tree_root;
+  }
+  return node.GetDocument();
+}
+
+std::vector<const Node*> AncestorTreeScopes(const Element& element,
+                                            TreeScopeRoots& roots) {
   std::vector<const Node*> scopes;
   for (const Element* ancestor = &element; ancestor;
        ancestor = ancestor->OwnerShadowHost()) {
-    scopes.push_back(&TreeScopeRoot(*ancestor));
+    scopes.push_back(&roots.Of(*ancestor));
   }
   return scopes;
 }
@@ -1006,9 +1033,10 @@ Element* OffsetParent(const LayoutObject& object, const Element* base) {
   }
 
   bool in_position_fixed = object.IsFixedPositioned();
+  TreeScopeRoots roots;
   std::vector<const Node*> ancestor_tree_scopes;
   if (base) {
-    ancestor_tree_scopes = AncestorTreeScopes(*base);
+    ancestor_tree_scopes = AncestorTreeScopes(*base, roots);
   }
   const float effective_zoom = object.Style().EffectiveZoom();
   Node* node = nullptr;
@@ -1025,7 +1053,7 @@ Element* OffsetParent(const LayoutObject& object, const Element* base) {
     // we will eventually get to a node which is not closed shadow hidden from
     // |base|. https://github.com/w3c/csswg-drafts/issues/159
     if (base &&
-        !std::ranges::contains(ancestor_tree_scopes, &TreeScopeRoot(*node))) {
+        !std::ranges::contains(ancestor_tree_scopes, &roots.Of(*node))) {
       // If a fixed position containing block is found within the shadow tree,
       // we should treat it as exiting the fixed position mode.
       if (ancestor->CanContainFixedPositionObjects()) {

@@ -61,6 +61,7 @@
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/input_type.h"
 #include "mitto/dom/style_engine.h"
+#include "mitto/geometry/physical_size.h"
 #include "mitto/layout/adjust_for_absolute_zoom.h"
 #include "mitto/layout/casting.h"
 #include "mitto/layout/layout_box.h"
@@ -68,6 +69,7 @@
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/layout_view.h"
 #include "mitto/layout/map_coordinates.h"
+#include "mitto/layout/scrollbars.h"
 #include "mitto/style/computed_style.h"
 #include "ui/gfx/geometry/quad_f.h"
 #include "ui/gfx/geometry/rect_f.h"
@@ -138,9 +140,17 @@ const Element* ScrollingElementNoLayout(const Document& document) {
 }
 
 // The client size of the viewport: LayoutView::GetLayoutSize() without the
-// scrollbars, which the view's padding box is.
+// scrollbars that the view shows, as ScrollableArea::ExcludeScrollbars() takes
+// them off. The room that `scrollbar-gutter` keeps for one, which the view's
+// padding box leaves out, counts.
 gfx::Size ViewportClientSize(const LayoutView& view) {
-  return view.PhysicalPaddingBoxRect().PixelSnappedSize();
+  gfx::Size size = ToFlooredSize(view.InitialContainingBlockSize());
+  if (const Scrollbars* const scrollbars = view.GetScrollbars()) {
+    size.set_width(std::max(0, size.width() - scrollbars->VerticalWidth(view)));
+    size.set_height(
+        std::max(0, size.height() - scrollbars->HorizontalHeight(view)));
+  }
+  return size;
 }
 
 // Element::ClientQuads(). An element of SVG has no box of its own yet, but
@@ -181,8 +191,9 @@ int32_t OffsetTopOrLeft(HTMLElement& element, bool top) {
     return 0;
   }
 
+  TreeScopeRoots roots;
   const std::vector<const Node*> ancestor_tree_scopes =
-      AncestorTreeScopes(element);
+      AncestorTreeScopes(element, roots);
   LayoutUnit offset;
   Element* offset_parent = &element;
   // This loop adds up all of the offsetTop/offsetLeft values for this and
@@ -199,9 +210,8 @@ int32_t OffsetTopOrLeft(HTMLElement& element, bool top) {
       offset += top ? offset_point.top : offset_point.left;
     }
     offset_parent = next_offset_parent;
-  } while (offset_parent &&
-           !std::ranges::contains(ancestor_tree_scopes,
-                                  &TreeScopeRoot(*offset_parent)));
+  } while (offset_parent && !std::ranges::contains(ancestor_tree_scopes,
+                                                   &roots.Of(*offset_parent)));
 
   return AdjustedOffsetForZoom(element, offset);
 }
@@ -395,7 +405,9 @@ int32_t Element::ClientHeight() {
 }
 
 double Element::CurrentCSSZoom() {
-  GetDocument().UpdateStyleAndLayoutTreeForElement(*this);
+  // Blink's UpdateStyleAndLayoutTreeForElement() brings the boxes up to date
+  // too, where the Document's of that name updates the element's style alone.
+  GetDocument().UpdateStyleAndLayoutTree();
   if (const LayoutObject* layout_object = GetLayoutObject()) {
     return layout_object->Style().EffectiveZoom() /
            GetDocument().GetStyleEngine()->InitialZoom();

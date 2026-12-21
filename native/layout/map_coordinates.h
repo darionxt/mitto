@@ -106,12 +106,14 @@
 // Upstream: third_party/blink/renderer/core/layout/layout_box_model_object.h
 // Upstream: third_party/blink/renderer/core/layout/layout_inline.cc
 // Upstream: third_party/blink/renderer/core/layout/layout_view.cc
-// Upstream: third_party/blink/renderer/core/paint/paint_layer_scrollable_area.cc
+// Upstream:
+// third_party/blink/renderer/core/paint/paint_layer_scrollable_area.cc
 // Upstream: third_party/blink/renderer/platform/geometry/infinite_int_rect.h
 
 #ifndef MITTO_LAYOUT_MAP_COORDINATES_H_
 #define MITTO_LAYOUT_MAP_COORDINATES_H_
 
+#include <unordered_map>
 #include <vector>
 
 #include "mitto/geometry/layout_unit.h"
@@ -124,6 +126,7 @@
 #include "ui/gfx/geometry/rect.h"
 #include "ui/gfx/geometry/rect_f.h"
 #include "ui/gfx/geometry/size.h"
+#include "v8/include/cppgc/macros.h"
 
 namespace mitto {
 
@@ -307,9 +310,33 @@ LayoutUnit ScrollHeight(const LayoutBox& box);
 // The shadow root or document that `node` is in, which is its tree scope in
 // Blink.
 const Node& TreeScopeRoot(const Node& node);
+
+// TreeScopeRoot() for the nodes that one walk up a tree reads. Blink's nodes
+// keep their tree scope, where a node of mitto's finds its root by walking up
+// its parents, so a walk keeps the root that it found for each node that it
+// passed, and reads each node once however many of its descendants it asks
+// for.
+class TreeScopeRoots {
+  CPPGC_STACK_ALLOCATED();
+
+ public:
+  TreeScopeRoots();
+  TreeScopeRoots(const TreeScopeRoots&) = delete;
+  TreeScopeRoots& operator=(const TreeScopeRoots&) = delete;
+  ~TreeScopeRoots();
+
+  // TreeScopeRoot(node).
+  const Node& Of(const Node& node);
+
+ private:
+  // The root of the tree of each node passed so far.
+  std::unordered_map<const Node*, const Node*> tree_roots_;
+};
+
 // Element::GetAncestorTreeScopes(): the tree scope of `element`, and that of
 // the host of each shadow tree on the way up.
-std::vector<const Node*> AncestorTreeScopes(const Element& element);
+std::vector<const Node*> AncestorTreeScopes(const Element& element,
+                                            TreeScopeRoots& roots);
 
 // LayoutObject::OffsetParent(): the element that `object`'s offsetLeft and
 // offsetTop count from. With a `base`, it is never in a shadow tree that
