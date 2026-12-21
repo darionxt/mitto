@@ -152,3 +152,19 @@ def test_a_calculation_set_for_offset_rotate_is_simplified_and_stays_a_sum() -> 
         ]);
     })()"""
     assert json.loads(_run(script)) == ["CSSMathSum", 1, "CSSUnitValue", 0, "deg"]
+
+
+def test_a_sum_nested_as_deep_as_a_page_likes_is_set_for_offset_rotate() -> None:
+    # A loop of 100,000 sums, each of the one before it and 1deg, which Chrome for Testing 157.0.8103.79 set and read
+    # back as this, headless, twice. The Page makes the tree of the calculation, and releases it, with stacks of its
+    # own.
+    script = """(() => {
+        let sum = CSS.deg(1);
+        for (let i = 1; i < 100000; i++) {
+            sum = new CSSMathSum(sum, CSS.deg(1));
+        }
+        const map = document.body.attributeStyleMap;
+        map.set('offset-rotate', sum);
+        return String(map.get('offset-rotate'));
+    })()"""
+    assert _run(script).strip() == "calc(100000deg)"

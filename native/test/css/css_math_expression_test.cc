@@ -580,10 +580,11 @@ TEST(CssMathExpressionTest, SimplifyCalculationTree) {
 }
 
 // The tree that the Typed OM makes of a CSSMathSum is as deep as the sum has
-// operands, as many as a script can pass: the simplification walks it with a
-// stack of its own, and not the thread's.
+// operands, or as the sums that a page nests in a loop: the simplification
+// walks it, and the release frees it, with stacks of their own, and not the
+// thread's.
 TEST(CssMathExpressionTest, SimplifyCalculationTreeOfManyOperands) {
-  constexpr int kOperands = 60000;
+  constexpr int kOperands = 100000;
   std::shared_ptr<CssMathNode> sum = CreateMathLiteral(1, CssUnit::kDegrees);
   for (int i = 1; i < kOperands; ++i) {
     sum = CreateMathOperation(
@@ -596,12 +597,34 @@ TEST(CssMathExpressionTest, SimplifyCalculationTreeOfManyOperands) {
   EXPECT_EQ(CssMathNode::Kind::kLiteral, simplified->kind);
   EXPECT_EQ(CssUnit::kDegrees, simplified->unit);
   EXPECT_EQ(kOperands, simplified->value);
-  // One operation at a time from the top, as a test thread's stack, 1 MiB on
-  // Windows, would not take the release of each operand inside the next.
-  while (sum->kind == CssMathNode::Kind::kOperation) {
-    std::shared_ptr<CssMathNode> left = std::move(sum->operands.front());
-    sum = std::move(left);
+}
+
+// A node that another holds keeps its operands while the tree above it goes.
+TEST(CssMathExpressionTest, ReleaseOfADeepTree) {
+  constexpr int kDepth = 100000;
+  const std::shared_ptr<CssMathNode> shared =
+      CreateMathLiteral(1, CssUnit::kPixels);
+  std::shared_ptr<CssMathNode> tree = shared;
+  std::shared_ptr<CssMathNode> kept;
+  for (int i = 1; i < kDepth; ++i) {
+    tree =
+        CreateMathOperation(CssMathOperator::kAdd, {std::move(tree), shared});
+    if (i == kDepth / 2) {
+      kept = tree;
+    }
   }
+  tree.reset();
+  // This one, the innermost operand and each kept operation's right operand.
+  EXPECT_EQ(kDepth / 2 + 2, shared.use_count());
+  int depth = 1;
+  for (const CssMathNode* node = kept.get();
+       node->kind == CssMathNode::Kind::kOperation;
+       node = node->operands.front().get()) {
+    ASSERT_EQ(2u, node->operands.size());
+    EXPECT_EQ(shared.get(), node->operands.back().get());
+    ++depth;
+  }
+  EXPECT_EQ(kDepth / 2 + 1, depth);
 }
 
 constexpr auto kNumber = CssCalcCategory::kNumber;

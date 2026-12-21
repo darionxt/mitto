@@ -2134,7 +2134,23 @@ std::optional<double> ComputeValueInCanonicalUnit(
 CssMathNode::CssMathNode() = default;
 CssMathNode::CssMathNode(const CssMathNode&) = default;
 CssMathNode& CssMathNode::operator=(const CssMathNode&) = default;
-CssMathNode::~CssMathNode() = default;
+CssMathNode::~CssMathNode() {
+  // Blink's nodes are on the garbage-collected heap. Here each owns its
+  // operands, and a tree as deep as a page can make, such as that of sums
+  // nested in a loop, would release each node inside the release of the one
+  // above it. The operands that nothing else holds go one at a time instead.
+  std::vector<std::shared_ptr<CssMathNode>> released = std::move(operands);
+  while (!released.empty()) {
+    std::shared_ptr<CssMathNode> node = std::move(released.back());
+    released.pop_back();
+    if (node && node.use_count() == 1) {
+      for (std::shared_ptr<CssMathNode>& operand : node->operands) {
+        released.push_back(std::move(operand));
+      }
+      node->operands.clear();
+    }
+  }
+}
 
 NodePtr CreateSimplifiedMathOperation(CssMathOperator op,
                                       const NodePtr& left,
