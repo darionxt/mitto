@@ -30,8 +30,8 @@ class DOMPoint : public DOMPointReadOnly {
   // The members of the interface. A point of a DOMQuad tells it when x or y
   // change.
   static DOMPoint* FromPoint(const bindings::DOMPointInit& other);
-  virtual void SetX(double x) { x_ = x; }
-  virtual void SetY(double y) { y_ = y; }
+  virtual void SetX(double x);
+  virtual void SetY(double y);
   void SetZ(double z) { z_ = z; }
   void SetW(double w) { w_ = w; }
 };

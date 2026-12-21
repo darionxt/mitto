@@ -34,4 +34,12 @@ DOMPoint* DOMPoint::FromPoint(const bindings::DOMPointInit& other) {
   return Create(other.x, other.y, other.z, other.w);
 }
 
+void DOMPoint::SetX(double x) {
+  x_ = x;
+}
+
+void DOMPoint::SetY(double y) {
+  y_ = y;
+}
+
 }  // namespace mitto

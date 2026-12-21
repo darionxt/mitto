@@ -38,6 +38,7 @@
 #include "mitto/dom/dom_matrix_read_only.h"
 
 #include <stdint.h>
+#include <string.h>
 
 #include <array>
 #include <cmath>
@@ -152,7 +153,8 @@ bool IsResolvableAtParseTime(const CssValueList& list) {
   for (const scoped_refptr<const CssValue>& function : list) {
     for (const scoped_refptr<const CssValue>& item :
          To<CssFunctionValue>(*function)) {
-      if (const auto* const math = DynamicTo<CssMathFunctionValue>(*item)) {
+      if (const auto* const math =
+              DynamicTo<CssMathFunctionValue>(item.get())) {
         if (MayHaveRelativeUnit(math->function().root()) ||
             math->IsElementDependent()) {
           return false;
@@ -228,10 +230,8 @@ v8::Local<Array> NewArray(const std::array<Element, 16>& values) {
   v8::Isolate* const isolate = v8::Isolate::GetCurrent();
   const v8::Local<v8::ArrayBuffer> buffer =
       v8::ArrayBuffer::New(isolate, sizeof(values));
-  // SAFETY: the new buffer holds sizeof(values) bytes.
-  UNSAFE_BUFFERS(
-      base::span(static_cast<uint8_t*>(buffer->Data()), sizeof(values)))
-      .copy_from(base::as_byte_span(values));
+  // SAFETY: the new buffer holds sizeof(values) bytes, which the values fill.
+  UNSAFE_BUFFERS(memcpy(buffer->Data(), values.data(), sizeof(values)));
   return Array::New(buffer, 0, values.size());
 }
 
@@ -496,13 +496,13 @@ DOMPoint* DOMMatrixReadOnly::Transformed(double x,
 
 v8::Local<v8::Float32Array> DOMMatrixReadOnly::ToFloat32Array() const {
   std::array<float, 16> values;
-  matrix_.GetColMajorF(values.data());
+  matrix_.GetColMajorF(values);
   return NewArray<v8::Float32Array>(values);
 }
 
 v8::Local<v8::Float64Array> DOMMatrixReadOnly::ToFloat64Array() const {
   std::array<double, 16> values;
-  matrix_.GetColMajor(values.data());
+  matrix_.GetColMajor(values);
   return NewArray<v8::Float64Array>(values);
 }
 
@@ -583,7 +583,8 @@ void DOMMatrixReadOnly::SetMatrixValueFromString(
     return;
   }
 
-  if (const auto* const identifier = DynamicTo<CssIdentifierValue>(*value)) {
+  if (const auto* const identifier =
+          DynamicTo<CssIdentifierValue>(value.get())) {
     DCHECK_EQ(identifier->value_id(), CssValueId::kNone);
     matrix_.MakeIdentity();
     is2d_ = true;
@@ -599,8 +600,8 @@ void DOMMatrixReadOnly::SetMatrixValueFromString(
   // CSSToLengthConversionData(/*element=*/nullptr): no unit that needs one
   // gets here.
   CssToLengthConversionData::Flags flags = 0;
-  const CssToLengthConversionData::FontSizes font_sizes(FontSizeStyle(),
-                                                        FontSizeStyle());
+  const CssToLengthConversionData::FontSizes font_sizes{FontSizeStyle(),
+                                                        FontSizeStyle()};
   const CssToLengthConversionData conversion_data(
       WritingMode::kHorizontalTb, font_sizes, font_sizes,
       CssToLengthConversionData::ViewportSize(), 1, flags,

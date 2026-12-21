@@ -25,7 +25,7 @@ namespace {
 
 // The matrix's 16 values in column-major order, then whether it is of the
 // plane.
-std::string Text(const DOMMatrixReadOnly& matrix) {
+std::string ToText(const DOMMatrixReadOnly& matrix) {
   std::string text;
   for (const double value :
        {matrix.M11(), matrix.M12(), matrix.M13(), matrix.M14(), matrix.M21(),
@@ -123,8 +123,8 @@ TEST(DOMMatrixTest, MissingArguments) {
   // scale(2): scaleY is scaleX.
   const DOMMatrix* const scaled =
       DOMMatrix::Create()->ScaleSelf(2, std::nullopt, 1, 0, 0, 0);
-  EXPECT_EQ(Text(*scaled),
-            Text(*DOMMatrix::Create()->ScaleSelf(2, 2, 1, 0, 0, 0)));
+  EXPECT_EQ(ToText(*scaled),
+            ToText(*DOMMatrix::Create()->ScaleSelf(2, 2, 1, 0, 0, 0)));
 
   // rotate(90): about the z axis, so still of the plane.
   const DOMMatrix* const turned =
