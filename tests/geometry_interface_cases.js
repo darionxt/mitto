@@ -1,7 +1,8 @@
-// The geometry interfaces, which tests/test_page_geometry_interfaces.py runs in the Page program and compares with what
+// The geometry interfaces, which tests/test_page_geometry_interfaces.py runs in a Page of a Session and compares with what
 // Chrome 157 gave for the same script on the same markup, in tests/data/geometry_interface_cases.json: DOMPoint and
 // DOMPointReadOnly, DOMQuad, DOMMatrix, DOMMatrixReadOnly and WebKitCSSMatrix, their constructors, transforms, strings
 // and JSON, and their structured clones. Its value is the record as JSON, each case's value or error by name.
+// perspective(none) in a string is left out, as Chrome 157's renderer crashes on it.
 
 (async () => {
   const show = (value) => {
@@ -101,7 +102,6 @@
   run("matrix: a 3D function", () => matrix(new DOMMatrix("translateZ(5px)")));
   run("matrix: matrix3d() of the plane", () => matrix(new DOMMatrix("matrix3d(1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1)")));
   run("matrix: perspective", () => matrix(new DOMMatrix("perspective(100px)")));
-  run("matrix: perspective of none", () => matrix(new DOMMatrix("perspective(none)")));
   run("matrix: absolute units", () => matrix(new DOMMatrix("translate(1in, 2cm) translateX(calc(10px + 2mm))")));
   run("matrix: a rotation in turns", () => matrix(new DOMMatrix("rotate(0.25turn)")));
   run("matrix: a string that does not parse", () => new DOMMatrix("translate(10px"));
@@ -223,9 +223,6 @@
   });
   run("matrix: setMatrixValue", () => matrix(new DOMMatrix().setMatrixValue("translate(5px) rotate(90deg)")));
   run("matrix: setMatrixValue of 3D functions", () => matrix(new DOMMatrix().setMatrixValue("rotateY(90deg)")));
-  run("matrix: setMatrixValue of perspective of none", () =>
-    matrix(new DOMMatrix([1, 2, 3, 4, 5, 6]).setMatrixValue("perspective(none)")),
-  );
   run("matrix: setMatrixValue that does not parse", () => new DOMMatrix([1, 2, 3, 4, 5, 6]).setMatrixValue("foo"));
   run("matrix: setMatrixValue after a failure", () => {
     const m = new DOMMatrix([1, 2, 3, 4, 5, 6]);
