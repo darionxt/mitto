@@ -16613,6 +16613,8 @@ Files:
   native/dom/document_named_properties.h
   native/dom/dom_file_system.cc
   native/dom/dom_file_system.h
+  native/dom/dom_matrix_read_only.cc
+  native/dom/dom_matrix_read_only.h
   native/dom/dom_timer.cc
   native/dom/dom_timer.h
   native/dom/email_input_type.h
