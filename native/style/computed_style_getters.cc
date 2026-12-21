@@ -252,13 +252,6 @@ bool ComputedStyleGetters::HasBoxDecorationBackground() const {
          EffectiveAppearance() != AppearanceValue::kNone || BoxShadow();
 }
 
-bool ComputedStyleGetters::HasStackingGroupingProperty() const {
-  return Opacity() < 1.0f || HasClipPath() ||
-         Isolation() != EIsolation::kAuto ||
-         GetBlendMode() != BlendMode::kNormal ||
-         ElementIsViewTransitionParticipant();
-}
-
 unsigned ComputedStyleGetters::EffectiveContainment() const {
   unsigned effective = Contain();
   if (ContainerType() & kContainerTypeInlineSize) {

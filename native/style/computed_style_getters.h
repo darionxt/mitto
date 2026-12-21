@@ -128,9 +128,6 @@ class ComputedStyleGetters : public ComputedStyleBase {
     return OutlineWidth() > 0 ? OutlineStyle() > EBorderStyle::kHidden
                               : OutlineStyleIsAuto();
   }
-  // Whether the box and what is in it are painted as one before they go over
-  // what is behind them.
-  bool HasStackingGroupingProperty() const;
 
   // Sizes along the lines of the box, which are its widths, and across them.
   WritingDirectionMode GetWritingDirection() const {
