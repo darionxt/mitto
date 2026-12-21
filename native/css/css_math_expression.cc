@@ -41,14 +41,17 @@
 #include "mitto/css/css_math_expression.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
 #include <map>
 #include <numbers>
 #include <set>
 #include <utility>
+#include <vector>
 
 #include "base/check_op.h"
+#include "base/memory/raw_ref.h"
 #include "base/notreached.h"
 #include "base/numerics/angle_conversions.h"
 #include "base/strings/string_util.h"
@@ -2141,16 +2144,18 @@ NodePtr CreateSimplifiedMathOperation(CssMathOperator op,
 
 namespace {
 
-NodePtr SimplifiedOperand(const NodePtr& node);
+bool IsSumOrProduct(const Node& node) {
+  return IsAddOrSubtract(node) || IsMultiplyOrDivide(node);
+}
 
 // A sum or a product of two operands, rebuilt of the operands simplified,
 // which combines terms of one category in other units: 0rad + 0deg is 0deg.
 // Null if it does not simplify.
-NodePtr SimplifiedOperation(const Node& operation) {
-  CHECK_EQ(operation.operands.size(), 2u);
-  NodePtr result = CreateArithmeticOperationSimplified(
-      SimplifiedOperand(operation.operands[0]),
-      SimplifiedOperand(operation.operands[1]), operation.op);
+NodePtr SimplifiedOperation(const Node& operation,
+                            const NodePtr& left,
+                            const NodePtr& right) {
+  NodePtr result =
+      CreateArithmeticOperationSimplified(left, right, operation.op);
   // One that becomes a single value keeps its calc(), so that the Typed OM
   // gives it as a CSSMathSum, as it gives a parsed one.
   if (result && !IsOperation(*result)) {
@@ -2159,23 +2164,50 @@ NodePtr SimplifiedOperation(const Node& operation) {
   return result;
 }
 
-NodePtr SimplifiedOperand(const NodePtr& node) {
-  if (!IsAddOrSubtract(*node) && !IsMultiplyOrDivide(*node)) {
-    return node;
-  }
-  NodePtr result = SimplifiedOperation(*node);
-  return result ? result : node;
-}
-
 }  // namespace
 
 std::shared_ptr<const CssMathNode> SimplifyCalculationTree(
     const std::shared_ptr<const CssMathNode>& node) {
-  if (!IsAddOrSubtract(*node) && !IsMultiplyOrDivide(*node)) {
+  if (!IsSumOrProduct(*node)) {
     return node;
   }
-  NodePtr result = SimplifiedOperation(*node);
-  return result ? result : node;
+  // Blink recurses into the operands, bottom up. A stack of its own keeps a sum
+  // of many operands, a tree as deep, from running out of the thread's.
+  struct Pending {
+    raw_ref<const Node> operation;
+    std::array<NodePtr, 2> operands;
+    size_t simplified = 0;
+  };
+  std::vector<Pending> stack;
+  stack.push_back({raw_ref(*node)});
+  while (true) {
+    Pending& top = stack.back();
+    if (top.simplified < 2) {
+      CHECK_EQ(top.operation->operands.size(), 2u);
+      const NodePtr& operand = top.operation->operands[top.simplified];
+      if (IsSumOrProduct(*operand)) {
+        stack.push_back({raw_ref<const Node>(*operand)});
+      } else {
+        top.operands[top.simplified++] = operand;
+      }
+      continue;
+    }
+    NodePtr result =
+        SimplifiedOperation(*top.operation, top.operands[0], top.operands[1]);
+    stack.pop_back();
+    if (stack.empty()) {
+      if (!result) {
+        return node;
+      }
+      return result;
+    }
+    // An operand that does not simplify stays as it is.
+    Pending& parent = stack.back();
+    parent.operands[parent.simplified] =
+        result ? std::move(result)
+               : parent.operation->operands[parent.simplified];
+    ++parent.simplified;
+  }
 }
 
 CssUnit ResolvedMathUnit(const CssMathNode& node) {

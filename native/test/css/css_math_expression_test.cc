@@ -579,6 +579,31 @@ TEST(CssMathExpressionTest, SimplifyCalculationTree) {
   EXPECT_EQ(literal, SimplifyCalculationTree(literal));
 }
 
+// The tree that the Typed OM makes of a CSSMathSum is as deep as the sum has
+// operands, as many as a script can pass: the simplification walks it with a
+// stack of its own, and not the thread's.
+TEST(CssMathExpressionTest, SimplifyCalculationTreeOfManyOperands) {
+  constexpr int kOperands = 60000;
+  std::shared_ptr<CssMathNode> sum = CreateMathLiteral(1, CssUnit::kDegrees);
+  for (int i = 1; i < kOperands; ++i) {
+    sum = CreateMathOperation(
+        CssMathOperator::kAdd,
+        {std::move(sum), CreateMathLiteral(1, CssUnit::kDegrees)});
+  }
+  const std::shared_ptr<const CssMathNode> simplified =
+      SimplifyCalculationTree(sum);
+  ASSERT_TRUE(simplified);
+  EXPECT_EQ(CssMathNode::Kind::kLiteral, simplified->kind);
+  EXPECT_EQ(CssUnit::kDegrees, simplified->unit);
+  EXPECT_EQ(kOperands, simplified->value);
+  // One operation at a time from the top, as a test thread's stack, 1 MiB on
+  // Windows, would not take the release of each operand inside the next.
+  while (sum->kind == CssMathNode::Kind::kOperation) {
+    std::shared_ptr<CssMathNode> left = std::move(sum->operands.front());
+    sum = std::move(left);
+  }
+}
+
 constexpr auto kNumber = CssCalcCategory::kNumber;
 constexpr auto kLength = CssCalcCategory::kLength;
 constexpr auto kPercent = CssCalcCategory::kPercent;
