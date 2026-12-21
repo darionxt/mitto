@@ -1,20 +1,21 @@
-"""The geometry interfaces in the Page program, as Chrome 157 gives them.
+"""The geometry interfaces in a Page, as Chrome 157 gives them.
 
-tests/geometry_interface_cases.js runs on an empty document, and each case's value is compared with what Chrome for
+tests/geometry_interface_cases.js runs on an empty document in a Page of a Session, whose worker cases need one, and each case's value is compared with what Chrome for
 Testing 157.0.8103.79 gave for the same script on the same markup, in tests/data/geometry_interface_cases.json: points,
 quads and matrices, their constructors, transforms, strings and JSON, their structured clones, and what a worker has of
 them. docs/runtime.md, "What the DOM has", says what a Page does.
 """
 
 import json
-import os
-import subprocess
 from pathlib import Path
 
 import pytest
 
-_PROGRAM_ENV_VAR = "MITTO_PAGE_PROGRAM"
-_TIMEOUT_SECONDS = 60
+import mitto
+from mitto import _native
+from mitto._persona import WINDOWS_PERSONAS
+from tests.page_server import TIMEOUT_SECONDS, RecordingServer
+
 _TESTS = Path(__file__).resolve().parent
 _CASES = _TESTS / "geometry_interface_cases.js"
 # The document the cases run in, as Chrome's case page has it.
@@ -26,21 +27,16 @@ _CHROME_CASES: dict[str, str] = json.loads(
 
 @pytest.fixture(scope="module")
 def cases() -> dict[str, str]:
-    """Return what each case gave in the Page program, or skip if the environment names none."""
-    program = os.environ.get(_PROGRAM_ENV_VAR)
-    if not program:
-        pytest.skip(f"no Page program; set {_PROGRAM_ENV_VAR} to run this test")
-    # The script goes in on standard input, since Windows limits a command line to 32,767 characters.
-    result = subprocess.run(
-        [program, f"--html={_PAGE}", "-"],
-        input=_CASES.read_text(encoding="utf-8"),
-        capture_output=True,
-        encoding="utf-8",
-        timeout=_TIMEOUT_SECONDS,
-        check=False,
-    )
-    assert (result.returncode, result.stderr) == (0, "")
-    page_cases: dict[str, str] = json.loads(result.stdout)
+    """Return what each case gave in a Page of a Session, which starts the workers of its worker cases, or skip if
+    there is no Page program beside the library."""
+    library_path = _native.find_library()
+    if library_path is None or not library_path.with_name(_native.PAGE_PROGRAM_NAME).is_file():
+        pytest.skip("no Page program beside the library")
+    with RecordingServer() as server, mitto.Session(persona=WINDOWS_PERSONAS["157"]) as session:
+        url = server.page("/", _PAGE)
+        with session._open_page(url, timeout=TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
+            record: str = page.evaluate(_CASES.read_text(encoding="utf-8"), timeout=TIMEOUT_SECONDS)
+    page_cases: dict[str, str] = json.loads(record)
     return page_cases
 
 

@@ -28,6 +28,7 @@
 //
 // Copyright 2016 The Chromium Authors
 // Copyright 2022 The Chromium Authors
+// Copyright 2014 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -52,6 +53,7 @@
 // Upstream: third_party/blink/renderer/bindings/core/v8/serialization/v8_script_value_serializer.cc
 // Upstream: third_party/blink/renderer/bindings/core/v8/serialization/v8_script_value_deserializer.cc
 // Upstream: third_party/blink/renderer/bindings/core/v8/serialization/trailer_writer.cc
+// Upstream: third_party/blink/renderer/bindings/core/v8/serialization/serialization_tag.h
 // Upstream: third_party/blink/renderer/bindings/modules/v8/serialization/v8_script_value_serializer_for_modules.cc
 
 #ifndef MITTO_DOM_SERIALIZED_SCRIPT_VALUE_H_

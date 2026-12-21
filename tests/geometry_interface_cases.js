@@ -127,6 +127,11 @@
     matrix(DOMMatrixReadOnly.fromFloat64Array(new Float64Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 2]))),
   );
   run("matrix: fromFloat32Array of the wrong length", () => DOMMatrix.fromFloat32Array(new Float32Array(5)));
+  run("matrix: the read-only fromFloat32Array of the wrong length", () =>
+    DOMMatrixReadOnly.fromFloat32Array(new Float32Array(5)),
+  );
+  run("matrix: a string of the fast path", () => matrix(new DOMMatrix("rotate() translateX(1px)")));
+  run("matrix: a string with many decimals", () => matrix(new DOMMatrix("translateX(1.123456789px)")));
 
   // A matrix's attributes.
   run("matrix: attributes", () => {

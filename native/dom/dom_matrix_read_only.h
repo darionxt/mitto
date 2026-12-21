@@ -75,6 +75,8 @@
 // Upstream: third_party/blink/renderer/core/css/css_primitive_value.h
 // Upstream: third_party/blink/renderer/core/css/css_math_expression_node.cc
 // Upstream: third_party/blink/renderer/platform/transforms/transform_operations.h
+// Upstream: third_party/blink/renderer/platform/transforms/transform_operation.h
+// Upstream: third_party/blink/renderer/platform/transforms/translate_transform_operation.h
 
 #ifndef MITTO_DOM_DOM_MATRIX_READ_ONLY_H_
 #define MITTO_DOM_DOM_MATRIX_READ_ONLY_H_

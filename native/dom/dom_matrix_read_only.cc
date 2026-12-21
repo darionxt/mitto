@@ -89,12 +89,11 @@
 #include "mitto/css/css_function_value.h"
 #include "mitto/css/css_identifier_value.h"
 #include "mitto/css/css_math_expression.h"
+#include "mitto/css/css_parser.h"
 #include "mitto/css/css_parser_context.h"
 #include "mitto/css/css_primitive_value.h"
 #include "mitto/css/css_property_id.h"
-#include "mitto/css/css_property_parser.h"
 #include "mitto/css/css_token.h"
-#include "mitto/css/css_token_stream.h"
 #include "mitto/css/css_value.h"
 #include "mitto/css/css_value_list.h"
 #include "mitto/dom/dom_matrix.h"
@@ -117,6 +116,10 @@ namespace {
 constexpr char kWrongLength[] =
     "The sequence must contain 6 elements for a 2D matrix or 16 elements for "
     "a 3D matrix.";
+// What DOMMatrixReadOnly.fromFloat32Array() alone says, as Blink's does.
+constexpr char kWrongLengthOfReadOnlyFloat32Array[] =
+    "The sequence must contain 6 elements for a 2D matrix or 16 elements a "
+    "for 3D matrix.";
 
 // SetDictionaryMembers(): a member of the plane that is missing takes its
 // alias's value, or the identity's.
@@ -400,6 +403,10 @@ DOMMatrixReadOnly* DOMMatrixReadOnly::FromMatrix(
 DOMMatrixReadOnly* DOMMatrixReadOnly::FromFloat32Array(
     v8::Local<v8::Float32Array> array32,
     bindings::ExceptionState& exception_state) {
+  if (array32->Length() != 6 && array32->Length() != 16) {
+    exception_state.ThrowTypeError(kWrongLengthOfReadOnlyFloat32Array);
+    return nullptr;
+  }
   const std::optional<std::vector<double>> values =
       ValuesOf(array32, exception_state);
   return values ? CreateForSerialization(*values) : nullptr;
@@ -604,10 +611,9 @@ void DOMMatrixReadOnly::SetMatrixValueFromString(
       input.empty() ? std::u16string_view(u"matrix(1, 0, 0, 1, 0, 0)")
                     : std::u16string_view(input);
   const scoped_refptr<const CssParserContext> context = StrictParserContext();
-  CssTokenStream stream(string);
+  // CSSParser::ParseSingleValue(), which tries the fast path first.
   const scoped_refptr<const CssValue> value =
-      CssPropertyParser::ParseSingleValue(CssPropertyId::kTransform, stream,
-                                          *context);
+      ParseCssSingleValue(CssPropertyId::kTransform, string, *context);
   if (!value || value->IsCssWideKeyword()) {
     std::string message = "Failed to parse '";
     message += base::UTF16ToUTF8(input);
