@@ -929,7 +929,7 @@ PhysicalRect OverflowClipRect(const LayoutBox& box) {
           clip_rect.Contract(PaddingOutsets(box));
           break;
       }
-      clip_rect.Inflate(margin.GetMargin());
+      clip_rect.Inflate(LayoutUnit(margin.GetMargin()));
     }
   }
 
