@@ -82,11 +82,14 @@ def test_the_case_with_a_frame_gives_what_chrome_gives() -> None:
         ("border: 1px solid red; border-left-color: blue", "", "border", "", False),
         ("", "", "all", "", False),
         # Chrome reads these off the element's box, if it has one.
-        ("width: 50%", "", "width", "50%", True),
+        ("width: 50%", "", "width", "100px", False),
         ("width: 50%; display: none", "", "width", "50%", False),
         ("", "::before", "width", "auto", False),
-        ("grid-template-columns: 1fr 2fr", "", "grid-template-columns", "1fr 2fr", True),
-        ("padding-inline: 10%", "", "padding-inline", "10%", True),
+        ("grid-template-columns: 1fr 2fr", "", "grid-template-columns", "1fr 2fr", False),
+        ("display: grid; grid-template-columns: 1fr 2fr", "", "grid-template-columns", "1fr 2fr", True),
+        ("padding-left: 10%", "", "padding-left", "20px", False),
+        # It lays nothing out for this one, whose containing block has no size yet.
+        ("padding-inline: 10%", "", "padding-inline", "0px", False),
     ],
 )
 def test_a_value_that_is_not_chromes_is_a_known_gap(
@@ -95,8 +98,10 @@ def test_a_value_that_is_not_chromes_is_a_known_gap(
     arguments = ", ".join(json.dumps(argument) for argument in (style, pseudo_element, name))
     result, known_gaps = _evaluate(
         f"""((style, pseudoElement, name) => {{
-          document.body.style.cssText = style;
-          return JSON.stringify(getComputedStyle(document.body, pseudoElement).getPropertyValue(name));
+          document.body.innerHTML = "<div style='width: 200px'><p></p></div>";
+          const p = document.querySelector('p');
+          p.style.cssText = style;
+          return JSON.stringify(getComputedStyle(p, pseudoElement).getPropertyValue(name));
         }})({arguments})"""
     )
     assert result == value

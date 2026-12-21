@@ -304,6 +304,7 @@ void CharacterData::ModifyData(
   // `:empty` and `:dir()` of those around it read its text.
   if (IsTextNode()) {
     IncrementStyleVersion();
+    BoxState().text_changed = true;
   }
   // Blink's CharacterData::DidModifyData(): a record for the observers that
   // the change concerns, which no script can change meanwhile. The old data is

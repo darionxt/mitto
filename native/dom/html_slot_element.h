@@ -96,6 +96,11 @@ class HTMLSlotElement final : public HTMLElement {
   // Fires its slotchange, which bubbles and is not composed.
   void DispatchSlotChangeEvent();
 
+  // For the tree of boxes, of a slot that takes slottables: its children in the
+  // flat tree at the last update.
+  HeapVector<Node>& BoxChildren() { return box_children_; }
+  const HeapVector<Node>& BoxChildren() const { return box_children_; }
+
   // Node's: a slot that goes into a shadow tree or leaves one changes which
   // slot comes first for its name.
   InsertionNotificationRequest InsertedInto(Node& insertion_point) override;
@@ -108,6 +113,7 @@ class HTMLSlotElement final : public HTMLElement {
 
  private:
   WeakHeapVector<Node> manually_assigned_nodes_;
+  HeapVector<Node> box_children_;
   bool slotchange_event_enqueued_ = false;
 };
 

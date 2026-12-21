@@ -610,8 +610,9 @@ void HTMLInputElement::UpdateType() {
   // to the element, and false otherwise.
   const bool previously_selectable = GetInputType().SupportsSelectionAPI();
   input_type_ = new_type;
-  // SetForceReattachLayoutTree(): a connected one gets a layout object of
-  // its new type, which only an image button heeds.
+  SetNeedsNewBoxes();
+  // A connected one gets a layout object of its new type, which loads an image
+  // button's image.
   if (IsConnected() && new_type_name == u"image") {
     RequestAttach();
   }
@@ -895,9 +896,26 @@ void HTMLInputElement::RequestAttach() {
   document.GetPluginUpdates().ScheduleImageInputAttach(*this);
 }
 
+void HTMLInputElement::DidAttachBoxes() {
+  if (IsImageButton()) {
+    RequestAttach();
+  }
+}
+
+void HTMLInputElement::DidDetachBoxes() {
+  if (IsImageButton() && IsConnected() && GetDocument().DefaultView()) {
+    GetDocument().GetPluginUpdates().WaitForBox(*this);
+  }
+}
+
 void HTMLInputElement::AttachLayoutTree() {
-  if (IsConnected() && HTMLPlugInElement::IsInLaidOutFlatTree(*this)) {
+  if (!IsConnected()) {
+    return;
+  }
+  if (HTMLPlugInElement::IsInLaidOutFlatTree(*this)) {
     GetInputType().OnAttach();
+  } else if (IsImageButton()) {
+    GetDocument().GetPluginUpdates().WaitForBox(*this);
   }
 }
 

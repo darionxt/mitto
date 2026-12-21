@@ -15,6 +15,8 @@
 #ifndef MITTO_STYLE_COMPUTED_VALUE_H_
 #define MITTO_STYLE_COMPUTED_VALUE_H_
 
+#include <optional>
+
 #include "base/memory/scoped_refptr.h"
 #include "mitto/css/css_property_id.h"
 #include "mitto/css/css_value.h"
@@ -30,14 +32,28 @@ enum class CssValuePhase {
   kResolvedValue,
 };
 
+// The lengths that a box has after layout.
+class UsedLengths {
+ public:
+  // In layout's pixels, or none where the resolved value of the property, a
+  // physical longhand, is the computed one.
+  virtual std::optional<float> LengthOf(CssPropertyId longhand) const = 0;
+
+ protected:
+  ~UsedLengths() = default;
+};
+
 // The value of a property, or null for a shorthand that cannot say what its
 // longhands are and for a property whose value the style does not hold.
 // `property_id` is no custom property and no alias. A value that waits for a
 // box, such as a width of 50%, is what an element without one has, and
-// `overlay` what an element outside the top layer has.
-scoped_refptr<const CssValue> ComputedValue(CssPropertyId property_id,
-                                            const ComputedStyle& style,
-                                            CssValuePhase phase);
+// `overlay` what an element outside the top layer has, unless `used_lengths`,
+// those of the element's box, has another.
+scoped_refptr<const CssValue> ComputedValue(
+    CssPropertyId property_id,
+    const ComputedStyle& style,
+    CssValuePhase phase,
+    const UsedLengths* used_lengths = nullptr);
 
 // Whether a style holds the value of a property, which ComputedValue() may
 // still have none of for a shorthand.

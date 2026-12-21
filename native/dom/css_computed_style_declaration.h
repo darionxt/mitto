@@ -53,6 +53,7 @@ class ExceptionState;
 
 class ComputedStyle;
 class Element;
+class LayoutObject;
 
 // https://drafts.csswg.org/cssom/#resolved-values
 class CSSComputedStyleDeclaration final : public CSSStyleDeclaration {
@@ -98,6 +99,9 @@ class CSSComputedStyleDeclaration final : public CSSStyleDeclaration {
   // ComputeComputedStyle(): the style as it is now, or null where there is
   // none, such as out of the document.
   const ComputedStyle* Style() const;
+  // Lays the document out if `name` is of a property that the element's box has
+  // the value of, and gives that box, or null where there is none.
+  const LayoutObject* UpdateLayoutFor(const CssPropertyName& name) const;
   // The names of the custom properties that the element has, which follow the
   // properties in the list.
   const std::vector<std::u16string>& CustomPropertyNames() const;
