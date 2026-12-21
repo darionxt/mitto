@@ -13,6 +13,7 @@
 
 #include "mitto/layout/flex/flex_layout_algorithm.h"
 
+#include <array>
 #include <string>
 #include <vector>
 
@@ -198,7 +199,7 @@ TEST(FlexLayoutAlgorithmTest, DevtoolsAutoScrollbar) {
 TEST(FlexLayoutAlgorithmTest, JustifyContent) {
   struct {
     const char* justify_content;
-    const char* places[3];
+    std::array<const char*, 3> places;
   } const kCases[] = {
       {"center", {"20x10@70,0", "20x10@90,0", "20x10@110,0"}},
       {"flex-end", {"20x10@140,0", "20x10@160,0", "20x10@180,0"}},
@@ -214,7 +215,7 @@ TEST(FlexLayoutAlgorithmTest, JustifyContent) {
         tree.AddBox(&tree.View(), base::StrCat({"display: flex; width: 200px; "
                                                 "justify-content: ",
                                                 test_case.justify_content}));
-    LayoutBox* items[3];
+    std::array<LayoutBox*, 3> items;
     for (LayoutBox*& item : items) {
       item = tree.AddBox(flexbox, "width: 20px; height: 10px");
     }
@@ -641,7 +642,7 @@ TEST(FlexLayoutAlgorithmTest, ReadingFlow) {
     SCOPED_TRACE(test_case.style);
     BoxTreeForTest tree;
     LayoutBox* const flexbox = tree.AddBox(&tree.View(), test_case.style);
-    LayoutBox* const items[] = {
+    const std::array<LayoutBox*, 3> items = {
         tree.AddBox(flexbox, "width: 10px; height: 10px; order: 1"),
         tree.AddBox(flexbox, "width: 10px; height: 10px"),
         tree.AddBox(flexbox, "width: 10px; height: 10px; order: -1"),
