@@ -104,6 +104,7 @@ const bindings::WrapperTypeInfo* HTMLSlotElement::GetWrapperTypeInfo() const {
 
 void HTMLSlotElement::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(manually_assigned_nodes_);
+  visitor->Trace(box_children_);
   HTMLElement::Trace(visitor);
 }
 

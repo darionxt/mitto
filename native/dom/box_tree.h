@@ -1,0 +1,199 @@
+// Copyright (C) 1999 Lars Knoll (knoll@kde.org)
+//           (C) 2004-2005 Allan Sandfeld Jensen (kde@carewolf.com)
+// Copyright (C) 2006, 2007 Nicholas Shanks (webkit@nickshanks.com)
+// Copyright (C) 2005, 2006, 2007, 2008, 2009, 2010, 2011, 2012, 2013 Apple Inc.
+// All rights reserved.
+// Copyright (C) 2007 Alexey Proskuryakov <ap@webkit.org>
+// Copyright (C) 2007, 2008 Eric Seidel <eric@webkit.org>
+// Copyright (C) 2008, 2009 Torch Mobile Inc. All rights reserved.
+// (http://www.torchmobile.com/)
+// Copyright (c) 2011, Code Aurora Forum. All rights reserved.
+// Copyright (C) Research In Motion Limited 2011. All rights reserved.
+// Copyright (C) 2012 Google Inc. All rights reserved.
+//           (C) 1999 Antti Koivisto (koivisto@kde.org)
+//           (C) 2001 Dirk Mueller (mueller@kde.org)
+//           (C) 2006 Alexey Proskuryakov (ap@webkit.org)
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2011, 2012 Apple Inc. All
+// rights reserved.
+// Copyright (C) 2008, 2009, 2011, 2012 Google Inc. All rights reserved.
+// Copyright (C) 2010 Nokia Corporation and/or its subsidiary(-ies)
+// Copyright (C) Research In Motion Limited 2010-2011. All rights reserved.
+//           (C) 2001 Peter Kelly (pmk@post.com)
+//           (C) 2007 David Smith (catfish.man@gmail.com)
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2012, 2013 Apple Inc.
+// All rights reserved.
+//           (C) 2007 Eric Seidel (eric@webkit.org)
+// Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009 Apple Inc. All rights
+// reserved.
+//           (C) 2000 Simon Hausmann (hausmann@kde.org)
+// Copyright (C) 2004, 2006, 2010 Apple Inc. All rights reserved.
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009 Apple Inc.
+//               All rights reserved.
+// Copyright (C) 1999 Antti Koivisto (koivisto@kde.org)
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights
+// reserved.
+// Copyright (C) 2011 Adobe Systems Incorporated. All rights reserved.
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+//
+// Copyright (C) 2015 Google Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions are
+// met:
+//
+//     * Redistributions of source code must retain the above copyright
+// notice, this list of conditions and the following disclaimer.
+//     * Redistributions in binary form must reproduce the above
+// copyright notice, this list of conditions and the following disclaimer
+// in the documentation and/or other materials provided with the
+// distribution.
+//     * Neither the name of Google Inc. nor the names of its
+// contributors may be used to endorse or promote products derived from
+// this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+// "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+// LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+// A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+// OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+// SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+// LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+// DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+// THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// The boxes of a document, and what keeps them as its styles ask for.
+//
+// An update goes through the elements twice. First StyleEngine brings their
+// styles up to date, parents before children, and after each element this
+// compares its new style with the one that its box has. A box that stays gets
+// the new style at once, which marks it for layout. A node whose boxes have to
+// be made anew is marked, and one that has no boxes any more loses them at
+// once. Then the marks are followed, and the boxes made. Blink has its own flat
+// tree with marks of its own for the first part, which the comparison stands
+// for: whatever raised a document's version, an update finds what changed.
+//
+// Layout is a step after that, which a read of geometry asks for, and only
+// lays out what is marked.
+//
+// Upstream: third_party/blink/renderer/core/css/resolver/style_resolver.cc
+// Upstream: third_party/blink/renderer/core/css/style_engine.cc
+// Upstream: third_party/blink/renderer/core/dom/element.cc
+// Upstream: third_party/blink/renderer/core/dom/text.cc
+// Upstream: third_party/blink/renderer/core/html/html_html_element.cc
+// Upstream: third_party/blink/renderer/core/html/html_slot_element.cc
+// Upstream: third_party/blink/renderer/core/layout/layout_view.cc
+// Upstream: third_party/blink/renderer/core/style/computed_style.cc
+
+#ifndef MITTO_DOM_BOX_TREE_H_
+#define MITTO_DOM_BOX_TREE_H_
+
+#include <stdint.h>
+
+#include <vector>
+
+#include "base/memory/scoped_refptr.h"
+#include "v8/include/cppgc/garbage-collected.h"
+#include "v8/include/cppgc/member.h"
+#include "v8/include/cppgc/visitor.h"
+
+namespace mitto {
+
+class ComputedStyle;
+class Document;
+class Element;
+class LayoutObject;
+class LayoutView;
+class Node;
+struct PhysicalSize;
+class StyleEngine;
+class Text;
+
+class BoxTree final : public cppgc::GarbageCollected<BoxTree> {
+ public:
+  BoxTree(Document& document, StyleEngine& style_engine);
+  BoxTree(const BoxTree&) = delete;
+  BoxTree& operator=(const BoxTree&) = delete;
+  ~BoxTree();
+
+  void Trace(cppgc::Visitor* visitor) const;
+
+  // The box of the viewport, around the root element's.
+  LayoutView& View() const { return *view_; }
+
+  // Document::UpdateStyleAndLayoutTree(): brings styles and boxes up to date.
+  void Update();
+  // LocalFrameView::UpdateLayout(), after Update(). The viewport has `size`, in
+  // layout's pixels.
+  void Layout(const PhysicalSize& size);
+  // Document::DetachLayoutTree(): takes the boxes off the nodes, after which
+  // the document needs another tree.
+  void Detach();
+
+  // For StyleEngine::UpdateStyles(). `element` has `style` now, and `children`
+  // in the flat tree, out of which this takes those that are not to get a
+  // style or a box yet: `content-visibility` hides them.
+  void DidUpdateStyle(Element& element,
+                      const ComputedStyle& style,
+                      std::vector<Node*>& children);
+  // `element` is in `display: none`.
+  void DidLoseStyle(Element& element);
+
+ private:
+  void EraseHiddenContent(Element& element,
+                          const ComputedStyle& style,
+                          std::vector<Node*>& children);
+  // Takes the boxes of the nodes that were children of `element` at the last
+  // update and are not now.
+  void DetachFormerChildren(Element& element,
+                            const std::vector<Node*>& children);
+  // Text::RecalcTextStyle(), where `parent` keeps its box.
+  void UpdateStyleOf(Text& text, const Element& parent);
+  // Gives the box of `element` another style, and moves it if it goes into the
+  // flow or out of it.
+  void UpdateStyleOfBox(Element& element,
+                        const ComputedStyle& old_style,
+                        const ComputedStyle& style);
+
+  // Whether `element`, <html> or <body>, keeps the body's styles from the
+  // viewport.
+  bool ShouldStopBodyPropagation(const Element& element) const;
+  // HTMLHtmlElement::LayoutStyleForElement(): `style` of the root element with
+  // the writing mode and the direction of <body>.
+  scoped_refptr<const ComputedStyle> LayoutStyleForRoot(
+      const ComputedStyle& style) const;
+  void PropagateWritingModeAndDirectionToRoot();
+  void ViewportDefiningElementDidChange();
+  void PropagateStyleToViewport();
+  // Whether something around the document keeps scrollbars from its viewport.
+  bool ForbidsScrollbars() const;
+
+  void Rebuild();
+
+  const cppgc::Member<Document> document_;
+  const cppgc::Member<StyleEngine> style_engine_;
+  const cppgc::Member<LayoutView> view_;
+  // The body that the last update saw.
+  cppgc::WeakMember<const Element> body_of_root_;
+  // The StyleEngine::Version() that the boxes are of.
+  uint64_t version_ = 0;
+};
+
+}  // namespace mitto
+
+#endif  // MITTO_DOM_BOX_TREE_H_

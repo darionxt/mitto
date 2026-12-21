@@ -51,6 +51,7 @@
 #include "mitto/bindings/runtime_features.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_element.h"
+#include "mitto/bindings/v8_html_fenced_frame_element.h"
 #include "mitto/css/css_parser.h"
 #include "mitto/css/css_parser_context.h"
 #include "mitto/css/css_parser_mode.h"
@@ -94,6 +95,7 @@
 #include "mitto/dom/slot_assignment.h"
 #include "mitto/dom/style_engine.h"
 #include "mitto/dom/style_version.h"
+#include "mitto/dom/svg_element.h"
 #include "mitto/dom/text.h"
 #include "mitto/dom/trusted_types_util.h"
 #include "mitto/dom/window.h"
@@ -366,6 +368,25 @@ void Element::ClearReactionQueue() {
 
 bool Element::IsHTMLElement() const {
   return tag_name_.namespace_uri == html_names::kXhtmlNamespace;
+}
+
+bool Element::IsReplacedElementRespectingCSSOverflow() const {
+  // See https://github.com/w3c/csswg-drafts/issues/7144 for details on enabling
+  // ink overflow for replaced elements. Blink's view transition pseudo-elements
+  // respect it too, which have no boxes here.
+  if (tag_name_.namespace_uri == html_names::kSvgNamespace) {
+    return IsOutermostSVGSVGElement(static_cast<const SVGElement&>(*this)) &&
+           GetDocument().DocumentElement() != this;
+  }
+  // The last five are Blink's HTMLFrameOwnerElement. A fencedframe is one only
+  // in a browser with fenced frames.
+  return HasHTMLTagName(u"video") || HasHTMLTagName(u"canvas") ||
+         HasHTMLTagName(u"img") || HasHTMLTagName(u"iframe") ||
+         HasHTMLTagName(u"frame") || HasHTMLTagName(u"object") ||
+         HasHTMLTagName(u"embed") ||
+         (HasHTMLTagName(u"fencedframe") &&
+          GetWrapperTypeInfo() ==
+              &bindings::V8HTMLFencedFrameElement::kWrapperTypeInfo);
 }
 
 void Element::SetPrefixForCreateElementNS(
@@ -2594,6 +2615,10 @@ const ComputedStyle* Element::EnsureComputedStyle(
              ? GetDocument().GetStyleEngine()->EnsurePseudoElementStyle(
                    *this, pseudo_id, argument)
              : style;
+}
+
+void Element::SetBoxStyle(scoped_refptr<const ComputedStyle> style) {
+  box_style_ = std::move(style);
 }
 
 void Element::SetComputedStyle(scoped_refptr<const ComputedStyle> style,

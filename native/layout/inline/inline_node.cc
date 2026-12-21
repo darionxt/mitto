@@ -48,6 +48,7 @@
 #include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_inline.h"
 #include "mitto/layout/layout_text.h"
+#include "mitto/layout/layout_view.h"
 #include "mitto/layout/length_utils.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/style_font.h"
@@ -185,6 +186,11 @@ const LayoutResult* InlineNode::Layout(
     InlineChildLayoutContext* context) const {
   DCHECK(context);
   PrepareLayoutIfNeeded();
+  // The first line checks for all of them, whose items and styles stay the
+  // same; with no lines reused from the last layout, each layout starts there.
+  if (!break_token && HasStandInLayout()) {
+    GetLayoutBox()->View()->SetHasStandInLayout();
+  }
 
   InlineLayoutAlgorithm algorithm(*this, space,
                                   To<InlineBreakToken>(break_token), context);

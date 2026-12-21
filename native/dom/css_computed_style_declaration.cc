@@ -50,6 +50,8 @@
 #include "mitto/dom/pseudo_class_state.h"
 #include "mitto/dom/style_resolver.h"
 #include "mitto/dom/window.h"
+#include "mitto/layout/layout_object.h"
+#include "mitto/layout/used_lengths.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
 #include "mitto/style/computed_value.h"
@@ -211,6 +213,7 @@ scoped_refptr<const CssValue> CSSComputedStyleDeclaration::GetPropertyCssValue(
         ->ReportKnownGapOfBehaviour("Window.prototype.getComputedStyle");
   };
   const PseudoId pseudo_id = PseudoIdOfSelector(pseudo_element_.type);
+  const LayoutObject* const layout_object = UpdateLayoutFor(name);
   const ComputedStyle* const style = Style();
   if (!style) {
     return nullptr;
@@ -244,17 +247,48 @@ scoped_refptr<const CssValue> CSSComputedStyleDeclaration::GetPropertyCssValue(
       return plural;
     }
   }
-  scoped_refptr<const CssValue> value =
-      name.id() == CssPropertyId::kOverlay && is_element && has_box &&
-              pseudo_class_state::IsInTopLayer(*element_)
-          ? computed_value_conversion::ValueOf(style->Overlay(), *style)
-          : ComputedValue(name.id(), *style, CssValuePhase::kResolvedValue);
-  // A value that no style has yet, or that Chrome reads off the box.
-  if ((!value && !HoldsValueOf(name.id())) ||
-      (has_box && IsLayoutDependent(name.id()))) {
+  scoped_refptr<const CssValue> value;
+  bool is_known_gap = false;
+  if (name.id() == CssPropertyId::kOverlay && is_element && has_box &&
+      pseudo_class_state::IsInTopLayer(*element_)) {
+    value = computed_value_conversion::ValueOf(style->Overlay(), *style);
+  } else if (layout_object) {
+    const BoxUsedLengths used_lengths(*layout_object);
+    value = ComputedValue(name.id(), *style, CssValuePhase::kResolvedValue,
+                          &used_lengths);
+    is_known_gap = used_lengths.IsKnownGap(name.id());
+  } else {
+    value = ComputedValue(name.id(), *style, CssValuePhase::kResolvedValue);
+    is_known_gap = has_box && IsLayoutDependent(name.id());
+  }
+  // Or a value that no style has yet.
+  if (is_known_gap || (!value && !HoldsValueOf(name.id()))) {
     report_known_gap();
   }
   return value;
+}
+
+const LayoutObject* CSSComputedStyleDeclaration::UpdateLayoutFor(
+    const CssPropertyName& name) const {
+  // UpdateStyleAndLayoutIfNeeded(). A pseudo-element has no box of its own yet.
+  // These two give their longhands' used values without asking for a layout, so
+  // they go by the last one.
+  const bool goes_by_last_layout = name.id() == CssPropertyId::kPaddingBlock ||
+                                   name.id() == CssPropertyId::kPaddingInline;
+  if (name.IsCustomProperty() || !element_->IsConnected() ||
+      !pseudo_element_.is_valid ||
+      PseudoIdOfSelector(pseudo_element_.type) != kPseudoIdNone ||
+      !(goes_by_last_layout ||
+        CssProperty::Get(name.id()).Has(CssProperty::kLayoutDependent))) {
+    return nullptr;
+  }
+  Document& document = element_->GetDocument();
+  document.UpdateStyleAndLayoutTree();
+  if (!element_->GetLayoutObject() || goes_by_last_layout) {
+    return element_->GetLayoutObject();
+  }
+  document.UpdateStyleAndLayout();
+  return element_->GetLayoutObject();
 }
 
 const ComputedStyle* CSSComputedStyleDeclaration::Style() const {
