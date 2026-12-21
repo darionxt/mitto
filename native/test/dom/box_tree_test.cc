@@ -576,6 +576,17 @@ TEST(BoxTreeTest, BlockRuby) {
   EXPECT_EQ(inline_ruby.Style().Display(), EDisplay::kRuby);
 }
 
+TEST(BoxTreeTest, InsertionIntoBlockRuby) {
+  const BoxedDocument document(
+      u"<style>#r { display: block ruby }</style>"
+      u"<body><div id=r>a<rt>b</rt>c</div><span id=s>d</span>");
+  EXPECT_EQ(document.Boxes(), "div#r(*('a' rt('b') 'c')) *(span#s('d'))");
+  // A text in the anonymous inline ruby is the place for what goes before it,
+  // not the inline ruby around it.
+  document.Move(u"s", u"r", document.ById(u"r").LastChild());
+  EXPECT_EQ(document.Boxes(), "div#r(*('a' rt('b') span#s('d') 'c'))");
+}
+
 // Content that is not laid out.
 
 TEST(BoxTreeTest, HiddenContent) {
