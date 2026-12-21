@@ -2021,6 +2021,8 @@
 "layout_result.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
 "layout_result.h":[["0a940c1a","Copyright 2017 The Chromium Authors"]],
 "layout_result_caching_test.cc":[["0a940c1a","Copyright 2019 The Chromium Authors"]],
+"layout_ruby_as_block.cc":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
+"layout_ruby_as_block.h":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
 "layout_text.cc":[["874c456c","(C) 1999 Lars Knoll (knoll@kde.org)","(C) 2000 Dirk Mueller (mueller@kde.org)","Copyright (C) 2004, 2005, 2006, 2007 Apple Inc. All rights reserved.","Copyright (C) 2006 Andrew Wellington (proton@wiretapped.net)","Copyright (C) 2006 Graham Dennis (graham.dennis@gmail.com)"]],
 "layout_text.h":[["874c456c","(C) 1999 Lars Knoll (knoll@kde.org)","(C) 2000 Dirk Mueller (mueller@kde.org)","Copyright (C) 2004-2009, 2013 Apple Inc. All rights reserved."]],
 "layout_text_fragment.cc":[["874c456c","(C) 1999 Lars Knoll (knoll@kde.org)","(C) 2000 Dirk Mueller (mueller@kde.org)","Copyright (C) 2004, 2005, 2006, 2007 Apple Inc. All rights reserved."]],

@@ -282,7 +282,15 @@ LayoutObject* NextSiblingLayoutObject(const Node& node) {
     return next;
   }
   LayoutObject* const parent = next->Parent();
-  return IsAnonymousInline(parent) ? parent : next;
+  if (!IsAnonymousInline(parent)) {
+    return next;
+  }
+  // Should return a normal result for display:ruby though it can be an
+  // anonymous inline.
+  if (parent->IsInlineRuby()) [[unlikely]] {
+    return next;
+  }
+  return parent;
 }
 
 bool IsRenderedInTopLayer(const Element& element, const ComputedStyle& style) {

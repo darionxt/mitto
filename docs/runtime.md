@@ -1537,6 +1537,7 @@ Layout gives each box of a document its size and its place, which a page reads t
 |---|---|
 | `LayoutBlockFlow` | `block`, `flow-root`, `inline-block` and `list-item`, and `button`, `fieldset`, `textarea` and most types of `input` whatever their `display` |
 | `LayoutInline` | `inline`, `ruby` and `ruby-text` |
+| `LayoutRubyAsBlock` | `block ruby`, whose children go into one anonymous `LayoutInline` of `ruby` |
 | `LayoutQuote` | A quotation mark in a `content` |
 | `LayoutText`, `LayoutBR`, `LayoutWordBreak` | A text, `br` and `wbr` |
 | `LayoutFlexibleBox` | `flex`, `-webkit-box`, a drop-down `select` and `input type=range` |
@@ -1547,7 +1548,7 @@ Layout gives each box of a document its size and its place, which a page reads t
 
 Known Gaps of the box tree and its layout:
 
-- `grid-lanes`, MathML's `math` and `block ruby` make block containers.
+- `grid-lanes` and MathML's `math` make block containers.
 - A list item has no marker, and no pseudo-element but `::before`, `::after` and `::backdrop` has boxes.
 - `counter()` and `counters()` in a `content` give no text, and an image in the `content` of a pseudo-element has no box.
 - The parts of Chrome's own shadow trees have no boxes, such as the one around the content of a `details`, which is laid out in the `details` itself.
