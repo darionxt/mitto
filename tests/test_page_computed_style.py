@@ -133,10 +133,17 @@ def test_an_item_of_a_flexible_box_has_the_size_that_its_line_gives_it() -> None
         "<details style='display: flex'><summary>a</summary></details>",
         "<meter style='display: flex; width: auto'></meter>",
         "<progress style='appearance: none; display: flex; width: auto'></progress>",
+        "<option style='display: flex'>a</option>",
+        "<optgroup label=a style='display: flex'></optgroup>",
+        "<input type=checkbox style='display: inline-flex'>",
+        "<input type=radio style='display: inline-flex'>",
     ],
 )
 def test_a_flexible_box_whose_parts_have_no_boxes_is_a_known_gap(markup: str) -> None:
-    """Chrome lays out parts of the element's own shadow tree in its box, which have none here."""
+    """Chrome lays out or sizes the element's box by parts that have none here.
+
+    They are those of its own shadow tree, or the theme's part of a checkbox or a radio button.
+    """
     _, known_gaps = _evaluate(
         f"""((markup) => {{
           document.body.innerHTML = markup;

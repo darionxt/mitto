@@ -81,14 +81,26 @@ bool LayoutFlexibleBox::HasPartsWithoutBoxes() const {
   if (element.HasHTMLTagName(u"input")) {
     const InputType::Type type =
         static_cast<const HTMLInputElement&>(element).GetInputType().type();
-    return type != InputType::Type::kCheckbox &&
-           type != InputType::Type::kRadio;
+    if (type != InputType::Type::kCheckbox && type != InputType::Type::kRadio) {
+      return true;
+    }
+    // Chrome sizes it by the theme's part, as
+    // LayoutBox::DefaultIntrinsicContentInlineSize() gives it.
+    const AppearanceValue appearance = Style().EffectiveAppearance();
+    return appearance == AppearanceValue::kCheckbox ||
+           appearance == AppearanceValue::kRadio;
   }
-  return element.HasHTMLTagName(u"select") ||
-         element.HasHTMLTagName(u"meter") ||
+  if (element.HasHTMLTagName(u"select")) {
+    // A list box has only a slot for its options, as Blink's
+    // ListBoxSelectType::CreateShadowSubtree() makes it.
+    return static_cast<const HTMLSelectElement&>(element).UsesMenuList();
+  }
+  return element.HasHTMLTagName(u"meter") ||
          element.HasHTMLTagName(u"progress") ||
          element.HasHTMLTagName(u"details") ||
-         element.HasHTMLTagName(u"marquee");
+         element.HasHTMLTagName(u"marquee") ||
+         element.HasHTMLTagName(u"option") ||
+         element.HasHTMLTagName(u"optgroup");
 }
 
 bool LayoutFlexibleBox::IsChildAllowed(LayoutObject* child,
