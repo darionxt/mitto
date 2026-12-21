@@ -156,13 +156,11 @@ struct FontDescription {
     return ::mitto::fonts::IsVerticalBaseline(orientation);
   }
 
-  // FontDescription::UpdateSyntheticOblique(): in upright vertical text, a
-  // slant of `font-style: oblique` with a negative angle is drawn rather than
-  // matched. A face is matched as for `normal` then, as GetFontStyle() does for
-  // any negative angle.
-  bool IsSyntheticOblique() const {
-    return IsVerticalAnyUpright() && style < kNormalSlopeValue;
-  }
+  // Blink's UpdateSyntheticOblique(): in upright vertical text, a slant of
+  // `font-style: oblique` with a negative angle is drawn rather than matched.
+  // A face is matched as for `normal` then, as GetFontStyle() does for any
+  // negative angle.
+  bool IsSyntheticOblique() const;
 
   // The style's, or none for the page's default font.
   std::vector<FontFamily> families;
