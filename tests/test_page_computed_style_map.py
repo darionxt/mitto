@@ -232,9 +232,12 @@ def test_a_value_is_that_of_the_chrome_release(release: str, position_visibility
 def test_a_value_that_set_gives_is_computed_as_chrome_computes_it(name: str, value: str, computed: list[str]) -> None:
     # set() gives border-image-slice a number or a percentage, which is no value of its slices, and Blink's style
     # builder keeps the slices that the element has; and it gives scrollbar-gutter: stable as a keyword alone. Chrome
-    # for Testing 157.0.8103.79 gave each, headless, twice.
-    result, _ = _evaluate(
-        f"""(() => {{
+    # for Testing 157.0.8103.79 gave each, headless, twice. It runs in the Page program, as the cases do, so that the
+    # builds with the sanitizers run it too.
+    program = os.environ.get(_PROGRAM_ENV_VAR)
+    if not program:
+        pytest.skip(f"no Page program; set {_PROGRAM_ENV_VAR} to run this test")
+    script = f"""(() => {{
           const element = document.body.appendChild(document.createElement("div"));
           element.attributeStyleMap.set("{name}", {value});
           const value = element.computedStyleMap().get("{name}");
@@ -242,8 +245,16 @@ def test_a_value_that_set_gives_is_computed_as_chrome_computes_it(name: str, val
             value.constructor.name, String(value), getComputedStyle(element).getPropertyValue("{name}"),
           ]);
         }})()"""
+    result = subprocess.run(
+        [program, "--html=<!DOCTYPE html><body>", "-"],
+        input=script,
+        capture_output=True,
+        encoding="utf-8",
+        timeout=TIMEOUT_SECONDS,
+        check=False,
     )
-    assert result == computed
+    assert (result.returncode, result.stderr) == (0, "")
+    assert json.loads(result.stdout) == computed
 
 
 @pytest.mark.parametrize(
