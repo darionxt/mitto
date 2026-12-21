@@ -133,6 +133,8 @@ void DidChangeChildren(StyleEngine& engine,
                        const Node& child,
                        const Node* previous,
                        const Node* next) {
+  // The boxes go by the children and their text, also where no style does.
+  engine.DidChangeTree();
   const auto is_before_element = [](const Node* node) {
     while (node && !node->IsElementNode()) {
       node = node->NextSibling();
@@ -170,8 +172,6 @@ void DidChangeChildren(StyleEngine& engine,
   } else if ((engine.AsksForSiblingsBefore() && is_before_element(next)) ||
              (engine.AsksForSiblingsAfter() && is_after_element(previous))) {
     engine.DidChangeContentOf(*container);
-  } else {
-    engine.DidChangeTree();
   }
 }
 

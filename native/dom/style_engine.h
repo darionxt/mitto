@@ -119,8 +119,8 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   // The number of the state that the last update saw. Each state of each
   // document has its own.
   uint64_t Version() const { return version_; }
-  // Looks whether anything that styles go by has changed, and gives the number
-  // of the state as it is now.
+  // Looks whether anything that styles or boxes go by has changed, and gives
+  // the number of the state as it is now.
   uint64_t UpdateVersion();
 
   // What style_invalidation.h tells of a change of the document.
@@ -132,7 +132,7 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   void DidChange(Element& element, StyleReach reach);
   // Those of all that is in the element.
   void DidChangeContentOf(Element& element);
-  // None, but another element may be there.
+  // None, but another element or text may be there, which boxes go by.
   void DidChangeTree() { has_changed_ = true; }
   // What all rules that the styles go by ask about.
   const RuleFeatures& Features() const { return rule_features_; }

@@ -76,9 +76,9 @@ void Set(const StyledDocument& document,
   document.ById(id).SetAttributeWithoutValidation(name, std::u16string(value));
 }
 
-void Remove(Element& element) {
+void Remove(Node& node) {
   bindings::ExceptionState exception_state(v8::Isolate::GetCurrent());
-  element.Remove(exception_state);
+  node.Remove(exception_state);
 }
 
 void Insert(Node& parent, Node& child, Node* next) {
@@ -482,6 +482,37 @@ TEST(StyleInvalidationTest, ChildrenWithoutStructuralRules) {
   EXPECT_EQ(Kept(document, u"dfg",
                  [&] { document.ById(u"f").SetTextContent(u"text"); }),
             "dfg");
+}
+
+// The boxes go by text and by children where no style does, so each change of
+// them in the document moves the version that a box tree looks at, and keeps
+// the styles.
+TEST(StyleInvalidationTest, TextAndChildrenMoveTheVersion) {
+  const StyledDocument document(
+      u"<!DOCTYPE html><style>.a { color: red }</style>"
+      u"<div id=d><p id=e>one</p><p id=f></p></div><p id=g></p>");
+  StyleEngine& engine = document.Engine();
+  // The styles that a change keeps, after "+" where it moves the version.
+  const auto after = [&](const auto& change) {
+    const uint64_t before = engine.UpdateVersion();
+    const std::string kept = Kept(document, u"dfg", change);
+    return std::string(engine.UpdateVersion() != before ? "+" : "") + kept;
+  };
+  Element& e = document.ById(u"e");
+  auto& one = static_cast<CharacterData&>(*e.FirstChild());
+  EXPECT_EQ(after([&] { one.AppendData(u" two"); }), "+dfg");
+  Text& text = *document->CreateTextNode(u"three");
+  EXPECT_EQ(after([&] { Insert(document.ById(u"f"), text, nullptr); }), "+dfg");
+  EXPECT_EQ(after([&] { Remove(text); }), "+dfg");
+  Element& child =
+      *document->CreateElement(html_names::kXhtmlNamespace, std::nullopt, u"p");
+  EXPECT_EQ(
+      after([&] { Insert(document.ById(u"d"), child, &document.ById(u"f")); }),
+      "+dfg");
+  EXPECT_EQ(after([&] { Remove(child); }), "+dfg");
+  // Text in no document has no box.
+  Remove(e);
+  EXPECT_EQ(after([&] { one.AppendData(u" four"); }), "dfg");
 }
 
 TEST(StyleInvalidationTest, ChildrenWithStructuralRules) {
