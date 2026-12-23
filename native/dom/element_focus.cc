@@ -66,6 +66,7 @@
 // Upstream: third_party/blink/renderer/core/page/spatial_navigation.cc
 
 #include <algorithm>
+#include <optional>
 #include <vector>
 
 #include "mitto/bindings/dictionaries.h"
@@ -89,6 +90,7 @@
 #include "mitto/dom/pseudo_class_state.h"
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/window.h"
+#include "mitto/layout/inline/offset_mapping.h"
 #include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_object.h"
 #include "mitto/style/computed_style.h"
@@ -124,6 +126,40 @@ SelectionPosition FirstPositionInOrBeforeElement(const Element& element) {
     ++index;
   }
   return {parent, index};
+}
+
+// CanonicalPositionOf() of an editing host's start, which Chrome reads the
+// selection there as: before the first character that the host renders, or
+// before an element that editing passes over if that comes first. A host that
+// renders neither has its own start. The layout must be up to date.
+SelectionPosition FirstRenderedPositionIn(const Element& host) {
+  const SelectionPosition start = FirstPositionInOrBeforeElement(host);
+  if (start.node != &host) {
+    return start;
+  }
+  for (Node* node = host.FirstChild(); node; node = node->NextInTree(&host)) {
+    const LayoutObject* const layout_object = node->GetLayoutObject();
+    if (!layout_object ||
+        layout_object->Style().Visibility() != EVisibility::kVisible) {
+      continue;
+    }
+    if (node->IsTextNode()) {
+      const OffsetMapping* const mapping = OffsetMapping::GetFor(layout_object);
+      const std::optional<uint32_t> offset =
+          mapping ? mapping->StartOfNextNonCollapsedContent(*node, 0)
+                  : std::nullopt;
+      if (offset) {
+        return {node, *offset};
+      }
+    } else if (node->IsElementNode()) {
+      const SelectionPosition position =
+          FirstPositionInOrBeforeElement(static_cast<const Element&>(*node));
+      if (position.node != node) {
+        return position;
+      }
+    }
+  }
+  return start;
 }
 
 // The element, if it is one that holds a frame: an iframe, a frame, an object
@@ -634,9 +670,9 @@ void Element::UpdateSelectionOnFocus(SelectionBehaviorOnFocus behavior,
     return;
   }
   if (IsRootEditableElement(*this)) {
-    // The document's selection collapses at the start of the editing host,
-    // unless it is in the host already, as in a frame that had the focus
-    // before. The focus stays as it is.
+    // The document's selection collapses where the editing host's content
+    // starts, unless it is in the host already, as in a frame that had the
+    // focus before. The focus stays as it is.
     Document& document = GetDocument();
     if (!document.GetFrame()) {
       return;
@@ -649,7 +685,7 @@ void Element::UpdateSelectionOnFocus(SelectionBehaviorOnFocus behavior,
       return;
     }
     selection.SetSelection(
-        SelectionInDomTree::Collapsed(FirstPositionInOrBeforeElement(*this)));
+        SelectionInDomTree::Collapsed(FirstRenderedPositionIn(*this)));
     // RevealSelection() unless `options` prevent it: no scrolling yet.
     return;
   }

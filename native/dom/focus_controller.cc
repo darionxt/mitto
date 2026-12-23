@@ -38,10 +38,13 @@ namespace mitto {
 namespace {
 
 // The document that `frame` shows, as Blink's LocalFrame::View() is there
-// for one, or null.
+// for one, or null, as for a frame that its element's removal detached: its
+// window has lost it, though the frame itself stays until the task ends.
 Document* DocumentOf(const Frame* frame) {
   Window* const window = frame ? frame->DomWindow() : nullptr;
-  return window && window->HasDocument() ? &window->GetDocument() : nullptr;
+  return window && window->GetFrame() == frame && window->HasDocument()
+             ? &window->GetDocument()
+             : nullptr;
 }
 
 // What Blink's DispatchEvent() of an Event::Create() at a window does: a
@@ -179,8 +182,16 @@ bool FocusController::SetFocusedElement(Element* element,
       new_document->FocusedElement() == element) {
     return true;
   }
+  const base::WeakPtr<Frame> held_frame = new_focused_frame
+                                              ? new_focused_frame->GetWeakPtr()
+                                              : base::WeakPtr<Frame>();
   if (old_document && old_document != new_document) {
     old_document->ClearFocusedElement();
+  }
+  // A blur listener may have taken the frame away.
+  if (new_focused_frame && !DocumentOf(held_frame.get())) {
+    SetFocusedFrame(nullptr);
+    return false;
   }
   SetFocusedFrame(new_focused_frame);
   if (new_document) {

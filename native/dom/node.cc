@@ -1009,8 +1009,10 @@ NodeVector Node::ConvertNodeUnionsIntoNodes(
     std::vector<Node*> duplicates;
     for (const cppgc::Persistent<Node>& node : result) {
       if (seen.insert(node.Get()).second) {
-        if (Node* const parent = node->ParentNode()) {
-          parent->ParserRemoveChild(*node);
+        // The focus leaves it first, whose events can move it away.
+        node->Remove(exception_state);
+        if (exception_state.HadException()) {
+          return {};
         }
       } else {
         duplicates.push_back(node.Get());
@@ -1130,14 +1132,15 @@ void Node::ReplaceChildren(const NodeVector& nodes,
                                       kUnsupportedMethod);
     return;
   }
-  if (!EnsurePreInsertionValidity(nodes, nullptr, nullptr, exception_state) ||
-      !RemoveFocusBeforeInsertion(nodes, nullptr, nullptr, exception_state)) {
+  if (!EnsurePreInsertionValidity(nodes, nullptr, nullptr, exception_state)) {
     return;
   }
-  // 3. Replace all with node within this.
+  // 3. Replace all with node within this. The events that fire as the focus
+  // leaves a child can change what may go where, so the insertion checks the
+  // nodes again, as Blink's AppendChildren() does.
   const ChildListMutationScope mutation(*this);
   RemoveChildren();
-  InsertNodes(nodes, nullptr);
+  InsertNodeVector(nodes, nullptr, exception_state);
 }
 
 void Node::Before(const std::vector<bindings::NodeOrDOMString>& nodes,

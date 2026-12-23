@@ -16,22 +16,43 @@
 
 #include "base/memory/scoped_refptr.h"
 #include "base/strings/utf_string_conversions.h"
+#include "mitto/bindings/script_wrappable.h"
+#include "mitto/dom/box_tree.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/html_element.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/test/dom/styled_document.h"
 #include "mitto/test/unit_test.h"
+#include "v8/include/cppgc/persistent.h"
 
 namespace mitto {
 
 namespace {
 
+// A document whose elements have boxes too, which one that can have the focus
+// needs. Without a window, only Update() brings them up to date.
+class BoxedDocument {
+ public:
+  explicit BoxedDocument(std::u16string_view markup)
+      : document_(markup),
+        tree_(bindings::MakeGarbageCollected<BoxTree>(*document_,
+                                                      document_.Engine())) {}
+
+  Element& ById(std::u16string_view id) const { return document_.ById(id); }
+  void Update() const { tree_->Update(); }
+
+ private:
+  const StyledDocument document_;
+  const cppgc::Persistent<BoxTree> tree_;
+};
+
 // The ids among `ids` of the elements that `test` holds for.
 template <typename Test>
-std::vector<std::string> Holding(const StyledDocument& document,
+std::vector<std::string> Holding(const BoxedDocument& document,
                                  const std::vector<std::u16string_view>& ids,
                                  Test test) {
+  document.Update();
   std::vector<std::string> holding;
   for (const std::u16string_view id : ids) {
     if (test(document.ById(id))) {
@@ -42,14 +63,14 @@ std::vector<std::string> Holding(const StyledDocument& document,
 }
 
 std::vector<std::string> Focusable(
-    const StyledDocument& document,
+    const BoxedDocument& document,
     const std::vector<std::u16string_view>& ids) {
   return Holding(document, ids,
                  [](const Element& element) { return element.IsFocusable(); });
 }
 
 TEST(FocusTest, ByKind) {
-  const StyledDocument document(
+  const BoxedDocument document(
       u"<!DOCTYPE html><body>"
       u"<a id=link href=x>a</a><a id=anchor>a</a>"
       u"<button id=button></button><button id=disabled disabled></button>"
@@ -83,7 +104,7 @@ TEST(FocusTest, ByKind) {
 }
 
 TEST(FocusTest, ByTabIndex) {
-  const StyledDocument document(
+  const BoxedDocument document(
       u"<!DOCTYPE html><body>"
       u"<div id=zero tabindex=0>a</div><div id=negative tabindex=-1>b</div>"
       u"<div id=positive tabindex=3>c</div><div id=empty tabindex=''>d</div>"
@@ -104,7 +125,7 @@ TEST(FocusTest, ByTabIndex) {
 }
 
 TEST(FocusTest, ByStyle) {
-  const StyledDocument document(
+  const BoxedDocument document(
       u"<!DOCTYPE html><body>"
       u"<div id=none style=display:none tabindex=0></div>"
       u"<div id=hidden hidden tabindex=0></div>"
@@ -119,7 +140,7 @@ TEST(FocusTest, ByStyle) {
 }
 
 TEST(FocusTest, Inertness) {
-  const StyledDocument document(
+  const BoxedDocument document(
       u"<!DOCTYPE html><body>"
       u"<div id=inert inert tabindex=0><button id=in-inert></button></div>"
       u"<div id=css style=interactivity:inert tabindex=0>"
