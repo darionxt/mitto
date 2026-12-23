@@ -371,6 +371,10 @@ class Element : public Node {
   // The element gets the focus or loses it, as `focus_type` moved it, and so
   // does the host of each shadow tree that it is in.
   virtual void SetFocused(bool now_focused, FocusType focus_type);
+  // Element::FocusStateChanged(): :focus, :focus-visible and :focus-within may
+  // match the element now where they did not, or the other way round, as it or
+  // its frame got the focus or lost it.
+  void FocusStateChanged();
   // UserActionElementTraversal::Next(): the parent in the flat tree, which
   // :focus-within goes up to, but none for an element of the top layer, whose
   // focus stays inside it.

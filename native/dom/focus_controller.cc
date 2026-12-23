@@ -24,13 +24,14 @@
 
 #include "mitto/dom/focus_controller.h"
 
+#include <initializer_list>
+
 #include "mitto/bindings/dictionaries.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/event.h"
 #include "mitto/dom/frame.h"
 #include "mitto/dom/html_frame_owner_element.h"
-#include "mitto/dom/style_version.h"
 #include "mitto/dom/window.h"
 
 namespace mitto {
@@ -92,9 +93,16 @@ void FocusController::SetFocusedFrame(Frame* frame) {
   const base::WeakPtr<Frame> old_frame = focused_frame_;
   focused_frame_ = frame ? frame->GetWeakPtr() : base::WeakPtr<Frame>();
   const base::WeakPtr<Frame> new_frame = focused_frame_;
-  // FrameSelection::SetFrameIsFocused(): what :focus and :focus-visible match
-  // in both frames changes.
-  IncrementStyleVersion();
+  // FrameSelection::FocusedOrActiveStateChanged(): the focused element of each
+  // document stays the same, but matches :focus only while its frame has the
+  // focus.
+  for (const Frame* const changed : {old_frame.get(), new_frame.get()}) {
+    if (Document* const document = DocumentOf(changed)) {
+      if (Element* const focused_element = document->FocusedElement()) {
+        focused_element->FocusStateChanged();
+      }
+    }
+  }
   if (DocumentOf(old_frame.get())) {
     DispatchWindowEvent(*old_frame->DomWindow(), u"blur");
   }
