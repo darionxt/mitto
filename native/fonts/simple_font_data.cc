@@ -34,9 +34,14 @@
 #include <utility>
 
 #include "base/notreached.h"
+#include "mitto/fonts/harfbuzz_face.h"
+#include "mitto/fonts/open_type_vertical_data.h"
 
 namespace mitto::fonts {
 namespace {
+
+// U+6C34, which `ic` measures.
+constexpr uint32_t kCjkWater = 0x6C34;
 
 // SkScalarRoundToScalar().
 float RoundToScalar(float value) {
@@ -189,12 +194,69 @@ std::optional<float> SimpleFontData::WidthForCharacter(
   return platform_data_.GetAdvance(*glyph) / 65536.0f;
 }
 
-float SimpleFontData::TextAutoSpaceInlineSize() const {
+std::optional<float> SimpleFontData::IdeographicAdvanceWidth() const {
   // Use the advance of the CJK water character U+6C34 as the approximated
   // advance of fullwidth ideographic characters, as specified at
   // https://drafts.csswg.org/css-values-4/#ic.
-  constexpr uint32_t kCjkWater = 0x6C34;
-  return WidthForCharacter(kCjkWater).value_or(platform_data_.size()) / 8;
+  return WidthForCharacter(kCjkWater);
+}
+
+std::optional<float> SimpleFontData::IdeographicAdvanceHeight() const {
+  const std::optional<Glyph> cjk_water_glyph =
+      platform_data_.face().GlyphForCharacter(kCjkWater);
+  if (!cjk_water_glyph) {
+    return std::nullopt;
+  }
+  const OpenTypeVerticalData& vertical_data =
+      platform_data_.GetHarfBuzzFace().VerticalData();
+  return vertical_data.AdvanceHeight(*cjk_water_glyph);
+}
+
+std::optional<float> SimpleFontData::IdeographicInlineSize() const {
+  // It should be computed without shaping; i.e., it doesn't include font
+  // features, ligatures/kerning, nor `letter-spacing`.
+  // https://github.com/w3c/csswg-drafts/issues/5498#issuecomment-686902802
+  if (platform_data_.Orientation() != FontOrientation::kVerticalUpright) {
+    return IdeographicAdvanceWidth();
+  }
+
+  // Compute vertical advance if the orientation is `kVerticalUpright`.
+  return IdeographicAdvanceHeight();
+}
+
+float SimpleFontData::ZeroInlineSize() const {
+  // The advance measure of a glyph depends on writing-mode and text-orientation
+  // as well as font settings, text-transform, and any other properties that
+  // affect glyph selection or orientation.
+  // ref: https://drafts.csswg.org/css-values-4/#ch
+  if (const std::optional<Glyph> zero_glyph =
+          platform_data_.face().GlyphForCharacter('0')) {
+    if (platform_data_.Orientation() != FontOrientation::kVerticalUpright) {
+      // Use the advance of the "0" (ZERO, U+0030) as the approximated
+      // advance of European alphanumeric characters as specified at
+      // https://drafts.csswg.org/css-values-4/#ch.
+      return platform_data_.GetAdvance(*zero_glyph) / 65536.0f;
+    }
+    const OpenTypeVerticalData& vertical_data =
+        platform_data_.GetHarfBuzzFace().VerticalData();
+    return vertical_data.AdvanceHeight(*zero_glyph);
+  }
+
+  // In the cases where it is impossible or impractical to determine the
+  // measure of the "0" glyph, it must be assumed to be 0.5em wide by 1em
+  // tall. Thus, the ch unit falls back to 0.5em in the general case, and to
+  // 1em when it would be typeset upright (i.e. writing-mode is vertical-rl or
+  // vertical-lr and text-orientation is upright). Chrome's
+  // CSSChUnitSpecCompliantFallback, which this follows, is on.
+  const float size = platform_data_.size();
+  if (!platform_data_.IsVerticalNonCJKUpright()) {
+    return size * 0.5f;
+  }
+  return size;
+}
+
+float SimpleFontData::TextAutoSpaceInlineSize() const {
+  return IdeographicInlineSize().value_or(platform_data_.size()) / 8;
 }
 
 }  // namespace mitto::fonts

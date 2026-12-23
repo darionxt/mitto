@@ -77,6 +77,7 @@
 #include "mitto/bindings/interfaces_without_class.h"
 #include "mitto/bindings/known_gap.h"
 #include "mitto/bindings/v8_conversions.h"
+#include "mitto/css/css_selector.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/editing_utilities.h"
 #include "mitto/dom/element.h"
@@ -96,7 +97,6 @@
 #include "mitto/dom/pseudo_class_state.h"
 #include "mitto/dom/sandbox_flags.h"
 #include "mitto/dom/shadow_root.h"
-#include "mitto/dom/style_version.h"
 #include "mitto/dom/window.h"
 #include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_object.h"
@@ -319,21 +319,24 @@ void Element::SetFocused(bool now_focused, FocusType focus_type) {
     GetDocument().SetHadKeyboardEvent(false);
   }
   is_focused_ = now_focused;
-  // FocusStateChanged(): :focus, :focus-visible and :focus-within.
-  IncrementStyleVersion();
+  FocusStateChanged();
+}
+
+void Element::FocusStateChanged() {
+  PseudoStateChanged(CssPseudoType::kFocus);
+  PseudoStateChanged(CssPseudoType::kFocusVisible);
+  PseudoStateChanged(CssPseudoType::kFocusWithin);
 }
 
 void Element::SetHasFocusWithinUpToAncestor(bool has_focus_within,
                                             Element* ancestor) {
-  bool changed = false;
   for (Element* element = this; element && element != ancestor;
        element = element->UserActionElementParent()) {
-    changed |= element->has_focus_within_ != has_focus_within;
-    element->has_focus_within_ = has_focus_within;
-  }
-  // FocusWithinStateChanged().
-  if (changed) {
-    IncrementStyleVersion();
+    if (element->has_focus_within_ != has_focus_within) {
+      element->has_focus_within_ = has_focus_within;
+      // FocusWithinStateChanged().
+      element->PseudoStateChanged(CssPseudoType::kFocusWithin);
+    }
   }
 }
 

@@ -47,6 +47,7 @@
 
 #include "base/memory/scoped_refptr.h"
 #include "mitto/fonts/font_face.h"
+#include "mitto/fonts/font_orientation.h"
 
 namespace mitto::fonts {
 
@@ -66,6 +67,9 @@ struct FontKey {
   // advances alone.
   bool synthetic_bold = false;
   bool synthetic_italic = false;
+  // Which glyphs stand upright in vertical text, and which advances they
+  // take.
+  FontOrientation orientation = FontOrientation::kHorizontal;
 };
 
 // The parts of SkFontMetrics that Blink's layout reads, all of them upwards
@@ -95,6 +99,13 @@ class FontPlatformData {
   const FontFace& face() const { return *face_; }
   const FontKey& key() const { return key_; }
   float size() const { return key_.size; }
+  FontOrientation Orientation() const { return key_.orientation; }
+  bool IsVerticalAnyUpright() const {
+    return ::mitto::fonts::IsVerticalAnyUpright(key_.orientation);
+  }
+  bool IsVerticalNonCJKUpright() const {
+    return ::mitto::fonts::IsVerticalNonCJKUpright(key_.orientation);
+  }
 
   // A glyph's advance in 1/65536 px, as HarfBuzz gets it from Skia.
   int32_t GetAdvance(Glyph glyph) const {

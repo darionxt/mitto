@@ -29,12 +29,17 @@
 
 #include <stddef.h>
 
+#include <algorithm>
+#include <iterator>
+
 #include "mitto/dom/element.h"
 #include "mitto/dom/html_slot_element.h"
 #include "mitto/dom/node.h"
+#include "mitto/dom/pseudo_element.h"
 #include "mitto/dom/shadow_root.h"
 #include "mitto/layout/layout_object.h"
 #include "mitto/style/computed_style.h"
+#include "mitto/style/computed_style_constants.h"
 
 namespace mitto::layout_tree_builder_traversal {
 
@@ -66,6 +71,68 @@ Node* FirstOf(const HTMLSlotElement& slot, size_t index) {
   for (; index < children.size(); ++index) {
     if (children[index]->BoxState().parent.Get() == &slot) {
       return children[index];
+    }
+  }
+  return nullptr;
+}
+
+Node* FirstFlatTreeChild(const Node& node) {
+  if (const HTMLSlotElement* const slot = AsSlotWithList(node)) {
+    return FirstOf(*slot, 0);
+  }
+  const Node* parent = &node;
+  if (node.IsElementNode()) {
+    if (const ShadowRoot* const shadow_root =
+            static_cast<const Element&>(node).GetShadowRoot()) {
+      parent = shadow_root;
+    }
+  }
+  return FirstOf(parent->FirstChild(), node);
+}
+
+Node* NextFlatTreeSibling(const Node& node) {
+  const Node* const parent = Parent(node);
+  if (!parent) {
+    return nullptr;
+  }
+  if (const HTMLSlotElement* const slot = AsSlotWithList(*parent)) {
+    const HeapVector<Node>& children = slot->BoxChildren();
+    for (size_t i = 0; i < children.size(); ++i) {
+      if (children[i] == &node) {
+        return FirstOf(*slot, i + 1);
+      }
+    }
+    return nullptr;
+  }
+  return FirstOf(node.NextSibling(), *parent);
+}
+
+void AppendFlatTreeChildren(const Element& element,
+                            std::vector<Node*>& children) {
+  if (const HTMLSlotElement* const slot = AsSlotWithList(element)) {
+    for (Node* const child : slot->BoxChildren().ToVector()) {
+      if (child->BoxState().parent.Get() == &element) {
+        children.push_back(child);
+      }
+    }
+    return;
+  }
+  for (Node* child = FirstFlatTreeChild(element); child;
+       child = FirstOf(child->NextSibling(), element)) {
+    children.push_back(child);
+  }
+}
+
+// The first of the children and pseudo-elements of `parent` from `it` on, a
+// place in kElementChildPseudoOrder.
+template <typename Iterator>
+Node* FirstChildFrom(const Element& parent, Iterator it) {
+  for (; it != kElementChildPseudoOrder.end(); ++it) {
+    Node* const child = *it == kPseudoIdNone
+                            ? FirstFlatTreeChild(parent)
+                            : static_cast<Node*>(parent.GetPseudoElement(*it));
+    if (child) {
+      return child;
     }
   }
   return nullptr;
@@ -126,50 +193,42 @@ Element* ParentElement(const Node& node) {
 
 std::vector<Node*> Children(const Element& element) {
   std::vector<Node*> children;
-  if (const HTMLSlotElement* const slot = AsSlotWithList(element)) {
-    for (Node* const child : slot->BoxChildren().ToVector()) {
-      if (child->BoxState().parent.Get() == &element) {
-        children.push_back(child);
+  const bool has_pseudo_elements = element.HasPseudoElements();
+  for (const PseudoId pseudo_id : kElementChildPseudoOrder) {
+    if (pseudo_id == kPseudoIdNone) {
+      AppendFlatTreeChildren(element, children);
+    } else if (has_pseudo_elements) {
+      if (PseudoElement* const pseudo_element =
+              element.GetPseudoElement(pseudo_id)) {
+        children.push_back(pseudo_element);
       }
     }
-    return children;
-  }
-  for (Node* child = FirstChild(element); child;
-       child = FirstOf(child->NextSibling(), element)) {
-    children.push_back(child);
   }
   return children;
 }
 
 Node* FirstChild(const Node& node) {
-  if (const HTMLSlotElement* const slot = AsSlotWithList(node)) {
-    return FirstOf(*slot, 0);
+  if (!node.IsElementNode() ||
+      !static_cast<const Element&>(node).HasPseudoElements()) {
+    return FirstFlatTreeChild(node);
   }
-  const Node* parent = &node;
-  if (node.IsElementNode()) {
-    if (const ShadowRoot* const shadow_root =
-            static_cast<const Element&>(node).GetShadowRoot()) {
-      parent = shadow_root;
-    }
-  }
-  return FirstOf(parent->FirstChild(), node);
+  return FirstChildFrom(static_cast<const Element&>(node),
+                        kElementChildPseudoOrder.begin());
 }
 
 Node* NextSibling(const Node& node) {
-  const Node* const parent = Parent(node);
-  if (!parent) {
-    return nullptr;
-  }
-  if (const HTMLSlotElement* const slot = AsSlotWithList(*parent)) {
-    const HeapVector<Node>& children = slot->BoxChildren();
-    for (size_t i = 0; i < children.size(); ++i) {
-      if (children[i] == &node) {
-        return FirstOf(*slot, i + 1);
-      }
+  const PseudoId pseudo_id = node.GetPseudoId();
+  if (pseudo_id == kPseudoIdNone) {
+    if (Node* const next = NextFlatTreeSibling(node)) {
+      return next;
     }
+  }
+  const Element* const parent = ParentElement(node);
+  if (!parent || !parent->HasPseudoElements()) {
     return nullptr;
   }
-  return FirstOf(node.NextSibling(), *parent);
+  return FirstChildFrom(*parent, std::next(std::ranges::find(
+                                     kElementChildPseudoOrder, pseudo_id)));
 }
 
 Node* LayoutParent(const Node& node) {
@@ -212,7 +271,15 @@ LayoutObject* NextSiblingLayoutObject(const Node& node) {
     return next;
   }
   LayoutObject* const parent = next->Parent();
-  return IsAnonymousInline(parent) ? parent : next;
+  if (!IsAnonymousInline(parent)) {
+    return next;
+  }
+  // Should return a normal result for display:ruby though it can be an
+  // anonymous inline.
+  if (parent->IsInlineRuby()) [[unlikely]] {
+    return next;
+  }
+  return parent;
 }
 
 }  // namespace mitto::layout_tree_builder_traversal
