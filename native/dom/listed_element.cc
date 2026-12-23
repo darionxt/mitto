@@ -42,6 +42,7 @@
 #include "mitto/dom/id_target_observer.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/shadow_root.h"
+#include "mitto/dom/style_invalidation.h"
 #include "mitto/dom/validity_state.h"
 #include "v8/include/v8-isolate.h"
 
@@ -242,6 +243,7 @@ void ListedElement::SetForm(HTMLFormElement* new_form) {
   // The form's elements collection and its radio node lists keep what they
   // found until the tree version changes.
   IncrementDomTreeVersion();
+  style_invalidation::DidChangeDocument(ToHTMLElement().GetDocument());
   WillChangeForm();
   if (form_) {
     form_->Disassociate(*this);

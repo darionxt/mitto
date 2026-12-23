@@ -169,6 +169,8 @@ source_set("dom") {
     "css_style_rule.h",
     "css_style_sheet.cc",
     "css_style_sheet.h",
+    "cssom/computed_style_property_map.cc",
+    "cssom/computed_style_property_map.h",
     "cssom/css_image_value.cc",
     "cssom/css_image_value.h",
     "cssom/css_keyword_value.cc",
@@ -827,6 +829,8 @@ source_set("dom") {
     "promise_rejection_event.h",
     "property_set_css_style_declaration.cc",
     "property_set_css_style_declaration.h",
+    "pseudo_element.cc",
+    "pseudo_element.h",
     "pseudo_class_state.cc",
     "pseudo_class_state.h",
     "public_url_manager.cc",
@@ -965,6 +969,8 @@ source_set("dom") {
     "style_element.h",
     "style_engine.cc",
     "style_engine.h",
+    "style_invalidation.cc",
+    "style_invalidation.h",
     "style_media.cc",
     "style_media.h",
     "style_resolver.cc",
@@ -1253,13 +1259,15 @@ executable("html_tree_builder_test") {
   }
 }
 
-# Runs Blink's own unit tests of what applies to an element, on V8's C++ heap,
-# with a small stand-in for GoogleTest.
+# Runs Blink's own unit tests of what applies to an element, and the tree of a
+# deeply nested calculation of the Typed OM, on V8's C++ heap, with a small
+# stand-in for GoogleTest.
 executable("dom_test") {
   sources = [
     "//mitto/test/css/css_test_helpers.cc",
     "//mitto/test/css/css_test_helpers.h",
     "//mitto/test/dom/box_tree_test.cc",
+    "//mitto/test/dom/css_math_value_test.cc",
     "//mitto/test/dom/dom_test_helpers.cc",
     "//mitto/test/dom/dom_test_helpers.h",
     "//mitto/test/dom/element_rule_collector_test.cc",
@@ -1269,6 +1277,7 @@ executable("dom_test") {
     "//mitto/test/dom/selector_checker_test.cc",
     "//mitto/test/dom/style_adjuster_test.cc",
     "//mitto/test/dom/style_engine_test.cc",
+    "//mitto/test/dom/style_invalidation_test.cc",
     "//mitto/test/dom/styled_document.cc",
     "//mitto/test/dom/styled_document.h",
     "//mitto/test/unit_test.cc",

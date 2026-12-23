@@ -48,6 +48,7 @@
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/pseudo_class_state.h"
+#include "mitto/dom/pseudo_element.h"
 #include "mitto/dom/style_resolver.h"
 #include "mitto/dom/window.h"
 #include "mitto/layout/layout_object.h"
@@ -66,44 +67,6 @@ namespace {
 
 const bindings::RuntimeFeatureSet& Features() {
   return bindings::PerIsolateData::From(v8::Isolate::GetCurrent())->features();
-}
-
-// The value of position-visibility before Chrome 157, which says
-// anchors-visible for anchor-visible.
-scoped_refptr<const CssValue> PluralPositionVisibilityValue(
-    const ComputedStyle& style) {
-  scoped_refptr<const CssValue> value =
-      computed_value_conversion::ValueOf(style.GetPositionVisibility(), style);
-  const auto* const list = DynamicTo<CssValueList>(value.get());
-  if (!list) {
-    return value;
-  }
-  CssValueList::Values keywords;
-  for (const scoped_refptr<const CssValue>& item : *list) {
-    const bool is_visible =
-        To<CssIdentifierValue>(*item).value_id() == CssValueId::kAnchorVisible;
-    keywords.push_back(is_visible ? base::MakeRefCounted<CssIdentifierValue>(
-                                        CssValueId::kAnchorsVisible)
-                                  : item);
-  }
-  return base::MakeRefCounted<CssValueList>(CssValueList::Separator::kSpace,
-                                            std::move(keywords));
-}
-
-// ComputableProperties(), in their order. The features stay as they are for as
-// long as the process runs.
-const std::vector<CssPropertyId>& ComputableProperties() {
-  static const base::NoDestructor<std::vector<CssPropertyId>> properties([] {
-    const bindings::RuntimeFeatureSet& features = Features();
-    std::vector<CssPropertyId> exposed;
-    for (const CssPropertyId property : ComputableCssProperties()) {
-      if (CssProperty::Get(property).IsWebExposed(features)) {
-        exposed.push_back(property);
-      }
-    }
-    return exposed;
-  }());
-  return *properties;
 }
 
 // Whether Chrome reads the value of `property`, or of one of its longhands, off
@@ -127,6 +90,45 @@ void ThrowReadOnly(std::string_view property_name,
 }
 
 }  // namespace
+
+scoped_refptr<const CssValue> PluralPositionVisibilityValue(
+    const ComputedStyle& style) {
+  if (Features().IsEnabled(
+          bindings::RuntimeFeature::kPositionVisibilitySingularValues)) {
+    return nullptr;
+  }
+  scoped_refptr<const CssValue> value =
+      computed_value_conversion::ValueOf(style.GetPositionVisibility(), style);
+  const auto* const list = DynamicTo<CssValueList>(value.get());
+  if (!list) {
+    return value;
+  }
+  CssValueList::Values keywords;
+  for (const scoped_refptr<const CssValue>& item : *list) {
+    const bool is_visible =
+        To<CssIdentifierValue>(*item).value_id() == CssValueId::kAnchorVisible;
+    keywords.push_back(is_visible ? base::MakeRefCounted<CssIdentifierValue>(
+                                        CssValueId::kAnchorsVisible)
+                                  : item);
+  }
+  return base::MakeRefCounted<CssValueList>(CssValueList::Separator::kSpace,
+                                            std::move(keywords));
+}
+
+const std::vector<CssPropertyId>& ComputableProperties() {
+  // The features stay as they are for as long as the process runs.
+  static const base::NoDestructor<std::vector<CssPropertyId>> properties([] {
+    const bindings::RuntimeFeatureSet& features = Features();
+    std::vector<CssPropertyId> exposed;
+    for (const CssPropertyId property : ComputableCssProperties()) {
+      if (CssProperty::Get(property).IsWebExposed(features)) {
+        exposed.push_back(property);
+      }
+    }
+    return exposed;
+  }());
+  return *properties;
+}
 
 CSSComputedStyleDeclaration::CSSComputedStyleDeclaration(
     Element& element,
@@ -240,10 +242,11 @@ scoped_refptr<const CssValue> CSSComputedStyleDeclaration::GetPropertyCssValue(
   if (name.id() == CssPropertyId::kTransform && !has_box) {
     return base::MakeRefCounted<CssIdentifierValue>(CssValueId::kNone);
   }
-  if (name.id() == CssPropertyId::kPositionVisibility &&
-      !Features().IsEnabled(
-          bindings::RuntimeFeature::kPositionVisibilitySingularValues)) {
-    return PluralPositionVisibilityValue(*style);
+  if (name.id() == CssPropertyId::kPositionVisibility) {
+    if (scoped_refptr<const CssValue> plural =
+            PluralPositionVisibilityValue(*style)) {
+      return plural;
+    }
   }
   scoped_refptr<const CssValue> value;
   bool is_known_gap = false;
@@ -268,25 +271,30 @@ scoped_refptr<const CssValue> CSSComputedStyleDeclaration::GetPropertyCssValue(
 
 const LayoutObject* CSSComputedStyleDeclaration::UpdateLayoutFor(
     const CssPropertyName& name) const {
-  // UpdateStyleAndLayoutIfNeeded(). A pseudo-element has no box of its own yet.
-  // These two give their longhands' used values without asking for a layout, so
-  // they go by the last one.
+  // UpdateStyleAndLayoutIfNeeded(). These two give their longhands' used values
+  // without asking for a layout, so they go by the last one.
   const bool goes_by_last_layout = name.id() == CssPropertyId::kPaddingBlock ||
                                    name.id() == CssPropertyId::kPaddingInline;
   if (name.IsCustomProperty() || !element_->IsConnected() ||
       !pseudo_element_.is_valid ||
-      PseudoIdOfSelector(pseudo_element_.type) != kPseudoIdNone ||
       !(goes_by_last_layout ||
         CssProperty::Get(name.id()).Has(CssProperty::kLayoutDependent))) {
     return nullptr;
   }
   Document& document = element_->GetDocument();
   document.UpdateStyleAndLayoutTree();
-  if (!element_->GetLayoutObject() || goes_by_last_layout) {
-    return element_->GetLayoutObject();
+  const PseudoId pseudo_id = PseudoIdOfSelector(pseudo_element_.type);
+  const Element* const styled_element =
+      pseudo_id == kPseudoIdNone ? element_.Get()
+                                 : element_->GetPseudoElement(pseudo_id);
+  if (!styled_element || !styled_element->GetLayoutObject()) {
+    return nullptr;
+  }
+  if (goes_by_last_layout) {
+    return styled_element->GetLayoutObject();
   }
   document.UpdateStyleAndLayout();
-  return element_->GetLayoutObject();
+  return styled_element->GetLayoutObject();
 }
 
 const ComputedStyle* CSSComputedStyleDeclaration::Style() const {
