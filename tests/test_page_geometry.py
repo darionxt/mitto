@@ -79,9 +79,16 @@ _READS = (
     ("markup", "known_gaps"),
     [
         ("<div><p id=target></p></div>", ()),
-        # Layout only stands in for that of a grid, and does not place a box positioned out of flow yet.
+        # Layout only stands in for that of a grid.
         ("<div style='display: grid'><p id=target></p></div>", _READS),
-        ("<div style='position: absolute'><p id=target></p></div>", _READS),
+        ("<div style='position: absolute'><p id=target></p></div>", ()),
+        ("<div style='position: sticky; top: 0'><p id=target></p></div>", ()),
+        # Layout does not place a box by an inline box yet, nor move a sticky inline box.
+        (
+            "<span style='position: relative'><div style='position: absolute'><p id=target></p></div></span>",
+            _READS,
+        ),
+        ("<p><span style='position: sticky; top: 0'><img id=target></span></p>", _READS),
         # Inline boxes have no rects yet, so neither has an offset from one.
         ("<span id=target></span>", _READS),
         (

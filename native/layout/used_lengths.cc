@@ -77,18 +77,6 @@ bool IsPadding(CssPropertyId property) {
          property == CssPropertyId::kPaddingLeft;
 }
 
-// Whether the position of the box, or of one around it, is computed against an
-// inline box, for which layout takes the nearest block container so far.
-bool GoesByInlineContainer(const LayoutObject& object) {
-  for (const LayoutObject* box = &object; box; box = box->Parent()) {
-    if (box->IsOutOfFlowPositioned() && !box->IsLayoutView() &&
-        box->Container()->IsLayoutInline()) {
-      return true;
-    }
-  }
-  return false;
-}
-
 // Whether a relative inset of `style` needs the size of its containing block:
 // where it, or the opposite one when it is auto, has a percentage.
 bool NeedsContainerSize(const ComputedStyle& style, CssPropertyId property) {
@@ -269,6 +257,16 @@ std::optional<float> UnlessFixed(const Length& length, LayoutUnit used) {
 }
 
 }  // namespace
+
+bool GoesByInlineContainer(const LayoutObject& object) {
+  for (const LayoutObject* box = &object; box; box = box->Parent()) {
+    if (box->IsOutOfFlowPositioned() && !box->IsLayoutView() &&
+        box->Container()->IsLayoutInline()) {
+      return true;
+    }
+  }
+  return false;
+}
 
 bool BoxUsedLengths::IsKnownGap(CssPropertyId property_id) const {
   const CssProperty& property = CssProperty::Get(property_id);
