@@ -200,7 +200,7 @@ TEST(BoxTreeTest, BodyWhateverItsDisplay) {
   EXPECT_FALSE(document.ById(u"d").GetLayoutObject()->IsBody());
   EXPECT_FALSE(body.SlowLastChild()->IsBody());
   EXPECT_FALSE(document.View().IsBody());
-  EXPECT_FALSE(document.View().SlowFirstChild()->IsBody());
+  EXPECT_FALSE(body.Parent()->IsBody());
 
   document.SetStyle(u"b", u"display: inline");
   document.Update();
