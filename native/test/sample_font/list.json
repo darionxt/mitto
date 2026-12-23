@@ -2,8 +2,8 @@
  "files": [
   {
    "file": "sample.ttc",
-   "size": 6092,
-   "sha256": "35f3a2d171cc426d09ee8eb3ef503a88c81dae787d59bf647c9d6f7d952484da",
+   "size": 6228,
+   "sha256": "336ecb9a6dfc8721555f900cc488ef9e1774f50395ae8dd5a8871a7b8dab3082",
    "faces": ["sample-0", "sample-1", "sample-2"]
   }
  ]
