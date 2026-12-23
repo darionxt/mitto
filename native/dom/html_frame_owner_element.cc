@@ -646,6 +646,10 @@ void HTMLFrameOwnerElement::DisconnectContentFrame() {
   content_frame_ = nullptr;
 }
 
+Element::FocusableState HTMLFrameOwnerElement::SupportsFocus() const {
+  return FocusableState::kFocusable;
+}
+
 bool HTMLFrameOwnerElement::IsKeyboardFocusable() const {
   return content_frame_ && HTMLElement::IsKeyboardFocusable();
 }

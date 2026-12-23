@@ -513,6 +513,10 @@ const bindings::WrapperTypeInfo* SVGDefsElement::GetWrapperTypeInfo() const {
   return &bindings::V8SVGDefsElement::kWrapperTypeInfo;
 }
 
+Element::FocusableState SVGDefsElement::SupportsFocus() const {
+  return FocusableState::kNotFocusable;
+}
+
 // static
 SVGDescElement* SVGDescElement::Create(Document& document) {
   return bindings::MakeGarbageCollected<SVGDescElement>(document);

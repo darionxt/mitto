@@ -104,9 +104,7 @@ class HTMLFrameOwnerElement : public HTMLElement {
   // navigation reaches it while it has a frame. Focusing an iframe or a frame
   // focuses its frame, and the frame loses the focus with it, if it still
   // has it.
-  FocusableState SupportsFocus() const override {
-    return FocusableState::kFocusable;
-  }
+  FocusableState SupportsFocus() const override;
   bool IsKeyboardFocusable() const override;
   void SetFocused(bool now_focused, FocusType focus_type) override;
 

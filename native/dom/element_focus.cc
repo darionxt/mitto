@@ -11,6 +11,8 @@
 // Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2012, 2013 Apple Inc.
 // All rights reserved.
 //           (C) 2007 Eric Seidel (eric@webkit.org)
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2013 Apple Inc. All rights
+// reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -61,11 +63,13 @@
 // lock is activated. An element of SVG inside an svg element has no box in a
 // Page (layout_object_factory.cc), so it can't have the focus, a Known Gap.
 //
+// Upstream: third_party/blink/renderer/core/dom/container_node.cc
 // Upstream: third_party/blink/renderer/core/dom/element.cc
 // Upstream: third_party/blink/renderer/core/dom/user_action_element_traversal.h
 // Upstream: third_party/blink/renderer/core/page/spatial_navigation.cc
 
 #include <algorithm>
+#include <optional>
 #include <vector>
 
 #include "mitto/bindings/dictionaries.h"
@@ -92,6 +96,7 @@
 #include "mitto/dom/pseudo_class_state.h"
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/window.h"
+#include "mitto/layout/inline/offset_mapping.h"
 #include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_object.h"
 #include "mitto/style/computed_style.h"
@@ -127,6 +132,67 @@ SelectionPosition FirstPositionInOrBeforeElement(const Element& element) {
     ++index;
   }
   return {parent, index};
+}
+
+// The place before what `node` itself shows of the host around it that a caret
+// can stand before: the first character that a text renders, or an element
+// that editing passes over. Null if there is none.
+SelectionPosition RenderedPositionAt(Node& node) {
+  const LayoutObject* const layout_object = node.GetLayoutObject();
+  if (!layout_object ||
+      layout_object->Style().Visibility() != EVisibility::kVisible) {
+    return {};
+  }
+  if (node.IsTextNode()) {
+    const OffsetMapping* const mapping = OffsetMapping::GetFor(layout_object);
+    const std::optional<uint32_t> offset =
+        mapping ? mapping->StartOfNextNonCollapsedContent(node, 0)
+                : std::nullopt;
+    return offset ? SelectionPosition{&node, *offset} : SelectionPosition();
+  }
+  if (!node.IsElementNode()) {
+    return {};
+  }
+  const SelectionPosition position =
+      FirstPositionInOrBeforeElement(static_cast<const Element&>(node));
+  return position.node == &node ? SelectionPosition() : position;
+}
+
+// Where Chrome reads the selection at an editing host's start, which
+// CanonicalPositionOf() finds: before the first thing in it that a caret can
+// stand before, or the start itself if there is none. Where an element that
+// can't be edited comes first, it is the start of the block around that one,
+// or null, for no selection, if the element is a block that shows something.
+// The layout must be up to date.
+SelectionPosition FirstCaretPositionIn(const Element& host) {
+  const SelectionPosition start = FirstPositionInOrBeforeElement(host);
+  if (start.node != &host) {
+    return start;
+  }
+  for (Node* node = host.FirstChild(); node; node = node->NextInTree(&host)) {
+    const LayoutObject* const layout_object = node->GetLayoutObject();
+    if (layout_object && node->IsElementNode() && !IsEditable(*node)) {
+      if (!layout_object->IsInline()) {
+        for (Node* inner = node->FirstChild(); inner;
+             inner = inner->NextInTree(node)) {
+          if (!RenderedPositionAt(*inner).IsNull()) {
+            return {};
+          }
+        }
+      }
+      Node* block = node->ParentNode();
+      while (block != &host && (!block->GetLayoutObject() ||
+                                block->GetLayoutObject()->IsInline())) {
+        block = block->ParentNode();
+      }
+      return {block, 0};
+    }
+    const SelectionPosition position = RenderedPositionAt(*node);
+    if (!position.IsNull()) {
+      return position;
+    }
+  }
+  return start;
 }
 
 // The element, if it is one that holds a frame: an iframe, a frame, an object
@@ -649,9 +715,9 @@ void Element::UpdateSelectionOnFocus(SelectionBehaviorOnFocus behavior,
     return;
   }
   if (IsRootEditableElement(*this)) {
-    // The document's selection collapses at the start of the editing host,
-    // unless it is in the host already, as in a frame that had the focus
-    // before. The focus stays as it is.
+    // The document's selection collapses where the editing host's content
+    // starts, unless it is in the host already, as in a frame that had the
+    // focus before. The focus stays as it is.
     Document& document = GetDocument();
     if (!document.GetFrame()) {
       return;
@@ -663,8 +729,12 @@ void Element::UpdateSelectionOnFocus(SelectionBehaviorOnFocus behavior,
     if (!start.IsNull() && RootEditableElementOf(*start.node) == this) {
       return;
     }
-    selection.SetSelection(
-        SelectionInDomTree::Collapsed(FirstPositionInOrBeforeElement(*this)));
+    const SelectionPosition caret = FirstCaretPositionIn(*this);
+    if (caret.IsNull()) {
+      selection.Clear();
+    } else {
+      selection.SetSelection(SelectionInDomTree::Collapsed(caret));
+    }
     // RevealSelection() unless `options` prevent it: no scrolling yet.
     return;
   }
