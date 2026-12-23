@@ -582,7 +582,7 @@ The two have fonts of their own, so there are numbers for each, and a Machine's 
 | `list.json` | The version of Windows and of Chrome that the numbers come from, and each font file by its name, size and SHA-256, with its faces |
 | `faces/*.json` | A face, or a variable face at the coordinates of one of its named instances |
 | `strikes.json` | The widths that GDI gives at whole sizes, for the few faces with bitmap strikes that Chrome measures that way, and the characters that a made-up bold leaves as wide as they are |
-| `emoji.json` | The width of each of Unicode's emoji sequences in Segoe UI Emoji that its glyphs alone do not give |
+| `emoji.json` | The width of each of Unicode's emoji sequences that Segoe UI Emoji's own glyphs and ligatures do not give |
 | `families.json` | The families as DirectWrite groups the faces, with the weight, width and style of each font in them. Beside the faces' own fonts those are the bold and slanted ones that DirectWrite makes up. It has the fonts of Windows' own files alone, and none that an app adds to one of those families |
 | `fallback.json` | The face that draws a character which the page's own font has not, where Chrome asks DirectWrite for one |
 
@@ -613,6 +613,8 @@ A face holds:
 | Arabic | Calibri and Calibri Light | 136 | 32 | 136 | 32 |
 | ASCII's characters in a row | Gabriola | 68 | 0 | 68 | 0 |
 | Japanese | Mongolian Baiti | 68 | 0 | 68 | 68 |
+
+In vertical lines the heights of the same texts were checked, at the same sizes and scales in upright and in mixed orientation, and at 16 px on their side. On Windows 11, 206,412 of 243,880 come out exact, and on Windows 10, 209,504 of 247,520. Of the others, 19,380 and 19,656 are the families and texts of the table, and 18,088 and 18,360 the emoji in every family but Segoe UI Symbol, one of which Segoe UI Emoji draws as several glyphs.
 
 Han text is not in the count, for every family alike, since which font draws it goes by more than the family.
 

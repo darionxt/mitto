@@ -1481,9 +1481,9 @@ A page learns its machine's fonts from how wide text comes out, so a Page has th
 
 `fonts_test` checks the fonts against what Chrome on Windows 10 and on Windows 11 made of the same ones, and the rest with the cases of Blink's own tests ([building.md](building.md#the-fonts-test)).
 
-**Known Gaps**. The first three, and the one of variation selectors, are gaps of the numbers, which the caller's copy of a font fills. How close text then comes to Chrome's is measured with a font of our own so far, and not yet with Windows'.
+**Known Gaps**. The first three, and those of variation selectors and of emoji, are gaps of the numbers, which the caller's copy of a font fills. How close text then comes to Chrome's is measured with a font of our own so far, and not yet with Windows'.
 
-- A font's rules that change a glyph by its neighbours, by the features of one script or by the text's language are not in the numbers. The counts are of the runs at four scales that [persona.md](persona.md#the-fonts) describes, and the same on Windows 10 and Windows 11 where there is one.
+- A font's rules that change a glyph by its neighbours, by the features of one script or by the text's language are not in the numbers. So the widths of the texts below differ, and their heights in vertical lines too. The counts are of the widths' runs at four scales that [persona.md](persona.md#the-fonts) describes, which counts the heights as well, and the same on Windows 10 and Windows 11 where there is one.
   - Devanagari and the other scripts of India come out as wide as their letters alone: the Devanagari text about 6 % too wide, in all of its runs, 9,112 on Windows 11 and 9,248 on Windows 10.
   - Letters that change with their neighbours differ in Segoe Script, in 408 runs, in Gabriola, in 68, and in Windows 11's Mongolian Baiti, in 68.
   - The space between Arabic words in Calibri and Calibri Light is too wide: by 1/29 em in the text of the test, in 104 runs.
@@ -1497,6 +1497,7 @@ A page learns its machine's fonts from how wide text comes out, so a Page has th
 - A font's own glyphs for a character and a variation selector, beside those of emoji: the table does not say which a font has. Where a copy of the caller's has none, Chrome looks in the text's other fonts first, while the copy keeps the character here.
 - With a copy, a glyph that only a rule draws takes the whole pixels nearest to its advance at the sizes where the old faces with bitmaps have GDI's widths, which the numbers hold for characters alone. A variable font whose file does not say in `HVAR` how its advances vary is left to the numbers.
 - In vertical text, a caller's copy of a font has all of its rules, but not yet the vertical advances of the glyphs that only they draw.
+- An emoji sequence that Segoe UI Emoji draws with several glyphs although their widths do not add up, such as a family, is as tall as one glyph in upright text, since the numbers have only the width of the whole. Where the widths add up, as those of a flag's two letters do, each glyph has its height.
 - A glyph whose vertical advance the numbers do not hold, such as the missing glyph or one that only a rule other than `vert` draws, takes the font's ascent and descent, as in a font without vertical metrics.
 - On Windows 10, Yu Gothic's Bold, Light and Regular give some of their narrower glyphs for `text-combine-upright` by rules that are no single substitutions, which the numbers do not hold.
 - The baselines other than the alphabetic one that a font's `BASE` table gives, which a canvas's `textBaseline` takes.
