@@ -107,6 +107,7 @@
 #include "mitto/layout/layout_view.h"
 #include "mitto/layout/physical_box_fragment.h"
 #include "mitto/layout/scrollbars.h"
+#include "mitto/layout/sticky_position.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/length_functions.h"
 #include "mitto/style/length_types.h"
@@ -128,6 +129,15 @@ PhysicalOffset OffsetFromScrollableContainer(const LayoutObject& object,
   }
 
   return -ScrolledContentOffset(To<LayoutBox>(container));
+}
+
+// LayoutBoxModelObject::StickyPositionOffset(), or nothing for what is not
+// sticky, or not kept anywhere. A sticky inline box does not move yet.
+PhysicalOffset StickyPositionOffset(const LayoutObject& object) {
+  const auto* const box = DynamicTo<LayoutBox>(object);
+  const StickyPosition* const sticky_position =
+      box ? box->GetStickyPosition() : nullptr;
+  return sticky_position ? sticky_position->Offset() : PhysicalOffset();
 }
 
 // LayoutBox::PaddingOutsets(): the padding that layout gave the box.
@@ -166,6 +176,8 @@ PhysicalOffset AdjustedPositionRelativeTo(const LayoutBoxModelObject& object,
   if (const auto* offset_parent_object =
           DynamicTo<LayoutBoxModelObject>(offset_parent->GetLayoutObject())) {
     if (!object.IsOutOfFlowPositioned()) {
+      reference_point += StickyPositionOffset(object);
+
       // Note that we may fail to find |offsetParent| while walking the
       // container chain, if |offsetParent| is an inline split into
       // continuations: <body style="display:inline;" id="offsetParent">
@@ -224,12 +236,12 @@ PhysicalRect BoundingBoxRelativeToFirstFragment(const LayoutBox& box) {
 PhysicalOffset OffsetFromContainer(const LayoutObject& object,
                                    const LayoutObject& container) {
   DCHECK_EQ(&container, object.Container());
+  // LayoutBoxModelObject::OffsetFromContainerInternal().
+  PhysicalOffset offset = StickyPositionOffset(object);
   // LayoutBox::OffsetFromContainerInternal(): the location that layout gave
-  // the box. LayoutBoxModelObject's adds a sticky box's offset, which no box
-  // has yet.
-  PhysicalOffset offset;
+  // the box.
   if (const auto* box = DynamicTo<LayoutBox>(object)) {
-    offset = box->PhysicalLocation();
+    offset += box->PhysicalLocation();
   }
   // LayoutObject::OffsetFromContainerInternal().
   if (container.IsScrollContainer()) {
@@ -780,9 +792,10 @@ bool BoxToVisualRectInAncestorSpace(const LayoutBox& box,
     return true;
   }
 
-  // Blink adds a sticky box's offset here, and the scroll of an anchored
-  // box's anchor, which no box has yet.
-  const PhysicalOffset container_offset = box.PhysicalLocation();
+  // Blink adds the scroll of an anchored box's anchor here, which no box has
+  // yet.
+  const PhysicalOffset container_offset =
+      box.PhysicalLocation() + StickyPositionOffset(box);
 
   if (!MapVisualRectToContainer(box, *container, container_offset, ancestor,
                                 visual_rect_flags, transform_state)) {
