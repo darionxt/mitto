@@ -297,6 +297,9 @@ bool BoxUsedLengths::IsKnownGap(CssPropertyId property_id) const {
 
 scoped_refptr<const CssValue> BoxUsedLengths::TransformValueOf(
     CssPropertyId longhand) const {
+  using computed_value_conversion::PixelValue;
+  using computed_value_conversion::SpaceSeparated;
+
   const ComputedStyle& style = layout_object_.Style();
   // ComputedStyleUtils::ReferenceBoxForTransform(): the border box of a box,
   // and nothing of another object, which SVG's would have otherwise.
