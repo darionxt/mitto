@@ -115,10 +115,12 @@ def _width(text: str, document_of: str = "document") -> str:
 
 _FRAME = "document.body.appendChild(document.createElement('iframe')).contentDocument"
 
-# How wide "ab" is by the numbers that the Page has of Arial, and by the sample font, which draws an "a" before a "b" by
-# another glyph.
+# How wide "ab" is by the numbers that the Page has of Arial, where each letter is 1139 of 2048 units wide, and "ab" and
+# "aab" by the sample font in Arial's place. It draws an "a" before a "b" by another glyph, 300 units wide. Only a glyph
+# that no character has takes its width from the file. The others' are in the numbers, which came from Windows' own.
 _BY_NUMBERS = "1112.31px"
-_BY_COPY = f"{300 + 510}px"
+_BY_COPY = "702.641px"
+_LONGER_BY_COPY = "1258.8px"
 
 
 @pytest.fixture
@@ -159,7 +161,7 @@ def test_a_page_measures_text_by_the_callers_copy_and_asks_for_a_face_once(page:
 
     assert _measure(page, _width("ab"), copies, asked) == _BY_COPY
     # Another text, and another document of the Page.
-    assert _measure(page, _width("aab"), copies, asked) == f"{500 + 300 + 510}px"
+    assert _measure(page, _width("aab"), copies, asked) == _LONGER_BY_COPY
     assert _measure(page, _width("ab", _FRAME), copies, asked) == _BY_COPY
     assert asked.count(_ARIAL.face()) == 1
     assert len(set(asked)) == len(asked)
