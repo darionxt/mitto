@@ -196,7 +196,9 @@
      <div id=turned style="width: 100px; height: 100px; overflow: hidden"><div style="width: 200px; height: 20px;
        transform: rotate(90deg)"></div></div>
      <div id=nested style="width: 100px; height: 100px"><div style="transform: translateY(40px)">
-       <div style="width: 10px; height: 100px; transform: translateX(300px)"></div></div></div>`,
+       <div style="width: 10px; height: 100px; transform: translateX(300px)"></div></div></div>
+     <div id=in_a_line style="width: 100px; height: 100px; font-size: 0"><div style="display: inline-block;
+       vertical-align: top; width: 100px; height: 100px; transform: translate(150px, 20px)"></div></div>`,
     sizes,
   );
   run("computed transforms", ({ root, element }) => {
