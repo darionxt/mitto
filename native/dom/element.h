@@ -524,6 +524,28 @@ class Element : public Node {
   }
   void SetComputedStyle(scoped_refptr<const ComputedStyle> style,
                         uint64_t version);
+  // What StyleEngine keeps of the element to tell which styles are out of date.
+  struct StyleMarks {
+    // Whether the element's own is.
+    bool is_outdated = false;
+    // Whether attr() in a rule has read an attribute of it.
+    bool reads_attributes = false;
+    // Whether one in a container query of what is in it may have.
+    bool has_attributes_in_queries = false;
+    // The versions from which on the styles of its children and those of all
+    // that is in it, in the flat tree, go by something else than before.
+    uint64_t children_outdated_from = 0;
+    uint64_t descendants_outdated_from = 0;
+  };
+  StyleMarks& GetStyleMarks() { return style_marks_; }
+  // The last version that the style was brought up to date for, or 0.
+  uint64_t ComputedStyleVersion() const { return computed_style_version_; }
+  // The style of any version, or null.
+  const scoped_refptr<const ComputedStyle>& LastComputedStyle() const {
+    return computed_style_;
+  }
+  // The style is also that of `version`.
+  void KeepComputedStyle(uint64_t version);
   // By the pseudo-element and the name in its parentheses.
   using PseudoElementStyles = std::map<std::pair<PseudoId, std::u16string>,
                                        scoped_refptr<const ComputedStyle>>;
@@ -1002,6 +1024,7 @@ class Element : public Node {
   scoped_refptr<const ComputedStyle> computed_style_;
   // The StyleEngine::Version() that `computed_style_` is of.
   uint64_t computed_style_version_ = 0;
+  StyleMarks style_marks_;
   std::unique_ptr<PseudoElementStyles> pseudo_element_styles_;
   scoped_refptr<const ComputedStyle> box_style_;
   cppgc::Member<PseudoElementData> pseudo_elements_;
