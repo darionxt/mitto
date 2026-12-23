@@ -4966,6 +4966,7 @@ void PageFrame::RestoreDocument(DocumentLoader& loader) {
   Window& window = *window_;
   window.SetFrame(this);
   DidShowDocument(window);
+  FocusTopLevelFrame();
   window.SetNavigationClient(this);
   window.SetBackForwardCacheEviction(base::RepeatingClosure());
   runner_->sender()->SendDocumentRestored(page_window_->id(),
@@ -5045,6 +5046,13 @@ void PageFrame::RestoreDocument(DocumentLoader& loader) {
       base::BindOnce(&PageFrame::ResumeAnimationFrames,
                      weak_factory_.GetWeakPtr(), window.DocumentId()));
   ReleaseRecords(window.DocumentId());
+}
+
+void PageFrame::FocusTopLevelFrame() {
+  if (FocusController* const focus =
+          parent_ ? nullptr : ExistingFocusController()) {
+    focus->SetFocusedFrame(this);
+  }
 }
 
 void PageFrame::ResumeAnimationFrames(uint64_t document) {
@@ -5991,6 +5999,7 @@ Document& PageFrame::CommitDocument(
   required_csp_ = current_->TakeRequiredCsp();
   document->SetHttpStatusCode(current_->status());
   DidShowDocument(*window_);
+  FocusTopLevelFrame();
   WarnIfSandboxIneffective();
   // NavigationRequest::ProcessOriginAgentClusterEndResult(), once the browser
   // has heard of the commit, of what the browser decided, which a sandbox's

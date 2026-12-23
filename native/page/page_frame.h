@@ -366,6 +366,12 @@ class PageFrame final : public NavigationClient, public Frame {
   // its place, thaws, and shows again, as Chrome's browser restores a page
   // from its BackForwardCacheImpl. `loader` goes.
   void RestoreDocument(DocumentLoader& loader);
+  // A top-level frame takes the focus as the browser's response or its
+  // back/forward cache gives it a document, since the frame that had it may
+  // have gone with the last one: RenderFrameHostManager::CommitPending()
+  // focuses the new page's view if the old one's had the focus, and Blink's
+  // FocusController::FocusHasChanged() then gives it to the main frame.
+  void FocusTopLevelFrame();
   // The Session asks for the stored document `document` to go, as another of
   // its documents waits for what that one holds, or as the traversal that
   // waits to restore it gets a response instead. One that is back, or has
