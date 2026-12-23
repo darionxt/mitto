@@ -887,8 +887,8 @@ TEST(BoxTreeTest, PositionedBoxes) {
   EXPECT_EQ(document.Place(u"r"), "50x100@0,0");
 }
 
-// One that comes among the items of lines, which nothing lays out yet, keeps
-// no size of its earlier layout, and reads as a box without layout does.
+// One that comes among the items of lines is laid out with them, and what is in
+// it goes by its new size.
 TEST(BoxTreeTest, PositionedBoxAmongLines) {
   const BoxedDocument document(
       u"<!DOCTYPE html><body style='margin: 0'><div id=p>"
@@ -917,22 +917,19 @@ TEST(BoxTreeTest, PositionedBoxAmongLines) {
                                    exception_state);
   document.SetStyle(u"a", u"position: absolute; width: 40px; height: 10%");
   document.SetStyle(u"s", u"position: relative");
-  document.Place(u"p");
+  EXPECT_EQ(document.Place(u"a"), "40x60@0,0");
   const LayoutObject& moved = *document.ById(u"a").GetLayoutObject();
-  EXPECT_EQ(BoxUsedLengths(moved).LengthOf(CssPropertyId::kWidth),
-            std::nullopt);
-  EXPECT_TRUE(BoxUsedLengths(moved).IsKnownGap(CssPropertyId::kWidth));
-  EXPECT_TRUE(BoxUsedLengths(moved).IsKnownGap(CssPropertyId::kHeight));
-  // And so does what is in it.
+  EXPECT_EQ(BoxUsedLengths(moved).LengthOf(CssPropertyId::kWidth), 40);
+  EXPECT_FALSE(BoxUsedLengths(moved).IsKnownGap(CssPropertyId::kWidth));
+  EXPECT_FALSE(BoxUsedLengths(moved).IsKnownGap(CssPropertyId::kHeight));
   const BoxUsedLengths inner(*document.ById(u"c").GetLayoutObject());
-  EXPECT_EQ(inner.LengthOf(CssPropertyId::kWidth), std::nullopt);
-  EXPECT_TRUE(inner.IsKnownGap(CssPropertyId::kWidth));
-  EXPECT_EQ(inner.LengthOf(CssPropertyId::kPaddingLeft), std::nullopt);
-  EXPECT_TRUE(inner.IsKnownGap(CssPropertyId::kPaddingLeft));
+  EXPECT_EQ(inner.LengthOf(CssPropertyId::kWidth), 20);
+  EXPECT_FALSE(inner.IsKnownGap(CssPropertyId::kWidth));
+  EXPECT_EQ(inner.LengthOf(CssPropertyId::kPaddingLeft), 4);
+  EXPECT_FALSE(inner.IsKnownGap(CssPropertyId::kPaddingLeft));
   const BoxUsedLengths relative(*document.ById(u"r").GetLayoutObject());
-  EXPECT_EQ(relative.LengthOf(CssPropertyId::kLeft), std::nullopt);
-  EXPECT_TRUE(relative.IsKnownGap(CssPropertyId::kLeft));
-  // What needs no size of a box stays as Chrome gives it.
+  EXPECT_EQ(relative.LengthOf(CssPropertyId::kLeft), 20);
+  EXPECT_FALSE(relative.IsKnownGap(CssPropertyId::kLeft));
   const BoxUsedLengths by_pixels(*document.ById(u"q").GetLayoutObject());
   EXPECT_EQ(by_pixels.LengthOf(CssPropertyId::kLeft), -10);
   EXPECT_FALSE(by_pixels.IsKnownGap(CssPropertyId::kLeft));
@@ -948,22 +945,21 @@ TEST(BoxTreeTest, PositionedBoxAmongLines) {
 TEST(BoxTreeTest, AtomicInlineAmongLines) {
   const BoxedDocument document(
       u"<body style='margin: 0'><div id=p style='width: 200px'>"
-      u"<div id=a style='display: inline-block; width: 50%; overflow: hidden'>"
-      u"<div id=c style='padding-left: 10%'></div>"
+      u"<div id=a style='display: inline-block; width: 50%; height: 30px;"
+      u"overflow: hidden'><div id=c style='padding-left: 10%'></div>"
       u"<div id=k style='position: sticky; top: 10%'></div></div></div>");
-  // An inline-block is on lines, which have no layout yet. What is in it goes
-  // by its size of nothing, as in Chrome before a layout.
   document.Place(u"p");
   const BoxUsedLengths inner(*document.ById(u"c").GetLayoutObject());
-  EXPECT_EQ(inner.LengthOf(CssPropertyId::kPaddingLeft), 0);
-  EXPECT_TRUE(inner.IsKnownGap(CssPropertyId::kPaddingLeft));
+  EXPECT_EQ(inner.LengthOf(CssPropertyId::kPaddingLeft), 10);
+  EXPECT_FALSE(inner.IsKnownGap(CssPropertyId::kPaddingLeft));
   const BoxUsedLengths sticky(*document.ById(u"k").GetLayoutObject());
-  EXPECT_EQ(sticky.LengthOf(CssPropertyId::kTop), std::nullopt);
-  EXPECT_TRUE(sticky.IsKnownGap(CssPropertyId::kTop));
-  // Zero percent is nothing at any size, after an inset that the last layout
-  // could not give.
+  EXPECT_EQ(sticky.LengthOf(CssPropertyId::kTop), 3);
+  EXPECT_FALSE(sticky.IsKnownGap(CssPropertyId::kTop));
   document.SetStyle(u"k", u"position: sticky; top: calc(10% + 10px)");
   document.Place(u"p");
+  EXPECT_EQ(BoxUsedLengths(*document.ById(u"k").GetLayoutObject())
+                .LengthOf(CssPropertyId::kTop),
+            13);
   document.SetStyle(u"k", u"position: sticky; top: 0%");
   document.Place(u"p");
   EXPECT_EQ(BoxUsedLengths(*document.ById(u"k").GetLayoutObject())
@@ -976,6 +972,45 @@ TEST(BoxTreeTest, AtomicInlineAmongLines) {
   EXPECT_EQ(BoxUsedLengths(*document.ById(u"k").GetLayoutObject())
                 .LengthOf(CssPropertyId::kTop),
             12);
+}
+
+// A float among texts has its size from its line.
+TEST(BoxTreeTest, FloatAmongLines) {
+  const BoxedDocument document(
+      u"<body style='margin: 0'><div id=p style='width: 200px'>text "
+      u"<div id=a style='float: left; width: 25%; height: 20px'>"
+      u"<div id=c style='width: 50%'></div></div></div>");
+  EXPECT_EQ(document.Place(u"a"), "50x20@0,0");
+  const BoxUsedLengths used(*document.ById(u"a").GetLayoutObject());
+  EXPECT_EQ(used.LengthOf(CssPropertyId::kWidth), 50);
+  EXPECT_FALSE(used.IsKnownGap(CssPropertyId::kWidth));
+  const BoxUsedLengths inner(*document.ById(u"c").GetLayoutObject());
+  EXPECT_EQ(inner.LengthOf(CssPropertyId::kWidth), 25);
+  EXPECT_FALSE(inner.IsKnownGap(CssPropertyId::kWidth));
+}
+
+// The nearest block container stands in for an inline box that a position is
+// computed against, so nothing that goes by its size is Chrome's.
+TEST(BoxTreeTest, PositionedBoxInInlineBox) {
+  const BoxedDocument document(
+      u"<body style='margin: 0'><div style='width: 200px'>"
+      u"<span id=s style='position: relative'>text"
+      u"<div id=a style='position: absolute; left: 10%; width: 50%'>"
+      u"<div id=c style='padding-left: 10%'></div></div>"
+      u"<div id=f style='position: fixed; left: 10%; width: 50%'></div>"
+      u"</span></div>");
+  document.Place(u"a");
+  const BoxUsedLengths used(*document.ById(u"a").GetLayoutObject());
+  EXPECT_TRUE(used.IsKnownGap(CssPropertyId::kLeft));
+  EXPECT_TRUE(used.IsKnownGap(CssPropertyId::kWidth));
+  const BoxUsedLengths inner(*document.ById(u"c").GetLayoutObject());
+  EXPECT_TRUE(inner.IsKnownGap(CssPropertyId::kPaddingLeft));
+  // The view contains a fixed one.
+  const BoxUsedLengths fixed(*document.ById(u"f").GetLayoutObject());
+  EXPECT_EQ(fixed.LengthOf(CssPropertyId::kLeft), 80);
+  EXPECT_EQ(fixed.LengthOf(CssPropertyId::kWidth), 400);
+  EXPECT_FALSE(fixed.IsKnownGap(CssPropertyId::kLeft));
+  EXPECT_FALSE(fixed.IsKnownGap(CssPropertyId::kWidth));
 }
 
 // Chrome's sizes, which the steps of Blink give, odd as two of them are.

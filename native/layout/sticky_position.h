@@ -115,10 +115,6 @@ class StickyPosition {
   Axis y_;
 };
 
-// The nearest container of the sticky `box` that scrolls along `axis`, whose
-// size its insets go by, or null where none does.
-const LayoutBox* StickyScrollContainer(const LayoutBox& box, PhysicalAxis axis);
-
 }  // namespace mitto
 
 #endif  // MITTO_LAYOUT_STICKY_POSITION_H_
