@@ -73,11 +73,15 @@ class ScopedStyleResolver final
     implicit_scope_roots_.clear();
   }
 
+  // Whether the next request finds the rules of the last one.
+  bool IsCurrent(uint64_t rules_version) const {
+    return is_current_ && rules_version_ == rules_version;
+  }
   // What to look for rules in, where the media are those of `evaluator`, which
-  // have changed if `media_version` is another than in the last call. It holds
-  // until the next call.
+  // may have changed if `rules_version` is another than in the last call. It
+  // holds until the next call.
   MatchRequest Request(const MediaQueryEvaluator& evaluator,
-                       uint64_t media_version);
+                       uint64_t rules_version);
   // The @function of the name that counts in the tree as of the last request,
   // or null.
   const StyleRuleFunction* FindFunction(std::u16string_view name) const;
@@ -93,7 +97,7 @@ class ScopedStyleResolver final
   absl::flat_hash_map<std::u16string, RuleSet::Layered<StyleRuleFunction>>
       functions_;
   bool is_current_ = false;
-  uint64_t media_version_ = 0;
+  uint64_t rules_version_ = 0;
 };
 
 }  // namespace mitto

@@ -95,7 +95,7 @@
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/slot_assignment.h"
 #include "mitto/dom/style_engine.h"
-#include "mitto/dom/style_version.h"
+#include "mitto/dom/style_invalidation.h"
 #include "mitto/dom/svg_element.h"
 #include "mitto/dom/text.h"
 #include "mitto/dom/trusted_types_util.h"
@@ -335,7 +335,7 @@ void Element::SetIsValue(const std::u16string& is_value) {
 }
 
 void Element::PseudoStateChanged(CssPseudoType type) {
-  IncrementStyleVersion();
+  style_invalidation::DidChangePseudoClass(*this, type);
 }
 
 void Element::SetCustomElementState(CustomElementState state) {
@@ -471,6 +471,7 @@ void Element::AppendAttributeInternal(const QualifiedName& name,
   IncrementDomTreeVersion();
   has_shareable_data_ = false;
   attributes_.push_back({name, value});
+  style_invalidation::DidChangeAttribute(*this, name, nullptr, &value);
   // The hook reads a copy of the attribute as it is stored, as Blink's
   // AttributeModificationParams hold the caller's values, since what a hook
   // runs, such as a popover's beforetoggle listeners, may change the
@@ -527,6 +528,8 @@ void Element::SetAttributeValueInternal(size_t index,
   }
   // The hook reads a copy, as when one is added.
   const Attribute changed = attributes_[index];
+  style_invalidation::DidChangeAttribute(*this, changed.name, &old_value,
+                                         &changed.value);
   UpdateNonce(changed.name, &changed.value);
   ForgetExplicitlySetElements(changed.name);
   SlotAttributeChanged(*this, changed.name, &old_value, &changed.value);
@@ -566,6 +569,8 @@ void Element::RemoveAttributeInternal(size_t index, bool record) {
   has_shareable_data_ = false;
   const Attribute removed = std::move(attributes_[index]);
   attributes_.erase(attributes_.begin() + index);
+  style_invalidation::DidChangeAttribute(*this, removed.name, &removed.value,
+                                         nullptr);
   if (in_document_tree && IsIdAttribute(removed.name)) {
     UpdateId(&removed.value, nullptr);
   } else if (IsIdAttribute(removed.name) && IsInShadowTree()) {
@@ -939,7 +944,7 @@ void Element::FinishParsingChildren() {
   finished_parsing_children_ = true;
   // :last-child and its kin wait for this, as in Blink's
   // CheckForSiblingStyleChanges() for kFinishedParsingChildren.
-  IncrementStyleVersion();
+  style_invalidation::DidFinishParsingChildren(*this);
   DidFinishParsingChildren();
   AfterFinishParsingChildren();
 }
@@ -1814,6 +1819,7 @@ ShadowRoot& Element::AttachShadowRootInternal(
       bindings::MakeGarbageCollected<ShadowRoot>(*this, mode, slotting);
   // Its children leave the flat tree, but for those that a slot takes.
   GetDocument().IncFlatTreeVersion();
+  style_invalidation::DidChangeDocument(GetDocument());
   shadow_root_->SetDelegatesFocus(delegates_focus);
   shadow_root_->SetIsDeclarativeShadowRoot(false);
   shadow_root_->SetCustomElementRegistry(registry_assignment, registry);
@@ -2560,7 +2566,7 @@ void Element::StyleAttributeChanged(const QualifiedName& name,
 
 void Element::InlineStyleChanged(bool is_attribute_behind) {
   style_attribute_is_dirty_ = is_attribute_behind;
-  IncrementStyleVersion();
+  style_invalidation::DidChangeInlineStyle(*this);
 }
 
 bool Element::IsStyleAttributeChangeAllowed(const std::u16string& value) {
@@ -2641,7 +2647,13 @@ void Element::SetPseudoElement(PseudoId pseudo_id,
 void Element::SetComputedStyle(scoped_refptr<const ComputedStyle> style,
                                uint64_t version) {
   computed_style_ = std::move(style);
+  KeepComputedStyle(version);
+}
+
+void Element::KeepComputedStyle(uint64_t version) {
   computed_style_version_ = version;
+  style_marks_.is_outdated = false;
+  // They also go by the styles of other elements.
   pseudo_element_styles_.reset();
 }
 

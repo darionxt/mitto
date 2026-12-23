@@ -25,6 +25,7 @@
 #include "mitto/dom/html_form_element.h"
 #include "mitto/dom/script_values.h"
 #include "mitto/dom/shadow_root.h"
+#include "mitto/dom/style_invalidation.h"
 #include "v8/include/v8-context.h"
 #include "v8/include/v8-isolate.h"
 #include "v8/include/v8-primitive.h"
@@ -125,6 +126,7 @@ void ElementInternals::DidUpgrade() {
   // above it; a Page's lists find their elements again once the tree's
   // version changes.
   IncrementDomTreeVersion();
+  style_invalidation::DidChangeDocument(target_->GetDocument());
 }
 
 bool ElementInternals::IsTargetFormAssociated() const {
