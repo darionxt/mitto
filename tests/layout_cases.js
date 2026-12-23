@@ -1,6 +1,6 @@
 // The sizes of boxes in block layout, which tests/test_page_layout.py runs in the Page program and compares with what
 // Chrome 157 gave for the same script, in tests/data/layout_cases.json. Its value is the record as JSON: what each case
-// gave, by name. No case has text, a scrollbar or a size that the window decides.
+// gave, by name. No case has a scrollbar or a size that a font or the window decides.
 
 (() => {
   const cases = {};
@@ -290,6 +290,37 @@
        <div id=block class=a style="left: 9px"></div><div id=inline class=a style="top: 9px"></div>
      </div>`,
     INSETS,
+  );
+  sizes(
+    "positioned boxes and floats among lines",
+    `<style>.l { position: relative; width: 100px; font-size: 0; line-height: 0; margin-bottom: 5px }
+       .l i { display: inline-block; vertical-align: top; width: 30px; height: 10px }
+       .a { position: absolute; width: 5px; height: 5px }</style>
+     <div class=l><span id=first class=a></span><i></i><span id=inline class=a></span><i></i>
+       <div id=block class=a></div><i></i><i></i><span id=second class=a></span><div id=below class=a></div></div>
+     <div class=l dir=rtl><i></i><span id=rtl class=a></span><i></i><div id=rtlblock class=a></div></div>
+     <div class=l style="text-align: center"><span id=alone class=a></span><div id=aloneblock class=a></div></div>
+     <div class=l style="text-align: center"><i></i><span id=centered class=a></span></div>
+     <div class=l style="text-indent: 7px"><span id=indented class=a></span><div id=notindented class=a></div>
+       <i></i></div>
+     <div class=l><span style="padding-left: 3px"><i></i><b id=nested class=a style="width: 10%"></b></span></div>
+     <div class=l><i></i><div id=placed class=a style="inset: 10% 20% auto auto; padding-left: 5%"></div></div>
+     <div class=l><i></i><div id=float style="float: left; width: 25%; height: 4px">
+       <div id=infloat style="width: 50%"></div></div><span id=besidefloat class=a></span></div>
+     <div class=l><i id=atomic style="width: 50%; height: 40px; overflow: hidden">
+       <div id=padded style="padding-left: 10%"></div><div id=stuck style="position: sticky; top: 10%"></div></i>
+     </div>`,
+    `${INSETS} padding-left`,
+  );
+  sizes(
+    "positioned boxes and floats among texts",
+    `<div style="position: relative; width: 200px; height: 60px">some text
+       <div id=placed style="position: absolute; top: 10%; right: 5%; width: 50%; height: 7px; padding-left: 5%"></div>
+       and <b>more <i id=stretched style="position: absolute; inset: 5px 10%"></i></b> of it
+       <div id=float style="float: right; width: 25%; height: 20%">
+         <div id=in style="width: 50%; height: 3px"></div></div>
+     </div>`,
+    `${INSETS} padding-left`,
   );
   sizes(
     "directions of positioned boxes",

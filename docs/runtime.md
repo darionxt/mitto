@@ -1564,8 +1564,7 @@ Known Gaps of the box tree and its layout:
 - The frames of a `frameset` have no boxes, and neither have the elements in a `canvas` whose `content` is `drawable`.
 - Flexboxes, grids, tables and replaced boxes are laid out as block containers, and a box with columns as if it had none.
 - `anchor()`, `anchor-size()`, `position-anchor`, `position-area` and `position-try` place no box.
-- A positioned box beside texts or inline boxes gets no size and no place, as it belongs to a line.
-- A box whose position is computed against an inline box goes by the nearest block container instead, as an inline box has no place, and a sticky inline box does not move.
+- A box whose position is computed against an inline box goes by the nearest block container instead, and a sticky inline box does not move.
 - A sticky box is where it is while nothing has scrolled, as nothing scrolls.
 - `shape-outside` leaves a float a rectangle.
 - A fieldset has no anonymous box for what is below its legend, where Blink's `LayoutFieldset` gives it one that takes the fieldset's `display`, padding and scrolling. So a fieldset scrolls as a whole, where Chrome scrolls the content below its legend, and one whose `display` is `flex` or `grid` lays out its children as a block container does.
