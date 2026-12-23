@@ -137,14 +137,34 @@ def test_a_value_that_a_map_gives_keeps_its_url_when_its_element_is_adopted() ->
     assert _run(script).strip() == 'url("https://example.test/base/read.png")'
 
 
-def test_the_known_gap_of_a_computed_map_gives_an_empty_map() -> None:
-    # docs/runtime.md, "The Typed OM": computedStyleMap() is a Known Gap, whose map has no values, but takes a
-    # property's name as Chrome's does.
+def test_a_calculation_set_for_offset_rotate_is_simplified_and_stays_a_sum() -> None:
+    # The only property whose calculations Blink simplifies in set(), as csswg-drafts#9451 resolved for the Typed OM.
+    # A sum that becomes one value stays in a calc(), so that get() gives a CSSMathSum of it, as Chrome for Testing
+    # 157.0.8103.79 gave for this script, headless, twice: the value that
+    # css/css-typed-om/the-stylepropertymap/properties/offset-rotate.html takes for "a calc angle".
     script = """(() => {
-        const map = document.body.computedStyleMap();
-        let error;
-        try { map.get('not-a-property'); } catch (e) { error = e.name; }
-        return [Object.getPrototypeOf(map) === StylePropertyMapReadOnly.prototype, map.size, map.get('width'),
-                map.has('width'), map.getAll('width').length, [...map].length, error].join('|');
+        const map = document.body.attributeStyleMap;
+        map.set('offset-rotate', new CSSMathSum(CSS.rad(0), CSS.deg(0)));
+        const read = map.get('offset-rotate');
+        return JSON.stringify([
+            read.constructor.name, read.values.length, read.values[0].constructor.name, read.values[0].value,
+            read.values[0].unit,
+        ]);
     })()"""
-    assert _run(script).strip() == "true|0||false|0|0|TypeError"
+    assert json.loads(_run(script)) == ["CSSMathSum", 1, "CSSUnitValue", 0, "deg"]
+
+
+def test_a_sum_nested_as_deep_as_a_page_likes_is_set_for_offset_rotate() -> None:
+    # A loop of 100,000 sums, each of the one before it and 1deg, which Chrome for Testing 157.0.8103.79 set and read
+    # back as this, headless, twice. The Page makes the tree of the calculation, and releases it, with stacks of its
+    # own.
+    script = """(() => {
+        let sum = CSS.deg(1);
+        for (let i = 1; i < 100000; i++) {
+            sum = new CSSMathSum(sum, CSS.deg(1));
+        }
+        const map = document.body.attributeStyleMap;
+        map.set('offset-rotate', sum);
+        return String(map.get('offset-rotate'));
+    })()"""
+    assert _run(script).strip() == "calc(100000deg)"
