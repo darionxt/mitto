@@ -8,9 +8,8 @@
 (() => {
   const cases = {};
   const rect = (r) => `${r.x},${r.y} ${r.width}x${r.height}`;
-  // To 1/10000 of a pixel, as a transform's sines may end in another last bit.
-  const near = (v) => Math.round(v * 10000) / 10000 || 0;
-  const nearRect = (r) => `${near(r.x)},${near(r.y)} ${near(r.width)}x${near(r.height)}`;
+  // As numbers, which the test compares to 1/1000 of a pixel, as a platform's sines may end in another last bit.
+  const nearRect = (r) => [r.x, r.y, r.width, r.height];
   const name = (e) => (e === null ? "null" : e.id || e.localName);
   const offsets = (e) => `${e.offsetLeft},${e.offsetTop} ${e.offsetWidth}x${e.offsetHeight} ${name(e.offsetParent)}`;
   const sizes = (e) =>
@@ -184,7 +183,7 @@
     return {
       offsets: offsets(turned),
       sizes: sizes(turned),
-      rects: [...turned.getClientRects()].map(nearRect).join(" | "),
+      rects: [...turned.getClientRects()].map(nearRect),
       rel: nearRect(element("rel").getBoundingClientRect()),
     };
   });

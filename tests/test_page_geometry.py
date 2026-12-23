@@ -11,7 +11,7 @@ import json
 import os
 import subprocess
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -46,9 +46,20 @@ def cases() -> dict[str, Any]:
     return record
 
 
+def _approximately(value: Any) -> Any:
+    """Return what equals `value`, but for numbers to 1/1000, as the platforms' sines may end in another last bit."""
+    if isinstance(value, dict):
+        return {key: _approximately(item) for key, item in cast(dict[str, Any], value).items()}
+    if isinstance(value, list):
+        return [_approximately(item) for item in cast(list[Any], value)]
+    if isinstance(value, int | float) and not isinstance(value, bool):
+        return pytest.approx(value, abs=1e-3)
+    return value
+
+
 @pytest.mark.parametrize("name", list(_CASES))
 def test_a_case_gives_what_chrome_gives(cases: dict[str, Any], name: str) -> None:
-    assert cases[name] == _CASES[name]
+    assert cases[name] == _approximately(_CASES[name])
 
 
 def test_the_cases_are_those_of_the_recording(cases: dict[str, Any]) -> None:
