@@ -67,8 +67,16 @@ def widths_of(gathered: Gathered, scales: Iterable[float]) -> Json:
 
 
 def vertical_of(gathered: Gathered, scales: Iterable[float]) -> Json:
-    """The same of heights in vertical lines, where a case ends with its `text-orientation`."""
-    return _lengths_of(gathered, "vertical", scales, "heights")
+    """The same of heights in vertical lines, where a case ends with its `text-orientation`. Families whose heights are
+    all alike share one list of `heights`: `rows` has each family's place in it."""
+    vertical = _lengths_of(gathered, "vertical", scales, "heights")
+    heights: list[list[list[int]]] = []
+    rows: list[int] = []
+    for family in vertical["heights"]:
+        if family not in heights:
+            heights.append(family)
+        rows.append(heights.index(family))
+    return {**vertical, "rows": rows, "heights": heights}
 
 
 def _lengths_of(gathered: Gathered, section: str, scales: Iterable[float], name: str) -> Json:

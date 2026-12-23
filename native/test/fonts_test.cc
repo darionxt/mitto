@@ -388,7 +388,8 @@ double LengthOf(FontCache& cache,
 }
 
 // The lengths of texts along their lines, which `root` has as `name`: "widths",
-// or the "heights" of vertical lines, whose cases say how the text stands.
+// or the "heights" of vertical lines, whose cases say how the text stands and
+// whose "rows" say which of the heights a family has.
 bool CheckLengths(const Caches& caches,
                   const base::DictValue& root,
                   std::string_view name,
@@ -397,6 +398,7 @@ bool CheckLengths(const Caches& caches,
   const base::ListValue& texts = *root.FindList("texts");
   const base::ListValue& cases = *root.FindList("cases");
   const base::ListValue& lengths = *root.FindList(name);
+  const base::ListValue* const rows = root.FindList("rows");
   const bool is_vertical = name == "heights";
   bool passed = true;
   for (size_t i = 0; i < texts.size(); ++i) {
@@ -406,6 +408,8 @@ bool CheckLengths(const Caches& caches,
     compared.insert(kind);
     std::map<double, Results> by_scale;
     for (size_t j = 0; j < families.size(); ++j) {
+      const size_t row =
+          rows ? base::checked_cast<size_t>((*rows)[j].GetInt()) : j;
       for (size_t k = 0; k < cases.size(); ++k) {
         const base::ListValue& each = cases[k].GetList();
         const float scale = static_cast<float>(each[0].GetDouble());
@@ -426,7 +430,7 @@ bool CheckLengths(const Caches& caches,
           description.orientation = OrientationOf(each[5].GetString());
         }
         const double expected =
-            lengths[j].GetList()[i].GetList()[k].GetDouble();
+            lengths[row].GetList()[i].GetList()[k].GetDouble();
         const auto measure = [&](FontCache& cache) {
           return LengthOf(cache, description, text) * 64.0;
         };

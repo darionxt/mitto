@@ -70,6 +70,8 @@ def test_vertical_lines_have_the_cases_of_the_widths_in_each_orientation(version
         for orientation in (*ORIENTATIONS, SIDEWAYS[-1])
     }
     assert by_orientation == {**dict.fromkeys(ORIENTATIONS, widths["cases"]), SIDEWAYS[-1]: [[1.0, *SIDEWAYS[:-1]]]}
+    assert len(vertical["rows"]) == len(vertical["families"])
+    assert set(vertical["rows"]) == set(range(len(vertical["heights"])))
     assert {len(rows) for rows in vertical["heights"]} == {len(CHECKED_TEXTS)}
     assert {len(row) for rows in vertical["heights"] for row in rows} == {len(vertical["cases"])}
 
@@ -107,12 +109,12 @@ def test_the_widths_stand_by_family_text_and_case(tmp_path: Path) -> None:
 
 def test_the_heights_stand_by_orientation_too(tmp_path: Path) -> None:
     runs = [
-        [family, size, False, 400, "normal", orientation, text, size + family]
-        for family in range(2)
+        [family, size, False, 400, "normal", orientation, text, size + family % 2]
+        for family in range(3)
         for text in range(len(TEXTS))
         for size, orientation in ((9.0, "upright"), (9.0, "mixed"), (16.0, "sideways"))
     ]
-    document = {"families": [None, "Arial"], "texts": list(TEXTS), "runs": runs}
+    document = {"families": [None, "Arial", "serif"], "texts": list(TEXTS), "runs": runs}
     (tmp_path / "chrome").mkdir()
     (tmp_path / "chrome/vertical-1.json").write_text(json.dumps(document), encoding="utf-8")
 
@@ -124,6 +126,7 @@ def test_the_heights_stand_by_orientation_too(tmp_path: Path) -> None:
         [1, 16.0, False, 400, "normal", "sideways"],
     ]
     assert out["heights"] == [[[9 * 64, 9 * 64, 16 * 64]] * len(CHECKED_TEXTS), [[640, 640, 1088]] * len(CHECKED_TEXTS)]
+    assert out["rows"] == [0, 1, 0]
 
 
 def test_the_widths_that_are_no_cases_are_counted(tmp_path: Path) -> None:
