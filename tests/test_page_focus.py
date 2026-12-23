@@ -54,12 +54,11 @@ def page_url() -> Iterator[str]:
 
 
 @pytest.fixture(scope="module")
-def cases(native_library: Any, page_url: str) -> dict[str, str]:
-    """Return what each case gave in a Page at the empty page, or skip without a Page program."""
+def cases(page_url: str) -> dict[str, str]:
+    """Return what each case gave in a Page at the empty page, or skip without the library and a Page program."""
     library_path = _native.find_library()
-    assert library_path is not None
-    if not library_path.with_name(_native.PAGE_PROGRAM_NAME).is_file():
-        pytest.skip("no Page program beside the library")
+    if library_path is None or not library_path.with_name(_native.PAGE_PROGRAM_NAME).is_file():
+        pytest.skip("no native library with a Page program beside it")
     with (
         mitto.Session() as session,
         session._open_page(page_url, timeout=_TIMEOUT_SECONDS) as page,  # pyright: ignore[reportPrivateUsage]
