@@ -227,6 +227,8 @@ _DEFAULT_START: dict[str, object] = {
     },
     # Which the library adds: what about:blank's navigator.connection gives.
     "connection": {"rtt": 100, "downlink": 2.65},
+    # And whether the Session has a folder of the caller's fonts.
+    "windows_fonts": False,
     "features": {
         "enable_blink_features": [],
         "disable_blink_features": [],
@@ -657,6 +659,11 @@ def test_a_page_with_no_features_in_its_start_has_the_engine_releases(session: _
             {**_DEFAULT_START, "connection": {"rtt": 125, "downlink": 2.65}},
             'a start whose "connection" is not an rtt and a downlink that Chrome gives',
         ),
+        (
+            {name: value for name, value in _DEFAULT_START.items() if name != "windows_fonts"},
+            'a start whose "windows_fonts" is not true or false',
+        ),
+        ({**_DEFAULT_START, "windows_fonts": 1}, 'a start whose "windows_fonts" is not true or false'),
         (
             {name: value for name, value in _DEFAULT_START.items() if name != "features"},
             'a start whose "features" is not an object',

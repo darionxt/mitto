@@ -274,7 +274,7 @@ uv run python -m tools.fonts expect OUT /absolute/path/to/cases.json --chromium 
 out/runtime/fonts_test --fonts=/absolute/path/to/fonts mitto/test/fonts/windows_11.json
 ```
 
-Windows' fonts can't be in the repository, so each run also shapes text by a small font of our own, [`native/test/sample_font/sample.ttc`](../native/test/sample_font), which the program holds with its numbers: letters that change with their neighbours, joined forms that Unicode has no characters for, a letter that English has its own glyph for, a glyph for a variation sequence, and a weight axis. It checks the widths with the file, without it and with another file of the same size, and reads the file cut short and with changed bytes. [`tools/fonts/sample.py`](../tools/fonts/sample.py) makes the font and takes its numbers from it, and `tests/fonts/test_sample.py` checks that both are what it writes, where fontTools is installed:
+Windows' fonts can't be in the repository, so each run also shapes text by a small font of our own, [`native/test/sample_font/sample.ttc`](../native/test/sample_font), which the program holds with its numbers: letters that change with their neighbours, joined forms that Unicode has no characters for, a letter that English has its own glyph for, a glyph for a variation sequence, heights of its own in vertical lines, and a weight axis. It checks the widths and the heights with the file, without it and with another file of the same size, and reads the file cut short, with changed bytes and with damaged vertical metrics. [`tools/fonts/sample.py`](../tools/fonts/sample.py) makes the font and takes its numbers from it, and `tests/fonts/test_sample.py` checks that both are what it writes, where fontTools is installed:
 
 ```bash
 uv run --group fonts python -m tools.fonts sample native/test/sample_font
@@ -384,9 +384,11 @@ The library still holds only the few items of ICU's data that its own code reads
 
 ### The fonts' numbers
 
-[`native/fonts/data`](../native/fonts/data) holds the numbers that a Page measures text with, as text, one folder for each version of Windows ([persona.md](persona.md#the-fonts)). [`native/fonts/make_font_data.py`](../native/fonts/make_font_data.py) packs the folders into one binary table while the program builds. A program holds it as the Page program holds ICU's data, and reads it where it lies, with nothing to parse or copy at its start. `fonts_test` is the only one yet: the Page program takes it in with the first of M9's changes that asks for a font. The table is 8.4 MB, and 2.5 MB compressed, as in a wheel: 6.3 MB and 1.8 MB for Windows 11 alone, so Windows 10 adds 2.1 MB and 0.7 MB.
+[`native/fonts/data`](../native/fonts/data) holds the numbers that a Page measures text with, as text, one folder for each version of Windows ([persona.md](persona.md#the-fonts)). [`native/fonts/make_font_data.py`](../native/fonts/make_font_data.py) packs the folders into one binary table while the program builds. A program holds it as the Page program holds ICU's data, and reads it where it lies, with nothing to parse or copy at its start. The Page program and `fonts_test` each hold it. The table is 8.4 MB, and 2.5 MB compressed, as in a wheel: 6.3 MB and 1.8 MB for Windows 11 alone, so Windows 10 adds 2.1 MB and 0.7 MB.
 
 A list that two faces share is in the table once, and so is each table of kerning classes, whichever Windows the faces are of. So a file that both have adds little more than a row for each of its faces. The folders are each whole all the same, so that a new file in one changes nothing in the other. The script's docstring and its `FACE` give the order of the numbers, and `VERSION` changes with that order. `tests/fonts/test_font_data.py` packs the committed numbers, reads the table back and compares it with the text.
+
+The library holds no numbers, but it reads the caller's [copies of Windows' font files](runtime.md#fonts-and-text) for its Pages, and knows them by a list of each file's SHA-256, size and number of faces. [`native/fonts/make_font_list.py`](../native/fonts/make_font_list.py) writes that list while the library builds, from the `list.json` of each folder, so a new folder needs nothing more. `tests/fonts/test_font_list.py` checks it.
 
 `fonts_test` [checks what the Page makes of the table](#the-fonts-test).
 
