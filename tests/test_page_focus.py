@@ -106,3 +106,21 @@ def test_a_page_that_the_cache_gives_back_has_the_focus_again(session: mitto.Ses
         navigation = page.wait_for_navigation(timeout=_TIMEOUT_SECONDS)
         assert (navigation.url, navigation.restored) == (page_url, True)
         assert page.evaluate("[document.hasFocus(), heard]") == [True, ["pageshow", "focus"]]
+
+
+@pytest.mark.parametrize(("policy", "focused"), [("img-src *", "EMBED"), ("object-src 'none'", "BODY")])
+def test_an_embed_can_have_the_focus_unless_the_policy_blocks_it(
+    session: mitto.Session, page_url: str, policy: str, focused: str
+) -> None:
+    markup = f'<meta http-equiv="Content-Security-Policy" content="{policy}"><body><embed type="application/x-unknown" src="/x">'
+    with session._open_page(page_url, timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
+        assert (
+            page.evaluate(
+                "new Promise((resolve) => { const frame = document.createElement('iframe'); frame.onload = () => {"
+                " const inner = frame.contentDocument; inner.querySelector('embed').focus();"
+                f" resolve(inner.activeElement.nodeName); }}; frame.srcdoc = {json.dumps(markup)};"
+                " document.body.appendChild(frame); })",
+                timeout=_TIMEOUT_SECONDS,
+            )
+            == focused
+        )

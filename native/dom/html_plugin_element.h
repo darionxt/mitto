@@ -107,8 +107,8 @@ class HTMLPlugInElement : public HTMLFrameOwnerElement {
   virtual bool UsesFallbackContent() const;
 
   // Element's: what makes any element focusable makes it so; otherwise it is
-  // while it shows a plugin, or what it loaded into its frame, which
-  // HTMLPlugInElement's plugin_is_available_ says.
+  // while it shows its frame or a plugin. Chrome makes a placeholder plugin,
+  // which can have the focus, for a type that it has no plugin for.
   bool IsFocusableStyle() const override;
 
   // HTMLPlugInElement::ImageLoader(): the loader of the element's image, for
@@ -242,6 +242,9 @@ class HTMLPlugInElement : public HTMLFrameOwnerElement {
   bool has_layout_object_ = false;
   // Whether the layout object is an image's, as the type was at its attach.
   bool layout_object_is_image_ = false;
+  // Whether the layout object is an embedded object's whose plugin is not
+  // missing: one that the document's Content-Security-Policy blocks is.
+  bool plugin_is_available_ = false;
   // Whether the layout object shows the element's frame, as Blink's
   // LayoutEmbeddedContent has the frame's view as its EmbeddedContentView.
   bool has_embedded_view_ = false;
