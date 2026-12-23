@@ -67,16 +67,21 @@ def widths_of(gathered: Gathered, scales: Iterable[float]) -> Json:
 
 
 def vertical_of(gathered: Gathered, scales: Iterable[float]) -> Json:
-    """The same of heights in vertical lines, where a case ends with its `text-orientation`. Families whose heights are
-    all alike share one list of `heights`: `rows` has each family's place in it."""
+    """The same of heights in vertical lines, for the families that have widths, where a case ends with its
+    `text-orientation`. Families whose heights are all alike share one list of `heights`: `rows` has each family's place
+    in it."""
     vertical = _lengths_of(gathered, "vertical", scales, "heights")
+    by_family = dict(zip(vertical["families"], vertical["heights"], strict=True))
+    families = gathered.chrome("check")["families"]
+    if missing := [family for family in families if family not in by_family]:
+        raise ValueError(f"families with widths and no heights: {missing}")
     heights: list[list[list[int]]] = []
     rows: list[int] = []
-    for family in vertical["heights"]:
-        if family not in heights:
-            heights.append(family)
-        rows.append(heights.index(family))
-    return {**vertical, "rows": rows, "heights": heights}
+    for family in families:
+        if by_family[family] not in heights:
+            heights.append(by_family[family])
+        rows.append(heights.index(by_family[family]))
+    return {**vertical, "families": families, "rows": rows, "heights": heights}
 
 
 def _lengths_of(gathered: Gathered, section: str, scales: Iterable[float], name: str) -> Json:

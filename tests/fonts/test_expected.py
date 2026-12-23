@@ -110,16 +110,19 @@ def test_the_widths_stand_by_family_text_and_case(tmp_path: Path) -> None:
 def test_the_heights_stand_by_orientation_too(tmp_path: Path) -> None:
     runs = [
         [family, size, False, 400, "normal", orientation, text, size + family % 2]
-        for family in range(3)
+        for family in range(4)
         for text in range(len(TEXTS))
         for size, orientation in ((9.0, "upright"), (9.0, "mixed"), (16.0, "sideways"))
     ]
-    document = {"families": [None, "Arial", "serif"], "texts": list(TEXTS), "runs": runs}
+    document = {"families": [None, "Arial", "serif", "Tahoma"], "texts": list(TEXTS), "runs": runs}
     (tmp_path / "chrome").mkdir()
     (tmp_path / "chrome/vertical-1.json").write_text(json.dumps(document), encoding="utf-8")
+    # "Tahoma" has no widths.
+    (tmp_path / "chrome/check-1.json").write_text(json.dumps({"families": [None, "Arial", "serif"]}), encoding="utf-8")
 
     out = vertical_of(Gathered(tmp_path), [1])
 
+    assert out["families"] == [None, "Arial", "serif"]
     assert out["cases"] == [
         [1, 9.0, False, 400, "normal", "upright"],
         [1, 9.0, False, 400, "normal", "mixed"],
@@ -127,6 +130,16 @@ def test_the_heights_stand_by_orientation_too(tmp_path: Path) -> None:
     ]
     assert out["heights"] == [[[9 * 64, 9 * 64, 16 * 64]] * len(CHECKED_TEXTS), [[640, 640, 1088]] * len(CHECKED_TEXTS)]
     assert out["rows"] == [0, 1, 0]
+
+
+def test_a_family_with_widths_and_no_heights_is_refused(tmp_path: Path) -> None:
+    (tmp_path / "chrome").mkdir()
+    for section, families in (("vertical", [None]), ("check", [None, "Arial"])):
+        runs = [[0, 9.0, False, 400, "normal", "upright", text, 9.0] for text in range(len(TEXTS))]
+        document = {"families": families, "texts": list(TEXTS), "runs": runs}
+        (tmp_path / f"chrome/{section}-1.json").write_text(json.dumps(document), encoding="utf-8")
+    with pytest.raises(ValueError, match="no heights"):
+        vertical_of(Gathered(tmp_path), [1])
 
 
 def test_the_widths_that_are_no_cases_are_counted(tmp_path: Path) -> None:
