@@ -701,6 +701,11 @@ bool IsTextField(const Element& element) {
 }
 
 bool IsRightToLeft(const Element& element) {
+  bool goes_by_text = false;
+  return IsRightToLeft(element, goes_by_text);
+}
+
+bool IsRightToLeft(const Element& element, bool& goes_by_text) {
   if (element.IsHTMLElement() && HasValidDir(element)) {
     const std::u16string& dir = *element.FindAttribute(u"dir");
     if (base::EqualsCaseInsensitiveASCII(dir, u"rtl")) {
@@ -709,9 +714,11 @@ bool IsRightToLeft(const Element& element) {
     if (base::EqualsCaseInsensitiveASCII(dir, u"ltr")) {
       return false;
     }
+    goes_by_text = true;
     return AutoDirectionIsRightToLeft(element);
   }
   if (element.HasHTMLTagName(u"bdi")) {
+    goes_by_text = true;
     return AutoDirectionIsRightToLeft(element);
   }
   if (element.HasHTMLTagName(u"input") && InputType(element) == u"tel") {
@@ -720,10 +727,11 @@ bool IsRightToLeft(const Element& element) {
   // Blink's ParentDirectionality(): the parent's, or a shadow root's host's.
   const Node* const parent = element.ParentNode();
   if (parent && parent->IsShadowRoot()) {
-    return IsRightToLeft(*static_cast<const ShadowRoot*>(parent)->Host());
+    return IsRightToLeft(*static_cast<const ShadowRoot*>(parent)->Host(),
+                         goes_by_text);
   }
   return parent && parent->IsElementNode() &&
-         IsRightToLeft(static_cast<const Element&>(*parent));
+         IsRightToLeft(static_cast<const Element&>(*parent), goes_by_text);
 }
 
 std::u16string InheritedLanguage(const Element& element) {

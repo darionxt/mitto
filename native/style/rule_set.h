@@ -66,6 +66,7 @@
 #include "mitto/css/css_selector.h"
 #include "mitto/css/style_rule.h"
 #include "mitto/style/cascade_layer.h"
+#include "mitto/style/rule_features.h"
 #include "third_party/abseil-cpp/absl/container/flat_hash_map.h"
 
 namespace mitto {
@@ -257,6 +258,11 @@ class RuleSet : public base::RefCounted<RuleSet> {
   // The root of its layers, or null if it has none.
   const CascadeLayer* CascadeLayers() const { return layers_.get(); }
 
+  // Of this one alone.
+  uint64_t Id() const { return id_; }
+  // What its selectors ask about.
+  const RuleFeatures& Features() const { return features_; }
+
   // How many selectors its style rules have.
   uint32_t RuleCount() const { return rule_count_; }
 
@@ -323,6 +329,8 @@ class RuleSet : public base::RefCounted<RuleSet> {
   std::vector<Layered<StyleRuleProperty>> property_rules_;
   std::vector<Layered<StyleRuleFunction>> function_rules_;
 
+  const uint64_t id_;
+  RuleFeatures features_;
   std::vector<MediaQueryResult> media_query_results_;
   uint32_t rule_count_ = 0;
 };

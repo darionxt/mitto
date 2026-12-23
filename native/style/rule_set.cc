@@ -243,6 +243,12 @@ RuleData::RuleData(RuleData&&) = default;
 RuleData& RuleData::operator=(RuleData&&) = default;
 RuleData::~RuleData() = default;
 
+namespace {
+
+constinit uint64_t g_last_id = 0;
+
+}  // namespace
+
 StyleSheetWithImports::StyleSheetWithImports() = default;
 StyleSheetWithImports::StyleSheetWithImports(const StyleSheetRules* rules)
     : rules(rules) {}
@@ -252,8 +258,10 @@ StyleSheetWithImports& StyleSheetWithImports::operator=(
 StyleSheetWithImports::~StyleSheetWithImports() = default;
 
 RuleSet::RuleSet(const StyleSheetWithImports& sheet,
-                 const MediaQueryEvaluator& evaluator) {
+                 const MediaQueryEvaluator& evaluator)
+    : id_(++g_last_id) {
   AddRulesFromSheet(sheet, evaluator, nullptr);
+  features_.DoneAdding();
 }
 
 RuleSet::~RuleSet() = default;
@@ -358,6 +366,7 @@ void RuleSet::AddChildRules(const StyleRuleList& rules,
         const auto& scope_rule = To<StyleRuleScope>(*rule);
         scopes_.push_back(std::make_unique<const StyleScope>(
             base::WrapRefCounted(&scope_rule), place.scope));
+        features_.AddScope(scope_rule);
         RulePlace in_scope = place;
         in_scope.scope = scopes_.back().get();
         AddChildRules(scope_rule.ChildRules(), evaluator, in_scope);
@@ -402,6 +411,7 @@ void RuleSet::AddStyleRule(scoped_refptr<const StyleRule> rule,
         rule_count_ >= RuleData::kMaxRules) {
       break;
     }
+    features_.AddSelector(selectors[i]);
     AddToBestBucket(RuleData(rule, i, rule_count_++, place));
     for (const CssCompoundSelector& compound : selectors[i].compounds) {
       start += compound.simples.size();
