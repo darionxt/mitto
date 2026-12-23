@@ -114,7 +114,7 @@
 #include "mitto/dom/html_elements.h"
 #include "mitto/dom/html_frame_owner_element.h"
 #include "mitto/dom/range.h"
-#include "mitto/dom/style_version.h"
+#include "mitto/dom/style_invalidation.h"
 #include "mitto/dom/window.h"
 #include "mitto/dom/window_tasks.h"
 #include "url/gurl.h"
@@ -657,9 +657,11 @@ void Document::ModalDialogChanged(HTMLDialogElement& dialog, bool is_modal) {
   if (is_modal) {
     modal_dialogs_.push_back(&dialog);
   }
-  // InertSubtreesChanged(): what is inert is restyled.
+  // InertSubtreesChanged(): what is inert is restyled, also as the dialog
+  // leaves the document, where its own pseudo-classes change no style. The
+  // change of :modal that follows wakes what waits for one.
   if (ActiveModalDialog() != old_modal_dialog) {
-    IncrementStyleVersion();
+    style_invalidation::DidChangeDocument(*this);
   }
 }
 

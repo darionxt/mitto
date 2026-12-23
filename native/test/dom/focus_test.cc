@@ -23,15 +23,18 @@
 #include "base/memory/scoped_refptr.h"
 #include "base/strings/string_split.h"
 #include "base/strings/utf_string_conversions.h"
+#include "mitto/bindings/exception_state.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/focus_controller.h"
 #include "mitto/dom/focus_params.h"
 #include "mitto/dom/focusgroup.h"
+#include "mitto/dom/html_dialog_element.h"
 #include "mitto/dom/shadow_root.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/test/dom/styled_document.h"
 #include "mitto/test/unit_test.h"
+#include "v8/include/v8-isolate.h"
 
 namespace mitto {
 
@@ -182,6 +185,26 @@ TEST(FocusTest, Inertness) {
   document.ById(u"inert").RemoveAttribute(std::u16string(u"inert"));
   EXPECT_EQ(Focusable(document, {u"inert", u"in-inert"}),
             (std::vector<std::string>{"inert", "in-inert"}));
+}
+
+// A modal dialog makes the rest of the document inert until it goes, also where
+// its removal reaches no style of the rest by itself.
+TEST(FocusTest, InertnessOfModalDialog) {
+  const StyledDocument document(
+      u"<!DOCTYPE html><body><p id=outside tabindex=0>o</p>"
+      u"<div><dialog id=dialog open><p id=inside tabindex=0>i</p></dialog>"
+      u"</div>");
+  auto& dialog = static_cast<HTMLDialogElement&>(document.ById(u"dialog"));
+  EXPECT_EQ(Focusable(document, {u"outside", u"inside"}),
+            (std::vector<std::string>{"outside", "inside"}));
+  document->ModalDialogChanged(dialog, /*is_modal=*/true);
+  EXPECT_EQ(Focusable(document, {u"outside", u"inside"}),
+            (std::vector<std::string>{"inside"}));
+  bindings::ExceptionState exception_state(v8::Isolate::GetCurrent());
+  dialog.Remove(exception_state);
+  EXPECT_FALSE(document->ActiveModalDialog());
+  EXPECT_EQ(Focusable(document, {u"outside"}),
+            (std::vector<std::string>{"outside"}));
 }
 
 TEST(FocusTest, FocusDelegates) {
