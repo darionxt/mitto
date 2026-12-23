@@ -217,7 +217,7 @@ StickyPosition::Axis ComputeAxis(const LayoutBox& box,
   }
 
   // LayoutBox::ComputeStickyConstrainingRect().
-  PhysicalRect constraining_rect = scroll_container->PhysicalPaddingBoxRect();
+  PhysicalRect constraining_rect = scroll_container->OverflowClipRect();
   constraining_rect.Contract(PaddingOutsets(*scroll_container));
   const Range constraining = RangeOf(constraining_rect, axis);
   Range containing_block = RangeOf(

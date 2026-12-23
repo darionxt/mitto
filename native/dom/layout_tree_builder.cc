@@ -225,6 +225,9 @@ void CreateLayoutObjectFor(Element& element,
   element.BoxState().box = new_layout_object;
   new_layout_object->SetStyle(base::WrapRefCounted(&style));
   parent.AddChild(new_layout_object, next_layout_object);
+  if (new_layout_object->IsStickyPositioned()) {
+    parent.View()->SetHasStickyBoxes(true);
+  }
 }
 
 // LayoutTreeBuilderForText::CreateInlineWrapperForDisplayContentsIfNeeded(),

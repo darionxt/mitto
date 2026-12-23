@@ -298,13 +298,16 @@ void BoxTree::Layout(const PhysicalSize& size) {
 
   // LocalFrameView::ExecutePendingStickyUpdates(). A container comes before
   // what is in it.
-  if (has_sticky_boxes_) {
+  if (view_->HasStickyBoxes()) {
+    bool has_sticky_boxes = false;
     for (LayoutObject* object = view_; object;
          object = object->NextInPreOrder()) {
       if (auto* const box = DynamicTo<LayoutBox>(object)) {
         box->UpdateStickyPosition();
+        has_sticky_boxes = has_sticky_boxes || box->IsStickyPositioned();
       }
     }
+    view_->SetHasStickyBoxes(has_sticky_boxes);
   }
 }
 
@@ -363,8 +366,6 @@ bool BoxTree::UpdateOwnStyle(Element& element, const ComputedStyle& style) {
       element.BoxState().needs_reattach ||
       NeedsReattachLayoutTree(element, old_style.get(), style);
   element.SetBoxStyle(base::WrapRefCounted(&style));
-  has_sticky_boxes_ =
-      has_sticky_boxes_ || style.GetPosition() == EPosition::kSticky;
   if (reattach) {
     SetNeedsReattachLayoutTree(element);
   } else if (element.GetLayoutObject()) {

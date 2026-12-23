@@ -171,8 +171,11 @@ class LayoutBox : public LayoutBoxModelObject {
   PhysicalBoxStrut BorderOutsets() const;
   // The padding box, less the scrollbars, as the last layout left it.
   PhysicalRect PhysicalPaddingBoxRect() const;
-  // That, or what of the content goes beyond it and can be scrolled to, if
-  // something does.
+  // Where the content of a scroll container shows: that, with the room that
+  // `scrollbar-gutter` keeps while there is no scrollbar in it.
+  PhysicalRect OverflowClipRect() const;
+  // The padding box, or what of the content goes beyond it and can be scrolled
+  // to, if something does.
   PhysicalRect ScrollableOverflowRect() const {
     return scrollable_overflow_ ? *scrollable_overflow_
                                 : PhysicalPaddingBoxRect();
@@ -275,6 +278,8 @@ class LayoutBox : public LayoutBoxModelObject {
 
   bool ShouldBeHandledAsFloating(const ComputedStyle& style) const;
 
+  // The room that its scrollbars take, with none for an empty gutter.
+  PhysicalBoxStrut ComputeScrollbarsWithoutGutters() const;
   // Whether `scrollbar-gutter` keeps room for the scrollbar along the block
   // axis.
   bool HasScrollbarGutter() const;

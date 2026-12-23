@@ -1013,6 +1013,55 @@ TEST(BoxTreeTest, PositionedBoxInInlineBox) {
   EXPECT_FALSE(fixed.IsKnownGap(CssPropertyId::kWidth));
 }
 
+// ComputeStickyConstrainingRect(): a gutter without a scrollbar in it counts,
+// as the content shows there, and a scrollbar does not.
+TEST(BoxTreeTest, StickyInsetsBesideScrollbars) {
+  const BoxedDocument document(
+      u"<body style='margin: 0'><div id=p style='width: 200px; height: 100px;"
+      u"overflow: hidden; scrollbar-gutter: stable'>"
+      u"<div id=k style='position: sticky; left: 10%; top: 10%'></div></div>");
+  const auto inset = [&document](CssPropertyId property) {
+    return BoxUsedLengths(*document.ById(u"k").GetLayoutObject())
+        .LengthOf(property);
+  };
+  document.Place(u"p");
+  EXPECT_EQ(inset(CssPropertyId::kLeft), 20);
+  EXPECT_EQ(inset(CssPropertyId::kTop), 10);
+  document.SetStyle(u"p", u"width: 200px; height: 100px; overflow: scroll");
+  document.Place(u"p");
+  EXPECT_EQ(inset(CssPropertyId::kLeft), 18.5);
+  EXPECT_EQ(inset(CssPropertyId::kTop), 8.5);
+}
+
+// A layout looks for sticky boxes only while there are some.
+TEST(BoxTreeTest, StickyBoxesThatComeAndGo) {
+  const BoxedDocument document(
+      u"<body><div id=p></div><div id=a style='display: none'></div>");
+  const auto top = [&document](std::u16string_view id) {
+    return BoxUsedLengths(*document.ById(id).GetLayoutObject())
+        .LengthOf(CssPropertyId::kTop);
+  };
+  document.Place(u"p");
+  EXPECT_FALSE(document.View().HasStickyBoxes());
+
+  // A box that is there, and a new one.
+  document.SetStyle(u"p", u"position: sticky; top: 10%");
+  document.Place(u"p");
+  EXPECT_TRUE(document.View().HasStickyBoxes());
+  EXPECT_EQ(top(u"p"), 60);
+  document.SetStyle(u"p", u"height: 1px");
+  document.Place(u"p");
+  EXPECT_FALSE(document.View().HasStickyBoxes());
+  document.SetStyle(u"a", u"position: sticky; top: 5%");
+  document.Place(u"a");
+  EXPECT_TRUE(document.View().HasStickyBoxes());
+  EXPECT_EQ(top(u"a"), 30);
+
+  document.Remove(u"a");
+  document.Place(u"p");
+  EXPECT_FALSE(document.View().HasStickyBoxes());
+}
+
 // Chrome's sizes, which the steps of Blink give, odd as two of them are.
 TEST(BoxTreeTest, PositionedSizesAsChrome) {
   const BoxedDocument document(
