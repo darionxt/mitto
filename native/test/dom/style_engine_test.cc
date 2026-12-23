@@ -489,7 +489,12 @@ TEST(StyleEngineTest, StyleLastsUntilChange) {
   EXPECT_EQ(&document.StyleOf(u"a"), before.get());
   EXPECT_EQ(document.Engine().Version(), version);
 
+  // No rule asks for the class, but the language may be anyone's.
   document.ById(u"b").SetAttributeWithoutValidation(u"class", u"c");
+  EXPECT_EQ(&document.StyleOf(u"a"), before.get());
+  EXPECT_EQ(document.Engine().Version(), version);
+
+  document.ById(u"b").SetAttributeWithoutValidation(u"lang", u"de");
   EXPECT_NE(&document.StyleOf(u"a"), before.get());
   EXPECT_NE(document.Engine().Version(), version);
 }
