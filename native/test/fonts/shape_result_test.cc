@@ -534,6 +534,43 @@ TEST(HarfBuzzShaperTest, WidthVariantTrimsNoPunctuation) {
             width(TextSpacingTrim::kSpaceAll, kHalfWidth));
 }
 
+// Not one of Blink's tests: in upright text it is `vhal` that trims, of the
+// glyphs that `vert` draws. What is turned on its side is trimmed by `halt`.
+TEST(HarfBuzzShaperTest, TrimsUprightPunctuation) {
+  constexpr std::u16string_view kText = u"\u3042\uFF08\uFF08\u3044";
+  for (const FontOrientation orientation :
+       {FontOrientation::kVerticalUpright, FontOrientation::kVerticalMixed,
+        FontOrientation::kVerticalRotated}) {
+    const auto height = [&](TextSpacingTrim trim) {
+      FontDescription description =
+          VerticalDescription(orientation, u"Yu Gothic");
+      description.computed_size = 20;
+      description.text_spacing_trim = trim;
+      return Font(TestFontCache(), description)
+          .Shape(kText, TextDirection::kLtr)
+          .Width();
+    };
+    EXPECT_EQ(height(TextSpacingTrim::kSpaceAll), 80);
+    EXPECT_EQ(height(TextSpacingTrim::kNormal), 70);
+  }
+}
+
+// Not one of Blink's tests: `text-combine-upright` asks for a font's narrower
+// glyphs, which Yu Gothic has for digits.
+TEST(HarfBuzzShaperTest, WidthVariantsAreNarrower) {
+  const auto width = [](std::u16string_view text, FontWidthVariant variant) {
+    FontDescription description = TestFontDescription(u"Yu Gothic");
+    description.computed_size = 60;
+    description.width_variant = variant;
+    return Font(TestFontCache(), description)
+        .Shape(text, TextDirection::kLtr)
+        .Width();
+  };
+  EXPECT_EQ(width(u"12", kHalfWidth), 60);
+  EXPECT_EQ(width(u"123", kThirdWidth), 60);
+  EXPECT_EQ(width(u"1234", kQuarterWidth), 60);
+}
+
 // Not one of Blink's tests: upright glyphs take their advances from top to
 // bottom, which MS Gothic has as 1em for U+6C34 and for "0".
 TEST(HarfBuzzShaperTest, UprightAdvances) {

@@ -139,6 +139,11 @@ CSS_SIZES = (9.0, 12.0, 13.0, 13.333333, 16.0, 16.5, 20.0, 24.0, 72.0)
 DEVICE_SIZES = (16.0, 72.0)
 DEVICE_SIZE_MARGIN = 0.004
 
+# How the text of a vertical line stands, by `text-orientation`, and the case that checks how it stands sideways, where
+# its advances are those of horizontal text: a size, whether it is a device size, a weight, a style and the orientation.
+ORIENTATIONS = ("upright", "mixed")
+SIDEWAYS = (16.0, False, 400, "normal", "sideways")
+
 # What a style can do to the glyphs or to the places between them, and the sizes it is measured at.
 SETTINGS = (
     ("letter-spacing", "1.5px"),

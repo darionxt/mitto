@@ -26,7 +26,7 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 MAGIC = 0x4D464E54
-VERSION = 4
+VERSION = 5
 # The numbers in the head for each version: seven lists and the emoji face.
 LISTS = 7 * 2 + 1
 
@@ -133,8 +133,9 @@ class Lookup(NamedTuple):
     ignores_marks: bool = False
     # The glyphs that become one, and that one's advance and number. The first that fits is taken.
     ligatures: Sequence[tuple[Sequence[int], int, int]] = ()
-    # A glyph, and the advance and the number of the one that takes its place.
-    swaps: Sequence[tuple[int, int, int]] = ()
+    # A glyph, and the advance and the number of the one that takes its place. None is the advance of a glyph of upright
+    # text, for which the numbers have only the one from top to bottom.
+    swaps: Sequence[tuple[int, int | None, int]] = ()
 
 
 class Substitutions(NamedTuple):
@@ -158,15 +159,20 @@ def font_substitutions(numbers: Json) -> Substitutions:
     nothing: Json = {"scripts": {}, "lookups": {}}
     ligatures: Json = numbers.get("ligatures") or nothing
     swaps: Json = numbers.get("swaps") or nothing
-    indices = sorted({int(index) for part in (ligatures, swaps) for index in part["lookups"]})
+    upright: Json = numbers.get("vertical", {}).get("swaps") or nothing
+    parts = (ligatures, swaps, upright)
+    indices = sorted({int(index) for part in parts for index in part["lookups"]})
     lookups: list[Lookup] = []
     for index in map(str, indices):
         of_ligatures = ligatures["lookups"].get(index, {"ignore_marks": False, "sequences": ()})
-        lookups.append(Lookup(of_ligatures["ignore_marks"], of_ligatures["sequences"], swaps["lookups"].get(index, ())))
+        # A lookup of `vert` can be another feature's too, whose rows have the advances from left to right.
+        changes = {character: (character, None, glyph) for character, _, glyph in upright["lookups"].get(index, ())}
+        changes |= {row[0]: row for row in swaps["lookups"].get(index, ())}
+        lookups.append(Lookup(of_ligatures["ignore_marks"], of_ligatures["sequences"], tuple(changes.values())))
     scripts: dict[str, Json] = {}
-    for script in {*ligatures["scripts"], *swaps["scripts"]}:
+    for script in {script for part in parts for script in part["scripts"]}:
         used: dict[str, set[int]] = {}
-        for part in (ligatures, swaps):
+        for part in parts:
             for feature, of_feature in part["scripts"].get(script, {}).items():
                 used.setdefault(feature, set()).update(of_feature)
         features = {feature: [indices.index(index) for index in sorted(found)] for feature, found in used.items()}
@@ -190,7 +196,8 @@ def with_emoji(own: Substitutions, sequences: Iterable[tuple[str, int]]) -> Subs
     ]
     advances = sorted({advance for _, advance in rows})
     # The font's own may all draw a character's glyph.
-    number = 1 + max((FIRST_DRAWN - 1, *(glyph for lookup in own.lookups for *_, glyph in lookup.ligatures)))
+    drawn = (glyph for lookup in own.lookups for part in (lookup.ligatures, lookup.swaps) for *_, glyph in part)
+    number = 1 + max((FIRST_DRAWN - 1, *drawn))
     # A sequence would be taken before a later lookup's ligature that only starts like it.
     starts = {tuple(text) for text, _ in rows}
     longer = [
@@ -257,8 +264,14 @@ class Glyphs:
         self.characters = len(self.number)
         # A glyph that only a substitution draws. One that none of them draws, which the kerning or another
         # substitution may still name, has no number, as no text shows it.
-        rows = [row for lookup in substitutions.lookups for part in (lookup.ligatures, lookup.swaps) for row in part]
-        drawn = {glyph: advance for _, advance, glyph in rows if glyph not in self.advances}
+        lookups = substitutions.lookups
+        rows = [row[1:] for lookup in lookups for part in (lookup.ligatures, lookup.swaps) for row in part]
+        drawn = {glyph: advance for advance, glyph in rows if advance is not None and glyph not in self.advances}
+        # One that only `vert` draws is as wide as what it takes the place of. Upright text has only its place across
+        # the line by it, and other text the width that it has without the feature.
+        for old, advance, glyph in (row for lookup in lookups for row in lookup.swaps):
+            if advance is None and glyph not in self.advances:
+                drawn.setdefault(glyph, self.advances.get(old, drawn.get(old, 0)))
         if drawn and min(drawn) < FIRST_DRAWN:
             raise ValueError("a substitution draws a character that the face does not have")
         for glyph in sorted(drawn):
@@ -463,7 +476,7 @@ def substitutions(table: Table, of_face: Substitutions, glyphs: Glyphs) -> int:
 
 def trim(table: Table, numbers: Json | None, glyphs: Glyphs) -> int:
     """Whether the font trims punctuation itself, where the ink of each character's mark is, and `halt`'s changes of the
-    glyphs' advances, [first, last, change] each."""
+    glyphs' advances, [first, last, change] each. In upright vertical text it is `vhal` that changes them."""
     if numbers is None:
         return 0
     ink = [number for character, where in sorted(numbers["ink"]) for number in (character, INK.index(where))]
@@ -482,11 +495,16 @@ def trim(table: Table, numbers: Json | None, glyphs: Glyphs) -> int:
 
 
 def vertical(table: Table, numbers: Json | None, glyphs: Glyphs) -> int:
+    """`vhea`'s numbers of the line, and the glyphs' advances from top to bottom, as `segments` has them: those of the
+    characters and then those of the glyphs that `vert` draws."""
     if numbers is None:
         return 0
-    return table.numbers(
-        [numbers["ascent"], numbers["descent"], numbers["line_gap"], *segments(table, numbers["advances"], glyphs)]
-    )
+    swaps: Json = numbers.get("swaps") or {"lookups": {}}
+    lookups: Mapping[str, Sequence[tuple[int, int, int]]] = swaps["lookups"]
+    drawn = {glyph: advance for rows in lookups.values() for _, advance, glyph in rows if glyph >= FIRST_DRAWN}
+    of_drawn = [[first, [drawn[glyph] for glyph in range(first, last + 1)]] for first, last in folded_ranges(drawn)]
+    rows = segments(table, [*numbers["advances"], *of_drawn], glyphs)
+    return table.numbers([numbers["ascent"], numbers["descent"], numbers["line_gap"], *rows])
 
 
 def strikes(table: Table, numbers: Json | None, glyphs: Glyphs) -> int:
@@ -572,7 +590,7 @@ FACE = (
     *("strikeout_size", "strikeout_position", "underline_position", "underline_thickness"),
     *("missing", "glyphs", "characters", "advances", "advances_length"),
     *("glyph_classes", "marks", "marks_length"),
-    *("kerning", "substitutions", "trim", "vertical", "strikes", "variation"),
+    *("kerning", "substitutions", "trim", "vertical_trim", "vertical", "strikes", "variation"),
 )
 
 
@@ -615,6 +633,7 @@ def face(table: Table, key: str, numbers: Json, data: "Data") -> dict[str, int]:
     out["kerning"] = kerning(table, numbers.get("kerning"), glyphs)
     out["substitutions"] = substitutions(table, drawn, glyphs)
     out["trim"] = trim(table, numbers.get("trim"), glyphs)
+    out["vertical_trim"] = trim(table, numbers.get("vertical_trim"), glyphs)
     out["vertical"] = vertical(table, numbers.get("vertical"), glyphs)
     out["strikes"] = strikes(table, data.strikes.get(key), glyphs)
     out["variation"] = variation(table, numbers.get("variation"), data.place.get(f"{base}-i0", NONE))

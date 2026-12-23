@@ -3,8 +3,8 @@
 Everything here was measured beside the numbers in native/fonts/data, and none of it is in them, but for the fallback
 fonts, which this takes from Chrome's lists and the measurements as `write` does, for each character of the fonts.
 
-`widths` has each family's texts at every size, weight and style, `settings` those with a setting of CSS, such as
-`letter-spacing`, and `joined` Arabic's letters as they join.
+`widths` has each family's texts at every size, weight and style, `vertical` those in vertical lines too, `settings`
+those with a setting of CSS, such as `letter-spacing`, and `joined` Arabic's letters as they join.
 
 Every family is measured with each text of `CHECKED_TEXTS`. Han alone is left out, for every family alike, since its font
 goes by more than the family. `left_out` counts its runs.
@@ -48,6 +48,7 @@ def expected(source: Path, chromium: Path, scales: Iterable[float] = (1.0,)) -> 
     return {
         "windows": windows_of(gathered.windows),
         "widths": widths_of(gathered, scales),
+        "vertical": vertical_of(gathered, scales),
         "settings": settings_of(gathered.chrome("settings")),
         "joined": joined_of(gathered.chrome("joined")),
         "metrics": _metrics(gathered.chrome("metrics")),
@@ -60,27 +61,37 @@ def expected(source: Path, chromium: Path, scales: Iterable[float] = (1.0,)) -> 
 
 
 def widths_of(gathered: Gathered, scales: Iterable[float]) -> Json:
-    """A list of widths, in LayoutUnits, for each family and text, in the order of `cases`."""
+    """A list of widths, in LayoutUnits, for each family and text, in the order of `cases`: [scale, size, whether it is
+    a device size, weight, style] each."""
+    return _lengths_of(gathered, "check", scales, "widths")
+
+
+def vertical_of(gathered: Gathered, scales: Iterable[float]) -> Json:
+    """The same of heights in vertical lines, where a case ends with its `text-orientation`."""
+    return _lengths_of(gathered, "vertical", scales, "heights")
+
+
+def _lengths_of(gathered: Gathered, section: str, scales: Iterable[float], name: str) -> Json:
     out: Json = {}
     cases: list[list[Any]] = []
-    widths: dict[tuple[int, int], list[int]] = {}
+    lengths: dict[tuple[int, int], list[int]] = {}
     for scale in scales:
-        measured = gathered.chrome("check", scale)
+        measured = gathered.chrome(section, scale)
         out |= {"families": measured["families"], "texts": [measured["texts"][text] for text in CHECKED_TEXTS]}
         here: list[list[Any]] = []
-        for family, size, is_device_size, weight, style, text, width in measured["runs"]:
+        for family, *style, text, length in measured["runs"]:
             if text not in CHECKED_TEXTS:
                 continue
-            case = [scale, size, is_device_size, weight, style]
+            case = [scale, *style]
             if case not in here:
                 here.append(case)
-            row = widths.setdefault((family, CHECKED_TEXTS.index(text)), [])
+            row = lengths.setdefault((family, CHECKED_TEXTS.index(text)), [])
             if len(cases) + here.index(case) != len(row):
                 raise ValueError("the runs of two families are not in one order")
-            row.append(round(width * LAYOUT_UNIT))
+            row.append(round(length * LAYOUT_UNIT))
         cases += here
     families, texts = range(len(out["families"])), range(len(CHECKED_TEXTS))
-    return {**out, "cases": cases, "widths": [[widths[family, text] for text in texts] for family in families]}
+    return {**out, "cases": cases, name: [[lengths[family, text] for text in texts] for family in families]}
 
 
 def settings_of(measured: Json) -> Json:

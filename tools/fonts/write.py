@@ -3,7 +3,8 @@
 Only what this module names goes into the data, whatever else the machine had or the gathered files hold:
 
 - list.json: the Windows and Chrome versions, and the font files with their hashes and their faces.
-- faces/<face>.json: a face's numbers, and those of each named instance of a variable one.
+- faces/<face>.json: a face's numbers, and those of each named instance of a variable one. `vertical` has the advances
+  from top to bottom, and the glyphs that `vert` puts in others' place.
 - strikes.json: the widths of the faces with bitmaps at the sizes where Chrome takes DirectWrite's GDI widths.
 - emoji.json: the emoji sequences whose width does not follow from the emoji face's own ligatures.
 - families.json: DirectWrite's families of those faces, by which CSS finds them.
@@ -63,8 +64,12 @@ _OS2 = (
     *("average_width", "strikeout"),
 )
 _POST = ("underline", "fixed_pitch")
-# The features that a font's substitutions go by: those that a page can turn off, and the one for the rest.
-_FEATURES = ("ccmp", "liga", "clig", "calt")
+# The features that a font's substitutions go by: those that a page can turn off or on, and the one for the rest.
+_FEATURES = ("ccmp", "liga", "clig", "calt", "hwid", "twid", "qwid")
+# The feature of upright vertical text, whose substitutions stand beside its advances.
+_VERTICAL_FEATURE = "vert"
+# The punctuation that Blink looks at together: full stops and commas, and the quotes of either side.
+_ALIKE = ((0x3001, 0x3002, 0xFF0C, 0xFF0E), (0x201C, 0x2018), (0x201D, 0x2019))
 _AXIS = ("tag", "min", "default", "max", "name")
 _INSTANCE = ("coordinates", "subfamily", "postscript")
 _AXIS_VALUE = ("format", "flags", "name", "axis", "value", "range", "linked", "values")
@@ -323,6 +328,7 @@ def face(numbers: Mapping[str, Any], heights: Mapping[str, Any], claimed: Set[st
         "kerning": kerning(numbers["kerning"]),
         **_substitutions(numbers),
         "trim": _trim(numbers["trim"]),
+        "vertical_trim": _vertical_trim(numbers["vertical_trim"]),
         "vertical": _vertical(numbers["vertical"]),
     }
     return out | {name: section for name, section in sections.items() if section}
@@ -361,7 +367,7 @@ def _trim(numbers: Mapping[str, Any] | None) -> Json | None:
     if numbers is None:
         return None
     changes: dict[int, list[int]] = {}
-    for character, _placement, change in numbers["half_widths"]:
+    for character, change in numbers["half_widths"]:
         changes.setdefault(change, []).append(character)
     return {
         "contextual": numbers["contextual"],
@@ -370,15 +376,37 @@ def _trim(numbers: Mapping[str, Any] | None) -> Json | None:
     }
 
 
+def _vertical_trim(numbers: Mapping[str, Any] | None) -> Json | None:
+    """The same of upright vertical text, by `vhal`, for which Blink looks at the punctuation as one script has it."""
+    if numbers is None:
+        return None
+    if not numbers["alike"]:
+        raise ValueError("a face's upright punctuation differs from script to script")
+    advances = {character: advance for character, advance, _where in numbers["characters"]}
+    if any(len({advances[character] for character in group}) > 1 for group in _ALIKE):
+        raise ValueError("a face's upright punctuation of one kind has several advances")
+    return _trim(numbers)
+
+
 def _vertical(numbers: Mapping[str, Any] | None) -> Json | None:
     if numbers is None:
         return None
-    return {
+    out: Json = {
         "ascent": numbers["ascent"],
         "descent": numbers["descent"],
         "line_gap": numbers["line_gap"],
         "advances": fold_advances(numbers["advances"]),
     }
+    if swaps := numbers["swaps"]:
+        advances = by_character(numbers["advances"])
+        for row in (row for rows in swaps["lookups"].values() for row in rows):
+            _character, advance, glyph = row
+            # A glyph has one advance, whatever it stands for.
+            if advances.setdefault(glyph, advance) != advance:
+                raise ValueError("a glyph of upright text has two advances")
+        scripts = {script: _only(features, (_VERTICAL_FEATURE,)) for script, features in swaps["scripts"].items()}
+        out["swaps"] = {"scripts": scripts, "lookups": dict(swaps["lookups"])}
+    return out
 
 
 def by_character(runs: Iterable[tuple[int, Sequence[int]]]) -> dict[int, int]:

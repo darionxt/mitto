@@ -25,6 +25,8 @@ from tools.fonts.write import (
 )
 
 CLAIMED = CLAIMED_FAMILIES["windows_11"]
+# The characters that HanKerning looks at first.
+TRIM_CHARACTERS = (0x3001, 0x3002, 0xFF0C, 0xFF0E, 0xFF1A, 0xFF1B, 0x201C, 0x2018, 0x201D, 0x2019)
 OTHER_NAME = "Mitto Sans"
 METRICS: dict[str, Any] = {
     "units_per_em": 1000,
@@ -64,6 +66,7 @@ def _numbers(family: str, postscript: str, text: str, advance: int = 500) -> dic
         "swaps": None,
         "unheld": {},
         "trim": None,
+        "vertical_trim": None,
         "vertical": None,
         "color": [],
         "variation": None,
@@ -249,6 +252,9 @@ def test_nothing_new_in_a_part_of_a_face_gets_into_the_data() -> None:
     lookup: dict[str, Any] = {"ignore_marks": False, "sequences": [[[65, 66], 500, 0x110000]]}
     numbers["ligatures"] = {"scripts": {"latn": {"liga": [0]}}, "lookups": {"0": lookup}}
     numbers["swaps"] = {"scripts": {"latn": {"ccmp": [1]}}, "lookups": {"1": [[65, 500, 0x110001]]}}
+    upright: dict[str, Any] = {"scripts": {"latn": {"vert": [2]}}, "lookups": {"2": [[65, 900, 0x110002]]}}
+    numbers["vertical"] = _vertical(upright)
+    numbers["vertical_trim"] = _vertical_trim()
     axis: dict[str, Any] = {"tag": "wght", "min": 400.0, "default": 400.0, "max": 700.0, "name": "Weight"}
     instance: dict[str, Any] = {"coordinates": {"wght": 700.0}, "subfamily": "Bold", "postscript": None}
     value: dict[str, Any] = {"format": 1, "flags": 0, "name": "Bold", "axis": "wght", "value": 700.0}
@@ -257,12 +263,63 @@ def test_nothing_new_in_a_part_of_a_face_gets_into_the_data() -> None:
     expected = face(copy.deepcopy(numbers), {}, CLAIMED)
     metrics = numbers["metrics"]
     parts: list[dict[str, Any]] = [metrics, metrics["os2"], metrics["post"], lookup, axis, instance, value, stat]
-    parts += [numbers["ligatures"], numbers["swaps"], numbers["variation"]]
+    parts += [numbers["ligatures"], numbers["swaps"], numbers["variation"], numbers["vertical"], upright]
+    parts += [numbers["vertical_trim"], upright["scripts"]["latn"]]
     parts += [numbers[name]["scripts"]["latn"] for name in ("ligatures", "swaps")]
     for part in parts:
         part["new"] = "mitto"
 
     assert face(numbers, {}, CLAIMED) == expected
+
+
+def _vertical(swaps: dict[str, Any] | None) -> dict[str, Any]:
+    return {"ascent": 500, "descent": -500, "line_gap": 0, "advances": [[65, [1000]]], "swaps": swaps}
+
+
+def _vertical_trim(**changed: Any) -> dict[str, Any]:
+    characters = [[c, 1000, "close"] for c in TRIM_CHARACTERS]
+    trim: dict[str, Any] = {"contextual": False, "alike": True, "characters": characters, "half_widths": []}
+    return trim | changed
+
+
+def test_the_glyphs_of_upright_text_stand_beside_its_advances() -> None:
+    lookups = {"3": [[65, 900, 0x110000], [66, 1000, 65]]}
+    swaps = {"scripts": {"kana": {"vert": [3]}}, "lookups": lookups}
+    numbers = _numbers("Tahoma", "Tahoma", "AB") | {"vertical": _vertical(swaps)}
+
+    assert face(numbers, {}, CLAIMED)["vertical"] == _vertical(swaps)
+
+    # "A" itself is 1000 units high.
+    lookups["3"] = [[66, 990, 65]]
+    with pytest.raises(ValueError, match="two advances"):
+        face(numbers, {}, CLAIMED)
+
+
+def test_upright_punctuation_is_kept_as_horizontal_punctuation_is() -> None:
+    trim = _vertical_trim(half_widths=[[0x3001, -500], [0x3002, -500], [0x110000, -510]])
+    numbers = _numbers("Tahoma", "Tahoma", "A") | {"vertical_trim": trim}
+
+    assert face(numbers, {}, CLAIMED)["vertical_trim"] == {
+        "contextual": False,
+        "ink": [[c, "close"] for c in sorted(TRIM_CHARACTERS)],
+        "half_widths": [[-510, [0x110000]], [-500, [[0x3001, 0x3002]]]],
+    }
+
+
+@pytest.mark.parametrize(
+    ("trim", "complaint"),
+    [
+        pytest.param(_vertical_trim(alike=False), "script to script", id="by script"),
+        pytest.param(
+            _vertical_trim(characters=[[c, 1000 + (c == 0x3002), "close"] for c in TRIM_CHARACTERS]),
+            "several advances",
+            id="by advance",
+        ),
+    ],
+)
+def test_upright_punctuation_that_the_data_cannot_say_is_refused(trim: dict[str, Any], complaint: str) -> None:
+    with pytest.raises(ValueError, match=complaint):
+        face(_numbers("Tahoma", "Tahoma", "A") | {"vertical_trim": trim}, {}, CLAIMED)
 
 
 def test_a_face_says_whether_it_has_classes_of_glyphs() -> None:

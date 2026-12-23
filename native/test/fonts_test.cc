@@ -358,18 +358,51 @@ struct Caches {
   const raw_ref<FontCache> by_numbers;
 };
 
-bool CheckWidths(const Caches& caches,
-                 const base::DictValue& root,
-                 Kinds& compared) {
+// How the text of a vertical line stands with a value of `text-orientation`.
+FontOrientation OrientationOf(std::string_view text_orientation) {
+  if (text_orientation == "upright") {
+    return FontOrientation::kVerticalUpright;
+  }
+  if (text_orientation == "mixed") {
+    return FontOrientation::kVerticalMixed;
+  }
+  CHECK_EQ(text_orientation, "sideways");
+  return FontOrientation::kVerticalRotated;
+}
+
+// How long layout makes a text along its line. It cuts text of mixed
+// orientation before it gives it to the shaper, whatever its characters.
+double LengthOf(FontCache& cache,
+                const FontDescription& description,
+                std::u16string_view text) {
+  const Font font(cache, description);
+  const TextDirection direction = DirectionOf(text);
+  if (description.orientation != FontOrientation::kVerticalMixed) {
+    return font.Shape(text, direction).SnappedWidth();
+  }
+  const std::vector<RunSegmenter::Range> segments =
+      RunSegmenter::Segment(text, description.orientation);
+  return HarfBuzzShaper(cache, text, segments)
+      .Shape(font, direction, 0, base::checked_cast<uint32_t>(text.size()))
+      .SnappedWidth();
+}
+
+// The lengths of texts along their lines, which `root` has as `name`: "widths",
+// or the "heights" of vertical lines, whose cases say how the text stands.
+bool CheckLengths(const Caches& caches,
+                  const base::DictValue& root,
+                  std::string_view name,
+                  Kinds& compared) {
   const base::ListValue& families = *root.FindList("families");
   const base::ListValue& texts = *root.FindList("texts");
   const base::ListValue& cases = *root.FindList("cases");
-  const base::ListValue& widths = *root.FindList("widths");
+  const base::ListValue& lengths = *root.FindList(name);
+  const bool is_vertical = name == "heights";
   bool passed = true;
   for (size_t i = 0; i < texts.size(); ++i) {
     const std::u16string text = base::UTF8ToUTF16(texts[i].GetString());
     const std::string kind =
-        base::StrCat({"widths of text ", base::NumberToString(i)});
+        base::StrCat({name, " of text ", base::NumberToString(i)});
     compared.insert(kind);
     std::map<double, Results> by_scale;
     for (size_t j = 0; j < families.size(); ++j) {
@@ -389,12 +422,13 @@ bool CheckWidths(const Caches& caches,
         FontDescription description =
             Describe(families[j], size, each[3].GetDouble(), each[4]);
         description.computed_size *= scale;
-        const double expected = widths[j].GetList()[i].GetList()[k].GetDouble();
+        if (is_vertical) {
+          description.orientation = OrientationOf(each[5].GetString());
+        }
+        const double expected =
+            lengths[j].GetList()[i].GetList()[k].GetDouble();
         const auto measure = [&](FontCache& cache) {
-          return Font(cache, description)
-                     .Shape(text, DirectionOf(text))
-                     .SnappedWidth() *
-                 64.0;
+          return LengthOf(cache, description, text) * 64.0;
         };
         results.Check(base::StrCat({NameOf(families[j]), ", case ",
                                     base::NumberToString(k)}),
@@ -1294,7 +1328,10 @@ bool Run(const base::FilePath& path) {
   const Caches caches{.with_files = raw_ref(cache),
                       .by_numbers = raw_ref(copies ? by_numbers : cache)};
   Kinds compared;
-  bool passed = CheckWidths(caches, *root->FindDict("widths"), compared);
+  bool passed =
+      CheckLengths(caches, *root->FindDict("widths"), "widths", compared);
+  passed &=
+      CheckLengths(caches, *root->FindDict("vertical"), "heights", compared);
   passed &= CheckSettings(caches, *root->FindDict("settings"), compared);
   passed &= CheckJoined(caches, *root->FindDict("joined"), compared);
   if (copies) {
