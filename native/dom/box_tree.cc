@@ -554,6 +554,9 @@ void BoxTree::UpdateStyleOfBox(Element& element,
     traversal::ParentLayoutObject(element)->AddChild(
         &box, traversal::NextSiblingLayoutObject(element));
   }
+  if (box.IsStickyPositioned()) {
+    view_->SetHasStickyBoxes(true);
+  }
 }
 
 bool BoxTree::ShouldStopBodyPropagation(const Element& element) const {

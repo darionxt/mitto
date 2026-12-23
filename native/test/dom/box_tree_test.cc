@@ -1060,6 +1060,15 @@ TEST(BoxTreeTest, StickyBoxesThatComeAndGo) {
   document.Remove(u"a");
   document.Place(u"p");
   EXPECT_FALSE(document.View().HasStickyBoxes());
+
+  // One that leaves the tree while it gets its style.
+  document.SetStyle(u"p", u"position: absolute; top: 10%");
+  document.Place(u"p");
+  EXPECT_FALSE(document.View().HasStickyBoxes());
+  document.SetStyle(u"p", u"position: sticky; top: 10%");
+  document.Place(u"p");
+  EXPECT_TRUE(document.View().HasStickyBoxes());
+  EXPECT_EQ(top(u"p"), 60);
 }
 
 // Chrome's sizes, which the steps of Blink give, odd as two of them are.

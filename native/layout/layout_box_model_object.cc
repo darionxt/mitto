@@ -31,7 +31,6 @@
 #include "mitto/layout/layout_block_flow.h"
 #include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_object_child_list.h"
-#include "mitto/layout/layout_view.h"
 
 namespace mitto {
 
@@ -59,9 +58,6 @@ void LayoutBoxModelObject::StyleDidChange(const ComputedStyle* old_style,
   UpdateFromStyle();
   if (old_style && Parent()) {
     UpdatePositionedObjects(could_contain_fixed, could_contain_absolute);
-    if (IsStickyPositioned()) {
-      View()->SetHasStickyBoxes(true);
-    }
   }
 
   // The place that a positioned box would have had in the flow depends on
