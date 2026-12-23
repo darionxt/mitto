@@ -298,6 +298,207 @@
       return [thrown, named(a.parentNode), active()];
     }));
 
+  await run("insertion of the focused element with other nodes", () =>
+    holding("<div id=from><input id=a></div><div id=to><input id=b></div>", ($, events, div) => {
+      const results = [];
+      $("a").focus();
+      $("to").append($("a"), "x");
+      results.push(active(), matching(div, ":focus-within"), $("to").childNodes.length);
+      $("a").focus();
+      $("from").replaceChildren("y", $("a"));
+      results.push(active(), matching(div, ":focus-within"), $("from").childNodes.length);
+      return [...results, ...events];
+    }));
+
+  await run("a blur listener that moves a node that append() takes with others", () =>
+    holding("<div id=from><input id=a></div><div id=to></div><div id=other></div>", ($) => {
+      $("a").focus();
+      $("a").addEventListener("blur", () => $("other").append($("a")), { once: true });
+      let thrown = "nothing";
+      try {
+        $("to").append($("a"), "x");
+      } catch (e) {
+        thrown = e.name + ": " + e.message;
+      }
+      return [thrown, named($("a").parentNode), $("to").childNodes.length, active()];
+    }));
+
+  await run("a blur listener that puts the parent into what replaceChildren() inserts", () =>
+    holding("<div id=parent><input id=a></div><div id=new></div>", ($) => {
+      const parent = $("parent");
+      const replacement = $("new");
+      $("a").focus();
+      $("a").addEventListener("blur", () => replacement.append(parent), { once: true });
+      let thrown = "nothing";
+      try {
+        parent.replaceChildren(replacement);
+      } catch (e) {
+        thrown = e.name + ": " + e.message;
+      }
+      return [thrown, parent.childNodes.length, named(parent.parentNode), named(replacement.parentNode), active()];
+    }));
+
+  await run("a blur listener that removes the frame that takes the focus", () =>
+    holding("<input id=a><iframe id=f></iframe><iframe id=g></iframe>", ($) => {
+      const results = [];
+      const window_ = $("f").contentWindow;
+      $("a").focus();
+      $("a").addEventListener("blur", () => $("f").remove(), { once: true });
+      window_.focus();
+      results.push(active(), document.hasFocus());
+      const inner = $("g").contentDocument;
+      inner.body.innerHTML = "<button id=i>i</button>";
+      const button = inner.getElementById("i");
+      $("a").focus();
+      $("a").addEventListener("blur", () => $("g").remove(), { once: true });
+      button.focus();
+      results.push(active(), document.hasFocus(), named(inner.activeElement));
+      $("a").focus();
+      results.push(active(), document.hasFocus());
+      return results;
+    }));
+
+  await run("a blur listener that focuses an element of the subtree being removed", () =>
+    holding("<div id=p><input id=a><input id=b></div>", async ($, events, div) => {
+      const results = [];
+      const [p, a, b] = [$("p"), $("a"), $("b")];
+      a.focus();
+      a.addEventListener("blur", () => b.focus(), { once: true });
+      p.remove();
+      results.push(active(), b.matches(":focus"), p.matches(":focus-within"));
+      await frames();
+      results.push(active(), b.matches(":focus"), p.matches(":focus-within"));
+      div.append(p);
+      results.push(active(), b.matches(":focus"), matching(div, ":focus-within"));
+      return [...results, ...events];
+    }));
+
+  await run("a blur listener that disables the element that takes the focus", () =>
+    holding("<style>#p:focus-within { opacity: 0.5 }</style><div id=p><button id=a>a</button><button id=b>b</button>" +
+      "</div>", async ($, events, div) => {
+      const results = [];
+      const look = () =>
+        results.push(active(), matching(div, ":focus-within"), div.matches(":focus-within"),
+          getComputedStyle($("p")).opacity);
+      $("a").focus();
+      $("a").addEventListener("blur", () => ($("b").disabled = true), { once: true });
+      $("b").focus();
+      look();
+      await frames();
+      look();
+      $("a").focus();
+      $("a").blur();
+      look();
+      return results;
+    }));
+
+  await run("a blur listener that keeps the focus from a frame", () =>
+    holding("<input id=a><input id=b><iframe id=f></iframe>", ($) => {
+      const results = [];
+      const inner = $("f").contentDocument;
+      inner.body.innerHTML = "<button id=i>i</button>";
+      $("a").focus();
+      $("a").addEventListener("blur", () => $("b").focus(), { once: true });
+      inner.getElementById("i").focus();
+      results.push(active(), document.hasFocus(), inner.hasFocus(), named(inner.activeElement),
+        $("b").matches(":focus"));
+      $("a").focus();
+      results.push(active(), inner.hasFocus(), named(inner.activeElement));
+      return results;
+    }));
+
+  await run("moveBefore() of a shadow host and between shadow roots", () =>
+    holding("<div id=from><div id=h></div></div><div id=to><div id=k></div></div>", ($, events, div) => {
+      const results = [];
+      const [h, k] = [$("h"), $("k")];
+      const first = h.attachShadow({ mode: "open" });
+      const second = k.attachShadow({ mode: "open" });
+      first.innerHTML = "<input id=i>";
+      const input = first.getElementById("i");
+      const look = () =>
+        results.push(active(), named(first.activeElement), named(second.activeElement), matching(div, ":focus"),
+          matching(div, ":focus-within"));
+      input.focus();
+      look();
+      $("to").moveBefore(h, null);
+      look();
+      input.blur();
+      look();
+      input.focus();
+      events.length = 0;
+      second.moveBefore(input, null);
+      look();
+      input.blur();
+      look();
+      return results;
+    }));
+
+  await run("window.focus() of a frame beside the one that has the focus", () =>
+    holding("<input id=a><iframe id=f></iframe><iframe id=g></iframe>", ($) => {
+      const results = [];
+      const look = () =>
+        results.push(active(), $("f").contentDocument.hasFocus(), $("g").contentDocument.hasFocus(),
+          $("f").matches(":focus"), $("g").matches(":focus"));
+      $("f").focus();
+      look();
+      $("g").contentWindow.focus();
+      look();
+      $("a").focus();
+      look();
+      return results;
+    }));
+
+  await run("a slot change of the focused element", () =>
+    holding("<div id=h><input id=a slot=one></div>", async ($, events) => {
+      const results = [];
+      const root = $("h").attachShadow({ mode: "open" });
+      root.innerHTML = "<div id=v><slot id=s name=one></slot></div><div id=w><slot id=t name=two></slot></div>";
+      const look = () => results.push(active(), matching(root, ":focus-within"), $("h").matches(":focus-within"));
+      $("a").focus();
+      look();
+      events.length = 0;
+      $("a").slot = "two";
+      look();
+      await frames();
+      look();
+      $("a").blur();
+      look();
+      return [...results, ...events];
+    }));
+
+  // An embed's plugin comes after its layout, before its frame's load event.
+  const embedding = async (policy, f) =>
+    holding("<input id=a><iframe id=f></iframe>", async ($) => {
+      const frame = $("f");
+      await new Promise((resolve) => {
+        frame.addEventListener("load", resolve, { once: true });
+        frame.srcdoc = `<meta http-equiv="Content-Security-Policy" content="${policy}"><body>` +
+          `<embed id=e type="application/x-unknown" src="/x">`;
+      });
+      const inner = frame.contentDocument;
+      const result = await f(inner.getElementById("e"), () => named(inner.activeElement));
+      $("a").focus();
+      return result;
+    });
+
+  await run("an embed of a type that has no plugin", () =>
+    embedding("img-src *", async (embed, focused) => {
+      embed.focus();
+      const results = [focused()];
+      embed.blur();
+      // The type becomes an image's, whose box is no plugin's.
+      embed.type = "image/png";
+      await frames();
+      embed.focus();
+      return [...results, focused()];
+    }));
+
+  await run("an embed that the policy blocks", () =>
+    embedding("object-src 'none'", (embed, focused) => {
+      embed.focus();
+      return focused();
+    }));
+
   await run("moveBefore() keeps the focus", () =>
     holding("<div id=from><div id=wrapper><input id=a></div></div><div id=to></div>", ($, events, div) => {
       $("a").focus();

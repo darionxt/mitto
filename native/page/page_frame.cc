@@ -560,6 +560,9 @@ struct PageFrame::StoredDocument {
   // Whether a sandbox made its origin opaque, which the frames that it makes
   // once restored take.
   bool origin_sandboxed = false;
+  // Whether the top-level frame had the focus as the page was left. If not, no
+  // frame had it, as a stored page has no others.
+  bool had_focus = true;
   // The microtasks of the context, which wait in a queue of their own once the
   // task that stored it has ended, as kBackForwardCachePauseMicrotasks pauses
   // those of a frozen page's agent.
@@ -4965,6 +4968,9 @@ void PageFrame::RestoreDocument(DocumentLoader& loader) {
   const v8::Context::Scope context_scope(context);
   Window& window = *window_;
   window.SetFrame(this);
+  if (FocusController* const focus = ExistingFocusController()) {
+    focus->RestoreFocusedFrame(stored->had_focus ? this : nullptr);
+  }
   DidShowDocument(window);
   window.SetNavigationClient(this);
   window.SetBackForwardCacheEviction(base::RepeatingClosure());
@@ -5028,7 +5034,6 @@ void PageFrame::RestoreDocument(DocumentLoader& loader) {
   document.DispatchResumeEvent();
   document.ShowFromBackForwardCache();
   document.DispatchPersistedPageshowEvent(traversal_start_);
-  FocusTopLevelFrame();
   // What was delayed, and came due while the page was frozen, comes after what
   // the listeners posted.
   post(/*delayed=*/true);
@@ -5389,6 +5394,9 @@ void PageFrame::StoreDocument(std::unique_ptr<DocumentLoader> loader) {
   stored->name = name_;
   stored->opened_itself = Opener() == this;
   stored->origin_sandboxed = origin_sandboxed_;
+  if (const FocusController* const focus = ExistingFocusController()) {
+    stored->had_focus = focus->FocusedFrame() == this;
+  }
   stored->context = std::move(context_);
   stored->window = window_.Get();
   window_ = nullptr;
