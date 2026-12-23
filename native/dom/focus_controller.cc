@@ -1006,6 +1006,10 @@ void FocusController::SetFocusedFrame(Frame* frame) {
   is_changing_focused_frame_ = false;
 }
 
+void FocusController::RestoreFocusedFrame(Frame* frame) {
+  focused_frame_ = frame ? frame->GetWeakPtr() : base::WeakPtr<Frame>();
+}
+
 void FocusController::FocusDocumentView(Frame* frame) {
   if (focused_frame_.get() == frame) {
     return;
