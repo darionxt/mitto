@@ -1,8 +1,7 @@
 // The geometry that CSSOM View gives scripts, which tests/test_page_geometry.py runs in the Page program and compares
 // with what Chrome 157 gave for the same script, in tests/data/geometry_cases.json. Its value is the record as JSON:
-// what each case gave, by name. No case has text, a scrollbar, a form control or a box that is positioned out of the
-// flow and read for its place. Images without a source have a size in CSS, as Chrome shows their fallback content,
-// whose line would go by the platform's fonts.
+// what each case gave, by name. No case has text, a scrollbar or a form control. Images without a source have a size in
+// CSS, as Chrome shows their fallback content, whose line would go by the platform's fonts.
 
 (() => {
   const cases = {};
@@ -172,6 +171,50 @@
     change("sticky", "; position: relative");
     change("sticky", "; position: sticky");
     change("before", "; height: 30px");
+    return record;
+  });
+  markup(
+    "absolutely positioned boxes",
+    `<div id=block style="position: relative; width: 200px; height: 100px; margin: 10px; border: 3px solid;
+         padding: 5px">
+       <div id=start style="position: absolute; top: 10%; left: 7px; width: 40px; height: 20px">
+         <div id=in_start style="height: 5px; margin: 2px"></div></div>
+       <div id=end style="position: absolute; right: 4px; bottom: 6px; width: 30px; height: 10px"></div>
+       <div id=stretched style="position: absolute; inset: 5px 20px 15px 10px; margin: 2px"></div>
+       <div style="height: 12px"></div>
+       <div style="height: 30px; padding: 4px 8px">
+         <div style="height: 3px"></div>
+         <div id=static style="position: absolute; width: 10px; height: 10px; margin: 1px">
+           <div id=in_static style="height: 5px"></div></div>
+         <div id=mixed style="position: absolute; left: 2px; width: 10px; height: 10px"></div></div>
+     </div>`,
+    place,
+  );
+  markup(
+    "fixed boxes",
+    `<div style="height: 15px"></div>
+     <div style="position: relative; margin-left: 20px; height: 40px; overflow: hidden">
+       <div id=start style="position: fixed; top: 25%; left: 9px; width: 40px; height: 20px">
+         <div id=in_start style="height: 5px; margin: 2px"></div>
+         <div id=absolute style="position: absolute; right: 1px; bottom: 2px; width: 6px; height: 4px"></div></div>
+       <div id=end style="position: fixed; right: 5px; bottom: 7px; width: 30px; height: 10px"></div>
+       <div id=static style="position: fixed; width: 10px; height: 10px; margin: 1px"></div>
+     </div>`,
+    place,
+  );
+  run("a dialog and the block it is in", ({ root, element, each }) => {
+    root.innerHTML = `<div id=block style="position: relative; width: 300px; height: 60px; margin: 10px; padding: 4px">
+        <div style="height: 13px"></div>
+        <dialog id=dialog style="border: 1px solid; padding: 0">
+          <div id=in_dialog style="width: 50px; height: 30px"></div></dialog></div>`;
+    const dialog = element("dialog");
+    const record = [each(place)];
+    dialog.show();
+    record.push(each(place));
+    dialog.close();
+    dialog.showModal();
+    record.push(each(place));
+    dialog.close();
     return record;
   });
   run("client and scroll sizes", ({ root, each }) => {
