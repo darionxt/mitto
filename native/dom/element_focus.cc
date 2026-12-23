@@ -128,35 +128,62 @@ SelectionPosition FirstPositionInOrBeforeElement(const Element& element) {
   return {parent, index};
 }
 
-// CanonicalPositionOf() of an editing host's start, which Chrome reads the
-// selection there as: before the first character that the host renders, or
-// before an element that editing passes over if that comes first. A host that
-// renders neither has its own start. The layout must be up to date.
-SelectionPosition FirstRenderedPositionIn(const Element& host) {
+// The place before what `node` itself shows of the host around it that a caret
+// can stand before: the first character that a text renders, or an element
+// that editing passes over. Null if there is none.
+SelectionPosition RenderedPositionAt(Node& node) {
+  const LayoutObject* const layout_object = node.GetLayoutObject();
+  if (!layout_object ||
+      layout_object->Style().Visibility() != EVisibility::kVisible) {
+    return {};
+  }
+  if (node.IsTextNode()) {
+    const OffsetMapping* const mapping = OffsetMapping::GetFor(layout_object);
+    const std::optional<uint32_t> offset =
+        mapping ? mapping->StartOfNextNonCollapsedContent(node, 0)
+                : std::nullopt;
+    return offset ? SelectionPosition{&node, *offset} : SelectionPosition();
+  }
+  if (!node.IsElementNode()) {
+    return {};
+  }
+  const SelectionPosition position =
+      FirstPositionInOrBeforeElement(static_cast<const Element&>(node));
+  return position.node == &node ? SelectionPosition() : position;
+}
+
+// Where Chrome reads the selection at an editing host's start, which
+// CanonicalPositionOf() finds: before the first thing in it that a caret can
+// stand before, or the start itself if there is none. Where an element that
+// can't be edited comes first, it is the start of the block around that one,
+// or null, for no selection, if the element is a block that shows something.
+// The layout must be up to date.
+SelectionPosition FirstCaretPositionIn(const Element& host) {
   const SelectionPosition start = FirstPositionInOrBeforeElement(host);
   if (start.node != &host) {
     return start;
   }
   for (Node* node = host.FirstChild(); node; node = node->NextInTree(&host)) {
     const LayoutObject* const layout_object = node->GetLayoutObject();
-    if (!layout_object ||
-        layout_object->Style().Visibility() != EVisibility::kVisible) {
-      continue;
+    if (layout_object && node->IsElementNode() && !IsEditable(*node)) {
+      if (!layout_object->IsInline()) {
+        for (Node* inner = node->FirstChild(); inner;
+             inner = inner->NextInTree(node)) {
+          if (!RenderedPositionAt(*inner).IsNull()) {
+            return {};
+          }
+        }
+      }
+      Node* block = node->ParentNode();
+      while (block != &host && (!block->GetLayoutObject() ||
+                                block->GetLayoutObject()->IsInline())) {
+        block = block->ParentNode();
+      }
+      return {block, 0};
     }
-    if (node->IsTextNode()) {
-      const OffsetMapping* const mapping = OffsetMapping::GetFor(layout_object);
-      const std::optional<uint32_t> offset =
-          mapping ? mapping->StartOfNextNonCollapsedContent(*node, 0)
-                  : std::nullopt;
-      if (offset) {
-        return {node, *offset};
-      }
-    } else if (node->IsElementNode()) {
-      const SelectionPosition position =
-          FirstPositionInOrBeforeElement(static_cast<const Element&>(*node));
-      if (position.node != node) {
-        return position;
-      }
+    const SelectionPosition position = RenderedPositionAt(*node);
+    if (!position.IsNull()) {
+      return position;
     }
   }
   return start;
@@ -684,8 +711,12 @@ void Element::UpdateSelectionOnFocus(SelectionBehaviorOnFocus behavior,
     if (!start.IsNull() && RootEditableElementOf(*start.node) == this) {
       return;
     }
-    selection.SetSelection(
-        SelectionInDomTree::Collapsed(FirstRenderedPositionIn(*this)));
+    const SelectionPosition caret = FirstCaretPositionIn(*this);
+    if (caret.IsNull()) {
+      selection.Clear();
+    } else {
+      selection.SetSelection(SelectionInDomTree::Collapsed(caret));
+    }
     // RevealSelection() unless `options` prevent it: no scrolling yet.
     return;
   }
