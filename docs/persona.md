@@ -595,9 +595,10 @@ A face holds:
 - **Its advances**, in the font's units, by character, and the advance of the glyph that stands for a character that it lacks. A glyph that no character has, such as a ligature's, is numbered from 0x110000 on.
 - **Its kerning**, as classes of first and second glyphs with a value for each two, by script and in the font's order of lookups.
 - **Its ligatures and single substitutions**, by the glyphs' numbers.
-- **Which of those a page can turn off**: whether the font has them under `liga`, `clig` or `calt`, the features that `letter-spacing` and `font-variant-ligatures` turn off. All others are held as if they were under `ccmp`, and no other feature is named.
+- **Which of those a page can turn off**: whether the font has them under `liga`, `clig` or `calt`, the features that `letter-spacing` and `font-variant-ligatures` turn off. All others are held as if they were under `ccmp`. The glyphs of half, a third and a quarter of the width, which only `text-combine-upright` and `font-feature-settings` turn on, stand under `hwid`, `twid` and `qwid`. No other feature is named.
 - **Whether it has glyph classes** in its `GDEF` table, and which characters are marks by them. HarfBuzz goes by Unicode's categories in a font without any.
-- **Its advances in vertical text**, and for full-width punctuation where its ink is and how much narrower its half-width form is, as Blink trims it.
+- **Its advances in vertical text**, and the glyphs that its `vert` feature puts in others' place there, with their advances from top to bottom.
+- **How Blink trims full-width punctuation**: where its ink is and how much narrower its half-width form is, and in upright vertical text the same from top to bottom.
 
 [`tools/fonts/write.py`](../tools/fonts/write.py) writes the files, and takes over only what it names, so something new in what a Windows machine gives stays out until a change lets it in. [`native/fonts/make_font_data.py`](../native/fonts/make_font_data.py) packs both folders into the table that a Page reads ([building.md](building.md#the-fonts-numbers)).
 
