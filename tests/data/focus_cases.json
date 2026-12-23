@@ -21,6 +21,18 @@
   "insertion of the focused element elsewhere": "[string:BODY,string:none,string:blur@window>a(null,false,false,true,true,1,[object FocusEvent],window,0,),string:focusout@window>a(null,true,false,true,true,1,[object FocusEvent],window,0,),string:DOMFocusOut@window>a(null,true,false,true,true,1,[object FocusEvent],window,0,)]",
   "a blur listener that moves the child that removeChild() removes": "[string:NotFoundError: Failed to execute 'removeChild' on 'Node': The node to be removed is no longer a child of this node. Perhaps it was moved in a 'blur' event handler?,string:to,string:BODY]",
   "a blur listener that removes the child that removeChild() removes": "[string:NotFoundError: Failed to execute 'removeChild' on 'Node': The node to be removed is no longer a child of this node. Perhaps it was moved in a 'blur' event handler?,string:null,string:BODY]",
+  "insertion of the focused element with other nodes": "[string:BODY,string:none,number:3,string:BODY,string:none,number:2,string:focus@window>a(null,false,false,true,true,1,[object FocusEvent],window,0,),string:focusin@window>a(null,true,false,true,true,1,[object FocusEvent],window,0,),string:DOMFocusIn@window>a(null,true,false,true,true,1,[object FocusEvent],window,0,),string:blur@window>a(null,false,false,true,true,1,[object FocusEvent],window,0,),string:focusout@window>a(null,true,false,true,true,1,[object FocusEvent],window,0,),string:DOMFocusOut@window>a(null,true,false,true,true,1,[object FocusEvent],window,0,),string:focus@window>a(null,false,false,true,true,1,[object FocusEvent],window,0,),string:focusin@window>a(null,true,false,true,true,1,[object FocusEvent],window,0,),string:DOMFocusIn@window>a(null,true,false,true,true,1,[object FocusEvent],window,0,),string:blur@window>a(null,false,false,true,true,1,[object FocusEvent],window,0,),string:focusout@window>a(null,true,false,true,true,1,[object FocusEvent],window,0,),string:DOMFocusOut@window>a(null,true,false,true,true,1,[object FocusEvent],window,0,)]",
+  "a blur listener that moves a node that append() takes with others": "[string:NotFoundError: Failed to execute 'append' on 'Element': The node to be removed is no longer a child of this node. Perhaps it was moved in a 'blur' event handler?,string:other,number:0,string:BODY]",
+  "a blur listener that puts the parent into what replaceChildren() inserts": "[string:HierarchyRequestError: Failed to execute 'replaceChildren' on 'Element': The new child element contains the parent.,number:0,string:new,string:fixture,string:BODY]",
+  "a blur listener that removes the frame that takes the focus": "[string:BODY,boolean:true,string:BODY,boolean:false,string:BODY,string:a,boolean:true]",
+  "a blur listener that focuses an element of the subtree being removed": "[string:BODY,boolean:true,boolean:false,string:BODY,boolean:true,boolean:false,string:b,boolean:true,string:none,string:focus@window>a(null,false,false,true,true,1,[object FocusEvent],window,0,),string:focusin@window>a(null,true,false,true,true,1,[object FocusEvent],window,0,),string:DOMFocusIn@window>a(null,true,false,true,true,1,[object FocusEvent],window,0,),string:blur@window>a(null,false,false,true,true,1,[object FocusEvent],window,0,),string:focus@window>b(null,false,false,true,true,1,[object FocusEvent],window,0,),string:focusin@window>b(null,true,false,true,true,1,[object FocusEvent],window,0,),string:DOMFocusIn@window>b(null,true,false,true,true,1,[object FocusEvent],window,0,),string:focusout@window>a(null,true,false,true,true,1,[object FocusEvent],window,0,),string:DOMFocusOut@window>a(null,true,false,true,true,1,[object FocusEvent],window,0,)]",
+  "a blur listener that disables the element that takes the focus": "[string:BODY,string:p,boolean:true,string:0.5,string:BODY,string:p,boolean:true,string:0.5,string:BODY,string:none,boolean:false,string:1]",
+  "a blur listener that keeps the focus from a frame": "[string:b,boolean:true,boolean:true,string:i,boolean:false,string:a,boolean:false,string:BODY]",
+  "moveBefore() of a shadow host and between shadow roots": "[string:h,string:i,string:null,string:h,string:from h,string:h,string:i,string:null,string:h,string:from h,string:BODY,string:null,string:null,string:none,string:from,string:k,string:null,string:i,string:h,string:from to h,string:BODY,string:null,string:null,string:h,string:from h]",
+  "window.focus() of a frame beside the one that has the focus": "[string:f,boolean:true,boolean:false,boolean:false,boolean:false,string:f,boolean:false,boolean:true,boolean:false,boolean:false,string:a,boolean:false,boolean:false,boolean:false,boolean:false]",
+  "a slot change of the focused element": "[string:a,string:v s,boolean:true,string:a,string:v s,boolean:true,string:a,string:v s,boolean:true,string:BODY,string:v s,boolean:false,string:blur@window>a(null,false,false,true,true,1,[object FocusEvent],window,0,),string:focusout@window>a(null,true,false,true,true,1,[object FocusEvent],window,0,),string:DOMFocusOut@window>a(null,true,false,true,true,1,[object FocusEvent],window,0,)]",
+  "an embed of a type that has no plugin": "[string:e,string:e]",
+  "an embed that the policy blocks": "string:BODY",
   "moveBefore() keeps the focus": "[string:a,string:to a,string:from a,string:a,string:to from a]",
   "moveBefore() into an inert subtree": "[string:a,number:0,string:BODY,string:blur@window>a(null,false,false,true,true,1,[object FocusEvent],window,0,),string:focusout@window>a(null,true,false,true,true,1,[object FocusEvent],window,0,),string:DOMFocusOut@window>a(null,true,false,true,true,1,[object FocusEvent],window,0,)]",
   "attributes that leave the focused element without it": "[string:tabindex removed:BODY,string:tabindex -1:b,string:hidden:BODY,string:tabindex x:BODY,string:focus@window>a(null,false,false,true,true,1,[object FocusEvent],window,0,),string:focusin@window>a(null,true,false,true,true,1,[object FocusEvent],window,0,),string:DOMFocusIn@window>a(null,true,false,true,true,1,[object FocusEvent],window,0,),string:blur@window>a(null,false,false,true,true,1,[object FocusEvent],window,0,),string:focusout@window>a(null,true,false,true,true,1,[object FocusEvent],window,0,),string:DOMFocusOut@window>a(null,true,false,true,true,1,[object FocusEvent],window,0,),string:focus@window>b(null,false,false,true,true,1,[object FocusEvent],window,0,),string:focusin@window>b(null,true,false,true,true,1,[object FocusEvent],window,0,),string:DOMFocusIn@window>b(null,true,false,true,true,1,[object FocusEvent],window,0,),string:blur@window>b(c,false,false,true,true,1,[object FocusEvent],window,0,),string:focusout@window>b(c,true,false,true,true,1,[object FocusEvent],window,0,),string:DOMFocusOut@window>b(c,true,false,true,true,1,[object FocusEvent],window,0,),string:focus@window>c(b,false,false,true,true,1,[object FocusEvent],window,0,),string:focusin@window>c(b,true,false,true,true,1,[object FocusEvent],window,0,),string:DOMFocusIn@window>c(b,true,false,true,true,1,[object FocusEvent],window,0,),string:blur@window>c(null,false,false,true,true,1,[object FocusEvent],window,0,),string:focusout@window>c(null,true,false,true,true,1,[object FocusEvent],window,0,),string:DOMFocusOut@window>c(null,true,false,true,true,1,[object FocusEvent],window,0,),string:focus@window>d(null,false,false,true,true,1,[object FocusEvent],window,0,),string:focusin@window>d(null,true,false,true,true,1,[object FocusEvent],window,0,),string:DOMFocusIn@window>d(null,true,false,true,true,1,[object FocusEvent],window,0,),string:blur@window>d(null,false,false,true,true,1,[object FocusEvent],window,0,),string:focusout@window>d(null,true,false,true,true,1,[object FocusEvent],window,0,),string:DOMFocusOut@window>d(null,true,false,true,true,1,[object FocusEvent],window,0,)]",
@@ -34,5 +46,150 @@
   "focus() of an editing host": "[string:a,string:#text,number:0,boolean:true,string:B,number:1]",
   "the focus of frames": "[string:f,string:BODY,boolean:true,boolean:true,boolean:false,boolean:false,string:f,string:i,boolean:true,string:b,string:BODY,boolean:false,boolean:false,string:f,boolean:true,string:f,boolean:true,boolean:false,string:blur@window>window(undefined,false,false,false,true,2,[object Event],undefined,,),string:focus@frame-window>frame-window(undefined,false,false,false,true,2,[object Event],undefined,,),string:focus@frame-window>i(null,false,false,true,true,1,[object FocusEvent],frame-window,0,),string:focusin@frame-window>i(null,true,false,true,true,1,[object FocusEvent],frame-window,0,),string:DOMFocusIn@frame-window>i(null,true,false,true,true,1,[object FocusEvent],frame-window,0,),string:blur@frame-window>i(null,false,false,true,true,1,[object FocusEvent],frame-window,0,),string:focusout@frame-window>i(null,true,false,true,true,1,[object FocusEvent],frame-window,0,),string:DOMFocusOut@frame-window>i(null,true,false,true,true,1,[object FocusEvent],frame-window,0,),string:blur@frame-window>frame-window(undefined,false,false,false,true,2,[object Event],undefined,,),string:focus@window>window(undefined,false,false,false,true,2,[object Event],undefined,,),string:focus@window>b(null,false,false,true,true,1,[object FocusEvent],window,0,),string:focusin@window>b(null,true,false,true,true,1,[object FocusEvent],window,0,),string:DOMFocusIn@window>b(null,true,false,true,true,1,[object FocusEvent],window,0,),string:blur@window>b(f,false,false,true,true,1,[object FocusEvent],window,0,),string:focusout@window>b(f,true,false,true,true,1,[object FocusEvent],window,0,),string:DOMFocusOut@window>b(f,true,false,true,true,1,[object FocusEvent],window,0,),string:blur@window>window(undefined,false,false,false,true,2,[object Event],undefined,,),string:focus@frame-window>frame-window(undefined,false,false,false,true,2,[object Event],undefined,,),string:focus@window>f(b,false,false,true,true,1,[object FocusEvent],window,0,),string:focusin@window>f(b,true,false,true,true,1,[object FocusEvent],window,0,),string:DOMFocusIn@window>f(b,true,false,true,true,1,[object FocusEvent],window,0,),string:focus@window>f(null,false,false,true,true,1,[object FocusEvent],window,0,),string:focusin@window>f(null,true,false,true,true,1,[object FocusEvent],window,0,),string:DOMFocusIn@window>f(null,true,false,true,true,1,[object FocusEvent],window,0,),string:blur@frame-window>frame-window(undefined,false,false,false,true,2,[object Event],undefined,,),string:focus@window>window(undefined,false,false,false,true,2,[object Event],undefined,,)]",
   "the focus of a removed frame": "[string:BODY,boolean:false,string:BODY,boolean:false,string:b,string:blur@window>window(undefined,false,false,false,true,2,[object Event],undefined,,),string:focus@window>window(undefined,false,false,false,true,2,[object Event],undefined,,),string:focus@window>b(null,false,false,true,true,1,[object FocusEvent],window,0,),string:focusin@window>b(null,true,false,true,true,1,[object FocusEvent],window,0,),string:DOMFocusIn@window>b(null,true,false,true,true,1,[object FocusEvent],window,0,)]"
+ },
+ "navigations": {
+  "a page after one whose frame had the focus": [
+   [
+    true,
+    "IFRAME",
+    null
+   ],
+   [
+    true,
+    "BODY",
+    null
+   ]
+  ],
+  "a page that the cache gives back after one whose frame had the focus": [
+   0,
+   [
+    true,
+    "IFRAME",
+    null
+   ],
+   [
+    true,
+    "BODY",
+    [
+     [
+      "pageshow",
+      true
+     ]
+    ]
+   ]
+  ],
+  "a page that the cache gives back after one that had the focus itself": [
+   0,
+   [
+    true,
+    "BODY",
+    null
+   ],
+   [
+    true,
+    "BODY",
+    [
+     [
+      "pageshow",
+      true
+     ]
+    ]
+   ]
+  ],
+  "a page that the cache gives back whose focused frame had gone": [
+   0,
+   [
+    false,
+    "BODY",
+    []
+   ],
+   [
+    true,
+    "BODY",
+    null
+   ],
+   [
+    false,
+    "BODY",
+    [
+     [
+      "pageshow",
+      false
+     ]
+    ]
+   ]
+  ],
+  "a page that the cache gives back without the focus after one whose frame had it": [
+   0,
+   [
+    false,
+    "BODY",
+    []
+   ],
+   [
+    true,
+    "IFRAME",
+    null
+   ],
+   [
+    false,
+    "BODY",
+    [
+     [
+      "pageshow",
+      false
+     ]
+    ]
+   ],
+   0,
+   [
+    true,
+    "INPUT",
+    [
+     [
+      "pageshow",
+      false
+     ],
+     [
+      "focus",
+      true
+     ]
+    ]
+   ]
+  ],
+  "a page that the cache gives back with its focused element": [
+   0,
+   0,
+   [
+    true,
+    "IFRAME",
+    null
+   ],
+   [
+    true,
+    "INPUT",
+    [
+     [
+      "pageshow",
+      true
+     ]
+    ]
+   ],
+   [
+    true,
+    true
+   ],
+   0,
+   [
+    true,
+    "BODY",
+    [
+     [
+      "pageshow",
+      true
+     ]
+    ]
+   ]
+  ]
  }
 }

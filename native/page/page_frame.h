@@ -366,11 +366,10 @@ class PageFrame final : public NavigationClient, public Frame {
   // its place, thaws, and shows again, as Chrome's browser restores a page
   // from its BackForwardCacheImpl. `loader` goes.
   void RestoreDocument(DocumentLoader& loader);
-  // A top-level frame takes the focus if no frame has it, as a response or the
-  // back/forward cache has given it a document: the frame that had the focus
-  // went with the last one. RenderFrameHostManager::CommitPending() focuses
-  // the view of the new page, one that the cache keeps once it is out of it,
-  // and Blink's FocusController::FocusHasChanged() then its main frame.
+  // A top-level frame takes the focus if no frame has it, as a navigation has
+  // given it a new document: the frame that had the focus went with the last
+  // one. RenderFrameHostManager::CommitPending() focuses the view of the new
+  // page, and Blink's FocusController::FocusHasChanged() then its main frame.
   void FocusTopLevelFrame();
   // The Session asks for the stored document `document` to go, as another of
   // its documents waits for what that one holds, or as the traversal that

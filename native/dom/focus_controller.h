@@ -69,6 +69,11 @@ class FocusController {
   // blur event at the window of the frame that had it and a focus event at
   // that of `frame`. A frame whose window shows no document hears nothing.
   void SetFocusedFrame(Frame* frame);
+  // The top-level frame has the document of a page again that the back/forward
+  // cache kept, and `frame`, the one that had the focus as the page was left,
+  // or null if none had, has it with no event: Blink's Page, which has a
+  // controller of its own, keeps it all the while.
+  void RestoreFocusedFrame(Frame* frame);
   // window.focus()'s move: the element that has the focus in the document of
   // the frame that has it loses it, with its events; the element that has the
   // focus in `frame`'s document, if any, hears that it has it again, as the
