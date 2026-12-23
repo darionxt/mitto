@@ -4966,7 +4966,6 @@ void PageFrame::RestoreDocument(DocumentLoader& loader) {
   Window& window = *window_;
   window.SetFrame(this);
   DidShowDocument(window);
-  FocusTopLevelFrame();
   window.SetNavigationClient(this);
   window.SetBackForwardCacheEviction(base::RepeatingClosure());
   runner_->sender()->SendDocumentRestored(page_window_->id(),
@@ -5029,6 +5028,7 @@ void PageFrame::RestoreDocument(DocumentLoader& loader) {
   document.DispatchResumeEvent();
   document.ShowFromBackForwardCache();
   document.DispatchPersistedPageshowEvent(traversal_start_);
+  FocusTopLevelFrame();
   // What was delayed, and came due while the page was frozen, comes after what
   // the listeners posted.
   post(/*delayed=*/true);
@@ -5049,8 +5049,8 @@ void PageFrame::RestoreDocument(DocumentLoader& loader) {
 }
 
 void PageFrame::FocusTopLevelFrame() {
-  if (FocusController* const focus =
-          parent_ ? nullptr : ExistingFocusController()) {
+  FocusController* const focus = ExistingFocusController();
+  if (!parent_ && focus && !focus->FocusedFrame()) {
     focus->SetFocusedFrame(this);
   }
 }

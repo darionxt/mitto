@@ -11,6 +11,8 @@
 // Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2012, 2013 Apple Inc.
 // All rights reserved.
 //           (C) 2007 Eric Seidel (eric@webkit.org)
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2013 Apple Inc. All rights
+// reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -61,6 +63,7 @@
 // lock is activated. An element of SVG inside an svg element has no box in a
 // Page (layout_object_factory.cc), so it can't have the focus, a Known Gap.
 //
+// Upstream: third_party/blink/renderer/core/dom/container_node.cc
 // Upstream: third_party/blink/renderer/core/dom/element.cc
 // Upstream: third_party/blink/renderer/core/dom/user_action_element_traversal.h
 // Upstream: third_party/blink/renderer/core/page/spatial_navigation.cc

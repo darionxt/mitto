@@ -91,3 +91,18 @@ def test_a_page_has_the_focus_after_a_navigation_that_took_the_frame_that_had_it
         page.evaluate("location.href = '/next'; 0")
         assert page.wait_for_navigation(timeout=_TIMEOUT_SECONDS).url == page_url + "next"
         assert page.evaluate(focus) == [True, "BODY"]
+
+
+def test_a_page_that_the_cache_gives_back_has_the_focus_again(session: mitto.Session, page_url: str) -> None:
+    with session._open_page(page_url, timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
+        # A focus listener must not run while the cache keeps the page, which evicts it.
+        page.evaluate(
+            "window.heard = []; for (const type of ['pageshow', 'focus'])"
+            " addEventListener(type, () => heard.push(type)); location.href = '/next'; 0"
+        )
+        assert page.wait_for_navigation(timeout=_TIMEOUT_SECONDS).url == page_url + "next"
+        page.evaluate("document.body.appendChild(document.createElement('iframe')).contentWindow.focus(); 0")
+        page.evaluate("history.back(); 0")
+        navigation = page.wait_for_navigation(timeout=_TIMEOUT_SECONDS)
+        assert (navigation.url, navigation.restored) == (page_url, True)
+        assert page.evaluate("[document.hasFocus(), heard]") == [True, ["pageshow", "focus"]]
