@@ -264,4 +264,8 @@ bool HTMLFormControlElement::IsKeyboardFocusable() const {
   return IsFocusable() && TabIndex() >= 0;
 }
 
+bool HTMLFormControlElement::MayTriggerVirtualKeyboard() const {
+  return false;
+}
+
 }  // namespace mitto

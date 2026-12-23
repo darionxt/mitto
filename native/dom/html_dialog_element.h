@@ -69,9 +69,7 @@ class HTMLDialogElement final : public HTMLElement {
   // Element's: a dialog can have the focus, which sequential navigation
   // gives it only for what makes any element focusable, such as a tabindex
   // that is not negative.
-  FocusableState SupportsFocus() const override {
-    return FocusableState::kFocusable;
-  }
+  FocusableState SupportsFocus() const override;
   bool IsKeyboardFocusable() const override;
 
   // The members of the interface.

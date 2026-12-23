@@ -86,9 +86,7 @@ class SVGElement : public Element {
 
   // Element's: an element of SVG can't have the focus, but a graphics
   // element can (svg_elements.h).
-  FocusableState SupportsFocus() const override {
-    return FocusableState::kNotFocusable;
-  }
+  FocusableState SupportsFocus() const override;
   // Whether a listener of focus, blur, focusin or focusout is on it.
   bool HasFocusEventListeners() const;
 

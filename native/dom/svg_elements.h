@@ -241,9 +241,7 @@ class SVGDefsElement final : public SVGGraphicsElement {
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
   // Element's: never focusable.
-  FocusableState SupportsFocus() const override {
-    return FocusableState::kNotFocusable;
-  }
+  FocusableState SupportsFocus() const override;
 };
 
 class SVGDescElement final : public SVGElement {

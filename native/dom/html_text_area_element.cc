@@ -262,6 +262,10 @@ int32_t HTMLTextAreaElement::DefaultTabIndex() const {
   return 0;
 }
 
+bool HTMLTextAreaElement::MayTriggerVirtualKeyboard() const {
+  return true;
+}
+
 void HTMLTextAreaElement::UpdateSelectionOnFocus(
     SelectionBehaviorOnFocus behavior,
     const bindings::FocusOptions& options) {
