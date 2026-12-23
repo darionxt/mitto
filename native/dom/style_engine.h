@@ -30,11 +30,11 @@
 // style sheets, its media, its fonts and the style that it has before any
 // rule. It also says when they are out of date.
 //
-// A change of the tree, an attribute, a state or a sheet only raises a number.
-// The next read of a style brings the styles of the element and its ancestors
-// up to date, and no others, unlike Blink, which marks what each change can
-// reach and updates it all before a frame. So a page that reads no style costs
-// nothing here, and a change between two reads costs the ancestors' styles.
+// A change of the tree, an attribute, a state or a sheet raises a number, and
+// marks the elements whose styles it can reach (style_invalidation.h). The next
+// read of a style brings the styles of the element and its ancestors up to
+// date, and no others, unlike Blink, which updates all that a change can reach
+// before a frame. So a page that reads no style costs nothing here.
 //
 // Upstream: third_party/blink/renderer/core/css/style_engine.h
 // Upstream: third_party/blink/renderer/core/css/resolver/style_resolver.h
@@ -64,8 +64,11 @@
 #include "mitto/style/computed_style_constants.h"
 #include "mitto/style/css_to_length_conversion_data.h"
 #include "mitto/style/default_style_sheets.h"
+#include "mitto/style/rule_features.h"
+#include "mitto/style/rule_set.h"
 #include "mitto/style/style_resolver_state.h"
 #include "mitto/style/system_colors.h"
+#include "third_party/abseil-cpp/absl/container/flat_hash_set.h"
 #include "v8/include/cppgc/garbage-collected.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
@@ -122,24 +125,57 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   // The number of the state that the last update saw. Each state of each
   // document has its own.
   uint64_t Version() const { return version_; }
-  // Looks whether anything that styles go by has changed, and gives the number
-  // of the state as it is now.
+  // Looks whether anything that styles or boxes go by has changed, and gives
+  // the number of the state as it is now.
   uint64_t UpdateVersion();
+
+  // What style_invalidation.h tells of a change of the document.
+  //
+  // Every style is out of date.
+  void DidChangeEverything() { is_everything_outdated_ = true; }
+  bool IsEverythingOutdated() const { return is_everything_outdated_; }
+  // Those that `reach` takes in, from the element on.
+  void DidChange(Element& element, StyleReach reach);
+  // Those of all that is in the element.
+  void DidChangeContentOf(Element& element);
+  // None, but another element or text may be there, which boxes go by.
+  void DidChangeTree() { has_changed_ = true; }
+  // What all rules that the styles go by ask about.
+  const RuleFeatures& Features() const { return rule_features_; }
+  bool AsksForSiblingsBefore() const {
+    return asks_for_sibling_numbers_ || rule_features_.AskForSiblingsBefore();
+  }
+  bool AsksForSiblingsAfter() const {
+    return asks_for_sibling_numbers_ || rule_features_.AskForSiblingsAfter();
+  }
+  // Whether the directions of elements go by their text.
+  bool AsksForTextDirection() const { return asks_for_text_direction_; }
+  // Whether a style goes by which element has an ID that another one names.
+  bool AsksForElementsById() const { return asks_for_elements_by_id_; }
+
+  // What styles turn out to go by while they are resolved, from then on:
+  // sibling-index() and sibling-count(), the text of elements, the datalists
+  // that inputs name and the styles of containers.
+  void DidAskForSiblingNumbers() { asks_for_sibling_numbers_ = true; }
+  void DidAskForTextDirection() { asks_for_text_direction_ = true; }
+  void DidAskForElementsById() { asks_for_elements_by_id_ = true; }
+  void DidAskForContainers() { asks_for_containers_ = true; }
 
   // What ResolveStyle() asks for.
   Document& GetDocument() const { return *document_; }
   const bindings::RuntimeFeatureSet& features() const { return features_; }
   fonts::FontCache& GetFontCache() const { return *font_cache_; }
-  DefaultStyleSheets& GetDefaultStyleSheets() const;
+  // The user agent's rules in `sheet`.
+  const scoped_refptr<const RuleSet>& DefaultRules(DefaultStyleSheet sheet);
   // The rules that the sheets of the tree of `tree_root`, the document or one
   // of its shadow roots, have. It holds until the next call for the same tree.
-  MatchRequest RulesOf(Node& tree_root) const;
+  MatchRequest RulesOf(Node& tree_root);
   // StyleEngine::FindFunctionAcrossScopes(): the @function of the name that
   // counts in the tree of `tree_root`, or else in the nearest tree around it,
   // and the root of that tree. Both are null without one.
   StyleResolverState::ElementContext::FunctionMatch FindFunction(
       std::u16string_view name,
-      const Node* tree_root) const;
+      const Node* tree_root);
   const MediaQueryEvaluator& GetMediaQueryEvaluator() const {
     return evaluator_;
   }
@@ -197,14 +233,20 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
 
   // UpdateStyles() from `root` on.
   void UpdateStylesFrom(Element& root, BoxTree* box_tree);
+  // Adds what the rules ask about to `rule_features_`, once.
+  void AddFeaturesOf(const RuleSet& rules, bool with_structure);
   // Document::ColorSchemeMetaChanged().
   ColorSchemeFlags FindPageColorSchemes() const;
   void UpdateInitialStyles();
   // The styles that the element's goes by, which must be up to date, and
   // whether its parent is in an element without a box for it.
   StyleParents FindStyleParents(Element& element, bool& is_in_display_none);
-  // Element::RecalcOwnStyle(), whose parent must be up to date.
-  const ComputedStyle& RecalcStyle(Element& element);
+  // Brings the element's style, whose parent's must be up to date, up to date.
+  const ComputedStyle& UpdateStyle(Element& element);
+  // Whether the element's last style is also that of this version.
+  bool CanKeepStyle(Element& element, Element* parent) const;
+  // Element::RecalcOwnStyle().
+  scoped_refptr<const ComputedStyle> RecalcStyle(Element& element);
   // The style of the nearest of `ancestor`, the parts that its ancestors have
   // around what is in them, and those ancestors, that has a box. Their styles
   // must be up to date. `style` is that of `ancestor`.
@@ -233,12 +275,25 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   const MediaQueryEvaluator evaluator_;
 
   uint64_t version_ = 0;
-  // What `version_` was raised for.
-  uint64_t dom_tree_version_ = 0;
-  uint64_t flat_tree_version_ = 0;
+  // The StyleVersion() that it is of.
   uint64_t style_version_ = 0;
-  // Raised when `media_values_` change.
-  uint64_t media_version_ = 1;
+  // Styles of earlier versions are out of date.
+  uint64_t valid_from_ = 0;
+  // Whether the next update has another version, and whether it keeps no style.
+  bool has_changed_ = true;
+  bool is_everything_outdated_ = true;
+
+  RuleFeatures rule_features_;
+  // The rules that `rule_features_` has.
+  absl::flat_hash_set<uint64_t> rules_with_features_;
+  bool asks_for_sibling_numbers_ = false;
+  bool asks_for_text_direction_ = false;
+  bool asks_for_elements_by_id_ = false;
+  bool asks_for_containers_ = false;
+
+  // Raised when each tree collects its rules again: when `media_values_` change
+  // and when `rule_features_` start anew.
+  uint64_t rules_version_ = 1;
 
   // None before the first update.
   std::optional<InitialStyleInputs> initial_style_inputs_;

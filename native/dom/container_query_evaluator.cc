@@ -183,6 +183,7 @@ bool ContainerQueryEvaluator::Matches(const ContainerQuerySet& queries) {
 }
 
 bool ContainerQueryEvaluator::Matches(const ContainerQuery& query) {
+  engine_.DidAskForContainers();
   const ConditionalExpNode* const condition = query.Condition();
   if (condition && condition->ContainsUnknown()) {
     return false;
