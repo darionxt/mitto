@@ -4643,6 +4643,25 @@ def test_a_navigation_that_ends_with_no_response_keeps_the_document(session: _Se
     assert session.close() == 0
 
 
+_FOCUS_CASES = Path(__file__).parent / "focus_cases.js"
+_FOCUS_AS_CHROME = Path(__file__).parent / "data" / "focus_cases.json"
+
+
+def test_the_focus_cases_give_what_chrome_gives(session: _Session) -> None:
+    # tests/test_page_focus.py runs them with the library, which the sanitizers' builds do not load.
+    session.start()
+    _loaded(session)
+
+    session.send(_EVALUATE, struct.pack("<QQ", 1, 0) + _FOCUS_CASES.read_bytes())
+    # The cases send messages of their own before the result, such as those of their frames, which nothing answers.
+    while (message := session.receive())[0] != _EVALUATED:
+        pass
+    failed, value = message[1][8] == 1, message[1][9:].decode()
+    assert not failed, value
+    assert json.loads(json.loads(value)) == json.loads(_FOCUS_AS_CHROME.read_text(encoding="utf-8"))["cases"]
+    assert session.close() == 0
+
+
 def test_a_script_s_window_of_an_opaque_origin_has_no_storage(program: Path) -> None:
     # The window of the Page program given a script has no frame, but a context, so its about:blank, of an opaque
     # origin, throws, as a Page's does.
