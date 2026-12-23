@@ -53,6 +53,9 @@ std::optional<Path> GetBasicShapePath(const CssValue& shape,
                                       const gfx::RectF& bounding_box,
                                       float zoom);
 
+// Whether GetBasicShapePath() has an outline of `shape`.
+bool HasBasicShapePath(const CssValue& shape);
+
 // Whether a circle() or an ellipse() gives its center: one that doesn't takes
 // the center from what uses it, such as offset-position.
 bool BasicShapeHasExplicitCenter(const CssValue& shape);

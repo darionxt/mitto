@@ -1,7 +1,14 @@
+// Copyright 2016 The Chromium Authors
+// Copyright 2023 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // What a mapping of coordinates between boxes leaves out, as Blink's
 // MapCoordinatesFlags says, and how a visual rect is clipped on its way, as
 // its VisualRectFlags say. Blink's modes for the paint property trees, frames
-// and remote frames are not here, as no mapping here goes through them.
+// and remote frames are not here, as no mapping here goes through them, nor
+// those that leave out sticky offsets and scroll offsets and origins, as
+// nothing sticks or scrolls yet.
 //
 // Upstream: third_party/blink/renderer/core/layout/map_coordinates_flags.h
 // Upstream: third_party/blink/renderer/platform/graphics/visual_rect_flags.h
@@ -17,16 +24,7 @@ enum class MapCoordinatesMode {
   kMinValue,
   // Only needed in some special cases to intentionally ignore transforms.
   kIgnoreTransforms = kMinValue,
-  // Ignore offset adjustments caused by position:sticky calculations when
-  // walking the chain.
-  kIgnoreStickyOffset,
-  // Ignore the dynamic scroll offset from the container (i.e., the amount
-  // scrolled). The static ScrollOrigin (which can be non-zero in some writing
-  // modes/directions) is still applied.
-  kIgnoreScrollOffset,
-  // Ignore both the static ScrollOrigin and the dynamic scroll offset.
-  kIgnoreScrollOriginAndOffset,
-  kMaxValue = kIgnoreScrollOriginAndOffset,
+  kMaxValue = kIgnoreTransforms,
 };
 
 using MapCoordinatesFlags = base::EnumSet<MapCoordinatesMode>;

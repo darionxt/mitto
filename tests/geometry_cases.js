@@ -269,6 +269,12 @@
     const transformed = rect(element("b").getBoundingClientRect());
     return { before, after, width, top, transformed };
   });
+  run("current CSS zoom after a change", ({ root, element }) => {
+    root.innerHTML = `<div id=a><div id=b></div></div>`;
+    const before = element("b").currentCSSZoom;
+    element("a").style.zoom = "2";
+    return { before, after: element("b").currentCSSZoom };
+  });
   run("elements without boxes", () => {
     const detached = document.createElement("div");
     return [

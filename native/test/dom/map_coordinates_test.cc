@@ -91,21 +91,21 @@ PhysicalOffset Offset(int left, int top) {
   return PhysicalOffset(LayoutUnit(left), LayoutUnit(top));
 }
 
-std::string Text(const PhysicalOffset& offset) {
+std::string ToText(const PhysicalOffset& offset) {
   return base::StrCat({base::NumberToString(offset.left.ToDouble()), ",",
                        base::NumberToString(offset.top.ToDouble())});
 }
 
-std::string Text(const gfx::RectF& rect) {
+std::string ToText(const gfx::RectF& rect) {
   return rect.ToString();
 }
 
-std::string Text(const PhysicalRect& rect) {
-  return Text(gfx::RectF(rect));
+std::string ToText(const PhysicalRect& rect) {
+  return ToText(gfx::RectF(rect));
 }
 
-std::string Text(const DOMRect& rect) {
-  return Text(gfx::RectF(rect.X(), rect.Y(), rect.Width(), rect.Height()));
+std::string ToText(const DOMRect& rect) {
+  return ToText(gfx::RectF(rect.X(), rect.Y(), rect.Width(), rect.Height()));
 }
 
 // To 1/100 of a pixel, as the sines of a transform leave a little over.
@@ -157,7 +157,7 @@ std::string VisualRect(const LayoutObject& object,
   if (intersects) {
     *intersects = result;
   }
-  return Text(rect);
+  return ToText(rect);
 }
 
 }  // namespace
@@ -174,9 +174,9 @@ TEST(MapCoordinatesTest, SimpleBlock) {
   const LayoutObject& target = document.Object(u"target");
   PhysicalOffset mapped_point =
       LocalToAncestorPoint(target, Offset(100, 100), ParentOf(target));
-  EXPECT_EQ(Text(mapped_point), "125,125");
+  EXPECT_EQ(ToText(mapped_point), "125,125");
   mapped_point = AncestorToLocalPoint(target, ParentOf(target), mapped_point);
-  EXPECT_EQ(Text(mapped_point), "100,100");
+  EXPECT_EQ(ToText(mapped_point), "100,100");
 }
 
 TEST(MapCoordinatesTest, OverflowClip) {
@@ -194,9 +194,9 @@ TEST(MapCoordinatesTest, OverflowClip) {
   const LayoutBox& overflow = document.Box(u"overflow");
   PhysicalOffset mapped_point =
       LocalToAncestorPoint(target, Offset(100, 100), &overflow);
-  EXPECT_EQ(Text(mapped_point), "125,325");
+  EXPECT_EQ(ToText(mapped_point), "125,325");
   mapped_point = AncestorToLocalPoint(target, &overflow, mapped_point);
-  EXPECT_EQ(Text(mapped_point), "100,100");
+  EXPECT_EQ(ToText(mapped_point), "100,100");
 }
 
 TEST(MapCoordinatesTest, RelPosBlock) {
@@ -216,24 +216,24 @@ TEST(MapCoordinatesTest, RelPosBlock) {
 
   PhysicalOffset mapped_point =
       LocalToAncestorPoint(target, PhysicalOffset(), &container);
-  EXPECT_EQ(Text(mapped_point), "106,106");
+  EXPECT_EQ(ToText(mapped_point), "106,106");
   mapped_point = AncestorToLocalPoint(target, &container, Offset(110, 110));
-  EXPECT_EQ(Text(mapped_point), "4,4");
+  EXPECT_EQ(ToText(mapped_point), "4,4");
 
   // Walk each ancestor in the chain separately, to verify each step on the way.
   const LayoutBox& middle = document.Box(u"middle");
 
   mapped_point = LocalToAncestorPoint(target, PhysicalOffset(), &middle);
-  EXPECT_EQ(Text(mapped_point), "61,61");
+  EXPECT_EQ(ToText(mapped_point), "61,61");
 
   mapped_point = LocalToAncestorPoint(middle, mapped_point, &container);
-  EXPECT_EQ(Text(mapped_point), "106,106");
+  EXPECT_EQ(ToText(mapped_point), "106,106");
 
   mapped_point = AncestorToLocalPoint(middle, &container, mapped_point);
-  EXPECT_EQ(Text(mapped_point), "61,61");
+  EXPECT_EQ(ToText(mapped_point), "61,61");
 
   mapped_point = AncestorToLocalPoint(target, &middle, mapped_point);
-  EXPECT_EQ(Text(mapped_point), "0,0");
+  EXPECT_EQ(ToText(mapped_point), "0,0");
 }
 
 TEST(MapCoordinatesTest, QuadsOfABox) {
@@ -247,8 +247,8 @@ TEST(MapCoordinatesTest, QuadsOfABox) {
   std::vector<gfx::QuadF> quads;
   AbsoluteQuads(document.Object(u"a"), quads);
   ASSERT_EQ(quads.size(), 1u);
-  EXPECT_EQ(Text(quads[0].BoundingBox()), "10,5 60x30");
-  EXPECT_EQ(Text(AbsoluteBoundingBoxRectF(document.Object(u"a"))),
+  EXPECT_EQ(ToText(quads[0].BoundingBox()), "10,5 60x30");
+  EXPECT_EQ(ToText(AbsoluteBoundingBoxRectF(document.Object(u"a"))),
             "10,5 60x30");
 }
 
@@ -434,10 +434,10 @@ TEST(MapCoordinatesTest, ClientRectsAreDividedByTheScale) {
       options);
 
   Element& a = document.ById(u"a");
-  EXPECT_EQ(Text(*a.GetBoundingClientRectForBinding()), "3,0 10.5x7");
+  EXPECT_EQ(ToText(*a.GetBoundingClientRectForBinding()), "3,0 10.5x7");
   const DOMRectList& rects = *a.GetClientRects();
   ASSERT_EQ(rects.Length(), 1u);
-  EXPECT_EQ(Text(*rects.Item(0)), "3,0 10.5x7");
+  EXPECT_EQ(ToText(*rects.Item(0)), "3,0 10.5x7");
   EXPECT_FALSE(rects.Item(1));
   // Rounded once divided.
   EXPECT_EQ(static_cast<HTMLElement&>(a).OffsetWidthForBinding(), 11);
@@ -446,12 +446,12 @@ TEST(MapCoordinatesTest, ClientRectsAreDividedByTheScale) {
 
   // CSS zoom stays in the rect, as only the display's scale is divided.
   Element& zoomed = document.ById(u"zoomed");
-  EXPECT_EQ(Text(*zoomed.GetBoundingClientRectForBinding()), "0,7 10x10");
+  EXPECT_EQ(ToText(*zoomed.GetBoundingClientRectForBinding()), "0,7 10x10");
   EXPECT_EQ(static_cast<HTMLElement&>(zoomed).OffsetWidthForBinding(), 5);
   EXPECT_DOUBLE_EQ(zoomed.CurrentCSSZoom(), 2.0);
 
   Element& none = document.ById(u"none");
-  EXPECT_EQ(Text(*none.GetBoundingClientRectForBinding()), "0,0 0x0");
+  EXPECT_EQ(ToText(*none.GetBoundingClientRectForBinding()), "0,0 0x0");
   EXPECT_EQ(none.GetClientRects()->Length(), 0u);
 }
 

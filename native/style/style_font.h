@@ -133,6 +133,8 @@
 #include "base/memory/scoped_refptr.h"
 #include "base/numerics/safe_conversions.h"
 #include "mitto/fonts/font_description.h"
+#include "mitto/fonts/font_orientation.h"
+#include "mitto/fonts/font_width_variant.h"
 #include "mitto/fonts/text_spacing_trim.h"
 #include "mitto/style/length.h"
 
@@ -344,6 +346,10 @@ struct StyleFontDescription {
   Smoothing smoothing = Smoothing::kAuto;
   TextRendering text_rendering = TextRendering::kAuto;
   TextSpacingTrim text_spacing_trim = TextSpacingTrim::kNormal;
+  // Of `writing-mode` and `text-orientation`, which FontBuilder sets.
+  fonts::FontOrientation orientation = fonts::FontOrientation::kHorizontal;
+  // The narrower glyphs that `text-combine-upright` asks for.
+  fonts::FontWidthVariant width_variant = fonts::kRegularWidth;
   bool optical_sizing = true;
   // font-synthesis-weight, -style and -small-caps.
   bool synthesis_weight = true;
@@ -372,6 +378,11 @@ class StyleFont : public base::RefCounted<StyleFont> {
     return description_;
   }
 
+  // A font of the same cache with another description, as Blink makes one
+  // with the font selector of the font before.
+  scoped_refptr<const StyleFont> WithDescription(
+      StyleFontDescription description) const;
+
   // The fonts themselves, which the first call looks for.
   const fonts::Font& GetFont() const;
 
@@ -379,6 +390,7 @@ class StyleFont : public base::RefCounted<StyleFont> {
   friend class base::RefCounted<StyleFont>;
 
   StyleFont();
+  StyleFont(StyleFontDescription description, fonts::FontCache* cache);
   ~StyleFont();
 
   const StyleFontDescription description_;

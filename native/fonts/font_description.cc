@@ -63,6 +63,17 @@ FontStyle FontDescription::GetFontStyle() const {
   return font_style;
 }
 
+bool FontDescription::IsSyntheticOblique() const {
+  // Doing synthetic oblique for vertical writing mode with upright text
+  // orientation when negative angle parameter of "oblique" keyword, e.g.
+  // "font-style: oblique -15deg" for simulating "tts:fontShear"[1][2], we
+  // need to have normal font style instead of italic/oblique.
+  // [1]
+  // https://www.w3.org/TR/2018/REC-ttml2-20181108/#style-attribute-fontShear
+  // [2] See http://crbug.com/1112923
+  return IsVerticalAnyUpright() && style < kNormalSlopeValue;
+}
+
 float FontDescription::EffectiveFontSize() const {
   // Ensure that the effective precision matches the font-cache precision. This
   // guarantees that the same precision is used regardless of cache status.

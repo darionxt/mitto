@@ -72,6 +72,7 @@
 #include "mitto/layout/casting.h"
 #include "mitto/style/computed_style.h"
 #include "v8/include/cppgc/garbage-collected.h"
+#include "v8/include/cppgc/macros.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
 
@@ -171,6 +172,9 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   bool IsLayoutGrid() const { return HasType(kGrid); }
   bool IsLayoutInline() const { return HasType(kInline); }
   bool IsLayoutReplaced() const { return HasType(kReplaced); }
+  bool IsQuote() const { return HasType(kQuote); }
+  // A block whose children lay out as ruby, as `display: block ruby` asks.
+  bool IsRuby() const { return HasType(kRuby); }
   bool IsLayoutView() const { return HasType(kView); }
   bool IsTable() const { return HasType(kTable); }
   // Whether its element is a button, or an input that looks like one.
@@ -340,6 +344,8 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   // Blink's LayoutObject::AncestorSkipInfo does for the mappings of
   // coordinates, which then stop there.
   class AncestorSkipInfo {
+    CPPGC_STACK_ALLOCATED();
+
    public:
     explicit AncestorSkipInfo(const LayoutObject* ancestor)
         : ancestor_(ancestor) {}
@@ -495,6 +501,8 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
     kBody = 1 << 18,
     kSemiReplaced = 1 << 19,
     kTextFragment = 1 << 20,
+    kQuote = 1 << 21,
+    kRuby = 1 << 22,
   };
   void AddType(Type type) { types_ |= type; }
   bool HasType(Type type) const { return types_ & type; }

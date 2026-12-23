@@ -1,3 +1,91 @@
+// Copyright (C) 1999 Lars Knoll (knoll@kde.org)
+//           (C) 1999 Antti Koivisto (koivisto@kde.org)
+//           (C) 2000 Dirk Mueller (mueller@kde.org)
+//           (C) 2004 Allan Sandfeld Jensen (kde@carewolf.com)
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2011 Apple Inc.
+//               All rights reserved.
+// Copyright (C) 2009 Google Inc. All rights reserved.
+// Copyright (C) 2009 Torch Mobile Inc. All rights reserved.
+//               (http://www.torchmobile.com/)
+// Copyright (C) 2000 Lars Knoll (knoll@kde.org)
+//           (C) 2000 Antti Koivisto (koivisto@kde.org)
+// Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2012 Apple Inc.
+//               All rights reserved.
+//           (C) 2005 Allan Sandfeld Jensen (kde@carewolf.com)
+//           (C) 2005, 2006 Samuel Weinig (sam.weinig@gmail.com)
+// Copyright (C) 2005, 2006, 2007, 2008, 2009, 2010 Apple Inc.
+//               All rights reserved.
+// Copyright (C) 2013 Adobe Systems Incorporated. All rights reserved.
+// Copyright (C) 2003, 2006, 2007 Apple Inc. All rights reserved.
+// Copyright (C) 2005, 2006, 2007, 2008, 2009 Apple Inc. All rights reserved.
+// Copyright (C) 2010 Google Inc. All rights reserved.
+// Copyright (C) 2003, 2006, 2007, 2009 Apple Inc. All rights reserved.
+// Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009 Apple Inc.
+//               All rights reserved.
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009 Apple Inc.
+//               All rights reserved.
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+//
+// Copyright (C) 2006, 2007, 2008, 2009, 2010, 2011, 2012 Apple Inc. All rights
+// reserved.
+//
+// Portions are Copyright (C) 1998 Netscape Communications Corporation.
+//
+// Other contributors:
+//   Robert O'Callahan <roc+@cs.cmu.edu>
+//   David Baron <dbaron@dbaron.org>
+//   Christian Biesinger <cbiesinger@gmail.com>
+//   Randall Jesup <rjesup@wgate.com>
+//   Roland Mainz <roland.mainz@informatik.med.uni-giessen.de>
+//   Josh Soref <timeless@mac.com>
+//   Boris Zbarsky <bzbarsky@mit.edu>
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Lesser General Public
+// License as published by the Free Software Foundation; either
+// version 2.1 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Lesser General Public License for more details.
+//
+// You should have received a copy of the GNU Lesser General Public
+// License along with this library; if not, write to the Free Software
+// Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA
+//
+// Alternatively, the contents of this file may be used under the terms
+// of either the Mozilla Public License Version 1.1, found at
+// http://www.mozilla.org/MPL/ (the "MPL") or the GNU General Public
+// License Version 2.0, found at http://www.fsf.org/copyleft/gpl.html
+// (the "GPL"), in which case the provisions of the MPL or the GPL are
+// applicable instead of those above.  If you wish to allow use of your
+// version of this file only under the terms of one of those two
+// licenses (the MPL or the GPL) and not to allow others to use your
+// version of this file under the LGPL, indicate your decision by
+// deletingthe provisions above and replace them with the notice and
+// other provisions required by the MPL or the GPL, as the case may be.
+// If you do not delete the provisions above, a recipient may use your
+// version of this file under any of the LGPL, the MPL or the GPL.
+//
+// Copyright 2023 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The geometry of boxes that scripts read: how a point, a rect or a quad in a
 // box's coordinates maps to an ancestor's, or to the view's, which are the
 // viewport's, and the sizes and offsets that CSSOM View gives, as Blink's
@@ -33,6 +121,7 @@
 #define MITTO_LAYOUT_MAP_COORDINATES_H_
 
 #include <optional>
+#include <unordered_map>
 #include <vector>
 
 #include "mitto/geometry/layout_unit.h"
@@ -48,6 +137,7 @@
 #include "ui/gfx/geometry/rect_f.h"
 #include "ui/gfx/geometry/size.h"
 #include "ui/gfx/geometry/transform.h"
+#include "v8/include/cppgc/macros.h"
 
 namespace mitto {
 
@@ -64,10 +154,11 @@ class PhysicalBoxFragment;
 // LayoutObject::OffsetFromContainer(): the offset of `object` from
 // `container`, which has to be its Container(), without transforms.
 PhysicalOffset OffsetFromContainer(const LayoutObject& object,
-                                   const LayoutObject& container,
-                                   MapCoordinatesFlags mode = {});
+                                   const LayoutObject& container);
 // LayoutObject::OffsetFromAncestor(): the same from an ancestor container,
-// through the containers between, none of which may be transformed.
+// through the containers between, none of which may be transformed. Unlike
+// the mappings, it takes no null for the view, as Blink's callers never pass
+// one.
 PhysicalOffset OffsetFromAncestor(const LayoutObject& object,
                                   const LayoutObject* ancestor_container);
 
@@ -107,6 +198,11 @@ void ApplyTransform(const ComputedStyle& style,
                     ComputedStyle::ApplyMotionPath apply_motion_path,
                     ComputedStyle::ApplyIndependentTransformProperties
                         apply_independent_transform_properties);
+// Whether `object` has a motion path that ApplyTransform() does not follow as
+// Blink does, which is a Known Gap: a path(), shape(), ray() or url(), which
+// moves nothing, or its containing block's own box with a corner shape that is
+// not round, which it follows as though it were.
+bool HasKnownGapOfMotionPath(const LayoutObject& object);
 // LayoutObject::ShouldUseTransformFromContainer() and
 // GetTransformFromContainer(): whether `object` maps to `container` by more
 // than its offset there, and the transform that it does: of its layer,
@@ -291,9 +387,33 @@ LayoutUnit ScrollHeight(const LayoutBox& box);
 // The shadow root or document that `node` is in, which is its tree scope in
 // Blink.
 const Node& TreeScopeRoot(const Node& node);
+
+// TreeScopeRoot() for the nodes that one walk up a tree reads. Blink's nodes
+// keep their tree scope, where a node of mitto's finds its root by walking up
+// its parents, so a walk keeps the root that it found for each node that it
+// passed, and reads each node once however many of its descendants it asks
+// for.
+class TreeScopeRoots {
+  CPPGC_STACK_ALLOCATED();
+
+ public:
+  TreeScopeRoots();
+  TreeScopeRoots(const TreeScopeRoots&) = delete;
+  TreeScopeRoots& operator=(const TreeScopeRoots&) = delete;
+  ~TreeScopeRoots();
+
+  // TreeScopeRoot(node).
+  const Node& Of(const Node& node);
+
+ private:
+  // The root of the tree of each node passed so far.
+  std::unordered_map<const Node*, const Node*> tree_roots_;
+};
+
 // Element::GetAncestorTreeScopes(): the tree scope of `element`, and that of
 // the host of each shadow tree on the way up.
-std::vector<const Node*> AncestorTreeScopes(const Element& element);
+std::vector<const Node*> AncestorTreeScopes(const Element& element,
+                                            TreeScopeRoots& roots);
 
 // LayoutObject::OffsetParent(): the element that `object`'s offsetLeft and
 // offsetTop count from. With a `base`, it is never in a shadow tree that

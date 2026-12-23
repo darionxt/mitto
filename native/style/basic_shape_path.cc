@@ -365,6 +365,11 @@ std::optional<Path> GetBasicShapePath(const CssValue& shape,
   return std::nullopt;
 }
 
+bool HasBasicShapePath(const CssValue& shape) {
+  return CssCircleValue::Is(shape) || CssEllipseValue::Is(shape) ||
+         CssPolygonValue::Is(shape) || CssRectangleValue::Is(shape);
+}
+
 bool BasicShapeHasExplicitCenter(const CssValue& shape) {
   if (const auto* const circle = DynamicTo<CssCircleValue>(&shape)) {
     return circle->Center().x != nullptr;

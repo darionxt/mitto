@@ -15,7 +15,10 @@ from typing import Any
 
 import pytest
 
-from tests.page_server import TIMEOUT_SECONDS
+import mitto
+from mitto import _native
+from mitto._persona import WINDOWS_PERSONAS
+from tests.page_server import TIMEOUT_SECONDS, RecordingServer
 
 _TESTS = Path(__file__).resolve().parent
 _PROGRAM_ENV_VAR = "MITTO_PAGE_PROGRAM"
@@ -50,3 +53,68 @@ def test_a_case_gives_what_chrome_gives(cases: dict[str, Any], name: str) -> Non
 
 def test_the_cases_are_those_of_the_recording(cases: dict[str, Any]) -> None:
     assert list(cases) == list(_CASES)
+
+
+def _evaluate(script: str) -> tuple[Any, tuple[str, ...]]:
+    """Return what `script` gives as JSON in a Page of a Session, and the known gaps that the Page reports."""
+    library_path = _native.find_library()
+    if library_path is None or not library_path.with_name(_native.PAGE_PROGRAM_NAME).is_file():
+        pytest.skip("no Page program beside the library")
+    with RecordingServer() as server, mitto.Session(persona=WINDOWS_PERSONAS["157"]) as session:
+        url = server.page("/", "<!doctype html><meta charset=utf-8><body>")
+        with session._open_page(url, timeout=TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
+            result = json.loads(page.evaluate(script, timeout=TIMEOUT_SECONDS))
+            return result, tuple(page.known_gaps)
+
+
+_READS = (
+    "Element.prototype.getBoundingClientRect",
+    "Element.prototype.scrollWidth",
+    "HTMLElement.prototype.offsetWidth",
+    "HTMLElement.prototype.offsetTop",
+)
+
+
+@pytest.mark.parametrize(
+    ("markup", "known_gaps"),
+    [
+        ("<div><p id=target></p></div>", ()),
+        # Layout only stands in for that of a flex container, and does not place a box positioned out of flow yet.
+        ("<div style='display: flex'><p id=target></p></div>", _READS),
+        ("<div style='position: absolute'><p id=target></p></div>", _READS),
+        # Inline boxes have no rects yet, so neither has an offset from one.
+        ("<span id=target></span>", _READS),
+        (
+            "<p style='position: relative'><span style='position: relative'><img id=target></span></p>",
+            ("HTMLElement.prototype.offsetTop",),
+        ),
+        # The mappings apply transforms, and motion paths but for these, which move a box's rects and not its sizes.
+        ("<div style='transform: translateX(5px)'><p id=target></p></div>", ()),
+        ("<div style='offset-path: circle(5px)'><p id=target></p></div>", ()),
+        (
+            "<div style='offset-path: path(\"M0 0H5\")'><p id=target></p></div>",
+            ("Element.prototype.getBoundingClientRect",),
+        ),
+        ("<div style='border-radius: 5px'><p id=target style='offset-path: border-box'></p></div>", ()),
+        (
+            "<div style='border-radius: 5px; corner-shape: bevel'><p id=target style='offset-path: border-box'></p></div>",
+            ("Element.prototype.getBoundingClientRect",),
+        ),
+        # An inline box ignores one.
+        ("<p><span style='offset-path: path(\"M0 0H5\")'><img id=target></span></p>", ()),
+        # A text field's scroll size is its client size, which Chrome's is while its value fits.
+        ("<input id=target>", ()),
+        ("<input id=target value=text>", ("Element.prototype.scrollWidth",)),
+    ],
+)
+def test_a_read_of_layout_that_is_not_chromes_is_a_known_gap(markup: str, known_gaps: tuple[str, ...]) -> None:
+    _, reported = _evaluate(
+        f"""((markup) => {{
+          document.body.innerHTML = markup;
+          const target = document.getElementById('target');
+          return JSON.stringify([
+            target.getBoundingClientRect().width, target.scrollWidth, target.offsetWidth, target.offsetTop,
+          ]);
+        }})({json.dumps(markup)})"""
+    )
+    assert tuple(name for name in _READS if name in reported) == known_gaps
