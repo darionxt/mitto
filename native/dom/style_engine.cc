@@ -358,6 +358,10 @@ void StyleEngine::ClearStylesIn(Element& container) {
     }
   }
   container.ClearPseudoElementStyles();
+  // Those of earlier versions, which an element without a box can have in it,
+  // go by the container too.
+  uint64_t& outdated_from = container.GetStyleMarks().descendants_outdated_from;
+  outdated_from = std::max(outdated_from, version_);
 }
 
 void StyleEngine::UpdateStylesFrom(Element& root, BoxTree* box_tree) {

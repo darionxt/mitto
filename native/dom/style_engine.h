@@ -155,7 +155,7 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
 
   // What styles turn out to go by while they are resolved, from then on:
   // sibling-index() and sibling-count(), the text of elements, the datalists
-  // that inputs name and the styles of containers.
+  // that inputs name and the styles and sizes of containers.
   void DidAskForSiblingNumbers() { asks_for_sibling_numbers_ = true; }
   void DidAskForTextDirection() { asks_for_text_direction_ = true; }
   void DidAskForElementsById() { asks_for_elements_by_id_ = true; }

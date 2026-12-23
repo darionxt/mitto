@@ -291,6 +291,7 @@ ContainerSizeValues ContainerQueryEvaluator::SizeOf(
 }
 
 std::optional<double> ContainerQueryEvaluator::FindSize(PhysicalAxes axis) {
+  engine_.DidAskForContainers();
   const bool is_width = axis == kPhysicalAxesHorizontal;
   for (Candidate candidate = start_; candidate.element;
        candidate = Next(candidate)) {

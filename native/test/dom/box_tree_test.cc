@@ -899,6 +899,20 @@ TEST(BoxTreeTest, ContainersInContainer) {
   EXPECT_EQ(document.Place(u"u"), "8x1@0,0");
 }
 
+// An element between the container and the unit keeps its style.
+TEST(BoxTreeTest, NewContainerFarAboveAUnit) {
+  const BoxedDocument document(
+      u"<!DOCTYPE html><style>.c { container-type: inline-size }</style>"
+      u"<div class=c style='width: 200px'><div id=i style='width: 100px'>"
+      u"<div><div id=e style='width: 50cqw; height: 1px'></div></div></div>"
+      u"</div>");
+  EXPECT_EQ(document.Place(u"e"), "100x1@0,0");
+  document.SetClass(u"i", u"c");
+  EXPECT_EQ(document.Place(u"e"), "50x1@0,0");
+  document.SetClass(u"i", u"");
+  EXPECT_EQ(document.Place(u"e"), "100x1@0,0");
+}
+
 // Positioned boxes and the top layer.
 
 class TopLayerDocument : public BoxedDocument {
