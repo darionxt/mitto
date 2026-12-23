@@ -698,12 +698,18 @@ TEST(MapCoordinatesTest, ScrollableOverflowOfATransformedChild) {
       <div style='width:100px; height:100px; transform:scale(3);
       transform-origin:0 0'></div>
     </div>
+    <div id='in_a_line' style='width:100px; height:100px; font-size:0'>
+      <div style='display:inline-block; vertical-align:top; width:100px;
+      height:100px; transform:translate(150px, 20px)'></div>
+    </div>
   )HTML");
 
   EXPECT_EQ(document.ById(u"moved").ScrollWidth(), 250);
   EXPECT_EQ(document.ById(u"moved").ScrollHeight(), 100);
   EXPECT_EQ(document.ById(u"scaled").ScrollWidth(), 300);
   EXPECT_EQ(document.ById(u"scaled").ScrollHeight(), 300);
+  EXPECT_EQ(document.ById(u"in_a_line").ScrollWidth(), 250);
+  EXPECT_EQ(document.ById(u"in_a_line").ScrollHeight(), 120);
 }
 
 TEST(MapCoordinatesTest, ResolvedTransformValues) {

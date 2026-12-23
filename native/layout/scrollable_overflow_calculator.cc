@@ -154,8 +154,8 @@ void ScrollableOverflowCalculator::AddItems(
 
     if (const auto* child_box_fragment = item.BoxFragment()) {
       // Use the default box-fragment overflow logic.
-      PhysicalRect child_overflow =
-          ScrollableOverflowForPropagation(*child_box_fragment);
+      PhysicalRect child_overflow = ScrollableOverflowForPropagation(
+          *child_box_fragment, *node_.GetLayoutBox(), size_);
       child_overflow.offset += item.OffsetInContainerFragment();
 
       // Only inline-boxes (not atomic-inlines) should be adjusted.
