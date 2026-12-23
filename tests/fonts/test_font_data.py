@@ -590,6 +590,12 @@ def test_emoji_need_no_ligature_of_the_fonts_own() -> None:
     assert found.lookups == [(False, [([0x1F468, 0x200D, 0x1F469], 1400, 0x110001), ([0x1F468], 1300, 0x110000)], ())]
 
 
+def test_a_flag_that_is_not_as_wide_as_its_letters_is_refused() -> None:
+    """The writer lists it only then, and the table would draw it as one glyph."""
+    with pytest.raises(ValueError, match="1F1FA 1F1F8 is not as wide"):
+        make_font_data.with_emoji(make_font_data.Substitutions(), [("1F1FA 1F1F8", 2000)])
+
+
 def test_an_emoji_that_starts_another_leaves_it_to_a_later_lookup() -> None:
     """Windows 10's face joins an emoji and its skin tone in one lookup, and the rest of the sequence in the next."""
     toned = ([0x1F468, 0x1F3FB], 1200, 0x110000)

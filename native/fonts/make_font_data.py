@@ -50,6 +50,8 @@ INK = ("other", "open", "middle", "close")
 
 # Selectors of text or emoji presentation, which HarfBuzz passes over in a ligature.
 PRESENTATION_SELECTORS = (0xFE0E, 0xFE0F)
+# The letters of flags, two of which make one.
+REGIONAL_INDICATORS = range(0x1F1E6, 0x1F200)
 
 # The blocks of Arabic's presentation forms, and the features by which HarfBuzz takes the forms of a letter: each the
 # kind of decomposition that Unicode gives such a form.
@@ -188,12 +190,17 @@ def with_emoji(own: Substitutions, sequences: Iterable[tuple[str, int]]) -> Subs
     """The emoji face's, with a ligature for each of the emoji `sequences`, whose widths Chrome gave.
 
     Windows 10's face joins an emoji with its skin tone in one lookup, and goes on from that glyph in the next.
+
+    A flag is no such sequence, since the face draws it as two letters, which are two glyphs in upright text.
     """
     first, *later = own.lookups or (Lookup(),)
     rows = [
         ([c for part in text.split() if (c := int(part, 16)) not in PRESENTATION_SELECTORS], advance)
         for text, advance in sequences
     ]
+    for text, _ in rows:
+        if len(text) == 2 and all(character in REGIONAL_INDICATORS for character in text):
+            raise ValueError(f"the flag {text[0]:X} {text[1]:X} is not as wide as its two letters")
     advances = sorted({advance for _, advance in rows})
     # The font's own may all draw a character's glyph.
     drawn = (glyph for lookup in own.lookups for part in (lookup.ligatures, lookup.swaps) for *_, glyph in part)

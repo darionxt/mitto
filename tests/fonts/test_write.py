@@ -449,7 +449,53 @@ def test_write_refuses_substitutions_without_their_features(part: str) -> None:
 def test_emoji_keep_the_sequences_that_the_faces_ligatures_do_not_give(gathered: Path) -> None:
     found = emoji(Gathered(gathered).chrome("emoji"), FACES)
 
-    assert found == {"face": "seguiemj-0", "sequences": [["1F469 1F468", 1300]]}
+    assert found == ({"face": "seguiemj-0", "sequences": [["1F469 1F468", 1300]]}, [])
+
+
+def test_an_emoji_that_the_face_draws_as_several_glyphs_is_left_out() -> None:
+    """Two glyphs, and one ligature beside another glyph, are as wide as the glyphs that draw them."""
+    measured = {
+        "size": 1000.0,
+        "sequences": ["\U0001f469\U0001f468", "\U0001f468\U0001f469\U0001f600", "\U0001f600\U0001f600"],
+        "emoji": [2000, 2000, 1000],
+        "fonts": [[["", "SegoeUIEmoji", 1]]] * 3,
+    }
+
+    assert emoji(measured, FACES)[0]["sequences"] == [["1F600 1F600", 1000]]
+
+
+def test_an_emoji_that_one_glyph_could_draw_keeps_its_row_unless_it_is_a_flag() -> None:
+    numbers = copy.deepcopy(FACES["seguiemj-0"])
+    narrow = "\U0001f1fa\U0001f1f8\U0001f642\U0001f643"
+    numbers["advances"] += [[ord(character), [500]] for character in narrow]
+    measured = {
+        "size": 1000.0,
+        "sequences": [narrow[:2], narrow[2:], narrow[2:] + "\U0001f600"],
+        "emoji": [1000, 1000, 2000],
+        "fonts": [[["", "SegoeUIEmoji", 1]]] * 3,
+    }
+
+    found, unclear = emoji(measured, {"seguiemj-0": numbers})
+
+    assert found["sequences"] == [["1F642 1F643", 1000]]
+    assert unclear == [narrow[2:]]
+
+
+def test_an_emojis_ligatures_go_on_from_those_of_the_lookup_before() -> None:
+    numbers = copy.deepcopy(FACES["seguiemj-0"])
+    numbers["ligatures"]["scripts"] = {"DFLT": {"ccmp": [0, 1]}}
+    numbers["ligatures"]["lookups"]["1"] = {
+        "ignore_marks": False,
+        "sequences": [[[0x110000, 0x1F600], 1200, 0x110001]],
+    }
+    measured = {
+        "size": 1000.0,
+        "sequences": ["\U0001f468\U0001f469\U0001f600"],
+        "emoji": [1200],
+        "fonts": [[["", "SegoeUIEmoji", 1]]],
+    }
+
+    assert emoji(measured, {"seguiemj-0": numbers})[0]["sequences"] == []
 
 
 def test_an_emoji_with_a_character_that_the_face_lacks_is_no_ligature() -> None:
@@ -460,7 +506,7 @@ def test_an_emoji_with_a_character_that_the_face_lacks_is_no_ligature() -> None:
         "fonts": [[["", "SegoeUIEmoji", 1]]],
     }
 
-    assert emoji(measured, FACES)["sequences"] == []
+    assert emoji(measured, FACES)[0]["sequences"] == []
     with pytest.raises(ValueError, match="another width"):
         emoji(measured | {"emoji": [1300]}, FACES)
 
