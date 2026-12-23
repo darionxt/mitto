@@ -7,8 +7,8 @@
 // boxes: by their kind, their tabindex, their style and inertness, and which
 // of them sequential navigation reaches, in which order. A document that no
 // window shows takes the focus nowhere and has no editing host, so focus()
-// itself, the events, the pseudo-classes and contenteditable are the Page
-// tests', and so are popovers, which open only in a window. The orders of
+// itself, the events, :focus and :focus-visible and contenteditable are the
+// Page tests', and so are popovers, which open only in a window. The orders of
 // shadow trees and focusgroups are those of web-platform-tests that Chrome
 // passes, which press Tab and wait for input (roadmap, M9).
 //
@@ -20,6 +20,7 @@
 #include <string_view>
 #include <vector>
 
+#include "base/memory/scoped_refptr.h"
 #include "base/strings/string_split.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/dom/document.h"
@@ -28,6 +29,7 @@
 #include "mitto/dom/focus_params.h"
 #include "mitto/dom/focusgroup.h"
 #include "mitto/dom/shadow_root.h"
+#include "mitto/style/computed_style.h"
 #include "mitto/test/dom/styled_document.h"
 #include "mitto/test/unit_test.h"
 
@@ -180,6 +182,30 @@ TEST(FocusTest, Inertness) {
   document.ById(u"inert").RemoveAttribute(std::u16string(u"inert"));
   EXPECT_EQ(Focusable(document, {u"inert", u"in-inert"}),
             (std::vector<std::string>{"inert", "in-inert"}));
+}
+
+// A move of the focus makes the styles of its own document out of date, and
+// those of no other.
+TEST(FocusTest, FocusWithinRenewsItsDocument) {
+  const StyledDocument document(
+      u"<!DOCTYPE html><style>div:focus-within { opacity: 0.5 }</style>"
+      u"<div id=outer><div id=inner><button id=button></button></div></div>");
+  const StyledDocument other(u"<!DOCTYPE html><p id=p>p</p>");
+  const scoped_refptr<const ComputedStyle> style_in_other(&other.StyleOf(u"p"));
+  EXPECT_EQ(document.StyleOf(u"inner").Opacity(), 1.0f);
+
+  Element& button = document.ById(u"button");
+  button.SetHasFocusWithinUpToAncestor(true, &document.ById(u"outer"));
+  EXPECT_EQ(document.StyleOf(u"inner").Opacity(), 0.5f);
+  EXPECT_EQ(document.StyleOf(u"outer").Opacity(), 1.0f);
+
+  button.SetHasFocusWithinUpToAncestor(true, nullptr);
+  EXPECT_EQ(document.StyleOf(u"outer").Opacity(), 0.5f);
+
+  button.SetHasFocusWithinUpToAncestor(false, nullptr);
+  EXPECT_EQ(document.StyleOf(u"inner").Opacity(), 1.0f);
+  EXPECT_EQ(document.StyleOf(u"outer").Opacity(), 1.0f);
+  EXPECT_EQ(&other.StyleOf(u"p"), style_in_other.get());
 }
 
 TEST(FocusTest, NothingHasTheFocusWithoutAWindow) {

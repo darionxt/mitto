@@ -80,10 +80,10 @@ void ScopedStyleResolver::Trace(cppgc::Visitor* visitor) const {
 }
 
 MatchRequest ScopedStyleResolver::Request(const MediaQueryEvaluator& evaluator,
-                                          uint64_t media_version) {
-  if (!is_current_ || media_version_ != media_version) {
+                                          uint64_t rules_version) {
+  if (!IsCurrent(rules_version)) {
     is_current_ = true;
-    media_version_ = media_version;
+    rules_version_ = rules_version;
     // It points into the rule sets.
     layers_.reset();
     rule_sets_.clear();

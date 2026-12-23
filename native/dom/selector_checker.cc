@@ -59,6 +59,7 @@
 #include "mitto/dom/qualified_name.h"
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/slot_assignment.h"
+#include "mitto/dom/style_engine.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/css_pseudo_id.h"
 
@@ -331,16 +332,19 @@ bool MatchesLang(const Element& element, const CssSimpleSelector& selector) {
   return false;
 }
 
-bool MatchesDir(const Element& element, const CssSimpleSelector& selector) {
+// `goes_by_text` as pseudo_class_state::IsRightToLeft() makes it.
+bool MatchesDir(const Element& element,
+                const CssSimpleSelector& selector,
+                bool& goes_by_text) {
   if (selector.arguments.empty()) {
     return false;
   }
   const std::u16string& argument = selector.arguments.front();
   if (base::EqualsCaseInsensitiveASCII(argument, u"ltr")) {
-    return !pseudo_class_state::IsRightToLeft(element);
+    return !pseudo_class_state::IsRightToLeft(element, goes_by_text);
   }
   if (base::EqualsCaseInsensitiveASCII(argument, u"rtl")) {
-    return pseudo_class_state::IsRightToLeft(element);
+    return pseudo_class_state::IsRightToLeft(element, goes_by_text);
   }
   return false;
 }
@@ -1244,8 +1248,18 @@ bool SelectorChecker::CheckPseudoClass(const CssSimpleSelector& selector,
       return state::IsTextField(element);
     case Pseudo::kLang:
       return MatchesLang(element, selector);
-    case Pseudo::kDir:
-      return MatchesDir(element, selector);
+    case Pseudo::kDir: {
+      bool goes_by_text = false;
+      const bool matches = MatchesDir(element, selector, goes_by_text);
+      // Only a style, not a query, goes by the text from then on.
+      if (goes_by_text && mode_ == Mode::kStyle) {
+        if (StyleEngine* const engine =
+                element.GetDocument().GetStyleEngine()) {
+          engine->DidAskForTextDirection();
+        }
+      }
+      return matches;
+    }
     case Pseudo::kState: {
       // A custom element whose ElementInternals' states hold the identifier,
       // as Blink's MatchesState(), case-sensitively.
@@ -1270,8 +1284,14 @@ bool SelectorChecker::CheckPseudoClass(const CssSimpleSelector& selector,
     case Pseudo::kIsHtml:
       return element.GetDocument().IsHTMLDocument();
     case Pseudo::kHasDatalist:
-      return element.HasHTMLTagName(u"input") &&
-             static_cast<const HTMLInputElement&>(element).DataList();
+      if (!element.HasHTMLTagName(u"input") ||
+          !element.FindAttribute(u"list")) {
+        return false;
+      }
+      if (StyleEngine* const engine = element.GetDocument().GetStyleEngine()) {
+        engine->DidAskForElementsById();
+      }
+      return static_cast<const HTMLInputElement&>(element).DataList();
     case Pseudo::kListBox:
       return element.HasHTMLTagName(u"select") &&
              !static_cast<const HTMLSelectElement&>(element).UsesMenuList();

@@ -1,0 +1,1 @@
+- A Page, whose API stays private, takes `font-size-adjust`'s `ch-width` and `ic-height` from a font as Chrome 157 does. `ch-width` is 0.5 for a font without a "0", where it was 1, and `ic-height` is the vertical advance of 水 in a font that has one, where it was 1, such as 1.0625 for Malgun Gothic. So `getComputedStyle()` gives those numbers for `from-font`.

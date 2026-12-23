@@ -73,6 +73,7 @@
 #include "mitto/dom/html_slot_element.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/shadow_root.h"
+#include "mitto/dom/style_invalidation.h"
 #include "v8/include/v8-isolate.h"
 
 namespace mitto {
@@ -527,6 +528,7 @@ void SlotAttributeChanged(Element& element,
     return;
   }
   element.GetDocument().IncFlatTreeVersion();
+  style_invalidation::DidChangeDocument(element.GetDocument());
   // Blink's DidChangeHostChildSlotName(): the slots of the old name and the
   // new, by its map.
   for (const std::u16string& name :
@@ -551,6 +553,7 @@ void SlotNameChanged(HTMLSlotElement& slot,
     return;
   }
   slot.GetDocument().IncFlatTreeVersion();
+  style_invalidation::DidChangeDocument(slot.GetDocument());
   shadow_root->ClearFirstSlotCache();
   // Blink's DidRenameSlot(): a removal from the old name, then an addition
   // to the new one, which may be the same once null is "".
