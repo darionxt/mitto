@@ -5,6 +5,9 @@
 //           (C) 2005 Allan Sandfeld Jensen (kde@carewolf.com)
 //           (C) 2005, 2006 Samuel Weinig (sam.weinig@gmail.com)
 // Copyright (C) 2005, 2006, 2007, 2008, 2009 Apple Inc. All rights reserved.
+// Copyright (C) 2005, 2006, 2007, 2008, 2009, 2010 Apple Inc.
+//               All rights reserved.
+// Copyright (C) 2013 Adobe Systems Incorporated. All rights reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -27,6 +30,7 @@
 //
 // Upstream: third_party/blink/renderer/core/layout/layout_box_model_object.h
 // Upstream: third_party/blink/renderer/core/layout/layout_box_model_object.cc
+// Upstream: third_party/blink/renderer/core/layout/layout_box.cc
 
 #ifndef MITTO_LAYOUT_LAYOUT_BOX_MODEL_OBJECT_H_
 #define MITTO_LAYOUT_LAYOUT_BOX_MODEL_OBJECT_H_

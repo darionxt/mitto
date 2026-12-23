@@ -18939,6 +18939,8 @@ Files:
   native/dom/layout_theme.h
   native/dom/layout_tree_builder.cc
   native/dom/layout_tree_builder.h
+  native/dom/layout_tree_builder_traversal.cc
+  native/dom/layout_tree_builder_traversal.h
   native/dom/libxml_tree_builder.cc
   native/dom/libxml_tree_builder.h
   native/dom/listed_element.cc
@@ -22684,6 +22686,8 @@ Files of mitto:
   native/dom/layout_theme.h
   native/dom/layout_tree_builder.cc
   native/dom/layout_tree_builder.h
+  native/dom/layout_tree_builder_traversal.cc
+  native/dom/layout_tree_builder_traversal.h
   native/dom/libxml_tree_builder.cc
   native/dom/libxml_tree_builder.h
   native/dom/listed_element.cc
