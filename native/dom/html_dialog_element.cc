@@ -548,6 +548,10 @@ void HTMLDialogElement::SetFocusForDialog() {
   control->GetDocument().FinalizeAutofocusAfterFocusingSteps();
 }
 
+Element::FocusableState HTMLDialogElement::SupportsFocus() const {
+  return FocusableState::kFocusable;
+}
+
 bool HTMLDialogElement::IsKeyboardFocusable() const {
   if (!IsFocusable()) {
     return false;

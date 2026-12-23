@@ -5,6 +5,7 @@
 // Copyright (C) 2009 Torch Mobile Inc. All rights reserved.
 // (http://www.torchmobile.com/)
 // Copyright (C) 2011 Motorola Mobility. All rights reserved.
+// Copyright (C) 2011 Nokia Corporation and/or its subsidiary(-ies)
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -26,6 +27,7 @@
 //
 // Upstream: third_party/blink/renderer/core/html/html_element.h
 // Upstream: third_party/blink/renderer/core/html/html_element.cc
+// Upstream: third_party/blink/renderer/core/html/html_summary_element.cc
 
 #ifndef MITTO_DOM_HTML_ELEMENT_H_
 #define MITTO_DOM_HTML_ELEMENT_H_

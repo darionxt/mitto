@@ -101,7 +101,7 @@ class HTMLSelectElement final : public HTMLFormControlElement {
   int32_t DefaultTabIndex() const override;
   // Element: a select brings up a keyboard, as one of base appearance, which
   // a Page does not have yet, would not.
-  bool MayTriggerVirtualKeyboard() const override { return true; }
+  bool MayTriggerVirtualKeyboard() const override;
   bool IsLabelable() const override;
   bool IsInteractiveContent() const override;
 

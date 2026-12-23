@@ -27,6 +27,7 @@
 
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/html_element.h"
 #include "mitto/dom/slot_assignment.h"
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/layout_view.h"

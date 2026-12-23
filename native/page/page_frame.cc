@@ -5028,6 +5028,7 @@ void PageFrame::RestoreDocument(DocumentLoader& loader) {
   document.DispatchResumeEvent();
   document.ShowFromBackForwardCache();
   document.DispatchPersistedPageshowEvent(traversal_start_);
+  FocusTopLevelFrame();
   // What was delayed, and came due while the page was frozen, comes after what
   // the listeners posted.
   post(/*delayed=*/true);
@@ -5045,6 +5046,13 @@ void PageFrame::RestoreDocument(DocumentLoader& loader) {
       base::BindOnce(&PageFrame::ResumeAnimationFrames,
                      weak_factory_.GetWeakPtr(), window.DocumentId()));
   ReleaseRecords(window.DocumentId());
+}
+
+void PageFrame::FocusTopLevelFrame() {
+  FocusController* const focus = ExistingFocusController();
+  if (!parent_ && focus && !focus->FocusedFrame()) {
+    focus->SetFocusedFrame(this);
+  }
 }
 
 void PageFrame::ResumeAnimationFrames(uint64_t document) {
@@ -5991,6 +5999,7 @@ Document& PageFrame::CommitDocument(
   required_csp_ = current_->TakeRequiredCsp();
   document->SetHttpStatusCode(current_->status());
   DidShowDocument(*window_);
+  FocusTopLevelFrame();
   WarnIfSandboxIneffective();
   // NavigationRequest::ProcessOriginAgentClusterEndResult(), once the browser
   // has heard of the commit, of what the browser decided, which a sandbox's

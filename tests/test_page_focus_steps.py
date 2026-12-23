@@ -181,12 +181,11 @@ def messages(page: Any) -> list[list[str]]:
 
 
 @pytest.fixture(scope="module")
-def session(native_library: Any) -> Iterator[mitto.Session]:
-    """A Session for the module's Pages, or skip without a Page program."""
+def session() -> Iterator[mitto.Session]:
+    """A Session for the module's Pages, or skip without the library and a Page program."""
     library_path = _native.find_library()
-    assert library_path is not None
-    if not library_path.with_name(_native.PAGE_PROGRAM_NAME).is_file():
-        pytest.skip("no Page program beside the library")
+    if library_path is None or not library_path.with_name(_native.PAGE_PROGRAM_NAME).is_file():
+        pytest.skip("no native library with a Page program beside it")
     with mitto.Session() as session:
         yield session
 

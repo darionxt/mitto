@@ -900,6 +900,13 @@ Node::InsertionNotificationRequest Element::InsertedInto(
 
 void Element::RemovedFrom(Node& insertion_point) {
   Node::RemovedFrom(insertion_point);
+  // UserActionElementSet::DidDetach(): no focus is inside an element that has
+  // left its document's tree, even one that a listener took out while the
+  // focus moved to it. A moveBefore() keeps it.
+  if (insertion_point.IsConnected() &&
+      !GetDocument().StatePreservingAtomicMoveInProgress()) {
+    has_focus_within_ = false;
+  }
   // A custom element that leaves a document queues disconnectedCallback, but
   // in a moveBefore(), which queues its callback on insertion.
   if (custom_element_state_ == CustomElementState::kCustom &&

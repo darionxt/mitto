@@ -2,6 +2,7 @@
 //           (C) 1999 Antti Koivisto (koivisto@kde.org)
 // Copyright (C) 2004, 2008, 2009, 2011 Apple Inc. All rights reserved.
 // Copyright (C) 2004, 2005, 2006, 2009, 2011 Apple Inc. All rights reserved.
+// Copyright (C) 2004, 2005, 2006, 2007, 2010 Apple Inc. All rights reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -22,6 +23,7 @@
 //
 // Upstream: third_party/blink/renderer/core/html/html_area_element.h
 // Upstream: third_party/blink/renderer/core/html/html_area_element.cc
+// Upstream: third_party/blink/renderer/core/html/html_map_element.cc
 
 #ifndef MITTO_DOM_HTML_AREA_ELEMENT_H_
 #define MITTO_DOM_HTML_AREA_ELEMENT_H_

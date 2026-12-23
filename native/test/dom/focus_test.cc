@@ -24,27 +24,50 @@
 #include "base/strings/string_split.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/exception_state.h"
+#include "mitto/bindings/script_wrappable.h"
+#include "mitto/dom/box_tree.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/focus_controller.h"
 #include "mitto/dom/focus_params.h"
 #include "mitto/dom/focusgroup.h"
 #include "mitto/dom/html_dialog_element.h"
+#include "mitto/dom/html_element.h"
 #include "mitto/dom/shadow_root.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/test/dom/styled_document.h"
 #include "mitto/test/unit_test.h"
+#include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-isolate.h"
 
 namespace mitto {
 
 namespace {
 
+// A document whose elements have boxes too, which one that can have the focus
+// needs. Without a window, only Update() brings them up to date.
+class BoxedDocument {
+ public:
+  explicit BoxedDocument(std::u16string_view markup)
+      : document_(markup),
+        tree_(bindings::MakeGarbageCollected<BoxTree>(*document_,
+                                                      document_.Engine())) {}
+
+  Document* operator->() const { return document_.operator->(); }
+  Element& ById(std::u16string_view id) const { return document_.ById(id); }
+  void Update() const { tree_->Update(); }
+
+ private:
+  const StyledDocument document_;
+  const cppgc::Persistent<BoxTree> tree_;
+};
+
 // The ids among `ids` of the elements that `test` holds for.
 template <typename Test>
-std::vector<std::string> Holding(const StyledDocument& document,
+std::vector<std::string> Holding(const BoxedDocument& document,
                                  const std::vector<std::u16string_view>& ids,
                                  Test test) {
+  document.Update();
   std::vector<std::string> holding;
   for (const std::u16string_view id : ids) {
     if (test(document.ById(id))) {
@@ -55,7 +78,7 @@ std::vector<std::string> Holding(const StyledDocument& document,
 }
 
 std::vector<std::string> Focusable(
-    const StyledDocument& document,
+    const BoxedDocument& document,
     const std::vector<std::u16string_view>& ids) {
   return Holding(document, ids,
                  [](const Element& element) { return element.IsFocusable(); });
@@ -64,7 +87,7 @@ std::vector<std::string> Focusable(
 // The element at `path`, as web-platform-tests' focus-utils.js names one: the
 // ids of the hosts on the way into nested shadow trees, then its own, with
 // "/" between them.
-Element& ByPath(const StyledDocument& document, std::u16string_view path) {
+Element& ByPath(const BoxedDocument& document, std::u16string_view path) {
   const std::vector<std::u16string_view> ids = base::SplitStringPiece(
       path, u"/", base::KEEP_WHITESPACE, base::SPLIT_WANT_ALL);
   Element* element = &document.ById(ids.front());
@@ -89,8 +112,9 @@ Element* Previous(Element& element) {
 
 // That sequential navigation goes through `paths` in order, and back the
 // other way, as assert_focus_navigation_bidirectional() checks.
-void ExpectOrder(const StyledDocument& document,
+void ExpectOrder(const BoxedDocument& document,
                  const std::vector<std::u16string_view>& paths) {
+  document.Update();
   for (size_t i = 0; i + 1 < paths.size(); ++i) {
     Element& from = ByPath(document, paths[i]);
     Element& to = ByPath(document, paths[i + 1]);
@@ -101,7 +125,7 @@ void ExpectOrder(const StyledDocument& document,
 }
 
 TEST(FocusTest, ByKind) {
-  const StyledDocument document(
+  const BoxedDocument document(
       u"<!DOCTYPE html><body>"
       u"<a id=link href=x>a</a><a id=anchor>a</a>"
       u"<button id=button></button><button id=disabled disabled></button>"
@@ -135,7 +159,7 @@ TEST(FocusTest, ByKind) {
 }
 
 TEST(FocusTest, ByTabIndex) {
-  const StyledDocument document(
+  const BoxedDocument document(
       u"<!DOCTYPE html><body>"
       u"<div id=zero tabindex=0>a</div><div id=negative tabindex=-1>b</div>"
       u"<div id=positive tabindex=3>c</div><div id=empty tabindex=''>d</div>"
@@ -156,7 +180,7 @@ TEST(FocusTest, ByTabIndex) {
 }
 
 TEST(FocusTest, ByStyle) {
-  const StyledDocument document(
+  const BoxedDocument document(
       u"<!DOCTYPE html><body>"
       u"<div id=none style=display:none tabindex=0></div>"
       u"<div id=hidden hidden tabindex=0></div>"
@@ -171,7 +195,7 @@ TEST(FocusTest, ByStyle) {
 }
 
 TEST(FocusTest, Inertness) {
-  const StyledDocument document(
+  const BoxedDocument document(
       u"<!DOCTYPE html><body>"
       u"<div id=inert inert tabindex=0><button id=in-inert></button></div>"
       u"<div id=css style=interactivity:inert tabindex=0>"
@@ -190,7 +214,7 @@ TEST(FocusTest, Inertness) {
 // A modal dialog makes the rest of the document inert until it goes, also where
 // its removal reaches no style of the rest by itself.
 TEST(FocusTest, InertnessOfModalDialog) {
-  const StyledDocument document(
+  const BoxedDocument document(
       u"<!DOCTYPE html><body><p id=outside tabindex=0>o</p>"
       u"<div><dialog id=dialog open><p id=inside tabindex=0>i</p></dialog>"
       u"</div>");
@@ -208,7 +232,7 @@ TEST(FocusTest, InertnessOfModalDialog) {
 }
 
 TEST(FocusTest, FocusDelegates) {
-  const StyledDocument document(
+  const BoxedDocument document(
       u"<!DOCTYPE html><body>"
       u"<dialog id=dialog open><div id=dialog-minus tabindex=-1></div>"
       u"<input id=dialog-input></dialog>"
@@ -216,6 +240,7 @@ TEST(FocusTest, FocusDelegates) {
       u"<div autofocus><input id=inner autofocus></div>"
       u"<input autofocus></dialog>"
       u"<div id=div><div id=div-minus tabindex=-1></div><input></div>");
+  document.Update();
   // A dialog's focus goes only to what the sequential order has. An element
   // with autofocus that can't have the focus is passed over, and what it
   // holds is not.
@@ -266,9 +291,10 @@ TEST(FocusTest, NothingHasTheFocusWithoutAWindow) {
 }
 
 TEST(FocusTest, FindFocusableAfterElement) {
-  const StyledDocument document(
+  const BoxedDocument document(
       u"<!DOCTYPE html><body><input id=first><div id=second></div>"
       u"<input id=third><div id=fourth tabindex=0></div>");
+  document.Update();
   Element& first = document.ById(u"first");
   Element& second = document.ById(u"second");
   Element& third = document.ById(u"third");
@@ -284,7 +310,7 @@ TEST(FocusTest, FindFocusableAfterElement) {
 }
 
 TEST(FocusTest, OrderByTabIndex) {
-  const StyledDocument document(
+  const BoxedDocument document(
       u"<!DOCTYPE html><body>"
       u"<div id=a tabindex=2>a</div><div id=b tabindex=0>b</div>"
       u"<div id=c tabindex=1>c</div><div id=d tabindex=2>d</div>"
@@ -321,7 +347,7 @@ TEST(FocusTest, FindScopeOwnerSlot) {
 
 // shadow-dom/focus-navigation/focus-navigation-slots.html.
 TEST(FocusTest, OrderThroughSlots) {
-  const StyledDocument document(
+  const BoxedDocument document(
       u"<!DOCTYPE html><body><input id=i0 tabindex=0>"
       u"<div id=x-foo>"
       u"<input id=i2 slot=s1 tabindex=2><input id=i1 slot=s1 tabindex=1>"
@@ -341,7 +367,7 @@ TEST(FocusTest, OrderThroughSlots) {
 
 // shadow-dom/focus-navigation/focus-with-negative-index.html.
 TEST(FocusTest, OrderPastNegativeTabIndexes) {
-  const StyledDocument document(
+  const BoxedDocument document(
       u"<!DOCTYPE html><body><input id=i0 tabindex=0>"
       u"<div id=x-foo>"
       u"<input id=i2 slot=s1 tabindex=2><input id=i1 slot=s1 tabindex=1>"
@@ -374,7 +400,7 @@ TEST(FocusTest, OrderPastNegativeTabIndexes) {
 
 // A group of radio buttons is one stop: its checked button.
 TEST(FocusTest, OrderOfRadioButtons) {
-  const StyledDocument document(
+  const BoxedDocument document(
       u"<!DOCTYPE html><body><button id=before></button>"
       u"<input id=a type=radio name=r><input id=b type=radio name=r checked>"
       u"<input id=c type=radio name=r><button id=after></button>");
@@ -461,7 +487,7 @@ TEST(FocusTest, FocusgroupBehaviorsAndTheirAxes) {
 // html/interaction/focus/focusgroup/tentative/sequential-navigation/
 // basic-tab-behavior.html: a group is one stop, its first item.
 TEST(FocusTest, FocusgroupIsOneStop) {
-  const StyledDocument document(
+  const BoxedDocument document(
       u"<!DOCTYPE html><body><div id=before tabindex=0>b</div>"
       u"<div focusgroup='toolbar nomemory'>"
       u"<span id=item1 tabindex=0>1</span><span id=item2 tabindex=0>2</span>"
@@ -474,7 +500,7 @@ TEST(FocusTest, FocusgroupIsOneStop) {
 // focusgroup-segments.html: what focusgroup="none" takes out keeps its own
 // stops, and splits the group into segments, each a stop.
 TEST(FocusTest, FocusgroupSegments) {
-  const StyledDocument document(
+  const BoxedDocument document(
       u"<!DOCTYPE html><body><div id=before tabindex=0>b</div>"
       u"<div focusgroup='toolbar inline block wrap'>"
       u"<button tabindex=0 id=bold focusgroupstart>B</button>"
@@ -490,7 +516,7 @@ TEST(FocusTest, FocusgroupSegments) {
 // memory-behavior.html: a group goes back to the item that had the focus,
 // but for nomemory, and else to its focusgroupstart.
 TEST(FocusTest, FocusgroupMemory) {
-  const StyledDocument document(
+  const BoxedDocument document(
       u"<!DOCTYPE html><body><div id=before tabindex=0>b</div>"
       u"<div focusgroup=toolbar><button tabindex=0 id=m1>1</button>"
       u"<button tabindex=0 id=m2 focusgroupstart>2</button>"
