@@ -1109,6 +1109,8 @@ bool CheckCopies() {
       // of the file's `vmtx`.
       {kStatic, 400, 1000, u"ab", 900 + 940, 900 + 940, "", true},
       {kStatic, 400, 1000, u"a\u2229", 900 + 1010, 900 + 1010, "", true},
+      // A letter that upright text draws by another glyph.
+      {kStatic, 400, 1000, u"e", 870, 870, "", true},
       // Glyphs that only the file has, whose advances the numbers lack.
       {kStatic, 400, 1000, u"d", 950, 850, "", true},
       {kStatic, 400, 1000, u"\u2229\uFE00", 1010, 700, "", true},
