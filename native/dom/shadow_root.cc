@@ -212,6 +212,14 @@ void ShadowRoot::ProcessDetachedAttrs(const cppgc::LivenessBroker& broker) {
   });
 }
 
+void ShadowRoot::RemovedFrom(Node& insertion_point) {
+  // StyleEngine::ShadowRootRemovedFromDocument(): the rules go, since a sheet
+  // tells only connected trees of its changes, and are collected again once an
+  // element of the tree needs a style. A tree that was not connected has none.
+  scoped_style_resolver_ = nullptr;
+  DocumentFragment::RemovedFrom(insertion_point);
+}
+
 void ShadowRoot::DidMoveToNewDocument(Document& old_document) {
   DocumentFragment::DidMoveToNewDocument(old_document);
   // Blink's TreeScopeAdopter moves this root's document, which is the
