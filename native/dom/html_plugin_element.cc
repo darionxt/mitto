@@ -703,8 +703,8 @@ void PluginUpdates::UpdateAwaitingBox() {
   awaiting_box_.EraseIf([&](Element* element) {
     // One with a box has asked for its attach (DidAttachBoxes()).
     return !element || !element->IsConnected() ||
-           &element->GetDocument() != document_ ||
-           element->GetLayoutObject() || !seen.insert(element).second;
+           &element->GetDocument() != document_ || element->GetLayoutObject() ||
+           !seen.insert(element).second;
   });
   if (!awaiting_box_.empty()) {
     document_->RequestLayoutAtNextChange(LayoutReason::kPluginElements);

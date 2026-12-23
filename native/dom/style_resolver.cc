@@ -221,6 +221,7 @@ class ElementContext final : public StyleResolverState::ElementContext {
   }
 
   double SiblingIndex() const override {
+    engine_.DidAskForSiblingNumbers();
     double index = 1;
     for (const Node* node = element_.PreviousSibling(); node;
          node = node->PreviousSibling()) {
@@ -257,6 +258,7 @@ class ElementContext final : public StyleResolverState::ElementContext {
     const std::u16string lowered =
         element_.AttributeNameForLookup(std::u16string(name));
     element_.SynchronizeAttribute(lowered);
+    element_.GetStyleMarks().reads_attributes = true;
     return element_.FindAttribute(lowered);
   }
   FunctionMatch FindFunction(std::u16string_view name,
@@ -379,42 +381,42 @@ std::optional<DefaultStyleSheet> SheetOfPseudoElement(PseudoId pseudo_id) {
 std::vector<scoped_refptr<const RuleSet>> UserAgentRules(const Element& element,
                                                          PseudoId pseudo_id,
                                                          StyleEngine& engine) {
-  DefaultStyleSheets& sheets = engine.GetDefaultStyleSheets();
   const Document& document = engine.GetDocument();
   std::vector<scoped_refptr<const RuleSet>> rules;
   const std::optional<std::u16string>& namespace_uri =
       element.TagQName().namespace_uri;
   if (element.IsHTMLElement()) {
-    rules.push_back(sheets.Rules(DefaultStyleSheet::kHtml));
+    rules.push_back(engine.DefaultRules(DefaultStyleSheet::kHtml));
     if (element.HasHTMLTagName(u"geolocation") ||
         element.HasHTMLTagName(u"usermedia")) {
-      rules.push_back(sheets.Rules(DefaultStyleSheet::kCapabilityElement));
+      rules.push_back(
+          engine.DefaultRules(DefaultStyleSheet::kCapabilityElement));
     }
   } else if (namespace_uri == html_names::kSvgNamespace) {
-    rules.push_back(sheets.Rules(DefaultStyleSheet::kSvg));
+    rules.push_back(engine.DefaultRules(DefaultStyleSheet::kSvg));
   } else if (namespace_uri == html_names::kMathMlNamespace) {
-    rules.push_back(sheets.Rules(DefaultStyleSheet::kMathMl));
+    rules.push_back(engine.DefaultRules(DefaultStyleSheet::kMathMl));
   }
   if (document.InQuirksMode()) {
-    rules.push_back(sheets.Rules(DefaultStyleSheet::kQuirks));
+    rules.push_back(engine.DefaultRules(DefaultStyleSheet::kQuirks));
   }
   if (IsContrastTheme(engine.GetSystemTheme())) {
     // Blink has the other sheets here once more, which only tells from what is
     // above where quirks mode is between them.
     if (document.InQuirksMode() && element.IsHTMLElement()) {
-      rules.push_back(sheets.Rules(DefaultStyleSheet::kHtml));
+      rules.push_back(engine.DefaultRules(DefaultStyleSheet::kHtml));
     }
-    rules.push_back(sheets.Rules(DefaultStyleSheet::kForcedColors));
+    rules.push_back(engine.DefaultRules(DefaultStyleSheet::kForcedColors));
     if (namespace_uri == html_names::kSvgNamespace) {
-      rules.push_back(sheets.Rules(DefaultStyleSheet::kForcedColorsSvg));
+      rules.push_back(engine.DefaultRules(DefaultStyleSheet::kForcedColorsSvg));
     }
   }
   if (document.IsJsonDocument()) {
-    rules.push_back(sheets.Rules(DefaultStyleSheet::kJsonDocument));
+    rules.push_back(engine.DefaultRules(DefaultStyleSheet::kJsonDocument));
   }
   if (const std::optional<DefaultStyleSheet> sheet =
           SheetOfPseudoElement(pseudo_id)) {
-    rules.push_back(sheets.Rules(*sheet));
+    rules.push_back(engine.DefaultRules(*sheet));
   }
   return rules;
 }
@@ -512,10 +514,14 @@ class RuleMatcher {
     collector_.AddElementStyleProperties(
         AdditionalPresentationAttributeStyle(element_), kOrigin);
     if (HasDirectionAuto(element_)) {
+      bool goes_by_text = false;
+      const bool is_rtl =
+          pseudo_class_state::IsRightToLeft(element_, goes_by_text);
+      if (goes_by_text) {
+        engine_.DidAskForTextDirection();
+      }
       collector_.AddElementStyleProperties(
-          pseudo_class_state::IsRightToLeft(element_)
-              ? RightToLeftDeclaration()
-              : LeftToRightDeclaration(),
+          is_rtl ? RightToLeftDeclaration() : LeftToRightDeclaration(),
           kOrigin);
     }
   }
@@ -847,6 +853,8 @@ scoped_refptr<const ComputedStyle> ResolveStyle(Element& element,
   if (is_in_display_none || !HasBoxOrContents(element, builder.Display())) {
     builder.SetIsEnsuredInDisplayNone();
   }
+  // A table in quirks mode has the new color once its own style is found again,
+  // which in Chrome too may be later.
   if (element.HasHTMLTagName(u"body")) {
     engine.GetDocument().GetTextLinkColors().text = builder.GetCurrentColor();
   }
@@ -971,11 +979,14 @@ KleeneValue EvaluateContainerStyleFeature(Element& container,
   const Node* const tree = feature.bounds.IsRange()
                                ? static_cast<Node*>(&engine.GetDocument())
                                : &container.TreeRoot();
-  return StyleCascade::EvaluateContainerStyleFeature(
+  const KleeneValue result = StyleCascade::EvaluateContainerStyleFeature(
       feature, tree,
       *engine.GetDocument().MakeCssParserContext(
           CssParserMode::kHtmlStandardMode),
       state);
+  Element::StyleMarks& marks = container.GetStyleMarks();
+  marks.has_attributes_in_queries |= marks.reads_attributes;
+  return result;
 }
 
 bool HasRulesForPseudoElement(Element& element,

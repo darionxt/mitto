@@ -339,6 +339,10 @@ bool IsEmojiIncludingReserved(UChar32 character) {
           u_hasBinaryProperty(character, UCHAR_EXTENDED_PICTOGRAPHIC));
 }
 
+bool IsExtendedPictographic(UChar32 character) {
+  return u_hasBinaryProperty(character, UCHAR_EXTENDED_PICTOGRAPHIC);
+}
+
 bool IsEmojiModifierBase(UChar32 character) {
   return u_hasBinaryProperty(character, UCHAR_EMOJI_MODIFIER_BASE);
 }
@@ -383,6 +387,13 @@ bool TreatAsZeroWidthSpace(UChar32 character) {
          character == kObjectReplacementCharacter ||
          IsDefaultIgnorable(character) || character == kZeroWidthNonJoiner ||
          character == kZeroWidthJoiner;
+}
+
+bool IsUprightInMixedVertical(UChar32 character) {
+  // https://drafts.csswg.org/css-writing-modes-3/#vertical-orientations
+  // We should assume U, Tu, and Tr as "upright".
+  return u_getIntPropertyValue(character, UCHAR_VERTICAL_ORIENTATION) !=
+         U_VO_ROTATED;
 }
 
 bool IsCjkIdeographOrSymbol(UChar32 character) {
