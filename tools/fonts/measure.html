@@ -7,6 +7,7 @@
   body { margin: 0; }
   #stage { position: absolute; left: 0; top: 0; white-space: pre; }
   .unit { display: inline-block; height: 0; }
+  .vertical { position: absolute; left: 0; top: 0; writing-mode: vertical-rl; }
   .line { display: block; line-height: normal; }
   .base { display: inline-block; width: 0; height: 0; }
 </style>
@@ -36,11 +37,17 @@ function styled(element, font) {
   return element;
 }
 
-// Each run's width in device pixels, rounded to 1/64 of one: `runs` is a list of [font, text].
-function widths(runs) {
+// Each run's length along its line in device pixels, rounded to 1/64 of one: `runs` is a list of [font, text]. The line
+// is vertical for a font with an `orientation`, a value of `text-orientation`. Every line starts at the page's left or
+// top edge: a rectangle's edges are 32-bit floats, too coarse for 1/64 of a pixel far down a page.
+function lengths(runs, side) {
   stage.textContent = '';
   const spans = runs.map(([font, text]) => {
     const line = document.createElement('div');
+    if (font.orientation) {
+      line.className = 'vertical';
+      line.style.textOrientation = font.orientation;
+    }
     const span = styled(document.createElement('span'), font);
     span.textContent = text;
     line.appendChild(span);
@@ -48,9 +55,17 @@ function widths(runs) {
     return span;
   });
   const ratio = devicePixelRatio;
-  const out = spans.map((span) => Math.round(span.getBoundingClientRect().width * ratio * 64) / 64);
+  const out = spans.map((span) => Math.round(span.getBoundingClientRect()[side] * ratio * 64) / 64);
   stage.textContent = '';
   return out;
+}
+
+function widths(runs) {
+  return lengths(runs, 'width');
+}
+
+function heights(runs) {
+  return lengths(runs, 'height');
 }
 
 // For each font, what its units and lines give at its size, in CSS pixels: ex, cap, ch, ic and lh as 100 of each,
@@ -158,7 +173,7 @@ function installed(names) {
   return out;
 }
 
-window.fontsProbe = {widths, metrics, place, clear, locals, localWidths, installed};
+window.fontsProbe = {widths, heights, metrics, place, clear, locals, localWidths, installed};
 </script>
 </body>
 </html>

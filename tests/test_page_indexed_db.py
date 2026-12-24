@@ -193,6 +193,53 @@ def test_a_put_too_large_by_its_key_fails_inside_put_as_chrome_s(server_origin: 
         assert page.evaluate(_TOO_LARGE_PUT, timeout=_TIMEOUT_SECONDS) == _TOO_LARGE_PUT_AS_CHROME
 
 
+# The same put in an upgradeneeded listener, whose dispatch made the transaction active and ends after the put's error has
+# made it inactive, and what the same Chrome gave for it, headless on macOS.
+_TOO_LARGE_PUT_IN_UPGRADE = """
+new Promise((done) => {
+  const log = [];
+  const o = indexedDB.open('too-large-upgrade', 1);
+  o.onupgradeneeded = () => {
+    const tx = o.transaction;
+    tx.addEventListener('error', (e) => {
+      log.push(`tx error ${e.target.error.name} ${e.target.readyState}`);
+      e.preventDefault();
+    });
+    tx.oncomplete = () => log.push('complete');
+    tx.onabort = () => log.push(`abort ${tx.error && tx.error.name}`);
+    const s = o.result.createObjectStore('s');
+    s.put(1, 'before').onsuccess = () => log.push('before success');
+    const big = s.put(2, 'x'.repeat(66 * 1024 * 1024));
+    log.push(`after put: readyState ${big.readyState}`);
+    try {
+      s.put(3, 'after');
+      log.push('put after: asked');
+    } catch (e) {
+      log.push(`put after: ${e.name}`);
+    }
+  };
+  o.onsuccess = () => { log.push('open success'); done(log); };
+  o.onerror = () => { log.push(`open error ${o.error.name}`); done(log); };
+})
+"""
+_TOO_LARGE_PUT_IN_UPGRADE_AS_CHROME = [
+    "tx error UnknownError done",
+    "after put: readyState done",
+    "put after: TransactionInactiveError",
+    "before success",
+    "abort UnknownError",
+    "open error AbortError",
+]
+
+
+@pytest.mark.usefixtures("page_program")
+def test_a_put_too_large_by_its_key_fails_inside_an_upgrade_as_chrome_s(server_origin: str) -> None:
+    with mitto.Session() as session, session._open_page(f"{server_origin}/", timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
+        outcome = page.evaluate(_TOO_LARGE_PUT_IN_UPGRADE, timeout=_TIMEOUT_SECONDS)
+
+    assert outcome == _TOO_LARGE_PUT_IN_UPGRADE_AS_CHROME
+
+
 @pytest.mark.parametrize(
     "script",
     [
