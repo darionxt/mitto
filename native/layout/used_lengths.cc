@@ -48,15 +48,20 @@
 #include "mitto/layout/casting.h"
 #include "mitto/layout/geometry/box_strut.h"
 #include "mitto/layout/geometry/physical_rect.h"
+#include "mitto/layout/grid/grid_area.h"
+#include "mitto/layout/grid/grid_data.h"
+#include "mitto/layout/grid/layout_grid.h"
 #include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/layout_view.h"
 #include "mitto/layout/physical_box_fragment.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
+#include "mitto/style/computed_value.h"
 #include "mitto/style/length.h"
 #include "mitto/style/length_functions.h"
 #include "mitto/style/logical_property.h"
+#include "mitto/style/style_grid_types.h"
 
 namespace mitto {
 
@@ -184,6 +189,37 @@ const Length* PhysicalLength(const ComputedStyle& style,
   }
 }
 
+// Whether the value goes by the grid area that the box is in. Blink takes the
+// size of the area for a box with a margin or a padding, and that of the
+// containing block, the whole grid, for another.
+bool GoesByGridArea(const LayoutBox& box, CssPropertyId property) {
+  const ComputedStyle& style = box.Style();
+  const LayoutBox* const container = box.ContainingBlock();
+  if (!container || !container->IsLayoutGrid() ||
+      !(style.MayHaveMargin() || style.MayHavePadding())) {
+    return false;
+  }
+  if (IsPadding(property)) {
+    return PhysicalLength(style, property)->HasPercent();
+  }
+  if (IsPositionOffset(property)) {
+    const bool is_horizontal =
+        property == CssPropertyId::kLeft || property == CssPropertyId::kRight;
+    return is_horizontal == container->Style().IsHorizontalWritingMode() &&
+           (is_horizontal
+                ? style.Left().HasPercent() || style.Right().HasPercent()
+                : style.Top().HasPercent() || style.Bottom().HasPercent());
+  }
+  // The size without the padding.
+  return (property == CssPropertyId::kWidth ||
+          property == CssPropertyId::kHeight) &&
+         style.BoxSizing() == EBoxSizing::kContentBox &&
+         (style.PaddingTop().HasPercent() ||
+          style.PaddingRight().HasPercent() ||
+          style.PaddingBottom().HasPercent() ||
+          style.PaddingLeft().HasPercent());
+}
+
 // A fixed length is the same as computed and as used.
 std::optional<float> UnlessFixed(const Length& length, LayoutUnit used) {
   if (length.IsFixed()) {
@@ -218,7 +254,10 @@ bool BoxUsedLengths::IsKnownGap(CssPropertyId property_id) const {
   switch (property_id) {
     case CssPropertyId::kGridTemplateColumns:
     case CssPropertyId::kGridTemplateRows:
-      return layout_object_.IsLayoutGrid();
+      if (!layout_object_.IsLayoutGrid()) {
+        return false;
+      }
+      break;
     case CssPropertyId::kTop:
     case CssPropertyId::kRight:
     case CssPropertyId::kBottom:
@@ -238,12 +277,15 @@ bool BoxUsedLengths::IsKnownGap(CssPropertyId property_id) const {
       IsInPositionedBox(layout_object_)) {
     return true;
   }
+  const auto* const box = DynamicTo<LayoutBox>(layout_object_);
+  if (box && GoesByGridArea(*box, property_id)) {
+    return true;
+  }
   if (IsPadding(property_id)) {
     // It goes by the containing block alone, which may have no layout yet in
     // Chrome either.
     return false;
   }
-  const auto* const box = DynamicTo<LayoutBox>(layout_object_);
   if (box && !box->PhysicalFragmentCount()) {
     return true;
   }
@@ -252,6 +294,8 @@ bool BoxUsedLengths::IsKnownGap(CssPropertyId property_id) const {
   }
   return property_id != CssPropertyId::kWidth &&
          property_id != CssPropertyId::kHeight &&
+         property_id != CssPropertyId::kGridTemplateColumns &&
+         property_id != CssPropertyId::kGridTemplateRows &&
          !PhysicalLength(style, property_id);
 }
 
@@ -297,6 +341,24 @@ std::optional<float> BoxUsedLengths::LengthOf(CssPropertyId longhand) const {
     default:
       return std::nullopt;
   }
+}
+
+std::optional<UsedGridTracks> BoxUsedLengths::GridTracksOf(
+    CssPropertyId longhand) const {
+  const auto* const grid = DynamicTo<LayoutGrid>(layout_object_);
+  if (!grid || !grid->LayoutData() || IsInPositionedBox(*grid)) {
+    return std::nullopt;
+  }
+  const GridTrackSizingDirection direction =
+      longhand == CssPropertyId::kGridTemplateColumns ? kForColumns : kForRows;
+  return UsedGridTracks{
+      .sizes = grid->TrackSizesForComputedStyle(direction),
+      .explicit_start = grid->ExplicitGridStartForDirection(direction),
+      .explicit_end = grid->ExplicitGridEndForDirection(direction),
+      .auto_repeat_track_count = grid->AutoRepeatCountForDirection(direction),
+      .is_subgrid =
+          grid->HasCachedPlacementData() &&
+          grid->CachedPlacementData().SubgridSpanSize(direction) != kNotFound};
 }
 
 std::optional<float> BoxUsedLengths::PositionOffset(

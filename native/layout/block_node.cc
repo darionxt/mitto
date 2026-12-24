@@ -62,8 +62,7 @@ NOINLINE void DetermineAlgorithmAndRun(const LayoutAlgorithmParams& params,
   const LayoutBox& box = *params.node.GetLayoutBox();
   const auto* const flexible_box = DynamicTo<LayoutFlexibleBox>(box);
   if ((flexible_box && flexible_box->HasPartsWithoutBoxes()) || box.IsTable() ||
-      box.IsTableRow() || box.IsTableSection() || box.IsLayoutGrid() ||
-      box.IsMulticolContainer()) {
+      box.IsTableRow() || box.IsTableSection() || box.IsMulticolContainer()) {
     // Their algorithms are the one for blocks, or for a flexible box, the box
     // lacks the parts that Chrome lays out in it.
     box.View()->SetHasStandInLayout();

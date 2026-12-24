@@ -66,6 +66,8 @@ class BoxUsedLengths final : public UsedLengths {
 
   // UsedLengths.
   std::optional<float> LengthOf(CssPropertyId longhand) const override;
+  std::optional<UsedGridTracks> GridTracksOf(
+      CssPropertyId longhand) const override;
 
  private:
   // ComputedStyleUtils::ValueForPositionOffset().
