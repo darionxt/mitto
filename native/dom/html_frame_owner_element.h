@@ -146,7 +146,8 @@ class HTMLFrameOwnerElement : public HTMLElement {
   bool PrefersDark() const { return prefers_dark_; }
   // Whether Chrome's element would have a box by now, which media queries in
   // the frame's documents bring up to date first: its last style gives it one,
-  // or the page has drawn a frame since the element got its own.
+  // or the page has drawn a frame since the element got its own or since a
+  // change that may have given it a box.
   bool MayHaveBox() const { return may_have_box_; }
   // The quota of fetchLater() that the element reserves, as its FramePolicy's
   // deferred_fetch_policy holds it, which a navigation that its frame's
@@ -215,6 +216,9 @@ class HTMLFrameOwnerElement : public HTMLElement {
   void SetMargin(std::u16string_view name, int32_t value, int32_t& margin);
   // The element has a new frame, in a document of `window`.
   void DidCreateFrame(Window& window);
+  // Has the element count as one with a box once `window` has drawn a frame,
+  // until its next style says that it has none.
+  void MayHaveBoxAfterFrame(Window& window);
   // Works out the container policy again, as Blink's UpdateContainerPolicy()
   // does when an attribute that it comes from changes and before each load.
   void UpdateContainerPolicy();
@@ -253,6 +257,9 @@ class HTMLFrameOwnerElement : public HTMLElement {
   int32_t margin_height_ = -1;
   bool prefers_dark_ = false;
   bool may_have_box_ = false;
+  // Whether the next change of the document's styles calls for a frame, after
+  // which an element without a box may have one.
+  bool awaits_change_for_box_ = false;
   SandboxFlags sandbox_flags_ = SandboxFlags::kNone;
   bool credentialless_ = false;
   std::optional<std::u16string> required_csp_;

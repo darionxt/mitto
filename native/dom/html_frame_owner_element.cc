@@ -56,6 +56,7 @@
 #include "mitto/dom/permissions_policy.h"
 #include "mitto/dom/permissions_policy_parser.h"
 #include "mitto/dom/style_engine.h"
+#include "mitto/dom/style_version.h"
 #include "mitto/dom/window.h"
 #include "mitto/mime_types.h"
 #include "mitto/style/computed_style.h"
@@ -214,6 +215,20 @@ Node::InsertionNotificationRequest HTMLFrameOwnerElement::InsertedInto(
 
 void HTMLFrameOwnerElement::DidRecalcStyle(const ComputedStyle& style) {
   may_have_box_ = !style.IsEnsuredInDisplayNone();
+  if (!may_have_box_ && !awaits_change_for_box_) {
+    awaits_change_for_box_ = true;
+    RunAtNextStyleChange(base::BindOnce(
+        [](const cppgc::WeakPersistent<HTMLFrameOwnerElement>& element) {
+          if (!element) {
+            return;
+          }
+          element->awaits_change_for_box_ = false;
+          if (Window* const window = element->GetDocument().DefaultView()) {
+            element->MayHaveBoxAfterFrame(*window);
+          }
+        },
+        cppgc::WeakPersistent<HTMLFrameOwnerElement>(this)));
+  }
   const Element* const parent = FlatTreeParentElement();
   if (parent && parent->LastComputedStyle()->IsEnsuredInDisplayNone()) {
     // Blink gives it no style, but for a script that asks for it.
@@ -680,6 +695,10 @@ bool HTMLFrameOwnerElement::LazyLoadIfPossible(const GURL& url,
 
 void HTMLFrameOwnerElement::DidCreateFrame(Window& window) {
   may_have_box_ = false;
+  MayHaveBoxAfterFrame(window);
+}
+
+void HTMLFrameOwnerElement::MayHaveBoxAfterFrame(Window& window) {
   window.RequestPostLifecycleSteps(base::BindOnce(
       [](const cppgc::WeakPersistent<HTMLFrameOwnerElement>& element) {
         if (element) {

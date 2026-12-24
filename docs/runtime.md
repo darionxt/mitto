@@ -1430,7 +1430,7 @@ Known Gaps of the cascade:
 - A transform that a page writes through `SVGTransformList` is in the style as its attribute says it, with six significant digits, where Chrome takes the numbers themselves.
 - The parts of controls that are no element a page can name have no style: what is in a shadow tree of Chrome's own beyond the pseudo-elements that `getComputedStyle()` takes, such as the thumb of a slider and the icon of a `<geolocation>`.
 - The children of an `<option>` have a style as if they had a box, where Chrome puts those that are elements into a slot without one, but in a select with `appearance: base-select`.
-- A `MediaQueryList` in a frame fires no `change` once the color scheme of the `<iframe>` changes what it says, though `matches` follows, and a frame of another site has the new color scheme at once, where Chrome's trip between processes takes a moment.
+- A `MediaQueryList` in a frame fires no `change` once the color scheme of the `<iframe>` changes what it says, though `matches` follows, and a `<picture>` there keeps its image, where Chrome picks the `<source>` anew by its `media`. A frame of another site has the new color scheme at once, where Chrome's trip between processes takes a moment.
 - `Sec-CH-Prefers-Color-Scheme` on a request of a frame's document has the Machine's color scheme, where Chrome sends the one that the document prefers. It shows only where the site asked for the hint and the frame's color scheme differs from the Machine's. A navigation, the frame's own too, has the Machine's in both.
 - No container has a size yet: a query of one is unknown, so that neither it nor its `not` holds, and a container query unit is of the viewport.
 - The sheets of `adoptedStyleSheets` give no rules to the cascade.
