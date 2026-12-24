@@ -3,6 +3,7 @@
 # box and its node hold each other. The directories in here have lists of their
 # own.
 mitto_layout_sources = [
+  "//mitto/layout/adjust_for_absolute_zoom.h",
   "//mitto/layout/baseline_utils.h",
   "//mitto/layout/block_break_token.cc",
   "//mitto/layout/block_break_token.h",
@@ -68,6 +69,9 @@ mitto_layout_sources = [
   "//mitto/layout/logical_box_fragment.h",
   "//mitto/layout/logical_fragment.h",
   "//mitto/layout/logical_fragment_link.h",
+  "//mitto/layout/map_coordinates.cc",
+  "//mitto/layout/map_coordinates.h",
+  "//mitto/layout/map_coordinates_flags.h",
   "//mitto/layout/measure_cache.cc",
   "//mitto/layout/measure_cache.h",
   "//mitto/layout/min_max_sizes_cache.cc",

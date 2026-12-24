@@ -97,6 +97,17 @@ def test_a_property_of_the_font_sets_the_next_fonts_description() -> None:
     assert f"{place}.synthesis_style = style_builder_converter::ConvertFontSynthesis(value);" in switches["value"]
 
 
+def test_the_initial_style_of_a_font_resets_what_its_value_shows_too() -> None:
+    style = _property("font-style", font=True, style_builder_custom_functions=["inherit", "value"])
+    _, switches = _write(style)
+
+    assert (
+        "case CssPropertyId::kFontStyle: "
+        "state.font_builder().Description().style = StyleFontDescription().style; "
+        "state.font_builder().Description().style_syntax = StyleFontDescription().style_syntax; return;"
+    ) in switches["initial"]
+
+
 def test_what_blink_writes_by_hand_is_declared_and_called() -> None:
     header, switches = _write(_property("display", style_builder_custom_functions=["inherit", "value"]))
 

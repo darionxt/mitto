@@ -210,6 +210,30 @@ TEST(ShapingLineBreakerTest, ShapeLineLatinBreakAll) {
   EXPECT_TRUE(midpoint >= line->data.LayoutWidth());
 }
 
+// Not one of Blink's tests, and not measured in Chrome: where `overflow-wrap:
+// anywhere` breaks, LazyLineBreakIterator goes by grapheme clusters for
+// `kBreakCharacter`. So a line may end between two flags, and not between the
+// two letters that draw one.
+TEST(ShapingLineBreakerTest, ShapeLineOfFlags) {
+  TestLine test(u"\U0001F1FA\U0001F1F8\U0001F1EF\U0001F1F5\U0001F1EB\U0001F1F7",
+                text::LineBreakType::kBreakCharacter);
+  EXPECT_EQ(GlyphsOf(test.result).size(), 6u);
+  const std::vector<uint32_t> expected = {4, 8, 12};
+  EXPECT_EQ(expected,
+            ShapingLineBreakerTest::BreakPositionsByNext(test.breaker, 12));
+
+  // Room for the first letter of the second flag, and for none of the first.
+  const int32_t flag = test.Shape(0, 4).LayoutWidth();
+  for (const int32_t available : {flag + flag / 2, 0}) {
+    ShapingLineBreaker::Result result;
+    const SharedShapeResult line =
+        test.breaker.ShapeLine(0, available, &result);
+    EXPECT_EQ(4u, result.break_offset);
+    EXPECT_EQ(flag, line->data.LayoutWidth());
+    EXPECT_EQ(available == 0, result.is_overflow);
+  }
+}
+
 TEST(ShapingLineBreakerTest, ShapeLineZeroAvailableWidth) {
   TestLine test(u"Testing overflow line break.");
   static constexpr struct {

@@ -1,0 +1,1 @@
+- A Page, whose API stays private, gives `normal` as the computed `font-style` of an element in an italic one whose `font-style`, `font` or `all` is `initial`, as Chrome 157 does, where it gave `italic` ([runtime.md](docs/runtime.md#computed-style)).

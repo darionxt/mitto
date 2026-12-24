@@ -143,7 +143,10 @@ SimpleFontData::SimpleFontData(scoped_refptr<const FontFace> face,
                                const FontKey& key,
                                bool subpixel_ascent_descent)
     : platform_data_(std::move(face), key),
-      han_kerning_data_(platform_data_.face()) {
+      horizontal_han_kerning_data_(platform_data_.face(),
+                                   /*is_horizontal=*/true),
+      vertical_han_kerning_data_(platform_data_.face(),
+                                 /*is_horizontal=*/false) {
   if (platform_data_.size() == 0) {
     return;
   }

@@ -67,14 +67,17 @@ class FontFace : public base::RefCounted<FontFace> {
 
   // The `halt` feature, by which full-width punctuation takes half of its
   // width: whether the face has it, and whether it has `chws` too, with which
-  // it does so by itself.
-  bool has_half_widths() const { return numbers_.trim != 0; }
-  bool has_contextual_half_widths() const;
+  // it does so by itself. In upright vertical text, which `is_horizontal` is
+  // false for, they are `vhal` and `vchw`.
+  bool has_half_widths(bool is_horizontal) const {
+    return trim(is_horizontal) != 0;
+  }
+  bool has_contextual_half_widths(bool is_horizontal) const;
 
   // Where the ink of a full-width mark is in its advance, of those marks that
   // HanKerning asks for. make_font_data.py's `INK` has the same order.
   enum class Ink : uint32_t { kOther, kOpen, kMiddle, kClose };
-  Ink GetInk(uint32_t character) const;
+  Ink GetInk(uint32_t character, bool is_horizontal) const;
 
   // The face for HarfBuzz, which asks it for the tables of layout_tables.h. It
   // is made at the first call.
@@ -89,6 +92,11 @@ class FontFace : public base::RefCounted<FontFace> {
   friend class base::RefCounted<FontFace>;
 
   ~FontFace();
+
+  // The offset of the direction's `TrimNumbers`, or 0 if there are none.
+  uint32_t trim(bool is_horizontal) const {
+    return is_horizontal ? numbers_.trim : numbers_.vertical_trim;
+  }
 
   const raw_ref<const FontTable> table_;
   const uint32_t index_;
