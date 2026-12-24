@@ -1,9 +1,9 @@
 // The geometry that CSSOM View gives scripts, which tests/test_page_geometry.py runs in the Page program and compares
 // with what Chrome 157 gave for the same script, in tests/data/geometry_cases.json. Its value is the record as JSON:
-// what each case gave, by name. No case has text, a scrollbar, a form control or a box that is positioned out of the
-// flow and read for its place. Images without a source have a size in CSS, as Chrome shows their fallback content,
-// whose line would go by the platform's fonts. Motion paths follow basic shapes and boxes alone, as path(), shape(),
-// ray() and url() are Known Gaps.
+// what each case gave, by name. No case has a scrollbar, a form control or a box that is positioned out of the flow and
+// read for its place, or reads a place that text goes into. Images without a source have a size in CSS, as Chrome shows
+// their fallback content, whose line would go by the platform's fonts. Motion paths follow basic shapes and boxes
+// alone, as path(), shape(), ray() and url() are Known Gaps.
 
 (() => {
   const cases = {};
@@ -240,7 +240,7 @@
        <div id=polygon style="width: 20px; height: 20px;
          offset-path: polygon(0 0, 100px 0, 100px 50px); offset-distance: 120px"></div>
        <div id=rounded_polygon style="width: 20px; height: 20px;
-         offset-path: polygon(0 0, 100px 0, 100px 50px round 10px); offset-distance: 120px"></div>
+         offset-path: polygon(round 10px, 0 0, 100px 0, 100px 50px); offset-distance: 120px"></div>
        <div id=rect style="width: 20px; height: 20px; offset-path: rect(10px 150px 90px 20px); offset-distance: 40px"></div>
        <div id=xywh style="width: 20px; height: 20px; offset-path: xywh(5px 5px 50% 50px); offset-distance: 60%"></div>
        <div id=content_box style="width: 20px; height: 20px; offset-path: inset(0) content-box;
@@ -256,6 +256,67 @@
        <div id=none style="width: 20px; height: 20px; offset-path: none; offset-distance: 100px"></div>
      </div>`,
     (e) => nearRect(e.getBoundingClientRect()),
+  );
+  run("scroll sizes under a perspective", ({ root, element }) => {
+    // Blink adds the place of the child after the perspective in the overflow, and before it in the rect.
+    root.innerHTML = `<div id=parent style="width: 100px; height: 50px; overflow: hidden; perspective: 100px;
+        perspective-origin: 0 0">
+        <div id=child style="width: 50px; height: 20px; margin-left: 50px; transform: translateZ(50px)"></div>
+      </div>`;
+    return { child: nearRect(element("child").getBoundingClientRect()), parent: sizes(element("parent")) };
+  });
+  markup(
+    "turned boxes in a flat one",
+    // Blink flattens what is in an untransformed box only once it moves it.
+    `<div style="width: 200px; transform: rotateY(-60deg)">
+       <div style="transform-style: preserve-3d">
+         <div id=corner style="height: 10px; transform: rotateY(60deg)"></div>
+       </div>
+       <div style="transform-style: preserve-3d">
+         <div id=moved style="height: 10px; transform: rotateY(60deg)"></div>
+       </div>
+     </div>`,
+    (e) => nearRect(e.getBoundingClientRect()),
+  );
+  run("a frame whose element has no box", ({ root }) => {
+    // Only a Page of a Session lets this page read the frame's document.
+    const frame = document.createElement("iframe");
+    root.append(frame);
+    const { contentDocument, contentWindow } = frame;
+    contentDocument.body.innerHTML = "<p id=target>a</p>";
+    const target = contentDocument.getElementById("target");
+    const read = () => [
+      target.offsetWidth, target.getBoundingClientRect().width, target.getClientRects().length,
+      target.offsetParent?.localName ?? null, target.checkVisibility(), contentWindow.getComputedStyle(target).width,
+    ];
+    const states = { shown: read() };
+    frame.style.display = "none";
+    states.hidden = read();
+    frame.style.display = "";
+    states["shown again"] = read();
+    root.style.display = "none";
+    states["in a hidden box"] = read();
+    return states;
+  });
+  run("resolved transforms of pseudo-elements", ({ root, element }) => {
+    // With display: contents, the style that is asked for is not that of its box.
+    root.innerHTML = `<style>
+        #contents::before { content: "x"; display: contents; transform: rotate(10deg); transform-origin: 12px 34px;
+          perspective-origin: 45px 67px }
+        #block::before { content: ""; display: block; width: 40px; height: 20px; transform: translate(50%, 0) }
+      </style><div id=contents></div><div id=block></div>`;
+    const read = (id) => {
+      const style = getComputedStyle(element(id), "::before");
+      return [style.transform, style.transformOrigin, style.perspectiveOrigin].join(" | ");
+    };
+    return { contents: read("contents"), block: read("block") };
+  });
+  markup(
+    "boxes with a side of 0",
+    `<div id=flat style="width: 100px; height: 0; margin: 7px 9px"></div>
+     <div id=thin style="width: 0; height: 12px; margin: 3px 5px"></div>
+     <div id=point style="width: 0; height: 0; margin: 2px 4px"></div>`,
+    (e) => [rect(e.getBoundingClientRect()), offsets(e), [...e.getClientRects()].map(rect).join(" ")].join(" | "),
   );
   run("reads after a change", ({ root, element }) => {
     root.innerHTML = `<div id=a style="height: 10px"></div><div id=b style="height: 5px"></div>`;

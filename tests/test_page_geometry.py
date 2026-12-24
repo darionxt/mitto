@@ -24,7 +24,10 @@ _TESTS = Path(__file__).resolve().parent
 _PROGRAM_ENV_VAR = "MITTO_PAGE_PROGRAM"
 # That of the window in which Chrome ran the script.
 _VIEWPORT = "756x413"
+_SCRIPT = (_TESTS / "geometry_cases.js").read_text(encoding="utf-8")
 _CASES: dict[str, Any] = json.loads((_TESTS / "data" / "geometry_cases.json").read_text(encoding="utf-8"))["cases"]
+# It reads a frame's document, which the Page program alone does not let its page do.
+_FRAME_CASE = "a frame whose element has no box"
 
 
 @pytest.fixture(scope="module")
@@ -35,7 +38,7 @@ def cases() -> dict[str, Any]:
         pytest.skip(f"no Page program; set {_PROGRAM_ENV_VAR} to run this test")
     result = subprocess.run(
         [program, "--html=<!DOCTYPE html><body>", f"--viewport={_VIEWPORT}", "-"],
-        input=(_TESTS / "geometry_cases.js").read_text(encoding="utf-8"),
+        input=_SCRIPT,
         capture_output=True,
         encoding="utf-8",
         timeout=TIMEOUT_SECONDS,
@@ -57,7 +60,7 @@ def _approximately(value: Any) -> Any:
     return value
 
 
-@pytest.mark.parametrize("name", list(_CASES))
+@pytest.mark.parametrize("name", [name for name in _CASES if name != _FRAME_CASE])
 def test_a_case_gives_what_chrome_gives(cases: dict[str, Any], name: str) -> None:
     assert cases[name] == _approximately(_CASES[name])
 
@@ -76,6 +79,11 @@ def _evaluate(script: str) -> tuple[Any, tuple[str, ...]]:
         with session._open_page(url, timeout=TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
             result = json.loads(page.evaluate(script, timeout=TIMEOUT_SECONDS))
             return result, tuple(page.known_gaps)
+
+
+def test_a_frame_without_a_box_gives_what_chrome_gives() -> None:
+    cases, _ = _evaluate(_SCRIPT)
+    assert cases[_FRAME_CASE] == _CASES[_FRAME_CASE]
 
 
 _READS = (
