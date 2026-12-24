@@ -22,6 +22,20 @@ _PROGRAM_ENV_VAR = "MITTO_PAGE_PROGRAM"
 # That of the window in which Chrome ran the script.
 _VIEWPORT = "756x413"
 _CASES: dict[str, Any] = json.loads((_TESTS / "data" / "layout_cases.json").read_text(encoding="utf-8"))["cases"]
+# Two floats that fit beside each other in the window, but not beside its scrollbar. One is lower than the window, two
+# are higher. No innerWidth comes before them, as Chrome lays a page out that has no layout yet when a script reads it.
+_FLOATS = """
+document.body.style.margin = 0;
+document.body.innerHTML = '<div style="float: left; width: calc(50vw - 3px); height: 70vh"></div>'.repeat(2);
+"""
+_LAY_OUT = "getComputedStyle(document.body).width;"
+# The statements, and how much of the window's width the body lacks after them.
+_FIRST_LAYOUTS = {
+    "first layout": (_FLOATS, 15),
+    "after a layout": (_LAY_OUT + _FLOATS, 0),
+    "kept by a later layout": (_FLOATS + _LAY_OUT + "document.body.style.paddingTop = '1px';", 15),
+    "overflow hidden": ("document.documentElement.style.overflow = 'hidden';" + _FLOATS, 0),
+}
 
 
 def _evaluate(script: str) -> Any:
@@ -73,3 +87,10 @@ def test_the_first_style_of_a_document_that_goes_by_a_size_is_a_pseudo_elements(
         })()"""
     )
     assert tops == ["2px", "2px", "1px"]
+
+
+@pytest.mark.parametrize("name", list(_FIRST_LAYOUTS))
+def test_the_first_layout_starts_with_the_scrollbar_of_the_window(name: str) -> None:
+    # The values are those of Chrome for Testing 157.0.8103.79 on macOS, headless, with a page for each, twice the same.
+    statements, missing = _FIRST_LAYOUTS[name]
+    assert _evaluate(f"{statements} innerWidth - parseFloat(getComputedStyle(document.body).width)") == missing
