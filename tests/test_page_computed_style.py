@@ -86,7 +86,10 @@ def test_the_case_with_a_frame_gives_what_chrome_gives() -> None:
         ("width: 50%; display: none", "", "width", "50%", False),
         ("", "::before", "width", "auto", False),
         ("grid-template-columns: 1fr 2fr", "", "grid-template-columns", "1fr 2fr", False),
-        ("display: grid; grid-template-columns: 1fr 2fr", "", "grid-template-columns", "1fr 2fr", True),
+        # A grid gives its tracks the sizes that layout did.
+        ("display: grid; grid-template-columns: 1fr 3fr", "", "grid-template-columns", "50px 150px", False),
+        ("display: grid", "", "width", "200px", False),
+        ("display: inline-grid", "", "width", "0px", False),
         # A flexible box, `-webkit-box` included, has the layout of Chrome's.
         ("display: flex", "", "width", "200px", False),
         ("display: -webkit-box", "", "width", "200px", False),
@@ -122,6 +125,32 @@ def test_an_item_of_a_flexible_box_has_the_size_that_its_line_gives_it() -> None
     )
     assert result == "150px"
     assert "Window.prototype.getComputedStyle" not in known_gaps
+
+
+@pytest.mark.parametrize(
+    ("style", "name", "is_gap"),
+    [
+        ("", "width", False),
+        ("padding-left: 10px", "padding-left", False),
+        # A percentage goes by the area of the item, which a box does not keep.
+        ("padding-left: 10%", "padding-left", True),
+        ("padding-left: 10%", "width", True),
+        ("padding-left: 10%; box-sizing: border-box", "width", False),
+        ("padding-left: 1px; position: relative; left: 10%", "left", True),
+        ("position: relative; left: 10%", "left", False),
+    ],
+)
+def test_a_percentage_of_a_grid_item_is_a_known_gap(style: str, name: str, is_gap: bool) -> None:
+    _, known_gaps = _evaluate(
+        f"""((style, name) => {{
+          document.body.innerHTML =
+              "<div style='display: grid; width: 200px; grid-template-columns: 50px 150px'><p></p></div>";
+          const p = document.querySelector('p');
+          p.style.cssText = style;
+          return JSON.stringify(getComputedStyle(p).getPropertyValue(name));
+        }})({json.dumps(style)}, {json.dumps(name)})"""
+    )
+    assert ("Window.prototype.getComputedStyle" in known_gaps) == is_gap
 
 
 @pytest.mark.parametrize(
