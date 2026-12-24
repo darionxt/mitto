@@ -909,6 +909,9 @@ void Element::RemovedFrom(Node& insertion_point) {
       !GetDocument().StatePreservingAtomicMoveInProgress()) {
     has_focus_within_ = false;
   }
+  // NodeRareData::ClearFocusgroupData().
+  focusgroup_data_ = FocusgroupData();
+  focusgroup_last_focused_ = nullptr;
   // A custom element that leaves a document queues disconnectedCallback, but
   // in a moveBefore(), which queues its callback on insertion.
   if (custom_element_state_ == CustomElementState::kCustom &&

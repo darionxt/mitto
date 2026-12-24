@@ -113,7 +113,9 @@
 #include "mitto/dom/html_dialog_element.h"
 #include "mitto/dom/html_elements.h"
 #include "mitto/dom/html_frame_owner_element.h"
+#include "mitto/dom/html_slot_element.h"
 #include "mitto/dom/range.h"
+#include "mitto/dom/slot_assignment.h"
 #include "mitto/dom/style_invalidation.h"
 #include "mitto/dom/window.h"
 #include "mitto/dom/window_tasks.h"
@@ -463,6 +465,31 @@ void Document::SetSequentialFocusNavigationStartingPoint(Node* node) {
   bindings::ExceptionState exception_state(isolate);
   sequential_focus_navigation_starting_point_->SelectNodeContents(
       node, exception_state);
+}
+
+void Document::MoveStartingPointOutOf(Node& node) {
+  if (!sequential_focus_navigation_starting_point_) {
+    return;
+  }
+  // Sequential navigation goes on from the slot that took the node.
+  if (node.IsElementNode() &&
+      node.IsShadowIncludingInclusiveAncestorOf(
+          *sequential_focus_navigation_starting_point_->StartContainer())) {
+    if (HTMLSlotElement* const slot = slot_assignment::FindSlot(node)) {
+      SetSequentialFocusNavigationStartingPoint(slot);
+    }
+  }
+  if (sequential_focus_navigation_starting_point_) {
+    sequential_focus_navigation_starting_point_
+        ->FixUpRemovedNodeAcrossShadowBoundary(node);
+  }
+}
+
+void Document::MoveStartingPointOutOfChildrenOf(Node& container) {
+  if (sequential_focus_navigation_starting_point_) {
+    sequential_focus_navigation_starting_point_
+        ->FixUpRemovedChildrenAcrossShadowBoundary(container);
+  }
 }
 
 bool Document::HasSequentialFocusNavigationStartingPoint() const {

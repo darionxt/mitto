@@ -590,6 +590,35 @@ TEST(FocusTest, OrderOfAFocusgroupInAFlexbox) {
                          u"item4", u"after"});
 }
 
+// A group that leaves the tree forgets its item that last had the focus, and is
+// what its attribute says once it is back: Element::RemovedFrom().
+TEST(FocusTest, FocusgroupLeavesWithItsElement) {
+  const BoxedDocument document(
+      u"<!DOCTYPE html><body><div id=before tabindex=0></div>"
+      u"<div id=group focusgroup=toolbar><div id=item1 tabindex=0></div>"
+      u"<div id=item2 tabindex=0></div></div><div id=after tabindex=0></div>");
+  const cppgc::Persistent<Element> group(document.ById(u"group"));
+  const auto take_out = [&group] {
+    bindings::ExceptionState exception_state(v8::Isolate::GetCurrent());
+    group->Remove(exception_state);
+  };
+  const auto put_back = [&document, &group] {
+    Element& after = document.ById(u"after");
+    bindings::ExceptionState exception_state(v8::Isolate::GetCurrent());
+    after.ParentNode()->InsertBefore(group.Get(), &after, exception_state);
+  };
+  ExpectOrder(document, {u"before", u"item1", u"after"});
+  focusgroup::UpdateLastFocused(document.ById(u"item2"));
+  ExpectOrder(document, {u"before", u"item2", u"after"});
+  take_out();
+  put_back();
+  ExpectOrder(document, {u"before", u"item1", u"after"});
+  take_out();
+  group->RemoveAttribute(std::u16string(u"focusgroup"));
+  put_back();
+  ExpectOrder(document, {u"before", u"item1", u"item2", u"after"});
+}
+
 TEST(FocusTest, OrderOfFocusgroupsAroundReadingFlows) {
   static constexpr struct {
     std::u16string_view markup;

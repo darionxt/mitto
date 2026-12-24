@@ -154,6 +154,7 @@ class HTMLAllCollection;
 class HTMLDialogElement;
 class HTMLElement;
 class HTMLHeadElement;
+class HTMLInputElement;
 class HTMLScriptElement;
 class HttpRefreshScheduler;
 class IdTargetObserverRegistry;
@@ -524,6 +525,18 @@ class Document : public Node {
   // starting point, or the one next to its node, or around the place where
   // its node was removed, or null.
   Element* SequentialFocusNavigationStartingPoint(FocusType type) const;
+  // What Blink's NodeWillBeRemoved() and NodeChildrenWillBeRemoved() do for the
+  // starting point in the shadow trees of what leaves, as `node`, or every
+  // child of `container`, is about to be removed, before the document's ranges
+  // hear of it: it stays at the place of what left, or moves to the slot that
+  // took it.
+  void MoveStartingPointOutOf(Node& node);
+  void MoveStartingPointOutOfChildrenOf(Node& container);
+  // The radio buttons that their groups remember as the last to get the focus,
+  // one for each group that has one, or null for one that is gone.
+  WeakHeapVector<HTMLInputElement>& LastFocusedRadioButtons() {
+    return last_focused_radio_buttons_;
+  }
   // The options that the focused element got the focus with.
   const bindings::FocusOptions* GetFocusOptions() const {
     return focus_options_ ? &*focus_options_ : nullptr;
@@ -1521,8 +1534,8 @@ class Document : public Node {
     return popover_hint_stack_parent_.Get();
   }
   void SetPopoverHintStackParent(HTMLElement* parent);
-  // The open popovers that have an invoker, which Blink's InvokerData of
-  // each invoker points back to, for Element::GetOpenPopoverTarget().
+  // The open popover that each invoker points to, as Blink's InvokerData has
+  // one for it, for Element::GetOpenPopoverTarget().
   HeapVector<HTMLElement>& InvokedPopovers() { return invoked_popovers_; }
   // Whether a popover is being shown, and how many are being hidden, as
   // Blink's PopoverShowing() and PopoverHidingNestingCount() keep it.
@@ -1825,6 +1838,7 @@ class Document : public Node {
   cppgc::Member<Element> focused_element_;
   std::optional<bindings::FocusOptions> focus_options_;
   cppgc::Member<Range> sequential_focus_navigation_starting_point_;
+  WeakHeapVector<HTMLInputElement> last_focused_radio_buttons_;
   FocusType last_focus_type_ = FocusType::kNone;
   bool had_keyboard_event_ = false;
   // Blink's clear_focused_element_timer_: whether its task is posted, and the
