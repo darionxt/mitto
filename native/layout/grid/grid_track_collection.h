@@ -20,6 +20,7 @@
 
 #include "base/check_op.h"
 #include "base/dcheck_is_on.h"
+#include "base/memory/raw_ptr.h"
 #include "base/memory/stack_allocated.h"
 #include "mitto/geometry/layout_unit.h"
 #include "mitto/layout/casting.h"
@@ -76,6 +77,8 @@ class TrackSpanProperties {
   }
   inline void SetProperty(PropertyId id) { bitmask_ |= id; }
 
+  bool operator==(const TrackSpanProperties&) const = default;
+
   inline TrackSpanProperties& operator|=(const TrackSpanProperties& other) {
     bitmask_ |= other.bitmask_;
     return *this;
@@ -93,6 +96,8 @@ struct GridRange {
   void SetIsCollapsed();
   void SetIsImplicit();
   void SetIsAutoRepeat();
+
+  bool operator==(const GridRange&) const = default;
 
   uint32_t begin_set_index;
   uint32_t repeater_index;
@@ -171,7 +176,7 @@ class GridRangeBuilder {
         : grid_line(grid_line),
           grid_item_range_index_to_cache(grid_item_range_index_to_cache) {}
     uint32_t grid_line;
-    uint32_t* grid_item_range_index_to_cache;
+    raw_ptr<uint32_t, DanglingUntriaged> grid_item_range_index_to_cache;
   };
 
   // `is_subgridded_axis` stands for Blink's GridTrackList::IsSubgriddedAxis(),
@@ -206,6 +211,8 @@ class GridLayoutTrackCollection
   struct SetGeometry {
     explicit SetGeometry(LayoutUnit offset, uint32_t track_count = 0)
         : offset(offset), track_count(track_count) {}
+
+    bool operator==(const SetGeometry&) const = default;
 
     LayoutUnit offset;
     uint32_t track_count;

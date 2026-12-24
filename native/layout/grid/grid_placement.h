@@ -18,6 +18,8 @@
 
 #include "base/check.h"
 #include "base/dcheck_is_on.h"
+#include "base/memory/raw_ptr.h"
+#include "base/memory/raw_ptr_exclusion.h"
 #include "mitto/layout/grid/grid_area.h"
 #include "mitto/layout/grid/grid_data.h"
 #include "mitto/layout/grid/grid_line_resolver.h"
@@ -92,8 +94,9 @@ class GridPlacement {
 
    private:
     GridPosition start_, end_;
-    PlacedGridItem* next_{nullptr};
-    PlacedGridItem* prev_{nullptr};
+    // The list's owner has its items too, so both are gone together.
+    RAW_PTR_EXCLUSION PlacedGridItem* next_{nullptr};
+    RAW_PTR_EXCLUSION PlacedGridItem* prev_{nullptr};
   };
 
   class AutoPlacementCursor {
@@ -135,7 +138,7 @@ class GridPlacement {
     bool should_move_to_next_item_major_end_line_ : 1;
     // Excluded for performance reasons: this cursor is short-lived, so BRP
     // ref-count churn would cost more than the protection is worth.
-    const PlacedGridItem* next_placed_item_;
+    RAW_PTR_EXCLUSION const PlacedGridItem* next_placed_item_;
     GridPosition current_position_;
   };
 
@@ -153,8 +156,8 @@ class GridPlacement {
       // After `insertion_point`, or first where it is null.
       void InsertAfter(PlacedGridItem* item, PlacedGridItem* insertion_point);
 
-      PlacedGridItem* head = nullptr;
-      PlacedGridItem* tail = nullptr;
+      raw_ptr<PlacedGridItem> head = nullptr;
+      raw_ptr<PlacedGridItem> tail = nullptr;
     };
 
     OrderedList ordered_list;
