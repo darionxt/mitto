@@ -365,6 +365,40 @@
     record.push(read());
     return record;
   });
+  run("the styles that make a container", ({ root, element }) => {
+    root.innerHTML = `<div id=t><div style="position: relative; height: 30px">
+      <div id=f style="position: fixed; width: 50%; height: 50%"></div></div>
+      <div id=a style="position: absolute; width: 50%; height: 50%"></div></div>`;
+    root.style.cssText += "; position: relative; height: 300px";
+    const styles = ["", "opacity: 0.5", "position: relative", "transform: translateX(0)", "translate: 0"];
+    styles.push("rotate: 0deg", "scale: 1", "offset-path: path('M 0 0 H 1')", "offset-position: left");
+    styles.push("offset-position: normal", "perspective: 1px", "transform-style: preserve-3d; opacity: 0.5");
+    styles.push("contain: layout", "contain: size", "filter: blur(0)", "backdrop-filter: blur(0)");
+    const names = ["transform", "-webkit-transform", "perspective", "transform-style", "translate", "rotate", "scale"];
+    names.push("offset", "offset-path", "offset-position", "contain", "top, filter", "backdrop-filter", "position");
+    names.push("opacity, contents");
+    styles.push(...names.map((name) => `will-change: ${name}`));
+    // Whether each box goes by #t, which is 200px by 100px.
+    const read = () => ["f", "a"].map((id) => getComputedStyle(element(id)).width === "100px");
+    const record = styles.map((style) => {
+      element("t").style.cssText = `width: 200px; height: 100px; ${style}`;
+      return [style, ...read()];
+    });
+    // The insets of a fixed box in a transformed one.
+    element("t").style.cssText = "width: 200px; height: 100px; transform: translateX(0)";
+    element("f").style.cssText += "; inset: 10% auto auto 5%";
+    const { top, right, bottom, left } = getComputedStyle(element("f"));
+    record.push([top, right, bottom, left]);
+    // The root element's own effects are for the whole canvas.
+    const html = document.documentElement;
+    element("t").style.cssText = "";
+    for (const style of ["", "filter: blur(1px)", "will-change: filter", "transform: rotate(0deg)"]) {
+      html.style.cssText = `height: 100px; ${style}`;
+      record.push([style, getComputedStyle(element("f")).height === "50px"]);
+    }
+    html.removeAttribute("style");
+    return record;
+  });
   run("positioned boxes that change", ({ root, element, read }) => {
     root.innerHTML = `<div id=r style="position: relative; height: 50px"><div id=before style="height: 5px"></div>
       <div id=a style="position: absolute; left: 10px; bottom: 10px; width: 10%"><div id=in style="height: 3px"></div>
