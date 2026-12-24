@@ -21,6 +21,7 @@
 #include <vector>
 
 #include "base/memory/scoped_refptr.h"
+#include "base/strings/strcat.h"
 #include "base/strings/string_split.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/script_wrappable.h"
@@ -521,7 +522,8 @@ TEST(FocusTest, OrderOfAReadingFlowInAShadowHost) {
 
 // An item of a reading-flow container owns a scope, and Blink's walk passes
 // over no owner of one, as the entry of the focusgroup may be in it: each item
-// is a stop there, where the group is one elsewhere.
+// is a stop there, where the group is one elsewhere. Tab and Shift+Tab in
+// Chrome 157 go through this order and those of the next test.
 TEST(FocusTest, OrderOfAFocusgroupInAFlexbox) {
   const BoxedDocument document(
       u"<!DOCTYPE html><style>"
@@ -538,6 +540,53 @@ TEST(FocusTest, OrderOfAFocusgroupInAFlexbox) {
   document.Layout();
   ExpectOrder(document, {u"before", u"item3", u"item2", u"item1", u"between",
                          u"item4", u"after"});
+}
+
+TEST(FocusTest, OrderOfFocusgroupsAroundReadingFlows) {
+  static constexpr struct {
+    std::u16string_view markup;
+    std::u16string_view items[3];
+  } kTestCases[] = {
+      // With memory.
+      {u"<div class=visual focusgroup=toolbar>"
+       u"<div id=item1 tabindex=0></div><div id=item2 tabindex=0></div>"
+       u"<div id=item3 tabindex=0></div></div>",
+       {u"item3", u"item2", u"item1"}},
+      // The group is around the flexbox.
+      {u"<div focusgroup='toolbar nomemory'><div class=visual>"
+       u"<div id=item1 tabindex=0></div><div id=item2 tabindex=0></div>"
+       u"<div id=item3 tabindex=0></div></div></div>",
+       {u"item3", u"item2", u"item1"}},
+      // The group's items are in the flexbox's.
+      {u"<div class=visual focusgroup='toolbar nomemory'>"
+       u"<p><span id=item1 tabindex=0></span></p>"
+       u"<p><span id=item2 tabindex=0></span></p>"
+       u"<p><span id=item3 tabindex=0></span></p></div>",
+       {u"item3", u"item2", u"item1"}},
+      // With a focusgroupstart.
+      {u"<div class=visual focusgroup='toolbar nomemory'>"
+       u"<div id=item1 tabindex=0></div>"
+       u"<div id=item2 focusgroupstart tabindex=0></div>"
+       u"<div id=item3 tabindex=0></div></div>",
+       {u"item3", u"item2", u"item1"}},
+      // In a block that `reading-order` sorts.
+      {u"<div style=reading-flow:source-order focusgroup='toolbar nomemory'>"
+       u"<div id=item1 style=reading-order:1 tabindex=0></div>"
+       u"<div id=item2 style=reading-order:-1 tabindex=0></div>"
+       u"<div id=item3 tabindex=0></div></div>",
+       {u"item2", u"item3", u"item1"}},
+  };
+  for (const auto& test_case : kTestCases) {
+    SCOPED_TRACE(base::UTF16ToUTF8(test_case.markup));
+    const BoxedDocument document(base::StrCat(
+        {u"<!DOCTYPE html><style>.visual { display: flex; "
+         u"flex-direction: row-reverse; reading-flow: flex-visual }</style>"
+         u"<body><div id=before tabindex=0></div>",
+         test_case.markup, u"<div id=after tabindex=0></div>"}));
+    document.Layout();
+    ExpectOrder(document, {u"before", test_case.items[0], test_case.items[1],
+                           test_case.items[2], u"after"});
+  }
 }
 
 // A group of radio buttons is one stop: its checked button.
