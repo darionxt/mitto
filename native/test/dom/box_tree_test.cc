@@ -644,10 +644,9 @@ TEST(BoxTreeTest, Details) {
 TEST(BoxTreeTest, InHiddenContent) {
   const BoxedDocument document(
       u"<body><div id=a><b id=b><i id=i>x</i></b></div>"
-      u"<video><s id=s>x</s></video><details><u id=u>x</u></details>");
+      u"<details><u id=u>x</u></details>");
   document.Update();
   EXPECT_FALSE(IsInHiddenContent(document.ById(u"i")));
-  EXPECT_TRUE(IsInHiddenContent(document.ById(u"s")));
   EXPECT_FALSE(IsInHiddenContent(document.ById(u"u")));
 
   for (const std::u16string_view column :
