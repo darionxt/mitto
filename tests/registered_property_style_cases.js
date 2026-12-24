@@ -324,6 +324,14 @@
         elementOf(text).computedStyleMap().getAll(name).map((value) => `${value.constructor.name} ${value}`))];
     }));
 
+  run("siblings in a value from another tree", () => {
+    sheetOf(rule("--own", "<number>", "0") + rule("--own-list", "<number>+", "0")
+      + "div::part(part) { --own: sibling-index(); --own-list: 1 sibling-index(); --plain: sibling-index() }");
+    const host = elementOf("", document.body, "div");
+    host.attachShadow({ mode: "open" }).innerHTML = "<i></i><i></i><i part=part></i>";
+    return valuesOf(host.shadowRoot.lastChild, "--own --own-list --plain");
+  });
+
   // Without ex, ch, ic, cap and their root units, for which Chrome crashes.
   run("initial values by the font in a function that hides it", () =>
     ["em", "rem", "lh", "rlh"].flatMap((unit) => [
