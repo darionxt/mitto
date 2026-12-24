@@ -107,6 +107,9 @@ constexpr double kExTolerance = 0.02;
 // What measure.html measures a line with.
 constexpr std::u16string_view kMeasuredLine = u"Hxg";
 
+// An emoji that the font of emoji draws as one glyph.
+constexpr std::u16string_view kOneEmoji = u"\U0001F600";
+
 // The Windows whose cases are checked, as the file says.
 WindowsVersion g_windows = WindowsVersion::k11;
 
@@ -121,7 +124,8 @@ struct Gaps {
 };
 
 // How many cases of a kind differ for reasons that docs/runtime.md gives with
-// the Known Gaps of text. Those of a text's widths are at each scale.
+// the Known Gaps of text. Those of a text's widths and heights are at each
+// scale.
 constexpr auto kKnownGaps = base::MakeFixedFlatMap<std::string_view, Gaps>({
     // Segoe Script.
     {"widths of text 0", {17, 17}},
@@ -137,6 +141,21 @@ constexpr auto kKnownGaps = base::MakeFixedFlatMap<std::string_view, Gaps>({
     {"widths of text 9", {26, 26}},
     // Devanagari in every family.
     {"widths of text 12", {2312, 2278}},
+    // The same families' heights in vertical lines, where letters that lie on
+    // their side are measured as in horizontal ones.
+    {"heights of text 0", {18, 18}},
+    {"heights of text 1", {18, 18}},
+    {"heights of text 2", {18, 18}},
+    {"heights of text 3", {18, 18}},
+    {"heights of text 4", {18, 18}},
+    {"heights of text 6", {36, 36}},
+    {"heights of text 7", {0, 1}},
+    {"heights of text 9", {28, 28}},
+    {"heights of text 12", {4760, 4690}},
+    // An emoji that the font draws as several glyphs, which is one too few, in
+    // every family but Segoe UI Symbol, which has glyphs of its own for the
+    // text.
+    {"heights of text 5", {4590, 4522}},
     // Devanagari, and what differs above, in each family at one size. At the
     // larger one Windows 11's "Segoe UI Variable Small" differs too.
     {"widths with letter-spacing: 1.5px at 16 px", {138, 138}},
@@ -173,12 +192,13 @@ constexpr auto kKnownGaps = base::MakeFixedFlatMap<std::string_view, Gaps>({
 using Kinds = std::set<std::string, std::less<>>;
 
 // The texts of the cases that are named here.
+constexpr size_t kEmojiText = 5;
 constexpr size_t kAscii = 6;
 constexpr size_t kJapanese = 7;
 constexpr size_t kArabic = 9;
 constexpr size_t kDevanagari = 12;
 
-// Whether widths of a text in a family are among the known gaps.
+// Whether lengths of a text in a family are among the known gaps.
 bool MayDiffer(std::string_view family, size_t text) {
   return text == kDevanagari ||
          (family == "Segoe Script" && (text < 5 || text == kAscii)) ||
@@ -358,21 +378,58 @@ struct Caches {
   const raw_ref<FontCache> by_numbers;
 };
 
-bool CheckWidths(const Caches& caches,
-                 const base::DictValue& root,
-                 Kinds& compared) {
+// How the text of a vertical line stands with a value of `text-orientation`.
+FontOrientation OrientationOf(std::string_view text_orientation) {
+  if (text_orientation == "upright") {
+    return FontOrientation::kVerticalUpright;
+  }
+  if (text_orientation == "mixed") {
+    return FontOrientation::kVerticalMixed;
+  }
+  CHECK_EQ(text_orientation, "sideways");
+  return FontOrientation::kVerticalRotated;
+}
+
+// How long layout makes a text along its line. It cuts text of mixed
+// orientation before it gives it to the shaper, whatever its characters.
+double LengthOf(FontCache& cache,
+                const FontDescription& description,
+                std::u16string_view text) {
+  const Font font(cache, description);
+  const TextDirection direction = DirectionOf(text);
+  if (description.orientation != FontOrientation::kVerticalMixed) {
+    return font.Shape(text, direction).SnappedWidth();
+  }
+  const std::vector<RunSegmenter::Range> segments =
+      RunSegmenter::Segment(text, description.orientation);
+  return HarfBuzzShaper(cache, text, segments)
+      .Shape(font, direction, 0, base::checked_cast<uint32_t>(text.size()))
+      .SnappedWidth();
+}
+
+// The lengths of texts along their lines, which `root` has as `name`: "widths",
+// or the "heights" of vertical lines, whose cases say how the text stands and
+// whose "rows" say which of the heights a family has.
+bool CheckLengths(const Caches& caches,
+                  const base::DictValue& root,
+                  std::string_view name,
+                  Kinds& compared) {
   const base::ListValue& families = *root.FindList("families");
   const base::ListValue& texts = *root.FindList("texts");
   const base::ListValue& cases = *root.FindList("cases");
-  const base::ListValue& widths = *root.FindList("widths");
+  const base::ListValue& lengths = *root.FindList(name);
+  const base::ListValue* const rows = root.FindList("rows");
+  const bool is_vertical = name == "heights";
   bool passed = true;
   for (size_t i = 0; i < texts.size(); ++i) {
     const std::u16string text = base::UTF8ToUTF16(texts[i].GetString());
     const std::string kind =
-        base::StrCat({"widths of text ", base::NumberToString(i)});
+        base::StrCat({name, " of text ", base::NumberToString(i)});
     compared.insert(kind);
     std::map<double, Results> by_scale;
     for (size_t j = 0; j < families.size(); ++j) {
+      const size_t row =
+          rows ? base::checked_cast<size_t>((*rows)[j].GetInt()) : j;
       for (size_t k = 0; k < cases.size(); ++k) {
         const base::ListValue& each = cases[k].GetList();
         const float scale = static_cast<float>(each[0].GetDouble());
@@ -389,17 +446,24 @@ bool CheckWidths(const Caches& caches,
         FontDescription description =
             Describe(families[j], size, each[3].GetDouble(), each[4]);
         description.computed_size *= scale;
-        const double expected = widths[j].GetList()[i].GetList()[k].GetDouble();
+        if (is_vertical) {
+          description.orientation = OrientationOf(each[5].GetString());
+        }
+        const double expected =
+            lengths[row].GetList()[i].GetList()[k].GetDouble();
         const auto measure = [&](FontCache& cache) {
-          return Font(cache, description)
-                     .Shape(text, DirectionOf(text))
-                     .SnappedWidth() *
-                 64.0;
+          return LengthOf(cache, description, text) * 64.0;
         };
+        const double length = measure(*caches.with_files);
+        // One of the emoji has a glyph more in Chrome, as tall as any emoji.
+        const bool lacks_glyph =
+            is_vertical && i == kEmojiText &&
+            expected - length ==
+                LengthOf(*caches.with_files, description, kOneEmoji) * 64.0;
         results.Check(base::StrCat({NameOf(families[j]), ", case ",
                                     base::NumberToString(k)}),
-                      expected, measure(*caches.with_files),
-                      MayDiffer(NameOf(families[j]), i) &&
+                      expected, length,
+                      (lacks_glyph || MayDiffer(NameOf(families[j]), i)) &&
                           caches.MayDiffer(expected, measure));
       }
     }
@@ -1294,7 +1358,10 @@ bool Run(const base::FilePath& path) {
   const Caches caches{.with_files = raw_ref(cache),
                       .by_numbers = raw_ref(copies ? by_numbers : cache)};
   Kinds compared;
-  bool passed = CheckWidths(caches, *root->FindDict("widths"), compared);
+  bool passed =
+      CheckLengths(caches, *root->FindDict("widths"), "widths", compared);
+  passed &=
+      CheckLengths(caches, *root->FindDict("vertical"), "heights", compared);
   passed &= CheckSettings(caches, *root->FindDict("settings"), compared);
   passed &= CheckJoined(caches, *root->FindDict("joined"), compared);
   if (copies) {

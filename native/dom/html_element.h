@@ -115,6 +115,16 @@ class HTMLElement : public Element {
   // Blink's HTMLElement::click() does for a script.
   void Click() { DispatchSimulatedClick(); }
 
+  // CSSOM View's offsets, which element_geometry.cc defines, as Blink's
+  // unclosedOffsetParent() and offset*ForBinding() give them: offsetParent
+  // retargeted out of the shadow trees that the element cannot see, and the
+  // offsets added up through them to it.
+  Element* UnclosedOffsetParent();
+  int32_t OffsetTopForBinding();
+  int32_t OffsetLeftForBinding();
+  int32_t OffsetWidthForBinding();
+  int32_t OffsetHeightForBinding();
+
   // The Popover API, as Blink's togglePopover(), showPopover() and
   // hidePopover() run it: the beforetoggle event, the popover stacks, which
   // showing an auto or hint popover closes down to its nearest open popover
