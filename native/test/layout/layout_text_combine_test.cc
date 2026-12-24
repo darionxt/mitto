@@ -1,8 +1,10 @@
 // Copyright 2021 The Chromium Authors
+// Copyright 2017 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
 // Upstream: third_party/blink/renderer/core/layout/layout_text_combine_test.cc
+// Upstream: third_party/blink/renderer/core/layout/inline/line_breaker_test.cc
 
 #include "mitto/layout/layout_text_combine.h"
 
@@ -11,6 +13,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #include "base/memory/scoped_refptr.h"
 #include "base/strings/strcat.h"
@@ -18,17 +21,24 @@
 #include "mitto/geometry/layout_unit.h"
 #include "mitto/geometry/physical_offset.h"
 #include "mitto/geometry/physical_size.h"
+#include "mitto/layout/constraint_space.h"
+#include "mitto/layout/exclusions/exclusion_space.h"
+#include "mitto/layout/exclusions/line_layout_opportunity.h"
 #include "mitto/layout/geometry/physical_rect.h"
 #include "mitto/layout/inline/fragment_item.h"
 #include "mitto/layout/inline/fragment_items.h"
+#include "mitto/layout/inline/inline_break_token.h"
 #include "mitto/layout/inline/inline_cursor.h"
 #include "mitto/layout/inline/inline_item.h"
+#include "mitto/layout/inline/inline_item_result.h"
 #include "mitto/layout/inline/inline_node.h"
 #include "mitto/layout/inline/inline_node_data.h"
+#include "mitto/layout/inline/leading_floats.h"
+#include "mitto/layout/inline/line_breaker.h"
+#include "mitto/layout/inline/line_info.h"
 #include "mitto/layout/layout_block_flow.h"
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/layout_text.h"
-#include "mitto/layout/min_max_sizes.h"
 #include "mitto/layout/physical_box_fragment.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/length.h"
@@ -71,6 +81,39 @@ LayoutUnit WidthOf(std::u16string_view markup) {
   CHECK(items);
   CHECK_EQ((*items)[0].Type(), FragmentItem::kLine);
   return (*items)[0].Size().width;
+}
+
+// The text of each line of a block that is `available_width` wide, as the
+// BreakLines() of Blink's tests gives it.
+std::vector<std::u16string> BreakLines(LayoutBlockFlow& block,
+                                       LayoutUnit available_width) {
+  const InlineNode node(&block);
+  const std::u16string_view text =
+      node.ItemsData(/*is_first_line=*/false).text_content;
+  const ConstraintSpace space =
+      ConstraintSpaceForAvailableSize(available_width);
+  const LineLayoutOpportunity line_opportunity(available_width);
+  ExclusionSpace exclusion_space;
+  LeadingFloats leading_floats;
+  LineInfo line_info;
+  const InlineBreakToken* break_token = nullptr;
+  std::vector<std::u16string> lines;
+  do {
+    LineBreaker line_breaker(node, LineBreakerMode::kContent, space,
+                             line_opportunity, leading_floats, break_token,
+                             &exclusion_space);
+    line_breaker.NextLine(&line_info);
+    if (line_info.Results().empty()) {
+      break;
+    }
+    std::u16string line;
+    for (const InlineItemResult& result : line_info.Results()) {
+      line += text.substr(result.StartOffset(), result.Length());
+    }
+    lines.push_back(std::move(line));
+    break_token = line_info.GetBreakToken();
+  } while (break_token);
+  return lines;
 }
 
 // The texts of `text-combine-upright: all` go in a box of their own in
@@ -174,24 +217,45 @@ TEST(LayoutTextCombineTest, ItemsBreakNoLine) {
   }
 }
 
-// The line breaks before and after the box where it would before and after
-// its texts, as Blink's "fast/writing-mode/text-combine-line-break.html" says.
+// A line breaks before and after the box where it would before and after its
+// texts, whatever the `white-space` of the box: Blink's TextCombineCloseTag,
+// TextCombineBreak, TextCombineNoBreak and TextCombineNoBreakWithSpace, and
+// last a box with a space on both sides.
 TEST(LayoutTextCombineTest, BreaksAsItsTexts) {
-  {
+  struct Case {
+    std::u16string_view content;
+    // In characters.
+    float width;
+    std::vector<std::u16string> lines;
+  };
+  const Case cases[] = {
+      {u"abc<span id=c style='text-combine-upright: all; white-space: pre'>"
+       u"XYZ</span>def",
+       3,
+       {u"abc\uFFFCdef"}},
+      {u"abc<span id=c style='text-combine-upright: all'>-</span>def",
+       3,
+       {u"abc\uFFFC", u"def"}},
+      {u"abc<span id=c style='text-combine-upright: all'>XYZ</span>def",
+       3,
+       {u"abc\uFFFCdef"}},
+      {u"abc<span id=c style='text-combine-upright: all'>X Z</span>def",
+       3,
+       {u"abc\uFFFCdef"}},
+      {u"abc <span id=c style='text-combine-upright: all'>XY</span> de",
+       4,
+       {u"abc", u"\uFFFC", u"de"}},
+  };
+  for (const Case& test : cases) {
+    SCOPED_TRACE(base::UTF16ToUTF8(test.content));
     const InlineTreeForTest tree(
-        u"<div style='writing-mode: vertical-rl'>ab"
-        u"<span id=c style='text-combine-upright: all'>XY</span>de</div>");
+        base::StrCat({u"<div style='writing-mode: vertical-lr; ", kMonospace,
+                      u"'>", test.content, u"</div>"}));
     CombineChildren(tree.BoxOf(u"c"));
-    const MinMaxSizes sizes = tree.ContentSizes();
-    EXPECT_EQ(sizes.min_size, sizes.max_size);
-  }
-  {
-    const InlineTreeForTest tree(
-        u"<div style='writing-mode: vertical-rl'>ab "
-        u"<span id=c style='text-combine-upright: all'>XY</span> de</div>");
-    CombineChildren(tree.BoxOf(u"c"));
-    const MinMaxSizes sizes = tree.ContentSizes();
-    EXPECT_TRUE(sizes.min_size < sizes.max_size);
+    tree.Update();
+    EXPECT_EQ(BreakLines(tree.Block(),
+                         LayoutUnit::FromFloatRound(test.width * kCharWidth)),
+              test.lines);
   }
 }
 

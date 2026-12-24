@@ -2169,6 +2169,7 @@
 "line_break_point.h":[["0a940c1a","Copyright 2023 The Chromium Authors"]],
 "line_breaker.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
 "line_breaker.h":[["0a940c1a","Copyright 2017 The Chromium Authors"]],
+"line_breaker_test.cc":[["0a940c1a","Copyright 2017 The Chromium Authors"]],
 "line_info.cc":[["0a940c1a","Copyright 2017 The Chromium Authors"]],
 "line_info.h":[["0a940c1a","Copyright 2017 The Chromium Authors"]],
 "line_info_list.h":[["0a940c1a","Copyright 2023 The Chromium Authors"]],
