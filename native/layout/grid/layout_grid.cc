@@ -59,6 +59,7 @@ namespace {
 bool GridPlacementInputsDidChangeInDirection(
     const ComputedStyle& new_style,
     const ComputedStyle& old_style,
+    bool needs_full_layout,
     GridTrackSizingDirection track_direction) {
   const bool is_for_columns = (track_direction == kForColumns);
   const auto& new_template = is_for_columns ? new_style.GridTemplateColumns()
@@ -67,9 +68,7 @@ bool GridPlacementInputsDidChangeInDirection(
 
   // A full layout may resolve a different number of `auto-fit`/`auto-fill`
   // repetitions, which changes the explicit grid and therefore placement.
-  // Blink asks this only where the change needs a full layout, which mitto
-  // takes every change of style to need.
-  if (new_track_list.AutoRepeatTrackCount()) {
+  if (needs_full_layout && new_track_list.AutoRepeatTrackCount()) {
     return true;
   }
 
@@ -110,6 +109,7 @@ bool GridPlacementInputsDidChangeInDirection(
 bool LayoutGrid::GridPlacementInputsDidChange(
     const ComputedStyle& new_style,
     const ComputedStyle& old_style,
+    bool needs_full_layout,
     std::optional<GridTrackSizingDirection> track_direction) {
   // The auto-placement flow and template areas can change how items are placed.
   if (new_style.GetGridAutoFlow() != old_style.GetGridAutoFlow() ||
@@ -121,11 +121,12 @@ bool LayoutGrid::GridPlacementInputsDidChange(
   // If no track direction is specified, check both directions.
   if ((!track_direction || *track_direction == kForColumns) &&
       GridPlacementInputsDidChangeInDirection(new_style, old_style,
-                                              kForColumns)) {
+                                              needs_full_layout, kForColumns)) {
     return true;
   }
   if ((!track_direction || *track_direction == kForRows) &&
-      GridPlacementInputsDidChangeInDirection(new_style, old_style, kForRows)) {
+      GridPlacementInputsDidChangeInDirection(new_style, old_style,
+                                              needs_full_layout, kForRows)) {
     return true;
   }
   return false;
@@ -138,7 +139,9 @@ void LayoutGrid::StyleDidChange(const ComputedStyle* old_style,
     return;
   }
 
-  if (GridPlacementInputsDidChange(new_style, *old_style)) {
+  // The box has its mark by now if the change needs a layout.
+  if (GridPlacementInputsDidChange(new_style, *old_style,
+                                   SelfNeedsFullLayout())) {
     SetGridPlacementDirty(true);
   }
 }

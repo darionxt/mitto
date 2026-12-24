@@ -49,11 +49,12 @@ class LayoutGrid : public LayoutBlock {
                                    GridTrackSizingDirection track_direction);
 
   // Whether a change of style from `old_style` to `new_style` can move the
-  // items. Blink also reads the difference of the styles, which mitto does
-  // not work out: a track list with an automatic repeater counts as changed.
+  // items. `needs_full_layout` is what Blink reads from the difference of the
+  // styles: only a layout can change the number of automatic repetitions.
   static bool GridPlacementInputsDidChange(
       const ComputedStyle& new_style,
       const ComputedStyle& old_style,
+      bool needs_full_layout,
       std::optional<GridTrackSizingDirection> track_direction = std::nullopt);
 
   bool HasCachedPlacementData() const;

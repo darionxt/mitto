@@ -333,6 +333,32 @@
     record.push(read());
     return record;
   });
+  run("changes that keep the tracks", ({ root, element, read }) => {
+    // Paint alone takes the first one. The others lay out no more than the positioned box.
+    root.innerHTML = `<div id=named style="display: grid; width: 100px;
+                                           grid-template-columns: repeat(auto-fill, [x] 50px)"></div>
+      <div id=grid style="display: grid; position: relative; width: 100px; grid-template-columns: 1fr 1fr">
+        <div><div id=a style="position: absolute; width: 5px; height: 5px"></div></div></div>`;
+    const record = [read()];
+    element("named").style.backgroundColor = "red";
+    record.push(read());
+    element("a").style.position = "fixed";
+    record.push(read());
+    element("a").style.position = "absolute";
+    element("a").style.left = "3px";
+    record.push(read());
+    return record;
+  });
+  sizes(
+    "a subgrid and its parent's repeats",
+    `<div id=short style="display: grid; width: 100px; grid-template-columns: repeat(auto-fill, [a] 20px 30px)">
+       <div style="display: grid; grid-column: 1 / -1; grid-template-columns: subgrid">
+         <div id=second style="grid-column: a 2; height: 5px"></div>
+         <div id=third style="grid-column: a 3; height: 5px"></div></div></div>
+     <div id=long style="display: grid; width: 100px; grid-template-columns: repeat(auto-fill, 20px)">
+       <div id=own style="display: grid; grid-column: 1 / -1; grid-template-columns: subgrid [a] [b]">
+         <div id=item style="grid-column: a / 6; height: 5px"></div></div></div>`,
+  );
   run("pseudo-elements as items", ({ root, element, read }) => {
     root.innerHTML = `<style>
         #grid { display: grid; grid-template-columns: 1fr 1fr }
