@@ -87,6 +87,7 @@ on:
       - tests/data/slot_cases.json
       - tests/data/stream_html_cases.json
       - tests/data/stream_script_cases.json
+      - tests/data/style_detail_cases.json
       - tests/data/style_layout_cases.json
       - tests/data/style_paint_cases.json
       - tests/data/style_property_map_cases.json
@@ -99,6 +100,8 @@ on:
       - tests/form_owner_cases.js
       - tests/form_post_cases.js
       - tests/form_submission_cases.js
+      - tests/frame_color_scheme_cases.js
+      - tests/frame_color_scheme_child.html
       - tests/input_color_cases.js
       - tests/input_image_cases.js
       - tests/input_temporal_cases.js
@@ -120,6 +123,7 @@ on:
       - tests/slot_cases.js
       - tests/stream_html_cases.js
       - tests/stream_script_cases.js
+      - tests/style_detail_cases.js
       - tests/style_layout_cases.js
       - tests/style_paint_cases.js
       - tests/style_property_map_cases.js
