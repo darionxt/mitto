@@ -301,6 +301,17 @@ TEST(CustomPropertyTest, UrlsOfImages) {
   }
 }
 
+// Chrome 157 drops the function, so that no property takes the value as an
+// image.
+TEST(CustomPropertyTest, ImageSet) {
+  TestCascade cascade({.properties = Rule("--x", "<image>", "url(data:,a)")});
+  cascade.Add(
+      "--x: image-set('data:,a' 1x, url(data:,b) type('image/png') 2x)");
+  cascade.Apply();
+  EXPECT_EQ(Text(CustomPropertyValue(*cascade.Style(), u"--x").get()),
+            "url(\"data:,a\") 1x, url(\"data:,b\") 2x type(\"image/png\")");
+}
+
 // What getComputedStyle() reads: values, not tokens.
 TEST(CustomPropertyTest, ComputedValue) {
   TestCascade cascade({.properties = Properties()});
