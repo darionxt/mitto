@@ -465,7 +465,20 @@ inline LineBoxStrut ComputeLinePadding(const ConstraintSpace& constraint_space,
 }
 
 // Compute the scrollbars and scrollbar gutters.
+BoxStrut ComputeScrollbarsForNonAnonymous(const BlockNode&);
 BoxStrut ComputeScrollbars(const ConstraintSpace&, const BlockNode&);
+
+// Return the used value of `column-gap` if it is a `<length-percentage>`.
+// Otherwise, if it's `normal`, whose resolution is algorithm-specific,
+// std::nullopt is returned.
+std::optional<LayoutUnit> ResolveColumnGapLength(const ComputedStyle&,
+                                                 LayoutUnit available_size);
+
+// Return the used value of `row-gap` if it is a `<length-percentage>`.
+// Otherwise, if it's `normal`, whose resolution is algorithm-specific,
+// std::nullopt is returned.
+std::optional<LayoutUnit> ResolveRowGapLength(const ComputedStyle&,
+                                              LayoutUnit available_size);
 
 // Adds to the axes whose scrollbars are frozen those that have got one between
 // two layouts. One that has come is not to go again in the next layout, as it
