@@ -1,4 +1,5 @@
 // Copyright 2019 The Chromium Authors
+// Copyright 2022 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -31,6 +32,7 @@
 // Boston, MA 02110-1301, USA.
 //
 // Upstream: third_party/blink/renderer/core/dom/element.cc
+// Upstream: third_party/blink/renderer/core/dom/node_rare_data.cc
 
 #include "mitto/dom/element.h"
 

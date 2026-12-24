@@ -499,8 +499,9 @@ class Document : public Node {
   // took it.
   void MoveStartingPointOutOf(Node& node);
   void MoveStartingPointOutOfChildrenOf(Node& container);
-  // The radio buttons that their groups remember as the last to get the focus,
-  // one for each group that has one, or null for one that is gone.
+  // The radio buttons that the groups of its trees remember as the last to get
+  // the focus, one for each group of no form that has one, or null for one that
+  // is gone. A form keeps those of its own groups.
   WeakHeapVector<HTMLInputElement>& LastFocusedRadioButtons() {
     return last_focused_radio_buttons_;
   }

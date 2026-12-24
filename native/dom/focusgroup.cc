@@ -35,6 +35,8 @@
 // Copyright (C) 2010 Nokia Corporation and/or its subsidiary(-ies).
 // Copyright (C) 2004, 2005, 2006, 2007, 2009, 2010, 2011 Apple Inc. All rights
 // reserved.
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2010 Apple Inc. All rights
+// reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -86,8 +88,7 @@
 // Upstream: third_party/blink/renderer/core/html/html_frame_owner_element.cc
 // Upstream: third_party/blink/renderer/core/html/forms/html_input_element.cc
 // Upstream: third_party/blink/renderer/core/html/forms/html_select_element.cc
-// Upstream:
-// third_party/blink/renderer/core/html/forms/html_text_area_element.cc
+// Upstream: third_party/blink/renderer/core/html/forms/html_text_area_element.cc
 // Upstream: third_party/blink/renderer/core/html/media/html_media_element.cc
 
 #include "mitto/dom/focusgroup.h"

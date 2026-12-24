@@ -830,6 +830,7 @@ void HTMLInputElement::AddToRadioButtonGroup() {
   // buttons while it is the form owner.
   HTMLFormElement* const form = Form();
   if (form && radio_button_group_form_ != form) {
+    ForgetLastFocusedRadioButton();
     if (radio_button_group_form_) {
       radio_button_group_form_->RemoveRadioButton(*this);
     }
@@ -877,14 +878,6 @@ void HTMLInputElement::DidMoveToNewDocument(Document& old_document) {
   }
   // The old document's layout tree update attaches nothing here.
   attach_requested_ = false;
-  // Its form's group came with it, and still remembers it.
-  if (is_last_focused_radio_button_) {
-    old_document.LastFocusedRadioButtons().EraseIf(
-        [this](const HTMLInputElement* button) {
-          return !button || button == this;
-        });
-    GetDocument().LastFocusedRadioButtons().push_back(this);
-  }
   TextControlElement::DidMoveToNewDocument(old_document);
 }
 
@@ -962,21 +955,22 @@ bool HTMLInputElement::IsImageButton() const {
   return input_type_ && input_type_->type() == InputType::Type::kImage;
 }
 
-bool HTMLInputElement::SharesRadioButtonGroupWith(
-    const HTMLInputElement& other) const {
-  const std::optional<std::u16string_view> name = NameOf(*this);
-  return in_radio_button_group_ && other.in_radio_button_group_ && name &&
-         !name->empty() && NameOf(other) == name &&
-         GetCheckableType() == CheckableType::kRadio &&
-         other.GetCheckableType() == CheckableType::kRadio &&
-         Form() == other.Form() && (Form() || &TreeRoot() == &other.TreeRoot());
-}
-
 HTMLInputElement* HTMLInputElement::LastFocusedRadioButtonOfGroup() const {
+  if (radio_button_group_form_) {
+    return radio_button_group_form_->LastFocusedRadioButton(
+        radio_button_group_name_);
+  }
+  if (!in_radio_button_group_) {
+    return nullptr;
+  }
+  // One for each group of a tree that remembers one, which is less than a look
+  // at the group takes, as that walks the tree.
+  const std::optional<std::u16string_view> name = NameOf(*this);
   const auto& buttons = GetDocument().LastFocusedRadioButtons();
   for (size_t i = 0; i < buttons.size(); ++i) {
     HTMLInputElement* const button = buttons[i];
-    if (button && SharesRadioButtonGroupWith(*button)) {
+    if (button && NameOf(*button) == name &&
+        &button->TreeRoot() == &TreeRoot()) {
       return button;
     }
   }
@@ -991,7 +985,11 @@ void HTMLInputElement::RememberAsLastFocusedRadioButton() {
     button->ForgetLastFocusedRadioButton();
   }
   is_last_focused_radio_button_ = true;
-  GetDocument().LastFocusedRadioButtons().push_back(this);
+  if (radio_button_group_form_) {
+    radio_button_group_form_->MoveRadioButtonToFront(*this);
+  } else {
+    GetDocument().LastFocusedRadioButtons().push_back(this);
+  }
 }
 
 void HTMLInputElement::ForgetLastFocusedRadioButton() {
@@ -999,10 +997,12 @@ void HTMLInputElement::ForgetLastFocusedRadioButton() {
     return;
   }
   is_last_focused_radio_button_ = false;
-  GetDocument().LastFocusedRadioButtons().EraseIf(
-      [this](const HTMLInputElement* button) {
-        return !button || button == this;
-      });
+  if (!radio_button_group_form_) {
+    GetDocument().LastFocusedRadioButtons().EraseIf(
+        [this](const HTMLInputElement* button) {
+          return !button || button == this;
+        });
+  }
 }
 
 void HTMLInputElement::UpdateLastFocusedRadioButton() {
