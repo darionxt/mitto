@@ -166,9 +166,14 @@ def test_a_percentage_of_a_grid_item_is_a_known_gap(style: str, name: str, is_ga
         "<optgroup label=a style='display: flex'></optgroup>",
         "<input type=checkbox style='display: inline-flex'>",
         "<input type=radio style='display: inline-flex'>",
+        "<input type=date style='display: grid'>",
+        "<details style='display: grid'><summary>a</summary></details>",
+        "<meter style='display: grid; width: auto'></meter>",
+        "<option style='display: grid'>a</option>",
+        "<input type=checkbox style='display: inline-grid'>",
     ],
 )
-def test_a_flexible_box_whose_parts_have_no_boxes_is_a_known_gap(markup: str) -> None:
+def test_a_flexible_box_or_grid_whose_parts_have_no_boxes_is_a_known_gap(markup: str) -> None:
     """Chrome lays out or sizes the element's box by parts that have none here.
 
     They are those of its own shadow tree, or the theme's part of a checkbox or a radio button.
