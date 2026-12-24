@@ -160,7 +160,8 @@ constexpr auto kClasses =
     std::to_array<std::u16string_view>({u"a", u"b", u"c", u"d", u"e"});
 constexpr auto kTags = std::to_array<std::u16string_view>(
     {u"p", u"i", u"b", u"u", u"div", u"li", u"hr", u"option", u"details",
-     u"summary", u"style"});
+     u"summary", u"style", u"button", u"fieldset", u"legend", u"form", u"input",
+     u"textarea"});
 constexpr auto kInlineStyles = std::to_array<std::u16string_view>(
     {u"", u"color: navy", u"display: none", u"display: contents",
      u"display: grid", u"display: ruby", u"display: inline", u"--v: 5",
@@ -182,6 +183,8 @@ constexpr auto kAttributes =
         {u"open", u""},
         {u"align", u"center"},
         {u"part", u"x"},
+        {u"disabled", u""},
+        {u"required", u""},
     });
 constexpr auto kTexts = std::to_array<std::u16string_view>(
     {u"", u"text", u"א", u"p { color: gray }"});
@@ -192,7 +195,7 @@ constexpr auto kPseudoElements = std::to_array<PseudoId>(
 class RandomChanges {
  public:
   RandomChanges(const StyledDocument& document, uint32_t seed)
-      : document_(document), numbers_(seed) {}
+      : document_(document), numbers_(seed), rules_(Elements()[2]) {}
 
   // The elements of the document and of its shadow trees.
   std::vector<cppgc::Persistent<Element>> Elements() const {
@@ -203,8 +206,7 @@ class RandomChanges {
 
   void Change() {
     std::vector<cppgc::Persistent<Element>> elements = Elements();
-    // All but html, head and body.
-    Element& element = *elements[3 + numbers_.Below(elements.size() - 3)];
+    Element& element = AnyOf(elements);
     switch (numbers_.Below(10)) {
       case 0:
       case 1:
@@ -231,13 +233,14 @@ class RandomChanges {
       }
       case 6: {
         const std::u16string_view tag = numbers_.Of(kTags);
-        Log(element, {u"new ", tag, u" in"});
+        Element& parent = AnyParentOf(elements);
+        Log(parent, {u"new ", tag, u" in"});
         Element& child =
             *(*document_)
                  ->CreateElement(html_names::kXhtmlNamespace, std::nullopt,
                                  std::u16string(tag));
         ToggleClass(child);
-        Insert(element, child, ChildOf(element));
+        Insert(parent, child, ChildOf(parent));
         return;
       }
       case 7:
@@ -248,7 +251,7 @@ class RandomChanges {
         }
         return;
       case 8: {
-        Element& parent = *elements[3 + numbers_.Below(elements.size() - 3)];
+        Element& parent = AnyParentOf(elements);
         if (!element.IsHostIncludingInclusiveAncestorOf(parent)) {
           Node* const next = ChildOf(parent);
           Log(element, {u"move"});
@@ -258,7 +261,7 @@ class RandomChanges {
         return;
       }
       case 9:
-        ChangeText(element);
+        ChangeText(AnyParentOf(elements));
         return;
     }
   }
@@ -287,6 +290,30 @@ class RandomChanges {
       elements.emplace_back(&element);
       if (ShadowRoot* const shadow_root = element.GetShadowRoot()) {
         AddElements(*shadow_root, elements);
+      }
+    }
+  }
+
+  // One of the elements that children and texts come and go in: all but the
+  // sheet with the rules.
+  Element& AnyParentOf(
+      const std::vector<cppgc::Persistent<Element>>& elements) {
+    while (true) {
+      Element& element = *elements[numbers_.Below(elements.size())];
+      if (&element != rules_.Get()) {
+        return element;
+      }
+    }
+  }
+
+  // One of those that may also change, move and go: all but that sheet, html
+  // and head.
+  Element& AnyOf(const std::vector<cppgc::Persistent<Element>>& elements) {
+    while (true) {
+      Element& element = AnyParentOf(elements);
+      if (!element.HasHTMLTagName(u"html") &&
+          !element.HasHTMLTagName(u"head")) {
+        return element;
       }
     }
   }
@@ -355,6 +382,8 @@ class RandomChanges {
 
   const raw_ref<const StyledDocument> document_;
   Numbers numbers_;
+  // The sheet with the rules, after html and head.
+  const cppgc::Persistent<Element> rules_;
   std::string log_;
 };
 
@@ -485,6 +514,53 @@ TEST(StyleInvalidationTest, ChildrenWithoutStructuralRules) {
   EXPECT_EQ(Kept(document, u"dfg",
                  [&] { document.ById(u"f").SetTextContent(u"text"); }),
             "dfg");
+}
+
+// An element or a text that is no more than that changes no other style, also
+// in a parent that is more than an element itself.
+TEST(StyleInvalidationTest, ChildrenOfPageAndForms) {
+  const StyledDocument document(
+      u"<!DOCTYPE html><html id=h><head id=i><style>.a { color: red }</style>"
+      u"</head><body id=a><form id=b><fieldset id=c><legend id=d></legend>"
+      u"</fieldset><button id=e></button></form><details><summary id=f>"
+      u"</summary></details><p id=g></p>");
+  for (const char16_t id : std::u16string_view(u"abcdefhi")) {
+    Element& parent = document.ById(std::u16string_view(&id, 1u));
+    SCOPED_TRACE(base::UTF16ToUTF8(parent.LocalName()));
+    Element& child = *document->CreateElement(html_names::kXhtmlNamespace,
+                                              std::nullopt, u"p");
+    EXPECT_EQ(Kept(document, u"abcdefgh",
+                   [&] { Insert(parent, child, parent.FirstChild()); }),
+              "abcdefgh");
+    Text& text = *document->CreateTextNode(u"text");
+    EXPECT_EQ(
+        Kept(document, u"abcdefgh", [&] { Insert(parent, text, nullptr); }),
+        "abcdefgh");
+    EXPECT_EQ(Kept(document, u"abcdefgh", [&] { Remove(child); }), "abcdefgh");
+  }
+}
+
+// Chrome's sheet has a rule for the button that is the first child of a select,
+// and a text area shows its placeholder while it has no text.
+TEST(StyleInvalidationTest, ChildrenThatOthersGoBy) {
+  const StyledDocument document(
+      u"<!DOCTYPE html><style>textarea:placeholder-shown { color: red }</style>"
+      u"<select id=s><button id=b></button><option></select>"
+      u"<textarea id=t placeholder=a></textarea>");
+  const auto changes = [&](std::u16string_view id, const auto& change) {
+    const Style before = &document.StyleOf(id);
+    change();
+    return !(*before == document.StyleOf(id));
+  };
+  Element& child = *document->CreateElement(html_names::kXhtmlNamespace,
+                                            std::nullopt, u"div");
+  Element& button = document.ById(u"b");
+  EXPECT_TRUE(
+      changes(u"b", [&] { Insert(document.ById(u"s"), child, &button); }));
+  EXPECT_TRUE(changes(u"b", [&] { Remove(child); }));
+  Text& text = *document->CreateTextNode(u"text");
+  EXPECT_TRUE(
+      changes(u"t", [&] { Insert(document.ById(u"t"), text, nullptr); }));
 }
 
 // The boxes go by text and by children where no style does, so each change of
