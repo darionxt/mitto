@@ -277,17 +277,25 @@ void ElementInnerTextCollector::ProcessNode(const Node& node) {
   // each child node of node in tree order, and then concatenating the results
   // to a single list.
 
+  // Nothing in an element without a style, which is in `display: none` or not
+  // in the flat tree, has a box or gives text. Blink goes through it all the
+  // same, a call deeper for each element, so a hidden tree that a script nests
+  // deep enough would use the stack up.
+  const ComputedStyle* const style = StyleOf(node);
+  if (!style) {
+    return;
+  }
+
   // 2. If the node is display locked, then we should not process it or its
   // children, since they are not visible or accessible via innerText. What a
   // locked element holds has no box here, and so gives nothing.
-  const ComputedStyle* const style = StyleOf(node);
-  if (style && node.IsElementNode() && HidesContent(*style)) {
+  if (node.IsElementNode() && HidesContent(*style)) {
     return;
   }
 
   // 3. If node's computed value of 'visibility' is not 'visible', then return
   // items.
-  if (style && style->Visibility() != EVisibility::kVisible) {
+  if (style->Visibility() != EVisibility::kVisible) {
     ProcessChildren(node);
     return;
   }

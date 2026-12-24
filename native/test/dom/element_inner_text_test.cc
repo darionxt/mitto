@@ -9,13 +9,18 @@
 
 #include "mitto/dom/element_inner_text.h"
 
+#include <optional>
 #include <string>
 #include <string_view>
 
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/box_tree.h"
+#include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/html_names.h"
+#include "mitto/dom/node.h"
+#include "mitto/dom/text.h"
 #include "mitto/geometry/layout_unit.h"
 #include "mitto/geometry/physical_size.h"
 #include "mitto/test/dom/styled_document.h"
@@ -46,7 +51,32 @@ class LaidOutDocument {
                                                      std::u16string(style));
   }
 
+  // Puts `depth` elements, each in the one before, into the one with this id,
+  // and `text` into the last. They go in by blocks, as each node that goes in
+  // walks up what it goes into.
+  void Nest(std::u16string_view id, int depth, std::u16string_view text) const {
+    constexpr int kBlock = 500;
+    Node* last = &document_.ById(id);
+    for (int i = 0; i < depth; i += kBlock) {
+      Node* const block = CreateSpan();
+      Node* inner = block;
+      for (int j = 1; j < kBlock; ++j) {
+        Node* const child = CreateSpan();
+        inner->ParserAppendChild(child);
+        inner = child;
+      }
+      last->ParserAppendChild(block);
+      last = inner;
+    }
+    last->ParserAppendChild(document_->CreateTextNode(std::u16string(text)));
+  }
+
  private:
+  Node* CreateSpan() const {
+    return document_->CreateElement(html_names::kXhtmlNamespace, std::nullopt,
+                                    u"span");
+  }
+
   const StyledDocument document_;
   const cppgc::Persistent<BoxTree> tree_;
 };
@@ -115,6 +145,16 @@ TEST(ElementInnerTest, ClosedDetails) {
   EXPECT_EQ(document.InnerText(u"target"), "a");
   EXPECT_EQ(document.InnerText(u"summary"), "a");
   EXPECT_EQ(document.InnerText(u"inside"), "");
+}
+
+// A call for each of its elements would use the thread's stack up.
+TEST(ElementInnerTest, DeeplyNestedHiddenTree) {
+  const LaidOutDocument document(
+      u"<body><div id=target>a<div id=hidden style='display: none'></div>b"
+      u"</div>");
+  document.Nest(u"hidden", 200000, u"c");
+  EXPECT_EQ(document.InnerText(u"target"), "ab");
+  EXPECT_EQ(document.InnerText(u"hidden"), "c");
 }
 
 }  // namespace mitto
