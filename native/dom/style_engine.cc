@@ -451,6 +451,17 @@ bool StyleEngine::PrefersDark() const {
   return media_values_.preferred_color_scheme == MediaColorScheme::kDark;
 }
 
+void StyleEngine::SetPrefersDark(bool prefers_dark) {
+  if (prefers_dark == PrefersDark()) {
+    return;
+  }
+  media_values_.preferred_color_scheme =
+      prefers_dark ? MediaColorScheme::kDark : MediaColorScheme::kLight;
+  ++rules_version_;
+  DidChangeEverything();
+  RunStyleChangeCallbacks();
+}
+
 double StyleEngine::RandomBaseValue(const CssRandomKey& key,
                                     Element& element,
                                     PseudoId part) {
@@ -542,6 +553,7 @@ void StyleEngine::UpdateInitialStyles() {
   InitialStyleInputs inputs{.content_language = document_->ContentLanguage(),
                             .page_color_schemes = page_color_schemes_,
                             .design_mode = document_->InDesignMode(),
+                            .prefers_dark = PrefersDark(),
                             .quirks_mode = document_->InQuirksMode()};
   if (initial_style_inputs_ == inputs) {
     return;
@@ -644,6 +656,7 @@ const ComputedStyle& StyleEngine::UpdateStyle(Element& element) {
           : nullptr;
   element.SetComputedStyle(RecalcStyle(element), version_);
   const ComputedStyle& style = *element.LastComputedStyle();
+  element.DidRecalcStyle(style);
   // The children also go by the parts of the element that they are in, and
   // without a box of its own by the style of what it is in.
   if (last && IsSameForChildren(*last, style) &&

@@ -20,7 +20,8 @@
 // machine, and its change listeners.
 //
 // A Page's Machine does not change while it runs, nor does its window, so no
-// change event is ever fired, as none would be in Chrome on that machine. The
+// change event is ever fired, as none would be in Chrome on that machine, but
+// for one in a frame whose element gets another color scheme. The
 // listeners are kept as an EventTarget keeps them. Blink also keeps a list
 // with change listeners alive while its document is, which matters only to a
 // WeakRef; here the collector takes it once nothing else holds it. The
@@ -52,9 +53,10 @@ class Document;
 class Window;
 
 // What the media features of a window read, from the Page's start: its
-// Machine's display, scale, viewport and settings. The fonts that ex, ch, ic,
-// cap and lh resolve against are Blink's sizes for a document with no font
-// data, until the Runtime has fonts (roadmap, M9).
+// Machine's display, scale, viewport and settings, but for the preferred color
+// scheme of a frame, which goes by the element that holds it. The fonts that
+// ex, ch, ic, cap and lh resolve against are Blink's sizes for a document with
+// no font data, until the Runtime has fonts (roadmap, M9).
 MediaValues MediaValuesFor(Window& window);
 
 // Whether `media`, the media attribute of an element of `document`, matches

@@ -248,6 +248,80 @@
     steps.push(attributesOf(copy.contentDocument.body));
     return steps;
   });
+  // The color scheme that a frame's document prefers, by its media queries and by the styles that use it.
+  const DARK = "(prefers-color-scheme: dark)";
+  run("the color scheme that the page prefers", () => (matchMedia(DARK).matches ? "dark" : "light"));
+  const frameIn = (parent, style = "") => {
+    const frame = parent.createElement("iframe");
+    frame.style.cssText = style;
+    parent.body.append(frame);
+    return frame;
+  };
+  const isDark = (frame) => frame.contentWindow.matchMedia(DARK).matches;
+  const colorIn = (frame) => {
+    const { body } = frame.contentDocument;
+    body.style.cssText = "color-scheme: light dark; color: light-dark(red, green)";
+    return frame.contentWindow.getComputedStyle(body).color;
+  };
+  run("a frame's color scheme by its element", () => {
+    const schemes = {};
+    for (const style of ["", "color-scheme: normal", "color-scheme: light", "color-scheme: dark",
+      "color-scheme: light dark", "color-scheme: only dark", "color-scheme: dark; display: none"]) {
+      const frame = frameIn(document, style);
+      schemes[style] = [isDark(frame), colorIn(frame), isDark(frame)];
+      frame.remove();
+    }
+    return schemes;
+  });
+  run("a frame's color scheme by what is around its element", () => {
+    const steps = [];
+    const frame = frameIn(document);
+    const step = (change) => {
+      change();
+      steps.push([isDark(frame), colorIn(frame), isDark(frame)]);
+    };
+    const meta = document.createElement("meta");
+    meta.name = "color-scheme";
+    step(() => {});
+    step(() => (document.body.style.colorScheme = "dark"));
+    step(() => (document.body.style.display = "none"));
+    step(() => (document.body.style.colorScheme = "light"));
+    step(() => (document.body.style.cssText = ""));
+    step(() => {
+      meta.content = "dark";
+      document.head.append(meta);
+    });
+    step(() => meta.remove());
+    document.body.removeAttribute("style");
+    return steps;
+  });
+  run("the color scheme of a frame in a dark frame", () => {
+    const outer = frameIn(document, "color-scheme: dark");
+    const before = [isDark(outer), colorIn(outer), isDark(outer)];
+    outer.contentDocument.body.removeAttribute("style");
+    const inner = frameIn(outer.contentDocument);
+    const light = frameIn(outer.contentDocument, "color-scheme: light");
+    const first = [inner, light].map(isDark);
+    const read = [inner, light].map((frame) => [colorIn(frame), isDark(frame)]);
+    outer.style.colorScheme = "light";
+    const after = [inner, light].map((frame) => [isDark(frame), colorIn(frame), isDark(frame)]);
+    return { before, first, read, after };
+  });
+  run("a frame's rules of a color scheme", () => {
+    const frame = frameIn(document);
+    const inner = frame.contentDocument;
+    inner.head.innerHTML = `<style>@media ${DARK} { body { width: 7px } } html { color: CanvasText }</style>`;
+    const read = () => {
+      const style = frame.contentWindow.getComputedStyle(inner.body);
+      return [style.width === "7px", style.color];
+    };
+    const steps = [read()];
+    for (const scheme of ["dark", "light"]) {
+      frame.style.colorScheme = scheme;
+      steps.push(read());
+    }
+    return steps;
+  });
   run("an object's margins", () => {
     const object = document.createElement("object");
     object.setAttribute("marginwidth", "5");

@@ -55,8 +55,10 @@
 #include "mitto/dom/html_parser_idioms.h"
 #include "mitto/dom/permissions_policy.h"
 #include "mitto/dom/permissions_policy_parser.h"
+#include "mitto/dom/style_engine.h"
 #include "mitto/dom/window.h"
 #include "mitto/mime_types.h"
+#include "mitto/style/computed_style.h"
 #include "url/gurl.h"
 #include "url/url_constants.h"
 #include "v8/include/cppgc/persistent.h"
@@ -208,6 +210,29 @@ Node::InsertionNotificationRequest HTMLFrameOwnerElement::InsertedInto(
   HTMLElement::InsertedInto(insertion_point);
   return InsertionNotificationRequest::
       kInsertionShouldCallDidNotifySubtreeInsertions;
+}
+
+void HTMLFrameOwnerElement::DidRecalcStyle(const ComputedStyle& style) {
+  may_have_box_ = !style.IsEnsuredInDisplayNone();
+  const Element* const parent = FlatTreeParentElement();
+  if (parent && parent->LastComputedStyle()->IsEnsuredInDisplayNone()) {
+    // Blink gives it no style, but for a script that asks for it.
+    return;
+  }
+  // StyleEngine::ResolveColorSchemeForEmbedding().
+  const bool prefers_dark = !may_have_box_ || style.ColorSchemeFlagsIsNormal()
+                                ? GetDocument().GetStyleEngine()->PrefersDark()
+                                : style.DarkColorScheme();
+  if (prefers_dark_ == prefers_dark) {
+    return;
+  }
+  prefers_dark_ = prefers_dark;
+  const Window* const window = ContentWindow();
+  if (StyleEngine* const engine = window && window->HasDocument()
+                                      ? window->GetDocument().GetStyleEngine()
+                                      : nullptr) {
+    engine->SetPrefersDark(prefers_dark);
+  }
 }
 
 void HTMLFrameOwnerElement::DidNotifySubtreeInsertionsToDocument() {
@@ -505,6 +530,7 @@ void HTMLFrameOwnerElement::OpenURL() {
     if (!content_frame_) {
       return;
     }
+    DidCreateFrame(*window);
     // A frame that the element makes again, once it has had a lazy one, does
     // not wait.
     if (!has_lazy_load_observer_ && LazyLoadIfPossible(url)) {
@@ -562,6 +588,7 @@ bool HTMLFrameOwnerElement::LoadOrRedirectSubframe(const GURL& url,
   if (!content_frame_) {
     return false;
   }
+  DidCreateFrame(*window);
   if (!has_lazy_load_observer_ &&
       LazyLoadIfPossible(url, replace_current_item)) {
     return true;
@@ -649,6 +676,17 @@ bool HTMLFrameOwnerElement::LazyLoadIfPossible(const GURL& url,
       },
       cppgc::WeakPersistent<HTMLFrameOwnerElement>(this), number));
   return true;
+}
+
+void HTMLFrameOwnerElement::DidCreateFrame(Window& window) {
+  may_have_box_ = false;
+  window.RequestPostLifecycleSteps(base::BindOnce(
+      [](const cppgc::WeakPersistent<HTMLFrameOwnerElement>& element) {
+        if (element) {
+          element->may_have_box_ = true;
+        }
+      },
+      cppgc::WeakPersistent<HTMLFrameOwnerElement>(this)));
 }
 
 void HTMLFrameOwnerElement::LoadLazyFrameImmediately() {

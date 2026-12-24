@@ -27,6 +27,7 @@
 #include "mitto/dom/character_data.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/html_frame_owner_element.h"
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/node.h"
 #include "mitto/style/computed_style.h"
@@ -327,6 +328,52 @@ TEST(StyleEngineTest, ColorSchemeMeta) {
   EXPECT_TRUE(only_dark.StyleOf(u"target").DarkColorScheme());
   const StyledDocument none(u"<div id=target></div>", {.prefers_dark = true});
   EXPECT_FALSE(none.StyleOf(u"target").DarkColorScheme());
+}
+
+TEST(StyleEngineTest, ChangedPreferredColorScheme) {
+  const StyledDocument document(
+      u"<style>:root { color-scheme: light dark }"
+      u"@media (prefers-color-scheme: dark) { #target { width: 7px } }</style>"
+      u"<div id=target></div>");
+  EXPECT_FALSE(document.StyleOf(u"target").DarkColorScheme());
+  for (const bool prefers_dark : {true, false}) {
+    document.Engine().SetPrefersDark(prefers_dark);
+    const ComputedStyle& style = document.StyleOf(u"target");
+    EXPECT_EQ(style.DarkColorScheme(), prefers_dark);
+    const std::string_view width = prefers_dark ? "width: 7px" : "width: auto";
+    EXPECT_EQ(ValuesOf(style, width), width);
+  }
+}
+
+// StyleEngine::ResolveColorSchemeForEmbedding().
+TEST(StyleEngineTest, ColorSchemeOfFrames) {
+  for (const bool prefers_dark : {false, true}) {
+    const StyledDocument document(
+        u"<iframe id=normal></iframe>"
+        u"<iframe id=light style='color-scheme: light'></iframe>"
+        u"<iframe id=dark style='color-scheme: dark'></iframe>"
+        u"<iframe id=none style='color-scheme: light dark; display: none'>"
+        u"</iframe>"
+        u"<div style='display: none'><iframe id=hidden></iframe></div>",
+        {.prefers_dark = prefers_dark});
+    const auto prefers_dark_in = [&document](std::u16string_view id) {
+      document.StyleOf(id);
+      return static_cast<const HTMLFrameOwnerElement&>(document.ById(id))
+          .PrefersDark();
+    };
+    EXPECT_FALSE(
+        static_cast<const HTMLFrameOwnerElement&>(document.ById(u"dark"))
+            .PrefersDark());
+    EXPECT_EQ(prefers_dark_in(u"normal"), prefers_dark);
+    EXPECT_FALSE(prefers_dark_in(u"light"));
+    EXPECT_TRUE(prefers_dark_in(u"dark"));
+    EXPECT_EQ(prefers_dark_in(u"none"), prefers_dark);
+    EXPECT_FALSE(prefers_dark_in(u"hidden"));
+
+    document.Engine().SetPrefersDark(!prefers_dark);
+    EXPECT_EQ(prefers_dark_in(u"normal"), !prefers_dark);
+    EXPECT_FALSE(prefers_dark_in(u"light"));
+  }
 }
 
 // Values that ask for the root, the parent or the element's place.

@@ -41,6 +41,7 @@
 // Its load event fires once its frame's window's has. An iframe keeps its csp
 // attribute as HTMLIFrameElement checks it.
 //
+// Upstream: third_party/blink/renderer/core/css/style_engine.cc
 // Upstream: third_party/blink/renderer/core/dom/document.cc
 // Upstream: third_party/blink/renderer/core/html/html_frame_owner_element.cc
 // Upstream: third_party/blink/renderer/core/html/html_frame_element_base.cc
@@ -139,6 +140,14 @@ class HTMLFrameOwnerElement : public HTMLElement {
   // frame's documents, or -1.
   int32_t MarginWidth() const { return margin_width_; }
   int32_t MarginHeight() const { return margin_height_; }
+  // FrameOwner::GetPreferredColorScheme(): whether the documents of the frame
+  // prefer a dark color scheme, by the last style that the element got. They
+  // prefer a light one before the first.
+  bool PrefersDark() const { return prefers_dark_; }
+  // Whether Chrome's element would have a box by now, which media queries in
+  // the frame's documents bring up to date first: its last style gives it one,
+  // or the page has drawn a frame since the element got its own.
+  bool MayHaveBox() const { return may_have_box_; }
   // The quota of fetchLater() that the element reserves, as its FramePolicy's
   // deferred_fetch_policy holds it, which a navigation that its frame's
   // parent starts sets and a document of the parent's origin clears.
@@ -165,6 +174,10 @@ class HTMLFrameOwnerElement : public HTMLElement {
   InsertionNotificationRequest InsertedInto(Node& insertion_point) override;
   void DidNotifySubtreeInsertionsToDocument() override;
   void RemovedFrom(Node& insertion_point) override;
+
+  // Element: tells the documents of its frame which color scheme they prefer,
+  // the used one of the element, or that of its own document for `normal`.
+  void DidRecalcStyle(const ComputedStyle& style) override;
 
  protected:
   HTMLFrameOwnerElement(mitto::Document& document,
@@ -200,6 +213,8 @@ class HTMLFrameOwnerElement : public HTMLElement {
   // has that `name` with that value in `margin`, one of its own, and so does
   // the body element of its frame's document.
   void SetMargin(std::u16string_view name, int32_t value, int32_t& margin);
+  // The element has a new frame, in a document of `window`.
+  void DidCreateFrame(Window& window);
   // Works out the container policy again, as Blink's UpdateContainerPolicy()
   // does when an attribute that it comes from changes and before each load.
   void UpdateContainerPolicy();
@@ -236,6 +251,8 @@ class HTMLFrameOwnerElement : public HTMLElement {
   std::u16string frame_name_;
   int32_t margin_width_ = -1;
   int32_t margin_height_ = -1;
+  bool prefers_dark_ = false;
+  bool may_have_box_ = false;
   SandboxFlags sandbox_flags_ = SandboxFlags::kNone;
   bool credentialless_ = false;
   std::optional<std::u16string> required_csp_;

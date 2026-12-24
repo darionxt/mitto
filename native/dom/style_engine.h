@@ -200,6 +200,9 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   // for kPseudoIdNone, for the children that IsInPlainUserAgentSlot() names.
   const ComputedStyle& EnsureUserAgentSlotStyle(Element& host, PseudoId part);
   bool PrefersDark() const;
+  // StyleEngine::SetOwnerColorScheme(), for the document of a frame, whose
+  // preferred color scheme goes by the element that holds the frame.
+  void SetPrefersDark(bool prefers_dark);
   SystemTheme GetSystemTheme() const { return system_theme_; }
   ColorSchemeFlags PageColorSchemes() const { return page_color_schemes_; }
   // StyleEngine::GetCachedRandomBaseValue(): the same for the same key, and for
@@ -217,6 +220,7 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
     std::optional<std::u16string> content_language;
     ColorSchemeFlags page_color_schemes = ColorSchemeFlags::kNormal;
     bool design_mode = false;
+    bool prefers_dark = false;
     bool quirks_mode = false;
   };
 

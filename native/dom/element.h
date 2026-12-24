@@ -570,6 +570,10 @@ class Element : public Node {
   // the tree or run a script.
   virtual void DidAttachBoxes() {}
   virtual void DidDetachBoxes() {}
+  // Element::DidRecalcStyle(): the element's style was resolved again, to
+  // `style`, as part of an update of the document's styles, which it may not
+  // change.
+  virtual void DidRecalcStyle(const ComputedStyle& style) {}
 
   // The inline style of an element of HTML, SVG or MathML.
   //

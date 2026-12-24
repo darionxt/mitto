@@ -16,6 +16,8 @@
 #include "mitto/css/media_query_evaluator.h"
 #include "mitto/css/media_values.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/frame.h"
+#include "mitto/dom/html_frame_owner_element.h"
 #include "mitto/dom/window.h"
 #include "v8/include/v8-isolate.h"
 
@@ -39,6 +41,12 @@ constexpr int kColorBitsPerComponent = 8;
 // Upstream: ui/native_theme/os_settings_provider.cc
 MediaValues MediaValuesFor(Window& window) {
   const PageStart& start = window.Start();
+  const Frame* const frame = window.GetFrame();
+  HTMLFrameOwnerElement* const owner = frame ? frame->Owner() : nullptr;
+  if (owner && owner->MayHaveBox()) {
+    // As MediaQueryList::matches() does for an element with a box.
+    owner->GetDocument().UpdateStyleAndLayoutTreeForElement(*owner);
+  }
   MediaValues values;
   values.media_type = "screen";
   values.viewport_width = start.viewport_width;
@@ -65,9 +73,11 @@ MediaValues MediaValuesFor(Window& window) {
   values.display_mode = MediaDisplayMode::kBrowser;
   values.window_show_state = MediaWindowShowState::kDefault;
   values.resizable = true;
-  values.preferred_color_scheme = start.color_scheme == "dark"
-                                      ? MediaColorScheme::kDark
-                                      : MediaColorScheme::kLight;
+  // StyleEngine::UpdateColorScheme().
+  const bool prefers_dark =
+      owner ? owner->PrefersDark() : start.color_scheme == "dark";
+  values.preferred_color_scheme =
+      prefers_dark ? MediaColorScheme::kDark : MediaColorScheme::kLight;
   // Every contrast theme that a Machine can have has a contrast of at least
   // 7:1 between its Window and WindowText colours (docs/persona.md).
   const bool contrast_theme =
@@ -133,7 +143,8 @@ std::u16string MediaQueryList::Media() const {
 }
 
 // Evaluated on each read, as Blink's UpdateMatches() does, with what the
-// window has now: its machine never changes, but its document's mode can.
+// window has now: its machine never changes, but its document's mode can, and
+// so can the color scheme that a frame's document prefers.
 bool MediaQueryList::Matches() const {
   MediaValues values = MediaValuesFor(*window_);
   values.strict_mode = !window_->GetDocument().InQuirksMode();
