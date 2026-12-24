@@ -1,0 +1,424 @@
+// (C) 1999-2003 Lars Knoll (knoll@kde.org)
+// Copyright (C) 2004, 2005, 2006, 2008 Apple Inc. All rights reserved.
+// Copyright (C) 1999 Lars Knoll (knoll@kde.org)
+// Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc.
+// All rights reserved.
+// Copyright (C) 2013 Google Inc. All rights reserved.
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+//
+// Copyright (C) 2012 Apple Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions
+// are met:
+// 1. Redistributions of source code must retain the above copyright
+//    notice, this list of conditions and the following disclaimer.
+// 2. Redistributions in binary form must reproduce the above copyright
+//    notice, this list of conditions and the following disclaimer in the
+//    documentation and/or other materials provided with the distribution.
+//
+// THIS SOFTWARE IS PROVIDED BY APPLE INC. AND ITS CONTRIBUTORS ``AS IS''
+// AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO,
+// THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+// PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL APPLE INC. OR ITS CONTRIBUTORS
+// BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+// CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+// SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+// INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+// CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+// ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
+// THE POSSIBILITY OF SUCH DAMAGE.
+//
+// Copyright 2023 The Chromium Authors
+// Copyright 2022 The Chromium Authors
+// Copyright 2018 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+
+#include "mitto/dom/style_images.h"
+
+#include <algorithm>
+#include <iterator>
+#include <limits>
+#include <optional>
+#include <utility>
+#include <variant>
+
+#include "base/strings/utf_string_conversions.h"
+#include "mitto/bindings/script_wrappable.h"
+#include "mitto/css/css_image_values.h"
+#include "mitto/css/css_primitive_value.h"
+#include "mitto/css/css_url_data.h"
+#include "mitto/css/css_value.h"
+#include "mitto/dom/content_security_policy.h"
+#include "mitto/dom/document.h"
+#include "mitto/dom/element.h"
+#include "mitto/dom/fetcher.h"
+#include "mitto/dom/resource.h"
+#include "mitto/dom/resource_fetcher.h"
+#include "mitto/dom/style_sheet_contents.h"
+#include "mitto/dom/window.h"
+#include "mitto/mime_types.h"
+#include "mitto/style/computed_style.h"
+#include "mitto/style/computed_style_constants.h"
+#include "mitto/style/content_data.h"
+#include "mitto/style/fill_layers.h"
+#include "mitto/style/nine_piece_image.h"
+#include "mitto/style/style_image.h"
+#include "mitto/style/style_paint_types.h"
+#include "url/gurl.h"
+
+namespace mitto {
+
+namespace {
+
+constexpr size_t kNotLoaded = std::numeric_limits<size_t>::max();
+constexpr size_t kFirstLook = 256;
+
+GURL WithoutFragment(const GURL& url) {
+  if (!url.has_ref()) {
+    return url;
+  }
+  GURL::Replacements replacements;
+  replacements.ClearRef();
+  return url.ReplaceComponents(replacements);
+}
+
+// CSSImageSetValue::GetBestOption(): the image for a screen of `scale` device
+// pixels to one of CSS, or null for none.
+const CssValue* BestImageOf(const CssImageSetValue& set, double scale) {
+  const CssImageSetValue::Option* best = nullptr;
+  double best_resolution = 0;
+  for (const CssImageSetValue::Option& option : set.Options()) {
+    const double resolution =
+        option.resolution ? option.resolution->GetValueIfKnown().value_or(0)
+                          : 1;
+    if (resolution <= 0 ||
+        (option.type &&
+         !IsSupportedImageMimeType(base::UTF16ToUTF8(*option.type)))) {
+      continue;
+    }
+    // The lowest resolution that is enough, or the highest where none is. Of
+    // two with the same one, the first.
+    const bool is_better =
+        best_resolution < scale
+            ? resolution > best_resolution
+            : resolution >= scale && resolution < best_resolution;
+    if (!best || is_better) {
+      best = &option;
+      best_resolution = resolution;
+    }
+  }
+  return best ? best->image.get() : nullptr;
+}
+
+// Element::IsDescendantOf() in the flat tree, or whether both are one.
+bool IsInFlatTreeOf(const Element& element, const Element& ancestor) {
+  for (const Element* parent = &element; parent;
+       parent = parent->FlatTreeParentElement()) {
+    if (parent == &ancestor) {
+      return true;
+    }
+  }
+  return false;
+}
+
+}  // namespace
+
+// StyleFetchedImage: what a url() has loaded, or a null resource for one that
+// nothing was fetched for. It keeps the load going.
+class StyleImages::Image final : public cppgc::GarbageCollected<Image>,
+                                 public ResourceClient {
+ public:
+  Image(scoped_refptr<const CssUriValue> url, Resource* resource)
+      : url_(std::move(url)), resource_(resource) {}
+
+  void Trace(cppgc::Visitor* visitor) const override {
+    visitor->Trace(resource_);
+  }
+
+  const CssUriValue& Url() const { return *url_; }
+  Resource* GetResource() const { return resource_.Get(); }
+  bool IsUsed() const { return !url_->HasOneRef(); }
+
+  // ResourceClient:
+  void NotifyFinished(Resource& resource) override {}
+
+ private:
+  const scoped_refptr<const CssUriValue> url_;
+  const cppgc::Member<Resource> resource_;
+};
+
+StyleImages::Request::Request(scoped_refptr<const CssUriValue> url, Kind kind)
+    : url(std::move(url)), kind(kind) {}
+StyleImages::Request::Request(const Request&) = default;
+StyleImages::Request& StyleImages::Request::operator=(const Request&) = default;
+StyleImages::Request::~Request() = default;
+
+StyleImages::StyleImages(Document& document)
+    : document_(&document), next_look_(kFirstLook) {}
+
+StyleImages::~StyleImages() = default;
+
+void StyleImages::Trace(cppgc::Visitor* visitor) const {
+  visitor->Trace(document_);
+  visitor->Trace(images_);
+  visitor->Trace(after_elements_);
+}
+
+void StyleImages::Add(Element& element,
+                      PseudoId pseudo_id,
+                      const ComputedStyle& style) {
+  // ElementStyleResources::LoadPendingResources().
+  Requests requests;
+  for (const FillLayer& layer : style.BackgroundLayers().Layers()) {
+    AddImage(layer.image.get(), Kind::kImage, requests);
+  }
+  AddImage(style.BorderImageSource(), Kind::kImage, requests);
+  if (const ContentData* const content = style.Content()) {
+    for (const ContentData::Item& item : content->GetItems()) {
+      if (const auto* const image = std::get_if<ContentData::Image>(&item)) {
+        AddImage(image->get(), Kind::kImage, requests);
+      }
+    }
+  }
+  if (const CursorList* const cursors = style.Cursors()) {
+    for (const CursorList::Cursor& cursor : cursors->Cursors()) {
+      AddImage(cursor.image.get(), Kind::kImage, requests);
+    }
+  }
+  AddImage(style.ListStyleImage(), Kind::kImage, requests);
+  for (const FillLayer& layer : style.MaskLayers().Layers()) {
+    const auto* const url =
+        layer.image ? DynamicTo<CssUriValue>(&layer.image->Value()) : nullptr;
+    if (!url || !IsLocal(*url)) {
+      AddImage(layer.image.get(), Kind::kCorsImage, requests);
+    }
+  }
+  if (const ShapeValue* const shape = style.ShapeOutside()) {
+    AddImage(shape->GetImage(), Kind::kCorsImage, requests);
+  }
+  if (const StyleReflection* const reflection = style.BoxReflect()) {
+    AddImage(reflection->Mask().GetImage(), Kind::kImage, requests);
+  }
+  AddImage(style.MaskBoxImageSource(), Kind::kImage, requests);
+  for (const FilterOperations* const filters :
+       {&style.Filter(), &style.BackdropFilter()}) {
+    for (const FilterOperation& filter : *filters) {
+      if (filter.source && !IsLocal(*filter.source)) {
+        AddUrl(*filter.source, Kind::kSvgDocument, requests);
+      }
+    }
+  }
+  if (requests.empty()) {
+    return;
+  }
+
+  AddAftersBefore(&element);
+  if (pseudo_id == kPseudoIdAfter) {
+    after_elements_.push_back(&element);
+    after_requests_.push_back(std::move(requests));
+    return;
+  }
+  std::ranges::move(requests, std::back_inserter(requests_));
+}
+
+void StyleImages::Load() {
+  AddAftersBefore(nullptr);
+  const Requests requests = std::exchange(requests_, {});
+  for (const Request& request : requests) {
+    Load(request);
+  }
+  if (images_.size() >= next_look_) {
+    ForgetUnused();
+  }
+}
+
+void StyleImages::AddImage(const StyleImage* image,
+                           Kind kind,
+                           Requests& requests) {
+  if (image) {
+    AddImage(image->Value(), kind, requests);
+  }
+}
+
+void StyleImages::AddImage(const CssValue& value,
+                           Kind kind,
+                           Requests& requests) {
+  // StyleImageLoader::Load(). A gradient, a color, paint() and the `none` of a
+  // cross-fade load nothing.
+  if (const auto* const url = DynamicTo<CssUriValue>(&value)) {
+    AddUrl(*url, kind, requests);
+  } else if (const auto* const pair = DynamicTo<CssCrossfadeValue>(&value)) {
+    AddImage(pair->FromImage(), kind, requests);
+    AddImage(pair->ToImage(), kind, requests);
+  } else if (const auto* const set = DynamicTo<CssImageSetValue>(&value)) {
+    const Window* const window = document_->DefaultView();
+    const CssValue* const image =
+        window ? BestImageOf(*set, window->DevicePixelRatio()) : nullptr;
+    if (const auto* const best = DynamicTo<CssUriValue>(image)) {
+      AddUrl(*best, kind, requests);
+    }
+  }
+}
+
+void StyleImages::AddUrl(const CssUriValue& url,
+                         Kind kind,
+                         Requests& requests) {
+  if (by_value_.try_emplace(&url, kNotLoaded).second) {
+    requests.emplace_back(base::WrapRefCounted(&url), kind);
+  }
+}
+
+bool StyleImages::IsLocal(const CssUriValue& url) const {
+  // CSSUrlData::IsLocal().
+  const CssUrlData& data = url.UrlData();
+  return data.IsLocal() || WithoutFragment(data.ResolvedUrl()) ==
+                               WithoutFragment(GURL(document_->url()));
+}
+
+void StyleImages::AddAftersBefore(const Element* element) {
+  while (!after_elements_.empty() &&
+         !(element && IsInFlatTreeOf(*element, *after_elements_.back()))) {
+    std::ranges::move(after_requests_.back(), std::back_inserter(requests_));
+    after_elements_.pop_back();
+    after_requests_.pop_back();
+  }
+}
+
+void StyleImages::Load(const Request& request) {
+  const FetchParameters params = PrepareFetch(request);
+  Resource* resource = nullptr;
+  if (request.kind == Kind::kSvgDocument) {
+    resource = Fetch(request, params);
+  } else {
+    // StyleImageCache::CacheImageContent().
+    size_t& place =
+        by_url_
+            .try_emplace(WithoutFragment(params.url).possibly_invalid_spec(),
+                         images_.size())
+            .first->second;
+    resource = place < images_.size() ? images_[place]->GetResource() : nullptr;
+    if (!resource || resource->ErrorOccurred() ||
+        (params.mode == FetchMode::kCors && !resource->IsCorsSameOrigin())) {
+      place = images_.size();
+      resource = Fetch(request, params);
+    }
+  }
+  auto* const image =
+      bindings::MakeGarbageCollected<Image>(request.url, resource);
+  by_value_[request.url.get()] = images_.size();
+  images_.push_back(image);
+  if (resource) {
+    resource->AddClient(image);
+  }
+}
+
+FetchParameters StyleImages::PrepareFetch(const Request& request) const {
+  const CssUrlData& data = request.url->UrlData();
+  FetchParameters params;
+  params.type = request.kind == Kind::kSvgDocument ? ResourceType::kSVGDocument
+                                                   : ResourceType::kImage;
+  // One that did not resolve may by now, and one that may be dangling markup
+  // has to show it, which the fetch of it blocks.
+  params.url =
+      !data.UnresolvedUrl().empty() && (data.ResolvedUrl().is_empty() ||
+                                        data.IsPotentiallyDanglingMarkup())
+          ? document_->CompleteUrlKeepingFailure(data.UnresolvedUrl())
+          : data.ResolvedUrl();
+  params.initiator_name =
+      request.url->Initiator().empty() ? u"css" : request.url->Initiator();
+  params.from_origin_dirty_style_sheet = !data.IsFromOriginCleanStyleSheet();
+
+  const CssReferrer* const referrer = data.Referrer();
+  if (referrer) {
+    params.referrer_policy = referrer->policy;
+    SetStyleSheetReferrer(*document_, referrer->referrer, params);
+  }
+  ApplyUrlRequestModifiers(data.Modifiers(), params);
+  if (!referrer) {
+    params.referrer_policy = FetchReferrerPolicy::kNoReferrer;
+  } else if (params.referrer_policy == FetchReferrerPolicy::kDefault) {
+    // ReferrerUtils::MojoReferrerPolicyResolveDefault(): Chrome's own, and not
+    // that of the document.
+    params.referrer_policy = FetchReferrerPolicy::kStrictOriginWhenCrossOrigin;
+  }
+  if (data.Modifiers().cross_origin !=
+      CssUrlRequestModifiers::CrossOrigin::kNotSet) {
+    return params;
+  }
+  switch (request.kind) {
+    case Kind::kImage:
+      break;
+    case Kind::kCorsImage:
+      params.mode = FetchMode::kCors;
+      params.credentials = FetchCredentialsMode::kSameOrigin;
+      break;
+    case Kind::kSvgDocument:
+      params.mode = FetchMode::kSameOrigin;
+      break;
+  }
+  return params;
+}
+
+Resource* StyleImages::Fetch(const Request& request,
+                             const FetchParameters& params) {
+  if (params.url.is_valid()) {
+    return document_->Fetcher().RequestResource(params);
+  }
+  // ResourceFetcher::PrepareRequest() blocks a URL that does not resolve, with
+  // the reports and the entry that SVGFEImageElement::FetchImageResource() has
+  // for one too.
+  if (Window* const window = document_->DefaultView()) {
+    window->CheckCSPForRequest(ContentSecurityPolicy::RequestContext::kImage,
+                               params.url);
+    if (!params.from_origin_dirty_style_sheet) {
+      window->AddBlockedResourceTiming(params.url, params.initiator_name,
+                                       /*render_blocking=*/false);
+    }
+  }
+  return nullptr;
+}
+
+void StyleImages::ForgetUnused() {
+  const std::vector<Image*> images = images_.ToVector();
+  images_.clear();
+  by_value_.clear();
+  // Those that are the last one of their URL.
+  absl::flat_hash_map<size_t, std::string> urls;
+  for (const auto& [url, place] : by_url_) {
+    urls.emplace(place, url);
+  }
+  by_url_.clear();
+  for (size_t i = 0; i < images.size(); ++i) {
+    Image* const image = images[i];
+    if (!image->IsUsed()) {
+      if (Resource* const resource = image->GetResource()) {
+        resource->RemoveClient(image);
+      }
+      continue;
+    }
+    by_value_.emplace(&image->Url(), images_.size());
+    if (const auto it = urls.find(i); it != urls.end()) {
+      by_url_.emplace(std::move(it->second), images_.size());
+    }
+    images_.push_back(image);
+  }
+  next_look_ = std::max(kFirstLook, images_.size() * 2);
+}
+
+}  // namespace mitto

@@ -392,17 +392,24 @@ class Hints {
       Add(property, base::MakeRefCounted<CssColor>(*color));
     }
   }
-  // HTMLElement::AddHTMLBackgroundImageToStyle().
-  void AddBackgroundImage(std::u16string_view value) {
+  // HTMLElement::AddHTMLBackgroundImageToStyle(), with the name that the fetch
+  // of the image has as its initiator, or none for that of CSS.
+  void AddBackgroundImage(std::u16string_view value,
+                          std::u16string initiator = std::u16string()) {
     const std::u16string_view url = StripHTMLSpaces(value);
     if (url.empty()) {
       return;
     }
+    const Document& document = element_.GetDocument();
     Add(CssPropertyId::kBackgroundImage,
-        base::MakeRefCounted<CssUriValue>(CssUrlData(
-            std::u16string(url), element_.GetDocument().CompleteUrl(url),
-            /*is_from_origin_clean_style_sheet=*/true,
-            CssUrlRequestModifiers())));
+        base::MakeRefCounted<CssUriValue>(
+            CssUrlData(
+                std::u16string(url), document.CompleteUrl(url),
+                base::MakeRefCounted<CssReferrer>(document.OutgoingReferrer(),
+                                                  document.GetReferrerPolicy()),
+                /*is_from_origin_clean_style_sheet=*/true,
+                CssUrlRequestModifiers()),
+            std::move(initiator)));
   }
   void AddBorderColors(std::u16string_view value) {
     for (const CssPropertyId property : kBorderColors) {
@@ -666,7 +673,7 @@ void AddBodyHint(Hints& hints,
     hints.AddPixelLength(CssPropertyId::kMarginBottom, value);
     hints.AddPixelLength(CssPropertyId::kMarginTop, value);
   } else if (name == u"background") {
-    hints.AddBackgroundImage(value);
+    hints.AddBackgroundImage(value, hints.element().LocalName());
   } else if (name == u"bgcolor") {
     hints.AddColor(CssPropertyId::kBackgroundColor, value);
   } else if (name == u"text") {
@@ -1789,6 +1796,21 @@ void AddCellHints(Hints& hints, const TableAttributes& table) {
 }
 
 }  // namespace
+
+bool MayStandForImage(const Element& element,
+                      const QualifiedName& name,
+                      std::u16string_view value) {
+  if (name.namespace_uri) {
+    return false;
+  }
+  if (name.local_name == u"background") {
+    return element.IsHTMLElement();
+  }
+  return (name.local_name == u"cursor" || name.local_name == u"filter" ||
+          name.local_name == u"mask") &&
+         element.TagQName().namespace_uri == html_names::kSvgNamespace &&
+         value.contains(u"url(") && !value.contains(u"url(#");
+}
 
 scoped_refptr<const CssPropertyValueSet> PresentationAttributeStyle(
     const Element& element) {

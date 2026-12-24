@@ -44,9 +44,20 @@ CssVariableData::Features CssVariableData::ExtractFeatures(
     if (css_parsing_utils::IsDashedFunctionName(token)) {
       features.Put(Feature::kDashedFunctions);
     }
-    if (token.FunctionId() == CssValueId::kRandom) {
-      features.Put(Feature::kRandomFunctions);
+    switch (token.FunctionId()) {
+      case CssValueId::kRandom:
+        features.Put(Feature::kRandomFunctions);
+        break;
+      case CssValueId::kUrl:
+      case CssValueId::kImageSet:
+      case CssValueId::kWebkitImageSet:
+        features.Put(Feature::kUrls);
+        break;
+      default:
+        break;
     }
+  } else if (token.type == CssTokenType::kUrl) {
+    features.Put(Feature::kUrls);
   }
   return features;
 }

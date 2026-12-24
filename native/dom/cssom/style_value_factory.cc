@@ -82,7 +82,8 @@ CSSStyleValue* CreateFromSingleValue(CssPropertyId property,
   if (const auto* const url = DynamicTo<CssUriValue>(&value);
       url && TypedOmTypesOf(property).Has(CssTypedOmType::kImage)) {
     return bindings::MakeGarbageCollected<CSSImageValue>(
-        base::MakeRefCounted<CssUriValue>(url->UrlData()));
+        base::MakeRefCounted<CssUriValue>(
+            url->UrlData().MakeWithoutReferrer()));
   }
   return nullptr;
 }

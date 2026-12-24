@@ -811,6 +811,7 @@ scoped_refptr<const ComputedStyle> ResolveStyle(Element& element,
               /*element_style=*/nullptr, engine, match_result)
       .MatchAllRules();
 
+  const CssImageNames::Pause pause(*engine.GetDocument().StyleImageNames());
   const ElementContext context(element, part, kPseudoIdNone, engine);
   StyleResolverState state(
       StateOptions(element, part, context, kPseudoIdNone, parents, engine));
@@ -900,6 +901,7 @@ scoped_refptr<const ComputedStyle> ResolvePseudoElementStyle(
               engine, match_result)
       .MatchAllRules();
 
+  const CssImageNames::Pause pause(*engine.GetDocument().StyleImageNames());
   // A generated one is an element of its own in Blink, so that it takes the
   // base appearance from around it, where any other asks its element for that.
   // Only a select's answer makes a difference.
@@ -950,6 +952,7 @@ KleeneValue EvaluateContainerStyleFeature(Element& container,
                                           const StyleParents& parents,
                                           const MediaQueryExp& feature,
                                           StyleEngine& engine) {
+  const CssImageNames::Pause pause(*engine.GetDocument().StyleImageNames());
   const ElementContext context(container, part, kPseudoIdNone, engine);
   StyleResolverState::Options options =
       StateOptions(container, part, context, kPseudoIdNone, parents, engine);

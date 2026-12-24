@@ -91,6 +91,7 @@
 #include "mitto/bindings/v8_document.h"
 #include "mitto/bindings/v8_window.h"
 #include "mitto/css/css_parser_context.h"
+#include "mitto/css/css_url_data.h"
 #include "mitto/css/media_values.h"
 #include "mitto/css/property_registry.h"
 #include "mitto/dom/adopted_style_sheet_list.h"
@@ -116,7 +117,9 @@
 #include "mitto/dom/element.h"
 #include "mitto/dom/event.h"
 #include "mitto/dom/event_factory.h"
+#include "mitto/dom/fetcher.h"
 #include "mitto/dom/frame.h"
+#include "mitto/dom/frame_loader.h"
 #include "mitto/dom/frame_selection.h"
 #include "mitto/dom/history_item.h"
 #include "mitto/dom/html_all_collection.h"
@@ -154,6 +157,7 @@
 #include "mitto/dom/selection.h"
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/style_engine.h"
+#include "mitto/dom/style_images.h"
 #include "mitto/dom/style_sheet_list.h"
 #include "mitto/dom/style_version.h"
 #include "mitto/dom/svg_element.h"
@@ -401,6 +405,7 @@ void Document::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(frame_selection_);
   visitor->Trace(selection_);
   visitor->Trace(plugin_updates_);
+  visitor->Trace(style_images_);
   visitor->Trace(render_blocking_resource_manager_);
   visitor->Trace(parser_);
   visitor->Trace(load_timing_);
@@ -1945,6 +1950,9 @@ void Document::UpdateStyleAndLayoutTree() {
     box_tree_ = bindings::MakeGarbageCollected<BoxTree>(
         *this, EnsureStyleEngine(window_->Start(), MediaValuesFor(*window_)));
   }
+  if (style_image_names_) {
+    style_image_names_->ForgetNewNames();
+  }
   box_tree_->Update();
 }
 
@@ -1957,10 +1965,18 @@ void Document::UpdateStyleAndLayout() {
 
 namespace {
 
+// CSSStyleSheet::InlineParserContext(): the referrer of a document's own CSS,
+// which is that of the document at each fetch.
+scoped_refptr<const CssReferrer> InlineStyleReferrer() {
+  return base::MakeRefCounted<CssReferrer>(kClientReferrer,
+                                           FetchReferrerPolicy::kDefault);
+}
+
 // Whether `reason` takes the geometry of the boxes, and not the boxes alone.
 bool NeedsLayoutFor(LayoutReason reason) {
   switch (reason) {
     case LayoutReason::kPluginElements:
+    case LayoutReason::kStyleImages:
       return false;
   }
   NOTREACHED();
@@ -2021,6 +2037,48 @@ void Document::UpdateLayoutInFrame() {
   if (reasons.Has(LayoutReason::kPluginElements)) {
     GetPluginUpdates().UpdateLayout();
   }
+  if (reasons.Has(LayoutReason::kStyleImages)) {
+    RequestLayoutAtNextChange(LayoutReason::kStyleImages);
+  }
+}
+
+scoped_refptr<CssImageNames> Document::StyleImageNames() {
+  if (!style_image_names_) {
+    style_image_names_ =
+        base::MakeRefCounted<CssImageNames>(base::BindRepeating(
+            [](const cppgc::WeakPersistent<Document>& document) {
+              if (document) {
+                document->RequestLayoutInFrame(LayoutReason::kStyleImages);
+              }
+            },
+            cppgc::WeakPersistent<Document>(this)));
+  }
+  return style_image_names_;
+}
+
+bool Document::NamesStyleImages() const {
+  return style_image_names_ && style_image_names_->HasNames();
+}
+
+StyleImages& Document::EnsureStyleImages() {
+  if (!style_images_) {
+    style_images_ = bindings::MakeGarbageCollected<StyleImages>(*this);
+  }
+  return *style_images_;
+}
+
+void Document::UpdateStyleImages() {
+  if (NamesStyleImages() && MayUpdateLayoutTreeAtLoad()) {
+    UpdateStyleAndLayoutTree();
+  }
+}
+
+bool Document::MayUpdateLayoutTreeAtLoad() const {
+  const Frame* const frame = window_ ? window_->GetFrame() : nullptr;
+  if (!frame || !HaveRenderBlockingStylesheetsLoaded()) {
+    return false;
+  }
+  return !frame->Parent() || !IsInitialOrSynchronousAboutBlank();
 }
 
 LayoutView* Document::GetLayoutView() const {
@@ -2047,6 +2105,11 @@ Element* Document::ViewportDefiningElement() const {
 
 void Document::UpdateStyleAndLayoutTreeForElement(Element& element) {
   if (IsCurrentDocumentOfItsWindow() && element.IsConnected()) {
+    if (style_image_names_ && style_image_names_->HasNewNames()) {
+      // Blink brings every style up to date here, and so loads their images
+      // before whatever its caller, a script, asks for next.
+      UpdateStyleAndLayoutTree();
+    }
     EnsureStyleEngine(window_->Start(), MediaValuesFor(*window_))
         .EnsureComputedStyle(element);
   }
@@ -2054,6 +2117,11 @@ void Document::UpdateStyleAndLayoutTreeForElement(Element& element) {
 
 void Document::SetMayHaveColorSchemeMeta() {
   may_have_color_scheme_meta_ = true;
+}
+
+std::string Document::OutgoingReferrer() const {
+  const Window* const window = ExecutionContextWindow();
+  return window ? mitto::OutgoingReferrer(*window).spec() : std::string();
 }
 
 scoped_refptr<const CssParserContext> Document::MakeCssParserContext(
@@ -2064,6 +2132,7 @@ scoped_refptr<const CssParserContext> Document::MakeCssParserContext(
   options.mode = mode;
   options.base_url = BaseUrl();
   options.encoding = Encoding();
+  options.referrer = InlineStyleReferrer();
   options.is_html_document = IsHTMLDocument();
   options.is_secure_context = window_ && window_->IsSecureContext();
   return base::MakeRefCounted<CssParserContext>(std::move(options));
@@ -2583,6 +2652,8 @@ scoped_refptr<const CssParserContext> Document::ElementSheetParserContext() {
     options.features =
         bindings::PerIsolateData::From(v8::Isolate::GetCurrent())->features();
     options.base_url = base_url_;
+    options.referrer = InlineStyleReferrer();
+    options.image_names = StyleImageNames();
     options.is_html_document = IsHTMLDocument();
     options.is_secure_context = window && window->IsSecureContext();
     element_sheet_parser_context_ =
@@ -2874,6 +2945,9 @@ void Document::FinishedParsing() {
   // event can fire, then one that never had a body renders now, the fragment
   // of its URL indicates its target, then it may complete.
   if (window_) {
+    if (!IsInitialEmptyDocument()) {
+      UpdateStyleImages();
+    }
     if (PluginUpdates* const plugin_updates = plugin_updates_.Get()) {
       plugin_updates->DidFinishParsing();
     }
@@ -3095,6 +3169,9 @@ void Document::DispatchLoadEventAndFinalize() {
         this);
     // The layout after the load event, while the window still has its frame,
     // which attaches what its listeners inserted.
+    if (window->GetFrame()) {
+      UpdateStyleImages();
+    }
     if (PluginUpdates* const plugin_updates = plugin_updates_.Get();
         plugin_updates && window->GetFrame()) {
       plugin_updates->DidDispatchLoadEvent();

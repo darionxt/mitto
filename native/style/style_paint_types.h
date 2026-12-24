@@ -107,6 +107,7 @@
 #include "base/memory/ref_counted.h"
 #include "base/memory/scoped_refptr.h"
 #include "mitto/css/css_image_values.h"
+#include "mitto/css/css_uri_value.h"
 #include "mitto/css/css_url_data.h"
 #include "mitto/css/css_value.h"
 #include "mitto/css/css_value_id.h"
@@ -161,11 +162,14 @@ struct FilterOperation {
   FilterOperation& operator=(FilterOperation&&);
   ~FilterOperation();
 
-  bool operator==(const FilterOperation& other) const = default;
+  bool operator==(const FilterOperation& other) const;
 
   // kInvalid for a filter of SVG's.
   CssValueId function;
   Value value;
+  // What names a filter of SVG's, with how to fetch the document that has it,
+  // which makes no two operations different. Null for any other.
+  scoped_refptr<const CssUriValue> source;
 };
 
 using FilterOperations = std::vector<FilterOperation>;

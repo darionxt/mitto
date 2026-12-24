@@ -24,8 +24,13 @@ class CssUriValue final : public CssValue {
   static bool Is(const CssValue& value) { return value.type() == Type::kUri; }
 
   explicit CssUriValue(CssUrlData url_data);
+  // One that an attribute of the element of the name `initiator` stands for.
+  CssUriValue(CssUrlData url_data, std::u16string initiator);
 
   const CssUrlData& UrlData() const { return url_data_; }
+  // CSSImageValue::SetInitiator(): what the fetch of it says that it is for, or
+  // empty for CSS.
+  const std::u16string& Initiator() const { return initiator_; }
 
   // See CssUrlData::MakeResolved().
   scoped_refptr<const CssUriValue> ComputedCssValue(
@@ -45,6 +50,7 @@ class CssUriValue final : public CssValue {
   // As in Blink, the one part of a value that changes: each declaration that
   // shares the value then has the new URL.
   mutable CssUrlData url_data_;
+  const std::u16string initiator_;
 };
 
 // CSSValue::ReResolveUrl(): resolves the url() that `value` is, or those that

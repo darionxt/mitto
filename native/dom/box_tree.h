@@ -130,6 +130,7 @@ class Node;
 struct PhysicalSize;
 enum PseudoId : uint8_t;
 class StyleEngine;
+class StyleImages;
 class Text;
 
 class BoxTree final : public cppgc::GarbageCollected<BoxTree> {
@@ -174,6 +175,10 @@ class BoxTree final : public cppgc::GarbageCollected<BoxTree> {
                            PseudoId pseudo_id,
                            bool is_shown,
                            bool reattach);
+  // Has the images load of the pseudo-elements of `element` that have no box
+  // here yet, but have one in Blink.
+  void AddImagesOfOtherPseudoElements(Element& element,
+                                      const ComputedStyle& style);
   void EraseHiddenContent(Element& element,
                           const ComputedStyle& style,
                           std::vector<Node*>& children);
@@ -211,6 +216,9 @@ class BoxTree final : public cppgc::GarbageCollected<BoxTree> {
   const cppgc::Member<Document> document_;
   const cppgc::Member<StyleEngine> style_engine_;
   const cppgc::Member<LayoutView> view_;
+  // What each new style goes to while an update of a document runs whose CSS
+  // names images, and null else.
+  cppgc::Member<StyleImages> style_images_;
   // The body that the last update saw.
   cppgc::WeakMember<const Element> body_of_root_;
   // The StyleEngine::Version() that the boxes are of.

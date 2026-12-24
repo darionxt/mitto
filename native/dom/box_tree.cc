@@ -111,9 +111,11 @@
 #include "mitto/dom/layout_tree_builder.h"
 #include "mitto/dom/layout_tree_builder_traversal.h"
 #include "mitto/dom/node.h"
+#include "mitto/dom/pseudo_class_state.h"
 #include "mitto/dom/pseudo_element.h"
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/style_engine.h"
+#include "mitto/dom/style_images.h"
 #include "mitto/dom/text.h"
 #include "mitto/dom/user_agent_part.h"
 #include "mitto/dom/whitespace_attacher.h"
@@ -243,6 +245,7 @@ void BoxTree::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(document_);
   visitor->Trace(style_engine_);
   visitor->Trace(view_);
+  visitor->Trace(style_images_);
   visitor->Trace(body_of_root_);
 }
 
@@ -257,6 +260,9 @@ void BoxTree::Update() {
   }
 
   has_quotes_ = false;
+  if (document_->NamesStyleImages()) {
+    style_images_ = &document_->EnsureStyleImages();
+  }
   if (Element* const root = document_->DocumentElement()) {
     root->BoxState().parent = document_;
     const Element* const viewport_defining_element =
@@ -277,6 +283,11 @@ void BoxTree::Update() {
   }
   body_of_root_ = document_->FirstBodyElement();
   PropagateStyleToViewport();
+  // Blink loads each image amid the update. Here the boxes come first, since a
+  // load may tell the page of things.
+  if (StyleImages* const images = std::exchange(style_images_, nullptr)) {
+    images->Load();
+  }
 }
 
 void BoxTree::Layout(const PhysicalSize& size) {
@@ -305,6 +316,12 @@ void BoxTree::Detach() {
 void BoxTree::DidUpdateStyle(Element& element,
                              const ComputedStyle& style,
                              std::vector<Node*>& children) {
+  if (style_images_) {
+    if (element.BoxStyle() != &style) {
+      style_images_->Add(element, kPseudoIdNone, style);
+    }
+    AddImagesOfOtherPseudoElements(element, style);
+  }
   const bool reattach = UpdateOwnStyle(element, style);
   const bool hides_content = HidesContent(style);
   EraseHiddenContent(element, style, children);
@@ -370,6 +387,12 @@ void BoxTree::UpdatePseudoElement(Element& element,
           ? style_engine_->EnsurePseudoElementStyle(element, pseudo_id,
                                                     /*argument=*/{})
           : nullptr;
+  // One without `content` has no box, but loads its images.
+  if (style_images_ && pseudo_style &&
+      pseudo_style->Display() != EDisplay::kNone &&
+      !(pseudo_element && pseudo_element->BoxStyle() == pseudo_style)) {
+    style_images_->Add(element, pseudo_id, *pseudo_style);
+  }
   if (!pseudo_style || pseudo_style->IsEnsuredInDisplayNone()) {
     if (pseudo_element) {
       DetachLayoutTree(*pseudo_element);
@@ -393,6 +416,25 @@ void BoxTree::DidLoseStyle(Element& element) {
   if (element.BoxStyle()) {
     // This marks the siblings that are white space.
     DetachLayoutTree(element);
+  }
+}
+
+void BoxTree::AddImagesOfOtherPseudoElements(Element& element,
+                                             const ComputedStyle& style) {
+  // In the order of Element::RecalcStyle().
+  for (const PseudoId pseudo_id : {kPseudoIdBackdrop, kPseudoIdMarker}) {
+    if (!style.HasPseudoElementStyle(pseudo_id) ||
+        !(pseudo_id == kPseudoIdMarker
+              ? style.IsDisplayListItem()
+              : pseudo_class_state::IsInTopLayer(element))) {
+      continue;
+    }
+    const ComputedStyle* const pseudo_style =
+        style_engine_->EnsurePseudoElementStyle(element, pseudo_id,
+                                                /*argument=*/{});
+    if (pseudo_style && pseudo_style->Display() != EDisplay::kNone) {
+      style_images_->Add(element, pseudo_id, *pseudo_style);
+    }
   }
 }
 

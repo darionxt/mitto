@@ -56,7 +56,12 @@
 namespace mitto {
 
 CssUriValue::CssUriValue(CssUrlData url_data)
-    : CssValue(Type::kUri), url_data_(std::move(url_data)) {}
+    : CssUriValue(std::move(url_data), std::u16string()) {}
+
+CssUriValue::CssUriValue(CssUrlData url_data, std::u16string initiator)
+    : CssValue(Type::kUri),
+      url_data_(std::move(url_data)),
+      initiator_(std::move(initiator)) {}
 
 CssUriValue::~CssUriValue() = default;
 
