@@ -336,15 +336,12 @@ void StyleCascade::DetectCyclesOfUnits(const CssPropertyRef& property,
   }
   const bool has_line_height_units =
       data.features().Has(Feature::kLineHeightUnits);
-  // HasFontSizeDependency(). The parent of a pseudo-element of the root element
-  // is that element, whose font rem goes by there too.
-  const bool is_of_root_element =
-      state_.is_root_element() ||
-      (state_.is_for_pseudo_element() &&
-       state_.root_style() == &state_.parent_style());
+  // HasFontSizeDependency(). The pseudo-elements of the root element go by the
+  // font that it has already.
   if (!registration->Syntax().IsUniversal() &&
       (has_line_height_units || data.features().Has(Feature::kFontUnits) ||
-       (is_of_root_element && data.features().Has(Feature::kRootFontUnits)))) {
+       (state_.is_root_element() &&
+        data.features().Has(Feature::kRootFontUnits)))) {
     resolver.DetectCycle(CssPropertyRef(CssPropertyId::kFontSize));
   }
   // HasLineHeightDependency(), which goes for tokens without a type too.
