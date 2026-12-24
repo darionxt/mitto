@@ -99,6 +99,20 @@
     ];
   });
 
+  run("the CSS-wide keywords of a font's style and of an indent", () =>
+    ["initial", "unset", "revert", "inherit", "var(--none, initial)"].map((keyword) => [
+      keyword,
+      ["p", "em"].map((tag) =>
+        ["font-style", "font", "all"].map((property) => {
+          const markup = `<div style="font-style: italic"><${tag} id=e style="${property}: ${keyword}">`;
+          return getComputedStyle(elementOf(markup)).fontStyle;
+        })),
+      ["10px hanging", "10px each-line"].map((indent) => {
+        const markup = `<div style="text-indent: ${indent}"><p id=e style="text-indent: ${keyword}">`;
+        return getComputedStyle(elementOf(markup)).textIndent;
+      }),
+    ]));
+
   run("custom properties", () => {
     sheetOf(`
       body { --inherited: from body; --again: 1 }

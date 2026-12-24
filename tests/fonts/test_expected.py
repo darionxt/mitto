@@ -6,9 +6,17 @@ from typing import Any
 
 import pytest
 
-from tools.fonts.cases import CLAIMED_FAMILIES, GENERIC_FAMILIES, OTHER_FAMILIES, TEXTS, WINDOWS_FAMILIES
+from tools.fonts.cases import (
+    CLAIMED_FAMILIES,
+    GENERIC_FAMILIES,
+    ORIENTATIONS,
+    OTHER_FAMILIES,
+    SIDEWAYS,
+    TEXTS,
+    WINDOWS_FAMILIES,
+)
 from tools.fonts.compact import characters
-from tools.fonts.expected import CHECKED_TEXTS, faces_of, joined_of, left_out, settings_of, widths_of
+from tools.fonts.expected import CHECKED_TEXTS, faces_of, joined_of, left_out, settings_of, vertical_of, widths_of
 from tools.fonts.write import Gathered
 
 ROOT = Path(__file__).parents[2]
@@ -53,6 +61,24 @@ def test_every_family_has_the_same_cases(version: str) -> None:
 
 
 @pytest.mark.parametrize("version", VERSIONS)
+def test_vertical_lines_have_the_cases_of_the_widths_in_each_orientation(version: str) -> None:
+    cases = _read(CASES / f"{version}.json")
+    vertical, widths = cases["vertical"], cases["widths"]
+    assert (vertical["families"], vertical["texts"]) == (widths["families"], widths["texts"])
+    by_orientation = {
+        orientation: [case[:-1] for case in vertical["cases"] if case[-1] == orientation]
+        for orientation in (*ORIENTATIONS, SIDEWAYS[-1])
+    }
+    scales = dict.fromkeys(scale for scale, *_ in widths["cases"])
+    sideways = [[scale, *SIDEWAYS[:-1]] for scale in scales]
+    assert by_orientation == {**dict.fromkeys(ORIENTATIONS, widths["cases"]), SIDEWAYS[-1]: sideways}
+    assert len(vertical["rows"]) == len(vertical["families"])
+    assert set(vertical["rows"]) == set(range(len(vertical["heights"])))
+    assert {len(rows) for rows in vertical["heights"]} == {len(CHECKED_TEXTS)}
+    assert {len(row) for rows in vertical["heights"] for row in rows} == {len(vertical["cases"])}
+
+
+@pytest.mark.parametrize("version", VERSIONS)
 def test_the_fallback_agrees_with_the_data(version: str) -> None:
     (_, cases), *_ = _read(CASES / f"{version}.json")["fallback"]
     expected = {c: face for first, last, face in cases for c in characters([[first, last]])}
@@ -81,6 +107,41 @@ def test_the_widths_stand_by_family_text_and_case(tmp_path: Path) -> None:
         [1.5, 9.0, False, 400, "normal"],
     ]
     assert out["widths"] == [[[9 * 64, 12 * 64, 9 * 64]] * len(CHECKED_TEXTS), [[640, 832, 640]] * len(CHECKED_TEXTS)]
+
+
+def test_the_heights_stand_by_orientation_too(tmp_path: Path) -> None:
+    runs = [
+        [family, size, False, 400, "normal", orientation, text, size + family % 2]
+        for family in range(4)
+        for text in range(len(TEXTS))
+        for size, orientation in ((9.0, "upright"), (9.0, "mixed"), (16.0, "sideways"))
+    ]
+    document = {"families": [None, "Arial", "serif", "Tahoma"], "texts": list(TEXTS), "runs": runs}
+    (tmp_path / "chrome").mkdir()
+    (tmp_path / "chrome/vertical-1.json").write_text(json.dumps(document), encoding="utf-8")
+    # "Tahoma" has no widths.
+    (tmp_path / "chrome/check-1.json").write_text(json.dumps({"families": [None, "Arial", "serif"]}), encoding="utf-8")
+
+    out = vertical_of(Gathered(tmp_path), [1])
+
+    assert out["families"] == [None, "Arial", "serif"]
+    assert out["cases"] == [
+        [1, 9.0, False, 400, "normal", "upright"],
+        [1, 9.0, False, 400, "normal", "mixed"],
+        [1, 16.0, False, 400, "normal", "sideways"],
+    ]
+    assert out["heights"] == [[[9 * 64, 9 * 64, 16 * 64]] * len(CHECKED_TEXTS), [[640, 640, 1088]] * len(CHECKED_TEXTS)]
+    assert out["rows"] == [0, 1, 0]
+
+
+def test_a_family_with_widths_and_no_heights_is_refused(tmp_path: Path) -> None:
+    (tmp_path / "chrome").mkdir()
+    for section, families in (("vertical", [None]), ("check", [None, "Arial"])):
+        runs = [[0, 9.0, False, 400, "normal", "upright", text, 9.0] for text in range(len(TEXTS))]
+        document = {"families": families, "texts": list(TEXTS), "runs": runs}
+        (tmp_path / f"chrome/{section}-1.json").write_text(json.dumps(document), encoding="utf-8")
+    with pytest.raises(ValueError, match="no heights"):
+        vertical_of(Gathered(tmp_path), [1])
 
 
 def test_the_widths_that_are_no_cases_are_counted(tmp_path: Path) -> None:
