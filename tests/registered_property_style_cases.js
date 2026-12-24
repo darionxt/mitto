@@ -152,6 +152,17 @@
     return textAlign;
   }));
 
+  run("the root element's first letter", () => {
+    sheetOf(rule("--x", "<length>", "3px"));
+    const text = document.createTextNode("Text");
+    document.body.prepend(text);
+    const sheet = sheetOf("html::first-letter { --x: 2rem; font-size: var(--x) }");
+    const values = valuesOf(root, "--x font-size", "::first-letter");
+    sheet.remove();
+    text.remove();
+    return values;
+  });
+
   run("circles of custom properties", () => {
     sheetOf(rule("--a", "<length>", "1px") + rule("--b", "<length>", "2px") + rule("--any", "*", "a"));
     return [
