@@ -6177,7 +6177,6 @@
 {"test": "css/cssom-view/window-scroll-promises.html", "subtest": "Window.scrollTo(auto): promise behavior", "chrome": "PASS", "mitto": "FAIL: assert_equals: Position before await expected 5000 but got 0"},
 {"test": "css/cssom-view/window-scroll-promises.html", "subtest": "Window.scrollTo(instant): promise behavior", "chrome": "PASS", "mitto": "FAIL: assert_equals: Position before await expected 5000 but got 0"},
 {"test": "css/cssom-view/window-scroll-promises.html", "subtest": "Window.scrollTo(smooth): promise behavior", "chrome": "PASS", "mitto": "FAIL: assert_equals: Position after await expected 5000 but got 0"},
-{"test": "css/cssom/CSSStyleSheet-constructable.html", "subtest": "Re-attaching shadow host with adopted stylesheets work", "chrome": "PASS", "mitto": "FAIL: assert_equals: Style applies after reattach expected \"rgb(255, 0, 0)\" but got \"rgb(0, 0, 0)\""},
 {"test": "css/cssom/base-uri.html", "subtest": "KeyframeEffect constructor", "chrome": "PASS", "mitto": "FAIL: assert_true: none expected true got false", "owner": "#736"},
 {"test": "css/cssom/base-uri.html", "subtest": "KeyframeEffect.setKeyframes", "chrome": "PASS", "mitto": "FAIL: assert_true: none expected true got false", "owner": "#736"},
 {"test": "css/cssom/caretPositionFromPoint-audioVideo.html", "subtest": null, "chrome": "OK, 2 of 2 subtests pass", "mitto": "OK, 0 of 2 subtests pass", "differing": 2, "digest": "423ae04641ec1a71", "owner": "#733"},
