@@ -213,7 +213,8 @@
             text + 80 - width(beside + column),
             text + 80 + text - width(beside + column + beside),
           ];
-          return `${textStyle} ${style}: ${lacks.map((lack) => lack.toFixed(1))}`;
+          // The font's width decides whether a zero has a sign.
+          return `${textStyle} ${style}: ${lacks.map((lack) => (Math.round(lack * 10) / 10 || 0).toFixed(1))}`;
         },
       );
     });
@@ -290,15 +291,15 @@
     "after-padding": ["padding-bottom: 10px", ruby(box(30, 20), box(10, 15), UNDER)],
   });
 
-  // The marks add to a block what its line has no room for. How much depends on the font, but of each ten pixels that
-  // the line is higher, they get five.
+  // The marks add to a block what its line has no room for. How much depends on the font, but every font lacks some in a
+  // line of no height, and of each ten pixels that the line is higher, they get five.
   run("emphasis marks", ({ root }) => {
     const added = (style, lineHeight) => {
       root.innerHTML = `<div style="${style}; line-height: ${lineHeight}px">a</div>`;
       return parseFloat(getComputedStyle(root.firstChild).height) - lineHeight;
     };
     return ["", "text-emphasis: dot", "text-emphasis: dot; text-emphasis-position: under", "text-emphasis: ''"].map(
-      (style) => [added(style, 100), added(style, 20) > 0, (added(style, 0) - added(style, 10)).toFixed(1)],
+      (style) => [added(style, 100), added(style, 0) > 0, (added(style, 0) - added(style, 10)).toFixed(1)],
     );
   });
 
