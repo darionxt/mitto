@@ -463,13 +463,19 @@ TEST(InlineLayoutAlgorithmTest, ContentSizesWithTabs) {
   }
 }
 
-// Ruby text sits on the line beside its base until ruby is laid out, and the
-// max-content width takes it as the line does.
+// The max-content width takes a ruby column as the line does, with an
+// annotation that is wider than its base and hangs over the text around it, and
+// with one that is not.
 TEST(InlineLayoutAlgorithmTest, ContentSizesWithRuby) {
-  constexpr std::u16string_view kMarkup =
-      u"<div>AB <ruby>C<rt>DEFGHIJ</rt></ruby> KL</div>";
-  EXPECT_EQ(InlineTreeForTest(kMarkup).ContentSizes().max_size,
-            WidthOf(kMarkup));
+  for (const std::u16string_view markup : {
+           u"<div>AB <ruby>C<rt>DEFGHIJ</rt></ruby> KL</div>",
+           u"<div>AB<ruby>C<rt>DEFGHIJ</rt></ruby>KL</div>",
+           u"<div>AB <ruby>CDEFGHIJ<rt>D</rt></ruby> KL</div>",
+       }) {
+    SCOPED_TRACE(markup);
+    EXPECT_EQ(InlineTreeForTest(markup).ContentSizes().max_size,
+              WidthOf(markup));
+  }
 }
 
 // The first line takes text-indent in both. A negative one leaves the first

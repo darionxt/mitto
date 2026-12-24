@@ -407,36 +407,63 @@ TEST(InlineNodeTest, PlainLinesAreNoStandIn) {
 }
 
 // What the lines are not laid out as Chrome's are for yet makes them a
-// stand-in, whether the block, a text or an inline box asks for it.
-TEST(InlineNodeTest, StandInLayoutOfStyles) {
+// stand-in: the lines that `text-decoration` draws of a ruby base on the side
+// of its annotations, whether the block, a box or a text asks for them.
+TEST(InlineNodeTest, StandInLayoutOfDecoratedRubyBase) {
   for (const std::u16string_view markup : {
-           u"<div>a<ruby>b<rt>c</rt></ruby></div>",
-           u"<div>a<ruby>b</ruby></div>",
-           u"<div>a<rt>b</rt></div>",
+           u"<div style='text-decoration-line: overline'>"
+           u"a<ruby>b<rt>c</rt></ruby></div>",
+           u"<div><ruby><span style='text-decoration-line: overline'>b</span>"
+           u"<rt>c</rt></ruby></div>",
+           u"<div style='text-decoration-line: underline'>"
+           u"<ruby style='ruby-position: under'>b<rt>c</rt></ruby></div>",
+           u"<div style='writing-mode: vertical-rl; "
+           u"text-decoration-line: underline'><ruby>b<rt>c</rt></ruby></div>",
+           // The base of the outer ruby has an inner one.
+           u"<div><ruby style='text-decoration-line: overline'>"
+           u"<ruby style='ruby-position: under'>b<rt>c</rt></ruby>"
+           u"<rt>d</rt></ruby></div>",
        }) {
-    SCOPED_TRACE(base::UTF16ToUTF8(markup));
+    SCOPED_TRACE(markup);
     const InlineTreeForTest tree(markup);
     EXPECT_TRUE(InlineNode(&tree.Block()).HasStandInLayout());
   }
 }
 
+TEST(InlineNodeTest, RubyAndTextEmphasisAreNoStandIn) {
+  for (const std::u16string_view markup : {
+           u"<div>a<ruby>b<rt>c</rt></ruby></div>",
+           u"<div>a<ruby>b</ruby></div>",
+           u"<div>a<rt>b</rt></div>",
+           u"<div style='text-emphasis-style: dot'>a</div>",
+           u"<div>a<span style='text-emphasis-style: dot'>b</span></div>",
+           // Lines on the other side, through the text, beside the ruby and in
+           // the annotation move no annotation.
+           u"<div style='text-decoration-line: underline'>"
+           u"<ruby>b<rt>c</rt></ruby></div>",
+           u"<div style='text-decoration-line: line-through'>"
+           u"<ruby>b<rt>c</rt></ruby></div>",
+           u"<div><span style='text-decoration-line: overline'>a</span>"
+           u"<ruby>b<rt>c</rt></ruby></div>",
+           u"<div><ruby>b<rt style='text-decoration-line: overline'>c</rt>"
+           u"</ruby></div>",
+       }) {
+    SCOPED_TRACE(markup);
+    const InlineTreeForTest tree(markup);
+    EXPECT_FALSE(InlineNode(&tree.Block()).HasStandInLayout());
+  }
+}
+
 // A text that changes its style is collected again, which the items tell.
 TEST(InlineNodeTest, StandInLayoutOfRestyledText) {
-  for (const auto set : {
-           +[](ComputedStyleBuilder& builder) {
-             builder.SetHyphens(Hyphens::kAuto);
-           },
-           +[](ComputedStyleBuilder& builder) {
-             builder.SetTextEmphasisMark(TextEmphasisMark::kDot);
-           },
-       }) {
-    const InlineTreeForTest tree(u"<div>a</div>");
-    const InlineNode node(&tree.Block());
-    tree.Update();
-    EXPECT_FALSE(node.HasStandInLayout());
-    Restyle(*tree.Block().FirstChild(), set);
-    EXPECT_TRUE(node.HasStandInLayout());
-  }
+  const InlineTreeForTest tree(u"<div>a</div>");
+  const InlineNode node(&tree.Block());
+  tree.Update();
+  EXPECT_FALSE(node.HasStandInLayout());
+  Restyle(*tree.Block().FirstChild(), [](ComputedStyleBuilder& builder) {
+    builder.SetHyphens(Hyphens::kAuto);
+  });
+  EXPECT_TRUE(node.HasStandInLayout());
 }
 
 // ::first-line, ::first-letter and text-box-trim count from the block and from
