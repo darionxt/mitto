@@ -574,7 +574,9 @@ def _when_cases() -> Iterator[Case]:
     )
     yield Case(
         "when-late-sheet-in-body",
-        late + "<div id=x>x</div><link rel=stylesheet href=sheets/late.css>",
+        # The parser waits for a sheet in the body, so DOMContentLoaded cannot be what releases it.
+        "<script>requestAnimationFrame(() => fetch('/release'));</script>"
+        "<div id=x>x</div><link rel=stylesheet href=sheets/late.css>",
         # The sheet comes as the parser ends, so the image can start on either side of DOMContentLoaded.
         loaded.replace("image.startTime < page.domContentLoadedEventStart, ", ""),
         sheets={"/sheets/late.css": "#x { background: url(../image.png) }"},
