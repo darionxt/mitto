@@ -245,25 +245,50 @@ TEST(CustomPropertyTest, Revert) {
   EXPECT_EQ(value_of("--i", ""), "1px");
 }
 
+// Blink registers a length by the font in an initial value where a function
+// around it hides it, and computes it without a font.
+TEST(CustomPropertyTest, InitialValueByTheFont) {
+  for (const std::string_view unit :
+       {"em", "ex", "ch", "ic", "cap", "lh", "rem", "rex", "rch", "ric", "rcap",
+        "rlh"}) {
+    SCOPED_TRACE(unit);
+    const std::string rules = Rule(
+        "--c", "<color>",
+        base::StrCat({"light-dark(lab(1 calc(1", unit, " / 1px) 2), red)"}));
+    TestCascade cascade({.properties = rules});
+    cascade.Add("font-size: 10px");
+    cascade.Apply();
+    EXPECT_EQ(cascade.ComputedValue("--c"), "lab(1 0 2)");
+  }
+}
+
 // The Typed OM shows a url() as an image where the syntax takes it as one,
 // also once the value is computed.
 TEST(CustomPropertyTest, UrlsOfImages) {
+  constexpr std::string_view kUrl = "url(data:,a)";
+  constexpr std::string_view kPair =
+      "light-dark(url(data:,a), light-dark(url(data:,b), url(data:,c)))";
   const struct {
     std::string_view syntax;
+    std::string_view value;
+    std::string_view color_scheme;
     bool is_image;
   } kCases[] = {
-      {"<url>", false},
-      {"<image>", true},
-      {"<url> | <image>", false},
-      {"<image> | <url>", true},
+      {"<url>", kUrl, "light", false},
+      {"<image>", kUrl, "light", true},
+      {"<url> | <image>", kUrl, "light", false},
+      {"<image> | <url>", kUrl, "light", true},
+      {"<image>", kPair, "light", true},
+      {"<image>", kPair, "dark", true},
   };
   for (const auto& test : kCases) {
-    SCOPED_TRACE(test.syntax);
+    SCOPED_TRACE(base::StrCat({test.syntax, " ", test.value}));
     const std::string rules =
-        base::StrCat({Rule("--initial", test.syntax, "url(data:,a)"),
-                      Rule("--set", test.syntax, "url(data:,a)")});
+        base::StrCat({Rule("--initial", test.syntax, test.value),
+                      Rule("--set", test.syntax, kUrl)});
     TestCascade cascade({.properties = rules});
-    cascade.Add("--set: url(data:,b)");
+    cascade.Add(base::StrCat(
+        {"color-scheme: ", test.color_scheme, "; --set: ", test.value}));
     cascade.Apply();
     const scoped_refptr<const ComputedStyle> style = cascade.Style();
     for (const std::u16string_view name : {u"--initial", u"--set"}) {

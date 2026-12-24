@@ -269,6 +269,19 @@ TEST(CssToLengthConversionDataTest, SetLineHeights) {
   EXPECT_EQ(ConvertPx(data, u"1rlh"), 0.0f);
 }
 
+TEST(CssToLengthConversionDataTest, NoFont) {
+  Data::Flags flags = 0;
+  const Data::FontSizes no_fonts{FontSizeStyle(), FontSizeStyle()};
+  const Data data(WritingMode::kHorizontalTb, no_fonts, no_fonts,
+                  Data::ViewportSize(), /*zoom=*/1, flags,
+                  /*element=*/nullptr);
+  for (const std::u16string_view length :
+       {u"1em", u"1ex", u"1ch", u"1ic", u"1cap", u"1lh", u"1rem", u"1rex",
+        u"1rch", u"1ric", u"1rcap", u"1rlh"}) {
+    EXPECT_EQ(ConvertPx(data, length), 0.0f);
+  }
+}
+
 TEST(CssToLengthConversionDataTest, RootElementHasItsOwnUnits) {
   Styles styles;
   Data::Flags flags = 0;

@@ -317,9 +317,22 @@
   run("a url() in computedStyleMap(), by the syntax that takes it", () =>
     ["<url>", "<image>", "<url> | <image>", "<image> | <url>", "<image>+", "<url>#"].map((syntax, index) => {
       const name = `--u${index}`;
+      const pair = "light-dark(url(data:,b), url(data:,c))";
       sheetOf(rule(name, syntax, "url(data:,a)"));
-      return [syntax, ...["", `${name}: url(data:,b)`].map((text) =>
+      return [syntax, ...["", `${name}: url(data:,b)`, `color-scheme: light; ${name}: ${pair}`,
+        `color-scheme: dark; ${name}: ${pair}`].map((text) =>
         elementOf(text).computedStyleMap().getAll(name).map((value) => `${value.constructor.name} ${value}`))];
+    }));
+
+  // Without ex, ch, ic, cap and their root units, for which Chrome crashes.
+  run("initial values by the font in a function that hides it", () =>
+    ["em", "rem", "lh", "rlh"].flatMap((unit) => [
+      `lab(1 calc(1${unit} / 1px) 2)`,
+      `light-dark(lab(1 calc(1${unit} / 1px) 2), red)`,
+      `contrast-color(lab(1 calc(1${unit} / 1px) 2))`,
+    ]).map((initial, index) => {
+      sheetOf(rule(`--f${index}`, "<color>", initial));
+      return [initial, ...valuesOf(elementOf("font-size: 10px"), `--f${index}`)];
     }));
 
   run("elements without a box or a document", () => {

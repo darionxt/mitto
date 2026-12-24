@@ -598,7 +598,9 @@ void StyleEngine::UpdateInitialData() {
     initial_data_ = nullptr;
     return;
   }
-  // ConvertRegisteredPropertyInitialValue(). No initial value goes by a font.
+  // ConvertRegisteredPropertyInitialValue(). No initial value goes by a font,
+  // except in light-dark() and contrast-color(), which Blink's check of it
+  // takes whatever they hold.
   const CssToLengthConversionData::FontSizes no_fonts{FontSizeStyle(),
                                                       FontSizeStyle()};
   CssToLengthConversionData::Flags flags = 0;
