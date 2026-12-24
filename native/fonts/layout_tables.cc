@@ -30,8 +30,10 @@ constexpr uint32_t kPositioningExtension = 9;
 constexpr uint32_t kIgnoreMarks = 0x8;
 constexpr uint32_t kMarkClass = 3;
 
-// The bit of a value's format for a change of the advance.
+// The bits of a value's format for a change of the advance, from left to right
+// and from top to bottom.
 constexpr uint32_t kXAdvance = 0x4;
+constexpr uint32_t kYAdvance = 0x8;
 
 // The most bytes of a subtable's pairs, after which its other parts stand,
 // whose places have 16 bits.
@@ -529,15 +531,17 @@ Lookup MakePairLookup(const FontTable& table, const Pairs& numbers) {
   return lookup;
 }
 
-// The lookup of `halt`, by which full-width punctuation takes half of its
-// width.
-Lookup MakeHalfWidthLookup(const FontTable& table, const TrimNumbers& trim) {
+// The lookup of `halt` or `vhal`, by which full-width punctuation takes half of
+// its width or height. `advance` is the bit of what it changes.
+Lookup MakeHalfWidthLookup(const FontTable& table,
+                           const TrimNumbers& trim,
+                           uint32_t advance) {
   const std::vector<TableRange> changes =
       ReadList<TableRange>(table, trim.changes);
   TableWriter writer;
   writer.Add16(2);
   writer.Add16(0);
-  writer.Add16(kXAdvance);
+  writer.Add16(advance);
   const size_t count_place = writer.size();
   uint32_t count = 0;
   for (const TableRange& change : changes) {
@@ -589,16 +593,22 @@ std::vector<uint8_t> MakeGpos(const FontTable& table, const FaceNumbers& face) {
       lookups.push_back(MakePairLookup(table, table.Read<Pairs>(pairs)));
     }
   }
-  if (face.trim != 0) {
+  const auto add_half_widths = [&](uint32_t trim, uint32_t feature,
+                                   uint32_t advance) {
+    if (trim == 0) {
+      return;
+    }
     if (scripts.empty()) {
       scripts[Tag("DFLT")] = {};
     }
     for (auto& [tag, features] : scripts) {
-      features[Tag("halt")] = {static_cast<uint32_t>(lookups.size())};
+      features[feature] = {static_cast<uint32_t>(lookups.size())};
     }
     lookups.push_back(
-        MakeHalfWidthLookup(table, table.Read<TrimNumbers>(face.trim)));
-  }
+        MakeHalfWidthLookup(table, table.Read<TrimNumbers>(trim), advance));
+  };
+  add_half_widths(face.trim, Tag("halt"), kXAdvance);
+  add_half_widths(face.vertical_trim, Tag("vhal"), kYAdvance);
   // Even without any of these the table is there, as HarfBuzz would otherwise
   // place the marks by itself, for which it asks what the glyphs look like.
   return MakeTable(scripts, lookups, kPositioningExtension);

@@ -25,6 +25,8 @@ from tools.fonts.write import (
 )
 
 CLAIMED = CLAIMED_FAMILIES["windows_11"]
+# The characters that HanKerning looks at first.
+TRIM_CHARACTERS = (0x3001, 0x3002, 0xFF0C, 0xFF0E, 0xFF1A, 0xFF1B, 0x201C, 0x2018, 0x201D, 0x2019)
 OTHER_NAME = "Mitto Sans"
 METRICS: dict[str, Any] = {
     "units_per_em": 1000,
@@ -64,6 +66,7 @@ def _numbers(family: str, postscript: str, text: str, advance: int = 500) -> dic
         "swaps": None,
         "unheld": {},
         "trim": None,
+        "vertical_trim": None,
         "vertical": None,
         "color": [],
         "variation": None,
@@ -249,6 +252,9 @@ def test_nothing_new_in_a_part_of_a_face_gets_into_the_data() -> None:
     lookup: dict[str, Any] = {"ignore_marks": False, "sequences": [[[65, 66], 500, 0x110000]]}
     numbers["ligatures"] = {"scripts": {"latn": {"liga": [0]}}, "lookups": {"0": lookup}}
     numbers["swaps"] = {"scripts": {"latn": {"ccmp": [1]}}, "lookups": {"1": [[65, 500, 0x110001]]}}
+    upright: dict[str, Any] = {"scripts": {"latn": {"vert": [2]}}, "lookups": {"2": [[65, 900, 0x110002]]}}
+    numbers["vertical"] = _vertical(upright)
+    numbers["vertical_trim"] = _vertical_trim()
     axis: dict[str, Any] = {"tag": "wght", "min": 400.0, "default": 400.0, "max": 700.0, "name": "Weight"}
     instance: dict[str, Any] = {"coordinates": {"wght": 700.0}, "subfamily": "Bold", "postscript": None}
     value: dict[str, Any] = {"format": 1, "flags": 0, "name": "Bold", "axis": "wght", "value": 700.0}
@@ -257,12 +263,64 @@ def test_nothing_new_in_a_part_of_a_face_gets_into_the_data() -> None:
     expected = face(copy.deepcopy(numbers), {}, CLAIMED)
     metrics = numbers["metrics"]
     parts: list[dict[str, Any]] = [metrics, metrics["os2"], metrics["post"], lookup, axis, instance, value, stat]
-    parts += [numbers["ligatures"], numbers["swaps"], numbers["variation"]]
+    parts += [numbers["ligatures"], numbers["swaps"], numbers["variation"], numbers["vertical"], upright]
+    parts += [numbers["vertical_trim"], upright["scripts"]["latn"]]
     parts += [numbers[name]["scripts"]["latn"] for name in ("ligatures", "swaps")]
     for part in parts:
         part["new"] = "mitto"
 
     assert face(numbers, {}, CLAIMED) == expected
+
+
+def _vertical(swaps: dict[str, Any] | None) -> dict[str, Any]:
+    return {"ascent": 500, "descent": -500, "line_gap": 0, "advances": [[65, [1000]]], "swaps": swaps}
+
+
+def _vertical_trim(**changed: Any) -> dict[str, Any]:
+    characters = [[c, 1000, "close"] for c in TRIM_CHARACTERS]
+    trim: dict[str, Any] = {"contextual": False, "alike": True, "characters": characters, "half_widths": []}
+    return trim | changed
+
+
+def test_the_glyphs_of_upright_text_stand_beside_its_advances() -> None:
+    lookups = {"3": [[65, 900, 0x110000], [66, 1000, 65]]}
+    swaps = {"scripts": {"kana": {"vert": [3]}}, "lookups": lookups}
+    numbers = _numbers("Tahoma", "Tahoma", "AB") | {"vertical": _vertical(swaps)}
+
+    assert face(numbers, {}, CLAIMED)["vertical"] == _vertical(swaps)
+
+    # "A" itself is 1000 units high.
+    lookups["3"] = [[66, 990, 65]]
+    with pytest.raises(ValueError, match="two advances"):
+        face(numbers, {}, CLAIMED)
+
+
+def test_upright_punctuation_is_kept_as_horizontal_punctuation_is() -> None:
+    trim = _vertical_trim(half_widths=[[0x3001, -500], [0x3002, -500], [0x110000, -510]])
+    numbers = _numbers("Tahoma", "Tahoma", "A") | {"vertical_trim": trim}
+
+    assert face(numbers, {}, CLAIMED)["vertical_trim"] == {
+        "contextual": False,
+        "ink": [[c, "close"] for c in sorted(TRIM_CHARACTERS)],
+        "half_widths": [[-510, [0x110000]], [-500, [[0x3001, 0x3002]]]],
+    }
+
+
+@pytest.mark.parametrize(
+    ("trim", "complaint"),
+    [
+        pytest.param(_vertical_trim(alike=False), "script to script", id="by script"),
+        pytest.param(_vertical_trim(contextual=True), "what is beside it", id="by what is beside it"),
+        pytest.param(
+            _vertical_trim(characters=[[c, 1000 + (c == 0x3002), "close"] for c in TRIM_CHARACTERS]),
+            "several advances",
+            id="by advance",
+        ),
+    ],
+)
+def test_upright_punctuation_that_the_data_cannot_say_is_refused(trim: dict[str, Any], complaint: str) -> None:
+    with pytest.raises(ValueError, match=complaint):
+        face(_numbers("Tahoma", "Tahoma", "A") | {"vertical_trim": trim}, {}, CLAIMED)
 
 
 def test_a_face_says_whether_it_has_classes_of_glyphs() -> None:
@@ -392,7 +450,53 @@ def test_write_refuses_substitutions_without_their_features(part: str) -> None:
 def test_emoji_keep_the_sequences_that_the_faces_ligatures_do_not_give(gathered: Path) -> None:
     found = emoji(Gathered(gathered).chrome("emoji"), FACES)
 
-    assert found == {"face": "seguiemj-0", "sequences": [["1F469 1F468", 1300]]}
+    assert found == ({"face": "seguiemj-0", "sequences": [["1F469 1F468", 1300]]}, [])
+
+
+def test_an_emoji_that_the_face_draws_as_several_glyphs_is_left_out() -> None:
+    """Two glyphs, and one ligature beside another glyph, are as wide as the glyphs that draw them."""
+    measured = {
+        "size": 1000.0,
+        "sequences": ["\U0001f469\U0001f468", "\U0001f468\U0001f469\U0001f600", "\U0001f600\U0001f600"],
+        "emoji": [2000, 2000, 1000],
+        "fonts": [[["", "SegoeUIEmoji", 1]]] * 3,
+    }
+
+    assert emoji(measured, FACES)[0]["sequences"] == [["1F600 1F600", 1000]]
+
+
+def test_an_emoji_that_one_glyph_could_draw_keeps_its_row_unless_it_is_a_flag() -> None:
+    numbers = copy.deepcopy(FACES["seguiemj-0"])
+    narrow = "\U0001f1fa\U0001f1f8\U0001f642\U0001f643"
+    numbers["advances"] += [[ord(character), [500]] for character in narrow]
+    measured = {
+        "size": 1000.0,
+        "sequences": [narrow[:2], narrow[2:], narrow[2:] + "\U0001f600"],
+        "emoji": [1000, 1000, 2000],
+        "fonts": [[["", "SegoeUIEmoji", 1]]] * 3,
+    }
+
+    found, unclear = emoji(measured, {"seguiemj-0": numbers})
+
+    assert found["sequences"] == [["1F642 1F643", 1000]]
+    assert unclear == [narrow[2:]]
+
+
+def test_an_emojis_ligatures_go_on_from_those_of_the_lookup_before() -> None:
+    numbers = copy.deepcopy(FACES["seguiemj-0"])
+    numbers["ligatures"]["scripts"] = {"DFLT": {"ccmp": [0, 1]}}
+    numbers["ligatures"]["lookups"]["1"] = {
+        "ignore_marks": False,
+        "sequences": [[[0x110000, 0x1F600], 1200, 0x110001]],
+    }
+    measured = {
+        "size": 1000.0,
+        "sequences": ["\U0001f468\U0001f469\U0001f600"],
+        "emoji": [1200],
+        "fonts": [[["", "SegoeUIEmoji", 1]]],
+    }
+
+    assert emoji(measured, {"seguiemj-0": numbers})[0]["sequences"] == []
 
 
 def test_an_emoji_with_a_character_that_the_face_lacks_is_no_ligature() -> None:
@@ -403,7 +507,7 @@ def test_an_emoji_with_a_character_that_the_face_lacks_is_no_ligature() -> None:
         "fonts": [[["", "SegoeUIEmoji", 1]]],
     }
 
-    assert emoji(measured, FACES)["sequences"] == []
+    assert emoji(measured, FACES)[0]["sequences"] == []
     with pytest.raises(ValueError, match="another width"):
         emoji(measured | {"emoji": [1300]}, FACES)
 

@@ -3,18 +3,23 @@
 import json
 from dataclasses import replace
 from pathlib import Path
+from typing import cast
 
 import pytest
 
 pytest.importorskip("fontTools")
 
+from tools.fonts.cases import ORIENTATIONS, TEXTS
+from tools.fonts.chrome import DevTools
 from tools.fonts.collect import (
     SECTIONS,
     Machine,
     Options,
+    check,
     check_inputs,
     chrome_sections,
     collect,
+    vertical,
 )
 from tools.fonts.files import unfinished, write_json
 
@@ -121,6 +126,34 @@ def test_chrome_measures_the_sections_that_are_asked_for(options: Options, tmp_p
     asked = replace(options, sections=frozenset({"matching", "fallback"}))
     assert chrome_sections(asked, machine, 1).keys() == {"matching-1", "fallback-1"}
     assert chrome_sections(asked, machine, 2) == {}
+
+
+def test_vertical_lines_are_measured_with_the_runs_of_horizontal_ones(monkeypatch: pytest.MonkeyPatch) -> None:
+    fonts: list[dict[str, object]] = []
+
+    def lengths(page: object, runs: list[tuple[dict[str, object], str]]) -> list[float]:
+        fonts.extend(font for font, _ in runs)
+        return [float(len(text)) for _, text in runs]
+
+    monkeypatch.setattr("tools.fonts.chrome.widths_of", lengths)
+    monkeypatch.setattr("tools.fonts.chrome.heights_of", lengths)
+    page = cast(DevTools, None)
+
+    widths = check(page, [None, "Arial"], 1.25)["runs"]
+    of_widths = [dict(font) for font in fonts]
+    fonts.clear()
+    heights = vertical(page, [None, "Arial"], 1.25)["runs"]
+
+    for orientation in ORIENTATIONS:
+        assert [[*run[:5], *run[6:]] for run in heights if run[5] == orientation] == widths
+        assert [
+            {name: value for name, value in font.items() if name != "orientation"}
+            for font in fonts
+            if font["orientation"] == orientation
+        ] == of_widths
+    sideways = [run for run in heights if run[5] == "sideways"]
+    assert [run[:2] + run[6:7] for run in sideways] == [[f, 16.0, text] for f in range(2) for text in range(len(TEXTS))]
+    assert len(heights) == 2 * len(widths) + len(sideways)
 
 
 def test_names_in_other_languages_are_asked_for_once() -> None:
