@@ -216,19 +216,8 @@ Node::InsertionNotificationRequest HTMLFrameOwnerElement::InsertedInto(
 void HTMLFrameOwnerElement::DidRecalcStyle(const ComputedStyle& style) {
   may_have_box_ = !style.IsEnsuredInDisplayNone();
   const bool had_box = std::exchange(last_style_had_box_, may_have_box_);
-  if (!may_have_box_ && !awaits_change_for_box_) {
-    awaits_change_for_box_ = true;
-    RunAtNextStyleChange(base::BindOnce(
-        [](const cppgc::WeakPersistent<HTMLFrameOwnerElement>& element) {
-          if (!element) {
-            return;
-          }
-          element->awaits_change_for_box_ = false;
-          if (Window* const window = element->GetDocument().DefaultView()) {
-            element->MayHaveBoxAfterFrame(*window);
-          }
-        },
-        cppgc::WeakPersistent<HTMLFrameOwnerElement>(this)));
+  if (!may_have_box_) {
+    AwaitChangeForBox();
   }
   const Element* const parent = FlatTreeParentElement();
   if (parent && parent->LastComputedStyle()->IsEnsuredInDisplayNone() &&
@@ -701,12 +690,38 @@ void HTMLFrameOwnerElement::DidCreateFrame(Window& window) {
   MayHaveBoxAfterFrame(window);
 }
 
+void HTMLFrameOwnerElement::AwaitChangeForBox() {
+  if (std::exchange(awaits_change_for_box_, true)) {
+    return;
+  }
+  RunAtNextStyleChange(base::BindOnce(
+      [](const cppgc::WeakPersistent<HTMLFrameOwnerElement>& element) {
+        if (!element) {
+          return;
+        }
+        element->awaits_change_for_box_ = false;
+        if (Window* const window = element->GetDocument().DefaultView()) {
+          element->MayHaveBoxAfterFrame(*window);
+        }
+      },
+      cppgc::WeakPersistent<HTMLFrameOwnerElement>(this)));
+}
+
 void HTMLFrameOwnerElement::MayHaveBoxAfterFrame(Window& window) {
   window.RequestPostLifecycleSteps(base::BindOnce(
       [](const cppgc::WeakPersistent<HTMLFrameOwnerElement>& element) {
-        if (element) {
-          element->may_have_box_ = true;
+        if (!element || !element->IsConnected()) {
+          return;
         }
+        // Nothing has gone by a style that was never asked for.
+        if (element->LastComputedStyle()) {
+          element->GetDocument().UpdateStyleAndLayoutTreeForElement(*element);
+          if (element->LastComputedStyle()->IsEnsuredInDisplayNone()) {
+            element->AwaitChangeForBox();
+            return;
+          }
+        }
+        element->may_have_box_ = true;
       },
       cppgc::WeakPersistent<HTMLFrameOwnerElement>(this)));
 }

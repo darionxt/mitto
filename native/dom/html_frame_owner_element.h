@@ -217,8 +217,11 @@ class HTMLFrameOwnerElement : public HTMLElement {
   // The element has a new frame, in a document of `window`.
   void DidCreateFrame(Window& window);
   // Has the element count as one with a box once `window` has drawn a frame,
-  // until its next style says that it has none.
+  // until its next style says that it has none. One that is still hidden then
+  // waits for the next change.
   void MayHaveBoxAfterFrame(Window& window);
+  // Does so at the next change of the document's styles.
+  void AwaitChangeForBox();
   // Works out the container policy again, as Blink's UpdateContainerPolicy()
   // does when an attribute that it comes from changes and before each load.
   void UpdateContainerPolicy();
