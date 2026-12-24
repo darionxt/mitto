@@ -60,7 +60,7 @@ def test_the_cases_are_those_of_the_recording(cases: dict[str, Any]) -> None:
 
 def test_an_object_lasts_as_long_as_something_holds_it() -> None:
     # An element keeps the objects of its pseudo-elements weakly, as in Blink, and each keeps the one that it is on.
-    # gc() is V8's, which --expose-gc gives the Page program.
+    # gc() is V8's, which --expose-gc gives the Page program. Chrome for Testing gave the same with that flag.
     script = """(async () => {
         const element = document.body;
         let gone;
