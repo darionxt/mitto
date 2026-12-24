@@ -117,6 +117,17 @@ bool MediaAttributeMatches(const Document& document,
 // static
 MediaQueryList* MediaQueryList::Create(Window* window,
                                        const std::u16string& query) {
+  Document& document = window->GetDocument();
+  const Frame* const frame = window->GetFrame();
+  const bool is_in_load_event =
+      !document.LoadEventStillNeeded() && !document.LoadEventFinished();
+  if (frame && frame->Owner() && document.ReadyState() == u"complete" &&
+      document.HaveRenderBlockingStylesheetsLoaded() && !is_in_load_event &&
+      !document.GetLayoutView()) {
+    // The first layout of a frame's document brings the style of the frame's
+    // element up to date, by which the queries go.
+    document.UpdateStyleAndLayout();
+  }
   const MediaQueryFeatures features = MediaQueryFeatures::From(
       bindings::PerIsolateData::From(v8::Isolate::GetCurrent())->features());
   return bindings::MakeGarbageCollected<MediaQueryList>(
