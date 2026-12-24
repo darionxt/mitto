@@ -15,6 +15,7 @@
 
 #include <stdint.h>
 
+#include <array>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -42,6 +43,7 @@
 #include "mitto/style/computed_style.h"
 #include "mitto/style/style_grid_types.h"
 #include "mitto/test/layout/box_tree_for_test.h"
+#include "mitto/test/layout/geometry_for_test.h"
 #include "mitto/test/style/test_cascade.h"
 #include "mitto/test/unit_test.h"
 #include "v8/include/cppgc/persistent.h"
@@ -81,7 +83,8 @@ LayoutBox* AddBox(BoxTreeForTest& tree,
 // there, such as "210,160 end center".
 std::string StaticPlace(const LayoutBox* box) {
   const LogicalStaticPosition& position = box->GetStaticPosition();
-  constexpr std::string_view kEdges[] = {"start", "center", "end"};
+  constexpr auto kEdges =
+      std::to_array<std::string_view>({"start", "center", "end"});
   return base::StrCat(
       {base::NumberToString(position.offset.inline_offset.ToDouble()), ",",
        base::NumberToString(position.offset.block_offset.ToDouble()), " ",

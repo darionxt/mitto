@@ -132,7 +132,7 @@ def test_an_item_of_a_flexible_box_has_the_size_that_its_line_gives_it() -> None
     [
         ("", "width", False),
         ("padding-left: 10px", "padding-left", False),
-        # A percentage goes by the area of the item, which a box does not keep.
+        # In Chrome, the area that an item with a margin or a padding is in decides what a percentage is of.
         ("padding-left: 10%", "padding-left", True),
         ("padding-left: 10%", "width", True),
         ("padding-left: 10%; box-sizing: border-box", "width", False),
@@ -144,10 +144,10 @@ def test_a_percentage_of_a_grid_item_is_a_known_gap(style: str, name: str, is_ga
     _, known_gaps = _evaluate(
         f"""((style, name) => {{
           document.body.innerHTML =
-              "<div style='display: grid; width: 200px; grid-template-columns: 50px 150px'><p></p></div>";
-          const p = document.querySelector('p');
-          p.style.cssText = style;
-          return JSON.stringify(getComputedStyle(p).getPropertyValue(name));
+              "<div style='display: grid; width: 200px; grid-template-columns: 50px 150px'><div></div></div>";
+          const item = document.querySelector('div > div');
+          item.style.cssText = style;
+          return JSON.stringify(getComputedStyle(item).getPropertyValue(name));
         }})({json.dumps(style)}, {json.dumps(name)})"""
     )
     assert ("Window.prototype.getComputedStyle" in known_gaps) == is_gap

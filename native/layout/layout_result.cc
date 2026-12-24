@@ -10,6 +10,7 @@
 #include "mitto/layout/box_fragment_builder.h"
 #include "mitto/layout/casting.h"
 #include "mitto/layout/fragment_builder.h"
+#include "mitto/layout/grid/grid_data.h"
 #include "mitto/layout/inline/line_box_fragment_builder.h"
 #include "mitto/layout/logical_fragment.h"
 #include "mitto/layout/physical_box_fragment.h"

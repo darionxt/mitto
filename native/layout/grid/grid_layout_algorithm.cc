@@ -14,6 +14,7 @@
 #include "base/notreached.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/heap_value_vector.h"
+#include "mitto/dom/node.h"
 #include "mitto/layout/constraint_space_builder.h"
 #include "mitto/layout/disable_layout_side_effects_scope.h"
 #include "mitto/layout/grid/grid_baseline_accumulator.h"
@@ -510,7 +511,7 @@ LayoutUnit GridLayoutAlgorithm::ContributionSizeForGridItem(
           sizing_subtree.SubgridSizingSubtree(*grid_item), space);
     }
     return node.ComputeMinMaxSizes(item_style.GetWritingMode(), type, space,
-                                   MinMaxSizesInput::UnconstrainedUntriaged());
+                                   MinMaxSizesInput::Unconstrained());
   };
 
   auto MinOrMaxContentSize = [&](bool is_min_content) -> LayoutUnit {
@@ -601,7 +602,8 @@ LayoutUnit GridLayoutAlgorithm::ContributionSizeForGridItem(
                                      ? subgridded_item.Columns(writing_mode)
                                      : subgridded_item.Rows(writing_mode);
 
-  const auto margins = ComputeMarginsFor(space, item_style, constraint_space);
+  const auto margins = ComputeMarginsFor(
+      space, item_style, constraint_space.GetWritingDirection());
   const auto& [begin_set_index, end_set_index] =
       subgridded_item->SetIndices(track_collection.Direction());
 
@@ -1442,7 +1444,8 @@ void GridLayoutAlgorithm::PlaceGridItems(
         child_layout_subtree, &containing_grid_area);
 
     const auto& item_style = grid_item.node.Style();
-    const auto margins = ComputeMarginsFor(space, item_style, container_space);
+    const auto margins = ComputeMarginsFor(
+        space, item_style, container_space.GetWritingDirection());
 
     auto* result = grid_item.node.Layout(space);
     const auto& physical_fragment =

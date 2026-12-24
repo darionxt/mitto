@@ -104,6 +104,12 @@ class GridSizingTree {
 
  public:
   struct GridTreeNode {
+    // Without default member initializers, which a struct inside a class
+    // cannot use before the end of that class, where HeapValueVector already
+    // asks whether it has a default value.
+    GridTreeNode()
+        : subtree_size(1), writing_mode(WritingMode::kHorizontalTb) {}
+
     void Trace(cppgc::Visitor* visitor) const {
       visitor->Trace(grid_items);
       visitor->Trace(layout_data);
@@ -112,7 +118,7 @@ class GridSizingTree {
     cppgc::Member<GridItems> grid_items;
     // TODO(crbug.com/460491953): Make this cppgc::Member<const GridLayoutData>
     cppgc::Member<GridLayoutData> layout_data;
-    uint32_t subtree_size{1};
+    uint32_t subtree_size;
     WritingMode writing_mode;
   };
 

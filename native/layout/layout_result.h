@@ -33,6 +33,7 @@ namespace mitto {
 
 class BoxFragmentBuilder;
 class FragmentBuilder;
+class GridLayoutData;
 class LineBoxFragmentBuilder;
 
 // The LayoutResult stores the resulting data from layout. This includes

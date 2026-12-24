@@ -30,6 +30,7 @@
 namespace mitto {
 
 class FragmentItemsBuilder;
+class GridLayoutData;
 
 class BoxFragmentBuilder final : public FragmentBuilder {
   CPPGC_STACK_ALLOCATED();
