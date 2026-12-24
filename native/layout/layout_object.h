@@ -72,6 +72,7 @@
 #include "mitto/layout/casting.h"
 #include "mitto/style/computed_style.h"
 #include "v8/include/cppgc/garbage-collected.h"
+#include "v8/include/cppgc/macros.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
 
@@ -340,10 +341,40 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
 
   // The containers.
 
+  // Says whether a walk up to a container passed a given ancestor, as
+  // Blink's LayoutObject::AncestorSkipInfo does for the mappings of
+  // coordinates, which then stop there.
+  class AncestorSkipInfo {
+    CPPGC_STACK_ALLOCATED();
+
+   public:
+    explicit AncestorSkipInfo(const LayoutObject* ancestor)
+        : ancestor_(ancestor) {}
+
+    // Update skip info output based on the layout object passed.
+    void Update(const LayoutObject& object) {
+      if (&object == ancestor_) {
+        ancestor_skipped_ = true;
+      }
+    }
+
+    bool AncestorSkipped() const { return ancestor_skipped_; }
+
+   private:
+    // Input: A potential ancestor to look for. If we walk past this one while
+    // walking the ancestry in search of some containing block, ancestorSkipped
+    // will be set to true.
+    const LayoutObject* ancestor_;
+    // Output: Set to true if |ancestor| was walked past while walking the
+    // ancestry.
+    bool ancestor_skipped_ = false;
+  };
+
   // What the box's position is computed against: the parent, but for a
   // positioned box the ancestor that its position names, which may be an
-  // inline box. Null for the view, and in a tree that has none.
-  LayoutObject* Container() const;
+  // inline box. Null for the view, and in a tree that has none. `skip_info`
+  // learns whether the walk went past its ancestor.
+  LayoutObject* Container(AncestorSkipInfo* skip_info = nullptr) const;
   // The box that Container() is or is in.
   LayoutBox* ContainingBlock() const;
   // The block whose fragment items hold this object's: the block of the
@@ -544,8 +575,10 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   void SetPreviousSibling(LayoutObject* previous) { previous_ = previous; }
   void SetNextSibling(LayoutObject* next) { next_ = next; }
 
-  LayoutObject* ContainerForAbsolutePosition() const;
-  LayoutObject* ContainerForFixedPosition() const;
+  LayoutObject* ContainerForAbsolutePosition(
+      AncestorSkipInfo* skip_info = nullptr) const;
+  LayoutObject* ContainerForFixedPosition(
+      AncestorSkipInfo* skip_info = nullptr) const;
 
   void InvalidateContainerIntrinsicLogicalWidths();
 
