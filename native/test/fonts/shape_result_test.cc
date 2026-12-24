@@ -32,6 +32,7 @@
 #include "mitto/fonts/font_width_variant.h"
 #include "mitto/fonts/harfbuzz_shaper.h"
 #include "mitto/fonts/run_segmenter.h"
+#include "mitto/fonts/shape_result_spacing.h"
 #include "mitto/fonts/simple_font_data.h"
 #include "mitto/fonts/text_spacing_trim.h"
 #include "mitto/test/fonts/font_test_helpers.h"
@@ -534,6 +535,44 @@ TEST(HarfBuzzShaperTest, WidthVariantTrimsNoPunctuation) {
             width(TextSpacingTrim::kSpaceAll, kHalfWidth));
 }
 
+// Not one of Blink's tests: in upright text it is `vhal` that trims, of the
+// glyphs that `vert` draws. What is turned on its side is trimmed by `halt`.
+TEST(HarfBuzzShaperTest, TrimsUprightPunctuation) {
+  constexpr std::u16string_view kText = u"\u3042\uFF08\uFF08\u3044";
+  for (const FontOrientation orientation :
+       {FontOrientation::kVerticalUpright, FontOrientation::kVerticalMixed,
+        FontOrientation::kVerticalRotated}) {
+    const auto height = [&](TextSpacingTrim trim) {
+      FontDescription description =
+          VerticalDescription(orientation, u"Yu Gothic");
+      description.computed_size = 20;
+      description.text_spacing_trim = trim;
+      return Font(TestFontCache(), description)
+          .Shape(kText, TextDirection::kLtr)
+          .Width();
+    };
+    EXPECT_EQ(height(TextSpacingTrim::kSpaceAll), 80);
+    EXPECT_EQ(height(TextSpacingTrim::kNormal), 70);
+  }
+}
+
+// Not one of Blink's tests: `text-combine-upright` asks for a font's narrower
+// glyphs, which Yu Gothic has for digits: 1024, 682 and 512 of its 2048 units
+// wide.
+TEST(HarfBuzzShaperTest, WidthVariantsAreNarrower) {
+  const auto width = [](std::u16string_view text, FontWidthVariant variant) {
+    FontDescription description = TestFontDescription(u"Yu Gothic");
+    description.computed_size = 64;
+    description.width_variant = variant;
+    return Font(TestFontCache(), description)
+        .Shape(text, TextDirection::kLtr)
+        .Width();
+  };
+  EXPECT_EQ(width(u"12", kHalfWidth), 64);
+  EXPECT_EQ(width(u"123", kThirdWidth), 63.9375f);
+  EXPECT_EQ(width(u"1234", kQuarterWidth), 64);
+}
+
 // Not one of Blink's tests: upright glyphs take their advances from top to
 // bottom, which MS Gothic has as 1em for U+6C34 and for "0".
 TEST(HarfBuzzShaperTest, UprightAdvances) {
@@ -579,6 +618,67 @@ TEST(HarfBuzzShaperTest, UprightWithoutVerticalMetrics) {
   const ShapeResult result = font.Shape(u"lll", TextDirection::kLtr);
   EXPECT_EQ(result.Width(), 3 * height);
   EXPECT_EQ(data.ZeroInlineSize(), height);
+}
+
+// Not one of Blink's tests: Windows' emoji font draws a flag as its two
+// letters, and each of them is as tall as any other emoji.
+TEST(HarfBuzzShaperTest, UprightFlagIsTwoGlyphs) {
+  const Font font(TestFontCache(),
+                  VerticalDescription(FontOrientation::kVerticalUpright,
+                                      u"Segoe UI Emoji"));
+  const float height = font.Shape(u"\U0001F600", TextDirection::kLtr).Width();
+  ASSERT_TRUE(height > 0);
+  EXPECT_EQ(font.Shape(u"\U0001F1FA\U0001F1F8", TextDirection::kLtr).Width(),
+            2 * height);
+}
+
+// Not one of Blink's tests, and not measured in Chrome: the two letters of a
+// flag are one cluster in HarfBuzz's hb_set_unicode_props(), and one grapheme
+// in GraphemesClusterList(), by which Blink's
+// ShapeResultRun::XPositionForOffset() divides a cluster. So nothing comes
+// between their glyphs.
+TEST(HarfBuzzShaperTest, FlagIsOneCluster) {
+  constexpr std::u16string_view kFlags =
+      u"\U0001F1FA\U0001F1F8\U0001F1EF\U0001F1F5";
+  constexpr uint32_t kLength = 4;
+  for (const FontOrientation orientation :
+       {FontOrientation::kHorizontal, FontOrientation::kVerticalUpright}) {
+    FontDescription description =
+        VerticalDescription(orientation, u"Segoe UI Emoji");
+    const Font font(TestFontCache(), description);
+    const ShapeResult result = font.Shape(kFlags, TextDirection::kLtr);
+    EXPECT_EQ(GlyphsOf(result).size(), 4u);
+    const float first =
+        font.Shape(kFlags.substr(0, kLength), TextDirection::kLtr).Width();
+    const std::vector<float> ends = {0, first, result.Width()};
+
+    result.EnsurePositionData();
+    for (uint32_t i = 0; i < 2 * kLength; ++i) {
+      const uint32_t flag = i / kLength;
+      const bool is_inside = i % kLength != 0;
+      // Where a Range that ends there would.
+      EXPECT_EQ(result.PositionForOffset(i, AdjustMidCluster::kToStart),
+                ends[flag]);
+      EXPECT_EQ(result.PositionForOffset(i), ends[flag + is_inside]);
+      EXPECT_EQ(result.CaretPositionForOffset(i, kFlags),
+                ends[flag + is_inside]);
+      EXPECT_EQ(result.PreviousSafeToBreakOffset(i), flag * kLength);
+      EXPECT_EQ(result.CachedPreviousSafeToBreakOffset(i), flag * kLength);
+      EXPECT_EQ(result.NextSafeToBreakOffset(i), (flag + is_inside) * kLength);
+    }
+    for (float x = 0; x < result.Width(); x += 0.5f) {
+      EXPECT_EQ(result.OffsetForPosition(x), x < first ? 0 : kLength);
+      EXPECT_EQ(result.CaretOffsetForHitTest(x, kFlags) % kLength, 0u);
+    }
+
+    description.letter_spacing = 2;
+    ShapeResult spaced =
+        Font(TestFontCache(), description).Shape(kFlags, TextDirection::kLtr);
+    spaced.ApplySpacing(
+        ShapeResultSpacing(kFlags, description,
+                           /*allow_word_spacing_anywhere=*/true));
+    EXPECT_EQ(spaced.Width(), result.Width() + 4);
+  }
 }
 
 // Not one of Blink's tests: in mixed text, what is turned on its side keeps

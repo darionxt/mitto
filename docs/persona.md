@@ -582,7 +582,7 @@ The two have fonts of their own, so there are numbers for each, and a Machine's 
 | `list.json` | The version of Windows and of Chrome that the numbers come from, and each font file by its name, size and SHA-256, with its faces |
 | `faces/*.json` | A face, or a variable face at the coordinates of one of its named instances |
 | `strikes.json` | The widths that GDI gives at whole sizes, for the few faces with bitmap strikes that Chrome measures that way, and the characters that a made-up bold leaves as wide as they are |
-| `emoji.json` | The width of each of Unicode's emoji sequences in Segoe UI Emoji that its glyphs alone do not give |
+| `emoji.json` | The width of each of Unicode's emoji sequences that Segoe UI Emoji's own glyphs and ligatures do not give |
 | `families.json` | The families as DirectWrite groups the faces, with the weight, width and style of each font in them. Beside the faces' own fonts those are the bold and slanted ones that DirectWrite makes up. It has the fonts of Windows' own files alone, and none that an app adds to one of those families |
 | `fallback.json` | The face that draws a character which the page's own font has not, where Chrome asks DirectWrite for one |
 
@@ -595,9 +595,10 @@ A face holds:
 - **Its advances**, in the font's units, by character, and the advance of the glyph that stands for a character that it lacks. A glyph that no character has, such as a ligature's, is numbered from 0x110000 on.
 - **Its kerning**, as classes of first and second glyphs with a value for each two, by script and in the font's order of lookups.
 - **Its ligatures and single substitutions**, by the glyphs' numbers.
-- **Which of those a page can turn off**: whether the font has them under `liga`, `clig` or `calt`, the features that `letter-spacing` and `font-variant-ligatures` turn off. All others are held as if they were under `ccmp`, and no other feature is named.
+- **Which of those a page can turn off**: whether the font has them under `liga`, `clig` or `calt`, the features that `letter-spacing` and `font-variant-ligatures` turn off. All others are held as if they were under `ccmp`. The glyphs of half, a third and a quarter of the width, which only `text-combine-upright` and `font-feature-settings` turn on, stand under `hwid`, `twid` and `qwid`. No other feature is named.
 - **Whether it has glyph classes** in its `GDEF` table, and which characters are marks by them. HarfBuzz goes by Unicode's categories in a font without any.
-- **Its advances in vertical text**, and for full-width punctuation where its ink is and how much narrower its half-width form is, as Blink trims it.
+- **Its advances in vertical text**, and the glyphs that its `vert` feature puts in others' place there, with their advances from top to bottom.
+- **How Blink trims full-width punctuation**: where its ink is and how much narrower its half-width form is, and in upright vertical text the same from top to bottom.
 
 [`tools/fonts/write.py`](../tools/fonts/write.py) writes the files, and takes over only what it names, so something new in what a Windows machine gives stays out until a change lets it in. [`native/fonts/make_font_data.py`](../native/fonts/make_font_data.py) packs both folders into the table that a Page reads ([building.md](building.md#the-fonts-numbers)).
 
@@ -612,6 +613,8 @@ A face holds:
 | Arabic | Calibri and Calibri Light | 136 | 32 | 136 | 32 |
 | ASCII's characters in a row | Gabriola | 68 | 0 | 68 | 0 |
 | Japanese | Mongolian Baiti | 68 | 0 | 68 | 68 |
+
+In vertical lines the heights of the same texts were checked, at the same sizes and scales in upright and in mixed orientation, and at 16 px on their side. On Windows 11, 206,412 of 243,880 come out exact, and on Windows 10, 209,504 of 247,520. Of the others, 19,380 and 19,656 are the families and texts of the table, and 18,088 and 18,360 the emoji in every family but Segoe UI Symbol, one of which Segoe UI Emoji draws as several glyphs.
 
 Han text is not in the count, for every family alike, since which font draws it goes by more than the family.
 
