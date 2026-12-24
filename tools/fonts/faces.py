@@ -38,7 +38,8 @@ What comes out is names, a version, a hash and numbers, keyed by character, neve
 metrics, which characters it covers and their advances, its kerning pairs, its ligatures of characters, its vertical
 advances, its bitmap strikes and its gasp ranges. Outlines, hints, bitmaps and any table's bytes stay where they are.
 A glyph that no character has and that the shaper puts in characters' place, such as Calibri's "tt", has a number of
-mitto's own from `FIRST_DRAWN_GLYPH` up, by which the kerning around it is kept.
+mitto's own from `FIRST_DRAWN_GLYPH` up, by which the kerning around it is kept. Those that only `vert` or a feature of
+narrower glyphs puts there are numbered after the others, and nothing but these features' own numbers names them.
 The name table is read only through `NameGuard`, which refuses every name but the face's names.
 
 Which lookups and pairs count follows HarfBuzz, which shapes in Chrome: kerning from GPOS's `kern` feature for the
@@ -77,6 +78,11 @@ DEFAULT_SUBSTITUTIONS = ("ccmp", "locl", "rlig", "calt", "clig", "liga", "rclt")
 _CAN_BE_OFF = ("liga", "clig", "calt")
 _STAYS_ON = "ccmp"
 DEFAULT_POSITIONING = ("abvm", "blwm", "curs", "dist", "kern", "mark", "mkmk")
+# The features of narrower glyphs, which only `text-combine-upright` and `font-variant-east-asian` turn on.
+WIDTH_FEATURES = ("hwid", "twid", "qwid")
+# What HarfBuzz applies to upright vertical text: the first by itself, and of the default features only the others.
+VERTICAL_FEATURE = "vert"
+_VERTICAL_SUBSTITUTIONS = ("ccmp", "locl", "rlig")
 
 # The scripts whose lookups HarfBuzz takes for a script that the table has not, in order.
 _LAST_SCRIPTS = ("DFLT", "dflt", "latn")
@@ -239,6 +245,12 @@ class Face:
         drawn = {glyph for glyph in _drawn_in_place(font) if glyph not in self.characters_of}
         for number, glyph in enumerate(sorted(drawn, key=font.getGlyphID), FIRST_DRAWN_GLYPH):
             self.characters_of[glyph] = [number]
+        # The glyphs that only `vert` or a feature of narrower glyphs draws.
+        later = _drawn_when_asked(font) - self.characters_of.keys()
+        self._drawn_later = {
+            glyph: number
+            for number, glyph in enumerate(sorted(later, key=font.getGlyphID), FIRST_DRAWN_GLYPH + len(drawn))
+        }
         metrics = font["hmtx"].metrics
         self.glyph_advance: dict[str, int] = {glyph: metrics[glyph][0] for glyph in metrics}
 
@@ -250,6 +262,12 @@ class Face:
         for glyph in glyphs:
             out += self.characters_of.get(glyph, [])
         return out
+
+    def numbers_of(self, glyph: str) -> list[int]:
+        """The characters of a glyph, or its number if it has none, also of a glyph that only `vert` or a feature of
+        narrower glyphs draws."""
+        later = self._drawn_later.get(glyph)
+        return self.characters_of.get(glyph, []) if later is None else [later]
 
     def marks(self) -> list[int] | None:
         """The characters whose glyph GDEF calls a mark, whose advance HarfBuzz zeroes.
@@ -267,7 +285,31 @@ class Face:
         vhea = self.font["vhea"]
         metrics = self.font["vmtx"].metrics
         advances = {cp: metrics[glyph][0] for cp, glyph in self.cmap.items() if glyph in metrics}
-        return {"ascent": vhea.ascent, "descent": vhea.descent, "line_gap": vhea.lineGap, "advances": runs(advances)}
+        return {
+            "ascent": vhea.ascent,
+            "descent": vhea.descent,
+            "line_gap": vhea.lineGap,
+            "advances": runs(advances),
+            "swaps": self._upright_swaps(),
+        }
+
+    def _upright_swaps(self) -> dict[str, Any] | None:
+        """The glyphs that `vert` puts in one glyph's place, as `swaps` has those of the other features, but with the
+        new glyph's advance from top to bottom."""
+        if "GSUB" not in self.font:
+            return None
+        table, metrics = self.font["GSUB"].table, self.font["vmtx"].metrics
+        scripts = _vertical_scripts(table)
+        lookups: dict[str, list[list[int]]] = {}
+        for index in _used(scripts):
+            found = {
+                character: [character, metrics[new][0], self.numbers_of(new)[0]]
+                for old, new in _single_substitution(table, index).items()
+                for character in self.numbers_of(old)
+            }
+            if found:
+                lookups[str(index)] = [found[character] for character in sorted(found)]
+        return {"scripts": _held(scripts, lookups), "lookups": lookups} if lookups else None
 
 
 def _x_advance(value: Any) -> int:
@@ -309,15 +351,46 @@ def _script_lookups(table: Any, features: tuple[str, ...]) -> dict[str, list[int
 
 
 def _script_substitutions(table: Any, features: tuple[str, ...]) -> dict[str, dict[str, list[int]]]:
-    """For each script, the lookups of `features` that a page can turn off by their feature, and the rest."""
+    """For each script, the lookups of `features` that a page can turn off or on by their feature, and the rest."""
     kinds: dict[str, tuple[str, ...]] = {}
     for feature in features:
-        kind = feature if feature in _CAN_BE_OFF else _STAYS_ON
+        kind = feature if feature in (*_CAN_BE_OFF, *WIDTH_FEATURES) else _STAYS_ON
         kinds[kind] = (*kinds.get(kind, ()), feature)
     out: dict[str, dict[str, list[int]]] = {}
     for kind, of_kind in kinds.items():
         for script, lookups in _script_lookups(table, of_kind).items():
             out.setdefault(script, {})[kind] = lookups
+    return out
+
+
+def _vertical_scripts(table: Any) -> dict[str, dict[str, list[int]]]:
+    """For each script, the lookups of `vert`.
+
+    HarfBuzz takes the table's first `vert` for a script without one, and for a text of no script that the table has.
+    """
+    if table.FeatureList is None or table.LookupList is None:
+        return {}
+    every = [record.Feature for record in table.FeatureList.FeatureRecord if record.FeatureTag == VERTICAL_FEATURE]
+    if not every:
+        return {}
+    first = sorted(set(every[0].LookupListIndex))
+    own = _script_lookups(table, (VERTICAL_FEATURE,))
+    if own.keys().isdisjoint(_LAST_SCRIPTS):
+        own[_LAST_SCRIPTS[0]] = first
+    return {script: {VERTICAL_FEATURE: lookups or first} for script, lookups in own.items()}
+
+
+def _used(scripts: Mapping[str, Mapping[str, Iterable[int]]]) -> list[int]:
+    """The lookups of the scripts' features, in the order HarfBuzz applies them."""
+    return sorted({index for features in scripts.values() for used in features.values() for index in used})
+
+
+def _single_substitution(table: Any, index: int) -> dict[str, str]:
+    """The glyphs that a lookup puts in one glyph's place whatever is around it. The first subtable that has it holds."""
+    out: dict[str, str] = {}
+    for kind, subtable in _subtables(table.LookupList.Lookup[index], _EXTENSION_SUBSTITUTION):
+        if kind == _SINGLE_SUBSTITUTION:
+            out = {**subtable.mapping, **out}
     return out
 
 
@@ -346,6 +419,20 @@ def _drawn_in_place(font: TTFont) -> set[str]:
     return out
 
 
+def _drawn_when_asked(font: TTFont) -> set[str]:
+    """The glyphs that `vert`, in a face with advances from top to bottom, and the features of narrower glyphs put in
+    another glyph's place."""
+    if "GSUB" not in font or font["GSUB"].table.LookupList is None:
+        return set()
+    table = font["GSUB"].table
+    indices = {i for used in _script_lookups(table, WIDTH_FEATURES).values() for i in used}
+    if "vhea" in font and "vmtx" in font:
+        indices |= set(_used(_vertical_scripts(table)))
+    drawn = {glyph for index in indices for glyph in _single_substitution(table, index).values()}
+    # MingLiU-ExtB's `vert` has a glyph that the font does not, in its own place, to which no character leads.
+    return drawn.intersection(font.getGlyphOrder())
+
+
 def _script_features(table: Any, feature: str) -> dict[str, bool]:
     """Whether each script's default language system has `feature`, whatever its lookups."""
     if table.ScriptList is None or table.FeatureList is None:
@@ -358,31 +445,36 @@ def _script_features(table: Any, feature: str) -> dict[str, bool]:
     }
 
 
-def _bounds_class(glyph: Any, advance: int) -> str:
-    """Where a glyph's ink is in its advance, as HanKerning's `CharTypeFromBounds()` sorts glyphs."""
+def _bounds_class(start: int, end: int, advance: int) -> str:
+    """Where a glyph's ink, from `start` to `end`, is in its advance, as HanKerning's `CharTypeFromBounds()` sorts
+    glyphs."""
     half = advance / 2
-    left, right = getattr(glyph, "xMin", 0), getattr(glyph, "xMax", 0)
-    if right <= half:
+    if end <= half:
         return "close"
-    if left >= half:
+    if start >= half:
         return "open"
-    return "middle" if right - left <= half and left >= half / 2 else "other"
+    return "middle" if end - start <= half and start >= half / 2 else "other"
 
 
-def _half_widths(face: Face) -> list[list[int]]:
-    """How far `halt` moves each character and changes its advance, in design units, in the scripts' default language."""
+def _half_widths(face: Face, lookups: Iterable[int], advance: str) -> dict[int, int]:
+    """How the lookups of `halt`, or of `vhal`, change each character's `advance`, in design units."""
     table = face.font["GPOS"].table
-    found: dict[int, list[int]] = {}
-    for index in sorted({i for used in _script_lookups(table, ("halt",)).values() for i in used}):
+    found: dict[int, int] = {}
+    for index in lookups:
         for kind, subtable in _subtables(table.LookupList.Lookup[index], _EXTENSION_POSITIONING):
             if kind != _SINGLE_POSITIONING:
                 continue
             for place, glyph in enumerate(subtable.Coverage.glyphs):
                 value = subtable.Value if subtable.Format == 1 else subtable.Value[place]
-                placement = int(getattr(value, "XPlacement", 0) or 0)
-                for character in face.characters_of.get(glyph, []):
-                    found.setdefault(character, [character, placement, _x_advance(value)])
-    return [found[character] for character in sorted(found)]
+                for character in face.numbers_of(glyph):
+                    found.setdefault(character, int(getattr(value, advance, 0) or 0))
+    return found
+
+
+def _of_every_script(face: Face, feature: str, advance: str) -> list[list[int]]:
+    """How `feature` changes each character's `advance`, in the scripts' default language."""
+    lookups = sorted({i for used in _script_lookups(face.font["GPOS"].table, (feature,)).values() for i in used})
+    return [list(row) for row in sorted(_half_widths(face, lookups, advance).items())]
 
 
 def punctuation_trim(face: Face) -> dict[str, Any] | None:
@@ -398,25 +490,80 @@ def punctuation_trim(face: Face) -> dict[str, Any] | None:
     features = {record.FeatureTag for record in font["GPOS"].table.FeatureList.FeatureRecord}
     if "halt" not in features or not all(character in face.cmap for character in TRIM_CHARACTERS):
         return None
-    glyphs = {character: face.cmap[character] for character in TRIM_CHARACTERS}
-    advances = {character: face.glyph_advance[glyph] for character, glyph in glyphs.items()}
-    classes = {c: _bounds_class(font["glyf"][glyph], advances[c]) for c, glyph in glyphs.items()}
+    rows: list[list[Any]] = []
+    for character in TRIM_CHARACTERS:
+        glyph, advance = font["glyf"][face.cmap[character]], face.glyph_advance[face.cmap[character]]
+        ink = _bounds_class(getattr(glyph, "xMin", 0), getattr(glyph, "xMax", 0), advance)
+        rows.append([character, advance, ink])
     return {
         "contextual": "chws" in features,
-        "characters": [[c, advances[c], classes[c]] for c in TRIM_CHARACTERS],
-        "half_widths": _half_widths(face),
+        "characters": rows,
+        "half_widths": _of_every_script(face, "halt", "XAdvance"),
     }
 
 
+def vertical_trim(face: Face) -> dict[str, Any] | None:
+    """The same of upright vertical text, for which HanKerning asks for `vhal` and `vchw`, and looks at the glyphs that
+    `vert` puts in the characters' place, from top to bottom.
+
+    `alike` says whether the glyphs of every script are sorted alike, and none is changed in two ways. None for a face
+    without `trim`'s numbers too.
+    """
+    font = face.font
+    if punctuation_trim(face) is None or "vhea" not in font or "vmtx" not in font:
+        return None
+    features = {record.FeatureTag for record in font["GPOS"].table.FeatureList.FeatureRecord}
+    if "vhal" not in features:
+        return None
+    sorted_by_script: list[list[list[Any]]] = []
+    for upright in _upright_glyphs(font):
+        rows: list[list[Any]] = []
+        for character in TRIM_CHARACTERS:
+            name = upright.get(face.cmap[character], face.cmap[character])
+            # A glyph's origin is above its ink by its top side bearing. Only outlines of the other kind have a `VORG`.
+            glyph, (advance, top) = font["glyf"][name], font["vmtx"].metrics[name]
+            height = getattr(glyph, "yMax", 0) - getattr(glyph, "yMin", 0)
+            rows.append([character, advance, _bounds_class(top, top + height, advance)])
+        sorted_by_script.append(rows)
+    half_widths = _of_every_script(face, "vhal", "YAdvance")
+    lookups_by_script = _script_lookups(font["GPOS"].table, ("vhal",)).values()
+    changes = {change for used in lookups_by_script for change in _half_widths(face, used, "YAdvance").items()}
+    return {
+        "contextual": "vchw" in features,
+        "alike": all(rows == sorted_by_script[0] for rows in sorted_by_script) and len(changes) == len(half_widths),
+        "characters": sorted_by_script[0],
+        "half_widths": half_widths,
+    }
+
+
+def _upright_glyphs(font: TTFont) -> list[dict[str, str]]:
+    """For each script, the glyphs that upright vertical text has in others' place."""
+    if "GSUB" not in font:
+        return [{}]
+    table = font["GSUB"].table
+    common, vertical = _script_lookups(table, _VERTICAL_SUBSTITUTIONS), _vertical_scripts(table)
+    out: list[dict[str, str]] = []
+    for script in {**common, **vertical}:
+        glyphs: dict[str, str] = {}
+        for index in sorted({*common.get(script, ()), *_used({script: vertical.get(script, {})})}):
+            of_lookup = _single_substitution(table, index)
+            glyphs = {**of_lookup, **{old: of_lookup.get(new, new) for old, new in glyphs.items()}}
+        out.append(glyphs)
+    return out or [{}]
+
+
 def unheld_lookups(font: TTFont) -> dict[str, dict[str, list[int]]]:
-    """By table and script, the default features' lookups that D does not hold, most of which act by the glyphs around.
+    """By table and script, the default features' lookups that D does not hold, most of which act by the glyphs around,
+    and so those of `vert` and of the features of narrower glyphs.
 
     A text of such a script may measure otherwise in Chrome.
     """
     out: dict[str, dict[str, list[int]]] = {}
-    for tag, features, extension, kinds in (
-        ("GSUB", DEFAULT_SUBSTITUTIONS, _EXTENSION_SUBSTITUTION, _UNHELD_SUBSTITUTION),
-        ("GPOS", DEFAULT_POSITIONING, _EXTENSION_POSITIONING, _UNHELD_POSITIONING),
+    for name, tag, features, extension, kinds in (
+        ("GSUB", "GSUB", DEFAULT_SUBSTITUTIONS, _EXTENSION_SUBSTITUTION, _UNHELD_SUBSTITUTION),
+        ("GPOS", "GPOS", DEFAULT_POSITIONING, _EXTENSION_POSITIONING, _UNHELD_POSITIONING),
+        ("vertical", "GSUB", (VERTICAL_FEATURE,), _EXTENSION_SUBSTITUTION, _UNHELD_SUBSTITUTION),
+        ("widths", "GSUB", WIDTH_FEATURES, _EXTENSION_SUBSTITUTION, _UNHELD_SUBSTITUTION),
     ):
         if tag not in font or font[tag].table.LookupList is None:
             continue
@@ -428,7 +575,7 @@ def unheld_lookups(font: TTFont) -> dict[str, dict[str, list[int]]]:
         }
         scripts = _script_lookups(font[tag].table, features)
         found = {script: [i for i in used if i in unheld] for script, used in scripts.items()}
-        out[tag] = {script: used for script, used in found.items() if used}
+        out[name] = {script: used for script, used in found.items() if used}
     return out
 
 
@@ -548,7 +695,7 @@ def ligatures(face: Face) -> dict[str, Any] | None:
     table = font["GSUB"].table
     scripts = _script_substitutions(table, LIGATURE_FEATURES)
     lookups: dict[str, Any] = {}
-    for index in sorted({i for features in scripts.values() for used in features.values() for i in used}):
+    for index in _used(scripts):
         lookup = table.LookupList.Lookup[index]
         sequences: list[list[Any]] = []
         for kind, subtable in _subtables(lookup, _EXTENSION_SUBSTITUTION):
@@ -569,8 +716,8 @@ def ligatures(face: Face) -> dict[str, Any] | None:
 
 
 def swaps(face: Face) -> dict[str, Any] | None:
-    """The glyphs that the default features put in one glyph's place whatever is around it, by script and
-    `_script_substitutions`' features.
+    """The glyphs that the default features and those of narrower glyphs put in one glyph's place whatever is around it,
+    by script and `_script_substitutions`' features.
 
     Each is the character, the new glyph's advance and the new glyph's number, as in `ligatures`.
     """
@@ -578,17 +725,15 @@ def swaps(face: Face) -> dict[str, Any] | None:
     if "GSUB" not in font or font["GSUB"].table.LookupList is None:
         return None
     table = font["GSUB"].table
-    scripts = _script_substitutions(table, DEFAULT_SUBSTITUTIONS)
+    scripts = _script_substitutions(table, (*DEFAULT_SUBSTITUTIONS, *WIDTH_FEATURES))
     lookups: dict[str, list[list[int]]] = {}
-    for index in sorted({i for features in scripts.values() for used in features.values() for i in used}):
+    for index in _used(scripts):
         found: dict[int, list[int]] = {}
-        for kind, subtable in _subtables(table.LookupList.Lookup[index], _EXTENSION_SUBSTITUTION):
-            if kind != _SINGLE_SUBSTITUTION:
-                continue
-            for old, new in subtable.mapping.items():
-                number, advance = face.characters_of[new][0], face.glyph_advance.get(new, 0)
-                for character in face.characters_of.get(old, []):
-                    found.setdefault(character, [character, advance, number])
+        for old, new in _single_substitution(table, index).items():
+            number, advance = face.numbers_of(new)[0], face.glyph_advance.get(new, 0)
+            # The glyph may be one that another of these lookups draws.
+            for character in face.numbers_of(old):
+                found[character] = [character, advance, number]
         if found:
             lookups[str(index)] = [found[character] for character in sorted(found)]
     return {"scripts": _held(scripts, lookups), "lookups": lookups} if lookups else None
@@ -741,6 +886,7 @@ def face_numbers(font: TTFont) -> dict[str, Any]:
         "swaps": swaps(face),
         "unheld": unheld_lookups(font),
         "trim": punctuation_trim(face),
+        "vertical_trim": vertical_trim(face),
         "vertical": face.vertical(),
         "color": [tag for tag in ("COLR", "CPAL", "CBDT", "sbix", "SVG ") if tag in font],
         "variation": variation(font, guard),
