@@ -644,11 +644,13 @@ TEST(InlineNodeTest, ShapesByOrientation) {
     SCOPED_TRACE(base::UTF16ToUTF8(markup));
     const InlineTreeForTest tree(markup);
     std::string shaped(tree.Text().size(), '?');
-    for (const auto& item : tree.Data().items) {
-      if (!item->TextShapeResult()) {
+    const InlineItems& items = tree.Data().items;
+    for (size_t index = 0; index < items.size(); ++index) {
+      const InlineItem& item = *items[index];
+      if (!item.TextShapeResult()) {
         continue;
       }
-      for (const fonts::ShapedRun& run : item->TextShapeResult()->data.runs()) {
+      for (const fonts::ShapedRun& run : item.TextShapeResult()->data.runs()) {
         for (uint32_t i = run.start; i < run.start + run.length; ++i) {
           shaped[i] = run.IsHorizontal() ? 'h' : 'v';
         }

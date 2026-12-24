@@ -85,14 +85,14 @@ constexpr char16_t kObjectReplacementCharacter = u'\uFFFC';
 // `text-combine-upright` are only of text and of controls.
 float CalculateWidthForTextCombine(const InlineItemsData& data) {
   float width = 0;
-  for (const auto& item : data.items) {
-    DCHECK(item->Type() == InlineItem::kText ||
-           item->Type() == InlineItem::kBidiControl ||
-           item->Type() == InlineItem::kControl)
-        << item->Type();
-    if (const fonts::SharedShapeResult& shape_result =
-            item->TextShapeResult()) {
-      width += shape_result->Width();
+  for (size_t i = 0; i < data.items.size(); ++i) {
+    const InlineItem& item = *data.items[i];
+    DCHECK(item.Type() == InlineItem::kText ||
+           item.Type() == InlineItem::kBidiControl ||
+           item.Type() == InlineItem::kControl)
+        << item.Type();
+    if (const fonts::SharedShapeResult& shape_result = item.TextShapeResult()) {
+      width += shape_result->data.Width();
     } else {
       // Blink's sum starts again at 0 at an item that has no shaped text, such
       // as a control, and so does this.
@@ -894,8 +894,8 @@ void InlineNode::SegmentFontOrientation(InlineNodeData& data) const {
             data.text_content.size());
   size_t segment_index = 0;
 
-  for (const auto& item_ptr : items) {
-    const InlineItem& item = *item_ptr;
+  for (size_t i = 0; i < items.size(); ++i) {
+    const InlineItem& item = *items[i];
     if (item.Type() == InlineItem::kText && item.Length() &&
         item.Style().GetFont()->GetFont().description().orientation ==
             FontOrientation::kVerticalMixed) {

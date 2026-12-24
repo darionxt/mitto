@@ -6,6 +6,8 @@
 
 #include "mitto/layout/layout_text_combine.h"
 
+#include <stddef.h>
+
 #include <string>
 #include <string_view>
 #include <utility>
@@ -45,12 +47,12 @@ namespace {
 // `text-combine-upright: all`, which the box tree here does not do yet. All of
 // them take the box's style.
 LayoutTextCombine& CombineChildren(LayoutObject& box) {
-  LayoutObject* const first = box.FirstChild();
+  LayoutObject* const first = box.SlowFirstChild();
   CHECK(first);
   first->Remove();
   LayoutTextCombine* const combine =
       LayoutTextCombine::CreateAnonymous(To<LayoutText>(first));
-  while (LayoutObject* const text = box.FirstChild()) {
+  while (LayoutObject* const text = box.SlowFirstChild()) {
     CHECK(LayoutTextCombine::ShouldBeParentOf(*text));
     text->Remove();
     text->SetStyle(base::WrapRefCounted(&combine->Style()));
@@ -81,7 +83,7 @@ TEST(LayoutTextCombineTest, ShouldBeParentOf) {
         u"<span id=i style='text-combine-upright: all'>ab</span></div>");
     const LayoutObject& box = tree.BoxOf(u"i");
     EXPECT_FALSE(LayoutTextCombine::ShouldBeParentOf(box));
-    EXPECT_TRUE(LayoutTextCombine::ShouldBeParentOf(*box.FirstChild()));
+    EXPECT_TRUE(LayoutTextCombine::ShouldBeParentOf(*box.SlowFirstChild()));
   }
   for (const std::u16string_view markup : {
            u"<div><span id=i style='text-combine-upright: all'>ab</span></div>",
@@ -89,8 +91,8 @@ TEST(LayoutTextCombineTest, ShouldBeParentOf) {
        }) {
     SCOPED_TRACE(base::UTF16ToUTF8(markup));
     const InlineTreeForTest tree(markup);
-    EXPECT_FALSE(
-        LayoutTextCombine::ShouldBeParentOf(*tree.BoxOf(u"i").FirstChild()));
+    EXPECT_FALSE(LayoutTextCombine::ShouldBeParentOf(
+        *tree.BoxOf(u"i").SlowFirstChild()));
   }
 }
 
@@ -166,8 +168,8 @@ TEST(LayoutTextCombineTest, ItemsBreakNoLine) {
     LayoutTextCombine& combine = CombineChildren(tree.BoxOf(u"c"));
     const InlineNodeData& data = InlineNode(&combine).EnsureData();
     EXPECT_EQ(data.text_content, text);
-    for (const auto& item : data.items) {
-      EXPECT_EQ(item->Type(), InlineItem::kText);
+    for (size_t i = 0; i < data.items.size(); ++i) {
+      EXPECT_EQ(data.items[i]->Type(), InlineItem::kText);
     }
   }
 }
