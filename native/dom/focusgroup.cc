@@ -190,7 +190,7 @@ bool IsExcludedSubtreeRoot(const Element* element) {
   if (HasExplicitOptOut(element)) {
     return true;
   }
-  return IsInTopLayer(*element) &&
+  return pseudo_class_state::IsInTopLayer(*element) &&
          !IsActualFocusgroup(element->GetFocusgroupData());
 }
 
@@ -200,7 +200,7 @@ bool IsExcludedFromAncestorFocusgroup(const Element* element) {
   if (!element) {
     return false;
   }
-  if (IsInTopLayer(*element)) {
+  if (pseudo_class_state::IsInTopLayer(*element)) {
     return true;
   }
   return FindExcludedSubtreeRoot(element) != nullptr;
@@ -371,14 +371,16 @@ const Element* NextFocusgroupItemInSegmentInDirection(const Element& item,
     if (!forward) {
       // Going back, the element may be deep in an excluded subtree.
       opted_out_subtree_root = FindExcludedSubtreeRoot(element);
-      if (!opted_out_subtree_root && IsInTopLayer(*element)) {
+      if (!opted_out_subtree_root &&
+          pseudo_class_state::IsInTopLayer(*element)) {
         opted_out_subtree_root = element;
       }
       nested_focusgroup_owner = FindFocusgroupOwner(element);
       if (nested_focusgroup_owner == &owner) {
         nested_focusgroup_owner = nullptr;
       }
-    } else if (IsExcludedSubtreeRoot(element) || IsInTopLayer(*element)) {
+    } else if (IsExcludedSubtreeRoot(element) ||
+               pseudo_class_state::IsInTopLayer(*element)) {
       opted_out_subtree_root = element;
     } else if (IsActualFocusgroup(element->GetFocusgroupData())) {
       nested_focusgroup_owner = element;
