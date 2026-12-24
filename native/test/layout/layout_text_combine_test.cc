@@ -18,6 +18,7 @@
 #include "base/memory/scoped_refptr.h"
 #include "base/strings/strcat.h"
 #include "base/strings/utf_string_conversions.h"
+#include "mitto/fonts/font.h"
 #include "mitto/geometry/layout_unit.h"
 #include "mitto/geometry/physical_offset.h"
 #include "mitto/geometry/physical_size.h"
