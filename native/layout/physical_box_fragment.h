@@ -34,6 +34,7 @@ namespace mitto {
 
 class BoxFragmentBuilder;
 class FragmentItems;
+class Node;
 
 class PhysicalBoxFragment final : public PhysicalFragment {
  public:
@@ -66,6 +67,11 @@ class PhysicalBoxFragment final : public PhysicalFragment {
   // The items of the lines of an inline formatting context, if it has lines.
   bool HasItems() const { return !!items_; }
   const FragmentItems* Items() const { return items_.Get(); }
+  // The children's nodes in the order that reading-flow gives them. Empty
+  // unless the box is a flex or grid container that has one.
+  base::span<const cppgc::Member<Node>> ReadingFlowNodes() const {
+    return reading_flow_nodes_.AsSpan();
+  }
 
   std::optional<LayoutUnit> FirstBaseline() const { return first_baseline_; }
   std::optional<LayoutUnit> LastBaseline() const { return last_baseline_; }
@@ -186,6 +192,7 @@ class PhysicalBoxFragment final : public PhysicalFragment {
   std::unique_ptr<RareData> rare_data_;
   HeapValueVector<PhysicalFragmentLink> children_;
   cppgc::Member<const FragmentItems> items_;
+  HeapValueVector<cppgc::Member<Node>> reading_flow_nodes_;
 };
 
 template <>
