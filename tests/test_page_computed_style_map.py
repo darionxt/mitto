@@ -255,27 +255,14 @@ def test_a_value_that_set_gives_is_computed_as_chrome_computes_it(name: str, val
     assert json.loads(result.stdout) == computed
 
 
-@pytest.mark.parametrize(
-    ("read", "is_gap"),
-    [
-        ("map.get('--registered')", True),
-        ("map.has('--registered')", True),
-        ("map.size", True),
-        ("[...map].length", True),
-        ("map.get('--other')", False),
-    ],
-)
-def test_a_read_of_a_registered_property_is_a_known_gap(read: str, is_gap: bool) -> None:
-    # The cascade does not compute a registered custom property yet (docs/runtime.md, the Known Gaps of computed
-    # style), so a read that gives one, or every property, reports the map's Known Gap, and one of another does not.
-    _, known_gaps = _evaluate(
-        f"""(() => {{
-          CSS.registerProperty({{name: "--registered", syntax: "<length>", inherits: false, initialValue: "2px"}});
-          const element = document.body.appendChild(document.createElement("div"));
-          element.style.setProperty("--other", "1px");
-          const map = element.computedStyleMap();
-          map.get("width");
-          return JSON.stringify(String({read}));
-        }})()"""
+def test_a_read_of_a_registered_property_is_no_known_gap() -> None:
+    result, known_gaps = _evaluate(
+        """(() => {
+          const map = document.body.appendChild(document.createElement("div")).computedStyleMap();
+          const size = map.size;
+          CSS.registerProperty({name: "--registered", syntax: "<length>", inherits: false, initialValue: "2px"});
+          return JSON.stringify([String(map.get("--registered")), map.has("--registered"), map.size - size]);
+        })()"""
     )
-    assert ("Element.prototype.computedStyleMap" in known_gaps) == is_gap
+    assert result == ["2px", True, 1]
+    assert "Element.prototype.computedStyleMap" not in known_gaps
