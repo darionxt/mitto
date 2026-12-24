@@ -430,6 +430,7 @@ void AdjustForDisplay(const Element* element,
     case EDisplay::kTableRowGroup:
       builder.SetWritingMode(layout_parent_style.GetWritingMode());
       builder.SetTextOrientation(layout_parent_style.GetTextOrientation());
+      builder.UpdateFontOrientation();
       break;
     default:
       break;
