@@ -32,7 +32,12 @@
       "color-scheme: only dark; width: 50px",
       "color-scheme: light; display: none",
       "color-scheme: dark; display: none",
+      // Shown again with a scheme that it did not have while it was hidden, and then with the other.
+      "color-scheme: light",
+      "color-scheme: light; display: none",
       "color-scheme: dark",
+      "color-scheme: dark; display: none",
+      "color-scheme: light",
     ]) {
       frame.style.cssText = style;
       await settle();

@@ -317,7 +317,8 @@
   run("a frame's color scheme by its element", () => {
     const schemes = {};
     for (const style of ["", "color-scheme: normal", "color-scheme: light", "color-scheme: dark",
-      "color-scheme: light dark", "color-scheme: only dark", "color-scheme: dark; display: none"]) {
+      "color-scheme: light dark", "color-scheme: only dark", "color-scheme: dark; display: none",
+      "color-scheme: light; display: none"]) {
       const frame = frameIn(document, style);
       schemes[style] = [isDark(frame), colorIn(frame), isDark(frame)];
       frame.remove();
@@ -342,7 +343,11 @@
       meta.content = "dark";
       document.head.append(meta);
     });
+    step(() => (meta.content = "light"));
     step(() => meta.remove());
+    step(() => (document.body.style.colorScheme = "light"));
+    step(() => (document.body.style.display = "none"));
+    step(() => (document.body.style.display = ""));
     document.body.removeAttribute("style");
     return steps;
   });
