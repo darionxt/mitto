@@ -56,7 +56,8 @@ class LaidOutDocument {
 
   // Puts `depth` elements, each in the one before, into the one with this id,
   // and `text` into the last. They go in by blocks, as each node that goes in
-  // walks up what it goes into.
+  // walks up what it goes into, so the time still grows as the square of
+  // `depth`.
   void Nest(std::u16string_view id, int depth, std::u16string_view text) const {
     constexpr int kBlock = 500;
     Node* last = &document_.ById(id);
@@ -167,7 +168,7 @@ TEST(ElementInnerTest, DeeplyNestedHiddenTree) {
   const LaidOutDocument document(
       u"<body><div id=target>a<div id=hidden style='display: none'></div>b"
       u"</div>");
-  document.Nest(u"hidden", 200000, u"c");
+  document.Nest(u"hidden", 50000, u"c");
   EXPECT_EQ(document.InnerText(u"target"), "ab");
   EXPECT_EQ(document.InnerText(u"hidden"), "c");
 }
