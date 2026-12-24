@@ -68,7 +68,16 @@ bool EqualIgnoringFragment(const GURL& a, const GURL& b) {
 void SetStyleSheetReferrer(const Document& document,
                            const std::string& referrer,
                            FetchParameters& params) {
+  if (referrer == kClientReferrer) {
+    return;
+  }
   const GURL url(referrer);
+  // SecurityPolicy::GenerateReferrer(): a sheet of another scheme, such as a
+  // data: URL's, is none.
+  if (!url.SchemeIsHTTPOrHTTPS()) {
+    params.referrer = kNoReferrer;
+    return;
+  }
   const Window* const window = document.DefaultView();
   const Fetcher* const fetcher = window ? window->GetFetcher() : nullptr;
   if (url.is_valid() &&

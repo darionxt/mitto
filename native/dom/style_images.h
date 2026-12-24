@@ -156,6 +156,9 @@ class StyleImages final : public cppgc::GarbageCollected<StyleImages> {
   void KeepNew(Requests& requests);
   // Whether the document has an element of its own for the URL of a mask.
   bool IsLocal(const CssUriValue& url) const;
+  // Whether `style` has such a mask, which loads nothing, but counts among the
+  // properties that wait for their images, whose number decides their order.
+  bool HasLocalMask(const ComputedStyle& style) const;
   // Has the ::after of each element load now that `element`, the next one, is
   // not in, or of each one if it is null.
   void AddAftersBefore(const Element* element);

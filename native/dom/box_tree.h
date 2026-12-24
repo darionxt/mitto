@@ -237,8 +237,8 @@ class BoxTree final : public cppgc::GarbageCollected<BoxTree> {
 
 // Whether an element around `element` keeps it from having a box, whatever its
 // own style is: with `content-visibility`, or as one that lays out no children,
-// such as <canvas>. A closed <details> does not count, as Chrome loads the
-// images of a frame in one. Its styles are up to date.
+// such as <canvas> or a table's column. A closed <details> does not count, as
+// Chrome loads the images of a frame in one. Its styles are up to date.
 bool IsInHiddenContent(const Element& element);
 
 }  // namespace mitto

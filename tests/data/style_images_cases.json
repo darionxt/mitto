@@ -832,6 +832,36 @@
    ],
    "value": null
   },
+  "which-frame-in-table-column": {
+   "requests": [],
+   "entries": [],
+   "value": null
+  },
+  "which-frame-out-of-table-column": {
+   "requests": [
+    [
+     "/in-frame.png",
+     {
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "no-cors",
+      "Sec-Fetch-Dest": "image",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/in-frame.png",
+     "css"
+    ]
+   ],
+   "value": null
+  },
+  "which-frame-in-table-column-group": {
+   "requests": [],
+   "entries": [],
+   "value": null
+  },
   "kinds-image-set": {
    "requests": [
     [
@@ -1311,6 +1341,88 @@
    ],
    "value": null
   },
+  "kinds-typed-filter": {
+   "requests": [
+    [
+     "/typed.svg",
+     {
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "same-origin",
+      "Sec-Fetch-Dest": "image",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/typed.svg#f",
+     "css"
+    ]
+   ],
+   "value": null
+  },
+  "kinds-typed-shared-by-properties": {
+   "requests": [
+    [
+     "/typed.png",
+     {
+      "Origin": "{A}",
+      "Sec-Fetch-Site": "cross-site",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "image"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{B}/typed.png",
+     "css"
+    ]
+   ],
+   "value": null
+  },
+  "kinds-filter-of-a-far-sheet": {
+   "requests": [
+    [
+     "/far.png",
+     {
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "no-cors",
+      "Sec-Fetch-Dest": "image",
+      "Referer": "{B}/"
+     }
+    ],
+    [
+     "/far.svg",
+     {
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "same-origin",
+      "Sec-Fetch-Dest": "image",
+      "Referer": "{B}/"
+     }
+    ],
+    [
+     "/sheets/far.css",
+     {
+      "Sec-Fetch-Site": "cross-site",
+      "Sec-Fetch-Mode": "no-cors",
+      "Sec-Fetch-Dest": "style",
+      "Referer": "{A}/"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/far.svg#f",
+     "css"
+    ],
+    [
+     "{B}/sheets/far.css",
+     "link"
+    ]
+   ],
+   "value": null
+  },
   "kinds-sheets": {
    "requests": [
     [
@@ -1563,6 +1675,59 @@
    "entries": [
     [
      "{A}/a.png",
+     "css"
+    ]
+   ],
+   "value": null
+  },
+  "urls-failed-copy": {
+   "requests": [
+    [
+     "/missing.png",
+     {
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "no-cors",
+      "Sec-Fetch-Dest": "image",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/missing.png",
+     "css"
+    ]
+   ],
+   "value": null
+  },
+  "urls-moved-and-back": {
+   "requests": [
+    [
+     "/moved.png",
+     {
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "no-cors",
+      "Sec-Fetch-Dest": "image",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/moved.png",
+     {
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "no-cors",
+      "Sec-Fetch-Dest": "image",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/moved.png",
+     "css"
+    ],
+    [
+     "{A}/moved.png",
      "css"
     ]
    ],
@@ -2575,6 +2740,56 @@
     ],
     [
      "{B}/linked-cross.png",
+     "css"
+    ]
+   ],
+   "value": null
+  },
+  "referrers-data-sheet": {
+   "requests": [
+    [
+     "/imported.png",
+     {
+      "Sec-Fetch-Site": "cross-site",
+      "Sec-Fetch-Mode": "no-cors",
+      "Sec-Fetch-Dest": "image"
+     }
+    ],
+    [
+     "/linked.png",
+     {
+      "Sec-Fetch-Site": "cross-site",
+      "Sec-Fetch-Mode": "no-cors",
+      "Sec-Fetch-Dest": "image"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{B}/imported.png",
+     "css"
+    ],
+    [
+     "{B}/linked.png",
+     "css"
+    ]
+   ],
+   "value": null
+  },
+  "referrers-blob-sheet": {
+   "requests": [
+    [
+     "/blob.png",
+     {
+      "Sec-Fetch-Site": "cross-site",
+      "Sec-Fetch-Mode": "no-cors",
+      "Sec-Fetch-Dest": "image"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{B}/blob.png",
      "css"
     ]
    ],
@@ -3639,6 +3854,52 @@
     ],
     [
      "{A}/shared.png",
+     "css"
+    ]
+   ],
+   "value": null
+  },
+  "order-with-a-local-mask": {
+   "requests": [
+    [
+     "/border.png",
+     {
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "no-cors",
+      "Sec-Fetch-Dest": "image",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/background.png",
+     {
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "no-cors",
+      "Sec-Fetch-Dest": "image",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/content.png",
+     {
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "no-cors",
+      "Sec-Fetch-Dest": "image",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/background.png",
+     "css"
+    ],
+    [
+     "{A}/border.png",
+     "css"
+    ],
+    [
+     "{A}/content.png",
      "css"
     ]
    ],

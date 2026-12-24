@@ -758,7 +758,10 @@ bool IsInHiddenContent(const Element& element) {
        parent = parent->FlatTreeParentElement()) {
     const ComputedStyle* const style = parent->GetComputedStyleOrEnsured();
     if (!HTMLPlugInElement::LaysOutChildren(*parent) ||
-        (style && HidesContent(*style))) {
+        (style && (HidesContent(*style) ||
+                   // LayoutTableColumn::IsChildAllowed().
+                   style->Display() == EDisplay::kTableColumn ||
+                   style->Display() == EDisplay::kTableColumnGroup))) {
       return true;
     }
   }

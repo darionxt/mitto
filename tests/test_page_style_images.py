@@ -250,11 +250,17 @@ def _which_cases() -> Iterator[Case]:
         "content-visibility": ("<div id=x style='content-visibility: hidden'>", "</div>", "x.style = ''"),
         "details": ("<details id=x><summary>x</summary>", "</details>", "x.open = true"),
         "canvas": ("<canvas id=x>", "</canvas>", "document.body.append(x.firstChild)"),
+        "table-column": ("<div id=x style='display: table-column'>", "</div>", "x.style = ''"),
     }
     for name, (start, end, show) in around.items():
         framed = f"{start}<iframe srcdoc='<p style=\"background: url(in-frame.png)\">x'></iframe>{end}"
         yield Case(f"which-frame-in-{name}", framed)
         yield Case(f"which-frame-out-of-{name}", framed, f"{show}; await frames2(); return null;")
+    yield Case(
+        "which-frame-in-table-column-group",
+        "<div id=x style='display: table-column-group'>"
+        "<iframe srcdoc='<p style=\"background: url(in-frame.png)\">x'></iframe></div>",
+    )
 
 
 def _kind_cases() -> Iterator[Case]:
@@ -320,6 +326,23 @@ def _kind_cases() -> Iterator[Case]:
     }.items():
         yield Case(f"kinds-typed-{name}", _styled("#x { background-image: var(--image) }"), f"{script} return null;")
     yield Case(
+        "kinds-typed-filter",
+        "<div id=x>x</div>",
+        "x.attributeStyleMap.set('filter', 'url(typed.svg#f)'); return null;",
+    )
+    yield Case(
+        "kinds-typed-shared-by-properties",
+        "<div id=x style='float: left'>x</div>",
+        "const value = CSSStyleValue.parse('background-image', 'url(//{B}/typed.png)');"
+        "x.attributeStyleMap.set('background-image', value); x.attributeStyleMap.set('shape-outside', value);"
+        "return null;",
+    )
+    yield Case(
+        "kinds-filter-of-a-far-sheet",
+        "<link rel=stylesheet href=//{B}/sheets/far.css><div id=x>x</div><div id=y>x</div>",
+        sheets={"/sheets/far.css": "#x { filter: url(//{A}/far.svg#f) } #y { background: url(//{A}/far.png) }"},
+    )
+    yield Case(
         "kinds-sheets",
         "<link rel=stylesheet href=sheets/linked.css><style>@import 'sheets/imported.css'; #x { color: red }</style>"
         "<link rel=stylesheet href=sheets/print.css media=print><link rel='alternate stylesheet' title=t"
@@ -369,6 +392,20 @@ def _url_cases() -> Iterator[Case]:
         "urls-same-value-again",
         _styled(".x { background: url(a.png) }", "<div id=x class=x>x</div>"),
         "x.className = ''; await frames2(); x.className = 'x'; await frames2(); return null;",
+    )
+    yield Case(
+        "urls-failed-copy",
+        "<div id=x style='background-image: url(missing.png)'>x</div><div id=y>x</div>",
+        "await frames2(); await new Promise((resolve) => setTimeout(resolve, 200));"
+        "y.attributeStyleMap.set('background-image', x.attributeStyleMap.get('background-image'));"
+        "await frames2(); return null;",
+    )
+    yield Case(
+        "urls-moved-and-back",
+        "<base id=base href=/><div id=x style='background: url(moved.png)'>x</div><iframe id=f srcdoc='y'></iframe>",
+        "const moved = x; await frames2();"
+        "f.contentDocument.body.append(moved); await frames2(); base.href = '//{B}/';"
+        "document.body.append(moved); await frames2(); return null;",
     )
     # So many that a Page looks for those that are not used any more.
     many = 600
@@ -473,6 +510,21 @@ def _referrer_cases() -> Iterator[Case]:
             },
             sheet_headers=headers,
         )
+    # A sheet of another scheme than HTTP's is no referrer.
+    yield Case(
+        "referrers-data-sheet",
+        "<link rel=stylesheet href='data:text/css,%23x{background:url(http://{B}/linked.png)}'>"
+        "<style>@import 'data:text/css,%23y{background:url(http://{B}/imported.png)}';</style>"
+        "<div id=x>x</div><div id=y>x</div>",
+    )
+    yield Case(
+        "referrers-blob-sheet",
+        "<div id=x>x</div>",
+        "const link = document.createElement('link'); link.rel = 'stylesheet';"
+        "link.href = URL.createObjectURL(new Blob(['#x { background: url(http://{B}/blob.png) }'], {type: 'text/css'}));"
+        "const loaded = new Promise((resolve) => { link.onload = resolve; }); document.head.append(link); await loaded;"
+        "return null;",
+    )
     yield Case(
         "referrers-policy-changed",
         "<div id=x>x</div><div id=y>x</div><div id=z>x</div>",
@@ -567,6 +619,15 @@ def _order_cases() -> Iterator[Case]:
             f"{_BELOW} #x::after, #child {{ background-image: url(shared.png) }} #x::after {{ content: '' }}"
             "#next { background: url(next.png) }",
             "<div id=x><b id=child>x</b><b id=next>x</b></div>",
+        ),
+        ordered=True,
+    )
+    yield Case(
+        "order-with-a-local-mask",
+        take
+        + _styled(
+            f"{_BELOW} #x {{ background-image: url(background.png); border-image-source: url(border.png);"
+            " content: url(content.png); mask-image: url(#m) }"
         ),
         ordered=True,
     )
@@ -672,10 +733,11 @@ def run_case(
         server.origin.replace("127.0.0.1", "localhost"): "{B}",
         server.origin: "{A}",
     }
-    other_host = server.origin.replace("http://127.0.0.1", "localhost")
+    own_host = server.origin.removeprefix("http://")
+    other_host = own_host.replace("127.0.0.1", "localhost")
 
     def fill(text: str) -> str:
-        return text.replace("{B}", other_host)
+        return text.replace("{A}", own_host).replace("{B}", other_host)
 
     def as_recorded(text: str) -> str:
         for origin, placeholder in origins.items():
@@ -768,6 +830,8 @@ def _entries_of_all(server: RecordingServer, evaluate: Callable[[str], Any]) -> 
 
 # What a Page does otherwise than Chrome, each a Known Gap that docs/runtime.md names.
 _KNOWN_GAPS = {
+    "which-hidden-frame-read": "layout gives boxes in a frame without a box a size, where Chrome has no boxes",
+    "urls-failed-copy": "a copy that the Typed OM makes of a value does not know that its image failed",
     "which-svg-references": "clip-path, fill, stroke and the markers load no SVG document",
     "which-first-letter-and-line": "the images of ::first-letter and ::first-line do not load",
     "which-control-parts": "the images of the parts of a control do not load",

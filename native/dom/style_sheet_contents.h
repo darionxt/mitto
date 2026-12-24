@@ -93,7 +93,7 @@ FetchReferrerPolicy StyleSheetReferrerPolicy(const Resource& resource);
 // Gives `params` the referrer of a style sheet, as StyleSheetReferrer has it,
 // if the Session takes it: a URL of the document's origin, or the final one of
 // a response that the document has had whole, as a sheet's of another origin
-// is.
+// is. A sheet whose URL is not HTTP's has none.
 void SetStyleSheetReferrer(const Document& document,
                            const std::string& referrer,
                            FetchParameters& params);

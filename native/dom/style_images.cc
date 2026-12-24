@@ -278,12 +278,18 @@ void StyleImages::AddRequestsOf(const ComputedStyle& style) {
   std::vector<size_t> pending;
   for (size_t i = 0; i < images.size(); ++i) {
     AddImagesOf(kImageProperties[i], style, images[i]);
-    KeepNew(images[i]);
-    if (!images[i].empty()) {
+    if (std::ranges::any_of(images[i],
+                            [this](const Request& request) {
+                              return !by_value_.contains(request.url.get());
+                            }) ||
+        (kImageProperties[i] == CssPropertyId::kMaskImage &&
+         HasLocalMask(style))) {
       pending.push_back(i);
     }
   }
   for (const size_t i : InHashSetOrder(pending)) {
+    // A value that two properties share loads for the first of them here.
+    KeepNew(images[i]);
     std::ranges::move(images[i], std::back_inserter(requests_));
   }
   Requests documents;
@@ -424,6 +430,16 @@ void StyleImages::KeepNew(Requests& requests) {
   requests = std::move(kept);
 }
 
+bool StyleImages::HasLocalMask(const ComputedStyle& style) const {
+  return std::ranges::any_of(
+      style.MaskLayers().Layers(), [this](const FillLayer& layer) {
+        const auto* const url =
+            layer.image ? DynamicTo<CssUriValue>(&layer.image->Value())
+                        : nullptr;
+        return url && IsLocal(*url);
+      });
+}
+
 bool StyleImages::IsLocal(const CssUriValue& url) const {
   // CSSUrlData::IsLocal().
   const CssUrlData& data = url.UrlData();
@@ -482,7 +498,9 @@ FetchParameters StyleImages::PrepareFetch(const Request& request) const {
           : data.ResolvedUrl();
   params.initiator_name =
       request.url->Initiator().empty() ? u"css" : request.url->Initiator();
-  params.from_origin_dirty_style_sheet = !data.IsFromOriginCleanStyleSheet();
+  // ExternalSVGResourceDocumentContent::Load() does not tell of the sheet.
+  params.from_origin_dirty_style_sheet =
+      request.kind != Kind::kSvgDocument && !data.IsFromOriginCleanStyleSheet();
 
   const CssReferrer* const referrer = data.Referrer();
   if (referrer) {
