@@ -101,6 +101,8 @@ class HTMLPlugInElement : public HTMLFrameOwnerElement {
   // under no ancestor whose layout lays none of its children out. Its styles
   // are up to date.
   static bool IsInLaidOutFlatTree(const Element& element);
+  // Whether the layout of `element`, an ancestor, lays out its children.
+  static bool LaysOutChildren(const Element& element);
 
   // HTMLObjectElement::UseFallbackContent(): whether it shows its fallback
   // content in place of what it loaded, which an embed has none of.
@@ -195,8 +197,6 @@ class HTMLPlugInElement : public HTMLFrameOwnerElement {
   // video, and, for an embed, none without src or type
   // (HTMLEmbedElement::LayoutObjectIsNeeded()). Its styles are up to date.
   virtual bool LayoutObjectIsNeeded() const;
-  // Whether the layout of `element`, an ancestor, lays out its children.
-  static bool LaysOutChildren(const Element& element);
 
  private:
   enum class ObjectContentType { kNone, kImage, kFrame, kPlugin };
