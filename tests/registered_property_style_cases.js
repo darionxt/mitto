@@ -131,15 +131,26 @@
     const goesByTheFont = /rlh|font-size: var\(--any\); --any: 2lh|--tokens: 2lh|serif; --x: 2lh/;
     return styles.map((style) => {
       const element = elementOf(`--t: var(--x, 8px); ${style}`, parent);
-      const sheet = sheetOf(`html::before { content: ""; --t: var(--x, 8px); ${style} }`);
       root.style.cssText = "font-size: 20px; line-height: 30px";
-      const values = [valuesOf(element, names), valuesOf(root, names, "::before")];
-      sheet.remove();
+      const values = [valuesOf(element, names)];
+      // Only one that is generated is an element of its own.
+      for (const content of ['content: ""; ', ""]) {
+        const sheet = sheetOf(`html::before { ${content}--t: var(--x, 8px); ${style} }`);
+        values.push(valuesOf(root, names, "::before"));
+        sheet.remove();
+      }
       // The root element's own rem goes by its font too.
       root.style.cssText = `--t: var(--x, 8px); ${style}`;
       return [style, ...values, goesByTheFont.test(style) ? null : valuesOf(root, names)];
     });
   });
+
+  run("the root element's own in its pseudo-element", () => ['content: ""; ', ""].map((content) => {
+    const sheet = sheetOf(`html::before { ${content}text-align: -webkit-match-parent }`);
+    const { textAlign } = getComputedStyle(root, "::before");
+    sheet.remove();
+    return textAlign;
+  }));
 
   run("circles of custom properties", () => {
     sheetOf(rule("--a", "<length>", "1px") + rule("--b", "<length>", "2px") + rule("--any", "*", "a"));
