@@ -740,6 +740,11 @@ mitto_bindings_interfaces = [
     ]
   },
   {
+    name = "DOMRectList"
+    file = "dom_rect_list"
+    made_by_known_gaps = true
+  },
+  {
     name = "DOMRectReadOnly"
     file = "dom_rect_read_only"
     made_by_known_gaps = true
@@ -1004,6 +1009,16 @@ mitto_bindings_interfaces = [
       "streamAfterHTMLUnsafe",
       "streamReplaceWithHTML",
       "streamReplaceWithHTMLUnsafe",
+      "getClientRects",
+      "getBoundingClientRect",
+      "checkVisibility",
+      "scrollWidth",
+      "scrollHeight",
+      "clientTop",
+      "clientLeft",
+      "clientWidth",
+      "clientHeight",
+      "currentCSSZoom",
     ]
   },
   {
@@ -1320,6 +1335,11 @@ mitto_bindings_interfaces = [
       "writingSuggestions",
       "attachInternals",
       "autocorrect",
+      "offsetParent",
+      "offsetTop",
+      "offsetLeft",
+      "offsetWidth",
+      "offsetHeight",
     ]
   },
   {
@@ -1455,6 +1475,8 @@ mitto_bindings_interfaces = [
       "complete",
       "currentSrc",
       "decode",
+      "x",
+      "y",
       "Image",
     ]
   },

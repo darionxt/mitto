@@ -186,9 +186,10 @@ IDBTransaction::IDBTransaction(ExecutionContext* execution_context,
       v8::Isolate::GetCurrent(),
       base::BindOnce(
           [](cppgc::Persistent<IDBTransaction> transaction) {
-            // A transaction that finished meanwhile, as its context went,
-            // has nothing to deactivate.
-            if (!transaction->IsFinished()) {
+            // A transaction that finished meanwhile, as its context went, or
+            // that a put failing inside put() left inactive, has nothing to
+            // deactivate.
+            if (transaction->IsActive()) {
               transaction->SetActive(false);
             }
           },
