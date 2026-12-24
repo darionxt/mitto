@@ -744,8 +744,8 @@ void AdjustLocaleOfQuoteMark(const Element& quote,
              : std::u16string();
   description.locale =
       language.empty() ? std::nullopt : std::optional(language);
-  builder.SetFont(base::MakeRefCounted<StyleFont>(std::move(description),
-                                                  engine.GetFontCache()));
+  builder.SetFont(base::MakeRefCounted<StyleFont>(
+      std::move(description), engine.GetFontCache(), engine.GetFontSelector()));
 }
 
 // What the style of `element` starts from, or that of its pseudo-element.
@@ -767,6 +767,7 @@ StyleResolverState::Options StateOptions(const Element& element,
   return {
       .features = engine.features(),
       .font_cache = engine.GetFontCache(),
+      .font_selector = engine.GetFontSelector(),
       .element = context,
       .initial_style = engine.InitialStyle(),
       .parent_style = parents.parent,

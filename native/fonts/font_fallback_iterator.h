@@ -16,6 +16,7 @@
 
 #include "base/memory/raw_ref.h"
 #include "base/memory/scoped_refptr.h"
+#include "mitto/fonts/font_data_for_range_set.h"
 #include "mitto/fonts/font_fallback_priority.h"
 #include "mitto/fonts/simple_font_data.h"
 #include "third_party/icu/source/common/unicode/uchar.h"
@@ -24,6 +25,7 @@ namespace mitto::fonts {
 
 class Font;
 class FontCache;
+class FontFallbackList;
 
 // Gives the fonts that shaping tries for a run of text, one after the other:
 // those of the style's families, the one for the run's emoji, the system's for
@@ -45,39 +47,57 @@ class FontFallbackIterator {
 
   bool HasNext() const { return fallback_stage_ != kOutOfLuck; }
 
+  // Whether the next font is one of the page's faces, for which the hint must
+  // have all the characters that are left, and not only one that tells their
+  // script.
+  bool NeedsHintList() const;
+
   // Some system fallback APIs need a hint, a character that the font is to
-  // have. Null if there is no font left.
-  scoped_refptr<const SimpleFontData> Next(const HintCharList& hint_list);
+  // have. So do the page's faces that are for some characters alone, of which
+  // each that a character needs begins its load. Without a font if there is
+  // none left.
+  FontDataForRangeSet Next(const HintCharList& hint_list);
 
   void Reset();
 
  private:
   enum FallbackStage {
     kFontGroupFonts,
+    kSegmentedFace,
     kFallbackPriorityFonts,
     kSystemFonts,
     kFirstCandidateForNotdefGlyph,
     kOutOfLuck
   };
 
-  // The next font of the stage, or of the one after it. Null if there is none.
-  scoped_refptr<const SimpleFontData> NextCandidate(
-      const HintCharList& hint_list);
-  // Whether the font was not given before. It counts as given after this.
-  bool IsUnique(const SimpleFontData& candidate);
+  // The next font of the stage, or of the one after it. Without a font if there
+  // is none.
+  FontDataForRangeSet NextCandidate(const HintCharList& hint_list);
+  // The next font of the style's families, or the next face of the page's.
+  FontDataForRangeSet NextOfFamilies(const HintCharList& hint_list);
+  bool AlreadyLoadingRangeForHintChar(UChar32 hint_char) const;
+  bool RangeSetContributesForHint(const HintCharList& hint_list,
+                                  const FontDataForRangeSet& face) const;
+  // Whether the font was not given before. It counts as given after this, if
+  // it is for every character.
+  bool IsUnique(const FontDataForRangeSet& candidate);
   scoped_refptr<const SimpleFontData> UniqueSystemFontForHintList(
       const HintCharList& hint_list);
 
   const raw_ref<FontCache> cache_;
   const raw_ref<const Font> font_;
+  // The font's, whose faces do not change while the iterator is there.
+  const raw_ref<FontFallbackList> font_fallback_list_;
   const FontFallbackPriority font_fallback_priority_;
   size_t current_font_data_index_ = 0;
+  size_t segmented_face_index_ = 0;
   FallbackStage fallback_stage_ = kFontGroupFonts;
   std::set<UChar32> previously_asked_for_hint_;
   // What makes one of Skia's typefaces another: the face, and whether
   // DirectWrite makes it bolder.
   std::set<std::pair<uint32_t, bool>> unique_fonts_returned_;
-  scoped_refptr<const SimpleFontData> first_candidate_;
+  FontDataForRangeSet first_candidate_;
+  std::vector<FontDataForRangeSet> tracked_loading_range_sets_;
 };
 
 }  // namespace mitto::fonts

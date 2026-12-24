@@ -4,6 +4,7 @@
 #include <utility>
 #include <vector>
 
+#include "base/check_op.h"
 #include "base/numerics/safe_conversions.h"
 #include "mitto/fonts/copied_face.h"
 #include "mitto/fonts/layout_tables.h"
@@ -55,6 +56,13 @@ FontFace::FontFace(const FontTable& table,
       copies_(std::move(copies)) {}
 
 FontFace::~FontFace() = default;
+
+scoped_refptr<const FontFace> FontFace::GetInstance(uint32_t index) const {
+  const auto variation = table_->Read<VariationNumbers>(numbers_.variation);
+  CHECK_LT(index, variation.instances.length);
+  return base::MakeRefCounted<FontFace>(
+      *table_, variation.first_instance + index, copies_);
+}
 
 std::optional<Glyph> FontFace::GlyphForCharacter(uint32_t character) const {
   const auto segment = FindLastNotAfter<AdvanceSegment>(

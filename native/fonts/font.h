@@ -3,7 +3,6 @@
 //           (C) 2000 Dirk Mueller (mueller@kde.org)
 // Copyright (C) 2003, 2006, 2007, 2010, 2011 Apple Inc. All rights reserved.
 // Copyright (C) 2008 Holger Hans Peter Freyther
-// Copyright (C) 2006, 2010 Apple Inc. All rights reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -24,18 +23,19 @@
 // the fonts that Chrome falls back to for what those lack.
 //
 // Upstream: third_party/blink/renderer/platform/fonts/font.h
-// Upstream: third_party/blink/renderer/platform/fonts/font_fallback_list.h
 
 #ifndef MITTO_FONTS_FONT_H_
 #define MITTO_FONTS_FONT_H_
 
+#include <memory>
 #include <string_view>
-#include <vector>
 
 #include "base/memory/raw_ref.h"
 #include "base/memory/scoped_refptr.h"
 #include "mitto/fonts/font_cache.h"
 #include "mitto/fonts/font_description.h"
+#include "mitto/fonts/font_fallback_list.h"
+#include "mitto/fonts/font_selector.h"
 #include "mitto/fonts/shape_result.h"
 #include "mitto/fonts/simple_font_data.h"
 #include "mitto/text/tab_size.h"
@@ -44,8 +44,11 @@ namespace mitto::fonts {
 
 class Font {
  public:
-  // `cache` outlives the font.
-  Font(FontCache& cache, FontDescription description);
+  // `cache` outlives the font. `selector` gives the faces that the page has of
+  // its own, and is null where it can have none.
+  Font(FontCache& cache,
+       FontDescription description,
+       FontSelector* selector = nullptr);
   ~Font();
 
   Font(const Font&) = delete;
@@ -54,17 +57,22 @@ class Font {
   FontCache& cache() const { return *cache_; }
   const FontDescription& description() const { return description_; }
 
-  // The fonts of the style's families that the Machine has, and Chrome's
-  // standard font after them.
-  const std::vector<scoped_refptr<const SimpleFontData>>& fonts() const {
-    return fonts_;
-  }
+  // The fonts of the style's families, which are looked for again after the
+  // page's faces changed. The list and the fonts below live until the first use
+  // of this after such a change.
+  FontFallbackList& EnsureFontFallbackList() const;
 
-  // The first of them, whose metrics lines and the font's units go by.
-  const SimpleFontData& PrimaryFont() const { return *fonts_.front(); }
-
-  // The first that has a space, whose width the width of a tab goes by.
+  // The font whose metrics lines and the font's units go by, those that `ch`
+  // and `ic` go by, and the one whose space the width of a tab goes by. Looking
+  // for one may begin the load of a face of the page's.
+  const SimpleFontData& PrimaryFont() const;
+  const SimpleFontData& PrimaryFontWithDigitZero() const;
+  const SimpleFontData& PrimaryFontWithCjkWater() const;
   const SimpleFontData& PrimaryFontForTabSize() const;
+
+  // Begins the load of the page's face that `text`, which is to be laid out,
+  // needs first.
+  void WillUseFontData(std::u16string_view text) const;
 
   // How far a tab goes, in pixels: from `position` to the next stop, or from
   // one stop to the other.
@@ -83,7 +91,8 @@ class Font {
  private:
   const raw_ref<FontCache> cache_;
   const FontDescription description_;
-  std::vector<scoped_refptr<const SimpleFontData>> fonts_;
+  const scoped_refptr<FontSelector> selector_;
+  mutable std::unique_ptr<FontFallbackList> fallback_list_;
 };
 
 }  // namespace mitto::fonts

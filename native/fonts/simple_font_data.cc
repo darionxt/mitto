@@ -139,10 +139,14 @@ LayoutUnit FontMetrics::FixedLineSpacing() const {
   return LayoutUnit::FromFloatRound(line_spacing);
 }
 
-SimpleFontData::SimpleFontData(scoped_refptr<const FontFace> face,
-                               const FontKey& key,
-                               bool subpixel_ascent_descent)
+SimpleFontData::SimpleFontData(
+    scoped_refptr<const FontFace> face,
+    const FontKey& key,
+    bool subpixel_ascent_descent,
+    scoped_refptr<const CustomFontData> custom_font_data,
+    const FontMetricsOverride& metrics_override)
     : platform_data_(std::move(face), key),
+      custom_font_data_(std::move(custom_font_data)),
       horizontal_han_kerning_data_(platform_data_.face(),
                                    /*is_horizontal=*/true),
       vertical_han_kerning_data_(platform_data_.face(),
@@ -151,7 +155,18 @@ SimpleFontData::SimpleFontData(scoped_refptr<const FontFace> face,
     return;
   }
 
-  const PlatformMetrics metrics = platform_data_.GetMetrics();
+  PlatformMetrics metrics = platform_data_.GetMetrics();
+  if (metrics_override.ascent_override) {
+    metrics.ascent = platform_data_.size() * *metrics_override.ascent_override;
+  }
+  if (metrics_override.descent_override) {
+    metrics.descent =
+        platform_data_.size() * *metrics_override.descent_override;
+  }
+  if (metrics_override.line_gap_override) {
+    metrics.leading =
+        platform_data_.size() * *metrics_override.line_gap_override;
+  }
   if (subpixel_ascent_descent &&
       (metrics.ascent < 3 || metrics.ascent + metrics.descent < 2)) {
     // For tiny fonts, the rounding of fAscent and fDescent results in equal
@@ -182,6 +197,33 @@ SimpleFontData::SimpleFontData(scoped_refptr<const FontFace> face,
 }
 
 SimpleFontData::~SimpleFontData() = default;
+
+scoped_refptr<const SimpleFontData> SimpleFontData::MetricsOverriddenFontData(
+    const FontMetricsOverride& metrics_override) const {
+  return base::MakeRefCounted<SimpleFontData>(
+      base::WrapRefCounted(&platform_data_.face()), platform_data_.key(),
+      /*subpixel_ascent_descent=*/false, custom_font_data_, metrics_override);
+}
+
+const SimpleFontData& SimpleFontData::FontDataForCharacter(uint32_t) const {
+  return *this;
+}
+
+bool SimpleFontData::IsCustomFont() const {
+  return custom_font_data_ != nullptr;
+}
+
+bool SimpleFontData::IsLoading() const {
+  return custom_font_data_ && custom_font_data_->IsLoading();
+}
+
+bool SimpleFontData::IsLoadingFallback() const {
+  return custom_font_data_ && custom_font_data_->IsLoadingFallback();
+}
+
+bool SimpleFontData::ShouldSkipDrawing() const {
+  return custom_font_data_ && custom_font_data_->ShouldSkipDrawing();
+}
 
 bool SimpleFontData::HasCharacter(uint32_t character) const {
   return platform_data_.face().GlyphForCharacter(character).has_value();
