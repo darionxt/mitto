@@ -99,9 +99,18 @@ std::optional<int64_t> GetSizeOfRegularFile(
   const WIN32_FIND_DATA& found = info.find_data();
   if ((found.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) &&
       found.dwReserved0 == IO_REPARSE_TAG_SYMLINK) {
-    // Windows lists a link with a size of its own, which is 0.
-    const base::File file = OpenRegularFile(path);
-    const int64_t size = file.IsValid() ? file.GetLength() : -1;
+    // Windows lists a link with a size of its own, which is 0. The file tells
+    // its own even while another process keeps the data to itself.
+    const base::File file(
+        ::CreateFile(path.value().c_str(), FILE_READ_ATTRIBUTES,
+                     FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                     /*lpSecurityAttributes=*/nullptr, OPEN_EXISTING,
+                     /*dwFlagsAndAttributes=*/0, /*hTemplateFile=*/nullptr));
+    if (!file.IsValid() ||
+        ::GetFileType(file.GetPlatformFile()) != FILE_TYPE_DISK) {
+      return std::nullopt;
+    }
+    const int64_t size = file.GetLength();
     return size < 0 ? std::nullopt : std::optional(size);
   }
 #else

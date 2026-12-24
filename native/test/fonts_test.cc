@@ -39,6 +39,7 @@
 #include "base/containers/fixed_flat_map.h"
 #include "base/containers/span.h"
 #include "base/containers/to_vector.h"
+#include "base/files/file.h"
 #include "base/files/file_path.h"
 #include "base/files/file_util.h"
 #include "base/files/scoped_temp_dir.h"
@@ -1215,7 +1216,13 @@ bool CheckCopies() {
   CHECK(is_linked);
 #endif
   if (is_linked) {
+    // As long as this is open, Windows lets nobody else read the file. The
+    // folder can be listed all the same.
+    base::File kept(path, base::File::FLAG_OPEN | base::File::FLAG_READ |
+                              base::File::FLAG_WIN_EXCLUSIVE_READ);
+    CHECK(kept.IsValid());
     const FontFolder links(with_link.GetPath());
+    kept.Close();
     listed.Check("a link by its file's size", true, links.HasSize(file.size));
     listed.Check("a link", true, ReadTables(links, file).has_value());
   }
