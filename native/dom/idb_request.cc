@@ -670,7 +670,12 @@ DispatchEventResult IDBRequest::DispatchEventInternal(Event* event) {
       transaction && (type == u"success" || type == u"upgradeneeded" ||
                       (type == u"error" && !request_aborted_));
 
-  if (set_transaction_active) {
+  // The error of a put too large by its keys can fire inside put(), where the
+  // transaction is active already. Blink's own DCHECK in SetActive() does not
+  // allow for it.
+  const bool fires_inside_put =
+      type == u"error" && transaction && transaction->IsActive();
+  if (set_transaction_active && !fires_inside_put) {
     transaction->SetActive(true);
   }
 
@@ -706,8 +711,10 @@ DispatchEventResult IDBRequest::DispatchEventInternal(Event* event) {
       }
     }
 
-    // The last request of the transaction may commit it here.
-    if (set_transaction_active) {
+    // The last request of the transaction may commit it here. A put that failed
+    // inside put() in an upgradeneeded listener left it inactive already.
+    if (set_transaction_active &&
+        (type != u"upgradeneeded" || transaction->IsActive())) {
       transaction->SetActive(false);
     }
   }
