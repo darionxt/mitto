@@ -46,5 +46,25 @@
     cases[name] = steps;
     frame.remove();
   }
+  // An <iframe> that stays hidden as the page changes around it, and what its frame says at once when it is shown.
+  const hidden = document.createElement("iframe");
+  document.body.append(hidden);
+  const steps = [];
+  const step = (name) =>
+    steps.push([name, { now: hidden.contentWindow.matchMedia("(prefers-color-scheme: dark)").matches }]);
+  for (const scheme of ["dark", "light"]) {
+    hidden.style.cssText = `color-scheme: ${scheme}; display: none`;
+    step(`${scheme}, hidden`);
+    await settle();
+    document.body.style.marginLeft = scheme === "dark" ? "1px" : "2px";
+    step(`${scheme}, another change`);
+    await settle();
+    hidden.style.cssText = `color-scheme: ${scheme}`;
+    step(`${scheme}, shown`);
+    await settle();
+    step(`${scheme}, drawn`);
+  }
+  cases["hidden for a while"] = steps;
+  hidden.remove();
   return JSON.stringify(cases);
 })();

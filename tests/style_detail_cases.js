@@ -121,6 +121,29 @@
     return ["layer", "rule"].map((id) => valuesOf(byId(id, tree), "z-index order"));
   });
 
+  // What a slotted element has as its host changes: the slot, or what it is in, keeps its own style.
+  run("contenteditable through a slot as the host changes", () =>
+    ["<slot></slot>", "<div><slot></slot></div>"].map((html) => {
+      show("<div id=host><b id=slotted></b></div>");
+      const host = byId("host");
+      inTree(host, html);
+      const read = () => valuesOf(byId("slotted"), "-webkit-user-modify")[0];
+      const steps = [read()];
+      for (const change of [
+        () => (host.style.webkitUserModify = "read-write"),
+        () => (host.style.webkitUserModify = ""),
+        () => (host.contentEditable = "true"),
+        () => (host.style.color = "red"),
+        () => host.removeAttribute("contenteditable"),
+        () => (byId("slotted").title = "a"),
+        () => (byId("slotted").style.width = "1px"),
+      ]) {
+        change();
+        steps.push(read());
+      }
+      return steps;
+    }));
+
   // What an element in a shadow tree of Chrome's own takes from its slot with `inherit`.
   const INHERIT = "display: inherit; margin-left: inherit; border-top-style: inherit; border-top-width: inherit";
   const INHERITED = "display margin-left border-top-style border-top-width color -webkit-user-modify";
@@ -351,6 +374,15 @@
     document.body.removeAttribute("style");
     return steps;
   });
+  run("a frame's color scheme after a style, without a layout", () =>
+    [["dark", "light"], ["light", "dark"]].map(([before, after]) => {
+      const frame = frameIn(document, `color-scheme: ${before}`);
+      const color = colorIn(frame);
+      frame.style.colorScheme = after;
+      const read = [color, isDark(frame), colorIn(frame), isDark(frame)];
+      frame.remove();
+      return read;
+    }));
   run("the color scheme of a frame in a dark frame", () => {
     const outer = frameIn(document, "color-scheme: dark");
     const before = [isDark(outer), colorIn(outer), isDark(outer)];
