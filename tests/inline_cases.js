@@ -203,7 +203,7 @@
       return parseFloat(getComputedStyle(root.lastChild).width);
     };
     return ["", "font-size: 30px", "font-size: 12px"].flatMap((textStyle) => {
-      const beside = `<span style="${textStyle}">mmmmmmmm</span>`;
+      const beside = `<span style="${textStyle}">mmmm</span>`;
       const text = width(beside);
       return ["", "ruby-align: center", "ruby-align: start", "ruby-align: space-between", "ruby-overhang: none"].map(
         (style) => {
