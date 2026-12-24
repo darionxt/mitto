@@ -4643,22 +4643,22 @@ def test_a_navigation_that_ends_with_no_response_keeps_the_document(session: _Se
     assert session.close() == 0
 
 
-_FOCUS_CASES = Path(__file__).parent / "focus_cases.js"
-_FOCUS_AS_CHROME = Path(__file__).parent / "data" / "focus_cases.json"
-
-
-def test_the_focus_cases_give_what_chrome_gives(session: _Session) -> None:
-    # tests/test_page_focus.py runs them with the library, which the sanitizers' builds do not load.
+@pytest.mark.parametrize("cases", ["focus_cases", "focus_steps_cases"])
+def test_the_focus_cases_give_what_chrome_gives(session: _Session, cases: str) -> None:
+    # tests/test_page_focus.py and tests/test_page_focus_steps.py run them with the library, which the sanitizers'
+    # builds do not load.
     session.start()
     _loaded(session)
 
-    session.send(_EVALUATE, struct.pack("<QQ", 1, 0) + _FOCUS_CASES.read_bytes())
+    tests = Path(__file__).parent
+    session.send(_EVALUATE, struct.pack("<QQ", 1, 0) + (tests / f"{cases}.js").read_bytes())
     # The cases send messages of their own before the result, such as those of their frames, which nothing answers.
     while (message := session.receive())[0] != _EVALUATED:
         pass
     failed, value = message[1][8] == 1, message[1][9:].decode()
     assert not failed, value
-    assert json.loads(json.loads(value)) == json.loads(_FOCUS_AS_CHROME.read_text(encoding="utf-8"))["cases"]
+    as_chrome = json.loads((tests / "data" / f"{cases}.json").read_text(encoding="utf-8"))
+    assert json.loads(json.loads(value)) == as_chrome["cases"]
     assert session.close() == 0
 
 
