@@ -7,8 +7,10 @@
 
 #include <stdint.h>
 
+#include <array>
 #include <map>
 #include <optional>
+#include <vector>
 
 #include "base/containers/span.h"
 #include "base/files/file_path.h"
@@ -30,7 +32,7 @@ std::optional<FontTables> ReadFontTables(base::span<const uint8_t> file,
 class FontFolder {
  public:
   // Lists the folder's regular files, and those that its links lead to, and
-  // opens none.
+  // reads none.
   explicit FontFolder(const base::FilePath& folder);
   ~FontFolder();
 
@@ -40,11 +42,13 @@ class FontFolder {
   // Whether a file had this size when the folder was listed.
   bool HasSize(uint32_t size) const { return by_size_.contains(size); }
 
-  // The tables of a face, from the same reading of its file that the SHA-256 is
-  // of. It reads `file.size` bytes of a file at most. Nullopt if the folder has
-  // no such file, or one that has gone, cannot be read, or has changed. Any
-  // thread may call it.
-  std::optional<FontTables> ReadTables(const FaceFile& file) const;
+  // The bytes of a file, which are those that its SHA-256 was taken of. It
+  // reads `size` bytes of a file at most. Nullopt if the folder has no such
+  // file, or one that has gone, cannot be read, or has changed. Any thread may
+  // call it.
+  std::optional<std::vector<uint8_t>> Read(
+      const std::array<uint8_t, 32>& sha256,
+      uint32_t size) const;
 
  private:
   std::multimap<int64_t, base::FilePath> by_size_;

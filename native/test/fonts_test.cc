@@ -80,6 +80,8 @@
 #if BUILDFLAG(IS_POSIX)
 #include <sys/stat.h>
 #include <unistd.h>
+#elif BUILDFLAG(IS_WIN)
+#include <windows.h>
 #endif
 
 // ICU's data, as the Page program holds it. See native/page/BUILD.gn.
@@ -1017,6 +1019,14 @@ base::span<const uint8_t> GetSampleFile() {
                  static_cast<size_t>(mitto_fonts_sample_file_size)));
 }
 
+// The tables of a face, from its file in `folder`, if there is one.
+std::optional<FontTables> ReadTables(const FontFolder& folder,
+                                     const FaceFile& file) {
+  const std::optional<std::vector<uint8_t>> bytes =
+      folder.Read(file.sha256, file.size);
+  return bytes ? ReadFontTables(*bytes, file.index) : std::nullopt;
+}
+
 // The font files of a folder, as they give the tables of a face.
 class Copies {
  public:
@@ -1034,7 +1044,7 @@ class Copies {
 
  private:
   std::optional<FontTables> Read(const FaceFile& file) {
-    std::optional<FontTables> tables = folder_.ReadTables(file);
+    std::optional<FontTables> tables = ReadTables(folder_, file);
     ++asked_;
     found_ += tables ? 1 : 0;
     return tables;
@@ -1194,31 +1204,49 @@ bool CheckCopies() {
   const FontFolder folder(with_file.GetPath());
   const FaceFile file = *table.FileOf(0);
   Results listed("files that change");
-  listed.Check("as listed", true, folder.ReadTables(file).has_value());
+  listed.Check("as listed", true, ReadTables(folder, file).has_value());
+  base::ScopedTempDir with_link;
+  CHECK(with_link.CreateUniqueTempDir());
+  const base::FilePath link = with_link.GetPath().AppendASCII("1");
+#if BUILDFLAG(IS_WIN)
+  // Only an administrator makes one, or a user whose Windows is in developer
+  // mode.
+  const bool is_linked =
+      ::CreateSymbolicLink(link.value().c_str(), path.value().c_str(),
+                           SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE);
+#else
+  const bool is_linked = base::CreateSymbolicLink(path, link);
+  CHECK(is_linked);
+#endif
+  if (is_linked) {
+    const FontFolder links(with_link.GetPath());
+    listed.Check("a link by its file's size", true, links.HasSize(file.size));
+    listed.Check("a link", true, ReadTables(links, file).has_value());
+  }
   CHECK(base::AppendToFile(path, GetSampleFile().first(1u)));
-  listed.Check("longer", false, folder.ReadTables(file).has_value());
+  listed.Check("longer", false, ReadTables(folder, file).has_value());
   CHECK(base::WriteFile(path, GetSampleFile().first(100u)));
-  listed.Check("shorter", false, folder.ReadTables(file).has_value());
+  listed.Check("shorter", false, ReadTables(folder, file).has_value());
   CHECK(base::DeleteFile(path));
-  listed.Check("gone", false, folder.ReadTables(file).has_value());
+  listed.Check("gone", false, ReadTables(folder, file).has_value());
   CHECK(base::CreateDirectory(path));
-  listed.Check("a folder", false, folder.ReadTables(file).has_value());
+  listed.Check("a folder", false, ReadTables(folder, file).has_value());
   CHECK(base::DeleteFile(path));
 #if BUILDFLAG(IS_POSIX)
   // Opening it would wait for a writer, which never comes.
   CHECK_EQ(mkfifo(path.value().c_str(), 0600), 0);
-  listed.Check("a FIFO", false, folder.ReadTables(file).has_value());
+  listed.Check("a FIFO", false, ReadTables(folder, file).has_value());
   listed.Check("a FIFO that is listed", false,
                FontFolder(with_file.GetPath()).HasSize(0));
   CHECK(base::DeleteFile(path));
   CHECK(base::CreateSymbolicLink(base::FilePath("/dev/zero"), path));
-  listed.Check("a device", false, folder.ReadTables(file).has_value());
+  listed.Check("a device", false, ReadTables(folder, file).has_value());
   CHECK(base::DeleteFile(path));
   CHECK(base::WriteFile(path, GetSampleFile()));
   // The superuser reads any file.
   CHECK(base::SetPosixFilePermissions(path, 0));
   listed.Check("unreadable", geteuid() == 0,
-               folder.ReadTables(file).has_value());
+               ReadTables(folder, file).has_value());
 #endif
 
   bool passed = by_table.Report();
