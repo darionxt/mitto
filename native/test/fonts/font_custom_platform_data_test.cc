@@ -7,6 +7,7 @@
 
 #include <stdint.h>
 
+#include <optional>
 #include <string_view>
 
 #include "base/check.h"
@@ -61,8 +62,13 @@ uint32_t FaceOfFamily(std::u16string_view family,
       .face;
 }
 
-uint32_t Bahnschrift(float weight, float stretch) {
-  return FaceOfFamily(u"Bahnschrift", weight, stretch);
+// The named instance of a variable font whose full name, with its case folded,
+// is `name`.
+uint32_t InstanceOf(std::string_view name) {
+  const FontTable& table = FontTable::Of(WindowsVersion::k11);
+  const std::optional<uint32_t> font = table.FindUniqueFont(name);
+  CHECK(font) << name;
+  return table.Font(*font).face;
 }
 
 TEST(FontCustomPlatformDataTest, ByAnyOfItsNames) {
@@ -80,16 +86,22 @@ TEST(FontCustomPlatformDataTest, WeightAndWidthOfTheStyle) {
   // Where the axes start, the font is as its file has it, not an instance.
   const uint32_t start = FaceOf(u"Bahnschrift", description);
   EXPECT_EQ(FontTable::Of(WindowsVersion::k11).Face(start).of_face, start);
-  EXPECT_NE(start, Bahnschrift(400, 100));
+  EXPECT_NE(start, InstanceOf("bahnschrift"));
 
   description.weight = 700;
-  EXPECT_EQ(FaceOf(u"Bahnschrift", description), Bahnschrift(700, 100));
+  EXPECT_EQ(FaceOf(u"Bahnschrift", description),
+            InstanceOf("bahnschrift bold"));
   description.stretch = 75;
-  EXPECT_EQ(FaceOf(u"Bahnschrift", description), Bahnschrift(700, 75));
+  EXPECT_EQ(FaceOf(u"Bahnschrift", description),
+            InstanceOf("bahnschrift bold condensed"));
+  // Of a family of the system, Blink asks for no font narrower than 87.5%.
+  EXPECT_EQ(FaceOfFamily(u"Bahnschrift", 700, 75),
+            InstanceOf("bahnschrift bold semicondensed"));
   // The axes end at 700 and at 75.
   description.weight = 900;
   description.stretch = 50;
-  EXPECT_EQ(FaceOf(u"Bahnschrift", description), Bahnschrift(700, 75));
+  EXPECT_EQ(FaceOf(u"Bahnschrift", description),
+            InstanceOf("bahnschrift bold condensed"));
 
   // Chrome opens the font's file, whichever of its instances has the name.
   EXPECT_EQ(FaceOf(u"Bahnschrift Light", TestFontDescription()), start);
@@ -97,7 +109,8 @@ TEST(FontCustomPlatformDataTest, WeightAndWidthOfTheStyle) {
   // The numbers have nothing between two instances: the nearer one it is.
   description.weight = 620;
   description.stretch = 90;
-  EXPECT_EQ(FaceOf(u"Bahnschrift", description), Bahnschrift(600, 87.5));
+  EXPECT_EQ(FaceOf(u"Bahnschrift", description),
+            InstanceOf("bahnschrift semibold semicondensed"));
 }
 
 TEST(FontCustomPlatformDataTest, WhatTheDescriptorsSay) {
@@ -107,26 +120,28 @@ TEST(FontCustomPlatformDataTest, WhatTheDescriptorsSay) {
   FontSelectionCapabilities capabilities;
   capabilities.weight = RangeOf(300, 350);
   EXPECT_EQ(FaceOf(u"Bahnschrift", description, capabilities),
-            Bahnschrift(350, 100));
+            InstanceOf("bahnschrift semilight"));
   capabilities.weight = RangeOf(400, 400);
   EXPECT_EQ(FaceOf(u"Bahnschrift", description, capabilities), start);
   capabilities.width = RangeOf(75, 87.5);
   EXPECT_EQ(FaceOf(u"Bahnschrift", description, capabilities),
-            Bahnschrift(400, 87.5));
+            InstanceOf("bahnschrift semicondensed"));
 }
 
 TEST(FontCustomPlatformDataTest, VariationSettings) {
   FontDescription description = TestFontDescription();
   description.weight = 300;
   description.variation_settings = {{.tag = "wght", .value = 700}};
-  EXPECT_EQ(FaceOf(u"Bahnschrift", description), Bahnschrift(700, 100));
+  EXPECT_EQ(FaceOf(u"Bahnschrift", description),
+            InstanceOf("bahnschrift bold"));
   // The last one of an axis counts, and one of an axis that the font does not
   // have does nothing.
   description.variation_settings = {{.tag = "wght", .value = 700},
                                     {.tag = "slnt", .value = 10},
                                     {.tag = "wdth", .value = 75},
                                     {.tag = "wght", .value = 600}};
-  EXPECT_EQ(FaceOf(u"Bahnschrift", description), Bahnschrift(600, 75));
+  EXPECT_EQ(FaceOf(u"Bahnschrift", description),
+            InstanceOf("bahnschrift semibold condensed"));
   EXPECT_EQ(FaceOf(u"Arial", description), FaceOfFamily(u"Arial"));
 }
 
