@@ -887,6 +887,113 @@ TEST(BoxTreeTest, PositionedBoxes) {
   EXPECT_EQ(document.Place(u"r"), "50x100@0,0");
 }
 
+// LayoutObject::ComputeIsFixedContainer() and ComputeIsAbsoluteContainer().
+TEST(BoxTreeTest, StylesOfContainers) {
+  const BoxedDocument document(
+      u"<!DOCTYPE html><body><div id=b></div><div>a<span id=i>b</span></div>");
+  const auto contains = [&](std::u16string_view id) -> std::string_view {
+    const LayoutObject& box = *document.ById(id).GetLayoutObject();
+    if (box.CanContainFixedPositionObjects()) {
+      return box.CanContainAbsolutePositionObjects() ? "both" : "fixed";
+    }
+    return box.CanContainAbsolutePositionObjects() ? "absolute" : "none";
+  };
+  const struct {
+    std::u16string_view style;
+    std::string_view block;
+    std::string_view inline_box;
+  } kCases[] = {
+      {u"", "none", "none"},
+      {u"opacity: 0.5", "none", "none"},
+      {u"position: relative", "absolute", "absolute"},
+      // Only a box is transformed or contained.
+      {u"transform: translateX(0)", "both", "none"},
+      {u"translate: 0", "both", "none"},
+      {u"rotate: 0deg", "both", "none"},
+      {u"scale: 1", "both", "none"},
+      {u"offset-path: path('M 0 0 H 1')", "both", "none"},
+      {u"offset-position: left", "both", "none"},
+      {u"offset-position: normal", "none", "none"},
+      {u"perspective: 1px", "both", "none"},
+      {u"transform-style: preserve-3d", "both", "none"},
+      {u"transform-style: preserve-3d; opacity: 0.5", "both", "none"},
+      {u"contain: layout", "both", "none"},
+      {u"contain: paint", "both", "none"},
+      {u"contain: size", "none", "none"},
+      {u"filter: blur(0)", "both", "both"},
+      {u"backdrop-filter: blur(0)", "both", "both"},
+      {u"will-change: transform", "both", "none"},
+      {u"will-change: -webkit-transform", "both", "none"},
+      {u"will-change: perspective", "both", "none"},
+      {u"will-change: transform-style", "both", "none"},
+      {u"will-change: translate", "both", "none"},
+      {u"will-change: rotate", "both", "none"},
+      {u"will-change: scale", "both", "none"},
+      {u"will-change: offset", "both", "none"},
+      {u"will-change: offset-path", "both", "none"},
+      {u"will-change: offset-position", "both", "none"},
+      {u"will-change: contain", "both", "none"},
+      {u"will-change: top, filter", "both", "both"},
+      {u"will-change: backdrop-filter", "both", "both"},
+      {u"will-change: position", "absolute", "absolute"},
+      {u"will-change: opacity, contents", "none", "none"},
+  };
+  for (const auto& test : kCases) {
+    SCOPED_TRACE(test.style);
+    document.SetStyle(u"b", test.style);
+    document.SetStyle(u"i", test.style);
+    document.Update();
+    EXPECT_EQ(contains(u"b"), test.block);
+    EXPECT_EQ(contains(u"i"), test.inline_box);
+  }
+
+  // A row is transformed, but not contained.
+  document.SetStyle(u"b", u"display: table-row; will-change: contain");
+  document.Update();
+  EXPECT_EQ(contains(u"b"), "none");
+  document.SetStyle(u"b", u"display: table-row; will-change: transform");
+  document.Update();
+  EXPECT_EQ(contains(u"b"), "both");
+}
+
+TEST(BoxTreeTest, RootElementAsContainer) {
+  const BoxedDocument document(u"<!DOCTYPE html><body>");
+  Element& root = *(*document).DocumentElement();
+  const auto contains_fixed = [&](std::u16string_view style) {
+    root.SetAttributeWithoutValidation(u"style", std::u16string(style));
+    document.Update();
+    return root.GetLayoutObject()->CanContainFixedPositionObjects();
+  };
+  EXPECT_FALSE(contains_fixed(u"filter: blur(1px)"));
+  EXPECT_FALSE(contains_fixed(u"backdrop-filter: blur(1px)"));
+  EXPECT_FALSE(contains_fixed(u"will-change: filter"));
+  EXPECT_TRUE(contains_fixed(u"transform: rotate(1deg)"));
+}
+
+// The box between them has a position, but contains no fixed one.
+TEST(BoxTreeTest, FixedBoxInTransformedBox) {
+  const BoxedDocument document(
+      u"<!DOCTYPE html><body style='margin: 0'><div id=t>"
+      u"<div style='position: relative; height: 30px'><div id=f style='"
+      u"position: fixed; right: 0; bottom: 0; width: 50%; height: 50%'>"
+      u"</div></div></div>");
+  const std::u16string size = u"width: 200px; height: 100px; margin: 10px; ";
+  const auto place = [&](std::u16string_view style) {
+    document.SetStyle(u"t", size + std::u16string(style));
+    return document.Place(u"f");
+  };
+  constexpr std::string_view kInView = "400x300@400,300";
+  constexpr std::string_view kInBox = "100x50@100,50";
+  EXPECT_EQ(place(u""), kInView);
+  EXPECT_EQ(place(u"transform: translateX(0)"), kInBox);
+  EXPECT_EQ(document.ById(u"f").GetLayoutObject()->ContainingBlock(),
+            document.ById(u"t").GetLayoutObject());
+  EXPECT_EQ(place(u"will-change: position"), kInView);
+  EXPECT_EQ(place(u"filter: blur(1px)"), kInBox);
+  EXPECT_EQ(place(u"will-change: transform"), kInBox);
+  EXPECT_EQ(place(u""), kInView);
+}
+
 // One that comes among the items of lines is laid out with them, and what is in
 // it goes by its new size.
 TEST(BoxTreeTest, PositionedBoxAmongLines) {
