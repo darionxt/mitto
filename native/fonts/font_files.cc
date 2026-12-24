@@ -59,8 +59,8 @@ std::optional<uint32_t> FindFace(base::span<const uint8_t> file,
 }
 
 // Opens a regular file, which may be another by now than the one that was
-// listed. Nothing else is opened: a FIFO keeps its reader waiting for a writer,
-// and a device may act on being opened.
+// listed. What is seen to be anything else is not opened: a FIFO keeps its
+// reader waiting for a writer, and a device may act on being opened.
 base::File OpenRegularFile(const base::FilePath& path) {
 #if BUILDFLAG(IS_WIN)
   base::File file(path, base::File::FLAG_OPEN | base::File::FLAG_READ);
@@ -74,8 +74,9 @@ base::File OpenRegularFile(const base::FilePath& path) {
   if (base::File::Stat(path, &info) != 0 || !S_ISREG(info.st_mode)) {
     return base::File(base::File::FILE_ERROR_NOT_A_FILE);
   }
-  // For what takes its place between the two calls, O_NONBLOCK, with which a
-  // FIFO opens at once.
+  // No call that all systems have opens the very file that Stat() saw. What
+  // takes its place between the two is opened and closed again unread, and with
+  // O_NONBLOCK a FIFO opens at once.
   base::ScopedPlatformFile opened(HANDLE_EINTR(open(
       path.value().c_str(), O_RDONLY | O_NONBLOCK | O_NOCTTY | O_CLOEXEC)));
   if (!opened.is_valid() || base::File::Fstat(opened.get(), &info) != 0 ||
@@ -86,13 +87,29 @@ base::File OpenRegularFile(const base::FilePath& path) {
 #endif
 }
 
-// Whether what the enumerator found is a regular file, or a link to one.
-bool IsRegular(const base::FileEnumerator::FileInfo& info) {
+// How large the regular file is that the enumerator found at `path`, itself or
+// by a link, or nullopt if it is anything else.
+std::optional<int64_t> GetSizeOfRegularFile(
+    const base::FilePath& path,
+    const base::FileEnumerator::FileInfo& info) {
 #if BUILDFLAG(IS_WIN)
-  return !info.IsDirectory();
+  if (info.IsDirectory()) {
+    return std::nullopt;
+  }
+  const WIN32_FIND_DATA& found = info.find_data();
+  if ((found.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) &&
+      found.dwReserved0 == IO_REPARSE_TAG_SYMLINK) {
+    // Windows lists a link with a size of its own, which is 0.
+    const base::File file = OpenRegularFile(path);
+    const int64_t size = file.IsValid() ? file.GetLength() : -1;
+    return size < 0 ? std::nullopt : std::optional(size);
+  }
 #else
-  return S_ISREG(info.stat().st_mode);
+  if (!S_ISREG(info.stat().st_mode)) {
+    return std::nullopt;
+  }
 #endif
+  return info.GetSize();
 }
 
 }  // namespace
@@ -146,27 +163,29 @@ FontFolder::FontFolder(const base::FilePath& folder) {
   base::FileEnumerator files(absolute, /*recursive=*/false,
                              base::FileEnumerator::FILES);
   for (base::FilePath path = files.Next(); !path.empty(); path = files.Next()) {
-    const base::FileEnumerator::FileInfo info = files.GetInfo();
-    if (IsRegular(info)) {
-      by_size_.emplace(info.GetSize(), std::move(path));
+    if (const std::optional<int64_t> size =
+            GetSizeOfRegularFile(path, files.GetInfo())) {
+      by_size_.emplace(*size, std::move(path));
     }
   }
 }
 
 FontFolder::~FontFolder() = default;
 
-std::optional<FontTables> FontFolder::ReadTables(const FaceFile& file) const {
-  const auto [first, last] = by_size_.equal_range(file.size);
+std::optional<std::vector<uint8_t>> FontFolder::Read(
+    const std::array<uint8_t, 32>& sha256,
+    uint32_t size) const {
+  const auto [first, last] = by_size_.equal_range(size);
   for (auto candidate = first; candidate != last; ++candidate) {
     base::File opened = OpenRegularFile(candidate->second);
     // The file may have changed since the folder was listed.
-    if (!opened.IsValid() || opened.GetLength() != int64_t{file.size}) {
+    if (!opened.IsValid() || opened.GetLength() != int64_t{size}) {
       continue;
     }
-    std::vector<uint8_t> bytes(file.size);
+    std::vector<uint8_t> bytes(size);
     if (opened.ReadAndCheck(0, bytes) &&
-        crypto::hash::Sha256(bytes) == file.sha256) {
-      return ReadFontTables(bytes, file.index);
+        crypto::hash::Sha256(bytes) == sha256) {
+      return bytes;
     }
   }
   return std::nullopt;

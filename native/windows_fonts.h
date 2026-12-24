@@ -6,10 +6,13 @@
 #ifndef MITTO_WINDOWS_FONTS_H_
 #define MITTO_WINDOWS_FONTS_H_
 
+#include <stdint.h>
+
+#include <array>
 #include <map>
 #include <memory>
-#include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "base/files/file_path.h"
@@ -18,6 +21,7 @@
 #include "base/memory/scoped_refptr.h"
 #include "base/memory/weak_ptr.h"
 #include "mitto/fonts/font_files.h"
+#include "mitto/fonts/windows_font_files.h"
 
 namespace mitto {
 
@@ -39,32 +43,36 @@ class WindowsFonts {
 
   ~WindowsFonts();
 
-  // Gives the tables of a face that IsWindowsFace(), from the copy as it is
-  // now, or that there is no copy. It reads each once, on another thread, and
-  // gives every later caller the same answer.
+  // Gives the tables of a face that IsWindowsFace(), or that there is no copy.
+  // It reads a file once, on another thread, when it is first asked for one of
+  // its faces, and answers for all of them by what the file was then: some hold
+  // several and are too large to take their SHA-256 again for each.
   void GetTables(const fonts::FaceFile& face, AnswerCallback callback);
 
  private:
   using Folder = base::RefCountedData<const fonts::FontFolder>;
 
-  // What has come of a face, and who waits for it until then.
-  struct Answer {
-    Answer();
-    ~Answer();
+  // What has come of a file, and who waits for which of its faces until then.
+  struct Answers {
+    Answers();
+    ~Answers();
 
-    std::optional<std::string> frame;
-    std::vector<AnswerCallback> waiting;
+    // By the faces' places in the file, or empty before it is read.
+    std::vector<std::string> frames;
+    std::vector<std::pair<uint32_t, AnswerCallback>> waiting;
   };
 
   explicit WindowsFonts(scoped_refptr<Folder> folder);
 
-  static std::string Read(scoped_refptr<Folder> folder,
-                          const fonts::FaceFile& face);
-  void OnRead(const fonts::FaceFile& face, std::string frame);
+  static std::vector<std::string> Read(scoped_refptr<Folder> folder,
+                                       const fonts::WindowsFontFile& file);
+  void OnRead(const fonts::WindowsFontFile& file,
+              std::vector<std::string> frames);
 
   // The threads that read it hold it too.
   const scoped_refptr<Folder> folder_;
-  std::map<fonts::FaceFile, Answer> answers_;
+  // By the files' SHA-256.
+  std::map<std::array<uint8_t, 32>, Answers> answers_;
   base::WeakPtrFactory<WindowsFonts> weak_factory_{this};
 };
 
