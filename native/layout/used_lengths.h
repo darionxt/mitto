@@ -56,6 +56,7 @@
 
 namespace mitto {
 
+class ComputedStyle;
 class CssValue;
 class LayoutBox;
 class LayoutObject;
@@ -75,9 +76,13 @@ class BoxUsedLengths final : public UsedLengths {
 
   // The resolved value of transform, transform-origin or perspective-origin,
   // which ComputedStyleUtils::ResolvedTransform() and the longhands'
-  // CSSValueFromComputedStyleInternal() give from the border box. Null for
-  // another longhand.
-  scoped_refptr<const CssValue> TransformValueOf(CssPropertyId longhand) const;
+  // CSSValueFromComputedStyleInternal() give from the border box. `style` is
+  // the computed style that is asked for. The box may have another: that of a
+  // pseudo-element with display: contents is an inline box with only what it
+  // inherits. Null for another longhand.
+  scoped_refptr<const CssValue> TransformValueOf(
+      CssPropertyId longhand,
+      const ComputedStyle& style) const;
 
   // UsedLengths.
   std::optional<float> LengthOf(CssPropertyId longhand) const override;

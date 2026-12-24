@@ -139,8 +139,9 @@ gfx::QuadF Quad(float x, float y, float width, float height) {
 // The resolved value of `property` that getComputedStyle() gives for
 // `object`.
 std::string ResolvedValue(const LayoutObject& object, CssPropertyId property) {
-  return base::UTF16ToUTF8(
-      BoxUsedLengths(object).TransformValueOf(property)->CssText());
+  return base::UTF16ToUTF8(BoxUsedLengths(object)
+                               .TransformValueOf(property, object.Style())
+                               ->CssText());
 }
 
 const LayoutBoxModelObject* ParentOf(const LayoutObject& object) {
@@ -732,7 +733,31 @@ TEST(MapCoordinatesTest, ResolvedTransformValues) {
   const LayoutObject& none = document.Object(u"none");
   EXPECT_EQ(ResolvedValue(none, CssPropertyId::kTransform), "none");
   EXPECT_EQ(ResolvedValue(none, CssPropertyId::kTransformOrigin), "100px 50px");
-  EXPECT_FALSE(BoxUsedLengths(none).TransformValueOf(CssPropertyId::kWidth));
+  EXPECT_FALSE(BoxUsedLengths(none).TransformValueOf(CssPropertyId::kWidth,
+                                                     none.Style()));
+}
+
+// getComputedStyle() reads a style that its box does not have, as a
+// pseudo-element's with display: contents.
+TEST(MapCoordinatesTest, ResolvedTransformValuesOfAnotherStyle) {
+  const LaidOutDocument document(
+      uR"HTML(<!doctype html>
+    <body style='margin:0'>
+    <div id='box' style='width:200px; height:100px'></div>
+    <div id='style' style='width:10px; height:10px; transform-origin:12px 50%;
+    perspective-origin:45px 10%'></div>
+  )HTML");
+
+  const BoxUsedLengths box(document.Object(u"box"));
+  const ComputedStyle& style = document.Object(u"style").Style();
+  EXPECT_EQ(base::UTF16ToUTF8(
+                box.TransformValueOf(CssPropertyId::kTransformOrigin, style)
+                    ->CssText()),
+            "12px 50px");
+  EXPECT_EQ(base::UTF16ToUTF8(
+                box.TransformValueOf(CssPropertyId::kPerspectiveOrigin, style)
+                    ->CssText()),
+            "45px 10px");
 }
 
 TEST(MapCoordinatesTest, MotionPathOfABasicShape) {

@@ -8,6 +8,9 @@
 // Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights
 // reserved.
 // Copyright (C) 2011 Adobe Systems Incorporated. All rights reserved.
+// Copyright (C) 2003, 2005, 2006, 2007, 2008 Apple Inc. All rights reserved.
+// Copyright (C) 2003, 2005, 2006, 2007, 2008, 2013 Apple Inc. All rights
+// reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -24,11 +27,20 @@
 // the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
 // Boston, MA 02110-1301, USA.
 //
+// Copyright 2019 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // What the fields of a style say together, and the getters that Blink writes
 // itself over a field. Both a style and the builder of one have them.
 //
+// Upstream: third_party/blink/renderer/core/css/properties/longhands/longhands_custom.cc
 // Upstream: third_party/blink/renderer/core/style/computed_style.h
 // Upstream: third_party/blink/renderer/core/style/computed_style.cc
+// Upstream: third_party/blink/renderer/core/style/fill_layer.h
+// Upstream: third_party/blink/renderer/core/style/nine_piece_image.h
+// Upstream: third_party/blink/renderer/platform/transforms/transform_operation.h
+// Upstream: third_party/blink/renderer/platform/transforms/transform_operations.h
 
 #ifndef MITTO_STYLE_COMPUTED_STYLE_GETTERS_H_
 #define MITTO_STYLE_COMPUTED_STYLE_GETTERS_H_
