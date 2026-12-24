@@ -906,12 +906,10 @@ scoped_refptr<const ComputedStyle> ResolvePseudoElementStyle(
   // A generated one is an element of its own in Blink, so that it takes the
   // base appearance from around it. Any other asks its element for that, and
   // counts as the root element where that is its element. So only a select and
-  // the root element make a difference. Layout says whether there is a first
-  // letter, which counts as generated here, as a root element with text has it.
+  // the root element make a difference.
   const bool goes_by_generated =
       element.HasHTMLTagName(u"select") ||
-      (&element == element.GetDocument().DocumentElement() &&
-       pseudo_id != kPseudoIdFirstLetter);
+      &element == element.GetDocument().DocumentElement();
   // Null where that shows that one of theirs is not generated.
   const auto resolve =
       [&](bool is_generated) -> scoped_refptr<const ComputedStyle> {
