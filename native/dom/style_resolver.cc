@@ -870,6 +870,13 @@ scoped_refptr<const ComputedStyle> ResolveStyle(Element& element,
   // A Page keeps no history of visited links.
   builder.SetInsideLink(is_link ? EInsideLink::kInsideUnvisitedLink
                                 : parents.parent.InsideLink());
+  // contenteditable goes on from the host of a shadow tree to what is in its
+  // slots. Any other element inherits the same from its parent.
+  if (const Element* const host = part ? nullptr : element.ParentElement();
+      host && !element.FindAttribute(u"contenteditable")) {
+    builder.SetUserModify(
+        host->ComputedStyleOf(engine.Version())->UserModify());
+  }
   StyleCascade(match_result, state).Apply();
   builder.SetIsOriginalDisplayInlineType(builder.IsDisplayInlineType());
   AdjustComputedStyle(element, part, state);

@@ -284,6 +284,21 @@ TEST(StyleEngineTest, DesignMode) {
   EXPECT_EQ(document.StyleOf(u"target").UserModify(), EUserModify::kReadWrite);
 }
 
+TEST(StyleEngineTest, UserModifyInSlots) {
+  const StyledDocument document(
+      u"<div contenteditable><div id=host><template shadowrootmode=open>"
+      u"<i id=inner></i><slot></slot></template><p id=slotted></p>"
+      u"<p id=not contenteditable=false></p></div>"
+      u"<details><summary id=summary></summary><p id=content></p></details>"
+      u"</div>");
+  EXPECT_EQ(document.StyleOf(document.ById(u"host", u"inner")).UserModify(),
+            EUserModify::kReadOnly);
+  EXPECT_EQ(document.StyleOf(u"not").UserModify(), EUserModify::kReadOnly);
+  for (const std::u16string_view id : {u"slotted", u"summary", u"content"}) {
+    EXPECT_EQ(document.StyleOf(id).UserModify(), EUserModify::kReadWrite);
+  }
+}
+
 TEST(StyleEngineTest, ContentLanguage) {
   const StyledDocument document(u"<div id=target></div>");
   EXPECT_FALSE(
