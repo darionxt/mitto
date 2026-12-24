@@ -224,6 +224,9 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
     bool quirks_mode = false;
   };
 
+  // The rules may be others. Each tree tells of its own when it is next asked
+  // for them, before a style goes by them.
+  void CollectRulesAgain();
   // Adds what the rules ask about to `rule_features_`, once.
   void AddFeaturesOf(const RuleSet& rules, bool with_structure);
   // Document::ColorSchemeMetaChanged().

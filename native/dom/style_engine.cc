@@ -457,7 +457,7 @@ void StyleEngine::SetPrefersDark(bool prefers_dark) {
   }
   media_values_.preferred_color_scheme =
       prefers_dark ? MediaColorScheme::kDark : MediaColorScheme::kLight;
-  ++rules_version_;
+  CollectRulesAgain();
   DidChangeEverything();
   RunStyleChangeCallbacks();
 }
@@ -481,16 +481,18 @@ double StyleEngine::RandomBaseValue(const CssRandomKey& key,
   return value->second;
 }
 
+void StyleEngine::CollectRulesAgain() {
+  rule_features_ = RuleFeatures();
+  rules_with_features_.clear();
+  ++rules_version_;
+}
+
 uint64_t StyleEngine::UpdateVersion() {
   if (const uint64_t style_version = StyleVersion();
       style_version_ != style_version) {
     style_version_ = style_version;
     is_everything_outdated_ = true;
-    // The rules may be others. Each tree tells of its own when it is next asked
-    // for them, before a style goes by them.
-    rule_features_ = RuleFeatures();
-    rules_with_features_.clear();
-    ++rules_version_;
+    CollectRulesAgain();
   }
   if (!has_changed_ && !is_everything_outdated_) {
     return version_;
