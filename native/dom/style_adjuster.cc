@@ -643,7 +643,8 @@ void AdjustComputedStyle(const Element& element,
     AdjustForHtmlElement(element, builder);
   }
 
-  const bool is_in_top_layer = is_element && !state.is_root_element() &&
+  const bool is_root_element = is_element && state.is_root_element();
+  const bool is_in_top_layer = is_element && !is_root_element &&
                                builder.Overlay() == EOverlay::kAuto &&
                                pseudo_class_state::IsInTopLayer(element);
   if (builder.Display() != EDisplay::kNone &&
@@ -662,7 +663,7 @@ void AdjustComputedStyle(const Element& element,
   }
 
   if (builder.Display() != EDisplay::kNone) {
-    if (state.is_root_element() ||
+    if (is_root_element ||
         (builder.Display() != EDisplay::kContents &&
          (builder.HasOutOfFlowPosition() || builder.IsFloating()))) {
       builder.SetDisplay(EquivalentBlockDisplay(builder.Display()));
@@ -695,7 +696,7 @@ void AdjustComputedStyle(const Element& element,
     }
 
     // Nothing is behind the root element of a page.
-    if (state.is_root_element() && IsInMainFrame(element.GetDocument())) {
+    if (is_root_element && IsInMainFrame(element.GetDocument())) {
       builder.SetBackdropFilter({});
     }
   }
@@ -724,8 +725,8 @@ void AdjustComputedStyle(const Element& element,
       builder.SetForcesStackingContext(true);
     }
   }
-  if (state.is_root_element() || is_in_top_layer ||
-      pseudo_id == kPseudoIdBackdrop || pseudo_id == kPseudoIdViewTransition ||
+  if (is_root_element || is_in_top_layer || pseudo_id == kPseudoIdBackdrop ||
+      pseudo_id == kPseudoIdViewTransition ||
       (is_element && (IsSvg(&element, u"foreignObject") ||
                       (element.HasHTMLTagName(u"video") &&
                        element.FindAttribute(u"controls") &&

@@ -336,8 +336,7 @@ void StyleCascade::DetectCyclesOfUnits(const CssPropertyRef& property,
   }
   const bool has_line_height_units =
       data.features().Has(Feature::kLineHeightUnits);
-  // HasFontSizeDependency(). The pseudo-elements of the root element go by the
-  // font that it has already.
+  // HasFontSizeDependency().
   if (!registration->Syntax().IsUniversal() &&
       (has_line_height_units || data.features().Has(Feature::kFontUnits) ||
        (state_.is_root_element() &&
