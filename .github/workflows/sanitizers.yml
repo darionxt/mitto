@@ -59,6 +59,7 @@ on:
       - tests/data/form_post_page.html
       - tests/data/form_submission_cases.json
       - tests/data/form_submission_page.html
+      - tests/data/inline_cases.json
       - tests/data/input_color_cases.json
       - tests/data/input_color_page.html
       - tests/data/input_image_cases.json
@@ -99,6 +100,7 @@ on:
       - tests/form_owner_cases.js
       - tests/form_post_cases.js
       - tests/form_submission_cases.js
+      - tests/inline_cases.js
       - tests/input_color_cases.js
       - tests/input_image_cases.js
       - tests/input_temporal_cases.js
