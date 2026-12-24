@@ -316,7 +316,8 @@ std::optional<LayoutUnit> ApplyJustificationInternal(
     SetupJustificationOpportunity(line_info.Results(), end_offset,
                                   line_info.BaseDirection(), line_text,
                                   spacing);
-    spacing.SetExpansion(expansion.To<InlineLayoutUnit>().RawValue());
+    // Not To(), which shifts in 32 bits and overflows from 32768 pixels on.
+    spacing.SetExpansion(InlineLayoutUnit(expansion).RawValue());
   };
   std::optional<fonts::ShapeResultExpansion> spacing(std::in_place, line_text);
   set_up(*spacing, space);
