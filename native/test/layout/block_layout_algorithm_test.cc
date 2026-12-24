@@ -814,6 +814,9 @@ LayoutUnit TopOfFirstLine(const InlineTreeForTest& tree,
   return (*items)[0].OffsetInContainerFragment().top;
 }
 
+// The lines in the next two tests are where Chrome 157 has them with a web font
+// that has the numbers of this one.
+
 // Annotations over the first line take the padding and the margin over it.
 // Blink's ComputeInitialBlockStartAnnotationSpace asks the algorithm for that
 // room, and this reads where the line goes.

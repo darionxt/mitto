@@ -235,6 +235,9 @@ TEST(RubyBlockPositionCalculatorTest, PlaceLinesNestedRubyWithTextEmphasis) {
             kEmphasisHeight + kEmphasisHeight + kTextHeight);
 }
 
+// The places in NarrowAnnotation, WideAnnotation, Overhang and Vertical are
+// Chrome 157's, which had a web font with the numbers of this one.
+
 // The box of a narrower annotation is as wide as its base, and its characters
 // are in the middle of that or at its start.
 TEST(RubyLayoutTest, NarrowAnnotation) {
