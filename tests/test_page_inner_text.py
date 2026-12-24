@@ -40,7 +40,7 @@ _KNOWN_GAPS = {
 }
 # The same of single lines of a page's log, by the page and what the line begins with.
 _KNOWN_GAPS_OF_LINES = {
-    ("a frame", "in a frame without a box: "): "a document has boxes even if its frame's element has none",
+    ("a frame", "in a frame without a box: "): "a document in such a frame has boxes here and none in Chrome",
 }
 
 # The document that the cases run in.
