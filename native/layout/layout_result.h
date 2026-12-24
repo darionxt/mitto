@@ -143,6 +143,19 @@ class LayoutResult final : public cppgc::GarbageCollected<LayoutResult> {
     return intrinsic_block_size_;
   }
 
+  // How much the annotations of a line overflow from it at the block-end side.
+  // This never is negative.
+  LayoutUnit AnnotationOverflow() const {
+    return rare_data_ ? rare_data_->annotation_overflow : LayoutUnit();
+  }
+
+  // The amount of available space for block-start side annotations of the
+  // next box.
+  // This never is negative.
+  LayoutUnit BlockEndAnnotationSpace() const {
+    return rare_data_ ? rare_data_->block_end_annotation_space : LayoutUnit();
+  }
+
   // Where the next line starts at the earliest, after a <br> that clears the
   // floats.
   std::optional<LayoutUnit> ClearanceAfterLine() const {
@@ -212,6 +225,8 @@ class LayoutResult final : public cppgc::GarbageCollected<LayoutResult> {
     std::optional<int> lines_until_clamp;
     std::optional<LayoutUnit> line_box_bfc_block_offset;
     std::optional<LayoutUnit> clearance_after_line;
+    LayoutUnit annotation_overflow;
+    LayoutUnit block_end_annotation_space;
   };
 
   // Sets up what every builder has.

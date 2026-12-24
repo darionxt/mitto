@@ -61,10 +61,19 @@ class LayoutView final : public LayoutBlockFlow {
   bool HasStandInLayout() const { return has_stand_in_layout_; }
   void SetHasStandInLayout() { has_stand_in_layout_ = true; }
 
+  // True if the document contains any ruby annotations or emphasis marks, or
+  // did. It enables annotation space computation for all inline formatting
+  // contexts.
+  bool ContainsAnnotations() const { return contains_annotations_; }
+  // This should be called when the style of any LayoutObject changes to have
+  // ruby annotations or text-emphasis marks.
+  void SetContainsAnnotations();
+
  private:
   PhysicalSize initial_containing_block_size_;
   unsigned initial_containing_block_resizes_ = 0;
   bool has_stand_in_layout_ = false;
+  bool contains_annotations_ = false;
 };
 
 template <>

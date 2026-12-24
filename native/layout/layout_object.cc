@@ -306,8 +306,7 @@ bool LayoutObject::IsInTopLayer() const {
 }
 
 bool LayoutObject::IsHorizontalTypographicMode() const {
-  const WritingMode mode = Style().GetWritingMode();
-  return mode != WritingMode::kVerticalRl && mode != WritingMode::kVerticalLr;
+  return mitto::IsHorizontalTypographicMode(Style().GetWritingMode());
 }
 
 bool LayoutObject::RespectsCSSOverflow() const {

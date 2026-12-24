@@ -408,6 +408,10 @@ LayoutUnit ComputedStyleGetters::ComputedFontSizeAsFixed() const {
   return LayoutUnit::FromFloatRound(ComputedFontSize());
 }
 
+int ComputedStyleGetters::FontSize() const {
+  return static_cast<int>(GetFontDescription().computed_size + 0.5f);
+}
+
 LayoutUnit ComputedStyleGetters::ComputedLineHeightAsFixed() const {
   const Length& line_height = LineHeight();
   // The font's own spacing, for normal.
@@ -510,6 +514,17 @@ TextEmphasisMark ComputedStyleGetters::GetTextEmphasisMark() const {
   const bool is_upright = GetWritingMode() == WritingMode::kVerticalRl ||
                           GetWritingMode() == WritingMode::kVerticalLr;
   return is_upright ? TextEmphasisMark::kSesame : TextEmphasisMark::kDot;
+}
+
+LineLogicalSide ComputedStyleGetters::GetTextEmphasisLineLogicalSide() const {
+  const TextEmphasisPosition position = GetTextEmphasisPosition();
+  if (IsHorizontalWritingMode()) {
+    return IsOver(position) ? LineLogicalSide::kOver : LineLogicalSide::kUnder;
+  }
+  if (GetWritingMode() != WritingMode::kSidewaysLr) {
+    return IsRight(position) ? LineLogicalSide::kOver : LineLogicalSide::kUnder;
+  }
+  return IsLeft(position) ? LineLogicalSide::kOver : LineLogicalSide::kUnder;
 }
 
 mitto::Color ComputedStyleGetters::GetCurrentColor() const {

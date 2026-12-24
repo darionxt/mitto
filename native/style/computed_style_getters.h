@@ -445,6 +445,8 @@ class ComputedStyleGetters : public ComputedStyleBase {
   // glyphs that the font's own description has.
   float ComputedFontSize() const;
   LayoutUnit ComputedFontSizeAsFixed() const;
+  // The computed font-size in whole pixels, which ruby annotations go by.
+  int FontSize() const;
   // The used value of line-height.
   LayoutUnit ComputedLineHeightAsFixed() const;
   // What the units of the font and of the line go by.
@@ -455,6 +457,8 @@ class ComputedStyleGetters : public ComputedStyleBase {
   // The mark, where filled or open alone stands for a dot in horizontal text
   // and for a sesame in vertical text.
   TextEmphasisMark GetTextEmphasisMark() const;
+  // The side of the line that the marks are on.
+  LineLogicalSide GetTextEmphasisLineLogicalSide() const;
 
   // The decorating lines of the text in the box, of its own and of the boxes
   // around it, which BaseTextDecorationData() has.
