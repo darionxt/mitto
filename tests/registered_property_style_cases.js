@@ -128,7 +128,7 @@
       "--x: 2em; font-size: calc(1px + var(--no, var(--x)))", "zoom: var(--n); --n: 2; --x: 2em",
     ];
     // The line of the root element's parent, or its own, is that of the system's font.
-    const goesByTheFont = /rlh|font-size: var\(--any\); --any: 2lh|--tokens: 2lh/;
+    const goesByTheFont = /rlh|font-size: var\(--any\); --any: 2lh|--tokens: 2lh|serif; --x: 2lh/;
     return styles.map((style) => {
       const element = elementOf(`--t: var(--x, 8px); ${style}`, parent);
       const sheet = sheetOf(`html::before { content: ""; --t: var(--x, 8px); ${style} }`);
