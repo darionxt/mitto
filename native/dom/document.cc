@@ -125,6 +125,7 @@
 #include "mitto/dom/history_item.h"
 #include "mitto/dom/html_all_collection.h"
 #include "mitto/dom/html_details_element.h"
+#include "mitto/dom/html_dialog_element.h"
 #include "mitto/dom/html_document.h"
 #include "mitto/dom/html_element.h"
 #include "mitto/dom/html_element_factory.h"
