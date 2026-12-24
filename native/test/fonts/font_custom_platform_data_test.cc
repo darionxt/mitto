@@ -169,6 +169,12 @@ TEST(FontCustomPlatformDataTest, OpticalSize) {
   description.optical_sizing = true;
   description.variation_settings = {{.tag = "opsz", .value = 8}};
   EXPECT_EQ(face_at(36), small);
+
+  // Text of no size, with `size-adjust`.
+  description.variation_settings.clear();
+  description.has_size_adjust_descriptor = true;
+  description.computed_size = description.adjusted_size = 0;
+  EXPECT_EQ(face_at(0), start);
 }
 
 TEST(FontCustomPlatformDataTest, MadeUpStyles) {

@@ -116,7 +116,8 @@ void SetAxes(const FontDescription& description,
         SetFromStyle(request.width, capabilities.width, axis);
         break;
       case kOpticalSizeTag:
-        if (description.optical_sizing) {
+        // Text of no size leaves the axis alone, as its adjusted size is 0 / 0.
+        if (description.optical_sizing && description.computed_size != 0) {
           axis.Set(description.AdjustedSpecifiedSize());
         }
         break;
