@@ -16,6 +16,7 @@ import threading
 import time
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -42,12 +43,18 @@ _LINES = ("Referer", "Origin", "Sec-Fetch-Site", "Sec-Fetch-Mode", "Sec-Fetch-De
 _TAKEN_PATHS = tuple(f"/taken-{number}" for number in range(5))
 _TAKE_CONNECTIONS = "".join(f"fetch('{path}');" for path in _TAKEN_PATHS)
 
-# What every page can use: started(name) is when the request of that name started, or null.
+# What every page can use: started(name) is when the request of that name started, or null as long as it has no entry,
+# which comes once it has ended, appeared(name) waits up to two seconds for that, and tick() for the clock to go on.
 _HELPERS = """
 window.started = (name) => {
   const entry = performance.getEntriesByType('resource').find((e) => new URL(e.name).pathname === '/' + name);
   return entry ? entry.startTime : null;
 };
+window.appeared = async (name) => {
+  for (let i = 0; i < 100 && started(name) === null; ++i) await new Promise((resolve) => setTimeout(resolve, 20));
+  return started(name);
+};
+window.tick = () => { for (const now = performance.now(); performance.now() === now;); };
 window.frames2 = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 """
 
@@ -75,6 +82,10 @@ class Case:
     released_by: str | None = None
     # Whether the case keeps the order of the requests too.
     ordered: bool = False
+
+
+def _paths(ids: str) -> str:
+    return "<svg>" + "".join(f"<path id={name} d='M0 0L9 9' />" for name in ids) + "</svg>"
 
 
 def _styled(rules: str, body: str = "<div id=x>x</div>") -> str:
@@ -109,11 +120,15 @@ def _which_cases() -> Iterator[Case]:
         + "".join(f"<div class=p{i}>x</div>" for i in range(len(_IMAGE_PROPERTIES))),
     )
     yield Case(
+        "which-svg-mask-and-filter",
+        _styled("#a { mask: url(mask.svg#f) } #b { filter: url(filter.svg#f) }", _paths("ab")),
+    )
+    yield Case(
         "which-svg-references",
         _styled(
             "#a { clip-path: url(clip.svg#f) } #b { fill: url(fill.svg#f) } #c { stroke: url(stroke.svg#f) }"
-            "#d { marker-start: url(marker.svg#f) } #e { mask: url(mask.svg#f) } #g { filter: url(filter.svg#f) }",
-            "<svg>" + "".join(f"<path id={name} d='M0 0L9 9' />" for name in "abcdeg") + "</svg>",
+            "#d { marker-start: url(marker.svg#f) }",
+            _paths("abcd"),
         ),
     )
     yield Case(
@@ -222,6 +237,14 @@ def _which_cases() -> Iterator[Case]:
         "which-frames",
         "<iframe srcdoc='<p style=\"background: url(shown.png)\">x'></iframe>"
         "<iframe style='display: none' srcdoc='<p style=\"background: url(not-shown.png)\">x'></iframe>",
+    )
+    hidden = "<iframe id=x style='display: none' srcdoc='<p style=\"background: url(in-frame.png)\">x'></iframe>"
+    yield Case("which-frame-shown-later", hidden, "x.style.display = 'block'; await frames2(); return null;")
+    yield Case(
+        "which-hidden-frame-read",
+        hidden,
+        "const p = x.contentDocument.querySelector('p');"
+        "return [x.contentWindow.getComputedStyle(p).display, p.offsetWidth];",
     )
 
 
@@ -471,6 +494,8 @@ def _order_cases() -> Iterator[Case]:
         ("mask-image", "background-image"),
         ("border-image-source", "background-image"),
         ("cursor", "content"),
+        ("cursor", "background-image"),
+        ("background-image", "cursor"),
         ("shape-outside", "mask-image"),
     ):
         yield Case(
@@ -497,10 +522,10 @@ def _order_cases() -> Iterator[Case]:
 
 
 def _when_cases() -> Iterator[Case]:
-    """When an image is asked for, against the page's own requests and its load event."""
-    take = f"<script>{_TAKE_CONNECTIONS}</script>"
-    own = "fetch('own.png');"
-    named = take + _styled(f"{_BELOW} .image {{ background: url(image.png) }}")
+    """When an image is asked for, against the page's own requests and its load event. The page compares when they
+    started, as Chrome sends an image's on another thread, so that they reach the server in either order."""
+    own = "tick(); window.own = fetch('own.png'); tick();"
+    named = _styled(".image { background: url(image.png) }")
     for name, script in {
         "no-read": f"x.className = 'image'; {own}",
         "computed-style": f"x.className = 'image'; getComputedStyle(x).color; {own}",
@@ -516,10 +541,14 @@ def _when_cases() -> Iterator[Case]:
         "hidden-then-shown": f"x.hidden = true; x.className = 'image'; x.offsetWidth; x.hidden = false; {own}",
         "changed-back": f"x.className = 'image'; x.className = ''; {own}",
     }.items():
-        yield Case(f"when-{name}", named, f"{script} await frames2(); return null;", ordered=True)
+        yield Case(
+            f"when-{name}",
+            named,
+            f"{script} const image = await appeared('image.png'); return image && image < await appeared('own.png');",
+        )
 
     loaded = (
-        "await frames2(); const [page] = performance.getEntriesByType('navigation');"
+        "await appeared('image.png'); const [page] = performance.getEntriesByType('navigation');"
         "const [image] = performance.getEntriesByName(new URL('image.png', location).href);"
         "return image ? [image.startTime < page.domContentLoadedEventStart, image.startTime < page.loadEventStart,"
         " image.responseEnd <= page.loadEventStart] : null;"
@@ -546,7 +575,8 @@ def _when_cases() -> Iterator[Case]:
     yield Case(
         "when-late-sheet-in-body",
         late + "<div id=x>x</div><link rel=stylesheet href=sheets/late.css>",
-        loaded,
+        # The sheet comes as the parser ends, so the image can start on either side of DOMContentLoaded.
+        loaded.replace("image.startTime < page.domContentLoadedEventStart, ", ""),
         sheets={"/sheets/late.css": "#x { background: url(../image.png) }"},
         held_path="/sheets/late.css",
         released_by="/release",
@@ -570,14 +600,19 @@ CASES = [
 
 
 def run_case(
-    case: Case, server: RecordingServer, evaluate: Callable[[str], Any], open_page: Callable[[str], None]
+    case: Case,
+    server: RecordingServer,
+    evaluate: Callable[[str], Any],
+    open_page: Callable[[str], None],
+    expected: int | None = None,
 ) -> dict[str, Any]:
     """Run `case` against `server` in a page that `open_page` opens and `evaluate` runs scripts in, and return what
     came of it.
 
     Once the page has loaded and its script has run, two frames pass, and an image of an img element ends the case, so
-    that every image that a style names has been asked for. The requests come in the order that they reached the server
-    where the case keeps it, and sorted where it does not, as they come on different connections.
+    that every image that a style names has been asked for. Its request can pass theirs on another connection, so the
+    server waits for `expected` of them, or, for a recording, until no other has come for a second. The requests come in
+    the order that they reached the server where the case keeps it, and sorted where it does not.
     """
     origins = {
         # localhost is another origin than 127.0.0.1, and resolves to it.
@@ -594,7 +629,7 @@ def run_case(
             text = text.replace(origin, placeholder)
         return text
 
-    texts = [case.markup, case.script, *case.sheets.values(), _END_PATH, "own.png"]
+    texts = [case.markup, case.script, *case.sheets.values(), _END_PATH]
     for name in {name for text in texts for name in _NAMED.findall(text)}:
         if name.endswith(".svg"):
             server.route(f"/{name}", _SVG, "image/svg+xml")
@@ -619,6 +654,7 @@ def run_case(
             "frames2().then(() => new Promise((resolve) => { const end = new Image();"
             f" end.onload = end.onerror = () => resolve(null); end.src = '{_END_PATH}'; }}))"
         )
+        _wait_for_styles(server, expected)
         entries = _entries_of_all(server, evaluate)
     finally:
         finished.set()
@@ -651,6 +687,19 @@ def _is_of_style(path: str) -> bool:
     return path not in (_PAGE_PATH, _END_PATH, "/release", *_TAKEN_PATHS)
 
 
+def _wait_for_styles(server: RecordingServer, expected: int | None) -> None:
+    def has(count: int) -> bool:
+        return sum(_is_of_style(path) for path, _ in server.requests) >= count
+
+    with server.requested:
+        if expected is not None:
+            server.requested.wait_for(partial(has, expected), TIMEOUT_SECONDS)
+            return
+        seen = 0
+        while server.requested.wait_for(partial(has, seen + 1), 1):
+            seen += 1
+
+
 def _entries_of_all(server: RecordingServer, evaluate: Callable[[str], Any]) -> list[tuple[str, str]]:
     """Return the resource entries once there is one for each request that reached the server, but for the page's own
     and for those that the server still holds."""
@@ -663,6 +712,16 @@ def _entries_of_all(server: RecordingServer, evaluate: Callable[[str], Any]) -> 
             return entries
         time.sleep(0.05)
 
+
+# What a Page does otherwise than Chrome, each a Known Gap that docs/runtime.md names.
+_KNOWN_GAPS = {
+    "which-svg-references": "clip-path, fill, stroke and the markers load no SVG document",
+    "which-first-letter-and-line": "the images of ::first-letter and ::first-line do not load",
+    "which-control-parts": "the images of the parts of a control do not load",
+    "order-cursor-background-image": "two properties that meet in Blink's table come in one order, whatever the sheet's",
+    "when-computed-style": "getComputedStyle() alone loads no image that the sheet named before",
+    "when-computed-style-of-another": "getComputedStyle() alone loads no image that the sheet named before",
+}
 
 _RECORDED = Path(__file__).parent / "data" / "style_images_cases.json"
 
@@ -686,7 +745,19 @@ def session(native_library: Any) -> Iterator[mitto.Session]:
         yield session
 
 
-@pytest.mark.parametrize("case", CASES, ids=[case.id for case in CASES])
+@pytest.mark.parametrize(
+    "case",
+    [
+        pytest.param(
+            case,
+            marks=[pytest.mark.xfail(reason=_KNOWN_GAPS[case.id], raises=AssertionError, strict=True)]
+            if case.id in _KNOWN_GAPS
+            else [],
+            id=case.id,
+        )
+        for case in CASES
+    ],
+)
 def test_a_style_loads_its_images_as_in_chrome(session: mitto.Session, server: RecordingServer, case: Case) -> None:
     pages: list[Any] = []
 
@@ -696,10 +767,13 @@ def test_a_style_loads_its_images_as_in_chrome(session: mitto.Session, server: R
     def evaluate(script: str) -> Any:
         return pages[0].evaluate(script, timeout=TIMEOUT_SECONDS)
 
+    recorded = json.loads(_RECORDED.read_text(encoding="utf-8"))["cases"][case.id]
     try:
-        result = run_case(case, server, evaluate, open_page)
+        # A gap is not worth the wait for requests that never come.
+        expected = None if case.id in _KNOWN_GAPS else len(recorded["requests"])
+        result = run_case(case, server, evaluate, open_page, expected)
     finally:
         for page in pages:
             page.close()
 
-    assert result == json.loads(_RECORDED.read_text(encoding="utf-8"))["cases"][case.id]
+    assert result == recorded

@@ -4,6 +4,10 @@
 // Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc.
 // All rights reserved.
 // Copyright (C) 2013 Google Inc. All rights reserved.
+// Copyright (C) 2005, 2006, 2008 Apple Inc. All rights reserved.
+// Copyright (C) 2005, 2006, 2007, 2008, 2011, 2012 Apple Inc. All rights
+// reserved.
+// Copyright (C) 2008 David Levin <levin@chromium.org>
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -52,12 +56,15 @@
 #include "mitto/dom/style_images.h"
 
 #include <algorithm>
+#include <array>
 #include <iterator>
 #include <limits>
 #include <optional>
 #include <utility>
 #include <variant>
 
+#include "base/containers/span.h"
+#include "base/notreached.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/css/css_image_values.h"
@@ -126,6 +133,75 @@ const CssValue* BestImageOf(const CssImageSetValue& set, double scale) {
   return best ? best->image.get() : nullptr;
 }
 
+// The properties that take an image, in the order of their numbers, which are
+// Blink's.
+constexpr auto kImageProperties = std::to_array<CssPropertyId>({
+    CssPropertyId::kBackgroundImage,
+    CssPropertyId::kBorderImageSource,
+    CssPropertyId::kContent,
+    CssPropertyId::kCursor,
+    CssPropertyId::kListStyleImage,
+    CssPropertyId::kMaskImage,
+    CssPropertyId::kShapeOutside,
+    CssPropertyId::kWebkitBoxReflect,
+    CssPropertyId::kWebkitMaskBoxImageSource,
+});
+
+// HashInt(): Thomas Wang's 32 bit mix function.
+uint32_t HashInt(uint32_t key) {
+  key += ~(key << 15);
+  key ^= key >> 10;
+  key += key << 3;
+  key ^= key >> 6;
+  key += ~(key << 11);
+  key ^= key >> 16;
+  return key;
+}
+
+// `properties`, places in kImageProperties, in the order of a
+// HashSet<CSSPropertyID> that they went into one after the other, in which
+// LoadPendingImages() loads their images. It shows in the requests of an
+// element with more than one. Of two that meet in the table, the first to go in
+// comes first: here by their numbers, in Blink as the cascade applies them.
+std::vector<size_t> InHashSetOrder(base::span<const size_t> properties) {
+  if (properties.size() < 2) {
+    return std::vector<size_t>(properties.begin(), properties.end());
+  }
+  using Table = std::vector<std::optional<size_t>>;
+  const auto insert = [](size_t property, Table& table) {
+    const size_t mask = table.size() - 1;
+    size_t bucket =
+        HashInt(static_cast<uint32_t>(kImageProperties[property])) & mask;
+    for (size_t probe_count = 1; table[bucket]; ++probe_count) {
+      bucket = (bucket + probe_count) & mask;
+    }
+    table[bucket] = property;
+  };
+
+  // KeyTraits::kMinimumTableSize, and twice as many once half of them are full.
+  Table table(8);
+  size_t count = 0;
+  for (const size_t property : properties) {
+    insert(property, table);
+    if (++count * 2 >= table.size()) {
+      Table larger(table.size() * 2);
+      for (const std::optional<size_t> moved : table) {
+        if (moved) {
+          insert(*moved, larger);
+        }
+      }
+      table = std::move(larger);
+    }
+  }
+  std::vector<size_t> ordered;
+  for (const std::optional<size_t> property : table) {
+    if (property) {
+      ordered.push_back(*property);
+    }
+  }
+  return ordered;
+}
+
 // Element::IsDescendantOf() in the flat tree, or whether both are one.
 bool IsInFlatTreeOf(const Element& element, const Element& ancestor) {
   for (const Element* parent = &element; parent;
@@ -185,37 +261,17 @@ void StyleImages::Add(Element& element,
                       const ComputedStyle& style) {
   // ElementStyleResources::LoadPendingResources().
   Requests requests;
-  for (const FillLayer& layer : style.BackgroundLayers().Layers()) {
-    AddImage(layer.image.get(), Kind::kImage, requests);
-  }
-  AddImage(style.BorderImageSource(), Kind::kImage, requests);
-  if (const ContentData* const content = style.Content()) {
-    for (const ContentData::Item& item : content->GetItems()) {
-      if (const auto* const image = std::get_if<ContentData::Image>(&item)) {
-        AddImage(image->get(), Kind::kImage, requests);
-      }
+  std::array<Requests, kImageProperties.size()> images;
+  std::vector<size_t> pending;
+  for (size_t i = 0; i < images.size(); ++i) {
+    AddImagesOf(kImageProperties[i], style, images[i]);
+    if (!images[i].empty()) {
+      pending.push_back(i);
     }
   }
-  if (const CursorList* const cursors = style.Cursors()) {
-    for (const CursorList::Cursor& cursor : cursors->Cursors()) {
-      AddImage(cursor.image.get(), Kind::kImage, requests);
-    }
+  for (const size_t i : InHashSetOrder(pending)) {
+    std::ranges::move(images[i], std::back_inserter(requests));
   }
-  AddImage(style.ListStyleImage(), Kind::kImage, requests);
-  for (const FillLayer& layer : style.MaskLayers().Layers()) {
-    const auto* const url =
-        layer.image ? DynamicTo<CssUriValue>(&layer.image->Value()) : nullptr;
-    if (!url || !IsLocal(*url)) {
-      AddImage(layer.image.get(), Kind::kCorsImage, requests);
-    }
-  }
-  if (const ShapeValue* const shape = style.ShapeOutside()) {
-    AddImage(shape->GetImage(), Kind::kCorsImage, requests);
-  }
-  if (const StyleReflection* const reflection = style.BoxReflect()) {
-    AddImage(reflection->Mask().GetImage(), Kind::kImage, requests);
-  }
-  AddImage(style.MaskBoxImageSource(), Kind::kImage, requests);
   for (const FilterOperations* const filters :
        {&style.Filter(), &style.BackdropFilter()}) {
     for (const FilterOperation& filter : *filters) {
@@ -235,6 +291,66 @@ void StyleImages::Add(Element& element,
     return;
   }
   std::ranges::move(requests, std::back_inserter(requests_));
+}
+
+void StyleImages::AddImagesOf(CssPropertyId property,
+                              const ComputedStyle& style,
+                              Requests& requests) {
+  switch (property) {
+    case CssPropertyId::kBackgroundImage:
+      for (const FillLayer& layer : style.BackgroundLayers().Layers()) {
+        AddImage(layer.image.get(), Kind::kImage, requests);
+      }
+      return;
+    case CssPropertyId::kBorderImageSource:
+      AddImage(style.BorderImageSource(), Kind::kImage, requests);
+      return;
+    case CssPropertyId::kContent:
+      if (const ContentData* const content = style.Content()) {
+        for (const ContentData::Item& item : content->GetItems()) {
+          if (const auto* const image =
+                  std::get_if<ContentData::Image>(&item)) {
+            AddImage(image->get(), Kind::kImage, requests);
+          }
+        }
+      }
+      return;
+    case CssPropertyId::kCursor:
+      if (const CursorList* const cursors = style.Cursors()) {
+        for (const CursorList::Cursor& cursor : cursors->Cursors()) {
+          AddImage(cursor.image.get(), Kind::kImage, requests);
+        }
+      }
+      return;
+    case CssPropertyId::kListStyleImage:
+      AddImage(style.ListStyleImage(), Kind::kImage, requests);
+      return;
+    case CssPropertyId::kMaskImage:
+      for (const FillLayer& layer : style.MaskLayers().Layers()) {
+        const auto* const url =
+            layer.image ? DynamicTo<CssUriValue>(&layer.image->Value())
+                        : nullptr;
+        if (!url || !IsLocal(*url)) {
+          AddImage(layer.image.get(), Kind::kCorsImage, requests);
+        }
+      }
+      return;
+    case CssPropertyId::kShapeOutside:
+      if (const ShapeValue* const shape = style.ShapeOutside()) {
+        AddImage(shape->GetImage(), Kind::kCorsImage, requests);
+      }
+      return;
+    case CssPropertyId::kWebkitBoxReflect:
+      if (const StyleReflection* const reflection = style.BoxReflect()) {
+        AddImage(reflection->Mask().GetImage(), Kind::kImage, requests);
+      }
+      return;
+    case CssPropertyId::kWebkitMaskBoxImageSource:
+      AddImage(style.MaskBoxImageSource(), Kind::kImage, requests);
+      return;
+    default:
+      NOTREACHED();
+  }
 }
 
 void StyleImages::Load() {

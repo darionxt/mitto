@@ -4,6 +4,10 @@
 // Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc.
 // All rights reserved.
 // Copyright (C) 2013 Google Inc. All rights reserved.
+// Copyright (C) 2005, 2006, 2008 Apple Inc. All rights reserved.
+// Copyright (C) 2005, 2006, 2007, 2008, 2011, 2012 Apple Inc. All rights
+// reserved.
+// Copyright (C) 2008 David Levin <levin@chromium.org>
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -67,6 +71,8 @@
 // Upstream: third_party/blink/renderer/core/css/css_image_set_option_value.cc
 // Upstream: third_party/blink/renderer/core/css/style_image_cache.cc
 // Upstream: third_party/blink/renderer/core/svg/svg_resource.cc
+// Upstream: third_party/blink/renderer/platform/wtf/hash_functions.h
+// Upstream: third_party/blink/renderer/platform/wtf/hash_table.h
 
 #ifndef MITTO_DOM_STYLE_IMAGES_H_
 #define MITTO_DOM_STYLE_IMAGES_H_
@@ -78,6 +84,7 @@
 #include <vector>
 
 #include "base/memory/scoped_refptr.h"
+#include "mitto/css/css_property_id.h"
 #include "mitto/css/css_uri_value.h"
 #include "mitto/dom/heap_vector.h"
 #include "third_party/abseil-cpp/absl/container/flat_hash_map.h"
@@ -134,6 +141,9 @@ class StyleImages final : public cppgc::GarbageCollected<StyleImages> {
   };
   using Requests = std::vector<Request>;
 
+  void AddImagesOf(CssPropertyId property,
+                   const ComputedStyle& style,
+                   Requests& requests);
   void AddImage(const StyleImage* image, Kind kind, Requests& requests);
   void AddImage(const CssValue& value, Kind kind, Requests& requests);
   void AddUrl(const CssUriValue& url, Kind kind, Requests& requests);

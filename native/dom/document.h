@@ -512,6 +512,10 @@ class Document : public Node {
   // that blocks rendering left, in the top-level frame or one that had loaded
   // another document.
   bool MayUpdateLayoutTreeAtLoad() const;
+  // LayoutView::CanHaveChildren() is false: the element of the document's
+  // frame, or of one around it, has no box, as in display: none, so that Blink
+  // gives the document no styles, and they load no images.
+  bool IsInFrameWithoutBox() const;
   // The box of the viewport, or null before the first of these updates.
   LayoutView* GetLayoutView() const;
   // The element whose `overflow` is the viewport's, by the styles that the

@@ -172,6 +172,8 @@
 #include "mitto/encoding/text_codec.h"
 #include "mitto/encoding/text_encoding_registry.h"
 #include "mitto/encoding/url_with_encoding.h"
+#include "mitto/style/computed_style.h"
+#include "mitto/style/computed_style_constants.h"
 #include "net/base/registry_controlled_domains/registry_controlled_domain.h"
 #include "third_party/icu/source/i18n/unicode/gregocal.h"
 #include "url/gurl.h"
@@ -2031,7 +2033,8 @@ void Document::UpdateLayoutInFrame() {
   const LayoutReasons reasons = std::exchange(layout_reasons_, {});
   if (std::ranges::any_of(reasons, NeedsLayoutFor)) {
     UpdateStyleAndLayout();
-  } else {
+  } else if (reasons.Has(LayoutReason::kPluginElements) ||
+             !IsInFrameWithoutBox()) {
     UpdateStyleAndLayoutTree();
   }
   if (reasons.Has(LayoutReason::kPluginElements)) {
@@ -2068,9 +2071,26 @@ StyleImages& Document::EnsureStyleImages() {
 }
 
 void Document::UpdateStyleImages() {
-  if (NamesStyleImages() && MayUpdateLayoutTreeAtLoad()) {
+  if (NamesStyleImages() && MayUpdateLayoutTreeAtLoad() &&
+      !IsInFrameWithoutBox()) {
     UpdateStyleAndLayoutTree();
   }
+}
+
+bool Document::IsInFrameWithoutBox() const {
+  for (const Frame* frame = window_ ? window_->GetFrame() : nullptr; frame;
+       frame = frame->Parent()) {
+    HTMLFrameOwnerElement* const owner = frame->Owner();
+    if (!owner) {
+      continue;
+    }
+    const ComputedStyle* const style = owner->EnsureComputedStyle();
+    if (!style || style->IsEnsuredInDisplayNone() ||
+        style->Display() == EDisplay::kNone) {
+      return true;
+    }
+  }
+  return false;
 }
 
 bool Document::MayUpdateLayoutTreeAtLoad() const {
@@ -2105,7 +2125,8 @@ Element* Document::ViewportDefiningElement() const {
 
 void Document::UpdateStyleAndLayoutTreeForElement(Element& element) {
   if (IsCurrentDocumentOfItsWindow() && element.IsConnected()) {
-    if (style_image_names_ && style_image_names_->HasNewNames()) {
+    if (style_image_names_ && style_image_names_->HasNewNames() &&
+        !IsInFrameWithoutBox()) {
       // Blink brings every style up to date here, and so loads their images
       // before whatever its caller, a script, asks for next.
       UpdateStyleAndLayoutTree();
