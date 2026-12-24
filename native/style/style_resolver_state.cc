@@ -111,8 +111,9 @@ const CssToLengthConversionData& StyleResolverState::LengthConversionData() {
                              viewport_size_, builder_.EffectiveZoom(),
                              length_conversion_flags_, &element());
     if (has_line_height_) {
+      // By the document element's own style, whatever root_style() is.
       conversion_data_->SetLineHeights(
-          {builder_.GetFontSizeStyle(), root_style()});
+          {builder_.GetFontSizeStyle(), options_.root_style});
     }
   }
   return *conversion_data_;

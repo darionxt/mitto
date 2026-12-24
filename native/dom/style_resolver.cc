@@ -759,8 +759,6 @@ StyleResolverState::Options StateOptions(const Element& element,
                                          bool is_generated = false) {
   const bool is_element = pseudo_id == kPseudoIdNone;
   Document& document = engine.GetDocument();
-  const bool is_root_element =
-      !is_generated && &element == document.DocumentElement();
   // LayoutView::SubtractUnconditionalScrollbarsFromViewportUnits(): the root's
   // scrollbars narrow the viewport of all others.
   CssToLengthConversionData::ViewportSize viewport_size = engine.ViewportSize();
@@ -775,15 +773,15 @@ StyleResolverState::Options StateOptions(const Element& element,
       .parent_style = parents.parent,
       .layout_parent_style = parents.layout_parent,
       .originating_style = parents.originating,
-      // ElementResolveContext: the root element's rem goes by its own font.
-      .root_style = is_root_element ? nullptr : parents.root,
+      .root_style = parents.root,
       .viewport_size = viewport_size,
       .scrollbar_thickness = kScrollbarThickness,
       .pseudo_id = pseudo_id,
       .shadow_boundary = is_element
                              ? ShadowBoundaryOf(element, part)
                              : ComputedStyleBuilder::ShadowBoundary::kNone,
-      .is_root_element = is_root_element,
+      .is_root_element =
+          !is_generated && &element == document.DocumentElement(),
       .quirks_mode = document.InQuirksMode(),
       .prefers_dark = engine.PrefersDark(),
       .system_theme = engine.GetSystemTheme(),

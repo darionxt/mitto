@@ -157,7 +157,10 @@ class StyleResolverState {
   const ComputedStyle* originating_style() const {
     return options_.originating_style;
   }
-  const ComputedStyle* root_style() const { return options_.root_style; }
+  // RootElementStyle(): null for all that counts as the root element.
+  const ComputedStyle* root_style() const {
+    return is_root_element() ? nullptr : options_.root_style;
+  }
   PseudoId pseudo_id() const { return options_.pseudo_id; }
   bool is_for_pseudo_element() const { return pseudo_id() != kPseudoIdNone; }
   bool is_for_highlight() const {
