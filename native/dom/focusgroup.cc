@@ -13,8 +13,11 @@
 
 #include <algorithm>
 #include <string>
+#include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
+#include "base/memory/stack_allocated.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
@@ -26,6 +29,7 @@
 #include "mitto/dom/html_parser_idioms.h"
 #include "mitto/dom/input_type.h"
 #include "mitto/dom/pseudo_class_state.h"
+#include "mitto/dom/reading_flow.h"
 #include "mitto/dom/window.h"
 #include "mitto/page_messages.h"
 #include "mitto/style/computed_style.h"
@@ -235,9 +239,7 @@ const Element* GetDirectionalKeyHandlerRoot(const Element* element) {
 }
 
 // FocusgroupControllerUtils::NextElement() and PreviousElement() in the flat
-// tree. Blink's FocusgroupVisualOrderTraversalContext follows the
-// reading-flow order of a flex or grid container in place of the tree's,
-// which waits for that layout (roadmap, M9).
+// tree.
 Element* NextElement(const Element& current, bool skip_subtree) {
   for (Node* node = skip_subtree ? FlatTreeNextSkippingChildren(current)
                                  : FlatTreeNext(current);
@@ -260,12 +262,80 @@ Element* PreviousElement(const Element& current, bool skip_subtree) {
   return nullptr;
 }
 
-Element* NextInDirection(const Element& current,
-                         bool forward,
-                         bool skip_subtree) {
-  return forward ? NextElement(current, skip_subtree)
-                 : PreviousElement(current, skip_subtree);
-}
+// Walks the flat tree, with the children of each `reading-flow` container that
+// it meets in the container's order.
+class FocusgroupVisualOrderTraversalContext {
+  STACK_ALLOCATED();
+
+ public:
+  Element* NextInDirection(const Element& current,
+                           bool forward,
+                           bool skip_subtree) {
+    return forward ? Next(current, skip_subtree)
+                   : Previous(current, skip_subtree);
+  }
+
+ private:
+  Element* Next(const Element& current, bool skip_subtree) {
+    VisitReadingFlowContainerIfNeeded(current);
+    const auto it = reading_flow_next_elements_.find(&current);
+    return it != reading_flow_next_elements_.end()
+               ? it->second
+               : NextElement(current, skip_subtree);
+  }
+
+  Element* Previous(const Element& current, bool skip_subtree) {
+    VisitReadingFlowContainerIfNeeded(current);
+    const auto it = reading_flow_previous_elements_.find(&current);
+    Element* const previous = it != reading_flow_previous_elements_.end()
+                                  ? it->second
+                                  : PreviousElement(current, skip_subtree);
+    // It may be in a container that the walk has not met, whose order may
+    // change what comes before `current`.
+    if (previous) {
+      VisitReadingFlowContainerIfNeeded(*previous);
+    }
+    const auto it_after_visit = reading_flow_previous_elements_.find(&current);
+    return it_after_visit != reading_flow_previous_elements_.end()
+               ? it_after_visit->second
+               : previous;
+  }
+
+  void VisitReadingFlowContainerIfNeeded(const Element& element) {
+    const Node* const container = ReadingFlowContainerOrDisplayContents(
+        &element, /*get_closest_ancestor=*/true);
+    if (container && container->IsElementNode() &&
+        reading_flow_elements_.insert(container).second) {
+      AddReadingFlowOf(static_cast<const Element&>(*container));
+    }
+  }
+
+  // Puts the children of `container` between it and what comes after it, which
+  // another container may have set.
+  void AddReadingFlowOf(const Element& container) {
+    const auto it = reading_flow_next_elements_.find(&container);
+    Element* const after_container =
+        it != reading_flow_next_elements_.end()
+            ? it->second
+            : NextElement(container, /*skip_subtree=*/true);
+    Element* previous = const_cast<Element*>(&container);
+    for (Element* const child : ReadingFlowChildren(container)) {
+      reading_flow_previous_elements_[child] = previous;
+      reading_flow_next_elements_[previous] = child;
+      previous = child;
+    }
+    reading_flow_next_elements_[previous] = after_container;
+    if (after_container) {
+      reading_flow_previous_elements_[after_container] = previous;
+    }
+  }
+
+  // The containers whose order the maps have, and what comes after and before
+  // each element in it, null at the ends.
+  std::unordered_set<const Node*> reading_flow_elements_;
+  std::unordered_map<const Element*, Element*> reading_flow_next_elements_;
+  std::unordered_map<const Element*, Element*> reading_flow_previous_elements_;
+};
 
 bool ContainsKeyboardFocusableContent(const Element& element) {
   if (element.IsKeyboardFocusable()) {
@@ -292,8 +362,9 @@ bool ContainsFocusedElement(const Element& element) {
 const Element* NextFocusgroupItemInSegmentInDirection(const Element& item,
                                                       const Element& owner,
                                                       bool forward) {
+  FocusgroupVisualOrderTraversalContext traversal_context;
   const Element* element =
-      NextInDirection(item, forward, /*skip_subtree=*/false);
+      traversal_context.NextInDirection(item, forward, /*skip_subtree=*/false);
   while (element && IsFlatTreeDescendantOf(*element, owner)) {
     const Element* opted_out_subtree_root = nullptr;
     const Element* nested_focusgroup_owner = nullptr;
@@ -316,8 +387,8 @@ const Element* NextFocusgroupItemInSegmentInDirection(const Element& item,
       if (ContainsKeyboardFocusableContent(*nested_focusgroup_owner)) {
         return nullptr;
       }
-      element = NextInDirection(*nested_focusgroup_owner, forward,
-                                /*skip_subtree=*/true);
+      element = traversal_context.NextInDirection(
+          *nested_focusgroup_owner, forward, /*skip_subtree=*/true);
       continue;
     }
     if (opted_out_subtree_root) {
@@ -327,8 +398,8 @@ const Element* NextFocusgroupItemInSegmentInDirection(const Element& item,
           ContainsKeyboardFocusableContent(*opted_out_subtree_root)) {
         return nullptr;
       }
-      element = NextInDirection(*opted_out_subtree_root, forward,
-                                /*skip_subtree=*/true);
+      element = traversal_context.NextInDirection(
+          *opted_out_subtree_root, forward, /*skip_subtree=*/true);
       continue;
     }
     // An item that has the focus without the keyboard counts too, for the
@@ -337,7 +408,8 @@ const Element* NextFocusgroupItemInSegmentInDirection(const Element& item,
         IsFocusedElementInDocument(*element)) {
       return element;
     }
-    element = NextInDirection(*element, forward, /*skip_subtree=*/false);
+    element = traversal_context.NextInDirection(*element, forward,
+                                                /*skip_subtree=*/false);
   }
   return nullptr;
 }

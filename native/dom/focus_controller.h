@@ -112,13 +112,13 @@ class FocusController {
   // Blink's SetInitialFocus(): the browser's move into the page.
   void SetInitialFocus(FocusType type);
   // The tabindex that sequential navigation orders an element by: that of
-  // its attribute, or 0 for a host, a slot or an invoker of an open popover
-  // that is a scope of its own, or else 0 for one that can have the focus
-  // and -1 for one that can't.
+  // its attribute, or 0 for a host, a slot, a reading-flow container or item or
+  // an invoker of an open popover that is a scope of its own, or else 0 for one
+  // that can have the focus and -1 for one that can't.
   static int AdjustedTabIndex(const Element& element);
-  // The slot whose scope an element is in, as the slot takes it or an
-  // ancestor of it. A reading-flow container owns a scope too in Blink,
-  // which waits for flex and grid layout (roadmap, M9).
+  // The owner of the scope that an element is in by its slot or its layout: the
+  // slot that takes it or an ancestor of it, or the reading-flow container or
+  // item around it, whichever is nearest, or null for neither.
   static Element* FindScopeOwnerSlotOrReadingFlowContainer(
       const Element& current);
   // FindFocusableElementForImeAutofillAndTesting(), after a style update: the

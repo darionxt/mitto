@@ -880,6 +880,8 @@ source_set("dom") {
     "readable_stream_default_reader.h",
     "readable_stream_generic_reader.cc",
     "readable_stream_generic_reader.h",
+    "reading_flow.cc",
+    "reading_flow.h",
     "referrer_script_info.cc",
     "referrer_script_info.h",
     "remote_window.cc",
