@@ -150,7 +150,7 @@ constexpr auto kSheets = std::to_array<std::u16string_view>({
     u"p:empty { bottom: 1px } :empty + u { bottom: 2px }",
     u".c:has(.a) { left: 1px } .b:has(+ .d) p { left: 2px }",
     u"@container style(--v: 5) { .c { left: 1px } }"
-    u"@container style(attr(data-n type(<length>)) = 3px) { i { top: 1px } }"
+    u"@container style(--v > 4) { i { top: 1px } }"
     u"b { left: "
     u"calc(sibling-index() * 1px); right: if(style(--v: 5): 1px; else: 2px) }",
     u":dir(rtl) { left: 1px } :lang(de) { right: 1px }",
@@ -606,16 +606,25 @@ TEST(StyleInvalidationTest, IdsThatStylesAskFor) {
   EXPECT_EQ(Kept(document, u"i", [&] { Remove(document.ById(u"x")); }), "");
 }
 
+// As in Blink, which hears of a query's attributes only with the next change of
+// the container's custom properties.
 TEST(StyleInvalidationTest, AttributesInQueries) {
   const StyledDocument document(
-      u"<!DOCTYPE html><style>@container style(--a: attr(data-a)) { p { color: "
-      u"red } } @container style(--a: attr(style)) { p { color: blue } }"
-      u"</style><div id=d style=\"--a: '1'\"><p id=p></p></div>");
+      u"<!DOCTYPE html><style>p { color: lime } @container style(--a: "
+      u"attr(data-a)) { p { color: red } }</style>"
+      u"<div id=d style='--a: \"1\"'><p id=p></p></div>");
   EXPECT_EQ(Kept(document, u"p", [&] { Set(document, u"d", u"data-a", u"1"); }),
-            "");
+            "p");
   EXPECT_EQ(Kept(document, u"p",
-                 [&] { Set(document, u"d", u"style", u"--a: '1' "); }),
+                 [&] { Set(document, u"d", u"style", u"--a: \"1\" "); }),
+            "p");
+  EXPECT_EQ(ValuesOf(document.StyleOf(u"p"), "color: rgb(0, 255, 0)"),
+            "color: rgb(0, 255, 0)");
+  EXPECT_EQ(Kept(document, u"p",
+                 [&] { Set(document, u"d", u"style", u"--a: \"1\"; --b: 1"); }),
             "");
+  EXPECT_EQ(ValuesOf(document.StyleOf(u"p"), "color: rgb(255, 0, 0)"),
+            "color: rgb(255, 0, 0)");
 }
 
 TEST(StyleInvalidationTest, RulesThatAreGone) {

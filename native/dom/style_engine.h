@@ -196,6 +196,9 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   // user_agent_part.h has one. The host's must be up to date.
   const ComputedStyle& EnsureUserAgentPartStyle(Element& host,
                                                 PseudoId pseudo_id);
+  // The style of the slot that `host` has in that part, or in none of its parts
+  // for kPseudoIdNone, for the children that IsInPlainUserAgentSlot() names.
+  const ComputedStyle& EnsureUserAgentSlotStyle(Element& host, PseudoId part);
   bool PrefersDark() const;
   SystemTheme GetSystemTheme() const { return system_theme_; }
   ColorSchemeFlags PageColorSchemes() const { return page_color_schemes_; }

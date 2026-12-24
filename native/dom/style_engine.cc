@@ -595,6 +595,10 @@ StyleParents StyleEngine::FindStyleParents(Element& element,
     }
     is_in_display_none |= parent_style->IsEnsuredInDisplayNone();
   }
+  if (parent && IsInPlainUserAgentSlot(*parent, element)) {
+    parent_style = &EnsureUserAgentSlotStyle(
+        *parent, UserAgentPartAround(*parent, element));
+  }
   Element* const root = document_->DocumentElement();
   return {.parent = *parent_style,
           .layout_parent = *layout_parent_style,
@@ -720,6 +724,22 @@ const ComputedStyle& StyleEngine::EnsureUserAgentPartStyle(Element& host,
         .root = document_->DocumentElement()->ComputedStyleOf(version_)};
     style = ResolveStyle(*stand_in, &part, parents,
                          parent.IsEnsuredInDisplayNone(), *this);
+  }
+  return *style;
+}
+
+const ComputedStyle& StyleEngine::EnsureUserAgentSlotStyle(Element& host,
+                                                           PseudoId part) {
+  using enum ComputedStyleBuilder::ShadowBoundary;
+  const ComputedStyle& parent = part == kPseudoIdNone
+                                    ? *host.ComputedStyleOf(version_)
+                                    : EnsureUserAgentPartStyle(host, part);
+  // No pseudo-element takes such an argument.
+  scoped_refptr<const ComputedStyle>& style =
+      host.EnsurePseudoElementStyles()[{part, u"slot"}];
+  if (!style) {
+    style = ResolveUserAgentSlotStyle(
+        parent, part == kPseudoIdNone ? kCrossed : kNone, *this);
   }
   return *style;
 }

@@ -5,6 +5,14 @@
 //           (C) 2001 Dirk Mueller (mueller@kde.org)
 // Copyright (C) 2004, 2006, 2008, 2009 Apple Inc. All rights reserved.
 // Copyright (C) 2009 Ericsson AB. All rights reserved.
+//           (C) 2006 Alexey Proskuryakov (ap@webkit.org)
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2011, 2012 Apple Inc. All
+// rights reserved.
+// Copyright (C) 2008, 2009 Torch Mobile Inc. All rights reserved.
+// (http://www.torchmobile.com/)
+// Copyright (C) 2008, 2009, 2011, 2012 Google Inc. All rights reserved.
+// Copyright (C) 2010 Nokia Corporation and/or its subsidiary(-ies)
+// Copyright (C) Research In Motion Limited 2010-2011. All rights reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -33,6 +41,7 @@
 // Its load event fires once its frame's window's has. An iframe keeps its csp
 // attribute as HTMLIFrameElement checks it.
 //
+// Upstream: third_party/blink/renderer/core/dom/document.cc
 // Upstream: third_party/blink/renderer/core/html/html_frame_owner_element.cc
 // Upstream: third_party/blink/renderer/core/html/html_frame_element_base.cc
 // Upstream: third_party/blink/renderer/core/html/html_iframe_element.cc
@@ -41,9 +50,12 @@
 #ifndef MITTO_DOM_HTML_FRAME_OWNER_ELEMENT_H_
 #define MITTO_DOM_HTML_FRAME_OWNER_ELEMENT_H_
 
+#include <stdint.h>
+
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 
 #include "base/memory/raw_ptr.h"
 #include "mitto/dom/html_element.h"
@@ -122,6 +134,11 @@ class HTMLFrameOwnerElement : public HTMLElement {
   PermissionsPolicy* FeaturePolicy();
   // The frame goes, as its documents have unloaded: the element holds none.
   void ClearContentFrame() { content_frame_ = nullptr; }
+  // FrameOwner::MarginWidth() and MarginHeight(): what the marginwidth and
+  // marginheight of an iframe or a frame element give the body element of the
+  // frame's documents, or -1.
+  int32_t MarginWidth() const { return margin_width_; }
+  int32_t MarginHeight() const { return margin_height_; }
   // The quota of fetchLater() that the element reserves, as its FramePolicy's
   // deferred_fetch_policy holds it, which a navigation that its frame's
   // parent starts sets and a document of the parent's origin clears.
@@ -175,10 +192,14 @@ class HTMLFrameOwnerElement : public HTMLElement {
 
  private:
   // HTMLFrameElementBase::ParseAttribute() and HTMLIFrameElement's: src,
-  // srcdoc, name, id and sandbox.
+  // srcdoc, name, id, sandbox and the margins.
   void ParseFrameAttribute(const QualifiedName& name,
                            const std::u16string* old_value,
                            const std::u16string* new_value);
+  // HTMLFrameElementBase::SetMarginWidth() and SetMarginHeight(): the element
+  // has that `name` with that value in `margin`, one of its own, and so does
+  // the body element of its frame's document.
+  void SetMargin(std::u16string_view name, int32_t value, int32_t& margin);
   // Works out the container policy again, as Blink's UpdateContainerPolicy()
   // does when an attribute that it comes from changes and before each load.
   void UpdateContainerPolicy();
@@ -213,6 +234,8 @@ class HTMLFrameOwnerElement : public HTMLElement {
   std::u16string url_;
   // The name the frame gets when the element makes it: its name, or its ID.
   std::u16string frame_name_;
+  int32_t margin_width_ = -1;
+  int32_t margin_height_ = -1;
   SandboxFlags sandbox_flags_ = SandboxFlags::kNone;
   bool credentialless_ = false;
   std::optional<std::u16string> required_csp_;

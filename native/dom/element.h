@@ -532,8 +532,6 @@ class Element : public Node {
     bool is_outdated = false;
     // Whether attr() in a rule has read an attribute of it.
     bool reads_attributes = false;
-    // Whether one in a container query of what is in it may have.
-    bool has_attributes_in_queries = false;
     // The versions from which on the styles of its children and those of all
     // that is in it, in the flat tree, go by something else than before.
     uint64_t children_outdated_from = 0;
@@ -845,6 +843,12 @@ class Element : public Node {
   // the children, or a patch has: a link of rel=expect that waits for the
   // element's ID waits no more.
   void DidFinishParsingChildren();
+  // Blink's HideNonce(), which an HTML, SVG or MathML element runs as it goes
+  // into a tree, and the parser once it has added attributes to one: the nonce
+  // content attribute becomes "" in a document that has a window and whose
+  // response delivered a Content Security Policy, while the element keeps its
+  // nonce, but for a move.
+  void HideNonce();
 
  protected:
   // What an override of Blink's FinishParsingChildren() does after
@@ -867,11 +871,6 @@ class Element : public Node {
   // The nodes of its attributes move with it, as Blink's
   // Element::DidMoveToNewDocument() adopts them.
   void DidMoveToNewDocument(Document& old_document) override;
-  // Blink's HideNonce(), which an HTML, SVG or MathML element runs as it goes
-  // into a tree: the nonce content attribute becomes "" in a document that
-  // has a window and whose response delivered a Content Security Policy,
-  // while the element keeps its nonce, but for a move.
-  void HideNonce();
 
  private:
   // The index of the first attribute whose qualified name is `name`, as

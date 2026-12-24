@@ -101,11 +101,9 @@ StyleReach ReachOfAttribute(const StyleEngine& engine,
                             Element& element,
                             std::u16string_view local_name) {
   const StyleReach reach = engine.Features().OfAttribute(local_name);
-  const Element::StyleMarks& marks = element.GetStyleMarks();
-  if (marks.has_attributes_in_queries) {
-    return std::max(reach, StyleReach::kDescendants);
-  }
-  return marks.reads_attributes ? std::max(reach, StyleReach::kElement) : reach;
+  return element.GetStyleMarks().reads_attributes
+             ? std::max(reach, StyleReach::kElement)
+             : reach;
 }
 
 // The names of both lists that the other does not have.

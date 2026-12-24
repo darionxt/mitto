@@ -1,0 +1,261 @@
+// Details of styles that go by more than a rule and its element, which tests/test_page_style_details.py runs in the
+// Page program and on a Session, and compares with what Chrome 157 gave for the same script, in
+// tests/data/style_detail_cases.json. Its value is the cases as JSON, each by its name.
+
+(() => {
+  const cases = {};
+  const sheets = [];
+  const sheetOf = (text, parent = document.head) => {
+    const style = document.createElement("style");
+    style.textContent = text;
+    parent.append(style);
+    sheets.push(style);
+    return style;
+  };
+  // Each case has a document without sheets and an empty body.
+  const run = (name, f) => {
+    try {
+      cases[name] = f();
+    } catch (e) {
+      cases[name] = `threw ${e.name}: ${e.message}`;
+    }
+    for (const style of sheets.splice(0)) {
+      style.remove();
+    }
+    document.adoptedStyleSheets = [];
+    document.body.textContent = "";
+  };
+  const show = (html) => {
+    document.body.innerHTML = html;
+    return document.body.firstElementChild;
+  };
+  const byId = (id, tree = document) => tree.getElementById(id);
+  const valuesOf = (element, names, pseudo) => {
+    const style = getComputedStyle(element, pseudo);
+    return names.split(" ").map((name) => style.getPropertyValue(name));
+  };
+
+  // Which of the selectors match an element whose attribute has another case than they ask for.
+  const XML = "http://www.w3.org/XML/1998/namespace";
+  run("the case of an attribute's value, by its namespace", () => {
+    const elements = {
+      align: (p) => p.setAttribute("align", "left"),
+      "xml:lang": (p) => p.setAttributeNS(XML, "xml:lang", "a"),
+      lang: (p) => p.setAttribute("lang", "a"),
+      title: (p) => p.setAttribute("title", "a"),
+    };
+    const selectors = {
+      align: ["[align=LEFT]", "[|align=LEFT]", "[*|align=LEFT]", "[|align=LEFT i]", "[|align=left]", "[align=LEFT s]"],
+      "xml:lang": ["[x|lang=A]", "[*|lang=A]", "[x|lang=A i]", "[*|lang=A i]", "[x|lang=a]", "[*|lang=a]"],
+      lang: ["[lang=A]", "[|lang=A]", "[*|lang=A]", "[x|lang=A]", "[*|lang=a]"],
+      title: ["[title=A]", "[|title=A]", "[*|title=A]", "[title=A i]", "[*|title=A i]"],
+    };
+    const matching = {};
+    for (const [name, change] of Object.entries(elements)) {
+      const p = document.body.appendChild(document.createElement("p"));
+      change(p);
+      matching[name] = selectors[name].filter((selector) => {
+        const style = sheetOf(`@namespace x "${XML}"; p${selector} { z-index: 1 }`);
+        const matches = getComputedStyle(p).zIndex === "1";
+        style.remove();
+        return matches;
+      });
+    }
+    return matching;
+  });
+
+  const SIBLINGS = "z-index: sibling-index(); order: sibling-count()";
+  const inTree = (host, html) => {
+    const tree = host.attachShadow({ mode: "open" });
+    tree.innerHTML = html;
+    return tree;
+  };
+  run("siblings by the tree of the sheet", () => {
+    show("<i></i><div id=host><b></b><u id=slotted></u></div><i></i><i></i>");
+    const host = byId("host");
+    const tree = inTree(
+      host,
+      `<style>:host { ${SIBLINGS} } ::slotted(u) { ${SIBLINGS} } #own { ${SIBLINGS} }
+       #inner::part(deep) { ${SIBLINGS} } #styled { --n: sibling-index() }</style>
+       <i></i><i id=part part=part></i><i id=both part=both></i><i id=own></i><div id=inner exportparts="deep: far"></div>
+       <i id=styled part=styled></i><slot></slot>`,
+    );
+    const inner = inTree(byId("inner", tree), "<i></i><i></i><i id=deep part=deep></i>");
+    sheetOf(`#host::part(part), #host::part(far), #host::part(both) { ${SIBLINGS} }
+      #host::part(both) { width: calc(10px * sibling-count()); --m: sibling-index(); height: calc(1px * var(--m)) }
+      #host::part(styled) { z-index: var(--n) }
+      #host::part(part)::before { content: ""; ${SIBLINGS} }`);
+    const names = "z-index order";
+    return {
+      host: valuesOf(host, names),
+      slotted: valuesOf(byId("slotted"), names),
+      own: valuesOf(byId("own", tree), names),
+      part: valuesOf(byId("part", tree), names),
+      before: valuesOf(byId("part", tree), names, "::before"),
+      both: valuesOf(byId("both", tree), `${names} width height --m`),
+      styled: valuesOf(byId("styled", tree), "z-index --n"),
+      deep: valuesOf(byId("deep", inner), names),
+    };
+  });
+  run("siblings by the tree of the rule that is reverted", () => {
+    show("<i></i><div id=host></div>");
+    const tree = inTree(
+      byId("host"),
+      `<style>i { ${SIBLINGS} }</style><i></i><i id=layer part=layer></i><i id=rule part=rule></i>`,
+    );
+    sheetOf(`#host::part(layer) { z-index: revert-layer; order: revert-layer }
+      #host::part(rule) { z-index: revert-rule; order: revert-rule }`);
+    return ["layer", "rule"].map((id) => valuesOf(byId(id, tree), "z-index order"));
+  });
+
+  // What an element in a shadow tree of Chrome's own takes from its slot with `inherit`.
+  const INHERIT = "display: inherit; margin-left: inherit; border-top-style: inherit; border-top-width: inherit";
+  const INHERITED = "display margin-left border-top-style border-top-width color -webkit-user-modify";
+  const HOST = "display: grid; margin-left: 3px; border: 5px solid; color: red";
+  run("inherit in a slot of Chrome's", () => {
+    const taken = {};
+    for (const [name, html] of Object.entries({
+      "option in a menu": "<select HOST><option id=e INHERIT>a</select>",
+      "option in a list": "<select multiple HOST><option id=e INHERIT>a</select>",
+      "div in a menu": "<select HOST><div id=e INHERIT>a</div></select>",
+      "optgroup in a list": "<select size=3 HOST><optgroup id=e INHERIT></optgroup></select>",
+      "option in an optgroup": "<select multiple><optgroup HOST><option id=e INHERIT>a</optgroup></select>",
+      summary: "<details HOST><summary id=e INHERIT>a</summary></details>",
+      "second summary": "<details open HOST><summary></summary><summary id=e INHERIT>a</summary></details>",
+      "content of details": "<details open HOST><p id=e INHERIT>a</p></details>",
+      marquee: "<marquee HOST><p id=e INHERIT>a</p></marquee>",
+      object: "<object HOST><p id=e INHERIT>a</p></object>",
+      "zoomed option": "<select multiple style='zoom: 2; border: 5px solid'><option id=e INHERIT>a</select>",
+      "option in what is edited": "<div contenteditable><select multiple HOST><option id=e INHERIT>a</select></div>",
+      "summary in what is edited": "<div contenteditable><details HOST><summary id=e INHERIT>a</summary></details></div>",
+      "div in a div": "<div HOST><p id=e INHERIT>a</p></div>",
+    })) {
+      show(html.replace("HOST", `style="${HOST}"`).replace("INHERIT", `style="${INHERIT}"`));
+      taken[name] = valuesOf(byId("e"), INHERITED);
+    }
+    return taken;
+  });
+  run("a slot of Chrome's follows its host", () => {
+    const select = show(`<select multiple style="color: red"><option style="${INHERIT}; color: inherit">a</select>`);
+    const option = select.firstElementChild;
+    const values = [valuesOf(option, INHERITED)];
+    select.style.color = "blue";
+    values.push(valuesOf(option, INHERITED));
+    select.style.zoom = "3";
+    values.push(valuesOf(option, INHERITED));
+    select.multiple = false;
+    values.push(valuesOf(option, INHERITED));
+    select.style.display = "none";
+    values.push(valuesOf(option, INHERITED));
+    return values;
+  });
+
+  // The color of `target` after each change.
+  const colorsAfter = (target, changes) => [
+    getComputedStyle(target).color,
+    ...changes.map((change) => {
+      change();
+      return getComputedStyle(target).color;
+    }),
+  ];
+  const queried = (query, style = '--p: "ok"') => {
+    sheetOf(`#target { color: red } @container ${query} { #target { color: green } } .big { font-size: 40px }
+      .other { --q: 1 }`);
+    const container = show("<div data-v=no><p id=target></p></div>");
+    container.style.cssText = style;
+    return [container, byId("target")];
+  };
+  run("attr() in style() after its attribute changed", () => {
+    const query = "style(--p: attr(data-v))";
+    const change = (container) => () => container.setAttribute("data-v", "ok");
+    const after = {};
+    for (const [name, next] of Object.entries({
+      nothing: () => {},
+      "the target's class": (container, target) => (target.className = "a"),
+      "the target's font": (container, target) => (target.className = "big"),
+      "the target's own variable": (container, target) => (target.className = "other"),
+      "the container's font": (container) => (container.className = "big"),
+      "the container's variables": (container) => (container.className = "other"),
+      "the container's variable to the same": (container) => container.style.setProperty("--p", '"ok"'),
+      "a new target": (container, target) => target.parentNode.append(target),
+      "the container out and in": (container) => document.body.append(container),
+      "a sheet": () => sheetOf("#target { top: 0 }"),
+    })) {
+      const [container, target] = queried(query);
+      after[name] = colorsAfter(target, [change(container), () => next(container, target)]);
+      for (const style of sheets.splice(0)) {
+        style.remove();
+      }
+    }
+    return after;
+  });
+  run("attr() in other queries after its attribute changed", () => {
+    const after = {};
+    for (const [name, query] of Object.entries({
+      number: "style(attr(data-v type(<number>), 0) > 1)",
+      "a range of a variable": "style(--n < attr(data-v type(<number>), 0))",
+      "a second query": "style(--p: attr(data-v)) or style(--n: 7)",
+    })) {
+      const [container, target] = queried(query, '--p: "2"; --n: 1');
+      after[name] = colorsAfter(target, [
+        () => container.setAttribute("data-v", "2"),
+        () => container.style.setProperty("--n", "0"),
+      ]);
+      for (const style of sheets.splice(0)) {
+        style.remove();
+      }
+    }
+    return after;
+  });
+
+  // The attributes that the body of a frame's document gets from the margins of its element.
+  const attributesOf = (element) => [...element.attributes].map((attribute) => `${attribute.name}=${attribute.value}`);
+  run("a frame's margins", () => {
+    const given = {};
+    for (const value of ["0", "7", " 12px", "3.9", "50%", "-0", "-1", "", "x", "+4", "4294967295", "4294967296"]) {
+      const frame = document.createElement("iframe");
+      frame.setAttribute("marginwidth", value);
+      document.body.append(frame);
+      const body = frame.contentDocument.body;
+      given[value] = [attributesOf(body), getComputedStyle(body).marginLeft, getComputedStyle(body).marginTop];
+      frame.remove();
+    }
+    return given;
+  });
+  run("a frame's margins that change", () => {
+    const frame = document.createElement("iframe");
+    document.body.append(frame);
+    const inner = frame.contentDocument;
+    const steps = [attributesOf(inner.body)];
+    const step = (change) => {
+      change();
+      steps.push([attributesOf(inner.body), getComputedStyle(inner.body).marginRight]);
+    };
+    step(() => frame.setAttribute("marginwidth", "5"));
+    step(() => frame.setAttribute("marginheight", "6"));
+    step(() => inner.body.setAttribute("marginwidth", "9"));
+    step(() => frame.setAttribute("marginwidth", "5px"));
+    step(() => frame.setAttribute("marginwidth", "10"));
+    step(() => frame.removeAttribute("marginwidth"));
+    step(() => (inner.body = inner.createElement("body")));
+    step(() => (frame.marginWidth = "11"));
+    step(() => inner.documentElement.append(inner.createElement("body")));
+    steps.push([...inner.querySelectorAll("body")].map(attributesOf));
+    const apart = inner.implementation.createHTMLDocument("");
+    steps.push(attributesOf(apart.body));
+    const copy = frame.cloneNode();
+    document.body.append(copy);
+    steps.push(attributesOf(copy.contentDocument.body));
+    return steps;
+  });
+  run("an object's margins", () => {
+    const object = document.createElement("object");
+    object.setAttribute("marginwidth", "5");
+    object.type = "text/html";
+    object.data = "about:blank";
+    document.body.append(object);
+    return object.contentDocument ? attributesOf(object.contentDocument.body) : "no document";
+  });
+
+  return JSON.stringify(cases);
+})();

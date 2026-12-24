@@ -21,6 +21,7 @@
 
 #include "base/memory/scoped_refptr.h"
 #include "base/strings/strcat.h"
+#include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/exception_state.h"
 #include "mitto/css/color.h"
 #include "mitto/dom/character_data.h"
@@ -375,6 +376,47 @@ TEST(StyleEngineTest, SiblingFunctions) {
       u"height: calc(1px * sibling-count())'></p><p></p><p></p>");
   EXPECT_EQ(document.StyleOf(u"target").Width().Pixels(), 2);
   EXPECT_EQ(document.StyleOf(u"target").Height().Pixels(), 4);
+}
+
+TEST(StyleEngineTest, SiblingFunctionsOfOtherTrees) {
+  const StyledDocument document(
+      u"<style>#host::part(x) { z-index: sibling-index(); "
+      u"order: sibling-count() }</style><p></p><div id=host>"
+      u"<template shadowrootmode=open><style>:host { z-index: sibling-index(); "
+      u"order: sibling-count() } #own { order: sibling-count() }</style>"
+      u"<i></i><i id=target part=x></i><i id=own></i></template></div><p></p>");
+  EXPECT_EQ(ValuesOf(document.StyleOf(u"host"), "z-index: 2; order: 3"),
+            "z-index: 2; order: 3");
+  EXPECT_EQ(ValuesOf(document.StyleOf(document.ById(u"host", u"target")),
+                     "z-index: 1; order: 1"),
+            "z-index: 1; order: 1");
+  EXPECT_EQ(
+      ValuesOf(document.StyleOf(document.ById(u"host", u"own")), "order: 4"),
+      "order: 4");
+}
+
+// The children of these are in a slot of the user agent's, which has no style
+// but `display: contents` and what it inherits.
+TEST(StyleEngineTest, SlotsOfTheUserAgent) {
+  const StyledDocument document(
+      u"<style>.host { display: grid; margin: 3px; color: red } .in { display: "
+      u"inherit; margin: inherit; color: inherit }</style>"
+      u"<select class=host><option id=menu class=in></select>"
+      u"<select class=host multiple><option id=list class=in></select>"
+      u"<select><optgroup class=host><option id=group class=in></select>"
+      u"<details class=host><summary id=summary class=in></summary></details>"
+      u"<object class=host><p id=object class=in></p></object>"
+      u"<div class=host><p id=div class=in></p></div>");
+  constexpr std::string_view kOfSlot =
+      "display: contents; margin-top: 0px; color: rgb(255, 0, 0)";
+  for (const std::u16string_view id :
+       {u"menu", u"list", u"group", u"summary", u"object"}) {
+    SCOPED_TRACE(base::UTF16ToUTF8(id));
+    EXPECT_EQ(ValuesOf(document.StyleOf(id), kOfSlot), kOfSlot);
+  }
+  constexpr std::string_view kOfHost =
+      "display: grid; margin-top: 3px; color: rgb(255, 0, 0)";
+  EXPECT_EQ(ValuesOf(document.StyleOf(u"div"), kOfHost), kOfHost);
 }
 
 TEST(StyleEngineTest, RandomValues) {

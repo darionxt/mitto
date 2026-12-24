@@ -191,6 +191,9 @@ class StyleResolverState {
     return length_conversion_flags_;
   }
   void InvalidateLengthConversionData() { conversion_data_.reset(); }
+  // The tree of the sheet that the value to convert next is from, or null for
+  // none.
+  void SetValueTree(const Node* tree);
 
   // These change what other properties go by.
   void SetZoom(float zoom);
@@ -219,6 +222,7 @@ class StyleResolverState {
   CssToLengthConversionData::Flags length_conversion_flags_ = 0;
   // Whether lh can go by the element's own line-height.
   bool has_line_height_ = false;
+  const Node* value_tree_ = nullptr;
   std::optional<CssToLengthConversionData> conversion_data_;
 };
 

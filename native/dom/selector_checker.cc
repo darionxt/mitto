@@ -80,7 +80,7 @@ bool EqualsInCase(std::u16string_view a,
 // Whether the HTML Standard has the values of an attribute of this name
 // match in any case in an HTML document, in its "case-sensitivity of
 // selectors", as Blink's HTMLDocument::IsCaseSensitiveAttribute() lists
-// them.
+// them for a selector that says nothing of a namespace.
 bool IsLegacyCaseInsensitiveAttribute(std::u16string_view name) {
   constexpr std::u16string_view kNames[] = {
       u"accept",    u"accept-charset", u"align",     u"alink",    u"axis",
@@ -203,6 +203,7 @@ bool AnyAttributeMatches(const CssSimpleSelector& selector,
       break;
     case CssSimpleSelector::AttributeCase::kDefault:
       case_insensitive = element.IsHTMLElement() && in_html_document &&
+                         !selector.namespace_prefix &&
                          IsLegacyCaseInsensitiveAttribute(selector.name);
       break;
   }

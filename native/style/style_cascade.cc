@@ -226,6 +226,8 @@ void StyleCascade::LookupAndApply(const CssPropertyRef& property,
   const Value value = Resolve(
       property, origin == CascadeOrigin::kNone ? *Unset() : ValueAt(*priority),
       *priority, origin, resolver);
+  // Also for the value of another rule that this one reverts to.
+  state_.SetValueTree(TreeOf(*priority));
   ApplyProperty(property, *value, state_);
 }
 
@@ -260,9 +262,11 @@ StyleCascade::Value StyleCascade::Resolve(const CssPropertyRef& property,
   if (origin == CascadeOrigin::kAuthor) {
     resolver.AddAuthorFlags(property.Flags());
   }
-  if (const auto* const math = DynamicTo<CssMathFunctionValue>(result.get());
-      math && HasInvalidAnchorFunctions(*math, state_.LengthConversionData())) {
-    return Unset();
+  if (const auto* const math = DynamicTo<CssMathFunctionValue>(result.get())) {
+    state_.SetValueTree(TreeOf(priority));
+    if (HasInvalidAnchorFunctions(*math, state_.LengthConversionData())) {
+      return Unset();
+    }
   }
   return result;
 }

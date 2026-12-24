@@ -5,6 +5,14 @@
 //           (C) 2001 Dirk Mueller (mueller@kde.org)
 // Copyright (C) 2004, 2006, 2008, 2009 Apple Inc. All rights reserved.
 // Copyright (C) 2009 Ericsson AB. All rights reserved.
+//           (C) 2006 Alexey Proskuryakov (ap@webkit.org)
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2011, 2012 Apple Inc. All
+// rights reserved.
+// Copyright (C) 2008, 2009 Torch Mobile Inc. All rights reserved.
+// (http://www.torchmobile.com/)
+// Copyright (C) 2008, 2009, 2011, 2012 Google Inc. All rights reserved.
+// Copyright (C) 2010 Nokia Corporation and/or its subsidiary(-ies)
+// Copyright (C) Research In Motion Limited 2010-2011. All rights reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -32,6 +40,7 @@
 #include <vector>
 
 #include "base/functional/bind.h"
+#include "base/numerics/safe_conversions.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/string_util.h"
@@ -272,6 +281,14 @@ void HTMLFrameOwnerElement::ParseFrameAttribute(
                           : std::u16string());
   } else if (name.local_name == u"id" || name.local_name == u"name") {
     frame_name_ = new_value ? *new_value : std::u16string();
+  } else if ((name.local_name == u"marginwidth" ||
+              name.local_name == u"marginheight") &&
+             (HasHTMLTagName(u"iframe") || HasHTMLTagName(u"frame"))) {
+    const std::optional<uint32_t> value =
+        new_value ? ParseHTMLNonNegativeInteger(*new_value) : std::nullopt;
+    SetMargin(
+        name.local_name, value ? base::saturated_cast<int32_t>(*value) : -1,
+        name.local_name == u"marginwidth" ? margin_width_ : margin_height_);
   } else if (name.local_name == u"sandbox" && HasHTMLTagName(u"iframe")) {
     // It holds from the frame's next navigation on.
     sandbox_flags_ = SandboxFlags::kNone;
@@ -355,6 +372,22 @@ void HTMLFrameOwnerElement::ParseFrameAttribute(
   if (did_change_attributes && content_frame_) {
     content_frame_->DidChangeIframeAttributes();
   }
+}
+
+void HTMLFrameOwnerElement::SetMargin(std::u16string_view name,
+                                      int32_t value,
+                                      int32_t& margin) {
+  if (margin == value) {
+    return;
+  }
+  // Document::WillChangeFrameOwnerProperties().
+  Window* const window = ContentWindow();
+  HTMLElement* const body =
+      window && window->HasDocument() ? window->GetDocument().Body() : nullptr;
+  if (body) {
+    body->SetReflectedIntegerAttribute(name, value);
+  }
+  margin = value;
 }
 
 PermissionsPolicy* HTMLFrameOwnerElement::FeaturePolicy() {
