@@ -103,6 +103,14 @@ LayoutUnit WidthOfChars(float count) {
   return LayoutUnit(kCharWidth * count);
 }
 
+// The room that `ruby-align` leaves before the characters of `text`. It is part
+// of the first one's advance, so the text's box takes it in.
+LayoutUnit RoomBefore(const InlineTreeForTest& tree, std::u16string_view text) {
+  const FragmentItem& item = ItemOf(tree, text);
+  return item.CaretInlinePositionForOffset(text, item.StartOffset() + 1) -
+         WidthOfChars(1);
+}
+
 TEST(RubyBlockPositionCalculatorTest, GroupLinesEmpty) {
   const BoxTreeForTest tree;
   RubyBlockPositionCalculator calculator;
@@ -227,16 +235,21 @@ TEST(RubyBlockPositionCalculatorTest, PlaceLinesNestedRubyWithTextEmphasis) {
             kEmphasisHeight + kEmphasisHeight + kTextHeight);
 }
 
-// A narrower annotation is over the middle of its base, or at its start.
+// The box of a narrower annotation is as wide as its base, and its characters
+// are in the middle of that or at its start.
 TEST(RubyLayoutTest, NarrowAnnotation) {
   const InlineTreeForTest tree(
       Monospace(u"<ruby style='ruby-align: center'>abcd<rt>ef</rt></ruby>"
                 u"<ruby style='ruby-align: start'>ghij<rt>kl</rt></ruby>"));
   tree.Update();
   EXPECT_EQ(LeftOf(tree, u"abcd"), LayoutUnit());
-  EXPECT_EQ(LeftOf(tree, u"ef"), WidthOfChars(1));
+  EXPECT_EQ(LeftOf(tree, u"ef"), LayoutUnit());
+  EXPECT_EQ(ItemOf(tree, u"ef").Size().width, WidthOfChars(4));
+  EXPECT_EQ(RoomBefore(tree, u"ef"), WidthOfChars(1));
   EXPECT_EQ(LeftOf(tree, u"ghij"), WidthOfChars(4));
   EXPECT_EQ(LeftOf(tree, u"kl"), WidthOfChars(4));
+  EXPECT_EQ(ItemOf(tree, u"kl").Size().width, WidthOfChars(4));
+  EXPECT_EQ(RoomBefore(tree, u"kl"), LayoutUnit());
 
   EXPECT_EQ(TopOf(tree, u"abcd"), TopOf(tree, u"ghij"));
   EXPECT_EQ(TopOf(tree, u"abcd") - TopOf(tree, u"ef"), LayoutUnit(16));
@@ -249,21 +262,25 @@ TEST(RubyLayoutTest, WideAnnotation) {
       Monospace(u"<ruby style='ruby-align: center'>ab<rt>cdef</rt></ruby>"
                 u"<ruby style='ruby-align: start'>gh<rt>ijkl</rt></ruby>"));
   tree.Update();
-  EXPECT_EQ(LeftOf(tree, u"ab"), WidthOfChars(1));
+  EXPECT_EQ(LeftOf(tree, u"ab"), LayoutUnit());
+  EXPECT_EQ(ItemOf(tree, u"ab").Size().width, WidthOfChars(4));
+  EXPECT_EQ(RoomBefore(tree, u"ab"), WidthOfChars(1));
   EXPECT_EQ(LeftOf(tree, u"cdef"), LayoutUnit());
   EXPECT_EQ(LeftOf(tree, u"gh"), WidthOfChars(4));
+  EXPECT_EQ(RoomBefore(tree, u"gh"), LayoutUnit());
   EXPECT_EQ(LeftOf(tree, u"ijkl"), WidthOfChars(4));
 }
 
 // It hangs over the text beside it, by at most half of its font's size.
 TEST(RubyLayoutTest, Overhang) {
   const InlineTreeForTest tree(Monospace(
-      u"abc<ruby style='ruby-align: center'>d<rt>efghi</rt></ruby>jkl"));
+      u"abc<ruby style='ruby-align: center'>de<rt>fghijk</rt></ruby>lmn"));
   tree.Update();
   constexpr LayoutUnit kOverhang(8);
-  EXPECT_EQ(LeftOf(tree, u"efghi"), WidthOfChars(3) - kOverhang);
-  EXPECT_EQ(LeftOf(tree, u"d"), WidthOfChars(5) - kOverhang);
-  EXPECT_EQ(LeftOf(tree, u"jkl"), WidthOfChars(8) - kOverhang * 2);
+  EXPECT_EQ(LeftOf(tree, u"fghijk"), WidthOfChars(3) - kOverhang);
+  EXPECT_EQ(LeftOf(tree, u"de"), WidthOfChars(3) - kOverhang);
+  EXPECT_EQ(RoomBefore(tree, u"de"), WidthOfChars(2));
+  EXPECT_EQ(LeftOf(tree, u"lmn"), WidthOfChars(9) - kOverhang * 2);
 }
 
 TEST(RubyLayoutTest, RightToLeft) {
@@ -297,7 +314,8 @@ TEST(RubyLayoutTest, Vertical) {
         base::StrCat({u"text-orientation: sideways; writing-mode: ", mode})));
     tree.Update();
     EXPECT_EQ(LeftOf(tree, u"ef") - LeftOf(tree, u"abcd"), LayoutUnit(16));
-    EXPECT_EQ(TopOf(tree, u"ef") - TopOf(tree, u"abcd"), WidthOfChars(1));
+    EXPECT_EQ(TopOf(tree, u"ef"), TopOf(tree, u"abcd"));
+    EXPECT_EQ(RoomBefore(tree, u"ef"), WidthOfChars(1));
   }
 }
 
