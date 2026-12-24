@@ -308,8 +308,9 @@
     const p = elementOf("--d: d; --b: initial; --a: 2px");
     const style = getComputedStyle(p);
     const mapNames = [...p.computedStyleMap()].map(([name]) => name).filter((name) => name.startsWith("--"));
+    // Chrome gives names whose hashes meet, as those of three here do, in the order of their addresses.
     return [
-      namesOf(style), mapNames, namesOf(getComputedStyle(document.body)),
+      namesOf(style).sort(), mapNames, namesOf(getComputedStyle(document.body)).sort(),
       p.computedStyleMap().get("--a").toString(), p.computedStyleMap().get("--c").constructor.name,
     ];
   });
