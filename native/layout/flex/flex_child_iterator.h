@@ -41,13 +41,16 @@ class FlexChildIterator {
 
   struct ChildWithOrder {
    public:
-    ChildWithOrder() = default;
+    // Without default member initializers, which a struct inside a class
+    // cannot use before the end of that class, where HeapValueVector already
+    // asks whether it has a default value.
+    ChildWithOrder() : child(nullptr), order(0) {}
     ChildWithOrder(BlockNode child, int order) : child(child), order(order) {}
 
     void Trace(cppgc::Visitor* visitor) const { visitor->Trace(child); }
 
-    BlockNode child = nullptr;
-    int order = 0;
+    BlockNode child;
+    int order;
   };
 
  private:

@@ -61,6 +61,8 @@
 #include "mitto/bindings/dictionaries.h"
 #include "mitto/bindings/trusted_string.h"
 #include "mitto/dom/event_target.h"
+#include "mitto/style/computed_style_constants.h"
+#include "v8/include/cppgc/macros.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/cppgc/visitor.h"
@@ -80,6 +82,7 @@ class Event;
 class EventDispatchHandlingState;
 class HTMLCollection;
 class HTMLSlotElement;
+class LayoutObject;
 class Node;
 class NodeList;
 class NodeListsNodeData;
@@ -89,6 +92,25 @@ class ShadowRoot;
 // Nodes that C++ holds between allocations. A vector's buffer is not on the
 // C++ heap, where the collector would see its members, so each is persistent.
 using NodeVector = std::vector<cppgc::Persistent<Node>>;
+
+// What the tree of boxes keeps of an element, a text or the document. All of it
+// is as the last update of that tree left it (BoxTree), not as the DOM is now.
+struct NodeBoxState {
+  CPPGC_DISALLOW_NEW();
+
+ public:
+  void Trace(cppgc::Visitor* visitor) const;
+
+  cppgc::Member<LayoutObject> box;
+  // The parent in the flat tree, or null for a node that the last update did
+  // not come to, such as one in `display: none`.
+  cppgc::Member<Node> parent;
+  // The node is to get its boxes anew, and so is something in it.
+  bool needs_reattach = false;
+  bool child_needs_reattach = false;
+  // The data of a text have changed, which its box still has as they were.
+  bool text_changed = false;
+};
 
 class Node : public EventTarget {
  public:
@@ -295,6 +317,19 @@ class Node : public EventTarget {
   // holds it weakly, as Blink's FlatTreeNodeData does.
   HTMLSlotElement* ManuallyAssignedSlot() const;
   void SetManuallyAssignedSlot(HTMLSlotElement* slot);
+  // The box that the last update of the tree of boxes gave it, or null. A
+  // caller brings that tree up to date first
+  // (Document::UpdateStyleAndLayoutTree()).
+  LayoutObject* GetLayoutObject() const { return box_state_.box.Get(); }
+  // Which pseudo-element it is, or kPseudoIdNone for every node of the DOM.
+  virtual PseudoId GetPseudoId() const;
+  // For the code that builds the tree.
+  NodeBoxState& BoxState() { return box_state_; }
+  const NodeBoxState& BoxState() const { return box_state_; }
+  // Node::SetForceReattachLayoutTree(): the next update gives it its boxes
+  // anew, as something that decides on them has changed and is no style.
+  void SetNeedsNewBoxes();
+
   // The next node in tree order that is `stay_within` or inside it, or null.
   Node* NextInTree(const Node* stay_within) const;
   // The same, past this node's children.
@@ -538,6 +573,7 @@ class Node : public EventTarget {
   cppgc::Member<NodeListsNodeData> node_lists_;
   cppgc::Member<NodeMutationObserverData> mutation_observer_data_;
   cppgc::WeakMember<HTMLSlotElement> manually_assigned_slot_;
+  NodeBoxState box_state_;
   bool removing_all_children_ = false;
 };
 

@@ -497,7 +497,7 @@ const LayoutResult* LayOutFirstLine(
                                        writing_direction,
                                        /*previous_break_token=*/nullptr);
   const InlineNode node(&block);
-  InlineChildLayoutContext context(node, &container_builder);
+  SimpleInlineChildLayoutContext context(node, &container_builder);
   return node.Layout(space, /*break_token=*/nullptr, &context);
 }
 

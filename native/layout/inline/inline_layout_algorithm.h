@@ -75,8 +75,7 @@ struct LineLayoutOpportunity;
 //
 // Uses LineBreaker to find InlineItems to form a line.
 //
-// Blink's algorithm also balances lines (`text-wrap: balance`), scores them
-// (`text-wrap: pretty`), fits text (`text-fit`), places ruby annotations and
+// Blink's algorithm also fits text (`text-fit`), places ruby annotations and
 // the initial letter, and breaks floats across fragmentainers; none of those is
 // laid out here yet.
 class InlineLayoutAlgorithm final
@@ -101,6 +100,8 @@ class InlineLayoutAlgorithm final
                           LogicalLineItems* line_box);
 
  private:
+  friend class LineWidthsTest;
+
   enum class LineClampState {
     kShow,
     // The line is the last one that `-webkit-line-clamp` shows, and gets an

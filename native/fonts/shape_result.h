@@ -55,6 +55,7 @@
 #include "base/memory/raw_ref.h"
 #include "base/memory/ref_counted.h"
 #include "base/memory/scoped_refptr.h"
+#include "mitto/fonts/canvas_rotation_in_vertical.h"
 #include "mitto/fonts/font_face.h"
 #include "mitto/fonts/simple_font_data.h"
 #include "mitto/text/tab_size.h"
@@ -98,8 +99,17 @@ struct ShapedRun {
   // before it stands for.
   ShapedRun SubRun(uint32_t from, uint32_t to, TextDirection direction) const;
 
+  // Whether the run was shaped from left to right or the other way, as
+  // horizontal text is, or from top to bottom, as upright vertical text is.
+  // Its width and its glyphs' advances are along the line either way.
+  bool IsHorizontal() const {
+    return !IsCanvasRotationInVerticalUpright(canvas_rotation);
+  }
+  CanvasRotationInVertical CanvasRotation() const { return canvas_rotation; }
+
   scoped_refptr<const SimpleFontData> font;
   hb_script_t script = HB_SCRIPT_COMMON;
+  CanvasRotationInVertical canvas_rotation = CanvasRotationInVertical::kRegular;
   // Where its text starts, and its length, in UTF-16 code units.
   uint32_t start = 0;
   uint32_t length = 0;

@@ -223,6 +223,8 @@ class InlineItemsBuilder {
   bool has_out_of_flow_positioned_ = false;
   bool has_ruby_ = false;
   bool is_block_level_ = true;
+  bool is_bisect_line_break_disabled_ = false;
+  bool is_score_line_break_disabled_ = false;
 };
 
 }  // namespace mitto

@@ -171,6 +171,9 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   bool IsLayoutGrid() const { return HasType(kGrid); }
   bool IsLayoutInline() const { return HasType(kInline); }
   bool IsLayoutReplaced() const { return HasType(kReplaced); }
+  bool IsQuote() const { return HasType(kQuote); }
+  // A block whose children lay out as ruby, as `display: block ruby` asks.
+  bool IsRuby() const { return HasType(kRuby); }
   bool IsLayoutView() const { return HasType(kView); }
   bool IsTable() const { return HasType(kTable); }
   // Whether its element is a button, or an input that looks like one.
@@ -223,6 +226,19 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   }
   bool IsFloatingOrOutOfFlowPositioned() const {
     return IsFloating() || IsOutOfFlowPositioned();
+  }
+
+  // Whether a text of white space after it may show or not because of it.
+  bool AffectsWhitespaceSiblings() const {
+    return !IsFloatingOrOutOfFlowPositioned();
+  }
+  // Whether a child has gone since the boxes were last made, so that the texts
+  // of white space among the others are to be looked at again.
+  bool WhitespaceChildrenMayChange() const {
+    return whitespace_children_may_change_;
+  }
+  void SetWhitespaceChildrenMayChange(bool may_change) {
+    whitespace_children_may_change_ = may_change;
   }
 
   // Whether it is inline-level: text, an inline box or an atomic inline.
@@ -291,6 +307,12 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   // contrast to Blink, which tells the properties that move a box from those
   // that only paint it, any difference does.
   void SetStyle(scoped_refptr<const ComputedStyle> new_style);
+  // The same with the style that it has, whose effect on the box has changed.
+  void ReapplyStyle() { StyleDidChange(&Style(), Style()); }
+
+  // Whether `overflow` counts for it. Otherwise HasNonVisibleOverflow() is
+  // false, and it gets no scrollable area, whatever its overflow.
+  virtual bool RespectsCSSOverflow() const;
 
   // Containment of the style, for the boxes that may have it.
   bool ShouldApplyPaintContainment(const ComputedStyle& style) const {
@@ -337,7 +359,6 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   // The nearest box around it, itself included.
   LayoutBox* EnclosingBox() const;
 
-  // Whether it is the container of the absolute or fixed boxes in it.
   // Whether it is the containing block of the positioned boxes in it whose
   // position is `position`.
   bool CanContainOutOfFlowPositionedElement(EPosition position) const {
@@ -449,6 +470,8 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
     kBody = 1 << 18,
     kSemiReplaced = 1 << 19,
     kTextFragment = 1 << 20,
+    kQuote = 1 << 21,
+    kRuby = 1 << 22,
   };
   void AddType(Type type) { types_ |= type; }
   bool HasType(Type type) const { return types_ & type; }
@@ -555,6 +578,7 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   bool is_in_inline_formatting_context_ : 1 = false;
   bool is_truncated_ : 1 = false;
 
+  bool whitespace_children_may_change_ : 1 = false;
   bool being_destroyed_ : 1 = false;
 };
 

@@ -443,7 +443,7 @@ v8::Local<v8::Value> ToV8Array(v8::Isolate* isolate,
   for (T* const object : objects) {
     wrappers.push_back(ToV8(isolate, object));
   }
-  return v8::Array::New(isolate, wrappers.data(), wrappers.size());
+  return ToV8Array(isolate, wrappers);
 }
 
 // The C++ object that `value` wraps, if it is an object of the interface, or

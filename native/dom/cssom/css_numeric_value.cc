@@ -247,6 +247,19 @@ const bindings::WrapperTypeInfo* CSSNumericValue::GetWrapperTypeInfo() const {
 }
 
 // static
+CSSNumericValue* CSSNumericValue::FromCssValue(const CssPrimitiveValue& value) {
+  if (const auto* const function = DynamicTo<CssMathFunctionValue>(&value)) {
+    return NodeToNumericValue(function->function().root());
+  }
+  const auto& literal = To<CssNumericLiteralValue>(value);
+  const CssUnit unit =
+      literal.unit() == CssUnit::kInteger ? CssUnit::kNumber : literal.unit();
+  return IsValidUnit(unit)
+             ? CSSUnitValue::Create(literal.ClampedDoubleValue(), unit)
+             : nullptr;
+}
+
+// static
 CSSNumericValue* CSSNumericValue::FromNumberish(const CSSNumberish& value) {
   if (const double* const number = std::get_if<double>(&value)) {
     return CSSUnitValue::Create(*number, CssUnit::kNumber);

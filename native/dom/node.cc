@@ -64,6 +64,7 @@
 #include "mitto/dom/frame_selection.h"
 #include "mitto/dom/html_collection.h"
 #include "mitto/dom/html_slot_element.h"
+#include "mitto/dom/layout_tree_builder.h"
 #include "mitto/dom/mutation_observer.h"
 #include "mitto/dom/node_list.h"
 #include "mitto/dom/node_lists_node_data.h"
@@ -72,9 +73,12 @@
 #include "mitto/dom/selector_query.h"
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/slot_assignment.h"
+#include "mitto/dom/style_invalidation.h"
+#include "mitto/dom/style_version.h"
 #include "mitto/dom/text.h"
 #include "mitto/dom/user_agent_part.h"
 #include "mitto/dom/window.h"
+#include "mitto/layout/layout_object.h"
 #include "third_party/abseil-cpp/absl/container/flat_hash_set.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-isolate.h"
@@ -344,6 +348,24 @@ void Node::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(node_lists_);
   visitor->Trace(mutation_observer_data_);
   visitor->Trace(manually_assigned_slot_);
+  box_state_.Trace(visitor);
+}
+
+PseudoId Node::GetPseudoId() const {
+  return kPseudoIdNone;
+}
+
+void NodeBoxState::Trace(cppgc::Visitor* visitor) const {
+  visitor->Trace(box);
+  visitor->Trace(parent);
+}
+
+void Node::SetNeedsNewBoxes() {
+  // One that has never been in the tree gets its boxes when it comes there.
+  if (box_state_.parent) {
+    box_state_.needs_reattach = true;
+    IncrementStyleVersion();
+  }
 }
 
 NodeMutationObserverData& Node::EnsureMutationObserverData() {
@@ -1306,6 +1328,7 @@ HTMLSlotElement* Node::ManuallyAssignedSlot() const {
 void Node::SetManuallyAssignedSlot(HTMLSlotElement* slot) {
   if (manually_assigned_slot_ != slot) {
     GetDocument().IncFlatTreeVersion();
+    style_invalidation::DidChangeDocument(GetDocument());
   }
   manually_assigned_slot_ = slot;
 }
@@ -1458,6 +1481,7 @@ void Node::LinkChild(Node& child, Node* next) {
     next->previous_sibling_ = &child;
   }
   registries.Finish();
+  style_invalidation::DidInsertChild(*this, child);
   if (AttachedTraversals* const traversals =
           child.GetDocument().ExistingTraversals()) {
     traversals->DidInsertNode(child);
@@ -1466,6 +1490,7 @@ void Node::LinkChild(Node& child, Node* next) {
 
 void Node::UnlinkChild(Node& child) {
   CHECK_EQ(child.ParentNode(), this);
+  DetachLayoutTree(child);
   // Blink's RemoveBetween() adopts the child into its document's own tree.
   custom_element::TreeScopeMove registries(child, GetDocument(),
                                            /*new_tree=*/nullptr);
@@ -1490,10 +1515,13 @@ void Node::UnlinkChild(Node& child) {
   } else {
     last_child_ = child.previous_sibling_;
   }
+  const Node* const previous = child.previous_sibling_;
+  const Node* const next = child.next_sibling_;
   child.parent_ = nullptr;
   child.previous_sibling_ = nullptr;
   child.next_sibling_ = nullptr;
   registries.Finish();
+  style_invalidation::DidRemoveChild(*this, child, previous, next);
 }
 
 void Node::NotifyNodeInserted(Node& child, NodeVector& post_connection) {

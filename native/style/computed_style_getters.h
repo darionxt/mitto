@@ -334,6 +334,9 @@ class ComputedStyleGetters : public ComputedStyleBase {
   bool ContainsSize() const {
     return (EffectiveContainment() & kContainsSize) == kContainsSize;
   }
+  // Whether an <html> or <body> of the style has any containment that its box
+  // takes, so that the viewport gets nothing from the body.
+  bool ShouldApplyAnyContainment() const;
 
   // Painting.
 

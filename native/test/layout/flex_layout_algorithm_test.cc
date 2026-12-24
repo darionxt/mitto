@@ -13,6 +13,7 @@
 
 #include "mitto/layout/flex/flex_layout_algorithm.h"
 
+#include <array>
 #include <string>
 #include <vector>
 
@@ -90,15 +91,18 @@ TEST(FlexLayoutAlgorithmTest, DevtoolsWrap) {
 
 TEST(FlexLayoutAlgorithmTest, DevtoolsCoordinates) {
   BoxTreeForTest tree;
+  // The block that places the flexbox at its margin, which a box that is laid
+  // out alone has no place for.
+  LayoutBox* const container = tree.AddBox(&tree.View(), "display: block");
   LayoutBox* const flexbox = tree.AddBox(
-      &tree.View(),
+      container,
       "display: flex; width: 100px; flex-wrap: wrap; border-width: 2px 0 0 3px;"
       "padding: 3px 0 0 5px; margin-left: 19px");
   LayoutBox* const first =
       tree.AddBox(flexbox, "margin-left: 5px; min-width: 95px; height: 50px");
   LayoutBox* const second =
       tree.AddBox(flexbox, "flex: 1 0 20px; height: 90px");
-  LayOut(flexbox, 800);
+  LayOut(container, 800);
   EXPECT_EQ(Place(flexbox), "108x145@19,0");
   EXPECT_EQ(Place(first), "95x50@13,5");
   EXPECT_EQ(Place(second), "100x90@8,55");
@@ -152,7 +156,9 @@ TEST(FlexLayoutAlgorithmTest, DevtoolsColumnWrapOrtho) {
       "height: 100px");
   LayoutBox* const item =
       tree.AddBox(flexbox, "height: 200px; writing-mode: vertical-lr");
-  LayoutBox* const inner = tree.AddBox(item, "width: 90%");
+  // The tree's boxes inherit no style, where Chrome's inherit writing-mode.
+  LayoutBox* const inner =
+      tree.AddBox(item, "width: 90%; writing-mode: vertical-lr");
   LayOut(flexbox, 800);
   EXPECT_EQ(Place(flexbox), "300x100@0,0");
   EXPECT_EQ(Place(item), "300x100@0,0");
@@ -166,8 +172,11 @@ TEST(FlexLayoutAlgorithmTest, DevtoolsRowWrapOrtho) {
       "display: flex; flex-wrap: wrap; width: 300px; height: 100px");
   LayoutBox* const item =
       tree.AddBox(flexbox, "height: 200px; writing-mode: vertical-lr");
-  LayoutBox* const first = tree.AddBox(item, "width: 90%");
-  LayoutBox* const second = tree.AddBox(item, "height: 90%");
+  // The tree's boxes inherit no style, where Chrome's inherit writing-mode.
+  LayoutBox* const first =
+      tree.AddBox(item, "width: 90%; writing-mode: vertical-lr");
+  LayoutBox* const second =
+      tree.AddBox(item, "height: 90%; writing-mode: vertical-lr");
   LayOut(flexbox, 800);
   EXPECT_EQ(Place(flexbox), "300x100@0,0");
   EXPECT_EQ(Place(item), "0x200@0,0");
@@ -198,7 +207,7 @@ TEST(FlexLayoutAlgorithmTest, DevtoolsAutoScrollbar) {
 TEST(FlexLayoutAlgorithmTest, JustifyContent) {
   struct {
     const char* justify_content;
-    const char* places[3];
+    std::array<const char*, 3> places;
   } const kCases[] = {
       {"center", {"20x10@70,0", "20x10@90,0", "20x10@110,0"}},
       {"flex-end", {"20x10@140,0", "20x10@160,0", "20x10@180,0"}},
@@ -214,7 +223,7 @@ TEST(FlexLayoutAlgorithmTest, JustifyContent) {
         tree.AddBox(&tree.View(), base::StrCat({"display: flex; width: 200px; "
                                                 "justify-content: ",
                                                 test_case.justify_content}));
-    LayoutBox* items[3];
+    std::array<LayoutBox*, 3> items;
     for (LayoutBox*& item : items) {
       item = tree.AddBox(flexbox, "width: 20px; height: 10px");
     }
@@ -641,7 +650,7 @@ TEST(FlexLayoutAlgorithmTest, ReadingFlow) {
     SCOPED_TRACE(test_case.style);
     BoxTreeForTest tree;
     LayoutBox* const flexbox = tree.AddBox(&tree.View(), test_case.style);
-    LayoutBox* const items[] = {
+    const std::array<LayoutBox*, 3> items = {
         tree.AddBox(flexbox, "width: 10px; height: 10px; order: 1"),
         tree.AddBox(flexbox, "width: 10px; height: 10px"),
         tree.AddBox(flexbox, "width: 10px; height: 10px; order: -1"),

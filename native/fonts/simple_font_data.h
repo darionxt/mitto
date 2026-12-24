@@ -86,13 +86,23 @@ class SimpleFontData : public base::RefCounted<SimpleFontData> {
 
   bool HasCharacter(uint32_t character) const;
 
-  // The advance of a character's glyph, or nullopt if the face has none: what
-  // `ch` and `ic` take of "0" and of U+6C34.
+  // The advance of a character's glyph, or nullopt if the face has none.
   std::optional<float> WidthForCharacter(uint32_t character) const;
 
+  // The advances of U+6C34 from left to right and from top to bottom, as
+  // `ic` takes them, or nullopt if the face has no glyph for it.
+  std::optional<float> IdeographicAdvanceWidth() const;
+  std::optional<float> IdeographicAdvanceHeight() const;
+  // The first of them, and the second in `text-orientation: upright`.
+  std::optional<float> IdeographicInlineSize() const;
+
+  // What `ch` takes: the advance of "0" from left to right, or from top to
+  // bottom in `text-orientation: upright`, and else half the font's size, or
+  // all of it in upright text.
+  float ZeroInlineSize() const;
+
   // The space that `text-autospace` puts between ideographs and other letters:
-  // an eighth of the advance of U+6C34, or of the font's size if it has none.
-  // Blink takes the advance from top to bottom for upright vertical text.
+  // an eighth of IdeographicInlineSize(), or of the font's size if it has none.
   float TextAutoSpaceInlineSize() const;
 
   float space_width() const { return space_width_; }

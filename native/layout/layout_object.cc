@@ -73,6 +73,40 @@ namespace mitto {
 
 namespace {
 
+// Whether a box is to be laid out after the change, as
+// ComputedStyle::VisualInvalidationDiff() says. The colors and shadows of a
+// box, which pages change most, are for paint alone, with what the style tells
+// of where they come from; any other change counts.
+bool NeedsLayoutAfter(const ComputedStyle& old_style,
+                      const ComputedStyle& new_style) {
+  ComputedStyleBuilder builder(old_style);
+  builder.SetColor(new_style.Color());
+  builder.SetColorIsCurrentColor(new_style.ColorIsCurrentColor());
+  builder.SetColorIsDerivedFromParent(new_style.ColorIsDerivedFromParent());
+  builder.SetInternalVisitedColor(new_style.InternalVisitedColor());
+  builder.SetInternalVisitedColorIsCurrentColor(
+      new_style.InternalVisitedColorIsCurrentColor());
+  if (new_style.HasAuthorHighlightColors()) {
+    builder.SetHasAuthorHighlightColors();
+  }
+  builder.SetBackgroundColor(new_style.BackgroundColor());
+  if (new_style.HasAuthorBackground()) {
+    builder.SetHasAuthorBackground();
+  }
+  builder.SetInternalVisitedBackgroundColor(
+      new_style.InternalVisitedBackgroundColor());
+  builder.SetBorderTopColor(new_style.BorderTopColor());
+  builder.SetBorderRightColor(new_style.BorderRightColor());
+  builder.SetBorderBottomColor(new_style.BorderBottomColor());
+  builder.SetBorderLeftColor(new_style.BorderLeftColor());
+  if (new_style.HasAuthorBorder()) {
+    builder.SetHasAuthorBorder();
+  }
+  builder.SetOutlineColor(new_style.OutlineColor());
+  builder.SetBoxShadow(new_style.BoxShadow());
+  return !(*builder.BuildStyle() == new_style);
+}
+
 // Whether an inner width that a change makes dirty leaves one around it dirty
 // even where this box's own was so before.
 bool ShouldInvalidateBeyond(const LayoutObject& object) {
@@ -274,6 +308,10 @@ bool LayoutObject::IsInTopLayer() const {
 bool LayoutObject::IsHorizontalTypographicMode() const {
   const WritingMode mode = Style().GetWritingMode();
   return mode != WritingMode::kVerticalRl && mode != WritingMode::kVerticalLr;
+}
+
+bool LayoutObject::RespectsCSSOverflow() const {
+  return false;
 }
 
 Element* LayoutObject::GetElement() const {
@@ -554,7 +592,9 @@ void LayoutObject::StyleDidChange(const ComputedStyle* old_style,
       old_style->GetPosition() != new_style.GetPosition()) {
     MarkContainerChainForLayout();
   }
-  SetNeedsLayoutAndIntrinsicWidthsRecalc();
+  if (NeedsLayoutAfter(*old_style, new_style)) {
+    SetNeedsLayoutAndIntrinsicWidthsRecalc();
+  }
 }
 
 void LayoutObject::PropagateStyleToAnonymousChildren() {
@@ -567,7 +607,8 @@ void LayoutObject::PropagateStyleToAnonymousChildren() {
     child->SetStyle(CreateAnonymousStyle(Style(), child->Style().Display()));
   }
 
-  // The texts of a pseudo-element have its own style.
+  // The texts of a pseudo-element have its own style, and quotes one that
+  // inherits from it.
   if (Style().StyleType() == kPseudoIdNone) {
     return;
   }
@@ -579,6 +620,8 @@ void LayoutObject::PropagateStyleToAnonymousChildren() {
     }
     if (child->IsText()) {
       child->SetStyle(style_);
+    } else if (child->IsQuote()) {
+      child->SetStyle(CreateAnonymousStyle(Style(), EDisplay::kInline));
     }
     child = child->NextInPreOrder(this);
   }

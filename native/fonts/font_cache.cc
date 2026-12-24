@@ -331,12 +331,16 @@ std::optional<FontKey> FontCache::CreateFontKey(
 scoped_refptr<const SimpleFontData> FontCache::GetFontDataForKey(
     const FontDescription& description,
     const FontKey& key) {
-  const FontDataKey data_key(key, description.subpixel_ascent_descent);
+  // As FontCache::CreateFontPlatformData() of Windows gives the platform data
+  // the description's orientation.
+  FontKey oriented = key;
+  oriented.orientation = description.orientation;
+  const FontDataKey data_key(oriented, description.subpixel_ascent_descent);
   if (const auto found = fonts_.Get(data_key); found != fonts_.end()) {
     return found->second;
   }
   auto font = base::MakeRefCounted<SimpleFontData>(
-      GetFace(key.face), key, description.subpixel_ascent_descent);
+      GetFace(oriented.face), oriented, description.subpixel_ascent_descent);
   fonts_.Put(data_key, font);
   return font;
 }

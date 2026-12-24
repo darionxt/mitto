@@ -43,6 +43,7 @@
 #include "mitto/dom/mutation_observer.h"
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/slot_assignment.h"
+#include "mitto/dom/style_invalidation.h"
 #include "mitto/dom/text.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/cppgc/visitor.h"
@@ -104,6 +105,7 @@ const bindings::WrapperTypeInfo* HTMLSlotElement::GetWrapperTypeInfo() const {
 
 void HTMLSlotElement::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(manually_assigned_nodes_);
+  visitor->Trace(box_children_);
   HTMLElement::Trace(visitor);
 }
 
@@ -185,6 +187,7 @@ void HTMLSlotElement::Assign(const std::vector<bindings::ElementOrText>& nodes,
   if (updated) {
     // What it takes may take other places in the flat tree.
     GetDocument().IncFlatTreeVersion();
+    style_invalidation::DidChangeDocument(GetDocument());
     for (Node* const node : current) {
       if (!added_set.contains(node)) {
         node->SetManuallyAssignedSlot(nullptr);
