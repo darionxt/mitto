@@ -383,6 +383,14 @@
       frame.remove();
       return read;
     }));
+  run("a hidden frame's color scheme as it shows, with boxes but no layout", () => {
+    const frame = frameIn(document, "color-scheme: light; display: none");
+    const { paddingBlock } = frame.contentWindow.getComputedStyle(frame.contentDocument.body);
+    frame.style.display = "";
+    const read = [paddingBlock, isDark(frame), colorIn(frame), isDark(frame)];
+    frame.remove();
+    return read;
+  });
   run("the color scheme of a frame in a dark frame", () => {
     const outer = frameIn(document, "color-scheme: dark");
     const before = [isDark(outer), colorIn(outer), isDark(outer)];

@@ -42,6 +42,7 @@ _FRAME_CASES = (
     "a frame's color scheme by its element",
     "a frame's color scheme by what is around its element",
     "a frame's color scheme after a style, without a layout",
+    "a hidden frame's color scheme as it shows, with boxes but no layout",
     "the color scheme of a frame in a dark frame",
     "a frame's rules of a color scheme",
     "an object's margins",
