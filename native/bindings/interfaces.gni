@@ -358,6 +358,11 @@ mitto_bindings_interfaces = [
     file = "css_grouping_rule"
   },
   {
+    name = "CSSImageValue"
+    file = "css_image_value"
+    header = "cssom/css_image_value"
+  },
+  {
     name = "CSSImportRule"
     file = "css_import_rule"
   },
@@ -533,7 +538,6 @@ mitto_bindings_interfaces = [
   {
     name = "CSSStyleRule"
     file = "css_style_rule"
-    missing = [ "styleMap" ]
   },
   {
     name = "CSSStyleSheet"
@@ -543,13 +547,6 @@ mitto_bindings_interfaces = [
     name = "CSSStyleValue"
     file = "css_style_value"
     header = "cssom/css_style_value"
-    made_by_known_gaps = true
-
-    # parse() and parseAll() need the table of what each property takes.
-    missing = [
-      "parse",
-      "parseAll",
-    ]
   },
   {
     name = "CSSSupportsRule"
@@ -934,6 +931,7 @@ mitto_bindings_interfaces = [
       "append",
       "before",
       "closest",
+      "computedStyleMap",
       "getAttribute",
       "getAttributeNS",
       "getAttributeNames",
@@ -1298,6 +1296,7 @@ mitto_bindings_interfaces = [
     file = "html_element"
     implemented = [
       "style",
+      "attributeStyleMap",
       "autocapitalize",
       "dir",
       "translate",
@@ -2097,6 +2096,7 @@ mitto_bindings_interfaces = [
     file = "mathml_element"
     implemented = [
       "style",
+      "attributeStyleMap",
       "tabIndex",
       "dataset",
       "nonce",
@@ -2818,6 +2818,7 @@ mitto_bindings_interfaces = [
     file = "svg_element"
     implemented = [
       "style",
+      "attributeStyleMap",
       "tabIndex",
       "dataset",
       "className",
@@ -3706,6 +3707,16 @@ mitto_bindings_interfaces = [
     file = "style_media"
     made_by_known_gaps = true
     implemented = [ "type" ]
+  },
+  {
+    name = "StylePropertyMap"
+    file = "style_property_map"
+    header = "cssom/style_property_map"
+  },
+  {
+    name = "StylePropertyMapReadOnly"
+    file = "style_property_map_read_only"
+    header = "cssom/style_property_map_read_only"
   },
   {
     name = "StyleSheet"

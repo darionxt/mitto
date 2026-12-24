@@ -1,5 +1,6 @@
 // Copyright 2016 The Chromium Authors
 // Copyright 2017 The Chromium Authors
+// Copyright 2015 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -7,6 +8,7 @@
 //
 // Upstream: third_party/blink/renderer/core/css/cssom/css_unit_value.h
 // Upstream: third_party/blink/renderer/core/css/cssom/css_unit_value.cc
+// Upstream: third_party/blink/renderer/core/animation/length_property_functions.cc
 
 #ifndef MITTO_DOM_CSSOM_CSS_UNIT_VALUE_H_
 #define MITTO_DOM_CSSOM_CSS_UNIT_VALUE_H_
@@ -48,6 +50,10 @@ class CSSUnitValue final : public CSSNumericValue {
 
   // CSSStyleValue:
   scoped_refptr<const CssValue> ToCssValue() const override;
+  // A value that the property has no literal for, such as -1px for a width,
+  // is a calc() of it, which computes to the nearest one that it has.
+  scoped_refptr<const CssValue> ToCssValueForProperty(
+      CssPropertyId property) const override;
 
   // CSSNumericValue:
   CSSNumericValue* Negate() override;

@@ -56,7 +56,9 @@ class HarfBuzzShaper {
   // of a paragraph, for the characters around a part choose its glyphs too.
   HarfBuzzShaper(FontCache& cache, std::u16string_view text);
   // The same for a text whose segments its owner keeps, as it shapes parts of
-  // it again and again. They cover the text, and outlive the shaper.
+  // it again and again. They cover the text, and outlive the shaper. For a
+  // font in mixed vertical text, they are cut by orientation too, as
+  // RunSegmenter does for that orientation.
   HarfBuzzShaper(FontCache& cache,
                  std::u16string_view text,
                  base::span<const RunSegmenter::Range> segments);
@@ -67,7 +69,9 @@ class HarfBuzzShaper {
   ~HarfBuzzShaper();
 
   // Shapes the part of the text from `start` to `end`, all of which reads in
-  // one direction. The options say which of its ends is one of a line.
+  // one direction. The options say which of its ends is one of a line. The
+  // font's orientation says which runs stand upright, which are shaped from
+  // top to bottom.
   ShapeResult Shape(const Font& font,
                     TextDirection direction,
                     uint32_t start,
@@ -84,6 +88,9 @@ class HarfBuzzShaper {
   const std::u16string_view text_;
   const std::vector<RunSegmenter::Range> own_segments_;
   const base::raw_span<const RunSegmenter::Range> segments_;
+  // Whether the segments are the shaper's own, which it cuts again for a font
+  // in mixed vertical text.
+  const bool owns_segments_ = false;
 };
 
 }  // namespace mitto::fonts

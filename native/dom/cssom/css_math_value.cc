@@ -12,6 +12,7 @@
 #include <functional>
 #include <utility>
 
+#include "base/memory/raw_ptr_exclusion.h"
 #include "base/memory/ref_counted.h"
 #include "base/notreached.h"
 #include "base/numerics/wrapping_math.h"
@@ -140,20 +141,6 @@ std::optional<CSSNumericSumValue> MostOf(const CSSNumericArray& values,
   return most;
 }
 
-// The operands of a function, or nothing if one of them has no node.
-std::optional<std::vector<std::shared_ptr<CssMathNode>>> NodesOf(
-    const std::vector<const CSSNumericValue*>& values) {
-  std::vector<std::shared_ptr<CssMathNode>> nodes;
-  nodes.reserve(values.size());
-  for (const CSSNumericValue* const value : values) {
-    nodes.push_back(value->ToMathNode());
-    if (!nodes.back()) {
-      return std::nullopt;
-    }
-  }
-  return nodes;
-}
-
 }  // namespace
 
 CSSMathValue::~CSSMathValue() = default;
@@ -167,6 +154,46 @@ scoped_refptr<const CssValue> CSSMathValue::ToCssValue() const {
   return node ? base::MakeRefCounted<CssMathFunctionValue>(
                     CssMathFunction(std::move(node), CssValueRange::kAll))
               : nullptr;
+}
+
+std::shared_ptr<CssMathNode> CSSMathValue::ToMathNode() const {
+  // Blink's ToCalcExpressionNode() recurses into the values. A stack of its own
+  // keeps calculations nested as deep as a page likes, such as those of a loop
+  // of `new CSSMathSum(sum, CSS.deg(1))`, from running out of the thread's.
+  struct Pending {
+    // Each lives as long as the calculation that the walk starts from, which
+    // holds it, and the walk makes nothing on the heap that holds them.
+    RAW_PTR_EXCLUSION const CSSMathValue* value;
+    std::vector<const CSSNumericValue*> operands;
+    std::vector<std::shared_ptr<CssMathNode>> nodes;
+  };
+  std::vector<Pending> stack;
+  stack.push_back({this, MathOperands(), {}});
+  while (true) {
+    Pending& top = stack.back();
+    if (top.nodes.size() < top.operands.size()) {
+      const CSSNumericValue& operand = *top.operands[top.nodes.size()];
+      // Numeric values are units or calculations.
+      if (operand.GetKind() != Kind::kUnit) {
+        const auto& calculation = static_cast<const CSSMathValue&>(operand);
+        stack.push_back({&calculation, calculation.MathOperands(), {}});
+        continue;
+      }
+      std::shared_ptr<CssMathNode> node = operand.ToMathNode();
+      if (!node) {
+        return nullptr;
+      }
+      top.nodes.push_back(std::move(node));
+      continue;
+    }
+    std::shared_ptr<CssMathNode> node =
+        top.value->MathNodeOf(std::move(top.nodes));
+    stack.pop_back();
+    if (!node || stack.empty()) {
+      return node;
+    }
+    stack.back().nodes.push_back(std::move(node));
+  }
 }
 
 std::u16string_view CSSMathValue::GetOperator() const {
@@ -190,7 +217,8 @@ std::u16string_view CSSMathValue::GetOperator() const {
     case Kind::kUnit:
     case Kind::kTransform:
     case Kind::kPosition:
-    case Kind::kKnownGap:
+    case Kind::kImage:
+    case Kind::kUnsupported:
       break;
   }
   NOTREACHED();
@@ -226,28 +254,26 @@ bool CSSMathVariadic::EqualsValue(const CSSNumericValue& other) const {
   return true;
 }
 
-std::shared_ptr<CssMathNode> CSSMathVariadic::ToArithmeticNode(
-    CssMathOperator op) const {
-  std::shared_ptr<CssMathNode> node = (*values_)[0].ToMathNode();
-  for (size_t i = 1; node && i < values_->size(); ++i) {
-    std::shared_ptr<CssMathNode> next = (*values_)[i].ToMathNode();
-    if (!next) {
-      return nullptr;
-    }
-    node = CreateMathOperation(op, {std::move(node), std::move(next)});
-  }
-  return node;
-}
-
-std::shared_ptr<CssMathNode> CSSMathVariadic::ToComparisonNode(
-    CssMathOperator op) const {
+std::vector<const CSSNumericValue*> CSSMathVariadic::MathOperands() const {
   std::vector<const CSSNumericValue*> values;
+  values.reserve(values_->size());
   for (size_t i = 0; i < values_->size(); ++i) {
     values.push_back(&(*values_)[i]);
   }
-  std::optional<std::vector<std::shared_ptr<CssMathNode>>> nodes =
-      NodesOf(values);
-  return nodes ? CreateMathOperation(op, *std::move(nodes)) : nullptr;
+  return values;
+}
+
+// static
+std::shared_ptr<CssMathNode> CSSMathVariadic::ArithmeticNodeOf(
+    CssMathOperator op,
+    std::vector<std::shared_ptr<CssMathNode>> operands) {
+  std::shared_ptr<CssMathNode> node = std::move(operands.front());
+  // A step that CSS does not take, such as 1px + 1deg, ends the calculation's
+  // node.
+  for (size_t i = 1; node && i < operands.size(); ++i) {
+    node = CreateMathOperation(op, {std::move(node), std::move(operands[i])});
+  }
+  return node;
 }
 
 void CSSMathVariadic::AppendFunctionText(std::u16string_view name,
@@ -316,8 +342,9 @@ std::optional<CSSNumericSumValue> CSSMathSum::SumValue() const {
   return HasNumericType(sum) ? std::optional(std::move(sum)) : std::nullopt;
 }
 
-std::shared_ptr<CssMathNode> CSSMathSum::ToMathNode() const {
-  return ToArithmeticNode(CssMathOperator::kAdd);
+std::shared_ptr<CssMathNode> CSSMathSum::MathNodeOf(
+    std::vector<std::shared_ptr<CssMathNode>> operands) const {
+  return ArithmeticNodeOf(CssMathOperator::kAdd, std::move(operands));
 }
 
 void CSSMathSum::AppendCssText(Wrapping wrapping,
@@ -392,8 +419,9 @@ std::optional<CSSNumericSumValue> CSSMathProduct::SumValue() const {
   return sum;
 }
 
-std::shared_ptr<CssMathNode> CSSMathProduct::ToMathNode() const {
-  return ToArithmeticNode(CssMathOperator::kMultiply);
+std::shared_ptr<CssMathNode> CSSMathProduct::MathNodeOf(
+    std::vector<std::shared_ptr<CssMathNode>> operands) const {
+  return ArithmeticNodeOf(CssMathOperator::kMultiply, std::move(operands));
 }
 
 void CSSMathProduct::AppendCssText(Wrapping wrapping,
@@ -446,8 +474,9 @@ std::optional<CSSNumericSumValue> CSSMathMin::SumValue() const {
   return MostOf(*Values(), std::less<double>());
 }
 
-std::shared_ptr<CssMathNode> CSSMathMin::ToMathNode() const {
-  return ToComparisonNode(CssMathOperator::kMin);
+std::shared_ptr<CssMathNode> CSSMathMin::MathNodeOf(
+    std::vector<std::shared_ptr<CssMathNode>> operands) const {
+  return CreateMathOperation(CssMathOperator::kMin, std::move(operands));
 }
 
 void CSSMathMin::AppendCssText(Wrapping wrapping,
@@ -492,8 +521,9 @@ std::optional<CSSNumericSumValue> CSSMathMax::SumValue() const {
   return MostOf(*Values(), std::greater<double>());
 }
 
-std::shared_ptr<CssMathNode> CSSMathMax::ToMathNode() const {
-  return ToComparisonNode(CssMathOperator::kMax);
+std::shared_ptr<CssMathNode> CSSMathMax::MathNodeOf(
+    std::vector<std::shared_ptr<CssMathNode>> operands) const {
+  return CreateMathOperation(CssMathOperator::kMax, std::move(operands));
 }
 
 void CSSMathMax::AppendCssText(Wrapping wrapping,
@@ -547,12 +577,15 @@ bool CSSMathNegate::EqualsValue(const CSSNumericValue& other) const {
              static_cast<const CSSMathNegate&>(other).Operand());
 }
 
-std::shared_ptr<CssMathNode> CSSMathNegate::ToMathNode() const {
-  std::shared_ptr<CssMathNode> node = value_->ToMathNode();
-  return node ? CreateSimplifiedMathOperation(
-                    CssMathOperator::kMultiply,
-                    CreateMathLiteral(-1, CssUnit::kNumber), std::move(node))
-              : nullptr;
+std::vector<const CSSNumericValue*> CSSMathNegate::MathOperands() const {
+  return {value_.Get()};
+}
+
+std::shared_ptr<CssMathNode> CSSMathNegate::MathNodeOf(
+    std::vector<std::shared_ptr<CssMathNode>> operands) const {
+  return CreateSimplifiedMathOperation(CssMathOperator::kMultiply,
+                                       CreateMathLiteral(-1, CssUnit::kNumber),
+                                       operands.front());
 }
 
 void CSSMathNegate::AppendCssText(Wrapping wrapping,
@@ -613,12 +646,15 @@ bool CSSMathInvert::EqualsValue(const CSSNumericValue& other) const {
              static_cast<const CSSMathNegate&>(other).Operand());
 }
 
-std::shared_ptr<CssMathNode> CSSMathInvert::ToMathNode() const {
-  std::shared_ptr<CssMathNode> node = value_->ToMathNode();
-  return node ? CreateMathOperation(
-                    CssMathOperator::kDivide,
-                    {CreateMathLiteral(1, CssUnit::kNumber), std::move(node)})
-              : nullptr;
+std::vector<const CSSNumericValue*> CSSMathInvert::MathOperands() const {
+  return {value_.Get()};
+}
+
+std::shared_ptr<CssMathNode> CSSMathInvert::MathNodeOf(
+    std::vector<std::shared_ptr<CssMathNode>> operands) const {
+  return CreateMathOperation(
+      CssMathOperator::kDivide,
+      {CreateMathLiteral(1, CssUnit::kNumber), std::move(operands.front())});
 }
 
 void CSSMathInvert::AppendCssText(Wrapping wrapping,
@@ -703,11 +739,13 @@ bool CSSMathClamp::EqualsValue(const CSSNumericValue& other) const {
          upper_->EqualsValue(*other_clamp.upper_);
 }
 
-std::shared_ptr<CssMathNode> CSSMathClamp::ToMathNode() const {
-  std::optional<std::vector<std::shared_ptr<CssMathNode>>> nodes =
-      NodesOf({lower_.Get(), value_.Get(), upper_.Get()});
-  return nodes ? CreateMathOperation(CssMathOperator::kClamp, *std::move(nodes))
-               : nullptr;
+std::vector<const CSSNumericValue*> CSSMathClamp::MathOperands() const {
+  return {lower_.Get(), value_.Get(), upper_.Get()};
+}
+
+std::shared_ptr<CssMathNode> CSSMathClamp::MathNodeOf(
+    std::vector<std::shared_ptr<CssMathNode>> operands) const {
+  return CreateMathOperation(CssMathOperator::kClamp, std::move(operands));
 }
 
 void CSSMathClamp::AppendCssText(Wrapping wrapping,

@@ -134,7 +134,10 @@
     "min-content max-content auto", "calc(10px + 5%)", "subgrid", "subgrid [a] [b c] []", "subgrid repeat(2, [a] [b])",
     "subgrid [x] repeat(auto-fill, [a] [b]) [c]", "repeat(auto-fill, auto)", "repeat(auto-fill, min-content 10px)",
     "repeat(3, minmax(0, 1fr)) [end]", "repeat(calc(1 + 1), 5px)", "repeat(2, [a] 1px [a])", "0.5fr", "repeat(1, [x] 1px [y] 2px)",
-    "1px [a] 2px [a] repeat(2, [a] 3px [a])", "repeat(auto-fill, [a b] 10px [c d])"];
+    "1px [a] 2px [a] repeat(2, [a] 3px [a])", "repeat(auto-fill, [a b] 10px [c d])",
+    "repeat(1, [a] 10px [b]) repeat(2, [c] 20px [d])", "repeat(2, [a] 10px [b]) repeat(1, [c] 20px [d])",
+    "repeat(2, [a] 10px [b]) repeat(2, [c] 20px [d])", "repeat(1, [a] 10px [b]) [x] 5px repeat(1, [c] 20px [d])",
+    "[s] repeat(1, [a] 10px [b]) repeat(2, [c] 20px [d]) [e]"];
   for (const name of ["grid-template-columns", "grid-template-rows"]) {
     each(name, `${name} grid-template grid`, tracks);
     inherited(name, name, ["2em [a] repeat(2, 1em)", "repeat(auto-fill, 1em [b])", "subgrid [a]"]);

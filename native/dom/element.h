@@ -48,6 +48,7 @@
 #include <vector>
 
 #include "base/containers/span.h"
+#include "base/functional/function_ref.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/scoped_refptr.h"
 #include "base/memory/stack_allocated.h"
@@ -78,8 +79,14 @@ class DOMStringMap;
 class Element;
 class CustomElementRegistry;
 class InlineCSSStyleDeclaration;
+class ComputedStyleMaps;
+class InlineStylePropertyMap;
 class NamedNodeMap;
+class PseudoElement;
+class PseudoElementData;
 class ShadowRoot;
+class StylePropertyMap;
+class StylePropertyMapReadOnly;
 enum class CssPseudoType : uint8_t;
 enum class RegistryAssignment;
 enum class ShadowRootMode;
@@ -519,6 +526,28 @@ class Element : public Node {
   }
   void SetComputedStyle(scoped_refptr<const ComputedStyle> style,
                         uint64_t version);
+  // What StyleEngine keeps of the element to tell which styles are out of date.
+  struct StyleMarks {
+    // Whether the element's own is.
+    bool is_outdated = false;
+    // Whether attr() in a rule has read an attribute of it.
+    bool reads_attributes = false;
+    // Whether one in a container query of what is in it may have.
+    bool has_attributes_in_queries = false;
+    // The versions from which on the styles of its children and those of all
+    // that is in it, in the flat tree, go by something else than before.
+    uint64_t children_outdated_from = 0;
+    uint64_t descendants_outdated_from = 0;
+  };
+  StyleMarks& GetStyleMarks() { return style_marks_; }
+  // The last version that the style was brought up to date for, or 0.
+  uint64_t ComputedStyleVersion() const { return computed_style_version_; }
+  // The style of any version, or null.
+  const scoped_refptr<const ComputedStyle>& LastComputedStyle() const {
+    return computed_style_;
+  }
+  // The style is also that of `version`.
+  void KeepComputedStyle(uint64_t version);
   // By the pseudo-element and the name in its parentheses.
   using PseudoElementStyles = std::map<std::pair<PseudoId, std::u16string>,
                                        scoped_refptr<const ComputedStyle>>;
@@ -527,6 +556,22 @@ class Element : public Node {
   PseudoElementStyles& EnsurePseudoElementStyles();
   // The numbers of the element's own random() functions, by their names.
   std::map<std::u16string, double>& EnsureRandomBaseValues();
+  // For the tree of boxes: the style that its last update built the element's
+  // boxes from, or null where it found the element in `display: none` or
+  // nowhere.
+  const ComputedStyle* BoxStyle() const { return box_style_.get(); }
+  void SetBoxStyle(scoped_refptr<const ComputedStyle> style);
+  // Its pseudo-element that has a box, as the last update left them, or null.
+  PseudoElement* GetPseudoElement(PseudoId pseudo_id) const;
+  bool HasPseudoElements() const { return pseudo_elements_; }
+  void SetPseudoElement(PseudoId pseudo_id, PseudoElement* pseudo_element);
+  void ClearPseudoElements() { pseudo_elements_ = nullptr; }
+  // What an element that loads something for its box does at
+  // Element::AttachLayoutTree(), which made the element's boxes, and at
+  // Element::DetachLayoutTree(), after which it has none. Neither may change
+  // the tree or run a script.
+  virtual void DidAttachBoxes() {}
+  virtual void DidDetachBoxes() {}
 
   // The inline style of an element of HTML, SVG or MathML.
   //
@@ -545,12 +590,22 @@ class Element : public Node {
   // The declarations to change. DidChangeInlineStyle() follows a change.
   MutableCssPropertyValueSet& InlineStyleToChange();
   void DidChangeInlineStyle();
+  // Runs `change`, which changes the declarations for script and says what came
+  // of it, as Blink does in a StyleAttributeMutationScope: mutation observers
+  // get a record of a change, and a custom element its attributeChangedCallback
+  // for each write, whether or not it changed anything.
+  void ChangeInlineStyle(
+      base::FunctionRef<MutableCssPropertyValueSet::SetResult()> change);
   // Blink's SetInlineStyleProperty() calls, which no policy checks: sets the
   // declarations to those of `style`, as a document of a kind builds its
   // elements' style.
   void SetInlineStyleProperties(std::u16string_view style);
   // The member of ElementCSSInlineStyle, the same object on each read.
   CSSStyleDeclaration* Style();
+  // The other one, the same object on each read too.
+  StylePropertyMap* AttributeStyleMap();
+  // Element.computedStyleMap(), the same object on each call.
+  StylePropertyMapReadOnly* ComputedStyleMap();
 
   // Blink's SetAttributeWithValidation(): sets the value of `attribute`, a
   // node of this element's, to what Trusted Types give for `value`, unless
@@ -582,6 +637,8 @@ class Element : public Node {
   bool HasHTMLTagName(std::u16string_view name) const {
     return IsHTMLElement() && tag_name_.local_name == name;
   }
+  // Whether the box of this replaced element takes its `overflow`.
+  bool IsReplacedElementRespectingCSSOverflow() const;
   // Blink's SetSynchronizedLazyAttribute(): sets the attribute `name` to
   // `value` as an SVG animated value writes back what a page set, with no
   // record for mutation observers.
@@ -965,12 +1022,18 @@ class Element : public Node {
   cppgc::Member<DOMTokenList> part_;
   cppgc::Member<DOMStringMap> dataset_;
   cppgc::Member<InlineCSSStyleDeclaration> style_;
+  cppgc::Member<InlineStylePropertyMap> attribute_style_map_;
+  // Null until a page asks for one.
+  cppgc::Member<ComputedStyleMaps> computed_style_maps_;
   cppgc::Member<ShadowRoot> shadow_root_;
 
   scoped_refptr<const ComputedStyle> computed_style_;
   // The StyleEngine::Version() that `computed_style_` is of.
   uint64_t computed_style_version_ = 0;
+  StyleMarks style_marks_;
   std::unique_ptr<PseudoElementStyles> pseudo_element_styles_;
+  scoped_refptr<const ComputedStyle> box_style_;
+  cppgc::Member<PseudoElementData> pseudo_elements_;
   // Null until a random() of the element's own asks for a value.
   std::unique_ptr<std::map<std::u16string, double>> random_base_values_;
 };

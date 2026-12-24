@@ -10,6 +10,10 @@
 // Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2012, 2013 Apple Inc.
 // All rights reserved.
 //           (C) 2007 Eric Seidel (eric@webkit.org)
+// (C) 1999-2003 Lars Knoll (knoll@kde.org)
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2012 Apple Inc. All
+// rights reserved.
+// Copyright (C) 2011 Research In Motion Limited. All rights reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -47,6 +51,7 @@
 #include "mitto/bindings/runtime_features.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_element.h"
+#include "mitto/bindings/v8_html_fenced_frame_element.h"
 #include "mitto/css/css_parser.h"
 #include "mitto/css/css_parser_context.h"
 #include "mitto/css/css_parser_mode.h"
@@ -57,6 +62,8 @@
 #include "mitto/dom/attr.h"
 #include "mitto/dom/child_list_mutation_scope.h"
 #include "mitto/dom/content_security_policy.h"
+#include "mitto/dom/cssom/computed_style_property_map.h"
+#include "mitto/dom/cssom/style_property_map.h"
 #include "mitto/dom/custom_element.h"
 #include "mitto/dom/custom_element_definition.h"
 #include "mitto/dom/custom_element_reactions.h"
@@ -81,13 +88,15 @@
 #include "mitto/dom/mutation_record.h"
 #include "mitto/dom/named_node_map.h"
 #include "mitto/dom/property_set_css_style_declaration.h"
+#include "mitto/dom/pseudo_element.h"
 #include "mitto/dom/render_blocking_resource_manager.h"
 #include "mitto/dom/script_values.h"
 #include "mitto/dom/selector_query.h"
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/slot_assignment.h"
 #include "mitto/dom/style_engine.h"
-#include "mitto/dom/style_version.h"
+#include "mitto/dom/style_invalidation.h"
+#include "mitto/dom/svg_element.h"
 #include "mitto/dom/text.h"
 #include "mitto/dom/trusted_types_util.h"
 #include "mitto/dom/window.h"
@@ -265,9 +274,12 @@ void Element::Trace(cppgc::Visitor* visitor) const {
   token_lists_.Trace(visitor);
   visitor->Trace(attribute_map_);
   visitor->Trace(class_list_);
+  visitor->Trace(pseudo_elements_);
   visitor->Trace(part_);
   visitor->Trace(dataset_);
   visitor->Trace(style_);
+  visitor->Trace(attribute_style_map_);
+  visitor->Trace(computed_style_maps_);
   visitor->Trace(shadow_root_);
   visitor->Trace(custom_element_definition_);
   visitor->Trace(reaction_queue_);
@@ -323,7 +335,7 @@ void Element::SetIsValue(const std::u16string& is_value) {
 }
 
 void Element::PseudoStateChanged(CssPseudoType type) {
-  IncrementStyleVersion();
+  style_invalidation::DidChangePseudoClass(*this, type);
 }
 
 void Element::SetCustomElementState(CustomElementState state) {
@@ -358,6 +370,25 @@ void Element::ClearReactionQueue() {
 
 bool Element::IsHTMLElement() const {
   return tag_name_.namespace_uri == html_names::kXhtmlNamespace;
+}
+
+bool Element::IsReplacedElementRespectingCSSOverflow() const {
+  // See https://github.com/w3c/csswg-drafts/issues/7144 for details on enabling
+  // ink overflow for replaced elements. Blink's view transition pseudo-elements
+  // respect it too, which have no boxes here.
+  if (tag_name_.namespace_uri == html_names::kSvgNamespace) {
+    return IsOutermostSVGSVGElement(static_cast<const SVGElement&>(*this)) &&
+           GetDocument().DocumentElement() != this;
+  }
+  // The last five are Blink's HTMLFrameOwnerElement. A fencedframe is one only
+  // in a browser with fenced frames.
+  return HasHTMLTagName(u"video") || HasHTMLTagName(u"canvas") ||
+         HasHTMLTagName(u"img") || HasHTMLTagName(u"iframe") ||
+         HasHTMLTagName(u"frame") || HasHTMLTagName(u"object") ||
+         HasHTMLTagName(u"embed") ||
+         (HasHTMLTagName(u"fencedframe") &&
+          GetWrapperTypeInfo() ==
+              &bindings::V8HTMLFencedFrameElement::kWrapperTypeInfo);
 }
 
 void Element::SetPrefixForCreateElementNS(
@@ -440,6 +471,7 @@ void Element::AppendAttributeInternal(const QualifiedName& name,
   IncrementDomTreeVersion();
   has_shareable_data_ = false;
   attributes_.push_back({name, value});
+  style_invalidation::DidChangeAttribute(*this, name, nullptr, &value);
   // The hook reads a copy of the attribute as it is stored, as Blink's
   // AttributeModificationParams hold the caller's values, since what a hook
   // runs, such as a popover's beforetoggle listeners, may change the
@@ -496,6 +528,8 @@ void Element::SetAttributeValueInternal(size_t index,
   }
   // The hook reads a copy, as when one is added.
   const Attribute changed = attributes_[index];
+  style_invalidation::DidChangeAttribute(*this, changed.name, &old_value,
+                                         &changed.value);
   UpdateNonce(changed.name, &changed.value);
   ForgetExplicitlySetElements(changed.name);
   SlotAttributeChanged(*this, changed.name, &old_value, &changed.value);
@@ -535,6 +569,8 @@ void Element::RemoveAttributeInternal(size_t index, bool record) {
   has_shareable_data_ = false;
   const Attribute removed = std::move(attributes_[index]);
   attributes_.erase(attributes_.begin() + index);
+  style_invalidation::DidChangeAttribute(*this, removed.name, &removed.value,
+                                         nullptr);
   if (in_document_tree && IsIdAttribute(removed.name)) {
     UpdateId(&removed.value, nullptr);
   } else if (IsIdAttribute(removed.name) && IsInShadowTree()) {
@@ -908,7 +944,7 @@ void Element::FinishParsingChildren() {
   finished_parsing_children_ = true;
   // :last-child and its kin wait for this, as in Blink's
   // CheckForSiblingStyleChanges() for kFinishedParsingChildren.
-  IncrementStyleVersion();
+  style_invalidation::DidFinishParsingChildren(*this);
   DidFinishParsingChildren();
   AfterFinishParsingChildren();
 }
@@ -1783,6 +1819,7 @@ ShadowRoot& Element::AttachShadowRootInternal(
       bindings::MakeGarbageCollected<ShadowRoot>(*this, mode, slotting);
   // Its children leave the flat tree, but for those that a slot takes.
   GetDocument().IncFlatTreeVersion();
+  style_invalidation::DidChangeDocument(GetDocument());
   shadow_root_->SetDelegatesFocus(delegates_focus);
   shadow_root_->SetIsDeclarativeShadowRoot(false);
   shadow_root_->SetCustomElementRegistry(registry_assignment, registry);
@@ -2529,7 +2566,7 @@ void Element::StyleAttributeChanged(const QualifiedName& name,
 
 void Element::InlineStyleChanged(bool is_attribute_behind) {
   style_attribute_is_dirty_ = is_attribute_behind;
-  IncrementStyleVersion();
+  style_invalidation::DidChangeInlineStyle(*this);
 }
 
 bool Element::IsStyleAttributeChangeAllowed(const std::u16string& value) {
@@ -2588,10 +2625,35 @@ const ComputedStyle* Element::EnsureComputedStyle(
              : style;
 }
 
+void Element::SetBoxStyle(scoped_refptr<const ComputedStyle> style) {
+  box_style_ = std::move(style);
+}
+
+PseudoElement* Element::GetPseudoElement(PseudoId pseudo_id) const {
+  return pseudo_elements_ ? pseudo_elements_->Get(pseudo_id) : nullptr;
+}
+
+void Element::SetPseudoElement(PseudoId pseudo_id,
+                               PseudoElement* pseudo_element) {
+  if (!pseudo_elements_) {
+    if (!pseudo_element) {
+      return;
+    }
+    pseudo_elements_ = bindings::MakeGarbageCollected<PseudoElementData>();
+  }
+  pseudo_elements_->Set(pseudo_id, pseudo_element);
+}
+
 void Element::SetComputedStyle(scoped_refptr<const ComputedStyle> style,
                                uint64_t version) {
   computed_style_ = std::move(style);
+  KeepComputedStyle(version);
+}
+
+void Element::KeepComputedStyle(uint64_t version) {
   computed_style_version_ = version;
+  style_marks_.is_outdated = false;
+  // They also go by the styles of other elements.
   pseudo_element_styles_.reset();
 }
 
@@ -2699,6 +2761,39 @@ void Element::DidChangeInlineStyle() {
   InlineStyleChanged(/*is_attribute_behind=*/true);
 }
 
+// Upstream: third_party/blink/renderer/core/css/style_attribute_mutation_scope.cc
+void Element::ChangeInlineStyle(
+    base::FunctionRef<MutableCssPropertyValueSet::SetResult()> change) {
+  // The old value is read, which writes the style attribute where it was not,
+  // only for someone who wants it.
+  const QualifiedName name{.local_name = u"style"};
+  MutationObserverInterestGroup* const observers =
+      MutationObserverInterestGroup::CreateForAttributesMutation(*this, name);
+  const CustomElementDefinition* const definition =
+      GetCustomElementDefinition();
+  const bool has_callback =
+      definition && definition->HasAttributeChangedCallback(name);
+  const auto attribute_value = [&] {
+    const std::u16string* const value = FindAttribute(name);
+    return value ? std::optional(*value) : std::nullopt;
+  };
+  std::optional<std::u16string> old_value;
+  if (has_callback || (observers && observers->IsOldValueRequested())) {
+    old_value = attribute_value();
+  }
+  if (change() > MutableCssPropertyValueSet::SetResult::kUnchanged) {
+    DidChangeInlineStyle();
+    if (observers) {
+      observers->EnqueueMutationRecord(
+          MutationRecord::CreateAttributes(this, name, old_value));
+    }
+  }
+  if (has_callback) {
+    custom_element::EnqueueAttributeChangedCallback(*this, name, old_value,
+                                                    attribute_value());
+  }
+}
+
 void Element::SetInlineStyleProperties(std::u16string_view style) {
   ParseCssDeclarationList(InlineStyleToChange(), style,
                           *GetDocument().ElementSheetParserContext());
@@ -2710,6 +2805,21 @@ CSSStyleDeclaration* Element::Style() {
     style_ = bindings::MakeGarbageCollected<InlineCSSStyleDeclaration>(*this);
   }
   return style_.Get();
+}
+
+StylePropertyMap* Element::AttributeStyleMap() {
+  if (!attribute_style_map_) {
+    attribute_style_map_ =
+        bindings::MakeGarbageCollected<InlineStylePropertyMap>(*this);
+  }
+  return attribute_style_map_.Get();
+}
+
+StylePropertyMapReadOnly* Element::ComputedStyleMap() {
+  if (!computed_style_maps_) {
+    computed_style_maps_ = bindings::MakeGarbageCollected<ComputedStyleMaps>();
+  }
+  return computed_style_maps_->MapOf(*this);
 }
 
 void Element::SynchronizeStyleAttributeInternal() const {
@@ -2769,6 +2879,9 @@ void Element::HideNonce() {
 void Element::DidMoveToNewDocument(Document& old_document) {
   for (Attr* const attr : attr_nodes_.ToVector()) {
     attr->SetTreeDocument(GetDocument());
+  }
+  if (computed_style_maps_) {
+    computed_style_maps_->DidMoveToNewDocument(old_document, GetDocument());
   }
   // TreeScopeAdopter::MoveNodeToNewDocument(): a custom element queues
   // adoptedCallback.

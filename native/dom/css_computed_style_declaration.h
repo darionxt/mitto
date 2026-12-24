@@ -53,6 +53,19 @@ class ExceptionState;
 
 class ComputedStyle;
 class Element;
+class LayoutObject;
+
+// ComputableProperties(): the properties that a computed style lists, in their
+// order, which are those that a page sees.
+const std::vector<CssPropertyId>& ComputableProperties();
+
+// The value of position-visibility in a Page whose Chrome Release spells it as
+// those before 157 did, anchors-visible for anchor-visible, as Blink's
+// CSSIdentifierValue does without PositionVisibilitySingularValues, for
+// getComputedStyle() and computedStyleMap() alike. Null in one that spells it
+// as Chrome 157 does.
+scoped_refptr<const CssValue> PluralPositionVisibilityValue(
+    const ComputedStyle& style);
 
 // https://drafts.csswg.org/cssom/#resolved-values
 class CSSComputedStyleDeclaration final : public CSSStyleDeclaration {
@@ -98,6 +111,9 @@ class CSSComputedStyleDeclaration final : public CSSStyleDeclaration {
   // ComputeComputedStyle(): the style as it is now, or null where there is
   // none, such as out of the document.
   const ComputedStyle* Style() const;
+  // Lays the document out if `name` is of a property that the element's box has
+  // the value of, and gives that box, or null where there is none.
+  const LayoutObject* UpdateLayoutFor(const CssPropertyName& name) const;
   // The names of the custom properties that the element has, which follow the
   // properties in the list.
   const std::vector<std::u16string>& CustomPropertyNames() const;

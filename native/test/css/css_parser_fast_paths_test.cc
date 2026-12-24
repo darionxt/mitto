@@ -150,6 +150,43 @@ TEST(CssParserFastPathsTest, ParseColor) {
             FastPathColorText(u"rgb(254.5, 254.5, 254.5)"));
 }
 
+// Blink's InternalColorsOnlyAllowedInUaMode, through MaybeParseValue(): a color
+// keyword alone is that keyword, of a gap's rule too, and an internal one only
+// in a user agent sheet.
+TEST(CssParserFastPathsTest, ParseColorKeyword) {
+  for (const CssParserMode mode :
+       {CssParserMode::kHtmlStandardMode, CssParserMode::kHtmlQuirksMode,
+        CssParserMode::kUaSheetMode}) {
+    EXPECT_EQ(u"blue", FastPathText(CssPropertyId::kColor, u"blue", mode));
+  }
+  for (const std::u16string_view keyword :
+       {u"-internal-spelling-error-color", u"-internal-grammar-error-color",
+        u"-internal-search-color", u"-internal-search-text-color",
+        u"-internal-current-search-color",
+        u"-internal-current-search-text-color"}) {
+    SCOPED_TRACE(keyword);
+    EXPECT_EQ(u"none", FastPathText(CssPropertyId::kColor, keyword,
+                                    CssParserMode::kHtmlStandardMode));
+    EXPECT_EQ(u"none", FastPathText(CssPropertyId::kColor, keyword,
+                                    CssParserMode::kHtmlQuirksMode));
+    EXPECT_EQ(keyword, FastPathText(CssPropertyId::kColor, keyword,
+                                    CssParserMode::kUaSheetMode));
+  }
+  EXPECT_EQ(u"currentcolor",
+            FastPathText(CssPropertyId::kColumnRuleColor, u"currentcolor"));
+  EXPECT_EQ(u"red", FastPathText(CssPropertyId::kRowRuleColor, u"red"));
+  EXPECT_EQ(u"none", FastPathText(CssPropertyId::kColor, u"auto"));
+  EXPECT_EQ(u"none", FastPathText(CssPropertyId::kWidth, u"red"));
+
+  EXPECT_EQ(u"accentcolor",
+            FastPathText(CssPropertyId::kColor, u"accentcolor"));
+  const scoped_refptr<const CssValue> without_feature = FastPathParseValue(
+      CssPropertyId::kColor, u"accentcolor",
+      *MakeTestParserContext(CssParserMode::kHtmlStandardMode,
+                             "CSSAccentColorKeyword"));
+  EXPECT_FALSE(without_feature);
+}
+
 TEST(CssParserFastPathsTest, ParseHsl) {
   EXPECT_EQ(u"rgb(64, 96, 32)", FastPathColorText(u"hsl(90deg, 50%, 25%)"));
   // Implicit "deg" angle.

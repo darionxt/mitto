@@ -315,6 +315,10 @@ void SetKeyword(ComputedStyleBuilder& builder,
     builder.SetBorderBottomStyle(EBorderStyle::kSolid);
     builder.SetBorderLeftWidth(width(widths.left));
     builder.SetBorderLeftStyle(EBorderStyle::kSolid);
+  } else if (property == "box-decoration-break") {
+    builder.SetBoxDecorationBreak(ToKeyword<EBoxDecorationBreak>(
+        value, {{"clone", EBoxDecorationBreak::kClone},
+                {"slice", EBoxDecorationBreak::kSlice}}));
   } else if (property == "clear") {
     builder.SetClear(ToKeyword<EClear>(value, {{"both", EClear::kBoth},
                                                {"left", EClear::kLeft},
@@ -358,6 +362,12 @@ void SetKeyword(ComputedStyleBuilder& builder,
   } else if (property == "float") {
     builder.SetFloating(ToKeyword<EFloat>(
         value, {{"left", EFloat::kLeft}, {"right", EFloat::kRight}}));
+  } else if (property == "font-family") {
+    // One family, by its name.
+    ChangeFont(builder, [&](StyleFontDescription& description) {
+      description.families = {{.name = base::UTF8ToUTF16(value)}};
+      description.generic_family = StyleFontDescription::GenericFamily::kNone;
+    });
   } else if (property == "font-size") {
     ChangeFont(builder, [&](StyleFontDescription& description) {
       const float size = ToLength(value).Pixels();
@@ -365,6 +375,10 @@ void SetKeyword(ComputedStyleBuilder& builder,
       description.computed_size = size;
       description.adjusted_size = size;
     });
+  } else if (property == "hyphens") {
+    builder.SetHyphens(ToKeyword<Hyphens>(value, {{"auto", Hyphens::kAuto},
+                                                  {"manual", Hyphens::kManual},
+                                                  {"none", Hyphens::kNone}}));
   } else if (property == "justify-content") {
     builder.SetJustifyContent(ToContentAlignment(value));
   } else if (property == "justify-self") {
@@ -388,6 +402,11 @@ void SetKeyword(ComputedStyleBuilder& builder,
     int order;
     CHECK(base::StringToInt(value, &order)) << value;
     builder.SetOrder(order);
+  } else if (property == "overflow-wrap") {
+    builder.SetOverflowWrap(ToKeyword<EOverflowWrap>(
+        value, {{"anywhere", EOverflowWrap::kAnywhere},
+                {"break-word", EOverflowWrap::kBreakWord},
+                {"normal", EOverflowWrap::kNormal}}));
   } else if (property == "overflow-x") {
     builder.SetOverflowX(ToOverflow(value));
   } else if (property == "overflow-y") {
@@ -466,6 +485,13 @@ void SetKeyword(ComputedStyleBuilder& builder,
         value, {{"capitalize", ETextTransform::kCapitalize},
                 {"none", ETextTransform::kNone},
                 {"uppercase", ETextTransform::kUppercase}}));
+  } else if (property == "text-wrap") {
+    // Only the style, as `white-space` gives the mode here.
+    builder.SetTextWrapStyle(
+        ToKeyword<TextWrapStyle>(value, {{"auto", TextWrapStyle::kAuto},
+                                         {"balance", TextWrapStyle::kBalance},
+                                         {"pretty", TextWrapStyle::kPretty},
+                                         {"stable", TextWrapStyle::kStable}}));
   } else if (property == "unicode-bidi") {
     builder.SetUnicodeBidi(ToKeyword<UnicodeBidi>(
         value, {{"bidi-override", UnicodeBidi::kBidiOverride},

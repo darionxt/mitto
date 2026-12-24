@@ -175,6 +175,12 @@ std::shared_ptr<CssMathNode> CreateSimplifiedMathOperation(
     CssMathOperator op,
     const std::shared_ptr<CssMathNode>& left,
     const std::shared_ptr<CssMathNode>& right);
+// Blink's CSSMathExpressionNode::SimplifyCalculationTree(): the tree of a value
+// that the Typed OM makes, with its sums and products worked out as far as the
+// units allow, where one that becomes a single value stays in a calc().
+// https://github.com/w3c/csswg-drafts/issues/9451
+std::shared_ptr<const CssMathNode> SimplifyCalculationTree(
+    const std::shared_ptr<const CssMathNode>& node);
 // random(fixed `base_value`, ...).
 std::shared_ptr<CssMathNode> CreateMathRandom(
     double base_value,
@@ -291,6 +297,9 @@ class CssMathFunction {
 
   // The expression times -1, simplified, which may take any value.
   CssMathFunction Negated() const;
+  // The function with SimplifyCalculationTree() of its expression, which is the
+  // same node where nothing simplifies.
+  CssMathFunction Simplified() const;
 
  private:
   std::shared_ptr<const CssMathNode> root_;

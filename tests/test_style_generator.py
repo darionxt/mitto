@@ -11,7 +11,15 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from style_generator import keyword_writer, listing, main, parse_writer, property_writer, shorthand_writer
+from style_generator import (
+    keyword_writer,
+    listing,
+    main,
+    parse_writer,
+    property_writer,
+    shorthand_writer,
+    typed_om_writer,
+)
 from style_generator.computed_value_writer import BY_HAND, CONVERSIONS, WITHOUT_VALUE
 from style_generator.errors import UnhandledError
 from style_generator.model import (
@@ -67,6 +75,10 @@ def _property(name: str, **flags: Any) -> SimpleNamespace:
         "field_template": None,
         "style_builder_declare": False,
         "style_builder_template": None,
+        "typedom_types": [],
+        "typedom_keywords": [],
+        "typedom_custom_ident": False,
+        "keywords": [],
     }
     property_ = SimpleNamespace(name=_Name(name), **(defaults | flags))
     property_.ultimate_property = flags.get("ultimate_property", property_)
@@ -544,6 +556,53 @@ def test_a_property_that_is_left_out_has_no_parser() -> None:
 def test_a_property_that_cannot_be_left_out_is_refused(unparsed: tuple[str, ...], message: str) -> None:
     with pytest.raises(UnhandledError, match=message):
         _parsers(unparsed)
+
+
+def _typed_om_table(*properties: SimpleNamespace) -> str:
+    return typed_om_writer.write(_model(list(properties)))["css_typed_om_table.cc"]
+
+
+def test_the_types_and_keywords_of_the_typed_om_are_listed_by_property() -> None:
+    table = _typed_om_table(
+        _property("color", typedom_types=["Keyword"], keywords=["inherit"]),
+        _property("margin-top", typedom_types=["Length", "Keyword"], typedom_keywords=["-webkit-text"], keywords=["x"]),
+        _property("margin-left", typedom_types=["Length", "Keyword"], keywords=["-webkit-text"]),
+        _property("width"),
+    )
+
+    assert (
+        "    case CssPropertyId::kMarginTop:\n"
+        "    case CssPropertyId::kMarginLeft:\n"
+        "      return {CssTypedOmType::kLength, CssTypedOmType::kKeyword};\n"
+        "    default:\n      return {};\n"
+    ) in table
+    assert "constexpr CssValueId kKeywords1[] = {\n    CssValueId::kWebkitText,\n};" in table
+    assert (
+        "    case CssPropertyId::kMarginTop:\n    case CssPropertyId::kMarginLeft:\n      return kKeywords1;\n"
+    ) in table
+    assert "kWidth" not in table
+
+
+def test_a_property_that_takes_any_identifier_is_listed() -> None:
+    table = _typed_om_table(
+        _property("color"), _property("page", typedom_types=["Keyword"], typedom_custom_ident=True, keywords=[])
+    )
+
+    custom_idents = table[table.index("bool TakesCustomIdentInTypedOm") :]
+    assert "    case CssPropertyId::kPage:\n      return true;\n    default:\n      return false;\n" in custom_idents
+    assert "kColor" not in custom_idents
+
+
+@pytest.mark.parametrize(
+    ("flags", "message"),
+    [
+        ({"typedom_types": ["Resolution"]}, "property x: unknown Typed OM type Resolution"),
+        ({"typedom_types": ["Keyword"], "keywords": ["other"]}, "property x: unknown keyword other"),
+    ],
+)
+def test_what_the_typed_om_does_not_know_is_refused(flags: dict[str, Any], message: str) -> None:
+    with pytest.raises(UnhandledError, match=message):
+        _typed_om_table(_property("x", **flags))
 
 
 def _shared_parser_properties() -> list[SimpleNamespace]:

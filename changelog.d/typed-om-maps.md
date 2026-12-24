@@ -1,0 +1,1 @@
+- A Page, whose API stays private, reads and writes style as the values of the CSS Typed OM, as Chrome 157 does: `element.attributeStyleMap`, a style rule's `styleMap`, `CSSStyleValue.parse()` and `parseAll()`, and `CSSImageValue` ([runtime.md](docs/runtime.md#the-typed-om)).

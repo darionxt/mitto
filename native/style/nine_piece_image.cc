@@ -222,13 +222,18 @@ void NinePieceImage::SetValue(Part part,
       return;
     }
     case Part::kSlice: {
-      const auto& slice = To<CssBorderImageSliceValue>(value);
+      // As Blink's MapNinePieceImageSlice(), which keeps the slices for a value
+      // of another kind, such as the number that set() of the Typed OM gives.
+      const auto* const slice = DynamicTo<CssBorderImageSliceValue>(&value);
+      if (!slice) {
+        return;
+      }
       image_slices_ =
-          LengthBox(ConvertSliceSide(state, slice.Slices().Top()),
-                    ConvertSliceSide(state, slice.Slices().Right()),
-                    ConvertSliceSide(state, slice.Slices().Bottom()),
-                    ConvertSliceSide(state, slice.Slices().Left()));
-      fill_ = slice.Fill();
+          LengthBox(ConvertSliceSide(state, slice->Slices().Top()),
+                    ConvertSliceSide(state, slice->Slices().Right()),
+                    ConvertSliceSide(state, slice->Slices().Bottom()),
+                    ConvertSliceSide(state, slice->Slices().Left()));
+      fill_ = slice->Fill();
       return;
     }
     case Part::kWidth:

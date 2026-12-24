@@ -82,11 +82,18 @@ def test_the_case_with_a_frame_gives_what_chrome_gives() -> None:
         ("border: 1px solid red; border-left-color: blue", "", "border", "", False),
         ("", "", "all", "", False),
         # Chrome reads these off the element's box, if it has one.
-        ("width: 50%", "", "width", "50%", True),
+        ("width: 50%", "", "width", "100px", False),
         ("width: 50%; display: none", "", "width", "50%", False),
         ("", "::before", "width", "auto", False),
-        ("grid-template-columns: 1fr 2fr", "", "grid-template-columns", "1fr 2fr", True),
-        ("padding-inline: 10%", "", "padding-inline", "10%", True),
+        ("grid-template-columns: 1fr 2fr", "", "grid-template-columns", "1fr 2fr", False),
+        ("display: grid; grid-template-columns: 1fr 2fr", "", "grid-template-columns", "1fr 2fr", True),
+        # A flexible box, `-webkit-box` included, has the layout of Chrome's.
+        ("display: flex", "", "width", "200px", False),
+        ("display: -webkit-box", "", "width", "200px", False),
+        ("display: inline-flex", "", "width", "0px", False),
+        ("padding-left: 10%", "", "padding-left", "20px", False),
+        # It lays nothing out for this one, whose containing block has no size yet.
+        ("padding-inline: 10%", "", "padding-inline", "0px", False),
     ],
 )
 def test_a_value_that_is_not_chromes_is_a_known_gap(
@@ -95,12 +102,55 @@ def test_a_value_that_is_not_chromes_is_a_known_gap(
     arguments = ", ".join(json.dumps(argument) for argument in (style, pseudo_element, name))
     result, known_gaps = _evaluate(
         f"""((style, pseudoElement, name) => {{
-          document.body.style.cssText = style;
-          return JSON.stringify(getComputedStyle(document.body, pseudoElement).getPropertyValue(name));
+          document.body.innerHTML = "<div style='width: 200px'><p></p></div>";
+          const p = document.querySelector('p');
+          p.style.cssText = style;
+          return JSON.stringify(getComputedStyle(p, pseudoElement).getPropertyValue(name));
         }})({arguments})"""
     )
     assert result == value
     assert ("Window.prototype.getComputedStyle" in known_gaps) == is_gap
+
+
+def test_an_item_of_a_flexible_box_has_the_size_that_its_line_gives_it() -> None:
+    result, known_gaps = _evaluate(
+        """(() => {
+          document.body.innerHTML =
+              "<div style='display: flex; width: 200px'><p style='flex: 1'></p><p style='width: 50px'></p></div>";
+          return JSON.stringify(getComputedStyle(document.querySelector('p')).width);
+        })()"""
+    )
+    assert result == "150px"
+    assert "Window.prototype.getComputedStyle" not in known_gaps
+
+
+@pytest.mark.parametrize(
+    "markup",
+    [
+        "<select><option>a</option></select>",
+        "<input type=range>",
+        "<input type=date style='display: flex'>",
+        "<details style='display: flex'><summary>a</summary></details>",
+        "<meter style='display: flex; width: auto'></meter>",
+        "<progress style='appearance: none; display: flex; width: auto'></progress>",
+        "<option style='display: flex'>a</option>",
+        "<optgroup label=a style='display: flex'></optgroup>",
+        "<input type=checkbox style='display: inline-flex'>",
+        "<input type=radio style='display: inline-flex'>",
+    ],
+)
+def test_a_flexible_box_whose_parts_have_no_boxes_is_a_known_gap(markup: str) -> None:
+    """Chrome lays out or sizes the element's box by parts that have none here.
+
+    They are those of its own shadow tree, or the theme's part of a checkbox or a radio button.
+    """
+    _, known_gaps = _evaluate(
+        f"""((markup) => {{
+          document.body.innerHTML = markup;
+          return JSON.stringify(getComputedStyle(document.body.firstElementChild).width);
+        }})({json.dumps(markup)})"""
+    )
+    assert "Window.prototype.getComputedStyle" in known_gaps
 
 
 # Chrome 157's order of the attributes, where a style of the element comes
@@ -142,7 +192,8 @@ def test_a_style_writes_the_style_attribute_where_chrome_does(rules: str, attrib
 @pytest.mark.parametrize(
     ("markup", "pseudo_element", "is_gap"),
     [
-        ("<style>p::before { content: 'a' }</style><p></p>", "::before", True),
+        # A ::before has its box, so its used width is no gap.
+        ("<style>p::before { content: 'a' }</style><p></p>", "::before", False),
         ("<p></p>", "::before", False),
         # Nothing shows what an image's rules put before or after it.
         ("<style>img::before { content: 'a' }</style><img>", "::before", False),
