@@ -163,6 +163,18 @@
     return values;
   });
 
+  run("rem in the root element's pseudo-elements", () => {
+    sheetOf(rule("--x", "<length>", "3px") + rule("--y", "<length>", "3px"));
+    root.style.cssText = "font-size: 20px; line-height: 30px";
+    return ["::before", "::after", "::first-letter", "::first-line", "::selection"].map((pseudo) =>
+      ['content: ""; ', ""].map((content) => {
+        const sheet = sheetOf(`html${pseudo} { ${content}font-size: 2rem; line-height: 40px; --x: 2rem; --y: 1rlh }`);
+        const values = valuesOf(root, "font-size --x --y", pseudo);
+        sheet.remove();
+        return values;
+      }));
+  });
+
   run("circles of custom properties", () => {
     sheetOf(rule("--a", "<length>", "1px") + rule("--b", "<length>", "2px") + rule("--any", "*", "a"));
     return [
