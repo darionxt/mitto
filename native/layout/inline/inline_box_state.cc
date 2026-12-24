@@ -44,11 +44,6 @@ const fonts::FontMetrics& PrimaryMetrics(const fonts::Font& font) {
   return font.PrimaryFont().metrics();
 }
 
-// Blink's ComputedStyle::ComputedFontSizeAsFixed().
-LayoutUnit ComputedFontSizeAsFixed(const ComputedStyle& style) {
-  return LayoutUnit::FromFloatRound(FontOf(style).description().computed_size);
-}
-
 }  // namespace
 
 InlineBoxState::InlineBoxState() = default;
@@ -1060,10 +1055,10 @@ InlineLayoutStateStack::ApplyBaselineShift(uint32_t stack_index,
 
   switch (vertical_align) {
     case EVerticalAlign::kSub:
-      baseline_shift = ComputedFontSizeAsFixed(*parent_box.style) / 5 + 1;
+      baseline_shift = parent_box.style->ComputedFontSizeAsFixed() / 5 + 1;
       break;
     case EVerticalAlign::kSuper:
-      baseline_shift = -(ComputedFontSizeAsFixed(*parent_box.style) / 3 + 1);
+      baseline_shift = -(parent_box.style->ComputedFontSizeAsFixed() / 3 + 1);
       break;
     case EVerticalAlign::kLength: {
       // 'Percentages: refer to the 'line-height' of the element itself'.

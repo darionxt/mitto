@@ -524,8 +524,7 @@ void InlineLayoutAlgorithm::CreateLine(const LineLayoutOpportunity& opportunity,
   if (Node().IsTextCombine()) [[unlikely]] {
     // The effective size of combined text is 1em square[1]
     // [1] https://drafts.csswg.org/css-writing-modes-3/#text-combine-layout
-    const LayoutUnit one_em = LayoutUnit::FromFloatRound(
-        Node().Style().GetFont()->GetFont().description().computed_size);
+    const LayoutUnit one_em = Node().Style().ComputedFontSizeAsFixed();
     inline_size = std::min(inline_size, one_em);
   } else {
     // Convert baseline relative block offset of `LogicalLineItem::rect` to

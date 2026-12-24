@@ -33,16 +33,6 @@
 
 namespace mitto {
 
-namespace {
-
-// Blink's ComputedStyle::ComputedFontSizeAsFixed().
-LayoutUnit ComputedFontSizeAsFixed(const ComputedStyle& style) {
-  return LayoutUnit::FromFloatRound(
-      style.GetFont()->GetFont().description().computed_size);
-}
-
-}  // namespace
-
 LogicalLineBuilder::LogicalLineBuilder(InlineNode node,
                                        const ConstraintSpace& constraint_space,
                                        InlineLayoutStateStack* state_stack,
@@ -142,7 +132,7 @@ InlineBoxState* LogicalLineBuilder::HandleItemResults(
       } else if (node_.IsTextCombine()) [[unlikely]] {
         // We make combined text at block offset 0 with 1em height.
         // Painter paints text at block offset + |font.internal_leading / 2|.
-        const LayoutUnit one_em = ComputedFontSizeAsFixed(item.Style());
+        const LayoutUnit one_em = item.Style().ComputedFontSizeAsFixed();
         const LayoutUnit text_height = one_em;
         const LayoutUnit text_top = LayoutUnit();
         line_box->AddChild(item, item_result, item_result.TextOffset(),

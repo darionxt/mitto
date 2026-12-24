@@ -815,7 +815,7 @@ void AdjustStyleForTextCombine(ComputedStyleBuilder& builder) {
   // ComputedStyle::ComputedFontSizeAsFixed() and
   // ComputedStyleBuilder::FontHeight() of Blink's.
   const LayoutUnit one_em =
-      LayoutUnit::FromFloatRound(font.description().computed_size);
+      LayoutUnit::FromFloatRound(builder.GetFontDescription().computed_size);
   const LayoutUnit line_height =
       font.PrimaryFont().metrics().GetFontHeight().LineHeight();
   const Length width = Length::Fixed(line_height.ToFloat());

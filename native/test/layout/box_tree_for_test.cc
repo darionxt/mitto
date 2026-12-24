@@ -26,6 +26,7 @@
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/text.h"
+#include "mitto/fonts/font.h"
 #include "mitto/layout/block_node.h"
 #include "mitto/layout/casting.h"
 #include "mitto/layout/constraint_space_builder.h"
@@ -33,6 +34,7 @@
 #include "mitto/layout/layout_text.h"
 #include "mitto/layout/length_utils.h"
 #include "mitto/style/computed_style_constants.h"
+#include "mitto/style/font_size_functions.h"
 #include "mitto/style/length.h"
 #include "mitto/style/style_alignment_data.h"
 #include "mitto/style/style_font.h"
@@ -311,6 +313,21 @@ void SetKeyword(ComputedStyleBuilder& builder,
       description.specified_size = size;
       description.computed_size = size;
       description.adjusted_size = size;
+    });
+  } else if (property == "font-size-adjust") {
+    // A number, which is of `ex-height`, after the family and the size.
+    double aspect = 0;
+    CHECK(base::StringToDouble(value, &aspect)) << value;
+    ChangeFont(builder, [&](StyleFontDescription& description) {
+      using SizeAdjust = StyleFontDescription::SizeAdjust;
+      const fonts::Font font(fonts::TestFontCache(),
+                             description.ToFontDescription());
+      const std::optional<float> font_aspect =
+          FontAspectValue(font.PrimaryFont(), SizeAdjust::Metric::kExHeight);
+      CHECK(font_aspect);
+      description.size_adjust = SizeAdjust{.value = static_cast<float>(aspect)};
+      description.adjusted_size =
+          static_cast<float>(aspect) / *font_aspect * description.computed_size;
     });
   } else if (property == "hyphens") {
     builder.SetHyphens(ToKeyword<Hyphens>(value, {{"auto", Hyphens::kAuto},

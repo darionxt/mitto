@@ -390,6 +390,14 @@ FontHeight ComputedStyleGetters::GetFontHeight() const {
       GetFontBaseline());
 }
 
+float ComputedStyleGetters::ComputedFontSize() const {
+  return GetFontDescription().computed_size;
+}
+
+LayoutUnit ComputedStyleGetters::ComputedFontSizeAsFixed() const {
+  return LayoutUnit::FromFloatRound(ComputedFontSize());
+}
+
 LayoutUnit ComputedStyleGetters::ComputedLineHeightAsFixed() const {
   const Length& line_height = LineHeight();
   // The font's own spacing, for normal.
@@ -398,9 +406,7 @@ LayoutUnit ComputedStyleGetters::ComputedLineHeightAsFixed() const {
         GetFont()->GetFont().PrimaryFont().metrics().line_spacing);
   }
   if (line_height.HasPercent()) {
-    return MinimumValueForLength(
-        line_height,
-        LayoutUnit::FromFloatRound(GetFontDescription().computed_size));
+    return MinimumValueForLength(line_height, ComputedFontSizeAsFixed());
   }
   DCHECK(line_height.IsFixed());
   return LayoutUnit::FromFloatRound(line_height.Pixels());

@@ -25,14 +25,6 @@
 
 namespace mitto {
 
-namespace {
-
-float OneEm(const ComputedStyle& style) {
-  return style.GetFont()->GetFont().description().computed_size;
-}
-
-}  // namespace
-
 LayoutTextCombine::LayoutTextCombine() : LayoutBlockFlow(nullptr) {
   AddType(kTextCombine);
 }
@@ -92,7 +84,7 @@ void LayoutTextCombine::AssertStyleIsValid(const ComputedStyle& style) {
 float LayoutTextCombine::DesiredWidth() const {
   DCHECK_EQ(Style().GetFont()->GetFont().description().orientation,
             fonts::FontOrientation::kHorizontal);
-  const float one_em = OneEm(Style());
+  const float one_em = Style().ComputedFontSize();
   const TextDecorationLine decorations =
       Parent()->Style().TextDecorationsInEffect();
   if ((decorations &

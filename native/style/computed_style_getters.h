@@ -363,6 +363,10 @@ class ComputedStyleGetters : public ComputedStyleBase {
   FontBaseline GetFontBaseline() const;
   // How far the font of its text reaches above and below that baseline.
   FontHeight GetFontHeight() const;
+  // An em, which font-size-adjust does not change, unlike the size of the
+  // glyphs that the font's own description has.
+  float ComputedFontSize() const;
+  LayoutUnit ComputedFontSizeAsFixed() const;
   // The used value of line-height.
   LayoutUnit ComputedLineHeightAsFixed() const;
   // What the units of the font and of the line go by.

@@ -186,6 +186,26 @@ TEST(LayoutTextCombineTest, Style) {
   EXPECT_EQ(&combine.FirstChild()->Style(), &style);
 }
 
+// `font-size-adjust` changes the font that shapes the texts, but not the em
+// that they go in.
+TEST(LayoutTextCombineTest, AdjustedFontSize) {
+  const InlineTreeForTest tree(
+      u"<div style='writing-mode: vertical-rl; font-family: Consolas; "
+      u"font-size: 20px; font-size-adjust: 1'>"
+      u"<span id=c style='text-combine-upright: all'>ab</span></div>");
+  const LayoutTextCombine& combine = CombineChildren(tree.BoxOf(u"c"));
+  const ComputedStyle& style = combine.Style();
+  ASSERT_TRUE(style.GetFont()->GetFont().description().computed_size > 30);
+  EXPECT_TRUE(style.Height() == Length::Fixed(20));
+  EXPECT_EQ(combine.DesiredWidth(), 20 * 1.1f);
+  tree.Update();
+  InlineCursor cursor;
+  cursor.MoveTo(*combine.FirstChild());
+  ASSERT_TRUE(cursor);
+  EXPECT_EQ(cursor.Current().RectInContainerFragment().size.height,
+            LayoutUnit(20));
+}
+
 // A text of `text-combine-upright: all` breaks no line: a <wbr> gives a zero
 // width space, and a <br> or a kept newline a space.
 TEST(LayoutTextCombineTest, ItemsBreakNoLine) {
