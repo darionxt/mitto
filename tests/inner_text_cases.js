@@ -266,6 +266,22 @@
     const read = (element) => [element.innerText, element.outerText === element.innerText];
     return Object.fromEntries([["host", read(host)], ...ids.map((id) => [id, read(host.querySelector(`#${id}`))])]);
   });
+  reading("display: none",
+    "a<div id=n style='display: none'>b<p id=p>c</p><br><i id=v style='visibility: visible'>d</i>" +
+    "<table id=t><tr><td id=c>e<td>f</table><select id=s><option>g</select></div>h", ["n", "p", "v", "t", "c", "s"]);
+  reading("display: contents in display: none",
+    "a<div id=n style='display: none'>b<div id=c style='display: contents'>c<p id=p>d</p></div>e</div>f",
+    ["n", "c", "p"]);
+  reading("display: none in display: contents",
+    "a<div id=c style='display: contents'>b<p id=p>c</p><i id=n style='display: none'>d" +
+    "<b id=b style='display: contents'>e</b></i>f</div>g", ["c", "p", "n", "b"]);
+  run("what no slot shows", (host) => {
+    host.innerHTML = "<div id=o>a<i id=i>b</i><u id=u slot=none>c<b id=b style='display: contents'>d</b></u></div>e";
+    const outer = host.firstChild;
+    outer.attachShadow({mode: "open"}).innerHTML = "<slot><p>f</p></slot><slot name=g><p>h</p></slot>";
+    const texts = ["#o", "#i", "#u", "#b"].map((id) => host.querySelector(id).innerText);
+    return [host.innerText, ...texts];
+  });
   const hidden = "content-visibility: hidden";
   reading("content-visibility: hidden", `a<div id=h style="${hidden}">b<p id=p>c</p></div>d`, ["h", "p"]);
   reading("content-visibility: hidden in a line",
