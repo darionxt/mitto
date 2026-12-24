@@ -30,13 +30,29 @@
 #include "mitto/layout/geometry/box_strut.h"
 #include "mitto/layout/geometry/logical_size.h"
 #include "mitto/layout/geometry/margin_strut.h"
-#include "mitto/layout/grid/grid_data.h"
 #include "mitto/style/writing_direction_mode.h"
-#include "v8/include/cppgc/persistent.h"
 
 namespace mitto {
 
 class ConstraintSpaceBuilder;
+
+// What a subgrid takes from the grid that holds it: the sizes of its tracks and
+// the rest of its GridLayoutSubtree. That is on V8's C++ heap, which nothing
+// here knows, so GridLayoutSubtreeHolder in grid/grid_data.h, the only class of
+// it, holds it for the space.
+class GridLayoutSubtreeHandle
+    : public base::RefCounted<GridLayoutSubtreeHandle> {
+ public:
+  bool operator==(const GridLayoutSubtreeHandle& other) const {
+    return Equals(other);
+  }
+
+ protected:
+  friend class base::RefCounted<GridLayoutSubtreeHandle>;
+  virtual ~GridLayoutSubtreeHandle() = default;
+
+  virtual bool Equals(const GridLayoutSubtreeHandle& other) const = 0;
+};
 
 enum FragmentationType { kFragmentNone, kFragmentColumn };
 
@@ -226,9 +242,8 @@ class ConstraintSpace final {
   // Return true if we're block-fragmented and know our fragmentainer
   // block-size.
   bool HasKnownFragmentainerBlockSize() const {
-    if (!HasBlockFragmentation() || IsInitialColumnBalancingPass()) {
+    if (!HasBlockFragmentation() || IsInitialColumnBalancingPass())
       return false;
-    }
     // The only case where we allow an unknown fragmentainer block-size is if
     // we're in the initial column balancing pass.
     DCHECK(FragmentainerBlockSize() != kIndefiniteSize);
@@ -640,10 +655,9 @@ class ConstraintSpace final {
     return rare_data_ && rare_data_->should_force_margin_trim_end;
   }
 
-  // The track sizes and the rest of what a subgrid takes from the grid that
-  // holds it.
-  const GridLayoutSubtree* GetGridLayoutSubtree() const {
-    return rare_data_ ? rare_data_->grid_layout_subtree.Get() : nullptr;
+  // GetGridLayoutSubtreeOf() in grid/grid_data.h gives the subtree in it.
+  const GridLayoutSubtreeHandle* GetGridLayoutSubtree() const {
+    return rare_data_ ? rare_data_->grid_layout_subtree.get() : nullptr;
   }
 
   LogicalBoxSides IgnoreMarginsForStretch() const {
@@ -658,9 +672,8 @@ class ConstraintSpace final {
   // to verify that any constraint space size (available size, percentage size,
   // and so on) and BFC offset changes won't require re-layout, before skipping.
   bool MaySkipLayout(const ConstraintSpace& other) const {
-    if (!bitfields_.MaySkipLayout(other.bitfields_)) {
+    if (!bitfields_.MaySkipLayout(other.bitfields_))
       return false;
-    }
 
     if (!rare_data_ && !other.rare_data_) {
       return true;
@@ -677,9 +690,8 @@ class ConstraintSpace final {
     return bitfields_.AreInlineSizeConstraintsEqual(other.bitfields_);
   }
   bool AreBlockSizeConstraintsEqual(const ConstraintSpace& other) const {
-    if (!bitfields_.AreBlockSizeConstraintsEqual(other.bitfields_)) {
+    if (!bitfields_.AreBlockSizeConstraintsEqual(other.bitfields_))
       return false;
-    }
     if (!rare_data_ && !other.rare_data_) {
       return true;
     }
@@ -765,9 +777,7 @@ class ConstraintSpace final {
         kIndefiniteSize;
     LayoutUnit fragmentainer_block_size = kIndefiniteSize;
     LayoutUnit fragmentainer_offset;
-    // Blink traces it from its rare data, which is on its heap. This rare
-    // data is not, so it holds the subtree alive by a handle of its own.
-    cppgc::Persistent<const GridLayoutSubtree> grid_layout_subtree;
+    scoped_refptr<const GridLayoutSubtreeHandle> grid_layout_subtree;
 
     bool is_pushed_by_floats : 1 = false;
     bool is_restricted_block_size_table_cell : 1 = false;

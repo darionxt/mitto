@@ -156,7 +156,7 @@ MinMaxSizesResult GridLayoutAlgorithm::ComputeMinMaxSizes(
   }
 
   if (const auto* layout_subtree =
-          GetConstraintSpace().GetGridLayoutSubtree()) {
+          GetGridLayoutSubtreeOf(GetConstraintSpace())) {
     return FixedMinMaxSizes(
         layout_subtree->LayoutData()->Columns().CalculateSetSpanSize());
   }
@@ -276,7 +276,7 @@ const GridLayoutSubtree* GridLayoutAlgorithm::ComputeGridGeometry(
   // `parent_is_auto_placed` is set to false because at this point, track sizing
   // has completed, so if we are in a nested grid lanes container, sizing and
   // explicit placement information within this subgrid are known and accurate.
-  if (const auto* layout_subtree = constraint_space.GetGridLayoutSubtree()) {
+  if (const auto* layout_subtree = GetGridLayoutSubtreeOf(constraint_space)) {
     const auto* layout_data = layout_subtree->LayoutData();
 
     if (!node.ChildLayoutBlockedByDisplayLock()) {

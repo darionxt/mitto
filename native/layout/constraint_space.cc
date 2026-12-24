@@ -111,8 +111,8 @@ bool ConstraintSpace::RareData::MaySkipLayout(const RareData& other) const {
          should_text_box_trim_inside_when_line_clamp ==
              other.should_text_box_trim_inside_when_line_clamp &&
          should_force_margin_trim_end == other.should_force_margin_trim_end &&
-         base::ValuesEquivalent(grid_layout_subtree.Get(),
-                                other.grid_layout_subtree.Get()) &&
+         base::ValuesEquivalent(grid_layout_subtree.get(),
+                                other.grid_layout_subtree.get()) &&
          MaySkipLayoutFor(Get<BlockData>(), other.Get<BlockData>()) &&
          MaySkipLayoutFor(Get<TableCellData>(), other.Get<TableCellData>()) &&
          std::holds_alternative<TableCellData>(data) ==
