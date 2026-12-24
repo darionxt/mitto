@@ -197,6 +197,8 @@ class ComputedStyleGetters : public ComputedStyleBase {
   bool IsOverflowValueScrollableBlock() const {
     return IsScrollable(OverflowBlockDirection());
   }
+  bool IsOverflowValueScrollableX() const { return IsScrollable(OverflowX()); }
+  bool IsOverflowValueScrollableY() const { return IsScrollable(OverflowY()); }
   bool IsOverflowVisibleAlongBothAxes() const {
     return OverflowX() == EOverflow::kVisible &&
            OverflowY() == EOverflow::kVisible;
@@ -223,6 +225,61 @@ class ComputedStyleGetters : public ComputedStyleBase {
   StyleSelfAlignmentData ResolvedJustifySelf(
       const StyleSelfAlignmentData& normal,
       const ComputedStyleGetters* parent_style = nullptr) const;
+
+  // Flexible boxes. A -webkit-box takes box-orient, box-direction and box-flex
+  // for what flex-direction, flex-wrap, flex-grow and flex-shrink give the
+  // others, and never wraps.
+  bool IsDeprecatedFlexbox() const {
+    return Display() == EDisplay::kWebkitBox ||
+           Display() == EDisplay::kWebkitInlineBox;
+  }
+  bool ResolvedIsColumnFlexDirection() const {
+    if (IsDeprecatedFlexbox()) {
+      return BoxOrient() == EBoxOrient::kVertical;
+    }
+    return FlexDirection() == EFlexDirection::kColumn ||
+           FlexDirection() == EFlexDirection::kColumnReverse;
+  }
+  bool ResolvedIsReverseFlexDirection() const {
+    if (IsDeprecatedFlexbox()) {
+      return BoxDirection() == EBoxDirection::kReverse;
+    }
+    return FlexDirection() == EFlexDirection::kRowReverse ||
+           FlexDirection() == EFlexDirection::kColumnReverse;
+  }
+  bool ResolvedIsFlexWrapReverse() const {
+    if (IsDeprecatedFlexbox()) {
+      return false;
+    }
+    return FlexWrap().GetWrapMode() == FlexWrapMode::kWrapReverse;
+  }
+  bool ResolvedIsFlexNowrap() const {
+    if (IsDeprecatedFlexbox()) {
+      return true;
+    }
+    return FlexWrap().GetWrapMode() == FlexWrapMode::kNowrap;
+  }
+  // The number of lines that `flex-wrap: balance` breaks the items into at
+  // least, or none where the items are not balanced.
+  std::optional<uint32_t> ResolvedFlexLineCount() const {
+    if (IsDeprecatedFlexbox() || !FlexWrap().IsBalanced()) {
+      return std::nullopt;
+    }
+    return FlexLineCount();
+  }
+  // The flex factors of an item of the box whose style is `box_style`.
+  float ResolvedFlexGrow(const ComputedStyleGetters& box_style) const {
+    if (box_style.IsDeprecatedFlexbox()) {
+      return BoxFlex() > 0 ? BoxFlex() : 0.0f;
+    }
+    return FlexGrow();
+  }
+  float ResolvedFlexShrink(const ComputedStyleGetters& box_style) const {
+    if (box_style.IsDeprecatedFlexbox()) {
+      return BoxFlex() > 0 ? BoxFlex() : 0.0f;
+    }
+    return FlexShrink();
+  }
 
   // Whether -webkit-line-clamp clamps the lines in it, which takes the
   // `display` of the old flexible boxes.
