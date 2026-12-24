@@ -34,6 +34,8 @@
 #include "mitto/dom/html_dialog_element.h"
 #include "mitto/dom/html_element.h"
 #include "mitto/dom/shadow_root.h"
+#include "mitto/geometry/layout_unit.h"
+#include "mitto/geometry/physical_size.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/test/dom/styled_document.h"
 #include "mitto/test/unit_test.h"
@@ -56,6 +58,11 @@ class BoxedDocument {
   Document* operator->() const { return document_.operator->(); }
   Element& ById(std::u16string_view id) const { return document_.ById(id); }
   void Update() const { tree_->Update(); }
+  // The same, and their layout, which gives a flexbox's items their order.
+  void Layout() const {
+    tree_->Update();
+    tree_->Layout(PhysicalSize(LayoutUnit(800), LayoutUnit(600)));
+  }
 
  private:
   const StyledDocument document_;
@@ -396,6 +403,189 @@ TEST(FocusTest, OrderPastNegativeTabIndexes) {
   EXPECT_EQ(Next(ignored2), &ByPath(document, u"x-foo/j6"));
   EXPECT_EQ(Previous(ignored2), &ignored1);
   EXPECT_EQ(Previous(ignored1), &ByPath(document, u"x-foo/x-bar/k0"));
+}
+
+// shadow-dom/focus-navigation/reading-flow/tentative/flex-flow.html and
+// flex-visual-order.html.
+TEST(FocusTest, OrderOfAFlexbox) {
+  const BoxedDocument document(
+      u"<!DOCTYPE html><style>"
+      u"div { display: flex } p { margin: 0; width: 60px }"
+      u"#flow { flex-wrap: wrap; width: 200px; reading-flow: flex-flow }"
+      u"#flow :nth-child(3) { order: -1 }"
+      u"#flow :nth-child(5) { reading-order: -1 }"
+      u"#visual { flex-direction: row-reverse; reading-flow: flex-visual }"
+      u"#normal { flex-direction: row-reverse }"
+      u"</style><body><div id=flow>"
+      u"<p id=a tabindex=0><p id=b tabindex=0><p id=c tabindex=0>"
+      u"<p id=d tabindex=0><p id=e tabindex=0></div>"
+      u"<div id=visual><p id=a1 tabindex=0><p id=b1 tabindex=0>"
+      u"<p id=c1 tabindex=0></div>"
+      u"<div id=normal><p id=a2 tabindex=0><p id=b2 tabindex=0></div>");
+  document.Layout();
+  ExpectOrder(document, {u"e", u"c", u"a", u"b", u"d", u"c1", u"b1", u"a1",
+                         u"a2", u"b2"});
+  EXPECT_EQ(Previous(document.ById(u"e")), nullptr);
+  EXPECT_EQ(Next(document.ById(u"b2")), nullptr);
+}
+
+// source-order-valid.html and source-order-invalid.html there: `reading-order`
+// sorts what a block or a flexbox holds, and not what an inline does.
+TEST(FocusTest, OrderByReadingOrder) {
+  const BoxedDocument document(
+      u"<!DOCTYPE html><style>"
+      u".wrapper { reading-flow: source-order }"
+      u".first { reading-order: -1 } .last { reading-order: 1; order: -1 }"
+      u"</style><body><div class=wrapper>"
+      u"<span id=a1 tabindex=0 class=last></span>"
+      u"<span id=b1 tabindex=0 class=first></span>"
+      u"<span id=c1 tabindex=0></span></div>"
+      u"<div class=wrapper style=display:flex>"
+      u"<span id=a2 tabindex=0 class=last></span>"
+      u"<span id=b2 tabindex=0 class=first></span>"
+      u"<span id=c2 tabindex=0></span></div>"
+      u"<div class=wrapper style=display:flow-root>"
+      u"<span id=a3 tabindex=0 class=last></span>"
+      u"<span id=b3 tabindex=0 class=first></span>"
+      u"<span id=c3 tabindex=0></span></div>"
+      u"<div class=wrapper style=display:inline>"
+      u"<span id=a4 tabindex=0 class=last></span>"
+      u"<span id=b4 tabindex=0 class=first></span>"
+      u"<span id=c4 tabindex=0></span></div>");
+  document.Layout();
+  ExpectOrder(document, {u"b1", u"c1", u"a1", u"b2", u"c2", u"a2", u"b3", u"c3",
+                         u"a3", u"a4", u"b4", u"c4"});
+}
+
+// The tests from here to OrderOfAFocusgroupInAFlexbox are grid-order.html and
+// others beside it, with a flexbox in `flex-flow` for their grid in
+// `grid-order`, which puts the items in the same order, by their `order`.
+//
+// A positive tabindex moves no item, but orders what is in one.
+TEST(FocusTest, OrderOfReadingFlowItemsWithTabIndexes) {
+  const BoxedDocument document(
+      u"<!DOCTYPE html><style>"
+      u".wrapper { display: flex; reading-flow: flex-flow }"
+      u"</style><body><div class=wrapper>"
+      u"<div id=a style=order:-1 tabindex=0></div>"
+      u"<div id=b style=order:0 tabindex=0></div>"
+      u"<div id=c style=order:-1 tabindex=1></div></div>"
+      u"<div class=wrapper>"
+      u"<div id=d style=order:1 tabindex=1></div>"
+      u"<div id=e style=order:0 tabindex=2></div>"
+      u"<div id=f style=order:-1 tabindex=2></div></div>"
+      u"<div class=wrapper>"
+      u"<div id=g style=order:2 tabindex=0><div id=g1 tabindex=1></div>"
+      u"<div id=g2 tabindex=2></div></div>"
+      u"<div id=h style=order:1 tabindex=0><div id=h1 tabindex=0></div>"
+      u"<div id=h2 tabindex=1></div></div></div>"
+      u"<div class=wrapper>"
+      u"<div id=i style=order:3 tabindex=0></div>"
+      u"<div style=order:1><div id=j style=order:2 tabindex=0></div>"
+      u"<div id=k style=order:-1 tabindex=0></div></div>"
+      u"<div id=l tabindex=0></div></div>");
+  document.Layout();
+  ExpectOrder(document, {u"a", u"c", u"b", u"f", u"e", u"d", u"h", u"h2", u"h1",
+                         u"g", u"g1", u"g2", u"l", u"j", u"k", u"i"});
+}
+
+// grid-order-with-display-contents.html and grid-order-with-nested-grids.html.
+TEST(FocusTest, OrderOfNestedReadingFlows) {
+  const BoxedDocument document(
+      u"<!DOCTYPE html><style>"
+      u".wrapper { display: flex; reading-flow: flex-flow }"
+      u".contents { display: contents }"
+      u"</style><body><div class=wrapper><div class=contents>"
+      u"<div id=order3 style=order:3 tabindex=0></div>"
+      u"<div id=order1 style=order:1 tabindex=0></div><div class=contents>"
+      u"<div id=order4 style=order:4 tabindex=0></div>"
+      u"<div id=order2 style=order:2 tabindex=0></div></div></div></div>"
+      u"<div class=wrapper id=w tabindex=0>"
+      u"<div id=d1 class=wrapper style=order:2 tabindex=0>"
+      u"<div id=b1a style=order:3 tabindex=0></div>"
+      u"<div id=b1b tabindex=0></div></div>"
+      u"<div id=d2 tabindex=0><div id=b2 tabindex=0></div></div>"
+      u"<div id=d3 style=order:-1 tabindex=0>"
+      u"<div id=b3a style=order:2 tabindex=0></div>"
+      u"<div id=b3b tabindex=0></div></div></div>");
+  document.Layout();
+  ExpectOrder(document,
+              {u"order1", u"order2", u"order4", u"order3", u"w", u"d3", u"b3a",
+               u"b3b", u"d2", u"b2", u"d1", u"b1b", u"b1a"});
+}
+
+// grid-order-with-slots.html: a slot with a box orders what it takes, and one
+// without leaves that to the container around it.
+TEST(FocusTest, OrderOfReadingFlowThroughSlots) {
+  const BoxedDocument document(
+      u"<!DOCTYPE html><style>"
+      u".wrapper { display: flex; reading-flow: flex-flow }"
+      u"</style><body><div id=host2><template shadowrootmode=open>"
+      u"<slot style='display: flex; reading-flow: flex-flow'></slot></template>"
+      u"<div id=a2 style=order:2 tabindex=0></div>"
+      u"<div id=b2 style=order:1 tabindex=0></div>"
+      u"<div id=c2 style=order:3 tabindex=0></div></div>"
+      u"<div id=host4><template shadowrootmode=open>"
+      u"<div style='display: flex; reading-flow: flex-flow'>"
+      u"<div id=before style=order:4 tabindex=0></div>"
+      u"<slot style=order:10></slot>"
+      u"<div id=after style=order:2 tabindex=0></div></div></template>"
+      u"<div id=a4 style=order:3 tabindex=0></div>"
+      u"<div id=b4 style=order:1 tabindex=0></div>"
+      u"<div id=c4 style=order:6 tabindex=0></div>"
+      u"<div class=wrapper style=order:5>"
+      u"<div id=d41 style=order:2 tabindex=0></div>"
+      u"<div id=d42 style=order:1 tabindex=0></div>"
+      u"<div id=d43 style=order:3 tabindex=0></div></div></div>"
+      u"<div id=host7><template shadowrootmode=open>"
+      u"<div style='display: flex; reading-flow: flex-flow'>"
+      u"<div id=before style=order:5 tabindex=0></div>"
+      u"<slot style='display: block; order: 4'></slot>"
+      u"<div id=after style=order:3 tabindex=0></div></div></template>"
+      u"<div id=a7 style=order:7 tabindex=0></div>"
+      u"<div id=b7 style=order:2 tabindex=0></div></div>");
+  document.Layout();
+  ExpectOrder(document, {u"b2", u"a2", u"c2", u"b4", u"host4/after", u"a4",
+                         u"host4/before", u"d42", u"d41", u"d43", u"c4",
+                         u"host7/after", u"a7", u"b7", u"host7/before"});
+}
+
+// grid-order-on-shadow-host.html.
+TEST(FocusTest, OrderOfAReadingFlowInAShadowHost) {
+  const BoxedDocument document(
+      u"<!DOCTYPE html><style>"
+      u".wrapper { display: flex; reading-flow: flex-flow }"
+      u"</style><body><div id=delegates class=wrapper tabindex=0>"
+      u"<template shadowrootmode=open shadowrootdelegatesfocus>"
+      u"<div id=a style=order:2 tabindex=0></div>"
+      u"<div id=b style=order:1 tabindex=0></div></template></div>"
+      u"<div id=host class=wrapper tabindex=0><template shadowrootmode=open>"
+      u"<div id=a style=order:2 tabindex=0></div>"
+      u"<div id=b style=order:1 tabindex=0></div></template></div>");
+  document.Layout();
+  ExpectOrder(document,
+              {u"delegates/b", u"delegates/a", u"host", u"host/b", u"host/a"});
+}
+
+// An item of a reading-flow container owns a scope, and Blink's walk passes
+// over no owner of one, as the entry of the focusgroup may be in it: each item
+// is a stop there, where the group is one elsewhere.
+TEST(FocusTest, OrderOfAFocusgroupInAFlexbox) {
+  const BoxedDocument document(
+      u"<!DOCTYPE html><style>"
+      u".toolbar { display: flex; flex-direction: row-reverse }"
+      u"#visual { reading-flow: flex-visual }"
+      u"</style><body><div id=before tabindex=0></div>"
+      u"<div id=visual class=toolbar focusgroup='toolbar nomemory'>"
+      u"<div id=item1 tabindex=0></div><div id=item2 tabindex=0></div>"
+      u"<div id=item3 tabindex=0></div></div>"
+      u"<div id=between tabindex=0></div>"
+      u"<div class=toolbar focusgroup='toolbar nomemory'>"
+      u"<div id=item4 tabindex=0></div><div id=item5 tabindex=0></div></div>"
+      u"<div id=after tabindex=0></div>");
+  document.Layout();
+  ExpectOrder(document, {u"before", u"item3", u"item2", u"item1", u"between",
+                         u"item4", u"after"});
 }
 
 // A group of radio buttons is one stop: its checked button.

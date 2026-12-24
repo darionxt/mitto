@@ -24,6 +24,7 @@
 
 #include "mitto/dom/focus_controller.h"
 
+#include <algorithm>
 #include <initializer_list>
 #include <limits>
 #include <optional>
@@ -39,10 +40,13 @@
 #include "mitto/dom/html_frame_owner_element.h"
 #include "mitto/dom/html_parser_idioms.h"
 #include "mitto/dom/html_slot_element.h"
+#include "mitto/dom/layout_tree_builder_traversal.h"
 #include "mitto/dom/popover_data.h"
+#include "mitto/dom/reading_flow.h"
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/slot_assignment.h"
 #include "mitto/dom/window.h"
+#include "mitto/layout/layout_object.h"
 #include "v8/include/cppgc/macros.h"
 
 namespace mitto {
@@ -81,11 +85,10 @@ void DispatchFocusEvent(const Document& document, Element& focused_element) {
 
 // Sequential focus navigation, as Blink's FocusNavigation and
 // ScopedFocusNavigation walk each scope: a document, a shadow tree, a slot's
-// assigned nodes or its fallback content, and an open popover after its
-// invoker. Blink's scroll markers, carousels and ::column, whose scopes and
-// order come with CSS pseudo-elements that a Page does not make, have no
-// element here, and a reading-flow container of flex or grid layout, which
-// orders its items by their boxes, waits for that layout (roadmap, M9).
+// assigned nodes or its fallback content, an open popover after its invoker,
+// and a `reading-flow` container and each of its items. Blink's scroll markers,
+// carousels and ::column, whose scopes and order come with CSS pseudo-elements
+// that a Page does not make, have no element here.
 
 // The owner of the scope of each node that a walk met: Blink's OwnerMap.
 using OwnerMap = std::unordered_map<const Node*, Element*>;
@@ -128,10 +131,23 @@ int TabIndexOr(const Element& element, int default_value) {
   return ParseHTMLInteger(*value).value_or(default_value);
 }
 
-// The reading-flow parts of Blink's walk: no node orders its children by
-// reading-flow yet (roadmap, M9), so no node owns a reading-flow scope.
-bool IsReadingFlowScopeOwner(const Node* /*node*/) {
-  return false;
+// Whether `node` is an item of a reading-flow container, which owns a scope of
+// what it holds. A frame's element owns its document's scope instead.
+bool IsReadingFlowItemScopeOwner(const Node* node) {
+  if (!node || !node->IsElementNode() ||
+      static_cast<const Element*>(node)->HasHTMLTagName(u"iframe")) {
+    return false;
+  }
+  const Node* const layout_parent =
+      layout_tree_builder_traversal::LayoutParent(*node);
+  return layout_parent && IsReadingFlowContainer(*layout_parent);
+}
+
+// Whether `node` is a reading-flow container, an element in `display:
+// contents` in one, or an item of one.
+bool IsReadingFlowScopeOwner(const Node* node) {
+  return ReadingFlowContainerOrDisplayContents(node) ||
+         IsReadingFlowItemScopeOwner(node);
 }
 
 // FlatTreeTraversal::Contains().
@@ -236,7 +252,12 @@ class FocusNavigation final {
     return FocusNavigation(scoping_root_node, nullptr, owner_map);
   }
 
+  // In the order of the reading flow for its elements, and else of the tree.
   const Element* Next(const Element& current) {
+    if (const auto it = reading_flow_next_elements_.find(&current);
+        it != reading_flow_next_elements_.end()) {
+      return it->second;
+    }
     Element* next = NextElement(current, *root_);
     while (next && !IsOwnedByRoot(*next)) {
       next = NextElement(*next, *root_);
@@ -245,6 +266,10 @@ class FocusNavigation final {
   }
 
   const Element* Previous(const Element& current) {
+    if (const auto it = reading_flow_previous_elements_.find(&current);
+        it != reading_flow_previous_elements_.end()) {
+      return it->second;
+    }
     Element* previous = PreviousElement(current, *root_);
     if (previous == root_) {
       return nullptr;
@@ -256,6 +281,9 @@ class FocusNavigation final {
   }
 
   const Element* First() {
+    if (reading_flow_first_element_) {
+      return reading_flow_first_element_;
+    }
     if (root_->IsElementNode()) {
       Element* const root_element = static_cast<Element*>(root_);
       if (IsOwnedByRoot(*root_element)) {
@@ -270,6 +298,9 @@ class FocusNavigation final {
   }
 
   const Element* Last() {
+    if (reading_flow_last_element_) {
+      return reading_flow_last_element_;
+    }
     Element* last = LastElementWithin(*root_);
     while (last && !IsOwnedByRoot(*last)) {
       last = PreviousElement(*last, *root_);
@@ -281,14 +312,51 @@ class FocusNavigation final {
     if (slot_) {
       return slot_;
     }
+    if (IsReadingFlowScopeOwner(root_)) {
+      return static_cast<Element*>(root_);
+    }
     return FindOwner(*root_);
   }
 
   Node* Root() const { return root_; }
 
+  bool HasReadingFlowContainer() const { return has_reading_flow_container_; }
+
  private:
   FocusNavigation(Node& root, HTMLSlotElement* slot, OwnerMap& owner_map)
-      : root_(&root), slot_(slot), owner_map_(&owner_map) {}
+      : root_(&root), slot_(slot), owner_map_(&owner_map) {
+    // A shadow tree's content is laid out in its host, and a slot's in the slot
+    // or around it.
+    const Node* container = slot;
+    if (!container) {
+      container =
+          root.IsShadowRoot() ? static_cast<ShadowRoot&>(root).Host() : &root;
+    }
+    if (ReadingFlowContainerOrDisplayContents(container)) {
+      SetReadingFlowInfo();
+    }
+  }
+
+  void SetReadingFlowInfo() {
+    has_reading_flow_container_ = true;
+    Element* previous = nullptr;
+    for (Element* const child : ReadingFlowChildren(*Owner())) {
+      if (!IsOwnedByRoot(*child)) {
+        continue;
+      }
+      if (previous) {
+        reading_flow_next_elements_.emplace(previous, child);
+      } else {
+        reading_flow_first_element_ = child;
+      }
+      reading_flow_previous_elements_.emplace(child, previous);
+      previous = child;
+    }
+    if (previous) {
+      reading_flow_next_elements_.emplace(previous, nullptr);
+      reading_flow_last_element_ = previous;
+    }
+  }
 
   Element* TreeOwner(Node* node) {
     if (node->IsShadowRoot()) {
@@ -301,8 +369,9 @@ class FocusNavigation final {
   }
 
   // The owner of a node's scope: the slot that takes it, or that holds it as
-  // fallback content; the host of its shadow tree; the element of its
-  // document's frame; or the invoker of the open popover that it is in.
+  // fallback content; the reading-flow container or item that it is in; the
+  // host of its shadow tree; the element of its document's frame; or the
+  // invoker of the open popover that it is in.
   Element* FindOwner(Node& node) {
     if (const auto it = owner_map_->find(&node); it != owner_map_->end()) {
       return it->second;
@@ -310,13 +379,14 @@ class FocusNavigation final {
     // Fallback content's owner is the nearest slot around it, even one that
     // has assigned nodes.
     Element* owner = nullptr;
-    Element* owner_slot = nullptr;
+    Element* owner_slot_or_container = nullptr;
     if (node.IsElementNode()) {
-      owner_slot = FocusController::FindScopeOwnerSlotOrReadingFlowContainer(
-          static_cast<Element&>(node));
+      owner_slot_or_container =
+          FocusController::FindScopeOwnerSlotOrReadingFlowContainer(
+              static_cast<Element&>(node));
     }
-    if (owner_slot) {
-      owner = owner_slot;
+    if (owner_slot_or_container) {
+      owner = owner_slot_or_container;
     } else if (AsSlot(node.ParentNode())) {
       owner = node.ParentOrShadowHostElement();
     } else if (&node == &node.TreeRoot()) {
@@ -335,6 +405,13 @@ class FocusNavigation final {
   Node* root_;
   HTMLSlotElement* slot_;
   OwnerMap* owner_map_;
+  // Whether a reading-flow container orders the scope, and then its first and
+  // last elements, and the one after and before each, null at the ends.
+  bool has_reading_flow_container_ = false;
+  Element* reading_flow_first_element_ = nullptr;
+  Element* reading_flow_last_element_ = nullptr;
+  std::unordered_map<const Element*, Element*> reading_flow_next_elements_;
+  std::unordered_map<const Element*, Element*> reading_flow_previous_elements_;
 };
 
 class ScopedFocusNavigation {
@@ -351,7 +428,16 @@ class ScopedFocusNavigation {
   }
 
   Element* CurrentElement() const { return const_cast<Element*>(current_); }
-  Element* Owner() { return navigation_.Owner(); }
+  Element* Owner() {
+    Element* const owner = navigation_.Owner();
+    // An open popover that is a reading-flow container or item owns its scope,
+    // but the way out is to its invoker.
+    if (Element* const invoker = InvokerForOpenPopover(owner);
+        invoker && IsReadingFlowScopeOwner(owner)) {
+      return invoker;
+    }
+    return owner;
+  }
   Node* Root() const { return navigation_.Root(); }
 
   static ScopedFocusNavigation CreateFor(const Element& current,
@@ -380,6 +466,12 @@ class ScopedFocusNavigation {
     }
     return ScopedFocusNavigation(*popover, nullptr, owner_map);
   }
+  static ScopedFocusNavigation OwnedByReadingFlow(const Element& owner,
+                                                  OwnerMap& owner_map) {
+    DCHECK(IsReadingFlowScopeOwner(&owner));
+    return ScopedFocusNavigation(const_cast<Element&>(owner), nullptr,
+                                 owner_map);
+  }
   static ScopedFocusNavigation OwnedByHTMLSlotElement(HTMLSlotElement& slot,
                                                       OwnerMap& owner_map) {
     return ScopedFocusNavigation(slot, nullptr, owner_map);
@@ -404,14 +496,21 @@ class ScopedFocusNavigation {
   Element* FindElementWithExactTabIndex(int tab_index, FocusType type);
   Element* NextElementWithGreaterTabIndex(int tab_index);
   Element* PreviousElementWithLowerTabIndex(int tab_index);
+  // The tabindex that orders `element` in the scope: a positive one counts as 0
+  // among what a reading-flow container orders.
+  int ReadingFlowAdjustedTabIndex(const Element& element) const {
+    const int tab_index = FocusController::AdjustedTabIndex(element);
+    return navigation_.HasReadingFlowContainer() ? std::min(0, tab_index)
+                                                 : tab_index;
+  }
   Element* NextFocusableElement();
   Element* PreviousFocusableElement();
 
   // Whether the element is an item of a focusgroup's segment other than the
   // segment's entry, which sequential navigation skips.
   bool IsNonEntryFocusgroupItem(const Element& element);
-  // The same, but for a shadow host or a slot, whose scope may hold the
-  // entry.
+  // The same, but for a shadow host, a slot, and a reading-flow container or
+  // item, whose scope may hold the entry.
   bool ShouldSkipForFocusgroup(const Element& element);
 
   void SetCurrentElement(const Element* element) { current_ = element; }
@@ -484,7 +583,7 @@ bool ScopedFocusNavigation::ShouldSkipForFocusgroup(const Element& element) {
   if (!IsNonEntryFocusgroupItem(element)) {
     return false;
   }
-  // A shadow host or a slot that is a non-entry item lets the walk into its
+  // Such an owner of a scope that is a non-entry item lets the walk into its
   // scope, which may hold the entry.
   return !element.GetShadowRoot() && !AsSlot(&element) &&
          !IsReadingFlowScopeOwner(&element);
@@ -542,6 +641,14 @@ bool IsNonKeyboardFocusablePopoverInvoker(const Element& element) {
   return element.GetOpenPopoverTarget() && !element.IsKeyboardFocusable();
 }
 
+bool IsNonKeyboardFocusableReadingFlowOwner(const Element& element) {
+  return IsReadingFlowScopeOwner(&element) && !element.IsKeyboardFocusable();
+}
+
+bool IsKeyboardFocusableReadingFlowOwner(const Element& element) {
+  return IsReadingFlowScopeOwner(&element) && element.IsKeyboardFocusable();
+}
+
 bool IsKeyboardFocusableShadowHost(const Element& element) {
   return IsShadowHostWithoutCustomFocusLogic(element) &&
          (element.IsKeyboardFocusable() ||
@@ -554,6 +661,7 @@ bool IsKeyboardFocusablePopoverInvoker(const Element& element) {
 
 bool IsNonFocusableFocusScopeOwner(const Element& element) {
   return IsNonKeyboardFocusableShadowHost(element) || AsSlot(&element) ||
+         IsNonKeyboardFocusableReadingFlowOwner(element) ||
          IsNonKeyboardFocusablePopoverInvoker(element);
 }
 
@@ -575,7 +683,7 @@ Element* ScopedFocusNavigation::FindElementWithExactTabIndex(int tab_index,
        type == FocusType::kForward ? MoveToNext() : MoveToPrevious()) {
     Element* const current = CurrentElement();
     if (ShouldVisit(*current) &&
-        FocusController::AdjustedTabIndex(*current) == tab_index &&
+        ReadingFlowAdjustedTabIndex(*current) == tab_index &&
         !ShouldSkipForFocusgroup(*current)) {
       return current;
     }
@@ -589,7 +697,7 @@ Element* ScopedFocusNavigation::NextElementWithGreaterTabIndex(int tab_index) {
   Element* winner = nullptr;
   for (; CurrentElement(); MoveToNext()) {
     Element* const current = CurrentElement();
-    const int current_tab_index = FocusController::AdjustedTabIndex(*current);
+    const int current_tab_index = ReadingFlowAdjustedTabIndex(*current);
     if (ShouldVisit(*current) && current_tab_index > tab_index &&
         !ShouldSkipForFocusgroup(*current)) {
       if (!winner || current_tab_index < winning_tab_index) {
@@ -609,7 +717,7 @@ Element* ScopedFocusNavigation::PreviousElementWithLowerTabIndex(
   Element* winner = nullptr;
   for (; CurrentElement(); MoveToPrevious()) {
     Element* const current = CurrentElement();
-    const int current_tab_index = FocusController::AdjustedTabIndex(*current);
+    const int current_tab_index = ReadingFlowAdjustedTabIndex(*current);
     if (ShouldVisit(*current) && current_tab_index < tab_index &&
         current_tab_index > winning_tab_index &&
         !ShouldSkipForFocusgroup(*current)) {
@@ -624,14 +732,13 @@ Element* ScopedFocusNavigation::PreviousElementWithLowerTabIndex(
 Element* ScopedFocusNavigation::NextFocusableElement() {
   Element* const current = CurrentElement();
   if (current) {
-    const int tab_index = FocusController::AdjustedTabIndex(*current);
+    const int tab_index = ReadingFlowAdjustedTabIndex(*current);
     // After an element out of the tabbing cycle comes the next in tree
     // order.
     if (tab_index < 0) {
       for (MoveToNext(); CurrentElement(); MoveToNext()) {
         Element* const next = CurrentElement();
-        if (ShouldVisit(*next) &&
-            FocusController::AdjustedTabIndex(*next) >= 0 &&
+        if (ShouldVisit(*next) && ReadingFlowAdjustedTabIndex(*next) >= 0 &&
             !ShouldSkipForFocusgroup(*next)) {
           return next;
         }
@@ -655,7 +762,7 @@ Element* ScopedFocusNavigation::NextFocusableElement() {
   // or above 0 for none.
   MoveToFirst();
   if (Element* const winner = NextElementWithGreaterTabIndex(
-          current ? FocusController::AdjustedTabIndex(*current) : 0)) {
+          current ? ReadingFlowAdjustedTabIndex(*current) : 0)) {
     return winner;
   }
   // None above it: the first of tabindex 0.
@@ -670,7 +777,7 @@ Element* ScopedFocusNavigation::PreviousFocusableElement() {
   Element* const current = CurrentElement();
   if (current) {
     MoveToPrevious();
-    tab_index = FocusController::AdjustedTabIndex(*current);
+    tab_index = ReadingFlowAdjustedTabIndex(*current);
   } else {
     MoveToLast();
     tab_index = 0;
@@ -681,7 +788,7 @@ Element* ScopedFocusNavigation::PreviousFocusableElement() {
     for (; CurrentElement(); MoveToPrevious()) {
       Element* const previous = CurrentElement();
       if (ShouldVisit(*previous) &&
-          FocusController::AdjustedTabIndex(*previous) >= 0 &&
+          ReadingFlowAdjustedTabIndex(*previous) >= 0 &&
           !ShouldSkipForFocusgroup(*previous)) {
         return previous;
       }
@@ -779,6 +886,14 @@ Element* FindFocusableElementRecursivelyBackward(ScopedFocusNavigation& scope,
       }
       return found;
     }
+    // A reading-flow container or item that the keyboard can reach: the same.
+    if (IsKeyboardFocusableReadingFlowOwner(*found)) {
+      ScopedFocusNavigation inner_scope =
+          ScopedFocusNavigation::OwnedByReadingFlow(*found, owner_map);
+      Element* const inner =
+          FindFocusableElementRecursivelyBackward(inner_scope, owner_map);
+      return inner ? inner : found;
+    }
     // A host that delegates the focus with a negative tabindex keeps its
     // whole shadow tree out.
     if (found->IsShadowHostWithDelegatesFocus() &&
@@ -866,6 +981,10 @@ Element* FindFocusableElementAcrossFocusScopesForward(
       ScopedFocusNavigation inner_scope =
           ScopedFocusNavigation::OwnedByPopoverInvoker(*current, owner_map);
       found = FindFocusableElementRecursivelyForward(inner_scope, owner_map);
+    } else if (IsReadingFlowScopeOwner(current)) {
+      ScopedFocusNavigation inner_scope =
+          ScopedFocusNavigation::OwnedByReadingFlow(*current, owner_map);
+      found = FindFocusableElementRecursivelyForward(inner_scope, owner_map);
     }
   }
   if (!found) {
@@ -917,7 +1036,8 @@ Element* FindFocusableElementAcrossFocusScopesBackward(
     }
     if ((IsKeyboardFocusableShadowHost(*owner) &&
          !owner->IsShadowHostWithDelegatesFocus()) ||
-        IsKeyboardFocusablePopoverInvoker(*owner)) {
+        IsKeyboardFocusablePopoverInvoker(*owner) ||
+        IsKeyboardFocusableReadingFlowOwner(*owner)) {
       // Back from the scope to its owner, unless the owner is a non-entry
       // focusgroup item: then on from the owner's scope.
       if (focusgroup::IsNonEntryFocusgroupScopeOwner(*owner)) {
@@ -949,6 +1069,9 @@ ScopedFocusNavigation ScopedFocusNavigation::OwnedByNonFocusableFocusScopeOwner(
     OwnerMap& owner_map) {
   if (IsShadowHost(&element)) {
     return OwnedByShadowHost(element, owner_map);
+  }
+  if (IsReadingFlowScopeOwner(&element)) {
+    return OwnedByReadingFlow(element, owner_map);
   }
   if (HTMLSlotElement* const slot = AsSlot(&element)) {
     return OwnedByHTMLSlotElement(*slot, owner_map);
@@ -1138,11 +1261,28 @@ int FocusController::AdjustedTabIndex(const Element& element) {
 // static
 Element* FocusController::FindScopeOwnerSlotOrReadingFlowContainer(
     const Element& current) {
-  for (const Element* element = &current; element;
-       element = element->ParentElement()) {
+  // Blink gives such a container or item only if it is an HTML element.
+  const auto html_element = [](Element* owner) {
+    return owner->IsHTMLElement() ? owner : nullptr;
+  };
+  const Element* element = &current;
+  while (element) {
     if (HTMLSlotElement* const slot = slot_assignment::FindSlot(*element)) {
-      return slot;
+      const LayoutObject* const box = slot->GetLayoutObject();
+      if (box && box->IsBox()) {
+        return slot;
+      }
+      // With no box, the slot leaves what it takes to a reading-flow container
+      // or item around it.
+      Element* const parent = slot->FlatTreeParentElement();
+      return parent && IsReadingFlowScopeOwner(parent) ? html_element(parent)
+                                                       : slot;
     }
+    Element* const parent = element->ParentElement();
+    if (parent && IsReadingFlowScopeOwner(parent)) {
+      return html_element(parent);
+    }
+    element = parent;
   }
   return nullptr;
 }
