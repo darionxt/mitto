@@ -771,9 +771,7 @@ _KNOWN_GAPS = {
     "which-svg-references": "clip-path, fill, stroke and the markers load no SVG document",
     "which-first-letter-and-line": "the images of ::first-letter and ::first-line do not load",
     "which-control-parts": "the images of the parts of a control do not load",
-    "when-layout": "offsetWidth is a Known Gap that updates nothing",
     "when-inner-text": "innerText is a Known Gap that updates nothing",
-    "when-client-rects": "getClientRects() is a Known Gap that updates nothing",
 }
 
 _RECORDED = Path(__file__).parent / "data" / "style_images_cases.json"
