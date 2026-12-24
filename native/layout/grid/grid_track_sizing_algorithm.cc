@@ -607,7 +607,8 @@ void DistributeExtraSpaceToSets(LayoutUnit extra_space,
   ShareRatioType share_ratio_sum =
       is_equal_distribution ? growable_track_count : flex_factor_sum;
   const bool is_flex_factor_sum_overflowing_limits =
-      share_ratio_sum >= std::numeric_limits<uint32_t>::max();
+      share_ratio_sum >=
+      static_cast<ShareRatioType>(std::numeric_limits<uint32_t>::max());
 
   // We will sort the tracks by growth potential in non-decreasing order to
   // distribute space up to limits; notice that if we start distributing space
@@ -834,8 +835,8 @@ void GridTrackSizingAlgorithm::IncreaseTrackSizesToAccommodateGridItems(
     auto& grid_item = **group_begin++;
     DCHECK(grid_item.IsSpanningIntrinsicTrack(track_direction));
 
-    sets_to_grow.resize(0);
-    sets_to_grow_beyond_limit.resize(0);
+    sets_to_grow.clear();
+    sets_to_grow_beyond_limit.clear();
 
     ClampedFloat flex_factor_sum = 0;
     auto spanned_tracks_size = track_collection->GutterSize() *
@@ -1142,7 +1143,7 @@ void GridTrackSizingAlgorithm::ExpandFlexibleTracks(
                         LayoutUnit leftover_space) -> float {
     ClampedFloat flex_factor_sum = 0;
     uint32_t total_track_count = 0;
-    flexible_sets.resize(0);
+    flexible_sets.clear();
 
     while (!set_iterator.IsAtEnd()) {
       auto& set = set_iterator.CurrentSet();

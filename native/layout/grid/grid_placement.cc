@@ -709,7 +709,7 @@ void GridPlacement::PlacedGridItemsList::OrderedList::Append(
 void GridPlacement::PlacedGridItemsList::OrderedList::InsertAfter(
     PlacedGridItem* item,
     PlacedGridItem* insertion_point) {
-  PlacedGridItem* next = insertion_point ? insertion_point->Next() : head;
+  PlacedGridItem* next = insertion_point ? insertion_point->Next() : head.get();
   item->SetPrev(insertion_point);
   item->SetNext(next);
   if (insertion_point) {

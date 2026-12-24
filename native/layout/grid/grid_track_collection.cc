@@ -8,6 +8,7 @@
 #include <utility>
 
 #include "base/check.h"
+#include "mitto/bindings/script_wrappable.h"
 #include "mitto/layout/grid/grid_line_resolver.h"
 #include "mitto/layout/grid/grid_track_sizing_algorithm.h"
 #include "mitto/style/length_functions.h"
@@ -102,7 +103,7 @@ GridRangeBuilder::GridRangeBuilder(const ComputedStyle& grid_style,
   // from the explicit grid ended before the end of the named grid area, add an
   // extra repeater to fulfill the named grid area's span.
   uint32_t named_grid_area_end_line = start_offset_;
-  if (const auto& grid_template_areas = grid_style.GridTemplateAreas()) {
+  if (const auto* const grid_template_areas = grid_style.GridTemplateAreas()) {
     named_grid_area_end_line += (track_direction == kForColumns)
                                     ? grid_template_areas->ColumnCount()
                                     : grid_template_areas->RowCount();
@@ -1023,7 +1024,7 @@ GridSizingTrackCollection::GridSizingTrackCollection(
   ranges_ = std::move(ranges);
 
   if (should_store_collapsed_track_indexes) {
-    collapsed_track_indexes_.resize(0);
+    collapsed_track_indexes_.clear();
   }
 
   uint32_t set_count = 0;
@@ -1123,8 +1124,8 @@ void GridSizingTrackCollection::CacheDefiniteSetsGeometry() {
 void GridSizingTrackCollection::CacheInitializedSetsGeometry(
     LayoutUnit first_set_offset) {
   ValidateSizingData();
-  last_indefinite_index_.resize(0);
-  sets_geometry_.resize(0);
+  last_indefinite_index_.clear();
+  sets_geometry_.clear();
 
   last_indefinite_index_.push_back(kNotFound);
   sets_geometry_.emplace_back(first_set_offset);
@@ -1148,8 +1149,8 @@ void GridSizingTrackCollection::FinalizeSetsGeometry(
   ValidateSizingData();
   gutter_size_ = override_gutter_size;
 
-  last_indefinite_index_.resize(0);
-  sets_geometry_.resize(0);
+  last_indefinite_index_.clear();
+  sets_geometry_.clear();
 
   sets_geometry_.emplace_back(first_set_offset);
 
@@ -1192,7 +1193,7 @@ void GridSizingTrackCollection::BuildSets(
     bool is_subgridded_axis,
     bool is_available_size_indefinite) {
   properties_.ResetType();
-  sets_.resize(0);
+  sets_.clear();
   RestoreSizingData();
 
   for (auto& range : ranges_) {
