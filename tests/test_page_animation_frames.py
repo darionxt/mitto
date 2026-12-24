@@ -27,6 +27,9 @@ _TIMEOUT_SECONDS = 60
 # The refresh rate of the Page program without a Session.
 _DEFAULT_REFRESH_RATE = 60
 
+# Those of the Machines that the tests of a Session open a Page with.
+_REFRESH_RATES = (24, 60, 75, 144, 165, 240, 1000)
+
 # How far the clamping of 100 microseconds can take a time from the one it coarsens, either way.
 _CLAMPING_MS = 0.1
 
@@ -80,19 +83,50 @@ def _assert_frames_a_period_apart(frames: list[list[float]], period: float) -> i
     frame's start after its vsync. One that ended later, as when a busy runner holds up the Page, misses vsyncs, as a
     busy Chrome does, so its successor is only held to whole periods. Each end is read in a task that the frame's
     callback posts, which runs once the frame has ended, so a runner that holds up the Page can only make it look
-    later.
+    later. What holds it up after that makes the next frame late, and leaves its time, which the Page chose as the frame
+    ended.
+
+    Three clampings can make a frame look shorter than it was: those of its time, of the end that performance.now() gives
+    and of the time origin that this counts from.
 
     Returns how many frames ended in time to be held to the next vsync.
     """
     times = [time for time, _ in frames]
     differences = [later - earlier for earlier, later in itertools.pairwise(times)]
 
-    assert all(_is_whole_periods(difference, period) for difference in differences), differences
+    # Strings say which frames, since pytest shows only the start of a list.
+    assert all(_is_whole_periods(difference, period) for difference in differences), f"{frames} at {period} ms"
     assert all(round(time * 10) / 10 == time for time in times)
-    deadline = period + max(period, _BEGIN_FRAME_LATENCY_MS) - 2 * _CLAMPING_MS
+    deadline = period + max(period, _BEGIN_FRAME_LATENCY_MS) - 3 * _CLAMPING_MS
     in_time = [later - time for (time, end), later in zip(frames, times[1:], strict=False) if end - time < deadline]
-    assert all(abs(difference - period) < 2 * _CLAMPING_MS for difference in in_time), (frames, period)
+    assert all(abs(difference - period) < 2 * _CLAMPING_MS for difference in in_time), f"{frames} at {period} ms"
     return len(in_time)
+
+
+@pytest.mark.parametrize(
+    "frames",
+    [
+        [[61.6, 63.899999999965075], [63.7, 65.09999999997672], [64.6, 66.19999999995343], [65.7, 67.29999999998836]],
+        [[540.9, 542.8999999999651], [542.8, 544.0999999999767], [543.8, 545.5]],
+        [[1331.3, 1332.600000000035], [1332.3, 1334.2999999999884], [1334.2, 1337.4000000000233]],
+    ],
+)
+def test_frames_of_a_busy_runner_pass_at_1000_hz(frames: list[list[float]]) -> None:
+    # What Pages on GitHub's Windows runners gave. The last two each hold a frame that ended just past its deadline, 2.2
+    # milliseconds after its vsync, and looks as if it had ended after 2.0: the first of one, the second of the other.
+    assert _assert_frames_a_period_apart(frames, _period_ms(1000)) > 0
+
+
+@pytest.mark.parametrize("refresh_rate", _REFRESH_RATES)
+def test_frames_at_half_or_double_the_rate_fail(refresh_rate: int) -> None:
+    period = _period_ms(refresh_rate)
+    vsyncs = [round(50 + i * period, 1) for i in range(60)]
+    frames = [[vsync, vsync + _BEGIN_FRAME_LATENCY_MS] for vsync in vsyncs]
+
+    assert _assert_frames_a_period_apart(frames, period) == len(frames) - 1
+    for wrong_period in (period / 2, period * 2):
+        with pytest.raises(AssertionError):
+            _assert_frames_a_period_apart(frames, wrong_period)
 
 
 # Records the time that each of a run of animation frame callbacks gets, each requested from the one before, and by
@@ -302,7 +336,7 @@ def page_program(native_library: Any, both_apis: str) -> None:
         pytest.skip("no Page program beside the library")
 
 
-@pytest.fixture(params=[24, 60, 75, 144, 165, 240, 1000])
+@pytest.fixture(params=_REFRESH_RATES)
 def machine_page(request: pytest.FixtureRequest, page_program: None) -> Iterator[tuple[mitto.Machine, Page]]:
     machine = mitto.Machine.draw(seed=4, refresh_rate=request.param)
     with mitto.Session(machine=machine) as session, session._open_page("about:blank") as page:  # pyright: ignore[reportPrivateUsage]
