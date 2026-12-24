@@ -233,12 +233,13 @@ scoped_refptr<const CssValue> CSSComputedStyleDeclaration::GetPropertyCssValue(
   }
 
   const bool is_element = pseudo_id == kPseudoIdNone;
+  // A pseudo-element with display: contents has a layout object all the same.
   const bool has_box =
       !style->IsEnsuredInDisplayNone() && style->Display() != EDisplay::kNone &&
-      style->Display() != EDisplay::kContents &&
-      (is_element ||
-       TakesBoxOfPseudoElement(
-           *element_, *element_->GetComputedStyleOrEnsured(), pseudo_id));
+      (is_element
+           ? style->Display() != EDisplay::kContents
+           : TakesBoxOfPseudoElement(
+                 *element_, *element_->GetComputedStyleOrEnsured(), pseudo_id));
   if (name.id() == CssPropertyId::kTransform && !has_box) {
     return base::MakeRefCounted<CssIdentifierValue>(CssValueId::kNone);
   }
