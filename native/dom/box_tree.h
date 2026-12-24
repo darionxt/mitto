@@ -212,6 +212,10 @@ class BoxTree final : public cppgc::GarbageCollected<BoxTree> {
   // `element` how many are open before them, where `depth` are before the
   // first, and returns how many are after the last.
   int UpdateQuotes(Element& element, int depth);
+  // Whether `style`, which `element` has now, goes to `style_images_`: it is
+  // new, or no update has told of it yet. `element` may be null, for a
+  // pseudo-element without a box.
+  bool AddsImagesOf(const Element* element, const ComputedStyle& style) const;
 
   const cppgc::Member<Document> document_;
   const cppgc::Member<StyleEngine> style_engine_;
@@ -225,6 +229,10 @@ class BoxTree final : public cppgc::GarbageCollected<BoxTree> {
   uint64_t version_ = 0;
   // Whether some `content` had a quote at the last update.
   bool has_quotes_ = false;
+  // Whether that update left the images out, as the document's frame had no
+  // box, and whether the one that runs goes through old styles for them too.
+  bool images_wait_ = false;
+  bool adds_images_of_old_styles_ = false;
 };
 
 }  // namespace mitto

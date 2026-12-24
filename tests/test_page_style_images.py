@@ -15,7 +15,7 @@ import re
 import threading
 import time
 from collections.abc import Callable, Iterator, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import partial
 from pathlib import Path
 from typing import Any
@@ -718,9 +718,9 @@ _KNOWN_GAPS = {
     "which-svg-references": "clip-path, fill, stroke and the markers load no SVG document",
     "which-first-letter-and-line": "the images of ::first-letter and ::first-line do not load",
     "which-control-parts": "the images of the parts of a control do not load",
-    "order-cursor-background-image": "two properties that meet in Blink's table come in one order, whatever the sheet's",
-    "when-computed-style": "getComputedStyle() alone loads no image that the sheet named before",
-    "when-computed-style-of-another": "getComputedStyle() alone loads no image that the sheet named before",
+    "when-layout": "offsetWidth is a Known Gap that updates nothing",
+    "when-inner-text": "innerText is a Known Gap that updates nothing",
+    "when-client-rects": "getClientRects() is a Known Gap that updates nothing",
 }
 
 _RECORDED = Path(__file__).parent / "data" / "style_images_cases.json"
@@ -745,6 +745,28 @@ def session(native_library: Any) -> Iterator[mitto.Session]:
         yield session
 
 
+def _recorded(case_id: str) -> dict[str, Any]:
+    return json.loads(_RECORDED.read_text(encoding="utf-8"))["cases"][case_id]
+
+
+def _run_in_page(
+    case: Case, session: mitto.Session, server: RecordingServer, expected: int | None = None
+) -> dict[str, Any]:
+    pages: list[Any] = []
+
+    def open_page(url: str) -> None:
+        pages.append(session._open_page(url, timeout=TIMEOUT_SECONDS))  # pyright: ignore[reportPrivateUsage]
+
+    def evaluate(script: str) -> Any:
+        return pages[0].evaluate(script, timeout=TIMEOUT_SECONDS)
+
+    try:
+        return run_case(case, server, evaluate, open_page, expected)
+    finally:
+        for page in pages:
+            page.close()
+
+
 @pytest.mark.parametrize(
     "case",
     [
@@ -759,21 +781,30 @@ def session(native_library: Any) -> Iterator[mitto.Session]:
     ],
 )
 def test_a_style_loads_its_images_as_in_chrome(session: mitto.Session, server: RecordingServer, case: Case) -> None:
-    pages: list[Any] = []
+    recorded = _recorded(case.id)
 
-    def open_page(url: str) -> None:
-        pages.append(session._open_page(url, timeout=TIMEOUT_SECONDS))  # pyright: ignore[reportPrivateUsage]
-
-    def evaluate(script: str) -> Any:
-        return pages[0].evaluate(script, timeout=TIMEOUT_SECONDS)
-
-    recorded = json.loads(_RECORDED.read_text(encoding="utf-8"))["cases"][case.id]
-    try:
-        # A gap is not worth the wait for requests that never come.
-        expected = None if case.id in _KNOWN_GAPS else len(recorded["requests"])
-        result = run_case(case, server, evaluate, open_page, expected)
-    finally:
-        for page in pages:
-            page.close()
+    # A gap is not worth the wait for requests that never come.
+    expected = None if case.id in _KNOWN_GAPS else len(recorded["requests"])
+    result = _run_in_page(case, session, server, expected)
 
     assert result == recorded
+
+
+@pytest.mark.parametrize(
+    ("script", "recorded_case"),
+    [
+        pytest.param("return null;", "which-hidden-frame-read", id="hidden"),
+        pytest.param("x.style.display = 'block'; await frames2(); return null;", "which-frame-shown-later", id="shown"),
+    ],
+)
+def test_a_read_of_layout_in_a_hidden_frame_loads_nothing(
+    session: mitto.Session, server: RecordingServer, script: str, recorded_case: str
+) -> None:
+    """Such a read goes by boxes, which a Page makes there and Chrome does not. As in Chrome, the images wait for the
+    frame's own box, and come once it has one."""
+    case = next(case for case in CASES if case.id == recorded_case)
+    read = "const p = x.contentDocument.querySelector('p'); x.contentWindow.getComputedStyle(p).width; await frames2();"
+
+    result = _run_in_page(replace(case, script=f"{read} {script}"), session, server)
+
+    assert result["requests"] == _recorded(recorded_case)["requests"]

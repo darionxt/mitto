@@ -251,7 +251,14 @@ void BoxTree::Trace(cppgc::Visitor* visitor) const {
 
 void BoxTree::Update() {
   const uint64_t version = style_engine_->UpdateVersion();
-  if (version_ == version) {
+  if (version_ == version && !images_wait_) {
+    return;
+  }
+  // LayoutView::CanHaveChildren(): Blink makes no styles while the document's
+  // frame has no box. A script can have them made here, but their images wait.
+  const bool names_images = document_->NamesStyleImages();
+  const bool holds_images = names_images && document_->IsInFrameWithoutBox();
+  if (version_ == version && holds_images) {
     return;
   }
   version_ = version;
@@ -260,7 +267,8 @@ void BoxTree::Update() {
   }
 
   has_quotes_ = false;
-  if (document_->NamesStyleImages()) {
+  adds_images_of_old_styles_ = std::exchange(images_wait_, holds_images);
+  if (names_images && !holds_images) {
     style_images_ = &document_->EnsureStyleImages();
   }
   if (Element* const root = document_->DocumentElement()) {
@@ -317,7 +325,7 @@ void BoxTree::DidUpdateStyle(Element& element,
                              const ComputedStyle& style,
                              std::vector<Node*>& children) {
   if (style_images_) {
-    if (element.BoxStyle() != &style) {
+    if (AddsImagesOf(&element, style)) {
       style_images_->Add(element, kPseudoIdNone, style);
     }
     AddImagesOfOtherPseudoElements(element, style);
@@ -390,7 +398,7 @@ void BoxTree::UpdatePseudoElement(Element& element,
   // One without `content` has no box, but loads its images.
   if (style_images_ && pseudo_style &&
       pseudo_style->Display() != EDisplay::kNone &&
-      !(pseudo_element && pseudo_element->BoxStyle() == pseudo_style)) {
+      AddsImagesOf(pseudo_element, *pseudo_style)) {
     style_images_->Add(element, pseudo_id, *pseudo_style);
   }
   if (!pseudo_style || pseudo_style->IsEnsuredInDisplayNone()) {
@@ -417,6 +425,12 @@ void BoxTree::DidLoseStyle(Element& element) {
     // This marks the siblings that are white space.
     DetachLayoutTree(element);
   }
+}
+
+bool BoxTree::AddsImagesOf(const Element* element,
+                           const ComputedStyle& style) const {
+  return adds_images_of_old_styles_ || !element ||
+         element->BoxStyle() != &style;
 }
 
 void BoxTree::AddImagesOfOtherPseudoElements(Element& element,

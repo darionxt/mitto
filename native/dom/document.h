@@ -521,7 +521,8 @@ class Document : public Node {
   // The element whose `overflow` is the viewport's, by the styles that the
   // boxes have: <html>, or <body> where that has none of its own.
   Element* ViewportDefiningElement() const;
-  // The same for `element` alone, with its ancestors.
+  // The same for `element` alone, with its ancestors, unless an image of the
+  // styles has to load now.
   void UpdateStyleAndLayoutTreeForElement(Element& element);
   // Whether a meta element of its tree may have named color schemes.
   bool MayHaveColorSchemeMeta() const { return may_have_color_scheme_meta_; }
@@ -1499,6 +1500,9 @@ class Document : public Node {
 
   // What RequestLayoutInFrame() asked for.
   void UpdateLayoutInFrame();
+  // Whether `element` or one around it has got a style since the last update
+  // that names an image of the document's styles that was not asked for yet.
+  bool HasNewStyleImages(const Element& element);
   // The list of `tree_root`, the document or one of its shadow roots, or null
   // until something has asked for it.
   static StyleSheetList* ExistingStyleSheetsOf(Node& tree_root);

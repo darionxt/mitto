@@ -162,7 +162,7 @@ uint32_t HashInt(uint32_t key) {
 // HashSet<CSSPropertyID> that they went into one after the other, in which
 // LoadPendingImages() loads their images. It shows in the requests of an
 // element with more than one. Of two that meet in the table, the first to go in
-// comes first: here by their numbers, in Blink as the cascade applies them.
+// comes first. StyleCascade::ApplyMatchResult() puts them in by their numbers.
 std::vector<size_t> InHashSetOrder(base::span<const size_t> properties) {
   if (properties.size() < 2) {
     return std::vector<size_t>(properties.begin(), properties.end());
@@ -265,6 +265,7 @@ void StyleImages::Add(Element& element,
   std::vector<size_t> pending;
   for (size_t i = 0; i < images.size(); ++i) {
     AddImagesOf(kImageProperties[i], style, images[i]);
+    KeepNew(images[i]);
     if (!images[i].empty()) {
       pending.push_back(i);
     }
@@ -272,14 +273,10 @@ void StyleImages::Add(Element& element,
   for (const size_t i : InHashSetOrder(pending)) {
     std::ranges::move(images[i], std::back_inserter(requests));
   }
-  for (const FilterOperations* const filters :
-       {&style.Filter(), &style.BackdropFilter()}) {
-    for (const FilterOperation& filter : *filters) {
-      if (filter.source && !IsLocal(*filter.source)) {
-        AddUrl(*filter.source, Kind::kSvgDocument, requests);
-      }
-    }
-  }
+  Requests documents;
+  AddFiltersOf(style, documents);
+  KeepNew(documents);
+  std::ranges::move(documents, std::back_inserter(requests));
   if (requests.empty()) {
     return;
   }
@@ -293,9 +290,20 @@ void StyleImages::Add(Element& element,
   std::ranges::move(requests, std::back_inserter(requests_));
 }
 
+bool StyleImages::NamesNew(const ComputedStyle& style) const {
+  Requests requests;
+  for (const CssPropertyId property : kImageProperties) {
+    AddImagesOf(property, style, requests);
+  }
+  AddFiltersOf(style, requests);
+  return std::ranges::any_of(requests, [this](const Request& request) {
+    return !by_value_.contains(request.url.get());
+  });
+}
+
 void StyleImages::AddImagesOf(CssPropertyId property,
                               const ComputedStyle& style,
-                              Requests& requests) {
+                              Requests& requests) const {
   switch (property) {
     case CssPropertyId::kBackgroundImage:
       for (const FillLayer& layer : style.BackgroundLayers().Layers()) {
@@ -353,6 +361,18 @@ void StyleImages::AddImagesOf(CssPropertyId property,
   }
 }
 
+void StyleImages::AddFiltersOf(const ComputedStyle& style,
+                               Requests& requests) const {
+  for (const FilterOperations* const filters :
+       {&style.Filter(), &style.BackdropFilter()}) {
+    for (const FilterOperation& filter : *filters) {
+      if (filter.source && !IsLocal(*filter.source)) {
+        requests.emplace_back(filter.source, Kind::kSvgDocument);
+      }
+    }
+  }
+}
+
 void StyleImages::Load() {
   AddAftersBefore(nullptr);
   const Requests requests = std::exchange(requests_, {});
@@ -366,7 +386,7 @@ void StyleImages::Load() {
 
 void StyleImages::AddImage(const StyleImage* image,
                            Kind kind,
-                           Requests& requests) {
+                           Requests& requests) const {
   if (image) {
     AddImage(image->Value(), kind, requests);
   }
@@ -374,11 +394,11 @@ void StyleImages::AddImage(const StyleImage* image,
 
 void StyleImages::AddImage(const CssValue& value,
                            Kind kind,
-                           Requests& requests) {
+                           Requests& requests) const {
   // StyleImageLoader::Load(). A gradient, a color, paint() and the `none` of a
   // cross-fade load nothing.
   if (const auto* const url = DynamicTo<CssUriValue>(&value)) {
-    AddUrl(*url, kind, requests);
+    requests.emplace_back(base::WrapRefCounted(url), kind);
   } else if (const auto* const pair = DynamicTo<CssCrossfadeValue>(&value)) {
     AddImage(pair->FromImage(), kind, requests);
     AddImage(pair->ToImage(), kind, requests);
@@ -387,17 +407,19 @@ void StyleImages::AddImage(const CssValue& value,
     const CssValue* const image =
         window ? BestImageOf(*set, window->DevicePixelRatio()) : nullptr;
     if (const auto* const best = DynamicTo<CssUriValue>(image)) {
-      AddUrl(*best, kind, requests);
+      requests.emplace_back(base::WrapRefCounted(best), kind);
     }
   }
 }
 
-void StyleImages::AddUrl(const CssUriValue& url,
-                         Kind kind,
-                         Requests& requests) {
-  if (by_value_.try_emplace(&url, kNotLoaded).second) {
-    requests.emplace_back(base::WrapRefCounted(&url), kind);
+void StyleImages::KeepNew(Requests& requests) {
+  Requests kept;
+  for (Request& request : requests) {
+    if (by_value_.try_emplace(request.url.get(), kNotLoaded).second) {
+      kept.push_back(std::move(request));
+    }
   }
+  requests = std::move(kept);
 }
 
 bool StyleImages::IsLocal(const CssUriValue& url) const {

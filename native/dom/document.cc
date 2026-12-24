@@ -2124,16 +2124,35 @@ Element* Document::ViewportDefiningElement() const {
 }
 
 void Document::UpdateStyleAndLayoutTreeForElement(Element& element) {
-  if (IsCurrentDocumentOfItsWindow() && element.IsConnected()) {
-    if (style_image_names_ && style_image_names_->HasNewNames() &&
-        !IsInFrameWithoutBox()) {
-      // Blink brings every style up to date here, and so loads their images
-      // before whatever its caller, a script, asks for next.
-      UpdateStyleAndLayoutTree();
-    }
-    EnsureStyleEngine(window_->Start(), MediaValuesFor(*window_))
-        .EnsureComputedStyle(element);
+  if (!IsCurrentDocumentOfItsWindow() || !element.IsConnected()) {
+    return;
   }
+  EnsureStyleEngine(window_->Start(), MediaValuesFor(*window_))
+      .EnsureComputedStyle(element);
+  // Blink brings every style up to date here if that of the element, or of one
+  // around it, is out of date, and so loads the images before whatever its
+  // caller, a script, asks for next.
+  if (NamesStyleImages() &&
+      (style_image_names_->HasNewNames() || HasNewStyleImages(element)) &&
+      !IsInFrameWithoutBox()) {
+    UpdateStyleAndLayoutTree();
+    style_engine_->EnsureComputedStyle(element);
+  }
+}
+
+bool Document::HasNewStyleImages(const Element& element) {
+  const uint64_t version = style_engine_->Version();
+  for (const Element* styled = &element; styled;
+       styled = styled->FlatTreeParentElement()) {
+    const ComputedStyle* const style = styled->ComputedStyleOf(version);
+    // An update gives no style to what is in display: none.
+    if (style && style != styled->BoxStyle() &&
+        !style->IsEnsuredInDisplayNone() &&
+        EnsureStyleImages().NamesNew(*style)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 void Document::SetMayHaveColorSchemeMeta() {

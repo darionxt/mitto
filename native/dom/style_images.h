@@ -118,6 +118,8 @@ class StyleImages final : public cppgc::GarbageCollected<StyleImages> {
   // before its pseudo-elements.
   void Add(Element& element, PseudoId pseudo_id, const ComputedStyle& style);
   void Load();
+  // Whether `style` names something that Add() has not had yet.
+  bool NamesNew(const ComputedStyle& style) const;
 
  private:
   class Image;
@@ -141,12 +143,15 @@ class StyleImages final : public cppgc::GarbageCollected<StyleImages> {
   };
   using Requests = std::vector<Request>;
 
+  // Adds all that `property`, or the filters, of `style` name to `requests`.
   void AddImagesOf(CssPropertyId property,
                    const ComputedStyle& style,
-                   Requests& requests);
-  void AddImage(const StyleImage* image, Kind kind, Requests& requests);
-  void AddImage(const CssValue& value, Kind kind, Requests& requests);
-  void AddUrl(const CssUriValue& url, Kind kind, Requests& requests);
+                   Requests& requests) const;
+  void AddFiltersOf(const ComputedStyle& style, Requests& requests) const;
+  void AddImage(const StyleImage* image, Kind kind, Requests& requests) const;
+  void AddImage(const CssValue& value, Kind kind, Requests& requests) const;
+  // Takes out what was asked for before, and marks the rest as asked for.
+  void KeepNew(Requests& requests);
   // Whether the document has an element of its own for the URL of a mask.
   bool IsLocal(const CssUriValue& url) const;
   // Has the ::after of each element load now that `element`, the next one, is
