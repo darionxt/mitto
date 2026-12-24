@@ -265,4 +265,9 @@ PseudoId UserAgentPartAround(const Element& host, const Element& child) {
   return kPseudoIdNone;
 }
 
+bool HasUserAgentPartAroundChildren(const Element& host) {
+  return HasUserAgentPart(host, kPseudoIdDetailsContent) ||
+         HasUserAgentPart(host, kPseudoIdPickerSelect);
+}
+
 }  // namespace mitto

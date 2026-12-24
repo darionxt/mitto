@@ -6,6 +6,9 @@
 #include "mitto/layout/layout_input_node.h"
 
 #include "mitto/dom/document.h"
+#include "mitto/dom/element.h"
+#include "mitto/dom/html_input_element.h"
+#include "mitto/dom/input_type.h"
 #include "mitto/layout/block_node.h"
 #include "mitto/layout/layout_view.h"
 
@@ -23,6 +26,15 @@ bool LayoutInputNode::IsQuirkyContainer() const {
 
 PhysicalSize LayoutInputNode::InitialContainingBlockSize() const {
   return box_->View()->InitialContainingBlockSize();
+}
+
+bool LayoutInputNode::IsSlider() const {
+  const Element* const element = box_->GetElement();
+  if (!element || !element->HasHTMLTagName(u"input")) {
+    return false;
+  }
+  return static_cast<const HTMLInputElement*>(element)->GetInputType().type() ==
+         InputType::Type::kRange;
 }
 
 const ComputedStyle& LayoutInputNode::FirstLineStyle() const {

@@ -956,6 +956,7 @@ mitto_bindings_interfaces = [
       "append",
       "before",
       "closest",
+      "computedStyleMap",
       "getAttribute",
       "getAttributeNS",
       "getAttributeNames",
@@ -3741,7 +3742,6 @@ mitto_bindings_interfaces = [
     name = "StylePropertyMapReadOnly"
     file = "style_property_map_read_only"
     header = "cssom/style_property_map_read_only"
-    made_by_known_gaps = true
   },
   {
     name = "StyleSheet"
