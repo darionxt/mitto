@@ -1565,7 +1565,7 @@ Known Gaps of the box tree and its layout:
 - A flexible box or a grid does not break across columns or pages, as no box does.
 - The rules between the items and lines of a flexible box or a grid, which `column-rule` and `row-rule` draw, have no geometry: only painting would use it, and nothing is painted.
 - `getComputedStyle()` takes a percentage in the padding of a grid item, or in its offsets along the lines, as one of the whole grid, where Chrome takes it of the item's area. Reading such a value is a [Known Gap](#what-a-known-gap-does), as is the width or height of an item with such a padding and `box-sizing: content-box`. The layout itself goes by the area.
-- `getComputedStyle()` gives `none` for the tracks that a subgrid with a baseline alignment takes from its parent, until the second layout. Chrome gives them from the first on. The sizes are the same.
+- `getComputedStyle()` gives `none` for the tracks that a subgrid takes from its parent, if it has a baseline alignment and its own tracks have fixed sizes, until the second layout. Chrome gives them from the first on. The sizes are the same.
 - A table that is an item of a column flexible box takes a flex basis without its captions, which Chrome adds to it.
 - A drop-down `select` gives none of its children a box, where Chrome lays out the box inside its button.
 - In the second layout of a flexible box whose items' scrollbars changed, Chrome keeps every box's scrollbars as they are, where here an item's may still change.
