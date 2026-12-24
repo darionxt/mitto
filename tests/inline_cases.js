@@ -110,6 +110,23 @@
       heights("sideways", "writing-mode: vertical-rl; text-orientation: sideways") +
       heights("turned", "writing-mode: sideways-rl"),
   );
+  // `super` and `sub` shift a box by a share of its parent's em, which `font-size-adjust` leaves as it is. The first
+  // box reaches past the line's own font, whichever that is.
+  const box = "width: 60px; height: 60px";
+  sizes(
+    "shifts by the em",
+    ["horizontal-tb", "vertical-rl"]
+      .flatMap((mode) =>
+        ["none", "1"].flatMap((adjust) =>
+          ["super", "sub"].map(
+            (align) => `<div id=${mode}-${adjust}-${align} style="writing-mode: ${mode}; float: left; font-size: 30px;
+              line-height: 0; font-size-adjust: ${adjust}"><i style="${box}; vertical-align: 0"></i><i
+              style="${box}; vertical-align: ${align}"></i></div>`,
+          ),
+        ),
+      )
+      .join(""),
+  );
   sizes(
     "a taller line among others",
     `<div id=text style="writing-mode: vertical-rl; height: 5px">a<br><span style="line-height: 50px">b</span><br>c
