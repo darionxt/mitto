@@ -7,8 +7,12 @@ How late the loop runs is a time on the wall clock, which grows whenever the ope
 CPU, so these tests run alone. Beside the tests of other pytest-xdist workers, the loop ran 0.64 seconds late once on a
 macOS runner. On a Mac with the tests held to its efficiency cores (taskpolicy -b), the loop's thread used at most a
 millisecond of CPU in each of the latest beats, of up to 0.2 seconds: the time went to waiting for a CPU, not to work.
+
+GitHub's macOS runners change their own network now and then, which rightly fails the requests that wait for a connection.
+So a load that ended through nothing else runs once more, and says so in a warning.
 """
 
+import contextlib
 import ctypes
 import http.server
 import json
@@ -17,15 +21,17 @@ import subprocess
 import sys
 import threading
 import time
-from collections.abc import Iterator
+import warnings
+from collections.abc import Generator
 from pathlib import Path
 from typing import Any, cast
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
-from mitto._native import find_library
+import mitto
 from tests import event_loops
+from tests.asyncio_load_client import NETWORK_CHANGED_EXIT_CODE, only_network_changes
 from tests.local_server import QuietServer
 
 pytestmark = pytest.mark.alone
@@ -99,16 +105,14 @@ class _Server(QuietServer):
             self.answers += 1
 
 
-@pytest.fixture
-def server() -> Iterator[_Server]:
-    with _Server(("127.0.0.1", 0), _Handler) as running:
-        threading.Thread(target=running.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True).start()
-        yield running
-        running.shutdown()
-
-
-def _url_of(server: _Server) -> str:
-    return f"http://127.0.0.1:{server.server_port}/"
+@contextlib.contextmanager
+def _running_server() -> Generator[_Server]:
+    with _Server(("127.0.0.1", 0), _Handler) as server:
+        threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True).start()
+        try:
+            yield server
+        finally:
+            server.shutdown()
 
 
 class _ThreadEntry(ctypes.Structure):
@@ -155,13 +159,23 @@ def _threads_of(pid: int) -> int:
     return len(listing.splitlines()) - 1
 
 
-def _lines_of(process: subprocess.Popen[str]) -> "queue.Queue[str]":
-    lines: queue.Queue[str] = queue.Queue()
+class _ClientEndedError(Exception):
+    """The client ended without the line that it had to print next. Its standard error is this test's, and says why."""
+
+    def __init__(self, exit_code: int) -> None:
+        super().__init__(f"the client ended with exit code {exit_code}; its standard error says why")
+        self.exit_code = exit_code
+
+
+def _lines_of(process: subprocess.Popen[str]) -> "queue.Queue[str | None]":
+    """Return the lines that a process prints, as they come, and None once it can print no more."""
+    lines: queue.Queue[str | None] = queue.Queue()
 
     def read() -> None:
         assert process.stdout is not None
         for line in process.stdout:
             lines.put(line)
+        lines.put(None)
 
     threading.Thread(target=read, daemon=True).start()
     return lines
@@ -173,50 +187,75 @@ def kind_of_loop(request: pytest.FixtureRequest) -> str:
     return request.param
 
 
-def run_load(load: str, url: str, size: int, kind_of_loop: str) -> dict[str, Any]:
-    """Run the client, and return what it printed, with the threads it had before the load and at most during it."""
-    if find_library() is None:
-        pytest.skip("no native library")
+def _next_line(process: subprocess.Popen[str], lines: "queue.Queue[str | None]") -> str:
+    line = lines.get(timeout=_RUN_SECONDS)
+    if line is None:
+        raise _ClientEndedError(process.wait(timeout=_RUN_SECONDS))
+    return line
+
+
+def _run_client(client: Path, load: str, size: int, kind_of_loop: str) -> dict[str, Any]:
     wait_on_a_thread = ["--wait-on-a-thread"] if event_loops.waits_on_a_thread(kind_of_loop) else []
-    arguments = [load, url, str(size), event_loops.loop_class_name(kind_of_loop), *wait_on_a_thread]
-    with subprocess.Popen(
-        [sys.executable, str(_CLIENT), *arguments], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True
-    ) as process:
-        assert process.stdin is not None
-        lines = _lines_of(process)
-        try:
-            ready, pid = lines.get(timeout=_RUN_SECONDS).split()
-            assert ready == "ready"
-            client = int(pid)
-            threads_before = _threads_of(client)
-            process.stdin.write("go\n")
-            process.stdin.flush()
-            most_threads = threads_before
-            deadline = time.monotonic() + _RUN_SECONDS
-            while lines.empty():
-                assert time.monotonic() < deadline
-                # A process that has ended before its line got here has no threads, and no list of them.
-                if process.poll() is None:
-                    most_threads = max(most_threads, _threads_of(client))
-                time.sleep(0.01)
-            result = json.loads(lines.get())
-        finally:
-            process.kill()
-    return {**result, "threads_before": threads_before, "most_threads": most_threads}
+    with _running_server() as server:
+        url = f"http://127.0.0.1:{server.server_port}/"
+        arguments = [load, url, str(size), event_loops.loop_class_name(kind_of_loop), *wait_on_a_thread]
+        with subprocess.Popen(
+            [sys.executable, str(client), *arguments], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True
+        ) as process:
+            assert process.stdin is not None
+            lines = _lines_of(process)
+            try:
+                ready, pid = _next_line(process, lines).split()
+                assert ready == "ready"
+                threads_before = _threads_of(int(pid))
+                process.stdin.write("go\n")
+                process.stdin.flush()
+                most_threads = threads_before
+                deadline = time.monotonic() + _RUN_SECONDS
+                while lines.empty():
+                    assert time.monotonic() < deadline, f"the load has not ended within {_RUN_SECONDS} seconds"
+                    # A process that has ended before its line got here has no threads, and no list of them.
+                    if process.poll() is None:
+                        most_threads = max(most_threads, _threads_of(int(pid)))
+                    time.sleep(0.01)
+                result = json.loads(_next_line(process, lines))
+            finally:
+                process.kill()
+        return {**result, "threads_before": threads_before, "most_threads": most_threads, "answers": server.answers}
 
 
-def test_a_thousand_requests_on_one_loop_take_no_thread_each(server: _Server, kind_of_loop: str) -> None:
-    result = run_load("concurrent", _url_of(server), 1000, kind_of_loop)
+def run_load(load: str, size: int, kind_of_loop: str, client: Path = _CLIENT) -> dict[str, Any]:
+    """Run the client against a server of its own, and return what it printed, with more that was seen from outside.
+
+    That is the threads that the client had before the load and at most during it, and how many small requests the server
+    answered. A load that only a change of the machine's network ended runs once more, from the start.
+
+    Raises:
+        _ClientEndedError: If the client ended without its result, through anything else or for the second time.
+    """
+    try:
+        return _run_client(client, load, size, kind_of_loop)
+    except _ClientEndedError as error:
+        if error.exit_code != NETWORK_CHANGED_EXIT_CODE:
+            raise
+    warnings.warn(f"ERR_NETWORK_CHANGED ended the load {load}, which runs once more", stacklevel=2)
+    return _run_client(client, load, size, kind_of_loop)
+
+
+@pytest.mark.usefixtures("native_library")
+def test_a_thousand_requests_on_one_loop_take_no_thread_each(kind_of_loop: str) -> None:
+    result = run_load("concurrent", 1000, kind_of_loop)
     print(result)
 
     assert result["ok"] == 1000
     assert result["right"] == 1000
     # And the one that the client made to be ready.
-    assert server.answers == 1001
+    assert result["answers"] == 1001
     assert result["most_threads"] - result["threads_before"] <= _MOST_NEW_THREADS
     assert result["lag_max"] < _MOST_LAG_SECONDS
 
 
+@pytest.mark.usefixtures("native_library")
 @pytest.mark.parametrize(
     ("load", "size"),
     [
@@ -227,13 +266,80 @@ def test_a_thousand_requests_on_one_loop_take_no_thread_each(server: _Server, ki
     ],
     ids=["stream_download_1GiB", "whole_download_256MiB", "iterable_upload_256MiB", "async_iterable_upload_256MiB"],
 )
-def test_the_loop_stays_responsive_during_a_large_body(
-    server: _Server, load: str, size: int, kind_of_loop: str
-) -> None:
-    result = run_load(load, _url_of(server), size, kind_of_loop)
+def test_the_loop_stays_responsive_during_a_large_body(load: str, size: int, kind_of_loop: str) -> None:
+    result = run_load(load, size, kind_of_loop)
     print(result)
 
     assert result["received"] == size
     assert result["lag_max"] < _MOST_LAG_SECONDS
     assert result["small_requests"] > 0
     assert result["small_max"] < _MOST_LAG_SECONDS * 2
+
+
+# What run_load() makes of a client that ends early
+
+
+# Asks the server for one answer, as the client does, then ends with the next of the exit codes in the file beside it.
+_STAND_IN_CLIENT = """
+import http.client, json, os, pathlib, sys, urllib.parse
+
+connection = http.client.HTTPConnection(urllib.parse.urlsplit(sys.argv[2]).netloc)
+connection.request("GET", "/small")
+connection.getresponse().read()
+print("ready", os.getpid(), flush=True)
+sys.stdin.readline()
+left = pathlib.Path(__file__).with_suffix(".json")
+exit_code, *others = json.loads(left.read_text())
+left.write_text(json.dumps(others))
+if exit_code:
+    print("what went wrong", file=sys.stderr)
+    sys.exit(exit_code)
+print("{}")
+"""
+
+
+@pytest.fixture
+def stand_in(tmp_path: Path) -> Path:
+    client = tmp_path / "client.py"
+    client.write_text(_STAND_IN_CLIENT)
+    return client
+
+
+def test_a_load_that_a_network_change_ended_runs_once_more_with_a_new_server(stand_in: Path) -> None:
+    left = stand_in.with_suffix(".json")
+    left.write_text(json.dumps([NETWORK_CHANGED_EXIT_CODE, 0]))
+
+    with pytest.warns(UserWarning, match="ERR_NETWORK_CHANGED ended the load concurrent"):
+        result = run_load("concurrent", 1, event_loops.KINDS[0], stand_in)
+
+    assert result["answers"] == 1
+    assert json.loads(left.read_text()) == []
+
+
+@pytest.mark.parametrize(
+    "exit_codes", [[1], [NETWORK_CHANGED_EXIT_CODE, 1], [NETWORK_CHANGED_EXIT_CODE, NETWORK_CHANGED_EXIT_CODE]]
+)
+@pytest.mark.filterwarnings("ignore:ERR_NETWORK_CHANGED")
+def test_a_load_that_ends_through_anything_else_or_a_second_network_change_fails_at_once(
+    stand_in: Path, exit_codes: list[int], capfd: pytest.CaptureFixture[str]
+) -> None:
+    left = stand_in.with_suffix(".json")
+    # A run more than the client may have would end well.
+    left.write_text(json.dumps([*exit_codes, 0]))
+
+    with pytest.raises(_ClientEndedError, match=f"exit code {exit_codes[-1]}"):
+        run_load("concurrent", 1, event_loops.KINDS[0], stand_in)
+
+    assert json.loads(left.read_text()) == [0]
+    assert capfd.readouterr().err.splitlines() == ["what went wrong"] * len(exit_codes)
+
+
+def test_a_client_tells_a_network_change_from_every_other_end() -> None:
+    changed = mitto.ConnectionFailedError("http://127.0.0.1/", -21, "GET", "ERR_NETWORK_CHANGED")
+    reset = mitto.ConnectionFailedError("http://127.0.0.1/", -101, "GET", "ERR_CONNECTION_RESET")
+
+    assert only_network_changes(changed)
+    assert only_network_changes(ExceptionGroup("", [changed, ExceptionGroup("", [changed, changed])]))
+    assert not only_network_changes(reset)
+    assert not only_network_changes(ExceptionGroup("", [changed, ExceptionGroup("", [changed, reset])]))
+    assert not only_network_changes(ValueError("ERR_NETWORK_CHANGED"))
