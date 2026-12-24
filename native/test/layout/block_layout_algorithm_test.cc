@@ -826,8 +826,9 @@ TEST(BlockLayoutAlgorithmTest, BlockStartAnnotationSpace) {
     LayOutWithAnnotations(tree);
     return TopOfFirstLine(tree, u"target");
   };
-  const LayoutUnit push_down = top(u"");
-  EXPECT_TRUE(push_down > LayoutUnit(15));
+  // The annotation reaches 28 pixels over the baseline, and the line only 8.
+  constexpr LayoutUnit kPushDown(20);
+  EXPECT_EQ(top(u""), kPushDown);
 
   // 20 pixels of margin and 10 of padding.
   EXPECT_EQ(top(u"margin-top: 20px; padding-top: 10px"), LayoutUnit(10));
@@ -835,12 +836,12 @@ TEST(BlockLayoutAlgorithmTest, BlockStartAnnotationSpace) {
   // when it is negative.
   EXPECT_EQ(
       top(u"margin-top: 20px; padding-top: 10px; border-width: 5px 0px 0px"),
-      push_down + 5);
+      kPushDown + 5);
   EXPECT_EQ(top(u"margin-top: 20px; padding-top: 10px; overflow: hidden"),
-            push_down);
+            kPushDown);
   EXPECT_EQ(top(u"margin-top: 20px; padding-top: 10px; contain: paint"),
-            push_down);
-  EXPECT_EQ(top(u"margin-top: -20px; padding-top: 10px"), push_down);
+            kPushDown);
+  EXPECT_EQ(top(u"margin-top: -20px; padding-top: 10px"), kPushDown);
 }
 
 TEST(BlockLayoutAlgorithmTest, PreviousSiblingBlockEndAnnotationSpace) {
@@ -857,29 +858,30 @@ TEST(BlockLayoutAlgorithmTest, PreviousSiblingBlockEndAnnotationSpace) {
     return base::StrCat(
         {u"<div id=target style='", style, u"'>", kTargetRuby, u"</div>"});
   };
-  // How far the annotation pushes its line down with nothing before the block.
-  const InlineTreeForTest alone(container(target(u"")));
-  LayOutWithAnnotations(alone);
-  const LayoutUnit push_down = TopOfFirstLine(alone, u"target");
-  EXPECT_TRUE(push_down > LayoutUnit(15));
-
+  // `top` is how far the target's annotation, which lacks 20 pixels, pushes its
+  // line down.
   struct Case {
     std::u16string_view previous_style;
     std::u16string previous;
     std::u16string_view target_style;
-    bool has_space;
+    int space;
+    int top;
   };
   for (const Case& test : {
-           Case{u"", previous_ruby, u"", true},
+           Case{u"", previous_ruby, u"", 19, 1},
            // It is not high enough for its content, which overflows.
            Case{u"height: 10px", base::StrCat({u"line1<br>", previous_ruby}),
-                u"", false},
-           Case{u"border-width: 0px 0px 5px", previous_ruby, u"", false},
-           Case{u"overflow: hidden", previous_ruby, u"", false},
-           Case{u"writing-mode: vertical-rl", previous_ruby, u"", false},
-           // It has no ruby, but much room under its text.
-           Case{u"line-height: 60px", u"normal text", u"", true},
-           Case{u"", previous_ruby, u"overflow: clip", true},
+                u"", 0, 20},
+           Case{u"border-width: 0px 0px 5px", previous_ruby, u"", 0, 20},
+           Case{u"overflow: hidden", previous_ruby, u"", 0, 20},
+           Case{u"writing-mode: vertical-rl", previous_ruby, u"", 0, 20},
+           // It has no ruby, but room under its text: less than the annotation
+           // needs, as much, and more.
+           Case{u"line-height: 40px", u"normal text", u"", 14, 6},
+           Case{u"line-height: 50px", u"normal text", u"", 19, 1},
+           Case{u"line-height: 52px", u"normal text", u"", 20, 0},
+           Case{u"line-height: 60px", u"normal text", u"", 24, 0},
+           Case{u"", previous_ruby, u"overflow: clip", 19, 1},
        }) {
     SCOPED_TRACE(
         base::StrCat({test.previous_style, u" | ", test.target_style}));
@@ -887,14 +889,11 @@ TEST(BlockLayoutAlgorithmTest, PreviousSiblingBlockEndAnnotationSpace) {
         base::StrCat({u"<div id=previous style='", test.previous_style, u"'>",
                       test.previous, u"</div>", target(test.target_style)})));
     LayOutWithAnnotations(tree);
-    const LayoutUnit space = To<LayoutBox>(tree.BoxOf(u"previous"))
-                                 .GetLayoutResult(0)
-                                 ->BlockEndAnnotationSpace();
-    EXPECT_EQ(space > LayoutUnit(), test.has_space);
-    // The annotation takes that room, and pushes its line down by the rest.
-    EXPECT_EQ(
-        TopOfFirstLine(tree, u"target"),
-        test.has_space ? (push_down - space).ClampNegativeToZero() : push_down);
+    EXPECT_EQ(To<LayoutBox>(tree.BoxOf(u"previous"))
+                  .GetLayoutResult(0)
+                  ->BlockEndAnnotationSpace(),
+              LayoutUnit(test.space));
+    EXPECT_EQ(TopOfFirstLine(tree, u"target"), LayoutUnit(test.top));
   }
 }
 
