@@ -15,10 +15,14 @@ namespace mitto {
 
 namespace {
 
+// Returns the lines of a name, or null if it has none. Blink returns an empty
+// list too, whose first line it then reads past the end. The automatic repeats
+// of a parent's tracks leave one where they push all lines of a subgrid's name
+// out of the subgrid.
 const std::vector<size_t>* FindLines(const NamedGridLinesMap& map,
                                      std::u16string_view named_line) {
   const auto it = map.find(std::u16string(named_line));
-  return it == map.end() ? nullptr : &it->second;
+  return it == map.end() || it->second.empty() ? nullptr : &it->second;
 }
 
 uint32_t LineAt(const std::vector<size_t>& indexes, size_t index) {
