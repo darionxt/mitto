@@ -39,6 +39,14 @@
 // Copyright (C) 2003, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc. All
 // rights reserved.
 // Copyright (C) 2006 Graham Dennis (graham.dennis@gmail.com)
+// Copyright (C) 1998, 1999 Torben Weis <weis@kde.org>
+//                     1999 Lars Knoll <knoll@kde.org>
+//                     1999 Antti Koivisto <koivisto@kde.org>
+//                     2000 Dirk Mueller <mueller@kde.org>
+// Copyright (C) 2004, 2005, 2006, 2007, 2008 Apple Inc. All rights reserved.
+//           (C) 2006 Graham Dennis (graham.dennis@gmail.com)
+//           (C) 2006 Alexey Proskuryakov (ap@nypop.com)
+// Copyright (C) 2009 Google Inc. All rights reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -96,6 +104,7 @@
 // Upstream: third_party/blink/renderer/core/css/style_engine.cc
 // Upstream: third_party/blink/renderer/core/dom/element.cc
 // Upstream: third_party/blink/renderer/core/dom/text.cc
+// Upstream: third_party/blink/renderer/core/frame/local_frame_view.cc
 // Upstream: third_party/blink/renderer/core/html/html_html_element.cc
 // Upstream: third_party/blink/renderer/core/html/html_slot_element.cc
 // Upstream: third_party/blink/renderer/core/layout/adjust_for_absolute_zoom.h
@@ -137,6 +146,7 @@
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/layout_quote.h"
 #include "mitto/layout/layout_view.h"
+#include "mitto/layout/scrollbars.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
 #include "mitto/style/content_data.h"
@@ -302,6 +312,13 @@ void BoxTree::Layout(const PhysicalSize& size) {
   view_->SetInitialContainingBlockSize(size);
   if (!view_->NeedsLayout()) {
     return;
+  }
+  // LocalFrameView::PerformLayout().
+  if (is_first_layout_with_body_ && document_->Body()) {
+    is_first_layout_with_body_ = false;
+    if (Scrollbars* const scrollbars = view_->GetScrollbars()) {
+      scrollbars->ForceVerticalForFirstLayout(*view_);
+    }
   }
   // LayoutView::LayoutRoot().
   const ComputedStyle& style = view_->Style();

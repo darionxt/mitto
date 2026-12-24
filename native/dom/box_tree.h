@@ -232,6 +232,8 @@ class BoxTree final : public cppgc::GarbageCollected<BoxTree> {
   cppgc::WeakMember<const Element> body_of_root_;
   // The StyleEngine::Version() that the boxes are of.
   uint64_t version_ = 0;
+  // Whether no layout yet had a body.
+  bool is_first_layout_with_body_ = true;
   // Whether some `content` had a quote at the last update.
   bool has_quotes_ = false;
 };
