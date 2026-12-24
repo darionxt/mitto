@@ -362,9 +362,9 @@ class ConstraintSpaceBuilder final {
     checks_.is_grid_layout_subtree_set = true;
 #endif
     EnsureRareData()->grid_layout_subtree =
-        grid_layout_subtree ? base::MakeRefCounted<GridLayoutSubtreeHolder>(
-                                  grid_layout_subtree)
-                            : nullptr;
+        grid_layout_subtree
+            ? base::MakeRefCounted<GridLayoutSubtreeHolder>(grid_layout_subtree)
+            : nullptr;
   }
 
   void SetIsAnonymous(bool b) { space_.bitfields_.is_anonymous = b; }
