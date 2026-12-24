@@ -19,7 +19,7 @@ import threading
 import time
 from collections.abc import Generator
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -37,6 +37,10 @@ _RECORD: dict[str, dict[str, Any]] = json.loads(
 # The cases where the Runtime differs from Chrome, by name, with the reason.
 _KNOWN_GAPS = {
     "content-visibility: auto": "content-visibility: auto is as visible: no rendering step finds what is on screen",
+}
+# The same of single lines of a page's log, by the page and what the line begins with.
+_KNOWN_GAPS_OF_LINES = {
+    ("a frame", "in a frame without a box: "): "a document has boxes even if its frame's element has none",
 }
 
 # The document that the cases run in.
@@ -271,9 +275,8 @@ def test_the_cases_are_those_of_the_recording(cases: dict[str, Any]) -> None:
     assert list(cases) == list(_RECORD["cases"])
 
 
-@pytest.mark.usefixtures("page_program")
-@pytest.mark.parametrize("name", list(PAGES))
-def test_a_page_gives_what_chrome_gives(name: str) -> None:
+def _open(name: str) -> dict[str, Any]:
+    """Return what the page of this name gave in a Session."""
     with (
         serve_pages() as server,
         mitto.Session() as session,
@@ -285,4 +288,29 @@ def test_a_page_gives_what_chrome_gives(name: str) -> None:
             record = json.loads(page.evaluate("JSON.stringify(window.record ?? null)", timeout=_TIMEOUT_SECONDS))
             if record is None:
                 time.sleep(0.05)
-    assert record == _RECORD["pages"][name]
+    assert isinstance(record, dict)
+    return cast(dict[str, Any], record)
+
+
+def _without_gaps(name: str, record: dict[str, Any]) -> dict[str, Any]:
+    """Return the record of the page of this name with each line that is a Known Gap cut to its beginning."""
+    gaps = [line for page, line in _KNOWN_GAPS_OF_LINES if page == name]
+    return record | {"log": [next((gap for gap in gaps if line.startswith(gap)), line) for line in record["log"]]}
+
+
+@pytest.mark.usefixtures("page_program")
+@pytest.mark.parametrize("name", list(PAGES))
+def test_a_page_gives_what_chrome_gives(name: str) -> None:
+    assert _without_gaps(name, _open(name)) == _without_gaps(name, _RECORD["pages"][name])
+
+
+@pytest.mark.usefixtures("page_program")
+@pytest.mark.parametrize(
+    "name",
+    [
+        pytest.param(name, marks=pytest.mark.xfail(reason=reason, strict=True))
+        for (name, _), reason in _KNOWN_GAPS_OF_LINES.items()
+    ],
+)
+def test_a_page_with_gaps_gives_what_chrome_gives(name: str) -> None:
+    assert _open(name) == _RECORD["pages"][name]

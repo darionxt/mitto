@@ -13,7 +13,10 @@
 #include <string>
 #include <string_view>
 
+#include "base/check.h"
+#include "base/memory/stack_allocated.h"
 #include "base/strings/utf_string_conversions.h"
+#include "base/threading/platform_thread.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/box_tree.h"
 #include "mitto/dom/document.h"
@@ -31,6 +34,28 @@ namespace mitto {
 
 namespace {
 
+// Reads the text of an element on a thread with a stack of `stack_size` bytes.
+class InnerTextThread final : public base::PlatformThread::Delegate {
+  STACK_ALLOCATED();
+
+ public:
+  explicit InnerTextThread(Element& element) : element_(&element) {}
+
+  std::u16string Run(size_t stack_size) {
+    base::PlatformThreadHandle thread;
+    CHECK(base::PlatformThread::Create(stack_size, this, &thread));
+    base::PlatformThread::Join(thread);
+    return text_;
+  }
+
+ private:
+  // base::PlatformThread::Delegate:
+  void ThreadMain() override { text_ = InnerTextOf(*element_); }
+
+  Element* const element_;
+  std::u16string text_;
+};
+
 // A document with boxes, which a document without a window does not make
 // itself.
 class LaidOutDocument {
@@ -41,9 +66,15 @@ class LaidOutDocument {
                                                       document_.Engine())) {}
 
   std::string InnerText(std::u16string_view id) const {
-    tree_->Update();
-    tree_->Layout(PhysicalSize(LayoutUnit(800), LayoutUnit(600)));
+    UpdateLayout();
     return base::UTF16ToUTF8(InnerTextOf(document_.ById(id)));
+  }
+
+  std::string InnerTextOnStackOf(size_t stack_size,
+                                 std::u16string_view id) const {
+    UpdateLayout();
+    return base::UTF16ToUTF8(
+        InnerTextThread(document_.ById(id)).Run(stack_size));
   }
 
   void SetStyle(std::u16string_view id, std::u16string_view style) const {
@@ -76,6 +107,11 @@ class LaidOutDocument {
   }
 
  private:
+  void UpdateLayout() const {
+    tree_->Update();
+    tree_->Layout(PhysicalSize(LayoutUnit(800), LayoutUnit(600)));
+  }
+
   Node* CreateSpan() const {
     return document_->CreateElement(html_names::kXhtmlNamespace, std::nullopt,
                                     u"span");
@@ -163,14 +199,16 @@ TEST(ElementInnerTest, HiddenTreeWhoseStyleWasAskedFor) {
   EXPECT_EQ(document.InnerText(u"target"), "a\nbc\nd");
 }
 
-// A call for each of its elements would use the thread's stack up.
+// A call for each of its elements would take more than the thread's stack. A
+// small one needs fewer elements for that.
 TEST(ElementInnerTest, DeeplyNestedHiddenTree) {
   const LaidOutDocument document(
       u"<body><div id=target>a<div id=hidden style='display: none'></div>b"
       u"</div>");
-  document.Nest(u"hidden", 50000, u"c");
-  EXPECT_EQ(document.InnerText(u"target"), "ab");
-  EXPECT_EQ(document.InnerText(u"hidden"), "c");
+  document.Nest(u"hidden", 10000, u"c");
+  constexpr size_t kStackSize = 512 * 1024;
+  EXPECT_EQ(document.InnerTextOnStackOf(kStackSize, u"target"), "ab");
+  EXPECT_EQ(document.InnerTextOnStackOf(kStackSize, u"hidden"), "c");
 }
 
 }  // namespace mitto
