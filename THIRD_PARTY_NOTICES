@@ -17601,6 +17601,7 @@ Files:
   native/encoding/text_encoding_registry.cc
   native/encoding/text_encoding_registry.h
   native/fonts/font_baseline.h
+  native/fonts/font_data.cc
   native/fonts/font_data.h
   native/fonts/font_data_for_range_set.h
   native/fonts/font_description.h
@@ -19089,6 +19090,7 @@ Files:
   native/dom/xslt_processor.h
   native/encoding/text_resource_decoder.cc
   native/encoding/text_resource_decoder.h
+  native/fonts/custom_font_data.cc
   native/fonts/custom_font_data.h
   native/fonts/font.cc
   native/fonts/font.h
@@ -22852,6 +22854,7 @@ Files of mitto:
   native/dom/xslt_processor.h
   native/encoding/text_resource_decoder.cc
   native/encoding/text_resource_decoder.h
+  native/fonts/custom_font_data.cc
   native/fonts/custom_font_data.h
   native/fonts/font.cc
   native/fonts/font.h
