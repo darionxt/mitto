@@ -219,6 +219,16 @@ class BoxTree final : public cppgc::GarbageCollected<BoxTree> {
   bool has_quotes_ = false;
 };
 
+// Whether an element around `element` keeps it from having a box, whatever its
+// own style is: with `content-visibility`, or as one that lays out no children,
+// such as <canvas> or a table's column. Its styles are up to date.
+//
+// A closed <details> and `hidden=until-found` do not count. Chrome lays out
+// what they hide about a second after a page's load, once its browser asks for
+// the page's content (AIPageContentAgent::ContentBuilder::Build()), which opens
+// each display lock that find-in-page can open.
+bool IsInHiddenContent(const Element& element);
+
 }  // namespace mitto
 
 #endif  // MITTO_DOM_BOX_TREE_H_

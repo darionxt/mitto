@@ -493,8 +493,13 @@ class Document : public Node {
   // The same once something changes that can change a style or the flat tree,
   // for what waits for a change that gives an element a box.
   void RequestLayoutAtNextChange(LayoutReason reason);
+  // LayoutView::CanHaveChildren() is false: the element of the document's
+  // frame, or of one around it, has no box, as in display: none or in hidden
+  // content (IsInHiddenContent()), so that Blink gives the document no styles
+  // and no boxes.
+  bool IsInFrameWithoutBox() const;
   // The box of the viewport, or null before the first of these updates and
-  // while the element of the document's frame has no box.
+  // while IsInFrameWithoutBox().
   LayoutView* GetLayoutView() const;
   // The element whose `overflow` is the viewport's, by the styles that the
   // boxes have: <html>, or <body> where that has none of its own.

@@ -1931,32 +1931,8 @@ StyleEngine& Document::EnsureStyleEngine(const PageStart& start,
   return *style_engine_;
 }
 
-namespace {
-
-// LayoutView::CanHaveChildren() is false: the element of `window`'s frame has
-// no box, as in display: none, once its own document's boxes are up to date.
-bool IsFrameOwnerWithoutBox(const Window& window) {
-  const Frame* const frame = window.GetFrame();
-  const Element* owner = frame ? frame->Owner() : nullptr;
-  if (!owner) {
-    return false;
-  }
-  owner->GetDocument().UpdateStyleAndLayoutTree();
-  // A frameset does not make the boxes of its frames yet, which Chrome's have
-  // whatever their display, so they go by its own.
-  for (const Node* parent = owner->ParentNode();
-       parent && parent->IsElementNode() &&
-       static_cast<const Element*>(parent)->HasHTMLTagName(u"frameset");
-       parent = parent->ParentNode()) {
-    owner = static_cast<const Element*>(parent);
-  }
-  return !owner->GetLayoutObject();
-}
-
-}  // namespace
-
 void Document::UpdateStyleAndLayoutTree() {
-  if (!IsCurrentDocumentOfItsWindow() || IsFrameOwnerWithoutBox(*window_)) {
+  if (!IsCurrentDocumentOfItsWindow() || IsInFrameWithoutBox()) {
     // Shutdown() drops them once the window has another document, which shows
     // only here, as does the loss of the box around them.
     if (box_tree_) {
@@ -2045,6 +2021,22 @@ void Document::UpdateLayoutInFrame() {
   if (reasons.Has(LayoutReason::kPluginElements)) {
     GetPluginUpdates().UpdateLayout();
   }
+}
+
+bool Document::IsInFrameWithoutBox() const {
+  for (const Frame* frame = window_ ? window_->GetFrame() : nullptr; frame;
+       frame = frame->Parent()) {
+    HTMLFrameOwnerElement* const owner = frame->Owner();
+    if (!owner) {
+      continue;
+    }
+    const ComputedStyle* const style = owner->EnsureComputedStyle();
+    if (!style || style->IsEnsuredInDisplayNone() ||
+        style->Display() == EDisplay::kNone || IsInHiddenContent(*owner)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 LayoutView* Document::GetLayoutView() const {
