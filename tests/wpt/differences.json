@@ -2819,7 +2819,6 @@
 {"test": "css/css-fonts/generic-family-keywords-002.html", "subtest": "font-family: -webkit-generic(nastaliq) treated as <font-family>, not <generic-name>", "chrome": "FAIL: assert_equals: expected 50 but got 25", "mitto": "PASS"},
 {"test": "css/css-fonts/generic-family-keywords-002.html", "subtest": "font-family: fangsong treated as <font-family>, not <generic-name>", "chrome": "FAIL: assert_equals: expected 50 but got 25", "mitto": "PASS"},
 {"test": "css/css-fonts/generic-family-keywords-003.html", "subtest": null, "chrome": "OK, 7 of 15 subtests pass", "mitto": "ERROR, 0 of 0 subtests pass", "differing": 15, "digest": "0c77bc6553073785", "owner": "M10"},
-{"test": "css/css-fonts/inheritance.html", "subtest": "Property font-style inherits", "chrome": "PASS", "mitto": "FAIL: assert_not_equals: got disallowed value \"italic\""},
 {"test": "css/css-fonts/matching/font-unicode-PUA.html", "subtest": "PUA character U+F000 is rendered with a non-generic font.", "chrome": "FAIL: assert_equals: expected 22 but got 17.3828125", "mitto": "PASS"},
 {"test": "css/css-fonts/matching/font-unicode-PUA.html", "subtest": "PUA character U+F001 is rendered with a non-generic font.", "chrome": "FAIL: assert_equals: expected 22 but got 12.3359375", "mitto": "PASS"},
 {"test": "css/css-fonts/matching/font-unicode-PUA.html", "subtest": "PUA character U+F002 is rendered with a non-generic font.", "chrome": "FAIL: assert_equals: expected 22 but got 12.3046875", "mitto": "PASS"},

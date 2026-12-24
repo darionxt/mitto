@@ -72,6 +72,9 @@ FONT_MEMBERS: Mapping[str, tuple[str, str]] = {
     "text-spacing-trim": ("text_spacing_trim", "ConvertKeyword<StyleFontDescription::TextSpacingTrim>"),
 }
 
+# The members that a property sets beside that one.
+_MORE_FONT_MEMBERS: Mapping[str, tuple[str, ...]] = {"font-style": ("style_syntax",)}
+
 # The properties that more than their own field depends on, which FontBuilder sets.
 _BY_FONT_BUILDER = frozenset({"font-family", "font-size", "letter-spacing", "word-spacing"})
 
@@ -120,12 +123,14 @@ def _font_application(name: str, property_: Any) -> _Application:
             "native/css/style_generator/style_builder_writer.py"
         )
     member, converter = FONT_MEMBERS[name]
-    place = f"state.font_builder().Description().{member}"
+    # The next font starts as the parent's, not as a new one as in Blink, so what is left out here stays the parent's.
+    members = (member, *_MORE_FONT_MEMBERS.get(name, ()))
+    place = "state.font_builder().Description()"
     converted = f"style_builder_converter::{converter}(value)" if converter else _converter(property_)
     return _Application(
-        initial=[f"{place} = StyleFontDescription().{member};"],
-        inherit=[f"{place} = parent.GetFontDescription().{member};"],
-        value=[f"{place} = {converted};"],
+        initial=[f"{place}.{part} = StyleFontDescription().{part};" for part in members],
+        inherit=[f"{place}.{part} = parent.GetFontDescription().{part};" for part in members],
+        value=[f"{place}.{member} = {converted};"],
     )
 
 
