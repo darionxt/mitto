@@ -6,6 +6,7 @@
 
 #include "mitto/style/style_cascade.h"
 
+#include <algorithm>
 #include <array>
 #include <string>
 #include <utility>
@@ -19,6 +20,7 @@
 #include "mitto/css/css_property_parser.h"
 #include "mitto/css/css_property_value.h"
 #include "mitto/css/css_property_value_set.h"
+#include "mitto/css/css_value_list.h"
 #include "mitto/css/css_variable_parser.h"
 #include "mitto/css/css_wide_keyword_value.h"
 #include "mitto/css/style_property_shorthand.h"
@@ -38,6 +40,18 @@ scoped_refptr<const CssValue> Unset() {
 bool IsKeyword(const CssValue& value, CssValueId id) {
   const auto* const keyword = DynamicTo<CssWideKeywordValue>(&value);
   return keyword && keyword->value_id() == id;
+}
+
+// CSSValue::EnsureScopedValue(): Blink gives math the tree of its sheet, also
+// in a plain list, but no math in a color, a function or another value.
+bool TakesTree(const CssValue& value) {
+  if (value.type() == CssValue::Type::kValueList) {
+    return std::ranges::any_of(To<CssValueList>(value),
+                               [](const scoped_refptr<const CssValue>& item) {
+                                 return TakesTree(*item);
+                               });
+  }
+  return CssMathFunctionValue::Is(value);
 }
 
 // The origin that `revert` in a declaration of `origin` goes back to.
@@ -227,7 +241,7 @@ void StyleCascade::LookupAndApply(const CssPropertyRef& property,
       property, origin == CascadeOrigin::kNone ? *Unset() : ValueAt(*priority),
       *priority, origin, resolver);
   // Also for the value of another rule that this one reverts to.
-  state_.SetValueTree(TreeOf(*priority));
+  state_.SetValueTree(TakesTree(*value) ? TreeOf(*priority) : nullptr);
   ApplyProperty(property, *value, state_);
 }
 

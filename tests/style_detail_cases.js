@@ -97,6 +97,19 @@
       deep: valuesOf(byId("deep", inner), names),
     };
   });
+  run("siblings in a value that takes no tree", () => {
+    show("<div id=host></div>");
+    const tree = inTree(byId("host"), "<i></i><i></i><i id=part part=part></i>");
+    sheetOf(`@function --twice(--x <number>) returns <number> { result: calc(var(--x) * 2) }
+      @function --plain(--x) { result: calc(var(--x) * 2) }
+      #host::part(part) { z-index: sibling-index(); order: --twice(sibling-index()); orphans: --plain(sibling-index());
+        transition-duration: 1s, calc(1s * sibling-index()); transform: translateX(calc(1px * sibling-index()));
+        color: rgb(calc(sibling-index() * 1) 0 0); background-size: calc(1px * sibling-index()) 1px;
+        font-size: calc(10px * sibling-index()); margin-left: calc(1em * sibling-index());
+        width: if(style(sibling-index() = 3): 3px; else: 1px) }`);
+    const names = "z-index order orphans transition-duration transform color background-size font-size margin-left width";
+    return valuesOf(byId("part", tree), names);
+  });
   run("siblings by the tree of the rule that is reverted", () => {
     show("<i></i><div id=host></div>");
     const tree = inTree(

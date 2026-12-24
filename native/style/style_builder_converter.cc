@@ -562,6 +562,8 @@ scoped_refptr<const CssValue> ConvertRegisteredPropertyValue(
     StyleResolverState& state,
     const CssValue& value,
     const CssParserContext* parser_context) {
+  // It is parsed from the tokens of a declaration, and so of no sheet's tree.
+  state.SetValueTree(nullptr);
   return ComputeRegisteredValue(value, ColorContextOf(state), parser_context);
 }
 

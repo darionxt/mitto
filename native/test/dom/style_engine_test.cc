@@ -425,6 +425,25 @@ TEST(StyleEngineTest, SiblingFunctions) {
   EXPECT_EQ(document.StyleOf(u"target").Height().Pixels(), 4);
 }
 
+// The tree of a rule holds only for math that is the value, or in a list of it.
+TEST(StyleEngineTest, SiblingFunctionsWithoutATree) {
+  const StyledDocument document(
+      u"<style>@function --twice(--x <number>) returns <number> {"
+      u"result: calc(var(--x) * 2) } #host::part(x) { --n: 1;"
+      u"z-index: sibling-index(); order: --twice(sibling-index());"
+      u"transition-duration: 1s, calc(1s * sibling-index());"
+      u"transform: translateX(calc(1px * sibling-index()));"
+      u"color: rgb(calc(sibling-index() * 1) 0 0) }</style><div id=host>"
+      u"<template shadowrootmode=open><i></i><i></i><i id=target part=x></i>"
+      u"</template></div>");
+  constexpr std::string_view kValues =
+      "z-index: 1; order: 6; transition-duration: 1s, 1s; "
+      "transform: matrix(1, 0, 0, 1, 3, 0); color: rgb(3, 0, 0)";
+  EXPECT_EQ(
+      ValuesOf(document.StyleOf(document.ById(u"host", u"target")), kValues),
+      kValues);
+}
+
 TEST(StyleEngineTest, SiblingFunctionsOfOtherTrees) {
   const StyledDocument document(
       u"<style>#host::part(x) { z-index: sibling-index(); "
