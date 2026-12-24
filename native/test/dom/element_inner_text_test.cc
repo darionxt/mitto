@@ -51,6 +51,9 @@ class LaidOutDocument {
                                                      std::u16string(style));
   }
 
+  // getComputedStyle(), which gives a hidden element a style too.
+  void AskForStyle(std::u16string_view id) const { document_.StyleOf(id); }
+
   // Puts `depth` elements, each in the one before, into the one with this id,
   // and `text` into the last. They go in by blocks, as each node that goes in
   // walks up what it goes into.
@@ -145,6 +148,18 @@ TEST(ElementInnerTest, ClosedDetails) {
   EXPECT_EQ(document.InnerText(u"target"), "a");
   EXPECT_EQ(document.InnerText(u"summary"), "a");
   EXPECT_EQ(document.InnerText(u"inside"), "");
+}
+
+TEST(ElementInnerTest, HiddenTreeWhoseStyleWasAskedFor) {
+  const LaidOutDocument document(
+      u"<body><div id=target>a<div id=hidden style='display: none'>b"
+      u"<i id=inside>c</i></div>d</div>");
+  EXPECT_EQ(document.InnerText(u"target"), "ad");
+  document.AskForStyle(u"inside");
+  EXPECT_EQ(document.InnerText(u"target"), "ad");
+  EXPECT_EQ(document.InnerText(u"inside"), "c");
+  document.SetStyle(u"hidden", u"");
+  EXPECT_EQ(document.InnerText(u"target"), "a\nbc\nd");
 }
 
 // A call for each of its elements would use the thread's stack up.
