@@ -1,0 +1,120 @@
+// Copyright 2018 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
+// The text of an element as it is rendered. tests/test_page_inner_text.py
+// compares more of it, and what sets it, with Chrome's.
+//
+// Upstream: third_party/blink/renderer/core/editing/element_inner_text_test.cc
+
+#include "mitto/dom/element_inner_text.h"
+
+#include <string>
+#include <string_view>
+
+#include "base/strings/utf_string_conversions.h"
+#include "mitto/bindings/script_wrappable.h"
+#include "mitto/dom/box_tree.h"
+#include "mitto/dom/element.h"
+#include "mitto/geometry/layout_unit.h"
+#include "mitto/geometry/physical_size.h"
+#include "mitto/test/dom/styled_document.h"
+#include "mitto/test/unit_test.h"
+#include "v8/include/cppgc/persistent.h"
+
+namespace mitto {
+
+namespace {
+
+// A document with boxes, which a document without a window does not make
+// itself.
+class LaidOutDocument {
+ public:
+  explicit LaidOutDocument(std::u16string_view markup)
+      : document_(markup),
+        tree_(bindings::MakeGarbageCollected<BoxTree>(*document_,
+                                                      document_.Engine())) {}
+
+  std::string InnerText(std::u16string_view id) const {
+    tree_->Update();
+    tree_->Layout(PhysicalSize(LayoutUnit(800), LayoutUnit(600)));
+    return base::UTF16ToUTF8(InnerTextOf(document_.ById(id)));
+  }
+
+  void SetStyle(std::u16string_view id, std::u16string_view style) const {
+    document_.ById(id).SetAttributeWithoutValidation(u"style",
+                                                     std::u16string(style));
+  }
+
+ private:
+  const StyledDocument document_;
+  const cppgc::Persistent<BoxTree> tree_;
+};
+
+}  // namespace
+
+// http://crbug.com/877498
+TEST(ElementInnerTest, ListItemWithLeadingWhiteSpace) {
+  const LaidOutDocument document(u"<body><li id=target> abc</li>");
+  EXPECT_EQ(document.InnerText(u"target"), "abc");
+}
+
+// http://crbug.com/877470
+TEST(ElementInnerTest, SVGElementAsTableCell) {
+  const LaidOutDocument document(
+      u"<body><div id=target>abc"
+      u"<svg><rect style='display:table-cell'></rect></svg>"
+      u"</div>");
+  EXPECT_EQ(document.InnerText(u"target"), "abc");
+}
+
+// http://crbug.com/878725
+TEST(ElementInnerTest, SVGElementAsTableRow) {
+  const LaidOutDocument document(
+      u"<body><div id=target>abc"
+      u"<svg><rect style='display:table-row'></rect></svg>"
+      u"</div>");
+  EXPECT_EQ(document.InnerText(u"target"), "abc");
+}
+
+// https://crbug.com/947422
+TEST(ElementInnerTest, OverflowingListItemWithFloatFirstLetter) {
+  const LaidOutDocument document(
+      u"<style>div { display: list-item; overflow: hidden; }"
+      u"div::first-letter { float: right; }</style>"
+      u"<body><div id=target>foo</div>");
+  EXPECT_EQ(document.InnerText(u"target"), "foo");
+}
+
+// https://crbug.com/1164747
+TEST(ElementInnerTest, GetInnerTextWithoutUpdate) {
+  const LaidOutDocument document(
+      u"<body><div id=target>ab<span>c</span></div>");
+  EXPECT_EQ(document.InnerText(u"target"), "abc");
+}
+
+// The rest are not Blink's. They ask what holds however a box is hidden: such
+// an element, and what is in it, has no text, and one that comes to show has.
+
+TEST(ElementInnerTest, HiddenContent) {
+  const LaidOutDocument document(
+      u"<body><div id=target>a<div id=hidden style='content-visibility: "
+      u"hidden'>b<i id=inside>c</i></div></div>");
+  EXPECT_EQ(document.InnerText(u"target"), "a");
+  EXPECT_EQ(document.InnerText(u"hidden"), "");
+  EXPECT_EQ(document.InnerText(u"inside"), "");
+  document.SetStyle(u"hidden", u"");
+  EXPECT_EQ(document.InnerText(u"target"), "a\nbc");
+  EXPECT_EQ(document.InnerText(u"inside"), "c");
+}
+
+TEST(ElementInnerTest, ClosedDetails) {
+  const LaidOutDocument document(
+      u"<body><details id=target><summary id=summary>a</summary>"
+      u"<p id=inside>b</p></details>");
+  EXPECT_EQ(document.InnerText(u"target"), "a");
+  EXPECT_EQ(document.InnerText(u"summary"), "a");
+  EXPECT_EQ(document.InnerText(u"inside"), "");
+}
+
+}  // namespace mitto
