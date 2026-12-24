@@ -26,6 +26,7 @@
 #include "mitto/layout/inline/logical_line_item.h"
 #include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_result.h"
+#include "mitto/layout/layout_text_combine.h"
 #include "mitto/layout/physical_box_fragment.h"
 #include "mitto/layout/relative_utils.h"
 #include "mitto/style/computed_style.h"
@@ -1031,6 +1032,14 @@ InlineLayoutStateStack::ApplyBaselineShift(uint32_t stack_index,
   const ComputedStyle& style = *box->style;
   const EVerticalAlign vertical_align = style.VerticalAlign();
   if (vertical_align == EVerticalAlign::kBaseline) {
+    return kPositionNotPending;
+  }
+
+  if (box->item && IsA<LayoutTextCombine>(box->item->GetLayoutObject()))
+      [[unlikely]] {
+    // Text content in text-combine-upright:all is layout in horizontally, so
+    // we don't need to move text combine box.
+    // See "text-combine-shrink-to-fit.html".
     return kPositionNotPending;
   }
 

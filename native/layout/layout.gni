@@ -55,6 +55,8 @@ mitto_layout_sources = [
   "//mitto/layout/layout_result.h",
   "//mitto/layout/layout_text.cc",
   "//mitto/layout/layout_text.h",
+  "//mitto/layout/layout_text_combine.cc",
+  "//mitto/layout/layout_text_combine.h",
   "//mitto/layout/layout_text_fragment.cc",
   "//mitto/layout/layout_text_fragment.h",
   "//mitto/layout/layout_utils.cc",

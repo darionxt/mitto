@@ -102,6 +102,7 @@ class LayoutInputNode {
 
   bool IsTable() const { return IsBlock() && box_->IsTable(); }
   bool IsTableCaption() const { return IsBlock() && box_->IsTableCaption(); }
+  bool IsTextCombine() const { return box_->IsLayoutTextCombine(); }
   bool IsTableSection() const { return IsBlock() && box_->IsTableSection(); }
   bool IsTableRow() const { return IsBlock() && box_->IsTableRow(); }
   bool IsTableCell() const { return IsBlock() && box_->IsTableCell(); }

@@ -32,6 +32,7 @@
 
 #include "mitto/layout/inline/inline_layout_algorithm.h"
 
+#include <algorithm>
 #include <optional>
 #include <utility>
 
@@ -39,6 +40,7 @@
 #include "base/containers/span.h"
 #include "base/dcheck_is_on.h"
 #include "mitto/dom/document.h"
+#include "mitto/fonts/font.h"
 #include "mitto/layout/block_node.h"
 #include "mitto/layout/constraint_space.h"
 #include "mitto/layout/exclusions/exclusion_space.h"
@@ -75,6 +77,7 @@
 #include "mitto/layout/space_utils.h"
 #include "mitto/layout/unpositioned_float.h"
 #include "mitto/style/computed_style.h"
+#include "mitto/style/style_font.h"
 
 namespace mitto {
 
@@ -516,9 +519,19 @@ void InlineLayoutAlgorithm::CreateLine(const LineLayoutOpportunity& opportunity,
   // at 0. Move them to the final baseline position, and set the logical top of
   // the line box to the line top.
   //
-  // Convert baseline relative block offset of `LogicalLineItem::rect` to
-  // to line box relative block offset.
-  line_container->MoveInBlockDirection(line_box_metrics.ascent);
+  // For text-combine-upright:all, the block offset should be zero to make
+  // combined text in 1em x 1em box.
+  if (Node().IsTextCombine()) [[unlikely]] {
+    // The effective size of combined text is 1em square[1]
+    // [1] https://drafts.csswg.org/css-writing-modes-3/#text-combine-layout
+    const LayoutUnit one_em = LayoutUnit::FromFloatRound(
+        Node().Style().GetFont()->GetFont().description().computed_size);
+    inline_size = std::min(inline_size, one_em);
+  } else {
+    // Convert baseline relative block offset of `LogicalLineItem::rect` to
+    // to line box relative block offset.
+    line_container->MoveInBlockDirection(line_box_metrics.ascent);
+  }
 
   container_builder_.SetInlineSize(inline_size);
 }

@@ -10,6 +10,7 @@
 
 #include "base/check_op.h"
 #include "mitto/dom/document.h"
+#include "mitto/fonts/font.h"
 #include "mitto/layout/box_fragment_builder.h"
 #include "mitto/layout/constraint_space.h"
 #include "mitto/layout/inline/inline_box_state.h"
@@ -23,12 +24,24 @@
 #include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/layout_result.h"
+#include "mitto/layout/layout_text_combine.h"
 #include "mitto/layout/logical_box_fragment.h"
 #include "mitto/layout/physical_box_fragment.h"
 #include "mitto/style/computed_style.h"
+#include "mitto/style/style_font.h"
 #include "mitto/text/bidi_paragraph.h"
 
 namespace mitto {
+
+namespace {
+
+// Blink's ComputedStyle::ComputedFontSizeAsFixed().
+LayoutUnit ComputedFontSizeAsFixed(const ComputedStyle& style) {
+  return LayoutUnit::FromFloatRound(
+      style.GetFont()->GetFont().description().computed_size);
+}
+
+}  // namespace
 
 LogicalLineBuilder::LogicalLineBuilder(InlineNode node,
                                        const ConstraintSpace& constraint_space,
@@ -126,6 +139,15 @@ InlineBoxState* LogicalLineBuilder::HandleItemResults(
                            item_result.inline_size - hyphen_inline_size,
                            box->text_height, item.BidiLevel());
         PlaceHyphen(item_result, hyphen_inline_size, line_box, box);
+      } else if (node_.IsTextCombine()) [[unlikely]] {
+        // We make combined text at block offset 0 with 1em height.
+        // Painter paints text at block offset + |font.internal_leading / 2|.
+        const LayoutUnit one_em = ComputedFontSizeAsFixed(item.Style());
+        const LayoutUnit text_height = one_em;
+        const LayoutUnit text_top = LayoutUnit();
+        line_box->AddChild(item, item_result, item_result.TextOffset(),
+                           text_top, item_result.inline_size, text_height,
+                           item.BidiLevel());
       } else {
         line_box->AddChild(item, item_result, item_result.TextOffset(),
                            box->text_top, item_result.inline_size,
@@ -298,8 +320,24 @@ InlineBoxState* LogicalLineBuilder::PlaceAtomicInline(
   InlineBoxState* box = box_states_->OnOpenTag(
       constraint_space_, item, *item_result, baseline_type_, *line_box);
 
-  PlaceLayoutResult(item_result, line_box, box,
-                    box->margins.inline_start + item_result->spacing_before);
+  if (!IsA<LayoutTextCombine>(layout_object)) [[likely]] {
+    PlaceLayoutResult(item_result, line_box, box,
+                      box->margins.inline_start + item_result->spacing_before);
+  } else {
+    // The metrics should be as text instead of atomic inline box.
+    const ComputedStyle& style = layout_object->Parent()->Style();
+    box->ComputeTextMetrics(style, style.GetFont()->GetFont(), baseline_type_);
+    // Note: |item_result->spacing_before| is non-zero if this |item_result|
+    // is |LayoutTextCombine| and after CJK character.
+    // See "text-combine-justify.html".
+    const LayoutUnit inline_offset =
+        box->margins.inline_start + item_result->spacing_before;
+    line_box->AddChild(item_result->layout_result.Get(),
+                       LogicalOffset{inline_offset, box->text_top},
+                       item_result->inline_size, /*children_count=*/0,
+                       item.BidiLevel());
+    item_result->layout_result = nullptr;
+  }
 
   return box_states_->OnCloseTag(constraint_space_, line_box, box,
                                  baseline_type_);

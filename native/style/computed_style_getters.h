@@ -120,6 +120,7 @@ class ComputedStyleGetters : public ComputedStyleBase {
   bool HasAppliedTextDecorations() const {
     return GetTextDecorationLine() != TextDecorationLine::kNone;
   }
+  bool HasTextCombine() const { return TextCombine() != ETextCombine::kNone; }
   // Whether outline asks for one. HasPaintedOutline() says whether it shows.
   bool HasOutline() const {
     return OutlineWidth() > 0 ? OutlineStyle() > EBorderStyle::kHidden

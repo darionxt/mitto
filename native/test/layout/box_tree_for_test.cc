@@ -380,6 +380,9 @@ void SetKeyword(ComputedStyleBuilder& builder,
     builder.SetTextAutospace(ToKeyword<ETextAutospace>(
         value, {{"no-autospace", ETextAutospace::kNoAutospace},
                 {"normal", ETextAutospace::kNormal}}));
+  } else if (property == "text-combine-upright") {
+    builder.SetTextCombine(ToKeyword<ETextCombine>(
+        value, {{"all", ETextCombine::kAll}, {"none", ETextCombine::kNone}}));
   } else if (property == "text-indent") {
     builder.SetTextIndent(ToLength(value));
   } else if (property == "text-justify") {
@@ -441,6 +444,8 @@ void SetKeyword(ComputedStyleBuilder& builder,
   } else if (property == "writing-mode") {
     builder.SetWritingMode(ToKeyword<WritingMode>(
         value, {{"horizontal-tb", WritingMode::kHorizontalTb},
+                {"sideways-lr", WritingMode::kSidewaysLr},
+                {"sideways-rl", WritingMode::kSidewaysRl},
                 {"vertical-lr", WritingMode::kVerticalLr},
                 {"vertical-rl", WritingMode::kVerticalRl}}));
   } else {
@@ -576,6 +581,9 @@ void BoxTreeForTest::SetDeclarations(ComputedStyleBuilder& builder,
     is_blockified |=
         parts[0] == "float" || parts[1] == "absolute" || parts[1] == "fixed";
   }
+  // As Blink's FontBuilder gives the font the orientation of the writing mode
+  // and `text-orientation`.
+  builder.UpdateFontOrientation();
   const bool is_inline = builder.BuildStyle()->Display() == EDisplay::kInline;
   builder.SetIsOriginalDisplayInlineType(is_inline);
   if (is_inline && is_blockified) {
