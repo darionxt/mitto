@@ -1481,6 +1481,8 @@ A page learns its machine's fonts from how wide text comes out, so a Page has th
 
 `fonts_test` checks the fonts against what Chrome on Windows 10 and on Windows 11 made of the same ones, and the rest with the cases of Blink's own tests ([building.md](building.md#the-fonts-test)).
 
+**Web fonts.** [`native/web_fonts`](../native/web_fonts) makes one sfnt of a font file that a page would load, or refuses it, as Chrome does ([building.md](building.md#the-web-font-decoders-tests)); the Page program does not call it yet. Unpacking a WOFF2 file can take up to 100 times the file's size in the memory of the Page's process for a moment, as in Chrome.
+
 **Known Gaps**. The first three, and the one of variation selectors, are gaps of the numbers, which the caller's copy of a font fills. How close text then comes to Chrome's is measured with a font of our own so far, and not yet with Windows'.
 
 - A font's rules that change a glyph by its neighbours, by the features of one script or by the text's language are not in the numbers. The counts are of the runs at four scales that [persona.md](persona.md#the-fonts) describes, and the same on Windows 10 and Windows 11 where there is one.

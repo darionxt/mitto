@@ -1,19 +1,10 @@
-# The libraries that the Runtime's web fonts and layout build on, as Chromium
-# builds them: OTS and woff2, which sanitize and decode a web font. The source
-# export holds what this group's builds read (docs/building.md, "Make the
-# source export"), so that each can be used without a new export.
-#
-# The Page program links none of them yet: //mitto:runtime builds this group
-# for the export, and the target that first links one takes it out of here.
-# libraries_test links them all, so that a file or a function that one lacks
-# stops the build of the Host that asks for it.
+# The libraries that the Runtime's layout builds on, as Chromium builds them.
+# The source export holds what this group's builds read (docs/building.md, "Make
+# the source export"). libraries_test links and calls them, so that a file or a
+# function that one lacks stops the build of the Host that asks for it.
 
 group("libraries") {
-  deps = [
-    ":libraries_test",
-    "//third_party/ots",
-    "//third_party/woff2:woff2_dec",
-  ]
+  deps = [ ":libraries_test" ]
 }
 
 # The emoji segmenter's scanner, a C file that the code which uses it includes,
@@ -29,8 +20,6 @@ executable("libraries_test") {
   deps = [
     "//mitto/skia:geometry_skia",
     "//mitto/skia:path",
-    "//third_party/ots",
-    "//third_party/woff2:woff2_dec",
     "//ui/gfx/geometry",
   ]
 }

@@ -612,6 +612,7 @@ group("mitto") {
     ":orb_test",
     "css",
     "html",
+    "web_fonts",
   ]
   if (use_libfuzzer) {
     deps += [
