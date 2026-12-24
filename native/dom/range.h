@@ -150,6 +150,13 @@ class Range final : public NodeRange {
 
   // What the document tells it, as the DOM standard's live range steps.
   void NodeWillBeRemoved(Node& node);
+  // Blink's FixupRemovedNodeAcrossShadowBoundary() and
+  // FixupRemovedChildrenAcrossShadowBoundary(), of the sequential focus
+  // navigation starting point alone: a boundary in a shadow tree inside `node`,
+  // or inside a child of `container` or of `container`'s own shadow tree, moves
+  // to the place of `node`, or to the start of `container`.
+  void FixUpRemovedNodeAcrossShadowBoundary(Node& node);
+  void FixUpRemovedChildrenAcrossShadowBoundary(Node& container);
   void DidInsertNode(Node& node);
   void DidReplaceText(CharacterData& node,
                       uint32_t offset,

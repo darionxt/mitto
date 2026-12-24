@@ -782,17 +782,8 @@ void HTMLInputElement::SetChecked(bool checked) {
   if (radio_button_group_form_ && was_checked != checked) {
     radio_button_group_form_->RadioButtonChanged();
   }
-  // RadioButtonGroup::UpdateCheckedState(): the group forgets the button that
-  // last got the focus once one is checked, or that one is unchecked.
-  if (in_radio_button_group_ && was_checked != checked &&
-      GetCheckableType() == CheckableType::kRadio) {
-    if (checked) {
-      for (HTMLInputElement* const button : RadioButtonGroup()) {
-        button->is_last_focused_radio_button_ = false;
-      }
-    } else {
-      is_last_focused_radio_button_ = false;
-    }
+  if (was_checked != checked) {
+    UpdateLastFocusedRadioButton();
   }
   if (was_checked == checked || !checked ||
       GetCheckableType() != CheckableType::kRadio) {
@@ -886,6 +877,14 @@ void HTMLInputElement::DidMoveToNewDocument(Document& old_document) {
   }
   // The old document's layout tree update attaches nothing here.
   attach_requested_ = false;
+  // Its form's group came with it, and still remembers it.
+  if (is_last_focused_radio_button_) {
+    old_document.LastFocusedRadioButtons().EraseIf(
+        [this](const HTMLInputElement* button) {
+          return !button || button == this;
+        });
+    GetDocument().LastFocusedRadioButtons().push_back(this);
+  }
   TextControlElement::DidMoveToNewDocument(old_document);
 }
 
@@ -963,9 +962,63 @@ bool HTMLInputElement::IsImageButton() const {
   return input_type_ && input_type_->type() == InputType::Type::kImage;
 }
 
-void HTMLInputElement::RemoveFromRadioButtonGroup() {
-  in_radio_button_group_ = false;
+bool HTMLInputElement::SharesRadioButtonGroupWith(
+    const HTMLInputElement& other) const {
+  const std::optional<std::u16string_view> name = NameOf(*this);
+  return in_radio_button_group_ && other.in_radio_button_group_ && name &&
+         !name->empty() && NameOf(other) == name &&
+         GetCheckableType() == CheckableType::kRadio &&
+         other.GetCheckableType() == CheckableType::kRadio &&
+         Form() == other.Form() && (Form() || &TreeRoot() == &other.TreeRoot());
+}
+
+HTMLInputElement* HTMLInputElement::LastFocusedRadioButtonOfGroup() const {
+  const auto& buttons = GetDocument().LastFocusedRadioButtons();
+  for (size_t i = 0; i < buttons.size(); ++i) {
+    HTMLInputElement* const button = buttons[i];
+    if (button && SharesRadioButtonGroupWith(*button)) {
+      return button;
+    }
+  }
+  return nullptr;
+}
+
+void HTMLInputElement::RememberAsLastFocusedRadioButton() {
+  if (is_last_focused_radio_button_) {
+    return;
+  }
+  if (HTMLInputElement* const button = LastFocusedRadioButtonOfGroup()) {
+    button->ForgetLastFocusedRadioButton();
+  }
+  is_last_focused_radio_button_ = true;
+  GetDocument().LastFocusedRadioButtons().push_back(this);
+}
+
+void HTMLInputElement::ForgetLastFocusedRadioButton() {
+  if (!is_last_focused_radio_button_) {
+    return;
+  }
   is_last_focused_radio_button_ = false;
+  GetDocument().LastFocusedRadioButtons().EraseIf(
+      [this](const HTMLInputElement* button) {
+        return !button || button == this;
+      });
+}
+
+void HTMLInputElement::UpdateLastFocusedRadioButton() {
+  if (!in_radio_button_group_ || GetCheckableType() != CheckableType::kRadio) {
+    return;
+  }
+  if (!Checked()) {
+    ForgetLastFocusedRadioButton();
+  } else if (HTMLInputElement* const button = LastFocusedRadioButtonOfGroup()) {
+    button->ForgetLastFocusedRadioButton();
+  }
+}
+
+void HTMLInputElement::RemoveFromRadioButtonGroup() {
+  ForgetLastFocusedRadioButton();
+  in_radio_button_group_ = false;
   if (radio_button_group_form_) {
     radio_button_group_form_->RemoveRadioButton(*this);
     radio_button_group_form_ = nullptr;
@@ -1015,6 +1068,9 @@ void HTMLInputElement::AttributeChanged(const QualifiedName& name,
     // which Checked() reads from it, and a radio button that it checks
     // unchecks the others of its group, those of its tree too when it has
     // no form and is not connected.
+    if (!dirty_checkedness_ && !new_value != !old_value) {
+      UpdateLastFocusedRadioButton();
+    }
     if (!dirty_checkedness_ && new_value && !old_value &&
         GetCheckableType() == CheckableType::kRadio) {
       UncheckOthersOfRadioButtonGroup();
@@ -1222,15 +1278,8 @@ bool HTMLInputElement::IsKeyboardFocusable() const {
   }
   // Something focusable between the buttons stays a stop, but once a button
   // of the group has had the focus, Tab skips the others.
-  const std::optional<std::u16string_view> name = NameOf(*this);
-  if (in_radio_button_group_ && name && !name->empty()) {
-    for (const HTMLInputElement* const button : self->RadioButtonGroup()) {
-      if (button->is_last_focused_radio_button_ && button != this) {
-        return false;
-      }
-    }
-  }
-  return true;
+  const HTMLInputElement* const last_focused = LastFocusedRadioButtonOfGroup();
+  return !last_focused || last_focused == this;
 }
 
 void HTMLInputElement::SetFocused(bool now_focused, FocusType focus_type) {
@@ -1239,9 +1288,7 @@ void HTMLInputElement::SetFocused(bool now_focused, FocusType focus_type) {
   const std::optional<std::u16string_view> name = NameOf(*this);
   if (IsFocused() && in_radio_button_group_ && name && !name->empty() &&
       GetCheckableType() == CheckableType::kRadio) {
-    for (HTMLInputElement* const button : RadioButtonGroup()) {
-      button->is_last_focused_radio_button_ = button == this;
-    }
+    RememberAsLastFocusedRadioButton();
   }
 }
 

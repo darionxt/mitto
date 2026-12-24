@@ -61,6 +61,14 @@ std::vector<Node*> FlatTreeChildren(const Element& element) {
 
 namespace {
 
+// Whether `node`, a child of `parent` or of its shadow root, is one that
+// FlatChildren() gives it.
+bool IsFlatChildOf(const Node& node, const Node& parent) {
+  return parent.IsDocumentNode() ||
+         ((node.IsElementNode() || node.IsTextNode()) &&
+          node.FlatTreeParent() == &parent);
+}
+
 std::vector<Node*> FlatChildren(const Node& node) {
   if (node.IsElementNode()) {
     return FlatTreeChildren(static_cast<const Element&>(node));
@@ -76,6 +84,15 @@ Node* FlatSibling(const Node& node, bool next) {
   const Node* const parent = node.FlatTreeParent();
   if (!parent) {
     return nullptr;
+  }
+  // Its siblings in the DOM that have the same parent in the flat tree, but for
+  // what a slot takes, whose order the slot has.
+  if (node.ParentNode() == parent || node.ParentNode()->IsShadowRoot()) {
+    Node* sibling = next ? node.NextSibling() : node.PreviousSibling();
+    while (sibling && !IsFlatChildOf(*sibling, *parent)) {
+      sibling = next ? sibling->NextSibling() : sibling->PreviousSibling();
+    }
+    return sibling;
   }
   const std::vector<Node*> children = FlatChildren(*parent);
   const auto it = std::find(children.begin(), children.end(), &node);

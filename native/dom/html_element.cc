@@ -1233,9 +1233,15 @@ const HTMLElement* HTMLElement::TopLayerElementPopoverAncestor(
 }
 
 void HTMLElement::SetPopoverInvoker(Element* invoker) {
-  popover_data_->set_invoker(invoker);
+  // An invoker points to the popover that it invoked last, and to none once any
+  // of its popovers has let go of it.
+  Element* const old_invoker = popover_data_->invoker();
   HeapVector<HTMLElement>& invoked = GetDocument().InvokedPopovers();
-  invoked.EraseIf([this](HTMLElement* item) { return item == this; });
+  invoked.EraseIf([old_invoker, invoker](HTMLElement* popover) {
+    Element* const its_invoker = popover->GetPopoverData()->invoker();
+    return its_invoker == old_invoker || its_invoker == invoker;
+  });
+  popover_data_->set_invoker(invoker);
   if (invoker) {
     invoked.push_back(this);
   }

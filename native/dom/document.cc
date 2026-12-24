@@ -130,6 +130,7 @@
 #include "mitto/dom/html_element_factory.h"
 #include "mitto/dom/html_frame_owner_element.h"
 #include "mitto/dom/html_head_element.h"
+#include "mitto/dom/html_input_element.h"
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/html_plugin_element.h"
 #include "mitto/dom/html_script_element.h"
@@ -415,6 +416,7 @@ void Document::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(popover_removal_root_);
   visitor->Trace(focused_element_);
   visitor->Trace(sequential_focus_navigation_starting_point_);
+  last_focused_radio_buttons_.Trace(visitor);
 }
 
 void Document::SetPopoverHintStackParent(HTMLElement* parent) {
@@ -2187,6 +2189,13 @@ void Document::ProcessUrlFragment(const GURL& url) {
   // fragment may scroll to it: on every navigation but one whose scroll
   // offset comes back from history, which a Page, without layout, never
   // restores.
+  // The fragment of an SVG document in a frame, or one that indicates no
+  // element of it, moves neither the scroll nor the focus.
+  if (content_type_ == u"image/svg+xml" &&
+      (!css_target_ || !window_ || !window_->GetFrame() ||
+       window_->GetFrame()->Parent())) {
+    return;
+  }
   if (!anchor) {
     return;
   }
