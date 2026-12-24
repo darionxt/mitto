@@ -9,10 +9,10 @@
 #include <optional>
 
 #include "base/check_op.h"
+#include "mitto/geometry/physical_size.h"
 #include "mitto/layout/absolute_utils.h"
 #include "mitto/layout/constraint_space_builder.h"
 #include "mitto/layout/disable_layout_side_effects_scope.h"
-#include "mitto/geometry/physical_size.h"
 #include "mitto/layout/geometry/writing_mode_converter.h"
 #include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_inline.h"
