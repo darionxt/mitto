@@ -1,0 +1,18 @@
+{
+ "chrome": "157.0.8103.79",
+ "cases": {
+  "bounding rects of blocks": {"plain": "8,8 500x20", "boxed": "18,33 60x30", "fraction": "8.296875,68 10.390625x7.6875", "relative": "12,72.6875 500x10", "percent": "8,85.6875 166.5x1", "nested": "14,92.6875 488x5", "none": "0,0 0x0", "contents": "0,0 0x0", "in_contents": "8,103.6875 500x4", "zoomed": "10,109.6875 10x10"},
+  "client rect lists": {"types": "true true", "fresh": "true true", "block": "11,11 494x6", "length": 1, "past": "null", "none": 0, "contents": 0},
+  "offsets": {"rel": "18,18 480x55 body", "a": "6,6 22x32 rel", "b": "1,43 11x4 rel", "c": "2,47 10x3 rel", "static": "12,83 492x8 body", "d": "15,86 486x2 body", "zoomed": "1,43 5x5 div", "body": "0,0 740x99 null", "html": "0,0 756x115 null"},
+  "offset parents": {"fixed": "null", "in_fixed": "fixed", "rel": "body", "absolute": "rel", "contained": "body", "in_contained": "contained", "zoom": "div", "unzoomed": "zoom", "still_zoomed": "div", "none": "null", "in_none": "null", "contents": "null", "in_contents": "body", "body": "null", "html": "null", "detached": "null"},
+  "offsets through a open shadow tree": {"slotted": "0,12 500x4 host", "inner": "0,2 500x17 host", "after": "0,14 500x2 inner", "slotted_rect": "8,21 500x4"},
+  "offsets through a closed shadow tree": {"slotted": "0,12 500x4 host", "inner": "0,2 500x17 host", "after": "0,14 500x2 inner", "slotted_rect": "8,21 500x4"},
+  "client and scroll sizes": {"hidden": "5,3 108x58 scroll 308x258", "visible": "0,0 110x60 scroll 215x85", "small": "1,1 100x50 scroll 100x50", "clip": "0,0 40x20 scroll 90x60", "fraction": "1,1 11x8 scroll 11x8", "none": "0,0 0x0 scroll 0x0", "body": "0,0 740x206 scroll 740x206", "html": "0,0 756x413 scroll 756x413"},
+  "check visibility": {"plain": "true true true true true", "hidden": "true false false true true", "visible_in_hidden": "true true true true true", "transparent": "true true true false false", "none": "false false false false false", "locked": "true true true true true", "skipped": "false false false false false", "contents": "false false false false false"},
+  "current CSS zoom": {"one": 1, "two": 2, "three": 3, "none": 1},
+  "image x and y": {"block": "15,8", "nested": "13,19", "none": "0,0"},
+  "reads after a change": {"before": "8,18 500x5", "after": "8,38 500x5", "width": 40, "top": 8},
+  "current CSS zoom after a change": {"before": 1, "after": 2},
+  "elements without boxes": "0,0 0x0 | 0 | 0,0 0x0 null | 0,0 0x0 scroll 0x0 | false | 1"
+ }
+}

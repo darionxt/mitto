@@ -203,7 +203,7 @@ bool HanKerning::AppendIndices(uint32_t start,
   if (!MayApplyTo(text_.substr(start, end - start))) {
     return false;
   }
-  const FontData& font_data = font.han_kerning_data();
+  const FontData& font_data = font.HanKerningData(options.is_horizontal);
   if (!font_data.has_alternate_spacing) {
     return false;
   }
@@ -239,7 +239,7 @@ bool HanKerning::AppendIndices(uint32_t start,
   }
 
   if (font_data.has_contextual_spacing) {
-    // The `chws` feature can handle characters in a run.
+    // The `chws`/`vchw` features can handle characters in a run.
     // Compute the end edge if there are following runs.
     if (options.apply_end) {
       indices.push_back(end - 1);
@@ -298,21 +298,21 @@ void HanKerning::PrepareFallback() {
   }
 }
 
-HanKerning::FontData::FontData(const FontFace& face) {
+HanKerning::FontData::FontData(const FontFace& face, bool is_horizontal) {
   // Exclude "Yu Gothic UI" until the fonts are fixed. crbug.com/331123676
-  if (!face.has_half_widths() ||
+  if (!face.has_half_widths(is_horizontal) ||
       face.table().Text(face.numbers().postscript).starts_with("YuGothicUI")) {
     return;
   }
   has_alternate_spacing = true;
-  has_contextual_spacing = face.has_contextual_half_widths();
+  has_contextual_spacing = face.has_contextual_half_widths(is_horizontal);
 
   // The glyphs' bounds tell the types, and tools/fonts/faces.py has read them.
-  const auto type_of = [&face](std::initializer_list<uint32_t> characters) {
-    const FontFace::Ink first = face.GetInk(*characters.begin());
+  const auto type_of = [&](std::initializer_list<uint32_t> characters) {
+    const FontFace::Ink first = face.GetInk(*characters.begin(), is_horizontal);
     const bool are_alike =
-        std::ranges::all_of(characters, [&face, first](uint32_t character) {
-          return face.GetInk(character) == first;
+        std::ranges::all_of(characters, [&](uint32_t character) {
+          return face.GetInk(character, is_horizontal) == first;
         });
     switch (are_alike ? first : FontFace::Ink::kOther) {
       case FontFace::Ink::kOther:

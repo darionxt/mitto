@@ -396,7 +396,7 @@ def test_the_table_has_the_faces_substitutions(version: str) -> None:
                 (number_of[glyph], number_of[drawn]) for glyph, drawn in reader.rows((swaps, swaps_length), 2)
             ] == sorted((character, glyph) for character, _, glyph in lookup.swaps if character in glyphs), key
             for part in (lookup.ligatures, lookup.swaps):
-                assert all(glyphs[glyph][1] == advance for _, advance, glyph in part if glyph in glyphs), key
+                assert all(advance in (None, glyphs[glyph][1]) for _, advance, glyph in part if glyph in glyphs), key
 
 
 @pytest.mark.parametrize("version", VERSIONS)
@@ -428,16 +428,18 @@ def test_the_table_has_the_rest(version: str) -> None:
 @pytest.mark.parametrize("version", VERSIONS)
 def test_the_table_has_the_faces_punctuation_and_vertical_text(version: str) -> None:
     data, reader = _data(version), _reader(version)
-    trimmed = 0
+    trimmed = dict.fromkeys(("trim", "vertical_trim"), 0)
     for (key, numbers), found in zip(data.faces.items(), reader.faces(), strict=True):
-        trim: dict[str, Any] | None = numbers.get("trim")
-        assert (trim is None) == (found["trim"] == 0), key
-        if trim is not None:
-            trimmed += 1
-            contextual, *lists = reader.numbers(found["trim"], 5)
+        glyphs = _glyphs(reader, found, data.substitutions(key))
+        for name in trimmed:
+            trim: dict[str, Any] | None = numbers.get(name)
+            assert (trim is None) == (found[name] == 0), key
+            if trim is None:
+                continue
+            trimmed[name] += 1
+            contextual, *lists = reader.numbers(found[name], 5)
             ink = [(character, make_font_data.INK[where]) for character, where in reader.rows(lists[:2], 2)]
             changes = reader.rows(lists[2:], 3, "i")
-            glyphs = reader.glyphs(found)
             assert bool(contextual) == trim["contextual"], key
             # A Page looks a character up in both.
             assert ink == sorted(ink), key
@@ -455,11 +457,24 @@ def test_the_table_has_the_faces_punctuation_and_vertical_text(version: str) -> 
             lines = reader.numbers(found["vertical"], 3, "i")
             assert lines == (vertical["ascent"], vertical["descent"], vertical["line_gap"]), key
             rows = reader.rows(reader.numbers(found["vertical"] + 12, 2), 3)
-            glyphs = reader.glyphs(found)
-            assert reader.segments(rows) == {
-                glyphs[character][0]: advance for character, advance in unfold_advances(vertical["advances"]).items()
-            }, key
-    assert trimmed
+            # A Page looks a glyph up in them.
+            assert rows == sorted(rows), key
+            advances = unfold_advances(vertical["advances"])
+            advances |= {glyph: advance for rows in _upright(vertical).values() for _, advance, glyph in rows}
+            assert reader.segments(rows) == {glyphs[glyph][0]: advance for glyph, advance in advances.items()}, key
+    assert all(trimmed.values())
+
+
+def _upright(vertical: dict[str, Any]) -> dict[str, list[tuple[int, int, int]]]:
+    """The lookups by which upright text has other glyphs."""
+    swaps: dict[str, Any] = vertical.get("swaps", {"lookups": {}})
+    return swaps["lookups"]
+
+
+@pytest.mark.parametrize("version", VERSIONS)
+def test_only_the_faces_that_trim_horizontal_text_trim_upright_text(version: str) -> None:
+    faces = _data(version).faces
+    assert {key for key in faces if "vertical_trim" in faces[key]} <= {key for key in faces if "trim" in faces[key]}
 
 
 def test_a_fonts_lookups_keep_their_order_and_their_scripts() -> None:
@@ -476,12 +491,63 @@ def test_a_fonts_lookups_keep_their_order_and_their_scripts() -> None:
     }
     found = make_font_data.font_substitutions(numbers)
 
-    assert found.lookups == [(False, [], ()), (False, (), [swap]), (True, [ligature], ())]
+    assert found.lookups == [(False, [], ()), (False, (), (swap,)), (True, [ligature], ())]
     assert found.scripts == {
         "arab": {"ccmp": [0], "rlig": [0], "liga": [2]},
         "latn": {"ccmp": [1], "liga": [0, 1, 2]},
     }
     assert make_font_data.font_substitutions({}) == ({}, [])
+
+
+def test_the_glyphs_of_upright_text_have_their_place_among_the_fonts_lookups() -> None:
+    numbers: dict[str, Any] = {
+        "swaps": {
+            "scripts": {"latn": {"ccmp": [4], "hwid": [9]}},
+            "lookups": {"4": [[65, 300, 0x110000]], "9": [[66, 250, 0x110002]]},
+        },
+        "vertical": {
+            "swaps": {
+                "scripts": {"kana": {"vert": [4, 7]}, "latn": {"vert": [4, 7]}},
+                "lookups": {"4": [[65, 900, 0x110000]], "7": [[66, 950, 0x110001], [67, 1000, 65]]},
+            }
+        },
+    }
+    found = make_font_data.font_substitutions(numbers)
+
+    # The width of the glyph that `ccmp` draws too is known. One that only upright text draws takes the old glyph's.
+    assert [lookup.swaps for lookup in found.lookups] == [
+        ([65, 300, 0x110000],),
+        ((66, None, 0x110001), (67, None, 65)),
+        ([66, 250, 0x110002],),
+    ]
+    assert found.scripts == {"kana": {"vert": [0, 1]}, "latn": {"ccmp": [0], "hwid": [2], "vert": [0, 1]}}
+    glyphs = make_font_data.Glyphs({65: 500, 66: 510, 67: 520}, found)
+    assert {glyph: advance for glyph, advance in glyphs.advances.items() if glyph >= make_font_data.FIRST_DRAWN} == {
+        0x110000: 300,
+        0x110001: 510,
+        0x110002: 250,
+    }
+
+
+def test_the_table_has_the_advances_of_the_glyphs_that_upright_text_draws() -> None:
+    vertical: dict[str, Any] = {
+        **{"ascent": 500, "descent": -500, "line_gap": 0, "advances": [[65, [1000, 900]]]},
+        "swaps": {
+            "scripts": {"DFLT": {"vert": [0]}},
+            "lookups": {"0": [[65, 950, 0x110000], [66, 960, 0x110003], [67, 970, 0x110001], [68, 1000, 65]]},
+        },
+    }
+    advances = dict.fromkeys(range(65, 69), 500)
+    # A glyph that only another feature draws stands between them, and has no advance from top to bottom.
+    swaps = {"scripts": {"DFLT": {"hwid": [1]}}, "lookups": {"1": [[65, 250, 0x110002]]}}
+    glyphs = make_font_data.Glyphs(advances, make_font_data.font_substitutions({"vertical": vertical, "swaps": swaps}))
+    table = make_font_data.Table()
+    table.reserve(17)
+    offset = make_font_data.vertical(table, vertical, glyphs)
+    reader = Reader(table.finish([make_font_data.MAGIC, make_font_data.VERSION, *[0] * 15]))
+
+    rows = reader.rows(reader.numbers(offset + 12, 2), 3)
+    assert reader.segments(rows) == {1: 1000, 2: 900, 5: 950, 6: 970, 8: 960}
 
 
 def _join(lookups: Iterable[Mapping[int, Sequence[Ligature]]], text: Iterable[int]) -> list[int]:
@@ -524,6 +590,12 @@ def test_emoji_need_no_ligature_of_the_fonts_own() -> None:
     assert found.lookups == [(False, [([0x1F468, 0x200D, 0x1F469], 1400, 0x110001), ([0x1F468], 1300, 0x110000)], ())]
 
 
+def test_a_flag_that_is_not_as_wide_as_its_letters_is_refused() -> None:
+    """The writer lists it only then, and the table would draw it as one glyph."""
+    with pytest.raises(ValueError, match="1F1FA 1F1F8 is not as wide"):
+        make_font_data.with_emoji(make_font_data.Substitutions(), [("1F1FA 1F1F8", 2000)])
+
+
 def test_an_emoji_that_starts_another_leaves_it_to_a_later_lookup() -> None:
     """Windows 10's face joins an emoji and its skin tone in one lookup, and the rest of the sequence in the next."""
     toned = ([0x1F468, 0x1F3FB], 1200, 0x110000)
@@ -549,6 +621,16 @@ def test_chromes_width_of_an_emoji_comes_before_the_fonts_own() -> None:
     (lookup,) = make_font_data.with_emoji(own, [("1F468 200D 1F469", 1400)]).lookups
 
     assert lookup.ligatures[0] == (sequence, 1400, 0x110001)
+
+
+def test_an_emojis_glyph_is_none_that_another_lookup_draws() -> None:
+    own = make_font_data.Substitutions(
+        {"DFLT": {"ccmp": [0], "vert": [1]}},
+        [make_font_data.Lookup(), make_font_data.Lookup(swaps=[(0x1F468, None, 0x110004)])],
+    )
+    lookup, _ = make_font_data.with_emoji(own, [("1F468 200D 1F469", 1400)]).lookups
+
+    assert lookup.ligatures == [([0x1F468, 0x200D, 0x1F469], 1400, 0x110005)]
 
 
 def test_an_emojis_glyph_is_no_characters() -> None:

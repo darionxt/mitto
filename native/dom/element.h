@@ -79,6 +79,8 @@ class CustomElementDefinition;
 class CustomElementReactionQueue;
 class ComputedStyle;
 class CssPropertyValueSet;
+class DOMRect;
+class DOMRectList;
 class DOMStringMap;
 class Element;
 class CustomElementRegistry;
@@ -205,6 +207,19 @@ class Element : public Node {
   // as Blink's element classes keep relList, sandbox and the rest.
   DOMTokenList* EnsureTokenList(std::u16string_view attribute_name,
                                 DOMTokenList::SupportedTokens supported_tokens);
+  // CSSOM View's geometry of the element's box, which element_geometry.cc
+  // defines: each read brings the document's style and layout up to date
+  // first, and gives what Blink's members give, divided by the zoom.
+  DOMRectList* GetClientRects();
+  DOMRect* GetBoundingClientRectForBinding();
+  bool CheckVisibility(const bindings::CheckVisibilityOptions& options);
+  int32_t ScrollWidth();
+  int32_t ScrollHeight();
+  int32_t ClientTop();
+  int32_t ClientLeft();
+  int32_t ClientWidth();
+  int32_t ClientHeight();
+  double CurrentCSSZoom();
   // HTMLOrForeignElement's dataset, the same object on every read.
   DOMStringMap* Dataset();
   // HTMLOrSVGOrMathMLElement's nonce, as Blink's Element::nonce() keeps it
