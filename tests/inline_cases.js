@@ -113,7 +113,7 @@
   );
   // `super` and `sub` shift a box by a share of its parent's em, which `font-size-adjust` leaves as it is. The first
   // box reaches past the line's own font, whichever that is.
-  const box = "width: 60px; height: 60px";
+  const square = "width: 60px; height: 60px";
   sizes(
     "shifts by the em",
     ["horizontal-tb", "vertical-rl"]
@@ -121,8 +121,8 @@
         ["none", "1"].flatMap((adjust) =>
           ["super", "sub"].map(
             (align) => `<div id=${mode}-${adjust}-${align} style="writing-mode: ${mode}; float: left; font-size: 30px;
-              line-height: 0; font-size-adjust: ${adjust}"><i style="${box}; vertical-align: 0"></i><i
-              style="${box}; vertical-align: ${align}"></i></div>`,
+              line-height: 0; font-size-adjust: ${adjust}"><i style="${square}; vertical-align: 0"></i><i
+              style="${square}; vertical-align: ${align}"></i></div>`,
           ),
         ),
       )
@@ -280,6 +280,10 @@
     root: ["display: flow-root", block("margin-top: 10px; overflow: hidden", first)],
     negative: ["display: flow-root; padding-top: 50px", block("margin-top: -10px", first)],
     before: ["", block("line-height: 60px", box(10, 20)) + block("", first)],
+    // The annotation needs 15 pixels, and half of the line before is free.
+    "before-less": ["", block("line-height: 20px", box(10, 10)) + block("", first)],
+    "before-equal": ["", block("line-height: 30px", box(10, 10)) + block("", first)],
+    "before-more": ["", block("line-height: 40px", box(10, 10)) + block("", first)],
     "before-border": ["", block("line-height: 60px; border-bottom: 2px solid", box(10, 20)) + block("", first)],
     "before-low": ["", block("line-height: 60px; height: 10px", box(10, 20)) + block("", first)],
     after: ["", block("", ruby(box(30, 20), box(10, 15), UNDER)) + block("line-height: 60px", box(10, 20))],
