@@ -136,6 +136,11 @@ class HTMLFormElement final : public HTMLElement {
   // The radio buttons that joined with `name`, in no order.
   std::vector<HTMLInputElement*> RadioButtonsNamed(
       std::u16string_view name) const;
+  // The button of the group of `name` that last got the focus, or null, as
+  // Blink's LastFocusedButtonForGroup(): it knows that it is, and is the first
+  // of its group's places, where MoveRadioButtonToFront() puts one.
+  HTMLInputElement* LastFocusedRadioButton(std::u16string_view name) const;
+  void MoveRadioButtonToFront(HTMLInputElement& input);
   // Whether the group of `name` has a radio button that is required and one
   // that is checked, as Blink's RadioButtonGroup keeps its required count and
   // its checked button: found again only after a change of the membership,

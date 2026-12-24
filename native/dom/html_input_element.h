@@ -418,13 +418,11 @@ class HTMLInputElement final : public TextControlElement {
 
   enum class CheckableType { kCheckbox, kRadio, kOther };
 
-  // What RadioButtonGroup keeps in Blink, but in the document's list of the
-  // buttons that their groups remember: whether `other` is in the same named
-  // group; the button of the group that last got the focus, or null; that this
-  // one is it, or is it no more; and UpdateCheckedState()'s part, once its
-  // checkedness has changed: the group forgets its button if this one is
-  // checked now, or if this one is that button.
-  bool SharesRadioButtonGroupWith(const HTMLInputElement& other) const;
+  // The memory of RadioButtonGroup, which its form keeps, or the document for
+  // the groups of its tree: the button of the group that last got the focus, or
+  // null; that this one is it, or is it no more; and UpdateCheckedState()'s
+  // part, once its checkedness has changed: the group forgets its button if
+  // this one is checked now, or if this one is that button.
   HTMLInputElement* LastFocusedRadioButtonOfGroup() const;
   void RememberAsLastFocusedRadioButton();
   void ForgetLastFocusedRadioButton();

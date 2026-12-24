@@ -684,6 +684,51 @@ TEST(FocusTest, OrderOfRadioButtons) {
             (std::vector<std::string>{"a", "b", "c"}));
 }
 
+// A group of which no button is checked remembers the one that last had the
+// focus, until one is checked, that one is unchecked, or it leaves the group.
+// Tab in Chrome 157 gives the order after a focus, and after the focused button
+// loses its checked attribute.
+TEST(FocusTest, RadioGroupRemembersItsButton) {
+  static constexpr std::u16string_view kButtons =
+      u"<input id=a type=radio name=r><input id=b type=radio name=r>"
+      u"<input id=c type=radio name=r>";
+  for (const bool in_form : {false, true}) {
+    SCOPED_TRACE(in_form ? "of a form" : "of a tree");
+    const BoxedDocument document(base::StrCat(
+        {u"<!DOCTYPE html><body><button id=before></button>",
+         in_form ? u"<form>" : u"", kButtons, in_form ? u"</form>" : u"",
+         u"<input id=other type=radio name=s><button id=after></button>"}));
+    const auto focus = [&document](std::u16string_view id) {
+      Element& button = document.ById(id);
+      button.SetFocused(true, FocusType::kScript);
+      button.SetFocused(false, FocusType::kScript);
+    };
+    const std::vector<std::u16string_view> every_stop = {
+        u"before", u"a", u"b", u"c", u"other", u"after"};
+    ExpectOrder(document, every_stop);
+    focus(u"c");
+    focus(u"other");
+    ExpectOrder(document, {u"before", u"c", u"other", u"after"});
+    focus(u"a");
+    ExpectOrder(document, {u"before", u"a", u"other", u"after"});
+
+    Element& b = document.ById(u"b");
+    b.SetAttributeWithoutValidation(u"checked", u"");
+    ExpectOrder(document, {u"before", u"b", u"other", u"after"});
+    focus(u"b");
+    b.RemoveAttribute(std::u16string(u"checked"));
+    ExpectOrder(document, every_stop);
+
+    focus(u"b");
+    b.SetAttributeWithoutValidation(u"name", u"t");
+    ExpectOrder(document, every_stop);
+    focus(u"c");
+    bindings::ExceptionState exception_state(v8::Isolate::GetCurrent());
+    document.ById(u"c").Remove(exception_state);
+    ExpectOrder(document, {u"before", u"a", u"b", u"other", u"after"});
+  }
+}
+
 TEST(FocusTest, FocusgroupBehaviorsAndTheirAxes) {
   using focusgroup::FocusgroupBehavior;
   const StyledDocument document(u"<!DOCTYPE html><body><div id=div></div>");
