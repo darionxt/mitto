@@ -209,14 +209,6 @@ PhysicalRect LayoutBox::PhysicalPaddingBoxRect() const {
   return rect;
 }
 
-PhysicalRect LayoutBox::OverflowClipRect() const {
-  DCHECK(IsScrollContainer());
-  PhysicalRect rect(PhysicalOffset(), StitchedSize());
-  rect.Contract(BorderOutsets() + ComputeScrollbarsWithoutGutters());
-  rect.size.ClampNegativeToZero();
-  return rect;
-}
-
 bool LayoutBox::HasScrollbarGutter() const {
   const EOverflow overflow = Style().OverflowBlockDirection();
   return !Style().IsScrollbarGutterAuto() && RespectsCSSOverflow() &&
@@ -224,7 +216,7 @@ bool LayoutBox::HasScrollbarGutter() const {
           overflow == EOverflow::kHidden);
 }
 
-PhysicalBoxStrut LayoutBox::ComputeScrollbarsWithoutGutters() const {
+PhysicalBoxStrut LayoutBox::ComputeScrollbars() const {
   PhysicalBoxStrut scrollbars;
   if (scrollbars_) {
     const LayoutUnit vertical_width(scrollbars_->VerticalWidth(*this));
@@ -235,11 +227,7 @@ PhysicalBoxStrut LayoutBox::ComputeScrollbarsWithoutGutters() const {
     }
     scrollbars.bottom = LayoutUnit(scrollbars_->HorizontalHeight(*this));
   }
-  return scrollbars;
-}
 
-PhysicalBoxStrut LayoutBox::ComputeScrollbars() const {
-  PhysicalBoxStrut scrollbars = ComputeScrollbarsWithoutGutters();
   if (HasScrollbarGutter()) {
     const LayoutUnit gutter_size(Scrollbars::Thickness(*this));
     const LayoutUnit other_gutter_size =
