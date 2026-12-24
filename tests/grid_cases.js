@@ -359,6 +359,14 @@
        <div id=own style="display: grid; grid-column: 1 / -1; grid-template-columns: subgrid [a] [b]">
          <div id=item style="grid-column: a / 6; height: 5px"></div></div></div>`,
   );
+  sizes(
+    "a subgrid of the other direction and its parent's repeats",
+    `<div style="display: grid; width: 100px; grid-template-columns: repeat(auto-fill, [b] 25px)">
+       <div style="display: grid; grid-column: 1 / -1; direction: rtl; grid-template-columns: subgrid [a] [b]">
+         <div id=both style="grid-column: 1 / b; height: 5px"></div></div>
+       <div style="display: grid; grid-column: 1 / -1; direction: rtl; grid-template-columns: subgrid">
+         <div id=parent style="grid-column: 1 / b; height: 5px"></div></div></div>`,
+  );
   run("pseudo-elements as items", ({ root, element, read }) => {
     root.innerHTML = `<style>
         #grid { display: grid; grid-template-columns: 1fr 1fr }
