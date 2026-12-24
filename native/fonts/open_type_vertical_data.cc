@@ -48,8 +48,8 @@ void OpenTypeVerticalData::SetScaleAndFallbackMetrics(float size_per_unit,
 float OpenTypeVerticalData::AdvanceHeight(Glyph glyph) const {
   if (HasVerticalMetrics()) {
     // The numbers have no advance for the missing glyph and for those that
-    // only a substitution draws, which take the face's height, as a face
-    // without `vmtx` does.
+    // only another feature than `vert` draws, which take the face's height, as
+    // a face without `vmtx` does.
     if (const std::optional<uint32_t> advance_f_unit =
             face_->table().FindInSegments(advance_heights_, glyph)) {
       float advance = *advance_f_unit * size_per_unit_;

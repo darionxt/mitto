@@ -14,6 +14,11 @@ DOMRect* DOMRect::Create(double x, double y, double width, double height) {
 }
 
 // static
+DOMRect* DOMRect::FromRectF(const gfx::RectF& rect) {
+  return Create(rect.x(), rect.y(), rect.width(), rect.height());
+}
+
+// static
 bindings::ScriptWrappable* DOMRect::CreateForKnownGap(
     const bindings::WrapperTypeInfo& info) {
   return bindings::MakeForKnownGap<DOMRect>(
