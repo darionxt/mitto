@@ -44,11 +44,6 @@ class StylePropertyMapReadOnly : public bindings::ScriptWrappable {
  public:
   ~StylePropertyMapReadOnly() override;
 
-  // An empty one whose wrapper is of `info`, for a Known Gap that gives one,
-  // such as computedStyleMap().
-  static bindings::ScriptWrappable* CreateForKnownGap(
-      const bindings::WrapperTypeInfo& info);
-
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
 
   // The members of the interface.

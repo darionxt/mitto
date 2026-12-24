@@ -54,36 +54,9 @@ class StylePropertyMapReadOnly::IterationSource final
   size_t next_ = 0;
 };
 
-namespace {
-
-// A map of no declarations, which a Known Gap gives.
-class StylePropertyMapForKnownGap : public StylePropertyMapReadOnly {
- public:
-  uint32_t Size() const override { return 0; }
-
- protected:
-  scoped_refptr<const CssValue> ValueOf(
-      const CssPropertyName& name) const override {
-    return nullptr;
-  }
-  std::u16string ShorthandText(CssPropertyId shorthand) const override {
-    return u"";
-  }
-  std::vector<Entry> Entries() const override { return {}; }
-};
-
-}  // namespace
-
 StylePropertyMapReadOnly::StylePropertyMapReadOnly() = default;
 
 StylePropertyMapReadOnly::~StylePropertyMapReadOnly() = default;
-
-// static
-bindings::ScriptWrappable* StylePropertyMapReadOnly::CreateForKnownGap(
-    const bindings::WrapperTypeInfo& info) {
-  return bindings::MakeForKnownGap<StylePropertyMapForKnownGap>(
-      info, bindings::V8StylePropertyMapReadOnly::kWrapperTypeInfo);
-}
 
 const bindings::WrapperTypeInfo* StylePropertyMapReadOnly::GetWrapperTypeInfo()
     const {
