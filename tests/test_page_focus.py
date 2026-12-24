@@ -198,3 +198,40 @@ def test_a_fragment_gives_the_focus_as_in_chrome(session: mitto.Session, page_ur
     path, script = _FRAGMENT_CASES[name]
     with session._open_page(page_url + path, timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
         assert page.evaluate(script, timeout=_TIMEOUT_SECONDS) == _CHROME["fragments"][name]
+
+
+# Checking the two buttons of a radio group in turn, in a form of few and of many other groups that each remember the
+# button that last had the focus: each check asks for its own group's, as a reset of a form does for each group, which
+# must not look at the others. The least of a few rounds is what a busy machine disturbs least.
+_CHECKS_BESIDE_OTHER_GROUPS = """(() => {
+  const timeBeside = (groups) => {
+    const form = document.createElement("form");
+    for (let i = 0; i < groups; ++i) form.insertAdjacentHTML("beforeend", `<input type=radio name=g${i}>`);
+    form.insertAdjacentHTML("beforeend", "<input type=radio name=checked><input type=radio name=checked>");
+    document.body.append(form);
+    const buttons = [...form.children];
+    const [a, b] = buttons.splice(groups);
+    for (const button of buttons) button.focus();
+    let least = Infinity;
+    for (let round = 0; round < 5; ++round) {
+      const start = performance.now();
+      for (let i = 0; i < 4000; ++i) {
+        a.checked = true;
+        b.checked = true;
+      }
+      least = Math.min(least, performance.now() - start);
+    }
+    form.remove();
+    return least;
+  };
+  return [timeBeside(10), timeBeside(250)];
+})()"""
+
+
+def test_a_radio_group_finds_the_button_it_remembers_without_the_other_groups(
+    session: mitto.Session, page_url: str
+) -> None:
+    with session._open_page(page_url, timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
+        few, many = page.evaluate(_CHECKS_BESIDE_OTHER_GROUPS, timeout=_TIMEOUT_SECONDS)
+    # 25 times as many groups may take no more than four times as long.
+    assert many < few * 4, (few, many)
