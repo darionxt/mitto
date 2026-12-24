@@ -1,11 +1,11 @@
 """Styles that go by more than a rule and its element, as Chrome 157 has them.
 
 tests/style_detail_cases.js has the case of the attributes that a selector compares, sibling-index() by the tree of its
-sheet, what the children of a control inherit, attr() in a container query, and what a frame's document has of the
-element that holds it: the margins of its body and the color scheme that it prefers. It runs in the Page program, and on
-a Session for its cases with a frame, which the program has none of. The Session's Machine prefers the color scheme that
-the recording's Chrome did, on a display of the same scale. What it gives is compared with what Chrome gave for the same
-script, which tests/data/style_detail_cases.json holds.
+sheet, what the children of a control inherit, the layers of a sheet that comes twice, attr() in a container query, and
+what a frame's document has of the element that holds it: the margins of its body and the color scheme that it prefers.
+It runs in the Page program, and on a Session for its cases with a frame, which the program has none of. The Session's
+Machine prefers the color scheme that the recording's Chrome did, on a display of the same scale. What it gives is
+compared with what Chrome gave for the same script, which tests/data/style_detail_cases.json holds.
 
 tests/frame_color_scheme_cases.js changes the color scheme of an <iframe> while its frame is open, one of another site
 and one of the page's own origin. Chrome also fires `change` at a MediaQueryList of the frame, which the recording has

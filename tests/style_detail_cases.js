@@ -150,6 +150,44 @@
     return values;
   });
 
+  // The colors that the sheets A and B give, by their order, adopted by the document, by a shadow root, or as the text of
+  // <style> elements.
+  run("the layers of a sheet that comes twice", () => {
+    const layered = (layer, end = "") => ["green", "red"].map((color, i) => `${layer[i]} { p { color: ${color}${end} } }`);
+    const kinds = {
+      "anonymous layers": layered(["@layer", "@layer"]),
+      "important in anonymous layers": layered(["@layer", "@layer"], " !important"),
+      "named layers": layered(["@layer a", "@layer b"]),
+      "a layer and none": ["@layer { p { color: green } }", "p { color: red }"],
+      "no layers": ["p { color: green }", "p { color: red }"],
+      "two anonymous layers in one": ["@layer { p { color: green } } @layer { p { color: blue } }", "@layer { p { color: red } }"],
+    };
+    const colors = {};
+    for (const [kind, texts] of Object.entries(kinds)) {
+      const [a, b] = texts.map((text) => {
+        const sheet = new CSSStyleSheet();
+        sheet.replaceSync(text);
+        return sheet;
+      });
+      for (const order of ["AB", "ABA", "AAB", "BAA", "ABAB"]) {
+        const host = show("<div></div>");
+        const shadow = host.attachShadow({ mode: "open" });
+        shadow.innerHTML = "<p></p>";
+        const outside = document.body.appendChild(document.createElement("p"));
+        const ordered = [...order].map((name) => (name === "A" ? a : b));
+        shadow.adoptedStyleSheets = ordered;
+        const inside = getComputedStyle(shadow.firstChild).color;
+        document.adoptedStyleSheets = ordered;
+        const adopted = getComputedStyle(outside).color;
+        document.adoptedStyleSheets = [];
+        const elements = [...order].map((name) => sheetOf(texts["AB".indexOf(name)]));
+        colors[`${kind}, ${order}`] = [adopted, inside, getComputedStyle(outside).color];
+        elements.forEach((element) => element.remove());
+      }
+    }
+    return colors;
+  });
+
   // The color of `target` after each change.
   const colorsAfter = (target, changes) => [
     getComputedStyle(target).color,
