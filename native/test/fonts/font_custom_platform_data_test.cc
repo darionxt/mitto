@@ -12,6 +12,7 @@
 #include "base/check.h"
 #include "base/memory/ref_counted.h"
 #include "base/memory/scoped_refptr.h"
+#include "base/strings/utf_string_conversions.h"
 #include "mitto/fonts/custom_font_data.h"
 #include "mitto/fonts/font_cache.h"
 #include "mitto/fonts/font_description.h"
@@ -36,7 +37,7 @@ scoped_refptr<const SimpleFontData> FontOf(
     const FontDescription& description,
     const FontSelectionCapabilities& capabilities = {}) {
   const auto local = TestFontCache().GetLocalFont(name);
-  CHECK(local);
+  CHECK(local) << base::UTF16ToUTF8(name);
   return local->GetFontData(description, capabilities);
 }
 
@@ -136,7 +137,7 @@ TEST(FontCustomPlatformDataTest, OpticalSize) {
   description.computed_size = 72;
   const auto face_at = [&](float specified_size) {
     description.specified_size = specified_size;
-    return FaceOf(u"Segoe UI Variable", description);
+    return FaceOf(u"Segoe UI Variable Text", description);
   };
   const uint32_t small = FaceOfFamily(u"Segoe UI Variable Small");
   const uint32_t display = FaceOfFamily(u"Segoe UI Variable Display");
