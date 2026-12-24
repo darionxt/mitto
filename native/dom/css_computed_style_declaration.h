@@ -55,6 +55,18 @@ class ComputedStyle;
 class Element;
 class LayoutObject;
 
+// ComputableProperties(): the properties that a computed style lists, in their
+// order, which are those that a page sees.
+const std::vector<CssPropertyId>& ComputableProperties();
+
+// The value of position-visibility in a Page whose Chrome Release spells it as
+// those before 157 did, anchors-visible for anchor-visible, as Blink's
+// CSSIdentifierValue does without PositionVisibilitySingularValues, for
+// getComputedStyle() and computedStyleMap() alike. Null in one that spells it
+// as Chrome 157 does.
+scoped_refptr<const CssValue> PluralPositionVisibilityValue(
+    const ComputedStyle& style);
+
 // https://drafts.csswg.org/cssom/#resolved-values
 class CSSComputedStyleDeclaration final : public CSSStyleDeclaration {
  public:

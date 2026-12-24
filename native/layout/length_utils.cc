@@ -965,15 +965,37 @@ BoxStrut ComputePadding(const ConstraintSpace& constraint_space,
       .ConvertToLogical(style.GetWritingDirection());
 }
 
-BoxStrut ComputeScrollbars(const ConstraintSpace& constraint_space,
-                           const BlockNode& node) {
-  // The fragments inside a box, such as a column, have none.
-  if (constraint_space.IsAnonymous() ||
-      (!node.Style().IsScrollContainer() &&
-       node.Style().IsScrollbarGutterAuto())) {
+BoxStrut ComputeScrollbarsForNonAnonymous(const BlockNode& node) {
+  const ComputedStyle& style = node.Style();
+  if (!style.IsScrollContainer() && style.IsScrollbarGutterAuto()) {
     return BoxStrut();
   }
   return node.GetLayoutBox()->ComputeLogicalScrollbars();
+}
+
+BoxStrut ComputeScrollbars(const ConstraintSpace& constraint_space,
+                           const BlockNode& node) {
+  // The fragments inside a box, such as a column, have none.
+  if (constraint_space.IsAnonymous()) {
+    return BoxStrut();
+  }
+  return ComputeScrollbarsForNonAnonymous(node);
+}
+
+std::optional<LayoutUnit> ResolveColumnGapLength(const ComputedStyle& style,
+                                                 LayoutUnit available_size) {
+  if (const std::optional<Length>& gap = style.ColumnGap()) {
+    return MinimumValueForLength(*gap, available_size.ClampIndefiniteToZero());
+  }
+  return std::nullopt;
+}
+
+std::optional<LayoutUnit> ResolveRowGapLength(const ComputedStyle& style,
+                                              LayoutUnit available_size) {
+  if (const std::optional<Length>& gap = style.RowGap()) {
+    return MinimumValueForLength(*gap, available_size.ClampIndefiniteToZero());
+  }
+  return std::nullopt;
 }
 
 void AddScrollbarFreeze(const BoxStrut& scrollbars_before,

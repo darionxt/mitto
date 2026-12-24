@@ -1,0 +1,1 @@
+- A Page, whose API stays private, gives an element's computed style as the values of the CSS Typed OM, as Chrome 157 does: `element.computedStyleMap()` ([runtime.md](docs/runtime.md#the-typed-om)).

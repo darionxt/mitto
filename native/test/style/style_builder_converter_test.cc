@@ -279,6 +279,26 @@ TEST(StyleBuilderConverterTest, FontStyles) {
   }
 }
 
+TEST(StyleBuilderConverterTest, InitialFontStyle) {
+  using Syntax = Description::StyleSyntax;
+  for (const char* parent : {"font-style:italic", "font-style:oblique 20deg"}) {
+    for (const char* declarations :
+         {"font-style:initial", "font:initial", "all:initial"}) {
+      SCOPED_TRACE(base::StrCat({parent, "; ", declarations}));
+      const Description description =
+          TestChildStyle(parent, declarations)->GetFontDescription();
+      EXPECT_EQ(description.style.value(), 0);
+      EXPECT_TRUE(description.style_syntax == Syntax::kImplicitAngle);
+    }
+    for (const char* declarations :
+         {"font-style:unset", "font:unset", "all:unset", "font-style:revert"}) {
+      SCOPED_TRACE(base::StrCat({parent, "; ", declarations}));
+      EXPECT_TRUE(TestChildStyle(parent, declarations)->GetFontDescription() ==
+                  TestFont(parent));
+    }
+  }
+}
+
 TEST(StyleBuilderConverterTest, FontStretch) {
   EXPECT_EQ(TestFont("font-stretch:extra-condensed").stretch.value(), 62.5f);
   EXPECT_EQ(TestFont("font-stretch:110%").stretch.value(), 110);
@@ -338,6 +358,64 @@ TEST(StyleBuilderConverterTest, FontSettings) {
   EXPECT_EQ(description.variation_settings[0].value, 2.5f);
   EXPECT_EQ(description.variation_settings[1].tag, "wght");
   EXPECT_EQ(description.variation_settings[1].value, 700);
+}
+
+// Every property that sets a part of the font, whose next description starts as
+// the parent's.
+TEST(StyleBuilderConverterTest, InitialFonts) {
+  static constexpr struct {
+    const char* property;
+    const char* value;
+  } kCases[] = {
+      {"-webkit-font-smoothing", "antialiased"},
+      {"-webkit-locale", "'fr'"},
+      {"font-family", "monospace"},
+      {"font-feature-settings", "'smcp'"},
+      {"font-kerning", "none"},
+      {"font-language-override", "'SRB'"},
+      {"font-optical-sizing", "none"},
+      {"font-palette", "dark"},
+      {"font-size", "30px"},
+      {"font-size-adjust", "0.5"},
+      {"font-stretch", "condensed"},
+      {"font-style", "italic"},
+      {"font-synthesis-small-caps", "none"},
+      {"font-synthesis-style", "none"},
+      {"font-synthesis-weight", "none"},
+      {"font-variant-alternates", "historical-forms"},
+      {"font-variant-caps", "small-caps"},
+      {"font-variant-east-asian", "jis78"},
+      {"font-variant-emoji", "emoji"},
+      {"font-variant-ligatures", "none"},
+      {"font-variant-numeric", "ordinal"},
+      {"font-variant-position", "sub"},
+      {"font-variation-settings", "'wght' 1"},
+      {"font-weight", "bold"},
+      {"letter-spacing", "1px"},
+      {"text-rendering", "geometricPrecision"},
+      {"text-spacing-trim", "space-all"},
+      {"word-spacing", "1px"},
+  };
+  const Description& initial = TestInitialStyle().GetFontDescription();
+  const auto expect_initial = [&initial](std::string_view parent,
+                                         std::string_view declarations) {
+    Description description =
+        TestChildStyle(parent, declarations)->GetFontDescription();
+    // The parent's stays, as in Blink, but only a font with a font-size-adjust
+    // has this size.
+    description.adjusted_size = initial.adjusted_size;
+    EXPECT_TRUE(description == initial);
+  };
+  std::string every_value;
+  for (const auto& test : kCases) {
+    SCOPED_TRACE(test.property);
+    const std::string parent =
+        base::StrCat({test.property, ":", test.value, ";"});
+    EXPECT_FALSE(TestFont(parent) == initial);
+    expect_initial(parent, base::StrCat({test.property, ":initial"}));
+    base::StrAppend(&every_value, {parent});
+  }
+  expect_initial(every_value, "all:initial");
 }
 
 TEST(StyleBuilderConverterTest, Boxes) {

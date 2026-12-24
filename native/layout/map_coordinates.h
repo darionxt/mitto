@@ -24,6 +24,10 @@
 //               All rights reserved.
 // Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009 Apple Inc.
 //               All rights reserved.
+// Copyright (C) 1999 Antti Koivisto (koivisto@kde.org)
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights
+// reserved.
+// Copyright (C) 2011 Adobe Systems Incorporated. All rights reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -49,6 +53,15 @@
 //   Robert O'Callahan <roc+@cs.cmu.edu>
 //   David Baron <dbaron@dbaron.org>
 //   Christian Biesinger <cbiesinger@gmail.com>
+//   Randall Jesup <rjesup@wgate.com>
+//   Roland Mainz <roland.mainz@informatik.med.uni-giessen.de>
+//   Josh Soref <timeless@mac.com>
+//   Boris Zbarsky <bzbarsky@mit.edu>
+//
+// Other contributors:
+//   Robert O'Callahan <roc+@cs.cmu.edu>
+//   David Baron <dbaron@dbaron.org>
+//   Christian Biesinger <cbiesinger@web.de>
 //   Randall Jesup <rjesup@wgate.com>
 //   Roland Mainz <roland.mainz@informatik.med.uni-giessen.de>
 //   Josh Soref <timeless@mac.com>

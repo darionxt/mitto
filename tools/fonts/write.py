@@ -3,7 +3,8 @@
 Only what this module names goes into the data, whatever else the machine had or the gathered files hold:
 
 - list.json: the Windows and Chrome versions, and the font files with their hashes and their faces.
-- faces/<face>.json: a face's numbers, and those of each named instance of a variable one.
+- faces/<face>.json: a face's numbers, and those of each named instance of a variable one. `vertical` has the advances
+  from top to bottom, and the glyphs that `vert` puts in others' place.
 - strikes.json: the widths of the faces with bitmaps at the sizes where Chrome takes DirectWrite's GDI widths.
 - emoji.json: the emoji sequences whose width does not follow from the emoji face's own ligatures.
 - families.json: DirectWrite's families of those faces, by which CSS finds them.
@@ -29,6 +30,8 @@ from tools.fonts.names import is_name
 __all__ = ["Gathered", "write"]
 
 type Json = dict[str, Any]
+# A lookup's ligatures by their first glyph: the glyphs that one joins, its advance and its number.
+type _Ligatures = dict[int, list[tuple[list[int], int, int]]]
 
 US_ENGLISH = 1033
 
@@ -53,6 +56,8 @@ _OTHER_NAMES = {
 EMOJI_FACE = "SegoeUIEmoji"
 # A selector of text or emoji presentation, which HarfBuzz leaves out of a ligature's sequence.
 _PRESENTATION_SELECTORS = {0xFE0E, 0xFE0F}
+# The letters of flags, two of which make one.
+_REGIONAL_INDICATORS = range(0x1F1E6, 0x1F200)
 
 # Faces with a bitmap strike that Chrome measures by their design at every size, as its widths show.
 _MEASURED_BY_DESIGN = frozenset({"SimSun-ExtB"})
@@ -63,8 +68,12 @@ _OS2 = (
     *("average_width", "strikeout"),
 )
 _POST = ("underline", "fixed_pitch")
-# The features that a font's substitutions go by: those that a page can turn off, and the one for the rest.
-_FEATURES = ("ccmp", "liga", "clig", "calt")
+# The features that a font's substitutions go by: those that a page can turn off or on, and the one for the rest.
+_FEATURES = ("ccmp", "liga", "clig", "calt", "hwid", "twid", "qwid")
+# The feature of upright vertical text, whose substitutions stand beside its advances.
+_VERTICAL_FEATURE = "vert"
+# The punctuation that Blink looks at together: full stops and commas, and the quotes of either side.
+_ALIKE = ((0x3001, 0x3002, 0xFF0C, 0xFF0E), (0x201C, 0x2018), (0x201D, 0x2019))
 _AXIS = ("tag", "min", "default", "max", "name")
 _INSTANCE = ("coordinates", "subfamily", "postscript")
 _AXIS_VALUE = ("format", "flags", "name", "axis", "value", "range", "linked", "values")
@@ -172,12 +181,13 @@ def _check_names(measured: Mapping[str, Any]) -> None:
 def write(source: Path, out: Path, chromium: Path) -> list[str]:
     """Writes the data of the folder `source` into `out`, with Chrome's lists from the checkout `chromium`.
 
-    Gives a line for each kind of thing that it leaves out, with how many there are.
+    Gives a line for each kind of thing that it leaves out or cannot tell, with how many there are.
     """
     gathered = Gathered(source)
     lists, characters = Lists.read(chromium), Characters.read(chromium)
     fallback, unanswered = directwrite_fallback(gathered, lists, characters)
     families, other_fonts = families_of(gathered.families, MATCHED_WEIGHTS, gathered.faces)
+    sequences, narrow_sequences = emoji(gathered.chrome("emoji"), gathered.faces)
     documents = {
         "list.json": file_list(gathered),
         "strikes.json": strikes(
@@ -185,7 +195,7 @@ def write(source: Path, out: Path, chromium: Path) -> list[str]:
             gathered.faces,
             blank_when_missing(gathered.chrome("missing"), families, gathered.strikes),
         ),
-        "emoji.json": emoji(gathered.chrome("emoji"), gathered.faces),
+        "emoji.json": sequences,
         "families.json": {"families": families},
         "fallback.json": {"characters": fold_fallback(fallback)},
     }
@@ -204,6 +214,7 @@ def write(source: Path, out: Path, chromium: Path) -> list[str]:
     left_out = {
         "characters have no fallback, as their font is not one that the Machine claims": unanswered,
         "fonts of the Machine's families are not Windows' own": other_fonts,
+        "emoji sequences may be one glyph or several, and are taken for one": narrow_sequences,
     }
     return [f"{len(found)} {what}" for what, found in left_out.items() if found]
 
@@ -323,6 +334,7 @@ def face(numbers: Mapping[str, Any], heights: Mapping[str, Any], claimed: Set[st
         "kerning": kerning(numbers["kerning"]),
         **_substitutions(numbers),
         "trim": _trim(numbers["trim"]),
+        "vertical_trim": _vertical_trim(numbers["vertical_trim"]),
         "vertical": _vertical(numbers["vertical"]),
     }
     return out | {name: section for name, section in sections.items() if section}
@@ -360,8 +372,10 @@ def _trim(numbers: Mapping[str, Any] | None) -> Json | None:
     """What Blink trims of full-width punctuation: where its ink is, and by how much `halt` narrows each character."""
     if numbers is None:
         return None
+    if numbers["contextual"]:
+        raise ValueError("a face trims punctuation by what is beside it, for which a Page has no rule")
     changes: dict[int, list[int]] = {}
-    for character, _placement, change in numbers["half_widths"]:
+    for character, change in numbers["half_widths"]:
         changes.setdefault(change, []).append(character)
     return {
         "contextual": numbers["contextual"],
@@ -370,15 +384,37 @@ def _trim(numbers: Mapping[str, Any] | None) -> Json | None:
     }
 
 
+def _vertical_trim(numbers: Mapping[str, Any] | None) -> Json | None:
+    """The same of upright vertical text, by `vhal`, for which Blink looks at the punctuation as one script has it."""
+    if numbers is None:
+        return None
+    if not numbers["alike"]:
+        raise ValueError("a face's upright punctuation differs from script to script")
+    advances = {character: advance for character, advance, _where in numbers["characters"]}
+    if any(len({advances[character] for character in group}) > 1 for group in _ALIKE):
+        raise ValueError("a face's upright punctuation of one kind has several advances")
+    return _trim(numbers)
+
+
 def _vertical(numbers: Mapping[str, Any] | None) -> Json | None:
     if numbers is None:
         return None
-    return {
+    out: Json = {
         "ascent": numbers["ascent"],
         "descent": numbers["descent"],
         "line_gap": numbers["line_gap"],
         "advances": fold_advances(numbers["advances"]),
     }
+    if swaps := numbers["swaps"]:
+        advances = by_character(numbers["advances"])
+        for row in (row for rows in swaps["lookups"].values() for row in rows):
+            _character, advance, glyph = row
+            # A glyph has one advance, whatever it stands for.
+            if advances.setdefault(glyph, advance) != advance:
+                raise ValueError("a glyph of upright text has two advances")
+        scripts = {script: _only(features, (_VERTICAL_FEATURE,)) for script, features in swaps["scripts"].items()}
+        out["swaps"] = {"scripts": scripts, "lookups": dict(swaps["lookups"])}
+    return out
 
 
 def by_character(runs: Iterable[tuple[int, Sequence[int]]]) -> dict[int, int]:
@@ -450,34 +486,65 @@ def strikes(
     return out
 
 
-def emoji(measured: Mapping[str, Any], faces: Mapping[str, Json]) -> Json:
-    """The emoji sequences that the emoji face draws otherwise than as one ligature of it, with Chrome's widths of them.
+def _by_first_glyph(sequences: Iterable[tuple[list[int], int, int]]) -> _Ligatures:
+    out: _Ligatures = {}
+    for glyphs, advance, number in sequences:
+        out.setdefault(glyphs[0], []).append((glyphs, advance, number))
+    return out
+
+
+def _widths_with(lookups: Iterable[_Ligatures], text: Iterable[int], advances: Mapping[int, int]) -> list[int]:
+    """How wide each glyph of a text is after each lookup's ligatures, of which the first that fits is taken. Glyphs
+    without a width are left out."""
+    glyphs = list(text)
+    widths = [advances[character] for character in glyphs]
+    for ligatures in lookups:
+        at = 0
+        while at < len(glyphs):
+            for joined, advance, number in ligatures.get(glyphs[at], ()):
+                end = at + len(joined)
+                if glyphs[at:end] == joined:
+                    glyphs[at:end], widths[at:end] = [number], [advance]
+                    break
+            at += 1
+    return [width for width in widths if width]
+
+
+def emoji(measured: Mapping[str, Any], faces: Mapping[str, Json]) -> tuple[Json, list[str]]:
+    """The emoji sequences that the emoji face draws otherwise than by its own ligatures, with Chrome's widths of them.
 
     The face puts most of these together in steps, by glyphs that no character and no ligature of its own stands for.
+    A sequence that it draws as several of its glyphs, such as a flag as two letters, is none of them. Only widths tell:
+    one that is as wide as several glyphs is those glyphs if it is wider than any single one, or a flag. Any other may
+    be one glyph that is as wide by chance, so it keeps its width, and the list has it.
     """
     key = next(key for key, numbers in faces.items() if english_name(numbers, _NAMES["postscript"]) == EMOJI_FACE)
     numbers = faces[key]
     if measured["size"] != numbers["metrics"]["units_per_em"]:
         raise ValueError("Chrome measured the emoji at another size than one em")
     advances = by_character(numbers["advances"])
-    whole = {
-        tuple(characters): advance
-        for lookup in _substitutions(numbers).get("ligatures", {"lookups": {}})["lookups"].values()
-        for characters, advance, _number in reversed(lookup["sequences"])
-    }
+    lookups: list[Json] = list(_substitutions(numbers).get("ligatures", {"lookups": {}})["lookups"].values())
+    ligatures = [_by_first_glyph(lookup["sequences"]) for lookup in lookups]
+    widest = max(*advances.values(), *(advance for lookup in lookups for _, advance, _ in lookup["sequences"]))
     sequences: list[list[str | int]] = []
+    unclear: list[str] = []
     for text, width, used in zip(measured["sequences"], measured["emoji"], measured["fonts"], strict=True):
         if [postscript for _, postscript, _ in used] != [EMOJI_FACE]:
             continue
-        drawn = tuple(ord(c) for c in text if ord(c) not in _PRESENTATION_SELECTORS)
+        drawn = [ord(c) for c in text if ord(c) not in _PRESENTATION_SELECTORS]
         if not advances.keys() >= set(drawn):
             # No ligature is of a character that the face lacks, such as the tags of a flag, which then show nothing.
             if sum(advances.get(character, 0) for character in drawn) != width:
                 raise ValueError(f"the emoji {text!a} has a character that the face lacks, and another width")
             continue
-        if (advances.get(drawn[0]) if len(drawn) == 1 else whole.get(drawn)) != width:
+        widths = _widths_with(ligatures, drawn, advances)
+        is_flag = len(drawn) == 2 and all(character in _REGIONAL_INDICATORS for character in drawn)
+        is_unclear = sum(widths) == width and len(widths) > 1 and width <= widest and not is_flag
+        if is_unclear:
+            unclear.append(text)
+        if is_unclear or sum(widths) != width:
             sequences.append([" ".join(f"{ord(c):04X}" for c in text), width])
-    return {"face": key, "sequences": sequences}
+    return {"face": key, "sequences": sequences}, unclear
 
 
 def directwrite_fallback(gathered: Gathered, lists: Lists, characters: Characters) -> tuple[dict[int, str], list[int]]:
