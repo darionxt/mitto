@@ -4,18 +4,91 @@
 
 #include "mitto/dom/style_images.h"
 
+#include <stddef.h>
+
 #include <string>
 #include <string_view>
 
+#include "base/auto_reset.h"
 #include "base/memory/scoped_refptr.h"
+#include "base/memory/stack_allocated.h"
+#include "base/strings/strcat.h"
+#include "base/strings/string_number_conversions.h"
 #include "mitto/css/css_parser_context.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/style/computed_style.h"
+#include "mitto/style/computed_style_constants.h"
 #include "mitto/test/dom/styled_document.h"
 #include "mitto/test/unit_test.h"
+#include "v8/include/v8-isolate.h"
+
+#if defined(ADDRESS_SANITIZER)
+#include <sanitizer/allocator_interface.h>
+#endif
 
 namespace mitto {
+
+namespace {
+
+#if defined(ADDRESS_SANITIZER)
+// Whether an allocation of this thread starts a collection, and how many did.
+constinit thread_local bool g_collects = false;
+constinit thread_local int g_collection_count = 0;
+
+void DidAllocate(const volatile void*, size_t size) {
+  // Only the larger ones, such as those of a table that grows, since each
+  // collection takes a while.
+  if (g_collects && size >= 1024) {
+    const base::AutoReset<bool> reset(&g_collects, false);
+    ++g_collection_count;
+    v8::Isolate::GetCurrent()->LowMemoryNotification();
+  }
+}
+
+void WillFree(const volatile void*) {}
+#endif
+
+// Has the C++ heap collected in the midst of whatever runs meanwhile, which
+// finds an object that nothing traces there. Only ASan tells of allocations.
+class ScopedCollectionsAtAllocations {
+  STACK_ALLOCATED();
+
+ public:
+  ScopedCollectionsAtAllocations() {
+#if defined(ADDRESS_SANITIZER)
+    static const int hook_count =
+        __sanitizer_install_malloc_and_free_hooks(&DidAllocate, &WillFree);
+    EXPECT_TRUE(hook_count > 0);
+    g_collection_count = 0;
+    g_collects = true;
+#endif
+  }
+  ~ScopedCollectionsAtAllocations() {
+#if defined(ADDRESS_SANITIZER)
+    g_collects = false;
+    EXPECT_TRUE(g_collection_count > 0);
+#endif
+  }
+  ScopedCollectionsAtAllocations(const ScopedCollectionsAtAllocations&) =
+      delete;
+  ScopedCollectionsAtAllocations& operator=(
+      const ScopedCollectionsAtAllocations&) = delete;
+};
+
+// A paragraph whose style names `count` images, by URLs that do not resolve, so
+// that nothing asks for them.
+std::u16string ParagraphWithImages(std::u16string_view id, int count) {
+  std::u16string images;
+  for (int i = 0; i < count; ++i) {
+    images += base::StrCat({i == 0 ? u"" : u", ", u"url(http://a:b:c/", id,
+                            base::NumberToString16(i), u")"});
+  }
+  return base::StrCat(
+      {u"<p id=", id, u" style='background-image: ", images, u"'>x</p>"});
+}
+
+}  // namespace
 
 TEST(StyleImagesTest, NamesImages) {
   struct Case {
@@ -33,6 +106,7 @@ TEST(StyleImagesTest, NamesImages) {
       {u"<p style='color: red'>x</p>", false},
       {u"<img src=a.png>", false},
       {u"<svg><g filter='url(#f)' mask='none' cursor='auto'/></svg>", false},
+      {u"<svg><g filter=' url(#f) ' mask='url(\"#m\")'/></svg>", false},
       {u"<svg background=a.png></svg>", false},
 
       {u"<style>p { background: url(a.png) }</style>", true},
@@ -49,6 +123,9 @@ TEST(StyleImagesTest, NamesImages) {
       {u"<table background=a.png></table>", true},
       {u"<svg><g filter='url(a.svg#f)'/></svg>", true},
       {u"<svg><g cursor='url(a.png), auto'/></svg>", true},
+      {u"<svg><g cursor='URL(a.png), auto'/></svg>", true},
+      {u"<svg><g cursor='image-set(\"a.png\" 1x), auto'/></svg>", true},
+      {u"<svg><g filter='url(#f) url(a.svg#f)'/></svg>", true},
   };
   for (const Case& test : kCases) {
     SCOPED_TRACE(std::u16string_view(test.markup));
@@ -73,6 +150,35 @@ TEST(StyleImagesTest, StylesNameNone) {
   document.ById(u"e").SetAttributeWithoutValidation(
       u"style", u"cursor: url(b.png), auto");
   EXPECT_TRUE(names->HasNewNames());
+}
+
+// 256 images are enough for a look at which of them are still used. Those that
+// are stay known, even if the C++ heap is collected amid the look.
+TEST(StyleImagesTest, KeepsUsedImages) {
+  const StyledDocument document(base::StrCat(
+      {ParagraphWithImages(u"gone", 100), ParagraphWithImages(u"kept", 155),
+       ParagraphWithImages(u"last", 1)}));
+  StyleImages& images = document->EnsureStyleImages();
+  const auto add = [&document, &images](std::u16string_view id) {
+    images.Add(document.ById(id), kPseudoIdNone, document.StyleOf(id));
+  };
+  add(u"gone");
+  add(u"kept");
+  images.Load();
+  EXPECT_FALSE(images.NamesNew(document.StyleOf(u"gone")));
+  EXPECT_FALSE(images.NamesNew(document.StyleOf(u"kept")));
+  document.ById(u"gone").SetAttributeWithoutValidation(u"style", u"");
+  document.StyleOf(u"gone");
+
+  add(u"last");
+  {
+    const ScopedCollectionsAtAllocations collections;
+    images.Load();
+  }
+  EXPECT_FALSE(images.NamesNew(document.StyleOf(u"kept")));
+  EXPECT_FALSE(images.NamesNew(document.StyleOf(u"last")));
+  v8::Isolate::GetCurrent()->LowMemoryNotification();
+  EXPECT_FALSE(images.NamesNew(document.StyleOf(u"kept")));
 }
 
 }  // namespace mitto

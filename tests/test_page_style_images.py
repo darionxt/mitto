@@ -246,6 +246,15 @@ def _which_cases() -> Iterator[Case]:
         "const p = x.contentDocument.querySelector('p');"
         "return [x.contentWindow.getComputedStyle(p).display, p.offsetWidth];",
     )
+    around = {
+        "content-visibility": ("<div id=x style='content-visibility: hidden'>", "</div>", "x.style = ''"),
+        "details": ("<details id=x><summary>x</summary>", "</details>", "x.open = true"),
+        "canvas": ("<canvas id=x>", "</canvas>", "document.body.append(x.firstChild)"),
+    }
+    for name, (start, end, show) in around.items():
+        framed = f"{start}<iframe srcdoc='<p style=\"background: url(in-frame.png)\">x'></iframe>{end}"
+        yield Case(f"which-frame-in-{name}", framed)
+        yield Case(f"which-frame-out-of-{name}", framed, f"{show}; await frames2(); return null;")
 
 
 def _kind_cases() -> Iterator[Case]:
@@ -295,6 +304,21 @@ def _kind_cases() -> Iterator[Case]:
         "<svg><rect width=9 height=9 filter='url(filter.svg#f)' cursor='url(cursor.png), auto'"
         " mask='url(mask.svg#f)'/></svg>",
     )
+    # Each is the only image that its page names.
+    for name, attribute in {
+        "in-capitals": "cursor='URL(cursor.png), auto'",
+        "image-set": "cursor='image-set(\"cursor.png\" 1x), auto'",
+        "after-a-local-one": "filter='url(#f) url(filter.svg#f)'",
+    }.items():
+        yield Case(f"kinds-attribute-{name}", f"<svg><rect id=x width=9 height=9 {attribute} /></svg>")
+    for name, script in {
+        "text": "x.attributeStyleMap.set('background-image', 'url(typed.png)');",
+        "value": "const value = CSSStyleValue.parse('background-image', 'url(typed.png)');"
+        "x.attributeStyleMap.set('background-image', value);",
+        "custom-property": "x.attributeStyleMap.set('--image', 'url(typed.png)');",
+        "rule": "document.styleSheets[0].cssRules[0].styleMap.set('background-image', 'url(typed.png)');",
+    }.items():
+        yield Case(f"kinds-typed-{name}", _styled("#x { background-image: var(--image) }"), f"{script} return null;")
     yield Case(
         "kinds-sheets",
         "<link rel=stylesheet href=sheets/linked.css><style>@import 'sheets/imported.css'; #x { color: red }</style>"
@@ -345,6 +369,22 @@ def _url_cases() -> Iterator[Case]:
         "urls-same-value-again",
         _styled(".x { background: url(a.png) }", "<div id=x class=x>x</div>"),
         "x.className = ''; await frames2(); x.className = 'x'; await frames2(); return null;",
+    )
+    # So many that a Page looks for those that are not used any more.
+    many = 600
+    yield Case(
+        "urls-many",
+        _styled(
+            "#x.on { background: url(missing.png) } #y.on { background: url(a.png) }"
+            + "".join(f".i{i} {{ background: url('data:,{i}') }}" for i in range(many)),
+            "<div id=x class=on>x</div><div id=y class=on>x</div>"
+            + "".join(f"<div class='many i{i}'>x</div>" for i in range(many // 2)),
+        ),
+        f"const change = async (element, name) => {{ element.className = name; await frames2(); }};"
+        f"document.querySelectorAll('.many').forEach((element, i) => {{ element.className = `i${{i + {many // 2}}}`; }});"
+        "await frames2(); document.querySelectorAll('[class^=i]').forEach((element) => element.remove());"
+        "await frames2(); await change(x, ''); await change(y, ''); await change(x, 'on'); await change(y, 'on');"
+        "return null;",
     )
     yield Case(
         "urls-of-nothing",
@@ -516,6 +556,17 @@ def _order_cases() -> Iterator[Case]:
             "#child::before { content: ''; background: url(child-before.png) }"
             "#next { background: url(next.png) }",
             "<div id=x><b id=child>x</b><b id=next>x</b></div><div id=last class=x>x</div>",
+        ),
+        ordered=True,
+    )
+
+    yield Case(
+        "order-shared-with-after",
+        take
+        + _styled(
+            f"{_BELOW} #x::after, #child {{ background-image: url(shared.png) }} #x::after {{ content: '' }}"
+            "#next { background: url(next.png) }",
+            "<div id=x><b id=child>x</b><b id=next>x</b></div>",
         ),
         ordered=True,
     )

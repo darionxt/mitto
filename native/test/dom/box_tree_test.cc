@@ -641,6 +641,24 @@ TEST(BoxTreeTest, Details) {
   EXPECT_EQ(document.Boxes(), "details#d(summary('s'))");
 }
 
+TEST(BoxTreeTest, InHiddenContent) {
+  const BoxedDocument document(
+      u"<body><div id=a><b id=b><i id=i>x</i></b></div>"
+      u"<details id=d><summary id=s>s</summary><u id=u>x</u></details>");
+  document.Update();
+  EXPECT_FALSE(IsInHiddenContent(document.ById(u"i")));
+  EXPECT_FALSE(IsInHiddenContent(document.ById(u"s")));
+  EXPECT_TRUE(IsInHiddenContent(document.ById(u"u")));
+
+  document.SetStyle(u"a", u"content-visibility: hidden");
+  document.ById(u"d").SetAttributeWithoutValidation(u"open", u"");
+  document.Update();
+  EXPECT_FALSE(IsInHiddenContent(document.ById(u"a")));
+  EXPECT_TRUE(IsInHiddenContent(document.ById(u"b")));
+  EXPECT_TRUE(IsInHiddenContent(document.ById(u"i")));
+  EXPECT_FALSE(IsInHiddenContent(document.ById(u"u")));
+}
+
 // The viewport.
 
 TEST(BoxTreeTest, OverflowOfBody) {

@@ -259,8 +259,21 @@ void StyleImages::Trace(cppgc::Visitor* visitor) const {
 void StyleImages::Add(Element& element,
                       PseudoId pseudo_id,
                       const ComputedStyle& style) {
+  if (!NamesNew(style)) {
+    return;
+  }
+  AddAftersBefore(&element);
+  if (pseudo_id == kPseudoIdAfter) {
+    // What it shares with a descendant loads for that one.
+    after_elements_.push_back(&element);
+    after_styles_.push_back(base::WrapRefCounted(&style));
+    return;
+  }
+  AddRequestsOf(style);
+}
+
+void StyleImages::AddRequestsOf(const ComputedStyle& style) {
   // ElementStyleResources::LoadPendingResources().
-  Requests requests;
   std::array<Requests, kImageProperties.size()> images;
   std::vector<size_t> pending;
   for (size_t i = 0; i < images.size(); ++i) {
@@ -271,23 +284,12 @@ void StyleImages::Add(Element& element,
     }
   }
   for (const size_t i : InHashSetOrder(pending)) {
-    std::ranges::move(images[i], std::back_inserter(requests));
+    std::ranges::move(images[i], std::back_inserter(requests_));
   }
   Requests documents;
   AddFiltersOf(style, documents);
   KeepNew(documents);
-  std::ranges::move(documents, std::back_inserter(requests));
-  if (requests.empty()) {
-    return;
-  }
-
-  AddAftersBefore(&element);
-  if (pseudo_id == kPseudoIdAfter) {
-    after_elements_.push_back(&element);
-    after_requests_.push_back(std::move(requests));
-    return;
-  }
-  std::ranges::move(requests, std::back_inserter(requests_));
+  std::ranges::move(documents, std::back_inserter(requests_));
 }
 
 bool StyleImages::NamesNew(const ComputedStyle& style) const {
@@ -432,9 +434,9 @@ bool StyleImages::IsLocal(const CssUriValue& url) const {
 void StyleImages::AddAftersBefore(const Element* element) {
   while (!after_elements_.empty() &&
          !(element && IsInFlatTreeOf(*element, *after_elements_.back()))) {
-    std::ranges::move(after_requests_.back(), std::back_inserter(requests_));
+    AddRequestsOf(*after_styles_.back());
     after_elements_.pop_back();
-    after_requests_.pop_back();
+    after_styles_.pop_back();
   }
 }
 
@@ -533,28 +535,29 @@ Resource* StyleImages::Fetch(const Request& request,
 }
 
 void StyleImages::ForgetUnused() {
-  const std::vector<Image*> images = images_.ToVector();
-  images_.clear();
   by_value_.clear();
-  // Those that are the last one of their URL.
-  absl::flat_hash_map<size_t, std::string> urls;
-  for (const auto& [url, place] : by_url_) {
-    urls.emplace(place, url);
-  }
-  by_url_.clear();
-  for (size_t i = 0; i < images.size(); ++i) {
-    Image* const image = images[i];
+  // Where each image goes, or kNotLoaded for one that goes nowhere.
+  std::vector<size_t> new_places;
+  new_places.reserve(images_.size());
+  size_t kept = 0;
+  images_.EraseIf([this, &new_places, &kept](Image* image) {
     if (!image->IsUsed()) {
       if (Resource* const resource = image->GetResource()) {
         resource->RemoveClient(image);
       }
-      continue;
+      new_places.push_back(kNotLoaded);
+      return true;
     }
-    by_value_.emplace(&image->Url(), images_.size());
-    if (const auto it = urls.find(i); it != urls.end()) {
-      by_url_.emplace(std::move(it->second), images_.size());
-    }
-    images_.push_back(image);
+    new_places.push_back(kept);
+    by_value_.emplace(&image->Url(), kept);
+    ++kept;
+    return false;
+  });
+  absl::erase_if(by_url_, [&new_places](const auto& entry) {
+    return new_places[entry.second] == kNotLoaded;
+  });
+  for (auto& [url, place] : by_url_) {
+    place = new_places[place];
   }
   next_look_ = std::max(kFirstLook, images_.size() * 2);
 }

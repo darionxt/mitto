@@ -513,8 +513,9 @@ class Document : public Node {
   // another document.
   bool MayUpdateLayoutTreeAtLoad() const;
   // LayoutView::CanHaveChildren() is false: the element of the document's
-  // frame, or of one around it, has no box, as in display: none, so that Blink
-  // gives the document no styles, and they load no images.
+  // frame, or of one around it, has no box, as in display: none or in hidden
+  // content, so that Blink gives the document no styles, and they load no
+  // images.
   bool IsInFrameWithoutBox() const;
   // The box of the viewport, or null before the first of these updates.
   LayoutView* GetLayoutView() const;

@@ -107,6 +107,7 @@
 #include "mitto/css/css_value_id.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/html_plugin_element.h"
 #include "mitto/dom/html_slot_element.h"
 #include "mitto/dom/layout_tree_builder.h"
 #include "mitto/dom/layout_tree_builder_traversal.h"
@@ -750,6 +751,28 @@ int BoxTree::UpdateQuotes(Element& element, int depth) {
   // `contain: style` keeps what its content counts to itself.
   return element.BoxStyle() && element.BoxStyle()->ContainsStyle() ? depth
                                                                    : next_depth;
+}
+
+bool IsInHiddenContent(const Element& element) {
+  const Element* child = &element;
+  for (Element* parent = child->FlatTreeParentElement(); parent;
+       child = parent, parent = parent->FlatTreeParentElement()) {
+    const ComputedStyle* const style = parent->GetComputedStyleOrEnsured();
+    if (!HTMLPlugInElement::LaysOutChildren(*parent) ||
+        (style && HidesContent(*style))) {
+      return true;
+    }
+    if (HasUserAgentPart(*parent, kPseudoIdDetailsContent) &&
+        UserAgentPartAround(*parent, *child) == kPseudoIdDetailsContent) {
+      const ComputedStyle* const content_style =
+          parent->GetDocument().GetStyleEngine()->EnsurePseudoElementStyle(
+              *parent, kPseudoIdDetailsContent, /*argument=*/{});
+      if (content_style && HidesContent(*content_style)) {
+        return true;
+      }
+    }
+  }
+  return false;
 }
 
 }  // namespace mitto

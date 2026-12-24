@@ -235,6 +235,11 @@ class BoxTree final : public cppgc::GarbageCollected<BoxTree> {
   bool adds_images_of_old_styles_ = false;
 };
 
+// Whether an element around `element` keeps it from having a box, whatever its
+// own style is: with `content-visibility`, or as one that lays out no children,
+// such as <canvas>. Its styles are up to date.
+bool IsInHiddenContent(const Element& element);
+
 }  // namespace mitto
 
 #endif  // MITTO_DOM_BOX_TREE_H_

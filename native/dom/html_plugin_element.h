@@ -195,12 +195,12 @@ class HTMLPlugInElement : public HTMLFrameOwnerElement {
   // video, and, for an embed, none without src or type
   // (HTMLEmbedElement::LayoutObjectIsNeeded()). Its styles are up to date.
   virtual bool LayoutObjectIsNeeded() const;
+  // Whether the layout of `element`, an ancestor, lays out its children.
+  static bool LaysOutChildren(const Element& element);
 
  private:
   enum class ObjectContentType { kNone, kImage, kFrame, kPlugin };
 
-  // Whether the layout of `element`, an ancestor, lays out its children.
-  static bool LaysOutChildren(const Element& element);
   // HTMLPlugInElement::UpdateServiceTypeIfEmpty().
   void UpdateServiceTypeIfEmpty();
 

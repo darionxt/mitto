@@ -150,6 +150,8 @@ class StyleImages final : public cppgc::GarbageCollected<StyleImages> {
   void AddFiltersOf(const ComputedStyle& style, Requests& requests) const;
   void AddImage(const StyleImage* image, Kind kind, Requests& requests) const;
   void AddImage(const CssValue& value, Kind kind, Requests& requests) const;
+  // Adds what `style` names, and was not asked for before, to `requests_`.
+  void AddRequestsOf(const ComputedStyle& style);
   // Takes out what was asked for before, and marks the rest as asked for.
   void KeepNew(Requests& requests);
   // Whether the document has an element of its own for the URL of a mask.
@@ -179,10 +181,10 @@ class StyleImages final : public cppgc::GarbageCollected<StyleImages> {
   size_t next_look_;
 
   Requests requests_;
-  // The elements whose descendants come before their ::after, and what those
-  // load.
+  // The elements whose descendants come before their ::after, and the styles of
+  // those.
   HeapVector<Element> after_elements_;
-  std::vector<Requests> after_requests_;
+  std::vector<scoped_refptr<const ComputedStyle>> after_styles_;
 };
 
 }  // namespace mitto

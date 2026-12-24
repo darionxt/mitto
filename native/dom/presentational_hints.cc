@@ -1795,6 +1795,15 @@ void AddCellHints(Hints& hints, const TableAttributes& table) {
   }
 }
 
+// Whether `value` is one url() of an element in the document, as most filters
+// and masks are. Any other way to write one counts as something else.
+bool IsReferenceToElement(std::u16string_view value) {
+  value = StripHTMLSpaces(value);
+  return (value.starts_with(u"url(#") || value.starts_with(u"url(\"#") ||
+          value.starts_with(u"url('#")) &&
+         value.find(u')') == value.size() - 1;
+}
+
 }  // namespace
 
 bool MayStandForImage(const Element& element,
@@ -1809,7 +1818,7 @@ bool MayStandForImage(const Element& element,
   return (name.local_name == u"cursor" || name.local_name == u"filter" ||
           name.local_name == u"mask") &&
          element.TagQName().namespace_uri == html_names::kSvgNamespace &&
-         value.contains(u"url(") && !value.contains(u"url(#");
+         value.contains(u'(') && !IsReferenceToElement(value);
 }
 
 scoped_refptr<const CssPropertyValueSet> PresentationAttributeStyle(

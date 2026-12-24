@@ -2086,7 +2086,7 @@ bool Document::IsInFrameWithoutBox() const {
     }
     const ComputedStyle* const style = owner->EnsureComputedStyle();
     if (!style || style->IsEnsuredInDisplayNone() ||
-        style->Display() == EDisplay::kNone) {
+        style->Display() == EDisplay::kNone || IsInHiddenContent(*owner)) {
       return true;
     }
   }
