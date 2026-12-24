@@ -372,6 +372,8 @@ def _trim(numbers: Mapping[str, Any] | None) -> Json | None:
     """What Blink trims of full-width punctuation: where its ink is, and by how much `halt` narrows each character."""
     if numbers is None:
         return None
+    if numbers["contextual"]:
+        raise ValueError("a face trims punctuation by what is beside it, for which a Page has no rule")
     changes: dict[int, list[int]] = {}
     for character, change in numbers["half_widths"]:
         changes.setdefault(change, []).append(character)

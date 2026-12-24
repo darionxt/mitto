@@ -456,11 +456,11 @@ def _bounds_class(start: int, end: int, advance: int) -> str:
     return "middle" if end - start <= half and start >= half / 2 else "other"
 
 
-def _half_widths(face: Face, feature: str, advance: str) -> list[list[int]]:
-    """How `halt`, or `vhal`, changes each character's `advance`, in design units, in the scripts' default language."""
+def _half_widths(face: Face, lookups: Iterable[int], advance: str) -> dict[int, int]:
+    """How the lookups of `halt`, or of `vhal`, change each character's `advance`, in design units."""
     table = face.font["GPOS"].table
     found: dict[int, int] = {}
-    for index in sorted({i for used in _script_lookups(table, (feature,)).values() for i in used}):
+    for index in lookups:
         for kind, subtable in _subtables(table.LookupList.Lookup[index], _EXTENSION_POSITIONING):
             if kind != _SINGLE_POSITIONING:
                 continue
@@ -468,7 +468,13 @@ def _half_widths(face: Face, feature: str, advance: str) -> list[list[int]]:
                 value = subtable.Value if subtable.Format == 1 else subtable.Value[place]
                 for character in face.numbers_of(glyph):
                     found.setdefault(character, int(getattr(value, advance, 0) or 0))
-    return [[character, found[character]] for character in sorted(found)]
+    return found
+
+
+def _of_every_script(face: Face, feature: str, advance: str) -> list[list[int]]:
+    """How `feature` changes each character's `advance`, in the scripts' default language."""
+    lookups = sorted({i for used in _script_lookups(face.font["GPOS"].table, (feature,)).values() for i in used})
+    return [list(row) for row in sorted(_half_widths(face, lookups, advance).items())]
 
 
 def punctuation_trim(face: Face) -> dict[str, Any] | None:
@@ -489,14 +495,19 @@ def punctuation_trim(face: Face) -> dict[str, Any] | None:
         glyph, advance = font["glyf"][face.cmap[character]], face.glyph_advance[face.cmap[character]]
         ink = _bounds_class(getattr(glyph, "xMin", 0), getattr(glyph, "xMax", 0), advance)
         rows.append([character, advance, ink])
-    return {"contextual": "chws" in features, "characters": rows, "half_widths": _half_widths(face, "halt", "XAdvance")}
+    return {
+        "contextual": "chws" in features,
+        "characters": rows,
+        "half_widths": _of_every_script(face, "halt", "XAdvance"),
+    }
 
 
 def vertical_trim(face: Face) -> dict[str, Any] | None:
     """The same of upright vertical text, for which HanKerning asks for `vhal` and `vchw`, and looks at the glyphs that
     `vert` puts in the characters' place, from top to bottom.
 
-    `alike` says whether the glyphs of every script are sorted alike. None for a face without `trim`'s numbers too.
+    `alike` says whether the glyphs of every script are sorted alike, and none is changed in two ways. None for a face
+    without `trim`'s numbers too.
     """
     font = face.font
     if punctuation_trim(face) is None or "vhea" not in font or "vmtx" not in font:
@@ -514,11 +525,14 @@ def vertical_trim(face: Face) -> dict[str, Any] | None:
             height = getattr(glyph, "yMax", 0) - getattr(glyph, "yMin", 0)
             rows.append([character, advance, _bounds_class(top, top + height, advance)])
         sorted_by_script.append(rows)
+    half_widths = _of_every_script(face, "vhal", "YAdvance")
+    lookups_by_script = _script_lookups(font["GPOS"].table, ("vhal",)).values()
+    changes = {change for used in lookups_by_script for change in _half_widths(face, used, "YAdvance").items()}
     return {
         "contextual": "vchw" in features,
-        "alike": all(rows == sorted_by_script[0] for rows in sorted_by_script),
+        "alike": all(rows == sorted_by_script[0] for rows in sorted_by_script) and len(changes) == len(half_widths),
         "characters": sorted_by_script[0],
-        "half_widths": _half_widths(face, "vhal", "YAdvance"),
+        "half_widths": half_widths,
     }
 
 
@@ -717,7 +731,8 @@ def swaps(face: Face) -> dict[str, Any] | None:
         found: dict[int, list[int]] = {}
         for old, new in _single_substitution(table, index).items():
             number, advance = face.numbers_of(new)[0], face.glyph_advance.get(new, 0)
-            for character in face.characters_of.get(old, []):
+            # The glyph may be one that another of these lookups draws.
+            for character in face.numbers_of(old):
                 found[character] = [character, advance, number]
         if found:
             lookups[str(index)] = [found[character] for character in sorted(found)]
