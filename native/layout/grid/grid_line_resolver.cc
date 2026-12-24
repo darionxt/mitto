@@ -204,6 +204,10 @@ GridLineResolver::GridLineResolver(const ComputedStyle& grid_style,
         }
         positions = std::move(shifted_list);
       }
+      // Blink keeps the names that are left without a line, whose first line
+      // GridNamedLineCollection would then read past the end of the list.
+      absl::erase_if(subgrid_map,
+                     [](const auto& entry) { return entry.second.empty(); });
     }
 
     // Now expand the auto repeaters into `subgrid_map`.
