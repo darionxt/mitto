@@ -215,6 +215,7 @@ Node::InsertionNotificationRequest HTMLFrameOwnerElement::InsertedInto(
 
 void HTMLFrameOwnerElement::DidRecalcStyle(const ComputedStyle& style) {
   may_have_box_ = !style.IsEnsuredInDisplayNone();
+  const bool had_box = std::exchange(last_style_had_box_, may_have_box_);
   if (!may_have_box_ && !awaits_change_for_box_) {
     awaits_change_for_box_ = true;
     RunAtNextStyleChange(base::BindOnce(
@@ -230,8 +231,10 @@ void HTMLFrameOwnerElement::DidRecalcStyle(const ComputedStyle& style) {
         cppgc::WeakPersistent<HTMLFrameOwnerElement>(this)));
   }
   const Element* const parent = FlatTreeParentElement();
-  if (parent && parent->LastComputedStyle()->IsEnsuredInDisplayNone()) {
-    // Blink gives it no style, but for a script that asks for it.
+  if (parent && parent->LastComputedStyle()->IsEnsuredInDisplayNone() &&
+      !had_box) {
+    // Blink gives it no style, but for a script that asks for it. One that it
+    // had goes as the parent is hidden, which counts as below.
     return;
   }
   // StyleEngine::ResolveColorSchemeForEmbedding().

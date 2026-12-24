@@ -257,6 +257,8 @@ class HTMLFrameOwnerElement : public HTMLElement {
   int32_t margin_height_ = -1;
   bool prefers_dark_ = false;
   bool may_have_box_ = false;
+  // Whether the last style gave it one.
+  bool last_style_had_box_ = false;
   // Whether the next change of the document's styles calls for a frame, after
   // which an element without a box may have one.
   bool awaits_change_for_box_ = false;
