@@ -578,6 +578,8 @@ void StyleEngine::UpdateInitialStyles() {
       HasAnyFlag(page_color_schemes_, ColorSchemeFlags::kDark) &&
       (PrefersDark() ||
        !HasAnyFlag(page_color_schemes_, ColorSchemeFlags::kLight)));
+  builder.SetColorSchemeFlagsIsNormal(page_color_schemes_ ==
+                                      ColorSchemeFlags::kNormal);
   StyleFontDescription description = builder.GetFontDescription();
   description.locale = initial_style_inputs_->content_language;
   builder.SetFont(
