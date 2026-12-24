@@ -1,0 +1,2911 @@
+{
+ "chrome": "Chrome/157.0.8103.79, headless on macOS, over HTTP from 127.0.0.1",
+ "cases": {
+  "innerText from nothing to nothing": {
+   "children": "",
+   "kept": false,
+   "records": []
+  },
+  "innerText from nothing to null": {
+   "children": "",
+   "kept": false,
+   "records": []
+  },
+  "innerText from nothing to one line": {
+   "children": "\"new\"",
+   "kept": false,
+   "records": [
+    {
+     "target": "DIV",
+     "removed": "",
+     "added": "\"new\"",
+     "between": [
+      null,
+      null
+     ]
+    }
+   ]
+  },
+  "innerText from nothing to two lines": {
+   "children": "\"one\" BR \"two\"",
+   "kept": false,
+   "records": [
+    {
+     "target": "DIV",
+     "removed": "",
+     "added": "\"one\" BR \"two\"",
+     "between": [
+      null,
+      null
+     ]
+    }
+   ]
+  },
+  "innerText from nothing to a line break": {
+   "children": "BR",
+   "kept": false,
+   "records": [
+    {
+     "target": "DIV",
+     "removed": "",
+     "added": "BR",
+     "between": [
+      null,
+      null
+     ]
+    }
+   ]
+  },
+  "innerText from nothing to every line break": {
+   "children": "BR \"one\" BR \"two\" BR BR BR \"three\" BR",
+   "kept": false,
+   "records": [
+    {
+     "target": "DIV",
+     "removed": "",
+     "added": "BR \"one\" BR \"two\" BR BR BR \"three\" BR",
+     "between": [
+      null,
+      null
+     ]
+    }
+   ]
+  },
+  "innerText from a text to nothing": {
+   "children": "",
+   "kept": false,
+   "records": [
+    {
+     "target": "DIV",
+     "removed": "\"old\"",
+     "added": "",
+     "between": [
+      null,
+      null
+     ]
+    }
+   ]
+  },
+  "innerText from a text to null": {
+   "children": "",
+   "kept": false,
+   "records": [
+    {
+     "target": "DIV",
+     "removed": "\"old\"",
+     "added": "",
+     "between": [
+      null,
+      null
+     ]
+    }
+   ]
+  },
+  "innerText from a text to one line": {
+   "children": "\"new\"",
+   "kept": false,
+   "records": [
+    {
+     "target": "DIV",
+     "removed": "\"old\"",
+     "added": "\"new\"",
+     "between": [
+      null,
+      null
+     ]
+    }
+   ]
+  },
+  "innerText from a text to two lines": {
+   "children": "\"one\" BR \"two\"",
+   "kept": false,
+   "records": [
+    {
+     "target": "DIV",
+     "removed": "\"old\"",
+     "added": "\"one\" BR \"two\"",
+     "between": [
+      null,
+      null
+     ]
+    }
+   ]
+  },
+  "innerText from a text to a line break": {
+   "children": "BR",
+   "kept": false,
+   "records": [
+    {
+     "target": "DIV",
+     "removed": "\"old\"",
+     "added": "BR",
+     "between": [
+      null,
+      null
+     ]
+    }
+   ]
+  },
+  "innerText from a text to every line break": {
+   "children": "BR \"one\" BR \"two\" BR BR BR \"three\" BR",
+   "kept": false,
+   "records": [
+    {
+     "target": "DIV",
+     "removed": "\"old\"",
+     "added": "BR \"one\" BR \"two\" BR BR BR \"three\" BR",
+     "between": [
+      null,
+      null
+     ]
+    }
+   ]
+  },
+  "innerText from the same text to nothing": {
+   "children": "",
+   "kept": false,
+   "records": [
+    {
+     "target": "DIV",
+     "removed": "\"new\"",
+     "added": "",
+     "between": [
+      null,
+      null
+     ]
+    }
+   ]
+  },
+  "innerText from the same text to null": {
+   "children": "",
+   "kept": false,
+   "records": [
+    {
+     "target": "DIV",
+     "removed": "\"new\"",
+     "added": "",
+     "between": [
+      null,
+      null
+     ]
+    }
+   ]
+  },
+  "innerText from the same text to one line": {
+   "children": "\"new\"",
+   "kept": false,
+   "records": [
+    {
+     "target": "DIV",
+     "removed": "\"new\"",
+     "added": "\"new\"",
+     "between": [
+      null,
+      null
+     ]
+    }
+   ]
+  },
+  "innerText from the same text to two lines": {
+   "children": "\"one\" BR \"two\"",
+   "kept": false,
+   "records": [
+    {
+     "target": "DIV",
+     "removed": "\"new\"",
+     "added": "\"one\" BR \"two\"",
+     "between": [
+      null,
+      null
+     ]
+    }
+   ]
+  },
+  "innerText from the same text to a line break": {
+   "children": "BR",
+   "kept": false,
+   "records": [
+    {
+     "target": "DIV",
+     "removed": "\"new\"",
+     "added": "BR",
+     "between": [
+      null,
+      null
+     ]
+    }
+   ]
+  },
+  "innerText from the same text to every line break": {
+   "children": "BR \"one\" BR \"two\" BR BR BR \"three\" BR",
+   "kept": false,
+   "records": [
+    {
+     "target": "DIV",
+     "removed": "\"new\"",
+     "added": "BR \"one\" BR \"two\" BR BR BR \"three\" BR",
+     "between": [
+      null,
+      null
+     ]
+    }
+   ]
+  },
+  "innerText from an element to nothing": {
+   "children": "",
+   "kept": false,
+   "records": [
+    {
+     "target": "DIV",
+     "removed": "B#b",
+     "added": "",
+     "between": [
+      null,
+      null
+     ]
+    }
+   ]
+  },
+  "innerText from an element to null": {
+   "children": "",
+   "kept": false,
+   "records": [
+    {
+     "target": "DIV",
+     "removed": "B#b",
+     "added": "",
+     "between": [
+      null,
+      null
+     ]
+    }
+   ]
+  },
+  "innerText from an element to one line": {
+   "children": "\"new\"",
+   "kept": false,
+   "records": [
+    {
+     "target": "DIV",
+     "removed": "B#b",
+     "added": "\"new\"",
+     "between": [
+      null,
+      null
+     ]
+    }
+   ]
+  },
+  "innerText from an element to two lines": {
+   "children": "\"one\" BR \"two\"",
+   "kept": false,
+   "records": [
+    {
+     "target": "DIV",
+     "removed": "B#b",
+     "added": "\"one\" BR \"two\"",
+     "between": [
+      null,
+      null
+     ]
+    }
+   ]
+  },
+  "innerText from an element to a line break": {
+   "children": "BR",
+   "kept": false,
+   "records": [
+    {
+     "target": "DIV",
+     "removed": "B#b",
+     "added": "BR",
+     "between": [
+      null,
+      null
+     ]
+    }
+   ]
+  },
+  "innerText from an element to every line break": {
+   "children": "BR \"one\" BR \"two\" BR BR BR \"three\" BR",
+   "kept": false,
+   "records": [
+    {
+     "target": "DIV",
+     "removed": "B#b",
+     "added": "BR \"one\" BR \"two\" BR BR BR \"three\" BR",
+     "between": [
+      null,
+      null
+     ]
+    }
+   ]
+  },
+  "innerText from several nodes to nothing": {
+   "children": "",
+   "kept": false,
+   "records": [
+    {
+     "target": "DIV",
+     "removed": "\"one\" B#b comment three \"four\"",
+     "added": "",
+     "between": [
+      null,
+      null
+     ]
+    }
+   ]
+  },
+  "innerText from several nodes to null": {
+   "children": "",
+   "kept": false,
+   "records": [
+    {
+     "target": "DIV",
+     "removed": "\"one\" B#b comment three \"four\"",
+     "added": "",
+     "between": [
+      null,
+      null
+     ]
+    }
+   ]
+  },
+  "innerText from several nodes to one line": {
+   "children": "\"new\"",
+   "kept": false,
+   "records": [
+    {
+     "target": "DIV",
+     "removed": "\"one\" B#b comment three \"four\"",
+     "added": "\"new\"",
+     "between": [
+      null,
+      null
+     ]
+    }
+   ]
+  },
+  "innerText from several nodes to two lines": {
+   "children": "\"one\" BR \"two\"",
+   "kept": false,
+   "records": [
+    {
+     "target": "DIV",
+     "removed": "\"one\" B#b comment three \"four\"",
+     "added": "\"one\" BR \"two\"",
+     "between": [
+      null,
+      null
+     ]
+    }
+   ]
+  },
+  "innerText from several nodes to a line break": {
+   "children": "BR",
+   "kept": false,
+   "records": [
+    {
+     "target": "DIV",
+     "removed": "\"one\" B#b comment three \"four\"",
+     "added": "BR",
+     "between": [
+      null,
+      null
+     ]
+    }
+   ]
+  },
+  "innerText from several nodes to every line break": {
+   "children": "BR \"one\" BR \"two\" BR BR BR \"three\" BR",
+   "kept": false,
+   "records": [
+    {
+     "target": "DIV",
+     "removed": "\"one\" B#b comment three \"four\"",
+     "added": "BR \"one\" BR \"two\" BR BR BR \"three\" BR",
+     "between": [
+      null,
+      null
+     ]
+    }
+   ]
+  },
+  "innerText of a template": [
+   "\"a\" BR \"b\"",
+   "I",
+   "ab"
+  ],
+  "innerText of what does not convert": [
+   "\"undefined\"",
+   "\"5\"",
+   "\"object\"",
+   "TypeError: Failed to set the 'innerText' property on 'HTMLElement': Cannot convert a Symbol value to a string"
+  ],
+  "innerText in an XML document": [
+   "a  b c ",
+   "<r xmlns=\"http://www.w3.org/1999/xhtml\">x<br />y</r>"
+  ],
+  "outerText with nothing around to nothing": {
+   "children": "\"\"",
+   "kept": [
+    false,
+    false
+   ],
+   "parent": null,
+   "records": [
+    {
+     "target": "DIV",
+     "removed": "B#t",
+     "added": "\"\"",
+     "between": [
+      null,
+      null
+     ]
+    }
+   ]
+  },
+  "outerText with nothing around to null": {
+   "children": "\"\"",
+   "kept": [
+    false,
+    false
+   ],
+   "parent": null,
+   "records": [
+    {
+     "target": "DIV",
+     "removed": "B#t",
+     "added": "\"\"",
+     "between": [
+      null,
+      null
+     ]
+    }
+   ]
+  },
+  "outerText with nothing around to one line": {
+   "children": "\"new\"",
+   "kept": [
+    false,
+    false
+   ],
+   "parent": null,
+   "records": [
+    {
+     "target": "DIV",
+     "removed": "B#t",
+     "added": "\"new\"",
+     "between": [
+      null,
+      null
+     ]
+    }
+   ]
+  },
+  "outerText with nothing around to two lines": {
+   "children": "\"one\" BR \"two\"",
+   "kept": [
+    false,
+    false
+   ],
+   "parent": null,
+   "records": [
+    {
+     "target": "DIV",
+     "removed": "B#t",
+     "added": "\"one\" BR \"two\"",
+     "between": [
+      null,
+      null
+     ]
+    }
+   ]
+  },
+  "outerText with nothing around to a line break": {
+   "children": "BR",
+   "kept": [
+    false,
+    false
+   ],
+   "parent": null,
+   "records": [
+    {
+     "target": "DIV",
+     "removed": "B#t",
+     "added": "BR",
+     "between": [
+      null,
+      null
+     ]
+    }
+   ]
+  },
+  "outerText with nothing around to every line break": {
+   "children": "BR \"one\" BR \"two\" BR BR BR \"three\" BR",
+   "kept": [
+    false,
+    false
+   ],
+   "parent": null,
+   "records": [
+    {
+     "target": "DIV",
+     "removed": "B#t",
+     "added": "BR \"one\" BR \"two\" BR BR BR \"three\" BR",
+     "between": [
+      null,
+      null
+     ]
+    }
+   ]
+  },
+  "outerText with nothing around to a line break first": {
+   "children": "BR \"new\"",
+   "kept": [
+    false,
+    false
+   ],
+   "parent": null,
+   "records": [
+    {
+     "target": "DIV",
+     "removed": "B#t",
+     "added": "BR \"new\"",
+     "between": [
+      null,
+      null
+     ]
+    }
+   ]
+  },
+  "outerText with nothing around to a line break last": {
+   "children": "\"new\" BR",
+   "kept": [
+    false,
+    false
+   ],
+   "parent": null,
+   "records": [
+    {
+     "target": "DIV",
+     "removed": "B#t",
+     "added": "\"new\" BR",
+     "between": [
+      null,
+      null
+     ]
+    }
+   ]
+  },
+  "outerText with texts around to nothing": {
+   "children": "\"beforeafter\"",
+   "kept": [
+    true,
+    false
+   ],
+   "parent": null,
+   "records": [
+    {
+     "target": "DIV",
+     "removed": "B#t",
+     "added": "\"after\"",
+     "between": [
+      "\"beforeafter\"",
+      "\"after\""
+     ]
+    },
+    {
+     "target": "\"after\"",
+     "was": ""
+    },
+    {
+     "target": "DIV",
+     "removed": "\"after\"",
+     "added": "",
+     "between": [
+      "\"after\"",
+      null
+     ]
+    },
+    {
+     "target": "\"beforeafter\"",
+     "was": "before"
+    },
+    {
+     "target": "DIV",
+     "removed": "\"after\"",
+     "added": "",
+     "between": [
+      "\"beforeafter\"",
+      null
+     ]
+    }
+   ]
+  },
+  "outerText with texts around to null": {
+   "children": "\"beforeafter\"",
+   "kept": [
+    true,
+    false
+   ],
+   "parent": null,
+   "records": [
+    {
+     "target": "DIV",
+     "removed": "B#t",
+     "added": "\"after\"",
+     "between": [
+      "\"beforeafter\"",
+      "\"after\""
+     ]
+    },
+    {
+     "target": "\"after\"",
+     "was": ""
+    },
+    {
+     "target": "DIV",
+     "removed": "\"after\"",
+     "added": "",
+     "between": [
+      "\"after\"",
+      null
+     ]
+    },
+    {
+     "target": "\"beforeafter\"",
+     "was": "before"
+    },
+    {
+     "target": "DIV",
+     "removed": "\"after\"",
+     "added": "",
+     "between": [
+      "\"beforeafter\"",
+      null
+     ]
+    }
+   ]
+  },
+  "outerText with texts around to one line": {
+   "children": "\"beforenewafter\"",
+   "kept": [
+    true,
+    false
+   ],
+   "parent": null,
+   "records": [
+    {
+     "target": "DIV",
+     "removed": "B#t",
+     "added": "\"newafter\"",
+     "between": [
+      "\"beforenewafter\"",
+      "\"after\""
+     ]
+    },
+    {
+     "target": "\"newafter\"",
+     "was": "new"
+    },
+    {
+     "target": "DIV",
+     "removed": "\"after\"",
+     "added": "",
+     "between": [
+      "\"newafter\"",
+      null
+     ]
+    },
+    {
+     "target": "\"beforenewafter\"",
+     "was": "before"
+    },
+    {
+     "target": "DIV",
+     "removed": "\"newafter\"",
+     "added": "",
+     "between": [
+      "\"beforenewafter\"",
+      null
+     ]
+    }
+   ]
+  },
+  "outerText with texts around to two lines": {
+   "children": "\"beforeone\" BR \"twoafter\"",
+   "kept": [
+    true,
+    false
+   ],
+   "parent": null,
+   "records": [
+    {
+     "target": "DIV",
+     "removed": "B#t",
+     "added": "\"one\" BR \"twoafter\"",
+     "between": [
+      "\"beforeone\"",
+      "\"after\""
+     ]
+    },
+    {
+     "target": "\"twoafter\"",
+     "was": "two"
+    },
+    {
+     "target": "DIV",
+     "removed": "\"after\"",
+     "added": "",
+     "between": [
+      "\"twoafter\"",
+      null
+     ]
+    },
+    {
+     "target": "\"beforeone\"",
+     "was": "before"
+    },
+    {
+     "target": "DIV",
+     "removed": "\"one\"",
+     "added": "",
+     "between": [
+      "\"beforeone\"",
+      "BR"
+     ]
+    }
+   ]
+  },
+  "outerText with texts around to a line break": {
+   "children": "\"before\" BR \"after\"",
+   "kept": [
+    true,
+    true
+   ],
+   "parent": null,
+   "records": [
+    {
+     "target": "DIV",
+     "removed": "B#t",
+     "added": "BR",
+     "between": [
+      "\"before\"",
+      "\"after\""
+     ]
+    }
+   ]
+  },
+  "outerText with texts around to every line break": {
+   "children": "\"before\" BR \"one\" BR \"two\" BR BR BR \"three\" BR \"after\"",
+   "kept": [
+    true,
+    true
+   ],
+   "parent": null,
+   "records": [
+    {
+     "target": "DIV",
+     "removed": "B#t",
+     "added": "BR \"one\" BR \"two\" BR BR BR \"three\" BR",
+     "between": [
+      "\"before\"",
+      "\"after\""
+     ]
+    }
+   ]
+  },
+  "outerText with texts around to a line break first": {
+   "children": "\"before\" BR \"newafter\"",
+   "kept": [
+    true,
+    false
+   ],
+   "parent": null,
+   "records": [
+    {
+     "target": "DIV",
+     "removed": "B#t",
+     "added": "BR \"newafter\"",
+     "between": [
+      "\"before\"",
+      "\"after\""
+     ]
+    },
+    {
+     "target": "\"newafter\"",
+     "was": "new"
+    },
+    {
+     "target": "DIV",
+     "removed": "\"after\"",
+     "added": "",
+     "between": [
+      "\"newafter\"",
+      null
+     ]
+    }
+   ]
+  },
+  "outerText with texts around to a line break last": {
+   "children": "\"beforenew\" BR \"after\"",
+   "kept": [
+    true,
+    true
+   ],
+   "parent": null,
+   "records": [
+    {
+     "target": "DIV",
+     "removed": "B#t",
+     "added": "\"new\" BR",
+     "between": [
+      "\"beforenew\"",
+      "\"after\""
+     ]
+    },
+    {
+     "target": "\"beforenew\"",
+     "was": "before"
+    },
+    {
+     "target": "DIV",
+     "removed": "\"new\"",
+     "added": "",
+     "between": [
+      "\"beforenew\"",
+      "BR"
+     ]
+    }
+   ]
+  },
+  "outerText with a text before to nothing": {
+   "children": "\"before\" I#i",
+   "kept": [
+    true,
+    true
+   ],
+   "parent": null,
+   "records": [
+    {
+     "target": "DIV",
+     "removed": "B#t",
+     "added": "\"\"",
+     "between": [
+      "\"before\"",
+      "I#i"
+     ]
+    },
+    {
+     "target": "\"before\"",
+     "was": "before"
+    },
+    {
+     "target": "DIV",
+     "removed": "\"\"",
+     "added": "",
+     "between": [
+      "\"before\"",
+      "I#i"
+     ]
+    }
+   ]
+  },
+  "outerText with a text before to null": {
+   "children": "\"before\" I#i",
+   "kept": [
+    true,
+    true
+   ],
+   "parent": null,
+   "records": [
+    {
+     "target": "DIV",
+     "removed": "B#t",
+     "added": "\"\"",
+     "between": [
+      "\"before\"",
+      "I#i"
+     ]
+    },
+    {
+     "target": "\"before\"",
+     "was": "before"
+    },
+    {
+     "target": "DIV",
+     "removed": "\"\"",
+     "added": "",
+     "between": [
+      "\"before\"",
+      "I#i"
+     ]
+    }
+   ]
+  },
+  "outerText with a text before to one line": {
+   "children": "\"beforenew\" I#i",
+   "kept": [
+    true,
+    true
+   ],
+   "parent": null,
+   "records": [
+    {
+     "target": "DIV",
+     "removed": "B#t",
+     "added": "\"new\"",
+     "between": [
+      "\"beforenew\"",
+      "I#i"
+     ]
+    },
+    {
+     "target": "\"beforenew\"",
+     "was": "before"
+    },
+    {
+     "target": "DIV",
+     "removed": "\"new\"",
+     "added": "",
+     "between": [
+      "\"beforenew\"",
+      "I#i"
+     ]
+    }
+   ]
+  },
+  "outerText with a text before to two lines": {
+   "children": "\"beforeone\" BR \"two\" I#i",
+   "kept": [
+    true,
+    true
+   ],
+   "parent": null,
+   "records": [
+    {
+     "target": "DIV",
+     "removed": "B#t",
+     "added": "\"one\" BR \"two\"",
+     "between": [
+      "\"beforeone\"",
+      "I#i"
+     ]
+    },
+    {
+     "target": "\"beforeone\"",
+     "was": "before"
+    },
+    {
+     "target": "DIV",
+     "removed": "\"one\"",
+     "added": "",
+     "between": [
+      "\"beforeone\"",
+      "BR"
+     ]
+    }
+   ]
+  },
+  "outerText with a text before to a line break": {
+   "children": "\"before\" BR I#i",
+   "kept": [
+    true,
+    true
+   ],
+   "parent": null,
+   "records": [
+    {
+     "target": "DIV",
+     "removed": "B#t",
+     "added": "BR",
+     "between": [
+      "\"before\"",
+      "I#i"
+     ]
+    }
+   ]
+  },
+  "outerText with a text before to every line break": {
+   "children": "\"before\" BR \"one\" BR \"two\" BR BR BR \"three\" BR I#i",
+   "kept": [
+    true,
+    true
+   ],
+   "parent": null,
+   "records": [
+    {
+     "target": "DIV",
+     "removed": "B#t",
+     "added": "BR \"one\" BR \"two\" BR BR BR \"three\" BR",
+     "between": [
+      "\"before\"",
+      "I#i"
+     ]
+    }
+   ]
+  },
+  "outerText with a text before to a line break first": {
+   "children": "\"before\" BR \"new\" I#i",
+   "kept": [
+    true,
+    true
+   ],
+   "parent": null,
+   "records": [
+    {
+     "target": "DIV",
+     "removed": "B#t",
+     "added": "BR \"new\"",
+     "between": [
+      "\"before\"",
+      "I#i"
+     ]
+    }
+   ]
+  },
+  "outerText with a text before to a line break last": {
+   "children": "\"beforenew\" BR I#i",
+   "kept": [
+    true,
+    true
+   ],
+   "parent": null,
+   "records": [
+    {
+     "target": "DIV",
+     "removed": "B#t",
+     "added": "\"new\" BR",
+     "between": [
+      "\"beforenew\"",
+      "I#i"
+     ]
+    },
+    {
+     "target": "\"beforenew\"",
+     "was": "before"
+    },
+    {
+     "target": "DIV",
+     "removed": "\"new\"",
+     "added": "",
+     "between": [
+      "\"beforenew\"",
+      "BR"
+     ]
+    }
+   ]
+  },
+  "outerText with a text after to nothing": {
+   "children": "I#i \"after\"",
+   "kept": [
+    true,
+    false
+   ],
+   "parent": null,
+   "records": [
+    {
+     "target": "DIV",
+     "removed": "B#t",
+     "added": "\"after\"",
+     "between": [
+      "I#i",
+      "\"after\""
+     ]
+    },
+    {
+     "target": "\"after\"",
+     "was": ""
+    },
+    {
+     "target": "DIV",
+     "removed": "\"after\"",
+     "added": "",
+     "between": [
+      "\"after\"",
+      null
+     ]
+    }
+   ]
+  },
+  "outerText with a text after to null": {
+   "children": "I#i \"after\"",
+   "kept": [
+    true,
+    false
+   ],
+   "parent": null,
+   "records": [
+    {
+     "target": "DIV",
+     "removed": "B#t",
+     "added": "\"after\"",
+     "between": [
+      "I#i",
+      "\"after\""
+     ]
+    },
+    {
+     "target": "\"after\"",
+     "was": ""
+    },
+    {
+     "target": "DIV",
+     "removed": "\"after\"",
+     "added": "",
+     "between": [
+      "\"after\"",
+      null
+     ]
+    }
+   ]
+  },
+  "outerText with a text after to one line": {
+   "children": "I#i \"newafter\"",
+   "kept": [
+    true,
+    false
+   ],
+   "parent": null,
+   "records": [
+    {
+     "target": "DIV",
+     "removed": "B#t",
+     "added": "\"newafter\"",
+     "between": [
+      "I#i",
+      "\"after\""
+     ]
+    },
+    {
+     "target": "\"newafter\"",
+     "was": "new"
+    },
+    {
+     "target": "DIV",
+     "removed": "\"after\"",
+     "added": "",
+     "between": [
+      "\"newafter\"",
+      null
+     ]
+    }
+   ]
+  },
+  "outerText with a text after to two lines": {
+   "children": "I#i \"one\" BR \"twoafter\"",
+   "kept": [
+    true,
+    false
+   ],
+   "parent": null,
+   "records": [
+    {
+     "target": "DIV",
+     "removed": "B#t",
+     "added": "\"one\" BR \"twoafter\"",
+     "between": [
+      "I#i",
+      "\"after\""
+     ]
+    },
+    {
+     "target": "\"twoafter\"",
+     "was": "two"
+    },
+    {
+     "target": "DIV",
+     "removed": "\"after\"",
+     "added": "",
+     "between": [
+      "\"twoafter\"",
+      null
+     ]
+    }
+   ]
+  },
+  "outerText with a text after to a line break": {
+   "children": "I#i BR \"after\"",
+   "kept": [
+    true,
+    true
+   ],
+   "parent": null,
+   "records": [
+    {
+     "target": "DIV",
+     "removed": "B#t",
+     "added": "BR",
+     "between": [
+      "I#i",
+      "\"after\""
+     ]
+    }
+   ]
+  },
+  "outerText with a text after to every line break": {
+   "children": "I#i BR \"one\" BR \"two\" BR BR BR \"three\" BR \"after\"",
+   "kept": [
+    true,
+    true
+   ],
+   "parent": null,
+   "records": [
+    {
+     "target": "DIV",
+     "removed": "B#t",
+     "added": "BR \"one\" BR \"two\" BR BR BR \"three\" BR",
+     "between": [
+      "I#i",
+      "\"after\""
+     ]
+    }
+   ]
+  },
+  "outerText with a text after to a line break first": {
+   "children": "I#i BR \"newafter\"",
+   "kept": [
+    true,
+    false
+   ],
+   "parent": null,
+   "records": [
+    {
+     "target": "DIV",
+     "removed": "B#t",
+     "added": "BR \"newafter\"",
+     "between": [
+      "I#i",
+      "\"after\""
+     ]
+    },
+    {
+     "target": "\"newafter\"",
+     "was": "new"
+    },
+    {
+     "target": "DIV",
+     "removed": "\"after\"",
+     "added": "",
+     "between": [
+      "\"newafter\"",
+      null
+     ]
+    }
+   ]
+  },
+  "outerText with a text after to a line break last": {
+   "children": "I#i \"new\" BR \"after\"",
+   "kept": [
+    true,
+    true
+   ],
+   "parent": null,
+   "records": [
+    {
+     "target": "DIV",
+     "removed": "B#t",
+     "added": "\"new\" BR",
+     "between": [
+      "I#i",
+      "\"after\""
+     ]
+    }
+   ]
+  },
+  "outerText with elements around to nothing": {
+   "children": "I#i \"\" U#u",
+   "kept": [
+    true,
+    true
+   ],
+   "parent": null,
+   "records": [
+    {
+     "target": "DIV",
+     "removed": "B#t",
+     "added": "\"\"",
+     "between": [
+      "I#i",
+      "U#u"
+     ]
+    }
+   ]
+  },
+  "outerText with elements around to null": {
+   "children": "I#i \"\" U#u",
+   "kept": [
+    true,
+    true
+   ],
+   "parent": null,
+   "records": [
+    {
+     "target": "DIV",
+     "removed": "B#t",
+     "added": "\"\"",
+     "between": [
+      "I#i",
+      "U#u"
+     ]
+    }
+   ]
+  },
+  "outerText with elements around to one line": {
+   "children": "I#i \"new\" U#u",
+   "kept": [
+    true,
+    true
+   ],
+   "parent": null,
+   "records": [
+    {
+     "target": "DIV",
+     "removed": "B#t",
+     "added": "\"new\"",
+     "between": [
+      "I#i",
+      "U#u"
+     ]
+    }
+   ]
+  },
+  "outerText with elements around to two lines": {
+   "children": "I#i \"one\" BR \"two\" U#u",
+   "kept": [
+    true,
+    true
+   ],
+   "parent": null,
+   "records": [
+    {
+     "target": "DIV",
+     "removed": "B#t",
+     "added": "\"one\" BR \"two\"",
+     "between": [
+      "I#i",
+      "U#u"
+     ]
+    }
+   ]
+  },
+  "outerText with elements around to a line break": {
+   "children": "I#i BR U#u",
+   "kept": [
+    true,
+    true
+   ],
+   "parent": null,
+   "records": [
+    {
+     "target": "DIV",
+     "removed": "B#t",
+     "added": "BR",
+     "between": [
+      "I#i",
+      "U#u"
+     ]
+    }
+   ]
+  },
+  "outerText with elements around to every line break": {
+   "children": "I#i BR \"one\" BR \"two\" BR BR BR \"three\" BR U#u",
+   "kept": [
+    true,
+    true
+   ],
+   "parent": null,
+   "records": [
+    {
+     "target": "DIV",
+     "removed": "B#t",
+     "added": "BR \"one\" BR \"two\" BR BR BR \"three\" BR",
+     "between": [
+      "I#i",
+      "U#u"
+     ]
+    }
+   ]
+  },
+  "outerText with elements around to a line break first": {
+   "children": "I#i BR \"new\" U#u",
+   "kept": [
+    true,
+    true
+   ],
+   "parent": null,
+   "records": [
+    {
+     "target": "DIV",
+     "removed": "B#t",
+     "added": "BR \"new\"",
+     "between": [
+      "I#i",
+      "U#u"
+     ]
+    }
+   ]
+  },
+  "outerText with elements around to a line break last": {
+   "children": "I#i \"new\" BR U#u",
+   "kept": [
+    true,
+    true
+   ],
+   "parent": null,
+   "records": [
+    {
+     "target": "DIV",
+     "removed": "B#t",
+     "added": "\"new\" BR",
+     "between": [
+      "I#i",
+      "U#u"
+     ]
+    }
+   ]
+  },
+  "outerText with several texts around to nothing": {
+   "children": "\"one\" \"twothree\" \"four\"",
+   "kept": [
+    true,
+    true
+   ],
+   "parent": null,
+   "records": [
+    {
+     "target": "DIV",
+     "removed": "B#t",
+     "added": "\"three\"",
+     "between": [
+      "\"twothree\"",
+      "\"three\""
+     ]
+    },
+    {
+     "target": "\"three\"",
+     "was": ""
+    },
+    {
+     "target": "DIV",
+     "removed": "\"three\"",
+     "added": "",
+     "between": [
+      "\"three\"",
+      "\"four\""
+     ]
+    },
+    {
+     "target": "\"twothree\"",
+     "was": "two"
+    },
+    {
+     "target": "DIV",
+     "removed": "\"three\"",
+     "added": "",
+     "between": [
+      "\"twothree\"",
+      "\"four\""
+     ]
+    }
+   ]
+  },
+  "outerText with several texts around to null": {
+   "children": "\"one\" \"twothree\" \"four\"",
+   "kept": [
+    true,
+    true
+   ],
+   "parent": null,
+   "records": [
+    {
+     "target": "DIV",
+     "removed": "B#t",
+     "added": "\"three\"",
+     "between": [
+      "\"twothree\"",
+      "\"three\""
+     ]
+    },
+    {
+     "target": "\"three\"",
+     "was": ""
+    },
+    {
+     "target": "DIV",
+     "removed": "\"three\"",
+     "added": "",
+     "between": [
+      "\"three\"",
+      "\"four\""
+     ]
+    },
+    {
+     "target": "\"twothree\"",
+     "was": "two"
+    },
+    {
+     "target": "DIV",
+     "removed": "\"three\"",
+     "added": "",
+     "between": [
+      "\"twothree\"",
+      "\"four\""
+     ]
+    }
+   ]
+  },
+  "outerText with several texts around to one line": {
+   "children": "\"one\" \"twonewthree\" \"four\"",
+   "kept": [
+    true,
+    true
+   ],
+   "parent": null,
+   "records": [
+    {
+     "target": "DIV",
+     "removed": "B#t",
+     "added": "\"newthree\"",
+     "between": [
+      "\"twonewthree\"",
+      "\"three\""
+     ]
+    },
+    {
+     "target": "\"newthree\"",
+     "was": "new"
+    },
+    {
+     "target": "DIV",
+     "removed": "\"three\"",
+     "added": "",
+     "between": [
+      "\"newthree\"",
+      "\"four\""
+     ]
+    },
+    {
+     "target": "\"twonewthree\"",
+     "was": "two"
+    },
+    {
+     "target": "DIV",
+     "removed": "\"newthree\"",
+     "added": "",
+     "between": [
+      "\"twonewthree\"",
+      "\"four\""
+     ]
+    }
+   ]
+  },
+  "outerText with several texts around to two lines": {
+   "children": "\"one\" \"twoone\" BR \"twothree\" \"four\"",
+   "kept": [
+    true,
+    true
+   ],
+   "parent": null,
+   "records": [
+    {
+     "target": "DIV",
+     "removed": "B#t",
+     "added": "\"one\" BR \"twothree\"",
+     "between": [
+      "\"twoone\"",
+      "\"three\""
+     ]
+    },
+    {
+     "target": "\"twothree\"",
+     "was": "two"
+    },
+    {
+     "target": "DIV",
+     "removed": "\"three\"",
+     "added": "",
+     "between": [
+      "\"twothree\"",
+      "\"four\""
+     ]
+    },
+    {
+     "target": "\"twoone\"",
+     "was": "two"
+    },
+    {
+     "target": "DIV",
+     "removed": "\"one\"",
+     "added": "",
+     "between": [
+      "\"twoone\"",
+      "BR"
+     ]
+    }
+   ]
+  },
+  "outerText with several texts around to a line break": {
+   "children": "\"one\" \"two\" BR \"three\" \"four\"",
+   "kept": [
+    true,
+    true
+   ],
+   "parent": null,
+   "records": [
+    {
+     "target": "DIV",
+     "removed": "B#t",
+     "added": "BR",
+     "between": [
+      "\"two\"",
+      "\"three\""
+     ]
+    }
+   ]
+  },
+  "outerText with several texts around to every line break": {
+   "children": "\"one\" \"two\" BR \"one\" BR \"two\" BR BR BR \"three\" BR \"three\" \"four\"",
+   "kept": [
+    true,
+    true
+   ],
+   "parent": null,
+   "records": [
+    {
+     "target": "DIV",
+     "removed": "B#t",
+     "added": "BR \"one\" BR \"two\" BR BR BR \"three\" BR",
+     "between": [
+      "\"two\"",
+      "\"three\""
+     ]
+    }
+   ]
+  },
+  "outerText with several texts around to a line break first": {
+   "children": "\"one\" \"two\" BR \"newthree\" \"four\"",
+   "kept": [
+    true,
+    true
+   ],
+   "parent": null,
+   "records": [
+    {
+     "target": "DIV",
+     "removed": "B#t",
+     "added": "BR \"newthree\"",
+     "between": [
+      "\"two\"",
+      "\"three\""
+     ]
+    },
+    {
+     "target": "\"newthree\"",
+     "was": "new"
+    },
+    {
+     "target": "DIV",
+     "removed": "\"three\"",
+     "added": "",
+     "between": [
+      "\"newthree\"",
+      "\"four\""
+     ]
+    }
+   ]
+  },
+  "outerText with several texts around to a line break last": {
+   "children": "\"one\" \"twonew\" BR \"three\" \"four\"",
+   "kept": [
+    true,
+    true
+   ],
+   "parent": null,
+   "records": [
+    {
+     "target": "DIV",
+     "removed": "B#t",
+     "added": "\"new\" BR",
+     "between": [
+      "\"twonew\"",
+      "\"three\""
+     ]
+    },
+    {
+     "target": "\"twonew\"",
+     "was": "two"
+    },
+    {
+     "target": "DIV",
+     "removed": "\"new\"",
+     "added": "",
+     "between": [
+      "\"twonew\"",
+      "BR"
+     ]
+    }
+   ]
+  },
+  "outerText beside a CDATA section": "cdata onenewtwo",
+  "outerText of an element without a parent": [
+   "NoModificationAllowedError: Failed to set the 'outerText' property on 'HTMLElement': The element has no parent.",
+   "NoModificationAllowedError: Failed to set the 'outerText' property on 'HTMLElement': The element has no parent.",
+   "NoModificationAllowedError: Failed to set the 'outerText' property on 'HTMLElement': The element has no parent."
+  ],
+  "outerText of a document's element": [
+   "HierarchyRequestError: Failed to set the 'outerText' property on 'HTMLElement': Nodes of type '#text' may not be inserted inside nodes of type '#document'.",
+   "html HTML",
+   "HierarchyRequestError: Failed to set the 'outerText' property on 'HTMLElement': Nodes of type '#text' may not be inserted inside nodes of type '#document'.",
+   "html HTML",
+   "HierarchyRequestError: Failed to set the 'outerText' property on 'HTMLElement': Nodes of type '#text' may not be inserted inside nodes of type '#document'.",
+   "html HTML",
+   "no error",
+   "html BR"
+  ],
+  "outerText in a fragment and in a shadow root": [
+   "\"abc\"",
+   "\"a\" BR \"c\""
+  ],
+  "ranges and innerText": [
+   [
+    "DIV#d",
+    0,
+    "DIV#d",
+    0
+   ],
+   [
+    "DIV#d",
+    0,
+    "DIV#d",
+    0
+   ],
+   [
+    "DIV#d",
+    0,
+    "DIV",
+    1
+   ],
+   [
+    "DIV",
+    0,
+    "DIV#d",
+    0
+   ]
+  ],
+  "ranges and outerText": [
+   "\"beforenewafter\"",
+   [
+    [
+     "\"beforenewafter\"",
+     2,
+     "DIV",
+     1
+    ],
+    [
+     "DIV",
+     1,
+     "DIV",
+     1
+    ],
+    [
+     "DIV",
+     1,
+     "DIV",
+     1
+    ],
+    [
+     "DIV",
+     1,
+     "DIV",
+     1
+    ],
+    [
+     "DIV",
+     1,
+     "DIV",
+     1
+    ]
+   ]
+  ],
+  "custom element reactions": [
+   "a connected, INNER-TEXT-CASE#a \"x\" INNER-TEXT-CASE#b",
+   "b connected, INNER-TEXT-CASE#a \"x\" INNER-TEXT-CASE#b",
+   "innerText",
+   "a disconnected, \"one\" BR \"two\"",
+   "b disconnected, \"one\" BR \"two\"",
+   "set",
+   "a connected, INNER-TEXT-CASE#a \"x\" INNER-TEXT-CASE#b",
+   "b connected, INNER-TEXT-CASE#a \"x\" INNER-TEXT-CASE#b",
+   "outerText",
+   "a disconnected, \"onex\" INNER-TEXT-CASE#b",
+   "set",
+   "b disconnected, \"onex\" INNER-TEXT-CASE#b"
+  ],
+  "a script's text by its own innerText, not connected": [
+   0,
+   [
+    "one",
+    "two"
+   ],
+   "\"innerTextRan.push('again')\"",
+   "innerTextRan.push('again')",
+   "innerTextRan.push('again')"
+  ],
+  "a script's text by its own innerText, connected": [
+   2,
+   [
+    "one",
+    "two"
+   ],
+   "\"innerTextRan.push('again')\"",
+   "innerTextRan.push('again')",
+   "innerTextRan.push('again')"
+  ],
+  "a script's text by HTMLElement's innerText, not connected": [
+   0,
+   [
+    "one",
+    "two"
+   ],
+   "\"innerTextRan.push('again')\"",
+   "innerTextRan.push('again')",
+   "innerTextRan.push('again')"
+  ],
+  "a script's text by HTMLElement's innerText, connected": [
+   2,
+   [
+    "one",
+    "two"
+   ],
+   "\"innerTextRan.push('again')\"",
+   "innerTextRan.push('again')",
+   "innerTextRan.push('again')"
+  ],
+  "a script's innerText by a TrustedScript": [
+   [
+    "trusted"
+   ],
+   "a script and markup"
+  ],
+  "display: none": {
+   "host": [
+    "ah",
+    true
+   ],
+   "n": [
+    "bcdefg",
+    true
+   ],
+   "p": [
+    "c",
+    true
+   ],
+   "v": [
+    "d",
+    true
+   ],
+   "t": [
+    "ef",
+    true
+   ],
+   "c": [
+    "e",
+    true
+   ],
+   "s": [
+    "g",
+    true
+   ]
+  },
+  "display: contents in display: none": {
+   "host": [
+    "af",
+    true
+   ],
+   "n": [
+    "bcde",
+    true
+   ],
+   "c": [
+    "cd",
+    true
+   ],
+   "p": [
+    "d",
+    true
+   ]
+  },
+  "display: none in display: contents": {
+   "host": [
+    "ab\n\nc\n\nfg",
+    true
+   ],
+   "c": [
+    "b\n\nc\n\nf",
+    true
+   ],
+   "p": [
+    "c",
+    true
+   ],
+   "n": [
+    "de",
+    true
+   ],
+   "b": [
+    "e",
+    true
+   ]
+  },
+  "what no slot shows": [
+   "ab\ne",
+   "ab",
+   "b",
+   "cd",
+   "d"
+  ],
+  "content-visibility: hidden": {
+   "host": [
+    "ad",
+    true
+   ],
+   "h": [
+    "",
+    true
+   ],
+   "p": [
+    "",
+    true
+   ]
+  },
+  "content-visibility: hidden in a line": {
+   "host": [
+    "abd",
+    true
+   ],
+   "s": [
+    "b",
+    true
+   ],
+   "i": [
+    "",
+    true
+   ]
+  },
+  "content-visibility: hidden and display": {
+   "host": [
+    "aghj",
+    true
+   ],
+   "n": [
+    "bc",
+    true
+   ],
+   "ni": [
+    "c",
+    true
+   ],
+   "d": [
+    "ef",
+    true
+   ],
+   "di": [
+    "f",
+    true
+   ],
+   "c": [
+    "gh",
+    true
+   ],
+   "ci": [
+    "h",
+    true
+   ],
+   "hn": [
+    "",
+    true
+   ]
+  },
+  "content-visibility: hidden in a table": {
+   "host": [
+    "a\tb\nd",
+    true
+   ],
+   "t": [
+    "a\tb\nd",
+    true
+   ],
+   "r1": [
+    "a\tb",
+    true
+   ],
+   "c": [
+    "",
+    true
+   ]
+  },
+  "content-visibility: hidden and visibility": {
+   "host": [
+    "ad",
+    true
+   ],
+   "h": [
+    "",
+    true
+   ],
+   "i": [
+    "",
+    true
+   ]
+  },
+  "content-visibility: auto": {
+   "host": [
+    "ad",
+    true
+   ],
+   "h": [
+    "",
+    true
+   ],
+   "i": [
+    "",
+    true
+   ]
+  },
+  "hidden=until-found": {
+   "host": [
+    "ad",
+    true
+   ],
+   "h": [
+    "",
+    true
+   ],
+   "i": [
+    "",
+    true
+   ]
+  },
+  "a closed details": {
+   "host": [
+    "a\ncd\ni",
+    true
+   ],
+   "d": [
+    "cd",
+    true
+   ],
+   "s": [
+    "cd",
+    true
+   ],
+   "i": [
+    "d",
+    true
+   ],
+   "p": [
+    "",
+    true
+   ],
+   "b": [
+    "",
+    true
+   ],
+   "s2": [
+    "",
+    true
+   ],
+   "u": [
+    "",
+    true
+   ]
+  },
+  "an open details": {
+   "host": [
+    "a\nb\nc\n\nef\n\ng\ni",
+    true
+   ],
+   "d": [
+    "b\nc\n\nef\n\ng",
+    true
+   ],
+   "s": [
+    "c",
+    true
+   ],
+   "p": [
+    "ef",
+    true
+   ],
+   "b": [
+    "f",
+    true
+   ]
+  },
+  "a closed details whose content shows": {
+   "host": [
+    "a\nb\nc\nd",
+    true
+   ],
+   "d": [
+    "b\nc",
+    true
+   ]
+  },
+  "a slot in hidden content": [
+   "",
+   "",
+   "c"
+  ],
+  "a hidden element that comes to show": [
+   "",
+   "a b",
+   "",
+   ""
+  ],
+  "-webkit-text-security: disc": {
+   "host": [
+    "•••••••••",
+    true
+   ],
+   "p": [
+    "•••••••••",
+    true
+   ]
+  },
+  "-webkit-text-security: circle": {
+   "host": [
+    "◦◦◦◦◦◦◦◦◦",
+    true
+   ],
+   "p": [
+    "◦◦◦◦◦◦◦◦◦",
+    true
+   ]
+  },
+  "-webkit-text-security: square": {
+   "host": [
+    "■■■■■■■■■",
+    true
+   ],
+   "p": [
+    "■■■■■■■■■",
+    true
+   ]
+  },
+  "-webkit-text-security: none": {
+   "host": [
+    "one t👍🏽o",
+    true
+   ],
+   "p": [
+    "one t👍🏽o",
+    true
+   ]
+  },
+  "text-transform": {
+   "host": [
+    "STRASSE ʼN\n\nOne Two Three\n\na b",
+    true
+   ],
+   "u": [
+    "STRASSE ʼN",
+    true
+   ],
+   "c": [
+    "One Two Three",
+    true
+   ],
+   "w": [
+    "a b",
+    true
+   ]
+  },
+  "what no node has": {
+   "host": [
+    "a\nb\nc\nd\n\nefg",
+    true
+   ],
+   "g": [
+    "a",
+    true
+   ],
+   "l": [
+    "b\nc",
+    true
+   ],
+   "q": [
+    "d",
+    true
+   ],
+   "b": [
+    "efg",
+    true
+   ]
+  },
+  "lines that wrap": {
+   "host": [
+    "one two­threefour",
+    true
+   ],
+   "p": [
+    "one two­threefour",
+    true
+   ]
+  },
+  "white space": {
+   "host": [
+    "a b c d\n\na b c d\n\n a \t b \n c  d  \n\n a \t b \n c  d  \n\na b\nc d\n\n a \t b \n c  d  ",
+    true
+   ],
+   "normal": [
+    "a b c d",
+    true
+   ],
+   "nowrap": [
+    "a b c d",
+    true
+   ],
+   "pre": [
+    " a \t b \n c  d  ",
+    true
+   ],
+   "pre-wrap": [
+    " a \t b \n c  d  ",
+    true
+   ],
+   "pre-line": [
+    "a b\nc d",
+    true
+   ],
+   "break-spaces": [
+    " a \t b \n c  d  ",
+    true
+   ]
+  },
+  "boxes in flexboxes, grids and floats": {
+   "host": [
+    "a\nb\nc\nd\ne\nf\ng\nh",
+    true
+   ],
+   "f": [
+    "a\nb\nc",
+    true
+   ],
+   "g": [
+    "d\ne",
+    true
+   ],
+   "o": [
+    "f\ng\nh",
+    true
+   ]
+  },
+  "a table": {
+   "host": [
+    "a\nb\nc\td\t\ne\nf\ng",
+    true
+   ],
+   "t": [
+    "a\nb\nc\td\t\ne\nf",
+    true
+   ]
+  },
+  "parts of a table alone": {
+   "host": [
+    "ab\tcd\ne\nf",
+    true
+   ],
+   "c": [
+    "ab\tcd",
+    true
+   ],
+   "r": [
+    "e\nf",
+    true
+   ]
+  },
+  "a drop-down select": {
+   "host": [
+    "x\na b\nc\nd\ne\ng\nh\ni\ny",
+    true
+   ],
+   "s": [
+    "a b\nc\nd\ne\ng\nh\ni",
+    true
+   ],
+   "o1": [
+    "a  b\n",
+    true
+   ],
+   "g": [
+    "c",
+    true
+   ],
+   "o2": [
+    "c",
+    true
+   ],
+   "o4": [
+    "e",
+    true
+   ],
+   "o5": [
+    "g",
+    true
+   ],
+   "o6": [
+    "h",
+    true
+   ],
+   "o7": [
+    "i",
+    true
+   ]
+  },
+  "a list box": {
+   "host": [
+    "x\na b\nc\nd\ne\ng\nh\ni\ny",
+    true
+   ],
+   "s": [
+    "a b\nc\nd\ne\ng\nh\ni",
+    true
+   ],
+   "o1": [
+    "a b",
+    true
+   ],
+   "g": [
+    "c",
+    true
+   ],
+   "o2": [
+    "c",
+    true
+   ],
+   "o4": [
+    "e",
+    true
+   ],
+   "o5": [
+    "g",
+    true
+   ],
+   "o6": [
+    "h",
+    true
+   ],
+   "o7": [
+    "i",
+    true
+   ]
+  },
+  "an optgroup in an optgroup": [
+   "a\nc",
+   "b"
+  ],
+  "a select that is hidden": {
+   "host": [
+    "",
+    true
+   ],
+   "v": [
+    "",
+    true
+   ],
+   "s": [
+    "a b\nc\nd\ne\ng\nh\ni",
+    true
+   ],
+   "n": [
+    "d",
+    true
+   ],
+   "s2": [
+    "a  b\ncdefghij",
+    true
+   ]
+  },
+  "options outside a select": {
+   "host": [
+    "x\na b\nc\nd\ny",
+    true
+   ],
+   "o": [
+    "a b",
+    true
+   ],
+   "g": [
+    "c\nd",
+    true
+   ],
+   "l": [
+    "e",
+    true
+   ],
+   "lo": [
+    "e",
+    true
+   ]
+  },
+  "other controls": {
+   "host": [
+    "ac d\nh\ni\nk",
+    true
+   ],
+   "t": [
+    "",
+    true
+   ],
+   "b": [
+    "c d",
+    true
+   ],
+   "i": [
+    "",
+    true
+   ],
+   "p": [
+    "",
+    true
+   ],
+   "m": [
+    "",
+    true
+   ],
+   "f": [
+    "h\ni",
+    true
+   ],
+   "v": [
+    "",
+    true
+   ]
+  },
+  "documents without boxes": [
+   "i { display: none }a  bcd",
+   "i { display: none }a  bcd",
+   "a  bc"
+  ]
+ },
+ "pages": {
+  "no policy": {
+   "log": [
+    "ran a string",
+    "a string: ran('a string')",
+    "a string of two lines: ran('one')ran('two')",
+    "the empty string: ",
+    "null: ",
+    "undefined: undefined",
+    "ran markup",
+    "a TrustedHTML: ran('markup')",
+    "ran trusted",
+    "a TrustedScript: ran('trusted')",
+    "ran second",
+    "what a script had: ran('second')",
+    "a div: a string",
+    "ran HTMLElement 1",
+    "HTMLElement's setter before it is in: ran('HTMLElement 1')",
+    "ran HTMLElement 2",
+    "HTMLElement's setter once it is in: ran('HTMLElement 2')",
+    "ran HTMLElement 3",
+    "HTMLElement's setter with a TrustedScript: ran('HTMLElement 3')",
+    "ran HTMLElement 4",
+    "HTMLElement's setter after the script's own: ran('HTMLElement 4')",
+    "ran same",
+    "the same text by HTMLElement's setter: ran('same')",
+    "ran own 5",
+    "the script's own setter after HTMLElement's: ran('own 5')",
+    "ran a child",
+    "a Text child: ran('a child')",
+    "ran three",
+    "ran four",
+    "two lines whose <br> goes: ran('three'),ran('four')",
+    "ran a copy",
+    "a copy: ran('a copy')"
+   ],
+   "events": []
+  },
+  "enforced": {
+   "log": [
+    "a string threw TypeError: Failed to set the 'innerText' property on 'HTMLScriptElement': This document requires 'TrustedScript' assignment.",
+    "a string of two lines threw TypeError: Failed to set the 'innerText' property on 'HTMLScriptElement': This document requires 'TrustedScript' assignment.",
+    "the empty string threw TypeError: Failed to set the 'innerText' property on 'HTMLScriptElement': This document requires 'TrustedScript' assignment.",
+    "null threw TypeError: Failed to set the 'innerText' property on 'HTMLScriptElement': This document requires 'TrustedScript' assignment.",
+    "undefined threw TypeError: Failed to set the 'innerText' property on 'HTMLScriptElement': This document requires 'TrustedScript' assignment.",
+    "a TrustedHTML threw TypeError: Failed to set the 'innerText' property on 'HTMLScriptElement': This document requires 'TrustedScript' assignment.",
+    "ran trusted",
+    "a TrustedScript: ran('trusted')",
+    "the second threw",
+    "ran first",
+    "what a script had: ran('first')",
+    "a div: a string",
+    "HTMLElement's setter before it is in: ran('HTMLElement 1')",
+    "HTMLElement's setter once it is in: ran('HTMLElement 2')",
+    "HTMLElement's setter with a TrustedScript: ran('HTMLElement 3')",
+    "HTMLElement's setter after the script's own: ran('HTMLElement 4')",
+    "ran same",
+    "the same text by HTMLElement's setter: ran('same')",
+    "ran own 5",
+    "the script's own setter after HTMLElement's: ran('own 5')",
+    "a Text child: ran('a child')",
+    "two lines whose <br> goes: ran('three'),ran('four')",
+    "a copy: ran('a copy')"
+   ],
+   "events": [
+    [
+     "trusted-types-sink",
+     "require-trusted-types-for",
+     "enforce",
+     "HTMLScriptElement innerText|ran('a string')"
+    ],
+    [
+     "trusted-types-sink",
+     "require-trusted-types-for",
+     "enforce",
+     "HTMLScriptElement innerText|ran('one')\nran('two')"
+    ],
+    [
+     "trusted-types-sink",
+     "require-trusted-types-for",
+     "enforce",
+     "HTMLScriptElement innerText|"
+    ],
+    [
+     "trusted-types-sink",
+     "require-trusted-types-for",
+     "enforce",
+     "HTMLScriptElement innerText|"
+    ],
+    [
+     "trusted-types-sink",
+     "require-trusted-types-for",
+     "enforce",
+     "HTMLScriptElement innerText|undefined"
+    ],
+    [
+     "trusted-types-sink",
+     "require-trusted-types-for",
+     "enforce",
+     "HTMLScriptElement innerText|ran('markup')"
+    ],
+    [
+     "trusted-types-sink",
+     "require-trusted-types-for",
+     "enforce",
+     "HTMLScriptElement innerText|ran('second')"
+    ],
+    [
+     "trusted-types-sink",
+     "require-trusted-types-for",
+     "enforce",
+     "HTMLScriptElement text|ran('HTMLElement 1')"
+    ],
+    [
+     "trusted-types-sink",
+     "require-trusted-types-for",
+     "enforce",
+     "HTMLScriptElement text|ran('HTMLElement 2')"
+    ],
+    [
+     "trusted-types-sink",
+     "require-trusted-types-for",
+     "enforce",
+     "HTMLScriptElement text|ran('HTMLElement 3')"
+    ],
+    [
+     "trusted-types-sink",
+     "require-trusted-types-for",
+     "enforce",
+     "HTMLScriptElement text|ran('HTMLElement 4')"
+    ],
+    [
+     "trusted-types-sink",
+     "require-trusted-types-for",
+     "enforce",
+     "HTMLScriptElement text|ran('a child')"
+    ],
+    [
+     "trusted-types-sink",
+     "require-trusted-types-for",
+     "enforce",
+     "HTMLScriptElement text|ran('three'),ran('four')"
+    ],
+    [
+     "trusted-types-sink",
+     "require-trusted-types-for",
+     "enforce",
+     "HTMLScriptElement text|ran('a copy')"
+    ]
+   ]
+  },
+  "report-only": {
+   "log": [
+    "ran a string",
+    "a string: ran('a string')",
+    "a string of two lines: ran('one')ran('two')",
+    "the empty string: ",
+    "null: ",
+    "undefined: undefined",
+    "ran markup",
+    "a TrustedHTML: ran('markup')",
+    "ran trusted",
+    "a TrustedScript: ran('trusted')",
+    "ran second",
+    "what a script had: ran('second')",
+    "a div: a string",
+    "ran HTMLElement 1",
+    "HTMLElement's setter before it is in: ran('HTMLElement 1')",
+    "ran HTMLElement 2",
+    "HTMLElement's setter once it is in: ran('HTMLElement 2')",
+    "ran HTMLElement 3",
+    "HTMLElement's setter with a TrustedScript: ran('HTMLElement 3')",
+    "ran HTMLElement 4",
+    "HTMLElement's setter after the script's own: ran('HTMLElement 4')",
+    "ran same",
+    "the same text by HTMLElement's setter: ran('same')",
+    "ran own 5",
+    "the script's own setter after HTMLElement's: ran('own 5')",
+    "ran a child",
+    "a Text child: ran('a child')",
+    "ran three",
+    "ran four",
+    "two lines whose <br> goes: ran('three'),ran('four')",
+    "ran a copy",
+    "a copy: ran('a copy')"
+   ],
+   "events": [
+    [
+     "trusted-types-sink",
+     "require-trusted-types-for",
+     "report",
+     "HTMLScriptElement innerText|ran('a string')"
+    ],
+    [
+     "trusted-types-sink",
+     "require-trusted-types-for",
+     "report",
+     "HTMLScriptElement innerText|ran('one')\nran('two')"
+    ],
+    [
+     "trusted-types-sink",
+     "require-trusted-types-for",
+     "report",
+     "HTMLScriptElement text|ran('one')ran('two')"
+    ],
+    [
+     "trusted-types-sink",
+     "require-trusted-types-for",
+     "report",
+     "HTMLScriptElement innerText|"
+    ],
+    [
+     "trusted-types-sink",
+     "require-trusted-types-for",
+     "report",
+     "HTMLScriptElement innerText|"
+    ],
+    [
+     "trusted-types-sink",
+     "require-trusted-types-for",
+     "report",
+     "HTMLScriptElement innerText|undefined"
+    ],
+    [
+     "trusted-types-sink",
+     "require-trusted-types-for",
+     "report",
+     "HTMLScriptElement innerText|ran('markup')"
+    ],
+    [
+     "trusted-types-sink",
+     "require-trusted-types-for",
+     "report",
+     "HTMLScriptElement innerText|ran('second')"
+    ],
+    [
+     "trusted-types-sink",
+     "require-trusted-types-for",
+     "report",
+     "HTMLScriptElement text|ran('HTMLElement 1')"
+    ],
+    [
+     "trusted-types-sink",
+     "require-trusted-types-for",
+     "report",
+     "HTMLScriptElement text|ran('HTMLElement 2')"
+    ],
+    [
+     "trusted-types-sink",
+     "require-trusted-types-for",
+     "report",
+     "HTMLScriptElement text|ran('HTMLElement 3')"
+    ],
+    [
+     "trusted-types-sink",
+     "require-trusted-types-for",
+     "report",
+     "HTMLScriptElement text|ran('HTMLElement 4')"
+    ],
+    [
+     "trusted-types-sink",
+     "require-trusted-types-for",
+     "report",
+     "HTMLScriptElement text|ran('a child')"
+    ],
+    [
+     "trusted-types-sink",
+     "require-trusted-types-for",
+     "report",
+     "HTMLScriptElement text|ran('three'),ran('four')"
+    ],
+    [
+     "trusted-types-sink",
+     "require-trusted-types-for",
+     "report",
+     "HTMLScriptElement text|ran('a copy')"
+    ]
+   ]
+  },
+  "enforced with a default policy": {
+   "log": [
+    "default policy: \"ran('a string')\", TrustedScript, HTMLScriptElement innerText",
+    "ran a string",
+    "a string: ran('a string')",
+    "default policy: \"ran('one')\\nran('two')\", TrustedScript, HTMLScriptElement innerText",
+    "default policy: \"ran('one')ran('two')\", TrustedScript, HTMLScriptElement text",
+    "a string of two lines: ran('one')ran('two')",
+    "default policy: \"\", TrustedScript, HTMLScriptElement innerText",
+    "the empty string: ",
+    "default policy: \"\", TrustedScript, HTMLScriptElement innerText",
+    "null: ",
+    "default policy: \"undefined\", TrustedScript, HTMLScriptElement innerText",
+    "undefined: undefined",
+    "default policy: \"ran('markup')\", TrustedScript, HTMLScriptElement innerText",
+    "ran markup",
+    "a TrustedHTML: ran('markup')",
+    "ran trusted",
+    "a TrustedScript: ran('trusted')",
+    "default policy: \"ran('second')\", TrustedScript, HTMLScriptElement innerText",
+    "ran second",
+    "what a script had: ran('second')",
+    "a div: a string",
+    "default policy: \"ran('HTMLElement 1')\", TrustedScript, HTMLScriptElement text",
+    "ran HTMLElement 1",
+    "HTMLElement's setter before it is in: ran('HTMLElement 1')",
+    "default policy: \"ran('HTMLElement 2')\", TrustedScript, HTMLScriptElement text",
+    "ran HTMLElement 2",
+    "HTMLElement's setter once it is in: ran('HTMLElement 2')",
+    "default policy: \"ran('HTMLElement 3')\", TrustedScript, HTMLScriptElement text",
+    "ran HTMLElement 3",
+    "HTMLElement's setter with a TrustedScript: ran('HTMLElement 3')",
+    "default policy: \"ran('HTMLElement 4')\", TrustedScript, HTMLScriptElement text",
+    "ran HTMLElement 4",
+    "HTMLElement's setter after the script's own: ran('HTMLElement 4')",
+    "ran same",
+    "the same text by HTMLElement's setter: ran('same')",
+    "ran own 5",
+    "the script's own setter after HTMLElement's: ran('own 5')",
+    "default policy: \"ran('a child')\", TrustedScript, HTMLScriptElement text",
+    "ran a child",
+    "a Text child: ran('a child')",
+    "default policy: \"ran('three'),ran('four')\", TrustedScript, HTMLScriptElement text",
+    "ran three",
+    "ran four",
+    "two lines whose <br> goes: ran('three'),ran('four')",
+    "default policy: \"ran('a copy')\", TrustedScript, HTMLScriptElement text",
+    "ran a copy",
+    "a copy: ran('a copy')",
+    "default policy: \"ran('given')\", TrustedScript, HTMLScriptElement innerText",
+    "ran changed",
+    "the default policy gives another text: ran('changed')",
+    "default policy: \"ran('given')\", TrustedScript, HTMLScriptElement innerText",
+    "the default policy gives null threw TypeError: Failed to set the 'innerText' property on 'HTMLScriptElement': This document requires 'TrustedScript' assignment and the 'default' policy failed to execute.",
+    "default policy: \"ran('given')\", TrustedScript, HTMLScriptElement innerText",
+    "the default policy gives undefined threw TypeError: Failed to set the 'innerText' property on 'HTMLScriptElement': This document requires 'TrustedScript' assignment and the 'default' policy failed to execute.",
+    "default policy: \"ran('given')\", TrustedScript, HTMLScriptElement innerText",
+    "the default policy gives : ",
+    "default policy: \"ran('given')\", TrustedScript, HTMLScriptElement innerText",
+    "the default policy throws threw RangeError: no"
+   ],
+   "events": [
+    [
+     "trusted-types-sink",
+     "require-trusted-types-for",
+     "enforce",
+     "HTMLScriptElement innerText|ran('given')"
+    ],
+    [
+     "trusted-types-sink",
+     "require-trusted-types-for",
+     "enforce",
+     "HTMLScriptElement innerText|ran('given')"
+    ]
+   ]
+  },
+  "report-only with a default policy": {
+   "log": [
+    "default policy: \"ran('a string')\", TrustedScript, HTMLScriptElement innerText",
+    "ran a string",
+    "a string: ran('a string')",
+    "default policy: \"ran('one')\\nran('two')\", TrustedScript, HTMLScriptElement innerText",
+    "default policy: \"ran('one')ran('two')\", TrustedScript, HTMLScriptElement text",
+    "a string of two lines: ran('one')ran('two')",
+    "default policy: \"\", TrustedScript, HTMLScriptElement innerText",
+    "the empty string: ",
+    "default policy: \"\", TrustedScript, HTMLScriptElement innerText",
+    "null: ",
+    "default policy: \"undefined\", TrustedScript, HTMLScriptElement innerText",
+    "undefined: undefined",
+    "default policy: \"ran('markup')\", TrustedScript, HTMLScriptElement innerText",
+    "ran markup",
+    "a TrustedHTML: ran('markup')",
+    "ran trusted",
+    "a TrustedScript: ran('trusted')",
+    "default policy: \"ran('second')\", TrustedScript, HTMLScriptElement innerText",
+    "ran second",
+    "what a script had: ran('second')",
+    "a div: a string",
+    "default policy: \"ran('given')\", TrustedScript, HTMLScriptElement innerText",
+    "ran changed",
+    "the default policy gives another text: ran('changed')",
+    "default policy: \"ran('given')\", TrustedScript, HTMLScriptElement innerText",
+    "ran given",
+    "the default policy gives null: ran('given')",
+    "default policy: \"ran('given')\", TrustedScript, HTMLScriptElement innerText",
+    "ran given",
+    "the default policy gives undefined: ran('given')",
+    "default policy: \"ran('given')\", TrustedScript, HTMLScriptElement innerText",
+    "the default policy gives : ",
+    "default policy: \"ran('given')\", TrustedScript, HTMLScriptElement innerText",
+    "the default policy throws threw RangeError: no"
+   ],
+   "events": [
+    [
+     "trusted-types-sink",
+     "require-trusted-types-for",
+     "report",
+     "HTMLScriptElement innerText|ran('given')"
+    ],
+    [
+     "trusted-types-sink",
+     "require-trusted-types-for",
+     "report",
+     "HTMLScriptElement innerText|ran('given')"
+    ]
+   ]
+  },
+  "a frame": {
+   "log": [
+    "texts: [\"a\\n\\nb\",\"a\\n\\nb\",\"tu {}\",\"t\"]",
+    "in a frame without a box: \"ab\"",
+    "in a frame with a box again: \"a\\n\\nb\"",
+    "in a frame that went: \"ab\""
+   ],
+   "events": []
+  }
+ }
+}

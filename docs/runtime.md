@@ -966,6 +966,7 @@ Known Gaps of `innerText` and `outerText`:
 
 - The `text-transform` of a `::first-line` changes nothing, and the text of a floated `::first-letter` stays where it is, where Chrome puts it first.
 - The text in an `svg` has no box, so it gives none.
+- What has `content-visibility: auto` gives its text at once, where Chrome gives none until a frame finds it near the viewport.
 
 Known Gaps of these interfaces that need no layout, each with its route:
 
