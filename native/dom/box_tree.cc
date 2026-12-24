@@ -754,22 +754,12 @@ int BoxTree::UpdateQuotes(Element& element, int depth) {
 }
 
 bool IsInHiddenContent(const Element& element) {
-  const Element* child = &element;
-  for (Element* parent = child->FlatTreeParentElement(); parent;
-       child = parent, parent = parent->FlatTreeParentElement()) {
+  for (const Element* parent = element.FlatTreeParentElement(); parent;
+       parent = parent->FlatTreeParentElement()) {
     const ComputedStyle* const style = parent->GetComputedStyleOrEnsured();
     if (!HTMLPlugInElement::LaysOutChildren(*parent) ||
         (style && HidesContent(*style))) {
       return true;
-    }
-    if (HasUserAgentPart(*parent, kPseudoIdDetailsContent) &&
-        UserAgentPartAround(*parent, *child) == kPseudoIdDetailsContent) {
-      const ComputedStyle* const content_style =
-          parent->GetDocument().GetStyleEngine()->EnsurePseudoElementStyle(
-              *parent, kPseudoIdDetailsContent, /*argument=*/{});
-      if (content_style && HidesContent(*content_style)) {
-        return true;
-      }
     }
   }
   return false;
