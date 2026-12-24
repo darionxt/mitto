@@ -19,6 +19,7 @@
 #include "mitto/dom/frame.h"
 #include "mitto/dom/html_frame_owner_element.h"
 #include "mitto/dom/window.h"
+#include "mitto/layout/layout_view.h"
 #include "v8/include/v8-isolate.h"
 
 namespace mitto {
@@ -121,9 +122,10 @@ MediaQueryList* MediaQueryList::Create(Window* window,
   const Frame* const frame = window->GetFrame();
   const bool is_in_load_event =
       !document.LoadEventStillNeeded() && !document.LoadEventFinished();
+  const LayoutView* const view = document.GetLayoutView();
   if (frame && frame->Owner() && document.ReadyState() == u"complete" &&
       document.HaveRenderBlockingStylesheetsLoaded() && !is_in_load_event &&
-      !document.GetLayoutView()) {
+      (!view || !view->EverHadLayout())) {
     // The first layout of a frame's document brings the style of the frame's
     // element up to date, by which the queries go.
     document.UpdateStyleAndLayout();
