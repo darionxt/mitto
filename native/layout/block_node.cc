@@ -18,6 +18,7 @@
 #include "mitto/layout/constraint_space_builder.h"
 #include "mitto/layout/disable_layout_side_effects_scope.h"
 #include "mitto/layout/flex/flex_layout_algorithm.h"
+#include "mitto/layout/flex/layout_flexible_box.h"
 #include "mitto/layout/grid/grid_layout_algorithm.h"
 #include "mitto/layout/inline/fragment_item.h"
 #include "mitto/layout/inline/fragment_items.h"
@@ -59,9 +60,12 @@ template <typename Callback>
 NOINLINE void DetermineAlgorithmAndRun(const LayoutAlgorithmParams& params,
                                        const Callback& callback) {
   const LayoutBox& box = *params.node.GetLayoutBox();
-  if (box.IsFlexibleBox() || box.IsTable() || box.IsTableRow() ||
-      box.IsTableSection() || box.IsLayoutGrid() || box.IsMulticolContainer()) {
-    // Their algorithms are the one for blocks.
+  const auto* const flexible_box = DynamicTo<LayoutFlexibleBox>(box);
+  if ((flexible_box && flexible_box->HasPartsWithoutBoxes()) || box.IsTable() ||
+      box.IsTableRow() || box.IsTableSection() || box.IsLayoutGrid() ||
+      box.IsMulticolContainer()) {
+    // Their algorithms are the one for blocks, or for a flexible box, the box
+    // lacks the parts that Chrome lays out in it.
     box.View()->SetHasStandInLayout();
   }
   if (box.IsFlexibleBox()) {
@@ -139,6 +143,17 @@ bool CanUseCachedIntrinsicInlineSizes(const MinMaxSizesInput& input,
     if (!style.AspectRatio().IsAuto() &&
         (style.LogicalMinHeight().HasPercentOrStretch() ||
          style.LogicalMaxHeight().HasPercentOrStretch())) {
+      return false;
+    }
+  }
+
+  // A column wrapping flexbox will use the its min-block-size/max-block-size
+  // to wrap its flex-lines. The value of this "line-break-size" isn't part of
+  // the cache key (it could be if needed) so miss the cache for this case.
+  if (node.IsFlexibleBox() && style.ResolvedIsColumnFlexDirection() &&
+      !style.ResolvedIsFlexNowrap()) {
+    if (style.LogicalMinHeight().HasPercentOrStretch() ||
+        style.LogicalMaxHeight().HasPercentOrStretch()) {
       return false;
     }
   }
