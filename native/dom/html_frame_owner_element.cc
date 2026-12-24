@@ -216,7 +216,7 @@ Node::InsertionNotificationRequest HTMLFrameOwnerElement::InsertedInto(
 void HTMLFrameOwnerElement::DidRecalcStyle(const ComputedStyle& style) {
   may_have_box_ = !style.IsEnsuredInDisplayNone();
   const bool had_box = std::exchange(last_style_had_box_, may_have_box_);
-  if (!may_have_box_) {
+  if (!may_have_box_ && content_frame_) {
     AwaitChangeForBox();
   }
   const Element* const parent = FlatTreeParentElement();
@@ -710,7 +710,7 @@ void HTMLFrameOwnerElement::AwaitChangeForBox() {
 void HTMLFrameOwnerElement::MayHaveBoxAfterFrame(Window& window) {
   window.RequestPostLifecycleSteps(base::BindOnce(
       [](const cppgc::WeakPersistent<HTMLFrameOwnerElement>& element) {
-        if (!element || !element->IsConnected()) {
+        if (!element || !element->IsConnected() || !element->content_frame_) {
           return;
         }
         // Nothing has gone by a style that was never asked for.
