@@ -56,7 +56,7 @@ class FontData : public base::RefCounted<FontData> {
   virtual bool ShouldSkipDrawing() const = 0;
 
   // This, if it is the page's faces for a family, and else null.
-  virtual const SegmentedFontData* AsSegmented() const { return nullptr; }
+  virtual const SegmentedFontData* AsSegmented() const;
 
  protected:
   friend class base::RefCounted<FontData>;

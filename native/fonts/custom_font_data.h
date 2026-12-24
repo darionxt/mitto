@@ -36,15 +36,15 @@ class CustomFontData : public base::RefCounted<CustomFontData> {
   CustomFontData& operator=(const CustomFontData&) = delete;
 
   virtual void BeginLoadIfNeeded() const {}
-  virtual bool IsLoading() const { return false; }
+  virtual bool IsLoading() const;
   // Whether the font only stands in for one that is not there yet.
-  virtual bool IsLoadingFallback() const { return false; }
+  virtual bool IsLoadingFallback() const;
   // Whether its text is not to be seen, as long as the page is to wait for the
   // font.
-  virtual bool ShouldSkipDrawing() const { return false; }
+  virtual bool ShouldSkipDrawing() const;
   // Whether the font is in a `data:` URL, whose load takes nothing from the
   // network.
-  virtual bool IsPendingDataUrl() const { return false; }
+  virtual bool IsPendingDataUrl() const;
 
  protected:
   friend class base::RefCounted<CustomFontData>;
