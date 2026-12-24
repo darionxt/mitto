@@ -104,6 +104,7 @@ class LayoutAlgorithm {
     kNoRelayout = 0,
     kRelayoutIgnoringLineClamp = 1 << 0,
     kRelayoutForMarginTrim = 1 << 1,
+    kRelayoutIgnoringChildScrollbarChanges = 1 << 2,
   };
   // Bitmask of active relayout types (`RelayoutType`).
   using RelayoutMode = int;

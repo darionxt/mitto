@@ -1,6 +1,17 @@
-# The boxes of flex containers, which //mitto/dom holds.
+# The boxes of flex containers and their layout, which //mitto/dom holds.
 mitto_layout_flex_sources = [
+  "//mitto/layout/flex/flex_child_iterator.cc",
+  "//mitto/layout/flex/flex_child_iterator.h",
+  "//mitto/layout/flex/flex_item.cc",
+  "//mitto/layout/flex/flex_item.h",
+  "//mitto/layout/flex/flex_layout_algorithm.cc",
   "//mitto/layout/flex/flex_layout_algorithm.h",
+  "//mitto/layout/flex/flex_line.cc",
+  "//mitto/layout/flex/flex_line.h",
+  "//mitto/layout/flex/flex_line_breaker.cc",
+  "//mitto/layout/flex/flex_line_breaker.h",
   "//mitto/layout/flex/layout_flexible_box.cc",
   "//mitto/layout/flex/layout_flexible_box.h",
+  "//mitto/layout/flex/line_flexer.cc",
+  "//mitto/layout/flex/line_flexer.h",
 ]
