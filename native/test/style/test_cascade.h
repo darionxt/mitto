@@ -14,6 +14,7 @@
 
 #include <functional>
 #include <map>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -25,6 +26,7 @@
 #include "mitto/bindings/runtime_feature_set.h"
 #include "mitto/css/css_random_key.h"
 #include "mitto/css/media_query.h"
+#include "mitto/css/property_registry.h"
 #include "mitto/css/style_rule.h"
 #include "mitto/fonts/font_cache.h"
 #include "mitto/style/cascade_layer.h"
@@ -76,6 +78,8 @@ struct CascadeOptions {
   std::vector<std::pair<std::string_view, std::string_view>> attributes;
   // A style sheet with the @function rules.
   std::string_view functions;
+  // A style sheet with the @property rules of the document.
+  std::string_view properties;
   // The features of the cascade, from parsing its declarations and function
   // rules to naming the properties of its values: the stable ones, with those
   // that are on and then without those that are off, each a list separated by
@@ -148,6 +152,7 @@ class TestCascade {
  private:
   // The state refers to it.
   const bindings::RuntimeFeatureSet features_;
+  const std::unique_ptr<const PropertyRegistry> registry_;
   const scoped_refptr<const ComputedStyle> parent_style_;
   const scoped_refptr<const ComputedStyle> root_style_;
   const TestElement element_;

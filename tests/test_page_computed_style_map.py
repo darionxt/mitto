@@ -31,7 +31,6 @@ _CASES: dict[str, Any] = json.loads(
 _COMPUTED = "getComputedStyle()"
 _NO_BOX = "getComputedStyle() reads the box, which a Page does not lay out yet"
 _NO_MATRIX = "a matrix needs DOMMatrix"
-_NO_REGISTRATION = "the cascade does not compute registered custom properties yet"
 # What a Page does not give as Chrome does, with why: a whole case, a row of a case's list by its first value, or the
 # value of getComputedStyle() in one.
 _KNOWN_GAPS: dict[tuple[str, ...], str] = {
@@ -51,7 +50,6 @@ _KNOWN_GAPS: dict[tuple[str, ...], str] = {
         )
     },
     **{("transforms", text): _NO_MATRIX for text in ("matrix(1, 2, 3, 4, 5, 6)", "scale(2) matrix(1, 0, 0, 1, 0, 0)")},
-    ("registered properties",): _NO_REGISTRATION,
 }
 # What stands for a known gap where a case is compared.
 _GAP = "<a known gap>"

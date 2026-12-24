@@ -19,17 +19,27 @@
 #include <string_view>
 #include <utility>
 
+#include "base/memory/ref_counted.h"
 #include "base/memory/scoped_refptr.h"
 #include "base/strings/strcat.h"
+#include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/exception_state.h"
+#include "mitto/bindings/runtime_feature_set.h"
 #include "mitto/css/color.h"
+#include "mitto/css/css_primitive_value.h"
+#include "mitto/css/css_syntax_definition.h"
+#include "mitto/css/css_variable_data.h"
+#include "mitto/css/property_registration.h"
+#include "mitto/css/property_registry.h"
 #include "mitto/dom/character_data.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/node.h"
+#include "mitto/dom/style_invalidation.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
+#include "mitto/style/style_initial_data.h"
 #include "mitto/test/dom/styled_document.h"
 #include "mitto/test/unit_test.h"
 #include "v8/include/v8-isolate.h"
@@ -50,6 +60,12 @@ Color Rgb(int red, int green, int blue) {
 
 float FontSize(const ComputedStyle& style) {
   return style.GetFontDescription().computed_size;
+}
+
+// Those of a custom property.
+std::string TokensOf(const ComputedStyle& style, std::u16string_view name) {
+  const CssVariableData* const data = style.GetVariableData(name);
+  return data ? base::UTF16ToUTF8(data->Serialize()) : "none";
 }
 
 void Remove(Element& element) {
@@ -607,6 +623,71 @@ TEST(StyleEngineTest, SheetsOfShadowTrees) {
 
   document.ById(u"host", u"sheet").SetTextContent(u"p { color: green }");
   EXPECT_EQ(ColorOf(document.StyleOf(p)), Rgb(0, 128, 0));
+}
+
+TEST(StyleEngineTest, PropertyRules) {
+  const StyledDocument document(
+      u"<style id=sheet>@property --x { syntax: '<length>'; inherits: false;"
+      u" initial-value: 1px }</style><style id=other></style>"
+      u"<div id=host><template shadowrootmode=open><style>"
+      u"@property --y { syntax: '*'; inherits: true; initial-value: a }"
+      u"</style></template></div><p id=p>");
+  EXPECT_EQ(TokensOf(document.StyleOf(u"p"), u"--x"), "1px");
+  // Chrome registers nothing for the rules of a shadow tree.
+  EXPECT_EQ(TokensOf(document.StyleOf(u"p"), u"--y"), "none");
+
+  // Another sheet leaves what they register alone.
+  const scoped_refptr<const StyleInitialData> initial_data =
+      document.StyleOf(u"p").InitialData();
+  document.ById(u"other").SetTextContent(u"p { --x: 1in }");
+  EXPECT_EQ(TokensOf(document.StyleOf(u"p"), u"--x"), "96px");
+  EXPECT_TRUE(document.StyleOf(u"p").InitialData() == initial_data);
+
+  document.ById(u"sheet").SetTextContent(u"");
+  EXPECT_EQ(TokensOf(document.StyleOf(u"p"), u"--x"), "1in");
+  EXPECT_FALSE(document.StyleOf(u"p").InitialData());
+}
+
+TEST(StyleEngineTest, PropertyRuleThatCounts) {
+  const auto value_of = [](std::u16string_view rules) {
+    const StyledDocument document(
+        base::StrCat({u"<style>", rules, u"</style><p id=p>"}));
+    return TokensOf(document.StyleOf(u"p"), u"--x");
+  };
+  const std::u16string one =
+      u"@property --x { syntax: '*'; inherits: false; initial-value: 1 }";
+  const std::u16string two =
+      u"@property --x { syntax: '*'; inherits: false; initial-value: 2 }";
+  EXPECT_EQ(value_of(base::StrCat({one, two})), "2");
+  EXPECT_EQ(value_of(base::StrCat({one, u"@layer a {", two, u"}"})), "1");
+  EXPECT_EQ(value_of(base::StrCat(
+                {u"@layer a, b; @layer b {", one, u"} @layer a {", two, u"}"})),
+            "1");
+}
+
+TEST(StyleEngineTest, RegisteredProperties) {
+  const StyledDocument document(u"<p id=p style='--x: 1in'></p>");
+  const StyledDocument other(u"<p id=p style='--x: 1in'></p>");
+  EXPECT_EQ(TokensOf(document.StyleOf(u"p"), u"--x"), "1in");
+  EXPECT_EQ(TokensOf(other.StyleOf(u"p"), u"--x"), "1in");
+  const uint64_t version = document.Engine().UpdateVersion();
+  const uint64_t other_version = other.Engine().UpdateVersion();
+
+  for (const std::u16string_view name : {u"--x", u"--y", u"--z"}) {
+    document->EnsurePropertyRegistry().RegisterProperty(
+        name, base::MakeRefCounted<PropertyRegistration>(
+                  *CssSyntaxDefinition::FromString(
+                      u"<length>", bindings::RuntimeFeatureSet::Stable()),
+                  /*inherits=*/false,
+                  CssNumericLiteralValue::Create(2, CssUnit::kPixels)));
+    style_invalidation::DidChangeDocument(*document);
+  }
+  EXPECT_EQ(TokensOf(document.StyleOf(u"p"), u"--x"), "96px");
+  EXPECT_EQ(TokensOf(document.StyleOf(u"p"), u"--z"), "2px");
+  EXPECT_NE(document.Engine().UpdateVersion(), version);
+  // Its styles stay as they are.
+  EXPECT_EQ(other.Engine().UpdateVersion(), other_version);
+  EXPECT_EQ(TokensOf(other.StyleOf(u"p"), u"--x"), "1in");
 }
 
 }  // namespace mitto

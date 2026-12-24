@@ -783,6 +783,7 @@ StyleResolverState::Options StateOptions(const Element& element,
       .quirks_mode = document.InQuirksMode(),
       .prefers_dark = engine.PrefersDark(),
       .system_theme = engine.GetSystemTheme(),
+      .property_registry = document.GetPropertyRegistry(),
       .page_color_schemes = engine.PageColorSchemes(),
       .text_link_colors = document.GetTextLinkColors(),
   };

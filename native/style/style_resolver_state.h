@@ -49,6 +49,8 @@ namespace mitto {
 class ContainerQuerySet;
 class MediaQuerySet;
 class Node;
+class PropertyRegistration;
+class PropertyRegistry;
 class StyleRuleFunction;
 
 class StyleResolverState {
@@ -129,6 +131,8 @@ class StyleResolverState {
     // Whether the user prefers dark colors.
     bool prefers_dark = false;
     SystemTheme system_theme = SystemTheme::kWindows11;
+    // Null for a document that registers no custom property.
+    const PropertyRegistry* property_registry = nullptr;
     // What the document's meta element asks for.
     ColorSchemeFlags page_color_schemes = ColorSchemeFlags::kNormal;
     // What its body element asks for.
@@ -171,6 +175,9 @@ class StyleResolverState {
     return options_.text_link_colors;
   }
 
+  // That of the custom property, or null if it is not registered.
+  const PropertyRegistration* Registration(std::u16string_view name) const;
+
   // Whether `unset` inherits: a highlight inherits every property.
   bool IsInheritedForUnset(const CssProperty& property) const {
     return property.IsInherited() || is_for_highlight();
@@ -191,6 +198,15 @@ class StyleResolverState {
     return length_conversion_flags_;
   }
   void InvalidateLengthConversionData() { conversion_data_.reset(); }
+
+  // Whether a registered custom property had an invalid value where its syntax
+  // has no place for one.
+  bool HasUnsupportedGuaranteedInvalid() const {
+    return has_unsupported_guaranteed_invalid_;
+  }
+  void SetHasUnsupportedGuaranteedInvalid() {
+    has_unsupported_guaranteed_invalid_ = true;
+  }
 
   // These change what other properties go by.
   void SetZoom(float zoom);
@@ -219,6 +235,7 @@ class StyleResolverState {
   CssToLengthConversionData::Flags length_conversion_flags_ = 0;
   // Whether lh can go by the element's own line-height.
   bool has_line_height_ = false;
+  bool has_unsupported_guaranteed_invalid_ = false;
   std::optional<CssToLengthConversionData> conversion_data_;
 };
 

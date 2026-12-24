@@ -35,6 +35,7 @@
 #include "mitto/fonts/font.h"
 #include "mitto/fonts/simple_font_data.h"
 #include "mitto/style/length_functions.h"
+#include "mitto/style/style_initial_data.h"
 #include "mitto/style/variable_names.h"
 #include "mitto/text/capitalize.h"
 #include "mitto/text/case_map.h"
@@ -514,11 +515,17 @@ const CssVariableData* ComputedStyleGetters::GetVariableData(
   if (auto data = InheritedVariables().GetData(name)) {
     return *data;
   }
-  return NonInheritedVariables().GetData(name).value_or(nullptr);
+  if (auto data = NonInheritedVariables().GetData(name)) {
+    return *data;
+  }
+  return InitialData() ? InitialData()->GetVariableData(name) : nullptr;
 }
 
 std::vector<std::u16string> ComputedStyleGetters::GetVariableNames() const {
   std::set<std::u16string> names;
+  if (InitialData()) {
+    InitialData()->CollectVariableNames(names);
+  }
   InheritedVariables().CollectNames(names);
   NonInheritedVariables().CollectNames(names);
   return InHashTableOrder(names);
@@ -529,7 +536,10 @@ const CssValue* ComputedStyleGetters::GetVariableValue(
   if (auto value = InheritedVariables().GetValue(name)) {
     return *value;
   }
-  return NonInheritedVariables().GetValue(name).value_or(nullptr);
+  if (auto value = NonInheritedVariables().GetValue(name)) {
+    return *value;
+  }
+  return InitialData() ? InitialData()->GetVariableValue(name) : nullptr;
 }
 
 }  // namespace mitto
