@@ -84,12 +84,14 @@ class DOMStringMap;
 class Element;
 class CustomElementRegistry;
 class InlineCSSStyleDeclaration;
+class ComputedStyleMaps;
 class InlineStylePropertyMap;
 class NamedNodeMap;
 class PseudoElement;
 class PseudoElementData;
 class ShadowRoot;
 class StylePropertyMap;
+class StylePropertyMapReadOnly;
 struct FocusParams;
 enum class CssPseudoType : uint8_t;
 enum class FocusType;
@@ -730,6 +732,8 @@ class Element : public Node {
   CSSStyleDeclaration* Style();
   // The other one, the same object on each read too.
   StylePropertyMap* AttributeStyleMap();
+  // Element.computedStyleMap(), the same object on each call.
+  StylePropertyMapReadOnly* ComputedStyleMap();
 
   // Blink's SetAttributeWithValidation(): sets the value of `attribute`, a
   // node of this element's, to what Trusted Types give for `value`, unless
@@ -1169,6 +1173,8 @@ class Element : public Node {
   cppgc::Member<DOMStringMap> dataset_;
   cppgc::Member<InlineCSSStyleDeclaration> style_;
   cppgc::Member<InlineStylePropertyMap> attribute_style_map_;
+  // Null until a page asks for one.
+  cppgc::Member<ComputedStyleMaps> computed_style_maps_;
   cppgc::Member<ShadowRoot> shadow_root_;
 
   scoped_refptr<const ComputedStyle> computed_style_;

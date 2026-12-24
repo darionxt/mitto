@@ -62,6 +62,7 @@
 #include "mitto/dom/attr.h"
 #include "mitto/dom/child_list_mutation_scope.h"
 #include "mitto/dom/content_security_policy.h"
+#include "mitto/dom/cssom/computed_style_property_map.h"
 #include "mitto/dom/cssom/style_property_map.h"
 #include "mitto/dom/custom_element.h"
 #include "mitto/dom/custom_element_definition.h"
@@ -279,6 +280,7 @@ void Element::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(focusgroup_last_focused_);
   visitor->Trace(style_);
   visitor->Trace(attribute_style_map_);
+  visitor->Trace(computed_style_maps_);
   visitor->Trace(shadow_root_);
   visitor->Trace(custom_element_definition_);
   visitor->Trace(reaction_queue_);
@@ -2847,6 +2849,13 @@ StylePropertyMap* Element::AttributeStyleMap() {
   return attribute_style_map_.Get();
 }
 
+StylePropertyMapReadOnly* Element::ComputedStyleMap() {
+  if (!computed_style_maps_) {
+    computed_style_maps_ = bindings::MakeGarbageCollected<ComputedStyleMaps>();
+  }
+  return computed_style_maps_->MapOf(*this);
+}
+
 void Element::SynchronizeStyleAttributeInternal() const {
   style_attribute_is_dirty_ = false;
   // SetSynchronizedLazyAttribute(), which tells nobody.
@@ -2904,6 +2913,9 @@ void Element::HideNonce() {
 void Element::DidMoveToNewDocument(Document& old_document) {
   for (Attr* const attr : attr_nodes_.ToVector()) {
     attr->SetTreeDocument(GetDocument());
+  }
+  if (computed_style_maps_) {
+    computed_style_maps_->DidMoveToNewDocument(old_document, GetDocument());
   }
   // TreeScopeAdopter::MoveNodeToNewDocument(): a custom element queues
   // adoptedCallback.

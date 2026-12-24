@@ -87,6 +87,10 @@ def test_the_case_with_a_frame_gives_what_chrome_gives() -> None:
         ("", "::before", "width", "auto", False),
         ("grid-template-columns: 1fr 2fr", "", "grid-template-columns", "1fr 2fr", False),
         ("display: grid; grid-template-columns: 1fr 2fr", "", "grid-template-columns", "1fr 2fr", True),
+        # A flexible box, `-webkit-box` included, has the layout of Chrome's.
+        ("display: flex", "", "width", "200px", False),
+        ("display: -webkit-box", "", "width", "200px", False),
+        ("display: inline-flex", "", "width", "0px", False),
         ("padding-left: 10%", "", "padding-left", "20px", False),
         # It lays nothing out for this one, whose containing block has no size yet.
         ("padding-inline: 10%", "", "padding-inline", "0px", False),
@@ -106,6 +110,47 @@ def test_a_value_that_is_not_chromes_is_a_known_gap(
     )
     assert result == value
     assert ("Window.prototype.getComputedStyle" in known_gaps) == is_gap
+
+
+def test_an_item_of_a_flexible_box_has_the_size_that_its_line_gives_it() -> None:
+    result, known_gaps = _evaluate(
+        """(() => {
+          document.body.innerHTML =
+              "<div style='display: flex; width: 200px'><p style='flex: 1'></p><p style='width: 50px'></p></div>";
+          return JSON.stringify(getComputedStyle(document.querySelector('p')).width);
+        })()"""
+    )
+    assert result == "150px"
+    assert "Window.prototype.getComputedStyle" not in known_gaps
+
+
+@pytest.mark.parametrize(
+    "markup",
+    [
+        "<select><option>a</option></select>",
+        "<input type=range>",
+        "<input type=date style='display: flex'>",
+        "<details style='display: flex'><summary>a</summary></details>",
+        "<meter style='display: flex; width: auto'></meter>",
+        "<progress style='appearance: none; display: flex; width: auto'></progress>",
+        "<option style='display: flex'>a</option>",
+        "<optgroup label=a style='display: flex'></optgroup>",
+        "<input type=checkbox style='display: inline-flex'>",
+        "<input type=radio style='display: inline-flex'>",
+    ],
+)
+def test_a_flexible_box_whose_parts_have_no_boxes_is_a_known_gap(markup: str) -> None:
+    """Chrome lays out or sizes the element's box by parts that have none here.
+
+    They are those of its own shadow tree, or the theme's part of a checkbox or a radio button.
+    """
+    _, known_gaps = _evaluate(
+        f"""((markup) => {{
+          document.body.innerHTML = markup;
+          return JSON.stringify(getComputedStyle(document.body.firstElementChild).width);
+        }})({json.dumps(markup)})"""
+    )
+    assert "Window.prototype.getComputedStyle" in known_gaps
 
 
 # Chrome 157's order of the attributes, where a style of the element comes
