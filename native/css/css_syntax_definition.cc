@@ -27,6 +27,7 @@
 #include "mitto/css/css_tokenizer_input_stream.h"
 #include "mitto/css/css_transform_parsing.h"
 #include "mitto/css/css_unparsed_declaration_value.h"
+#include "mitto/css/css_uri_value.h"
 #include "mitto/css/css_value_list.h"
 #include "mitto/css/css_variable_parser.h"
 
@@ -248,8 +249,15 @@ scoped_refptr<const CssValue> ConsumeSingleType(
                                                    local_context);
     case kString:
       return css_parsing_utils::ConsumeString(stream);
-    case kImage:
-      return css_parsing_utils::ConsumeImage(stream, context, local_context);
+    case kImage: {
+      scoped_refptr<const CssValue> image =
+          css_parsing_utils::ConsumeImage(stream, context, local_context);
+      if (const auto* const url = DynamicTo<CssUriValue>(image.get())) {
+        return base::MakeRefCounted<CssUriValue>(url->UrlData(),
+                                                 /*is_registered_image=*/true);
+      }
+      return image;
+    }
     case kTransformFunction:
       return css_parsing_utils::ConsumeTransformValue(stream, context,
                                                       local_context);

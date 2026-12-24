@@ -25,6 +25,7 @@
 #include "mitto/css/css_primitive_value.h"
 #include "mitto/css/css_property_id.h"
 #include "mitto/css/css_unparsed_declaration_value.h"
+#include "mitto/css/css_uri_value.h"
 #include "mitto/css/css_value.h"
 #include "mitto/css/css_value_id.h"
 #include "mitto/css/css_variable_data.h"
@@ -242,6 +243,37 @@ TEST(CustomPropertyTest, Revert) {
   EXPECT_EQ(value_of("--x", "20px"), "20px");
   EXPECT_EQ(value_of("--x", ""), "0px");
   EXPECT_EQ(value_of("--i", ""), "1px");
+}
+
+// The Typed OM shows a url() as an image where the syntax takes it as one,
+// also once the value is computed.
+TEST(CustomPropertyTest, UrlsOfImages) {
+  const struct {
+    std::string_view syntax;
+    bool is_image;
+  } kCases[] = {
+      {"<url>", false},
+      {"<image>", true},
+      {"<url> | <image>", false},
+      {"<image> | <url>", true},
+  };
+  for (const auto& test : kCases) {
+    SCOPED_TRACE(test.syntax);
+    const std::string rules =
+        base::StrCat({Rule("--initial", test.syntax, "url(data:,a)"),
+                      Rule("--set", test.syntax, "url(data:,a)")});
+    TestCascade cascade({.properties = rules});
+    cascade.Add("--set: url(data:,b)");
+    cascade.Apply();
+    const scoped_refptr<const ComputedStyle> style = cascade.Style();
+    for (const std::u16string_view name : {u"--initial", u"--set"}) {
+      const scoped_refptr<const CssValue> value =
+          CustomPropertyValue(*style, name);
+      const auto* const url = DynamicTo<CssUriValue>(value.get());
+      ASSERT_TRUE(url);
+      EXPECT_EQ(url->is_registered_image(), test.is_image);
+    }
+  }
 }
 
 // What getComputedStyle() reads: values, not tokens.

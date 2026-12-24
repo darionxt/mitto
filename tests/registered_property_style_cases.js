@@ -314,6 +314,14 @@
     ];
   });
 
+  run("a url() in computedStyleMap(), by the syntax that takes it", () =>
+    ["<url>", "<image>", "<url> | <image>", "<image> | <url>", "<image>+", "<url>#"].map((syntax, index) => {
+      const name = `--u${index}`;
+      sheetOf(rule(name, syntax, "url(data:,a)"));
+      return [syntax, ...["", `${name}: url(data:,b)`].map((text) =>
+        elementOf(text).computedStyleMap().getAll(name).map((value) => `${value.constructor.name} ${value}`))];
+    }));
+
   run("elements without a box or a document", () => {
     sheetOf(rule("--x", "<length>", "1px"));
     const hidden = elementOf("display: none; --x: 1in");
