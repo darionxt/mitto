@@ -86,9 +86,13 @@ size_t PeakMemory() {
 #else
   rusage usage = {};
   CHECK(getrusage(RUSAGE_SELF, &usage) == 0);
-  // In bytes on macOS, and in kilobytes elsewhere.
-  return static_cast<size_t>(usage.ru_maxrss) *
-         (BUILDFLAG(IS_APPLE) ? 1 : 1024);
+  // How many bytes `ru_maxrss` counts in.
+#if BUILDFLAG(IS_APPLE)
+  constexpr size_t kUnit = 1;
+#else
+  constexpr size_t kUnit = 1024;
+#endif
+  return static_cast<size_t>(usage.ru_maxrss) * kUnit;
 #endif
 }
 
@@ -213,7 +217,7 @@ TEST(WebFontDecoderTest, RefusesAFontTooLargeUnpackedBeforeItTakesTheMemory) {
   std::vector<uint8_t> bomb = ReadFont("woff2_bomb");
   EXPECT_TRUE(bomb.size() < 1024u);
   // Where a WOFF2 says how large the font is that it unpacks to.
-  const base::span<uint8_t, 4> size = base::span(bomb).subspan(16u).first<4u>();
+  base::span<uint8_t, 4> size = base::span(bomb).subspan(16u).first<4u>();
   EXPECT_TRUE(base::U32FromBigEndian(size) > kLimit);
 
   const size_t before = PeakMemory();
