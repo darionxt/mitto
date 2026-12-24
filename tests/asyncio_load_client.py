@@ -28,8 +28,9 @@ from typing import cast
 import mitto
 from mitto import _async_api
 
-# Neither the 1 of any other error nor the 2 of argparse.
-NETWORK_CHANGED_EXIT_CODE = 3
+# The EX_TEMPFAIL of sysexits.h, which nothing else here ends with: any other error gives 1, argparse 2, and abort() on
+# Windows 3.
+NETWORK_CHANGED_EXIT_CODE = 75
 
 # How long the heartbeat sleeps, which is how finely it can tell.
 _TICK_SECONDS = 0.001
@@ -69,23 +70,25 @@ class _Heartbeat:
             self.most_python_threads = max(self.most_python_threads, threading.active_count())
 
 
+async def _small_request(session: mitto.AsyncSession, url: str) -> None:
+    """Make one small request, and fail at once if its answer is wrong, so that no later error hides it."""
+    response = await session.get(url)
+    assert (response.status, response.content) == (200, b"small"), (response.status, response.content)
+
+
 async def _small_requests(session: mitto.AsyncSession, url: str, seconds: list[float]) -> None:
     """Keep making a small request on the same Session, and keep how long each took."""
     while True:
         before = time.perf_counter()
-        await session.get(f"{url}small")
+        await _small_request(session, f"{url}small")
         seconds.append(time.perf_counter() - before)
         await asyncio.sleep(_SMALL_REQUEST_EVERY_SECONDS)
 
 
 async def _concurrent(session: mitto.AsyncSession, url: str, size: int) -> dict[str, object]:
     async with asyncio.TaskGroup() as group:
-        requests = [group.create_task(session.get(f"{url}small?{i}")) for i in range(size)]
-    responses = [request.result() for request in requests]
-    return {
-        "ok": sum(response.status == 200 for response in responses),
-        "right": sum(response.content == b"small" for response in responses),
-    }
+        requests = [group.create_task(_small_request(session, f"{url}small?{i}")) for i in range(size)]
+    return {"right": len(requests)}
 
 
 async def _stream_download(session: mitto.AsyncSession, url: str, size: int) -> dict[str, object]:
@@ -123,7 +126,7 @@ _LOADS: dict[str, Callable[[mitto.AsyncSession, str, int], Awaitable[dict[str, o
 async def _main(load: str, url: str, size: int) -> dict[str, object]:
     loop = asyncio.get_running_loop()
     async with mitto.AsyncSession() as session:
-        await session.get(f"{url}small")
+        await _small_request(session, f"{url}small")
         print(f"ready {os.getpid()}", flush=True)
         await loop.run_in_executor(None, sys.stdin.readline)
 

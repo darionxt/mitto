@@ -12,6 +12,7 @@ GitHub's macOS runners change their own network now and then, which rightly fail
 So a load that ended through nothing else runs once more, and says so in a warning.
 """
 
+import asyncio
 import contextlib
 import ctypes
 import http.server
@@ -24,6 +25,7 @@ import time
 import warnings
 from collections.abc import Generator
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, cast
 from urllib.parse import parse_qs, urlsplit
 
@@ -31,7 +33,11 @@ import pytest
 
 import mitto
 from tests import event_loops
-from tests.asyncio_load_client import NETWORK_CHANGED_EXIT_CODE, only_network_changes
+from tests.asyncio_load_client import (
+    NETWORK_CHANGED_EXIT_CODE,
+    _concurrent,  # pyright: ignore[reportPrivateUsage]
+    only_network_changes,
+)
 from tests.local_server import QuietServer
 
 pytestmark = pytest.mark.alone
@@ -247,7 +253,6 @@ def test_a_thousand_requests_on_one_loop_take_no_thread_each(kind_of_loop: str) 
     result = run_load("concurrent", 1000, kind_of_loop)
     print(result)
 
-    assert result["ok"] == 1000
     assert result["right"] == 1000
     # And the one that the client made to be ready.
     assert result["answers"] == 1001
@@ -343,3 +348,17 @@ def test_a_client_tells_a_network_change_from_every_other_end() -> None:
     assert not only_network_changes(reset)
     assert not only_network_changes(ExceptionGroup("", [changed, ExceptionGroup("", [changed, reset])]))
     assert not only_network_changes(ValueError("ERR_NETWORK_CHANGED"))
+
+
+def test_a_network_change_does_not_hide_a_wrong_answer_before_it() -> None:
+    class StandInSession:
+        async def get(self, url: str) -> SimpleNamespace:
+            if url.endswith("?0"):
+                return SimpleNamespace(status=200, content=b"sma")
+            raise mitto.ConnectionFailedError(url, -21, "GET", "ERR_NETWORK_CHANGED")
+
+    with pytest.raises(ExceptionGroup) as raised:
+        asyncio.run(_concurrent(cast(mitto.AsyncSession, StandInSession()), "http://127.0.0.1/", 2))
+
+    assert [type(error) for error in raised.value.exceptions] == [AssertionError, mitto.ConnectionFailedError]
+    assert not only_network_changes(raised.value)
