@@ -146,7 +146,7 @@ void UpdateStyleAndLayoutTreeForNode(const Node& node) {
 
 // Whether the geometry that layout gives `layout_object` may not be Chrome's:
 // once a box of the document is laid out by what only stands in for its kind
-// of layout, as a flex container is; for a box positioned out of flow, or in
+// of layout, as a grid is; for a box positioned out of flow, or in
 // one, which layout does not place yet; and for an inline box or text, which
 // have no rects yet.
 bool IsKnownGapOfLayout(const LayoutObject& layout_object) {

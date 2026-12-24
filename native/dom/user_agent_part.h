@@ -126,6 +126,8 @@ bool IsHiddenByUserAgent(const Element& host, const Node& child);
 // The part of `host` that has the slot for `child`, or kPseudoIdNone where the
 // slot is in no part, or where there is none.
 PseudoId UserAgentPartAround(const Element& host, const Element& child);
+// Whether there may be one around a child of `host`.
+bool HasUserAgentPartAroundChildren(const Element& host);
 
 }  // namespace mitto
 

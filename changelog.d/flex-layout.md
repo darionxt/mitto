@@ -1,0 +1,1 @@
+- A Page, whose API stays private, lays out flexible boxes, `-webkit-box` included, as Chrome 157 does, so `getComputedStyle()` gives the used `width`, `height`, margins and paddings of flex containers and their items too ([runtime.md](docs/runtime.md#layout)).

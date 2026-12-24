@@ -4,6 +4,7 @@
 # own.
 mitto_layout_sources = [
   "//mitto/layout/adjust_for_absolute_zoom.h",
+  "//mitto/layout/baseline_utils.h",
   "//mitto/layout/block_break_token.cc",
   "//mitto/layout/block_break_token.h",
   "//mitto/layout/block_child_iterator.cc",

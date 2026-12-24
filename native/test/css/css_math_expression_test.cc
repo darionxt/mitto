@@ -34,6 +34,7 @@
 
 #include "mitto/css/css_math_expression.h"
 
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -546,6 +547,84 @@ TEST(CssMathExpressionTest, DeeplyNestedAnchorFallbacks) {
   text += u"1px" + std::u16string(kDepth, u')');
   EXPECT_EQ(text, DeclarationsText(*ParseTestDeclarations(u"left:" + text))
                       .substr(6, text.size()));
+}
+
+// SimplifyCalculationTree(), which Blink tests through the Typed OM: the tree
+// that the Typed OM makes of 0rad + 0deg becomes one value, which stays in a
+// calc(), and one of terms that no unit joins stays a sum.
+TEST(CssMathExpressionTest, SimplifyCalculationTree) {
+  const std::shared_ptr<const CssMathNode> angle =
+      SimplifyCalculationTree(CreateMathOperation(
+          CssMathOperator::kAdd, {CreateMathLiteral(0, CssUnit::kRadians),
+                                  CreateMathLiteral(0, CssUnit::kDegrees)}));
+  ASSERT_TRUE(angle);
+  EXPECT_EQ(CssMathNode::Kind::kLiteral, angle->kind);
+  EXPECT_EQ(CssUnit::kDegrees, angle->unit);
+  EXPECT_EQ(0, angle->value);
+  EXPECT_TRUE(angle->is_nested_calc);
+  EXPECT_EQ(u"calc(0deg)",
+            CssMathFunction(angle, CssValueRange::kAll).CssText());
+
+  const CssMathFunction length(
+      CreateMathOperation(CssMathOperator::kAdd,
+                          {CreateMathLiteral(1, CssUnit::kPixels),
+                           CreateMathLiteral(2, CssUnit::kEms)}),
+      CssValueRange::kAll);
+  const CssMathFunction simplified = length.Simplified();
+  EXPECT_EQ(CssMathNode::Kind::kOperation, simplified.root().kind);
+  EXPECT_EQ(length.CssText(), simplified.CssText());
+
+  const std::shared_ptr<const CssMathNode> literal =
+      CreateMathLiteral(1, CssUnit::kPixels);
+  EXPECT_EQ(literal, SimplifyCalculationTree(literal));
+}
+
+// The tree that the Typed OM makes of a CSSMathSum is as deep as the sum has
+// operands, or as the sums that a page nests in a loop: the simplification
+// walks it, and the release frees it, with stacks of their own, and not the
+// thread's.
+TEST(CssMathExpressionTest, SimplifyCalculationTreeOfManyOperands) {
+  constexpr int kOperands = 100000;
+  std::shared_ptr<CssMathNode> sum = CreateMathLiteral(1, CssUnit::kDegrees);
+  for (int i = 1; i < kOperands; ++i) {
+    sum = CreateMathOperation(
+        CssMathOperator::kAdd,
+        {std::move(sum), CreateMathLiteral(1, CssUnit::kDegrees)});
+  }
+  const std::shared_ptr<const CssMathNode> simplified =
+      SimplifyCalculationTree(sum);
+  ASSERT_TRUE(simplified);
+  EXPECT_EQ(CssMathNode::Kind::kLiteral, simplified->kind);
+  EXPECT_EQ(CssUnit::kDegrees, simplified->unit);
+  EXPECT_EQ(kOperands, simplified->value);
+}
+
+// A node that another holds keeps its operands while the tree above it goes.
+TEST(CssMathExpressionTest, ReleaseOfADeepTree) {
+  constexpr int kDepth = 100000;
+  const std::shared_ptr<CssMathNode> shared =
+      CreateMathLiteral(1, CssUnit::kPixels);
+  std::shared_ptr<CssMathNode> tree = shared;
+  std::shared_ptr<CssMathNode> kept;
+  for (int i = 1; i < kDepth; ++i) {
+    tree =
+        CreateMathOperation(CssMathOperator::kAdd, {std::move(tree), shared});
+    if (i == kDepth / 2) {
+      kept = tree;
+    }
+  }
+  tree.reset();
+  // This one, the innermost operand and each kept operation's right operand.
+  EXPECT_EQ(kDepth / 2 + 2, shared.use_count());
+  int depth = 1;
+  for (const CssMathNode* node = kept.get();
+       node->kind == CssMathNode::Kind::kOperation;
+       node = node->operands.front().get()) {
+    ASSERT_EQ(2u, node->operands.size());
+    EXPECT_EQ(shared.get(), node->operands.back().get());
+    ++depth;
+  }
+  EXPECT_EQ(kDepth / 2 + 1, depth);
 }
 
 constexpr auto kNumber = CssCalcCategory::kNumber;

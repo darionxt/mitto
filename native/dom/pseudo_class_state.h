@@ -116,6 +116,10 @@ bool IsInTopLayer(const Element& element);
 bool IsTextField(const Element& element);
 // :dir(rtl) for true, :dir(ltr) for false.
 bool IsRightToLeft(const Element& element);
+// The same, which also makes `goes_by_text` true if the answer goes by the
+// text of an element, so that a style which asks must be resolved again when
+// text changes.
+bool IsRightToLeft(const Element& element, bool& goes_by_text);
 // The language that :lang() compares, or "" for none.
 std::u16string InheritedLanguage(const Element& element);
 
