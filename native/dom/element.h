@@ -70,6 +70,7 @@
 namespace mitto {
 
 class Attr;
+class CSSPseudoElement;
 class CSSStyleDeclaration;
 class CustomElementDefinition;
 class CustomElementReactionQueue;
@@ -607,6 +608,13 @@ class Element : public Node {
   // Element.computedStyleMap(), the same object on each call.
   StylePropertyMapReadOnly* ComputedStyleMap();
 
+  // Element.pseudo(): the object of the pseudo-element that `type` names, the
+  // same for as long as something holds it, or null if that has none.
+  CSSPseudoElement* Pseudo(const std::u16string& type);
+  // The same by the pseudo-element and the name in its parentheses.
+  CSSPseudoElement* EnsureCSSPseudoElement(PseudoId pseudo_id,
+                                           std::u16string_view argument);
+
   // Blink's SetAttributeWithValidation(): sets the value of `attribute`, a
   // node of this element's, to what Trusted Types give for `value`, unless
   // the check, which may run script, took the node away.
@@ -1025,6 +1033,8 @@ class Element : public Node {
   cppgc::Member<InlineStylePropertyMap> attribute_style_map_;
   // Null until a page asks for one.
   cppgc::Member<ComputedStyleMaps> computed_style_maps_;
+  // What pseudo() gave, but for what is in ::view-transition, which that has.
+  WeakHeapVector<CSSPseudoElement> css_pseudo_elements_;
   cppgc::Member<ShadowRoot> shadow_root_;
 
   scoped_refptr<const ComputedStyle> computed_style_;

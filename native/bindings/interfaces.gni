@@ -489,6 +489,16 @@ mitto_bindings_interfaces = [
     header = "css_at_rules"
   },
   {
+    name = "CSSPseudoElement"
+    file = "css_pseudo_element"
+    implemented = [
+      "type",
+      "element",
+      "parent",
+      "pseudo",
+    ]
+  },
+  {
     name = "CSSRotate"
     file = "css_rotate"
     header = "cssom/css_transform_component"
@@ -949,6 +959,7 @@ mitto_bindings_interfaces = [
       "matches",
       "moveBefore",
       "prepend",
+      "pseudo",
       "querySelector",
       "querySelectorAll",
       "remove",
