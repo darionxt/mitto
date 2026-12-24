@@ -69,7 +69,9 @@ def test_vertical_lines_have_the_cases_of_the_widths_in_each_orientation(version
         orientation: [case[:-1] for case in vertical["cases"] if case[-1] == orientation]
         for orientation in (*ORIENTATIONS, SIDEWAYS[-1])
     }
-    assert by_orientation == {**dict.fromkeys(ORIENTATIONS, widths["cases"]), SIDEWAYS[-1]: [[1.0, *SIDEWAYS[:-1]]]}
+    scales = dict.fromkeys(scale for scale, *_ in widths["cases"])
+    sideways = [[scale, *SIDEWAYS[:-1]] for scale in scales]
+    assert by_orientation == {**dict.fromkeys(ORIENTATIONS, widths["cases"]), SIDEWAYS[-1]: sideways}
     assert len(vertical["rows"]) == len(vertical["families"])
     assert set(vertical["rows"]) == set(range(len(vertical["heights"])))
     assert {len(rows) for rows in vertical["heights"]} == {len(CHECKED_TEXTS)}

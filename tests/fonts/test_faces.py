@@ -460,6 +460,20 @@ def test_narrower_glyphs_stand_by_their_feature_and_change_no_other_number(tmp_p
     assert [swaps["lookups"][str(index)] for index in swaps["scripts"]["hani"]["twid"]] == [[[0x42, 510, drawn + 2]]]
 
 
+def test_a_narrower_glyph_may_stand_in_for_another_one(tmp_path: Path) -> None:
+    features = (
+        _SCRIPTS
+        + """
+        lookup HALF { sub B by dot.half; } HALF;
+        lookup AGAIN { sub dot.half by B.turned; } AGAIN;
+        feature hwid { lookup HALF; lookup AGAIN; } hwid;
+    """
+    )
+    lookups = face_numbers(_upright_font(tmp_path, features))["swaps"]["lookups"]
+    half, turned = sorted((lookups["0"][0][2], lookups["1"][0][2]))
+    assert list(lookups.values()) == [[[0x42, 450, half]], [[half, 510, turned]]]
+
+
 @pytest.mark.parametrize(("top", "expected"), [(100, "close"), (600, "open"), (300, "middle"), (150, "close")])
 def test_upright_punctuation_is_sorted_by_the_glyph_that_vert_draws(tmp_path: Path, top: int, expected: str) -> None:
     features = (
@@ -488,6 +502,16 @@ def test_punctuation_that_differs_by_script_is_told(tmp_path: Path) -> None:
         feature vert { script hani; sub dot by dot.vert; script kana; sub dot by dot.half; } vert;
     """
     assert face_numbers(_upright_font(tmp_path, features))["vertical_trim"]["alike"] is False
+
+
+@pytest.mark.parametrize(("other", "is_alike"), [(-500, True), (-400, False)])
+def test_punctuation_that_scripts_trim_in_two_ways_is_told(tmp_path: Path, other: int, is_alike: bool) -> None:
+    features = f"""
+        languagesystem DFLT dflt;
+        feature halt {{ pos dot <0 0 -500 0>; }} halt;
+        feature vhal {{ script hani; pos dot <0 0 0 -500>; script kana; pos dot <0 0 0 {other}>; }} vhal;
+    """
+    assert face_numbers(_upright_font(tmp_path, features))["vertical_trim"]["alike"] is is_alike
 
 
 def test_only_a_face_that_trims_horizontal_text_has_numbers_to_trim_upright_text(tmp_path: Path) -> None:

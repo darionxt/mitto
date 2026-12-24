@@ -45,6 +45,7 @@ type Json = dict[str, Any]
 def expected(source: Path, chromium: Path, scales: Iterable[float] = (1.0,)) -> Json:
     """The cases of the folder `source` that `collect` wrote: widths at the device scale factors `scales`."""
     gathered = Gathered(source)
+    scales = tuple(scales)
     return {
         "windows": windows_of(gathered.windows),
         "widths": widths_of(gathered, scales),

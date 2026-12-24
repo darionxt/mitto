@@ -310,6 +310,7 @@ def test_upright_punctuation_is_kept_as_horizontal_punctuation_is() -> None:
     ("trim", "complaint"),
     [
         pytest.param(_vertical_trim(alike=False), "script to script", id="by script"),
+        pytest.param(_vertical_trim(contextual=True), "what is beside it", id="by what is beside it"),
         pytest.param(
             _vertical_trim(characters=[[c, 1000 + (c == 0x3002), "close"] for c in TRIM_CHARACTERS]),
             "several advances",
