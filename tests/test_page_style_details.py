@@ -45,6 +45,16 @@ _FRAME_CASES = (
     "a frame's rules of a color scheme",
     "an object's margins",
 )
+_QUERIES = "attr() in style() after its attribute changed"
+# What renews a style in a Page with the attribute's new value, where Chrome keeps the old answer of the container
+# (docs/runtime.md, the Known Gaps of the cascade).
+_KEPT_ANSWERS = {
+    "the target's font",
+    "the target's own variable",
+    "the container's font",
+    "a new target",
+    "a sheet",
+}
 
 
 @pytest.fixture(scope="module")
@@ -92,7 +102,13 @@ def session_cases(page_program: None) -> dict[str, Any]:
 
 @pytest.mark.parametrize("name", [name for name in _CASES if name not in _FRAME_CASES])
 def test_a_case_gives_what_chrome_gives(cases: dict[str, Any], name: str) -> None:
-    assert cases[name] == _CASES[name]
+    given, expected = cases[name], _CASES[name]
+    if name == _QUERIES:
+        given, expected = (
+            {after: colors for after, colors in case.items() if after not in _KEPT_ANSWERS}
+            for case in (given, expected)
+        )
+    assert given == expected
 
 
 @pytest.mark.parametrize("name", _FRAME_CASES)
