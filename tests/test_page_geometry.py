@@ -79,8 +79,10 @@ _READS = (
     ("markup", "known_gaps"),
     [
         ("<div><p id=target></p></div>", ()),
-        # Layout only stands in for that of a grid, and does not place a box positioned out of flow yet.
-        ("<div style='display: grid'><p id=target></p></div>", _READS),
+        ("<div style='display: flex'><p id=target></p></div>", ()),
+        ("<div style='display: grid'><p id=target></p></div>", ()),
+        # Layout only stands in for that of a table, and does not place a box positioned out of flow yet.
+        ("<div style='display: table'><p id=target></p></div>", _READS),
         ("<div style='position: absolute'><p id=target></p></div>", _READS),
         # Inline boxes have no rects yet, so neither has an offset from one.
         ("<span id=target></span>", _READS),
