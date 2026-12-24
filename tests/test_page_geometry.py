@@ -83,6 +83,13 @@ _READS = (
         ("<div style='display: grid'><p id=target></p></div>", _READS),
         ("<div style='position: absolute'><p id=target></p></div>", ()),
         ("<div style='position: sticky; top: 0'><p id=target></p></div>", ()),
+        # Nothing places a box by its anchor yet, nor tries its fallbacks.
+        ("<div style='position: absolute; top: anchor(--a bottom)'><p id=target></p></div>", _READS),
+        ("<div style='position: fixed; width: anchor-size(--a width, 5px)'><p id=target></p></div>", _READS),
+        ("<div style='position: absolute; position-area: center'><p id=target></p></div>", _READS),
+        ("<div style='position: absolute; align-self: anchor-center'><p id=target></p></div>", _READS),
+        ("<div style='position: absolute; position-try-fallbacks: flip-block'><p id=target></p></div>", _READS),
+        ("<div style='position-area: center; top: anchor(--a bottom)'><p id=target></p></div>", ()),
         # Layout does not place a box by an inline box yet, nor move a sticky inline box.
         (
             "<span style='position: relative'><div style='position: absolute'><p id=target></p></div></span>",

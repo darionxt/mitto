@@ -22,6 +22,7 @@
 #include "mitto/layout/replaced_size_utils.h"
 #include "mitto/layout/scrollbars.h"
 #include "mitto/style/computed_style.h"
+#include "mitto/style/computed_style_constants.h"
 
 namespace mitto {
 
@@ -35,6 +36,17 @@ LogicalBoxSides CalculateScrollDirection(
   return PhysicalBoxSides(has_top_overflow, !has_left_overflow,
                           !has_top_overflow, has_left_overflow)
       .ToLogical(writing_direction);
+}
+
+// Whether an anchor, or a fallback for a box that does not fit, may give the
+// box another place or size than its own insets do, which it does not yet.
+bool MayGoByAnchorOrFallback(const ComputedStyle& style) {
+  return style.HasAnchorFunctions() || !style.GetPositionArea().IsNone() ||
+         style.GetPositionTryFallbacks() ||
+         style.AlignSelf().GetComputedPosition() ==
+             ItemPosition::kAnchorCenter ||
+         style.JustifySelf().GetComputedPosition() ==
+             ItemPosition::kAnchorCenter;
 }
 
 }  // namespace
@@ -143,6 +155,9 @@ void OutOfFlowLayoutPart::LayoutCandidates(
 
     DCHECK_EQ(container_builder_.GetLayoutObject(),
               candidate.Node().GetLayoutBox()->ContainingBlock());
+    if (MayGoByAnchorOrFallback(candidate.Node().Style())) {
+      candidate.Node().GetLayoutBox()->View()->SetHasStandInLayout();
+    }
     const NodeInfo node_info = {
         .node = candidate.Node(),
         .static_position = candidate.StaticPosition(),
