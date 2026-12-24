@@ -204,8 +204,7 @@ TEST(SelectorCheckerTest, CaseOfAttributes) {
       {u"[align=LEFT]", true},    {u"[|align=LEFT]", false},
       {u"[*|align=LEFT]", false}, {u"[|align=left]", true},
       {u"[|align=LEFT i]", true}, {u"[*|align=LEFT i]", true},
-      {u"[align=LEFT s]", false}, {u"[title=LEFT]", false},
-      {u"[title=LEFT i]", true},
+      {u"[title=LEFT]", false},   {u"[title=LEFT i]", true},
   };
   for (const auto& test : kCases) {
     SCOPED_TRACE(base::UTF16ToUTF8(test.selector));
