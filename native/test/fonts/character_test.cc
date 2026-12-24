@@ -126,6 +126,8 @@ TEST(CharacterTest, HanKerning) {
     EXPECT_EQ(MaybeHanKerningClose(character),
               type == HanKerningCharType::kClose ||
                   type == HanKerningCharType::kCloseQuote);
+    EXPECT_EQ(MaybeHanKerningMiddle(character),
+              type == HanKerningCharType::kMiddle);
   }
 }
 

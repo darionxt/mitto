@@ -3149,6 +3149,7 @@
 "glyph_data_range.cc":[["0a940c1a","Copyright 2024 The Chromium Authors"]],
 "han_kerning.cc":[["0a940c1a","Copyright 2023 The Chromium Authors"]],
 "han_kerning.h":[["0a940c1a","Copyright 2023 The Chromium Authors"]],
+"han_kerning_test.cc":[["0a940c1a","Copyright 2023 The Chromium Authors"]],
 "harfbuzz_face.cc":[["62026297","Copyright (c) 2012 Google Inc. All rights reserved."]],
 "harfbuzz_face.h":[["62026297","Copyright (c) 2012 Google Inc. All rights reserved."]],
 "harfbuzz_font_data.h":[["0a940c1a","Copyright 2019 The Chromium Authors"]],

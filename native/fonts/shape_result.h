@@ -188,6 +188,12 @@ class ShapeResult {
                          ShapeResultExpansion& expansion,
                          int32_t text_start_offset);
 
+  // Adds space to the first glyph from the left, or after the last, by which
+  // `ruby-align` spreads a base or an annotation, in 1/65536 px. A negative
+  // one adds nothing.
+  void ApplyLeadingExpansion(int32_t expansion);
+  void ApplyTrailingExpansion(int32_t expansion);
+
   // Adds the space that `text-autospace` puts before the characters at the
   // indices, which ascend and are within this. The character before each index
   // then has auto-spacing after it, which a copy, as of a part, does not know.
