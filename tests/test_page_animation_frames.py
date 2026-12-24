@@ -30,7 +30,8 @@ _DEFAULT_REFRESH_RATE = 60
 # Those of the Machines that the tests of a Session open a Page with.
 _REFRESH_RATES = (24, 60, 75, 144, 165, 240, 1000)
 
-# How far the clamping of 100 microseconds can take a time from the one it coarsens, either way.
+# How far the clamping of 100 microseconds can take a time from the one it coarsens, either way. A frame's time is clamped
+# once, and what performance.now() gives twice: the time and the time origin that it counts from, each by itself.
 _CLAMPING_MS = 0.1
 
 # How long after its vsync a frame starts, which the Page takes from Chrome.
@@ -240,9 +241,9 @@ def test_animation_frame_callbacks_run_as_chrome_runs_them(program: Path) -> Non
     # The frame that a request starts is a missed one, with the time of the vsync before it, unless the request came so
     # close before the next vsync that the missed frame would start after it, past its deadline: the frame is then the
     # next vsync's, which is less than the missed frame's latency after the request. The request comes between `asked`
-    # and `askedBy`.
-    assert out["asked"] - _period_ms(_DEFAULT_REFRESH_RATE) - 2 * _CLAMPING_MS < first["time"]
-    assert first["time"] < out["askedBy"] + _MISSED_BEGIN_FRAME_LATENCY_MS + 2 * _CLAMPING_MS
+    # and `askedBy`. Its callbacks run no sooner after its vsync than that latency, which is more than one clamping.
+    assert out["asked"] - _period_ms(_DEFAULT_REFRESH_RATE) - 3 * _CLAMPING_MS < first["time"]
+    assert first["time"] < out["askedBy"] + _MISSED_BEGIN_FRAME_LATENCY_MS + 3 * _CLAMPING_MS
     assert first["time"] < first["now"] + 2 * _CLAMPING_MS
     assert out["third"]["time"] == out["fourth"] == first["time"]
     # The frame's time is coarsened from the document's zero, to whole tenths of a millisecond.
@@ -306,9 +307,10 @@ def test_idle_periods_end_with_each_frame_and_are_long_again_once_frames_stop(pr
 
     period = _period_ms(_DEFAULT_REFRESH_RATE)
     # Each callback between frames reads the time before the time left, so that a stall between the two can only make
-    # its period's end look earlier. One held up past that end has no time left, which says only that it had passed.
+    # its period's end look earlier. One held up past that end has no time left, which says only that it had passed. The
+    # time left is clamped too, which makes four clampings with those of the time and of the frame's.
     ends = [(now + remaining, frame) for now, remaining, frame in out["between"] if remaining > 0]
-    assert all(end <= frame + period + 3 * _CLAMPING_MS for end, frame in ends), out
+    assert all(end <= frame + period + 4 * _CLAMPING_MS for end, frame in ends), out
     # The one after frames stop reads them the other way round, so that a stall can only make the end look later.
     assert out["after"] > period + 2 * _CLAMPING_MS, out
 
