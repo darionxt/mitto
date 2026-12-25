@@ -484,6 +484,7 @@ const LayoutResult* OutOfFlowLayoutPart::GenerateFragment(
                                 ? offset_info.node_dimensions.size.block_size
                                 : offset_info.imcb_block_size});
   builder.SetPercentageResolutionSize(offset_info.container_content_size);
+  builder.SetIsHiddenDueToLayout(GetConstraintSpace().IsHiddenDueToLayout());
   builder.SetIsFixedInlineSize(true);
   if (is_replaced) {
     builder.SetIsFixedBlockSize(true);

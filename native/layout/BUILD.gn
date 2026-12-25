@@ -39,6 +39,9 @@ source_set("geometry") {
     "geometry/writing_mode_converter.cc",
     "geometry/writing_mode_converter.h",
     "min_max_sizes.h",
+    "table/table_column_location.h",
+    "table/table_constraint_space_data.cc",
+    "table/table_constraint_space_data.h",
   ]
   public_deps = [
     "//base",

@@ -121,6 +121,9 @@ class TableBorders : public base::RefCounted<TableBorders> {
     size_t row_count;
   };
 
+  // Whether no part of the table has collapsed borders, or they are separate.
+  bool IsEmpty() const { return edges_.empty(); }
+
   bool IsCollapsed() const { return is_collapsed_; }
 
   const BoxStrut& TableBorder() const { return table_border_; }

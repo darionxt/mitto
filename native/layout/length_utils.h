@@ -364,6 +364,15 @@ inline LayoutUnit ComputeInlineSizeForFragment(
                                       MinMaxSizesFunc);
 }
 
+// Similar to |ComputeInlineSizeForFragment| but for determining the "used"
+// inline-size for a table fragment. See:
+// https://drafts.csswg.org/css-tables-3/#used-width-of-table
+LayoutUnit ComputeUsedInlineSizeForTableFragment(
+    const ConstraintSpace& space,
+    const BlockNode& node,
+    const BoxStrut& border_padding,
+    const MinMaxSizes& table_grid_min_max_sizes);
+
 LayoutUnit ComputeInitialBlockSizeForFragment(
     const ConstraintSpace&,
     const BlockNode&,

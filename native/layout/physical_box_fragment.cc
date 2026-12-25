@@ -13,6 +13,7 @@
 #include "mitto/layout/inline/fragment_items.h"
 #include "mitto/layout/inline/fragment_items_builder.h"
 #include "mitto/layout/scrollable_overflow_calculator.h"
+#include "mitto/layout/table/table_fragment_data.h"
 #include "mitto/style/computed_style.h"
 
 namespace mitto {
@@ -58,6 +59,7 @@ PhysicalBoxFragment::PhysicalBoxFragment(PassKey,
          converter.ToPhysical(child.offset, child.fragment->Size())});
   }
   reading_flow_nodes_ = builder->reading_flow_nodes_;
+  table_fragment_data_ = builder->table_fragment_data_;
 
   if (FragmentItemsBuilder* items_builder = builder->ItemsBuilder();
       items_builder && items_builder->Size()) {
@@ -100,6 +102,9 @@ PhysicalBoxFragment::PhysicalBoxFragment(PassKey,
         calculator.AddChild(*box_fragment, child.offset);
       }
     }
+    if (table_fragment_data_ && table_fragment_data_->HasCollapsedBorders()) {
+      calculator.AddTableSelfRect();
+    }
     const PhysicalRect scrollable_overflow = calculator.Result(inflow_bounds);
     if (scrollable_overflow != LocalRect()) {
       EnsureRareData().scrollable_overflow = scrollable_overflow;
@@ -119,8 +124,12 @@ void PhysicalBoxFragment::SetChildrenInvalid() const {
   if (!children_valid_) {
     return;
   }
-  // The children are let go, as they may keep a whole old tree alive.
-  const_cast<PhysicalBoxFragment*>(this)->children_.clear();
+  // The children are let go, as they may keep a whole old tree alive. Their
+  // links stay, as HasDescendantsForTablePart() still has to know of them.
+  for (PhysicalFragmentLink& child :
+       const_cast<PhysicalBoxFragment*>(this)->children_) {
+    child.fragment = nullptr;
+  }
   children_valid_ = false;
 }
 
@@ -192,6 +201,7 @@ void PhysicalBoxFragment::CheckSameForSimplifiedLayout(
               other.depends_on_percentage_block_size_);
   }
 
+  DCHECK_EQ(is_hidden_due_to_layout_, other.is_hidden_due_to_layout_);
   DCHECK_EQ(is_table_part_, other.is_table_part_);
   DCHECK_EQ(is_inline_formatting_context_, other.is_inline_formatting_context_);
   DCHECK(sides_to_include_ == other.sides_to_include_);
@@ -212,6 +222,7 @@ void PhysicalBoxFragment::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(children_);
   visitor->Trace(items_);
   visitor->Trace(reading_flow_nodes_);
+  visitor->Trace(table_fragment_data_);
   PhysicalFragment::Trace(visitor);
 }
 

@@ -28,6 +28,12 @@ PhysicalRect ScrollableOverflowForPropagation(
     const PhysicalBoxFragment& child_fragment,
     const LayoutBox& container,
     const PhysicalSize& container_size) {
+  // The cells of a collapsed column, and empty ones that `empty-cells` hides,
+  // keep their size and add no overflow.
+  if (child_fragment.IsHiddenDueToLayout()) {
+    return {};
+  }
+
   // If the fragment is anonymous, just return its scrollable-overflow.
   if (!child_fragment.IsCSSBox()) {
     return child_fragment.ScrollableOverflow();
@@ -119,6 +125,10 @@ void ScrollableOverflowCalculator::AddChild(
       child_fragment, *node_.GetLayoutBox(), size_);
   child_overflow.offset += offset;
   AddOverflow(child_overflow, child_fragment.IsFragmentainerBox());
+}
+
+void ScrollableOverflowCalculator::AddTableSelfRect() {
+  AddOverflow({PhysicalOffset(), size_}, /*child_is_fragmentainer=*/false);
 }
 
 void ScrollableOverflowCalculator::AddItems(

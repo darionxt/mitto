@@ -96,6 +96,7 @@
 // version of this file under any of the LGPL, the MPL or the GPL.
 //
 // Copyright 2023 The Chromium Authors
+// Copyright 2020 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 
@@ -129,6 +130,8 @@
 #include "mitto/layout/physical_box_fragment.h"
 #include "mitto/layout/scrollbars.h"
 #include "mitto/layout/sticky_position.h"
+#include "mitto/layout/table/layout_table.h"
+#include "mitto/layout/table/layout_table_column.h"
 #include "mitto/style/basic_shape_path.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/length_functions.h"
@@ -239,6 +242,9 @@ PhysicalOffset AdjustedPositionRelativeTo(const LayoutBoxModelObject& object,
 // until boxes break across fragmentainers, whose later ones Blink places from
 // the first.
 PhysicalRect BoundingBoxRelativeToFirstFragment(const LayoutBox& box) {
+  if (const auto* const column = DynamicTo<LayoutTableColumn>(box)) {
+    return PhysicalRect(PhysicalOffset(), column->SizeAlongSections());
+  }
   PhysicalRect bounding_rect;
   for (size_t i = 0; i < box.PhysicalFragmentCount(); ++i) {
     const PhysicalBoxFragment& fragment = *box.GetPhysicalFragment(i);
@@ -973,6 +979,14 @@ void QuadsInAncestor(const LayoutObject& object,
         ancestor, mode));
     return;
   }
+  // LayoutTableColumn::QuadsInAncestorInternal(): one quad, as if the column
+  // had a fragment. It is empty where the table has no sections.
+  if (const auto* const column = DynamicTo<LayoutTableColumn>(object)) {
+    quads.push_back(LocalRectToAncestorQuad(
+        object, PhysicalRect(PhysicalOffset(), column->SizeAlongSections()),
+        ancestor, mode));
+    return;
+  }
   // LayoutBox::QuadsInAncestorInternal(): the border box of each fragment, of
   // which a box has one until boxes break across fragmentainers, whose later
   // ones Blink places from the first.
@@ -1510,7 +1524,10 @@ bool MapToVisualRectInAncestorSpace(const LayoutObject& object,
   return intersects;
 }
 
-PhysicalRect OverflowClipRect(const LayoutBox& box) {
+namespace {
+
+// LayoutBox::OverflowClipRect().
+PhysicalRect BoxOverflowClipRect(const LayoutBox& box) {
   // The view, which is the effective root scroller, clips at its view rect,
   // which its border box is.
   PhysicalRect clip_rect = PhysicalBorderBoxRect(box);
@@ -1547,6 +1564,39 @@ PhysicalRect OverflowClipRect(const LayoutBox& box) {
   }
 
   return clip_rect;
+}
+
+// LayoutTable::OverflowClipRect().
+PhysicalRect TableOverflowClipRect(const LayoutTable& table) {
+  const PhysicalRect border_box = PhysicalBorderBoxRect(table);
+  PhysicalRect clip_rect;
+  if (table.Style().BorderCollapse() == EBorderCollapse::kCollapse) {
+    clip_rect = border_box;
+    const OverflowClipAxes overflow_clip = table.GetOverflowClipAxes();
+    if (overflow_clip != kOverflowClipBothAxis) {
+      ApplyVisibleOverflowToClipRect(overflow_clip, clip_rect);
+    }
+  } else {
+    clip_rect = BoxOverflowClipRect(table);
+  }
+  for (const LayoutObject* child = table.FirstChild(); child;
+       child = child->NextSibling()) {
+    if (child->IsTableCaption()) {
+      // If there are captions, we cannot clip to content box.
+      clip_rect.Unite(border_box);
+      break;
+    }
+  }
+  return clip_rect;
+}
+
+}  // namespace
+
+PhysicalRect OverflowClipRect(const LayoutBox& box) {
+  if (const auto* const table = DynamicTo<LayoutTable>(box)) {
+    return TableOverflowClipRect(*table);
+  }
+  return BoxOverflowClipRect(box);
 }
 
 PhysicalRect CSSClipRect(const LayoutBox& box) {

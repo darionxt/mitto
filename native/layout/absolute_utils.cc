@@ -693,6 +693,7 @@ const LayoutResult* ComputeOofBlockDimensions(
     builder.SetAvailableSize({dimensions->size.inline_size, imcb.BlockSize()});
     builder.SetIsFixedInlineSize(true);
     builder.SetPercentageResolutionSize(space.PercentageResolutionSize());
+    builder.SetIsHiddenDueToLayout(space.IsHiddenDueToLayout());
     builder.SetBlockAutoBehavior(block_auto_size_behavior);
 
     result = node.Layout(builder.ToConstraintSpace());

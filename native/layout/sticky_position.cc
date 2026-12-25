@@ -1,4 +1,5 @@
 // Copyright 2016 The Chromium Authors
+// Copyright 2020 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -88,6 +89,9 @@
 #include "mitto/layout/layout_box.h"
 #include "mitto/layout/map_coordinates.h"
 #include "mitto/layout/physical_box_fragment.h"
+#include "mitto/layout/table/layout_table.h"
+#include "mitto/layout/table/layout_table_cell.h"
+#include "mitto/layout/table/layout_table_row.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/length.h"
 #include "mitto/style/length_functions.h"
@@ -133,9 +137,17 @@ const LayoutBox* ScrollContainerOf(const LayoutBox& box, PhysicalAxis axis) {
   return container;
 }
 
-// LayoutBoxModelObject::StickyContainer(), without the anonymous ones.
+// LayoutBoxModelObject::StickyContainer(), without the anonymous ones. That of
+// a cell or a row is the table.
 const LayoutBox& StickyContainerOf(const LayoutBox& box) {
-  const LayoutBox* container = box.ContainingBlock();
+  const LayoutBox* container;
+  if (const auto* const cell = DynamicTo<LayoutTableCell>(box)) {
+    container = cell->Table();
+  } else if (const auto* const row = DynamicTo<LayoutTableRow>(box)) {
+    container = row->Table();
+  } else {
+    container = box.ContainingBlock();
+  }
   while (container->IsAnonymous()) {
     container = container->ContainingBlock();
   }
@@ -191,19 +203,17 @@ PhysicalRect ContainingBlockRect(const LayoutBox& box,
   return rect;
 }
 
-// LayoutObject::FindFirstStickyContainer(), from the containing block of the
-// box on, and how far that one moves what is in it.
-LayoutUnit AncestorOffset(const LayoutBox& sticky_container,
-                          const LayoutBox& scroll_container,
-                          PhysicalAxis axis) {
-  for (const LayoutBox* ancestor = &sticky_container;
-       ancestor && ancestor != &scroll_container;
+// LayoutObject::FindFirstStickyContainer(): the first sticky box from `box` on
+// and inside of `below`. Null where none is.
+const StickyPosition* FirstStickyPosition(const LayoutBox* box,
+                                          const LayoutBox& below) {
+  for (const LayoutBox* ancestor = box; ancestor && ancestor != &below;
        ancestor = ancestor->ContainingBlock()) {
     if (const StickyPosition* const position = ancestor->GetStickyPosition()) {
-      return position->AxisData(axis).total_offset;
+      return position;
     }
   }
-  return LayoutUnit();
+  return nullptr;
 }
 
 // LayoutBoxModelObject::ComputeStickyPositionConstraints() and
@@ -218,12 +228,27 @@ StickyPosition::Axis ComputeAxis(const LayoutBox& box,
     return result;
   }
   const LayoutBox& sticky_container = StickyContainerOf(box);
-  // A sticky box around the containing block moves both, and what is in this
-  // one too, even if it has no insets of its own along the axis.
-  const LayoutUnit ancestor_offset =
-      AncestorOffset(sticky_container, *scroll_container, axis);
+  // PerAxisData::AncestorStickyBoxOffset(): a sticky box between the box and
+  // its containing block moves only the box.
+  const StickyPosition* const inside_container =
+      FirstStickyPosition(box.ContainingBlock(), sticky_container);
+  const LayoutUnit ancestor_sticky_box_offset =
+      inside_container
+          ? inside_container->AxisData(axis).total_sticky_box_offset
+          : LayoutUnit();
+  // PerAxisData::AncestorContainingBlockOffset(): one around the containing
+  // block moves both, and what is in this one too, even if it has no insets of
+  // its own along the axis.
+  const StickyPosition* const around_container =
+      FirstStickyPosition(&sticky_container, *scroll_container);
+  const LayoutUnit ancestor_containing_block_offset =
+      around_container
+          ? around_container->AxisData(axis).total_containing_block_offset
+          : LayoutUnit();
+  result.total_sticky_box_offset = ancestor_sticky_box_offset;
+  result.total_containing_block_offset =
+      ancestor_sticky_box_offset + ancestor_containing_block_offset;
   if (min_length.IsAuto() && max_length.IsAuto()) {
-    result.total_offset = ancestor_offset;
     return result;
   }
 
@@ -258,8 +283,9 @@ StickyPosition::Axis ComputeAxis(const LayoutBox& box,
     }
   }
 
-  sticky_box.offset += ancestor_offset;
-  containing_block.offset += ancestor_offset;
+  sticky_box.offset +=
+      ancestor_sticky_box_offset + ancestor_containing_block_offset;
+  containing_block.offset += ancestor_containing_block_offset;
 
   // We now attempt to shift sticky_box to obey the specified sticky
   // constraints, whilst always staying within our containing block. As per the
@@ -278,7 +304,8 @@ StickyPosition::Axis ComputeAxis(const LayoutBox& box,
         (containing_block.End() - sticky_box.End()).ClampNegativeToZero();
     result.offset += std::min(delta, available_space);
   }
-  result.total_offset = ancestor_offset + result.offset;
+  result.total_sticky_box_offset += result.offset;
+  result.total_containing_block_offset += result.offset;
   return result;
 }
 

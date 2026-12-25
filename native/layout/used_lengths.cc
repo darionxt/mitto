@@ -207,6 +207,12 @@ PhysicalBoxStrut Margins(const LayoutBox& box) {
                                      : PhysicalBoxStrut();
 }
 
+// Whether layout gave the box a place. A column has one without a fragment of
+// its own.
+bool HasGeometry(const LayoutBox& box) {
+  return box.PhysicalFragmentCount() || box.IsLayoutTableCol();
+}
+
 // ComputedStyleUtils::UsedBoxSize().
 PhysicalSize UsedBoxSize(const LayoutBox& box) {
   if (box.Style().BoxSizing() == EBoxSizing::kBorderBox) {
@@ -362,7 +368,7 @@ bool BoxUsedLengths::IsKnownGap(CssPropertyId property_id) const {
         return true;
       }
       const auto* const box = DynamicTo<LayoutBox>(layout_object_);
-      return box && !box->PhysicalFragmentCount();
+      return box && !HasGeometry(*box);
     }
     case CssPropertyId::kTop:
     case CssPropertyId::kRight:
@@ -402,7 +408,7 @@ bool BoxUsedLengths::IsKnownGap(CssPropertyId property_id) const {
     // Chrome either.
     return false;
   }
-  if (box && !box->PhysicalFragmentCount()) {
+  if (box && !HasGeometry(*box)) {
     return true;
   }
   if (IsPositionOffset(property_id)) {
@@ -502,7 +508,7 @@ std::optional<float> BoxUsedLengths::LengthOf(CssPropertyId longhand) const {
     default:
       break;
   }
-  if (!box->PhysicalFragmentCount()) {
+  if (!HasGeometry(*box)) {
     return std::nullopt;
   }
   switch (longhand) {

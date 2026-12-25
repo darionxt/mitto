@@ -100,8 +100,10 @@ _READS = (
         ("<div><p id=target></p></div>", ()),
         ("<div style='display: flex'><p id=target></p></div>", ()),
         ("<div style='display: grid'><p id=target></p></div>", ()),
-        # Layout only stands in for that of a table.
-        ("<div style='display: table'><p id=target></p></div>", _READS),
+        ("<div style='display: table'><p id=target></p></div>", ()),
+        ("<table><tr><td id=target></table>", ()),
+        # Layout only stands in for that of a box with columns.
+        ("<div style='columns: 2'><p id=target></p></div>", _READS),
         ("<div style='position: absolute'><p id=target></p></div>", ()),
         ("<div style='position: sticky; top: 0'><p id=target></p></div>", ()),
         # Nothing places a box by its anchor yet, nor tries its fallbacks.

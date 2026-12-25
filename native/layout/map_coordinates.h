@@ -96,6 +96,7 @@
 // version of this file under any of the LGPL, the MPL or the GPL.
 //
 // Copyright 2023 The Chromium Authors
+// Copyright 2020 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -124,6 +125,7 @@
 // Upstream: third_party/blink/renderer/core/layout/layout_box_model_object.h
 // Upstream: third_party/blink/renderer/core/layout/layout_inline.cc
 // Upstream: third_party/blink/renderer/core/layout/layout_view.cc
+// Upstream: third_party/blink/renderer/core/layout/table/layout_table.cc
 // Upstream: third_party/blink/renderer/core/layout/transform_utils.cc
 // Upstream: third_party/blink/renderer/core/paint/paint_layer.cc
 // Upstream: third_party/blink/renderer/core/paint/paint_layer_scrollable_area.cc

@@ -13,6 +13,8 @@
 #include "mitto/layout/block_break_token.h"
 #include "mitto/layout/geometry/box_sides.h"
 #include "mitto/layout/replaced_size_utils.h"
+#include "mitto/layout/table/table_borders.h"
+#include "mitto/layout/table/table_node.h"
 #include "mitto/style/length_functions.h"
 #include "mitto/style/writing_mode_utils.h"
 
@@ -591,6 +593,41 @@ LayoutUnit ComputeInlineSizeForFragment(
     return space.AvailableSize().inline_size;
   }
 
+  if (node.IsTable()) {
+    return To<TableNode>(node).ComputeTableInlineSize(space, border_padding);
+  }
+
+  return ComputeInlineSizeForFragmentInternal(space, node, border_padding,
+                                              min_max_sizes_func);
+}
+
+LayoutUnit ComputeUsedInlineSizeForTableFragment(
+    const ConstraintSpace& space,
+    const BlockNode& node,
+    const BoxStrut& border_padding,
+    const MinMaxSizes& table_grid_min_max_sizes) {
+  DCHECK(!space.IsFixedInlineSize());
+
+  const auto min_max_sizes_func = [&](SizeType type) {
+    const ComputedStyle& style = node.Style();
+    // Check if we have an aspect-ratio.
+    if (!style.AspectRatio().IsAuto() && type == SizeType::kContent) {
+      const LayoutUnit block_size =
+          ComputeBlockSizeForFragment(space, node, border_padding,
+                                      /*intrinsic_size=*/kIndefiniteSize,
+                                      /*inline_size=*/kIndefiniteSize);
+      if (block_size != kIndefiniteSize) {
+        const LayoutUnit inline_size = InlineSizeFromAspectRatio(
+            border_padding, LogicalAspectRatio(style),
+            style.BoxSizingForAspectRatio(), block_size);
+        return MinMaxSizesResult({inline_size, inline_size},
+                                 /*depends_on_block_constraints=*/false);
+      }
+    }
+    return MinMaxSizesResult(table_grid_min_max_sizes,
+                             /*depends_on_block_constraints=*/false);
+  };
+
   return ComputeInlineSizeForFragmentInternal(space, node, border_padding,
                                               min_max_sizes_func);
 }
@@ -927,6 +964,10 @@ BoxStrut ComputeBorders(const ConstraintSpace& constraint_space,
   // layout as border may be collapsed etc.
   if (constraint_space.IsTableCell())
     return constraint_space.TableCellBorders();
+
+  if (node.IsTable()) {
+    return To<TableNode>(node).GetTableBorders()->TableBorder();
+  }
 
   if (node.IsTableSection() || node.IsTableRow()) {
     return BoxStrut();

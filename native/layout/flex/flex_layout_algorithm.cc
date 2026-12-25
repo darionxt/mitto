@@ -35,6 +35,7 @@
 #include "mitto/layout/physical_box_fragment.h"
 #include "mitto/layout/replaced_size_utils.h"
 #include "mitto/layout/space_utils.h"
+#include "mitto/layout/table/table_node.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/length.h"
 #include "mitto/style/writing_direction_mode.h"
@@ -944,12 +945,22 @@ void FlexLayoutAlgorithm::ConstructAndAppendFlexItems(
         auto_flex_basis_length = Length::Fixed(auto_flex_basis_size.ToDouble());
       }
 
-      // Blink adds the block size of a table's captions here to a block size
-      // that is not based on the content, as the block size of a table is
-      // that of its rows alone. No table is laid out as one yet, so this has
-      // none.
-      return resolve_main_length(flex_basis,
-                                 base::OptionalToPtr(auto_flex_basis_length));
+      LayoutUnit main_size = resolve_main_length(
+          flex_basis, base::OptionalToPtr(auto_flex_basis_length));
+
+      // Add the caption block-size only to sizes that are not content-based.
+      if (!is_main_axis_inline_axis && !is_used_flex_basis_indefinite) {
+        // 1. A table interprets forced block-size as the block-size of its
+        //    captions and rows.
+        // 2. The specified block-size of a table only applies to its rows.
+        // 3. If the block-size resolved, add the caption block-size so that
+        //    the forced block-size works correctly.
+        if (const auto* const table_child = DynamicTo<TableNode>(&child)) {
+          main_size += table_child->ComputeCaptionBlockSize(flex_basis_space);
+        }
+      }
+
+      return main_size;
     })();
 
     // Spec calls this "flex base size"

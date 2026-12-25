@@ -150,10 +150,10 @@ class LayoutBox : public LayoutBoxModelObject {
 
   // The size of the border box. Where it is in fragments, their block-sizes
   // are added up.
-  PhysicalSize StitchedSize() const;
+  virtual PhysicalSize StitchedSize() const;
   // The box that PhysicalLocation() is relative to.
   LayoutBox* LocationContainer() const;
-  PhysicalOffset PhysicalLocation() const { return location_; }
+  virtual PhysicalOffset PhysicalLocation() const;
   void SetLocation(const PhysicalOffset& location) { location_ = location; }
 
   // The fragment items of an atomic inline or a float in a line.
@@ -193,7 +193,7 @@ class LayoutBox : public LayoutBoxModelObject {
   }
   void UpdateStickyPosition();
 
-  PhysicalBoxStrut BorderOutsets() const;
+  virtual PhysicalBoxStrut BorderOutsets() const;
   // The padding box, less the scrollbars, as the last layout left it.
   PhysicalRect PhysicalPaddingBoxRect() const;
   // That, or what of the content goes beyond it and can be scrolled to, if

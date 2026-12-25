@@ -24,6 +24,7 @@ PhysicalFragment::PhysicalFragment(FragmentBuilder* builder,
       depends_on_percentage_block_size_(DependsOnPercentageBlockSize(*builder)),
       is_block_in_inline_(builder->is_block_in_inline_),
       is_opaque_(builder->is_opaque_),
+      is_hidden_due_to_layout_(builder->is_hidden_due_to_layout_),
       may_have_descendant_above_block_start_(
           builder->may_have_descendant_above_block_start_),
       break_token_(builder->break_token_) {
@@ -36,6 +37,10 @@ PhysicalFragment::PhysicalFragment(FragmentBuilder* builder,
     oof_positioned_descendants_.push_back(
         LogicalOofPositionedNodeToPhysical(descendant, converter));
   }
+}
+
+bool PhysicalFragment::IsHiddenDueToLayout() const {
+  return is_hidden_due_to_layout_ || layout_object_->IsTruncated();
 }
 
 bool PhysicalFragment::IsBlockFlow() const {

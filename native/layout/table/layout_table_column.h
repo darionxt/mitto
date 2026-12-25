@@ -14,6 +14,11 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include <optional>
+
+#include "mitto/geometry/physical_offset.h"
+#include "mitto/geometry/physical_size.h"
+#include "mitto/layout/geometry/physical_rect.h"
 #include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_object_child_list.h"
 
@@ -42,6 +47,14 @@ class LayoutTableColumn final : public LayoutBox {
   // The columns in it, which have no layout of their own, need none now.
   void ClearNeedsLayoutForChildren() const;
 
+  // It has no fragment, so these say where the fragment of the table has its
+  // cells. All are zero where the table has no column for it.
+  PhysicalSize StitchedSize() const override;
+  PhysicalOffset PhysicalLocation() const override;
+  // Its size from the first section to the end of the last one, which
+  // StitchedSize() does not go by.
+  PhysicalSize SizeAlongSections() const;
+
   bool CanHaveChildren() const override;
   bool IsChildAllowed(LayoutObject* child,
                       const ComputedStyle& style) const override;
@@ -53,6 +66,9 @@ class LayoutTableColumn final : public LayoutBox {
   void WillBeRemovedFromTree() override;
 
  private:
+  // In the group that it is in, or in the table.
+  std::optional<PhysicalRect> RectInParent() const;
+
   LayoutObjectChildList* VirtualChildren() override;
   const LayoutObjectChildList* VirtualChildren() const override;
 
