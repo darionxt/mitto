@@ -2070,6 +2070,12 @@
 "fragment_builder.cc":[["0a940c1a","Copyright 2017 The Chromium Authors"]],
 "fragment_builder.h":[["0a940c1a","Copyright 2017 The Chromium Authors"]],
 "generated_children.h":[["0a940c1a","Copyright 2015 The Chromium Authors"]],
+"hit_test_location.cc":[["874c456c","Copyright (C) 2006, 2008, 2011 Apple Inc. All rights reserved.","Copyright (C) 2012 Nokia Corporation and/or its subsidiary(-ies)"]],
+"hit_test_location.h":[["874c456c","Copyright (C) 2006 Apple Computer, Inc.","Copyright (C) 2012 Nokia Corporation and/or its subsidiary(-ies)"]],
+"hit_test_phase.h":[["0a940c1a","Copyright 2014 The Chromium Authors"]],
+"hit_test_request.h":[["874c456c","Copyright (C) 2006 Apple Computer, Inc.","Copyright (C) 2009 Torch Mobile Inc. http://www.torchmobile.com/","Copyright (C) 2012 Nokia Corporation and/or its subsidiary(-ies)"]],
+"hit_test_result.cc":[["874c456c","Copyright (C) 2006, 2008, 2011 Apple Inc. All rights reserved.","Copyright (C) 2012 Nokia Corporation and/or its subsidiary(-ies)"]],
+"hit_test_result.h":[["874c456c","Copyright (C) 2006 Apple Computer, Inc.","Copyright (C) 2012 Nokia Corporation and/or its subsidiary(-ies)"]],
 "layout_algorithm.h":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
 "layout_block.cc":[["874c456c","Copyright (C) 1999 Lars Knoll (knoll@kde.org)","          (C) 1999 Antti Koivisto (koivisto@kde.org)","          (C) 2007 David Smith (catfish.man@gmail.com)","Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc.","              All rights reserved.","Copyright (C) Research In Motion Limited 2010. All rights reserved."]],
 "layout_block.h":[["874c456c","Copyright (C) 1999 Lars Knoll (knoll@kde.org)","          (C) 1999 Antti Koivisto (koivisto@kde.org)","          (C) 2007 David Smith (catfish.man@gmail.com)","Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2010 Apple Inc.","              All rights reserved."]],
@@ -2478,9 +2484,24 @@
 "sticky_position_scrolling_constraints.h":[["0a940c1a","Copyright 2016 The Chromium Authors"]]
 },
 "third_party/blink/renderer/core/paint":{
+"box_fragment_painter.cc":[["0a940c1a","Copyright 2017 The Chromium Authors"]],
+"box_fragment_painter.h":[["0a940c1a","Copyright 2017 The Chromium Authors"]],
+"clip_rect.cc":[["2034a37c","Copyright (C) 2006, 2007, 2008, 2009, 2010, 2011, 2012 Apple Inc.","All rights reserved."]],
+"clip_rect.h":[["2034a37c","Copyright (C) 2003, 2009, 2012 Apple Inc. All rights reserved."]],
+"contoured_border_geometry.cc":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
+"contoured_border_geometry.h":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
+"hit_testing_transform_state.cc":[["69563e15","Copyright (C) 2011 Apple Inc.  All rights reserved."]],
+"hit_testing_transform_state.h":[["69563e15","Copyright (C) 2011 Apple Inc.  All rights reserved."]],
 "paint_layer.cc":[["facadd2c","Copyright (C) 2006, 2007, 2008, 2009, 2010, 2011, 2012 Apple Inc. All rights","reserved.","","Portions are Copyright (C) 1998 Netscape Communications Corporation.","","Other contributors:","  Robert O'Callahan <roc+@cs.cmu.edu>","  David Baron <dbaron@dbaron.org>","  Christian Biesinger <cbiesinger@web.de>","  Randall Jesup <rjesup@wgate.com>","  Roland Mainz <roland.mainz@informatik.med.uni-giessen.de>","  Josh Soref <timeless@mac.com>","  Boris Zbarsky <bzbarsky@mit.edu>"]],
+"paint_layer.h":[["facadd2c","Copyright (C) 2003, 2009, 2012 Apple Inc. All rights reserved.","Copyright (C) 2013 Intel Corporation. All rights reserved.","","Portions are Copyright (C) 1998 Netscape Communications Corporation.","","Other contributors:","  Robert O'Callahan <roc+@cs.cmu.edu>","  David Baron <dbaron@dbaron.org>","  Christian Biesinger <cbiesinger@web.de>","  Randall Jesup <rjesup@wgate.com>","  Roland Mainz <roland.mainz@informatik.med.uni-giessen.de>","  Josh Soref <timeless@mac.com>","  Boris Zbarsky <bzbarsky@mit.edu>"]],
+"paint_layer_clipper.cc":[["facadd2c","Copyright (C) 2006, 2007, 2008, 2009, 2010, 2011, 2012 Apple Inc. All rights","reserved.","","Portions are Copyright (C) 1998 Netscape Communications Corporation.","","Other contributors:","  Robert O'Callahan <roc+@cs.cmu.edu>","  David Baron <dbaron@dbaron.org>","  Christian Biesinger <cbiesinger@web.de>","  Randall Jesup <rjesup@wgate.com>","  Roland Mainz <roland.mainz@informatik.med.uni-giessen.de>","  Josh Soref <timeless@mac.com>","  Boris Zbarsky <bzbarsky@mit.edu>"]],
+"paint_layer_fragment.h":[["2034a37c","Copyright (C) 2003, 2009, 2012 Apple Inc. All rights reserved."]],
+"paint_layer_paint_order_iterator.cc":[["62026297","Copyright (C) 2013 Google Inc. All rights reserved."]],
 "paint_layer_scrollable_area.cc":[["facadd2c","Copyright (C) 2006, 2007, 2008, 2009, 2010, 2011, 2012 Apple Inc. All rights","reserved.","","Portions are Copyright (C) 1998 Netscape Communications Corporation.","","Other contributors:","  Robert O'Callahan <roc+@cs.cmu.edu>","  David Baron <dbaron@dbaron.org>","  Christian Biesinger <cbiesinger@gmail.com>","  Randall Jesup <rjesup@wgate.com>","  Roland Mainz <roland.mainz@informatik.med.uni-giessen.de>","  Josh Soref <timeless@mac.com>","  Boris Zbarsky <bzbarsky@mit.edu>"]],
-"paint_layer_scrollable_area.h":[["facadd2c","Copyright (C) 2003, 2009, 2012 Apple Inc. All rights reserved.","","Portions are Copyright (C) 1998 Netscape Communications Corporation.","","Other contributors:","  Robert O'Callahan <roc+@cs.cmu.edu>","  David Baron <dbaron@dbaron.org>","  Christian Biesinger <cbiesinger@web.de>","  Randall Jesup <rjesup@wgate.com>","  Roland Mainz <roland.mainz@informatik.med.uni-giessen.de>","  Josh Soref <timeless@mac.com>","  Boris Zbarsky <bzbarsky@mit.edu>"]]
+"paint_layer_scrollable_area.h":[["facadd2c","Copyright (C) 2003, 2009, 2012 Apple Inc. All rights reserved.","","Portions are Copyright (C) 1998 Netscape Communications Corporation.","","Other contributors:","  Robert O'Callahan <roc+@cs.cmu.edu>","  David Baron <dbaron@dbaron.org>","  Christian Biesinger <cbiesinger@web.de>","  Randall Jesup <rjesup@wgate.com>","  Roland Mainz <roland.mainz@informatik.med.uni-giessen.de>","  Josh Soref <timeless@mac.com>","  Boris Zbarsky <bzbarsky@mit.edu>"]],
+"paint_layer_stacking_node.cc":[["facadd2c","Copyright (C) 2006, 2007, 2008, 2009, 2010, 2011, 2012 Apple Inc. All rights","reserved.","","Portions are Copyright (C) 1998 Netscape Communications Corporation.","","Other contributors:","  Robert O'Callahan <roc+@cs.cmu.edu>","  David Baron <dbaron@dbaron.org>","  Christian Biesinger <cbiesinger@web.de>","  Randall Jesup <rjesup@wgate.com>","  Roland Mainz <roland.mainz@informatik.med.uni-giessen.de>","  Josh Soref <timeless@mac.com>","  Boris Zbarsky <bzbarsky@mit.edu>"]],
+"paint_layer_test.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
+"paint_property_tree_builder.cc":[["0a940c1a","Copyright 2015 The Chromium Authors"]]
 },
 "third_party/blink/renderer/core/permissions_policy":{
 "dom_feature_policy.cc":[["0a940c1a","Copyright 2017 The Chromium Authors"]],
