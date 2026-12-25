@@ -380,6 +380,25 @@ def test_the_test_page_ends_with_the_done_path(protocol: str) -> None:
         assert list(requests) == ["navigation", "fetch", "script", "image"]
 
 
+def test_a_page_has_finished_only_once_its_last_answer_has_gone(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A run ends there and closes the server, and a client that still waited for the answer would never get it."""
+    finished_before: list[bool] = []
+    write = _TlsStream.write
+
+    def noting(stream: _TlsStream, data: bytes) -> None:
+        if data:
+            finished_before.append(server.wait_for_page(HTTP1, 0))
+        write(stream, data)
+
+    monkeypatch.setattr(_TlsStream, "write", noting)
+    with CaptureServer() as server:
+        with connect(server.port(HTTP1)) as sock:
+            http1_get(sock, DONE_PATH)
+        assert server.wait_for_page(HTTP1, _TIMEOUT_SECONDS)
+
+    assert finished_before == [False]
+
+
 def test_the_test_page_ends_with_the_done_path_over_http3() -> None:
     with CaptureServer() as server, Http3Client(server.port(HTTP3)) as client:
         for kind in RequestKind:
@@ -945,7 +964,7 @@ def test_command_line_explains_a_page_that_posted_no_record(tmp_path: Path) -> N
     ) as process:
         assert process.stdout is not None
         while not process.stdout.readline().startswith("Waiting"):
-            pass
+            assert process.poll() is None
         with connect(ports[4], host=CASE_HOST) as sock:
             http1_exchange(sock, "POST", RECORD_PATH, authority=f"{CASE_HOST}:{ports[4]}", body=b"[]")
         _, errors = process.communicate(timeout=_TIMEOUT_SECONDS)

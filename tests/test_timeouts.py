@@ -550,7 +550,10 @@ def _server_of_one_upload(
         with connection:
             head = b""
             while b"\r\n\r\n" not in head:
-                head += connection.recv(READ_A_HEAD_SIZE)
+                part = connection.recv(READ_A_HEAD_SIZE)
+                if not part:
+                    return
+                head += part
             _, _, read_ahead = head.partition(b"\r\n\r\n")
             size = int(next(line for line in head.split(b"\r\n") if line.startswith(b"Content-Length:")).split(b":")[1])
             remaining = size - len(read_ahead)
