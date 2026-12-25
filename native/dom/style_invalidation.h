@@ -7,7 +7,7 @@
 // of an element can come from its text. Only the changes that pages make most
 // are told apart, which are those of a class, an ID, the style attribute, an
 // attribute that nothing but a selector reads, and of children that are no more
-// than elements and text. All others renew every style.
+// than elements, text, forms and controls. All others renew every style.
 //
 // Nothing is to be done before a style was asked for, nor for a node in no
 // document. Changes of the inline style, of pseudo-classes and of text, and the
@@ -26,6 +26,7 @@ namespace mitto {
 class CharacterData;
 class Document;
 class Element;
+class HTMLFormElement;
 class Node;
 struct QualifiedName;
 
@@ -43,6 +44,10 @@ void DidChangeAttribute(Element& element,
 void DidChangeInlineStyle(Element& element);
 // Element::PseudoStateChanged().
 void DidChangePseudoClass(Element& element, CssPseudoType type);
+// The control's form owner is another; each is null for none.
+void DidChangeForm(Element& control,
+                   HTMLFormElement* old_form,
+                   HTMLFormElement* new_form);
 // `child` is in `parent` now.
 void DidInsertChild(Node& parent, Node& child);
 // `child` was in `parent`, between these two, which are null for none.

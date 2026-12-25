@@ -9,10 +9,13 @@
 #include "base/strings/string_split.h"
 #include "base/strings/string_util.h"
 #include "mitto/css/css_selector.h"
+#include "mitto/dom/attribute_names.h"
 #include "mitto/dom/character_data.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/html_element.h"
+#include "mitto/dom/html_form_element.h"
+#include "mitto/dom/html_input_element.h"
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/qualified_name.h"
@@ -42,13 +45,15 @@ StyleEngine* EngineForChangeOf(const Element& element) {
 
 // Whether the document's own sheets, the presentational hints and the states of
 // elements leave the attribute alone, so that only a selector or attr() reads
-// it. Of the rest, few change often.
+// it: one of these, or one that Blink has no name for, as those of a page's
+// own scripts are. Of the rest, few change often.
 bool IsForSelectorsAlone(const QualifiedName& name) {
   static constexpr auto kNames = base::MakeFixedFlatSet<std::u16string_view>(
-      {u"alt", u"class", u"id", u"role", u"style", u"title"});
+      {u"alt", u"class", u"id", u"role", u"style", u"title", u"viewBox"});
   return !name.namespace_uri && (kNames.contains(name.local_name) ||
                                  name.local_name.starts_with(u"aria-") ||
-                                 name.local_name.starts_with(u"data-"));
+                                 name.local_name.starts_with(u"data-") ||
+                                 !IsKnownAttribute(name.local_name));
 }
 
 // An element with a shadow tree, one of MathML, or a sheet in SVG. Others go by
@@ -59,17 +64,29 @@ bool IsMoreThanAnHtmlElement(const Element& element) {
          (!element.IsHTMLElement() && element.LocalName() == u"style");
 }
 
+// A control whose style is no other's business but by whether it is valid and
+// which button of its form is the default one. A radio button answers for all
+// of its group.
+bool IsControl(const Element& element) {
+  return element.HasHTMLTagName(u"button") ||
+         element.HasHTMLTagName(u"select") ||
+         element.HasHTMLTagName(u"textarea") ||
+         (element.HasHTMLTagName(u"input") &&
+          static_cast<const HTMLInputElement&>(element).Type() != u"radio");
+}
+
 // Whether the element has to do with the styles of others by more than rules
-// as it comes, goes or changes: as the part of a form, of a select, of a
-// picture or of the head, or as a child that the user agent's sheets count.
+// as it comes, goes or changes, and by more than a control has: as the part of
+// a form, of a select, of a picture or of the head, or as a child that the user
+// agent's sheets count.
 bool IsMoreThanAnElement(const Element& element) {
   static constexpr auto kNames = base::MakeFixedFlatSet<std::u16string_view>(
-      {u"base",   u"body",    u"button",   u"datalist", u"details", u"fieldset",
-       u"form",   u"frame",   u"frameset", u"head",     u"hr",      u"html",
-       u"input",  u"legend",  u"link",     u"meta",     u"object",  u"optgroup",
-       u"option", u"output",  u"picture",  u"select",   u"slot",    u"source",
-       u"style",  u"summary", u"textarea"});
+      {u"base",     u"body",   u"datalist", u"details", u"fieldset", u"frame",
+       u"frameset", u"head",   u"hr",       u"html",    u"legend",   u"link",
+       u"meta",     u"object", u"optgroup", u"option",  u"output",   u"picture",
+       u"slot",     u"source", u"style",    u"summary"});
   return IsMoreThanAnHtmlElement(element) ||
+         (element.HasHTMLTagName(u"input") && !IsControl(element)) ||
          (element.IsHTMLElement() && (kNames.contains(element.LocalName()) ||
                                       static_cast<const HTMLElement&>(element)
                                           .IsFormAssociatedCustomElement()));
@@ -86,26 +103,73 @@ bool HasMoreThanChildren(const Element& parent) {
          (parent.IsHTMLElement() && kNames.contains(parent.LocalName()));
 }
 
-// Whether the text in the element is of an option, by whose value its select is
-// valid or not.
-bool IsInOption(const Element& element) {
-  for (const Element* ancestor = &element; ancestor;
-       ancestor = ancestor->ParentElement()) {
-    if (ancestor->HasHTMLTagName(u"option")) {
+// Whether `element` is one of the name or is in one.
+bool IsIn(const Element* element, std::u16string_view html_name) {
+  for (; element; element = element->ParentElement()) {
+    if (element->HasHTMLTagName(html_name)) {
       return true;
     }
   }
   return false;
 }
 
-bool HoldsMoreThanElements(const Element& root) {
-  for (const Node* node = &root; node; node = node->NextInTree(&root)) {
-    if (node->IsElementNode() &&
-        IsMoreThanAnElement(static_cast<const Element&>(*node))) {
+// Whether the element is what a select in `root` lists, which nothing goes by
+// but that select.
+bool IsListedIn(const Element& root, const Element& element) {
+  if (!element.HasHTMLTagName(u"option") &&
+      !element.HasHTMLTagName(u"optgroup") && !element.HasHTMLTagName(u"hr")) {
+    return false;
+  }
+  for (const Element* ancestor = &element; ancestor != &root;) {
+    ancestor = ancestor->ParentElement();
+    if (ancestor->HasHTMLTagName(u"select")) {
       return true;
     }
   }
   return false;
+}
+
+// What is in a tree that comes or goes.
+enum class Contents { kElements, kControls, kMoreThanElements };
+
+Contents ContentsOf(const Element& root) {
+  Contents contents = Contents::kElements;
+  for (const Node* node = &root; node; node = node->NextInTree(&root)) {
+    if (!node->IsElementNode()) {
+      continue;
+    }
+    const auto& element = static_cast<const Element&>(*node);
+    if (IsMoreThanAnElement(element) && !IsListedIn(root, element)) {
+      return Contents::kMoreThanElements;
+    }
+    if (IsControl(element)) {
+      contents = Contents::kControls;
+    }
+  }
+  return contents;
+}
+
+// How far it reaches that a form or a fieldset is valid or no longer is.
+StyleReach ReachOfValidity(const RuleFeatures& features) {
+  return std::max(features.OfPseudoClass(CssPseudoType::kValid),
+                  features.OfPseudoClass(CssPseudoType::kInvalid));
+}
+
+// Controls came into `parent` or left it, or a shadow root where that is null.
+// They count for the fieldsets around them, and DidChangeForm() tells of their
+// forms. A select goes by the controls in it, whatever they are.
+void DidChangeControls(StyleEngine& engine, Element* parent) {
+  if (IsIn(parent, u"select")) {
+    engine.DidChangeEverything();
+    return;
+  }
+  const StyleReach reach = ReachOfValidity(engine.Features());
+  for (Element* ancestor = parent; ancestor;
+       ancestor = ancestor->ParentElement()) {
+    if (ancestor->HasHTMLTagName(u"fieldset")) {
+      engine.DidChange(*ancestor, reach);
+    }
+  }
 }
 
 // How far a change of the attribute's value reaches through the selectors that
@@ -168,7 +232,9 @@ void DidChangeChildren(StyleEngine& engine,
   if (!container || features.AskForRelatives() ||
       engine.AsksForTextDirection() || engine.AsksForElementsById() ||
       (parent_element &&
-       (HasMoreThanChildren(*parent_element) || IsInOption(*parent_element)))) {
+       // An option's text is its value, by which its select is valid or not.
+       (HasMoreThanChildren(*parent_element) ||
+        IsIn(parent_element, u"option")))) {
     engine.DidChangeEverything();
     return;
   }
@@ -179,10 +245,18 @@ void DidChangeChildren(StyleEngine& engine,
   if (!child.IsElementNode()) {
     return;
   }
-  if (HoldsMoreThanElements(static_cast<const Element&>(child))) {
-    engine.DidChangeEverything();
-  } else if ((engine.AsksForSiblingsBefore() && is_before_element(next)) ||
-             (engine.AsksForSiblingsAfter() && is_after_element(previous))) {
+  switch (ContentsOf(static_cast<const Element&>(child))) {
+    case Contents::kElements:
+      break;
+    case Contents::kControls:
+      DidChangeControls(engine, parent_element);
+      break;
+    case Contents::kMoreThanElements:
+      engine.DidChangeEverything();
+      return;
+  }
+  if ((engine.AsksForSiblingsBefore() && is_before_element(next)) ||
+      (engine.AsksForSiblingsAfter() && is_after_element(previous))) {
     engine.DidChangeContentOf(*container);
   }
 }
@@ -207,6 +281,10 @@ void DidChangeAttribute(Element& element,
       (name.local_name == u"id" && engine->AsksForElementsById())) {
     engine->DidChangeEverything();
     return;
+  }
+  if (name.local_name == u"viewBox") {
+    // What is drawn goes by it, though no style does.
+    engine->DidChangeTree();
   }
   const RuleFeatures& features = engine->Features();
   StyleReach reach = ReachOfAttribute(*engine, element, name.local_name);
@@ -254,6 +332,27 @@ void DidChangePseudoClass(Element& element, CssPseudoType type) {
     default:
       engine->DidChangeEverything();
       return;
+  }
+}
+
+void DidChangeForm(Element& control,
+                   HTMLFormElement* old_form,
+                   HTMLFormElement* new_form) {
+  StyleEngine* const engine = EngineFor(control);
+  if (!engine) {
+    return;
+  }
+  const RuleFeatures& features = engine->Features();
+  // Which button of a form is the default one goes by all of them.
+  if (!IsControl(control) ||
+      features.OfPseudoClass(CssPseudoType::kDefault) != StyleReach::kNone) {
+    engine->DidChangeEverything();
+    return;
+  }
+  for (HTMLFormElement* const form : {old_form, new_form}) {
+    if (form) {
+      engine->DidChange(*form, ReachOfValidity(features));
+    }
   }
 }
 

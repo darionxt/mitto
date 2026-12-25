@@ -39,6 +39,8 @@ source_set("dom") {
     "attached_traversals.h",
     "attr.cc",
     "attr.h",
+    "attribute_names.cc",
+    "attribute_names.h",
     "bar_prop.cc",
     "bar_prop.h",
     "base_button_input_type.cc",
