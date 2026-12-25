@@ -69,6 +69,9 @@
 #include "mitto/dom/html_elements.h"
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/html_parser_idioms.h"
+#include "mitto/layout/casting.h"
+#include "mitto/layout/table/layout_table_cell.h"
+#include "mitto/layout/table/layout_table_column.h"
 #include "v8/include/v8-isolate.h"
 
 namespace mitto {
@@ -622,6 +625,19 @@ int32_t HTMLTableCellElement::CellIndex() const {
   return index;
 }
 
+void HTMLTableCellElement::AttributeChanged(const QualifiedName& name,
+                                            const std::u16string* old_value,
+                                            const std::u16string* new_value) {
+  HTMLElement::AttributeChanged(name, old_value, new_value);
+  if (name.namespace_uri ||
+      (name.local_name != u"rowspan" && name.local_name != u"colspan")) {
+    return;
+  }
+  if (auto* const cell = DynamicTo<LayoutTableCell>(GetLayoutObject())) {
+    cell->ColSpanOrRowSpanChanged();
+  }
+}
+
 // The columns.
 
 // static
@@ -647,6 +663,18 @@ uint32_t HTMLTableColElement::Span() const {
 
 void HTMLTableColElement::SetSpan(uint32_t value) {
   SetSpanAttribute(*this, u"span", value);
+}
+
+void HTMLTableColElement::AttributeChanged(const QualifiedName& name,
+                                           const std::u16string* old_value,
+                                           const std::u16string* new_value) {
+  HTMLElement::AttributeChanged(name, old_value, new_value);
+  if (name.namespace_uri || name.local_name != u"span") {
+    return;
+  }
+  if (auto* const column = DynamicTo<LayoutTableColumn>(GetLayoutObject())) {
+    column->UpdateSpanFromElement();
+  }
 }
 
 }  // namespace mitto
