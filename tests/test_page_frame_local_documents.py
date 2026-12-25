@@ -224,20 +224,23 @@ def _anonymized(value: object, origin: str) -> object:
 @pytest.mark.usefixtures("page_program")
 def test_a_frame_s_about_blank_and_srcdoc_take_their_parent_s_cookie_url(origin: str) -> None:
     # Both read the cookie of /app, which their parent at /app/page reads, and one that they set with no path gets /app.
+    # Cookies of one path go by the time each was made, and Windows' clock may step back between two, so they are sorted.
     script = f"""
       (async () => {{
         {_LOADED}
         const blank = document.createElement('iframe');
         document.body.appendChild(blank);
+        const sorted = (cookies) => cookies.split('; ').sort().join('; ');
         const fromBlank = blank.contentDocument.cookie;
         blank.contentDocument.cookie = 'c2=fromblank';
         const srcdoc = document.createElement('iframe');
         srcdoc.srcdoc = '<p>s';
         document.body.appendChild(srcdoc);
         await loaded(srcdoc);
-        const fromSrcdoc = srcdoc.contentDocument.cookie;
+        const fromSrcdoc = sorted(srcdoc.contentDocument.cookie);
         srcdoc.contentDocument.cookie = 'c3=fromsrcdoc';
-        return [fromBlank, fromSrcdoc, await (await fetch('/app/echo')).text(), await (await fetch('/echo')).text()];
+        const [referrer, sent] = (await (await fetch('/app/echo')).text()).split('|');
+        return [fromBlank, fromSrcdoc, referrer + '|' + sorted(sent), await (await fetch('/echo')).text()];
       }})()
     """
     assert _evaluate(origin, script) == [
