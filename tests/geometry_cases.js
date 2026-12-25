@@ -1,8 +1,7 @@
 // The geometry that CSSOM View gives scripts, which tests/test_page_geometry.py runs in the Page program and compares
 // with what Chrome 157 gave for the same script, in tests/data/geometry_cases.json. Its value is the record as JSON:
-// what each case gave, by name. No case has text, a scrollbar, a form control or a box that is positioned out of the
-// flow and read for its place. Images without a source have a size in CSS, as Chrome shows their fallback content,
-// whose line would go by the platform's fonts.
+// what each case gave, by name. No case has text, a scrollbar or a form control. Images without a source have a size in
+// CSS, as Chrome shows their fallback content, whose line would go by the platform's fonts.
 
 (() => {
   const cases = {};
@@ -109,6 +108,115 @@
       };
     });
   }
+  // The scroll containers hide what overflows them, as those with scrollbars differ between platforms.
+  const place = (e) => `${rect(e.getBoundingClientRect())} ${offsets(e)}`;
+  markup(
+    "sticky boxes",
+    `<style>.sticky { position: sticky; height: 10px }</style>
+     <div id=scroller style="overflow: hidden; width: 200px; height: 100px; padding: 10px; border: 2px solid">
+       <div id=top class=sticky style="top: 15px"><div id=in_top style="height: 4px; margin: 1px 3px"></div></div>
+       <div id=left class=sticky style="left: 5%; width: 50px"></div>
+       <div style="width: 300px">
+         <div id=right class=sticky style="right: 7px; width: 50px; margin-left: auto"></div></div>
+       <div id=relative style="position: relative; top: 3px; height: 200px">
+         <div id=held class=sticky style="bottom: 150px; margin-top: 60px"></div></div>
+       <div id=bottom class=sticky style="bottom: 25%"><div id=in_bottom style="height: 4px"></div></div>
+       <div id=zoomed class=sticky style="bottom: 1px; zoom: 2; width: 20px"></div>
+       <div id=free class=sticky></div>
+     </div>
+     <div id=unmoved class=sticky style="top: 0; width: 30px"></div>`,
+    place,
+  );
+  markup(
+    "sticky boxes in sticky boxes",
+    `<style>.sticky { position: sticky }</style>
+     <div style="overflow: hidden; width: 200px; height: 100px">
+       <div id=outer class=sticky style="top: 10px; height: 60px">
+         <div id=inner class=sticky style="top: 25px; height: 10px"><div id=in_inner style="height: 3px"></div></div>
+       </div>
+       <div style="overflow: hidden; width: 150px">
+         <div id=nested class=sticky style="top: 5px; left: 4px; width: 20px; height: 10px"></div></div>
+       <div style="height: 300px"></div>
+     </div>`,
+    place,
+  );
+  run("offsets through a sticky box of a shadow tree", ({ root, element }) => {
+    root.innerHTML = `<div style="overflow: hidden; width: 200px; height: 100px">
+        <div id=host><div id=slotted style="height: 5px"></div></div><div style="height: 300px"></div></div>`;
+    element("host").attachShadow({ mode: "open" }).innerHTML =
+      `<div style="position: sticky; top: 20px; padding: 3px"><slot></slot></div><div style="height: 100px"></div>`;
+    return place(element("slotted"));
+  });
+  run("a sticky box of the viewport", ({ root, element }) => {
+    const { style } = document.documentElement;
+    style.overflow = "hidden";
+    root.innerHTML = `<div style="height: 1000px"></div>
+      <div id=sticky style="position: sticky; bottom: 5px; height: 10px">
+        <div id=child style="height: 4px"></div></div>`;
+    const record = [place(element("sticky")), place(element("child"))];
+    document.documentElement.removeAttribute("style");
+    return record;
+  });
+  run("a sticky box after a change", ({ root, element }) => {
+    root.innerHTML = `<div id=scroller style="overflow: hidden; width: 200px; height: 100px"><div id=before></div>
+        <div id=sticky style="position: sticky; bottom: 0; height: 10px"></div></div>`;
+    const record = [place(element("sticky"))];
+    const change = (id, css) => {
+      element(id).style.cssText += css;
+      record.push(place(element("sticky")));
+    };
+    change("before", "; height: 200px");
+    change("scroller", "; height: 80px");
+    change("sticky", "; bottom: 20px");
+    change("sticky", "; position: relative");
+    change("sticky", "; position: sticky");
+    change("before", "; height: 30px");
+    return record;
+  });
+  markup(
+    "absolutely positioned boxes",
+    `<div id=block style="position: relative; width: 200px; height: 100px; margin: 10px; border: 3px solid;
+         padding: 5px">
+       <div id=start style="position: absolute; top: 10%; left: 7px; width: 40px; height: 20px">
+         <div id=in_start style="height: 5px; margin: 2px"></div></div>
+       <div id=end style="position: absolute; right: 4px; bottom: 6px; width: 30px; height: 10px"></div>
+       <div id=stretched style="position: absolute; inset: 5px 20px 15px 10px; margin: 2px"></div>
+       <div style="height: 12px"></div>
+       <div style="height: 30px; padding: 4px 8px">
+         <div style="height: 3px"></div>
+         <div id=static style="position: absolute; width: 10px; height: 10px; margin: 1px">
+           <div id=in_static style="height: 5px"></div></div>
+         <div id=mixed style="position: absolute; left: 2px; width: 10px; height: 10px"></div></div>
+     </div>`,
+    place,
+  );
+  markup(
+    "fixed boxes",
+    `<div style="height: 15px"></div>
+     <div style="position: relative; margin-left: 20px; height: 40px; overflow: hidden">
+       <div id=start style="position: fixed; top: 25%; left: 9px; width: 40px; height: 20px">
+         <div id=in_start style="height: 5px; margin: 2px"></div>
+         <div id=absolute style="position: absolute; right: 1px; bottom: 2px; width: 6px; height: 4px"></div></div>
+       <div id=end style="position: fixed; right: 5px; bottom: 7px; width: 30px; height: 10px"></div>
+       <div id=static style="position: fixed; width: 10px; height: 10px; margin: 1px"></div>
+     </div>`,
+    place,
+  );
+  run("a dialog and the block it is in", ({ root, element, each }) => {
+    root.innerHTML = `<div id=block style="position: relative; width: 300px; height: 60px; margin: 10px; padding: 4px">
+        <div style="height: 13px"></div>
+        <dialog id=dialog style="border: 1px solid; padding: 0">
+          <div id=in_dialog style="width: 50px; height: 30px"></div></dialog></div>`;
+    const dialog = element("dialog");
+    const record = [each(place)];
+    dialog.show();
+    record.push(each(place));
+    dialog.close();
+    dialog.showModal();
+    record.push(each(place));
+    dialog.close();
+    return record;
+  });
   run("client and scroll sizes", ({ root, each }) => {
     root.innerHTML = `<div id=hidden style="overflow: hidden; width: 100px; height: 50px; border: 3px solid;
         border-left-width: 5px; padding: 4px"><div style="width: 300px; height: 250px"></div></div>
