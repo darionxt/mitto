@@ -1948,7 +1948,9 @@ void Document::UpdateStyleAndLayoutTree() {
   }
   box_tree_->Update();
   if (style_engine_->StyleAffectedByLayout()) {
+    // As UpdateStyleAndLayout() goes on, which Blink calls here.
     box_tree_->Layout(style_engine_->InitialContainingBlockSize());
+    ClearFocusedElementIfNeeded();
   }
 }
 
