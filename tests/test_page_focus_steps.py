@@ -126,6 +126,18 @@ _AUTOFOCUS_PAGES: dict[str, tuple[str, str]] = {
         '<iframe id=f sandbox srcdoc="<input id=i autofocus>"></iframe><script>' + _FRAME_LOADED + "</script>",
         "",
     ),
+    "autofocus in a frame of another origin": (
+        '<iframe id=f sandbox=allow-scripts srcdoc="<input id=i autofocus>"></iframe><script>'
+        + _FRAME_LOADED
+        + "</script>",
+        "",
+    ),
+    "a fragment of a frame's URL stops its autofocus": (
+        f'<iframe id=f src="{_AUTOFOCUS_PATH}{quote("a fragment stops autofocus")}#target"></iframe><script>'
+        + _FRAME_LOADED
+        + "</script>",
+        "",
+    ),
     "the dialog focusing steps end autofocus": (
         "<dialog id=d><button id=b>b</button></dialog><script>document.getElementById('d').show();</script>"
         "<input id=a autofocus>",

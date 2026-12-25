@@ -198,13 +198,39 @@
 
   await run("a modal dialog that leaves the document", () =>
     holding("<button id=o>o</button><dialog id=d><input id=a></dialog>", ($, events) => {
+      const dialog = $("d");
       $("o").focus();
-      $("d").showModal();
+      dialog.showModal();
       events.length = 0;
-      $("d").remove();
-      const removed = [active(), $("d").open, document.querySelector(":modal")];
+      dialog.remove();
+      const removed = [active(), dialog.open, document.querySelector(":modal")];
       $("o").focus();
       return [...removed, active(), ...events];
+    }));
+
+  await run("a modal dialog in a frame makes nothing outside its document inert", () =>
+    holding("<button id=o>o</button><iframe id=f></iframe>", ($) => {
+      const inner = $("f").contentDocument;
+      inner.body.innerHTML = "<button id=i>i</button><dialog id=d><input id=a></dialog>";
+      inner.getElementById("d").showModal();
+      const results = [active(), named(inner.activeElement)];
+      for (const element of [$("o"), inner.getElementById("i"), inner.getElementById("a")]) {
+        element.focus();
+        results.push(active(), named(inner.activeElement));
+      }
+      return results;
+    }));
+
+  await run("a frame beside a modal dialog", () =>
+    holding("<iframe id=f></iframe><dialog id=d><input id=a></dialog>", ($) => {
+      const inner = $("f").contentDocument;
+      inner.body.innerHTML = "<button id=i>i</button>";
+      $("d").showModal();
+      const results = [active()];
+      $("f").focus();
+      results.push(active());
+      inner.getElementById("i").focus();
+      return [...results, active(), named(inner.activeElement)];
     }));
 
   await run("showPopover() focuses its autofocus element and hidePopover() gives the focus back", () =>
@@ -278,6 +304,21 @@
       $("p").showPopover();
       $("p").remove();
       return active();
+    }));
+
+  await run("a listener of the focus that hides the popover as it shows", () =>
+    holding("<button id=o>o</button><div id=p popover><input id=a autofocus></div>", async ($, events) => {
+      const toggles = [];
+      for (const type of ["beforetoggle", "toggle"]) {
+        $("p").addEventListener(type, (e) => toggles.push(`${type}:${e.oldState}>${e.newState}`));
+      }
+      $("a").addEventListener("focus", () => $("p").hidePopover(), { once: true });
+      $("o").focus();
+      events.length = 0;
+      $("p").showPopover();
+      const shown = [active(), $("p").matches(":popover-open")];
+      await frames();
+      return [...shown, active(), ...toggles, ...events];
     }));
 
   await run("a dialog that shows as a popover runs the dialog focusing steps", () =>
