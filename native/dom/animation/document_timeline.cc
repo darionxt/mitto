@@ -80,6 +80,10 @@ bool DocumentTimeline::IsActive() const {
          GetDocument().IsCurrentDocumentOfItsWindow();
 }
 
+bool DocumentTimeline::IsMonotonicallyIncreasing() const {
+  return true;
+}
+
 base::TimeTicks DocumentTimeline::ZeroTime() const {
   DCHECK(IsActive());
   return GetDocument().DefaultView()->GetDocumentLoadTiming().navigation_start +

@@ -198,6 +198,8 @@ class Animation final : public EventTarget {
   // The timeline that knows the animation: one of no timeline is known to its
   // document's, so that getAnimations() finds it.
   AnimationTimeline& AttachedTimeline() const;
+  // Whether it has a timeline whose time does not only grow.
+  bool HasFiniteTimeline() const;
 
   // The associated effect end.
   AnimationTimeDelta EffectEnd() const;
@@ -218,6 +220,9 @@ class Animation final : public EventTarget {
 
   void PlayInternal(AutoRewind auto_rewind,
                     bindings::ExceptionState& exception_state);
+  // Plays it once a script gave it another timeline, which as in Blink throws
+  // nothing where it cannot play.
+  void PlayOnNewTimeline();
   void CommitPendingPlay(AnimationTimeDelta ready_time);
   void CommitPendingPause(AnimationTimeDelta ready_time);
   void ResetPendingTasks();
@@ -271,6 +276,9 @@ class Animation final : public EventTarget {
   bool has_queued_microtask_ = false;
   bool outdated_ = false;
   bool needs_timeline_update_ = false;
+  // Whether a finite timeline is to give it a start time once it is active,
+  // as no script has given it a time.
+  bool auto_align_start_time_ = true;
   // Whether a frame has seen it idle or finished since it last played.
   bool inactive_ = true;
   bool is_kept_alive_ = false;

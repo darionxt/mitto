@@ -30,6 +30,7 @@ class InactiveTimeline : public AnimationTimeline {
 
   // AnimationTimeline:
   bool IsActive() const override { return false; }
+  bool IsMonotonicallyIncreasing() const override { return false; }
   std::optional<base::TimeDelta> CurrentTimeDelta() override {
     return std::nullopt;
   }
@@ -102,6 +103,11 @@ void AnimationTimeline::AnimationDetached(Animation& animation) {
   }
   if (animation.Outdated()) {
     ClearOutdatedAnimation();
+  }
+  // The frame works out anew whether the timeline is to wake up. As in Blink,
+  // one comes when a script gives an animation another timeline.
+  if (WaitsToWake()) {
+    document_->GetDocumentAnimations().ScheduleFrame();
   }
 }
 

@@ -62,6 +62,7 @@
 #include "mitto/dom/window_task.h"
 #include "v8/include/cppgc/garbage-collected.h"
 #include "v8/include/cppgc/persistent.h"
+#include "v8/include/v8-exception.h"
 #include "v8/include/v8-isolate.h"
 #include "v8/include/v8-promise.h"
 
@@ -236,6 +237,10 @@ AnimationTimeline& Animation::AttachedTimeline() const {
   return timeline_ ? *timeline_ : document_->GetDocumentAnimations().Timeline();
 }
 
+bool Animation::HasFiniteTimeline() const {
+  return timeline_ && !timeline_->IsMonotonicallyIncreasing();
+}
+
 KeyframeEffect* Animation::GetKeyframeEffect() const {
   return static_cast<KeyframeEffect*>(content_.Get());
 }
@@ -276,6 +281,7 @@ void Animation::SetCurrentTime(
     }
     return;
   }
+  auto_align_start_time_ = false;
   const std::optional<AnimationTimeDelta> new_current_time =
       ParseTime(*current_time, "currentTime", exception_state);
   if (new_current_time) {
@@ -338,6 +344,7 @@ void Animation::SetStartTime(
       return;
     }
   }
+  auto_align_start_time_ = false;
   const bool had_start_time = start_time_.has_value();
   const std::optional<AnimationTimeDelta> timeline_time =
       timeline_ ? timeline_->CurrentTimeInternal() : std::nullopt;
@@ -432,10 +439,38 @@ void Animation::SetTimeline(AnimationTimeline* timeline) {
     return;
   }
   UpdateIfNecessary();
+  const AnimationPlayState old_play_state = CalculatePlayState();
+  const bool had_finite_timeline = HasFiniteTimeline();
+  // How far it is, which it keeps when it goes to a finite timeline or leaves
+  // one.
+  std::optional<double> progress;
+  if (const std::optional<AnimationTimeDelta> current_time =
+          CurrentTimeInternal();
+      current_time && !EffectEnd().is_zero() && !EffectEnd().is_inf()) {
+    progress = *current_time / EffectEnd();
+  }
   AttachedTimeline().AnimationDetached(*this);
   timeline_ = timeline;
   AttachedTimeline().AnimationAttached(*this);
   SetOutdated();
+
+  if (HasFiniteTimeline()) {
+    if (progress && old_play_state != AnimationPlayState::kIdle) {
+      start_time_ = std::nullopt;
+      hold_time_ = EffectEnd() * *progress;
+    }
+    if (old_play_state == AnimationPlayState::kRunning ||
+        old_play_state == AnimationPlayState::kFinished) {
+      PlayOnNewTimeline();
+      return;
+    }
+  } else if (had_finite_timeline && progress) {
+    SetCurrentTimeInternal(EffectEnd() * *progress);
+  }
+  // It waited for a start time that the timeline before was to give it.
+  if (!start_time_ && !hold_time_ && pending_play_) {
+    PlayOnNewTimeline();
+  }
   if (start_time_) {
     hold_time_ = std::nullopt;
   }
@@ -524,7 +559,7 @@ void Animation::Pause(bindings::ExceptionState& exception_state) {
   if (pending_pause_ || CalculatePlayState() == AnimationPlayState::kPaused) {
     return;
   }
-  if (!CurrentTimeInternal()) {
+  if (!CurrentTimeInternal() && !HasFiniteTimeline()) {
     if (playback_rate_ >= 0) {
       hold_time_ = AnimationTimeDelta();
     } else {
@@ -535,6 +570,9 @@ void Animation::Pause(bindings::ExceptionState& exception_state) {
       }
       hold_time_ = EffectEnd();
     }
+  }
+  if (!hold_time_ && !start_time_) {
+    auto_align_start_time_ = true;
   }
   // The ready promise of a pending play is that of the pause too.
   if (pending_play_) {
@@ -557,7 +595,10 @@ void Animation::Play(bindings::ExceptionState& exception_state) {
 void Animation::PlayInternal(AutoRewind auto_rewind,
                              bindings::ExceptionState& exception_state) {
   const bool aborted_pause = pending_pause_;
-  const bool enable_seek = auto_rewind == AutoRewind::kEnabled;
+  // Its start time hangs on the layout, so that playing it seeks nothing.
+  const bool has_finite_timeline = HasFiniteTimeline();
+  const bool enable_seek =
+      auto_rewind == AutoRewind::kEnabled && !has_finite_timeline;
   const double effective_playback_rate = EffectivePlaybackRate();
   const std::optional<AnimationTimeDelta> current_time = CurrentTimeInternal();
   const AnimationTimeDelta effect_end = EffectEnd();
@@ -578,6 +619,11 @@ void Animation::PlayInternal(AutoRewind auto_rewind,
     hold_time_ = AnimationTimeDelta();
   }
 
+  if (has_finite_timeline && auto_rewind == AutoRewind::kEnabled) {
+    auto_align_start_time_ = true;
+    hold_time_ = CurrentTimeInternal();
+  }
+
   // Only a finished animation has both a start time and a hold time.
   if (hold_time_) {
     start_time_ = std::nullopt;
@@ -587,7 +633,8 @@ void Animation::PlayInternal(AutoRewind auto_rewind,
   pending_pause_ = false;
 
   // It plays already, and goes on as it did.
-  if (!hold_time_ && !aborted_pause && !pending_playback_rate_) {
+  if (!hold_time_ && !has_finite_timeline && !aborted_pause &&
+      !pending_playback_rate_) {
     return;
   }
   if (ready_promise_ && !has_pending_ready_promise) {
@@ -599,6 +646,13 @@ void Animation::PlayInternal(AutoRewind auto_rewind,
   SetOutdated();
   WaitAmongPendingAnimations();
   UpdateFinishedState(UpdateType::kContinuous, NotificationType::kAsync);
+}
+
+void Animation::PlayOnNewTimeline() {
+  v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+  const v8::TryCatch try_catch(isolate);
+  bindings::ExceptionState exception_state(isolate);
+  PlayInternal(AutoRewind::kEnabled, exception_state);
 }
 
 // https://drafts.csswg.org/web-animations-1/#reversing-an-animation-section
@@ -636,6 +690,7 @@ void Animation::Finish(bindings::ExceptionState& exception_state) {
         "Cannot finish Animation with an infinite target effect end.");
     return;
   }
+  auto_align_start_time_ = false;
   ApplyPendingPlaybackRate();
 
   const AnimationTimeDelta current_time =
@@ -728,6 +783,14 @@ void Animation::CommitPendingPause(AnimationTimeDelta ready_time) {
 // https://drafts.csswg.org/web-animations-1/#updating-the-finished-state
 void Animation::UpdateFinishedState(UpdateType update_type,
                                     NotificationType notification_type) {
+  // One that waits for its start time is not finished, whatever time it holds.
+  if (HasFiniteTimeline() && pending_play_ && auto_align_start_time_) {
+    inactive_ = false;
+    pending_finish_notification_ = false;
+    committed_finish_notification_ = false;
+    UpdateKeptAlive();
+    return;
+  }
   const bool did_seek = update_type == UpdateType::kDiscontinuous;
   const std::optional<AnimationTimeDelta> unconstrained_current_time =
       did_seek ? CurrentTimeInternal() : CalculateCurrentTime();

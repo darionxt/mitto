@@ -393,7 +393,7 @@ def test_a_script_waits_for_an_animation_in_its_delay_and_its_end_delay(program:
     assert out == [["finished", 201], ["finished", 201]]
 
 
-@pytest.mark.parametrize("stop", ["pause", "cancel"])
+@pytest.mark.parametrize("stop", ["pause()", "cancel()", "timeline = new ScrollTimeline()"])
 def test_a_script_does_not_wait_for_the_delay_of_an_animation_that_it_stopped(program: Path, stop: str) -> None:
     # The delay is longer than the program may take.
     result = _run(
@@ -402,7 +402,7 @@ def test_a_script_does_not_wait_for_the_delay_of_an_animation_that_it_stopped(pr
         const a = addDiv().animate(null, {{duration: 1, delay: 1e6}});
         await a.ready;
         a.finished.catch(() => {{}});
-        a.{stop}();
+        a.{stop};
         await a.finished;
         """,
     )
@@ -930,10 +930,27 @@ def test_scroll_timelines_are_never_active(program: Path) -> None:
         const waiting = [a.timeline === timeline, a.pending, a.startTime, isReady];
         a.timeline = document.timeline;
         await a.ready;
+        // Nor does one start that is at its end at once.
+        const empty = addDiv().animate(null, {timeline});
+        const moved = addDiv().animate(null, 1000);
+        moved.currentTime = 1000;
+        moved.timeline = timeline;
+        const settled = [];
+        for (const [name, animation] of Object.entries({empty, moved})) {
+          for (const promise of ['ready', 'finished']) {
+            animation[promise].then(() => settled.push(`${name}.${promise}`));
+          }
+        }
+        await nextFrame();
+        await nextFrame();
+        const stopped = [empty.pending, empty.currentTime, moved.pending, settled];
+        moved.timeline = document.timeline;
         return {
           made: [timeline, new ViewTimeline({subject: document.body})].map(read),
           waiting,
           started: [a.pending, a.startTime !== null],
+          stopped,
+          kept: moved.currentTime,
         };
         """,
     )
@@ -942,6 +959,8 @@ def test_scroll_timelines_are_never_active(program: Path) -> None:
         "made": [["[object ScrollTimeline]", True, None, None], ["[object ViewTimeline]", True, None, None]],
         "waiting": [True, True, None, False],
         "started": [False, True],
+        "stopped": [True, None, True, []],
+        "kept": 1000,
     }
 
 
@@ -1141,6 +1160,25 @@ def test_an_effect_does_not_take_a_pseudo_element_that_comes_later(program: Path
     )
 
     assert out == [["active", "removed", "active"], [2], [0, 2]]
+
+
+def test_an_animation_of_a_pseudo_element_that_went_is_the_documents_only(program: Path) -> None:
+    out = _evaluate(
+        program,
+        """
+        const style = document.head.appendChild(document.createElement('style'));
+        style.textContent = 'div::before {content: "a"}';
+        const div = addDiv();
+        div.animate(null, {pseudoElement: '::before', duration: 1e6});
+        const count = () => [div.getAnimations({subtree: true}).length, div.getAnimations().length,
+                             document.getAnimations().length];
+        const before = count();
+        style.remove();
+        return [before, count()];
+        """,
+    )
+
+    assert out == [[1, 0, 1], [0, 0, 1]]
 
 
 def test_playback_events_of_a_script(program: Path) -> None:

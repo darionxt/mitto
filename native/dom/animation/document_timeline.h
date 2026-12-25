@@ -58,6 +58,7 @@ class DocumentTimeline final : public AnimationTimeline {
 
   // AnimationTimeline: a timeline is active while its document has a page.
   bool IsActive() const override;
+  bool IsMonotonicallyIncreasing() const override;
   std::optional<base::TimeDelta> CurrentTimeDelta() override;
   void ScheduleNextService() override;
   bool WaitsToWake() const override;

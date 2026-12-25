@@ -1716,9 +1716,15 @@ std::vector<Animation*> Element::GetAnimations(
       TreeRoot(), [&](const Animation& animation) {
         const KeyframeEffect& effect = *animation.GetKeyframeEffect();
         const Element* const target = effect.EffectTarget();
-        // Those of the pseudo-elements inside it are of its subtree.
-        return target == this ||
-               (options.subtree && target && Contains(effect.Target()));
+        if (target == this) {
+          return true;
+        }
+        // Those of the pseudo-elements inside it are of its subtree, but not of
+        // one that its element no longer has.
+        return options.subtree && target && Contains(effect.Target()) &&
+               (target == effect.Target() ||
+                target ==
+                    effect.Target()->GetPseudoElement(target->GetPseudoId()));
       });
 }
 

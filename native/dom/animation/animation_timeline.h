@@ -57,6 +57,8 @@ class AnimationTimeline : public bindings::ScriptWrappable {
 
   Document& GetDocument() const { return *document_; }
   virtual bool IsActive() const = 0;
+  // Whether its time only grows, as a scroll timeline's does not.
+  virtual bool IsMonotonicallyIncreasing() const = 0;
   // Unresolved while it is inactive.
   virtual std::optional<base::TimeDelta> CurrentTimeDelta() = 0;
   std::optional<AnimationTimeDelta> CurrentTimeInternal();
