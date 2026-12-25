@@ -17,15 +17,41 @@
 // the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
 // Boston, MA 02110-1301, USA.
 //
+// Copyright (C) 2014 Google Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions are
+// met:
+//
+//     * Redistributions of source code must retain the above copyright
+// notice, this list of conditions and the following disclaimer.
+//     * Redistributions in binary form must reproduce the above
+// copyright notice, this list of conditions and the following disclaimer
+// in the documentation and/or other materials provided with the
+// distribution.
+//     * Neither the name of Google Inc. nor the names of its
+// contributors may be used to endorse or promote products derived from
+// this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+// "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+// LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+// A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+// OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+// SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+// LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+// DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+// THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
 // What a <url> holds: the URL as written and as resolved, and the request
 // modifiers after it.
 // https://drafts.csswg.org/css-values-5/#urls
 //
-// Known Gap: it does not keep the referrer of the style sheet that holds it,
-// which Blink sends with the fetch; nothing here fetches.
-//
 // Upstream: third_party/blink/renderer/core/css/css_url_data.h
 // Upstream: third_party/blink/renderer/core/css/css_url_data.cc
+// Upstream: third_party/blink/renderer/platform/weborigin/referrer.h
 
 #ifndef MITTO_CSS_CSS_URL_DATA_H_
 #define MITTO_CSS_CSS_URL_DATA_H_
@@ -34,10 +60,31 @@
 #include <string>
 #include <string_view>
 
+#include "base/memory/ref_counted.h"
+#include "base/memory/scoped_refptr.h"
 #include "mitto/css/css_value_id.h"
 #include "url/gurl.h"
 
 namespace mitto {
+
+enum class FetchReferrerPolicy;
+
+// Referrer, which the fetches of what a style sheet names go with.
+struct CssReferrer : public base::RefCounted<CssReferrer> {
+  CssReferrer(std::string referrer, FetchReferrerPolicy policy);
+  CssReferrer(const CssReferrer&) = delete;
+  CssReferrer& operator=(const CssReferrer&) = delete;
+
+  // The URL of a fetched sheet, that of the document as it was when the sheet
+  // was made, or kClientReferrer for one with none.
+  const std::string referrer;
+  // That of the sheet's response, or of the document for an inline sheet.
+  const FetchReferrerPolicy policy;
+
+ private:
+  friend class base::RefCounted<CssReferrer>;
+  ~CssReferrer();
+};
 
 // https://drafts.csswg.org/css-values-5/#request-url-modifiers
 struct CssUrlRequestModifiers {
@@ -70,8 +117,10 @@ struct CssUrlRequestModifiers {
 class CssUrlData {
  public:
   // `resolved_url` is what `unresolved_url` resolved to, which may have failed.
+  // `referrer` is null for none.
   CssUrlData(std::u16string unresolved_url,
              GURL resolved_url,
+             scoped_refptr<const CssReferrer> referrer,
              bool is_from_origin_clean_style_sheet,
              CssUrlRequestModifiers modifiers);
   CssUrlData(const CssUrlData&);
@@ -80,6 +129,7 @@ class CssUrlData {
   CssUrlData& operator=(CssUrlData&&);
   ~CssUrlData();
 
+  // Whether both name the same, whatever the referrers.
   bool operator==(const CssUrlData& other) const;
 
   const std::u16string& UnresolvedUrl() const { return unresolved_url_; }
@@ -87,6 +137,8 @@ class CssUrlData {
   // The 'local url flag', which a URL of a fragment alone has: it stays
   // relative. https://drafts.csswg.org/css-values/#local-urls
   bool IsLocal() const { return is_local_; }
+  // Null for none.
+  const CssReferrer* Referrer() const { return referrer_.get(); }
   bool IsFromOriginCleanStyleSheet() const {
     return is_from_origin_clean_style_sheet_;
   }
@@ -100,12 +152,16 @@ class CssUrlData {
   // A copy for a computed value: resolved against `base_url` again, in the
   // encoding of that name unless it is empty, and written that way, but for a
   // local URL and for one that could be dangling markup, which must stay
-  // recognizable as such.
+  // recognizable as such. It has no referrer, as in Blink.
   CssUrlData MakeResolved(const GURL& base_url,
                           std::string_view encoding) const;
 
   // The same with what the URL resolved to already, if it did.
   CssUrlData MakeComputed() const;
+
+  // The same without a referrer, as a value has that script takes from one
+  // place to another.
+  CssUrlData MakeWithoutReferrer() const;
 
   // Resolves the URL against another document's base.
   void ReResolveUrl(const GURL& base_url, std::string_view encoding);
@@ -115,6 +171,7 @@ class CssUrlData {
  private:
   std::u16string unresolved_url_;
   GURL resolved_url_;
+  scoped_refptr<const CssReferrer> referrer_;
   bool is_local_;
   // The URL that this one was made of may have had it, and `resolved_url_` not.
   bool potentially_dangling_markup_;

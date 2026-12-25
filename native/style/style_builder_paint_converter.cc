@@ -110,6 +110,7 @@ scoped_refptr<const CssValue> SpaceSeparated(CssValueList::Values values) {
 CssUrlData ReferenceOf(const CssUriValue& url) {
   const CssUrlData computed = url.UrlData().MakeComputed();
   return CssUrlData(computed.UnresolvedUrl(), computed.ResolvedUrl(),
+                    /*referrer=*/nullptr,
                     /*is_from_origin_clean_style_sheet=*/true,
                     CssUrlRequestModifiers());
 }
@@ -530,6 +531,7 @@ FilterOperations ConvertFilterOperations(StyleResolverState& state,
   for (const scoped_refptr<const CssValue>& item : *list) {
     if (const auto* const url = DynamicTo<CssUriValue>(item.get())) {
       operations.emplace_back(CssValueId::kInvalid, ReferenceOf(*url));
+      operations.back().source = url;
     } else {
       operations.push_back(ConvertFilter(state, To<CssFunctionValue>(*item)));
     }

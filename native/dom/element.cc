@@ -91,6 +91,7 @@
 #include "mitto/dom/mutation_observer.h"
 #include "mitto/dom/mutation_record.h"
 #include "mitto/dom/named_node_map.h"
+#include "mitto/dom/presentational_hints.h"
 #include "mitto/dom/property_set_css_style_declaration.h"
 #include "mitto/dom/pseudo_element.h"
 #include "mitto/dom/render_blocking_resource_manager.h"
@@ -2565,6 +2566,9 @@ Node* Element::CloneWithoutChildren(Document& document) const {
     copy->DidCloneAttributes();
   }
   copy->CloneInlineStyleFrom(*this);
+  if (&document != &GetDocument() && GetDocument().NamesStyleImages()) {
+    document.StyleImageNames()->DidNameImage();
+  }
   if (!attributes_.empty()) {
     document.IncDOMTreeVersion();
   }
@@ -2598,6 +2602,9 @@ void Element::StyleAttributeChanged(const QualifiedName& name,
   }
   if (name.namespace_uri || name.local_name != u"style" || !IsStyledElement()) {
     has_new_attributes_ = true;
+    if (value && MayStandForImage(*this, name, *value)) {
+      GetDocument().StyleImageNames()->DidNameImage();
+    }
     return;
   }
   if (!value) {
@@ -2993,7 +3000,11 @@ void Element::DidMoveToNewDocument(Document& old_document) {
   if (custom_element_state_ == CustomElementState::kCustom) {
     custom_element::EnqueueAdoptedCallback(*this, old_document, GetDocument());
   }
-  const Document& document = GetDocument();
+  Document& document = GetDocument();
+  if (old_document.NamesStyleImages()) {
+    // This may be an element with one of those images.
+    document.StyleImageNames()->DidNameImage();
+  }
   if (inline_style_ && old_document.BaseUrl() != document.BaseUrl()) {
     for (const CssPropertyValue& property : inline_style_->Properties()) {
       ReResolveUrls(property.Value(), document.BaseUrl(), document.Encoding());

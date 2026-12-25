@@ -16,6 +16,34 @@
 // along with this library; see the file COPYING.LIB.  If not, write to
 // the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
 // Boston, MA 02110-1301, USA.
+//
+// Copyright (C) 2014 Google Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions are
+// met:
+//
+//     * Redistributions of source code must retain the above copyright
+// notice, this list of conditions and the following disclaimer.
+//     * Redistributions in binary form must reproduce the above
+// copyright notice, this list of conditions and the following disclaimer
+// in the documentation and/or other materials provided with the
+// distribution.
+//     * Neither the name of Google Inc. nor the names of its
+// contributors may be used to endorse or promote products derived from
+// this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+// "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+// LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+// A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+// OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+// SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+// LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+// DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+// THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include "mitto/css/css_url_data.h"
 
@@ -52,12 +80,19 @@ void CssUrlRequestModifiers::AppendCssText(std::u16string& append_to) const {
   }
 }
 
+CssReferrer::CssReferrer(std::string referrer, FetchReferrerPolicy policy)
+    : referrer(std::move(referrer)), policy(policy) {}
+
+CssReferrer::~CssReferrer() = default;
+
 CssUrlData::CssUrlData(std::u16string unresolved_url,
                        GURL resolved_url,
+                       scoped_refptr<const CssReferrer> referrer,
                        bool is_from_origin_clean_style_sheet,
                        CssUrlRequestModifiers modifiers)
     : unresolved_url_(std::move(unresolved_url)),
       resolved_url_(std::move(resolved_url)),
+      referrer_(std::move(referrer)),
       is_local_(unresolved_url_.starts_with(u'#')),
       potentially_dangling_markup_(
           resolved_url_.parsed_for_possibly_invalid_spec()
@@ -95,7 +130,7 @@ CssUrlData CssUrlData::MakeResolved(const GURL& base_url,
     return *this;
   }
   GURL resolved = ResolveCssUrl(base_url, unresolved_url_, encoding);
-  CssUrlData result(unresolved_url_, resolved,
+  CssUrlData result(unresolved_url_, resolved, /*referrer=*/nullptr,
                     is_from_origin_clean_style_sheet_, modifiers_);
   if (is_local_) {
     return result;
@@ -114,7 +149,14 @@ CssUrlData CssUrlData::MakeComputed() const {
   if (!unresolved_url_.empty() && !is_local_ && !resolved_url.empty() &&
       !potentially_dangling_markup_) {
     result.unresolved_url_ = base::UTF8ToUTF16(resolved_url);
+    result.referrer_ = nullptr;
   }
+  return result;
+}
+
+CssUrlData CssUrlData::MakeWithoutReferrer() const {
+  CssUrlData result = *this;
+  result.referrer_ = nullptr;
   return result;
 }
 
