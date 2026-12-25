@@ -64,3 +64,23 @@ def test_a_worklet_has_no_document_to_build(program: Path) -> None:
     result = _run(program, "--paint-worklet", "--html=<p>", "1")
 
     assert result.returncode == _WRONG_ARGUMENTS
+
+
+@pytest.mark.parametrize(
+    "options", [("--worker", "--paint-worklet"), ("--paint-worklet", "--worker")], ids=["worker-first", "worklet-first"]
+)
+def test_a_script_runs_in_one_kind_of_scope(program: Path, options: tuple[str, str]) -> None:
+    result = _run(program, *options, "1")
+
+    assert result.returncode == _WRONG_ARGUMENTS
+    assert result.stderr.startswith("usage: ")
+
+
+def test_a_worklet_imports_nothing_by_a_call(program: Path) -> None:
+    # What Chrome 157.0.8103.79 said in a module of CSS.paintWorklet.
+    script = "import('https://a.test/a.js').catch((e) => JSON.stringify([e.name, e.message]))"
+
+    result = _run(program, "--paint-worklet", script)
+
+    assert (result.returncode, result.stderr) == (0, "")
+    assert json.loads(result.stdout) == ["TypeError", "import() is disallowed on WorkletGlobalScope."]

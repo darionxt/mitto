@@ -666,10 +666,10 @@ int main(int argc, char** argv) {
         WriteLine(stderr, "--viewport= names no size");
         return kWrongArguments;
       }
-    } else if (option == kWorker) {
-      global = Global::kWorker;
-    } else if (option == kPaintWorklet) {
-      global = Global::kPaintWorklet;
+    } else if (global == Global::kWindow &&
+               (option == kWorker || option == kPaintWorklet)) {
+      // One of the two at most.
+      global = option == kWorker ? Global::kWorker : Global::kPaintWorklet;
     } else {
       WriteLine(stderr, kUsage);
       return kWrongArguments;
