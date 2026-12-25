@@ -64,11 +64,16 @@ class GlobalObject:
 PAGE_GLOBAL_NAME = "Window"
 # The names that [Exposed] gives the global object of a Page's dedicated workers.
 WORKER_GLOBAL_NAMES = frozenset({"Worker", "DedicatedWorker"})
+# Those that it gives the global object of a window's paint worklets.
+WORKLET_GLOBAL_NAMES = frozenset({"Worklet", "PaintWorklet"})
 # Every kind of global object that a Page has contexts of, the window's first.
 PAGE_GLOBALS = (
     GlobalObject(PAGE_GLOBAL_NAME, frozenset({PAGE_GLOBAL_NAME}), "InstallInterfaceObjects", "a window"),
     GlobalObject(
         "DedicatedWorkerGlobalScope", WORKER_GLOBAL_NAMES, "InstallWorkerInterfaceObjects", "a dedicated worker"
+    ),
+    GlobalObject(
+        "PaintWorkletGlobalScope", WORKLET_GLOBAL_NAMES, "InstallPaintWorkletInterfaceObjects", "a paint worklet"
     ),
 )
 

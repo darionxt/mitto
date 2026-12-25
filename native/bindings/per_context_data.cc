@@ -63,6 +63,8 @@ constexpr int kContextSecureIndex = 2;
 // And the one that holds whether it is cross-origin isolated. 4 holds the
 // execution context bound to it (execution_context.cc).
 constexpr int kContextCrossOriginIsolatedIndex = 3;
+// And the one that holds whether its global object is a worklet's.
+constexpr int kContextWorkletIndex = 5;
 
 ContextGoneCheck g_context_gone_check = nullptr;
 
@@ -288,6 +290,21 @@ bool IsCrossOriginIsolated(v8::Local<v8::Context> context) {
       context->GetEmbedderDataV2(kContextCrossOriginIsolatedIndex);
   return data->IsValue() && data.As<v8::Value>()->IsBoolean() &&
          data.As<v8::Boolean>()->Value();
+}
+
+void SetWorklet(v8::Local<v8::Context> context) {
+  context->SetEmbedderDataV2(kContextWorkletIndex,
+                             v8::True(v8::Isolate::GetCurrent()));
+}
+
+bool IsWorklet(v8::Local<v8::Context> context) {
+  if (context.IsEmpty() || context->GetNumberOfEmbedderDataFields() <=
+                               static_cast<uint32_t>(kContextWorkletIndex)) {
+    return false;
+  }
+  const v8::Local<v8::Data> data =
+      context->GetEmbedderDataV2(kContextWorkletIndex);
+  return data->IsValue() && data.As<v8::Value>()->IsTrue();
 }
 
 ReceiverRealmScope::ReceiverRealmScope(v8::Isolate* isolate,

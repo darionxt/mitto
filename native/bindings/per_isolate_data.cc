@@ -84,6 +84,10 @@ bool PerIsolateData::secure_context() const {
   return IsSecureContext(isolate_->GetCurrentContext());
 }
 
+bool PerIsolateData::is_window() const {
+  return window_ && !IsWorklet(isolate_->GetCurrentContext());
+}
+
 bool PerIsolateData::cross_origin_isolated() const {
   return IsCrossOriginIsolated(isolate_->GetCurrentContext());
 }

@@ -174,11 +174,11 @@ class PerIsolateData {
     receiver_realm_scope_ = scope;
   }
 
-  // Whether the isolate's contexts are a window's, as a Page's main thread
-  // has them, or a dedicated worker's, as each worker's thread has. An
-  // isolate never has both, so the bindings decide what [Exposed] puts on
-  // one global object or the other once for each isolate.
-  bool is_window() const { return window_; }
+  // Whether the isolate's current context is a window's, for what [Exposed]
+  // puts on windows alone. A Page's main thread has windows' contexts and
+  // those of their worklets (IsWorklet() in per_context_data.h), and each
+  // worker's thread has the worker's.
+  bool is_window() const;
   void set_worker() { window_ = false; }
 
   // The template of an interface or a callback interface, which this makes

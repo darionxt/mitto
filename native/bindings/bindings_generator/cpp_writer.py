@@ -65,6 +65,7 @@ from bindings_generator.web_idl_reader import (
     PAGE_GLOBAL_NAME,
     PAGE_GLOBALS,
     WORKER_GLOBAL_NAMES,
+    WORKLET_GLOBAL_NAMES,
     Definitions,
     GlobalObject,
 )
@@ -257,11 +258,11 @@ def condition_test(condition: Condition, where: str) -> str | None:
     """The C++ test of whether a Page installs a construct, or None if it never does.
 
     A Page is a top-level window that is a secure context, as about:blank is, and is not an isolated context, and no
-    embedder turns a context-enabled feature on for it, and so is each of its dedicated workers. Whether a context is
-    cross-origin isolated is its own, which PerContextData holds. A feature that a context could turn on, such as one an
-    origin trial can enable, is on if the Page's set has it, since a Page has no origin trials. A worker's isolate has
-    only workers' contexts, so a construct exposed on the window or on workers alone is tested once for each isolate, as
-    bind_gen tests it for each context.
+    embedder turns a context-enabled feature on for it, and so is each of its dedicated workers and worklets. Whether a
+    context is cross-origin isolated is its own, which PerContextData holds. A feature that a context could turn on, such
+    as one an origin trial can enable, is on if the Page's set has it, since a Page has no origin trials. The test of a
+    construct exposed on the window or on workers alone tells a window's context from the others, so a member may not
+    set a worklet apart from a worker (_check_worklet_members()).
     """
     if condition.alternatives:
         # The overloads of one operation whose conditions differ: Blink installs it if any of them holds.
@@ -287,11 +288,8 @@ def condition_test(condition: Condition, where: str) -> str | None:
             names = other.removeprefix("Exposed with ").split(" or ")
             tests.append("(" + " || ".join(f"features.IsEnabled(RuntimeFeature::k{name})" for name in names) + ")")
         elif other.startswith("Exposed="):
-            # Each global name, with the feature that its exposure needs, as "DedicatedWorker:Feature".
-            entries = [entry.partition(":") for entry in other.removeprefix("Exposed=").split(",")]
-            window = [feature for name, _, feature in entries if name == PAGE_GLOBAL_NAME]
-            worker = [feature for name, _, feature in entries if name in WORKER_GLOBAL_NAMES]
-            window_test, worker_test = _exposure_test(window), _exposure_test(worker)
+            window_test = _exposure_test(other, frozenset({PAGE_GLOBAL_NAME}))
+            worker_test = _exposure_test(other, WORKER_GLOBAL_NAMES)
             if window_test is None and worker_test is None:
                 return None
             if window_test == "true" and worker_test == "true":
@@ -317,14 +315,35 @@ def condition_test(condition: Condition, where: str) -> str | None:
     return " && ".join(tests) if tests else "true"
 
 
-def _exposure_test(features: list[str]) -> str | None:
-    """The test of a construct's exposure on one kind of global object, from the feature of each of its global names
-    there, empty for none: None if it is exposed on none of them, "true" if on one with no feature."""
+def _exposure_test(exposed: str, names: frozenset[str]) -> str | None:
+    """The test of a construct's exposure on the global object that [Exposed] calls `names`, from a condition such as
+    "Exposed=Window,DedicatedWorker:Feature", where a name's feature is what its exposure needs: None if it is exposed on
+    none of them, "true" if on one with no feature."""
+    entries = [entry.partition(":") for entry in exposed.removeprefix("Exposed=").split(",")]
+    features = [feature for name, _, feature in entries if name in names]
     if not features:
         return None
     if any(not feature for feature in features):
         return "true"
     return "(" + " || ".join(f"features.IsEnabled(RuntimeFeature::k{feature})" for feature in features) + ")"
+
+
+def _check_worklet_members(interface: Interface) -> None:
+    """Stops the build if a worklet would get other members of `interface` than bind_gen gives it: is_window() does not
+    tell a worklet's context from a worker's, and a template that a window made is its worklets' too."""
+    for property_ in plan_interface(interface):
+        for condition in property_.condition.alternatives or (property_.condition,):
+            for other in condition.other:
+                if not other.startswith("Exposed="):
+                    continue
+                window, worker, worklet = (
+                    _exposure_test(other, names)
+                    for names in (frozenset({PAGE_GLOBAL_NAME}), WORKER_GLOBAL_NAMES, WORKLET_GLOBAL_NAMES)
+                )
+                if worklet != worker or (worklet != window and property_.phase is not Phase.CONTEXT):
+                    raise UnhandledError(
+                        f"{interface.name}.{property_.name}: the C++ writer does not tell a worklet apart for {other}"
+                    )
 
 
 @dataclasses.dataclass(frozen=True)
@@ -3646,6 +3665,10 @@ def write_bindings(
         if parent is not None and parent not in by_name:
             raise UnhandledError(f"{name} has a C++ class but its parent {parent} has none")
         _check_named_members(name, definitions.interfaces[name], interface)
+    for global_ in _page_globals(by_name):
+        if global_.names == WORKLET_GLOBAL_NAMES:
+            for name in definitions.interfaces[global_.interface].exposed_constructs:
+                _check_worklet_members(definitions.interfaces[name])
     types = TypeMapper(frozenset(by_name), frozenset(definitions.dictionaries), definitions.enumerations)
     chains = _global_prototype_chains(definitions)
     with_tables = _constructs_with_tables(definitions, by_name)

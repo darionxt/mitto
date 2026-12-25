@@ -1064,7 +1064,7 @@ def test_a_nullable_reflected_attribute_reads_its_keywords() -> None:
 )
 def test_a_page_installs_what_its_conditions_allow(condition: Condition, test: str | None) -> None:
     # A Page is a secure top-level window with no origin trials and nothing a context enables, and so are its dedicated
-    # workers, each of whose isolates has only workers' contexts. Each context is cross-origin isolated or not.
+    # workers and worklets. Each context is cross-origin isolated or not, and is a window's or not.
     assert condition_test(condition, "Thing.x") == test
 
 
@@ -2748,6 +2748,70 @@ def test_a_dedicated_workers_global_object_has_what_workers_expose() -> None:
     assert '"WorkerThing"' in tables(with_workers)
     assert "InstallWorkerInterfaceObjects" not in without["interface_objects.h"]
     assert '"WorkerThing"' not in tables(without)
+
+
+def _worklet_definitions(member: Attribute) -> tuple[Definitions, list[ImplementedInterface]]:
+    """A window and a paint worklet that both expose Thing, which has `member`."""
+    thing = _interface(exposure=(("Window", None), ("PaintWorklet", None)), attributes=(member,))
+
+    def global_object(name: str, tag: int, exposure: str) -> Interface:
+        names = (name, "Thing")
+        return _interface(
+            name=name,
+            tag=tag,
+            max_subclass_tag=tag,
+            exposure=((exposure, None),),
+            extended_attributes=_extended("Global"),
+            exposed_constructs=names,
+            exposed=tuple(ExposedConstruct(construct, "interface", construct, ALWAYS) for construct in names),
+        )
+
+    interfaces = {
+        "Thing": thing,
+        "Window": global_object("Window", 2, "Window"),
+        "PaintWorkletGlobalScope": global_object("PaintWorkletGlobalScope", 3, "PaintWorklet"),
+    }
+    return Definitions(interfaces, {}, {}, {}, frozenset()), [
+        ImplementedInterface("Window", "mitto/dom/window.h"),
+        ImplementedInterface("PaintWorkletGlobalScope", "mitto/dom/paint_worklet_global_scope.h"),
+    ]
+
+
+def test_a_paint_worklets_global_object_has_what_worklets_expose() -> None:
+    definitions, implemented = _worklet_definitions(_attribute("size"))
+
+    files = write_bindings(definitions, implemented)
+    without = write_bindings(definitions, implemented[:1])
+
+    header = files["interface_objects.h"]
+    assert "void InstallPaintWorkletInterfaceObjects(v8::Local<v8::Context> context);" in header
+    assert "// once a paint worklet's context exists." in header
+    assert "V8PaintWorkletGlobalScope::kWrapperTypeInfo" in files["interface_objects.cc"]
+    assert "InstallPaintWorkletInterfaceObjects" not in without["interface_objects.h"]
+
+
+@pytest.mark.parametrize(
+    ("exposed", "context_dependent", "written"),
+    [
+        # A window's isolate makes the template that its worklets take too, so what is the window's alone waits for the
+        # context.
+        ("Exposed=Window", True, True),
+        ("Exposed=Window", False, False),
+        ("Exposed=Window,Worker,Worklet", False, True),
+        # is_window() says no in a worker and in a worklet.
+        ("Exposed=Window,Worker", True, False),
+        ("Exposed=PaintWorklet", True, False),
+    ],
+)
+def test_a_worklet_gets_no_member_that_it_does_not_expose(exposed: str, context_dependent: bool, written: bool) -> None:
+    condition = Condition(other=(exposed,), context_dependent=context_dependent)
+    definitions, implemented = _worklet_definitions(_attribute("size", condition=condition))
+
+    if written:
+        write_bindings(definitions, implemented)
+    else:
+        with pytest.raises(UnhandledError, match=r"Thing\.size: .* does not tell a worklet apart"):
+            write_bindings(definitions, implemented)
 
 
 def test_a_stringifier_has_the_condition_of_its_declaration() -> None:
