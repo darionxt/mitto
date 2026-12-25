@@ -84,6 +84,7 @@
 #include <stdint.h>
 
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "base/memory/scoped_refptr.h"
@@ -206,7 +207,12 @@ class StyleImages final : public cppgc::GarbageCollected<StyleImages> {
   // those.
   HeapVector<Element> after_elements_;
   std::vector<scoped_refptr<const ComputedStyle>> after_styles_;
+  // Null for one that waits no more.
   HeapVector<WaitingStyle> waiting_styles_;
+  // The first and the last place there of what waits in an element, so that a
+  // container looks at no other's.
+  absl::flat_hash_map<const Element*, std::pair<size_t, size_t>>
+      waiting_places_;
 };
 
 }  // namespace mitto

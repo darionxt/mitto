@@ -291,8 +291,14 @@ void StyleImages::Add(Element& element,
                       const ComputedStyle& style,
                       Element* container) {
   if (container) {
+    const size_t place = waiting_styles_.size();
     waiting_styles_.push_back(bindings::MakeGarbageCollected<WaitingStyle>(
         *container, element, pseudo_id, style));
+    for (const Element* around = container; around;
+         around = around->FlatTreeParentElement()) {
+      waiting_places_.try_emplace(around, place, place).first->second.second =
+          place;
+    }
     return;
   }
   AddFinal(element, pseudo_id, style);
@@ -423,27 +429,49 @@ void StyleImages::AddFiltersOf(const ComputedStyle& style,
 void StyleImages::DidSizeContainer(Element& container, bool has_other_styles) {
   // All that is around the container has its styles by now.
   AddAftersBefore(nullptr);
-  waiting_styles_.EraseIf(
-      [this, &container, has_other_styles](WaitingStyle* waiting) {
-        if (has_other_styles) {
-          return IsInFlatTreeOf(waiting->GetContainer(), container);
-        }
-        if (&waiting->GetContainer() != &container) {
-          return false;
-        }
-        AddFinal(waiting->GetElement(), waiting->GetPseudoId(),
-                 waiting->GetStyle());
-        return true;
-      });
+  const auto found = waiting_places_.find(&container);
+  if (found == waiting_places_.end()) {
+    return;
+  }
+  const auto [first, last] = found->second;
+  for (size_t i = first; i <= last; ++i) {
+    const WaitingStyle* const waiting = waiting_styles_[i];
+    if (!waiting) {
+      continue;
+    }
+    Element& waits_for = waiting->GetContainer();
+    if (has_other_styles) {
+      if (!IsInFlatTreeOf(waits_for, container)) {
+        continue;
+      }
+      // What waits in them next comes after all that waits now.
+      for (const Element* around = &waits_for; around != &container;
+           around = around->FlatTreeParentElement()) {
+        waiting_places_.erase(around);
+      }
+    } else if (&waits_for == &container) {
+      AddFinal(waiting->GetElement(), waiting->GetPseudoId(),
+               waiting->GetStyle());
+    } else {
+      continue;
+    }
+    waiting_styles_.set(i, nullptr);
+  }
+  if (has_other_styles) {
+    waiting_places_.erase(&container);
+  }
 }
 
 void StyleImages::Load() {
   AddAftersBefore(nullptr);
   for (size_t i = 0; i < waiting_styles_.size(); ++i) {
-    const WaitingStyle& waiting = *waiting_styles_[i];
-    AddFinal(waiting.GetElement(), waiting.GetPseudoId(), waiting.GetStyle());
+    if (const WaitingStyle* const waiting = waiting_styles_[i]) {
+      AddFinal(waiting->GetElement(), waiting->GetPseudoId(),
+               waiting->GetStyle());
+    }
   }
   waiting_styles_.clear();
+  waiting_places_.clear();
   AddAftersBefore(nullptr);
   const Requests requests = std::exchange(requests_, {});
   for (const Request& request : requests) {
