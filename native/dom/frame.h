@@ -57,6 +57,7 @@ namespace mitto {
 
 enum class FetchReferrerPolicy;
 class HTMLFrameOwnerElement;
+class FocusController;
 class NavigationRateLimiter;
 class PageAnimator;
 class RemoteWindow;
@@ -197,6 +198,13 @@ class Frame {
   // What runs the animation frames of the documents of this frame's tree, as
   // Blink's Page holds its PageAnimator, which the top-level frame holds.
   PageAnimator& GetPageAnimator();
+  // Which frame of this frame's tree has the focus, as Blink's Page holds its
+  // FocusController, which the top-level frame holds.
+  FocusController& GetFocusController();
+  // The top-level frame's controller if a document of its tree has asked for
+  // it, or null, while none has moved the focus.
+  FocusController* ExistingFocusController();
+  base::WeakPtr<Frame> GetWeakPtr() { return weak_factory_.GetWeakPtr(); }
   // FrameTree::ScopedChild(): the first child whose name is `name`, or null,
   // of the children whose element is in no shadow tree, which a window's
   // length, indices and names leave out. No child has an empty name.
@@ -263,7 +271,10 @@ class Frame {
   SandboxFlags window_sandbox_flags_ = SandboxFlags::kNone;
   // The top-level frame's, once a document of its tree asks for a frame.
   std::unique_ptr<PageAnimator> page_animator_;
-  base::WeakPtrFactory<Frame> opener_factory_{this};
+  // The top-level frame's, once a document of its tree asks which element has
+  // the focus.
+  std::unique_ptr<FocusController> focus_controller_;
+  base::WeakPtrFactory<Frame> weak_factory_{this};
 };
 
 // Blink's FrameNavigationDisabler: while a frame's document commits, a script

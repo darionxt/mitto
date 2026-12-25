@@ -723,8 +723,33 @@ mitto_bindings_interfaces = [
     file = "dom_implementation"
   },
   {
+    name = "DOMMatrix"
+    file = "dom_matrix"
+    made_by_known_gaps = true
+  },
+  {
+    name = "DOMMatrixReadOnly"
+    file = "dom_matrix_read_only"
+    made_by_known_gaps = true
+  },
+  {
     name = "DOMParser"
     file = "dom_parser"
+  },
+  {
+    name = "DOMPoint"
+    file = "dom_point"
+    made_by_known_gaps = true
+  },
+  {
+    name = "DOMPointReadOnly"
+    file = "dom_point_read_only"
+    made_by_known_gaps = true
+  },
+  {
+    name = "DOMQuad"
+    file = "dom_quad"
+    made_by_known_gaps = true
   },
   {
     name = "DOMRect"
@@ -833,6 +858,7 @@ mitto_bindings_interfaces = [
       "designMode",
       "scrollingElement",
       "activeElement",
+      "hasFocus",
       "hidden",
       "visibilityState",
       "webkitVisibilityState",
@@ -1312,6 +1338,8 @@ mitto_bindings_interfaces = [
     implemented = [
       "style",
       "attributeStyleMap",
+      "innerText",
+      "outerText",
       "autocapitalize",
       "dir",
       "translate",
@@ -1320,6 +1348,8 @@ mitto_bindings_interfaces = [
       "contentEditable",
       "isContentEditable",
       "tabIndex",
+      "focus",
+      "blur",
       "click",
       "dataset",
       "hidden",
@@ -1746,6 +1776,7 @@ mitto_bindings_interfaces = [
       "text",
       "supports",
       "textContent",
+      "innerText",
       "blocking",
     ]
   },
@@ -2120,6 +2151,8 @@ mitto_bindings_interfaces = [
       "style",
       "attributeStyleMap",
       "tabIndex",
+      "focus",
+      "blur",
       "dataset",
       "nonce",
     ]
@@ -2842,6 +2875,8 @@ mitto_bindings_interfaces = [
       "style",
       "attributeStyleMap",
       "tabIndex",
+      "focus",
+      "blur",
       "dataset",
       "className",
       "nonce",
@@ -3992,6 +4027,8 @@ mitto_bindings_interfaces = [
       "name",
       "close",
       "closed",
+      "focus",
+      "blur",
       "opener",
       "origin",
       "isSecureContext",

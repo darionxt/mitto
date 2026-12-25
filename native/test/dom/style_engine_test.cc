@@ -550,10 +550,16 @@ TEST(StyleEngineTest, GetComputedStyleOutsideFlatTreeCrash) {
 }
 
 TEST(StyleEngineTest, ChildHiddenByUserAgent) {
-  const StyledDocument document(u"<progress><b id=b></b></progress>");
+  const StyledDocument document(
+      u"<progress><b id=b></b></progress><input id=c type=checkbox><i id=i>");
+  // A checkbox gets a shadow tree at its first child.
+  bindings::ExceptionState exception_state(v8::Isolate::GetCurrent());
+  document.ById(u"c").AppendChild(&document.ById(u"i"), exception_state);
   document.Engine().UpdateStyles();
-  EXPECT_FALSE(document.ById(u"b").GetComputedStyleOrEnsured());
-  EXPECT_FALSE(document.Engine().EnsureComputedStyle(document.ById(u"b")));
+  for (const std::u16string_view id : {u"b", u"i"}) {
+    EXPECT_FALSE(document.ById(id).GetComputedStyleOrEnsured());
+    EXPECT_FALSE(document.Engine().EnsureComputedStyle(document.ById(id)));
+  }
 }
 
 // Elements without a box.

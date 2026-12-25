@@ -24,9 +24,14 @@
 // the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
 // Boston, MA 02110-1301, USA.
 //
+// Copyright 2019 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // What the fields of a style say together, and the getters that Blink writes
 // itself over a field. Both a style and the builder of one have them.
 //
+// Upstream: third_party/blink/renderer/core/css/properties/longhands/longhands_custom.cc
 // Upstream: third_party/blink/renderer/core/style/computed_style.h
 // Upstream: third_party/blink/renderer/core/style/computed_style.cc
 
@@ -40,12 +45,14 @@
 
 #include "mitto/css/color.h"
 #include "mitto/css/computed_style_base.h"
+#include "mitto/css/css_property_id.h"
 #include "mitto/fonts/font_baseline.h"
 #include "mitto/fonts/font_height.h"
 #include "mitto/geometry/layout_unit.h"
 #include "mitto/style/font_size_style.h"
 #include "mitto/style/style_alignment_data.h"
 #include "mitto/style/style_box_types.h"
+#include "mitto/style/style_grid_types.h"
 #include "mitto/style/writing_direction_mode.h"
 #include "mitto/style/writing_mode_utils.h"
 #include "third_party/icu/source/common/unicode/umachine.h"
@@ -120,6 +127,7 @@ class ComputedStyleGetters : public ComputedStyleBase {
   bool HasAppliedTextDecorations() const {
     return GetTextDecorationLine() != TextDecorationLine::kNone;
   }
+  bool HasTextCombine() const { return TextCombine() != ETextCombine::kNone; }
   // Whether outline asks for one. HasPaintedOutline() says whether it shows.
   bool HasOutline() const {
     return OutlineWidth() > 0 ? OutlineStyle() > EBorderStyle::kHidden
@@ -181,6 +189,40 @@ class ComputedStyleGetters : public ComputedStyleBase {
 
   bool HasPerspective() const { return Perspective() >= 0; }
 
+  // Transforms, of transform, translate, rotate, scale and a motion path.
+  bool HasTransformOperations() const { return !Transform().empty(); }
+  bool HasOffset() const {
+    return (!OffsetPosition().X().IsAuto() && !OffsetPosition().X().IsNone()) ||
+           OffsetPath();
+  }
+  bool HasCurrentTransformRelatedAnimation() const {
+    return HasCurrentTransformAnimation() || HasCurrentScaleAnimation() ||
+           HasCurrentRotateAnimation() || HasCurrentTranslateAnimation();
+  }
+  bool HasTransform() const {
+    return HasTransformOperations() || HasOffset() ||
+           HasCurrentTransformRelatedAnimation() || Translate() || Rotate() ||
+           Scale();
+  }
+  // Whether will-change names a property of a transform, a motion path
+  // included.
+  bool HasWillChangeAnyTransformProperty() const;
+  bool HasWillChangeProperty(CssPropertyId id) const;
+
+  bool HasFilter() const { return !Filter().empty(); }
+  bool HasBackdropFilter() const { return !BackdropFilter().empty(); }
+  // Returns |true| if filter should be considered to have non-initial value
+  // for the purposes of containing blocks.
+  bool HasNonInitialFilter() const {
+    return HasFilter() || HasWillChangeProperty(CssPropertyId::kFilter);
+  }
+  // Returns |true| if backdrop-filter should be considered to have non-initial
+  // value for the purposes of containing blocks.
+  bool HasNonInitialBackdropFilter() const {
+    return HasBackdropFilter() ||
+           HasWillChangeProperty(CssPropertyId::kBackdropFilter);
+  }
+
   // Overflow.
   bool IsScrollContainer() const {
     return IsScrollable(OverflowX()) || IsScrollable(OverflowY());
@@ -202,6 +244,26 @@ class ComputedStyleGetters : public ComputedStyleBase {
   bool IsOverflowVisibleAlongBothAxes() const {
     return OverflowX() == EOverflow::kVisible &&
            OverflowY() == EOverflow::kVisible;
+  }
+  // Whether the user can scroll along the axis, as scroll and auto let them.
+  static bool ScrollsOverflow(EOverflow overflow) {
+    return overflow == EOverflow::kScroll || overflow == EOverflow::kAuto ||
+           overflow == EOverflow::kOverlay;
+  }
+  bool ScrollsOverflowX() const { return ScrollsOverflow(OverflowX()); }
+  bool ScrollsOverflowY() const { return ScrollsOverflow(OverflowY()); }
+
+  // Focus.
+
+  // Whether the element is inert, by the HTML Standard's rules or by an
+  // `interactivity: inert` that it has or inherits.
+  bool IsInert() const { return IsHTMLInert() || IsCSSInert(); }
+  // Whether an element of the style can have the focus: Blink's rule, by
+  // which `visibility: hidden` keeps the focus away too.
+  bool IsFocusable() const {
+    return !IsEnsuredInDisplayNone() && !IsInert() &&
+           Visibility() == EVisibility::kVisible &&
+           Display() != EDisplay::kContents;
   }
 
   // Scrollbars.
@@ -419,6 +481,10 @@ class ComputedStyleGetters : public ComputedStyleBase {
   FontBaseline GetFontBaseline() const;
   // How far the font of its text reaches above and below that baseline.
   FontHeight GetFontHeight() const;
+  // An em, which font-size-adjust does not change, unlike the size of the
+  // glyphs that the font's own description has.
+  float ComputedFontSize() const;
+  LayoutUnit ComputedFontSizeAsFixed() const;
   // The used value of line-height.
   LayoutUnit ComputedLineHeightAsFixed() const;
   // What the units of the font and of the line go by.
@@ -443,6 +509,49 @@ class ComputedStyleGetters : public ComputedStyleBase {
   }
 
   GridAutoFlow GetGridAutoFlow() const { return GridAutoFlowInternal(); }
+
+  // Grids, as Blink's names say.
+  bool IsGridAutoFlowDirectionRow() const {
+    return GridAutoFlowInternal() == kAutoFlowRow ||
+           GridAutoFlowInternal() == kAutoFlowRowDense;
+  }
+  bool IsGridAutoFlowDirectionColumn() const {
+    return GridAutoFlowInternal() == kAutoFlowColumn ||
+           GridAutoFlowInternal() == kAutoFlowColumnDense;
+  }
+  bool IsGridAutoFlowAlgorithmSparse() const {
+    return GridAutoFlowInternal() == kAutoFlowRow ||
+           GridAutoFlowInternal() == kAutoFlowColumn;
+  }
+  bool IsGridAutoFlowAlgorithmDense() const {
+    return GridAutoFlowInternal() == kAutoFlowRowDense ||
+           GridAutoFlowInternal() == kAutoFlowColumnDense;
+  }
+  // grid-template-columns and grid-template-rows, an empty list for none.
+  static const ComputedGridTrackList& ComputedGridTemplate(
+      const ComputedGridTrackList* template_tracks);
+  const ComputedGridTrackList& GridTemplateColumns() const {
+    return ComputedGridTemplate(SpecifiedGridTemplateColumns());
+  }
+  const ComputedGridTrackList& GridTemplateRows() const {
+    return ComputedGridTemplate(SpecifiedGridTemplateRows());
+  }
+  const GridTrackList& AutoTracks(
+      GridTrackSizingDirection track_direction) const {
+    return track_direction == kForColumns ? GridAutoColumns() : GridAutoRows();
+  }
+  const ComputedGridTrackList& TemplateTracks(
+      GridTrackSizingDirection track_direction) const {
+    return track_direction == kForColumns ? GridTemplateColumns()
+                                          : GridTemplateRows();
+  }
+  const GridPosition& TrackStart(
+      GridTrackSizingDirection track_direction) const {
+    return track_direction == kForColumns ? GridColumnStart() : GridRowStart();
+  }
+  const GridPosition& TrackEnd(GridTrackSizingDirection track_direction) const {
+    return track_direction == kForColumns ? GridColumnEnd() : GridRowEnd();
+  }
 
   // Whether some rule gives the pseudo-element a style, for those that
   // PseudoIdFlags tracks.

@@ -50,6 +50,7 @@
 #include "mitto/dom/document.h"
 #include "mitto/dom/event.h"
 #include "mitto/dom/fetcher.h"
+#include "mitto/dom/focus_controller.h"
 #include "mitto/dom/frame.h"
 #include "mitto/dom/frame_navigation.h"
 #include "mitto/dom/html_parser_idioms.h"
@@ -751,6 +752,35 @@ void HTMLFrameOwnerElement::DisconnectContentFrame() {
   // The frame clears itself from the element as it goes.
   frame->Detach();
   content_frame_ = nullptr;
+}
+
+Element::FocusableState HTMLFrameOwnerElement::SupportsFocus() const {
+  return FocusableState::kFocusable;
+}
+
+bool HTMLFrameOwnerElement::IsKeyboardFocusable() const {
+  return content_frame_ && HTMLElement::IsKeyboardFocusable();
+}
+
+void HTMLFrameOwnerElement::SetFocused(bool now_focused, FocusType focus_type) {
+  HTMLElement::SetFocused(now_focused, focus_type);
+  // HTMLFrameElementBase::SetFocused().
+  const FrameOwnerElementType type = OwnerType();
+  if (type != FrameOwnerElementType::kIframe &&
+      type != FrameOwnerElementType::kFrame) {
+    return;
+  }
+  Frame* const frame = GetDocument().GetFrame();
+  if (!frame) {
+    return;
+  }
+  FocusController& focus = frame->GetFocusController();
+  if (now_focused) {
+    focus.SetFocusedFrame(content_frame_);
+  } else if (focus.FocusedFrame() == content_frame_) {
+    // Another frame may have the focus already, which it keeps.
+    focus.SetFocusedFrame(nullptr);
+  }
 }
 
 }  // namespace mitto

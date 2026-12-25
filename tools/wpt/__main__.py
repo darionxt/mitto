@@ -1,12 +1,14 @@
 """web-platform-tests in Pages, against Chrome's results: uv run python -m tools.wpt COMMAND. See docs/wpt.md."""
 
 import argparse
+import io
 import signal
 import sys
 import tempfile
 import time
 from collections.abc import Iterable, Sequence
 from pathlib import Path
+from typing import cast
 
 from tools.wpt.check import check, list_differences, run_tests, update_list
 from tools.wpt.chrome import ChromeError, record
@@ -110,6 +112,8 @@ def main() -> int:
     give.add_argument("--outcome", help="only those whose outcome in a Page contains this text")
 
     args = parser.parse_args()
+    # A console of Windows may lack a character of a test, which then shows as its code rather than ending the command.
+    cast("io.TextIOWrapper", sys.stdout).reconfigure(errors="backslashreplace")
     # So that a runner that is told to stop still stops its server and its Chrome on the way out.
     signal.signal(signal.SIGTERM, _exit_on_signal)
     try:

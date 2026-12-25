@@ -5,6 +5,9 @@
 // Copyright (C) 2005, 2006, 2007, 2008, 2009 Apple Inc. All rights reserved.
 // Copyright (C) 2010 Google Inc. All rights reserved.
 // Copyright (C) 2003, 2006, 2007, 2009 Apple Inc. All rights reserved.
+// Copyright (C) 2005, 2006, 2007, 2008, 2009, 2010 Apple Inc.
+//               All rights reserved.
+// Copyright (C) 2013 Adobe Systems Incorporated. All rights reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -49,16 +52,48 @@ LayoutBoxModelObject::LayoutBoxModelObject(Node* node) : LayoutObject(node) {
 
 void LayoutBoxModelObject::StyleDidChange(const ComputedStyle* old_style,
                                           const ComputedStyle& new_style) {
+  const bool could_contain_fixed = CanContainFixedPositionObjects();
+  const bool could_contain_absolute = CanContainAbsolutePositionObjects();
   LayoutObject::StyleDidChange(old_style, new_style);
   UpdateFromStyle();
+  if (old_style && Parent()) {
+    UpdatePositionedObjects(could_contain_fixed, could_contain_absolute);
+  }
 
   // The place that a positioned box would have had in the flow depends on
-  // whether it would have been inline there.
+  // whether it would have been inline there, and on how it aligns itself, as
+  // LayoutBox::UpdateGridPositionAfterStyleChange() has it for any parent.
   if (old_style && IsOutOfFlowPositioned() && Parent() &&
-      new_style.GetPosition() == old_style->GetPosition() &&
-      new_style.IsOriginalDisplayInlineType() !=
-          old_style->IsOriginalDisplayInlineType()) {
+      ((new_style.GetPosition() == old_style->GetPosition() &&
+        new_style.IsOriginalDisplayInlineType() !=
+            old_style->IsOriginalDisplayInlineType()) ||
+       new_style.AlignSelf() != old_style->AlignSelf() ||
+       new_style.JustifySelf() != old_style->JustifySelf())) {
     Parent()->SetNeedsLayout();
+  }
+}
+
+void LayoutBoxModelObject::UpdatePositionedObjects(
+    bool could_contain_fixed,
+    bool could_contain_absolute) {
+  const bool can_contain_fixed = CanContainFixedPositionObjects();
+  const bool can_contain_absolute = CanContainAbsolutePositionObjects();
+  LayoutBox* const container = InclusiveContainingBlock();
+  if ((could_contain_fixed && !can_contain_fixed) ||
+      (could_contain_absolute && !can_contain_absolute)) {
+    container->RemovePositionedObjects(/*stay_within=*/nullptr);
+  }
+  if (!could_contain_absolute && can_contain_absolute) {
+    if (LayoutBox* const containing_block =
+            container->ContainingBlockForAbsolutePosition()) {
+      containing_block->RemovePositionedObjects(this);
+    }
+  }
+  if (!could_contain_fixed && can_contain_fixed) {
+    if (LayoutBox* const containing_block =
+            container->ContainingBlockForFixedPosition()) {
+      containing_block->RemovePositionedObjects(this);
+    }
   }
 }
 

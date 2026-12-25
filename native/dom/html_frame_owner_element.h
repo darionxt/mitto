@@ -112,6 +112,15 @@ class HTMLFrameOwnerElement : public HTMLElement {
   // image/svg+xml response made.
   mitto::Document* GetSVGDocument() const;
 
+  // Element's: every element that holds a frame can have the focus, as
+  // Blink's HTMLFrameElementBase and HTMLPlugInElement say, and sequential
+  // navigation reaches it while it has a frame. Focusing an iframe or a frame
+  // focuses its frame, and the frame loses the focus with it, if it still
+  // has it.
+  FocusableState SupportsFocus() const override;
+  bool IsKeyboardFocusable() const override;
+  void SetFocused(bool now_focused, FocusType focus_type) override;
+
   // What the Page uses.
   //
   // The element's frame, or null.

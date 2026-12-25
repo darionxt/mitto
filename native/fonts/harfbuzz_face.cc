@@ -234,13 +234,15 @@ hb_bool_t GetVerticalOrigin(hb_font_t*,
   return true;
 }
 
-// A glyph of a copy that the table lacks takes the face's height, as Blink
-// gives every glyph of a face without `vmtx`.
 hb_position_t GetVerticalAdvance(hb_font_t*,
                                  void* font_data,
                                  hb_codepoint_t glyph,
                                  void*) {
   const HarfBuzzFace& face = FaceOf(font_data);
+  if (const CopiedFace* const copy = face.copy()) {
+    return ToHarfBuzzPosition(
+        -face.VerticalData().AdvanceHeightInCopy(*copy, glyph));
+  }
   const std::optional<Glyph> the_glyph = GlyphInTable(face, glyph);
   if (!the_glyph) {
     return ToHarfBuzzPosition(static_cast<float>(-face.height_fallback()));

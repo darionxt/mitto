@@ -66,6 +66,12 @@ class HTMLDialogElement final : public HTMLElement {
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
   void Trace(cppgc::Visitor* visitor) const override;
 
+  // Element's: a dialog can have the focus, which sequential navigation
+  // gives it only for what makes any element focusable, such as a tabindex
+  // that is not negative.
+  FocusableState SupportsFocus() const override;
+  bool IsKeyboardFocusable() const override;
+
   // The members of the interface.
   const std::u16string& ReturnValue() const { return return_value_; }
   void SetReturnValue(const std::u16string& value) { return_value_ = value; }
@@ -102,6 +108,8 @@ class HTMLDialogElement final : public HTMLElement {
   // Whether showModal() opened it, which :modal matches, until close() or a
   // removal from its document, though the open attribute may go first.
   bool IsModal() const { return is_modal_; }
+  // This also puts it in the top layer, or takes it out.
+  void SetIsModal(bool is_modal);
 
   // Node:
   InsertionNotificationRequest InsertedInto(Node& insertion_point) override;
@@ -112,8 +120,6 @@ class HTMLDialogElement final : public HTMLElement {
                         const std::u16string* new_value) override;
 
  private:
-  void SetIsModal(bool is_modal);
-
   enum class ClosedByState { kAny, kCloseRequest, kNone };
 
   ClosedByState ClosedByStateOf() const;
