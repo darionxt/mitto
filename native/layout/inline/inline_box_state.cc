@@ -26,6 +26,7 @@
 #include "mitto/layout/inline/logical_line_item.h"
 #include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_result.h"
+#include "mitto/layout/layout_text_combine.h"
 #include "mitto/layout/physical_box_fragment.h"
 #include "mitto/layout/relative_utils.h"
 #include "mitto/style/computed_style.h"
@@ -41,11 +42,6 @@ const fonts::Font& FontOf(const ComputedStyle& style) {
 
 const fonts::FontMetrics& PrimaryMetrics(const fonts::Font& font) {
   return font.PrimaryFont().metrics();
-}
-
-// Blink's ComputedStyle::ComputedFontSizeAsFixed().
-LayoutUnit ComputedFontSizeAsFixed(const ComputedStyle& style) {
-  return LayoutUnit::FromFloatRound(FontOf(style).description().computed_size);
 }
 
 }  // namespace
@@ -1034,6 +1030,14 @@ InlineLayoutStateStack::ApplyBaselineShift(uint32_t stack_index,
     return kPositionNotPending;
   }
 
+  if (box->item && IsA<LayoutTextCombine>(box->item->GetLayoutObject()))
+      [[unlikely]] {
+    // Text content in text-combine-upright:all is layout in horizontally, so
+    // we don't need to move text combine box.
+    // See "text-combine-shrink-to-fit.html".
+    return kPositionNotPending;
+  }
+
   // 'vertical-align' aligns boxes relative to themselves, to their parent
   // boxes, or to the line box, depends on the value.
   // Because |box| is an item in |stack_|, |box[-1]| is its parent box.
@@ -1051,10 +1055,10 @@ InlineLayoutStateStack::ApplyBaselineShift(uint32_t stack_index,
 
   switch (vertical_align) {
     case EVerticalAlign::kSub:
-      baseline_shift = ComputedFontSizeAsFixed(*parent_box.style) / 5 + 1;
+      baseline_shift = parent_box.style->ComputedFontSizeAsFixed() / 5 + 1;
       break;
     case EVerticalAlign::kSuper:
-      baseline_shift = -(ComputedFontSizeAsFixed(*parent_box.style) / 3 + 1);
+      baseline_shift = -(parent_box.style->ComputedFontSizeAsFixed() / 3 + 1);
       break;
     case EVerticalAlign::kLength: {
       // 'Percentages: refer to the 'line-height' of the element itself'.

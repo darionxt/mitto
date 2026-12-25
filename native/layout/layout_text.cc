@@ -29,6 +29,7 @@
 #include "base/check_op.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/layout/inline/inline_cursor.h"
+#include "mitto/layout/layout_text_combine.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/text/character_break_iterator.h"
 #include "third_party/icu/source/common/unicode/utf16.h"
@@ -277,8 +278,11 @@ PhysicalRect LayoutText::PhysicalLinesBoundingBox() const {
   if (result == PhysicalRect()) {
     result.offset = FirstLineBoxTopLeft();
   }
-  // Note: |result.offset| is relative to container fragment. Blink adjusts it
-  // for text-combine-upright, which the Runtime does not lay out yet.
+  // Note: |result.offset| is relative to container fragment.
+  const auto* const text_combine = DynamicTo<LayoutTextCombine>(Parent());
+  if (text_combine) [[unlikely]] {
+    return text_combine->AdjustRectForBoundingBox(result);
+  }
   return result;
 }
 

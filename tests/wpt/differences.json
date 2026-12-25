@@ -1208,7 +1208,7 @@
 {"test": "css/css-anchor-position/anchor-transition-004.html", "subtest": "getComputedStyle should not affect whether an anchor positioned element transitions from display:none", "chrome": "PASS", "mitto": "FAIL: assert_equals: expected 100 but got 17"},
 {"test": "css/css-anchor-position/anchor-transition-default.html", "subtest": "Transition when position-anchor changes", "chrome": "PASS", "mitto": "FAIL: assert_equals: expected 0 but got 140"},
 {"test": "css/css-anchor-position/anchor-transition-eval.html", "subtest": null, "chrome": "OK, 2 of 2 subtests pass", "mitto": "OK, 0 of 2 subtests pass", "differing": 2, "digest": "23d371e89cdf3d89"},
-{"test": "css/css-anchor-position/anchor-transition-focus.html", "subtest": "Transition insets with focus()/blur() and unused position-anchor", "chrome": "PASS", "mitto": "FAIL: assert_equals: expected 20 but got 0"},
+{"test": "css/css-anchor-position/anchor-transition-focus.html", "subtest": "Transition insets with focus()/blur() and unused position-anchor", "chrome": "PASS", "mitto": "FAIL: assert_equals: expected 20 but got 40"},
 {"test": "css/css-anchor-position/anchor-transition-name.html", "subtest": "Transition when the dereferenced anchor name changes", "chrome": "PASS", "mitto": "FAIL: assert_equals: expected 0 but got 140"},
 {"test": "css/css-anchor-position/anchor-typed-om.html", "subtest": null, "chrome": "OK, 2 of 2 subtests pass", "mitto": "OK, 0 of 2 subtests pass", "differing": 2, "digest": "ddd055c36880c410"},
 {"test": "css/css-anchor-position/anchored-child-transition-with-selection.html", "subtest": "Should transition scale property on anchored child", "chrome": "PASS", "mitto": "FAIL: assert_equals: expected \"0\" but got \"1\"", "owner": "#736"},

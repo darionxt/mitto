@@ -26,6 +26,7 @@
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/text.h"
+#include "mitto/fonts/font.h"
 #include "mitto/layout/block_node.h"
 #include "mitto/layout/casting.h"
 #include "mitto/layout/constraint_space_builder.h"
@@ -33,6 +34,7 @@
 #include "mitto/layout/layout_text.h"
 #include "mitto/layout/length_utils.h"
 #include "mitto/style/computed_style_constants.h"
+#include "mitto/style/font_size_functions.h"
 #include "mitto/style/length.h"
 #include "mitto/style/style_alignment_data.h"
 #include "mitto/style/style_font.h"
@@ -379,6 +381,21 @@ void SetKeyword(ComputedStyleBuilder& builder,
       description.computed_size = size;
       description.adjusted_size = size;
     });
+  } else if (property == "font-size-adjust") {
+    // A number, which is of `ex-height`, after the family and the size.
+    double aspect = 0;
+    CHECK(base::StringToDouble(value, &aspect)) << value;
+    ChangeFont(builder, [&](StyleFontDescription& description) {
+      using SizeAdjust = StyleFontDescription::SizeAdjust;
+      const fonts::Font font(fonts::TestFontCache(),
+                             description.ToFontDescription());
+      const std::optional<float> font_aspect =
+          FontAspectValue(font.PrimaryFont(), SizeAdjust::Metric::kExHeight);
+      CHECK(font_aspect);
+      description.size_adjust = SizeAdjust{.value = static_cast<float>(aspect)};
+      description.adjusted_size =
+          static_cast<float>(aspect) / *font_aspect * description.computed_size;
+    });
   } else if (property == "hyphens") {
     builder.SetHyphens(ToKeyword<Hyphens>(value, {{"auto", Hyphens::kAuto},
                                                   {"manual", Hyphens::kManual},
@@ -461,6 +478,9 @@ void SetKeyword(ComputedStyleBuilder& builder,
     builder.SetTextAutospace(ToKeyword<ETextAutospace>(
         value, {{"no-autospace", ETextAutospace::kNoAutospace},
                 {"normal", ETextAutospace::kNormal}}));
+  } else if (property == "text-combine-upright") {
+    builder.SetTextCombine(ToKeyword<ETextCombine>(
+        value, {{"all", ETextCombine::kAll}, {"none", ETextCombine::kNone}}));
   } else if (property == "text-indent") {
     builder.SetTextIndent(ToLength(value));
   } else if (property == "text-justify") {
@@ -522,6 +542,8 @@ void SetKeyword(ComputedStyleBuilder& builder,
   } else if (property == "writing-mode") {
     builder.SetWritingMode(ToKeyword<WritingMode>(
         value, {{"horizontal-tb", WritingMode::kHorizontalTb},
+                {"sideways-lr", WritingMode::kSidewaysLr},
+                {"sideways-rl", WritingMode::kSidewaysRl},
                 {"vertical-lr", WritingMode::kVerticalLr},
                 {"vertical-rl", WritingMode::kVerticalRl}}));
   } else {
@@ -671,6 +693,9 @@ void BoxTreeForTest::SetDeclarations(ComputedStyleBuilder& builder,
     is_blockified |=
         parts[0] == "float" || parts[1] == "absolute" || parts[1] == "fixed";
   }
+  // As Blink's FontBuilder gives the font the orientation of the writing mode
+  // and `text-orientation`.
+  builder.UpdateFontOrientation();
   const bool is_inline = builder.BuildStyle()->Display() == EDisplay::kInline;
   builder.SetIsOriginalDisplayInlineType(is_inline);
   if (is_inline && is_blockified) {
