@@ -86,6 +86,10 @@ class DocumentAnimations final
   // The time of the clock, or null before the document's first frame.
   base::TimeTicks CurrentTime();
 
+  // The time that a frame which begins was given. The clock has the same, but
+  // for one from before the navigation that loaded the document.
+  void SetFrameTime(base::TimeTicks time) { frame_time_ = time; }
+
   // LocalFrameView::ScheduleAnimation(): asks for a frame.
   void ScheduleFrame();
   // Whether a timeline is to ask for one once a delay has passed.
@@ -129,11 +133,15 @@ class DocumentAnimations final
                                  std::vector<Animation*>& animations) const;
   // https://drafts.csswg.org/web-animations-1/#removing-replaced-animations
   void RemoveReplacedAnimations();
-  // PendingAnimations::Update().
-  void StartPendingAnimations();
+  // PendingAnimations::Update(), in a frame or not.
+  void StartPendingAnimations(bool is_in_frame);
+  // Whether those of `animations` that start in this frame do so at its own
+  // time and not at that of their timelines, where these differ.
+  bool StartAtFrameTime(const std::vector<Animation*>& animations);
 
   const cppgc::Member<Document> document_;
   AnimationClock clock_;
+  base::TimeTicks frame_time_;
   // The task that last asked whether the document has had time for a frame.
   std::optional<uint32_t> task_of_first_frame_check_;
   cppgc::Member<DocumentTimeline> timeline_;

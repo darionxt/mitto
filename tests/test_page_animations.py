@@ -555,6 +555,70 @@ def test_a_frame_updates_animations_before_its_callbacks_and_starts_pending_ones
     assert out == ["finished", "finish event", "callback", "microtask of the callback", "ready", 0]
 
 
+def test_an_animation_of_the_compositor_starts_at_the_time_of_a_frame_from_before_the_navigation(program: Path) -> None:
+    """A document that loads between two vsyncs gets a first frame that has the time of the earlier one, for which its
+    timeline and its callbacks have 0. An animation that Chrome's compositor runs starts at the frame's own time then,
+    which is negative, and so does each that starts along with it."""
+    out = _evaluate(
+        program,
+        """
+        const load = (animations) => new Promise((resolve) => {
+          const frame = document.createElement('iframe');
+          window.tell = (result) => {
+            frame.remove();
+            resolve(result);
+          };
+          frame.srcdoc = `<div></div><div></div><script>
+            requestAnimationFrame((time) => {
+              const started = ${JSON.stringify(animations)}.map(([keyframes, options, style], index) => {
+                const target = document.querySelectorAll('div')[index];
+                target.style = style ?? '';
+                return target.animate(keyframes, {duration: 100000, ...options});
+              });
+              Promise.all(started.map(({ready}) => ready)).then(
+                  () => parent.tell({time, starts: started.map(({startTime}) => startTime)}));
+            });
+          </script>`;
+          document.body.append(frame);
+        });
+        const startsInFrameFromBefore = async (...animations) => {
+          for (let i = 0; i < 100; ++i) {
+            // Longer than from one vsync to the next, and no frame comes in that time.
+            await new Promise((resolve) => setTimeout(resolve, 20));
+            const {time, starts} = await load(animations);
+            if (time === 0) {
+              return starts.every((start) => start === starts[0]) ? Math.sign(starts[0]) : starts;
+            }
+          }
+          return 'no such frame';
+        };
+        const move = {transform: ['none', 'rotate(1deg)']};
+        const grow = {width: ['1px', '2px']};
+        return {
+          transform: await startsInFrameFromBefore([move]),
+          opacity: await startsInFrameFromBefore([{opacity: [0, 1], scale: [1, 2]}]),
+          width: await startsInFrameFromBefore([grow]),
+          'width with transform': await startsInFrameFromBefore([grow], [move]),
+          'transform and width': await startsInFrameFromBefore([{...move, ...grow}]),
+          'transform that adds': await startsInFrameFromBefore([move, {composite: 'add'}]),
+          'transform with an end delay': await startsInFrameFromBefore([move, {endDelay: 1}]),
+          'transform without a box': await startsInFrameFromBefore([move, {}, 'display: none']),
+        };
+        """,
+    )
+
+    assert out == {
+        "transform": -1,
+        "opacity": -1,
+        "width": 0,
+        "width with transform": -1,
+        "transform and width": 0,
+        "transform that adds": 0,
+        "transform with an end delay": 0,
+        "transform without a box": 0,
+    }
+
+
 # Effects
 
 

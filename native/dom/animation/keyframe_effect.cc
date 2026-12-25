@@ -32,6 +32,7 @@
 #include <string_view>
 #include <utility>
 #include <variant>
+#include <vector>
 
 #include "base/check.h"
 #include "base/notreached.h"
@@ -42,6 +43,8 @@
 #include "mitto/bindings/per_context_data.h"
 #include "mitto/bindings/per_isolate_data.h"
 #include "mitto/bindings/v8_keyframe_effect.h"
+#include "mitto/css/css_property.h"
+#include "mitto/css/css_property_id.h"
 #include "mitto/css/css_selector_parser.h"
 #include "mitto/dom/animation/effect_input.h"
 #include "mitto/dom/animation/effect_model.h"
@@ -61,6 +64,19 @@
 namespace mitto {
 
 namespace {
+
+bool CanAnimateOnCompositor(const CssPropertyName& property) {
+  switch (property.id()) {
+    case CssPropertyId::kOpacity:
+    case CssPropertyId::kRotate:
+    case CssPropertyId::kScale:
+    case CssPropertyId::kTransform:
+    case CssPropertyId::kTranslate:
+      return true;
+    default:
+      return false;
+  }
+}
 
 // The pseudo-element that `selector` names, whose text becomes the canonical
 // one, or nullopt with a SyntaxError pending.
@@ -231,6 +247,26 @@ void KeyframeEffect::SetKeyframes(v8::Local<v8::Object> keyframes,
   }
   model_->SetFrames(std::move(*frames));
   InvalidateAndNotifyOwner();
+}
+
+// CompositorAnimations::CheckCanStartAnimationOnCompositor()
+bool KeyframeEffect::CanStartOnCompositor() {
+  const Timing::NormalizedTiming& timing = NormalizedTiming();
+  if (!effect_target_ || !effect_target_->GetLayoutObject() ||
+      !Calculated().is_current || !timing.end_delay.is_zero() ||
+      timing.iteration_duration.is_zero() ||
+      timing.iteration_duration.is_max() ||
+      SpecifiedTiming().iteration_count == 0) {
+    return false;
+  }
+  const std::vector<CssPropertyName> properties = model_->Properties();
+  return !properties.empty() &&
+         std::ranges::all_of(properties, &CanAnimateOnCompositor) &&
+         std::ranges::none_of(
+             model_->Frames(), [this](const std::unique_ptr<Keyframe>& frame) {
+               return frame->Composite().value_or(model_->Composite()) !=
+                      CompositeOperation::kReplace;
+             });
 }
 
 void KeyframeEffect::RefreshTarget() {

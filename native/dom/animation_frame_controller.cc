@@ -339,7 +339,9 @@ void AnimationFrameController::UpdateAnimationTime(base::TimeTicks frame_time) {
     time += AnimationTimeClamper().ClampTimeResolution(
         frame_time - time, Window::Current().CrossOriginIsolatedCapability());
   }
-  AnimationClock& clock = CurrentDocumentAnimations().Clock();
+  DocumentAnimations& animations = CurrentDocumentAnimations();
+  animations.SetFrameTime(frame_time);
+  AnimationClock& clock = animations.Clock();
   clock.SetAllowedToDynamicallyUpdateTime(false);
   clock.UpdateTime(time);
 }

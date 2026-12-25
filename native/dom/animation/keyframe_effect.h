@@ -29,6 +29,7 @@
 // An effect that animates the properties of an element, or of one of its
 // pseudo-elements, by keyframes.
 //
+// Upstream: third_party/blink/renderer/core/animation/compositor_animations.cc
 // Upstream: third_party/blink/renderer/core/animation/keyframe_effect.h
 // Upstream: third_party/blink/renderer/core/animation/keyframe_effect.cc
 
@@ -100,6 +101,12 @@ class KeyframeEffect final : public AnimationEffect {
   Element* EffectTarget() const { return effect_target_.Get(); }
 
   const KeyframeEffectModel& Model() const { return *model_; }
+
+  // Whether Chrome's compositor runs an animation of the effect that plays now,
+  // going by the target, whose box is up to date, the timing and the keyframes:
+  // those that set nothing but the opacity and the transform properties. Blink
+  // has it run some of filters too, which this leaves out.
+  bool CanStartOnCompositor();
 
  private:
   // Works out what the effect animates, once a script named the target or the

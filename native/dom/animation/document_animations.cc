@@ -154,7 +154,7 @@ void DocumentAnimations::AddPending(Animation& animation) {
             [](const cppgc::WeakPersistent<DocumentAnimations>& animations) {
               if (animations) {
                 animations->has_task_for_pending_ = false;
-                animations->StartPendingAnimations();
+                animations->StartPendingAnimations(/*is_in_frame=*/false);
               }
             },
             cppgc::WeakPersistent<DocumentAnimations>(this)));
@@ -199,14 +199,14 @@ void DocumentAnimations::UpdateAnimations() {
     // The promises that this settles wait for a task, so that no script runs
     // before the frame ends.
     const ScriptForbiddenScope forbid_script;
-    StartPendingAnimations();
+    StartPendingAnimations(/*is_in_frame=*/true);
   }
   for (AnimationTimeline* const timeline : Timelines()) {
     timeline->ScheduleNextService();
   }
 }
 
-void DocumentAnimations::StartPendingAnimations() {
+void DocumentAnimations::StartPendingAnimations(bool is_in_frame) {
   // `pending_` keeps them alive until all of them have started.
   const std::vector<Animation*> pending = pending_.ToVector();
   std::vector<Animation*> waiting_for_start_time;
@@ -223,15 +223,45 @@ void DocumentAnimations::StartPendingAnimations() {
       animation->NotifyReady(*timeline->CurrentTimeInternal());
     }
   }
+  const bool start_at_frame_time =
+      is_in_frame && StartAtFrameTime(waiting_for_start_time);
   for (Animation* const animation : waiting_for_start_time) {
     AnimationTimeline* const timeline = animation->TimelineInternal();
-    if (timeline && timeline->IsActive()) {
+    if (!timeline || !timeline->IsActive()) {
+      continue;
+    }
+    if (start_at_frame_time && timeline->IsMonotonicallyIncreasing()) {
+      const auto& document_timeline =
+          static_cast<const DocumentTimeline&>(*timeline);
+      animation->NotifyReady(
+          AnimationTimeDelta(frame_time_ - document_timeline.ZeroTime()));
+    } else {
       animation->NotifyReady(*timeline->CurrentTimeInternal());
     }
   }
   size_t started = pending.size();
   pending_.EraseIf(
       [&started](const Animation*) { return started > 0 && started--; });
+}
+
+// An animation that Chrome's compositor runs starts at the time that the frame
+// has there, and all others that start in the same frame wait for that time. A
+// document that loads between two vsyncs gets a first frame that has the time
+// of the earlier one, which its timeline does not go back to.
+bool DocumentAnimations::StartAtFrameTime(
+    const std::vector<Animation*>& animations) {
+  if (animations.empty() || !Timeline().IsActive() ||
+      frame_time_ >= Timeline().ZeroTime()) {
+    return false;
+  }
+  document_->UpdateStyleAndLayoutTree();
+  return std::ranges::any_of(animations, [](const Animation* animation) {
+    KeyframeEffect* const effect = animation->GetKeyframeEffect();
+    return effect &&
+           animation->TimelineInternal()->IsMonotonicallyIncreasing() &&
+           animation->EffectivePlaybackRate() != 0 &&
+           effect->CanStartOnCompositor();
+  });
 }
 
 std::vector<Animation*> DocumentAnimations::GetAnimations(
