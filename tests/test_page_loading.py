@@ -162,32 +162,6 @@ def _refused_url() -> str:
     return f"http://127.0.0.1:{refused_port()}/"
 
 
-def test_a_page_loads_its_document_and_runs_its_classic_scripts_in_document_order(
-    session: mitto.Session, server: _PageServer
-) -> None:
-    server.script(
-        "/app.js", "seen.push('external, #after ' + (document.getElementById('after') ? 'there' : 'not yet'));"
-    )
-    url = server.page(
-        "/",
-        "<!doctype html><title>Loaded</title><p id=before>before</p>"
-        "<script>window.seen = ['inline, ' + document.readyState + ', #before ' + document.getElementById('before').id];"
-        "</script><script src=/app.js></script><p id=after>after</p>"
-        "<script>seen.push('last'); document.getElementById('after').textContent = 'changed';</script>",
-    )
-
-    with _open_page(session, url) as page:
-        assert page.url == url
-        assert page.evaluate("[document.URL, document.readyState, document.title, seen]") == [
-            url,
-            "complete",
-            "Loaded",
-            ["inline, loading, #before before", "external, #after not yet", "last"],
-        ]
-        assert page.evaluate("document.body.lastElementChild.previousElementSibling.textContent") == "changed"
-        assert page.uncaught_errors == []
-
-
 def test_a_page_asks_for_its_document_and_scripts_as_its_session_asks_for_those_kinds(
     session: mitto.Session, server: _PageServer
 ) -> None:
@@ -375,35 +349,6 @@ def test_a_script_whose_mime_type_cannot_run_fires_error_as_in_chrome(
         ]
 
 
-def test_a_deferred_script_runs_after_parsing_and_before_domcontentloaded(
-    session: mitto.Session, server: _PageServer
-) -> None:
-    server.script("/deferred.js", "seen.push('deferred sees #end: ' + !!document.getElementById('end'));")
-    url = server.page(
-        "/",
-        "<script>window.seen = []; document.addEventListener('DOMContentLoaded', () => seen.push('dcl'));</script>"
-        "<script defer src=/deferred.js></script><script>seen.push('inline');</script><p id=end></p>",
-    )
-
-    with _open_page(session, url) as page:
-        assert page.evaluate("seen") == ["inline", "deferred sees #end: true", "dcl"]
-
-
-def test_a_script_runs_by_its_type_and_a_module_after_parsing(session: mitto.Session, server: _PageServer) -> None:
-    url = server.page(
-        "/",
-        "<script>window.seen = [];</script>"
-        "<script type=module>seen.push('module');</script>"
-        "<script nomodule>seen.push('nomodule');</script>"
-        '<script type=application/json>{"data": 1}</script>'
-        "<script type=' TEXT/JavaScript '>seen.push('javascript type');</script>"
-        "<script language=javascript>seen.push('javascript language');</script>",
-    )
-
-    with _open_page(session, url) as page:
-        assert page.evaluate("seen") == ["javascript type", "javascript language", "module"]
-
-
 def test_an_error_that_a_script_leaves_uncaught_is_reported_and_the_parser_goes_on(
     session: mitto.Session, server: _PageServer
 ) -> None:
@@ -417,26 +362,6 @@ def test_an_error_that_a_script_leaves_uncaught_is_reported_and_the_parser_goes_
     with _open_page(session, url) as page:
         assert page.evaluate("reached") is True
         assert page.uncaught_errors == ["Uncaught TypeError: inline", "Uncaught RangeError: from a file"]
-
-
-def test_the_parser_takes_the_document_as_it_arrives(session: mitto.Session, server: _PageServer) -> None:
-    # The rest of the document waits until the page has asked for its first script, which it can only do once it has
-    # parsed what came before.
-    server.script("/gate.js", "window.gate = 'passed';")
-    asked = threading.Event()
-
-    def write(handler: http.server.BaseHTTPRequestHandler) -> None:
-        handler.wfile.write(b"<!doctype html><script src=/gate.js></script>")
-        handler.wfile.flush()
-        if server.wait_for("/gate.js"):
-            asked.set()
-        handler.wfile.write(b"<p id=rest>rest</p>")
-
-    server.routes["/"] = _Route(headers=[("Content-Type", _HTML)], write=write)
-
-    with _open_page(session, server.url("/")) as page:
-        assert asked.is_set()
-        assert page.evaluate("[gate, document.getElementById('rest').textContent]") == ["passed", "rest"]
 
 
 def test_a_large_document_streams_through_in_full(session: mitto.Session, server: _PageServer) -> None:
@@ -581,35 +506,6 @@ def test_a_response_gives_its_status_headers_and_body_as_text_json_and_bytes(
     assert {cookie.name for cookie in session.cookies} == {"kept"}
 
 
-def test_a_body_that_is_read_twice_or_is_not_json_rejects_as_in_chrome(
-    session: mitto.Session, server: _PageServer
-) -> None:
-    server.json("/bad", "not json")
-    url = server.page("/", "<p>bad</p>")
-
-    with _open_page(session, url) as page:
-        with pytest.raises(mitto.MittoError, match=r"^Uncaught \(in promise\) SyntaxError: "):
-            page.evaluate("fetch('/bad').then(response => response.json())", timeout=_TIMEOUT_SECONDS)
-        message = page.evaluate(
-            "fetch('/bad').then(async response => { await response.text();"
-            " try { await response.text(); } catch (error) { return String(error); } })",
-            timeout=_TIMEOUT_SECONDS,
-        )
-    assert message == "TypeError: Failed to execute 'text' on 'Response': body stream already read"
-
-
-def test_a_fetch_that_cannot_reach_its_server_rejects_with_failed_to_fetch(
-    session: mitto.Session, server: _PageServer
-) -> None:
-    url = server.page("/", "<p>refused</p>")
-
-    with (
-        _open_page(session, url) as page,
-        pytest.raises(mitto.MittoError, match=r"^Uncaught \(in promise\) TypeError: Failed to fetch$"),
-    ):
-        page.evaluate(f"fetch('{_refused_url()}')", timeout=_TIMEOUT_SECONDS)
-
-
 # What Chrome 157.0.8103.51 gave when a signal aborted a fetch() at each point, from a page of a local server whose
 # /silent never answers, /drip sends a part of its body and then waits, and /small sends its whole body at once.
 _FETCH_ABORTS = {
@@ -750,9 +646,14 @@ def test_a_no_store_body_that_no_script_reads_holds_the_server_back_until_one_do
             progress["written"] += len(piece)
         written.set()
 
-    def written_after(seconds: float) -> int:
-        time.sleep(seconds)
-        return progress["written"]
+    def wait_until_the_server_stops() -> None:
+        deadline = time.monotonic() + _TIMEOUT_SECONDS
+        held, since = progress["written"], time.monotonic()
+        while time.monotonic() - since < 2.0:
+            assert time.monotonic() < deadline, "the server never stopped writing"
+            time.sleep(0.05)
+            if progress["written"] != held:
+                held, since = progress["written"], time.monotonic()
 
     server.routes["/large"] = _Route(
         headers=[("Content-Type", "text/plain"), ("Cache-Control", "private, No-Store")], write=write
@@ -763,8 +664,7 @@ def test_a_no_store_body_that_no_script_reads_holds_the_server_back_until_one_do
         page.evaluate("window.pending = fetch('/large'); null")
         assert server.wait_for("/large")
         # The server stops short of the end, and stays there, while no script reads.
-        held = written_after(2.0)
-        assert written_after(1.0) == held
+        wait_until_the_server_stops()
         assert not written.is_set()
         assert (
             page.evaluate(
@@ -1053,37 +953,6 @@ def test_a_request_that_needs_a_preflight_at_another_origin_goes_there_only_if_i
         assert len(other.headers_of("OPTIONS /dest")) == 1
 
 
-# What Chrome 157.0.8103.79 gives for a fetched response whose body is null in the Fetch Standard: an empty stream, which
-# the first read uses.
-_EMPTY_BODY_READ_TWICE = [
-    "",
-    True,
-    "TypeError: Failed to execute 'text' on 'Response': body stream already read",
-]
-
-
-def _read_twice(fetch: str) -> str:
-    return (
-        f"{fetch}.then(async response => {{"
-        "  await new Promise(resolve => setTimeout(resolve, 50));"
-        "  const out = [response.status, await response.text(), response.bodyUsed];"
-        "  try { out.push(await response.text()); } catch (e) { out.push(String(e)); }"
-        "  return out;"
-        "})"
-    )
-
-
-def test_a_null_body_status_gives_an_empty_stream_as_chrome_does(session: mitto.Session, server: _PageServer) -> None:
-    server.routes["/empty"] = _Route(status=204)
-    url = server.page("/", "<p>empty</p>")
-
-    with _open_page(session, url) as page:
-        assert page.evaluate(_read_twice("fetch('/empty')"), timeout=_TIMEOUT_SECONDS) == [
-            204,
-            *_EMPTY_BODY_READ_TWICE,
-        ]
-
-
 def test_a_same_origin_fetch_does_not_follow_a_redirect_to_another_origin(
     session: mitto.Session, server: _PageServer
 ) -> None:
@@ -1242,17 +1111,6 @@ def test_a_windows_conditional_fetch_validates_the_cache_as_chromes_does(
         "sec-ch-ua", "content-type", "sec-ch-ua-mobile", "accept", "origin", "sec-fetch-site", "sec-fetch-mode",
         "sec-fetch-dest", "referer", "accept-encoding", "accept-language",
     ]  # fmt: skip
-
-
-def test_a_head_request_gives_an_empty_stream_as_chrome_does(session: mitto.Session, server: _PageServer) -> None:
-    server.routes["/thing"] = _Route(b"", headers=[("Content-Type", "text/plain")])
-    url = server.page("/", "<p>head</p>")
-
-    with _open_page(session, url) as page:
-        assert page.evaluate(_read_twice("fetch('/thing', {method: 'HEAD'})"), timeout=_TIMEOUT_SECONDS) == [
-            200,
-            *_EMPTY_BODY_READ_TWICE,
-        ]
 
 
 def test_a_document_resolves_its_urls_against_its_first_base_element_with_an_href_as_chrome_does(

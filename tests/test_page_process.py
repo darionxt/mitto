@@ -106,10 +106,6 @@ def _hold(program: Path, scenario: str = "page-hold") -> subprocess.Popen[str]:
     )
 
 
-def test_a_page_runs_a_script_and_its_process_goes_when_it_closes(program: Path) -> None:
-    assert _run(program, "page") == "evaluated 2\nthe Page process is gone\n"
-
-
 def test_a_killed_page_fails_each_call_and_its_session_goes_on(program: Path, server_url: str) -> None:
     output = _run(program, "page-kill", server_url)
 

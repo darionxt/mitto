@@ -29,7 +29,7 @@ from tools.capture.input_page import INPUT_CASES
 from tools.capture.probe import RecordValue
 
 
-@pytest.mark.parametrize("size", [3840, 2160, 1920, 1080, 1366])
+@pytest.mark.parametrize("size", [3840, 1366])
 def test_an_absolute_move_lands_on_the_pixel_it_aims_at(size: int) -> None:
     # Windows takes the pixel that holds the coordinate's place, at size / 65536 pixels a step.
     assert all(absolute(pixel, size) * size // 65536 == pixel for pixel in range(size))

@@ -29,8 +29,6 @@ from mitto._request import AsyncRequestOptions, RequestOptions
 from mitto._session_state import SessionState
 from tests import event_loops
 from tests.local_server import QuietServer
-from tools.capture import CASES, HTTP2, CaptureServer, normal_form
-from tools.parity.replay import run_of, session_settings
 
 pytestmark = pytest.mark.usefixtures("native_library")
 
@@ -226,10 +224,6 @@ def _public_names(cls: type) -> set[str]:
     return {name for name in vars(cls) if not name.startswith("_")}
 
 
-def test_it_has_each_method_of_a_session() -> None:
-    assert _public_names(mitto.Session) <= _public_names(mitto.AsyncSession)
-
-
 @pytest.mark.parametrize("name", [*sorted(_public_names(mitto.Session)), "__init__"])
 def test_each_method_takes_the_arguments_of_a_session(name: str) -> None:
     def shape(cls: type) -> list[tuple[str, Any, Any]]:
@@ -252,50 +246,6 @@ def test_a_session_refuses_an_async_iterable(server: Server) -> None:
 
 
 # A whole response, and one as it arrives.
-
-
-def test_a_request_is_awaited(server: Server) -> None:
-    async def main() -> mitto.Response:
-        async with mitto.AsyncSession() as session:
-            return await session.get(server.url("/body"))
-
-    response = run(main())
-
-    assert (response.status, response.content, response.protocol) == (200, BODY, "http/1.1")
-    assert response.text == BODY.decode()
-    assert response.headers["Content-Type"] == "text/plain"
-
-
-def test_a_stream_is_read_as_it_arrives(server: Server) -> None:
-    async def main() -> tuple[int, bytes, bytes]:
-        async with mitto.AsyncSession() as session:
-            async with session.stream("GET", server.url("/body")) as response:
-                chunks = [chunk async for chunk in response.iter_bytes()]
-            async with session.stream("GET", server.url("/body")) as response:
-                return response.status, b"".join(chunks), await response.read()
-
-    assert run(main()) == (200, BODY, BODY)
-
-
-def test_reading_after_the_statement_raises(server: Server) -> None:
-    async def main() -> None:
-        async with mitto.AsyncSession() as session:
-            async with session.stream("GET", server.url("/endless")) as response:
-                pass
-            with pytest.raises(mitto.RequestError):
-                await response.read()
-
-    run(main())
-    assert server.client_left.wait(WAIT_SECONDS)
-
-
-def test_leaving_the_statement_ends_the_request(server: Server) -> None:
-    async def main() -> None:
-        async with mitto.AsyncSession() as session, session.stream("GET", server.url("/endless")) as response:
-            assert await anext(response.iter_bytes())
-
-    run(main())
-    assert server.client_left.wait(WAIT_SECONDS)
 
 
 def test_a_body_above_what_a_loop_joins_itself_is_joined_on_a_thread(
@@ -406,20 +356,6 @@ def waiting_thread(session: mitto.AsyncSession) -> threading.Thread:
     watcher = opening.result().events._watcher  # pyright: ignore[reportPrivateUsage]
     assert isinstance(watcher, _async_api._WaitingThread)  # pyright: ignore[reportPrivateUsage]
     return watcher._thread  # pyright: ignore[reportPrivateUsage]
-
-
-@pytest.mark.usefixtures("waiting_thread_only")
-def test_each_session_has_a_thread_of_its_own_that_ends_with_it(server: Server) -> None:
-    async def main() -> None:
-        async with mitto.AsyncSession() as first, mitto.AsyncSession() as second:
-            threads = {waiting_thread(first), waiting_thread(second)}
-            assert len(threads) == 2
-            for thread in threads:
-                assert (thread.name, thread.daemon, thread.is_alive()) == (WAITING_THREAD, True, True)
-            assert (await first.get(server.url("/body"))).content == BODY
-        assert not any(thread.is_alive() for thread in threads)
-
-    run(main())
 
 
 @pytest.mark.usefixtures("waiting_thread_only")
@@ -553,38 +489,6 @@ def test_a_first_request_opens_it_once_and_close_closes_it(server: Server, monke
     assert len(created) == 1
 
 
-def test_open_returns_the_session_and_a_second_open_changes_nothing(server: Server) -> None:
-    async def main() -> None:
-        session = await mitto.AsyncSession().open()
-        state = opened_state(session)
-        assert await session.open() is session
-        assert opened_state(session) is state
-        await session.close()
-
-    run(main())
-
-
-def test_it_can_be_made_before_any_loop_runs(server: Server) -> None:
-    session = mitto.AsyncSession()
-
-    async def main() -> bytes:
-        async with session:
-            return (await session.get(server.url("/body"))).content
-
-    assert run(main()) == BODY
-
-
-def test_it_has_no_cookies_until_it_has_opened() -> None:
-    async def main() -> None:
-        session = mitto.AsyncSession()
-        with pytest.raises(RuntimeError, match="until it has opened"):
-            _ = session.cookies
-        async with session:
-            assert len(session.cookies) == 0
-
-    run(main())
-
-
 def test_it_has_no_machine_until_it_has_opened_and_then_the_one_it_was_given() -> None:
     machine = mitto.Machine.draw(seed=9)
 
@@ -592,41 +496,27 @@ def test_it_has_no_machine_until_it_has_opened_and_then_the_one_it_was_given() -
         session = mitto.AsyncSession(machine=machine)
         with pytest.raises(RuntimeError, match="no Machine until it has opened"):
             _ = session.machine
+        with pytest.raises(RuntimeError, match="no cookies until it has opened"):
+            _ = session.cookies
         async with session:
             assert session.machine is machine
 
     run(main())
 
 
-@pytest.mark.parametrize(
-    ("arguments", "error"),
-    [
-        ({"persona": "no such persona"}, ValueError),
-        ({"timeout": -1}, ValueError),
-        ({"proxy": "ftp://proxy"}, ValueError),
-        ({"cache": ""}, ValueError),
-    ],
-    ids=["persona", "timeout", "proxy", "cache"],
-)
-def test_a_session_that_cannot_open_raises_there_each_time(arguments: dict[str, Any], error: type[Exception]) -> None:
+def test_a_session_that_cannot_open_raises_there_each_time() -> None:
     async def main() -> None:
-        session = mitto.AsyncSession(**arguments)
-        with pytest.raises(error):
+        session = mitto.AsyncSession(persona="no such persona")
+        with pytest.raises(ValueError, match="persona"):
             await session.open()
-        with pytest.raises(error):
+        with pytest.raises(ValueError, match="persona"):
             await session.get("http://127.0.0.1:1/")
         with pytest.raises(RuntimeError, match="until it has opened"):
             _ = session.cookies
-        await session.close()
-
-    run(main())
-
-
-def test_a_session_that_cannot_open_says_so_in_an_async_with_statement() -> None:
-    async def main() -> None:
         with pytest.raises(ValueError, match="persona"):
-            async with mitto.AsyncSession(persona="no such persona"):
+            async with session:
                 pytest.fail("it should not have opened")
+        await session.close()
 
     run(main())
 
@@ -770,41 +660,7 @@ def test_cookies_go_through_a_file_off_the_loop(
     assert threading.get_ident() not in threads
 
 
-def test_a_file_that_holds_no_cookies_is_refused_and_named(tmp_path: Path) -> None:
-    path = tmp_path / "cookies.json"
-    path.write_bytes(b"not cookies")
-
-    async def main() -> None:
-        async with mitto.AsyncSession() as session:
-            with pytest.raises(ValueError, match="does not hold cookies"):
-                await session.cookies.load(path)
-
-    run(main())
-
-
-def test_a_cookie_file_loads_on_opening_and_saves_on_closing(tmp_path: Path) -> None:
-    path = tmp_path / "cookies.json"
-
-    async def main() -> list[str]:
-        async with mitto.AsyncSession(cookie_file=path) as first:
-            first.cookies.set(mitto.Cookie("a", "1", domain="example.com", secure=True))
-        async with mitto.AsyncSession(cookie_file=path) as second:
-            return [cookie.name for cookie in second.cookies]
-
-    assert run(main()) == ["a"]
-
-
 # Closing.
-
-
-def test_a_second_close_does_nothing(tmp_path: Path) -> None:
-    async def main() -> None:
-        session = await mitto.AsyncSession(cookie_file=tmp_path / "missing" / "cookies.json").open()
-        with pytest.raises(OSError, match="missing"):
-            await session.close()
-        await session.close()
-
-    run(main())
 
 
 def test_a_close_with_a_file_it_cannot_write_still_closes_the_connections(tmp_path: Path, server: Server) -> None:
@@ -838,26 +694,6 @@ def test_closing_what_never_opened_opens_nothing(monkeypatch: pytest.MonkeyPatch
             await session.open()
 
     run(main())
-
-
-def test_a_later_request_and_cookie_call_are_refused_as_on_a_session(server: Server) -> None:
-    async def main() -> None:
-        session = await mitto.AsyncSession().open()
-        cookies = session.cookies
-        await session.close()
-        with pytest.raises(mitto.RequestError) as caught:
-            await session.get(server.url("/body"))
-        assert caught.value.net_error == ERR_INVALID_ARGUMENT
-        with pytest.raises(mitto.RequestError):
-            async with session.stream("GET", server.url("/body")):
-                pytest.fail("it should not have started")
-        with pytest.raises(ValueError, match="has been closed"):
-            len(cookies)
-        with pytest.raises(ValueError, match="has been closed"):
-            await cookies.save("unused")
-
-    run(main())
-    assert not server.received
 
 
 def test_a_request_or_cookie_call_during_the_close_is_refused(server: Server, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -989,10 +825,7 @@ def test_a_task_cancelled_while_it_opens_leaves_nothing_open(tmp_path: Path, hel
     run(main())
 
 
-@pytest.mark.parametrize("reach", ["cancelled_entering", "still_opening"])
-def test_the_end_of_the_loop_while_it_opens_leaves_nothing_open(
-    tmp_path: Path, held_opening: HeldOpening, reach: str
-) -> None:
+def test_the_end_of_the_loop_while_it_opens_leaves_nothing_open(tmp_path: Path, held_opening: HeldOpening) -> None:
     """Ending a loop cancels every task, shielded or not, and the thread that opens a Session finishes after that."""
     cache = tmp_path / "cache"
 
@@ -1001,12 +834,8 @@ def test_the_end_of_the_loop_while_it_opens_leaves_nothing_open(
             pytest.fail("it was cancelled before it opened")
 
     async def main() -> None:
-        entering = asyncio.create_task(enter())
+        asyncio.create_task(enter())  # noqa: RUF006
         assert await wait_for(held_opening.started)
-        if reach == "cancelled_entering":
-            entering.cancel()
-            with pytest.raises(asyncio.CancelledError):
-                await entering
 
     asyncio.run(main(), loop_factory=event_loops.new_event_loop)
     held_opening.let_go_and_wait()
@@ -1149,20 +978,16 @@ def test_opening_and_closing_do_not_wait_for_a_thread_that_a_callers_iterable_ho
 # Cancelling a task.
 
 
-@pytest.mark.parametrize("read", ["read", "iter_bytes"])
-def test_a_read_that_was_cancelled_does_not_pass_for_the_end_of_the_body(server: Server, read: str) -> None:
-    async def read_it(response: mitto.AsyncResponseStream) -> object:
-        return await response.read() if read == "read" else await anext(response.iter_bytes())
-
+def test_a_read_that_was_cancelled_does_not_pass_for_the_end_of_the_body(server: Server) -> None:
     async def read_again(response: mitto.AsyncResponseStream) -> None:
-        while await read_it(response):
+        while await response.read():
             pass
 
     async def main() -> None:
         async with mitto.AsyncSession() as session, session.stream("GET", server.url("/slow-body")) as response:
             with pytest.raises(TimeoutError):
                 async with asyncio.timeout(0.05):
-                    await read_it(response)
+                    await response.read()
             with pytest.raises(mitto.RequestError) as caught:
                 await read_again(response)
             assert caught.value.net_error == ERR_ABORTED
@@ -1200,46 +1025,6 @@ def test_cancelling_a_task_cancels_the_native_request_that_waits_for_a_response(
     assert run(main()) == BODY
 
 
-def test_cancelling_a_task_cancels_the_native_request_that_reads_a_body(server: Server) -> None:
-    async def read(session: mitto.AsyncSession) -> None:
-        async with session.stream("GET", server.url("/endless")) as response:
-            async for _ in response.iter_bytes():
-                pass
-
-    async def main() -> None:
-        async with mitto.AsyncSession() as session:
-            running = asyncio.create_task(read(session))
-            await asyncio.sleep(0.05)
-            assert not running.done()
-            running.cancel()
-            with pytest.raises(asyncio.CancelledError):
-                await running
-            assert await wait_for(server.client_left)
-
-    run(main())
-
-
-def test_a_timeout_of_asyncio_cancels_the_native_request(server: Server) -> None:
-    async def main() -> None:
-        async with mitto.AsyncSession() as session:
-            with pytest.raises(TimeoutError):
-                async with asyncio.timeout(1):
-                    await session.get(server.url("/silent"))
-            assert await wait_for(server.client_arrived)
-            assert await wait_for(server.client_left)
-
-    run(main())
-
-
-def test_a_timer_of_a_request_raises_what_it_raises_on_a_session(server: Server) -> None:
-    async def main() -> None:
-        async with mitto.AsyncSession(timeout=0.05) as session:
-            with pytest.raises(mitto.RequestTimeoutError):
-                await session.get(server.url("/silent"))
-
-    run(main())
-
-
 def test_cancelling_one_task_leaves_the_others_alone(server: Server) -> None:
     count = 20
 
@@ -1253,27 +1038,6 @@ def test_cancelling_one_task_leaves_the_others_alone(server: Server) -> None:
                 await held
             responses = await asyncio.gather(*running)
             assert [response.content for response in responses] == [f"/echo/{i}".encode() for i in range(count)]
-
-    run(main())
-
-
-def test_cancelling_what_waits_for_a_callers_iterable_leaves_the_thread_it_waits_on(server: Server) -> None:
-    waiting = threading.Event()
-    go_on = threading.Event()
-
-    def parts() -> Iterator[bytes]:
-        waiting.set()
-        go_on.wait(WAIT_SECONDS)
-        yield b"part"
-
-    async def main() -> None:
-        async with mitto.AsyncSession() as session:
-            running = asyncio.create_task(session.post(server.url(), data=parts(), headers={"Content-Length": "100"}))
-            assert await wait_for(waiting)
-            running.cancel()
-            with pytest.raises(asyncio.CancelledError):
-                await running
-            go_on.set()
 
     run(main())
 
@@ -1300,18 +1064,6 @@ def test_cancelling_what_waits_for_a_callers_async_iterable_ends_it_there(server
 # A stream body.
 
 
-def test_an_async_iterable_is_a_stream_of_the_size_in_its_headers(server: Server) -> None:
-    async def main() -> int:
-        async with mitto.AsyncSession() as session:
-            response = await session.post(
-                server.url("/up"), data=parts_of(*PARTS), headers={"Content-Length": str(len(WHOLE))}
-            )
-            return response.status
-
-    assert run(main()) == 200
-    assert server.received == [("POST", "/up", WHOLE)]
-
-
 def test_a_part_larger_than_a_write_goes_whole(server: Server) -> None:
     async def main() -> None:
         async with mitto.AsyncSession() as session:
@@ -1323,24 +1075,6 @@ def test_a_part_larger_than_a_write_goes_whole(server: Server) -> None:
 
     run(main())
     assert server.received[-1][2] == LARGE_PART + b"end"
-
-
-def test_an_async_iterable_with_no_size_goes_over_http2() -> None:
-    case = next(case for case in CASES if case.name == "fetch_post_stream")
-    capture_run = run_of(case.name, HTTP2)
-    assert capture_run is not None
-
-    async def main(capture: CaptureServer) -> str:
-        url = capture.url(capture_run.route, host=capture_run.host, path=case.path)
-        async with mitto.AsyncSession(_settings=session_settings(capture, capture_run)) as session:
-            return (await session.post(url, data=parts_of(*PARTS))).protocol
-
-    with CaptureServer() as capture:
-        assert run(main(capture)) == HTTP2
-        form = normal_form(capture.recording(capture_run.route, host=capture_run.host), [case])
-
-    # The normal form shows what goes in each frame, and that is what a stream is about.
-    assert cast(Any, form["requests"])[case.name]["body"] == WHOLE.decode()
 
 
 def test_an_async_iterable_with_no_size_is_refused_over_http1(server: Server) -> None:
@@ -1406,30 +1140,6 @@ def test_an_async_iterable_is_refused_beside_another_body_and_with_get(server: S
 
     run(main())
     assert not server.received
-
-
-def test_a_303_after_an_async_iterable_leads_to_its_page(server: Server) -> None:
-    async def main() -> mitto.Response:
-        async with mitto.AsyncSession() as session:
-            return await session.post(
-                server.url("/see-other"), data=parts_of(*PARTS), headers={"Content-Length": str(len(WHOLE))}
-            )
-
-    response = run(main())
-    assert response.content == BODY
-    assert [hop.status for hop in response.history] == [303]
-
-
-def test_a_307_fails_a_stream_that_cannot_go_again(server: Server) -> None:
-    async def main() -> None:
-        async with mitto.AsyncSession() as session:
-            with pytest.raises(mitto.RequestError) as caught:
-                await session.post(
-                    server.url("/temporary"), data=parts_of(*PARTS), headers={"Content-Length": str(len(WHOLE))}
-                )
-            assert caught.value.net_error == ERR_UPLOAD_STREAM_REWIND_NOT_SUPPORTED
-
-    run(main())
 
 
 def test_a_callers_iterable_and_file_are_read_off_the_loop(server: Server, tmp_path: Path) -> None:

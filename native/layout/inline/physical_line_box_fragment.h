@@ -29,6 +29,8 @@ class PhysicalLineBoxFragment final : public PhysicalFragment {
     // that are ignored for margin collapsing and for other purposes.
     // https://drafts.csswg.org/css2/box.html#collapsing-margins
     kEmptyLineBox,
+    // The line of a ruby annotation, which only a FragmentItem is.
+    kRubyLineBox,
   };
 
   static const PhysicalLineBoxFragment* Create(LineBoxFragmentBuilder* builder);

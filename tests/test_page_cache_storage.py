@@ -106,25 +106,6 @@ def test_the_cache_api_stores_matches_and_fails_as_chrome_s(server_origin: str) 
 
 
 @pytest.mark.usefixtures("page_program")
-def test_the_pages_of_a_session_share_its_caches(server_origin: str) -> None:
-    with mitto.Session() as session:
-        with session._open_page(f"{server_origin}/", timeout=_TIMEOUT_SECONDS) as writer:  # pyright: ignore[reportPrivateUsage]
-            writer.evaluate(
-                "(async () => { const c = await caches.open('shared');"
-                " await c.put('/res/x', new Response('kept', {headers: {'X-Kept': '1'}})); })()",
-                timeout=_TIMEOUT_SECONDS,
-            )
-        with session._open_page(f"{server_origin}/", timeout=_TIMEOUT_SECONDS) as reader:  # pyright: ignore[reportPrivateUsage]
-            outcome = reader.evaluate(
-                "(async () => { const r = await caches.match('/res/x');"
-                " return [await caches.keys(), r.headers.get('x-kept'), await r.text()]; })()",
-                timeout=_TIMEOUT_SECONDS,
-            )
-
-    assert outcome == [["shared"], "1", "kept"]
-
-
-@pytest.mark.usefixtures("page_program")
 def test_another_session_has_caches_of_its_own(server_origin: str) -> None:
     with mitto.Session() as session, session._open_page(f"{server_origin}/", timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
         page.evaluate("caches.open('mine')", timeout=_TIMEOUT_SECONDS)

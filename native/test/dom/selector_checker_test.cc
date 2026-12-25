@@ -192,6 +192,28 @@ TEST(SelectorCheckerTest, Parts) {
   EXPECT_FALSE(applies(u"div::part(a)"));
 }
 
+// HTMLDocument::IsCaseSensitiveAttribute() asks whether the selector says
+// anything of a namespace, not which one the attribute has.
+TEST(SelectorCheckerTest, CaseOfAttributes) {
+  const TestDocument document(
+      u"<!doctype html><p id=a align=left title=left></p>");
+  const struct {
+    std::u16string_view selector;
+    bool applies;
+  } kCases[] = {
+      {u"[align=LEFT]", true},    {u"[|align=LEFT]", false},
+      {u"[*|align=LEFT]", false}, {u"[|align=left]", true},
+      {u"[|align=LEFT i]", true}, {u"[*|align=LEFT i]", true},
+      {u"[title=LEFT]", false},   {u"[title=LEFT i]", true},
+  };
+  for (const auto& test : kCases) {
+    SCOPED_TRACE(base::UTF16ToUTF8(test.selector));
+    EXPECT_EQ(
+        Applies(test.selector, {.element = &document.ById(u"a")}, &*document),
+        test.applies);
+  }
+}
+
 TEST(SelectorCheckerTest, HostAndSlotted) {
   const TestDocument document(
       u"<!doctype html><div id=host class=c><template shadowrootmode=open>"

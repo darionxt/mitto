@@ -101,11 +101,11 @@ std::optional<double> TestElement::ContainerHeight() const {
   return 200;
 }
 
-double TestElement::SiblingIndex() const {
+double TestElement::SiblingIndex(const Node* value_tree) const {
   return 2;
 }
 
-double TestElement::SiblingCount() const {
+double TestElement::SiblingCount(const Node* value_tree) const {
   return 5;
 }
 

@@ -6,6 +6,7 @@
 
 #include "base/check_op.h"
 #include "mitto/bindings/script_wrappable.h"
+#include "mitto/layout/geometry/logical_size.h"
 #include "mitto/layout/geometry/writing_mode_converter.h"
 #include "mitto/layout/inline/fragment_items.h"
 #include "mitto/layout/inline/inline_node.h"
@@ -167,7 +168,27 @@ void FragmentItemsBuilder::AddLine(const PhysicalLineBoxFragment& line_fragment,
 
   AddItems(line_items.AsSpan());
 
-  // Ruby annotations are not lines of their own yet: they come with ruby.
+  for (const LogicalLineContainer::AnnotationLine& annotation_line :
+       line_container->AnnotationLineList()) {
+    const size_t annotation_line_start_index = items_.size();
+    const LogicalLineItem* const first_child =
+        annotation_line->FirstInFlowChild();
+    if (!first_child) {
+      continue;
+    }
+
+    const LogicalOffset line_offset = first_child->Offset();
+    const PhysicalSize size = ToPhysicalSize(
+        LogicalSize(annotation_line->LastInFlowChild()->rect.InlineEndOffset() -
+                        line_offset.inline_offset,
+                    annotation_line.metrics.LineHeight()),
+        GetWritingMode());
+    // The offset must be relative to the base line box for now.
+    items_.emplace_back(line_offset, size, line_fragment);
+    AddItems(annotation_line->AsSpan());
+    items_[annotation_line_start_index].item.SetDescendantsCount(
+        static_cast<uint32_t>(items_.size() - annotation_line_start_index));
+  }
 
   // All children are added. Create an item for the start of the line.
   FragmentItem& line_item = items_[line_start_index].item;

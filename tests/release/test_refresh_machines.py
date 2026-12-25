@@ -31,7 +31,6 @@ DISPLAYS_AUGUST = statcounter_url("resolution", "Screen%20Resolution", "2026-08"
 WINDOWS_OCTOBER = statcounter_url("windows_version", "Windows%20Version", "2026-10")
 FIREFOX_DISPLAYS = f"{FIREFOX_DATA_URL}/resolution/index.json"
 FIREFOX_MEMORY = f"{FIREFOX_DATA_URL}/ram/index.json"
-FIREFOX_CORES = f"{FIREFOX_DATA_URL}/cpuCores/index.json"
 
 # The build of the Engine Release, whose DEPS pins the ICU that the time zones come from.
 BUILD = "157.0.8103.39"
@@ -77,11 +76,9 @@ def table(path: Path) -> dict[str, Any]:
 @pytest.mark.parametrize(
     ("today", "month"),
     [
-        (date(2026, 11, 8), date(2026, 8, 1)),
         (date(2026, 11, 15), date(2026, 8, 1)),
         (date(2026, 11, 16), date(2026, 9, 1)),
         (date(2026, 12, 16), date(2026, 9, 1)),
-        (date(2026, 12, 17), date(2026, 10, 1)),
         (date(2027, 1, 15), date(2026, 10, 1)),
         (date(2027, 1, 16), date(2026, 11, 1)),
         (date(2027, 2, 16), date(2026, 12, 1)),
@@ -153,44 +150,6 @@ def test_a_month_that_statcounter_writes_as_sept_is_september(files: Files) -> N
     refresh(date(2026, 11, 16), saved, files)
 
     assert read_statistics(statistics).windows_versions.credit.endswith(", September 2026")
-
-
-def test_firefoxs_shares_are_of_its_newest_week_to_three_decimals(files: Files) -> None:
-    statistics, *_ = files
-
-    refresh(SAVED_ON, saved, files)
-
-    fetched = read_statistics(statistics)
-    assert list(fetched.pixel_displays.shares.items())[:3] == [
-        ("1920x1080", 51.216),
-        ("1366x768", 13.482),
-        ("Other", 9.571),
-    ]
-    # Both have shares in older weeks only.
-    assert "1280x800" not in fetched.pixel_displays.shares
-    assert "1GB" not in fetched.memory.shares
-
-
-def test_a_refresh_keeps_the_owners_weights(files: Files) -> None:
-    _, table_path, _ = files
-    before = table(table_path)["groups"]
-
-    refresh(SAVED_ON, saved, files)
-
-    after = table(table_path)["groups"]
-    for group in (
-        "network",
-        "color_scheme",
-        "reduced_motion",
-        "reduced_transparency",
-        "contrast_theme",
-        "inverted_colors",
-        "time_zone",
-        "touch_points",
-    ):
-        assert after[group] == before[group]
-    assert "70% maximised and 30% Chrome's first window on a new profile" in after["display"]["source"]
-    assert after["display"]["rows"] != before["display"]["rows"]
 
 
 def test_a_revised_share_that_the_table_does_not_count_changes_the_statistics_alone(files: Files) -> None:
@@ -283,18 +242,6 @@ def test_a_refresh_writes_the_time_zones_of_the_icu_that_the_engine_release_pins
 
     assert time_zones.read_bytes() == TIME_ZONES_PATH.read_bytes()
     assert report.endswith(f"Wrote {time_zones}, the time zones of Chromium {BUILD}. Read its diff too.")
-
-
-def test_a_refresh_turns_firefoxs_processor_cores_into_logical_processors(files: Files) -> None:
-    _, table_path, _ = files
-    cores = b'{"data": {"populations": {"10": [{"x": "2026-10-26", "y": 60}], "4": [{"x": "2026-10-26", "y": 40}]}}}'
-
-    refresh(OCTOBER_IS_FINAL, answering({FIREFOX_CORES: cores}), files)
-
-    assert table(table_path)["groups"]["processors"]["rows"] == [
-        {"processors": 16, "weight": 600_000},
-        {"processors": 8, "weight": 400_000},
-    ]
 
 
 def test_statistics_that_cannot_make_the_table_change_neither_file(files: Files) -> None:

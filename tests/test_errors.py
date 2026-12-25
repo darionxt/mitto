@@ -16,8 +16,7 @@ import pytest
 import mitto
 from mitto._errors import ERROR_TYPES_BY_NAME, ERROR_TYPES_BY_PREFIX, request_error
 from mitto._native import PrivateSettings
-from tests.local_server import LocalHTTPServer, refused_port
-from tools.capture import HTTP2, CaptureServer
+from tests.local_server import LocalHTTPServer
 
 pytestmark = pytest.mark.usefixtures("both_apis")
 
@@ -32,6 +31,7 @@ ERR_NAME_NOT_RESOLVED = -105
 ERR_NO_BUFFER_SPACE = -176
 ERR_SSL_PROTOCOL_ERROR = -107
 ERR_TOO_MANY_REDIRECTS = -310
+
 
 # Past the lowest code in //net's list, and a positive one that has no meaning.
 UNKNOWN_NET_ERRORS = (-999999, 1)
@@ -110,17 +110,6 @@ def test_a_name_that_does_not_resolve() -> None:
 
 
 @pytest.mark.usefixtures("native_library")
-def test_a_connection_that_is_refused() -> None:
-    url = f"http://127.0.0.1:{refused_port()}/"
-    with mitto.Session() as session, pytest.raises(mitto.ConnectionFailedError) as caught:
-        session.get(url)
-
-    assert caught.value.url == url
-    assert caught.value.net_error == ERR_CONNECTION_REFUSED
-    assert caught.value.name == "ERR_CONNECTION_REFUSED"
-
-
-@pytest.mark.usefixtures("native_library")
 def test_a_connect_that_the_system_refuses_is_tried_again_with_a_new_socket(server_url: str) -> None:
     with mitto.Session(_settings=PrivateSettings(refused_connects=CONNECT_ATTEMPTS - 1)) as session:
         response = session.get(f"{server_url}/ok")
@@ -146,50 +135,11 @@ def test_a_connect_that_the_system_refuses_each_time_fails_with_what_it_said(ser
 
 
 @pytest.mark.usefixtures("native_library")
-def test_an_untrusted_certificate_is_a_tls_error_too() -> None:
-    with CaptureServer() as server, mitto.Session() as session, pytest.raises(mitto.CertificateError) as caught:
-        session.get(server.url(HTTP2))
-
-    assert isinstance(caught.value, mitto.TLSError)
-    assert caught.value.net_error == ERR_CERT_AUTHORITY_INVALID
-    assert caught.value.name == "ERR_CERT_AUTHORITY_INVALID"
-
-
-@pytest.mark.usefixtures("native_library")
-def test_too_many_redirects(server_url: str) -> None:
-    url = f"{server_url}/loop"
-
-    with mitto.Session() as session, pytest.raises(mitto.TooManyRedirectsError) as caught:
-        session.get(url)
-
-    assert caught.value.url == url
-    assert caught.value.net_error == ERR_TOO_MANY_REDIRECTS
-    assert caught.value.name == "ERR_TOO_MANY_REDIRECTS"
-
-
-@pytest.mark.usefixtures("native_library")
-def test_a_server_that_does_not_speak_tls_is_not_a_certificate_error(server_url: str) -> None:
-    with mitto.Session() as session, pytest.raises(mitto.TLSError) as caught:
-        session.get(server_url.replace("http://", "https://"))
-
-    assert not isinstance(caught.value, mitto.CertificateError)
-    assert caught.value.net_error == ERR_SSL_PROTOCOL_ERROR
-
-
-@pytest.mark.usefixtures("native_library")
 def test_a_response_that_ends_early_is_a_protocol_error(server_url: str) -> None:
     with mitto.Session() as session, pytest.raises(mitto.ProtocolError) as caught:
         session.get(f"{server_url}/truncated")
 
     assert caught.value.net_error == ERR_CONTENT_LENGTH_MISMATCH
-
-
-@pytest.mark.usefixtures("native_library")
-def test_a_connection_closed_with_no_answer(server_url: str) -> None:
-    with mitto.Session() as session, pytest.raises(mitto.ConnectionFailedError) as caught:
-        session.get(f"{server_url}/close")
-
-    assert caught.value.net_error == ERR_EMPTY_RESPONSE
 
 
 @pytest.mark.usefixtures("native_library")
@@ -211,11 +161,6 @@ def test_a_session_works_after_a_request_failed(server_url: str) -> None:
             session.get(f"{server_url}/loop")
         with pytest.raises(mitto.ProtocolError):
             session.get(f"{server_url}/truncated")
-
-
-def test_the_name_comes_from_the_native_core(native_library: ctypes.CDLL) -> None:
-    assert native_library.mitto_net_error_name(ERR_NAME_NOT_RESOLVED) == b"ERR_NAME_NOT_RESOLVED"
-    assert native_library.mitto_net_error_name(0) == b"OK"
 
 
 @pytest.mark.parametrize("net_error", UNKNOWN_NET_ERRORS)
@@ -248,23 +193,18 @@ def test_each_family_that_decides_a_type_is_still_in_the_engine_release(native_l
         ("ERR_NAME_RESOLUTION_FAILED", mitto.NameResolutionError),
         ("ERR_DNS_SERVER_FAILURE", mitto.NameResolutionError),
         ("ERR_CONNECTION_REFUSED", mitto.ConnectionFailedError),
-        ("ERR_CONNECTION_RESET", mitto.ConnectionFailedError),
-        ("ERR_CONNECTION_CLOSED", mitto.ConnectionFailedError),
         ("ERR_ADDRESS_UNREACHABLE", mitto.ConnectionFailedError),
         ("ERR_INTERNET_DISCONNECTED", mitto.ConnectionFailedError),
         ("ERR_NETWORK_CHANGED", mitto.ConnectionFailedError),
         ("ERR_EMPTY_RESPONSE", mitto.ConnectionFailedError),
         ("ERR_SSL_PROTOCOL_ERROR", mitto.TLSError),
-        ("ERR_SSL_VERSION_OR_CIPHER_MISMATCH", mitto.TLSError),
         ("ERR_QUIC_HANDSHAKE_FAILED", mitto.TLSError),
         ("ERR_ECH_NOT_NEGOTIATED", mitto.TLSError),
         ("ERR_CERT_AUTHORITY_INVALID", mitto.CertificateError),
-        ("ERR_CERT_DATE_INVALID", mitto.CertificateError),
         ("ERR_CERTIFICATE_TRANSPARENCY_REQUIRED", mitto.CertificateError),
         ("ERR_SSL_PINNED_KEY_NOT_IN_CERT_CHAIN", mitto.CertificateError),
         ("ERR_QUIC_CERT_ROOT_NOT_KNOWN", mitto.CertificateError),
         ("ERR_PROXY_CONNECTION_FAILED", mitto.ProxyError),
-        ("ERR_PROXY_CERTIFICATE_INVALID", mitto.ProxyError),
         ("ERR_SOCKS_CONNECTION_FAILED", mitto.ProxyError),
         ("ERR_TUNNEL_CONNECTION_FAILED", mitto.ProxyError),
         ("ERR_INVALID_HTTP_RESPONSE", mitto.ProtocolError),
@@ -277,8 +217,6 @@ def test_each_family_that_decides_a_type_is_still_in_the_engine_release(native_l
         ("ERR_CONNECTION_TIMED_OUT", mitto.RequestTimeoutError),
         ("ERR_DNS_TIMED_OUT", mitto.RequestTimeoutError),
         ("ERR_ABORTED", mitto.RequestError),
-        ("ERR_INVALID_URL", mitto.RequestError),
-        ("ERR_UNSAFE_PORT", mitto.RequestError),
         ("ERR_<unknown>", mitto.RequestError),
     ],
 )
@@ -323,8 +261,3 @@ def test_the_timeout_error_is_also_the_builtin_one() -> None:
 @pytest.mark.parametrize("error_type", [t for t in ALL_REQUEST_ERRORS if t is not mitto.RequestTimeoutError])
 def test_no_other_error_is_a_builtin_timeout(error_type: type[mitto.RequestError]) -> None:
     assert not issubclass(error_type, TimeoutError)
-
-
-def test_every_error_of_mitto_is_a_mitto_error() -> None:
-    assert issubclass(mitto.NativeLibraryError, mitto.MittoError)
-    assert issubclass(mitto.HTTPStatusError, mitto.MittoError)

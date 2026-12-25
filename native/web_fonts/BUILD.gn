@@ -1,0 +1,56 @@
+# The fonts that a page loads, from the network or from a script: unpacked and
+# sanitized by OTS, as Chrome does before anything else reads them. A target of
+# its own, without V8 and without //mitto/fonts, so that the sanitizer builds
+# of a pull request test and fuzz what reads a server's bytes.
+
+import("//build/config/sanitizers/sanitizers.gni")
+
+source_set("decoder") {
+  sources = [
+    "web_font_decoder.cc",
+    "web_font_decoder.h",
+  ]
+  public_deps = [ "//base" ]
+  deps = [ "//third_party/ots" ]
+}
+
+# Decodes the fuzz target's seeds, broken files and one that unpacks to more
+# than Chrome takes.
+executable("web_font_decoder_test") {
+  sources = [
+    "//mitto/test/sfnt_tables.cc",
+    "//mitto/test/sfnt_tables.h",
+    "//mitto/test/unit_test.cc",
+    "//mitto/test/unit_test.h",
+    "//mitto/test/web_font_decoder_test.cc",
+  ]
+  deps = [
+    ":decoder",
+    "//base",
+  ]
+}
+
+# Only the fuzz build loads this, so that no other build reads //testing.
+if (use_libfuzzer) {
+  import("//testing/libfuzzer/fuzzer_test.gni")
+
+  fuzzer_test("web_font_fuzzer") {
+    sources = [
+      "//mitto/test/sfnt_tables.cc",
+      "//mitto/test/sfnt_tables.h",
+      "//mitto/test/web_font_fuzzer.cc",
+    ]
+    deps = [
+      ":decoder",
+      "//base",
+    ]
+  }
+}
+
+group("web_fonts") {
+  testonly = use_libfuzzer
+  deps = [ ":web_font_decoder_test" ]
+  if (use_libfuzzer) {
+    deps += [ ":web_font_fuzzer" ]
+  }
+}

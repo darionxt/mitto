@@ -915,7 +915,7 @@ def test_a_use_element_takes_a_load_of_its_url_that_an_unused_preload_of_an_imag
         "addEventListener('DOMContentLoaded', () => setTimeout(() => {"
         " const second = document.createElementNS('http://www.w3.org/2000/svg', 'use');"
         " second.id = 'second'; second.onload = second.onerror = note; second.setAttribute('href', 'sprite.svg#b');"
-        " document.getElementById('root').append(second); }, 0));</script>"
+        " document.getElementById('root').append(second); fetch('added'); }, 0));</script>"
         "<svg id='root' width='1' height='1'><use id='first' href='sprite.svg#a' onload='note(event)'"
         " onerror='note(event)'/></svg>"
         "<script>document.write('<script src=writes.js><\\/script><img src=sprite.svg>');</script>",
@@ -923,7 +923,8 @@ def test_a_use_element_takes_a_load_of_its_url_that_an_unused_preload_of_an_imag
 
     def answer_later() -> None:
         _wait_for_count(server, "/sprite.svg", 2)
-        time.sleep(1)
+        # The page asks for this once it has added the second use element.
+        server.wait_for_path("/added")
         hold.set()
 
     answerer = threading.Thread(target=answer_later)

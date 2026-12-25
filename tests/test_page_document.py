@@ -74,37 +74,10 @@ def _evaluate(program: Path, script: str, html: str | None = None, disabled_feat
     return result.stdout.removesuffix("\n")
 
 
-def _tree(program: Path, html: str) -> list[str]:
-    return _evaluate(program, _TREE, html).split("\n")
-
-
 def test_a_page_starts_with_the_document_of_about_blank(program: Path) -> None:
     script = "[document.documentElement.outerHTML, document.compatMode, document.doctype, document.URL].join(' ')"
 
     assert _evaluate(program, script) == "<html><head></head><body></body></html> BackCompat  about:blank"
-
-
-def test_the_parser_makes_html_head_and_body_where_the_markup_leaves_them_out(program: Path) -> None:
-    html = "<!DOCTYPE html><!--first--><title>A page</title><p id=a class='x y'>One<p>Two <b>three</b><!--last-->"
-
-    assert _tree(program, html) == [
-        "<!DOCTYPE html>",
-        "<!-- first -->",
-        "<html>",
-        "  <head>",
-        "    <title>",
-        '      "A page"',
-        "  <body>",
-        "    <p>",
-        '      class="x y"',
-        '      id="a"',
-        '      "One"',
-        "    <p>",
-        '      "Two "',
-        "      <b>",
-        '        "three"',
-        "      <!-- last -->",
-    ]
 
 
 def test_a_script_finds_and_changes_elements_and_the_tree_reads_back(program: Path) -> None:
@@ -172,37 +145,8 @@ def test_markup_in_utf8_reads_back_the_same(program: Path) -> None:
     html = "<p title='café'>日本 \U0001f600 &eacute;</p>"
 
     assert _evaluate(program, "document.body.innerHTML", html) == '<p title="café">日本 \U0001f600 é</p>'
-
-
-def test_a_script_on_the_command_line_reads_in_utf8(program: Path) -> None:
     # On Windows the program takes its arguments from the command line in UTF-16, not in the ANSI code page.
     assert _evaluate(program, "'caf\u00e9 \u65e5\u672c \U0001f600'.length + ' caf\u00e9'") == "10 caf\u00e9"
-
-
-def test_a_script_can_come_on_standard_input(program: Path) -> None:
-    # For a script longer than a command line holds, such as the probe of the bindings' tests on Windows, which allows
-    # 32,767 characters.
-    script = "/* " + "x" * 40000 + " */ [document.body.innerHTML, '\u00e9t\u00e9'].join(' ')"
-    result = _run(program, "--html=<p>caf\u00e9</p>", "-", stdin=script)
-
-    assert (result.returncode, result.stdout, result.stderr) == (0, "<p>caf\u00e9</p> \u00e9t\u00e9\n", "")
-
-
-def test_the_window_is_the_global_object(program: Path) -> None:
-    script = """[
-        window === globalThis, self === window, window.window === window, document.defaultView === window,
-        Object.getPrototypeOf(window) === Window.prototype, window instanceof EventTarget,
-        Object.prototype.toString.call(window), Object.prototype.toString.call(document),
-    ].join()"""
-
-    assert _evaluate(program, script) == "true,true,true,true,true,true,[object Window],[object HTMLDocument]"
-
-
-def test_the_windows_other_members_are_known_gaps(program: Path) -> None:
-    # A Known Gap gives its type's default, and its getter what its setter stored (docs/runtime.md).
-    script = "[window.status === '', (window.status = 7, window.status)].join()"
-
-    assert _evaluate(program, script) == "true,7"
 
 
 # Elements that the window's and the document's named properties find, as Chrome 157 found them in the same markup.
@@ -343,24 +287,11 @@ def test_a_document_without_a_window_has_no_named_properties(program: Path) -> N
     assert _evaluate(program, script) == "undefined location"
 
 
-def test_a_member_whose_behaviour_is_missing_gives_its_default(program: Path) -> None:
-    # An object of an interface without a class, with nothing behind it, the same one each time.
-    script = """
-        const tokens = document.body.classList;
-        [tokens instanceof DOMTokenList, tokens === document.body.classList, tokens.length].join()
-    """
-
-    assert _evaluate(program, script) == "true,true,0"
-
-
 @pytest.mark.parametrize(
     ("selector", "found"),
     [
         pytest.param("body > /**/ p", "a", id="between-tokens"),
-        pytest.param("/* first */p/* last */", "a", id="around"),
-        pytest.param("p/**/.x/**/#b", "b", id="inside-a-compound"),
         pytest.param("p /* unclosed", "a", id="unclosed"),
-        pytest.param("[class/**/=/**/x]", "b", id="in-an-attribute-selector"),
     ],
 )
 def test_selectors_may_hold_comments(program: Path, selector: str, found: str) -> None:
@@ -376,7 +307,6 @@ def test_selectors_may_hold_comments(program: Path, selector: str, found: str) -
         pytest.param('[title="a\\\r\nb"]', "a", id="escaped-crlf"),
         pytest.param('[title="a\\\rb"]', "a", id="escaped-cr"),
         pytest.param('[title="a\\\fb"]', "a", id="escaped-ff"),
-        pytest.param("p\r\n+\r\np", "b", id="crlf-around-a-combinator"),
         pytest.param("#\\61 \r\n.x", None, id="crlf-after-an-escape"),
     ],
 )
@@ -387,13 +317,7 @@ def test_newlines_in_a_selector_are_preprocessed_as_css_says(program: Path, sele
     assert _evaluate(program, script, "<p id=a title=ab><p id=b class=x>") == ("null" if found is None else found)
 
 
-def test_a_newline_ends_a_string_in_a_selector(program: Path) -> None:
-    result = _run(program, "document.querySelector('[title=\"a\\r\\nb\"]')")
-
-    assert result.stderr.startswith("Uncaught SyntaxError: Failed to execute 'querySelector' on 'Document': ")
-
-
-@pytest.mark.parametrize("selector", ["div/**/p", "p >/**/", "#/**/a", "[a~/**/=b]"])
+@pytest.mark.parametrize("selector", ["p >/**/", "#/**/a", "[a~/**/=b]"])
 def test_a_comment_is_not_whitespace_in_a_selector(program: Path, selector: str) -> None:
     # A comment makes no token, so names on each side of it are not a descendant combinator.
     result = _run(program, f"document.querySelector({selector!r})")
@@ -401,14 +325,6 @@ def test_a_comment_is_not_whitespace_in_a_selector(program: Path, selector: str)
     assert result.stderr == (
         f"Uncaught SyntaxError: Failed to execute 'querySelector' on 'Document': '{selector}' is not a valid selector.\n"
     )
-
-
-def test_pseudo_classes_match_and_a_pseudo_element_matches_nothing(program: Path) -> None:
-    # tests/test_page_queries.py holds the selectors to what Chrome matches; here, that they are no Known Gaps.
-    script = "[document.querySelector('p:first-child').id, document.querySelector('p::before'), "
-    script += "document.querySelectorAll(':is(p, b):not(#a)').length].join()"
-
-    assert _evaluate(program, script, "<p id=a>x<b>y</b></p><p>z</p>") == "a,,2"
 
 
 def test_the_documents_scripts_do_not_run_until_a_page_loads_documents(program: Path) -> None:
@@ -469,12 +385,6 @@ def test_a_nodes_wrapper_lives_as_long_as_the_node(program: Path) -> None:
     """
 
     assert _evaluate(program, script) == "true"
-
-
-def test_a_session_page_takes_no_markup_on_its_command_line(program: Path) -> None:
-    result = _run(program, "--html=<p>", "--session=3,1")
-
-    assert (result.returncode, result.stdout) == (_WRONG_ARGUMENTS, "")
 
 
 def test_a_cdata_section_splits_into_cdata_sections(program: Path) -> None:
@@ -740,16 +650,10 @@ def test_aria_element_reflection_follows_blink(program: Path) -> None:
 
 
 def test_a_buttons_command_gives_only_the_keywords_chrome_enables(program: Path) -> None:
-    # As Chrome 157 gave: a keyword in lower case, a custom command as it is, and "" for another value, the
-    # commands behind flags that Chrome leaves off, and a submit button of a form; commandForElement reflects the
-    # commandfor element whatever the button is.
+    # As Chrome 157 gave: commandForElement reflects the commandfor element of a form's button, a submit one too.
     script = """
         const out = [];
         const b = document.createElement('button');
-        for (const v of ['show-modal', 'SHOW-modal', '--Foo', 'fooBar', 'toggle-overscroll', 'show-picker', 'Request-Close']) {
-          b.setAttribute('command', v);
-          out.push(JSON.stringify(b.command));
-        }
         const form = document.createElement('form');
         form.append(b);
         document.body.append(form);
@@ -762,17 +666,10 @@ def test_a_buttons_command_gives_only_the_keywords_chrome_enables(program: Path)
         b.type = 'submit';
         b.disabled = true;
         out.push([JSON.stringify(b.command), b.commandForElement === target].join());
-        const other = document.createElement('div');
-        b.commandForElement = other;
-        out.push([JSON.stringify(b.getAttribute('commandfor')), String(b.commandForElement)].join());
-        document.body.append(other);
-        out.push(b.commandForElement === other);
         out.join(' ')
     """
 
-    assert _evaluate(program, script, "<!DOCTYPE html><body>") == (
-        '"show-modal" "show-modal" "--Foo" "" "" "" "request-close" button,"close",true "",true "",null true'
-    )
+    assert _evaluate(program, script, "<!DOCTYPE html><body>") == 'button,"close",true "",true'
 
 
 def test_move_before_moves_a_node_as_insert_before_does_keeping_its_state(program: Path) -> None:

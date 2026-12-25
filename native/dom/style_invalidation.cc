@@ -51,9 +51,17 @@ bool IsForSelectorsAlone(const QualifiedName& name) {
                                  name.local_name.starts_with(u"data-"));
 }
 
-// Whether the element has to do with the styles of others by more than rules:
-// as the part of a form, of a select, of a picture or of the head, with a
-// shadow tree, or as a child that the user agent's sheets count.
+// An element with a shadow tree, one of MathML, or a sheet in SVG. Others go by
+// it and by its children.
+bool IsMoreThanAnHtmlElement(const Element& element) {
+  return element.GetShadowRoot() ||
+         element.NamespaceURI() == html_names::kMathMlNamespace ||
+         (!element.IsHTMLElement() && element.LocalName() == u"style");
+}
+
+// Whether the element has to do with the styles of others by more than rules
+// as it comes, goes or changes: as the part of a form, of a select, of a
+// picture or of the head, or as a child that the user agent's sheets count.
 bool IsMoreThanAnElement(const Element& element) {
   static constexpr auto kNames = base::MakeFixedFlatSet<std::u16string_view>(
       {u"base",   u"body",    u"button",   u"datalist", u"details", u"fieldset",
@@ -61,16 +69,21 @@ bool IsMoreThanAnElement(const Element& element) {
        u"input",  u"legend",  u"link",     u"meta",     u"object",  u"optgroup",
        u"option", u"output",  u"picture",  u"select",   u"slot",    u"source",
        u"style",  u"summary", u"textarea"});
-  if (element.GetShadowRoot()) {
-    return true;
-  }
-  if (!element.IsHTMLElement()) {
-    return element.NamespaceURI() == html_names::kMathMlNamespace ||
-           element.LocalName() == u"style";
-  }
-  return kNames.contains(element.LocalName()) ||
-         static_cast<const HTMLElement&>(element)
-             .IsFormAssociatedCustomElement();
+  return IsMoreThanAnHtmlElement(element) ||
+         (element.IsHTMLElement() && (kNames.contains(element.LocalName()) ||
+                                      static_cast<const HTMLElement&>(element)
+                                          .IsFormAssociatedCustomElement()));
+}
+
+// Whether others go by the children of `parent` also where those are no more
+// than elements and text: by the text of a sheet or a text area, the first
+// child of a select, or what a slot or an object shows. All that others go by
+// in a body, a form or a fieldset is more than an element itself.
+bool HasMoreThanChildren(const Element& parent) {
+  static constexpr auto kNames = base::MakeFixedFlatSet<std::u16string_view>(
+      {u"details", u"object", u"select", u"slot", u"style", u"textarea"});
+  return IsMoreThanAnHtmlElement(parent) ||
+         (parent.IsHTMLElement() && kNames.contains(parent.LocalName()));
 }
 
 // Whether the text in the element is of an option, by whose value its select is
@@ -101,11 +114,9 @@ StyleReach ReachOfAttribute(const StyleEngine& engine,
                             Element& element,
                             std::u16string_view local_name) {
   const StyleReach reach = engine.Features().OfAttribute(local_name);
-  const Element::StyleMarks& marks = element.GetStyleMarks();
-  if (marks.has_attributes_in_queries) {
-    return std::max(reach, StyleReach::kDescendants);
-  }
-  return marks.reads_attributes ? std::max(reach, StyleReach::kElement) : reach;
+  return element.GetStyleMarks().reads_attributes
+             ? std::max(reach, StyleReach::kElement)
+             : reach;
 }
 
 // The names of both lists that the other does not have.
@@ -157,7 +168,7 @@ void DidChangeChildren(StyleEngine& engine,
   if (!container || features.AskForRelatives() ||
       engine.AsksForTextDirection() || engine.AsksForElementsById() ||
       (parent_element &&
-       (IsMoreThanAnElement(*parent_element) || IsInOption(*parent_element)))) {
+       (HasMoreThanChildren(*parent_element) || IsInOption(*parent_element)))) {
     engine.DidChangeEverything();
     return;
   }

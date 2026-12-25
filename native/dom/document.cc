@@ -1939,9 +1939,9 @@ StyleEngine& Document::EnsureStyleEngine(const PageStart& start,
 }
 
 void Document::UpdateStyleAndLayoutTree() {
-  if (!IsCurrentDocumentOfItsWindow()) {
+  if (!IsCurrentDocumentOfItsWindow() || IsInFrameWithoutBox()) {
     // Shutdown() drops them once the window has another document, which shows
-    // only here.
+    // only here, as does the loss of the box around them.
     if (box_tree_) {
       box_tree_->Detach();
       box_tree_ = nullptr;
@@ -1950,7 +1950,7 @@ void Document::UpdateStyleAndLayoutTree() {
   }
   if (!box_tree_) {
     box_tree_ = bindings::MakeGarbageCollected<BoxTree>(
-        *this, EnsureStyleEngine(window_->Start(), MediaValuesFor(*window_)));
+        *this, EnsureStyleEngineOfWindow());
   }
   box_tree_->Update();
 }
@@ -1960,6 +1960,8 @@ void Document::UpdateStyleAndLayout() {
   if (box_tree_) {
     box_tree_->Layout(style_engine_->InitialContainingBlockSize());
   }
+  // In a frame without a box, Blink lays out the view alone.
+  did_first_layout_ |= IsCurrentDocumentOfItsWindow();
   // LocalFrameView::UpdateStyleAndLayout(): once the layout is done, a
   // focused element that can't have the focus any more loses it.
   ClearFocusedElementIfNeeded();
@@ -2043,6 +2045,22 @@ void Document::UpdateLayoutInFrame() {
   }
 }
 
+bool Document::IsInFrameWithoutBox() const {
+  for (const Frame* frame = window_ ? window_->GetFrame() : nullptr; frame;
+       frame = frame->Parent()) {
+    HTMLFrameOwnerElement* const owner = frame->Owner();
+    if (!owner) {
+      continue;
+    }
+    const ComputedStyle* const style = owner->EnsureComputedStyle();
+    if (!style || style->IsEnsuredInDisplayNone() ||
+        style->Display() == EDisplay::kNone || IsInHiddenContent(*owner)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 void Document::AddToTopLayer(Element& element) {
   if (std::ranges::contains(top_layer_elements_.ToVector(), &element)) {
     return;
@@ -2089,8 +2107,22 @@ Element* Document::ViewportDefiningElement() const {
 
 void Document::UpdateStyleAndLayoutTreeForElement(Element& element) {
   if (IsCurrentDocumentOfItsWindow() && element.IsConnected()) {
-    EnsureStyleEngine(window_->Start(), MediaValuesFor(*window_))
-        .EnsureComputedStyle(element);
+    UpdateStyleOfFrameOwner();
+    EnsureStyleEngineOfWindow().EnsureComputedStyle(element);
+  }
+}
+
+StyleEngine& Document::EnsureStyleEngineOfWindow() {
+  // The media values cost more than the look for the engine.
+  return style_engine_
+             ? *style_engine_
+             : EnsureStyleEngine(window_->Start(), MediaValuesFor(*window_));
+}
+
+void Document::UpdateStyleOfFrameOwner() {
+  const Frame* const frame = window_->GetFrame();
+  if (HTMLFrameOwnerElement* const owner = frame ? frame->Owner() : nullptr) {
+    owner->GetDocument().UpdateStyleAndLayoutTreeForElement(*owner);
   }
 }
 

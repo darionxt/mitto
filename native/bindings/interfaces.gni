@@ -436,6 +436,11 @@ mitto_bindings_interfaces = [
     header = "cssom/css_math_value"
   },
   {
+    name = "CSSMatrixComponent"
+    file = "css_matrix_component"
+    header = "cssom/css_transform_component"
+  },
+  {
     name = "CSSMediaRule"
     file = "css_media_rule"
     header = "css_grouping_rule"
@@ -557,20 +562,11 @@ mitto_bindings_interfaces = [
     name = "CSSTransformComponent"
     file = "css_transform_component"
     header = "cssom/css_transform_component"
-    made_by_known_gaps = true
-
-    missing = [
-      "toMatrix",
-    ]
   },
   {
     name = "CSSTransformValue"
     file = "css_transform_value"
     header = "cssom/css_transform_value"
-
-    missing = [
-      "toMatrix",
-    ]
   },
   {
     name = "CSSTranslate"
@@ -1338,6 +1334,8 @@ mitto_bindings_interfaces = [
     implemented = [
       "style",
       "attributeStyleMap",
+      "innerText",
+      "outerText",
       "autocapitalize",
       "dir",
       "translate",
@@ -1776,6 +1774,7 @@ mitto_bindings_interfaces = [
       "text",
       "supports",
       "textContent",
+      "innerText",
       "blocking",
     ]
   },
