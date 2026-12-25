@@ -29,6 +29,8 @@
 
 namespace mitto {
 
+class LayoutBlockFlow;
+
 // A place in a string: before or after the character at `offset`, which may be
 // the length for the end.
 struct TextBoundary {
@@ -50,6 +52,12 @@ PositionInFlatTree FindTextBoundaryForward(const PositionInFlatTree& position,
                                            TextBoundaryFinder finder);
 PositionInFlatTree FindTextBoundaryBackward(const PositionInFlatTree& position,
                                             TextBoundaryFinder finder);
+
+// The block that holds the text at `position` or else the next text after it,
+// around the inline blocks that the text goes on past, or null. Positions whose
+// blocks are the same have the same InlineContents in Blink.
+const LayoutBlockFlow* InlineContentsBlockOf(
+    const PositionInFlatTree& position);
 
 }  // namespace mitto
 

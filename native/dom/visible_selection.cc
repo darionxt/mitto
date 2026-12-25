@@ -30,6 +30,7 @@
 #include "mitto/dom/editing_utilities.h"
 #include "mitto/dom/position.h"
 #include "mitto/dom/selection_adjuster.h"
+#include "mitto/dom/visible_position.h"
 #include "mitto/dom/visible_units.h"
 
 namespace mitto {
@@ -38,10 +39,6 @@ namespace {
 
 // `selection` with each end where a caret may stand, collapsed at the only one
 // that has such a place, or none.
-//
-// Blink's CreateVisiblePosition() goes on from the canonical position: where
-// it is on the line before the one of the position it was asked for, it takes
-// the start of the latter line, a Known Gap until lines are known here.
 template <typename Strategy>
 SelectionTemplate<Strategy> CanonicalizeSelection(
     const SelectionTemplate<Strategy>& selection) {
@@ -49,12 +46,13 @@ SelectionTemplate<Strategy> CanonicalizeSelection(
     return SelectionTemplate<Strategy>();
   }
   const PositionTemplate<Strategy> anchor =
-      CanonicalPositionOf(selection.anchor);
+      CreateVisiblePosition(selection.anchor, selection.affinity).GetPosition();
   if (selection.IsCaret()) {
     return SelectionTemplate<Strategy>::Collapsed(anchor);
   }
   return SelectionTemplate<Strategy>::FromBaseAndExtent(
-      anchor, CanonicalPositionOf(selection.focus));
+      anchor,
+      CreateVisiblePosition(selection.focus, selection.affinity).GetPosition());
 }
 
 template <typename Strategy>
@@ -73,9 +71,12 @@ SelectionTemplate<Strategy> ComputeVisibleSelection(
           ? SelectionTemplate<Strategy>::Collapsed(
                 canonicalized_selection.anchor)
           : canonicalized_selection;
-  return AdjustSelectionType(AdjustSelectionToAvoidCrossingEditingBoundaries(
-      AdjustSelectionToAvoidCrossingShadowBoundaries(
-          granularity_adjusted_selection)));
+  SelectionTemplate<Strategy> editing_adjusted_selection =
+      AdjustSelectionToAvoidCrossingEditingBoundaries(
+          AdjustSelectionToAvoidCrossingShadowBoundaries(
+              granularity_adjusted_selection));
+  editing_adjusted_selection.affinity = passed_selection.affinity;
+  return AdjustSelectionType(editing_adjusted_selection);
 }
 
 template <typename Strategy>
@@ -103,6 +104,31 @@ VisibleSelectionTemplate<Strategy>::VisibleSelectionTemplate(
     const SelectionTemplate<Strategy>& selection)
     : selection_(ComputeVisibleSelection(selection)),
       anchor_is_first_(selection_.IsAnchorFirst()) {}
+
+template <typename Strategy>
+PositionWithAffinityTemplate<Strategy>
+VisibleSelectionTemplate<Strategy>::VisibleStart() const {
+  return CreateVisiblePosition(
+      Start(), IsRange() ? TextAffinity::kDownstream : selection_.affinity);
+}
+
+template <typename Strategy>
+PositionWithAffinityTemplate<Strategy>
+VisibleSelectionTemplate<Strategy>::VisibleEnd() const {
+  return CreateVisiblePosition(
+      End(), IsRange() ? TextAffinity::kUpstream : selection_.affinity);
+}
+
+template <typename Strategy>
+PositionWithAffinityTemplate<Strategy>
+VisibleSelectionTemplate<Strategy>::VisibleFocus() const {
+  if (IsCaret()) {
+    return CreateVisiblePosition(Focus(), selection_.affinity);
+  }
+  return CreateVisiblePosition(Focus(), IsAnchorFirst()
+                                            ? TextAffinity::kDownstream
+                                            : TextAffinity::kUpstream);
+}
 
 template <typename Strategy>
 EphemeralRangeTemplate<Strategy>

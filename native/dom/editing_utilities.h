@@ -67,6 +67,7 @@ const Element* RootEditableElementOf(const PositionInFlatTree& position);
 
 // The outermost editable node around `position` up to the body, even of those
 // that something that is not editable parts, or null.
+const Node* HighestEditableRoot(const Position& position);
 const Node* HighestEditableRoot(const PositionInFlatTree& position);
 
 // Blink's Node::CanContainRangeEndPoint(): whether a position may be in
@@ -92,6 +93,10 @@ bool IsUserSelectContain(const Node& node);
 bool IsHTMLElementNamed(const Node& node, std::u16string_view name);
 // Whether `node` is a table with a box.
 bool IsDisplayInsideTable(const Node* node);
+// Whether `node` has a box that is not in a line, and whether that is a
+// table's, an image's or an hr's.
+bool IsEnclosingBlock(const Node& node);
+bool IsRenderedAsNonInlineTableImageOrHR(const Node& node);
 
 // Blink's AdjustForEditingBoundary() of a position that a hit test found. One
 // whose container is not editable but whose anchor is goes to its offset in
@@ -104,6 +109,11 @@ PositionWithAffinity AdjustForEditingBoundary(const Position& position);
 // The nearest element from `node` up whose box is a block that holds blocks or
 // lines, or the body, or null.
 const Element* EnclosingBlockFlowElement(const Node& node);
+
+// The nearest element from the anchor of `position` up whose box is not in a
+// line, or null. An editable position has none that is not editable.
+const Element* EnclosingBlock(const Position& position);
+const Element* EnclosingBlock(const PositionInFlatTree& position);
 
 // The direction of the nearest block around the node that holds `position`,
 // which is not null.

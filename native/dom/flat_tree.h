@@ -76,11 +76,16 @@ class FlatTreeTraversal {
   static uint32_t CountChildren(const Node& parent);
   // The index of `node` among its siblings.
   static uint32_t Index(const Node& node);
-  static Node* NextSkippingChildren(const Node& node);
-  // The nodes after and before `node` in the order of the tree, or null. Next()
-  // stays in `stay_within`, if that is not null.
+  // The nodes after and before `node` in the order of the tree, or null. They
+  // stay in `stay_within`, if that is not null.
+  static Node* NextSkippingChildren(const Node& node,
+                                    const Node* stay_within = nullptr);
   static Node* Next(const Node& node, const Node* stay_within = nullptr);
   static Node* Previous(const Node& node, const Node* stay_within = nullptr);
+  // The node before `node` where each comes after its children: its last child,
+  // or else the previous sibling of the nearest of its ancestors that has one.
+  static Node* PreviousPostOrder(const Node& node,
+                                 const Node* stay_within = nullptr);
   // Whether `node` is `container` or in it.
   static bool Contains(const Node& container, const Node& node);
   // Whether `node` is in `ancestor`, and not `ancestor` itself.

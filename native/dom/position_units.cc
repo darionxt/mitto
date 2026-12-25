@@ -34,6 +34,7 @@
 #include "mitto/dom/node.h"
 #include "mitto/dom/node_traversal.h"
 #include "mitto/dom/position.h"
+#include "mitto/dom/visible_position.h"
 #include "mitto/dom/visible_units.h"
 
 namespace mitto {
@@ -88,26 +89,36 @@ PositionInFlatTree SkipToStartOfEditingBoundary(
 
 }  // namespace
 
-PositionInFlatTree NextPositionOf(const PositionInFlatTree& position) {
-  const PositionInFlatTree next =
-      CanonicalPositionOf(NextVisuallyDistinctCandidate(
-          position, EditingBoundaryCrossingRule::kCanSkipOver));
-  return CanonicalPositionOf(SkipToEndOfEditingBoundary(next, position));
+PositionInFlatTreeWithAffinity NextPositionOf(
+    const PositionInFlatTreeWithAffinity& position) {
+  const PositionInFlatTreeWithAffinity next = CreateVisiblePosition(
+      NextVisuallyDistinctCandidate(position.GetPosition(),
+                                    EditingBoundaryCrossingRule::kCanSkipOver),
+      position.Affinity());
+  return CreateVisiblePosition(
+      SkipToEndOfEditingBoundary(next.GetPosition(), position.GetPosition()));
 }
 
-PositionInFlatTree PreviousPositionOf(const PositionInFlatTree& position) {
+PositionInFlatTreeWithAffinity PreviousPositionOf(
+    const PositionInFlatTree& position) {
   const PositionInFlatTree previous_position =
       PreviousVisuallyDistinctCandidate(
           position, EditingBoundaryCrossingRule::kCanSkipOver);
   // return null visible position if there is no previous visible position
   if (previous_position.AtStartOfTree()) {
-    return PositionInFlatTree();
+    return PositionInFlatTreeWithAffinity();
   }
-  const PositionInFlatTree previous = CanonicalPositionOf(previous_position);
+
+  // we should always be able to make the affinity downstream, because going
+  // previous from an upstream position can never yield another upstream
+  // position (unless line wrap length is 0!).
+  const PositionInFlatTree previous =
+      CreateVisiblePosition(previous_position).GetPosition();
   if (previous == position) {
-    return PositionInFlatTree();
+    return PositionInFlatTreeWithAffinity();
   }
-  return CanonicalPositionOf(SkipToStartOfEditingBoundary(previous, position));
+  return CreateVisiblePosition(
+      SkipToStartOfEditingBoundary(previous, position));
 }
 
 PositionInFlatTree AdjustForwardPositionToAvoidCrossingEditingBoundaries(

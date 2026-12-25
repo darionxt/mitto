@@ -42,6 +42,11 @@ class LayoutReplaced : public LayoutBox {
   bool RespectsCSSOverflow() const override;
 };
 
+// LayoutObject::IsImage(). Blink makes a LayoutImage for an image, an image
+// button, a <video> and an <audio>, and for an <object> or <embed> whose
+// resource is an image, which mitto does not load.
+bool IsImage(const LayoutObject& object);
+
 template <>
 struct DowncastTraits<LayoutReplaced> {
   static bool AllowFrom(const LayoutObject& object) {

@@ -60,7 +60,6 @@
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/exception_state.h"
-#include "mitto/bindings/per_isolate_data.h"
 #include "mitto/bindings/v8_range.h"
 #include "mitto/dom/attached_traversals.h"
 #include "mitto/dom/character_data.h"
@@ -80,10 +79,9 @@
 #include "mitto/dom/selection_template.h"
 #include "mitto/dom/text.h"
 #include "mitto/dom/trusted_types_util.h"
-#include "mitto/dom/visible_units.h"
+#include "mitto/dom/visible_position.h"
 #include "mitto/dom/window.h"
 #include "v8/include/cppgc/persistent.h"
-#include "v8/include/v8-isolate.h"
 
 namespace mitto {
 
@@ -113,6 +111,12 @@ Node* ChildAt(const Node& parent, uint32_t index) {
 
 std::string NameOf(const Node& node) {
   return base::UTF16ToUTF8(node.NodeName());
+}
+
+// What `unit`, which works in the flat tree, gives for a position of the DOM.
+template <PositionInFlatTree (*unit)(const PositionInFlatTree&)>
+Position InDomTree(const Position& position) {
+  return ToPositionInDomTree(unit(ToPositionInFlatTree(position)));
 }
 
 // The DOM standard's position of a boundary point relative to another, as
@@ -1175,35 +1179,37 @@ void Range::Expand(const std::u16string& unit,
     return;
   }
 
-  using Unit = PositionInFlatTree (*)(const PositionInFlatTree&);
+  using Unit = Position (*)(const Position&);
   Unit start_of_unit = nullptr;
   Unit end_of_unit = nullptr;
   if (unit == u"word") {
-    start_of_unit = StartOfWordPosition;
-    end_of_unit = EndOfWordPosition;
+    start_of_unit = InDomTree<StartOfWordPosition>;
+    end_of_unit = InDomTree<EndOfWordPosition>;
   } else if (unit == u"sentence") {
-    start_of_unit = StartOfSentencePosition;
-    end_of_unit = EndOfSentence;
+    start_of_unit = InDomTree<StartOfSentencePosition>;
+    end_of_unit = InDomTree<EndOfSentence>;
+  } else if (unit == u"block") {
+    start_of_unit = [](const Position& position) {
+      return StartOfParagraph(position);
+    };
+    end_of_unit = [](const Position& position) {
+      return EndOfParagraph(position);
+    };
   } else if (unit == u"document") {
-    start_of_unit = StartOfDocument;
-    end_of_unit = EndOfDocument;
+    start_of_unit = InDomTree<StartOfDocument>;
+    end_of_unit = InDomTree<EndOfDocument>;
   } else {
-    if (unit == u"block") {
-      bindings::PerIsolateData::From(v8::Isolate::GetCurrent())
-          ->ReportKnownGapOfBehaviour("Range.prototype.expand");
-    }
     return;
   }
 
   OwnerDocument().UpdateStyleAndLayout();
   // Where a caret stands at the end of the unit that `position` is in, or null.
   const auto expand = [](const Position& position, Unit end) {
-    const Position visible_position = CanonicalPositionOf(position);
-    if (visible_position.IsNull()) {
-      return Position();
-    }
-    return CanonicalPositionOf(
-        ToPositionInDomTree(end(ToPositionInFlatTree(visible_position))));
+    const Position visible_position =
+        CreateVisiblePosition(position).GetPosition();
+    return visible_position.IsNotNull()
+               ? CreateVisiblePosition(end(visible_position)).GetPosition()
+               : Position();
   };
   const Position start = expand(old_start, start_of_unit);
   const Position end = expand(old_end, end_of_unit);

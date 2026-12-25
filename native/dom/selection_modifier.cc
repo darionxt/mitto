@@ -35,14 +35,22 @@
 #include "mitto/dom/editing_strategy.h"
 #include "mitto/dom/editing_utilities.h"
 #include "mitto/dom/inline_box_position.h"
+#include "mitto/dom/local_caret_rect.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/position.h"
 #include "mitto/dom/position_units.h"
+#include "mitto/dom/selection_modifier_line.h"
 #include "mitto/dom/selection_template.h"
+#include "mitto/dom/visible_position.h"
 #include "mitto/dom/visible_selection.h"
 #include "mitto/dom/visible_units.h"
+#include "mitto/geometry/layout_unit.h"
+#include "mitto/geometry/physical_offset.h"
 #include "mitto/layout/inline/inline_caret_position.h"
 #include "mitto/layout/inline/inline_cursor.h"
+#include "mitto/layout/layout_object.h"
+#include "mitto/layout/map_coordinates.h"
+#include "mitto/layout/map_coordinates_flags.h"
 #include "mitto/style/computed_style_constants.h"
 
 namespace mitto {
@@ -63,36 +71,103 @@ constexpr Way WayTo(SelectionModifyDirection side, TextDirection direction) {
              : Way::kBackward;
 }
 
+constexpr bool IsByLineOrParagraph(TextGranularity granularity) {
+  return granularity == TextGranularity::kLine ||
+         granularity == TextGranularity::kParagraph;
+}
+
 // The text or the atomic inline that a caret at `position` stands at. The
 // cursor is null if there is none.
-InlineCursor CursorAt(const PositionInFlatTree& position,
-                      TextAffinity affinity) {
+InlineCursor CursorAt(const PositionInFlatTreeWithAffinity& position) {
   if (position.IsNull()) {
     return InlineCursor();
   }
-  const PositionInFlatTreeWithAffinity adjusted = ComputeInlineAdjustedPosition(
-      PositionInFlatTreeWithAffinity(position, affinity));
+  const PositionInFlatTreeWithAffinity adjusted =
+      ComputeInlineAdjustedPosition(position);
   if (adjusted.IsNull()) {
     return InlineCursor();
   }
-  return ComputeInlineCaretPosition(
-             PositionWithAffinity(ToPositionInDomTree(adjusted.GetPosition()),
-                                  adjusted.Affinity()))
-      .cursor;
+  return ComputeInlineCaretPosition(ToPositionInDomTree(adjusted)).cursor;
 }
 
-std::optional<TextDirection> DirectionAt(const PositionInFlatTree& position,
-                                         TextAffinity affinity) {
-  const InlineCursor cursor = CursorAt(position, affinity);
+std::optional<TextDirection> DirectionAt(
+    const PositionInFlatTreeWithAffinity& position) {
+  const InlineCursor cursor = CursorAt(position);
   if (!cursor) {
     return std::nullopt;
   }
   return cursor.Current().ResolvedDirection();
 }
 
+// Where a caret at the focus stands. At a line break that is the side that a
+// range does not reach, but for a focus where no line breaks the selection's
+// own.
+PositionInFlatTreeWithAffinity ComputeVisibleFocus(
+    const VisibleSelectionInFlatTree& selection) {
+  const PositionInFlatTree& focus = selection.Focus();
+  if (selection.IsRange() && focus.AnchorNode()->GetLayoutObject() &&
+      !InSameLine(
+          PositionInFlatTreeWithAffinity(focus, TextAffinity::kDownstream),
+          PositionInFlatTreeWithAffinity(focus, TextAffinity::kUpstream))) {
+    return selection.VisibleFocus();
+  }
+  return CreateVisiblePosition(focus, selection.AsSelection().affinity);
+}
+
+// LineDirectionPointForBlockDirectionNavigationOf(): where along the lines a
+// caret at `position` is, in the document's coordinates.
+LayoutUnit LineDirectionPointOf(
+    const PositionInFlatTreeWithAffinity& position) {
+  const LocalCaretRect caret_rect = LocalCaretRectOfPosition(position);
+  if (caret_rect.IsEmpty()) {
+    return LayoutUnit();
+  }
+  // This ignores transforms on purpose, for now. Vertical navigation is done
+  // without consulting transforms, so that 'up' in transformed text is 'up'
+  // relative to the text, not absolute 'up'.
+  const PhysicalOffset caret_point = LocalToAbsolutePoint(
+      *caret_rect.layout_object, caret_rect.rect.MinXMinYCorner(),
+      {MapCoordinatesMode::kIgnoreTransforms});
+  return caret_rect.layout_object->IsHorizontalWritingMode() ? caret_point.left
+                                                             : caret_point.top;
+}
+
+// The line in the first paragraph that way that is not the one of
+// `passed_position`, at `line_direction_point`, or the last line there is.
+PositionInFlatTreeWithAffinity AdjacentParagraphPosition(
+    const PositionInFlatTreeWithAffinity& passed_position,
+    LayoutUnit line_direction_point,
+    Way way) {
+  const auto start_of_paragraph =
+      [](const PositionInFlatTreeWithAffinity& position) {
+        return CreateVisiblePosition(
+                   StartOfParagraph(position.GetPosition(),
+                                    EditingBoundaryCrossingRule::kCanCross))
+            .GetPosition();
+      };
+  if (passed_position.IsNull()) {
+    return passed_position;
+  }
+  const PositionInFlatTree passed_start = start_of_paragraph(passed_position);
+  PositionInFlatTreeWithAffinity position = passed_position;
+  do {
+    const PositionInFlatTreeWithAffinity new_position = CreateVisiblePosition(
+        way == Way::kForward
+            ? NextLinePosition(position, line_direction_point)
+            : PreviousLinePosition(position, line_direction_point));
+    if (new_position.IsNull() ||
+        new_position.GetPosition() == position.GetPosition()) {
+      break;
+    }
+    position = new_position;
+  } while (start_of_paragraph(position) == passed_start);
+  return position;
+}
+
 // `position`, or the edge of what `user-select: all` selects as a whole.
-PositionInFlatTree AdjustForUserSelectAll(const PositionInFlatTree& position,
-                                          Way way) {
+PositionInFlatTreeWithAffinity AdjustForUserSelectAll(
+    const PositionInFlatTreeWithAffinity& position,
+    Way way) {
   if (position.IsNull()) {
     return position;
   }
@@ -101,7 +176,7 @@ PositionInFlatTree AdjustForUserSelectAll(const PositionInFlatTree& position,
   if (!root) {
     return position;
   }
-  return CanonicalPositionOf(
+  return CreateVisiblePosition(
       way == Way::kForward
           ? MostForwardCaretPosition(PositionInFlatTree::AfterNode(*root),
                                      EditingBoundaryCrossingRule::kCanCross)
@@ -109,22 +184,24 @@ PositionInFlatTree AdjustForUserSelectAll(const PositionInFlatTree& position,
                                       EditingBoundaryCrossingRule::kCanCross));
 }
 
-// Blink's SelectionModifier, which here holds one selection for one change. A
-// visible position is its canonical position.
+// Blink's SelectionModifier, which here holds one selection for one change.
 class SelectionModifier {
   STACK_ALLOCATED();
 
  public:
   // `selection` is not none.
   SelectionModifier(const VisibleSelectionInFlatTree& selection,
-                    TextGranularity granularity)
+                    TextGranularity granularity,
+                    LayoutUnit line_direction_point)
       : selection_(selection),
         granularity_(granularity),
-        focus_(CanonicalPositionOf(selection.Focus())) {}
+        line_direction_point_(line_direction_point),
+        focus_(ComputeVisibleFocus(selection)) {}
 
-  // The canonical position that a move or an extension of the selection goes
-  // to, or null.
-  PositionInFlatTree Move(SelectionModifyDirection direction) const {
+  // The visible position that a move or an extension of the selection goes to,
+  // or null.
+  PositionInFlatTreeWithAffinity Move(
+      SelectionModifyDirection direction) const {
     switch (direction) {
       case SelectionModifyDirection::kForward:
         return MoveLogically(Way::kForward);
@@ -137,7 +214,8 @@ class SelectionModifier {
     NOTREACHED();
   }
 
-  PositionInFlatTree Extend(SelectionModifyDirection direction) const {
+  PositionInFlatTreeWithAffinity Extend(
+      SelectionModifyDirection direction) const {
     const TextDirection block_direction = DirectionOfEnclosingBlock();
     Way way = Way::kForward;
     Way user_select_all_way = Way::kForward;
@@ -152,22 +230,28 @@ class SelectionModifier {
       case SelectionModifyDirection::kRight:
         user_select_all_way = WayTo(direction, block_direction);
         // TODO(editing-dev): implement all of the others?
-        way = IsByCharacterOrWord() ? user_select_all_way
-                                    : WayTo(direction, TextDirection::kLtr);
+        way = FollowsTextDirection() ? user_select_all_way
+                                     : WayTo(direction, TextDirection::kLtr);
         break;
     }
-    return AdjustForUserSelectAll(ExtendLogically(way), user_select_all_way);
+    return AdjustForUserSelectAll(Step(way, SelectionModifyAlteration::kExtend),
+                                  user_select_all_way);
   }
 
  private:
-  bool IsByCharacterOrWord() const {
+  // Whether left and right are a way by the direction of the text.
+  bool FollowsTextDirection() const {
     return granularity_ == TextGranularity::kCharacter ||
-           granularity_ == TextGranularity::kWord;
+           granularity_ == TextGranularity::kWord ||
+           granularity_ == TextGranularity::kLineBoundary;
   }
 
   Way WayOfMoveTo(SelectionModifyDirection side) const {
-    if (!IsByCharacterOrWord()) {
+    if (!FollowsTextDirection()) {
       return WayTo(side, TextDirection::kLtr);
+    }
+    if (granularity_ == TextGranularity::kLineBoundary) {
+      return WayTo(side, DirectionOfEnclosingBlock());
     }
     if (granularity_ == TextGranularity::kCharacter && selection_.IsRange()) {
       return WayTo(side, DirectionOfSelection());
@@ -175,51 +259,82 @@ class SelectionModifier {
     return WayTo(side, LineDirectionOfFocus());
   }
 
-  PositionInFlatTree MoveLogically(Way way) const {
+  PositionInFlatTreeWithAffinity MoveLogically(Way way) const {
     // A range collapses to its end first.
     if (granularity_ == TextGranularity::kCharacter && selection_.IsRange()) {
-      return CanonicalPositionOf(way == Way::kForward ? selection_.End()
-                                                      : selection_.Start());
+      return CreateVisiblePosition(
+          way == Way::kForward ? selection_.End() : selection_.Start(),
+          selection_.AsSelection().affinity);
     }
-    return ExtendLogically(way);
+    return Step(way, SelectionModifyAlteration::kMove);
   }
 
-  PositionInFlatTree ExtendLogically(Way way) const {
+  PositionInFlatTreeWithAffinity Step(Way way,
+                                      SelectionModifyAlteration alter) const {
     const bool is_forward = way == Way::kForward;
+    const bool is_move = alter == SelectionModifyAlteration::kMove;
+    const PositionInFlatTree& focus = focus_.GetPosition();
     switch (granularity_) {
       case TextGranularity::kCharacter:
-        return is_forward ? NextPositionOf(focus_) : PreviousPositionOf(focus_);
+        return is_forward ? NextPositionOf(focus_) : PreviousPositionOf(focus);
       case TextGranularity::kWord:
-        return CanonicalPositionOf(is_forward ? NextWordPosition(focus_)
-                                              : PreviousWordPosition(focus_));
+        return CreateVisiblePosition(is_forward ? NextWordPosition(focus)
+                                                : PreviousWordPosition(focus));
       case TextGranularity::kSentence:
-        return CanonicalPositionOf(is_forward
-                                       ? NextSentencePosition(focus_)
-                                       : PreviousSentencePosition(focus_));
+        return is_forward
+                   ? CreateVisiblePosition(NextSentencePosition(focus),
+                                           TextAffinity::kUpstream)
+                   : CreateVisiblePosition(PreviousSentencePosition(focus));
+      case TextGranularity::kLine: {
+        const PositionInFlatTreeWithAffinity position =
+            is_move ? PositionForPlatform() : focus_;
+        return CreateVisiblePosition(
+            is_forward ? NextLinePosition(position, line_direction_point_)
+                       : PreviousLinePosition(position, line_direction_point_));
+      }
+      case TextGranularity::kParagraph:
+        return AdjacentParagraphPosition(
+            is_move ? PositionForPlatform() : focus_, line_direction_point_,
+            way);
       case TextGranularity::kSentenceBoundary: {
-        const PositionInFlatTree position = PositionForPlatform();
-        return CanonicalPositionOf(is_forward
-                                       ? EndOfSentence(position)
-                                       : StartOfSentencePosition(position));
+        const PositionInFlatTree position = PositionForPlatform().GetPosition();
+        return CreateVisiblePosition(is_forward
+                                         ? EndOfSentence(position)
+                                         : StartOfSentencePosition(position));
+      }
+      case TextGranularity::kLineBoundary: {
+        const PositionInFlatTreeWithAffinity position = PositionForPlatform();
+        return CreateVisiblePosition(is_forward ? LogicalEndOfLine(position)
+                                                : LogicalStartOfLine(position));
+      }
+      case TextGranularity::kParagraphBoundary: {
+        const PositionInFlatTree position = PositionForPlatform().GetPosition();
+        const EditingBoundaryCrossingRule rule =
+            is_move && IsEditablePosition(position)
+                ? EditingBoundaryCrossingRule::kCanSkipOver
+                : EditingBoundaryCrossingRule::kCannotCross;
+        return CreateVisiblePosition(is_forward
+                                         ? EndOfParagraph(position, rule)
+                                         : StartOfParagraph(position, rule));
       }
       case TextGranularity::kDocumentBoundary: {
-        const PositionInFlatTree position = PositionForPlatform();
+        const PositionInFlatTree position = PositionForPlatform().GetPosition();
         if (IsEditablePosition(position)) {
-          return CanonicalPositionOf(is_forward
-                                         ? EndOfEditableContent(position)
-                                         : StartOfEditableContent(position));
+          return CreateVisiblePosition(is_forward
+                                           ? EndOfEditableContent(position)
+                                           : StartOfEditableContent(position));
         }
-        return CanonicalPositionOf(is_forward ? EndOfDocument(position)
-                                              : StartOfDocument(position));
+        return CreateVisiblePosition(is_forward ? EndOfDocument(position)
+                                                : StartOfDocument(position));
       }
     }
     NOTREACHED();
   }
 
   // Linux and Windows always extend selections from the focus endpoint.
-  PositionInFlatTree PositionForPlatform() const {
-    return CanonicalPositionOf(selection_.IsAnchorFirst() ? selection_.End()
-                                                          : selection_.Start());
+  PositionInFlatTreeWithAffinity PositionForPlatform() const {
+    return selection_.IsAnchorFirst() ? selection_.VisibleEnd()
+                                      : selection_.VisibleStart();
   }
 
   TextDirection DirectionOfEnclosingBlock() const {
@@ -228,10 +343,10 @@ class SelectionModifier {
 
   // Of a range whose ends are both in text of one direction, that direction.
   TextDirection DirectionOfSelection() const {
-    const std::optional<TextDirection> start_direction = DirectionAt(
-        CanonicalPositionOf(selection_.Start()), TextAffinity::kDownstream);
-    const std::optional<TextDirection> end_direction = DirectionAt(
-        CanonicalPositionOf(selection_.End()), TextAffinity::kUpstream);
+    const std::optional<TextDirection> start_direction =
+        DirectionAt(selection_.VisibleStart());
+    const std::optional<TextDirection> end_direction =
+        DirectionAt(selection_.VisibleEnd());
     if (start_direction && start_direction == end_direction) {
       return *start_direction;
     }
@@ -239,12 +354,7 @@ class SelectionModifier {
   }
 
   TextDirection LineDirectionOfFocus() const {
-    // At a soft line break, VisibleFocus() has the focus of a range on the line
-    // that the range does not reach.
-    InlineCursor line =
-        CursorAt(focus_, selection_.IsRange() && !selection_.IsAnchorFirst()
-                             ? TextAffinity::kUpstream
-                             : TextAffinity::kDownstream);
+    InlineCursor line = CursorAt(selection_.VisibleFocus());
     if (!line) {
       return DirectionOfEnclosingBlock();
     }
@@ -254,8 +364,9 @@ class SelectionModifier {
 
   const VisibleSelectionInFlatTree selection_;
   const TextGranularity granularity_;
-  // Where a caret at the focus stands.
-  const PositionInFlatTree focus_;
+  // Of a change by line or paragraph.
+  const LayoutUnit line_direction_point_;
+  const PositionInFlatTreeWithAffinity focus_;
 };
 
 // PrepareToModifySelection(): the anchor and the focus of a range that is
@@ -277,29 +388,39 @@ VisibleSelectionInFlatTree PrepareToModify(const SelectionInFlatTree& selection,
 
 }  // namespace
 
-std::optional<SelectionInDomTree> ModifySelection(
+std::optional<ModifiedSelection> ModifySelection(
     const SelectionInDomTree& selection,
     SelectionModifyAlteration alter,
     SelectionModifyDirection direction,
-    TextGranularity granularity) {
+    TextGranularity granularity,
+    std::optional<LayoutUnit> line_direction_point) {
   const VisibleSelectionInFlatTree visible_selection =
       PrepareToModify(ToSelectionInFlatTree(selection), alter);
   if (visible_selection.IsNone()) {
     return std::nullopt;
   }
 
-  const SelectionModifier modifier(visible_selection, granularity);
+  if (!IsByLineOrParagraph(granularity)) {
+    line_direction_point.reset();
+  } else if (!line_direction_point) {
+    line_direction_point = LineDirectionPointOf(CreateVisiblePosition(
+        visible_selection.Focus(), visible_selection.AsSelection().affinity));
+  }
+  const SelectionModifier modifier(visible_selection, granularity,
+                                   line_direction_point.value_or(LayoutUnit()));
   const bool is_move = alter == SelectionModifyAlteration::kMove;
-  const PositionInFlatTree position =
+  const PositionInFlatTreeWithAffinity position =
       is_move ? modifier.Move(direction) : modifier.Extend(direction);
   if (position.IsNull()) {
     return std::nullopt;
   }
 
   const VisibleSelection result(ToSelectionInDomTree(
-      is_move ? SelectionInFlatTree::Collapsed(position)
-              : SelectionInFlatTree{visible_selection.Anchor(), position}));
-  return SelectionInDomTree{result.Anchor(), result.Focus()};
+      is_move ? SelectionInFlatTree::Collapsed(position.GetPosition(),
+                                               position.Affinity())
+              : SelectionInFlatTree{visible_selection.Anchor(),
+                                    position.GetPosition()}));
+  return ModifiedSelection{result.AsSelection(), line_direction_point};
 }
 
 }  // namespace mitto

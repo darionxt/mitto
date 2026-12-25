@@ -348,7 +348,7 @@ SelectionTemplate<Strategy> AdjustType(
   if (range.IsCollapsed() ||
       // TODO(editing-dev): Consider this canonicalization is really needed.
       MostBackwardCaretPosition(start) == backward_end_position) {
-    return SelectionTemplate<Strategy>::Collapsed(start);
+    return SelectionTemplate<Strategy>::Collapsed(start, selection.affinity);
   }
   // "Constrain" the selection to be the smallest equivalent range of
   // nodes. This is a somewhat arbitrary choice, but experience shows that

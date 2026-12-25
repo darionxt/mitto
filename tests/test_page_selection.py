@@ -90,20 +90,3 @@ def cases() -> dict[str, str]:
 @pytest.mark.parametrize("name", list(_CHROME_CASES))
 def test_a_selection_case_gives_what_chrome_gives(cases: dict[str, str], name: str) -> None:
     assert cases.get(name) == _CHROME_CASES[name]
-
-
-@pytest.mark.parametrize(
-    ("call", "known_gaps"),
-    [
-        ("getSelection().modify('move', 'forward', 'line')", ("Selection.prototype.modify",)),
-        ("getSelection().modify('extend', 'left', 'ParagraphBoundary')", ("Selection.prototype.modify",)),
-        ("document.createRange().expand('block')", ("Range.prototype.expand",)),
-        ("getSelection().modify('move', 'forward', 'word')", ()),
-        ("getSelection().modify('move', 'forward', 'page')", ()),
-        ("getSelection().modify('jump', 'forward', 'line')", ()),
-        ("document.createRange().expand('line')", ()),
-    ],
-)
-def test_a_unit_that_does_nothing_yet_is_a_known_gap(call: str, known_gaps: tuple[str, ...]) -> None:
-    script = f"getSelection().collapse(document.body, 0); {call}; `${{getSelection().rangeCount}}`"
-    assert _evaluate(script) == ("1", known_gaps)

@@ -219,12 +219,48 @@ LeafBoxSide AdjustFor(const LeafBox& box, Side forward) {
           backward};
 }
 
+// Blink's HitTestAdjuster. The point is at the side of `box` that is opposite
+// to `forward`.
+// TODO(editing-dev): Fix handling of left on 12CBA
+LeafBoxSide AdjustHitTestFor(const LeafBox& box, Side forward) {
+  const Side backward = Opposite(forward);
+  if (box.Direction() == box.ParagraphDirection()) {
+    return {box, backward};
+  }
+
+  const UBiDiLevel level = box.BidiLevel();
+  const LeafBox backward_box = box.Neighbor(backward, LineBreaks::kIgnore);
+  if (backward_box.IsNotNull() && backward_box.BidiLevel() == level) {
+    return {box, backward};
+  }
+
+  if (backward_box.IsNotNull() && backward_box.BidiLevel() > level) {
+    // e.g. left of B in aDC12BAb when adjusting left side
+    return {
+        FindBoundaryOfBidiRun(backward_box, static_cast<UBiDiLevel>(level + 1),
+                              backward, LineBreaks::kIgnore),
+        forward};
+  }
+
+  // e.g. left of D in aDC12BAb when adjusting left side
+  const LeafBox forward_most_box =
+      FindBoundaryOfBidiRun(box, level, forward, LineBreaks::kIgnore);
+  return {forward_most_box,
+          box.Direction() == forward_most_box.Direction() ? forward : backward};
+}
+
 }  // namespace
 
 InlineCaretPosition AdjustForInlineCaretPositionResolution(
     const InlineCaretPosition& caret_position) {
   return ToInlineCaretPosition(AdjustFor(LeafBox(caret_position.cursor),
                                          Opposite(SideOf(caret_position))));
+}
+
+InlineCaretPosition AdjustForHitTest(
+    const InlineCaretPosition& caret_position) {
+  return ToInlineCaretPosition(AdjustHitTestFor(
+      LeafBox(caret_position.cursor), Opposite(SideOf(caret_position))));
 }
 
 }  // namespace mitto

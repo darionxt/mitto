@@ -8,9 +8,6 @@
 // strategy's: the DOM's for SelectionInDomTree and EphemeralRange, and the flat
 // tree for SelectionInFlatTree and EphemeralRangeInFlatTree.
 //
-// Blink's selection has an affinity too, which says on which line a caret at a
-// line break is; nothing asks for it yet.
-//
 // Upstream: third_party/blink/renderer/core/editing/selection_template.h
 // Upstream: third_party/blink/renderer/core/editing/selection_template.cc
 // Upstream: third_party/blink/renderer/core/editing/ephemeral_range.h
@@ -50,21 +47,24 @@ class EphemeralRangeTemplate {
   PositionTemplate<Strategy> end_position_;
 };
 
-// An anchor and a focus, or both null for none.
+// An anchor and a focus, or both null for none. The affinity says on which line
+// a caret is that is where a line breaks, and stays the default for a range.
 template <typename Strategy>
 struct SelectionTemplate {
   CPPGC_STACK_ALLOCATED();
 
  public:
-  // A selection collapsed at `position`.
+  // A selection collapsed at `position`, or none for null.
   static SelectionTemplate Collapsed(
-      const PositionTemplate<Strategy>& position);
+      const PositionTemplate<Strategy>& position,
+      TextAffinity affinity = TextAffinity::kDefault);
   // SelectionTemplate::Builder::SetBaseAndExtentDeprecated(): from `anchor` to
   // `focus`, collapsed at `anchor` if both are the same point, at the one that
   // is not null, or none.
   static SelectionTemplate FromBaseAndExtent(
       const PositionTemplate<Strategy>& anchor,
-      const PositionTemplate<Strategy>& focus);
+      const PositionTemplate<Strategy>& focus,
+      TextAffinity affinity = TextAffinity::kDefault);
 
   bool IsNone() const { return anchor.IsNull(); }
   bool IsCaret() const { return anchor.IsNotNull() && anchor == focus; }
@@ -86,6 +86,7 @@ struct SelectionTemplate {
 
   PositionTemplate<Strategy> anchor;
   PositionTemplate<Strategy> focus;
+  TextAffinity affinity = TextAffinity::kDefault;
 };
 
 // The same selection in the other tree. An end that has no place there goes to

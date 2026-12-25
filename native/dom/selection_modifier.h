@@ -25,10 +25,6 @@
 //
 // How Selection.modify() moves or extends a selection by a unit of text.
 //
-// The lines and the paragraphs, "line", "lineboundary", "paragraph" and
-// "paragraphboundary", are not here yet, and with them the side of a soft line
-// break that the selection remembers.
-//
 // Upstream: third_party/blink/renderer/core/editing/selection_modifier.h
 // Upstream: third_party/blink/renderer/core/editing/text_granularity.h
 
@@ -41,6 +37,8 @@
 
 #include "mitto/dom/editing_forward.h"
 #include "mitto/dom/selection_template.h"
+#include "mitto/geometry/layout_unit.h"
+#include "v8/include/cppgc/macros.h"
 
 namespace mitto {
 
@@ -62,17 +60,34 @@ enum class TextGranularity : uint8_t {
   kCharacter,
   kWord,
   kSentence,
+  kLine,
+  kParagraph,
   kSentenceBoundary,
+  kLineBoundary,
+  kParagraphBoundary,
   kDocumentBoundary,
 };
 
+struct ModifiedSelection {
+  CPPGC_STACK_ALLOCATED();
+
+ public:
+  SelectionInDomTree selection;
+  // The column that a change by line or paragraph kept to, a coordinate along
+  // the lines, for the next such change. None for any other.
+  std::optional<LayoutUnit> line_direction_point;
+};
+
 // What `selection` becomes, as Blink's SelectionModifier::Modify() on Windows
-// has it, or nullopt where it has no place to go. The layout is up to date.
-std::optional<SelectionInDomTree> ModifySelection(
+// has it, or nullopt where it has no place to go. A change by line or paragraph
+// keeps to the column of the change before, `line_direction_point`, or without
+// one to that of the focus. The layout is up to date.
+std::optional<ModifiedSelection> ModifySelection(
     const SelectionInDomTree& selection,
     SelectionModifyAlteration alter,
     SelectionModifyDirection direction,
-    TextGranularity granularity);
+    TextGranularity granularity,
+    std::optional<LayoutUnit> line_direction_point = std::nullopt);
 
 }  // namespace mitto
 

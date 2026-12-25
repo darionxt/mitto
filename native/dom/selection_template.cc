@@ -31,23 +31,29 @@ EphemeralRangeTemplate<Strategy>::EphemeralRangeTemplate(
 
 template <typename Strategy>
 SelectionTemplate<Strategy> SelectionTemplate<Strategy>::Collapsed(
-    const PositionTemplate<Strategy>& position) {
-  return {position, position};
+    const PositionTemplate<Strategy>& position,
+    TextAffinity affinity) {
+  if (position.IsNull()) {
+    return SelectionTemplate();
+  }
+  return {position, position, affinity};
 }
 
 template <typename Strategy>
 SelectionTemplate<Strategy> SelectionTemplate<Strategy>::FromBaseAndExtent(
     const PositionTemplate<Strategy>& anchor,
-    const PositionTemplate<Strategy>& focus) {
+    const PositionTemplate<Strategy>& focus,
+    TextAffinity affinity) {
   if (anchor.IsNull()) {
-    return Collapsed(focus);
+    return Collapsed(focus, affinity);
   }
   if (focus.IsNull()) {
-    return Collapsed(anchor);
+    return Collapsed(anchor, affinity);
   }
   // SelectionTemplate::Builder::Extend().
-  return anchor.IsEquivalent(focus) ? Collapsed(anchor)
-                                    : SelectionTemplate{anchor, focus};
+  return anchor.IsEquivalent(focus)
+             ? Collapsed(anchor, affinity)
+             : SelectionTemplate{anchor, focus, affinity};
 }
 
 template <typename Strategy>
@@ -70,14 +76,14 @@ SelectionInFlatTree ToSelectionInFlatTree(const SelectionInDomTree& selection) {
     return in_flat_tree.IsConnected() ? in_flat_tree : PositionInFlatTree();
   };
   return SelectionInFlatTree::FromBaseAndExtent(
-      connected_position(selection.anchor),
-      connected_position(selection.focus));
+      connected_position(selection.anchor), connected_position(selection.focus),
+      selection.affinity);
 }
 
 SelectionInDomTree ToSelectionInDomTree(const SelectionInFlatTree& selection) {
   return SelectionInDomTree::FromBaseAndExtent(
       ToPositionInDomTree(selection.anchor),
-      ToPositionInDomTree(selection.focus));
+      ToPositionInDomTree(selection.focus), selection.affinity);
 }
 
 template class EphemeralRangeTemplate<EditingStrategy>;

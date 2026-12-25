@@ -23,6 +23,12 @@ namespace mitto {
 InlineCaretPosition AdjustForInlineCaretPositionResolution(
     const InlineCaretPosition& caret_position);
 
+// Blink's BidiAdjustment::AdjustForHitTest() of a caret that is at one end of a
+// text, or beside an atomic inline: the last step from a point in a line to a
+// position. In a left-to-right line "DEF", which looks as "FED", the left edge
+// is the end of the text. The caret goes to its start instead.
+InlineCaretPosition AdjustForHitTest(const InlineCaretPosition& caret_position);
+
 }  // namespace mitto
 
 #endif  // MITTO_LAYOUT_INLINE_BIDI_ADJUSTMENT_H_

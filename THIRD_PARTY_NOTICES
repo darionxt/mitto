@@ -17731,6 +17731,7 @@ Files:
   native/dom/image_header.h
   native/dom/inline_box_position.cc
   native/dom/inline_box_position.h
+  native/dom/local_caret_rect.cc
   native/dom/markup_serializer.cc
   native/dom/markup_serializer.h
   native/dom/message_channel.cc
@@ -17747,6 +17748,8 @@ Files:
   native/dom/position.h
   native/dom/position_units.cc
   native/dom/position_units.h
+  native/dom/position_units_line.cc
+  native/dom/position_units_paragraph.cc
   native/dom/position_units_sentence.cc
   native/dom/position_units_word.cc
   native/dom/presentational_hints.cc
@@ -17765,12 +17768,16 @@ Files:
   native/dom/selection_adjuster.h
   native/dom/selection_modifier.cc
   native/dom/selection_modifier.h
+  native/dom/selection_modifier_line.cc
+  native/dom/selection_modifier_line.h
   native/dom/style_media.cc
   native/dom/style_media.h
   native/dom/svg_transforms.cc
   native/dom/svg_transforms.h
   native/dom/text_iterator.cc
   native/dom/text_iterator.h
+  native/dom/visible_position.cc
+  native/dom/visible_position.h
   native/dom/visible_selection.cc
   native/dom/visible_selection.h
   native/dom/visible_units.cc
@@ -17927,6 +17934,7 @@ Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2012 Apple Inc. All
     rights reserved.
 Copyright (C) 2005 Alexey Proskuryakov.
 Copyright (C) 2004, 2006, 2009 Apple Inc. All rights reserved.
+Portions Copyright (c) 2011 Motorola Mobility, Inc.  All rights reserved.
 Copyright (C) 2004, 2005, 2006 Apple Computer, Inc.  All rights reserved.
 Copyright (C) 2006, 2007, 2009, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2013 Google, Inc.
@@ -19435,6 +19443,7 @@ Files:
   native/layout/adjust_for_absolute_zoom.h
   native/layout/box_fragment_painter.cc
   native/layout/box_fragment_painter.h
+  native/layout/caret_rect.cc
   native/layout/clip_path_clipper.cc
   native/layout/geometry/contoured_border_geometry.cc
   native/layout/geometry/contoured_border_geometry.h
@@ -23278,6 +23287,7 @@ Files of mitto:
   native/layout/adjust_for_absolute_zoom.h
   native/layout/box_fragment_painter.cc
   native/layout/box_fragment_painter.h
+  native/layout/caret_rect.cc
   native/layout/clip_path_clipper.cc
   native/layout/geometry/contoured_border_geometry.cc
   native/layout/geometry/contoured_border_geometry.h
