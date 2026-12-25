@@ -56,6 +56,7 @@ class Font {
 
   FontCache& cache() const { return *cache_; }
   const FontDescription& description() const { return description_; }
+  FontSelector* selector() const { return selector_.get(); }
 
   // The fonts of the style's families, which are looked for again after the
   // page's faces changed. The list and the fonts below live until the first use
