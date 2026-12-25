@@ -98,6 +98,9 @@ source_set("mime_types") {
 _page_message_sources = [
   "cache_storage_messages.cc",
   "cache_storage_messages.h",
+  "font_messages.cc",
+  "font_messages.h",
+  "fonts/font_tables.h",
   "indexed_db_key.cc",
   "indexed_db_key.h",
   "indexed_db_messages.cc",
@@ -216,6 +219,7 @@ source_set("page_channel") {
   public_deps = [
     ":header_rules",
     ":policy_allowlist",
+    "fonts:font_tables",
   ]
   deps = [
     ":page_protocol_version",
@@ -319,6 +323,8 @@ shared_library("mitto_core") {
     "unencoded_digests.h",
     "upload_progress_tracker.cc",
     "upload_progress_tracker.h",
+    "windows_fonts.cc",
+    "windows_fonts.h",
     "socks5_auth_exchange.cc",
     "socks5_auth_exchange.h",
     "socks5_auth_socket_factory.cc",
@@ -377,6 +383,8 @@ shared_library("mitto_core") {
     "//third_party/zstd:compress",
     "//third_party/zstd:decompress",
     "//url",
+    "fonts:font_files",
+    "fonts:windows_font_files",
   ]
 
   # Hidden visibility is not enough. Some code in the tree, such as the
