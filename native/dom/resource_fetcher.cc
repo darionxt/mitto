@@ -1155,7 +1155,7 @@ void ResourceFetcher::MakePreloadedResourceBlockIfNeeded(
   // loads holds the load event back from then on, once, as Blink moves its
   // loader out of non_blocking_loaders_.
   if (!resource.IsLoading() || !IsLoadEventBlockingResourceType(params.type) ||
-      std::ranges::any_of(blocking_.ToVector(), [&resource](Resource* item) {
+      std::ranges::any_of(blocking_.ToStdVector(), [&resource](Resource* item) {
         return item == &resource;
       })) {
     return;

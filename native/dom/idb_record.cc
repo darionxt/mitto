@@ -14,6 +14,7 @@
 #include "mitto/dom/idb_any.h"
 #include "mitto/dom/idb_key_conversion.h"
 #include "v8/include/v8-isolate.h"
+#include "v8/include/v8-local-handle.h"
 #include "v8/include/v8-primitive.h"
 
 namespace mitto {
@@ -40,17 +41,18 @@ v8::Local<v8::Value> IDBRecordArray::ToV8(v8::Isolate* isolate,
   CHECK(source.index_keys.size() == source.primary_keys.size() ||
         source.index_keys.empty());
 
-  // On the stack, where the collector finds them.
-  std::vector<IDBRecord*> records;
+  // Its wrapper holds each while the next is made.
+  std::vector<v8::Local<v8::Value>> records;
   records.reserve(source.primary_keys.size());
   for (size_t i = 0; i < source.primary_keys.size(); ++i) {
     std::optional<IDBKey> index_key;
     if (!source.index_keys.empty()) {
       index_key = std::move(source.index_keys[i]);
     }
-    records.push_back(bindings::MakeGarbageCollected<IDBRecord>(
-        std::move(source.primary_keys[i]), std::move(source.values[i]),
-        std::move(index_key)));
+    records.push_back(bindings::ToV8(
+        isolate, bindings::MakeGarbageCollected<IDBRecord>(
+                     std::move(source.primary_keys[i]),
+                     std::move(source.values[i]), std::move(index_key))));
   }
   return bindings::ToV8Array(isolate, records);
 }

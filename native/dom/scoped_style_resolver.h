@@ -42,6 +42,7 @@
 #include "base/memory/scoped_refptr.h"
 #include "mitto/css/style_rule.h"
 #include "mitto/dom/element_rule_collector.h"
+#include "mitto/dom/heap_value_vector.h"
 #include "mitto/style/cascade_layer.h"
 #include "mitto/style/rule_set.h"
 #include "third_party/abseil-cpp/absl/container/flat_hash_map.h"
@@ -114,7 +115,7 @@ class ScopedStyleResolver final
   const cppgc::Member<StyleSheetList> sheets_;
   std::vector<scoped_refptr<const RuleSet>> rule_sets_;
   // For each of them, ImplicitScopeTrigger() of its sheet.
-  std::vector<cppgc::Member<const Element>> implicit_scope_roots_;
+  HeapValueVector<cppgc::Member<const Element>> implicit_scope_roots_;
   // None until the first request.
   std::optional<CascadeLayerMap> layers_;
   RulesByName<StyleRuleFunction> functions_;

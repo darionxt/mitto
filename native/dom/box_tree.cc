@@ -860,7 +860,7 @@ void BoxTree::DetachFormerChildren(Element& element,
       static_cast<HTMLSlotElement&>(element).SupportsAssignment()) {
     HeapVector<Node>& list =
         static_cast<HTMLSlotElement&>(element).BoxChildren();
-    if (list.ToVector() == children) {
+    if (list.ToStdVector() == children) {
       return;
     }
     // HTMLSlotElement::NotifySlottedNodesOfFlatTreeChange(). Where some change

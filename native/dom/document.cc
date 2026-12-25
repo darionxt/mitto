@@ -2163,7 +2163,7 @@ bool Document::MayUpdateLayoutTreeAtLoad() const {
 }
 
 void Document::AddToTopLayer(Element& element) {
-  if (std::ranges::contains(top_layer_elements_.ToVector(), &element)) {
+  if (std::ranges::contains(top_layer_elements_.ToStdVector(), &element)) {
     return;
   }
   top_layer_elements_.push_back(&element);
