@@ -19285,6 +19285,7 @@ Files:
   native/dom/style_engine.h
   native/dom/style_images.cc
   native/dom/style_images.h
+  native/dom/style_invalidation.cc
   native/dom/style_resolver.cc
   native/dom/style_resolver.h
   native/dom/style_scope_activations.cc
@@ -23111,6 +23112,7 @@ Files of mitto:
   native/dom/style_engine.h
   native/dom/style_images.cc
   native/dom/style_images.h
+  native/dom/style_invalidation.cc
   native/dom/style_resolver.cc
   native/dom/style_resolver.h
   native/dom/style_scope_activations.cc

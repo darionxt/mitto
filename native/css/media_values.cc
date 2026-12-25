@@ -28,6 +28,7 @@ CssFixedLengthResolver::Sizes MediaValues::LengthSizes() const {
   sizes.rcap = cap_size;
   sizes.lh = line_height;
   sizes.rlh = line_height;
+  sizes.of_font = of_initial_font;
   sizes.viewport_width = viewport_width;
   sizes.viewport_height = viewport_height;
   return sizes;

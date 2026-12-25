@@ -616,6 +616,8 @@ class Document : public Node {
   // `start` and `media` count in the first call alone.
   StyleEngine& EnsureStyleEngine(const PageStart& start,
                                  const MediaValues& media);
+  // The engine for the window that shows the document.
+  StyleEngine& EnsureStyleEngineOfWindow();
   // Null before the first that asks for a box.
   BoxTree* GetBoxTree() const { return box_tree_.Get(); }
   // document.fonts, and the same or null before the first call.
@@ -1669,8 +1671,6 @@ class Document : public Node {
   // Whether `element` or one around it has got a style since the last update
   // that names an image of the document's styles that was not asked for yet.
   bool HasNewStyleImages(const Element& element);
-  // The engine for the window that shows the document.
-  StyleEngine& EnsureStyleEngineOfWindow();
   // Brings the style of the element that holds the document's frame up to date,
   // if there is one, as the document's own styles go by it.
   void UpdateStyleOfFrameOwner();
