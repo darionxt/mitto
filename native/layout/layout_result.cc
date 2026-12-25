@@ -168,7 +168,15 @@ ExclusionSpace LayoutResult::MergeExclusionSpaces(
       /* new_input */ new_input_exclusion_space, offset_delta);
 }
 
-LayoutResult::RareData& LayoutResult::EnsureRareData() {
+void LayoutResult::SetOutOfFlowPosition(
+    const LogicalOffset& offset,
+    const BoxStrut& insets_for_get_computed_style) const {
+  RareData& rare_data = EnsureRareData();
+  rare_data.oof_positioned_offset = offset;
+  rare_data.oof_insets_for_get_computed_style = insets_for_get_computed_style;
+}
+
+LayoutResult::RareData& LayoutResult::EnsureRareData() const {
   if (!rare_data_) {
     rare_data_ = std::make_unique<RareData>();
   }

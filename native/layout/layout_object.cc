@@ -56,6 +56,7 @@
 
 #include "base/check_op.h"
 #include "base/notreached.h"
+#include "mitto/css/css_property_id.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/html_input_element.h"
@@ -284,6 +285,11 @@ void LayoutObject::DestroyAndCleanupAnonymousWrappers() {
 
 bool LayoutObject::IsDocumentElement() const {
   return node_ && GetDocument().DocumentElement() == node_;
+}
+
+bool LayoutObject::IsBody() const {
+  const Element* const element = GetElement();
+  return element && element->HasHTMLTagName(u"body");
 }
 
 bool LayoutObject::IsButtonOrInputButton() const {
@@ -673,25 +679,42 @@ bool LayoutObject::RequiresAnonymousTableWrappers(
 }
 
 bool LayoutObject::ComputeIsFixedContainer(const ComputedStyle& style) const {
+  // Blink's others have no box here: the root of a view transition, SVG's
+  // foreignObject, the parts of a text control, a fieldset's anonymous box and
+  // what a canvas of drawable content holds.
+  //
   // The view holds what nothing else does.
   if (IsLayoutView()) {
     return true;
   }
+  // https://www.w3.org/TR/filter-effects-1/#FilterProperty
+  // https://drafts.fxtf.org/filter-effects-2/#backdrop-filter-operation
+  // Those of the root element are for the whole canvas. An inline box is a
+  // container by them too.
+  if (!IsDocumentElement() &&
+      (style.HasNonInitialFilter() || style.HasNonInitialBackdropFilter())) {
+    return true;
+  }
   // https://www.w3.org/TR/css-transforms-1/#containing-block-for-all-descendants
-  // Of the properties that make a box one, these two are in a style so far. A
-  // transform, a filter, a backdrop filter and `will-change` are not.
-  if (IsBox() && (style.HasPerspective() ||
+  // The computed `transform-style` counts and not the used one, which another
+  // property can make flat. So this is Blink's HasTransformRelatedProperty()
+  // without the used one.
+  if (IsBox() && (style.HasTransform() || style.HasPerspective() ||
+                  style.HasWillChangeAnyTransformProperty() ||
                   style.TransformStyle3D() == ETransformStyle3D::kPreserve3d)) {
     return true;
   }
   // https://www.w3.org/TR/css-contain-1/#containment-layout
-  return ShouldApplyPaintContainment(style) ||
-         ShouldApplyLayoutContainment(style);
+  return IsEligibleForPaintOrLayoutContainment() &&
+         (ShouldApplyPaintContainment(style) ||
+          ShouldApplyLayoutContainment(style) ||
+          style.HasWillChangeProperty(CssPropertyId::kContain));
 }
 
 bool LayoutObject::ComputeIsAbsoluteContainer(const ComputedStyle& style,
                                               bool is_fixed_container) const {
-  return is_fixed_container || style.GetPosition() != EPosition::kStatic;
+  return is_fixed_container || style.GetPosition() != EPosition::kStatic ||
+         style.HasWillChangeProperty(CssPropertyId::kPosition);
 }
 
 bool LayoutObject::HasInlineFragments() const {

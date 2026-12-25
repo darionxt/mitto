@@ -39,6 +39,7 @@
 #include "base/containers/fixed_flat_map.h"
 #include "base/containers/span.h"
 #include "base/containers/to_vector.h"
+#include "base/files/file.h"
 #include "base/files/file_path.h"
 #include "base/files/file_util.h"
 #include "base/files/scoped_temp_dir.h"
@@ -54,6 +55,7 @@
 #include "base/strings/utf_string_conversion_utils.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/values.h"
+#include "build/build_config.h"
 #include "mitto/fonts/copied_face.h"
 #include "mitto/fonts/font.h"
 #include "mitto/fonts/font_cache.h"
@@ -66,12 +68,20 @@
 #include "mitto/fonts/harfbuzz_face.h"
 #include "mitto/fonts/harfbuzz_shaper.h"
 #include "mitto/fonts/layout_locale.h"
+#include "mitto/fonts/open_type_vertical_data.h"
 #include "mitto/fonts/run_segmenter.h"
 #include "mitto/fonts/shape_result.h"
 #include "mitto/fonts/shape_result_spacing.h"
 #include "mitto/test/unit_test.h"
 #include "third_party/icu/source/common/unicode/ubidi.h"
 #include "third_party/icu/source/common/unicode/udata.h"
+
+#if BUILDFLAG(IS_POSIX)
+#include <sys/stat.h>
+#include <unistd.h>
+#elif BUILDFLAG(IS_WIN)
+#include <windows.h>
+#endif
 
 // ICU's data, as the Page program holds it. See native/page/BUILD.gn.
 extern "C" {
@@ -1006,6 +1016,14 @@ base::span<const uint8_t> GetSampleFile() {
                  static_cast<size_t>(mitto_fonts_sample_file_size)));
 }
 
+// The tables of a face, from its file in `folder`, if there is one.
+std::optional<FontTables> ReadTables(const FontFolder& folder,
+                                     const FaceFile& file) {
+  const std::optional<std::vector<uint8_t>> bytes =
+      folder.Read(file.sha256, file.size);
+  return bytes ? ReadFontTables(*bytes, file.index) : std::nullopt;
+}
+
 // The font files of a folder, as they give the tables of a face.
 class Copies {
  public:
@@ -1023,7 +1041,7 @@ class Copies {
 
  private:
   std::optional<FontTables> Read(const FaceFile& file) {
-    std::optional<FontTables> tables = folder_.ReadTables(file);
+    std::optional<FontTables> tables = ReadTables(folder_, file);
     ++asked_;
     found_ += tables ? 1 : 0;
     return tables;
@@ -1036,8 +1054,9 @@ class Copies {
 };
 
 // Checks text that is shaped by the caller's copy of a font, with the test font
-// of our own. One pixel is one of its units at most sizes here, so that a width
-// is the sum of the advances that tools/fonts/sample.py gives the glyphs.
+// of our own. One pixel is one of its units at most sizes here, so that a
+// length is the sum of the advances that tools/fonts/sample.py gives the
+// glyphs.
 bool CheckCopies() {
   struct Case {
     std::string_view family;
@@ -1049,6 +1068,8 @@ bool CheckCopies() {
     double by_copy;
     // As `lang` gives it, if the text has a language.
     std::string_view language = {};
+    // Whether the text stands upright in a vertical line.
+    bool is_upright = false;
   };
   static constexpr std::string_view kStatic = "Mitto Sample Static";
   static constexpr std::string_view kVariable = "Mitto Sample Variable";
@@ -1094,6 +1115,19 @@ bool CheckCopies() {
       // A font that does not say how its advances vary is left to the numbers.
       {kPlain, 700, 1000, u"ab", 600 + 610, 600 + 610},
       {kPlain, 700, 1000, u"AV", 700 + 710 - 120, 700 + 710 - 120},
+      // In a vertical line, glyphs that the numbers hold too, where a letter
+      // does not change with its neighbours. The last one is past the entries
+      // of the file's `vmtx`.
+      {kStatic, 400, 1000, u"ab", 900 + 940, 900 + 940, "", true},
+      {kStatic, 400, 1000, u"a\u2229", 900 + 1010, 900 + 1010, "", true},
+      // A letter that upright text draws by another glyph.
+      {kStatic, 400, 1000, u"e", 870, 870, "", true},
+      // Glyphs that only the file has, whose advances the numbers lack.
+      {kStatic, 400, 1000, u"d", 950, 850, "", true},
+      {kStatic, 400, 1000, u"\u2229\uFE00", 1010, 700, "", true},
+      // A font without vertical metrics, whose glyphs are all as high as its
+      // ascent and descent together.
+      {kVariable, 400, 1000, u"ab", 1000 + 1000, 1000 + 1000, "", true},
   };
 
   // SAFETY: embed_data.py gives the number of the bytes beside them.
@@ -1120,15 +1154,18 @@ bool CheckCopies() {
     if (!each.language.empty()) {
       description.locale = LayoutLocale(each.language);
     }
+    if (each.is_upright) {
+      description.orientation = FontOrientation::kVerticalUpright;
+    }
     const auto width = [&](FontCache& cache) {
       return static_cast<double>(Font(cache, description)
                                      .Shape(each.text, DirectionOf(each.text))
                                      .Width());
     };
-    const std::string name =
-        base::StrCat({each.family, ", ", base::NumberToString(each.weight),
-                      ", ", base::NumberToString(each.size), " px, ",
-                      each.language, " ", base::UTF16ToUTF8(each.text)});
+    const std::string name = base::StrCat(
+        {each.family, ", ", base::NumberToString(each.weight), ", ",
+         base::NumberToString(each.size), " px, ", each.language,
+         each.is_upright ? " upright " : " ", base::UTF16ToUTF8(each.text)});
     // Only a text to shape asks for the file.
     Font(copy_cache, description).PrimaryFont();
     if (&each == &kCases[0]) {
@@ -1164,13 +1201,56 @@ bool CheckCopies() {
   const FontFolder folder(with_file.GetPath());
   const FaceFile file = *table.FileOf(0);
   Results listed("files that change");
-  listed.Check("as listed", true, folder.ReadTables(file).has_value());
+  listed.Check("as listed", true, ReadTables(folder, file).has_value());
+  base::ScopedTempDir with_link;
+  CHECK(with_link.CreateUniqueTempDir());
+  const base::FilePath link = with_link.GetPath().AppendASCII("1");
+#if BUILDFLAG(IS_WIN)
+  // Only an administrator makes one, or a user whose Windows is in developer
+  // mode.
+  const bool is_linked =
+      ::CreateSymbolicLink(link.value().c_str(), path.value().c_str(),
+                           SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE);
+#else
+  const bool is_linked = base::CreateSymbolicLink(path, link);
+  CHECK(is_linked);
+#endif
+  if (is_linked) {
+    // As long as this is open, Windows lets nobody else read the file. The
+    // folder can be listed all the same.
+    base::File kept(path, base::File::FLAG_OPEN | base::File::FLAG_READ |
+                              base::File::FLAG_WIN_EXCLUSIVE_READ);
+    CHECK(kept.IsValid());
+    const FontFolder links(with_link.GetPath());
+    kept.Close();
+    listed.Check("a link by its file's size", true, links.HasSize(file.size));
+    listed.Check("a link", true, ReadTables(links, file).has_value());
+  }
   CHECK(base::AppendToFile(path, GetSampleFile().first(1u)));
-  listed.Check("longer", false, folder.ReadTables(file).has_value());
+  listed.Check("longer", false, ReadTables(folder, file).has_value());
   CHECK(base::WriteFile(path, GetSampleFile().first(100u)));
-  listed.Check("shorter", false, folder.ReadTables(file).has_value());
+  listed.Check("shorter", false, ReadTables(folder, file).has_value());
   CHECK(base::DeleteFile(path));
-  listed.Check("gone", false, folder.ReadTables(file).has_value());
+  listed.Check("gone", false, ReadTables(folder, file).has_value());
+  CHECK(base::CreateDirectory(path));
+  listed.Check("a folder", false, ReadTables(folder, file).has_value());
+  CHECK(base::DeleteFile(path));
+#if BUILDFLAG(IS_POSIX)
+  // Opening it would wait for a writer, which never comes.
+  CHECK_EQ(mkfifo(path.value().c_str(), 0600), 0);
+  listed.Check("a FIFO", false, ReadTables(folder, file).has_value());
+  listed.Check("a FIFO that is listed", false,
+               FontFolder(with_file.GetPath()).HasSize(0));
+  CHECK(base::DeleteFile(path));
+  CHECK(base::CreateSymbolicLink(base::FilePath("/dev/zero"), path));
+  listed.Check("a device", false, ReadTables(folder, file).has_value());
+  CHECK(base::DeleteFile(path));
+  CHECK(base::WriteFile(path, GetSampleFile()));
+  // The superuser reads any file.
+  CHECK(base::SetPosixFilePermissions(path, 0));
+  listed.Check("unreadable", geteuid() == 0,
+               ReadTables(folder, file).has_value());
+#endif
 
   bool passed = by_table.Report();
   passed &= by_copy.Report();
@@ -1225,6 +1305,62 @@ bool CheckDamagedFiles() {
     }
   }
   results.Check("no face", false, ReadFontTables({}, 0).has_value());
+  return results.Report();
+}
+
+// Checks the vertical advances of files whose `vhea` or `vmtx` is damaged,
+// which come from those that are whole, or not at all.
+bool CheckAdvanceHeights() {
+  static constexpr uint32_t kVhea = FontTag("vhea"), kVmtx = FontTag("vmtx");
+  // The number of the entries of `vmtx` is at the end of `vhea`, and each entry
+  // has four bytes.
+  static constexpr size_t kGlyphs = 18, kEntries = 15, kCountAt = 34;
+  Results results("vertical advances of damaged fonts");
+  const FontTables whole = *ReadFontTables(GetSampleFile(), 0);
+  const std::vector<uint16_t> heights = LoadAdvanceHeights(whole, kGlyphs);
+  CHECK_EQ(heights.size(), kEntries);
+  results.Check("the first glyph", 1010, int{heights.front()});
+  results.Check("a letter", 900, int{heights[13]});
+
+  const auto check = [&](std::string_view name, size_t expected,
+                         const FontTables& tables, size_t glyphs = kGlyphs) {
+    const std::vector<uint16_t> found = LoadAdvanceHeights(tables, glyphs);
+    results.Check(name, static_cast<double>(expected),
+                  static_cast<double>(found.size()));
+    results.Check(name, true,
+                  std::ranges::equal(found, base::span(heights).first(
+                                                std::min(expected, kEntries))));
+  };
+  // Vectors of their own, so that a sanitizer sees a read beyond them.
+  const auto with = [&](uint32_t tag, base::span<const uint8_t> bytes) {
+    FontTables tables = whole;
+    tables[tag] = base::ToVector(bytes);
+    return tables;
+  };
+  const auto with_count = [&](uint8_t high, uint8_t low) {
+    FontTables tables = whole;
+    tables[kVhea][kCountAt] = high;
+    tables[kVhea][kCountAt + 1] = low;
+    return tables;
+  };
+  for (size_t length = 0; length < whole.at(kVhea).size(); ++length) {
+    check("a short vhea", 0,
+          with(kVhea, base::span(whole.at(kVhea)).first(length)));
+  }
+  for (size_t length = 0; length <= whole.at(kVmtx).size(); ++length) {
+    check("a short vmtx", length < 4 * kEntries ? 0 : kEntries,
+          with(kVmtx, base::span(whole.at(kVmtx)).first(length)));
+  }
+  for (const uint32_t tag : {kVhea, kVmtx}) {
+    FontTables tables = whole;
+    tables.erase(tag);
+    check(tag == kVhea ? "no vhea" : "no vmtx", 0, tables);
+  }
+  check("no entries", 0, with_count(0, 0));
+  check("fewer entries", 3, with_count(0, 3));
+  check("more entries than the table holds", 0, with_count(0xFF, 0xFF));
+  check("more entries than glyphs", 10, whole, 10);
+  check("no glyphs", 0, whole, 0);
   return results.Report();
 }
 
@@ -1382,6 +1518,7 @@ bool Run(const base::FilePath& path) {
   passed &= CheckPlatformVersions();
   passed &= CheckCopies();
   passed &= CheckDamagedFiles();
+  passed &= CheckAdvanceHeights();
   passed &= CheckSegments();
   passed &= CheckShapes(cache, *root->FindDict("widths"));
   passed &= CheckEdges(cache);

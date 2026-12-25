@@ -104,6 +104,7 @@
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/layout_object_factory.h"
 #include "mitto/layout/layout_text.h"
+#include "mitto/layout/layout_view.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
 
@@ -196,9 +197,18 @@ void CreateLayoutObjectFor(Element& element,
                            const ComputedStyle& style,
                            AttachContext& context) {
   DCHECK(!element.GetLayoutObject());
-  LayoutObject& parent = *context.parent;
+  const bool is_in_top_layer = traversal::IsRenderedInTopLayer(element, style);
+  LayoutObject& parent =
+      is_in_top_layer ? *context.parent->View() : *context.parent;
   if (!parent.CanHaveChildren() || (element.GetPseudoId() != kPseudoIdNone &&
                                     !CanHaveGeneratedChildren(parent))) {
+    return;
+  }
+  // If we are in the top layer and the parent layout object without top layer
+  // adjustment can't have children, then don't render.
+  // https://github.com/w3c/csswg-drafts/issues/6939#issuecomment-1016671534
+  if (is_in_top_layer && !context.parent->CanHaveChildren() &&
+      element.GetPseudoId() != kPseudoIdBackdrop) {
     return;
   }
   LayoutObject* const new_layout_object = CreateLayoutObject(element, style);
@@ -209,10 +219,15 @@ void CreateLayoutObjectFor(Element& element,
     new_layout_object->Destroy();
     return;
   }
-  LayoutObject* const next_layout_object = NextLayoutObject(element, context);
+  LayoutObject* const next_layout_object =
+      is_in_top_layer ? traversal::NextInTopLayer(element)
+                      : NextLayoutObject(element, context);
   element.BoxState().box = new_layout_object;
   new_layout_object->SetStyle(base::WrapRefCounted(&style));
   parent.AddChild(new_layout_object, next_layout_object);
+  if (new_layout_object->IsStickyPositioned()) {
+    parent.View()->SetHasStickyBoxes(true);
+  }
 }
 
 // LayoutTreeBuilderForText::CreateInlineWrapperForDisplayContentsIfNeeded(),
@@ -448,12 +463,13 @@ void MarkAncestorsWithChildNeedsReattachLayoutTree(Node& node) {
 }
 
 void AttachLayoutTree(Node& node, AttachContext& context) {
+  // First, as boxes inside can go in front of this one in the top layer.
+  node.BoxState().needs_reattach = false;
   if (node.IsElementNode()) {
     AttachElement(static_cast<Element&>(node), context);
   } else {
     AttachText(static_cast<Text&>(node), context);
   }
-  node.BoxState().needs_reattach = false;
   node.BoxState().child_needs_reattach = false;
   node.BoxState().text_changed = false;
 }

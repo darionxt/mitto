@@ -24,9 +24,14 @@
 // the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
 // Boston, MA 02110-1301, USA.
 //
+// Copyright 2019 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // What the fields of a style say together, and the getters that Blink writes
 // itself over a field. Both a style and the builder of one have them.
 //
+// Upstream: third_party/blink/renderer/core/css/properties/longhands/longhands_custom.cc
 // Upstream: third_party/blink/renderer/core/style/computed_style.h
 // Upstream: third_party/blink/renderer/core/style/computed_style.cc
 
@@ -40,6 +45,7 @@
 
 #include "mitto/css/color.h"
 #include "mitto/css/computed_style_base.h"
+#include "mitto/css/css_property_id.h"
 #include "mitto/fonts/font_baseline.h"
 #include "mitto/fonts/font_height.h"
 #include "mitto/geometry/layout_unit.h"
@@ -182,6 +188,40 @@ class ComputedStyleGetters : public ComputedStyleBase {
   }
 
   bool HasPerspective() const { return Perspective() >= 0; }
+
+  // Transforms, of transform, translate, rotate, scale and a motion path.
+  bool HasTransformOperations() const { return !Transform().empty(); }
+  bool HasOffset() const {
+    return (!OffsetPosition().X().IsAuto() && !OffsetPosition().X().IsNone()) ||
+           OffsetPath();
+  }
+  bool HasCurrentTransformRelatedAnimation() const {
+    return HasCurrentTransformAnimation() || HasCurrentScaleAnimation() ||
+           HasCurrentRotateAnimation() || HasCurrentTranslateAnimation();
+  }
+  bool HasTransform() const {
+    return HasTransformOperations() || HasOffset() ||
+           HasCurrentTransformRelatedAnimation() || Translate() || Rotate() ||
+           Scale();
+  }
+  // Whether will-change names a property of a transform, a motion path
+  // included.
+  bool HasWillChangeAnyTransformProperty() const;
+  bool HasWillChangeProperty(CssPropertyId id) const;
+
+  bool HasFilter() const { return !Filter().empty(); }
+  bool HasBackdropFilter() const { return !BackdropFilter().empty(); }
+  // Returns |true| if filter should be considered to have non-initial value
+  // for the purposes of containing blocks.
+  bool HasNonInitialFilter() const {
+    return HasFilter() || HasWillChangeProperty(CssPropertyId::kFilter);
+  }
+  // Returns |true| if backdrop-filter should be considered to have non-initial
+  // value for the purposes of containing blocks.
+  bool HasNonInitialBackdropFilter() const {
+    return HasBackdropFilter() ||
+           HasWillChangeProperty(CssPropertyId::kBackdropFilter);
+  }
 
   // Overflow.
   bool IsScrollContainer() const {

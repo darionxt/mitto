@@ -86,6 +86,7 @@
 #include "mitto/dom/style_version.h"
 #include "mitto/dom/user_agent_part.h"
 #include "mitto/fonts/font_cache.h"
+#include "mitto/fonts/font_copies.h"
 #include "mitto/fonts/font_table.h"
 #include "mitto/geometry/layout_unit.h"
 #include "mitto/geometry/physical_size.h"
@@ -124,10 +125,18 @@ fonts::WindowsVersion WindowsVersionOf(const PageStart& start) {
                          : fonts::WindowsVersionOf(version);
 }
 
-// The fonts of the Page's Machine, which all documents share.
+// The caller's copies of the Machine's font files, or null.
+scoped_refptr<fonts::FontCopies>& PageFontCopies() {
+  static base::NoDestructor<scoped_refptr<fonts::FontCopies>> copies;
+  return *copies;
+}
+
+// The fonts of the Page's Machine, which all documents share. It lives as long
+// as the process, so that a copy's face is asked for once.
 fonts::FontCache& FontCacheOf(const PageStart& start) {
   static base::NoDestructor<fonts::FontCache> cache(
-      fonts::FontTable::Of(WindowsVersionOf(start)), AcceptLanguages(start));
+      fonts::FontTable::Of(WindowsVersionOf(start)), AcceptLanguages(start),
+      PageFontCopies());
   return *cache;
 }
 
@@ -224,6 +233,11 @@ StyleEngine::StyleEngine(Document& document,
       evaluator_(media_values_) {}
 
 StyleEngine::~StyleEngine() = default;
+
+// static
+void StyleEngine::SetFontCopies(scoped_refptr<fonts::FontCopies> copies) {
+  PageFontCopies() = std::move(copies);
+}
 
 void StyleEngine::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(document_);

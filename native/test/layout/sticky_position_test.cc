@@ -1,0 +1,159 @@
+#include "mitto/layout/sticky_position.h"
+
+#include <string_view>
+
+#include "base/strings/strcat.h"
+#include "mitto/geometry/layout_unit.h"
+#include "mitto/geometry/physical_offset.h"
+#include "mitto/layout/casting.h"
+#include "mitto/layout/geometry/axis.h"
+#include "mitto/layout/layout_box.h"
+#include "mitto/layout/layout_view.h"
+#include "mitto/test/layout/box_tree_for_test.h"
+#include "mitto/test/layout/geometry_for_test.h"
+#include "mitto/test/unit_test.h"
+#include "v8/include/cppgc/persistent.h"
+
+namespace mitto {
+
+namespace {
+
+// A box of 100px by 100px that scrolls.
+class Scroller {
+ public:
+  explicit Scroller(std::string_view style = "")
+      : box_(tree_.AddBox(&tree_.View(),
+                          base::StrCat({"overflow: hidden; width: 100px;"
+                                        "height: 100px;",
+                                        style}))) {}
+
+  LayoutBox* Add(std::string_view style) { return AddTo(box_, style); }
+  LayoutBox* AddTo(LayoutBox* parent, std::string_view style) {
+    return tree_.AddBox(parent, style);
+  }
+
+  void LayOut() {
+    tree_.LayOutView();
+    for (LayoutObject* object = &tree_.View(); object;
+         object = object->NextInPreOrder()) {
+      if (auto* const box = DynamicTo<LayoutBox>(object)) {
+        box->UpdateStickyPosition();
+      }
+    }
+  }
+
+ private:
+  BoxTreeForTest tree_;
+  const cppgc::Persistent<LayoutBox> box_;
+};
+
+PhysicalOffset OffsetOf(const LayoutBox* box) {
+  return box->GetStickyPosition()->Offset();
+}
+
+TEST(StickyPositionTest, WithinTheContainer) {
+  Scroller scroller;
+  LayoutBox* const top = scroller.Add("position: sticky; top: 0; height: 20px");
+  LayoutBox* const pushed =
+      scroller.Add("position: sticky; top: 30px; height: 20px");
+  scroller.Add("height: 300px");
+  LayoutBox* const bottom =
+      scroller.Add("position: sticky; bottom: 0; height: 20px");
+  LayoutBox* const none = scroller.Add("position: sticky; height: 20px");
+  scroller.LayOut();
+  EXPECT_EQ(OffsetOf(top), PhysicalOffset(0, 0));
+  EXPECT_EQ(OffsetOf(pushed), PhysicalOffset(0, 10));
+  // At 340px, it goes up to 80px.
+  EXPECT_EQ(Place(bottom), "100x20@0,340");
+  EXPECT_EQ(OffsetOf(bottom), PhysicalOffset(0, -260));
+  EXPECT_TRUE(!none->GetStickyPosition());
+}
+
+TEST(StickyPositionTest, ContainingBlockHoldsIt) {
+  Scroller scroller;
+  scroller.Add("height: 90px");
+  LayoutBox* const block =
+      scroller.Add("border-width: 2px; padding: 3px; height: 300px");
+  scroller.AddTo(block, "height: 250px");
+  LayoutBox* const box = scroller.AddTo(
+      block, "position: sticky; bottom: 0; height: 20px; margin: 4px 0");
+  scroller.LayOut();
+  // The content starts at 95px, and the margin goes with the box.
+  EXPECT_EQ(Place(box), "90x20@5,259");
+  EXPECT_EQ(OffsetOf(box), PhysicalOffset(0, -250));
+}
+
+TEST(StickyPositionTest, BothInsets) {
+  Scroller scroller;
+  LayoutBox* const box = scroller.Add(
+      "position: sticky; left: 20px; right: 20px; width: 90px; height: 5px");
+  Scroller rtl_scroller("direction: rtl");
+  LayoutBox* const rtl_box = rtl_scroller.Add(
+      "position: sticky; left: 20px; right: 20px; width: 90px; height: 5px");
+  scroller.LayOut();
+  rtl_scroller.LayOut();
+  // The inset at the start wins, as far as the containing block goes.
+  EXPECT_EQ(OffsetOf(box), PhysicalOffset(10, 0));
+  EXPECT_EQ(Place(rtl_box), "90x5@10,0");
+  EXPECT_EQ(OffsetOf(rtl_box), PhysicalOffset(-10, 0));
+  // A style has both as they are.
+  const StickyPosition::Axis& axis =
+      box->GetStickyPosition()->AxisData(PhysicalAxis::kHorizontal);
+  EXPECT_TRUE(axis.min_inset == LayoutUnit(20));
+  EXPECT_TRUE(axis.max_inset == LayoutUnit(20));
+}
+
+TEST(StickyPositionTest, OneInsideAnother) {
+  Scroller scroller;
+  LayoutBox* const outer =
+      scroller.Add("position: sticky; top: 10px; height: 50px");
+  LayoutBox* const inner =
+      scroller.AddTo(outer, "position: sticky; top: 25%; height: 20px");
+  scroller.Add("height: 300px");
+  scroller.LayOut();
+  EXPECT_EQ(OffsetOf(outer), PhysicalOffset(0, 10));
+  // The outer one has moved it already.
+  EXPECT_EQ(OffsetOf(inner), PhysicalOffset(0, 15));
+  EXPECT_EQ(inner->GetStickyPosition()
+                ->AxisData(PhysicalAxis::kVertical)
+                .total_offset,
+            LayoutUnit(25));
+}
+
+TEST(StickyPositionTest, PastOneOfTheOtherAxis) {
+  Scroller scroller;
+  LayoutBox* const outer =
+      scroller.Add("position: sticky; left: 10px; width: 80px; height: 50px");
+  LayoutBox* const middle =
+      scroller.AddTo(outer, "position: sticky; top: 5px; height: 40px");
+  LayoutBox* const inner = scroller.AddTo(
+      middle, "position: sticky; left: 25px; width: 20px; height: 20px");
+  scroller.Add("height: 300px");
+  scroller.LayOut();
+  EXPECT_EQ(OffsetOf(outer), PhysicalOffset(10, 0));
+  EXPECT_EQ(OffsetOf(middle), PhysicalOffset(0, 5));
+  // The outer one has moved it by 10px already.
+  EXPECT_EQ(OffsetOf(inner), PhysicalOffset(15, 0));
+}
+
+TEST(StickyPositionTest, NearestContainerOfEachAxis) {
+  Scroller scroller;
+  scroller.Add("height: 200px");
+  // This one scrolls along one axis only.
+  LayoutBox* const container = scroller.Add(
+      "overflow-x: hidden; overflow-y: clip; width: 50px; height: 40px");
+  LayoutBox* const box = scroller.AddTo(
+      container,
+      "position: sticky; right: 0; bottom: 0; width: 60px; height: 10px");
+  scroller.LayOut();
+  // Neither can go beyond the start of the containing block.
+  EXPECT_EQ(OffsetOf(box), PhysicalOffset(0, 0));
+  BoxTreeForTest::SetStyle(
+      box, "position: sticky; left: 5px; bottom: 0; width: 20px; height: 10px");
+  scroller.LayOut();
+  EXPECT_EQ(OffsetOf(box), PhysicalOffset(5, 0));
+}
+
+}  // namespace
+
+}  // namespace mitto

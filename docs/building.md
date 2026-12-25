@@ -104,14 +104,16 @@ third_party\ninja\ninja.exe -C out\mitto mitto
 
 depot_tools' `ninja` command refuses a build directory where Siso has run, and this one does not.
 
-This builds six targets from [`native/`](../native), about 4,200 steps in all:
+This builds eight targets from [`native/`](../native), about 4,200 steps in all:
 
 - `mitto_core`, the shared library `out/mitto/libmitto_core.dylib`, `libmitto_core.so` on Linux and `mitto_core.dll` on Windows. It exports only the C API in [`native/include/mitto/mitto.h`](../native/include/mitto/mitto.h), and on Windows also `GetHandleVerifier`, which `//base` marks `__declspec(dllexport)` in `base/win/scoped_handle_verifier.cc`, and `sqlite3_dbdata_init`, which SQLite's amalgamation marks so on Windows for its `dbdata` extension. A linker cannot take those away, and they clash with nothing, because Windows looks up an import in the DLL that the import names. `//base` only looks for its function in the program that started the process, and SQLite only calls its own.
 - `mitto_core_test`, a small C program that drives a request through the C API, the way an outside caller does, and prints the result. Its scenarios of Pages need the Page program beside the library ([runtime.md](runtime.md#tests)).
 - `html_tokenizer_test`, which runs html5lib's tokenizer tests against the **Runtime**'s HTML tokenizer in [`native/html`](../native/html). The library does not link the tokenizer: a **Page** runs in a process of its own ([ADR-0009](adr/0009-a-process-for-each-page.md)). See [The HTML tokenizer's tests](#the-html-tokenizers-tests).
 - `media_query_test`, which runs the cases of Blink's own media query tests against the Runtime's CSS tokenizer, media query parser and evaluator in [`native/css`](../native/css), which the library does not link either. See [The media query tests](#the-media-query-tests).
+- `css_parser_test`, which runs Blink's own tests of its CSS parser against the Runtime's. See [The CSS parser's tests](#the-css-parsers-tests).
 - `content_security_policy_test`, which runs the cases of the network service's own Content-Security-Policy tests against the parser and matching that the library and the Page share. See [The Content-Security-Policy tests](#the-content-security-policy-tests).
 - `orb_test`, which runs the cases of the network service's own Opaque Response Blocking tests against the library's port of it. See [The Opaque Response Blocking tests](#the-opaque-response-blocking-tests).
+- `web_font_decoder_test`, which gives whole and broken font files to the Runtime's decoder of web fonts in [`native/web_fonts`](../native/web_fonts), which the library does not link. See [The web font decoder's tests](#the-web-font-decoders-tests).
 
 Run the test program, which needs a network connection:
 
@@ -185,6 +187,30 @@ out/mitto/orb_test
 
 It prints each check that fails and fails if any does. The build job of each Host in CI runs it, and the `asan` and `ubsan` builds of the sanitizer workflow run it too.
 
+### The web font decoder's tests
+
+[`native/web_fonts`](../native/web_fonts) turns the file of a font that a page loads into one sfnt, as Blink's `DecodeWebFont()` does: OTS, which Chromium builds from `third_party/ots`, unpacks WOFF and WOFF2, writes the font anew with only what it understands or leaves to HarfBuzz, and refuses it otherwise, or if it unpacks to more than 128 MiB. The Page program does not call it yet. `web_font_decoder_test` takes the folder with the fuzz target's seeds:
+
+```bash
+out/mitto/web_font_decoder_test mitto/test/web_font_corpus
+```
+
+It checks that each whole font gives an sfnt with the tables that a font needs, and that the tables which HarfBuzz checks itself come out untouched, that halves of the files are refused, and that the decoder says of files that are no fonts what Chrome printed for them in Blink's web tests. It also holds the process's memory while the decoder refuses a WOFF2 of 856 bytes that unpacks to 129 MiB, once with its true size in its header and once with a small one: neither may take the memory first. The build job of each Host in CI runs it, and the `asan` and `ubsan` builds of the sanitizer workflow run it too.
+
+The seeds in [`native/test/web_font_corpus`](../native/test/web_font_corpus) are copies, but for the last:
+
+| Seed | What it is | Where it comes from |
+| --- | --- | --- |
+| `woff2` | WOFF2, TrueType outlines | `css/css-values/resources/IcTestFullWidth.woff2` of web-platform-tests |
+| `woff_truetype` | WOFF, TrueType outlines and vertical metrics | `css/css-values/resources/ChTestShortZero.woff`, there too |
+| `woff_cff` | WOFF, CFF outlines | `css/css-values/resources/ExTest.woff`, there too |
+| `truetype_color` | TrueType with `COLR`, `CPAL` and `SVG` | `css/css-fonts/resources/colorization_SVG_COLR.ttf`, there too |
+| `truetype_variable` | TrueType with a weight axis and layout tables | `css/css-text-decor/resources/UnderlineTest-VF.ttf`, there too |
+| `collection` | Three TrueType fonts that share tables | [`native/test/sample_font/sample.ttc`](../native/test/sample_font), [our own](#the-fonts-test) |
+| `woff2_bomb` | WOFF2 that unpacks to 129 MiB | fontTools, from `woff2` with a table `zero` of 129 MiB of zeros added |
+
+The five copies from web-platform-tests are under its 3-Clause BSD License, and so is `woff2_bomb`, which is made from one of them: [`tests/wpt/wpt/LICENSE.md`](../tests/wpt/wpt/LICENSE.md) holds the text. The glyphs of `truetype_variable` are based on Roboto's, which are under the Apache License 2.0, as its `name` table says: [`tools/licences/Apache-2.0.txt`](../tools/licences/Apache-2.0.txt) holds that text.
+
 ## Build the Runtime
 
 The **Runtime** runs a **Page**'s scripts in a process of its own, on the **Engine Release**'s V8 ([ADR-0008](adr/0008-v8-and-bindings-from-web-idl.md), [ADR-0009](adr/0009-a-process-for-each-page.md)). Its targets are in [`native/page`](../native/page) and [`native/bindings`](../native/bindings), and the group `//mitto:runtime` builds them. It exists only in a build directory that asks for it with the GN argument `mitto_enable_runtime`, which is off in [`tools/workspace/args.gn`](../tools/workspace/args.gn). [`tools/workspace/runtime_args.gn`](../tools/workspace/runtime_args.gn) turns it on, with the other arguments that the Runtime needs. The [source export](#build-from-the-source-export) carries what it reads, so it also [builds from there](#the-runtime-from-the-source-export), with no checkout. That build directory builds the Runtime and not the library, which `out/mitto` builds as before: [one of those arguments](#icus-data-and-v8s-snapshot) would clash with the library on Linux.
@@ -217,7 +243,7 @@ This builds:
 - `fonts_test`, which checks the fonts that [`native/fonts`](../native/fonts) finds and the widths that it gives against what Chrome made of them, and runs Blink's tests of shaped text and of [`native/text`](../native/text): see [The fonts' test](#the-fonts-test).
 - `style_test`, which runs Blink's tests of computed style against [`native/style`](../native/style): see [The tests of computed style](#the-tests-of-computed-style).
 - `layout_test`, which runs Blink's tests of layout, and others of the box tree, against [`native/layout`](../native/layout) and [`native/geometry`](../native/geometry): see [The tests of layout](#the-tests-of-layout).
-- `libraries_test`, which links and calls the libraries of [`native/libraries`](../native/libraries/BUILD.gn) that the Page program does not call yet, such as OTS, so that a file which the source export lacks stops the build. It takes no arguments, and CI runs it on every Host.
+- `libraries_test`, which links and calls the libraries of [`native/libraries`](../native/libraries/BUILD.gn) that the Runtime's layout builds on, such as Skia's paths, so that a file which the source export lacks stops the build. It takes no arguments, and CI runs it on every Host.
 - The Web IDL database, `out/runtime/gen/mitto/bindings/web_idl_database.pickle`: see [below](#the-web-idl-database).
 - The bindings, which the bindings generator writes from the database into `out/runtime/gen/mitto/bindings`, with a listing of every interface and member it plans, `web_idl_listing.txt`, and the generator's own test, which checks that it refuses an extended attribute it does not know ([runtime.md](runtime.md#the-bindings)). The generator reads the whole database on every build, so a construct it does not handle stops the build with a message that names it.
 - The style generator's listing of Blink's CSS data, `out/runtime/gen/mitto/css/css_properties_listing.txt` ([runtime.md](runtime.md#the-style-generator)). A json5 file that declares a parameter the generator does not know stops the build with a message that names it.
@@ -274,7 +300,7 @@ uv run python -m tools.fonts expect OUT /absolute/path/to/cases.json --chromium 
 out/runtime/fonts_test --fonts=/absolute/path/to/fonts mitto/test/fonts/windows_11.json
 ```
 
-Windows' fonts can't be in the repository, so each run also shapes text by a small font of our own, [`native/test/sample_font/sample.ttc`](../native/test/sample_font), which the program holds with its numbers: letters that change with their neighbours, joined forms that Unicode has no characters for, a letter that English has its own glyph for, a glyph for a variation sequence, and a weight axis. It checks the widths with the file, without it and with another file of the same size, and reads the file cut short and with changed bytes. [`tools/fonts/sample.py`](../tools/fonts/sample.py) makes the font and takes its numbers from it, and `tests/fonts/test_sample.py` checks that both are what it writes, where fontTools is installed:
+Windows' fonts can't be in the repository, so each run also shapes text by a small font of our own, [`native/test/sample_font/sample.ttc`](../native/test/sample_font), which the program holds with its numbers: letters that change with their neighbours, joined forms that Unicode has no characters for, a letter that English has its own glyph for, a glyph for a variation sequence, one for upright text, heights of its own there, and a weight axis. It checks the widths and the heights with the file, without it and with another file of the same size, and reads the file cut short, with changed bytes and with damaged vertical metrics. [`tools/fonts/sample.py`](../tools/fonts/sample.py) makes the font and takes its numbers from it, and `tests/fonts/test_sample.py` checks that both are what it writes, where fontTools is installed:
 
 ```bash
 uv run --group fonts python -m tools.fonts sample native/test/sample_font
@@ -384,9 +410,11 @@ The library still holds only the few items of ICU's data that its own code reads
 
 ### The fonts' numbers
 
-[`native/fonts/data`](../native/fonts/data) holds the numbers that a Page measures text with, as text, one folder for each version of Windows ([persona.md](persona.md#the-fonts)). [`native/fonts/make_font_data.py`](../native/fonts/make_font_data.py) packs the folders into one binary table while the program builds. A program holds it as the Page program holds ICU's data, and reads it where it lies, with nothing to parse or copy at its start. `fonts_test` is the only one yet: the Page program takes it in with the first of M9's changes that asks for a font. The table is 8.4 MB, and 2.5 MB compressed, as in a wheel: 6.3 MB and 1.8 MB for Windows 11 alone, so Windows 10 adds 2.1 MB and 0.7 MB.
+[`native/fonts/data`](../native/fonts/data) holds the numbers that a Page measures text with, as text, one folder for each version of Windows ([persona.md](persona.md#the-fonts)). [`native/fonts/make_font_data.py`](../native/fonts/make_font_data.py) packs the folders into one binary table while the program builds. A program holds it as the Page program holds ICU's data, and reads it where it lies, with nothing to parse or copy at its start. The Page program and `fonts_test` each hold it. The table is 8.4 MB, and 2.5 MB compressed, as in a wheel: 6.3 MB and 1.8 MB for Windows 11 alone, so Windows 10 adds 2.1 MB and 0.7 MB.
 
 A list that two faces share is in the table once, and so is each table of kerning classes, whichever Windows the faces are of. So a file that both have adds little more than a row for each of its faces. The folders are each whole all the same, so that a new file in one changes nothing in the other. The script's docstring and its `FACE` give the order of the numbers, and `VERSION` changes with that order. `tests/fonts/test_font_data.py` packs the committed numbers, reads the table back and compares it with the text.
+
+The library holds no numbers, but it reads the caller's [copies of Windows' font files](runtime.md#fonts-and-text) for its Pages, and knows them by a list of each file's SHA-256, size and number of faces. [`native/fonts/make_font_list.py`](../native/fonts/make_font_list.py) writes that list while the library builds, from the `list.json` of each folder, so a new folder needs nothing more. `tests/fonts/test_font_list.py` checks it.
 
 `fonts_test` [checks what the Page makes of the table](#the-fonts-test).
 
@@ -503,7 +531,7 @@ SQLite, in which the native core keeps the storage of pages, adds 53 files on ev
 
 Blink's XML libraries, which the Page needs to read XML as Chrome does, add 188 files, 181 to 183 of them on each Host, 4.3 MiB unpacked, which make the archive 0.6 MiB larger than the 36.0 MiB of the export before it: libxml2, 105 files, of which its parser, `parser.c`, is 0.4 MB; libxslt, 53; and the Rust `xml` crate, 28, with Chromium's two build files for it. The patch `libxml-libxslt-visible-to-mitto.patch` lets `//mitto` depend on libxml and libxslt, whose build files let only Blink's targets see them.
 
-What the Page's style, layout and fonts read adds 1,413 files on top, 17.3 MiB unpacked, which make the archive 2.1 MiB larger than the 36.6 MiB of the export before it: HarfBuzz, 362 files and 5.3 MiB, and the Rust crates of its other shapers, 661 and 9.2 MiB; Skia's paths with Chromium's configuration of Skia, 142; `ui/gfx/geometry`, 89; OTS, 82; Blink's CSS data with the scripts that read it and Chrome's user agent style sheets, 52; woff2, 19; and the emoji segmenter, 5. The Page program links HarfBuzz with the crates of its Rust shaper, `skrifa`, `read_fonts`, `font_types`, `bytemuck`, `core_maths` and `libm`, and the emoji segmenter, for its fonts; `ui/gfx/geometry`, whose sines and cosines `native/css` takes for `calc()`; and Skia's paths with the half of `ui/gfx/geometry` that uses Skia's types, for transforms. Blink's CSS data and the style sheets go into its build. The group `//mitto/libraries` builds OTS and woff2, which the Page program does not link yet, so that the work of [M9](roadmap.md#m9-style-geometry-and-input) can use them without another export. This is M9's one export. What M9 finds missing from it waits for the export of the next Engine Release, or is ported into `native/`.
+What the Page's style, layout and fonts read adds 1,413 files on top, 17.3 MiB unpacked, which make the archive 2.1 MiB larger than the 36.6 MiB of the export before it: HarfBuzz, 362 files and 5.3 MiB, and the Rust crates of its other shapers, 661 and 9.2 MiB; Skia's paths with Chromium's configuration of Skia, 142; `ui/gfx/geometry`, 89; OTS, 82; Blink's CSS data with the scripts that read it and Chrome's user agent style sheets, 52; woff2, 19; and the emoji segmenter, 5. The Page program links HarfBuzz with the crates of its Rust shaper, `skrifa`, `read_fonts`, `font_types`, `bytemuck`, `core_maths` and `libm`, and the emoji segmenter, for its fonts; `ui/gfx/geometry`, whose sines and cosines `native/css` takes for `calc()`; and Skia's paths with the half of `ui/gfx/geometry` that uses Skia's types, for transforms. Blink's CSS data and the style sheets go into its build. The Page program does not link OTS and woff2 yet: [`native/web_fonts`](../native/web_fonts) does, in the native core's builds, for [its test](#the-web-font-decoders-tests) and its fuzz target. This is M9's one export. What M9 finds missing from it waits for the export of the next Engine Release, or is ported into `native/`.
 
 | Toolchain package | Comes from | Linux x86_64: download | unpacked | macOS arm64: download | unpacked | Windows x64: download | unpacked |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -629,7 +657,7 @@ uv run tools/workspace/export.py build /absolute/path/to/new/directory --config 
 | --- | --- | --- | --- |
 | `asan` | AddressSanitizer and LeakSanitizer | | 1.9 GiB |
 | `ubsan` | UndefinedBehaviorSanitizer | | 1.7 GiB |
-| `fuzz` | AddressSanitizer and libFuzzer | `session_settings_fuzzer`, `request_options_fuzzer`, `cookies_fuzzer`, `socks5_auth_fuzzer`, `client_hints_fuzzer`, `sri_message_signatures_fuzzer`, `content_security_policy_fuzzer`, `orb_fuzzer`, `html_tokenizer_fuzzer`, `media_query_fuzzer`, `css_parser_fuzzer`, `css_selector_fuzzer`, `page_messages_fuzzer` | 2.2 GiB |
+| `fuzz` | AddressSanitizer and libFuzzer | `session_settings_fuzzer`, `request_options_fuzzer`, `cookies_fuzzer`, `socks5_auth_fuzzer`, `client_hints_fuzzer`, `sri_message_signatures_fuzzer`, `content_security_policy_fuzzer`, `orb_fuzzer`, `html_tokenizer_fuzzer`, `media_query_fuzzer`, `css_parser_fuzzer`, `css_selector_fuzzer`, `web_font_fuzzer`, `page_messages_fuzzer` | 2.2 GiB |
 | `runtime-asan` | AddressSanitizer and LeakSanitizer | The Page program, the tree builder's test and the Web IDL database, as `runtime` does, instead of the library | 3.1 GiB |
 | `runtime-ubsan` | UndefinedBehaviorSanitizer | The same | 2.7 GiB |
 | `runtime-fuzz` | AddressSanitizer and libFuzzer | `html_tree_builder_fuzzer`, `xml_parser_fuzzer`, `xpath_fuzzer` and `xslt_fuzzer`, with V8, as the Runtime's args build them | 3.5 GiB |
@@ -658,7 +686,7 @@ ASAN_OPTIONS=detect_leaks=1 uv run pytest tests/test_core_test_program.py
 
 Over each of HTTP/1.1, HTTP/2 and HTTP/3 it makes a request, cancels and releases one before and after its response, destroys a Session and exits the process with one running. It also makes a request that fails on the certificate, tries settings that are refused, fetches a missing intermediate, and destroys a Session and exits the process during such a fetch. A report fails the test, and the test shows it. Chromium's default options leave leak checks off, so the command turns them on. Python cannot load a sanitized library, because the sanitizers' runtime is linked into the program that starts.
 
-To fuzz the code that reads a Session's settings, from the repository root, with new inputs going into a directory of your own. `request_options_fuzzer` does the same for a request's options, `cookies_fuzzer` for cookies, `socks5_auth_fuzzer` for what a SOCKS5 proxy answers, `client_hints_fuzzer` for what a server asks for, `sri_message_signatures_fuzzer` for a response's signatures and its `Unencoded-Digest` line, `content_security_policy_fuzzer` for a `Content-Security-Policy`, a response's lines or one value of a header or of a meta element, `orb_fuzzer` for the head and first bytes of a response that Opaque Response Blocking reads, `html_tokenizer_fuzzer` for HTML, `media_query_fuzzer` for what a page gives `matchMedia()`, `css_parser_fuzzer` for style sheets, `style` attributes and the conditions of `CSS.supports()`, `css_selector_fuzzer` for the selectors a page gives `querySelector()` and the like, `page_messages_fuzzer` for what a Page sends its Session and what a Session sends its Page, and `html_tree_builder_fuzzer`, `xml_parser_fuzzer` and `xslt_fuzzer`, from `runtime-fuzz`, for the markup that the tree builder, the XML parsers and XSLT take, with the files of that name:
+To fuzz the code that reads a Session's settings, from the repository root, with new inputs going into a directory of your own. `request_options_fuzzer` does the same for a request's options, `cookies_fuzzer` for cookies, `socks5_auth_fuzzer` for what a SOCKS5 proxy answers, `client_hints_fuzzer` for what a server asks for, `sri_message_signatures_fuzzer` for a response's signatures and its `Unencoded-Digest` line, `content_security_policy_fuzzer` for a `Content-Security-Policy`, a response's lines or one value of a header or of a meta element, `orb_fuzzer` for the head and first bytes of a response that Opaque Response Blocking reads, `html_tokenizer_fuzzer` for HTML, `media_query_fuzzer` for what a page gives `matchMedia()`, `css_parser_fuzzer` for style sheets, `style` attributes and the conditions of `CSS.supports()`, `css_selector_fuzzer` for the selectors a page gives `querySelector()` and the like, `web_font_fuzzer` for the font files that a page loads, `page_messages_fuzzer` for what a Page sends its Session and what a Session sends its Page, and `html_tree_builder_fuzzer`, `xml_parser_fuzzer` and `xslt_fuzzer`, from `runtime-fuzz`, for the markup that the tree builder, the XML parsers and XSLT take, with the files of that name:
 
 ```bash
 mkdir corpus
