@@ -43,8 +43,10 @@
 #include "base/check_op.h"
 #include "mitto/dom/box_tree.h"
 #include "mitto/dom/character_data.h"
+#include "mitto/dom/editing_strategy.h"
 #include "mitto/dom/editing_utilities.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/flat_tree.h"
 #include "mitto/dom/heap_value_vector.h"
 #include "mitto/dom/html_element.h"
 #include "mitto/dom/html_input_element.h"
@@ -77,8 +79,30 @@ namespace {
 
 using layout_tree_builder_traversal::HasDisplayContentsStyle;
 
-bool IsDescendantOf(const Node& node, const Node& ancestor) {
-  return &node != &ancestor && ancestor.IsInclusiveAncestorOf(node);
+// What Blink's TextIteratorBehavior has that differs between the two uses.
+struct TextIteratorBehavior {
+  bool skips_unselectable_content = false;
+  bool emits_characters_between_all_visible_positions = false;
+  bool emits_small_x_for_text_security = false;
+};
+
+constexpr TextIteratorBehavior kSelectionToString = {
+    .skips_unselectable_content = true};
+constexpr TextIteratorBehavior kCaretText = {
+    .emits_characters_between_all_visible_positions = true,
+    .emits_small_x_for_text_security = true};
+
+// The node that `node` is in, where a shadow root is in its host.
+template <typename Strategy>
+const Node* ParentCrossingShadowBoundaries(const Node& node);
+template <>
+const Node* ParentCrossingShadowBoundaries<EditingStrategy>(const Node& node) {
+  return node.ParentOrShadowHostNode();
+}
+template <>
+const Node* ParentCrossingShadowBoundaries<EditingInFlatTreeStrategy>(
+    const Node& node) {
+  return FlatTreeTraversal::Parent(node);
 }
 
 // Checks if Advance() skips the descendants of `node`, which is the case if
@@ -89,23 +113,25 @@ bool NotSkipping(const Node& node) {
           static_cast<const ShadowRoot&>(node).Host()->GetLayoutObject());
 }
 
+template <typename Strategy>
 const Node* StartNode(const Node& start_container, uint32_t start_offset) {
   if (start_container.IsCharacterDataNode()) {
     return &start_container;
   }
   if (const Node* const child =
-          NodeTraversal::ChildAt(start_container, start_offset)) {
+          Strategy::ChildAt(start_container, start_offset)) {
     return child;
   }
   if (!start_offset) {
     return &start_container;
   }
-  return NodeTraversal::NextSkippingChildren(start_container);
+  return Strategy::NextSkippingChildren(start_container);
 }
 
+template <typename Strategy>
 const Node* EndNode(const Node& end_container, uint32_t end_offset) {
   if (!end_container.IsCharacterDataNode() && end_offset) {
-    return NodeTraversal::ChildAt(end_container, end_offset - 1);
+    return Strategy::ChildAt(end_container, end_offset - 1);
   }
   return nullptr;
 }
@@ -113,22 +139,23 @@ const Node* EndNode(const Node& end_container, uint32_t end_offset) {
 // This function is like Range::PastLastNode, except for the fact that it can
 // climb up out of shadow trees and ignores all nodes that will be skipped in
 // Advance().
+template <typename Strategy>
 const Node* PastLastNode(const Node& range_end_container,
                          uint32_t range_end_offset) {
   if (!range_end_container.IsCharacterDataNode() &&
       NotSkipping(range_end_container)) {
     for (const Node* next =
-             NodeTraversal::ChildAt(range_end_container, range_end_offset);
-         next; next = next->NextSibling()) {
+             Strategy::ChildAt(range_end_container, range_end_offset);
+         next; next = Strategy::NextSibling(*next)) {
       if (NotSkipping(*next)) {
         return next;
       }
     }
   }
   for (const Node* node = &range_end_container; node;) {
-    const Node* const parent = node->ParentOrShadowHostNode();
+    const Node* const parent = ParentCrossingShadowBoundaries<Strategy>(*node);
     if (parent && NotSkipping(*parent)) {
-      if (const Node* const next = node->NextSibling()) {
+      if (const Node* const next = Strategy::NextSibling(*node)) {
         return next;
       }
     }
@@ -140,15 +167,6 @@ const Node* PastLastNode(const Node& range_end_container,
 bool IsRenderedAsTable(const Node& node) {
   const LayoutObject* const layout_object = node.GetLayoutObject();
   return node.IsElementNode() && layout_object && layout_object->IsTable();
-}
-
-// IsTextControl(): whether the text in the user agent's shadow tree of `node`
-// is its value, which Blink goes into only if asked to. A textarea's children,
-// its default value, have no boxes.
-bool IsTextControl(const Node& node) {
-  return IsHTMLElementNamed(node, u"textarea") ||
-         (IsHTMLElementNamed(node, u"input") &&
-          static_cast<const HTMLInputElement&>(node).IsTextControl());
 }
 
 // Whether `node`, whose box is `layout_object`, shows something else than text.
@@ -230,6 +248,7 @@ bool ShouldEmitNewlinesBeforeAndAfterNode(const Node& node) {
          !layout_object->IsBody();
 }
 
+template <typename Strategy>
 bool ShouldEmitNewlineAfterNode(const Node& node) {
   // FIXME: It should be better but slower to create a VisiblePosition here.
   if (!ShouldEmitNewlinesBeforeAndAfterNode(node)) {
@@ -239,7 +258,7 @@ bool ShouldEmitNewlineAfterNode(const Node& node) {
   // If so, then we should not emit a newline.
   const Node* next = &node;
   do {
-    next = NodeTraversal::NextSkippingChildren(*next);
+    next = Strategy::NextSkippingChildren(*next);
     if (next && next->GetLayoutObject()) {
       return true;
     }
@@ -253,10 +272,6 @@ bool ShouldEmitExtraNewlineForNode(const Node& node) {
   const LayoutObject* const layout_object = node.GetLayoutObject();
   return layout_object && layout_object->IsBox() &&
          IsHTMLElementNamed(node, u"p");
-}
-
-bool ShouldEmitSpaceBeforeAndAfterNode(const Node& node) {
-  return IsRenderedAsTable(node) && node.GetLayoutObject()->IsInline();
 }
 
 bool FullyClipsContents(const Node& node) {
@@ -277,7 +292,8 @@ bool IgnoresContainerClip(const Node& node) {
 }
 
 // The box whose lines a caret at `position` is in, or that it is beside.
-const LayoutObject* BlockOfLinesAt(const Position& position) {
+template <typename Strategy>
+const LayoutObject* BlockOfLinesAt(const PositionTemplate<Strategy>& position) {
   const LayoutObject* const layout_object =
       position.AnchorNode()->GetLayoutObject();
   return layout_object && layout_object->IsInline()
@@ -287,37 +303,54 @@ const LayoutObject* BlockOfLinesAt(const Position& position) {
 
 // Blink's InSameLine() as far as the blocks tell, for candidates: it also has
 // two lines of one block as two.
-bool InSameBlockOfLines(const Position& a, const Position& b) {
+template <typename Strategy>
+bool InSameBlockOfLines(const PositionTemplate<Strategy>& a,
+                        const PositionTemplate<Strategy>& b) {
   return BlockOfLinesAt(a) == BlockOfLinesAt(b) &&
          RootEditableElementOf(a) == RootEditableElementOf(b);
 }
 
-// Iterates through the DOM range, returning all the text, and 0-length
+// Iterates through the range, returning all the text, and 0-length
 // boundaries at points where replaced elements break up the text flow.  The
 // text comes back in chunks so as to optimize for performance of the iteration.
+template <typename Strategy>
 class TextIterator final {
   CPPGC_STACK_ALLOCATED();
 
  public:
   // [start, end] indicates the document range that the iteration should take
   // place within (both ends inclusive).
-  TextIterator(const Position& start, const Position& end);
+  TextIterator(const EphemeralRangeTemplate<Strategy>& range,
+               const TextIteratorBehavior& behavior);
   TextIterator(const TextIterator&) = delete;
   TextIterator& operator=(const TextIterator&) = delete;
 
-  bool AtEnd() const { return !has_run_; }
+  bool AtEnd() const { return position_type_ == PositionType::kNone; }
   void Advance();
 
   // The current run, until Advance().
   std::u16string_view Text() const {
     return character_ ? std::u16string_view(&character_, 1) : text_;
   }
+  // The place before or after the character at `offset` of Text().
+  PositionTemplate<Strategy> GetPositionBefore(uint32_t offset) const;
+  PositionTemplate<Strategy> GetPositionAfter(uint32_t offset) const;
 
  private:
   enum class Progress : uint8_t {
     kHandledNone,
     kHandledNode,
     kHandledChildren,
+  };
+
+  // Where the current run is: at `position_node_`, as a whole or before or
+  // after it, or in it if it is a text, from `position_offset_` on.
+  enum class PositionType : uint8_t {
+    kNone,
+    kBeforeNode,
+    kAsNode,
+    kAfterNode,
+    kInText,
   };
 
   // Returns true if text is emitted from the remembered progress (if any).
@@ -330,6 +363,7 @@ class TextIterator final {
   void HandleNonTextNode(const LayoutObject& layout_object);
 
   void ExitNode();
+  bool ShouldEmitSpaceBeforeAndAfterNode() const;
   bool ShouldRepresentNodeOffsetZero() const;
   void RepresentNodeOffsetZero();
 
@@ -337,9 +371,16 @@ class TextIterator final {
   void GoToParent();
   void PushFullyClippedState(const Node& node);
 
-  void EmitCharacter(char16_t character);
-  void EmitText(std::u16string_view text);
+  void EmitCharacter(char16_t character, PositionType type, const Node& node);
+  // Emits a character *inside* `node_`, after its contents, in case it is a
+  // block, because the run should start where the emitted character is
+  // positioned visually.
+  void EmitCharacterAfterContents(char16_t character);
+  void EmitText(std::u16string_view text,
+                PositionType type,
+                uint32_t offset_in_node);
 
+  const TextIteratorBehavior behavior_;
   // The range.
   const Node* const start_container_;
   const uint32_t start_offset_;
@@ -350,7 +391,7 @@ class TextIterator final {
   const Node* const past_end_node_;
 
   // Current position, not necessarily of the text being returned, but position
-  // as we walk through the DOM tree.
+  // as we walk through the tree.
   const Node* node_;
   Progress progress_ = Progress::kHandledNone;
   // For `node_` and each node that it is in, the outermost first: whether it
@@ -373,9 +414,13 @@ class TextIterator final {
 
   // The current run: `character_`, or `text_` if that is 0. A replaced
   // element's is empty.
-  bool has_run_ = false;
+  PositionType position_type_ = PositionType::kNone;
+  const Node* position_node_ = nullptr;
+  uint32_t position_offset_ = 0;
   char16_t character_ = 0;
   std::u16string_view text_;
+  // What `text_` is of for a text that hides its characters.
+  std::u16string small_x_;
 
   // Used when deciding whether to emit a "positioning" (e.g. newline) before
   // any other content.
@@ -383,22 +428,26 @@ class TextIterator final {
   char16_t last_character_ = 0;
 };
 
-TextIterator::TextIterator(const Position& start, const Position& end)
-    : start_container_(start.ComputeContainerNode()),
-      start_offset_(start.ComputeOffsetInContainerNode()),
-      end_container_(end.ComputeContainerNode()),
-      end_offset_(end.ComputeOffsetInContainerNode()),
-      end_node_(EndNode(*end_container_, end_offset_)),
-      past_end_node_(PastLastNode(*end_container_, end_offset_)),
-      node_(StartNode(*start_container_, start_offset_)) {
-  DCHECK_EQ(&TreeScopeOf(*start_container_), &TreeScopeOf(*end_container_));
+template <typename Strategy>
+TextIterator<Strategy>::TextIterator(
+    const EphemeralRangeTemplate<Strategy>& range,
+    const TextIteratorBehavior& behavior)
+    : behavior_(behavior),
+      start_container_(range.StartPosition().ComputeContainerNode()),
+      start_offset_(range.StartPosition().ComputeOffsetInContainerNode()),
+      end_container_(range.EndPosition().ComputeContainerNode()),
+      end_offset_(range.EndPosition().ComputeOffsetInContainerNode()),
+      end_node_(EndNode<Strategy>(*end_container_, end_offset_)),
+      past_end_node_(PastLastNode<Strategy>(*end_container_, end_offset_)),
+      node_(StartNode<Strategy>(*start_container_, start_offset_)) {
   if (!node_) {
     return;
   }
 
   // Push the state of each node starting with the earliest ancestor.
   std::vector<const Node*> ancestry;
-  for (const Node* node = node_; node; node = node->ParentOrShadowHostNode()) {
+  for (const Node* node = node_; node;
+       node = ParentCrossingShadowBoundaries<Strategy>(*node)) {
     ancestry.push_back(node);
   }
   for (size_t i = ancestry.size(); i > 0; --i) {
@@ -409,8 +458,10 @@ TextIterator::TextIterator(const Position& start, const Position& end)
   Advance();
 }
 
-void TextIterator::Advance() {
-  has_run_ = false;
+template <typename Strategy>
+void TextIterator<Strategy>::Advance() {
+  position_type_ = PositionType::kNone;
+  position_node_ = nullptr;
   if (HandleRememberedProgress()) {
     return;
   }
@@ -440,11 +491,12 @@ void TextIterator::Advance() {
       progress_ = Progress::kHandledChildren;
     } else if (progress_ < Progress::kHandledNode) {
       // Handle the current node according to its type.
-      if (layout_object->Style().IsSelectable()) {
+      if (!behavior_.skips_unselectable_content ||
+          layout_object->Style().IsSelectable()) {
         HandleNode(*layout_object);
       }
       progress_ = Progress::kHandledNode;
-      if (has_run_) {
+      if (!AtEnd()) {
         return;
       }
     }
@@ -456,12 +508,12 @@ void TextIterator::Advance() {
     const Node* next = progress_ < Progress::kHandledChildren &&
                                !IsHTMLElementNamed(*node_, u"img") &&
                                !IsTextControl(*node_)
-                           ? node_->FirstChild()
+                           ? Strategy::FirstChild(*node_)
                            : nullptr;
     if (!next) {
       // We are skipping children, check that `past_end_node_` is not a
       // descendant, since we shouldn't iterate past it.
-      if (past_end_node_ && IsDescendantOf(*past_end_node_, *node_)) {
+      if (past_end_node_ && Strategy::IsDescendantOf(*past_end_node_, *node_)) {
         node_ = past_end_node_;
         progress_ = Progress::kHandledNone;
         return;
@@ -469,20 +521,21 @@ void TextIterator::Advance() {
 
       // 2. If we've already iterated children or they are not available, go
       // to the next sibling node.
-      next = node_->NextSibling();
+      next = Strategy::NextSibling(*node_);
       // 3. If we are at the last child, go up the node tree until we find a
       // next sibling.
-      while (!next && node_->ParentNode()) {
+      while (!next && Strategy::Parent(*node_)) {
         if (node_ == end_node_ ||
-            IsDescendantOf(*end_container_, *node_->ParentNode())) {
+            Strategy::IsDescendantOf(*end_container_,
+                                     *Strategy::Parent(*node_))) {
           return;
         }
         GoToParent();
-        if (has_run_) {
+        if (!AtEnd()) {
           progress_ = Progress::kHandledChildren;
           return;
         }
-        next = node_->NextSibling();
+        next = Strategy::NextSibling(*node_);
       }
       fully_clipped_.pop_back();
     }
@@ -496,15 +549,16 @@ void TextIterator::Advance() {
   }
 }
 
-void TextIterator::GoToParent() {
+template <typename Strategy>
+void TextIterator<Strategy>::GoToParent() {
   // ExitNode() is invoked if `node_` is the last child under its parent,
   // irrespective of whether `node_` possesses a layout object. However, if any
   // block node resides within a node that has an inline layout it should not be
   // called.
   const bool had_layout_object = node_->GetLayoutObject();
-  node_ = node_->ParentNode();
+  node_ = Strategy::Parent(*node_);
   fully_clipped_.pop_back();
-  const Node* const parent = node_->ParentNode();
+  const Node* const parent = Strategy::Parent(*node_);
   const LayoutObject* const layout_object = node_->GetLayoutObject();
   const LayoutObject* const parent_layout_object =
       parent ? parent->GetLayoutObject() : nullptr;
@@ -515,10 +569,11 @@ void TextIterator::GoToParent() {
   }
 }
 
-bool TextIterator::HandleRememberedProgress() {
+template <typename Strategy>
+bool TextIterator<Strategy>::HandleRememberedProgress() {
   // Handle remembered node that needed a newline after the text node's newline
   if (needs_another_newline_) {
-    EmitCharacter(u'\n');
+    EmitCharacterAfterContents(u'\n');
     needs_another_newline_ = false;
     return true;
   }
@@ -526,7 +581,8 @@ bool TextIterator::HandleRememberedProgress() {
   return HandleRemainingTextRuns();
 }
 
-void TextIterator::HandleNode(const LayoutObject& layout_object) {
+template <typename Strategy>
+void TextIterator<Strategy>::HandleNode(const LayoutObject& layout_object) {
   if (layout_object.IsText() &&
       node_->GetNodeType() ==
           Node::kTextNode) {  // FIXME: What about kCdataSectionNode?
@@ -540,7 +596,8 @@ void TextIterator::HandleNode(const LayoutObject& layout_object) {
   }
 }
 
-void TextIterator::HandleTextNode(const LayoutText& layout_text) {
+template <typename Strategy>
+void TextIterator<Strategy>::HandleTextNode(const LayoutText& layout_text) {
   // Blink leaves out here the text that autofill suggests in a control's
   // shadow tree.
   has_handled_text_ = true;
@@ -566,7 +623,8 @@ void TextIterator::HandleTextNode(const LayoutText& layout_text) {
   HandleRemainingTextRuns();
 }
 
-bool TextIterator::HandleRemainingTextRuns() {
+template <typename Strategy>
+bool TextIterator<Strategy>::HandleRemainingTextRuns() {
   while (mapping_unit_index_ < mapping_units_.size()) {
     const OffsetMappingUnit& unit = mapping_units_[mapping_unit_index_];
     ++mapping_unit_index_;
@@ -579,33 +637,65 @@ bool TextIterator::HandleRemainingTextRuns() {
         layout_object->Style().Visibility() != EVisibility::kVisible) {
       continue;
     }
-    EmitText(
-        text_content_.substr(unit.TextContentStart(),
-                             unit.TextContentEnd() - unit.TextContentStart()));
+    const uint32_t length = unit.TextContentEnd() - unit.TextContentStart();
+    std::u16string_view text =
+        text_content_.substr(unit.TextContentStart(), length);
+    if (behavior_.emits_small_x_for_text_security &&
+        layout_object->Style().TextSecurity() != ETextSecurity::kNone) {
+      small_x_.assign(length, u'x');
+      text = small_x_;
+    }
+    EmitText(text, PositionType::kInText, unit.DOMStart());
     return true;
   }
   return false;
 }
 
-void TextIterator::HandleReplacedElement(const LayoutObject& layout_object) {
+template <typename Strategy>
+void TextIterator<Strategy>::HandleReplacedElement(
+    const LayoutObject& layout_object) {
   if (fully_clipped_.back() ||
       layout_object.Style().Visibility() != EVisibility::kVisible) {
     return;
   }
-  EmitText({});
+  if (behavior_.emits_characters_between_all_visible_positions) {
+    // We want replaced elements to behave like punctuation for boundary
+    // finding, so we use a comma.
+    EmitCharacter(u',', PositionType::kAsNode, *node_);
+    return;
+  }
+  EmitText({}, PositionType::kAsNode, /*offset_in_node=*/0);
 }
 
-void TextIterator::HandleNonTextNode(const LayoutObject& layout_object) {
+template <typename Strategy>
+void TextIterator<Strategy>::HandleNonTextNode(
+    const LayoutObject& layout_object) {
   if (layout_object.IsBR()) {
-    EmitCharacter(u'\n');
+    EmitCharacter(u'\n', PositionType::kAsNode, *node_);
+  } else if (behavior_.emits_characters_between_all_visible_positions &&
+             IsHTMLElementNamed(*node_, u"hr")) {
+    EmitCharacter(u' ', PositionType::kAsNode, *node_);
   } else {
     RepresentNodeOffsetZero();
   }
 }
 
+template <typename Strategy>
+bool TextIterator<Strategy>::ShouldEmitSpaceBeforeAndAfterNode() const {
+  return IsRenderedAsTable(*node_) &&
+         (node_->GetLayoutObject()->IsInline() ||
+          behavior_.emits_characters_between_all_visible_positions);
+}
+
 // Whether or not we should emit a character as we enter node_ (if it's a
 // container) or as we hit it (if it's atomic).
-bool TextIterator::ShouldRepresentNodeOffsetZero() const {
+template <typename Strategy>
+bool TextIterator<Strategy>::ShouldRepresentNodeOffsetZero() const {
+  if (behavior_.emits_characters_between_all_visible_positions &&
+      IsRenderedAsTable(*node_)) {
+    return true;
+  }
+
   // Leave element positioned flush with start of a paragraph
   // (e.g. do not insert tab before a table cell at the start of a paragraph)
   if (last_character_ == u'\n') {
@@ -634,7 +724,7 @@ bool TextIterator::ShouldRepresentNodeOffsetZero() const {
 
   // If we are outside the start container's subtree, assume we need to emit.
   // FIXME: start_container_ could be an inline block
-  if (!IsDescendantOf(*node_, *start_container_)) {
+  if (!Strategy::IsDescendantOf(*node_, *start_container_)) {
     return true;
   }
 
@@ -668,14 +758,16 @@ bool TextIterator::ShouldRepresentNodeOffsetZero() const {
   // in that case. The second check is needed because positions in non-HTML
   // content (like SVG) do not have visible positions, and we don't want to emit
   // for them either.
-  const Position start =
-      CanonicalPositionOf(Position(start_container_, start_offset_));
-  const Position current = CanonicalPositionOf(Position::BeforeNode(*node_));
+  const PositionTemplate<Strategy> start = CanonicalPositionOf(
+      PositionTemplate<Strategy>(start_container_, start_offset_));
+  const PositionTemplate<Strategy> current =
+      CanonicalPositionOf(PositionTemplate<Strategy>::BeforeNode(*node_));
   return start.IsNotNull() && current.IsNotNull() &&
          !InSameBlockOfLines(start, current);
 }
 
-void TextIterator::RepresentNodeOffsetZero() {
+template <typename Strategy>
+void TextIterator<Strategy>::RepresentNodeOffsetZero() {
   // Emit a character to show the positioning of node_.
   //
   // When we haven't been emitting any characters,
@@ -687,17 +779,18 @@ void TextIterator::RepresentNodeOffsetZero() {
     character = u'\t';
   } else if (ShouldEmitNewlinesBeforeAndAfterNode(*node_)) {
     character = u'\n';
-  } else if (ShouldEmitSpaceBeforeAndAfterNode(*node_)) {
+  } else if (ShouldEmitSpaceBeforeAndAfterNode()) {
     character = u' ';
   } else {
     return;
   }
   if (ShouldRepresentNodeOffsetZero()) {
-    EmitCharacter(character);
+    EmitCharacter(character, PositionType::kBeforeNode, *node_);
   }
 }
 
-void TextIterator::ExitNode() {
+template <typename Strategy>
+void TextIterator<Strategy>::ExitNode() {
   // prevent emitting a newline when exiting a collapsed block at beginning of
   // the range
   // FIXME: !has_emitted_ does not necessarily mean there was a collapsed
@@ -707,24 +800,24 @@ void TextIterator::ExitNode() {
     return;
   }
 
-  if (has_handled_text_ && ShouldEmitNewlineAfterNode(*node_)) {
+  if (has_handled_text_ && ShouldEmitNewlineAfterNode<Strategy>(*node_)) {
     // use extra newline to represent margin bottom, as needed
     const bool add_newline = ShouldEmitExtraNewlineForNode(*node_);
     if (last_character_ != u'\n') {
       // insert a newline with a position following this block's contents.
-      EmitCharacter(u'\n');
+      EmitCharacterAfterContents(u'\n');
       // remember whether to later add a newline for the current node
       DCHECK(!needs_another_newline_);
       needs_another_newline_ = add_newline;
     } else if (add_newline) {
       // insert a newline with a position following this block's contents.
-      EmitCharacter(u'\n');
+      EmitCharacterAfterContents(u'\n');
     }
   }
 
   // If nothing was emitted, see if we need to emit a space.
-  if (!has_run_ && ShouldEmitSpaceBeforeAndAfterNode(*node_)) {
-    EmitCharacter(u' ');
+  if (AtEnd() && ShouldEmitSpaceBeforeAndAfterNode()) {
+    EmitCharacterAfterContents(u' ');
   }
 }
 
@@ -735,7 +828,8 @@ void TextIterator::ExitNode() {
 // hierarchy matches the layout tree, which is not necessarily true if there
 // happens to be shadow DOM distribution or other mechanics that shuffle around
 // the layout objects regardless of node tree hierarchy (like CSS flexbox).
-void TextIterator::PushFullyClippedState(const Node& node) {
+template <typename Strategy>
+void TextIterator<Strategy>::PushFullyClippedState(const Node& node) {
   // Push true if this node full clips its contents, or if a parent already has
   // fully clipped and this is not a node that ignores its container's clip.
   const bool in_clipped = !fully_clipped_.empty() && fully_clipped_.back();
@@ -743,34 +837,117 @@ void TextIterator::PushFullyClippedState(const Node& node) {
                            (in_clipped && !IgnoresContainerClip(node)));
 }
 
-void TextIterator::EmitCharacter(char16_t character) {
+template <typename Strategy>
+void TextIterator<Strategy>::EmitCharacter(char16_t character,
+                                           PositionType type,
+                                           const Node& node) {
   DCHECK(character);
-  has_run_ = true;
+  position_type_ = type;
+  position_node_ = &node;
   has_emitted_ = true;
   character_ = character;
   last_character_ = character;
 }
 
-void TextIterator::EmitText(std::u16string_view text) {
-  has_run_ = true;
+template <typename Strategy>
+void TextIterator<Strategy>::EmitCharacterAfterContents(char16_t character) {
+  const Node* const last_child = Strategy::LastChild(*node_);
+  EmitCharacter(character, PositionType::kAfterNode,
+                last_child ? *last_child : *node_);
+}
+
+template <typename Strategy>
+void TextIterator<Strategy>::EmitText(std::u16string_view text,
+                                      PositionType type,
+                                      uint32_t offset_in_node) {
+  position_type_ = type;
+  position_node_ = node_;
+  position_offset_ = offset_in_node;
   has_emitted_ = true;
   character_ = 0;
   text_ = text;
   last_character_ = text.empty() ? 0 : text.back();
 }
 
-}  // namespace
+template <typename Strategy>
+PositionTemplate<Strategy> TextIterator<Strategy>::GetPositionBefore(
+    uint32_t offset) const {
+  DCHECK_LT(offset, Text().size());
+  if (position_type_ == PositionType::kInText) {
+    return PositionTemplate<Strategy>(position_node_,
+                                      position_offset_ + offset);
+  }
+  const bool is_after = position_type_ == PositionType::kAfterNode;
+  if (position_node_->IsTextNode()) {
+    return is_after
+               ? PositionTemplate<Strategy>::LastPositionInNode(*position_node_)
+               : PositionTemplate<Strategy>(position_node_, 0);
+  }
+  return is_after ? PositionTemplate<Strategy>::AfterNode(*position_node_)
+                  : PositionTemplate<Strategy>::BeforeNode(*position_node_);
+}
 
-std::u16string PlainText(const EphemeralRange& range) {
+template <typename Strategy>
+PositionTemplate<Strategy> TextIterator<Strategy>::GetPositionAfter(
+    uint32_t offset) const {
+  DCHECK_LT(offset, Text().size());
+  if (position_type_ == PositionType::kInText) {
+    return PositionTemplate<Strategy>(position_node_,
+                                      position_offset_ + offset + 1);
+  }
+  const bool is_before = position_type_ == PositionType::kBeforeNode;
+  if (position_node_->IsTextNode()) {
+    return is_before ? PositionTemplate<Strategy>(position_node_, 0)
+                     : PositionTemplate<Strategy>::LastPositionInNode(
+                           *position_node_);
+  }
+  return is_before ? PositionTemplate<Strategy>::BeforeNode(*position_node_)
+                   : PositionTemplate<Strategy>::AfterNode(*position_node_);
+}
+
+template <typename Strategy>
+std::u16string PlainTextWith(const EphemeralRangeTemplate<Strategy>& range,
+                             const TextIteratorBehavior& behavior) {
   std::u16string text;
   if (range.IsNull()) {
     return text;
   }
-  for (TextIterator it(range.StartPosition(), range.EndPosition()); !it.AtEnd();
-       it.Advance()) {
+  for (TextIterator<Strategy> it(range, behavior); !it.AtEnd(); it.Advance()) {
     text += it.Text();
   }
   return text;
+}
+
+}  // namespace
+
+std::u16string PlainText(const EphemeralRange& range) {
+  DCHECK(range.IsNull() ||
+         &TreeScopeOf(*range.StartPosition().ComputeContainerNode()) ==
+             &TreeScopeOf(*range.EndPosition().ComputeContainerNode()));
+  return PlainTextWith(range, kSelectionToString);
+}
+
+std::u16string CaretText(const EphemeralRangeInFlatTree& range) {
+  return PlainTextWith(range, kCaretText);
+}
+
+PositionInFlatTree PositionInCaretText(const EphemeralRangeInFlatTree& range,
+                                       size_t offset,
+                                       CharacterSide side) {
+  DCHECK(!range.IsNull());
+  for (TextIterator<EditingInFlatTreeStrategy> it(range, kCaretText);
+       !it.AtEnd(); it.Advance()) {
+    const size_t length = it.Text().size();
+    if (offset < length) {
+      const uint32_t offset_in_run = static_cast<uint32_t>(offset);
+      return side == CharacterSide::kBefore
+                 ? it.GetPositionBefore(offset_in_run)
+                 : it.GetPositionAfter(offset_in_run);
+    }
+    offset -= length;
+  }
+  return PositionInFlatTree(range.EndPosition().ComputeContainerNode(),
+                            range.EndPosition().ComputeOffsetInContainerNode());
 }
 
 }  // namespace mitto

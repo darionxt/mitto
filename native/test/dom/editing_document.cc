@@ -142,6 +142,62 @@ void TakeMarksIn(Node& parent, SelectionInDomTree& selection) {
   }
 }
 
+// The marks of `selection`, whose places are offsets in their containers, that
+// are at `offset` in `container`.
+std::string MarksAt(const Node& container,
+                    uint32_t offset,
+                    const SelectionInDomTree& selection) {
+  const Position position(container, offset);
+  if (selection.focus == position) {
+    return "|";
+  }
+  return selection.anchor == position ? "^" : "";
+}
+
+std::string MarkupOf(const std::u16string& data,
+                     const Node& text,
+                     const SelectionInDomTree& selection) {
+  std::string markup;
+  size_t start = 0;
+  for (size_t i = 0; i <= data.size(); ++i) {
+    const std::string marks =
+        MarksAt(text, static_cast<uint32_t>(i), selection);
+    if (!marks.empty() || i == data.size()) {
+      markup +=
+          base::UTF16ToUTF8(std::u16string_view(data).substr(start, i - start));
+      markup += marks;
+      start = i;
+    }
+  }
+  return markup;
+}
+
+std::string MarkupIn(const Node& parent, const SelectionInDomTree& selection) {
+  std::string markup;
+  uint32_t index = 0;
+  for (const Node* child = parent.FirstChild(); child;
+       child = child->NextSibling()) {
+    markup += MarksAt(parent, index++, selection);
+    if (child->IsTextNode()) {
+      markup += MarkupOf(static_cast<const CharacterData*>(child)->Data(),
+                         *child, selection);
+    }
+    if (!child->IsElementNode()) {
+      continue;
+    }
+    const std::string name =
+        base::UTF16ToUTF8(static_cast<const Element*>(child)->LocalName());
+    if (name == "style") {
+      continue;
+    }
+    base::StrAppend(&markup, {"<", name, ">"});
+    if (name != "br" && name != "img" && name != "input") {
+      base::StrAppend(&markup, {MarkupIn(*child, selection), "</", name, ">"});
+    }
+  }
+  return markup + MarksAt(parent, index, selection);
+}
+
 template <typename PositionType>
 std::string DumpPosition(const PositionType& position) {
   if (position.IsNull()) {
@@ -188,6 +244,20 @@ EditingDocument::~EditingDocument() = default;
 void EditingDocument::UpdateLayout() const {
   tree_->Update();
   tree_->Layout(PhysicalSize(LayoutUnit(800), LayoutUnit(600)));
+}
+
+std::string EditingDocument::Markup(const SelectionInDomTree& selection) const {
+  return MarkupIn(*document_->Body(),
+                  SelectionInDomTree{selection.anchor.ToOffsetInAnchor(),
+                                     selection.focus.ToOffsetInAnchor()});
+}
+
+std::string EditingDocument::Markup(const Position& caret) const {
+  return Markup(SelectionInDomTree{caret, caret});
+}
+
+std::string EditingDocument::Markup(const PositionInFlatTree& caret) const {
+  return Markup(ToPositionInDomTree(caret));
 }
 
 ShowingWindow::ShowingWindow(Document& document)

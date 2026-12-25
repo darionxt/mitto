@@ -68,6 +68,13 @@ class EditingDocument {
   const SelectionInDomTree& Selection() const { return selection_; }
   const Position& Focus() const { return selection_.focus; }
 
+  // The markup of the body as it is now, without attributes and `<style>`
+  // elements, with a "^" at the anchor of `selection` and a "|" at its focus,
+  // or only a "|" at both. A place outside of the body does not show.
+  std::string Markup(const SelectionInDomTree& selection) const;
+  std::string Markup(const Position& caret) const;
+  std::string Markup(const PositionInFlatTree& caret) const;
+
  private:
   const StyledDocument document_;
   // Nothing is editable in a document that no window shows.

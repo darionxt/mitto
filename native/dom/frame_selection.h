@@ -101,6 +101,7 @@
 #include <stdint.h>
 
 #include "mitto/dom/position.h"
+#include "mitto/dom/selection_modifier.h"
 #include "mitto/dom/selection_template.h"
 #include "mitto/dom/visible_selection.h"
 #include "v8/include/cppgc/garbage-collected.h"
@@ -150,6 +151,11 @@ class FrameSelection final : public cppgc::GarbageCollected<FrameSelection> {
                                  SelectionFocus focus);
   // Both, as Blink's SetSelection() runs them.
   void SetSelection(const SelectionInDomTree& selection, SelectionFocus focus);
+  // Moves or extends the selection as Selection.modify() does, if it has a
+  // place to go to. The document's layout is up to date.
+  void Modify(SelectionModifyAlteration alter,
+              SelectionModifyDirection direction,
+              TextGranularity granularity);
   // No selection.
   void Clear();
   // SelectionEditor::ContextDestroyed(): its window's context has gone, and

@@ -46,6 +46,8 @@
 
 namespace mitto {
 
+class LayoutObject;
+
 // Whether a caret goes from what is editable to what is not, or back.
 enum class EditingBoundaryCrossingRule : uint8_t {
   kCanCross,
@@ -79,6 +81,11 @@ PositionInFlatTree MostForwardCaretPosition(
 // Whether a caret may stand at `position`, which is then a candidate.
 bool IsVisuallyEquivalentCandidate(const Position& position);
 bool IsVisuallyEquivalentCandidate(const PositionInFlatTree& position);
+
+// Whether something in the box shows that is of a node and has a height, and
+// that a caret may then be beside.
+bool HasRenderedNonAnonymousDescendantsWithHeight(
+    const LayoutObject& layout_object);
 
 // The candidate that stands for `position`: the first of its place, or else
 // the nearest one past or before it, in the same block and the same editing

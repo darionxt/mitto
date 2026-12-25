@@ -74,9 +74,12 @@
 #include "mitto/dom/html_tree_builder.h"
 #include "mitto/dom/libxml_tree_builder.h"
 #include "mitto/dom/position.h"
+#include "mitto/dom/position_units.h"
+#include "mitto/dom/selection_adjuster.h"
 #include "mitto/dom/selection_template.h"
 #include "mitto/dom/text.h"
 #include "mitto/dom/trusted_types_util.h"
+#include "mitto/dom/visible_units.h"
 #include "mitto/dom/window.h"
 #include "v8/include/cppgc/persistent.h"
 
@@ -1160,6 +1163,58 @@ DocumentFragment* Range::CreateContextualFragment(
     parent->ParserRemoveChild(*child_element);
   }
   return fragment;
+}
+
+void Range::Expand(const std::u16string& unit,
+                   bindings::ExceptionState& exception_state) {
+  const Position old_start(StartContainer(), StartOffset());
+  const Position old_end(EndContainer(), EndOffset());
+  if (!old_start.IsConnected() || !old_end.IsConnected()) {
+    return;
+  }
+
+  using Unit = PositionInFlatTree (*)(const PositionInFlatTree&);
+  Unit start_of_unit = nullptr;
+  Unit end_of_unit = nullptr;
+  if (unit == u"word") {
+    start_of_unit = StartOfWordPosition;
+    end_of_unit = EndOfWordPosition;
+  } else if (unit == u"sentence") {
+    start_of_unit = StartOfSentencePosition;
+    end_of_unit = EndOfSentence;
+  } else if (unit == u"document") {
+    start_of_unit = StartOfDocument;
+    end_of_unit = EndOfDocument;
+  } else {
+    return;
+  }
+
+  OwnerDocument().UpdateStyleAndLayout();
+  // Where a caret stands at the end of the unit that `position` is in, or null.
+  const auto expand = [](const Position& position, Unit end) {
+    const Position visible_position = CanonicalPositionOf(position);
+    if (visible_position.IsNull()) {
+      return Position();
+    }
+    return CanonicalPositionOf(
+        ToPositionInDomTree(end(ToPositionInFlatTree(visible_position))));
+  };
+  const Position start = expand(old_start, start_of_unit);
+  const Position end = expand(old_end, end_of_unit);
+  if (start.IsNull() || end.IsNull()) {
+    return;
+  }
+
+  const Position new_start = AdjustSelectionToAvoidCrossingShadowBoundaries(
+                                 SelectionInDomTree{old_start, start})
+                                 .focus;
+  const Position new_end = AdjustSelectionToAvoidCrossingShadowBoundaries(
+                               SelectionInDomTree{old_end, end})
+                               .focus;
+  SetStart(new_start.ComputeContainerNode(),
+           new_start.ComputeOffsetInContainerNode(), exception_state);
+  SetEnd(new_end.ComputeContainerNode(), new_end.ComputeOffsetInContainerNode(),
+         exception_state);
 }
 
 void Range::NodeWillBeRemoved(Node& node) {

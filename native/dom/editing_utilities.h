@@ -38,6 +38,8 @@
 #include <string_view>
 
 #include "mitto/dom/editing_forward.h"
+#include "mitto/dom/visible_units.h"
+#include "mitto/style/computed_style_constants.h"
 
 namespace mitto {
 
@@ -63,6 +65,10 @@ bool IsEditablePosition(const PositionInFlatTree& position);
 const Element* RootEditableElementOf(const Position& position);
 const Element* RootEditableElementOf(const PositionInFlatTree& position);
 
+// The outermost editable node around `position` up to the body, even of those
+// that something that is not editable parts, or null.
+const Node* HighestEditableRoot(const PositionInFlatTree& position);
+
 // Blink's Node::CanContainRangeEndPoint(): whether a position may be in
 // `node`. None may be in what shows something else than its content, as an
 // image, a frame or a form control does.
@@ -76,6 +82,9 @@ bool CanHaveChildrenForEditing(const Node& node);
 // Whether `node` has no children, or has children which are ignored for the
 // purposes of editing.
 bool IsAtomicNode(const Node& node);
+// Whether the text in the user agent's shadow tree of `node` is a value that a
+// user edits: a textarea, or an input of a type with a text field.
+bool IsTextControl(const Node& node);
 // Whether a selection from outside `node` stays outside: a text control or a
 // select.
 bool IsUserSelectContain(const Node& node);
@@ -96,6 +105,10 @@ PositionWithAffinity AdjustForEditingBoundary(const Position& position);
 // lines, or the body, or null.
 const Element* EnclosingBlockFlowElement(const Node& node);
 
+// The direction of the nearest block around the node that holds `position`,
+// which is not null.
+TextDirection DirectionOfEnclosingBlockOf(const PositionInFlatTree& position);
+
 // The next place past or before the offset `current` in `node` that is not in
 // a grapheme cluster, for a text, or the next offset for any other node.
 uint32_t PreviousGraphemeBoundaryOf(const Node& node, uint32_t current);
@@ -107,6 +120,27 @@ Position NextCandidate(const Position& position);
 PositionInFlatTree NextCandidate(const PositionInFlatTree& position);
 Position PreviousCandidate(const Position& position);
 PositionInFlatTree PreviousCandidate(const PositionInFlatTree& position);
+// The nearest one that does not look the same as `position`, or null. With
+// kCanSkipOver, one from an editable position goes past what is not editable in
+// the same editing host.
+PositionInFlatTree NextVisuallyDistinctCandidate(
+    const PositionInFlatTree& position,
+    EditingBoundaryCrossingRule rule =
+        EditingBoundaryCrossingRule::kCannotCross);
+PositionInFlatTree PreviousVisuallyDistinctCandidate(
+    const PositionInFlatTree& position,
+    EditingBoundaryCrossingRule rule =
+        EditingBoundaryCrossingRule::kCannotCross);
+
+// The nearest editable position in `highest_root` from `position` on or back,
+// or null. One outside goes to the root's start or end if the root is on its
+// way.
+PositionInFlatTree FirstEditablePositionAfterPositionInRoot(
+    const PositionInFlatTree& position,
+    const Node& highest_root);
+PositionInFlatTree LastEditablePositionBeforePositionInRoot(
+    const PositionInFlatTree& position,
+    const Node& highest_root);
 
 // Where `position` goes as `node`, which has a parent, is about to be removed:
 // to the place of `node` if it is in there, through the shadow trees too, and

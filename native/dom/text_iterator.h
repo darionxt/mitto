@@ -29,24 +29,28 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
-// The text of a range as a user sees it, which Selection's toString() gives:
-// what layout made of each Text node, with a line break where a block starts or
-// ends, two after a paragraph, and a tab between the cells of a table.
+// The text of a range as a user sees it: what layout made of each Text node,
+// with a line break where a block starts or ends, two after a paragraph, and a
+// tab between the cells of a table.
 //
-// Blink's TextIterator serves the clipboard, find-in-page and the caret's moves
-// too, over the DOM's tree or the flat tree, by twenty settings that say what
-// it goes into and gives. This is what toString() has of it: it walks over the
-// DOM's tree, goes into no shadow tree and no text control, passes over what a
-// user can't select, and doesn't say where a piece of the text comes from.
+// Blink's TextIterator serves the clipboard and find-in-page too, by twenty
+// settings that say what it goes into and gives. This is what Selection's
+// toString() and the caret's moves have of it: it goes into no text control,
+// and walks over the DOM's tree for the one, into no shadow tree, and over the
+// flat tree for the other.
 //
 // Upstream: third_party/blink/renderer/core/editing/iterators/text_iterator.h
 // Upstream: third_party/blink/renderer/core/editing/iterators/text_iterator.cc
 // Upstream: third_party/blink/renderer/core/editing/iterators/text_iterator_text_node_handler.cc
 // Upstream: third_party/blink/renderer/core/editing/iterators/text_iterator_text_state.cc
 // Upstream: third_party/blink/renderer/core/editing/iterators/fully_clipped_state_stack.cc
+// Upstream: third_party/blink/renderer/core/editing/iterators/character_iterator.cc
 
 #ifndef MITTO_DOM_TEXT_ITERATOR_H_
 #define MITTO_DOM_TEXT_ITERATOR_H_
+
+#include <stddef.h>
+#include <stdint.h>
 
 #include <string>
 
@@ -58,6 +62,22 @@ namespace mitto {
 // of `range` are in one tree scope, whose document's layout is up to date. ""
 // for a null range.
 std::u16string PlainText(const EphemeralRange& range);
+
+// The text that the caret's moves look for words and sentences in, which has a
+// character for each place that a caret may be at: besides those of
+// PlainText(), a comma for an image or a control, and a space at each end of a
+// table and for a rule. It has what a user can't select, and an "x" for each
+// character that -webkit-text-security hides, as the disc that shows would end
+// a word.
+std::u16string CaretText(const EphemeralRangeInFlatTree& range);
+
+enum class CharacterSide : uint8_t { kBefore, kAfter };
+
+// The position before or after the character at `offset` of CaretText(), or the
+// end of `range` if the text is shorter.
+PositionInFlatTree PositionInCaretText(const EphemeralRangeInFlatTree& range,
+                                       size_t offset,
+                                       CharacterSide side);
 
 }  // namespace mitto
 

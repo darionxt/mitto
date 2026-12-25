@@ -107,57 +107,6 @@ bool IsEmptyInline(const LayoutInline& inline_object) {
   return true;
 }
 
-// TODO(editing-dev): The semantics seems wrong when we're in a one-letter block
-// with first-letter style, e.g., <div>F</div>, where the letter is laid-out in
-// an anonymous first-letter LayoutTextFragment instead of the LayoutObject of
-// the text node. It seems weird to return false in this case.
-bool HasRenderedNonAnonymousDescendantsWithHeight(
-    const LayoutObject& layout_object) {
-  // Blink also asks whether a display lock keeps `layout_object` from being
-  // painted, which has no descendants then, as nothing in a locked box has one.
-  if (const auto* const block_flow =
-          DynamicTo<LayoutBlockFlow>(&layout_object)) {
-    // Returns false for empty content editable, e.g.
-    //  - <div contenteditable></div>
-    //  - <div contenteditable><span></span></div>
-    // Out-of-flow objects (floating and out-of-flow positioned) used to
-    // represent a U+FFFC Object Replacement Character. Keep the historical
-    // behavior.
-    const InlineNodeData* const inline_data = block_flow->GetInlineNodeData();
-    if (inline_data && inline_data->text_content.empty() &&
-        !inline_data->has_floats && !inline_data->has_out_of_flow_positioned &&
-        block_flow->HasLineIfEmpty()) {
-      return false;
-    }
-  }
-  const LayoutObject* const stop = layout_object.NextInPreOrderAfterChildren();
-  for (const LayoutObject* descendant = layout_object.SlowFirstChild();
-       descendant && descendant != stop;
-       descendant = descendant->NextInPreOrder()) {
-    const Node* const node = descendant->GetNode();
-    if (!node || node->GetPseudoId() != kPseudoIdNone) {
-      continue;
-    }
-
-    if (const auto* const text = DynamicTo<LayoutText>(descendant)) {
-      if (text->HasNonCollapsedText()) {
-        return true;
-      }
-    } else if (const auto* const box = DynamicTo<LayoutBox>(descendant)) {
-      if (HasLogicalHeight(*box) && !box->ChildLayoutBlockedByDisplayLock()) {
-        return true;
-      }
-    } else if (const auto* const inline_object =
-                   DynamicTo<LayoutInline>(descendant)) {
-      if (IsEmptyInline(*inline_object) &&
-          !inline_object->PhysicalLinesBoundingBox().IsEmpty()) {
-        return true;
-      }
-    }
-  }
-  return false;
-}
-
 // TODO(editing-dev): Share code with IsVisuallyEquivalentCandidate if possible.
 bool EndsOfNodeAreVisuallyDistinctPositions(const Node& node) {
   const LayoutObject* const layout_object = node.GetLayoutObject();
@@ -524,6 +473,57 @@ PositionTemplate<Strategy> CanonicalPosition(
 }
 
 }  // namespace
+
+// TODO(editing-dev): The semantics seems wrong when we're in a one-letter block
+// with first-letter style, e.g., <div>F</div>, where the letter is laid-out in
+// an anonymous first-letter LayoutTextFragment instead of the LayoutObject of
+// the text node. It seems weird to return false in this case.
+bool HasRenderedNonAnonymousDescendantsWithHeight(
+    const LayoutObject& layout_object) {
+  // Blink also asks whether a display lock keeps `layout_object` from being
+  // painted, which has no descendants then, as nothing in a locked box has one.
+  if (const auto* const block_flow =
+          DynamicTo<LayoutBlockFlow>(&layout_object)) {
+    // Returns false for empty content editable, e.g.
+    //  - <div contenteditable></div>
+    //  - <div contenteditable><span></span></div>
+    // Out-of-flow objects (floating and out-of-flow positioned) used to
+    // represent a U+FFFC Object Replacement Character. Keep the historical
+    // behavior.
+    const InlineNodeData* const inline_data = block_flow->GetInlineNodeData();
+    if (inline_data && inline_data->text_content.empty() &&
+        !inline_data->has_floats && !inline_data->has_out_of_flow_positioned &&
+        block_flow->HasLineIfEmpty()) {
+      return false;
+    }
+  }
+  const LayoutObject* const stop = layout_object.NextInPreOrderAfterChildren();
+  for (const LayoutObject* descendant = layout_object.SlowFirstChild();
+       descendant && descendant != stop;
+       descendant = descendant->NextInPreOrder()) {
+    const Node* const node = descendant->GetNode();
+    if (!node || node->GetPseudoId() != kPseudoIdNone) {
+      continue;
+    }
+
+    if (const auto* const text = DynamicTo<LayoutText>(descendant)) {
+      if (text->HasNonCollapsedText()) {
+        return true;
+      }
+    } else if (const auto* const box = DynamicTo<LayoutBox>(descendant)) {
+      if (HasLogicalHeight(*box) && !box->ChildLayoutBlockedByDisplayLock()) {
+        return true;
+      }
+    } else if (const auto* const inline_object =
+                   DynamicTo<LayoutInline>(descendant)) {
+      if (IsEmptyInline(*inline_object) &&
+          !inline_object->PhysicalLinesBoundingBox().IsEmpty()) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
 
 // TODO(yosin): We should make `Most{Back,For}wardCaretPosition()` to work for
 // positions other than `kOffsetInAnchor`. When we convert `position` to

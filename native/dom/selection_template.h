@@ -88,6 +88,11 @@ struct SelectionTemplate {
   PositionTemplate<Strategy> focus;
 };
 
+// The same selection in the other tree. An end that has no place there goes to
+// the other one, and there is none if neither has.
+SelectionInFlatTree ToSelectionInFlatTree(const SelectionInDomTree& selection);
+SelectionInDomTree ToSelectionInDomTree(const SelectionInFlatTree& selection);
+
 extern template class EphemeralRangeTemplate<EditingStrategy>;
 extern template class EphemeralRangeTemplate<EditingInFlatTreeStrategy>;
 extern template struct SelectionTemplate<EditingStrategy>;

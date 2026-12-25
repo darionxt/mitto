@@ -64,6 +64,22 @@ EphemeralRangeTemplate<Strategy> SelectionTemplate<Strategy>::ComputeRange()
                          : EphemeralRangeTemplate<Strategy>(focus, anchor);
 }
 
+SelectionInFlatTree ToSelectionInFlatTree(const SelectionInDomTree& selection) {
+  const auto connected_position = [](const Position& position) {
+    const PositionInFlatTree in_flat_tree = ToPositionInFlatTree(position);
+    return in_flat_tree.IsConnected() ? in_flat_tree : PositionInFlatTree();
+  };
+  return SelectionInFlatTree::FromBaseAndExtent(
+      connected_position(selection.anchor),
+      connected_position(selection.focus));
+}
+
+SelectionInDomTree ToSelectionInDomTree(const SelectionInFlatTree& selection) {
+  return SelectionInDomTree::FromBaseAndExtent(
+      ToPositionInDomTree(selection.anchor),
+      ToPositionInDomTree(selection.focus));
+}
+
 template class EphemeralRangeTemplate<EditingStrategy>;
 template class EphemeralRangeTemplate<EditingInFlatTreeStrategy>;
 template struct SelectionTemplate<EditingStrategy>;
