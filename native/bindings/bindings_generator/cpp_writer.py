@@ -63,9 +63,10 @@ from bindings_generator.type_tables import SOURCE as TYPES_SOURCE
 from bindings_generator.type_tables import TypeTables
 from bindings_generator.web_idl_reader import (
     PAGE_GLOBAL_NAME,
-    WORKER_GLOBAL_INTERFACE,
+    PAGE_GLOBALS,
     WORKER_GLOBAL_NAMES,
     Definitions,
+    GlobalObject,
 )
 
 __all__ = ["WRITTEN", "ImplementedInterface", "write_bindings"]
@@ -3377,21 +3378,21 @@ def _write_dictionary(
     return struct + public, ["namespace {", "", *fill, "}  // namespace", "", *functions[len(fill) :]]
 
 
-def _page_globals(definitions: Definitions, implemented: dict[str, ImplementedInterface]) -> list[str]:
-    """The global interfaces of a Page's contexts that have a C++ class: Window, and DedicatedWorkerGlobalScope once
-    workers have one."""
+def _page_globals(implemented: dict[str, ImplementedInterface]) -> list[GlobalObject]:
+    """The kinds of global object of a Page's contexts whose interface has a C++ class: the window's, and each other
+    once it has one."""
     if PAGE_GLOBAL_NAME not in implemented:
         raise UnhandledError(f"{PAGE_GLOBAL_NAME}, the global interface of a Page, has no C++ class")
-    return [name for name in (PAGE_GLOBAL_NAME, WORKER_GLOBAL_INTERFACE) if name in implemented]
+    return [global_ for global_ in PAGE_GLOBALS if global_.interface in implemented]
 
 
 def _write_interface_objects(definitions: Definitions, implemented: dict[str, ImplementedInterface]) -> tuple[str, str]:
     """The functions that set up a context's global object once the context exists: each makes the interface object of
-    the global interface, Window's or a dedicated worker's, which installs on the global object what the context
+    the global interface, such as Window's or a dedicated worker's, which installs on the global object what the context
     decides, its exposed constructs among them, as Blink's LocalWindowProxy::InstallConditionalFeatures() and
     WorkerOrWorkletScriptController::Initialize() ask for it."""
-    globals_ = _page_globals(definitions, implemented)
-    exposed = {name for global_ in globals_ for name in definitions.interfaces[global_].exposed_constructs}
+    globals_ = _page_globals(implemented)
+    exposed = {name for global_ in globals_ for name in definitions.interfaces[global_.interface].exposed_constructs}
     not_exposed = set(implemented) - exposed
     # An interface without [Exposed], as CSSFontFeatureValuesMap is, has an interface object, which only the prototype
     # object's "constructor" gives.
@@ -3403,9 +3404,9 @@ def _write_interface_objects(definitions: Definitions, implemented: dict[str, Im
     }
     if not_exposed - hidden:
         raise UnhandledError(
-            f"interfaces not exposed on {' or '.join(globals_)}: {', '.join(sorted(not_exposed - hidden))}"
+            f"interfaces not exposed on {' or '.join(global_.interface for global_ in globals_)}: "
+            f"{', '.join(sorted(not_exposed - hidden))}"
         )
-    functions = {PAGE_GLOBAL_NAME: "InstallInterfaceObjects", WORKER_GLOBAL_INTERFACE: "InstallWorkerInterfaceObjects"}
     header = [
         _BANNER,
         "#ifndef MITTO_BINDINGS_INTERFACE_OBJECTS_H_",
@@ -3423,11 +3424,11 @@ def _write_interface_objects(definitions: Definitions, implemented: dict[str, Im
         "void InstallInterfaceObjects(v8::Local<v8::Context> context);",
         "",
     ]
-    if WORKER_GLOBAL_INTERFACE in globals_:
+    for global_ in globals_[1:]:
         header += [
-            f"// The same for a context whose global object is a {WORKER_GLOBAL_INTERFACE},",
-            "// once a dedicated worker's context exists.",
-            "void InstallWorkerInterfaceObjects(v8::Local<v8::Context> context);",
+            f"// The same for a context whose global object is a {global_.interface},",
+            f"// once {global_.context}'s context exists.",
+            f"void {global_.installer}(v8::Local<v8::Context> context);",
             "",
         ]
     header += [
@@ -3443,7 +3444,7 @@ def _write_interface_objects(definitions: Definitions, implemented: dict[str, Im
         "#include <tuple>",
         "",
         '#include "mitto/bindings/idl_member_installer.h"',
-        *sorted(f'#include "{header_of(global_)}"' for global_ in globals_),
+        *sorted(f'#include "{header_of(global_.interface)}"' for global_ in globals_),
         '#include "v8/include/v8-context.h"',
         "",
         "namespace mitto::bindings {",
@@ -3451,8 +3452,8 @@ def _write_interface_objects(definitions: Definitions, implemented: dict[str, Im
     ]
     for global_ in globals_:
         source += [
-            f"void {functions[global_]}(v8::Local<v8::Context> context) {{",
-            f"  std::ignore = InterfaceObject(context, V8{global_}::kWrapperTypeInfo);",
+            f"void {global_.installer}(v8::Local<v8::Context> context) {{",
+            f"  std::ignore = InterfaceObject(context, V8{global_.interface}::kWrapperTypeInfo);",
             "}",
             "",
         ]
@@ -3586,15 +3587,15 @@ def _iterator_operation(name: str, arguments: tuple[Argument, ...]) -> Operation
 
 def _constructs_with_tables(definitions: Definitions, implemented: dict[str, ImplementedInterface]) -> list[str]:
     """The constructs that get tables, sorted by name: each that has no C++ class and that a global object of a Page
-    exposes, the window's or, once workers have a class, a dedicated worker's, with or without an interface object,
+    exposes, the window's or another whose interface has a class, with or without an interface object,
     each ancestor of one, and each interface that their attributes and operations give, such as StyleMedia, which has
     no [Exposed] and whose objects a page still gets, but not one exposed only on other global objects, such as a
     shared worker's."""
-    globals_ = _page_globals(definitions, implemented)
+    globals_ = _page_globals(implemented)
     pending = [
         name
         for global_ in globals_
-        for name in definitions.interfaces[global_].exposed_constructs
+        for name in definitions.interfaces[global_.interface].exposed_constructs
         if definitions.interfaces[name].kind != "callback interface"
         or definitions.interfaces[name].has_interface_object
     ]
@@ -3615,11 +3616,9 @@ def _constructs_with_tables(definitions: Definitions, implemented: dict[str, Imp
     return sorted(names - set(implemented))
 
 
-def _is_exposed_on_a_page(interface: Interface, globals_: list[str]) -> bool:
+def _is_exposed_on_a_page(interface: Interface, globals_: list[GlobalObject]) -> bool:
     """Whether the interface is exposed on one of the global objects of a Page."""
-    if interface.is_exposed_on(PAGE_GLOBAL_NAME):
-        return True
-    return WORKER_GLOBAL_INTERFACE in globals_ and any(interface.is_exposed_on(name) for name in WORKER_GLOBAL_NAMES)
+    return any(interface.is_exposed_on(name) for global_ in globals_ for name in global_.names)
 
 
 def write_bindings(

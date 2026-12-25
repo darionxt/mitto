@@ -45,11 +45,32 @@ from bindings_generator.model import (
 
 __all__ = ["Definitions", "read_database"]
 
+
+@dataclasses.dataclass(frozen=True)
+class GlobalObject:
+    """A kind of global object that a Page has contexts of."""
+
+    interface: str
+    """Its global interface."""
+    names: frozenset[str]
+    """The names that [Exposed] gives it, as its [Global] does."""
+    installer: str
+    """The C++ function that sets up the global object of a context of the kind."""
+    context: str
+    """What the context belongs to, for that function's comment."""
+
+
 # The global object that a Page's scripts run in, by the name that [Exposed] gives it.
 PAGE_GLOBAL_NAME = "Window"
-# The global interface of a Page's dedicated workers, and the names that [Exposed] gives it, as its [Global] does.
-WORKER_GLOBAL_INTERFACE = "DedicatedWorkerGlobalScope"
+# The names that [Exposed] gives the global object of a Page's dedicated workers.
 WORKER_GLOBAL_NAMES = frozenset({"Worker", "DedicatedWorker"})
+# Every kind of global object that a Page has contexts of, the window's first.
+PAGE_GLOBALS = (
+    GlobalObject(PAGE_GLOBAL_NAME, frozenset({PAGE_GLOBAL_NAME}), "InstallInterfaceObjects", "a window"),
+    GlobalObject(
+        "DedicatedWorkerGlobalScope", WORKER_GLOBAL_NAMES, "InstallWorkerInterfaceObjects", "a dedicated worker"
+    ),
+)
 
 # The kinds of definition that the database holds, as web_idl's DatabaseBody.Kind names them, and those that the
 # reader reads on their own. Mixins are merged into the interfaces that include them, unions and typedefs into the
