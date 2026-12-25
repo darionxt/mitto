@@ -1417,6 +1417,7 @@ if (use_libfuzzer) {
       ":xml_parser_fuzzer",
       ":xpath_fuzzer",
       ":xslt_fuzzer",
+      "//mitto/fonts:loaded_font_fuzzer",
     ]
   }
 }

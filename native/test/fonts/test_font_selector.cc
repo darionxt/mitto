@@ -5,9 +5,11 @@
 
 #include "base/check.h"
 #include "base/strings/strcat.h"
+#include "base/strings/utf_string_conversions.h"
 #include "mitto/fonts/custom_font_data.h"
 #include "mitto/fonts/font_custom_platform_data.h"
 #include "mitto/fonts/font_selection_types.h"
+#include "mitto/test/fonts/loaded_fonts.h"
 
 namespace mitto::fonts {
 
@@ -100,11 +102,14 @@ scoped_refptr<const SimpleFontData> TestFontSelector::FontOf(
     return cache_->GetLoadingFallbackFontData(
         description, base::MakeRefCounted<LoadingFontData>(face, loads_));
   }
-  const scoped_refptr<const FontCustomPlatformData> local =
-      cache_->GetLocalFont(face.font);
-  CHECK(local);
-  return local
-      ->GetFontData(description, FontSelectionCapabilities(),
+  const scoped_refptr<const FontCustomPlatformData> font =
+      face.is_file ? CreateLoadedFont(base::UTF16ToASCII(face.font))
+                   : cache_->GetLocalFont(face.font);
+  CHECK(font);
+  FontDescription merged = description;
+  merged.MergeFontFeatureSettingsWithDescriptor(face.feature_settings);
+  return font
+      ->GetFontData(merged, FontSelectionCapabilities(),
                     base::MakeRefCounted<CustomFontData>())
       ->MetricsOverriddenFontData(face.metrics_override);
 }
