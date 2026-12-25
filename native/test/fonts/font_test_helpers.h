@@ -5,6 +5,7 @@
 
 #include <stdint.h>
 
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -23,6 +24,9 @@ FontCache& TestFontCache();
 
 // A style of 12 pixels, in a family or in the page's default font.
 FontDescription TestFontDescription(std::u16string_view family = {});
+
+// The PostScript name of a font's face.
+std::string FaceNameOf(const SimpleFontData& font);
 
 struct TestGlyph {
   raw_ptr<const SimpleFontData> font;
