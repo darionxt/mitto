@@ -34,6 +34,14 @@ LayoutTableSection* LayoutTableSection::CreateAnonymousWithParent(
   return section;
 }
 
+uint32_t LayoutTableSection::NumRows() const {
+  uint32_t num_rows = 0;
+  for (const LayoutObject* row = FirstChild(); row; row = row->NextSibling()) {
+    ++num_rows;
+  }
+  return num_rows;
+}
+
 void LayoutTableSection::AddChild(LayoutObject* new_child,
                                   LayoutObject* before_child) {
   if (before_child && before_child->Parent() != this) {

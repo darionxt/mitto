@@ -265,7 +265,6 @@ def test_what_the_generator_cannot_write_is_refused(
     ("missing", "message"),
     [
         ({"type_name": "FillLayer"}, "no field of ComputedStyle has the types FillLayer"),
-        ({"type_name": "ShadowList"}, "no field of ComputedStyle has the types ShadowList"),
         ({"property_name": "word-spacing"}, "ComputedStyle has no field for word-spacing"),
     ],
 )

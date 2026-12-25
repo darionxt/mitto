@@ -1,0 +1,1 @@
+- A Page, whose API stays private, gives `toMatrix()` of a `CSSTransformValue` and of each of its components, and `CSSMatrixComponent`, as Chrome 157 has them: a `transform` with a `matrix()` or `matrix3d()` reads as a `CSSTransformValue` through the Typed OM, where it was a `CSSStyleValue` of its text ([runtime.md](docs/runtime.md#the-typed-om)).

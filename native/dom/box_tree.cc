@@ -116,6 +116,7 @@
 #include "mitto/css/css_value_id.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/html_plugin_element.h"
 #include "mitto/dom/html_slot_element.h"
 #include "mitto/dom/layout_tree_builder.h"
 #include "mitto/dom/layout_tree_builder_traversal.h"
@@ -204,9 +205,8 @@ bool NeedsReinsertLayoutTree(const ComputedStyle& old_style,
           old_style.IsFloating() != new_style.IsFloating());
 }
 
-// Whether `content-visibility: hidden` in `style` keeps the children of the
-// element from being laid out. Of the parts of a table, it does in a cell
-// alone.
+}  // namespace
+
 bool HidesContent(const ComputedStyle& style) {
   return style.ContentVisibility() == EContentVisibility::kHidden &&
          style.Display() != EDisplay::kContents &&
@@ -214,6 +214,14 @@ bool HidesContent(const ComputedStyle& style) {
          (!style.IsDisplayTableType() ||
           style.Display() == EDisplay::kTableCell) &&
          style.Display() != EDisplay::kRubyText;
+}
+
+namespace {
+
+// DisplayLockContext::SetIsHiddenUntilFoundElement().
+bool IsHiddenUntilFound(const Element& element) {
+  const std::u16string* const hidden = element.FindAttribute(u"hidden");
+  return hidden && base::EqualsCaseInsensitiveASCII(*hidden, u"until-found");
 }
 
 bool HasQuote(const ContentData* content) {
@@ -303,6 +311,7 @@ void BoxTree::Layout(const PhysicalSize& size) {
   builder.SetAvailableSize(ToLogicalSize(size, style.GetWritingMode()));
   builder.SetIsFixedInlineSize(true);
   builder.SetIsFixedBlockSize(true);
+  builder.SetContainsAnnotations(view_->ContainsAnnotations());
   BlockNode(view_).Layout(builder.ToConstraintSpace());
 
   // LocalFrameView::ExecutePendingStickyUpdates(). A container comes before
@@ -421,6 +430,44 @@ void BoxTree::DidLoseStyle(Element& element) {
   }
 }
 
+namespace {
+
+// Whether `element` is a <details> whose content is hidden, which is in a box
+// of the user agent's.
+bool HidesDetailsContent(Element& element, StyleEngine& style_engine) {
+  if (!HasUserAgentPart(element, kPseudoIdDetailsContent)) {
+    return false;
+  }
+  const ComputedStyle* const content_style =
+      style_engine.EnsurePseudoElementStyle(element, kPseudoIdDetailsContent,
+                                            /*argument=*/{});
+  return content_style && HidesContent(*content_style);
+}
+
+}  // namespace
+
+bool IsContentHidden(Element& element) {
+  const Element* child = nullptr;
+  for (Element* ancestor = &element; ancestor;
+       ancestor = ancestor->FlatTreeParentElement()) {
+    // An element in `display: none` hides nothing, nor does one that another
+    // hides, which has no style either.
+    if (const ComputedStyle* const style = ancestor->BoxStyle()) {
+      if (HidesContent(*style)) {
+        return true;
+      }
+      if (child &&
+          HidesDetailsContent(*ancestor,
+                              *ancestor->GetDocument().GetStyleEngine()) &&
+          UserAgentPartAround(*ancestor, *child) == kPseudoIdDetailsContent) {
+        return true;
+      }
+    }
+    child = ancestor;
+  }
+  return false;
+}
+
 void BoxTree::EraseHiddenContent(Element& element,
                                  const ComputedStyle& style,
                                  std::vector<Node*>& children) {
@@ -428,14 +475,7 @@ void BoxTree::EraseHiddenContent(Element& element,
     children.clear();
     return;
   }
-  if (!HasUserAgentPart(element, kPseudoIdDetailsContent)) {
-    return;
-  }
-  // The content of <details> is in a box of the user agent's.
-  const ComputedStyle* const content_style =
-      style_engine_->EnsurePseudoElementStyle(element, kPseudoIdDetailsContent,
-                                              /*argument=*/{});
-  if (content_style && HidesContent(*content_style)) {
+  if (HidesDetailsContent(element, *style_engine_)) {
     std::erase_if(children, [&element](Node* child) {
       return !child->IsElementNode() ||
              UserAgentPartAround(element, static_cast<Element&>(*child)) ==
@@ -722,6 +762,21 @@ int BoxTree::UpdateQuotes(Element& element, int depth) {
   // `contain: style` keeps what its content counts to itself.
   return element.BoxStyle() && element.BoxStyle()->ContainsStyle() ? depth
                                                                    : next_depth;
+}
+
+bool IsInHiddenContent(const Element& element) {
+  for (const Element* parent = element.FlatTreeParentElement(); parent;
+       parent = parent->FlatTreeParentElement()) {
+    const ComputedStyle* const style = parent->GetComputedStyleOrEnsured();
+    if (!HTMLPlugInElement::LaysOutChildren(*parent) ||
+        (style && ((HidesContent(*style) && !IsHiddenUntilFound(*parent)) ||
+                   // LayoutTableColumn::IsChildAllowed().
+                   style->Display() == EDisplay::kTableColumn ||
+                   style->Display() == EDisplay::kTableColumnGroup))) {
+      return true;
+    }
+  }
+  return false;
 }
 
 }  // namespace mitto

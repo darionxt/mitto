@@ -129,6 +129,8 @@ class DOMMatrix final : public DOMMatrixReadOnly {
   DOMMatrix* SetMatrixValue(const std::u16string& transform_list,
                             bindings::ExceptionState& exception_state);
 
+  // Of a perspective of `depth`, for the CSS Typed OM. It leaves is2D as it is.
+  DOMMatrix* PerspectiveSelf(double depth);
   // Multiplies this by `other` on the right.
   DOMMatrix* MultiplySelf(const DOMMatrixReadOnly& other);
 

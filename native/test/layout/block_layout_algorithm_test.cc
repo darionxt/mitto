@@ -2,10 +2,11 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
-// Blink's tests of the layout of blocks, as far as they need no lines, columns
-// or rubies, and ours of what Blink tests with its web tests: margin-trim, the
-// alignment of blocks and relative positions. Blink reads the fragments of some
-// boxes by their number among their siblings, and these the boxes themselves.
+// Blink's tests of the layout of blocks, as far as they need no columns, and of
+// lines only the room for ruby between them, and ours of what Blink tests with
+// its web tests: margin-trim, the alignment of blocks and relative positions.
+// Blink reads the fragments of some boxes by their number among their siblings,
+// and these the boxes themselves.
 //
 // Upstream: third_party/blink/renderer/core/layout/block_layout_algorithm_test.cc
 
@@ -19,12 +20,18 @@
 #include "mitto/layout/block_node.h"
 #include "mitto/layout/constraint_space.h"
 #include "mitto/layout/constraint_space_builder.h"
+#include "mitto/layout/inline/fragment_item.h"
+#include "mitto/layout/inline/fragment_items.h"
+#include "mitto/layout/layout_block_flow.h"
 #include "mitto/layout/layout_box.h"
+#include "mitto/layout/layout_result.h"
+#include "mitto/layout/layout_view.h"
 #include "mitto/layout/length_utils.h"
 #include "mitto/layout/min_max_sizes.h"
 #include "mitto/layout/physical_box_fragment.h"
 #include "mitto/test/layout/box_tree_for_test.h"
 #include "mitto/test/layout/geometry_for_test.h"
+#include "mitto/test/layout/inline_tree_for_test.h"
 #include "mitto/test/unit_test.h"
 #include "v8/include/cppgc/persistent.h"
 
@@ -785,6 +792,112 @@ TEST(BlockLayoutAlgorithmTest, RelativePositions) {
   EXPECT_EQ(Place(first), "95x10@15,40");
   // The place in the flow of what comes after stays the same.
   EXPECT_EQ(Place(second), "95x10@-5,7");
+}
+
+// The two rubies below have lines as high as their text, so that what is over
+// the base finds no room in the line.
+constexpr std::u16string_view kTargetRuby =
+    u"<ruby style='line-height: 10px'>base"
+    u"<rt style='font-size: 20px; line-height: 20px'>annotation</rt></ruby>";
+
+// A tree whose view knows of the ruby in it, as a document's does.
+void LayOutWithAnnotations(const InlineTreeForTest& tree) {
+  tree.Block().View()->SetContainsAnnotations();
+  tree.Update();
+}
+
+LayoutUnit TopOfFirstLine(const InlineTreeForTest& tree,
+                          std::u16string_view id) {
+  const FragmentItems* const items =
+      To<LayoutBox>(tree.BoxOf(id)).GetPhysicalFragment(0)->Items();
+  CHECK(items);
+  return (*items)[0].OffsetInContainerFragment().top;
+}
+
+// The lines in the next two tests are where Chrome 157 has them with a web font
+// that has the numbers of this one.
+
+// Annotations over the first line take the padding and the margin over it.
+// Blink's ComputeInitialBlockStartAnnotationSpace asks the algorithm for that
+// room, and this reads where the line goes.
+TEST(BlockLayoutAlgorithmTest, BlockStartAnnotationSpace) {
+  const auto top = [](std::u16string_view style) {
+    const InlineTreeForTest tree(base::StrCat(
+        {u"<div style='display: flow-root; font-family: Consolas; "
+         u"font-size: 10px; line-height: 10px'><div id=target style='",
+         style, u"'>", kTargetRuby, u"</div></div>"}));
+    LayOutWithAnnotations(tree);
+    return TopOfFirstLine(tree, u"target");
+  };
+  // The annotation reaches 28 pixels over the baseline, and the line only 8.
+  constexpr LayoutUnit kPushDown(20);
+  EXPECT_EQ(top(u""), kPushDown);
+
+  // 20 pixels of margin and 10 of padding.
+  EXPECT_EQ(top(u"margin-top: 20px; padding-top: 10px"), LayoutUnit(10));
+  // The margin is out of reach over a border, in another formatting context and
+  // when it is negative.
+  EXPECT_EQ(
+      top(u"margin-top: 20px; padding-top: 10px; border-width: 5px 0px 0px"),
+      kPushDown + 5);
+  EXPECT_EQ(top(u"margin-top: 20px; padding-top: 10px; overflow: hidden"),
+            kPushDown);
+  EXPECT_EQ(top(u"margin-top: 20px; padding-top: 10px; contain: paint"),
+            kPushDown);
+  EXPECT_EQ(top(u"margin-top: -20px; padding-top: 10px"), kPushDown);
+}
+
+TEST(BlockLayoutAlgorithmTest, PreviousSiblingBlockEndAnnotationSpace) {
+  const std::u16string previous_ruby =
+      u"<ruby style='line-height: 60px; ruby-position: under'>base"
+      u"<rt style='font-size: 5px; line-height: 5px'>annotation</rt></ruby>";
+  const auto container = [](std::u16string_view content) {
+    return base::StrCat(
+        {u"<div style='width: 200px; font-family: Consolas; font-size: 10px; "
+         u"line-height: 10px'>",
+         content, u"</div>"});
+  };
+  const auto target = [](std::u16string_view style) {
+    return base::StrCat(
+        {u"<div id=target style='", style, u"'>", kTargetRuby, u"</div>"});
+  };
+  // `top` is how far the target's annotation, which lacks 20 pixels, pushes its
+  // line down.
+  struct Case {
+    std::u16string_view previous_style;
+    std::u16string previous;
+    std::u16string_view target_style;
+    int space;
+    int top;
+  };
+  for (const Case& test : {
+           Case{u"", previous_ruby, u"", 19, 1},
+           // It is not high enough for its content, which overflows.
+           Case{u"height: 10px", base::StrCat({u"line1<br>", previous_ruby}),
+                u"", 0, 20},
+           Case{u"border-width: 0px 0px 5px", previous_ruby, u"", 0, 20},
+           Case{u"overflow: hidden", previous_ruby, u"", 0, 20},
+           Case{u"writing-mode: vertical-rl", previous_ruby, u"", 0, 20},
+           // It has no ruby, but room under its text: less than the annotation
+           // needs, as much, and more.
+           Case{u"line-height: 40px", u"normal text", u"", 14, 6},
+           Case{u"line-height: 50px", u"normal text", u"", 19, 1},
+           Case{u"line-height: 52px", u"normal text", u"", 20, 0},
+           Case{u"line-height: 60px", u"normal text", u"", 24, 0},
+           Case{u"", previous_ruby, u"overflow: clip", 19, 1},
+       }) {
+    SCOPED_TRACE(
+        base::StrCat({test.previous_style, u" | ", test.target_style}));
+    const InlineTreeForTest tree(container(
+        base::StrCat({u"<div id=previous style='", test.previous_style, u"'>",
+                      test.previous, u"</div>", target(test.target_style)})));
+    LayOutWithAnnotations(tree);
+    EXPECT_EQ(To<LayoutBox>(tree.BoxOf(u"previous"))
+                  .GetLayoutResult(0)
+                  ->BlockEndAnnotationSpace(),
+              LayoutUnit(test.space));
+    EXPECT_EQ(TopOfFirstLine(tree, u"target"), LayoutUnit(test.top));
+  }
 }
 
 }  // namespace

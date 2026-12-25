@@ -27,6 +27,8 @@
 
 #include "mitto/dom/flat_tree.h"
 
+#include <algorithm>
+
 #include "mitto/dom/element.h"
 #include "mitto/dom/html_slot_element.h"
 #include "mitto/dom/node.h"
@@ -55,6 +57,93 @@ std::vector<Node*> FlatTreeChildren(const Element& element) {
     }
   }
   return children;
+}
+
+namespace {
+
+// Whether `node`, a child of `parent` or of its shadow root, is one that
+// FlatChildren() gives it.
+bool IsFlatChildOf(const Node& node, const Node& parent) {
+  return parent.IsDocumentNode() ||
+         ((node.IsElementNode() || node.IsTextNode()) &&
+          node.FlatTreeParent() == &parent);
+}
+
+std::vector<Node*> FlatChildren(const Node& node) {
+  if (node.IsElementNode()) {
+    return FlatTreeChildren(static_cast<const Element&>(node));
+  }
+  std::vector<Node*> children;
+  for (Node* child = node.FirstChild(); child; child = child->NextSibling()) {
+    children.push_back(child);
+  }
+  return children;
+}
+
+Node* FlatSibling(const Node& node, bool next) {
+  const Node* const parent = node.FlatTreeParent();
+  if (!parent) {
+    return nullptr;
+  }
+  // Its siblings in the DOM that have the same parent in the flat tree, but for
+  // what a slot takes, whose order the slot has.
+  if (node.ParentNode() == parent || node.ParentNode()->IsShadowRoot()) {
+    Node* sibling = next ? node.NextSibling() : node.PreviousSibling();
+    while (sibling && !IsFlatChildOf(*sibling, *parent)) {
+      sibling = next ? sibling->NextSibling() : sibling->PreviousSibling();
+    }
+    return sibling;
+  }
+  const std::vector<Node*> children = FlatChildren(*parent);
+  const auto it = std::find(children.begin(), children.end(), &node);
+  if (it == children.end()) {
+    return nullptr;
+  }
+  if (next) {
+    return it + 1 == children.end() ? nullptr : *(it + 1);
+  }
+  return it == children.begin() ? nullptr : *(it - 1);
+}
+
+}  // namespace
+
+Node* FlatTreeNext(const Node& node, const Node* stay_within) {
+  if (const std::vector<Node*> children = FlatChildren(node);
+      !children.empty()) {
+    return children.front();
+  }
+  return FlatTreeNextSkippingChildren(node, stay_within);
+}
+
+Node* FlatTreeNextSkippingChildren(const Node& node, const Node* stay_within) {
+  for (const Node* current = &node; current && current != stay_within;
+       current = current->FlatTreeParent()) {
+    if (Node* const sibling = FlatSibling(*current, /*next=*/true)) {
+      return sibling;
+    }
+  }
+  return nullptr;
+}
+
+Node* FlatTreePrevious(const Node& node) {
+  if (Node* previous = FlatSibling(node, /*next=*/false)) {
+    for (std::vector<Node*> children = FlatChildren(*previous);
+         !children.empty(); children = FlatChildren(*previous)) {
+      previous = children.back();
+    }
+    return previous;
+  }
+  return node.FlatTreeParent();
+}
+
+Node* FlatTreePreviousAbsoluteSibling(const Node& node) {
+  for (const Node* current = &node; current;
+       current = current->FlatTreeParent()) {
+    if (Node* const sibling = FlatSibling(*current, /*next=*/false)) {
+      return sibling;
+    }
+  }
+  return nullptr;
 }
 
 }  // namespace mitto

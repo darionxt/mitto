@@ -105,6 +105,7 @@ const CssToLengthConversionData& StyleResolverState::LengthConversionData() {
     conversion_data_.emplace(builder_, &parent_style(), root_style(),
                              viewport_size_, builder_.EffectiveZoom(),
                              length_conversion_flags_, &element());
+    conversion_data_->SetValueTree(value_tree_);
     if (has_line_height_) {
       conversion_data_->SetLineHeights(
           {builder_.GetFontSizeStyle(), root_style()});
@@ -123,10 +124,19 @@ CssToLengthConversionData StyleResolverState::UnzoomedLengthConversionData() {
 
 CssToLengthConversionData StyleResolverState::UnzoomedLengthConversionData(
     const FontSizeStyle& font) {
-  return CssToLengthConversionData(
+  CssToLengthConversionData data(
       builder_.GetWritingMode(), {font, root_style()},
       {parent_style().GetFontSizeStyle(), root_style()}, viewport_size_,
       /*zoom=*/1, length_conversion_flags_, &element());
+  data.SetValueTree(value_tree_);
+  return data;
+}
+
+void StyleResolverState::SetValueTree(const Node* tree) {
+  value_tree_ = tree;
+  if (conversion_data_) {
+    conversion_data_->SetValueTree(tree);
+  }
 }
 
 void StyleResolverState::SetZoom(float zoom) {
