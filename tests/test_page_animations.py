@@ -394,7 +394,8 @@ def test_the_timeline_has_the_time_of_the_frame(program: Path) -> None:
           // It is ready in the first frame.
           ready: (await a.ready).startTime === times[0],
           frames: frames.map((frame) => frame.slice(0, 2)),
-          rising: first < times[0] && times[0] < times[1] && times[1] < times[2],
+          // The first frame may come at once, with the time of the last vsync, which may be before the timeline's zero.
+          rising: first <= times[0] && times[0] <= times[1] && times[1] < times[2],
           own: document.timeline === document.timeline && document.timeline instanceof DocumentTimeline,
           duration: document.timeline.duration,
         };
@@ -901,6 +902,10 @@ def test_animations_that_get_animations_lists(program: Path) -> None:
         play(outer, 'done').finish();
         play(outer, 'cancelled').cancel();
         play(outer, 'paused').pause();
+        // This ::before is there, and the one above is not.
+        document.head.appendChild(document.createElement('style')).textContent = '.x::before { content: "x" }';
+        inner.className = 'x';
+        play(inner, 'generated', {pseudoElement: '::before'});
         const noTarget = new Animation(new KeyframeEffect(null, null, 100000));
         noTarget.play();
         const before = {
@@ -924,10 +929,10 @@ def test_animations_that_get_animations_lists(program: Path) -> None:
 
     assert out == {
         "before": {
-            "document": ["inner", "outer", "before", "delayed", "filling", "paused"],
+            "document": ["inner", "outer", "before", "delayed", "filling", "paused", "generated"],
             "root": ["shadow"],
             "outer": ["outer", "delayed", "filling", "paused"],
-            "subtree": ["inner", "outer", "before", "delayed", "filling", "paused"],
+            "subtree": ["inner", "outer", "delayed", "filling", "paused", "generated"],
             "inner": ["inner"],
         },
         "afterPlay": ["inner", "outer"],
