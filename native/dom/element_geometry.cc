@@ -90,6 +90,8 @@
 // Upstream: third_party/blink/renderer/core/layout/layout_view.cc
 // Upstream: third_party/blink/renderer/core/scroll/scrollable_area.cc
 
+#include "mitto/dom/element_geometry.h"
+
 #include <algorithm>
 #include <string_view>
 #include <vector>
@@ -288,20 +290,6 @@ const Element* ScrollingElementNoLayout(const Document& document) {
   return document.DocumentElement();
 }
 
-// The client size of the viewport: LayoutView::GetLayoutSize() without the
-// scrollbars that the view shows, as ScrollableArea::ExcludeScrollbars() takes
-// them off. The room that `scrollbar-gutter` keeps for one, which the view's
-// padding box leaves out, counts.
-gfx::Size ViewportClientSize(const LayoutView& view) {
-  gfx::Size size = ToFlooredSize(view.InitialContainingBlockSize());
-  if (const Scrollbars* const scrollbars = view.GetScrollbars()) {
-    size.set_width(std::max(0, size.width() - scrollbars->VerticalWidth(view)));
-    size.set_height(
-        std::max(0, size.height() - scrollbars->HorizontalHeight(view)));
-  }
-  return size;
-}
-
 // Element::ClientQuads(). An element of SVG has no box of its own yet, but
 // for the outermost svg, whose box is an ordinary one.
 std::vector<gfx::QuadF> ClientQuads(const Element& element) {
@@ -377,6 +365,24 @@ int32_t OffsetTopOrLeft(HTMLElement& element, bool top) {
 }
 
 }  // namespace
+
+// LayoutView::GetLayoutSize() without the scrollbars, as
+// ScrollableArea::ExcludeScrollbars() takes them off.
+gfx::Size ViewportClientSize(const LayoutView& view) {
+  gfx::Size size = ToFlooredSize(view.InitialContainingBlockSize());
+  if (const Scrollbars* const scrollbars = view.GetScrollbars()) {
+    size.set_width(std::max(0, size.width() - scrollbars->VerticalWidth(view)));
+    size.set_height(
+        std::max(0, size.height() - scrollbars->HorizontalHeight(view)));
+  }
+  return size;
+}
+
+void ReportIfStandInLayout(const LayoutView& view, std::string_view member) {
+  if (view.HasStandInLayout()) {
+    ReportKnownGap(member);
+  }
+}
 
 DOMRectList* Element::GetClientRects() {
   // Element::GetClientRectsNoAdjustment().
