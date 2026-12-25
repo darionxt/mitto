@@ -104,8 +104,37 @@
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
+// Copyright (C) 2011, 2012 Google Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions are
+// met:
+//
+//     * Redistributions of source code must retain the above copyright
+// notice, this list of conditions and the following disclaimer.
+//     * Redistributions in binary form must reproduce the above
+// copyright notice, this list of conditions and the following disclaimer
+// in the documentation and/or other materials provided with the
+// distribution.
+//     * Neither the name of Google Inc. nor the names of its
+// contributors may be used to endorse or promote products derived from
+// this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+// "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+// LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+// A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+// OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+// SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+// LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+// DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+// THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
 // Upstream: third_party/blink/renderer/core/css/resolver/style_resolver.cc
 // Upstream: third_party/blink/renderer/core/css/resolver/element_resolve_context.cc
+// Upstream: third_party/blink/renderer/core/css/css_math_expression_node.cc
 // Upstream: third_party/blink/renderer/core/dom/element.cc
 // Upstream: third_party/blink/renderer/core/dom/pseudo_element.cc
 // Upstream: third_party/blink/renderer/core/html/html_marquee_element.cc
@@ -220,7 +249,10 @@ class ElementContext final : public StyleResolverState::ElementContext {
     return std::nullopt;
   }
 
-  double SiblingIndex() const override {
+  double SiblingIndex(const Node* value_tree) const override {
+    if (!HasSiblingsFor(value_tree)) {
+      return 1;
+    }
     engine_.DidAskForSiblingNumbers();
     double index = 1;
     for (const Node* node = element_.PreviousSibling(); node;
@@ -229,8 +261,11 @@ class ElementContext final : public StyleResolverState::ElementContext {
     }
     return index;
   }
-  double SiblingCount() const override {
-    double count = SiblingIndex();
+  double SiblingCount(const Node* value_tree) const override {
+    if (!HasSiblingsFor(value_tree)) {
+      return 1;
+    }
+    double count = SiblingIndex(value_tree);
     for (const Node* node = element_.NextSibling(); node;
          node = node->NextSibling()) {
       count += node->IsElementNode();
@@ -275,6 +310,15 @@ class ElementContext final : public StyleResolverState::ElementContext {
   }
 
  private:
+  // CSSMathExpressionSiblingFunction::ComputeDouble(): whether a value from a
+  // sheet of that tree may count the element's siblings, as one from a tree
+  // around the element's own may not.
+  bool HasSiblingsFor(const Node* value_tree) const {
+    return !value_tree ||
+           element_.TreeRoot().IsShadowIncludingInclusiveAncestorOf(
+               *value_tree);
+  }
+
   Element& element_;
   const UserAgentPart* const part_;
   const PseudoId pseudo_id_;
@@ -748,6 +792,15 @@ void AdjustLocaleOfQuoteMark(const Element& quote,
                                                   engine.GetFontCache()));
 }
 
+// StyleResolver::ApplyAnchorData(): tells layout of anchor() and anchor-size(),
+// also of one whose declaration is invalid without an anchor.
+void ApplyAnchorData(StyleResolverState& state) {
+  if (state.length_conversion_flags() &
+      CssToLengthConversionData::kAnchorRelative) {
+    state.builder().SetHasAnchorFunctions();
+  }
+}
+
 // What the style of `element` starts from, or that of its pseudo-element.
 // `context` outlives it.
 StyleResolverState::Options StateOptions(const Element& element,
@@ -788,6 +841,24 @@ StyleResolverState::Options StateOptions(const Element& element,
   };
 }
 
+// StyleResolver's ApplyInertness(): an `interactivity: inert` that the cascade
+// gave the element, as the inert attribute's rule of html.css does, makes it
+// and its descendants inert, which no `interactivity: auto` inside undoes, as
+// IsCSSInert inherits. The cascade gave it here when the parent's is not
+// inert, as the value inherits otherwise.
+//
+// No element of a Page is in full screen; the inertness that a modal dialog
+// gives the rest of the document, and the one of an element whose display
+// goes to none in a transition, are not here yet (roadmap, M9). No overscroll
+// container is in Chrome 157.
+void ApplyInertness(const ComputedStyle& parent_style,
+                    ComputedStyleBuilder& builder) {
+  if (builder.Interactivity() == EInteractivity::kInert &&
+      parent_style.Interactivity() != EInteractivity::kInert) {
+    builder.SetIsCSSInert(true);
+  }
+}
+
 }  // namespace
 
 void SetZoomedInitialLineWidths(float zoom, ComputedStyleBuilder& builder) {
@@ -826,9 +897,17 @@ scoped_refptr<const ComputedStyle> ResolveStyle(Element& element,
   // A Page keeps no history of visited links.
   builder.SetInsideLink(is_link ? EInsideLink::kInsideUnvisitedLink
                                 : parents.parent.InsideLink());
+  // contenteditable goes on from the host of a shadow tree to what is in its
+  // slots. Any other element inherits the same from its parent.
+  if (const Element* const host = part ? nullptr : element.ParentElement();
+      host && !element.FindAttribute(u"contenteditable")) {
+    builder.SetUserModify(
+        host->ComputedStyleOf(engine.Version())->UserModify());
+  }
   StyleCascade(match_result, state).Apply();
   builder.SetIsOriginalDisplayInlineType(builder.IsDisplayInlineType());
   AdjustComputedStyle(element, part, state);
+  ApplyInertness(parents.parent, builder);
 
   builder.SetPseudoElementStyles(match_result.PseudoElementStyles().bits());
   if (is_in_display_none || !HasBoxOrContents(element, builder.Display())) {
@@ -839,6 +918,7 @@ scoped_refptr<const ComputedStyle> ResolveStyle(Element& element,
   if (element.HasHTMLTagName(u"body")) {
     engine.GetDocument().GetTextLinkColors().text = builder.GetCurrentColor();
   }
+  ApplyAnchorData(state);
   return builder.BuildStyle();
 }
 
@@ -889,6 +969,22 @@ bool TakesBoxOfPseudoElement(const Element& element,
   return !kWithoutChildren.contains(name);
 }
 
+scoped_refptr<const ComputedStyle> ResolveUserAgentSlotStyle(
+    const ComputedStyle& parent,
+    ComputedStyleBuilder::ShadowBoundary shadow_boundary,
+    const StyleEngine& engine) {
+  ComputedStyleBuilder builder(engine.InitialStyle(), parent, shadow_boundary);
+  if (parent.EffectiveZoom() != engine.InitialZoom()) {
+    SetZoomedInitialLineWidths(parent.EffectiveZoom(), builder);
+  }
+  builder.SetInsideLink(parent.InsideLink());
+  builder.SetDisplay(EDisplay::kContents);
+  if (parent.IsEnsuredInDisplayNone()) {
+    builder.SetIsEnsuredInDisplayNone();
+  }
+  return builder.BuildStyle();
+}
+
 scoped_refptr<const ComputedStyle> ResolvePseudoElementStyle(
     Element& element,
     PseudoId pseudo_id,
@@ -925,6 +1021,7 @@ scoped_refptr<const ComputedStyle> ResolvePseudoElementStyle(
     StyleCascade(match_result, state).Apply();
     builder.SetIsOriginalDisplayInlineType(builder.IsDisplayInlineType());
     AdjustComputedStyle(element, /*part=*/nullptr, state);
+    ApplyInertness(parents.parent, builder);
 
     if (pseudo_id == kPseudoIdBefore || pseudo_id == kPseudoIdAfter) {
       AdjustLocaleOfQuoteMark(element, pseudo_id, parents.parent, engine,
@@ -938,6 +1035,7 @@ scoped_refptr<const ComputedStyle> ResolvePseudoElementStyle(
       }
       builder.SetIsEnsuredInDisplayNone();
     }
+    ApplyAnchorData(state);
     return builder.BuildStyle();
   };
   scoped_refptr<const ComputedStyle> style = resolve(/*is_generated=*/true);
@@ -950,6 +1048,7 @@ KleeneValue EvaluateContainerStyleFeature(Element& container,
                                           const StyleParents& parents,
                                           const MediaQueryExp& feature,
                                           StyleEngine& engine) {
+  const bool reads_attributes = container.GetStyleMarks().reads_attributes;
   const ElementContext context(container, part, kPseudoIdNone, engine);
   StyleResolverState::Options options =
       StateOptions(container, part, context, kPseudoIdNone, parents, engine);
@@ -964,8 +1063,9 @@ KleeneValue EvaluateContainerStyleFeature(Element& container,
       *engine.GetDocument().MakeCssParserContext(
           CssParserMode::kHtmlStandardMode),
       state);
-  Element::StyleMarks& marks = container.GetStyleMarks();
-  marks.has_attributes_in_queries |= marks.reads_attributes;
+  // Blink forgets that attr() in the query read an attribute, so that no style
+  // follows the next change of it.
+  container.GetStyleMarks().reads_attributes = reads_attributes;
   return result;
 }
 

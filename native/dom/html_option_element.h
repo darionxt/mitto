@@ -111,6 +111,10 @@ class HTMLOptionElement final : public HTMLElement {
   bool OwnElementDisabled() const;
   // Node: its own disabled attribute or its optgroup's.
   bool IsDisabledFormControl() const override;
+  // Element: an option of a drop-down select can't have the focus; another
+  // can as an HTML element can, by a tabindex. A select of `appearance:
+  // base-select`, whose options can, is a Known Gap.
+  FocusableState SupportsFocus() const override;
 
   // :default, :enabled and :disabled, which a disabled select disables too.
   bool MatchesDefaultPseudoClass() const;

@@ -109,8 +109,14 @@ class SimpleFontData : public base::RefCounted<SimpleFontData> {
   // What a text field's `size` counts.
   float avg_char_width() const { return avg_char_width_; }
   float max_char_width() const { return max_char_width_; }
-  const HanKerning::FontData& han_kerning_data() const {
-    return han_kerning_data_;
+  // The ascent and descent of the typographic metrics, or of the font if it
+  // has none, brought to the em height, which ruby annotations are placed by.
+  FontHeight NormalizedTypoAscentAndDescent(
+      FontBaseline baseline = kAlphabeticBaseline) const;
+  // What HanKerning asks of the font, for horizontal or upright vertical text.
+  const HanKerning::FontData& HanKerningData(bool is_horizontal) const {
+    return is_horizontal ? horizontal_han_kerning_data_
+                         : vertical_han_kerning_data_;
   }
 
  private:
@@ -119,7 +125,8 @@ class SimpleFontData : public base::RefCounted<SimpleFontData> {
   ~SimpleFontData();
 
   const FontPlatformData platform_data_;
-  const HanKerning::FontData han_kerning_data_;
+  const HanKerning::FontData horizontal_han_kerning_data_;
+  const HanKerning::FontData vertical_han_kerning_data_;
   FontMetrics metrics_;
   float space_width_ = 0;
   float avg_char_width_ = 0;

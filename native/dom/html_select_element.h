@@ -99,6 +99,9 @@ class HTMLSelectElement final : public HTMLFormControlElement {
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
   void Trace(cppgc::Visitor* visitor) const override;
   int32_t DefaultTabIndex() const override;
+  // Element: a select brings up a keyboard, as one of base appearance, which
+  // a Page does not have yet, would not.
+  bool MayTriggerVirtualKeyboard() const override;
   bool IsLabelable() const override;
   bool IsInteractiveContent() const override;
 

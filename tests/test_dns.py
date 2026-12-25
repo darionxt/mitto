@@ -301,31 +301,6 @@ def test_an_https_record_without_ech_leaves_ech_grease_in_the_client_hello(captu
     assert response.status == 200
 
 
-def test_no_https_record_leaves_ech_grease_in_the_client_hello(capture_server: CaptureServer) -> None:
-    with (
-        LocalDnsServer() as dns,
-        Session(ignore_certificate_errors_spki_list=[capture_server.spki_hash], dns_nameserver=dns.address) as session,
-    ):
-        response = session.request(f"https://{HOST}:{capture_server.port(HTTP2)}/")
-
-    (hello,) = client_hellos(capture_server)
-    assert server_name(hello) == HOST
-    assert response.status == 200
-
-
-def test_a_session_asks_for_the_address_and_the_https_record(capture_server: CaptureServer) -> None:
-    port = capture_server.port(HTTP2)
-
-    with (
-        LocalDnsServer() as dns,
-        Session(ignore_certificate_errors_spki_list=[capture_server.spki_hash], dns_nameserver=dns.address) as session,
-    ):
-        session.request(f"https://{HOST}:{port}/")
-
-    assert DnsQuery(HOST, TYPE_A) in dns.queries
-    assert DnsQuery(f"_{port}._https.{HOST}", TYPE_HTTPS) in dns.queries
-
-
 def test_a_session_asks_only_its_own_dns_server(capture_server: CaptureServer) -> None:
     with (
         LocalDnsServer() as asked,

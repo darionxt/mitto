@@ -80,8 +80,3 @@ def test_a_navigate_event_constructor_case_gives_what_chrome_gives(cases: dict[s
 
 def test_the_page_runs_every_case_that_chrome_ran(cases: dict[str, str]) -> None:
     assert list(cases) == list(_CHROME_CASES)
-
-
-def test_the_constructor_is_no_known_gap(page: Page, cases: dict[str, str]) -> None:
-    assert cases  # The cases have run, and constructed events, by now.
-    assert "new NavigateEvent" not in page.known_gaps

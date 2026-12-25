@@ -100,6 +100,7 @@
 #include "mitto/dom/error_reporting.h"
 #include "mitto/dom/event_loop.h"
 #include "mitto/dom/fetch_later.h"
+#include "mitto/dom/focus_controller.h"
 #include "mitto/dom/frame_loader.h"
 #include "mitto/dom/history_item.h"
 #include "mitto/dom/html_frame_owner_element.h"
@@ -559,6 +560,9 @@ struct PageFrame::StoredDocument {
   // Whether a sandbox made its origin opaque, which the frames that it makes
   // once restored take.
   bool origin_sandboxed = false;
+  // Whether the top-level frame had the focus as the page was left. If not, no
+  // frame had it, as a stored page has no others.
+  bool had_focus = true;
   // The microtasks of the context, which wait in a queue of their own once the
   // task that stored it has ended, as kBackForwardCachePauseMicrotasks pauses
   // those of a frozen page's agent.
@@ -2026,6 +2030,11 @@ void PageFrame::Detach() {
     // events started.
     StopFetching();
     DetachWindow();
+  }
+  // Frame::Detach(): no frame has the focus once the one that had it goes,
+  // which its window, gone too, hears nothing of.
+  if (FocusController* const focus = ExistingFocusController()) {
+    focus->FrameDetached(*this);
   }
   // The Session forgets the frame's document and everything under it, so it
   // hears nothing more of the frame's storage, which outlives the frame for
@@ -4959,6 +4968,9 @@ void PageFrame::RestoreDocument(DocumentLoader& loader) {
   const v8::Context::Scope context_scope(context);
   Window& window = *window_;
   window.SetFrame(this);
+  if (FocusController* const focus = ExistingFocusController()) {
+    focus->RestoreFocusedFrame(stored->had_focus ? this : nullptr);
+  }
   DidShowDocument(window);
   window.SetNavigationClient(this);
   window.SetBackForwardCacheEviction(base::RepeatingClosure());
@@ -5039,6 +5051,13 @@ void PageFrame::RestoreDocument(DocumentLoader& loader) {
       base::BindOnce(&PageFrame::ResumeAnimationFrames,
                      weak_factory_.GetWeakPtr(), window.DocumentId()));
   ReleaseRecords(window.DocumentId());
+}
+
+void PageFrame::FocusTopLevelFrame() {
+  FocusController* const focus = ExistingFocusController();
+  if (!parent_ && focus && !focus->FocusedFrame()) {
+    focus->SetFocusedFrame(this);
+  }
 }
 
 void PageFrame::ResumeAnimationFrames(uint64_t document) {
@@ -5375,6 +5394,9 @@ void PageFrame::StoreDocument(std::unique_ptr<DocumentLoader> loader) {
   stored->name = name_;
   stored->opened_itself = Opener() == this;
   stored->origin_sandboxed = origin_sandboxed_;
+  if (const FocusController* const focus = ExistingFocusController()) {
+    stored->had_focus = focus->FocusedFrame() == this;
+  }
   stored->context = std::move(context_);
   stored->window = window_.Get();
   window_ = nullptr;
@@ -5985,6 +6007,7 @@ Document& PageFrame::CommitDocument(
   required_csp_ = current_->TakeRequiredCsp();
   document->SetHttpStatusCode(current_->status());
   DidShowDocument(*window_);
+  FocusTopLevelFrame();
   WarnIfSandboxIneffective();
   // NavigationRequest::ProcessOriginAgentClusterEndResult(), once the browser
   // has heard of the commit, of what the browser decided, which a sandbox's

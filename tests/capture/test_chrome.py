@@ -667,6 +667,7 @@ def test_chrome_sends_what_a_server_asked_for_only_to_that_origin(chrome: str, n
         "client_hints_redirect_navigation_1",
         "client_hints_redirect_navigation_3",
         "client_hints_redirect_navigation_5",
+        "client_hints_critical",
     ):
         assert _ASKED_FOR in headers_of(form, case), case
     for case in (
@@ -687,19 +688,9 @@ def test_chrome_sends_what_a_server_asked_for_only_to_that_origin(chrome: str, n
         "client_hints_none_navigation",
     ):
         assert _hints_of(headers_of(form, case)) == _SENT_BY_DEFAULT, case
-
-
-@pytest.mark.parametrize("name", _CLIENT_HINTS_RUNS)
-def test_chrome_sends_no_width_for_an_image_with_no_width(chrome: str, name: str) -> None:
-    headers = headers_of(recorded(chrome, name), "client_hints_image")
-
-    assert "width" not in headers
-    assert "sec-ch-width" not in headers
-
-
-@pytest.mark.parametrize("name", _CLIENT_HINTS_RUNS)
-def test_chrome_starts_a_navigation_over_for_a_critical_hint(chrome: str, name: str) -> None:
-    assert _ASKED_FOR in headers_of(recorded(chrome, name), "client_hints_critical")
+    image = headers_of(form, "client_hints_image")
+    assert "width" not in image
+    assert "sec-ch-width" not in image
 
 
 def test_plain_http_cannot_ask_for_hints(chrome: str) -> None:

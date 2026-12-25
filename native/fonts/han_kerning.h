@@ -88,10 +88,12 @@ HanKerningCharType GetHanKerningCharType(char16_t character);
 // function returns `true`.
 bool MaybeHanKerningOpen(char16_t character);
 bool MaybeHanKerningClose(char16_t character);
+bool MaybeHanKerningMiddle(char16_t character);
 
 // The behavior of the CSS `text-spacing-trim` property: next to other
 // punctuation, full-width punctuation takes half of its width, unless the
-// property says `space-all`. A font has the half widths in its `halt` feature.
+// property says `space-all`. A font has the half widths in its `halt` feature,
+// and those of upright vertical text in `vhal`.
 //
 // https://drafts.csswg.org/css-text-4/#text-spacing-trim-property
 class HanKerning {
@@ -101,11 +103,12 @@ class HanKerning {
   // What a font's punctuation looks like.
   struct FontData {
     FontData() = default;
-    explicit FontData(const FontFace& face);
+    FontData(const FontFace& face, bool is_horizontal);
 
-    // True if this font has `halt`.
+    // True if this font has `halt` (or `vhal` if vertical).
     bool has_alternate_spacing = false;
-    // True if this font has `chws`, with which it trims by itself.
+    // True if this font has `chws` (or `vchw` if vertical), with which it trims
+    // by itself.
     bool has_contextual_spacing = false;
 
     // True if quote characters are fullwdith. In a common convention, they are
@@ -126,9 +129,20 @@ class HanKerning {
 
   ~HanKerning();
 
+  // The type that a character has in a font.
+  static CharType GetCharType(char16_t character, const FontData& font_data);
+
+  // Whether a character gives up half of its width after `last_type`, and one
+  // of `last_type` before `type`.
+  static bool ShouldKern(CharType type, CharType last_type);
+  static bool ShouldKernLast(CharType type, CharType last_type);
+
   bool MayApply() const { return may_apply_; }
 
   struct Options {
+    // False for upright vertical text. What is turned on its side in vertical
+    // text is horizontal.
+    bool is_horizontal = true;
     // Whether the text starts a line, whose first character has none before it.
     bool is_line_start = false;
     // Whether the first and the last character give up half of their width at
@@ -137,9 +151,9 @@ class HanKerning {
     bool apply_end = false;
   };
 
-  // Adds the places of the characters from `start` to `end` that `halt` narrows
-  // in `font`. False if the font trims nothing, or if `features` turn on one
-  // that excludes `halt`, such as the `hwid` of a width variant.
+  // Adds the places of the characters from `start` to `end` that `halt` or
+  // `vhal` narrows in `font`. False if the font trims nothing, or if `features`
+  // turn on one that excludes these, such as the `hwid` of a width variant.
   bool AppendIndices(uint32_t start,
                      uint32_t end,
                      const SimpleFontData& font,
@@ -160,9 +174,9 @@ class HanKerning {
  private:
   enum class Priority : uint8_t { kText, kCache };
 
-  CharType GetCharType(uint32_t index,
-                       const FontData& font_data,
-                       Priority priority = Priority::kText);
+  CharType GetCharTypeAt(uint32_t index,
+                         const FontData& font_data,
+                         Priority priority = Priority::kText);
 
   // What `PrepareFallback()` kept of the character at `index` of the text.
   CharType& KeptType(uint32_t index) {

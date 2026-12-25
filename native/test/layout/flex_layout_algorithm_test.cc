@@ -525,8 +525,7 @@ TEST(FlexLayoutAlgorithmTest, WebkitBox) {
   EXPECT_EQ(Place(fixed), "50x20@0,80");
 }
 
-// A positioned child is placed as if it were the only item. Positioned boxes
-// have no layout yet, so this checks where the box would go with no insets:
+// A positioned child is placed as if it were the only item: with no insets,
 // its middle goes to the middle of the flexbox.
 TEST(FlexLayoutAlgorithmTest, AbsoluteChild) {
   BoxTreeForTest tree;
@@ -543,6 +542,7 @@ TEST(FlexLayoutAlgorithmTest, AbsoluteChild) {
   EXPECT_EQ(position.offset.block_offset.ToDouble(), 25);
   EXPECT_EQ(position.inline_edge, LogicalStaticPosition::kInlineCenter);
   EXPECT_EQ(position.block_edge, LogicalStaticPosition::kBlockCenter);
+  EXPECT_EQ(Place(positioned), "20x10@40,20");
   EXPECT_EQ(Place(item), "10x10@45,20");
 }
 

@@ -4,9 +4,10 @@
 
 Windows' fonts can't be in the repository, so this one has what mitto's numbers lack of a font, in small: letters that
 change with their neighbours, joined forms that Unicode has no characters for, a letter that English has its own glyph
-for, another glyph for a variation sequence, and a weight axis. Every glyph is empty, and as wide as it takes to tell from a text's width which glyphs
-drew it. Beside the file go its numbers in the form of native/fonts/data, taken from it as those are from Windows'
-fonts, and native/test/fonts_test.cc has the widths that come of both.
+for, another glyph for a variation sequence, one for upright text, and a weight axis. Every glyph is empty, and as wide,
+and in one of the fonts as high, as it takes to tell from a text's length which glyphs drew it. Beside the file go its
+numbers in the form of native/fonts/data, taken from it as those are from Windows' fonts, and native/test/fonts_test.cc
+has the widths and heights that come of both.
 
     python -m tools.fonts sample native/test/sample_font
 """
@@ -55,6 +56,10 @@ _GLYPHS = {
     "intersection": 800,
     "space": 250,
 }
+# How far the glyphs of the static font reach from top to bottom, but for those as high as the last one is. The font's
+# `vmtx` leaves out the advances of the glyphs at its end, which are all as high as that.
+_HEIGHTS = {"d.english": 850, "c": 870, "b": 940, "d": 950, "a": 900, "intersection.serif": 700}
+_LAST_HEIGHT = 1010
 _CHARACTERS = {
     0x20: "space",
     0x41: "A",
@@ -86,6 +91,7 @@ feature init { sub beh by beh.init; } init;
 feature medi { sub beh by beh.medi; } medi;
 feature fina { sub beh by beh.fina; } fina;
 """
+_UPRIGHT = "feature vert { sub e by c; } vert;"
 _KERNING = "feature kern { pos A V -80; } kern;"
 _KERNING_BY_WEIGHT = "feature kern { pos A V (wght=400:-80 wght=700:-120); } kern;"
 
@@ -121,7 +127,9 @@ def _builder(style: str) -> FontBuilder:
 
 def _static_font() -> TTFont:
     builder = _builder("Static")
-    builder.addOpenTypeFeatures(_RULES + _KERNING)
+    builder.addOpenTypeFeatures(_RULES + _UPRIGHT + _KERNING)
+    builder.setupVerticalMetrics({glyph: (_HEIGHTS.get(glyph, _LAST_HEIGHT), 0) for glyph in _GLYPHS})
+    builder.setupVerticalHeader(ascent=500, descent=-500)
     return builder.font
 
 

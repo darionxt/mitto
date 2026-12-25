@@ -366,6 +366,48 @@ int32_t ShapeResult::ApplyExpansion(text::TextJustify method,
   return spacing_after;
 }
 
+void ShapeResult::ApplyLeadingExpansion(int32_t expansion) {
+  if (expansion <= 0) {
+    return;
+  }
+  for (ShapedRun& run : runs_) {
+    for (size_t i = 0; i < run.glyphs.size(); ++i) {
+      ShapedGlyph& glyph = run.glyphs[i];
+      // Skip if it's not a grapheme cluster boundary.
+      if (i + 1 < run.glyphs.size() &&
+          glyph.character_index == run.glyphs[i + 1].character_index) {
+        continue;
+      }
+      glyph.advance = base::ClampAdd(glyph.advance, expansion);
+      run.width += ToFloat(expansion);
+      width_ += ToFloat(expansion);
+      Invalidate();
+      return;
+    }
+  }
+  // No glyphs.
+  NOTREACHED();
+}
+
+void ShapeResult::ApplyTrailingExpansion(int32_t expansion) {
+  if (expansion <= 0) {
+    return;
+  }
+  for (ShapedRun& run : std::views::reverse(runs_)) {
+    if (run.glyphs.empty()) {
+      continue;
+    }
+    ShapedGlyph& glyph = run.glyphs.back();
+    glyph.advance = base::ClampAdd(glyph.advance, expansion);
+    run.width += ToFloat(expansion);
+    width_ += ToFloat(expansion);
+    Invalidate();
+    return;
+  }
+  // No glyphs.
+  NOTREACHED();
+}
+
 ShapeResult::AutoSpacingAfter::AutoSpacingAfter() = default;
 
 // A copy, as of a part, does not know where the space is.

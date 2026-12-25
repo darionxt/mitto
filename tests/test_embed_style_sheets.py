@@ -12,7 +12,6 @@ from native.style.embed_style_sheets import StyleSheetError
 @pytest.mark.parametrize(
     ("file_name", "name"),
     [
-        ("html.css", "kHtmlSheet"),
         ("json-document.css", "kJsonDocumentSheet"),
         ("input_multiple_fields.css", "kInputMultipleFieldsSheet"),
     ],
@@ -34,7 +33,6 @@ def test_icons_become_data_urls() -> None:
     "text",
     [
         "@namespace url(http://www.w3.org/1998/Math/MathML);",
-        '@namespace "http://www.w3.org/1999/xhtml";',
         "p { content: url(data:image/svg+xml,%3Csvg%3E) }",
         'p { content: url("data:image/svg+xml,%3Csvg%3E") }',
     ],

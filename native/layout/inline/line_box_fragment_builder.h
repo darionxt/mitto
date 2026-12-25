@@ -82,6 +82,12 @@ class LineBoxFragmentBuilder final : public FragmentBuilder {
   bool IsBlockEndTrimmableLine() const { return is_block_end_trimmable_line_; }
   void SetIsBlockEndTrimmableLine() { is_block_end_trimmable_line_ = true; }
 
+  // See LayoutResult::AnnotationOverflow().
+  void SetAnnotationOverflow(LayoutUnit overflow) {
+    annotation_overflow_ = overflow;
+  }
+  LayoutUnit AnnotationOverflow() const { return annotation_overflow_; }
+
   const FontHeight& Metrics() const { return metrics_; }
   void SetMetrics(const FontHeight& metrics) { metrics_ = metrics; }
 
@@ -114,6 +120,7 @@ class LineBoxFragmentBuilder final : public FragmentBuilder {
   std::optional<LayoutUnit> clearance_after_line_;
   FontHeight metrics_ = FontHeight::Empty();
   LayoutUnit hang_inline_size_;
+  LayoutUnit annotation_overflow_;
   PhysicalLineBoxFragment::LineBoxType line_box_type_ =
       PhysicalLineBoxFragment::kNormalLineBox;
   TextDirection base_direction_ = TextDirection::kLtr;

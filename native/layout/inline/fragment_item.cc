@@ -113,6 +113,18 @@ FragmentItem::FragmentItem(const PhysicalLineBoxFragment& line)
   DCHECK(!IsFormattingContextRoot());
 }
 
+FragmentItem::FragmentItem(const PhysicalSize& size,
+                           const PhysicalLineBoxFragment& base_line)
+    : descendants_count_(1),
+      rect_({PhysicalOffset(), size}),
+      layout_object_(base_line.GetSelfOrContainerLayoutObject()),
+      type_(kLine),
+      sub_type_(static_cast<unsigned>(LineBoxType::kRubyLineBox)),
+      style_variant_(static_cast<unsigned>(base_line.GetStyleVariant())),
+      text_direction_(static_cast<unsigned>(base_line.BaseDirection())) {
+  DCHECK(!IsFormattingContextRoot());
+}
+
 FragmentItem::FragmentItem(const PhysicalBoxFragment& box,
                            TextDirection resolved_direction)
     : fragment_(&box),
@@ -275,7 +287,8 @@ const InlineBreakToken* FragmentItem::GetInlineBreakToken() const {
   if (const PhysicalLineBoxFragment* line_box = LineBoxFragment()) {
     return To<InlineBreakToken>(line_box->GetBreakToken());
   }
-  NOTREACHED();
+  DCHECK(IsRubyAnnotationLine());
+  return nullptr;
 }
 
 const fonts::ShapeResult* FragmentItem::TextShapeResult() const {

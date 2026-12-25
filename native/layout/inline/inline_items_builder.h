@@ -79,8 +79,10 @@ class InlineItemsBuilder {
   CPPGC_STACK_ALLOCATED();
 
  public:
-  // Create a builder that appends items to |items|.
+  // Create a builder that appends items to |items|. Those of the texts of
+  // `text-combine-upright` make no line breaks and no chances of one.
   explicit InlineItemsBuilder(InlineItems& items);
+  InlineItemsBuilder(InlineItems& items, bool is_text_combine);
   InlineItemsBuilder(const InlineItemsBuilder&) = delete;
   InlineItemsBuilder& operator=(const InlineItemsBuilder&) = delete;
   ~InlineItemsBuilder();
@@ -222,7 +224,9 @@ class InlineItemsBuilder {
   bool has_floats_ = false;
   bool has_out_of_flow_positioned_ = false;
   bool has_ruby_ = false;
+  bool has_text_emphasis_ = false;
   bool is_block_level_ = true;
+  const bool is_text_combine_;
   bool is_bisect_line_break_disabled_ = false;
   bool is_score_line_break_disabled_ = false;
 };

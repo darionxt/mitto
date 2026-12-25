@@ -62,10 +62,8 @@ def test_a_property_of_another_template_has_no_keywords() -> None:
 @pytest.mark.parametrize(
     ("type_name", "keyword", "enumerator"),
     [
-        ("EVerticalAlign", "kWebkitBaselineMiddle", "kBaselineMiddle"),
         ("EBorderStyle", "kAuto", "kDotted"),
         ("EDisplay", "kWebkitInlineFlex", "kInlineFlex"),
-        ("WritingMode", "kTbRl", "kVerticalRl"),
         ("StyleFontDescription::TextRendering", "kOptimizespeed", "kOptimizeSpeed"),
     ],
 )

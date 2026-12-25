@@ -436,6 +436,11 @@ mitto_bindings_interfaces = [
     header = "cssom/css_math_value"
   },
   {
+    name = "CSSMatrixComponent"
+    file = "css_matrix_component"
+    header = "cssom/css_transform_component"
+  },
+  {
     name = "CSSMediaRule"
     file = "css_media_rule"
     header = "css_grouping_rule"
@@ -567,20 +572,11 @@ mitto_bindings_interfaces = [
     name = "CSSTransformComponent"
     file = "css_transform_component"
     header = "cssom/css_transform_component"
-    made_by_known_gaps = true
-
-    missing = [
-      "toMatrix",
-    ]
   },
   {
     name = "CSSTransformValue"
     file = "css_transform_value"
     header = "cssom/css_transform_value"
-
-    missing = [
-      "toMatrix",
-    ]
   },
   {
     name = "CSSTranslate"
@@ -733,8 +729,33 @@ mitto_bindings_interfaces = [
     file = "dom_implementation"
   },
   {
+    name = "DOMMatrix"
+    file = "dom_matrix"
+    made_by_known_gaps = true
+  },
+  {
+    name = "DOMMatrixReadOnly"
+    file = "dom_matrix_read_only"
+    made_by_known_gaps = true
+  },
+  {
     name = "DOMParser"
     file = "dom_parser"
+  },
+  {
+    name = "DOMPoint"
+    file = "dom_point"
+    made_by_known_gaps = true
+  },
+  {
+    name = "DOMPointReadOnly"
+    file = "dom_point_read_only"
+    made_by_known_gaps = true
+  },
+  {
+    name = "DOMQuad"
+    file = "dom_quad"
+    made_by_known_gaps = true
   },
   {
     name = "DOMRect"
@@ -748,6 +769,11 @@ mitto_bindings_interfaces = [
       "height",
       "fromRect",
     ]
+  },
+  {
+    name = "DOMRectList"
+    file = "dom_rect_list"
+    made_by_known_gaps = true
   },
   {
     name = "DOMRectReadOnly"
@@ -838,6 +864,7 @@ mitto_bindings_interfaces = [
       "designMode",
       "scrollingElement",
       "activeElement",
+      "hasFocus",
       "hidden",
       "visibilityState",
       "webkitVisibilityState",
@@ -1014,6 +1041,16 @@ mitto_bindings_interfaces = [
       "streamAfterHTMLUnsafe",
       "streamReplaceWithHTML",
       "streamReplaceWithHTMLUnsafe",
+      "getClientRects",
+      "getBoundingClientRect",
+      "checkVisibility",
+      "scrollWidth",
+      "scrollHeight",
+      "clientTop",
+      "clientLeft",
+      "clientWidth",
+      "clientHeight",
+      "currentCSSZoom",
     ]
   },
   {
@@ -1308,6 +1345,8 @@ mitto_bindings_interfaces = [
     implemented = [
       "style",
       "attributeStyleMap",
+      "innerText",
+      "outerText",
       "autocapitalize",
       "dir",
       "translate",
@@ -1316,6 +1355,10 @@ mitto_bindings_interfaces = [
       "contentEditable",
       "isContentEditable",
       "tabIndex",
+      "focusGroup",
+      "focusGroupStart",
+      "focus",
+      "blur",
       "click",
       "dataset",
       "hidden",
@@ -1326,6 +1369,11 @@ mitto_bindings_interfaces = [
       "writingSuggestions",
       "attachInternals",
       "autocorrect",
+      "offsetParent",
+      "offsetTop",
+      "offsetLeft",
+      "offsetWidth",
+      "offsetHeight",
     ]
   },
   {
@@ -1461,6 +1509,8 @@ mitto_bindings_interfaces = [
       "complete",
       "currentSrc",
       "decode",
+      "x",
+      "y",
       "Image",
     ]
   },
@@ -1735,6 +1785,7 @@ mitto_bindings_interfaces = [
       "text",
       "supports",
       "textContent",
+      "innerText",
       "blocking",
     ]
   },
@@ -2109,6 +2160,10 @@ mitto_bindings_interfaces = [
       "style",
       "attributeStyleMap",
       "tabIndex",
+      "focusGroup",
+      "focusGroupStart",
+      "focus",
+      "blur",
       "dataset",
       "nonce",
     ]
@@ -2831,6 +2886,10 @@ mitto_bindings_interfaces = [
       "style",
       "attributeStyleMap",
       "tabIndex",
+      "focusGroup",
+      "focusGroupStart",
+      "focus",
+      "blur",
       "dataset",
       "className",
       "nonce",
@@ -3981,6 +4040,8 @@ mitto_bindings_interfaces = [
       "name",
       "close",
       "closed",
+      "focus",
+      "blur",
       "opener",
       "origin",
       "isSecureContext",

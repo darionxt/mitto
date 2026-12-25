@@ -104,17 +104,17 @@ int32_t FontFace::GetAdvance(Glyph glyph) const {
                  : 0;
 }
 
-bool FontFace::has_contextual_half_widths() const {
-  return has_half_widths() &&
-         table_->Read<TrimNumbers>(numbers_.trim).is_contextual != 0;
+bool FontFace::has_contextual_half_widths(bool is_horizontal) const {
+  return has_half_widths(is_horizontal) &&
+         table_->Read<TrimNumbers>(trim(is_horizontal)).is_contextual != 0;
 }
 
-FontFace::Ink FontFace::GetInk(uint32_t character) const {
-  if (!has_half_widths()) {
+FontFace::Ink FontFace::GetInk(uint32_t character, bool is_horizontal) const {
+  if (!has_half_widths(is_horizontal)) {
     return Ink::kOther;
   }
   const auto found = FindLastNotAfter<InkOfCharacter>(
-      *table_, table_->Read<TrimNumbers>(numbers_.trim).ink,
+      *table_, table_->Read<TrimNumbers>(trim(is_horizontal)).ink,
       [character](const InkOfCharacter& entry) {
         return entry.character > character;
       });

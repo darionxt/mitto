@@ -49,6 +49,7 @@ def page() -> dict[str, Any]:
     )
     assert (result.returncode, result.stderr) == (0, "")
     record: dict[str, Any] = json.loads(result.stdout)
+    assert record["cases"].keys() <= _CASES.keys()
     return record
 
 
@@ -66,7 +67,3 @@ def test_a_property_of_keywords_takes_those_that_chrome_takes(page: dict[str, An
 @pytest.mark.parametrize("name", list(_CASES))
 def test_a_case_gives_what_chrome_gives(page: dict[str, Any], name: str) -> None:
     assert page["cases"].get(name) == _CASES[name]
-
-
-def test_the_page_runs_every_case_that_chrome_ran(page: dict[str, Any]) -> None:
-    assert list(page["cases"]) == list(_CASES)

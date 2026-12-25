@@ -99,7 +99,8 @@ class PseudoElement final : public Element {
   scoped_refptr<const ComputedStyle> LayoutStyle(
       const ComputedStyle& style) const;
 
-  // Makes the boxes of what its `content` gives, in its own box.
+  // Makes the boxes of what its `content` gives, in its own box. A backdrop
+  // shows none.
   void AttachContent();
 
  private:
@@ -107,11 +108,13 @@ class PseudoElement final : public Element {
 };
 
 // Node::kElementChildPseudoOrder: where the boxes of an element's
-// pseudo-elements are, with kPseudoIdNone for the element's children.
+// pseudo-elements are, with kPseudoIdNone for the element's children. The box
+// of a backdrop is in the top layer.
 inline constexpr std::array kElementChildPseudoOrder = {
     kPseudoIdBefore,
     kPseudoIdNone,
     kPseudoIdAfter,
+    kPseudoIdBackdrop,
 };
 
 // The pseudo-elements of one element.

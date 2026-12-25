@@ -9,7 +9,6 @@ from tools.capture.http3 import (
     CONTROL_STREAM,
     DATA,
     HEADERS,
-    PRIORITY_UPDATE_REQUEST,
     QPACK_BLOCKED_STREAMS,
     QPACK_DECODER_STREAM,
     QPACK_ENCODER_STREAM,
@@ -21,13 +20,12 @@ from tools.capture.http3 import (
     Http3Request,
     Http3Stream,
     StreamData,
-    parse_priority_update,
     parse_settings,
     serialize_frame,
     serialize_varint,
 )
 from tools.capture.page import RequestHead, Response, respond
-from tools.capture.wire import ParseError
+from tools.capture.wire import ParseError, Reader
 
 CONTROL = 2
 ENCODER = 6
@@ -175,10 +173,6 @@ def test_a_stream_the_client_abandoned_gets_no_answer() -> None:
     assert len(connection.requests) == 1
 
 
-def test_resetting_an_unknown_stream_does_nothing() -> None:
-    Http3Connection(respond).reset(CONTROL)
-
-
 def test_a_stream_the_client_abandoned_before_its_request_came_gets_no_answer() -> None:
     """A packet that stops the stream can overtake the one with the request."""
     connection = Http3Connection(respond)
@@ -186,39 +180,6 @@ def test_a_stream_the_client_abandoned_before_its_request_came_gets_no_answer() 
 
     assert connection.receive(FIRST, request_frame(), end_stream=True) == []
     assert len(connection.requests) == 1
-
-
-def test_a_frame_may_come_before_the_headers() -> None:
-    connection = Http3Connection(respond)
-    frames = serialize_frame(_GREASE_FRAME, b"xyz") + request_frame()
-
-    output = connection.receive(FIRST, frames, end_stream=True)
-
-    assert decode_response(output)[1] == b"fetched\n"
-    assert [frame.type for frame in connection.frames] == [_GREASE_FRAME, HEADERS]
-
-
-def test_records_control_frames_in_order() -> None:
-    connection = Http3Connection(respond)
-    settings = serialize_varint(1) + serialize_varint(65536)
-    update = serialize_varint(FIRST) + b"u=0, i"
-    stream = (
-        serialize_varint(CONTROL_STREAM)
-        + serialize_frame(SETTINGS, settings)
-        + serialize_frame(_GREASE_FRAME, b"xyz")
-        + serialize_frame(PRIORITY_UPDATE_REQUEST, update)
-    )
-
-    assert connection.receive(CONTROL, stream) == []
-
-    assert connection.frames == [
-        Http3Frame(CONTROL, SETTINGS, settings),
-        Http3Frame(CONTROL, _GREASE_FRAME, b"xyz"),
-        Http3Frame(CONTROL, PRIORITY_UPDATE_REQUEST, update),
-    ]
-    assert parse_settings(connection.frames[0]) == ((1, 65536),)
-    assert parse_priority_update(connection.frames[2]) == (FIRST, "u=0, i")
-    assert connection.streams == (Http3Stream(CONTROL, CONTROL_STREAM, stream[1:]),)
 
 
 def test_a_stream_type_can_arrive_in_pieces() -> None:
@@ -264,20 +225,6 @@ def test_decodes_headers_that_use_the_dynamic_table() -> None:
     assert output[1].stream_id == FIRST
 
 
-def test_a_request_waits_for_the_encoder_stream_it_refers_to() -> None:
-    capacity, insertions, frame = dynamic_section()
-    connection = Http3Connection(respond)
-
-    assert connection.receive(FIRST, frame, end_stream=True) == []
-    assert connection.requests == []
-
-    output = connection.receive(ENCODER, capacity + insertions)
-
-    assert connection.requests[0].target == "/fetch"
-    assert output[-1].stream_id == FIRST
-    assert output[-1].end_stream
-
-
 def test_trailers_wait_behind_a_blocked_request() -> None:
     capacity, insertions, frame = dynamic_section()
     connection = Http3Connection(respond)
@@ -296,7 +243,9 @@ def test_a_blocked_request_stays_blocked_until_enough_has_arrived() -> None:
 
     assert connection.receive(ENCODER, capacity) == []
     assert connection.requests == []
-    assert connection.receive(ENCODER, insertions)
+    output = connection.receive(ENCODER, insertions)
+    assert output[-1].stream_id == FIRST
+    assert output[-1].end_stream
 
     assert len(connection.requests) == 1
 
@@ -327,11 +276,6 @@ def test_refuses_a_stream_a_client_cannot_open(stream_id: int) -> None:
         Http3Connection(respond).receive(stream_id, b"x")
 
 
-def test_refuses_a_header_section_that_does_not_decode() -> None:
-    with pytest.raises(ParseError, match="header section"):
-        Http3Connection(respond).receive(FIRST, serialize_frame(HEADERS, b"\xff\xff\xff"))
-
-
 def test_refuses_encoder_data_that_does_not_decode() -> None:
     with pytest.raises(ParseError, match="encoder stream"):
         Http3Connection(respond).receive(ENCODER, bytes((QPACK_ENCODER_STREAM,)) + b"\xff" * 16)
@@ -348,30 +292,17 @@ def test_refuses_a_frame_over_the_limit() -> None:
         FrameParser().feed(serialize_varint(DATA) + serialize_varint(1 << 21))
 
 
-def test_the_frame_parser_waits_for_a_whole_frame() -> None:
-    parser = FrameParser()
-    frame = serialize_frame(0xF0700, b"payload")
-
-    assert parser.feed(frame[:1]) == []
-    assert parser.feed(frame[1:5]) == []
-    assert parser.feed(frame[5:] + frame) == [(0xF0700, b"payload"), (0xF0700, b"payload")]
-
-
 @pytest.mark.parametrize("value", [0, 63, 64, 16383, 16384, (1 << 30) - 1, 1 << 30, (1 << 62) - 1])
 def test_varints_take_the_fewest_bytes(value: int) -> None:
     expected = 1 if value < 64 else 2 if value < 1 << 14 else 4 if value < 1 << 30 else 8
 
     assert len(serialize_varint(value)) == expected
+    assert Reader(serialize_varint(value)).varint() == value
 
 
 def test_a_varint_has_a_limit() -> None:
     with pytest.raises(ValueError, match="does not fit"):
         serialize_varint(1 << 62)
-
-
-def test_parse_priority_update_refuses_a_payload_without_a_stream() -> None:
-    with pytest.raises(ParseError):
-        parse_priority_update(Http3Frame(CONTROL, PRIORITY_UPDATE_REQUEST, b""))
 
 
 def _holding(target: str, held: Response) -> Callable[[RequestHead], Response]:

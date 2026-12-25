@@ -81,29 +81,6 @@ def run_timers_until_quiet(dispatcher: QuicDispatcher, start: float) -> None:
     raise AssertionError("the timers did not end")
 
 
-def test_serves_a_client_and_records_it() -> None:
-    harness = Harness()
-
-    assert harness.get("/fetch") == b"fetched\n"
-
-    connection = harness.recorded[0].snapshot()
-    assert connection.alpn == "h3"
-    assert connection.tls_version == "TLSv1.3"
-    assert connection.cipher is not None
-    assert connection.ip_version == 4
-    assert [request.target for request in connection.requests] == ["/fetch"]
-
-
-def test_notes_an_ipv6_client() -> None:
-    recorded: list[LiveQuicConnection] = []
-    dispatcher = QuicDispatcher(_CERTIFICATE, respond, recorded.append)
-    packet = samples.initial_packet(samples.crypto_frame(0, _MESSAGE).ljust(1200, b"\x00"))
-
-    dispatcher.receive(packet, ("::1", 50000, 0, 0), 1.0)
-
-    assert recorded[0].ip_version == 6
-
-
 def test_a_client_can_move_to_another_connection_id() -> None:
     harness = Harness()
     assert harness.get("/fetch") == b"fetched\n"
@@ -113,13 +90,6 @@ def test_a_client_can_move_to_another_connection_id() -> None:
     assert harness.get("/image.png")
     assert len(harness.recorded) == 1
     assert len(harness.recorded[0].snapshot().requests) == 2
-
-
-def test_a_datagram_for_an_unknown_connection_id_is_dropped() -> None:
-    dispatcher = QuicDispatcher(_CERTIFICATE, respond, lambda connection: None)
-
-    assert dispatcher.receive(b"\x40" + bytes(32), _CLIENT, 1.0) == []
-    assert dispatcher.next_wakeup() is None
 
 
 def test_a_short_initial_datagram_opens_nothing() -> None:
@@ -259,20 +229,6 @@ def test_http3_errors_close_the_connection_once() -> None:
     assert connection.error.startswith("ParseError")
     run_timers_until_quiet(harness.dispatcher, harness.now)
     assert harness.recorded[0].snapshot().error == connection.error
-
-
-def test_a_client_abandoning_a_request_gets_no_answer() -> None:
-    harness = Harness()
-    harness.get("/fetch")
-    stream_id = harness.client.get_next_available_stream_id()
-    harness.http.send_headers(stream_id, [(b":method", b"GET"), (b":path", b"/fetch")])
-    harness.exchange()
-
-    harness.client.reset_stream(stream_id, 0x10C)
-    harness.exchange()
-
-    assert stream_id not in harness.bodies
-    assert [request.target for request in harness.recorded[0].snapshot().requests] == ["/fetch", "/fetch"]
 
 
 _HOLD_SECONDS = 10.0

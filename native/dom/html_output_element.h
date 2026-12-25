@@ -68,6 +68,8 @@ class HTMLOutputElement final : public HTMLFormControlElement {
 
   // Node: an output is never disabled.
   bool IsDisabledFormControl() const override;
+  // Element: focusable as an HTML element is, by a tabindex.
+  FocusableState SupportsFocus() const override;
 
   // ListedElement: an output is never a candidate for constraint validation,
   // whatever its custom error.

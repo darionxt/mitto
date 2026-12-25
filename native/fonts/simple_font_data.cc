@@ -143,7 +143,10 @@ SimpleFontData::SimpleFontData(scoped_refptr<const FontFace> face,
                                const FontKey& key,
                                bool subpixel_ascent_descent)
     : platform_data_(std::move(face), key),
-      han_kerning_data_(platform_data_.face()) {
+      horizontal_han_kerning_data_(platform_data_.face(),
+                                   /*is_horizontal=*/true),
+      vertical_han_kerning_data_(platform_data_.face(),
+                                 /*is_horizontal=*/false) {
   if (platform_data_.size() == 0) {
     return;
   }
@@ -192,6 +195,42 @@ std::optional<float> SimpleFontData::WidthForCharacter(
     return std::nullopt;
   }
   return platform_data_.GetAdvance(*glyph) / 65536.0f;
+}
+
+FontHeight SimpleFontData::NormalizedTypoAscentAndDescent(
+    FontBaseline baseline) const {
+  const float em_height = platform_data_.size();
+  if (baseline != kAlphabeticBaseline) {
+    const LayoutUnit normalized_height = LayoutUnit::FromFloatRound(em_height);
+    return {normalized_height - normalized_height / 2, normalized_height / 2};
+  }
+  // While the OpenType specification recommends the sum of sTypoAscender and
+  // sTypoDescender to equal 1em, most fonts do not follow. To ensure the sum of
+  // ascent and descent is the "em height", normalize by keeping the ratio of
+  // sTypoAscender:sTypoDescender. This matches to how Gecko computes "em
+  // height": https://github.com/whatwg/html/issues/2470#issuecomment-291425136
+  const auto normalize = [&](float ascent,
+                             float descent) -> std::optional<FontHeight> {
+    const float height = ascent + descent;
+    if (height <= 0 || ascent < 0 || ascent > height) {
+      return std::nullopt;
+    }
+    const LayoutUnit normalized_ascent =
+        LayoutUnit::FromFloatRound(ascent * em_height / height);
+    return FontHeight(normalized_ascent, LayoutUnit::FromFloatRound(em_height) -
+                                             normalized_ascent);
+  };
+  const FaceNumbers& numbers = platform_data_.face().numbers();
+  if (numbers.typo_ascent > 0) {
+    if (const auto height =
+            normalize(static_cast<float>(numbers.typo_ascent),
+                      static_cast<float>(-numbers.typo_descent))) {
+      return *height;
+    }
+  }
+  // As the last resort, compute em height metrics from our ascent/descent.
+  return normalize(metrics_.FloatAscent(), metrics_.FloatDescent())
+      .value_or(FontHeight());
 }
 
 std::optional<float> SimpleFontData::IdeographicAdvanceWidth() const {

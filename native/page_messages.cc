@@ -49,6 +49,7 @@ constexpr std::string_view kFeaturesKey = "features";
 constexpr std::string_view kMediaDevicesKey = "media_devices";
 // Present, and true, only for a Session that allows pop-ups.
 constexpr std::string_view kAllowPopupsKey = "allow_popups";
+constexpr std::string_view kWindowsFontsKey = "windows_fonts";
 constexpr std::string_view kAudioInputKey = "audio_input";
 constexpr std::string_view kVideoInputKey = "video_input";
 constexpr std::string_view kAudioOutputKey = "audio_output";
@@ -223,6 +224,8 @@ bool IsKnown(uint32_t type) {
          type == static_cast<uint32_t>(PageMessage::kNetworkHint) ||
          (type >= static_cast<uint32_t>(PageMessage::kStorageBuckets) &&
           type <= static_cast<uint32_t>(PageMessage::kStorageBucketsAnswer)) ||
+         (type >= static_cast<uint32_t>(PageMessage::kGetFontTables) &&
+          type <= static_cast<uint32_t>(PageMessage::kFontTables)) ||
          type == static_cast<uint32_t>(PageMessage::kSendDeferredRequest) ||
          (type >= static_cast<uint32_t>(PageMessage::kTraversalRequest) &&
           type <= static_cast<uint32_t>(PageMessage::kEvictDocument)) ||
@@ -796,7 +799,7 @@ std::optional<PageConnection> ReadConnection(const base::DictValue* dict) {
 }
 
 // What the library sends: the "start" option with the connection of
-// about:blank's document.
+// about:blank's document, and whether the Session has the caller's fonts.
 base::expected<PageStart, std::string> ReadStartPayload(
     std::string_view payload) {
   std::optional<base::DictValue> dict =
@@ -813,9 +816,15 @@ base::expected<PageStart, std::string> ReadStartPayload(
     return base::unexpected(
         NotA(kConnectionKey, "an rtt and a downlink that Chrome gives"));
   }
+  const std::optional<base::Value> windows_fonts =
+      dict->Extract(kWindowsFontsKey);
+  if (!windows_fonts || !windows_fonts->is_bool()) {
+    return base::unexpected(NotA(kWindowsFontsKey, "true or false"));
+  }
   base::expected<PageStart, std::string> start = ReadStart(*dict);
   if (start.has_value()) {
     start->connection = *connection;
+    start->windows_fonts = windows_fonts->GetBool();
   }
   return start;
 }
@@ -2582,6 +2591,7 @@ std::string EncodeStart(const PageStart& start) {
   if (start.allow_popups) {
     dict.Set(kAllowPopupsKey, true);
   }
+  dict.Set(kWindowsFontsKey, start.windows_fonts);
   return EncodeFrame(PageMessage::kStart, *base::WriteJson(dict));
 }
 
@@ -3100,6 +3110,14 @@ std::string EncodeStorageBuckets(uint64_t document,
                                  const PageStorageBucketCall& call) {
   return EncodeDocumentFrame(PageMessage::kStorageBuckets, document,
                              EncodeStorageBucketCall(call));
+}
+
+std::string EncodeGetFontTables(const fonts::FaceFile& face) {
+  return EncodeFrame(PageMessage::kGetFontTables, EncodeFontQuestion(face));
+}
+
+std::string EncodeFontTables(const PageFontTables& answer) {
+  return EncodeFrame(PageMessage::kFontTables, EncodeFontAnswer(answer));
 }
 
 std::string EncodeStorageBucketsAnswer(const PageStorageBucketAnswer& answer) {
@@ -3652,6 +3670,15 @@ base::expected<FrameFromPage, std::string> ReadFrameFromPage(
       frame.storage_bucket_call = *std::move(call);
       return frame;
     }
+    case PageMessage::kGetFontTables: {
+      base::expected<fonts::FaceFile, std::string> face =
+          ReadFontQuestion(payload);
+      if (!face.has_value()) {
+        return base::unexpected(std::move(face).error());
+      }
+      frame.font_face = *face;
+      return frame;
+    }
     case PageMessage::kRequestBodyPart: {
       base::expected<PageRequestBodyPart, std::string> part =
           ReadRequestBodyPart(std::move(payload));
@@ -3970,6 +3997,7 @@ base::expected<FrameFromPage, std::string> ReadFrameFromPage(
     case PageMessage::kRedirect:
     case PageMessage::kViolation:
     case PageMessage::kMixedContentFound:
+    case PageMessage::kFontTables:
       return base::unexpected(WrongWay(type, "a Page"));
   }
   NOTREACHED();
@@ -4123,6 +4151,15 @@ base::expected<FrameFromSession, std::string> ReadFrameFromSession(
         return base::unexpected(std::move(answer).error());
       }
       frame.storage_bucket_answer = *std::move(answer);
+      return frame;
+    }
+    case PageMessage::kFontTables: {
+      base::expected<PageFontTables, std::string> tables =
+          ReadFontAnswer(payload);
+      if (!tables.has_value()) {
+        return base::unexpected(std::move(tables).error());
+      }
+      frame.font_tables = *std::move(tables);
       return frame;
     }
     case PageMessage::kRequestBodyCredit: {
@@ -4284,6 +4321,7 @@ base::expected<FrameFromSession, std::string> ReadFrameFromSession(
     case PageMessage::kPolicyAdded:
     case PageMessage::kWindowOpened:
     case PageMessage::kWindowClosed:
+    case PageMessage::kGetFontTables:
       return base::unexpected(WrongWay(type, "a Session"));
   }
   NOTREACHED();

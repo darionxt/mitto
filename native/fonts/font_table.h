@@ -14,7 +14,7 @@
 #include "base/check_op.h"
 #include "base/containers/span.h"
 #include "base/memory/raw_span.h"
-#include "mitto/fonts/font_files.h"
+#include "mitto/fonts/font_tables.h"
 
 namespace mitto::fonts {
 
@@ -81,21 +81,25 @@ struct FaceNumbers {
   uint32_t kerning;
   uint32_t substitutions;
   uint32_t trim;
+  uint32_t vertical_trim;
   uint32_t vertical;
   uint32_t strikes;
   uint32_t variation;
 };
 
-// What `halt` does in a face, and what HanKerning asks of its punctuation.
+// What `halt` does in a face, and what HanKerning asks of its punctuation, or
+// what `vhal` does in upright vertical text.
 struct TrimNumbers {
   uint32_t is_contextual;
   TableList ink;
-  // A `TableRange` each, whose value is the change of the glyphs' advances.
+  // A `TableRange` each, whose value is the change of the glyphs' advances
+  // along the line.
   TableList changes;
 };
 
 // A face's `vhea` and its glyphs' advances from top to bottom in `vmtx`, those
-// of the glyphs of characters, as make_font_data.py's `vertical` packs them.
+// of the glyphs of characters and of the ones that `vert` draws, as
+// make_font_data.py's `vertical` packs them.
 struct VerticalNumbers {
   int32_t ascent;
   int32_t descent;

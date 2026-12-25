@@ -101,10 +101,17 @@ class HTMLPlugInElement : public HTMLFrameOwnerElement {
   // under no ancestor whose layout lays none of its children out. Its styles
   // are up to date.
   static bool IsInLaidOutFlatTree(const Element& element);
+  // Whether the layout of `element`, an ancestor, lays out its children.
+  static bool LaysOutChildren(const Element& element);
 
   // HTMLObjectElement::UseFallbackContent(): whether it shows its fallback
   // content in place of what it loaded, which an embed has none of.
   virtual bool UsesFallbackContent() const;
+
+  // Element's: what makes any element focusable makes it so; otherwise it is
+  // while it shows its frame or a plugin. Chrome makes a placeholder plugin,
+  // which can have the focus, for a type that it has no plugin for.
+  bool IsFocusableStyle() const override;
 
   // HTMLPlugInElement::ImageLoader(): the loader of the element's image, for
   // an image's type, null until the element first loads one.
@@ -199,8 +206,6 @@ class HTMLPlugInElement : public HTMLFrameOwnerElement {
  private:
   enum class ObjectContentType { kNone, kImage, kFrame, kPlugin };
 
-  // Whether the layout of `element`, an ancestor, lays out its children.
-  static bool LaysOutChildren(const Element& element);
   // HTMLPlugInElement::UpdateServiceTypeIfEmpty().
   void UpdateServiceTypeIfEmpty();
 
@@ -237,6 +242,9 @@ class HTMLPlugInElement : public HTMLFrameOwnerElement {
   bool has_layout_object_ = false;
   // Whether the layout object is an image's, as the type was at its attach.
   bool layout_object_is_image_ = false;
+  // Whether the layout object is an embedded object's whose plugin is not
+  // missing: one that the document's Content-Security-Policy blocks is.
+  bool plugin_is_available_ = false;
   // Whether the layout object shows the element's frame, as Blink's
   // LayoutEmbeddedContent has the frame's view as its EmbeddedContentView.
   bool has_embedded_view_ = false;

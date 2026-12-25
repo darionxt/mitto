@@ -76,20 +76,22 @@ bool MayApplyTo(std::u16string_view text) {
   return std::ranges::any_of(text, MaybeHanKerningOpenOrCloseFast);
 }
 
-bool ShouldKern(CharType type, CharType last_type) {
+}  // namespace
+
+bool HanKerning::ShouldKern(CharType type, CharType last_type) {
   return type == CharType::kOpen &&
          (last_type == CharType::kOpen || last_type == CharType::kMiddle ||
           last_type == CharType::kClose || last_type == CharType::kOpenNarrow);
 }
 
-bool ShouldKernLast(CharType type, CharType last_type) {
+bool HanKerning::ShouldKernLast(CharType type, CharType last_type) {
   return last_type == CharType::kClose &&
          (type == CharType::kClose || type == CharType::kMiddle ||
           type == CharType::kCloseNarrow);
 }
 
-CharType ResolveCharType(char16_t character,
-                         const HanKerning::FontData& font_data) {
+HanKerning::CharType HanKerning::GetCharType(char16_t character,
+                                             const FontData& font_data) {
   const CharType type = GetHanKerningCharType(character);
   switch (type) {
     case CharType::kOther:
@@ -115,8 +117,6 @@ CharType ResolveCharType(char16_t character,
   }
   NOTREACHED();
 }
-
-}  // namespace
 
 HanKerningCharType GetHanKerningCharType(char16_t character) {
   // https://drafts.csswg.org/css-text-4/#text-spacing-classes
@@ -168,6 +168,10 @@ bool MaybeHanKerningClose(char16_t character) {
   return type == CharType::kClose || type == CharType::kCloseQuote;
 }
 
+bool MaybeHanKerningMiddle(char16_t character) {
+  return GetHanKerningCharType(character) == CharType::kMiddle;
+}
+
 HanKerning::HanKerning(std::u16string_view text, uint32_t start, uint32_t end)
     : text_(text),
       first_kept_(start == 0 ? 0 : start - 1),
@@ -177,15 +181,15 @@ HanKerning::HanKerning(std::u16string_view text, uint32_t start, uint32_t end)
 
 HanKerning::~HanKerning() = default;
 
-HanKerning::CharType HanKerning::GetCharType(uint32_t index,
-                                             const FontData& font_data,
-                                             Priority priority) {
+HanKerning::CharType HanKerning::GetCharTypeAt(uint32_t index,
+                                               const FontData& font_data,
+                                               Priority priority) {
   if (char_types_.empty()) {
-    return ResolveCharType(text_[index], font_data);
+    return GetCharType(text_[index], font_data);
   }
   CharType& type = KeptType(index);
   if (priority == Priority::kText || type == CharType::kInvalid) {
-    type = ResolveCharType(text_[index], font_data);
+    type = GetCharType(text_[index], font_data);
   }
   return type;
 }
@@ -203,7 +207,7 @@ bool HanKerning::AppendIndices(uint32_t start,
   if (!MayApplyTo(text_.substr(start, end - start))) {
     return false;
   }
-  const FontData& font_data = font.han_kerning_data();
+  const FontData& font_data = font.HanKerningData(options.is_horizontal);
   if (!font_data.has_alternate_spacing) {
     return false;
   }
@@ -224,31 +228,31 @@ bool HanKerning::AppendIndices(uint32_t start,
   if (options.apply_start) {
     indices.push_back(start);
     unsafe_to_break_before_.push_back(start);
-    last_type = GetCharType(start, font_data);
+    last_type = GetCharTypeAt(start, font_data);
   } else if (start > 0 && !options.is_line_start) {
     is_start_prev_used_ = true;
-    last_type = GetCharType(start - 1, font_data, Priority::kCache);
-    const CharType type = GetCharType(start, font_data);
+    last_type = GetCharTypeAt(start - 1, font_data, Priority::kCache);
+    const CharType type = GetCharTypeAt(start, font_data);
     if (ShouldKern(type, last_type)) {
       indices.push_back(start);
       unsafe_to_break_before_.push_back(start);
     }
     last_type = type;
   } else {
-    last_type = GetCharType(start, font_data);
+    last_type = GetCharTypeAt(start, font_data);
   }
 
   if (font_data.has_contextual_spacing) {
-    // The `chws` feature can handle characters in a run.
+    // The `chws`/`vchw` features can handle characters in a run.
     // Compute the end edge if there are following runs.
     if (options.apply_end) {
       indices.push_back(end - 1);
     } else if (end < text_.size()) {
       if (end - 1 > start) {
-        last_type = ResolveCharType(text_[end - 1], font_data);
+        last_type = GetCharType(text_[end - 1], font_data);
       }
       is_end_next_used_ = true;
-      if (ShouldKernLast(ResolveCharType(text_[end], font_data), last_type)) {
+      if (ShouldKernLast(GetCharType(text_[end], font_data), last_type)) {
         indices.push_back(end - 1);
       }
     }
@@ -257,7 +261,7 @@ bool HanKerning::AppendIndices(uint32_t start,
 
   // Compute for characters in the middle.
   for (uint32_t i = start + 1; i < end; ++i) {
-    const CharType type = GetCharType(i, font_data);
+    const CharType type = GetCharTypeAt(i, font_data);
     if (ShouldKernLast(type, last_type)) {
       indices.push_back(i - 1);
       unsafe_to_break_before_.push_back(i);
@@ -273,7 +277,7 @@ bool HanKerning::AppendIndices(uint32_t start,
     indices.push_back(end - 1);
   } else if (end < text_.size()) {
     is_end_next_used_ = true;
-    if (ShouldKernLast(GetCharType(end, font_data, Priority::kCache),
+    if (ShouldKernLast(GetCharTypeAt(end, font_data, Priority::kCache),
                        last_type)) {
       indices.push_back(end - 1);
     }
@@ -294,25 +298,25 @@ void HanKerning::PrepareFallback() {
     ++end;
   }
   for (uint32_t i = start; i < end; ++i) {
-    KeptType(i) = ResolveCharType(text_[i], last_font_data_);
+    KeptType(i) = GetCharType(text_[i], last_font_data_);
   }
 }
 
-HanKerning::FontData::FontData(const FontFace& face) {
+HanKerning::FontData::FontData(const FontFace& face, bool is_horizontal) {
   // Exclude "Yu Gothic UI" until the fonts are fixed. crbug.com/331123676
-  if (!face.has_half_widths() ||
+  if (!face.has_half_widths(is_horizontal) ||
       face.table().Text(face.numbers().postscript).starts_with("YuGothicUI")) {
     return;
   }
   has_alternate_spacing = true;
-  has_contextual_spacing = face.has_contextual_half_widths();
+  has_contextual_spacing = face.has_contextual_half_widths(is_horizontal);
 
   // The glyphs' bounds tell the types, and tools/fonts/faces.py has read them.
-  const auto type_of = [&face](std::initializer_list<uint32_t> characters) {
-    const FontFace::Ink first = face.GetInk(*characters.begin());
+  const auto type_of = [&](std::initializer_list<uint32_t> characters) {
+    const FontFace::Ink first = face.GetInk(*characters.begin(), is_horizontal);
     const bool are_alike =
-        std::ranges::all_of(characters, [&face, first](uint32_t character) {
-          return face.GetInk(character) == first;
+        std::ranges::all_of(characters, [&](uint32_t character) {
+          return face.GetInk(character, is_horizontal) == first;
         });
     switch (are_alike ? first : FontFace::Ink::kOther) {
       case FontFace::Ink::kOther:

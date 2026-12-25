@@ -1,4 +1,5 @@
 // Copyright 2019 The Chromium Authors
+// Copyright 2022 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -31,6 +32,7 @@
 // Boston, MA 02110-1301, USA.
 //
 // Upstream: third_party/blink/renderer/core/dom/element.cc
+// Upstream: third_party/blink/renderer/core/dom/node_rare_data.cc
 
 #include "mitto/dom/element.h"
 
@@ -278,6 +280,7 @@ void Element::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(pseudo_elements_);
   visitor->Trace(part_);
   visitor->Trace(dataset_);
+  visitor->Trace(focusgroup_last_focused_);
   visitor->Trace(style_);
   visitor->Trace(attribute_style_map_);
   visitor->Trace(computed_style_maps_);
@@ -860,6 +863,16 @@ Node::InsertionNotificationRequest Element::InsertedInto(
   if (IsNotifyingShadowTree()) {
     return InsertionNotificationRequest::kInsertionDone;
   }
+  // The focusgroup attribute's value, as Blink parses it once the element is
+  // in a tree, and again for the shadow tree of a host, whose elements went
+  // in before it.
+  if (const std::u16string* const focusgroup = FindAttribute(u"focusgroup")) {
+    const std::u16string value = *focusgroup;
+    UpdateFocusgroup(&value);
+  }
+  if (GetShadowRoot()) {
+    UpdateFocusgroupInShadowRootIfNeeded();
+  }
   if (!insertion_point.IsInDocumentTree()) {
     if (insertion_point.IsInShadowTree()) {
       NotifyIdTargetObserversInShadowTree(*this, nullptr, FindAttribute(u"id"));
@@ -888,6 +901,16 @@ Node::InsertionNotificationRequest Element::InsertedInto(
 
 void Element::RemovedFrom(Node& insertion_point) {
   Node::RemovedFrom(insertion_point);
+  // UserActionElementSet::DidDetach(): no focus is inside an element that has
+  // left its document's tree, even one that a listener took out while the
+  // focus moved to it. A moveBefore() keeps it.
+  if (insertion_point.IsConnected() &&
+      !GetDocument().StatePreservingAtomicMoveInProgress()) {
+    has_focus_within_ = false;
+  }
+  // NodeRareData::ClearFocusgroupData().
+  focusgroup_data_ = FocusgroupData();
+  focusgroup_last_focused_ = nullptr;
   // A custom element that leaves a document queues disconnectedCallback, but
   // in a moveBefore(), which queues its callback on insertion.
   if (custom_element_state_ == CustomElementState::kCustom &&
@@ -2307,6 +2330,17 @@ void Element::SetOuterHTML(const bindings::TrustedString& trusted_html,
     return;
   }
   const cppgc::Persistent<Element> self(this);
+  const cppgc::Persistent<Node> held_parent(parent);
+  // The focus leaves first, as in Blink's ReplaceChild(), whose listeners can
+  // move the element.
+  GetDocument().RemoveFocusedElementOfSubtree(*this);
+  if (ParentNode() != parent) {
+    exception_state.ThrowDOMException(
+        "NotFoundError",
+        "The node to be removed is no longer a child of this node. Perhaps it "
+        "was moved in a 'blur' event handler?");
+    return;
+  }
   Node* const next = NextSibling();
   // One record for observers, as Blink's ReplaceChild() of the fragment.
   const ChildListMutationScope mutation(*parent);

@@ -157,6 +157,9 @@ scoped_refptr<const ComputedStyle> PseudoElement::LayoutStyle(
 }
 
 void PseudoElement::AttachContent() {
+  if (pseudo_id_ == kPseudoIdBackdrop) {
+    return;
+  }
   LayoutObject& box = *GetLayoutObject();
   const ComputedStyle& style = box.Style();
   const ContentData* const content = style.Content();

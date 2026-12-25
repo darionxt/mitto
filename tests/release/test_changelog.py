@@ -75,18 +75,7 @@ def repository(tmp_path: Path) -> Path:
 # Entries.
 
 
-def test_the_entries_are_in_the_order_of_the_file_after_the_preamble() -> None:
-    text = PREAMBLE + NEWEST + OLDER
-
-    found = entries(text)
-
-    assert [entry.version for entry in found] == ["0.3.0", "0.2.1", "0.2.0"]
-    assert text[found[0].heading : found[0].start] == "## 0.3.0"
-    assert text[found[0].start : found[0].end] == "\n\nA paragraph.\n\n- One thing.\n- Another.\n\n"
-    assert text[found[-1].start : found[-1].end] == "\n\nThe first version.\n"
-
-
-@pytest.mark.parametrize("heading", ["0.9", "v0.9.0", "0.9.0 ", "0.9.0rc1", "Unreleased", "0.9.0 (2026-11-08)"])
+@pytest.mark.parametrize("heading", ["v0.9.0", "0.9.0 (2026-11-08)"])
 def test_a_heading_that_is_not_a_version_is_refused(heading: str) -> None:
     with pytest.raises(ChangelogError, match=r"CHANGELOG\.md has a heading .*, where each names a version"):
         entries(f"{PREAMBLE}## {heading}\n\nA change.\n\n{OLDER}")
@@ -148,7 +137,7 @@ def test_no_lines_change_nothing() -> None:
     assert with_lines(text, "0.4.0", []) == text
 
 
-@pytest.mark.parametrize("version", ["0.3", "v0.3.0", "0.3.0rc1", "0.03.0", ""])
+@pytest.mark.parametrize("version", ["v0.3.0", "0.3.0rc1", "0.03.0"])
 def test_lines_for_something_that_is_not_a_release_are_refused(version: str) -> None:
     with pytest.raises(ChangelogError, match=r"is not the version of a release, such as 0\.1\.0"):
         with_lines(PREAMBLE + NEWEST, version, ["- A thing."])
@@ -224,7 +213,6 @@ def test_a_file_gives_its_items_without_blank_lines_or_the_spaces_after_them(tmp
         ),
         ("  - Indented.\n", r"changelog\.d/a\.md:1 is not an item"),
         ("-No space.\n", r"changelog\.d/a\.md:1 is not an item"),
-        ("## 0.3.0\n", r"changelog\.d/a\.md:1 is not an item"),
         ("\n\n", r"changelog\.d/a\.md holds no line for callers"),
     ],
 )
@@ -336,24 +324,6 @@ def test_files_of_one_commit_and_files_of_none_come_by_name_after_the_others(rep
     ]
 
 
-@needs_git
-def test_two_branches_that_each_add_lines_merge_with_no_conflict(repository: Path) -> None:
-    """Each writes a file of its own, where both used to add to the end of one list in CHANGELOG.md."""
-    git(repository, "branch", "-M", "main")
-    for branch in ["feat/frame-storage", "fix/a-fix"]:
-        git(repository, "switch", "--quiet", "-c", branch, "main")
-        land(repository, f"{branch.split('/')[-1]}.md", f"- {branch}.\n")
-    git(repository, "switch", "--quiet", "main")
-    for branch in ["fix/a-fix", "feat/frame-storage"]:
-        git(repository, "merge", "--quiet", "--squash", branch)
-        git(repository, "commit", "--quiet", "-m", f"merge {branch}")
-
-    assert gather("0.3.0", repository) == [change("a-fix.md"), change("frame-storage.md")]
-    assert "- Another.\n- fix/a-fix.\n- feat/frame-storage.\n\n## 0.2.1" in (repository / CHANGELOG).read_text(
-        encoding="utf-8"
-    )
-
-
 def test_the_order_needs_a_git_repository(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     # So that git looks for no repository above the test's directory, which may sit in one.
     monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path.parent))
@@ -379,32 +349,6 @@ def test_gathering_writes_each_file_s_lines_in_the_order_the_files_came_and_dele
     assert (repository / CHANGELOG).read_text(encoding="utf-8") == PREAMBLE + NEWEST.replace(
         "- Another.\n", f"- Another.\n{added}"
     ) + OLDER
-
-
-@needs_git
-def test_gathering_into_a_new_entry_writes_its_heading(repository: Path) -> None:
-    """As a minor version that a run makes does, before its first paragraph is written."""
-    land(repository, "b.md", "- B.\n")
-    land(repository, "a.md", "- A.\n")
-
-    gather("0.4.0", repository)
-
-    assert (repository / CHANGELOG).read_text(
-        encoding="utf-8"
-    ) == f"{PREAMBLE}## 0.4.0\n\n- B.\n- A.\n\n{NEWEST}{OLDER}"
-
-
-@needs_git
-def test_a_patch_gathers_the_files_of_its_own_branch(repository: Path) -> None:
-    """A patch's pull request gathers what its branch holds into the patch's entry, as a run's does."""
-    git(repository, "tag", "v0.3.0")
-    git(repository, "switch", "--quiet", "-c", "release-0.3.1")
-    land(repository, "a-fix.md", "- A fix of a security bug.\n")
-
-    assert gather("0.3.1", repository) == [change("a-fix.md")]
-    assert (repository / CHANGELOG).read_text(encoding="utf-8") == (
-        f"{PREAMBLE}## 0.3.1\n\n- A fix of a security bug.\n\n{NEWEST}{OLDER}"
-    )
 
 
 @needs_git

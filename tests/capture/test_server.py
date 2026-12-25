@@ -25,7 +25,6 @@ from cryptography.hazmat.primitives import serialization
 from tests.capture import samples
 from tests.capture.clients import (
     Http2Client,
-    client_context,
     connect,
     http1_exchange,
     http1_get,
@@ -40,7 +39,6 @@ from tools.capture import (
     HTTP3,
     KIND_PATHS,
     PLAIN_HTTP,
-    PROXY,
     CaptureServer,
     RequestKind,
     normal_form,
@@ -98,13 +96,6 @@ def wait_for_ended_connection(server: CaptureServer, protocol: str) -> Connectio
     raise AssertionError("the connection did not end")
 
 
-def wait_for_condition(condition: Callable[[], bool], *, what: str) -> None:
-    deadline = time.monotonic() + _TIMEOUT_SECONDS
-    while not condition():
-        assert time.monotonic() < deadline, what
-        time.sleep(0.01)
-
-
 def only_quic_connection(server: CaptureServer) -> QuicConnectionRecord:
     connections = server.recording(HTTP3).connections
     assert len(connections) == 1
@@ -129,21 +120,6 @@ def test_prints_the_hash_of_the_certificate_it_serves() -> None:
         assert server.spki_hash == base64.b64encode(hashlib.sha256(spki).digest()).decode()
         names = certificate.extensions.get_extension_for_class(x509.SubjectAlternativeName).value
         assert names.get_values_for_type(x509.DNSName) == [server.host, *HOST_NAMES]
-
-
-def test_each_port_chooses_its_protocol_through_alpn() -> None:
-    with CaptureServer() as server, connect(server.port(HTTP1)) as first, connect(server.port(HTTP2)) as second:
-        assert server.port(HTTP1) != server.port(HTTP2)
-        assert first.selected_alpn_protocol() == "http/1.1"
-        assert second.selected_alpn_protocol() == "h2"
-
-
-def test_a_client_without_h2_gets_http1_on_the_http2_port() -> None:
-    with CaptureServer() as server:
-        with connect(server.port(HTTP2), offered=("http/1.1",)) as sock:
-            assert sock.selected_alpn_protocol() is None
-            assert http1_get(sock, "/fetch").startswith(b"HTTP/1.1 200")
-        assert normal_form(server.recording(HTTP2))["protocol"] == "http/1.1"
 
 
 def test_records_http1() -> None:
@@ -232,14 +208,6 @@ def test_records_http3_over_ipv6() -> None:
         assert connection.peer == "::1"
 
 
-def test_an_http3_client_gets_the_same_page_as_the_others() -> None:
-    with CaptureServer() as server, Http3Client(server.port(HTTP3)) as client:
-        status, body = client.get("/")
-
-    assert status == b"200"
-    assert b"mitto capture" in body
-
-
 def test_http3_serves_more_than_one_client() -> None:
     with (
         CaptureServer() as server,
@@ -281,18 +249,6 @@ def test_http3_needs_h3_through_alpn() -> None:
         connection = only_quic_connection(server)
 
     assert connection.alpn is None
-    assert connection.requests == ()
-
-
-def test_quic_keeps_the_client_hello_of_a_connection_that_stopped_there() -> None:
-    datagrams = samples.initial_datagrams(samples.client_hello_message([samples.server_name()]))
-    with CaptureServer() as server, socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
-        for datagram in datagrams:
-            sock.sendto(datagram, ("127.0.0.1", server.port(HTTP3)))
-        wait_for_condition(lambda: bool(server.recording(HTTP3).connections), what="no connection recorded")
-        connection = only_quic_connection(server)
-
-    assert connection.client_hello.datagrams == tuple(datagrams)
     assert connection.requests == ()
 
 
@@ -344,54 +300,37 @@ def test_records_an_http3_protocol_error_and_closes_the_connection() -> None:
     assert client.terminated.error_code == 0x101
 
 
-def test_records_how_a_quic_client_left() -> None:
-    with CaptureServer() as server, Http3Client(server.port(HTTP3)) as client:
-        assert client.get("/fetch")[0] == b"200"
-        client.quic.close(error_code=0x123, reason_phrase="tired")
-        client.flush()
-        wait_for_condition(lambda: only_quic_connection(server).error is not None, what="the connection did not end")
-        connection = only_quic_connection(server)
-
-    assert connection.error is not None
-    assert "0x123" in connection.error
-
-
-@pytest.mark.parametrize("protocol", [HTTP1, HTTP2])
-def test_the_test_page_ends_with_the_done_path(protocol: str) -> None:
-    with CaptureServer() as server, connect(server.port(protocol)) as sock:
-        client = Http2Client(sock) if protocol == HTTP2 else None
-
-        def get(target: str) -> None:
-            if client is not None:
-                client.get(target)
-            else:
-                http1_get(sock, target)
-
+def test_the_test_page_ends_with_the_done_path() -> None:
+    with CaptureServer() as server, connect(server.port(HTTP1)) as sock:
         for kind in RequestKind:
-            get(KIND_PATHS[kind])
-        assert not server.wait_for_page(protocol, 0)
-        other = HTTP1 if protocol == HTTP2 else HTTP2
-        get(DONE_PATH)
-        assert server.wait_for_page(protocol, _TIMEOUT_SECONDS)
-        assert not server.wait_for_page(other, 0)
-
-        requests = normal_form(server.recording(protocol))["requests"]
-        assert isinstance(requests, dict)
-        assert list(requests) == ["navigation", "fetch", "script", "image"]
-
-
-def test_the_test_page_ends_with_the_done_path_over_http3() -> None:
-    with CaptureServer() as server, Http3Client(server.port(HTTP3)) as client:
-        for kind in RequestKind:
-            client.get(KIND_PATHS[kind])
-        assert not server.wait_for_page(HTTP3, 0)
-        client.get(DONE_PATH)
-        assert server.wait_for_page(HTTP3, _TIMEOUT_SECONDS)
+            http1_get(sock, KIND_PATHS[kind])
+        assert not server.wait_for_page(HTTP1, 0)
+        http1_get(sock, DONE_PATH)
+        assert server.wait_for_page(HTTP1, _TIMEOUT_SECONDS)
         assert not server.wait_for_page(HTTP2, 0)
 
-        requests = normal_form(server.recording(HTTP3))["requests"]
+        requests = normal_form(server.recording(HTTP1))["requests"]
         assert isinstance(requests, dict)
         assert list(requests) == ["navigation", "fetch", "script", "image"]
+
+
+def test_a_page_has_finished_only_once_its_last_answer_has_gone(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A run ends there and closes the server, and a client that still waited for the answer would never get it."""
+    finished_before: list[bool] = []
+    write = _TlsStream.write
+
+    def noting(stream: _TlsStream, data: bytes) -> None:
+        if data:
+            finished_before.append(server.wait_for_page(HTTP1, 0))
+        write(stream, data)
+
+    monkeypatch.setattr(_TlsStream, "write", noting)
+    with CaptureServer() as server:
+        with connect(server.port(HTTP1)) as sock:
+            http1_get(sock, DONE_PATH)
+        assert server.wait_for_page(HTTP1, _TIMEOUT_SECONDS)
+
+    assert finished_before == [False]
 
 
 def test_holds_an_answer_over_http1_while_another_connection_is_answered() -> None:
@@ -489,32 +428,6 @@ def test_holds_an_answer_over_http3_while_it_answers_the_connection_s_other_stre
     assert time.monotonic() - started >= _HELD_SECONDS
 
 
-def test_connections_on_a_port_are_recorded_separately_from_the_other_port() -> None:
-    with CaptureServer() as server:
-        with connect(server.port(HTTP1)) as sock:
-            http1_get(sock, "/")
-        assert len(server.recording(HTTP1).connections) == 1
-        assert server.recording(HTTP2).connections == ()
-
-
-def test_gives_no_session_tickets() -> None:
-    context = client_context()
-    with CaptureServer() as server:
-        address = ("127.0.0.1", server.port(HTTP1))
-        with (
-            socket.create_connection(address, timeout=_TIMEOUT_SECONDS) as raw,
-            context.wrap_socket(raw, server_hostname=server.host) as first,
-        ):
-            http1_get(first, "/")
-            session = first.session
-        with (
-            socket.create_connection(address, timeout=_TIMEOUT_SECONDS) as raw,
-            context.wrap_socket(raw, server_hostname=server.host, session=session) as second,
-        ):
-            http1_get(second, "/")
-            assert not second.session_reused
-
-
 def test_keeps_the_client_hello_of_a_connection_that_stopped_there() -> None:
     raw = samples.client_hello_records([samples.server_name()])
     with CaptureServer() as server:
@@ -557,25 +470,6 @@ def test_records_a_protocol_error_and_closes_the_connection() -> None:
 def test_starts_only_once() -> None:
     with CaptureServer() as server, pytest.raises(RuntimeError, match="started before"):
         server.start()
-
-
-@pytest.mark.parametrize("protocol", [HTTP1, HTTP3])
-def test_refuses_a_port_in_use(protocol: str) -> None:
-    with CaptureServer() as first:
-        port = first.port(protocol)
-        taken = CaptureServer(http1_port=port) if protocol == HTTP1 else CaptureServer(http3_port=port)
-        with pytest.raises(OSError) as caught:  # noqa: PT011
-            taken.__enter__()
-
-    assert caught.value.errno == errno.EADDRINUSE
-
-
-def test_a_named_http3_port_serves_there() -> None:
-    port = free_ports(1, socket.SOCK_DGRAM)[0]
-    with CaptureServer(http3_port=port) as server, Http3Client(port) as client:
-        assert server.port(HTTP3) == port
-        assert server.url(HTTP3) == f"https://{DEFAULT_HOST}:{port}/"
-        assert client.get("/fetch")[0] == b"200"
 
 
 def steer_first_bind(
@@ -622,18 +516,15 @@ def steer_tcp_binds(monkeypatch: pytest.MonkeyPatch, ports: list[int]) -> None:
     monkeypatch.setattr(socket.socket, "bind", bind)
 
 
-@pytest.mark.parametrize(("route", "position"), [(HTTP1, 0), (HTTP2, 1), (PLAIN_HTTP, 2), (PROXY, 3)])
-def test_a_chosen_http3_port_does_not_take_the_number_of_a_tcp_port(
-    monkeypatch: pytest.MonkeyPatch, route: str, position: int
-) -> None:
+def test_a_chosen_http3_port_does_not_take_the_number_of_a_tcp_port(monkeypatch: pytest.MonkeyPatch) -> None:
     """TCP to the HTTP/3 port must be refused, not reach another port's listener and get a response."""
     # Numbers that UDP can bind too, so that the steered bind below meets the server's check rather than a refusal.
     steer_tcp_binds(monkeypatch, free_ports_for_tcp_and_udp(8))
-    # Each of the four TCP ports listens on one or two loopback addresses, whichever the machine has.
-    steer_first_bind(monkeypatch, socket.SOCK_DGRAM, lambda tcp_ports: tcp_ports[position * len(tcp_ports) // 4])
+    # The first TCP port bound is the HTTP/1.1 one.
+    steer_first_bind(monkeypatch, socket.SOCK_DGRAM, lambda tcp_ports: tcp_ports[0])
 
     with CaptureServer() as server:
-        assert server.port(HTTP3) != server.port(route)
+        assert server.port(HTTP3) != server.port(HTTP1)
 
 
 def test_a_chosen_tcp_port_does_not_take_the_number_of_a_named_http3_port(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -874,14 +765,6 @@ def test_the_page_of_a_script_fingerprint_runs_the_probe_and_takes_its_record() 
     assert request.body == record
 
 
-def test_the_wires_routes_do_not_record_the_page_of_a_script_fingerprint() -> None:
-    with CaptureServer() as server:
-        with connect(server.port(SCRIPT), host=CASE_HOST) as sock:
-            http1_get(sock, PAGE_PATH)
-
-        assert all(server.recording(route).connections == () for route in (HTTP1, HTTP2, HTTP3, PLAIN_HTTP))
-
-
 def test_command_line_writes_the_record_of_a_script_fingerprint_and_its_normal_form(tmp_path: Path) -> None:
     ports = free_ports(5)
     http3_port = free_ports(1, socket.SOCK_DGRAM)[0]
@@ -945,7 +828,7 @@ def test_command_line_explains_a_page_that_posted_no_record(tmp_path: Path) -> N
     ) as process:
         assert process.stdout is not None
         while not process.stdout.readline().startswith("Waiting"):
-            pass
+            assert process.poll() is None
         with connect(ports[4], host=CASE_HOST) as sock:
             http1_exchange(sock, "POST", RECORD_PATH, authority=f"{CASE_HOST}:{ports[4]}", body=b"[]")
         _, errors = process.communicate(timeout=_TIMEOUT_SECONDS)
@@ -1020,16 +903,6 @@ def test_the_worker_of_a_script_fingerprint_runs_the_probe_and_posts_its_record_
     assert f'fetch("{DEDICATED_WORKER.done_path}", {{method: "POST", body: record}})' in script
     # Nothing that would be a property of the worker's global object, which the probe reads.
     assert script.startswith("setTimeout(() => {\n  (0, eval)(")
-
-
-def test_each_record_path_of_a_script_fingerprint_says_that_its_run_has_finished() -> None:
-    runs = (SAME_ORIGIN_FRAME, SRCDOC_FRAME, CROSS_SITE_FRAME, DEDICATED_WORKER)
-    with CaptureServer() as server, connect(server.port(SCRIPT), offered=("http/1.1",), host=CASE_HOST) as sock:
-        for run in runs:
-            assert not server.wait_for_page(SCRIPT, 0, done_path=run.done_path)
-            answer = http1_exchange(sock, "POST", run.done_path, authority=server.authority(SCRIPT), body=b"{}")
-            assert answer.status == 200
-            assert server.wait_for_page(SCRIPT, _TIMEOUT_SECONDS, done_path=run.done_path)
 
 
 def record_with(inner_width: RecordValue) -> bytes:

@@ -5,6 +5,7 @@
 // Copyright (C) 2009 Torch Mobile Inc. All rights reserved.
 // (http://www.torchmobile.com/)
 // Copyright (C) 2011 Motorola Mobility. All rights reserved.
+// Copyright (C) 2011 Nokia Corporation and/or its subsidiary(-ies)
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -26,6 +27,7 @@
 //
 // Upstream: third_party/blink/renderer/core/html/html_element.h
 // Upstream: third_party/blink/renderer/core/html/html_element.cc
+// Upstream: third_party/blink/renderer/core/html/html_summary_element.cc
 
 #ifndef MITTO_DOM_HTML_ELEMENT_H_
 #define MITTO_DOM_HTML_ELEMENT_H_
@@ -35,6 +37,7 @@
 #include <string_view>
 
 #include "mitto/bindings/dictionaries.h"
+#include "mitto/bindings/trusted_string.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/popover_data.h"
 #include "v8/include/cppgc/member.h"
@@ -109,9 +112,27 @@ class HTMLElement : public Element {
   // contenteditable makes it so, or the designMode of the document it is
   // connected to does.
   bool IsContentEditableForBinding() const;
+  // The text as it is rendered, and a Text node and <br>s in place of the
+  // children, or of the element itself (element_inner_text.h).
+  std::u16string InnerTextForBinding();
+  void SetInnerTextForBinding(const bindings::TrustedString& value,
+                              bindings::ExceptionState& exception_state);
+  std::u16string OuterText() { return InnerTextForBinding(); }
+  void SetOuterText(const std::u16string& text,
+                    bindings::ExceptionState& exception_state);
   // Fires a click at the element, which runs its activation behaviour, as
   // Blink's HTMLElement::click() does for a script.
   void Click() { DispatchSimulatedClick(); }
+
+  // CSSOM View's offsets, which element_geometry.cc defines, as Blink's
+  // unclosedOffsetParent() and offset*ForBinding() give them: offsetParent
+  // retargeted out of the shadow trees that the element cannot see, and the
+  // offsets added up through them to it.
+  Element* UnclosedOffsetParent();
+  int32_t OffsetTopForBinding();
+  int32_t OffsetLeftForBinding();
+  int32_t OffsetWidthForBinding();
+  int32_t OffsetHeightForBinding();
 
   // The Popover API, as Blink's togglePopover(), showPopover() and
   // hidePopover() run it: the beforetoggle event, the popover stacks, which
@@ -133,6 +154,9 @@ class HTMLElement : public Element {
   // popoverOpen() says.
   bool PopoverOpen() const;
   PopoverData* GetPopoverData() const { return popover_data_.Get(); }
+  // Blink's SetPopoverInvoker(): the popover's invoker, which knows of it as
+  // the popover it invoked while the popover is open with it.
+  void SetPopoverInvoker(Element* invoker);
 
   enum class HidePopoverTransitionBehavior {
     kFireEventsAndWaitForTransitions,
@@ -205,8 +229,10 @@ class HTMLElement : public Element {
   virtual bool IsInteractiveContent() const;
 
   // Element's: the summary of its parent details, its first summary child,
-  // is focusable, as Blink's HTMLSummaryElement is.
+  // is focusable, as Blink's HTMLSummaryElement is, and a disabled form
+  // control is not.
   int32_t DefaultTabIndex() const override;
+  FocusableState SupportsFocus() const override;
 
   // Node's: a summary has activation behaviour, as Blink's
   // HTMLSummaryElement has: a click on the main summary of a details element

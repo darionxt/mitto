@@ -41,6 +41,7 @@
 #include <optional>
 
 #include "base/memory/raw_ptr.h"
+#include "base/memory/raw_ptr_exclusion.h"
 #include "mitto/css/css_length_resolver.h"
 #include "mitto/style/computed_style_constants.h"
 #include "mitto/style/font_size_style.h"
@@ -50,6 +51,7 @@ namespace mitto {
 
 class ComputedStyle;
 class ComputedStyleGetters;
+class Node;
 
 class CssToLengthConversionData final : public CssLengthResolver {
  public:
@@ -141,8 +143,10 @@ class CssToLengthConversionData final : public CssLengthResolver {
     // in the direction.
     virtual std::optional<double> ContainerWidth() const = 0;
     virtual std::optional<double> ContainerHeight() const = 0;
-    virtual double SiblingIndex() const = 0;
-    virtual double SiblingCount() const = 0;
+    // 1 for a value from the sheet of a tree that the element's own is in.
+    // `value_tree` is that of the sheet, or null for a value from none.
+    virtual double SiblingIndex(const Node* value_tree) const = 0;
+    virtual double SiblingCount(const Node* value_tree) const = 0;
     // The same each time that a key is asked for, from 0 up to 1.
     virtual double RandomBaseValue(const CssRandomKey& key) const = 0;
 
@@ -176,6 +180,10 @@ class CssToLengthConversionData final : public CssLengthResolver {
     line_heights_ = line_heights;
   }
 
+  // The tree of the sheet that the values to convert are from, as Blink's
+  // values with a tree scope hold it themselves. Null for none.
+  void SetValueTree(const Node* tree) { value_tree_ = tree; }
+
   CssToLengthConversionData CopyWithAdjustedZoom(float new_zoom) const;
   CssToLengthConversionData Unzoomed() const { return CopyWithAdjustedZoom(1); }
 
@@ -201,6 +209,9 @@ class CssToLengthConversionData final : public CssLengthResolver {
   ViewportSize viewport_size_;
   raw_ptr<Flags> flags_;
   raw_ptr<const ElementContext> element_;
+  // RAW_PTR_EXCLUSION: cppgc's, which the element that the values are for keeps
+  // alive.
+  RAW_PTR_EXCLUSION const Node* value_tree_ = nullptr;
 };
 
 }  // namespace mitto

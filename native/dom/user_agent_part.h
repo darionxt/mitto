@@ -20,6 +20,9 @@
 // reserved.
 // Copyright (C) 2009 Torch Mobile Inc. All rights reserved.
 // (http://www.torchmobile.com/)
+// Copyright (C) 2003, 2007, 2010 Apple Inc. All rights reserved.
+//           (C) 2000 Stefan Schimanski (1Stein@gmx.de)
+// Copyright (C) 2004, 2005, 2006 Apple Computer, Inc.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -74,7 +77,10 @@
 //
 // Upstream: third_party/blink/renderer/core/html/shadow/shadow_element_utils.cc
 // Upstream: third_party/blink/renderer/core/html/html_details_element.cc
+// Upstream: third_party/blink/renderer/core/html/html_marquee_element.cc
+// Upstream: third_party/blink/renderer/core/html/html_plugin_element.cc
 // Upstream: third_party/blink/renderer/core/html/forms/file_input_type.cc
+// Upstream: third_party/blink/renderer/core/html/forms/html_opt_group_element.cc
 // Upstream: third_party/blink/renderer/core/html/forms/html_option_element.cc
 // Upstream: third_party/blink/renderer/core/html/forms/html_text_area_element.cc
 // Upstream: third_party/blink/renderer/core/html/forms/select_type.cc
@@ -128,6 +134,12 @@ bool IsHiddenByUserAgent(const Element& host, const Node& child);
 PseudoId UserAgentPartAround(const Element& host, const Element& child);
 // Whether there may be one around a child of `host`.
 bool HasUserAgentPartAroundChildren(const Element& host);
+// Whether the slot for `child` is an element of its own in that part or in the
+// tree, whose style no rule but that of every slot gives. Those that are none
+// are ::details-content, which is a slot itself, and the slots that Chrome
+// hides or shows by the look of the control: that for the button of a <select>
+// and that for what is in an <option>.
+bool IsInPlainUserAgentSlot(const Element& host, const Element& child);
 
 }  // namespace mitto
 
