@@ -22,8 +22,29 @@
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
+// Copyright (C) 1999 Antti Koivisto (koivisto@kde.org)
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights
+// reserved.
+// Copyright (C) 2011 Adobe Systems Incorporated. All rights reserved.
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+//
 // Upstream: third_party/blink/renderer/core/dom/layout_tree_builder_traversal.h
 // Upstream: third_party/blink/renderer/core/dom/layout_tree_builder_traversal.cc
+// Upstream: third_party/blink/renderer/core/style/computed_style.cc
 
 #include "mitto/dom/layout_tree_builder_traversal.h"
 
@@ -32,9 +53,11 @@
 #include <algorithm>
 #include <iterator>
 
+#include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/html_slot_element.h"
 #include "mitto/dom/node.h"
+#include "mitto/dom/pseudo_class_state.h"
 #include "mitto/dom/pseudo_element.h"
 #include "mitto/dom/shadow_root.h"
 #include "mitto/layout/layout_object.h"
@@ -166,6 +189,15 @@ LayoutObject* NextSiblingLayoutObjectInternal(const Node& node) {
   return nullptr;
 }
 
+// The box of `element` in the top layer, unless it waits for a new one.
+LayoutObject* AttachedInTopLayer(const Element& element) {
+  LayoutObject* const layout_object = element.GetLayoutObject();
+  return layout_object && !element.BoxState().needs_reattach &&
+                 layout_object->IsInTopLayer()
+             ? layout_object
+             : nullptr;
+}
+
 bool IsAnonymousInline(const LayoutObject* object) {
   return object && object->IsAnonymous() && object->IsInline();
 }
@@ -280,6 +312,40 @@ LayoutObject* NextSiblingLayoutObject(const Node& node) {
     return next;
   }
   return parent;
+}
+
+bool IsRenderedInTopLayer(const Element& element, const ComputedStyle& style) {
+  if (element.GetPseudoId() == kPseudoIdBackdrop) {
+    const Element* const originating_element = ParentElement(element);
+    return originating_element &&
+           pseudo_class_state::IsInTopLayer(*originating_element);
+  }
+  return style.Overlay() == EOverlay::kAuto &&
+         pseudo_class_state::IsInTopLayer(element);
+}
+
+LayoutObject* NextInTopLayer(const Element& element) {
+  const bool is_backdrop = element.GetPseudoId() == kPseudoIdBackdrop;
+  const Element* const owner = is_backdrop ? ParentElement(element) : &element;
+  bool is_above = false;
+  for (const Element* const other :
+       element.GetDocument().TopLayerElements().ToVector()) {
+    if (is_above) {
+      if (const Element* const backdrop =
+              other->GetPseudoElement(kPseudoIdBackdrop)) {
+        if (LayoutObject* const box = AttachedInTopLayer(*backdrop)) {
+          return box;
+        }
+      }
+    }
+    if (is_above || (is_backdrop && other == owner)) {
+      if (LayoutObject* const box = AttachedInTopLayer(*other)) {
+        return box;
+      }
+    }
+    is_above = is_above || other == owner;
+  }
+  return nullptr;
 }
 
 }  // namespace mitto::layout_tree_builder_traversal

@@ -1362,6 +1362,7 @@ def _template(headers: Any = (("Accept", "*/*"),), **fetch: Any) -> dict[str, An
         pytest.param(blank_page_options(locale="a" * 65), id="locale-too-long"),
         pytest.param(blank_page_options(display_width=1920), id="unknown-key-in-the-start"),
         pytest.param(blank_page_options(connection={"rtt": 100, "downlink": 2.65}), id="connection-from-the-caller"),
+        pytest.param(blank_page_options(windows_fonts=True), id="windows-fonts-from-the-caller"),
         pytest.param(
             json.dumps({"version": _native.PAGE_OPTIONS_VERSION, "start": {**PAGE_START, "processors": None}}).encode(),
             id="processors-null",

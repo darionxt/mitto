@@ -77,7 +77,8 @@ namespace mitto {
 
 namespace fonts {
 class FontCache;
-}
+class FontCopies;
+}  // namespace fonts
 
 class BoxTree;
 class Color;
@@ -100,6 +101,11 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   StyleEngine(const StyleEngine&) = delete;
   StyleEngine& operator=(const StyleEngine&) = delete;
   ~StyleEngine();
+
+  // The caller's copies of the font files of the Page's Machine, before the
+  // first document of the process makes its style engine. Without them, all
+  // text is shaped by the Machine's numbers.
+  static void SetFontCopies(scoped_refptr<fonts::FontCopies> copies);
 
   void Trace(cppgc::Visitor* visitor) const;
 

@@ -748,6 +748,7 @@ class AsyncSession:
         _settings: PrivateSettings | None = None,
         _storage: str | os.PathLike[str] | None = None,
         _allow_popups: bool = False,
+        _windows_fonts: str | os.PathLike[str] | None = None,
     ) -> None:
         """Keep the arguments for when this opens, which is when they are checked. See Session() for what they mean.
 
@@ -763,6 +764,7 @@ class AsyncSession:
             _settings: Settings that only tests need, which are not part of the public API.
             _storage: As for Session(). Private until the Runtime ships.
             _allow_popups: As for Session(). Private until the Runtime ships.
+            _windows_fonts: As for Session(). Private until the Runtime ships.
         """
         # A proxy's URL may hold a password, which Python keeps only until the native core has it.
         self._arguments: dict[str, Any] = {
@@ -777,6 +779,7 @@ class AsyncSession:
             "settings": _settings,
             "storage": _storage,
             "allow_popups": _allow_popups,
+            "windows_fonts": _windows_fonts,
         }
         self._loop: asyncio.AbstractEventLoop | None = None
         self._opening: asyncio.Task[_Opened] | None = None

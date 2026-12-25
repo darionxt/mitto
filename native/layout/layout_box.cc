@@ -13,6 +13,9 @@
 // Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2012 Apple Inc.
 //               All rights reserved.
 // Copyright (C) 2009 Google Inc. All rights reserved.
+// Copyright (C) 2003, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc. All
+// rights reserved.
+// Copyright (C) 2006 Graham Dennis (graham.dennis@gmail.com)
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -51,6 +54,7 @@
 #include "mitto/layout/layout_view.h"
 #include "mitto/layout/measure_cache.h"
 #include "mitto/layout/physical_box_fragment.h"
+#include "mitto/layout/sticky_position.h"
 #include "mitto/style/computed_style.h"
 
 namespace mitto {
@@ -74,9 +78,6 @@ LayoutBox::LayoutBox(Node* node) : LayoutBoxModelObject(node) {
   if (!element.IsHTMLElement()) {
     return;
   }
-  if (element.LocalName() == u"body") {
-    AddType(kBody);
-  }
   if (element.LocalName() == u"img" ||
       (static_cast<const HTMLElement&>(element).IsFormControlElement() &&
        element.LocalName() != u"fieldset")) {
@@ -90,6 +91,49 @@ void LayoutBox::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(layout_results_);
   visitor->Trace(measure_cache_);
   LayoutBoxModelObject::Trace(visitor);
+}
+
+void LayoutBox::RemovePositionedObjects(const LayoutObject* stay_within) {
+  bool has_removed = false;
+  for (size_t i = 0; i < PhysicalFragmentCount(); ++i) {
+    for (const PhysicalFragmentLink& child :
+         GetPhysicalFragment(i)->Children()) {
+      LayoutObject* const object = child->IsOutOfFlowPositioned()
+                                       ? child->GetMutableLayoutObject()
+                                       : nullptr;
+      if (!object || (stay_within && (object == stay_within ||
+                                      !object->IsDescendantOf(stay_within)))) {
+        continue;
+      }
+      object->SetChildNeedsLayout(kMarkOnlyThis);
+      // It is parent blocks job to add positioned child to positioned objects
+      // list of its containing block.
+      // Parent layout needs to be invalidated to ensure this happens.
+      object->MarkParentForOutOfFlowPositionedChange();
+      has_removed = true;
+    }
+  }
+
+  // Invalidate the nearest OOF container to ensure it is marked for layout.
+  // Fixed containing blocks are always absolute containing blocks too,
+  // so we only need to look for absolute containing blocks.
+  if (has_removed) {
+    if (LayoutBox* const containing_block =
+            ContainingBlockForAbsolutePosition()) {
+      containing_block->SetChildNeedsLayout();
+    }
+  }
+}
+
+void LayoutBox::UpdateStickyPosition() {
+  const ComputedStyle& style = Style();
+  // ComputedStyle::HasStickyConstrainedPosition().
+  const bool is_constrained =
+      IsStickyPositioned() &&
+      (!style.Top().IsAuto() || !style.Left().IsAuto() ||
+       !style.Right().IsAuto() || !style.Bottom().IsAuto());
+  sticky_position_ =
+      is_constrained ? std::make_unique<StickyPosition>(*this) : nullptr;
 }
 
 bool LayoutBox::IsWritingModeRoot() const {

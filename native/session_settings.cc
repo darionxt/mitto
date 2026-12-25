@@ -51,6 +51,7 @@ constexpr std::string_view kFailedCachePutsKey = "failed_cache_puts";
 constexpr std::string_view kHttpCacheKey = "http_cache";
 constexpr std::string_view kMemoryCache = "memory";
 constexpr std::string_view kStorageKey = "storage";
+constexpr std::string_view kWindowsFontsKey = "windows_fonts";
 constexpr std::string_view kNetworkQualityKey = "network_quality";
 constexpr std::string_view kHttpRttMsKey = "http_rtt_ms";
 constexpr std::string_view kDownstreamThroughputKbpsKey =
@@ -321,17 +322,16 @@ bool ReadHttpCache(const base::Value& value, SessionSettings& settings) {
   return true;
 }
 
-bool ReadStorage(const base::Value& value, SessionSettings& settings) {
+std::optional<base::FilePath> ReadDirectory(const base::Value& value) {
   if (!value.is_string()) {
-    return false;
+    return std::nullopt;
   }
-  const std::string& storage = value.GetString();
-  const base::FilePath directory = base::FilePath::FromUTF8Unsafe(storage);
-  if (storage.find('\0') != std::string::npos || !directory.IsAbsolute()) {
-    return false;
+  const std::string& path = value.GetString();
+  base::FilePath directory = base::FilePath::FromUTF8Unsafe(path);
+  if (path.find('\0') != std::string::npos || !directory.IsAbsolute()) {
+    return std::nullopt;
   }
-  settings.storage_directory = directory;
-  return true;
+  return directory;
 }
 
 }  // namespace
@@ -431,7 +431,15 @@ std::optional<SessionSettings> ParseSessionSettings(std::string_view json) {
       continue;
     }
     if (key == kStorageKey) {
-      if (!ReadStorage(value, settings)) {
+      settings.storage_directory = ReadDirectory(value);
+      if (!settings.storage_directory) {
+        return std::nullopt;
+      }
+      continue;
+    }
+    if (key == kWindowsFontsKey) {
+      settings.windows_fonts_directory = ReadDirectory(value);
+      if (!settings.windows_fonts_directory) {
         return std::nullopt;
       }
       continue;

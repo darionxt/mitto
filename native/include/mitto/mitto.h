@@ -298,6 +298,7 @@ MITTO_EXPORT const char* mitto_net_error_name(int32_t net_error);
 //     "failed_cache_puts": ["https://<host>/<path>"],
 //     "http_cache": "<absolute path of a directory>",
 //     "storage": "<absolute path of a directory>",
+//     "windows_fonts": "<absolute path of a directory>",
 //     "network_quality": {
 //       "http_rtt_ms": 116,
 //       "downstream_throughput_kbps": 2658,
@@ -381,6 +382,15 @@ MITTO_EXPORT const char* mitto_net_error_name(int32_t net_error);
 //   locked until mitto_session_destroy() returns, by when everything is
 //   written, or the process ends. The default keeps it all in memory until the
 //   Session is destroyed, as Chrome's Incognito mode does.
+// - "windows_fonts" is a folder with the caller's own copies of Windows' font
+//   files, by whose rules the Session's Pages then shape text. A file counts
+//   only if it is byte for byte one of those that a Machine has, whatever its
+//   name, and any other is left out without a word. The files' names and sizes
+//   are read now, and a file when a Page first draws text in one of its faces:
+//   one that has gone or changed by then counts as none. The library only reads
+//   the folder, and keeps nothing of it but in memory. The default is none, so
+//   that text is shaped by the numbers that the library's Pages have of the
+//   fonts.
 // - "network_quality" works out the values of the rtt and downlink hints that a
 //   request with "fetch" in its options sends, for the host of each hop, as
 //   Chrome does from what its network quality estimator has, with noise for
@@ -401,8 +411,10 @@ MITTO_EXPORT const char* mitto_net_error_name(int32_t net_error);
 // (ERR_INVALID_ARGUMENT) for invalid settings, -409 (ERR_CACHE_LOCK_TIMEOUT) if
 // another Session has the directory of "http_cache", without waiting for it,
 // -404 (ERR_CACHE_OPEN_FAILURE) if a cache cannot be kept there, -10
-// (ERR_ACCESS_DENIED) if another Session has the directory of "storage", and -2
-// (ERR_FAILED) if storage cannot be kept there.
+// (ERR_ACCESS_DENIED) if another Session has the directory of "storage", -2
+// (ERR_FAILED) if storage cannot be kept there, and -6 (ERR_FILE_NOT_FOUND) if
+// no file in the directory of "windows_fonts" is as large as one of Windows'
+// font files.
 MITTO_EXPORT int32_t mitto_session_create(const char* settings,
                                           size_t settings_size,
                                           MittoSession** session);
