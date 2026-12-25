@@ -649,8 +649,7 @@ bool HTMLFormElement::ValidateInteractively() {
     return true;
   }
   // Whether each can have the focus needs the layout.
-  Document& document = GetDocument();
-  document.UpdateStyleAndLayout();
+  GetDocument().UpdateStyleAndLayout();
   for (const cppgc::Persistent<ListedElement>& unhandled :
        unhandled_invalid_controls) {
     if (unhandled->ValidationAnchorOrHostIsFocusable()) {
@@ -658,7 +657,8 @@ bool HTMLFormElement::ValidateInteractively() {
       break;
     }
   }
-  if (document.GetFrame()) {
+  // The focus's listeners may have moved the form to another document.
+  if (GetDocument().GetFrame()) {
     for (const cppgc::Persistent<ListedElement>& unhandled :
          unhandled_invalid_controls) {
       if (unhandled->ValidationAnchorOrHostIsFocusable()) {

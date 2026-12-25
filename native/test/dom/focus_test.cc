@@ -250,6 +250,29 @@ TEST(FocusTest, InertnessOfModalDialog) {
             (std::vector<std::string>{"outside"}));
 }
 
+// A modal dialog escapes the inertness that it inherits, and not its own.
+TEST(FocusTest, InertnessOfModalDialogInAnInertParent) {
+  const BoxedDocument document(
+      u"<!DOCTYPE html><body><div inert>"
+      u"<dialog id=dialog open><p id=in-dialog tabindex=0>d</p></dialog>"
+      u"<dialog id=inert inert open><p id=in-inert tabindex=0>i</p></dialog>"
+      u"<dialog id=inherits style='interactivity: inherit' open>"
+      u"<p id=in-inherits tabindex=0>h</p></dialog></div>");
+  const auto focusable_with_modal = [&](std::u16string_view id) {
+    auto& dialog = static_cast<HTMLDialogElement&>(document.ById(id));
+    dialog.SetIsModal(true);
+    const std::vector<std::string> focusable =
+        Focusable(document, {u"in-dialog", u"in-inert", u"in-inherits"});
+    dialog.SetIsModal(false);
+    return focusable;
+  };
+  EXPECT_EQ(focusable_with_modal(u"dialog"),
+            (std::vector<std::string>{"in-dialog"}));
+  EXPECT_EQ(focusable_with_modal(u"inert"), std::vector<std::string>());
+  EXPECT_EQ(focusable_with_modal(u"inherits"),
+            (std::vector<std::string>{"in-inherits"}));
+}
+
 TEST(FocusTest, FocusDelegates) {
   const BoxedDocument document(
       u"<!DOCTYPE html><body>"

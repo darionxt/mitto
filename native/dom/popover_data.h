@@ -77,7 +77,7 @@ class PopoverData final : public cppgc::GarbageCollected<PopoverData> {
   PopoverValueType type_;
   PopoverVisibilityState visibility_state_ = PopoverVisibilityState::kHidden;
   cppgc::Member<Element> invoker_;
-  cppgc::Member<Element> previously_focused_element_;
+  cppgc::WeakMember<Element> previously_focused_element_;
   bool hiding_this_popover_ = false;
   uint64_t pending_toggle_event_task_ = 0;
   bool pending_toggle_event_started_closed_ = false;

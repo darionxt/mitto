@@ -660,10 +660,11 @@ uint64_t NextToggleEventTask() {
   return ++last_task;
 }
 
-// Queues `event` at `popover` in a task of the DOM manipulation source,
-// which `data` cancels by its number if `cancelable`, as Blink's
+// Queues `event` at `popover` in a task of the DOM manipulation source of
+// `document`, which `data` cancels by its number if `cancelable`, as Blink's
 // PostCancellableTask() handle.
-void QueueToggleEvent(HTMLElement& popover,
+void QueueToggleEvent(Document& document,
+                      HTMLElement& popover,
                       PopoverData* data,
                       ToggleEvent* event,
                       bool cancelable) {
@@ -671,7 +672,7 @@ void QueueToggleEvent(HTMLElement& popover,
   if (cancelable) {
     data->set_pending_toggle_event_task(task);
   }
-  WindowTasks* const tasks = popover.GetDocument().GetTasks();
+  WindowTasks* const tasks = document.GetTasks();
   if (!tasks) {
     return;
   }
@@ -1103,7 +1104,9 @@ void HTMLElement::ShowPopoverInternal(
   ToggleEvent* const after_event = ToggleEvent::CreateTrusted(
       u"toggle", old_state, u"open", /*cancelable=*/false, invoker);
   after_event->SetComposed(invoker && ShadowRootReferenceTargetEnabled());
-  QueueToggleEvent(*this, open ? popover_data_.Get() : nullptr, after_event,
+  // In the document that it showed in, though a listener may have moved it.
+  QueueToggleEvent(original_document, *this,
+                   open ? popover_data_.Get() : nullptr, after_event,
                    /*cancelable=*/open);
 }
 
@@ -1183,7 +1186,8 @@ void HTMLElement::HidePopoverInternal(
     ToggleEvent* const after_event = ToggleEvent::CreateTrusted(
         u"toggle", old_state, u"closed", /*cancelable=*/false, invoker);
     after_event->SetComposed(invoker && ShadowRootReferenceTargetEnabled());
-    QueueToggleEvent(*this, popover_data_, after_event, /*cancelable=*/true);
+    QueueToggleEvent(document, *this, popover_data_, after_event,
+                     /*cancelable=*/true);
   }
 
   if (PopoverType() != PopoverValueType::kManual) {

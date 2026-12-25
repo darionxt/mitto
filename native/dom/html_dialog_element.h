@@ -173,8 +173,8 @@ class HTMLDialogElement final : public HTMLElement {
   cppgc::WeakMember<Element> request_close_source_element_;
   bool is_modal_ = false;
   // The element that had the focus when the dialog focusing steps ran, which
-  // close() gives it back to.
-  cppgc::Member<Element> previously_focused_element_;
+  // close() gives it back to, weak as in Blink.
+  cppgc::WeakMember<Element> previously_focused_element_;
   // close() runs, so that removing the open attribute does nothing else.
   bool is_closing_ = false;
   cppgc::Member<ToggleEvent> pending_toggle_event_;
