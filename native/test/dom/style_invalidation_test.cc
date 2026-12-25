@@ -19,6 +19,7 @@
 #include "base/memory/scoped_refptr.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
+#include "base/strings/string_split.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/exception_state.h"
 #include "mitto/css/css_parser_mode.h"
@@ -192,6 +193,56 @@ constexpr auto kTexts = std::to_array<std::u16string_view>(
 constexpr auto kPseudoElements = std::to_array<PseudoId>(
     {kPseudoIdBefore, kPseudoIdSelection, kPseudoIdDetailsContent});
 
+// Forms and fieldsets in one another and beside each other, for controls that
+// come and go.
+constexpr std::u16string_view kFormMarkup =
+    u"<div class=a><form id=f class=b><fieldset class=c><p class=a></p><input>"
+    u"</fieldset><p class=b><button></button></p><input type=radio name=r>"
+    u"</form><p class=c></p><form id=g class=a><p class=c><button></button></p>"
+    u"</form><fieldset class=b><form class=c><p class=a></p></form><p class=d>"
+    u"</p><fieldset><p class=b></p></fieldset><input type=radio name=r>"
+    u"</fieldset><p class=a></p><select><button></button><div></div>"
+    u"<option value=v></select></div>";
+
+// Rules that go by controls, each sheet by another kind of them, as a rule with
+// :default or :has() makes every control renew all.
+constexpr auto kFormSheets = std::to_array<std::u16string_view>({
+    u":invalid { left: 1px } :valid { right: 1px }",
+    u":valid p { left: 1px } fieldset:valid ~ .a { right: 1px }",
+    u"form:invalid + * { left: 1px } :invalid p { right: 1px }"
+    u"fieldset:invalid ~ .a p { top: 1px }",
+    u":nth-child(2 of :invalid) { left: 1px } p:last-of-type { right: 1px }"
+    u":nth-last-child(2) { top: 1px }",
+    u":default { left: 1px } :default ~ * { right: 1px }",
+    u":indeterminate { left: 1px } :checked + * { right: 1px }"
+    u":invalid { top: 1px }",
+    u":has(:invalid) { left: 1px } p:has(~ :default) { right: 1px }",
+});
+// A control, or what can hold one, with its attributes. Radio buttons of one
+// group and the forms' buttons come often, as each changes others of its kind.
+constexpr auto kNewControls =
+    std::to_array<std::pair<std::u16string_view, std::u16string_view>>({
+        {u"input", u""},
+        {u"input", u"required="},
+        {u"input", u"required= form=f"},
+        {u"input", u"required= form=g"},
+        {u"input", u"type=checkbox checked="},
+        {u"input", u"type=radio name=r"},
+        {u"input", u"type=radio name=r required="},
+        {u"input", u"type=radio name=r checked="},
+        {u"input", u"type=radio name=r required= form=f"},
+        {u"input", u"type=radio name=r checked= form=g"},
+        {u"input", u"type=submit"},
+        {u"button", u""},
+        {u"button", u"form=f"},
+        {u"button", u"form=g disabled="},
+        {u"select", u"required="},
+        {u"select", u"required= form=f"},
+        {u"textarea", u"required="},
+        {u"form", u""},
+        {u"p", u""},
+    });
+
 // Changes a document at random and reads styles in between.
 class RandomChanges {
  public:
@@ -267,6 +318,44 @@ class RandomChanges {
     }
   }
 
+  // Only lets controls and what holds them come, go and move, as a change of
+  // most attributes renews every style and would hide what these leave out.
+  void ChangeControls() {
+    std::vector<cppgc::Persistent<Element>> elements = Elements();
+    Element& element = AnyOf(elements);
+    Element& parent = AnyParentOf(elements);
+    switch (numbers_.Below(3)) {
+      case 0: {
+        Element& child = NewControl();
+        if (numbers_.Below(2) == 0) {
+          Insert(child, NewControl(), nullptr);
+        }
+        Log(parent, {u"new ", child.LocalName(), u" in"});
+        Insert(parent, child, ChildOf(parent));
+        return;
+      }
+      case 1:
+        // The forms that attributes name stay, with what holds them.
+        if (elements.size() > 30 &&
+            !element.IsHostIncludingInclusiveAncestorOf(
+                document_->ById(u"f")) &&
+            !element.IsHostIncludingInclusiveAncestorOf(
+                document_->ById(u"g"))) {
+          Log(element, {u"remove"});
+          Remove(element);
+        }
+        return;
+      case 2:
+        if (!element.IsHostIncludingInclusiveAncestorOf(parent)) {
+          Node* const next = ChildOf(parent);
+          Log(element, {u"move"});
+          Log(parent, {u"to"});
+          Insert(parent, element, next == &element ? nullptr : next);
+        }
+        return;
+    }
+  }
+
   // Reads the style of one element, or of all.
   void Read() {
     if (numbers_.Below(4) == 0) {
@@ -293,6 +382,24 @@ class RandomChanges {
         AddElements(*shadow_root, elements);
       }
     }
+  }
+
+  // One of kNewControls, in no document yet.
+  Element& NewControl() {
+    const auto& [tag, attributes] = numbers_.Of(kNewControls);
+    Element& element = *(*document_)
+                            ->CreateElement(html_names::kXhtmlNamespace,
+                                            std::nullopt, std::u16string(tag));
+    Log(element, {attributes});
+    for (const std::u16string_view attribute :
+         base::SplitStringPiece(attributes, u" ", base::KEEP_WHITESPACE,
+                                base::SPLIT_WANT_NONEMPTY)) {
+      const size_t equals = attribute.find(u'=');
+      element.SetAttributeWithoutValidation(
+          std::u16string(attribute.substr(0, equals)),
+          std::u16string(attribute.substr(equals + 1)));
+    }
+    return element;
   }
 
   // One of the elements that children and texts come and go in: all but the
@@ -641,6 +748,24 @@ TEST(StyleInvalidationTest, SelectsWithOptions) {
             "");
 }
 
+// The first button of a form that submits it is its default one, so another
+// loses or gets that as a button comes or goes.
+TEST(StyleInvalidationTest, DefaultButtons) {
+  const StyledDocument document(
+      u"<!DOCTYPE html><style>:default { left: 1px }</style>"
+      u"<form id=f><p id=a></p><p><button id=b></button></p></form>");
+  Element& button = *document->CreateElement(html_names::kXhtmlNamespace,
+                                             std::nullopt, u"button");
+  const auto left = [&] {
+    return ValuesOf(document.StyleOf(u"b"), "left: 0px");
+  };
+  EXPECT_EQ(left(), "left: 1px");
+  Insert(document.ById(u"a"), button, nullptr);
+  EXPECT_EQ(left(), "left: auto");
+  Remove(button);
+  EXPECT_EQ(left(), "left: 1px");
+}
+
 // Whether a radio button is indeterminate or valid goes by all of its group.
 TEST(StyleInvalidationTest, RadioButtons) {
   const StyledDocument document(
@@ -899,6 +1024,26 @@ TEST(StyleInvalidationTest, SameStylesAsOfFullRenewal) {
           changes.Read();
         }
         if (!CheckStyles(document, changes)) {
+          break;
+        }
+      }
+    }
+  }
+}
+
+TEST(StyleInvalidationTest, SameStylesAsOfFullRenewalWithControls) {
+  for (size_t sheet = 0; sheet < kFormSheets.size(); ++sheet) {
+    for (uint32_t seed = 0; seed < 20; ++seed) {
+      const StyledDocument document(base::StrCat(
+          {u"<!DOCTYPE html><style>", base::span(kFormSheets)[sheet],
+           u"</style>", kFormMarkup}));
+      RandomChanges changes(document, seed * 100 + sheet);
+      SCOPED_TRACE(base::StrCat({"sheet ", base::NumberToString(sheet),
+                                 ", seed ", base::NumberToString(seed)}));
+      for (int round = 0; round < 40; ++round) {
+        changes.ChangeControls();
+        changes.Read();
+        if (round % 2 == 0 && !CheckStyles(document, changes)) {
           break;
         }
       }
