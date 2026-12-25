@@ -5,7 +5,8 @@ that a Session opened, and each case's value is compared with what Chrome 157 on
 the same page, in tests/data/selection_cases.json: getSelection(), the members that read and set the selection with
 their errors, the Range that the selection keeps and how the selection follows that Range and the DOM's changes, and
 the selectionchange events with their timing. The events of a task and an animation frame need a frame of a Page,
-which a Session's page has.
+which a Session's page has. It has the focus too, which the recorded page had by the DevTools protocol's emulation: a
+selection gives the focus to its editing host only in such a page.
 
 The recording comes from the installed Chrome 157.0.8103.39 on Windows, the Persona's platform, since a selection
 that a script makes is directional there, and on macOS only that of setBaseAndExtent() and extend() is (Blink's
