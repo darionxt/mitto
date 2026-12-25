@@ -63,6 +63,8 @@ jobs:
       - run: uv run pyright
       # One of these jobs also has what tools/fonts reads fonts with, which its tests skip without.
       - run: uv run ${{ matrix.runner == 'ubuntu-latest' && matrix.python == '3.12' && '--group fonts' || '' }} pytest -n auto --dist worksteal
+      # Those that time something by the wall clock, which the workers above skip.
+      - run: uv run pytest -m alone
 
   # Which run's wheels the native jobs can take instead of building and testing them again. For a push that changes
   # nothing but the list of differences of web-platform-tests, the run before it: its wheels passed every test, and only

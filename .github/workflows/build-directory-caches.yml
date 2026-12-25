@@ -24,16 +24,18 @@ jobs:
     permissions:
       actions: write
     steps:
-      - env:
+      - shell: bash
+        env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         # Of the keys that differ in nothing but the run, all but the newest, by when they were saved. A key without a run
-        # is of a time before the directories had one. The list goes to the log, since the deletion prints nothing.
+        # is of a time before the directories had one. The list goes to the log, since the deletion prints nothing. One
+        # that GitHub has evicted since is no reason to leave the rest.
         run: |
           gh cache list --ref refs/heads/main --limit 1000 --json id,key,createdAt --jq '
             map(select(.key | test("^(native|runtime)-objects-")))
             | group_by(.key | sub("-run[0-9]+$"; ""))[]
             | sort_by(.createdAt) | reverse | .[1:][] | "\(.id) \(.createdAt) \(.key)"' | tee old.txt
           while read -r id _; do
-            gh cache delete "$id"
+            gh cache delete "$id" || echo "::warning::The cache $id could not be deleted"
           done < old.txt

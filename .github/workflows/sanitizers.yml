@@ -8,13 +8,16 @@ on:
     # A pull request runs the library's builds and, when it needs it, the Runtime's fuzz build, so the Page program's
     # tests, which only the Runtime's other builds run, start nothing here.
     paths:
+      - .github/fuzz.sh
       - .github/workflows/sanitizers.yml
       - native/**
       - tests/test_core_test_program.py
+      - tools/source_times.py
       - tools/workspace/**
   push:
     branches: [main]
     paths:
+      - .github/fuzz.sh
       - .github/workflows/sanitizers.yml
       - native/**
       - tests/button_command_cases.js
@@ -192,6 +195,7 @@ on:
       - tests/typed_om_value_cases.js
       - tools/capture/probe.js
       - tools/capture/probe.py
+      - tools/source_times.py
       - tools/workspace/**
   # The nightly run calls these jobs to build from nothing, and fuzzes then as main does.
   workflow_call:
