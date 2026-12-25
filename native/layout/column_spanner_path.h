@@ -28,8 +28,7 @@ class ColumnSpannerPath final
     : public cppgc::GarbageCollected<ColumnSpannerPath> {
  public:
   explicit ColumnSpannerPath(BlockNode block,
-                             const ColumnSpannerPath* child = nullptr)
-      : box_(block.GetLayoutBox()), child_(child) {}
+                             const ColumnSpannerPath* child = nullptr);
 
   ColumnSpannerPath(const ColumnSpannerPath&) = delete;
   ColumnSpannerPath& operator=(const ColumnSpannerPath&) = delete;

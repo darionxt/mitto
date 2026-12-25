@@ -24,6 +24,8 @@ LayoutResult::RareData::RareData() = default;
 LayoutResult::RareData::RareData(const RareData& other) = default;
 LayoutResult::RareData::~RareData() = default;
 
+LayoutResult::BreakData::BreakData() = default;
+
 void LayoutResult::BreakData::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(early_break);
   visitor->Trace(column_spanner_path);

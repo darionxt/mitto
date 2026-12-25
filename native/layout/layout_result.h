@@ -380,6 +380,8 @@ class LayoutResult final : public cppgc::GarbageCollected<LayoutResult> {
   // in its rare data, which is on its heap.
   class BreakData final : public cppgc::GarbageCollected<BreakData> {
    public:
+    BreakData();
+
     void Trace(cppgc::Visitor* visitor) const;
 
     cppgc::Member<const EarlyBreak> early_break;

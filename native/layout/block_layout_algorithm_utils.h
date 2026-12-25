@@ -17,6 +17,7 @@
 
 namespace mitto {
 
+class BlockBreakToken;
 class BlockNode;
 class BoxFragmentBuilder;
 class ComputedStyle;

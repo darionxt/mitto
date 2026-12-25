@@ -32,13 +32,8 @@ class EarlyBreak final : public cppgc::GarbageCollected<EarlyBreak> {
 
   EarlyBreak(BlockNode block,
              BreakAppeal break_appeal,
-             const EarlyBreak* break_inside_child = nullptr)
-      : box_(block.GetLayoutBox()),
-        break_inside_child_(break_inside_child),
-        type_(kBlock),
-        break_appeal_(break_appeal) {}
-  EarlyBreak(int line_number, BreakAppeal break_appeal)
-      : line_number_(line_number), type_(kLine), break_appeal_(break_appeal) {}
+             const EarlyBreak* break_inside_child = nullptr);
+  EarlyBreak(int line_number, BreakAppeal break_appeal);
 
   EarlyBreak(const EarlyBreak&) = delete;
   EarlyBreak& operator=(const EarlyBreak&) = delete;

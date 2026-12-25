@@ -13,14 +13,13 @@
 #include <stdint.h>
 
 #include "mitto/dom/heap_value_vector.h"
+#include "mitto/layout/inline/inline_break_token.h"
 #include "mitto/layout/positioned_float.h"
 #include "v8/include/cppgc/macros.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
 
 namespace mitto {
-
-class InlineBreakToken;
 
 struct LeadingFloat {
   CPPGC_DISALLOW_NEW();

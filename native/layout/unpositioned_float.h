@@ -35,16 +35,7 @@ struct UnpositionedFloat final {
                     const ConstraintSpace& parent_space,
                     const ComputedStyle& parent_style,
                     LayoutUnit fragmentainer_block_size,
-                    LayoutUnit fragmentainer_block_offset)
-      : node(node),
-        token(token),
-        available_size(available_size),
-        percentage_size(percentage_size),
-        origin_bfc_offset(origin_bfc_offset),
-        parent_space(parent_space),
-        parent_style(parent_style),
-        fragmentainer_block_size(fragmentainer_block_size),
-        fragmentainer_block_offset(fragmentainer_block_offset) {}
+                    LayoutUnit fragmentainer_block_offset);
 
   BlockNode node;
   const BlockBreakToken* token = nullptr;
