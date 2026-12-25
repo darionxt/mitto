@@ -129,8 +129,7 @@ def test_the_first_style_of_a_document_that_goes_by_a_size_is_a_pseudo_elements(
 def test_a_pseudo_element_tries_its_fallback_as_an_image_loads(program: str) -> None:
     # The case "a pseudo-element" of tests/anchor_cases.js, with another image before each read, which loads first. Its
     # URL is not valid, so it changes nothing. The first image must not lay the document out, as the fallback would show.
-    # The others wait for the size of a container, so the document is laid out for them. That drops the style that the
-    # pseudo-element had before its fallback, and AddressSanitizer tells of a pointer to it.
+    # The others wait for the size of a container, so the document is laid out for them.
     record = _evaluate(
         program,
         """(() => {
@@ -166,6 +165,27 @@ def test_a_pseudo_element_tries_its_fallback_as_an_image_loads(program: str) -> 
         })()""",
     )
     assert record == _CASES["anchor"]["a pseudo-element"]
+
+
+def test_a_pseudo_element_loses_its_style_as_an_image_loads(program: str) -> None:
+    # The read has a new image load first, which waits for the size of a container, so the document is laid out. As the
+    # layout tries the fallback, it drops the style that the pseudo-element had, and AddressSanitizer tells of a pointer
+    # to that one. A text in the pseudo-element would keep it, so its content is an image, which has no box yet.
+    assert _evaluate(
+        program,
+        """(() => {
+          document.body.innerHTML = `<style>
+            #a::before { content: url(http://a:b:c/0); position: absolute; top: -5px; width: 20px; height: 8px;
+              position-try-fallbacks: flip-block }</style>
+            <div id=root style="position: relative; width: 400px; height: 300px"><div id=a></div></div>`;
+          getComputedStyle(document.body).width;
+          const root = document.getElementById("root");
+          root.insertAdjacentHTML("beforeend", "<div style='container-type: inline-size'><i></i></div>");
+          root.lastChild.firstChild.style.backgroundImage = "url(http://a:b:c/1)";
+          getComputedStyle(document.getElementById("a"), "::before").top;
+          return JSON.stringify(true);
+        })()""",
+    )
 
 
 def test_a_remembered_fallback_counts_until_a_frame_sees_that_it_does_not(program: str) -> None:
