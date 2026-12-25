@@ -159,6 +159,21 @@ LayoutUnit ContainingBlockInlineSize(const LayoutBox& box) {
   return container.Style().IsHorizontalWritingMode() ? size.width : size.height;
 }
 
+// Whether the relative offset `property` goes by an area that the box had in
+// its grid while it still had a margin or a padding. So it does in Chrome, but
+// not where a script gave the box zeros in their place: Chrome puts these on
+// top of the old style, and then goes on with the area of each layout.
+bool GoesByFormerArea(const LayoutBox& box, CssPropertyId property) {
+  const ComputedStyle& style = box.Style();
+  const LayoutBox& container = *box.ContainingBlock();
+  const bool is_horizontal =
+      property == CssPropertyId::kLeft || property == CssPropertyId::kRight;
+  return container.IsLayoutGrid() &&
+         box.HasOverrideContainingBlockContentLogicalWidth() &&
+         !style.MayHaveMargin() && !style.MayHavePadding() &&
+         is_horizontal == container.Style().IsHorizontalWritingMode();
+}
+
 // LayoutBox::ContainingBlockLogicalHeightForRelPositioned().
 LayoutUnit ContainerBlockSize(const LayoutBox& box) {
   const auto* const container = DynamicTo<LayoutBox>(box.Container());
@@ -391,6 +406,9 @@ bool BoxUsedLengths::IsKnownGap(CssPropertyId property_id) const {
     return true;
   }
   if (IsPositionOffset(property_id)) {
+    if (layout_object_.IsRelPositioned()) {
+      return box && GoesByFormerArea(*box, property_id);
+    }
     // A sticky inline box does not move yet.
     return layout_object_.IsStickyPositioned() && !box;
   }

@@ -150,6 +150,23 @@ def test_a_percentage_of_a_grid_item_is_no_known_gap(style: str, name: str) -> N
     assert "Window.prototype.getComputedStyle" not in known_gaps
 
 
+def test_an_offset_by_a_grid_items_former_area_is_a_known_gap() -> None:
+    # Chrome goes by the new area, as it puts the zero on top of the old style.
+    _, known_gaps = _evaluate(
+        """(() => {
+          document.body.innerHTML =
+              "<div style='display: grid; width: 200px; grid-template-columns: 50px 150px'><div></div></div>";
+          const item = document.querySelector('div > div');
+          item.style.cssText = 'position: relative; left: 10%; padding-left: 1px';
+          getComputedStyle(item).left;
+          item.style.paddingLeft = '0';
+          item.parentElement.style.gridTemplateColumns = '80px 120px';
+          return JSON.stringify(getComputedStyle(item).left);
+        })()"""
+    )
+    assert "Window.prototype.getComputedStyle" in known_gaps
+
+
 @pytest.mark.parametrize(
     "markup",
     [
