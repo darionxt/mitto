@@ -955,13 +955,14 @@ TEST(BoxTreeTest, SizesOfContainerWithSameResults) {
   EXPECT_EQ(document.Place(u"e", 80), "80x8@0,0");
 }
 
-// What `content-visibility` hides has no boxes.
+// What `content-visibility` hides has no boxes, but a container in it keeps its
+// size while it could have a box.
 TEST(BoxTreeTest, SizeOfContainerInHiddenContent) {
   const BoxedDocument document(
       u"<!DOCTYPE html><style>"
-      u"@container (width > 100px) { #e { color: red } }</style><div id=o>"
-      u"<div style='container-type: inline-size; width: 200px'>"
-      u"<p id=e style='font-size: 10cqw'></p></div></div>");
+      u"@container (width > 100px) { #e { color: red } }"
+      u"#c { container-type: inline-size; width: 200px }</style><div id=o>"
+      u"<div id=c><p id=e style='font-size: 10cqw'></p></div></div>");
   const auto expect = [&](std::string_view style) {
     EXPECT_EQ(ValuesOf(document.StyleOf(u"e"), style), style);
   };
@@ -969,10 +970,27 @@ TEST(BoxTreeTest, SizeOfContainerInHiddenContent) {
   expect("font-size: 20px; color: rgb(255, 0, 0)");
   document.SetStyle(u"o", u"content-visibility: hidden");
   document.Update();
-  expect("font-size: 80px; color: rgb(0, 0, 0)");
+  EXPECT_FALSE(document.ById(u"c").GetLayoutObject());
+  expect("font-size: 20px; color: rgb(255, 0, 0)");
+  for (const std::u16string_view display : {u"none", u"contents"}) {
+    document.SetStyle(u"c", base::StrCat({u"display: ", display}));
+    document.Update();
+    expect("font-size: 80px; color: rgb(0, 0, 0)");
+    document.SetStyle(u"c", u"");
+    document.Update();
+    expect("font-size: 20px; color: rgb(255, 0, 0)");
+  }
+  // One that gets another size comes back with that.
+  document.SetStyle(u"c", u"width: 90px");
   document.SetStyle(u"o", u"");
   document.Place(u"e");
-  expect("font-size: 20px; color: rgb(255, 0, 0)");
+  expect("font-size: 9px; color: rgb(0, 0, 0)");
+  // It loses the size with the box that hides it.
+  document.SetStyle(u"o", u"content-visibility: hidden");
+  document.Update();
+  document.SetStyle(u"o", u"content-visibility: hidden; display: none");
+  document.Update();
+  expect("font-size: 80px; color: rgb(0, 0, 0)");
 }
 
 // A container forgets the queries of a style sheet that is gone.

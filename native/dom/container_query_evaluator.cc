@@ -364,6 +364,12 @@ ContainerSizeValues ContainerQueryEvaluator::SizeOf(
   ContainerSizeValues values;
   values.is_horizontal = style.IsHorizontalWritingMode();
   values.strict_mode = !engine_.GetDocument().InQuirksMode();
+  if (style.IsEnsuredInDisplayNone() ||
+      style.Display() == EDisplay::kContents) {
+    // The size may be from before `content-visibility` hid the container, whose
+    // new styles no box tree hears of.
+    return values;
+  }
   // An axis counts only where `container-type` names it and the box is
   // contained along it, which a layout tells.
   LogicalAxes type = kLogicalAxesNone;

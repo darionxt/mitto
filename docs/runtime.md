@@ -1607,7 +1607,7 @@ Known Gaps of the box tree and its layout:
 - `initial-letter` makes no first letter larger. Its box is the `::first-letter` pseudo-element's, which is not here yet, and Blink sizes the box by the ink of its glyphs, which `native/fonts` does not have, as neither its numbers nor the caller's copies of fonts hold outlines.
 - The text of a block is collected and shaped from its start after any change in it, where Blink takes over what stays the same. That costs time, not a result.
 - A replaced box has no size of its own, as if it had no content.
-- `content-visibility: auto` is as `visible`. What `hidden` hides has no boxes, also when a script reads its geometry, for which Chrome lays it out, so a container in it has no size.
+- `content-visibility: auto` is as `visible`. What `hidden` hides has no boxes, also when a script reads its geometry, for which Chrome lays it out, so a container in it keeps the size that it had before, or has none.
 
 `layout_test` runs the cases of Blink's tests of these files, and others of the box tree's own ([building.md](building.md#the-tests-of-layout)).
 

@@ -191,16 +191,19 @@ class BoxTree final : public cppgc::GarbageCollected<BoxTree> {
                            PseudoId pseudo_id,
                            bool is_shown,
                            bool reattach);
-  void EraseHiddenContent(Element& element,
+  // Takes what `element` hides out of `children`, and returns whether it hides
+  // any.
+  bool EraseHiddenContent(Element& element,
                           const ComputedStyle& style,
                           std::vector<Node*>& children);
   // DetachLayoutTree(), after which no container in `node` has a size, nor has
   // `node`, so the styles that went by one are out of date.
   void DetachWithSizes(Node& node);
   // Takes the boxes of the nodes that were children of `element` at the last
-  // update and are not now.
+  // update and are not now, or are hidden now if `has_hidden`.
   void DetachFormerChildren(Element& element,
-                            const std::vector<Node*>& children);
+                            const std::vector<Node*>& children,
+                            bool has_hidden);
   // Text::RecalcTextStyle(), where `parent` keeps its box.
   void UpdateStyleOf(Text& text, const Element& parent);
   // Gives the box of `element` another style, and moves it if it goes into the

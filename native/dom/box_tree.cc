@@ -392,7 +392,7 @@ void BoxTree::DidUpdateStyle(Element& element,
                              std::vector<Node*>& children) {
   const bool reattach = UpdateOwnStyle(element, style);
   const bool hides_content = HidesContent(style);
-  EraseHiddenContent(element, style, children);
+  const bool has_hidden = EraseHiddenContent(element, style, children);
   for (const PseudoId pseudo_id : kElementChildPseudoOrder) {
     if (pseudo_id != kPseudoIdNone) {
       UpdatePseudoElement(element, style, pseudo_id, !hides_content, reattach);
@@ -407,7 +407,7 @@ void BoxTree::DidUpdateStyle(Element& element,
     }
   }
 
-  DetachFormerChildren(element, children);
+  DetachFormerChildren(element, children, has_hidden);
   for (Node* const child : children) {
     NodeBoxState& state = child->BoxState();
     const bool is_new = state.parent.Get() != &element;
@@ -496,31 +496,41 @@ void BoxTree::DetachWithSizes(Node& node) {
   }
 }
 
-void BoxTree::EraseHiddenContent(Element& element,
+bool BoxTree::EraseHiddenContent(Element& element,
                                  const ComputedStyle& style,
                                  std::vector<Node*>& children) {
   if (HidesContent(style)) {
     children.clear();
-    return;
+    return true;
   }
   if (!HasUserAgentPart(element, kPseudoIdDetailsContent)) {
-    return;
+    return false;
   }
   // The content of <details> is in a box of the user agent's.
   const ComputedStyle* const content_style =
       style_engine_->EnsurePseudoElementStyle(element, kPseudoIdDetailsContent,
                                               /*argument=*/{});
-  if (content_style && HidesContent(*content_style)) {
-    std::erase_if(children, [&element](Node* child) {
-      return !child->IsElementNode() ||
-             UserAgentPartAround(element, static_cast<Element&>(*child)) ==
-                 kPseudoIdDetailsContent;
-    });
+  if (!content_style || !HidesContent(*content_style)) {
+    return false;
   }
+  std::erase_if(children, [&element](Node* child) {
+    return !child->IsElementNode() ||
+           UserAgentPartAround(element, static_cast<Element&>(*child)) ==
+               kPseudoIdDetailsContent;
+  });
+  return true;
 }
 
 void BoxTree::DetachFormerChildren(Element& element,
-                                   const std::vector<Node*>& children) {
+                                   const std::vector<Node*>& children,
+                                   bool has_hidden) {
+  const auto detach = [&](Node& node) {
+    if (has_hidden) {
+      DetachLayoutTree(node, ContainerSizes::kKeep);
+    } else {
+      DetachWithSizes(node);
+    }
+  };
   if (element.HasHTMLTagName(u"slot") &&
       static_cast<HTMLSlotElement&>(element).SupportsAssignment()) {
     HeapVector<Node>& list =
@@ -540,7 +550,7 @@ void BoxTree::DetachFormerChildren(Element& element,
       if (current.contains(node)) {
         kept.push_back(node);
       } else {
-        DetachWithSizes(*node);
+        detach(*node);
       }
     }
     size_t next = 0;
@@ -571,7 +581,7 @@ void BoxTree::DetachFormerChildren(Element& element,
       if (next != children.end() && *next == child) {
         ++next;
       } else if (child->BoxState().parent.Get() == &element) {
-        DetachWithSizes(*child);
+        detach(*child);
       }
     }
   };

@@ -369,19 +369,19 @@ void DestroyBoxesIn(Node& node) {
 
 // Node::DetachLayoutTree() otherwise. `parent` becomes the nearest box around
 // the last one that went that is not anonymous.
-void Detach(Node& node, LayoutObject*& parent) {
+void Detach(Node& node, ContainerSizes sizes, LayoutObject*& parent) {
   NodeBoxState& state = node.BoxState();
   if (node.IsElementNode()) {
     auto& element = static_cast<Element&>(node);
     for (Node* const child : traversal::Children(element)) {
-      Detach(*child, parent);
+      Detach(*child, sizes, parent);
     }
     if (element.GetShadowRoot()) {
       // Those that it had before it got the shadow root.
       for (Node* child = element.FirstChild(); child;
            child = child->NextSibling()) {
         if (child->BoxState().parent.Get() == &element) {
-          Detach(*child, parent);
+          Detach(*child, sizes, parent);
         }
       }
     }
@@ -389,7 +389,9 @@ void Detach(Node& node, LayoutObject*& parent) {
       static_cast<HTMLSlotElement&>(element).BoxChildren().clear();
     }
     element.ClearPseudoElements();
-    element.ForgetContainerSize();
+    if (sizes == ContainerSizes::kForget) {
+      element.ForgetContainerSize();
+    }
     element.SetBoxStyle(nullptr);
     element.DidDetachBoxes();
   }
@@ -475,13 +477,13 @@ void AttachLayoutTree(Node& node, AttachContext& context) {
   node.BoxState().text_changed = false;
 }
 
-void DetachLayoutTree(Node& node) {
+void DetachLayoutTree(Node& node, ContainerSizes sizes) {
   if (!node.BoxState().parent) {
     DCHECK(!node.GetLayoutObject());
     return;
   }
   LayoutObject* parent = nullptr;
-  Detach(node, parent);
+  Detach(node, sizes, parent);
   // StyleEngine::MarkForLayoutTreeChangesAfterDetach().
   if (!parent || !parent->GetElement()) {
     return;
