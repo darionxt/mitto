@@ -201,6 +201,17 @@ def _which_cases() -> Iterator[Case]:
         "const before = started('backdrop.png'); x.showModal(); await frames2(); return before;",
     )
     yield Case(
+        "which-parts-of-hidden-content",
+        _styled(
+            "li::marker { content: url(marker.png) } dialog::backdrop { background: url(backdrop.png) }"
+            ".skipped { content-visibility: hidden }",
+            "<ul><li id=x class=skipped>x</ul><dialog id=y class=skipped>x</dialog>",
+        ),
+        "y.showModal(); await frames2(); await fetch('own.png');"
+        "const before = [started('marker.png') !== null, started('backdrop.png') !== null];"
+        "x.className = y.className = ''; await frames2(); return before;",
+    )
+    yield Case(
         "which-detached",
         "<div id=x></div>",
         "const detached = document.createElement('div'); detached.style.background = 'url(detached.png)';"
@@ -544,6 +555,21 @@ def _url_cases() -> Iterator[Case]:
         "f.contentDocument.body.append(moved); await frames2(); base.href = '//{B}/';"
         "document.body.append(moved); await frames2(); return null;",
     )
+    # The frame's document has another base URL, so each move changes the URL in place. The last one asks for nothing.
+    yield Case(
+        "urls-moved-to-another-base",
+        "<base id=base href=/><div id=x style='background: url(moved.png)'>x</div>"
+        "<iframe id=f srcdoc='<base href=/in/>y'></iframe>",
+        "const moved = x; const frame = f.contentDocument.body;"
+        "const move = async (parent) => { parent.append(moved); await frames2(); };"
+        "await frames2(); await move(frame); await move(document.body); await move(frame); base.href = '/other/';"
+        "await move(document.body); return null;",
+    )
+    yield Case(
+        "urls-unresolved",
+        "<link rel=stylesheet href='data:text/css,%23x{background:url(image.png)}%23y{filter:url(filter.svg%23f)}"
+        "%23z{backdrop-filter:url(backdrop.svg%23f)}'><div id=x>x</div><div id=y>x</div><div id=z>x</div>",
+    )
     # So many that a Page looks for those that are not used any more.
     many = 600
     yield Case(
@@ -601,6 +627,15 @@ def _csp_cases() -> Iterator[Case]:
         "csp-report-only",
         listen + _styled(rules, body),
         wait,
+        headers=(("Content-Security-Policy-Report-Only", allowed),),
+    )
+    # Two URLs that differ in the fragment alone are one image for HTTP, but not for others.
+    yield Case(
+        "csp-fragments",
+        listen + "<div id=x>x</div><div id=y>x</div><div id=z>x</div><div id=w>x</div>",
+        "const blob = URL.createObjectURL(new Blob(['x']));"
+        "x.style.background = `url(${blob}#a)`; y.style.background = `url(${blob}#b)`;"
+        "z.style.background = 'url(blocked.png#a)'; w.style.background = 'url(blocked.png#b)';" + wait,
         headers=(("Content-Security-Policy-Report-Only", allowed),),
     )
 

@@ -605,6 +605,55 @@
    ],
    "value": null
   },
+  "which-parts-of-hidden-content": {
+   "requests": [
+    [
+     "/backdrop.png",
+     {
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "no-cors",
+      "Sec-Fetch-Dest": "image",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/marker.png",
+     {
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "no-cors",
+      "Sec-Fetch-Dest": "image",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/own.png",
+     {
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "empty",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/backdrop.png",
+     "css"
+    ],
+    [
+     "{A}/marker.png",
+     "css"
+    ],
+    [
+     "{A}/own.png",
+     "fetch"
+    ]
+   ],
+   "value": [
+    false,
+    false
+   ]
+  },
   "which-detached": {
    "requests": [],
    "entries": [],
@@ -2570,6 +2619,58 @@
    ],
    "value": null
   },
+  "urls-moved-to-another-base": {
+   "requests": [
+    [
+     "/in/moved.png",
+     {
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "no-cors",
+      "Sec-Fetch-Dest": "image",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/moved.png",
+     {
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "no-cors",
+      "Sec-Fetch-Dest": "image",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/in/moved.png",
+     "css"
+    ],
+    [
+     "{A}/moved.png",
+     "css"
+    ]
+   ],
+   "value": null
+  },
+  "urls-unresolved": {
+   "requests": [
+    [
+     "/image.png",
+     {
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "no-cors",
+      "Sec-Fetch-Dest": "image"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/image.png",
+     "css"
+    ]
+   ],
+   "value": null
+  },
   "urls-many": {
    "requests": [
     [
@@ -2721,6 +2822,42 @@
     [
      "img-src",
      "",
+     "report"
+    ]
+   ]
+  },
+  "csp-fragments": {
+   "requests": [
+    [
+     "/blocked.png",
+     {
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "no-cors",
+      "Sec-Fetch-Dest": "image",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/blocked.png#a",
+     "css"
+    ]
+   ],
+   "value": [
+    [
+     "img-src",
+     "blob",
+     "report"
+    ],
+    [
+     "img-src",
+     "blob",
+     "report"
+    ],
+    [
+     "img-src",
+     "/blocked.png",
      "report"
     ]
    ]
