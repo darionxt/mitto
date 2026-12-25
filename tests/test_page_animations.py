@@ -22,7 +22,9 @@ _TIMEOUT_SECONDS = 60
 _PRELUDE = """
   const error = (f) => { try { f(); return null; } catch (e) { return `${e.name}: ${e.message}`; } };
   const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
-  // A time, without what is left over from counting it from the timeline's.
+  // A time, without what is left over from counting it from the timeline's. The difference of an animation's time and the
+  // timeline's needs it too: Chrome keeps the one in seconds and the other in microseconds, so that the same time may
+  // differ in its last digit as each gives it in milliseconds.
   const time = (value) => value === null ? null : Math.round(value * 1000) / 1000 + 0;
   const addDiv = (parent = document.body) => parent.appendChild(document.createElement('div'));
 """
@@ -268,7 +270,7 @@ def test_an_animation_stops_at_its_end_and_tells_its_promise_and_its_listeners(p
           same: finished === a,
           state: [a.playState, a.pending, a.currentTime],
           event: [event.type, event instanceof AnimationPlaybackEvent, event.isTrusted, event.bubbles, event.cancelable,
-                  event.target === a, event.currentTime, event.timelineTime === inEvent],
+                  event.target === a, event.currentTime, time(event.timelineTime - inEvent)],
           listed: document.getAnimations().length,
         };
         """,
@@ -277,7 +279,7 @@ def test_an_animation_stops_at_its_end_and_tells_its_promise_and_its_listeners(p
     assert out == {
         "same": True,
         "state": ["finished", False, 1],
-        "event": ["finish", True, True, False, False, True, 1, True],
+        "event": ["finish", True, True, False, False, True, 1, 0],
         "listed": 0,
     }
 
@@ -392,7 +394,7 @@ def test_the_timeline_has_the_time_of_the_frame(program: Path) -> None:
         return {
           started, same,
           // It is ready in the first frame.
-          ready: (await a.ready).startTime === times[0],
+          ready: time((await a.ready).startTime - times[0]),
           frames: frames.map((frame) => frame.slice(0, 2)),
           // The first frame may come at once, with the time of the last vsync, which may be before the timeline's zero.
           rising: first <= times[0] && times[0] <= times[1] && times[1] < times[2],
@@ -405,7 +407,7 @@ def test_the_timeline_has_the_time_of_the_frame(program: Path) -> None:
     assert out == {
         "started": [None, 0, True],
         "same": True,
-        "ready": True,
+        "ready": 0,
         "frames": [[True, True]] * 3,
         "rising": True,
         "own": True,
@@ -475,7 +477,7 @@ def test_a_frame_updates_animations_before_its_callbacks_and_starts_pending_ones
             const starts = addDiv().animate(null, 1000);
             const now = document.timeline.currentTime;
             starts.ready.then(() => {
-              log.push('ready', starts.startTime === now);
+              log.push('ready', time(starts.startTime - now));
               resolve();
             });
             Promise.resolve().then(() => log.push('microtask of the callback'));
@@ -485,7 +487,7 @@ def test_a_frame_updates_animations_before_its_callbacks_and_starts_pending_ones
         """,
     )
 
-    assert out == ["finished", "finish event", "callback", "microtask of the callback", "ready", True]
+    assert out == ["finished", "finish event", "callback", "microtask of the callback", "ready", 0]
 
 
 # Effects
