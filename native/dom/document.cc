@@ -58,6 +58,10 @@
 // ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
 // THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// Copyright 2019 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
 
 #include "mitto/dom/document.h"
 
@@ -129,6 +133,7 @@
 #include "mitto/dom/html_element_factory.h"
 #include "mitto/dom/html_frame_owner_element.h"
 #include "mitto/dom/html_head_element.h"
+#include "mitto/dom/html_input_element.h"
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/html_plugin_element.h"
 #include "mitto/dom/html_script_element.h"
@@ -413,8 +418,11 @@ void Document::Trace(cppgc::Visitor* visitor) const {
   popover_auto_stack_.Trace(visitor);
   popover_hint_stack_.Trace(visitor);
   visitor->Trace(popover_hint_stack_parent_);
+  invoked_popovers_.Trace(visitor);
   visitor->Trace(popover_removal_root_);
   visitor->Trace(focused_element_);
+  visitor->Trace(sequential_focus_navigation_starting_point_);
+  last_focused_radio_buttons_.Trace(visitor);
 }
 
 void Document::SetPopoverHintStackParent(HTMLElement* parent) {
@@ -1949,16 +1957,15 @@ std::vector<Animation*> Document::GetAnimations() {
 }
 
 void Document::UpdateStyleAndLayoutTree() {
-  if (!IsCurrentDocumentOfItsWindow()) {
+  if (!IsCurrentDocumentOfItsWindow() || IsInFrameWithoutBox()) {
     // Shutdown() drops them once the window has another document, which shows
-    // only here.
+    // only here, as does the loss of the box around them.
     if (box_tree_) {
       box_tree_->Detach();
       box_tree_ = nullptr;
     }
     return;
   }
-  UpdateStyleOfFrameOwner();
   UpdateAnimationTimingIfNeeded();
   if (!box_tree_) {
     box_tree_ = bindings::MakeGarbageCollected<BoxTree>(
@@ -1972,6 +1979,8 @@ void Document::UpdateStyleAndLayout() {
   if (box_tree_) {
     box_tree_->Layout(style_engine_->InitialContainingBlockSize());
   }
+  // In a frame without a box, Blink lays out the view alone.
+  did_first_layout_ |= IsCurrentDocumentOfItsWindow();
   // LocalFrameView::UpdateStyleAndLayout(): once the layout is done, a
   // focused element that can't have the focus any more loses it.
   ClearFocusedElementIfNeeded();
@@ -2053,6 +2062,22 @@ void Document::UpdateLayoutInFrame() {
       RequestLayoutAtNextChange(LayoutReason::kFocusedElement);
     }
   }
+}
+
+bool Document::IsInFrameWithoutBox() const {
+  for (const Frame* frame = window_ ? window_->GetFrame() : nullptr; frame;
+       frame = frame->Parent()) {
+    HTMLFrameOwnerElement* const owner = frame->Owner();
+    if (!owner) {
+      continue;
+    }
+    const ComputedStyle* const style = owner->EnsureComputedStyle();
+    if (!style || style->IsEnsuredInDisplayNone() ||
+        style->Display() == EDisplay::kNone || IsInHiddenContent(*owner)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 void Document::AddToTopLayer(Element& element) {
@@ -2226,6 +2251,7 @@ void Document::SetPreferredStyleSheetSetNameIfNotSet(std::u16string_view name) {
   }
 }
 
+// Upstream: third_party/blink/renderer/core/page/scrolling/element_fragment_anchor.cc
 void Document::ProcessUrlFragment(const GURL& url) {
   // With no fragment there is nothing to indicate, but a target that a
   // fragment indicated before goes.
@@ -2247,8 +2273,36 @@ void Document::ProcessUrlFragment(const GURL& url) {
   // fragment may scroll to it: on every navigation but one whose scroll
   // offset comes back from history, which a Page, without layout, never
   // restores.
-  if (anchor) {
-    RevealAutoExpandableAncestors(*anchor);
+  // The fragment of an SVG document in a frame, or one that indicates no
+  // element of it, moves neither the scroll nor the focus.
+  if (content_type_ == u"image/svg+xml" &&
+      (!css_target_ || !window_ || !window_->GetFrame() ||
+       window_->GetFrame()->Parent())) {
+    return;
+  }
+  if (!anchor) {
+    return;
+  }
+  RevealAutoExpandableAncestors(*anchor);
+  // ElementFragmentAnchor::Installed(), of an element: its focus, now or in
+  // a task of the next animation frame, which may run script, once.
+  if (anchor->IsDocumentNode()) {
+    return;
+  }
+  if (HaveRenderBlockingResourcesLoaded() &&
+      ApplyFragmentAnchorFocus(*anchor)) {
+    return;
+  }
+  if (window_) {
+    window_->EnqueueAnimationFrameTask(base::BindOnce(
+        [](const cppgc::WeakPersistent<Document>& document,
+           const cppgc::WeakPersistent<Node>& anchor_node) {
+          if (document && anchor_node) {
+            document->ApplyFragmentAnchorFocus(*anchor_node);
+          }
+        },
+        cppgc::WeakPersistent<Document>(this),
+        cppgc::WeakPersistent<Node>(anchor)));
   }
 }
 

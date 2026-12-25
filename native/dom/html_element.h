@@ -154,6 +154,9 @@ class HTMLElement : public Element {
   // popoverOpen() says.
   bool PopoverOpen() const;
   PopoverData* GetPopoverData() const { return popover_data_.Get(); }
+  // Blink's SetPopoverInvoker(): the popover's invoker, which knows of it as
+  // the popover it invoked while the popover is open with it.
+  void SetPopoverInvoker(Element* invoker);
 
   enum class HidePopoverTransitionBehavior {
     kFireEventsAndWaitForTransitions,

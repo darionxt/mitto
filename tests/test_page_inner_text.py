@@ -38,10 +38,6 @@ _RECORD: dict[str, dict[str, Any]] = json.loads(
 _KNOWN_GAPS = {
     "content-visibility: auto": "content-visibility: auto is as visible: no rendering step finds what is on screen",
 }
-# The same of single lines of a page's log, by the page and what the line begins with.
-_KNOWN_GAPS_OF_LINES = {
-    ("a frame", "in a frame without a box: "): "a document in such a frame has boxes here and none in Chrome",
-}
 
 # The document that the cases run in.
 CASES_PAGE = "<!DOCTYPE html><body>"
@@ -292,25 +288,7 @@ def _open(name: str) -> dict[str, Any]:
     return cast(dict[str, Any], record)
 
 
-def _without_gaps(name: str, record: dict[str, Any]) -> dict[str, Any]:
-    """Return the record of the page of this name with each line that is a Known Gap cut to its beginning."""
-    gaps = [line for page, line in _KNOWN_GAPS_OF_LINES if page == name]
-    return record | {"log": [next((gap for gap in gaps if line.startswith(gap)), line) for line in record["log"]]}
-
-
 @pytest.mark.usefixtures("page_program")
 @pytest.mark.parametrize("name", list(PAGES))
 def test_a_page_gives_what_chrome_gives(name: str) -> None:
-    assert _without_gaps(name, _open(name)) == _without_gaps(name, _RECORD["pages"][name])
-
-
-@pytest.mark.usefixtures("page_program")
-@pytest.mark.parametrize(
-    "name",
-    [
-        pytest.param(name, marks=pytest.mark.xfail(reason=reason, strict=True))
-        for (name, _), reason in _KNOWN_GAPS_OF_LINES.items()
-    ],
-)
-def test_a_page_with_gaps_gives_what_chrome_gives(name: str) -> None:
     assert _open(name) == _RECORD["pages"][name]

@@ -552,6 +552,12 @@ void Window::EnqueueAnimationFrameEvent(EventTarget& target,
   }
 }
 
+void Window::EnqueueAnimationFrameTask(base::OnceClosure task) {
+  if (animation_frames_) {
+    animation_frames_->EnqueueTask(std::move(task));
+  }
+}
+
 void Window::DeferLifecycleUpdates() {
   if (animation_frames_) {
     animation_frames_->DeferLifecycleUpdates();

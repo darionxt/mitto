@@ -121,6 +121,14 @@ void PageAnimator::ServiceScriptedAnimations(base::TimeTicks frame_time) {
       controller->DispatchEvents(AnimationFrameController::EventStep::kOther);
     }
   }
+  // 12: the tasks of the fullscreen steps, which Blink's documents queue for
+  // other steps too, such as the focus of a fragment's element.
+  for (const base::WeakPtr<AnimationFrameController>& controller :
+       controllers) {
+    if (controller) {
+      controller->RunTasks();
+    }
+  }
   // 14: the animation frame callbacks.
   bool next_frame_has_callback = false;
   for (const base::WeakPtr<AnimationFrameController>& controller :

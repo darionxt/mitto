@@ -116,6 +116,7 @@
 #include "mitto/css/css_value_id.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/html_plugin_element.h"
 #include "mitto/dom/html_slot_element.h"
 #include "mitto/dom/layout_tree_builder.h"
 #include "mitto/dom/layout_tree_builder_traversal.h"
@@ -216,6 +217,12 @@ bool HidesContent(const ComputedStyle& style) {
 }
 
 namespace {
+
+// DisplayLockContext::SetIsHiddenUntilFoundElement().
+bool IsHiddenUntilFound(const Element& element) {
+  const std::u16string* const hidden = element.FindAttribute(u"hidden");
+  return hidden && base::EqualsCaseInsensitiveASCII(*hidden, u"until-found");
+}
 
 bool HasQuote(const ContentData* content) {
   return content &&
@@ -755,6 +762,21 @@ int BoxTree::UpdateQuotes(Element& element, int depth) {
   // `contain: style` keeps what its content counts to itself.
   return element.BoxStyle() && element.BoxStyle()->ContainsStyle() ? depth
                                                                    : next_depth;
+}
+
+bool IsInHiddenContent(const Element& element) {
+  for (const Element* parent = element.FlatTreeParentElement(); parent;
+       parent = parent->FlatTreeParentElement()) {
+    const ComputedStyle* const style = parent->GetComputedStyleOrEnsured();
+    if (!HTMLPlugInElement::LaysOutChildren(*parent) ||
+        (style && ((HidesContent(*style) && !IsHiddenUntilFound(*parent)) ||
+                   // LayoutTableColumn::IsChildAllowed().
+                   style->Display() == EDisplay::kTableColumn ||
+                   style->Display() == EDisplay::kTableColumnGroup))) {
+      return true;
+    }
+  }
+  return false;
 }
 
 }  // namespace mitto
