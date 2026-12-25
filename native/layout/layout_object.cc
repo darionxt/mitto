@@ -438,6 +438,7 @@ LayoutBox* LayoutObject::EnclosingBox() const {
 void LayoutObject::SetNeedsLayout(MarkingBehavior mark_parents) {
   const bool already_needed_layout = self_needs_full_layout_;
   self_needs_full_layout_ = true;
+  is_subgrid_min_max_sizes_cache_dirty_ = true;
   if (!already_needed_layout && mark_parents == kMarkContainerChain) {
     MarkContainerChainForLayout();
   }
@@ -451,6 +452,7 @@ void LayoutObject::SetNeedsLayoutAndIntrinsicWidthsRecalc() {
 void LayoutObject::SetChildNeedsLayout(MarkingBehavior mark_parents) {
   const bool already_needed_layout = child_needs_full_layout_;
   child_needs_full_layout_ = true;
+  is_subgrid_min_max_sizes_cache_dirty_ = true;
   if (!already_needed_layout && mark_parents == kMarkContainerChain) {
     MarkContainerChainForLayout();
   }
@@ -504,6 +506,7 @@ void LayoutObject::MarkContainerChainForLayout() {
         return;
       }
       object->child_needs_full_layout_ = true;
+      object->is_subgrid_min_max_sizes_cache_dirty_ = true;
     }
     last = object;
     object = container;

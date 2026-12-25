@@ -562,7 +562,8 @@ scoped_refptr<const CssValue> ShorthandValue(CssPropertyId shorthand,
       return computed_value_functions::ValueOfGridLineShorthand(
           style.GridRowStart(), style.GridRowEnd(), style);
     case CssPropertyId::kGridTemplate:
-      return computed_value_functions::ValueOfGridTemplateShorthand(style);
+      return computed_value_functions::ValueOfGridTemplateShorthand(
+          style, used_lengths);
     case CssPropertyId::kPageBreakAfter:
       return computed_value_functions::ValueOfPageBreak(style.BreakAfter());
     case CssPropertyId::kPageBreakBefore:
@@ -701,6 +702,17 @@ scoped_refptr<const CssValue> ComputedValue(CssPropertyId property_id,
     if (const std::optional<float> length =
             used_lengths->LengthOf(property_id)) {
       return PixelValue(*length, style);
+    }
+    if (property_id == CssPropertyId::kGridTemplateColumns ||
+        property_id == CssPropertyId::kGridTemplateRows) {
+      if (const std::optional<UsedGridTracks> tracks =
+              used_lengths->GridTracksOf(property_id)) {
+        return computed_value_conversion::ValueOfUsedGridTracks(
+            property_id == CssPropertyId::kGridTemplateColumns
+                ? style.GridTemplateColumns()
+                : style.GridTemplateRows(),
+            *tracks, style);
+      }
     }
   }
   return LonghandValue(property_id, style, phase);

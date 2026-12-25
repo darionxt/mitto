@@ -159,7 +159,7 @@ bool IsPlacedByInlineBox(const LayoutObject& layout_object) {
 
 // Whether the geometry that layout gives `layout_object` may not be Chrome's:
 // once a box of the document is laid out by what only stands in for its kind
-// of layout, as a grid is; for a box that an inline box places; and for an
+// of layout, as a table is; for a box that an inline box places; and for an
 // inline box or text, which have no rects yet.
 bool IsKnownGapOfLayout(const LayoutObject& layout_object) {
   return layout_object.View()->HasStandInLayout() || !layout_object.IsBox() ||
