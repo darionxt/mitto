@@ -553,6 +553,18 @@ def _cjk() -> TTFont:
     return builder.font
 
 
+def _vorg() -> TTFont:
+    """The font for Han text with a `VORG`, for the fuzz target alone: Chrome was not asked about one."""
+    font = _cjk()
+    table: Any = newTable("VORG")
+    table.majorVersion, table.minorVersion = 1, 0
+    table.defaultVertOriginY = 880
+    table.VOriginRecords = {"comma.vert": 850, "parenleft.vert": 400}
+    table.numVertOriginYMetrics = len(table.VOriginRecords)
+    font["VORG"] = table
+    return font
+
+
 FONTS: Mapping[str, Callable[[], TTFont]] = {
     "plain": _plain,
     "typo": _typo,
@@ -595,17 +607,27 @@ _BREAKS = (
 )
 
 
+def _save(font: TTFont) -> bytes:
+    file = io.BytesIO()
+    font.save(file)
+    return file.getvalue()
+
+
+def _break(file: bytes, tag: str, offset: int) -> bytes:
+    """The font file with 0xFFFF at a place of one of its tables."""
+    reader: Any = TTFont(io.BytesIO(file)).reader
+    start = reader.tables[tag].offset + offset
+    return file[:start] + b"\xff\xff" + file[start + 2 :]
+
+
 def write_seeds(out: Path) -> None:
     """Writes each seed of the fuzz target into the folder `out`: a byte that says how to shape text, and a file."""
-    files = dict[str, bytes]()
-    for name, make in FONTS.items():
-        file = io.BytesIO()
-        make().save(file)
-        files[name] = file.getvalue()
+    files = {name: _save(make()) for name, make in FONTS.items()}
     for name, tag, offset in _BREAKS:
-        reader: Any = TTFont(io.BytesIO(files[name])).reader
-        start = reader.tables[tag].offset + offset
-        files[f"{name}-{tag}-{offset}"] = files[name][:start] + b"\xff\xff" + files[name][start + 2 :]
+        files[f"{name}-{tag}-{offset}"] = _break(files[name], tag, offset)
+    vorg = _save(_vorg())
+    files["vorg-VORG-6"] = _break(vorg, "VORG", 6)  # How many glyphs have an origin of their own.
+    files["vorg"] = vorg  # The one that is shaped upright.
 
     out.mkdir(parents=True, exist_ok=True)
     for index, (name, file) in enumerate(files.items()):

@@ -394,12 +394,16 @@ ExpressionNode ToExpression(const Node& node,
           SizingKeywordOf(node.keyword));
     case Node::Kind::kOperation:
       return OperationToExpression(node, resolver);
-    case Node::Kind::kAnchorQuery:
-      CHECK(node.anchor_query->fallback);
-      node.anchor_query->Reference(resolver);
-      return ConvertToLength(*node.anchor_query->fallback, resolver)
+    case Node::Kind::kAnchorQuery: {
+      const std::optional<double> pixels =
+          node.anchor_query->Evaluate(resolver);
+      // HasInvalidAnchorFunctions() has told the others.
+      CHECK(pixels || node.anchor_query->fallback);
+      return (pixels ? Length::Fixed(*pixels)
+                     : ConvertToLength(*node.anchor_query->fallback, resolver))
           .AsCalculationValue()
           ->GetOrCreateExpression();
+    }
     case Node::Kind::kSiblingFunction:
       return NumberNode(
           ComputeValueInCanonicalUnit(node, resolver).value_or(0));
@@ -447,9 +451,9 @@ bool HasInvalidAnchorFunctions(const Node& node,
                                const CssLengthResolver& resolver) {
   if (node.kind == Node::Kind::kAnchorQuery) {
     const CssAnchorQuery& query = *node.anchor_query;
-    query.Reference(resolver);
-    return !query.fallback ||
-           HasInvalidAnchorFunctions(*query.fallback, resolver);
+    return !query.Evaluate(resolver) &&
+           (!query.fallback ||
+            HasInvalidAnchorFunctions(*query.fallback, resolver));
   }
   return std::ranges::any_of(
       node.operands, [&](const std::shared_ptr<Node>& operand) {

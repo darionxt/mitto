@@ -9,6 +9,7 @@
 #include <stdint.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <optional>
 #include <string>
@@ -51,21 +52,35 @@ scoped_refptr<const LoadedFace> LoadFace(std::string_view name,
   return LoadFace(*CreateLoadedFace(name), weight);
 }
 
-// `file` with the images of "sbix", whose glyphs are in the same order.
-hb::unique_ptr<hb_face_t> AddImages(hb_face_t& file) {
+// The tables of `file`, but for those of `without`.
+hb::unique_ptr<hb_face_t> CopyTables(hb_face_t& file,
+                                     base::span<const hb_tag_t> without) {
   unsigned int count = hb_face_get_table_tags(&file, 0, nullptr, nullptr);
   std::vector<hb_tag_t> tags(count);
   hb_face_get_table_tags(&file, 0, &count, tags.data());
-  hb::unique_ptr<hb_face_t> both(hb_face_builder_create());
-  const auto add = [&both](hb_face_t& from, hb_tag_t tag) {
-    const hb::unique_ptr<hb_blob_t> table(hb_face_reference_table(&from, tag));
-    hb_face_builder_add_table(both.get(), tag, table.get());
-  };
+  hb::unique_ptr<hb_face_t> copy(hb_face_builder_create());
   for (hb_tag_t tag : tags) {
-    add(file, tag);
+    if (!std::ranges::contains(without, tag)) {
+      const hb::unique_ptr<hb_blob_t> table(
+          hb_face_reference_table(&file, tag));
+      hb_face_builder_add_table(copy.get(), tag, table.get());
+    }
   }
-  add(*CreateLoadedFace("sbix"), FontTag("sbix"));
+  return copy;
+}
+
+// `file` with the images of "sbix", whose glyphs are in the same order.
+hb::unique_ptr<hb_face_t> AddImages(hb_face_t& file) {
+  hb::unique_ptr<hb_face_t> both = CopyTables(file, {});
+  const hb::unique_ptr<hb_blob_t> images(
+      hb_face_reference_table(CreateLoadedFace("sbix").get(), FontTag("sbix")));
+  hb_face_builder_add_table(both.get(), FontTag("sbix"), images.get());
   return both;
+}
+
+hb::unique_ptr<hb_face_t> RemoveTrueTypeOutlines(hb_face_t& file) {
+  static constexpr hb_tag_t kOutlines[] = {FontTag("glyf"), FontTag("loca")};
+  return CopyTables(file, kOutlines);
 }
 
 // The font as if its `OS/2` said no heights of the letters.
@@ -161,6 +176,153 @@ TEST(LoadedFaceTest, WidthsWithDirectWrite) {
       {1000, {741, 543, 651, 373, 291}},
   };
   CheckWidths("typo", kTypoWidths);
+}
+
+// The engines of Skia draw the same outline over other pixels: DirectWrite
+// where it smooths it, up to 256 px, and Fontations where the outline is.
+TEST(LoadedFaceTest, BoundsOfGlyphs) {
+  constexpr SyntheticStyle kBold{.is_bold = true};
+  constexpr SyntheticStyle kSlanted{.is_slanted = true};
+  struct Case {
+    std::string_view name;
+    uint32_t character;
+    float size;
+    GlyphBounds bounds;
+    SyntheticStyle style = {};
+  };
+  // Chrome's, but for those at 0 px.
+  static constexpr Case kCases[] = {
+      {"cjk", 0x3001, 6, {0, -1, 4, 1}},
+      {"cjk", 0x3001, 16, {0, -3, 9, 2}},
+      {"cjk", 0x3001, 33.3f, {1, -6, 17, 4}},
+      {"cjk", 'H', 16, {0, -12, 11, 1}},
+      {"cjk", ' ', 16, {}},
+      {"cjk", 'H', 0, {}},
+      {"cff2", 'H', 6, {0, -5, 4, 1}},
+      {"cff2", 'H', 16, {1, -12, 11, 1}},
+      {"cff2", 'H', 33.3f, {2, -24, 22, 1}},
+      {"cff2", 'H', 0, {}},
+      // Skia measures large text at 64 px.
+      {"cjk", 0x3001, 400, {18.75f, -68.75f, 200, 43.75f}},
+      {"cff2", 'H', 400, {25, -287.5f, 262.5f, 12.5f}},
+      // From 60 and 497 units to 33 and 539.
+      {"cjk", 0x3001, 6, {-1, -1, 4, 1}, kSlanted},
+      {"cjk", 0x3001, 16, {0, -3, 9, 2}, kSlanted},
+      {"cjk", 0x3001, 33.3f, {0, -6, 19, 4}, kSlanted},
+      {"cjk", ' ', 16, {}, kSlanted},
+      {"cff2", 'H', 16, {0, -12, 14, 1}, kSlanted},
+      // The corners are in whole 64ths of a pixel after the slant too.
+      {"plain", 'H', 13.1f, {0, -10, 12, 1}, kSlanted},
+      {"plain", 's', 200, {5, -100, 95, 3}, kSlanted},
+      // The slant takes 250 px over the size that Skia calls large.
+      {"cjk", 0x3001, 248, {7, -43, 135, 28}, kSlanted},
+      {"cjk",
+       0x3001,
+       250,
+       {7.8125f, -42.96875f, 136.71875f, 27.34375f},
+       kSlanted},
+      {"cff2",
+       'H',
+       250,
+       {11.71875f, -179.6875f, 207.03125f, 7.8125f},
+       kSlanted},
+      // Half of a stroke along the outline, and a pixel to each side of it with
+      // DirectWrite, but not for large text.
+      {"cjk", 0x3001, 6, {-1, -2, 5, 1}, kBold},
+      {"cjk", 0x3001, 16, {-1, -4, 10, 3}, kBold},
+      {"cjk", 0x3001, 33.3f, {0, -7, 19, 5}, kBold},
+      {"cjk", 0x3001, 64, {1, -12, 34, 9}, kBold},
+      {"cjk", 0x3001, 400, {12.5f, -75, 206.25f, 56.25f}, kBold},
+      {"cjk", ' ', 16, {}, kBold},
+      {"cff", 'H', 16, {-1, -12, 12, 1}, kBold},
+      {"hinted", 'H', 16, {-1, -12, 12, 1}, kBold},
+      // Images for 20 and 64 px, each of 4 by 4 pixels, which no bold changes.
+      {"cbdt", 'H', 16, {0, -4, 4, 0}},
+      {"cbdt", 'H', 20, {1, -4, 5, 0}},
+      {"cbdt", 'H', 20.43f, {0, -2, 2, 0}},
+      {"cbdt", 'H', 400, {6.25f, -25, 31.25f, 0}},
+      {"cbdt", 'H', 16, {0, -4, 5, 0}, kSlanted},
+      {"cbdt", 'H', 16, {0, -4, 4, 0}, kBold},
+      {"cbdt", '0', 400, {}},
+      // They come before the outlines, whose lower left corners they start at.
+      {"sbix", 'H', 16, {1, -3, 5, 1}},
+      {"sbix", 'H', 20, {1, -4, 6, 1}},
+      {"sbix", 'H', 33.3f, {2, -2, 5, 1}},
+      {"sbix", 'H', 400, {25, -18.75f, 56.25f, 12.5f}},
+      {"sbix", 'H', 16, {0, -3, 5, 1}, kSlanted},
+      {"sbix", 'H', 16, {1, -3, 5, 1}, kBold},
+      // "a" and the ideograph have layers, which no bold changes either.
+      {"colr0", 'a', 16, {0, -12, 5, 1}},
+      {"colr0", 'a', 16, {0, -12, 8, 1}, kSlanted},
+      {"colr0", 'a', 16, {0, -12, 5, 1}, kBold},
+      {"colr0", 0x6C34, 33.3f, {1, -29, 32, 3}},
+      {"colr0", 0x6C34, 400, {6.25f, -343.75f, 387.5f, 37.5f}},
+      {"colr0", 'x', 16, {-1, -9, 10, 1}, kBold},
+      // With instructions, up to 20 px has whole pixels from top to bottom, and
+      // every size is a whole one.
+      {"hinted", 'H', 16, {0, -11, 11, 0}},
+      {"hinted", 'b', 18.77f, {0, -14, 7, 0}},
+      {"hinted", 'b', 20, {0, -14, 7, 0}},
+      {"hinted", 'b', 20.43f, {0, -15, 7, 1}},
+      {"hinted", 'x', 33.3f, {0, -16, 17, 1}},
+      {"hinted", 'x', 16, {-1, -8, 10, 1}, kSlanted},
+  };
+  for (const Case& each : kCases) {
+    SCOPED_TRACE(std::string(each.name) + " " + std::to_string(each.size));
+    const scoped_refptr<const LoadedFace> face = LoadFace(each.name);
+    const std::optional<GlyphBounds> bounds = face->MeasureBounds(
+        GlyphOf(*face, each.character), each.size, each.style);
+    ASSERT_TRUE(bounds);
+    EXPECT_EQ(bounds->left, each.bounds.left);
+    EXPECT_EQ(bounds->top, each.bounds.top);
+    EXPECT_EQ(bounds->right, each.bounds.right);
+    EXPECT_EQ(bounds->bottom, each.bounds.bottom);
+  }
+  // Nothing says how far the drawings of `COLR` 1 go.
+  const scoped_refptr<const LoadedFace> colored = LoadedFace::Create(
+      *RemoveTrueTypeOutlines(*CreateLoadedFace("colr1")), {});
+  EXPECT_FALSE(colored->MeasureBounds(GlyphOf(*colored, 'a'), 16));
+  EXPECT_TRUE(colored->MeasureBounds(GlyphOf(*colored, 'b'), 16));
+}
+
+// Version 1 of `gasp` says for each size whether a font with instructions has
+// whole pixels from top to bottom, and comes before Skia's 20 px. Chrome was
+// not asked about these fonts.
+TEST(LoadedFaceTest, SmoothingByGasp) {
+  const auto top_and_bottom = [](base::span<const uint8_t> gasp, float size) {
+    const hb_tag_t without[] = {FontTag("gasp")};
+    const hb::unique_ptr<hb_face_t> file =
+        CopyTables(*CreateLoadedFace("hinted"), without);
+    hb_face_builder_add_table(file.get(), FontTag("gasp"),
+                              CreateBlob(gasp).get());
+    const hb::unique_ptr<hb_blob_t> blob(hb_face_reference_blob(file.get()));
+    const scoped_refptr<const LoadedFace> face = LoadedFace::Create(
+        *hb::unique_ptr<hb_face_t>(hb_face_create(blob.get(), 0)), {});
+    const std::optional<GlyphBounds> bounds =
+        face->MeasureBounds(GlyphOf(*face, 'H'), size);
+    CHECK(bounds);
+    return std::array{bounds->top, bounds->bottom};
+  };
+  constexpr std::array<float, 2> kSmoothed16{-12, 1};
+  constexpr std::array<float, 2> kWhole16{-11, 0};
+  constexpr std::array<float, 2> kSmoothed24{-18, 1};
+  constexpr std::array<float, 2> kWhole24{-17, 0};
+  // Smooth up to 16 px, and not above.
+  constexpr uint8_t kSmall[] = {0, 1, 0, 2, 0, 16, 0, 0x0F, 0xFF, 0xFF, 0, 7};
+  EXPECT_EQ(top_and_bottom(kSmall, 16), kSmoothed16);
+  EXPECT_EQ(top_and_bottom(kSmall, 24), kWhole24);
+  // The other way round.
+  constexpr uint8_t kLarge[] = {0, 1, 0, 2, 0, 16, 0, 7, 0xFF, 0xFF, 0, 0x0F};
+  EXPECT_EQ(top_and_bottom(kLarge, 16), kWhole16);
+  EXPECT_EQ(top_and_bottom(kLarge, 24), kSmoothed24);
+  // Version 0, no range for the size, and one range fewer than it says.
+  constexpr uint8_t kOld[] = {0, 0, 0, 1, 0xFF, 0xFF, 0, 0x0F};
+  EXPECT_EQ(top_and_bottom(kOld, 16), kWhole16);
+  constexpr uint8_t kShort[] = {0, 1, 0, 1, 0, 8, 0, 0x0F};
+  EXPECT_EQ(top_and_bottom(kShort, 16), kWhole16);
+  EXPECT_EQ(top_and_bottom(kShort, 24), kSmoothed24);
+  constexpr uint8_t kCut[] = {0, 1, 0, 2, 0xFF, 0xFF, 0, 0x0F};
+  EXPECT_EQ(top_and_bottom(kCut, 16), kWhole16);
 }
 
 TEST(LoadedFaceTest, WidthsWithFontations) {
@@ -295,6 +457,29 @@ TEST(LoadedFaceTest, NothingAtNoSize) {
     SCOPED_TRACE(name);
     const scoped_refptr<const LoadedFace> face = LoadFace(name);
     EXPECT_EQ(0, face->MeasureAdvance(GlyphOf(*face, 'H'), 0));
+  }
+}
+
+// Skia hints no text that Blink slants itself, so the letters are as high as
+// their outlines. Chrome was not asked about these.
+TEST(LoadedFaceTest, LettersOfSlantedText) {
+  struct Case {
+    float size;
+    float x_height;
+    float cap_height;
+  };
+  constexpr Case kCases[] = {
+      {16, 8.296875f, 11.671875f},
+      {33.3f, 17.25f, 24.296875f},
+      {1000, 518.066406f, 729.980469f},
+  };
+  const scoped_refptr<const LoadedFace> face = LoadFace("colr1");
+  for (const Case& each : kCases) {
+    SCOPED_TRACE(std::to_string(each.size));
+    const PlatformMetrics metrics =
+        face->GetMetrics(each.size, /*is_slanted=*/true);
+    EXPECT_WITHIN(kLetterSlack, each.x_height, metrics.x_height);
+    EXPECT_WITHIN(kLetterSlack, each.cap_height, metrics.cap_height);
   }
 }
 

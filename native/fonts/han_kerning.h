@@ -47,10 +47,10 @@
 #include <vector>
 
 #include "base/containers/span.h"
-#include "mitto/fonts/font_face.h"
-
 namespace mitto::fonts {
 
+class LayoutLocale;
+class MachineFace;
 class SimpleFontData;
 
 // Character types for the `HanKerning` class.
@@ -103,7 +103,11 @@ class HanKerning {
   // What a font's punctuation looks like.
   struct FontData {
     FontData() = default;
-    FontData(const FontFace& face, bool is_horizontal);
+    // Of the numbers of a Machine's face, or of the glyphs that a loaded one
+    // has for text in `locale`, at the font's size.
+    FontData(const SimpleFontData& font,
+             const LayoutLocale& locale,
+             bool is_horizontal);
 
     // True if this font has `halt` (or `vhal` if vertical).
     bool has_alternate_spacing = false;
@@ -118,6 +122,12 @@ class HanKerning {
     CharType type_for_dot = CharType::kOther;
     CharType type_for_colon = CharType::kOther;
     CharType type_for_semicolon = CharType::kOther;
+
+   private:
+    void ReadNumbers(const MachineFace& face, bool is_horizontal);
+    void MeasureGlyphs(const SimpleFontData& font,
+                       const LayoutLocale& locale,
+                       bool is_horizontal);
   };
 
   // For the part of `text` from `start` to `end`, which has one script. `text`
@@ -152,11 +162,13 @@ class HanKerning {
   };
 
   // Adds the places of the characters from `start` to `end` that `halt` or
-  // `vhal` narrows in `font`. False if the font trims nothing, or if `features`
-  // turn on one that excludes these, such as the `hwid` of a width variant.
+  // `vhal` narrows in `font`, for text in `locale`. False if the font trims
+  // nothing, or if `features` turn on one that excludes these, such as the
+  // `hwid` of a width variant.
   bool AppendIndices(uint32_t start,
                      uint32_t end,
                      const SimpleFontData& font,
+                     const LayoutLocale& locale,
                      base::span<const hb_feature_t> features,
                      Options options,
                      std::vector<uint32_t>& indices);

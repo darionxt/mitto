@@ -85,30 +85,29 @@ void ApplyInheritGridTemplateRows(StyleResolverState& state) {
 }
 
 void ApplyInitialPositionAnchor(StyleResolverState& state) {
-  state.builder().ResetPositionAnchor();
+  state.SetPositionAnchor(StyleKeywordOrName(CssValueId::kNormal));
 }
 
 void ApplyInheritPositionAnchor(StyleResolverState& state) {
-  state.builder().SetPositionAnchor(state.parent_style().PositionAnchor());
+  state.SetPositionAnchor(state.parent_style().PositionAnchor());
 }
 
 void ApplyValuePositionAnchor(StyleResolverState& state,
                               const CssValue& value) {
-  state.builder().SetPositionAnchor(
+  state.SetPositionAnchor(
       style_builder_converter::ConvertPositionAnchor(state, value));
 }
 
 void ApplyInitialPositionArea(StyleResolverState& state) {
-  state.builder().ResetPositionArea();
+  state.SetPositionArea(PositionArea());
 }
 
 void ApplyInheritPositionArea(StyleResolverState& state) {
-  state.builder().SetPositionArea(state.parent_style().GetPositionArea());
+  state.SetPositionArea(state.parent_style().GetPositionArea());
 }
 
 void ApplyValuePositionArea(StyleResolverState& state, const CssValue& value) {
-  state.builder().SetPositionArea(
-      style_builder_converter::ConvertPositionArea(state, value));
+  state.SetPositionArea(style_builder_converter::ConvertPositionArea(value));
 }
 
 void ApplyValuePositionTryFallbacks(StyleResolverState& state,

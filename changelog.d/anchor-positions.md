@@ -1,0 +1,1 @@
+- A Page, whose API stays private, places boxes by CSS anchor positioning, with `anchor()`, `anchor-size()`, `position-area`, `anchor-center` and the fallbacks of `position-try`, which `anchored()` in `@container` asks for, and `getComputedStyle()` gives the results, as Chrome's does ([runtime.md](docs/runtime.md#layout)).

@@ -454,12 +454,13 @@ std::optional<double> ValueInCanonicalUnit(
     case Node::Kind::kKeyword:
       return std::nullopt;
     case Node::Kind::kAnchorQuery: {
-      // Only layout knows where an anchor is, so the fallback counts.
       if (!resolver) {
         return std::nullopt;
       }
       const CssAnchorQuery& query = *node.anchor_query;
-      query.Reference(*resolver);
+      if (const std::optional<double> pixels = query.Evaluate(*resolver)) {
+        return pixels;
+      }
       if (!query.fallback || (percentages == MixedPercentages::kNeedLayout &&
                               !HasCanonicalUnit(node.category))) {
         return std::nullopt;

@@ -110,7 +110,8 @@ FontPlatformData::~FontPlatformData() = default;
 
 int32_t FontPlatformData::GetAdvance(Glyph glyph) const {
   if (const LoadedFace* const loaded = face_->AsLoadedFace()) {
-    return ToHarfBuzzPosition(loaded->MeasureAdvance(glyph, key_.size));
+    return ToHarfBuzzPosition(
+        loaded->MeasureAdvance(glyph, key_.size, key_.synthetic_italic));
   }
   return MeasureAdvance(face_->GetAdvance(glyph), glyph);
 }
@@ -186,7 +187,7 @@ HarfBuzzFace& FontPlatformData::GetHarfBuzzFace() const {
 
 PlatformMetrics FontPlatformData::GetMetrics() const {
   if (const LoadedFace* const loaded = face_->AsLoadedFace()) {
-    return loaded->GetMetrics(key_.size);
+    return loaded->GetMetrics(key_.size, key_.synthetic_italic);
   }
   // SkScalerContext_DW::generateFontMetrics().
   const FaceNumbers& face = machine_face_->numbers();

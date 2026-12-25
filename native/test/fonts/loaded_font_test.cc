@@ -6,12 +6,14 @@
 #include <stddef.h>
 
 #include <array>
+#include <iterator>
 #include <map>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
 
+#include "base/containers/span.h"
 #include "base/memory/ref_counted_memory.h"
 #include "base/memory/scoped_refptr.h"
 #include "base/strings/utf_string_conversions.h"
@@ -21,6 +23,8 @@
 #include "mitto/fonts/font_metrics_override.h"
 #include "mitto/fonts/font_orientation.h"
 #include "mitto/fonts/font_selection_types.h"
+#include "mitto/fonts/han_kerning.h"
+#include "mitto/fonts/layout_locale.h"
 #include "mitto/fonts/simple_font_data.h"
 #include "mitto/test/fonts/font_test_helpers.h"
 #include "mitto/test/fonts/loaded_fonts.h"
@@ -125,6 +129,197 @@ TEST(LoadedFontTest, LengthsOfVerticalText) {
     EXPECT_WITHIN(kWidthSlack,
                   LengthIn(each.file, description, u"\u6C34Ha\u6C34"),
                   each.length);
+  }
+}
+
+// Full-width punctuation next to other punctuation gives up a half of itself
+// where its ink leaves room for that, which goes by the pixels that Chrome
+// smooths the ink over. So a text can lose a half at one size and none at the
+// next. Each number says how many halves Chrome took from a text.
+TEST(LoadedFontTest, TrimmedPunctuation) {
+  static constexpr auto kTexts = std::to_array<std::u16string_view>({
+      u"\u6C34\uFF09\uFF08\u6C34",
+      u"\u6C34\u3002\uFF08\u6C34",
+      u"\u6C34\u3001\uFF09\u6C34",
+      u"\u6C34\uFF0C\uFF08\u6C34",
+      u"\u6C34\uFF0E\uFF09\u6C34",
+      u"\u6C34\uFF1A\uFF08\u6C34",
+      u"\u6C34\uFF1B\uFF08\u6C34",
+      u"\u6C34\uFF09\uFF1A\u6C34",
+      u"\u6C34\u201D\uFF08\u6C34",
+      u"\u6C34\uFF08\u201C\u6C34",
+      u"\u6C34\u2018\u201C\u6C34",
+  });
+  struct Case {
+    float size;
+    std::string_view horizontal;
+    std::string_view upright;
+  };
+  static constexpr Case kCases[] = {
+      {6, "10000010000", "10000000000"},
+      {7, "10000000000", "10000000000"},
+      {7.5f, "10000000000", "10000000000"},
+      {8, "10000010000", "10000000000"},
+      {8.75f, "10000000000", "10000000000"},
+      {9, "10000000000", "10000000000"},
+      {10, "10000010000", "10000000000"},
+      {10.5f, "10000010000", "10000000000"},
+      {11, "10000000000", "10000000000"},
+      {11.25f, "10000000000", "10000000000"},
+      {12, "10000010000", "10000000000"},
+      {12.5f, "10000010000", "10000000000"},
+      {13, "10000000000", "11111000000"},
+      {13.5f, "10000000000", "10000000000"},
+      {13.75f, "10000000000", "10000000000"},
+      {14, "10000010000", "10000000000"},
+      {15, "10000000000", "11111000000"},
+      {16, "10000010000", "10000000000"},
+      {16.25f, "10000010000", "10000000000"},
+      {16.5f, "10000010000", "10000000000"},
+      {17, "10000010000", "10000000000"},
+      {17.5f, "10000000000", "11111000000"},
+      {18, "10000010000", "10000000000"},
+      {18.75f, "10000010000", "10000000000"},
+      {19, "10000010000", "10000000000"},
+      {19.5f, "10000000000", "10000000000"},
+      {20, "10000111000", "11111000000"},
+      {21, "10000010000", "10000000000"},
+      {21.25f, "10000010000", "10000000000"},
+      {22, "10000010000", "10000000000"},
+      {22.5f, "10000010000", "10000000000"},
+      {23, "10000010000", "10000000000"},
+      {23.75f, "10000010000", "10000000000"},
+      {24, "10000111000", "10000000000"},
+      {25, "10000010000", "10000000000"},
+      {25.5f, "10000010000", "10000000000"},
+      {26, "10000010000", "11111000000"},
+      {26.25f, "10000010000", "10000000000"},
+      {27, "10000010000", "10000000000"},
+      {27.5f, "10000010000", "10000000000"},
+      {28, "10000111000", "11111000000"},
+      {28.5f, "10000010000", "10000000000"},
+      {28.75f, "10000010000", "10000000000"},
+      {29, "10000010000", "10000000000"},
+      {30, "10000010000", "11111000000"},
+      {31, "10000010000", "10000000000"},
+      {31.25f, "10000010000", "10000000000"},
+      {31.5f, "10000010000", "10000000000"},
+      {32, "10000111000", "10000000000"},
+      {32.5f, "10000010000", "11111000000"},
+      {33, "10000010000", "11111000000"},
+      {33.75f, "10000010000", "10000000000"},
+      {34, "10000010000", "10000000000"},
+      {34.5f, "10000010000", "11111000000"},
+      {35, "10000010000", "11111000000"},
+      {36, "10000111000", "10000000000"},
+      {36.25f, "10000010000", "11111000000"},
+      {37.5f, "10000010000", "11111000000"},
+      {38, "10000010111", "10000000000"},
+      {38.75f, "10000010000", "11111000000"},
+      {39, "10000010000", "10000000000"},
+      {40, "10000111111", "11111000000"},
+      {40.5f, "10000010000", "11111000000"},
+      {42, "10000010111", "11111000000"},
+      {43.5f, "10000010000", "11111000000"},
+      {44, "10000111111", "10000000000"},
+      {45, "10000010000", "11111000000"},
+      {46, "10000010111", "11111000000"},
+      {46.5f, "10000010000", "10000000000"},
+      {48, "10000111111", "11111000000"},
+      {50, "10000010111", "11111000000"},
+      {52, "10000111111", "11111000000"},
+      {54, "10000010111", "11111000000"},
+      {56, "10000111111", "11111000000"},
+      {58, "10000010111", "11111000000"},
+      {60, "10000111111", "11111000000"},
+      {62, "10000111111", "11111000000"},
+      {64, "10000111111", "11111000000"},
+      {72, "10000111111", "11111000000"},
+      {80, "10000111111", "11111000000"},
+      {96, "11111111111", "11111000000"},
+      {100, "11111111111", "11111000000"},
+      {125, "10000111111", "11111000000"},
+      {128, "11111111111", "11111000000"},
+      {150, "11111111111", "11111000000"},
+      {200, "11111111111", "11111000000"},
+  };
+  for (const Case& each : kCases) {
+    SCOPED_TRACE(std::to_string(each.size));
+    FontDescription description = DescriptionOf(each.size);
+    description.locale = LayoutLocale("ja");
+    FontDescription upright = description;
+    upright.orientation = FontOrientation::kVerticalUpright;
+    for (size_t i = 0; i < std::size(kTexts); ++i) {
+      const auto length_without = [&](char halves) {
+        const size_t left = 2 * kTexts[i].size() - (halves - '0');
+        return static_cast<float>(left) / 2 * each.size;
+      };
+      EXPECT_WITHIN(kWidthSlack, LengthIn("cjk", description, kTexts[i]),
+                    length_without(each.horizontal[i]));
+      EXPECT_WITHIN(kWidthSlack, LengthIn("cjk", upright, kTexts[i]),
+                    length_without(each.upright[i]));
+    }
+  }
+}
+
+TEST(LoadedFontTest, TypesOfPunctuation) {
+  const scoped_refptr<const SimpleFontData> font =
+      CreateLoadedFont("cjk")->GetFontData(DescriptionOf(20),
+                                           FontSelectionCapabilities());
+  // The font keeps the answers for two of these at a time.
+  for (const char* const language : {"ja", "en-US", "zh-Hant", "ja"}) {
+    const LayoutLocale locale(language);
+    const HanKerning::FontData horizontal = font->HanKerningData(locale, true);
+    EXPECT_TRUE(horizontal.has_alternate_spacing);
+    EXPECT_FALSE(horizontal.has_contextual_spacing);
+    EXPECT_FALSE(horizontal.is_quote_fullwidth);
+    EXPECT_EQ(horizontal.type_for_dot, HanKerningCharType::kOther);
+    EXPECT_EQ(horizontal.type_for_colon, HanKerningCharType::kMiddle);
+    const HanKerning::FontData upright = font->HanKerningData(locale, false);
+    EXPECT_TRUE(upright.has_alternate_spacing);
+    EXPECT_FALSE(upright.is_quote_fullwidth);
+    EXPECT_EQ(upright.type_for_dot, HanKerningCharType::kClose);
+    EXPECT_EQ(upright.type_for_colon, HanKerningCharType::kOther);
+  }
+  // This one has no half widths.
+  EXPECT_FALSE(CreateLoadedFont("plain")
+                   ->GetFontData(DescriptionOf(20), FontSelectionCapabilities())
+                   ->HanKerningData(LayoutLocale("ja"), true)
+                   .has_alternate_spacing);
+}
+
+// Blink's own slant takes the ink of closing punctuation over the middle, and
+// none of it upwards or downwards. Skia's bold takes it further to every side.
+TEST(LoadedFontTest, TypesOfPunctuationInSyntheticStyles) {
+  struct Case {
+    bool is_bold;
+    bool is_slanted;
+    HanKerningCharType horizontal;
+    HanKerningCharType upright;
+  };
+  static constexpr Case kCases[] = {
+      {false, false, HanKerningCharType::kClose, HanKerningCharType::kClose},
+      {false, true, HanKerningCharType::kOther, HanKerningCharType::kClose},
+      {true, false, HanKerningCharType::kOther, HanKerningCharType::kOther},
+  };
+  for (const Case& each : kCases) {
+    SCOPED_TRACE(std::to_string(each.is_bold));
+    SCOPED_TRACE(std::to_string(each.is_slanted));
+    FontDescription description = DescriptionOf(100);
+    description.is_synthetic_bold = each.is_bold;
+    description.is_synthetic_italic = each.is_slanted;
+    const scoped_refptr<const SimpleFontData> font =
+        CreateLoadedFont("cjk")->GetFontData(description,
+                                             FontSelectionCapabilities());
+    EXPECT_EQ(font->platform_data().key().synthetic_bold, each.is_bold);
+    EXPECT_EQ(font->platform_data().key().synthetic_italic, each.is_slanted);
+    const LayoutLocale locale("ja");
+    const HanKerning::FontData horizontal = font->HanKerningData(locale, true);
+    EXPECT_EQ(horizontal.type_for_dot, each.horizontal);
+    EXPECT_EQ(horizontal.is_quote_fullwidth, !each.is_bold && !each.is_slanted);
+    const HanKerning::FontData upright = font->HanKerningData(locale, false);
+    EXPECT_EQ(upright.type_for_dot, each.upright);
+    EXPECT_FALSE(upright.is_quote_fullwidth);
   }
 }
 
@@ -305,6 +500,93 @@ TEST(LoadedFontTest, LinesThatDescriptorsSay) {
     // Half of the gap is above the text.
     EXPECT_EQ(metrics.ascent + floorf(roundf(metrics.line_gap) / 2),
               each.baseline);
+  }
+}
+
+// The widths of text that Blink makes bold or slants itself, which Chrome was
+// asked for at the scales 1, 1.25, 1.5 and 2. Skia hints none of the slanted
+// text.
+TEST(LoadedFontTest, WidthsInMadeUpStyles) {
+  struct Case {
+    float size;
+    float h_width;
+    float a_width;
+  };
+  // Of "plain" and "cff", whose glyphs are the same in each style.
+  static constexpr Case kOneWeight[] = {
+      {16, 11.21875f, 5.328125f},
+      {20, 14.03125f, 6.671875f},
+      {24, 16.828125f, 8},
+      {32, 22.4375f, 10.65625f},
+      {33.3f, 23.34375f, 11.09375f},
+      {41.625f, 29.1875f, 13.875f},
+      {49.95f, 35.015625f, 16.640625f},
+      {66.6f, 46.6875f, 22.1875f},
+      {1000, 701, 333},
+      {1250, 876.25f, 416.25f},
+      {1500, 1051.5f, 499.5f},
+      {2000, 1402, 666},
+  };
+  // Of "cff2" and "avar2", whose axis makes them bold.
+  static constexpr Case kRegular[] = {
+      {16, 11.21875f, 5.328125f},
+      {20, 14.03125f, 6.671875f},
+      {24, 16.828125f, 8},
+      {32, 22.4375f, 10.65625f},
+      {33.3f, 23.34375f, 11.09375f},
+      {41.625f, 29.171875f, 13.859375f},
+      {49.95f, 35.015625f, 16.640625f},
+      {66.6f, 46.6875f, 22.1875f},
+      {1000, 701, 333},
+      {1250, 876.25f, 416.25f},
+      {1500, 1051.5f, 499.5f},
+      {2000, 1402, 666},
+  };
+  // The same at the weight 700.
+  static constexpr Case kBold[] = {
+      {16, 12.046875f, 21.328125f},
+      {20, 15.046875f, 26.671875f},
+      {24, 18.0625f, 32},
+      {32, 24.078125f, 42.65625f},
+      {33.3f, 25.046875f, 44.390625f},
+      {41.625f, 31.296875f, 55.46875f},
+      {49.95f, 37.5625f, 66.578125f},
+      {66.6f, 50.09375f, 88.78125f},
+      {1000, 752, 1333},
+      {1250, 940, 1666.25f},
+      {1500, 1128, 1999.5f},
+      {2000, 1504, 2666},
+  };
+  const auto check = [](std::string_view file, bool is_bold, bool is_slanted,
+                        base::span<const Case> cases) {
+    SCOPED_TRACE(file);
+    for (const Case& each : cases) {
+      FontDescription description = DescriptionOf(each.size);
+      description.weight = is_bold ? kBoldWeightValue : kNormalWeightValue;
+      description.is_synthetic_bold = is_bold;
+      description.style = is_slanted ? kItalicSlopeValue : kNormalSlopeValue;
+      description.is_italic_keyword = is_slanted;
+      description.is_synthetic_italic = is_slanted;
+      EXPECT_WITHIN(kWidthSlack, LengthIn(file, description, u"H"),
+                    each.h_width);
+      // The accent and the character for private use have no width.
+      for (std::u16string_view text : {u"a", u"a\u0301", u"a\uE000"}) {
+        EXPECT_WITHIN(kWidthSlack, LengthIn(file, description, text),
+                      each.a_width);
+      }
+    }
+  };
+  for (const bool is_bold : {false, true}) {
+    for (const bool is_slanted : {false, true}) {
+      check("plain", is_bold, is_slanted, kOneWeight);
+      check("cff", is_bold, is_slanted, kOneWeight);
+      check("cff2", is_bold, is_slanted, is_bold ? kBold : kRegular);
+    }
+    check("avar2", is_bold, /*is_slanted=*/true, is_bold ? kBold : kRegular);
+    // Upright, Skia's automatic hinter has a say in the smaller ones, which is
+    // not known here.
+    check("avar2", is_bold, /*is_slanted=*/false,
+          base::span(is_bold ? kBold : kRegular).last(4u));
   }
 }
 
