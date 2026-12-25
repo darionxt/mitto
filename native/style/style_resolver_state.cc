@@ -110,6 +110,7 @@ const CssToLengthConversionData& StyleResolverState::LengthConversionData() {
     conversion_data_.emplace(builder_, &parent_style(), root_style(),
                              viewport_size_, builder_.EffectiveZoom(),
                              length_conversion_flags_, &element());
+    conversion_data_->SetValueTree(value_tree_);
     if (has_line_height_) {
       // By the document element's own style, whatever root_style() is.
       conversion_data_->SetLineHeights(
@@ -129,10 +130,19 @@ CssToLengthConversionData StyleResolverState::UnzoomedLengthConversionData() {
 
 CssToLengthConversionData StyleResolverState::UnzoomedLengthConversionData(
     const FontSizeStyle& font) {
-  return CssToLengthConversionData(
+  CssToLengthConversionData data(
       builder_.GetWritingMode(), {font, root_style()},
       {parent_style().GetFontSizeStyle(), root_style()}, viewport_size_,
       /*zoom=*/1, length_conversion_flags_, &element());
+  data.SetValueTree(value_tree_);
+  return data;
+}
+
+void StyleResolverState::SetValueTree(const Node* tree) {
+  value_tree_ = tree;
+  if (conversion_data_) {
+    conversion_data_->SetValueTree(tree);
+  }
 }
 
 void StyleResolverState::SetZoom(float zoom) {
@@ -146,6 +156,14 @@ void StyleResolverState::SetWritingMode(WritingMode writing_mode) {
   if (builder_.GetWritingMode() != writing_mode) {
     builder_.SetWritingMode(writing_mode);
     InvalidateLengthConversionData();
+    font_builder_.DidChangeWritingMode();
+  }
+}
+
+void StyleResolverState::SetTextOrientation(ETextOrientation text_orientation) {
+  if (builder_.GetTextOrientation() != text_orientation) {
+    builder_.SetTextOrientation(text_orientation);
+    font_builder_.DidChangeTextOrientation();
   }
 }
 

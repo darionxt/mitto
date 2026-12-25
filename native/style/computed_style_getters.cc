@@ -23,19 +23,28 @@
 // along with this library; see the file COPYING.LIB.  If not, write to
 // the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
 // Boston, MA 02110-1301, USA.
+//
+// Copyright 2019 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
 
 #include "mitto/style/computed_style_getters.h"
 
+#include <algorithm>
+#include <initializer_list>
 #include <set>
 #include <string>
 
 #include "base/check.h"
+#include "base/memory/scoped_refptr.h"
+#include "base/no_destructor.h"
 #include "base/strings/utf_string_conversion_utils.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/fonts/font.h"
 #include "mitto/fonts/simple_font_data.h"
 #include "mitto/style/length_functions.h"
 #include "mitto/style/style_initial_data.h"
+#include "mitto/style/style_will_change_data.h"
 #include "mitto/style/variable_names.h"
 #include "mitto/text/capitalize.h"
 #include "mitto/text/case_map.h"
@@ -176,6 +185,14 @@ bool ComputedStyleGetters::IsDisplayWebkitBox() const {
          Display() == EDisplay::kWebkitInlineBox;
 }
 
+// static
+const ComputedGridTrackList& ComputedStyleGetters::ComputedGridTemplate(
+    const ComputedGridTrackList* template_tracks) {
+  static const base::NoDestructor<scoped_refptr<ComputedGridTrackList>> kEmpty(
+      base::MakeRefCounted<ComputedGridTrackList>());
+  return template_tracks ? *template_tracks : **kEmpty;
+}
+
 bool ComputedStyleGetters::IsDisplayGrid() const {
   return Display() == EDisplay::kGrid || Display() == EDisplay::kInlineGrid;
 }
@@ -245,6 +262,26 @@ bool ComputedStyleGetters::HasBoxDecorationBackground() const {
   // A visited link's color has the same alpha.
   return ResolvedColor(BackgroundColor()).Alpha() > 0 || HasBorder() ||
          EffectiveAppearance() != AppearanceValue::kNone || BoxShadow();
+}
+
+bool ComputedStyleGetters::HasWillChangeAnyTransformProperty() const {
+  // What the will-change longhand's ApplyValue() sets as
+  // has_any_transform_property.
+  const StyleWillChangeData* will_change = WillChange();
+  if (!will_change) {
+    return false;
+  }
+  return std::ranges::any_of(
+      std::initializer_list<CssPropertyId>{
+          CssPropertyId::kTransform, CssPropertyId::kPerspective,
+          CssPropertyId::kTransformStyle, CssPropertyId::kTranslate,
+          CssPropertyId::kScale, CssPropertyId::kRotate,
+          CssPropertyId::kOffsetPath, CssPropertyId::kOffsetPosition},
+      [&](CssPropertyId id) { return will_change->Longhands().Has(id); });
+}
+
+bool ComputedStyleGetters::HasWillChangeProperty(CssPropertyId id) const {
+  return WillChange() && WillChange()->Longhands().Has(id);
 }
 
 bool ComputedStyleGetters::HasStackingGroupingProperty() const {
@@ -391,6 +428,18 @@ FontHeight ComputedStyleGetters::GetFontHeight() const {
       GetFontBaseline());
 }
 
+float ComputedStyleGetters::ComputedFontSize() const {
+  return GetFontDescription().computed_size;
+}
+
+LayoutUnit ComputedStyleGetters::ComputedFontSizeAsFixed() const {
+  return LayoutUnit::FromFloatRound(ComputedFontSize());
+}
+
+int ComputedStyleGetters::FontSize() const {
+  return static_cast<int>(GetFontDescription().computed_size + 0.5f);
+}
+
 LayoutUnit ComputedStyleGetters::ComputedLineHeightAsFixed() const {
   const Length& line_height = LineHeight();
   // The font's own spacing, for normal.
@@ -399,9 +448,7 @@ LayoutUnit ComputedStyleGetters::ComputedLineHeightAsFixed() const {
         GetFont()->GetFont().PrimaryFont().metrics().line_spacing);
   }
   if (line_height.HasPercent()) {
-    return MinimumValueForLength(
-        line_height,
-        LayoutUnit::FromFloatRound(GetFontDescription().computed_size));
+    return MinimumValueForLength(line_height, ComputedFontSizeAsFixed());
   }
   DCHECK(line_height.IsFixed());
   return LayoutUnit::FromFloatRound(line_height.Pixels());
@@ -495,6 +542,17 @@ TextEmphasisMark ComputedStyleGetters::GetTextEmphasisMark() const {
   const bool is_upright = GetWritingMode() == WritingMode::kVerticalRl ||
                           GetWritingMode() == WritingMode::kVerticalLr;
   return is_upright ? TextEmphasisMark::kSesame : TextEmphasisMark::kDot;
+}
+
+LineLogicalSide ComputedStyleGetters::GetTextEmphasisLineLogicalSide() const {
+  const TextEmphasisPosition position = GetTextEmphasisPosition();
+  if (IsHorizontalWritingMode()) {
+    return IsOver(position) ? LineLogicalSide::kOver : LineLogicalSide::kUnder;
+  }
+  if (GetWritingMode() != WritingMode::kSidewaysLr) {
+    return IsRight(position) ? LineLogicalSide::kOver : LineLogicalSide::kUnder;
+  }
+  return IsLeft(position) ? LineLogicalSide::kOver : LineLogicalSide::kUnder;
 }
 
 mitto::Color ComputedStyleGetters::GetCurrentColor() const {

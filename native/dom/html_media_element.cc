@@ -61,4 +61,22 @@ void HTMLMediaElement::SetPreload(const std::u16string& value) {
   SetAttributeWithoutValidation(u"preload", value);
 }
 
+Element::FocusableState HTMLMediaElement::SupportsFocus() const {
+  // ShouldShowControls(): a document in which scripts run shows them by its
+  // controls attribute. No document of a Page is a media document.
+  if (FindAttribute(u"controls")) {
+    return FocusableState::kFocusable;
+  }
+  return HTMLElement::SupportsFocus();
+}
+
+Element::FocusableState HTMLMediaElement::IsFocusableState() const {
+  // No element of a Page is in full screen.
+  return SupportsFocus();
+}
+
+int32_t HTMLMediaElement::DefaultTabIndex() const {
+  return 0;
+}
+
 }  // namespace mitto

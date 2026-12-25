@@ -106,6 +106,7 @@
 #include "mitto/css/css_parser_mode.h"
 #include "mitto/dom/document_parser.h"
 #include "mitto/dom/fetcher.h"
+#include "mitto/dom/focus_params.h"
 #include "mitto/dom/heap_vector.h"
 #include "mitto/dom/html_collection.h"
 #include "mitto/dom/inline_style_sheet_cache.h"
@@ -188,8 +189,11 @@ enum class LayoutReason {
   // An object or embed element or an image button, which loads what it names
   // once it has a box.
   kPluginElements,
+  // An element that has the focus, which loses it once it can't have it any
+  // more, as each of Blink's layouts checks.
+  kFocusedElement,
   kMinValue = kPluginElements,
-  kMaxValue = kPluginElements,
+  kMaxValue = kFocusedElement,
 };
 
 class Document : public Node {
@@ -431,7 +435,55 @@ class Document : public Node {
   bool InDesignMode() const { return design_mode_; }
   void SetDesignMode(const std::u16string& value);
   Element* ScrollingElement() const;
+  // DocumentOrShadowRoot's activeElement: the focused element, retargeted
+  // into the document, or else the body.
   Element* ActiveElement() const;
+
+  // The focus, as Blink's Document has it (document_focus.cc).
+  //
+  // Blink's GetFrame(): the frame that shows the document, or null.
+  Frame* GetFrame() const;
+  // The element of the document that has the focus, or null for none, as
+  // when the viewport has it.
+  Element* FocusedElement() const { return focused_element_.Get(); }
+  // Blink's SetFocusedElement(): the HTML Standard's focus update steps, which
+  // move the focus to `element`, an element of this document, or take it
+  // away for null, with the blur, focusout, focus and focusin events, as
+  // `params` say. False if a listener moved the focus somewhere else, or if
+  // `element` can't have it.
+  bool SetFocusedElement(Element* element, const FocusParams& params);
+  // No element has the focus.
+  void ClearFocusedElement(
+      BlurEventBehavior blur_event_behavior = BlurEventBehavior::kFire);
+  // The HTML Standard's focus fixup as `node` is removed, or its children are
+  // for `among_children_only`: the focused element in it loses the focus,
+  // which moveBefore() keeps. Whether it did, which fires events.
+  bool RemoveFocusedElementOfSubtree(Node& node,
+                                     bool among_children_only = false);
+  // After a layout: a focused element that can't have the focus any more
+  // loses it, with a blur event, in a task.
+  void ClearFocusedElementIfNeeded();
+  // hasFocus(): whether a frame inside the one that shows the document, or
+  // that one, has the focus.
+  bool HasFocus() const;
+  // How the focus came last to the element that had it, by the user, which
+  // :focus-visible reads, and whether a key was pressed since a click.
+  FocusType LastFocusType() const { return last_focus_type_; }
+  void SetLastFocusType(FocusType last_focus_type) {
+    last_focus_type_ = last_focus_type;
+  }
+  bool HadKeyboardEvent() const { return had_keyboard_event_; }
+  void SetHadKeyboardEvent(bool had_keyboard_event) {
+    had_keyboard_event_ = had_keyboard_event;
+  }
+  // The options that the focused element got the focus with.
+  const bindings::FocusOptions* GetFocusOptions() const {
+    return focus_options_ ? &*focus_options_ : nullptr;
+  }
+  // TreeScope::AdjustedFocusedElement() of `root`, this document or a shadow
+  // root in it: the focused element or the element of the frame inside that
+  // has the focus, retargeted into the tree of `root`, or null.
+  Element* AdjustedFocusedElementIn(const Node& root) const;
   // What a page of a tab in front reads, which a document of no window is
   // not, as Blink's documents without a page say, nor one that a navigation
   // unloads, from its visibilitychange on, nor one that the back/forward
@@ -1413,6 +1465,14 @@ class Document : public Node {
   // popover that the hint stack opened from, if any.
   HeapVector<HTMLElement>& PopoverAutoStack() { return popover_auto_stack_; }
   HeapVector<HTMLElement>& PopoverHintStack() { return popover_hint_stack_; }
+  // The modal dialogs and the open popovers, the topmost last. The backdrop of
+  // each, which Blink has here too, is right below it.
+  const HeapVector<Element>& TopLayerElements() const {
+    return top_layer_elements_;
+  }
+  void AddToTopLayer(Element& element);
+  // Blink keeps one that a transition of `overlay` hides until that ends.
+  void RemoveFromTopLayer(const Element& element);
   HTMLElement* PopoverHintStackParent() const {
     return popover_hint_stack_parent_.Get();
   }
@@ -1473,6 +1533,11 @@ class Document : public Node {
 
   // What RequestLayoutInFrame() asked for.
   void UpdateLayoutInFrame();
+  // The engine for the window that shows the document.
+  StyleEngine& EnsureStyleEngineOfWindow();
+  // Brings the style of the element that holds the document's frame up to date,
+  // if there is one, as the document's own styles go by it.
+  void UpdateStyleOfFrameOwner();
   // The list of `tree_root`, the document or one of its shadow roots, or null
   // until something has asked for it.
   static StyleSheetList* ExistingStyleSheetsOf(Node& tree_root);
@@ -1703,6 +1768,7 @@ class Document : public Node {
   bool page_hidden_ = false;
   // Whether its freeze event runs.
   bool freezing_in_progress_ = false;
+  HeapVector<Element> top_layer_elements_;
   HeapVector<HTMLElement> popover_auto_stack_;
   HeapVector<HTMLElement> popover_hint_stack_;
   cppgc::Member<HTMLElement> popover_hint_stack_parent_;
@@ -1711,6 +1777,17 @@ class Document : public Node {
   cppgc::Member<Node> popover_removal_root_;
   bool state_preserving_atomic_move_in_progress_ = false;
   cppgc::Member<ContentSecurityPolicy> content_security_policy_;
+  cppgc::Member<Element> focused_element_;
+  std::optional<bindings::FocusOptions> focus_options_;
+  FocusType last_focus_type_ = FocusType::kNone;
+  bool had_keyboard_event_ = false;
+  // Blink's clear_focused_element_timer_: whether its task is posted, and the
+  // count of SetFocusedElement() calls, each of which stops it.
+  bool clear_focused_element_task_posted_ = false;
+  uint64_t focus_change_count_ = 0;
+  // Whether ClearFocusedElementIfNeeded() runs, whose focusability checks may
+  // lay out the boxes again.
+  bool is_clearing_focused_element_if_needed_ = false;
 };
 
 // The HTML Standard's ignore-destructive-writes counter of `document`, which

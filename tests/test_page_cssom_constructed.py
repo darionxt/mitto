@@ -27,7 +27,11 @@ _SCRIPT = (_TESTS / "cssom_constructed_cases.js").read_text(encoding="utf-8")
 _CASES: dict[str, Any] = json.loads(
     (_TESTS / "data" / "cssom_constructed_cases.json").read_text(encoding="utf-8"),
 )["cases"]
-_FRAME_CASES = ["sheets of other documents", "a shadow root that moves to another document"]
+_FRAME_CASES = [
+    "sheets of other documents",
+    "a shadow root that moves to another document",
+    "the styles of a shadow tree that moves to another document",
+]
 
 # An @import after a rule is none, so it gives no warning, and insertRule() throws instead.
 _IMPORTS_SCRIPT = """(() => {

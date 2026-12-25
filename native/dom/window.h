@@ -310,6 +310,12 @@ class Window final : public WindowProperties, public ExecutionContext {
   // listeners let it, from a later task, and reads closed from now on. The
   // Page's own window does not close, a Known Gap.
   void Close();
+  // DOMWindow::focus(): the window's frame takes the focus, as a script may
+  // move it without a user's activation in Chrome. The page has the focus
+  // always, and a top-level window does not come to the front, a Known Gap.
+  void Focus();
+  // DOMWindow::blur(), which does nothing in Chrome.
+  void Blur() {}
   // LocalDOMWindow::stop(): the window's frame stops loading, as
   // FrameLoader::StopAllLoaders() has it with abort_client: its frames', its
   // document's parse and fetches, and the navigation that waits. A window

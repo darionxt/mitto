@@ -57,8 +57,8 @@ class TestElement : public Data::ElementContext {
  public:
   std::optional<double> ContainerWidth() const override { return 300; }
   std::optional<double> ContainerHeight() const override { return 200; }
-  double SiblingIndex() const override { return 2; }
-  double SiblingCount() const override { return 5; }
+  double SiblingIndex(const Node* value_tree) const override { return 2; }
+  double SiblingCount(const Node* value_tree) const override { return 5; }
   double RandomBaseValue(const CssRandomKey& key) const override { return 0.5; }
 };
 

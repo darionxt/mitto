@@ -38,6 +38,7 @@
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/event.h"
+#include "mitto/dom/focus_params.h"
 #include "mitto/dom/form_control_attributes.h"
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/opaque_range.h"
@@ -122,8 +123,9 @@ void TextControlElement::SetSelectionDirection(
 
 void TextControlElement::Select() {
   SetSelectionRangeForBinding(0, std::numeric_limits<uint32_t>::max());
-  // Blink then focuses the control, which a Page has no focus for (roadmap,
-  // M9).
+  // Not SelectionBehaviorOnFocus::kRestore, which would scroll to show the
+  // selection.
+  Focus(FocusParams(SelectionBehaviorOnFocus::kNone, FocusType::kScript));
   RestoreCachedSelection();
 }
 
@@ -231,8 +233,9 @@ bool TextControlElement::SetSelectionRange(
   }
   const bool did_change = CacheSelection(start, end, direction);
 
-  // ShouldApplySelectionCache(): no element has focus, so the cached
-  // selection is the selection.
+  // ShouldApplySelectionCache(): the cached selection is the selection, as
+  // that of a control with no focus is, since a focused control keeps no
+  // selection of an inner editor in the frame's (a Known Gap).
   if (did_change) {
     ScheduleSelectionchangeEventOnThisOrDocument();
   }

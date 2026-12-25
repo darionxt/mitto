@@ -3,6 +3,8 @@
 # box and its node hold each other. The directories in here have lists of their
 # own.
 mitto_layout_sources = [
+  "//mitto/layout/absolute_utils.cc",
+  "//mitto/layout/absolute_utils.h",
   "//mitto/layout/adjust_for_absolute_zoom.h",
   "//mitto/layout/baseline_utils.h",
   "//mitto/layout/block_break_token.cc",
@@ -57,6 +59,8 @@ mitto_layout_sources = [
   "//mitto/layout/layout_result.h",
   "//mitto/layout/layout_text.cc",
   "//mitto/layout/layout_text.h",
+  "//mitto/layout/layout_text_combine.cc",
+  "//mitto/layout/layout_text_combine.h",
   "//mitto/layout/layout_text_fragment.cc",
   "//mitto/layout/layout_text_fragment.h",
   "//mitto/layout/layout_utils.cc",
@@ -78,6 +82,8 @@ mitto_layout_sources = [
   "//mitto/layout/min_max_sizes_cache.h",
   "//mitto/layout/oof_positioned_node.cc",
   "//mitto/layout/oof_positioned_node.h",
+  "//mitto/layout/out_of_flow_layout_part.cc",
+  "//mitto/layout/out_of_flow_layout_part.h",
   "//mitto/layout/physical_box_fragment.cc",
   "//mitto/layout/physical_box_fragment.h",
   "//mitto/layout/physical_fragment.cc",
@@ -98,6 +104,8 @@ mitto_layout_sources = [
   "//mitto/layout/simplified_layout_algorithm.h",
   "//mitto/layout/space_utils.cc",
   "//mitto/layout/space_utils.h",
+  "//mitto/layout/sticky_position.cc",
+  "//mitto/layout/sticky_position.h",
   "//mitto/layout/style_variant.h",
   "//mitto/layout/unpositioned_float.h",
   "//mitto/layout/used_lengths.cc",

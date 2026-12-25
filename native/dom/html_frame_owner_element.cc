@@ -5,6 +5,14 @@
 //           (C) 2001 Dirk Mueller (mueller@kde.org)
 // Copyright (C) 2004, 2006, 2008, 2009 Apple Inc. All rights reserved.
 // Copyright (C) 2009 Ericsson AB. All rights reserved.
+//           (C) 2006 Alexey Proskuryakov (ap@webkit.org)
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2011, 2012 Apple Inc. All
+// rights reserved.
+// Copyright (C) 2008, 2009 Torch Mobile Inc. All rights reserved.
+// (http://www.torchmobile.com/)
+// Copyright (C) 2008, 2009, 2011, 2012 Google Inc. All rights reserved.
+// Copyright (C) 2010 Nokia Corporation and/or its subsidiary(-ies)
+// Copyright (C) Research In Motion Limited 2010-2011. All rights reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -32,6 +40,7 @@
 #include <vector>
 
 #include "base/functional/bind.h"
+#include "base/numerics/safe_conversions.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/string_util.h"
@@ -41,13 +50,17 @@
 #include "mitto/dom/document.h"
 #include "mitto/dom/event.h"
 #include "mitto/dom/fetcher.h"
+#include "mitto/dom/focus_controller.h"
 #include "mitto/dom/frame.h"
 #include "mitto/dom/frame_navigation.h"
 #include "mitto/dom/html_parser_idioms.h"
 #include "mitto/dom/permissions_policy.h"
 #include "mitto/dom/permissions_policy_parser.h"
+#include "mitto/dom/style_engine.h"
+#include "mitto/dom/style_version.h"
 #include "mitto/dom/window.h"
 #include "mitto/mime_types.h"
+#include "mitto/style/computed_style.h"
 #include "url/gurl.h"
 #include "url/url_constants.h"
 #include "v8/include/cppgc/persistent.h"
@@ -201,6 +214,35 @@ Node::InsertionNotificationRequest HTMLFrameOwnerElement::InsertedInto(
       kInsertionShouldCallDidNotifySubtreeInsertions;
 }
 
+void HTMLFrameOwnerElement::DidRecalcStyle(const ComputedStyle& style) {
+  may_have_box_ = !style.IsEnsuredInDisplayNone();
+  const bool had_box = std::exchange(last_style_had_box_, may_have_box_);
+  if (!may_have_box_ && content_frame_) {
+    AwaitChangeForBox();
+  }
+  const Element* const parent = FlatTreeParentElement();
+  if (parent && parent->LastComputedStyle()->IsEnsuredInDisplayNone() &&
+      !had_box) {
+    // Blink gives it no style, but for a script that asks for it. One that it
+    // had goes as the parent is hidden, which counts as below.
+    return;
+  }
+  // StyleEngine::ResolveColorSchemeForEmbedding().
+  const bool prefers_dark = !may_have_box_ || style.ColorSchemeFlagsIsNormal()
+                                ? GetDocument().GetStyleEngine()->PrefersDark()
+                                : style.DarkColorScheme();
+  if (prefers_dark_ == prefers_dark) {
+    return;
+  }
+  prefers_dark_ = prefers_dark;
+  const Window* const window = ContentWindow();
+  if (StyleEngine* const engine = window && window->HasDocument()
+                                      ? window->GetDocument().GetStyleEngine()
+                                      : nullptr) {
+    engine->SetPrefersDark(prefers_dark);
+  }
+}
+
 void HTMLFrameOwnerElement::DidNotifySubtreeInsertionsToDocument() {
   // HTMLFrameElementBase::DidNotifySubtreeInsertionsToDocument(): only in a
   // document that has a frame, and only once.
@@ -272,6 +314,14 @@ void HTMLFrameOwnerElement::ParseFrameAttribute(
                           : std::u16string());
   } else if (name.local_name == u"id" || name.local_name == u"name") {
     frame_name_ = new_value ? *new_value : std::u16string();
+  } else if ((name.local_name == u"marginwidth" ||
+              name.local_name == u"marginheight") &&
+             (HasHTMLTagName(u"iframe") || HasHTMLTagName(u"frame"))) {
+    const std::optional<uint32_t> value =
+        new_value ? ParseHTMLNonNegativeInteger(*new_value) : std::nullopt;
+    SetMargin(
+        name.local_name, value ? base::saturated_cast<int32_t>(*value) : -1,
+        name.local_name == u"marginwidth" ? margin_width_ : margin_height_);
   } else if (name.local_name == u"sandbox" && HasHTMLTagName(u"iframe")) {
     // It holds from the frame's next navigation on.
     sandbox_flags_ = SandboxFlags::kNone;
@@ -355,6 +405,22 @@ void HTMLFrameOwnerElement::ParseFrameAttribute(
   if (did_change_attributes && content_frame_) {
     content_frame_->DidChangeIframeAttributes();
   }
+}
+
+void HTMLFrameOwnerElement::SetMargin(std::u16string_view name,
+                                      int32_t value,
+                                      int32_t& margin) {
+  if (margin == value) {
+    return;
+  }
+  // Document::WillChangeFrameOwnerProperties().
+  Window* const window = ContentWindow();
+  HTMLElement* const body =
+      window && window->HasDocument() ? window->GetDocument().Body() : nullptr;
+  if (body) {
+    body->SetReflectedIntegerAttribute(name, value);
+  }
+  margin = value;
 }
 
 PermissionsPolicy* HTMLFrameOwnerElement::FeaturePolicy() {
@@ -472,6 +538,7 @@ void HTMLFrameOwnerElement::OpenURL() {
     if (!content_frame_) {
       return;
     }
+    DidCreateFrame(*window);
     // A frame that the element makes again, once it has had a lazy one, does
     // not wait.
     if (!has_lazy_load_observer_ && LazyLoadIfPossible(url)) {
@@ -529,6 +596,7 @@ bool HTMLFrameOwnerElement::LoadOrRedirectSubframe(const GURL& url,
   if (!content_frame_) {
     return false;
   }
+  DidCreateFrame(*window);
   if (!has_lazy_load_observer_ &&
       LazyLoadIfPossible(url, replace_current_item)) {
     return true;
@@ -618,6 +686,47 @@ bool HTMLFrameOwnerElement::LazyLoadIfPossible(const GURL& url,
   return true;
 }
 
+void HTMLFrameOwnerElement::DidCreateFrame(Window& window) {
+  may_have_box_ = false;
+  MayHaveBoxAfterFrame(window);
+}
+
+void HTMLFrameOwnerElement::AwaitChangeForBox() {
+  if (std::exchange(awaits_change_for_box_, true)) {
+    return;
+  }
+  RunAtNextStyleChange(base::BindOnce(
+      [](const cppgc::WeakPersistent<HTMLFrameOwnerElement>& element) {
+        if (!element) {
+          return;
+        }
+        element->awaits_change_for_box_ = false;
+        if (Window* const window = element->GetDocument().DefaultView()) {
+          element->MayHaveBoxAfterFrame(*window);
+        }
+      },
+      cppgc::WeakPersistent<HTMLFrameOwnerElement>(this)));
+}
+
+void HTMLFrameOwnerElement::MayHaveBoxAfterFrame(Window& window) {
+  window.RequestPostLifecycleSteps(base::BindOnce(
+      [](const cppgc::WeakPersistent<HTMLFrameOwnerElement>& element) {
+        if (!element || !element->IsConnected() || !element->content_frame_) {
+          return;
+        }
+        // Nothing has gone by a style that was never asked for.
+        if (element->LastComputedStyle()) {
+          element->GetDocument().UpdateStyleAndLayoutTreeForElement(*element);
+          if (element->LastComputedStyle()->IsEnsuredInDisplayNone()) {
+            element->AwaitChangeForBox();
+            return;
+          }
+        }
+        element->may_have_box_ = true;
+      },
+      cppgc::WeakPersistent<HTMLFrameOwnerElement>(this)));
+}
+
 void HTMLFrameOwnerElement::LoadLazyFrameImmediately() {
   const GURL url = *std::exchange(lazy_load_url_, std::nullopt);
   ++lazy_load_number_;
@@ -643,6 +752,35 @@ void HTMLFrameOwnerElement::DisconnectContentFrame() {
   // The frame clears itself from the element as it goes.
   frame->Detach();
   content_frame_ = nullptr;
+}
+
+Element::FocusableState HTMLFrameOwnerElement::SupportsFocus() const {
+  return FocusableState::kFocusable;
+}
+
+bool HTMLFrameOwnerElement::IsKeyboardFocusable() const {
+  return content_frame_ && HTMLElement::IsKeyboardFocusable();
+}
+
+void HTMLFrameOwnerElement::SetFocused(bool now_focused, FocusType focus_type) {
+  HTMLElement::SetFocused(now_focused, focus_type);
+  // HTMLFrameElementBase::SetFocused().
+  const FrameOwnerElementType type = OwnerType();
+  if (type != FrameOwnerElementType::kIframe &&
+      type != FrameOwnerElementType::kFrame) {
+    return;
+  }
+  Frame* const frame = GetDocument().GetFrame();
+  if (!frame) {
+    return;
+  }
+  FocusController& focus = frame->GetFocusController();
+  if (now_focused) {
+    focus.SetFocusedFrame(content_frame_);
+  } else if (focus.FocusedFrame() == content_frame_) {
+    // Another frame may have the focus already, which it keeps.
+    focus.SetFocusedFrame(nullptr);
+  }
 }
 
 }  // namespace mitto

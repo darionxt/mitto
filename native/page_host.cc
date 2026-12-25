@@ -138,6 +138,7 @@
 #include "mitto/storage_quota.h"
 #include "mitto/unencoded_digests.h"
 #include "mitto/url_user_info.h"
+#include "mitto/windows_fonts.h"
 #include "net/base/io_buffer.h"
 #include "net/base/is_potentially_trustworthy.h"
 #include "net/base/isolation_info.h"
@@ -2615,6 +2616,7 @@ bool PageHost::Start(PageChannelEnd ours, PageOptions options) {
   }
   options_ = std::move(options);
   options_.start.connection = ConnectionOf(GURL(url::kAboutBlankURL));
+  options_.start.windows_fonts = network_->windows_fonts() != nullptr;
   // The Page reads these in order, so nothing waits for its hello.
   channel_->Send(EncodeHello());
   channel_->Send(EncodeStart(options_.start));
@@ -5567,6 +5569,32 @@ void PageHost::OnStorageGetAll(const PageStorageGetAll& get_all) {
           weak_factory_.GetWeakPtr(), get_all.area));
 }
 
+void PageHost::OnGetFontTables(const fonts::FaceFile& face) {
+  WindowsFonts* const windows_fonts = network_->windows_fonts();
+  if (!windows_fonts) {
+    Refuse("a question for a font's tables without copies of the fonts");
+    return;
+  }
+  if (!WindowsFonts::IsWindowsFace(face)) {
+    Refuse("a question for the tables of a font that no Machine has");
+    return;
+  }
+  // The Page program keeps each answer for as long as its process lives
+  // (page/session_fonts.h).
+  if (!asked_faces_.insert(face).second) {
+    Refuse("a second question for the tables of a font");
+    return;
+  }
+  windows_fonts->GetTables(
+      face, base::BindOnce(
+                [](base::WeakPtr<PageHost> host, const std::string& frame) {
+                  if (host && host->channel_) {
+                    host->channel_->Send(frame);
+                  }
+                },
+                weak_factory_.GetWeakPtr()));
+}
+
 void PageHost::OnStorageMutation(PageMessage type,
                                  PageStorageMutation mutation) {
   const auto found = storage_areas_.find(mutation.area);
@@ -8292,6 +8320,9 @@ void PageHost::OnFrame(uint32_t type, std::string payload) {
     case PageMessage::kStorageGetAll:
       OnStorageGetAll(frame->storage_get_all);
       return;
+    case PageMessage::kGetFontTables:
+      OnGetFontTables(frame->font_face);
+      return;
     case PageMessage::kStoragePut:
     case PageMessage::kStorageDelete:
     case PageMessage::kStorageDeleteAll:
@@ -8338,6 +8369,7 @@ void PageHost::OnFrame(uint32_t type, std::string payload) {
     case PageMessage::kRedirect:
     case PageMessage::kViolation:
     case PageMessage::kMixedContentFound:
+    case PageMessage::kFontTables:
       // ReadFrameFromPage() refuses these.
       NOTREACHED();
   }

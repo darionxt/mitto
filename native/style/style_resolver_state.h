@@ -201,6 +201,9 @@ class StyleResolverState {
     return length_conversion_flags_;
   }
   void InvalidateLengthConversionData() { conversion_data_.reset(); }
+  // The tree of the sheet that the value to convert next is from, or null for
+  // none.
+  void SetValueTree(const Node* tree);
 
   // Whether a registered custom property had an invalid value where its syntax
   // has no place for one.
@@ -211,9 +214,11 @@ class StyleResolverState {
     has_unsupported_guaranteed_invalid_ = true;
   }
 
-  // These change what other properties go by.
+  // These change what other properties go by. The writing mode and
+  // `text-orientation` give the fonts their orientation too.
   void SetZoom(float zoom);
   void SetWritingMode(WritingMode writing_mode);
+  void SetTextOrientation(ETextOrientation text_orientation);
 
   // To call once every property of the font is set, and then line-height.
   void UpdateFont();
@@ -239,6 +244,7 @@ class StyleResolverState {
   // Whether lh can go by the element's own line-height.
   bool has_line_height_ = false;
   bool has_unsupported_guaranteed_invalid_ = false;
+  const Node* value_tree_ = nullptr;
   std::optional<CssToLengthConversionData> conversion_data_;
 };
 

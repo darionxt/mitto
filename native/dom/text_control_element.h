@@ -28,12 +28,12 @@
 // selectionchange events that a change of the selection fires, maxLength and
 // minLength, and the OpaqueRanges of its value, which follow its edits.
 //
-// No element of a Page has focus, so the selection is always the one that
-// Blink keeps for a control while it has none, which its
-// ShouldApplySelectionCache() then reads, and there is no inner editor: what
-// Blink reads from one is the control's value. A document of a frame takes a
-// selection of no direction as forward, as Chrome on Windows does
-// (EditingBehavior::ShouldConsiderSelectionAsDirectional()).
+// The selection is always the one that Blink keeps for a control while it
+// has no focus, which its ShouldApplySelectionCache() then reads, as there is
+// no inner editor, whose selection would be the frame's while the control has
+// the focus (a Known Gap): what Blink reads from one is the control's value. A
+// document of a frame takes a selection of no direction as forward, as Chrome
+// on Windows does (EditingBehavior::ShouldConsiderSelectionAsDirectional()).
 //
 // Upstream: third_party/blink/renderer/core/html/forms/text_control_element.h
 // Upstream: third_party/blink/renderer/core/html/forms/text_control_element.cc

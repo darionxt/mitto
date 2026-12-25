@@ -168,6 +168,9 @@ class InlineItem final : public cppgc::GarbageCollected<InlineItem> {
 
   // Whether its box is an image, as Blink's LayoutImage is.
   bool IsImage() const;
+  bool IsTextCombine() const {
+    return GetLayoutObject() && GetLayoutObject()->IsLayoutTextCombine();
+  }
 
   void AssertOffset(uint32_t offset) const { DCHECK(IsValidOffset(offset)); }
 

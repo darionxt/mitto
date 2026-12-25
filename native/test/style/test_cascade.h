@@ -101,8 +101,8 @@ class TestElement final : public StyleResolverState::ElementContext {
 
   std::optional<double> ContainerWidth() const override;
   std::optional<double> ContainerHeight() const override;
-  double SiblingIndex() const override;
-  double SiblingCount() const override;
+  double SiblingIndex(const Node* value_tree) const override;
+  double SiblingCount(const Node* value_tree) const override;
   double RandomBaseValue(const CssRandomKey& key) const override;
   bool SupportsBaseAppearance(AppearanceValue appearance) const override;
   bool IsFileSelectorButton() const override;

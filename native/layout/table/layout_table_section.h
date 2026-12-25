@@ -11,6 +11,8 @@
 #ifndef MITTO_LAYOUT_TABLE_LAYOUT_TABLE_SECTION_H_
 #define MITTO_LAYOUT_TABLE_LAYOUT_TABLE_SECTION_H_
 
+#include <stdint.h>
+
 #include "mitto/layout/layout_block.h"
 
 namespace mitto {
@@ -23,6 +25,8 @@ class LayoutTableSection final : public LayoutBlock {
       const LayoutObject& parent);
 
   const char* GetName() const override;
+
+  uint32_t NumRows() const;
 
   void AddChild(LayoutObject* new_child,
                 LayoutObject* before_child = nullptr) override;

@@ -110,6 +110,19 @@ TEST(JustificationUtilsTest, TextAlignLast) {
   EXPECT_EQ(lines[0].width, LayoutUnit(200));
 }
 
+// More space than 32 bits hold in the units of a glyph's advance, which are
+// 1/65536 of a pixel. Its shares are small enough for them.
+TEST(JustificationUtilsTest, FillsAVeryWideLine) {
+  const InlineTreeForTest tree(base::StrCat(
+      {u"<div style='text-align-last: justify'>", kWords, u"</div>"}));
+  LayOut(&tree.Block(), 40000);
+  const std::vector<Line> lines = LinesOf(tree.Block());
+  ASSERT_EQ(lines.size(), 1u);
+  // The glyphs' advances add up in floats.
+  EXPECT_TRUE(lines[0].width > LayoutUnit(39999));
+  EXPECT_TRUE(lines[0].width < LayoutUnit(40001));
+}
+
 // A line with no place to share the space at aligns to its start, which is on
 // the right in right-to-left text.
 TEST(JustificationUtilsTest, NoOpportunityAlignsToTheStart) {

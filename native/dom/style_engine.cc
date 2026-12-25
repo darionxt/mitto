@@ -89,6 +89,7 @@
 #include "mitto/dom/style_version.h"
 #include "mitto/dom/user_agent_part.h"
 #include "mitto/fonts/font_cache.h"
+#include "mitto/fonts/font_copies.h"
 #include "mitto/fonts/font_table.h"
 #include "mitto/geometry/layout_unit.h"
 #include "mitto/geometry/physical_size.h"
@@ -131,10 +132,18 @@ fonts::WindowsVersion WindowsVersionOf(const PageStart& start) {
                          : fonts::WindowsVersionOf(version);
 }
 
-// The fonts of the Page's Machine, which all documents share.
+// The caller's copies of the Machine's font files, or null.
+scoped_refptr<fonts::FontCopies>& PageFontCopies() {
+  static base::NoDestructor<scoped_refptr<fonts::FontCopies>> copies;
+  return *copies;
+}
+
+// The fonts of the Page's Machine, which all documents share. It lives as long
+// as the process, so that a copy's face is asked for once.
 fonts::FontCache& FontCacheOf(const PageStart& start) {
   static base::NoDestructor<fonts::FontCache> cache(
-      fonts::FontTable::Of(WindowsVersionOf(start)), AcceptLanguages(start));
+      fonts::FontTable::Of(WindowsVersionOf(start)), AcceptLanguages(start),
+      PageFontCopies());
   return *cache;
 }
 
@@ -231,6 +240,11 @@ StyleEngine::StyleEngine(Document& document,
       evaluator_(media_values_) {}
 
 StyleEngine::~StyleEngine() = default;
+
+// static
+void StyleEngine::SetFontCopies(scoped_refptr<fonts::FontCopies> copies) {
+  PageFontCopies() = std::move(copies);
+}
 
 void StyleEngine::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(document_);
@@ -458,6 +472,17 @@ bool StyleEngine::PrefersDark() const {
   return media_values_.preferred_color_scheme == MediaColorScheme::kDark;
 }
 
+void StyleEngine::SetPrefersDark(bool prefers_dark) {
+  if (prefers_dark == PrefersDark()) {
+    return;
+  }
+  media_values_.preferred_color_scheme =
+      prefers_dark ? MediaColorScheme::kDark : MediaColorScheme::kLight;
+  CollectRulesAgain();
+  DidChangeEverything();
+  RunStyleChangeCallbacks();
+}
+
 double StyleEngine::RandomBaseValue(const CssRandomKey& key,
                                     Element& element,
                                     PseudoId part) {
@@ -477,16 +502,18 @@ double StyleEngine::RandomBaseValue(const CssRandomKey& key,
   return value->second;
 }
 
+void StyleEngine::CollectRulesAgain() {
+  rule_features_ = RuleFeatures();
+  rules_with_features_.clear();
+  ++rules_version_;
+}
+
 uint64_t StyleEngine::UpdateVersion() {
   if (const uint64_t style_version = StyleVersion();
       style_version_ != style_version) {
     style_version_ = style_version;
     is_everything_outdated_ = true;
-    // The rules may be others. Each tree tells of its own when it is next asked
-    // for them, before a style goes by them.
-    rule_features_ = RuleFeatures();
-    rules_with_features_.clear();
-    ++rules_version_;
+    CollectRulesAgain();
   }
   if (!has_changed_ && !is_everything_outdated_) {
     return version_;
@@ -620,6 +647,7 @@ void StyleEngine::UpdateInitialStyles() {
                             .content_language = document_->ContentLanguage(),
                             .page_color_schemes = page_color_schemes_,
                             .design_mode = document_->InDesignMode(),
+                            .prefers_dark = PrefersDark(),
                             .quirks_mode = document_->InQuirksMode()};
   if (initial_style_inputs_ == inputs) {
     return;
@@ -645,6 +673,8 @@ void StyleEngine::UpdateInitialStyles() {
       HasAnyFlag(page_color_schemes_, ColorSchemeFlags::kDark) &&
       (PrefersDark() ||
        !HasAnyFlag(page_color_schemes_, ColorSchemeFlags::kLight)));
+  builder.SetColorSchemeFlagsIsNormal(page_color_schemes_ ==
+                                      ColorSchemeFlags::kNormal);
   StyleFontDescription description = builder.GetFontDescription();
   description.locale = initial_style_inputs_->content_language;
   builder.SetFont(
@@ -673,6 +703,10 @@ StyleParents StyleEngine::FindStyleParents(Element& element,
       layout_parent_style = parent_style;
     }
     is_in_display_none |= parent_style->IsEnsuredInDisplayNone();
+  }
+  if (parent && IsInPlainUserAgentSlot(*parent, element)) {
+    parent_style = &EnsureUserAgentSlotStyle(
+        *parent, UserAgentPartAround(*parent, element));
   }
   Element* const root = document_->DocumentElement();
   return {.parent = *parent_style,
@@ -719,6 +753,7 @@ const ComputedStyle& StyleEngine::UpdateStyle(Element& element) {
           : nullptr;
   element.SetComputedStyle(RecalcStyle(element), version_);
   const ComputedStyle& style = *element.LastComputedStyle();
+  element.DidRecalcStyle(style);
   // The children also go by the parts of the element that they are in, and
   // without a box of its own by the style of what it is in.
   if (last && IsSameForChildren(*last, style) &&
@@ -799,6 +834,22 @@ const ComputedStyle& StyleEngine::EnsureUserAgentPartStyle(Element& host,
         .root = document_->DocumentElement()->ComputedStyleOf(version_)};
     style = ResolveStyle(*stand_in, &part, parents,
                          parent.IsEnsuredInDisplayNone(), *this);
+  }
+  return *style;
+}
+
+const ComputedStyle& StyleEngine::EnsureUserAgentSlotStyle(Element& host,
+                                                           PseudoId part) {
+  using enum ComputedStyleBuilder::ShadowBoundary;
+  const ComputedStyle& parent = part == kPseudoIdNone
+                                    ? *host.ComputedStyleOf(version_)
+                                    : EnsureUserAgentPartStyle(host, part);
+  // No pseudo-element takes such an argument.
+  scoped_refptr<const ComputedStyle>& style =
+      host.EnsurePseudoElementStyles()[{part, u"slot"}];
+  if (!style) {
+    style = ResolveUserAgentSlotStyle(
+        parent, part == kPseudoIdNone ? kCrossed : kNone, *this);
   }
   return *style;
 }

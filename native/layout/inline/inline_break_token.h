@@ -12,12 +12,15 @@
 
 #include <stdint.h>
 
+#include <vector>
+
 #include "base/memory/scoped_refptr.h"
 #include "base/types/pass_key.h"
 #include "mitto/layout/break_token.h"
 #include "mitto/layout/casting.h"
 #include "mitto/layout/inline/inline_item_text_index.h"
 #include "mitto/layout/inline/inline_node.h"
+#include "v8/include/cppgc/garbage-collected.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
 
@@ -25,6 +28,32 @@ namespace mitto {
 
 class BlockBreakToken;
 class ComputedStyle;
+
+// Break information in a ruby annotation.
+struct AnnotationBreakTokenData {
+  InlineItemTextIndex start;
+  // Points to an open tag InlineItem with display:ruby-text.
+  uint32_t start_item_index;
+  // Points to the corresponding close tag InlineItem.
+  uint32_t end_item_index;
+};
+
+// Break information for a ruby column.
+struct RubyBreakTokenData final
+    : public cppgc::GarbageCollected<RubyBreakTokenData> {
+  RubyBreakTokenData(uint32_t open_column_index,
+                     uint32_t base_end_index,
+                     std::vector<AnnotationBreakTokenData> annotations);
+  RubyBreakTokenData(const RubyBreakTokenData&) = delete;
+  RubyBreakTokenData& operator=(const RubyBreakTokenData&) = delete;
+  ~RubyBreakTokenData();
+
+  void Trace(cppgc::Visitor*) const {}
+
+  const uint32_t open_column_item_index;
+  const uint32_t ruby_base_end_item_index;
+  const std::vector<AnnotationBreakTokenData> annotation_data;
+};
 
 // Represents a break token for an inline node.
 class InlineBreakToken final : public BreakToken {
@@ -45,7 +74,8 @@ class InlineBreakToken final : public BreakToken {
       const ComputedStyle* style,
       const InlineItemTextIndex& start,
       unsigned flags /* InlineBreakTokenFlags */,
-      const BlockBreakToken* sub_break_token = nullptr);
+      const BlockBreakToken* sub_break_token = nullptr,
+      const RubyBreakTokenData* ruby_data = nullptr);
 
   // The style at the end of this break token. The next line should start with
   // this style.
@@ -80,6 +110,9 @@ class InlineBreakToken final : public BreakToken {
     return sub_break_token_.Get();
   }
 
+  // Returns a RubyBreakTokenData if a line break happened inside a ruby column.
+  const RubyBreakTokenData* RubyData() const { return ruby_data_.Get(); }
+
   // True if the current position has open tags that has `box-decoration-break:
   // clone`. They should be cloned to the start of the next line.
   bool HasClonedBoxDecorations() const {
@@ -101,7 +134,8 @@ class InlineBreakToken final : public BreakToken {
                    const ComputedStyle* style,
                    const InlineItemTextIndex& start,
                    unsigned flags /* InlineBreakTokenFlags */,
-                   const BlockBreakToken* sub_break_token);
+                   const BlockBreakToken* sub_break_token,
+                   const RubyBreakTokenData* ruby_data);
   ~InlineBreakToken();
 
   void Trace(cppgc::Visitor* visitor) const override;
@@ -110,6 +144,7 @@ class InlineBreakToken final : public BreakToken {
   const scoped_refptr<const ComputedStyle> style_;
   const InlineItemTextIndex start_;
   const cppgc::Member<const BlockBreakToken> sub_break_token_;
+  const cppgc::Member<const RubyBreakTokenData> ruby_data_;
   const unsigned flags_;
 };
 
