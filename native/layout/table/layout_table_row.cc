@@ -7,7 +7,10 @@
 #include "base/check.h"
 #include "base/check_op.h"
 #include "mitto/bindings/script_wrappable.h"
+#include "mitto/layout/casting.h"
+#include "mitto/layout/table/layout_table.h"
 #include "mitto/layout/table/layout_table_cell.h"
+#include "mitto/layout/table/layout_table_section.h"
 
 namespace mitto {
 
@@ -30,6 +33,19 @@ LayoutTableRow* LayoutTableRow::CreateAnonymousWithParent(
   row->SetDocumentForAnonymous(parent.GetDocument());
   row->SetStyle(CreateAnonymousStyle(parent.Style(), EDisplay::kTableRow));
   return row;
+}
+
+LayoutTableRow* LayoutTableRow::NextRow() const {
+  return To<LayoutTableRow>(NextSibling());
+}
+
+LayoutTableSection* LayoutTableRow::Section() const {
+  return To<LayoutTableSection>(Parent());
+}
+
+LayoutTable* LayoutTableRow::Table() const {
+  const LayoutObject* const section = Parent();
+  return section ? To<LayoutTable>(section->Parent()) : nullptr;
 }
 
 void LayoutTableRow::AddChild(LayoutObject* new_child,

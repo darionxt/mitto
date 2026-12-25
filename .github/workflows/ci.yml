@@ -235,6 +235,7 @@ jobs:
             css-parser-test: css_parser_test
             csp-test: content_security_policy_test
             orb-test: orb_test
+            web-font-decoder-test: web_font_decoder_test
     env: &uv-locked
       UV_LOCKED: "1"
     defaults: &bash
@@ -328,11 +329,12 @@ jobs:
           CSS_PARSER_TEST: ${{ matrix.css-parser-test }}
           CSP_TEST: ${{ matrix.csp-test }}
           ORB_TEST: ${{ matrix.orb-test }}
+          WEB_FONT_DECODER_TEST: ${{ matrix.web-font-decoder-test }}
         run: |
           uv run tools/workspace/export.py build "$RUNNER_TEMP/export"
           build_dir="$RUNNER_TEMP/export/chromium-$TAG/src/out/mitto"
           mkdir "$RUNNER_TEMP/native-core"
-          for file in $LIBRARY $SYMBOLS $CORE_TEST $HTML_TOKENIZER_TEST $MEDIA_QUERY_TEST $CSS_PARSER_TEST $CSP_TEST $ORB_TEST; do
+          for file in $LIBRARY $SYMBOLS $CORE_TEST $HTML_TOKENIZER_TEST $MEDIA_QUERY_TEST $CSS_PARSER_TEST $CSP_TEST $ORB_TEST $WEB_FONT_DECODER_TEST; do
             cp "$build_dir/$file" "$RUNNER_TEMP/native-core"
           done
           # The notices of what this library links, which the test of the wheel's notices compares with them.
@@ -416,6 +418,12 @@ jobs:
           ORB_TEST: ${{ matrix.orb-test }}
         run: |
           "$RUNNER_TEMP/native-core/$ORB_TEST"
+      # The Runtime's decoder of the fonts that a page loads, which sanitizes them with OTS.
+      - name: Decode web fonts, whole and broken
+        env:
+          WEB_FONT_DECODER_TEST: ${{ matrix.web-font-decoder-test }}
+        run: |
+          "$RUNNER_TEMP/native-core/$WEB_FONT_DECODER_TEST" native/test/web_font_corpus
       # The Runtime's tree builder, on V8's C++ heap as the Page program has it.
       - name: Run html5lib's tree construction tests
         env:
@@ -447,7 +455,7 @@ jobs:
           LAYOUT_TEST: ${{ matrix.layout-test }}
         run: |
           "$RUNNER_TEMP/runtime/$LAYOUT_TEST"
-      # The libraries that the Runtime builds before the Page program calls them.
+      # The libraries that the Runtime's layout builds on.
       - name: Link and call the Runtime's libraries
         env:
           LIBRARIES_TEST: ${{ matrix.libraries-test }}
@@ -509,6 +517,7 @@ jobs:
             css-parser-test: css_parser_test
             csp-test: content_security_policy_test
             orb-test: orb_test
+            web-font-decoder-test: web_font_decoder_test
     env: *uv-locked
     defaults: *bash
     steps: *build-steps
@@ -541,6 +550,7 @@ jobs:
             css-parser-test: css_parser_test.exe
             csp-test: content_security_policy_test.exe
             orb-test: orb_test.exe
+            web-font-decoder-test: web_font_decoder_test.exe
     env: *uv-locked
     defaults: *bash
     steps: *build-steps

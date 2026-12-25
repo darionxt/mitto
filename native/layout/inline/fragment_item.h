@@ -31,8 +31,10 @@
 // layout: a line, a text, a text that layout makes, such as a hyphen, or the
 // box of an inline box, an atomic inline or a float. The items of a block are
 // one flat list, in which a line or an inline box is followed by its
-// descendants. Blink's also has the ink overflow, SVG text, the scale of
-// text-fit and the hit tests, which come with what needs them.
+// descendants. The lines of ruby annotations are the last descendants of their
+// base's line. Blink's also has the ink overflow, SVG text, the scale of
+// text-fit, where text-emphasis marks are painted and the hit tests, which come
+// with what needs them.
 //
 // Upstream: third_party/blink/renderer/core/layout/inline/fragment_item.h
 // Upstream: third_party/blink/renderer/core/layout/inline/fragment_item.cc
@@ -97,6 +99,10 @@ class FragmentItem final {
                TextDirection resolved_direction);
   // Create a line item.
   explicit FragmentItem(const PhysicalLineBoxFragment& line);
+  // Create the item of a ruby annotation's line, which is in `base_line` and
+  // has no fragment of its own.
+  FragmentItem(const PhysicalSize& size,
+               const PhysicalLineBoxFragment& base_line);
 
   FragmentItem(const FragmentItem&);
   FragmentItem(FragmentItem&&);
@@ -205,15 +211,20 @@ class FragmentItem final {
   // Returns |PhysicalBoxFragment| if one is associated with this item.
   const PhysicalBoxFragment* BoxFragment() const;
 
+  // The fragment of a line, or null for that of a ruby annotation.
   const PhysicalLineBoxFragment* LineBoxFragment() const;
 
-  // Returns |InlineBreakToken| associated with this line, for line items.
-  // Calling this function for other types is not allowed.
+  // Returns |InlineBreakToken| associated with this line, for line items, or
+  // null for that of a ruby annotation. Calling this function for other types
+  // is not allowed.
   const InlineBreakToken* GetInlineBreakToken() const;
 
   LineBoxType GetLineBoxType() const {
     DCHECK_EQ(Type(), kLine);
     return static_cast<LineBoxType>(sub_type_);
+  }
+  bool IsRubyAnnotationLine() const {
+    return Type() == kLine && GetLineBoxType() == LineBoxType::kRubyLineBox;
   }
 
   bool IsHorizontal() const {

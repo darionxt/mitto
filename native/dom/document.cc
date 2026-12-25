@@ -1946,9 +1946,10 @@ void Document::UpdateStyleAndLayoutTree() {
     }
     return;
   }
+  UpdateStyleOfFrameOwner();
   if (!box_tree_) {
     box_tree_ = bindings::MakeGarbageCollected<BoxTree>(
-        *this, EnsureStyleEngine(window_->Start(), MediaValuesFor(*window_)));
+        *this, EnsureStyleEngineOfWindow());
   }
   box_tree_->Update();
 }
@@ -2087,8 +2088,22 @@ Element* Document::ViewportDefiningElement() const {
 
 void Document::UpdateStyleAndLayoutTreeForElement(Element& element) {
   if (IsCurrentDocumentOfItsWindow() && element.IsConnected()) {
-    EnsureStyleEngine(window_->Start(), MediaValuesFor(*window_))
-        .EnsureComputedStyle(element);
+    UpdateStyleOfFrameOwner();
+    EnsureStyleEngineOfWindow().EnsureComputedStyle(element);
+  }
+}
+
+StyleEngine& Document::EnsureStyleEngineOfWindow() {
+  // The media values cost more than the look for the engine.
+  return style_engine_
+             ? *style_engine_
+             : EnsureStyleEngine(window_->Start(), MediaValuesFor(*window_));
+}
+
+void Document::UpdateStyleOfFrameOwner() {
+  const Frame* const frame = window_->GetFrame();
+  if (HTMLFrameOwnerElement* const owner = frame ? frame->Owner() : nullptr) {
+    owner->GetDocument().UpdateStyleAndLayoutTreeForElement(*owner);
   }
 }
 

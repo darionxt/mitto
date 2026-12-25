@@ -48,6 +48,7 @@
 #include "mitto/dom/custom_element_definition.h"
 #include "mitto/dom/custom_element_registry.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/element_inner_text.h"
 #include "mitto/dom/element_internals.h"
 #include "mitto/dom/event.h"
 #include "mitto/dom/event_handler_attributes.h"
@@ -590,6 +591,22 @@ void HTMLElement::SetContentEditable(
 
 bool HTMLElement::IsContentEditableForBinding() const {
   return IsEditableOrEditingHost(*this);
+}
+
+std::u16string HTMLElement::InnerTextForBinding() {
+  GetDocument().UpdateStyleAndLayout();
+  return InnerTextOf(*this);
+}
+
+void HTMLElement::SetInnerTextForBinding(
+    const bindings::TrustedString& value,
+    bindings::ExceptionState& exception_state) {
+  SetInnerTextOf(*this, value.value);
+}
+
+void HTMLElement::SetOuterText(const std::u16string& text,
+                               bindings::ExceptionState& exception_state) {
+  SetOuterTextOf(*this, text, exception_state);
 }
 
 // The Popover API.

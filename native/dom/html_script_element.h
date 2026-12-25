@@ -66,6 +66,11 @@ class HTMLScriptElement final : public HTMLElement, public ScriptElementBase {
   void SetScriptTextContentForBinding(
       const std::optional<bindings::TrustedString>& value,
       bindings::ExceptionState& exception_state);
+  // The script's own innerText is a sink of Trusted Types. HTMLElement's, which
+  // a page can call on a script too, sets no slot.
+  std::u16string ScriptInnerTextForBinding() { return InnerTextForBinding(); }
+  void SetScriptInnerTextForBinding(const bindings::TrustedString& value,
+                                    bindings::ExceptionState& exception_state);
   // HTMLScriptElement.supports(): the script types Chrome runs.
   static bool Supports(const std::u16string& type);
   DOMTokenList* Blocking() {

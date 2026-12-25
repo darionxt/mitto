@@ -60,6 +60,8 @@ std::string Describe(const T& value) {
     stream << +value;
   } else if constexpr (requires { value.CssText(); }) {
     stream << '"' << base::UTF16ToUTF8(value.CssText()) << '"';
+  } else if constexpr (requires { stream << value.ToString(); }) {
+    stream << value.ToString();
   } else if constexpr (std::ranges::input_range<const T&>) {
     stream << '{';
     for (const auto& item : value) {

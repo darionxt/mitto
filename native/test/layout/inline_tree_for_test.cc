@@ -60,6 +60,12 @@ scoped_refptr<const ComputedStyle> StyleOf(const Element& element,
     declarations += base::UTF16ToUTF8(*style);
   }
   BoxTreeForTest::SetDeclarations(builder, declarations);
+  // The lines of `text-decoration` go on to the boxes in it, but not into ruby
+  // text, as the style adjuster has it.
+  builder.SetBaseTextDecorationData(
+      builder.Display() == EDisplay::kRubyText
+          ? TextDecorationLine::kNone
+          : parent_style.AppliedTextDecorationData());
   return builder.BuildStyle();
 }
 

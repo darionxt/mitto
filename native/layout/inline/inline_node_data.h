@@ -100,6 +100,8 @@ struct InlineNodeData final : public InlineItemsData {
 
   // The node contains <ruby>.
   bool has_ruby = false;
+  // The node contains `text-emphasis`.
+  bool has_text_emphasis = false;
 
   // We use this flag to determine if we have *only* floats, and OOF-positioned
   // children. If so we consider them block-level, and run the
@@ -113,10 +115,10 @@ struct InlineNodeData final : public InlineItemsData {
   bool is_bisect_line_break_disabled = false;
   bool is_score_line_break_disabled = false;
 
-  // Whether the items hold a ruby column, or a text or an inline box with a
-  // style that the lines are not laid out as Chrome's are for yet: vertical
-  // text, text emphasis marks or hyphens: auto. A change in their styles
-  // collects the items again.
+  // Whether the items hold what the lines are not laid out as Chrome's are for
+  // yet: text to combine that is not in a LayoutTextCombine, hyphens: auto, or
+  // a ruby base with a decorating line on the side of its annotations. A change
+  // in their styles collects the items again.
   bool has_stand_in_items = false;
 };
 

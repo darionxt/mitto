@@ -1338,6 +1338,8 @@ mitto_bindings_interfaces = [
     implemented = [
       "style",
       "attributeStyleMap",
+      "innerText",
+      "outerText",
       "autocapitalize",
       "dir",
       "translate",
@@ -1776,6 +1778,7 @@ mitto_bindings_interfaces = [
       "text",
       "supports",
       "textContent",
+      "innerText",
       "blocking",
     ]
   },
