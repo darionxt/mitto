@@ -100,6 +100,7 @@
 
 #include "base/auto_reset.h"
 #include "base/functional/bind.h"
+#include "base/strings/strcat.h"
 #include "mitto/bindings/exception_state.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
@@ -109,12 +110,15 @@
 #include "mitto/dom/focus_params.h"
 #include "mitto/dom/focusgroup.h"
 #include "mitto/dom/frame.h"
+#include "mitto/dom/html_dialog_element.h"
+#include "mitto/dom/html_elements.h"
 #include "mitto/dom/html_frame_owner_element.h"
 #include "mitto/dom/html_slot_element.h"
 #include "mitto/dom/range.h"
 #include "mitto/dom/slot_assignment.h"
 #include "mitto/dom/window.h"
 #include "mitto/dom/window_tasks.h"
+#include "url/gurl.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-exception.h"
 #include "v8/include/v8-isolate.h"
@@ -152,6 +156,22 @@ Element* NextElementInTree(const Node& node) {
     }
   }
   return nullptr;
+}
+
+// IsInIndeterminateObjectAncestor(): whether `element` is, or is in, an
+// object that has yet to decide whether it shows its fallback content.
+bool IsInIndeterminateObjectAncestor(const Element& element) {
+  if (!element.IsConnected()) {
+    return false;
+  }
+  for (const Element* ancestor = &element; ancestor;
+       ancestor = ancestor->ParentOrShadowHostElement()) {
+    if (ancestor->HasHTMLTagName(u"object") &&
+        !static_cast<const HTMLObjectElement*>(ancestor)->DidFinishLoading()) {
+      return true;
+    }
+  }
+  return false;
 }
 
 }  // namespace
@@ -546,6 +566,131 @@ bool Document::ApplyFragmentAnchorFocus(Node& anchor_node) {
     ClearFocusedElement();
   }
   return true;
+}
+
+Document& Document::TopDocument() {
+  Document* document = this;
+  // LocalOwner() up: a frame's element is in its parent's document.
+  while (const Frame* const frame = document->GetFrame()) {
+    HTMLFrameOwnerElement* const owner = frame->Owner();
+    if (!owner) {
+      break;
+    }
+    document = &owner->GetDocument();
+  }
+  return *document;
+}
+
+void Document::EnqueueAutofocusCandidate(Element& element) {
+  if (autofocus_processed_flag_) {
+    return;
+  }
+  autofocus_candidates_.EraseIf(
+      [&element](const Element* candidate) { return candidate == &element; });
+  autofocus_candidates_.push_back(&element);
+  AutofocusCandidatesChanged();
+}
+
+void Document::FlushAutofocusCandidates() {
+  if (autofocus_processed_flag_ || autofocus_candidates_.empty()) {
+    return;
+  }
+  // The focus of the document, or of a frame in it, or a fragment that
+  // indicates a part of it, stops them all.
+  if (AdjustedFocusedElementIn(*this)) {
+    FinalizeAutofocus();
+    window_->AddConsoleMessage(ConsoleLevel::kInfo,
+                               "Autofocus processing was blocked because a "
+                               "document already has a focused element.");
+    return;
+  }
+  if (CssTarget()) {
+    FinalizeAutofocus();
+    window_->AddConsoleMessage(
+        ConsoleLevel::kInfo,
+        base::StrCat({"Autofocus processing was blocked because a document's "
+                      "URL has a fragment '#",
+                      GURL(url()).ref(), "'."}));
+    return;
+  }
+  while (!autofocus_candidates_.empty()) {
+    const cppgc::Persistent<Element> element(autofocus_candidates_[0]);
+    Document* document = &element->GetDocument();
+    // One of a document that no frame of this page shows any more.
+    if (&document->TopDocument() != this) {
+      autofocus_candidates_.erase(0);
+      continue;
+    }
+    if (IsInIndeterminateObjectAncestor(*element) ||
+        !IsScriptExecutionReady() || !HaveRenderBlockingStylesheetsLoaded()) {
+      AutofocusCandidatesChanged();
+      return;
+    }
+    autofocus_candidates_.erase(0);
+    // A fragment that indicates a part of the element's document, or of one
+    // of a frame around it, stops this one.
+    if (document != this) {
+      while (!document->CssTarget()) {
+        const Frame* const frame = document->GetFrame();
+        HTMLFrameOwnerElement* const owner = frame ? frame->Owner() : nullptr;
+        if (!owner) {
+          break;
+        }
+        document = &owner->GetDocument();
+      }
+      if (document->CssTarget()) {
+        window_->AddConsoleMessage(
+            ConsoleLevel::kInfo,
+            base::StrCat({"Autofocus processing was blocked because a "
+                          "document's URL has a fragment '#",
+                          GURL(document->url()).ref(), "'."}));
+        continue;
+      }
+    }
+    element->GetDocument().UpdateStyleAndLayoutTree();
+    if (element->IsFocusable() || element->GetFocusableArea()) {
+      FinalizeAutofocus();
+      element->Focus();
+    }
+  }
+  AutofocusCandidatesChanged();
+}
+
+void Document::FinalizeAutofocus() {
+  autofocus_candidates_.clear();
+  autofocus_processed_flag_ = true;
+  AutofocusCandidatesChanged();
+}
+
+void Document::FinalizeAutofocusAfterFocusingSteps() {
+  // Document::IsActive(), and TopFrameOrigin()->CanAccess() for a document
+  // below the top.
+  if (!window_ || !IsCurrentDocumentOfItsWindow() || !window_->HasContext() ||
+      !window_->CanAccessTop()) {
+    return;
+  }
+  TopDocument().FinalizeAutofocus();
+}
+
+HTMLDialogElement* Document::ActiveModalDialog() const {
+  for (size_t i = top_layer_elements_.size(); i > 0; --i) {
+    Element* const element = top_layer_elements_[i - 1];
+    if (!element->HasHTMLTagName(u"dialog")) {
+      continue;
+    }
+    // One that shows as a popover is there without being modal.
+    auto* const dialog = static_cast<HTMLDialogElement*>(element);
+    if (dialog->IsModal()) {
+      return dialog;
+    }
+  }
+  return nullptr;
+}
+
+void Document::AutofocusCandidatesChanged() {
+  if (window_ && IsCurrentDocumentOfItsWindow()) {
+    window_->SetHasAutofocusCandidates(HasAutofocusCandidates());
+  }
 }
 
 }  // namespace mitto

@@ -1,4 +1,4 @@
-#include "mitto/fonts/font_face.h"
+#include "mitto/fonts/machine_face.h"
 
 #include <stdint.h>
 
@@ -17,11 +17,11 @@ namespace {
 
 constexpr uint32_t kLastCharacter = 0x10FFFF;
 
-scoped_refptr<const FontFace> FaceAt(const FontTable& table, uint32_t face) {
-  return base::MakeRefCounted<FontFace>(table, face, nullptr);
+scoped_refptr<const MachineFace> FaceAt(const FontTable& table, uint32_t face) {
+  return base::MakeRefCounted<MachineFace>(table, face, nullptr);
 }
 
-std::vector<uint32_t> CharactersOf(const FontFace& face) {
+std::vector<uint32_t> CharactersOf(const MachineFace& face) {
   std::vector<uint32_t> characters;
   face.ForEachCharacter([&characters](uint32_t character, Glyph) {
     characters.push_back(character);
@@ -30,7 +30,7 @@ std::vector<uint32_t> CharactersOf(const FontFace& face) {
 }
 
 // The table numbers a face's glyphs in the order of its characters.
-TEST(FontFaceTest, EachCharacterHasItsGlyph) {
+TEST(MachineFaceTest, EachCharacterHasItsGlyph) {
   for (const WindowsVersion version :
        {WindowsVersion::k10, WindowsVersion::k11}) {
     const FontTable& table = FontTable::Of(version);
@@ -50,7 +50,7 @@ TEST(FontFaceTest, EachCharacterHasItsGlyph) {
   }
 }
 
-TEST(FontFaceTest, NoOtherCharacterHasAGlyph) {
+TEST(MachineFaceTest, NoOtherCharacterHasAGlyph) {
   const FontTable& table = FontTable::Of(WindowsVersion::k11);
   // One of the faces with the most characters, some of them beyond the first
   // plane, and one of those with the fewest.
@@ -80,7 +80,7 @@ TEST(FontFaceTest, NoOtherCharacterHasAGlyph) {
 }
 
 // The numbers are those that native/fonts/data has of Arial.
-TEST(FontFaceTest, AtTheEdgesOfThePages) {
+TEST(MachineFaceTest, AtTheEdgesOfThePages) {
   const FontTable& table = FontTable::Of(WindowsVersion::k11);
   const std::optional<uint32_t> font = table.FindUniqueFont("arialmt");
   ASSERT_TRUE(font.has_value());

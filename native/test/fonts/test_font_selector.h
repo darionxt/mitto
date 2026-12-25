@@ -24,13 +24,16 @@ using TestNames = std::vector<std::u16string>;
 
 struct TestFace {
   std::u16string family;
-  // The name by which `local()` finds the font of the Machine's.
+  // The name by which `local()` finds the font of the Machine's, or that of
+  // one of loaded_fonts.h if `is_file`.
   std::u16string font;
+  bool is_file = false;
   // None for every character.
   std::vector<UnicodeRange> ranges = {};
   bool is_loaded = true;
   bool is_data_url = false;
   FontMetricsOverride metrics_override = {};
+  std::vector<FontSetting<int>> feature_settings = {};
 };
 
 class TestFontSelector final : public FontSelector {

@@ -55,6 +55,7 @@ on:
       - tests/data/file_list_cases.json
       - tests/data/file_list_page.html
       - tests/data/focus_cases.json
+      - tests/data/focus_steps_cases.json
       - tests/data/form_associated_cases.json
       - tests/data/form_associated_page.html
       - tests/data/form_data_set_cases.json
@@ -107,6 +108,7 @@ on:
       - tests/declarative_shadow_dom_cases.js
       - tests/file_list_cases.js
       - tests/focus_cases.js
+      - tests/focus_steps_cases.js
       - tests/form_associated_cases.js
       - tests/form_data_set_cases.js
       - tests/form_owner_cases.js
@@ -256,9 +258,10 @@ jobs:
           while read -r file; do
             case "$file" in
               # The tree builder and the tokenizer that it runs, the XML parsers, with the bridge to the Rust xml crate
-              # and the code that builds their trees, XPath, the code that drives libxslt, the fuzz targets with their
-              # dictionaries and seeds, what runs them, and the export, which pins V8, libxml2, libxslt and the Rust xml crate. Not
-              # native/dom/BUILD.gn, which nearly every change to the Runtime touches.
+              # and the code that builds their trees, XPath, the code that drives libxslt, what reads a page's own fonts
+              # and shapes text in them, the fuzz targets with their dictionaries and seeds, what runs them, and the
+              # export, which pins V8, libxml2, libxslt, the Rust xml crate and HarfBuzz. Not native/dom/BUILD.gn, which
+              # nearly every change to the Runtime touches.
               native/dom/html_tree_builder.* | native/html/* | \
                 native/dom/libxml_tree_builder.* | native/dom/xml_tree_builder.* | native/dom/xml_dom_builder.* | \
                 native/dom/xml_errors.* | native/xml/* | \
@@ -267,6 +270,11 @@ jobs:
                 native/dom/xpath_* | native/test/xpath_fuzzer.* | native/test/xpath_corpus/* | \
                 native/dom/xsl_style_sheet.* | native/dom/xslt_* | native/dom/xml_document_parser_scope.* | \
                 native/test/xslt_fuzzer.* | native/test/xslt_corpus/* | \
+                native/fonts/advance_variations.* | native/fonts/bitmap_advances.* | \
+                native/fonts/font_custom_platform_data.* | native/fonts/font_format_check.* | \
+                native/fonts/harfbuzz_* | native/fonts/loaded_face.* | native/fonts/open_type_* | \
+                native/fonts/table_bytes.h | \
+                native/test/loaded_font_fuzzer.* | native/test/loaded_font_corpus/* | \
                 .github/fuzz.sh | tools/workspace/*)
                 echo "$file changes what runtime-fuzz fuzzes."
                 runtime_fuzz=true
@@ -456,15 +464,15 @@ jobs:
           ASAN_OPTIONS: detect_leaks=1:external_symbolizer_path=${{ runner.temp }}/native-core/llvm-symbolizer
           # A pull request only checks that new code does not fail quickly. main and the nightly run look harder.
           FUZZ_SECONDS: ${{ github.event_name == 'pull_request' && 60 || 300 }}
-      - name: Fuzz the tree builder, the XML parsers, XPath and XSLT
+      - name: Fuzz the tree builder, the XML parsers, XPath, XSLT and a page's own fonts
         if: env.TESTS == 'runtime-fuzz'
-        run: .github/fuzz.sh html_tree_builder:10 xml_parser:50 xpath:100 xslt:100
+        run: .github/fuzz.sh html_tree_builder:10 xml_parser:50 xpath:100 xslt:100 loaded_font:50
         env:
           ASAN_OPTIONS: detect_leaks=1:external_symbolizer_path=${{ runner.temp }}/native-core/llvm-symbolizer
           FUZZ_SECONDS: ${{ github.event_name == 'pull_request' && 60 || 300 }}
-          # These targets collect V8's heap every 256 inputs, so nearly every input leaves more allocations than it frees.
-          # libFuzzer would look for leaks after each of those, until it has done so a thousand times, which takes 0.1 to
-          # 0.35 seconds each time. Without it LeakSanitizer still looks once as the process ends, and fails it.
+          # The targets with V8 collect its heap every 256 inputs, so nearly every input leaves more allocations than it
+          # frees. libFuzzer would look for leaks after each of those, until it has done so a thousand times, which takes
+          # 0.1 to 0.35 seconds each time. Without it LeakSanitizer still looks once as the process ends, and fails it.
           FUZZ_FLAGS: -detect_leaks=0
       # A run is random, so the input that crashed it is the only way to repeat it.
       - if: failure() && (env.TESTS == 'fuzz' || env.TESTS == 'runtime-fuzz')
@@ -512,5 +520,5 @@ jobs:
       UV_LOCKED: "1"
       CONFIG: runtime-fuzz
       TESTS: runtime-fuzz
-      FILES: html_tree_builder_fuzzer xml_parser_fuzzer xpath_fuzzer xslt_fuzzer libsanitizer_shared_hooks.so
+      FILES: html_tree_builder_fuzzer xml_parser_fuzzer xpath_fuzzer xslt_fuzzer loaded_font_fuzzer libsanitizer_shared_hooks.so
     steps: *steps

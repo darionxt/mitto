@@ -152,6 +152,9 @@ void ApplyProperty(const CssPropertyRef& property,
       ApplyInherit(property.id(), state);
       return;
     case Choice::kValue:
+      if (property.id() == CssPropertyId::kInteractivity) {
+        state.SetInteractivityIsInherited(false);
+      }
       ApplyValue(property.id(), state, value);
       return;
   }

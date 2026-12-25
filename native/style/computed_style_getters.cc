@@ -265,6 +265,50 @@ int ComputedStyleGetters::BorderLeftWidth() const {
   return BorderWidth(BorderLeftStyle(), SpecifiedBorderLeftWidth());
 }
 
+bool ComputedStyleGetters::BorderVisuallyEqual(
+    const ComputedStyleGetters& other) const {
+  auto is_side_equal = [](EBorderStyle style, EBorderStyle other_style,
+                          int width, int other_width) {
+    if (style != other_style) {
+      return false;
+    }
+    return style == EBorderStyle::kNone || style == EBorderStyle::kHidden ||
+           width == other_width;
+  };
+  return is_side_equal(BorderTopStyle(), other.BorderTopStyle(),
+                       SpecifiedBorderTopWidth(),
+                       other.SpecifiedBorderTopWidth()) &&
+         is_side_equal(BorderRightStyle(), other.BorderRightStyle(),
+                       SpecifiedBorderRightWidth(),
+                       other.SpecifiedBorderRightWidth()) &&
+         is_side_equal(BorderBottomStyle(), other.BorderBottomStyle(),
+                       SpecifiedBorderBottomWidth(),
+                       other.SpecifiedBorderBottomWidth()) &&
+         is_side_equal(BorderLeftStyle(), other.BorderLeftStyle(),
+                       SpecifiedBorderLeftWidth(),
+                       other.SpecifiedBorderLeftWidth());
+}
+
+// static
+EBorderStyle ComputedStyleGetters::CollapsedBorderStyle(EBorderStyle style) {
+  // https://drafts.csswg.org/css-backgrounds-3/#border-style
+  // states that in the collapsing border model, outset is treated as groove
+  // and inset is treated as ridge
+  if (style == EBorderStyle::kOutset) {
+    return EBorderStyle::kGroove;
+  }
+  if (style == EBorderStyle::kInset) {
+    return EBorderStyle::kRidge;
+  }
+  return style;
+}
+
+bool ComputedStyleGetters::IsFixedTableLayout() const {
+  // https://www.w3.org/TR/css-tables-3/#table-layout-property
+  return TableLayout() == ETableLayout::kFixed && !LogicalWidth().HasAuto() &&
+         !LogicalWidth().HasMaxContent();
+}
+
 bool ComputedStyleGetters::HasBoxDecorationBackground() const {
   // A visited link's color has the same alpha.
   return ResolvedColor(BackgroundColor()).Alpha() > 0 || HasBorder() ||

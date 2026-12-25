@@ -39,6 +39,8 @@ source_set("dom") {
     "attached_traversals.h",
     "attr.cc",
     "attr.h",
+    "attribute_names.cc",
+    "attribute_names.h",
     "bar_prop.cc",
     "bar_prop.h",
     "base_button_input_type.cc",
@@ -1309,6 +1311,7 @@ executable("dom_test") {
     "//mitto/test/dom/element_inner_text_test.cc",
     "//mitto/test/dom/element_rule_collector_test.cc",
     "//mitto/test/dom/focus_test.cc",
+    "//mitto/test/dom/layout_table_test.cc",
     "//mitto/test/dom/layout_theme_test.cc",
     "//mitto/test/dom/map_coordinates_test.cc",
     "//mitto/test/dom/per_isolate_data_test.cc",
@@ -1414,6 +1417,7 @@ if (use_libfuzzer) {
       ":xml_parser_fuzzer",
       ":xpath_fuzzer",
       ":xslt_fuzzer",
+      "//mitto/fonts:loaded_font_fuzzer",
     ]
   }
 }

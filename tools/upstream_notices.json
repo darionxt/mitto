@@ -2338,11 +2338,26 @@
 "layout_table_cell.h":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
 "layout_table_column.cc":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
 "layout_table_column.h":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
+"layout_table_column_visitor.h":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
 "layout_table_row.cc":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
 "layout_table_row.h":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
 "layout_table_section.cc":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
 "layout_table_section.h":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
+"layout_table_test.cc":[["0a940c1a","Copyright 2017 The Chromium Authors"]],
+"table_borders.cc":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
+"table_borders.h":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
+"table_child_iterator.cc":[["0a940c1a","Copyright 2022 The Chromium Authors"]],
+"table_child_iterator.h":[["0a940c1a","Copyright 2022 The Chromium Authors"]],
+"table_column_location.h":[["0a940c1a","Copyright 2022 The Chromium Authors"]],
+"table_constraint_space_data.h":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
 "table_layout_algorithm.h":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
+"table_layout_algorithm_types.cc":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
+"table_layout_algorithm_types.h":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
+"table_layout_utils.cc":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
+"table_layout_utils.h":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
+"table_layout_utils_test.cc":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
+"table_node.cc":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
+"table_node.h":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
 "table_row_layout_algorithm.h":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
 "table_section_layout_algorithm.h":[["0a940c1a","Copyright 2020 The Chromium Authors"]]
 },
@@ -3225,10 +3240,17 @@
 "utf16_ragel_iterator.h":[["0a940c1a","Copyright 2019 The Chromium Authors"]],
 "web_font_decoder.cc":[["62026297","Copyright (C) 2009 Google Inc. All rights reserved."]],
 "web_font_decoder.h":[["62026297","Copyright (C) 2009 Google Inc. All rights reserved."]],
-"web_font_decoder_test.cc":[["0a940c1a","Copyright 2026 The Chromium Authors"]]
+"web_font_decoder_test.cc":[["0a940c1a","Copyright 2026 The Chromium Authors"]],
+"web_font_typeface_factory.cc":[["0a940c1a","Copyright 2017 The Chromium Authors"]]
 },
 "third_party/blink/renderer/platform/fonts/opentype":{
+"color_table_lookup.cc":[["0a940c1a","Copyright 2024 The Chromium Authors"]],
+"font_format_check.cc":[["0a940c1a","Copyright 2017 The Chromium Authors"]],
+"font_format_check.h":[["0a940c1a","Copyright 2017 The Chromium Authors"]],
 "font_settings.h":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
+"format_check.rs":[["0a940c1a","Copyright 2025 The Chromium Authors"]],
+"open_type_math_support.cc":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
+"open_type_math_support.h":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
 "open_type_vertical_data.cc":[["c35b3934","Copyright (C) 2012 Koji Ishii <kojiishi@gmail.com>"]],
 "open_type_vertical_data.h":[["c35b3934","Copyright (C) 2012 Koji Ishii <kojiishi@gmail.com>"]]
 },
@@ -3559,6 +3581,13 @@
 "third_party/rapidhash":{
 "rapidhash.h":[["278abc70","rapidhash - Very fast, high quality, platform-independent hashing algorithm.","Copyright (C) 2024 Nicolas De Carli","","Based on 'wyhash', by Wang Yi <godspeed_china@yeah.net>","","BSD 2-Clause License (https://www.opensource.org/licenses/bsd-license.php)"]]
 },
+"third_party/rust/chromium_crates_io/vendor/read-fonts-v0_45/src/tables":{
+"bitmap.rs":[]
+},
+"third_party/rust/chromium_crates_io/vendor/skrifa-v0_48/src":{
+"instance.rs":[],
+"metrics.rs":[]
+},
 "third_party/skia/include/core":{
 "SkColorSpace.h":[["65868f6c","Copyright 2016 Google Inc."]]
 },
@@ -3567,12 +3596,17 @@
 },
 "third_party/skia/src/core":{
 "SkCubicClipper.cpp":[["65868f6c","Copyright 2009 The Android Open Source Project"]],
-"SkPaint.cpp":[["65868f6c","Copyright 2006 The Android Open Source Project"]]
+"SkPaint.cpp":[["65868f6c","Copyright 2006 The Android Open Source Project"]],
+"SkStrikeSpec.cpp":[["65868f6c","Copyright 2019 The Android Open Source Project"]]
 },
 "third_party/skia/src/ports":{
 "SkFontMgr_win_dw.cpp":[["65868f6c","Copyright 2014 Google Inc."]],
 "SkScalerContext_win_dw.cpp":[["65868f6c","Copyright 2011 Google Inc."]],
-"SkScalerContext_win_dw.h":[["65868f6c","Copyright 2014 Google Inc."]]
+"SkScalerContext_win_dw.h":[["65868f6c","Copyright 2014 Google Inc."]],
+"SkTypeface_fontations.cpp":[["65868f6c","Copyright 2023 Google LLC"]]
+},
+"third_party/skia/src/ports/fontations/src":{
+"bitmap.rs":[["65868f6c","Copyright 2023 Google LLC"]]
 },
 "ui/base/pointer":{
 "pointer_device_win.cc":[["0a940c1a","Copyright 2012 The Chromium Authors"]]
