@@ -100,6 +100,8 @@ def snapshot(tree: Path) -> dict[str, bytes]:
 @pytest.mark.parametrize("layout", [one_line, a_line_each])
 def test_the_oldest_chrome_release_leaves_the_code_and_the_data(tree: Path, layout: Layout) -> None:
     add_new_engine_release(tree, layout)
+    readme_before = (tree / README).read_text().splitlines()
+    module_before = (tree / PERSONA_MODULE).read_text().splitlines()
 
     dropped = drop_oldest(tree)
 
@@ -117,33 +119,19 @@ def test_the_oldest_chrome_release_leaves_the_code_and_the_data(tree: Path, layo
     assert [supported_window(line) for line in lines_naming_chrome_releases((tree / README).read_text())] == [
         ([*WINDOW[1:], NEW], NEW)
     ]
-
-
-def test_only_the_line_that_names_the_supported_window_changes_in_the_readme(tree: Path) -> None:
-    add_new_engine_release(tree)
-    before = (tree / README).read_text().splitlines()
-
-    drop_oldest(tree)
-
-    after = (tree / README).read_text().splitlines()
-    assert len(after) == len(before)
-    assert [(old, new) for old, new in zip(before, after, strict=True) if old != new] == [
+    readme_after = (tree / README).read_text().splitlines()
+    assert len(readme_after) == len(readme_before)
+    assert [(old, new) for old, new in zip(readme_before, readme_after, strict=True) if old != new] == [
         (
             f"This version presents Chrome {', '.join(WINDOW[:-1])} and {WINDOW[-1]}, "
             f"with Chrome {WINDOW[-1]} as its Engine Release.",
             f"This version presents Chrome {', '.join(WINDOW[1:])} and {NEW}, with Chrome {NEW} as its Engine Release.",
         )
     ]
-
-
-def test_only_the_lines_that_name_the_oldest_leave_the_persona_module(tree: Path) -> None:
-    add_new_engine_release(tree, a_line_each)
-    before = (tree / PERSONA_MODULE).read_text().splitlines()
-
-    drop_oldest(tree)
-
-    after = (tree / PERSONA_MODULE).read_text().splitlines()
-    assert after == [line for line in before if f"CHROME_{OLDEST}_WINDOWS" not in line]
+    # On one line, the dict that names the Personas changes too, so only a line for each leaves the other lines alone.
+    if layout is a_line_each:
+        module_after = (tree / PERSONA_MODULE).read_text().splitlines()
+        assert module_after == [line for line in module_before if f"CHROME_{OLDEST}_WINDOWS" not in line]
 
 
 def test_no_code_names_the_oldest_chrome_release_once_it_has_gone(tree: Path) -> None:

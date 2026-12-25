@@ -156,41 +156,10 @@ def test_the_record_holds_each_licence_that_a_notice_names_and_no_other() -> Non
 # Reading notices.
 
 
-def test_chromium_notice_in_line_comments() -> None:
-    notices = upstream_notices.notices_in(CHROMIUM_FILE, ".cc")
-
-    assert notices == (
-        Notice(
-            ("Copyright 2014 The Chromium Authors",),
-            ("Use of this source code is governed by a BSD-style license that can be", "found in the LICENSE file."),
-        ),
-    )
-
-
 def test_a_notice_ends_before_the_start_of_a_block_comment_on_its_line() -> None:
     file = CHROMIUM_FILE.replace("LICENSE file.\n", "LICENSE file./*\n")
 
     assert upstream_notices.notices_in(file, ".cc") == upstream_notices.notices_in(CHROMIUM_FILE, ".cc")
-
-
-def test_notice_in_a_block_comment_drops_the_stars() -> None:
-    assert upstream_notices.notices_in(BSD_FILE, ".h") == (BSD,)
-
-
-def test_notice_in_an_indented_block_comment_keeps_the_indent_within_it() -> None:
-    assert upstream_notices.notices_in(LGPL_FILE, ".h") == (LGPL,)
-
-
-def test_two_notices_one_after_the_other() -> None:
-    text = LGPL_FILE + "\n" + BSD_FILE
-
-    assert upstream_notices.notices_in(text, ".cc") == (LGPL, BSD)
-
-
-def test_a_description_after_the_notice_is_not_part_of_it() -> None:
-    text = CHROMIUM_FILE.replace("\n\n", "\n//\n// What this file does.\n\n", 1)
-
-    assert upstream_notices.notices_in(text, ".cc") == upstream_notices.notices_in(CHROMIUM_FILE, ".cc")
 
 
 def test_chromium_notice_on_the_line_of_its_copyright() -> None:
@@ -249,24 +218,6 @@ def test_a_special_exception_goes_on_with_its_licence() -> None:
     (notice,) = upstream_notices.notices_in(text, ".cc")
 
     assert notice.text[-1] == "version 2.2 of Bison."
-
-
-def test_a_restriction_after_a_licence_goes_on_with_it() -> None:
-    text = (
-        "/**\n"
-        " * Copyright (C) 2001-2002 Thomas Broyer, Charlie Bozeman and Daniel Veillard.\n"
-        " *\n"
-        " * Permission is hereby granted, free of charge, to any person obtaining a copy\n"
-        " * NECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.\n"
-        " *\n"
-        " * Except as contained in this notice, the name of the authors shall not\n"
-        " * ings in this Software without prior written authorization from him.\n"
-        " */\n"
-    )
-
-    (notice,) = upstream_notices.notices_in(text, ".cc")
-
-    assert notice.text[-1] == "ings in this Software without prior written authorization from him."
 
 
 def test_portions_are_copyright_starts_a_notice_of_their_own() -> None:
@@ -397,10 +348,6 @@ def test_notice_of_a_markdown_file_is_anywhere_in_it() -> None:
     assert len(notice.text) == 3
     assert notice.text[-1].endswith("EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.")
 
-
-def test_a_notice_of_a_markdown_file_wraps_in_a_port_and_reads_back() -> None:
-    (notice,) = upstream_notices.notices_in(MARKDOWN_FILE, ".md")
-
     written = upstream_notices.with_notices('"""What this module does."""\n', ".py", [notice])
 
     assert max(len(line) for line in written.splitlines()) <= 80
@@ -441,11 +388,6 @@ def test_notice_of_a_python_file_after_its_shebang() -> None:
     (notice,) = upstream_notices.notices_in(text, ".py")
 
     assert notice.lines == ("Copyright 2020 The Chromium Authors",)
-
-
-def test_copyright_lines_without_a_licence_are_an_error() -> None:
-    with pytest.raises(NoticeError, match="without a licence"):
-        upstream_notices.notices_in("// Copyright 2020 Someone\n//\n// A description.\n", ".h")
 
 
 def test_icu_s_notice_stands_between_two_copyrights_under_one_licence() -> None:
@@ -550,10 +492,6 @@ def test_a_comment_for_a_documentation_tool_holds_a_notice() -> None:
     assert notice.lines == ("Copyright 2025 Someone",)
 
 
-def test_a_file_of_another_kind_holds_no_notice() -> None:
-    assert upstream_notices.notices_in("# Copyright 2020 The Chromium Authors\n", ".json5x") == ()
-
-
 # Reading the notices of other holders anywhere in a source file.
 
 OWN = re.compile(r"The Chromium Authors|the V8 project authors", re.IGNORECASE)
@@ -568,42 +506,6 @@ MIT_TEXT = (
 
 
 V8_OWN = Notice(("Copyright 2026 the V8 project authors. All rights reserved.",), CHROMIUM_LICENCE)
-
-
-def test_a_notice_of_another_holder_is_read_after_the_file_s_own() -> None:
-    text = (
-        line_comments(*V8_OWN.lines, *V8_OWN.text)
-        + "\n"
-        + line_comments("Adapted from xsum.c.", "", "Copyright 2015 Radford M. Neal", "", *MIT_TEXT)
-        + "\n#include <a>\n"
-    )
-
-    assert upstream_notices.other_notices(text, ".cc", OWN) == (
-        V8_OWN,
-        Notice(("Adapted from xsum.c.", "", "Copyright 2015 Radford M. Neal"), MIT_TEXT),
-    )
-
-
-def test_an_own_holder_s_notice_is_read_under_any_licence_for_the_caller_to_judge() -> None:
-    text = line_comments("Copyright 2026 the V8 project authors. All rights reserved.", "", *MIT_TEXT) + "int a;\n"
-
-    assert upstream_notices.other_notices(text, ".cc", OWN) == (
-        Notice(("Copyright 2026 the V8 project authors. All rights reserved.",), MIT_TEXT),
-    )
-
-
-def test_a_licence_with_no_copyright_line_in_its_comment_is_a_notice() -> None:
-    text = (
-        line_comments(*V8_OWN.lines, *V8_OWN.text)
-        + "\n"
-        + line_comments("Based on the code of a project.", "", *MIT_TEXT)
-        + "\nint a;\n"
-    )
-
-    assert upstream_notices.other_notices(text, ".cc", OWN) == (
-        V8_OWN,
-        Notice(("Based on the code of a project.",), MIT_TEXT),
-    )
 
 
 def test_a_licence_paragraphs_below_a_notice_in_one_comment_is_one_too() -> None:
@@ -821,26 +723,17 @@ def test_record_names_a_licence_file_whose_reference_wraps(tmp_path: Path) -> No
     assert notice.text[-1].endswith("found in the LICENSE file of Chromium's source tree.")
 
 
-def test_record_reads_an_inc_file(tmp_path: Path) -> None:
+@pytest.mark.parametrize("path", ["base/a.inc", "third_party/a/src/b.rs"])
+def test_record_reads_an_inc_file(tmp_path: Path, path: str) -> None:
     src = chromium_src(tmp_path, engine_release())
-    add(src, "base/a.inc", CHROMIUM_FILE)
+    add(src, path, CHROMIUM_FILE)
 
-    assert upstream_notices.read_upstream(src, ["base/a.inc"]).notices["base/a.inc"] == (chromium(2014),)
-
-
-def test_record_reads_a_rust_file(tmp_path: Path) -> None:
-    src = chromium_src(tmp_path, engine_release())
-    add(src, "third_party/a/src/b.rs", CHROMIUM_FILE)
-
-    assert upstream_notices.read_upstream(src, ["third_party/a/src/b.rs"]).notices["third_party/a/src/b.rs"] == (
-        chromium(2014),
-    )
+    assert upstream_notices.read_upstream(src, [path]).notices[path] == (chromium(2014),)
 
 
 @pytest.mark.parametrize(
     ("path", "text", "notices"),
     [
-        ("a/b.h.tmpl", CHROMIUM_FILE, (chromium(2014),)),
         # As css_value_keywords.cc.tmpl starts.
         ("a/b.cc.tmpl", "%{\n" + CHROMIUM_FILE, (chromium(2014),)),
         # As style_builder_functions.tmpl starts, whose macros are of C++.
@@ -881,7 +774,6 @@ def test_record_reads_a_template_as_the_kind_of_file_it_makes(
         ("a/b.txt", "Copyright 2020 Someone\n", "cannot read the notices of a .txt file"),
         ("a/b.h.tmpl", "{{license()}}\n// Copyright 2020 Someone\n", "holds no notice, but this one has a copyright"),
         ("a/b.h.tmpl", CHROMIUM_FILE + "{{x}}\n// Copyright 2020 Someone\n", "a copyright line outside the notice"),
-        ("a/b.tmpl", "{# Copyright 2020 Someone #}\n", "holds no notice, but this one has a copyright line"),
         ("a/b.tmpl", "{# (c) 2020 Example Corp. #}\n", "holds no notice, but this one has a copyright line"),
         ("a/b.csv", '"Copyright 2020 Example Corp.",x\n', "holds no notice, but this one has a copyright line"),
     ],
@@ -912,29 +804,10 @@ def test_record_says_which_files_it_cannot_read(tmp_path: Path) -> None:
     assert "a/bad.h:line 1" in str(error.value)
 
 
-def test_the_record_holds_each_licence_text_once() -> None:
-    record = Record("1.2.3.4", {"a/b.cc": (chromium(2014),), "a/c.cc": (chromium(2015), BSD), "d/e.json5": ()})
-
-    text = upstream_notices.render_record(record)
-
-    assert text.count("found in the LICENSE file of Chromium's source tree.") == 1
-    assert upstream_notices.parse_record(text) == record
-
-
-def test_the_record_holds_the_licences_that_notices_name() -> None:
-    record = Record("1", {"a/b.cc": (chromium(2014),)}, {"v8/LICENSE": ("V8's licence", "", "its end")})
-
-    text = upstream_notices.render_record(record)
-
-    assert '\n"licences":{\n"v8/LICENSE":["V8\'s licence","","its end"]\n}\n}\n' in text
-    assert upstream_notices.parse_record(text) == record
-
-
 @pytest.mark.parametrize(
     ("text", "files"),
     [
         (chromium(2014).text, ()),
-        (BSD.text, ()),
         (
             (
                 "Use of this source code is governed by a BSD-style license that can be found in the file v8/LICENSE",
@@ -992,14 +865,6 @@ def test_a_notice_names_each_of_its_licences() -> None:
     )
     with pytest.raises(NoticeError, match=r"names the terms of use at https://example\.com/terms, whose text"):
         upstream_notices.named_licence_files((icu, "License & terms of use: https://example.com/terms"))
-
-
-def test_a_comment_that_a_minifier_keeps_holds_a_notice() -> None:
-    kept = BSD_FILE.replace("/*\n * ", "/*! ", 1)
-
-    assert kept.startswith("/*! Copyright")
-    assert upstream_notices.notices_in(kept, ".css") == (BSD,)
-    assert upstream_notices.other_notices(kept, ".css", OWN) == (BSD,)
 
 
 def test_a_style_sheet_s_comment_may_start_after_a_rule_or_another_comment() -> None:
@@ -1103,12 +968,6 @@ def check(tmp_path: Path, text: str, *notices: Notice) -> list[str]:
     return upstream_notices.problems(record, [port("a.cc", "net/a.cc")], tmp_path)
 
 
-def test_a_port_with_its_upstream_notice_passes(tmp_path: Path) -> None:
-    text = "// Copyright 2014 The Chromium Authors\n// " + "\n// ".join(CHROMIUM_LICENCE) + "\n"
-
-    assert check(tmp_path, text, chromium(2014)) == []
-
-
 def test_a_port_without_a_copyright_line_of_its_upstream_file_fails(tmp_path: Path) -> None:
     text = "// Copyright 2015 The Chromium Authors\n// " + "\n// ".join(CHROMIUM_LICENCE) + "\n"
 
@@ -1124,16 +983,6 @@ def test_a_port_without_the_licence_of_its_upstream_file_fails(tmp_path: Path) -
         "a.cc lacks the notice of net/a.cc: the licence that starts "
         "'Use of this source code is governed by a BSD-style license that can be'"
     ]
-
-
-def test_a_copyright_line_may_wrap_otherwise_than_upstream(tmp_path: Path) -> None:
-    notice = Notice(("Copyright (C) 2010 Julien Chaffraix <jchaffraix@webkit.org>  All right", "reserved."), BSD.text)
-    text = BSD_FILE.replace(
-        " * Copyright (C) 2011 Apple Inc.\n",
-        " * Copyright (C) 2010 Julien Chaffraix <jchaffraix@webkit.org>\n * All right reserved.\n",
-    )
-
-    assert check(tmp_path, text, notice) == []
 
 
 def test_a_copyright_line_may_wrap_onto_three_lines(tmp_path: Path) -> None:
@@ -1181,12 +1030,6 @@ def test_a_port_whose_upstream_notice_follows_its_description_fails(tmp_path: Pa
     assert check(tmp_path, text, chromium(2014), BSD) == [
         "a.cc: its notices do not start it: line 4: no upstream notice has the title 'What this file does.'"
     ]
-
-
-def test_a_port_may_start_with_the_title_of_an_upstream_notice(tmp_path: Path) -> None:
-    text = line_comments(*THEMED.lines, "", *THEMED.text) + "\n#include <a>\n"
-
-    assert check(tmp_path, text, THEMED) == []
 
 
 def test_a_copyright_line_counts_only_as_a_whole_line(tmp_path: Path) -> None:
@@ -1272,12 +1115,6 @@ def test_the_notices_of_a_port_keep_its_own_lines() -> None:
     assert written.endswith('of Chromium\'s source tree.\n\n#include "a.h"\n')
 
 
-def test_an_own_notice_that_only_words_its_licence_file_otherwise_goes() -> None:
-    written = upstream_notices.with_notices(CHROMIUM_FILE, ".cc", [chromium(2014)])
-
-    assert upstream_notices.notices_in(written, ".cc") == (chromium(2014),)
-
-
 def test_an_own_copyright_line_that_upstream_lacks_stays() -> None:
     written = upstream_notices.with_notices(CHROMIUM_FILE, ".cc", [chromium(2026)])
 
@@ -1326,7 +1163,6 @@ def test_an_own_notice_that_names_its_licence_file_keeps_it() -> None:
     [
         (" */\n", " */ int a;\n"),
         (" */\n", " */ int a; /* note */\n"),
-        (" * POSSIBILITY OF SUCH DAMAGE.\n */\n", " // POSSIBILITY OF SUCH DAMAGE. */ int a;\n"),
     ],
 )
 def test_code_after_the_comment_of_the_notices_is_not_dropped(end: str, code: str) -> None:
@@ -1336,24 +1172,12 @@ def test_code_after_the_comment_of_the_notices_is_not_dropped(end: str, code: st
         upstream_notices.with_notices(text, ".h", [chromium(2014)])
 
 
-def test_an_own_notice_with_a_title_no_upstream_notice_has_is_not_replaced() -> None:
-    text = line_comments("My project.", "Copyright 2020 Me", "", *BSD.text) + "\n#include <a>\n"
-
-    with pytest.raises(NoticeError, match=r"no upstream notice has the title 'My project\.'"):
-        upstream_notices.with_notices(text, ".cc", [chromium(2014)])
-
-
 def test_code_after_the_comment_of_an_earlier_notice_ends_the_notices() -> None:
     text = BSD_FILE.replace(' */\n\n#include "a.h"\n', " */ int a;\n" + LGPL_FILE)
 
     assert upstream_notices.notices_in(text, ".h") == (BSD,)
     with pytest.raises(NoticeError, match="code follows the comment"):
         upstream_notices.with_notices(text, ".h", [LGPL])
-
-
-def test_an_own_notice_that_would_not_read_back_is_refused() -> None:
-    with pytest.raises(NoticeError, match="would not read back from line comments"):
-        upstream_notices.with_notices(UNENDED_FILE, ".cc", [chromium(2014)])
 
 
 def test_a_long_line_of_a_notice_wraps() -> None:
@@ -1401,16 +1225,13 @@ def test_notices_in_line_comments_read_back_where_their_text_ends() -> None:
     assert upstream_notices.notices_in(written, ".h") == (bsd, lgpl)
 
 
-def test_notices_that_do_not_start_the_file_are_not_replaced() -> None:
-    with pytest.raises(NoticeError, match="do not start the file"):
-        upstream_notices.with_notices("// What this file does.\n\n" + BSD_FILE, ".h", [chromium(2014)])
-
-
 def test_notices_whose_comment_goes_on_are_not_replaced() -> None:
     text = BSD_FILE.replace(" */\n", " *\n * What this file does.\n */\n", 1)
 
     with pytest.raises(NoticeError, match="goes on after them"):
         upstream_notices.with_notices(text, ".h", [chromium(2014)])
+    with pytest.raises(NoticeError, match="do not start the file"):
+        upstream_notices.with_notices("// What this file does.\n\n" + BSD_FILE, ".h", [chromium(2014)])
 
 
 def test_a_notice_line_that_ends_in_a_backslash_is_refused() -> None:

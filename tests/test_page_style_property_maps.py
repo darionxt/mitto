@@ -50,16 +50,13 @@ def _run(script: str) -> str:
 def cases() -> dict[str, Any]:
     """Return what the cases gave in the Page program, or skip if the environment names none."""
     record: dict[str, Any] = json.loads(_run(_SCRIPT))
+    assert list(record) == list(_CASES)
     return record
 
 
 @pytest.mark.parametrize("name", [name for name in _CASES if name not in _FRAME_CASES])
 def test_a_case_gives_what_chrome_gives(cases: dict[str, Any], name: str) -> None:
     assert cases[name] == _CASES[name]
-
-
-def test_the_cases_are_those_of_the_recording(cases: dict[str, Any]) -> None:
-    assert list(cases) == list(_CASES)
 
 
 def test_the_cases_with_a_frame_give_what_chrome_gives() -> None:

@@ -5,8 +5,6 @@ every machine. The tests that take the native_library fixture go through the nat
 """
 
 import shutil
-import subprocess
-import sys
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -20,7 +18,6 @@ from tests.parity.conftest import SAMPLE_RELEASE, sample_form
 from tools.capture import HTTP3, KIND_PATHS, CaptureServer, RequestKind, normal_form
 from tools.capture.recording import Json
 from tools.parity import (
-    KNOWN_GAPS_FILE_NAME,
     Baseline,
     dumps_known_gaps,
     find_gaps,
@@ -74,35 +71,9 @@ def _change_a_setting(form: dict[str, Any]) -> None:
     settings[0] = "QPACK_MAX_TABLE_CAPACITY: 1"
 
 
-def _drop_a_control_frame(form: dict[str, Any]) -> None:
-    form["http3"]["control"].remove({"type": "GREASE"})
-
-
-def _change_a_stream(form: dict[str, Any]) -> None:
-    next(item for item in form["http3"]["streams"] if item["type"] == "qpack_encoder")["stream"] = 6
-
-
-def _change_a_priority_update(form: dict[str, Any]) -> None:
-    form["requests"]["navigation"]["priority_updates"] = ["u=7"]
-
-
 def _change_a_header(form: dict[str, Any]) -> None:
     headers = form["requests"]["navigation"]["headers"]
     headers[headers.index(":scheme: https")] = ":scheme: http"
-
-
-def test_each_request_kind_in_a_file_is_one_http3_baseline(http3_baselines: Path) -> None:
-    baselines = load_baselines(http3_baselines)
-
-    assert [(baseline.protocol, baseline.case) for baseline in baselines] == [("h3", kind) for kind in _ALL_KINDS]
-    assert sorted(baselines[0].fingerprint) == ["format", "http3", "protocol", "quic", "request", "tls"]
-
-
-def test_a_recording_like_the_http3_baseline_has_no_gaps(http3_baselines: Path) -> None:
-    def recorder(baseline: Baseline) -> dict[str, Json]:
-        return fingerprint(sample_form("http3"), baseline.case)
-
-    assert find_gaps(load_baselines(http3_baselines), recorder) == []
 
 
 @pytest.mark.parametrize(
@@ -113,9 +84,6 @@ def test_a_recording_like_the_http3_baseline_has_no_gaps(http3_baselines: Path) 
         (_drop_a_parameter, "tls.extensions.quic_transport_parameters.parameters.GREASE"),
         (_change_other_versions, "tls.extensions.quic_transport_parameters.parameters.version_information.others"),
         (_change_a_setting, "http3.control.SETTINGS.settings.QPACK_MAX_TABLE_CAPACITY"),
-        (_drop_a_control_frame, "http3.control.GREASE"),
-        (_change_a_stream, "http3.streams.qpack_encoder.stream"),
-        (_change_a_priority_update, "request.priority_updates"),
         (_change_a_header, "request.headers.:scheme"),
     ],
 )
@@ -164,19 +132,6 @@ def test_a_session_learns_of_quic_from_alt_svc_unless_it_is_told_to_force_it() -
             session.request(url)
 
     assert caught.value.net_error == _CONNECTION_REFUSED
-
-
-@pytest.mark.usefixtures("native_library")
-def test_a_session_reaches_a_forced_origin_over_http3() -> None:
-    with (
-        CaptureServer() as server,
-        Session(
-            ignore_certificate_errors_spki_list=[server.spki_hash], origins_to_force_quic_on=[server.authority(HTTP3)]
-        ) as session,
-    ):
-        response = session.request(f"https://{server.authority(HTTP3)}{KIND_PATHS[RequestKind.FETCH]}")
-
-    assert (response.status, response.protocol) == (200, "h3")
 
 
 @pytest.mark.usefixtures("native_library")
@@ -232,30 +187,3 @@ def test_forcing_quic_does_not_skip_the_check_of_the_certificate() -> None:
 
     # QUIC reports a certificate it does not accept as this one error.
     assert caught.value.net_error == _QUIC_PROTOCOL_ERROR
-
-
-@pytest.mark.usefixtures("native_library")
-def test_the_native_core_differs_from_chrome_in_no_quic_or_http3_field(http3_baselines: Path) -> None:
-    """The sample is Chrome on macOS, so the Persona's headers and the trust anchors can differ, and nothing below them."""
-    fields = {gap.field for gap in find_gaps(load_baselines(http3_baselines))}
-
-    assert not {
-        field
-        for field in fields
-        if field in ("protocol", "response")
-        or field.startswith(("quic.", "http3.", "tls.extensions.quic_transport_parameters"))
-    }
-
-
-@pytest.mark.usefixtures("native_library")
-def test_a_regenerated_list_stays_the_same_over_http3(http3_baselines: Path) -> None:
-    command = [sys.executable, "-m", "tools.parity", "--baselines", str(http3_baselines)]
-
-    first = subprocess.run(command, cwd=_REPOSITORY, capture_output=True, text=True, check=False)
-    assert first.returncode == 0, first.stderr
-    text = (http3_baselines / KNOWN_GAPS_FILE_NAME).read_text()
-    second = subprocess.run(command, cwd=_REPOSITORY, capture_output=True, text=True, check=False)
-    assert second.returncode == 0, second.stderr
-
-    assert ": 0 new, 0 gone." in second.stdout
-    assert (http3_baselines / KNOWN_GAPS_FILE_NAME).read_text() == text

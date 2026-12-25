@@ -126,8 +126,9 @@ def test_a_default_value_of_the_same_text_keeps_the_text_node_until_an_observer(
 
 # textContent of the same text as a sole Text child keeps that node, a div's and a textarea's, whose selection stays, and
 # a div's is replaced once a mutation observer has observed a node of the document, as Blink's setTextContent() has it.
-# Chrome for Testing 157.0.8103.79 wrote "true|true|2,backward false" for this script, run by the page itself, with
-# --dump-dom and no DevTools protocol attached.
+# An anchor's text setter is textContent's, as Blink's IDL implements it, so text of its sole Text child keeps that node,
+# and other text replaces it with one. The answers are those Chrome for Testing 157.0.8103.79 gave, run by the page
+# itself, with --dump-dom and no DevTools protocol attached.
 _SAME_TEXT_CONTENT_SCRIPT = """(() => {
   const results = [];
   const d = document.createElement("div");
@@ -140,6 +141,13 @@ _SAME_TEXT_CONTENT_SCRIPT = """(() => {
   t.setSelectionRange(2, 2, "backward");
   t.textContent = "abc";
   results.push(`${d.firstChild === first}|${t.firstChild === tc}|${t.selectionStart},${t.selectionDirection}`);
+  const a = document.createElement("a");
+  a.textContent = "t";
+  const ac = a.firstChild;
+  a.text = "t";
+  const kept = a.firstChild === ac;
+  a.text = "u";
+  results.push(`${kept}|${a.firstChild === ac}|${a.childNodes.length}|${a.text}`);
   new MutationObserver(() => {}).observe(document.createElement("div"), { childList: true });
   const second = d.firstChild;
   d.textContent = "same";
@@ -160,36 +168,7 @@ def test_a_text_content_of_the_same_text_keeps_the_text_node_until_an_observer()
         timeout=_TIMEOUT_SECONDS,
         check=False,
     )
-    assert (result.returncode, result.stderr, result.stdout) == (0, "", "true|true|2,backward false\n")
-
-
-# An anchor's text setter is textContent's, as Blink's IDL implements it, so text of its sole Text child keeps that
-# node, and other text replaces it with one. Chrome for Testing 157.0.8103.79 wrote "true|false|1|u" for this script, run
-# by the page itself, with --dump-dom and no DevTools protocol attached.
-_ANCHOR_TEXT_SCRIPT = """(() => {
-  const a = document.createElement("a");
-  a.textContent = "t";
-  const first = a.firstChild;
-  a.text = "t";
-  const kept = a.firstChild === first;
-  a.text = "u";
-  return `${kept}|${a.firstChild === first}|${a.childNodes.length}|${a.text}`;
-})()"""
-
-
-def test_an_anchor_text_of_the_same_text_keeps_the_text_node() -> None:
-    program = os.environ.get("MITTO_PAGE_PROGRAM")
-    if not program:
-        pytest.skip("no Page program; set MITTO_PAGE_PROGRAM to run this test")
-    result = subprocess.run(
-        [program, "--html=<!DOCTYPE html><body>", "-"],
-        input=_ANCHOR_TEXT_SCRIPT,
-        capture_output=True,
-        encoding="utf-8",
-        timeout=_TIMEOUT_SECONDS,
-        check=False,
-    )
-    assert (result.returncode, result.stderr, result.stdout) == (0, "", "true|false|1|u\n")
+    assert (result.returncode, result.stderr, result.stdout) == (0, "", "true|true|2,backward true|false|1|u false\n")
 
 
 # normalize() merges a textarea's Text children, telling it of the longer data before the merged node goes, as Blink's

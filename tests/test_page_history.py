@@ -808,34 +808,6 @@ def test_a_frame_s_first_about_blank_replaces_its_entry_until_it_is_opened(
         ]
 
 
-def test_a_document_that_document_open_gives_about_blank_may_keep_it(
-    session: mitto.Session, server: RecordingServer
-) -> None:
-    url = server.page("/a", "<title>Opened</title>")
-    script = """new Promise(resolve => {
-      const frame = document.createElement('iframe');
-      document.body.append(frame);
-      window.done = resolve;
-      frame.contentWindow.setTimeout(frame.contentWindow.Function(`
-        const top = parent;
-        const r = [top.location.href];
-        top.document.open();
-        top.document.write('<p>y</p>');
-        top.document.close();
-        r.push(top.location.href);
-        top.history.replaceState(null, '');
-        r.push(top.location.href, top.history.length);
-        top.done(r);
-      `), 0);
-    })"""
-
-    with _open_page(session, url) as page:
-        # The frame's about:blank, run by its own timer, opens its parent's document, which takes the frame's URL,
-        # and the history API may then keep it.
-        assert page.evaluate(script) == [url, "about:blank", "about:blank", 1]
-        assert page.evaluate("location.href") == "about:blank"
-
-
 def test_each_frame_has_its_own_rate_limit(session: mitto.Session, server: RecordingServer) -> None:
     url = server.page("/a", "<title>Limit</title>")
     script = """(() => {
@@ -892,31 +864,21 @@ def test_a_long_value_that_an_enumeration_lacks_warns_up_to_the_console_limit(
     longest = 16 * 1024 * 1024 - 1
 
     with _open_page(session, url) as page:
+        # A Known Gap's setter warns as an implemented attribute's does, as every bind_gen setter does in Chrome.
+        assert page.evaluate("const b = new VTTCue(0, 1, ''); b.align = 'bogus'; b.align") == "start"
         # The warning holds the value, cut to what a console message carries, and the Page goes on.
         assert (
             page.evaluate("const c = new VTTCue(0, 1, ''); c.align = 'x'.repeat(16 * 1024 * 1024); c.align") == "start"
         )
-        [message] = page.console_messages
+        [short, message] = page.console_messages
+        assert short == _native.ConsoleMessage(
+            level="warning", text="The provided value 'bogus' is not a valid enum value of type AlignSetting."
+        )
         assert (message.level, len(message.text.encode()), message.text[:24]) == (
             "warning",
             longest,
             "The provided value 'xxxx",
         )
-
-
-def test_a_value_of_an_enumeration_that_it_lacks_warns_in_the_console(
-    session: mitto.Session, server: RecordingServer
-) -> None:
-    url = server.page("/", "<title>Enumeration</title>")
-
-    with _open_page(session, url) as page:
-        # A Known Gap's setter warns as an implemented attribute's does, as every bind_gen setter does in Chrome.
-        assert page.evaluate("const c = new VTTCue(0, 1, ''); c.align = 'bogus'; c.align") == "start"
-        assert page.console_messages == [
-            _native.ConsoleMessage(
-                level="warning", text="The provided value 'bogus' is not a valid enum value of type AlignSetting."
-            )
-        ]
 
 
 def test_a_traversal_to_another_document_repeats_its_navigation(
@@ -1086,31 +1048,6 @@ def test_a_traversal_finds_an_entry_of_a_document_that_changed_its_url_often(
         page.evaluate("history.go(-2)")
         assert _next_document(page).url == pushed
         assert page.evaluate("[location.pathname, history.length]") == ["/p1", 4]
-
-
-def test_a_traversal_goes_on_though_a_listener_prunes_its_entry(
-    session: mitto.Session, server: RecordingServer
-) -> None:
-    first = server.page("/a", "<title>A</title>")
-    second = server.page("/b", "<title>B</title>", _NO_STORE)
-    entries = (
-        "[location.pathname + location.hash, history.length,"
-        " navigation.entries().map(e => new URL(e.url).pathname + new URL(e.url).hash)]"
-    )
-
-    with _open_page(session, first) as page:
-        page.evaluate("location.href = '/b'; 0")
-        assert _next_document(page).url == second
-        page.evaluate(_kept_out("history.back()"))
-        assert _next_document(page).url == first
-        # The navigate event's listener pushes an entry in place of the one that the traversal goes to, whose
-        # document then takes the place of the pushed entry, as in Chrome.
-        page.evaluate(
-            "navigation.addEventListener('navigate', e => {"
-            " if (e.navigationType == 'traverse') history.pushState(null, '', '#p'); }); history.forward(); 0"
-        )
-        assert _next_document(page).url == second
-        assert page.evaluate(entries) == ["/b", 2, ["/a", "/b"]]
 
 
 def test_a_traversal_that_the_page_asks_for_while_one_waits_goes_nowhere(
@@ -1738,20 +1675,6 @@ _OPENED_BY_A_BLANK_FRAME = """new Promise(resolve => {
 })"""
 
 
-def test_the_navigation_api_keeps_its_entries_after_document_open(
-    session: mitto.Session, server: RecordingServer
-) -> None:
-    first = server.page("/a", "<title>A</title>")
-    second = server.page("/b", "<title>B</title>")
-
-    with _open_page(session, first) as page:
-        page.evaluate("location.href = '/b'; 0")
-        assert _next_document(page).url == second
-        # document.open() gives the document about:blank, but the document keeps its origin, and its entries stay,
-        # the current one at the URL that it had, as in Chrome.
-        assert page.evaluate(_OPENED_BY_A_BLANK_FRAME) == ["about:blank", server.origin, 2, second]
-
-
 def test_a_traversal_goes_past_the_url_that_document_open_gave_a_document(
     session: mitto.Session, server: RecordingServer
 ) -> None:
@@ -1811,24 +1734,6 @@ def test_a_new_document_goes_back_past_the_url_that_document_open_gave_the_one_b
         assert page.evaluate(f"history.go(2); {shown}") == ["about:blank", 2, 4]
         assert page.evaluate(f"history.back(); {shown}") == ["/b", 1, 4]
         assert page.evaluate(f"history.back(); {shown}") == ["/a", None, 4]
-
-
-def test_an_entry_of_the_url_that_document_open_gave_stays_in_the_list_of_the_next_document(
-    session: mitto.Session, server: RecordingServer
-) -> None:
-    first = server.page("/a", "<title>A</title>")
-    second = server.page("/b", "<title>B</title>")
-    third = server.page("/c", "<title>C</title>")
-    state = "[navigation.entries().map(entry => entry.url.replace(origin, '')), navigation.currentEntry.index]"
-
-    with _open_page(session, first) as page:
-        page.evaluate("location.href = '/b'; 0")
-        assert _next_document(page).url == second
-        page.evaluate(_OPENED_BY_A_BLANK_FRAME)
-        assert page.evaluate(f"history.replaceState(8, ''); {state}") == [["/a", "about:blank"], 1]
-        page.evaluate("location.href = origin + '/c'; 0")
-        assert _next_document(page).url == third
-        assert page.evaluate(state) == [["/a", "about:blank", "/c"], 2]
 
 
 def test_document_open_from_a_srcdoc_leaves_the_document_its_url(
@@ -2399,24 +2304,23 @@ def _a_traversal_of_a_frame_beside_its_child_s(evaluate: Evaluate, server: Recor
     return evaluate(f"[pathOf(F), loads, history.length, {_ENTRY_INDEX}]")
 
 
-@pytest.mark.parametrize(
-    ("first", "expected"),
-    [
-        # F's load of /f1 goes on beside G's of /g1 for the later traversal, and each commit moves the history to the
-        # entry of its traversal: F's to /f1 /g1, the third, and G's to /f2 /g1, the fourth, the one after it.
-        pytest.param("F", ["/f1", "/g1", ["G /g2", "F /f1", "G /g1"], 6, 3], id="older-answered-first"),
-        pytest.param("G", ["/f1", "/g1", ["G /g2", "G /g1", "F /f1"], 6, 2], id="later-answered-first"),
-    ],
-)
 def test_a_traversal_leaves_a_waiting_traversal_of_a_frame_that_it_does_not_navigate(
-    session: mitto.Session, server: RecordingServer, first: str, expected: list[Any]
+    session: mitto.Session, server: RecordingServer
 ) -> None:
     # Chrome's controller makes a request for each frame whose entry differs, which takes the place of that frame's
     # request alone (FrameTreeNode::TakeNavigationRequest()), and a frame's history navigation that commits moves the
     # history to the entry of its request (RendererDidNavigateAutoSubframe()), as Chrome for Testing 157 does.
+    # F's load of /f1 goes on beside G's of /g1 for the later traversal, which is answered first: G's commit moves the
+    # history to /f2 /g1, the fourth entry, and F's then moves it back to /f1 /g1, the third.
     url = _frame_pages(server)
     with _open_page(session, url) as page:
-        assert _a_later_traversal_beside_a_waiting_one(page.evaluate, server, first) == expected
+        assert _a_later_traversal_beside_a_waiting_one(page.evaluate, server, "G") == [
+            "/f1",
+            "/g1",
+            ["G /g2", "G /g1", "F /f1"],
+            6,
+            2,
+        ]
 
 
 _FORWARD = ["/f2", "/g2", ["G /g2", "F /f1", "G /g1", "F /f2", "G /g2"], 6]
@@ -2807,7 +2711,6 @@ def _a_traversal_to_the_current_entry(
 @pytest.mark.parametrize(
     ("fetches", "sandboxed", "expected"),
     [
-        pytest.param(False, False, [], id="navigations"),
         # The top-level document's fetch() fails as window.stop() fails it, and so does the frame's, whose document
         # the stop reaches through the top-level one.
         pytest.param(

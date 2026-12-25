@@ -10,6 +10,7 @@ from collections.abc import Iterable, Sequence
 from pathlib import Path
 from typing import cast
 
+from tools.shards import Shard
 from tools.wpt.check import check, list_differences, run_tests, update_list
 from tools.wpt.chrome import ChromeError, record
 from tools.wpt.copying import copy_tests, write_tests
@@ -51,6 +52,12 @@ def main() -> int:
     run = commands.add_parser("run", help="run the tests in Pages, and compare with Chrome's and the list")
     _run_arguments(run)
     run.add_argument("--results", type=Path, help="also write each test's result to this file")
+    run.add_argument(
+        "--shard",
+        type=Shard.parse,
+        metavar="K/N",
+        help="only the K-th of N equal parts of those tests, as CI's jobs run",
+    )
 
     _run_arguments(
         commands.add_parser(
@@ -146,7 +153,12 @@ def _exit_on_signal(number: int, frame: object) -> None:
 
 
 def _run_arguments(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--jobs", type=int, default=12, help="Pages at once (default: %(default)s)")
+    parser.add_argument(
+        "--jobs",
+        type=int,
+        default=12,
+        help="Pages at once, and twice as many for tests that the list has as TIMEOUT, unless N is 1 (default: %(default)s)",
+    )
     _selection_arguments(parser)
 
 
@@ -179,7 +191,9 @@ def _selected(prefixes: Sequence[str], milestone: Milestone | None) -> list[List
 def _run(args: argparse.Namespace) -> int:
     chrome = loads_chrome_results(CHROME_FILE.read_text(encoding="utf-8"))
     listed = loads_differences(DIFFERENCES_FILE.read_text(encoding="utf-8"))
-    outcome = check(_selected(args.tests, args.milestone), chrome, listed, args.jobs)
+    shard: Shard = args.shard or Shard(1, 1)
+    tests = [test for test in _selected(args.tests, args.milestone) if shard.holds(test.test)]
+    outcome = check(tests, chrome, listed, args.jobs)
     if args.results is not None:
         args.results.write_text(dumps_results(outcome.results), encoding="utf-8")
     if outcome.agreed_again:

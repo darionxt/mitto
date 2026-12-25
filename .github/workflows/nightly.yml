@@ -29,7 +29,7 @@ jobs:
       since: ${{ steps.compare.outputs.since }}
     steps:
       # A scheduled run skips the commit that the last run with builds checked, whether they passed or failed, so a
-      # failure is reported once. A cancelled run, such as one whose macOS job got no runner, checked nothing.
+      # failure is reported once. A cancelled run checked nothing, and one with a job that got no runner not everything.
       - id: compare
         env:
           GH_TOKEN: ${{ github.token }}
@@ -46,10 +46,11 @@ jobs:
           since=""
           while read -r id conclusion sha; do
             [ -n "$id" ] || continue
-            jobs="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs?per_page=100" --jq '.jobs[] | "\(.conclusion) \(.name)"')"
+            jobs="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs?per_page=100" --jq '.jobs[] | "\(if .conclusion == "cancelled" and (.runner_name // "") == "" then "unstarted" else .conclusion end) \(.name)"')"
             # A run checked its commit when one of its builds ran to the end. One whose first job failed, or that
-            # skipped its builds, did not.
-            if [ -z "$checked" ] && grep -qE '^(success|failure|timed_out) (CI|Sanitizers) / ' <<< "$jobs"; then
+            # skipped its builds, did not. Nor did one with a job that got no runner: what that job runs, such as
+            # web-platform-tests on macOS, is still to be checked.
+            if [ -z "$checked" ] && grep -qE '^(success|failure|timed_out) (CI|Sanitizers) / ' <<< "$jobs" && ! grep -q '^unstarted ' <<< "$jobs"; then
               checked="$sha"
             fi
             # The last run that passed with its builds, since a run that skipped them passes too.
@@ -99,7 +100,8 @@ jobs:
   report:
     name: Report the failure
     needs: [moved, ci, sanitizers]
-    if: failure()
+    # failure() alone is false when the only job that did not pass got no runner, which counts as cancelled.
+    if: ${{ !cancelled() && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) }}
     runs-on: ubuntu-latest
     permissions:
       actions: read
@@ -112,7 +114,7 @@ jobs:
           SINCE: ${{ needs.moved.outputs.since }}
           TITLE: Nightly build from nothing failed
         run: |
-          failed="$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" --jq '.jobs[] | select(.conclusion == "failure" or .conclusion == "timed_out" or .conclusion == "cancelled") | "- \(.name)"')"
+          failed="$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" --jq '.jobs[] | select(.conclusion == "failure" or .conclusion == "timed_out" or .conclusion == "cancelled") | "- \(.name)\(if .conclusion == "cancelled" and (.runner_name // "") == "" then ", which got no runner" else "" end)"')"
           body="The nightly build from nothing failed on ${GITHUB_SHA:0:7}: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID
 
           Failed jobs:

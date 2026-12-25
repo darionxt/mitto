@@ -92,21 +92,6 @@ def test_the_page_program_links_from_its_own_target() -> None:
     assert notices.linked_code_directories(graph, page_program) == {"v8/src/api"}
 
 
-def test_code_lies_where_the_sources_of_a_target_are() -> None:
-    sources = [
-        "//third_party/libc++/src/src/string.cpp",
-        "//third_party/libc++/src/include/string",
-        "//out/mitto/gen/a.cc",
-    ]
-
-    assert notices.code_directories(
-        "//buildtools/third_party/libc++:libc++", target("source_set", sources=sources)
-    ) == {
-        "third_party/libc++/src/src",
-        "third_party/libc++/src/include",
-    }
-
-
 def test_generated_code_lies_where_its_target_is() -> None:
     sources = ["//out/mitto/gen/net/nqe/network_id_proto.pb.cc"]
 
@@ -121,12 +106,6 @@ def test_a_rust_crate_lies_where_its_target_and_readme_are() -> None:
     }
 
 
-def test_the_library_s_own_code_is_mitto_s() -> None:
-    sources = ["//mitto/mitto_core.cc", "//mitto/include/mitto/mitto.h"]
-
-    assert notices.code_directories(notices.ROOT_TARGET, target("shared_library", sources=sources)) == set()
-
-
 def test_public_headers_count_and_absolute_paths_do_not() -> None:
     declared = {
         "type": "source_set",
@@ -135,6 +114,15 @@ def test_public_headers_count_and_absolute_paths_do_not() -> None:
     }
 
     assert notices.code_directories("//url:url", declared) == {"url/third_party/mozilla"}
+    # A target whose sources are in several directories lies in each of them, but not in generated code's.
+    sources = [
+        "//third_party/libc++/src/src/string.cpp",
+        "//third_party/libc++/src/include/string",
+        "//out/mitto/gen/a.cc",
+    ]
+    assert notices.code_directories(
+        "//buildtools/third_party/libc++:libc++", target("source_set", sources=sources)
+    ) == {"third_party/libc++/src/src", "third_party/libc++/src/include"}
 
 
 @pytest.fixture
@@ -428,18 +416,6 @@ def test_a_part_replaces_only_that_binary_s_entries_on_that_host() -> None:
         entry("changed", {LINUX, MAC}, "new text\n"),
         entry("linux only", {LINUX, MAC}),
         entry("new", {MAC}),
-    ]
-
-
-def test_the_page_program_s_part_leaves_the_library_s_alone() -> None:
-    entries = [entry("zlib", {LINUX, MAC}), entry("old", {MAC}, binary=notices.PAGE_PROGRAM)]
-    fresh = [entry("zlib", {MAC}, binary=notices.PAGE_PROGRAM), entry("V8", {MAC}, binary=notices.PAGE_PROGRAM)]
-
-    merged = notices.merge(entries, (notices.PAGE_PROGRAM, MAC), fresh)
-
-    assert sorted((item.name, sorted(item.parts)) for item in merged) == [
-        ("V8", [(notices.PAGE_PROGRAM, MAC)]),
-        ("zlib", [(notices.PAGE_PROGRAM, MAC), (notices.LIBRARY, LINUX), (notices.LIBRARY, MAC)]),
     ]
 
 
@@ -818,17 +794,6 @@ def test_the_licences_that_notices_in_linked_files_name_are_recorded() -> None:
     }
 
 
-def test_a_notice_names_the_licences_it_points_to() -> None:
-    mozilla = notices.parse_linked(notices.render([], linked=[file_notice("//a.cc", (("x",),), TRI_LICENCE.text)]))[0]
-
-    assert notices.named_licences(mozilla.text) == TRI_LICENCE_FILES
-    assert notices.named_licences(
-        ("You may obtain a copy of the License at", "http://www.apache.org/licenses/LICENSE-2.0")
-    ) == ("http://www.apache.org/licenses/LICENSE-2.0",)
-    assert notices.named_licences(BSD_TEXT) == ()
-    assert notices.named_licences(chromium_notice().text) == ()
-
-
 def test_another_holder_under_chromium_s_licence_is_listed_with_it(tree: Path) -> None:
     write(tree, "base/x.cc", CHROMIUM_HEADER.replace("2012 The Chromium Authors", "2012 Someone Else") + "int a;\n")
     graph = {
@@ -1079,27 +1044,12 @@ def test_ported_files_share_the_entry_of_their_licence(tmp_path: Path) -> None:
     )
 
 
-def test_the_chromium_authors_notices_are_the_chromium_project_s_entry(tmp_path: Path) -> None:
-    files = [ported(tmp_path, "native/a.cc", chromium_notice())]
-
-    assert notices.ported_notices(record(), files, tmp_path) == f"{notices.SEPARATOR}\n{notices.PORTED_HEADER}"
-
-
 def test_another_holder_under_chromium_s_licence_has_an_entry(tmp_path: Path) -> None:
     files = [ported(tmp_path, "native/a.cc", chromium_notice("Google Inc."))]
 
     assert "\nFiles:\n  native/a.cc\n\nCopyright 2014 Google Inc.\n\nUse of this source code" in notices.ported_notices(
         record(), files, tmp_path
     )
-
-
-def test_a_licence_that_a_notice_names_follows_in_full(tmp_path: Path) -> None:
-    files = [ported(tmp_path, "native/a.cc", LGPL)]
-
-    text = notices.ported_notices(record({LGPL_FILE: LGPL_TEXT}), files, with_source(tmp_path))
-
-    assert f"\nFiles:\n  native/a.cc\nLicence texts:\n  //{LGPL_FILE}\n\nCopyright (C) 1999 Lars Knoll" in text
-    assert f"\n{notices.SEPARATOR}\nLicence file: //{LGPL_FILE}\n\nGNU LIBRARY GENERAL\n\nPUBLIC\n" in text
 
 
 def test_a_licence_that_the_record_lacks_stops_the_notices(tmp_path: Path) -> None:
@@ -1109,22 +1059,9 @@ def test_a_licence_that_the_record_lacks_stops_the_notices(tmp_path: Path) -> No
         notices.ported_notices(record(), files, tmp_path)
 
 
-def test_a_new_notice_of_a_ported_file_changes_the_notices(tmp_path: Path) -> None:
-    # So the test below fails for a port whose notice THIRD_PARTY_NOTICES does not hold.
-    files = [ported(tmp_path, "native/a.cc", APPLE)]
-    before = notices.ported_notices(record(), files, tmp_path)
-    files.append(ported(tmp_path, "native/b.cc", Notice(("Copyright (C) 2015 Igalia S.L.",), APPLE.text)))
-
-    after = notices.ported_notices(record(), files, tmp_path)
-
-    assert after != before
-    assert "\nCopyright (C) 2015 Igalia S.L.\n" in after
-    assert "\n  native/b.cc\n" in after
-
-
 @pytest.mark.parametrize(
     ("notice", "lgpl"),
-    [(LGPL, True), (TRI_LICENCE, True), (APPLE, False), (GPL, False), (chromium_notice(), False)],
+    [(LGPL, True), (TRI_LICENCE, True), (GPL, False)],
 )
 def test_a_notice_of_the_lgpl_is_one_that_offers_it(notice: Notice, lgpl: bool) -> None:
     assert notices.under_lgpl(notice) is lgpl

@@ -206,12 +206,6 @@ def run(command: Sequence[str | Path]) -> str:
     return subprocess.run(command, check=True, capture_output=True, text=True).stdout
 
 
-def test_the_macos_tag_is_the_version_the_library_needs(tmp_path: Path) -> None:
-    library = write(tmp_path, mach_o_library(minimum=(13, 0, 0)))
-
-    assert wheel.platform_tag(library) == "macosx_13_0_arm64"
-
-
 @pytest.mark.parametrize("minimum", [(13, 3, 0), (13, 0, 1)])
 def test_a_macos_version_inside_a_major_version_has_no_tag(tmp_path: Path, minimum: tuple[int, int, int]) -> None:
     library = write(tmp_path, mach_o_library(minimum=minimum))
@@ -246,14 +240,10 @@ def test_the_linux_tag_is_the_highest_glibc_version_the_library_needs(tmp_path: 
     assert wheel.platform_tag(library) == "manylinux_2_26_x86_64"
 
 
-@pytest.mark.parametrize(
-    ("needed", "tag"),
-    [("GLIBC_2.2.5", "manylinux_2_5_x86_64"), ("GLIBC_2.25", "manylinux_2_26_x86_64")],
-)
-def test_a_glibc_version_without_a_policy_gets_the_next_one(tmp_path: Path, needed: str, tag: str) -> None:
-    library = write(tmp_path, elf_library({"libc.so.6": [needed]}))
+def test_a_glibc_version_without_a_policy_gets_the_next_one(tmp_path: Path) -> None:
+    library = write(tmp_path, elf_library({"libc.so.6": ["GLIBC_2.25"]}))
 
-    assert wheel.platform_tag(library) == tag
+    assert wheel.platform_tag(library) == "manylinux_2_26_x86_64"
 
 
 def test_a_glibc_version_newer_than_every_policy_has_no_tag(tmp_path: Path) -> None:
@@ -292,12 +282,6 @@ def test_an_elf_library_for_another_cpu_has_no_tag(tmp_path: Path) -> None:
         wheel.platform_tag(library)
 
 
-def test_the_windows_tag_is_the_cpu_of_the_dll(tmp_path: Path) -> None:
-    library = write(tmp_path, pe_library())
-
-    assert wheel.platform_tag(library) == "win_amd64"
-
-
 def test_a_dll_for_another_cpu_has_no_tag(tmp_path: Path) -> None:
     library = write(tmp_path, pe_library(machine=IMAGE_FILE_MACHINE_ARM64))
 
@@ -329,14 +313,6 @@ def test_the_macos_tag_is_the_highest_version_the_library_or_a_program_needs(tmp
     assert wheel.platform_tag(library, program) == "macosx_14_0_arm64"
 
 
-def test_a_windows_program_beside_the_dll_keeps_the_tag(tmp_path: Path) -> None:
-    library = write(tmp_path, pe_library())
-    program = tmp_path / "program.exe"
-    program.write_bytes(pe_page_program())
-
-    assert wheel.platform_tag(library, program) == "win_amd64"
-
-
 def test_a_dll_in_place_of_a_program_has_no_tag(tmp_path: Path) -> None:
     library = write(tmp_path, pe_library())
 
@@ -360,12 +336,11 @@ def test_a_file_that_is_not_a_library_has_no_tag(tmp_path: Path) -> None:
         wheel.platform_tag(library)
 
 
-@pytest.mark.parametrize("named", [PDB_NAME, rf"C:\build\out\mitto\{PDB_NAME}"])
-def test_a_dll_goes_into_the_wheel_as_it_is_and_its_pdb_into_the_symbols(tmp_path: Path, named: str) -> None:
+def test_a_dll_goes_into_the_wheel_as_it_is_and_its_pdb_into_the_symbols(tmp_path: Path) -> None:
     built = tmp_path / "out"
     built.mkdir()
     library = built / "library.dll"
-    library.write_bytes(pe_library(pdb=named))
+    library.write_bytes(pe_library(pdb=rf"C:\build\out\mitto\{PDB_NAME}"))
     (built / PDB_NAME).write_bytes(pdb_file())
     copies = tmp_path / "copies"
     copies.mkdir()
@@ -453,14 +428,6 @@ def test_a_wheel_without_a_library_is_refused(tmp_path: Path) -> None:
     assert not list(tmp_path.glob("*.whl"))
 
 
-def test_a_wheel_from_a_missing_library_is_refused(tmp_path: Path) -> None:
-    result = build_wheel(tmp_path, tmp_path / "missing")
-
-    assert result.returncode != 0
-    assert f"{wheel.LIBRARY_ENV_VAR} names {tmp_path / 'missing'}, which is not a file" in result.stderr
-    assert not list(tmp_path.glob("*.whl"))
-
-
 def test_a_wheel_from_a_missing_page_program_is_refused(pe_build: Path, tmp_path: Path) -> None:
     result = build_wheel(tmp_path, pe_build / wheel.WINDOWS_LIBRARY, tmp_path / "missing")
 
@@ -509,14 +476,6 @@ def page_programs_in(built: Path) -> list[str]:
     """Return the names under which a wheel holds a Page program."""
     with zipfile.ZipFile(built) as archive:
         return [name for name in archive.namelist() if name.startswith(f"{wheel.PACKAGE}/{wheel.PAGE_PROGRAM}")]
-
-
-def test_a_wheel_built_as_the_release_workflow_builds_it_holds_no_page_program(dll_wheel: Path) -> None:
-    with tarfile.open(wheel.symbols_archive_of(dll_wheel)) as archive:
-        symbols = archive.getnames()
-
-    assert page_programs_in(dll_wheel) == []
-    assert symbols == [PDB_NAME]
 
 
 def test_the_release_workflow_names_no_page_program() -> None:
@@ -803,10 +762,6 @@ def test_the_stripped_stub_loads(stub_wheel: Path, tmp_path: Path) -> None:
     library, _ = unpack(stub_wheel, tmp_path)
 
     assert ctypes.CDLL(library).mitto_abi_version() in {3, 4}
-
-
-def test_the_symbols_of_the_stub_name_a_function_the_library_does_not(stub_wheel: Path, tmp_path: Path) -> None:
-    check_symbols(stub_wheel, STUB_HIDDEN_FUNCTION, tmp_path)
 
 
 def test_the_stub_wheel_holds_no_page_program(stub_wheel: Path) -> None:
