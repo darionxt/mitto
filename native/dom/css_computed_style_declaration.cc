@@ -41,7 +41,6 @@
 #include "mitto/css/css_identifier_value.h"
 #include "mitto/css/css_property.h"
 #include "mitto/css/css_selector.h"
-#include "mitto/css/css_unparsed_declaration_value.h"
 #include "mitto/css/css_value_id.h"
 #include "mitto/css/css_value_list.h"
 #include "mitto/css/style_property_shorthand.h"
@@ -59,6 +58,7 @@
 #include "mitto/style/computed_value_conversion.h"
 #include "mitto/style/computed_value_layout.h"
 #include "mitto/style/css_pseudo_id.h"
+#include "mitto/style/custom_property.h"
 #include "v8/include/v8-isolate.h"
 
 namespace mitto {
@@ -220,16 +220,7 @@ scoped_refptr<const CssValue> CSSComputedStyleDeclaration::GetPropertyCssValue(
     return nullptr;
   }
   if (name.IsCustomProperty()) {
-    // CustomProperty::CSSValueFromComputedStyleInternal().
-    if (const CssValue* const value =
-            style->GetVariableValue(name.custom_property_name())) {
-      return value;
-    }
-    const CssVariableData* const data =
-        style->GetVariableData(name.custom_property_name());
-    return data ? base::MakeRefCounted<CssUnparsedDeclarationValue>(
-                      base::WrapRefCounted(data), /*context=*/nullptr)
-                : nullptr;
+    return CustomPropertyValue(*style, name.custom_property_name());
   }
 
   const bool is_element = pseudo_id == kPseudoIdNone;

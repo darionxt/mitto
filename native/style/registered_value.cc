@@ -31,8 +31,10 @@
 #include "mitto/css/css_color_values.h"
 #include "mitto/css/css_function_value.h"
 #include "mitto/css/css_identifier_value.h"
+#include "mitto/css/css_image_values.h"
 #include "mitto/css/css_parser_context.h"
 #include "mitto/css/css_primitive_value.h"
+#include "mitto/css/css_string_value.h"
 #include "mitto/css/css_uri_value.h"
 #include "mitto/css/css_value.h"
 #include "mitto/css/css_value_id.h"
@@ -82,6 +84,25 @@ scoped_refptr<const CssValue> ComputePrimitiveValue(
   return base::WrapRefCounted(&value);
 }
 
+// Blink's CSSImageSetValue is a list, of which the computed value keeps only
+// the options.
+scoped_refptr<const CssValue> OptionsOf(const CssImageSetValue& image_set) {
+  CssValueList::Values options;
+  for (const CssImageSetValue::Option& option : image_set.Options()) {
+    CssValueList::Values values = {option.image, option.resolution};
+    if (option.type) {
+      values.push_back(base::MakeRefCounted<CssFunctionValue>(
+          CssValueId::kType, CssValueList::Separator::kComma,
+          CssValueList::Values{
+              base::MakeRefCounted<CssStringValue>(*option.type)}));
+    }
+    options.push_back(base::MakeRefCounted<CssValueList>(
+        CssValueList::Separator::kSpace, std::move(values)));
+  }
+  return base::MakeRefCounted<CssValueList>(CssValueList::Separator::kComma,
+                                            std::move(options));
+}
+
 bool IsColor(const CssValue& value) {
   if (const auto* const keyword = DynamicTo<CssIdentifierValue>(&value)) {
     return keyword->value_id() != CssValueId::kCurrentcolor &&
@@ -110,10 +131,15 @@ scoped_refptr<const CssValue> ComputeRegisteredValue(
     return base::MakeRefCounted<CssValueList>(list->separator(),
                                               std::move(values));
   }
+  if (const auto* const image_set = DynamicTo<CssImageSetValue>(&value)) {
+    return OptionsOf(*image_set);
+  }
   if (const auto* const primitive = DynamicTo<CssPrimitiveValue>(&value)) {
     return ComputePrimitiveValue(*primitive, context.length_resolver);
   }
-  if (const auto* const uri = DynamicTo<CssUriValue>(&value)) {
+  // An <image> is no CSSURIValue in Blink, so its URL stays as written.
+  if (const auto* const uri = DynamicTo<CssUriValue>(&value);
+      uri && !uri->is_registered_image()) {
     return parser_context ? uri->ComputedCssValue(parser_context->BaseUrl(),
                                                   parser_context->Encoding())
                           : uri->ComputedCssValue(GURL(), /*encoding=*/{});

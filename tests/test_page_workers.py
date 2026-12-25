@@ -19,6 +19,8 @@ from mitto._persona import WINDOWS_PERSONAS, load_persona
 from tests.local_server import QuietServer
 
 _TIMEOUT_SECONDS = 60
+# Enough of them, one after another, that later ones get the memory of earlier ones.
+_WORKERS_IN_TURN = 12
 _BLANK = b"<!doctype html><title>w</title><body>"
 
 # The worker scripts that the server holds, by path, each with its Content-Type.
@@ -211,6 +213,25 @@ _SCRIPTS: dict[str, tuple[str, bytes]] = {
         b"    database.close();"
         b"    postMessage([(await indexedDB.databases()).map((info) => [info.name, info.version])]);"
         b"  };"
+        b"};"
+        b"open.onerror = () => postMessage(String(open.error));",
+    ),
+    "/empty-transaction.js": (
+        "text/javascript",
+        b"const open = indexedDB.open('empty', 1);"
+        b"open.onupgradeneeded = () => open.result.createObjectStore('things');"
+        b"open.onsuccess = () => {"
+        b"  const transaction = open.result.transaction('things');"
+        b"  const store = transaction.objectStore('things');"
+        b"  const completed = new Promise((resolve) => { transaction.oncomplete = resolve; });"
+        b"  setTimeout(async () => {"
+        b"    try {"
+        b"      store.get('key');"
+        b"      postMessage('active in a later task');"
+        b"    } catch (error) {"
+        b"      postMessage([error.name, (await completed).type]);"
+        b"    }"
+        b"  });"
         b"};"
         b"open.onerror = () => postMessage(String(open.error));",
     ),
@@ -1115,6 +1136,22 @@ def test_a_worker_reaches_the_databases_of_its_origin(server: str) -> None:
     })"""
 
     assert _evaluate(server, script) == [[[["shared", 1]]], {"by": "the worker"}]
+
+
+@pytest.mark.usefixtures("page_program")
+def test_a_transaction_without_requests_completes_in_each_of_many_workers_in_turn(server: str) -> None:
+    # A worker often gets the memory of one that ended before it, and must find nothing of that one's there.
+    script = f"""(async () => {{
+        const said = [];
+        for (let i = 0; i < {_WORKERS_IN_TURN}; i++) {{
+            const worker = new Worker('/empty-transaction.js');
+            said.push(await new Promise((resolve) => {{ worker.onmessage = (e) => resolve(e.data); }}));
+            worker.terminate();
+        }}
+        return said;
+    }})()"""
+
+    assert _evaluate(server, script) == [["TransactionInactiveError", "complete"]] * _WORKERS_IN_TURN
 
 
 @pytest.mark.usefixtures("page_program")

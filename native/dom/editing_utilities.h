@@ -21,16 +21,19 @@
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
-// Whether a node is editable by its styles, as Blink's editing code asks:
-// contenteditable and design mode give an element a -webkit-user-modify that
-// its descendants inherit, which pseudo_class_state.cc's
-// IsEditableOrEditingHost() reads from the attributes alone instead. The
-// styles are up to date first.
+// What Blink's editing code asks of nodes.
+//
+// Whether a node is editable is a matter of its styles: contenteditable and
+// design mode give an element a -webkit-user-modify that its descendants
+// inherit, which pseudo_class_state.cc's IsEditableOrEditingHost() reads from
+// the attributes alone instead. The styles are up to date first.
 //
 // Upstream: third_party/blink/renderer/core/editing/editing_utilities.h
 
 #ifndef MITTO_DOM_EDITING_UTILITIES_H_
 #define MITTO_DOM_EDITING_UTILITIES_H_
+
+#include "mitto/dom/editing_forward.h"
 
 namespace mitto {
 
@@ -40,7 +43,7 @@ class Node;
 // Blink's IsEditable(): the nearest HTML element or document of `node`'s
 // inclusive ancestors whose style says read-only or read-write decides; an
 // inert one is read-only, and so is one with an inert attribute and no
-// style. False in a document that no frame shows.
+// style. False for a pseudo-element, and in a document that no frame shows.
 bool IsEditable(const Node& node);
 // Blink's IsRootEditableElement(): an editable element whose parent is not,
 // or the body: an editing host.
@@ -48,6 +51,24 @@ bool IsRootEditableElement(const Element& element);
 // Blink's RootEditableElement(): the outermost element of the editable nodes
 // from `node` up, which stops at the body, or null.
 const Element* RootEditableElementOf(const Node& node);
+
+// Blink's Node::CanContainRangeEndPoint(): whether a position may be in
+// `node`. None may be in what shows something else than its content, as an
+// image, a frame or a form control does.
+bool CanContainRangeEndPoint(const Node& node);
+// Whether editing passes over the content of `node`: no position may be in
+// it, or it is an empty node that is not editable in one that is.
+bool EditingIgnoresContent(const Node& node);
+// Whether `node` is a table with a box.
+bool IsDisplayInsideTable(const Node* node);
+
+// Blink's AdjustForEditingBoundary() of a position that a hit test found. One
+// whose container is not editable but whose anchor is goes to its offset in
+// the container. It does not yet go to an editable position beside it, which
+// the caret's moves of Blink's visible_units.h find.
+PositionWithAffinity AdjustForEditingBoundary(
+    const PositionWithAffinity& position_with_affinity);
+PositionWithAffinity AdjustForEditingBoundary(const Position& position);
 
 }  // namespace mitto
 

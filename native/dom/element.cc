@@ -63,7 +63,9 @@
 #include "mitto/css/cssom_parser.h"
 #include "mitto/dom/attr.h"
 #include "mitto/dom/child_list_mutation_scope.h"
+#include "mitto/dom/container_query_evaluator.h"
 #include "mitto/dom/content_security_policy.h"
+#include "mitto/dom/css_pseudo_element.h"
 #include "mitto/dom/cssom/computed_style_property_map.h"
 #include "mitto/dom/cssom/style_property_map.h"
 #include "mitto/dom/custom_element.h"
@@ -102,6 +104,8 @@
 #include "mitto/dom/text.h"
 #include "mitto/dom/trusted_types_util.h"
 #include "mitto/dom/window.h"
+#include "mitto/geometry/physical_size.h"
+#include "mitto/layout/geometry/axis.h"
 #include "mitto/style/computed_style.h"
 #include "url/gurl.h"
 #include "v8/include/v8-context.h"
@@ -283,6 +287,7 @@ void Element::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(style_);
   visitor->Trace(attribute_style_map_);
   visitor->Trace(computed_style_maps_);
+  css_pseudo_elements_.Trace(visitor);
   visitor->Trace(shadow_root_);
   visitor->Trace(custom_element_definition_);
   visitor->Trace(reaction_queue_);
@@ -2658,10 +2663,21 @@ const ComputedStyle* Element::EnsureComputedStyle(
     PseudoId pseudo_id,
     std::u16string_view argument) {
   const ComputedStyle* const style = EnsureComputedStyle();
-  return style && pseudo_id != kPseudoIdNone
-             ? GetDocument().GetStyleEngine()->EnsurePseudoElementStyle(
-                   *this, pseudo_id, argument)
-             : style;
+  if (!style || pseudo_id == kPseudoIdNone) {
+    return style;
+  }
+  StyleEngine& engine = *GetDocument().GetStyleEngine();
+  const bool was_affected_by_layout = engine.StyleAffectedByLayout();
+  const ComputedStyle* const pseudo_style =
+      engine.EnsurePseudoElementStyle(*this, pseudo_id, argument);
+  if (was_affected_by_layout || !engine.StyleAffectedByLayout()) {
+    return pseudo_style;
+  }
+  // The first style of the document that goes by the size of a container, which
+  // a layout has to tell.
+  return EnsureComputedStyle()
+             ? engine.EnsurePseudoElementStyle(*this, pseudo_id, argument)
+             : nullptr;
 }
 
 void Element::SetBoxStyle(scoped_refptr<const ComputedStyle> style) {
@@ -2694,6 +2710,33 @@ void Element::KeepComputedStyle(uint64_t version) {
   style_marks_.is_outdated = false;
   // They also go by the styles of other elements.
   pseudo_element_styles_.reset();
+}
+
+void Element::ClearComputedStyle() {
+  SetComputedStyle(nullptr, /*version=*/0);
+}
+
+void Element::ClearPseudoElementStyles() {
+  pseudo_element_styles_.reset();
+}
+
+ContainerSize& Element::EnsureContainerSize() {
+  if (!container_size_) {
+    container_size_ = std::make_unique<ContainerSize>();
+  }
+  return *container_size_;
+}
+
+void Element::ForgetContainerSize() {
+  if (container_size_) {
+    container_size_->size = PhysicalSize();
+    container_size_->contained_axes = kPhysicalAxesNone;
+    container_size_->is_outdated |= container_size_->IsReferenced();
+  }
+}
+
+void Element::ClearContainerSize() {
+  container_size_.reset();
 }
 
 Element::PseudoElementStyles& Element::EnsurePseudoElementStyles() {
@@ -2859,6 +2902,29 @@ StylePropertyMapReadOnly* Element::ComputedStyleMap() {
     computed_style_maps_ = bindings::MakeGarbageCollected<ComputedStyleMaps>();
   }
   return computed_style_maps_->MapOf(*this);
+}
+
+CSSPseudoElement* Element::Pseudo(const std::u16string& type) {
+  const auto [pseudo_id, argument] = CSSPseudoElement::ParseType(type);
+  return EnsureCSSPseudoElement(pseudo_id, argument);
+}
+
+CSSPseudoElement* Element::EnsureCSSPseudoElement(
+    PseudoId pseudo_id,
+    std::u16string_view argument) {
+  if (!CSSPseudoElement::IsSupported(pseudo_id)) {
+    return nullptr;
+  }
+  // Each of a view transition's is the child of another, up to
+  // ::view-transition.
+  const auto [parent_id, parent_argument] =
+      CSSPseudoElement::ViewTransitionParentOf(pseudo_id, argument);
+  if (parent_id != kPseudoIdNone) {
+    return EnsureCSSPseudoElement(parent_id, parent_argument)
+        ->Pseudo(pseudo_id, argument);
+  }
+  return CSSPseudoElement::FindOrCreate(css_pseudo_elements_, *this, *this,
+                                        pseudo_id, argument);
 }
 
 void Element::SynchronizeStyleAttributeInternal() const {

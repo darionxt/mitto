@@ -32,9 +32,15 @@
 #include "mitto/style/style_font.h"
 
 #include "base/memory/ref_counted.h"
+#include "base/memory/scoped_refptr.h"
+#include "mitto/fonts/font.h"
+#include "mitto/fonts/font_cache.h"
 #include "mitto/fonts/font_description.h"
+#include "mitto/fonts/font_table.h"
+#include "mitto/fonts/simple_font_data.h"
 #include "mitto/style/calculation_value.h"
 #include "mitto/style/length.h"
+#include "mitto/test/fonts/test_font_selector.h"
 #include "mitto/test/unit_test.h"
 
 namespace mitto {
@@ -79,6 +85,64 @@ TEST(StyleFontDescriptionTest, Spacing) {
   description.word_spacing = calculated;
   EXPECT_EQ(description.LetterSpacing(), 9.046875f);
   EXPECT_EQ(description.WordSpacing(), 9.046875f);
+}
+
+// Not of Blink's file: what makes the font has the style's sizes apart.
+TEST(StyleFontDescriptionTest, SizesOfTheFont) {
+  StyleFontDescription description;
+  description.specified_size = 10;
+  description.computed_size = 20;
+  description.adjusted_size = 30;
+  EXPECT_EQ(description.ToFontDescription().EffectiveFontSize(), 20);
+  description.size_adjust = StyleFontDescription::SizeAdjust{.value = 0.75f};
+  const fonts::FontDescription made = description.ToFontDescription();
+  EXPECT_EQ(made.EffectiveFontSize(), 30);
+  EXPECT_EQ(made.AdjustedSpecifiedSize(), 15);
+  EXPECT_EQ(made.computed_size, 20);
+}
+
+// Not of Blink's file: shaping hears of each value that asks for other glyphs.
+TEST(StyleFontDescriptionTest, VariantsOfTheFont) {
+  using LigaturesState = StyleFontDescription::LigaturesState;
+  StyleFontDescription description;
+  description.variant_ligatures = {.discretionary = LigaturesState::kEnabled,
+                                   .historical = LigaturesState::kDisabled};
+  description.variant_numeric.slashed_zero = true;
+  description.variant_east_asian.ruby = true;
+  description.variant_position = StyleFontDescription::VariantPosition::kSub;
+  const fonts::FontDescription made = description.ToFontDescription();
+  EXPECT_TRUE(made.discretionary_ligatures == LigaturesState::kEnabled);
+  EXPECT_TRUE(made.historical_ligatures == LigaturesState::kDisabled);
+  EXPECT_TRUE(made.variant_numeric == description.variant_numeric);
+  EXPECT_TRUE(made.variant_east_asian == description.variant_east_asian);
+  EXPECT_TRUE(made.variant_position == description.variant_position);
+}
+
+// Not of Blink's file: a font asks the page's faces, and hands on whom it asks.
+TEST(StyleFontTest, FacesOfThePage) {
+  fonts::FontCache cache(fonts::FontTable::Of(fonts::WindowsVersion::k11),
+                         /*accept_languages=*/{});
+  const auto selector = base::MakeRefCounted<fonts::TestFontSelector>(cache);
+  selector->AddFace({.family = u"One", .font = u"Consolas"});
+  const auto face_of = [](const StyleFont& font) {
+    return font.GetFont().PrimaryFont().platform_data().key().face;
+  };
+
+  StyleFontDescription description;
+  description.families = {{.name = u"One"}};
+  description.computed_size = 20;
+  const auto font =
+      base::MakeRefCounted<StyleFont>(description, cache, selector.get());
+  const auto machine = base::MakeRefCounted<StyleFont>(description, cache);
+  EXPECT_FALSE(*font == *machine);
+  EXPECT_NE(face_of(*font), face_of(*machine));
+
+  description.computed_size = 40;
+  const scoped_refptr<const StyleFont> larger =
+      font->WithDescription(description);
+  EXPECT_EQ(face_of(*larger), face_of(*font));
+  EXPECT_TRUE(*larger == *base::MakeRefCounted<StyleFont>(description, cache,
+                                                          selector.get()));
 }
 
 }  // namespace mitto

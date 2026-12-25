@@ -338,6 +338,11 @@ class ComputedStyleGetters : public ComputedStyleBase {
   // Whether the element is inert, by the HTML Standard's rules or by an
   // `interactivity: inert` that it has or inherits.
   bool IsInert() const { return IsHTMLInert() || IsCSSInert(); }
+  // The user-modify that an element of the style has: an inert one is
+  // read-only.
+  EUserModify UsedUserModify() const {
+    return IsInert() ? EUserModify::kReadOnly : UserModify();
+  }
   // Whether an element of the style can have the focus: Blink's rule, by
   // which `visibility: hidden` keeps the focus away too.
   bool IsFocusable() const {
@@ -675,12 +680,12 @@ class ComputedStyleGetters : public ComputedStyleBase {
   const StyleNonInheritedVariables& NonInheritedVariables() const {
     return NonInheritedVariablesInternal();
   }
-  // The tokens of a property, and the value of one with a syntax; null for a
-  // property that nothing set or that is invalid at computed-value time.
+  // The tokens of a property, and the value of a registered one, which has its
+  // initial value where nothing set it; null for a property that has no value.
   const CssVariableData* GetVariableData(std::u16string_view name) const;
   const CssValue* GetVariableValue(std::u16string_view name) const;
-  // The names of those that are set, invalid ones too, in the order of Blink's
-  // hash table of them, which a page sees.
+  // The names of those that are set, invalid ones too, or that have an initial
+  // value, in the order of Blink's hash table of them, which a page sees.
   std::vector<std::u16string> GetVariableNames() const;
 
  protected:

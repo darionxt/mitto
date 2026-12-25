@@ -9,8 +9,8 @@
                         for others
     chrome/*.json       what Chrome measures: faces used, also by whole runs, fallback, emoji sequences, strike sizes,
                         names, also those in other languages, matching, the compatibility ideographs and characters
-                        that no font has, runs under settings of CSS and Arabic's joined letters at scale 1; metrics and
-                        runs, also those of vertical lines, at every scale
+                        that no font has, runs under settings of CSS and with features off or on, and Arabic's joined
+                        letters at scale 1; metrics and runs, also those of vertical lines, at every scale
 
     inputs.json         what the sections were taken from
 
@@ -49,7 +49,8 @@ _FAMILY, _FULL_NAME, _POSTSCRIPT_NAME, _TYPOGRAPHIC_FAMILY = 1, 4, 6, 16
 _CHROME_SECTIONS = frozenset(
     {
         "chrome", "browser", "metrics", "check", "vertical", "faces-used", "texts-used", "names", "other-names",
-        "matching", "compatibility", "missing", "fallback", "fallback-samples", "strikes", "emoji", "settings", "joined",
+        "matching", "compatibility", "missing", "fallback", "fallback-samples", "strikes", "emoji", "settings", "features",
+        "joined",
     }
 )  # fmt: skip
 SECTIONS = frozenset({"system", "inventory", "gdi", "families"}) | _CHROME_SECTIONS
@@ -517,22 +518,32 @@ def vertical(page: DevTools, families: Sequence[str | None], scale: float) -> di
     }
 
 
-def settings(page: DevTools, families: Sequence[str | None]) -> dict[str, Any]:
-    """Widths of every family and text in the regular face under each of `cases.SETTINGS`."""
-    texts, settings = range(len(cases.TEXTS)), range(len(cases.SETTINGS))
+def settings(
+    page: DevTools,
+    families: Sequence[str | None],
+    texts: Sequence[str] = cases.TEXTS,
+    settings: Sequence[tuple[str, str]] = cases.SETTINGS,
+) -> dict[str, Any]:
+    """Widths of every family and text in the regular face under each setting, a property of CSS and its value."""
     keys = [
-        (f, t, s, size) for f in range(len(families)) for t in texts for s in settings for size in cases.SETTING_SIZES
+        (f, t, s, size)
+        for f in range(len(families))
+        for t in range(len(texts))
+        for s in range(len(settings))
+        for size in cases.SETTING_SIZES
     ]
-    runs = [
-        (_font(families[f], size, lang="en") | {"css": dict([cases.SETTINGS[s]])}, cases.TEXTS[t])
-        for f, t, s, size in keys
-    ]
+    runs = [(_font(families[f], size, lang="en") | {"css": dict([settings[s]])}, texts[t]) for f, t, s, size in keys]
     return {
         "families": list(families),
-        "texts": list(cases.TEXTS),
-        "settings": [list(setting) for setting in cases.SETTINGS],
+        "texts": list(texts),
+        "settings": [list(setting) for setting in settings],
         "runs": [[*key, width] for key, width in zip(keys, chrome.widths_of(page, runs), strict=True)],
     }
+
+
+def features(page: DevTools, windows: Mapping[str, Any] | None) -> dict[str, Any]:
+    """The same with features turned off or on, for the families that a Machine claims of the `windows`."""
+    return settings(page, sorted(cases.claimed_families(windows)), cases.FEATURE_TEXTS, cases.FEATURE_SETTINGS)
 
 
 def joined(page: DevTools, machine: Machine) -> dict[str, Any]:
@@ -593,6 +604,7 @@ def chrome_sections(options: Options, machine: Machine, scale: float) -> dict[st
             "fallback-samples": lambda page: fallback_samples(page, machine),
             "strikes": lambda page: strikes(page, machine),
             "settings": lambda page: settings(page, families),
+            "features": lambda page: features(page, system_numbers().get("windows")),
             "joined": lambda page: joined(page, machine),
         }
         if options.emoji_test is not None:

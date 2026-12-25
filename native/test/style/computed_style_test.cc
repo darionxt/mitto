@@ -205,6 +205,27 @@ TEST(ComputedStyleTest, InheritanceOfUserModifyAndUserSelect) {
   EXPECT_EQ(in_shadow_tree->UserModify(), EUserModify::kReadOnly);
 }
 
+TEST(ComputedStyleTest, UsedUserModify) {
+  EXPECT_EQ(ComputedStyle::Initial().UsedUserModify(), EUserModify::kReadOnly);
+  const StylePtr editable = Build([](ComputedStyleBuilder& builder) {
+    builder.SetUserModify(EUserModify::kReadWrite);
+  });
+  EXPECT_EQ(editable->UsedUserModify(), EUserModify::kReadWrite);
+
+  // An inert element is read-only, whatever user-modify says.
+  for (const bool html : {true, false}) {
+    const StylePtr inert = Build([html](ComputedStyleBuilder& builder) {
+      if (html) {
+        builder.SetIsHTMLInert(true);
+      } else {
+        builder.SetIsCSSInert(true);
+      }
+      builder.SetUserModify(EUserModify::kReadWrite);
+    });
+    EXPECT_EQ(inert->UsedUserModify(), EUserModify::kReadOnly);
+  }
+}
+
 // A style and what is built from it share their fields until one changes.
 TEST(ComputedStyleTest, CopyOnWrite) {
   ComputedStyleBuilder builder(ComputedStyle::Initial());

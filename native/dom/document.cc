@@ -59,6 +59,7 @@
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
 // THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
+// Copyright 2022 The Chromium Authors
 // Copyright 2019 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
@@ -1953,6 +1954,12 @@ void Document::UpdateStyleAndLayoutTree() {
         *this, EnsureStyleEngineOfWindow());
   }
   box_tree_->Update();
+  if (style_engine_->StyleAffectedByLayout()) {
+    // As UpdateStyleAndLayout() goes on, which Blink calls here.
+    box_tree_->Layout(style_engine_->InitialContainingBlockSize());
+    did_first_layout_ = true;
+    ClearFocusedElementIfNeeded();
+  }
 }
 
 void Document::UpdateStyleAndLayout() {
@@ -2105,10 +2112,29 @@ Element* Document::ViewportDefiningElement() const {
   return body;
 }
 
+// The styles in a container whose size counts are right only after a layout.
+// Upstream: third_party/blink/renderer/core/css/layout_upgrade.cc
 void Document::UpdateStyleAndLayoutTreeForElement(Element& element) {
-  if (IsCurrentDocumentOfItsWindow() && element.IsConnected()) {
-    UpdateStyleOfFrameOwner();
-    EnsureStyleEngineOfWindow().EnsureComputedStyle(element);
+  if (!IsCurrentDocumentOfItsWindow() || !element.IsConnected()) {
+    return;
+  }
+  UpdateStyleOfFrameOwner();
+  StyleEngine& engine = EnsureStyleEngineOfWindow();
+  engine.EnsureComputedStyle(element);
+  if (!engine.StyleAffectedByLayout()) {
+    return;
+  }
+  // ElementLayoutUpgrade::ShouldUpgrade(). A pseudo-element's style goes by the
+  // size of the element too.
+  for (const Element* ancestor = &element; ancestor;
+       ancestor = ancestor->FlatTreeParentElement()) {
+    const ComputedStyle* const style =
+        ancestor->ComputedStyleOf(engine.Version());
+    if (style && style->IsContainerForSizeContainerQueries()) {
+      UpdateStyleAndLayout();
+      engine.EnsureComputedStyle(element);
+      return;
+    }
   }
 }
 

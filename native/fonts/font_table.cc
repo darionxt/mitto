@@ -1,6 +1,7 @@
 #include "mitto/fonts/font_table.h"
 
 #include <array>
+#include <bit>
 
 #include "base/check_op.h"
 #include "base/compiler_specific.h"
@@ -25,7 +26,11 @@ namespace {
 
 // make_font_data.py's `MAGIC` and `VERSION`.
 constexpr uint32_t kMagic = 0x4D464E54;
-constexpr uint32_t kVersion = 5;
+constexpr uint32_t kVersion = 6;
+
+// Beside a segment's length: all its glyphs have one value.
+// make_font_data.py's `EVEN`.
+constexpr uint32_t kEvenSegment = 1u << 31;
 
 struct Head {
   uint32_t magic;
@@ -77,6 +82,15 @@ struct Range {
 
 }  // namespace
 
+std::optional<uint32_t> NumberSet::Find(uint32_t index) const {
+  DCHECK_LT(index, kPageSize);
+  const uint64_t bit = uint64_t{1} << index;
+  if ((bits() & bit) == 0) {
+    return std::nullopt;
+  }
+  return first + static_cast<uint32_t>(std::popcount(bits() & (bit - 1)));
+}
+
 WindowsVersion WindowsVersionOf(std::string_view platform_version) {
   // By Microsoft's documentation, 1 to 10 are Windows 10's, and 13 and later
   // are Windows 11's.
@@ -117,6 +131,15 @@ const FontTable& FontTable::Of(WindowsVersion version) {
 
 FaceNumbers FontTable::Face(uint32_t face) const {
   return At<FaceNumbers>(faces_, face);
+}
+
+float FontTable::Coordinate(const VariationNumbers& variation,
+                            uint32_t instance,
+                            uint32_t axis) const {
+  const TableList coordinates{
+      .offset = At<InstanceNumbers>(variation.instances, instance).coordinates,
+      .length = variation.axes.length};
+  return static_cast<float>(At<int32_t>(coordinates, axis)) / kFixedOne;
 }
 
 FamilyNumbers FontTable::Family(uint32_t family) const {
@@ -189,19 +212,14 @@ std::optional<uint32_t> FontTable::FindInSegments(TableList segments,
   if (!found) {
     return std::nullopt;
   }
-  return FindInSegment(found->length, found->values, glyph - found->first);
-}
-
-std::optional<uint32_t> FontTable::FindInSegment(uint32_t length,
-                                                 uint32_t values,
-                                                 uint32_t place) const {
-  if (place >= (length & ~kEvenSegment)) {
+  const uint32_t place = glyph - found->first;
+  if (place >= (found->length & ~kEvenSegment)) {
     return std::nullopt;
   }
-  if (length & kEvenSegment) {
-    return values;
+  if (found->length & kEvenSegment) {
+    return found->values;
   }
-  return Read<uint16_t>(values + place * uint32_t{sizeof(uint16_t)});
+  return Read<uint16_t>(found->values + place * uint32_t{sizeof(uint16_t)});
 }
 
 bool FontTable::IsInRanges(TableList ranges, uint32_t glyph) const {

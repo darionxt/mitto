@@ -53,6 +53,7 @@
 #include "mitto/dom/style_engine.h"
 
 #include <algorithm>
+#include <map>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -74,6 +75,8 @@
 #include "mitto/css/css_tokenizer.h"
 #include "mitto/css/css_value.h"
 #include "mitto/css/css_value_list.h"
+#include "mitto/css/property_registration.h"
+#include "mitto/css/property_registry.h"
 #include "mitto/dom/box_tree.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
@@ -91,11 +94,15 @@
 #include "mitto/geometry/layout_unit.h"
 #include "mitto/geometry/physical_size.h"
 #include "mitto/page_messages.h"
+#include "mitto/style/color_resolution.h"
 #include "mitto/style/computed_style_constants.h"
+#include "mitto/style/css_to_length_conversion_data.h"
 #include "mitto/style/font_builder.h"
+#include "mitto/style/font_size_style.h"
 #include "mitto/style/style_builder_converter.h"
 #include "mitto/style/style_color.h"
 #include "mitto/style/style_font.h"
+#include "mitto/style/style_initial_data.h"
 #include "v8/include/v8-isolate.h"
 
 namespace mitto {
@@ -344,10 +351,42 @@ const ComputedStyle* StyleEngine::EnsurePseudoElementStyle(
 
 void StyleEngine::UpdateStyles(BoxTree* box_tree) {
   UpdateVersion();
-  std::vector<Element*> pending;
   if (Element* const root = document_->DocumentElement()) {
-    pending.push_back(root);
+    UpdateStylesFrom(*root, box_tree);
   }
+}
+
+void StyleEngine::UpdateStylesIn(Element& container, BoxTree& box_tree) {
+  ClearStylesIn(container);
+  UpdateStylesFrom(container, &box_tree);
+}
+
+void StyleEngine::ClearStylesIn(Element& container) {
+  // An element without a style of this version has none in it that has one, as
+  // those around an element get theirs first.
+  std::vector<Element*> pending = {&container};
+  while (!pending.empty()) {
+    Element* const element = pending.back();
+    pending.pop_back();
+    for (Node* const child : FlatTreeChildren(*element)) {
+      if (child->IsElementNode() &&
+          static_cast<Element*>(child)->ComputedStyleOf(version_)) {
+        pending.push_back(static_cast<Element*>(child));
+      }
+    }
+    if (element != &container) {
+      element->ClearComputedStyle();
+    }
+  }
+  container.ClearPseudoElementStyles();
+  // Those of earlier versions, which an element without a box can have in it,
+  // go by the container too.
+  uint64_t& outdated_from = container.GetStyleMarks().descendants_outdated_from;
+  outdated_from = std::max(outdated_from, version_);
+}
+
+void StyleEngine::UpdateStylesFrom(Element& root, BoxTree* box_tree) {
+  std::vector<Element*> pending = {&root};
   while (!pending.empty()) {
     Element* const element = pending.back();
     pending.pop_back();
@@ -525,6 +564,8 @@ uint64_t StyleEngine::UpdateVersion() {
     ++rules_version_;
   }
   page_color_schemes_ = FindPageColorSchemes();
+  UpdateDeclaredProperties();
+  UpdateInitialData();
   UpdateInitialStyles();
   return version_;
 }
@@ -565,8 +606,77 @@ ColorSchemeFlags StyleEngine::FindPageColorSchemes() const {
   return ColorSchemeFlags::kNormal;
 }
 
+void StyleEngine::UpdateDeclaredProperties() {
+  if (property_rules_version_ == rules_version_) {
+    return;
+  }
+  property_rules_version_ = rules_version_;
+  // Not those of shadow trees, which register nothing in Chrome.
+  const MatchRequest request = RulesOf(*document_);
+  std::vector<PropertyRule> rules;
+  for (const scoped_refptr<const RuleSet>& rule_set : request.rule_sets) {
+    for (const auto& [rule, layer] : rule_set->PropertyRules()) {
+      rules.push_back({rule, request.layers->LayerOrder(layer)});
+    }
+  }
+  if (rules == property_rules_) {
+    return;
+  }
+  property_rules_ = std::move(rules);
+
+  // AddPropertyRulesFromSheets(): the last valid rule in the highest layer
+  // counts.
+  PropertyRegistry& registry = document_->EnsurePropertyRegistry();
+  registry.RemoveDeclaredProperties();
+  const scoped_refptr<const CssParserContext> context =
+      document_->ElementSheetParserContext();
+  std::map<std::u16string_view, uint16_t> layer_orders;
+  for (const auto& [rule, layer_order] : property_rules_) {
+    scoped_refptr<const PropertyRegistration> registration =
+        PropertyRegistration::ForDeclaredProperty(rule, *context);
+    if (!registration) {
+      continue;
+    }
+    const auto [found, is_new] =
+        layer_orders.try_emplace(rule->Name(), layer_order);
+    if (!is_new && layer_order < found->second) {
+      continue;
+    }
+    found->second = layer_order;
+    registry.DeclareProperty(rule->Name(), std::move(registration));
+  }
+}
+
+void StyleEngine::UpdateInitialData() {
+  const PropertyRegistry* const registry = document_->GetPropertyRegistry();
+  if (!registry || initial_data_version_ == registry->Version()) {
+    return;
+  }
+  initial_data_version_ = registry->Version();
+  if (registry->IsEmpty()) {
+    initial_data_ = nullptr;
+    return;
+  }
+  // ConvertRegisteredPropertyInitialValue(). No initial value goes by a font,
+  // except in light-dark() and contrast-color(), which Blink's check of it
+  // takes whatever they hold.
+  const CssToLengthConversionData::FontSizes no_fonts{FontSizeStyle(),
+                                                      FontSizeStyle()};
+  CssToLengthConversionData::Flags flags = 0;
+  const CssToLengthConversionData length_resolver(
+      WritingMode::kHorizontalTb, no_fonts, no_fonts, viewport_size_,
+      /*zoom=*/1, flags, /*element=*/nullptr);
+  initial_data_ = base::MakeRefCounted<StyleInitialData>(
+      *registry,
+      ColorContext{.length_resolver = length_resolver,
+                   .text_link_colors = document_->GetTextLinkColors(),
+                   .system_theme = system_theme_},
+      *document_->ElementSheetParserContext());
+}
+
 void StyleEngine::UpdateInitialStyles() {
-  InitialStyleInputs inputs{.content_language = document_->ContentLanguage(),
+  InitialStyleInputs inputs{.initial_data = initial_data_,
+                            .content_language = document_->ContentLanguage(),
                             .page_color_schemes = page_color_schemes_,
                             .design_mode = document_->InDesignMode(),
                             .prefers_dark = PrefersDark(),
@@ -589,6 +699,7 @@ void StyleEngine::UpdateInitialStyles() {
   builder.SetZoom(zoom_);
   builder.SetEffectiveZoom(zoom_);
   builder.SetInForcedColorsMode(IsContrastTheme(system_theme_));
+  builder.SetInitialData(initial_data_);
   // SetUsedColorScheme().
   builder.SetDarkColorScheme(
       HasAnyFlag(page_color_schemes_, ColorSchemeFlags::kDark) &&
@@ -598,12 +709,13 @@ void StyleEngine::UpdateInitialStyles() {
                                       ColorSchemeFlags::kNormal);
   StyleFontDescription description = builder.GetFontDescription();
   description.locale = initial_style_inputs_->content_language;
-  builder.SetFont(
-      base::MakeRefCounted<StyleFont>(std::move(description), GetFontCache()));
+  builder.SetFont(base::MakeRefCounted<StyleFont>(
+      std::move(description), GetFontCache(), GetFontSelector()));
   builder.SetUserModify(initial_style_inputs_->design_mode
                             ? EUserModify::kReadWrite
                             : EUserModify::kReadOnly);
-  FontBuilder(builder, GetFontCache(), initial_style_inputs_->quirks_mode)
+  FontBuilder(builder, GetFontCache(), initial_style_inputs_->quirks_mode,
+              GetFontSelector())
       .CreateInitialFont();
   initial_element_style_ = builder.BuildStyle();
 }
@@ -733,6 +845,13 @@ KleeneValue StyleEngine::EvaluateContainerStyleFeature(
     container_answers_.emplace(key, answer);
   }
   return answer;
+}
+
+KleeneValue StyleEngine::EvaluateContainerSizeFeature(
+    Element& container,
+    const MediaQueryExp& feature,
+    const ContainerSizeValues& size) {
+  return mitto::EvaluateContainerSizeFeature(container, feature, size, *this);
 }
 
 const ComputedStyle& StyleEngine::EnsureUserAgentPartStyle(Element& host,
