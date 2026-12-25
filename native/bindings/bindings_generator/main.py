@@ -57,6 +57,9 @@ def _parse(argv: list[str]) -> argparse.Namespace:
         default=[],
         help="an interface whose class makes an object for a Known Gap with nothing given",
     )
+    parser.add_argument(
+        "--dictionary", action="append", default=[], help="a dictionary that a class converts itself from an object"
+    )
     parser.add_argument("--output-dir", type=Path, required=True, help="where the C++ goes")
     parser.add_argument("--output", action="append", default=[], help="a file that GN expects in the output directory")
     parser.add_argument("--listing", type=Path, required=True, help="where the listing of every interface goes")
@@ -124,7 +127,7 @@ def main(argv: list[str], database: Any, runtime_enabled_features: Any) -> int:
         # GN names the files of the tables, as many as it wants of them.
         shards = sum(1 for output in arguments.output if re.fullmatch(r"interfaces_without_class_\d+\.cc", output))
         marks: dict[tuple[str, str, str], str] = {}
-        files = write_bindings(definitions, implemented, max(shards, 1), marks)
+        files = write_bindings(definitions, implemented, max(shards, 1), marks, arguments.dictionary)
     except UnhandledError as error:
         print(f"generate_bindings.py: {error}", file=sys.stderr)
         return 1

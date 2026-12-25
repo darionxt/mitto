@@ -365,6 +365,9 @@ def test_a_property_has_the_flags_of_its_parameters() -> None:
         "kLonghand",
         "kSurrogate",
     ]
+    # A keyframe can set no such property: one that says how elements animate, or an internal one.
+    animation = _property("x", effective_is_animation_affecting=True)
+    assert "kAnimationAffecting" in property_writer.property_flags(animation)
 
 
 @pytest.mark.parametrize(

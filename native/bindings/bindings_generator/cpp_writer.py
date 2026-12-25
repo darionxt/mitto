@@ -3627,6 +3627,7 @@ def write_bindings(
     implemented: Iterable[ImplementedInterface],
     table_shards: int = 1,
     marks: dict[tuple[str, str, str], str] | None = None,
+    dictionaries: Iterable[str] = (),
 ) -> dict[str, str]:
     """Returns each file the bindings need, by its name in the output directory.
 
@@ -3635,6 +3636,7 @@ def write_bindings(
         implemented: the interfaces that have a C++ class.
         table_shards: how many files hold the tables of the constructs that have no class.
         marks: filled with what the listing says of each property that has no behaviour (listing.write_listing()).
+        dictionaries: those that a class converts itself, besides the ones that the interfaces' members take.
 
     Raises:
         UnhandledError: if an implemented interface uses anything the writer does not handle.
@@ -3648,6 +3650,10 @@ def write_bindings(
             raise UnhandledError(f"{name} has a C++ class but its parent {parent} has none")
         _check_named_members(name, definitions.interfaces[name], interface)
     types = TypeMapper(frozenset(by_name), frozenset(definitions.dictionaries), definitions.enumerations)
+    for name in dictionaries:
+        if name not in definitions.dictionaries:
+            raise UnhandledError(f"{name} is not a dictionary of the database")
+        types.use_dictionary(name)
     chains = _global_prototype_chains(definitions)
     with_tables = _constructs_with_tables(definitions, by_name)
     iterators = _iterators(definitions, [*by_name, *with_tables])

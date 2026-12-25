@@ -1,0 +1,1130 @@
+// Copyright (C) 2013 Google Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions are
+// met:
+//
+//     * Redistributions of source code must retain the above copyright
+// notice, this list of conditions and the following disclaimer.
+//     * Redistributions in binary form must reproduce the above
+// copyright notice, this list of conditions and the following disclaimer
+// in the documentation and/or other materials provided with the
+// distribution.
+//     * Neither the name of Google Inc. nor the names of its
+// contributors may be used to endorse or promote products derived from
+// this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+// "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+// LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+// A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+// OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+// SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+// LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+// DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+// THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+#include "mitto/dom/animation/animation.h"
+
+#include <algorithm>
+#include <cmath>
+#include <string_view>
+#include <utility>
+#include <variant>
+
+#include "base/check.h"
+#include "base/functional/bind.h"
+#include "base/notreached.h"
+#include "base/strings/strcat.h"
+#include "mitto/bindings/exception_state.h"
+#include "mitto/bindings/script_promise.h"
+#include "mitto/bindings/v8_animation.h"
+#include "mitto/bindings/v8_conversions.h"
+#include "mitto/css/css_token.h"
+#include "mitto/dom/animation/animation_effect.h"
+#include "mitto/dom/animation/animation_playback_event.h"
+#include "mitto/dom/animation/animation_timeline.h"
+#include "mitto/dom/animation/document_animations.h"
+#include "mitto/dom/animation/document_timeline.h"
+#include "mitto/dom/animation/keyframe_effect.h"
+#include "mitto/dom/animation/timing.h"
+#include "mitto/dom/animation/timing_calculations.h"
+#include "mitto/dom/cssom/css_numeric_value.h"
+#include "mitto/dom/cssom/css_unit_value.h"
+#include "mitto/dom/document.h"
+#include "mitto/dom/element.h"
+#include "mitto/dom/event_loop.h"
+#include "mitto/dom/miscellaneous_operations.h"
+#include "mitto/dom/script_forbidden_scope.h"
+#include "mitto/dom/window.h"
+#include "mitto/dom/window_task.h"
+#include "v8/include/cppgc/garbage-collected.h"
+#include "v8/include/cppgc/persistent.h"
+#include "v8/include/v8-isolate.h"
+#include "v8/include/v8-promise.h"
+
+namespace mitto {
+
+namespace {
+
+constexpr double kTimeToleranceMs = 0.001;
+
+constexpr char kInfiniteEffectEnd[] =
+    "Cannot play reversed Animation with infinite target effect end.";
+
+uint32_t NextSequenceNumber() {
+  static uint32_t last = 0;
+  return ++last;
+}
+
+bool GreaterThanOrEqualWithinTimeTolerance(AnimationTimeDelta a,
+                                           AnimationTimeDelta b) {
+  const double a_ms = a.InMillisecondsF();
+  const double b_ms = b.InMillisecondsF();
+  return std::abs(a_ms - b_ms) < kTimeToleranceMs || a_ms > b_ms;
+}
+
+std::optional<double> ToMilliseconds(std::optional<AnimationTimeDelta> time) {
+  return time ? std::optional(time->InMillisecondsF()) : std::nullopt;
+}
+
+v8::Local<v8::Value> ToV8Time(std::optional<AnimationTimeDelta> time) {
+  return bindings::ToV8NullableNumber(v8::Isolate::GetCurrent(),
+                                      ToMilliseconds(time));
+}
+
+// The time that a script gives the member `name`: a number of milliseconds, or
+// a value of the Typed OM that is a number or a time. Nullopt with a TypeError
+// pending for any other.
+std::optional<AnimationTimeDelta> ParseTime(
+    const bindings::DoubleOrCSSNumericValue& time,
+    std::string_view name,
+    bindings::ExceptionState& exception_state) {
+  if (const double* const milliseconds = std::get_if<double>(&time)) {
+    return AnimationTimeDelta::FromMilliseconds(*milliseconds);
+  }
+  const CSSNumericValue& value = *std::get<CSSNumericValue*>(time);
+  if (const CSSUnitValue* const number = value.ToUnit(CssUnit::kNumber)) {
+    return AnimationTimeDelta::FromMilliseconds(number->Value());
+  }
+  if (const CSSUnitValue* const milliseconds =
+          value.ToUnit(CssUnit::kMilliseconds)) {
+    return AnimationTimeDelta::FromMilliseconds(milliseconds->Value());
+  }
+  if (const CSSUnitValue* const seconds = value.ToUnit(CssUnit::kSeconds)) {
+    return AnimationTimeDelta::FromSeconds(seconds->Value());
+  }
+  exception_state.ThrowTypeError(base::StrCat(
+      {"Invalid ", name,
+       ". CSSNumericValue must be either a number or a time value for time "
+       "based animations."}));
+  return std::nullopt;
+}
+
+}  // namespace
+
+// ScriptPromiseProperty: a promise that a script may not have asked for yet,
+// and which takes a new one's place once it is reset. No rejection of it is
+// reported.
+class Animation::AnimationPromise final
+    : public cppgc::GarbageCollected<Animation::AnimationPromise> {
+ public:
+  explicit AnimationPromise(Animation& animation) : animation_(&animation) {}
+
+  void Trace(cppgc::Visitor* visitor) const {
+    visitor->Trace(animation_);
+    visitor->Trace(resolver_);
+  }
+
+  bool IsResolved() const { return is_resolved_; }
+
+  v8::Local<v8::Promise> Promise(v8::Isolate* isolate) {
+    if (!resolver_) {
+      resolver_ =
+          bindings::MakeGarbageCollected<bindings::ScriptPromiseResolver>(
+              isolate);
+      resolver_->Promise(isolate)->MarkAsHandled();
+      if (is_resolved_) {
+        resolver_->Resolve(isolate, animation_->ToV8(isolate));
+      }
+    }
+    return resolver_->Promise(isolate);
+  }
+
+  void Resolve() {
+    DCHECK(!ScriptForbiddenScope::IsScriptForbidden());
+    if (is_resolved_) {
+      return;
+    }
+    is_resolved_ = true;
+    if (resolver_) {
+      v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+      resolver_->Resolve(isolate, animation_->ToV8(isolate));
+    }
+  }
+
+  // Rejects the promise with an AbortError, and starts anew.
+  void RejectAndReset() {
+    DCHECK(!ScriptForbiddenScope::IsScriptForbidden());
+    if (resolver_ && !is_resolved_) {
+      v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+      resolver_->Reject(isolate,
+                        CreateDOMException(isolate, "AbortError",
+                                           "The user aborted a request."));
+    }
+    Reset();
+  }
+
+  void Reset() {
+    is_resolved_ = false;
+    resolver_ = nullptr;
+  }
+
+ private:
+  const cppgc::Member<Animation> animation_;
+  cppgc::Member<bindings::ScriptPromiseResolver> resolver_;
+  bool is_resolved_ = false;
+};
+
+// static
+Animation* Animation::Create(AnimationEffect* effect,
+                             std::optional<AnimationTimeline*> timeline,
+                             bindings::ExceptionState& exception_state) {
+  // Blink refuses a timeline of any other kind than a document's or a
+  // scroller's, and a script can have none here but a document's.
+  Document& document = Window::Current().GetDocument();
+  AnimationTimeline* const given =
+      timeline ? *timeline : &document.GetDocumentAnimations().Timeline();
+  return bindings::MakeGarbageCollected<Animation>(
+      given ? given->GetDocument() : document, given, effect);
+}
+
+Animation::Animation(Document& document,
+                     AnimationTimeline* timeline,
+                     AnimationEffect* effect)
+    : document_(&document),
+      sequence_number_(NextSequenceNumber()),
+      content_(effect),
+      timeline_(timeline) {
+  if (content_) {
+    if (Animation* const previous = content_->GetAnimation()) {
+      previous->SetEffect(nullptr);
+    }
+    content_->Attach(*this);
+  }
+  AttachedTimeline().AnimationAttached(*this);
+}
+
+Animation::~Animation() = default;
+
+const bindings::WrapperTypeInfo* Animation::GetWrapperTypeInfo() const {
+  return &bindings::V8Animation::kWrapperTypeInfo;
+}
+
+void Animation::Trace(cppgc::Visitor* visitor) const {
+  EventTarget::Trace(visitor);
+  visitor->Trace(document_);
+  visitor->Trace(content_);
+  visitor->Trace(timeline_);
+  visitor->Trace(finished_promise_);
+  visitor->Trace(ready_promise_);
+}
+
+AnimationTimeline& Animation::AttachedTimeline() const {
+  return timeline_ ? *timeline_ : document_->GetDocumentAnimations().Timeline();
+}
+
+KeyframeEffect* Animation::GetKeyframeEffect() const {
+  return static_cast<KeyframeEffect*>(content_.Get());
+}
+
+// static
+bool Animation::HasLowerCompositeOrdering(const Animation* left,
+                                          const Animation* right) {
+  return left->sequence_number_ < right->sequence_number_;
+}
+
+AnimationTimeDelta Animation::EffectEnd() const {
+  return content_ ? content_->NormalizedTiming().end_time
+                  : AnimationTimeDelta();
+}
+
+bool Animation::Limited() const {
+  const std::optional<AnimationTimeDelta> current_time = CurrentTimeInternal();
+  if (!current_time) {
+    return false;
+  }
+  return (EffectivePlaybackRate() < 0 &&
+          *current_time <= AnimationTimeDelta()) ||
+         (EffectivePlaybackRate() > 0 &&
+          GreaterThanOrEqualWithinTimeTolerance(*current_time, EffectEnd()));
+}
+
+v8::Local<v8::Value> Animation::CurrentTime() const {
+  return ToV8Time(CurrentTimeInternal());
+}
+
+void Animation::SetCurrentTime(
+    const std::optional<bindings::DoubleOrCSSNumericValue>& current_time,
+    bindings::ExceptionState& exception_state) {
+  if (!current_time) {
+    if (CurrentTimeInternal()) {
+      exception_state.ThrowTypeError(
+          "currentTime may not be changed from resolved to unresolved");
+    }
+    return;
+  }
+  const std::optional<AnimationTimeDelta> new_current_time =
+      ParseTime(*current_time, "currentTime", exception_state);
+  if (new_current_time) {
+    SetCurrentTimeInternal(*new_current_time);
+  }
+}
+
+void Animation::SetCurrentTimeInternal(AnimationTimeDelta current_time) {
+  SilentlySetCurrentTime(current_time);
+
+  // The pending pause is done at once.
+  if (pending_pause_) {
+    hold_time_ = current_time;
+    ApplyPendingPlaybackRate();
+    start_time_ = std::nullopt;
+    pending_pause_ = false;
+    if (ready_promise_) {
+      ResolvePromiseMaybeAsync(*ready_promise_);
+    }
+  }
+  UpdateFinishedState(UpdateType::kDiscontinuous, NotificationType::kAsync);
+  WaitAmongPendingAnimations();
+}
+
+void Animation::SilentlySetCurrentTime(AnimationTimeDelta current_time) {
+  const std::optional<AnimationTimeDelta> previous_start_time = start_time_;
+  const std::optional<AnimationTimeDelta> previous_hold_time = hold_time_;
+
+  const bool has_active_timeline = timeline_ && timeline_->IsActive();
+  if (hold_time_ || !start_time_ || !has_active_timeline ||
+      playback_rate_ == 0) {
+    hold_time_ = current_time;
+  } else {
+    start_time_ = CalculateStartTime(current_time);
+  }
+  // Without an active timeline there is a start time or a hold time, and not
+  // both.
+  if (!has_active_timeline) {
+    start_time_ = std::nullopt;
+  }
+  previous_current_time_ = std::nullopt;
+
+  if (previous_start_time != start_time_ || previous_hold_time != hold_time_) {
+    SetOutdated();
+  }
+}
+
+v8::Local<v8::Value> Animation::StartTime() const {
+  return ToV8Time(start_time_);
+}
+
+// https://drafts.csswg.org/web-animations-1/#setting-the-start-time-of-an-animation
+void Animation::SetStartTime(
+    const std::optional<bindings::DoubleOrCSSNumericValue>& start_time,
+    bindings::ExceptionState& exception_state) {
+  std::optional<AnimationTimeDelta> new_start_time;
+  if (start_time) {
+    new_start_time = ParseTime(*start_time, "startTime", exception_state);
+    if (!new_start_time) {
+      return;
+    }
+  }
+  const bool had_start_time = start_time_.has_value();
+  const std::optional<AnimationTimeDelta> timeline_time =
+      timeline_ ? timeline_->CurrentTimeInternal() : std::nullopt;
+  if (!timeline_time && new_start_time) {
+    hold_time_ = std::nullopt;
+  }
+  const std::optional<AnimationTimeDelta> previous_current_time =
+      CurrentTimeInternal();
+  ApplyPendingPlaybackRate();
+  // One that is the timeline's time but for its last digits is that time, so
+  // that the phase does not hang on them.
+  if (new_start_time && timeline_time &&
+      IsWithinAnimationTimeEpsilon(timeline_time->InSecondsF(),
+                                   new_start_time->InSecondsF())) {
+    new_start_time = timeline_time;
+  }
+  start_time_ = new_start_time;
+  if (!start_time_) {
+    hold_time_ = previous_current_time;
+  } else if (playback_rate_ != 0) {
+    hold_time_ = std::nullopt;
+  }
+  if (Pending()) {
+    pending_pause_ = false;
+    pending_play_ = false;
+    if (ready_promise_ && !ready_promise_->IsResolved()) {
+      ResolvePromiseMaybeAsync(*ready_promise_);
+    }
+  }
+  UpdateFinishedState(UpdateType::kDiscontinuous, NotificationType::kAsync);
+
+  // An animation that has a start time now is one that time changes, though
+  // its current time may be what it was.
+  if (previous_current_time != CurrentTimeInternal() ||
+      (!had_start_time && start_time_)) {
+    SetOutdated();
+  }
+}
+
+std::optional<AnimationTimeDelta> Animation::CurrentTimeInternal() const {
+  return hold_time_ ? hold_time_ : CalculateCurrentTime();
+}
+
+std::optional<AnimationTimeDelta> Animation::CalculateCurrentTime() const {
+  if (!start_time_ || !timeline_) {
+    return std::nullopt;
+  }
+  const std::optional<AnimationTimeDelta> timeline_time =
+      timeline_->CurrentTimeInternal();
+  if (!timeline_time) {
+    return std::nullopt;
+  }
+  return (*timeline_time - *start_time_) * playback_rate_;
+}
+
+std::optional<AnimationTimeDelta> Animation::CalculateStartTime(
+    AnimationTimeDelta current_time) const {
+  const std::optional<AnimationTimeDelta> timeline_time =
+      timeline_ ? timeline_->CurrentTimeInternal() : std::nullopt;
+  if (!timeline_time) {
+    return std::nullopt;
+  }
+  return *timeline_time - current_time / playback_rate_;
+}
+
+std::optional<double> Animation::OverallProgress() const {
+  const std::optional<AnimationTimeDelta> current_time = CurrentTimeInternal();
+  if (!content_ || !current_time) {
+    return std::nullopt;
+  }
+  const AnimationTimeDelta effect_end = EffectEnd();
+  if (effect_end.is_zero()) {
+    return *current_time < AnimationTimeDelta() ? 0 : 1;
+  }
+  if (effect_end.is_inf()) {
+    return 0;
+  }
+  return std::clamp<double>(*current_time / effect_end, 0, 1);
+}
+
+v8::Local<v8::Value> Animation::RangeStart() const {
+  return bindings::ToV8String(v8::Isolate::GetCurrent(), u"normal");
+}
+
+v8::Local<v8::Value> Animation::RangeEnd() const {
+  return RangeStart();
+}
+
+// https://drafts.csswg.org/web-animations-1/#setting-the-timeline
+void Animation::SetTimeline(AnimationTimeline* timeline) {
+  if (timeline_ == timeline) {
+    return;
+  }
+  UpdateIfNecessary();
+  AttachedTimeline().AnimationDetached(*this);
+  timeline_ = timeline;
+  AttachedTimeline().AnimationAttached(*this);
+  SetOutdated();
+  if (start_time_) {
+    hold_time_ = std::nullopt;
+  }
+  UpdateFinishedState(UpdateType::kContinuous, NotificationType::kAsync);
+  if (content_ && !timeline_) {
+    content_->Invalidate();
+    Update(TimingUpdateReason::kOnDemand);
+  }
+  WaitAmongPendingAnimations();
+}
+
+// https://drafts.csswg.org/web-animations-1/#setting-the-associated-effect
+void Animation::SetEffect(AnimationEffect* effect) {
+  if (content_ == effect) {
+    return;
+  }
+  // A pending play or pause goes on to wait for the new effect.
+  if (effect) {
+    if (Animation* const previous = effect->GetAnimation()) {
+      previous->SetEffect(nullptr);
+    }
+  }
+  if (content_) {
+    content_->Detach();
+  }
+  content_ = effect;
+  if (content_) {
+    content_->Attach(*this);
+  }
+  EffectInvalidated();
+}
+
+// https://drafts.csswg.org/web-animations-1/#play-states
+Animation::AnimationPlayState Animation::CalculatePlayState() const {
+  if (!CurrentTimeInternal() && !start_time_ && !Pending()) {
+    return AnimationPlayState::kIdle;
+  }
+  if (pending_pause_ || (!start_time_ && !pending_play_)) {
+    return AnimationPlayState::kPaused;
+  }
+  return Limited() ? AnimationPlayState::kFinished
+                   : AnimationPlayState::kRunning;
+}
+
+std::u16string Animation::PlayState() const {
+  switch (CalculatePlayState()) {
+    case AnimationPlayState::kIdle:
+      return u"idle";
+    case AnimationPlayState::kRunning:
+      return u"running";
+    case AnimationPlayState::kPaused:
+      return u"paused";
+    case AnimationPlayState::kFinished:
+      return u"finished";
+  }
+  NOTREACHED();
+}
+
+std::u16string Animation::ReplaceState() const {
+  switch (replace_state_) {
+    case AnimationReplaceState::kActive:
+      return u"active";
+    case AnimationReplaceState::kRemoved:
+      return u"removed";
+    case AnimationReplaceState::kPersisted:
+      return u"persisted";
+  }
+  NOTREACHED();
+}
+
+// https://drafts.csswg.org/web-animations-1/#reset-an-animations-pending-tasks
+void Animation::ResetPendingTasks() {
+  if (!Pending()) {
+    return;
+  }
+  pending_play_ = false;
+  pending_pause_ = false;
+  ApplyPendingPlaybackRate();
+  if (ready_promise_) {
+    RejectAndResetPromiseMaybeAsync(*ready_promise_);
+  }
+}
+
+// https://drafts.csswg.org/web-animations-1/#pausing-an-animation-section
+void Animation::Pause(bindings::ExceptionState& exception_state) {
+  if (pending_pause_ || CalculatePlayState() == AnimationPlayState::kPaused) {
+    return;
+  }
+  if (!CurrentTimeInternal()) {
+    if (playback_rate_ >= 0) {
+      hold_time_ = AnimationTimeDelta();
+    } else {
+      if (EffectEnd().is_inf()) {
+        exception_state.ThrowDOMException("InvalidStateError",
+                                          kInfiniteEffectEnd);
+        return;
+      }
+      hold_time_ = EffectEnd();
+    }
+  }
+  // The ready promise of a pending play is that of the pause too.
+  if (pending_play_) {
+    pending_play_ = false;
+  } else if (ready_promise_) {
+    ready_promise_->Reset();
+  }
+  pending_pause_ = true;
+
+  SetOutdated();
+  WaitAmongPendingAnimations();
+  UpdateFinishedState(UpdateType::kContinuous, NotificationType::kAsync);
+}
+
+void Animation::Play(bindings::ExceptionState& exception_state) {
+  PlayInternal(AutoRewind::kEnabled, exception_state);
+}
+
+// https://drafts.csswg.org/web-animations-1/#playing-an-animation-section
+void Animation::PlayInternal(AutoRewind auto_rewind,
+                             bindings::ExceptionState& exception_state) {
+  const bool aborted_pause = pending_pause_;
+  const bool enable_seek = auto_rewind == AutoRewind::kEnabled;
+  const double effective_playback_rate = EffectivePlaybackRate();
+  const std::optional<AnimationTimeDelta> current_time = CurrentTimeInternal();
+  const AnimationTimeDelta effect_end = EffectEnd();
+  if (effective_playback_rate > 0 && enable_seek &&
+      (!current_time || *current_time < AnimationTimeDelta() ||
+       *current_time >= effect_end)) {
+    hold_time_ = AnimationTimeDelta();
+  } else if (effective_playback_rate < 0 && enable_seek &&
+             (!current_time || *current_time <= AnimationTimeDelta() ||
+              *current_time > effect_end)) {
+    if (effect_end.is_inf()) {
+      exception_state.ThrowDOMException("InvalidStateError",
+                                        kInfiniteEffectEnd);
+      return;
+    }
+    hold_time_ = effect_end;
+  } else if (effective_playback_rate == 0 && !current_time) {
+    hold_time_ = AnimationTimeDelta();
+  }
+
+  // Only a finished animation has both a start time and a hold time.
+  if (hold_time_) {
+    start_time_ = std::nullopt;
+  }
+  const bool has_pending_ready_promise = Pending();
+  pending_play_ = false;
+  pending_pause_ = false;
+
+  // It plays already, and goes on as it did.
+  if (!hold_time_ && !aborted_pause && !pending_playback_rate_) {
+    return;
+  }
+  if (ready_promise_ && !has_pending_ready_promise) {
+    ready_promise_->Reset();
+  }
+  pending_play_ = true;
+  inactive_ = false;
+  committed_finish_notification_ = false;
+  SetOutdated();
+  WaitAmongPendingAnimations();
+  UpdateFinishedState(UpdateType::kContinuous, NotificationType::kAsync);
+}
+
+// https://drafts.csswg.org/web-animations-1/#reversing-an-animation-section
+void Animation::Reverse(bindings::ExceptionState& exception_state) {
+  if (!timeline_ || !timeline_->IsActive()) {
+    exception_state.ThrowDOMException(
+        "InvalidStateError",
+        "Cannot reverse an animation with no active timeline");
+    return;
+  }
+  const std::optional<double> original_pending_playback_rate =
+      pending_playback_rate_;
+  pending_playback_rate_ = -EffectivePlaybackRate();
+  // -0 is 0.
+  if (*pending_playback_rate_ == 0) {
+    pending_playback_rate_ = 0;
+  }
+  PlayInternal(AutoRewind::kEnabled, exception_state);
+  if (exception_state.HadException()) {
+    pending_playback_rate_ = original_pending_playback_rate;
+  }
+}
+
+// https://drafts.csswg.org/web-animations-1/#finishing-an-animation-section
+void Animation::Finish(bindings::ExceptionState& exception_state) {
+  if (EffectivePlaybackRate() == 0) {
+    exception_state.ThrowDOMException(
+        "InvalidStateError",
+        "Cannot finish Animation with a playbackRate of 0.");
+    return;
+  }
+  if (EffectivePlaybackRate() > 0 && EffectEnd().is_inf()) {
+    exception_state.ThrowDOMException(
+        "InvalidStateError",
+        "Cannot finish Animation with an infinite target effect end.");
+    return;
+  }
+  ApplyPendingPlaybackRate();
+
+  const AnimationTimeDelta current_time =
+      playback_rate_ < 0 ? AnimationTimeDelta() : EffectEnd();
+  SilentlySetCurrentTime(current_time);
+  if (!start_time_) {
+    start_time_ = CalculateStartTime(current_time);
+  }
+  if (pending_pause_ && start_time_) {
+    hold_time_ = std::nullopt;
+    pending_pause_ = false;
+    if (ready_promise_) {
+      ResolvePromiseMaybeAsync(*ready_promise_);
+    }
+  }
+  if (pending_play_ && start_time_) {
+    pending_play_ = false;
+    if (ready_promise_) {
+      ResolvePromiseMaybeAsync(*ready_promise_);
+    }
+  }
+  SetOutdated();
+  UpdateFinishedState(UpdateType::kDiscontinuous, NotificationType::kSync);
+}
+
+void Animation::WaitAmongPendingAnimations() {
+  if (Pending() && !waits_among_pending_) {
+    waits_among_pending_ = true;
+    document_->GetDocumentAnimations().AddPending(*this);
+  }
+}
+
+void Animation::NotifyReady(AnimationTimeDelta ready_time) {
+  if (pending_play_) {
+    CommitPendingPlay(ready_time);
+  } else if (pending_pause_) {
+    CommitPendingPause(ready_time);
+  }
+}
+
+// The pending play task of
+// https://drafts.csswg.org/web-animations-1/#playing-an-animation-section
+void Animation::CommitPendingPlay(AnimationTimeDelta ready_time) {
+  DCHECK(start_time_ || hold_time_);
+  DCHECK(pending_play_);
+  pending_play_ = false;
+
+  if (hold_time_) {
+    ApplyPendingPlaybackRate();
+    if (playback_rate_ == 0) {
+      start_time_ = ready_time;
+    } else {
+      start_time_ = ready_time - *hold_time_ / playback_rate_;
+      hold_time_ = std::nullopt;
+    }
+  } else if (start_time_ && pending_playback_rate_) {
+    const AnimationTimeDelta current_time_to_match =
+        (ready_time - *start_time_) * playback_rate_;
+    ApplyPendingPlaybackRate();
+    if (playback_rate_ == 0) {
+      hold_time_ = current_time_to_match;
+      start_time_ = ready_time;
+    } else {
+      start_time_ = ready_time - current_time_to_match / playback_rate_;
+    }
+  }
+  if (ready_promise_ && !ready_promise_->IsResolved()) {
+    ResolvePromiseMaybeAsync(*ready_promise_);
+  }
+  UpdateFinishedState(UpdateType::kContinuous, NotificationType::kAsync);
+}
+
+// The pending pause task of
+// https://drafts.csswg.org/web-animations-1/#pausing-an-animation-section
+void Animation::CommitPendingPause(AnimationTimeDelta ready_time) {
+  DCHECK(pending_pause_);
+  pending_pause_ = false;
+
+  if (start_time_ && !hold_time_) {
+    hold_time_ = (ready_time - *start_time_) * playback_rate_;
+  }
+  ApplyPendingPlaybackRate();
+  start_time_ = std::nullopt;
+  if (ready_promise_ && !ready_promise_->IsResolved()) {
+    ResolvePromiseMaybeAsync(*ready_promise_);
+  }
+  UpdateFinishedState(UpdateType::kContinuous, NotificationType::kAsync);
+}
+
+// https://drafts.csswg.org/web-animations-1/#updating-the-finished-state
+void Animation::UpdateFinishedState(UpdateType update_type,
+                                    NotificationType notification_type) {
+  const bool did_seek = update_type == UpdateType::kDiscontinuous;
+  const std::optional<AnimationTimeDelta> unconstrained_current_time =
+      did_seek ? CurrentTimeInternal() : CalculateCurrentTime();
+
+  if (unconstrained_current_time && start_time_ && !Pending()) {
+    const double playback_rate = EffectivePlaybackRate();
+    if (playback_rate > 0 && GreaterThanOrEqualWithinTimeTolerance(
+                                 *unconstrained_current_time, EffectEnd())) {
+      if (did_seek) {
+        hold_time_ = unconstrained_current_time;
+      } else if (previous_current_time_ > EffectEnd()) {
+        hold_time_ = previous_current_time_;
+      } else {
+        hold_time_ = EffectEnd();
+      }
+    } else if (playback_rate < 0 &&
+               *unconstrained_current_time <= AnimationTimeDelta()) {
+      if (did_seek) {
+        hold_time_ = unconstrained_current_time;
+      } else if (previous_current_time_ <= AnimationTimeDelta()) {
+        // As in Blink, no hold time where there is no previous one either.
+        hold_time_ = previous_current_time_;
+      } else {
+        hold_time_ = AnimationTimeDelta();
+      }
+      if (hold_time_ &&
+          IsWithinAnimationTimeEpsilon(hold_time_->InSecondsF(), 0)) {
+        hold_time_ = AnimationTimeDelta();
+      }
+    } else if (playback_rate != 0) {
+      if (did_seek && hold_time_) {
+        start_time_ = CalculateStartTime(*hold_time_);
+      }
+      hold_time_ = std::nullopt;
+    }
+  }
+  previous_current_time_ = CurrentTimeInternal();
+
+  if (CalculatePlayState() == AnimationPlayState::kFinished) {
+    if (!committed_finish_notification_) {
+      if (notification_type == NotificationType::kSync) {
+        CommitFinishNotification();
+      } else {
+        ScheduleAsyncFinish();
+      }
+    }
+  } else {
+    inactive_ = false;
+    pending_finish_notification_ = false;
+    committed_finish_notification_ = false;
+    if (finished_promise_ && finished_promise_->IsResolved()) {
+      finished_promise_->Reset();
+    }
+  }
+  UpdateKeptAlive();
+}
+
+void Animation::ScheduleAsyncFinish() {
+  if (!document_->ExecutionContextWindow()) {
+    return;
+  }
+  // The animation may be finished for a moment only, so all but finish() leave
+  // the promise and the event to a microtask.
+  pending_finish_notification_ = true;
+  if (has_queued_microtask_) {
+    return;
+  }
+  has_queued_microtask_ = true;
+  EnqueueMicrotask(v8::Isolate::GetCurrent(),
+                   base::BindOnce(
+                       [](const cppgc::WeakPersistent<Animation>& animation) {
+                         if (animation) {
+                           animation->AsyncFinishMicrotask();
+                         }
+                       },
+                       cppgc::WeakPersistent<Animation>(this)));
+}
+
+void Animation::AsyncFinishMicrotask() {
+  if (pending_finish_notification_) {
+    // A pending play or pause is done before the animation finishes.
+    if (Pending() && timeline_) {
+      NotifyReady(
+          timeline_->CurrentTimeInternal().value_or(AnimationTimeDelta()));
+    }
+    CommitFinishNotification();
+  }
+  has_queued_microtask_ = false;
+}
+
+// The finish notification steps of
+// https://drafts.csswg.org/web-animations-1/#updating-the-finished-state
+void Animation::CommitFinishNotification() {
+  if (committed_finish_notification_) {
+    return;
+  }
+  pending_finish_notification_ = false;
+  if (CalculatePlayState() == AnimationPlayState::kFinished) {
+    if (finished_promise_ && !finished_promise_->IsResolved()) {
+      ResolvePromiseMaybeAsync(*finished_promise_);
+    }
+    QueuePlaybackEvent(u"finish", CurrentTimeInternal());
+    committed_finish_notification_ = true;
+  }
+  UpdateKeptAlive();
+}
+
+// https://drafts.csswg.org/web-animations-1/#seamlessly-updating-the-playback-rate-of-an-animation
+void Animation::UpdatePlaybackRate(double playback_rate,
+                                   bindings::ExceptionState& exception_state) {
+  const AnimationPlayState play_state = CalculatePlayState();
+  pending_playback_rate_ = playback_rate;
+  if (Pending()) {
+    return;
+  }
+  switch (play_state) {
+    case AnimationPlayState::kIdle:
+    case AnimationPlayState::kPaused:
+      ApplyPendingPlaybackRate();
+      return;
+    case AnimationPlayState::kFinished: {
+      const std::optional<AnimationTimeDelta> unconstrained_current_time =
+          CalculateCurrentTime();
+      const std::optional<AnimationTimeDelta> timeline_time =
+          timeline_ ? timeline_->CurrentTimeInternal() : std::nullopt;
+      if (playback_rate == 0) {
+        start_time_ = timeline_time;
+      } else if (timeline_time) {
+        // As in Blink, whose division takes in the timeline's time too.
+        start_time_ =
+            unconstrained_current_time
+                ? std::optional((*timeline_time - *unconstrained_current_time) /
+                                playback_rate)
+                : std::nullopt;
+      }
+      ApplyPendingPlaybackRate();
+      UpdateFinishedState(UpdateType::kContinuous, NotificationType::kAsync);
+      SetOutdated();
+      return;
+    }
+    case AnimationPlayState::kRunning:
+      PlayInternal(AutoRewind::kDisabled, exception_state);
+      return;
+  }
+  NOTREACHED();
+}
+
+v8::Local<v8::Promise> Animation::Finished() {
+  if (!finished_promise_) {
+    finished_promise_ = bindings::MakeGarbageCollected<AnimationPromise>(*this);
+    // While the notification waits, the animation may yet play on.
+    if (CalculatePlayState() == AnimationPlayState::kFinished &&
+        !pending_finish_notification_) {
+      finished_promise_->Resolve();
+    }
+    UpdateKeptAlive();
+  }
+  return finished_promise_->Promise(v8::Isolate::GetCurrent());
+}
+
+v8::Local<v8::Promise> Animation::Ready() {
+  if (!ready_promise_) {
+    ready_promise_ = bindings::MakeGarbageCollected<AnimationPromise>(*this);
+    if (!Pending()) {
+      ready_promise_->Resolve();
+    }
+  }
+  return ready_promise_->Promise(v8::Isolate::GetCurrent());
+}
+
+std::optional<ExecutionContext*> Animation::OwnerContext() {
+  return document_->ExecutionContextWindow();
+}
+
+void Animation::ListenersChanged(std::u16string_view type) {
+  if (type == u"finish") {
+    UpdateKeptAlive();
+  }
+}
+
+bool Animation::HasPendingActivity() const {
+  // cancel() makes a new finished promise, which an idle animation never
+  // settles. The frame's queue keeps an animation alive for an event.
+  return (finished_promise_ && !finished_promise_->IsResolved() &&
+          CalculatePlayState() != AnimationPlayState::kIdle) ||
+         pending_finish_notification_ ||
+         (!inactive_ && HasEventListeners(u"finish"));
+}
+
+void Animation::UpdateKeptAlive() {
+  const bool is_kept_alive = HasPendingActivity();
+  if (is_kept_alive_ != is_kept_alive) {
+    is_kept_alive_ = is_kept_alive;
+    document_->GetDocumentAnimations().SetKeptAlive(*this, is_kept_alive);
+  }
+}
+
+void Animation::ApplyPendingPlaybackRate() {
+  if (pending_playback_rate_) {
+    playback_rate_ = *pending_playback_rate_;
+    pending_playback_rate_ = std::nullopt;
+  }
+}
+
+// https://drafts.csswg.org/web-animations-1/#setting-the-playback-rate-of-an-animation
+void Animation::SetPlaybackRate(double playback_rate,
+                                bindings::ExceptionState& exception_state) {
+  pending_playback_rate_ = std::nullopt;
+  const std::optional<double> previous_current_time =
+      ToMilliseconds(CurrentTimeInternal());
+  playback_rate_ = playback_rate;
+  if (previous_current_time && timeline_) {
+    SetCurrentTimeInternal(
+        AnimationTimeDelta::FromMilliseconds(*previous_current_time));
+  }
+  WaitAmongPendingAnimations();
+  SetOutdated();
+}
+
+void Animation::ClearOutdated() {
+  if (!outdated_) {
+    return;
+  }
+  outdated_ = false;
+  if (timeline_) {
+    timeline_->ClearOutdatedAnimation();
+  }
+}
+
+void Animation::SetOutdated() {
+  if (outdated_) {
+    return;
+  }
+  outdated_ = true;
+  if (timeline_) {
+    timeline_->SetOutdatedAnimation(*this);
+  }
+  // No frame's steps bring an animation of no timeline up to date, nor one
+  // whose target's document is not its timeline's before that document's
+  // styles need it.
+  const KeyframeEffect* const effect = GetKeyframeEffect();
+  const Element* const target = effect ? effect->EffectTarget() : nullptr;
+  if (!timeline_ ||
+      (target && &target->GetDocument() != &timeline_->GetDocument())) {
+    Update(TimingUpdateReason::kOnDemand);
+  }
+}
+
+bool Animation::Update(TimingUpdateReason reason) {
+  ClearOutdated();
+  const bool is_for_frame = reason == TimingUpdateReason::kForAnimationFrame;
+  const bool is_idle = CalculatePlayState() == AnimationPlayState::kIdle;
+  if (!is_idle && is_for_frame) {
+    UpdateFinishedState(UpdateType::kContinuous, NotificationType::kAsync);
+  }
+  if (content_) {
+    content_->UpdateInheritedTime(
+        is_idle ? std::nullopt : CurrentTimeInternal(), playback_rate_);
+  }
+  if (is_for_frame &&
+      (is_idle || CalculatePlayState() == AnimationPlayState::kFinished)) {
+    inactive_ = true;
+    UpdateKeptAlive();
+  }
+  DCHECK(!outdated_);
+  return !inactive_ || TimeToEffectChange();
+}
+
+void Animation::UpdateIfNecessary() {
+  if (outdated_) {
+    Update(TimingUpdateReason::kOnDemand);
+  }
+}
+
+void Animation::EffectInvalidated() {
+  SetOutdated();
+  UpdateFinishedState(UpdateType::kContinuous, NotificationType::kAsync);
+  WaitAmongPendingAnimations();
+}
+
+std::optional<AnimationTimeDelta> Animation::TimeToEffectChange() {
+  DCHECK(!outdated_);
+  if (!start_time_ || hold_time_ || playback_rate_ == 0) {
+    return std::nullopt;
+  }
+  if (!content_) {
+    const std::optional<AnimationTimeDelta> current_time =
+        CurrentTimeInternal();
+    return current_time ? std::optional(-*current_time / playback_rate_)
+                        : std::nullopt;
+  }
+  const Timing::CalculatedTiming& timing = content_->Calculated();
+  if (timing.phase == Timing::Phase::kActive) {
+    return AnimationTimeDelta();
+  }
+  return playback_rate_ > 0
+             ? timing.time_to_forwards_effect_change / playback_rate_
+             : timing.time_to_reverse_effect_change / -playback_rate_;
+}
+
+// https://drafts.csswg.org/web-animations-1/#canceling-an-animation-section
+void Animation::Cancel() {
+  if (CalculatePlayState() != AnimationPlayState::kIdle) {
+    ResetPendingTasks();
+    if (finished_promise_) {
+      if (finished_promise_->IsResolved()) {
+        finished_promise_->Reset();
+      } else {
+        RejectAndResetPromiseMaybeAsync(*finished_promise_);
+      }
+    }
+    QueuePlaybackEvent(u"cancel", std::nullopt);
+  } else {
+    pending_playback_rate_ = std::nullopt;
+    pending_pause_ = false;
+    pending_play_ = false;
+  }
+  hold_time_ = std::nullopt;
+  start_time_ = std::nullopt;
+  SetOutdated();
+  Update(TimingUpdateReason::kOnDemand);
+  UpdateKeptAlive();
+}
+
+void Animation::QueuePlaybackEvent(
+    const std::u16string& type,
+    std::optional<AnimationTimeDelta> current_time) {
+  Window* const window = document_->ExecutionContextWindow();
+  if (!window || !HasEventListeners(type)) {
+    return;
+  }
+  window->EnqueueAnimationFrameEvent(
+      *this, *AnimationPlaybackEvent::CreateTrusted(
+                 type, ToMilliseconds(current_time),
+                 ToMilliseconds(timeline_ ? timeline_->CurrentTimeInternal()
+                                          : std::nullopt)));
+}
+
+void Animation::ResolvePromiseMaybeAsync(AnimationPromise& promise) {
+  if (!ScriptForbiddenScope::IsScriptForbidden()) {
+    promise.Resolve();
+    return;
+  }
+  if (Window* const window = document_->ExecutionContextWindow()) {
+    PostTaskInContext(
+        window, TaskType::kDOMManipulation,
+        base::BindOnce(
+            [](const cppgc::Persistent<AnimationPromise>& pending) {
+              pending->Resolve();
+            },
+            cppgc::Persistent<AnimationPromise>(&promise)));
+  }
+}
+
+void Animation::RejectAndResetPromiseMaybeAsync(AnimationPromise& promise) {
+  if (!ScriptForbiddenScope::IsScriptForbidden()) {
+    promise.RejectAndReset();
+    return;
+  }
+  if (Window* const window = document_->ExecutionContextWindow()) {
+    PostTaskInContext(
+        window, TaskType::kDOMManipulation,
+        base::BindOnce(
+            [](const cppgc::Persistent<AnimationPromise>& pending) {
+              pending->RejectAndReset();
+            },
+            cppgc::Persistent<AnimationPromise>(&promise)));
+  }
+}
+
+bool Animation::IsReplaceable() const {
+  const KeyframeEffect* const effect = GetKeyframeEffect();
+  return CalculatePlayState() == AnimationPlayState::kFinished &&
+         replace_state_ != AnimationReplaceState::kRemoved && timeline_ &&
+         effect && content_->Calculated().is_in_effect &&
+         effect->EffectTarget();
+}
+
+// https://drafts.csswg.org/web-animations-1/#removing-replaced-animations
+void Animation::RemoveReplacedAnimation() {
+  DCHECK(IsReplaceable());
+  replace_state_ = AnimationReplaceState::kRemoved;
+  QueuePlaybackEvent(u"remove", CurrentTimeInternal());
+  // The effect takes the animation's state in.
+  content_->Invalidate();
+  Update(TimingUpdateReason::kOnDemand);
+}
+
+void Animation::Persist() {
+  if (replace_state_ == AnimationReplaceState::kPersisted) {
+    return;
+  }
+  replace_state_ = AnimationReplaceState::kPersisted;
+  if (content_) {
+    content_->Invalidate();
+  }
+  Update(TimingUpdateReason::kOnDemand);
+}
+
+}  // namespace mitto

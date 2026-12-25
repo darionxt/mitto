@@ -74,6 +74,7 @@
 #include "mitto/bindings/per_isolate_data.h"
 #include "mitto/bindings/runtime_feature_set.h"
 #include "mitto/bindings/v8_conversions.h"
+#include "mitto/dom/animation/animation_clock.h"
 #include "mitto/dom/animation_frame_controller.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/dom_timer.h"
@@ -411,7 +412,9 @@ class CommandLineLoop final : public base::TaskObserver {
 
   // base::TaskObserver:
   void WillProcessTask(const base::PendingTask& pending_task,
-                       bool was_blocked_or_low_priority) override {}
+                       bool was_blocked_or_low_priority) override {
+    mitto::AnimationClock::NotifyTaskStart();
+  }
   void DidProcessTask(const base::PendingTask& pending_task) override {
     const v8::HandleScope handle_scope(isolate_);
     v8::MicrotasksScope::PerformCheckpoint(isolate_);

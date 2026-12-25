@@ -1,0 +1,142 @@
+// Copyright 2019 The Chromium Authors
+// Copyright 2017 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+
+#include "mitto/dom/animation/animation_timeline.h"
+
+#include <algorithm>
+
+#include "base/check.h"
+#include "base/check_op.h"
+#include "mitto/bindings/exception_state.h"
+#include "mitto/bindings/v8_animation_timeline.h"
+#include "mitto/bindings/v8_conversions.h"
+#include "mitto/dom/animation/animation.h"
+#include "mitto/dom/animation/document_animations.h"
+#include "mitto/dom/document.h"
+#include "v8/include/v8-isolate.h"
+#include "v8/include/v8-primitive.h"
+
+namespace mitto {
+
+AnimationTimeline::AnimationTimeline(Document& document)
+    : document_(&document) {}
+
+AnimationTimeline::~AnimationTimeline() = default;
+
+const bindings::WrapperTypeInfo* AnimationTimeline::GetWrapperTypeInfo() const {
+  return &bindings::V8AnimationTimeline::kWrapperTypeInfo;
+}
+
+void AnimationTimeline::Trace(cppgc::Visitor* visitor) const {
+  bindings::ScriptWrappable::Trace(visitor);
+  visitor->Trace(document_);
+  animations_.Trace(visitor);
+  animations_needing_update_.Trace(visitor);
+}
+
+v8::Local<v8::Value> AnimationTimeline::CurrentTime() {
+  const std::optional<base::TimeDelta> time = CurrentTimeDelta();
+  return bindings::ToV8NullableNumber(
+      v8::Isolate::GetCurrent(),
+      time ? std::optional(time->InMillisecondsF()) : std::nullopt);
+}
+
+v8::Local<v8::Value> AnimationTimeline::Duration() const {
+  return v8::Null(v8::Isolate::GetCurrent());
+}
+
+std::optional<AnimationTimeDelta> AnimationTimeline::CurrentTimeInternal() {
+  const std::optional<base::TimeDelta> time = CurrentTimeDelta();
+  return time ? std::optional(AnimationTimeDelta(*time)) : std::nullopt;
+}
+
+void AnimationTimeline::AnimationAttached(Animation& animation) {
+  if (animations_.size() >= compact_at_) {
+    animations_.EraseIf([](const Animation* other) { return !other; });
+    compact_at_ = std::max<size_t>(64, animations_.size() * 2);
+  }
+  animations_.push_back(&animation);
+}
+
+void AnimationTimeline::AnimationDetached(Animation& animation) {
+  const auto is_animation = [&animation](const Animation* other) {
+    return other == &animation;
+  };
+  animations_.EraseIf(is_animation);
+  if (animation.NeedsTimelineUpdate()) {
+    animation.SetNeedsTimelineUpdate(false);
+    animations_needing_update_.EraseIf(is_animation);
+  }
+  if (animation.Outdated()) {
+    ClearOutdatedAnimation();
+  }
+}
+
+std::vector<Animation*> AnimationTimeline::GetAnimations() const {
+  std::vector<Animation*> animations = animations_.ToVector();
+  std::erase(animations, nullptr);
+  return animations;
+}
+
+void AnimationTimeline::SetOutdatedAnimation(Animation& animation) {
+  DCHECK(animation.Outdated());
+  ++outdated_animation_count_;
+  if (!animation.NeedsTimelineUpdate()) {
+    animation.SetNeedsTimelineUpdate(true);
+    animations_needing_update_.push_back(&animation);
+  }
+  if (IsActive()) {
+    document_->GetDocumentAnimations().ScheduleFrame();
+  }
+}
+
+void AnimationTimeline::ClearOutdatedAnimation() {
+  DCHECK_GT(outdated_animation_count_, 0u);
+  --outdated_animation_count_;
+}
+
+bool AnimationTimeline::NeedsAnimationTimingUpdate() {
+  if (outdated_animation_count_ > 0) {
+    return true;
+  }
+  const std::optional<base::TimeDelta> current_time = CurrentTimeDelta();
+  if (current_time == last_current_time_) {
+    return false;
+  }
+  if (animations_needing_update_.empty()) {
+    last_current_time_ = current_time;
+    return false;
+  }
+  return true;
+}
+
+void AnimationTimeline::ServiceAnimations(TimingUpdateReason reason) {
+  last_current_time_ = CurrentTimeDelta();
+  std::vector<Animation*> animations = animations_needing_update_.ToVector();
+  std::ranges::sort(animations, &Animation::HasLowerCompositeOrdering);
+  bool is_any_done = false;
+  for (Animation* const animation : animations) {
+    if (!animation->Update(reason)) {
+      animation->SetNeedsTimelineUpdate(false);
+      is_any_done = true;
+    }
+  }
+  if (is_any_done) {
+    animations_needing_update_.EraseIf([](const Animation* animation) {
+      return !animation->NeedsTimelineUpdate();
+    });
+  }
+  DCHECK_EQ(outdated_animation_count_, 0u);
+}
+
+Animation* AnimationTimeline::Play(AnimationEffect* effect,
+                                   bindings::ExceptionState& exception_state) {
+  Animation* const animation =
+      bindings::MakeGarbageCollected<Animation>(*document_, this, effect);
+  animation->Play(exception_state);
+  return animation;
+}
+
+}  // namespace mitto

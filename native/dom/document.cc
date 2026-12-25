@@ -94,6 +94,9 @@
 #include "mitto/css/media_values.h"
 #include "mitto/css/property_registry.h"
 #include "mitto/dom/adopted_style_sheet_list.h"
+#include "mitto/dom/animation/animation.h"
+#include "mitto/dom/animation/document_animations.h"
+#include "mitto/dom/animation/document_timeline.h"
 #include "mitto/dom/attached_traversals.h"
 #include "mitto/dom/attr.h"
 #include "mitto/dom/before_unload_event.h"
@@ -389,6 +392,7 @@ void Document::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(scoped_style_resolver_);
   visitor->Trace(style_engine_);
   visitor->Trace(box_tree_);
+  visitor->Trace(document_animations_);
   visitor->Trace(adopted_style_sheets_);
   visitor->Trace(feature_policy_);
   visitor->Trace(content_security_policy_);
@@ -1928,6 +1932,22 @@ StyleEngine& Document::EnsureStyleEngine(const PageStart& start,
   return *style_engine_;
 }
 
+DocumentAnimations& Document::GetDocumentAnimations() {
+  if (!document_animations_) {
+    document_animations_ =
+        bindings::MakeGarbageCollected<DocumentAnimations>(*this);
+  }
+  return *document_animations_;
+}
+
+DocumentTimeline* Document::Timeline() {
+  return &GetDocumentAnimations().Timeline();
+}
+
+std::vector<Animation*> Document::GetAnimations() {
+  return GetDocumentAnimations().GetAnimations(*this);
+}
+
 void Document::UpdateStyleAndLayoutTree() {
   if (!IsCurrentDocumentOfItsWindow()) {
     // Shutdown() drops them once the window has another document, which shows
@@ -1937,6 +1957,10 @@ void Document::UpdateStyleAndLayoutTree() {
       box_tree_ = nullptr;
     }
     return;
+  }
+  // The styles are those of the animations' time.
+  if (document_animations_) {
+    document_animations_->UpdateAnimationTimingIfNeeded();
   }
   if (!box_tree_) {
     box_tree_ = bindings::MakeGarbageCollected<BoxTree>(

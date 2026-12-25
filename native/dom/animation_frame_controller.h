@@ -90,6 +90,7 @@
 
 namespace mitto {
 
+class DocumentAnimations;
 class Event;
 class EventTarget;
 class PageAnimator;
@@ -122,8 +123,19 @@ class AnimationFrameController {
   // after its callbacks.
   void RequestPostLifecycleSteps(base::OnceClosure steps);
 
-  // How many callbacks and events wait for a frame.
-  size_t size() const { return callbacks_.size() + events_.size(); }
+  // The animations of the window's document need a frame. Its end, which
+  // UpdateAnimationsAtEnd() is, does away with the need.
+  void RequestFrameForAnimations();
+  // Whether Chrome would have had a frame of the window's document by now: its
+  // rendering began in an earlier task, and a frame's time ago.
+  bool HasHadTimeForFrame() const;
+
+  // How many callbacks and events wait for a frame, with one more for the
+  // animations that need it.
+  size_t size() const {
+    return callbacks_.size() + events_.size() +
+           (animations_need_frame_ ? 1 : 0);
+  }
 
   // LocalFrameView's lifecycle updates, which a document that a navigation
   // loads holds back until Document::BeginLifecycleUpdatesIfRenderingReady():
@@ -148,17 +160,19 @@ class AnimationFrameController {
   bool CanBeginFrames() const {
     return !frozen_ && !lifecycle_updates_deferred_;
   }
-  // HasScheduledFrameTasks(): whether a callback, an event or post-lifecycle
-  // steps wait for a frame.
+  // HasScheduledFrameTasks(): whether a callback, an event, an animation or
+  // post-lifecycle steps wait for a frame.
   bool HasScheduledFrameTasks() const {
-    return !callbacks_.empty() || !events_.empty() ||
+    return HasFrameCallback() || !events_.empty() || animations_need_frame_ ||
            !post_lifecycle_steps_.empty();
   }
+  bool HasFrameCallback() const { return !callbacks_.empty(); }
   base::WeakPtr<AnimationFrameController> GetWeakPtr() {
     return weak_factory_.GetWeakPtr();
   }
   // The steps of a frame, each of which the animator runs for every document
-  // before the next. The document's animation clock takes the frame's time.
+  // before the next. The document's animation clock takes the frame's time, and
+  // keeps it until LetAnimationClockMoveOn().
   void UpdateAnimationTime(base::TimeTicks frame_time);
   // ScriptedAnimationController::DispatchEvents() with a filter: the events
   // of `step` that wait now fire, and the rest wait on.
@@ -168,8 +182,13 @@ class AnimationFrameController {
     kOther,
   };
   void DispatchEvents(EventStep step);
+  // DocumentAnimations::UpdateAnimationTimingForAnimationFrame().
+  void UpdateAnimations();
   void RunFrameCallbacks();
+  // DocumentAnimations::UpdateAnimations(), once the styles are up to date.
+  void UpdateAnimationsAtEnd();
   void RunPostLifecycleSteps();
+  void LetAnimationClockMoveOn();
 
  private:
   struct FrameCallback;
@@ -180,6 +199,10 @@ class AnimationFrameController {
   // controller and a window with no frame.
   PageAnimator* GetPageAnimator() const;
   void ScheduleAnimationIfNeeded();
+  // Notes when Chrome could begin the first frame.
+  void NoteRenderingBegins();
+  // Those of the document that the window of the current context shows.
+  static DocumentAnimations& CurrentDocumentAnimations();
   // A frame that this controller asked the event loop for itself.
   void ServiceScriptedAnimations(base::TimeTicks frame_time);
   void ExecuteFrameCallbacks(double high_res_now_ms,
@@ -197,13 +220,13 @@ class AnimationFrameController {
   std::vector<std::unique_ptr<QueuedEvent>> events_;
   std::vector<base::OnceClosure> post_lifecycle_steps_;
   int32_t last_id_ = 0;
+  bool animations_need_frame_ = false;
   bool frame_requested_ = false;
   bool lifecycle_updates_deferred_ = false;
   bool frozen_ = false;
-  // The document's animation clock, from its zero, which never goes back,
-  // and that zero, the start of the navigation that loaded it.
-  base::TimeDelta animation_time_;
-  base::TimeTicks animation_zero_time_;
+  // When the window's document could first have a frame, and in which task.
+  base::TimeTicks rendering_begin_;
+  uint32_t task_of_rendering_begin_ = 0;
   base::WeakPtrFactory<AnimationFrameController> weak_factory_{this};
 };
 

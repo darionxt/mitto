@@ -1,0 +1,141 @@
+// Copyright (C) 2013 Google Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions are
+// met:
+//
+//     * Redistributions of source code must retain the above copyright
+// notice, this list of conditions and the following disclaimer.
+//     * Redistributions in binary form must reproduce the above
+// copyright notice, this list of conditions and the following disclaimer
+// in the documentation and/or other materials provided with the
+// distribution.
+//     * Neither the name of Google Inc. nor the names of its
+// contributors may be used to endorse or promote products derived from
+// this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+// "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+// LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+// A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+// OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+// SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+// LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+// DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+// THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// Copyright 2014 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
+// The animations of a document: its timelines and the clock that they go by,
+// the animations that wait to start, and the steps that a frame runs for them.
+//
+// Every animation is Blink's of the main thread: none runs on a compositor.
+//
+// Upstream: third_party/blink/renderer/core/animation/document_animations.h
+// Upstream: third_party/blink/renderer/core/animation/document_animations.cc
+// Upstream: third_party/blink/renderer/core/animation/pending_animations.h
+// Upstream: third_party/blink/renderer/core/animation/pending_animations.cc
+// Upstream: third_party/blink/renderer/core/page/page_animator.cc
+
+#ifndef MITTO_DOM_ANIMATION_DOCUMENT_ANIMATIONS_H_
+#define MITTO_DOM_ANIMATION_DOCUMENT_ANIMATIONS_H_
+
+#include <vector>
+
+#include "base/functional/function_ref.h"
+#include "base/time/time.h"
+#include "mitto/dom/animation/animation_clock.h"
+#include "mitto/dom/heap_vector.h"
+#include "v8/include/cppgc/garbage-collected.h"
+#include "v8/include/cppgc/member.h"
+#include "v8/include/cppgc/visitor.h"
+
+namespace mitto {
+
+class Animation;
+class AnimationFrameController;
+class AnimationTimeline;
+class Document;
+class DocumentTimeline;
+class Node;
+enum class TimingUpdateReason;
+
+class DocumentAnimations final
+    : public cppgc::GarbageCollected<DocumentAnimations> {
+ public:
+  explicit DocumentAnimations(Document& document);
+  DocumentAnimations(const DocumentAnimations&) = delete;
+  DocumentAnimations& operator=(const DocumentAnimations&) = delete;
+  ~DocumentAnimations();
+
+  void Trace(cppgc::Visitor* visitor) const;
+
+  // The document's own timeline, `document.timeline`.
+  DocumentTimeline& Timeline();
+  // One that a script made for the document, which this does not keep alive.
+  void AddTimeline(AnimationTimeline& timeline);
+
+  AnimationClock& Clock() { return clock_; }
+  // The time of the clock, or null before the document's first frame.
+  base::TimeTicks CurrentTime();
+
+  // LocalFrameView::ScheduleAnimation(): asks for a frame.
+  void ScheduleFrame();
+
+  // PendingAnimations::Add(): `animation` starts, or pauses, at the end of the
+  // next frame.
+  void AddPending(Animation& animation);
+
+  // Whether `animation` lives on though nothing else holds it, as Blink's
+  // HasPendingActivity() keeps one that a script may yet hear from.
+  void SetKeptAlive(Animation& animation, bool is_kept_alive);
+
+  // The steps of a frame, before its events:
+  // https://drafts.csswg.org/web-animations-1/#update-animations-and-send-events
+  // They end with a microtask checkpoint, which may take the document away.
+  void UpdateAnimationTimingForAnimationFrame();
+  // And at its end, once the styles are up to date: the animations that wait
+  // start, and the next frame that one needs is asked for.
+  void UpdateAnimations();
+
+  // Brings the animations up to date outside a frame, for what reads the
+  // document's styles.
+  void UpdateAnimationTimingIfNeeded();
+
+  // The animations of any document of the page that are current or in effect
+  // and whose target is in the tree of `tree_scope`, a document or a shadow
+  // root, in composite order, but for those that `is_wanted` refuses. The
+  // caller's handle scope keeps them alive.
+  // https://drafts.csswg.org/web-animations-1/#dom-documentorshadowroot-getanimations
+  std::vector<Animation*> GetAnimations(
+      const Node& tree_scope,
+      base::FunctionRef<bool(const Animation&)> is_wanted =
+          [](const Animation& animation) { return true; });
+
+ private:
+  AnimationFrameController* GetAnimationFrames() const;
+  std::vector<AnimationTimeline*> Timelines() const;
+  void UpdateAnimationTiming(TimingUpdateReason reason);
+  void AppendAnimationsTargeting(const Node& tree_scope,
+                                 std::vector<Animation*>& animations) const;
+  // https://drafts.csswg.org/web-animations-1/#removing-replaced-animations
+  void RemoveReplacedAnimations();
+  // PendingAnimations::Update().
+  void StartPendingAnimations();
+
+  const cppgc::Member<Document> document_;
+  AnimationClock clock_;
+  cppgc::Member<DocumentTimeline> timeline_;
+  WeakHeapVector<AnimationTimeline> timelines_of_scripts_;
+  HeapVector<Animation> pending_;
+  bool has_task_for_pending_ = false;
+  HeapVector<Animation> kept_alive_;
+};
+
+}  // namespace mitto
+
+#endif  // MITTO_DOM_ANIMATION_DOCUMENT_ANIMATIONS_H_

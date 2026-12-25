@@ -53,6 +53,7 @@ not to an object of the type they take.
 # Upstream: third_party/blink/renderer/platform/bindings/exception_messages.cc
 
 import dataclasses
+import re
 
 from bindings_generator.cpp_names import file_name
 from bindings_generator.errors import UnhandledError
@@ -240,15 +241,21 @@ class TypeMapper:
     def reduce(self, idl_type: IdlType) -> IdlType:
         """The type without the members of a union that no value can be, those of interfaces without a class.
 
-        A union left with one member is that member, nullable if the union was.
+        A union left with one member is that member, nullable if the union was. A union with a nullable one among its
+        members is nullable, as BasePropertyIndexedKeyframe's offset is.
         """
         if idl_type.kind is not TypeKind.UNION:
             return idl_type
         beside_a_string = any(member.kind is TypeKind.STRING for member in flat_members(idl_type))
         flattened: list[IdlType] = []
+        nullable = idl_type.nullable
         for member in idl_type.members:
             flat = self.reduce(member)
-            flattened += flat.members if flat.kind is TypeKind.UNION else [flat]
+            if flat.kind is TypeKind.UNION:
+                flattened += flat.members
+                nullable = nullable or flat.nullable
+            else:
+                flattened.append(flat)
         members = [
             member
             for member in flattened
@@ -263,9 +270,12 @@ class TypeMapper:
         ]
         if len(members) == 1:
             only = members[0]
-            return dataclasses.replace(only, nullable=only.nullable or idl_type.nullable)
+            return dataclasses.replace(only, nullable=only.nullable or nullable)
         return dataclasses.replace(
-            idl_type, members=tuple(members), name=" or ".join(member.syntax for member in members)
+            idl_type,
+            members=tuple(members),
+            name=" or ".join(member.syntax for member in members),
+            nullable=nullable,
         )
 
     def enumeration_values(self, idl_type: IdlType, where: str) -> tuple[str, ...]:
@@ -289,7 +299,8 @@ class TypeMapper:
             if _ANNOTATIONS.get(key) is not idl_type.kind:
                 raise UnhandledError(f"{where}: the C++ writer does not handle [{key}] on the type {idl_type.syntax}")
 
-    def _use_dictionary(self, name: str) -> None:
+    def use_dictionary(self, name: str) -> None:
+        """Has dictionaries.h declare the dictionary, and its FromV8()."""
         if name not in self.used_dictionaries:
             self.used_dictionaries.append(name)
 
@@ -392,14 +403,14 @@ class TypeMapper:
             value = self.value_type(idl_type.members[1], where)
             return f"const std::vector<std::pair<{key}, {value}>>&"
         if kind is TypeKind.DICTIONARY and not idl_type.nullable:
-            self._use_dictionary(idl_type.name)
+            self.use_dictionary(idl_type.name)
             return f"const {idl_type.name}&"
         if kind is TypeKind.UNION and not idl_type.nullable:
             self._register_union(idl_type, where)
             return f"const {union_name(idl_type)}&"
-        if kind is TypeKind.UNION and not any(member.kind is TypeKind.DICTIONARY for member in idl_type.members):
-            # Empty for null, and for undefined, which Web IDL converts to null for a nullable union without a
-            # dictionary, as HTMLElement's hidden takes them.
+        if kind is TypeKind.UNION:
+            # Empty for null, and for undefined, which Web IDL converts to null for a nullable union, as HTMLElement's
+            # hidden takes them. A dictionary among the members does not change that, as in BaseKeyframe's offset.
             self._register_union(dataclasses.replace(idl_type, nullable=False), where)
             return f"const std::optional<{union_name(idl_type)}>&"
         raise self._refuse(idl_type, where, "an argument")
@@ -529,9 +540,9 @@ class TypeMapper:
                     if member.kind is TypeKind.INTERFACE:
                         self.used_interfaces.add(member.name)
                 return "std::vector<v8::Local<v8::Value>>"
-            if reduced.kind in (TypeKind.DICTIONARY, TypeKind.INTEGER) and not reduced.nullable:
-                # The object or number of each, which the class makes, as CSSFunctionRule's getParameters() gives
-                # objects and CSSFontFeatureValuesMap's get() numbers.
+            if reduced.kind in (TypeKind.DICTIONARY, TypeKind.INTEGER, TypeKind.OBJECT) and not reduced.nullable:
+                # The object or number of each, which the class makes, as CSSFunctionRule's getParameters() and
+                # KeyframeEffect's getKeyframes() give objects and CSSFontFeatureValuesMap's get() numbers.
                 return "std::vector<v8::Local<v8::Value>>"
         raise self._refuse(idl_type, where, "a return value")
 
@@ -610,8 +621,9 @@ class TypeMapper:
         return reduced.kind is TypeKind.INTERFACE and not reduced.nullable and reduced.name not in self._implemented
 
     def _is_union_of_values(self, idl_type: IdlType) -> bool:
-        """Whether the type is a union whose members are all booleans, numbers, strings, buffer sources, undefined or
-        interfaces with a class, as FormData's (File or USVString) is."""
+        """Whether the type is a union whose members are all booleans, numbers, strings, buffer sources, dictionaries,
+        undefined or interfaces with a class, as FormData's (File or USVString) and Animation's (TimelineRangeOffset or
+        DOMString) are."""
         return idl_type.kind is TypeKind.UNION and all(
             (
                 member.kind
@@ -621,6 +633,7 @@ class TypeMapper:
                     TypeKind.FLOATING_POINT,
                     TypeKind.STRING,
                     TypeKind.BUFFER_SOURCE,
+                    TypeKind.DICTIONARY,
                     TypeKind.UNDEFINED,
                 )
                 or (member.kind is TypeKind.INTERFACE and member.name in self._implemented)
@@ -675,7 +688,7 @@ class TypeMapper:
             raise self._refuse(idl_type, where, "a union")
         for member in idl_type.members:
             if member.kind is TypeKind.DICTIONARY:
-                self._use_dictionary(member.name)
+                self.use_dictionary(member.name)
             if member.kind is TypeKind.INTERFACE:
                 self.used_interfaces.add(member.name)
         self.used_unions.setdefault(union_name(idl_type), idl_type)
@@ -1139,6 +1152,12 @@ class TypeMapper:
             # An empty list, such as the transports of OTPCredentialRequestOptions.
             self.value_type(idl_type, where)
             return "{}"
+        if kind is TypeKind.UNION and literal == "[]":
+            # An empty list, such as BasePropertyIndexedKeyframe's easing.
+            sequence = next((member for member in idl_type.members if member.kind is TypeKind.SEQUENCE), None)
+            if sequence is not None:
+                self._register_union(dataclasses.replace(idl_type, nullable=False), where)
+                return f"{union_name(idl_type)}({self.value_type(sequence, where)}())"
         if kind is TypeKind.UNION and literal == "{}":
             # Web IDL: {} is the default of a union only through its dictionary.
             dictionary = next((member for member in idl_type.members if member.kind is TypeKind.DICTIONARY), None)
@@ -1153,6 +1172,11 @@ class TypeMapper:
             # A boolean default of a union with a boolean member, such as importNode()'s options = false.
             self._register_union(idl_type, where)
             return f"{union_name(idl_type)}({literal})"
+        number = next((member for member in idl_type.members if member.kind is TypeKind.FLOATING_POINT), None)
+        if kind is TypeKind.UNION and number is not None and re.fullmatch(r"-?\d+(\.\d+)?", literal):
+            # A number for the default of a union with a floating point member, such as EffectTiming's delay = 0.
+            self._register_union(idl_type, where)
+            return f"{union_name(idl_type)}({self.default_value(number, literal, where)})"
         string = next(
             (member for member in idl_type.members if member.kind in (TypeKind.STRING, TypeKind.ENUMERATION)), None
         )

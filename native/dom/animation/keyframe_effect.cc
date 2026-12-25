@@ -1,0 +1,283 @@
+// Copyright (C) 2013 Google Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions are
+// met:
+//
+//     * Redistributions of source code must retain the above copyright
+// notice, this list of conditions and the following disclaimer.
+//     * Redistributions in binary form must reproduce the above
+// copyright notice, this list of conditions and the following disclaimer
+// in the documentation and/or other materials provided with the
+// distribution.
+//     * Neither the name of Google Inc. nor the names of its
+// contributors may be used to endorse or promote products derived from
+// this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+// "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+// LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+// A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+// OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+// SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+// LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+// DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+// THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+#include "mitto/dom/animation/keyframe_effect.h"
+
+#include <algorithm>
+#include <string_view>
+#include <utility>
+#include <variant>
+
+#include "base/check.h"
+#include "base/notreached.h"
+#include "base/strings/strcat.h"
+#include "base/strings/string_util.h"
+#include "base/strings/utf_string_conversions.h"
+#include "mitto/bindings/exception_state.h"
+#include "mitto/bindings/per_context_data.h"
+#include "mitto/bindings/per_isolate_data.h"
+#include "mitto/bindings/v8_keyframe_effect.h"
+#include "mitto/css/css_selector_parser.h"
+#include "mitto/dom/animation/effect_input.h"
+#include "mitto/dom/animation/effect_model.h"
+#include "mitto/dom/animation/keyframe.h"
+#include "mitto/dom/animation/timing_calculations.h"
+#include "mitto/dom/animation/timing_input.h"
+#include "mitto/dom/element.h"
+#include "mitto/dom/pseudo_element.h"
+#include "mitto/dom/script_values.h"
+#include "mitto/style/css_pseudo_id.h"
+#include "v8/include/v8-context.h"
+#include "v8/include/v8-isolate.h"
+#include "v8/include/v8-object.h"
+#include "v8/include/v8-primitive.h"
+
+namespace mitto {
+
+namespace {
+
+// The pseudo-element that `selector` names, whose text becomes the canonical
+// one, or nullopt with a SyntaxError pending.
+// https://drafts.csswg.org/web-animations-1/#dom-keyframeeffect-pseudoelement
+std::optional<PseudoId> ParsePseudoElement(
+    std::u16string& selector,
+    bindings::ExceptionState& exception_state) {
+  PseudoId pseudo_id = kPseudoIdNone;
+  if (selector.starts_with(u':')) {
+    const CssPseudoElementArgument parsed = ParseCssPseudoElement(
+        selector,
+        bindings::PerIsolateData::From(v8::Isolate::GetCurrent())->features());
+    if (parsed.is_valid) {
+      pseudo_id = PseudoIdOfSelector(parsed.type);
+    }
+  }
+  if (pseudo_id == kPseudoIdNone) {
+    exception_state.ThrowDOMException(
+        "SyntaxError",
+        base::StrCat({base::UTF16ToUTF8(selector),
+                      " is a syntactically invalid pseudo-element"}));
+    return std::nullopt;
+  }
+  if (!selector.starts_with(u"::")) {
+    selector.insert(0, u":");
+  }
+  selector = base::ToLowerASCII(selector);
+  return pseudo_id;
+}
+
+}  // namespace
+
+// static
+KeyframeEffect* KeyframeEffect::Create(
+    Element* target,
+    v8::Local<v8::Object> keyframes,
+    const std::optional<bindings::UnrestrictedDoubleOrKeyframeEffectOptions>&
+        options,
+    bindings::ExceptionState& exception_state) {
+  Timing timing;
+  CompositeOperation composite = CompositeOperation::kReplace;
+  std::optional<std::u16string> pseudo_element;
+  PseudoId pseudo_id = kPseudoIdNone;
+  if (options) {
+    const std::optional<Timing> parsed = TimingFromOptions(
+        *options, target ? &target->GetDocument() : nullptr, exception_state);
+    if (!parsed) {
+      return nullptr;
+    }
+    timing = *parsed;
+    if (const auto* const effect_options =
+            std::get_if<bindings::KeyframeEffectOptions>(&*options)) {
+      composite = *CompositeOperationFromName(effect_options->composite);
+      pseudo_element = effect_options->pseudo_element;
+      if (pseudo_element) {
+        const std::optional<PseudoId> parsed_id =
+            ParsePseudoElement(*pseudo_element, exception_state);
+        if (!parsed_id) {
+          return nullptr;
+        }
+        pseudo_id = *parsed_id;
+      }
+    }
+  }
+
+  std::optional<KeyframeVector> frames = ParseKeyframesArgument(
+      v8::Isolate::GetCurrent(), target, keyframes, exception_state);
+  if (!frames) {
+    return nullptr;
+  }
+  auto* const effect = bindings::MakeGarbageCollected<KeyframeEffect>(
+      target,
+      std::make_unique<KeyframeEffectModel>(std::move(*frames), composite),
+      timing);
+  effect->pseudo_element_ = std::move(pseudo_element);
+  effect->pseudo_id_ = pseudo_id;
+  return effect;
+}
+
+// static
+KeyframeEffect* KeyframeEffect::Create(
+    KeyframeEffect* source,
+    bindings::ExceptionState& exception_state) {
+  auto* const effect = bindings::MakeGarbageCollected<KeyframeEffect>(
+      source->Target(), source->model_->Clone(), source->SpecifiedTiming());
+  effect->pseudo_element_ = source->pseudo_element_;
+  effect->pseudo_id_ = source->pseudo_id_;
+  return effect;
+}
+
+KeyframeEffect::KeyframeEffect(Element* target,
+                               std::unique_ptr<KeyframeEffectModel> model,
+                               const Timing& timing)
+    : AnimationEffect(timing), target_(target), model_(std::move(model)) {
+  DCHECK(model_);
+}
+
+KeyframeEffect::~KeyframeEffect() = default;
+
+const bindings::WrapperTypeInfo* KeyframeEffect::GetWrapperTypeInfo() const {
+  return &bindings::V8KeyframeEffect::kWrapperTypeInfo;
+}
+
+void KeyframeEffect::Trace(cppgc::Visitor* visitor) const {
+  AnimationEffect::Trace(visitor);
+  visitor->Trace(target_);
+}
+
+void KeyframeEffect::SetTarget(Element* target) {
+  if (target_ == target) {
+    return;
+  }
+  target_ = target;
+  InvalidateAndNotifyOwner();
+}
+
+void KeyframeEffect::SetPseudoElement(
+    const std::optional<std::u16string>& pseudo_element,
+    bindings::ExceptionState& exception_state) {
+  std::optional<std::u16string> selector = pseudo_element;
+  PseudoId pseudo_id = kPseudoIdNone;
+  if (selector) {
+    const std::optional<PseudoId> parsed =
+        ParsePseudoElement(*selector, exception_state);
+    if (!parsed) {
+      return;
+    }
+    pseudo_id = *parsed;
+  }
+  pseudo_element_ = std::move(selector);
+  if (pseudo_id_ != pseudo_id) {
+    pseudo_id_ = pseudo_id;
+    InvalidateAndNotifyOwner();
+  }
+}
+
+std::u16string KeyframeEffect::Composite() const {
+  return std::u16string(CompositeOperationName(model_->Composite()));
+}
+
+void KeyframeEffect::SetComposite(const std::u16string& composite) {
+  model_->SetComposite(*CompositeOperationFromName(composite));
+  InvalidateAndNotifyOwner();
+}
+
+std::vector<v8::Local<v8::Value>> KeyframeEffect::GetKeyframes() {
+  v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+  const v8::Context::Scope context_scope(
+      bindings::ReceiverRealmScope::CreationContext(isolate));
+  std::vector<v8::Local<v8::Value>> keyframes;
+  for (const std::unique_ptr<Keyframe>& keyframe : model_->Frames()) {
+    Keyframe::ScriptMembers members;
+    keyframe->AddScriptMembers(isolate, members);
+    members.emplace_back("computedOffset",
+                         v8::Number::New(isolate, keyframe->ComputedOffset()));
+    keyframes.push_back(PlainObject(isolate, {members.begin(), members.end()}));
+  }
+  return keyframes;
+}
+
+void KeyframeEffect::SetKeyframes(v8::Local<v8::Object> keyframes,
+                                  bindings::ExceptionState& exception_state) {
+  std::optional<KeyframeVector> frames = ParseKeyframesArgument(
+      v8::Isolate::GetCurrent(), target_.Get(), keyframes, exception_state);
+  if (!frames) {
+    return;
+  }
+  model_->SetFrames(std::move(*frames));
+  InvalidateAndNotifyOwner();
+}
+
+Element* KeyframeEffect::EffectTarget() const {
+  if (!target_ || !pseudo_element_) {
+    return target_.Get();
+  }
+  return target_->GetPseudoElement(pseudo_id_);
+}
+
+AnimationTimeDelta KeyframeEffect::CalculateTimeToEffectChange(
+    bool forwards,
+    std::optional<AnimationTimeDelta> local_time) const {
+  const AnimationTimeDelta start_time = NormalizedTiming().start_delay;
+  const AnimationTimeDelta end_time_minus_end_delay =
+      start_time + NormalizedTiming().active_duration;
+  const AnimationTimeDelta end_time =
+      end_time_minus_end_delay + NormalizedTiming().end_delay;
+  const AnimationTimeDelta after_time =
+      std::min(end_time_minus_end_delay, end_time);
+
+  const Timing::Phase phase = CalculatedPhase();
+  DCHECK(local_time || phase == Timing::Phase::kNone);
+  switch (phase) {
+    case Timing::Phase::kNone:
+      return AnimationTimeDelta::Max();
+    case Timing::Phase::kBefore:
+      if (!forwards) {
+        // A reversed animation with a start delay needs one more tick for its
+        // finished promise.
+        return start_time > *local_time
+                   ? std::max(*local_time, AnimationTimeDelta())
+                   : AnimationTimeDelta::Max();
+      }
+      return std::max(start_time - *local_time, AnimationTimeDelta());
+    case Timing::Phase::kActive:
+      return forwards
+                 ? after_time - *local_time
+                 : std::max(*local_time - start_time, AnimationTimeDelta());
+    case Timing::Phase::kAfter:
+      DCHECK(GreaterThanOrEqualToWithinTimeTolerance(*local_time, after_time));
+      if (forwards) {
+        // One with an end delay needs one more tick at its end, for its finish
+        // event.
+        return end_time > *local_time ? end_time - *local_time
+                                      : AnimationTimeDelta::Max();
+      }
+      return std::max(*local_time - after_time, AnimationTimeDelta());
+  }
+  NOTREACHED();
+}
+
+}  // namespace mitto

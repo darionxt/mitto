@@ -127,6 +127,7 @@ class ObservableArray;
 }  // namespace bindings
 
 class AdoptedStyleSheetList;
+class Animation;
 class AttachedTraversals;
 class PluginUpdates;
 class Attr;
@@ -141,11 +142,13 @@ class IndexedDbHost;
 class StorageBucketHost;
 class CookieJar;
 class DOMImplementation;
+class DocumentAnimations;
 class DocumentFragment;
 class ResourceFetcher;
 class CustomElementRegistry;
 class DocumentLoadTiming;
 class DocumentScriptRunner;
+class DocumentTimeline;
 class DocumentType;
 class Element;
 class Event;
@@ -552,6 +555,15 @@ class Document : public Node {
   Element* ViewportDefiningElement() const;
   // The same for `element` alone, with its ancestors.
   void UpdateStyleAndLayoutTreeForElement(Element& element);
+  // Its animations, and the timeline and the clock that they go by.
+  DocumentAnimations& GetDocumentAnimations();
+  // The same, or null until something has asked for them.
+  DocumentAnimations* GetDocumentAnimationsIfExists() const {
+    return document_animations_.Get();
+  }
+  DocumentTimeline* Timeline();
+  // DocumentOrShadowRoot's getAnimations().
+  std::vector<Animation*> GetAnimations();
   // Whether a meta element of its tree may have named color schemes.
   bool MayHaveColorSchemeMeta() const { return may_have_color_scheme_meta_; }
   void SetMayHaveColorSchemeMeta();
@@ -1673,6 +1685,8 @@ class Document : public Node {
   cppgc::Member<StyleEngine> style_engine_;
   // Null until something asks for a box.
   cppgc::Member<BoxTree> box_tree_;
+  // Null until an animation or a frame asks for them.
+  cppgc::Member<DocumentAnimations> document_animations_;
   TextLinkColors text_link_colors_;
   bool may_have_color_scheme_meta_ = false;
   bool is_json_document_ = false;
