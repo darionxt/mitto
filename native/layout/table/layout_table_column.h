@@ -44,6 +44,12 @@ class LayoutTableColumn final : public LayoutBox {
   // Called as an attribute of the element changes it.
   void UpdateSpanFromElement();
 
+  // Where its geometry is among those of the table. The layout of the table
+  // sets it, so it is out of date for one that the table has no column for any
+  // more.
+  size_t ColumnIndex() const { return column_index_; }
+  void SetColumnIndex(size_t column_index) { column_index_ = column_index; }
+
   // The columns in it, which have no layout of their own, need none now.
   void ClearNeedsLayoutForChildren() const;
 
@@ -73,6 +79,7 @@ class LayoutTableColumn final : public LayoutBox {
   const LayoutObjectChildList* VirtualChildren() const override;
 
   uint32_t span_ = 1;
+  size_t column_index_ = 0;
   LayoutObjectChildList children_;
 };
 

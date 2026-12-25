@@ -382,8 +382,10 @@ class ColumnGeometriesBuilder {
                 size_t span) {
     const size_t end_column_index = start_column_index + span - 1;
     DCHECK_LE(end_column_index, column_locations_.size() - 1);
+    LayoutTableColumn* const column = To<LayoutTableColumn>(col.GetLayoutBox());
+    column->SetColumnIndex(column_geometries_.size());
     column_geometries_.push_back(
-        {To<LayoutTableColumn>(col.GetLayoutBox()),
+        {column,
          column_locations_[start_column_index].offset -
              column_locations_[0].offset,
          column_locations_[end_column_index].offset +

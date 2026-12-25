@@ -4,7 +4,6 @@
 
 #include "mitto/layout/table/table_fragment_data.h"
 
-#include <algorithm>
 #include <utility>
 
 #include "base/containers/span.h"
@@ -27,11 +26,11 @@ const TableColumnGeometry* TableFragmentData::FindColumn(
     const LayoutTableColumn& column) const {
   const base::span<const TableColumnGeometry> geometries =
       column_geometries_.AsSpan();
-  const auto found = std::ranges::find_if(
-      geometries, [&column](const TableColumnGeometry& geometry) {
-        return geometry.column == &column;
-      });
-  return found == geometries.end() ? nullptr : &*found;
+  // The index of a column that the table has none for any more is an old one.
+  const size_t index = column.ColumnIndex();
+  return index < geometries.size() && geometries[index].column == &column
+             ? &geometries[index]
+             : nullptr;
 }
 
 }  // namespace mitto
