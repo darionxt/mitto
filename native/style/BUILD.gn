@@ -233,6 +233,8 @@ executable("style_test") {
   sources = [
     "//mitto/test/css/css_test_helpers.cc",
     "//mitto/test/css/css_test_helpers.h",
+    "//mitto/test/fonts/test_font_selector.cc",
+    "//mitto/test/fonts/test_font_selector.h",
     "//mitto/test/style/calculation_expression_node_test.cc",
     "//mitto/test/style/cascade_expansion_test.cc",
     "//mitto/test/style/cascade_layer_test.cc",

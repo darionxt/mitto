@@ -58,6 +58,7 @@
 #include "mitto/css/media_query_evaluator.h"
 #include "mitto/css/media_values.h"
 #include "mitto/dom/element_rule_collector.h"
+#include "mitto/fonts/font_selector.h"
 #include "mitto/geometry/physical_size.h"
 #include "mitto/style/color_scheme_flags.h"
 #include "mitto/style/computed_style.h"
@@ -165,6 +166,8 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   Document& GetDocument() const { return *document_; }
   const bindings::RuntimeFeatureSet& features() const { return features_; }
   fonts::FontCache& GetFontCache() const { return *font_cache_; }
+  // What gives the document its own faces. Null as long as nothing loads any.
+  fonts::FontSelector* GetFontSelector() const { return font_selector_.get(); }
   // The user agent's rules in `sheet`.
   const scoped_refptr<const RuleSet>& DefaultRules(DefaultStyleSheet sheet);
   // The rules that the sheets of the tree of `tree_root`, the document or one
@@ -267,6 +270,7 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   const cppgc::Member<Document> document_;
   const bindings::RuntimeFeatureSet features_;
   const raw_ref<fonts::FontCache> font_cache_;
+  const scoped_refptr<fonts::FontSelector> font_selector_;
   const CssToLengthConversionData::ViewportSize viewport_size_;
   // The scale of the display.
   const float zoom_;

@@ -29,6 +29,7 @@
 #include "base/memory/ref_counted.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/fonts/font.h"
+#include "mitto/fonts/font_size_adjust.h"
 #include "mitto/fonts/generic_font_family_settings.h"
 #include "mitto/fonts/simple_font_data.h"
 #include "mitto/style/font_size_functions.h"
@@ -68,20 +69,22 @@ void UpdateSpecifiedSize(StyleFontDescription& description,
 }
 
 void UpdateAdjustedSize(StyleFontDescription& description,
-                        fonts::FontCache& cache) {
+                        fonts::FontCache& cache,
+                        fonts::FontSelector* selector) {
   if (!description.size_adjust || description.computed_size == 0) {
     return;
   }
   description.adjusted_size = description.computed_size;
-  const fonts::Font font(cache, description.ToFontDescription());
-  const std::optional<float> aspect =
-      FontAspectValue(font.PrimaryFont(), description.size_adjust->metric);
+  const fonts::Font font(cache, description.ToFontDescription(), selector);
+  const fonts::SimpleFontData& primary_font = font.PrimaryFont();
   if (!description.size_adjust->value) {
-    description.size_adjust->value = aspect;
+    description.size_adjust->value =
+        fonts::FontAspectValue(primary_font, description.size_adjust->metric);
   }
-  if (aspect && description.size_adjust->value) {
-    description.adjusted_size =
-        *description.size_adjust->value / *aspect * description.computed_size;
+  if (const std::optional<float> adjusted_size =
+          fonts::MetricsMultiplierAdjustedFontSize(
+              primary_font, description.ToFontDescription())) {
+    description.adjusted_size = *adjusted_size;
   }
 }
 
@@ -94,8 +97,12 @@ FontBuilder::Family::~Family() = default;
 
 FontBuilder::FontBuilder(ComputedStyleBuilder& builder,
                          fonts::FontCache& cache,
-                         bool quirks_mode)
-    : builder_(builder), cache_(cache), quirks_mode_(quirks_mode) {}
+                         bool quirks_mode,
+                         fonts::FontSelector* selector)
+    : builder_(builder),
+      cache_(cache),
+      selector_(selector),
+      quirks_mode_(quirks_mode) {}
 
 FontBuilder::~FontBuilder() = default;
 
@@ -170,8 +177,8 @@ void FontBuilder::SetLetterSpacing(Length spacing) {
     return;
   }
   description.letter_spacing = std::move(spacing);
-  builder_.SetFont(
-      base::MakeRefCounted<const StyleFont>(std::move(description), cache_));
+  builder_.SetFont(base::MakeRefCounted<const StyleFont>(std::move(description),
+                                                         cache_, selector_));
 }
 
 void FontBuilder::SetWordSpacing(Length spacing) {
@@ -180,8 +187,8 @@ void FontBuilder::SetWordSpacing(Length spacing) {
     return;
   }
   description.word_spacing = std::move(spacing);
-  builder_.SetFont(
-      base::MakeRefCounted<const StyleFont>(std::move(description), cache_));
+  builder_.SetFont(base::MakeRefCounted<const StyleFont>(std::move(description),
+                                                         cache_, selector_));
 }
 
 void FontBuilder::Finish(StyleFontDescription description,
@@ -190,9 +197,9 @@ void FontBuilder::Finish(StyleFontDescription description,
   description.computed_size =
       ComputedFontSize(description.specified_size, builder_.EffectiveZoom(),
                        description.is_absolute_size);
-  UpdateAdjustedSize(description, cache_);
-  builder_.SetFont(
-      base::MakeRefCounted<const StyleFont>(std::move(description), cache_));
+  UpdateAdjustedSize(description, cache_, selector_);
+  builder_.SetFont(base::MakeRefCounted<const StyleFont>(std::move(description),
+                                                         cache_, selector_));
 }
 
 }  // namespace mitto
