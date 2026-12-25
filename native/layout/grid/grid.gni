@@ -1,6 +1,23 @@
-# The boxes of grids, which //mitto/dom holds.
+# The boxes of grids, which //mitto/dom holds, and where the items of a grid go
+# and how its tracks take their sizes.
 mitto_layout_grid_sources = [
+  "//mitto/layout/grid/grid_area.h",
+  "//mitto/layout/grid/grid_data.cc",
+  "//mitto/layout/grid/grid_data.h",
+  "//mitto/layout/grid/grid_item.cc",
+  "//mitto/layout/grid/grid_item.h",
   "//mitto/layout/grid/grid_layout_algorithm.h",
+  "//mitto/layout/grid/grid_line_resolver.cc",
+  "//mitto/layout/grid/grid_line_resolver.h",
+  "//mitto/layout/grid/grid_named_line_collection.cc",
+  "//mitto/layout/grid/grid_named_line_collection.h",
+  "//mitto/layout/grid/grid_placement.cc",
+  "//mitto/layout/grid/grid_placement.h",
+  "//mitto/layout/grid/grid_subtree.h",
+  "//mitto/layout/grid/grid_track_collection.cc",
+  "//mitto/layout/grid/grid_track_collection.h",
+  "//mitto/layout/grid/grid_track_sizing_algorithm.cc",
+  "//mitto/layout/grid/grid_track_sizing_algorithm.h",
   "//mitto/layout/grid/layout_grid.cc",
   "//mitto/layout/grid/layout_grid.h",
 ]
