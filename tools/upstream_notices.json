@@ -693,6 +693,7 @@
 "v8_html_constructor.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
 "v8_initializer.cc":[["c35b3934","Copyright (C) 2009 Google Inc. All rights reserved."]],
 "v8_object_builder.cc":[["0a940c1a","Copyright 2015 The Chromium Authors"]],
+"v8_object_parser.cc":[["0a940c1a","Copyright 2018 The Chromium Authors"]],
 "v8_script_runner.cc":[["c35b3934","Copyright (C) 2009 Google Inc. All rights reserved."]],
 "v8_throw_dom_exception.cc":[["0a940c1a","Copyright 2017 The Chromium Authors"]],
 "v8_wasm_response_extensions.cc":[["0a940c1a","Copyright 2017 The Chromium Authors"]],
@@ -2578,6 +2579,7 @@
 "script_runner.h":[["490846d7","Copyright (C) 2010 Google, Inc. All Rights Reserved."]],
 "value_wrapper_synthetic_module_script.cc":[["0a940c1a","Copyright 2019 The Chromium Authors"]],
 "worker_modulator_impl.cc":[["0a940c1a","Copyright 2017 The Chromium Authors"]],
+"worklet_modulator_impl.cc":[["0a940c1a","Copyright 2017 The Chromium Authors"]],
 "xml_parser_script_runner.cc":[["0a940c1a","Copyright 2017 The Chromium Authors"]]
 },
 "third_party/blink/renderer/core/scroll":{
@@ -2891,7 +2893,9 @@
 "worker_location.h":[["69563e15","Copyright (C) 2008 Apple Inc. All Rights Reserved."]],
 "worker_navigator.h":[["69563e15","Copyright (C) 2008 Apple Inc. All Rights Reserved."]],
 "worker_or_worklet_global_scope.h":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
-"worker_thread.cc":[["69563e15","Copyright (C) 2008 Apple Inc. All Rights Reserved."]]
+"worker_thread.cc":[["69563e15","Copyright (C) 2008 Apple Inc. All Rights Reserved."]],
+"worklet_global_scope.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
+"worklet_global_scope.h":[["0a940c1a","Copyright 2016 The Chromium Authors"]]
 },
 "third_party/blink/renderer/core/xml":{
 "DocumentXMLTreeViewer.css":[["0a940c1a","Copyright 2014 The Chromium Authors"]],
@@ -3016,6 +3020,11 @@
 "crypto.cc":[["1dee9a40","Copyright (C) 2011 Google Inc. All rights reserved."]],
 "crypto.h":[["1dee9a40","Copyright (C) 2011 Google Inc. All rights reserved."]],
 "global_crypto.cc":[["62026297","Copyright (C) 2013 Google Inc. All rights reserved."]]
+},
+"third_party/blink/renderer/modules/csspaint":{
+"css_paint_definition.h":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
+"paint_worklet_global_scope.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
+"paint_worklet_global_scope.h":[["0a940c1a","Copyright 2016 The Chromium Authors"]]
 },
 "third_party/blink/renderer/modules/document_picture_in_picture":{
 "document_picture_in_picture.cc":[["0a940c1a","Copyright 2022 The Chromium Authors"]]
@@ -3194,6 +3203,8 @@
 "third_party/blink/renderer/platform/bindings":{
 "callback_function_base.cc":[["0a940c1a","Copyright 2017 The Chromium Authors"]],
 "callback_function_base.h":[["0a940c1a","Copyright 2017 The Chromium Authors"]],
+"callback_method_retriever.cc":[["0a940c1a","Copyright 2018 The Chromium Authors"]],
+"callback_method_retriever.h":[["0a940c1a","Copyright 2018 The Chromium Authors"]],
 "exception_messages.cc":[["62026297","Copyright (C) 2013 Google Inc. All rights reserved."]],
 "exception_messages.h":[["62026297","Copyright (C) 2013 Google Inc. All rights reserved."]],
 "exception_state.cc":[["62026297","Copyright (C) 2013 Google Inc. All rights reserved."]],

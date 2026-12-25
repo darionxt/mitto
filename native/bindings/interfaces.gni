@@ -2476,6 +2476,10 @@ mitto_bindings_interfaces = [
     file = "page_transition_event"
   },
   {
+    name = "PaintWorkletGlobalScope"
+    file = "paint_worklet_global_scope"
+  },
+  {
     name = "Performance"
     file = "performance"
 
@@ -4167,6 +4171,10 @@ mitto_bindings_interfaces = [
       "btoa",
       "reportError",
     ]
+  },
+  {
+    name = "WorkletGlobalScope"
+    file = "worklet_global_scope"
   },
   {
     name = "WritableStream"

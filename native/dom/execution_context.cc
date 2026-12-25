@@ -184,6 +184,9 @@ v8::MaybeLocal<v8::Context> ExecutionContext::V8ContextOf(
     return static_cast<Window*>(execution_context)
         ->ContextOfGlobalProxy(isolate);
   }
+  if (execution_context->IsWorklet()) {
+    return execution_context->V8Context(isolate);
+  }
   return isolate->GetCurrentContext();
 }
 
@@ -304,6 +307,14 @@ ExecutionContext::ErrorEventState::~ErrorEventState() = default;
 
 bool ExecutionContext::IsWindow() const {
   return false;
+}
+
+bool ExecutionContext::IsWorklet() const {
+  return false;
+}
+
+v8::MaybeLocal<v8::Context> ExecutionContext::V8Context(v8::Isolate* isolate) {
+  return ErrorEventTarget()->ToV8(isolate)->GetCreationContext(isolate);
 }
 
 namespace {

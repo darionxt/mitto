@@ -38,6 +38,7 @@
 // Upstream: third_party/blink/renderer/core/script/modulator_impl_base.cc
 // Upstream: third_party/blink/renderer/core/script/document_modulator_impl.cc
 // Upstream: third_party/blink/renderer/core/script/worker_modulator_impl.cc
+// Upstream: third_party/blink/renderer/core/script/worklet_modulator_impl.cc
 // Upstream: third_party/blink/renderer/core/script/module_record_resolver_impl.cc
 // Upstream: third_party/blink/renderer/core/loader/modulescript/module_script_fetch_request.h
 // Upstream: third_party/blink/renderer/core/loader/modulescript/module_tree_linker_registry.cc

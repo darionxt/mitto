@@ -18,13 +18,13 @@
 
 #include "base/memory/raw_ptr.h"
 #include "base/no_destructor.h"
-#include "base/strings/strcat.h"
 #include "mitto/bindings/exception_state.h"
 #include "mitto/bindings/per_context_data.h"
 #include "mitto/bindings/per_isolate_data.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_conversions.h"
 #include "mitto/bindings/v8_element.h"
+#include "mitto/dom/callback_method_retriever.h"
 #include "mitto/dom/custom_element.h"
 #include "mitto/dom/custom_element_reactions.h"
 #include "mitto/dom/custom_element_registry.h"
@@ -52,70 +52,6 @@
 namespace mitto {
 
 namespace {
-
-// Blink's CallbackMethodRetriever::GetFunctionOrUndefined(): `property` of
-// `prototype`, which must be a function or undefined.
-bool GetMethodOrUndefined(v8::Isolate* isolate,
-                          v8::Local<v8::Object> prototype,
-                          std::string_view property,
-                          v8::Local<v8::Function>* method,
-                          bindings::ExceptionState& exception_state) {
-  const v8::Local<v8::Context> context = isolate->GetCurrentContext();
-  v8::Local<v8::Value> value;
-  {
-    bindings::TryRethrowScope rethrow(isolate, exception_state);
-    if (!prototype
-             ->Get(context, bindings::ToV8StringFromUtf8(isolate, property))
-             .ToLocal(&value)) {
-      return false;
-    }
-  }
-  if (value->IsUndefined()) {
-    return true;
-  }
-  if (!value->IsFunction()) {
-    exception_state.ThrowTypeError(
-        base::StrCat({"\"", property, "\" is not a function"}));
-    return false;
-  }
-  *method = value.As<v8::Function>();
-  return true;
-}
-
-// `constructor`[`property`], into `value`.
-bool GetStaticProperty(v8::Isolate* isolate,
-                       v8::Local<v8::Function> constructor,
-                       std::string_view property,
-                       v8::Local<v8::Value>* value,
-                       bindings::ExceptionState& exception_state) {
-  bindings::TryRethrowScope rethrow(isolate, exception_state);
-  return constructor
-      ->Get(isolate->GetCurrentContext(),
-            bindings::ToV8StringFromUtf8(isolate, property))
-      .ToLocal(value);
-}
-
-// A sequence<DOMString>.
-bool ToStringSequence(v8::Isolate* isolate,
-                      v8::Local<v8::Value> value,
-                      std::vector<std::u16string>* strings,
-                      bindings::ExceptionState& exception_state) {
-  bool converted = true;
-  const bool iterated = bindings::IterateSequence(
-      isolate, value, exception_state,
-      bindings::SequenceCapacity(bindings::IdlTypeKind::kDOMString, false),
-      [&](v8::Local<v8::Value> item) {
-        std::u16string string;
-        bindings::TryRethrowScope rethrow(isolate, exception_state);
-        if (!bindings::FromV8String(isolate, item, &string)) {
-          converted = false;
-          return false;
-        }
-        strings->push_back(std::move(string));
-        return true;
-      });
-  return iterated && converted && !exception_state.HadException();
-}
 
 // Blink's ErrorMessageForConstructorResult().
 std::string_view ErrorForConstructorResult(Element& element,
@@ -281,17 +217,9 @@ bool ReadDefinitionProperties(v8::Isolate* isolate,
                               CustomElementDefinitionProperties& properties,
                               bindings::ExceptionState& exception_state) {
   // The prototype, which must be an object, then its callbacks.
-  v8::Local<v8::Value> prototype_value;
-  if (!GetStaticProperty(isolate, constructor, "prototype", &prototype_value,
-                         exception_state)) {
-    return false;
-  }
-  if (!prototype_value->IsObject()) {
-    exception_state.ThrowTypeError("constructor prototype is not an object");
-    return false;
-  }
-  const v8::Local<v8::Object> prototype = prototype_value.As<v8::Object>();
-  if (!GetMethodOrUndefined(isolate, prototype, "connectedCallback",
+  v8::Local<v8::Object> prototype;
+  if (!GetPrototypeObject(isolate, constructor, &prototype, exception_state) ||
+      !GetMethodOrUndefined(isolate, prototype, "connectedCallback",
                             &properties.connected_callback, exception_state) ||
       !GetMethodOrUndefined(isolate, prototype, "disconnectedCallback",
                             &properties.disconnected_callback,
@@ -309,8 +237,8 @@ bool ReadDefinitionProperties(v8::Isolate* isolate,
   // observedAttributes, read only with an attributeChangedCallback.
   if (!properties.attribute_changed_callback.IsEmpty()) {
     v8::Local<v8::Value> observed;
-    if (!GetStaticProperty(isolate, constructor, "observedAttributes",
-                           &observed, exception_state)) {
+    if (!GetClassProperty(isolate, constructor, "observedAttributes", &observed,
+                          exception_state)) {
       return false;
     }
     if (!observed->IsUndefined()) {
@@ -322,8 +250,8 @@ bool ReadDefinitionProperties(v8::Isolate* isolate,
     }
   }
   v8::Local<v8::Value> disabled;
-  if (!GetStaticProperty(isolate, constructor, "disabledFeatures", &disabled,
-                         exception_state)) {
+  if (!GetClassProperty(isolate, constructor, "disabledFeatures", &disabled,
+                        exception_state)) {
     return false;
   }
   if (!disabled->IsUndefined() &&
@@ -332,8 +260,8 @@ bool ReadDefinitionProperties(v8::Isolate* isolate,
     return false;
   }
   v8::Local<v8::Value> form_associated;
-  if (!GetStaticProperty(isolate, constructor, "formAssociated",
-                         &form_associated, exception_state)) {
+  if (!GetClassProperty(isolate, constructor, "formAssociated",
+                        &form_associated, exception_state)) {
     return false;
   }
   if (!form_associated->IsUndefined()) {

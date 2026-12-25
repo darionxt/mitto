@@ -169,7 +169,8 @@ void ReportUncaughtError(v8::Isolate* isolate,
     return;
   }
   bool canceled = false;
-  if (!message.IsEmpty()) {
+  EventTarget* const target = context->ErrorEventTarget();
+  if (target && !message.IsEmpty()) {
     const v8::HandleScope handle_scope(isolate);
     // A script whose errors are muted shows the context's listeners nothing
     // of its error.
@@ -179,7 +180,7 @@ void ReportUncaughtError(v8::Isolate* isolate,
             : ErrorEvent::CreateSanitized());
     event->SetTrusted(true);
     state.in_dispatch_error_event = true;
-    context->ErrorEventTarget()->DispatchEvent(event.Get());
+    target->DispatchEvent(event.Get());
     state.in_dispatch_error_event = false;
     canceled = event->DefaultPrevented();
   }
@@ -225,7 +226,8 @@ bool DispatchUnhandledRejection(v8::Isolate* isolate,
                                 v8::Local<v8::Promise> promise,
                                 v8::Local<v8::Value> reason) {
   ExecutionContext* const context = CurrentContext(isolate);
-  if (!context) {
+  EventTarget* const target = context ? context->ErrorEventTarget() : nullptr;
+  if (!target) {
     return true;
   }
   const cppgc::Persistent<PromiseRejectionEvent> event(
@@ -233,7 +235,7 @@ bool DispatchUnhandledRejection(v8::Isolate* isolate,
                                                 /*cancelable=*/true, promise,
                                                 reason));
   event->SetTrusted(true);
-  return context->ErrorEventTarget()->DispatchEvent(event.Get());
+  return target->DispatchEvent(event.Get());
 }
 
 v8::ScriptOrigin ClassicScriptOrigin(v8::Local<v8::Value> name,
@@ -262,7 +264,8 @@ void DispatchRejectionHandled(v8::Isolate* isolate,
                               v8::Local<v8::Promise> promise,
                               v8::Local<v8::Value> reason) {
   ExecutionContext* const context = CurrentContext(isolate);
-  if (!context) {
+  EventTarget* const target = context ? context->ErrorEventTarget() : nullptr;
+  if (!target) {
     return;
   }
   const cppgc::Persistent<PromiseRejectionEvent> event(
@@ -270,7 +273,7 @@ void DispatchRejectionHandled(v8::Isolate* isolate,
                                                 /*cancelable=*/false, promise,
                                                 reason));
   event->SetTrusted(true);
-  context->ErrorEventTarget()->DispatchEvent(event.Get());
+  target->DispatchEvent(event.Get());
 }
 
 }  // namespace mitto
