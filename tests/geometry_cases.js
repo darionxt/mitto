@@ -328,6 +328,51 @@
       detached: read(document.createElement("div")),
     };
   });
+  const nearPlace = (e) => ({ rect: nearRect(e.getBoundingClientRect()), offsets: offsets(e) });
+  markup(
+    "positioned boxes and transforms",
+    `<div style="height: 9px"></div>
+     <div id=block style="position: relative; width: 200px; height: 100px; transform: rotate(90deg)">
+       <div id=in_turned style="position: absolute; top: 10%; right: 7px; width: 40px; height: 20px"></div>
+       <div id=centred style="position: absolute; top: 50%; left: 50%; width: 30px; height: 10px;
+         transform: translate(-50%, -50%)"></div></div>
+     <div id=plain style="transform: translate(20px, 5px); width: 120px; height: 60px; padding: 3px">
+       <div id=fixed style="position: fixed; top: 25%; right: 4px; width: 10px; height: 8px"></div>
+       <div id=absolute style="position: absolute; bottom: 2px; left: 10%; width: 10px; height: 8px"></div></div>
+     <div id=centred_fixed style="position: fixed; top: 50%; left: 50%; width: 31px; height: 11px;
+       transform: translate(-50%, -50%)"></div>
+     <div style="overflow: hidden; width: 100px; height: 50px; transform: scale(2)">
+       <div style="height: 80px"></div>
+       <div id=sticky style="position: sticky; bottom: 5px; height: 10px; transform: translateX(3px)"></div></div>
+     <div style="position: absolute; width: 50px; clip: rect(1px, 20px, 30px, 4px); transform-style: preserve-3d;
+       transform: rotateY(60deg)">
+       <div id=clipped style="width: 50px; height: 50px; transform: rotateY(-60deg)"></div></div>`,
+    nearPlace,
+  );
+  run("a modal dialog in a transformed block", ({ root, element }) => {
+    root.innerHTML = `<div style="transform: translate(50px, 20px) rotate(30deg); width: 100px">
+        <dialog id=dialog style="border: 1px solid; padding: 0; top: 7px; margin: 0 5px">
+          <div style="width: 50px; height: 30px"></div></dialog></div>`;
+    const dialog = element("dialog");
+    dialog.show();
+    const record = [nearPlace(dialog)];
+    dialog.close();
+    dialog.showModal();
+    record.push(nearPlace(dialog));
+    dialog.close();
+    return record;
+  });
+  run("scroll sizes with transformed positioned boxes", ({ root, element }) => {
+    root.innerHTML = `<div id=scroller style="position: relative; overflow: hidden; width: 100px; height: 50px">
+        <div id=child style="position: absolute; top: 20px; left: 30px; width: 60px; height: 20px"></div></div>`;
+    const sizes = () => [element("scroller").scrollWidth, element("scroller").scrollHeight];
+    const record = [sizes()];
+    for (const css of ["translate(50px, 40px)", "rotate(90deg)", "translate(-100px, -100px)", "none"]) {
+      element("child").style.transform = css;
+      record.push(sizes());
+    }
+    return record;
+  });
   markup(
     "motion paths",
     `<div style="width: 200px; height: 100px; padding: 10px; border: 5px solid; border-radius: 20px">
