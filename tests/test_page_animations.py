@@ -943,7 +943,7 @@ def test_scroll_timelines_are_never_active(program: Path) -> None:
         moved.timeline = timeline;
         await nextFrame();
         await nextFrame();
-        const stopped = [empty.pending, empty.currentTime, moved.pending, settled];
+        const stopped = [empty.pending, empty.currentTime, moved.pending, [...settled]];
         moved.timeline = document.timeline;
         // Backwards from an end that never comes, it cannot play on the document's timeline.
         const effect = new KeyframeEffect(addDiv(), null, {duration: 1000, iterations: Infinity});
