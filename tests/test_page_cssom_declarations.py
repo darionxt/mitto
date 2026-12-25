@@ -45,16 +45,13 @@ def cases() -> dict[str, Any]:
     )
     assert (result.returncode, result.stderr) == (0, "")
     record: dict[str, Any] = json.loads(result.stdout)
+    assert record.keys() <= _CASES.keys()
     return record
 
 
 @pytest.mark.parametrize("name", [name for name in _CASES if name not in _FRAME_CASES])
 def test_a_case_gives_what_chrome_gives(cases: dict[str, Any], name: str) -> None:
     assert cases[name] == _CASES[name]
-
-
-def test_the_cases_are_those_of_the_recording(cases: dict[str, Any]) -> None:
-    assert list(cases) == list(_CASES)
 
 
 def test_the_cases_with_a_frame_give_what_chrome_gives() -> None:

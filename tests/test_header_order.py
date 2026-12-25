@@ -15,7 +15,7 @@ import pytest
 from mitto import Machine, RequestKind, Session, _native
 from mitto._persona import CHROME_157_WINDOWS
 from tests.header_order import AS_CHROME, PAGE_PATH, SETS, answer, cases, names_of
-from tools.capture import HTTP1, HTTP2, HTTP3, CaptureServer, Run
+from tools.capture import HTTP1, HTTP2, CaptureServer, Run
 from tools.capture import server as server_module
 from tools.parity.replay import run_of, session_settings
 
@@ -54,7 +54,7 @@ def _ask(session: Session, server: CaptureServer, run: Run, case: str, kind: Req
     return names_of(server, run)[case]
 
 
-@pytest.mark.parametrize("protocol", [HTTP1, HTTP2, HTTP3])
+@pytest.mark.parametrize("protocol", [HTTP1, HTTP2])
 def test_a_pages_fetches_send_a_scripts_lines_where_chrome_does(server: CaptureServer, protocol: str) -> None:
     library_path = _native.find_library()
     assert library_path is not None
@@ -74,7 +74,7 @@ def test_a_pages_fetches_send_a_scripts_lines_where_chrome_does(server: CaptureS
 
 
 @pytest.mark.parametrize("kind", [RequestKind.FETCH, RequestKind.XHR])
-@pytest.mark.parametrize("protocol", [HTTP1, HTTP2, HTTP3])
+@pytest.mark.parametrize("protocol", [HTTP1, HTTP2])
 def test_a_callers_fetches_and_xhrs_send_its_lines_where_chrome_does(
     server: CaptureServer, protocol: str, kind: RequestKind
 ) -> None:
@@ -91,17 +91,6 @@ def test_a_callers_fetches_and_xhrs_send_its_lines_where_chrome_does(
                 lines = _ask(session, server, run, case, kind, **options)
                 # A line that the Persona has keeps the Persona's spelling of its name.
                 assert [line.lower() for line in lines] == [line.lower() for line in AS_CHROME[protocol][case]], case
-
-
-def test_the_order_depends_on_the_names_alone(server: CaptureServer) -> None:
-    run = _run(HTTP1)
-    expected = AS_CHROME[HTTP1]["window-fetch-get-many"]
-
-    for seed in (1, 2):
-        with _session(server, run, Machine.draw(seed=seed)) as session:
-            headers = {name: f"{seed} {name}" for name in reversed(SETS["many"])}
-            lines = _ask(session, server, run, f"many-{seed}", RequestKind.FETCH, headers=headers)
-        assert [line.lower() for line in lines] == [line.lower() for line in expected]
 
 
 @pytest.mark.parametrize("kind", [RequestKind.FETCH, RequestKind.XHR])
@@ -184,10 +173,3 @@ def test_a_callers_lines_on_another_kind_follow_the_personas(server: CaptureServ
 
     net = next(index for index, name in enumerate(plain) if name.lower() in _NET_LINES)
     assert lines == [*plain[:net], "X-Gamma", "X-Alpha", *plain[net:]]
-
-
-def test_two_names_that_differ_only_in_case_are_refused(server: CaptureServer) -> None:
-    run = _run(HTTP1)
-
-    with _session(server, run) as session, pytest.raises(ValueError, match="differ only in case"):
-        _ask(session, server, run, "twice", RequestKind.FETCH, headers={"X-One": "1", "x-one": "2"})

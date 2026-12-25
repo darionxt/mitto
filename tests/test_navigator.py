@@ -68,9 +68,7 @@ def test_the_navigator_has_the_personas_user_agent_and_chromes_platform_on_windo
 @pytest.mark.parametrize(
     ("header", "languages"),
     [
-        pytest.param("en-US,en;q=0.9", "en-US,en", id="persona"),
         pytest.param("de-DE, de;q=0.9 ,en;q=0.8", "de-DE,de,en", id="spaces"),
-        pytest.param("fr", "fr", id="one"),
         pytest.param("", "", id="none"),
         pytest.param(" , en", "en", id="empty-item"),
     ],

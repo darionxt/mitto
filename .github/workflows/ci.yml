@@ -35,8 +35,14 @@ jobs:
         # Linux x86_64, macOS arm64 and Windows x64. macos-latest often gets no runner. A draft pull request runs Linux
         # only: it is not in the merge queue yet, and macOS and Windows runners are few.
         runner: ${{ fromJSON(github.event_name == 'pull_request' && github.event.pull_request.draft && '["ubuntu-latest"]' || '["ubuntu-latest", "xcode-27", "windows-2025-vs2026"]') }}
-        # The oldest supported Python and the newest released one.
+        # The oldest supported Python and the newest released one. On macOS and Windows the newest alone: the native jobs
+        # run every test there with the oldest, from the wheel.
         python: ["3.12", "3.15"]
+        exclude:
+          - runner: xcode-27
+            python: "3.12"
+          - runner: windows-2025-vs2026
+            python: "3.12"
     env:
       UV_LOCKED: "1"
     steps:
@@ -56,7 +62,9 @@ jobs:
       - run: uv run ruff format --check
       - run: uv run pyright
       # One of these jobs also has what tools/fonts reads fonts with, which its tests skip without.
-      - run: uv run ${{ matrix.runner == 'ubuntu-latest' && matrix.python == '3.12' && '--group fonts' || '' }} pytest
+      - run: uv run ${{ matrix.runner == 'ubuntu-latest' && matrix.python == '3.12' && '--group fonts' || '' }} pytest -n auto --dist worksteal
+      # Those that time something by the wall clock, which the workers above skip.
+      - run: uv run pytest -m alone
 
   # Which run's wheels the native jobs can take instead of building and testing them again. For a push that changes
   # nothing but the list of differences of web-platform-tests, the run before it: its wheels passed every test, and only
@@ -200,10 +208,11 @@ jobs:
           echo "reuse=$reuse" >> "$GITHUB_OUTPUT"
           echo "$taken: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$run" | tee -a "$GITHUB_STEP_SUMMARY"
 
-  # Each Host's native job is two: a build job, which builds the wheel, and a test job, "Native core on <runner>", which
-  # tests it. web-platform-tests need nothing but the wheel, so they start once the build job is done and run beside the
-  # tests. A job for each Host rather than one matrix, so that a Host's jobs wait for its own build alone. Each has a
-  # matrix of one all the same. GitHub counts a skipped job as a pass of the check of its name, and a job that a
+  # Each Host has a build job, which builds the wheel, test jobs, which each run a part of the tests from it, and
+  # "Native core on <runner>", which passes once all of them have. web-platform-tests need nothing but the wheel, so they
+  # start once the build job is done and run beside the tests. A job for each Host rather than one matrix, so that a
+  # Host's jobs wait for its own build alone. A build job and "Native core on <runner>" have a matrix of one all the
+  # same. GitHub counts a skipped job as a pass of the check of its name, and a job that a
   # condition skips keeps its name as it is written below, with the expression in it. No check that main requires has
   # that name, while a job without a matrix would pass "Native core on ubuntu-latest" whenever it is skipped.
   build-linux:
@@ -290,30 +299,40 @@ jobs:
             "msvc=-msvc$msvc" >> $env:GITHUB_OUTPUT
           }
           "image=-image$env:ImageVersion" >> $env:GITHUB_OUTPUT
-      # What the export compiles to changes only with tools/workspace, and on Windows and macOS with the image, so main
-      # and pull requests reuse the build directory that main saved first with them, and rebuild only native/. A run on
-      # an image that main has not built on yet starts from main's build directory of another image, with the same MSVC
-      # on Windows, or else from another of main's, and ninja rebuilds what differs. The nightly run builds from nothing,
-      # which shows a mistake in an incremental build.
+      # GitHub takes a cache whose whole key is one of the keys to restore from before a newer one whose key only starts
+      # with it. So the last of those keys below holds the start of the hash alone, which is no cache's whole key.
+      - id: workspace
+        if: ${{ !inputs.from-nothing }}
+        env:
+          HASH: ${{ hashFiles('tools/workspace/**') }}
+        run: echo "start=${HASH::40}" >> "$GITHUB_OUTPUT"
+      # Each build on main saves its build directory, and main and pull requests start from the newest one that has their
+      # tools/workspace, and on Windows and macOS their image, and rebuild what native/ changes against it. So no run's
+      # own key is ever there, and the first of the keys to restore from finds the newest directory. A run on an image
+      # that main has not built on yet starts from main's build directory of another image, with the same MSVC on Windows,
+      # or else from another of main's, and ninja rebuilds what differs. The nightly run builds from nothing, which shows
+      # a mistake in an incremental build.
       - id: cached-objects
         if: steps.cached-library.outputs.cache-hit != 'true' && !inputs.from-nothing
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/export/chromium-${{ steps.tag.outputs.tag }}/src/out/mitto
-          key: native-objects-${{ matrix.runner }}-${{ hashFiles('tools/workspace/**') }}${{ steps.toolchain.outputs.msvc }}${{ steps.toolchain.outputs.image }}
+          key: native-objects-${{ matrix.runner }}-${{ hashFiles('tools/workspace/**') }}${{ steps.toolchain.outputs.msvc }}${{ steps.toolchain.outputs.image }}-run${{ github.run_id }}
           restore-keys: |
+            native-objects-${{ matrix.runner }}-${{ hashFiles('tools/workspace/**') }}${{ steps.toolchain.outputs.msvc }}${{ steps.toolchain.outputs.image }}-
             native-objects-${{ matrix.runner }}-${{ hashFiles('tools/workspace/**') }}${{ steps.toolchain.outputs.msvc }}-
-            native-objects-${{ matrix.runner }}-${{ hashFiles('tools/workspace/**') }}
+            native-objects-${{ matrix.runner }}-${{ steps.workspace.outputs.start }}
       # The same for the Runtime's build directory.
       - id: cached-runtime-objects
         if: steps.cached-runtime.outputs.cache-hit != 'true' && !inputs.from-nothing
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/export/chromium-${{ steps.tag.outputs.tag }}/src/out/runtime
-          key: runtime-objects-${{ matrix.runner }}-${{ hashFiles('tools/workspace/**') }}${{ steps.toolchain.outputs.msvc }}${{ steps.toolchain.outputs.image }}
+          key: runtime-objects-${{ matrix.runner }}-${{ hashFiles('tools/workspace/**') }}${{ steps.toolchain.outputs.msvc }}${{ steps.toolchain.outputs.image }}-run${{ github.run_id }}
           restore-keys: |
+            runtime-objects-${{ matrix.runner }}-${{ hashFiles('tools/workspace/**') }}${{ steps.toolchain.outputs.msvc }}${{ steps.toolchain.outputs.image }}-
             runtime-objects-${{ matrix.runner }}-${{ hashFiles('tools/workspace/**') }}${{ steps.toolchain.outputs.msvc }}-
-            runtime-objects-${{ matrix.runner }}-${{ hashFiles('tools/workspace/**') }}
+            runtime-objects-${{ matrix.runner }}-${{ steps.workspace.outputs.start }}
       # A build on Windows needs the Windows SDK that the Engine Release asks for, which the image may lack.
       - if: runner.os == 'Windows' && (steps.cached-library.outputs.cache-hit != 'true' || steps.cached-runtime.outputs.cache-hit != 'true')
         uses: ./.github/actions/install-windows-sdk
@@ -331,8 +350,11 @@ jobs:
           ORB_TEST: ${{ matrix.orb-test }}
           WEB_FONT_DECODER_TEST: ${{ matrix.web-font-decoder-test }}
         run: |
-          uv run tools/workspace/export.py build "$RUNNER_TEMP/export"
           build_dir="$RUNNER_TEMP/export/chromium-$TAG/src/out/mitto"
+          # Without the times of the files that have not changed, ninja would build all of native/ again.
+          uv run tools/source_times.py restore "$build_dir"
+          uv run tools/workspace/export.py build "$RUNNER_TEMP/export"
+          uv run tools/source_times.py record "$build_dir"
           mkdir "$RUNNER_TEMP/native-core"
           for file in $LIBRARY $SYMBOLS $CORE_TEST $HTML_TOKENIZER_TEST $MEDIA_QUERY_TEST $CSS_PARSER_TEST $CSP_TEST $ORB_TEST $WEB_FONT_DECODER_TEST; do
             cp "$build_dir/$file" "$RUNNER_TEMP/native-core"
@@ -346,9 +368,8 @@ jobs:
         with:
           path: ${{ runner.temp }}/native-core
           key: ${{ steps.cached-library.outputs.cache-primary-key }}
-      # Only main saves a build directory, the first time it builds with a tools/workspace, and on Windows and macOS with
-      # an image: one restored from another image's directory is saved again, under this image's key.
-      - if: steps.cached-library.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main' && steps.cached-objects.outputs.cache-hit != 'true' && !inputs.from-nothing
+      # Only main saves a build directory, each time it builds. build-directory-caches.yml deletes the ones before it.
+      - if: steps.cached-library.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main' && !inputs.from-nothing
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/export/chromium-${{ steps.tag.outputs.tag }}/src/out/mitto
@@ -368,8 +389,10 @@ jobs:
           LAYOUT_TEST: ${{ matrix.layout-test }}
           LIBRARIES_TEST: ${{ matrix.libraries-test }}
         run: |
-          uv run tools/workspace/export.py build "$RUNNER_TEMP/export" --config runtime ${JOBS:+--jobs "$JOBS"}
           build_dir="$RUNNER_TEMP/export/chromium-$TAG/src/out/runtime"
+          uv run tools/source_times.py restore "$build_dir"
+          uv run tools/workspace/export.py build "$RUNNER_TEMP/export" --config runtime ${JOBS:+--jobs "$JOBS"}
+          uv run tools/source_times.py record "$build_dir"
           mkdir "$RUNNER_TEMP/runtime"
           for file in $PAGE_PROGRAM $PAGE_PROGRAM_SYMBOLS $HTML_TREE_BUILDER_TEST $DOM_TEST $FONTS_TEST $STYLE_TEST $LAYOUT_TEST $LIBRARIES_TEST; do
             cp "$build_dir/$file" "$RUNNER_TEMP/runtime"
@@ -381,7 +404,7 @@ jobs:
         with:
           path: ${{ runner.temp }}/runtime
           key: ${{ steps.cached-runtime.outputs.cache-primary-key }}
-      - if: steps.cached-runtime.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main' && steps.cached-runtime-objects.outputs.cache-hit != 'true' && !inputs.from-nothing
+      - if: steps.cached-runtime.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main' && !inputs.from-nothing
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/export/chromium-${{ steps.tag.outputs.tag }}/src/out/runtime
@@ -555,20 +578,23 @@ jobs:
     defaults: *bash
     steps: *build-steps
 
-  # The tests of the wheel that this Host's build job made, with the files that it kept beside the wheel. On Linux and
-  # macOS its check is one that main requires, so it runs only once the build has passed: when the build fails or is
-  # cancelled, this job is skipped under the expression in its name, and the check is not passed. When a reuse job
-  # takes the build's place, the reuse job passes the check. The condition says !cancelled() rather than leaving the
-  # default, since GitHub's default skips a job when any job before it was skipped, as "changes" is on main.
-  native-linux:
-    name: Native core on ${{ matrix.runner }}
+  # The tests of the wheel that this Host's build job made, with the files that it kept beside the wheel, in as many
+  # jobs as "parts" names, each with its own share of the tests. For another number of parts, change that list and the
+  # number after it alone: no check that main requires names a part. The condition says !cancelled() rather than leaving
+  # the default, since GitHub's default skips a job when any job before it was skipped, as "changes" is on main.
+  test-linux:
+    name: Tests (${{ matrix.part }} of ${{ matrix.parts }}) on ${{ matrix.runner }}
     needs: build-linux
     if: ${{ !cancelled() && needs.build-linux.result == 'success' }}
     runs-on: ${{ matrix.runner }}
-    # The tests took 27 to 32 minutes on 2026-11-28.
-    timeout-minutes: 90
+    timeout-minutes: 45
     strategy:
+      # So that a run names every test that fails.
+      fail-fast: false
       matrix:
+        part: [1, 2, 3]
+        parts: [3]
+        runner: [ubuntu-latest]
         include:
           - runner: ubuntu-latest
             library: libmitto_core.so
@@ -609,9 +635,11 @@ jobs:
           uv sync --no-install-project
           uv pip install --python "$ENVIRONMENT_PYTHON" "$RUNNER_TEMP"/dist/*.whl
       # The tests of the Page program run the one in the installed package. They spend most of their time waiting on
-      # Pages and servers, so a worker per core runs them about three times as fast (docs/building.md, "In CI").
+      # Pages and servers, so a worker per core runs them about three times as fast (docs/building.md, "In CI"). One that
+      # has run its tests takes some of another's, which may have the slow ones.
       - name: Test the installed wheel
         env:
+          SHARD: ${{ matrix.part }}/${{ matrix.parts }}
           MITTO_HOST_NOTICES: ${{ runner.temp }}/native-core/host-notices.txt
           MITTO_PAGE_NOTICES: ${{ runner.temp }}/runtime/page-notices.txt
           ENVIRONMENT_PYTHON: ${{ runner.temp }}/wheel-env/${{ matrix.environment-python }}
@@ -620,21 +648,23 @@ jobs:
           MITTO_WHEEL="$(ls "$RUNNER_TEMP"/dist/*.whl)"
           MITTO_PAGE_PROGRAM="$("$ENVIRONMENT_PYTHON" -c 'import importlib.util, os, sys; print(os.path.join(importlib.util.find_spec("mitto").submodule_search_locations[0], sys.argv[1]))' "$PAGE_PROGRAM")"
           export MITTO_WHEEL MITTO_PAGE_PROGRAM
-          "$ENVIRONMENT_PYTHON" -m pytest -rs -n auto
+          "$ENVIRONMENT_PYTHON" -m pytest -rs -n auto --dist worksteal --shard "$SHARD"
       # The tests that time something by the wall clock, which the workers above would hold up, and so skip, with the
       # installed Page program for those that time it.
       - name: Test what runs alone
         env:
+          SHARD: ${{ matrix.part }}/${{ matrix.parts }}
           ENVIRONMENT_PYTHON: ${{ runner.temp }}/wheel-env/${{ matrix.environment-python }}
           PAGE_PROGRAM: ${{ matrix.page-program }}
         run: |
           MITTO_PAGE_PROGRAM="$("$ENVIRONMENT_PYTHON" -c 'import importlib.util, os, sys; print(os.path.join(importlib.util.find_spec("mitto").submodule_search_locations[0], sys.argv[1]))' "$PAGE_PROGRAM")"
           export MITTO_PAGE_PROGRAM
-          "$ENVIRONMENT_PYTHON" -m pytest -rs -m alone
+          "$ENVIRONMENT_PYTHON" -m pytest -rs -m alone --shard "$SHARD"
       # The C test program opens Pages with the installed Page program beside the library, as the wheel holds them, and
       # kills the processes on each side. Only these tests run it here: the sanitizer builds run its other scenarios.
       # The tests copy the library that sits beside the program, which is the installed package's.
       - name: Test Pages through the C API
+        if: matrix.part == 1
         env:
           ENVIRONMENT_PYTHON: ${{ runner.temp }}/wheel-env/${{ matrix.environment-python }}
           MITTO_CORE_TEST: ${{ runner.temp }}/native-core/${{ matrix.core-test }}
@@ -647,6 +677,28 @@ jobs:
           MITTO_PAGE_PROGRAM="$("$ENVIRONMENT_PYTHON" -c 'import importlib.util, os, sys; print(os.path.join(importlib.util.find_spec("mitto").submodule_search_locations[0], sys.argv[1]))' "$PAGE_PROGRAM")"
           export MITTO_PAGE_PROGRAM
           "$ENVIRONMENT_PYTHON" -m pytest -rs tests/test_page_process.py
+
+  # Whether every part of a Host's tests passed. On Linux and macOS its check is one that main requires, so it runs only
+  # once the build has passed: when the build fails or is cancelled, this job is skipped under the expression in its
+  # name, and the check is not passed. When a reuse job takes the build's place, the reuse job passes the check. It only
+  # reads how the parts ended, so it needs no runner of the Host.
+  native-linux:
+    name: Native core on ${{ matrix.runner }}
+    needs: [build-linux, test-linux]
+    if: ${{ !cancelled() && needs.build-linux.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      RESULT: ${{ needs.test-linux.result }}
+    strategy:
+      matrix:
+        runner: [ubuntu-latest]
+    steps: &every-part-passed
+      # "failure" when a part failed, and "cancelled" when one got no runner in time.
+      - name: Every part of the tests passed
+        run: |
+          echo "The parts of the tests ended as: $RESULT"
+          [ "$RESULT" = success ]
       # The last step, so that it passes only when every step before it did, in a job that runs only once the build has
       # passed. A push that changes only the list of differences finds the commit here, in what the Actions API says of
       # the job (the job "changes" above).
@@ -654,14 +706,18 @@ jobs:
         name: Passed on ${{ github.sha }}
         run: ":"
 
-  native-macos:
-    name: Native core on ${{ matrix.runner }}
+  test-macos:
+    name: Tests (${{ matrix.part }} of ${{ matrix.parts }}) on ${{ matrix.runner }}
     needs: build-macos
     if: ${{ !cancelled() && needs.build-macos.result == 'success' }}
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 90
+    timeout-minutes: 45
     strategy:
+      fail-fast: false
       matrix:
+        part: [1, 2, 3]
+        parts: [3]
+        runner: [xcode-27]
         include:
           - runner: xcode-27
             library: libmitto_core.dylib
@@ -672,14 +728,31 @@ jobs:
     defaults: *bash
     steps: *test-steps
 
-  native-windows:
+  native-macos:
     name: Native core on ${{ matrix.runner }}
+    needs: [build-macos, test-macos]
+    if: ${{ !cancelled() && needs.build-macos.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      RESULT: ${{ needs.test-macos.result }}
+    strategy:
+      matrix:
+        runner: [xcode-27]
+    steps: *every-part-passed
+
+  test-windows:
+    name: Tests (${{ matrix.part }} of ${{ matrix.parts }}) on ${{ matrix.runner }}
     needs: build-windows
     if: ${{ !cancelled() && needs.build-windows.result == 'success' }}
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 90
+    timeout-minutes: 45
     strategy:
+      fail-fast: false
       matrix:
+        part: [1, 2, 3]
+        parts: [3]
+        runner: [windows-2025-vs2026]
         include:
           - runner: windows-2025-vs2026
             library: mitto_core.dll
@@ -689,6 +762,19 @@ jobs:
     env: *uv-locked
     defaults: *bash
     steps: *test-steps
+
+  native-windows:
+    name: Native core on ${{ matrix.runner }}
+    needs: [build-windows, test-windows]
+    if: ${{ !cancelled() && needs.build-windows.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      RESULT: ${{ needs.test-windows.result }}
+    strategy:
+      matrix:
+        runner: [windows-2025-vs2026]
+    steps: *every-part-passed
 
   # What takes the native jobs' place when a push changes only the list of differences: the same wheel, and the tests
   # that read the list, which run on the Host as in the native job. When a pull request marked ready takes its full
@@ -792,10 +878,11 @@ jobs:
     defaults: *bash
     steps: *reuse-steps
 
-  # web-platform-tests of a Host are two jobs, of M8's directories and of M9's parts. Neither cancels the other when it
-  # fails, so that a run keeps the results of both, which the list is written from.
+  # web-platform-tests of a Host are three jobs, two of M8's directories and one of M9's parts, which take about as long
+  # as each other. None cancels another when it fails, so that a run keeps the results of all, which the list is written
+  # from.
   wpt-linux:
-    name: web-platform-tests (${{ matrix.milestone }}) on ${{ matrix.runner }}
+    name: web-platform-tests (${{ matrix.milestone }}, ${{ matrix.part }}) on ${{ matrix.runner }}
     # From this Host's wheel, which its build job made or, for a push that changes only the list, its reuse job took.
     # So it waits for that job alone, runs beside this Host's tests, and runs only when that job passed. A draft pull
     # request builds no wheel, and runs this once it is marked ready for review. Nor does a pull request marked ready
@@ -810,9 +897,18 @@ jobs:
         include:
           - runner: ubuntu-latest
             milestone: M8
+            part: 1 of 2
+            shard: 1/2
+            environment-python: bin/python
+          - runner: ubuntu-latest
+            milestone: M8
+            part: 2 of 2
+            shard: 2/2
             environment-python: bin/python
           - runner: ubuntu-latest
             milestone: M9
+            part: whole
+            shard: 1/1
             environment-python: bin/python
     env: *uv-locked
     defaults: *bash
@@ -836,51 +932,49 @@ jobs:
         env:
           ENVIRONMENT_PYTHON: ${{ runner.temp }}/wheel-env/${{ matrix.environment-python }}
           MILESTONE: ${{ matrix.milestone }}
+          SHARD: ${{ matrix.shard }}
         run: |
-          "$ENVIRONMENT_PYTHON" -m tools.wpt run --milestone "$MILESTONE" --jobs 12 --results "$RUNNER_TEMP/wpt-results.json"
+          "$ENVIRONMENT_PYTHON" -m tools.wpt run --milestone "$MILESTONE" --shard "$SHARD" --jobs 12 --results "$RUNNER_TEMP/wpt-results.json"
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: wpt-results-${{ matrix.runner }}-${{ matrix.milestone }}
+          name: wpt-results-${{ matrix.runner }}-${{ matrix.milestone }}-${{ strategy.job-index }}
           path: ${{ runner.temp }}/wpt-results.json
           if-no-files-found: ignore
 
+  # Not on a pull request, nor in a full run of its branch: macOS runners are few, and GitHub cancels a job that waits 15
+  # minutes for one. In the 30 days to 2026-12-25, these tests failed on macOS alone 20 times. One was a fault of mitto's,
+  # which walked a map in an order that changed from run to run, 10 passed on the same commit when run again, and 9 were
+  # not run again (docs/building.md, "The jobs of a Host"). main runs them on each push, and so does the nightly run,
+  # which opens an issue when they fail.
   wpt-macos:
-    name: web-platform-tests (${{ matrix.milestone }}) on ${{ matrix.runner }}
-    needs: [changes, build-macos, reuse-macos]
-    if: ${{ !cancelled() && (needs.build-macos.result == 'success' || (needs.reuse-macos.result == 'success' && needs.changes.outputs.reuse == 'list')) }}
+    name: web-platform-tests (${{ matrix.milestone }}, ${{ matrix.part }}) on ${{ matrix.runner }}
+    needs: build-macos
+    if: ${{ !cancelled() && needs.build-macos.result == 'success' && github.ref == 'refs/heads/main' }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     strategy:
+      fail-fast: false
+      # One after the other, so that a run holds one macOS runner for these.
+      max-parallel: 1
       matrix:
         include:
           - runner: xcode-27
             milestone: M8
+            part: whole
+            shard: 1/1
             environment-python: bin/python
-    env: *uv-locked
-    defaults: *bash
-    steps: *wpt-steps
-
-  # Once the job above has ended, however it ended, so that a run holds no second macOS runner for these tests: GitHub
-  # cancels a job that gets no runner in time, and macOS runners are few. Skipped when that job is, for want of a wheel.
-  wpt-macos-m9:
-    name: web-platform-tests (${{ matrix.milestone }}) on ${{ matrix.runner }}
-    needs: wpt-macos
-    if: ${{ !cancelled() && needs.wpt-macos.result != 'skipped' }}
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 60
-    strategy:
-      matrix:
-        include:
           - runner: xcode-27
             milestone: M9
+            part: whole
+            shard: 1/1
             environment-python: bin/python
     env: *uv-locked
     defaults: *bash
     steps: *wpt-steps
 
   wpt-windows:
-    name: web-platform-tests (${{ matrix.milestone }}) on ${{ matrix.runner }}
+    name: web-platform-tests (${{ matrix.milestone }}, ${{ matrix.part }}) on ${{ matrix.runner }}
     needs: [changes, build-windows, reuse-windows]
     if: ${{ !cancelled() && (needs.build-windows.result == 'success' || (needs.reuse-windows.result == 'success' && needs.changes.outputs.reuse == 'list')) }}
     runs-on: ${{ matrix.runner }}
@@ -891,9 +985,18 @@ jobs:
         include:
           - runner: windows-2025-vs2026
             milestone: M8
+            part: 1 of 2
+            shard: 1/2
+            environment-python: Scripts/python.exe
+          - runner: windows-2025-vs2026
+            milestone: M8
+            part: 2 of 2
+            shard: 2/2
             environment-python: Scripts/python.exe
           - runner: windows-2025-vs2026
             milestone: M9
+            part: whole
+            shard: 1/1
             environment-python: Scripts/python.exe
     env: *uv-locked
     defaults: *bash

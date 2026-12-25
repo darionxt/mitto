@@ -608,13 +608,20 @@ def test_a_navigation_ends_once_its_own_document_has_loaded_and_not_the_one_it_l
         "  location.href = '/second'; const end = Date.now() + 1000; while (Date.now() < end);"
         "});</script>",
     )
-    release = threading.Timer(2.0, hold.set)
+
+    # The script is held a little after it is asked for, so that a navigation that ended too soon would find it pending.
+    def release_once_asked_for() -> None:
+        server.wait_for("/slow.js")
+        time.sleep(0.5)
+        hold.set()
+
+    release = threading.Thread(target=release_once_asked_for, daemon=True)
     release.start()
 
     with _open_page(session, first) as page:
         assert _next(page).url == second
         assert page.evaluate("[document.title, document.readyState, window.slow]") == ["Second", "complete", 1]
-    release.cancel()
+    release.join()
 
 
 def test_a_javascript_url_runs_from_a_task_and_navigates_nowhere(session: mitto.Session, server: _Server) -> None:

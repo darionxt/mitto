@@ -51,13 +51,16 @@ def read_http1_answer(sock: socket.socket) -> bytes:
     """Return a whole response, which has to say how long it is."""
     received = bytearray()
     while b"\r\n\r\n" not in received:
-        received += sock.recv(1 << 16)
+        more = sock.recv(1 << 16)
+        assert more, "the connection ended before its answer"
+        received += more
     head, _, body = bytes(received).partition(b"\r\n\r\n")
     match = re.search(rb"Content-Length: (\d+)", head)
     assert match is not None
     missing = int(match.group(1)) - len(body)
     while missing > 0:
         more = sock.recv(1 << 16)
+        assert more, "the connection ended within its answer"
         body += more
         missing -= len(more)
     return head + b"\r\n\r\n" + body
@@ -152,7 +155,9 @@ class Http2Client:
         fields: dict[bytes, bytes] = {}
         body = bytearray()
         while True:
-            for frame in self.parser.feed(self.sock.recv(1 << 16)):
+            data = self.sock.recv(1 << 16)
+            assert data, "the connection ended before its answer"
+            for frame in self.parser.feed(data):
                 if frame.stream_id != stream_id:
                     continue
                 if frame.type == HEADERS:

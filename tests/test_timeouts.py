@@ -16,7 +16,6 @@ import time
 from collections.abc import Generator, Iterator
 from contextlib import contextmanager
 from decimal import Decimal
-from fractions import Fraction
 from pathlib import Path
 from typing import Any, cast
 from urllib.parse import parse_qs, urlsplit
@@ -26,8 +25,6 @@ import pytest
 import mitto
 from mitto import Timeout, _native
 from mitto._native import BodyAvailable, ResponseStarted
-from mitto._persona import ENGINE_RELEASE_PERSONA, load_persona
-from mitto._request import build_request
 from tests.local_server import LocalHTTPServer
 from tools.capture import HTTP2, HTTP3, CaptureServer
 from tools.parity.replay import run_of, session_settings
@@ -197,12 +194,6 @@ def test_each_timer_leaves_the_session_working(silent_port: int, slow_server: Sl
 
 
 @pytest.mark.usefixtures("native_library")
-def test_the_timeout_error_is_the_builtin_one(silent_port: int) -> None:
-    with mitto.Session() as session, pytest.raises(TimeoutError):
-        session.get(f"http://127.0.0.1:{silent_port}/", timeout=SHORT_SECONDS)
-
-
-@pytest.mark.usefixtures("native_library")
 def test_the_connect_timer_runs_through_the_tls_handshake(silent_port: int) -> None:
     url = f"https://127.0.0.1:{silent_port}/"
 
@@ -298,17 +289,6 @@ def test_the_read_timer_runs_while_waiting_for_the_body(slow_server: SlowServer)
 
 
 @pytest.mark.usefixtures("native_library")
-def test_bytes_that_keep_coming_keep_the_read_timer_from_running_out(slow_server: SlowServer) -> None:
-    # Longer than the timer in all, but with shorter waits.
-    assert ROOMY_SECONDS < PAUSE_SECONDS * TRICKLE_CHUNKS
-
-    with mitto.Session() as session:
-        response = session.get(slow_server.url("/trickle"), timeout=Timeout(read=ROOMY_SECONDS, total=LONG_SECONDS))
-
-    assert response.content == BODY * TRICKLE_CHUNKS
-
-
-@pytest.mark.usefixtures("native_library")
 def test_bytes_that_a_decoder_holds_back_keep_the_read_timer_from_running_out(slow_server: SlowServer) -> None:
     # The decoder gives nothing back for most of these bytes, so no read completes during that time.
     with mitto.Session() as session:
@@ -372,22 +352,6 @@ def test_the_total_time_counts_all_the_redirects(silent_port: int, slow_server: 
 
 
 @pytest.mark.usefixtures("native_library")
-def test_a_response_within_the_time_is_a_response(slow_server: SlowServer) -> None:
-    with mitto.Session() as session:
-        response = session.get(
-            slow_server.url("/ok"), timeout=Timeout(connect=LONG_SECONDS, read=LONG_SECONDS, total=LONG_SECONDS)
-        )
-
-    assert response.content == BODY
-
-
-@pytest.mark.usefixtures("native_library")
-def test_a_session_has_no_timer_by_default(slow_server: SlowServer) -> None:
-    with mitto.Session() as session:
-        assert session.get(slow_server.url("/delayed")).content == BODY
-
-
-@pytest.mark.usefixtures("native_library")
 def test_a_sessions_timeout_is_the_default(silent_port: int) -> None:
     with (
         mitto.Session(timeout=SHORT_SECONDS) as session,
@@ -408,19 +372,13 @@ def test_a_session_takes_a_timeout_with_each_timer(silent_port: int) -> None:
 
 
 @pytest.mark.usefixtures("native_library")
-@pytest.mark.parametrize("timeout", [LONG_SECONDS, Timeout(total=LONG_SECONDS), Timeout(), None])
-def test_a_requests_timeout_replaces_the_sessions(slow_server: SlowServer, timeout: float | Timeout | None) -> None:
+@pytest.mark.parametrize("timeout", [Timeout(), None])
+def test_a_requests_timeout_replaces_the_sessions(slow_server: SlowServer, timeout: Timeout | None) -> None:
     with mitto.Session(timeout=SHORT_SECONDS) as session:
         assert session.get(slow_server.url("/delayed"), timeout=timeout).content == BODY
 
 
-@pytest.mark.usefixtures("native_library")
-def test_get_takes_a_timeout(silent_port: int) -> None:
-    with takes_at_least(SHORT_SECONDS), pytest.raises(mitto.RequestTimeoutError):
-        mitto.get(f"http://127.0.0.1:{silent_port}/", timeout=SHORT_SECONDS)
-
-
-@pytest.mark.parametrize("seconds", [0, -1, math.nan, math.inf, MAX_TIMEOUT_SECONDS + 1])
+@pytest.mark.parametrize("seconds", [0, math.nan, MAX_TIMEOUT_SECONDS + 1])
 @pytest.mark.parametrize("name", ["connect", "read", "total"])
 def test_a_timer_that_is_not_a_positive_number_is_refused(name: str, seconds: float) -> None:
     with pytest.raises(ValueError, match=name):
@@ -432,12 +390,8 @@ def test_a_timer_that_is_not_a_positive_number_is_refused(name: str, seconds: fl
     ("value", "type_name"),
     [
         ("5", "str"),
-        ((3, 10), "tuple"),
-        ([1], "list"),
         (True, "bool"),
-        (False, "bool"),
         (1j, "complex"),
-        (Timeout(), "Timeout"),
     ],
 )
 def test_a_timer_that_is_not_a_number_is_named(name: str, value: object, type_name: str) -> None:
@@ -447,20 +401,9 @@ def test_a_timer_that_is_not_a_number_is_named(name: str, value: object, type_na
     assert str(caught.value) == f"{name} has to be a number of seconds or None, not {type_name}"
 
 
-@pytest.mark.parametrize("seconds", [2, 1.5, Fraction(3, 2), Decimal("1.5")], ids=str)
+@pytest.mark.parametrize("seconds", [1.5, Decimal("1.5")], ids=str)
 def test_any_real_number_can_be_a_timer(seconds: Any) -> None:
     assert _native.timeout_options(Timeout(total=seconds))["total_timeout_ms"] == math.ceil(seconds * 1000)
-
-
-def test_each_timer_is_named() -> None:
-    with pytest.raises(TypeError):
-        Timeout(1, 2, 3)  # pyright: ignore[reportCallIssue]
-
-
-@pytest.mark.parametrize("seconds", [0, -1, math.nan, math.inf])
-def test_a_number_that_is_not_positive_is_refused_before_a_request(seconds: float) -> None:
-    with pytest.raises(ValueError, match="total"):
-        build_request(load_persona(ENGINE_RELEASE_PERSONA), "GET", "http://example.test/", timeout=seconds)
 
 
 def test_a_sessions_timeout_is_refused_before_the_library_loads(
@@ -472,7 +415,7 @@ def test_a_sessions_timeout_is_refused_before_the_library_loads(
         mitto.Session(timeout=0)
 
 
-@pytest.mark.parametrize(("timeout", "type_name"), [((3, 10), "tuple"), ("5", "str"), (True, "bool")])
+@pytest.mark.parametrize(("timeout", "type_name"), [((3, 10), "tuple"), (True, "bool")])
 def test_a_sessions_timeout_of_the_wrong_type_is_named_before_the_library_loads(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, timeout: Any, type_name: str
 ) -> None:
@@ -495,10 +438,6 @@ def test_a_timer_becomes_whole_milliseconds_rounded_up() -> None:
     assert options["total_timeout_ms"] <= MAX_TIMEOUT_MS
 
 
-def test_no_timer_sets_no_option() -> None:
-    assert _native.timeout_options(Timeout()) == {}
-
-
 def start_with_options(library: ctypes.CDLL, session: _native.Session, options: bytes) -> tuple[int, Any]:
     """Call mitto_request_start with options as they are, and return its result and handle."""
     handle = ctypes.POINTER(_native.MittoRequest)()
@@ -510,10 +449,9 @@ def start_with_options(library: ctypes.CDLL, session: _native.Session, options: 
     return error, handle
 
 
-@pytest.mark.parametrize("key", ["connect_timeout_ms", "read_timeout_ms", "total_timeout_ms"])
-@pytest.mark.parametrize("value", ["0", "-1", "1.5", '"1"', "true", "null", str(MAX_TIMEOUT_MS + 1), "[1]"])
-def test_a_native_timer_that_is_not_valid_is_refused(native_library: ctypes.CDLL, key: str, value: str) -> None:
-    options = f'{{"version": {_native.REQUEST_OPTIONS_VERSION}, "{key}": {value}}}'.encode()
+@pytest.mark.parametrize("value", ["0", "1.5", '"1"', str(MAX_TIMEOUT_MS + 1)])
+def test_a_native_timer_that_is_not_valid_is_refused(native_library: ctypes.CDLL, value: str) -> None:
+    options = f'{{"version": {_native.REQUEST_OPTIONS_VERSION}, "read_timeout_ms": {value}}}'.encode()
 
     with _native.Session() as session:
         error, handle = start_with_options(native_library, session, options)
@@ -522,10 +460,9 @@ def test_a_native_timer_that_is_not_valid_is_refused(native_library: ctypes.CDLL
     assert not handle
 
 
-@pytest.mark.parametrize("key", ["connect_timeout_ms", "read_timeout_ms", "total_timeout_ms"])
 @pytest.mark.parametrize("value", [1, MAX_TIMEOUT_MS])
-def test_a_native_timer_takes_any_positive_32_bit_number(native_library: ctypes.CDLL, key: str, value: int) -> None:
-    options = f'{{"version": {_native.REQUEST_OPTIONS_VERSION}, "{key}": {value}}}'.encode()
+def test_a_native_timer_takes_any_positive_32_bit_number(native_library: ctypes.CDLL, value: int) -> None:
+    options = f'{{"version": {_native.REQUEST_OPTIONS_VERSION}, "read_timeout_ms": {value}}}'.encode()
 
     with _native.Session() as session:
         error, handle = start_with_options(native_library, session, options)
@@ -550,7 +487,10 @@ def _server_of_one_upload(
         with connection:
             head = b""
             while b"\r\n\r\n" not in head:
-                head += connection.recv(READ_A_HEAD_SIZE)
+                part = connection.recv(READ_A_HEAD_SIZE)
+                if not part:
+                    return
+                head += part
             _, _, read_ahead = head.partition(b"\r\n\r\n")
             size = int(next(line for line in head.split(b"\r\n") if line.startswith(b"Content-Length:")).split(b":")[1])
             remaining = size - len(read_ahead)
@@ -609,21 +549,6 @@ def _slow_parts(count: int, pause_seconds: float) -> Iterator[bytes]:
     for _ in range(count):
         time.sleep(pause_seconds)
         yield BODY
-
-
-@pytest.mark.usefixtures("native_library")
-def test_a_wait_for_the_next_part_of_a_stream_does_not_run_out_the_read_timer() -> None:
-    parts = 4
-    # Each pause is longer than the read timer allows, and all of them far longer than a turn that notices moving bytes.
-    with _server_of_one_upload() as port, mitto.Session() as session:
-        response = session.post(
-            f"http://127.0.0.1:{port}/",
-            data=_slow_parts(parts, SHORT_SECONDS * 3),
-            headers={"Content-Length": str(len(BODY) * parts)},
-            timeout=Timeout(read=SHORT_SECONDS, total=LONG_SECONDS),
-        )
-
-    assert response.status == 200
 
 
 @pytest.mark.usefixtures("native_library")

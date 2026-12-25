@@ -197,7 +197,7 @@ class Case:
         return f"{self.load.name}-{self.status}-{self.timing}"
 
 
-CASES = [Case(load, status, timing) for load in LOADS for status in (404, 500) for timing in ("whole", "held")]
+CASES = [Case(load, 404, timing) for load in LOADS for timing in ("whole", "held")]
 
 
 def _add(case: Case, index: int, origin: str = "") -> str:

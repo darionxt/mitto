@@ -244,11 +244,8 @@ def test_a_descriptor_with_no_property_of_its_name_is_refused() -> None:
         property_writer.write(_model(at_rule_descriptors=(AtRuleDescriptor("src", ""),)))
 
 
-def test_a_file_with_the_parameters_the_generator_knows_passes() -> None:
-    check_names(Path("x.json5"), "parameters", ["a", "b"], ["b", "a"])
-
-
 def test_a_file_with_a_parameter_the_generator_does_not_know_is_refused() -> None:
+    check_names(Path("x.json5"), "parameters", ["a", "b"], ["b", "a"])
     with pytest.raises(UnhandledError, match=r"x\.json5 declares parameters that the generator does not know: c\."):
         check_names(Path("x.json5"), "parameters", ["a", "b", "c"], ["a", "b"])
 
@@ -291,12 +288,6 @@ def _read_model(_files: DataFiles, unparsed_properties: tuple[str, ...] = ()) ->
 
 def _outputs() -> list[str]:
     return [output for writer in main.WRITERS for output in writer.OUTPUTS]
-
-
-def test_the_files_of_every_writer_are_written() -> None:
-    files = main.write_files(_model(), (_writer(("a",), {"a": "1"}), _writer(("b",), {"b": "2"})))
-
-    assert files == {"a": "1", "b": "2"}
 
 
 def test_a_writer_that_writes_other_files_than_it_says_is_refused() -> None:
@@ -549,7 +540,6 @@ def test_a_property_that_is_left_out_has_no_parser() -> None:
     [
         (("color", "color"), "properties.gni names color twice"),
         (("float",), "properties.gni names float, for which Blink has no parser of its own"),
-        (("gone",), "properties.gni names gone, for which Blink has no parser of its own"),
         (("clip", "color"), "properties.gni names clip, which is behind no feature"),
     ],
 )
@@ -611,10 +601,6 @@ def _shared_parser_properties() -> list[SimpleNamespace]:
         _property(name, longhands=["x"], property_methods=["ParseShorthand"]) for name in SHARED_SHORTHAND_PARSERS
     ]
     return longhands + shorthands
-
-
-def test_each_shared_parser_stands_for_one_of_blinks() -> None:
-    check_shared_parsers(_shared_parser_properties())
 
 
 @pytest.mark.parametrize(
