@@ -46,6 +46,7 @@
 #include "mitto/dom/selection_in_dom_tree.h"
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/static_range.h"
+#include "mitto/dom/text_iterator.h"
 #include "mitto/dom/tree_scope.h"
 #include "mitto/dom/visible_selection.h"
 #include "mitto/dom/window.h"
@@ -645,15 +646,7 @@ std::u16string Selection::ToString() const {
   if (!AvailableSelection()) {
     return std::u16string();
   }
-  const EphemeralRange range =
-      GetVisibleSelection().ToNormalizedEphemeralRange();
-  if (range.IsCollapsed()) {
-    return std::u16string();
-  }
-  // Blink's PlainText() of the selection gives the text that layout renders.
-  bindings::PerIsolateData::From(v8::Isolate::GetCurrent())
-      ->ReportKnownGapOfBehaviour("Selection.prototype.toString");
-  return CreateRange(range)->ToString();
+  return PlainText(GetVisibleSelection().ToNormalizedEphemeralRange());
 }
 
 std::vector<StaticRange*> Selection::GetComposedRanges(

@@ -756,6 +756,126 @@
     getSelection().collapse(n.abcdef, 3);
     return JSON.stringify(getSelection().toString());
   });
+  // The text that layout made of the markup, all of it.
+  const said = (html) => {
+    build(html);
+    getSelection().selectAllChildren(work);
+    return JSON.stringify(getSelection().toString());
+  };
+  run("toString: white space", () =>
+    [
+      said("<p>  a \n  b  </p>"),
+      said("<p>a\tb</p>"),
+      said("<p>a&nbsp;b</p>"),
+      said("<pre>a  b\nc</pre>"),
+      said("<b>a</b> <b>b</b>"),
+      said("a<!--x-->b"),
+    ].join(" / "),
+  );
+  run("toString: blocks", () =>
+    [
+      said("<p>ab</p><p>cd</p>"),
+      said("<div>ab</div><div>cd</div>"),
+      said("<p>ab</p><div>cd</div>"),
+      said("<div>ab</div><p>cd</p>"),
+      said("<ul><li>ab<li>cd</ul>"),
+      said("ab<hr>cd"),
+      said("ab<div></div>cd"),
+      said("ab<details open><summary>cd</summary>ef</details>gh"),
+    ].join(" / "),
+  );
+  run("toString: line breaks", () =>
+    [
+      said("<p>ab<br>cd</p>"),
+      said("<p>ab<br><br>cd</p>"),
+      said("<p>ab</p><p><br></p><p>cd</p>"),
+      said('<p style="width:0">ab cd</p>'),
+      said("ab<wbr>cd"),
+    ].join(" / "),
+  );
+  run("toString: boxes in a line and beside it", () =>
+    [
+      said('ab<div style="float:left">xx</div>cd'),
+      said('ab<span style="display:inline-block">xx</span>cd'),
+      said('ab<div style="position:absolute">xx</div>cd'),
+      said('<div style="display:contents">ab</div>cd'),
+      said('<div style="display:flex"><b>ab</b><i>cd</i></div>'),
+    ].join(" / "),
+  );
+  run("toString: tables", () =>
+    [
+      said("<table><tr><td>a</td><td>b</td></tr><tr><td>c</td><td>d</td></tr></table>"),
+      said("x<table><caption>t</caption><tr><th>a</th><td>b</td></tr></table>y"),
+      said("<table><tfoot><tr><td>f</td></tr></tfoot><tbody><tr><td>a</td></tr></tbody></table>"),
+      said('x<table style="display:inline-table"><tr><td>a</td><td>b</td></tr></table>y'),
+      said('x<div style="display:table-cell">a</div><div style="display:table-cell">b</div>'),
+    ].join(" / "),
+  );
+  run("toString: what is not shown or can't be selected", () =>
+    [
+      said('ab<span style="display:none">xx</span>cd'),
+      said('ab<span style="visibility:hidden">xx</span>cd'),
+      said('ab<span style="user-select:none">xx</span>cd'),
+      said("ab<span inert>xx</span>cd"),
+      said('ab<span style="opacity:0">xx</span>cd'),
+      said('<div style="content-visibility:hidden">ab</div>'),
+      said('<div style="overflow:hidden;height:0">ab</div>cd'),
+      said('<div>ab</div><div style="user-select:none">xx</div><div>cd</div>'),
+    ].join(" / "),
+  );
+  run("toString: text that a style changes or makes", () =>
+    [
+      said('<p style="text-transform:uppercase">stra\u00dfe</p>'),
+      said('<p style="-webkit-text-security:disc">ab</p>'),
+      said("<style>#q::before { content: 'x' } #q::first-letter { color: red }</style><p id=q>abc</p>"),
+      said("<ruby>ab<rt>cd</rt></ruby>"),
+    ].join(" / "),
+  );
+  run("toString: elements that show something else than text", () =>
+    [
+      said("ab<img alt=xx>cd"),
+      said("ab<input value=xx>cd"),
+      said("ab<textarea>xx</textarea>cd"),
+      said("ab<button>xx</button>cd"),
+      said("ab<select><option>xx</option></select>cd"),
+      said("ab<svg width=9 height=9></svg>cd"),
+      said("ab<canvas width=9 height=9>xx</canvas>cd"),
+    ].join(" / "),
+  );
+  run("toString: a shadow host", () => {
+    const n = build("ab<span id=h>ef</span>cd");
+    n.h.attachShadow({ mode: "open" }).innerHTML = "xx";
+    getSelection().selectAllChildren(work);
+    const none = JSON.stringify(getSelection().toString());
+    n.h.shadowRoot.innerHTML = "xx<slot></slot>";
+    return `${none} / ${JSON.stringify(getSelection().toString())}`;
+  });
+  run("toString: in a shadow tree", () => {
+    const { n, s } = shadow("<p>ab</p><p>cd</p>");
+    s.setBaseAndExtent(n.ab, 1, n.cd, 1);
+    return `${JSON.stringify(s.toString())} / ${JSON.stringify(getSelection().toString())}`;
+  });
+  run("toString: from the end of a block and to the start of one", () => {
+    const n = build("<p>ab</p><p id=q>cd</p>");
+    getSelection().setBaseAndExtent(n.ab, 2, n.cd, 1);
+    const from = JSON.stringify(getSelection().toString());
+    getSelection().setBaseAndExtent(n.ab, 0, n.q, 0);
+    return `${from} / ${JSON.stringify(getSelection().toString())}`;
+  });
+  run("toString: white space at the ends", () => {
+    const n = build("<p>  ab  </p><p>  cd  </p>");
+    getSelection().setBaseAndExtent(n["  ab  "], 0, n["  cd  "], 6);
+    const all = JSON.stringify(getSelection().toString());
+    getSelection().setBaseAndExtent(n["  ab  "], 5, n["  cd  "], 1);
+    return `${all} / ${JSON.stringify(getSelection().toString())}`;
+  });
+  run("toString: after a change that no layout has seen", () => {
+    const n = build("<div id=a>ab</div><div id=b>cd</div>");
+    getSelection().selectAllChildren(work);
+    const before = JSON.stringify(getSelection().toString());
+    n.a.style.display = n.b.style.display = "inline";
+    return `${before} / ${JSON.stringify(getSelection().toString())}`;
+  });
 
   // The Range that the selection keeps, which takes the selection along as a script moves it.
   run("Range: setStart", () => {

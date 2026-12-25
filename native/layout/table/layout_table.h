@@ -18,6 +18,7 @@
 
 namespace mitto {
 
+class LayoutTableCell;
 class TableBorders;
 
 class LayoutTable final : public LayoutBlock {
@@ -58,6 +59,10 @@ class LayoutTable final : public LayoutBlock {
   LayoutBox* CreateAnonymousBoxWithSameTypeAs(
       const LayoutObject* parent) const override;
   bool CanMergeWith(const LayoutBoxModelObject& other) const override;
+
+  // Whether `cell`, one of this table's, is the first cell of the first row of
+  // the section that shows first.
+  bool IsFirstCell(const LayoutTableCell& cell) const;
 
  protected:
   void StyleDidChange(const ComputedStyle* old_style,

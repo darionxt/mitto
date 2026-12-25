@@ -16881,6 +16881,7 @@ Files:
   native/test/css/color_test.cc
   native/test/css/css_math_expression_test.cc
   native/test/dom/animation_effect_test.cc
+  native/test/dom/text_iterator_test.cc
   native/test/dom/timing_calculations_test.cc
   native/test/layout/layout_unit_test.cc
   native/test/style/css_length_conversion_test.cc
@@ -17681,6 +17682,8 @@ Files:
   native/dom/style_media.h
   native/dom/svg_transforms.cc
   native/dom/svg_transforms.h
+  native/dom/text_iterator.cc
+  native/dom/text_iterator.h
   native/dom/visible_selection.cc
   native/dom/visible_selection.h
   native/dom/visible_units.cc
@@ -17830,6 +17833,10 @@ Copyright (C) 2009 Torch Mobile, Inc.
 Copyright (C) 2009 Apple Inc. All rights reserved.
 Copyright (C) 2005, 2006 Apple Computer, Inc.  All rights reserved.
     2010 Dirk Schulze <krit@webkit.org>
+Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2012 Apple Inc. All
+    rights reserved.
+Copyright (C) 2005 Alexey Proskuryakov.
+Copyright (C) 2004, 2006, 2009 Apple Inc. All rights reserved.
 Copyright (C) 2004, 2005, 2006 Apple Computer, Inc.  All rights reserved.
 Copyright (C) 2006, 2007, 2009, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2013 Google, Inc.

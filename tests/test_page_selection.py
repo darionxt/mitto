@@ -11,8 +11,8 @@ selection gives the focus to its editing host only in such a page.
 The recording comes from the installed Chrome 157.0.8103.39 on Windows, the Persona's platform, since a selection
 that a script makes is directional there, and on macOS only that of setBaseAndExtent() and extend() is (Blink's
 EditingBehavior::ShouldConsiderSelectionAsDirectional()). Chrome reads containsNode() and toString() from the
-selection that layout normalizes, so their cases keep each point of the selection in a Text node, where that changes
-nothing. docs/runtime.md, "Selection", says what a Page does.
+selection that layout normalizes, which the cases named "layout: ..." and "toString: ..." are of; the others keep each
+point of the selection in a Text node, where that changes nothing. docs/runtime.md, "Selection", says what a Page does.
 """
 
 import http.server
