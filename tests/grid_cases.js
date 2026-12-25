@@ -490,5 +490,67 @@
     return record;
   });
 
+  // Tracks of 40 and 60 by 30 and 40 pixels in a grid of 200 by 100.
+  const percentStyle = `<style>
+      .q { display: grid; width: 200px; height: 100px; grid-template: 30px 40px / 40px 60px; gap: 5px 10px }
+      .q > * { grid-area: 2 / 2 }
+    </style>`;
+  const percentNames = "padding-left padding-top left right top width height";
+  sizes(
+    "percentages of an item's area",
+    `${percentStyle}
+     <div class=q>
+       <div id=padded style="padding: 10% 5%"></div>
+       <div id=border_box style="padding: 10%; box-sizing: border-box"></div>
+       <div id=relative style="position: relative; left: 10%; top: 10%; padding: 1px"></div>
+       <div id=opposite style="position: relative; right: 10%; margin: 1px"></div>
+       <div id=neither style="position: relative; left: 10%; top: 10%"></div>
+       <div style="display: contents">
+         <div id=contents style="grid-area: 2 / 2; padding-left: calc(10% + 1px)"></div></div>
+       <div><div id=inside style="padding-left: 10%"></div></div>
+     </div>
+     <div class=q style="position: relative">
+       <div id=absolute style="position: absolute; inset: 0; padding: 10%"></div></div>
+     <div class=q style="grid-template-columns: auto; justify-content: start">
+       <div id=content style="grid-area: 1 / 1; padding-left: 10%"><div style="width: 50px"></div></div></div>`,
+    percentNames,
+  );
+  sizes(
+    "percentages in subgrids and other writing modes",
+    `${percentStyle}
+     <div class=q style="grid-template-columns: 40px 60px 50px">
+       <div id=subgrid style="display: grid; grid-column: 2 / 4; grid-template-columns: subgrid; padding-left: 10%">
+         <div id=first style="padding-left: 10%"></div><div id=second style="padding-left: 10%"></div></div></div>
+     <div class=q style="writing-mode: vertical-rl">
+       <div id=vertical style="position: relative; left: 10%; top: 10%; padding: 10% 0 0 1px"></div>
+       <div id=orthogonal style="writing-mode: horizontal-tb; position: relative; top: 10%; padding-left: 10%"></div>
+     </div>`,
+    percentNames,
+  );
+  run("percentages of an area after a change", ({ root, element }) => {
+    root.innerHTML = `${percentStyle}<div id=grid class=q><div id=item></div></div>`;
+    const { style } = element("item");
+    style.cssText = "position: relative; left: 10%; padding-left: 10%; grid-area: 1 / 1";
+    const read = () => {
+      const { left, paddingLeft, width } = getComputedStyle(element("item"));
+      return [left, paddingLeft, width].join(" ");
+    };
+    const record = [read()];
+    const change = (f) => {
+      f();
+      record.push(read());
+    };
+    change(() => (style.gridArea = "2 / 2"));
+    change(() => (element("grid").style.gridTemplateColumns = "40px 80px"));
+    // Without a margin and a padding, the item keeps the area that it had.
+    change(() => (style.paddingLeft = "0"));
+    change(() => (element("grid").style.gridTemplateColumns = "40px 100px"));
+    change(() => (style.marginLeft = "1px"));
+    change(() => (element("grid").style.display = "block"));
+    change(() => (style.marginLeft = "0"));
+    change(() => (element("grid").style.display = "grid"));
+    return record;
+  });
+
   return JSON.stringify(cases);
 })();

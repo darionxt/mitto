@@ -128,19 +128,16 @@ def test_an_item_of_a_flexible_box_has_the_size_that_its_line_gives_it() -> None
 
 
 @pytest.mark.parametrize(
-    ("style", "name", "is_gap"),
+    ("style", "name"),
     [
-        ("", "width", False),
-        ("padding-left: 10px", "padding-left", False),
-        # In Chrome, the area that an item with a margin or a padding is in decides what a percentage is of.
-        ("padding-left: 10%", "padding-left", True),
-        ("padding-left: 10%", "width", True),
-        ("padding-left: 10%; box-sizing: border-box", "width", False),
-        ("padding-left: 1px; position: relative; left: 10%", "left", True),
-        ("position: relative; left: 10%", "left", False),
+        ("padding-left: 10%", "padding-left"),
+        ("padding-left: 10%", "width"),
+        ("padding-left: 1px; position: relative; left: 10%", "left"),
+        ("position: relative; left: 10%", "left"),
     ],
 )
-def test_a_percentage_of_a_grid_item_is_a_known_gap(style: str, name: str, is_gap: bool) -> None:
+def test_a_percentage_of_a_grid_item_is_no_known_gap(style: str, name: str) -> None:
+    # tests/grid_cases.js has the values.
     _, known_gaps = _evaluate(
         f"""((style, name) => {{
           document.body.innerHTML =
@@ -150,7 +147,7 @@ def test_a_percentage_of_a_grid_item_is_a_known_gap(style: str, name: str, is_ga
           return JSON.stringify(getComputedStyle(item).getPropertyValue(name));
         }})({json.dumps(style)}, {json.dumps(name)})"""
     )
-    assert ("Window.prototype.getComputedStyle" in known_gaps) == is_gap
+    assert "Window.prototype.getComputedStyle" not in known_gaps
 
 
 @pytest.mark.parametrize(

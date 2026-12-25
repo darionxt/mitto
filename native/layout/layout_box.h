@@ -57,6 +57,7 @@
 #include <optional>
 
 #include "base/check.h"
+#include "base/check_op.h"
 #include "base/containers/span.h"
 #include "mitto/dom/heap_vector.h"
 #include "mitto/geometry/layout_unit.h"
@@ -168,6 +169,20 @@ class LayoutBox : public LayoutBoxModelObject {
   }
   void SetStaticPosition(const LogicalStaticPosition& static_position) {
     static_position_ = static_position;
+  }
+
+  // What the percentages of a box in a grid are of, which its last layout with
+  // a margin or a padding found: the inline size of its area. It stays when the
+  // box loses both, as in Blink.
+  LayoutUnit OverrideContainingBlockContentLogicalWidth() const {
+    return *override_containing_block_content_logical_width_;
+  }
+  bool HasOverrideContainingBlockContentLogicalWidth() const {
+    return override_containing_block_content_logical_width_.has_value();
+  }
+  void SetOverrideContainingBlockContentLogicalWidth(LayoutUnit logical_width) {
+    DCHECK_GE(logical_width, LayoutUnit(-1));
+    override_containing_block_content_logical_width_ = logical_width;
   }
 
   // Where a sticky box is kept, or null for one that `position: sticky` does
@@ -306,6 +321,7 @@ class LayoutBox : public LayoutBoxModelObject {
 
   PhysicalOffset location_;
   LogicalStaticPosition static_position_;
+  std::optional<LayoutUnit> override_containing_block_content_logical_width_;
   std::unique_ptr<StickyPosition> sticky_position_;
   uint32_t first_fragment_item_index_ = 0u;
   mutable PhysicalSize size_;

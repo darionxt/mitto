@@ -1,0 +1,1 @@
+- A Page, whose API stays private, takes the percentages of a grid item's padding and relative offsets of its grid area, as Chrome 157 does, when `getComputedStyle()` reads them or the item's `width` and `height` ([runtime.md](docs/runtime.md#layout)).

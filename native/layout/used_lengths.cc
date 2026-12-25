@@ -149,6 +149,9 @@ PhysicalSize ContentSize(const LayoutBox& box) {
 
 // LayoutBox::ContainingBlockLogicalWidthForContent().
 LayoutUnit ContainingBlockInlineSize(const LayoutBox& box) {
+  if (box.HasOverrideContainingBlockContentLogicalWidth()) {
+    return box.OverrideContainingBlockContentLogicalWidth();
+  }
   const LayoutBox& container = *box.ContainingBlock();
   const PhysicalSize size = box.IsOutOfFlowPositioned()
                                 ? container.PhysicalPaddingBoxRect().size
@@ -233,38 +236,6 @@ const Length* PhysicalLength(const ComputedStyle& style,
     default:
       return nullptr;
   }
-}
-
-// Whether the value goes by the grid area that the box is in. Blink takes the
-// size of the area for a box with a margin or a padding, and that of the
-// containing block, the whole grid, for another.
-bool GoesByGridArea(const LayoutBox& box, CssPropertyId property) {
-  const ComputedStyle& style = box.Style();
-  const LayoutBox* const container = box.ContainingBlock();
-  if (!container || !container->IsLayoutGrid() ||
-      !(style.MayHaveMargin() || style.MayHavePadding())) {
-    return false;
-  }
-  if (IsPadding(property)) {
-    return PhysicalLength(style, property)->HasPercent();
-  }
-  if (IsPositionOffset(property)) {
-    const bool is_horizontal =
-        property == CssPropertyId::kLeft || property == CssPropertyId::kRight;
-    return box.IsRelPositioned() &&
-           is_horizontal == container->Style().IsHorizontalWritingMode() &&
-           (is_horizontal
-                ? style.Left().HasPercent() || style.Right().HasPercent()
-                : style.Top().HasPercent() || style.Bottom().HasPercent());
-  }
-  // The size without the padding.
-  return (property == CssPropertyId::kWidth ||
-          property == CssPropertyId::kHeight) &&
-         style.BoxSizing() == EBoxSizing::kContentBox &&
-         (style.PaddingTop().HasPercent() ||
-          style.PaddingRight().HasPercent() ||
-          style.PaddingBottom().HasPercent() ||
-          style.PaddingLeft().HasPercent());
 }
 
 // The inset that the offset `property` says.
@@ -409,9 +380,6 @@ bool BoxUsedLengths::IsKnownGap(CssPropertyId property_id) const {
   }
   if (layout_object_.View()->HasStandInLayout() ||
       GoesByInlineContainer(layout_object_)) {
-    return true;
-  }
-  if (box && GoesByGridArea(*box, property_id)) {
     return true;
   }
   if (IsPadding(property_id)) {
