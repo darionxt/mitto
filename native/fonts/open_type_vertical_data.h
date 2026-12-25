@@ -30,8 +30,10 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include <optional>
 #include <vector>
 
+#include "base/containers/flat_map.h"
 #include "base/containers/span.h"
 #include "base/memory/raw_ref.h"
 #include "mitto/fonts/font_face.h"
@@ -39,6 +41,8 @@
 #include "mitto/fonts/font_tables.h"
 
 namespace mitto::fonts {
+
+class LoadedFace;
 
 // The part of OpenTypeVerticalData::LoadMetrics() that reads `vhea` and `vmtx`:
 // how high each glyph of a font file is, in the font's units, by the glyph's
@@ -51,6 +55,26 @@ std::vector<uint16_t> LoadAdvanceHeights(base::span<const uint8_t> vhea,
                                          size_t glyphs);
 std::vector<uint16_t> LoadAdvanceHeights(const FontTables& tables,
                                          size_t glyphs);
+
+// Where the glyphs of a font file hang in upright text, in the font's units:
+// by its `VORG`, or else by how far below the top of its advance each one's ink
+// begins, where the glyphs after the last entry take that one's.
+struct VerticalOrigins {
+  // The height above the baseline of the glyphs that `VORG` does not name.
+  // Nullopt for a font without it.
+  std::optional<int16_t> default_vert_origin_y;
+  base::flat_map<Glyph, int16_t> vert_origin_y;
+  std::vector<int16_t> top_side_bearings;
+};
+
+// The part of OpenTypeVerticalData::LoadMetrics() that reads them. A font
+// without vertical metrics has none, and one with a damaged `VORG` or `vmtx`
+// has those of the other table. `glyphs` is how many the font has: a `vmtx` may
+// go on after the last one's bearing.
+VerticalOrigins LoadVerticalOrigins(base::span<const uint8_t> vhea,
+                                    base::span<const uint8_t> vorg,
+                                    base::span<const uint8_t> vmtx,
+                                    size_t glyphs);
 
 // What vertical text measures a font's glyphs by: their advances from top to
 // bottom, which the numbers of a Machine's face hold for the glyphs of
@@ -72,14 +96,20 @@ class OpenTypeVerticalData {
   // the numbers have none.
   float AdvanceHeightInFile(base::span<const uint16_t> heights,
                             uint32_t glyph) const;
-  // The point from which each glyph is drawn, two numbers each, as offsets of
-  // the glyph's horizontal origin. The numbers hold no `VORG` and no top side
-  // bearings, so a glyph always hangs from the ascent, as in a face without
-  // them. Only where glyphs are drawn depends on it.
-  void GetVerticalTranslationsForGlyphs(base::span<const Glyph> glyphs,
+  // The point from which each glyph is drawn at `size`, two numbers each, as
+  // offsets of the glyph's horizontal origin. The numbers of a Machine's face
+  // hold no `VORG` and no top side bearings, so its glyphs always hang from the
+  // ascent, as in a face without them. Only where glyphs are drawn depends on
+  // it, and by that HanKerning tells how a loaded face's punctuation looks.
+  void GetVerticalTranslationsForGlyphs(float size,
+                                        base::span<const Glyph> glyphs,
                                         base::span<float> out_xy_array) const;
 
  private:
+  float GetVerticalTranslationInFile(const LoadedFace& face,
+                                     float size,
+                                     Glyph glyph) const;
+
   const raw_ref<const FontFace> face_;
   // Of a Machine's face.
   TableList advance_heights_;

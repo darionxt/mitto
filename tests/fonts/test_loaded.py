@@ -51,13 +51,23 @@ def test_each_seed_of_a_broken_table_differs_from_its_font_there_alone() -> None
     for path in SEEDS.iterdir():
         name, *place = path.name.rsplit("-", 2)
         if not place or not place[-1].isdigit():
-            assert path.read_bytes()[1:] == (LOADED / f"{path.name}.ttf").read_bytes()
+            # Chrome was not asked about the font with a `VORG`, which is a seed alone.
+            assert path.name == "vorg" or path.read_bytes()[1:] == (LOADED / f"{path.name}.ttf").read_bytes()
             continue
-        broken, whole = path.read_bytes()[1:], (LOADED / f"{name}.ttf").read_bytes()
+        broken, whole = path.read_bytes()[1:], (SEEDS / name).read_bytes()[1:]
         reader: Any = TTFont(io.BytesIO(whole)).reader
         start = reader.tables[place[0]].offset + int(place[1])
         assert broken[start : start + 2] == b"\xff\xff" != whole[start : start + 2]
         assert (broken[:start], broken[start + 2 :]) == (whole[:start], whole[start + 2 :])
+
+
+def test_the_seed_with_vorg_adds_only_that_to_the_font_for_han_text() -> None:
+    seed: Any = TTFont(io.BytesIO((SEEDS / "vorg").read_bytes()[1:]))
+    plain: Any = TTFont(LOADED / "cjk.ttf")
+
+    assert set(seed.keys()) - set(plain.keys()) == {"VORG"}
+    assert (seed["VORG"].defaultVertOriginY, seed["VORG"].numVertOriginYMetrics) == (880, 2)
+    assert seed.reader["vmtx"] == plain.reader["vmtx"]
 
 
 @pytest.mark.parametrize("name", FONTS)

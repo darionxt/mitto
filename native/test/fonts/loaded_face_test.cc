@@ -51,21 +51,35 @@ scoped_refptr<const LoadedFace> LoadFace(std::string_view name,
   return LoadFace(*CreateLoadedFace(name), weight);
 }
 
-// `file` with the images of "sbix", whose glyphs are in the same order.
-hb::unique_ptr<hb_face_t> AddImages(hb_face_t& file) {
+// The tables of `file`, but for those of `without`.
+hb::unique_ptr<hb_face_t> CopyTables(hb_face_t& file,
+                                     base::span<const hb_tag_t> without) {
   unsigned int count = hb_face_get_table_tags(&file, 0, nullptr, nullptr);
   std::vector<hb_tag_t> tags(count);
   hb_face_get_table_tags(&file, 0, &count, tags.data());
-  hb::unique_ptr<hb_face_t> both(hb_face_builder_create());
-  const auto add = [&both](hb_face_t& from, hb_tag_t tag) {
-    const hb::unique_ptr<hb_blob_t> table(hb_face_reference_table(&from, tag));
-    hb_face_builder_add_table(both.get(), tag, table.get());
-  };
+  hb::unique_ptr<hb_face_t> copy(hb_face_builder_create());
   for (hb_tag_t tag : tags) {
-    add(file, tag);
+    if (!std::ranges::contains(without, tag)) {
+      const hb::unique_ptr<hb_blob_t> table(
+          hb_face_reference_table(&file, tag));
+      hb_face_builder_add_table(copy.get(), tag, table.get());
+    }
   }
-  add(*CreateLoadedFace("sbix"), FontTag("sbix"));
+  return copy;
+}
+
+// `file` with the images of "sbix", whose glyphs are in the same order.
+hb::unique_ptr<hb_face_t> AddImages(hb_face_t& file) {
+  hb::unique_ptr<hb_face_t> both = CopyTables(file, {});
+  const hb::unique_ptr<hb_blob_t> images(
+      hb_face_reference_table(CreateLoadedFace("sbix").get(), FontTag("sbix")));
+  hb_face_builder_add_table(both.get(), FontTag("sbix"), images.get());
   return both;
+}
+
+hb::unique_ptr<hb_face_t> RemoveTrueTypeOutlines(hb_face_t& file) {
+  static constexpr hb_tag_t kOutlines[] = {FontTag("glyf"), FontTag("loca")};
+  return CopyTables(file, kOutlines);
 }
 
 // The font as if its `OS/2` said no heights of the letters.
@@ -161,6 +175,70 @@ TEST(LoadedFaceTest, WidthsWithDirectWrite) {
       {1000, {741, 543, 651, 373, 291}},
   };
   CheckWidths("typo", kTypoWidths);
+}
+
+// The engines of Skia draw the same outline over other pixels: DirectWrite
+// where it smooths it, up to 256 px, and Fontations where the outline is.
+TEST(LoadedFaceTest, BoundsOfGlyphs) {
+  struct Case {
+    std::string_view name;
+    uint32_t character;
+    float size;
+    GlyphBounds bounds;
+    bool is_slanted = false;
+  };
+  static constexpr Case kCases[] = {
+      {"cjk", 0x3001, 6, {0, -1, 4, 1}},
+      {"cjk", 0x3001, 16, {0, -3, 9, 2}},
+      {"cjk", 0x3001, 33.3f, {1, -6, 17, 4}},
+      {"cjk", 0x3001, 400, {18.75f, -68.75f, 200, 43.75f}},
+      {"cjk", 'H', 16, {0, -12, 11, 1}},
+      {"cff", 'H', 16, {0, -12, 11, 1}},
+      {"cff2", 'H', 6, {0, -5, 4, 1}},
+      {"cff2", 'H', 16, {1, -12, 11, 1}},
+      {"cff2", 'H', 33.3f, {2, -24, 22, 1}},
+      {"cff2", 'H', 400, {25, -287.5f, 262.5f, 12.5f}},
+      {"cjk", ' ', 16, {}},
+      {"cjk", 'H', 0, {}},
+      {"cff2", 'H', 0, {}},
+      // From 60 and 497 units to 33 and 539.
+      {"cjk", 0x3001, 6, {-1, -1, 4, 1}, true},
+      {"cjk", 0x3001, 16, {0, -3, 9, 2}, true},
+      {"cjk", 0x3001, 33.3f, {0, -6, 19, 4}, true},
+      {"cjk", ' ', 16, {}, true},
+      // The slant takes this size over 256 px.
+      {"cjk", 0x3001, 248, {7, -43, 134, 28}, true},
+      {"cjk", 0x3001, 250, {7.8125f, -42.96875f, 136.71875f, 27.34375f}, true},
+      {"cff2", 'H', 16, {0, -12, 14, 1}, true},
+      {"cff2", 'H', 250, {11.71875f, -179.6875f, 207.03125f, 7.8125f}, true},
+      // Images for 20 and 64 px, each of 4 by 4 pixels, of whose boxes HarfBuzz
+      // has whole units.
+      {"cbdt", 'H', 16, {0, -4, 4, 0}},
+      {"cbdt", 'H', 20, {1, -4, 5, 0}},
+      {"cbdt", 'H', 20.43f, {0, -2, 2, 0}},
+      {"cbdt", 'H', 400, {6.25f, -31.25f, 37.5f, 0}},
+      {"cbdt", '0', 400, {}},
+      // They come before the outlines, which a glyph without an image has.
+      {"sbix", 'H', 20, {0, -4, 4, 0}},
+      {"sbix", 'H', 33.3f, {0, -3, 3, 0}},
+      {"sbix", '0', 16, {0, -12, 10, 1}},
+  };
+  for (const Case& each : kCases) {
+    SCOPED_TRACE(std::to_string(each.size));
+    const scoped_refptr<const LoadedFace> face = LoadFace(each.name);
+    const std::optional<GlyphBounds> bounds = face->MeasureBounds(
+        GlyphOf(*face, each.character), each.size, each.is_slanted);
+    ASSERT_TRUE(bounds);
+    EXPECT_EQ(bounds->left, each.bounds.left);
+    EXPECT_EQ(bounds->top, each.bounds.top);
+    EXPECT_EQ(bounds->right, each.bounds.right);
+    EXPECT_EQ(bounds->bottom, each.bounds.bottom);
+  }
+  // Nothing says how far colored outlines alone go.
+  const scoped_refptr<const LoadedFace> colored = LoadedFace::Create(
+      *RemoveTrueTypeOutlines(*CreateLoadedFace("colr1")), {});
+  EXPECT_FALSE(colored->MeasureBounds(GlyphOf(*colored, 'a'), 16));
+  EXPECT_TRUE(colored->MeasureBounds(GlyphOf(*colored, 'b'), 16));
 }
 
 TEST(LoadedFaceTest, WidthsWithFontations) {
@@ -295,6 +373,29 @@ TEST(LoadedFaceTest, NothingAtNoSize) {
     SCOPED_TRACE(name);
     const scoped_refptr<const LoadedFace> face = LoadFace(name);
     EXPECT_EQ(0, face->MeasureAdvance(GlyphOf(*face, 'H'), 0));
+  }
+}
+
+// Skia hints no text that Blink slants itself, so the letters are as high as
+// their outlines. Chrome was not asked about these.
+TEST(LoadedFaceTest, LettersOfSlantedText) {
+  struct Case {
+    float size;
+    float x_height;
+    float cap_height;
+  };
+  constexpr Case kCases[] = {
+      {16, 8.296875f, 11.671875f},
+      {33.3f, 17.25f, 24.296875f},
+      {1000, 518.066406f, 729.980469f},
+  };
+  const scoped_refptr<const LoadedFace> face = LoadFace("colr1");
+  for (const Case& each : kCases) {
+    SCOPED_TRACE(std::to_string(each.size));
+    const PlatformMetrics metrics =
+        face->GetMetrics(each.size, /*is_slanted=*/true);
+    EXPECT_WITHIN(kLetterSlack, each.x_height, metrics.x_height);
+    EXPECT_WITHIN(kLetterSlack, each.cap_height, metrics.cap_height);
   }
 }
 
