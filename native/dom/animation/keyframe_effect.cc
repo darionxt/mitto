@@ -55,6 +55,7 @@
 #include "mitto/dom/element.h"
 #include "mitto/dom/pseudo_element.h"
 #include "mitto/dom/script_values.h"
+#include "mitto/layout/layout_object.h"
 #include "mitto/style/css_pseudo_id.h"
 #include "v8/include/v8-context.h"
 #include "v8/include/v8-isolate.h"
@@ -65,9 +66,8 @@ namespace mitto {
 
 namespace {
 
-bool CanAnimateOnCompositor(const CssPropertyName& property) {
+bool IsTransformProperty(const CssPropertyName& property) {
   switch (property.id()) {
-    case CssPropertyId::kOpacity:
     case CssPropertyId::kRotate:
     case CssPropertyId::kScale:
     case CssPropertyId::kTransform:
@@ -251,17 +251,25 @@ void KeyframeEffect::SetKeyframes(v8::Local<v8::Object> keyframes,
 
 // CompositorAnimations::CheckCanStartAnimationOnCompositor()
 bool KeyframeEffect::CanStartOnCompositor() {
+  const LayoutObject* const layout_object =
+      effect_target_ ? effect_target_->GetLayoutObject() : nullptr;
   const Timing::NormalizedTiming& timing = NormalizedTiming();
-  if (!effect_target_ || !effect_target_->GetLayoutObject() ||
-      !Calculated().is_current || !timing.end_delay.is_zero() ||
-      timing.iteration_duration.is_zero() ||
+  if (!layout_object || !Calculated().is_current ||
+      !timing.end_delay.is_zero() || timing.iteration_duration.is_zero() ||
       timing.iteration_duration.is_max() ||
       SpecifiedTiming().iteration_count == 0) {
     return false;
   }
   const std::vector<CssPropertyName> properties = model_->Properties();
+  // LayoutObject::IsTransformApplicable()
+  const bool can_transform = !layout_object->IsLayoutInline();
   return !properties.empty() &&
-         std::ranges::all_of(properties, &CanAnimateOnCompositor) &&
+         std::ranges::all_of(
+             properties,
+             [can_transform](const CssPropertyName& property) {
+               return property.id() == CssPropertyId::kOpacity ||
+                      (can_transform && IsTransformProperty(property));
+             }) &&
          std::ranges::none_of(
              model_->Frames(), [this](const std::unique_ptr<Keyframe>& frame) {
                return frame->Composite().value_or(model_->Composite()) !=

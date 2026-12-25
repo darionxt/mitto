@@ -104,8 +104,8 @@ class KeyframeEffect final : public AnimationEffect {
 
   // Whether Chrome's compositor runs an animation of the effect that plays now,
   // going by the target, whose box is up to date, the timing and the keyframes:
-  // those that set nothing but the opacity and the transform properties. Blink
-  // has it run some of filters too, which this leaves out.
+  // those that set nothing but the opacity and the transform properties. It
+  // goes by less than Blink does: docs/runtime.md, "Web Animations".
   bool CanStartOnCompositor();
 
  private:

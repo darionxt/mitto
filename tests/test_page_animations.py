@@ -603,6 +603,7 @@ def test_an_animation_of_the_compositor_starts_at_the_time_of_a_frame_from_befor
           'transform that adds': await startsInFrameFromBefore([move, {composite: 'add'}]),
           'transform with an end delay': await startsInFrameFromBefore([move, {endDelay: 1}]),
           'transform without a box': await startsInFrameFromBefore([move, {}, 'display: none']),
+          'transform of an inline box': await startsInFrameFromBefore([move, {}, 'display: inline']),
         };
         """,
     )
@@ -616,6 +617,7 @@ def test_an_animation_of_the_compositor_starts_at_the_time_of_a_frame_from_befor
         "transform that adds": 0,
         "transform with an end delay": 0,
         "transform without a box": 0,
+        "transform of an inline box": 0,
     }
 
 
