@@ -16,6 +16,7 @@
 #include "base/notreached.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/css/css_color_parsing.h"
+#include "mitto/css/css_color_values.h"
 #include "mitto/css/css_custom_ident_value.h"
 #include "mitto/css/css_image_parsing.h"
 #include "mitto/css/css_math_expression.h"
@@ -27,6 +28,7 @@
 #include "mitto/css/css_tokenizer_input_stream.h"
 #include "mitto/css/css_transform_parsing.h"
 #include "mitto/css/css_unparsed_declaration_value.h"
+#include "mitto/css/css_uri_value.h"
 #include "mitto/css/css_value_list.h"
 #include "mitto/css/css_variable_parser.h"
 
@@ -37,6 +39,20 @@ using css_parsing_utils::ConsumeCommaIncludingWhitespace;
 using css_parsing_utils::ConsumeIfDelimiter;
 
 namespace {
+
+// `image` with every url() that it can compute to as an image's.
+scoped_refptr<const CssValue> AsRegisteredImage(
+    scoped_refptr<const CssValue> image) {
+  if (const auto* const url = DynamicTo<CssUriValue>(image)) {
+    return base::MakeRefCounted<CssUriValue>(url->UrlData(),
+                                             /*is_registered_image=*/true);
+  }
+  if (const auto* const pair = DynamicTo<CssLightDarkValuePair>(image)) {
+    return base::MakeRefCounted<CssLightDarkValuePair>(
+        AsRegisteredImage(&pair->Light()), AsRegisteredImage(&pair->Dark()));
+  }
+  return image;
+}
 
 struct TypeName {
   std::string_view name;
@@ -249,7 +265,8 @@ scoped_refptr<const CssValue> ConsumeSingleType(
     case kString:
       return css_parsing_utils::ConsumeString(stream);
     case kImage:
-      return css_parsing_utils::ConsumeImage(stream, context, local_context);
+      return AsRegisteredImage(
+          css_parsing_utils::ConsumeImage(stream, context, local_context));
     case kTransformFunction:
       return css_parsing_utils::ConsumeTransformValue(stream, context,
                                                       local_context);

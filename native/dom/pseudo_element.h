@@ -69,6 +69,7 @@
 #define MITTO_DOM_PSEUDO_ELEMENT_H_
 
 #include <array>
+#include <string_view>
 
 #include "base/memory/scoped_refptr.h"
 #include "mitto/dom/element.h"
@@ -81,6 +82,10 @@
 namespace mitto {
 
 class LayoutObject;
+
+// PseudoElementTagName(): the name of a pseudo-element with a box or with a
+// CSSPseudoElement, such as "::before", without what is in its parentheses.
+std::u16string_view PseudoElementTagName(PseudoId pseudo_id);
 
 class PseudoElement final : public Element {
  public:

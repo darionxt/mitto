@@ -61,11 +61,15 @@ scoped_refptr<const CssValue> NameOrAuto(
     const std::optional<std::u16string>& name,
     const ComputedStyle& style);
 
-// Grids. The size that layout gives a track is not here.
+// Grids. The size that layout gives a track is in ValueOfUsedGridTracks().
 scoped_refptr<const CssValue> ValueOf(const ComputedGridTemplateAreas* areas,
                                       const ComputedStyle& style);
 scoped_refptr<const CssValue> ValueOf(const ComputedGridTrackList* list,
                                       const ComputedStyle& style);
+scoped_refptr<const CssValue> ValueOfUsedGridTracks(
+    const ComputedGridTrackList& list,
+    const UsedGridTracks& tracks,
+    const ComputedStyle& style);
 scoped_refptr<const CssValue> ValueOf(GridAutoFlow flow,
                                       const ComputedStyle& style);
 scoped_refptr<const CssValue> ValueOf(const GridPosition& position,
@@ -151,7 +155,8 @@ scoped_refptr<const CssValue> ValueOfGridLineShorthand(
     const GridPosition& end,
     const ComputedStyle& style);
 scoped_refptr<const CssValue> ValueOfGridTemplateShorthand(
-    const ComputedStyle& style);
+    const ComputedStyle& style,
+    const UsedLengths* used_lengths);
 scoped_refptr<const CssValue> ValueOfPositionTryShorthand(
     const ComputedStyle& style);
 // Of column-rule and row-rule.

@@ -113,6 +113,7 @@
 #include "mitto/css/css_value.h"
 #include "mitto/fonts/font.h"
 #include "mitto/fonts/font_cache.h"
+#include "mitto/fonts/font_selector.h"
 #include "mitto/style/calculation_expression_node.h"
 #include "mitto/style/length_functions.h"
 
@@ -174,15 +175,27 @@ fonts::FontDescription StyleFontDescription::ToFontDescription() const {
   fonts::FontDescription description;
   description.families = families;
   description.generic_family = generic_family;
-  description.computed_size = size_adjust ? adjusted_size : computed_size;
+  description.specified_size = specified_size;
+  description.computed_size = computed_size;
+  description.adjusted_size = adjusted_size;
+  description.size_adjust = size_adjust;
   description.weight = weight.value();
   description.stretch = stretch.value();
   description.style = style.value();
+  description.is_italic_keyword = style_syntax == StyleSyntax::kItalicKeyword;
+  description.feature_settings = feature_settings;
+  description.variation_settings = variation_settings;
+  description.optical_sizing = optical_sizing;
   description.letter_spacing = LetterSpacing();
   description.word_spacing = WordSpacing();
   description.kerning = kerning;
   description.common_ligatures = variant_ligatures.common;
+  description.discretionary_ligatures = variant_ligatures.discretionary;
+  description.historical_ligatures = variant_ligatures.historical;
   description.contextual_ligatures = variant_ligatures.contextual;
+  description.variant_numeric = variant_numeric;
+  description.variant_east_asian = variant_east_asian;
+  description.variant_position = variant_position;
   description.text_spacing_trim = text_spacing_trim;
   description.orientation = orientation;
   description.width_variant = width_variant;
@@ -218,29 +231,36 @@ scoped_refptr<const StyleFont> StyleFont::Initial() {
 
 StyleFont::StyleFont() = default;
 
-StyleFont::StyleFont(StyleFontDescription description, fonts::FontCache& cache)
-    : StyleFont(std::move(description), &cache) {}
+StyleFont::StyleFont(StyleFontDescription description,
+                     fonts::FontCache& cache,
+                     fonts::FontSelector* selector)
+    : StyleFont(std::move(description), &cache, selector) {}
 
-StyleFont::StyleFont(StyleFontDescription description, fonts::FontCache* cache)
-    : description_(std::move(description)), cache_(cache) {}
+StyleFont::StyleFont(StyleFontDescription description,
+                     fonts::FontCache* cache,
+                     fonts::FontSelector* selector)
+    : description_(std::move(description)),
+      cache_(cache),
+      selector_(selector) {}
 
 StyleFont::~StyleFont() = default;
 
 scoped_refptr<const StyleFont> StyleFont::WithDescription(
     StyleFontDescription description) const {
   return base::WrapRefCounted(
-      new StyleFont(std::move(description), cache_.get()));
+      new StyleFont(std::move(description), cache_.get(), selector_.get()));
 }
 
 bool StyleFont::operator==(const StyleFont& other) const {
-  return cache_ == other.cache_ && description_ == other.description_;
+  return cache_ == other.cache_ && selector_ == other.selector_ &&
+         description_ == other.description_;
 }
 
 const fonts::Font& StyleFont::GetFont() const {
   if (!font_) {
     CHECK(cache_);
     font_ = std::make_unique<const fonts::Font>(
-        *cache_, description_.ToFontDescription());
+        *cache_, description_.ToFontDescription(), selector_.get());
   }
   return *font_;
 }

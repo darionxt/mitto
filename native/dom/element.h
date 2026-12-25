@@ -75,6 +75,7 @@ struct FocusOptions;
 }  // namespace bindings
 
 class Attr;
+class CSSPseudoElement;
 class CSSStyleDeclaration;
 class CustomElementDefinition;
 class CustomElementReactionQueue;
@@ -143,6 +144,7 @@ class CachedAttrAssociatedElements final
   v8::TracedReference<v8::Array> array;
 };
 
+struct ContainerSize;
 struct HtmlSettingOptions;
 class TrustedHTMLParserOptions;
 class WritableStream;
@@ -665,6 +667,11 @@ class Element : public Node {
   }
   void SetComputedStyle(scoped_refptr<const ComputedStyle> style,
                         uint64_t version);
+  // Has the element get its style again, though the document has no other
+  // version.
+  void ClearComputedStyle();
+  // The same for its pseudo-elements.
+  void ClearPseudoElementStyles();
   // What StyleEngine keeps of the element to tell which styles are out of date.
   struct StyleMarks {
     // Whether the element's own is.
@@ -703,6 +710,13 @@ class Element : public Node {
   bool HasPseudoElements() const { return pseudo_elements_; }
   void SetPseudoElement(PseudoId pseudo_id, PseudoElement* pseudo_element);
   void ClearPseudoElements() { pseudo_elements_ = nullptr; }
+  // Its size as @container sees it, which its layout tells, or null.
+  ContainerSize* GetContainerSize() const { return container_size_.get(); }
+  ContainerSize& EnsureContainerSize();
+  // For one that loses its box and may get another. The styles that went by the
+  // size are made again when that has a size.
+  void ForgetContainerSize();
+  void ClearContainerSize();
   // What an element that loads something for its box does at
   // Element::AttachLayoutTree(), which made the element's boxes, and at
   // Element::DetachLayoutTree(), after which it has none. Neither may change
@@ -747,6 +761,13 @@ class Element : public Node {
   StylePropertyMap* AttributeStyleMap();
   // Element.computedStyleMap(), the same object on each call.
   StylePropertyMapReadOnly* ComputedStyleMap();
+
+  // Element.pseudo(): the object of the pseudo-element that `type` names, the
+  // same for as long as something holds it, or null if that has none.
+  CSSPseudoElement* Pseudo(const std::u16string& type);
+  // The same by the pseudo-element and the name in its parentheses.
+  CSSPseudoElement* EnsureCSSPseudoElement(PseudoId pseudo_id,
+                                           std::u16string_view argument);
 
   // Blink's SetAttributeWithValidation(): sets the value of `attribute`, a
   // node of this element's, to what Trusted Types give for `value`, unless
@@ -1183,6 +1204,8 @@ class Element : public Node {
   cppgc::Member<InlineStylePropertyMap> attribute_style_map_;
   // Null until a page asks for one.
   cppgc::Member<ComputedStyleMaps> computed_style_maps_;
+  // What pseudo() gave, but for what is in ::view-transition, which that has.
+  WeakHeapVector<CSSPseudoElement> css_pseudo_elements_;
   cppgc::Member<ShadowRoot> shadow_root_;
 
   scoped_refptr<const ComputedStyle> computed_style_;
@@ -1192,6 +1215,7 @@ class Element : public Node {
   std::unique_ptr<PseudoElementStyles> pseudo_element_styles_;
   scoped_refptr<const ComputedStyle> box_style_;
   cppgc::Member<PseudoElementData> pseudo_elements_;
+  std::unique_ptr<ContainerSize> container_size_;
   // Null until a random() of the element's own asks for a value.
   std::unique_ptr<std::map<std::u16string, double>> random_base_values_;
 };

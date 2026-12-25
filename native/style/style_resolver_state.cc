@@ -69,6 +69,7 @@
 
 #include "base/check_op.h"
 #include "mitto/css/css_color_values.h"
+#include "mitto/css/property_registry.h"
 #include "mitto/style/font_size_style.h"
 
 namespace mitto {
@@ -84,7 +85,10 @@ StyleResolverState::StyleResolverState(const Options& options)
                    : ComputedStyleBuilder(options.initial_style,
                                           options.parent_style,
                                           options.shadow_boundary)),
-      font_builder_(builder_, options.font_cache, options.quirks_mode) {
+      font_builder_(builder_,
+                    options.font_cache,
+                    options.quirks_mode,
+                    options.font_selector) {
   DCHECK_EQ(is_for_highlight(), !!options.originating_style);
   if (is_for_highlight()) {
     builder_.CopyHighlightPropertiesFrom(*options.originating_style);
@@ -97,6 +101,13 @@ StyleResolverState::StyleResolverState(const Options& options)
 
 StyleResolverState::~StyleResolverState() = default;
 
+const PropertyRegistration* StyleResolverState::Registration(
+    std::u16string_view name) const {
+  return options_.property_registry
+             ? options_.property_registry->Registration(name)
+             : nullptr;
+}
+
 const CssToLengthConversionData& StyleResolverState::LengthConversionData() {
   if (!conversion_data_) {
     conversion_data_.emplace(builder_, &parent_style(), root_style(),
@@ -104,8 +115,9 @@ const CssToLengthConversionData& StyleResolverState::LengthConversionData() {
                              length_conversion_flags_, &element());
     conversion_data_->SetValueTree(value_tree_);
     if (has_line_height_) {
+      // By the document element's own style, whatever root_style() is.
       conversion_data_->SetLineHeights(
-          {builder_.GetFontSizeStyle(), root_style()});
+          {builder_.GetFontSizeStyle(), options_.root_style});
     }
   }
   return *conversion_data_;

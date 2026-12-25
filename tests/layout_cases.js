@@ -479,6 +479,218 @@
     record.push(getComputedStyle(popover).display);
     return record;
   });
+  // What follows reads the z-index that a rule gives where its query holds.
+  const queries = (conditions, name = "") =>
+    conditions.map((condition, i) => `@container ${name} ${condition} { .q${i} { z-index: 1 } }`).join("\n");
+  const answers = (count) =>
+    Array.from({ length: count }, (_, i) => `<i class=q${i}></i>`).join("");
+  const answered = (container) =>
+    [...container.querySelectorAll("i")].map((e) => (getComputedStyle(e).zIndex === "1" ? 1 : 0)).join("");
+  run("queries of the size of a container", ({ root }) => {
+    const conditions = [
+      "(width = 200px)", "(width > 200px)", "(width >= 200px)", "(min-width: 201px)", "(max-width: 200px)", "(width)",
+      "(height = 100px)", "(height < 100.5px)", "(min-height: 100px)", "(height)", "(inline-size = 200px)",
+      "(block-size = 100px)", "(150px < width < 250px)", "(250px > width >= 201px)", "(aspect-ratio = 2 / 1)",
+      "(min-aspect-ratio: 3 / 1)", "(orientation: landscape)", "(orientation: portrait)", "not (width > 200px)",
+      "(width > 200px) or (height = 100px)", "(width = 20em)", "(width = 10rem)", "(width = calc(150px + 5em))",
+      "(inline-size > 100px) and (block-size > 100px)", "(width: 200px)", "(unknown: 200px)", "not (unknown: 200px)",
+    ];
+    const boxes = {
+      size: "container-type: size; width: 200px; height: 100px; font-size: 10px",
+      inline: "container-type: inline-size; width: 200px; height: 100px; font-size: 10px",
+      padded: "container-type: size; width: 200px; height: 100px; padding: 10px; border: 5px solid; margin: 7px",
+      "border-box": "container-type: size; box-sizing: border-box; width: 200px; height: 100px; padding: 10px",
+      auto: "container-type: size",
+      percent: "container-type: size; width: 40%; height: 50%",
+      least: "container-type: size; width: 10px; min-width: 200px; min-height: 100px",
+      "block flow": "container-type: size; width: 200px; height: 100px; writing-mode: vertical-rl",
+      "block flow, inline size": "container-type: inline-size; width: 200px; height: 100px; writing-mode: vertical-rl",
+      zoomed: "container-type: size; width: 200px; height: 100px; zoom: 2",
+      positioned: "container-type: size; position: absolute; left: 0; width: 200px; top: 0; height: 100px",
+      none: "container-type: size; width: 200px; height: 100px; display: none",
+      contents: "container-type: size; width: 200px; height: 100px; display: contents",
+      inlined: "container-type: size; width: 200px; height: 100px; display: inline",
+      "table cell": "container-type: size; width: 200px; height: 100px; display: table-cell",
+      normal: "width: 200px; height: 100px",
+    };
+    return Object.fromEntries(
+      Object.entries(boxes).map(([name, style]) => {
+        root.innerHTML = `<style>${queries(conditions)}</style><div style="height: 200px; position: relative">
+          <div id=c style="${style}">${answers(conditions.length)}</div></div>`;
+        return [name, answered(root)];
+      }),
+    );
+  });
+  run("containers in containers", ({ root, element }) => {
+    const conditions = ["(width > 100px)", "outer (width > 100px)", "inner (width > 100px)", "(height > 10px)"];
+    root.innerHTML = `<style>${queries(conditions)}
+      @container outer (width > 200px) { #inner { width: 150px } }
+      @container inner (width > 120px) { #child { width: 33px } }
+      @container (width > 140px) { @container outer (width > 300px) { #child { height: 44px } } }</style>
+      <div id=outer style="container: outer / size; width: 200px; height: 50px">
+        <div id=inner style="container: inner / inline-size"><div id=child></div>${answers(conditions.length)}</div>
+      </div>`;
+    const child = getComputedStyle(element("child"));
+    const read = () => [answered(root), getComputedStyle(element("inner")).width, child.width, child.height];
+    const record = [read()];
+    element("inner").style.width = "90px";
+    record.push(read());
+    element("inner").style.width = "";
+    for (const width of ["250px", "350px", "80px"]) {
+      element("outer").style.width = width;
+      record.push(read());
+    }
+    element("outer").style.containerType = "normal";
+    record.push(read());
+    element("outer").style.containerType = "inline-size";
+    element("outer").style.width = "500px";
+    record.push(read());
+    return record;
+  });
+  sizes(
+    "units of containers",
+    `<style>.u { width: 10cqw; height: 10cqh; margin: 1cqi 1cqb 1cqmin 1cqmax }</style>
+     <div style="container-type: size; width: 200px; height: 100px"><div id=both class=u></div>
+       <div style="container-type: inline-size; width: 150px; height: 70px"><div id=inline class=u></div>
+         <div style="container-type: size; writing-mode: vertical-lr; width: 50px; height: 90px">
+           <div id=vertical class=u></div><div id=horizontal class=u style="writing-mode: horizontal-tb"></div></div>
+       </div>
+       <div id=self class=u style="container-type: size"><div id=child class=u></div></div>
+       <div id=calculated style="width: calc(50cqw - 10cqh + 1px); min-height: max(5cqh, 2px)"></div>
+       <div style="font-size: 10cqh"><div id=font style="width: 2em"></div></div>
+       <div style="zoom: 2"><div id=zoomed class=u></div></div>
+     </div>
+     <div style="container-type: size; width: 200px; height: 100px; zoom: 2"><div id=in-zoom class=u></div></div>
+     <div style="container-type: size; width: 200px; height: 100px; padding: 20px"><div id=padded class=u></div></div>`,
+    "width height margin",
+  );
+  run("units without a container", ({ root, element }) => {
+    root.innerHTML = `<div id=e style="width: 10cqw; height: 10cqh"></div>
+      <div style="container-type: inline-size; width: 300px"><div id=f style="width: 10cqw; height: 10cqh"></div></div>
+      <div style="container-type: size; width: 300px; height: 50px; display: none">
+        <div id=g style="width: 10cqw; height: 10cqh"></div></div>`;
+    const near = (value, expected) => Math.abs(Number.parseFloat(value) - expected) < 0.1;
+    const [e, f, g] = ["e", "f", "g"].map((id) => getComputedStyle(element(id)));
+    return [
+      near(e.width, innerWidth / 10), near(e.height, innerHeight / 10), f.width, near(f.height, innerHeight / 10),
+      near(g.width, innerWidth / 10), near(g.height, innerHeight / 10),
+    ];
+  });
+  run("units in queries", ({ root }) => {
+    const conditions = [
+      "(width = 50cqw)", "(width = 25cqw)", "(width = 100cqw)", "(height = 50cqh)", "(width > 10cqb)", "(width = 5em)",
+      "(width = 5rem)",
+    ];
+    root.innerHTML = `<style>${queries(conditions, "c")}</style>
+      <div style="container-type: size; width: 200px; height: 100px; font-size: 10px">
+        <div style="container: c / size; width: 50%; height: 50%; font-size: 20px">${answers(conditions.length)}</div>
+      </div>`;
+    return answered(root);
+  });
+  run("boxes that come and go with a query", ({ root, element, read }) => {
+    root.innerHTML = `<style>
+      @container (width < 200px) { #a { display: none } #b { float: left; width: 30px } .c::before { content: "" } }
+      @container (width >= 300px) { #b { position: absolute; top: 5px; height: 9px } #d { display: contents } }
+      #a { height: 10px } #b { height: 20px } #e { height: 5px } #f { height: 3px }
+      .c::before { display: block; height: 7px }
+      @container (width > 250px) { #container::after { content: ""; display: block; height: 40px } }</style>
+      <div id=outer><div id=container style="container-type: inline-size; width: 220px">
+        <div id=a></div><div id=b></div><div id=c class=c></div><div id=d><div id=e></div></div></div><div id=f></div>
+      </div>`;
+    const record = [read("width height display")];
+    for (const width of ["190px", "260px", "300px", "199px", "220px"]) {
+      element("container").style.width = width;
+      record.push([read("width height"), getComputedStyle(element("container"), "::after").height]);
+    }
+    return record;
+  });
+  run("a container that changes", ({ root, element }) => {
+    root.innerHTML = `<style>#e { width: 33px } @container (width > 100px) { #e { width: 11px } }
+      @container (width <= 100px) { #e { width: 22px } }</style>
+      <div id=around style="width: 300px"><div id=c style="container-type: inline-size"><div id=e></div></div></div>
+      <div id=other style="container-type: size; width: 50px; height: 50px"></div>`;
+    const e = getComputedStyle(element("e"));
+    const c = element("c");
+    const record = [e.width];
+    const change = (f) => {
+      f();
+      record.push(e.width);
+    };
+    change(() => (element("around").style.width = "90px"));
+    change(() => (c.style.padding = "0 10px"));
+    change(() => (element("around").style.width = "110px"));
+    change(() => (c.style.padding = ""));
+    change(() => (c.style.display = "none"));
+    change(() => (c.style.display = ""));
+    change(() => (c.style.display = "inline"));
+    change(() => (c.style.display = "contents"));
+    change(() => (c.style.display = ""));
+    change(() => (c.style.containerType = ""));
+    change(() => (c.style.containerType = "size"));
+    change(() => element("other").append(element("e")));
+    change(() => (element("other").style.width = "101px"));
+    change(() => c.append(element("e")));
+    change(() => c.remove());
+    change(() => root.append(c));
+    return record;
+  });
+  run("a container that changes its slot", ({ root, element }) => {
+    root.innerHTML = `<style>b { display: block; top: 1px } @container (width > 100px) { b { top: 2px } }</style>
+      <div id=host><div id=c slot=wide style="container-type: inline-size"><b id=b></b></div></div>`;
+    element("host").attachShadow({ mode: "open" }).innerHTML =
+      "<slot name=wide></slot><div style='width: 50px'><slot name=narrow></slot></div>";
+    const style = getComputedStyle(element("b"));
+    const record = [style.top];
+    for (const slot of ["narrow", "wide", "none", "narrow"]) {
+      element("c").slot = slot;
+      record.push([style.top, style.width]);
+    }
+    return record;
+  });
+  run("a container in hidden content", ({ root, element }) => {
+    root.innerHTML = `<style>#c { container-type: inline-size; width: 200px } p { width: 10cqw }
+      @container (width > 100px) { p { z-index: 1 } }</style><div id=o><div id=c><p id=e></p></div></div>`;
+    const style = getComputedStyle(element("e"));
+    // A unit without a container goes by the window.
+    const read = () => {
+      const byWindow = Math.abs(Number.parseFloat(style.width) - innerWidth / 10) < 0.1;
+      return `${byWindow ? "window" : style.width} ${style.zIndex}`;
+    };
+    const record = [read()];
+    const change = (f) => {
+      f();
+      record.push(read());
+    };
+    const c = element("c");
+    change(() => (element("o").style.contentVisibility = "hidden"));
+    change(() => element("e").style.setProperty("--x", "1"));
+    change(() => (c.style.display = "none"));
+    change(() => (c.style.display = "contents"));
+    change(() => (c.style.display = ""));
+    change(() => (c.style.containerType = "normal"));
+    change(() => (c.style.containerType = ""));
+    change(() => (element("o").style.contentVisibility = ""));
+    return record;
+  });
+  run("containers of shadow trees", ({ root }) => {
+    root.innerHTML = `<style>@container (width > 100px) { b { width: 10px } } b { display: block; width: 1px }</style>
+      <div id=host style="container-type: inline-size; width: 200px"><b id=slotted></b></div>`;
+    const host = root.querySelector("#host");
+    const shadow = host.attachShadow({ mode: "open" });
+    shadow.innerHTML = `<style>@container (width > 100px) { p { width: 20px } ::slotted(b) { height: 30px } }
+      p { margin: 0; width: 2px }</style>
+      <div style="container-type: inline-size; width: 50px"><slot></slot></div><p></p>`;
+    const read = () => {
+      const slotted = getComputedStyle(host.firstChild);
+      return [slotted.width, slotted.height, getComputedStyle(shadow.querySelector("p")).width];
+    };
+    const record = [read()];
+    shadow.querySelector("div").style.width = "150px";
+    record.push(read());
+    host.style.width = "90px";
+    record.push(read());
+    return record;
+  });
   run("the root element and the body", () => {
     const html = document.documentElement;
     const body = document.body;
@@ -488,7 +700,13 @@
     body.style.cssText = "margin: 10%; height: 50px";
     record.push(getComputedStyle(body).width, getComputedStyle(body).margin, getComputedStyle(html).height);
     body.style.cssText = "writing-mode: vertical-rl";
-    record.push(getComputedStyle(html).writingMode, getComputedStyle(body).writingMode);
+    record.push(getComputedStyle(html).writingMode, getComputedStyle(body).writingMode, getComputedStyle(body).width);
+    html.style.cssText = "container-type: inline-size; width: 300px";
+    body.innerHTML = `<style>@container (width < 301px) { body { margin: 20px; overflow: clip } }</style>`;
+    record.push(getComputedStyle(body).width, getComputedStyle(body).overflow);
+    html.style.width = "400px";
+    record.push(getComputedStyle(body).width, getComputedStyle(body).overflow);
+    body.textContent = "";
     html.removeAttribute("style");
     body.removeAttribute("style");
     return record;

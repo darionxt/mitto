@@ -15,11 +15,15 @@
 #ifndef MITTO_STYLE_COMPUTED_VALUE_H_
 #define MITTO_STYLE_COMPUTED_VALUE_H_
 
+#include <stdint.h>
+
 #include <optional>
+#include <vector>
 
 #include "base/memory/scoped_refptr.h"
 #include "mitto/css/css_property_id.h"
 #include "mitto/css/css_value.h"
+#include "mitto/geometry/layout_unit.h"
 
 namespace mitto {
 
@@ -32,12 +36,29 @@ enum class CssValuePhase {
   kResolvedValue,
 };
 
+// What layout made of a grid's tracks in one axis.
+struct UsedGridTracks {
+  // The size of each, implicit ones too, in layout's pixels.
+  std::vector<LayoutUnit> sizes;
+  // Where the explicit grid starts and ends, as numbers of tracks.
+  uint32_t explicit_start = 0;
+  uint32_t explicit_end = 0;
+  // The tracks that repeat(auto-fill, ...) or repeat(auto-fit, ...) gave.
+  uint32_t auto_repeat_track_count = 0;
+  // Whether the tracks are the parent grid's.
+  bool is_subgrid = false;
+};
+
 // The lengths that a box has after layout.
 class UsedLengths {
  public:
   // In layout's pixels, or none where the resolved value of the property, a
   // physical longhand, is the computed one.
   virtual std::optional<float> LengthOf(CssPropertyId longhand) const = 0;
+  // The tracks in the axis of `longhand`, which is grid-template-columns or
+  // grid-template-rows, or none for a box that is no grid.
+  virtual std::optional<UsedGridTracks> GridTracksOf(
+      CssPropertyId longhand) const = 0;
 
  protected:
   ~UsedLengths() = default;

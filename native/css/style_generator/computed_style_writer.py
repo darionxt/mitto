@@ -193,6 +193,7 @@ TYPES: Mapping[str, FieldType] = {
         "GridTrackList",
     ),
     **_of("mitto/style/style_image.h", "StyleImage"),
+    **_of("mitto/style/style_initial_data.h", "StyleInitialData"),
     **_of(
         "mitto/style/style_paint_types.h",
         "CursorList",
@@ -241,7 +242,6 @@ WITHOUT_PORT: frozenset[str] = frozenset(
         "StyleAnimatedSources",
         "StyleBaseData",
         "StyleHighlightData",
-        "StyleInitialData",
         "StyleUAShadowHostData",
         "Vector<String>",
     }

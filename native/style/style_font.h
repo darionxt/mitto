@@ -131,9 +131,10 @@
 #include "base/memory/raw_ptr.h"
 #include "base/memory/ref_counted.h"
 #include "base/memory/scoped_refptr.h"
-#include "base/numerics/safe_conversions.h"
 #include "mitto/fonts/font_description.h"
 #include "mitto/fonts/font_orientation.h"
+#include "mitto/fonts/font_selection_types.h"
+#include "mitto/fonts/font_size_adjust.h"
 #include "mitto/fonts/font_width_variant.h"
 #include "mitto/fonts/text_spacing_trim.h"
 #include "mitto/style/length.h"
@@ -141,25 +142,14 @@
 namespace mitto::fonts {
 class Font;
 class FontCache;
+class FontSelector;
 }  // namespace mitto::fonts
 
 namespace mitto {
 
 class CssValue;
 
-// A weight, a stretch in percent or a slope in degrees, which counts in
-// quarters. Any rest is cut off.
-class FontSelectionValue {
- public:
-  explicit constexpr FontSelectionValue(double value)
-      : quarters_(base::saturated_cast<int16_t>(value * 4)) {}
-
-  constexpr bool operator==(const FontSelectionValue&) const = default;
-  constexpr float value() const { return quarters_ / 4.0f; }
-
- private:
-  int16_t quarters_;
-};
+using fonts::FontSelectionValue;
 
 struct StyleFontDescription {
   using GenericFamily = fonts::FontDescription::GenericFamily;
@@ -183,7 +173,7 @@ struct StyleFontDescription {
     kTitlingCaps,
   };
 
-  enum class VariantPosition : uint8_t { kNormal, kSub, kSuper };
+  using VariantPosition = fonts::FontDescription::VariantPosition;
   enum class VariantEmoji : uint8_t { kNormal, kText, kEmoji, kUnicode };
   enum class Smoothing : uint8_t {
     kAuto,
@@ -208,63 +198,11 @@ struct StyleFontDescription {
     LigaturesState contextual = LigaturesState::kNormal;
   };
 
-  struct VariantNumeric {
-    enum class Figure : uint8_t { kNormal, kLining, kOldstyle };
-    enum class Spacing : uint8_t { kNormal, kProportional, kTabular };
-    enum class Fraction : uint8_t { kNormal, kDiagonal, kStacked };
-
-    bool operator==(const VariantNumeric& other) const = default;
-
-    Figure figure = Figure::kNormal;
-    Spacing spacing = Spacing::kNormal;
-    Fraction fraction = Fraction::kNormal;
-    bool ordinal = false;
-    bool slashed_zero = false;
-  };
-
-  struct VariantEastAsian {
-    enum class Form : uint8_t {
-      kNormal,
-      kJis78,
-      kJis83,
-      kJis90,
-      kJis04,
-      kSimplified,
-      kTraditional,
-    };
-    enum class Width : uint8_t { kNormal, kFull, kProportional };
-
-    bool operator==(const VariantEastAsian& other) const = default;
-
-    Form form = Form::kNormal;
-    Width width = Width::kNormal;
-    bool ruby = false;
-  };
-
-  // font-size-adjust, where no number is from-font.
-  struct SizeAdjust {
-    enum class Metric : uint8_t {
-      kExHeight,
-      kCapHeight,
-      kChWidth,
-      kIcWidth,
-      kIcHeight,
-    };
-
-    bool operator==(const SizeAdjust& other) const = default;
-
-    Metric metric = Metric::kExHeight;
-    std::optional<float> value;
-  };
-
-  // A tag of four characters with its value.
+  using VariantNumeric = fonts::FontDescription::VariantNumeric;
+  using VariantEastAsian = fonts::FontDescription::VariantEastAsian;
+  using SizeAdjust = fonts::FontSizeAdjust;
   template <typename T>
-  struct Setting {
-    bool operator==(const Setting& other) const = default;
-
-    std::string tag;
-    T value;
-  };
+  using Setting = fonts::FontSetting<T>;
 
   // What only shaping would take apart, held as its computed value and
   // compared by it. Null for `normal`.
@@ -367,8 +305,11 @@ class StyleFont : public base::RefCounted<StyleFont> {
   // The font of the initial style, which no text is measured with.
   static scoped_refptr<const StyleFont> Initial();
 
-  // `cache`, which outlives the font, has the Machine's fonts.
-  StyleFont(StyleFontDescription description, fonts::FontCache& cache);
+  // `cache`, which outlives the font, has the Machine's fonts, and `selector`
+  // the document's own faces, if it can have any.
+  StyleFont(StyleFontDescription description,
+            fonts::FontCache& cache,
+            fonts::FontSelector* selector = nullptr);
   StyleFont(const StyleFont&) = delete;
   StyleFont& operator=(const StyleFont&) = delete;
 
@@ -378,8 +319,8 @@ class StyleFont : public base::RefCounted<StyleFont> {
     return description_;
   }
 
-  // A font of the same cache with another description, as Blink makes one
-  // with the font selector of the font before.
+  // A font of the same cache and selector with another description, as Blink
+  // makes one with the font selector of the font before.
   scoped_refptr<const StyleFont> WithDescription(
       StyleFontDescription description) const;
 
@@ -390,12 +331,15 @@ class StyleFont : public base::RefCounted<StyleFont> {
   friend class base::RefCounted<StyleFont>;
 
   StyleFont();
-  StyleFont(StyleFontDescription description, fonts::FontCache* cache);
+  StyleFont(StyleFontDescription description,
+            fonts::FontCache* cache,
+            fonts::FontSelector* selector);
   ~StyleFont();
 
   const StyleFontDescription description_;
   // Null for the initial style's font.
   const raw_ptr<fonts::FontCache> cache_;
+  const scoped_refptr<fonts::FontSelector> selector_;
   mutable std::unique_ptr<const fonts::Font> font_;
 };
 

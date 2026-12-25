@@ -36,6 +36,24 @@ namespace mitto {
 
 class ConstraintSpaceBuilder;
 
+// What a subgrid takes from the grid that holds it: the sizes of its tracks and
+// the rest of its GridLayoutSubtree. That is on V8's C++ heap, which nothing
+// here knows, so GridLayoutSubtreeHolder in grid/grid_data.h, the only class of
+// it, holds it for the space.
+class GridLayoutSubtreeHandle
+    : public base::RefCounted<GridLayoutSubtreeHandle> {
+ public:
+  bool operator==(const GridLayoutSubtreeHandle& other) const {
+    return Equals(other);
+  }
+
+ protected:
+  friend class base::RefCounted<GridLayoutSubtreeHandle>;
+  virtual ~GridLayoutSubtreeHandle() = default;
+
+  virtual bool Equals(const GridLayoutSubtreeHandle& other) const = 0;
+};
+
 enum FragmentationType { kFragmentNone, kFragmentColumn };
 
 // "adjoining" objects (either floats or inline-level OOF-positioned nodes) are
@@ -637,6 +655,11 @@ class ConstraintSpace final {
     return rare_data_ && rare_data_->should_force_margin_trim_end;
   }
 
+  // GetGridLayoutSubtreeOf() in grid/grid_data.h gives the subtree in it.
+  const GridLayoutSubtreeHandle* GetGridLayoutSubtree() const {
+    return rare_data_ ? rare_data_->grid_layout_subtree.get() : nullptr;
+  }
+
   LogicalBoxSides IgnoreMarginsForStretch() const {
     return LogicalBoxSides(bitfields_.ignore_margins_for_stretch_inline_start,
                            bitfields_.ignore_margins_for_stretch_inline_end,
@@ -754,6 +777,7 @@ class ConstraintSpace final {
         kIndefiniteSize;
     LayoutUnit fragmentainer_block_size = kIndefiniteSize;
     LayoutUnit fragmentainer_offset;
+    scoped_refptr<const GridLayoutSubtreeHandle> grid_layout_subtree;
 
     bool is_pushed_by_floats : 1 = false;
     bool is_restricted_block_size_table_cell : 1 = false;

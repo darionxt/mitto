@@ -753,6 +753,22 @@ TEST(StyleInvalidationTest, ParentsWithEqualProperties) {
             "color: rgb(0, 0, 255)");
 }
 
+// Also those that are of an earlier version than the container's own.
+TEST(StyleInvalidationTest, StylesInContainer) {
+  const StyledDocument document(
+      u"<div id=a><div id=b><p id=c></p></div></div><p id=d></p>");
+  EXPECT_EQ(Kept(document, u"abcd",
+                 [&] { document.Engine().ClearStylesIn(document.ById(u"a")); }),
+            "ad");
+  EXPECT_EQ(Kept(document, u"abcd",
+                 [&] {
+                   Set(document, u"d", u"style", u"width: 1px");
+                   document.StyleOf(u"a");
+                   document.Engine().ClearStylesIn(document.ById(u"a"));
+                 }),
+            "a");
+}
+
 TEST(StyleInvalidationTest, SameStylesAsOfFullRenewal) {
   for (size_t sheet = 0; sheet < kSheets.size(); ++sheet) {
     for (uint32_t seed = 0; seed < 12; ++seed) {

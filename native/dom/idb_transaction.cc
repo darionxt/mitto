@@ -20,14 +20,9 @@
 // ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
 // THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-//
-// Copyright 2019 The Chromium Authors
-// Use of this source code is governed by a BSD-style license that can be
-// found in the LICENSE file of Chromium's source tree.
 
 #include "mitto/dom/idb_transaction.h"
 
-#include <map>
 #include <memory>
 #include <string>
 #include <utility>
@@ -37,12 +32,12 @@
 #include "base/check.h"
 #include "base/check_op.h"
 #include "base/functional/bind.h"
-#include "base/no_destructor.h"
 #include "base/notreached.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/exception_state.h"
+#include "mitto/bindings/per_isolate_data.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_idb_transaction.h"
 #include "mitto/dom/dom_exception.h"
@@ -101,36 +96,6 @@ PageIndexedDbCallback TooLargePutAnswer(size_t estimated_size) {
   return answer;
 }
 
-// The tasks of each isolate's next checkpoint. The Page program has one
-// isolate, on its main thread.
-std::vector<base::OnceClosure>& EndOfMicrotaskCheckpointTasks(
-    v8::Isolate* isolate) {
-  static base::NoDestructor<
-      std::map<v8::Isolate*, std::vector<base::OnceClosure>>>
-      tasks;
-  const auto [found, inserted] = tasks->try_emplace(isolate);
-  if (inserted) {
-    isolate->AddMicrotasksCompletedCallback([](v8::Isolate* isolate, void*) {
-      // EventLoop::RunEndOfMicrotaskCheckpointTasks(): those queued
-      // while these run wait for the next checkpoint.
-      std::vector<base::OnceClosure> due;
-      due.swap(EndOfMicrotaskCheckpointTasks(isolate));
-      for (base::OnceClosure& task : due) {
-        std::move(task).Run();
-      }
-    });
-  }
-  return found->second;
-}
-
-// Blink's EventLoop::EnqueueEndOfMicrotaskCheckpointTask(): `task` runs once
-// the next microtask checkpoint has run its microtasks, which V8 tells the
-// isolate's microtasks completed callback, as it tells Blink's event loop.
-void EnqueueEndOfMicrotaskCheckpointTask(v8::Isolate* isolate,
-                                         base::OnceClosure task) {
-  EndOfMicrotaskCheckpointTasks(isolate).push_back(std::move(task));
-}
-
 }  // namespace
 
 // static
@@ -182,9 +147,8 @@ IDBTransaction::IDBTransaction(ExecutionContext* execution_context,
          mode_ == IndexedDbTransactionMode::kReadWrite);
 
   // Inactive once the task or the event that made it has run its microtasks.
-  EnqueueEndOfMicrotaskCheckpointTask(
-      v8::Isolate::GetCurrent(),
-      base::BindOnce(
+  bindings::PerIsolateData::From(v8::Isolate::GetCurrent())
+      ->EnqueueEndOfMicrotaskCheckpointTask(base::BindOnce(
           [](cppgc::Persistent<IDBTransaction> transaction) {
             // A transaction that finished meanwhile, as its context went, or
             // that a put failing inside put() left inactive, has nothing to
