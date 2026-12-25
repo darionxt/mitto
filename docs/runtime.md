@@ -1533,7 +1533,9 @@ A page learns its machine's fonts from how wide text comes out, so a Page has th
 
 Known Gaps of a document's faces:
 
-- A `url()` source loads nothing, so a face takes the next source that gives a font, or fails once text uses it, and `document.fonts.status` stays `loaded`. `load()`, `check()` and `ready` of `document.fonts` and its events are missing.
+- A `url()` source loads nothing, so a face takes the next source that gives a font. One whose sources are all of that kind stays `unloaded` once text uses it, and its `load()` fails. `document.fonts.status` stays `loaded`.
+- A face from `local()` loads at its `load()`, or once a script reads a layout with a text that uses it, and not as such a text is rendered, so a page that only awaits its `loaded` waits for ever.
+- `load()`, `check()` and `ready` of `document.fonts` and its events are missing.
 - A worker has no `self.fonts`, and `local()` finds no font in a face that a worker makes.
 - Two `<style>` elements with the same text have each their own faces, where Chrome, which parses such a text once, gives them the same ones.
 
