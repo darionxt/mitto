@@ -80,7 +80,8 @@ action("windows_font_list") {
 }
 
 source_set("windows_font_files") {
-  sources = [ "windows_font_files.h" ] + get_target_outputs(":windows_font_list")
+  sources =
+      [ "windows_font_files.h" ] + get_target_outputs(":windows_font_list")
   public_deps = [ "//base" ]
   deps = [ ":windows_font_list" ]
 }

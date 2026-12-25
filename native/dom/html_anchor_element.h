@@ -97,6 +97,12 @@ class HTMLAnchorElementBase : public HTMLElement, public UrlUtils {
   bool Draggable() const override;
   int32_t DefaultTabIndex() const override;
   bool IsInteractiveContent() const override;
+  // Element's: a link can have the focus, unless it is editable, as long as
+  // its style lets it, and sequential navigation reaches it, as Chrome tabs
+  // to links.
+  FocusableState SupportsFocus() const override;
+  FocusableState IsFocusableState() const override;
+  bool IsKeyboardFocusable() const override;
   // Node's: a link has activation behaviour, as Blink's has for one with
   // href, which a click that nothing canceled or handled runs before
   // DOMActivate: it follows the link. Without CleanUpActivationBehavior,

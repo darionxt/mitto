@@ -30,6 +30,8 @@
 #include <string>
 
 #include "base/check.h"
+#include "base/memory/scoped_refptr.h"
+#include "base/no_destructor.h"
 #include "base/strings/utf_string_conversion_utils.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/fonts/font.h"
@@ -173,6 +175,14 @@ bool ComputedStyleGetters::IsDisplayFlex() const {
 bool ComputedStyleGetters::IsDisplayWebkitBox() const {
   return Display() == EDisplay::kWebkitBox ||
          Display() == EDisplay::kWebkitInlineBox;
+}
+
+// static
+const ComputedGridTrackList& ComputedStyleGetters::ComputedGridTemplate(
+    const ComputedGridTrackList* template_tracks) {
+  static const base::NoDestructor<scoped_refptr<ComputedGridTrackList>> kEmpty(
+      base::MakeRefCounted<ComputedGridTrackList>());
+  return template_tracks ? *template_tracks : **kEmpty;
 }
 
 bool ComputedStyleGetters::IsDisplayGrid() const {
@@ -390,6 +400,14 @@ FontHeight ComputedStyleGetters::GetFontHeight() const {
       GetFontBaseline());
 }
 
+float ComputedStyleGetters::ComputedFontSize() const {
+  return GetFontDescription().computed_size;
+}
+
+LayoutUnit ComputedStyleGetters::ComputedFontSizeAsFixed() const {
+  return LayoutUnit::FromFloatRound(ComputedFontSize());
+}
+
 LayoutUnit ComputedStyleGetters::ComputedLineHeightAsFixed() const {
   const Length& line_height = LineHeight();
   // The font's own spacing, for normal.
@@ -398,9 +416,7 @@ LayoutUnit ComputedStyleGetters::ComputedLineHeightAsFixed() const {
         GetFont()->GetFont().PrimaryFont().metrics().line_spacing);
   }
   if (line_height.HasPercent()) {
-    return MinimumValueForLength(
-        line_height,
-        LayoutUnit::FromFloatRound(GetFontDescription().computed_size));
+    return MinimumValueForLength(line_height, ComputedFontSizeAsFixed());
   }
   DCHECK(line_height.IsFixed());
   return LayoutUnit::FromFloatRound(line_height.Pixels());

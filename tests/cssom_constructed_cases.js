@@ -487,5 +487,101 @@
     return [...record, texts(inserted)];
   });
 
+  // A shadow tree with another inside it, each with an adopted sheet, and the colors that its elements have in the
+  // document that they are in.
+  const treeWithSheets = () => {
+    const tree = { host: document.createElement("div"), inner: document.createElement("div") };
+    tree.root = tree.host.attachShadow({ mode: "open" });
+    tree.innerRoot = tree.inner.attachShadow({ mode: "open" });
+    tree.root.append(document.createElement("span"), tree.inner);
+    tree.innerRoot.append(document.createElement("span"));
+    tree.sheet = sheetOf(":host { color: blue; } span { color: green; }");
+    tree.innerSheet = sheetOf("span { color: purple; }");
+    tree.root.adoptedStyleSheets = [tree.sheet];
+    tree.innerRoot.adoptedStyleSheets = [tree.innerSheet];
+    tree.colors = () => [tree.host, tree.root.firstChild, tree.inner, tree.innerRoot.firstChild].map(
+      (element) => element.ownerDocument.defaultView.getComputedStyle(element).color,
+    );
+    return tree;
+  };
+  const red = ":host { color: red; } span { color: red; }";
+
+  await run("the styles of a shadow tree whose host was out of the document", () => {
+    const changes = {
+      "no change": () => {},
+      "another sheet": ({ root, sheet }) => { root.adoptedStyleSheets = [sheet, sheetOf(red)]; },
+      "another sheet by push()": ({ root }) => { root.adoptedStyleSheets.push(sheetOf(red)); },
+      "a sheet in the place of another": ({ root }) => { root.adoptedStyleSheets[0] = sheetOf(red); },
+      "no sheet": ({ root }) => { root.adoptedStyleSheets = []; },
+      "another sheet in the tree inside": ({ innerRoot }) => { innerRoot.adoptedStyleSheets = [sheetOf(red)]; },
+      "no sheet in the tree inside": ({ innerRoot }) => { innerRoot.adoptedStyleSheets.length = 0; },
+      "another rule": ({ sheet }) => { sheet.insertRule("span { color: red; }", 2); },
+      "no rule": ({ sheet }) => { sheet.deleteRule(1); },
+      "another declaration": ({ sheet }) => { sheet.cssRules[0].style.color = "red"; },
+      "another text": ({ sheet, innerSheet }) => { sheet.replaceSync(red); innerSheet.replaceSync(red); },
+      "a disabled sheet": ({ sheet }) => { sheet.disabled = true; },
+      "other media": ({ sheet }) => { sheet.media.mediaText = "print"; },
+    };
+    return Object.fromEntries(Object.entries(changes).map(([name, change]) => {
+      const tree = treeWithSheets();
+      document.body.append(tree.host);
+      const before = tree.colors();
+      tree.host.remove();
+      const out = tree.colors();
+      change(tree);
+      document.body.append(tree.host);
+      const after = tree.colors();
+      tree.host.remove();
+      return [name, { before, out, after }];
+    }));
+  });
+
+  await run("the styles of a shadow tree that moves in the document", () => {
+    const parent = document.createElement("p");
+    document.body.append(parent);
+    const moves = {
+      "append()": (host) => parent.append(host),
+      "moveBefore()": (host) => parent.moveBefore(host, null),
+    };
+    return Object.fromEntries(Object.entries(moves).map(([name, move]) => {
+      const tree = treeWithSheets();
+      document.body.append(tree.host);
+      const results = [tree.colors()];
+      move(tree.host);
+      results.push(tree.colors());
+      tree.sheet.replaceSync(red);
+      results.push(tree.colors());
+      tree.host.remove();
+      return [name, results];
+    }));
+  });
+
+  await run("the styles of a shadow tree that moves to another document", () => {
+    const frame = document.createElement("iframe");
+    document.body.append(frame);
+    const { contentWindow: window_, contentDocument: document_ } = frame;
+    const moves = {
+      "append()": (host, to) => to.body.append(host),
+      "adoptNode()": (host, to) => to.body.append(to.adoptNode(host)),
+    };
+    return Object.fromEntries(Object.entries(moves).map(([name, move]) => {
+      const tree = treeWithSheets();
+      document.body.append(tree.host);
+      const results = [tree.colors()];
+      move(tree.host, document_);
+      results.push(tree.colors());
+      const theirs = new window_.CSSStyleSheet();
+      theirs.replaceSync(red);
+      tree.root.adoptedStyleSheets = [theirs];
+      results.push(tree.colors());
+      move(tree.host, document);
+      results.push(tree.colors());
+      tree.root.adoptedStyleSheets = [tree.sheet];
+      results.push(tree.colors());
+      tree.host.remove();
+      return [name, results];
+    }));
+  });
+
   return JSON.stringify(cases);
 })();

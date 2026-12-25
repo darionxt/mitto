@@ -66,6 +66,12 @@ class HTMLDialogElement final : public HTMLElement {
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
   void Trace(cppgc::Visitor* visitor) const override;
 
+  // Element's: a dialog can have the focus, which sequential navigation
+  // gives it only for what makes any element focusable, such as a tabindex
+  // that is not negative.
+  FocusableState SupportsFocus() const override;
+  bool IsKeyboardFocusable() const override;
+
   // The members of the interface.
   const std::u16string& ReturnValue() const { return return_value_; }
   void SetReturnValue(const std::u16string& value) { return_value_ = value; }
