@@ -37,6 +37,7 @@
 #include "mitto/layout/scrollbars.h"
 #include "mitto/layout/simplified_layout_algorithm.h"
 #include "mitto/layout/space_utils.h"
+#include "mitto/layout/table/layout_table_cell.h"
 #include "mitto/layout/table/table_layout_algorithm.h"
 #include "mitto/layout/table/table_row_layout_algorithm.h"
 #include "mitto/layout/table/table_section_layout_algorithm.h"
@@ -108,7 +109,8 @@ MinMaxSizesResult ComputeMinMaxSizesWithAlgorithm(
   return result;
 }
 
-bool CanUseCachedIntrinsicInlineSizes(const MinMaxSizesInput& input,
+bool CanUseCachedIntrinsicInlineSizes(const ConstraintSpace& constraint_space,
+                                      const MinMaxSizesInput& input,
                                       const BlockNode& node) {
   // Obviously can't use the cache if our intrinsic logical widths are dirty.
   if (node.GetLayoutBox()->IntrinsicLogicalWidthsDirty()) {
@@ -129,6 +131,14 @@ bool CanUseCachedIntrinsicInlineSizes(const MinMaxSizesInput& input,
        style.PaddingBottom().HasPercent() ||
        style.PaddingLeft().HasPercent())) {
     return false;
+  }
+
+  if (const auto* const cell =
+          DynamicTo<LayoutTableCell>(node.GetLayoutBox())) {
+    if (cell->IntrinsicLogicalWidthsBorderSizes() !=
+        constraint_space.TableCellBorders()) {
+      return false;
+    }
   }
 
   // We may have something like:
@@ -619,7 +629,8 @@ MinMaxSizesResult BlockNode::ComputeMinMaxSizes(
   }
 
   std::optional<MinMaxSizesResult> result;
-  if (CanUseCachedIntrinsicInlineSizes(updated_input, *this)) {
+  if (CanUseCachedIntrinsicInlineSizes(constraint_space, updated_input,
+                                       *this)) {
     if (!box_->IntrinsicLogicalWidthsDependsOnBlockConstraints()) {
       // If we don't have a descendant which depends on our block constraints,
       // we can use the cached sizes directly. This means we can avoid
@@ -652,6 +663,10 @@ MinMaxSizesResult BlockNode::ComputeMinMaxSizes(
     // Update the cache with this intermediate value.
     box_->SetIntrinsicLogicalWidths(
         fragment_geometry.border_box_size.block_size, *result);
+    if (auto* const cell = DynamicTo<LayoutTableCell>(box_.Get())) {
+      cell->SetIntrinsicLogicalWidthsBorderSizes(
+          constraint_space.TableCellBorders());
+    }
   }
 
   if (has_aspect_ratio) {

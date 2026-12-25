@@ -507,9 +507,7 @@ bool HTMLFormElement::CheckValidity() {
 }
 
 bool HTMLFormElement::ReportValidity() {
-  // ValidateInteractively(), without what needs the focus and the layout.
-  ListedElement::List unhandled_invalid_controls;
-  return !CheckInvalidControlsAndCollectUnhandled(&unhandled_invalid_controls);
+  return ValidateInteractively();
 }
 
 bool HTMLFormElement::IsValidElement() const {
@@ -645,9 +643,43 @@ void HTMLFormElement::RequestSubmit(HTMLElement* submitter,
 }
 
 bool HTMLFormElement::ValidateInteractively() {
-  std::vector<cppgc::Persistent<ListedElement>> unhandled_invalid_controls;
-  return CheckInvalidControlsAndCollectUnhandled(&unhandled_invalid_controls) ==
-         0;
+  ListedElement::List unhandled_invalid_controls;
+  if (CheckInvalidControlsAndCollectUnhandled(&unhandled_invalid_controls) ==
+      0) {
+    return true;
+  }
+  // Whether each can have the focus needs the layout.
+  GetDocument().UpdateStyleAndLayout();
+  for (const cppgc::Persistent<ListedElement>& unhandled :
+       unhandled_invalid_controls) {
+    if (unhandled->ValidationAnchorOrHostIsFocusable()) {
+      unhandled->ShowValidationMessage();
+      break;
+    }
+  }
+  // The focus's listeners may have moved the form to another document.
+  if (GetDocument().GetFrame()) {
+    for (const cppgc::Persistent<ListedElement>& unhandled :
+         unhandled_invalid_controls) {
+      if (unhandled->ValidationAnchorOrHostIsFocusable()) {
+        continue;
+      }
+      // Element::AddConsoleMessage(): its document's window, if any.
+      Window* const window =
+          unhandled->ToHTMLElement().GetDocument().DefaultView();
+      if (!window) {
+        continue;
+      }
+      const std::u16string* const name =
+          unhandled->ToHTMLElement().FindAttribute(u"name");
+      window->AddConsoleMessage(
+          ConsoleLevel::kError,
+          base::StrCat({"An invalid form control with name='",
+                        name ? base::UTF16ToUTF8(*name) : std::string(),
+                        "' is not focusable."}));
+    }
+  }
+  return false;
 }
 
 void HTMLFormElement::PrepareForSubmission(const Event* event,

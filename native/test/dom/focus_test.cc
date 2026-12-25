@@ -32,7 +32,10 @@
 #include "mitto/dom/focus_controller.h"
 #include "mitto/dom/focus_params.h"
 #include "mitto/dom/focusgroup.h"
+#include "mitto/dom/html_dialog_element.h"
 #include "mitto/dom/html_element.h"
+#include "mitto/dom/node.h"
+#include "mitto/dom/popover_data.h"
 #include "mitto/dom/shadow_root.h"
 #include "mitto/geometry/layout_unit.h"
 #include "mitto/geometry/physical_size.h"
@@ -55,6 +58,7 @@ class BoxedDocument {
         tree_(bindings::MakeGarbageCollected<BoxTree>(*document_,
                                                       document_.Engine())) {}
 
+  Document* operator->() const { return document_.operator->(); }
   Element& ById(std::u16string_view id) const { return document_.ById(id); }
   void Update() const { tree_->Update(); }
   // The same, and their layout, which gives a flexbox's items their order.
@@ -215,6 +219,130 @@ TEST(FocusTest, Inertness) {
   document.ById(u"inert").RemoveAttribute(std::u16string(u"inert"));
   EXPECT_EQ(Focusable(document, {u"inert", u"in-inert"}),
             (std::vector<std::string>{"inert", "in-inert"}));
+}
+
+// A modal dialog makes the rest of the document inert until it goes, also where
+// its removal reaches no style of the rest by itself.
+TEST(FocusTest, InertnessOfModalDialog) {
+  const BoxedDocument document(
+      u"<!DOCTYPE html><body><p id=outside tabindex=0>o</p>"
+      u"<div><dialog id=dialog open><p id=inside tabindex=0>i</p></dialog>"
+      u"</div><dialog id=other open></dialog>");
+  auto& dialog = static_cast<HTMLDialogElement&>(document.ById(u"dialog"));
+  EXPECT_EQ(Focusable(document, {u"outside", u"inside"}),
+            (std::vector<std::string>{"outside", "inside"}));
+  dialog.SetIsModal(true);
+  EXPECT_EQ(Focusable(document, {u"outside", u"inside"}),
+            (std::vector<std::string>{"inside"}));
+  // A dialog above it that is not modal, as one that shows as a popover,
+  // changes nothing.
+  document->AddToTopLayer(document.ById(u"other"));
+  EXPECT_EQ(document->ActiveModalDialog(), &dialog);
+  dialog.SetIsModal(false);
+  EXPECT_FALSE(document->ActiveModalDialog());
+  EXPECT_EQ(Focusable(document, {u"outside", u"inside"}),
+            (std::vector<std::string>{"outside", "inside"}));
+  dialog.SetIsModal(true);
+  EXPECT_EQ(Focusable(document, {u"outside", u"inside"}),
+            (std::vector<std::string>{"inside"}));
+  bindings::ExceptionState exception_state(v8::Isolate::GetCurrent());
+  dialog.Remove(exception_state);
+  EXPECT_FALSE(document->ActiveModalDialog());
+  EXPECT_EQ(Focusable(document, {u"outside"}),
+            (std::vector<std::string>{"outside"}));
+}
+
+// A modal dialog escapes the inertness that it inherits, and not its own.
+TEST(FocusTest, InertnessOfModalDialogInAnInertParent) {
+  const BoxedDocument document(
+      u"<!DOCTYPE html><body><div inert>"
+      u"<dialog id=dialog open><p id=in-dialog tabindex=0>d</p></dialog>"
+      u"<dialog id=inert inert open><p id=in-inert tabindex=0>i</p></dialog>"
+      u"<dialog id=inherits style='interactivity: inherit' open>"
+      u"<p id=in-inherits tabindex=0>h</p></dialog></div>");
+  const auto focusable_with_modal = [&](std::u16string_view id) {
+    auto& dialog = static_cast<HTMLDialogElement&>(document.ById(id));
+    dialog.SetIsModal(true);
+    const std::vector<std::string> focusable =
+        Focusable(document, {u"in-dialog", u"in-inert", u"in-inherits"});
+    dialog.SetIsModal(false);
+    return focusable;
+  };
+  EXPECT_EQ(focusable_with_modal(u"dialog"),
+            (std::vector<std::string>{"in-dialog"}));
+  EXPECT_EQ(focusable_with_modal(u"inert"), std::vector<std::string>());
+  EXPECT_EQ(focusable_with_modal(u"inherits"),
+            (std::vector<std::string>{"in-inherits"}));
+}
+
+// A dialog and a popover hold the element that gets the focus back weakly, so
+// one that left the document goes. A collection takes what looks like a pointer
+// on the stack for one, which may keep a few.
+TEST(FocusTest, RemovedElementToFocusAgainIsCollected) {
+  constexpr size_t kCount = 20;
+  std::u16string markup = u"<!DOCTYPE html><body>";
+  for (size_t i = 0; i < kCount; ++i) {
+    markup += u"<p tabindex=0>p</p><dialog></dialog>";
+  }
+  const BoxedDocument document(markup);
+  std::vector<cppgc::WeakPersistent<Element>> focused;
+  std::vector<cppgc::Persistent<PopoverData>> popovers;
+  for (Node* node = document->Body()->FirstChild(); node;
+       node = node->NextSibling()->NextSibling()) {
+    auto& element = static_cast<Element&>(*node);
+    document.Update();
+    document->SetFocusedElement(&element, FocusParams());
+    EXPECT_EQ(document->FocusedElement(), &element);
+    static_cast<HTMLDialogElement&>(*element.NextSibling()).SetFocusForDialog();
+    popovers.emplace_back(
+        bindings::MakeGarbageCollected<PopoverData>(PopoverValueType::kAuto));
+    popovers.back()->set_previously_focused_element(&element);
+    popovers.back()->set_invoker(&element);
+    focused.emplace_back(&element);
+  }
+  const auto collect = [&] {
+    v8::Isolate::GetCurrent()->LowMemoryNotification();
+    std::erase_if(focused, [](const cppgc::WeakPersistent<Element>& element) {
+      return !element;
+    });
+    return focused.size();
+  };
+
+  bindings::ExceptionState exception_state(v8::Isolate::GetCurrent());
+  for (const cppgc::WeakPersistent<Element>& element : focused) {
+    document->Body()->RemoveChild(element.Get(), exception_state);
+  }
+  document.Update();
+  // The popovers hold their invokers strongly, which keeps them all.
+  EXPECT_EQ(collect(), kCount);
+  for (const cppgc::Persistent<PopoverData>& popover : popovers) {
+    popover->set_invoker(nullptr);
+  }
+  EXPECT_TRUE(collect() < kCount / 2);
+}
+
+TEST(FocusTest, FocusDelegates) {
+  const BoxedDocument document(
+      u"<!DOCTYPE html><body>"
+      u"<dialog id=dialog open><div id=dialog-minus tabindex=-1></div>"
+      u"<input id=dialog-input></dialog>"
+      u"<dialog id=dialog-auto open><input id=first>"
+      u"<div autofocus><input id=inner autofocus></div>"
+      u"<input autofocus></dialog>"
+      u"<div id=div><div id=div-minus tabindex=-1></div><input></div>");
+  document.Update();
+  // A dialog's focus goes only to what the sequential order has. An element
+  // with autofocus that can't have the focus is passed over, and what it
+  // holds is not.
+  EXPECT_EQ(document.ById(u"dialog").GetFocusDelegate(),
+            &document.ById(u"dialog-input"));
+  EXPECT_EQ(document.ById(u"dialog").GetAutofocusDelegate(), nullptr);
+  EXPECT_EQ(document.ById(u"dialog-auto").GetFocusDelegate(),
+            &document.ById(u"inner"));
+  EXPECT_EQ(document.ById(u"dialog-auto").GetAutofocusDelegate(),
+            &document.ById(u"inner"));
+  EXPECT_EQ(document.ById(u"div").GetFocusDelegate(),
+            &document.ById(u"div-minus"));
 }
 
 // A move of the focus makes the styles of its own document out of date, and

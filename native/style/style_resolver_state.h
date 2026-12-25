@@ -194,6 +194,13 @@ class StyleResolverState {
   const ComputedStyleBuilder& builder() const { return builder_; }
   FontBuilder& font_builder() { return font_builder_; }
 
+  // ComputedStyleBuilder::InteractivityIsInherited(): whether the parent's
+  // `interactivity` stands, as the cascade gave the element none of its own.
+  bool InteractivityIsInherited() const { return interactivity_is_inherited_; }
+  void SetInteractivityIsInherited(bool is_inherited) {
+    interactivity_is_inherited_ = is_inherited;
+  }
+
   // For every length but those of the font and the zoom itself.
   const CssToLengthConversionData& LengthConversionData();
   // For font-size, whose em is the parent's.
@@ -244,6 +251,7 @@ class StyleResolverState {
   CssToLengthConversionData::ViewportSize viewport_size_;
   ComputedStyleBuilder builder_;
   FontBuilder font_builder_;
+  bool interactivity_is_inherited_ = true;
   CssToLengthConversionData::Flags length_conversion_flags_ = 0;
   // Whether lh can go by the element's own line-height.
   bool has_line_height_ = false;

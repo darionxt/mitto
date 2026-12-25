@@ -126,6 +126,7 @@
 #include "mitto/dom/history_item.h"
 #include "mitto/dom/html_all_collection.h"
 #include "mitto/dom/html_details_element.h"
+#include "mitto/dom/html_dialog_element.h"
 #include "mitto/dom/html_document.h"
 #include "mitto/dom/html_element.h"
 #include "mitto/dom/html_element_factory.h"
@@ -419,6 +420,7 @@ void Document::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(popover_removal_root_);
   visitor->Trace(focused_element_);
   visitor->Trace(sequential_focus_navigation_starting_point_);
+  autofocus_candidates_.Trace(visitor);
   last_focused_radio_buttons_.Trace(visitor);
 }
 

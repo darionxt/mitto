@@ -60,6 +60,7 @@
 #include "base/functional/bind.h"
 #include "base/no_destructor.h"
 #include "mitto/bindings/v8_conversions.h"
+#include "mitto/dom/document.h"
 #include "mitto/dom/document_load_timing.h"
 #include "mitto/dom/event.h"
 #include "mitto/dom/event_loop.h"
@@ -271,6 +272,10 @@ void AnimationFrameController::ServiceScriptedAnimations(
   if (!self) {
     return;
   }
+  FlushAutofocusCandidates();
+  if (!self) {
+    return;
+  }
   DispatchEvents(EventStep::kOther);
   if (!self) {
     return;
@@ -369,6 +374,28 @@ void AnimationFrameController::RunTasks() {
     if (!self) {
       return;
     }
+  }
+}
+
+void AnimationFrameController::FlushAutofocusCandidates() {
+  if (!has_autofocus_candidates_) {
+    return;
+  }
+  has_autofocus_candidates_ = false;
+  const v8::HandleScope handle_scope(isolate_);
+  const v8::Context::Scope context_scope(context_->Get(isolate_));
+  Window& window = Window::Current();
+  if (!window.HasDocument()) {
+    return;
+  }
+  const cppgc::Persistent<Document> document(&window.GetDocument());
+  document->FlushAutofocusCandidates();
+}
+
+void AnimationFrameController::SetHasAutofocusCandidates(bool has) {
+  has_autofocus_candidates_ = has;
+  if (has) {
+    ScheduleAnimationIfNeeded();
   }
 }
 

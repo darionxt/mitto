@@ -193,6 +193,16 @@ class ComputedStyleGetters : public ComputedStyleBase {
             BorderBottomWidth(), BorderLeftWidth()};
   }
 
+  // Whether the borders look the same as another style's. Their colors, which
+  // Blink compares too, are for painting alone.
+  bool BorderVisuallyEqual(const ComputedStyleGetters& other) const;
+  // The style that a border has where it collapses with others.
+  static EBorderStyle CollapsedBorderStyle(EBorderStyle style);
+
+  // Whether a table takes the widths of its columns from its first row and its
+  // columns alone, which an automatic width of its own does not let it.
+  bool IsFixedTableLayout() const;
+
   bool HasPerspective() const { return Perspective() >= 0; }
   float UsedPerspective() const {
     DCHECK(HasPerspective());
