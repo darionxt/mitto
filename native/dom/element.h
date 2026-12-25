@@ -56,6 +56,7 @@
 #include "mitto/css/css_parser_context.h"
 #include "mitto/css/css_property_value_set.h"
 #include "mitto/dom/dom_token_list.h"
+#include "mitto/dom/focusgroup.h"
 #include "mitto/dom/heap_vector.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/qualified_name.h"
@@ -228,6 +229,21 @@ class Element : public Node {
   // setter leaves the attribute alone.
   std::u16string Nonce() const { return nonce_.value_or(u""); }
   void SetNonce(const std::u16string& nonce) { nonce_ = nonce; }
+  // HTMLOrSVGOrMathMLElement's focusGroup, of the focusgroup attribute's
+  // tokens, which focusgroup::IsValidFocusgroupToken() supports.
+  DOMTokenList* FocusGroup() {
+    return EnsureTokenList(u"focusgroup",
+                           DOMTokenList::SupportedTokens::kFocusgroup);
+  }
+  // The focusgroup attribute's value, as Blink's NodeRareData keeps it,
+  // parsed once the element is in a tree, and the item of its group that
+  // last had the focus, which it holds weakly, or null for a group of
+  // nomemory.
+  const FocusgroupData& GetFocusgroupData() const { return focusgroup_data_; }
+  Element* GetFocusgroupLastFocused() const;
+  void SetFocusgroupLastFocused(Element& element) {
+    focusgroup_last_focused_ = &element;
+  }
   // Whether the parser's tag for the element had an attribute twice, which
   // keeps its nonce from counting, as Blink's HasDuplicateAttribute().
   bool HasDuplicateAttribute() const { return has_duplicate_attribute_; }
@@ -446,6 +462,9 @@ class Element : public Node {
   bool ContainsKeyboardFocusableElementsSlow() const;
   // Whether it is an element of HTML or SVG with an autofocus attribute.
   bool IsAutofocusable() const;
+  // The open popover that the element invoked, which sequential navigation
+  // visits after it, or null, as for a popover that holds its own invoker.
+  HTMLElement* GetOpenPopoverTarget() const;
   // Whether the element takes text input from a keyboard on screen, which
   // :focus-visible reads after a click.
   virtual bool MayTriggerVirtualKeyboard() const;
@@ -652,8 +671,6 @@ class Element : public Node {
     bool is_outdated = false;
     // Whether attr() in a rule has read an attribute of it.
     bool reads_attributes = false;
-    // Whether one in a container query of what is in it may have.
-    bool has_attributes_in_queries = false;
     // The versions from which on the styles of its children and those of all
     // that is in it, in the flat tree, go by something else than before.
     uint64_t children_outdated_from = 0;
@@ -692,6 +709,10 @@ class Element : public Node {
   // the tree or run a script.
   virtual void DidAttachBoxes() {}
   virtual void DidDetachBoxes() {}
+  // Element::DidRecalcStyle(): the element's style was resolved again, to
+  // `style`, as part of an update of the document's styles, which it may not
+  // change.
+  virtual void DidRecalcStyle(const ComputedStyle& style) {}
 
   // The inline style of an element of HTML, SVG or MathML.
   //
@@ -970,6 +991,12 @@ class Element : public Node {
   // the children, or a patch has: a link of rel=expect that waits for the
   // element's ID waits no more.
   void DidFinishParsingChildren();
+  // Blink's HideNonce(), which an HTML, SVG or MathML element runs as it goes
+  // into a tree, and the parser once it has added attributes to one: the nonce
+  // content attribute becomes "" in a document that has a window and whose
+  // response delivered a Content Security Policy, while the element keeps its
+  // nonce, but for a move.
+  void HideNonce();
 
  protected:
   // What an override of Blink's FinishParsingChildren() does after
@@ -992,11 +1019,6 @@ class Element : public Node {
   // The nodes of its attributes move with it, as Blink's
   // Element::DidMoveToNewDocument() adopts them.
   void DidMoveToNewDocument(Document& old_document) override;
-  // Blink's HideNonce(), which an HTML, SVG or MathML element runs as it goes
-  // into a tree: the nonce content attribute becomes "" in a document that
-  // has a window and whose response delivered a Content Security Policy,
-  // while the element keeps its nonce, but for a move.
-  void HideNonce();
 
  private:
   // The index of the first attribute whose qualified name is `name`, as
@@ -1032,6 +1054,12 @@ class Element : public Node {
   // of an element in its document's tree, which counts its IDs and named
   // items. The callers check that it is in the tree, or was, for one that
   // has just left it.
+  // Blink's UpdateFocusgroup(): parses the focusgroup attribute's value,
+  // `input`, null for none, and UpdateFocusgroupInShadowRootIfNeeded(): the
+  // same for the elements of its shadow tree, which a tree of their own
+  // parsed before the host's was in one, as their insertion is.
+  void UpdateFocusgroup(const std::u16string* input);
+  void UpdateFocusgroupInShadowRootIfNeeded();
   void UpdateName(const std::u16string* old_value,
                   const std::u16string* new_value);
   void UpdateId(const std::u16string* old_value,
@@ -1137,6 +1165,8 @@ class Element : public Node {
   // Those of Blink's UserActionElementSet.
   bool is_focused_ = false;
   bool has_focus_within_ = false;
+  FocusgroupData focusgroup_data_;
+  cppgc::WeakMember<Element> focusgroup_last_focused_;
   // The nodes of the attributes that a page has asked for, as Blink's
   // AttrNodeList.
   HeapVector<Attr> attr_nodes_;

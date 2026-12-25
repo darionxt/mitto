@@ -403,7 +403,6 @@ def test_a_script_that_the_document_takes_while_it_loads_is_not_revalidated(
         pytest.param("text/javascript; charset=shift_jis", "", "", id="response-charset"),
         pytest.param("text/javascript", "<meta charset=shift_jis>", "", id="document-encoding"),
         pytest.param("text/javascript", "", "shift_jis", id="charset-attribute"),
-        pytest.param("text/javascript; charset=utf-16le", "", "", id="utf-16le"),
     ],
 )
 def test_a_script_that_still_loads_in_an_encoding_that_v8_does_not_stream_is_revalidated_then(

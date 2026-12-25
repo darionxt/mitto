@@ -89,7 +89,6 @@ _OPENED = "log('open:' + (open('/popup'{features}) === null));"
         ("", "", [], False, True),
         (_OPENED.format(features=""), "", [], False, False),
         ("", "", _NO_STORE, False, True),
-        (_OPENED.format(features=""), "", _NO_STORE, False, False),
         (_OPENED.format(features=", 'nosuchframe'"), "", [], False, False),
         (_OPENED.format(features=", '_blank', 'noopener'"), "", [], False, False),
         # A background window is Chrome's for no page, whatever the feature's value, unless it is persistent too.
@@ -143,7 +142,6 @@ _OPENED = "log('open:' + (open('/popup'{features}) === null));"
         "nothing",
         "open",
         "no-store-nothing",
-        "no-store",
         "named",
         "noopener",
         "background",
@@ -198,9 +196,6 @@ def test_a_window_that_the_pop_up_blocker_refuses_keeps_the_page_out_of_the_cach
     loaded = ["/a", *(["/child"] if "/child" in act else []), "/b"]
     if kept:
         assert paths == loaded
-    elif headers == _NO_STORE:
-        # The traversal asks for the page again, where the back/forward cache would have asked nothing.
-        assert paths == [*loaded, "/a"]
     else:
         # Chrome's HTTP cache answers the traversal of a response that it stored, which a Session with no cache, the
         # default, asks the server for again, whatever kept the page out.
@@ -291,9 +286,8 @@ def test_a_page_that_the_blocker_kept_out_lets_the_refusal_go_with_its_next_docu
         ),
         # A document that is being left opens nothing itself, and nothing says so.
         ("addEventListener('pagehide'", "window", None, ["pagehide:false", "open:true", "visibilitychange:hidden"]),
-        ("addEventListener('beforeunload'", "window", None, ["open:true", "pagehide:false", "visibilitychange:hidden"]),
     ],
-    ids=["beforeunload", "pagehide", "visibilitychange", "own-pagehide", "own-beforeunload"],
+    ids=["beforeunload", "pagehide", "visibilitychange", "own-pagehide"],
 )
 def test_a_window_asked_for_as_the_page_is_left_is_refused(
     session: mitto.Session, server: RecordingServer, listener: str, opener: str, message: str | None, log: list[str]

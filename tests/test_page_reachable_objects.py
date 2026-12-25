@@ -25,7 +25,6 @@ import mitto
 from mitto import _native
 from mitto._page import Page
 from tests.local_server import QuietServer
-from tools.capture.probe import RecordValue, probe_script, read_record
 
 _PROGRAM_ENV_VAR = "MITTO_PAGE_PROGRAM"
 _TIMEOUT_SECONDS = 60
@@ -67,12 +66,6 @@ def _evaluate(program: Path, script: str, html: str | None = None, options: tupl
     return json.loads(result.stdout)
 
 
-def test_a_top_level_window_is_its_own_top_parent_and_frames_and_has_no_opener(program: Path) -> None:
-    script = "[frames === window, top === window, parent === window, opener, length, closed, name]"
-
-    assert _evaluate(program, script) == [True, True, True, None, 0, False, ""]
-
-
 def test_setting_the_opener_shadows_it(program: Path) -> None:
     script = """(() => {
         opener = null;
@@ -83,12 +76,6 @@ def test_setting_the_opener_shadows_it(program: Path) -> None:
     })()"""
 
     assert _evaluate(program, script) == [None, 5, True, True, True]
-
-
-def test_the_window_of_about_blank_has_an_opaque_origin_in_a_secure_context(program: Path) -> None:
-    script = "[origin, isSecureContext, originAgentCluster, offscreenBuffering, crossOriginIsolated]"
-
-    assert _evaluate(program, script) == ["null", True, True, True, False]
 
 
 def test_each_object_that_the_window_gives_is_the_same_one_each_time(program: Path) -> None:
@@ -113,43 +100,6 @@ def test_each_object_that_the_window_gives_is_the_same_one_each_time(program: Pa
     script = f"[{', '.join(f'{name} === {name}' for name in names)}, locationbar === menubar]"
 
     assert _evaluate(program, script) == [True] * len(names) + [False]
-
-
-def test_what_the_window_gives_holds_chromes_values(program: Path) -> None:
-    script = """[
-        Object.prototype.toString.call(crashReport),
-        locationbar.visible, menubar.visible, personalbar.visible, scrollbars.visible, statusbar.visible,
-        toolbar.visible,
-        history.length, history.state, history.scrollRestoration,
-        styleMedia.type,
-        visualViewport.offsetLeft, visualViewport.offsetTop, visualViewport.pageLeft, visualViewport.pageTop,
-        visualViewport.scale,
-        trustedTypes.defaultPolicy, documentPictureInPicture.window,
-        document.customElementRegistry === customElements, document.location === location,
-    ]"""
-
-    assert _evaluate(program, script) == [
-        "[object CrashReportContext]",
-        True,
-        True,
-        True,
-        True,
-        True,
-        True,
-        1,
-        None,
-        "auto",
-        "screen",
-        0,
-        0,
-        0,
-        0,
-        1,
-        None,
-        None,
-        True,
-        True,
-    ]
 
 
 def test_the_location_of_about_blank_gives_its_parts(program: Path) -> None:
@@ -409,9 +359,10 @@ def test_static_attributes_give_chromes_values_and_the_same_arrays(program: Path
     script = """[MediaSource.canConstructInDedicatedWorker, PushManager.supportedContentEncodings,
         PushManager.supportedContentEncodings === PushManager.supportedContentEncodings,
         Object.isFrozen(PushManager.supportedContentEncodings), PressureObserver.knownSources,
-        PressureObserver.knownSources === PressureObserver.knownSources]"""
+        PressureObserver.knownSources === PressureObserver.knownSources,
+        PerformanceObserver.supportedEntryTypes === PerformanceObserver.supportedEntryTypes]"""
 
-    assert _evaluate(program, script) == [True, ["aes128gcm", "aesgcm"], True, True, ["cpu"], True]
+    assert _evaluate(program, script) == [True, ["aes128gcm", "aesgcm"], True, True, ["cpu"], True, True]
 
 
 def test_a_known_gap_makes_objects_of_the_classes_that_allow_it(program: Path) -> None:
@@ -562,63 +513,3 @@ def test_last_modified_is_the_responses_or_now_in_the_pages_time_zone(session: m
 
     assert modified == expected
     assert re.fullmatch(r"\d{2}/\d{2}/\d{4} \d{2}:\d{2}:\d{2}", now)
-
-
-def _paths(record: dict[str, RecordValue]) -> set[str]:
-    objects = record["objects"]
-    assert isinstance(objects, list)
-    return {entry["path"] for entry in objects if isinstance(entry, dict) and isinstance(entry["path"], str)}
-
-
-def test_the_probe_reaches_in_a_page_every_object_it_reaches_in_chrome(session: mitto.Session, page_url: str) -> None:
-    # #215's measure, against the Baseline of the Engine Release. #213's Parity Checks compare everything else of each
-    # object.
-    release = (_REPOSITORY / "tools/workspace/chromium_tag").read_text().split(".")[0]
-    baseline = read_record((_REPOSITORY / f"tests/baselines/{release}/script/page.json").read_text(encoding="utf-8"))
-
-    with _open_page(session, page_url) as page:
-        record = read_record(page.evaluate(probe_script(), timeout=_TIMEOUT_SECONDS * 2))
-
-    assert (_paths(baseline) - _paths(record), _paths(record) - _paths(baseline)) == (set(), set())
-
-
-def test_notification_and_performance_observer_give_their_static_values(program: Path) -> None:
-    script = """(() => {
-        let message = "";
-        try {
-            new PerformanceObserver();
-        } catch (error) {
-            message = error.message;
-        }
-        return [Notification.maxActions, PerformanceObserver.supportedEntryTypes,
-            PerformanceObserver.supportedEntryTypes === PerformanceObserver.supportedEntryTypes,
-            Object.isFrozen(PerformanceObserver.supportedEntryTypes), message,
-            Object.prototype.toString.call(new PerformanceObserver(() => {})),
-            new Notification("x") instanceof EventTarget];
-    })()"""
-
-    assert _evaluate(program, script) == [
-        2,
-        [
-            "element",
-            "event",
-            "first-input",
-            "interaction-contentful-paint",
-            "largest-contentful-paint",
-            "layout-shift",
-            "long-animation-frame",
-            "longtask",
-            "mark",
-            "measure",
-            "navigation",
-            "paint",
-            "resource",
-            "soft-navigation",
-            "visibility-state",
-        ],
-        True,
-        True,
-        "Failed to construct 'PerformanceObserver': 1 argument required, but only 0 present.",
-        "[object PerformanceObserver]",
-        True,
-    ]

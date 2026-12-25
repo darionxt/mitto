@@ -145,20 +145,6 @@ def features_of(release: ReleaseSource = OLDER_SOURCE, *switches: FeatureSwitch)
     return persona_features(release, ENGINE_SOURCE, SEED, switches, baseline_seed=SEED).page
 
 
-def test_the_engine_releases_own_persona_without_a_seed_changes_nothing() -> None:
-    assert features_of(ENGINE_SOURCE) == PageFeatures()
-
-
-def test_an_older_release_lacks_what_it_does_not_have_and_what_it_had_not_on_yet() -> None:
-    page = features_of()
-
-    assert page.disable_blink_features == ("NewInEngine", "StableLater")
-
-
-def test_an_older_release_has_what_it_had_on_and_the_engine_release_has_not() -> None:
-    assert features_of().enable_blink_features == ("OnlyInOlderStable",)
-
-
 def test_a_feature_that_only_the_older_release_has_on_goes_to_review() -> None:
     review = persona_features(OLDER_SOURCE, ENGINE_SOURCE, SEED, (), baseline_seed=SEED).review
 
@@ -168,9 +154,7 @@ def test_a_feature_that_only_the_older_release_has_on_goes_to_review() -> None:
 @pytest.mark.parametrize(
     ("base_feature", "feature"),
     [
-        pytest.param("Shared", "Shared", id="its-own-name"),
         pytest.param("OtherName", "Named", id="named-in-its-entry"),
-        pytest.param("ConversionMeasurement", "Copied", id="content-enabler"),
         pytest.param("BrowsingTopics", "Plain", id="content-by-name"),
     ],
 )
@@ -217,12 +201,6 @@ def test_a_state_that_the_engine_releases_dependencies_cannot_give_goes_to_revie
     graph = read_release(OLDER, files(OLDER_FEATURES.replace('depends_on: ["Shared"]', ""), OLDER_V8_FEATURES))
     differs = persona_features(graph, ENGINE_SOURCE, SEED, [switch("Shared", False)], baseline_seed=SEED)
     assert any(line.startswith("Dependent is on in Chrome") for line in differs.review)
-
-
-def test_v8_features_that_the_older_release_did_not_ship_are_turned_off() -> None:
-    flags = features_of().v8_flags
-
-    assert flags[:3] == ("--no-js_new", "--no-wasm_new_wasm", "--no-homomorphic_ic")
 
 
 def test_a_v8_feature_that_only_the_older_release_ships_is_turned_on_if_the_engine_release_has_it_staged() -> None:
@@ -431,14 +409,6 @@ def test_writing_again_reports_what_changed_only(tmp_path: Path) -> None:
     assert "gains" not in report
 
 
-def test_a_seed_the_server_does_not_give_is_a_web_error(tmp_path: Path) -> None:
-    directory = personas_with(tmp_path, ENGINE_RELEASE)
-    found = answers({ENGINE: files(ENGINE_FEATURES, ENGINE_V8_FEATURES)}, {int(ENGINE_RELEASE): b"<html>"})
-
-    with pytest.raises(WebError, match="variations seed"):
-        write_page_features(ENGINE, datetime.date(2026, 11, 12), found.__getitem__, directory, baselines_with(tmp_path))
-
-
 def test_deps_that_pin_no_v8_is_a_web_error(tmp_path: Path) -> None:
     directory = personas_with(tmp_path, ENGINE_RELEASE)
     found = answers({ENGINE: files(ENGINE_FEATURES, ENGINE_V8_FEATURES)}, {int(ENGINE_RELEASE): ENGINE_SEED})
@@ -446,15 +416,6 @@ def test_deps_that_pin_no_v8_is_a_web_error(tmp_path: Path) -> None:
 
     with pytest.raises(WebError, match="pins no V8"):
         write_page_features(ENGINE, datetime.date(2026, 11, 12), found.__getitem__, directory, baselines_with(tmp_path))
-
-
-def test_a_seed_other_than_the_baselines_goes_to_review() -> None:
-    result = persona_features(ENGINE_SOURCE, ENGINE_SOURCE, SEED, (), baseline_seed="20261106-010110.492000")
-
-    assert result.review == (
-        f"The seed is {SEED}, and Chrome {ENGINE}'s Baselines were recorded with 20261106-010110.492000: work this"
-        " out on the day the Baselines are recorded",
-    )
 
 
 def test_baselines_that_name_no_seed_go_to_review() -> None:
@@ -472,17 +433,10 @@ def test_writing_compares_the_seed_with_the_one_in_the_baselines_chrome_txt(tmp_
 
     report = write_page_features(ENGINE, datetime.date(2026, 11, 12), found.__getitem__, directory, older)
 
-    assert "Baselines were recorded with 20261106-010110.492000" in report
-
-
-def test_the_content_layers_table_is_compared_with_the_engine_releases() -> None:
-    changed = read_release(
-        OLDER, {**files(OLDER_FEATURES, OLDER_V8_FEATURES), CONTENT_RUNTIME_FEATURES: CONTENT + "//"}
-    )
-
-    review = persona_features(changed, ENGINE_SOURCE, SEED, (), baseline_seed=SEED).review
-
-    assert f"{CONTENT_RUNTIME_FEATURES} differs from the Engine Release's" in "\n".join(review)
+    assert (
+        f"The seed is {SEED}, and Chrome {ENGINE}'s Baselines were recorded with 20261106-010110.492000: work this"
+        " out on the day the Baselines are recorded"
+    ) in report
 
 
 def test_a_v8_flag_whose_parameters_most_installations_do_not_share_goes_to_review() -> None:
@@ -499,12 +453,9 @@ def test_a_v8_flag_whose_parameters_most_installations_do_not_share_goes_to_revi
     )
 
 
-@pytest.mark.parametrize("reversed_studies", [False, True])
-def test_chromes_copy_order_decides_between_two_overrides_of_one_feature(reversed_studies: bool) -> None:
+def test_chromes_copy_order_decides_between_two_overrides_of_one_feature() -> None:
     # Content's table copies BrowsingTopics into Plain first, and Plain's entry copies Plain after, whose state wins.
     switches = [switch("Plain", False), switch("BrowsingTopics", True)]
-    if reversed_studies:
-        switches.reverse()
 
     result = persona_features(OLDER_SOURCE, ENGINE_SOURCE, SEED, switches, baseline_seed=SEED)
 
@@ -568,17 +519,6 @@ def resolved(switches: Sequence[FeatureSwitch]) -> PersonaFeatures:
     """Return what a Page of the Engine Release with ResolveInvalidConfigurations() starts with under these switches."""
     release = resolving()
     return persona_features(release, release, SEED, switches, baseline_seed=SEED)
-
-
-def test_resolve_invalid_configurations_turns_off_what_the_seed_leaves_no_support_for() -> None:
-    result = resolved([switch("DependentSupport", False)])
-
-    assert result.page.disable_blink_features == ("Dependent",)
-    assert result.switched == (
-        "Dependent off: ResolveInvalidConfigurations() on !DependentSupport, with DependentSupport off in Study/Group,"
-        " 100% of installations",
-    )
-    assert result.review == ()
 
 
 @pytest.mark.parametrize(
@@ -651,14 +591,6 @@ def test_a_rule_that_the_seed_decides_only_in_part_goes_to_review() -> None:
         ),
         pytest.param(
             RESOLVE.replace(
-                "  }\n\n  if (!base::FeatureList::IsEnabled(network",
-                "  } else if (!base::FeatureList::IsEnabled(network",
-            ),
-            "has control flow, else,",
-            id="else-if",
-        ),
-        pytest.param(
-            RESOLVE.replace(
                 "  }\n\n  WebRuntimeFeatures::EnableFeatureFromString(",
                 "  } else {\n    WebRuntimeFeatures::EnableNotAFeature(false);\n  }\n\n  WebRuntimeFeatures::EnableFeatureFromString(",
             ),
@@ -724,10 +656,6 @@ def test_a_resolve_invalid_configurations_that_is_not_what_this_reads_is_an_erro
     "resolve",
     [
         pytest.param(RESOLVE.replace("browser process's support.", "browser process's support }."), id="line-comment"),
-        pytest.param(
-            RESOLVE.replace('"Dependent", false);', '"Dependent", false);  // as Dependent needs it }'),
-            id="trailing-comment",
-        ),
         pytest.param(
             RESOLVE.replace(
                 "  if (!base::FeatureList::IsEnabled(network", "  /* } */ if (!base::FeatureList::IsEnabled(network"

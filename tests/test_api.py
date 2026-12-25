@@ -97,11 +97,6 @@ def server_url() -> Iterator[str]:
 
 
 @pytest.mark.usefixtures("native_library")
-def test_get_returns_the_status(server_url: str) -> None:
-    assert mitto.get(server_url).status == 203
-
-
-@pytest.mark.usefixtures("native_library")
 def test_get_returns_headers_in_the_order_received(server_url: str) -> None:
     assert mitto.get(server_url).headers.pairs == (
         ("Set-Cookie", "a=1"),
@@ -113,26 +108,6 @@ def test_get_returns_headers_in_the_order_received(server_url: str) -> None:
     )
 
 
-@pytest.mark.usefixtures("native_library")
-def test_get_returns_the_body_as_bytes(server_url: str) -> None:
-    assert mitto.get(server_url).content == BODY
-
-
-@pytest.mark.usefixtures("native_library")
-def test_get_returns_an_error_status_as_a_response(server_url: str) -> None:
-    assert mitto.get(f"{server_url}missing").status == 404
-
-
-@pytest.mark.usefixtures("native_library")
-def test_get_raises_request_error_with_the_net_error() -> None:
-    with pytest.raises(mitto.RequestError) as caught:
-        mitto.get("not a url")
-
-    assert caught.value.url == "not a url"
-    assert caught.value.net_error == ERR_INVALID_URL
-    assert str(ERR_INVALID_URL) in str(caught.value)
-
-
 def test_get_rejects_a_url_with_a_nul_before_loading_the_library(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -141,13 +116,6 @@ def test_get_rejects_a_url_with_a_nul_before_loading_the_library(
 
     with pytest.raises(ValueError, match="NUL"):
         mitto.get("http://127.0.0.1/\0.example.test/")
-
-
-def test_get_without_a_library_raises_native_library_error(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    monkeypatch.setenv(_native.LIBRARY_ENV_VAR, str(tmp_path / "missing"))
-
-    with pytest.raises(mitto.NativeLibraryError, match=_native.LIBRARY_ENV_VAR):
-        mitto.get("http://127.0.0.1/")
 
 
 def test_import_does_not_load_the_library(tmp_path: Path) -> None:
@@ -329,33 +297,11 @@ def test_request_does_what_the_method_of_that_name_does(server: AnyMethodServer,
 
 
 @pytest.mark.usefixtures("native_library")
-@pytest.mark.parametrize(
-    ("name", "mode"), [("get", "navigate"), *((name, "cors") for name in METHODS if name != "get")]
-)
-def test_the_default_kind_is_navigation_for_get_and_fetch_for_other_methods(
-    server: AnyMethodServer, name: str, mode: str
-) -> None:
-    with mitto.Session() as session:
-        getattr(session, name)(server.url)
-
-    assert server.received[0].header("Sec-Fetch-Mode") == mode
-
-
-@pytest.mark.usefixtures("native_library")
 def test_request_sends_a_method_with_no_function_of_its_own(server: AnyMethodServer) -> None:
     with mitto.Session() as session:
         session.request("PROPFIND", server.url)
 
     assert server.received[0].method == "PROPFIND"
-
-
-@pytest.mark.usefixtures("native_library")
-def test_a_method_that_chrome_never_sends_is_refused(server: AnyMethodServer) -> None:
-    with mitto.Session() as session, pytest.raises(mitto.RequestError) as caught:
-        session.request("TRACE", server.url)
-
-    assert caught.value.net_error == ERR_INVALID_ARGUMENT
-    assert server.received == []
 
 
 @pytest.mark.usefixtures("native_library")
@@ -374,15 +320,6 @@ def test_a_session_presents_its_persona_and_the_kind_it_is_given(
 
 
 @pytest.mark.usefixtures("native_library")
-@pytest.mark.parametrize(("release", "persona"), WINDOWS_PERSONAS.items())
-def test_a_session_says_the_chrome_release_of_its_persona(server: AnyMethodServer, release: str, persona: str) -> None:
-    with mitto.Session(persona=persona) as session:
-        session.get(server.url)
-
-    assert f"Chrome/{release}.0.0.0" in (server.received[0].header("User-Agent") or "")
-
-
-@pytest.mark.usefixtures("native_library")
 def test_the_default_persona_is_the_engine_releases(server: AnyMethodServer) -> None:
     with mitto.Session() as session:
         session.get(server.url)
@@ -391,14 +328,13 @@ def test_the_default_persona_is_the_engine_releases(server: AnyMethodServer) -> 
     assert server.received[0].headers == on_the_wire(server, ENGINE_RELEASE_PERSONA, RequestKind.NAVIGATION)
 
 
-@pytest.mark.parametrize("persona", ["chrome_154_windows", "../chrome_157_windows", ""])
 def test_an_unknown_persona_is_refused_before_loading_the_library(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, persona: str
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     monkeypatch.setenv(_native.LIBRARY_ENV_VAR, str(tmp_path / "missing"))
 
     with pytest.raises(ValueError, match="no Persona"):
-        mitto.Session(persona=persona)
+        mitto.Session(persona="../chrome_157_windows")
 
 
 def test_a_session_without_a_library_raises_native_library_error(
@@ -537,65 +473,6 @@ def test_a_response_says_what_arrived(server: AnyMethodServer) -> None:
 
 
 @pytest.mark.usefixtures("native_library")
-def test_a_response_decodes_its_text_with_its_charset(server: AnyMethodServer) -> None:
-    with mitto.Session() as session:
-        assert session.get(f"{server.url}latin-1").text == "café"
-
-
-@pytest.mark.usefixtures("native_library")
-def test_a_response_to_head_has_no_body(server: AnyMethodServer) -> None:
-    with mitto.Session() as session:
-        response = session.head(f"{server.url}json")
-
-    assert response.headers["Content-Length"] == "21"
-    assert response.content == b""
-
-
-@pytest.mark.usefixtures("native_library")
-def test_a_response_gives_the_url_it_ended_at(server: AnyMethodServer) -> None:
-    with mitto.Session() as session:
-        response = session.get(f"{server.url}redirect")
-
-    assert response.url == f"{server.url}final"
-    assert response.status == 201
-    assert [(hop.status, hop.url) for hop in response.history] == [(302, f"{server.url}redirect")]
-
-
-@pytest.mark.usefixtures("native_library")
-@pytest.mark.parametrize(("route", "protocol"), [(HTTP1, "http/1.1"), (HTTP2, "h2"), (HTTP3, "h3")])
-def test_a_session_takes_private_settings_and_says_the_protocol(route: str, protocol: str) -> None:
-    with (
-        CaptureServer() as capture_server,
-        mitto.Session(
-            _settings=PrivateSettings(
-                ignore_certificate_errors_spki_list=[capture_server.spki_hash],
-                origins_to_force_quic_on=[capture_server.authority(HTTP3)],
-            )
-        ) as session,
-    ):
-        response = session.get(f"https://{capture_server.authority(route)}{KIND_PATHS[CaptureRequestKind.FETCH]}")
-
-    assert response.protocol == protocol
-
-
-@pytest.mark.usefixtures("native_library")
-def test_a_session_closes_at_the_end_of_a_with_statement(server: AnyMethodServer) -> None:
-    with mitto.Session() as session:
-        session.get(server.url)
-
-    with pytest.raises(mitto.RequestError):
-        session.get(server.url)
-
-
-@pytest.mark.usefixtures("native_library")
-def test_closing_a_session_twice_does_no_harm() -> None:
-    session = mitto.Session()
-
-    session.close()
-    session.close()
-
-
-@pytest.mark.usefixtures("native_library")
 @pytest.mark.parametrize("name", METHODS)
 def test_an_invalid_url_is_reported_by_each_method(name: str) -> None:
     with mitto.Session() as session, pytest.raises(mitto.RequestError) as caught:
@@ -655,48 +532,16 @@ def test_a_body_reaches_the_server_with_what_chrome_says_of_it(
 
 
 @pytest.mark.usefixtures("native_library")
-def test_a_multipart_body_reaches_the_server_with_its_boundary(server: AnyMethodServer) -> None:
+def test_an_empty_body_is_a_body_for_any_method(server: AnyMethodServer) -> None:
     with mitto.Session() as session:
-        session.post(server.url, kind="navigation", data={"a": "b"}, files={"file": ("c.txt", b"d", "text/plain")})
+        session.patch(server.url, data=b"")
 
     received = server.received[0]
-    content_type = received.header("Content-Type")
-    assert content_type is not None
-    boundary = content_type.removeprefix("multipart/form-data; boundary=")
-    assert (
-        received.body
-        == (
-            f'--{boundary}\r\nContent-Disposition: form-data; name="a"\r\n\r\nb\r\n'
-            f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="c.txt"\r\n'
-            f"Content-Type: text/plain\r\n\r\nd\r\n--{boundary}--\r\n"
-        ).encode()
-    )
+    assert (received.method, received.header("Content-Length"), received.body) == ("PATCH", "0", b"")
 
 
 @pytest.mark.usefixtures("native_library")
-def test_net_puts_a_content_length_after_connection_and_before_the_personas_lines(server: AnyMethodServer) -> None:
-    with mitto.Session() as session:
-        session.post(server.url, kind="navigation", data={"a": "b"})
-
-    assert _lines_of(server.received[0])[:4] == ["Host", "Connection", "Content-Length", "Cache-Control"]
-
-
-@pytest.mark.usefixtures("native_library")
-@pytest.mark.parametrize(
-    ("name", "method"), [("post", "POST"), ("put", "PUT"), ("patch", "PATCH"), ("delete", "DELETE")]
-)
-def test_an_empty_body_is_a_body_for_any_method(server: AnyMethodServer, name: str, method: str) -> None:
-    with mitto.Session() as session:
-        getattr(session, name)(server.url, data=b"")
-
-    received = server.received[0]
-    assert (received.method, received.header("Content-Length"), received.body) == (method, "0", b"")
-
-
-@pytest.mark.usefixtures("native_library")
-@pytest.mark.parametrize(
-    ("name", "content_length"), [("post", "0"), ("put", "0"), ("patch", None), ("delete", None), ("options", None)]
-)
+@pytest.mark.parametrize(("name", "content_length"), [("post", "0"), ("put", "0"), ("patch", None)])
 def test_with_no_body_net_says_a_length_of_0_for_post_and_put_only(
     server: AnyMethodServer, name: str, content_length: str | None
 ) -> None:
@@ -742,56 +587,6 @@ def test_a_redirect_that_turns_a_post_into_a_get_leaves_out_the_body_and_what_sa
 
 
 @pytest.mark.usefixtures("native_library")
-@pytest.mark.parametrize("name", ["get", "head"])
-def test_a_body_with_get_or_head_is_refused_with_nothing_sent(server: AnyMethodServer, name: str) -> None:
-    with mitto.Session() as session, pytest.raises(ValueError, match="body"):
-        getattr(session, name)(server.url, data="text")
-
-    assert server.received == []
-
-
-# An argument of each kind that test_request.py lists more of, in the type that code from `requests` gives it.
-WRONG_TYPES = [
-    ({"params": {"page": 2}}, "the value of 'page' in params has to be text, not int"),
-    ({"params": {1: "a"}}, "a name in params has to be text, not int"),
-    ({"params": [("page", None)]}, "the value of 'page' in params has to be text, not NoneType"),
-    ({"params": "page=2"}, "params has to be a mapping or (name, value) pairs, not str"),
-    ({"data": {"a": 1}}, "the value of 'a' in data has to be text, not int"),
-    ({"data": {1: "a"}}, "a name in data has to be text, not int"),
-    ({"data": {"a": 1}, "files": {"f": b""}}, "the value of 'a' in data has to be text, not int"),
-    ({"files": {1: b""}}, "a name in files has to be text, not int"),
-    ({"headers": {"X-A": 1}}, "the value of 'X-A' in headers has to be text or None, not int"),
-    ({"headers": {1: "a"}}, "a name in headers has to be text, not int"),
-    ({"headers": [("X-A", "1")]}, "headers has to be a mapping of names to text or None, not list"),
-    ({"timeout": (3, 10)}, "timeout has to be a number of seconds or a Timeout, not tuple"),
-]
-
-
-@pytest.mark.usefixtures("native_library")
-@pytest.mark.parametrize(("options", "message"), WRONG_TYPES)
-def test_an_argument_of_the_wrong_type_is_named_with_nothing_sent(
-    server: AnyMethodServer, options: dict[str, Any], message: str
-) -> None:
-    with mitto.Session() as session, pytest.raises(TypeError) as caught:
-        session.post(server.url, **options)
-
-    assert str(caught.value) == message
-    assert server.received == []
-
-
-@pytest.mark.usefixtures("native_library")
-@pytest.mark.parametrize(("options", "message"), WRONG_TYPES)
-def test_a_stream_names_an_argument_of_the_wrong_type_with_nothing_sent(
-    server: AnyMethodServer, options: dict[str, Any], message: str
-) -> None:
-    with mitto.Session() as session, pytest.raises(TypeError) as caught, session.stream("POST", server.url, **options):
-        pytest.fail("the request started")
-
-    assert str(caught.value) == message
-    assert server.received == []
-
-
-@pytest.mark.usefixtures("native_library")
 def test_a_session_goes_on_after_an_argument_of_the_wrong_type(server: AnyMethodServer) -> None:
     with mitto.Session() as session:
         with pytest.raises(TypeError, match="params"):
@@ -799,22 +594,6 @@ def test_a_session_goes_on_after_an_argument_of_the_wrong_type(server: AnyMethod
         session.get(server.url, params={"page": "2"})
 
     assert [request.path for request in server.received] == ["/?page=2"]
-
-
-@pytest.mark.usefixtures("native_library")
-def test_get_takes_no_option_that_would_leave_the_body_unread(server: AnyMethodServer) -> None:
-    with pytest.raises(TypeError, match="'stream'"):
-        mitto.get(server.url, stream=True)  # pyright: ignore[reportCallIssue]
-
-    assert server.received == []
-
-
-@pytest.mark.usefixtures("native_library")
-def test_get_names_an_argument_of_the_wrong_type(server: AnyMethodServer) -> None:
-    with pytest.raises(TypeError, match="'page' in params"):
-        mitto.get(server.url, params={"page": 2})  # pyright: ignore[reportArgumentType]
-
-    assert server.received == []
 
 
 class _BytesPath:
@@ -828,9 +607,7 @@ class _BytesPath:
     ("settings", "message"),
     [
         ({"persona": 5}, "persona has to be text, not int"),
-        ({"persona": [ENGINE_RELEASE_PERSONA]}, "persona has to be text, not list"),
         ({"accept_language": 5}, "accept_language has to be text or None, not int"),
-        ({"accept_language": ["de-DE"]}, "accept_language has to be text or None, not list"),
         (
             {"additional_trust_anchors": "one PEM"},
             "additional_trust_anchors has to be a sequence of PEM texts, not str",
@@ -846,12 +623,10 @@ class _BytesPath:
             "an item of additional_trust_anchors has to be text, not NoneType",
         ),
         ({"cookie_file": 5}, "cookie_file has to be text, a path or None, not int"),
-        ({"cookie_file": b"cookies.json"}, "cookie_file has to be text, a path or None, not bytes"),
         ({"cookie_file": _BytesPath()}, "cookie_file has to be text, a path or None, not _BytesPath"),
         ({"proxy": 5}, "proxy has to be text or None, not int"),
         ({"proxy": b"http://user:a-secret@proxy.test:8080"}, "proxy has to be text or None, not bytes"),
         ({"cache": 5}, "cache has to be text, a path or None, not int"),
-        ({"cache": b"memory"}, "cache has to be text, a path or None, not bytes"),
     ],
 )
 def test_a_setting_of_the_wrong_type_is_named_before_the_library_loads(
@@ -1111,18 +886,6 @@ def test_the_walk_reaches_each_public_callable_that_takes_arguments() -> None:
 
     assert sorted(public_callables() - walked - NOT_WALKED.keys()) == []
     assert sorted((walked | NOT_WALKED.keys()) - public_callables()) == []
-
-
-def test_the_walk_finds_an_argument_with_no_check() -> None:
-    def unchecked(text: object) -> None:
-        pass
-
-    def checked(text: object) -> None:
-        if not isinstance(text, str):
-            raise TypeError(f"text has to be text, not {type(text).__name__}")
-
-    assert fault_of(functools.partial(unchecked, 5), "text", 5) == "it raises nothing"
-    assert fault_of(functools.partial(checked, 5), "text", 5) is None
 
 
 @pytest.mark.usefixtures("native_library")

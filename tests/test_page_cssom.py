@@ -51,6 +51,7 @@ def cases() -> dict[str, Any]:
     )
     assert (result.returncode, result.stderr) == (0, "")
     record: dict[str, Any] = json.loads(result.stdout)
+    assert record.keys() <= _CASES.keys()
     return record
 
 
@@ -83,7 +84,3 @@ def test_a_case_gives_what_chrome_gives(cases: dict[str, Any], name: str) -> Non
 @pytest.mark.parametrize("name", list(_LOADING_CASES))
 def test_a_loading_case_gives_what_chrome_gives(loading_cases: dict[str, Any], name: str) -> None:
     assert loading_cases[name] == _LOADING_CASES[name]
-
-
-def test_the_cases_are_those_of_the_recording(cases: dict[str, Any]) -> None:
-    assert list(cases) == list(_CASES)

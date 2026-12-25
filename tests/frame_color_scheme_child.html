@@ -1,0 +1,17 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>
+  :root { color-scheme: light dark; color: light-dark(red, green) }
+  @media (prefers-color-scheme: dark) { body { z-index: 1 } }
+</style>
+<body>
+<script>
+  // A frame of tests/frame_color_scheme_cases.js.
+  const dark = matchMedia("(prefers-color-scheme: dark)");
+  const events = [];
+  dark.addEventListener("change", ({ matches, media }) => events.push([matches, media, dark.matches]));
+  addEventListener("message", ({ source }) => {
+    const now = [dark.matches, getComputedStyle(document.documentElement).color, getComputedStyle(document.body).zIndex];
+    source.postMessage({ now, events: events.splice(0) }, "*");
+  });
+</script>

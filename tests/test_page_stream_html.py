@@ -70,16 +70,13 @@ def page_cases(program: Path) -> dict[str, str]:
     )
     assert (result.returncode, result.stderr) == (0, "")
     cases: dict[str, str] = json.loads(result.stdout)
+    assert sorted(cases) == sorted(_CHROME_CASES)
     return cases
 
 
 @pytest.mark.parametrize("name", list(_CHROME_CASES))
 def test_a_case_gives_what_chrome_gave(page_cases: dict[str, str], name: str) -> None:
     assert page_cases.get(name) == _CHROME_CASES[name]
-
-
-def test_the_page_runs_every_case_that_chrome_ran(page_cases: dict[str, str]) -> None:
-    assert sorted(page_cases) == sorted(_CHROME_CASES)
 
 
 @pytest.fixture

@@ -16,7 +16,6 @@ import pytest
 
 import mitto
 from mitto._native import LIBRARY_ENV_VAR
-from mitto._persona import WINDOWS_PERSONAS
 from tools.parity import BASELINES_DIRECTORY, dumps_known_gaps, mismatches, script
 from tools.parity.script import find_script_gaps, load_script_baselines
 from tools.parity.script_gaps import SCRIPT_KNOWN_GAPS_FILE_NAME, GapKind, loads_script_known_gaps
@@ -61,25 +60,10 @@ def test_a_pages_script_fingerprint_differs_from_the_baselines_only_by_the_known
         pytest.fail(f"{found}\n\nIf this is what you meant, write the list again: {_REGENERATE}", pytrace=False)
 
 
-@pytest.mark.usefixtures("page_program")
-def test_a_check_draws_a_machine_on_the_windows_of_the_baselines() -> None:
-    """Windows 11, whose fonts the fourth step measures, with no contrast theme, which would change each style."""
-    recording = script.record_script(load_script_baselines(BASELINES_DIRECTORY)[0])
-
-    assert (recording.machine.platform_version, recording.machine.contrast_theme) == ("19.0.0", "none")
-
-
 def test_the_list_is_written_the_way_the_command_writes_it() -> None:
     text = (BASELINES_DIRECTORY / SCRIPT_KNOWN_GAPS_FILE_NAME).read_text(encoding="utf-8")
 
     assert dumps_known_gaps(loads_script_known_gaps(text)) == text
-
-
-def test_each_gap_in_the_list_is_of_a_release_with_a_persona_and_has_a_kind() -> None:
-    gaps = listed(BASELINES_DIRECTORY)
-
-    assert {gap.release for gap in gaps} <= set(WINDOWS_PERSONAS)
-    assert {gap.kind for gap in gaps} <= set(GapKind)
 
 
 @pytest.mark.usefixtures("page_program")
@@ -98,7 +82,17 @@ def test_a_written_list_makes_the_run_pass_and_says_how_many_of_each_kind(baseli
 
 @pytest.mark.usefixtures("page_program")
 def test_a_deliberate_change_to_a_baseline_fails_the_run(baselines_of_157: Path) -> None:
-    gaps = find_script_gaps(load_script_baselines(baselines_of_157))
+    recordings: list[script.ScriptRecording] = []
+
+    def keeping(baseline: script.ScriptBaseline) -> script.ScriptRecording:
+        recordings.append(script.record_script(baseline))
+        return recordings[-1]
+
+    gaps = find_script_gaps(load_script_baselines(baselines_of_157), keeping)
+    # A check draws a Machine of Windows 11, whose fonts the fourth step measures, with no contrast theme, which would
+    # change each style.
+    machine = recordings[0].machine
+    assert (machine.platform_version, machine.contrast_theme) == ("19.0.0", "none")
     path = baselines_of_157 / "157" / "script" / "page.json"
     form = json.loads(path.read_text(encoding="utf-8"))
     navigator = next(entry for entry in form["objects"] if entry["path"] == "Navigator.prototype")

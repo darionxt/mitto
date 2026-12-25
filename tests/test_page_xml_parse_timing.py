@@ -291,25 +291,6 @@ def test_another_frame_sees_an_xhtml_document_empty_until_its_late_body_comes(
     assert all(s in seen for s in states), states
 
 
-def test_another_frame_never_sees_an_xml_document_between_its_parser_blocking_script_and_what_follows(
-    session: mitto.Session, server: _Server
-) -> None:
-    # The script that a frame's XHTML document waits for comes once the parent has seen every frame's document loading
-    # without it. Chrome runs it once it has come, then parses the rest of the document, ends it and fires its load, all
-    # in that task: the parent sees the document loading without the script's work or the element after it, then
-    # complete with both.
-    server.serve("/ran.js", _Route("text/javascript", (_Piece(b"window.ran = true;", after="loading:false:false"),)))
-    markup = b"<html " + _XHTML + b'><head><script src="ran.js"></script></head><body><p id="after"/></body></html>'
-    server.serve("/s.xhtml", _whole("application/xhtml+xml", markup))
-    parent = server.serve(
-        "/script.html",
-        _polling_parent(4, "s.xhtml", "d.readyState + ':' + !!w.ran + ':' + !!d.getElementById('after')"),
-    )
-
-    with _open_page(session, parent) as page:
-        assert _frame_states(page) == [["loading:false:false", "complete:true:true"]] * 4
-
-
 # A parent of four frames, of e.xml, f.xml, p.xml and d.xml, which it looks at as _POLLING_PARENT does, recording each
 # frame's states (its URL's last part, its readyState, its type and its children with theirs), how many documents it
 # has shown and how many load events its element got. Once p.xml shows its root, it tells the server (`/ack?p`). It

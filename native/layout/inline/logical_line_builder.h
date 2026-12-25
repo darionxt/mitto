@@ -14,17 +14,22 @@
 
 #include <stdint.h>
 
+#include <optional>
+
 #include "base/memory/raw_ptr.h"
+#include "mitto/dom/heap_value_vector.h"
 #include "mitto/fonts/font_baseline.h"
 #include "mitto/geometry/layout_unit.h"
 #include "mitto/layout/inline/inline_item_result.h"
 #include "mitto/layout/inline/inline_node.h"
 #include "mitto/text/text_direction.h"
 #include "v8/include/cppgc/macros.h"
+#include "v8/include/cppgc/member.h"
 
 namespace mitto {
 
 class ConstraintSpace;
+class InlineBreakToken;
 struct InlineBoxState;
 class InlineChildLayoutContext;
 class InlineItem;
@@ -32,16 +37,17 @@ class InlineLayoutAlgorithm;
 class InlineLayoutStateStack;
 class LineInfo;
 class LogicalLineItems;
+struct LogicalRubyColumn;
 
-// Blink's builder also places ruby columns and their annotations, the initial
-// letter box, the text of text-combine, the ellipsis of a clamped line and the
-// list marker of the quirks mode, which no item here is yet.
+// Blink's builder also places the initial letter box, the ellipsis of a clamped
+// line and the list marker of the quirks mode, which no item here is yet.
 class LogicalLineBuilder {
   CPPGC_STACK_ALLOCATED();
 
  public:
   LogicalLineBuilder(InlineNode node,
                      const ConstraintSpace& constraint_space,
+                     const InlineBreakToken* break_token,
                      InlineLayoutStateStack* state_stack,
                      InlineChildLayoutContext* context);
   LogicalLineBuilder(const LogicalLineBuilder&) = delete;
@@ -54,7 +60,8 @@ class LogicalLineBuilder {
                         uint32_t end_item_index);
 
   // Converts the items of `line_info` into `line_box`, in the visual order.
-  // `main_line_helper` places a block in an inline.
+  // `main_line_helper` places a block in an inline, and is null if the line is
+  // for ruby annotations.
   void CreateLine(LineInfo* line_info,
                   LogicalLineItems* line_box,
                   InlineLayoutAlgorithm* main_line_helper);
@@ -97,11 +104,24 @@ class LogicalLineBuilder {
                          LogicalLineItems* line_box,
                          InlineBoxState*,
                          LayoutUnit inline_offset = LayoutUnit());
+  InlineBoxState* PlaceRubyColumn(const LineInfo& line_info,
+                                  InlineItemResult& item_result,
+                                  LogicalLineItems& line_box,
+                                  InlineBoxState* box);
+  void PlaceRubyAnnotation(InlineItemResult& item_result,
+                           std::optional<LayoutUnit> line_available_size,
+                           uint32_t index,
+                           LineInfo& annotation_line,
+                           LogicalRubyColumn& logical_column);
 
-  void BidiReorder(TextDirection base_direction, LogicalLineItems* line_box);
+  void BidiReorder(
+      TextDirection base_direction,
+      LogicalLineItems* line_box,
+      HeapValueVector<cppgc::Member<LogicalRubyColumn>>& column_list);
 
   InlineNode node_;
   const ConstraintSpace& constraint_space_;
+  const InlineBreakToken* break_token_;
   InlineLayoutStateStack* box_states_;
   InlineChildLayoutContext* context_;
 
