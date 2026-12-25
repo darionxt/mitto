@@ -57,6 +57,7 @@
 #include <optional>
 
 #include "base/check.h"
+#include "base/containers/span.h"
 #include "mitto/dom/heap_vector.h"
 #include "mitto/geometry/layout_unit.h"
 #include "mitto/geometry/physical_offset.h"
@@ -106,6 +107,11 @@ class LayoutBox : public LayoutBoxModelObject {
   }
   bool IsGridItem() const { return Parent() && Parent()->IsLayoutGrid(); }
 
+  // Whether reading-flow orders the children of this box, and the order it
+  // gives their nodes once the box is laid out.
+  bool IsReadingFlowContainer() const;
+  base::span<const cppgc::Member<Node>> ReadingFlowNodes() const;
+
   // An image or a form control: a box with a content of its own that its
   // `display` does not change. A fieldset is none, as it has children.
   bool IsSemiReplaced() const { return HasType(kSemiReplaced); }
@@ -124,8 +130,8 @@ class LayoutBox : public LayoutBoxModelObject {
 
   // Whether content may overflow the box at its top or its left, rather than
   // at the other side, which is where it can be scrolled to.
-  bool HasTopOverflow() const;
-  bool HasLeftOverflow() const;
+  virtual bool HasTopOverflow() const;
+  virtual bool HasLeftOverflow() const;
 
   OverflowClipAxes GetOverflowClipAxes() const;
   // Whether `overflow-clip-margin` moves the edge that it clips at.
@@ -175,11 +181,8 @@ class LayoutBox : public LayoutBoxModelObject {
   PhysicalBoxStrut BorderOutsets() const;
   // The padding box, less the scrollbars, as the last layout left it.
   PhysicalRect PhysicalPaddingBoxRect() const;
-  // Where the content of a scroll container shows: that, with the room that
-  // `scrollbar-gutter` keeps while there is no scrollbar in it.
-  PhysicalRect OverflowClipRect() const;
-  // The padding box, or what of the content goes beyond it and can be scrolled
-  // to, if something does.
+  // That, or what of the content goes beyond it and can be scrolled to, if
+  // something does.
   PhysicalRect ScrollableOverflowRect() const {
     return scrollable_overflow_ ? *scrollable_overflow_
                                 : PhysicalPaddingBoxRect();
@@ -282,8 +285,6 @@ class LayoutBox : public LayoutBoxModelObject {
 
   bool ShouldBeHandledAsFloating(const ComputedStyle& style) const;
 
-  // The room that its scrollbars take, with none for an empty gutter.
-  PhysicalBoxStrut ComputeScrollbarsWithoutGutters() const;
   // Whether `scrollbar-gutter` keeps room for the scrollbar along the block
   // axis.
   bool HasScrollbarGutter() const;

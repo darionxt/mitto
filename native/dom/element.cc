@@ -63,6 +63,7 @@
 #include "mitto/dom/child_list_mutation_scope.h"
 #include "mitto/dom/container_query_evaluator.h"
 #include "mitto/dom/content_security_policy.h"
+#include "mitto/dom/cssom/computed_style_property_map.h"
 #include "mitto/dom/cssom/style_property_map.h"
 #include "mitto/dom/custom_element.h"
 #include "mitto/dom/custom_element_definition.h"
@@ -281,6 +282,7 @@ void Element::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(dataset_);
   visitor->Trace(style_);
   visitor->Trace(attribute_style_map_);
+  visitor->Trace(computed_style_maps_);
   visitor->Trace(shadow_root_);
   visitor->Trace(custom_element_definition_);
   visitor->Trace(reaction_queue_);
@@ -887,6 +889,13 @@ Node::InsertionNotificationRequest Element::InsertedInto(
 
 void Element::RemovedFrom(Node& insertion_point) {
   Node::RemovedFrom(insertion_point);
+  // UserActionElementSet::DidDetach(): no focus is inside an element that has
+  // left its document's tree, even one that a listener took out while the
+  // focus moved to it. A moveBefore() keeps it.
+  if (insertion_point.IsConnected() &&
+      !GetDocument().StatePreservingAtomicMoveInProgress()) {
+    has_focus_within_ = false;
+  }
   // A custom element that leaves a document queues disconnectedCallback, but
   // in a moveBefore(), which queues its callback on insertion.
   if (custom_element_state_ == CustomElementState::kCustom &&
@@ -2306,6 +2315,17 @@ void Element::SetOuterHTML(const bindings::TrustedString& trusted_html,
     return;
   }
   const cppgc::Persistent<Element> self(this);
+  const cppgc::Persistent<Node> held_parent(parent);
+  // The focus leaves first, as in Blink's ReplaceChild(), whose listeners can
+  // move the element.
+  GetDocument().RemoveFocusedElementOfSubtree(*this);
+  if (ParentNode() != parent) {
+    exception_state.ThrowDOMException(
+        "NotFoundError",
+        "The node to be removed is no longer a child of this node. Perhaps it "
+        "was moved in a 'blur' event handler?");
+    return;
+  }
   Node* const next = NextSibling();
   // One record for observers, as Blink's ReplaceChild() of the fragment.
   const ChildListMutationScope mutation(*parent);
@@ -2853,6 +2873,13 @@ StylePropertyMap* Element::AttributeStyleMap() {
   return attribute_style_map_.Get();
 }
 
+StylePropertyMapReadOnly* Element::ComputedStyleMap() {
+  if (!computed_style_maps_) {
+    computed_style_maps_ = bindings::MakeGarbageCollected<ComputedStyleMaps>();
+  }
+  return computed_style_maps_->MapOf(*this);
+}
+
 void Element::SynchronizeStyleAttributeInternal() const {
   style_attribute_is_dirty_ = false;
   // SetSynchronizedLazyAttribute(), which tells nobody.
@@ -2910,6 +2937,9 @@ void Element::HideNonce() {
 void Element::DidMoveToNewDocument(Document& old_document) {
   for (Attr* const attr : attr_nodes_.ToVector()) {
     attr->SetTreeDocument(GetDocument());
+  }
+  if (computed_style_maps_) {
+    computed_style_maps_->DidMoveToNewDocument(old_document, GetDocument());
   }
   // TreeScopeAdopter::MoveNodeToNewDocument(): a custom element queues
   // adoptedCallback.

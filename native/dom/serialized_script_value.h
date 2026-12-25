@@ -28,6 +28,7 @@
 //
 // Copyright 2016 The Chromium Authors
 // Copyright 2022 The Chromium Authors
+// Copyright 2014 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -36,21 +37,23 @@
 // SerializedScriptValue holds. It is V8's own serializer, as Blink's is
 // beneath it, inside Blink's envelope, with the objects of the Runtime's that
 // Blink copies or transfers: transferred ArrayBuffers, MessagePorts and
-// streams, Blobs and Files, DOMRect, DOMRectReadOnly, DOMException and
-// QuotaExceededError, WebAssembly modules, and SharedArrayBuffers from a
-// context that may post them, whose memory the copy shares. A transferred
-// stream goes as Blink's does, over a MessagePort of its own whose other end
-// the value carries. A Blob goes by the UUID of its bytes, which the value
-// carries beside its own bytes, as Blink's carries the blobs' handles. An
-// object of an interface that Blink copies but the Runtime has no class for,
-// such as DOMPoint or FileList, comes back as an object of that interface with
-// nothing behind it, as a Known Gap's. Every other object that wraps a C++
-// object is refused with Chrome's DataCloneError.
+// streams, Blobs and Files, the geometry interfaces' points, rectangles,
+// quads and matrices, DOMException and QuotaExceededError, WebAssembly
+// modules, and SharedArrayBuffers from a context that may post them, whose
+// memory the copy shares. A transferred stream goes as Blink's does, over a
+// MessagePort of its own whose other end the value carries. A Blob goes by
+// the UUID of its bytes, which the value carries beside its own bytes, as
+// Blink's carries the blobs' handles. An object of an interface that Blink
+// copies but the Runtime has no class for, such as ImageData, comes back as
+// an object of that interface with nothing behind it, as a Known Gap's. Every
+// other object that wraps a C++ object is refused with Chrome's
+// DataCloneError.
 //
 // Upstream: third_party/blink/renderer/bindings/core/v8/serialization/serialized_script_value.cc
 // Upstream: third_party/blink/renderer/bindings/core/v8/serialization/v8_script_value_serializer.cc
 // Upstream: third_party/blink/renderer/bindings/core/v8/serialization/v8_script_value_deserializer.cc
 // Upstream: third_party/blink/renderer/bindings/core/v8/serialization/trailer_writer.cc
+// Upstream: third_party/blink/renderer/bindings/core/v8/serialization/serialization_tag.h
 // Upstream: third_party/blink/renderer/bindings/modules/v8/serialization/v8_script_value_serializer_for_modules.cc
 
 #ifndef MITTO_DOM_SERIALIZED_SCRIPT_VALUE_H_

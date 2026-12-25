@@ -69,24 +69,35 @@
 
 namespace mitto {
 
+namespace bindings {
+struct FocusOptions;
+}  // namespace bindings
+
 class Attr;
 class CSSStyleDeclaration;
 class CustomElementDefinition;
 class CustomElementReactionQueue;
 class ComputedStyle;
 class CssPropertyValueSet;
+class DOMRect;
+class DOMRectList;
 class DOMStringMap;
 class Element;
 class CustomElementRegistry;
 class InlineCSSStyleDeclaration;
+class ComputedStyleMaps;
 class InlineStylePropertyMap;
 class NamedNodeMap;
 class PseudoElement;
 class PseudoElementData;
 class ShadowRoot;
 class StylePropertyMap;
+class StylePropertyMapReadOnly;
+struct FocusParams;
 enum class CssPseudoType : uint8_t;
+enum class FocusType;
 enum class RegistryAssignment;
+enum class SelectionBehaviorOnFocus;
 enum class ShadowRootMode;
 enum class SlotAssignmentMode;
 
@@ -197,6 +208,19 @@ class Element : public Node {
   // as Blink's element classes keep relList, sandbox and the rest.
   DOMTokenList* EnsureTokenList(std::u16string_view attribute_name,
                                 DOMTokenList::SupportedTokens supported_tokens);
+  // CSSOM View's geometry of the element's box, which element_geometry.cc
+  // defines: each read brings the document's style and layout up to date
+  // first, and gives what Blink's members give, divided by the zoom.
+  DOMRectList* GetClientRects();
+  DOMRect* GetBoundingClientRectForBinding();
+  bool CheckVisibility(const bindings::CheckVisibilityOptions& options);
+  int32_t ScrollWidth();
+  int32_t ScrollHeight();
+  int32_t ClientTop();
+  int32_t ClientLeft();
+  int32_t ClientWidth();
+  int32_t ClientHeight();
+  double CurrentCSSZoom();
   // HTMLOrForeignElement's dataset, the same object on every read.
   DOMStringMap* Dataset();
   // HTMLOrSVGOrMathMLElement's nonce, as Blink's Element::nonce() keeps it
@@ -346,6 +370,104 @@ class Element : public Node {
   // Blink's DefaultTabIndex(): 0 for an element that the HTML Standard
   // makes focusable, such as a link or a form control, and -1 otherwise.
   virtual int32_t DefaultTabIndex() const;
+
+  // The focus, as Blink's Element has it (element_focus.cc).
+  //
+  // HTMLOrForeignElement's focus() and blur().
+  void FocusForBindings(const bindings::FocusOptions& options);
+  void Blur();
+  // Blink's Focus(): the HTML Standard's focusing steps, which give the
+  // element the focus, or its focusable area if it can't have it itself, as
+  // `params` say, for an element of a document that a frame shows.
+  void Focus();
+  virtual void Focus(const FocusParams& params);
+  // Whether the element has the focus, which the host of the shadow tree of
+  // the element that has it has too, and whether it or an element inside it
+  // in the flat tree has it: what :focus and :focus-within match.
+  bool IsFocused() const { return is_focused_; }
+  bool HasFocusWithin() const { return has_focus_within_; }
+  // The element gets the focus or loses it, as `focus_type` moved it, and so
+  // does the host of each shadow tree that it is in.
+  virtual void SetFocused(bool now_focused, FocusType focus_type);
+  // Element::FocusStateChanged(): :focus, :focus-visible and :focus-within may
+  // match the element now where they did not, or the other way round, as it or
+  // its frame got the focus or lost it.
+  void FocusStateChanged();
+  // UserActionElementTraversal::Next(): the parent in the flat tree, which
+  // :focus-within goes up to, but none for an element of the top layer, whose
+  // focus stays inside it.
+  Element* UserActionElementParent() const;
+  // The element and those that UserActionElementParent() goes up to, before
+  // `ancestor`, or to the top for null, have the focus inside them or not.
+  void SetHasFocusWithinUpToAncestor(bool has_focus_within, Element* ancestor);
+  // Node::CommonAncestor() of two elements, by the parents that
+  // UserActionElementParent() gives, or null where they have none.
+  static Element* CommonUserActionAncestor(Element& a, Element& b);
+
+  // Blink's FocusableState: whether an element can have the focus, or can
+  // only as a scroller that the keyboard may reach.
+  enum class FocusableState {
+    kNotFocusable,
+    kFocusable,
+    kKeyboardFocusableScroller,
+  };
+  // Whether a script or a click can give the element the focus, and whether
+  // sequential navigation can.
+  bool IsFocusable() const;
+  bool IsMouseFocusable() const;
+  virtual bool IsKeyboardFocusable() const;
+  // Whether it is connected and its style lets it have the focus, and then
+  // what the element itself says: its class's rules.
+  virtual FocusableState IsFocusableState() const;
+  virtual FocusableState SupportsFocus() const;
+  // Whether its style lets it have the focus: it has a box, or is in a canvas
+  // that has one, and is neither inert nor hidden. The styles and the boxes
+  // are brought up to date first.
+  virtual bool IsFocusableStyle() const;
+  // Whether its tabindex attribute is an integer.
+  bool HasTabIndexWasSetExplicitly() const;
+  bool IsShadowHostWithDelegatesFocus() const;
+  // The HTML Standard's focusable area of an element that can't have the
+  // focus itself: the element of its shadow tree that delegatesFocus gives it
+  // to, or null.
+  Element* GetFocusableArea() const;
+  // The focus delegate of the element, or of its shadow root if that
+  // delegates the focus: the first element inside that has autofocus and a
+  // focusable area, or else the first focusable one, or null.
+  Element* GetFocusDelegate() const;
+  // TreeScope::AdjustedFocusedElement() of the element's tree: the element
+  // that has the focus, or the host in this tree of the shadow tree that holds
+  // it, or the element of the frame that holds it.
+  Element* AdjustedFocusedElementInTreeScope() const;
+  // Whether a scroller that the keyboard can reach may be the element, by its
+  // box after a layout, and whether it is: one that has the focus, or holds
+  // nothing that the keyboard can reach.
+  bool CanBeKeyboardFocusableScroller() const;
+  bool IsKeyboardFocusableScroller() const;
+  bool ContainsKeyboardFocusableElementsSlow() const;
+  // Whether it is an element of HTML or SVG with an autofocus attribute.
+  bool IsAutofocusable() const;
+  // Whether the element takes text input from a keyboard on screen, which
+  // :focus-visible reads after a click.
+  virtual bool MayTriggerVirtualKeyboard() const;
+
+  // The focus and blur events at the element, and the focusin, focusout,
+  // DOMFocusIn and DOMFocusOut events that bubble from it, which say which
+  // element had the focus or gets it. A class adds what it does as it gets
+  // the focus or loses it.
+  virtual void DispatchFocusEvent(Element* old_focused_element, FocusType type);
+  virtual void DispatchBlurEvent(Element* new_focused_element, FocusType type);
+  void DispatchFocusInEvent(const std::u16string& event_type,
+                            Element* old_focused_element,
+                            FocusType type);
+  void DispatchFocusOutEvent(const std::u16string& event_type,
+                             Element* new_focused_element);
+  // What the element does with the selection once it has the focus: an
+  // editing host collapses the document's selection at its start, a text
+  // control selects its text or puts back its selection, and an element with
+  // a box scrolls into view unless `options` prevent it.
+  virtual void UpdateSelectionOnFocus(SelectionBehaviorOnFocus behavior,
+                                      const bindings::FocusOptions& options);
 
   // What the bindings call for a reflected attribute: the content attribute
   // `name`, which is lower case.
@@ -615,6 +737,8 @@ class Element : public Node {
   CSSStyleDeclaration* Style();
   // The other one, the same object on each read too.
   StylePropertyMap* AttributeStyleMap();
+  // Element.computedStyleMap(), the same object on each call.
+  StylePropertyMapReadOnly* ComputedStyleMap();
 
   // Blink's SetAttributeWithValidation(): sets the value of `attribute`, a
   // node of this element's, to what Trusted Types give for `value`, unless
@@ -746,10 +870,11 @@ class Element : public Node {
 
   // Called once the attribute `name` has changed from `old_value` to
   // `new_value`, null for none, through the DOM and the parser alike, as
-  // Blink's Element::AttributeChanged() is.
+  // Blink's Element::AttributeChanged() is. An element whose tabindex changes
+  // loses the focus if it can't have it any more.
   virtual void AttributeChanged(const QualifiedName& name,
                                 const std::u16string* old_value,
-                                const std::u16string* new_value) {}
+                                const std::u16string* new_value);
 
   // Blink's element reflection, of an attribute that
   // IsElementReflectionAttribute() lists, such as commandfor or
@@ -838,6 +963,10 @@ class Element : public Node {
   // and its named items, to the document or removes them.
   InsertionNotificationRequest InsertedInto(Node& insertion_point) override;
   void RemovedFrom(Node& insertion_point) override;
+  // The elements that a move takes the focus out of no longer match
+  // :focus-within, and those that it takes it into do, as the move skips the
+  // steps of removal and insertion that would.
+  void MovedFrom(Node& old_parent) override;
 
   // Blink's IsFinishedParsingChildren(): whether the parser has put in all of
   // the element's children, as one that no parser made always has. The HTML
@@ -1018,6 +1147,9 @@ class Element : public Node {
   std::optional<std::u16string> nonce_;
   bool has_duplicate_attribute_ = false;
   bool finished_parsing_children_ = true;
+  // Those of Blink's UserActionElementSet.
+  bool is_focused_ = false;
+  bool has_focus_within_ = false;
   // The nodes of the attributes that a page has asked for, as Blink's
   // AttrNodeList.
   HeapVector<Attr> attr_nodes_;
@@ -1032,6 +1164,8 @@ class Element : public Node {
   cppgc::Member<DOMStringMap> dataset_;
   cppgc::Member<InlineCSSStyleDeclaration> style_;
   cppgc::Member<InlineStylePropertyMap> attribute_style_map_;
+  // Null until a page asks for one.
+  cppgc::Member<ComputedStyleMaps> computed_style_maps_;
   cppgc::Member<ShadowRoot> shadow_root_;
 
   scoped_refptr<const ComputedStyle> computed_style_;

@@ -86,6 +86,7 @@
 #include "mitto/layout/geometry/box_strut.h"
 #include "mitto/layout/geometry/physical_rect.h"
 #include "mitto/layout/layout_box.h"
+#include "mitto/layout/map_coordinates.h"
 #include "mitto/layout/physical_box_fragment.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/length.h"
@@ -227,7 +228,7 @@ StickyPosition::Axis ComputeAxis(const LayoutBox& box,
   }
 
   // LayoutBox::ComputeStickyConstrainingRect().
-  PhysicalRect constraining_rect = scroll_container->OverflowClipRect();
+  PhysicalRect constraining_rect = OverflowClipRect(*scroll_container);
   constraining_rect.Contract(PaddingOutsets(*scroll_container));
   const Range constraining = RangeOf(constraining_rect, axis);
   Range containing_block = RangeOf(

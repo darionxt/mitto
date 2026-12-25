@@ -765,6 +765,15 @@ CssToLengthConversionData::ViewportSize ViewportSizeFor(
   return size;
 }
 
+// StyleResolver::ApplyAnchorData(): tells layout of anchor() and anchor-size(),
+// also of one whose declaration is invalid without an anchor.
+void ApplyAnchorData(StyleResolverState& state) {
+  if (state.length_conversion_flags() &
+      CssToLengthConversionData::kAnchorRelative) {
+    state.builder().SetHasAnchorFunctions();
+  }
+}
+
 // What the style of `element` starts from, or that of its pseudo-element.
 // `context` outlives it.
 StyleResolverState::Options StateOptions(const Element& element,
@@ -797,6 +806,24 @@ StyleResolverState::Options StateOptions(const Element& element,
       .page_color_schemes = engine.PageColorSchemes(),
       .text_link_colors = document.GetTextLinkColors(),
   };
+}
+
+// StyleResolver's ApplyInertness(): an `interactivity: inert` that the cascade
+// gave the element, as the inert attribute's rule of html.css does, makes it
+// and its descendants inert, which no `interactivity: auto` inside undoes, as
+// IsCSSInert inherits. The cascade gave it here when the parent's is not
+// inert, as the value inherits otherwise.
+//
+// No element of a Page is in full screen; the inertness that a modal dialog
+// gives the rest of the document, and the one of an element whose display
+// goes to none in a transition, are not here yet (roadmap, M9). No overscroll
+// container is in Chrome 157.
+void ApplyInertness(const ComputedStyle& parent_style,
+                    ComputedStyleBuilder& builder) {
+  if (builder.Interactivity() == EInteractivity::kInert &&
+      parent_style.Interactivity() != EInteractivity::kInert) {
+    builder.SetIsCSSInert(true);
+  }
 }
 
 }  // namespace
@@ -840,6 +867,7 @@ scoped_refptr<const ComputedStyle> ResolveStyle(Element& element,
   StyleCascade(match_result, state).Apply();
   builder.SetIsOriginalDisplayInlineType(builder.IsDisplayInlineType());
   AdjustComputedStyle(element, part, state);
+  ApplyInertness(parents.parent, builder);
 
   builder.SetPseudoElementStyles(match_result.PseudoElementStyles().bits());
   if (is_in_display_none || !HasBoxOrContents(element, builder.Display())) {
@@ -850,6 +878,7 @@ scoped_refptr<const ComputedStyle> ResolveStyle(Element& element,
   if (element.HasHTMLTagName(u"body")) {
     engine.GetDocument().GetTextLinkColors().text = builder.GetCurrentColor();
   }
+  ApplyAnchorData(state);
   return builder.BuildStyle();
 }
 
@@ -936,6 +965,7 @@ scoped_refptr<const ComputedStyle> ResolvePseudoElementStyle(
     StyleCascade(match_result, state).Apply();
     builder.SetIsOriginalDisplayInlineType(builder.IsDisplayInlineType());
     AdjustComputedStyle(element, /*part=*/nullptr, state);
+    ApplyInertness(parents.parent, builder);
 
     if (pseudo_id == kPseudoIdBefore || pseudo_id == kPseudoIdAfter) {
       AdjustLocaleOfQuoteMark(element, pseudo_id, parents.parent, engine,
@@ -949,6 +979,7 @@ scoped_refptr<const ComputedStyle> ResolvePseudoElementStyle(
       }
       builder.SetIsEnsuredInDisplayNone();
     }
+    ApplyAnchorData(state);
     return builder.BuildStyle();
   };
   scoped_refptr<const ComputedStyle> style = resolve(/*is_generated=*/true);

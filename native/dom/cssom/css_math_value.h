@@ -61,8 +61,18 @@ class CSSMathValue : public CSSNumericValue {
   // The member of the interface.
   std::u16string_view GetOperator() const;
 
+  // The tree of the calculation, made with a stack of its own, since a page
+  // may nest calculations as deep as it likes.
+  std::shared_ptr<CssMathNode> ToMathNode() const final;
+
  protected:
   using CSSNumericValue::CSSNumericValue;
+
+  // The values whose nodes make the node of this calculation, in their order.
+  virtual std::vector<const CSSNumericValue*> MathOperands() const = 0;
+  // The node of this calculation, made of the nodes of its operands, or null.
+  virtual std::shared_ptr<CssMathNode> MathNodeOf(
+      std::vector<std::shared_ptr<CssMathNode>> operands) const = 0;
 };
 
 // A calculation of one or more values.
@@ -80,10 +90,11 @@ class CSSMathVariadic : public CSSMathValue {
                   CSSNumericArray* values,
                   const CSSNumericValueType& type);
 
-  // The values joined by `op`, or null.
-  std::shared_ptr<CssMathNode> ToArithmeticNode(CssMathOperator op) const;
-  // min() or max() of the values, or null.
-  std::shared_ptr<CssMathNode> ToComparisonNode(CssMathOperator op) const;
+  std::vector<const CSSNumericValue*> MathOperands() const final;
+  // The nodes of the values joined by `op`, the first one innermost.
+  static std::shared_ptr<CssMathNode> ArithmeticNodeOf(
+      CssMathOperator op,
+      std::vector<std::shared_ptr<CssMathNode>> operands);
   // The values with a comma between them in the function `name`.
   void AppendFunctionText(std::u16string_view name,
                           std::u16string& result) const;
@@ -109,7 +120,8 @@ class CSSMathSum final : public CSSMathVariadic {
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
   std::optional<CSSNumericSumValue> SumValue() const override;
-  std::shared_ptr<CssMathNode> ToMathNode() const override;
+  std::shared_ptr<CssMathNode> MathNodeOf(
+      std::vector<std::shared_ptr<CssMathNode>> operands) const override;
   void AppendCssText(Wrapping wrapping, std::u16string& result) const override;
 };
 
@@ -131,7 +143,8 @@ class CSSMathProduct final : public CSSMathVariadic {
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
   std::optional<CSSNumericSumValue> SumValue() const override;
-  std::shared_ptr<CssMathNode> ToMathNode() const override;
+  std::shared_ptr<CssMathNode> MathNodeOf(
+      std::vector<std::shared_ptr<CssMathNode>> operands) const override;
   void AppendCssText(Wrapping wrapping, std::u16string& result) const override;
 };
 
@@ -152,7 +165,8 @@ class CSSMathMin final : public CSSMathVariadic {
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
   std::optional<CSSNumericSumValue> SumValue() const override;
-  std::shared_ptr<CssMathNode> ToMathNode() const override;
+  std::shared_ptr<CssMathNode> MathNodeOf(
+      std::vector<std::shared_ptr<CssMathNode>> operands) const override;
   void AppendCssText(Wrapping wrapping, std::u16string& result) const override;
 };
 
@@ -173,7 +187,8 @@ class CSSMathMax final : public CSSMathVariadic {
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
   std::optional<CSSNumericSumValue> SumValue() const override;
-  std::shared_ptr<CssMathNode> ToMathNode() const override;
+  std::shared_ptr<CssMathNode> MathNodeOf(
+      std::vector<std::shared_ptr<CssMathNode>> operands) const override;
   void AppendCssText(Wrapping wrapping, std::u16string& result) const override;
 };
 
@@ -195,7 +210,9 @@ class CSSMathNegate final : public CSSMathValue {
   CSSNumericValue* Negate() override;
   std::optional<CSSNumericSumValue> SumValue() const override;
   bool EqualsValue(const CSSNumericValue& other) const override;
-  std::shared_ptr<CssMathNode> ToMathNode() const override;
+  std::vector<const CSSNumericValue*> MathOperands() const override;
+  std::shared_ptr<CssMathNode> MathNodeOf(
+      std::vector<std::shared_ptr<CssMathNode>> operands) const override;
   void AppendCssText(Wrapping wrapping, std::u16string& result) const override;
 
   // The members of the interface.
@@ -223,7 +240,9 @@ class CSSMathInvert final : public CSSMathValue {
   CSSNumericValue* Invert() override;
   std::optional<CSSNumericSumValue> SumValue() const override;
   bool EqualsValue(const CSSNumericValue& other) const override;
-  std::shared_ptr<CssMathNode> ToMathNode() const override;
+  std::vector<const CSSNumericValue*> MathOperands() const override;
+  std::shared_ptr<CssMathNode> MathNodeOf(
+      std::vector<std::shared_ptr<CssMathNode>> operands) const override;
   void AppendCssText(Wrapping wrapping, std::u16string& result) const override;
 
   // The members of the interface.
@@ -257,7 +276,9 @@ class CSSMathClamp final : public CSSMathValue {
 
   std::optional<CSSNumericSumValue> SumValue() const override;
   bool EqualsValue(const CSSNumericValue& other) const override;
-  std::shared_ptr<CssMathNode> ToMathNode() const override;
+  std::vector<const CSSNumericValue*> MathOperands() const override;
+  std::shared_ptr<CssMathNode> MathNodeOf(
+      std::vector<std::shared_ptr<CssMathNode>> operands) const override;
   void AppendCssText(Wrapping wrapping, std::u16string& result) const override;
 
   // The members of the interface.

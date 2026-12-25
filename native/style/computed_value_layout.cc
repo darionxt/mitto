@@ -856,11 +856,13 @@ scoped_refptr<const CssValue> ScrollbarGutterValue(unsigned gutter,
   if (gutter == kScrollbarGutterAuto) {
     return AutoValue();
   }
-  Values values = {KeywordValue(CssValueId::kStable)};
-  if (gutter & kScrollbarGutterBothEdges) {
-    values.push_back(KeywordValue(CssValueId::kBothEdges));
+  // As Blink, a keyword alone, which the Typed OM gives as a CSSKeywordValue,
+  // and a list only with both-edges.
+  if (!(gutter & kScrollbarGutterBothEdges)) {
+    return KeywordValue(CssValueId::kStable);
   }
-  return SpaceSeparated(std::move(values));
+  return SpaceSeparated({KeywordValue(CssValueId::kStable),
+                         KeywordValue(CssValueId::kBothEdges)});
 }
 
 scoped_refptr<const CssValue> ValueOf(TouchAction action,

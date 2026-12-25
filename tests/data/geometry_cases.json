@@ -1,0 +1,26 @@
+{
+ "chrome": "157.0.8103.79",
+ "cases": {
+  "bounding rects of blocks": {"plain": "8,8 500x20", "boxed": "18,33 60x30", "fraction": "8.296875,68 10.390625x7.6875", "relative": "12,72.6875 500x10", "percent": "8,85.6875 166.5x1", "nested": "14,92.6875 488x5", "none": "0,0 0x0", "contents": "0,0 0x0", "in_contents": "8,103.6875 500x4", "zoomed": "10,109.6875 10x10"},
+  "client rect lists": {"types": "true true", "fresh": "true true", "block": "11,11 494x6", "length": 1, "past": "null", "none": 0, "contents": 0},
+  "offsets": {"rel": "18,18 480x55 body", "a": "6,6 22x32 rel", "b": "1,43 11x4 rel", "c": "2,47 10x3 rel", "static": "12,83 492x8 body", "d": "15,86 486x2 body", "zoomed": "1,43 5x5 div", "body": "0,0 740x99 null", "html": "0,0 756x115 null"},
+  "offset parents": {"fixed": "null", "in_fixed": "fixed", "rel": "body", "absolute": "rel", "contained": "body", "in_contained": "contained", "zoom": "div", "unzoomed": "zoom", "still_zoomed": "div", "none": "null", "in_none": "null", "contents": "null", "in_contents": "body", "body": "null", "html": "null", "detached": "null"},
+  "offsets through a open shadow tree": {"slotted": "0,12 500x4 host", "inner": "0,2 500x17 host", "after": "0,14 500x2 inner", "slotted_rect": "8,21 500x4"},
+  "offsets through a closed shadow tree": {"slotted": "0,12 500x4 host", "inner": "0,2 500x17 host", "after": "0,14 500x2 inner", "slotted_rect": "8,21 500x4"},
+  "sticky boxes": {"scroller": "8,8 224x124 8,8 224x124 body", "top": "20,35 200x10 20,35 200x10 body", "in_top": "23,35 194x4 3,0 194x4 top", "left": "30,31 50x10 30,31 50x10 body", "right": "163,41 50x10 163,41 50x10 body", "relative": "20,114 200x200 20,114 200x200 body", "held": "20,114 200x10 0,0 200x10 relative", "bottom": "20,85 200x10 20,85 200x10 body", "in_bottom": "20,85 200x4 0,0 200x4 bottom", "zoomed": "20,98 40x20 5,44 20x10 scroller", "free": "20,341 200x10 20,341 200x10 body", "unmoved": "8,132 30x10 8,132 30x10 body"},
+  "sticky boxes in sticky boxes": {"outer": "8,18 200x60 8,18 200x60 body", "inner": "8,33 200x10 0,15 200x10 outer", "in_inner": "8,33 200x3 0,0 200x3 inner", "nested": "12,68 20x10 12,68 20x10 body"},
+  "offsets through a sticky box of a shadow tree": "11,31 194x5 11,31 194x5 body",
+  "a sticky box of the viewport": ["8,398 500x10 8,398 500x10 body", "8,398 500x4 0,0 500x4 sticky"],
+  "a sticky box after a change": ["8,8 200x10 8,8 200x10 body", "8,98 200x10 8,98 200x10 body", "8,78 200x10 8,78 200x10 body", "8,58 200x10 8,58 200x10 body", "8,188 200x10 8,188 200x10 body", "8,58 200x10 8,58 200x10 body", "8,38 200x10 8,38 200x10 body"],
+  "absolutely positioned boxes": {"block": "18,18 216x116 18,18 216x116 body", "start": "28,32 40x20 7,11 40x20 block", "in_start": "30,34 36x5 2,2 36x5 start", "end": "197,115 30x10 176,94 30x10 block", "stretched": "33,28 176x86 12,7 176x86 block", "static": "35,46 10x10 14,25 10x10 block", "in_static": "35,46 10x5 0,0 10x5 static", "mixed": "23,45 10x10 2,24 10x10 block"},
+  "fixed boxes": {"start": "9,103.25 40x20 9,103 40x20 null", "in_start": "11,105.25 36x5 2,2 36x5 start", "absolute": "42,117.25 6x4 33,14 6x4 start", "end": "721,396 30x10 721,396 30x10 null", "static": "29,24 10x10 29,24 10x10 null"},
+  "a dialog and the block it is in": [{"block": "18,18 308x68 18,18 308x68 body", "dialog": "0,0 0x0 0,0 0x0 null", "in_dialog": "0,0 0x0 0,0 0x0 null"}, {"block": "18,18 308x68 18,18 308x68 body", "dialog": "146,35 52x32 128,17 52x32 block", "in_dialog": "147,36 50x30 0,0 50x30 dialog"}, {"block": "18,18 308x68 18,18 308x68 body", "dialog": "352,190.5 52x32 352,191 52x32 null", "in_dialog": "353,191.5 50x30 0,0 50x30 dialog"}],
+  "client and scroll sizes": {"hidden": "5,3 108x58 scroll 308x258", "visible": "0,0 110x60 scroll 215x85", "small": "1,1 100x50 scroll 100x50", "clip": "0,0 40x20 scroll 90x60", "fraction": "1,1 11x8 scroll 11x8", "none": "0,0 0x0 scroll 0x0", "body": "0,0 740x206 scroll 740x206", "html": "0,0 756x413 scroll 756x413"},
+  "check visibility": {"plain": "true true true true true", "hidden": "true false false true true", "visible_in_hidden": "true true true true true", "transparent": "true true true false false", "none": "false false false false false", "locked": "true true true true true", "skipped": "false false false false false", "contents": "false false false false false"},
+  "current CSS zoom": {"one": 1, "two": 2, "three": 3, "none": 1},
+  "image x and y": {"block": "15,8", "nested": "13,19", "none": "0,0"},
+  "reads after a change": {"before": "8,18 500x5", "after": "8,38 500x5", "width": 40, "top": 8},
+  "current CSS zoom after a change": {"before": 1, "after": 2},
+  "elements without boxes": "0,0 0x0 | 0 | 0,0 0x0 null | 0,0 0x0 scroll 0x0 | false | 1"
+ }
+}

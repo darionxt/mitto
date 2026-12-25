@@ -24,9 +24,14 @@
 // the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
 // Boston, MA 02110-1301, USA.
 //
+// Copyright 2019 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // What the fields of a style say together, and the getters that Blink writes
 // itself over a field. Both a style and the builder of one have them.
 //
+// Upstream: third_party/blink/renderer/core/css/properties/longhands/longhands_custom.cc
 // Upstream: third_party/blink/renderer/core/style/computed_style.h
 // Upstream: third_party/blink/renderer/core/style/computed_style.cc
 
@@ -47,6 +52,7 @@
 #include "mitto/style/font_size_style.h"
 #include "mitto/style/style_alignment_data.h"
 #include "mitto/style/style_box_types.h"
+#include "mitto/style/style_grid_types.h"
 #include "mitto/style/writing_direction_mode.h"
 #include "mitto/style/writing_mode_utils.h"
 #include "third_party/icu/source/common/unicode/umachine.h"
@@ -226,17 +232,37 @@ class ComputedStyleGetters : public ComputedStyleBase {
   EOverflow OverflowBlockDirection() const {
     return IsHorizontalWritingMode() ? OverflowY() : OverflowX();
   }
-  bool IsOverflowValueScrollableX() const { return IsScrollable(OverflowX()); }
-  bool IsOverflowValueScrollableY() const { return IsScrollable(OverflowY()); }
   bool IsOverflowValueScrollableInline() const {
     return IsScrollable(OverflowInlineDirection());
   }
   bool IsOverflowValueScrollableBlock() const {
     return IsScrollable(OverflowBlockDirection());
   }
+  bool IsOverflowValueScrollableX() const { return IsScrollable(OverflowX()); }
+  bool IsOverflowValueScrollableY() const { return IsScrollable(OverflowY()); }
   bool IsOverflowVisibleAlongBothAxes() const {
     return OverflowX() == EOverflow::kVisible &&
            OverflowY() == EOverflow::kVisible;
+  }
+  // Whether the user can scroll along the axis, as scroll and auto let them.
+  static bool ScrollsOverflow(EOverflow overflow) {
+    return overflow == EOverflow::kScroll || overflow == EOverflow::kAuto ||
+           overflow == EOverflow::kOverlay;
+  }
+  bool ScrollsOverflowX() const { return ScrollsOverflow(OverflowX()); }
+  bool ScrollsOverflowY() const { return ScrollsOverflow(OverflowY()); }
+
+  // Focus.
+
+  // Whether the element is inert, by the HTML Standard's rules or by an
+  // `interactivity: inert` that it has or inherits.
+  bool IsInert() const { return IsHTMLInert() || IsCSSInert(); }
+  // Whether an element of the style can have the focus: Blink's rule, by
+  // which `visibility: hidden` keeps the focus away too.
+  bool IsFocusable() const {
+    return !IsEnsuredInDisplayNone() && !IsInert() &&
+           Visibility() == EVisibility::kVisible &&
+           Display() != EDisplay::kContents;
   }
 
   // Scrollbars.
@@ -260,6 +286,61 @@ class ComputedStyleGetters : public ComputedStyleBase {
   StyleSelfAlignmentData ResolvedJustifySelf(
       const StyleSelfAlignmentData& normal,
       const ComputedStyleGetters* parent_style = nullptr) const;
+
+  // Flexible boxes. A -webkit-box takes box-orient, box-direction and box-flex
+  // for what flex-direction, flex-wrap, flex-grow and flex-shrink give the
+  // others, and never wraps.
+  bool IsDeprecatedFlexbox() const {
+    return Display() == EDisplay::kWebkitBox ||
+           Display() == EDisplay::kWebkitInlineBox;
+  }
+  bool ResolvedIsColumnFlexDirection() const {
+    if (IsDeprecatedFlexbox()) {
+      return BoxOrient() == EBoxOrient::kVertical;
+    }
+    return FlexDirection() == EFlexDirection::kColumn ||
+           FlexDirection() == EFlexDirection::kColumnReverse;
+  }
+  bool ResolvedIsReverseFlexDirection() const {
+    if (IsDeprecatedFlexbox()) {
+      return BoxDirection() == EBoxDirection::kReverse;
+    }
+    return FlexDirection() == EFlexDirection::kRowReverse ||
+           FlexDirection() == EFlexDirection::kColumnReverse;
+  }
+  bool ResolvedIsFlexWrapReverse() const {
+    if (IsDeprecatedFlexbox()) {
+      return false;
+    }
+    return FlexWrap().GetWrapMode() == FlexWrapMode::kWrapReverse;
+  }
+  bool ResolvedIsFlexNowrap() const {
+    if (IsDeprecatedFlexbox()) {
+      return true;
+    }
+    return FlexWrap().GetWrapMode() == FlexWrapMode::kNowrap;
+  }
+  // The number of lines that `flex-wrap: balance` breaks the items into at
+  // least, or none where the items are not balanced.
+  std::optional<uint32_t> ResolvedFlexLineCount() const {
+    if (IsDeprecatedFlexbox() || !FlexWrap().IsBalanced()) {
+      return std::nullopt;
+    }
+    return FlexLineCount();
+  }
+  // The flex factors of an item of the box whose style is `box_style`.
+  float ResolvedFlexGrow(const ComputedStyleGetters& box_style) const {
+    if (box_style.IsDeprecatedFlexbox()) {
+      return BoxFlex() > 0 ? BoxFlex() : 0.0f;
+    }
+    return FlexGrow();
+  }
+  float ResolvedFlexShrink(const ComputedStyleGetters& box_style) const {
+    if (box_style.IsDeprecatedFlexbox()) {
+      return BoxFlex() > 0 ? BoxFlex() : 0.0f;
+    }
+    return FlexShrink();
+  }
 
   // Whether -webkit-line-clamp clamps the lines in it, which takes the
   // `display` of the old flexible boxes.
@@ -423,6 +504,49 @@ class ComputedStyleGetters : public ComputedStyleBase {
   }
 
   GridAutoFlow GetGridAutoFlow() const { return GridAutoFlowInternal(); }
+
+  // Grids, as Blink's names say.
+  bool IsGridAutoFlowDirectionRow() const {
+    return GridAutoFlowInternal() == kAutoFlowRow ||
+           GridAutoFlowInternal() == kAutoFlowRowDense;
+  }
+  bool IsGridAutoFlowDirectionColumn() const {
+    return GridAutoFlowInternal() == kAutoFlowColumn ||
+           GridAutoFlowInternal() == kAutoFlowColumnDense;
+  }
+  bool IsGridAutoFlowAlgorithmSparse() const {
+    return GridAutoFlowInternal() == kAutoFlowRow ||
+           GridAutoFlowInternal() == kAutoFlowColumn;
+  }
+  bool IsGridAutoFlowAlgorithmDense() const {
+    return GridAutoFlowInternal() == kAutoFlowRowDense ||
+           GridAutoFlowInternal() == kAutoFlowColumnDense;
+  }
+  // grid-template-columns and grid-template-rows, an empty list for none.
+  static const ComputedGridTrackList& ComputedGridTemplate(
+      const ComputedGridTrackList* template_tracks);
+  const ComputedGridTrackList& GridTemplateColumns() const {
+    return ComputedGridTemplate(SpecifiedGridTemplateColumns());
+  }
+  const ComputedGridTrackList& GridTemplateRows() const {
+    return ComputedGridTemplate(SpecifiedGridTemplateRows());
+  }
+  const GridTrackList& AutoTracks(
+      GridTrackSizingDirection track_direction) const {
+    return track_direction == kForColumns ? GridAutoColumns() : GridAutoRows();
+  }
+  const ComputedGridTrackList& TemplateTracks(
+      GridTrackSizingDirection track_direction) const {
+    return track_direction == kForColumns ? GridTemplateColumns()
+                                          : GridTemplateRows();
+  }
+  const GridPosition& TrackStart(
+      GridTrackSizingDirection track_direction) const {
+    return track_direction == kForColumns ? GridColumnStart() : GridRowStart();
+  }
+  const GridPosition& TrackEnd(GridTrackSizingDirection track_direction) const {
+    return track_direction == kForColumns ? GridColumnEnd() : GridRowEnd();
+  }
 
   // Whether some rule gives the pseudo-element a style, for those that
   // PseudoIdFlags tracks.

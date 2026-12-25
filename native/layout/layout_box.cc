@@ -209,14 +209,6 @@ PhysicalRect LayoutBox::PhysicalPaddingBoxRect() const {
   return rect;
 }
 
-PhysicalRect LayoutBox::OverflowClipRect() const {
-  DCHECK(IsScrollContainer());
-  PhysicalRect rect(PhysicalOffset(), StitchedSize());
-  rect.Contract(BorderOutsets() + ComputeScrollbarsWithoutGutters());
-  rect.size.ClampNegativeToZero();
-  return rect;
-}
-
 bool LayoutBox::HasScrollbarGutter() const {
   const EOverflow overflow = Style().OverflowBlockDirection();
   return !Style().IsScrollbarGutterAuto() && RespectsCSSOverflow() &&
@@ -224,7 +216,7 @@ bool LayoutBox::HasScrollbarGutter() const {
           overflow == EOverflow::kHidden);
 }
 
-PhysicalBoxStrut LayoutBox::ComputeScrollbarsWithoutGutters() const {
+PhysicalBoxStrut LayoutBox::ComputeScrollbars() const {
   PhysicalBoxStrut scrollbars;
   if (scrollbars_) {
     const LayoutUnit vertical_width(scrollbars_->VerticalWidth(*this));
@@ -235,11 +227,7 @@ PhysicalBoxStrut LayoutBox::ComputeScrollbarsWithoutGutters() const {
     }
     scrollbars.bottom = LayoutUnit(scrollbars_->HorizontalHeight(*this));
   }
-  return scrollbars;
-}
 
-PhysicalBoxStrut LayoutBox::ComputeScrollbars() const {
-  PhysicalBoxStrut scrollbars = ComputeScrollbarsWithoutGutters();
   if (HasScrollbarGutter()) {
     const LayoutUnit gutter_size(Scrollbars::Thickness(*this));
     const LayoutUnit other_gutter_size =
@@ -383,6 +371,30 @@ LayoutBox* LayoutBox::LocationContainer() const {
 const PhysicalBoxFragment* LayoutBox::GetPhysicalFragment(size_t index) const {
   return &To<PhysicalBoxFragment>(
       layout_results_[index]->GetPhysicalFragment());
+}
+
+bool LayoutBox::IsReadingFlowContainer() const {
+  switch (Style().ReadingFlow()) {
+    case EReadingFlow::kNormal:
+      return false;
+    case EReadingFlow::kFlexVisual:
+    case EReadingFlow::kFlexFlow:
+      return IsFlexibleBox();
+    case EReadingFlow::kGridRows:
+    case EReadingFlow::kGridColumns:
+    case EReadingFlow::kGridOrder:
+      return IsLayoutGrid();
+    case EReadingFlow::kSourceOrder:
+      return IsLayoutBlock() || IsFlexibleBox() || IsLayoutGrid();
+  }
+  return false;
+}
+
+base::span<const cppgc::Member<Node>> LayoutBox::ReadingFlowNodes() const {
+  if (!PhysicalFragmentCount()) {
+    return {};
+  }
+  return GetPhysicalFragment(0)->ReadingFlowNodes();
 }
 
 void LayoutBox::AddMeasureLayoutResult(const LayoutResult* result) {

@@ -12,9 +12,11 @@
 #define MITTO_LAYOUT_BOX_FRAGMENT_BUILDER_H_
 
 #include <optional>
+#include <utility>
 
 #include "base/check_op.h"
 #include "base/dcheck_is_on.h"
+#include "mitto/dom/heap_value_vector.h"
 #include "mitto/layout/block_break_token.h"
 #include "mitto/layout/block_node.h"
 #include "mitto/layout/casting.h"
@@ -252,6 +254,13 @@ class BoxFragmentBuilder final : public FragmentBuilder {
     use_last_baseline_for_inline_baseline_ = true;
   }
 
+  // The children's nodes in the order that reading-flow gives them, for a
+  // flex or grid container that has one.
+  void SetReadingFlowNodes(
+      HeapValueVector<cppgc::Member<mitto::Node>>&& nodes) {
+    reading_flow_nodes_ = std::move(nodes);
+  }
+
   // Moves all the children by `offset` in the block or inline direction, with
   // everything else that has a place in the box. To be called once all the
   // children are there, and before the positioned ones are.
@@ -293,6 +302,7 @@ class BoxFragmentBuilder final : public FragmentBuilder {
   std::optional<LayoutUnit> first_baseline_;
   std::optional<LayoutUnit> last_baseline_;
   LineLogicalBoxSides sides_to_include_;
+  HeapValueVector<cppgc::Member<mitto::Node>> reading_flow_nodes_;
 
   // What the break token needs.
   LayoutUnit consumed_block_size_;

@@ -7,6 +7,7 @@
 #include "base/check_op.h"
 #include "base/dcheck_is_on.h"
 #include "mitto/bindings/script_wrappable.h"
+#include "mitto/dom/node.h"
 #include "mitto/layout/box_fragment_builder.h"
 #include "mitto/layout/geometry/writing_mode_converter.h"
 #include "mitto/layout/inline/fragment_items.h"
@@ -56,6 +57,7 @@ PhysicalBoxFragment::PhysicalBoxFragment(PassKey,
         {child.fragment,
          converter.ToPhysical(child.offset, child.fragment->Size())});
   }
+  reading_flow_nodes_ = builder->reading_flow_nodes_;
 
   if (FragmentItemsBuilder* items_builder = builder->ItemsBuilder();
       items_builder && items_builder->Size()) {
@@ -209,6 +211,7 @@ void PhysicalBoxFragment::CheckSameForSimplifiedLayout(
 void PhysicalBoxFragment::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(children_);
   visitor->Trace(items_);
+  visitor->Trace(reading_flow_nodes_);
   PhysicalFragment::Trace(visitor);
 }
 
