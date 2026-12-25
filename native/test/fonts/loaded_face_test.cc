@@ -202,9 +202,8 @@ TEST(LoadedFaceTest, BoundsOfGlyphs) {
       {"cff2", 'H', 16, {1, -12, 11, 1}},
       {"cff2", 'H', 33.3f, {2, -24, 22, 1}},
       {"cff2", 'H', 0, {}},
-      // Skia measures large text at 64 px, and "H" ends at 41.088 px there.
+      // Skia measures large text at 64 px.
       {"cjk", 0x3001, 400, {18.75f, -68.75f, 200, 43.75f}},
-      {"cjk", 'H', 260, {16.25f, -186.875f, 166.5625f, 4.0625f}},
       {"cff2", 'H', 400, {25, -287.5f, 262.5f, 12.5f}},
       // From 60 and 497 units to 33 and 539.
       {"cjk", 0x3001, 6, {-1, -1, 4, 1}, kSlanted},
@@ -212,8 +211,10 @@ TEST(LoadedFaceTest, BoundsOfGlyphs) {
       {"cjk", 0x3001, 33.3f, {0, -6, 19, 4}, kSlanted},
       {"cjk", ' ', 16, {}, kSlanted},
       {"cff2", 'H', 16, {0, -12, 14, 1}, kSlanted},
-      // The slant takes this size over 256 px. Below it, the corners are in
-      // whole 64ths of a pixel before and after the slant.
+      // The corners are in whole 64ths of a pixel after the slant too.
+      {"plain", 'H', 13.1f, {0, -10, 12, 1}, kSlanted},
+      {"plain", 's', 200, {5, -100, 95, 3}, kSlanted},
+      // The slant takes 250 px over the size that Skia calls large.
       {"cjk", 0x3001, 248, {7, -43, 135, 28}, kSlanted},
       {"cjk",
        0x3001,

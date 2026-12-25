@@ -130,12 +130,9 @@ float ScaleHintedAdvance(int32_t units, float size, int32_t units_per_em) {
 // color then takes the mean of a pixel's width around its own third of the
 // pixel, which shows ink up to 2 parts beside it. So Microsoft's "Using
 // TrueType Instructions with ClearType" has it, and "Displaced Filtering for
-// Patterned Displays" by Betrisey and others. The gray outlines of large text
-// have 4 or 5 parts both ways, as Chrome's bounds told, which are the same at
-// the one size that Skia measures them at.
+// Patterned Displays" by Betrisey and others.
 constexpr int kPartsAcross = 6;
 constexpr int kPartsDown = 5;
-constexpr int kPartsOfGray = 5;
 constexpr int kFilterReach = 2;
 
 struct PixelRange {
@@ -714,18 +711,14 @@ GlyphBounds LoadedFace::MeasureSmoothedBounds(const Box& box,
     right = base::ClampFloor<int64_t>(static_cast<double>(right) -
                                       static_cast<double>(top) / 4 + 0.5);
   }
-  PixelRange across;
-  PixelRange down;
-  if (strike.is_outline) {
-    across = GetSmoothedPixels(left, right, kPartsOfGray, 0);
-    down = GetSmoothedPixels(top, bottom, kPartsOfGray, 0);
-  } else {
-    // Skia asks for text on a surface whose colors it does not know, and so for
-    // gray glyphs made of ClearType's.
-    across = GetSmoothedPixels(left, right, kPartsAcross, kFilterReach);
-    down = GetSmoothedPixels(top, bottom,
-                             IsSmoothedDownwards(strike) ? kPartsDown : 1, 0);
-  }
+  // Skia asks for text on a surface whose colors it does not know, and so for
+  // gray glyphs made of ClearType's. Large text, which
+  // SkFont::setupForAsPaths() asks for without any colors, is gray from the
+  // start and has no filter.
+  const PixelRange across = GetSmoothedPixels(
+      left, right, kPartsAcross, strike.is_outline ? 0 : kFilterReach);
+  const PixelRange down = GetSmoothedPixels(
+      top, bottom, IsSmoothedDownwards(strike) ? kPartsDown : 1, 0);
   return {.left = across.start,
           .top = down.start,
           .right = across.end,
