@@ -49,6 +49,13 @@ namespace mitto {
 class Color;
 class CssPropertyValueSet;
 class Element;
+struct QualifiedName;
+
+// Whether the attribute of `element` may give it a style with an image that
+// loads, which its document has to know before it asks for a style.
+bool MayStandForImage(const Element& element,
+                      const QualifiedName& name,
+                      std::u16string_view value);
 
 // Element::PresentationAttributeStyle(): what each attribute of `element`
 // stands for by itself, or null for nothing.

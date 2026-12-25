@@ -319,9 +319,6 @@ class PluginUpdates final : public cppgc::GarbageCollected<PluginUpdates> {
   void UpdateAwaitingBox();
   // Adds the elements of the roots that wait to those that wait to attach.
   void CollectSubtreeAttaches();
-  // Document::HaveRenderBlockingStylesheetsLoaded(), and whether the
-  // document's frame is the top-level one or had loaded another document.
-  bool MayUpdateLayoutTree() const;
   void ScheduleUpdatePluginsIfNecessary();
   // LocalFrameView::UpdatePluginsTimerFired(): the updates, twice at most
   // for those that the first round asked for.

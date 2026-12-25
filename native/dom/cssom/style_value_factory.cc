@@ -26,6 +26,7 @@
 #include "mitto/css/css_typed_om.h"
 #include "mitto/css/css_unparsed_declaration_value.h"
 #include "mitto/css/css_uri_value.h"
+#include "mitto/css/css_url_data.h"
 #include "mitto/css/css_value_id.h"
 #include "mitto/css/css_value_list.h"
 #include "mitto/css/css_value_pair.h"
@@ -83,7 +84,8 @@ CSSStyleValue* CreateFromSingleValue(CssPropertyId property,
       url && (url->is_registered_image() ||
               TypedOmTypesOf(property).Has(CssTypedOmType::kImage))) {
     return bindings::MakeGarbageCollected<CSSImageValue>(
-        base::MakeRefCounted<CssUriValue>(url->UrlData()));
+        base::MakeRefCounted<CssUriValue>(
+            url->UrlData().MakeWithoutReferrer()));
   }
   return nullptr;
 }
@@ -272,6 +274,8 @@ scoped_refptr<const CssParserContext> ParserContextOf(
   CssParserContext::Options options(
       bindings::PerIsolateData::From(v8::Isolate::GetCurrent())->features());
   options.base_url = GURL(context.Url());
+  options.referrer = base::MakeRefCounted<CssReferrer>(
+      options.base_url.GetAsReferrer().spec(), context.GetReferrerPolicy());
   options.is_html_document = true;
   options.is_secure_context = context.IsSecureContext();
   return base::MakeRefCounted<CssParserContext>(std::move(options));

@@ -31,6 +31,7 @@
 #include "mitto/css/css_invalid_variable_value.h"
 #include "mitto/css/css_length_resolver.h"
 #include "mitto/css/css_math_expression.h"
+#include "mitto/css/css_parser_context.h"
 #include "mitto/css/css_parsing_utils.h"
 #include "mitto/css/css_primitive_value.h"
 #include "mitto/css/css_property_id.h"
@@ -53,6 +54,7 @@ namespace {
 
 CssUrlData UrlData(std::u16string_view unresolved_url, GURL resolved_url) {
   return CssUrlData(std::u16string(unresolved_url), std::move(resolved_url),
+                    /*referrer=*/nullptr,
                     /*is_from_origin_clean_style_sheet=*/true,
                     CssUrlRequestModifiers());
 }
@@ -230,6 +232,36 @@ TEST(CssUriValueTest, LocalComputedCssValue) {
 
 TEST(CssUriValueTest, EmptyComputedCssValue) {
   EXPECT_EQ(u"url(\"\")", ComputedText(u"", ""));
+}
+
+// Not a test of Blink's. A declaration's url() goes with the referrer of its
+// sheet, and what is made of it for a script does not.
+TEST(CssUriValueTest, Referrer) {
+  CssParserContext::Options options;
+  options.base_url = GURL("https://example.com/a.css");
+  options.referrer = base::MakeRefCounted<CssReferrer>(
+      "https://example.com/a.css", FetchReferrerPolicy());
+  const auto context = base::MakeRefCounted<CssParserContext>(options);
+  const scoped_refptr<const CssValue> value = ParseTestValue(
+      CssPropertyId::kBackgroundImage, u"url(b.png)", *context);
+  ASSERT_TRUE(value);
+  const CssUrlData& data =
+      To<CssUriValue>(To<CssValueList>(*value).Item(0)).UrlData();
+  EXPECT_TRUE(data.Referrer() == options.referrer.get());
+
+  const CssUrlData bare = data.MakeWithoutReferrer();
+  EXPECT_FALSE(bare.Referrer());
+  EXPECT_TRUE(bare == data);
+  EXPECT_FALSE(data.MakeResolved(options.base_url, /*encoding=*/"").Referrer());
+  EXPECT_FALSE(data.MakeComputed().Referrer());
+
+  // Two contexts are one where their referrers say the same.
+  CssParserContext::Options same = options;
+  same.referrer = base::MakeRefCounted<CssReferrer>("https://example.com/a.css",
+                                                    FetchReferrerPolicy());
+  EXPECT_TRUE(options == same);
+  same.referrer = nullptr;
+  EXPECT_FALSE(options == same);
 }
 
 TEST(CssUriValueTest, ConsumedFromTheStartOfAStream) {
