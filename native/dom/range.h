@@ -51,8 +51,9 @@
 // The DOM's Range: a live range, whose boundary points the document moves as
 // its trees change (attached_traversals.h), with Blink's checks, messages and
 // order of steps, and createContextualFragment() of DOM Parsing. Its
-// geometry, getClientRects() and getBoundingClientRect(), needs layout and
-// stays a Known Gap (roadmap, M9), and so does expand(), which needs it too.
+// geometry, getClientRects() and getBoundingClientRect() of CSSOM View, is
+// that of the boxes and text it holds (range_geometry.cc); expand(), which
+// moves the boundary points by units of text, stays a Known Gap.
 // The Range that a document's Selection keeps (frame_selection.h) takes the
 // selection along as a script moves its boundary points, as Blink's
 // RangeUpdateScope does.
@@ -70,6 +71,7 @@
 #include "mitto/bindings/trusted_string.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/node_range.h"
+#include "ui/gfx/geometry/rect_f.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
 
@@ -80,6 +82,8 @@ class ExceptionState;
 }  // namespace bindings
 
 class CharacterData;
+class DOMRect;
+class DOMRectList;
 class Document;
 class DocumentFragment;
 class Text;
@@ -147,6 +151,12 @@ class Range final : public NodeRange {
   DocumentFragment* CreateContextualFragment(
       const bindings::TrustedString& fragment,
       bindings::ExceptionState& exception_state);
+  DOMRectList* GetClientRects() const;
+  DOMRect* GetBoundingClientRect() const;
+
+  // The bounds of the quads of the range, after the document's style and
+  // layout are up to date, in the viewport's coordinates without the zoom.
+  gfx::RectF BoundingRect() const;
 
   // What the document tells it, as the DOM standard's live range steps.
   void NodeWillBeRemoved(Node& node);

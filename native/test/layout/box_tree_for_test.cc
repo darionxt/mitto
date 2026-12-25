@@ -419,6 +419,8 @@ void SetKeyword(ComputedStyleBuilder& builder,
         value, {{"block", kMarginTrimBlock},
                 {"block-end", kMarginTrimBlockEnd},
                 {"block-start", kMarginTrimBlockStart}}));
+  } else if (property == "opacity") {
+    builder.SetOpacity(static_cast<float>(ToNumber(value)));
   } else if (property == "order") {
     int order;
     CHECK(base::StringToInt(value, &order)) << value;

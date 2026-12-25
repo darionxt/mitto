@@ -12,7 +12,10 @@
 
 #include "mitto/layout/map_coordinates.h"
 
+#include <stdint.h>
+
 #include <cmath>
+#include <limits>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -39,9 +42,11 @@
 #include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_box_model_object.h"
 #include "mitto/layout/layout_object.h"
+#include "mitto/layout/layout_text.h"
 #include "mitto/layout/layout_view.h"
 #include "mitto/layout/map_coordinates_flags.h"
 #include "mitto/layout/scrollbars.h"
+#include "mitto/layout/text_geometry.h"
 #include "mitto/layout/used_lengths.h"
 #include "mitto/test/dom/styled_document.h"
 #include "mitto/test/unit_test.h"
@@ -458,6 +463,154 @@ TEST(MapCoordinatesTest, QuadsOfABox) {
   EXPECT_EQ(ToText(quads[0].BoundingBox()), "10,5 60x30");
   EXPECT_EQ(ToText(AbsoluteBoundingBoxRectF(document.Object(u"a"))),
             "10,5 60x30");
+}
+
+// An inline box gives a quad for its part on each line, a culled one those of
+// what is in it, and text one for each of its items.
+TEST(MapCoordinatesTest, QuadsOfInlineBoxesAndText) {
+  const LaidOutDocument document(
+      uR"HTML(<!doctype html>
+    <body style='margin:0'>
+    <div style='width:300px'><span id='lines'>a<br>b</span><b id='culled'><i
+    id='inner'>c</i></b></div>
+  )HTML");
+
+  std::vector<gfx::QuadF> lines;
+  AbsoluteQuads(document.Object(u"lines"), lines);
+  // The br has a quad of its own, at the end of its line.
+  ASSERT_EQ(lines.size(), 3u);
+  EXPECT_EQ(lines[0].BoundingBox().x(), 0);
+  EXPECT_EQ(lines[1].BoundingBox().x(), lines[0].BoundingBox().right());
+  EXPECT_EQ(lines[1].BoundingBox().y(), lines[0].BoundingBox().y());
+  EXPECT_EQ(lines[2].BoundingBox().x(), 0);
+  EXPECT_TRUE(lines[2].BoundingBox().y() > lines[0].BoundingBox().y());
+
+  std::vector<gfx::QuadF> culled;
+  AbsoluteQuads(document.Object(u"culled"), culled);
+  std::vector<gfx::QuadF> inner;
+  AbsoluteQuads(document.Object(u"inner"), inner);
+  ASSERT_EQ(culled.size(), 1u);
+  ASSERT_EQ(inner.size(), 1u);
+  EXPECT_EQ(ToText(culled[0].BoundingBox()), ToText(inner[0].BoundingBox()));
+  EXPECT_TRUE(culled[0].BoundingBox().y() > lines[0].BoundingBox().y());
+
+  std::vector<gfx::QuadF> text;
+  AbsoluteQuads(*document.Object(u"lines").SlowFirstChild(), text);
+  ASSERT_EQ(text.size(), 1u);
+  EXPECT_EQ(text[0].BoundingBox().x(), 0);
+  EXPECT_TRUE(text[0].BoundingBox().width() > 0);
+}
+
+// A range of text that an ellipsis cuts gives the whole text, which its line
+// keeps hidden, and the part that shows, but not the ellipsis, for which the
+// text itself has a quad.
+TEST(MapCoordinatesTest, QuadsOfARangeThatAnEllipsisCuts) {
+  const LaidOutDocument document(
+      uR"HTML(<!doctype html>
+    <body style='margin:0'>
+    <div id='cut' style='width:100px; white-space:nowrap; overflow:hidden;
+      text-overflow:ellipsis'>XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX</div>
+  )HTML");
+
+  const auto& text = To<LayoutText>(*document.Object(u"cut").SlowFirstChild());
+  std::vector<gfx::QuadF> all;
+  AbsoluteQuads(text, all);
+  ASSERT_EQ(all.size(), 3u);
+  std::vector<gfx::QuadF> range;
+  AbsoluteQuadsForRange(text, range, 0, std::numeric_limits<uint32_t>::max());
+  ASSERT_EQ(range.size(), 2u);
+  EXPECT_EQ(ToText(range[0].BoundingBox()), ToText(all[0].BoundingBox()));
+  EXPECT_EQ(ToText(range[1].BoundingBox()), ToText(all[1].BoundingBox()));
+}
+
+// A ruby that is culled leaves out the quads of its annotations, which an
+// inline box around it has. The ruby's and the annotation's are Chrome 157's,
+// which had a web font with Consolas' numbers.
+TEST(MapCoordinatesTest, QuadsOfARuby) {
+  const LaidOutDocument document(
+      uR"HTML(<!doctype html>
+    <body style='margin:0'>
+    <div style='position:absolute; font:16px Consolas'>abc<b id='around'
+    style='font-weight:400'><ruby id='ruby' style='ruby-align:center'>de<rt
+    id='annotation' style='font-size:100%; line-height:inherit'>fghijk</rt
+    ></ruby></b>lmn</div>
+  )HTML");
+
+  std::vector<gfx::QuadF> ruby;
+  AbsoluteQuads(document.Object(u"ruby"), ruby);
+  ASSERT_EQ(ruby.size(), 1u);
+  EXPECT_EQ(Rounded(ruby[0].BoundingBox()), "18.39,13 52.78x19");
+
+  std::vector<gfx::QuadF> annotation;
+  AbsoluteQuads(document.Object(u"annotation"), annotation);
+  ASSERT_EQ(annotation.size(), 1u);
+  EXPECT_EQ(Rounded(annotation[0].BoundingBox()), "18.39,-3 52.78x19");
+
+  std::vector<gfx::QuadF> around;
+  AbsoluteQuads(document.Object(u"around"), around);
+  ASSERT_EQ(around.size(), 2u);
+  EXPECT_EQ(around[0], ruby[0]);
+  EXPECT_EQ(around[1], annotation[0]);
+}
+
+// An inline box counts its offsets from the first of its parts, and its size
+// is that of the bounds of them all.
+TEST(MapCoordinatesTest, OffsetsOfInlineBoxes) {
+  const LaidOutDocument document(
+      uR"HTML(<!doctype html>
+    <body style='margin:0'>
+    <div style='width:300px'><span id='first'>a</span><span id='second'
+    style='padding-left:5px'>b<br>c</span></div>
+  )HTML");
+
+  HTMLElement& first = document.HTMLById(u"first");
+  HTMLElement& second = document.HTMLById(u"second");
+  EXPECT_EQ(first.UnclosedOffsetParent(), first.GetDocument().Body());
+  EXPECT_EQ(first.OffsetLeftForBinding(), 0);
+  EXPECT_TRUE(first.OffsetWidthForBinding() > 0);
+  EXPECT_EQ(second.OffsetLeftForBinding(), first.OffsetWidthForBinding());
+  EXPECT_EQ(second.OffsetTopForBinding(), first.OffsetTopForBinding());
+  // Its second part starts the next line, left of the first.
+  EXPECT_TRUE(second.OffsetHeightForBinding() > first.OffsetHeightForBinding());
+}
+
+// Where every rect of an inline box is empty, the last is its bounds: around an
+// empty block, one at the block's top, as Chrome for Testing 157.0.8103.79
+// gives it.
+TEST(MapCoordinatesTest, BoundsOfAnInlineBoxAroundAnEmptyBlock) {
+  const LaidOutDocument document(
+      uR"HTML(<!doctype html>
+    <body style='margin:0'>
+    <main style='width:300px'><div id='parent' style='display:flow-root'><div
+    id='float' style='float:left'></div><span id='around'><div id='block'
+    style='margin:32px 0'></div></span></div></main>
+  )HTML");
+
+  const auto bounds = [&document](std::u16string_view id) {
+    return ToText(*document.HTMLById(id).GetBoundingClientRectForBinding());
+  };
+  EXPECT_EQ(bounds(u"parent"), "0,0 300x32");
+  EXPECT_EQ(bounds(u"float"), "0,0 0x0");
+  EXPECT_EQ(bounds(u"around"), "0,32 0x0");
+  EXPECT_EQ(bounds(u"block"), "0,32 300x0");
+}
+
+// An offset from an inline offset parent counts from the border edge of the
+// parent's first part.
+TEST(MapCoordinatesTest, OffsetFromAnInlineOffsetParent) {
+  const LaidOutDocument document(
+      uR"HTML(<!doctype html>
+    <body style='margin:0'>
+    <div style='width:300px'><span id='parent' style='position:relative;
+    margin-left:10px; border-left:2px solid; padding-left:5px'><b id='target'
+    style='display:inline-block; width:10px; height:10px; margin-left:3px'
+    ></b></span></div>
+  )HTML");
+
+  HTMLElement& target = document.HTMLById(u"target");
+  EXPECT_EQ(target.UnclosedOffsetParent(), &document.HTMLById(u"parent"));
+  EXPECT_EQ(target.OffsetLeftForBinding(), 10);
+  EXPECT_EQ(document.HTMLById(u"parent").OffsetLeftForBinding(), 10);
 }
 
 TEST(MapCoordinatesTest, VisualRectInAnOverflowClip) {

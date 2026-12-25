@@ -30,6 +30,7 @@
 #include "mitto/geometry/float_rounded_rect.h"
 
 #include <algorithm>
+#include <cmath>
 
 #include "base/check_op.h"
 
@@ -50,6 +51,112 @@ void FloatRoundedRect::Radii::Scale(float factor) {
   }
 }
 
+void FloatRoundedRect::Radii::Outset(const gfx::OutsetsF& outsets) {
+  if (top_left.width() > 0) {
+    top_left.set_width(top_left.width() + outsets.left());
+  }
+  if (top_left.height() > 0) {
+    top_left.set_height(top_left.height() + outsets.top());
+  }
+  if (top_right.width() > 0) {
+    top_right.set_width(top_right.width() + outsets.right());
+  }
+  if (top_right.height() > 0) {
+    top_right.set_height(top_right.height() + outsets.top());
+  }
+  if (bottom_left.width() > 0) {
+    bottom_left.set_width(bottom_left.width() + outsets.left());
+  }
+  if (bottom_left.height() > 0) {
+    bottom_left.set_height(bottom_left.height() + outsets.bottom());
+  }
+  if (bottom_right.width() > 0) {
+    bottom_right.set_width(bottom_right.width() + outsets.right());
+  }
+  if (bottom_right.height() > 0) {
+    bottom_right.set_height(bottom_right.height() + outsets.bottom());
+  }
+}
+
+namespace {
+
+// From: https://drafts.csswg.org/css-backgrounds-3/#corner-shaping
+// To compute the <dfn>adjusted radius dimension</dfn> given numbers |coverage|,
+// |radius|, and |outset|:
+float AdjustedRadiusDimension(float radius, float outset, float coverage) {
+  //  1. If |radius| is greater than |spread|, or if |coverage| is greater
+  // than 1, then return <code>|radius| + |outset|</code>.
+  if (radius > outset || coverage > 1) {
+    return radius + outset;
+  }
+
+  //  2. Let |ratio| be <code>|radius| / |outset|</code>.
+  const float ratio = radius / outset;
+  //  3. Return <code>|radius| + |outset| * (1 - (1 - |ratio|)<sup>3</sup> *
+  //     (1- |coverage|<sup>3</sup>))</code>.
+  return radius +
+         outset * (1 - std::pow(1 - ratio, 3) * (1 - std::pow(coverage, 3)));
+}
+
+// From: https://drafts.csswg.org/css-backgrounds-3/#corner-shaping
+// To compute the outset-adjusted border radius given the 2-dimensional
+// |size|s |edge|, |radius|, and |outset|:
+void ComputeOutsetAdjustedBorderRadius(gfx::SizeF& corner,
+                                       const gfx::SizeF& edge,
+                                       const gfx::Vector2dF& outset) {
+  if (corner.IsZero() || outset.IsZero()) {
+    return;
+  }
+
+  //  1. Let |coverage| be <code>2 * min(|radius|'s |width| / |edge|'s
+  // |width|, |radius|'s |height| / |edge|'s |height|)</code>.
+  const float coverage = 2 * std::min(corner.width() / edge.width(),
+                                      corner.height() / edge.height());
+
+  //  2. Let |adjustedRadiusWidth| be the |adjusted radius dimension| given
+  // |coverage|, |radius|'s |width|, and |outset|'s |width|.
+  corner.set_width(
+      AdjustedRadiusDimension(corner.width(), outset.x(), coverage));
+  //  3. Let |adjustedRadiusHeight| be the |adjusted radius dimension| given
+  // |coverage|, |radius|'s |height|, and |outset|'s |height|.
+  corner.set_height(
+      AdjustedRadiusDimension(corner.height(), outset.y(), coverage));
+}
+
+}  // namespace
+
+void FloatRoundedRect::Radii::OutsetWithCornerCorrection(
+    const gfx::OutsetsF& outsets,
+    const gfx::SizeF& box_size) {
+  ComputeOutsetAdjustedBorderRadius(
+      top_left, box_size, gfx::Vector2dF(outsets.left(), outsets.top()));
+  ComputeOutsetAdjustedBorderRadius(
+      top_right, box_size, gfx::Vector2dF(outsets.right(), outsets.top()));
+  ComputeOutsetAdjustedBorderRadius(
+      bottom_left, box_size, gfx::Vector2dF(outsets.left(), outsets.bottom()));
+  ComputeOutsetAdjustedBorderRadius(
+      bottom_right, box_size,
+      gfx::Vector2dF(outsets.right(), outsets.bottom()));
+}
+
+void FloatRoundedRect::Outset(const gfx::OutsetsF& outsets) {
+  rect_.Outset(outsets);
+  radii_.Outset(outsets);
+}
+
+void FloatRoundedRect::OutsetWithCornerCorrection(
+    const gfx::OutsetsF& outsets) {
+  if (outsets.IsEmpty()) {
+    return;
+  }
+
+  const gfx::SizeF size = rect_.size();
+  rect_.Outset(outsets);
+  if (!size.IsEmpty()) {
+    radii_.OutsetWithCornerCorrection(outsets, size);
+  }
+}
+
 void FloatRoundedRect::OutsetForShapeMargin(float outset) {
   DCHECK_GE(outset, 0);
   if (outset == 0) {
@@ -61,6 +168,67 @@ void FloatRoundedRect::OutsetForShapeMargin(float outset) {
   radii_.top_right += outset_size;
   radii_.bottom_left += outset_size;
   radii_.bottom_right += outset_size;
+}
+
+bool FloatRoundedRect::IntersectsQuad(const gfx::QuadF& quad) const {
+  if (!quad.IntersectsRect(rect_)) {
+    return false;
+  }
+
+  const auto [quad_min, quad_max] = quad.Extents();
+
+  // For each corner, first check the remaining (two) separating axes of the
+  // rectangle that encloses the corner. The other (two) axes coincide with the
+  // axes of `rect_`. If none of those are separating, proceed to call
+  // IntersectsRectPartial to check the potential axes of `quad`.
+
+  if (!radii_.top_left.IsEmpty()) {
+    const gfx::RectF corner_rect(TopLeftCorner());
+    if (quad_min.y() <= corner_rect.bottom() &&
+        quad_min.x() <= corner_rect.right() &&
+        quad.IntersectsRectPartial(corner_rect)) {
+      if (!quad.IntersectsEllipse(corner_rect.bottom_right(),
+                                  corner_rect.size())) {
+        return false;
+      }
+    }
+  }
+
+  if (!radii_.top_right.IsEmpty()) {
+    const gfx::RectF corner_rect(TopRightCorner());
+    if (quad_min.y() <= corner_rect.bottom() &&
+        quad_max.x() >= corner_rect.x() &&
+        quad.IntersectsRectPartial(corner_rect)) {
+      if (!quad.IntersectsEllipse(corner_rect.bottom_left(),
+                                  corner_rect.size())) {
+        return false;
+      }
+    }
+  }
+
+  if (!radii_.bottom_left.IsEmpty()) {
+    const gfx::RectF corner_rect(BottomLeftCorner());
+    if (quad_max.y() >= corner_rect.y() &&
+        quad_min.x() <= corner_rect.right() &&
+        quad.IntersectsRectPartial(corner_rect)) {
+      if (!quad.IntersectsEllipse(corner_rect.top_right(),
+                                  corner_rect.size())) {
+        return false;
+      }
+    }
+  }
+
+  if (!radii_.bottom_right.IsEmpty()) {
+    const gfx::RectF corner_rect(BottomRightCorner());
+    if (quad_max.y() >= corner_rect.y() && quad_max.x() >= corner_rect.x() &&
+        quad.IntersectsRectPartial(corner_rect)) {
+      if (!quad.IntersectsEllipse(corner_rect.origin(), corner_rect.size())) {
+        return false;
+      }
+    }
+  }
+
+  return true;
 }
 
 void FloatRoundedRect::ConstrainRadii() {

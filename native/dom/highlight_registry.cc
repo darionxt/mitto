@@ -1,18 +1,96 @@
 // Copyright 2021 The Chromium Authors
+// Copyright 2016 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
+//
+// Copyright (C) 1999 Lars Knoll (knoll@kde.org)
+//           (C) 1999 Antti Koivisto (koivisto@kde.org)
+//           (C) 2001 Dirk Mueller (mueller@kde.org)
+//           (C) 2006 Alexey Proskuryakov (ap@webkit.org)
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights
+// reserved.
+// Copyright (C) 2008, 2009 Torch Mobile Inc. All rights reserved.
+// (http://www.torchmobile.com/)
+// Copyright (C) Research In Motion Limited 2010. All rights reserved.
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+//
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009 Apple Inc. All rights
+// reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions
+// are met:
+// 1. Redistributions of source code must retain the above copyright
+//    notice, this list of conditions and the following disclaimer.
+// 2. Redistributions in binary form must reproduce the above copyright
+//    notice, this list of conditions and the following disclaimer in the
+//    documentation and/or other materials provided with the distribution.
+//
+// THIS SOFTWARE IS PROVIDED BY APPLE COMPUTER, INC. ``AS IS'' AND ANY
+// EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+// IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+// PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL APPLE COMPUTER, INC. OR
+// CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+// EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+// PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+// PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY
+// OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
 // Upstream: third_party/blink/renderer/core/highlight/highlight_registry.cc
 // Upstream: third_party/blink/renderer/core/highlight/highlight_registry.h
 // Upstream: third_party/blink/renderer/core/highlight/highlight_registry_map_entry.h
+// Upstream: third_party/blink/renderer/core/editing/markers/document_marker_controller.cc
+// Upstream: third_party/blink/renderer/core/editing/visible_units.cc
+// Upstream: third_party/blink/renderer/core/dom/static_range.cc
 
 #include "mitto/dom/highlight_registry.h"
 
+#include <algorithm>
+#include <limits>
+#include <optional>
+#include <tuple>
+
+#include "mitto/bindings/dictionaries.h"
 #include "mitto/bindings/pair_iterable.h"
 #include "mitto/bindings/v8_conversions.h"
 #include "mitto/bindings/v8_highlight_registry.h"
+#include "mitto/dom/abstract_range.h"
+#include "mitto/dom/document.h"
+#include "mitto/dom/element_from_point.h"
+#include "mitto/dom/frame_selection.h"
 #include "mitto/dom/highlight.h"
+#include "mitto/dom/node.h"
+#include "mitto/dom/position.h"
+#include "mitto/dom/shadow_root.h"
+#include "mitto/dom/style_engine.h"
+#include "mitto/dom/text.h"
 #include "mitto/dom/window.h"
+#include "mitto/layout/hit_test_result.h"
+#include "mitto/layout/inline/offset_mapping.h"
+#include "mitto/layout/layout_text.h"
+#include "mitto/layout/text_geometry.h"
+#include "ui/gfx/geometry/point_f.h"
+#include "ui/gfx/geometry/quad_f.h"
+#include "v8/include/v8-context.h"
+#include "v8/include/v8-isolate.h"
+#include "v8/include/v8-object.h"
+#include "v8/include/v8-primitive.h"
 
 namespace mitto {
 
@@ -78,11 +156,124 @@ class HighlightRegistry::IterationSource final
 };
 
 // static
+namespace {
+
+// HighlightRegistry::IsAbstractRangePaintable(), of a document's ranges: those
+// whose boundary points are connected, apart and in order, as a StaticRange
+// may not be, which StaticRange::IsValid() checks. A StaticRange keeps no
+// document here, so the document of its start stands for the one whose realm
+// made it, which only a range of another frame's realm tells apart. The
+// OpaqueRange of a text control has no nodes, and no inner editor holds its
+// value here, which Blink would resolve it to, so none paints.
+bool IsAbstractRangePaintable(const AbstractRange& abstract_range,
+                              const Document& document) {
+  Node* const start_container = abstract_range.StartContainer();
+  Node* const end_container = abstract_range.EndContainer();
+  if (!start_container || !end_container) {
+    return false;
+  }
+  if (&start_container->GetDocument() != &document ||
+      abstract_range.Collapsed()) {
+    return false;
+  }
+  if (!start_container->IsConnected() || !end_container->IsConnected()) {
+    return false;
+  }
+  if (abstract_range.StartOffset() >
+          AbstractRange::LengthOfContents(*start_container) ||
+      abstract_range.EndOffset() >
+          AbstractRange::LengthOfContents(*end_container)) {
+    return false;
+  }
+  bool disconnected = false;
+  const int16_t order = ComparePositionsInDomTree(
+      {start_container, abstract_range.StartOffset()},
+      {end_container, abstract_range.EndOffset()}, disconnected);
+  return !disconnected && order <= 0;
+}
+
+// Whether a marker of `abstract_range` would be in `text`, as
+// DocumentMarkerController::AddMarkerInternal() makes one for each text that
+// a TextIterator of the range emits: a character of the node that the range
+// holds and that white space does not collapse away.
+bool HasMarkerInNode(const AbstractRange& abstract_range, Text& text) {
+  const auto* layout_text = DynamicTo<LayoutText>(text.GetLayoutObject());
+  if (!layout_text) {
+    return false;
+  }
+  // Most ranges of a search lie in a part of the tree that does not hold
+  // `text`. To compare their ends with it would walk over all the siblings
+  // between, for each of them.
+  const Node& end_container = *abstract_range.EndContainer();
+  const Node* common_ancestor = abstract_range.StartContainer();
+  while (common_ancestor &&
+         !common_ancestor->IsInclusiveAncestorOf(end_container)) {
+    common_ancestor = common_ancestor->ParentNode();
+  }
+  if (!common_ancestor || !common_ancestor->IsInclusiveAncestorOf(text)) {
+    return false;
+  }
+  const uint32_t length = text.Length();
+  bool disconnected = false;
+  if (ComparePositionsInDomTree(
+          {abstract_range.EndContainer(), abstract_range.EndOffset()},
+          {&text, 0}, disconnected) <= 0 ||
+      ComparePositionsInDomTree(
+          {abstract_range.StartContainer(), abstract_range.StartOffset()},
+          {&text, length}, disconnected) >= 0 ||
+      disconnected) {
+    return false;
+  }
+  uint32_t start = abstract_range.StartContainer() == &text
+                       ? abstract_range.StartOffset()
+                       : 0;
+  uint32_t end = abstract_range.EndContainer() == &text
+                     ? abstract_range.EndOffset()
+                     : length;
+  const OffsetMapping* const mapping = OffsetMapping::GetFor(layout_text);
+  return mapping &&
+         MapDOMOffsetToTextContentOffset(*layout_text, *mapping, &start,
+                                         &end) &&
+         start < end;
+}
+
+// ComputeTextBounds() of the EphemeralRange of `abstract_range`: the quads of
+// the text of each node that the range holds, in the view's coordinates.
+std::vector<gfx::QuadF> ComputeTextBounds(const AbstractRange& abstract_range) {
+  const Position start_position(abstract_range.StartContainer(),
+                                abstract_range.StartOffset());
+  const Position end_position(abstract_range.EndContainer(),
+                              abstract_range.EndOffset());
+  Node* const start_container = start_position.ComputeContainerNode();
+  DCHECK(start_container);
+  Node* const end_container = end_position.ComputeContainerNode();
+  DCHECK(end_container);
+
+  std::vector<gfx::QuadF> result;
+  Node* const past_last = end_position.NodeAsRangePastLastNode();
+  for (Node* node = start_position.NodeAsRangeFirstNode();
+       node && node != past_last; node = node->NextInTree(nullptr)) {
+    const auto* layout_text = DynamicTo<LayoutText>(node->GetLayoutObject());
+    if (!layout_text) {
+      continue;
+    }
+    const uint32_t start_offset =
+        node == start_container ? start_position.OffsetInContainerNode() : 0;
+    const uint32_t end_offset = node == end_container
+                                    ? end_position.OffsetInContainerNode()
+                                    : std::numeric_limits<uint32_t>::max();
+    AbsoluteQuadsForRange(*layout_text, result, start_offset, end_offset);
+  }
+  return result;
+}
+
+}  // namespace
+
 HighlightRegistry* HighlightRegistry::From(Window& window) {
   return window.Highlights();
 }
 
-HighlightRegistry::HighlightRegistry() = default;
+HighlightRegistry::HighlightRegistry(Window& window) : window_(&window) {}
 
 HighlightRegistry::~HighlightRegistry() = default;
 
@@ -92,6 +283,7 @@ const bindings::WrapperTypeInfo* HighlightRegistry::GetWrapperTypeInfo() const {
 
 void HighlightRegistry::Trace(cppgc::Visitor* visitor) const {
   bindings::ScriptWrappable::Trace(visitor);
+  visitor->Trace(window_);
   entries_.Trace(visitor);
 }
 
@@ -150,6 +342,107 @@ void HighlightRegistry::ClearForBinding() {
 bindings::PairIterationSource* HighlightRegistry::CreateIterationSource() {
   return bindings::MakeGarbageCollected<IterationSource>(
       *this, entries_.CreateIterator());
+}
+
+std::vector<v8::Local<v8::Value>> HighlightRegistry::HighlightsFromPoint(
+    float x,
+    float y,
+    const bindings::HighlightsFromPointOptions& options) {
+  Document* const document = window_->Document();
+  if (!document) {
+    return {};
+  }
+
+  const std::optional<HitTestResult> result = HitTestInDocument(
+      *document, x, y, "HighlightRegistry.prototype.highlightsFromPoint");
+  Node* const hit_node = result ? result->InnerNode() : nullptr;
+  if (!hit_node) {
+    return {};
+  }
+
+  // A text control has no inner editor here, whose text a hit would find.
+  if (!hit_node->IsTextNode()) {
+    return {};
+  }
+
+  // If the node hit is in a shadow tree whose root is not in |options|, we
+  // should return no highlights.
+  ShadowRoot* const scope = hit_node->ContainingShadowRoot();
+  if (scope && !std::ranges::contains(options.shadow_roots, scope)) {
+    return {};
+  }
+
+  // HighlightRegistry::ValidateHighlightMarkers() makes the markers that
+  // active_highlights_in_node_ lists by node, which the hit test's lifecycle
+  // update brings up to date: the entries whose Highlights have a marker in
+  // the node hit.
+  Text& hit_text = static_cast<Text&>(*hit_node);
+  std::vector<Entry*> entries_at_hit_node;
+  for (Entry* entry = entries_.head(); entry; entry = entry->next.Get()) {
+    for (AbstractRange* const abstract_range : entry->highlight->GetRanges()) {
+      if (IsAbstractRangePaintable(*abstract_range, *document) &&
+          HasMarkerInNode(*abstract_range, hit_text)) {
+        entries_at_hit_node.push_back(entry);
+        break;
+      }
+    }
+  }
+  if (entries_at_hit_node.empty()) {
+    return {};
+  }
+  // CompareOverlayStackingPosition(): the higher priority above, and of one
+  // priority, the one set later.
+  std::ranges::sort(entries_at_hit_node, [](const Entry* a, const Entry* b) {
+    return std::tuple(a->highlight->Priority(), a->registration_position) >
+           std::tuple(b->highlight->Priority(), b->registration_position);
+  });
+
+  // |x| and |y| are in CSS pixels, which need to be converted to physical
+  // pixels to determine if they're inside layout rectangles.
+  gfx::PointF hit_point(x, y);
+  hit_point.Scale(document->GetStyleEngine()->InitialZoom());
+
+  v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+  const v8::Local<v8::Context> context = isolate->GetCurrentContext();
+  std::vector<v8::Local<v8::Value>> highlight_hit_results;
+  for (const Entry* const entry : entries_at_hit_node) {
+    Highlight* const highlight = entry->highlight.Get();
+    std::vector<AbstractRange*> highlight_ranges_hit;
+    for (AbstractRange* const abstract_range : highlight->GetRanges()) {
+      // If the range starts and ends in a different tree scope than the hit
+      // node (i.e., the range encloses a shadow tree), do not return it when
+      // the hit is on a node inside that shadow tree. Only consider ranges
+      // within the same tree scope as the hit node.
+      if (!IsAbstractRangePaintable(*abstract_range, *document)) {
+        continue;
+      }
+      if (abstract_range->StartContainer()->ContainingShadowRoot() != scope) {
+        continue;
+      }
+
+      const std::vector<gfx::QuadF> quads = ComputeTextBounds(*abstract_range);
+      if (std::ranges::any_of(quads, [&](const gfx::QuadF& quad) {
+            return quad.Contains(hit_point);
+          })) {
+        highlight_ranges_hit.push_back(abstract_range);
+      }
+    }
+
+    if (!highlight_ranges_hit.empty()) {
+      // HighlightHitResult, as Blink's ToV8 of a dictionary writes it.
+      const v8::Local<v8::Object> highlight_hit_result =
+          v8::Object::New(isolate);
+      std::ignore = highlight_hit_result->CreateDataProperty(
+          context, v8::String::NewFromUtf8Literal(isolate, "highlight"),
+          bindings::ToV8(isolate, highlight));
+      std::ignore = highlight_hit_result->CreateDataProperty(
+          context, v8::String::NewFromUtf8Literal(isolate, "ranges"),
+          bindings::ToV8Array(isolate, highlight_ranges_hit));
+      highlight_hit_results.push_back(highlight_hit_result);
+    }
+  }
+
+  return highlight_hit_results;
 }
 
 }  // namespace mitto
