@@ -65,7 +65,6 @@
 //
 // Upstream: third_party/blink/renderer/core/dom/container_node.cc
 // Upstream: third_party/blink/renderer/core/dom/element.cc
-// Upstream: third_party/blink/renderer/core/dom/container_node.cc
 // Upstream: third_party/blink/renderer/core/dom/user_action_element_traversal.h
 // Upstream: third_party/blink/renderer/core/page/spatial_navigation.cc
 
