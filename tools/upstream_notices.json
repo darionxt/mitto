@@ -1111,6 +1111,7 @@
 "media_query_set_test.cc":[["0a940c1a","Copyright 2014 The Chromium Authors"]],
 "media_values.cc":[["0a940c1a","Copyright 2014 The Chromium Authors"]],
 "media_values.h":[["0a940c1a","Copyright 2014 The Chromium Authors"]],
+"media_values_cached.cc":[["0a940c1a","Copyright 2014 The Chromium Authors"]],
 "media_values_cached.h":[["0a940c1a","Copyright 2014 The Chromium Authors"]],
 "media_values_dynamic.cc":[["0a940c1a","Copyright 2014 The Chromium Authors"]],
 "ordered_scope_tree.h":[["0a940c1a","Copyright 2025 The Chromium Authors"]],
