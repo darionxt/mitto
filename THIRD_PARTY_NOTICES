@@ -19324,6 +19324,7 @@ Files:
   native/fonts/font_size_adjust.h
   native/fonts/shape_result.cc
   native/fonts/simple_font_data.h
+  native/hash_map.h
   native/http_header_map.cc
   native/http_header_map.h
   native/layout/adjust_for_absolute_zoom.h
@@ -19367,7 +19368,6 @@ Files:
   native/page/page_window.cc
   native/page/page_window.h
   native/page_host.h
-  native/string_hash_map.h
   native/string_hasher.cc
   native/string_hasher.h
   native/style/computed_style.cc
@@ -23136,6 +23136,7 @@ Files of mitto:
   native/fonts/font_size_adjust.h
   native/fonts/shape_result.cc
   native/fonts/simple_font_data.h
+  native/hash_map.h
   native/http_header_map.cc
   native/http_header_map.h
   native/layout/adjust_for_absolute_zoom.h
@@ -23181,7 +23182,6 @@ Files of mitto:
   native/page/page_window.cc
   native/page/page_window.h
   native/page_host.h
-  native/string_hash_map.h
   native/string_hasher.cc
   native/string_hasher.h
   native/style/computed_style.cc
