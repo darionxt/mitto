@@ -653,6 +653,16 @@ def test_a_directory_stays_split_for_a_later_session(server: CacheServer, tmp_pa
     assert first_site.from_cache is True
 
 
+def test_a_revalidation_stays_in_its_own_top_level_site(server: CacheServer, cache: str | Path) -> None:
+    url = server.url("/etag", host=TARGET_HOST)
+
+    with mitto.Session(cache=cache, _settings=ALL_NAMES) as session:
+        session.get(url, kind="script", initiator=PAGE)
+        session.get(url, kind="script", initiator=PAGE_OF_ANOTHER_SITE)
+
+    assert "if-none-match" not in server.received[1].headers
+
+
 def test_pages_on_one_site_share_a_cached_response(server: CacheServer, cache: str | Path) -> None:
     url = server.url("/fresh", host=TARGET_HOST)
 

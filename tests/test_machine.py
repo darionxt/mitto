@@ -286,21 +286,6 @@ def test_each_row_of_the_table_has_a_weight_and_each_group_has_rows(group: str) 
     assert GROUPS[group]["source"]
 
 
-def display_rows(window_state: str, *displays: tuple[int, int, float]) -> list[dict[str, Any]]:
-    """Return the table's row of each of these displays, at each Windows, for a window in this state."""
-    found: list[dict[str, Any]] = []
-    for windows in (10, 11):
-        for display in displays:
-            (row,) = [
-                row
-                for row in GROUPS["display"]["rows"]
-                if (row["windows"], row["window_state"]) == (windows, window_state)
-                and (row["display_width"], row["display_height"], row["scale"]) == display
-            ]
-            found.append(row)
-    return found
-
-
 @pytest.mark.parametrize(
     "row", [row for row in GROUPS["display"]["rows"] if row["window_state"] == "maximised"], ids=str
 )

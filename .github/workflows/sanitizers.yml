@@ -243,7 +243,7 @@ jobs:
             case "$file" in
               # The tree builder and the tokenizer that it runs, the XML parsers, with the bridge to the Rust xml crate
               # and the code that builds their trees, XPath, the code that drives libxslt, the fuzz targets with their
-              # dictionaries and seeds, and the export, which pins V8, libxml2, libxslt and the Rust xml crate. Not
+              # dictionaries and seeds, what runs them, and the export, which pins V8, libxml2, libxslt and the Rust xml crate. Not
               # native/dom/BUILD.gn, which nearly every change to the Runtime touches.
               native/dom/html_tree_builder.* | native/html/* | \
                 native/dom/libxml_tree_builder.* | native/dom/xml_tree_builder.* | native/dom/xml_dom_builder.* | \
@@ -253,7 +253,7 @@ jobs:
                 native/dom/xpath_* | native/test/xpath_fuzzer.* | native/test/xpath_corpus/* | \
                 native/dom/xsl_style_sheet.* | native/dom/xslt_* | native/dom/xml_document_parser_scope.* | \
                 native/test/xslt_fuzzer.* | native/test/xslt_corpus/* | \
-                tools/workspace/*)
+                .github/fuzz.sh | tools/workspace/*)
                 echo "$file changes what runtime-fuzz fuzzes."
                 runtime_fuzz=true
                 ;;

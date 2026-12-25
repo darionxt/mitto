@@ -312,7 +312,8 @@ class _Page:
     """What a route answers over one connection, or over all of QUIC's, and which done paths it was asked for.
 
     A run ends, and its server closes, as soon as a done path is set. So it is set once its answer has gone, or a client
-    that waits for the answer would find the connection closed.
+    that waits for the answer would find the connection closed. Over QUIC it is set once the datagrams have gone that
+    were ready with the answer; what QUIC's pacing holds back of a full connection may still be on its way then.
     """
 
     def __init__(self, endpoint: _Endpoint) -> None:

@@ -34,7 +34,7 @@ A run needs a native library with the Page program beside it, as a wheel holds t
 uv run python -m tools.wpt run
 ```
 
-It prints each difference that the list does not have, and each listed one that is gone, with how many there are, and exits with 1 if there are any. A prefix runs only the tests whose address starts with it, such as `uv run python -m tools.wpt run dom/nodes/`, and holds only their part of the list, as `--milestone` does for a milestone's tests. `--jobs N` runs N Pages at once, 12 by default, since most of them only wait out a timeout, and `--results FILE` also writes each test's result to a file. `uv run python -m tools.wpt serve` serves the tests until you stop it, to open one by hand.
+It prints each difference that the list does not have, and each listed one that is gone, with how many there are, and exits with 1 if there are any. A prefix runs only the tests whose address starts with it, such as `uv run python -m tools.wpt run dom/nodes/`, and holds only their part of the list, as `--milestone` does for a milestone's tests. `--jobs N` runs N Pages at once, 12 by default, since most of them only wait out a timeout, and 2N of those that the list has as `TIMEOUT`; `--jobs 1` runs one at a time throughout, and `--results FILE` also writes each test's result to a file. `uv run python -m tools.wpt serve` serves the tests until you stop it, to open one by hand.
 
 ## What a run does
 

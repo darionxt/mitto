@@ -149,7 +149,12 @@ def _exit_on_signal(number: int, frame: object) -> None:
 
 
 def _run_arguments(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--jobs", type=int, default=12, help="Pages at once (default: %(default)s)")
+    parser.add_argument(
+        "--jobs",
+        type=int,
+        default=12,
+        help="Pages at once, and twice as many for tests that the list has as TIMEOUT, unless N is 1 (default: %(default)s)",
+    )
     _selection_arguments(parser)
 
 
