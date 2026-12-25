@@ -126,6 +126,41 @@ def test_the_first_style_of_a_document_that_goes_by_a_size_is_a_pseudo_elements(
     assert tops == ["2px", "2px", "1px"]
 
 
+def test_a_pseudo_element_tries_its_fallback_as_an_image_loads(program: str) -> None:
+    # The case "a pseudo-element" of tests/anchor_cases.js, with another image before each read, whose URL is not valid
+    # and so changes nothing. The read has the image load first. That lays the document out, which drops the style that
+    # the pseudo-element had before its fallback, and AddressSanitizer tells of a pointer to it.
+    record = _evaluate(
+        program,
+        """(() => {
+          getComputedStyle(document.body).width;
+          document.body.innerHTML = `<style>
+            #a { width: 50px; height: 40px; anchor-name: --a }
+            #a::before { content: ""; position: absolute; width: 120px; height: 10px; position-anchor: --a;
+              position-area: left; position-try-fallbacks: right }
+            #a::after { content: ""; position: absolute; width: 10px; height: 10px; top: 0;
+              left: anchor(--a right, 3px) }
+            #a.c::before { width: 60px }</style>
+            <div style="position: relative; width: 400px; height: 300px"><div id=a></div></div>`;
+          const a = document.getElementById("a");
+          const read = () => {
+            a.style.backgroundImage = `url(http://a:b:c/${record.length})`;
+            record.push([getComputedStyle(a, "::before").positionArea, getComputedStyle(a, "::after").left]);
+          };
+          const record = [];
+          read();
+          a.style.margin = "50px 0 0 70px";
+          read();
+          a.className = "c";
+          read();
+          a.className = "";
+          read();
+          return JSON.stringify(record);
+        })()""",
+    )
+    assert record == _CASES["anchor"]["a pseudo-element"]
+
+
 def test_a_remembered_fallback_counts_until_a_frame_sees_that_it_does_not(program: str) -> None:
     # The same in Chrome. Nothing reads the layout between the last two changes of the rule.
     places = _evaluate(

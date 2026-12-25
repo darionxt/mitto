@@ -2221,6 +2221,7 @@ void Document::UpdateStyleAndLayoutTreeForElement(
     UpdateStyleAndLayoutTree();
     engine.EnsureComputedStyle(element);
   }
+  // Only now, as that update can drop the style that this points to.
   const ComputedStyle* const pseudo_style =
       has_pseudo_element
           ? engine.EnsurePseudoElementStyle(element, pseudo_id, argument)
