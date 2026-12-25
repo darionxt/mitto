@@ -6,6 +6,7 @@
 
 #include <stddef.h>
 
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -15,6 +16,10 @@
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
 #include "mitto/css/css_parser_context.h"
+#include "mitto/css/css_parser_local_context.h"
+#include "mitto/css/css_property.h"
+#include "mitto/css/css_property_id.h"
+#include "mitto/css/css_syntax_definition.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/style/computed_style.h"
@@ -118,6 +123,9 @@ TEST(StyleImagesTest, NamesImages) {
       {u"<style>p { --a: url('a.png') }</style>", true},
       {u"<style>p { background: var(--a, url(a.png)) }</style>", true},
       {u"<style>@media print { p { background: url(a.png) } }</style>", true},
+      {u"<style>@property --a { syntax: '<url>'; inherits: false;"
+       u" initial-value: url(a.png) }</style>",
+       true},
       {u"<p style='background: url(a.png)'>x</p>", true},
       {u"<body background=a.png>", true},
       {u"<table background=a.png></table>", true},
@@ -150,6 +158,53 @@ TEST(StyleImagesTest, StylesNameNone) {
   document.ById(u"e").SetAttributeWithoutValidation(
       u"style", u"cursor: url(b.png), auto");
   EXPECT_TRUE(names->HasNewNames());
+}
+
+// An update that registers what an @property rule declares reads the initial
+// value again, whose sheet named it.
+TEST(StyleImagesTest, PropertyRulesNameNoneAgain) {
+  const StyledDocument document(
+      u"<style>@property --a { syntax: '<image>'; inherits: false;"
+      u" initial-value: url(a.png) } p { background: var(--a) }</style>"
+      u"<p id=e>x</p>");
+  const scoped_refptr<CssImageNames> names = document->StyleImageNames();
+  EXPECT_TRUE(names->HasNewNames());
+  names->ForgetNewNames();
+  EXPECT_TRUE(document.StyleOf(u"e").BackgroundLayers().Layers()[0].image);
+  EXPECT_FALSE(names->HasNewNames());
+}
+
+// CSS.registerProperty() reads its initial value in the context of the
+// document, and no declaration of the property need name the image.
+TEST(StyleImagesTest, RegisteredInitialValuesNameImages) {
+  struct Case {
+    const char16_t* syntax;
+    const char16_t* initial_value;
+    bool names_image;
+  };
+  static constexpr Case kCases[] = {
+      {u"<image>", u"url(a.png)", true},
+      {u"<url>", u"url(a.png)", true},
+      {u"<url>+", u"url(a.png) url(b.png)", true},
+      {u"*", u"url(a.png)", true},
+      {u"<image>", u"linear-gradient(red, blue)", false},
+      {u"<length>", u"1px", false},
+      {u"<url> | none", u"none", false},
+      {u"*", u"red", false},
+  };
+  for (const Case& test : kCases) {
+    SCOPED_TRACE(std::u16string_view(test.syntax));
+    const StyledDocument document(u"<p>x</p>");
+    const scoped_refptr<const CssParserContext> context =
+        document->ElementSheetParserContext();
+    const std::optional<CssSyntaxDefinition> syntax =
+        CssSyntaxDefinition::FromString(test.syntax, context->features());
+    ASSERT_TRUE(syntax);
+    CssParserLocalContext local_context(CssPropertyName(u"--a"),
+                                        CssPropertyId::kInvalid);
+    EXPECT_TRUE(syntax->Parse(test.initial_value, *context, local_context));
+    EXPECT_EQ(document->NamesStyleImages(), test.names_image);
+  }
 }
 
 // 256 images are enough for a look at which of them are still used. Those that

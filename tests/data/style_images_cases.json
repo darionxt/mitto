@@ -1059,6 +1059,141 @@
    ],
    "value": null
   },
+  "kinds-registered-image": {
+   "requests": [
+    [
+     "/registered.png",
+     {
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "no-cors",
+      "Sec-Fetch-Dest": "image",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/registered.png",
+     "css"
+    ]
+   ],
+   "value": null
+  },
+  "kinds-registered-image-unused": {
+   "requests": [],
+   "entries": [],
+   "value": null
+  },
+  "kinds-property-rule-image": {
+   "requests": [
+    [
+     "/declared.png",
+     {
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "no-cors",
+      "Sec-Fetch-Dest": "image",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/declared.png",
+     "css"
+    ]
+   ],
+   "value": null
+  },
+  "kinds-registered-url": {
+   "requests": [
+    [
+     "/registered.png",
+     {
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "no-cors",
+      "Sec-Fetch-Dest": "image",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/registered.png",
+     "css"
+    ]
+   ],
+   "value": null
+  },
+  "kinds-registered-url-unused": {
+   "requests": [],
+   "entries": [],
+   "value": null
+  },
+  "kinds-property-rule-url": {
+   "requests": [
+    [
+     "/declared.png",
+     {
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "no-cors",
+      "Sec-Fetch-Dest": "image",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/declared.png",
+     "css"
+    ]
+   ],
+   "value": null
+  },
+  "kinds-registered-anything": {
+   "requests": [
+    [
+     "/registered.png",
+     {
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "no-cors",
+      "Sec-Fetch-Dest": "image",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/registered.png",
+     "css"
+    ]
+   ],
+   "value": null
+  },
+  "kinds-registered-anything-unused": {
+   "requests": [],
+   "entries": [],
+   "value": null
+  },
+  "kinds-property-rule-anything": {
+   "requests": [
+    [
+     "/declared.png",
+     {
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "no-cors",
+      "Sec-Fetch-Dest": "image",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/declared.png",
+     "css"
+    ]
+   ],
+   "value": null
+  },
   "kinds-inline-styles": {
    "requests": [
     [

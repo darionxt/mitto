@@ -297,6 +297,27 @@ def _kind_cases() -> Iterator[Case]:
             "<div id=x>x</div><div id=y>x</div>",
         ),
     )
+    # The only image that each page names is an initial value.
+    for syntax in ("<image>", "<url>", "*"):
+        name = syntax.strip("<>").replace("*", "anything")
+        register = f"CSS.registerProperty({{name: '--image', syntax: '{syntax}', inherits: false,"
+        yield Case(
+            f"kinds-registered-{name}",
+            _styled("#x { background-image: var(--image) }"),
+            f"{register} initialValue: 'url(registered.png)'}}); await frames2(); return null;",
+        )
+        yield Case(
+            f"kinds-registered-{name}-unused",
+            _styled("#x { color: red }"),
+            f"{register} initialValue: 'url(registered.png)'}}); await frames2(); return null;",
+        )
+        yield Case(
+            f"kinds-property-rule-{name}",
+            _styled(
+                f"@property --image {{ syntax: '{syntax}'; inherits: false; initial-value: url(declared.png) }}"
+                "#x { background-image: var(--image) }"
+            ),
+        )
     yield Case(
         "kinds-inline-styles",
         "<div id=x style='background: url(inline.png)'>x</div><div id=y>x</div><div id=z>x</div>",
