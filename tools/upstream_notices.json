@@ -1987,6 +1987,9 @@
 "shadow_element_utils.cc":[["0a940c1a","Copyright 2020 The Chromium Authors"]]
 },
 "third_party/blink/renderer/core/layout":{
+"absolute_utils.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
+"absolute_utils.h":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
+"absolute_utils_test.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
 "adjust_for_absolute_zoom.h":[["874c456c","Copyright (C) 2000 Lars Knoll (knoll@kde.org)","          (C) 2000 Antti Koivisto (koivisto@kde.org)","          (C) 2000 Dirk Mueller (mueller@kde.org)","Copyright (C) 2003, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc. All","rights reserved.","Copyright (C) 2006 Graham Dennis (graham.dennis@gmail.com)"]],
 "baseline_utils.h":[["0a940c1a","Copyright 2022 The Chromium Authors"]],
 "block_break_token.cc":[["0a940c1a","Copyright 2017 The Chromium Authors"]],
@@ -2086,6 +2089,8 @@
 "oof_positioned_node.cc":[["0a940c1a","Copyright 2021 The Chromium Authors"]],
 "oof_positioned_node.h":[["0a940c1a","Copyright 2019 The Chromium Authors"]],
 "out_of_flow_layout_part.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
+"out_of_flow_layout_part.h":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
+"out_of_flow_layout_part_test.cc":[["0a940c1a","Copyright 2017 The Chromium Authors"]],
 "physical_box_fragment.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
 "physical_box_fragment.h":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
 "physical_fragment.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
@@ -2387,7 +2392,9 @@
 "spatial_navigation.cc":[["69563e15","Copyright (C) 2009 Nokia Corporation and/or its subsidiary(-ies)","Copyright (C) 2009 Antonio Gomes <tonikitoo@webkit.org>","","All rights reserved."]]
 },
 "third_party/blink/renderer/core/page/scrolling":{
-"element_fragment_anchor.cc":[["0a940c1a","Copyright 2019 The Chromium Authors"]]
+"element_fragment_anchor.cc":[["0a940c1a","Copyright 2019 The Chromium Authors"]],
+"sticky_position_scrolling_constraints.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
+"sticky_position_scrolling_constraints.h":[["0a940c1a","Copyright 2016 The Chromium Authors"]]
 },
 "third_party/blink/renderer/core/paint":{
 "paint_layer_scrollable_area.cc":[["facadd2c","Copyright (C) 2006, 2007, 2008, 2009, 2010, 2011, 2012 Apple Inc. All rights","reserved.","","Portions are Copyright (C) 1998 Netscape Communications Corporation.","","Other contributors:","  Robert O'Callahan <roc+@cs.cmu.edu>","  David Baron <dbaron@dbaron.org>","  Christian Biesinger <cbiesinger@gmail.com>","  Randall Jesup <rjesup@wgate.com>","  Roland Mainz <roland.mainz@informatik.med.uni-giessen.de>","  Josh Soref <timeless@mac.com>","  Boris Zbarsky <bzbarsky@mit.edu>"]],

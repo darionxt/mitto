@@ -1056,6 +1056,7 @@ void HTMLElement::ShowPopoverInternal(
   popover_data_->set_previously_focused_element(nullptr);
   const cppgc::Persistent<Element> originally_focused_element(
       original_document.FocusedElement());
+  original_document.AddToTopLayer(*this);
   popover_data_->set_visibility_state(PopoverVisibilityState::kShowing);
   PseudoStateChanged(CssPseudoType::kPopoverOpen);
   SetPopoverInvoker(invoker);
@@ -1179,6 +1180,7 @@ void HTMLElement::HidePopoverInternal(
     }
   }
   SetPopoverInvoker(nullptr);
+  document.RemoveFromTopLayer(*this);
   popover_data_->set_visibility_state(PopoverVisibilityState::kHidden);
   PseudoStateChanged(CssPseudoType::kPopoverOpen);
 
@@ -1455,8 +1457,8 @@ bool HTMLElement::HandleCommandInternal(HTMLElement& invoker,
   }
   const cppgc::Persistent<HTMLElement> self(this);
   Document& document = GetDocument();
-  // Blink's light dismiss and the top layer, which come first or go with it
-  // in Chrome, are not a Page's yet (roadmap, M9).
+  // Blink's light dismiss, which comes first in Chrome, is not a Page's yet
+  // (roadmap, M9).
   const bool can_show =
       IsPopoverReady(PopoverTriggerAction::kShow, /*exception_state=*/nullptr,
                      /*include_event_handler_text=*/true, &document) &&

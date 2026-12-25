@@ -493,13 +493,9 @@ class Document : public Node {
   // document go, if this document is active and its origin may access the
   // top frame's.
   void FinalizeAutofocusAfterFocusingSteps();
-  // Blink's ActiveModalDialog(): of the dialogs that are modal, the one that
-  // showModal() opened last, which makes the rest of the document inert. The
-  // dialogs keep the order that they became modal in, as the top layer's
-  // elements do, which a Page has none of yet (roadmap, M9).
+  // Blink's ActiveModalDialog(): the topmost modal dialog of the top layer,
+  // which makes the rest of the document inert.
   HTMLDialogElement* ActiveModalDialog() const;
-  // `dialog` became modal, the last of them, or is no longer modal.
-  void ModalDialogChanged(HTMLDialogElement& dialog, bool is_modal);
   // hasFocus(): whether a frame inside the one that shows the document, or
   // that one, has the focus.
   bool HasFocus() const;
@@ -1531,6 +1527,14 @@ class Document : public Node {
   // popover that the hint stack opened from, if any.
   HeapVector<HTMLElement>& PopoverAutoStack() { return popover_auto_stack_; }
   HeapVector<HTMLElement>& PopoverHintStack() { return popover_hint_stack_; }
+  // The modal dialogs and the open popovers, the topmost last. The backdrop of
+  // each, which Blink has here too, is right below it.
+  const HeapVector<Element>& TopLayerElements() const {
+    return top_layer_elements_;
+  }
+  void AddToTopLayer(Element& element);
+  // Blink keeps one that a transition of `overlay` hides until that ends.
+  void RemoveFromTopLayer(const Element& element);
   HTMLElement* PopoverHintStackParent() const {
     return popover_hint_stack_parent_.Get();
   }
@@ -1827,6 +1831,7 @@ class Document : public Node {
   bool page_hidden_ = false;
   // Whether its freeze event runs.
   bool freezing_in_progress_ = false;
+  HeapVector<Element> top_layer_elements_;
   HeapVector<HTMLElement> popover_auto_stack_;
   HeapVector<HTMLElement> popover_hint_stack_;
   cppgc::Member<HTMLElement> popover_hint_stack_parent_;
@@ -1850,7 +1855,6 @@ class Document : public Node {
   // lay out the boxes again.
   bool is_clearing_focused_element_if_needed_ = false;
   HeapVector<Element> autofocus_candidates_;
-  HeapVector<HTMLDialogElement> modal_dialogs_;
   bool autofocus_processed_flag_ = false;
 };
 

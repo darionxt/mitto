@@ -225,11 +225,22 @@ TEST(FocusTest, InertnessOfModalDialog) {
   const BoxedDocument document(
       u"<!DOCTYPE html><body><p id=outside tabindex=0>o</p>"
       u"<div><dialog id=dialog open><p id=inside tabindex=0>i</p></dialog>"
-      u"</div>");
+      u"</div><dialog id=other open></dialog>");
   auto& dialog = static_cast<HTMLDialogElement&>(document.ById(u"dialog"));
   EXPECT_EQ(Focusable(document, {u"outside", u"inside"}),
             (std::vector<std::string>{"outside", "inside"}));
-  document->ModalDialogChanged(dialog, /*is_modal=*/true);
+  dialog.SetIsModal(true);
+  EXPECT_EQ(Focusable(document, {u"outside", u"inside"}),
+            (std::vector<std::string>{"inside"}));
+  // A dialog above it that is not modal, as one that shows as a popover,
+  // changes nothing.
+  document->AddToTopLayer(document.ById(u"other"));
+  EXPECT_EQ(document->ActiveModalDialog(), &dialog);
+  dialog.SetIsModal(false);
+  EXPECT_FALSE(document->ActiveModalDialog());
+  EXPECT_EQ(Focusable(document, {u"outside", u"inside"}),
+            (std::vector<std::string>{"outside", "inside"}));
+  dialog.SetIsModal(true);
   EXPECT_EQ(Focusable(document, {u"outside", u"inside"}),
             (std::vector<std::string>{"inside"}));
   bindings::ExceptionState exception_state(v8::Isolate::GetCurrent());

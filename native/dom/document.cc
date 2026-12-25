@@ -137,6 +137,7 @@
 #include "mitto/dom/html_script_element.h"
 #include "mitto/dom/http_refresh_scheduler.h"
 #include "mitto/dom/id_target_observer.h"
+#include "mitto/dom/layout_tree_builder.h"
 #include "mitto/dom/mathml_element.h"
 #include "mitto/dom/media_query_list.h"
 #include "mitto/dom/miscellaneous_operations.h"
@@ -410,6 +411,7 @@ void Document::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(render_blocking_resource_manager_);
   visitor->Trace(parser_);
   visitor->Trace(load_timing_);
+  top_layer_elements_.Trace(visitor);
   popover_auto_stack_.Trace(visitor);
   popover_hint_stack_.Trace(visitor);
   visitor->Trace(popover_hint_stack_parent_);
@@ -418,7 +420,6 @@ void Document::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(focused_element_);
   visitor->Trace(sequential_focus_navigation_starting_point_);
   autofocus_candidates_.Trace(visitor);
-  modal_dialogs_.Trace(visitor);
   last_focused_radio_buttons_.Trace(visitor);
 }
 
@@ -2038,6 +2039,28 @@ void Document::UpdateLayoutInFrame() {
     ClearFocusedElementIfNeeded();
     if (focused_element_) {
       RequestLayoutAtNextChange(LayoutReason::kFocusedElement);
+    }
+  }
+}
+
+void Document::AddToTopLayer(Element& element) {
+  if (std::ranges::contains(top_layer_elements_.ToVector(), &element)) {
+    return;
+  }
+  top_layer_elements_.push_back(&element);
+  // Need to force re-attachment in case the element was removed and re-added
+  // between two lifecycle updates since the overlay computed value would not
+  // change, but the layout object order may have.
+  if (box_tree_) {
+    SetNeedsReattachLayoutTree(element);
+  }
+}
+
+void Document::RemoveFromTopLayer(const Element& element) {
+  for (size_t i = 0; i < top_layer_elements_.size(); ++i) {
+    if (top_layer_elements_[i] == &element) {
+      top_layer_elements_.erase(i);
+      return;
     }
   }
 }

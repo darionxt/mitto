@@ -749,6 +749,15 @@ void AdjustLocaleOfQuoteMark(const Element& quote,
                                                   engine.GetFontCache()));
 }
 
+// StyleResolver::ApplyAnchorData(): tells layout of anchor() and anchor-size(),
+// also of one whose declaration is invalid without an anchor.
+void ApplyAnchorData(StyleResolverState& state) {
+  if (state.length_conversion_flags() &
+      CssToLengthConversionData::kAnchorRelative) {
+    state.builder().SetHasAnchorFunctions();
+  }
+}
+
 // What the style of `element` starts from, or that of its pseudo-element.
 // `context` outlives it.
 StyleResolverState::Options StateOptions(const Element& element,
@@ -884,6 +893,7 @@ scoped_refptr<const ComputedStyle> ResolveStyle(Element& element,
   if (element.HasHTMLTagName(u"body")) {
     engine.GetDocument().GetTextLinkColors().text = builder.GetCurrentColor();
   }
+  ApplyAnchorData(state);
   return builder.BuildStyle();
 }
 
@@ -984,6 +994,7 @@ scoped_refptr<const ComputedStyle> ResolvePseudoElementStyle(
       }
       builder.SetIsEnsuredInDisplayNone();
     }
+    ApplyAnchorData(state);
     return builder.BuildStyle();
   };
   scoped_refptr<const ComputedStyle> style = resolve(/*is_generated=*/true);

@@ -116,7 +116,6 @@
 #include "mitto/dom/html_slot_element.h"
 #include "mitto/dom/range.h"
 #include "mitto/dom/slot_assignment.h"
-#include "mitto/dom/style_invalidation.h"
 #include "mitto/dom/window.h"
 #include "mitto/dom/window_tasks.h"
 #include "url/gurl.h"
@@ -674,22 +673,18 @@ void Document::FinalizeAutofocusAfterFocusingSteps() {
 }
 
 HTMLDialogElement* Document::ActiveModalDialog() const {
-  return modal_dialogs_.empty() ? nullptr : modal_dialogs_.back();
-}
-
-void Document::ModalDialogChanged(HTMLDialogElement& dialog, bool is_modal) {
-  const HTMLDialogElement* const old_modal_dialog = ActiveModalDialog();
-  modal_dialogs_.EraseIf(
-      [&dialog](const HTMLDialogElement* modal) { return modal == &dialog; });
-  if (is_modal) {
-    modal_dialogs_.push_back(&dialog);
+  for (size_t i = top_layer_elements_.size(); i > 0; --i) {
+    Element* const element = top_layer_elements_[i - 1];
+    if (!element->HasHTMLTagName(u"dialog")) {
+      continue;
+    }
+    // One that shows as a popover is there without being modal.
+    auto* const dialog = static_cast<HTMLDialogElement*>(element);
+    if (dialog->IsModal()) {
+      return dialog;
+    }
   }
-  // InertSubtreesChanged(): what is inert is restyled, also as the dialog
-  // leaves the document, where its own pseudo-classes change no style. The
-  // change of :modal that follows wakes what waits for one.
-  if (ActiveModalDialog() != old_modal_dialog) {
-    style_invalidation::DidChangeDocument(*this);
-  }
+  return nullptr;
 }
 
 void Document::AutofocusCandidatesChanged() {

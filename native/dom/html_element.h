@@ -131,7 +131,7 @@ class HTMLElement : public Element {
   // ancestor, and the toggle event that a task fires, which a later change
   // folds into itself, and the focus, which a popover's autofocus delegate
   // gets as it shows, and the element that had it gets back as it hides. A
-  // Page has no top layer, close watcher or light dismiss for a popover yet.
+  // Page has no close watcher or light dismiss for a popover yet.
   bool TogglePopover(
       const std::optional<bindings::TogglePopoverOptionsOrBoolean>& options,
       bindings::ExceptionState& exception_state);

@@ -116,6 +116,9 @@ class HTMLDialogElement final : public HTMLElement {
   // Whether showModal() opened it, which :modal matches, until close() or a
   // removal from its document, though the open attribute may go first.
   bool IsModal() const { return is_modal_; }
+  // This also puts it in the top layer, or takes it out, and restyles what
+  // the active modal dialog makes inert.
+  void SetIsModal(bool is_modal);
 
   // Node:
   InsertionNotificationRequest InsertedInto(Node& insertion_point) override;
@@ -126,7 +129,6 @@ class HTMLDialogElement final : public HTMLElement {
                         const std::u16string* new_value) override;
 
  private:
-  void SetIsModal(bool is_modal);
   // SetFocusForDialogLegacy(), the dialog focusing steps of show() and
   // showModal(), as DialogNewFocusBehavior is off: in the flat tree inside,
   // but for that of a dialog inside, the first element that has autofocus and

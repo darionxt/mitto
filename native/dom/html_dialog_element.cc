@@ -39,6 +39,7 @@
 #include "mitto/dom/event.h"
 #include "mitto/dom/flat_tree.h"
 #include "mitto/dom/focus_params.h"
+#include "mitto/dom/style_invalidation.h"
 #include "mitto/dom/toggle_event.h"
 #include "mitto/dom/window.h"
 #include "mitto/dom/window_tasks.h"
@@ -488,10 +489,25 @@ void HTMLDialogElement::SetCloseWatcherEnabledState() {
 }
 
 void HTMLDialogElement::SetIsModal(bool is_modal) {
+  if (is_modal == is_modal_) {
+    return;
+  }
+  Document& document = GetDocument();
+  // Before the change, as one that is no longer modal is never the active one.
+  const HTMLDialogElement* const old_modal_dialog =
+      document.ActiveModalDialog();
   is_modal_ = is_modal;
-  // Blink's AddToTopLayer() and InertSubtreesChanged(): the modal dialog
-  // that opened last makes the rest of its document inert.
-  GetDocument().ModalDialogChanged(*this, is_modal);
+  if (is_modal) {
+    document.AddToTopLayer(*this);
+  } else {
+    document.RemoveFromTopLayer(*this);
+  }
+  // InertSubtreesChanged(): what is inert is restyled, also as the dialog
+  // leaves the document, where its own pseudo-classes change no style. The
+  // change of :modal that follows wakes what waits for one.
+  if (document.ActiveModalDialog() != old_modal_dialog) {
+    style_invalidation::DidChangeDocument(document);
+  }
   PseudoStateChanged(CssPseudoType::kModal);
 }
 
