@@ -1,7 +1,8 @@
 """Tests of the Web Animations API in a Page: animate(), Animation, KeyframeEffect, document.timeline and getAnimations(),
 with the promises and the events of an animation and the frames that move it on.
 
-They run in the Page program that MITTO_PAGE_PROGRAM names, as tests/test_page_events.py does. What they hold a Page to
+They run in the Page program that MITTO_PAGE_PROGRAM names, as tests/test_page_events.py does, but for those that need a
+Page of a Session: they need a native library with the Page program beside it, as tests/test_page.py does. What they hold a Page to
 is what Blink's own tests of the same classes hold Chrome to, and the web-platform-tests of Web Animations that Chrome
 passes. A time that a test checks is one that the script itself set in the same task, while the timeline stands still, or
 is compared with another that the Page gave. Only a time read once an animation is ready is held to within 5 seconds.
@@ -41,6 +42,15 @@ def program() -> Path:
     if not path:
         pytest.skip(f"no Page program; set {_PROGRAM_ENV_VAR} to run this test")
     return Path(path)
+
+
+@pytest.fixture
+def page_program(native_library: Any) -> None:
+    """Skip if no Page program lies beside the library."""
+    library_path = _native.find_library()
+    assert library_path is not None
+    if not library_path.with_name(_native.PAGE_PROGRAM_NAME).is_file():
+        pytest.skip("no Page program beside the library")
 
 
 def _run(program: Path, body: str) -> subprocess.CompletedProcess[str]:
@@ -555,13 +565,15 @@ def test_a_frame_updates_animations_before_its_callbacks_and_starts_pending_ones
     assert out == ["finished", "finish event", "callback", "microtask of the callback", "ready", 0]
 
 
-def test_an_animation_of_the_compositor_starts_at_the_time_of_a_frame_from_before_the_navigation(program: Path) -> None:
+@pytest.mark.usefixtures("page_program")
+def test_an_animation_of_the_compositor_starts_at_the_time_of_a_frame_from_before_the_navigation() -> None:
     """A document that loads between two vsyncs gets a first frame that has the time of the earlier one, for which its
     timeline and its callbacks have 0. An animation that Chrome's compositor runs starts at the frame's own time then,
     which is negative, and so does each that starts along with it."""
-    out = _evaluate(
-        program,
-        """
+    # A display whose vsyncs are far apart, so that a frame's document loads between two of them on a busy runner too.
+    machine = mitto.Machine.draw(seed=4, refresh_rate=24)
+    script = """
+      (async () => {
         const load = (animations) => new Promise((resolve) => {
           const frame = document.createElement('iframe');
           window.tell = (result) => {
@@ -582,9 +594,9 @@ def test_an_animation_of_the_compositor_starts_at_the_time_of_a_frame_from_befor
           document.body.append(frame);
         });
         const startsInFrameFromBefore = async (...animations) => {
-          for (let i = 0; i < 100; ++i) {
-            // Longer than from one vsync to the next, and no frame comes in that time.
-            await new Promise((resolve) => setTimeout(resolve, 20));
+          for (let i = 0; i < 30; ++i) {
+            // Three vsyncs, after which no more frames are on their way for the last document.
+            await new Promise((resolve) => setTimeout(resolve, 125));
             const {time, starts} = await load(animations);
             if (time === 0) {
               return starts.every((start) => start === starts[0]) ? Math.sign(starts[0]) : starts;
@@ -605,8 +617,10 @@ def test_an_animation_of_the_compositor_starts_at_the_time_of_a_frame_from_befor
           'transform without a box': await startsInFrameFromBefore([move, {}, 'display: none']),
           'transform of an inline box': await startsInFrameFromBefore([move, {}, 'display: inline']),
         };
-        """,
-    )
+      })()
+    """
+    with mitto.Session(machine=machine) as session, session._open_page("about:blank") as page:  # pyright: ignore[reportPrivateUsage]
+        out = page.evaluate(script, timeout=_TIMEOUT_SECONDS)
 
     assert out == {
         "transform": -1,
@@ -889,11 +903,8 @@ def test_keyframes_that_throw(program: Path) -> None:
     assert out["kept"] == 1
 
 
-def test_keyframe_values_that_do_not_parse_give_console_warnings(native_library: Any) -> None:
-    library_path = _native.find_library()
-    assert library_path is not None
-    if not library_path.with_name(_native.PAGE_PROGRAM_NAME).is_file():
-        pytest.skip("no Page program beside the library")
+@pytest.mark.usefixtures("page_program")
+def test_keyframe_values_that_do_not_parse_give_console_warnings() -> None:
     with mitto.Session() as session, session._open_page("about:blank") as page:  # pyright: ignore[reportPrivateUsage]
         kept = page.evaluate("""
             (() => {
