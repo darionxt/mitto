@@ -502,10 +502,14 @@ def _read_interface(definition: Any) -> Interface:
         raise UnhandledError(f"interface {name}: more than one group of constructors")
     stringifier: str | None = None
     stringifier_condition = ALWAYS
+    stringifier_raises = False
     if getattr(definition, "stringifier", None) is not None:
         attribute = definition.stringifier.attribute
         stringifier = attribute.identifier if attribute is not None else ""
         stringifier_condition = exposures.member_condition(definition.stringifier.operation)
+        # An attribute's getter throws as the attribute says.
+        operation_attributes = definition.stringifier.operation.extended_attributes
+        stringifier_raises = attribute is None and "RaisesException" in operation_attributes
     inherited: Any = getattr(definition, "inherited", None)
     unscopables: list[str] = []
     if kind == "interface":
@@ -547,6 +551,7 @@ def _read_interface(definition: Any) -> Interface:
         exposed_constructs=tuple(construct.identifier for construct in getattr(definition, "exposed_constructs", ())),
         unscopables=tuple(sorted(unscopables)),
         stringifier_condition=stringifier_condition,
+        stringifier_raises=stringifier_raises,
         exposed=_read_exposed(definition) if "Global" in extended else (),
     )
 

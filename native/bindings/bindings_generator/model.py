@@ -273,6 +273,7 @@ class Interface:
         exposure: the global names it is exposed on, each with a feature that must be on or None.
         condition: when it is exposed beyond that.
         stringifier: the stringifier's attribute name, "" for an operation, or None.
+        stringifier_raises: whether a stringifier operation has [RaisesException], as DOMMatrixReadOnly's has.
         exposed_constructs: the interfaces and namespaces exposed on this global interface, in Blink's order.
         exposed: for a [Global] interface, the properties of its global object that give the constructs exposed on it,
             in the order that bind_gen lists them: the interfaces, callback interfaces and namespaces that have an
@@ -302,6 +303,7 @@ class Interface:
     unscopables: tuple[str, ...]
     """The names in the prototype's @@unscopables, its own and inherited, sorted."""
     stringifier_condition: Condition = ALWAYS
+    stringifier_raises: bool = False
     exposed: tuple[ExposedConstruct, ...] = ()
 
     @property
