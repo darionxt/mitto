@@ -150,6 +150,7 @@ class DocumentScriptRunner;
 class DocumentType;
 class Element;
 class Event;
+class FontFaceSet;
 class FrameSelection;
 class HTMLAllCollection;
 class HTMLDialogElement;
@@ -599,6 +600,11 @@ class Document : public Node {
   // `start` and `media` count in the first call alone.
   StyleEngine& EnsureStyleEngine(const PageStart& start,
                                  const MediaValues& media);
+  // Null before the first that asks for a box.
+  BoxTree* GetBoxTree() const { return box_tree_.Get(); }
+  // document.fonts, and the same or null before the first call.
+  FontFaceSet* Fonts();
+  const FontFaceSet* FontsIfAny() const { return fonts_.Get(); }
   // Document::UpdateStyleAndLayoutTree(): brings the styles and the boxes up to
   // date, if its window shows the document.
   void UpdateStyleAndLayoutTree();
@@ -1788,6 +1794,7 @@ class Document : public Node {
   cppgc::Member<HTMLCollection> applets_;
   cppgc::Member<HTMLAllCollection> all_;
   cppgc::Member<StyleSheetList> style_sheets_;
+  cppgc::Member<FontFaceSet> fonts_;
   cppgc::Member<ScopedStyleResolver> scoped_style_resolver_;
   cppgc::Member<StyleEngine> style_engine_;
   // Null until something asks for a box.

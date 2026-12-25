@@ -60,6 +60,7 @@
 
 #include "base/auto_reset.h"
 #include "base/containers/adapters.h"
+#include "base/containers/span.h"
 #include "base/no_destructor.h"
 #include "base/numerics/safe_conversions.h"
 #include "base/rand_util.h"
@@ -79,9 +80,13 @@
 #include "mitto/css/property_registry.h"
 #include "mitto/css/style_rule.h"
 #include "mitto/dom/box_tree.h"
+#include "mitto/dom/css_font_selector.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/flat_tree.h"
+#include "mitto/dom/font_face.h"
+#include "mitto/dom/font_face_cache.h"
+#include "mitto/dom/font_face_set.h"
 #include "mitto/dom/html_parser_idioms.h"
 #include "mitto/dom/layout_tree_builder_traversal.h"
 #include "mitto/dom/node.h"
@@ -222,6 +227,26 @@ std::u16string NameOf(const CssRandomKey& key) {
   return key.ident() + u" " + key.ua_ident();
 }
 
+// ComputedStyle::DependsOnFontMetrics(), without the parts that no style here
+// has.
+bool DependsOnFontMetrics(const ComputedStyle& style) {
+  return style.HasGlyphRelativeUnits() ||
+         style.GetFontDescription().size_adjust;
+}
+
+// The same of the element's last style or that of a pseudo-element of it, which
+// is found again with the element's.
+bool DependsOnFontMetrics(const Element& element) {
+  if (DependsOnFontMetrics(*element.LastComputedStyle())) {
+    return true;
+  }
+  const Element::PseudoElementStyles* const styles =
+      element.GetPseudoElementStyles();
+  return styles && std::ranges::any_of(*styles, [](const auto& entry) {
+           return DependsOnFontMetrics(*entry.second);
+         });
+}
+
 ScopedStyleResolver& ScopedStyleResolverOf(Node& tree_root) {
   return tree_root.IsDocumentNode()
              ? static_cast<Document&>(tree_root).EnsureScopedStyleResolver()
@@ -237,11 +262,17 @@ StyleEngine::StyleEngine(Document& document,
       features_(bindings::PerIsolateData::From(v8::Isolate::GetCurrent())
                     ->features()),
       font_cache_(FontCacheOf(start)),
+      font_face_cache_(bindings::MakeGarbageCollected<FontFaceCache>()),
+      font_selector_(base::MakeRefCounted<CssFontSelector>(*font_face_cache_)),
       viewport_size_(start.viewport_width, start.viewport_height),
       zoom_(static_cast<float>(start.scale)),
       system_theme_(SystemThemeOf(start, features_)),
       media_values_(media),
-      evaluator_(media_values_) {}
+      evaluator_(media_values_) {
+  if (const FontFaceSet* const fonts = document.FontsIfAny()) {
+    fonts->AddFontFacesTo(*font_face_cache_);
+  }
+}
 
 StyleEngine::~StyleEngine() = default;
 
@@ -252,6 +283,7 @@ void StyleEngine::SetFontCopies(scoped_refptr<fonts::FontCopies> copies) {
 
 void StyleEngine::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(document_);
+  visitor->Trace(font_face_cache_);
   for (const cppgc::Member<Element>& part : user_agent_parts_) {
     visitor->Trace(part);
   }
@@ -497,12 +529,73 @@ MatchRequest StyleEngine::RulesOf(Node& tree_root) {
     if (resolver.TakeHasNewPositionTryRules()) {
       has_new_position_try_rules_ = true;
     }
+    // Blink drops the faces of a shadow tree's rules too.
+    if (tree_root.IsDocumentNode()) {
+      UpdateFontFaces(request);
+    }
   }
   return request;
 }
 
 bool StyleEngine::TakeHasNewPositionTryRules() {
   return std::exchange(has_new_position_try_rules_, false);
+}
+
+fonts::FontSelector* StyleEngine::GetFontSelector() const {
+  return font_selector_.get();
+}
+
+void StyleEngine::FontsNeedUpdate(fonts::FontInvalidationReason reason) {
+  font_selector_->FontFaceInvalidated(reason);
+  fonts_need_update_ = true;
+  has_changed_ = true;
+  // At once, as the next styles may bring fonts that nothing was laid out with.
+  if (BoxTree* const box_tree = document_->GetBoxTree()) {
+    box_tree->FontsDidChange(reason);
+  }
+}
+
+void StyleEngine::UpdateFontFaces(const MatchRequest& request) {
+  std::vector<uint64_t> rule_sets;
+  std::vector<scoped_refptr<const StyleRuleFontFace>> rules;
+  std::vector<uint16_t> layer_orders;
+  for (const scoped_refptr<const RuleSet>& rule_set : request.rule_sets) {
+    rule_sets.push_back(rule_set->Id());
+    for (const auto& rule : rule_set->FontFaceRules()) {
+      rules.push_back(rule.rule);
+      layer_orders.push_back(request.layers->LayerOrder(rule.layer));
+    }
+  }
+  // ApplyRuleSetChanges(): sheets after all others leave the faces of those,
+  // and any other change of the rules or of their layers makes every face anew.
+  const bool is_appended =
+      font_face_rule_sets_.size() <= rule_sets.size() &&
+      std::ranges::equal(
+          font_face_rule_sets_,
+          base::span(rule_sets).first(font_face_rule_sets_.size()));
+  bool has_changed = rules != font_face_rules_;
+  for (size_t i = 0; i < rules.size() && !has_changed && !is_appended; ++i) {
+    const FontFace* const font_face = font_face_cache_->FaceOf(*rules[i]);
+    has_changed = font_face && font_face->LayerOrder() != layer_orders[i];
+  }
+  if (has_changed && !is_appended) {
+    font_face_cache_->ClearCssConnected();
+  }
+  for (size_t i = 0; i < rules.size(); ++i) {
+    if (FontFace* const font_face = font_face_cache_->FaceOf(*rules[i])) {
+      font_face->SetLayerOrder(layer_orders[i]);
+    } else if (has_changed) {
+      if (FontFace* const new_face =
+              FontFace::Create(*document_, rules[i], layer_orders[i])) {
+        font_face_cache_->Add(*rules[i], *new_face);
+      }
+    }
+  }
+  font_face_rule_sets_ = std::move(rule_sets);
+  font_face_rules_ = std::move(rules);
+  if (has_changed) {
+    FontsNeedUpdate(fonts::FontInvalidationReason::kGeneralInvalidation);
+  }
 }
 
 StyleResolverState::ElementContext::FunctionMatch StyleEngine::FindFunction(
@@ -598,6 +691,9 @@ uint64_t StyleEngine::UpdateVersion() {
   }
   version_ = ++g_last_version;
   has_changed_ = false;
+  if (std::exchange(fonts_need_update_, false)) {
+    fonts_valid_from_ = version_;
+  }
   if (!is_everything_outdated_) {
     return version_;
   }
@@ -613,6 +709,11 @@ uint64_t StyleEngine::UpdateVersion() {
   UpdateDeclaredProperties();
   UpdateInitialData();
   UpdateInitialStyles();
+  // The faces of its rules are there before any style of this version, which
+  // they make no difference to later.
+  RulesOf(*document_);
+  fonts_need_update_ = false;
+  has_changed_ = false;
   return version_;
 }
 
@@ -799,6 +900,9 @@ bool StyleEngine::CanKeepStyle(Element& element, Element* parent) const {
   const uint64_t last_version = element.ComputedStyleVersion();
   if (!element.LastComputedStyle() || last_version < valid_from_ ||
       element.GetStyleMarks().is_outdated) {
+    return false;
+  }
+  if (last_version < fonts_valid_from_ && DependsOnFontMetrics(element)) {
     return false;
   }
   if (!parent) {
