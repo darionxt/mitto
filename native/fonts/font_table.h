@@ -14,7 +14,7 @@
 #include "base/check_op.h"
 #include "base/containers/span.h"
 #include "base/memory/raw_span.h"
-#include "mitto/fonts/font_files.h"
+#include "mitto/fonts/font_tables.h"
 
 namespace mitto::fonts {
 

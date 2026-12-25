@@ -8,12 +8,12 @@
 
 #include "base/types/pass_key.h"
 #include "mitto/bindings/script_wrappable.h"
-#include "mitto/layout/disable_layout_side_effects_scope.h"
 #include "mitto/layout/inline/fragment_items_builder.h"
 #include "mitto/layout/inline/physical_line_box_fragment.h"
 #include "mitto/layout/layout_result.h"
 #include "mitto/layout/length_utils.h"
 #include "mitto/layout/logical_fragment.h"
+#include "mitto/layout/out_of_flow_layout_part.h"
 #include "mitto/layout/relative_utils.h"
 
 namespace mitto {
@@ -286,21 +286,7 @@ void BoxFragmentBuilder::MoveChildrenInDirection(LayoutUnit offset,
 
 void BoxFragmentBuilder::HandleOofsAndSpecialDescendants() {
   has_final_size_ = true;
-
-  // A layout that only measures leaves them as the last real one set them.
-  if (DisableLayoutSideEffectsScope::IsDisabled()) {
-    return;
-  }
-  // Simplified layout starts from these.
-  for (const LogicalOofPositionedNode& candidate : oof_positioned_candidates_) {
-    LayoutBox* const box = candidate.Node().GetLayoutBox();
-    const LayoutObject* const parent = box->Parent();
-    if (parent == layout_object_ ||
-        (parent->IsLayoutInline() &&
-         parent->ContainingBlock() == layout_object_)) {
-      box->SetStaticPosition(candidate.StaticPosition());
-    }
-  }
+  OutOfFlowLayoutPart::Run(this);
 }
 
 const LayoutResult* BoxFragmentBuilder::ToInlineBoxFragment() {

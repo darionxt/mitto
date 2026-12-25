@@ -33,6 +33,14 @@
 // Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights
 // reserved.
 // Copyright (C) 2011 Adobe Systems Incorporated. All rights reserved.
+// Copyright (C) 1998, 1999 Torben Weis <weis@kde.org>
+//                     1999 Lars Knoll <knoll@kde.org>
+//                     1999 Antti Koivisto <koivisto@kde.org>
+//                     2000 Dirk Mueller <mueller@kde.org>
+// Copyright (C) 2004, 2005, 2006, 2007, 2008 Apple Inc. All rights reserved.
+//           (C) 2006 Graham Dennis (graham.dennis@gmail.com)
+//           (C) 2006 Alexey Proskuryakov (ap@nypop.com)
+// Copyright (C) 2009 Google Inc. All rights reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -88,6 +96,7 @@
 // Upstream: third_party/blink/renderer/core/css/style_engine.cc
 // Upstream: third_party/blink/renderer/core/dom/element.cc
 // Upstream: third_party/blink/renderer/core/dom/text.cc
+// Upstream: third_party/blink/renderer/core/frame/local_frame_view.cc
 // Upstream: third_party/blink/renderer/core/html/html_html_element.cc
 // Upstream: third_party/blink/renderer/core/html/html_slot_element.cc
 // Upstream: third_party/blink/renderer/core/layout/layout_view.cc
@@ -120,8 +129,10 @@
 #include "mitto/dom/window.h"
 #include "mitto/geometry/physical_size.h"
 #include "mitto/layout/block_node.h"
+#include "mitto/layout/casting.h"
 #include "mitto/layout/constraint_space_builder.h"
 #include "mitto/layout/geometry/logical_size.h"
+#include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/layout_quote.h"
 #include "mitto/layout/layout_view.h"
@@ -293,6 +304,20 @@ void BoxTree::Layout(const PhysicalSize& size) {
   builder.SetIsFixedInlineSize(true);
   builder.SetIsFixedBlockSize(true);
   BlockNode(view_).Layout(builder.ToConstraintSpace());
+
+  // LocalFrameView::ExecutePendingStickyUpdates(). A container comes before
+  // what is in it.
+  if (view_->HasStickyBoxes()) {
+    bool has_sticky_boxes = false;
+    for (LayoutObject* object = view_; object;
+         object = object->NextInPreOrder()) {
+      if (auto* const box = DynamicTo<LayoutBox>(object)) {
+        box->UpdateStickyPosition();
+        has_sticky_boxes = has_sticky_boxes || box->IsStickyPositioned();
+      }
+    }
+    view_->SetHasStickyBoxes(has_sticky_boxes);
+  }
 }
 
 void BoxTree::Detach() {
@@ -537,6 +562,9 @@ void BoxTree::UpdateStyleOfBox(Element& element,
   if (needs_reinsert) {
     traversal::ParentLayoutObject(element)->AddChild(
         &box, traversal::NextSiblingLayoutObject(element));
+  }
+  if (box.IsStickyPositioned()) {
+    view_->SetHasStickyBoxes(true);
   }
 }
 

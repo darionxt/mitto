@@ -6,6 +6,7 @@
 #include "base/memory/ptr_util.h"
 #include "base/numerics/safe_conversions.h"
 #include "mitto/fonts/font_table.h"
+#include "mitto/fonts/open_type_vertical_data.h"
 
 namespace mitto::fonts {
 
@@ -89,12 +90,15 @@ std::unique_ptr<const CopiedFace> CopiedFace::Create(const FontFace& face,
   hb::unique_ptr<hb_font_t> font(hb_font_create(own.get()));
   hb_font_set_variations(font.get(), variations.data(),
                          base::checked_cast<unsigned int>(variations.size()));
-  return base::WrapUnique(new CopiedFace(face, std::move(font)));
+  return base::WrapUnique(new CopiedFace(face, tables, std::move(font)));
 }
 
-CopiedFace::CopiedFace(const FontFace& face, hb::unique_ptr<hb_font_t> font)
+CopiedFace::CopiedFace(const FontFace& face,
+                       const FontTables& tables,
+                       hb::unique_ptr<hb_font_t> font)
     : font_(std::move(font)),
-      in_table_(hb_face_get_glyph_count(hb_font_get_face(font_.get()))) {
+      in_table_(hb_face_get_glyph_count(hb_font_get_face(font_.get()))),
+      advance_heights_(LoadAdvanceHeights(tables, in_table_.size())) {
   // Characters that share a glyph have one width.
   face.ForEachCharacter([this](uint32_t character, Glyph glyph) {
     const std::optional<Glyph> own = GlyphForCharacter(character);

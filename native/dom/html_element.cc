@@ -1044,6 +1044,7 @@ void HTMLElement::ShowPopoverInternal(
     append_to_stack->push_back(this);
   }
 
+  original_document.AddToTopLayer(*this);
   popover_data_->set_visibility_state(PopoverVisibilityState::kShowing);
   PseudoStateChanged(CssPseudoType::kPopoverOpen);
   SetPopoverInvoker(invoker);
@@ -1153,6 +1154,7 @@ void HTMLElement::HidePopoverInternal(
     }
   }
   SetPopoverInvoker(nullptr);
+  document.RemoveFromTopLayer(*this);
   popover_data_->set_visibility_state(PopoverVisibilityState::kHidden);
   PseudoStateChanged(CssPseudoType::kPopoverOpen);
 }

@@ -99,6 +99,7 @@ include = [
     "native/css/style_generator",
     "native/dom/make_sanitizer_builtins.py",
     "native/fonts/make_font_data.py",
+    "native/fonts/make_font_list.py",
     "native/page_protocol_version.py",
     "native/style/embed_style_sheets.py",
 ]

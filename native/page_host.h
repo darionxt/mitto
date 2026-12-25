@@ -53,6 +53,7 @@
 #include "base/time/time.h"
 #include "base/unguessable_token.h"
 #include "mitto/cross_origin_policies.h"
+#include "mitto/fonts/font_tables.h"
 #include "mitto/navigation_csp.h"
 #include "mitto/network_quality.h"
 #include "mitto/orb.h"
@@ -90,6 +91,7 @@ class ReadyRequests;
 class StorageQuota;
 class SessionStorageNamespace;
 class StorageContext;
+class WindowsFonts;
 
 // What a request of one Request Kind sends, as the Session's Persona says: its
 // header lines in their order, and its options, with no Initiator, which the
@@ -219,6 +221,10 @@ class PageNetwork {
   // What resolves and connects as its Pages' documents hint, as Chrome's
   // browser has one PreconnectManager for a profile.
   virtual PreconnectManager& preconnect_manager() = 0;
+
+  // The caller's copies of Windows' font files, which the Session's Pages
+  // share, or null for a Session without a folder of them.
+  virtual WindowsFonts* windows_fonts() = 0;
 
  protected:
   virtual ~PageNetwork() = default;
@@ -892,6 +898,7 @@ class PageHost final : public PageChannel::Delegate {
   // URL that the library loaded the document at that binds it.
   void OnStorageBind(const PageStorageBind& bind, uint64_t document);
   void OnStorageGetAll(const PageStorageGetAll& get_all);
+  void OnGetFontTables(const fonts::FaceFile& face);
   void OnStorageMutation(PageMessage type, PageStorageMutation mutation);
   void OnStorageUnbind(uint64_t area);
   // A connection that document `document` hints it will want, as Chrome's
@@ -1660,6 +1667,8 @@ class PageHost final : public PageChannel::Delegate {
   std::map<uint64_t, std::unique_ptr<StorageArea>> storage_areas_;
   uint64_t last_storage_area_ = 0;
   uint64_t last_storage_observer_ = 0;
+  // The faces whose tables the Page has asked for.
+  std::set<fonts::FaceFile> asked_faces_;
   // The localStorage and sessionStorage of the frames under a top-level
   // document of an opaque origin, by that document's ID, which stay in memory
   // for as long as the Page.

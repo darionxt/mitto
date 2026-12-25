@@ -61,10 +61,16 @@ class LayoutView final : public LayoutBlockFlow {
   bool HasStandInLayout() const { return has_stand_in_layout_; }
   void SetHasStandInLayout() { has_stand_in_layout_ = true; }
 
+  // Whether some box may be sticky, so that a layout has to find where each is
+  // kept.
+  bool HasStickyBoxes() const { return has_sticky_boxes_; }
+  void SetHasStickyBoxes(bool value) { has_sticky_boxes_ = value; }
+
  private:
   PhysicalSize initial_containing_block_size_;
   unsigned initial_containing_block_resizes_ = 0;
   bool has_stand_in_layout_ = false;
+  bool has_sticky_boxes_ = false;
 };
 
 template <>
