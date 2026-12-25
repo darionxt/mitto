@@ -1531,6 +1531,7 @@ A page learns its machine's fonts from how wide text comes out, so a Page has th
 - Which font draws Han text goes by more than the family, so the fonts' test leaves out that text, 9,112 runs at the four scales on Windows 11 and 9,248 on Windows 10. The same goes for full-width letters and digits, of which it has no text.
 - Every version of Windows 10 has 22H2's fonts, and every version of Windows 11 those of 26H2, though an older version can have older files.
 - `font-feature-settings` and `font-variant` leave text in the Machine's fonts as it is where they ask for glyphs that the numbers do not hold, such as old-style figures. A caller's copy has them.
+- The numbers hold what a font has under `ccmp`, `locl`, `rlig` and `rclt` as one, under `ccmp`. So in the Machine's fonts `"ccmp" 0` turns off all of it, also the ligatures that Arabic requires, which Chrome keeps, and a 0 for one of the other three turns off nothing. In a caller's copy each goes by its own tag.
 - `font-variant-caps`, whose small capitals Blink also makes of a font that has none, and `font-variant-alternates`, in every font.
 - What `text-spacing-trim: trim-start` does at the start of a paragraph, which line layout asks for.
 - `hyphens: auto` breaks no word, since a Page has none of the dictionaries that Chrome downloads after it is installed. The rules around them are here, such as `hyphenate-limit-chars`, which a dictionary would go by.
