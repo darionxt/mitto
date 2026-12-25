@@ -50,8 +50,7 @@ class Node;
 // what decides which property a declaration is for, then the font, and then
 // the rest. A var() applies the property that it names before the one it is in.
 //
-// Not here yet are animations, registered custom properties, and the flips of
-// @position-try.
+// Not here yet are animations and the flips of @position-try.
 class StyleCascade {
   STACK_ALLOCATED();
 
@@ -114,6 +113,12 @@ class StyleCascade {
                               const CssUnparsedDeclarationValue& declaration,
                               const Node* tree,
                               CascadeResolver& resolver);
+  // Says that the value of a registered custom property with the tokens `data`
+  // goes by the element's font-size or line-height, which may be in a circle
+  // with it.
+  void DetectCyclesOfUnits(const CssPropertyRef& property,
+                           const CssVariableData& data,
+                           CascadeResolver& resolver) const;
   Value ResolveVariableReference(const CssPropertyRef& property,
                                  const CssUnparsedDeclarationValue& value,
                                  const Node* tree,

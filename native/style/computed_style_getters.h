@@ -675,12 +675,12 @@ class ComputedStyleGetters : public ComputedStyleBase {
   const StyleNonInheritedVariables& NonInheritedVariables() const {
     return NonInheritedVariablesInternal();
   }
-  // The tokens of a property, and the value of one with a syntax; null for a
-  // property that nothing set or that is invalid at computed-value time.
+  // The tokens of a property, and the value of a registered one, which has its
+  // initial value where nothing set it; null for a property that has no value.
   const CssVariableData* GetVariableData(std::u16string_view name) const;
   const CssValue* GetVariableValue(std::u16string_view name) const;
-  // The names of those that are set, invalid ones too, in the order of Blink's
-  // hash table of them, which a page sees.
+  // The names of those that are set, invalid ones too, or that have an initial
+  // value, in the order of Blink's hash table of them, which a page sees.
   std::vector<std::u16string> GetVariableNames() const;
 
  protected:
