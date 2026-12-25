@@ -389,6 +389,122 @@ def _kind_cases() -> Iterator[Case]:
     )
 
 
+def _fallback(value: str) -> str:
+    return re.sub(r"([a-z0-9-]+)\.(png|svg)", r"\1-fallback.\2", value)
+
+
+def _container_cases() -> Iterator[Case]:
+    """What loads of the styles in a size container, whose size only layout tells."""
+    sized = (
+        ".c { container-type: inline-size; width: 200px } .e { background: url(fallback.png) }"
+        "@container (min-width: 100px) { .e { background: url(wide.png) } }"
+        "@container (min-width: 300px) { .e { background: url(wider.png) } }"
+    )
+    inside = "<div id=x class=c><div class=e>x</div></div>"
+    properties = list(_IMAGE_PROPERTIES.items())
+    yield Case("containers-wide", _styled(sized, inside))
+    yield Case("containers-narrow", _styled(f"{sized} #x {{ width: 50px }}", inside))
+    yield Case(
+        "containers-only-in-query",
+        _styled(
+            ".c { container-type: inline-size; width: 200px }"
+            "@container (min-width: 100px) { .e { background: url(wide.png) } }"
+            "@container (min-width: 300px) { .e { background: url(wider.png) } }",
+            inside,
+        ),
+    )
+    yield Case(
+        "containers-each-property",
+        _styled(
+            ".c { container-type: inline-size; width: 200px }"
+            + "".join(f".p{i} {{ {name}: {_fallback(value)} }}" for i, (name, value) in enumerate(properties))
+            + "@container (min-width: 100px) {"
+            + "".join(f".p{i} {{ {name}: {value} }}" for i, (name, value) in enumerate(properties))
+            + "}",
+            "<div class=c>" + "".join(f"<div class=p{i}>x</div>" for i in range(len(properties))) + "</div>",
+        ),
+    )
+    yield Case(
+        "containers-starts-to-match",
+        _styled(f"{sized} #x {{ width: 50px }}", inside),
+        "const before = [started('fallback.png') !== null, started('wide.png')]; x.style.width = '200px'; await frames2();"
+        "x.style.width = '50px'; await frames2(); x.style.width = '200px'; await frames2(); return before;",
+        ordered=True,
+    )
+    yield Case(
+        "containers-resized",
+        _styled(sized, inside),
+        "x.style.width = '400px'; await frames2(); x.style.width = '50px'; await frames2(); return null;",
+    )
+    yield Case(
+        "containers-resized-by-another-box",
+        _styled(
+            f"{sized} #x {{ width: auto; flex: 1 }} #row {{ display: flex; width: 400px }} #y {{ width: 250px }}",
+            f"<div id=row>{inside}<div id=y></div></div>",
+        ),
+        "y.style.width = '10px'; await frames2(); return null;",
+    )
+    yield Case(
+        "containers-pseudo-elements",
+        _styled(
+            "#x { container-type: inline-size; width: 200px; display: list-item }"
+            + "".join(
+                f"#x::{name} {{ content: url({name}.png) }}"
+                f"@container (min-width: 100px) {{ #x::{name} {{ content: url({name}-wide.png) }} }}"
+                for name in ("before", "after", "marker")
+            )
+        ),
+    )
+    yield Case(
+        "containers-nested",
+        _styled(
+            f"{sized} #y {{ width: 50px }} @container (min-width: 150px) {{ #y {{ width: 120px }} }}",
+            "<div id=x class=c><div id=y class=c><div class=e>x</div></div></div>",
+        ),
+    )
+    for name, style in {
+        "inline": "display: inline",
+        "contents": "display: contents",
+        "table": "display: table",
+        "hidden": "content-visibility: hidden",
+        "none": "display: none",
+    }.items():
+        yield Case(f"containers-{name}", _styled(f"{sized} #x {{ {style} }}", inside))
+    # Blink makes the styles in these two before layout, too.
+    yield Case(
+        "containers-dialog",
+        _styled(sized, "<dialog id=x class=c><div class=e>x</div></dialog>"),
+        "x.showModal(); await frames2(); return null;",
+    )
+    yield Case(
+        "containers-fieldset",
+        _styled(sized, "<fieldset id=x class=c><div class=e>x</div></fieldset>"),
+    )
+    yield Case(
+        "containers-read",
+        _styled(sized),
+        "x.innerHTML = '<div class=c><div class=e>x</div></div>';"
+        "const color = getComputedStyle(x.firstChild.firstChild).color; tick(); window.own = fetch('own.png'); tick();"
+        "const image = await appeared('wide.png'); return [color, image && image < await appeared('own.png')];",
+    )
+    yield Case(
+        "containers-order",
+        f"<script>{_TAKE_CONNECTIONS}</script>"
+        + _styled(
+            f"{_BELOW} .c {{ container-type: inline-size; width: 200px }}"
+            "#first { background: url(first.png) } #first::after { content: ''; background: url(first-after.png) }"
+            "#c { background: url(c.png) } #c::before { content: ''; background: url(c-before.png) }"
+            "#c::after { content: ''; background: url(c-after.png) } #in { background: url(in.png) }"
+            "@container (min-width: 100px) { #in { background: url(in-wide.png) } }"
+            "#plain { background: url(plain.png) } #in-plain { background: url(in-plain.png) }"
+            "#last { background: url(last.png) }",
+            "<div class=x><div id=first><div id=c class=c><b id=in>x</b></div></div>"
+            "<div id=plain class=c><b id=in-plain>x</b></div><div id=last>x</div></div>",
+        ),
+        ordered=True,
+    )
+
+
 def _url_cases() -> Iterator[Case]:
     """How often one URL is asked for, and what comes of one that names nothing."""
     yield Case(
@@ -726,6 +842,7 @@ def _when_cases() -> Iterator[Case]:
 CASES = [
     *_which_cases(),
     *_kind_cases(),
+    *_container_cases(),
     *_url_cases(),
     *_csp_cases(),
     *_referrer_cases(),
