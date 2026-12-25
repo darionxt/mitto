@@ -171,7 +171,7 @@ def test_a_read_of_layout_that_is_not_chromes_is_a_known_gap(markup: str, known_
     assert tuple(name for name in _READS if name in reported) == known_gaps
 
 
-@pytest.mark.parametrize(("display", "stands_in"), [("flex", False), ("table", True)])
+@pytest.mark.parametrize(("display", "stands_in"), [("flex", False), ("table", False), ("block; columns: 2", True)])
 def test_a_hit_test_of_layout_that_is_not_chromes_is_a_known_gap(display: str, stands_in: bool) -> None:
     hits, reported = _evaluate(
         f"""((display) => {{
