@@ -4,10 +4,9 @@
 //
 // The geometry of boxes that scripts read: how points, quads and visual rects
 // map between boxes, and the sizes and offsets of CSSOM View, through the
-// members of elements that give them. Blink's cases of boxes in the flow and
-// of transforms, and ours. Blink's cases of positioned boxes wait for their
-// layout, and those of transforms that are in positioned boxes are in the
-// flow here.
+// members of elements that give them. Blink's cases of boxes in the flow, of
+// positioned boxes and of transforms, and ours. Nothing scrolls here, and the
+// cases of transforms that are in positioned boxes are in the flow.
 //
 // Upstream: third_party/blink/renderer/core/layout/map_coordinates_test.cc
 
@@ -19,6 +18,7 @@
 #include <string_view>
 #include <vector>
 
+#include "base/containers/span.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/utf_string_conversions.h"
@@ -48,6 +48,7 @@
 #include "ui/gfx/geometry/point_f.h"
 #include "ui/gfx/geometry/quad_f.h"
 #include "ui/gfx/geometry/rect_f.h"
+#include "v8/include/cppgc/macros.h"
 #include "v8/include/cppgc/persistent.h"
 
 namespace mitto {
@@ -148,6 +149,31 @@ const LayoutBoxModelObject* ParentOf(const LayoutObject& object) {
   return To<LayoutBoxModelObject>(object.Parent());
 }
 
+struct Step {
+  CPPGC_STACK_ALLOCATED();
+
+ public:
+  const LayoutBoxModelObject* ancestor;
+  std::string_view point;
+};
+
+// Walks each ancestor in the chain above `target` separately, to verify each
+// step on the way, and back.
+void ExpectSteps(const LayoutBox& target, base::span<const Step> steps) {
+  const LayoutObject* object = &target;
+  PhysicalOffset point;
+  for (const Step& step : steps) {
+    point = LocalToAncestorPoint(*object, point, step.ancestor);
+    EXPECT_EQ(ToText(point), step.point);
+    object = step.ancestor;
+  }
+  for (size_t i = steps.size(); i-- > 0;) {
+    const LayoutObject& below = i ? *steps[i - 1].ancestor : target;
+    point = AncestorToLocalPoint(below, steps[i].ancestor, point);
+    EXPECT_EQ(ToText(point), i ? steps[i - 1].point : "0,0");
+  }
+}
+
 // The rect of `object`'s border box, as it shows in the viewport.
 std::string VisualRect(const LayoutObject& object,
                        VisualRectFlags flags = {},
@@ -235,6 +261,187 @@ TEST(MapCoordinatesTest, RelPosBlock) {
 
   mapped_point = AncestorToLocalPoint(target, &middle, mapped_point);
   EXPECT_EQ(ToText(mapped_point), "0,0");
+}
+
+TEST(MapCoordinatesTest, AbsPos) {
+  const LaidOutDocument document(
+      uR"HTML(
+    <div id='container' style='position:relative; margin:666px; border:8px
+    solid; padding:7px;'>
+        <div id='staticChild' style='margin:30px; padding-top:666px;'>
+            <div style='padding-top:666px;'></div>
+            <div id='target' style='position:absolute; left:-1px; top:-1px;
+    margin:10px; border:666px; padding:666px;'></div>
+        </div>
+    </div>
+  )HTML");
+
+  const LayoutBox& target = document.Box(u"target");
+  const LayoutBox& container = document.Box(u"container");
+  EXPECT_EQ(ToText(LocalToAncestorPoint(target, PhysicalOffset(), &container)),
+            "17,17");
+  EXPECT_EQ(ToText(AncestorToLocalPoint(target, &container, Offset(18, 18))),
+            "1,1");
+  ExpectSteps(target, {{&document.Box(u"staticChild"), "-28,-28"},
+                       {&container, "17,17"}});
+}
+
+TEST(MapCoordinatesTest, AbsPosAuto) {
+  const LaidOutDocument document(
+      uR"HTML(
+    <div id='container' style='position:absolute; margin:666px; border:8px
+    solid; padding:7px;'>
+        <div id='staticChild' style='margin:30px; padding-top:5px;'>
+            <div style='padding-top:20px;'></div>
+            <div id='target' style='position:absolute; margin:10px;
+    border:666px; padding:666px;'></div>
+        </div>
+    </div>
+  )HTML");
+
+  const LayoutBox& target = document.Box(u"target");
+  const LayoutBox& container = document.Box(u"container");
+  EXPECT_EQ(ToText(LocalToAncestorPoint(target, PhysicalOffset(), &container)),
+            "55,80");
+  EXPECT_EQ(ToText(AncestorToLocalPoint(target, &container, Offset(56, 82))),
+            "1,2");
+  ExpectSteps(target, {{&document.Box(u"staticChild"), "10,35"},
+                       {&container, "55,80"}});
+}
+
+TEST(MapCoordinatesTest, FixedPos) {
+  // Assuming BODY margin of 8px.
+  const LaidOutDocument document(
+      uR"HTML(
+    <div id='container' style='position:absolute; margin:4px; border:5px
+    solid; padding:7px;'>
+        <div id='staticChild' style='padding-top:666px;'>
+            <div style='padding-top:666px;'></div>
+            <div id='target' style='position:fixed; left:-1px; top:-1px;
+    margin:10px; border:666px; padding:666px;'></div>
+        </div>
+    </div>
+  )HTML");
+
+  const LayoutBox& target = document.Box(u"target");
+  const LayoutBox& container = document.Box(u"container");
+  const LayoutBoxModelObject* const body = ParentOf(container);
+  const LayoutBoxModelObject* const html = ParentOf(*body);
+  const LayoutView& view = document.View();
+  ASSERT_EQ(ParentOf(*html), &view);
+  EXPECT_EQ(ToText(LocalToAncestorPoint(target, PhysicalOffset(), &view)),
+            "9,9");
+  EXPECT_EQ(ToText(AncestorToLocalPoint(target, &view, Offset(10, 11))), "1,2");
+  ExpectSteps(target, {{&document.Box(u"staticChild"), "-15,-15"},
+                       {&container, "-3,-3"},
+                       {body, "1,1"},
+                       {html, "9,9"},
+                       {&view, "9,9"}});
+}
+
+TEST(MapCoordinatesTest, FixedPosAuto) {
+  // Assuming BODY margin of 8px.
+  const LaidOutDocument document(
+      uR"HTML(
+    <div id='container' style='position:absolute; margin:3px; border:8px
+    solid; padding:7px;'>
+        <div id='staticChild' style='padding-top:5px;'>
+            <div style='padding-top:20px;'></div>
+            <div id='target' style='position:fixed; margin:10px;
+    border:666px; padding:666px;'></div>
+        </div>
+    </div>
+  )HTML");
+
+  const LayoutBox& target = document.Box(u"target");
+  const LayoutBox& container = document.Box(u"container");
+  const LayoutBoxModelObject* const body = ParentOf(container);
+  const LayoutBoxModelObject* const html = ParentOf(*body);
+  const LayoutView& view = document.View();
+  ASSERT_EQ(ParentOf(*html), &view);
+  ASSERT_EQ(target.ContainingBlock(), &view);
+  EXPECT_EQ(ToText(LocalToAncestorPoint(target, PhysicalOffset(), &view)),
+            "36,61");
+  EXPECT_EQ(ToText(AncestorToLocalPoint(target, &view, Offset(36, 61))), "0,0");
+  ExpectSteps(target, {{&document.Box(u"staticChild"), "10,35"},
+                       {&container, "25,50"},
+                       {body, "28,53"},
+                       {html, "36,61"},
+                       {&view, "36,61"}});
+}
+
+TEST(MapCoordinatesTest, FixedPosInFixedPos) {
+  // Assuming BODY margin of 8px.
+  const LaidOutDocument document(
+      uR"HTML(
+    <div id='container' style='position:absolute; margin:4px; border:5px
+    solid; padding:7px;'>
+        <div id='staticChild' style='padding-top:666px;'>
+            <div style='padding-top:666px;'></div>
+            <div id='outerFixed' style='position:fixed; left:100px;
+    top:100px; margin:10px; border:666px; padding:666px;'>
+                <div id='target' style='position:fixed; left:-1px;
+    top:-1px; margin:10px; border:666px; padding:666px;'></div>
+            </div>
+        </div>
+    </div>
+  )HTML");
+
+  const LayoutBox& target = document.Box(u"target");
+  const LayoutBox& container = document.Box(u"container");
+  const LayoutBoxModelObject* const body = ParentOf(container);
+  const LayoutBoxModelObject* const html = ParentOf(*body);
+  const LayoutView& view = document.View();
+  ASSERT_EQ(ParentOf(*html), &view);
+  EXPECT_EQ(ToText(LocalToAncestorPoint(target, PhysicalOffset(), &view)),
+            "9,9");
+  EXPECT_EQ(ToText(AncestorToLocalPoint(target, &view, Offset(9, 9))), "0,0");
+  ExpectSteps(target, {{&document.Box(u"outerFixed"), "-101,-101"},
+                       {&document.Box(u"staticChild"), "-15,-15"},
+                       {&container, "-3,-3"},
+                       {body, "1,1"},
+                       {html, "9,9"},
+                       {&view, "9,9"}});
+}
+
+TEST(MapCoordinatesTest, FixedPosInTransform) {
+  const LaidOutDocument document(
+      uR"HTML(
+    <style>#container { transform: translateY(100px); position: absolute;
+    left: 0; top: 100px; }
+    .fixed { position: fixed; top: 0; }
+    .spacer { height: 2000px; } </style>
+    <div id='container'><div class='fixed' id='target'></div></div>
+    <div class='spacer'></div>
+  )HTML");
+
+  const LayoutBox& target = document.Box(u"target");
+  const LayoutBox& container = document.Box(u"container");
+  const LayoutView& view = document.View();
+  EXPECT_EQ(ToText(LocalToAncestorPoint(target, PhysicalOffset(), &view)),
+            "0,200");
+  EXPECT_EQ(ToText(AncestorToLocalPoint(target, &view, Offset(0, 200))), "0,0");
+  ExpectSteps(target, {{&container, "0,0"}, {&view, "0,200"}});
+}
+
+TEST(MapCoordinatesTest, FixedPosInContainPaint) {
+  const LaidOutDocument document(
+      uR"HTML(
+    <style>#container { contain: paint; position: absolute; left: 0; top:
+    100px; }
+    .fixed { position: fixed; top: 0; }
+    .spacer { height: 2000px; } </style>
+    <div id='container'><div class='fixed' id='target'></div></div>
+    <div class='spacer'></div>
+  )HTML");
+
+  const LayoutBox& target = document.Box(u"target");
+  const LayoutBox& container = document.Box(u"container");
+  const LayoutView& view = document.View();
+  EXPECT_EQ(ToText(LocalToAncestorPoint(target, PhysicalOffset(), &view)),
+            "0,100");
+  EXPECT_EQ(ToText(AncestorToLocalPoint(target, &view, Offset(0, 100))), "0,0");
+  ExpectSteps(target, {{&container, "0,0"}, {&view, "0,100"}});
 }
 
 TEST(MapCoordinatesTest, QuadsOfABox) {
