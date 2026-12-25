@@ -22,6 +22,12 @@
   "changes that keep the tracks": [{"named": "[x] 50px [x] 50px / none", "grid": "50px 50px / 0px", "a": "5px / 5px"}, {"named": "[x] 50px [x] 50px / none", "grid": "50px 50px / 0px", "a": "5px / 5px"}, {"named": "[x] 50px [x] 50px / none", "grid": "50px 50px / 0px", "a": "5px / 5px"}, {"named": "[x] 50px [x] 50px / none", "grid": "50px 50px / 0px", "a": "5px / 5px"}],
   "a subgrid and its parent's repeats": {"short": "[a] 20px 30px [a] 20px 30px / 5px", "second": "30px / 5px", "third": "20px / 5px", "long": "20px 20px 20px 20px 20px / 5px", "own": "subgrid [a] [b] [] [] [] [] / 5px", "item": "20px / 5px"},
   "a subgrid of the other direction and its parent's repeats": {"both": "25px / 5px", "parent": "100px / 5px"},
-  "pseudo-elements as items": [{"grid": "250px 250px / 10px 20px", "a": "250px / 10px"}, "500px", {"grid": "250px 250px / 0px", "a": "250px / 0px"}, "auto"]
+  "pseudo-elements as items": [{"grid": "250px 250px / 10px 20px", "a": "250px / 10px"}, "500px", {"grid": "250px 250px / 0px", "a": "250px / 0px"}, "auto"],
+  "the lines of positioned boxes": {"both": "67,8 120x55", "start": "137,33 89x86", "end": "4,1 53x27", "one": "67,1 159x118", "auto": "4,1 222x118", "beyond": "67,1 159x118", "before": "4,1 53x118", "span": "17,1 110x118", "last": "187,1 39x118", "first": "4,1 13x118", "swapped": "17,1 110x118", "same": "67,1 60x118", "negative": "137,1 50x118", "unknown": "137,1 89x118"},
+  "positioned boxes and the tracks that items add": {"after": "207,1 10x118", "empty": "197,1 0x118", "explicit": "47,1 40x118", "implicit": "17,1 20x118", "none": "17,8 59x31"},
+  "sizes and alignment in an area": {"static": "67,33 10x6 0px 50px 24px 0px", "aligned": "92,57 10x6 24px 25px 0px 25px", "inset": "92,57 10x6 0px 0px 0px 0px", "percent": "73,48 36x21 15px 18px -6px 6px", "margins": "92,45 10x6 0px 0px 0px 0px", "ends": "112,53 10x6 20px 5px 4px 45px", "shrunk": "47,33 80x7 0px 0px 23px -20px", "centered": "92,45 10x6 12px 25px 12px 25px"},
+  "areas in other directions": {"rtl": "107,1 60x118", "rtl_start": "4,1 163x118", "rtl_end": "177,1 49x118", "rtl_static": "157,33 10x6", "ltr_static": "107,33 10x6", "vertical": "162,8 30x40", "vertical_start": "4,58 222x61"},
+  "fixed boxes, descendants and subgrids": {"fixed": "17,8 40x20", "outside": "17,8 10x6", "descendant": "67,33 60x30", "in_item": "17,11 10x6", "in_subgrid": "137,8 50x20"},
+  "a positioned box after a change": ["17,1 40x118", "137,1 50x118", "87,1 139x118", "97,1 50x118", "102,1 45x118", "102,1 45x111", "92,1 134x111"]
  }
 }
