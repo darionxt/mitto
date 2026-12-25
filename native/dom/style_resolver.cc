@@ -808,7 +808,8 @@ StyleResolverState::Options StateOptions(const Element& element,
                                          const ElementContext& context,
                                          PseudoId pseudo_id,
                                          const StyleParents& parents,
-                                         const StyleEngine& engine) {
+                                         const StyleEngine& engine,
+                                         bool is_generated = false) {
   const bool is_element = pseudo_id == kPseudoIdNone;
   Document& document = engine.GetDocument();
   // LayoutView::SubtractUnconditionalScrollbarsFromViewportUnits(): the root's
@@ -833,10 +834,12 @@ StyleResolverState::Options StateOptions(const Element& element,
       .shadow_boundary = is_element
                              ? ShadowBoundaryOf(element, part)
                              : ComputedStyleBuilder::ShadowBoundary::kNone,
-      .is_root_element = is_element && &element == document.DocumentElement(),
+      .is_root_element =
+          !is_generated && &element == document.DocumentElement(),
       .quirks_mode = document.InQuirksMode(),
       .prefers_dark = engine.PrefersDark(),
       .system_theme = engine.GetSystemTheme(),
+      .property_registry = document.GetPropertyRegistry(),
       .page_color_schemes = engine.PageColorSchemes(),
       .text_link_colors = document.GetTextLinkColors(),
   };
@@ -998,16 +1001,20 @@ scoped_refptr<const ComputedStyle> ResolvePseudoElementStyle(
       .MatchAllRules();
 
   // A generated one is an element of its own in Blink, so that it takes the
-  // base appearance from around it, where any other asks its element for that.
-  // Only a select's answer makes a difference.
-  const bool is_select = element.HasHTMLTagName(u"select");
-  // Null where that shows that a select's is not generated.
+  // base appearance from around it. Any other asks its element for that, and
+  // counts as the root element where that is its element. So only a select and
+  // the root element make a difference.
+  const bool goes_by_generated =
+      element.HasHTMLTagName(u"select") ||
+      &element == element.GetDocument().DocumentElement();
+  // Null where that shows that one of theirs is not generated.
   const auto resolve =
       [&](bool is_generated) -> scoped_refptr<const ComputedStyle> {
     const ElementContext context(element, /*part=*/nullptr, pseudo_id, engine,
                                  is_generated);
     StyleResolverState state(StateOptions(element, /*part=*/nullptr, context,
-                                          pseudo_id, parents, engine));
+                                          pseudo_id, parents, engine,
+                                          is_generated));
     ComputedStyleBuilder& builder = state.builder();
     if (!state.is_for_highlight() &&
         parents.parent.EffectiveZoom() != engine.InitialZoom()) {
@@ -1031,7 +1038,7 @@ scoped_refptr<const ComputedStyle> ResolvePseudoElementStyle(
     if (!is_generated ||
         !HasPseudoElement(element, *element.ComputedStyleOf(engine.Version()),
                           pseudo_id, builder)) {
-      if (is_generated && is_select) {
+      if (is_generated && goes_by_generated) {
         return nullptr;
       }
       builder.SetIsEnsuredInDisplayNone();

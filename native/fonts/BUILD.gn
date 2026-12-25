@@ -211,6 +211,7 @@ executable("fonts_test") {
     "//mitto/test/fonts/font_custom_platform_data_test.cc",
     "//mitto/test/fonts/font_description_test.cc",
     "//mitto/test/fonts/font_fallback_iterator_test.cc",
+    "//mitto/test/fonts/font_face_test.cc",
     "//mitto/test/fonts/font_fallback_list_test.cc",
     "//mitto/test/fonts/font_features_test.cc",
     "//mitto/test/fonts/font_selection_test.cc",

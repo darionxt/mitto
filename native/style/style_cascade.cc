@@ -23,6 +23,7 @@
 #include "mitto/css/css_value_list.h"
 #include "mitto/css/css_variable_parser.h"
 #include "mitto/css/css_wide_keyword_value.h"
+#include "mitto/css/property_registration.h"
 #include "mitto/css/style_property_shorthand.h"
 #include "mitto/style/cascade_expansion.h"
 #include "mitto/style/css_length_conversion.h"
@@ -310,18 +311,24 @@ StyleCascade::Value StyleCascade::ResolveCustomProperty(
     CascadeResolver& resolver) {
   const CascadeResolver::AutoLock lock(property, resolver);
   const CssVariableData& data = declaration.VariableData();
-  if (!data.NeedsVariableResolution()) {
-    return base::WrapRefCounted(&declaration);
-  }
   const CssParserContext& context = ParserContextOf(declaration);
   scoped_refptr<const CssVariableData> resolved =
-      ResolveVariableData(data, {.tree = tree, .context = context}, resolver);
+      data.NeedsVariableResolution()
+          ? ResolveVariableData(data, {.tree = tree, .context = context},
+                                resolver)
+          : base::WrapRefCounted(&data);
+  if (resolved) {
+    DetectCyclesOfUnits(property, *resolved, resolver);
+  }
   if (resolver.InCycle()) {
     return base::MakeRefCounted<CssInvalidVariableValue>(
         CssInvalidVariableValue::Reason::kCyclic);
   }
   if (!resolved) {
     return base::MakeRefCounted<CssInvalidVariableValue>();
+  }
+  if (resolved == &data) {
+    return base::WrapRefCounted(&declaration);
   }
 
   // A keyword from a variable or its fallback counts as one too.
@@ -334,6 +341,30 @@ StyleCascade::Value StyleCascade::ResolveCustomProperty(
   }
   return base::MakeRefCounted<CssUnparsedDeclarationValue>(std::move(resolved),
                                                            &context);
+}
+
+void StyleCascade::DetectCyclesOfUnits(const CssPropertyRef& property,
+                                       const CssVariableData& data,
+                                       CascadeResolver& resolver) const {
+  using Feature = CssVariableData::Feature;
+  const PropertyRegistration* const registration =
+      state_.Registration(property.custom_property_name());
+  if (!registration) {
+    return;
+  }
+  const bool has_line_height_units =
+      data.features().Has(Feature::kLineHeightUnits);
+  // HasFontSizeDependency().
+  if (!registration->Syntax().IsUniversal() &&
+      (has_line_height_units || data.features().Has(Feature::kFontUnits) ||
+       (state_.is_root_element() &&
+        data.features().Has(Feature::kRootFontUnits)))) {
+    resolver.DetectCycle(CssPropertyRef(CssPropertyId::kFontSize));
+  }
+  // HasLineHeightDependency(), which goes for tokens without a type too.
+  if (has_line_height_units) {
+    resolver.DetectCycle(CssPropertyRef(CssPropertyId::kLineHeight));
+  }
 }
 
 StyleCascade::Value StyleCascade::ResolveVariableReference(

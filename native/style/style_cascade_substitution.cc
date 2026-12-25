@@ -51,6 +51,7 @@
 #include "mitto/bindings/runtime_feature_set.h"
 #include "mitto/css/css_attr_type.h"
 #include "mitto/css/css_if_parser.h"
+#include "mitto/css/css_invalid_variable_value.h"
 #include "mitto/css/css_parser_local_context.h"
 #include "mitto/css/css_primitive_value.h"
 #include "mitto/css/css_property_id.h"
@@ -58,15 +59,20 @@
 #include "mitto/css/css_property_value.h"
 #include "mitto/css/css_property_value_set.h"
 #include "mitto/css/css_syntax_definition.h"
+#include "mitto/css/css_value_id.h"
 #include "mitto/css/css_variable_parser.h"
 #include "mitto/css/css_wide_keyword_value.h"
 #include "mitto/css/media_query.h"
 #include "mitto/css/media_query_evaluator.h"
+#include "mitto/css/property_registration.h"
 #include "mitto/css/style_rule.h"
+#include "mitto/style/custom_property.h"
 #include "mitto/style/environment_variables.h"
 #include "mitto/style/registered_value.h"
+#include "mitto/style/style_builder.h"
 #include "mitto/style/style_builder_converter.h"
 #include "mitto/style/style_cascade.h"
+#include "mitto/style/style_initial_data.h"
 #include "mitto/style/variable_names.h"
 
 namespace mitto {
@@ -515,42 +521,59 @@ KleeneValue StyleCascade::EvaluateContainerStyleFeature(
     return result;
   }
 
-  const std::u16string& name = feature.feature;
-  const CssVariableData* const computed = state.builder().GetVariableData(name);
-  if (!bounds.right.IsValid()) {
-    return ToKleeneValue(!!computed);
-  }
-  const CssValue& query = bounds.right.value.GetCssValue();
-  CascadeResolver resolver;
-  scoped_refptr<const CssVariableData> queried;
-  if (const auto* const keyword = DynamicTo<CssWideKeywordValue>(&query)) {
+  // style(--a) asks for another value than the initial one.
+  const bool has_value = bounds.right.IsValid();
+  Value query =
+      has_value
+          ? base::WrapRefCounted(&bounds.right.value.GetCssValue())
+          : base::MakeRefCounted<CssWideKeywordValue>(CssValueId::kInitial);
+  if (const auto* const keyword = DynamicTo<CssWideKeywordValue>(query)) {
     if (IsCascadeDependentKeyword(*keyword)) {
       return KleeneValue::kFalse;
     }
-    queried = cascade.KeywordVariableData(name, *keyword, context,
-                                          /*function=*/nullptr, resolver);
   } else {
     const CssVariableData& data =
-        To<CssUnparsedDeclarationValue>(query).VariableData();
+        To<CssUnparsedDeclarationValue>(*query).VariableData();
     if (HasRandomFunctions(data)) {
       return KleeneValue::kUnknown;
     }
-    // With an invalid reference it asks for a property without a value.
-    queried = data.NeedsVariableResolution()
-                  ? cascade.ResolveVariableData(data, scope, resolver)
-                  : base::WrapRefCounted(&data);
+    if (data.NeedsVariableResolution()) {
+      CascadeResolver resolver;
+      scoped_refptr<const CssVariableData> resolved =
+          cascade.ResolveVariableData(data, scope, resolver);
+      if (resolved && HasRandomFunctions(*resolved)) {
+        return KleeneValue::kUnknown;
+      }
+      // With an invalid reference it asks for a property without a value.
+      query = resolved
+                  ? Value(base::MakeRefCounted<CssUnparsedDeclarationValue>(
+                        std::move(resolved), &context))
+                  : base::MakeRefCounted<CssInvalidVariableValue>();
+    }
   }
-  // However it comes, as StyleResolver::ComputeValue() checks it.
-  if (queried && HasRandomFunctions(*queried)) {
+
+  // StyleResolver::ComputeValue(): what the property would be in the container
+  // with that value.
+  const std::u16string& name = feature.feature;
+  const scoped_refptr<const CssVariableData> data =
+      base::WrapRefCounted(state.builder().GetVariableData(name));
+  const Value computed = CustomPropertyValue(state.builder(), name);
+  ApplyProperty(CssPropertyRef(name), *query, state);
+  const Value queried = state.HasUnsupportedGuaranteedInvalid()
+                            ? nullptr
+                            : CustomPropertyValue(state.builder(), name);
+  const auto* const tokens = DynamicTo<CssUnparsedDeclarationValue>(queried);
+  if (!tokens) {
+    return ToKleeneValue(CssValuesEquivalent(queried.get(), computed.get()) ==
+                         has_value);
+  }
+  if (HasRandomFunctions(tokens->VariableData()) ||
+      (data && HasRandomFunctions(*data))) {
     return KleeneValue::kUnknown;
   }
-  if (!computed || !queried) {
-    return ToKleeneValue(computed == queried);
-  }
-  if (HasRandomFunctions(*computed)) {
-    return KleeneValue::kUnknown;
-  }
-  return ToKleeneValue(HaveSameText(*computed, *queried));
+  // As in Blink, also where style(--a) finds the initial value of a property
+  // that is registered with any syntax.
+  return ToKleeneValue(data && HaveSameText(*data, tokens->VariableData()));
 }
 
 StyleCascade::Value StyleCascade::ResolveAsNumber(
@@ -972,8 +995,16 @@ scoped_refptr<const CssVariableData> StyleCascade::KeywordVariableData(
     }
     return nullptr;
   }
-  if (id == CssValueId::kInherit || id == CssValueId::kUnset) {
+  const bool is_inherited =
+      CustomProperty(name, state_.Registration(name)).IsInherited() ||
+      state_.is_for_highlight();
+  if (id == CssValueId::kInherit ||
+      (id == CssValueId::kUnset && is_inherited)) {
     return base::WrapRefCounted(state_.parent_style().GetVariableData(name));
+  }
+  const StyleInitialData* const initial = state_.builder().InitialData();
+  if (initial && (id == CssValueId::kInitial || id == CssValueId::kUnset)) {
+    return base::WrapRefCounted(initial->GetVariableData(name));
   }
   return nullptr;
 }
@@ -986,7 +1017,8 @@ const CssSyntaxDefinition* StyleCascade::FindVariableType(
       return type;
     }
   }
-  return nullptr;
+  const PropertyRegistration* const registration = state_.Registration(name);
+  return registration ? &registration->Syntax() : nullptr;
 }
 
 // static

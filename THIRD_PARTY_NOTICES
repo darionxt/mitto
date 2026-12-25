@@ -19900,6 +19900,16 @@ Use of this source code is governed by a BSD-style license that can be
 found in the file v8/LICENSE of Chromium's source tree.
 
 ================================================================================
+Files:
+  native/dom/css_pseudo_element.cc
+  native/dom/css_pseudo_element.h
+
+Copyright 2025 Chromium Authors
+
+Use of this source code is governed by a BSD-style license that can be
+found in the LICENSE file of Chromium's source tree.
+
+================================================================================
 Licence file: //net/third_party/mozilla_security_manager/LICENSE
 
 /* ***** BEGIN LICENSE BLOCK *****

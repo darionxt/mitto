@@ -50,6 +50,8 @@ namespace mitto {
 class ContainerQuerySet;
 class MediaQuerySet;
 class Node;
+class PropertyRegistration;
+class PropertyRegistry;
 class StyleRuleFunction;
 
 class StyleResolverState {
@@ -132,6 +134,8 @@ class StyleResolverState {
     // Whether the user prefers dark colors.
     bool prefers_dark = false;
     SystemTheme system_theme = SystemTheme::kWindows11;
+    // Null for a document that registers no custom property.
+    const PropertyRegistry* property_registry = nullptr;
     // What the document's meta element asks for.
     ColorSchemeFlags page_color_schemes = ColorSchemeFlags::kNormal;
     // What its body element asks for.
@@ -157,7 +161,10 @@ class StyleResolverState {
   const ComputedStyle* originating_style() const {
     return options_.originating_style;
   }
-  const ComputedStyle* root_style() const { return options_.root_style; }
+  // RootElementStyle(): null for all that counts as the root element.
+  const ComputedStyle* root_style() const {
+    return is_root_element() ? nullptr : options_.root_style;
+  }
   PseudoId pseudo_id() const { return options_.pseudo_id; }
   bool is_for_pseudo_element() const { return pseudo_id() != kPseudoIdNone; }
   bool is_for_highlight() const {
@@ -174,6 +181,9 @@ class StyleResolverState {
   const TextLinkColors& text_link_colors() const {
     return options_.text_link_colors;
   }
+
+  // That of the custom property, or null if it is not registered.
+  const PropertyRegistration* Registration(std::u16string_view name) const;
 
   // Whether `unset` inherits: a highlight inherits every property.
   bool IsInheritedForUnset(const CssProperty& property) const {
@@ -198,6 +208,15 @@ class StyleResolverState {
   // The tree of the sheet that the value to convert next is from, or null for
   // none.
   void SetValueTree(const Node* tree);
+
+  // Whether a registered custom property had an invalid value where its syntax
+  // has no place for one.
+  bool HasUnsupportedGuaranteedInvalid() const {
+    return has_unsupported_guaranteed_invalid_;
+  }
+  void SetHasUnsupportedGuaranteedInvalid() {
+    has_unsupported_guaranteed_invalid_ = true;
+  }
 
   // These change what other properties go by. The writing mode and
   // `text-orientation` give the fonts their orientation too.
@@ -228,6 +247,7 @@ class StyleResolverState {
   CssToLengthConversionData::Flags length_conversion_flags_ = 0;
   // Whether lh can go by the element's own line-height.
   bool has_line_height_ = false;
+  bool has_unsupported_guaranteed_invalid_ = false;
   const Node* value_tree_ = nullptr;
   std::optional<CssToLengthConversionData> conversion_data_;
 };

@@ -39,11 +39,9 @@ class CssPropertyRef {
     return custom_property_name_;
   }
 
-  // Every custom property inherits, as none is registered.
-  CssProperty::Flags Flags() const {
-    return Get().flags | (IsCustomProperty() ? CssProperty::kInherited : 0);
-  }
-  bool IsInherited() const { return Flags() & CssProperty::kInherited; }
+  // Not whether a custom property inherits, which is for its registration to
+  // say.
+  CssProperty::Flags Flags() const { return Get().flags; }
 
  private:
   CssPropertyId id_;

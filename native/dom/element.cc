@@ -64,6 +64,7 @@
 #include "mitto/dom/attr.h"
 #include "mitto/dom/child_list_mutation_scope.h"
 #include "mitto/dom/content_security_policy.h"
+#include "mitto/dom/css_pseudo_element.h"
 #include "mitto/dom/cssom/computed_style_property_map.h"
 #include "mitto/dom/cssom/style_property_map.h"
 #include "mitto/dom/custom_element.h"
@@ -283,6 +284,7 @@ void Element::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(style_);
   visitor->Trace(attribute_style_map_);
   visitor->Trace(computed_style_maps_);
+  css_pseudo_elements_.Trace(visitor);
   visitor->Trace(shadow_root_);
   visitor->Trace(custom_element_definition_);
   visitor->Trace(reaction_queue_);
@@ -2854,6 +2856,29 @@ StylePropertyMapReadOnly* Element::ComputedStyleMap() {
     computed_style_maps_ = bindings::MakeGarbageCollected<ComputedStyleMaps>();
   }
   return computed_style_maps_->MapOf(*this);
+}
+
+CSSPseudoElement* Element::Pseudo(const std::u16string& type) {
+  const auto [pseudo_id, argument] = CSSPseudoElement::ParseType(type);
+  return EnsureCSSPseudoElement(pseudo_id, argument);
+}
+
+CSSPseudoElement* Element::EnsureCSSPseudoElement(
+    PseudoId pseudo_id,
+    std::u16string_view argument) {
+  if (!CSSPseudoElement::IsSupported(pseudo_id)) {
+    return nullptr;
+  }
+  // Each of a view transition's is the child of another, up to
+  // ::view-transition.
+  const auto [parent_id, parent_argument] =
+      CSSPseudoElement::ViewTransitionParentOf(pseudo_id, argument);
+  if (parent_id != kPseudoIdNone) {
+    return EnsureCSSPseudoElement(parent_id, parent_argument)
+        ->Pseudo(pseudo_id, argument);
+  }
+  return CSSPseudoElement::FindOrCreate(css_pseudo_elements_, *this, *this,
+                                        pseudo_id, argument);
 }
 
 void Element::SynchronizeStyleAttributeInternal() const {
