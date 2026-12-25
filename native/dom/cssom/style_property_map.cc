@@ -20,6 +20,7 @@
 #include "mitto/bindings/per_isolate_data.h"
 #include "mitto/bindings/v8_style_property_map.h"
 #include "mitto/css/css_identifier_value.h"
+#include "mitto/css/css_math_expression.h"
 #include "mitto/css/css_parser.h"
 #include "mitto/css/css_primitive_value.h"
 #include "mitto/css/css_property_value.h"
@@ -161,10 +162,27 @@ scoped_refptr<const CssValue> ListOf(scoped_refptr<const CssValue> value) {
       CssValueList::Separator::kSpace, CssValueList::Values{std::move(value)});
 }
 
+// Blink's SimplifyMathValue(): `value`, with its calculation simplified if it
+// is a math function, as csswg-drafts#9451 resolved for the Typed OM. Blink
+// does it only for properties whose web-platform-tests take it.
+scoped_refptr<const CssValue> SimplifyMathValue(
+    scoped_refptr<const CssValue> value) {
+  const auto* const function = DynamicTo<CssMathFunctionValue>(value.get());
+  if (!function) {
+    return value;
+  }
+  CssMathFunction simplified = function->function().Simplified();
+  if (&simplified.root() == &function->function().root()) {
+    return value;
+  }
+  return base::MakeRefCounted<CssMathFunctionValue>(
+      std::move(simplified), function->percentage_base());
+}
+
 // `value` in the form in which the property's parser keeps it.
-scoped_refptr<const CssValue> InParsersForm(CssPropertyId property,
-                                            scoped_refptr<const CssValue> value,
-                                            const CssParserContext& context) {
+scoped_refptr<const CssValue> InParsersForm(
+    CssPropertyId property,
+    scoped_refptr<const CssValue> value) {
   const auto* const identifier = DynamicTo<CssIdentifierValue>(value);
   const bool is_number = IsA<CssPrimitiveValue>(*value);
   // Whether it is an identifier that the parser does not keep by itself.
@@ -196,11 +214,8 @@ scoped_refptr<const CssValue> InParsersForm(CssPropertyId property,
       is_in_list = identifier || is_number;
       break;
     case CssPropertyId::kOffsetRotate:
-      // The only one whose calculations Blink simplifies here, as parsing them
-      // does: https://github.com/w3c/csswg-drafts/issues/9451
-      if (IsA<CssMathFunctionValue>(*value)) {
-        return ParseCssSingleValue(property, value->CssText(), context);
-      }
+      // The only one whose calculations Blink simplifies.
+      value = SimplifyMathValue(std::move(value));
       is_in_list = identifier || is_number;
       break;
     case CssPropertyId::kFontVariantEastAsian:
@@ -254,7 +269,7 @@ scoped_refptr<const CssValue> ToDeclaredValue(const CssPropertyName& name,
   }
   scoped_refptr<const CssValue> value =
       style_value.ToCssValueForProperty(name.id());
-  return value ? InParsersForm(name.id(), std::move(value), context) : nullptr;
+  return value ? InParsersForm(name.id(), std::move(value)) : nullptr;
 }
 
 // The values that `values` are for the property, or false if a text among them

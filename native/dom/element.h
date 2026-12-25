@@ -75,16 +75,20 @@ class CustomElementDefinition;
 class CustomElementReactionQueue;
 class ComputedStyle;
 class CssPropertyValueSet;
+class DOMRect;
+class DOMRectList;
 class DOMStringMap;
 class Element;
 class CustomElementRegistry;
 class InlineCSSStyleDeclaration;
+class ComputedStyleMaps;
 class InlineStylePropertyMap;
 class NamedNodeMap;
 class PseudoElement;
 class PseudoElementData;
 class ShadowRoot;
 class StylePropertyMap;
+class StylePropertyMapReadOnly;
 enum class CssPseudoType : uint8_t;
 enum class RegistryAssignment;
 enum class ShadowRootMode;
@@ -196,6 +200,19 @@ class Element : public Node {
   // as Blink's element classes keep relList, sandbox and the rest.
   DOMTokenList* EnsureTokenList(std::u16string_view attribute_name,
                                 DOMTokenList::SupportedTokens supported_tokens);
+  // CSSOM View's geometry of the element's box, which element_geometry.cc
+  // defines: each read brings the document's style and layout up to date
+  // first, and gives what Blink's members give, divided by the zoom.
+  DOMRectList* GetClientRects();
+  DOMRect* GetBoundingClientRectForBinding();
+  bool CheckVisibility(const bindings::CheckVisibilityOptions& options);
+  int32_t ScrollWidth();
+  int32_t ScrollHeight();
+  int32_t ClientTop();
+  int32_t ClientLeft();
+  int32_t ClientWidth();
+  int32_t ClientHeight();
+  double CurrentCSSZoom();
   // HTMLOrForeignElement's dataset, the same object on every read.
   DOMStringMap* Dataset();
   // HTMLOrSVGOrMathMLElement's nonce, as Blink's Element::nonce() keeps it
@@ -602,6 +619,8 @@ class Element : public Node {
   CSSStyleDeclaration* Style();
   // The other one, the same object on each read too.
   StylePropertyMap* AttributeStyleMap();
+  // Element.computedStyleMap(), the same object on each call.
+  StylePropertyMapReadOnly* ComputedStyleMap();
 
   // Blink's SetAttributeWithValidation(): sets the value of `attribute`, a
   // node of this element's, to what Trusted Types give for `value`, unless
@@ -1019,6 +1038,8 @@ class Element : public Node {
   cppgc::Member<DOMStringMap> dataset_;
   cppgc::Member<InlineCSSStyleDeclaration> style_;
   cppgc::Member<InlineStylePropertyMap> attribute_style_map_;
+  // Null until a page asks for one.
+  cppgc::Member<ComputedStyleMaps> computed_style_maps_;
   cppgc::Member<ShadowRoot> shadow_root_;
 
   scoped_refptr<const ComputedStyle> computed_style_;

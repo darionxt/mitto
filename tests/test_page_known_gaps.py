@@ -165,7 +165,7 @@ def test_a_known_gap_checks_and_converts_as_chrome_does(program: Path, script: s
     [
         pytest.param("return window.status === ''", "value: true", id="string"),
         pytest.param("return new SpeechRecognition().maxAlternatives", "value: 0", id="integer"),
-        pytest.param("return new DOMMatrix().is2D", "value: false", id="boolean"),
+        pytest.param("return new SpeechRecognition().interimResults", "value: false", id="boolean"),
         pytest.param("return new Notification('title').data", "value: undefined", id="any"),
         pytest.param("return new VTTCue(0, 1, '').align", "value: start", id="first value of an enumeration"),
         pytest.param("return document.body.childNodes instanceof NodeList", "value: true", id="interface"),
@@ -173,12 +173,12 @@ def test_a_known_gap_checks_and_converts_as_chrome_does(program: Path, script: s
             "return document.implementation === document.implementation", "value: true", id="the same object each time"
         ),
         pytest.param(
-            "const q = new DOMQuad(); return q.p1 === q.p1 && q.p1 instanceof DOMPoint",
+            "const r = new SpeechRecognition(); return r.grammars === r.grammars && r.grammars instanceof SpeechGrammarList",
             "value: true",
             id="the same object on one receiver",
         ),
         pytest.param(
-            "return new DOMQuad().p1 !== new DOMQuad().p1",
+            "return new SpeechRecognition().grammars !== new SpeechRecognition().grammars",
             "value: true",
             id="another object on another receiver",
         ),

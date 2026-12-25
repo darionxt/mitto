@@ -217,9 +217,18 @@ def platform_fonts_of(page: DevTools, cases: Sequence[dict[str, Any]]) -> list[l
 
 
 def widths_of(page: DevTools, runs: Sequence[tuple[dict[str, Any], str]]) -> list[float]:
+    return _lengths_of(page, "widths", runs)
+
+
+def heights_of(page: DevTools, runs: Sequence[tuple[dict[str, Any], str]]) -> list[float]:
+    """The heights of runs in vertical lines, whose fonts each have an `orientation`."""
+    return _lengths_of(page, "heights", runs)
+
+
+def _lengths_of(page: DevTools, function: str, runs: Sequence[tuple[dict[str, Any], str]]) -> list[float]:
     out: list[float] = []
     for batch in batches(runs):
-        out += page.probe("widths", [[font, text] for font, text in batch])
+        out += page.probe(function, [[font, text] for font, text in batch])
     return out
 
 

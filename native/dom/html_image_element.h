@@ -74,6 +74,10 @@ class HTMLImageElement final : public HTMLElement {
   void SetWidth(uint32_t value);
   uint32_t Height() const;
   void SetHeight(uint32_t value);
+  // The box's border box corner from the viewport's, untransformed and in
+  // layout's units, which is CSSOM View's and Blink's, or 0 without a box.
+  int32_t X();
+  int32_t Y();
   // The natural size, divided by the density that srcset gave its source.
   uint32_t NaturalWidth() const;
   uint32_t NaturalHeight() const;
