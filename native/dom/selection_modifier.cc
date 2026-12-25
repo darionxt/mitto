@@ -239,9 +239,10 @@ class SelectionModifier {
   }
 
   TextDirection LineDirectionOfFocus() const {
-    // The focus of a range is on the range's side of a soft line break.
+    // At a soft line break, VisibleFocus() has the focus of a range on the line
+    // that the range does not reach.
     InlineCursor line =
-        CursorAt(focus_, selection_.IsRange() && selection_.IsAnchorFirst()
+        CursorAt(focus_, selection_.IsRange() && !selection_.IsAnchorFirst()
                              ? TextAffinity::kUpstream
                              : TextAffinity::kDownstream);
     if (!line) {
