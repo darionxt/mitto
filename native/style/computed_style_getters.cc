@@ -67,6 +67,42 @@ int BorderWidth(EBorderStyle style, int width) {
                                                                         : width;
 }
 
+// Whether will-change names a property that makes a stacking context, which
+// z-index does only where it applies.
+bool HasPropertyThatCreatesStackingContext(
+    const StyleWillChangeData* will_change,
+    bool allows_z_index) {
+  if (!will_change) {
+    return false;
+  }
+  const CssPropertyBitset& ids = will_change->Longhands();
+  return std::ranges::any_of(
+             std::initializer_list<CssPropertyId>{
+                 CssPropertyId::kOpacity,
+                 CssPropertyId::kTransform,
+                 CssPropertyId::kTransformStyle,
+                 CssPropertyId::kPerspective,
+                 CssPropertyId::kTranslate,
+                 CssPropertyId::kRotate,
+                 CssPropertyId::kScale,
+                 CssPropertyId::kOffsetPath,
+                 CssPropertyId::kOffsetPosition,
+                 CssPropertyId::kMaskImage,
+                 CssPropertyId::kWebkitMaskBoxImageSource,
+                 CssPropertyId::kClipPath,
+                 CssPropertyId::kWebkitBoxReflect,
+                 CssPropertyId::kFilter,
+                 CssPropertyId::kBackdropFilter,
+                 CssPropertyId::kPosition,
+                 CssPropertyId::kMixBlendMode,
+                 CssPropertyId::kIsolation,
+                 CssPropertyId::kContain,
+                 CssPropertyId::kViewTransitionName,
+             },
+             [&](CssPropertyId id) { return ids.Has(id); }) ||
+         (allows_z_index && ids.Has(CssPropertyId::kZIndex));
+}
+
 // anchor-center centers a box that no anchor places.
 StyleSelfAlignmentData ResolvedSelfAlignment(
     const StyleSelfAlignmentData& value,
@@ -431,6 +467,46 @@ bool ComputedStyleGetters::HasMask() const {
              MaskLayers().Layers(),
              [](const FillLayer& layer) { return layer.image != nullptr; }) ||
          MaskBoxImage().GetImage();
+}
+
+bool ComputedStyleGetters::IsStackingContextWithoutContainment() const {
+  // ComputedStyle::CalculateIsStackingContextWithoutContainment().
+  // Force a stacking context for transform-style: preserve-3d. This happens
+  // even if preserves-3d is ignored due to a 'grouping property' being
+  // present which requires flattening. See:
+  // ComputedStyle::HasGroupingPropertyForUsedTransformStyle3D().
+  // This is legacy behavior that is left ambiguous in the official specs.
+  // See https://crbug.com/663650 for more details.
+  if (TransformStyle3D() == ETransformStyle3D::kPreserve3d) {
+    return true;
+  }
+  if (ForcesStackingContext()) {
+    return true;
+  }
+  if (StyleType() == kPseudoIdBackdrop) {
+    return true;
+  }
+  if (HasTransformRelatedProperty()) {
+    return true;
+  }
+  if (HasStackingGroupingProperty(HasBoxReflect())) {
+    return true;
+  }
+  if (GetPosition() == EPosition::kFixed) {
+    return true;
+  }
+  if (GetPosition() == EPosition::kSticky) {
+    return true;
+  }
+  if (HasPropertyThatCreatesStackingContext(WillChange(), AllowsZIndex())) {
+    return true;
+  }
+  if (ShouldCompositeForCurrentAnimations()) {
+    // TODO(882625): This becomes unnecessary when will-change correctly takes
+    // into account active animations.
+    return true;
+  }
+  return false;
 }
 
 bool ComputedStyleGetters::HasStackingGroupingProperty(

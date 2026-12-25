@@ -30,11 +30,13 @@
 
 #include "mitto/fonts/simple_font_data.h"
 
+#include <algorithm>
 #include <cmath>
 #include <utility>
 
 #include "base/notreached.h"
 #include "mitto/fonts/harfbuzz_face.h"
+#include "mitto/fonts/layout_locale.h"
 #include "mitto/fonts/open_type_vertical_data.h"
 
 namespace mitto::fonts {
@@ -146,11 +148,7 @@ SimpleFontData::SimpleFontData(
     scoped_refptr<const CustomFontData> custom_font_data,
     const FontMetricsOverride& metrics_override)
     : platform_data_(std::move(face), key),
-      custom_font_data_(std::move(custom_font_data)),
-      horizontal_han_kerning_data_(platform_data_.face(),
-                                   /*is_horizontal=*/true),
-      vertical_han_kerning_data_(platform_data_.face(),
-                                 /*is_horizontal=*/false) {
+      custom_font_data_(std::move(custom_font_data)) {
   if (platform_data_.size() == 0) {
     return;
   }
@@ -339,6 +337,26 @@ float SimpleFontData::ZeroInlineSize() const {
 
 float SimpleFontData::TextAutoSpaceInlineSize() const {
   return IdeographicInlineSize().value_or(platform_data_.size()) / 8;
+}
+
+const HanKerning::FontData& SimpleFontData::HanKerningData(
+    const LayoutLocale& locale,
+    bool is_horizontal) const {
+  for (const std::optional<HanKerningCacheEntry>& entry : han_kerning_cache_) {
+    if (entry && entry->is_horizontal == is_horizontal &&
+        entry->locale == locale.LocaleString()) {
+      return entry->data;
+    }
+  }
+
+  // The cache didn't hit. Shift the list and create a new entry at `[0]`.
+  std::shift_right(han_kerning_cache_.begin(), han_kerning_cache_.end(), 1);
+  return han_kerning_cache_.front()
+      .emplace(HanKerningCacheEntry{
+          .locale = locale.LocaleString(),
+          .is_horizontal = is_horizontal,
+          .data = HanKerning::FontData(*this, locale, is_horizontal)})
+      .data;
 }
 
 }  // namespace mitto::fonts

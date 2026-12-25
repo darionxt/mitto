@@ -30,7 +30,9 @@
 
 #include <stdint.h>
 
+#include <array>
 #include <optional>
+#include <string>
 
 #include "base/memory/scoped_refptr.h"
 #include "mitto/fonts/custom_font_data.h"
@@ -72,6 +74,8 @@ struct FontMetrics {
   // What `cap` takes.
   float cap_height = 0;
 };
+
+class LayoutLocale;
 
 class SimpleFontData : public FontData {
  public:
@@ -134,19 +138,23 @@ class SimpleFontData : public FontData {
   // has none, brought to the em height, which ruby annotations are placed by.
   FontHeight NormalizedTypoAscentAndDescent(
       FontBaseline baseline = kAlphabeticBaseline) const;
-  // What HanKerning asks of the font, for horizontal or upright vertical text.
-  const HanKerning::FontData& HanKerningData(bool is_horizontal) const {
-    return is_horizontal ? horizontal_han_kerning_data_
-                         : vertical_han_kerning_data_;
-  }
+  // What HanKerning asks of the font, for horizontal or upright vertical text
+  // in a language. It lasts until the next call.
+  const HanKerning::FontData& HanKerningData(const LayoutLocale& locale,
+                                             bool is_horizontal) const;
 
  private:
+  struct HanKerningCacheEntry {
+    std::string locale;
+    bool is_horizontal = false;
+    HanKerning::FontData data;
+  };
+
   ~SimpleFontData() override;
 
   const FontPlatformData platform_data_;
   const scoped_refptr<const CustomFontData> custom_font_data_;
-  const HanKerning::FontData horizontal_han_kerning_data_;
-  const HanKerning::FontData vertical_han_kerning_data_;
+  mutable std::array<std::optional<HanKerningCacheEntry>, 2> han_kerning_cache_;
   FontMetrics metrics_;
   float space_width_ = 0;
   float avg_char_width_ = 0;

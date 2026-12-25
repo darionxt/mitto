@@ -933,11 +933,12 @@ TEST(AnchorPositioningTest, PopoverOfInlineBoxAfterLayout) {
            u"inset: auto; margin: 0; padding: 0; border: 0; width: 10px;"
            u"height: 10px; position-anchor: auto; left: anchor(right, 3px);"
            u"top: 0'></div>"));
-  EXPECT_EQ(document.Place(u"p"), "10x10@3,0");
   PopoverData& data =
       *static_cast<HTMLElement&>(document.ById(u"p")).GetPopoverData();
-  // What showing it does, which only a popover in a window can.
+  // What showing it does, which only a popover in a window can. Its state
+  // comes before the layout, as nothing here says that its style has changed.
   data.set_visibility_state(PopoverVisibilityState::kShowing);
+  EXPECT_EQ(document.Place(u"p"), "10x10@3,0");
   data.set_implicit_anchor(&document.ById(u"invoker"));
   document.ById(u"invoker").SetMayBeImplicitAnchor();
   EXPECT_EQ(document.Place(u"p"), "10x10@70,0");

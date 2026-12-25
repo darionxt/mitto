@@ -249,6 +249,7 @@ hb_bool_t GetVerticalOrigin(hb_font_t*,
   float result[] = {0, 0};
   const Glyph the_glyph = GlyphInTable(face, glyph).value_or(kMissingGlyph);
   face.VerticalData().GetVerticalTranslationsForGlyphs(
+      face.platform_data().size(), face.platform_data().synthetic_style(),
       base::span_from_ref(the_glyph), result);
   *x = ToHarfBuzzPosition(-result[0]);
   *y = ToHarfBuzzPosition(-result[1]);

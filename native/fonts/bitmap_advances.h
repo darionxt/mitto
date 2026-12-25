@@ -2,9 +2,9 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the file third_party/skia/LICENSE of Chromium's source tree.
 //
-// How wide a glyph is that a font has as images, by its `CBLC` and `CBDT`
-// tables, which have it at a few sizes. Skia takes the advance that the image
-// says and not the font's own.
+// How wide a glyph is that a font has as images, and where its image is, by the
+// font's `CBLC` and `CBDT` tables, which have it at a few sizes. Skia takes the
+// advance that the image says and not the font's own.
 //
 // Upstream: third_party/rust/chromium_crates_io/vendor/read-fonts-v0_45/src/tables/bitmap.rs
 // Upstream: third_party/skia/src/ports/fontations/src/bitmap.rs
@@ -30,6 +30,13 @@ std::optional<float> MeasureBitmapAdvance(base::span<const uint8_t> index,
                                           base::span<const uint8_t> images,
                                           Glyph glyph,
                                           float size);
+
+// Where the same image is, by the size that the metrics give it, which is its
+// PNG's own.
+std::optional<GlyphBounds> MeasureBitmapBounds(base::span<const uint8_t> index,
+                                               base::span<const uint8_t> images,
+                                               Glyph glyph,
+                                               float size);
 
 }  // namespace mitto::fonts
 

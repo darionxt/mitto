@@ -16458,6 +16458,7 @@ Files:
   native/dom/container_query_evaluator.cc
   native/dom/document_focus.cc
   native/dom/editing_utilities.cc
+  native/dom/element_from_point.cc
   native/dom/event_path.cc
   native/dom/event_path.h
   native/dom/flat_tree.cc
@@ -16474,6 +16475,8 @@ Files:
   native/dom/style_resolver.cc
   native/dom/style_sheet_list.cc
   native/dom/style_sheet_list.h
+  native/layout/hit_test_result.cc
+  native/layout/hit_test_result.h
 
 Copyright (C) 2012 Google Inc. All rights reserved.
 Copyright (C) 2013 Google Inc. All rights reserved.
@@ -16813,6 +16816,8 @@ Files:
   native/layout/layout_block_flow.h
   native/layout/layout_object_factory.cc
   native/layout/layout_object_factory.h
+  native/layout/paint_layer.cc
+  native/layout/paint_layer.h
   native/network_quality.cc
   native/network_quality.h
   native/page/dedicated_worker_messaging_proxy.cc
@@ -17301,6 +17306,39 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
 Files:
+  native/fonts/font_description.cc
+  native/fonts/font_description.h
+
+Copyright (C) 2013 Google Inc. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+
+1. Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+2. Redistributions in binary form must reproduce the above copyright
+   notice, this list of conditions and the following disclaimer
+   in the documentation and/or other materials provided with the
+   distribution.
+3. Neither the name of Google Inc. nor the names of its contributors
+   may be used to endorse or promote products derived from this
+   software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+================================================================================
+Files:
   native/dom/crypto.cc
   native/dom/crypto.h
   native/dom/fetcher.cc
@@ -17649,6 +17687,8 @@ Files:
   native/http_header_map.h
   native/layout/geometry/transform_state.cc
   native/layout/geometry/transform_state.h
+  native/layout/hit_testing_transform_state.cc
+  native/layout/hit_testing_transform_state.h
   native/layout/layout_object_child_list.cc
   native/layout/layout_object_child_list.h
   native/layout/layout_object_factory.cc
@@ -17840,12 +17880,17 @@ Files:
   native/dom/resolved_url.h
   native/encoding/url_with_encoding.cc
   native/encoding/url_with_encoding.h
+  native/layout/paint_layer.cc
+  native/layout/paint_layer.h
   native/style/transform_operations.h
 
 Copyright (C) 2008 Apple Inc.  All rights reserved.
 Copyright (C) 2004, 2007, 2008, 2011, 2012 Apple Inc. All rights reserved.
 Copyright (C) 2012 Research In Motion Limited. All rights reserved.
 Copyright (C) 2008, 2009, 2011 Google Inc. All rights reserved.
+Copyright (C) 2003, 2009, 2012 Apple Inc. All rights reserved.
+Copyright (C) 2006, 2007, 2008, 2009, 2010, 2011, 2012 Apple Inc.
+    All rights reserved.
 Copyright (C) 2009 Apple Inc. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
@@ -17888,6 +17933,7 @@ Files:
   native/dom/document_script_runner.h
   native/dom/dom_string_list.cc
   native/dom/dom_string_list.h
+  native/dom/element_from_point.cc
   native/dom/file.cc
   native/dom/file.h
   native/dom/file_list.cc
@@ -18743,8 +18789,12 @@ version of this file under any of the LGPL, the MPL or the GPL.
 
 ================================================================================
 Files:
+  native/layout/box_fragment_painter.cc
+  native/layout/box_fragment_painter.h
   native/layout/map_coordinates.cc
   native/layout/map_coordinates.h
+  native/layout/paint_layer.cc
+  native/layout/paint_layer.h
   native/layout/scrollbars.cc
   native/layout/scrollbars.h
   native/layout/sticky_position.cc
@@ -18775,6 +18825,7 @@ Other contributors:
     Josh Soref <timeless@mac.com>
     Boris Zbarsky <bzbarsky@mit.edu>
 Copyright (C) 2003, 2009, 2012 Apple Inc. All rights reserved.
+Copyright (C) 2013 Intel Corporation. All rights reserved.
 
 This library is free software; you can redistribute it and/or
 modify it under the terms of the GNU Lesser General Public
@@ -18922,6 +18973,7 @@ Files:
   native/dom/element.cc
   native/dom/element.h
   native/dom/element_focus.cc
+  native/dom/element_from_point.cc
   native/dom/element_geometry.cc
   native/dom/element_inner_text.cc
   native/dom/element_inner_text.h
@@ -19212,6 +19264,13 @@ Files:
   native/http_header_map.cc
   native/http_header_map.h
   native/layout/adjust_for_absolute_zoom.h
+  native/layout/box_fragment_painter.cc
+  native/layout/box_fragment_painter.h
+  native/layout/hit_test_location.cc
+  native/layout/hit_test_location.h
+  native/layout/hit_test_request.h
+  native/layout/hit_test_result.cc
+  native/layout/hit_test_result.h
   native/layout/inline/fragment_item.cc
   native/layout/inline/fragment_item.h
   native/layout/layout_block.cc
@@ -19238,6 +19297,8 @@ Files:
   native/layout/layout_view.h
   native/layout/map_coordinates.cc
   native/layout/map_coordinates.h
+  native/layout/paint_layer.cc
+  native/layout/paint_layer.h
   native/layout/sticky_position.cc
   native/layout/sticky_position.h
   native/layout/table/table_layout_utils.cc
@@ -19676,14 +19737,15 @@ Copyright (C) 2007-2009 Torch Mobile, Inc.
 This file is part of the internal font implementation.
 Copyright (C) 2006, 2008, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2007-2008 Torch Mobile, Inc.
-Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2010 Apple Inc.
-    All rights reserved.
+Copyright (C) 2003, 2006, 2007 Apple Inc. All rights reserved.
 (C) 2005 Allan Sandfeld Jensen (kde@carewolf.com)
 (C) 2005, 2006 Samuel Weinig (sam.weinig@gmail.com)
 Copyright (C) 2005, 2006, 2007, 2008, 2009, 2010 Apple Inc.
     All rights reserved.
 Copyright (C) 2013 Adobe Systems Incorporated. All rights reserved.
-Copyright (C) 2003, 2006, 2007 Apple Inc. All rights reserved.
+Copyright (C) 2006, 2008, 2011 Apple Inc. All rights reserved.
+Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2010 Apple Inc.
+    All rights reserved.
 Copyright (C) 2005, 2006, 2007, 2008, 2009 Apple Inc. All rights reserved.
 Copyright (C) 2003, 2006, 2007, 2009 Apple Inc. All rights reserved.
 Copyright (C) 2003, 2005, 2006, 2007, 2008, 2010 Apple Inc. All rights
@@ -19894,8 +19956,9 @@ Copyright 2023 Google LLC
 Copyright 2011 Google Inc.
 Copyright 2014 Google Inc.
 Copyright 2019 The Android Open Source Project
-Copyright 2009 The Android Open Source Project
 Copyright 2006 The Android Open Source Project
+Copyright 2010 The Android Open Source Project
+Copyright 2009 The Android Open Source Project
 
 Use of this source code is governed by a BSD-style license that can be
 found in the file third_party/skia/LICENSE of Chromium's source tree.
@@ -22717,6 +22780,7 @@ Files of mitto:
   native/dom/element.cc
   native/dom/element.h
   native/dom/element_focus.cc
+  native/dom/element_from_point.cc
   native/dom/element_geometry.cc
   native/dom/element_inner_text.cc
   native/dom/element_inner_text.h
@@ -23023,6 +23087,13 @@ Files of mitto:
   native/http_header_map.cc
   native/http_header_map.h
   native/layout/adjust_for_absolute_zoom.h
+  native/layout/box_fragment_painter.cc
+  native/layout/box_fragment_painter.h
+  native/layout/hit_test_location.cc
+  native/layout/hit_test_location.h
+  native/layout/hit_test_request.h
+  native/layout/hit_test_result.cc
+  native/layout/hit_test_result.h
   native/layout/inline/fragment_item.cc
   native/layout/inline/fragment_item.h
   native/layout/layout_block.cc
@@ -23049,6 +23120,8 @@ Files of mitto:
   native/layout/layout_view.h
   native/layout/map_coordinates.cc
   native/layout/map_coordinates.h
+  native/layout/paint_layer.cc
+  native/layout/paint_layer.h
   native/layout/scrollbars.cc
   native/layout/scrollbars.h
   native/layout/sticky_position.cc

@@ -1,0 +1,1423 @@
+// Copyright (C) 2006, 2007, 2008, 2009, 2010, 2011, 2012 Apple Inc. All rights
+// reserved.
+//
+// Portions are Copyright (C) 1998 Netscape Communications Corporation.
+//
+// Other contributors:
+//   Robert O'Callahan <roc+@cs.cmu.edu>
+//   David Baron <dbaron@dbaron.org>
+//   Christian Biesinger <cbiesinger@web.de>
+//   Randall Jesup <rjesup@wgate.com>
+//   Roland Mainz <roland.mainz@informatik.med.uni-giessen.de>
+//   Josh Soref <timeless@mac.com>
+//   Boris Zbarsky <bzbarsky@mit.edu>
+// Copyright (C) 2003, 2009, 2012 Apple Inc. All rights reserved.
+// Copyright (C) 2013 Intel Corporation. All rights reserved.
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Lesser General Public
+// License as published by the Free Software Foundation; either
+// version 2.1 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Lesser General Public License for more details.
+//
+// You should have received a copy of the GNU Lesser General Public
+// License along with this library; if not, write to the Free Software
+// Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301, USA
+//
+// Alternatively, the contents of this file may be used under the terms
+// of either the Mozilla Public License Version 1.1, found at
+// http://www.mozilla.org/MPL/ (the "MPL") or the GNU General Public
+// License Version 2.0, found at http://www.fsf.org/copyleft/gpl.html
+// (the "GPL"), in which case the provisions of the MPL or the GPL are
+// applicable instead of those above.  If you wish to allow use of your
+// version of this file only under the terms of one of those two
+// licenses (the MPL or the GPL) and not to allow others to use your
+// version of this file under the LGPL, indicate your decision by
+// deletingthe provisions above and replace them with the notice and
+// other provisions required by the MPL or the GPL, as the case may be.
+// If you do not delete the provisions above, a recipient may use your
+// version of this file under any of the LGPL, the MPL or the GPL.
+//
+// Copyright (C) 2013 Google Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions are
+// met:
+//
+//     * Redistributions of source code must retain the above copyright
+// notice, this list of conditions and the following disclaimer.
+//     * Redistributions in binary form must reproduce the above
+// copyright notice, this list of conditions and the following disclaimer
+// in the documentation and/or other materials provided with the
+// distribution.
+//     * Neither the name of Google Inc. nor the names of its
+// contributors may be used to endorse or promote products derived from
+// this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+// "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+// LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+// A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+// OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+// SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+// LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+// DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+// THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// Copyright (C) 2003, 2009, 2012 Apple Inc. All rights reserved.
+// Copyright (C) 2006, 2007, 2008, 2009, 2010, 2011, 2012 Apple Inc.
+// All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions
+// are met:
+// 1. Redistributions of source code must retain the above copyright
+//    notice, this list of conditions and the following disclaimer.
+// 2. Redistributions in binary form must reproduce the above copyright
+//    notice, this list of conditions and the following disclaimer in the
+//    documentation and/or other materials provided with the distribution.
+//
+// THIS SOFTWARE IS PROVIDED BY APPLE INC. ``AS IS'' AND ANY
+// EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+// IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+// PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL APPLE COMPUTER, INC. OR
+// CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+// EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+// PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+// PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY
+// OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// Copyright 2015 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
+// Copyright (C) 1999 Lars Knoll (knoll@kde.org)
+//           (C) 1999 Antti Koivisto (koivisto@kde.org)
+//           (C) 2005 Allan Sandfeld Jensen (kde@carewolf.com)
+//           (C) 2005, 2006 Samuel Weinig (sam.weinig@gmail.com)
+// Copyright (C) 2005, 2006, 2007, 2008, 2009, 2010 Apple Inc.
+//               All rights reserved.
+// Copyright (C) 2013 Adobe Systems Incorporated. All rights reserved.
+// Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009 Apple Inc.
+//               All rights reserved.
+// Copyright (C) 2000 Lars Knoll (knoll@kde.org)
+//           (C) 2000 Antti Koivisto (koivisto@kde.org)
+//           (C) 2000 Dirk Mueller (mueller@kde.org)
+//           (C) 2004 Allan Sandfeld Jensen (kde@carewolf.com)
+// Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2012 Apple Inc.
+//               All rights reserved.
+// Copyright (C) 2009 Google Inc. All rights reserved.
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009 Apple Inc.
+//               All rights reserved.
+// Copyright (C) 2003, 2006, 2007, 2009 Apple Inc. All rights reserved.
+// Copyright (C) 2010 Google Inc. All rights reserved.
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+
+#include "mitto/layout/paint_layer.h"
+
+#include <algorithm>
+#include <limits>
+#include <optional>
+#include <type_traits>
+#include <utility>
+#include <vector>
+
+#include "base/check.h"
+#include "base/check_op.h"
+#include "mitto/dom/node.h"
+#include "mitto/geometry/float_rounded_rect.h"
+#include "mitto/layout/box_fragment_painter.h"
+#include "mitto/layout/geometry/box_strut.h"
+#include "mitto/layout/hit_test_request.h"
+#include "mitto/layout/hit_test_result.h"
+#include "mitto/layout/hit_testing_transform_state.h"
+#include "mitto/layout/layout_box.h"
+#include "mitto/layout/layout_box_model_object.h"
+#include "mitto/layout/layout_object.h"
+#include "mitto/layout/layout_view.h"
+#include "mitto/layout/map_coordinates.h"
+#include "mitto/layout/physical_box_fragment.h"
+#include "mitto/style/computed_style.h"
+#include "mitto/style/computed_style_constants.h"
+#include "ui/gfx/geometry/point3_f.h"
+#include "ui/gfx/geometry/quad_f.h"
+#include "ui/gfx/geometry/rect_f.h"
+#include "ui/gfx/geometry/vector2d_f.h"
+
+namespace mitto {
+
+namespace {
+
+// LayoutObject::NearestAncestorForElement(): the parent, past anonymous boxes.
+const LayoutObject* NearestAncestorForElement(const LayoutObject& object) {
+  const LayoutObject* ancestor = object.Parent();
+  while (ancestor && ancestor->IsAnonymous()) {
+    ancestor = ancestor->Parent();
+  }
+  return ancestor;
+}
+
+bool ShouldClipOverflowAlongEitherAxis(const LayoutBox& box) {
+  return box.GetOverflowClipAxes() != kNoOverflowClip;
+}
+
+bool ShouldClipOverflowAlongBothAxis(const LayoutBox& box) {
+  return box.GetOverflowClipAxes() == kOverflowClipBothAxis;
+}
+
+// LayoutObject::HasClip(): the `clip` property, which only a box that is out
+// of flow takes.
+bool HasCSSClip(const LayoutObject& object) {
+  return object.IsOutOfFlowPositioned() && !object.Style().HasAutoClip();
+}
+
+// Whether Blink's paint properties give `box` an InnerBorderRadiusClip, as
+// NeedsInnerBorderRadiusClip() in paint_property_tree_builder.cc decides:
+// a box that clips its overflow along both axes at its rounded corners. A
+// replaced box always clips its content to its content box, so its overflow
+// clip is the rounded one.
+bool NeedsInnerBorderRadiusClip(const LayoutBox& box) {
+  if (box.IsLayoutReplaced() && !box.RespectsCSSOverflow()) {
+    return false;
+  }
+  return HasBorderRadius(box.Style()) &&
+         ShouldClipOverflowAlongEitherAxis(box) &&
+         ShouldClipOverflowAlongBothAxis(box);
+}
+
+// The paint clip rect of the InnerBorderRadiusClip of `box`, whose border box
+// is at `offset`, as UpdateInnerBorderRadiusClip() in
+// paint_property_tree_builder.cc makes it with
+// AdjustRoundedClipForOverflowClipMargin().
+FloatRoundedRect InnerBorderRadiusClipRect(const LayoutBox& box,
+                                           const PhysicalOffset& offset) {
+  const PhysicalRect box_rect(offset, box.StitchedSize());
+  FloatRoundedRect paint_clip_rect =
+      PixelSnappedRoundedInnerBorder(box.Style(), box_rect);
+
+  const auto& overflow_clip_margin = box.Style().OverflowClipMargin();
+  if (!overflow_clip_margin || !box.ShouldApplyOverflowClipMargin()) {
+    return paint_clip_rect;
+  }
+  // The default rects map to the inner border-radius which is the padding-box.
+  // First apply a margin for the reference-box.
+  PhysicalBoxStrut outsets;
+  switch (overflow_clip_margin->GetReferenceBox()) {
+    case StyleOverflowClipMargin::ReferenceBox::kBorderBox:
+      outsets = box.BorderOutsets();
+      break;
+    case StyleOverflowClipMargin::ReferenceBox::kPaddingBox:
+      break;
+    case StyleOverflowClipMargin::ReferenceBox::kContentBox:
+      // LayoutBox::PaddingOutsets(): the padding that layout gave the box.
+      if (box.PhysicalFragmentCount()) {
+        outsets = -box.GetPhysicalFragment(0)->Padding();
+      }
+      break;
+  }
+  outsets.Inflate(LayoutUnit(overflow_clip_margin->GetMargin()));
+  paint_clip_rect.OutsetWithCornerCorrection(gfx::OutsetsF(outsets));
+  return paint_clip_rect;
+}
+
+// The perspective that `box` gives what is in it, around its
+// perspective-origin, as LayoutObject::GetTransformFromContainer() makes it.
+gfx::Transform PerspectiveMatrix(const LayoutBox& box) {
+  const gfx::PointF perspective_origin = PerspectiveOrigin(box);
+  gfx::Transform perspective_matrix;
+  perspective_matrix.ApplyPerspectiveDepth(box.Style().UsedPerspective());
+  perspective_matrix.ApplyTransformOrigin(perspective_origin.x(),
+                                          perspective_origin.y(), 0);
+  return perspective_matrix;
+}
+
+// Whether Blink's paint properties give `object` a node of a CSS transform
+// property, as NeedsTransform() in paint_property_tree_builder.cc and the
+// nodes of translate, rotate, scale and offset decide, short of what only
+// compositing decides: a backface that is hidden, a transform, or one that
+// will-change or preserve-3d asks for.
+bool HasCSSTransformPropertyNode(const LayoutObject& object) {
+  if (object.IsText()) {
+    return false;
+  }
+  if (object.Style().BackfaceVisibility() == EBackfaceVisibility::kHidden) {
+    return true;
+  }
+  return HasTransformRelatedProperty(object);
+}
+
+// Compute the z-offset of the point in the transformState.
+// This is effectively projecting a ray normal to the plane of ancestor, finding
+// where that ray intersects target, and computing the z delta between those two
+// points.
+double ComputeZOffset(const HitTestingTransformState& transform_state) {
+  // We got an affine transform, so no z-offset
+  if (transform_state.AccumulatedTransform().Is2dTransform()) {
+    return 0;
+  }
+
+  // Flatten the point into the target plane
+  const gfx::PointF target_point = transform_state.MappedPoint();
+
+  // Now map the point back through the transform, which computes Z.
+  const gfx::Point3F backmapped_point =
+      transform_state.AccumulatedTransform().MapPoint(
+          gfx::Point3F(target_point));
+  return backmapped_point.z();
+}
+
+// No hit test here asks whether something occludes a target, so the 3D
+// corners of a layer never count.
+bool IsHitCandidateForDepthOrder(
+    const PaintLayer* hit_layer,
+    bool can_depth_sort,
+    double* z_offset,
+    const HitTestingTransformState* transform_state) {
+  if (!hit_layer) {
+    return false;
+  }
+
+  // The hit layer is depth-sorting with other layers, so just say that it was
+  // hit.
+  if (can_depth_sort) {
+    return true;
+  }
+
+  // We need to look at z-depth to decide if this layer was hit.
+  if (z_offset && transform_state) {
+    // This is actually computing our z, but that's OK because the hitLayer is
+    // coplanar with us.
+    const double child_z_offset = ComputeZOffset(*transform_state);
+    if (child_z_offset > *z_offset) {
+      *z_offset = child_z_offset;
+      return true;
+    }
+    return false;
+  }
+
+  return true;
+}
+
+// Calling IsDescendantOf is sad (slow), but it's the only way to tell
+// whether a hit test candidate is a descendant of the stop node.
+bool IsHitCandidateForStopNode(const LayoutObject& candidate,
+                               const LayoutObject* stop_node) {
+  return !stop_node || (&candidate == stop_node) ||
+         !candidate.IsDescendantOf(stop_node);
+}
+
+// ChildOfFlexboxOrGridOrGridLanesParentOrGrandparent() in
+// paint_layer_stacking_node.cc.
+const LayoutObject* ChildOfFlexboxOrGridParentOrGrandparent(
+    const PaintLayer& layer) {
+  const LayoutObject* parent = layer.GetLayoutObject().Parent();
+  if (!parent) {
+    return nullptr;
+  }
+  if (parent->IsFlexibleBox() || parent->IsLayoutGrid()) {
+    return &layer.GetLayoutObject();
+  }
+
+  const LayoutObject* grandparent = parent->Parent();
+  if (!grandparent) {
+    return nullptr;
+  }
+  if (grandparent->IsFlexibleBox() || grandparent->IsLayoutGrid()) {
+    return parent;
+  }
+  return nullptr;
+}
+
+bool OrderLessThan(const PaintLayer* first, const PaintLayer* second) {
+  // TODO(chrishtr): make this work for arbitrary ancestors, not just parent
+  // and grandparent.
+  const LayoutObject* first_ancestor =
+      ChildOfFlexboxOrGridParentOrGrandparent(*first);
+  const LayoutObject* second_ancestor =
+      ChildOfFlexboxOrGridParentOrGrandparent(*second);
+  if (!first_ancestor || !second_ancestor) {
+    return false;
+  }
+
+  if (first_ancestor->Parent() != second_ancestor->Parent()) {
+    return false;
+  }
+
+  int first_order = 0;
+  int second_order = 0;
+  // Out of flow flexbox direct children paint as if order was 0:
+  // https://drafts.csswg.org/css-display-4/#order-modified-document-order
+  if (first_ancestor != &first->GetLayoutObject() ||
+      !first_ancestor->IsOutOfFlowPositioned()) {
+    first_order = first_ancestor->Style().Order();
+  }
+  if (second_ancestor != &second->GetLayoutObject() ||
+      !second_ancestor->IsOutOfFlowPositioned()) {
+    second_order = second_ancestor->Style().Order();
+  }
+  return first_order < second_order;
+}
+
+// Returns true if the children of `layer` may need ordering by `OrderLessThan`.
+bool ChildrenMayBeAffectedByOrder(const PaintLayer& layer) {
+  const PaintLayer* child = layer.FirstChild();
+  if (!child || !child->NextSibling()) {
+    // Not enough children to need re-ordering.
+    return false;
+  }
+  for (; child; child = child->NextSibling()) {
+    const LayoutObject* ancestor =
+        ChildOfFlexboxOrGridParentOrGrandparent(*child);
+    // This is the only case where `OrderLessThan` can return true;
+    if (ancestor && ancestor->Style().Order()) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// A child in the list that ChildrenSortedByOrder() sorts. OrderLessThan() has
+// no order between an item of a container and a layer that is none, which makes
+// it no strict weak order, so what the sort gives goes by its steps. libc++
+// sorts a short list by insertion if its values are trivially copyable, and by
+// merging if they are not, as Blink's Member is not. Nor is this, so that the
+// layers come out as Blink's do.
+struct SortedChild {
+  CPPGC_STACK_ALLOCATED();
+
+ public:
+  explicit SortedChild(PaintLayer* layer) : layer(layer) {}
+  SortedChild(const SortedChild&) = default;
+  SortedChild& operator=(const SortedChild& other) {
+    layer = other.layer;
+    return *this;
+  }
+
+  PaintLayer* layer;
+};
+static_assert(!std::is_trivially_copy_assignable_v<SortedChild>);
+
+// ForAllChildrenSortedByOrder(): the children of `layer`, sorted by the order
+// CSS property if they are the child of a flexbox. See:
+// https://www.w3.org/TR/css-flexbox-1/#painting
+std::vector<PaintLayer*> ChildrenSortedByOrder(const PaintLayer& layer) {
+  std::vector<PaintLayer*> children;
+  for (PaintLayer* child = layer.FirstChild(); child;
+       child = child->NextSibling()) {
+    children.push_back(child);
+  }
+  if (ChildrenMayBeAffectedByOrder(layer)) {
+    std::vector<SortedChild> sorted_children(children.begin(), children.end());
+    std::stable_sort(sorted_children.begin(), sorted_children.end(),
+                     [](const SortedChild& first, const SortedChild& second) {
+                       return OrderLessThan(first.layer, second.layer);
+                     });
+    std::ranges::transform(sorted_children, children.begin(),
+                           &SortedChild::layer);
+  }
+  return children;
+}
+
+bool ZIndexLessThan(const PaintLayer* first, const PaintLayer* second) {
+  return first->GetLayoutObject().Style().EffectiveZIndex() <
+         second->GetLayoutObject().Style().EffectiveZIndex();
+}
+
+}  // namespace
+
+bool IsStackingContext(const LayoutObject& object) {
+  return object.Style().IsStackingContextWithoutContainment() ||
+         object.ShouldApplyLayoutContainment() ||
+         object.ShouldApplyPaintContainment();
+}
+
+bool IsStacked(const LayoutObject& object) {
+  // A replaced box of the normal flow that starts a stacking context is not
+  // stacked, which only one of SVG would be.
+  return object.Style().GetPosition() != EPosition::kStatic ||
+         IsStackingContext(object);
+}
+
+PaintLayerType LayerTypeRequired(const LayoutObject& object) {
+  if (object.IsBox()) {
+    // LayoutBox::LayerTypeRequired(). Nothing overscrolls here.
+    if (IsStacked(object) ||
+        object.Style().BackfaceVisibility() == EBackfaceVisibility::kHidden) {
+      return kNormalPaintLayer;
+    }
+    if (object.HasNonVisibleOverflow() && !object.IsLayoutReplaced()) {
+      return kOverflowClipPaintLayer;
+    }
+    return kNoPaintLayer;
+  }
+  if (object.IsLayoutInline()) {
+    // LayoutInline::LayerTypeRequired(). An inline box has no reflection.
+    const ComputedStyle& style = object.Style();
+    return object.IsRelPositioned() || object.IsStickyPositioned() ||
+                   style.HasGroupingProperty(/*has_box_reflection=*/false) ||
+                   style.ShouldCompositeForCurrentAnimations() ||
+                   object.ShouldApplyPaintContainment()
+               ? kNormalPaintLayer
+               : kNoPaintLayer;
+  }
+  return kNoPaintLayer;
+}
+
+void ClipRect::Intersect(const PhysicalRect& other) {
+  if (IsInfinite()) {
+    rect_ = other;
+    is_infinite_ = false;
+  } else {
+    rect_.Intersect(other);
+  }
+}
+
+void ClipRect::Intersect(const ClipRect& other) {
+  if (other.IsInfinite()) {
+    return;
+  }
+  Intersect(other.Rect());
+  if (other.HasRadius()) {
+    has_radius_ = true;
+  }
+}
+
+bool ClipRect::Intersects(const HitTestLocation& hit_test_location) const {
+  if (is_infinite_) {
+    return true;
+  }
+  return hit_test_location.Intersects(rect_);
+}
+
+void ClipRect::Reset() {
+  if (is_infinite_) {
+    return;
+  }
+  has_radius_ = true;
+  is_infinite_ = true;
+  rect_ = PhysicalRect(InfiniteIntRect());
+}
+
+PaintLayer::PaintLayer(const LayoutBoxModelObject& layout_object,
+                       PaintLayer* parent)
+    : layout_object_(&layout_object),
+      parent_(parent),
+      transform_(LayerTransform(layout_object)),
+      is_self_painting_layer_(HasSelfPaintingLayer(layout_object)),
+      is_stacked_(IsStacked(layout_object)),
+      is_stacking_context_(IsStackingContext(layout_object)),
+      preserves_3d_(HasTransformRelatedProperty(layout_object) &&
+                    layout_object.Style().Preserves3D()),
+      has_view_transition_name_(!!layout_object.Style().ViewTransitionName()) {
+  if (!parent_) {
+    return;
+  }
+  previous_ = parent_->last_;
+  if (previous_) {
+    previous_->next_ = this;
+  } else {
+    parent_->first_ = this;
+  }
+  parent_->last_ = this;
+}
+
+PaintLayer::~PaintLayer() = default;
+
+const LayoutBox* PaintLayer::GetLayoutBox() const {
+  return DynamicTo<LayoutBox>(layout_object_);
+}
+
+bool PaintLayer::IsZOrderListVisible() const {
+  return HasVisibleContent() || HasVisibleSelfPaintingDescendant() ||
+         has_view_transition_name_;
+}
+
+Node* PaintLayer::EnclosingNode() const {
+  for (const LayoutObject* r = layout_object_; r; r = r->Parent()) {
+    if (Node* e = r->GetNode()) {
+      return e;
+    }
+  }
+  NOTREACHED();
+}
+
+void PaintLayer::UpdateDescendantDependentFlags() {
+  bool has_visible_self_painting_descendant = false;
+  has_self_painting_layer_descendant_ = false;
+  for (const PaintLayer* child = first_; child; child = child->next_) {
+    if ((child->HasVisibleContent() && child->IsSelfPaintingLayer()) ||
+        child->HasVisibleSelfPaintingDescendant()) {
+      has_visible_self_painting_descendant = true;
+    }
+    has_self_painting_layer_descendant_ =
+        has_self_painting_layer_descendant_ ||
+        child->HasSelfPaintingLayerDescendant() || child->IsSelfPaintingLayer();
+  }
+
+  // Stacking node z-order lists depend on visibility (`HasVisibleContent()`
+  // and `HasVisibleSelfPaintingDescendant()`), so these must be updated prior
+  // to `UpdateStackingNode()`.
+  has_visible_self_painting_descendant_ = has_visible_self_painting_descendant;
+  UpdateHasVisibleContent();
+
+  if (is_stacking_context_) {
+    RebuildZOrderLists();
+  }
+
+  Update3DTransformedDescendantStatus();
+}
+
+void PaintLayer::UpdateHasVisibleContent() {
+  // A filter that refers to SVG would paint what visibility hides too, which
+  // no filter here does.
+  const LayoutObject& object = *layout_object_;
+  if (object.Style().Visibility() == EVisibility::kVisible) {
+    has_visible_content_ = true;
+    return;
+  }
+  // layer may be hidden but still have some visible content, check for this
+  has_visible_content_ = false;
+  const LayoutObject* r = object.NextInPreOrder(&object);
+  while (r) {
+    if (HasSelfPaintingLayer(*r)) {
+      r = r->NextInPreOrderAfterChildren(&object);
+      continue;
+    }
+    if (r->Style().Visibility() == EVisibility::kVisible) {
+      has_visible_content_ = true;
+      break;
+    }
+    r = r->NextInPreOrder(&object);
+  }
+}
+
+void PaintLayer::RebuildZOrderLists() {
+  for (PaintLayer* child : ChildrenSortedByOrder(*this)) {
+    CollectLayers(*child);
+  }
+
+  // Sort the two lists.
+  std::ranges::stable_sort(pos_z_order_list_, ZIndexLessThan);
+  std::ranges::stable_sort(neg_z_order_list_, ZIndexLessThan);
+
+  // Append layers for top layer elements after normal layer collection, to
+  // ensure they are on top regardless of z-indexes.  The layoutObjects of top
+  // layer elements are children of the view, sorted in top layer stacking
+  // order, and so are their layers children of the view's.
+  if (IsRootLayer()) {
+    for (PaintLayer* child = first_; child; child = child->next_) {
+      if (child->GetLayoutObject().IsInTopLayer() && child->is_stacked_) {
+        pos_z_order_list_.push_back(child);
+      }
+    }
+  }
+}
+
+void PaintLayer::CollectLayers(PaintLayer& paint_layer) {
+  if (paint_layer.GetLayoutObject().IsInTopLayer()) {
+    return;
+  }
+
+  if (paint_layer.is_stacked_ && paint_layer.IsZOrderListVisible()) {
+    auto& list = paint_layer.GetLayoutObject().Style().EffectiveZIndex() >= 0
+                     ? pos_z_order_list_
+                     : neg_z_order_list_;
+    list.push_back(&paint_layer);
+  }
+
+  if (paint_layer.is_stacking_context_) {
+    return;
+  }
+
+  // Overflow controls never lie over the content here, so none is to be
+  // painted after another layer.
+  for (PaintLayer* child : ChildrenSortedByOrder(paint_layer)) {
+    CollectLayers(*child);
+  }
+}
+
+void PaintLayer::Update3DTransformedDescendantStatus() {
+  has_3d_transformed_descendant_ = false;
+
+  // Transformed or preserve-3d descendants can only be in the z-order lists,
+  // not in the normal flow list, so we only need to check those.
+  for (const std::vector<PaintLayer*>* list :
+       {&neg_z_order_list_, &pos_z_order_list_}) {
+    for (const PaintLayer* child_layer : *list) {
+      if (child_layer->Has3DTransform() ||
+          (child_layer->Preserves3D() &&
+           child_layer->Has3DTransformedDescendant())) {
+        has_3d_transformed_descendant_ = true;
+        return;
+      }
+    }
+  }
+}
+
+std::vector<PaintLayer*> PaintLayer::ChildrenInReversePaintOrder(
+    PaintLayerIteration children_to_visit) const {
+  // PaintLayerPaintOrderReverseIterator: the positive z-order list, the layers
+  // of the normal flow and the negative z-order list, each from the last.
+  std::vector<PaintLayer*> children;
+  if (children_to_visit & kPositiveZOrderChildren) {
+    children.insert(children.end(), pos_z_order_list_.rbegin(),
+                    pos_z_order_list_.rend());
+  }
+  if (children_to_visit & kNormalFlowChildren) {
+    for (PaintLayer* child = last_; child; child = child->previous_) {
+      if (!child->is_stacked_) {
+        children.push_back(child);
+      }
+    }
+  }
+  if (children_to_visit & kNegativeZOrderChildren) {
+    children.insert(children.end(), neg_z_order_list_.rbegin(),
+                    neg_z_order_list_.rend());
+  }
+  return children;
+}
+
+PaintLayerFragment PaintLayer::CollectFragment(
+    const PaintLayer& root_layer,
+    ShouldRespectOverflowClipType respect_overflow_clip) const {
+  PaintLayerFragment fragment;
+  const LayoutBox* const box = GetLayoutBox();
+  if (box) {
+    fragment.physical_fragment = box->GetPhysicalFragment(0);
+  }
+
+  // PaintLayerClipper::CalculateRects(). Within the space of one transform,
+  // a layer's paint offset from the root is its offset in layout.
+  if (this != &root_layer) {
+    fragment.layer_offset =
+        OffsetFromAncestor(*layout_object_, &root_layer.GetLayoutObject());
+  }
+
+  fragment.background_rect = BackgroundClipRect(
+      root_layer, fragment.layer_offset, respect_overflow_clip);
+
+  // PaintLayerClipper::ShouldClipOverflowAlongEitherAxis(). An embedded
+  // object with a border radius would claim to clip too, which has no box of
+  // its own yet.
+  const bool clips_overflow =
+      (this != &root_layer || respect_overflow_clip == kRespectOverflowClip) &&
+      box && ShouldClipOverflowAlongEitherAxis(*box);
+  if (clips_overflow) {
+    fragment.foreground_rect = ClipRect(OverflowClipRect(*box));
+    fragment.foreground_rect.Move(fragment.layer_offset);
+    if (HasBorderRadius(box->Style())) {
+      fragment.foreground_rect.SetHasRadius(true);
+    }
+    fragment.foreground_rect.Intersect(fragment.background_rect);
+  } else {
+    fragment.foreground_rect = fragment.background_rect;
+  }
+  return fragment;
+}
+
+ClipRect PaintLayer::BackgroundClipRect(
+    const PaintLayer& root_layer,
+    const PhysicalOffset& layer_offset,
+    ShouldRespectOverflowClipType respect_overflow_clip) const {
+  // PaintLayerClipper::CalculateBackgroundClipRectInternal(), with the clips
+  // that Blink's paint properties have above the layer's box: its own `clip`,
+  // those of the boxes that contain it, up to the root's, whose own count when
+  // the root's clips are respected, and the `clip` of any other ancestor.
+  // Blink also clips at the visual overflow of a layer that clips its
+  // overflow, which leaves out only what nothing would hit.
+  ClipRect output;
+  const bool is_clipping_root = this == &root_layer;
+  if (is_clipping_root && respect_overflow_clip != kRespectOverflowClip) {
+    return output;
+  }
+
+  const LayoutObject& root_object = root_layer.GetLayoutObject();
+  // `offset` is that of `object` from the root, if it is known.
+  const auto intersect_css_clip = [&](const LayoutObject& object,
+                                      std::optional<PhysicalOffset> offset) {
+    const auto* const box = DynamicTo<LayoutBox>(&object);
+    if (!box || !HasCSSClip(*box)) {
+      return;
+    }
+    PhysicalRect rect = CSSClipRect(*box);
+    if (box != &root_object) {
+      rect.Move(offset ? *offset : OffsetFromAncestor(*box, &root_object));
+    }
+    output.Intersect(rect);
+  };
+  // The `clip` of a layer with a transform is in the space inside of it. Blink
+  // maps it out of there. HitTestLayer() asks for it again inside, where it is
+  // exact, so here it can be left out.
+  if (is_clipping_root || !transform_) {
+    intersect_css_clip(*layout_object_, layer_offset);
+  }
+  if (is_clipping_root) {
+    return output;
+  }
+
+  // The offset of `current` from the root, taken from that of the layer on the
+  // way up. To ask for each box's own would go up to the root for each.
+  PhysicalOffset offset = layer_offset;
+  const LayoutObject* previous = layout_object_;
+  for (const LayoutObject* current = layout_object_->Container(); current;
+       previous = current, current = current->Container()) {
+    offset -= OffsetFromContainer(*previous, *current);
+    // A `clip` applies to all descendants, also to a fixed one whose container
+    // is further out, as in Blink's
+    // FragmentPaintPropertyTreeBuilder::UpdateOutOfFlowContext().
+    for (const LayoutObject* skipped = previous->Parent();
+         skipped && skipped != current; skipped = skipped->Parent()) {
+      intersect_css_clip(*skipped, std::nullopt);
+    }
+    const bool is_root = current == &root_object;
+    if (is_root && respect_overflow_clip != kRespectOverflowClip) {
+      break;
+    }
+    if (const auto* const box = DynamicTo<LayoutBox>(current);
+        box && ShouldClipOverflowAlongEitherAxis(*box)) {
+      PhysicalRect rect = OverflowClipRect(*box);
+      if (!is_root) {
+        rect.Move(offset);
+      }
+      output.Intersect(rect);
+      if (NeedsInnerBorderRadiusClip(*box)) {
+        output.SetHasRadius(true);
+      }
+    }
+    intersect_css_clip(*current, offset);
+    if (is_root) {
+      break;
+    }
+  }
+  return output;
+}
+
+PaintLayer::HitTestRecursionData::HitTestRecursionData(
+    const PhysicalRect& rect_arg,
+    const HitTestLocation& location_arg,
+    const HitTestLocation& original_location_arg)
+    : rect(rect_arg),
+      location(location_arg),
+      original_location(original_location_arg),
+      intersects_location(location_arg.Intersects(rect_arg)) {}
+
+bool PaintLayer::HitTest(const HitTestLocation& hit_test_location,
+                         HitTestResult& result,
+                         const PhysicalRect& hit_test_area) {
+  // The root PaintLayer of HitTest must contain all descendants.
+  DCHECK(GetLayoutObject().CanContainFixedPositionObjects());
+  DCHECK(GetLayoutObject().CanContainAbsolutePositionObjects());
+
+  const HitTestRequest& request = result.GetHitTestRequest();
+
+  const HitTestRecursionData recursion_data(hit_test_area, hit_test_location,
+                                            hit_test_location);
+  PaintLayer* inside_layer = HitTestLayer(*this, result, recursion_data);
+  if (!inside_layer && IsRootLayer()) {
+    bool fallback = false;
+    // If we didn't hit any layers but are still inside the document
+    // bounds, then we should fallback to hitting the document.
+    // For rect-based hit test, we do the fallback only when the hit-rect
+    // is totally within the document bounds.
+    if (hit_test_area.Contains(hit_test_location.BoundingBox())) {
+      fallback = true;
+
+      // Mouse dragging outside the main document should also be
+      // delivered to the document.
+    } else if ((request.Active() || request.Release()) &&
+               !request.IsChildFrameHitTest()) {
+      fallback = true;
+    }
+    if (fallback) {
+      UpdateHitTestResult(GetLayoutObject(), result, hit_test_location.Point());
+      inside_layer = this;
+    }
+  }
+
+  // Now return whether we were inside this layer (this will always be true for
+  // the root layer).
+  return inside_layer;
+}
+
+HitTestingTransformState PaintLayer::CreateLocalTransformState(
+    const PaintLayer& transform_container,
+    const HitTestRecursionData& recursion_data,
+    const HitTestingTransformState* container_transform_state) const {
+  // If we're already computing transform state, then it's relative to the
+  // container (which we know is non-null).
+  // If this is the first time we need to make transform state, then base it
+  // off of hitTestLocation, which is relative to rootLayer.
+  HitTestingTransformState transform_state =
+      container_transform_state
+          ? *container_transform_state
+          : HitTestingTransformState(recursion_data.location.TransformedPoint(),
+                                     recursion_data.location.TransformedRect(),
+                                     recursion_data.rect);
+
+  if (&transform_container == this) {
+    DCHECK(!container_transform_state);
+    return transform_state;
+  }
+
+  if (container_transform_state &&
+      (!transform_container.Preserves3D() ||
+       &transform_container.GetLayoutObject() !=
+           NearestAncestorForElement(GetLayoutObject()))) {
+    // The transform container layer doesn't preserve 3d, or its preserve-3d
+    // doesn't apply to this layer because our element is not a child of the
+    // transform container layer's element.
+    transform_state.Flatten();
+  }
+
+  // Blink goes from the transform container's space to this layer's through
+  // its paint properties: the container's perspective, the paint offset
+  // between them, which no transform comes between, and this layer's CSS
+  // transforms.
+  const LayoutObject& container_object = transform_container.GetLayoutObject();
+  if (HasPerspective(container_object)) {
+    transform_state.ApplyTransform(
+        PerspectiveMatrix(To<LayoutBox>(container_object)));
+  }
+  transform_state.Translate(
+      gfx::Vector2dF(OffsetFromAncestor(GetLayoutObject(), &container_object)));
+  if (transform_) {
+    transform_state.ApplyTransform(*transform_);
+  }
+
+  return transform_state;
+}
+
+// recursion_data.location and rect are relative to |transform_container|.
+// A 'flattening' layer is one preserves3D() == false.
+// transform_state.AccumulatedTransform() holds the transform from the
+// containing flattening layer.
+// transform_state.last_planar_point_ is the hit test location in the plane of
+// the containing flattening layer.
+// transform_state.last_planar_quad_ is the hit test rect as a quad in the
+// plane of the containing flattening layer.
+//
+// If z_offset is non-null (which indicates that the caller wants z offset
+// information), *z_offset on return is the z offset of the hit point relative
+// to the containing flattening layer.
+PaintLayer* PaintLayer::HitTestLayer(
+    const PaintLayer& transform_container,
+    HitTestResult& result,
+    const HitTestRecursionData& recursion_data,
+    bool applied_transform,
+    HitTestingTransformState* container_transform_state,
+    double* z_offset) {
+  const auto& container_layout_object = transform_container.GetLayoutObject();
+  DCHECK(container_layout_object.CanContainFixedPositionObjects());
+  DCHECK(container_layout_object.CanContainAbsolutePositionObjects());
+
+  const LayoutBoxModelObject& layout_object = GetLayoutObject();
+  const LayoutBox* const layout_box = GetLayoutBox();
+
+  // LayoutObject::IsFragmentLessBox().
+  if (layout_box && !layout_box->PhysicalFragmentCount()) {
+    return nullptr;
+  }
+
+  if (!IsSelfPaintingLayer() && !HasSelfPaintingLayerDescendant()) {
+    return nullptr;
+  }
+
+  // No hit test here leaves out boxes of zero opacity, no box is hidden by
+  // position-visibility, and no view transition draws a box elsewhere.
+
+  ShouldRespectOverflowClipType clip_behavior = kRespectOverflowClip;
+  if (result.GetHitTestRequest().IgnoreClipping()) {
+    clip_behavior = kIgnoreOverflowClip;
+  }
+
+  // For the global root scroller, hit test the layout viewport scrollbars
+  // first, as they are visually presented on top of the content. The view is
+  // the global root scroller, whose visual viewport is the frame.
+  if (layout_object.IsLayoutView()) {
+    DCHECK(!Transform());
+    DCHECK(!Preserves3D());
+    const HitTestLocation location(
+        gfx::PointF(ToRoundedPoint(recursion_data.location.Point())));
+    if (HitTestOverflowControl(*layout_box, result, location,
+                               PhysicalOffset())) {
+      return this;
+    }
+  }
+
+  bool use_transform = false;
+  // Only a layer that can contain all descendants can become a transform
+  // container. This excludes layout objects having transform nodes created
+  // for animating opacity etc. or for backface-visibility:hidden.
+  if (layout_object.CanContainFixedPositionObjects()) {
+    DCHECK(layout_object.CanContainAbsolutePositionObjects());
+    if (HasCSSTransformPropertyNode(layout_object) ||
+        HasPerspective(layout_object)) {
+      use_transform = true;
+    }
+  }
+
+  // Apply a transform if we have one.
+  if (use_transform && !applied_transform) {
+    return HitTestTransformedLayer(transform_container, result, recursion_data,
+                                   container_transform_state, z_offset,
+                                   clip_behavior);
+  }
+
+  // A clip-path and a border-shape do not clip here, as nothing has their
+  // shapes yet.
+
+  HitTestingTransformState* local_transform_state = nullptr;
+  std::optional<HitTestingTransformState> storage;
+
+  if (applied_transform) {
+    // We computed the correct state in the caller (above code), so just
+    // reference it.
+    DCHECK(container_transform_state);
+    local_transform_state = container_transform_state;
+  } else if (container_transform_state || Has3DTransformedDescendant()) {
+    DCHECK(!Preserves3D());
+    // We need transform state for the first time, or to offset the container
+    // state, so create it here.
+    storage = CreateLocalTransformState(transform_container, recursion_data,
+                                        container_transform_state);
+    local_transform_state = &*storage;
+  }
+
+  // Check for hit test on backface if backface-visibility is 'hidden'
+  if (local_transform_state &&
+      layout_object.Style().BackfaceVisibility() ==
+          EBackfaceVisibility::kHidden &&
+      local_transform_state->AccumulatedTransform().IsBackFaceVisible()) {
+    return nullptr;
+  }
+
+  // The following are used for keeping track of the z-depth of the hit point of
+  // 3d-transformed descendants.
+  double local_z_offset = -std::numeric_limits<double>::infinity();
+  double* z_offset_for_descendants_ptr = nullptr;
+  double* z_offset_for_contents_ptr = nullptr;
+
+  bool depth_sort_descendants = false;
+  if (Preserves3D()) {
+    depth_sort_descendants = true;
+    // Our layers can depth-test with our container, so share the z depth
+    // pointer with the container, if it passed one down.
+    z_offset_for_descendants_ptr = z_offset ? z_offset : &local_z_offset;
+    z_offset_for_contents_ptr = z_offset ? z_offset : &local_z_offset;
+  } else if (z_offset) {
+    z_offset_for_descendants_ptr = nullptr;
+    // Container needs us to give back a z offset for the hit layer.
+    z_offset_for_contents_ptr = z_offset;
+  }
+
+  // This variable tracks which layer the mouse ends up being inside.
+  PaintLayer* candidate_layer = nullptr;
+
+  // Collect the fragment. This will compute the clip rectangles for the
+  // layer's one fragment.
+  PaintLayerFragment layer_fragment;
+  if (recursion_data.intersects_location) {
+    DCHECK(!applied_transform || &transform_container == this);
+    layer_fragment = CollectFragment(transform_container, clip_behavior);
+
+    // See if the hit test pos is inside the overflow controls of current layer.
+    // This should be done before walking child layers to avoid that the
+    // overflow controls are obscured by the positive child layers.
+    if (layout_box &&
+        layer_fragment.background_rect.Intersects(recursion_data.location) &&
+        HitTestOverflowControl(*layout_box, result, recursion_data.location,
+                               layer_fragment.layer_offset)) {
+      if (!z_offset || !local_transform_state ||
+          IsHitCandidateForDepthOrder(this, false, z_offset,
+                                      local_transform_state)) {
+        return this;
+      }
+    }
+  }
+
+  // Begin by walking our list of positive layers from highest z-index down to
+  // the lowest z-index.
+  PaintLayer* hit_layer = HitTestChildren(
+      kPositiveZOrderChildren, transform_container, result, recursion_data,
+      container_transform_state, z_offset_for_descendants_ptr, z_offset,
+      depth_sort_descendants);
+  if (hit_layer) {
+    if (!depth_sort_descendants) {
+      return hit_layer;
+    }
+    candidate_layer = hit_layer;
+  }
+
+  // Now check our overflow objects.
+  hit_layer = HitTestChildren(kNormalFlowChildren, transform_container, result,
+                              recursion_data, container_transform_state,
+                              z_offset_for_descendants_ptr, z_offset,
+                              depth_sort_descendants);
+  if (hit_layer) {
+    if (!depth_sort_descendants) {
+      return hit_layer;
+    }
+    candidate_layer = hit_layer;
+  }
+
+  const LayoutObject* stop_node = result.GetHitTestRequest().GetStopNode();
+  if (recursion_data.intersects_location) {
+    // Next we want to see if the mouse pos is inside the child LayoutObjects of
+    // the layer.
+    if (IsSelfPaintingLayer()) {
+      // Hit test with a temporary HitTestResult, because we only want to commit
+      // to 'result' if we know we're frontmost.
+      HitTestResult temp_result(result.GetHitTestRequest(),
+                                recursion_data.original_location);
+      bool inside_fragment_foreground_rect = false;
+
+      if (HitTestForegroundForFragment(transform_container, layer_fragment,
+                                       temp_result, recursion_data.location,
+                                       inside_fragment_foreground_rect) &&
+          IsHitCandidateForDepthOrder(this, false, z_offset_for_contents_ptr,
+                                      container_transform_state) &&
+          IsHitCandidateForStopNode(GetLayoutObject(), stop_node)) {
+        if (result.GetHitTestRequest().ListBased()) {
+          result.Append(temp_result);
+        } else {
+          result = temp_result;
+        }
+        if (!depth_sort_descendants) {
+          return this;
+        }
+        // Foreground can depth-sort with descendant layers, so keep this as a
+        // candidate.
+        candidate_layer = this;
+      } else if (inside_fragment_foreground_rect &&
+                 result.GetHitTestRequest().ListBased() &&
+                 IsHitCandidateForStopNode(GetLayoutObject(), stop_node)) {
+        result.Append(temp_result);
+      }
+    }
+  }
+
+  // Now check our negative z-index children.
+  hit_layer = HitTestChildren(kNegativeZOrderChildren, transform_container,
+                              result, recursion_data, container_transform_state,
+                              z_offset_for_descendants_ptr, z_offset,
+                              depth_sort_descendants);
+  if (hit_layer) {
+    if (!depth_sort_descendants) {
+      return hit_layer;
+    }
+    candidate_layer = hit_layer;
+  }
+
+  if (recursion_data.intersects_location && IsSelfPaintingLayer()) {
+    HitTestResult temp_result(result.GetHitTestRequest(),
+                              recursion_data.original_location);
+    bool inside_fragment_background_rect = false;
+    if (HitTestFragmentWithPhase(transform_container, layer_fragment,
+                                 temp_result, recursion_data.location,
+                                 HitTestPhase::kSelfBlockBackground,
+                                 inside_fragment_background_rect) &&
+        IsHitCandidateForDepthOrder(this, false, z_offset_for_contents_ptr,
+                                    container_transform_state) &&
+        IsHitCandidateForStopNode(GetLayoutObject(), stop_node)) {
+      if (result.GetHitTestRequest().ListBased()) {
+        result.Append(temp_result);
+      } else {
+        result = temp_result;
+      }
+      return this;
+    }
+    if (inside_fragment_background_rect &&
+        result.GetHitTestRequest().ListBased() &&
+        IsHitCandidateForStopNode(GetLayoutObject(), stop_node)) {
+      result.Append(temp_result);
+    }
+  }
+
+  return candidate_layer;
+}
+
+bool PaintLayer::HitTestForegroundForFragment(
+    const PaintLayer& transform_container,
+    const PaintLayerFragment& fragment,
+    HitTestResult& result,
+    const HitTestLocation& hit_test_location,
+    bool& inside_clip_rect) const {
+  if (HitTestFragmentWithPhase(transform_container, fragment, result,
+                               hit_test_location, HitTestPhase::kForeground,
+                               inside_clip_rect)) {
+    return true;
+  }
+  if (inside_clip_rect &&
+      HitTestFragmentWithPhase(transform_container, fragment, result,
+                               hit_test_location, HitTestPhase::kFloat,
+                               inside_clip_rect)) {
+    return true;
+  }
+  if (inside_clip_rect &&
+      HitTestFragmentWithPhase(
+          transform_container, fragment, result, hit_test_location,
+          HitTestPhase::kDescendantBlockBackgrounds, inside_clip_rect)) {
+    return true;
+  }
+  return false;
+}
+
+bool PaintLayer::HitTestFragmentWithPhase(
+    const PaintLayer& transform_container,
+    const PaintLayerFragment& fragment,
+    HitTestResult& result,
+    const HitTestLocation& hit_test_location,
+    HitTestPhase phase,
+    bool& inside_clip_rect) const {
+  // PaintLayer::HitTestFragmentsWithPhase() for the one fragment.
+  const ClipRect& bounds = phase == HitTestPhase::kSelfBlockBackground
+                               ? fragment.background_rect
+                               : fragment.foreground_rect;
+  if (!bounds.Intersects(hit_test_location)) {
+    return false;
+  }
+
+  // Check if inside the border-radius clipping area
+  if (bounds.HasRadius() &&
+      HitTestClippedOutByBorderRadius(transform_container, hit_test_location)) {
+    if (!result.GetHitTestRequest().IsHitTestVisualOverflow()) {
+      return false;
+    }
+  }
+
+  inside_clip_rect = true;
+
+  // PaintLayer::HitTestFragmentWithPhase(). An inline box that has a layer has
+  // no fragment of its own yet, so it hits nothing itself.
+  DCHECK(IsSelfPaintingLayer() || HasSelfPaintingLayerDescendant());
+  if (!fragment.physical_fragment ||
+      !MayIntersect(*fragment.physical_fragment, result, hit_test_location,
+                    fragment.layer_offset) ||
+      !BoxFragmentPainter(*fragment.physical_fragment)
+           .NodeAtPoint(result, hit_test_location, fragment.layer_offset,
+                        phase)) {
+    // It's wrong to set innerNode, but then claim that you didn't hit anything,
+    // unless it is a list-based test.
+    DCHECK(!result.InnerNode() || (result.GetHitTestRequest().ListBased() &&
+                                   result.ListBasedTestResult().size()));
+    return false;
+  }
+
+  if (!result.InnerNode()) {
+    // We hit something anonymous, and we didn't find a DOM node ancestor in
+    // this layer.
+    result.SetInnerNode(EnclosingNode());
+  }
+  return true;
+}
+
+PaintLayer* PaintLayer::HitTestTransformedLayer(
+    const PaintLayer& transform_container,
+    HitTestResult& result,
+    const HitTestRecursionData& recursion_data,
+    HitTestingTransformState* container_transform_state,
+    double* z_offset,
+    ShouldRespectOverflowClipType clip_behavior) {
+  // PaintLayer::HitTestTransformedLayerInFragments() for the one fragment.
+  const PaintLayerFragment fragment =
+      CollectFragment(transform_container, clip_behavior);
+
+  // Apply any clips established by layers in between us and the root layer.
+  if (!fragment.background_rect.Intersects(recursion_data.location)) {
+    return nullptr;
+  }
+
+  // `recursion_data.location` is relative to `transform_container`.
+  if (fragment.background_rect.HasRadius() &&
+      HitTestClippedOutByBorderRadius(transform_container,
+                                      recursion_data.location)) {
+    if (!result.GetHitTestRequest().IsHitTestVisualOverflow()) {
+      return nullptr;
+    }
+  }
+
+  return HitTestLayerByApplyingTransform(transform_container, result,
+                                         recursion_data,
+                                         container_transform_state, z_offset);
+}
+
+PaintLayer* PaintLayer::HitTestLayerByApplyingTransform(
+    const PaintLayer& transform_container,
+    HitTestResult& result,
+    const HitTestRecursionData& recursion_data,
+    HitTestingTransformState* root_transform_state,
+    double* z_offset) {
+  // Create a transform state to accumulate this transform.
+  HitTestingTransformState new_transform_state = CreateLocalTransformState(
+      transform_container, recursion_data, root_transform_state);
+
+  // If the transform can't be inverted, then don't hit test this layer at all.
+  if (!new_transform_state.AccumulatedTransform().IsInvertible()) {
+    return nullptr;
+  }
+
+  // Compute the point and the hit test rect in the coords of this layer by
+  // using the values from new_transform_state, which store the point and quad
+  // in the coords of the last flattened layer, and the accumulated transform
+  // which lets up map through preserve-3d layers.
+  //
+  // We can't just map HitTestLocation and HitTestRect because they may have
+  // been flattened (losing z) by our container.
+  const gfx::PointF local_point = new_transform_state.MappedPoint();
+  const PhysicalRect bounds_of_mapped_area =
+      new_transform_state.BoundsOfMappedArea();
+  const HitTestLocation new_location(local_point,
+                                     new_transform_state.BoundsOfMappedQuad());
+  const HitTestRecursionData new_recursion_data(
+      bounds_of_mapped_area, new_location, recursion_data.original_location);
+
+  // Now do a hit test with the transform container shifted to this layer.
+  return HitTestLayer(*this, result, new_recursion_data,
+                      /*applied_transform=*/true, &new_transform_state,
+                      z_offset);
+}
+
+PaintLayer* PaintLayer::HitTestChildren(
+    PaintLayerIteration children_to_visit,
+    const PaintLayer& transform_container,
+    HitTestResult& result,
+    const HitTestRecursionData& recursion_data,
+    HitTestingTransformState* container_transform_state,
+    double* z_offset_for_descendants,
+    double* z_offset,
+    bool depth_sort_descendants) {
+  if (!HasSelfPaintingLayerDescendant()) {
+    return nullptr;
+  }
+
+  PaintLayer* result_layer = nullptr;
+  for (PaintLayer* child_layer :
+       ChildrenInReversePaintOrder(children_to_visit)) {
+    HitTestResult temp_result(result.GetHitTestRequest(),
+                              recursion_data.original_location);
+    PaintLayer* hit_layer = child_layer->HitTestLayer(
+        transform_container, temp_result, recursion_data,
+        /*applied_transform=*/false, container_transform_state,
+        z_offset_for_descendants);
+
+    if (result.GetHitTestRequest().ListBased()) {
+      result.Append(temp_result);
+    }
+
+    if (IsHitCandidateForDepthOrder(hit_layer, depth_sort_descendants, z_offset,
+                                    container_transform_state)) {
+      result_layer = hit_layer;
+      if (!result.GetHitTestRequest().ListBased()) {
+        result = temp_result;
+      }
+      if (!depth_sort_descendants) {
+        break;
+      }
+    }
+  }
+
+  return result_layer;
+}
+
+bool PaintLayer::HitTestClippedOutByBorderRadius(
+    const PaintLayer& transform_container,
+    const HitTestLocation& hit_test_location) const {
+  // The rounded clips of the boxes that contain this layer's, up to the
+  // transform container's, between which no transform comes, so that a rect
+  // relative to the transform container is moved to each. Where this layer
+  // is the transform container, Blink goes on up to the root through the
+  // transforms, and finds the clips of the boxes above, which the hit test
+  // already went through at the layers of those transforms.
+  const LayoutObject& container_layout_object =
+      transform_container.GetLayoutObject();
+  if (&container_layout_object == layout_object_) {
+    return false;
+  }
+  const gfx::RectF hit_rect(hit_test_location.BoundingBox());
+  for (const LayoutObject* current = layout_object_->Container(); current;
+       current = current->Container()) {
+    const auto* const box = DynamicTo<LayoutBox>(current);
+    if (box && NeedsInnerBorderRadiusClip(*box)) {
+      const PhysicalOffset offset =
+          current == &container_layout_object
+              ? PhysicalOffset()
+              : OffsetFromAncestor(*current, &container_layout_object);
+      if (!InnerBorderRadiusClipRect(*box, offset)
+               .IntersectsQuad(gfx::QuadF(hit_rect))) {
+        return true;
+      }
+    }
+    if (current == &container_layout_object) {
+      break;
+    }
+  }
+  return false;
+}
+
+PaintLayerTree::PaintLayerTree(const LayoutView& view) {
+  // Each box that has a layer gets it in the order of the boxes, as a child of
+  // the layer of the nearest box above it that has one, which stands beside it
+  // here.
+  std::vector<std::pair<const LayoutObject*, PaintLayer*>> stack;
+  stack.emplace_back(&view, nullptr);
+  while (!stack.empty()) {
+    const auto [object, parent_layer] = stack.back();
+    stack.pop_back();
+    PaintLayer* layer = parent_layer;
+    if (HasLayer(*object)) {
+      layer = &layers_.emplace_back(To<LayoutBoxModelObject>(*object),
+                                    parent_layer);
+    }
+    for (const LayoutObject* child = object->SlowLastChild(); child;
+         child = child->PreviousSibling()) {
+      stack.emplace_back(child, layer);
+    }
+  }
+  CHECK(!layers_.empty());
+  CHECK(&layers_.front().GetLayoutObject() == &view);
+
+  // The flags that depend on the layers inside, the innermost first.
+  for (auto it = layers_.rbegin(); it != layers_.rend(); ++it) {
+    it->UpdateDescendantDependentFlags();
+  }
+}
+
+PaintLayerTree::~PaintLayerTree() = default;
+
+bool HitTestView(const LayoutView& view,
+                 const HitTestLocation& location,
+                 HitTestResult& result) {
+  // LayoutView::HitTestNoLifecycleUpdate(). Start with a rect sized to the
+  // frame, to ensure we include the scrollbars, which the view's border box
+  // is. A hit test that ignores clipping would take the document's rect too,
+  // which no caller asks for.
+  DCHECK(!result.GetHitTestRequest().IgnoreClipping());
+  const PhysicalRect hit_test_area(PhysicalOffset(),
+                                   PhysicalBorderBoxRect(view).size);
+  PaintLayerTree layers(view);
+  return layers.RootLayer().HitTest(location, result, hit_test_area);
+}
+
+}  // namespace mitto

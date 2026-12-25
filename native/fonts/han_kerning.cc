@@ -31,17 +31,27 @@
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
+// Upstream: third_party/blink/renderer/platform/fonts/opentype/open_type_features.cc
 // Upstream: third_party/blink/renderer/platform/fonts/shaping/han_kerning.cc
 // Upstream: third_party/blink/renderer/platform/text/character.cc
 // Upstream: third_party/blink/renderer/platform/text/character_property_data_generator.cc
 
 #include "mitto/fonts/han_kerning.h"
 
+#include <hb-ot.h>
+#include <stddef.h>
+
 #include <algorithm>
+#include <array>
 #include <initializer_list>
+#include <optional>
 
 #include "base/check_op.h"
 #include "base/notreached.h"
+#include "mitto/fonts/font_face.h"
+#include "mitto/fonts/harfbuzz_shaper.h"
+#include "mitto/fonts/layout_locale.h"
+#include "mitto/fonts/loaded_face.h"
 #include "mitto/fonts/machine_face.h"
 #include "mitto/fonts/simple_font_data.h"
 #include "third_party/icu/source/common/unicode/uchar.h"
@@ -118,6 +128,47 @@ HanKerning::CharType HanKerning::GetCharType(char16_t character,
   }
   NOTREACHED();
 }
+
+namespace {
+
+// OpenTypeFeatures: the features by which a font places its glyphs.
+std::vector<hb_tag_t> GetPlacingFeatures(hb_face_t* face) {
+  unsigned int size = hb_ot_layout_table_get_feature_tags(face, HB_OT_TAG_GPOS,
+                                                          0, nullptr, nullptr);
+  std::vector<hb_tag_t> features(size);
+  hb_ot_layout_table_get_feature_tags(face, HB_OT_TAG_GPOS, 0, &size,
+                                      features.data());
+  return features;
+}
+
+// Exclude "Yu Gothic UI" until the fonts are fixed. crbug.com/331123676
+constexpr std::string_view kExcludedName = "YuGothicUI";
+
+bool HasExcludedName(hb_face_t* face) {
+  // HarfBuzz ends what it writes with a zero.
+  std::array<char, kExcludedName.size() + 1> name = {};
+  unsigned int size = kExcludedName.size() + 1;
+  hb_ot_name_get_utf8(face, HB_OT_NAME_ID_POSTSCRIPT_NAME, HB_LANGUAGE_INVALID,
+                      &size, name.data());
+  return std::string_view(name.data()) == kExcludedName;
+}
+
+// Compute the character type from where a glyph's ink begins and ends along the
+// line, in a glyph twice as long as `half_em`.
+CharType CharTypeFromBounds(float half_em, float start, float end) {
+  if (end <= half_em) {
+    return CharType::kClose;
+  }
+  if (start >= half_em) {
+    return CharType::kOpen;
+  }
+  if (end - start <= half_em && start >= half_em / 2) {
+    return CharType::kMiddle;
+  }
+  return CharType::kOther;
+}
+
+}  // namespace
 
 HanKerningCharType GetHanKerningCharType(char16_t character) {
   // https://drafts.csswg.org/css-text-4/#text-spacing-classes
@@ -201,6 +252,7 @@ HanKerning::CharType HanKerning::GetCharTypeAt(uint32_t index,
 bool HanKerning::AppendIndices(uint32_t start,
                                uint32_t end,
                                const SimpleFontData& font,
+                               const LayoutLocale& locale,
                                base::span<const hb_feature_t> features,
                                Options options,
                                std::vector<uint32_t>& indices) {
@@ -208,7 +260,8 @@ bool HanKerning::AppendIndices(uint32_t start,
   if (!MayApplyTo(text_.substr(start, end - start))) {
     return false;
   }
-  const FontData& font_data = font.HanKerningData(options.is_horizontal);
+  const FontData& font_data =
+      font.HanKerningData(locale, options.is_horizontal);
   if (!font_data.has_alternate_spacing) {
     return false;
   }
@@ -303,25 +356,33 @@ void HanKerning::PrepareFallback() {
   }
 }
 
-HanKerning::FontData::FontData(const FontFace& face, bool is_horizontal) {
-  const MachineFace* const machine = face.AsMachineFace();
-  // Exclude "Yu Gothic UI" until the fonts are fixed. crbug.com/331123676
-  if (!machine || !machine->has_half_widths(is_horizontal) ||
-      machine->table()
-          .Text(machine->numbers().postscript)
-          .starts_with("YuGothicUI")) {
+HanKerning::FontData::FontData(const SimpleFontData& font,
+                               const LayoutLocale& locale,
+                               bool is_horizontal) {
+  if (const MachineFace* const machine =
+          font.platform_data().face().AsMachineFace()) {
+    ReadNumbers(*machine, is_horizontal);
+  } else {
+    MeasureGlyphs(font, locale, is_horizontal);
+  }
+}
+
+void HanKerning::FontData::ReadNumbers(const MachineFace& face,
+                                       bool is_horizontal) {
+  if (!face.has_half_widths(is_horizontal) ||
+      face.table().Text(face.numbers().postscript).starts_with(kExcludedName)) {
     return;
   }
   has_alternate_spacing = true;
-  has_contextual_spacing = machine->has_contextual_half_widths(is_horizontal);
+  has_contextual_spacing = face.has_contextual_half_widths(is_horizontal);
 
   // The glyphs' bounds tell the types, and tools/fonts/faces.py has read them.
   const auto type_of = [&](std::initializer_list<uint32_t> characters) {
     const MachineFace::Ink first =
-        machine->GetInk(*characters.begin(), is_horizontal);
+        face.GetInk(*characters.begin(), is_horizontal);
     const bool are_alike =
         std::ranges::all_of(characters, [&](uint32_t character) {
-          return machine->GetInk(character, is_horizontal) == first;
+          return face.GetInk(character, is_horizontal) == first;
         });
     switch (are_alike ? first : MachineFace::Ink::kOther) {
       case MachineFace::Ink::kOther:
@@ -340,6 +401,113 @@ HanKerning::FontData::FontData(const FontFace& face, bool is_horizontal) {
   type_for_semicolon = type_of({0xFF1B});
   is_quote_fullwidth = type_of({0x201C, 0x2018}) == CharType::kOpen &&
                        type_of({0x201D, 0x2019}) == CharType::kClose;
+}
+
+void HanKerning::FontData::MeasureGlyphs(const SimpleFontData& font,
+                                         const LayoutLocale& locale,
+                                         bool is_horizontal) {
+  const LoadedFace& face = *font.platform_data().face().AsLoadedFace();
+  hb_face_t* const file = hb_font_get_face(face.font());
+  const std::vector<hb_tag_t> features = GetPlacingFeatures(file);
+  if (!std::ranges::contains(features, is_horizontal
+                                           ? HB_TAG('h', 'a', 'l', 't')
+                                           : HB_TAG('v', 'h', 'a', 'l')) ||
+      HasExcludedName(file)) {
+    return;
+  }
+
+  // Some code points change their glyphs by languages, and it may change
+  // `CharType` that depends on glyphs bounds as well.
+  // https://drafts.csswg.org/css-text-4/#text-spacing-classes
+  static constexpr std::u16string_view kChars =
+      // Dot (full stop and comma) characters.
+      u"\u3001\u3002\uFF0C\uFF0E"
+      // Colon characters.
+      u"\uFF1A\uFF1B"
+      // Quote characters. In a common convention, they are proportional (Latin)
+      // in Japanese, but fullwidth in Chinese.
+      u"\u201C\u2018\u201D\u2019";
+  constexpr size_t kDotSize = 4;
+  constexpr size_t kColonIndex = 4;
+  constexpr size_t kSemicolonIndex = 5;
+  constexpr size_t kOpenQuoteIndex = 6;
+  constexpr size_t kCloseQuoteIndex = 8;
+  constexpr size_t kQuoteSize = 2;
+
+  // The glyph changes are often done by different encodings (`cmap`) or by
+  // OpenType features such as `calt`. In vertical flow, some glyphs change,
+  // which is done by OpenType features such as `vert`. Shaping is needed to
+  // apply these features.
+  const std::vector<HarfBuzzShaper::GlyphData> glyphs =
+      HarfBuzzShaper::GetGlyphData(font, locale, locale.GetScriptForHan(),
+                                   is_horizontal, kChars);
+
+  // If the font uses multiple glyphs for a code point, it's not applicable.
+  if (glyphs.size() != kChars.size()) {
+    return;
+  }
+  for (size_t i = 0; i < glyphs.size(); ++i) {
+    if (glyphs[i].cluster != i) {
+      return;
+    }
+  }
+  has_alternate_spacing = true;
+  has_contextual_spacing = std::ranges::contains(
+      features,
+      is_horizontal ? HB_TAG('c', 'h', 'w', 's') : HB_TAG('v', 'c', 'h', 'w'));
+
+  // Compute types from glyph bounds.
+  //
+  // This logic allows each group of glyphs to have different advances, such as
+  // when comma and full stop are narrower than `1ch`, as long as:
+  // * The font has the `halt` feature.
+  // * Glyphs in each group have the same advances.
+  // * Glyphs have enough space to apply kerning.
+  const auto type_of = [&](size_t first, size_t count) {
+    std::optional<CharType> type;
+    float advance = 0;
+    for (size_t i = first; i < first + count; ++i) {
+      const HarfBuzzShaper::GlyphData& glyph = glyphs[i];
+      if (glyph.glyph == kMissingGlyph) {
+        continue;
+      }
+      if (!type) {
+        advance = glyph.advance;
+      } else if (glyph.advance != advance) {
+        return CharType::kOther;
+      }
+      // The bounds are relative to the glyph origin, and the offset makes them
+      // relative to the paint origin.
+      const std::optional<GlyphBounds> bounds =
+          face.MeasureBounds(glyph.glyph, font.platform_data().size(),
+                             font.platform_data().synthetic_style());
+      if (!bounds) {
+        return CharType::kOther;
+      }
+      const CharType found = CharTypeFromBounds(
+          advance / 2,
+          (is_horizontal ? bounds->left : bounds->top) + glyph.offset,
+          (is_horizontal ? bounds->right : bounds->bottom) + glyph.offset);
+      if (type.value_or(found) != found) {
+        return CharType::kOther;
+      }
+      type = found;
+    }
+    return type.value_or(CharType::kOther);
+  };
+  type_for_dot = type_of(0, kDotSize);
+  type_for_colon = type_of(kColonIndex, 1);
+  type_for_semicolon = type_of(kSemicolonIndex, 1);
+
+  // Quotes not being fullwidth doesn't necessarily mean the font isn't
+  // applicable. Quotes are unified by the Unicode unification process (i.e.,
+  // Latin curly quotes and CJK quotes have the same code points,) and that they
+  // can be either proportional or fullwidth. Japanese fonts oten have
+  // proportional glyphs, prioritizing Latin usages, while Chinese fonts often
+  // have fullwidth glyphs, prioritizing Chinese usages.
+  is_quote_fullwidth =
+      type_of(kOpenQuoteIndex, kQuoteSize) == CharType::kOpen &&
+      type_of(kCloseQuoteIndex, kQuoteSize) == CharType::kClose;
 }
 
 }  // namespace mitto::fonts

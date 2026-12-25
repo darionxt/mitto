@@ -448,6 +448,11 @@ class Document : public Node {
   // DocumentOrShadowRoot's activeElement: the focused element, retargeted
   // into the document, or else the body.
   Element* ActiveElement() const;
+  // DocumentOrShadowRoot's elementFromPoint() and elementsFromPoint(): the
+  // element at a point of the viewport, and every element there from the
+  // topmost, as this tree sees them (element_from_point.cc).
+  Element* ElementFromPoint(double x, double y);
+  std::vector<Element*> ElementsFromPoint(double x, double y);
 
   // The focus, as Blink's Document has it (document_focus.cc).
   //
