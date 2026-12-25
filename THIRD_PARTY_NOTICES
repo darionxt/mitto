@@ -16840,6 +16840,8 @@ Files:
   native/test/style/css_length_conversion_test.cc
   native/url_user_info.cc
   native/url_user_info.h
+  native/web_fonts/web_font_decoder.cc
+  native/web_fonts/web_font_decoder.h
   tools/fonts/chrome_fallback.py
 
 Copyright (C) 2013 Google Inc. All rights reserved.
