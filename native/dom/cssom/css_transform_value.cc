@@ -109,14 +109,16 @@ bool CSSTransformValue::Is2D() const {
 
 DOMMatrix* CSSTransformValue::ToMatrix(
     bindings::ExceptionState& exception_state) const {
-  DOMMatrix* const matrix = DOMMatrix::Create();
-  for (size_t i = 0; i < components_.size(); ++i) {
-    const DOMMatrix* const component =
-        components_[i]->ToMatrix(exception_state);
-    if (!component) {
+  // Of several components without a matrix, a page sees the error of the last,
+  // as in Blink, where each throws its own over the one before.
+  for (size_t i = components_.size(); i > 0; --i) {
+    if (!components_[i - 1]->ToMatrix(exception_state)) {
       return nullptr;
     }
-    matrix->MultiplySelf(*component);
+  }
+  DOMMatrix* const matrix = DOMMatrix::Create();
+  for (size_t i = 0; i < components_.size(); ++i) {
+    matrix->MultiplySelf(*components_[i]->ToMatrix(exception_state));
   }
   return matrix;
 }
