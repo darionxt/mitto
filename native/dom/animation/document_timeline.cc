@@ -98,6 +98,10 @@ std::optional<base::TimeDelta> DocumentTimeline::CurrentTimeDelta() {
   return time - ZeroTime();
 }
 
+bool DocumentTimeline::WaitsToWake() const {
+  return wake_up_time_.has_value();
+}
+
 void DocumentTimeline::ScheduleNextService() {
   std::optional<AnimationTimeDelta> time_to_next_effect;
   for (Animation* const animation : AnimationsNeedingUpdate().ToVector()) {
