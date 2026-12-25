@@ -137,6 +137,14 @@ void StyleResolverState::SetWritingMode(WritingMode writing_mode) {
   if (builder_.GetWritingMode() != writing_mode) {
     builder_.SetWritingMode(writing_mode);
     InvalidateLengthConversionData();
+    font_builder_.DidChangeWritingMode();
+  }
+}
+
+void StyleResolverState::SetTextOrientation(ETextOrientation text_orientation) {
+  if (builder_.GetTextOrientation() != text_orientation) {
+    builder_.SetTextOrientation(text_orientation);
+    font_builder_.DidChangeTextOrientation();
   }
 }
 

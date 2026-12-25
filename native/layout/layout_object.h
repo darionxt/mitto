@@ -169,6 +169,7 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   bool IsFlexibleBox() const { return HasType(kFlexibleBox); }
   bool IsLayoutBlock() const { return HasType(kBlock); }
   bool IsLayoutBlockFlow() const { return HasType(kBlockFlow); }
+  bool IsLayoutTextCombine() const { return HasType(kTextCombine); }
   bool IsLayoutGrid() const { return HasType(kGrid); }
   bool IsLayoutInline() const { return HasType(kInline); }
   bool IsLayoutReplaced() const { return HasType(kReplaced); }
@@ -503,6 +504,7 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
     kTextFragment = 1 << 20,
     kQuote = 1 << 21,
     kRuby = 1 << 22,
+    kTextCombine = 1 << 23,
   };
   void AddType(Type type) { types_ |= type; }
   bool HasType(Type type) const { return types_ & type; }

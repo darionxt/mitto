@@ -121,6 +121,7 @@ class ComputedStyleGetters : public ComputedStyleBase {
   bool HasAppliedTextDecorations() const {
     return GetTextDecorationLine() != TextDecorationLine::kNone;
   }
+  bool HasTextCombine() const { return TextCombine() != ETextCombine::kNone; }
   // Whether outline asks for one. HasPaintedOutline() says whether it shows.
   bool HasOutline() const {
     return OutlineWidth() > 0 ? OutlineStyle() > EBorderStyle::kHidden
@@ -440,6 +441,10 @@ class ComputedStyleGetters : public ComputedStyleBase {
   FontBaseline GetFontBaseline() const;
   // How far the font of its text reaches above and below that baseline.
   FontHeight GetFontHeight() const;
+  // An em, which font-size-adjust does not change, unlike the size of the
+  // glyphs that the font's own description has.
+  float ComputedFontSize() const;
+  LayoutUnit ComputedFontSizeAsFixed() const;
   // The used value of line-height.
   LayoutUnit ComputedLineHeightAsFixed() const;
   // What the units of the font and of the line go by.
