@@ -147,8 +147,8 @@ void CSS::RegisterProperty(const bindings::PropertyDefinition& definition,
   }
   const scoped_refptr<const CssParserContext> context =
       document.ElementSheetParserContext();
-  std::optional<CssSyntaxDefinition> syntax = CssSyntaxDefinition::FromString(
-      definition.syntax, context->features());
+  std::optional<CssSyntaxDefinition> syntax =
+      CssSyntaxDefinition::FromString(definition.syntax, context->features());
   if (!syntax) {
     exception_state.ThrowDOMException(
         "SyntaxError",

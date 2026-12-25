@@ -1,7 +1,9 @@
 // Copyright 2016 The Chromium Authors
+// Copyright 2022 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
+// Upstream: third_party/blink/renderer/core/layout/anchor_evaluator_impl.cc
 // Upstream: third_party/blink/renderer/core/layout/out_of_flow_layout_part.cc
 
 #include "mitto/layout/out_of_flow_layout_part.h"
@@ -9,11 +11,17 @@
 #include <optional>
 
 #include "base/check_op.h"
+#include "mitto/bindings/script_wrappable.h"
 #include "mitto/geometry/physical_size.h"
 #include "mitto/layout/absolute_utils.h"
+#include "mitto/layout/casting.h"
 #include "mitto/layout/constraint_space_builder.h"
 #include "mitto/layout/disable_layout_side_effects_scope.h"
 #include "mitto/layout/geometry/writing_mode_converter.h"
+#include "mitto/layout/grid/grid_data.h"
+#include "mitto/layout/grid/grid_item.h"
+#include "mitto/layout/grid/grid_layout_algorithm.h"
+#include "mitto/layout/grid/layout_grid.h"
 #include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_inline.h"
 #include "mitto/layout/layout_result.h"
@@ -47,6 +55,23 @@ bool MayGoByAnchorOrFallback(const ComputedStyle& style) {
              ItemPosition::kAnchorCenter ||
          style.JustifySelf().GetComputedPosition() ==
              ItemPosition::kAnchorCenter;
+}
+
+// AnchorEvaluatorImpl::AdjustedContainingBlockRect(), without position-area: a
+// grid lays a positioned child out in the area that its lines give.
+LogicalRect AdjustedContainingBlockRect(const BoxFragmentBuilder& container,
+                                        const BlockNode& node,
+                                        const LogicalRect& rect) {
+  const auto* const grid = DynamicTo<LayoutGrid>(container.GetLayoutObject());
+  if (!grid) {
+    return rect;
+  }
+  const GridLayoutData* const layout_data = container.GetGridLayoutData();
+  const ComputedStyle& style = grid->Style();
+  return GridLayoutAlgorithm::ComputeOutOfFlowItemContainingRect(
+      grid->CachedPlacementData(),
+      layout_data ? *layout_data : *grid->LayoutData(), style, rect,
+      bindings::MakeGarbageCollected<GridItemData>(node, style));
 }
 
 }  // namespace
@@ -256,7 +281,8 @@ OutOfFlowLayoutPart::OffsetInfo OutOfFlowLayoutPart::CalculateOffset(
   const BlockNode& node = node_info.node;
   const ComputedStyle& style = node.Style();
   const ContainingBlockInfo& container_info = node_info.container_info;
-  const LogicalRect& container_rect = container_info.rect;
+  const LogicalRect container_rect = AdjustedContainingBlockRect(
+      container_builder_, node, container_info.rect);
   const WritingDirectionMode default_writing_direction =
       GetConstraintSpace().GetWritingDirection();
   const WritingDirectionMode candidate_writing_direction =

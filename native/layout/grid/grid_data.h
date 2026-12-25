@@ -22,12 +22,14 @@
 #include "mitto/dom/heap_value_vector.h"
 #include "mitto/geometry/layout_unit.h"
 #include "mitto/layout/casting.h"
+#include "mitto/layout/constraint_space.h"
 #include "mitto/layout/grid/grid_area.h"
 #include "mitto/layout/grid/grid_line_resolver.h"
 #include "mitto/layout/grid/grid_subtree.h"
 #include "mitto/layout/grid/grid_track_collection.h"
 #include "v8/include/cppgc/garbage-collected.h"
 #include "v8/include/cppgc/member.h"
+#include "v8/include/cppgc/persistent.h"
 #include "v8/include/cppgc/visitor.h"
 
 namespace mitto {
@@ -396,6 +398,27 @@ class GridLayoutSubtree : public cppgc::GarbageCollected<GridLayoutSubtree>,
   // Pointer to the layout tree shared by multiple subtree instances.
   cppgc::Member<const GridLayoutTree> layout_tree_;
 };
+
+// Keeps a subtree alive for a constraint space. Blink's space traces it, but
+// this one is not on the heap. A subtree holds only track data, so that no
+// cycle goes through it.
+class GridLayoutSubtreeHolder final : public GridLayoutSubtreeHandle {
+ public:
+  explicit GridLayoutSubtreeHolder(const GridLayoutSubtree* subtree);
+
+  const GridLayoutSubtree* Subtree() const { return subtree_.Get(); }
+
+ private:
+  ~GridLayoutSubtreeHolder() override;
+
+  // GridLayoutSubtreeHandle.
+  bool Equals(const GridLayoutSubtreeHandle& other) const override;
+
+  cppgc::Persistent<const GridLayoutSubtree> subtree_;
+};
+
+// The subtree of the space, or null if it has none.
+const GridLayoutSubtree* GetGridLayoutSubtreeOf(const ConstraintSpace& space);
 
 }  // namespace mitto
 

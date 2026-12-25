@@ -318,6 +318,9 @@ def _comment_lines(text: str, suffix: str) -> list[_CommentLine]:
             if not lines or lines[-1].block == -1 or lines[-1].enclosed:
                 block += 1
             body = line.removeprefix(marker).removeprefix(" ")
+            if marker == "//":
+                # Blink's position_with_affinity.cc ends its notice in the start of a block comment that is none.
+                body = body.removesuffix("/*")
             lines.extend(_CommentLine(number, part, block, enclosed=False) for part in _split_in_line(body))
         elif marker == "//" and line.startswith("/*"):
             block += 1

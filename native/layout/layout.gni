@@ -84,6 +84,8 @@ mitto_layout_sources = [
   "//mitto/layout/oof_positioned_node.h",
   "//mitto/layout/out_of_flow_layout_part.cc",
   "//mitto/layout/out_of_flow_layout_part.h",
+  "//mitto/layout/parts_without_boxes.cc",
+  "//mitto/layout/parts_without_boxes.h",
   "//mitto/layout/physical_box_fragment.cc",
   "//mitto/layout/physical_box_fragment.h",
   "//mitto/layout/physical_fragment.cc",

@@ -156,6 +156,12 @@ def test_the_record_holds_each_licence_that_a_notice_names_and_no_other() -> Non
 # Reading notices.
 
 
+def test_a_notice_ends_before_the_start_of_a_block_comment_on_its_line() -> None:
+    file = CHROMIUM_FILE.replace("LICENSE file.\n", "LICENSE file./*\n")
+
+    assert upstream_notices.notices_in(file, ".cc") == upstream_notices.notices_in(CHROMIUM_FILE, ".cc")
+
+
 def test_chromium_notice_on_the_line_of_its_copyright() -> None:
     text = (
         "// Copyright 2024 The Chromium Authors Use of this source code is governed by a\n"

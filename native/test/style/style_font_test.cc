@@ -101,6 +101,23 @@ TEST(StyleFontDescriptionTest, SizesOfTheFont) {
   EXPECT_EQ(made.computed_size, 20);
 }
 
+// Not of Blink's file: shaping hears of each value that asks for other glyphs.
+TEST(StyleFontDescriptionTest, VariantsOfTheFont) {
+  using LigaturesState = StyleFontDescription::LigaturesState;
+  StyleFontDescription description;
+  description.variant_ligatures = {.discretionary = LigaturesState::kEnabled,
+                                   .historical = LigaturesState::kDisabled};
+  description.variant_numeric.slashed_zero = true;
+  description.variant_east_asian.ruby = true;
+  description.variant_position = StyleFontDescription::VariantPosition::kSub;
+  const fonts::FontDescription made = description.ToFontDescription();
+  EXPECT_TRUE(made.discretionary_ligatures == LigaturesState::kEnabled);
+  EXPECT_TRUE(made.historical_ligatures == LigaturesState::kDisabled);
+  EXPECT_TRUE(made.variant_numeric == description.variant_numeric);
+  EXPECT_TRUE(made.variant_east_asian == description.variant_east_asian);
+  EXPECT_TRUE(made.variant_position == description.variant_position);
+}
+
 // Not of Blink's file: a font asks the page's faces, and hands on whom it asks.
 TEST(StyleFontTest, FacesOfThePage) {
   fonts::FontCache cache(fonts::FontTable::Of(fonts::WindowsVersion::k11),

@@ -43,11 +43,18 @@
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
+// Copyright 2017 The Chromium Authors
+// Copyright 2016 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // What an element's style asks of its font, as Blink's FontDescription holds
 // it: the parts that choose a face and its size.
 //
 // Upstream: third_party/blink/renderer/platform/fonts/font_description.h
 // Upstream: third_party/blink/renderer/platform/fonts/font_family.h
+// Upstream: third_party/blink/renderer/platform/fonts/font_variant_east_asian.h
+// Upstream: third_party/blink/renderer/platform/fonts/font_variant_numeric.h
 
 #ifndef MITTO_FONTS_FONT_DESCRIPTION_H_
 #define MITTO_FONTS_FONT_DESCRIPTION_H_
@@ -132,6 +139,42 @@ struct FontDescription {
   // `font-kerning`.
   enum class Kerning : uint8_t { kAuto, kNormal, kNone };
 
+  // `font-variant-numeric`, `-east-asian` and `-position`.
+  struct VariantNumeric {
+    enum class Figure : uint8_t { kNormal, kLining, kOldstyle };
+    enum class Spacing : uint8_t { kNormal, kProportional, kTabular };
+    enum class Fraction : uint8_t { kNormal, kDiagonal, kStacked };
+
+    bool operator==(const VariantNumeric& other) const = default;
+
+    Figure figure = Figure::kNormal;
+    Spacing spacing = Spacing::kNormal;
+    Fraction fraction = Fraction::kNormal;
+    bool ordinal = false;
+    bool slashed_zero = false;
+  };
+
+  struct VariantEastAsian {
+    enum class Form : uint8_t {
+      kNormal,
+      kJis78,
+      kJis83,
+      kJis90,
+      kJis04,
+      kSimplified,
+      kTraditional,
+    };
+    enum class Width : uint8_t { kNormal, kFull, kProportional };
+
+    bool operator==(const VariantEastAsian& other) const = default;
+
+    Form form = Form::kNormal;
+    Width width = Width::kNormal;
+    bool ruby = false;
+  };
+
+  enum class VariantPosition : uint8_t { kNormal, kSub, kSuper };
+
   // A kind of ligatures of `font-variant-ligatures`.
   enum class LigaturesState : uint8_t { kNormal, kDisabled, kEnabled };
 
@@ -209,7 +252,12 @@ struct FontDescription {
   float word_spacing = 0;
   Kerning kerning = Kerning::kAuto;
   LigaturesState common_ligatures = LigaturesState::kNormal;
+  LigaturesState discretionary_ligatures = LigaturesState::kNormal;
+  LigaturesState historical_ligatures = LigaturesState::kNormal;
   LigaturesState contextual_ligatures = LigaturesState::kNormal;
+  VariantNumeric variant_numeric;
+  VariantEastAsian variant_east_asian;
+  VariantPosition variant_position = VariantPosition::kNormal;
   TextSpacingTrim text_spacing_trim = TextSpacingTrim::kNormal;
   // Of `writing-mode` and `text-orientation`.
   FontOrientation orientation = FontOrientation::kHorizontal;
