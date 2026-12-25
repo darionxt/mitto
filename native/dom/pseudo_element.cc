@@ -89,6 +89,8 @@ std::u16string NameOf(PseudoId pseudo_id) {
       return u"::before";
     case kPseudoIdAfter:
       return u"::after";
+    case kPseudoIdBackdrop:
+      return u"::backdrop";
     default:
       NOTREACHED();
   }
@@ -142,6 +144,9 @@ scoped_refptr<const ComputedStyle> PseudoElement::LayoutStyle(
 }
 
 void PseudoElement::AttachContent() {
+  if (pseudo_id_ == kPseudoIdBackdrop) {
+    return;
+  }
   LayoutObject& box = *GetLayoutObject();
   const ComputedStyle& style = box.Style();
   const ContentData* const content = style.Content();

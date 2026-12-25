@@ -16842,6 +16842,8 @@ Files:
   native/test/style/css_length_conversion_test.cc
   native/url_user_info.cc
   native/url_user_info.h
+  native/web_fonts/web_font_decoder.cc
+  native/web_fonts/web_font_decoder.h
   tools/fonts/chrome_fallback.py
 
 Copyright (C) 2013 Google Inc. All rights reserved.
@@ -18681,6 +18683,8 @@ Files:
   native/layout/map_coordinates.h
   native/layout/scrollbars.cc
   native/layout/scrollbars.h
+  native/layout/sticky_position.cc
+  native/layout/sticky_position.h
   native/style/style_resolver_state.cc
 Licence texts:
   //third_party/blink/renderer/core/LICENSE-LGPL-2.1
@@ -18984,6 +18988,8 @@ Files:
   native/dom/layout_theme.h
   native/dom/layout_tree_builder.cc
   native/dom/layout_tree_builder.h
+  native/dom/layout_tree_builder_traversal.cc
+  native/dom/layout_tree_builder_traversal.h
   native/dom/libxml_tree_builder.cc
   native/dom/libxml_tree_builder.h
   native/dom/listed_element.cc
@@ -19158,6 +19164,8 @@ Files:
   native/layout/layout_view.h
   native/layout/map_coordinates.cc
   native/layout/map_coordinates.h
+  native/layout/sticky_position.cc
+  native/layout/sticky_position.h
   native/layout/used_lengths.cc
   native/layout/used_lengths.h
   native/page/favicon_loader.cc
@@ -19358,6 +19366,13 @@ Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009 Apple Inc.
     All rights reserved.
 Copyright (C) 1999 Antti Koivisto (koivisto@kde.org)
 Copyright (C) 2011 Adobe Systems Incorporated. All rights reserved.
+Copyright (C) 1998, 1999 Torben Weis <weis@kde.org>
+    1999 Lars Knoll <knoll@kde.org>
+    1999 Antti Koivisto <koivisto@kde.org>
+    2000 Dirk Mueller <mueller@kde.org>
+(C) 2006 Graham Dennis (graham.dennis@gmail.com)
+(C) 2006 Alexey Proskuryakov (ap@nypop.com)
+Copyright (C) 2009 Google Inc. All rights reserved.
 Copyright (C) 2003, 2008, 2009 Apple Inc. All rights reserved.
 Copyright (C) 2003, 2009 Apple Inc. All rights reserved.
 Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2013 Apple Inc. All
@@ -19400,7 +19415,6 @@ Copyright (C) 2004, 2005, 2006, 2007, 2008, 2010 Apple Inc. All rights
 (C) 2004 Allan Sandfeld Jensen (kde@carewolf.com)
 Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2012 Apple Inc.
     All rights reserved.
-Copyright (C) 2009 Google Inc. All rights reserved.
 Copyright (C) 2003, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc. All
     rights reserved.
 Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc.
@@ -19411,12 +19425,6 @@ Copyright (C) 2004, 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights
     reserved.
 Copyright (C) 2004, 2006, 2009, 2010 Apple Inc. All rights reserved.
 (C) 2000 Simon Hausmann <hausmann@kde.org>
-Copyright (C) 1998, 1999 Torben Weis <weis@kde.org>
-    1999 Lars Knoll <knoll@kde.org>
-    1999 Antti Koivisto <koivisto@kde.org>
-    2000 Dirk Mueller <mueller@kde.org>
-(C) 2006 Graham Dennis (graham.dennis@gmail.com)
-(C) 2006 Alexey Proskuryakov (ap@nypop.com)
 Copyright (C) 1998 Lars Knoll (knoll@mpi-hd.mpg.de)
 Copyright (C) 2001 Dirk Mueller (mueller@kde.org)
 Copyright (C) 2002 Waldo Bastian (bastian@kde.org)
@@ -22744,6 +22752,8 @@ Files of mitto:
   native/dom/layout_theme.h
   native/dom/layout_tree_builder.cc
   native/dom/layout_tree_builder.h
+  native/dom/layout_tree_builder_traversal.cc
+  native/dom/layout_tree_builder_traversal.h
   native/dom/libxml_tree_builder.cc
   native/dom/libxml_tree_builder.h
   native/dom/listed_element.cc
@@ -22935,6 +22945,8 @@ Files of mitto:
   native/layout/map_coordinates.h
   native/layout/scrollbars.cc
   native/layout/scrollbars.h
+  native/layout/sticky_position.cc
+  native/layout/sticky_position.h
   native/layout/used_lengths.cc
   native/layout/used_lengths.h
   native/page/favicon_loader.cc

@@ -321,6 +321,10 @@ void SetKeyword(ComputedStyleBuilder& builder,
     builder.SetBoxDecorationBreak(ToKeyword<EBoxDecorationBreak>(
         value, {{"clone", EBoxDecorationBreak::kClone},
                 {"slice", EBoxDecorationBreak::kSlice}}));
+  } else if (property == "box-sizing") {
+    builder.SetBoxSizing(ToKeyword<EBoxSizing>(
+        value, {{"border-box", EBoxSizing::kBorderBox},
+                {"content-box", EBoxSizing::kContentBox}}));
   } else if (property == "clear") {
     builder.SetClear(ToKeyword<EClear>(value, {{"both", EClear::kBoth},
                                                {"left", EClear::kLeft},
@@ -433,7 +437,8 @@ void SetKeyword(ComputedStyleBuilder& builder,
         ToKeyword<EPosition>(value, {{"absolute", EPosition::kAbsolute},
                                      {"fixed", EPosition::kFixed},
                                      {"relative", EPosition::kRelative},
-                                     {"static", EPosition::kStatic}}));
+                                     {"static", EPosition::kStatic},
+                                     {"sticky", EPosition::kSticky}}));
   } else if (property == "reading-flow") {
     builder.SetReadingFlow(ToKeyword<EReadingFlow>(
         value, {{"flex-flow", EReadingFlow::kFlexFlow},
@@ -696,6 +701,18 @@ void BoxTreeForTest::SetDeclarations(ComputedStyleBuilder& builder,
   if (is_inline && is_blockified) {
     builder.SetDisplay(EDisplay::kBlock);
   }
+}
+
+void BoxTreeForTest::LayOutView() {
+  const PhysicalSize size(800, 600);
+  view_->SetInitialContainingBlockSize(size);
+  ConstraintSpaceBuilder builder(WritingMode::kHorizontalTb,
+                                 view_->Style().GetWritingDirection(),
+                                 /*is_new_fc=*/true);
+  builder.SetAvailableSize(ToLogicalSize(size, WritingMode::kHorizontalTb));
+  builder.SetIsFixedInlineSize(true);
+  builder.SetIsFixedBlockSize(true);
+  BlockNode(view_).Layout(builder.ToConstraintSpace());
 }
 
 LayoutObject* BoxTreeForTest::Text(const std::u16string& data) {
