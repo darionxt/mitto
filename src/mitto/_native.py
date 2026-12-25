@@ -121,8 +121,8 @@ _ERR_CACHE_LOCK_TIMEOUT = -409
 _ERR_ACCESS_DENIED = -10
 _ERR_FAILED = -2
 
-# What mitto_page_open() returns when no Page program lies beside the library, and mitto_page_evaluate() for too long a
-# script.
+# What mitto_session_create() returns when a folder has none of Windows' font files, and mitto_page_open() when no Page
+# program lies beside the library, and what mitto_page_evaluate() does for too long a script.
 _ERR_FILE_NOT_FOUND = -6
 _ERR_MSG_TOO_BIG = -142
 
@@ -1411,6 +1411,7 @@ class Session:
         failed_cache_puts: Sequence[str] = (),
         http_cache: str | None = None,
         storage: str | None = None,
+        windows_fonts: str | None = None,
         network_quality: NetworkQuality | None = None,
     ) -> None:
         """Create the Session.
@@ -1455,11 +1456,15 @@ class Session:
             storage: The absolute path of a directory where the native core keeps what this Session's Pages store, as
                 Chrome's storage service does for a profile, for later Sessions too. None keeps it in memory until this
                 Session closes, with a normal window's quota and rules.
+            windows_fonts: The absolute path of a folder with the caller's own copies of Windows' font files, by whose
+                rules this Session's Pages then shape text. A file counts only if it is byte for byte one that a Machine
+                has, whatever its name. None leaves text to the numbers that the Pages have of the fonts.
             network_quality: What the rtt and downlink of a request made for a page are worked out from on each hop, with
                 Chrome's noise for its host. None leaves them as the request's headers say.
 
         Raises:
-            ValueError: If the native core refuses the settings. The message leaves out `proxy`, which may hold a password.
+            ValueError: If the native core refuses the settings, where the message leaves out `proxy`, which may hold a
+                password, or if no file in the folder of `windows_fonts` is as large as one of Windows' font files.
             OSError: If a cache cannot be kept in the directory of `http_cache`, or storage in that of `storage`, or
                 another Session has either open, in any process.
             NativeLibraryError: If the native library cannot be used.
@@ -1490,6 +1495,8 @@ class Session:
             settings_dict["http_cache"] = http_cache
         if storage is not None:
             settings_dict["storage"] = storage
+        if windows_fonts is not None:
+            settings_dict["windows_fonts"] = windows_fonts
         if network_quality is not None:
             settings_dict["network_quality"] = network_quality.to_setting()
         settings = json.dumps(settings_dict).encode()
@@ -1498,6 +1505,8 @@ class Session:
         if net_error == _ERR_INVALID_ARGUMENT:
             shown = settings_dict if proxy is None else {**settings_dict, "proxy": "<not shown>"}
             raise ValueError(f"the native core refused the settings {shown!r} with net error {net_error}")
+        if net_error == _ERR_FILE_NOT_FOUND:
+            raise ValueError(f"{windows_fonts} holds none of Windows' font files")
         if net_error != 0:
             raise _directory_error(self._library, http_cache, storage, net_error)
 

@@ -27,6 +27,13 @@ namespace mitto {
 namespace {
 
 constexpr char16_t kObjectReplacementCharacter = 0xFFFC;
+// The texts of `text-combine-upright` justify as an ideograph.
+constexpr char16_t kTextCombineItemMarker = 0x3042;  // HIRAGANA LETTER A
+
+char16_t AtomicInlineMarker(const InlineItem& item) {
+  return item.IsTextCombine() ? kTextCombineItemMarker
+                              : kObjectReplacementCharacter;
+}
 
 TextJustify GetTextJustify(const InlineItemResult& item_result) {
   if (!item_result.item->GetLayoutObject()) {
@@ -40,8 +47,8 @@ TextJustify GetTextJustify(const InlineItemResult& item_result) {
 // Blink's ShapeResultSpacing keeps the line's text, which the places of an
 // item are counted in; here it comes as `line_text`.
 //
-// Blink also counts the places of a ruby column's base, gives a ruby whose
-// base is shorter one place, and text-combine a place of its own.
+// Blink also counts the places of a ruby column's base, and gives a ruby whose
+// base is shorter one place.
 void SetupItemJustificationOpportunity(const InlineItemResult& item_result,
                                        uint32_t end_offset,
                                        TextDirection base_direction,
@@ -64,7 +71,7 @@ void SetupItemJustificationOpportunity(const InlineItemResult& item_result,
             std::min(shape_result.EndIndex(), end_offset) - start_index),
         base_direction);
   } else if (item_result.item->Type() == InlineItem::kAtomicInline) {
-    spacing.CountOpportunities(method, kObjectReplacementCharacter);
+    spacing.CountOpportunities(method, AtomicInlineMarker(*item_result.item));
   }
 }
 
@@ -131,8 +138,11 @@ int32_t JustifyResults(fonts::ShapeResultExpansion& spacing,
               std::move(shape_result));
     } else if (item_result.item->Type() == InlineItem::kAtomicInline) {
       last_glyph_spacing = 0;
+      // The spacing before the texts of `text-combine-upright` is not zero
+      // after a character that is not of CJK. See "text-combine-justify.html".
       const auto [raw_spacing_before, raw_spacing_after] =
-          spacing.ComputeExpansion(method, kObjectReplacementCharacter);
+          spacing.ComputeExpansion(method,
+                                   AtomicInlineMarker(*item_result.item));
       const TextRunLayoutUnit spacing_before =
           TextRunLayoutUnit::FromRawValue(raw_spacing_before);
       const TextRunLayoutUnit spacing_after =

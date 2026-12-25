@@ -94,6 +94,7 @@
 #include "mitto/bindings/v8_svg_tspan_element.h"
 #include "mitto/bindings/v8_svg_view_element.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/editing_utilities.h"
 #include "mitto/dom/event.h"
 #include "mitto/dom/html_anchor_element.h"
 #include "mitto/dom/html_names.h"
@@ -510,6 +511,10 @@ SVGDefsElement::SVGDefsElement(Document& document)
 
 const bindings::WrapperTypeInfo* SVGDefsElement::GetWrapperTypeInfo() const {
   return &bindings::V8SVGDefsElement::kWrapperTypeInfo;
+}
+
+Element::FocusableState SVGDefsElement::SupportsFocus() const {
+  return FocusableState::kNotFocusable;
 }
 
 // static
@@ -2049,6 +2054,29 @@ SVGViewElement::SVGViewElement(Document& document)
 
 const bindings::WrapperTypeInfo* SVGViewElement::GetWrapperTypeInfo() const {
   return &bindings::V8SVGViewElement::kWrapperTypeInfo;
+}
+
+Element::FocusableState SVGGraphicsElement::SupportsFocus() const {
+  if (IsNonRendered()) {
+    return FocusableState::kNotFocusable;
+  }
+  if (HasFocusEventListeners()) {
+    return FocusableState::kFocusable;
+  }
+  return Element::SupportsFocus();
+}
+
+Element::FocusableState SVGAElement::SupportsFocus() const {
+  if (IsEditable(*this)) {
+    return SVGGraphicsElement::SupportsFocus();
+  }
+  // IsLink(): href, or else xlink:href.
+  if (GetAttributeNS(std::nullopt, u"href") ||
+      GetAttributeNS(std::u16string(html_names::kXlinkNamespace), u"href")) {
+    return IsNonRendered() ? FocusableState::kNotFocusable
+                           : FocusableState::kFocusable;
+  }
+  return SVGGraphicsElement::SupportsFocus();
 }
 
 }  // namespace mitto

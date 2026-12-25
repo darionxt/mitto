@@ -21,6 +21,7 @@
 #include "base/token.h"
 #include "base/types/expected.h"
 #include "mitto/cache_storage_messages.h"
+#include "mitto/font_messages.h"
 #include "mitto/indexed_db_messages.h"
 #include "mitto/policy_allowlist.h"
 #include "mitto/storage_bucket_messages.h"
@@ -387,6 +388,12 @@ enum class PageMessage : uint32_t {
   // documents' unload listeners have run and each document of its that the
   // back/forward cache kept has gone.
   kWindowClosed = 341,
+  // To the Session: a face, whose tables the Page's main thread waits for, as
+  // font_messages.h says. The Page asks once for each face, and only if its
+  // start says that the Session has the caller's fonts.
+  kGetFontTables = 400,
+  // To the Page: the answer to kGetFontTables, as font_messages.h says.
+  kFontTables = 401,
 };
 
 // The quota of an area of localStorage or sessionStorage, as Blink's
@@ -772,6 +779,10 @@ struct PageStart {
   // Whether the Session lets the Page's pages open windows without the user's
   // activation, as Chrome does where its content setting allows pop-ups.
   bool allow_popups = false;
+  // Whether the Session has a folder with the caller's copies of Windows' font
+  // files, which the library adds as it does the connection. A Page asks for
+  // the tables of a face only with one.
+  bool windows_fonts = false;
 };
 
 // What a call to a Page gave back.
@@ -1823,6 +1834,8 @@ struct FrameFromPage {
   PageIndexedDbCall indexed_db_call;
   // kStorageBuckets.
   PageStorageBucketCall storage_bucket_call;
+  // kGetFontTables.
+  fonts::FaceFile font_face;
   // kDocumentCommitted.
   PageDocumentCommitted committed;
   // kFrameAttributes: whether the frame's element is credentialless, and
@@ -1921,6 +1934,8 @@ struct FrameFromSession {
   PageIndexedDbCallback indexed_db_callback;
   // kStorageBucketsAnswer.
   PageStorageBucketAnswer storage_bucket_answer;
+  // kFontTables.
+  PageFontTables font_tables;
   // kRequestBodyCredit.
   PageCredit request_body_credit;
   // kUploadProgress.
@@ -1967,12 +1982,12 @@ std::string EncodeHello();
 std::optional<std::string> HelloRefusal(uint32_t version,
                                         std::string_view sender,
                                         std::string_view receiver);
-// With the start's connection.
+// With the start's connection and fonts.
 std::string EncodeStart(const PageStart& start);
 
 // Returns what a Page starts with, from the "start" of mitto_page_open()'s
-// options, or why it is not that. It has no connection, which the library adds
-// before it sends the start on.
+// options, or why it is not that. It has no connection and no fonts, which the
+// library adds before it sends the start on.
 base::expected<PageStart, std::string> ReadStart(const base::DictValue& dict);
 // `script` is at most kMaxScriptSize bytes.
 std::string EncodeEvaluate(uint64_t call,
@@ -2052,6 +2067,10 @@ std::string EncodeStorageBuckets(uint64_t document,
                                  const PageStorageBucketCall& call);
 // The frame of an answer of the Storage Buckets API, which fits.
 std::string EncodeStorageBucketsAnswer(const PageStorageBucketAnswer& answer);
+// The frame of a question for the tables of a face.
+std::string EncodeGetFontTables(const fonts::FaceFile& face);
+// The frame of the answer to one, as EncodeFontAnswer() says.
+std::string EncodeFontTables(const PageFontTables& answer);
 std::string EncodeBroadcastReceived(const PageBroadcast& broadcast);
 std::string EncodeDocumentCommitted(const PageDocumentCommitted& committed);
 // `csp_attribute` is at most kMaxCspAttributeSize bytes.

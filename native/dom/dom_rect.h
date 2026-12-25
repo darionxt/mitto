@@ -12,12 +12,15 @@
 
 #include "mitto/bindings/dictionaries.h"
 #include "mitto/dom/dom_rect_read_only.h"
+#include "ui/gfx/geometry/rect_f.h"
 
 namespace mitto {
 
 class DOMRect final : public DOMRectReadOnly {
  public:
   static DOMRect* Create(double x, double y, double width, double height);
+  // The rect that layout's geometry gives, as CSSOM View hands it out.
+  static DOMRect* FromRectF(const gfx::RectF& rect);
   // An empty rectangle at 0, 0, as `new DOMRect()` makes, for a Known Gap that
   // gives one.
   static bindings::ScriptWrappable* CreateForKnownGap(

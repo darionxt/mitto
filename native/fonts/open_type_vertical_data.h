@@ -26,12 +26,28 @@
 #ifndef MITTO_FONTS_OPEN_TYPE_VERTICAL_DATA_H_
 #define MITTO_FONTS_OPEN_TYPE_VERTICAL_DATA_H_
 
+#include <hb.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#include <vector>
+
 #include "base/containers/span.h"
 #include "base/memory/raw_ref.h"
 #include "mitto/fonts/font_face.h"
 #include "mitto/fonts/font_table.h"
+#include "mitto/fonts/font_tables.h"
 
 namespace mitto::fonts {
+
+// The part of OpenTypeVerticalData::LoadMetrics() that reads `vhea` and `vmtx`:
+// how high each glyph of a font file is, in the font's units, by the glyph's
+// number, where the glyphs after the last entry are as high as it. Empty for a
+// font without vertical metrics, which one is too whose `vhea` is cut short or
+// whose `vmtx` holds fewer entries than `vhea` says. Of more entries than the
+// `glyphs` of the font, those that no glyph has are left out.
+std::vector<uint16_t> LoadAdvanceHeights(const FontTables& tables,
+                                         size_t glyphs);
 
 // What vertical text measures a font's glyphs by: their advances from top to
 // bottom, which the numbers hold for the glyphs of characters, and where the
@@ -49,6 +65,10 @@ class OpenTypeVerticalData {
                                   int height);
   bool HasVerticalMetrics() const { return advance_heights_.length != 0; }
   float AdvanceHeight(Glyph) const;
+  // The same of a glyph of the caller's copy of the face, by the file's number
+  // of it. The file has all of its glyphs' own, also where the numbers have
+  // none.
+  float AdvanceHeightInCopy(const CopiedFace& copy, hb_codepoint_t glyph) const;
   // The point from which each glyph is drawn, two numbers each, as offsets of
   // the glyph's horizontal origin. The numbers hold no `VORG` and no top side
   // bearings, so a glyph always hangs from the ascent, as in a face without

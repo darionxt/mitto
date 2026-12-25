@@ -354,6 +354,19 @@ TEST(BoxTreeTest, InputType) {
   EXPECT_EQ(document.Boxes(), "input#a");
 }
 
+// An input of any type hides its children, as one of a type without a shadow
+// tree of the user agent's gets one at its first child, and keeps it.
+TEST(BoxTreeTest, InputChildren) {
+  const BoxedDocument document(
+      u"<body><input id=c type=checkbox><input id=t>"
+      u"<b id=x>x</b><b id=y>y</b>");
+  document.Move(u"x", u"c");
+  document.Move(u"y", u"t");
+  EXPECT_EQ(document.Boxes(), "input#c input#t");
+  document.ById(u"t").SetAttributeWithoutValidation(u"type", u"radio");
+  EXPECT_EQ(document.Boxes(), "input#c input#t");
+}
+
 // Shadow trees.
 
 TEST(BoxTreeTest, Slots) {

@@ -162,6 +162,10 @@ int32_t HTMLSelectElement::DefaultTabIndex() const {
   return 0;
 }
 
+bool HTMLSelectElement::MayTriggerVirtualKeyboard() const {
+  return true;
+}
+
 bool HTMLSelectElement::IsInteractiveContent() const {
   return true;
 }

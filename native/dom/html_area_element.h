@@ -2,6 +2,7 @@
 //           (C) 1999 Antti Koivisto (koivisto@kde.org)
 // Copyright (C) 2004, 2008, 2009, 2011 Apple Inc. All rights reserved.
 // Copyright (C) 2004, 2005, 2006, 2009, 2011 Apple Inc. All rights reserved.
+// Copyright (C) 2004, 2005, 2006, 2007, 2010 Apple Inc. All rights reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -22,6 +23,7 @@
 //
 // Upstream: third_party/blink/renderer/core/html/html_area_element.h
 // Upstream: third_party/blink/renderer/core/html/html_area_element.cc
+// Upstream: third_party/blink/renderer/core/html/html_map_element.cc
 
 #ifndef MITTO_DOM_HTML_AREA_ELEMENT_H_
 #define MITTO_DOM_HTML_AREA_ELEMENT_H_
@@ -39,6 +41,19 @@ class HTMLAreaElement final : public HTMLAnchorElementBase {
   explicit HTMLAreaElement(Document& document);
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
+
+  // Element's: an area goes by the style of the image whose map holds it, as
+  // it has no box of its own, and skips the anchor's rules for a click and
+  // for sequential navigation.
+  bool IsFocusableStyle() const override;
+  FocusableState IsFocusableState() const override;
+  bool IsKeyboardFocusable() const override;
+
+ private:
+  // The first image of the document whose usemap names the map that holds
+  // the area, by its name or its ID, as HTMLMapElement::ImageElement() finds
+  // it, or null.
+  Element* ImageElement() const;
 };
 
 }  // namespace mitto

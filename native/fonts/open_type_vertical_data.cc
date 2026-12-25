@@ -25,11 +25,53 @@
 
 #include "mitto/fonts/open_type_vertical_data.h"
 
+#include <algorithm>
 #include <optional>
 
 #include "base/check_op.h"
+#include "base/containers/span_reader.h"
+#include "mitto/fonts/copied_face.h"
 
 namespace mitto::fonts {
+
+namespace {
+
+// open_type::VheaTable, which ends with num_of_long_ver_metrics.
+constexpr size_t kVheaTableSize = 36;
+// open_type::VmtxTable::Entry: an advance, and a top side bearing.
+constexpr size_t kVmtxEntrySize = 4;
+
+}  // namespace
+
+std::vector<uint16_t> LoadAdvanceHeights(const FontTables& tables,
+                                         size_t glyphs) {
+  // Load vhea first. This table is required for fonts that support vertical
+  // flow.
+  const auto vhea = tables.find(FontTag("vhea"));
+  if (vhea == tables.end() || vhea->second.size() < kVheaTableSize) {
+    return {};
+  }
+  base::SpanReader header(base::span(vhea->second));
+  uint16_t count_vmtx_entries = 0;
+  CHECK(header.Skip(kVheaTableSize - sizeof(count_vmtx_entries)) &&
+        header.ReadU16BigEndian(count_vmtx_entries));
+
+  // Load vmtx then. This table is required for fonts that support vertical
+  // flow.
+  const auto vmtx = tables.find(FontTag("vmtx"));
+  if (vmtx == tables.end() ||
+      vmtx->second.size() / kVmtxEntrySize < count_vmtx_entries) {
+    return {};
+  }
+  base::SpanReader entries(base::span(vmtx->second));
+  std::vector<uint16_t> advance_heights(
+      std::min(size_t{count_vmtx_entries}, glyphs));
+  for (uint16_t& advance_height : advance_heights) {
+    CHECK(entries.ReadU16BigEndian(advance_height) &&
+          entries.Skip(kVmtxEntrySize - sizeof(advance_height)));
+  }
+  return advance_heights;
+}
 
 OpenTypeVerticalData::OpenTypeVerticalData(const FontFace& face) : face_(face) {
   if (const uint32_t vertical = face.numbers().vertical) {
@@ -48,13 +90,27 @@ void OpenTypeVerticalData::SetScaleAndFallbackMetrics(float size_per_unit,
 float OpenTypeVerticalData::AdvanceHeight(Glyph glyph) const {
   if (HasVerticalMetrics()) {
     // The numbers have no advance for the missing glyph and for those that
-    // only a substitution draws, which take the face's height, as a face
-    // without `vmtx` does.
+    // only another feature than `vert` draws, which take the face's height, as
+    // a face without `vmtx` does.
     if (const std::optional<uint32_t> advance_f_unit =
             face_->table().FindInSegments(advance_heights_, glyph)) {
       float advance = *advance_f_unit * size_per_unit_;
       return advance;
     }
+  }
+
+  // No vertical info in the font file; use height as advance.
+  return height_fallback_;
+}
+
+float OpenTypeVerticalData::AdvanceHeightInCopy(const CopiedFace& copy,
+                                                hb_codepoint_t glyph) const {
+  const base::span<const uint16_t> heights = copy.advance_heights();
+  if (!heights.empty()) {
+    uint16_t advance_f_unit =
+        heights[std::min(size_t{glyph}, heights.size() - 1)];
+    float advance = advance_f_unit * size_per_unit_;
+    return advance;
   }
 
   // No vertical info in the font file; use height as advance.

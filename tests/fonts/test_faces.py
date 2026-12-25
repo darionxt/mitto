@@ -125,8 +125,10 @@ def test_numbers_key_advances_marks_kerning_and_ligatures_by_character(font: TTF
     (ligature,) = numbers["ligatures"]["lookups"].values()
     assert ligature["sequences"] == [[[0x66, 0x69], 520, FIRST_DRAWN_GLYPH]]
     assert numbers["swaps"] is None
-    assert numbers["unheld"] == {"GSUB": {}, "GPOS": {}}
+    assert numbers["unheld"] == {"GSUB": {}, "GPOS": {}, "vertical": {}, "widths": {}}
     assert numbers["trim"] is None
+    assert numbers["vertical_trim"] is None
+    assert numbers["vertical"] is None
     assert numbers["metrics"]["units_per_em"] == 1000
     assert numbers["metrics"]["os2"]["x_height"] == 500
     assert numbers["bitmaps"]["strikes"] == []
@@ -319,15 +321,10 @@ def test_lookups_that_the_numbers_do_not_hold_are_named_by_script(tmp_path: Path
     ("left", "right", "expected"), [(50, 450, "close"), (550, 950, "open"), (300, 700, "middle"), (100, 900, "other")]
 )
 def test_punctuation_is_sorted_by_the_half_its_ink_is_in(tmp_path: Path, left: int, right: int, expected: str) -> None:
-    pen = TTGlyphPen(None)
-    pen.moveTo((left, 0))
-    pen.lineTo((left, 400))
-    pen.lineTo((right, 400))
-    pen.closePath()
     builder = FontBuilder(1000, isTTF=True)
     builder.setupGlyphOrder([".notdef", "dot"])
     builder.setupCharacterMap(dict.fromkeys(TRIM_CHARACTERS, "dot"))
-    builder.setupGlyf({".notdef": TTGlyphPen(None).glyph(), "dot": pen.glyph()})
+    builder.setupGlyf({".notdef": TTGlyphPen(None).glyph(), "dot": _drawn(left, 0, right, 400)})
     builder.setupHorizontalMetrics({".notdef": (1000, 0), "dot": (1000, left)})
     builder.setupHorizontalHeader(ascent=800, descent=-200)
     builder.setupNameTable({"familyName": "Mitto Test", "styleName": "Regular"})
@@ -339,5 +336,184 @@ def test_punctuation_is_sorted_by_the_half_its_ink_is_in(tmp_path: Path, left: i
     assert trim == {
         "contextual": False,
         "characters": [[c, 1000, expected] for c in TRIM_CHARACTERS],
-        "half_widths": [[c, -250, -500] for c in sorted(TRIM_CHARACTERS)],
+        "half_widths": [[c, -500] for c in sorted(TRIM_CHARACTERS)],
     }
+    assert face_numbers(TTFont(str(tmp_path / "trim.ttf")))["vertical_trim"] is None
+
+
+def _drawn(left: int, bottom: int, right: int, top: int) -> Any:
+    """A glyph with ink from one corner to the other."""
+    pen = TTGlyphPen(None)
+    pen.moveTo((left, bottom))
+    pen.lineTo((left, top))
+    pen.lineTo((right, top))
+    pen.closePath()
+    return pen.glyph()
+
+
+# Glyphs' advances from left to right and from top to bottom. The last five have no character.
+_UPRIGHT = {".notdef": (1000, 1000), "A": (600, 900), "B": (500, 800), "dot": (1000, 1000), "f_i": (520, 910)}
+_UPRIGHT |= {"dot.half": (450, 700), "A.vert": (610, 950), "dot.vert": (1010, 1020), "B.turned": (510, 850)}
+
+
+def _upright_font(tmp_path: Path, features: str, *, top: int = 100, has_heights: bool = True) -> TTFont:
+    """A face for vertical text, whose upright punctuation starts `top` units below the top of its advance."""
+    empty = TTGlyphPen(None).glyph()
+    ink = {"dot": _drawn(100, 0, 400, 300), "dot.vert": _drawn(600, 500, 900, 800)}
+    builder = FontBuilder(1000, isTTF=True)
+    builder.setupGlyphOrder(list(_UPRIGHT))
+    builder.setupCharacterMap({0x41: "A", 0x42: "B"} | dict.fromkeys(TRIM_CHARACTERS, "dot"))
+    builder.setupGlyf({glyph: ink.get(glyph, empty) for glyph in _UPRIGHT})
+    builder.setupHorizontalMetrics(
+        {glyph: (width, 100 if glyph == "dot" else 0) for glyph, (width, _) in _UPRIGHT.items()}
+    )
+    builder.setupHorizontalHeader(ascent=800, descent=-200)
+    if has_heights:
+        builder.setupVerticalMetrics({glyph: (height, top) for glyph, (_, height) in _UPRIGHT.items()})
+        builder.setupVerticalHeader(ascent=500, descent=-500)
+    builder.setupNameTable({"familyName": "Mitto Test", "styleName": "Regular"})
+    builder.setupOS2()
+    builder.setupPost()
+    builder.addOpenTypeFeatures(features)
+    builder.save(str(tmp_path / "upright.ttf"))
+    return TTFont(str(tmp_path / "upright.ttf"))
+
+
+_SCRIPTS = """
+    languagesystem DFLT dflt;
+    languagesystem hani dflt;
+"""
+_A_VERT, _DOT_VERT, _B_TURNED = (FIRST_DRAWN_GLYPH + place for place in range(3))
+
+
+def test_the_glyphs_of_upright_text_have_their_advances_from_top_to_bottom(tmp_path: Path) -> None:
+    features = _SCRIPTS + "feature vert { sub A by A.vert; sub B by A; sub dot by dot.vert; } vert;"
+    vertical = face_numbers(_upright_font(tmp_path, features))["vertical"]
+    assert vertical["advances"][0] == [0x41, [900, 800]]
+    (rows,) = vertical["swaps"]["lookups"].values()
+    # "B" takes the glyph of another character, and the others are numbered.
+    assert rows[:2] == [[0x41, 950, _A_VERT], [0x42, 900, 0x41]]
+    assert rows[2:] == [[c, 1020, _DOT_VERT] for c in sorted(TRIM_CHARACTERS)]
+    assert vertical["swaps"]["scripts"] == {"DFLT": {"vert": [0]}, "hani": {"vert": [0]}}
+
+
+def test_a_script_without_glyphs_for_upright_text_takes_the_first_of_the_font(tmp_path: Path) -> None:
+    """As HarfBuzz does, also for a text whose script the font does not have."""
+    features = """
+        feature vert { script hani; sub A by A.vert; } vert;
+        feature ccmp { script kana; sub B by B.turned; } ccmp;
+    """
+    vertical = face_numbers(_upright_font(tmp_path, features))["vertical"]
+    (index,) = vertical["swaps"]["lookups"]
+    assert vertical["swaps"]["scripts"] == {tag: {"vert": [int(index)]} for tag in ("hani", "kana", "DFLT")}
+
+
+def test_a_lookup_goes_on_from_the_glyph_that_another_one_draws_upright(tmp_path: Path) -> None:
+    features = (
+        _SCRIPTS
+        + """
+        lookup TURN { sub B by B.turned; } TURN;
+        lookup AGAIN { sub B.turned by A.vert; } AGAIN;
+        feature vert { lookup TURN; lookup AGAIN; } vert;
+    """
+    )
+    lookups = face_numbers(_upright_font(tmp_path, features))["vertical"]["swaps"]["lookups"]
+    a_vert, b_turned = FIRST_DRAWN_GLYPH, FIRST_DRAWN_GLYPH + 1
+    assert list(lookups.values()) == [[[0x42, 850, b_turned]], [[b_turned, 950, a_vert]]]
+
+
+def test_a_glyph_that_the_font_does_not_have_is_passed_over(tmp_path: Path) -> None:
+    font = _upright_font(tmp_path, _SCRIPTS + "feature vert { sub A by A.vert; } vert;")
+    mapping = font["GSUB"].table.LookupList.Lookup[0].SubTable[0].mapping
+    mapping["glyph65535"] = "glyph65535"
+    assert face_numbers(font)["vertical"]["swaps"]["lookups"] == {"0": [[0x41, 950, FIRST_DRAWN_GLYPH]]}
+
+    # One that a character leads to is no placeholder.
+    mapping["B"] = "glyph65535"
+    with pytest.raises(LookupError):
+        face_numbers(font)
+
+
+def test_a_face_without_advances_from_top_to_bottom_has_no_glyphs_for_upright_text(tmp_path: Path) -> None:
+    font = _upright_font(tmp_path, _SCRIPTS + "feature vert { sub A by A.vert; } vert;", has_heights=False)
+    numbers = face_numbers(font)
+    assert numbers["vertical"] is None
+    assert str(FIRST_DRAWN_GLYPH) not in json.dumps(numbers)
+
+
+def test_narrower_glyphs_stand_by_their_feature_and_change_no_other_number(tmp_path: Path) -> None:
+    before = _SCRIPTS + "feature ccmp { sub A B by f_i; } ccmp; feature kern { pos A dot -30; } kern;"
+    after = before.replace("pos A dot -30;", "pos A dot -30; pos A dot.half -40;")
+    after += """
+        feature hwid { sub dot by dot.half; } hwid;
+        feature twid { sub B by B.turned; } twid;
+        feature vert { sub A by A.vert; } vert;
+    """
+    old, new = (face_numbers(_upright_font(tmp_path, features)) for features in (before, after))
+    assert {name for name in old if old[name] != new[name]} == {"swaps", "vertical"}
+    drawn = FIRST_DRAWN_GLYPH + 1
+    swaps = new["swaps"]
+    assert swaps["scripts"]["hani"].keys() == {"hwid", "twid"}
+    assert [swaps["lookups"][str(index)] for index in swaps["scripts"]["hani"]["hwid"]] == [
+        [[c, 450, drawn] for c in sorted(TRIM_CHARACTERS)]
+    ]
+    assert [swaps["lookups"][str(index)] for index in swaps["scripts"]["hani"]["twid"]] == [[[0x42, 510, drawn + 2]]]
+
+
+def test_a_narrower_glyph_may_stand_in_for_another_one(tmp_path: Path) -> None:
+    features = (
+        _SCRIPTS
+        + """
+        lookup HALF { sub B by dot.half; } HALF;
+        lookup AGAIN { sub dot.half by B.turned; } AGAIN;
+        feature hwid { lookup HALF; lookup AGAIN; } hwid;
+    """
+    )
+    lookups = face_numbers(_upright_font(tmp_path, features))["swaps"]["lookups"]
+    half, turned = sorted((lookups["0"][0][2], lookups["1"][0][2]))
+    assert list(lookups.values()) == [[[0x42, 450, half]], [[half, 510, turned]]]
+
+
+@pytest.mark.parametrize(("top", "expected"), [(100, "close"), (600, "open"), (300, "middle"), (150, "close")])
+def test_upright_punctuation_is_sorted_by_the_glyph_that_vert_draws(tmp_path: Path, top: int, expected: str) -> None:
+    features = (
+        _SCRIPTS
+        + """
+        feature vert { sub dot by dot.vert; } vert;
+        feature halt { pos dot <0 0 -500 0>; } halt;
+        feature vhal { pos dot.vert <0 250 0 -510>; } vhal;
+    """
+    )
+    numbers = face_numbers(_upright_font(tmp_path, features, top=top))
+    assert numbers["trim"]["characters"] == [[c, 1000, "close"] for c in TRIM_CHARACTERS]
+    assert numbers["vertical_trim"] == {
+        "contextual": False,
+        "alike": True,
+        "characters": [[c, 1020, expected] for c in TRIM_CHARACTERS],
+        "half_widths": [[FIRST_DRAWN_GLYPH, -510]],
+    }
+
+
+def test_punctuation_that_differs_by_script_is_told(tmp_path: Path) -> None:
+    features = """
+        languagesystem DFLT dflt;
+        feature halt { pos dot <0 0 -500 0>; } halt;
+        feature vhal { pos dot <0 0 0 -500>; } vhal;
+        feature vert { script hani; sub dot by dot.vert; script kana; sub dot by dot.half; } vert;
+    """
+    assert face_numbers(_upright_font(tmp_path, features))["vertical_trim"]["alike"] is False
+
+
+@pytest.mark.parametrize(("other", "is_alike"), [(-500, True), (-400, False)])
+def test_punctuation_that_scripts_trim_in_two_ways_is_told(tmp_path: Path, other: int, is_alike: bool) -> None:
+    features = f"""
+        languagesystem DFLT dflt;
+        feature halt {{ pos dot <0 0 -500 0>; }} halt;
+        feature vhal {{ script hani; pos dot <0 0 0 -500>; script kana; pos dot <0 0 0 {other}>; }} vhal;
+    """
+    assert face_numbers(_upright_font(tmp_path, features))["vertical_trim"]["alike"] is is_alike
+
+
+def test_only_a_face_that_trims_horizontal_text_has_numbers_to_trim_upright_text(tmp_path: Path) -> None:
+    features = _SCRIPTS + "feature vhal { pos dot <0 0 0 -500>; } vhal;"
+    assert face_numbers(_upright_font(tmp_path, features))["vertical_trim"] is None

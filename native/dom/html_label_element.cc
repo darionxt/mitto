@@ -32,6 +32,7 @@
 #include "mitto/dom/event.h"
 #include "mitto/dom/event_path.h"
 #include "mitto/dom/event_target.h"
+#include "mitto/dom/focus_params.h"
 #include "mitto/dom/html_form_control_element.h"
 #include "mitto/dom/listed_element.h"
 #include "mitto/dom/shadow_root.h"
@@ -110,6 +111,23 @@ bool HTMLLabelElement::IsInteractiveContent() const {
   return true;
 }
 
+void HTMLLabelElement::Focus(const FocusParams& params) {
+  GetDocument().UpdateStyleAndLayoutTreeForElement(*this);
+  if (IsFocusable()) {
+    HTMLElement::Focus(params);
+    return;
+  }
+  if (params.type == FocusType::kAccessKey) {
+    return;
+  }
+  // To match other browsers, Blink restores the control's selection always.
+  if (HTMLElement* const element = Control()) {
+    element->Focus(FocusParams(SelectionBehaviorOnFocus::kRestore, params.type,
+                               params.options, params.focus_trigger,
+                               params.initiator_frame));
+  }
+}
+
 bool HTMLLabelElement::IsInInteractiveContent(const Event& event) const {
   const EventPath& path = *event.GetEventPath();
   for (size_t i = 0; i < path.size(); ++i) {
@@ -176,6 +194,16 @@ void HTMLLabelElement::DefaultEventHandlerInternal(Event& event) {
   }
   const cppgc::Persistent<HTMLLabelElement> self(this);
   processing_click_ = true;
+  // The control takes the focus first, as a script's move unless a person
+  // clicked, and keeps its selection. No click of a Page comes from a person
+  // who dragged across the label's text, which keeps the focus where it is in
+  // Chrome.
+  if (element->IsMouseFocusable() ||
+      element->IsShadowHostWithDelegatesFocus()) {
+    element->Focus(FocusParams(
+        SelectionBehaviorOnFocus::kRestore,
+        event.IsTrusted() ? FocusType::kMouse : FocusType::kScript));
+  }
   // Click the corresponding control.
   element->DispatchSimulatedClick(event);
   processing_click_ = false;

@@ -10,7 +10,7 @@
     chrome/*.json       what Chrome measures: faces used, also by whole runs, fallback, emoji sequences, strike sizes,
                         names, also those in other languages, matching, the compatibility ideographs and characters
                         that no font has, runs under settings of CSS and Arabic's joined letters at scale 1; metrics and
-                        runs at every scale
+                        runs, also those of vertical lines, at every scale
 
     inputs.json         what the sections were taken from
 
@@ -48,8 +48,8 @@ _FAMILY, _FULL_NAME, _POSTSCRIPT_NAME, _TYPOGRAPHIC_FAMILY = 1, 4, 6, 16
 # What a run can be told to measure. "chrome" stands for all that Chrome measures.
 _CHROME_SECTIONS = frozenset(
     {
-        "chrome", "browser", "metrics", "check", "faces-used", "texts-used", "names", "other-names", "matching",
-        "compatibility", "missing", "fallback", "fallback-samples", "strikes", "emoji", "settings", "joined",
+        "chrome", "browser", "metrics", "check", "vertical", "faces-used", "texts-used", "names", "other-names",
+        "matching", "compatibility", "missing", "fallback", "fallback-samples", "strikes", "emoji", "settings", "joined",
     }
 )  # fmt: skip
 SECTIONS = frozenset({"system", "inventory", "gdi", "families"}) | _CHROME_SECTIONS
@@ -457,30 +457,63 @@ def metrics(page: DevTools, families: Sequence[str | None]) -> dict[str, Any]:
 
 
 def check(page: DevTools, families: Sequence[str | None], scale: float) -> dict[str, Any]:
-    """Widths of runs in device pixels: every family and text at CSS sizes in the regular face, and at probe.js's
-    device sizes in regular, bold, italic and bold italic."""
-    keys: list[tuple[int, float, bool, int, str, int]] = []
-    for index in range(len(families)):
-        for text in range(len(cases.TEXTS)):
-            keys += [(index, size, False, 400, "normal", text) for size in cases.CSS_SIZES]
-            keys += [
-                (index, size, True, weight, style, text)
-                for size in cases.DEVICE_SIZES
-                for weight in (400, 700)
-                for style in cases.STYLES
-            ]
-
-    def css_size(size: float, device: bool) -> float:
-        return (size + cases.DEVICE_SIZE_MARGIN) / scale if device else size
-
+    """Widths of runs in device pixels: every family and text in each of `_checked_styles`."""
+    keys = [
+        (family, *style, text)
+        for family in range(len(families))
+        for text in range(len(cases.TEXTS))
+        for style in _checked_styles()
+    ]
     runs = [
-        (_font(families[f], css_size(size, device), weight, style, "en"), cases.TEXTS[text])
+        (_font(families[f], _css_size(size, device, scale), weight, style, "en"), cases.TEXTS[text])
         for f, size, device, weight, style, text in keys
     ]
     return {
         "families": list(families),
         "texts": list(cases.TEXTS),
         "runs": [[*key, width] for key, width in zip(keys, chrome.widths_of(page, runs), strict=True)],
+    }
+
+
+def _checked_styles() -> list[tuple[float, bool, int, str]]:
+    """What a family's runs are measured in: CSS sizes in the regular face, and probe.js's device sizes in regular, bold,
+    italic and bold italic. Each is a size, whether it is a device size, a weight and a style."""
+    return [
+        *((size, False, 400, "normal") for size in cases.CSS_SIZES),
+        *(
+            (size, True, weight, style)
+            for size in cases.DEVICE_SIZES
+            for weight in (400, 700)
+            for style in cases.STYLES
+        ),
+    ]
+
+
+def _css_size(size: float, is_device_size: bool, scale: float) -> float:
+    return (size + cases.DEVICE_SIZE_MARGIN) / scale if is_device_size else size
+
+
+def vertical(page: DevTools, families: Sequence[str | None], scale: float) -> dict[str, Any]:
+    """Heights of `check`'s runs in vertical lines, in device pixels, in each of `cases.ORIENTATIONS`, and sideways in
+    one case."""
+    styles = [(*style, orientation) for orientation in cases.ORIENTATIONS for style in _checked_styles()]
+    keys = [
+        (family, size, device, weight, style, orientation, text)
+        for family in range(len(families))
+        for text in range(len(cases.TEXTS))
+        for size, device, weight, style, orientation in (*styles, cases.SIDEWAYS)
+    ]
+    runs = [
+        (
+            _font(families[f], _css_size(size, device, scale), weight, style, "en") | {"orientation": orientation},
+            cases.TEXTS[text],
+        )
+        for f, size, device, weight, style, orientation, text in keys
+    ]
+    return {
+        "families": list(families),
+        "texts": list(cases.TEXTS),
+        "runs": [[*key, height] for key, height in zip(keys, chrome.heights_of(page, runs), strict=True)],
     }
 
 
@@ -545,6 +578,7 @@ def chrome_sections(options: Options, machine: Machine, scale: float) -> dict[st
         "browser": lambda page: browser(page, options, scale),
         "metrics": lambda page: metrics(page, families),
         "check": lambda page: check(page, families, scale),
+        "vertical": lambda page: vertical(page, families, scale),
     }
     if scale == 1:
         sections |= {

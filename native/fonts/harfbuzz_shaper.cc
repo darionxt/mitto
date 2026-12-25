@@ -550,20 +550,20 @@ void HarfBuzzShaper::ShapeSegment(const Font& font,
         font.description().orientation, canvas_rotation, result.Direction());
     std::vector<hb_feature_t> features = font_features;
     bool is_han_kerning_computed = false;
-    // In upright vertical text Blink takes `vhal` and `vchw` instead, which the
-    // numbers do not hold, as for a font without them.
-    if (han_kerning.MayApply() && trims_punctuation &&
-        HB_DIRECTION_IS_HORIZONTAL(direction)) {
+    if (han_kerning.MayApply() && trims_punctuation) {
+      const bool is_horizontal = HB_DIRECTION_IS_HORIZONTAL(direction);
       const bool is_at_start = result.StartIndex() == shape_start;
       std::vector<uint32_t> indices;
       is_han_kerning_computed = han_kerning.AppendIndices(
           shape_start, shape_end, *current_font, features,
-          {.is_line_start = options.is_line_start && is_at_start,
+          {.is_horizontal = is_horizontal,
+           .is_line_start = options.is_line_start && is_at_start,
            .apply_start = options.apply_start && is_at_start,
            .apply_end = options.apply_end && result.EndIndex() == shape_end},
           indices);
       for (const uint32_t index : indices) {
-        features.push_back({.tag = HB_TAG('h', 'a', 'l', 't'),
+        features.push_back({.tag = is_horizontal ? HB_TAG('h', 'a', 'l', 't')
+                                                 : HB_TAG('v', 'h', 'a', 'l'),
                             .value = 1,
                             .start = index,
                             .end = index + 1});
