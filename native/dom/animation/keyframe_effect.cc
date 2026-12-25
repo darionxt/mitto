@@ -48,6 +48,7 @@
 #include "mitto/dom/animation/keyframe.h"
 #include "mitto/dom/animation/timing_calculations.h"
 #include "mitto/dom/animation/timing_input.h"
+#include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/pseudo_element.h"
 #include "mitto/dom/script_values.h"
