@@ -73,8 +73,9 @@ class DOMTokenList : public bindings::ScriptWrappable {
  public:
   // The tokens that supports() takes, as Blink's subclasses of DOMTokenList
   // validate them: none, those of RelList for the element's name, those of
-  // HTMLIFrameElementSandbox, and BlockingAttribute's "render".
-  enum class SupportedTokens { kNone, kRel, kSandbox, kBlocking };
+  // HTMLIFrameElementSandbox, BlockingAttribute's "render", and those of
+  // FocusgroupDOMTokenList.
+  enum class SupportedTokens { kNone, kRel, kSandbox, kBlocking, kFocusgroup };
 
   // The list of `element`'s content attribute `attribute_name`, of no
   // namespace.

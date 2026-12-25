@@ -16455,6 +16455,7 @@ OF THIS SOFTWARE OR ITS FITNESS FOR ANY PARTICULAR PURPOSE.
 Files:
   native/css/css_selector_parser.cc
   native/css/css_selector_parser.h
+  native/dom/document_focus.cc
   native/dom/event_path.cc
   native/dom/event_path.h
   native/dom/flat_tree.cc
@@ -17543,6 +17544,7 @@ Files:
   native/dom/execution_context.h
   native/dom/focus_controller.cc
   native/dom/focus_controller.h
+  native/dom/focusgroup.cc
   native/dom/frame_loader.h
   native/dom/frame_navigation.cc
   native/dom/frame_navigation.h
@@ -17579,6 +17581,8 @@ Files:
   native/dom/property_set_css_style_declaration.h
   native/dom/range.cc
   native/dom/range.h
+  native/dom/reading_flow.cc
+  native/dom/reading_flow.h
   native/dom/resolved_url.cc
   native/dom/resolved_url.h
   native/dom/resource.cc
@@ -17687,6 +17691,8 @@ Copyright (C) 2006 Alexey Proskuryakov (ap@webkit.org)
 Copyright (C) 2014 Google Inc. All Rights Reserved.
 Copyright (C) 2010 Google Inc. All Rights Reserved.
 Copyright (C) 2008 Nuanti Ltd.
+Copyright (C) 2007, 2008, 2009, 2010, 2011, 2012, 2013 Apple Inc. All rights
+    reserved.
 Copyright (C) 2007 Apple Inc.  All rights reserved.
 Copyright (C) 2004, 2008, 2009, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights
@@ -17700,8 +17706,6 @@ Copyright (C) 2007 Alp Toker <alp@atoker.com>
 Copyright (C) 2010 Torch Mobile (Beijing) Co. Ltd. All rights reserved.
 Copyright (C) 2004, 2006, 2009, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2007, 2008, 2010 Apple Inc. All rights reserved.
-Copyright (C) 2007, 2008, 2009, 2010, 2011, 2012, 2013 Apple Inc. All rights
-    reserved.
 Copyright (C) 2006 Samuel Weinig (sam.weinig@gmail.com)
 Copyright (C) 2004, 2005, 2006, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2007 Henry Mason (hmason@mac.com)
@@ -18863,6 +18867,7 @@ Files:
   native/dom/fetcher.h
   native/dom/file_input_type.cc
   native/dom/file_input_type.h
+  native/dom/focusgroup.cc
   native/dom/form_control_attributes.cc
   native/dom/form_control_attributes.h
   native/dom/form_data_encoder.cc
@@ -19026,6 +19031,8 @@ Files:
   native/dom/radio_input_type.h
   native/dom/range.cc
   native/dom/range.h
+  native/dom/reading_flow.cc
+  native/dom/reading_flow.h
   native/dom/resource.cc
   native/dom/resource.h
   native/dom/resource_fetcher.cc
@@ -19413,6 +19420,11 @@ Copyright (C) 2001 Dirk Mueller (mueller@kde.org)
 Copyright (C) 2002 Waldo Bastian (bastian@kde.org)
 Copyright (C) 2009 Torch Mobile Inc. http://www.torchmobile.com/
 Copyright (C) 2001 Dirk Mueller <mueller@kde.org>
+Copyright (C) 2006, 2007, 2009 Apple Inc. All rights reserved.
+Copyright (C) 2012 Samsung Electronics. All rights reserved.
+Copyright (C) 2010 Nokia Corporation and/or its subsidiary(-ies).
+Copyright (C) 2004, 2005, 2006, 2007, 2009, 2010, 2011 Apple Inc. All rights
+    reserved.
 Copyright (C) 2004, 2005, 2006, 2007 Apple Inc. All rights reserved.
 Copyright (C) 1998, 1999 Torben Weis <weis@kde.org>
     1999-2001 Lars Knoll <knoll@kde.org>
@@ -19454,12 +19466,11 @@ Copyright (C) 2011 Nokia Corporation and/or its subsidiary(-ies)
 Copyright (C) 2004, 2005, 2006, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2003, 2004, 2005, 2006, 2007, 2010, 2011, 2012 Apple Inc. All
     rights reserved.
-Copyright (C) 2006, 2007, 2009 Apple Inc. All rights reserved.
 Copyright (C) 2004, 2006, 2008, 2009 Apple Inc. All rights reserved.
 Copyright (C) 2009 Ericsson AB. All rights reserved.
 Copyright (C) 2004, 2008, 2010 Apple Inc. All rights reserved.
-Copyright (C) 2012 Samsung Electronics. All rights reserved.
 Copyright (C) 2005, 2011 Apple Inc. All rights reserved.
+Copyright (C) 2007, 2008, 2009 Apple Inc. All rights reserved.
 Copyright (C) 2006, 2007, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2009 Rob Buis (rwlbuis@gmail.com)
 Copyright (C) 2003, 2008, 2010 Apple Inc. All rights reserved.
@@ -19467,9 +19478,6 @@ Copyright (C) 2011 Motorola Mobility, Inc.  All rights reserved.
 Copyright (C) 2004, 2005, 2006, 2010, 2011 Apple Inc. All rights reserved.
 Copyright (C) 2006, 2011, 2012 Apple Computer, Inc.
 Copyright (C) 2008 Nikolas Zimmermann <zimmermann@kde.org>
-Copyright (C) 2010 Nokia Corporation and/or its subsidiary(-ies).
-Copyright (C) 2004, 2005, 2006, 2007, 2009, 2010, 2011 Apple Inc. All rights
-    reserved.
 (C) 2007 Rob Buis (buis@kde.org)
 Copyright (C) 2003, 2010 Apple Inc. ALl rights reserved.
 Copyright (C) 2006, 2007 Rob Buis
@@ -22624,6 +22632,7 @@ Files of mitto:
   native/dom/fetcher.h
   native/dom/file_input_type.cc
   native/dom/file_input_type.h
+  native/dom/focusgroup.cc
   native/dom/form_control_attributes.cc
   native/dom/form_control_attributes.h
   native/dom/form_data_encoder.cc
@@ -22798,6 +22807,8 @@ Files of mitto:
   native/dom/radio_input_type.h
   native/dom/range.cc
   native/dom/range.h
+  native/dom/reading_flow.cc
+  native/dom/reading_flow.h
   native/dom/resource.cc
   native/dom/resource.h
   native/dom/resource_fetcher.cc

@@ -191,5 +191,21 @@
     ]
    ]
   ]
+ },
+ "fragments": {
+  "an SVG document in a frame": [
+   "BODY",
+   null,
+   "root"
+  ],
+  "an HTML document in a frame": [
+   "IFRAME",
+   "P",
+   "root"
+  ],
+  "an SVG document of its own": [
+   "svg",
+   "root"
+  ]
  }
 }

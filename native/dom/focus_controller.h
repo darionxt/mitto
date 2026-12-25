@@ -99,6 +99,34 @@ class FocusController {
                          Frame* new_focused_frame,
                          const FocusParams& params);
 
+  // Blink's AdvanceFocus(): sequential focus navigation, the Tab key's move
+  // in the direction of `type`, kForward or kBackward, from the starting
+  // point of the document of the frame that has the focus, or for
+  // `initial_focus` from the start or the end of that document, as the
+  // browser gives the page the focus by its Tab key. Past the last element,
+  // or before the first, the focus leaves the page's elements and no frame
+  // has it, as Chrome's browser takes it for its own controls; on the
+  // browser's own move into the page it wraps around. False if no element
+  // could have it.
+  bool AdvanceFocus(FocusType type, bool initial_focus = false);
+  // Blink's SetInitialFocus(): the browser's move into the page.
+  void SetInitialFocus(FocusType type);
+  // The tabindex that sequential navigation orders an element by: that of
+  // its attribute, or 0 for a host, a slot, a reading-flow container or item or
+  // an invoker of an open popover that is a scope of its own, or else 0 for one
+  // that can have the focus and -1 for one that can't.
+  static int AdjustedTabIndex(const Element& element);
+  // The owner of the scope that an element is in by its slot or its layout: the
+  // slot that takes it or an ancestor of it, or the reading-flow container or
+  // item around it, whichever is nearest, or null for neither.
+  static Element* FindScopeOwnerSlotOrReadingFlowContainer(
+      const Element& current);
+  // FindFocusableElementForImeAutofillAndTesting(), after a style update: the
+  // element that sequential navigation in `type`'s direction, forward or
+  // backward, reaches from `element`, or null past the end.
+  static Element* FindFocusableElementForTesting(FocusType type,
+                                                 Element& element);
+
   // A frame of the tree has gone: if it had the focus, no frame has it.
   void FrameDetached(const Frame& detached_frame);
   // The element of the child of `current_frame` whose tree holds the frame
@@ -108,6 +136,11 @@ class FocusController {
       const Frame& current_frame) const;
 
  private:
+  bool AdvanceFocusInDocumentOrder(Frame* frame,
+                                   Element* start,
+                                   FocusType type,
+                                   bool initial_focus);
+
   const raw_ref<Frame> top_;
   base::WeakPtr<Frame> focused_frame_;
   bool is_changing_focused_frame_ = false;
