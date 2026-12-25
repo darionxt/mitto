@@ -42,6 +42,7 @@
 
 #include "base/check_op.h"
 #include "base/notreached.h"
+#include "mitto/fonts/machine_face.h"
 #include "mitto/fonts/simple_font_data.h"
 #include "third_party/icu/source/common/unicode/uchar.h"
 
@@ -303,29 +304,33 @@ void HanKerning::PrepareFallback() {
 }
 
 HanKerning::FontData::FontData(const FontFace& face, bool is_horizontal) {
+  const MachineFace* const machine = face.AsMachineFace();
   // Exclude "Yu Gothic UI" until the fonts are fixed. crbug.com/331123676
-  if (!face.has_half_widths(is_horizontal) ||
-      face.table().Text(face.numbers().postscript).starts_with("YuGothicUI")) {
+  if (!machine || !machine->has_half_widths(is_horizontal) ||
+      machine->table()
+          .Text(machine->numbers().postscript)
+          .starts_with("YuGothicUI")) {
     return;
   }
   has_alternate_spacing = true;
-  has_contextual_spacing = face.has_contextual_half_widths(is_horizontal);
+  has_contextual_spacing = machine->has_contextual_half_widths(is_horizontal);
 
   // The glyphs' bounds tell the types, and tools/fonts/faces.py has read them.
   const auto type_of = [&](std::initializer_list<uint32_t> characters) {
-    const FontFace::Ink first = face.GetInk(*characters.begin(), is_horizontal);
+    const MachineFace::Ink first =
+        machine->GetInk(*characters.begin(), is_horizontal);
     const bool are_alike =
         std::ranges::all_of(characters, [&](uint32_t character) {
-          return face.GetInk(character, is_horizontal) == first;
+          return machine->GetInk(character, is_horizontal) == first;
         });
-    switch (are_alike ? first : FontFace::Ink::kOther) {
-      case FontFace::Ink::kOther:
+    switch (are_alike ? first : MachineFace::Ink::kOther) {
+      case MachineFace::Ink::kOther:
         return CharType::kOther;
-      case FontFace::Ink::kOpen:
+      case MachineFace::Ink::kOpen:
         return CharType::kOpen;
-      case FontFace::Ink::kMiddle:
+      case MachineFace::Ink::kMiddle:
         return CharType::kMiddle;
-      case FontFace::Ink::kClose:
+      case MachineFace::Ink::kClose:
         return CharType::kClose;
     }
     NOTREACHED();

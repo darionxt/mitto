@@ -48,6 +48,8 @@
 #include "mitto/fonts/copied_face.h"
 #include "mitto/fonts/font_face.h"
 #include "mitto/fonts/font_platform_data.h"
+#include "mitto/fonts/loaded_face.h"
+#include "mitto/fonts/machine_face.h"
 
 namespace mitto::fonts {
 
@@ -72,6 +74,17 @@ bool GetOwnGlyph(const HarfBuzzFace& face,
   return true;
 }
 
+std::optional<Glyph> GetSequenceGlyph(const HarfBuzzFace& face,
+                                      hb_codepoint_t unicode,
+                                      hb_codepoint_t variation_selector) {
+  if (face.copy()) {
+    return face.copy()->GlyphForSequence(unicode, variation_selector);
+  }
+  const LoadedFace* const loaded = face.platform_data().face().AsLoadedFace();
+  return loaded ? loaded->GlyphForSequence(unicode, variation_selector)
+                : std::nullopt;
+}
+
 hb_bool_t GetGlyph(hb_font_t*,
                    void* font_data,
                    hb_codepoint_t unicode,
@@ -92,14 +105,15 @@ hb_bool_t GetGlyph(hb_font_t*,
     unicode = kSpace;
   }
 
-  // Only the caller's copy of a font tells which glyphs it has for a variation
-  // sequence. Blink asks for one in every mode, also when it ignores selectors
+  // Only a font's file tells which glyphs it has for a variation sequence, that
+  // of a face that the page loaded or the caller's copy of one of the
+  // Machine's. Blink asks for one in every mode, also when it ignores selectors
   // because no font had all of a cluster's. Where the copy has none for a
   // sequence that is not of emoji, Blink looks for one in the other fonts
   // first, which may be no copies here, so that this font keeps the character.
-  if (variation_selector != 0 && face.copy()) {
+  if (variation_selector != 0) {
     if (const std::optional<Glyph> own =
-            face.copy()->GlyphForSequence(unicode, variation_selector)) {
+            GetSequenceGlyph(face, unicode, variation_selector)) {
       *glyph = *own;
       return true;
     }
@@ -182,7 +196,7 @@ hb_position_t GetAdvance(const HarfBuzzFace& face, hb_codepoint_t glyph) {
     return in_table ? platform_data.GetAdvance(*in_table)
                     : platform_data.GetDrawnAdvance(copy->GetAdvance(glyph));
   }
-  return glyph < platform_data.face().numbers().glyphs
+  return glyph < platform_data.face().glyphs()
              ? platform_data.GetAdvance(static_cast<Glyph>(glyph))
              : 0;
 }
@@ -216,7 +230,7 @@ std::optional<Glyph> GlyphInTable(const HarfBuzzFace& face,
   if (const CopiedFace* const copy = face.copy()) {
     return copy->GlyphInTable(glyph);
   }
-  if (glyph >= face.platform_data().face().numbers().glyphs) {
+  if (glyph >= face.platform_data().face().glyphs()) {
     return std::nullopt;
   }
   return static_cast<Glyph>(glyph);
@@ -246,8 +260,8 @@ hb_position_t GetVerticalAdvance(hb_font_t*,
                                  void*) {
   const HarfBuzzFace& face = FaceOf(font_data);
   if (const CopiedFace* const copy = face.copy()) {
-    return ToHarfBuzzPosition(
-        -face.VerticalData().AdvanceHeightInCopy(*copy, glyph));
+    return ToHarfBuzzPosition(-face.VerticalData().AdvanceHeightInFile(
+        copy->advance_heights(), glyph));
   }
   const std::optional<Glyph> the_glyph = GlyphInTable(face, glyph);
   if (!the_glyph) {
@@ -281,13 +295,29 @@ hb_font_funcs_t* GetFontFunctions() {
   return functions->get();
 }
 
+const CopiedFace* GetCopy(const FontFace& face) {
+  const MachineFace* const machine = face.AsMachineFace();
+  return machine ? machine->GetCopy() : nullptr;
+}
+
+// The font that shapes text by the rules of the file, if there is one, or of
+// the Machine's numbers.
+hb::unique_ptr<hb_font_t> CreateFont(const FontFace& face,
+                                     const CopiedFace* copy) {
+  if (const LoadedFace* const loaded = face.AsLoadedFace()) {
+    return hb::unique_ptr<hb_font_t>(hb_font_create_sub_font(loaded->font()));
+  }
+  return hb::unique_ptr<hb_font_t>(
+      copy ? hb_font_create_sub_font(copy->font())
+           : hb_font_create(face.AsMachineFace()->GetHarfBuzzFace()));
+}
+
 }  // namespace
 
 HarfBuzzFace::HarfBuzzFace(const FontPlatformData& platform_data)
     : platform_data_(platform_data),
-      copy_(platform_data.face().GetCopy()),
-      font_(copy_ ? hb_font_create_sub_font(copy_->font())
-                  : hb_font_create(platform_data.face().GetHarfBuzzFace())),
+      copy_(GetCopy(platform_data.face())),
+      font_(CreateFont(platform_data.face(), copy_)),
       vertical_data_(platform_data.face()) {
   hb_font_set_funcs(font_.get(), GetFontFunctions(), this, nullptr);
   const int32_t scale = ToHarfBuzzPosition(platform_data.size());
@@ -305,7 +335,7 @@ HarfBuzzFace::HarfBuzzFace(const FontPlatformData& platform_data)
   // Simulate the rounding that FontMetrics does so far for returning the
   // integer Height()
   height_fallback_ = static_cast<int>(lroundf(ascent) + lroundf(descent));
-  const int32_t units_per_em = platform_data.face().numbers().units_per_em;
+  const int32_t units_per_em = platform_data.face().units_per_em();
   const float size_per_unit =
       platform_data.size() /
       static_cast<float>(units_per_em ? units_per_em : 1);

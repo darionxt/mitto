@@ -8,8 +8,8 @@
 
 #include <hb.h>
 #include <stdint.h>
-#include <hb-cplusplus.hh>
 
+#include <hb-cplusplus.hh>
 #include <memory>
 #include <optional>
 #include <vector>
@@ -20,11 +20,13 @@
 
 namespace mitto::fonts {
 
+class MachineFace;
+
 class CopiedFace {
  public:
   // `tables` outlive the face. Null if they do not say all that a text is
   // measured by: how wide the glyphs of a variable font's instance are.
-  static std::unique_ptr<const CopiedFace> Create(const FontFace& face,
+  static std::unique_ptr<const CopiedFace> Create(const MachineFace& face,
                                                   const FontTables& tables);
 
   CopiedFace(const CopiedFace&) = delete;
@@ -54,7 +56,7 @@ class CopiedFace {
   }
 
  private:
-  CopiedFace(const FontFace& face,
+  CopiedFace(const MachineFace& face,
              const FontTables& tables,
              hb::unique_ptr<hb_font_t> font);
 

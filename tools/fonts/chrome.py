@@ -189,15 +189,26 @@ def with_page(executable: Path, profile: Path, switches: Sequence[str], work: Ca
     """Runs `work` with the page open in a Chrome of its own."""
     server, url = _serve()
     try:
-        with _started(executable, profile, switches, url) as page:
-            deadline = time.monotonic() + _START_SECONDS
-            while not page.run("document.readyState === 'complete' && !!window.fontsProbe"):
-                if time.monotonic() > deadline:
-                    raise RuntimeError("measure.html did not load")
-                time.sleep(_POLL_SECONDS)
-            work(page)
+        _work_at(executable, profile, switches, url, work)
     finally:
         server.shutdown()
+
+
+def with_page_file(executable: Path, profile: Path, switches: Sequence[str], work: Callable[[DevTools], None]) -> None:
+    """Runs `work` as `with_page` does, but opens the page from its file, with no server."""
+    _work_at(executable, profile, switches, (_HERE / PAGE).as_uri(), work)
+
+
+def _work_at(
+    executable: Path, profile: Path, switches: Sequence[str], url: str, work: Callable[[DevTools], None]
+) -> None:
+    with _started(executable, profile, switches, url) as page:
+        deadline = time.monotonic() + _START_SECONDS
+        while not page.run("document.readyState === 'complete' && !!window.fontsProbe"):
+            if time.monotonic() > deadline:
+                raise RuntimeError("measure.html did not load")
+            time.sleep(_POLL_SECONDS)
+        work(page)
 
 
 def batches[T](items: Sequence[T], size: int = _BATCH) -> Iterator[Sequence[T]]:
@@ -225,6 +236,14 @@ def heights_of(page: DevTools, runs: Sequence[tuple[dict[str, Any], str]]) -> li
     return _lengths_of(page, "heights", runs)
 
 
+def answers_of(page: DevTools, function: str, cases: Sequence[Any]) -> list[Any]:
+    """What a function of the page that takes a list and gives one for each of its items says of `cases`."""
+    out: list[Any] = []
+    for batch in batches(cases, 500):
+        out += page.probe(function, list(batch))
+    return out
+
+
 def _lengths_of(page: DevTools, function: str, runs: Sequence[tuple[dict[str, Any], str]]) -> list[float]:
     out: list[float] = []
     for batch in batches(runs):
@@ -233,10 +252,7 @@ def _lengths_of(page: DevTools, function: str, runs: Sequence[tuple[dict[str, An
 
 
 def metrics_of(page: DevTools, fonts: Sequence[dict[str, Any]]) -> list[dict[str, float]]:
-    out: list[dict[str, float]] = []
-    for batch in batches(fonts, 500):
-        out += page.probe("metrics", list(batch))
-    return out
+    return answers_of(page, "metrics", fonts)
 
 
 def write_section(folder: Path, name: str, make: Callable[[], object]) -> None:

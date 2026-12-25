@@ -1,0 +1,402 @@
+// How high the lines of a page's own fonts are and how wide their glyphs,
+// beside what Chrome gave the same fonts on Windows, in CSS pixels at a scale
+// of 1.
+
+#include "mitto/fonts/loaded_face.h"
+
+#include <hb.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#include <algorithm>
+#include <cmath>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "base/check.h"
+#include "base/containers/span.h"
+#include "base/memory/scoped_refptr.h"
+#include "mitto/fonts/font_tables.h"
+#include "mitto/fonts/table_bytes.h"
+#include "mitto/test/fonts/font_test_helpers.h"
+#include "mitto/test/fonts/loaded_fonts.h"
+#include "mitto/test/unit_test.h"
+
+namespace mitto::fonts {
+
+namespace {
+
+// `ex` and `cap` were measured a hundred times over.
+constexpr float kLetterSlack = 0.0003f;
+
+// The size at which a pixel is a unit of the fonts.
+constexpr float kUnitsSize = 1000;
+
+scoped_refptr<const LoadedFace> LoadFace(std::string_view name,
+                                         std::optional<float> weight = {}) {
+  // The weight is the first axis of all of these fonts.
+  std::vector<float> place;
+  if (weight) {
+    place.push_back(*weight);
+  }
+  scoped_refptr<const LoadedFace> face =
+      LoadedFace::Create(*CreateLoadedFace(name), place);
+  CHECK(face);
+  return face;
+}
+
+// `file` with the images of "sbix", whose glyphs are in the same order.
+hb::unique_ptr<hb_face_t> AddImages(hb_face_t& file) {
+  unsigned int count = hb_face_get_table_tags(&file, 0, nullptr, nullptr);
+  std::vector<hb_tag_t> tags(count);
+  hb_face_get_table_tags(&file, 0, &count, tags.data());
+  hb::unique_ptr<hb_face_t> both(hb_face_builder_create());
+  const auto add = [&both](hb_face_t& from, hb_tag_t tag) {
+    const hb::unique_ptr<hb_blob_t> table(hb_face_reference_table(&from, tag));
+    hb_face_builder_add_table(both.get(), tag, table.get());
+  };
+  for (hb_tag_t tag : tags) {
+    add(file, tag);
+  }
+  add(*CreateLoadedFace("sbix"), FontTag("sbix"));
+  return both;
+}
+
+// The font as if its `OS/2` said no heights of the letters.
+hb::unique_ptr<hb_face_t> CreateFileWithoutLetterHeights(
+    std::string_view name) {
+  // Where sxHeight is, and sCapHeight after it.
+  constexpr size_t kHeights = 86;
+  const base::span<const uint8_t> font = GetLoadedFont(name);
+  std::vector<uint8_t> bytes(font.begin(), font.end());
+  const size_t tables = ReadUnsigned(bytes, 4, 2);
+  for (size_t i = 0; i < tables; ++i) {
+    const size_t entry = 12 + i * 16;
+    if (ReadUnsigned(bytes, entry, 4) == FontTag("OS/2")) {
+      const size_t heights = ReadUnsigned(bytes, entry + 8, 4) + kHeights;
+      std::ranges::fill(base::span(bytes).subspan(heights, 4u), uint8_t{0});
+    }
+  }
+  return hb::unique_ptr<hb_face_t>(
+      hb_face_create(CreateBlob(bytes).get(), /*index=*/0));
+}
+
+Glyph GlyphOf(const LoadedFace& face, uint32_t character) {
+  const std::optional<Glyph> glyph = face.GlyphForCharacter(character);
+  CHECK(glyph);
+  return *glyph;
+}
+
+struct Widths {
+  float size;
+  // Of "H", "x", "0", "a" and the space.
+  float widths[5];
+};
+
+void CheckWidths(std::string_view name, base::span<const Widths> cases) {
+  SCOPED_TRACE(name);
+  const scoped_refptr<const LoadedFace> face = LoadFace(name);
+  for (const Widths& expected : cases) {
+    SCOPED_TRACE(std::to_string(expected.size));
+    const base::span widths(expected.widths);
+    for (size_t i = 0; i < widths.size(); ++i) {
+      const Glyph glyph = GlyphOf(*face, std::string_view("Hx0a ")[i]);
+      EXPECT_WITHIN(kWidthSlack, widths[i],
+                    face->MeasureAdvance(glyph, expected.size));
+    }
+  }
+}
+
+struct Line {
+  float size;
+  float height;
+  // How far below the line's top its baseline is.
+  float baseline;
+  // Nullopt where the hints of the outlines move them, which is not known here.
+  std::optional<float> x_height;
+  std::optional<float> cap_height;
+};
+
+void CheckLine(const LoadedFace& face, const Line& expected) {
+  SCOPED_TRACE(std::to_string(expected.size));
+  const PlatformMetrics metrics = face.GetMetrics(expected.size);
+  // As Blink's SimpleFontData has them. A half of the gap is above the letters.
+  const float ascent = std::round(metrics.ascent);
+  const float gap = std::round(metrics.leading);
+  EXPECT_EQ(expected.height, ascent + std::round(metrics.descent) + gap);
+  EXPECT_EQ(expected.baseline, ascent + std::floor(gap / 2));
+  if (expected.x_height) {
+    EXPECT_WITHIN(kLetterSlack, *expected.x_height, metrics.x_height);
+  }
+  if (expected.cap_height) {
+    EXPECT_WITHIN(kLetterSlack, *expected.cap_height, metrics.cap_height);
+  }
+}
+
+}  // namespace
+
+TEST(LoadedFaceTest, WidthsWithDirectWrite) {
+  constexpr Widths kWidths[] = {
+      {9, {6.3125f, 4.53125f, 5.5f, 3, 2.265625f}},
+      {13.1f, {9.1875f, 6.59375f, 8.015625f, 4.375f, 3.296875f}},
+      {20.43f, {14.328125f, 10.28125f, 12.484375f, 6.8125f, 5.140625f}},
+      {33.3f, {23.34375f, 16.75f, 20.359375f, 11.09375f, 8.359375f}},
+      {100, {70.109375f, 50.3125f, 61.109375f, 33.3125f, 25.109375f}},
+      {1000, {701, 503.015625f, 611, 333, 251}},
+  };
+  // Neither instructions nor the tables that say widths by size change any.
+  for (std::string_view name : {"plain", "heights", "zeros", "cff", "hinted",
+                                "variable", "variable-plain", "colr0", "cjk"}) {
+    CheckWidths(name, kWidths);
+  }
+  constexpr Widths kTypoWidths[] = {
+      {13.1f, {9.71875f, 7.125f, 8.53125f, 4.890625f, 3.8125f}},
+      {33.3f, {24.6875f, 18.09375f, 21.6875f, 12.421875f, 9.703125f}},
+      {1000, {741, 543, 651, 373, 291}},
+  };
+  CheckWidths("typo", kTypoWidths);
+}
+
+TEST(LoadedFaceTest, WidthsWithFontations) {
+  // The hinter of `CFF2` outlines leaves the widths alone.
+  constexpr Widths kWidths[] = {
+      {9, {6.3125f, 4.53125f, 5.5f, 3, 2.265625f}},
+      {13.1f, {9.1875f, 6.59375f, 8.015625f, 4.375f, 3.296875f}},
+      {20.43f, {14.328125f, 10.28125f, 12.484375f, 6.8125f, 5.140625f}},
+      {33.3f, {23.34375f, 16.75f, 20.359375f, 11.09375f, 8.359375f}},
+      {100, {70.109375f, 50.3125f, 61.109375f, 33.3125f, 25.109375f}},
+      {1000, {701, 503, 611, 333, 251}},
+  };
+  CheckWidths("cff2", kWidths);
+  // Whole pixels, up to the size at which Skia takes outlines without hints.
+  constexpr Widths kHintedWidths[] = {
+      {9, {6, 5, 6, 3, 2}},         {13.1f, {9, 7, 8, 4, 3}},
+      {20.43f, {14, 10, 12, 7, 5}}, {33.3f, {23, 17, 20, 11, 8}},
+      {100, {70, 50, 61, 33, 25}},  {1000, {701, 503, 611, 333, 251}},
+  };
+  CheckWidths("avar2-hinted", kHintedWidths);
+  // The images of "H", "x" and "a" are for 20 and 64 px and say other advances
+  // than the font, which has no images of the others.
+  constexpr Widths kBitmapWidths[] = {
+      {9, {6.75f, 4.953125f, 5.5f, 3.609375f, 2.265625f}},
+      {18.77f, {14.078125f, 10.328125f, 11.46875f, 7.515625f, 4.71875f}},
+      {20.43f, {13.734375f, 9.578125f, 12.484375f, 7.34375f, 5.140625f}},
+      {100, {67.1875f, 46.875f, 61.109375f, 35.9375f, 25.109375f}},
+      {1000, {671.875f, 468.75f, 611, 359.375f, 251}},
+  };
+  CheckWidths("cbdt", kBitmapWidths);
+}
+
+// The widths go by whole 64ths of a pixel before they are whole pixels: 0.611
+// of 9 px is 5.499 px, and 352 of those 64ths, which is 5.5.
+TEST(LoadedFaceTest, HintedWidthsRoundTwice) {
+  const scoped_refptr<const LoadedFace> face = LoadFace("avar2-hinted");
+  EXPECT_EQ(6.0f, face->MeasureAdvance(GlyphOf(*face, '0'), 9));
+  EXPECT_EQ(5.0f, face->MeasureAdvance(GlyphOf(*face, 'a'), 13.5f));
+}
+
+TEST(LoadedFaceTest, LinesWithDirectWrite) {
+  constexpr Line kLines[] = {
+      {13.1f, 15, 12, 6.065156f, 8.79f},
+      {33.3f, 38, 30, 15.417813f, 22.344219f},
+      {1000, 1153, 923, 463, 671},
+  };
+  for (std::string_view name :
+       {"plain", "cff", "variable", "variable-plain", "colr0", "cjk"}) {
+    SCOPED_TRACE(name);
+    const scoped_refptr<const LoadedFace> face = LoadFace(name);
+    for (const Line& line : kLines) {
+      CheckLine(*face, line);
+    }
+  }
+  {
+    SCOPED_TRACE("typo");
+    const scoped_refptr<const LoadedFace> face = LoadFace("typo");
+    CheckLine(*face, {13.1f, 14, 10, 5.646094f, 8.554219f});
+    CheckLine(*face, {33.3f, 33, 25, 14.352187f, 21.744844f});
+    CheckLine(*face, {1000, 1005, 761, 431, 653});
+  }
+  {
+    // Without heights of the letters in `OS/2`, they are the tops of "x" and
+    // "H".
+    SCOPED_TRACE("heights");
+    const scoped_refptr<const LoadedFace> face = LoadFace("heights");
+    CheckLine(*face, {13.1f, 15, 12, 6.379688f, 9.340156f});
+    CheckLine(*face, {33.3f, 38, 30, 16.217031f, 23.742812f});
+    CheckLine(*face, {1000, 1153, 923, 487, 713});
+  }
+  {
+    // Chrome was not asked about this one. Its outlines are those of "heights",
+    // in the other form.
+    SCOPED_TRACE("cff");
+    const scoped_refptr<const LoadedFace> face =
+        LoadedFace::Create(*CreateFileWithoutLetterHeights("cff"), {});
+    CheckLine(*face, {13.1f, 15, 12, 6.379688f, 9.340156f});
+    CheckLine(*face, {33.3f, 38, 30, 16.217031f, 23.742812f});
+    CheckLine(*face, {1000, 1153, 923, 487, 713});
+  }
+  {
+    SCOPED_TRACE("zeros");
+    const scoped_refptr<const LoadedFace> face = LoadFace("zeros");
+    CheckLine(*face, {13.1f, 15, 12, 6.379688f, 9.340156f});
+    CheckLine(*face, {33.3f, 39, 30, 16.217031f, 23.742812f});
+    CheckLine(*face, {1000, 1153, 906, 487, 713});
+  }
+}
+
+TEST(LoadedFaceTest, LinesWithFontations) {
+  constexpr Line kLines[] = {
+      {13.1f, 15, 12, 6.065156f, 8.79f},
+      {33.3f, 39, 30, 15.417813f, 22.344219f},
+      {1000, 1153, 906, 463, 671},
+  };
+  for (std::string_view name :
+       {"avar2", "avar2-hinted", "cff2", "cbdt", "sbix"}) {
+    SCOPED_TRACE(name);
+    const scoped_refptr<const LoadedFace> face = LoadFace(name);
+    for (const Line& line : kLines) {
+      CheckLine(*face, line);
+    }
+  }
+  // Without heights of the letters in `OS/2`, they are how high "x" and "H" are
+  // from their lowest points.
+  const auto check_letters = [](const LoadedFace& face) {
+    CheckLine(face, {13.1f, 15, 12, std::nullopt, std::nullopt});
+    CheckLine(face, {33.3f, 39, 30, std::nullopt, std::nullopt});
+    CheckLine(face, {1000, 1153, 906, 518.066406f, 729.980469f});
+  };
+  {
+    SCOPED_TRACE("colr1");
+    check_letters(*LoadFace("colr1"));
+  }
+  // Chrome was not asked about these. Their outlines are the same, and the
+  // images that their "x" and "H" have too do not count.
+  {
+    SCOPED_TRACE("sbix");
+    check_letters(
+        *LoadedFace::Create(*CreateFileWithoutLetterHeights("sbix"), {}));
+  }
+  SCOPED_TRACE("cff2");
+  const hb::unique_ptr<hb_face_t> file = CreateFileWithoutLetterHeights("cff2");
+  check_letters(*LoadedFace::Create(*file, {}));
+  check_letters(*LoadedFace::Create(*AddImages(*file), {}));
+}
+
+// `font-size: 0`.
+TEST(LoadedFaceTest, NothingAtNoSize) {
+  for (std::string_view name :
+       {"plain", "cff2", "avar2-hinted", "colr1", "cbdt", "sbix"}) {
+    SCOPED_TRACE(name);
+    const scoped_refptr<const LoadedFace> face = LoadFace(name);
+    EXPECT_EQ(0, face->MeasureAdvance(GlyphOf(*face, 'H'), 0));
+  }
+}
+
+TEST(LoadedFaceTest, AdvancesBetweenMasters) {
+  struct Advances {
+    float weight;
+    // Of "H", "x", "O", "o", "0", the space and "a".
+    int32_t advances[7];
+  };
+  // Halfway, at 550, each but "a" changes by a whole number and a half.
+  constexpr Advances kAdvances[] = {
+      {400, {701, 503, 733, 557, 611, 251, 333}},
+      {437.5f, {707, 510, 727, 550, 611, 251, 458}},
+      {475, {714, 516, 720, 544, 611, 251, 583}},
+      {550, {727, 530, 708, 531, 612, 251, 833}},
+      {625, {739, 543, 695, 517, 612, 250, 1083}},
+      {700, {752, 556, 682, 504, 612, 250, 1333}},
+  };
+  for (std::string_view name :
+       {"variable", "variable-plain", "avar2", "cff2"}) {
+    SCOPED_TRACE(name);
+    for (const Advances& expected : kAdvances) {
+      SCOPED_TRACE(std::to_string(expected.weight));
+      const scoped_refptr<const LoadedFace> face =
+          LoadFace(name, expected.weight);
+      const base::span advances(expected.advances);
+      for (size_t i = 0; i < advances.size(); ++i) {
+        EXPECT_EQ(advances[i], face->GetAdvance(GlyphOf(
+                                   *face, std::string_view("HxOo0 a")[i])));
+      }
+    }
+  }
+  const scoped_refptr<const LoadedFace> face = LoadFace("variable", 700);
+  EXPECT_EQ(0, face->GetAdvance(0xFFFF));
+}
+
+TEST(LoadedFaceTest, LinesBetweenMasters) {
+  struct VariedLine {
+    float weight;
+    Line line;
+  };
+  constexpr VariedLine kDirectWrite[] = {
+      {437.5f, {kUnitsSize, 1174, 937, 468, 679}},
+      {475, {kUnitsSize, 1196, 951, 473, 686}},
+      {550, {kUnitsSize, 1240, 980, 484, 702}},
+      {625, {kUnitsSize, 1282, 1008, 494, 717}},
+      {700, {kUnitsSize, 1325, 1036, 504, 732}},
+  };
+  constexpr VariedLine kFontations[] = {
+      {437.5f, {kUnitsSize, 1177, 921, 468, 679}},
+      {475, {kUnitsSize, 1201, 937, 473, 686}},
+      {550, {kUnitsSize, 1249, 968, 484, 702}},
+      {625, {kUnitsSize, 1296, 998, 494, 717}},
+      {700, {kUnitsSize, 1344, 1029, 504, 732}},
+  };
+  const auto check = [](std::string_view name,
+                        base::span<const VariedLine> lines) {
+    SCOPED_TRACE(name);
+    for (const VariedLine& expected : lines) {
+      SCOPED_TRACE(std::to_string(expected.weight));
+      CheckLine(*LoadFace(name, expected.weight), expected.line);
+    }
+  };
+  check("variable", kDirectWrite);
+  check("avar2", kFontations);
+  check("cff2", kFontations);
+  // No table says that its heights change.
+  CheckLine(*LoadFace("variable-plain", 700),
+            {kUnitsSize, 1153, 923, 463, 671});
+}
+
+// How wide a text field is, as Chrome gave it, by the rule of Blink's
+// TextFieldIntrinsicInlineSize() for one of ten letters.
+TEST(LoadedFaceTest, LettersOfTextFields) {
+  struct Field {
+    std::string_view name;
+    float size;
+    float width;
+  };
+  constexpr Field kFields[] = {
+      {"plain", 13.1f, 78}, {"plain", 33.3f, 191}, {"plain", 100, 568},
+      {"typo", 13.1f, 80},  {"typo", 33.3f, 201},  {"typo", 100, 604},
+      {"cff2", 13.1f, 69},  {"cff2", 33.3f, 177},  {"cff2", 100, 523},
+      {"cbdt", 13.1f, 69},  {"cbdt", 33.3f, 177},  {"cbdt", 100, 523},
+  };
+  for (const Field& field : kFields) {
+    SCOPED_TRACE(field.name);
+    SCOPED_TRACE(std::to_string(field.size));
+    const scoped_refptr<const LoadedFace> face = LoadFace(field.name);
+    const PlatformMetrics metrics = face->GetMetrics(field.size);
+    const float measured =
+        metrics.avg_char_width != 0
+            ? metrics.avg_char_width
+            : face->MeasureAdvance(GlyphOf(*face, 'x'), field.size);
+    const float letter = std::max(measured, std::round(measured));
+    const float widest = std::round(metrics.max_char_width);
+    EXPECT_EQ(field.width,
+              std::ceil(letter * 10 + std::max(widest - letter, 0.0f)));
+  }
+}
+
+TEST(LoadedFaceTest, GlyphsOfCharacters) {
+  const scoped_refptr<const LoadedFace> face = LoadFace("plain");
+  EXPECT_TRUE(face->GlyphForCharacter('H').has_value());
+  EXPECT_FALSE(face->GlyphForCharacter('Q').has_value());
+  EXPECT_FALSE(face->GlyphForSequence('H', 0xFE0F).has_value());
+}
+
+}  // namespace mitto::fonts

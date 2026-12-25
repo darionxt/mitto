@@ -5,6 +5,7 @@
 
 #include <stdint.h>
 
+#include <cmath>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -16,8 +17,19 @@
 #include "mitto/fonts/font_face.h"
 #include "mitto/fonts/shape_result.h"
 #include "mitto/fonts/simple_font_data.h"
+#include "mitto/test/unit_test.h"
+
+// Whether two lengths are within `slack` of each other.
+#define EXPECT_WITHIN(slack, a, b)                                          \
+  ::mitto::unit_test::Check(                                                \
+      std::abs((a) - (b)) <= (slack),                                       \
+      ::mitto::unit_test::DescribeBoth("are close: " #a ", " #b, (a), (b)), \
+      __FILE__, __LINE__)
 
 namespace mitto::fonts {
+
+// Layout has a text's width in whole 64ths of a pixel, rounded up.
+inline constexpr float kWidthSlack = 1.0f / 64 + 0.0005f;
 
 // The fonts of Windows 11.
 FontCache& TestFontCache();
@@ -38,6 +50,9 @@ struct TestGlyph {
 
 // The glyphs of a text, from left to right.
 std::vector<TestGlyph> GlyphsOf(const ShapeResult& result);
+
+// How long a text is, in pixels.
+float LengthOf(const ShapeResult& result);
 
 // Whether glyphs are the same, wherever in their texts they are.
 bool AreSameGlyphs(base::span<const TestGlyph> a,

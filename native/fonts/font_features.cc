@@ -9,7 +9,6 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "base/containers/span.h"
 #include "base/numerics/safe_conversions.h"
 
 namespace mitto::fonts {
@@ -88,6 +87,8 @@ void AddNumericFeatures(const FontDescription::VariantNumeric& variant,
   }
 }
 
+}  // namespace
+
 std::vector<hb_feature_t> ToFeatures(
     base::span<const FontSetting<int>> settings) {
   std::vector<hb_feature_t> features;
@@ -99,8 +100,6 @@ std::vector<hb_feature_t> ToFeatures(
   }
   return features;
 }
-
-}  // namespace
 
 std::vector<hb_feature_t> GetFontFeatures(const FontDescription& description) {
   using LigaturesState = FontDescription::LigaturesState;

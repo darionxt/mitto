@@ -13,6 +13,7 @@
 
 #include <vector>
 
+#include "base/containers/span.h"
 #include "mitto/fonts/font_description.h"
 
 namespace mitto::fonts {
@@ -24,6 +25,10 @@ namespace mitto::fonts {
 // glyphs that the Machine's numbers do not tell, and `font-variant-caps` and
 // `-alternates` for none yet (docs/runtime.md).
 std::vector<hb_feature_t> GetFontFeatures(const FontDescription& description);
+
+// The features of `font-feature-settings` alone, a face's descriptor here.
+std::vector<hb_feature_t> ToFeatures(
+    base::span<const FontSetting<int>> settings);
 
 }  // namespace mitto::fonts
 

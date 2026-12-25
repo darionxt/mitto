@@ -30,7 +30,8 @@
 
 #include "base/check_op.h"
 #include "base/containers/span_reader.h"
-#include "mitto/fonts/copied_face.h"
+#include "mitto/fonts/loaded_face.h"
+#include "mitto/fonts/machine_face.h"
 
 namespace mitto::fonts {
 
@@ -43,27 +44,25 @@ constexpr size_t kVmtxEntrySize = 4;
 
 }  // namespace
 
-std::vector<uint16_t> LoadAdvanceHeights(const FontTables& tables,
+std::vector<uint16_t> LoadAdvanceHeights(base::span<const uint8_t> vhea,
+                                         base::span<const uint8_t> vmtx,
                                          size_t glyphs) {
   // Load vhea first. This table is required for fonts that support vertical
   // flow.
-  const auto vhea = tables.find(FontTag("vhea"));
-  if (vhea == tables.end() || vhea->second.size() < kVheaTableSize) {
+  if (vhea.size() < kVheaTableSize) {
     return {};
   }
-  base::SpanReader header(base::span(vhea->second));
+  base::SpanReader header(vhea);
   uint16_t count_vmtx_entries = 0;
   CHECK(header.Skip(kVheaTableSize - sizeof(count_vmtx_entries)) &&
         header.ReadU16BigEndian(count_vmtx_entries));
 
   // Load vmtx then. This table is required for fonts that support vertical
   // flow.
-  const auto vmtx = tables.find(FontTag("vmtx"));
-  if (vmtx == tables.end() ||
-      vmtx->second.size() / kVmtxEntrySize < count_vmtx_entries) {
+  if (vmtx.size() / kVmtxEntrySize < count_vmtx_entries) {
     return {};
   }
-  base::SpanReader entries(base::span(vmtx->second));
+  base::SpanReader entries(vmtx);
   std::vector<uint16_t> advance_heights(
       std::min(size_t{count_vmtx_entries}, glyphs));
   for (uint16_t& advance_height : advance_heights) {
@@ -73,9 +72,21 @@ std::vector<uint16_t> LoadAdvanceHeights(const FontTables& tables,
   return advance_heights;
 }
 
+std::vector<uint16_t> LoadAdvanceHeights(const FontTables& tables,
+                                         size_t glyphs) {
+  const auto get = [&tables](uint32_t tag) {
+    const auto found = tables.find(tag);
+    return found == tables.end() ? base::span<const uint8_t>()
+                                 : base::span<const uint8_t>(found->second);
+  };
+  return LoadAdvanceHeights(get(FontTag("vhea")), get(FontTag("vmtx")), glyphs);
+}
+
 OpenTypeVerticalData::OpenTypeVerticalData(const FontFace& face) : face_(face) {
-  if (const uint32_t vertical = face.numbers().vertical) {
-    advance_heights_ = face.table().Read<VerticalNumbers>(vertical).advances;
+  const MachineFace* const machine = face.AsMachineFace();
+  if (const uint32_t vertical = machine ? machine->numbers().vertical : 0) {
+    advance_heights_ =
+        machine->table().Read<VerticalNumbers>(vertical).advances;
   }
 }
 
@@ -88,12 +99,16 @@ void OpenTypeVerticalData::SetScaleAndFallbackMetrics(float size_per_unit,
 }
 
 float OpenTypeVerticalData::AdvanceHeight(Glyph glyph) const {
-  if (HasVerticalMetrics()) {
+  if (const LoadedFace* const loaded = face_->AsLoadedFace()) {
+    return AdvanceHeightInFile(loaded->advance_heights(), glyph);
+  }
+  if (advance_heights_.length != 0) {
     // The numbers have no advance for the missing glyph and for those that
     // only another feature than `vert` draws, which take the face's height, as
     // a face without `vmtx` does.
     if (const std::optional<uint32_t> advance_f_unit =
-            face_->table().FindInSegments(advance_heights_, glyph)) {
+            face_->AsMachineFace()->table().FindInSegments(advance_heights_,
+                                                           glyph)) {
       float advance = *advance_f_unit * size_per_unit_;
       return advance;
     }
@@ -103,9 +118,9 @@ float OpenTypeVerticalData::AdvanceHeight(Glyph glyph) const {
   return height_fallback_;
 }
 
-float OpenTypeVerticalData::AdvanceHeightInCopy(const CopiedFace& copy,
-                                                hb_codepoint_t glyph) const {
-  const base::span<const uint16_t> heights = copy.advance_heights();
+float OpenTypeVerticalData::AdvanceHeightInFile(
+    base::span<const uint16_t> heights,
+    uint32_t glyph) const {
   if (!heights.empty()) {
     uint16_t advance_f_unit =
         heights[std::min(size_t{glyph}, heights.size() - 1)];
