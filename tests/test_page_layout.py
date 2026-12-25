@@ -1,12 +1,13 @@
 """The sizes that layout gives the boxes of a page, as getComputedStyle() has them, against Chrome 157.
 
-tests/layout_cases.js runs in the Page program, and what it gives is compared with what Chrome gave for the same script,
-which tests/data/layout_cases.json holds.
+tests/layout_cases.js and tests/inline_cases.js run in the Page program, and what each gives is compared with what
+Chrome gave for the same script, which tests/data/layout_cases.json and tests/data/inline_cases.json hold.
 
-The recording comes from Chrome for Testing 157.0.8103.79 on macOS, headless, twice with the same result.
+The recordings come from Chrome for Testing 157.0.8103.79 on macOS, headless, twice with the same result.
 docs/runtime.md, "Layout", says how a Page lays a document out and what it cannot lay out yet.
 """
 
+import functools
 import json
 import os
 import subprocess
@@ -21,18 +22,19 @@ _TESTS = Path(__file__).resolve().parent
 _PROGRAM_ENV_VAR = "MITTO_PAGE_PROGRAM"
 # That of the window in which Chrome ran the script.
 _VIEWPORT = "756x413"
-_CASES: dict[str, Any] = json.loads((_TESTS / "data" / "layout_cases.json").read_text(encoding="utf-8"))["cases"]
+_RECORDINGS = ("layout", "inline")
+_CASES: dict[str, dict[str, Any]] = {
+    recording: json.loads((_TESTS / "data" / f"{recording}_cases.json").read_text(encoding="utf-8"))["cases"]
+    for recording in _RECORDINGS
+}
 
 
-@pytest.fixture(scope="module")
-def cases() -> dict[str, Any]:
-    """Return what the cases gave in the Page program, or skip if the environment names none."""
-    program = os.environ.get(_PROGRAM_ENV_VAR)
-    if not program:
-        pytest.skip(f"no Page program; set {_PROGRAM_ENV_VAR} to run this test")
+@functools.cache
+def _run(program: str, recording: str) -> dict[str, Any]:
+    """Return what the cases of one script give in the Page program."""
     result = subprocess.run(
         [program, "--html=<!DOCTYPE html><body>", f"--viewport={_VIEWPORT}", "-"],
-        input=(_TESTS / "layout_cases.js").read_text(encoding="utf-8"),
+        input=(_TESTS / f"{recording}_cases.js").read_text(encoding="utf-8"),
         capture_output=True,
         encoding="utf-8",
         timeout=TIMEOUT_SECONDS,
@@ -43,10 +45,22 @@ def cases() -> dict[str, Any]:
     return record
 
 
-@pytest.mark.parametrize("name", list(_CASES))
-def test_a_case_gives_what_chrome_gives(cases: dict[str, Any], name: str) -> None:
-    assert cases[name] == _CASES[name]
+@pytest.fixture(scope="module")
+def program() -> str:
+    """Return the Page program, or skip if the environment names none."""
+    path = os.environ.get(_PROGRAM_ENV_VAR)
+    if not path:
+        pytest.skip(f"no Page program; set {_PROGRAM_ENV_VAR} to run this test")
+    return path
 
 
-def test_the_cases_are_those_of_the_recording(cases: dict[str, Any]) -> None:
-    assert list(cases) == list(_CASES)
+@pytest.mark.parametrize(
+    ("recording", "name"), [(recording, name) for recording in _CASES for name in _CASES[recording]]
+)
+def test_a_case_gives_what_chrome_gives(program: str, recording: str, name: str) -> None:
+    assert _run(program, recording)[name] == _CASES[recording][name]
+
+
+@pytest.mark.parametrize("recording", _RECORDINGS)
+def test_the_cases_are_those_of_the_recording(program: str, recording: str) -> None:
+    assert list(_run(program, recording)) == list(_CASES[recording])

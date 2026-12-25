@@ -13,12 +13,17 @@
 #include "mitto/dom/style_adjuster.h"
 
 #include <string_view>
+#include <utility>
 
 #include "base/strings/strcat.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/style_engine.h"
+#include "mitto/fonts/font.h"
+#include "mitto/fonts/font_description.h"
+#include "mitto/fonts/font_orientation.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
+#include "mitto/style/style_font.h"
 #include "mitto/test/dom/styled_document.h"
 #include "mitto/test/unit_test.h"
 
@@ -123,6 +128,50 @@ TEST(StyleAdjusterTest, AdjustForDisplayInlinify) {
       u"<div id=div></div></ruby>");
   document.Engine().UpdateStyles();
   EXPECT_EQ(document.StyleOf(u"div").Display(), EDisplay::kInlineBlock);
+}
+
+// Not one of Blink's tests: the fonts take the orientation of the writing mode
+// and `text-orientation`, which have none in horizontal and sideways writing,
+// and that of their parent in the parts of a table that writing-mode does not
+// apply to.
+TEST(StyleAdjusterTest, FontOrientation) {
+  using fonts::FontOrientation;
+  for (const auto& [markup, orientation] : {
+           std::pair<std::u16string_view, FontOrientation>{
+               u"<div id=target></div>", FontOrientation::kHorizontal},
+           {u"<div id=target style='writing-mode: vertical-rl'></div>",
+            FontOrientation::kVerticalMixed},
+           {u"<div id=target style='writing-mode: vertical-lr; "
+            u"text-orientation: upright'></div>",
+            FontOrientation::kVerticalUpright},
+           {u"<div id=target style='writing-mode: vertical-rl; "
+            u"text-orientation: sideways'></div>",
+            FontOrientation::kVerticalRotated},
+           {u"<div id=target style='writing-mode: vertical-rl; "
+            u"-webkit-text-orientation: upright'></div>",
+            FontOrientation::kVerticalUpright},
+           {u"<div id=target style='writing-mode: sideways-rl; "
+            u"text-orientation: upright'></div>",
+            FontOrientation::kHorizontal},
+           {u"<div style='writing-mode: vertical-rl; "
+            u"text-orientation: upright'><span id=target></span></div>",
+            FontOrientation::kVerticalUpright},
+           {u"<div style='writing-mode: vertical-rl'>"
+            u"<span id=target style='writing-mode: horizontal-tb'></span>"
+            u"</div>",
+            FontOrientation::kHorizontal},
+           {u"<div style='display: table'><div id=target "
+            u"style='display: table-row; writing-mode: vertical-rl'></div>"
+            u"</div>",
+            FontOrientation::kHorizontal},
+       }) {
+    const unit_test::ScopedTrace trace(markup);
+    const StyledDocument document(markup);
+    const ComputedStyle& style = document.StyleOf(u"target");
+    EXPECT_EQ(style.GetFontDescription().orientation, orientation);
+    EXPECT_EQ(style.GetFont()->GetFont().description().orientation,
+              orientation);
+  }
 }
 
 // https://drafts.csswg.org/css-color-adjust-1/#forced-colors-properties

@@ -136,7 +136,11 @@ class InlineItemsBuilder::TransformedString {
   const base::span<const uint32_t> length_map_;
 };
 
-InlineItemsBuilder::InlineItemsBuilder(InlineItems& items) : items_(items) {
+InlineItemsBuilder::InlineItemsBuilder(InlineItems& items)
+    : InlineItemsBuilder(items, /*is_text_combine=*/false) {}
+
+InlineItemsBuilder::InlineItemsBuilder(InlineItems& items, bool is_text_combine)
+    : items_(items), is_text_combine_(is_text_combine) {
   DCHECK(items.empty());
 }
 
@@ -205,6 +209,13 @@ void InlineItemsBuilder::AppendEmptyTextItem(LayoutText& layout_text) {
 void InlineItemsBuilder::AppendText(LayoutText& layout_text) {
   const OffsetMappingBuilder::SourceScope scope(mapping_builder_, &layout_text);
   if (layout_text.IsWordBreak()) {
+    if (is_text_combine_) [[unlikely]] {
+      // The texts of `text-combine-upright: all` make no chances of a break,
+      // but a <wbr> breaks the line there even with `overflow-wrap: normal`
+      // and `word-break: keep-all`.
+      Append(InlineItem::kText, kZeroWidthSpace, &layout_text);
+      return;
+    }
     AppendBreakOpportunity(layout_text);
     return;
   }
@@ -230,7 +241,8 @@ void InlineItemsBuilder::AppendText(const TransformedString& string,
   const ComputedStyle& style = layout_text.Style();
   if (style.ShouldPreserveWhiteSpaces()) {
     AppendPreserveWhitespace(string, layout_text);
-  } else if (style.ShouldPreserveBreaks() && !ruby_nesting_level_) {
+  } else if (style.ShouldPreserveBreaks() && !is_text_combine_ &&
+             !ruby_nesting_level_) {
     AppendPreserveNewline(string, layout_text);
   } else {
     AppendCollapseWhitespace(string, layout_text);
@@ -322,7 +334,7 @@ void InlineItemsBuilder::AppendCollapseWhitespace(
     // LayoutBR does not set preserve_newline, but should be preserved.
     if (space_run_has_newline && view.size() == 1 && layout_text.IsBR()) {
       // https://drafts.csswg.org/css-ruby/#anon-gen-unbreak
-      if (ruby_nesting_level_) {
+      if (is_text_combine_ || ruby_nesting_level_) [[unlikely]] {
         AppendTextItem(TransformedString(u" "), layout_text);
       } else {
         AppendForcedBreakCollapseWhitespace(layout_text);
@@ -445,6 +457,9 @@ uint32_t InlineItemsBuilder::InsertBreakOpportunityAfterLeadingPreservedSpaces(
     const TransformedString& string,
     LayoutText& layout_text,
     uint32_t start) {
+  if (is_text_combine_) [[unlikely]] {
+    return start;
+  }
   // Check if we are at a preserved space character and auto-wrap is enabled.
   const std::u16string_view view = string.View();
   if (!layout_text.Style().ShouldWrapLine() || start >= view.size() ||
@@ -484,7 +499,7 @@ void InlineItemsBuilder::AppendPreserveWhitespace(
     switch (character) {
       case kLineFeed:
         ++start;
-        if (ruby_nesting_level_) {
+        if (is_text_combine_ || ruby_nesting_level_) [[unlikely]] {
           AppendTextItem(TransformedString(u" "), layout_text);
           break;
         }
@@ -544,6 +559,9 @@ void InlineItemsBuilder::AppendPreserveNewline(const TransformedString& string,
 }
 
 void InlineItemsBuilder::AppendForcedBreak(LayoutText& layout_text) {
+  // Combined text ignores forced breaks.
+  // https://drafts.csswg.org/css-writing-modes-3/#text-combine-layout
+  DCHECK(!is_text_combine_);
   // At the forced break, add bidi controls to pop all contexts.
   // https://drafts.csswg.org/css-writing-modes-3/#bidi-embedding-breaks
   // These bidi controls need to be associated with the |layout_text| so
