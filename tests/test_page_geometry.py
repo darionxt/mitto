@@ -197,17 +197,15 @@ _READS = (
         # The mappings apply transforms, and motion paths but for these, which move a box's rects and not its sizes.
         ("<div style='transform: translateX(5px)'><p id=target></p></div>", ()),
         ("<div style='offset-path: circle(5px)'><p id=target></p></div>", ()),
-        (
-            "<div style='offset-path: path(\"M0 0H5\")'><p id=target></p></div>",
-            ("Element.prototype.getBoundingClientRect",),
-        ),
+        ("<div style='offset-path: path(\"M0 0H5\")'><p id=target></p></div>", ()),
+        ("<div style='offset-path: ray(0deg)'><p id=target></p></div>", ("Element.prototype.getBoundingClientRect",)),
         ("<div style='border-radius: 5px'><p id=target style='offset-path: border-box'></p></div>", ()),
         (
             "<div style='border-radius: 5px; corner-shape: bevel'><p id=target style='offset-path: border-box'></p></div>",
             ("Element.prototype.getBoundingClientRect",),
         ),
         # An inline box ignores one.
-        ("<p><span style='offset-path: path(\"M0 0H5\")'><img id=target></span></p>", ()),
+        ("<p><span style='offset-path: ray(0deg)'><img id=target></span></p>", ()),
         # A text field's scroll size is its client size, which Chrome's is while its value fits.
         ("<input id=target>", ()),
         ("<input id=target value=text>", ("Element.prototype.scrollWidth",)),

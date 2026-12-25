@@ -28,6 +28,8 @@ mitto_layout_sources = [
   "//mitto/layout/break_token.cc",
   "//mitto/layout/break_token.h",
   "//mitto/layout/casting.h",
+  "//mitto/layout/clip_path_clipper.cc",
+  "//mitto/layout/clip_path_clipper.h",
   "//mitto/layout/column_layout_algorithm.h",
   "//mitto/layout/constraint_space_builder.h",
   "//mitto/layout/disable_layout_side_effects_scope.cc",

@@ -1141,4 +1141,35 @@ TEST(MapCoordinatesTest, MotionPathOfABasicShape) {
             "190,40 20x20");
 }
 
+// A path() starts where the box is, and ends where it is not closed; a shape()
+// is in the containing block, and goes around.
+TEST(MapCoordinatesTest, MotionPathOfAPath) {
+  const LaidOutDocument document(
+      uR"HTML(<!doctype html>
+    <style>.box { width: 20px; height: 20px }</style>
+    <body style='margin:0'>
+    <div style='width:200px; height:100px'>
+      <div id='path' class='box' style='offset-path:path("M0 0H100V50");
+      offset-distance:120px'></div>
+      <div id='end' class='box' style='offset-path:path("M0 0H100");
+      offset-distance:300px'></div>
+      <div id='around' class='box' style='offset-path:path("M0 0H100V20H0Z");
+      offset-distance:290px'></div>
+      <div id='zoomed' style='width:10px; height:10px; zoom:2;
+      offset-path:path("M0 0H100"); offset-distance:50px'></div>
+      <div id='shape' class='box' style='offset-path:shape(from 0 0,
+      hline to 100%); offset-distance:50%'></div>
+    </div>
+  )HTML");
+  const auto rect_of = [&](std::u16string_view id) {
+    return Rounded(*document.ById(id).GetBoundingClientRectForBinding());
+  };
+
+  EXPECT_EQ(rect_of(u"path"), "90,10 20x20");
+  EXPECT_EQ(rect_of(u"end"), "90,10 20x20");
+  EXPECT_EQ(rect_of(u"around"), "40,30 20x20");
+  EXPECT_EQ(rect_of(u"zoomed"), "90,50 20x20");
+  EXPECT_EQ(rect_of(u"shape"), "90,-10 20x20");
+}
+
 }  // namespace mitto

@@ -118,6 +118,7 @@
 #include "base/types/optional_util.h"
 #include "mitto/css/css_identifier_value.h"
 #include "mitto/css/css_shape_values.h"
+#include "mitto/css/css_uri_value.h"
 #include "mitto/css/css_value_list.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
@@ -462,9 +463,31 @@ PointAndTangent CalculatePointAndTangentOnBasicShape(const ComputedStyle& style,
   return path.PointAndNormalAtLength(path_length);
 }
 
+// ComputedStyle::CalculatePointAndTangentOnPath().
+PointAndTangent CalculatePointAndTangentOnPath(const ComputedStyle& style,
+                                               const Path& path,
+                                               float zoom) {
+  float path_length = path.length();
+  float float_distance =
+      FloatValueForLength(style.OffsetDistance(), path_length * zoom) / zoom;
+  float computed_distance;
+  if (path.IsClosed() && path_length > 0) {
+    computed_distance = fmod(float_distance, path_length);
+    if (computed_distance < 0) {
+      computed_distance += path_length;
+    }
+  } else {
+    computed_distance = std::clamp(float_distance, 0.0f, path_length);
+  }
+  PointAndTangent path_position =
+      path.PointAndNormalAtLength(computed_distance);
+  path_position.point.Scale(zoom, zoom);
+  return path_position;
+}
+
 // The outline of a basic shape of an offset path, with a circle's or an
 // ellipse's center at `starting_point` where it gives none. nullopt for
-// path(), shape() and ray(), which are Known Gaps.
+// ray(), which is a Known Gap.
 std::optional<Path> MotionPathOfBasicShape(
     const ComputedStyle& style,
     const CssValue& shape,
@@ -503,7 +526,10 @@ void ApplyMotionPathTransform(const ComputedStyle& style,
   const CssValue& path_value = offset_path->First();
 
   PointAndTangent path_position;
-  if (!CssIdentifierValue::Is(path_value)) {
+  if (const auto* css_path = DynamicTo<CssPathValue>(&path_value)) {
+    path_position = CalculatePointAndTangentOnPath(
+        style, GetUnzoomedPath(*css_path), style.EffectiveZoom());
+  } else if (!CssIdentifierValue::Is(path_value)) {
     const gfx::RectF reference_box = GetReferenceBox(box, coord_box);
     const gfx::PointF offset_from_reference_box =
         GetOffsetFromContainingBlock(box) - reference_box.OffsetFromOrigin();
@@ -593,7 +619,8 @@ bool HasKnownGapOfMotionPath(const LayoutObject& object) {
   }
   const CssValue& path_value = offset_path->First();
   if (!CssIdentifierValue::Is(path_value)) {
-    return !HasBasicShapePath(path_value);
+    // ray() and url().
+    return CssRayValue::Is(path_value) || CssUriValue::Is(path_value);
   }
   const LayoutBox* containing_block = object.ContainingBlock();
   if (!containing_block) {

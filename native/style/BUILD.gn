@@ -156,6 +156,8 @@ source_set("style") {
     "style_variables.h",
     "style_will_change_data.cc",
     "style_will_change_data.h",
+    "svg_path_builder.cc",
+    "svg_path_builder.h",
     "system_colors.cc",
     "system_colors.h",
     "system_fonts.cc",
