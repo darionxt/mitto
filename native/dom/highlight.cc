@@ -115,6 +115,15 @@ bindings::PairIterationSource* Highlight::CreateIterationSource() {
       *this, entries_.CreateIterator());
 }
 
+std::vector<AbstractRange*> Highlight::GetRanges() const {
+  std::vector<AbstractRange*> ranges;
+  ranges.reserve(entries_.size());
+  for (const Entry* entry = entries_.head(); entry; entry = entry->next.Get()) {
+    ranges.push_back(entry->range.Get());
+  }
+  return ranges;
+}
+
 void Highlight::Add(AbstractRange* range) {
   if (entries_by_range_.contains(range)) {
     return;

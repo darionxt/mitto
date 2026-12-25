@@ -929,6 +929,17 @@ def test_the_cpp_types_of_what_permissions_and_geolocation_take() -> None:
     assert types.default_value(error_callback, "null", "a") == "v8::Local<v8::Function>()"
 
 
+def test_a_list_of_dictionaries_is_the_objects_that_the_class_makes() -> None:
+    # HighlightRegistry's highlightsFromPoint() gives a sequence<HighlightHitResult>, an array of the objects, as
+    # Blink's ToV8Traits<IDLSequence> of a dictionary makes it.
+    types = TypeMapper(frozenset(), frozenset({"HighlightHitResult"}))
+    result = IdlType(TypeKind.DICTIONARY, "HighlightHitResult")
+    results = IdlType(TypeKind.SEQUENCE, "sequence<HighlightHitResult>", members=(result,))
+
+    assert types.return_type(results, "a") == "std::vector<v8::Local<v8::Value>>"
+    assert types.to_v8(results, "x") == "ToV8Array(isolate, x)"
+
+
 def test_a_nullable_object_argument_is_empty_for_null_and_undefined_and_refuses_a_primitive() -> None:
     # XPathEvaluator's evaluate(), whose inResult is an optional object? = null.
     types = TypeMapper(frozenset(), frozenset())

@@ -28,6 +28,10 @@
 // Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights
 // reserved.
 // Copyright (C) 2011 Adobe Systems Incorporated. All rights reserved.
+// (C) 1999 Lars Knoll (knoll@kde.org)
+// Copyright (C) 2004, 2005, 2006, 2007 Apple Inc. All rights reserved.
+// Copyright (C) 2006 Andrew Wellington (proton@wiretapped.net)
+// Copyright (C) 2006 Graham Dennis (graham.dennis@gmail.com)
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -103,6 +107,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
+#include <optional>
 #include <unordered_map>
 #include <vector>
 
@@ -122,10 +128,14 @@
 #include "mitto/geometry/path.h"
 #include "mitto/layout/block_break_token.h"
 #include "mitto/layout/casting.h"
+#include "mitto/layout/inline/fragment_item.h"
+#include "mitto/layout/inline/inline_cursor.h"
+#include "mitto/layout/inline/offset_mapping.h"
 #include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_box_model_object.h"
 #include "mitto/layout/layout_inline.h"
 #include "mitto/layout/layout_object.h"
+#include "mitto/layout/layout_text.h"
 #include "mitto/layout/layout_view.h"
 #include "mitto/layout/physical_box_fragment.h"
 #include "mitto/layout/scrollbars.h"
@@ -180,6 +190,62 @@ bool IsTableOrTableCell(const Node& node) {
          element.HasHTMLTagName(u"th");
 }
 
+// LayoutInline::FirstLineBoxTopLeftInternal() and FirstLineBoxTopLeft(): the
+// corner of the first fragment of an inline box, culled or not, in the
+// fragment of the block that holds its lines, or none if the lines hold none.
+std::optional<PhysicalOffset> FirstLineBoxTopLeftInternal(
+    const LayoutInline& inline_box) {
+  if (!inline_box.IsInInlineFormattingContext()) {
+    return std::nullopt;
+  }
+  InlineCursor cursor;
+  cursor.MoveToIncludingCulledInline(inline_box);
+  if (!cursor) {
+    return std::nullopt;
+  }
+  return cursor.CurrentOffsetInFirstContainerFragment();
+}
+PhysicalOffset FirstLineBoxTopLeft(const LayoutInline& inline_box) {
+  return FirstLineBoxTopLeftInternal(inline_box).value_or(PhysicalOffset());
+}
+
+// LayoutInline::BoundingBoxRelativeToFirstFragment(): the bounds of the
+// fragments of an inline box, relative to the first.
+PhysicalRect BoundingBoxRelativeToFirstFragment(
+    const LayoutInline& inline_box) {
+  if (!inline_box.IsInInlineFormattingContext()) {
+    return PhysicalRect();
+  }
+  InlineCursor cursor;
+  cursor.MoveToIncludingCulledInline(inline_box);
+  PhysicalRect bounding_box;
+  std::optional<PhysicalOffset> first_fragment_offset;
+  for (; cursor; cursor.MoveToNextForSameLayoutObject()) {
+    PhysicalRect rect = cursor.CurrentRectInFirstContainerFragment();
+    if (!first_fragment_offset) {
+      // All fragment rectangles need to be relative to the first container
+      // fragment.
+      first_fragment_offset = rect.offset;
+    }
+    rect.offset -= *first_fragment_offset;
+    bounding_box.UniteIfNonZero(rect);
+  }
+  return bounding_box;
+}
+
+// Whether `target` is in an annotation of `start_object`, a ruby.
+bool IsInChildRubyText(const LayoutInline& start_object,
+                       const LayoutObject* target) {
+  if (!target || !start_object.IsInlineRuby() || &start_object == target) {
+    return false;
+  }
+  const LayoutObject* start_child = target;
+  while (start_child->Parent() != &start_object) {
+    start_child = start_child->Parent();
+  }
+  return start_child->IsInlineRubyText();
+}
+
 // LayoutBoxModelObject::AdjustedPositionRelativeTo().
 PhysicalOffset AdjustedPositionRelativeTo(const LayoutBoxModelObject& object,
                                           const PhysicalOffset& start_point,
@@ -223,8 +289,10 @@ PhysicalOffset AdjustedPositionRelativeTo(const LayoutBoxModelObject& object,
       }
     }
 
-    // Blink takes an inline offset parent's first line box's corner off
-    // here, which lines do not have yet.
+    if (const auto* inline_parent =
+            DynamicTo<LayoutInline>(offset_parent_object)) {
+      reference_point -= FirstLineBoxTopLeft(*inline_parent);
+    }
 
     if (const auto* box_parent = DynamicTo<LayoutBox>(offset_parent_object)) {
       if (!box_parent->IsBody()) {
@@ -974,6 +1042,47 @@ void QuadsInAncestor(const LayoutObject& object,
         ancestor, mode));
     return;
   }
+  // LayoutInline::QuadsForSelfInternal() of the border box: the rect of each
+  // of its fragments in the block that holds its lines, mapped from there, or
+  // one empty rect if the lines hold none. A ruby leaves its annotations out.
+  if (const auto* inline_box = DynamicTo<LayoutInline>(object)) {
+    bool found_quad = false;
+    if (inline_box->IsInInlineFormattingContext()) {
+      InlineCursor cursor;
+      cursor.MoveToIncludingCulledInline(*inline_box);
+      for (; cursor; cursor.MoveToNextForSameLayoutObject()) {
+        if (IsInChildRubyText(*inline_box,
+                              cursor.Current().GetLayoutObject())) {
+          continue;
+        }
+
+        PhysicalRect rect = cursor.CurrentRectInFirstContainerFragment();
+        rect.size.width = rect.size.width.ClampNegativeToZero();
+        rect.size.height = rect.size.height.ClampNegativeToZero();
+        quads.push_back(LocalRectToAncestorQuad(object, rect, ancestor, mode));
+        found_quad = true;
+      }
+    }
+    if (!found_quad) {
+      quads.push_back(
+          LocalRectToAncestorQuad(object, PhysicalRect(), ancestor, mode));
+    }
+    return;
+  }
+  // LayoutText::QuadsInAncestorInternal() and CollectLineBoxRects(): the rect
+  // of each of its items, in the block that holds its lines.
+  if (const auto* text = DynamicTo<LayoutText>(object)) {
+    if (!text->IsInInlineFormattingContext()) {
+      return;
+    }
+    InlineCursor cursor;
+    cursor.MoveTo(*text);
+    for (; cursor; cursor.MoveToNextForSameLayoutObject()) {
+      quads.push_back(LocalRectToAncestorQuad(
+          object, cursor.Current().RectInContainerFragment(), ancestor, mode));
+    }
+    return;
+  }
   // LayoutBox::QuadsInAncestorInternal(): the border box of each fragment, of
   // which a box has one until boxes break across fragmentainers, whose later
   // ones Blink places from the first.
@@ -1698,20 +1807,30 @@ Element* OffsetParent(const LayoutObject& object, const Element* base) {
 
 PhysicalOffset OffsetPoint(const LayoutBoxModelObject& object,
                            const Element* offset_parent) {
-  // LayoutBox::OffsetPoint(). LayoutInline's starts at its first line box's
-  // corner, which lines do not have yet.
+  // LayoutBox::OffsetPoint(), and LayoutInline's, which starts at its first
+  // line box's corner.
+  if (const auto* inline_box = DynamicTo<LayoutInline>(object)) {
+    return AdjustedPositionRelativeTo(object, FirstLineBoxTopLeft(*inline_box),
+                                      offset_parent);
+  }
   const auto* box = DynamicTo<LayoutBox>(object);
   return AdjustedPositionRelativeTo(
       object, box ? box->PhysicalLocation() : PhysicalOffset(), offset_parent);
 }
 
 LayoutUnit OffsetWidth(const LayoutBoxModelObject& object) {
+  if (const auto* inline_box = DynamicTo<LayoutInline>(object)) {
+    return BoundingBoxRelativeToFirstFragment(*inline_box).size.width;
+  }
   const auto* box = DynamicTo<LayoutBox>(object);
   return box ? BoundingBoxRelativeToFirstFragment(*box).size.width
              : LayoutUnit();
 }
 
 LayoutUnit OffsetHeight(const LayoutBoxModelObject& object) {
+  if (const auto* inline_box = DynamicTo<LayoutInline>(object)) {
+    return BoundingBoxRelativeToFirstFragment(*inline_box).size.height;
+  }
   const auto* box = DynamicTo<LayoutBox>(object);
   return box ? BoundingBoxRelativeToFirstFragment(*box).size.height
              : LayoutUnit();

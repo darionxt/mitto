@@ -45,8 +45,9 @@
 // point in it, and for a list-based test the nodes in the order they were hit.
 // A result lives as long as the hit test and the read that asked for it, so
 // it holds its nodes plainly, which the document keeps. There are no
-// scrollbars, links, images or editing positions in it: nothing that asks for
-// them is here.
+// scrollbars, links or images in it: nothing that asks for them is here.
+// GetPosition() gives the place of a caret at the point, which the layout
+// object hit finds (position_for_point.h).
 //
 // Upstream: third_party/blink/renderer/core/layout/hit_test_result.h
 // Upstream: third_party/blink/renderer/core/layout/hit_test_result.cc
@@ -57,12 +58,14 @@
 
 #include <vector>
 
+#include "mitto/dom/position.h"
 #include "mitto/geometry/physical_offset.h"
 #include "mitto/layout/geometry/physical_rect.h"
 #include "mitto/layout/hit_test_location.h"
 #include "mitto/layout/hit_test_request.h"
 #include "third_party/abseil-cpp/absl/container/flat_hash_set.h"
 #include "ui/gfx/geometry/point.h"
+#include "ui/gfx/geometry/rect.h"
 #include "v8/include/cppgc/macros.h"
 
 namespace mitto {
@@ -91,6 +94,10 @@ class HitTestResult {
   // Returns the hit-testable pseudo-element (::before, ::after, ::marker,
   // ::backdrop) if one was hit, otherwise falls back to InnerElement().
   Element* InnerPossiblyPseudoElement() const;
+
+  // The position of a caret at the point in the node hit, or null. The style
+  // and layout of its document are up to date.
+  PositionWithAffinity GetPosition() const;
 
   // The hit-tested point in the coordinates of the innerNode frame, the frame
   // containing innerNode.
@@ -127,6 +134,12 @@ class HitTestResult {
   ListBasedHitTestBehavior AddNodeToListBasedTestResult(Node*,
                                                         const HitTestLocation&,
                                                         const gfx::QuadF& quad);
+  // The same where the node's boxes are `region`, the union of the rects, as
+  // a cc::Region of them is.
+  ListBasedHitTestBehavior AddNodeToListBasedTestResult(
+      Node*,
+      const HitTestLocation&,
+      const std::vector<gfx::Rect>& region);
   void Append(const HitTestResult&);
 
   bool HasListBasedResult() const {

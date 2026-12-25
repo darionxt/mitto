@@ -25,6 +25,16 @@
 // Copyright (C) 1999 Lars Knoll (knoll@kde.org)
 // Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009 Apple Inc.
 //               All rights reserved.
+//           (C) 1999 Antti Koivisto (koivisto@kde.org)
+//           (C) 2001 Dirk Mueller (mueller@kde.org)
+//           (C) 2006 Alexey Proskuryakov (ap@webkit.org)
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2011, 2012 Apple Inc. All
+// rights reserved.
+// Copyright (C) 2008, 2009 Torch Mobile Inc. All rights reserved.
+// (http://www.torchmobile.com/)
+// Copyright (C) 2008, 2009, 2011, 2012 Google Inc. All rights reserved.
+// Copyright (C) 2010 Nokia Corporation and/or its subsidiary(-ies)
+// Copyright (C) Research In Motion Limited 2010-2011. All rights reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -66,24 +76,37 @@
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
 // DocumentOrShadowRoot's elementFromPoint() and elementsFromPoint(), as
-// Blink's TreeScope gives them: each brings the document's style and layout up
-// to date, takes a point of the viewport in CSS pixels to the view's pixels,
-// which the zoom of the Machine's display scales, hit tests the boxes of the
-// view (layout/paint_layer.h) and gives each element hit as the tree sees it.
+// Blink's TreeScope gives them, and a document's caretPositionFromPoint() and
+// caretRangeFromPoint(), as Blink's Document gives them: each brings the
+// document's style and layout up to date, takes a point of the viewport in
+// CSS pixels to the view's pixels, which the zoom of the Machine's display
+// scales, hit tests the boxes of the view (layout/paint_layer.h) and gives
+// each element hit, or the position there, as the tree sees it.
 //
 // Upstream: third_party/blink/renderer/core/dom/tree_scope.cc
+// Upstream: third_party/blink/renderer/core/dom/document.cc
 // Upstream: third_party/blink/renderer/core/dom/pseudo_element.cc
 // Upstream: third_party/blink/renderer/core/layout/layout_view.cc
 
+#include "mitto/dom/element_from_point.h"
+
+#include <algorithm>
 #include <optional>
 #include <string_view>
 #include <vector>
 
+#include "base/check.h"
+#include "mitto/bindings/dictionaries.h"
+#include "mitto/bindings/exception_state.h"
+#include "mitto/dom/caret_position.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/element_geometry.h"
 #include "mitto/dom/event_path.h"
+#include "mitto/dom/frame_selection.h"
 #include "mitto/dom/node.h"
+#include "mitto/dom/position.h"
+#include "mitto/dom/range.h"
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/style_engine.h"
 #include "mitto/dom/window.h"
@@ -99,6 +122,8 @@
 #include "ui/gfx/geometry/rect.h"
 #include "ui/gfx/geometry/rect_conversions.h"
 #include "ui/gfx/geometry/size.h"
+#include "v8/include/v8-exception.h"
+#include "v8/include/v8-isolate.h"
 
 namespace mitto {
 
@@ -137,31 +162,6 @@ bool PointInFrameContentIfVisible(Document& document,
 
   point_in_frame.Scale(layout_zoom_factor);
   return true;
-}
-
-// HitTestInDocumentImpl(), with LayoutView::HitTest(): what is at the point,
-// in CSS pixels of the viewport, or nothing for a point outside of it. `member`
-// is what asks, which a layout that is not Chrome's yet is reported for.
-std::optional<HitTestResult> HitTestInDocument(
-    Document& document,
-    double x,
-    double y,
-    std::string_view member,
-    HitTestRequest::HitTestRequestType request_type) {
-  gfx::PointF hit_point(x, y);
-  if (!PointInFrameContentIfVisible(document, hit_point)) {
-    return std::nullopt;
-  }
-
-  const HitTestLocation location(hit_point);
-  HitTestResult result(HitTestRequest(request_type), location);
-  // LayoutView::HitTest() hits nothing in a frame whose element has no box, as
-  // nothing prepares the paint of its view.
-  if (const LayoutView* const view = document.GetLayoutView()) {
-    ReportIfStandInLayout(*view, member);
-    HitTestView(*view, location, result);
-  }
-  return result;
 }
 
 // The element whose pseudo-element `element` is, through those of
@@ -259,7 +259,79 @@ std::vector<Element*> ElementsFromPointIn(const Node& scope_root,
   return elements;
 }
 
+// Blink's tree scope of a node: the shadow root whose tree holds it, or its
+// document.
+const Node& TreeScopeOf(const Node& node) {
+  if (const ShadowRoot* const root = node.ContainingShadowRoot()) {
+    return *root;
+  }
+  return node.GetDocument();
+}
+
+// Document::PositionAdjustedToTreeScope(): `position`, or before the host in
+// the tree whose root is `scope_root` of the shadow tree that holds it.
+Position PositionAdjustedToTreeScope(const Node& scope_root,
+                                     const Position& position) {
+  DCHECK(position.IsNotNull());
+  // Note: Since |Position::ComputeContainerNode()| returns |nullptr| if
+  // |position| is |BeforeAnchor| or |AfterAnchor|.
+  Node* const anchor_node = position.AnchorNode();
+  if (&TreeScopeOf(*anchor_node) == &scope_root) {
+    return position;
+  }
+  Node* const shadow_host = AncestorInTreeScope(scope_root, anchor_node);
+  return Position::BeforeNode(*shadow_host);
+}
+
+// Document::CreateRangeAdjustedToTreeScope(): a range collapsed at
+// `position`, as the tree whose root is `scope_root` sees it, whose boundary
+// points no check of a Range refuses.
+Range* CreateRangeAdjustedToTreeScope(const Node& scope_root,
+                                      const Position& position) {
+  const Position adjusted_position =
+      PositionAdjustedToTreeScope(scope_root, position);
+  Node* const container = adjusted_position.ComputeContainerNode();
+  const uint32_t offset = adjusted_position.ComputeOffsetInContainerNode();
+  v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+  const v8::TryCatch try_catch(isolate);
+  bindings::ExceptionState exception_state(isolate);
+  Range* const range = Range::Create(scope_root.GetDocument());
+  range->SetStart(container, offset, exception_state);
+  range->SetEnd(container, offset, exception_state);
+  return range;
+}
+
+// Document::CreateCaretPosition().
+CaretPosition* CreateCaretPosition(const Position& position) {
+  return bindings::MakeGarbageCollected<CaretPosition>(
+      position.AnchorNode(), position.ComputeOffsetInContainerNode());
+}
+
 }  // namespace
+
+// HitTestInDocumentImpl(), with LayoutView::HitTest(): what is at the point,
+// in CSS pixels of the viewport, or nothing for a point outside of it.
+std::optional<HitTestResult> HitTestInDocument(
+    Document& document,
+    double x,
+    double y,
+    std::string_view member,
+    HitTestRequest::HitTestRequestType request_type) {
+  gfx::PointF hit_point(x, y);
+  if (!PointInFrameContentIfVisible(document, hit_point)) {
+    return std::nullopt;
+  }
+
+  const HitTestLocation location(hit_point);
+  HitTestResult result(HitTestRequest(request_type), location);
+  // LayoutView::HitTest() hits nothing in a frame whose element has no box, as
+  // nothing prepares the paint of its view.
+  if (const LayoutView* const view = document.GetLayoutView()) {
+    ReportIfStandInLayout(*view, member);
+    HitTestView(*view, location, result);
+  }
+  return result;
+}
 
 Element* Document::ElementFromPoint(double x, double y) {
   return ElementFromPointIn(*this, x, y, "Document.prototype.elementFromPoint");
@@ -278,6 +350,54 @@ Element* ShadowRoot::ElementFromPoint(double x, double y) {
 std::vector<Element*> ShadowRoot::ElementsFromPoint(double x, double y) {
   return ElementsFromPointIn(*this, x, y,
                              "ShadowRoot.prototype.elementsFromPoint");
+}
+
+Range* Document::CaretRangeFromPoint(int32_t x, int32_t y) {
+  const std::optional<HitTestResult> result =
+      HitTestInDocument(*this, x, y, "Document.prototype.caretRangeFromPoint");
+  if (!result) {
+    return nullptr;
+  }
+  const PositionWithAffinity position_with_affinity = result->GetPosition();
+  if (position_with_affinity.IsNull()) {
+    return nullptr;
+  }
+
+  const Position range_compliant_position =
+      position_with_affinity.GetPosition().ParentAnchoredEquivalent();
+  return CreateRangeAdjustedToTreeScope(*this, range_compliant_position);
+}
+
+CaretPosition* Document::CaretPositionFromPoint(
+    float x,
+    float y,
+    const bindings::CaretPositionFromPointOptions& options) {
+  const std::optional<HitTestResult> result = HitTestInDocument(
+      *this, x, y, "Document.prototype.caretPositionFromPoint");
+  if (!result) {
+    return nullptr;
+  }
+  const PositionWithAffinity position_with_affinity = result->GetPosition();
+  if (position_with_affinity.IsNull()) {
+    return nullptr;
+  }
+
+  // Blink takes a position in a text control's inner editor to the control
+  // here, which the Runtime gives none.
+  Node* anchor_node = position_with_affinity.AnchorNode();
+  bool adjust_position = false;
+  while (anchor_node->IsInShadowTree() &&
+         !std::ranges::contains(options.shadow_roots,
+                                anchor_node->ContainingShadowRoot())) {
+    anchor_node = anchor_node->OwnerShadowHost();
+    adjust_position = true;
+  }
+  const Position adjusted_position =
+      adjust_position ? Position::InParentBeforeNode(*anchor_node)
+                      : position_with_affinity.GetPosition();
+  CHECK(!adjusted_position.IsNull());
+
+  return CreateCaretPosition(adjusted_position.ParentAnchoredEquivalent());
 }
 
 }  // namespace mitto

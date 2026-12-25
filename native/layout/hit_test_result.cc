@@ -44,12 +44,18 @@
 #include "mitto/layout/hit_test_result.h"
 
 #include <algorithm>
+#include <vector>
 
 #include "base/check.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/node.h"
+#include "mitto/dom/position.h"
 #include "mitto/dom/pseudo_element.h"
+#include "mitto/layout/geometry/physical_rect.h"
+#include "mitto/layout/layout_object.h"
+#include "mitto/layout/position_for_point.h"
 #include "mitto/style/computed_style_constants.h"
+#include "ui/gfx/geometry/rect.h"
 
 namespace mitto {
 
@@ -86,6 +92,42 @@ bool SupportsHitTesting(PseudoId pseudo_id) {
   }
 }
 
+// cc::Region::Contains() of a region that is the union of `rects`.
+bool RegionContains(const std::vector<gfx::Rect>& rects,
+                    const gfx::Rect& rect) {
+  if (rect.IsEmpty()) {
+    return false;
+  }
+  // Each cell between the edges of the rects is in one of them or in none.
+  std::vector<int> xs = {rect.x(), rect.right()};
+  std::vector<int> ys = {rect.y(), rect.bottom()};
+  for (const gfx::Rect& region_rect : rects) {
+    xs.push_back(std::clamp(region_rect.x(), rect.x(), rect.right()));
+    xs.push_back(std::clamp(region_rect.right(), rect.x(), rect.right()));
+    ys.push_back(std::clamp(region_rect.y(), rect.y(), rect.bottom()));
+    ys.push_back(std::clamp(region_rect.bottom(), rect.y(), rect.bottom()));
+  }
+  std::ranges::sort(xs);
+  std::ranges::sort(ys);
+  for (size_t i = 0; i + 1 < xs.size(); ++i) {
+    if (xs[i] == xs[i + 1]) {
+      continue;
+    }
+    for (size_t j = 0; j + 1 < ys.size(); ++j) {
+      if (ys[j] == ys[j + 1]) {
+        continue;
+      }
+      const gfx::Rect cell(xs[i], ys[j], xs[i + 1] - xs[i], ys[j + 1] - ys[j]);
+      if (std::ranges::none_of(rects, [&](const gfx::Rect& region_rect) {
+            return region_rect.Contains(cell);
+          })) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
 }  // namespace
 
 HitTestResult::HitTestResult(const HitTestRequest& other_request,
@@ -106,6 +148,45 @@ Element* HitTestResult::InnerPossiblyPseudoElement() const {
     return pseudo;
   }
   return inner_element_;
+}
+
+PositionWithAffinity HitTestResult::GetPosition() const {
+  Node* const node = inner_possibly_pseudo_node_;
+  if (!node) {
+    return PositionWithAffinity();
+  }
+  const LayoutObject* const layout_object = node->GetLayoutObject();
+  if (!layout_object) {
+    return PositionWithAffinity();
+  }
+
+  // The Runtime has no display locks, which Blink gives the start of the node
+  // of a locked layout object here.
+
+  if (PseudoElement* const pseudo = AsPseudoElement(node)) {
+    // Pseudo-elements can't serve as caret anchors. Blink moves the position
+    // in the originating element to the first or last place where a caret
+    // may be, MostForwardCaretPosition() and MostBackwardCaretPosition(),
+    // which the Runtime does not have: a Known Gap.
+    switch (pseudo->GetPseudoId()) {
+      case kPseudoIdBefore:
+      case kPseudoIdMarker:
+        // Map to the beginning of the originating element.
+        return PositionWithAffinity(
+            Position::FirstPositionInNode(*InnerNodeForHitTesting(*pseudo)));
+      case kPseudoIdAfter:
+        // Map to the end of the originating element.
+        return PositionWithAffinity(
+            Position::LastPositionInNode(*InnerNodeForHitTesting(*pseudo)));
+      case kPseudoIdCheckMark:
+        return PositionWithAffinity(
+            Position::FirstPositionInNode(*inner_node_));
+      default:
+        break;
+    }
+  }
+
+  return PositionForPoint(*layout_object, LocalPoint());
 }
 
 void HitTestResult::SetNodeAndPosition(Node* node,
@@ -172,6 +253,19 @@ ListBasedHitTestBehavior HitTestResult::AddNodeToListBasedTestResult(
   }
   return rect.Contains(location.BoundingBox()) ? kStopHitTesting
                                                : kContinueHitTesting;
+}
+
+ListBasedHitTestBehavior HitTestResult::AddNodeToListBasedTestResult(
+    Node* node,
+    const HitTestLocation& location,
+    const std::vector<gfx::Rect>& region) {
+  const ListBasedBehavior behavior = AddNodeToListBasedTestResultInternal(node);
+  if (!behavior.should_check_containment) {
+    return behavior.behavior;
+  }
+  return RegionContains(region, ToEnclosingRect(location.BoundingBox()))
+             ? kStopHitTesting
+             : kContinueHitTesting;
 }
 
 ListBasedHitTestBehavior HitTestResult::AddNodeToListBasedTestResult(

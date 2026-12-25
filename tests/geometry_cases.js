@@ -1,15 +1,18 @@
 // The geometry that CSSOM View gives scripts, which tests/test_page_geometry.py runs in the Page program and compares
 // with what Chrome 157 gave for the same script, in tests/data/geometry_cases.json. Its value is the record as JSON:
-// what each case gave, by name. No case has a scrollbar or a form control, or reads a place that text goes into. Images
-// without a source have a size in CSS, as Chrome shows their fallback content, whose line would go by the platform's
-// fonts. Motion paths follow basic shapes and boxes alone, as path(), shape(), ray() and url() are Known Gaps.
-// Hit tests find boxes alone, as inline content is hit as its block is, which is a Known Gap.
+// what each case gave, by name. No case has a scrollbar or a form control. Images without a source have a size in CSS,
+// as Chrome shows their fallback content, whose line would go by the platform's fonts. Motion paths follow basic shapes
+// and boxes alone, as path(), shape(), ray() and url() are Known Gaps. The cases of text read where its characters are
+// from the rects that each browser gives of them, and give what is found there and how rects relate, so that they hold
+// whatever the widths of the font's glyphs.
 
 (() => {
   const cases = {};
   const rect = (r) => `${r.x},${r.y} ${r.width}x${r.height}`;
   // As numbers, which the test compares to 1/1000 of a pixel, as a platform's sines may end in another last bit.
   const nearRect = (r) => [r.x, r.y, r.width, r.height];
+  // The distance of two places in a string, to 1/10000 of a pixel, as the places are not whole numbers.
+  const near = (v) => Math.round(v * 10000) / 10000 || 0;
   const name = (e) => (e === null ? "null" : e.id || e.localName);
   const offsets = (e) => `${e.offsetLeft},${e.offsetTop} ${e.offsetWidth}x${e.offsetHeight} ${name(e.offsetParent)}`;
   const sizes = (e) =>
@@ -864,6 +867,205 @@
     root.style.display = "none";
     states["in a hidden box"] = read();
     return states;
+  });
+  // The name of a node, and the text of a text node.
+  const nodeName = (n) => (n === null ? "null" : n.nodeType === Node.TEXT_NODE ? JSON.stringify(n.data) : name(n));
+  const center = (r) => [r.x + r.width / 2, r.y + r.height / 2];
+  // Whether a width is that of a collapsed range: its start is rounded down and its end up to 1/64 of a pixel, so it is
+  // 0 or that, as the font has it.
+  const isCollapsed = (width) => width >= 0 && width <= 1 / 64;
+  // A range of `node` from `start` to `end`.
+  const rangeOf = (node, start, end) => {
+    const range = new Range();
+    range.setStart(node, start);
+    range.setEnd(node, end);
+    return range;
+  };
+  run("rects of inline boxes and text", ({ root, element, each }) => {
+    root.innerHTML = `<div id=block><span id=first>ab</span> <span id=lines>c<br>d</span><b id=culled
+      ><i id=inside>e</i></b><span id=empty></span><span id=padded style="padding: 0 7px; border-left: 3px solid"
+      >f</span></div>`;
+    const { x } = root.getBoundingClientRect();
+    const block = element("block").getBoundingClientRect();
+    const first = element("first").getClientRects();
+    const lines = element("lines").getClientRects();
+    // The br has a rect of its own, at the end of the first line.
+    const lastLine = lines[lines.length - 1];
+    const padded = element("padded").getClientRects();
+    const text = rangeOf(element("first").firstChild, 0, 2).getClientRects();
+    const paddedText = rangeOf(element("padded").firstChild, 0, 1).getBoundingClientRect();
+    const left = (r) => near(r.x - x);
+    return {
+      first: `${first.length} ${left(first[0])} ${first[0].width > 0} ${first[0].bottom <= block.bottom}`,
+      lines: `${lines.length} ${lastLine.y > lines[0].y} ${left(lastLine)}`,
+      culled: `${element("culled").getClientRects().length} ${
+        rect(element("culled").getBoundingClientRect()) === rect(element("inside").getBoundingClientRect())
+      }`,
+      empty: element("empty").getClientRects().length,
+      padded: `${padded.length} ${near(padded[0].width - paddedText.width)}`,
+      text: `${text.length} ${left(text[0])} ${near(text[0].width - first[0].width)}`,
+      offsets: each((e) => `${e.offsetLeft > 0} ${e.offsetTop >= 0} ${name(e.offsetParent)}`),
+    };
+  });
+  run("rects of inline boxes that are all empty", ({ root, element }) => {
+    // The boxes of an empty line are 0 high and those beside the br as high as the font, so the bounds are named by the
+    // first rect that is the same.
+    root.innerHTML = `<p style="margin: 6px"><span id=empty></span><span id=around><span id=in></span></span></p>
+      <p style="margin: 6px"><span id=broken><span></span><br><span></span></span></p>`;
+    const { x } = root.getBoundingClientRect();
+    const read = (node) => {
+      const bounds = node.getBoundingClientRect();
+      const rects = [...node.getClientRects()].map(rect);
+      const place = `at ${rects.indexOf(rect(bounds))} ${near(bounds.x - x)}`;
+      return `${rects.length} ${place} ${bounds.width} ${bounds.height > 0}`;
+    };
+    const contents = new Range();
+    contents.selectNodeContents(element("broken"));
+    return {
+      elements: ["empty", "around", "in", "broken"].map((id) => `${id} ${read(element(id))}`),
+      offsets: ["empty", "around", "in", "broken"].map((id) => `${element(id).offsetLeft} ${element(id).offsetWidth}`),
+      range: read(contents),
+    };
+  });
+  run("offsets from an inline offset parent", ({ root, element }) => {
+    root.innerHTML = `<p style="position: relative; margin: 6px"><span id=around
+      style="position: relative; margin-left: 10px; border-left: 2px solid; padding-left: 5px"
+      ><b id=chip style="display: inline-block; width: 10px; height: 10px; margin-left: 3px"></b></span></p>`;
+    return ["around", "chip"].map((id) => `${id} ${element(id).offsetLeft} ${name(element(id).offsetParent)}`);
+  });
+  run("hit tests of text and inline boxes", ({ root, element }) => {
+    root.innerHTML = `<div id=line_plain><span id=plain>plain</span></div>
+      <div id=line_culled><b id=culled><i id=inner>nested</i></b></div>
+      <div id=line_none><span id=none style="pointer-events: none">none</span></div>
+      <div id=line_hidden><span id=hidden style="visibility: hidden">hidden</span></div>
+      <div id=line_padded><span id=padded style="padding: 0 10px; border-left: 2px solid">padded</span></div>
+      <div id=line_lifted><span id=lifted style="position: relative; left: 200px">lifted</span></div>
+      <div id=line_chip>a<span id=chip style="display: inline-block; width: 20px; height: 10px"></span></div>
+      <div id=line_block><span id=wrapper>a<div id=in_wrapper style="height: 10px"></div>b</span></div>`;
+    const at = ([px, py]) => {
+      const all = document.elementsFromPoint(px, py).map(name).join(",");
+      return `${name(document.elementFromPoint(px, py))} [${all}]`;
+    };
+    const centerOf = (id) => center(element(id).getClientRects()[0]);
+    const block = element("line_plain").getBoundingClientRect();
+    const padded = element("padded").getClientRects()[0];
+    const lifted = centerOf("lifted");
+    return {
+      plain: at(centerOf("plain")),
+      pastPlain: at([block.right - 1, centerOf("plain")[1]]),
+      inner: at(centerOf("inner")),
+      none: at(centerOf("none")),
+      hidden: at(centerOf("hidden")),
+      padding: at([padded.x + 5, padded.y + padded.height / 2]),
+      lifted: at(lifted),
+      leftOfLifted: at([lifted[0] - 200, lifted[1]]),
+      chip: at(centerOf("chip")),
+      inWrapper: at(centerOf("in_wrapper")),
+      wrapper: at(center(element("wrapper").getClientRects()[0])),
+    };
+  });
+  run("caret positions from points", ({ root, element }) => {
+    root.innerHTML = `<div id=block><span id=word>abcd</span></div>
+      <div id=two>first<br>second</div>
+      <div id=host></div>`;
+    const shadow = element("host").attachShadow({ mode: "open" });
+    shadow.innerHTML = "<span>shadow</span>";
+    const caret = (point, options) => {
+      const position = document.caretPositionFromPoint(...point, options);
+      return position === null ? "null" : `${nodeName(position.offsetNode)} ${position.offset}`;
+    };
+    const word = element("word").firstChild;
+    const char = (i) => rangeOf(word, i, i + 1).getBoundingClientRect();
+    const middle = (r) => r.y + r.height / 2;
+    const block = element("block").getBoundingClientRect();
+    const two = element("two").getBoundingClientRect();
+    const second = rangeOf(element("two").lastChild, 0, 1).getBoundingClientRect();
+    const inShadow = center(shadow.querySelector("span").getBoundingClientRect());
+    const range = document.caretRangeFromPoint(char(2).x + 1, middle(char(2)));
+    const clientRect = document.caretPositionFromPoint(char(1).x + 1, middle(char(1))).getClientRect();
+    return {
+      start: caret([char(0).x + 1, middle(char(0))]),
+      afterB: caret([char(1).right - 1, middle(char(1))]),
+      beforeC: caret([char(2).x + 1, middle(char(2))]),
+      pastEnd: caret([block.right - 1, middle(char(0))]),
+      firstLine: caret([two.right - 1, two.y + 2]),
+      secondLine: caret([two.right - 1, middle(second)]),
+      leftOfSecond: caret([two.x, middle(second)]),
+      shadow: `${caret(inShadow)} | ${caret(inShadow, { shadowRoots: [shadow] }).split(" ")[0]}`,
+      range: `${nodeName(range.startContainer)} ${range.startOffset} ${range.collapsed}`,
+      clientRect: `${isCollapsed(clientRect.width)} ${clientRect.height > 0} ${near(clientRect.x - char(1).x)}`,
+    };
+  });
+  run("rects of ranges", ({ root, element }) => {
+    root.innerHTML = `<div id=block>one <b id=bold>two</b><br>three<div id=inner style="height: 5px; width: 20px"></div
+      ></div>`;
+    const block = element("block");
+    const across = new Range();
+    across.setStart(block.firstChild, 1);
+    across.setEnd(block.childNodes[3], 2);
+    const whole = new Range();
+    whole.selectNodeContents(block);
+    const node = new Range();
+    node.selectNode(element("inner"));
+    const collapsed = rangeOf(block.firstChild, 2, 2);
+    const bounds = across.getBoundingClientRect();
+    const bold = element("bold").getBoundingClientRect();
+    const sameAsInner = rect(node.getBoundingClientRect()) === rect(element("inner").getBoundingClientRect());
+    return {
+      across: `${across.getClientRects().length} ${bounds.height > bold.height} ${bounds.right >= bold.right}`,
+      whole: whole.getClientRects().length,
+      node: `${node.getClientRects().length} ${sameAsInner}`,
+      collapsed: `${collapsed.getClientRects().length} ${isCollapsed(collapsed.getBoundingClientRect().width)}`,
+      detached: rect(rangeOf(document.createTextNode("x"), 0, 1).getBoundingClientRect()),
+    };
+  });
+  run("highlights from points", ({ root, element }) => {
+    root.innerHTML = `<div id=block><span id=word>abcdef</span> <span id=other>ghi</span></div><div id=host></div>`;
+    const shadow = element("host").attachShadow({ mode: "open" });
+    shadow.innerHTML = "<span>shadowed</span>";
+    const word = element("word").firstChild;
+    const shadowed = shadow.querySelector("span").firstChild;
+    const staticRange = (startOffset, endOffset) =>
+      new StaticRange({ startContainer: word, startOffset, endContainer: word, endOffset });
+    const highlights = {
+      low: new Highlight(rangeOf(word, 0, 4)),
+      high: new Highlight(rangeOf(word, 2, 6), rangeOf(word, 5, 6)),
+      later: new Highlight(rangeOf(word, 3, 5)),
+      collapsed: new Highlight(rangeOf(word, 1, 1)),
+      fixed: new Highlight(staticRange(4, 6)),
+      backwards: new Highlight(staticRange(5, 1)),
+      inShadow: new Highlight(rangeOf(shadowed, 0, 8)),
+    };
+    highlights.high.priority = 1;
+    for (const [key, highlight] of Object.entries(highlights)) {
+      CSS.highlights.set(key, highlight);
+    }
+    const names = new Map(Object.entries(highlights).map(([key, highlight]) => [highlight, key]));
+    const at = (point, options) =>
+      CSS.highlights
+        .highlightsFromPoint(...point, options)
+        .map((r) => `${names.get(r.highlight)}:${r.ranges.length}`)
+        .join(",");
+    const char = (i) => center(rangeOf(word, i, i + 1).getBoundingClientRect());
+    const block = element("block").getBoundingClientRect();
+    const inShadow = center(shadow.querySelector("span").getBoundingClientRect());
+    try {
+      return {
+        a: at(char(0)),
+        c: at(char(2)),
+        d: at(char(3)),
+        f: at(char(5)),
+        other: at(center(element("other").getBoundingClientRect())),
+        pastLine: at([block.right - 1, char(0)[1]]),
+        shadow: `${at(inShadow)} | ${at(inShadow, { shadowRoots: [shadow] })}`,
+        removed: (() => {
+          CSS.highlights.delete("high");
+          return at(char(2));
+        })(),
+      };
+    } finally {
+      CSS.highlights.clear();
+    }
   });
   run("hit tests outside the viewport", () =>
     [

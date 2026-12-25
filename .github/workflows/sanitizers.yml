@@ -88,6 +88,7 @@ on:
       - tests/data/positional_html_cases.json
       - tests/data/registered_property_cases.json
       - tests/data/registered_property_style_cases.json
+      - tests/data/ruby_rect_cases.json
       - tests/data/sanitizer_cases.json
       - tests/data/select_option_cases.json
       - tests/data/select_option_page.html
@@ -134,6 +135,7 @@ on:
       - tests/page_protocol.py
       - tests/registered_property_cases.js
       - tests/registered_property_style_cases.js
+      - tests/ruby_rect_cases.js
       - tests/sanitizer_cases.js
       - tests/select_option_cases.js
       - tests/selected_content_cases.js
