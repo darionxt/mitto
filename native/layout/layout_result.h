@@ -23,6 +23,8 @@
 #include "mitto/layout/constraint_space.h"
 #include "mitto/layout/exclusions/exclusion_space.h"
 #include "mitto/layout/geometry/bfc_offset.h"
+#include "mitto/layout/geometry/box_strut.h"
+#include "mitto/layout/geometry/logical_offset.h"
 #include "mitto/layout/geometry/margin_strut.h"
 #include "mitto/layout/physical_fragment.h"
 #include "v8/include/cppgc/garbage-collected.h"
@@ -144,6 +146,19 @@ class LayoutResult final : public cppgc::GarbageCollected<LayoutResult> {
     return intrinsic_block_size_;
   }
 
+  // How much the annotations of a line overflow from it at the block-end side.
+  // This never is negative.
+  LayoutUnit AnnotationOverflow() const {
+    return rare_data_ ? rare_data_->annotation_overflow : LayoutUnit();
+  }
+
+  // The amount of available space for block-start side annotations of the
+  // next box.
+  // This never is negative.
+  LayoutUnit BlockEndAnnotationSpace() const {
+    return rare_data_ ? rare_data_->block_end_annotation_space : LayoutUnit();
+  }
+
   // Where the next line starts at the earliest, after a <br> that clears the
   // floats.
   std::optional<LayoutUnit> ClearanceAfterLine() const {
@@ -197,6 +212,22 @@ class LayoutResult final : public cppgc::GarbageCollected<LayoutResult> {
     return grid_layout_data_.Get();
   }
 
+  // For an absolutely positioned or fixed box, what its container worked out
+  // for it: its offset in the container's border box, in the container's
+  // writing direction, and the absolutized insets, which are not necessarily
+  // those of the box. The container sets them, also on a result that comes from
+  // the cache.
+  LogicalOffset OutOfFlowPositionedOffset() const {
+    return rare_data_ ? rare_data_->oof_positioned_offset : LogicalOffset();
+  }
+  BoxStrut OutOfFlowInsetsForGetComputedStyle() const {
+    return rare_data_ ? rare_data_->oof_insets_for_get_computed_style
+                      : BoxStrut();
+  }
+  void SetOutOfFlowPosition(
+      const LogicalOffset& offset,
+      const BoxStrut& insets_for_get_computed_style) const;
+
 #if DCHECK_IS_ON()
   // Checks that a result that simplified layout gave is the one that a whole
   // layout would have given.
@@ -218,6 +249,10 @@ class LayoutResult final : public cppgc::GarbageCollected<LayoutResult> {
     std::optional<int> lines_until_clamp;
     std::optional<LayoutUnit> line_box_bfc_block_offset;
     std::optional<LayoutUnit> clearance_after_line;
+    LogicalOffset oof_positioned_offset;
+    BoxStrut oof_insets_for_get_computed_style;
+    LayoutUnit annotation_overflow;
+    LayoutUnit block_end_annotation_space;
   };
 
   // Sets up what every builder has.
@@ -231,7 +266,7 @@ class LayoutResult final : public cppgc::GarbageCollected<LayoutResult> {
       LayoutUnit bfc_line_offset,
       LayoutUnit block_offset_delta);
 
-  RareData& EnsureRareData();
+  RareData& EnsureRareData() const;
 
 #if DCHECK_IS_ON()
   void AssertSoleBoxFragment() const;
@@ -242,7 +277,7 @@ class LayoutResult final : public cppgc::GarbageCollected<LayoutResult> {
   // Blink keeps it in its rare data, which is on its heap. This rare data is
   // not, so the result traces it itself.
   cppgc::Member<const GridLayoutData> grid_layout_data_;
-  std::unique_ptr<RareData> rare_data_;
+  mutable std::unique_ptr<RareData> rare_data_;
   const LayoutUnit bfc_line_offset_;
   const std::optional<LayoutUnit> bfc_block_offset_;
   LayoutUnit intrinsic_block_size_;

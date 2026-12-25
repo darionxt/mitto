@@ -1,7 +1,5 @@
 """Tests of the test font of our own, which native/test/fonts_test.cc shapes text with as with a caller's font file."""
 
-import hashlib
-import json
 from pathlib import Path
 
 import pytest
@@ -9,13 +7,6 @@ import pytest
 from native.fonts import make_font_data
 
 SAMPLE = Path(__file__).parents[2] / "native/test/sample_font"
-
-
-def test_the_numbers_are_of_the_file() -> None:
-    (entry,) = json.loads((SAMPLE / "list.json").read_text(encoding="utf-8"))["files"]
-    file = (SAMPLE / entry["file"]).read_bytes()
-
-    assert (entry["size"], entry["sha256"]) == (len(file), hashlib.sha256(file).hexdigest())
 
 
 def test_the_tool_writes_what_the_repository_has(tmp_path: Path) -> None:

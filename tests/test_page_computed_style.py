@@ -236,7 +236,8 @@ def test_a_style_writes_the_style_attribute_where_chrome_does(rules: str, attrib
         ("<li style='list-style: none url(a)'></li>", "::marker", True),
         ("<style>li::marker { content: 'a' }</style><li style='list-style-type: none'></li>", "::marker", True),
         ("<style>li::marker { content: none }</style><li></li>", "::marker", False),
-        ("<style>dialog::backdrop { opacity: .5 }</style><dialog></dialog>", "::backdrop", True),
+        # A modal dialog's backdrop has a box in the top layer, laid out as Chrome's.
+        ("<style>dialog::backdrop { opacity: .5 }</style><dialog></dialog>", "::backdrop", False),
         ("<input placeholder=a>", "::placeholder", True),
         ("<input placeholder=a style='display: none'>", "::placeholder", False),
         ("<input type=file>", "::file-selector-button", True),

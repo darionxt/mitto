@@ -134,8 +134,12 @@ std::optional<Typeface> MatchUniqueName(const FontTable& table,
   // Chrome opens the font's file, where a variable font is as its file has it,
   // whichever of its instances has the name.
   const FontNumbers font = table.Font(*found);
-  return Typeface{table.Face(font.face).of_face, font.family, StyleOf(font),
-                  false};
+  const uint32_t face = table.Face(font.face).of_face;
+  FontStyle style = StyleOf(font);
+  if (face != font.face) {
+    style.weight = static_cast<int>(table.Face(face).weight);
+  }
+  return Typeface{face, font.family, style, false};
 }
 
 std::optional<Typeface> MatchCharacter(const FontTable& table,

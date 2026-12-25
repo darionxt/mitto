@@ -20,6 +20,7 @@
 
 #include "mitto/layout/layout_view.h"
 
+#include "mitto/dom/box_tree.h"
 #include "mitto/dom/document.h"
 
 namespace mitto {
@@ -28,6 +29,11 @@ LayoutView::LayoutView(Document& document) : LayoutBlockFlow(&document) {
   AddType(kView);
   SetInline(false);
   SetIntrinsicLogicalWidthsDirty(kMarkOnlyThis);
+}
+
+void LayoutView::Trace(cppgc::Visitor* visitor) const {
+  visitor->Trace(box_tree_);
+  LayoutBlockFlow::Trace(visitor);
 }
 
 const char* LayoutView::GetName() const {
@@ -46,6 +52,14 @@ void LayoutView::SetInitialContainingBlockSize(const PhysicalSize& size) {
   initial_containing_block_size_ = size;
   ++initial_containing_block_resizes_;
   SetChildNeedsLayout();
+}
+
+void LayoutView::SetContainsAnnotations() {
+  if (contains_annotations_) {
+    return;
+  }
+  contains_annotations_ = true;
+  SetNeedsLayout();
 }
 
 bool LayoutView::AffectedByResizedInitialContainingBlock(

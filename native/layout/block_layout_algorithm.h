@@ -39,6 +39,12 @@ class PhysicalFragment;
 struct PreviousInflowPosition {
   LayoutUnit logical_block_offset;
   MarginStrut margin_strut;
+  // > 0: Block-end annotation space of the previous line
+  // < 0: Block-end annotation overflow of the previous line
+  //  0: No annotation space and no annotation overflow
+  LayoutUnit block_end_annotation_space;
+  // Block-end annotation space of the previous sibling block.
+  LayoutUnit previous_sibling_block_end_annotation_space;
   bool self_collapsing_child_had_clearance;
 };
 
@@ -119,6 +125,9 @@ class BlockLayoutAlgorithm
                             bool is_new_fc,
                             LayoutUnit* additional_line_offset);
 
+  // How much room the annotations of the first line have over it.
+  LayoutUnit ComputeInitialBlockStartAnnotationSpace() const;
+
   // Creates a new constraint space for the current child.
   ConstraintSpace CreateConstraintSpaceForChild(
       const LayoutInputNode child,
@@ -127,7 +136,9 @@ class BlockLayoutAlgorithm
       const LogicalSize child_available_size,
       bool is_new_fc,
       const std::optional<LayoutUnit> bfc_block_offset = std::nullopt,
-      bool has_clearance_past_adjoining_floats = false);
+      bool has_clearance_past_adjoining_floats = false,
+      LayoutUnit block_start_annotation_space = LayoutUnit(),
+      LayoutUnit previous_sibling_block_end_annotation_space = LayoutUnit());
 
   // @return Estimated BFC block offset for the "to be layout" child.
   InflowChildData ComputeChildData(const PreviousInflowPosition&,

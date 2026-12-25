@@ -6,6 +6,7 @@
 
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "base/check_op.h"
@@ -14,6 +15,7 @@
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/string_util.h"
+#include "base/strings/utf_string_conversions.h"
 #include "mitto/fonts/font.h"
 #include "mitto/fonts/shape_result.h"
 #include "mitto/fonts/simple_font_data.h"
@@ -25,6 +27,7 @@
 #include "mitto/layout/constraint_space_builder.h"
 #include "mitto/layout/geometry/bfc_offset.h"
 #include "mitto/layout/inline/inline_child_layout_context.h"
+#include "mitto/layout/inline/inline_cursor.h"
 #include "mitto/layout/inline/inline_item.h"
 #include "mitto/layout/inline/inline_node.h"
 #include "mitto/layout/inline/inline_node_data.h"
@@ -261,6 +264,34 @@ TEST(InlineLayoutAlgorithmTest, VerticalAlignTopAndBottom) {
   EXPECT_EQ(LinesOf(bottom.Block())[0].height, LayoutUnit(100));
 }
 
+// `super` raises a text by a third of its parent's em and a pixel, and `sub`
+// lowers it by a fifth and a pixel, whatever size `font-size-adjust` gives the
+// font.
+TEST(InlineLayoutAlgorithmTest, VerticalAlignSuperAndSub) {
+  for (const std::u16string_view adjust : {u"", u"; font-size-adjust: 1"}) {
+    for (const auto& [align, shift] : {
+             std::pair<std::u16string_view, int>{u"super", -11},
+             {u"sub", 7},
+         }) {
+      SCOPED_TRACE(base::UTF16ToUTF8(base::StrCat({align, adjust})));
+      const InlineTreeForTest tree(
+          base::StrCat({u"<div style='font-size: 30px", adjust,
+                        u"'>a<span id=span style='vertical-align: ", align,
+                        u"'>a</span></div>"}));
+      LayOut(&tree.Block(), 800);
+      InlineCursor text;
+      text.MoveTo(*tree.Block().FirstChild());
+      ASSERT_TRUE(text);
+      InlineCursor shifted;
+      shifted.MoveTo(*tree.BoxOf(u"span").SlowFirstChild());
+      ASSERT_TRUE(shifted);
+      EXPECT_EQ(shifted.Current().RectInContainerFragment().offset.top -
+                    text.Current().RectInContainerFragment().offset.top,
+                LayoutUnit(shift));
+    }
+  }
+}
+
 TEST(InlineLayoutAlgorithmTest, TextAlign) {
   const LayoutUnit hello = WidthOf(u"<div>Hello</div>");
 
@@ -432,13 +463,19 @@ TEST(InlineLayoutAlgorithmTest, ContentSizesWithTabs) {
   }
 }
 
-// Ruby text sits on the line beside its base until ruby is laid out, and the
-// max-content width takes it as the line does.
+// The max-content width takes a ruby column as the line does, with an
+// annotation that is wider than its base and hangs over the text around it, and
+// with one that is not.
 TEST(InlineLayoutAlgorithmTest, ContentSizesWithRuby) {
-  constexpr std::u16string_view kMarkup =
-      u"<div>AB <ruby>C<rt>DEFGHIJ</rt></ruby> KL</div>";
-  EXPECT_EQ(InlineTreeForTest(kMarkup).ContentSizes().max_size,
-            WidthOf(kMarkup));
+  for (const std::u16string_view markup : {
+           u"<div>AB <ruby>C<rt>DEFGHIJ</rt></ruby> KL</div>",
+           u"<div>AB<ruby>C<rt>DEFGHIJ</rt></ruby>KL</div>",
+           u"<div>AB <ruby>CDEFGHIJ<rt>D</rt></ruby> KL</div>",
+       }) {
+    SCOPED_TRACE(markup);
+    EXPECT_EQ(InlineTreeForTest(markup).ContentSizes().max_size,
+              WidthOf(markup));
+  }
 }
 
 // The first line takes text-indent in both. A negative one leaves the first

@@ -1,4 +1,5 @@
-"""The sizes that layout gives the items and tracks of grids, as getComputedStyle() has them, against Chrome 157.
+"""The sizes that layout gives the items and tracks of grids, as getComputedStyle() has them, and the places of their
+positioned boxes, against Chrome 157.
 
 tests/grid_cases.js runs in the Page program, and what it gives is compared with what Chrome gave for the same script,
 which tests/data/grid_cases.json holds.

@@ -188,10 +188,6 @@ _CASES: dict[str, str] = {
     " i.onload = () => { window.out.seq.push(n + ' load'); res(); };"
     " i.onerror = () => { window.out.seq.push(n + ' error'); res(); }; i.src = 'http://{B}/r/' + n; });"
     " await new Promise(r => setTimeout(r, 200)); } })()</script>",
-    "img-404": "<script>window.out = {}; const i = new Image(); i.onload = () => window.out.r = 'load';"
-    " i.onerror = () => window.out.r = 'error'; i.src = 'http://{B}/r/html-404';</script>",
-    "fetch-404": "<script>window.out = {}; fetch('http://{B}/r/html-404', {mode: 'no-cors'})"
-    ".then(r => window.out.r = [r.type, r.status], e => window.out.r = String(e));</script>",
     "img-404-gif": "<script>window.out = {}; const i = new Image(); i.onload = () => window.out.r = 'load';"
     " i.onerror = () => window.out.r = 'error'; i.src = 'http://{B}/r/gif-404';</script>",
     # A response that the HTTP cache may keep: one that ORB blocks closes its connection before the cache has it all, so

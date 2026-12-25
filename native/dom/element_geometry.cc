@@ -30,9 +30,6 @@
 // Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2012 Apple Inc.
 //               All rights reserved.
 // Copyright (C) 2009 Google Inc. All rights reserved.
-// Copyright (C) 2003, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc. All
-// rights reserved.
-// Copyright (C) 2006 Graham Dennis (graham.dennis@gmail.com)
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -92,7 +89,6 @@
 // Upstream: third_party/blink/renderer/core/layout/layout_object.h
 // Upstream: third_party/blink/renderer/core/layout/layout_view.cc
 // Upstream: third_party/blink/renderer/core/scroll/scrollable_area.cc
-// Upstream: third_party/blink/renderer/core/style/computed_style.h
 
 #include <algorithm>
 #include <string_view>
@@ -117,6 +113,7 @@
 #include "mitto/layout/layout_view.h"
 #include "mitto/layout/map_coordinates.h"
 #include "mitto/layout/scrollbars.h"
+#include "mitto/layout/used_lengths.h"
 #include "mitto/style/computed_style.h"
 #include "ui/gfx/geometry/quad_f.h"
 #include "ui/gfx/geometry/rect_f.h"
@@ -144,22 +141,29 @@ void UpdateStyleAndLayoutTreeForNode(const Node& node) {
   }
 }
 
-// Whether the geometry that layout gives `layout_object` may not be Chrome's:
-// once a box of the document is laid out by what only stands in for its kind
-// of layout, as a table is; for a box positioned out of flow, or in
-// one, which layout does not place yet; and for an inline box or text, which
-// have no rects yet.
-bool IsKnownGapOfLayout(const LayoutObject& layout_object) {
-  if (layout_object.View()->HasStandInLayout() || !layout_object.IsBox()) {
+// Whether the place of `layout_object` goes by an inline box in a way that
+// layout does not follow yet: its position, or that of a box around it, is
+// computed against one, or it is in a sticky one, which does not move.
+bool IsPlacedByInlineBox(const LayoutObject& layout_object) {
+  if (GoesByInlineContainer(layout_object)) {
     return true;
   }
-  for (const LayoutObject* object = &layout_object;
-       object && !object->IsLayoutView(); object = object->Parent()) {
-    if (object->IsOutOfFlowPositioned()) {
+  for (const LayoutObject* object = &layout_object; object;
+       object = object->Parent()) {
+    if (object->IsStickyPositioned() && !object->IsBox()) {
       return true;
     }
   }
   return false;
+}
+
+// Whether the geometry that layout gives `layout_object` may not be Chrome's:
+// once a box of the document is laid out by what only stands in for its kind
+// of layout, as a table is; for a box that an inline box places; and for an
+// inline box or text, which have no rects yet.
+bool IsKnownGapOfLayout(const LayoutObject& layout_object) {
+  return layout_object.View()->HasStandInLayout() || !layout_object.IsBox() ||
+         IsPlacedByInlineBox(layout_object);
 }
 
 // Reports `member` as a Known Gap, as getComputedStyle() reports a length
@@ -181,34 +185,24 @@ void ReportIfKnownGapOfLayout(const Element& element, std::string_view member) {
   }
 }
 
-// Whether a transform moves `layout_object` or a box that it is in, which the
-// mappings do not apply yet: that of transform, translate, rotate, scale or a
-// motion path, as ComputedStyle::HasTransform() has them, on a box, as
-// LayoutObject::HasTransform() takes them, which an inline box ignores. An
-// animation changes no style yet, so it moves nothing here either.
-bool IsInTransformedBox(const LayoutObject& layout_object) {
+// Whether `layout_object`, or a box that it is in, has a motion path that the
+// mappings do not follow as Chrome does.
+bool IsOnKnownGapOfMotionPath(const LayoutObject& layout_object) {
   for (const LayoutObject* object = &layout_object;
        object && !object->IsLayoutView(); object = object->Parent()) {
-    if (!object->IsBox()) {
-      continue;
-    }
-    const ComputedStyle& style = object->Style();
-    if (!style.Transform().empty() || style.Translate() || style.Rotate() ||
-        style.Scale() || style.OffsetPath() ||
-        (!style.OffsetPosition().X().IsAuto() &&
-         !style.OffsetPosition().X().IsNone())) {
+    if (HasKnownGapOfMotionPath(*object)) {
       return true;
     }
   }
   return false;
 }
 
-// The same for the rects of `element` in the viewport, which a transform on
+// The same for the rects of `element` in the viewport, which a motion path on
 // the way moves too.
 void ReportIfKnownGapOfRects(const Element& element, std::string_view member) {
   if (const LayoutObject* const layout_object = element.GetLayoutObject();
       layout_object && (IsKnownGapOfLayout(*layout_object) ||
-                        IsInTransformedBox(*layout_object))) {
+                        IsOnKnownGapOfMotionPath(*layout_object))) {
     ReportKnownGap(member);
   }
 }

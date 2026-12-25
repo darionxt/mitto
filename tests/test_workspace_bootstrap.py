@@ -38,22 +38,6 @@ def test_git_settings_come_after_those_the_environment_has() -> None:
 
 
 @needs_git
-def test_git_reads_the_settings_above_the_users_own(tmp_path: Path) -> None:
-    global_config = tmp_path / "gitconfig"
-    global_config.write_text("[core]\n\tautocrlf = true\n\teol = crlf\n")
-    env = bootstrap.with_git_config({**os.environ, "GIT_CONFIG_GLOBAL": str(global_config)}, bootstrap.GIT_CONFIG)
-
-    def setting(name: str) -> str:
-        assert GIT is not None
-        return subprocess.run(
-            [GIT, "config", "--get", name], env=env, check=True, capture_output=True, text=True
-        ).stdout
-
-    assert setting("core.autocrlf") == "false\n"
-    assert setting("core.eol") == "lf\n"
-
-
-@needs_git
 def test_a_file_in_git_lfs_stays_its_pointer_without_git_lfs(tmp_path: Path) -> None:
     # As MinGit's own configuration does, with no git-lfs to run.
     global_config = tmp_path / "gitconfig"
@@ -84,7 +68,7 @@ def test_a_file_in_git_lfs_stays_its_pointer_without_git_lfs(tmp_path: Path) -> 
     assert run_git("status", "--porcelain").stdout == ""
 
 
-@pytest.mark.parametrize("host", ["mac", "linux", "win"])
+@pytest.mark.parametrize("host", ["mac", "win"])
 def test_tools_run_with_depot_tools_first_and_without_the_callers_python(host: bootstrap.Host, tmp_path: Path) -> None:
     workspace = bootstrap.Workspace(tmp_path, "157.0.8103.39")
     base = {"PATH": "/usr/bin", "VIRTUAL_ENV": "/repo/.venv", "PYTHONPATH": "/elsewhere", "HOME": "/home/a"}

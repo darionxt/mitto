@@ -79,6 +79,9 @@ hb_bool_t GetGlyph(hb_font_t*,
                    hb_codepoint_t* glyph,
                    void*) {
   const HarfBuzzFace& face = FaceOf(font_data);
+  if (face.range_set() && !face.range_set()->Contains(unicode)) {
+    return false;
+  }
 
   // If the system fonts do not have a glyph coverage for line separator
   // (0x2028) or paragraph separator (0x2029), missing glyph would be displayed
@@ -150,19 +153,22 @@ T& EntryAt(T* first, unsigned int index, unsigned int stride) {
 
 // Stops at the first character that the font lacks, which HarfBuzz then asks
 // for by itself. A font's own signs for the separators of lines and paragraphs
-// stay here, as in Blink.
-unsigned int GetNominalGlyphs(hb_font_t*,
+// stay here, as in Blink, unless the font is for some characters alone.
+unsigned int GetNominalGlyphs(hb_font_t* font,
                               void* font_data,
                               unsigned int count,
                               const hb_codepoint_t* first_unicode,
                               unsigned int unicode_stride,
                               hb_codepoint_t* first_glyph,
                               unsigned int glyph_stride,
-                              void*) {
+                              void* user_data) {
   const HarfBuzzFace& face = FaceOf(font_data);
   for (unsigned int i = 0; i < count; ++i) {
-    if (!GetOwnGlyph(face, EntryAt(first_unicode, i, unicode_stride),
-                     &EntryAt(first_glyph, i, glyph_stride))) {
+    const hb_codepoint_t unicode = EntryAt(first_unicode, i, unicode_stride);
+    hb_codepoint_t* const glyph = &EntryAt(first_glyph, i, glyph_stride);
+    if (face.range_set()
+            ? !GetNominalGlyph(font, font_data, unicode, glyph, user_data)
+            : !GetOwnGlyph(face, unicode, glyph)) {
       return i;
     }
   }
@@ -234,13 +240,15 @@ hb_bool_t GetVerticalOrigin(hb_font_t*,
   return true;
 }
 
-// A glyph of a copy that the table lacks takes the face's height, as Blink
-// gives every glyph of a face without `vmtx`.
 hb_position_t GetVerticalAdvance(hb_font_t*,
                                  void* font_data,
                                  hb_codepoint_t glyph,
                                  void*) {
   const HarfBuzzFace& face = FaceOf(font_data);
+  if (const CopiedFace* const copy = face.copy()) {
+    return ToHarfBuzzPosition(
+        -face.VerticalData().AdvanceHeightInCopy(*copy, glyph));
+  }
   const std::optional<Glyph> the_glyph = GlyphInTable(face, glyph);
   if (!the_glyph) {
     return ToHarfBuzzPosition(static_cast<float>(-face.height_fallback()));

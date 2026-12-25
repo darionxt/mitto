@@ -1,12 +1,15 @@
 // Copyright 2016 The Chromium Authors
+// Copyright 2018 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 
 #include "mitto/layout/inline/inline_node.h"
 
 #include <algorithm>
+#include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -22,8 +25,11 @@
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/document.h"
 #include "mitto/fonts/font.h"
+#include "mitto/fonts/font_orientation.h"
+#include "mitto/fonts/font_width_variant.h"
 #include "mitto/fonts/han_kerning.h"
 #include "mitto/fonts/harfbuzz_shaper.h"
+#include "mitto/fonts/orientation_iterator.h"
 #include "mitto/fonts/run_segmenter.h"
 #include "mitto/fonts/shape_result.h"
 #include "mitto/fonts/shape_result_spacing.h"
@@ -36,6 +42,7 @@
 #include "mitto/layout/inline/inline_break_token.h"
 #include "mitto/layout/inline/inline_child_layout_context.h"
 #include "mitto/layout/inline/inline_item_result.h"
+#include "mitto/layout/inline/inline_item_result_ruby_column.h"
 #include "mitto/layout/inline/inline_items_builder.h"
 #include "mitto/layout/inline/inline_layout_algorithm.h"
 #include "mitto/layout/inline/inline_node_data.h"
@@ -48,6 +55,7 @@
 #include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_inline.h"
 #include "mitto/layout/layout_text.h"
+#include "mitto/layout/layout_text_combine.h"
 #include "mitto/layout/layout_view.h"
 #include "mitto/layout/length_utils.h"
 #include "mitto/style/computed_style.h"
@@ -62,7 +70,9 @@ namespace mitto {
 namespace {
 
 using fonts::Font;
+using fonts::FontOrientation;
 using fonts::HanKerning;
+using fonts::OrientationIterator;
 using fonts::RunSegmenter;
 using fonts::ShapeResult;
 
@@ -71,6 +81,27 @@ constexpr char16_t kLineFeed = u'\n';
 constexpr char16_t kZeroWidthNonJoiner = u'\u200C';
 constexpr char16_t kNoBreakSpace = u'\u00A0';
 constexpr char16_t kObjectReplacementCharacter = u'\uFFFC';
+
+// The sum of the widths of the items' shaped texts. The items of the texts of
+// `text-combine-upright` are only of text and of controls.
+float CalculateWidthForTextCombine(const InlineItemsData& data) {
+  float width = 0;
+  for (size_t i = 0; i < data.items.size(); ++i) {
+    const InlineItem& item = *data.items[i];
+    DCHECK(item.Type() == InlineItem::kText ||
+           item.Type() == InlineItem::kBidiControl ||
+           item.Type() == InlineItem::kControl)
+        << item.Type();
+    if (const fonts::SharedShapeResult& shape_result = item.TextShapeResult()) {
+      width += shape_result->data.Width();
+    } else {
+      // Blink's sum starts again at 0 at an item that has no shaped text, such
+      // as a control, and so does this.
+      width = 0;
+    }
+  }
+  return width;
+}
 
 // Returns whether this text should break shaping. Even within a box, text runs
 // that have different shaping properties need to break shaping.
@@ -144,23 +175,62 @@ LayoutUnit SnappedWidth(const ShapeResult& shape_result) {
   return LayoutUnit::FromRawValue(shape_result.LayoutWidth());
 }
 
+// Whether `text-decoration` draws a line of a text in a ruby base on the side
+// of the annotations, which Blink moves out of its way. mitto lacks the
+// geometry of those lines. In vertical text an underline may be on either side.
+bool HasDecorationBesideAnnotation(const ComputedStyle& base,
+                                   RubyPosition position) {
+  constexpr TextDecorationLine kUnder = TextDecorationLine::kUnderline |
+                                        TextDecorationLine::kSpellingError |
+                                        TextDecorationLine::kGrammarError;
+  constexpr TextDecorationLine kOver = TextDecorationLine::kOverline;
+  const TextDecorationLine beside = !base.IsHorizontalWritingMode()
+                                        ? kUnder | kOver
+                                    : position == RubyPosition::kOver ? kOver
+                                                                      : kUnder;
+  return (base.TextDecorationsInEffect() & beside) != TextDecorationLine::kNone;
+}
+
 // Whether the style of a text or an inline box asks for what the lines are not
 // laid out as Chrome's are for yet. InlineNode::HasStandInLayout() reads it.
 bool HasStandInItems(const InlineItemsData& data) {
+  // The sides of the annotations of the ruby columns around the item, and how
+  // many annotations it is in.
+  std::vector<RubyPosition> ruby_positions;
+  uint32_t annotation_nesting_level = 0;
   for (size_t i = 0; i < data.items.size(); ++i) {
     const InlineItem& item = *data.items[i];
-    // A ruby column, with an annotation or without one.
     if (item.Type() == InlineItem::kOpenRubyColumn) {
+      // A ruby text that is in no ruby has an empty base.
+      ruby_positions.push_back(item.GetLayoutObject()
+                                   ? item.Style().GetRubyPosition()
+                                   : RubyPosition::kOver);
+    } else if (item.Type() == InlineItem::kCloseRubyColumn) {
+      ruby_positions.pop_back();
+    } else if (item.Type() == InlineItem::kOpenTag &&
+               item.GetLayoutObject()->IsInlineRubyText()) {
+      ++annotation_nesting_level;
+    } else if (item.Type() == InlineItem::kCloseTag &&
+               item.GetLayoutObject()->IsInlineRubyText()) {
+      --annotation_nesting_level;
+    } else if (item.Type() == InlineItem::kText && !annotation_nesting_level &&
+               std::ranges::any_of(ruby_positions, [&item](
+                                                       RubyPosition position) {
+                 return HasDecorationBesideAnnotation(item.Style(), position);
+               })) {
+      return true;
+    }
+    // A text that belongs in a LayoutTextCombine and is in none, as in the
+    // boxes of a document, which have no LayoutTextCombine yet.
+    if (const LayoutObject* const object = item.GetLayoutObject();
+        object && LayoutTextCombine::ShouldBeParentOf(*object)) {
       return true;
     }
     if (item.Type() != InlineItem::kText &&
         item.Type() != InlineItem::kOpenTag) {
       continue;
     }
-    const ComputedStyle& style = item.Style();
-    if (!style.IsHorizontalWritingMode() ||
-        style.GetTextEmphasisMark() != TextEmphasisMark::kNone ||
-        style.GetHyphens() == Hyphens::kAuto) {
+    if (item.Style().GetHyphens() == Hyphens::kAuto) {
       return true;
     }
   }
@@ -198,17 +268,6 @@ const LayoutResult* InlineNode::Layout(
 }
 
 namespace {
-
-// Blink lays out a ruby column of its own, with its annotations above the base.
-// Until ruby is laid out, they sit on the line beside it.
-bool HasRubyColumn(const LineInfo& line_info) {
-  for (const InlineItemResult& result : line_info.Results()) {
-    if (result.item->Type() == InlineItem::kOpenRubyColumn) {
-      return true;
-    }
-  }
-  return false;
-}
 
 LayoutUnit ComputeContentSize(InlineNode node,
                               WritingMode container_writing_mode,
@@ -442,8 +501,10 @@ LayoutUnit ComputeContentSize(InlineNode node,
             continue;
           }
         }
-        // Blink adds the base line of a ruby column here, which no result has
-        // until ruby is laid out.
+        if (result.IsRubyColumn()) {
+          ComputeFromMinSizeInternal(result.ruby_column->base_line);
+          continue;
+        }
         position += result.inline_size;
       }
     }
@@ -516,10 +577,7 @@ LayoutUnit ComputeContentSize(InlineNode node,
           // fragment (line) that we cannot compute max-content from
           // min-content.
           !line_breaker.HasClonedBoxDecorations() &&
-          // Blink gives up where a ruby column may overhang. The max size
-          // here leaves the annotations out, as Blink's columns hold them, so
-          // it gives up on any ruby column until ruby is laid out.
-          !HasRubyColumn(line_info);
+          !line_info.MayHaveRubyOverhang();
       if (can_compute_max_size_from_min_size) {
         max_size_from_min_size.ComputeFromMinSize(line_info);
       }
@@ -547,6 +605,79 @@ LayoutUnit ComputeContentSize(InlineNode node,
   }
 
   return result;
+}
+
+// InlineItemSegments::Split(): cuts the segment at `index` at `offset`. Both
+// parts keep what it was.
+void SplitSegment(std::vector<RunSegmenter::Range>& segments,
+                  size_t index,
+                  uint32_t offset) {
+  RunSegmenter::Range& segment = segments[index];
+  DCHECK_LT(offset, segment.end);
+  RunSegmenter::Range rest = segment;
+  rest.start = offset;
+  segment.end = offset;
+  segments.insert(segments.begin() + index + 1, rest);
+}
+
+// InlineItemSegments::PopulateItemsFromFontOrientation(): gives the segments
+// from `start_offset` to `end_offset` the orientation of their characters,
+// cutting them where they begin or end within it.
+size_t PopulateItemsFromFontOrientation(
+    std::vector<RunSegmenter::Range>& segments,
+    uint32_t start_offset,
+    uint32_t end_offset,
+    OrientationIterator::RenderOrientation render_orientation,
+    size_t segment_index) {
+  DCHECK_LT(start_offset, end_offset);
+  DCHECK_LE(end_offset, segments.back().end);
+
+  while (start_offset >= segments[segment_index].end) {
+    ++segment_index;
+  }
+  if (start_offset != segments[segment_index].start) {
+    SplitSegment(segments, segment_index, start_offset);
+    ++segment_index;
+  }
+
+  for (;; ++segment_index) {
+    RunSegmenter::Range& segment = segments[segment_index];
+    segment.render_orientation = render_orientation;
+    if (end_offset == segment.end) {
+      ++segment_index;
+      break;
+    }
+    if (end_offset < segment.end) {
+      SplitSegment(segments, segment_index, end_offset);
+      ++segment_index;
+      break;
+    }
+  }
+
+  return segment_index;
+}
+
+// InlineItemSegments::AppendMixedFontOrientation(): cuts the segments of the
+// text from `start_offset` to `end_offset` where the orientation of its
+// characters in `text-orientation: mixed` changes.
+size_t AppendMixedFontOrientation(std::u16string_view text_content,
+                                  uint32_t start_offset,
+                                  uint32_t end_offset,
+                                  size_t segment_index,
+                                  std::vector<RunSegmenter::Range>& segments) {
+  DCHECK_LT(start_offset, end_offset);
+  OrientationIterator iterator(
+      text_content.substr(start_offset, end_offset - start_offset),
+      FontOrientation::kVerticalMixed);
+  const uint32_t original_start_offset = start_offset;
+  OrientationIterator::RenderOrientation orientation;
+  for (; iterator.Consume(&end_offset, &orientation);
+       start_offset = end_offset) {
+    end_offset += original_start_offset;
+    segment_index = PopulateItemsFromFontOrientation(
+        segments, start_offset, end_offset, orientation, segment_index);
+  }
+  return segment_index;
 }
 
 }  // namespace
@@ -628,6 +759,14 @@ bool InlineNode::HasFloats() const {
   return EnsureData().has_floats;
 }
 
+bool InlineNode::HasRuby() const {
+  return EnsureData().has_ruby;
+}
+
+bool InlineNode::HasTextEmphasis() const {
+  return EnsureData().has_text_emphasis;
+}
+
 bool InlineNode::IsBlockLevel() const {
   return EnsureData().is_block_level;
 }
@@ -645,11 +784,6 @@ bool InlineNode::IsScoreLineBreakDisabled() const {
 bool InlineNode::HasStandInLayout() const {
   const InlineNodeData& data = EnsureData();
   if (data.has_stand_in_items) {
-    return true;
-  }
-  // A change in the block's style that its texts do not inherit collects no
-  // items again, so its own counts here.
-  if (!Style().IsHorizontalWritingMode()) {
     return true;
   }
   // ::first-line, ::first-letter and text-box-trim reach into the first and
@@ -692,10 +826,18 @@ const InlineNodeData& InlineNode::EnsureData() const {
          .end = base::checked_cast<uint32_t>(data->text_content.size()),
          .script = USCRIPT_LATIN}};
   }
+  SegmentFontOrientation(*data);
   InlineItem::UpdateIndex(data->items);
   ShapeText(*data);
   block->SetInlineNodeData(data);
   block->ClearNeedsCollectInlines();
+  if (IsTextCombine()) [[unlikely]] {
+    // Here and not in Layout(), so that FragmentItemsBuilder can ask
+    // LayoutTextCombine::UsesScaleX(), as in Blink. A text of
+    // `text-combine-upright` takes a font chosen by the width of its text, so
+    // its data is not taken over from before either.
+    AdjustFontForTextCombineUprightAll(*data);
+  }
   return *data;
 }
 
@@ -727,7 +869,7 @@ void InlineNode::PrepareLayoutIfNeeded() const {
 
 void InlineNode::CollectInlines(InlineNodeData& data) const {
   LayoutBlockFlow* const block = GetLayoutBlockFlow();
-  InlineItemsBuilder builder(data.items);
+  InlineItemsBuilder builder(data.items, IsTextCombine());
   builder.EnterBlock(block->Style());
   LayoutObject* object = block->FirstChild();
   while (object) {
@@ -766,6 +908,33 @@ void InlineNode::CollectInlines(InlineNodeData& data) const {
   }
   builder.ExitBlock();
   builder.DidFinishCollectInlines(data);
+}
+
+// Segment by orientation, only if vertical writing mode and items with
+// 'text-orientation: mixed'. The segments of the script runs cover the text.
+void InlineNode::SegmentFontOrientation(InlineNodeData& data) const {
+  if (IsHorizontalTypographicMode()) {
+    return;
+  }
+
+  const InlineItems& items = data.items;
+  if (items.empty()) {
+    return;
+  }
+  DCHECK_EQ(data.segments.empty() ? 0u : data.segments.back().end,
+            data.text_content.size());
+  size_t segment_index = 0;
+
+  for (size_t i = 0; i < items.size(); ++i) {
+    const InlineItem& item = *items[i];
+    if (item.Type() == InlineItem::kText && item.Length() &&
+        item.Style().GetFont()->GetFont().description().orientation ==
+            FontOrientation::kVerticalMixed) {
+      segment_index = AppendMixedFontOrientation(
+          data.text_content, item.StartOffset(), item.EndOffset(),
+          segment_index, data.segments);
+    }
+  }
 }
 
 // Segment bidi runs by resolving bidi embedding levels.
@@ -840,7 +1009,8 @@ void InlineNode::SegmentBidiRuns(InlineNodeData& data) const {
   }
 }
 
-void InlineNode::ShapeText(InlineNodeData& data) const {
+void InlineNode::ShapeText(InlineNodeData& data,
+                           const Font* override_font) const {
   const std::u16string& text_content = data.text_content;
   const InlineItems& items = data.items;
   const bool allow_word_spacing_anywhere = Style().ShouldPreserveWhiteSpaces();
@@ -857,7 +1027,19 @@ void InlineNode::ShapeText(InlineNodeData& data) const {
     }
 
     // Shape the items with the full context of the entire node.
-    const Font& font = start_item.Style().GetFont()->GetFont();
+    const Font& font = override_font ? *override_font
+                                     : start_item.Style().GetFont()->GetFont();
+#if DCHECK_IS_ON()
+    if (!IsTextCombine()) {
+      DCHECK(!override_font);
+    } else {
+      DCHECK_EQ(font.description().orientation,
+                fonts::FontOrientation::kHorizontal);
+      LayoutTextCombine::AssertStyleIsValid(start_item.Style());
+      DCHECK(!override_font || font.description().width_variant !=
+                                   fonts::FontWidthVariant::kRegularWidth);
+    }
+#endif
     const fonts::HarfBuzzShaper shaper(font.cache(), text_content,
                                        data.segments);
     const HanKerning::Options options = {
@@ -875,6 +1057,7 @@ void InlineNode::ShapeText(InlineNodeData& data) const {
     const fonts::ShapeResultSpacing spacing(text_content, font.description(),
                                             allow_word_spacing_anywhere);
     if (spacing.HasSpacing()) {
+      DCHECK(!IsTextCombine()) << GetLayoutBlockFlow();
       shape_result.ApplySpacing(spacing);
     }
 
@@ -902,6 +1085,50 @@ void InlineNode::ShapeText(InlineNodeData& data) const {
   }
 
   auto_space.ApplyIfNeeded(*this, data, data.has_ruby);
+}
+
+void InlineNode::AdjustFontForTextCombineUprightAll(
+    InlineNodeData& data) const {
+  DCHECK(IsTextCombine()) << GetLayoutBlockFlow();
+
+  const float content_width = CalculateWidthForTextCombine(data);
+  if (content_width == 0.0f) [[unlikely]] {
+    return;  // See "fast/css/zero-font-size-crash.html".
+  }
+  auto& text_combine = *To<LayoutTextCombine>(GetLayoutBlockFlow());
+  const float desired_width = text_combine.DesiredWidth();
+  text_combine.ResetLayout();
+  if (desired_width == 0.0f) [[unlikely]] {
+    // See http://crbug.com/1342520
+    return;
+  }
+  if (content_width <= desired_width) {
+    return;
+  }
+
+  const Font& font = Style().GetFont()->GetFont();
+  fonts::FontDescription description = font.description();
+
+  // Try the fonts of a narrower width.
+  static constexpr fonts::FontWidthVariant kWidthVariants[] = {
+      fonts::FontWidthVariant::kHalfWidth, fonts::FontWidthVariant::kThirdWidth,
+      fonts::FontWidthVariant::kQuarterWidth};
+  for (const fonts::FontWidthVariant width_variant : kWidthVariants) {
+    description.width_variant = width_variant;
+    auto compressed_font =
+        std::make_unique<Font>(font.cache(), description, font.selector());
+    ShapeText(data, compressed_font.get());
+    if (CalculateWidthForTextCombine(data) <= desired_width) {
+      text_combine.SetCompressedFont(std::move(compressed_font));
+      return;
+    }
+  }
+
+  // No narrower font fits in an em, so the style's font takes a scale.
+  ShapeText(data);
+  DCHECK_EQ(content_width, CalculateWidthForTextCombine(data));
+  DCHECK_NE(content_width, 0.0f);
+  text_combine.SetScaleX(desired_width / content_width);
 }
 
 }  // namespace mitto

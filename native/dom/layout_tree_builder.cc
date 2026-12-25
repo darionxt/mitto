@@ -104,6 +104,7 @@
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/layout_object_factory.h"
 #include "mitto/layout/layout_text.h"
+#include "mitto/layout/layout_view.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
 
@@ -196,9 +197,18 @@ void CreateLayoutObjectFor(Element& element,
                            const ComputedStyle& style,
                            AttachContext& context) {
   DCHECK(!element.GetLayoutObject());
-  LayoutObject& parent = *context.parent;
+  const bool is_in_top_layer = traversal::IsRenderedInTopLayer(element, style);
+  LayoutObject& parent =
+      is_in_top_layer ? *context.parent->View() : *context.parent;
   if (!parent.CanHaveChildren() || (element.GetPseudoId() != kPseudoIdNone &&
                                     !CanHaveGeneratedChildren(parent))) {
+    return;
+  }
+  // If we are in the top layer and the parent layout object without top layer
+  // adjustment can't have children, then don't render.
+  // https://github.com/w3c/csswg-drafts/issues/6939#issuecomment-1016671534
+  if (is_in_top_layer && !context.parent->CanHaveChildren() &&
+      element.GetPseudoId() != kPseudoIdBackdrop) {
     return;
   }
   LayoutObject* const new_layout_object = CreateLayoutObject(element, style);
@@ -209,10 +219,15 @@ void CreateLayoutObjectFor(Element& element,
     new_layout_object->Destroy();
     return;
   }
-  LayoutObject* const next_layout_object = NextLayoutObject(element, context);
+  LayoutObject* const next_layout_object =
+      is_in_top_layer ? traversal::NextInTopLayer(element)
+                      : NextLayoutObject(element, context);
   element.BoxState().box = new_layout_object;
   new_layout_object->SetStyle(base::WrapRefCounted(&style));
   parent.AddChild(new_layout_object, next_layout_object);
+  if (new_layout_object->IsStickyPositioned()) {
+    parent.View()->SetHasStickyBoxes(true);
+  }
 }
 
 // LayoutTreeBuilderForText::CreateInlineWrapperForDisplayContentsIfNeeded(),
@@ -354,19 +369,19 @@ void DestroyBoxesIn(Node& node) {
 
 // Node::DetachLayoutTree() otherwise. `parent` becomes the nearest box around
 // the last one that went that is not anonymous.
-void Detach(Node& node, LayoutObject*& parent) {
+void Detach(Node& node, ContainerSizes sizes, LayoutObject*& parent) {
   NodeBoxState& state = node.BoxState();
   if (node.IsElementNode()) {
     auto& element = static_cast<Element&>(node);
     for (Node* const child : traversal::Children(element)) {
-      Detach(*child, parent);
+      Detach(*child, sizes, parent);
     }
     if (element.GetShadowRoot()) {
       // Those that it had before it got the shadow root.
       for (Node* child = element.FirstChild(); child;
            child = child->NextSibling()) {
         if (child->BoxState().parent.Get() == &element) {
-          Detach(*child, parent);
+          Detach(*child, sizes, parent);
         }
       }
     }
@@ -374,6 +389,9 @@ void Detach(Node& node, LayoutObject*& parent) {
       static_cast<HTMLSlotElement&>(element).BoxChildren().clear();
     }
     element.ClearPseudoElements();
+    if (sizes == ContainerSizes::kForget) {
+      element.ForgetContainerSize();
+    }
     element.SetBoxStyle(nullptr);
     element.DidDetachBoxes();
   }
@@ -448,23 +466,24 @@ void MarkAncestorsWithChildNeedsReattachLayoutTree(Node& node) {
 }
 
 void AttachLayoutTree(Node& node, AttachContext& context) {
+  // First, as boxes inside can go in front of this one in the top layer.
+  node.BoxState().needs_reattach = false;
   if (node.IsElementNode()) {
     AttachElement(static_cast<Element&>(node), context);
   } else {
     AttachText(static_cast<Text&>(node), context);
   }
-  node.BoxState().needs_reattach = false;
   node.BoxState().child_needs_reattach = false;
   node.BoxState().text_changed = false;
 }
 
-void DetachLayoutTree(Node& node) {
+void DetachLayoutTree(Node& node, ContainerSizes sizes) {
   if (!node.BoxState().parent) {
     DCHECK(!node.GetLayoutObject());
     return;
   }
   LayoutObject* parent = nullptr;
-  Detach(node, parent);
+  Detach(node, sizes, parent);
   // StyleEngine::MarkForLayoutTreeChangesAfterDetach().
   if (!parent || !parent->GetElement()) {
     return;

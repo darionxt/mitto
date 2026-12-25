@@ -19,17 +19,28 @@
 #include <string_view>
 #include <utility>
 
+#include "base/memory/ref_counted.h"
 #include "base/memory/scoped_refptr.h"
 #include "base/strings/strcat.h"
+#include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/exception_state.h"
+#include "mitto/bindings/runtime_feature_set.h"
 #include "mitto/css/color.h"
+#include "mitto/css/css_primitive_value.h"
+#include "mitto/css/css_syntax_definition.h"
+#include "mitto/css/css_variable_data.h"
+#include "mitto/css/property_registration.h"
+#include "mitto/css/property_registry.h"
 #include "mitto/dom/character_data.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/html_frame_owner_element.h"
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/node.h"
+#include "mitto/dom/style_invalidation.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
+#include "mitto/style/style_initial_data.h"
 #include "mitto/test/dom/styled_document.h"
 #include "mitto/test/unit_test.h"
 #include "v8/include/v8-isolate.h"
@@ -50,6 +61,12 @@ Color Rgb(int red, int green, int blue) {
 
 float FontSize(const ComputedStyle& style) {
   return style.GetFontDescription().computed_size;
+}
+
+// Those of a custom property.
+std::string TokensOf(const ComputedStyle& style, std::u16string_view name) {
+  const CssVariableData* const data = style.GetVariableData(name);
+  return data ? base::UTF16ToUTF8(data->Serialize()) : "none";
 }
 
 void Remove(Element& element) {
@@ -282,6 +299,21 @@ TEST(StyleEngineTest, DesignMode) {
   EXPECT_EQ(document.StyleOf(u"target").UserModify(), EUserModify::kReadWrite);
 }
 
+TEST(StyleEngineTest, UserModifyInSlots) {
+  const StyledDocument document(
+      u"<div contenteditable><div id=host><template shadowrootmode=open>"
+      u"<i id=inner></i><slot></slot></template><p id=slotted></p>"
+      u"<p id=not contenteditable=false></p></div>"
+      u"<details><summary id=summary></summary><p id=content></p></details>"
+      u"</div>");
+  EXPECT_EQ(document.StyleOf(document.ById(u"host", u"inner")).UserModify(),
+            EUserModify::kReadOnly);
+  EXPECT_EQ(document.StyleOf(u"not").UserModify(), EUserModify::kReadOnly);
+  for (const std::u16string_view id : {u"slotted", u"summary", u"content"}) {
+    EXPECT_EQ(document.StyleOf(id).UserModify(), EUserModify::kReadWrite);
+  }
+}
+
 TEST(StyleEngineTest, ContentLanguage) {
   const StyledDocument document(u"<div id=target></div>");
   EXPECT_FALSE(
@@ -326,6 +358,52 @@ TEST(StyleEngineTest, ColorSchemeMeta) {
   EXPECT_TRUE(only_dark.StyleOf(u"target").DarkColorScheme());
   const StyledDocument none(u"<div id=target></div>", {.prefers_dark = true});
   EXPECT_FALSE(none.StyleOf(u"target").DarkColorScheme());
+}
+
+TEST(StyleEngineTest, ChangedPreferredColorScheme) {
+  const StyledDocument document(
+      u"<style>:root { color-scheme: light dark }"
+      u"@media (prefers-color-scheme: dark) { #target { width: 7px } }</style>"
+      u"<div id=target></div>");
+  EXPECT_FALSE(document.StyleOf(u"target").DarkColorScheme());
+  for (const bool prefers_dark : {true, false}) {
+    document.Engine().SetPrefersDark(prefers_dark);
+    const ComputedStyle& style = document.StyleOf(u"target");
+    EXPECT_EQ(style.DarkColorScheme(), prefers_dark);
+    const std::string_view width = prefers_dark ? "width: 7px" : "width: auto";
+    EXPECT_EQ(ValuesOf(style, width), width);
+  }
+}
+
+// StyleEngine::ResolveColorSchemeForEmbedding().
+TEST(StyleEngineTest, ColorSchemeOfFrames) {
+  for (const bool prefers_dark : {false, true}) {
+    const StyledDocument document(
+        u"<iframe id=normal></iframe>"
+        u"<iframe id=light style='color-scheme: light'></iframe>"
+        u"<iframe id=dark style='color-scheme: dark'></iframe>"
+        u"<iframe id=none style='color-scheme: light dark; display: none'>"
+        u"</iframe>"
+        u"<div style='display: none'><iframe id=hidden></iframe></div>",
+        {.prefers_dark = prefers_dark});
+    const auto prefers_dark_in = [&document](std::u16string_view id) {
+      document.StyleOf(id);
+      return static_cast<const HTMLFrameOwnerElement&>(document.ById(id))
+          .PrefersDark();
+    };
+    EXPECT_FALSE(
+        static_cast<const HTMLFrameOwnerElement&>(document.ById(u"dark"))
+            .PrefersDark());
+    EXPECT_EQ(prefers_dark_in(u"normal"), prefers_dark);
+    EXPECT_FALSE(prefers_dark_in(u"light"));
+    EXPECT_TRUE(prefers_dark_in(u"dark"));
+    EXPECT_EQ(prefers_dark_in(u"none"), prefers_dark);
+    EXPECT_FALSE(prefers_dark_in(u"hidden"));
+
+    document.Engine().SetPrefersDark(!prefers_dark);
+    EXPECT_EQ(prefers_dark_in(u"normal"), !prefers_dark);
+    EXPECT_FALSE(prefers_dark_in(u"light"));
+  }
 }
 
 // Values that ask for the root, the parent or the element's place.
@@ -375,6 +453,66 @@ TEST(StyleEngineTest, SiblingFunctions) {
       u"height: calc(1px * sibling-count())'></p><p></p><p></p>");
   EXPECT_EQ(document.StyleOf(u"target").Width().Pixels(), 2);
   EXPECT_EQ(document.StyleOf(u"target").Height().Pixels(), 4);
+}
+
+// The tree of a rule holds only for math that is the value, or in a list of it.
+TEST(StyleEngineTest, SiblingFunctionsWithoutATree) {
+  const StyledDocument document(
+      u"<style>@function --twice(--x <number>) returns <number> {"
+      u"result: calc(var(--x) * 2) } #host::part(x) { --n: 1;"
+      u"z-index: sibling-index(); order: --twice(sibling-index());"
+      u"transition-duration: 1s, calc(1s * sibling-index());"
+      u"transform: translateX(calc(1px * sibling-index()));"
+      u"color: rgb(calc(sibling-index() * 1) 0 0) }</style><div id=host>"
+      u"<template shadowrootmode=open><i></i><i></i><i id=target part=x></i>"
+      u"</template></div>");
+  constexpr std::string_view kValues =
+      "z-index: 1; order: 6; transition-duration: 1s, 1s; "
+      "transform: matrix(1, 0, 0, 1, 3, 0); color: rgb(3, 0, 0)";
+  EXPECT_EQ(
+      ValuesOf(document.StyleOf(document.ById(u"host", u"target")), kValues),
+      kValues);
+}
+
+TEST(StyleEngineTest, SiblingFunctionsOfOtherTrees) {
+  const StyledDocument document(
+      u"<style>#host::part(x) { z-index: sibling-index(); "
+      u"order: sibling-count() }</style><p></p><div id=host>"
+      u"<template shadowrootmode=open><style>:host { z-index: sibling-index(); "
+      u"order: sibling-count() } #own { order: sibling-count() }</style>"
+      u"<i></i><i id=target part=x></i><i id=own></i></template></div><p></p>");
+  EXPECT_EQ(ValuesOf(document.StyleOf(u"host"), "z-index: 2; order: 3"),
+            "z-index: 2; order: 3");
+  EXPECT_EQ(ValuesOf(document.StyleOf(document.ById(u"host", u"target")),
+                     "z-index: 1; order: 1"),
+            "z-index: 1; order: 1");
+  EXPECT_EQ(
+      ValuesOf(document.StyleOf(document.ById(u"host", u"own")), "order: 4"),
+      "order: 4");
+}
+
+// The children of these are in a slot of the user agent's, which has no style
+// but `display: contents` and what it inherits.
+TEST(StyleEngineTest, SlotsOfTheUserAgent) {
+  const StyledDocument document(
+      u"<style>.host { display: grid; margin: 3px; color: red } .in { display: "
+      u"inherit; margin: inherit; color: inherit }</style>"
+      u"<select class=host><option id=menu class=in></select>"
+      u"<select class=host multiple><option id=list class=in></select>"
+      u"<select><optgroup class=host><option id=group class=in></select>"
+      u"<details class=host><summary id=summary class=in></summary></details>"
+      u"<object class=host><p id=object class=in></p></object>"
+      u"<div class=host><p id=div class=in></p></div>");
+  constexpr std::string_view kOfSlot =
+      "display: contents; margin-top: 0px; color: rgb(255, 0, 0)";
+  for (const std::u16string_view id :
+       {u"menu", u"list", u"group", u"summary", u"object"}) {
+    SCOPED_TRACE(base::UTF16ToUTF8(id));
+    EXPECT_EQ(ValuesOf(document.StyleOf(id), kOfSlot), kOfSlot);
+  }
+  constexpr std::string_view kOfHost =
+      "display: grid; margin-top: 3px; color: rgb(255, 0, 0)";
+  EXPECT_EQ(ValuesOf(document.StyleOf(u"div"), kOfHost), kOfHost);
 }
 
 TEST(StyleEngineTest, RandomValues) {
@@ -427,10 +565,16 @@ TEST(StyleEngineTest, GetComputedStyleOutsideFlatTreeCrash) {
 }
 
 TEST(StyleEngineTest, ChildHiddenByUserAgent) {
-  const StyledDocument document(u"<progress><b id=b></b></progress>");
+  const StyledDocument document(
+      u"<progress><b id=b></b></progress><input id=c type=checkbox><i id=i>");
+  // A checkbox gets a shadow tree at its first child.
+  bindings::ExceptionState exception_state(v8::Isolate::GetCurrent());
+  document.ById(u"c").AppendChild(&document.ById(u"i"), exception_state);
   document.Engine().UpdateStyles();
-  EXPECT_FALSE(document.ById(u"b").GetComputedStyleOrEnsured());
-  EXPECT_FALSE(document.Engine().EnsureComputedStyle(document.ById(u"b")));
+  for (const std::u16string_view id : {u"b", u"i"}) {
+    EXPECT_FALSE(document.ById(id).GetComputedStyleOrEnsured());
+    EXPECT_FALSE(document.Engine().EnsureComputedStyle(document.ById(id)));
+  }
 }
 
 // Elements without a box.
@@ -607,6 +751,71 @@ TEST(StyleEngineTest, SheetsOfShadowTrees) {
 
   document.ById(u"host", u"sheet").SetTextContent(u"p { color: green }");
   EXPECT_EQ(ColorOf(document.StyleOf(p)), Rgb(0, 128, 0));
+}
+
+TEST(StyleEngineTest, PropertyRules) {
+  const StyledDocument document(
+      u"<style id=sheet>@property --x { syntax: '<length>'; inherits: false;"
+      u" initial-value: 1px }</style><style id=other></style>"
+      u"<div id=host><template shadowrootmode=open><style>"
+      u"@property --y { syntax: '*'; inherits: true; initial-value: a }"
+      u"</style></template></div><p id=p>");
+  EXPECT_EQ(TokensOf(document.StyleOf(u"p"), u"--x"), "1px");
+  // Chrome registers nothing for the rules of a shadow tree.
+  EXPECT_EQ(TokensOf(document.StyleOf(u"p"), u"--y"), "none");
+
+  // Another sheet leaves what they register alone.
+  const scoped_refptr<const StyleInitialData> initial_data =
+      document.StyleOf(u"p").InitialData();
+  document.ById(u"other").SetTextContent(u"p { --x: 1in }");
+  EXPECT_EQ(TokensOf(document.StyleOf(u"p"), u"--x"), "96px");
+  EXPECT_TRUE(document.StyleOf(u"p").InitialData() == initial_data);
+
+  document.ById(u"sheet").SetTextContent(u"");
+  EXPECT_EQ(TokensOf(document.StyleOf(u"p"), u"--x"), "1in");
+  EXPECT_FALSE(document.StyleOf(u"p").InitialData());
+}
+
+TEST(StyleEngineTest, PropertyRuleThatCounts) {
+  const auto value_of = [](std::u16string_view rules) {
+    const StyledDocument document(
+        base::StrCat({u"<style>", rules, u"</style><p id=p>"}));
+    return TokensOf(document.StyleOf(u"p"), u"--x");
+  };
+  const std::u16string one =
+      u"@property --x { syntax: '*'; inherits: false; initial-value: 1 }";
+  const std::u16string two =
+      u"@property --x { syntax: '*'; inherits: false; initial-value: 2 }";
+  EXPECT_EQ(value_of(base::StrCat({one, two})), "2");
+  EXPECT_EQ(value_of(base::StrCat({one, u"@layer a {", two, u"}"})), "1");
+  EXPECT_EQ(value_of(base::StrCat(
+                {u"@layer a, b; @layer b {", one, u"} @layer a {", two, u"}"})),
+            "1");
+}
+
+TEST(StyleEngineTest, RegisteredProperties) {
+  const StyledDocument document(u"<p id=p style='--x: 1in'></p>");
+  const StyledDocument other(u"<p id=p style='--x: 1in'></p>");
+  EXPECT_EQ(TokensOf(document.StyleOf(u"p"), u"--x"), "1in");
+  EXPECT_EQ(TokensOf(other.StyleOf(u"p"), u"--x"), "1in");
+  const uint64_t version = document.Engine().UpdateVersion();
+  const uint64_t other_version = other.Engine().UpdateVersion();
+
+  for (const std::u16string_view name : {u"--x", u"--y", u"--z"}) {
+    document->EnsurePropertyRegistry().RegisterProperty(
+        name, base::MakeRefCounted<PropertyRegistration>(
+                  *CssSyntaxDefinition::FromString(
+                      u"<length>", bindings::RuntimeFeatureSet::Stable()),
+                  /*inherits=*/false,
+                  CssNumericLiteralValue::Create(2, CssUnit::kPixels)));
+    style_invalidation::DidChangeDocument(*document);
+  }
+  EXPECT_EQ(TokensOf(document.StyleOf(u"p"), u"--x"), "96px");
+  EXPECT_EQ(TokensOf(document.StyleOf(u"p"), u"--z"), "2px");
+  EXPECT_NE(document.Engine().UpdateVersion(), version);
+  // Its styles stay as they are.
+  EXPECT_EQ(other.Engine().UpdateVersion(), other_version);
+  EXPECT_EQ(TokensOf(other.StyleOf(u"p"), u"--x"), "1in");
 }
 
 }  // namespace mitto

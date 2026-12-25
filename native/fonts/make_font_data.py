@@ -26,7 +26,7 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 MAGIC = 0x4D464E54
-VERSION = 5
+VERSION = 6
 # The numbers in the head for each version: seven lists and the emoji face.
 LISTS = 7 * 2 + 1
 
@@ -38,6 +38,8 @@ NONE = 2**32 - 1
 MISSING_GLYPH = 0
 # From here on, the text form's numbers stand for glyphs that no character has.
 FIRST_DRAWN = 0x110000
+# So many characters in a row, or pages of them, or advances of glyphs, are one entry of a list.
+PAGE = 64
 # Beside a segment's length: each of its characters has the one value that stands where the offset of its values would.
 EVEN = 2**31
 # A pair that a lookup whose pairs skip their second glyph does not have.
@@ -304,43 +306,35 @@ def ranges(table: Table, numbers: Iterable[int]) -> tuple[int, int]:
     return table.list_of([number for pair in folded_ranges(numbers) for number in pair], 2)
 
 
-def advances(table: Table, glyphs: Glyphs) -> tuple[int, int]:
-    """The glyphs of the characters, with their advances: [first character, length, offset of 16-bit advances, first
-    glyph] each, or [first character, length | EVEN, the one advance, first glyph].
+def sets(numbers: Iterable[int], first: int) -> dict[int, list[int]]:
+    """Which numbers there are of each `PAGE` in a row that has any: a bit for each in two numbers, the lower one first,
+    and the place of the first of them, where the places of all count from `first`."""
+    out: dict[int, list[int]] = {}
+    for place, number in enumerate(numbers, first):
+        entry = out.setdefault(number // PAGE, [0, 0, place])
+        entry[number % PAGE // 32] |= 1 << number % 32
+    return out
 
-    The glyphs that no character has are the last segment, as if the characters from `FIRST_DRAWN` on had them.
+
+def characters_of(table: Table, glyphs: Glyphs) -> tuple[int, int, int, int]:
+    """Which characters the face has: its blocks from U+0000 on, then its pages that have a character, as `sets` has
+    them. A page is `PAGE` characters in a row, whose places are their glyphs, and a block is `PAGE` pages in a row.
+
+    So a character's glyph is found in two steps, however many characters the face has.
     """
-    out: list[int] = []
-    for first, last in folded_ranges(glyphs.advances):
-        run = range(first, last + 1) if first < FIRST_DRAWN else range(first, first)
-        for start, values in runs([glyphs.advances[character] for character in run]):
-            out += (first + start, *segment(table, values), glyphs.number[first + start])
-    drawn = [advance for glyph, advance in glyphs.advances.items() if glyph >= FIRST_DRAWN]
-    if drawn:
-        out += (FIRST_DRAWN, *segment(table, drawn), glyphs.characters + 1)
-    return table.list_of(out, 4)
+    pages = sets((character for character in glyphs.advances if character < FIRST_DRAWN), 1)
+    blocks = sets(pages, 0)
+    every = [number for block in range(max(blocks, default=-1) + 1) for number in blocks.get(block, (0, 0, 0))]
+    return *table.list_of(every, 3), *table.list_of([number for page in pages.values() for number in page], 3)
 
 
-# So many equal values in a row are a segment of their own.
-EVEN_RUN = 8
-
-
-def runs(values: Sequence[int]) -> Iterable[tuple[int, Sequence[int]]]:
-    """Cuts a row of values into those with one value each and those between them, with where each starts."""
-    start = 0
-    at = 0
-    while at < len(values):
-        end = at + 1
-        while end < len(values) and values[end] == values[at]:
-            end += 1
-        if end - at >= EVEN_RUN:
-            if start < at:
-                yield start, values[start:at]
-            yield at, values[at:end]
-            start = end
-        at = end
-    if start < len(values):
-        yield start, values[start:]
+def advances(table: Table, glyphs: Glyphs) -> tuple[int, int]:
+    """The glyphs' advances by the glyphs' numbers: the offset of `PAGE` 16-bit advances each. Fonts have many glyphs of
+    one width in a row, whose advances are in the table once. The missing glyph's is among the face's numbers, and 0
+    here."""
+    values = [0, *glyphs.advances.values()]
+    values += [0] * (-len(values) % PAGE)
+    return table.list_of(table.numbers(values[at : at + PAGE], "H") for at in range(0, len(values), PAGE))
 
 
 def segment(table: Table, values: Sequence[int]) -> tuple[int, int]:
@@ -595,7 +589,8 @@ FACE = (
     *("typo_ascent", "typo_descent", "typo_line_gap", "win_ascent", "win_descent"),
     *("x_height", "cap_height", "average_width", "weight", "width", "selection"),
     *("strikeout_size", "strikeout_position", "underline_position", "underline_thickness"),
-    *("missing", "glyphs", "characters", "advances", "advances_length"),
+    *("missing", "glyphs", "characters"),
+    *("blocks", "blocks_length", "pages", "pages_length", "advances", "advances_length"),
     *("glyph_classes", "marks", "marks_length"),
     *("kerning", "substitutions", "trim", "vertical_trim", "vertical", "strikes", "variation"),
 )
@@ -633,6 +628,7 @@ def face(table: Table, key: str, numbers: Json, data: "Data") -> dict[str, int]:
     glyphs = Glyphs(character_advances(numbers), drawn)
     out["missing"] = numbers["missing"]
     out["glyphs"], out["characters"] = glyphs.count, glyphs.characters
+    out |= zip(("blocks", "blocks_length", "pages", "pages_length"), characters_of(table, glyphs), strict=True)
     out["advances"], out["advances_length"] = advances(table, glyphs)
     # Without the classes of its glyphs a font has marks by Unicode's categories.
     out["glyph_classes"] = int("marks" in numbers)

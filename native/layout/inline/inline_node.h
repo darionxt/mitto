@@ -1,4 +1,5 @@
 // Copyright 2016 The Chromium Authors
+// Copyright 2018 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -8,6 +9,7 @@
 // Upstream: third_party/blink/renderer/core/layout/inline/inline_node.h
 // Upstream: third_party/blink/renderer/core/layout/inline/inline_node.cc
 // Upstream: third_party/blink/renderer/core/layout/inline/inline_layout_algorithm.cc
+// Upstream: third_party/blink/renderer/core/layout/inline/inline_item_segment.cc
 
 #ifndef MITTO_LAYOUT_INLINE_INLINE_NODE_H_
 #define MITTO_LAYOUT_INLINE_INLINE_NODE_H_
@@ -73,6 +75,8 @@ class InlineNode : public LayoutInputNode {
       const InlineItemsData& items_data);
 
   bool HasFloats() const;
+  bool HasRuby() const;
+  bool HasTextEmphasis() const;
 
   // Whether there is nothing in it but floats, positioned boxes and spaces that
   // collapse, so that its children are laid out as the block's own.
@@ -88,9 +92,9 @@ class InlineNode : public LayoutInputNode {
   bool IsScoreLineBreakDisabled() const;
 
   // Whether the lines are laid out otherwise than Chrome's are, as the Runtime
-  // has not got all of it yet: vertical text, ruby, ::first-line and
-  // ::first-letter, text-box-trim, text emphasis marks and hyphens: auto. Then
-  // the sizes of the lines, and of the boxes around them, may not be Chrome's.
+  // has not got all of it yet: ::first-line and ::first-letter, text-box-trim,
+  // and what InlineNodeData::has_stand_in_items has. Then the sizes of the
+  // lines, and of the boxes around them, may not be Chrome's.
   bool HasStandInLayout() const;
 
   const fonts::Font& FontForTab() const;
@@ -130,8 +134,17 @@ class InlineNode : public LayoutInputNode {
   void CollectInlines(InlineNodeData& data) const;
   // Splits the items where the direction of the text changes.
   void SegmentBidiRuns(InlineNodeData& data) const;
-  // Shapes the text of the items, and adds the space of `text-autospace`.
-  void ShapeText(InlineNodeData& data) const;
+  // Cuts the script runs of vertical text in `text-orientation: mixed` where
+  // its characters stop standing upright or start again.
+  void SegmentFontOrientation(InlineNodeData& data) const;
+  // Shapes the text of the items, and adds the space of `text-autospace`. The
+  // texts of `text-combine-upright` may take `override_font` instead of their
+  // own.
+  void ShapeText(InlineNodeData& data,
+                 const fonts::Font* override_font = nullptr) const;
+  // Chooses the font of the texts of `text-combine-upright`, or the scale that
+  // makes them fit an em, once they are shaped.
+  void AdjustFontForTextCombineUprightAll(InlineNodeData& data) const;
 };
 
 template <>

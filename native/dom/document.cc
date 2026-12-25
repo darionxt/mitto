@@ -58,6 +58,11 @@
 // ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
 // THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// Copyright 2022 The Chromium Authors
+// Copyright 2019 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
 
 #include "mitto/dom/document.h"
 
@@ -126,11 +131,13 @@
 #include "mitto/dom/html_element_factory.h"
 #include "mitto/dom/html_frame_owner_element.h"
 #include "mitto/dom/html_head_element.h"
+#include "mitto/dom/html_input_element.h"
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/html_plugin_element.h"
 #include "mitto/dom/html_script_element.h"
 #include "mitto/dom/http_refresh_scheduler.h"
 #include "mitto/dom/id_target_observer.h"
+#include "mitto/dom/layout_tree_builder.h"
 #include "mitto/dom/mathml_element.h"
 #include "mitto/dom/media_query_list.h"
 #include "mitto/dom/miscellaneous_operations.h"
@@ -404,10 +411,15 @@ void Document::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(render_blocking_resource_manager_);
   visitor->Trace(parser_);
   visitor->Trace(load_timing_);
+  top_layer_elements_.Trace(visitor);
   popover_auto_stack_.Trace(visitor);
   popover_hint_stack_.Trace(visitor);
   visitor->Trace(popover_hint_stack_parent_);
+  invoked_popovers_.Trace(visitor);
   visitor->Trace(popover_removal_root_);
+  visitor->Trace(focused_element_);
+  visitor->Trace(sequential_focus_navigation_starting_point_);
+  last_focused_radio_buttons_.Trace(visitor);
 }
 
 void Document::SetPopoverHintStackParent(HTMLElement* parent) {
@@ -678,12 +690,6 @@ Element* Document::ScrollingElement() const {
   }
   HTMLElement* const body = Body();
   return body && body->HasHTMLTagName(u"body") ? body : nullptr;
-}
-
-// With no element focused, the body, as Blink's Document::ActiveElement()
-// gives it.
-Element* Document::ActiveElement() const {
-  return Body();
 }
 
 // Blink's lastModified(): the response's Last-Modified, or else now, exploded
@@ -1932,9 +1938,9 @@ StyleEngine& Document::EnsureStyleEngine(const PageStart& start,
 }
 
 void Document::UpdateStyleAndLayoutTree() {
-  if (!IsCurrentDocumentOfItsWindow()) {
+  if (!IsCurrentDocumentOfItsWindow() || IsInFrameWithoutBox()) {
     // Shutdown() drops them once the window has another document, which shows
-    // only here.
+    // only here, as does the loss of the box around them.
     if (box_tree_) {
       box_tree_->Detach();
       box_tree_ = nullptr;
@@ -1943,9 +1949,15 @@ void Document::UpdateStyleAndLayoutTree() {
   }
   if (!box_tree_) {
     box_tree_ = bindings::MakeGarbageCollected<BoxTree>(
-        *this, EnsureStyleEngine(window_->Start(), MediaValuesFor(*window_)));
+        *this, EnsureStyleEngineOfWindow());
   }
   box_tree_->Update();
+  if (style_engine_->StyleAffectedByLayout()) {
+    // As UpdateStyleAndLayout() goes on, which Blink calls here.
+    box_tree_->Layout(style_engine_->InitialContainingBlockSize());
+    did_first_layout_ = true;
+    ClearFocusedElementIfNeeded();
+  }
 }
 
 void Document::UpdateStyleAndLayout() {
@@ -1953,6 +1965,11 @@ void Document::UpdateStyleAndLayout() {
   if (box_tree_) {
     box_tree_->Layout(style_engine_->InitialContainingBlockSize());
   }
+  // In a frame without a box, Blink lays out the view alone.
+  did_first_layout_ |= IsCurrentDocumentOfItsWindow();
+  // LocalFrameView::UpdateStyleAndLayout(): once the layout is done, a
+  // focused element that can't have the focus any more loses it.
+  ClearFocusedElementIfNeeded();
 }
 
 namespace {
@@ -1961,6 +1978,8 @@ namespace {
 bool NeedsLayoutFor(LayoutReason reason) {
   switch (reason) {
     case LayoutReason::kPluginElements:
+    // A scroller's focusability lays the boxes out itself.
+    case LayoutReason::kFocusedElement:
       return false;
   }
   NOTREACHED();
@@ -2021,6 +2040,52 @@ void Document::UpdateLayoutInFrame() {
   if (reasons.Has(LayoutReason::kPluginElements)) {
     GetPluginUpdates().UpdateLayout();
   }
+  if (reasons.Has(LayoutReason::kFocusedElement)) {
+    // Each of Blink's frames lays out, after which the focused element is
+    // checked, here after each change while an element has the focus.
+    ClearFocusedElementIfNeeded();
+    if (focused_element_) {
+      RequestLayoutAtNextChange(LayoutReason::kFocusedElement);
+    }
+  }
+}
+
+bool Document::IsInFrameWithoutBox() const {
+  for (const Frame* frame = window_ ? window_->GetFrame() : nullptr; frame;
+       frame = frame->Parent()) {
+    HTMLFrameOwnerElement* const owner = frame->Owner();
+    if (!owner) {
+      continue;
+    }
+    const ComputedStyle* const style = owner->EnsureComputedStyle();
+    if (!style || style->IsEnsuredInDisplayNone() ||
+        style->Display() == EDisplay::kNone || IsInHiddenContent(*owner)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+void Document::AddToTopLayer(Element& element) {
+  if (std::ranges::contains(top_layer_elements_.ToVector(), &element)) {
+    return;
+  }
+  top_layer_elements_.push_back(&element);
+  // Need to force re-attachment in case the element was removed and re-added
+  // between two lifecycle updates since the overlay computed value would not
+  // change, but the layout object order may have.
+  if (box_tree_) {
+    SetNeedsReattachLayoutTree(element);
+  }
+}
+
+void Document::RemoveFromTopLayer(const Element& element) {
+  for (size_t i = 0; i < top_layer_elements_.size(); ++i) {
+    if (top_layer_elements_[i] == &element) {
+      top_layer_elements_.erase(i);
+      return;
+    }
+  }
 }
 
 LayoutView* Document::GetLayoutView() const {
@@ -2045,10 +2110,43 @@ Element* Document::ViewportDefiningElement() const {
   return body;
 }
 
+// The styles in a container whose size counts are right only after a layout.
+// Upstream: third_party/blink/renderer/core/css/layout_upgrade.cc
 void Document::UpdateStyleAndLayoutTreeForElement(Element& element) {
-  if (IsCurrentDocumentOfItsWindow() && element.IsConnected()) {
-    EnsureStyleEngine(window_->Start(), MediaValuesFor(*window_))
-        .EnsureComputedStyle(element);
+  if (!IsCurrentDocumentOfItsWindow() || !element.IsConnected()) {
+    return;
+  }
+  UpdateStyleOfFrameOwner();
+  StyleEngine& engine = EnsureStyleEngineOfWindow();
+  engine.EnsureComputedStyle(element);
+  if (!engine.StyleAffectedByLayout()) {
+    return;
+  }
+  // ElementLayoutUpgrade::ShouldUpgrade(). A pseudo-element's style goes by the
+  // size of the element too.
+  for (const Element* ancestor = &element; ancestor;
+       ancestor = ancestor->FlatTreeParentElement()) {
+    const ComputedStyle* const style =
+        ancestor->ComputedStyleOf(engine.Version());
+    if (style && style->IsContainerForSizeContainerQueries()) {
+      UpdateStyleAndLayout();
+      engine.EnsureComputedStyle(element);
+      return;
+    }
+  }
+}
+
+StyleEngine& Document::EnsureStyleEngineOfWindow() {
+  // The media values cost more than the look for the engine.
+  return style_engine_
+             ? *style_engine_
+             : EnsureStyleEngine(window_->Start(), MediaValuesFor(*window_));
+}
+
+void Document::UpdateStyleOfFrameOwner() {
+  const Frame* const frame = window_->GetFrame();
+  if (HTMLFrameOwnerElement* const owner = frame ? frame->Owner() : nullptr) {
+    owner->GetDocument().UpdateStyleAndLayoutTreeForElement(*owner);
   }
 }
 
@@ -2151,6 +2249,7 @@ void Document::SetPreferredStyleSheetSetNameIfNotSet(std::u16string_view name) {
   }
 }
 
+// Upstream: third_party/blink/renderer/core/page/scrolling/element_fragment_anchor.cc
 void Document::ProcessUrlFragment(const GURL& url) {
   // With no fragment there is nothing to indicate, but a target that a
   // fragment indicated before goes.
@@ -2172,8 +2271,36 @@ void Document::ProcessUrlFragment(const GURL& url) {
   // fragment may scroll to it: on every navigation but one whose scroll
   // offset comes back from history, which a Page, without layout, never
   // restores.
-  if (anchor) {
-    RevealAutoExpandableAncestors(*anchor);
+  // The fragment of an SVG document in a frame, or one that indicates no
+  // element of it, moves neither the scroll nor the focus.
+  if (content_type_ == u"image/svg+xml" &&
+      (!css_target_ || !window_ || !window_->GetFrame() ||
+       window_->GetFrame()->Parent())) {
+    return;
+  }
+  if (!anchor) {
+    return;
+  }
+  RevealAutoExpandableAncestors(*anchor);
+  // ElementFragmentAnchor::Installed(), of an element: its focus, now or in
+  // a task of the next animation frame, which may run script, once.
+  if (anchor->IsDocumentNode()) {
+    return;
+  }
+  if (HaveRenderBlockingResourcesLoaded() &&
+      ApplyFragmentAnchorFocus(*anchor)) {
+    return;
+  }
+  if (window_) {
+    window_->EnqueueAnimationFrameTask(base::BindOnce(
+        [](const cppgc::WeakPersistent<Document>& document,
+           const cppgc::WeakPersistent<Node>& anchor_node) {
+          if (document && anchor_node) {
+            document->ApplyFragmentAnchorFocus(*anchor_node);
+          }
+        },
+        cppgc::WeakPersistent<Document>(this),
+        cppgc::WeakPersistent<Node>(anchor)));
   }
 }
 

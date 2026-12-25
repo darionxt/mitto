@@ -142,8 +142,9 @@
     })(),
   };
 
-  // Objects of interfaces that Blink copies but that the Runtime has no class
-  // for: only their interface is compared.
+  // Objects of interfaces that Blink copies: only their interface is compared.
+  // ImageData has no class, and tests/geometry_interface_cases.js compares the
+  // geometry interfaces' values.
   const interfaceOf = (value) => {
     try {
       const copy = structuredClone(value);

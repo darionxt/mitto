@@ -50,6 +50,7 @@
 #include "mitto/dom/blob_url_registry.h"
 #include "mitto/dom/create_window.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/editing_utilities.h"
 #include "mitto/dom/event.h"
 #include "mitto/dom/fetcher.h"
 #include "mitto/dom/frame.h"
@@ -59,6 +60,7 @@
 #include "mitto/dom/html_parser_idioms.h"
 #include "mitto/dom/mixed_content_checker.h"
 #include "mitto/dom/navigation_policy.h"
+#include "mitto/dom/pseudo_class_state.h"
 #include "mitto/dom/render_blocking_resource_manager.h"
 #include "mitto/dom/resolved_url.h"
 #include "mitto/dom/window.h"
@@ -112,6 +114,14 @@ void HTMLAnchorElementBase::AttributeChanged(const QualifiedName& name,
   HTMLElement::AttributeChanged(name, old_value, new_value);
   if (!name.namespace_uri && name.local_name == u"name") {
     ProcessElementRenderBlocking(new_value);
+  }
+  // A link without its href can't have the focus, unless its tabindex says
+  // so, which the style tells.
+  if (!name.namespace_uri && name.local_name == u"href" &&
+      !pseudo_class_state::IsLink(*this) &&
+      AdjustedFocusedElementInTreeScope() == this) {
+    GetDocument().UpdateStyleAndLayoutTree();
+    GetDocument().ClearFocusedElementIfNeeded();
   }
 }
 
@@ -535,6 +545,33 @@ HTMLAnchorElement::HTMLAnchorElement(Document& document)
 
 const bindings::WrapperTypeInfo* HTMLAnchorElement::GetWrapperTypeInfo() const {
   return &bindings::V8HTMLAnchorElement::kWrapperTypeInfo;
+}
+
+Element::FocusableState HTMLAnchorElementBase::SupportsFocus() const {
+  // IsLink().
+  if (FindAttribute(u"href") && !IsEditable(*this)) {
+    return FocusableState::kFocusable;
+  }
+  return HTMLElement::SupportsFocus();
+}
+
+Element::FocusableState HTMLAnchorElementBase::IsFocusableState() const {
+  if (!IsFocusableStyle()) {
+    return FocusableState::kNotFocusable;
+  }
+  if (FindAttribute(u"href")) {
+    return SupportsFocus();
+  }
+  return HTMLElement::IsFocusableState();
+}
+
+bool HTMLAnchorElementBase::IsKeyboardFocusable() const {
+  if (!IsFocusableStyle()) {
+    return false;
+  }
+  // ChromeClient::TabsToLinks() holds in Chrome, so a link is reached as any
+  // other element.
+  return HTMLElement::IsKeyboardFocusable();
 }
 
 }  // namespace mitto

@@ -84,8 +84,12 @@ class HTMLTextAreaElement final : public TextControlElement {
   void ChildrenChanged(ChildrenChangeType type,
                        Node& child,
                        bool by_parser) override;
-  // Element:
+  // Element: a textarea brings up a keyboard, and puts back its selection
+  // once it has the focus.
   int32_t DefaultTabIndex() const override;
+  bool MayTriggerVirtualKeyboard() const override;
+  void UpdateSelectionOnFocus(SelectionBehaviorOnFocus behavior,
+                              const bindings::FocusOptions& options) override;
   // HTMLElement:
   bool IsLabelable() const override;
   bool IsInteractiveContent() const override;

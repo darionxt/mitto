@@ -33,6 +33,12 @@
 // Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights
 // reserved.
 // Copyright (C) 2011 Adobe Systems Incorporated. All rights reserved.
+// Copyright (C) 2000 Lars Knoll (knoll@kde.org)
+//           (C) 2000 Antti Koivisto (koivisto@kde.org)
+//           (C) 2000 Dirk Mueller (mueller@kde.org)
+// Copyright (C) 2003, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc. All
+// rights reserved.
+// Copyright (C) 2006 Graham Dennis (graham.dennis@gmail.com)
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -79,6 +85,7 @@
 //
 // Copyright 2025 The Chromium Authors
 // Copyright 2023 The Chromium Authors
+// Copyright 2020 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -96,14 +103,16 @@
 // Layout is a step after that, which a read of geometry asks for, and only
 // lays out what is marked.
 //
-// Upstream: third_party/blink/renderer/core/css/resolver/style_resolver.cc
+// Upstream: third_party/blink/renderer/core/css/container_query_evaluator.cc
 // Upstream: third_party/blink/renderer/core/css/ordered_scope_tree.h
+// Upstream: third_party/blink/renderer/core/css/resolver/style_resolver.cc
 // Upstream: third_party/blink/renderer/core/css/style_containment_scope.cc
 // Upstream: third_party/blink/renderer/core/css/style_engine.cc
 // Upstream: third_party/blink/renderer/core/dom/element.cc
 // Upstream: third_party/blink/renderer/core/dom/text.cc
 // Upstream: third_party/blink/renderer/core/html/html_html_element.cc
 // Upstream: third_party/blink/renderer/core/html/html_slot_element.cc
+// Upstream: third_party/blink/renderer/core/layout/adjust_for_absolute_zoom.h
 // Upstream: third_party/blink/renderer/core/layout/layout_view.cc
 // Upstream: third_party/blink/renderer/core/style/computed_style.cc
 
@@ -115,6 +124,7 @@
 #include <vector>
 
 #include "base/memory/scoped_refptr.h"
+#include "mitto/layout/geometry/axis.h"
 #include "v8/include/cppgc/garbage-collected.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
@@ -126,11 +136,21 @@ class Document;
 class Element;
 class LayoutObject;
 class LayoutView;
+struct LogicalSize;
 class Node;
 struct PhysicalSize;
 enum PseudoId : uint8_t;
 class StyleEngine;
 class Text;
+
+// Whether `content-visibility: hidden` in `style` keeps the children of the
+// element from being laid out. Of the parts of a table, it does in a cell
+// alone.
+bool HidesContent(const ComputedStyle& style);
+// DisplayLockUtilities::LockedInclusiveAncestorPreventingPaint(), after an
+// update of the boxes: whether it hides the content of `element`, or of
+// something in the flat tree that `element` is in.
+bool IsContentHidden(Element& element);
 
 class BoxTree final : public cppgc::GarbageCollected<BoxTree> {
  public:
@@ -149,6 +169,12 @@ class BoxTree final : public cppgc::GarbageCollected<BoxTree> {
   // LocalFrameView::UpdateLayout(), after Update(). The viewport has `size`, in
   // layout's pixels.
   void Layout(const PhysicalSize& size);
+  // StyleEngine::UpdateStyleAndLayoutTreeForSizeContainer(): `container` keeps
+  // `size` for its content, in layout's pixels, along `contained_axes`. The
+  // styles in it that go by that are made again before they are laid out.
+  void UpdateForSizeContainer(Element& container,
+                              const LogicalSize& size,
+                              LogicalAxes contained_axes);
   // Document::DetachLayoutTree(): takes the boxes off the nodes, after which
   // the document needs another tree.
   void Detach();
@@ -174,13 +200,19 @@ class BoxTree final : public cppgc::GarbageCollected<BoxTree> {
                            PseudoId pseudo_id,
                            bool is_shown,
                            bool reattach);
-  void EraseHiddenContent(Element& element,
+  // Takes what `element` hides out of `children`, and returns whether it hides
+  // any.
+  bool EraseHiddenContent(Element& element,
                           const ComputedStyle& style,
                           std::vector<Node*>& children);
+  // DetachLayoutTree(), after which no container in `node` has a size, nor has
+  // `node`, so the styles that went by one are out of date.
+  void DetachWithSizes(Node& node);
   // Takes the boxes of the nodes that were children of `element` at the last
-  // update and are not now.
+  // update and are not now, or are hidden now if `has_hidden`.
   void DetachFormerChildren(Element& element,
-                            const std::vector<Node*>& children);
+                            const std::vector<Node*>& children,
+                            bool has_hidden);
   // Text::RecalcTextStyle(), where `parent` keeps its box.
   void UpdateStyleOf(Text& text, const Element& parent);
   // Gives the box of `element` another style, and moves it if it goes into the
@@ -215,9 +247,21 @@ class BoxTree final : public cppgc::GarbageCollected<BoxTree> {
   cppgc::WeakMember<const Element> body_of_root_;
   // The StyleEngine::Version() that the boxes are of.
   uint64_t version_ = 0;
+  // Whether no layout yet had a body.
+  bool is_first_layout_with_body_ = true;
   // Whether some `content` had a quote at the last update.
   bool has_quotes_ = false;
 };
+
+// Whether an element around `element` keeps it from having a box, whatever its
+// own style is: with `content-visibility`, or as one that lays out no children,
+// such as <canvas> or a table's column. Its styles are up to date.
+//
+// A closed <details> and `hidden=until-found` do not count. Chrome lays out
+// what they hide about a second after a page's load, once its browser asks for
+// the page's content (AIPageContentAgent::ContentBuilder::Build()), which opens
+// each display lock that find-in-page can open.
+bool IsInHiddenContent(const Element& element);
 
 }  // namespace mitto
 

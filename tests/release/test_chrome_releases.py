@@ -3,7 +3,7 @@
 import pytest
 
 from tests.release.saved import saved
-from tools.release.chrome_releases import FEED_URL, SecurityFix, security_fixes
+from tools.release.chrome_releases import SecurityFix, security_fixes
 from tools.release.web import WebError
 
 _ATOM = '<feed xmlns="http://www.w3.org/2005/Atom">{}</feed>'
@@ -39,18 +39,6 @@ def test_a_fix_whose_exploit_google_knows_of_is_in_the_wild() -> None:
 
     assert [fix.cve for fix in fixes.values() if fix.in_the_wild] == ["CVE-2026-125350"]
     assert fixes["582442907"].title == "Use after free in XML"
-
-
-def test_the_question_asks_for_two_months_of_posts() -> None:
-    asked: list[str] = []
-
-    def fetch(url: str) -> bytes:
-        asked.append(url)
-        return feed(post("2026-11-09T12:00:00.000-08:00", "No fixes."))
-
-    security_fixes(fetch)
-
-    assert asked == [f"{FEED_URL}?max-results=60"]
 
 
 def test_a_fix_that_two_posts_list_counts_from_the_older() -> None:

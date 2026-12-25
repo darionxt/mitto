@@ -55,6 +55,11 @@ class HTMLLabelElement final : public HTMLElement {
   // HTMLElement's: a label is interactive content.
   bool IsInteractiveContent() const override;
 
+  // Element's: a label that can't have the focus gives it to its control,
+  // whose selection comes back, except for an access key.
+  using HTMLElement::Focus;
+  void Focus(const FocusParams& params) override;
+
   // Node's: Blink's activation behaviour, which a label has while it labels
   // an element with CleanUpActivationBehavior, and always without it, and
   // which does nothing itself: its default handler of a click does it.

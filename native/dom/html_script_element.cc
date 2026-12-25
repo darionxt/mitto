@@ -30,6 +30,7 @@
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_html_script_element.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/element_inner_text.h"
 #include "mitto/dom/event.h"
 #include "mitto/dom/render_blocking_resource_manager.h"
 #include "mitto/dom/script_loader.h"
@@ -148,6 +149,24 @@ void HTMLScriptElement::SetScriptTextContentForBinding(
     return;
   }
   SetTextContent(text);
+}
+
+void HTMLScriptElement::SetScriptInnerTextForBinding(
+    const bindings::TrustedString& value,
+    bindings::ExceptionState& exception_state) {
+  std::u16string compliant;
+  const std::u16string& text = TrustedTypesCheckFor(
+      bindings::TrustedString::Type::kScript, value,
+      TrustedTypesContextOf(GetDocument()), "HTMLScriptElement", "innerText",
+      compliant, exception_state);
+  if (exception_state.HadException()) {
+    return;
+  }
+  // https://w3c.github.io/trusted-types/dist/spec/#setting-slot-values
+  // "On setting the innerText [...]: Set [[ScriptText]] internal slot value to
+  // the stringified attribute value. Perform the usual attribute setter steps."
+  SetScriptText(text);
+  SetInnerTextOf(*this, text);
 }
 
 // static

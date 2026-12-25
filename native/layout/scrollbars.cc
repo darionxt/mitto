@@ -205,6 +205,12 @@ void Scrollbars::UpdateAfterStyleChange(const LayoutBox& box) {
       box);
 }
 
+void Scrollbars::ForceVerticalForFirstLayout(const LayoutBox& box) {
+  if (ModesFor(box).vertical == ScrollbarMode::kAuto) {
+    Set(has_horizontal_, /*has_vertical=*/true, box);
+  }
+}
+
 bool Scrollbars::UpdateAfterLayout(const LayoutBox& box) {
   RemoveOutdated(box);
 

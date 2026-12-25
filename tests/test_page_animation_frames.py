@@ -27,7 +27,11 @@ _TIMEOUT_SECONDS = 60
 # The refresh rate of the Page program without a Session.
 _DEFAULT_REFRESH_RATE = 60
 
-# How far the clamping of 100 microseconds can take a time from the one it coarsens, either way.
+# Those of the Machines that the tests of a Session open a Page with.
+_REFRESH_RATES = (24, 60, 75, 144, 165, 240, 1000)
+
+# How far the clamping of 100 microseconds can take a time from the one it coarsens, either way. A frame's time is clamped
+# once, and what performance.now() gives twice: the time and the time origin that it counts from, each by itself.
 _CLAMPING_MS = 0.1
 
 # How long after its vsync a frame starts, which the Page takes from Chrome.
@@ -80,18 +84,23 @@ def _assert_frames_a_period_apart(frames: list[list[float]], period: float) -> i
     frame's start after its vsync. One that ended later, as when a busy runner holds up the Page, misses vsyncs, as a
     busy Chrome does, so its successor is only held to whole periods. Each end is read in a task that the frame's
     callback posts, which runs once the frame has ended, so a runner that holds up the Page can only make it look
-    later.
+    later. What holds it up after that makes the next frame late, and leaves its time, which the Page chose as the frame
+    ended.
+
+    Three clampings can make a frame look shorter than it was: those of its time, of the end that performance.now() gives
+    and of the time origin that this counts from.
 
     Returns how many frames ended in time to be held to the next vsync.
     """
     times = [time for time, _ in frames]
     differences = [later - earlier for earlier, later in itertools.pairwise(times)]
 
-    assert all(_is_whole_periods(difference, period) for difference in differences), differences
+    # Strings say which frames, since pytest shows only the start of a list.
+    assert all(_is_whole_periods(difference, period) for difference in differences), f"{frames} at {period} ms"
     assert all(round(time * 10) / 10 == time for time in times)
-    deadline = period + max(period, _BEGIN_FRAME_LATENCY_MS) - 2 * _CLAMPING_MS
+    deadline = period + max(period, _BEGIN_FRAME_LATENCY_MS) - 3 * _CLAMPING_MS
     in_time = [later - time for (time, end), later in zip(frames, times[1:], strict=False) if end - time < deadline]
-    assert all(abs(difference - period) < 2 * _CLAMPING_MS for difference in in_time), (frames, period)
+    assert all(abs(difference - period) < 2 * _CLAMPING_MS for difference in in_time), f"{frames} at {period} ms"
     return len(in_time)
 
 
@@ -206,9 +215,9 @@ def test_animation_frame_callbacks_run_as_chrome_runs_them(program: Path) -> Non
     # The frame that a request starts is a missed one, with the time of the vsync before it, unless the request came so
     # close before the next vsync that the missed frame would start after it, past its deadline: the frame is then the
     # next vsync's, which is less than the missed frame's latency after the request. The request comes between `asked`
-    # and `askedBy`.
-    assert out["asked"] - _period_ms(_DEFAULT_REFRESH_RATE) - 2 * _CLAMPING_MS < first["time"]
-    assert first["time"] < out["askedBy"] + _MISSED_BEGIN_FRAME_LATENCY_MS + 2 * _CLAMPING_MS
+    # and `askedBy`. Its callbacks run no sooner after its vsync than that latency, which is more than one clamping.
+    assert out["asked"] - _period_ms(_DEFAULT_REFRESH_RATE) - 3 * _CLAMPING_MS < first["time"]
+    assert first["time"] < out["askedBy"] + _MISSED_BEGIN_FRAME_LATENCY_MS + 3 * _CLAMPING_MS
     assert first["time"] < first["now"] + 2 * _CLAMPING_MS
     assert out["third"]["time"] == out["fourth"] == first["time"]
     # The frame's time is coarsened from the document's zero, to whole tenths of a millisecond.
@@ -272,22 +281,12 @@ def test_idle_periods_end_with_each_frame_and_are_long_again_once_frames_stop(pr
 
     period = _period_ms(_DEFAULT_REFRESH_RATE)
     # Each callback between frames reads the time before the time left, so that a stall between the two can only make
-    # its period's end look earlier. One held up past that end has no time left, which says only that it had passed.
+    # its period's end look earlier. One held up past that end has no time left, which says only that it had passed. The
+    # time left is clamped too, which makes four clampings with those of the time and of the frame's.
     ends = [(now + remaining, frame) for now, remaining, frame in out["between"] if remaining > 0]
-    assert all(end <= frame + period + 3 * _CLAMPING_MS for end, frame in ends), out
+    assert all(end <= frame + period + 4 * _CLAMPING_MS for end, frame in ends), out
     # The one after frames stop reads them the other way round, so that a stall can only make the end look later.
     assert out["after"] > period + 2 * _CLAMPING_MS, out
-
-
-def test_the_command_line_waits_for_a_callback_and_a_cancelled_one_keeps_it_waiting_no_longer(program: Path) -> None:
-    script = """
-      new Promise((resolve) => {
-        cancelAnimationFrame(requestAnimationFrame(() => {}));
-        requestAnimationFrame(() => resolve('ran'));
-      })
-    """
-
-    assert _evaluate(program, script) == "ran"
 
 
 # A Page of a Session
@@ -302,7 +301,7 @@ def page_program(native_library: Any, both_apis: str) -> None:
         pytest.skip("no Page program beside the library")
 
 
-@pytest.fixture(params=[24, 60, 75, 144, 165, 240, 1000])
+@pytest.fixture(params=_REFRESH_RATES)
 def machine_page(request: pytest.FixtureRequest, page_program: None) -> Iterator[tuple[mitto.Machine, Page]]:
     machine = mitto.Machine.draw(seed=4, refresh_rate=request.param)
     with mitto.Session(machine=machine) as session, session._open_page("about:blank") as page:  # pyright: ignore[reportPrivateUsage]

@@ -92,13 +92,17 @@ def _run_cases(program: Path, page: str, cases_file: Path) -> dict[str, str]:
 @pytest.fixture(scope="module")
 def page_cases(program: Path) -> dict[str, str]:
     """Return what each case gave in the Page program."""
-    return _run_cases(program, _PAGE, _CASES)
+    cases = _run_cases(program, _PAGE, _CASES)
+    assert sorted(cases) == sorted(_CHROME_CASES)
+    return cases
 
 
 @pytest.fixture(scope="module")
 def declarative_page_cases(program: Path) -> dict[str, str]:
     """Return what each declarative case gave in the Page program."""
-    return _run_cases(program, DECLARATIVE_PAGE, _DECLARATIVE_CASES)
+    cases = _run_cases(program, DECLARATIVE_PAGE, _DECLARATIVE_CASES)
+    assert sorted(cases) == sorted(_DECLARATIVE_CHROME_CASES)
+    return cases
 
 
 def _chrome_cases(record_file: Path) -> dict[str, str]:
@@ -118,23 +122,17 @@ def test_a_case_gives_what_chrome_gave(page_cases: dict[str, str], name: str) ->
     assert page_cases.get(name) == _CHROME_CASES[name]
 
 
-def test_the_page_runs_every_case_that_chrome_ran(page_cases: dict[str, str]) -> None:
-    assert sorted(page_cases) == sorted(_CHROME_CASES)
-
-
 @pytest.mark.parametrize("name", list(_DECLARATIVE_CHROME_CASES))
 def test_a_declarative_case_gives_what_chrome_gave(declarative_page_cases: dict[str, str], name: str) -> None:
     assert declarative_page_cases.get(name) == _DECLARATIVE_CHROME_CASES[name]
 
 
-def test_the_page_runs_every_declarative_case_that_chrome_ran(declarative_page_cases: dict[str, str]) -> None:
-    assert sorted(declarative_page_cases) == sorted(_DECLARATIVE_CHROME_CASES)
-
-
 @pytest.fixture(scope="module")
 def slot_page_cases(program: Path) -> dict[str, str]:
     """Return what each slot case gave in the Page program."""
-    return _run_cases(program, _PAGE, _SLOT_CASES)
+    cases = _run_cases(program, _PAGE, _SLOT_CASES)
+    assert sorted(cases) == sorted(_SLOT_CHROME_CASES)
+    return cases
 
 
 @pytest.mark.parametrize("name", list(_SLOT_CHROME_CASES))
@@ -142,23 +140,17 @@ def test_a_slot_case_gives_what_chrome_gave(slot_page_cases: dict[str, str], nam
     assert slot_page_cases.get(name) == _SLOT_CHROME_CASES[name]
 
 
-def test_the_page_runs_every_slot_case_that_chrome_ran(slot_page_cases: dict[str, str]) -> None:
-    assert sorted(slot_page_cases) == sorted(_SLOT_CHROME_CASES)
-
-
 @pytest.fixture(scope="module")
 def event_page_cases(program: Path) -> dict[str, str]:
     """Return what each event case gave in the Page program."""
-    return _run_cases(program, _PAGE, _EVENT_CASES)
+    cases = _run_cases(program, _PAGE, _EVENT_CASES)
+    assert sorted(cases) == sorted(_EVENT_CHROME_CASES)
+    return cases
 
 
 @pytest.mark.parametrize("name", list(_EVENT_CHROME_CASES))
 def test_an_event_case_gives_what_chrome_gave(event_page_cases: dict[str, str], name: str) -> None:
     assert event_page_cases.get(name) == _EVENT_CHROME_CASES[name]
-
-
-def test_the_page_runs_every_event_case_that_chrome_ran(event_page_cases: dict[str, str]) -> None:
-    assert sorted(event_page_cases) == sorted(_EVENT_CHROME_CASES)
 
 
 def test_a_manual_root_writes_no_slot_assignment_without_its_feature(program: Path) -> None:

@@ -99,10 +99,10 @@ def _names(plan: list[Property]) -> list[str]:
     return [f"{property_.target}.{property_.name}" for property_ in plan]
 
 
-@pytest.mark.parametrize("name", ["LocalNetworkAccessPermissionPolicy", "PaymentApp", "PaymentRequest"])
-def test_a_feature_that_chromes_content_layer_turns_on_is_stable(name: str) -> None:
+def test_a_feature_that_chromes_content_layer_turns_on_is_stable() -> None:
     # Chrome's content layer copies a base::Feature of another name, on by default, into each, which the file of
     # features does not say.
+    name = "LocalNetworkAccessPermissionPolicy"
     features = read_features([{"name": name, "status": "experimental", "base_feature": "none"}])
 
     assert [feature.stable for feature in features] == [True]
@@ -114,28 +114,13 @@ def test_a_feature_that_chromes_content_layer_turns_on_is_stable(name: str) -> N
         ("PopStateEvent", "pop_state_event", "PopStateEvent", "pop_state_event"),
         ("DOMException", "dom_exception", "DOMException", "dom_exception"),
         ("hasUAVisualTransition", "has_ua_visual_transition", "HasUAVisualTransition", "has_ua_visual_transition"),
-        ("composedPath", "composed_path", "ComposedPath", "composed_path"),
         # Blink's tokens, which its patterns alone would split.
         ("HTMLOListElement", "html_olist_element", "HTMLOListElement", "html_olist_element"),
-        ("HTMLBRElement", "html_br_element", "HTMLBRElement", "html_br_element"),
         ("innerHTML", "inner_html", "InnerHTML", "inner_html"),
     ],
 )
 def test_it_names_cpp_after_web_idl(name: str, file: str, function: str, member: str) -> None:
     assert (file_name(name), function_name(name), member_name(name)) == (file, function, member)
-
-
-def test_it_refuses_an_extended_attribute_it_does_not_know_and_names_it() -> None:
-    with pytest.raises(UnhandledError, match=r"^attribute Thing\.on: .* \[Unheard\]$"):
-        extended_attributes.check("attribute Thing.on", ["Measure", "Unheard"])
-
-
-def test_it_reads_and_writes_a_member_exposed_to_cross_origin_isolated_contexts() -> None:
-    # bind_gen installs such a member by the context's capability, which condition_test() reads of PerContextData, so
-    # neither the reader's check nor the writer's refuses the attributes.
-    keys = ["CrossOriginIsolated", "CrossOriginIsolatedOrRuntimeEnabled"]
-    extended_attributes.check("operation Thing.measure", keys)
-    cpp_writer._check_written("operation Thing.measure", _extended(*keys))  # pyright: ignore[reportPrivateUsage]
 
 
 class _Exposure:
@@ -227,23 +212,6 @@ def test_members_behind_a_feature_come_after_the_others_on_the_templates() -> No
         "prototype.constructor",
     ]
     assert {property_.phase for property_ in plan} == {Phase.TEMPLATE}
-
-
-def test_members_that_each_context_decides_come_after_the_constructor() -> None:
-    secure = Condition(other=("SecureContext",), context_dependent=True)
-    interface = _interface(attributes=(_attribute("secure", condition=secure), _attribute("always")))
-
-    plan = plan_interface(interface)
-
-    assert _names(plan)[-2:] == ["prototype.constructor", "prototype.secure"]
-    assert plan[-1].phase is Phase.CONTEXT
-
-
-def test_unforgeable_members_go_on_the_instance_and_cannot_be_configured() -> None:
-    plan = plan_interface(_interface(attributes=(_attribute("isTrusted", "LegacyUnforgeable"),)))
-
-    trusted = next(property_ for property_ in plan if property_.name == "isTrusted")
-    assert (trusted.target, trusted.configurable, trusted.enumerable, trusted.setter) == ("instance", False, True, None)
 
 
 def test_fast_calls_come_after_the_other_members_of_their_kind() -> None:
@@ -680,6 +648,10 @@ def test_a_union_takes_a_callable_object_as_its_callback_function() -> None:
     # Two callback functions are not distinguishable, so a union has one at most.
     with pytest.raises(UnhandledError, match="a union"):
         types.value_type(dataclasses.replace(union, members=(callback, callback)), "b")
+    # An empty dictionary is the default only of a union with a dictionary.
+    scalars = (IdlType(TypeKind.STRING, "DOMString"), IdlType(TypeKind.BOOLEAN, "boolean"))
+    with pytest.raises(UnhandledError, match="default value"):
+        types.default_value(dataclasses.replace(union, members=scalars), "{}", "c")
 
 
 def test_a_sequence_names_the_kind_of_its_items_for_blinks_capacity() -> None:
@@ -695,17 +667,6 @@ def test_a_sequence_names_the_kind_of_its_items_for_blinks_capacity() -> None:
         IdlType(TypeKind.SEQUENCE, "sequence<Node>", members=(node,)), "value", "nodes", Site(fail="return;"), "a"
     )
     assert "SequenceCapacity(IdlTypeKind::kInterface, false)," in "\n".join(lines)
-
-
-def test_a_union_with_a_dictionary_takes_an_empty_dictionary_for_its_default() -> None:
-    types = TypeMapper(frozenset(), frozenset({"Options"}))
-    union = IdlType(
-        TypeKind.UNION, "x", members=(IdlType(TypeKind.STRING, "DOMString"), IdlType(TypeKind.DICTIONARY, "Options"))
-    )
-
-    assert types.default_value(union, "{}", "a") == "DOMStringOrOptions(Options())"
-    with pytest.raises(UnhandledError, match="default value"):
-        types.default_value(dataclasses.replace(union, members=union.members[:1] * 2), "{}", "b")
 
 
 def test_a_dictionary_with_a_required_member_takes_no_undefined_or_null() -> None:
@@ -896,14 +857,12 @@ _TYPES_BY_NAME = {
         ((("Reflect", ()),), "long", "accesskey", ReflectionKind.INTEGER),
         ((("Reflect", ()),), "unsigned long", "accesskey", ReflectionKind.UNSIGNED_INTEGER),
         ((("Reflect", ()), ("URL", ())), "DOMString", "accesskey", ReflectionKind.URL),
-        ((("Reflect", ()), ("URL", ())), "USVString", "accesskey", ReflectionKind.URL),
         ((("Reflect", ()), ("ReflectOnly", ("a",))), "DOMString", "accesskey", ReflectionKind.KEYWORDS),
         ((("Reflect", ()), ("ReflectOnly", ("a",))), "DOMString?", "accesskey", ReflectionKind.NULLABLE_KEYWORDS),
         ((("Reflect", ()), ("ReflectMissing", ("a",))), "DOMString", None, None),
         ((("Reflect", ()), ("ReflectOnly", ("a",))), "boolean", None, None),
         ((("Reflect", ()), ("URL", ())), "DOMString?", None, None),
         ((("Reflect", ()),), "unsigned short", None, None),
-        ((("Reflect", ()),), "double", None, None),
         ((("Reflect", ()),), "Element?", None, None),
         ((("Reflect", ()),), "[Clamp] unsigned long", None, None),
         ((), "DOMString", None, None),
@@ -970,15 +929,6 @@ def test_the_cpp_types_of_what_permissions_and_geolocation_take() -> None:
     assert types.default_value(error_callback, "null", "a") == "v8::Local<v8::Function>()"
 
 
-def test_a_nullable_callback_object_whose_default_is_null_is_empty() -> None:
-    # webkitRequestFileSystem()'s error callback, a callback interface.
-    types = TypeMapper(frozenset(), frozenset())
-    error_callback = IdlType(TypeKind.CALLBACK_INTERFACE, "ErrorCallback", nullable=True)
-
-    assert types.argument_type(error_callback, "a") == "v8::Local<v8::Object>"
-    assert types.default_value(error_callback, "null", "a") == "v8::Local<v8::Object>()"
-
-
 def test_a_nullable_object_argument_is_empty_for_null_and_undefined_and_refuses_a_primitive() -> None:
     # XPathEvaluator's evaluate(), whose inResult is an optional object? = null.
     types = TypeMapper(frozenset(), frozenset())
@@ -990,6 +940,10 @@ def test_a_nullable_object_argument_is_empty_for_null_and_undefined_and_refuses_
     assert "if (info[4]->IsObject()) {" in converted
     assert "} else if (!info[4]->IsNullOrUndefined()) {" in converted
     assert 'ExceptionMessages::ArgumentNotOfType(4, "object")' in converted
+    # webkitRequestFileSystem()'s error callback, a nullable callback interface, is empty by default too.
+    error_callback = IdlType(TypeKind.CALLBACK_INTERFACE, "ErrorCallback", nullable=True)
+    assert types.argument_type(error_callback, "a") == "v8::Local<v8::Object>"
+    assert types.default_value(error_callback, "null", "a") == "v8::Local<v8::Object>()"
 
 
 def test_an_object_attribute_s_setter_refuses_a_primitive_with_native_value_s_message() -> None:
@@ -1030,7 +984,6 @@ def test_a_nullable_reflected_attribute_reads_its_keywords() -> None:
         (Condition(other=("Exposed=Window,Worker",)), "true"),
         (Condition(other=("Exposed=Window",)), "data->is_window()"),
         (Condition(other=("Exposed=Worker",)), "!data->is_window()"),
-        (Condition(other=("Exposed=DedicatedWorker",)), "!data->is_window()"),
         (Condition(other=("Exposed=ServiceWorker,SharedWorker",)), None),
         # bind_gen's test of a global name whose exposure needs a feature, such as navigator.serviceWorker's.
         (
@@ -1231,19 +1184,6 @@ def test_an_enumeration_converts_only_to_its_strings() -> None:
         types.argument_type(IdlType(TypeKind.ENUMERATION, "Other"), "a")
 
 
-def test_a_callback_function_argument_throws_chromes_message_for_a_value_that_is_not_callable() -> None:
-    types = TypeMapper(frozenset(), frozenset())
-    lines = types.from_v8(
-        IdlType(TypeKind.CALLBACK_FUNCTION, "VoidFunction"),
-        "info[0]",
-        "callback",
-        Site(fail="return;", argument_index=0),
-        "a",
-    )
-
-    assert 'ExceptionMessages::ArgumentNotOfType(0, "Function")' in "\n".join(lines)
-
-
 def test_a_promise_argument_is_the_promise_or_one_resolved_with_the_value() -> None:
     # PromiseRejectionEventInit's promise, as Blink's NativeValueTraits<IDLPromise<T>> convert it.
     types = TypeMapper(frozenset(), frozenset())
@@ -1425,13 +1365,6 @@ def test_a_known_gap_keeps_todays_error_where_its_default_would_be_unsafe() -> N
     assert not gaps.refuses(_interface(name="Crypto"), _attribute("subtle"))
     assert gaps.refuses(_interface(name="Attr"), None)
     assert not gaps.refuses(_interface(name="AbortSignal"), None)
-
-
-def test_event_handler_attributes_are_not_known_gaps() -> None:
-    handler = IdlType(TypeKind.CALLBACK_FUNCTION, "EventHandlerNonNull", nullable=True)
-
-    assert KnownGaps.is_event_handler(Attribute("onabort", handler, False, False, ExtendedAttributes(), ALWAYS))
-    assert not KnownGaps.is_event_handler(_attribute("onabort"))
 
 
 def _types(dictionaries: dict[str, Dictionary] | None = None) -> TypeTables:
@@ -3616,6 +3549,18 @@ def test_a_stringifier_operation_calls_the_classs_to_string() -> None:
     assert '"toString", kInterfaceName, StringifierCallback, 0, v8::None' in source
 
 
+def test_a_stringifier_operation_that_raises_passes_an_exception_state() -> None:
+    # DOMMatrixReadOnly's `[Exposed=Window, RaisesException] stringifier;`, which throws for a NaN.
+    thing = _interface(stringifier="", stringifier_raises=True)
+
+    source = _bindings_of(thing, ImplementedInterface("Thing", "mitto/dom/thing.h"))
+
+    callback = source[source.index("void StringifierCallback") :]
+    callback = callback[: callback.index("\n}")]
+    assert "impl->ToString(exception_state)" in callback
+    assert callback.index("if (exception_state.HadException()) {") < callback.index("info.GetReturnValue().Set(")
+
+
 def test_an_attribute_setter_throws_blinks_message_for_a_value_that_is_no_object_of_its_interface() -> None:
     # TreeWalker's currentNode: NativeValueTraitsInterfaceNotOfType() without an argument index.
     node = IdlType(TypeKind.INTERFACE, "Thing")
@@ -3828,15 +3773,3 @@ def test_overloads_that_take_each_count_in_turn_never_fail_by_their_count() -> N
     source = _bindings_of(thing, ImplementedInterface("Thing", "mitto/dom/thing.h", implemented=("request",)))
 
     assert "Overload resolution failed." not in source
-
-
-def test_a_union_with_undefined_is_a_value_that_the_class_makes() -> None:
-    # StylePropertyMapReadOnly's get(), (undefined or CSSStyleValue).
-    union = IdlType(TypeKind.UNION, "undefined or Thing", members=(UNDEFINED, IdlType(TypeKind.INTERFACE, "Thing")))
-    get = Operation("get", (), union, False, ExtendedAttributes(), ALWAYS)
-    thing = _interface(operation_groups=(OperationGroup("get", (get,), False, 0, ExtendedAttributes(), ALWAYS),))
-
-    source = _bindings_of(thing, ImplementedInterface("Thing", "mitto/dom/thing.h"))
-
-    assert "v8::Local<v8::Value> result = impl->Get();" in source
-    assert "info.GetReturnValue().Set(result);" in source

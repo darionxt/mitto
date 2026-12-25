@@ -732,9 +732,7 @@ TEST(GridLayoutAlgorithmTest, ItemsSizeWithGap) {
   EXPECT_EQ(Place(third), "100x100@240,0");
 }
 
-// Positioned boxes have no layout yet, so this checks the places that the grid
-// gives them with no insets, which are those of Blink's dump where they have
-// none, and that the positioned boxes in the items take no cell.
+// The places are those of Blink's dump. The static ones are ours.
 TEST(GridLayoutAlgorithmTest, PositionedOutOfFlowItems) {
   BoxTreeForTest tree;
   LayoutBox* const grid = AddBox(
@@ -771,9 +769,11 @@ TEST(GridLayoutAlgorithmTest, PositionedOutOfFlowItems) {
       add_absolute(grid, "grid-column: -5 / 1; grid-row: 3 / -1");
   std::vector<LayoutBox*> items;
   items.push_back(AddBox(tree, grid, ""));
-  add_absolute(items.back(), "grid-column: 3; grid-row: 3");
+  LayoutBox* const in_item =
+      add_absolute(items.back(), "grid-column: 3; grid-row: 3");
   items.push_back(AddBox(tree, grid, ""));
-  add_absolute(items.back(), "grid-column: 3; grid-row: 3; left: 0; top: 0");
+  LayoutBox* const in_item_with_insets = add_absolute(
+      items.back(), "grid-column: 3; grid-row: 3; left: 0; top: 0");
   for (int i = 0; i < 7; ++i) {
     items.push_back(AddBox(tree, grid, ""));
   }
@@ -787,15 +787,25 @@ TEST(GridLayoutAlgorithmTest, PositionedOutOfFlowItems) {
   }
   // Blink places it at 160,135: its end and middle go to those of its area.
   EXPECT_EQ(StaticPlace(first), "210,160 end center");
+  EXPECT_EQ(Place(first), "50x50@160,135");
   // At 5,235, which its bottom moves.
   EXPECT_EQ(StaticPlace(second), "5,210 start start");
+  EXPECT_EQ(Place(second), "50x50@5,235");
   // At 205,5, which its left moves.
   EXPECT_EQ(StaticPlace(third), "5,5 start start");
+  EXPECT_EQ(Place(third), "50x50@205,5");
   // Lines that the grid does not have are auto.
   EXPECT_EQ(StaticPlace(fourth), "5,5 start start");
+  EXPECT_EQ(Place(fourth), "50x50@5,5");
   EXPECT_EQ(StaticPlace(fifth), "5,110 start start");
+  EXPECT_EQ(Place(fifth), "50x50@5,110");
   EXPECT_EQ(StaticPlace(sixth), "310,110 start start");
+  EXPECT_EQ(Place(sixth), "50x50@310,110");
   EXPECT_EQ(StaticPlace(seventh), "5,210 start start");
+  EXPECT_EQ(Place(seventh), "50x50@5,210");
+  // Without insets it stays where its item has it. Insets are of the area.
+  EXPECT_EQ(Place(in_item), "50x50@10,10");
+  EXPECT_EQ(Place(in_item_with_insets), "50x50@210,210");
 }
 
 // Blink's NGGridAxisType, of mitto's flag for a subgrid's axis.

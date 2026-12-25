@@ -14,18 +14,33 @@
 #include "base/check_op.h"
 #include "base/containers/span.h"
 #include "base/memory/raw_span.h"
-#include "mitto/fonts/font_files.h"
+#include "mitto/fonts/font_tables.h"
 
 namespace mitto::fonts {
-
-// Beside a segment's length: all its glyphs have one value.
-// make_font_data.py's `EVEN`.
-inline constexpr uint32_t kEvenSegment = 1u << 31;
 
 // A list of the table: where its first entry is, and how many it has.
 struct TableList {
   uint32_t offset = 0;
   uint32_t length = 0;
+};
+
+// So many characters in a row, or pages of them, or advances of glyphs, are one
+// entry of a list. make_font_data.py's `PAGE`.
+inline constexpr uint32_t kPageSize = 64;
+
+// Which of `kPageSize` numbers in a row there are, as make_font_data.py's
+// `sets` has them.
+struct NumberSet {
+  uint64_t bits() const { return uint64_t{high} << 32 | low; }
+
+  // The place among all numbers of the one at `index` of these, or nullopt if
+  // it is not there.
+  std::optional<uint32_t> Find(uint32_t index) const;
+
+  uint32_t low;
+  uint32_t high;
+  // The place of the first of them that is there.
+  uint32_t first;
 };
 
 // A face's numbers, in the order of make_font_data.py's `FACE`. A number that
@@ -73,6 +88,12 @@ struct FaceNumbers {
   // one. The glyphs after those are drawn only by substitutions.
   uint32_t glyphs;
   uint32_t characters;
+  // Which characters it has: a `NumberSet` of pages for each block of pages,
+  // and one of characters for each page that has any, whose places are the
+  // glyphs.
+  TableList blocks;
+  TableList pages;
+  // The offset of the 16-bit advances of each page of glyphs.
   TableList advances;
   // Whether the font says of what kind its glyphs are, and which of them are
   // marks.
@@ -106,6 +127,38 @@ struct VerticalNumbers {
   int32_t line_gap;
   // Segments, as FindInSegments() reads them.
   TableList advances;
+};
+
+// A variable font's axes and its named instances, as make_font_data.py's
+// `variation` packs them. The instance at `i` is the face at
+// `first_instance + i`.
+struct VariationNumbers {
+  // An `AxisNumbers` each.
+  TableList axes;
+  // An `InstanceNumbers` each.
+  TableList instances;
+  uint32_t first_instance;
+  TableList values;
+  uint32_t elided;
+};
+
+// A 1 of the numbers in 16.16.
+inline constexpr float kFixedOne = 65536;
+
+// The values of an axis are in 16.16.
+struct AxisNumbers {
+  uint32_t tag;
+  int32_t min;
+  int32_t initial;
+  int32_t max;
+  uint32_t name;
+};
+
+struct InstanceNumbers {
+  // A number for each axis, as the axis' own.
+  uint32_t coordinates;
+  uint32_t subfamily;
+  uint32_t postscript;
 };
 
 // A range of a list, with what its glyphs or characters have in common.
@@ -177,6 +230,11 @@ class FontTable {
   // The text at an offset, empty at 0.
   std::string_view Text(uint32_t offset) const;
 
+  // The place of a named instance of a variable font on one of its axes.
+  float Coordinate(const VariationNumbers& variation,
+                   uint32_t instance,
+                   uint32_t axis) const;
+
   // The entry of a list whose entries are each a `T`, or the number or the
   // structure at an offset.
   template <typename T>
@@ -198,12 +256,6 @@ class FontTable {
   // or nullopt if none holds it.
   std::optional<uint32_t> FindInSegments(TableList segments,
                                          uint32_t glyph) const;
-
-  // One of a segment's values, from its length and its offset as
-  // make_font_data.py's `segment` has them, or nullopt if it has fewer.
-  std::optional<uint32_t> FindInSegment(uint32_t length,
-                                        uint32_t values,
-                                        uint32_t place) const;
 
   // Whether a range of a list of them holds a glyph.
   bool IsInRanges(TableList ranges, uint32_t glyph) const;

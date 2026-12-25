@@ -29,6 +29,10 @@
 #include "base/check_op.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/layout/inline/inline_cursor.h"
+#include "mitto/layout/inline/inline_node_data.h"
+#include "mitto/layout/inline/offset_mapping.h"
+#include "mitto/layout/layout_block_flow.h"
+#include "mitto/layout/layout_text_combine.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/text/character_break_iterator.h"
 #include "third_party/icu/source/common/unicode/utf16.h"
@@ -104,6 +108,24 @@ const char* LayoutText::GetName() const {
 
 uint32_t LayoutText::TextStartOffset() const {
   return 0;
+}
+
+std::u16string LayoutText::PlainText() const {
+  const Node* const node = GetNode();
+  const OffsetMapping* const mapping =
+      node ? OffsetMapping::GetFor(this) : nullptr;
+  if (!mapping) {
+    return std::u16string();
+  }
+  // What Blink's OffsetMapping::GetText() gives.
+  const std::u16string& text_content =
+      FragmentItemsContainer()->GetInlineNodeData()->text_content;
+  std::u16string result;
+  for (const OffsetMappingUnit& unit : mapping->GetMappingUnitsForNode(*node)) {
+    result.append(text_content, unit.TextContentStart(),
+                  unit.TextContentEnd() - unit.TextContentStart());
+  }
+  return result;
 }
 
 void LayoutText::SetText(std::u16string text) {
@@ -277,8 +299,11 @@ PhysicalRect LayoutText::PhysicalLinesBoundingBox() const {
   if (result == PhysicalRect()) {
     result.offset = FirstLineBoxTopLeft();
   }
-  // Note: |result.offset| is relative to container fragment. Blink adjusts it
-  // for text-combine-upright, which the Runtime does not lay out yet.
+  // Note: |result.offset| is relative to container fragment.
+  const auto* const text_combine = DynamicTo<LayoutTextCombine>(Parent());
+  if (text_combine) [[unlikely]] {
+    return text_combine->AdjustRectForBoundingBox(result);
+  }
   return result;
 }
 

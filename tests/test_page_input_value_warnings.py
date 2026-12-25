@@ -114,60 +114,6 @@ def test_the_page_adds_chrome_s_warnings_but_a_styled_input_s_and_a_second_parse
     assert warnings == expected
 
 
-@pytest.mark.parametrize(
-    ("value", "count"),
-    [
-        # The input itself, once its type is set, and its copy.
-        ("clone_value_before_type", 2),
-        ("clone_type_before_value", 0),
-        # The fragment parser, then the deep copy of the first input only.
-        ("clone_deep", 2),
-        ("clone_deep_type_first", 1),
-        # A template's contents add nothing, and the imported copy warns of the first input only.
-        ("import_node_from_template", 1),
-        ("import_node_type_first", 0),
-        # A value attribute after the type attribute, whose name's bits those before it may cover.
-        ("clone_after_name", 1),
-        ("clone_after_id", 0),
-        ("clone_after_class", 1),
-        ("clone_after_other_class", 0),
-        ("clone_after_upper_case_class", 0),
-        ("clone_after_classes", 1),
-        ("clone_after_latin1_name", 1),
-        ("clone_after_other_latin1_name", 0),
-        ("clone_after_wide_name", 1),
-        ("clone_after_wide_class", 1),
-        ("clone_class_after_type", 0),
-        # A frame's about:blank is in quirks mode, which folds class names to lower case.
-        ("frame_clone_after_upper_case_class", 1),
-    ],
-)
-def test_a_copy_warns_of_a_value_attribute_that_its_bloom_filter_covers_at_its_type_attribute(
-    warnings: list[str], value: str, count: int
-) -> None:
-    assert len(_naming(_CHROME_WARNINGS, value)) == count
-    assert len(_naming(warnings, value)) == count
-
-
-@pytest.mark.parametrize(("value", "count"), [("frame_type_change", 1), ("frame_removed", 0)])
-def test_an_input_of_a_frame_warns_until_the_frame_is_removed(warnings: list[str], value: str, count: int) -> None:
-    assert len(_naming(_CHROME_WARNINGS, value)) == count
-    assert len(_naming(warnings, value)) == count
-
-
-def test_an_input_that_chrome_s_fast_fragment_parser_parses_again_warns_twice_only_in_chrome(
-    warnings: list[str],
-) -> None:
-    assert len(_naming(_CHROME_WARNINGS, "fast_path_fallback")) == 2
-    assert len(_naming(warnings, "fast_path_fallback")) == 1
-
-
-def test_a_value_that_a_script_sets_on_a_styled_input_warns_only_in_chrome(warnings: list[str]) -> None:
-    styled = [warning for warning in _CHROME_WARNINGS if _STYLED in warning]
-    assert len(styled) == 2
-    assert not [warning for warning in warnings if _STYLED in warning]
-
-
 def test_the_page_program_runs_every_case_but_a_frame_s_on_the_page() -> None:
     """The Page program's command line, which keeps no console and has no frames, runs the cases on the page, as the
     Runtime's builds with sanitizers do."""

@@ -2010,7 +2010,7 @@ class HtmlTreeBuilder {
   }
 
   // Blink's MergeAttributesFromTokenIntoElement(), which sanitizes the
-  // element once the attributes are in.
+  // element once the attributes are in, and hides a nonce among them.
   void MergeAttributes(Element& element, const HtmlToken& token) {
     if (token.attributes.empty()) {
       return;
@@ -2023,6 +2023,7 @@ class HtmlTreeBuilder {
     if (sanitizer_) {
       sanitizer_->Sanitize(element);
     }
+    element.HideNonce();
   }
 
   // Blink's InsertTextNode(), which adds to the Text node before where the

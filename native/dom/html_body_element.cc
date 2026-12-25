@@ -24,6 +24,8 @@
 
 #include "mitto/dom/html_body_element.h"
 
+#include <stdint.h>
+
 #include <optional>
 
 #include "mitto/bindings/script_wrappable.h"
@@ -31,8 +33,11 @@
 #include "mitto/css/color.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/event_handler_attributes.h"
+#include "mitto/dom/frame.h"
+#include "mitto/dom/html_frame_owner_element.h"
 #include "mitto/dom/presentational_hints.h"
 #include "mitto/dom/style_version.h"
+#include "mitto/dom/window.h"
 #include "mitto/style/system_colors.h"
 
 namespace mitto {
@@ -54,6 +59,30 @@ void HTMLBodyElement::AttributeChanged(const QualifiedName& name,
                                        const std::u16string* new_value) {
   LinkColorChanged(name, new_value);
   HTMLElement::AttributeChanged(name, old_value, new_value);
+}
+
+Node::InsertionNotificationRequest HTMLBodyElement::InsertedInto(
+    Node& insertion_point) {
+  HTMLElement::InsertedInto(insertion_point);
+  return InsertionNotificationRequest::
+      kInsertionShouldCallDidNotifySubtreeInsertions;
+}
+
+void HTMLBodyElement::DidNotifySubtreeInsertionsToDocument() {
+  const Window* const window = GetDocument().DefaultView();
+  const Frame* const frame = window ? window->GetFrame() : nullptr;
+  const HTMLFrameOwnerElement* const owner = frame ? frame->Owner() : nullptr;
+  if (!owner) {
+    return;
+  }
+  const int32_t margin_width = owner->MarginWidth();
+  const int32_t margin_height = owner->MarginHeight();
+  if (margin_width != -1) {
+    SetReflectedIntegerAttribute(u"marginwidth", margin_width);
+  }
+  if (margin_height != -1) {
+    SetReflectedIntegerAttribute(u"marginheight", margin_height);
+  }
 }
 
 void HTMLBodyElement::DidCloneAttributes() {

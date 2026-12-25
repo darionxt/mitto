@@ -99,6 +99,7 @@ include = [
     "native/css/style_generator",
     "native/dom/make_sanitizer_builtins.py",
     "native/fonts/make_font_data.py",
+    "native/fonts/make_font_list.py",
     "native/page_protocol_version.py",
     "native/style/embed_style_sheets.py",
 ]
@@ -114,6 +115,7 @@ typeCheckingMode = "strict"
 addopts = ["--import-mode=importlib", "--strict-config", "--strict-markers"]
 markers = [
     "alone: times something by the wall clock, which other tests running beside it would hold up; skipped in pytest-xdist's workers, and run by a pytest of its own in CI (docs/building.md, \"In CI\")",
+    "good: has caught a real error, as tests/good_tests.txt lists",
 ]
 pythonpath = [".", "native/bindings", "native/css"]
 testpaths = ["tests"]

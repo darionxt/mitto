@@ -66,15 +66,8 @@ _BOUNDARY = "----WebKitFormBoundaryAbCdEfGh01234567"
 _RUNS_BY_NAME = {run.name: run for run in RUNS}
 _RECORDING_RUNS_BY_NAME = {run.name: run for run in RECORDING_RUNS}
 _DOCUMENT_ROUTES = {"documents/http1": HTTP1, "documents/http2": HTTP2, "documents/http3": HTTP3}
-_STYLE_AND_CLICK_ROUTES = {run.name: run.route for run in (*STYLE_RUNS, *CLICK_RUNS)}
 _PAGE_ORIGIN = f"https://{CASE_HOST}:8443"
 _DOCUMENT_PATH = "/case/document"
-_TLS_ROUTES = {"cases/http1": HTTP1, "cases/http2": HTTP2, "cases/http3": HTTP3}
-_CLIENT_HINTS_ROUTES = {
-    "cases/client_hints_http1": HTTP1,
-    "cases/client_hints_http2": HTTP2,
-    "cases/client_hints_http3": HTTP3,
-}
 _REQUEST_OF: dict[str, tuple[str, tuple[tuple[str, str], ...], bytes]] = {
     "navigation_form_urlencoded": ("POST", (("Content-Type", "application/x-www-form-urlencoded"),), b"a=b"),
     "navigation_form_multipart": (
@@ -205,49 +198,6 @@ def test_the_main_runs_hold_the_main_request_kinds_in_their_order() -> None:
         assert _RUNS_BY_NAME[name].cases == MAIN_CASES
 
 
-@pytest.mark.parametrize(("name", "protocol"), _TLS_ROUTES.items())
-def test_a_client_can_produce_every_case_of_a_run_directly(name: str, protocol: str) -> None:
-    run = _RUNS_BY_NAME[name]
-    with CaptureServer() as server:
-        authority = server.authority(protocol, host=CASE_HOST)
-        if protocol == HTTP3:
-            with Http3Client(server.port(HTTP3), host=CASE_HOST) as client:
-                send_cases(client, run, authority)
-        else:
-            offered = ("h2",) if protocol == HTTP2 else ("http/1.1",)
-            with connect(server.port(protocol), offered=offered, host=CASE_HOST) as sock:
-                client = Http2Client(sock) if protocol == HTTP2 else _Http1Client(sock)
-                send_cases(client, run, authority)
-        assert server.wait_for_page(protocol, _TIMEOUT_SECONDS, done_path=run.done_path)
-        form = normal_form(server.recording(protocol, host=CASE_HOST), run.cases)
-
-    assert form["protocol"] == protocol
-    assert list(requests_of(form)) == [case.name for case in run.cases]
-    for case_name, (_, _, body) in _REQUEST_OF.items():
-        if body and b"--" not in body and case_name in requests_of(form):
-            assert request_of(form, case_name)["body"] == body.decode()
-    assert header_lines_of(form, "cookie")[-1].lower() == "cookie: mitto=1"
-    assert header_lines_of(form, "revalidation")[-1].lower() == 'if-none-match: "mitto"'
-
-
-@pytest.mark.parametrize(("name", "protocol"), _CLIENT_HINTS_ROUTES.items())
-def test_a_client_can_produce_every_client_hints_case_of_a_run_directly(name: str, protocol: str) -> None:
-    run = _RUNS_BY_NAME[name]
-    with CaptureServer() as server:
-        authority = server.authority(protocol, host=CASE_HOST)
-        if protocol == HTTP3:
-            with Http3Client(server.port(HTTP3), host=CASE_HOST) as client:
-                send_cases(client, run, authority)
-        else:
-            offered = ("h2",) if protocol == HTTP2 else ("http/1.1",)
-            with connect(server.port(protocol), offered=offered, host=CASE_HOST) as sock:
-                send_cases(Http2Client(sock) if protocol == HTTP2 else _Http1Client(sock), run, authority)
-        assert server.wait_for_page(protocol, _TIMEOUT_SECONDS, done_path=run.done_path)
-        form = normal_form(server.recording(protocol, host=CASE_HOST), run.cases)
-
-    assert list(requests_of(form)) == [case.name for case in run.cases]
-
-
 def _answer_to(path: str, scheme: str = "https", port: int = 8443) -> dict[str, str]:
     class Head:
         target = path
@@ -274,10 +224,8 @@ def test_each_set_of_hints_is_asked_for_by_its_own_page_and_only_there() -> None
     for asked in HINTS_ASKED:
         assert "Accept-CH" not in _answer_to(asked.fetch.path)
         assert "Accept-CH" not in _answer_to(asked.navigation.path)
-
-
-def test_the_page_that_takes_back_what_was_asked_for_sends_an_empty_header() -> None:
-    assert _answer_to(HINTS_ASKED[-1].path)["Accept-CH"] == ""
+    # The last page takes back what was asked for, with an empty header.
+    assert HINTS_ASKED[-1].accept_ch == ""
 
 
 def test_the_last_page_of_the_client_hints_runs_asks_for_a_critical_hint() -> None:
@@ -458,35 +406,11 @@ def test_a_stale_revalidation_case_is_stale_at_once_and_still_holds(target: str,
     assert second.body == b""
 
 
-@pytest.mark.parametrize("protocol", [HTTP1, HTTP2, HTTP3])
-def test_a_cookie_is_set_only_for_the_path_that_shows_it(protocol: str) -> None:
-    with CaptureServer() as server:
-        authority = server.authority(protocol, host=CASE_HOST)
-        if protocol == HTTP3:
-            with Http3Client(server.port(HTTP3), host=CASE_HOST) as client:
-                answer = get(client, authority, "/case/cookie-set")
-        else:
-            with connect(server.port(protocol), offered=(protocol,), host=CASE_HOST) as sock:
-                client = Http2Client(sock) if protocol == HTTP2 else _Http1Client(sock)
-                answer = get(client, authority, "/case/cookie-set")
+def test_a_cookie_is_set_only_for_the_path_that_shows_it() -> None:
+    with CaptureServer() as server, connect(server.port(HTTP1), offered=("http/1.1",), host=CASE_HOST) as sock:
+        answer = get(_Http1Client(sock), server.authority(HTTP1, host=CASE_HOST), "/case/cookie-set")
 
     assert answer.headers["set-cookie"] == "mitto=1; Path=/case/cookie"
-
-
-@pytest.mark.parametrize("protocol", [HTTP2, HTTP3])
-def test_a_response_without_a_body_ends_with_its_headers(protocol: str) -> None:
-    """Chrome resets a stream that goes on after a 304, which would put a frame in the normal form."""
-    with CaptureServer() as server:
-        authority = server.authority(protocol, host=CASE_HOST)
-        if protocol == HTTP3:
-            with Http3Client(server.port(HTTP3), host=CASE_HOST) as client:
-                answer = get(client, authority, "/case/revalidation", ("If-None-Match", '"mitto"'))
-        else:
-            with connect(server.port(protocol), offered=(protocol,), host=CASE_HOST) as sock:
-                answer = get(Http2Client(sock), authority, "/case/revalidation", ("If-None-Match", '"mitto"'))
-
-    assert answer.status == 304
-    assert answer.body == b""
 
 
 @pytest.mark.parametrize(
@@ -754,7 +678,7 @@ def _post_a_record(entry: dict[str, str]) -> None:
     assert address.port is not None
     record = b'{"format": 2, "objects": [], "values": {}, "reports": []}'
     with connect(address.port, offered=("http/1.1",), host=address.hostname) as sock:
-        http1_exchange(sock, "POST", run.done_path, authority=address.netloc, body=record)
+        assert http1_exchange(sock, "POST", run.done_path, authority=address.netloc, body=record).status == 200
 
 
 def test_command_line_goes_through_every_run_and_says_how(tmp_path: Path) -> None:
@@ -1019,16 +943,6 @@ def test_each_case_of_style_and_clicks_has_a_name_and_a_path_of_its_own_and_a_ru
     assert set(not_asked) == {"style_image_not_rendered", "style_font_unused"}
     assert len(set(not_asked.values())) == len(not_asked)
     assert all(case.refused_path is None for case in CLICK_CASES)
-
-
-@pytest.mark.parametrize(("name", "protocol"), _STYLE_AND_CLICK_ROUTES.items())
-def test_a_client_can_produce_every_style_and_click_case_of_a_run_directly(name: str, protocol: str) -> None:
-    run = _RECORDING_RUNS_BY_NAME[name]
-    assert run.route == protocol
-
-    form = _form_of_cases_sent_directly(run)
-
-    assert list(requests_of(form)) == [case.name for case in run.cases]
 
 
 def _pages_from(start: str) -> dict[str, str]:

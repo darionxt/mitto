@@ -43,6 +43,7 @@ def cases() -> dict[str, Any]:
     )
     assert (result.returncode, result.stderr) == (0, "")
     record: dict[str, Any] = json.loads(result.stdout)
+    assert list(record) == list(_CASES)
     return record
 
 
@@ -57,7 +58,3 @@ def cases() -> dict[str, Any]:
 )
 def test_a_case_gives_what_chrome_gives(cases: dict[str, Any], name: str) -> None:
     assert cases[name] == _CASES[name]
-
-
-def test_the_cases_are_those_of_the_recording(cases: dict[str, Any]) -> None:
-    assert list(cases) == list(_CASES)

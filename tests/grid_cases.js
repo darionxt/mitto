@@ -379,5 +379,116 @@
     return record;
   });
 
+  // The place of a positioned box in the grid around it, whose border box has its corner at 0,0.
+  const place = (e) => {
+    const grid = e.closest(".g").getBoundingClientRect();
+    const r = e.getBoundingClientRect();
+    return `${r.x - grid.x},${r.y - grid.y} ${r.width}x${r.height}`;
+  };
+  const insets = (e) => {
+    const { top, right, bottom, left } = getComputedStyle(e);
+    return [top, right, bottom, left].join(" ");
+  };
+  // Tracks of 40, 60 and 50 by 20 and 30 pixels, in a box with other widths on each side. `.p` fills what it is
+  // positioned in, and `.s` has a size and no insets.
+  const areaStyle = `<style>
+      .g { display: grid; position: relative; width: 200px; height: 100px; grid-template: 20px 30px / 40px 60px 50px;
+           gap: 5px 10px; padding: 7px 9px 11px 13px; border: solid; border-width: 1px 2px 3px 4px }
+      .p, .s { position: absolute } .p { inset: 0 } .s { width: 10px; height: 6px }
+    </style>`;
+  const places = (name, markup, read = place) =>
+    run(name, ({ root }) => {
+      root.innerHTML = areaStyle + markup;
+      return Object.fromEntries([...root.querySelectorAll("[id]")].map((e) => [e.id, read(e)]));
+    });
+
+  places(
+    "the lines of positioned boxes",
+    `<div class=g>
+       <div id=both class=p style="grid-area: 1 / 2 / 3 / 4"></div>
+       <div id=start class=p style="grid-column-start: 3; grid-row-start: 2"></div>
+       <div id=end class=p style="grid-column: auto / 2; grid-row: auto / 2"></div>
+       <div id=one class=p style="grid-column: 2"></div>
+       <div id=auto class=p></div>
+       <div id=beyond class=p style="grid-column: 2 / 9; grid-row: 7 / 8"></div>
+       <div id=before class=p style="grid-column: -9 / 2"></div>
+       <div id=span class=p style="grid-column: 1 / span 2; grid-row: span 2"></div>
+       <div id=last class=p style="grid-column: 4"></div>
+       <div id=first class=p style="grid-column: auto / 1"></div>
+       <div id=swapped class=p style="grid-column: 3 / 1"></div>
+       <div id=same class=p style="grid-column: 2 / 2"></div>
+       <div id=negative class=p style="grid-column: -2 / -1"></div>
+       <div id=unknown class=p style="grid-column: x / 3"></div>
+     </div>`,
+  );
+  places(
+    "positioned boxes and the tracks that items add",
+    `<div class=g><div style="grid-column: 5; width: 10px"></div>
+       <div id=after class=p style="grid-column: 5 / 6"></div><div id=empty class=p style="grid-column: 4 / 5"></div>
+     </div>
+     <div class=g><div style="grid-column: -5; width: 10px"></div>
+       <div id=explicit class=p style="grid-column: 1 / 2"></div>
+       <div id=implicit class=p style="grid-column: -5 / 1"></div></div>
+     <div class=g style="grid-template: none; width: 50px; height: 20px">
+       <div id=none class=p style="grid-area: 1 / 1 / 2 / 2"></div></div>`,
+  );
+  places(
+    "sizes and alignment in an area",
+    `<style>.g > * { grid-area: 2 / 2 / 3 / 3 }</style>
+     <div class=g>
+       <div id=static class=s></div>
+       <div id=aligned class=s style="justify-self: center; align-self: end"></div>
+       <div id=inset class="p s" style="justify-self: center; align-self: end"></div>
+       <div id=percent class=s style="left: 10%; top: 50%; width: 50%; height: 50%; padding: 5%"></div>
+       <div id=margins class="p s" style="margin: auto"></div>
+       <div id=ends class=s style="right: 5px; bottom: 4px"></div>
+       <div id=shrunk style="position: absolute; right: 0"><div style="width: 80px; height: 7px"></div></div>
+     </div>
+     <div class=g style="place-items: center"><div id=centered class=s></div></div>`,
+    (e) => `${place(e)} ${insets(e)}`,
+  );
+  places(
+    "areas in other directions",
+    `<div class=g style="direction: rtl">
+       <div id=rtl class=p style="grid-column: 2 / 3"></div>
+       <div id=rtl_start class=p style="grid-column: 2"></div>
+       <div id=rtl_end class=p style="grid-column: auto / 2"></div>
+       <div id=rtl_static class=s style="grid-area: 2 / 2 / 3 / 3"></div>
+       <div id=ltr_static class=s style="grid-area: 2 / 2 / 3 / 3; direction: ltr; justify-self: self-start"></div>
+     </div>
+     <div class=g style="writing-mode: vertical-rl">
+       <div id=vertical class=p style="grid-area: 2 / 1 / 3 / 2"></div>
+       <div id=vertical_start class=p style="grid-column-start: 2"></div></div>`,
+  );
+  places(
+    "fixed boxes, descendants and subgrids",
+    `<div class=g style="position: static; will-change: transform">
+       <div id=fixed class=p style="position: fixed; grid-area: 1 / 1 / 2 / 2"></div></div>
+     <div class=g>
+       <div id=outside class=s style="position: fixed; grid-area: 2 / 2 / 3 / 3"></div>
+       <div><div style="height: 3px"></div>
+         <div id=descendant class=p style="grid-area: 2 / 2 / 3 / 3"></div>
+         <div id=in_item class=s style="grid-area: 2 / 2 / 3 / 3"></div></div></div>
+     <div class=g><div style="display: grid; position: relative; grid-column: 2 / 4; grid-template-columns: subgrid">
+       <div id=in_subgrid class=p style="grid-column: 2 / 3"></div></div></div>`,
+  );
+  run("a positioned box after a change", ({ root, element }) => {
+    root.innerHTML = `${areaStyle}<div id=grid class=g><div id=item style="width: 10px"></div>
+      <div id=box class=p style="grid-column: 1 / 2"></div></div>`;
+    const record = [place(element("box"))];
+    const change = (id, property, value) => {
+      element(id).style[property] = value;
+      record.push(place(element("box")));
+    };
+    change("box", "gridColumn", "3 / 4");
+    change("grid", "gridTemplateColumns", "30px 30px");
+    change("item", "gridColumn", "4");
+    change("box", "left", "5px");
+    change("grid", "paddingTop", "0");
+    element("item").remove();
+    record.push(place(element("box")));
+    return record;
+  });
+
   return JSON.stringify(cases);
 })();
