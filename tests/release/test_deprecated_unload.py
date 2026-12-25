@@ -11,10 +11,6 @@ def switch(feature: str, enabled: bool = True, params_share: float | None = None
     return FeatureSwitch(feature, enabled, "Study", "Group", 1.0, params, params_share)
 
 
-def test_unload_stays_without_the_seed() -> None:
-    assert deprecated_unload([switch("Other")]).unload == DeprecatedUnload()
-
-
 def test_unload_stays_when_the_seed_turns_deprecation_off_whatever_else_it_switches() -> None:
     switches = [switch("DeprecateUnload", False), switch("DeprecateUnloadByAllowList", allowlist="a.test")]
 

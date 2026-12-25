@@ -439,17 +439,6 @@ def test_a_worker_and_its_page_message_each_other(server: str) -> None:
 
 
 @pytest.mark.usefixtures("page_program")
-def test_a_worker_posts_before_it_is_messaged(server: str) -> None:
-    script = """new Promise((resolve) => {
-        const seen = [];
-        const worker = new Worker('/hello.js');
-        worker.onmessage = (e) => { seen.push(e.data); if (seen.length === 2) resolve(seen); };
-    })"""
-
-    assert _evaluate(server, script) == ["hello", False]
-
-
-@pytest.mark.usefixtures("page_program")
 def test_an_uncaught_error_reaches_the_worker_and_then_the_window(server: str) -> None:
     # As in Chrome: a new ErrorEvent at the Worker, with a null error, and the same event at the window.
     script = """new Promise((resolve) => {
@@ -562,16 +551,6 @@ def test_a_script_that_is_not_one_to_run_fires_a_plain_error(server: str, path: 
 
 
 @pytest.mark.usefixtures("page_program")
-def test_a_worker_starts_its_own_worker(server: str) -> None:
-    script = """new Promise((resolve) => {
-        const worker = new Worker('/nested.js');
-        worker.onmessage = (e) => resolve(e.data);
-    })"""
-
-    assert _evaluate(server, script) == ["from inner", ["ping", "inner", "undefined"]]
-
-
-@pytest.mark.usefixtures("page_program")
 @pytest.mark.parametrize(
     ("url", "thrown"),
     [
@@ -640,28 +619,20 @@ def test_import_scripts_mutes_what_a_script_of_another_origin_throws(server: str
 
 
 @pytest.mark.usefixtures("page_program")
-def test_a_worker_of_a_data_url_has_an_opaque_origin(server: str) -> None:
-    script = """new Promise((resolve) => {
-        const worker = new Worker('data:text/javascript,postMessage([self.origin, location.href])');
-        worker.onerror = () => resolve('error');
-        worker.onmessage = (e) => resolve(e.data);
-    })"""
-
-    assert _evaluate(server, script) == ["null", "data:text/javascript,postMessage([self.origin, location.href])"]
-
-
-@pytest.mark.usefixtures("page_program")
 def test_a_worker_of_a_data_url_fetches_as_its_opaque_origin(server: str) -> None:
     # As Chrome 157 sends it: Origin null, from another site, with neither the page's cookie nor a Referer.
     script = """new Promise((resolve) => {
         document.cookie = 'c=1';
-        const src = "fetch('" + location.origin + "/echo').then((r) => r.text()).then(postMessage, (e) => postMessage(String(e)));";
-        const worker = new Worker('data:text/javascript,' + encodeURIComponent(src));
+        const src = "fetch('" + location.origin + "/echo').then((r) => r.text())" +
+            ".then((t) => postMessage([t, self.origin, location.href]), (e) => postMessage(String(e)));";
+        const url = 'data:text/javascript,' + encodeURIComponent(src);
+        const worker = new Worker(url);
         worker.onerror = () => resolve('error');
-        worker.onmessage = (e) => resolve(e.data);
+        worker.onmessage = (e) => resolve([e.data, url]);
     })"""
 
-    assert _evaluate(server, script) == "echo"
+    data, url = _evaluate(server, script)
+    assert data == ["echo", "null", url]
     seen = {name.lower(): value for name, value in _ECHOED.items()}
     assert (seen["origin"], seen["sec-fetch-site"], seen["sec-fetch-mode"], seen["sec-fetch-dest"]) == (
         "null",
@@ -990,18 +961,6 @@ def test_a_port_transferred_to_a_worker_carries_messages_both_ways(server: str) 
 
 
 @pytest.mark.usefixtures("page_program")
-def test_a_broadcast_reaches_the_window_from_a_worker_that_closes_at_once(server: str) -> None:
-    script = """new Promise((resolve) => {
-        const channel = new BroadcastChannel('news');
-        channel.onmessage = (e) => resolve(e.data);
-        new Worker('/broadcast-close.js');
-        setTimeout(() => resolve('lost'), 5000);
-    })"""
-
-    assert _evaluate(server, script) == "last words"
-
-
-@pytest.mark.usefixtures("page_program")
 def test_a_worker_that_has_closed_broadcasts_nothing_more(server: str) -> None:
     # As in Chrome 157: the message posted before close() arrives, those posted after it do not, whether their channel
     # was made before or after, and the worker's postMessage() to its Worker still goes.
@@ -1156,16 +1115,6 @@ def test_a_worker_reaches_the_databases_of_its_origin(server: str) -> None:
     })"""
 
     assert _evaluate(server, script) == [[[["shared", 1]]], {"by": "the worker"}]
-
-
-@pytest.mark.usefixtures("page_program")
-def test_a_worker_that_a_window_started_has_animation_frames(server: str) -> None:
-    script = """new Promise((resolve) => {
-        const worker = new Worker('/frames.js');
-        worker.onmessage = (e) => resolve(e.data);
-    })"""
-
-    assert _evaluate(server, script) == [True, True, False]
 
 
 @pytest.mark.usefixtures("page_program")

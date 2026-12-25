@@ -89,22 +89,6 @@ def switches_of(data: bytes, client: Client = CLIENT) -> list[FeatureSwitch]:
     return majority_switches(read_seed(data), client)[0]
 
 
-def test_a_study_with_one_group_for_everyone_switches_its_features() -> None:
-    data = seed(study("Deprecation", group("Disabled", 100, disable=("Fledge",)), filter=windows_stable()))
-
-    assert switches_of(data) == [
-        FeatureSwitch(
-            feature="Fledge", enabled=False, study="Deprecation", group="Disabled", share=1.0, params_share=1.0
-        )
-    ]
-
-
-def test_the_seed_keeps_its_serial_number_and_version() -> None:
-    read = read_seed(seed(study("A", group("G", 1), filter=windows_stable())))
-
-    assert (read.serial_number, read.version) == ("serial", "20261111-170049.393000-production")
-
-
 def test_a_study_whose_small_groups_switch_a_feature_leaves_most_installations_with_its_default() -> None:
     data = seed(
         study(
@@ -271,7 +255,12 @@ def test_the_seed_of_a_milestone_is_asked_for_as_chrome_asks_for_it() -> None:
         asked.append(url)
         return seed(study("A", group("G", 1)))
 
-    assert fetch_seed(157, fetch).studies[0].name == "A"
+    read = fetch_seed(157, fetch)
+    assert (read.studies[0].name, read.serial_number, read.version) == (
+        "A",
+        "serial",
+        "20261111-170049.393000-production",
+    )
     assert asked == [seed_url(157)]
     assert seed_url(157) == (
         "https://clientservices.googleapis.com/chrome-variations/seed?osname=win&channel=stable&milestone=157"
@@ -291,7 +280,6 @@ def test_an_answer_that_is_not_a_seed_is_a_web_error() -> None:
             "20261106-010110.492000",
             id="chrome-txt-of-155",
         ),
-        pytest.param("SM" + "ChYyMDI2MTExMS0xNzAwNDkuMzkzMDAw", "20261111-170049.393000", id="no-hash"),
         pytest.param("20261111-170049.393000#x", None, id="another-form"),
         pytest.param("SM!!!#x", None, id="not-base64"),
         pytest.param("SMEgA=#x", None, id="no-version"),

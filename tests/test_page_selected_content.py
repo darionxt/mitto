@@ -55,16 +55,13 @@ def cases() -> dict[str, str]:
     )
     assert (result.returncode, result.stderr) == (0, "")
     page_cases: dict[str, str] = json.loads(result.stdout)
+    assert list(page_cases) == list(_CHROME_CASES)
     return page_cases
 
 
 @pytest.mark.parametrize("name", list(_CHROME_CASES))
 def test_a_selected_content_case_gives_what_chrome_gives(cases: dict[str, str], name: str) -> None:
     assert cases.get(name) == _CHROME_CASES[name]
-
-
-def test_the_page_runs_every_case_that_chrome_ran(cases: dict[str, str]) -> None:
-    assert list(cases) == list(_CHROME_CASES)
 
 
 # Copying an option of 200,000 children into a selectedcontent, and replaceChildren() of 100,000 nodes, each timed by

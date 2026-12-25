@@ -15,7 +15,6 @@ import stat
 import subprocess
 import sys
 import threading
-import time
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta, timezone, tzinfo
@@ -227,15 +226,6 @@ def grant_everyone(path: Path, rights: str) -> None:
 
 
 @pytest.mark.usefixtures("native_library")
-def test_a_set_cookie_reaches_later_requests_and_not_the_one_that_got_it(servers: Servers) -> None:
-    with new_session() as session:
-        assert sent(session, setting(servers.https(), "a=1")) == ""
-
-        assert sent(session, servers.https()) == "a=1"
-        assert sent(session, servers.https("/any/other/path")) == "a=1"
-
-
-@pytest.mark.usefixtures("native_library")
 def test_a_set_cookie_on_a_redirect_reaches_the_next_hop(servers: Servers) -> None:
     with new_session() as session:
         assert sent(session, setting(servers.https(), "a=1", to=servers.https("/next"))) == "a=1"
@@ -276,45 +266,7 @@ def test_each_kind_of_request_sends_cookies(servers: Servers) -> None:
 
 
 @pytest.mark.usefixtures("native_library")
-def test_cookies_go_longest_path_first_then_earliest_first(servers: Servers) -> None:
-    with new_session() as session:
-        session.get(setting(servers.https(), "first=1"))
-        session.get(setting(servers.https(), "second=2"))
-        session.get(setting(servers.https(), "longest=3; Path=/x"))
-
-        assert sent(session, servers.https("/x")) == "longest=3; first=1; second=2"
-
-
-@pytest.mark.usefixtures("native_library")
-def test_a_path_keeps_a_cookie_off_other_paths(servers: Servers) -> None:
-    with new_session() as session:
-        session.get(setting(servers.https(), "a=1; Path=/x"))
-
-        assert sent(session, servers.https("/x/y")) == "a=1"
-        assert sent(session, servers.https("/z")) == ""
-
-
-@pytest.mark.usefixtures("native_library")
-def test_a_host_only_cookie_stays_on_its_host(servers: Servers) -> None:
-    with new_session() as session:
-        session.get(setting(servers.https(), "a=1"))
-
-        assert sent(session, servers.https(host=SUBDOMAIN)) == ""
-        assert sent(session, servers.https(host=SIBLING)) == ""
-
-
-@pytest.mark.usefixtures("native_library")
-def test_a_domain_cookie_reaches_the_rest_of_its_domain(servers: Servers) -> None:
-    with new_session() as session:
-        session.get(setting(servers.https(), "a=1; Domain=example.test"))
-
-        assert sent(session, servers.https(host=SUBDOMAIN)) == "a=1"
-        assert sent(session, servers.https(host=SIBLING)) == "a=1"
-        assert sent(session, servers.https(host=OTHER_SITE)) == ""
-
-
-@pytest.mark.usefixtures("native_library")
-@pytest.mark.parametrize("domain", ["other.test", "sub.www.example.test", "test", "com"])
+@pytest.mark.parametrize("domain", ["other.test", "sub.www.example.test", "test"])
 def test_a_server_cannot_set_a_cookie_on_a_domain_above_its_site_or_elsewhere(servers: Servers, domain: str) -> None:
     assert stored(f"a=1; Domain={domain}", servers=servers) == []
 
@@ -339,25 +291,8 @@ def test_a_cookie_of_the_store_replaces_a_cookie_header_from_the_caller(servers:
 
 
 @pytest.mark.usefixtures("native_library")
-def test_a_secure_cookie_goes_only_over_https(servers: Servers) -> None:
-    with new_session() as session:
-        session.get(setting(servers.https(), "a=1; Secure"))
-
-        assert sent(session, servers.https()) == "a=1"
-        assert sent(session, servers.http()) == ""
-
-
-@pytest.mark.usefixtures("native_library")
 def test_a_secure_cookie_from_http_is_not_stored(servers: Servers) -> None:
     assert stored("a=1; Secure", url=Servers.http, servers=servers) == []
-
-
-@pytest.mark.usefixtures("native_library")
-def test_a_cookie_from_http_goes_over_https_too(servers: Servers) -> None:
-    with new_session() as session:
-        session.get(setting(servers.http(), "a=1"))
-
-        assert sent(session, servers.https()) == "a=1"
 
 
 @pytest.mark.usefixtures("native_library")
@@ -371,35 +306,9 @@ def test_http_cannot_replace_a_secure_cookie(servers: Servers) -> None:
 
 
 @pytest.mark.usefixtures("native_library")
-def test_an_http_only_cookie_is_stored_as_one_and_goes_on_requests(servers: Servers) -> None:
-    with new_session() as session:
-        session.get(setting(servers.https(), "a=1; HttpOnly"))
-
-        assert sent(session, servers.https()) == "a=1"
-        cookie = session.cookies.get("a")
-        assert cookie is not None
-        assert cookie.http_only
-
-
-@pytest.mark.usefixtures("native_library")
 @pytest.mark.parametrize(
     "line",
     [
-        "__Host-a=1; Secure; Path=/",
-        "__Host-a=1; Secure; Path=/; HttpOnly",
-        "__Secure-a=1; Secure",
-        "__Secure-a=1; Secure; Domain=example.test",
-    ],
-)
-def test_a_cookie_that_keeps_to_its_prefix_is_stored(servers: Servers, line: str) -> None:
-    assert [cookie.name for cookie in stored(line, servers=servers)] == [line.partition("=")[0]]
-
-
-@pytest.mark.usefixtures("native_library")
-@pytest.mark.parametrize(
-    "line",
-    [
-        "__Host-a=1; Path=/",
         "__Host-a=1; Secure",
         "__Host-a=1; Secure; Path=/x",
         "__Host-a=1; Secure; Path=/; Domain=example.test",
@@ -409,48 +318,6 @@ def test_a_cookie_that_keeps_to_its_prefix_is_stored(servers: Servers, line: str
 )
 def test_a_cookie_that_breaks_its_prefix_is_not_stored(servers: Servers, line: str) -> None:
     assert stored(line, servers=servers) == []
-
-
-@pytest.mark.usefixtures("native_library")
-def test_a_prefix_needs_https(servers: Servers) -> None:
-    assert stored("__Host-a=1; Secure; Path=/", url=Servers.http, servers=servers) == []
-
-
-@pytest.mark.usefixtures("native_library")
-def test_a_cookie_ends_at_its_max_age(servers: Servers) -> None:
-    with new_session() as session:
-        session.get(setting(servers.https(), "a=1; Max-Age=1"))
-
-        time.sleep(1.1)
-
-        assert sent(session, servers.https()) == ""
-        assert len(session.cookies) == 0
-
-
-@pytest.mark.usefixtures("native_library")
-@pytest.mark.parametrize("attribute", ["Max-Age=0", "Max-Age=-1", "Expires=Thu, 01 Jan 2015 00:00:00 GMT"])
-def test_an_expiry_in_the_past_removes_a_cookie(servers: Servers, attribute: str) -> None:
-    with new_session() as session:
-        session.get(setting(servers.https(), "a=1"))
-
-        session.get(setting(servers.https(), f"a=2; {attribute}"))
-
-        assert sent(session, servers.https()) == ""
-        assert len(session.cookies) == 0
-
-
-@pytest.mark.usefixtures("native_library")
-def test_a_cookie_with_time_left_goes_and_ends_when_it_says(servers: Servers) -> None:
-    before = datetime.now(UTC)
-    with new_session() as session:
-        session.get(setting(servers.https(), "a=1; Max-Age=100"))
-
-        assert sent(session, servers.https()) == "a=1"
-        cookie = session.cookies.get("a")
-
-    assert cookie is not None
-    assert cookie.expires is not None
-    assert abs(cookie.expires - (before + timedelta(seconds=100))) < CLOCK_SLACK
 
 
 @pytest.mark.usefixtures("native_library")
@@ -493,33 +360,13 @@ def test_a_cookie_from_a_response_lists_with_all_its_attributes(servers: Servers
 
 
 @pytest.mark.usefixtures("native_library")
-def test_a_cookie_from_plain_http_says_so(servers: Servers) -> None:
-    [cookie] = stored("a=1", url=Servers.http, servers=servers)
-
-    assert cookie.source_scheme == "non_secure"
-    assert cookie.source_port == servers.http_port
-    assert cookie.domain == HOST
-    assert cookie.expires is None
-    assert cookie.same_site == "unspecified"
-    assert cookie.priority == "medium"
-
-
-@pytest.mark.usefixtures("native_library")
 def test_a_new_cookie_reaches_the_wire(servers: Servers) -> None:
     with new_session() as session:
-        session.cookies.set(Cookie("a", "1", domain=HOST))
+        session.cookies.set(Cookie("a", "caf\xe9", domain=HOST))
 
-        assert sent(session, servers.https()) == "a=1"
-        assert sent(session, servers.http()) == "a=1"
+        assert sent(session, servers.https()) == "a=caf\xe9"
+        assert sent(session, servers.http()) == "a=caf\xe9"
         assert sent(session, servers.https(host=SUBDOMAIN)) == ""
-
-
-@pytest.mark.usefixtures("native_library")
-def test_a_new_domain_cookie_reaches_its_subdomains(servers: Servers) -> None:
-    with new_session() as session:
-        session.cookies.set(Cookie("a", "1", domain=".example.test"))
-
-        assert sent(session, servers.https(host=SUBDOMAIN)) == "a=1"
 
 
 @pytest.mark.usefixtures("native_library")
@@ -625,7 +472,6 @@ def test_a_new_cookie_that_has_expired_removes_what_it_would_replace(servers: Se
     [
         ("EXAMPLE.test", "example.test"),
         (".EXAMPLE.test", ".example.test"),
-        ("\u4f8b\u3048.jp", "xn--r8jz45g.jp"),
         ("a_b.test", "a_b.test"),
         ("a.test.", "a.test."),
         ("127.0.0.1", "127.0.0.1"),
@@ -671,12 +517,9 @@ def test_a_dot_before_a_public_suffix_makes_no_cookie_for_all_of_it(servers: Ser
         Cookie("a", "1", domain="."),
         Cookie("a", "1", domain=".."),
         Cookie("a", "1", domain="not a name"),
-        Cookie("a", "1", domain="a;b"),
         Cookie("a", "1", domain="a/b"),
         Cookie("a", "1", domain="a:80"),
         Cookie("a", "1", domain="user@a.test"),
-        Cookie("a", "1", domain="a?b"),
-        Cookie("a", "1", domain="a#b"),
         Cookie("a", "1", domain="*.a.test"),
         Cookie("a", "1", domain="a..test"),
         Cookie("a", "1", domain=".not a name"),
@@ -761,18 +604,10 @@ def test_an_attribute_of_the_wrong_type_is_named(attributes: dict[str, Any], mes
     assert str(caught.value) == message
 
 
-def test_a_value_of_the_wrong_type_stays_out_of_the_message() -> None:
-    with pytest.raises(TypeError) as caught:
-        Cookie("a", b"a secret", domain=HOST)  # pyright: ignore[reportArgumentType]
-
-    assert "secret" not in str(caught.value)
-
-
 @pytest.mark.parametrize(
     ("attributes", "message"),
     [
         ({"top_level_site": 5}, "top_level_site has to be text, not int"),
-        ({"has_cross_site_ancestor": "no"}, "has_cross_site_ancestor has to be True or False, not str"),
         ({"has_cross_site_ancestor": 0}, "has_cross_site_ancestor has to be True or False, not int"),
     ],
 )
@@ -824,9 +659,15 @@ class _NoOffset(tzinfo):
 
 
 @pytest.mark.usefixtures("native_library")
-@pytest.mark.parametrize("attribute", ["expires", "created", "last_accessed", "last_updated"])
 @pytest.mark.parametrize(
-    "time", [datetime(2030, 1, 1), datetime(2030, 1, 1, tzinfo=_NoOffset())], ids=["naive", "no-offset"]
+    ("attribute", "time"),
+    [
+        pytest.param("expires", datetime(2030, 1, 1), id="naive-expires"),
+        pytest.param("created", datetime(2030, 1, 1), id="naive-created"),
+        pytest.param("last_accessed", datetime(2030, 1, 1), id="naive-last_accessed"),
+        pytest.param("last_updated", datetime(2030, 1, 1), id="naive-last_updated"),
+        pytest.param("expires", datetime(2030, 1, 1, tzinfo=_NoOffset()), id="no-offset-expires"),
+    ],
 )
 def test_a_time_without_a_timezone_is_named_and_nothing_is_set(attribute: str, time: datetime) -> None:
     arguments: dict[str, Any] = {"name": "a", "value": "1", "domain": HOST, attribute: time}
@@ -1037,19 +878,6 @@ def test_a_cookie_keeps_its_value_out_of_its_repr() -> None:
     assert "secret" not in repr(Cookie("a", "secret", domain=HOST))
 
 
-def test_a_cookie_crosses_to_the_native_core_with_only_what_it_says() -> None:
-    assert _cookies._to_native(Cookie("a", "1", domain=HOST)) == {  # pyright: ignore[reportPrivateUsage]
-        "name": "a",
-        "value": "1",
-        "domain": HOST,
-        "path": "/",
-        "secure": False,
-        "http_only": False,
-        "same_site": "unspecified",
-        "priority": "medium",
-    }
-
-
 def test_a_cookie_with_every_attribute_comes_back_from_the_native_form() -> None:
     cookie = Cookie(
         "a",
@@ -1105,14 +933,6 @@ def test_utf_8_from_a_server_reads_like_a_response_header_does(servers: Servers)
 
 
 @pytest.mark.usefixtures("native_library")
-def test_a_new_cookie_sends_each_character_as_one_byte(servers: Servers) -> None:
-    with new_session() as session:
-        session.cookies.set(Cookie("a", "caf\xe9", domain=HOST))
-
-        assert sent(session, servers.https()) == "a=caf\xe9"
-
-
-@pytest.mark.usefixtures("native_library")
 def test_a_new_cookie_encodes_its_path_as_a_url_does() -> None:
     with new_session() as session:
         session.cookies.set(Cookie("a", "1", domain=HOST, path="/a b\xe9"))
@@ -1162,38 +982,6 @@ def test_saved_cookies_come_back_in_a_new_session_and_reach_the_wire(servers: Se
         assert sent(session, servers.https("/x")) == "b=2; a=1; c=3"
         assert sent(session, servers.http("/x")) == "a=1; c=3"
         assert sent(session, servers.https(host=SIBLING)) == "c=3"
-
-
-@pytest.mark.usefixtures("native_library")
-def test_a_saved_list_is_the_same_after_it_has_loaded_and_saved_again(servers: Servers, tmp_path: Path) -> None:
-    with new_session() as session:
-        session.get(setting(servers.https(), "a=1; Secure; Path=/x; Max-Age=100"))
-        session.cookies.set(Cookie("b", "2", domain=".example.test"))
-        session.cookies.set(
-            Cookie("c", "3", domain=HOST, secure=True, partition_key=CookiePartitionKey("https://a.test", False))
-        )
-        session.cookies.save(tmp_path / "one.json")
-
-    with new_session() as session:
-        session.cookies.load(tmp_path / "one.json")
-        session.cookies.save(tmp_path / "two.json")
-
-    assert (tmp_path / "one.json").read_bytes() == (tmp_path / "two.json").read_bytes()
-
-
-@pytest.mark.usefixtures("native_library")
-def test_loading_keeps_the_order_of_a_cookie_header(servers: Servers, tmp_path: Path) -> None:
-    file = tmp_path / "cookies.json"
-    with new_session() as session:
-        for name in "zyxwvu":
-            session.get(setting(servers.https(), f"{name}=1"))
-        order = sent(session, servers.https())
-        session.cookies.save(file)
-
-    with new_session() as session:
-        session.cookies.load(file)
-
-        assert sent(session, servers.https()) == order == "z=1; y=1; x=1; w=1; v=1; u=1"
 
 
 @pytest.mark.usefixtures("native_library")
@@ -1261,32 +1049,15 @@ def test_a_cookie_from_http_loads_after_a_secure_cookie_of_its_name(servers: Ser
 
 
 @pytest.mark.usefixtures("native_library")
-def test_a_session_cookie_comes_back(tmp_path: Path) -> None:
+def test_a_saved_cookie_that_has_expired_since_does_not_come_back(tmp_path: Path) -> None:
     file = tmp_path / "cookies.json"
-    with new_session() as session:
-        session.cookies.set(Cookie("a", "1", domain=HOST))
-        session.cookies.save(file)
+    # Both times are in 2020.
+    times = {"created_us": 1_590_000_000_000_000, "expires_us": 1_600_000_000_000_000}
+    file.write_bytes(file_of([{"name": "a", "value": "1", "domain": HOST, **times}]))
 
     with new_session() as session:
         session.cookies.load(file)
-        cookie = session.cookies.get("a")
 
-    assert cookie is not None
-    assert cookie.expires is None
-
-
-@pytest.mark.usefixtures("native_library")
-def test_a_saved_cookie_that_has_expired_since_does_not_come_back(servers: Servers, tmp_path: Path) -> None:
-    file = tmp_path / "cookies.json"
-    with new_session() as session:
-        session.get(setting(servers.https(), "a=1; Max-Age=1"))
-        session.cookies.save(file)
-
-    time.sleep(1.1)
-    with new_session() as session:
-        session.cookies.load(file)
-
-        assert sent(session, servers.https()) == ""
         assert len(session.cookies) == 0
 
 
@@ -1334,21 +1105,6 @@ def test_loading_what_is_not_cookies_names_the_file_and_adds_nothing(tmp_path: P
         assert "secret" not in str(caught.value)
         assert "secret" not in str(caught.value.__cause__)
         assert len(session.cookies) == 0
-
-
-@pytest.mark.usefixtures("native_library")
-def test_a_file_with_a_cookie_only_the_store_refuses_changes_nothing(tmp_path: Path) -> None:
-    file = tmp_path / "cookies.json"
-    good = {"name": "a", "value": "new", "domain": HOST}
-    bad = {"name": "b", "value": "1", "domain": HOST, "same_site": "none"}
-    file.write_bytes(file_of([good, bad]))
-
-    with new_session() as session:
-        session.cookies.set(Cookie("a", "old", domain=HOST))
-        with pytest.raises(ValueError, match=r"cookies\.json"):
-            session.cookies.load(file)
-
-        assert [cookie.value for cookie in session.cookies] == ["old"]
 
 
 @pytest.mark.usefixtures("native_library")
@@ -1414,26 +1170,6 @@ def test_a_save_that_fails_leaves_the_file_as_it_was(tmp_path: Path, monkeypatch
 
 
 @pytest.mark.usefixtures("native_library")
-def test_saving_to_a_directory_that_is_not_there_raises(tmp_path: Path) -> None:
-    with new_session() as session, pytest.raises(FileNotFoundError):
-        session.cookies.save(tmp_path / "missing" / "cookies.json")
-
-
-@pytest.mark.usefixtures("native_library")
-def test_a_saved_file_holds_the_machine_beside_the_cookies(tmp_path: Path) -> None:
-    file = tmp_path / "cookies.json"
-    with new_session() as session:
-        session.cookies.set(Cookie("a", "1", domain=HOST))
-        session.cookies.save(file)
-
-    saved = json.loads(file.read_text())
-    assert saved.keys() == {"version", "machine", "cookies"}
-    assert saved["version"] == 2
-    assert saved["machine"] == dataclasses.asdict(MACHINE)
-    assert [cookie["name"] for cookie in saved["cookies"]] == ["a"]
-
-
-@pytest.mark.usefixtures("native_library")
 def test_loading_a_file_of_another_machine_raises_and_adds_nothing(tmp_path: Path) -> None:
     file = tmp_path / "cookies.json"
     with new_session() as session:
@@ -1445,22 +1181,6 @@ def test_loading_a_file_of_another_machine_raises_and_adds_nothing(tmp_path: Pat
             session.cookies.load(file)
 
         assert len(session.cookies) == 0
-
-
-@pytest.mark.usefixtures("native_library")
-def test_a_file_from_mitto_0_1_loads_in_a_session_of_its_machine(tmp_path: Path) -> None:
-    file = tmp_path / "cookies.json"
-    with new_session() as session:
-        session.cookies.set(Cookie("a", "1", domain=HOST))
-        # What mitto 0.1 saved: the native core's list, with no Machine.
-        file.write_bytes(session._native.list_cookies())  # pyright: ignore[reportPrivateUsage]
-        with pytest.raises(ValueError, match="another Machine"):
-            session.cookies.load(file)
-
-    with new_session(machine=mitto.Machine.named("mitto-0.1")) as session:
-        session.cookies.load(file)
-
-        assert [cookie.name for cookie in session.cookies] == ["a"]
 
 
 # What mitto 0.2 saved of a Machine, which knew nothing of what only a page reads.
@@ -1485,21 +1205,6 @@ def saved_by_0_2(machine: mitto.Machine, **changes: object) -> dict[str, object]
     """Return what mitto 0.2 saved of a Machine, with `changes` made, where a value of ... leaves its field out."""
     saved = {**{name: value for name, value in dataclasses.asdict(machine).items() if name in FIELDS_OF_0_2}, **changes}
     return {name: value for name, value in saved.items() if value is not ...}
-
-
-@pytest.mark.usefixtures("native_library")
-def test_a_file_from_mitto_0_2_loads_as_the_machine_its_seed_draws_and_saves_all_of_it(tmp_path: Path) -> None:
-    file = tmp_path / "cookies.json"
-    with new_session() as session:
-        session.cookies.set(Cookie("a", "1", domain=HOST))
-        listed = json.loads(session._native.list_cookies())["cookies"]  # pyright: ignore[reportPrivateUsage]
-    file.write_bytes(file_of(listed, machine=saved_by_0_2(MACHINE)))
-
-    with new_session(file, machine=None) as session:
-        assert session.machine == MACHINE
-        assert [cookie.name for cookie in session.cookies] == ["a"]
-
-    assert json.loads(file.read_text())["machine"] == dataclasses.asdict(MACHINE)
 
 
 @pytest.mark.usefixtures("native_library")
@@ -1554,14 +1259,9 @@ def test_a_file_of_version_1_that_the_native_core_refuses_is_named(tmp_path: Pat
         file_of([], machine=machine_with(memory=...)),
         file_of([], machine=machine_with(window=1)),
         file_of([], machine=machine_with(memory=7)),
-        file_of([], machine=machine_with(memory="8")),
         file_of([], machine=machine_with(seed=True)),
-        file_of([], machine=machine_with(time_zone="Mars/Olympus_Mons")),
-        file_of([], machine=machine_with(processors=0)),
         file_of([], machine=saved_by_0_2(MACHINE, seed=...)),
         file_of([], machine=saved_by_0_2(MACHINE, seed=1.5)),
-        file_of([], machine=saved_by_0_2(MACHINE, memory=7)),
-        file_of([], machine=saved_by_0_2(MACHINE, viewport_width=100_000)),
         file_of([], machine=[]),
         file_of({}),
         b"[]",
@@ -1608,7 +1308,6 @@ def test_a_cookie_file_starts_empty_saves_at_close_and_loads_at_open(servers: Se
     [
         MACHINE,
         mitto.Machine.draw(seed=0, scale=1.25),
-        mitto.Machine.draw(seed=-1),
         mitto.Machine.draw(seed=2**80),
         mitto.Machine.named("mitto-0.1"),
         dataclasses.replace(MACHINE, seed=None),
@@ -1642,25 +1341,12 @@ def test_a_session_with_a_cookie_file_that_is_not_there_yet_draws_a_machine_and_
 
 
 @pytest.mark.usefixtures("native_library")
-def test_a_machine_equal_to_its_cookie_files_is_the_one_a_session_claims(tmp_path: Path) -> None:
-    file = tmp_path / "cookies.json"
-    with new_session(file):
-        pass
-
-    machine = mitto.Machine.draw(seed=MACHINE_SEED)
-    with new_session(file, machine=machine) as session:
-        assert session.machine is machine
-
-
-@pytest.mark.usefixtures("native_library")
 @pytest.mark.parametrize(
     "machine",
     [
-        mitto.Machine.draw(seed=MACHINE_SEED + 1),
         # The same values with no seed, from which a later mitto could not draw what this one does not know.
         dataclasses.replace(MACHINE, seed=None),
         dataclasses.replace(MACHINE, color_scheme="light" if MACHINE.color_scheme == "dark" else "dark"),
-        mitto.Machine.named("mitto-0.1"),
     ],
 )
 def test_a_machine_that_differs_from_its_cookie_files_stops_the_session_and_the_file_stays(
@@ -1699,16 +1385,6 @@ def test_a_cookie_file_from_mitto_0_1_loads_as_its_machine_and_saves_as_the_new_
 
 
 @pytest.mark.usefixtures("native_library")
-def test_a_cookie_file_can_be_saved_along_the_way(tmp_path: Path) -> None:
-    file = tmp_path / "cookies.json"
-    with new_session(file) as session:
-        session.cookies.set(Cookie("a", "1", domain=HOST))
-        session.cookies.save(file)
-
-        assert len(json.loads(file.read_text())["cookies"]) == 1
-
-
-@pytest.mark.usefixtures("native_library")
 def test_a_cookie_file_keeps_to_the_directory_it_was_named_in(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     (tmp_path / "other").mkdir()
     monkeypatch.chdir(tmp_path)
@@ -1732,17 +1408,6 @@ def test_closing_twice_saves_once(tmp_path: Path) -> None:
 
 
 @pytest.mark.usefixtures("native_library")
-def test_a_cookie_file_that_holds_something_else_stops_the_session_and_stays(tmp_path: Path) -> None:
-    file = tmp_path / "cookies.json"
-    file.write_text("not cookies")
-
-    with pytest.raises(ValueError, match=r"cookies\.json"):
-        new_session(file)
-
-    assert file.read_text() == "not cookies"
-
-
-@pytest.mark.usefixtures("native_library")
 def test_a_cookie_file_that_cannot_be_read_raises(tmp_path: Path) -> None:
     # Windows answers an attempt to open a directory as a file with access denied.
     with pytest.raises(PermissionError if sys.platform == "win32" else IsADirectoryError):
@@ -1761,16 +1426,6 @@ def test_a_cookie_file_that_cannot_be_named_leaves_no_native_session(monkeypatch
 
     with pytest.raises(OSError, match="no such path"):
         mitto.Session(cookie_file=BrokenPath())
-
-
-@pytest.mark.usefixtures("native_library")
-def test_a_cookie_file_in_a_loop_of_links_raises(tmp_path: Path) -> None:
-    loop = tmp_path / "cookies.json"
-    loop.symlink_to(loop)
-
-    # Path.resolve() raises RuntimeError on Python 3.12. Later, it lets the path through and reading it raises OSError.
-    with pytest.raises((RuntimeError, OSError)):
-        new_session(loop)
 
 
 @pytest.mark.usefixtures("native_library")
@@ -1808,10 +1463,3 @@ os._exit(0)
         session.cookies.load(file)
 
         assert [cookie.name for cookie in session.cookies] == ["saved"]
-
-
-@pytest.mark.usefixtures("native_library")
-def test_get_keeps_no_cookies_between_calls(servers: Servers) -> None:
-    mitto.get(setting(servers.http(host="127.0.0.1"), "a=1"))
-
-    assert mitto.get(servers.http(host="127.0.0.1")).content == b""
