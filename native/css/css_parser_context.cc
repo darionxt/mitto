@@ -11,6 +11,35 @@
 
 namespace mitto {
 
+namespace {
+
+bool IsSameReferrer(const CssReferrer* a, const CssReferrer* b) {
+  return a == b ||
+         (a && b && a->referrer == b->referrer && a->policy == b->policy);
+}
+
+}  // namespace
+
+CssImageNames::Pause::Pause(CssImageNames& names)
+    : reset_(&names.is_paused_, true) {}
+
+CssImageNames::Pause::~Pause() = default;
+
+CssImageNames::CssImageNames(base::RepeatingClosure on_new_name)
+    : on_new_name_(std::move(on_new_name)) {}
+
+CssImageNames::~CssImageNames() = default;
+
+void CssImageNames::DidNameImage() {
+  if (is_paused_) {
+    return;
+  }
+  has_names_ = true;
+  if (!std::exchange(has_new_names_, true)) {
+    on_new_name_.Run();
+  }
+}
+
 CssParserContext::Options::Options()
     : Options(bindings::RuntimeFeatureSet::Stable()) {}
 CssParserContext::Options::Options(const bindings::RuntimeFeatureSet& features)
@@ -23,7 +52,9 @@ CssParserContext::Options::~Options() = default;
 bool CssParserContext::Options::operator==(const Options& other) const {
   // The features are the Page's, whatever the context.
   return mode == other.mode && base_url == other.base_url &&
-         encoding == other.encoding && origin_clean == other.origin_clean &&
+         encoding == other.encoding &&
+         IsSameReferrer(referrer.get(), other.referrer.get()) &&
+         origin_clean == other.origin_clean &&
          is_html_document == other.is_html_document &&
          is_secure_context == other.is_secure_context;
 }
@@ -63,6 +94,12 @@ scoped_refptr<const CssParserContext> CssParserContext::WithMode(
   Options options = options_;
   options.mode = mode;
   return base::MakeRefCounted<CssParserContext>(std::move(options));
+}
+
+void CssParserContext::DidNameImage() const {
+  if (options_.image_names) {
+    options_.image_names->DidNameImage();
+  }
 }
 
 GURL CssParserContext::CompleteUrl(std::u16string_view url) const {
