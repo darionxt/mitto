@@ -616,7 +616,7 @@ A face holds:
 
 In vertical lines the heights of the same texts were checked, at the same sizes and scales in upright and in mixed orientation, and at 16 px on their side. On Windows 11, 206,412 of 243,880 come out exact, and on Windows 10, 209,504 of 247,520. Of the others, 19,380 and 19,656 are the families and texts of the table, and 18,088 and 18,360 the emoji in every family but Segoe UI Symbol, one of which Segoe UI Emoji draws as several glyphs.
 
-On Windows 11 the widths were also checked with a font's features turned off or on by `font-feature-settings`: with none asked for, with `kern`, `liga` or `calt` off, and with `halt` or `hwid` on, in the 85 families that a Machine claims, at 16 and 72 px. 13,136 of 14,280 come out exact. Of the others, 1,134 are in the families and texts of the table, with full-width punctuation in Mongolian Baiti, and 10 in Segoe UI Variable Small at 72 px, each 1/64 px off.
+On Windows 11 the widths were also checked with a font's features turned off or on by `font-feature-settings`: with none asked for, with `kern`, `liga` or `calt` off, and with `halt` or `hwid` on, in the 85 families that a Machine claims, at 16 and 72 px. 13,136 of 14,280 come out exact. Of the others, 1,134 are in the families and texts of the table, with full-width punctuation in Mongolian Baiti, and 10 in Segoe UI Variable Small at 72 px, each 1/64 px off. Windows 10's numbers hold the same features, and its Chrome was asked only with kerning or ligatures off, by `font-kerning` and `font-variant-ligatures`.
 
 Han text and full-width letters are not in the count, for every family alike, since which font draws them goes by more than the family.
 
