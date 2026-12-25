@@ -541,6 +541,12 @@ void Window::EnqueueAnimationFrameEvent(EventTarget& target,
   }
 }
 
+void Window::EnqueuePerFrameEvent(EventTarget& target, mitto::Event& event) {
+  if (animation_frames_) {
+    animation_frames_->EnqueuePerFrameEvent(target, event);
+  }
+}
+
 void Window::EnqueueAnimationFrameTask(base::OnceClosure task) {
   if (animation_frames_) {
     animation_frames_->EnqueueTask(std::move(task));
@@ -788,7 +794,7 @@ BarProp* Window::Bar(BarKind kind) {
 
 mitto::VisualViewport* Window::VisualViewport() {
   if (!visual_viewport_) {
-    visual_viewport_ = VisualViewport::Create(Start());
+    visual_viewport_ = VisualViewport::Create(this);
   }
   return visual_viewport_.Get();
 }

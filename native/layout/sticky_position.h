@@ -99,8 +99,8 @@ namespace mitto {
 class LayoutBox;
 
 // StickyPositionScrollingConstraints. Where Blink keeps what the offset comes
-// from, for the next scroll, this one is made again, as nothing scrolls yet.
-// Each axis goes by the nearest container that scrolls along it.
+// from, for the next scroll, this one is made again after each. Each axis goes
+// by the nearest container that scrolls along it.
 class StickyPosition {
  public:
   struct Axis {

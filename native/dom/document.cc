@@ -125,6 +125,7 @@
 #include "mitto/dom/fetcher.h"
 #include "mitto/dom/frame.h"
 #include "mitto/dom/frame_loader.h"
+#include "mitto/dom/frame_scrolling.h"
 #include "mitto/dom/frame_selection.h"
 #include "mitto/dom/history_item.h"
 #include "mitto/dom/html_all_collection.h"
@@ -180,6 +181,7 @@
 #include "mitto/encoding/text_codec.h"
 #include "mitto/encoding/text_encoding_registry.h"
 #include "mitto/encoding/url_with_encoding.h"
+#include "mitto/layout/layout_object.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
 #include "net/base/registry_controlled_domains/registry_controlled_domain.h"
@@ -416,6 +418,7 @@ void Document::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(selection_);
   visitor->Trace(plugin_updates_);
   visitor->Trace(style_images_);
+  visitor->Trace(frame_scrolling_);
   visitor->Trace(render_blocking_resource_manager_);
   visitor->Trace(parser_);
   visitor->Trace(load_timing_);
@@ -682,8 +685,6 @@ void Document::SetDesignMode(const std::u16string& value) {
   IncrementStyleVersion();
 }
 
-// Blink's ScrollingElementNoLayout(): the root element in standards mode, and
-// in quirks mode the body, which nothing lays out as a scroll container.
 SVGSVGElement* Document::RootElement() const {
   Element* const element = DocumentElement();
   if (!element || element->NamespaceURI() != html_names::kSvgNamespace ||
@@ -693,12 +694,20 @@ SVGSVGElement* Document::RootElement() const {
   return static_cast<SVGSVGElement*>(element);
 }
 
-Element* Document::ScrollingElement() const {
+Element* Document::ScrollingElement() {
+  if (InQuirksMode()) {
+    UpdateStyleAndLayoutTree();
+  }
+  return ScrollingElementNoLayout();
+}
+
+Element* Document::ScrollingElementNoLayout() const {
   if (!InQuirksMode()) {
     return DocumentElement();
   }
-  HTMLElement* const body = Body();
-  return body && body->HasHTMLTagName(u"body") ? body : nullptr;
+  Element* const body = FirstBodyElement();
+  const LayoutObject* const box = body ? body->GetLayoutObject() : nullptr;
+  return box && box->IsScrollContainer() ? nullptr : body;
 }
 
 // Blink's lastModified(): the response's Last-Modified, or else now, exploded
@@ -1951,10 +1960,14 @@ void Document::UpdateStyleAndLayoutTree() {
 }
 
 void Document::UpdateLayoutTreeAndImages(bool is_for_one_element) {
+  const std::optional<gfx::Size> old_viewport_size = VisibleViewportSize();
   if (!IsCurrentDocumentOfItsWindow() || IsInFrameWithoutBox()) {
     // Shutdown() drops them once the window has another document, which shows
     // only here, as does the loss of the box around them.
     if (box_tree_) {
+      if (frame_scrolling_ && IsCurrentDocumentOfItsWindow()) {
+        frame_scrolling_->WillHideViewport(box_tree_->View());
+      }
       box_tree_->Detach();
       box_tree_ = nullptr;
     }
@@ -1979,10 +1992,12 @@ void Document::UpdateLayoutTreeAndImages(bool is_for_one_element) {
   box_tree_->LoadImages();
   if (goes_by_layout) {
     ClearFocusedElementIfNeeded();
+    DidLayout(old_viewport_size);
   }
 }
 
 void Document::UpdateStyleAndLayout() {
+  const std::optional<gfx::Size> old_viewport_size = VisibleViewportSize();
   UpdateStyleAndLayoutTree();
   if (box_tree_) {
     box_tree_->Layout(style_engine_->InitialContainingBlockSize());
@@ -1992,6 +2007,19 @@ void Document::UpdateStyleAndLayout() {
   // LocalFrameView::UpdateStyleAndLayout(): once the layout is done, a
   // focused element that can't have the focus any more loses it.
   ClearFocusedElementIfNeeded();
+  DidLayout(old_viewport_size);
+}
+
+std::optional<gfx::Size> Document::VisibleViewportSize() const {
+  return frame_scrolling_
+             ? std::optional(frame_scrolling_->VisibleViewportSize())
+             : std::nullopt;
+}
+
+void Document::DidLayout(std::optional<gfx::Size> old_viewport_size) {
+  if (old_viewport_size) {
+    frame_scrolling_->DidLayout(*old_viewport_size);
+  }
 }
 
 namespace {
@@ -2012,6 +2040,8 @@ bool NeedsLayoutFor(LayoutReason reason) {
     case LayoutReason::kFocusedElement:
       return false;
     case LayoutReason::kPositionFallbacks:
+    case LayoutReason::kScrollOffsets:
+    case LayoutReason::kVisualViewport:
       return true;
   }
   NOTREACHED();
@@ -2093,6 +2123,15 @@ void Document::UpdateLayoutInFrame() {
   if (reasons.Has(LayoutReason::kPositionFallbacks) && box_tree_ &&
       box_tree_->HasPositionTryFallbacks()) {
     RequestLayoutAtNextChange(LayoutReason::kPositionFallbacks);
+  }
+  if (reasons.Has(LayoutReason::kScrollOffsets) ||
+      reasons.Has(LayoutReason::kVisualViewport)) {
+    EnsureFrameScrolling().RequestLayouts();
+  }
+  if (frame_scrolling_) {
+    // What it asked of the end of a frame would come one frame late, as this is
+    // that end.
+    frame_scrolling_->ProcessDeferredScrollEvents();
   }
 }
 
@@ -2589,6 +2628,13 @@ PluginUpdates& Document::GetPluginUpdates() {
     plugin_updates_ = bindings::MakeGarbageCollected<PluginUpdates>(*this);
   }
   return *plugin_updates_;
+}
+
+FrameScrolling& Document::EnsureFrameScrolling() {
+  if (!frame_scrolling_) {
+    frame_scrolling_ = bindings::MakeGarbageCollected<FrameScrolling>(*this);
+  }
+  return *frame_scrolling_;
 }
 
 Element* Document::CreateElement(

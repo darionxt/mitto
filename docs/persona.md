@@ -660,6 +660,7 @@ The **Runtime** reads the same machine, or a page could tell that its scripts an
 | `jsHeapSizeLimit` of `performance.memory` and `console.memory` | The same memory, from which V8 works out its heap's limits ([building.md](building.md#what-chromes-renderer-sets-up-on-its-isolate)) | The Machine holds the memory that `device-memory` sends, and V8's heap follows it |
 | `devicePixelRatio`, and `resolution` in `matchMedia()` | The scale, times the zoom | The value that `dpr` sends |
 | `innerWidth`, `innerHeight`, and `width` and `height` in `matchMedia()` | The viewport | The values that `viewport-width` and `sec-ch-viewport-height` send |
+| `visualViewport.width` and `height`, the `clientWidth` and `clientHeight` of the root element, and those of a box that scrolls | The scale, by which a scrollbar's 15 CSS pixels, or 10 with `scrollbar-width: thin`, become whole pixels of the display | The viewport of the hints holds the scrollbars, as `innerWidth` does |
 | `screen.width`, `screen.height` | The display, over the scale | Enclosed, by the function of [`src/mitto/_window.py`](../src/mitto/_window.py) that gives the work area |
 | `screen.availLeft`, `screen.availTop`, `screen.availWidth`, `screen.availHeight` | The work area | As the Machine holds it |
 | `outerWidth`, `outerHeight`, `screenX`, `screenY`, `screenLeft`, `screenTop` | The window's place and size | As the Machine holds it |

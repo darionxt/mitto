@@ -112,7 +112,7 @@
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/layout_view.h"
 #include "mitto/layout/map_coordinates.h"
-#include "mitto/layout/scrollbars.h"
+#include "mitto/layout/scrollable_area.h"
 #include "mitto/layout/used_lengths.h"
 #include "mitto/style/computed_style.h"
 #include "ui/gfx/geometry/quad_f.h"
@@ -272,34 +272,6 @@ bool IsViewportScrollElement(const Element& element) {
   return (!quirks_mode && document.DocumentElement() == &element) ||
          (quirks_mode && element.IsHTMLElement() &&
           document.Body() == &element);
-}
-
-// Document::ScrollingElementNoLayout(): in quirks mode the body, unless its
-// box scrolls itself, and else the document element.
-const Element* ScrollingElementNoLayout(const Document& document) {
-  if (document.InQuirksMode()) {
-    const Element* const body = document.FirstBodyElement();
-    if (!body) {
-      return nullptr;
-    }
-    const LayoutObject* const box = body->GetLayoutObject();
-    return box && box->IsScrollContainer() ? nullptr : body;
-  }
-  return document.DocumentElement();
-}
-
-// The client size of the viewport: LayoutView::GetLayoutSize() without the
-// scrollbars that the view shows, as ScrollableArea::ExcludeScrollbars() takes
-// them off. The room that `scrollbar-gutter` keeps for one, which the view's
-// padding box leaves out, counts.
-gfx::Size ViewportClientSize(const LayoutView& view) {
-  gfx::Size size = ToFlooredSize(view.InitialContainingBlockSize());
-  if (const Scrollbars* const scrollbars = view.GetScrollbars()) {
-    size.set_width(std::max(0, size.width() - scrollbars->VerticalWidth(view)));
-    size.set_height(
-        std::max(0, size.height() - scrollbars->HorizontalHeight(view)));
-  }
-  return size;
 }
 
 // Element::ClientQuads(). An element of SVG has no box of its own yet, but
@@ -463,7 +435,7 @@ int32_t Element::ScrollWidth() {
   UpdateStyleAndLayoutForNode(*this);
   ReportIfKnownGapOfLayout(*this, "Element.prototype.scrollWidth");
 
-  if (ScrollingElementNoLayout(GetDocument()) == this) {
+  if (GetDocument().ScrollingElementNoLayout() == this) {
     if (const LayoutView* view = GetDocument().GetLayoutView()) {
       return AdjustForAbsoluteZoom::AdjustInt(
           ScrollContainerContentsSize(*view).width(),
@@ -485,7 +457,7 @@ int32_t Element::ScrollHeight() {
   UpdateStyleAndLayoutForNode(*this);
   ReportIfKnownGapOfLayout(*this, "Element.prototype.scrollHeight");
 
-  if (ScrollingElementNoLayout(GetDocument()) == this) {
+  if (GetDocument().ScrollingElementNoLayout() == this) {
     if (const LayoutView* view = GetDocument().GetLayoutView()) {
       return AdjustForAbsoluteZoom::AdjustInt(
           ScrollContainerContentsSize(*view).height(),

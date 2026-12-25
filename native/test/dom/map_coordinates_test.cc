@@ -41,8 +41,10 @@
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/layout_view.h"
 #include "mitto/layout/map_coordinates_flags.h"
+#include "mitto/layout/scrollable_area.h"
 #include "mitto/layout/scrollbars.h"
 #include "mitto/layout/used_lengths.h"
+#include "mitto/style/computed_style_constants.h"
 #include "mitto/test/dom/styled_document.h"
 #include "mitto/test/unit_test.h"
 #include "ui/gfx/geometry/point_f.h"
@@ -83,7 +85,20 @@ class LaidOutDocument {
   }
   const LayoutView& View() const { return tree_->View(); }
 
+  // Scrolls the box of an element, or the viewport.
+  void ScrollTo(std::u16string_view id, float x, float y) const {
+    ScrollTo(*To<LayoutBox>(ById(id).GetLayoutObject()), x, y);
+  }
+  void ScrollViewportTo(float x, float y) const {
+    ScrollTo(tree_->View(), x, y);
+  }
+
  private:
+  static void ScrollTo(LayoutBox& box, float x, float y) {
+    box.EnsureScrollableArea().SetProgrammaticScrollOffset(
+        ScrollOffset(x, y), ScrollBehavior::kInstant);
+  }
+
   const StyledDocument document_;
   const cppgc::Persistent<BoxTree> tree_;
 };
@@ -562,6 +577,50 @@ TEST(MapCoordinatesTest, ScrollAndClientSizes) {
   EXPECT_EQ(visible.ScrollHeight(), 305);
   EXPECT_EQ(visible.ClientWidth(), 110);
   EXPECT_EQ(visible.ClientHeight(), 60);
+}
+
+TEST(MapCoordinatesTest, ScrolledContents) {
+  const LaidOutDocument document(
+      uR"HTML(<!doctype html>
+    <body style='margin:0; height:2000px'>
+    <div id='scroller' style='overflow:hidden; width:100px; height:100px;
+    border:3px solid; position:relative'>
+      <div id='content' style='width:300px; height:250px'></div>
+      <div id='inside' style='position:absolute; left:10px; top:20px;
+      width:5px; height:5px'></div>
+    </div>
+    <div style='overflow:hidden; height:50px'>
+      <div style='height:90px'></div>
+      <div id='outside' style='position:absolute; left:1px; top:2px;
+      width:5px; height:5px'></div>
+    </div>
+    <div id='fixed' style='position:fixed; left:7px; top:9px; width:5px;
+    height:5px'>
+      <div id='kept' style='position:sticky; top:0; height:1px'></div>
+    </div>
+    <div id='sticky' style='position:sticky; top:4px; height:5px'></div>
+  )HTML");
+  const auto rect = [&document](std::u16string_view id) {
+    return ToText(AbsoluteBoundingBoxRectF(document.Object(id)));
+  };
+  EXPECT_EQ(rect(u"content"), "3,3 300x250");
+  // The viewport shows a scrollbar.
+  EXPECT_EQ(rect(u"sticky"), "0,156 785x5");
+
+  document.ScrollTo(u"scroller", 40, 30);
+  EXPECT_EQ(rect(u"scroller"), "0,0 106x106");
+  EXPECT_EQ(rect(u"content"), "-37,-27 300x250");
+  EXPECT_EQ(rect(u"inside"), "-27,-7 5x5");
+  // The offsets leave it out.
+  EXPECT_EQ(document.HTMLById(u"inside").OffsetTopForBinding(), 20);
+
+  document.ScrollViewportTo(0, 200);
+  EXPECT_EQ(rect(u"content"), "-37,-227 300x250");
+  EXPECT_EQ(rect(u"outside"), "1,-198 5x5");
+  // What is fixed stays, with what is sticky in it.
+  EXPECT_EQ(rect(u"fixed"), "7,9 5x5");
+  EXPECT_EQ(rect(u"kept"), "7,9 5x1");
+  EXPECT_EQ(rect(u"sticky"), "0,4 785x5");
 }
 
 TEST(MapCoordinatesTest, ContentsSizeOfTheView) {

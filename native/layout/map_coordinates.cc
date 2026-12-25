@@ -127,6 +127,7 @@
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/layout_view.h"
 #include "mitto/layout/physical_box_fragment.h"
+#include "mitto/layout/scrollable_area.h"
 #include "mitto/layout/scrollbars.h"
 #include "mitto/layout/sticky_position.h"
 #include "mitto/style/basic_shape_path.h"
@@ -1033,7 +1034,9 @@ PhysicalRect PhysicalContentBoxRect(const LayoutBox& box) {
 
 PhysicalOffset ScrolledContentOffset(const LayoutBox& box) {
   DCHECK(box.IsScrollContainer());
-  return PhysicalOffset();
+  const ScrollableArea* const area = box.GetScrollableArea();
+  return area ? PhysicalOffset::FromVector2dFFloor(area->GetScrollOffset())
+              : PhysicalOffset();
 }
 
 PhysicalRect ScrollContainerOverflowRect(const LayoutBox& box) {

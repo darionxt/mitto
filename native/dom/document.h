@@ -115,6 +115,7 @@
 #include "mitto/dom/permissions_policy_state.h"
 #include "mitto/dom/sandbox_flags.h"
 #include "mitto/style/system_colors.h"
+#include "ui/gfx/geometry/size.h"
 #include "url/gurl.h"
 #include "url/origin.h"
 #include "v8/include/cppgc/member.h"
@@ -150,6 +151,7 @@ class DocumentScriptRunner;
 class DocumentType;
 class Element;
 class Event;
+class FrameScrolling;
 class FrameSelection;
 class HTMLAllCollection;
 class HTMLDialogElement;
@@ -202,8 +204,13 @@ enum class LayoutReason {
   // A positioned box with position-try-fallbacks, of which what fits at a frame
   // counts from then on.
   kPositionFallbacks,
+  // Something is scrolled, which goes back once its content reaches less far.
+  kScrollOffsets,
+  // Someone listens for the visual viewport's `resize`, which scrollbars that
+  // come or go cause.
+  kVisualViewport,
   kMinValue = kPluginElements,
-  kMaxValue = kPositionFallbacks,
+  kMaxValue = kVisualViewport,
 };
 
 class Document : public Node {
@@ -444,7 +451,10 @@ class Document : public Node {
   std::u16string DesignMode() const { return design_mode_ ? u"on" : u"off"; }
   bool InDesignMode() const { return design_mode_; }
   void SetDesignMode(const std::u16string& value);
-  Element* ScrollingElement() const;
+  Element* ScrollingElement();
+  // The same by the styles that the boxes have, as Blink's
+  // ScrollingElementNoLayout() gives it.
+  Element* ScrollingElementNoLayout() const;
   // DocumentOrShadowRoot's activeElement: the focused element, retargeted
   // into the document, or else the body.
   Element* ActiveElement() const;
@@ -637,6 +647,12 @@ class Document : public Node {
   // The box of the viewport, or null before the first of these updates and
   // while IsInFrameWithoutBox().
   LayoutView* GetLayoutView() const;
+  // Null while nothing of the document has scrolled, nor waits for a resize of
+  // the visual viewport.
+  FrameScrolling* ExistingFrameScrolling() const {
+    return frame_scrolling_.Get();
+  }
+  FrameScrolling& EnsureFrameScrolling();
   // The element whose `overflow` is the viewport's, by the styles that the
   // boxes have: <html>, or <body> where that has none of its own.
   Element* ViewportDefiningElement() const;
@@ -1644,6 +1660,10 @@ class Document : public Node {
   void UpdateLayoutTreeAndImages(bool is_for_one_element);
   // What RequestLayoutInFrame() asked for.
   void UpdateLayoutInFrame();
+  // The size of the viewport's content that shows, while someone may wait for
+  // it to change, and what a layout does after which it may have changed.
+  std::optional<gfx::Size> VisibleViewportSize() const;
+  void DidLayout(std::optional<gfx::Size> old_viewport_size);
   // Whether `element` or one around it has got a style since the last update
   // that names an image of the document's styles that was not asked for yet.
   bool HasNewStyleImages(const Element& element);
@@ -1813,6 +1833,7 @@ class Document : public Node {
   scoped_refptr<CssImageNames> style_image_names_;
   // Null until the boxes are updated with such an image named.
   cppgc::Member<StyleImages> style_images_;
+  cppgc::Member<FrameScrolling> frame_scrolling_;
   // Those that the next frame updates the boxes for.
   LayoutReasons layout_reasons_;
   // Those of RequestLayoutAtNextChange().

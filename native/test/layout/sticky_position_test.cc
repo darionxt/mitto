@@ -9,6 +9,8 @@
 #include "mitto/layout/geometry/axis.h"
 #include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_view.h"
+#include "mitto/layout/scrollable_area.h"
+#include "mitto/style/computed_style_constants.h"
 #include "mitto/test/layout/box_tree_for_test.h"
 #include "mitto/test/layout/geometry_for_test.h"
 #include "mitto/test/unit_test.h"
@@ -32,8 +34,20 @@ class Scroller {
     return tree_.AddBox(parent, style);
   }
 
+  // After the layout.
+  void ScrollTo(float x, float y) {
+    box_->EnsureScrollableArea().SetProgrammaticScrollOffset(
+        ScrollOffset(x, y), ScrollBehavior::kInstant);
+    UpdateStickyPositions();
+  }
+
   void LayOut() {
     tree_.LayOutView();
+    UpdateStickyPositions();
+  }
+
+ private:
+  void UpdateStickyPositions() {
     for (LayoutObject* object = &tree_.View(); object;
          object = object->NextInPreOrder()) {
       if (auto* const box = DynamicTo<LayoutBox>(object)) {
@@ -42,7 +56,6 @@ class Scroller {
     }
   }
 
- private:
   BoxTreeForTest tree_;
   const cppgc::Persistent<LayoutBox> box_;
 };
@@ -67,6 +80,34 @@ TEST(StickyPositionTest, WithinTheContainer) {
   EXPECT_EQ(Place(bottom), "100x20@0,340");
   EXPECT_EQ(OffsetOf(bottom), PhysicalOffset(0, -260));
   EXPECT_TRUE(!none->GetStickyPosition());
+}
+
+TEST(StickyPositionTest, AfterAScroll) {
+  Scroller scroller;
+  LayoutBox* const top = scroller.Add("position: sticky; top: 0; height: 20px");
+  LayoutBox* const block = scroller.Add("height: 60px");
+  LayoutBox* const held =
+      scroller.AddTo(block, "position: sticky; top: 20px; height: 20px");
+  LayoutBox* const wide = scroller.Add("width: 250px; height: 300px");
+  LayoutBox* const left = scroller.AddTo(
+      wide, "position: sticky; left: 5px; width: 20px; height: 20px");
+  LayoutBox* const bottom =
+      scroller.Add("position: sticky; bottom: 0; height: 20px");
+  scroller.LayOut();
+  EXPECT_EQ(OffsetOf(bottom), PhysicalOffset(0, -300));
+
+  scroller.ScrollTo(0, 30);
+  EXPECT_EQ(OffsetOf(top), PhysicalOffset(0, 30));
+  EXPECT_EQ(OffsetOf(held), PhysicalOffset(0, 30));
+  EXPECT_EQ(OffsetOf(left), PhysicalOffset(5, 0));
+  EXPECT_EQ(OffsetOf(bottom), PhysicalOffset(0, -270));
+  // Its containing block goes on without it, and at the end of the content the
+  // last one is where the flow has it.
+  scroller.ScrollTo(100, 1000);
+  EXPECT_EQ(OffsetOf(top), PhysicalOffset(0, 300));
+  EXPECT_EQ(OffsetOf(held), PhysicalOffset(0, 40));
+  EXPECT_EQ(OffsetOf(left), PhysicalOffset(105, 0));
+  EXPECT_EQ(OffsetOf(bottom), PhysicalOffset(0, 0));
 }
 
 TEST(StickyPositionTest, ContainingBlockHoldsIt) {

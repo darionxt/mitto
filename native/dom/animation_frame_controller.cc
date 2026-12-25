@@ -95,6 +95,23 @@ const TimeClamper& AnimationTimeClamper() {
   return *clamper;
 }
 
+// The step of a frame that fires `event`.
+AnimationFrameController::EventStep StepOf(const Event& event) {
+  using EventStep = AnimationFrameController::EventStep;
+  const std::u16string type = event.Type();
+  if (type == u"pagereveal") {
+    return EventStep::kPageReveal;
+  }
+  if (type == u"resize") {
+    return EventStep::kResize;
+  }
+  if (type == u"scroll" || type == u"scrollsnapchange" ||
+      type == u"scrollsnapchanging" || type == u"scrollend") {
+    return EventStep::kScroll;
+  }
+  return EventStep::kOther;
+}
+
 }  // namespace
 
 struct AnimationFrameController::FrameCallback {
@@ -172,6 +189,18 @@ void AnimationFrameController::EnqueueEvent(EventTarget& target, Event& event) {
   events_.push_back(std::make_unique<QueuedEvent>(
       QueuedEvent{.target = &target, .event = &event}));
   ScheduleAnimationIfNeeded();
+}
+
+void AnimationFrameController::EnqueuePerFrameEvent(EventTarget& target,
+                                                    Event& event) {
+  const bool is_queued = std::ranges::any_of(
+      events_, [&](const std::unique_ptr<QueuedEvent>& queued) {
+        return queued->target.Get() == &target &&
+               queued->event->Type() == event.Type();
+      });
+  if (!is_queued) {
+    EnqueueEvent(target, event);
+  }
 }
 
 void AnimationFrameController::EnqueueTask(base::OnceClosure task) {
@@ -276,6 +305,14 @@ void AnimationFrameController::ServiceScriptedAnimations(
   if (!self) {
     return;
   }
+  DispatchEvents(EventStep::kResize);
+  if (!self) {
+    return;
+  }
+  DispatchEvents(EventStep::kScroll);
+  if (!self) {
+    return;
+  }
   DispatchEvents(EventStep::kOther);
   if (!self) {
     return;
@@ -323,8 +360,7 @@ void AnimationFrameController::DispatchEvents(EventStep step) {
   std::vector<std::unique_ptr<QueuedEvent>> events;
   std::vector<std::unique_ptr<QueuedEvent>> remaining;
   for (std::unique_ptr<QueuedEvent>& queued : events_) {
-    const bool page_reveal = queued->event->Type() == u"pagereveal";
-    (page_reveal == (step == EventStep::kPageReveal) ? events : remaining)
+    (StepOf(*queued->event) == step ? events : remaining)
         .push_back(std::move(queued));
   }
   events_.swap(remaining);

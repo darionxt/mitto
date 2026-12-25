@@ -102,6 +102,8 @@ mitto_layout_sources = [
   "//mitto/layout/replaced_layout_algorithm.h",
   "//mitto/layout/replaced_size_utils.cc",
   "//mitto/layout/replaced_size_utils.h",
+  "//mitto/layout/scrollable_area.cc",
+  "//mitto/layout/scrollable_area.h",
   "//mitto/layout/scrollable_overflow_calculator.cc",
   "//mitto/layout/scrollable_overflow_calculator.h",
   "//mitto/layout/scrollbars.cc",

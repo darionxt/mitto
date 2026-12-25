@@ -107,11 +107,11 @@
 // only through what the boxes give.
 //
 // A box maps to its container by its location there, as layout placed it,
-// by the scroll offset of the container, which is 0 as nothing scrolls yet,
-// and by its transform and the container's perspective, which a box that
-// preserves 3D keeps in three dimensions up to the next that flattens. The
-// view maps to nothing further: the frames of other documents are not gone
-// through. A visual rect is clipped by the containers on the way.
+// by the scroll offset of the container, and by its transform and the
+// container's perspective, which a box that preserves 3D keeps in three
+// dimensions up to the next that flattens. The view maps to nothing further:
+// the frames of other documents are not gone through. A visual rect is clipped
+// by the containers on the way.
 //
 // A box has the transform that its layer would have in Blink, which is worked
 // out from its style and size where it is read, as there are no layers.
@@ -383,7 +383,7 @@ PhysicalRect OverflowClipRect(const LayoutBox& box);
 PhysicalRect CSSClipRect(const LayoutBox& box);
 
 // LayoutBox::ScrolledContentOffset(): how far a scroll container has
-// scrolled, which is 0 as nothing scrolls yet.
+// scrolled.
 PhysicalOffset ScrolledContentOffset(const LayoutBox& box);
 // PaintLayerScrollableArea's overflow rect of a scroll container: its
 // scrollable overflow, at least its padding box, which ScrollWidth() and
