@@ -27,6 +27,7 @@ class ExceptionState;
 }  // namespace bindings
 
 class CSSTransformComponent;
+class DOMMatrix;
 
 // https://drafts.css-houdini.org/css-typed-om-1/#csstransformvalue
 class CSSTransformValue final : public CSSStyleValue {
@@ -56,6 +57,7 @@ class CSSTransformValue final : public CSSStyleValue {
                               CSSTransformComponent* component,
                               bindings::ExceptionState& exception_state);
   bool Is2D() const;
+  DOMMatrix* ToMatrix(bindings::ExceptionState& exception_state) const;
 
  private:
   HeapVector<CSSTransformComponent> components_;

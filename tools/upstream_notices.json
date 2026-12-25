@@ -1191,6 +1191,8 @@
 "css_math_value.cc":[["0a940c1a","Copyright 2017 The Chromium Authors"]],
 "css_math_value.h":[["0a940c1a","Copyright 2017 The Chromium Authors"]],
 "css_math_variadic.h":[["0a940c1a","Copyright 2017 The Chromium Authors"]],
+"css_matrix_component.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
+"css_matrix_component.h":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
 "css_numeric_array.h":[["0a940c1a","Copyright 2017 The Chromium Authors"]],
 "css_numeric_sum_value.h":[["0a940c1a","Copyright 2017 The Chromium Authors"]],
 "css_numeric_value.cc":[["0a940c1a","Copyright 2017 The Chromium Authors"]],

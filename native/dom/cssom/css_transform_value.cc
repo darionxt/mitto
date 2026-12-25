@@ -13,6 +13,7 @@
 #include "mitto/bindings/v8_css_transform_value.h"
 #include "mitto/css/css_value_list.h"
 #include "mitto/dom/cssom/css_transform_component.h"
+#include "mitto/dom/dom_matrix.h"
 
 namespace mitto {
 
@@ -104,6 +105,20 @@ bool CSSTransformValue::Is2D() const {
     }
   }
   return true;
+}
+
+DOMMatrix* CSSTransformValue::ToMatrix(
+    bindings::ExceptionState& exception_state) const {
+  DOMMatrix* const matrix = DOMMatrix::Create();
+  for (size_t i = 0; i < components_.size(); ++i) {
+    const DOMMatrix* const component =
+        components_[i]->ToMatrix(exception_state);
+    if (!component) {
+      return nullptr;
+    }
+    matrix->MultiplySelf(*component);
+  }
+  return matrix;
 }
 
 }  // namespace mitto
