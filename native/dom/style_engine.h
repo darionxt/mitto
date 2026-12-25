@@ -51,13 +51,16 @@
 #include <string_view>
 #include <tuple>
 #include <utility>
+#include <vector>
 
 #include "base/memory/raw_ref.h"
 #include "base/memory/scoped_refptr.h"
 #include "mitto/bindings/runtime_feature_set.h"
 #include "mitto/css/media_query_evaluator.h"
 #include "mitto/css/media_values.h"
+#include "mitto/css/style_rule.h"
 #include "mitto/dom/element_rule_collector.h"
+#include "mitto/fonts/font_selector.h"
 #include "mitto/geometry/physical_size.h"
 #include "mitto/style/color_scheme_flags.h"
 #include "mitto/style/computed_style.h"
@@ -66,6 +69,7 @@
 #include "mitto/style/default_style_sheets.h"
 #include "mitto/style/rule_features.h"
 #include "mitto/style/rule_set.h"
+#include "mitto/style/style_initial_data.h"
 #include "mitto/style/style_resolver_state.h"
 #include "mitto/style/system_colors.h"
 #include "third_party/abseil-cpp/absl/container/flat_hash_set.h"
@@ -165,6 +169,8 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   Document& GetDocument() const { return *document_; }
   const bindings::RuntimeFeatureSet& features() const { return features_; }
   fonts::FontCache& GetFontCache() const { return *font_cache_; }
+  // What gives the document its own faces. Null as long as nothing loads any.
+  fonts::FontSelector* GetFontSelector() const { return font_selector_.get(); }
   // The user agent's rules in `sheet`.
   const scoped_refptr<const RuleSet>& DefaultRules(DefaultStyleSheet sheet);
   // The rules that the sheets of the tree of `tree_root`, the document or one
@@ -223,11 +229,20 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   struct InitialStyleInputs {
     bool operator==(const InitialStyleInputs& other) const = default;
 
+    scoped_refptr<const StyleInitialData> initial_data;
     std::optional<std::u16string> content_language;
     ColorSchemeFlags page_color_schemes = ColorSchemeFlags::kNormal;
     bool design_mode = false;
     bool prefers_dark = false;
     bool quirks_mode = false;
+  };
+
+  // An @property rule of the document's own sheets.
+  struct PropertyRule {
+    bool operator==(const PropertyRule& other) const = default;
+
+    scoped_refptr<const StyleRuleProperty> rule;
+    uint16_t layer_order = 0;
   };
 
   // The rules may be others. Each tree tells of its own when it is next asked
@@ -237,6 +252,11 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   void AddFeaturesOf(const RuleSet& rules, bool with_structure);
   // Document::ColorSchemeMetaChanged().
   ColorSchemeFlags FindPageColorSchemes() const;
+  // Registers the custom properties of the document's @property rules, if those
+  // are others than at the last update.
+  void UpdateDeclaredProperties();
+  // StyleEngine::MaybeCreateAndGetInitialData()
+  void UpdateInitialData();
   void UpdateInitialStyles();
   // The styles that the element's goes by, which must be up to date, and
   // whether its parent is in an element without a box for it.
@@ -267,6 +287,7 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   const cppgc::Member<Document> document_;
   const bindings::RuntimeFeatureSet features_;
   const raw_ref<fonts::FontCache> font_cache_;
+  const scoped_refptr<fonts::FontSelector> font_selector_;
   const CssToLengthConversionData::ViewportSize viewport_size_;
   // The scale of the display.
   const float zoom_;
@@ -294,6 +315,14 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   // Raised when each tree collects its rules again: when `media_values_` change
   // and when `rule_features_` start anew.
   uint64_t rules_version_ = 1;
+
+  // The @property rules as of `property_rules_version_`, a `rules_version_`.
+  std::vector<PropertyRule> property_rules_;
+  uint64_t property_rules_version_ = 0;
+  // Null while the document registers no custom property. It is of the version
+  // `initial_data_version_` of the registry.
+  scoped_refptr<const StyleInitialData> initial_data_;
+  uint64_t initial_data_version_ = 0;
 
   // None before the first update.
   std::optional<InitialStyleInputs> initial_style_inputs_;

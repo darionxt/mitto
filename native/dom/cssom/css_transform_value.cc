@@ -7,12 +7,15 @@
 #include <stddef.h>
 
 #include <utility>
+#include <vector>
 
 #include "base/memory/ref_counted.h"
 #include "mitto/bindings/exception_state.h"
 #include "mitto/bindings/v8_css_transform_value.h"
 #include "mitto/css/css_value_list.h"
 #include "mitto/dom/cssom/css_transform_component.h"
+#include "mitto/dom/dom_matrix.h"
+#include "v8/include/cppgc/persistent.h"
 
 namespace mitto {
 
@@ -104,6 +107,24 @@ bool CSSTransformValue::Is2D() const {
     }
   }
   return true;
+}
+
+DOMMatrix* CSSTransformValue::ToMatrix(
+    bindings::ExceptionState& exception_state) const {
+  // Of several components without a matrix, a page sees the error of the last,
+  // as in Blink, where each throws its own over the one before.
+  std::vector<cppgc::Persistent<DOMMatrix>> matrices(components_.size());
+  for (size_t i = matrices.size(); i > 0; --i) {
+    matrices[i - 1] = components_[i - 1]->ToMatrix(exception_state);
+    if (!matrices[i - 1]) {
+      return nullptr;
+    }
+  }
+  DOMMatrix* const result = DOMMatrix::Create();
+  for (const cppgc::Persistent<DOMMatrix>& matrix : matrices) {
+    result->MultiplySelf(*matrix);
+  }
+  return result;
 }
 
 }  // namespace mitto

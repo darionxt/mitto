@@ -1115,7 +1115,8 @@ void InlineNode::AdjustFontForTextCombineUprightAll(
       fonts::FontWidthVariant::kQuarterWidth};
   for (const fonts::FontWidthVariant width_variant : kWidthVariants) {
     description.width_variant = width_variant;
-    auto compressed_font = std::make_unique<Font>(font.cache(), description);
+    auto compressed_font =
+        std::make_unique<Font>(font.cache(), description, font.selector());
     ShapeText(data, compressed_font.get());
     if (CalculateWidthForTextCombine(data) <= desired_width) {
       text_combine.SetCompressedFont(std::move(compressed_font));

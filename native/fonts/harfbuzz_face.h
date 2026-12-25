@@ -46,6 +46,7 @@
 #include "base/memory/raw_ptr.h"
 #include "base/memory/raw_ref.h"
 #include "mitto/fonts/open_type_vertical_data.h"
+#include "mitto/fonts/unicode_range_set.h"
 
 namespace mitto::fonts {
 
@@ -104,6 +105,11 @@ class HarfBuzzFace {
     variation_selector_mode_ = mode;
   }
 
+  // The characters that the font is for, of which null is all. It outlives its
+  // use here, which ends with the next call.
+  const UnicodeRangeSet* range_set() const { return range_set_; }
+  void SetRangeSet(const UnicodeRangeSet* range_set) { range_set_ = range_set; }
+
  private:
   const raw_ref<const FontPlatformData> platform_data_;
   const raw_ptr<const CopiedFace> copy_;
@@ -113,6 +119,7 @@ class HarfBuzzFace {
   int height_fallback_ = 0;
   VariationSelectorMode variation_selector_mode_ =
       VariationSelectorMode::kUseSpecifiedVariationSelector;
+  raw_ptr<const UnicodeRangeSet> range_set_ = nullptr;
 };
 
 }  // namespace mitto::fonts

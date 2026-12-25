@@ -172,7 +172,7 @@ void LayoutInline::UpdateShouldCreateBoxFragment() {
 bool LayoutInline::ComputeInitialShouldCreateBoxFragment() const {
   // The first three have a layer of their own.
   return IsRelPositioned() || IsStickyPositioned() ||
-         Style().HasStackingGroupingProperty() ||
+         Style().HasStackingGroupingProperty(/*has_box_reflection=*/false) ||
          CanContainAbsolutePositionObjects() || NeedsBoxFragment(Style()) ||
          NeedsBoxFragment(FirstLineStyleRef());
 }

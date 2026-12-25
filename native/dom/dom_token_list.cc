@@ -51,6 +51,7 @@
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_dom_token_list.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/focusgroup.h"
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/html_parser_idioms.h"
 
@@ -359,6 +360,8 @@ bool DOMTokenList::ValidateTokenValue(
       return std::ranges::contains(kSandboxTokens, token);
     case SupportedTokens::kBlocking:
       return token == u"render";
+    case SupportedTokens::kFocusgroup:
+      return focusgroup::IsValidFocusgroupToken(token);
   }
 }
 

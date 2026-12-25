@@ -119,6 +119,15 @@ FaceNumbers FontTable::Face(uint32_t face) const {
   return At<FaceNumbers>(faces_, face);
 }
 
+float FontTable::Coordinate(const VariationNumbers& variation,
+                            uint32_t instance,
+                            uint32_t axis) const {
+  const TableList coordinates{
+      .offset = At<InstanceNumbers>(variation.instances, instance).coordinates,
+      .length = variation.axes.length};
+  return static_cast<float>(At<int32_t>(coordinates, axis)) / kFixedOne;
+}
+
 FamilyNumbers FontTable::Family(uint32_t family) const {
   return At<FamilyNumbers>(families_, family);
 }

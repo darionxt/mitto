@@ -745,6 +745,96 @@ def test_object_and_embed_frames_load_as_chrome_s(page_url: str) -> None:
 
 
 @pytest.mark.usefixtures("page_program")
+def test_objects_in_a_hidden_frame_load_once_it_shows(page_url: str) -> None:
+    # How many frames each frame's object and embed have made, first while something hides it and then once it shows,
+    # as Chrome for Testing 157 gave it, whose browser asks for the page's content about a second after its load, which
+    # lays out what a closed details and hidden=until-found hide.
+    script = """(async () => {
+      const kinds = {
+        shown: ['', '', '', (f) => {}],
+        none: ['', '', 'display: none', (f) => { f.style.display = 'block'; }],
+        'in none': ['<div style="display: none">', '</div>', '', (f) => { f.parentNode.style.display = 'block'; }],
+        'in hidden content': ['<div style="content-visibility: hidden">', '</div>', '',
+          (f) => { f.parentNode.style.contentVisibility = 'visible'; }],
+        'in details': ['<details><summary>s</summary>', '</details>', '', (f) => { f.parentNode.open = true; }],
+        'in until-found': ['<div hidden=until-found>', '</div>', '', (f) => { f.parentNode.hidden = false; }],
+        'none in until-found': ['<div hidden=until-found>', '</div>', 'display: none',
+          (f) => { f.style.display = 'block'; f.parentNode.hidden = false; }],
+      };
+      const content = `<!DOCTYPE html><object type='text/html' data='/child?object'></object>` +
+        `<embed type='text/html' src='/child?embed'>`;
+      const loads = [];
+      document.body.innerHTML = Object.entries(kinds).map(([name, [before, after, style]]) =>
+        `${before}<iframe name="${name}" style="${style}"></iframe>${after}`).join('');
+      const frames = Object.fromEntries([...document.querySelectorAll('iframe')].map((f) => [f.name, f]));
+      for (const frame of Object.values(frames)) {
+        loads.push(new Promise((resolve) => frame.addEventListener('load', resolve)));
+        frame.srcdoc = content;
+      }
+      const count = () => Object.fromEntries(Object.entries(frames).map(([name, f]) => [name, f.contentWindow.length]));
+      const settled = async (names) => {
+        const end = performance.now() + 10000;
+        while (names.some((name) => count()[name] != 2) && performance.now() < end) {
+          await new Promise((resolve) => setTimeout(resolve, 20));
+        }
+        // The others have had the same time, and some more frames.
+        for (let i = 0; i < 5; ++i) await new Promise((resolve) => requestAnimationFrame(resolve));
+        return count();
+      };
+      await Promise.all(loads);
+      const hidden = await settled(['shown', 'in details', 'in until-found']);
+      for (const [name, [, , , show]] of Object.entries(kinds)) show(frames[name]);
+      const shown = await settled(Object.keys(kinds));
+      return Object.fromEntries(Object.keys(kinds).map((name) => [name, [hidden[name], shown[name]]]));
+    })()"""
+    with mitto.Session() as session, session._open_page(page_url, timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
+        assert page.evaluate(script, timeout=_TIMEOUT_SECONDS) == {
+            "shown": [2, 2],
+            "none": [0, 2],
+            "in none": [0, 2],
+            "in hidden content": [0, 2],
+            "in details": [2, 2],
+            "in until-found": [2, 2],
+            "none in until-found": [0, 2],
+        }
+
+
+@pytest.mark.usefixtures("page_program")
+def test_a_frameset_s_frames_have_boxes_and_objects_whatever_their_display(page_url: str) -> None:
+    # As Chrome for Testing 157 gave it: a frame and a frameset compute to display: block. Each frame's paragraph has a
+    # width and one rect, and its object and embed have made a frame each.
+    script = """(async () => {
+      const content = `<!DOCTYPE html><p>x</p><object type='text/html' data='/child?object'></object>` +
+        `<embed type='text/html' src='/child?embed'>`;
+      const page = document.createElement('iframe');
+      page.srcdoc = `<frameset cols="*,*,*"><frame name="shown"><frame name="none" style="display: none">
+        <frameset style="display: none"><frame name="in none"></frameset></frameset>`;
+      const loaded = (element) => new Promise((resolve) => element.addEventListener('load', resolve, {once: true}));
+      const shown = loaded(page);
+      document.body.replaceChildren(page);
+      await shown;
+      const frames = [...page.contentDocument.querySelectorAll('frame')];
+      for (const { contentDocument } of frames) {
+        contentDocument.open();
+        contentDocument.write(content);
+        contentDocument.close();
+      }
+      const end = performance.now() + 10000;
+      while (frames.some((f) => f.contentWindow.length != 2) && performance.now() < end) {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+      return Object.fromEntries(frames.map((f) => {
+        const p = f.contentDocument.querySelector('p');
+        return [f.name, [getComputedStyle(f).display, p.offsetWidth > 0, p.getClientRects().length, f.contentWindow.length]];
+      }));
+    })()"""
+    with mitto.Session() as session, session._open_page(page_url, timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
+        assert page.evaluate(script, timeout=_TIMEOUT_SECONDS) == {
+            name: ["block", True, 1, 2] for name in ("shown", "none", "in none")
+        }
+
+
+@pytest.mark.usefixtures("page_program")
 @pytest.mark.parametrize("persona", sorted(WINDOWS_PERSONAS.values()))
 def test_an_embed_in_a_drawable_canvas_loads_where_the_persona_draws_elements(page_url: str, persona: str) -> None:
     # LayoutHTMLCanvas lays out the children of a canvas whose content is drawable only with CanvasDrawElement, which

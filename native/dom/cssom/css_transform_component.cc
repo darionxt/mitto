@@ -5,14 +5,20 @@
 
 #include "mitto/dom/cssom/css_transform_component.h"
 
+#include <algorithm>
 #include <array>
+#include <cmath>
 #include <initializer_list>
 #include <memory>
+#include <optional>
+#include <string_view>
 #include <utility>
+#include <vector>
 
 #include "base/memory/ref_counted.h"
 #include "mitto/bindings/exception_state.h"
 #include "mitto/bindings/v8_conversions.h"
+#include "mitto/bindings/v8_css_matrix_component.h"
 #include "mitto/bindings/v8_css_perspective.h"
 #include "mitto/bindings/v8_css_rotate.h"
 #include "mitto/bindings/v8_css_scale.h"
@@ -31,6 +37,8 @@
 #include "mitto/dom/cssom/css_keyword_value.h"
 #include "mitto/dom/cssom/css_numeric_value_type.h"
 #include "mitto/dom/cssom/css_unit_value.h"
+#include "mitto/dom/dom_matrix.h"
+#include "mitto/dom/dom_matrix_read_only.h"
 #include "v8/include/v8-isolate.h"
 
 namespace mitto {
@@ -105,12 +113,27 @@ CSSStyleValue* PerspectiveLength(const CSSPerspectiveValue& length,
   return nullptr;
 }
 
-class TransformComponentForKnownGap : public CSSTransformComponent {
- public:
-  TransformComponentForKnownGap() : CSSTransformComponent(/*is_2d=*/false) {}
+// What `value` is in `unit`, for a matrix. Without a value, such as for a
+// length that depends on a font, throws a TypeError of `message`. Blink leaves
+// out the check for an angle, and stops its renderer at one without a value.
+std::optional<double> NumberInUnit(const CSSNumericValue& value,
+                                   CssUnit unit,
+                                   std::string_view message,
+                                   bindings::ExceptionState& exception_state) {
+  const CSSUnitValue* const converted = value.ToUnit(unit);
+  if (!converted) {
+    exception_state.ThrowTypeError(message);
+    return std::nullopt;
+  }
+  return converted->Value();
+}
 
-  scoped_refptr<const CssValue> ToCssValue() const override { return nullptr; }
-};
+constexpr std::string_view kNoPixels =
+    "Cannot create matrix if units are not compatible with px";
+constexpr std::string_view kNoUnitValue =
+    "Cannot create matrix if units cannot be converted to CSSUnitValue";
+constexpr std::string_view kNoNumbers =
+    "Cannot create matrix if values are not numbers";
 
 // Whether `function` is one of three dimensions by its name.
 bool Is3DFunction(CssValueId function) {
@@ -132,20 +155,19 @@ bool Is3DFunction(CssValueId function) {
 }  // namespace
 
 // static
-bindings::ScriptWrappable* CSSTransformComponent::CreateForKnownGap(
-    const bindings::WrapperTypeInfo& info) {
-  return bindings::MakeForKnownGap<TransformComponentForKnownGap>(
-      info, bindings::V8CSSTransformComponent::kWrapperTypeInfo);
-}
-
-// static
 CSSTransformComponent* CSSTransformComponent::FromCssValue(
     const CssValue& value) {
   const auto* const function = DynamicTo<CssFunctionValue>(&value);
-  if (!function || function->empty() || function->size() > 4) {
+  if (!function || function->empty()) {
     return nullptr;
   }
   const CssValueId type = function->FunctionType();
+  if (type == CssValueId::kMatrix || type == CssValueId::kMatrix3d) {
+    return CSSMatrixComponent::FromCssValue(*function);
+  }
+  if (function->size() > 4) {
+    return nullptr;
+  }
   if (type == CssValueId::kPerspective &&
       IsA<CssIdentifierValue>(function->First())) {
     return bindings::MakeGarbageCollected<CSSPerspective>(
@@ -284,6 +306,27 @@ scoped_refptr<const CssValue> CSSTranslate::ToCssValue() const {
                 : Function(CssValueId::kTranslate3d, {X(), Y(), Z()});
 }
 
+DOMMatrix* CSSTranslate::ToMatrix(
+    bindings::ExceptionState& exception_state) const {
+  const std::optional<double> x =
+      NumberInUnit(*x_, CssUnit::kPixels, kNoPixels, exception_state);
+  if (!x) {
+    return nullptr;
+  }
+  const std::optional<double> y =
+      NumberInUnit(*y_, CssUnit::kPixels, kNoPixels, exception_state);
+  if (!y) {
+    return nullptr;
+  }
+  // One of two dimensions needs a z in pixels too, which it leaves out.
+  const std::optional<double> z =
+      NumberInUnit(*z_, CssUnit::kPixels, kNoPixels, exception_state);
+  if (!z) {
+    return nullptr;
+  }
+  return DOMMatrix::Create()->TranslateSelf(*x, *y, Is2D() ? 0 : *z);
+}
+
 void CSSTranslate::SetX(CSSNumericValue* x,
                         bindings::ExceptionState& exception_state) {
   if (!IsLengthOrPercentage(*x)) {
@@ -373,6 +416,30 @@ scoped_refptr<const CssValue> CSSRotate::ToCssValue() const {
                            {x_.Get(), y_.Get(), z_.Get(), Angle()});
 }
 
+DOMMatrix* CSSRotate::ToMatrix(
+    bindings::ExceptionState& exception_state) const {
+  std::array<double, 3> axis;
+  const std::array<const CSSNumericValue*, 3> values = {x_.Get(), y_.Get(),
+                                                        z_.Get()};
+  for (size_t i = 0; i < values.size(); ++i) {
+    const std::optional<double> number = NumberInUnit(
+        *values[i], CssUnit::kNumber, kNoUnitValue, exception_state);
+    if (!number) {
+      return nullptr;
+    }
+    axis[i] = *number;
+  }
+  const std::optional<double> angle =
+      NumberInUnit(*angle_, CssUnit::kDegrees, kNoUnitValue, exception_state);
+  if (!angle) {
+    return nullptr;
+  }
+  DOMMatrix* const matrix = DOMMatrix::Create();
+  return Is2D()
+             ? matrix->RotateAxisAngleSelf(0, 0, 1, *angle)
+             : matrix->RotateAxisAngleSelf(axis[0], axis[1], axis[2], *angle);
+}
+
 void CSSRotate::SetAngle(CSSNumericValue* angle,
                          bindings::ExceptionState& exception_state) {
   if (!IsAngle(*angle)) {
@@ -455,6 +522,22 @@ scoped_refptr<const CssValue> CSSScale::ToCssValue() const {
              : Function(CssValueId::kScale3d, {x_.Get(), y_.Get(), z_.Get()});
 }
 
+DOMMatrix* CSSScale::ToMatrix(bindings::ExceptionState& exception_state) const {
+  std::array<double, 3> scale;
+  const std::array<const CSSNumericValue*, 3> values = {x_.Get(), y_.Get(),
+                                                        z_.Get()};
+  for (size_t i = 0; i < values.size(); ++i) {
+    const std::optional<double> number =
+        NumberInUnit(*values[i], CssUnit::kNumber, kNoNumbers, exception_state);
+    if (!number) {
+      return nullptr;
+    }
+    scale[i] = *number;
+  }
+  return DOMMatrix::Create()->ScaleSelf(scale[0], scale[1],
+                                        Is2D() ? 1 : scale[2], 0, 0, 0);
+}
+
 void CSSScale::SetX(const CSSNumberish& x,
                     bindings::ExceptionState& exception_state) {
   CSSNumericValue* const value = CSSNumericValue::FromNumberish(x);
@@ -519,6 +602,23 @@ scoped_refptr<const CssValue> CSSSkew::ToCssValue() const {
                                         : skew;
 }
 
+DOMMatrix* CSSSkew::ToMatrix(bindings::ExceptionState& exception_state) const {
+  const std::optional<double> ax =
+      NumberInUnit(*ax_, CssUnit::kRadians, kNoUnitValue, exception_state);
+  if (!ax) {
+    return nullptr;
+  }
+  const std::optional<double> ay =
+      NumberInUnit(*ay_, CssUnit::kRadians, kNoUnitValue, exception_state);
+  if (!ay) {
+    return nullptr;
+  }
+  DOMMatrix* const matrix = DOMMatrix::Create();
+  matrix->SetM12(std::tan(*ay));
+  matrix->SetM21(std::tan(*ax));
+  return matrix;
+}
+
 void CSSSkew::SetIs2D(bool is_2d) {}
 
 void CSSSkew::SetAx(CSSNumericValue* ax,
@@ -567,6 +667,12 @@ scoped_refptr<const CssValue> CSSSkewX::ToCssValue() const {
   return Function(CssValueId::kSkewX, {Ax()});
 }
 
+DOMMatrix* CSSSkewX::ToMatrix(bindings::ExceptionState& exception_state) const {
+  const std::optional<double> ax =
+      NumberInUnit(*ax_, CssUnit::kDegrees, kNoUnitValue, exception_state);
+  return ax ? DOMMatrix::Create()->SkewXSelf(*ax) : nullptr;
+}
+
 void CSSSkewX::SetIs2D(bool is_2d) {}
 
 void CSSSkewX::SetAx(CSSNumericValue* ax,
@@ -604,6 +710,12 @@ void CSSSkewY::Trace(cppgc::Visitor* visitor) const {
 
 scoped_refptr<const CssValue> CSSSkewY::ToCssValue() const {
   return Function(CssValueId::kSkewY, {Ay()});
+}
+
+DOMMatrix* CSSSkewY::ToMatrix(bindings::ExceptionState& exception_state) const {
+  const std::optional<double> ay =
+      NumberInUnit(*ay_, CssUnit::kDegrees, kNoUnitValue, exception_state);
+  return ay ? DOMMatrix::Create()->SkewYSelf(*ay) : nullptr;
 }
 
 void CSSSkewY::SetIs2D(bool is_2d) {}
@@ -661,6 +773,19 @@ scoped_refptr<const CssValue> CSSPerspective::ToCssValue() const {
                 : nullptr;
 }
 
+DOMMatrix* CSSPerspective::ToMatrix(
+    bindings::ExceptionState& exception_state) const {
+  if (!length_->IsNumericValue()) {
+    // None is the identity.
+    return DOMMatrix::Create();
+  }
+  const std::optional<double> length =
+      NumberInUnit(static_cast<const CSSNumericValue&>(*length_),
+                   CssUnit::kPixels, kNoPixels, exception_state);
+  return length ? DOMMatrix::Create()->PerspectiveSelf(std::max(1.0, *length))
+                : nullptr;
+}
+
 void CSSPerspective::SetIs2D(bool is_2d) {}
 
 v8::Local<v8::Value> CSSPerspective::Length() const {
@@ -672,6 +797,86 @@ void CSSPerspective::SetLength(const CSSPerspectiveValue& length,
   if (CSSStyleValue* const value = PerspectiveLength(length, exception_state)) {
     length_ = value;
   }
+}
+
+// static
+CSSMatrixComponent* CSSMatrixComponent::Create(
+    DOMMatrixReadOnly* matrix,
+    const bindings::CSSMatrixComponentOptions& options) {
+  return bindings::MakeGarbageCollected<CSSMatrixComponent>(
+      *matrix, options.is_2d.value_or(matrix->Is2D()));
+}
+
+// static
+CSSMatrixComponent* CSSMatrixComponent::FromCssValue(
+    const CssFunctionValue& value) {
+  std::vector<double> entries;
+  for (size_t i = 0; i < value.size(); ++i) {
+    const auto* const argument = DynamicTo<CssPrimitiveValue>(&value.Item(i));
+    const std::optional<double> number =
+        argument ? argument->GetValueIfKnown() : std::nullopt;
+    if (!number) {
+      return nullptr;
+    }
+    entries.push_back(*number);
+  }
+  const DOMMatrixReadOnly& matrix =
+      *DOMMatrixReadOnly::CreateForSerialization(entries);
+  return bindings::MakeGarbageCollected<CSSMatrixComponent>(matrix,
+                                                            matrix.Is2D());
+}
+
+CSSMatrixComponent::CSSMatrixComponent(const DOMMatrixReadOnly& matrix,
+                                       bool is_2d)
+    : CSSTransformComponent(is_2d), matrix_(DOMMatrix::Create(matrix)) {}
+
+CSSMatrixComponent::~CSSMatrixComponent() = default;
+
+const bindings::WrapperTypeInfo* CSSMatrixComponent::GetWrapperTypeInfo()
+    const {
+  return &bindings::V8CSSMatrixComponent::kWrapperTypeInfo;
+}
+
+void CSSMatrixComponent::Trace(cppgc::Visitor* visitor) const {
+  CSSTransformComponent::Trace(visitor);
+  visitor->Trace(matrix_);
+}
+
+scoped_refptr<const CssValue> CSSMatrixComponent::ToCssValue() const {
+  const DOMMatrix& m = *matrix_;
+  const std::vector<double> entries =
+      Is2D() ? std::vector<double>{m.A(), m.B(), m.C(), m.D(), m.E(), m.F()}
+             : std::vector<double>{m.M11(), m.M12(), m.M13(), m.M14(),
+                                   m.M21(), m.M22(), m.M23(), m.M24(),
+                                   m.M31(), m.M32(), m.M33(), m.M34(),
+                                   m.M41(), m.M42(), m.M43(), m.M44()};
+  CssValueList::Values values;
+  for (const double entry : entries) {
+    values.push_back(CssNumericLiteralValue::Create(entry, CssUnit::kNumber));
+  }
+  return base::MakeRefCounted<CssFunctionValue>(
+      Is2D() ? CssValueId::kMatrix : CssValueId::kMatrix3d,
+      CssValueList::Separator::kComma, std::move(values));
+}
+
+DOMMatrix* CSSMatrixComponent::ToMatrix(
+    bindings::ExceptionState& exception_state) const {
+  if (!Is2D() || matrix_->Is2D()) {
+    return DOMMatrix::Create(*matrix_);
+  }
+  // The part of the matrix in the plane.
+  DOMMatrix* const matrix = DOMMatrix::Create();
+  matrix->SetA(matrix_->M11());
+  matrix->SetB(matrix_->M12());
+  matrix->SetC(matrix_->M21());
+  matrix->SetD(matrix_->M22());
+  matrix->SetE(matrix_->M41());
+  matrix->SetF(matrix_->M42());
+  return matrix;
+}
+
+void CSSMatrixComponent::SetMatrix(DOMMatrix* matrix) {
+  matrix_ = matrix;
 }
 
 }  // namespace mitto

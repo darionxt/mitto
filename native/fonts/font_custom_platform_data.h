@@ -1,0 +1,81 @@
+// Copyright (C) 2007 Apple Computer, Inc.
+// Copyright (c) 2007, 2008, 2009, Google Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions are
+// met:
+//
+//     * Redistributions of source code must retain the above copyright
+// notice, this list of conditions and the following disclaimer.
+//     * Redistributions in binary form must reproduce the above
+// copyright notice, this list of conditions and the following disclaimer
+// in the documentation and/or other materials provided with the
+// distribution.
+//     * Neither the name of Google Inc. nor the names of its
+// contributors may be used to endorse or promote products derived from
+// this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+// "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+// LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+// A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+// OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+// SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+// LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+// DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+// THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// A face of a page's own, of which each style gets its font.
+//
+// Upstream: third_party/blink/renderer/platform/fonts/font_custom_platform_data.h
+
+#ifndef MITTO_FONTS_FONT_CUSTOM_PLATFORM_DATA_H_
+#define MITTO_FONTS_FONT_CUSTOM_PLATFORM_DATA_H_
+
+#include "base/memory/ref_counted.h"
+#include "base/memory/scoped_refptr.h"
+#include "mitto/fonts/custom_font_data.h"
+#include "mitto/fonts/font_face.h"
+#include "mitto/fonts/font_selection_types.h"
+#include "mitto/fonts/simple_font_data.h"
+
+namespace mitto::fonts {
+
+struct FontDescription;
+
+class FontCustomPlatformData : public base::RefCounted<FontCustomPlatformData> {
+ public:
+  // The face of the Machine's that `local()` found, which for a variable font
+  // is the one that its file has without any instance's coordinates.
+  FontCustomPlatformData(scoped_refptr<const FontFace> face,
+                         bool is_bold,
+                         bool is_italic);
+
+  FontCustomPlatformData(const FontCustomPlatformData&) = delete;
+  FontCustomPlatformData& operator=(const FontCustomPlatformData&) = delete;
+
+  // The font for a style. `capabilities` are what the face's descriptors say it
+  // has. A variable font takes the style's weight, width and optical size, and
+  // its `font-variation-settings`; the numbers have its named instances alone,
+  // of which it is the nearest one. `custom_font_data` may be null for a face
+  // that is there.
+  scoped_refptr<const SimpleFontData> GetFontData(
+      const FontDescription& description,
+      const FontSelectionCapabilities& capabilities,
+      scoped_refptr<const CustomFontData> custom_font_data = nullptr) const;
+
+ private:
+  friend class base::RefCounted<FontCustomPlatformData>;
+
+  ~FontCustomPlatformData();
+
+  const scoped_refptr<const FontFace> face_;
+  const bool is_bold_;
+  const bool is_italic_;
+};
+
+}  // namespace mitto::fonts
+
+#endif  // MITTO_FONTS_FONT_CUSTOM_PLATFORM_DATA_H_

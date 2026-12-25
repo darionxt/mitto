@@ -108,6 +108,38 @@ struct VerticalNumbers {
   TableList advances;
 };
 
+// A variable font's axes and its named instances, as make_font_data.py's
+// `variation` packs them. The instance at `i` is the face at
+// `first_instance + i`.
+struct VariationNumbers {
+  // An `AxisNumbers` each.
+  TableList axes;
+  // An `InstanceNumbers` each.
+  TableList instances;
+  uint32_t first_instance;
+  TableList values;
+  uint32_t elided;
+};
+
+// A 1 of the numbers in 16.16.
+inline constexpr float kFixedOne = 65536;
+
+// The values of an axis are in 16.16.
+struct AxisNumbers {
+  uint32_t tag;
+  int32_t min;
+  int32_t initial;
+  int32_t max;
+  uint32_t name;
+};
+
+struct InstanceNumbers {
+  // A number for each axis, as the axis' own.
+  uint32_t coordinates;
+  uint32_t subfamily;
+  uint32_t postscript;
+};
+
 // A range of a list, with what its glyphs or characters have in common.
 struct TableRange {
   uint32_t first;
@@ -176,6 +208,11 @@ class FontTable {
 
   // The text at an offset, empty at 0.
   std::string_view Text(uint32_t offset) const;
+
+  // The place of a named instance of a variable font on one of its axes.
+  float Coordinate(const VariationNumbers& variation,
+                   uint32_t instance,
+                   uint32_t axis) const;
 
   // The entry of a list whose entries are each a `T`, or the number or the
   // structure at an offset.

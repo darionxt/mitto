@@ -1544,6 +1544,7 @@ void Node::LinkChild(Node& child, Node* next) {
 
 void Node::UnlinkChild(Node& child) {
   CHECK_EQ(child.ParentNode(), this);
+  GetDocument().MoveStartingPointOutOf(child);
   DetachLayoutTree(child);
   // Blink's RemoveBetween() adopts the child into its document's own tree.
   custom_element::TreeScopeMove registries(child, GetDocument(),
@@ -1749,6 +1750,7 @@ void Node::RemoveChildren() {
   // checks the slots of all of them before any leaves.
   const ChildListMutationScope mutation(*this);
   slot_assignment::WillRemoveChildren(*this);
+  GetDocument().MoveStartingPointOutOfChildrenOf(*this);
   const base::AutoReset<bool> removing_all_children(&removing_all_children_,
                                                     true);
   while (Node* const child = FirstChild()) {

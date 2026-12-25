@@ -41,12 +41,16 @@ namespace mitto {
 
 namespace {
 
+// The units below are nothing without a font, which only the initial value of
+// a registered custom property is without. Blink has that for em, rem, lh and
+// rlh, and crashes for the units of glyphs.
+
 const fonts::SimpleFontData& PrimaryFont(const FontSizeStyle& style) {
   return style.font->GetFont().PrimaryFont();
 }
 
 float Em(const FontSizeStyle& style, float zoom) {
-  return style.SpecifiedFontSize() * zoom;
+  return style.font ? style.SpecifiedFontSize() * zoom : 0;
 }
 
 // `size` is one of the font's, which has the font's zoom in it.
@@ -55,6 +59,9 @@ float Rezoom(float size, const FontSizeStyle& style, float zoom) {
 }
 
 float Ex(const FontSizeStyle& style, float zoom) {
+  if (!style.font) {
+    return 0;
+  }
   const fonts::FontMetrics& metrics = PrimaryFont(style).metrics();
   if (!metrics.has_x_height) {
     // Without the zoom, as Blink has it.
@@ -64,20 +71,25 @@ float Ex(const FontSizeStyle& style, float zoom) {
 }
 
 float Ch(const FontSizeStyle& style, float zoom) {
-  return Rezoom(style.font->GetFont().ZeroWidth(), style, zoom);
+  return style.font ? Rezoom(style.font->GetFont().ZeroWidth(), style, zoom)
+                    : 0;
 }
 
 float Ic(const FontSizeStyle& style, float zoom) {
-  // Blink takes the first font for U+6C34, which is the primary font while no
-  // font is a part of a family by unicode-range. Its advance is from top to
-  // bottom in upright vertical text.
+  if (!style.font) {
+    return 0;
+  }
+  // The first font for U+6C34, whose advance is from top to bottom in upright
+  // vertical text.
   const std::optional<float> full_width =
-      PrimaryFont(style).IdeographicInlineSize();
+      style.font->GetFont().PrimaryFontWithCjkWater().IdeographicInlineSize();
   return full_width ? Rezoom(*full_width, style, zoom) : Em(style, zoom);
 }
 
 float Cap(const FontSizeStyle& style, float zoom) {
-  return Rezoom(PrimaryFont(style).metrics().cap_height, style, zoom);
+  return style.font
+             ? Rezoom(PrimaryFont(style).metrics().cap_height, style, zoom)
+             : 0;
 }
 
 float Lh(const FontSizeStyle& style, float zoom) {
