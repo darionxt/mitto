@@ -1962,10 +1962,14 @@ void Document::UpdateStyleAndLayoutTree() {
     style_image_names_->ForgetNewNames();
   }
   box_tree_->Update();
-  if (style_engine_->StyleAffectedByLayout()) {
+  const bool goes_by_layout = style_engine_->StyleAffectedByLayout();
+  if (goes_by_layout) {
     // As UpdateStyleAndLayout() goes on, which Blink calls here.
     box_tree_->Layout(style_engine_->InitialContainingBlockSize());
     did_first_layout_ = true;
+  }
+  box_tree_->LoadImages();
+  if (goes_by_layout) {
     ClearFocusedElementIfNeeded();
   }
 }

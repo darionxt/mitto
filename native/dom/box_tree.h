@@ -176,6 +176,9 @@ class BoxTree final : public cppgc::GarbageCollected<BoxTree> {
   void UpdateForSizeContainer(Element& container,
                               const LogicalSize& size,
                               LogicalAxes contained_axes);
+  // Loads the images that the styles since the last call name, after Update()
+  // and the Layout() that the styles go by, if they do.
+  void LoadImages();
   // Document::DetachLayoutTree(): takes the boxes off the nodes, after which
   // the document needs another tree.
   void Detach();
@@ -201,8 +204,16 @@ class BoxTree final : public cppgc::GarbageCollected<BoxTree> {
                            PseudoId pseudo_id,
                            bool is_shown,
                            bool reattach);
-  // Has the images load of the pseudo-elements of `element` that come before
-  // its ::before: its backdrop, and its marker, which has no box here yet.
+  // Element::SkipStyleRecalcForContainer(): the size container around
+  // `element`, or around its pseudo-element `pseudo_id`, in which Blink makes
+  // no style before layout gives it its size. Null for none.
+  Element* ContainerToWaitFor(Element& element, PseudoId pseudo_id) const;
+  // Has the images of `style`, which is new, load once it is final.
+  void AddImages(Element& element,
+                 PseudoId pseudo_id,
+                 const ComputedStyle& style);
+  // AddImages() of the pseudo-elements of `element` that come before its
+  // ::before: its backdrop, and its marker, which has no box here yet.
   void AddImagesOfOtherPseudoElements(Element& element,
                                       const ComputedStyle& style);
   // Takes what `element` hides out of `children`, and returns whether it hides
@@ -248,9 +259,12 @@ class BoxTree final : public cppgc::GarbageCollected<BoxTree> {
   const cppgc::Member<Document> document_;
   const cppgc::Member<StyleEngine> style_engine_;
   const cppgc::Member<LayoutView> view_;
-  // What each new style goes to while an update of a document runs whose CSS
-  // names images, and null else.
+  // What each new style goes to from Update() to LoadImages() in a document
+  // whose CSS names images, and null else.
   cppgc::Member<StyleImages> style_images_;
+  // The container that layout gave a size last, until LoadImages(). So the
+  // styles in it are final, but for what is in another one in it.
+  cppgc::Member<Element> sized_container_;
   // The body that the last update saw.
   cppgc::WeakMember<const Element> body_of_root_;
   // The StyleEngine::Version() that the boxes are of.

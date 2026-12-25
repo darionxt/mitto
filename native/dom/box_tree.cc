@@ -126,6 +126,7 @@
 #include "mitto/dom/container_query_evaluator.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/html_element.h"
 #include "mitto/dom/html_plugin_element.h"
 #include "mitto/dom/html_slot_element.h"
 #include "mitto/dom/layout_tree_builder.h"
@@ -283,10 +284,14 @@ void BoxTree::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(style_engine_);
   visitor->Trace(view_);
   visitor->Trace(style_images_);
+  visitor->Trace(sized_container_);
   visitor->Trace(body_of_root_);
 }
 
 void BoxTree::Update() {
+  if (document_->NamesStyleImages()) {
+    style_images_ = &document_->EnsureStyleImages();
+  }
   const uint64_t version = style_engine_->UpdateVersion();
   if (version_ == version) {
     return;
@@ -297,9 +302,6 @@ void BoxTree::Update() {
   }
 
   has_quotes_ = false;
-  if (document_->NamesStyleImages()) {
-    style_images_ = &document_->EnsureStyleImages();
-  }
   if (Element* const root = document_->DocumentElement()) {
     root->BoxState().parent = document_;
     const Element* const viewport_defining_element =
@@ -320,11 +322,6 @@ void BoxTree::Update() {
   }
   body_of_root_ = document_->FirstBodyElement();
   PropagateStyleToViewport();
-  // Blink loads each image amid the update. Here the boxes come first, since a
-  // load may tell the page of things.
-  if (StyleImages* const images = std::exchange(style_images_, nullptr)) {
-    images->Load();
-  }
 }
 
 void BoxTree::Layout(const PhysicalSize& size) {
@@ -378,14 +375,20 @@ void BoxTree::UpdateForSizeContainer(Element& container,
   const PhysicalAxes axes = ToPhysicalAxes(contained_axes, writing_mode);
 
   ContainerSize& known = container.EnsureContainerSize();
-  if (known.size == physical_size && known.contained_axes == axes &&
-      !known.is_outdated) {
-    return;
-  }
+  const bool has_other_size =
+      known.size != physical_size || known.contained_axes != axes;
   known.size = physical_size;
   known.contained_axes = axes;
-  if (!known.is_outdated && !known.is_referenced_by_unit &&
-      !ContainerQueryEvaluator::HasOtherResults(container, *style_engine_)) {
+  const bool has_other_styles =
+      known.is_outdated ||
+      (has_other_size &&
+       (known.is_referenced_by_unit ||
+        ContainerQueryEvaluator::HasOtherResults(container, *style_engine_)));
+  if (style_images_) {
+    sized_container_ = &container;
+    style_images_->DidSizeContainer(container, has_other_styles);
+  }
+  if (!has_other_styles) {
     return;
   }
   known.ClearResults();
@@ -397,6 +400,15 @@ void BoxTree::UpdateForSizeContainer(Element& container,
   }
   if (&container == &root) {
     PropagateStyleToViewport();
+  }
+}
+
+void BoxTree::LoadImages() {
+  // Blink loads each image amid the update. Here the boxes come first, since a
+  // load may tell the page of things.
+  sized_container_ = nullptr;
+  if (StyleImages* const images = std::exchange(style_images_, nullptr)) {
+    images->Load();
   }
 }
 
@@ -412,7 +424,7 @@ void BoxTree::DidUpdateStyle(Element& element,
                              std::vector<Node*>& children) {
   if (style_images_) {
     if (element.BoxStyle() != &style) {
-      style_images_->Add(element, kPseudoIdNone, style);
+      AddImages(element, kPseudoIdNone, style);
     }
     AddImagesOfOtherPseudoElements(element, style);
   }
@@ -494,7 +506,7 @@ void BoxTree::UpdatePseudoElement(Element& element,
   if (style_images_ && pseudo_id != kPseudoIdBackdrop && pseudo_style &&
       pseudo_style->Display() != EDisplay::kNone &&
       (!pseudo_element || pseudo_element->BoxStyle() != pseudo_style)) {
-    style_images_->Add(element, pseudo_id, *pseudo_style);
+    AddImages(element, pseudo_id, *pseudo_style);
   }
   if (!pseudo_style || pseudo_style->IsEnsuredInDisplayNone()) {
     if (pseudo_element) {
@@ -529,6 +541,37 @@ void BoxTree::DetachWithSizes(Node& node) {
   }
 }
 
+Element* BoxTree::ContainerToWaitFor(Element& element,
+                                     PseudoId pseudo_id) const {
+  for (Element* container = pseudo_id == kPseudoIdNone
+                                ? element.FlatTreeParentElement()
+                                : &element;
+       container && container != sized_container_;
+       container = container->FlatTreeParentElement()) {
+    const ComputedStyle* const style = container->ComputedStyleOf(version_);
+    if (!style || !style->IsContainerForSizeContainerQueries() ||
+        pseudo_class_state::IsInTopLayer(*container) ||
+        (container->IsHTMLElement() &&
+         static_cast<HTMLElement*>(container)->IsFormControlElement())) {
+      continue;
+    }
+    const LayoutObject* const box = container->GetLayoutObject();
+    if (!box || container->BoxState().needs_reattach || box->NeedsLayout()) {
+      return container;
+    }
+  }
+  return nullptr;
+}
+
+void BoxTree::AddImages(Element& element,
+                        PseudoId pseudo_id,
+                        const ComputedStyle& style) {
+  if (style_images_->NamesNew(style)) {
+    style_images_->Add(element, pseudo_id, style,
+                       ContainerToWaitFor(element, pseudo_id));
+  }
+}
+
 void BoxTree::AddImagesOfOtherPseudoElements(Element& element,
                                              const ComputedStyle& style) {
   // In the order of Element::RecalcStyle().
@@ -543,7 +586,7 @@ void BoxTree::AddImagesOfOtherPseudoElements(Element& element,
         style_engine_->EnsurePseudoElementStyle(element, pseudo_id,
                                                 /*argument=*/{});
     if (pseudo_style && pseudo_style->Display() != EDisplay::kNone) {
-      style_images_->Add(element, pseudo_id, *pseudo_style);
+      AddImages(element, pseudo_id, *pseudo_style);
     }
   }
 }

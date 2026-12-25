@@ -15,17 +15,23 @@
 #include "base/memory/stack_allocated.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
+#include "mitto/bindings/script_wrappable.h"
 #include "mitto/css/css_parser_context.h"
 #include "mitto/css/css_parser_local_context.h"
 #include "mitto/css/css_property.h"
 #include "mitto/css/css_property_id.h"
 #include "mitto/css/css_syntax_definition.h"
+#include "mitto/dom/box_tree.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/style_engine.h"
+#include "mitto/geometry/layout_unit.h"
+#include "mitto/geometry/physical_size.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
 #include "mitto/test/dom/styled_document.h"
 #include "mitto/test/unit_test.h"
+#include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-isolate.h"
 
 #if defined(ADDRESS_SANITIZER)
@@ -91,6 +97,17 @@ std::u16string ParagraphWithImages(std::u16string_view id, int count) {
   }
   return base::StrCat(
       {u"<p id=", id, u" style='background-image: ", images, u"'>x</p>"});
+}
+
+cppgc::Persistent<BoxTree> NewBoxTree(const StyledDocument& document) {
+  return bindings::MakeGarbageCollected<BoxTree>(*document, document.Engine());
+}
+
+// Document::UpdateStyleAndLayoutTree() where styles go by layout.
+void UpdateWithLayout(BoxTree& tree) {
+  tree.Update();
+  tree.Layout(PhysicalSize(LayoutUnit(800), LayoutUnit(600)));
+  tree.LoadImages();
 }
 
 }  // namespace
@@ -207,6 +224,77 @@ TEST(StyleImagesTest, RegisteredInitialValuesNameImages) {
   }
 }
 
+// Blink makes the styles in a size container once layout has given it its size.
+// So the image that another size would give them does not load.
+TEST(StyleImagesTest, WaitsForSizesOfContainers) {
+  struct Case {
+    const char16_t* container;
+    // Whether the page takes the images of the rules without a condition.
+    bool takes_fallbacks;
+  };
+  static constexpr Case kCases[] = {
+      {u"container-type: inline-size; width: 200px", false},
+      {u"container-type: size; width: 200px", false},
+      {u"container-type: inline-size; width: 50px", true},
+      {u"container-type: inline-size; display: inline", true},
+      {u"width: 200px", true},
+  };
+  for (const Case& test : kCases) {
+    SCOPED_TRACE(std::u16string_view(test.container));
+    // No size reaches what is in `display: none`, whose styles so name the
+    // fallbacks, and which asks for nothing itself.
+    const StyledDocument document(base::StrCat(
+        {u"<!DOCTYPE html><style>.e { background: url(http://a:b:c/1) }"
+         u".c::before { content: ''; background: url(http://a:b:c/2) }"
+         u"@container (min-width: 100px) {"
+         u" .e { background: url(http://a:b:c/3) }"
+         u" .c::before { background: url(http://a:b:c/4) } }</style>"
+         u"<div class=c id=c style='",
+         test.container,
+         u"'><p class=e id=e>x</p></div><div class=c id=none"
+         u" style='display: none'><p class=e id=fallback>x</p></div>"}));
+    const auto before = [&document](std::u16string_view id) {
+      return document.Engine().EnsurePseudoElementStyle(
+          document.ById(id), kPseudoIdBefore, /*argument=*/{});
+    };
+    const cppgc::Persistent<BoxTree> tree = NewBoxTree(document);
+    UpdateWithLayout(*tree);
+    const StyleImages& images = document->EnsureStyleImages();
+    EXPECT_FALSE(images.NamesNew(document.StyleOf(u"e")));
+    EXPECT_FALSE(images.NamesNew(*before(u"c")));
+    EXPECT_EQ(images.NamesNew(document.StyleOf(u"fallback")),
+              !test.takes_fallbacks);
+    EXPECT_EQ(images.NamesNew(*before(u"none")), !test.takes_fallbacks);
+
+    // The image of another size loads with that size.
+    document.ById(u"c").SetAttributeWithoutValidation(
+        u"style", u"container-type: inline-size; width: 60px");
+    UpdateWithLayout(*tree);
+    EXPECT_FALSE(images.NamesNew(document.StyleOf(u"fallback")));
+    EXPECT_FALSE(images.NamesNew(*before(u"none")));
+  }
+}
+
+// What is in a container in another one waits for the size of both.
+TEST(StyleImagesTest, WaitsForSizesOfNestedContainers) {
+  const StyledDocument document(
+      u"<!DOCTYPE html><style>.c { container-type: inline-size }"
+      u".i { width: 50px } .e { background: url(http://a:b:c/1) }"
+      u"@container (min-width: 40px) { .e { background: url(http://a:b:c/2) } }"
+      u"@container (min-width: 100px) { .i { width: 90px } }"
+      u"@container (min-width: 80px) { .e { background: url(http://a:b:c/3) } }"
+      u"</style><div class=c style='width: 200px'><div class='c i'>"
+      u"<p class=e id=e>x</p></div></div>"
+      u"<div class=c style='width: 60px'><p class=e id=narrow>x</p></div>"
+      u"<div style='display: none'><p class=e id=fallback>x</p></div>");
+  const cppgc::Persistent<BoxTree> tree = NewBoxTree(document);
+  UpdateWithLayout(*tree);
+  const StyleImages& images = document->EnsureStyleImages();
+  EXPECT_FALSE(images.NamesNew(document.StyleOf(u"e")));
+  EXPECT_FALSE(images.NamesNew(document.StyleOf(u"narrow")));
+  EXPECT_TRUE(images.NamesNew(document.StyleOf(u"fallback")));
+}
+
 // 256 images are enough for a look at which of them are still used. Those that
 // are stay known, even if the C++ heap is collected amid the look.
 TEST(StyleImagesTest, KeepsUsedImages) {
@@ -215,7 +303,8 @@ TEST(StyleImagesTest, KeepsUsedImages) {
        ParagraphWithImages(u"last", 1)}));
   StyleImages& images = document->EnsureStyleImages();
   const auto add = [&document, &images](std::u16string_view id) {
-    images.Add(document.ById(id), kPseudoIdNone, document.StyleOf(id));
+    images.Add(document.ById(id), kPseudoIdNone, document.StyleOf(id),
+               /*container=*/nullptr);
   };
   add(u"gone");
   add(u"kept");

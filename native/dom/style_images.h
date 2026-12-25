@@ -61,6 +61,9 @@
 // loads would come in the order of the questions. The box tree goes through the
 // styles in Blink's order instead, and tells this of each new one.
 //
+// The styles in a size container are final only once layout has given it its
+// size, before which Blink makes none. So what they name waits for that.
+//
 // Known Gaps: the images of `::first-letter`, `::first-line` and the
 // pseudo-elements in the user agent's shadow trees do not load, nor the SVG
 // documents that `clip-path`, `fill`, `stroke` and the markers name.
@@ -115,14 +118,24 @@ class StyleImages final : public cppgc::GarbageCollected<StyleImages> {
   // StyleResolverState::LoadPendingResources(): Load() loads what `style`
   // names, the new style of `element` or of its pseudo-element `pseudo_id`,
   // unless it did before. The elements come in the order of the flat tree, each
-  // before its pseudo-elements.
-  void Add(Element& element, PseudoId pseudo_id, const ComputedStyle& style);
+  // before its pseudo-elements. A style that goes by the size of `container`,
+  // which may be null, waits until DidSizeContainer().
+  void Add(Element& element,
+           PseudoId pseudo_id,
+           const ComputedStyle& style,
+           Element* container);
+  // Layout has given `container` its size. The styles that waited for it are
+  // final, or are of no use if `has_other_styles`, and the new ones come next.
+  void DidSizeContainer(Element& container, bool has_other_styles);
+  // Those that still wait are in containers that layout gives no size.
   void Load();
   // Whether `style` names something that Add() has not had yet.
   bool NamesNew(const ComputedStyle& style) const;
 
  private:
   class Image;
+  // A style that waits for the size of a container.
+  class WaitingStyle;
 
   // What of a style names something to load, by how it is loaded.
   enum class Kind {
@@ -159,6 +172,10 @@ class StyleImages final : public cppgc::GarbageCollected<StyleImages> {
   // Whether `style` has such a mask, which loads nothing, but counts among the
   // properties that wait for their images, whose number decides their order.
   bool HasLocalMask(const ComputedStyle& style) const;
+  // Add() of a style that waits for nothing.
+  void AddFinal(Element& element,
+                PseudoId pseudo_id,
+                const ComputedStyle& style);
   // Has the ::after of each element load now that `element`, the next one, is
   // not in, or of each one if it is null.
   void AddAftersBefore(const Element* element);
@@ -188,6 +205,7 @@ class StyleImages final : public cppgc::GarbageCollected<StyleImages> {
   // those.
   HeapVector<Element> after_elements_;
   std::vector<scoped_refptr<const ComputedStyle>> after_styles_;
+  HeapVector<WaitingStyle> waiting_styles_;
 };
 
 }  // namespace mitto

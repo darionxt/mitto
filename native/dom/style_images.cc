@@ -239,6 +239,35 @@ class StyleImages::Image final : public cppgc::GarbageCollected<Image>,
   const cppgc::Member<Resource> resource_;
 };
 
+class StyleImages::WaitingStyle final
+    : public cppgc::GarbageCollected<WaitingStyle> {
+ public:
+  WaitingStyle(Element& container,
+               Element& element,
+               PseudoId pseudo_id,
+               const ComputedStyle& style)
+      : container_(&container),
+        element_(&element),
+        pseudo_id_(pseudo_id),
+        style_(base::WrapRefCounted(&style)) {}
+
+  void Trace(cppgc::Visitor* visitor) const {
+    visitor->Trace(container_);
+    visitor->Trace(element_);
+  }
+
+  Element& GetContainer() const { return *container_; }
+  Element& GetElement() const { return *element_; }
+  PseudoId GetPseudoId() const { return pseudo_id_; }
+  const ComputedStyle& GetStyle() const { return *style_; }
+
+ private:
+  const cppgc::Member<Element> container_;
+  const cppgc::Member<Element> element_;
+  const PseudoId pseudo_id_;
+  const scoped_refptr<const ComputedStyle> style_;
+};
+
 StyleImages::Request::Request(scoped_refptr<const CssUriValue> url, Kind kind)
     : url(std::move(url)), kind(kind) {}
 StyleImages::Request::Request(const Request&) = default;
@@ -254,14 +283,24 @@ void StyleImages::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(document_);
   visitor->Trace(images_);
   visitor->Trace(after_elements_);
+  visitor->Trace(waiting_styles_);
 }
 
 void StyleImages::Add(Element& element,
                       PseudoId pseudo_id,
-                      const ComputedStyle& style) {
-  if (!NamesNew(style)) {
+                      const ComputedStyle& style,
+                      Element* container) {
+  if (container) {
+    waiting_styles_.push_back(bindings::MakeGarbageCollected<WaitingStyle>(
+        *container, element, pseudo_id, style));
     return;
   }
+  AddFinal(element, pseudo_id, style);
+}
+
+void StyleImages::AddFinal(Element& element,
+                           PseudoId pseudo_id,
+                           const ComputedStyle& style) {
   AddAftersBefore(&element);
   if (pseudo_id == kPseudoIdAfter) {
     // What it shares with a descendant loads for that one.
@@ -381,7 +420,30 @@ void StyleImages::AddFiltersOf(const ComputedStyle& style,
   }
 }
 
+void StyleImages::DidSizeContainer(Element& container, bool has_other_styles) {
+  // All that is around the container has its styles by now.
+  AddAftersBefore(nullptr);
+  waiting_styles_.EraseIf(
+      [this, &container, has_other_styles](WaitingStyle* waiting) {
+        if (has_other_styles) {
+          return IsInFlatTreeOf(waiting->GetContainer(), container);
+        }
+        if (&waiting->GetContainer() != &container) {
+          return false;
+        }
+        AddFinal(waiting->GetElement(), waiting->GetPseudoId(),
+                 waiting->GetStyle());
+        return true;
+      });
+}
+
 void StyleImages::Load() {
+  AddAftersBefore(nullptr);
+  for (size_t i = 0; i < waiting_styles_.size(); ++i) {
+    const WaitingStyle& waiting = *waiting_styles_[i];
+    AddFinal(waiting.GetElement(), waiting.GetPseudoId(), waiting.GetStyle());
+  }
+  waiting_styles_.clear();
   AddAftersBefore(nullptr);
   const Requests requests = std::exchange(requests_, {});
   for (const Request& request : requests) {
