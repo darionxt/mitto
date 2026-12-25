@@ -75,8 +75,10 @@ PositionTemplate<Strategy>::PositionTemplate(const Node* anchor_node,
     return;
   }
   // Before or after a node, it should have a parent, to take the position to
-  // an offset in its anchor.
-  DCHECK(IsAfterChildren() || Strategy::Parent(*anchor_node_));
+  // an offset in its anchor. Before one of no tree is its start, as
+  // FirstPositionInOrBeforeNode() gives it.
+  DCHECK(IsAfterChildren() || Strategy::Parent(*anchor_node_) ||
+         (IsBeforeAnchor() && !Strategy::PreviousSibling(*anchor_node_)));
 }
 
 template <typename Strategy>

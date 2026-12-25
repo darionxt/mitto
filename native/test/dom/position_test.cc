@@ -13,6 +13,7 @@
 
 #include "mitto/dom/position.h"
 
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -24,8 +25,10 @@
 #include "mitto/dom/dom_timer.h"
 #include "mitto/dom/editing_utilities.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/html_names.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/pseudo_element.h"
+#include "mitto/dom/style_engine.h"
 #include "mitto/dom/text.h"
 #include "mitto/dom/window.h"
 #include "mitto/style/computed_style_constants.h"
@@ -223,6 +226,17 @@ TEST(PositionTest, InOrBesideNode) {
   EXPECT_TRUE(Position::LastPositionInOrAfterNode(i) == Position::AfterNode(i));
 }
 
+TEST(PositionTest, InOrBesideNodeOfNoTree) {
+  const BoxedDocument document(u"<!DOCTYPE html><body>");
+  const Element& image = *(*document).CreateElement(html_names::kXhtmlNamespace,
+                                                    std::nullopt, u"img");
+  const Position first = Position::FirstPositionInOrBeforeNode(image);
+  EXPECT_TRUE(first == Position::BeforeNode(image));
+  EXPECT_FALSE(first.ComputeContainerNode());
+  EXPECT_TRUE(Position::LastPositionInOrAfterNode(image) ==
+              Position::LastPositionInNode(image));
+}
+
 TEST(PositionTest, CanContainRangeEndPoint) {
   const BoxedDocument document(
       u"<!DOCTYPE html><body><div id=div></div><span id=span>s</span>"
@@ -257,6 +271,22 @@ TEST(PositionTest, CanContainRangeEndPoint) {
                             "div", "span", "option", "button", "hr-filled",
                             "meter-plain", "output", "svg", "image"}));
   EXPECT_TRUE(CanContainRangeEndPoint(*document));
+}
+
+TEST(PositionTest, CanContainRangeEndPointInHiddenContent) {
+  const BoxedDocument document(
+      u"<!DOCTYPE html><body><div style=content-visibility:hidden>"
+      u"<meter id=meter style=appearance:none></meter></div>"
+      u"<meter id=hiding style='appearance:none; content-visibility:hidden'>"
+      u"</meter>");
+  Element& meter = document.ById(u"meter");
+  EXPECT_FALSE(CanContainRangeEndPoint(meter));
+  // As getComputedStyle() does.
+  EXPECT_TRUE((*document).GetStyleEngine()->EnsureComputedStyle(meter));
+  EXPECT_TRUE(meter.GetComputedStyle());
+  EXPECT_FALSE(CanContainRangeEndPoint(meter));
+  // One that hides its own content is not in what is hidden.
+  EXPECT_TRUE(CanContainRangeEndPoint(document.ById(u"hiding")));
 }
 
 TEST(PositionTest, PseudoElementIsNotEditable) {

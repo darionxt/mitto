@@ -266,7 +266,10 @@ bool CanContainRangeEndPoint(const Node& node) {
     return static_cast<const HTMLPlugInElement&>(element).UsesFallbackContent();
   }
   if (element.HasHTMLTagName(u"meter")) {
-    const ComputedStyle* const style = element.GetComputedStyle();
+    // The style of its box: Blink asks for an ancestor that hides its content
+    // first, and what one hides has none here, though a script that asked for
+    // its style gave it one.
+    const ComputedStyle* const style = element.BoxStyle();
     return style && style->EffectiveAppearance() == AppearanceValue::kNone;
   }
   if (element.HasHTMLTagName(u"output")) {

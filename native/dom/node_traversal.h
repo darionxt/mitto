@@ -43,6 +43,9 @@ class NodeTraversal {
   static Node* Parent(const Node& node) { return node.ParentNode(); }
   static Node* FirstChild(const Node& parent) { return parent.FirstChild(); }
   static Node* NextSibling(const Node& node) { return node.NextSibling(); }
+  static Node* PreviousSibling(const Node& node) {
+    return node.PreviousSibling();
+  }
   // The child at `index`, or null.
   static Node* ChildAt(const Node& parent, uint32_t index);
   static uint32_t CountChildren(const Node& parent);
