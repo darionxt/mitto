@@ -21,6 +21,8 @@
 // Upstream: third_party/blink/renderer/core/css/cssom/css_skew_y.cc
 // Upstream: third_party/blink/renderer/core/css/cssom/css_perspective.h
 // Upstream: third_party/blink/renderer/core/css/cssom/css_perspective.cc
+// Upstream: third_party/blink/renderer/core/css/cssom/css_matrix_component.h
+// Upstream: third_party/blink/renderer/core/css/cssom/css_matrix_component.cc
 
 #ifndef MITTO_DOM_CSSOM_CSS_TRANSFORM_COMPONENT_H_
 #define MITTO_DOM_CSSOM_CSS_TRANSFORM_COMPONENT_H_
@@ -30,6 +32,7 @@
 #include <variant>
 
 #include "base/memory/scoped_refptr.h"
+#include "mitto/bindings/dictionaries.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/css/css_value.h"
 #include "mitto/dom/cssom/css_numeric_value.h"
@@ -45,20 +48,16 @@ class ExceptionState;
 }  // namespace bindings
 
 class CSSKeywordValue;
+class CssFunctionValue;
+class DOMMatrix;
+class DOMMatrixReadOnly;
 
 // https://drafts.css-houdini.org/css-typed-om-1/#csstransformcomponent
 class CSSTransformComponent : public bindings::ScriptWrappable {
  public:
-  // One whose wrapper is of `info`, for a Known Gap that gives one, such as
-  // CSSMatrixComponent's constructor: CSS has no text for it, and it is not
-  // 2D, as a Known Gap's boolean is false.
-  static bindings::ScriptWrappable* CreateForKnownGap(
-      const bindings::WrapperTypeInfo& info);
-
   ~CSSTransformComponent() override;
 
-  // The component that a transform function is, or null. A matrix has none, as
-  // its component holds a DOMMatrix.
+  // The component that a transform function is, or null.
   static CSSTransformComponent* FromCssValue(const CssValue& value);
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
@@ -70,6 +69,8 @@ class CSSTransformComponent : public bindings::ScriptWrappable {
   // The members of the interface.
   bool Is2D() const { return is_2d_; }
   virtual void SetIs2D(bool is_2d);
+  virtual DOMMatrix* ToMatrix(
+      bindings::ExceptionState& exception_state) const = 0;
   std::u16string ToString() const;
 
  protected:
@@ -97,6 +98,7 @@ class CSSTranslate final : public CSSTransformComponent {
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
   void Trace(cppgc::Visitor* visitor) const override;
   scoped_refptr<const CssValue> ToCssValue() const override;
+  DOMMatrix* ToMatrix(bindings::ExceptionState& exception_state) const override;
 
   // The members of the interface.
   CSSNumericValue* X() const { return x_.Get(); }
@@ -134,6 +136,7 @@ class CSSRotate final : public CSSTransformComponent {
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
   void Trace(cppgc::Visitor* visitor) const override;
   scoped_refptr<const CssValue> ToCssValue() const override;
+  DOMMatrix* ToMatrix(bindings::ExceptionState& exception_state) const override;
 
   // The members of the interface.
   CSSNumericValue* Angle() const { return angle_.Get(); }
@@ -171,6 +174,7 @@ class CSSScale final : public CSSTransformComponent {
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
   void Trace(cppgc::Visitor* visitor) const override;
   scoped_refptr<const CssValue> ToCssValue() const override;
+  DOMMatrix* ToMatrix(bindings::ExceptionState& exception_state) const override;
 
   // The members of the interface.
   v8::Local<v8::Value> X() const { return NumericValueToV8(x_.Get()); }
@@ -200,6 +204,7 @@ class CSSSkew final : public CSSTransformComponent {
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
   void Trace(cppgc::Visitor* visitor) const override;
   scoped_refptr<const CssValue> ToCssValue() const override;
+  DOMMatrix* ToMatrix(bindings::ExceptionState& exception_state) const override;
 
   // The members of the interface.
   // It stays a transform of two dimensions.
@@ -227,6 +232,7 @@ class CSSSkewX final : public CSSTransformComponent {
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
   void Trace(cppgc::Visitor* visitor) const override;
   scoped_refptr<const CssValue> ToCssValue() const override;
+  DOMMatrix* ToMatrix(bindings::ExceptionState& exception_state) const override;
 
   // The members of the interface.
   // It stays a transform of two dimensions.
@@ -251,6 +257,7 @@ class CSSSkewY final : public CSSTransformComponent {
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
   void Trace(cppgc::Visitor* visitor) const override;
   scoped_refptr<const CssValue> ToCssValue() const override;
+  DOMMatrix* ToMatrix(bindings::ExceptionState& exception_state) const override;
 
   // The members of the interface.
   // It stays a transform of two dimensions.
@@ -279,6 +286,7 @@ class CSSPerspective final : public CSSTransformComponent {
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
   void Trace(cppgc::Visitor* visitor) const override;
   scoped_refptr<const CssValue> ToCssValue() const override;
+  DOMMatrix* ToMatrix(bindings::ExceptionState& exception_state) const override;
 
   // The members of the interface.
   // It stays a transform of three dimensions.
@@ -290,6 +298,34 @@ class CSSPerspective final : public CSSTransformComponent {
  private:
   // A numeric value, or the keyword none.
   cppgc::Member<CSSStyleValue> length_;
+};
+
+// https://drafts.css-houdini.org/css-typed-om-1/#cssmatrixcomponent
+class CSSMatrixComponent final : public CSSTransformComponent {
+ public:
+  // The constructor of the interface. The component has a copy of `matrix`.
+  static CSSMatrixComponent* Create(
+      DOMMatrixReadOnly* matrix,
+      const bindings::CSSMatrixComponentOptions& options);
+
+  // The component of a matrix() or matrix3d(), or null if an argument has no
+  // value yet, such as sibling-index().
+  static CSSMatrixComponent* FromCssValue(const CssFunctionValue& value);
+
+  CSSMatrixComponent(const DOMMatrixReadOnly& matrix, bool is_2d);
+  ~CSSMatrixComponent() override;
+
+  const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
+  void Trace(cppgc::Visitor* visitor) const override;
+  scoped_refptr<const CssValue> ToCssValue() const override;
+  DOMMatrix* ToMatrix(bindings::ExceptionState& exception_state) const override;
+
+  // The members of the interface.
+  DOMMatrix* Matrix() const { return matrix_.Get(); }
+  void SetMatrix(DOMMatrix* matrix);
+
+ private:
+  cppgc::Member<DOMMatrix> matrix_;
 };
 
 }  // namespace mitto
