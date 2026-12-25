@@ -5,6 +5,8 @@
 #include "mitto/layout/physical_fragment.h"
 
 #include "base/check.h"
+#include "mitto/dom/element.h"
+#include "mitto/layout/anchor_map.h"
 #include "mitto/layout/block_node.h"
 #include "mitto/layout/fragment_builder.h"
 #include "mitto/layout/geometry/logical_size.h"
@@ -26,7 +28,8 @@ PhysicalFragment::PhysicalFragment(FragmentBuilder* builder,
       is_opaque_(builder->is_opaque_),
       may_have_descendant_above_block_start_(
           builder->may_have_descendant_above_block_start_),
-      break_token_(builder->break_token_) {
+      break_token_(builder->break_token_),
+      anchor_map_(builder->anchor_map_) {
   CHECK(layout_object_);
   const WritingModeConverter converter(builder->GetWritingDirection(), size_);
   oof_positioned_descendants_.reserve(
@@ -80,7 +83,14 @@ void PhysicalFragment::CheckType() const {
 void PhysicalFragment::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(layout_object_);
   visitor->Trace(break_token_);
+  visitor->Trace(anchor_map_);
   visitor->Trace(oof_positioned_descendants_);
+}
+
+bool PhysicalFragment::IsImplicitAnchor() const {
+  const Node* const node = GetNode();
+  return node && node->IsElementNode() &&
+         static_cast<const Element*>(node)->MayBeImplicitAnchor();
 }
 
 // static

@@ -378,6 +378,28 @@ class ComputedStyleGetters : public ComputedStyleBase {
     return Direction() == TextDirection::kRtl && IsHorizontalWritingMode();
   }
 
+  DefaultAnchorData GetDefaultAnchorData() const {
+    return DefaultAnchorData(PositionAnchor(), GetPositionArea());
+  }
+  // Whether only layout can tell the style, as an anchor places the box.
+  bool HasAnchorFunctionsWithoutEvaluator() const {
+    return HasAnchorFunctions() && !HasAnchorEvaluator();
+  }
+  // Whether the box takes an anchor that it has without a name.
+  bool MayUseImplicitAnchor() const {
+    return GetDefaultAnchorData().GetType() == DefaultAnchorData::Type::kAuto &&
+           HasOutOfFlowPosition() &&
+           (HasAnchorFunctions() ||
+            AlignSelf().GetComputedPosition() == ItemPosition::kAnchorCenter ||
+            JustifySelf().GetComputedPosition() == ItemPosition::kAnchorCenter);
+  }
+  // Whether layout has a part in the styles of the element or of what is in it.
+  bool IsInterleavingRoot() const {
+    return !IsEnsuredInDisplayNone() &&
+           (IsContainerForSizeContainerQueries() || GetPositionTryFallbacks() ||
+            HasAnchorFunctions());
+  }
+
   // Alignment. The value of align-self or justify-self where the parent's
   // align-items or justify-items stands in for auto, and `normal` for the
   // values that each kind of layout gives a meaning of its own.
@@ -464,6 +486,11 @@ class ComputedStyleGetters : public ComputedStyleBase {
   // Whether container queries may ask for the size of the box.
   bool IsContainerForSizeContainerQueries() const {
     return (ContainerType() & kContainerTypeSize) &&
+           StyleType() == kPseudoIdNone;
+  }
+  // The same for the fallback of `position-try-fallbacks` that it is at.
+  bool IsContainerForAnchoredContainerQueries() const {
+    return (ContainerType() & kContainerTypeAnchored) &&
            StyleType() == kPseudoIdNone;
   }
 

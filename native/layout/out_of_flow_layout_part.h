@@ -11,6 +11,7 @@
 
 #include "mitto/dom/heap_value_vector.h"
 #include "mitto/geometry/layout_unit.h"
+#include "mitto/geometry/physical_size.h"
 #include "mitto/layout/absolute_utils.h"
 #include "mitto/layout/block_node.h"
 #include "mitto/layout/box_fragment_builder.h"
@@ -27,6 +28,8 @@
 
 namespace mitto {
 
+class AnchorEvaluatorImpl;
+class ComputedStyle;
 class LayoutResult;
 
 // Lays out the absolutely positioned and fixed boxes that a box contains, once
@@ -61,6 +64,12 @@ class OutOfFlowLayoutPart {
                                               TextDirection::kLtr};
     // Size and offset of the container, in its border box.
     LogicalRect rect;
+    // Size and offset of what the container can scroll to, if it scrolls, which
+    // counts for a box with an anchor. See:
+    // https://drafts.csswg.org/css-position-4/#scrollable-containing-block
+    std::optional<LogicalRect> scroll_rect;
+    // How far a fixed box with an anchor can come out of the viewport.
+    std::optional<LogicalRect> scroll_limit_rect;
     // Used to determine the scroll direction for:
     // https://drafts.csswg.org/css-align-3/#auto-safety-position
     LogicalBoxSides scroll_direction = LogicalBoxSides(false);
@@ -99,6 +108,9 @@ class OutOfFlowLayoutPart {
 
     LogicalOofDimensions node_dimensions;
 
+    // What position-try-order compares, for a box that has fallbacks.
+    std::optional<PhysicalSize> imcb_size_for_try_order;
+
     bool inline_size_depends_on_min_max_sizes = false;
   };
 
@@ -116,8 +128,15 @@ class OutOfFlowLayoutPart {
   const LayoutResult* LayoutOOFNode(const NodeInfo& node_info,
                                     OffsetInfo& offset_info);
 
-  // TryCalculateOffset(): the size and the place of a box.
+  // The size and the place of a box, with the fallback that it takes.
   OffsetInfo CalculateOffset(const NodeInfo& node_info);
+  // The same with `candidate_style`, which the box has. With
+  // `try_fit_available_space` it gives none where the box does not fit.
+  std::optional<OffsetInfo> TryCalculateOffset(
+      const NodeInfo& node_info,
+      const ComputedStyle& style,
+      const AnchorEvaluatorImpl& anchor_evaluator,
+      bool try_fit_available_space);
 
   const LayoutResult* Layout(const NodeInfo& node_info,
                              const OffsetInfo& offset_info);

@@ -1078,6 +1078,10 @@ void HTMLElement::ShowPopoverInternal(
   popover_data_->set_visibility_state(PopoverVisibilityState::kShowing);
   PseudoStateChanged(CssPseudoType::kPopoverOpen);
   SetPopoverInvoker(invoker);
+  popover_data_->set_implicit_anchor(invoker);
+  if (invoker) {
+    invoker->SetMayBeImplicitAnchor();
+  }
 
   // The focus's listeners may change the popover, which the steps after see.
   SetPopoverFocusOnShow();

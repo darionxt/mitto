@@ -121,16 +121,21 @@
 
 #include <stdint.h>
 
+#include <optional>
 #include <vector>
 
 #include "base/memory/scoped_refptr.h"
+#include "mitto/css/css_property_value_set.h"
+#include "mitto/dom/layout_tree_builder.h"
 #include "mitto/layout/geometry/axis.h"
+#include "mitto/style/try_value_flips.h"
 #include "v8/include/cppgc/garbage-collected.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
 
 namespace mitto {
 
+class AnchorEvaluator;
 class ComputedStyle;
 class Document;
 class Element;
@@ -139,6 +144,9 @@ class LayoutView;
 struct LogicalSize;
 class Node;
 struct PhysicalSize;
+class PositionTryFallbacks;
+struct PositionTryFallback;
+class PseudoElement;
 enum PseudoId : uint8_t;
 class StyleEngine;
 class StyleImages;
@@ -176,6 +184,27 @@ class BoxTree final : public cppgc::GarbageCollected<BoxTree> {
   void UpdateForSizeContainer(Element& container,
                               const LogicalSize& size,
                               LogicalAxes contained_axes);
+  // StyleEngine::UpdateStyleAndLayoutTreeForOutOfFlow(): makes the style of a
+  // positioned element again, and what goes by it, for a layout that knows its
+  // anchors and tries `fallback`, or the style without one for null. Returns
+  // false, with no change, if that names no @position-try rule.
+  bool UpdateForOutOfFlow(Element& element,
+                          const PositionTryFallback* fallback,
+                          AnchorEvaluator& anchor_evaluator);
+  // The last layout of the element's box has chosen the fallback of that
+  // `index`, or none for nullopt.
+  void SetChosenFallback(Element& element,
+                         const PositionTryFallbacks& fallbacks,
+                         std::optional<size_t> index);
+  // UpdateLastSuccessfulPositionFallbacksAndAnchorScrollShift(), at the time of
+  // the resize observers: what was chosen counts from now on. Returns whether
+  // some box has to be laid out again, as what it had chosen counts no more.
+  bool UpdateLastSuccessfulFallbacks();
+  // Whether some box had fallbacks to choose from at that time.
+  bool HasPositionTryFallbacks() const { return has_position_try_fallbacks_; }
+  // Whether, after Update(), some of the images that LoadImages() is to load
+  // wait for Layout().
+  bool HasImagesThatWait() const;
   // Loads the images that the styles since the last call name, after Update()
   // and the Layout() that the styles go by, if they do.
   void LoadImages();
@@ -189,6 +218,9 @@ class BoxTree final : public cppgc::GarbageCollected<BoxTree> {
   void DidUpdateStyle(Element& element,
                       const ComputedStyle& style,
                       std::vector<Node*>& children);
+  // The same for a pseudo-element that layout has got another style for.
+  void DidUpdateStyleOfPseudoElement(PseudoElement& element,
+                                     const ComputedStyle& style);
   // `element` is in `display: none`.
   void DidLoseStyle(Element& element);
 
@@ -223,7 +255,7 @@ class BoxTree final : public cppgc::GarbageCollected<BoxTree> {
                           std::vector<Node*>& children);
   // DetachLayoutTree(), after which no container in `node` has a size, nor has
   // `node`, so the styles that went by one are out of date.
-  void DetachWithSizes(Node& node);
+  void DetachWithSizes(Node& node, DetachKind kind = DetachKind::kForGood);
   // Takes the boxes of the nodes that were children of `element` at the last
   // update and are not now, or are hidden now if `has_hidden`.
   void DetachFormerChildren(Element& element,
@@ -251,6 +283,19 @@ class BoxTree final : public cppgc::GarbageCollected<BoxTree> {
   bool ForbidsScrollbars() const;
 
   void Rebuild();
+  // Brings up to date what goes by the styles in `element`, which a layout has
+  // changed.
+  void DidUpdateStylesInLayout(const Element& element);
+  // The rules that the fallbacks name for `element`, in their order, with null
+  // for one that is not there or that is no rule.
+  std::vector<scoped_refptr<const CssPropertyValueSet>> FindTrySets(
+      const Element& element,
+      const PositionTryFallbacks& fallbacks) const;
+  // StyleEngine::InvalidatePositionTryStyles(): marks the boxes whose fallbacks
+  // name rules, as those have changed.
+  void InvalidatePositionTry();
+  // UpdateLastSuccessfulFallbacks() for one element.
+  bool UpdateLastSuccessfulFallback(Element& element);
   // StyleContainmentScope's UpdateQuotesRecursively(): tells the quotes in
   // `element` how many are open before them, where `depth` are before the
   // first, and returns how many are after the last.
@@ -267,10 +312,15 @@ class BoxTree final : public cppgc::GarbageCollected<BoxTree> {
   cppgc::Member<Element> sized_container_;
   // The body that the last update saw.
   cppgc::WeakMember<const Element> body_of_root_;
+  // The element that UpdateForOutOfFlow() is at, whose box is being laid out.
+  cppgc::Member<const Element> positioned_element_;
   // The StyleEngine::Version() that the boxes are of.
   uint64_t version_ = 0;
   // Whether no layout yet had a body.
   bool is_first_layout_with_body_ = true;
+  bool has_position_try_fallbacks_ = false;
+  // The tactics of position-try-fallbacks as declarations.
+  TryValueFlips try_value_flips_;
   // Whether some `content` had a quote at the last update.
   bool has_quotes_ = false;
 };
