@@ -384,6 +384,32 @@ TEST(FocusTest, OrderOfAFlexbox) {
   EXPECT_EQ(Next(document.ById(u"b2")), nullptr);
 }
 
+// grid-rows.html, grid-columns.html and grid-order.html there. The rows are
+// those of the grid, whatever its writing mode.
+TEST(FocusTest, OrderOfAGrid) {
+  const BoxedDocument document(
+      u"<!DOCTYPE html><style>"
+      u"div { display: grid; grid-template-columns: repeat(3, 150px);"
+      u" grid-template-areas: 'd b b' 'c c a' }"
+      u".a { grid-area: a } .b { grid-area: b }"
+      u".c { grid-area: c } .d { grid-area: d }"
+      u"#rows { reading-flow: grid-rows; writing-mode: vertical-lr }"
+      u"#columns { reading-flow: grid-columns }"
+      u"#order { reading-flow: grid-order } #order .c { order: -1 }"
+      u"</style><body><div id=rows>"
+      u"<p id=a1 class=a tabindex=0><p id=b1 class=b tabindex=0>"
+      u"<p id=c1 class=c tabindex=0><p id=d1 class=d tabindex=0></div>"
+      u"<div id=columns>"
+      u"<p id=a2 class=a tabindex=0><p id=b2 class=b tabindex=0>"
+      u"<p id=c2 class=c tabindex=0><p id=d2 class=d tabindex=0></div>"
+      u"<div id=order>"
+      u"<p id=a3 class=a tabindex=0><p id=b3 class=b tabindex=0>"
+      u"<p id=c3 class=c tabindex=0><p id=d3 class=d tabindex=0></div>");
+  document.Layout();
+  ExpectOrder(document, {u"d1", u"b1", u"c1", u"a1", u"d2", u"c2", u"b2", u"a2",
+                         u"c3", u"a3", u"b3", u"d3"});
+}
+
 // source-order-valid.html and source-order-invalid.html there: `reading-order`
 // sorts what a block or a flexbox holds, and not what an inline does.
 TEST(FocusTest, OrderByReadingOrder) {

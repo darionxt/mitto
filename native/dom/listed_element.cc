@@ -243,7 +243,7 @@ void ListedElement::SetForm(HTMLFormElement* new_form) {
   // The form's elements collection and its radio node lists keep what they
   // found until the tree version changes.
   IncrementDomTreeVersion();
-  style_invalidation::DidChangeDocument(ToHTMLElement().GetDocument());
+  style_invalidation::DidChangeForm(ToHTMLElement(), form_.Get(), new_form);
   WillChangeForm();
   if (form_) {
     form_->Disassociate(*this);

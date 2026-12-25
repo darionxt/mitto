@@ -8,8 +8,10 @@
 
 #include <utility>
 
+#include "base/check.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/heap_value_vector.h"
+#include "mitto/layout/constraint_space.h"
 #include "mitto/layout/grid/grid_line_resolver.h"
 #include "mitto/layout/grid/grid_subtree.h"
 #include "mitto/layout/grid/grid_track_collection.h"
@@ -64,5 +66,25 @@ GridLayoutSubtree::GridLayoutSubtree(const GridLayoutTree* layout_tree,
 GridLayoutSubtree::GridLayoutSubtree(const GridLayoutTree* layout_tree,
                                      GridSubtree subtree)
     : GridSubtree(std::move(subtree)), layout_tree_(layout_tree) {}
+
+GridLayoutSubtreeHolder::GridLayoutSubtreeHolder(
+    const GridLayoutSubtree* subtree)
+    : subtree_(subtree) {
+  DCHECK(subtree);
+}
+
+GridLayoutSubtreeHolder::~GridLayoutSubtreeHolder() = default;
+
+bool GridLayoutSubtreeHolder::Equals(
+    const GridLayoutSubtreeHandle& other) const {
+  return *subtree_ ==
+         *static_cast<const GridLayoutSubtreeHolder&>(other).subtree_;
+}
+
+const GridLayoutSubtree* GetGridLayoutSubtreeOf(const ConstraintSpace& space) {
+  const GridLayoutSubtreeHandle* const handle = space.GetGridLayoutSubtree();
+  return handle ? static_cast<const GridLayoutSubtreeHolder*>(handle)->Subtree()
+                : nullptr;
+}
 
 }  // namespace mitto
