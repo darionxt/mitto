@@ -1303,6 +1303,7 @@ executable("dom_test") {
   sources = [
     "//mitto/test/css/css_test_helpers.cc",
     "//mitto/test/css/css_test_helpers.h",
+    "//mitto/test/dom/block_fragmentation_test.cc",
     "//mitto/test/dom/box_tree_test.cc",
     "//mitto/test/dom/css_math_value_test.cc",
     "//mitto/test/dom/dom_matrix_test.cc",

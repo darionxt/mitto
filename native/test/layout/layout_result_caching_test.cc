@@ -89,7 +89,8 @@ LayoutCacheStatus StatusIn(LayoutObject* object,
   std::optional<FragmentGeometry> fragment_geometry;
   LayoutCacheStatus status;
   const LayoutResult* const result = box->CachedLayoutResult(
-      new_space, /*break_token=*/nullptr, &fragment_geometry, &status);
+      new_space, /*break_token=*/nullptr, /*early_break=*/nullptr,
+      /*column_spanner_path=*/nullptr, &fragment_geometry, &status);
   EXPECT_EQ(result != nullptr, status != LayoutCacheStatus::kNeedsLayout);
   if (out_result) {
     *out_result = result;
@@ -130,7 +131,8 @@ class ContextsForTest : public BoxTreeForTest {
     const LayoutResult* const result = test->CachedLayoutResult(
         source->GetCachedLayoutResult(/*break_token=*/nullptr)
             ->GetConstraintSpaceForCaching(),
-        /*break_token=*/nullptr, &fragment_geometry, &status);
+        /*break_token=*/nullptr, /*early_break=*/nullptr,
+        /*column_spanner_path=*/nullptr, &fragment_geometry, &status);
     EXPECT_EQ(result != nullptr, status != LayoutCacheStatus::kNeedsLayout);
     if (out_result) {
       *out_result = result;
