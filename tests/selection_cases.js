@@ -1,8 +1,9 @@
 // The Selection of a document, which tests/test_page_selection.py runs in the Page program and compares with what
 // Chrome 157 gave for the same script on the same markup, in tests/data/selection_cases.json: getSelection(), the
 // members that read and set the selection, their errors, the Range that the selection keeps and how it follows the
-// DOM's changes and the scripts that move that Range, and the selectionchange events. Each case builds what it selects
-// in #work and starts from no selection. Its value is the record as JSON, each case's value or error by name.
+// DOM's changes and the scripts that move that Range, modify() and Range.expand(), and the selectionchange events. Each
+// case builds what it selects in #work and starts from no selection. Its value is the record as JSON, each case's value
+// or error by name.
 
 (async () => {
   const show = (value) => {
@@ -1063,6 +1064,237 @@
     document.implementation.createHTMLDocument("").adoptNode(n.s);
     return state();
   });
+
+  // modify() and expand(), of markup with a "^" at the selection's anchor and a "|" at its focus, or a "|" at both.
+  // Each mark is a comment first, which goes, and the texts at its sides are one again.
+  const marked = (html) => {
+    build(html.replace("^", "<!--^-->").replace("|", "<!--|-->"));
+    const places = {};
+    const walker = document.createTreeWalker(work, NodeFilter.SHOW_COMMENT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) places[node.data] = node;
+    const take = (node) => {
+      const before = node.previousSibling;
+      const after = node.nextSibling;
+      const offset = before && before.nodeType === Node.TEXT_NODE ? before.length : 0;
+      const parent = node.parentNode;
+      const index = [...parent.childNodes].indexOf(node);
+      node.remove();
+      if (offset && after && after.nodeType === Node.TEXT_NODE) {
+        before.appendData(after.data);
+        after.remove();
+      }
+      if (offset) return [before, offset];
+      return after && after.nodeType === Node.TEXT_NODE ? [after, 0] : [parent, index];
+    };
+    const anchor = places["^"] && take(places["^"]);
+    const focus = take(places["|"]);
+    getSelection().setBaseAndExtent(...(anchor || focus), ...focus);
+  };
+  const places = () => {
+    const s = getSelection();
+    return s.rangeCount ? `${point(s.anchorNode, s.anchorOffset)} ${point(s.focusNode, s.focusOffset)}` : "none";
+  };
+  // The places after each of `count` calls.
+  const modified = (html, alter, direction, granularity, count = 1) => {
+    marked(html);
+    const steps = [];
+    for (let i = 0; i < count; ++i) {
+      getSelection().modify(alter, direction, granularity);
+      steps.push(places());
+    }
+    return steps.join(", ");
+  };
+  run("modify: words forward", () => modified("<p>|(1) abc  def, ghi ... jkl</p>", "move", "forward", "word", 9));
+  run("modify: words backward", () => modified("<p>(1) abc  def, ghi ... jkl|</p>", "move", "backward", "word", 9));
+  run("modify: words across blocks", () =>
+    modified("<p>|ab cd</p><div>ef <b>gh</b>ij</div><p>kl</p>", "extend", "forward", "word", 6));
+  run("modify: words across blocks, backward", () =>
+    modified("<p>ab cd</p><div>ef <b>gh</b>ij</div><p>kl|</p>", "extend", "backward", "word", 6));
+  run("modify: characters", () =>
+    modified("<p>|a\u0301b\u{1F602}<img>c<br>d</p><p>e</p>", "move", "forward", "character", 8));
+  run("modify: characters backward", () =>
+    modified("<p>a\u0301b\u{1F602}<img>c<br>d</p><p>e|</p>", "move", "backward", "character", 8));
+  run("modify: characters beside white space that collapses", () =>
+    modified("<p>  |ab  <b> cd </b> </p>", "move", "forward", "character", 6));
+  run("modify: a range that moves", () =>
+    ["character", "word"]
+      .flatMap((unit) =>
+        ["forward", "backward", "left", "right"].map((way) => modified("<p>a^bc|d ef</p>", "move", way, unit)))
+      .join("; "));
+  run("modify: a range that grows and shrinks", () =>
+    ["forward", "backward"]
+      .map((way) => modified("<p>ab ^cd ef| gh</p>", "extend", way, "word", 3))
+      .join("; "));
+  run("modify: left and right in text from right to left", () =>
+    ["left", "right"]
+      .flatMap((way) => ["character", "word", "sentence"].map((unit) =>
+        modified("<p dir=rtl>\u05D0\u05D1 \u05D2|\u05D3 \u05D4\u05D5</p>", "move", way, unit)))
+      .join("; "));
+  run("modify: left and right in mixed text", () =>
+    ["left", "right"]
+      .map((way) => modified("<p>ab \u05D0|\u05D1 cd</p>", "extend", way, "character", 3))
+      .join("; "));
+  run("modify: sentences", () =>
+    ["forward", "backward"]
+      .map((way) => modified("<p>One. Two. T|hree.</p><p>Four. Five</p>", "move", way, "sentence", 4))
+      .join("; "));
+  run("modify: to the ends of a sentence", () =>
+    ["forward", "backward"]
+      .map((way) => modified("<p>One. T|wo. Three.</p>", "extend", way, "sentenceboundary", 2))
+      .join("; "));
+  run("modify: to the ends of an editing host", () =>
+    ["forward", "backward"]
+      .map((way) => modified("<p>ab</p><p id=e contenteditable>c|d</p><p>ef</p>", "extend", way, "documentboundary"))
+      .join("; "));
+  run("modify: out of an editing host", () =>
+    ["character", "word", "sentence"]
+      .map((unit) => modified("<p>ab</p><p id=e contenteditable>cd|</p><p>ef</p>", "move", "forward", unit, 2))
+      .join("; "));
+  run("modify: past an editing host", () =>
+    ["character", "word"]
+      .map((unit) => modified("<p>ab|<b id=e contenteditable>cd</b>ef</p>", "move", "forward", unit, 2))
+      .join("; "));
+  run("modify: past what is not editable", () =>
+    ["character", "word"]
+      .map((unit) =>
+        modified("<p id=e contenteditable>ab|<b contenteditable=false>cd</b>ef</p>", "move", "forward", unit, 2))
+      .join("; "));
+  run("modify: user-select: all", () =>
+    modified("<p>a|b<b id=b style='user-select: all'>cd</b>ef</p>", "extend", "forward", "character", 4));
+  run("modify: user-select: none", () =>
+    modified("<p>a|b<b id=b style='user-select: none'>cd</b>ef</p>", "extend", "forward", "character", 4));
+  run("modify: a control", () =>
+    modified("<p id=p>a|b<input value='x y'>cd</p>", "move", "forward", "word", 4));
+  run("modify: a shadow tree", () => {
+    const n = build("<p>ab</p><div id=host><i id=i>cd</i></div><p>ef</p>");
+    n.host.attachShadow({ mode: "open" }).innerHTML = "<b>gh</b> <slot></slot>";
+    getSelection().collapse(n.ab, 1);
+    const steps = [];
+    for (let i = 0; i < 6; ++i) {
+      getSelection().modify("move", "forward", "word");
+      steps.push(places());
+    }
+    return steps.join(", ");
+  });
+  run("modify: the words of its arguments", () =>
+    [["MOVE", "Forward", "WORD"], ["", "forward", "word"], ["move", "", "word"], ["move", "forward", ""]]
+      .map((words) => modified("<p>|ab cd</p>", ...words))
+      .join("; "));
+  run("modify: the defaults", () => {
+    marked("<p>|ab cd</p>");
+    return `${attempt(() => getSelection().modify())}|${places()}`;
+  });
+  run("modify: no range", () => `${attempt(() => getSelection().modify("move", "forward", "word"))}|${state()}`);
+  run("modify: the range before it", () => {
+    marked("<p>|ab cd</p>");
+    const before = getSelection().getRangeAt(0);
+    getSelection().modify("extend", "forward", "word");
+    return `${range(before)}|${range(getSelection().getRangeAt(0))}|${before === getSelection().getRangeAt(0)}`;
+  });
+  run("modify: the focus of the document", () => {
+    marked("<p id=e contenteditable>|ab cd</p>");
+    const before = name(document.activeElement);
+    getSelection().modify("move", "forward", "word");
+    return `${before}|${name(document.activeElement)}`;
+  });
+  const expanded = (html, unit) => {
+    marked(html);
+    const r = getSelection().getRangeAt(0).cloneRange();
+    const result = attempt(() => r.expand(unit));
+    return `${result} ${range(r)}`;
+  };
+  run("expand: a word", () =>
+    ["ab c|d ef", "ab| cd", "ab |cd", "a^b c|d", "ab cd|", "(a|b)"]
+      .map((text) => expanded(`<p>${text}</p>`, "word"))
+      .join("; "));
+  run("expand: a sentence", () =>
+    ["One. T|wo. Three.", "One.| Two.", "O^ne. T|wo."]
+      .map((text) => expanded(`<p>${text}</p>`, "sentence"))
+      .join("; "));
+  run("expand: the document", () => {
+    marked("<p>a|b</p>");
+    const r = getSelection().getRangeAt(0).cloneRange();
+    r.expand("document");
+    return `${name(r.startContainer)}|${name(r.endContainer)}`;
+  });
+  run("expand: no unit", () =>
+    ["", "Word", "character", "line"].map((unit) => expanded("<p>a|b</p>", unit)).join("; "));
+  run("expand: a range of no document", () => {
+    const r = document.createRange();
+    r.selectNodeContents(document.createElement("p"));
+    return `${attempt(() => r.expand("word"))}|${range(r)}`;
+  });
+  // What Ctrl and an arrow key, Ctrl and Backspace, and a double click go by.
+  const HOST = "<div id=e contenteditable>";
+  run("modify: words with marks in them", () =>
+    [
+      modified(HOST + "|don't 3.14 foo_bar a-b x.y\u00A0z</div>", "move", "right", "word", 10),
+      modified(HOST + "don't 3.14 foo_bar a-b x.y\u00A0z|</div>", "move", "left", "word", 10),
+    ].join("; "));
+  run("modify: words of other scripts", () => {
+    const text = "\u4F60\u597D\u4E16\u754C \u3053\u3093\u306B\u3061\u306F \uC548\uB155 \u{1F602}\u{1F602} a";
+    return [
+      modified(`<p>|${text}</p>`, "move", "forward", "word", 8),
+      modified(`<p>${text}|</p>`, "move", "backward", "word", 8),
+    ].join("; ");
+  });
+  run("modify: words across a line break", () =>
+    [
+      modified(HOST + "ab |cd<br>ef <br><br>gh</div>", "extend", "forward", "word", 5),
+      modified(HOST + "ab cd<br>ef <br><br>g|h</div>", "extend", "backward", "word", 6),
+    ].join("; "));
+  run("modify: words across paragraphs of an editing host", () =>
+    [
+      modified(HOST + "<p>ab|</p><p id=q><br></p><p>cd</p></div>", "extend", "forward", "word", 4),
+      modified(HOST + "<p>ab</p><p id=q><br></p><p>|cd</p></div>", "extend", "backward", "word", 4),
+    ].join("; "));
+  run("modify: words in preformatted text", () =>
+    [
+      modified("<pre id=e contenteditable>ab  |cd\nef\tgh \n\nij</pre>", "move", "forward", "word", 6),
+      modified("<pre id=e contenteditable>ab  cd\nef\tgh \n\nij|</pre>", "move", "backward", "word", 7),
+    ].join("; "));
+  run("modify: words of several elements", () =>
+    [
+      modified("<p>a|b<b>cd</b>ef gh<i>ij</i></p>", "extend", "forward", "word", 3),
+      modified("<p>ab<b>cd</b>ef gh<i>ij|</i></p>", "extend", "backward", "word", 3),
+    ].join("; "));
+  run("modify: words beside images", () =>
+    [
+      modified("<p id=p>|ab <img>cd <img> ef</p>", "move", "forward", "word", 6),
+      modified("<p id=p>ab <img>cd <img> ef|</p>", "move", "backward", "word", 6),
+    ].join("; "));
+  run("modify: grapheme clusters", () => {
+    const text = "\u{1F468}\u200D\u{1F469}\u200D\u{1F467}\u{1F1FA}\u{1F1F8}\u0915\u094D\u0937\u1100\u1161x";
+    return [
+      modified(`<p>|${text}</p>`, "extend", "forward", "character", 6),
+      modified(`<p>${text}|</p>`, "extend", "backward", "character", 6),
+    ].join("; ");
+  });
+  run("modify: characters across paragraphs of an editing host", () =>
+    [
+      modified(HOST + "<p>a|b</p><p id=q><br></p><p>cd</p></div>", "extend", "right", "character", 4),
+      modified(HOST + "<p>ab</p><p id=q><br></p><p>c|d</p></div>", "extend", "left", "character", 4),
+    ].join("; "));
+  run("modify: an empty editing host", () =>
+    ["character", "word", "sentence", "sentenceboundary", "documentboundary"]
+      .map((unit) => modified(HOST + "|</div>", "extend", "backward", unit))
+      .join("; "));
+  run("expand: words with marks in them", () =>
+    ["do|n't", "3.|14 x", "foo_|bar", "a|-b", "a-|b", "ab|, cd", "ab,| cd", "x.|y", "ab\u00A0|cd", "\u4F60|\u597D"]
+      .map((text) => expanded(`<p>${text}</p>`, "word"))
+      .join("; "));
+  run("expand: words beside white space", () =>
+    ["ab  |  cd", "|  ab", "ab  |", "ab|<br>cd", "ab<br>|cd", "a<b>b|</b>c d", "<b>ab</b>| <i>cd</i>"]
+      .map((text) => expanded(`<p id=p>${text}</p>`, "word"))
+      .join("; "));
+  run("expand: words of an editing host", () =>
+    [
+      expanded("<p>xy<b id=e contenteditable>a|b</b>zz</p>", "word"),
+      expanded("<p id=e contenteditable>xy<b contenteditable=false>ab</b>z|z</p>", "word"),
+      expanded(HOST + "|</div>", "word"),
+    ].join("; "));
+  run("expand: from an image", () =>
+    ["|<img>ab cd", "ab |<img>cd"].map((text) => expanded(`<p id=p>${text}</p>`, "word")).join("; "));
 
   // selectionchange.
   const listen = () => {
