@@ -11,10 +11,15 @@
 #ifndef MITTO_LAYOUT_TABLE_LAYOUT_TABLE_COLUMN_H_
 #define MITTO_LAYOUT_TABLE_LAYOUT_TABLE_COLUMN_H_
 
+#include <stddef.h>
+#include <stdint.h>
+
 #include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_object_child_list.h"
 
 namespace mitto {
+
+class LayoutTable;
 
 class LayoutTableColumn final : public LayoutBox {
  public:
@@ -27,14 +32,31 @@ class LayoutTableColumn final : public LayoutBox {
     return Style().Display() == EDisplay::kTableColumnGroup;
   }
 
+  LayoutTable* Table() const;
+
+  // The columns that it stands for, from 1 to 1000, by its own attribute alone.
+  size_t Span() const { return span_; }
+  // Called as an attribute of the element changes it.
+  void UpdateSpanFromElement();
+
+  // The columns in it, which have no layout of their own, need none now.
+  void ClearNeedsLayoutForChildren() const;
+
   bool CanHaveChildren() const override;
   bool IsChildAllowed(LayoutObject* child,
                       const ComputedStyle& style) const override;
+
+ protected:
+  void StyleDidChange(const ComputedStyle* old_style,
+                      const ComputedStyle& new_style) override;
+  void InsertedIntoTree() override;
+  void WillBeRemovedFromTree() override;
 
  private:
   LayoutObjectChildList* VirtualChildren() override;
   const LayoutObjectChildList* VirtualChildren() const override;
 
+  uint32_t span_ = 1;
   LayoutObjectChildList children_;
 };
 

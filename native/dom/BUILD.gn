@@ -1313,6 +1313,7 @@ executable("dom_test") {
     "//mitto/test/dom/element_inner_text_test.cc",
     "//mitto/test/dom/element_rule_collector_test.cc",
     "//mitto/test/dom/focus_test.cc",
+    "//mitto/test/dom/layout_table_test.cc",
     "//mitto/test/dom/layout_theme_test.cc",
     "//mitto/test/dom/map_coordinates_test.cc",
     "//mitto/test/dom/per_isolate_data_test.cc",

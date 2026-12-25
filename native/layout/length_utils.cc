@@ -939,6 +939,10 @@ BoxStrut ComputeBordersForInline(const ComputedStyle& style) {
   return ComputeBordersInternal(style);
 }
 
+BoxStrut ComputeNonCollapsedTableBorders(const ComputedStyle& style) {
+  return ComputeBordersInternal(style);
+}
+
 BoxStrut ComputePadding(const ConstraintSpace& constraint_space,
                         const ComputedStyle& style) {
   // If we are producing an anonymous fragment (e.g. a column) we shouldn't
