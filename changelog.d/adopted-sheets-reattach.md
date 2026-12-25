@@ -1,0 +1,1 @@
+- A Page, whose API stays private, styles a shadow tree by the adopted style sheets that it has when its host comes back into the document, as Chrome 157 does, where changes made while the host was out had no effect ([runtime.md](docs/runtime.md#the-cssom)).
