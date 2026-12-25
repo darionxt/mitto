@@ -627,8 +627,8 @@ void AdjustForForcedColorsMode(const StyleResolverState& state,
       emoji == VariantEmoji::kNormal || emoji == VariantEmoji::kUnicode) {
     StyleFontDescription description = builder.GetFontDescription();
     description.variant_emoji = VariantEmoji::kText;
-    builder.SetFont(base::MakeRefCounted<StyleFont>(std::move(description),
-                                                    state.font_cache()));
+    builder.SetFont(base::MakeRefCounted<StyleFont>(
+        std::move(description), state.font_cache(), state.font_selector()));
   }
 }
 

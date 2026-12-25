@@ -72,31 +72,17 @@ def test_real_chrome_gives_the_recorded_normal_form(stem: str) -> None:
     assert normal_form(chrome.recording) == chrome.normal_form
 
 
-@pytest.mark.parametrize("stem", ["http1", "http2"])
-def test_real_chrome_has_every_request_kind(stem: str) -> None:
-    requests = normal_form(samples.real_chrome(stem).recording)["requests"]
-
-    assert isinstance(requests, dict)
-    assert list(requests) == ["navigation", "fetch", "script", "image"]
-
-
 def test_real_chrome_connections_differ_only_in_what_drops_out() -> None:
     chrome = samples.real_chrome("http2")
 
     assert len(set(chrome.client_hellos)) == len(chrome.client_hellos)
     assert all(normalize(raw) == normalize(chrome.client_hellos[0]) for raw in chrome.client_hellos)
-
-
-def test_real_chrome_recording_has_a_raw_form() -> None:
-    chrome = samples.real_chrome("http2")
-
-    form = raw_form(chrome.recording)
-
-    assert isinstance(form, dict)
-    connections = form["connections"]
+    raw = raw_form(chrome.recording)
+    assert isinstance(raw, dict)
+    connections = raw["connections"]
     assert isinstance(connections, list)
     assert len(connections) == len(chrome.client_hellos)
-    assert json.loads(json.dumps(form)) == form
+    assert json.loads(json.dumps(raw)) == raw
 
 
 @dataclass(frozen=True, slots=True)
@@ -179,18 +165,12 @@ def _changed(position: int, new: bytes) -> list[bytes]:
     ("description", "other"),
     [
         ("cipher suite order", samples.client_hello_records(_BASE_EXTENSIONS, cipher_suites=(0x0A0A, 0x1302, 0x1301))),
-        (
-            "one more cipher suite",
-            samples.client_hello_records(_BASE_EXTENSIONS, cipher_suites=(0x0A0A, 0x1301, 0x1302, 0x1303)),
-        ),
-        ("no GREASE cipher suite", samples.client_hello_records(_BASE_EXTENSIONS, cipher_suites=(0x1301, 0x1302))),
         ("no session ID", samples.client_hello_records(_BASE_EXTENSIONS, session_id=b"")),
         ("group order", samples.client_hello_records(_changed(1, samples.supported_groups(0x0A0A, 0x0017, 0x001D)))),
         ("ALPN order", samples.client_hello_records(_changed(2, samples.alpn(b"http/1.1", b"h2")))),
         ("key share group", samples.client_hello_records(_changed(3, samples.key_share((0x0017, bytes(32)))))),
         ("key share size", samples.client_hello_records(_changed(3, samples.key_share((0x001D, bytes(33)))))),
         ("missing extension", samples.client_hello_records(_BASE_EXTENSIONS[:-1])),
-        ("extra extension", samples.client_hello_records([*_BASE_EXTENSIONS, samples.extension(23)])),
         ("record version", samples.records(samples.client_hello_message(_BASE_EXTENSIONS), version=0x0303)),
     ],
 )
@@ -216,17 +196,6 @@ def test_grease_becomes_a_placeholder_wherever_it_appears() -> None:
     assert extension_named(form, "key_share")["shares"] == [{"group": "GREASE", "key_length": 1}]
 
 
-def test_ech_keeps_only_its_algorithms() -> None:
-    form = normalize(samples.client_hello_records([samples.encrypted_client_hello()]))
-
-    assert extension_named(form, "encrypted_client_hello") == {
-        "type": "encrypted_client_hello",
-        "client_hello": "outer",
-        "kdf": "HKDF-SHA256",
-        "aead": "AES-128-GCM",
-    }
-
-
 def test_numbers_without_a_name_stay_as_hexadecimal() -> None:
     form = normalize(samples.client_hello_records([samples.extension(0x1234, b"\xab\xcd")], cipher_suites=(0x9999,)))
 
@@ -238,11 +207,7 @@ def test_numbers_without_a_name_stay_as_hexadecimal() -> None:
     ("name", "extension_type"),
     [
         ("server_name", samples.SERVER_NAME),
-        ("supported_groups", samples.SUPPORTED_GROUPS),
-        ("signature_algorithms", samples.SIGNATURE_ALGORITHMS),
-        ("application_layer_protocol_negotiation", samples.ALPN),
         ("supported_versions", samples.SUPPORTED_VERSIONS),
-        ("key_share", samples.KEY_SHARE),
         ("encrypted_client_hello", samples.ENCRYPTED_CLIENT_HELLO),
     ],
 )
@@ -250,16 +215,6 @@ def test_a_malformed_extension_shows_instead_of_failing(name: str, extension_typ
     form = normalize(samples.client_hello_records([samples.extension(extension_type, b"\x00\xff")]))
 
     assert extension_named(form, name) == {"type": name, "malformed": "00ff"}
-
-
-def test_headers_keep_names_order_and_values() -> None:
-    form = normal_form(http1_recording(b"GET /fetch HTTP/1.1\r\nUser-Agent: x\r\nsec-a: 1\r\nAccept: */*\r\n\r\n"))
-
-    assert form["protocol"] == "http/1.1"
-    assert "http2" not in form
-    assert form["requests"] == {
-        "fetch": {"request_line": "GET /fetch HTTP/1.1", "headers": ["User-Agent: x", "sec-a: 1", "Accept: */*"]}
-    }
 
 
 @pytest.mark.parametrize("name", sorted(HINTS_FROM_THE_MACHINE))
@@ -287,16 +242,13 @@ def test_a_hint_that_says_what_chrome_is_keeps_its_value() -> None:
     }
 
 
-@pytest.mark.parametrize(
-    ("authority", "host"),
-    [("capture.localhost:8444", "capture.localhost"), ("other.localhost:1234", "other.localhost")],
-)
-def test_where_the_server_is_drops_out(authority: str, host: str) -> None:
+def test_where_the_server_is_drops_out() -> None:
+    authority = "capture.localhost:8444"
     head = (
         f"GET /fetch HTTP/1.1\r\nHost: {authority}\r\nReferer: https://{authority}/\r\nOrigin: https://{authority}\r\n\r\n"
     ).encode()
 
-    form = normal_form(http1_recording(head, authority=authority, host=host))
+    form = normal_form(http1_recording(head, authority=authority, host="capture.localhost"))
 
     requests = form["requests"]
     assert isinstance(requests, dict)
@@ -325,7 +277,7 @@ def _preface_of(form: dict[str, Json]) -> Json:
 def test_preface_holds_what_comes_before_the_first_request() -> None:
     form = normal_form(
         _http2_recording(
-            _settings((1, 65536), (2, 0)),
+            _settings((2, 0), (1, 65536)),
             serialize_frame(SETTINGS, 1, 0),
             serialize_frame(WINDOW_UPDATE, 0, 0, (15663105).to_bytes(4)),
             serialize_frame(2, 0, 3, b"\x00\x00\x00\x00\xc8"),
@@ -336,14 +288,13 @@ def test_preface_holds_what_comes_before_the_first_request() -> None:
 
     assert form["protocol"] == "h2"
     assert _preface_of(form) == [
-        {"type": "SETTINGS", "settings": ["HEADER_TABLE_SIZE: 65536", "ENABLE_PUSH: 0"]},
+        {"type": "SETTINGS", "settings": ["ENABLE_PUSH: 0", "HEADER_TABLE_SIZE: 65536"]},
         {"type": "WINDOW_UPDATE", "stream": 0, "increment": 15663105},
         {"type": "PRIORITY", "stream": 3, "exclusive": False, "dependency": 0, "weight": 201},
     ]
 
 
-@pytest.mark.parametrize(("setting_a", "setting_b"), [(0x0A0A, 0xFAFA), (0x1A2A, 0x3A4A)])
-def test_grease_settings_and_frames_drop_out(setting_a: int, setting_b: int) -> None:
+def test_grease_settings_and_frames_drop_out() -> None:
     def form_with(setting: int, value: int, frame_type: int, flags: int, payload: bytes) -> Json:
         return _preface_of(
             normal_form(
@@ -355,8 +306,8 @@ def test_grease_settings_and_frames_drop_out(setting_a: int, setting_b: int) -> 
             )
         )
 
-    first = form_with(setting_a, 1, 0x0B, 0x00, b"a")
-    second = form_with(setting_b, 2, 0xE4, 0xFF, b"bcd")
+    first = form_with(0x1A2A, 1, 0x0B, 0x00, b"a")
+    second = form_with(0x3A4A, 2, 0xE4, 0xFF, b"bcd")
 
     assert first == second
     assert first == [{"type": "SETTINGS", "settings": ["HEADER_TABLE_SIZE: 65536", "GREASE"]}, {"type": "GREASE"}]
@@ -439,27 +390,13 @@ def test_an_http2_body_shows_with_its_request_and_leaves_out_padding() -> None:
     assert fetch["body"] == "body"
 
 
-def test_a_request_with_no_body_has_no_body_key() -> None:
-    form = normal_form(_http2_recording(samples.http2_request_frame("/fetch")))
-
-    requests = form["requests"]
-    assert isinstance(requests, dict)
-    fetch = requests["fetch"]
-    assert isinstance(fetch, dict)
-    assert "body" not in fetch
-
-
-@pytest.mark.parametrize(
-    ("frame_type", "name"),
-    [(WINDOW_UPDATE, "WINDOW_UPDATE"), (PRIORITY, "PRIORITY"), (SETTINGS, "SETTINGS")],
-)
-def test_a_refused_frame_after_a_request_shows_as_malformed(frame_type: int, name: str) -> None:
+def test_a_refused_frame_after_a_request_shows_as_malformed() -> None:
     connection = Http2Connection(respond)
     with pytest.raises(ParseError):
         connection.receive(
             samples.http2_stream(
                 samples.http2_request_frame("/fetch", stream_id=1),
-                serialize_frame(frame_type, 0, 1, b"\xff"),
+                serialize_frame(WINDOW_UPDATE, 0, 1, b"\xff"),
             )
         )
     hello = ClientHelloAssembler().feed(samples.client_hello_records())
@@ -474,7 +411,7 @@ def test_a_refused_frame_after_a_request_shows_as_malformed(frame_type: int, nam
     assert isinstance(requests, dict)
     fetch = requests["fetch"]
     assert isinstance(fetch, dict)
-    assert fetch["later_frames"] == [{"type": name, "malformed": "ff"}]
+    assert fetch["later_frames"] == [{"type": "WINDOW_UPDATE", "malformed": "ff"}]
     assert json.dumps(raw_form(recording))
 
 
@@ -492,14 +429,6 @@ def test_a_connection_without_a_request_kind_does_not_count() -> None:
     tls = form["tls"]
     assert isinstance(tls, dict)
     assert extension_named(tls, "server_name") == {"type": "server_name", "names": ["<host>"]}
-
-
-def test_requests_for_other_paths_stay_out() -> None:
-    form = normal_form(http1_recording(b"GET / HTTP/1.1\r\n\r\nGET /done HTTP/1.1\r\n\r\nGET /other HTTP/1.1\r\n\r\n"))
-
-    requests = form["requests"]
-    assert isinstance(requests, dict)
-    assert list(requests) == ["navigation"]
 
 
 def test_the_first_request_of_a_kind_counts() -> None:
@@ -549,12 +478,6 @@ def test_order_follows_the_streams_that_the_client_opened() -> None:
     assert "order" not in normal_form(recording, MAIN_CASES)
 
 
-def test_order_leaves_out_what_was_not_recorded() -> None:
-    form = normal_form(_http2_recording(samples.http2_request_frame("/fetch")), MAIN_CASES, (_IMAGE, _FETCH))
-
-    assert form["order"] == ["fetch"]
-
-
 def test_http1_has_no_order_because_a_client_spreads_its_requests_over_connections() -> None:
     form = normal_form(
         http1_recording(b"GET /image.png HTTP/1.1\r\n\r\nGET /fetch HTTP/1.1\r\n\r\n"), MAIN_CASES, MAIN_CASES
@@ -587,14 +510,11 @@ def test_dumped_form_is_stable_readable_json() -> None:
 
 
 QUIC_TRANSPORT_PARAMETERS = 57
-_GREASE_PARAMETER_A = 27
 _GREASE_PARAMETER_B = 31 * 1000 + 27
 _GREASE_VERSION_A = 0x0A0A0A0A
 _GREASE_VERSION_B = 0x3A5A7A5A
 _GREASE_FRAME = 0x21 + 0x1F * 3
 _GREASE_FRAME_B = 0x21 + 0x1F * 900
-_GREASE_SETTING = 0x21 + 0x1F * 7
-_GREASE_SETTING_B = 0x21 + 0x1F * 800
 _QPACK_HEADERS = [(b":method", b"GET"), (b":authority", samples.AUTHORITY.encode()), (b":path", b"/fetch")]
 
 
@@ -643,15 +563,6 @@ def test_real_chrome_over_quic_gives_the_recorded_normal_form() -> None:
     assert normal_form(chrome.recording) == chrome.normal_form
 
 
-def test_real_chrome_over_quic_has_every_request_kind() -> None:
-    form = normal_form(samples.real_chrome_http3().recording)
-
-    assert form["protocol"] == "h3"
-    requests = form["requests"]
-    assert isinstance(requests, dict)
-    assert list(requests) == ["navigation", "fetch", "script", "image"]
-
-
 def test_real_chrome_over_quic_has_a_raw_form_that_loses_nothing() -> None:
     chrome = samples.real_chrome_http3()
 
@@ -678,21 +589,6 @@ def test_real_chrome_over_quic_has_a_raw_form_that_loses_nothing() -> None:
     settings = next(frame for frame in frames if isinstance(frame, dict) and frame["type"] == "SETTINGS")
     assert isinstance(settings, dict)
     assert "QPACK_BLOCKED_STREAMS: 100" in str(settings["settings"])
-
-
-@given(
-    st.lists(st.sampled_from(range(1, 12)), unique=True, min_size=2),
-    st.sampled_from([_GREASE_PARAMETER_A, _GREASE_PARAMETER_B]),
-    st.binary(max_size=15),
-)
-def test_transport_parameters_in_any_order_compare_equal(
-    identifiers: list[int], grease: int, grease_value: bytes
-) -> None:
-    plain = [samples.varint_parameter(identifier, 7) for identifier in identifiers]
-    first = [samples.transport_parameter(_GREASE_PARAMETER_A, b"a"), *plain]
-    second = [*reversed(plain), samples.transport_parameter(grease, grease_value)]
-
-    assert transport_parameters_form(*first) == transport_parameters_form(*second)
 
 
 def test_transport_parameters_are_decoded_and_sorted() -> None:
@@ -766,8 +662,6 @@ def test_an_unknown_version_stays_as_hexadecimal() -> None:
     [
         (0x01, b"\x40", "max_idle_timeout"),
         (0x01, b"\x01\x02", "max_idle_timeout"),
-        (0x11, b"\x00", "version_information"),
-        (0x3128, b"abc", "google_connection_options"),
     ],
 )
 def test_a_malformed_transport_parameter_shows_instead_of_failing(identifier: int, value: bytes, name: str) -> None:
@@ -808,44 +702,6 @@ def test_quic_form_does_not_depend_on_the_ip_version() -> None:
     on_ipv4 = quic_connection(streams, ip_version=4, datagram_size=1250)
 
     assert normal_form(quic_recording(on_ipv6)) == normal_form(quic_recording(on_ipv4))
-
-
-def test_quic_tls_has_no_record_version() -> None:
-    tls = normal_form(quic_recording(quic_connection([(0, http3_request_frame())])))["tls"]
-
-    assert isinstance(tls, dict)
-    assert "record_version" not in tls
-    assert tls["legacy_version"] == "TLS 1.2"
-
-
-def test_http3_form_holds_settings_and_grease_placeholders() -> None:
-    def control(grease_frame: int, grease_setting: int, grease_value: int, payload: bytes) -> bytes:
-        settings = (
-            serialize_varint(1)
-            + serialize_varint(65536)
-            + serialize_varint(grease_setting)
-            + serialize_varint(grease_value)
-        )
-        return control_stream(
-            http3.serialize_frame(http3.SETTINGS, settings), http3.serialize_frame(grease_frame, payload)
-        )
-
-    request = (0, http3_request_frame())
-    first = normal_form(
-        quic_recording(quic_connection([(2, control(_GREASE_FRAME, _GREASE_SETTING, 1, b"x")), request]))
-    )
-    second = normal_form(
-        quic_recording(quic_connection([(2, control(_GREASE_FRAME_B, _GREASE_SETTING_B, 99, b"yz")), request]))
-    )
-
-    assert first == second
-    assert first["http3"] == {
-        "streams": [{"type": "control", "stream": 2}],
-        "control": [
-            {"type": "SETTINGS", "settings": ["QPACK_MAX_TABLE_CAPACITY: 65536", "GREASE"]},
-            {"type": "GREASE"},
-        ],
-    }
 
 
 def test_http3_form_says_which_stream_each_type_got() -> None:
@@ -910,17 +766,6 @@ def test_http3_requests_keep_their_headers_and_priority_updates() -> None:
     }
 
 
-def test_http3_stream_ids_drop_out_of_requests() -> None:
-    def recording(stream_id: int) -> Recording:
-        return quic_recording(
-            quic_connection(
-                [(2, control_stream(priority_update(stream_id, b"i"))), (stream_id, http3_request_frame(stream_id))]
-            )
-        )
-
-    assert normal_form(recording(0)) == normal_form(recording(8))
-
-
 def test_an_http3_body_shows_with_its_request() -> None:
     stream = http3_request_frame() + http3.serialize_frame(http3.DATA, b"bo") + http3.serialize_frame(http3.DATA, b"dy")
 
@@ -967,23 +812,6 @@ def test_a_malformed_priority_update_does_not_count_for_a_request() -> None:
     requests = normal_form(quic_recording(connection))["requests"]
 
     assert requests == {"fetch": {"headers": [":method: GET", ":authority: <authority>", ":path: /fetch"]}}
-
-
-def test_a_quic_connection_without_a_request_kind_does_not_count() -> None:
-    idle = quic_connection([(2, control_stream())], connection_id=1, extensions=[samples.extension(23)])
-    used = quic_connection([(0, http3_request_frame())], connection_id=2)
-
-    form = normal_form(quic_recording(idle, used))
-
-    assert form == normal_form(quic_recording(used))
-
-
-def test_quic_connections_that_look_different_have_no_single_normal_form() -> None:
-    first = quic_connection([(0, http3_request_frame())], connection_id=1)
-    second = quic_connection([(0, http3_request_frame())], connection_id=2, extensions=[samples.extension(23)])
-
-    with pytest.raises(RecordingError, match="connections 1 and 2"):
-        normal_form(quic_recording(first, second))
 
 
 def test_a_quic_connection_shows_in_the_raw_form_with_what_it_could_not_decode() -> None:

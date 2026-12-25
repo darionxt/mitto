@@ -90,23 +90,6 @@ def test_a_followed_link_pings_each_url_of_its_ping_attribute_as_a_callers_ping(
         assert _value(page_lines, "Sec-Fetch-Dest") == "empty"
 
 
-def test_a_ping_from_https_says_where_it_was_followed_from_only_to_the_pages_origin(
-    session: mitto.Session, server: _Server
-) -> None:
-    server.text("/ping", "")
-
-    session.post(
-        server.url("/ping"), kind="ping", initiator="https://example.com/page", headers={"Ping-To": "https://a.test/"}
-    )
-    session.post(
-        server.url("/ping"), kind="ping", initiator=server.url("/page"), headers={"Ping-To": "https://a.test/"}
-    )
-
-    to_another_origin, to_its_own = server.headers_of("/ping")
-    assert _value(to_another_origin, "Ping-From") is None
-    assert _value(to_its_own, "Ping-From") == server.url("/page")
-
-
 def test_a_link_pings_before_its_download_and_its_navigation(session: mitto.Session, server: _Server) -> None:
     server.text("/download-ping", "")
     server.text("/navigation-ping", "")

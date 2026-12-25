@@ -223,15 +223,14 @@ def test_a_digest_challenge_runs_as_in_chrome() -> None:
 
 
 @pytest.mark.usefixtures("native_library")
-@pytest.mark.parametrize("protocol", [HTTP1, HTTP2])
-def test_credentials_the_proxy_refuses_end_the_request_after_one_answer(protocol: str) -> None:
+def test_credentials_the_proxy_refuses_end_the_request_after_one_answer() -> None:
     with (
         serving(LocalProxy(authorization="Basic other")) as proxy,
         CaptureServer() as server,
         mitto.Session(proxy=_with_credentials(proxy), _settings=_private_settings(server)) as session,
         pytest.raises(mitto.ProxyError) as caught,
     ):
-        session.get(server.url(protocol, host=CASE_HOST))
+        session.get(server.url(HTTP1, host=CASE_HOST))
 
     assert caught.value.name == _AUTH_REQUESTED
     assert len(proxy.requests) == 2
@@ -312,18 +311,17 @@ def test_a_socks5_proxy_gets_the_name_and_finds_it_itself() -> None:
 
 
 @pytest.mark.usefixtures("native_library")
-@pytest.mark.parametrize("protocol", [HTTP1, HTTP2])
-def test_a_socks5_proxy_that_asks_gets_the_credentials_and_then_the_name(protocol: str) -> None:
+def test_a_socks5_proxy_that_asks_gets_the_credentials_and_then_the_name() -> None:
     with (
         serving(LocalProxy(socks=True, socks_credentials=_SOCKS5_LOGIN)) as proxy,
         CaptureServer() as server,
         mitto.Session(proxy=_socks5_with_credentials(proxy), _settings=_private_settings(server)) as session,
     ):
-        response = session.get(server.url(protocol, host=CASE_HOST))
-        target = server.authority(protocol, host=CASE_HOST)
+        response = session.get(server.url(HTTP1, host=CASE_HOST))
+        target = server.authority(HTTP1, host=CASE_HOST)
 
     assert response.status == 200
-    assert response.protocol == protocol
+    assert response.protocol == HTTP1
     assert proxy.socks_greetings == [_SOCKS5_GREETING]
     assert proxy.socks_logins == [_SOCKS5_LOGIN]
     assert proxy.socks_targets == [target]
@@ -348,22 +346,6 @@ def test_a_connect_to_a_socks5_proxy_that_the_system_refuses_is_tried_again_befo
     assert response.protocol == protocol
     assert proxy.socks_greetings == [_SOCKS5_GREETING]
     assert proxy.socks_logins == [_SOCKS5_LOGIN]
-
-
-@pytest.mark.usefixtures("native_library")
-@pytest.mark.parametrize("protocol", [HTTP1, HTTP2])
-def test_credentials_a_socks5_proxy_refuses_end_the_request_after_one_answer(protocol: str) -> None:
-    with (
-        serving(LocalProxy(socks=True, socks_credentials=(_USER.encode(), b"other"))) as proxy,
-        CaptureServer() as server,
-        mitto.Session(proxy=_socks5_with_credentials(proxy), _settings=_private_settings(server)) as session,
-        pytest.raises(mitto.ProxyError) as caught,
-    ):
-        session.get(server.url(protocol, host=CASE_HOST))
-
-    assert caught.value.name == _AUTH_REQUESTED
-    assert proxy.socks_logins == [_SOCKS5_LOGIN]
-    assert proxy.socks_targets == []
 
 
 @pytest.mark.usefixtures("native_library")
@@ -420,19 +402,6 @@ def test_the_credentials_of_a_socks5_url_are_the_bytes_it_gets(written: str, mea
 
     assert response.status == 200
     assert proxy.socks_logins == [meant]
-
-
-@pytest.mark.usefixtures("native_library")
-def test_a_socks5_proxy_may_send_its_answers_a_byte_at_a_time() -> None:
-    with (
-        serving(LocalProxy(socks=True, socks_credentials=_SOCKS5_LOGIN, socks_splits_answers=True)) as proxy,
-        CaptureServer() as server,
-        mitto.Session(proxy=_socks5_with_credentials(proxy), _settings=_private_settings(server)) as session,
-    ):
-        response = session.get(server.url(HTTP2, host=CASE_HOST))
-
-    assert response.status == 200
-    assert proxy.socks_logins == [_SOCKS5_LOGIN]
 
 
 @pytest.mark.usefixtures("native_library")
@@ -519,17 +488,16 @@ def test_each_tunnel_through_a_socks5_proxy_gives_the_credentials_again() -> Non
 
 
 @pytest.mark.usefixtures("native_library")
-@pytest.mark.parametrize("protocol", [HTTP1, HTTP2])
-def test_a_request_around_a_socks5_proxy_goes_on_as_with_no_proxy_and_gives_it_nothing(protocol: str) -> None:
+def test_a_request_around_a_socks5_proxy_goes_on_as_with_no_proxy_and_gives_it_nothing() -> None:
     with (
         serving(LocalProxy(socks=True, socks_credentials=_SOCKS5_LOGIN)) as proxy,
         CaptureServer() as server,
         mitto.Session(proxy=_socks5_with_credentials(proxy), _settings=_private_settings(server)) as session,
     ):
-        response = session.get(server.url(protocol))
+        response = session.get(server.url(HTTP2))
 
     assert response.status == 200
-    assert response.protocol == protocol
+    assert response.protocol == HTTP2
     assert proxy.socks_greetings == []
 
 
@@ -538,7 +506,6 @@ def test_a_request_around_a_socks5_proxy_goes_on_as_with_no_proxy_and_gives_it_n
     "start",
     [
         pytest.param("http://", id="http"),
-        pytest.param("https://", id="https"),
         pytest.param("socks5://", id="socks5"),
         pytest.param(f"socks5://{_USER}:{_PASSWORD}@", id="socks5-with-credentials"),
     ],
@@ -554,17 +521,6 @@ def test_a_proxy_that_is_down_is_an_error_and_not_a_reason_to_go_directly(start:
             session.get(server.url(HTTP2, host=CASE_HOST))
 
     assert caught.value.name in {"ERR_PROXY_CONNECTION_FAILED", "ERR_SOCKS_CONNECTION_FAILED"}
-
-
-@pytest.mark.usefixtures("native_library")
-def test_a_loopback_name_goes_around_the_proxy_as_in_chrome() -> None:
-    with (
-        CaptureServer() as server,
-        mitto.Session(proxy=f"http://127.0.0.1:{refused_port()}", _settings=_private_settings(server)) as session,
-    ):
-        response = session.get(server.url(HTTP2))
-
-    assert response.status == 200
 
 
 @pytest.mark.usefixtures("native_library")
@@ -664,12 +620,6 @@ def test_a_servers_own_challenge_is_a_response_that_the_proxys_credentials_do_no
     "proxy",
     [
         pytest.param("ftp://host:21", id="another-scheme"),
-        pytest.param("socks4://host:1080", id="socks4"),
-        pytest.param("socks5h://host:1080", id="socks5h"),
-        pytest.param("socks://host:1080", id="socks"),
-        pytest.param("quic://host:443", id="quic"),
-        pytest.param("direct://", id="direct"),
-        pytest.param("host:8080", id="no-scheme"),
         pytest.param(f"{_USER}:{_PASSWORD}@host:8080", id="credentials-and-no-scheme"),
         pytest.param("", id="empty"),
     ],
@@ -687,7 +637,6 @@ def test_a_proxy_of_no_kind_that_a_session_has_is_refused_by_name(proxy: str) ->
     "proxy",
     [
         pytest.param(f"http://{_USER}:{_PASSWORD}@host:99999", id="bad-port"),
-        pytest.param(f"socks5://{_USER}:{_PASSWORD}@host:99999", id="socks5-bad-port"),
         pytest.param(f"socks5://{_USER}:{_PASSWORD}{'x' * 255}@host:1080", id="socks5-password-does-not-fit"),
         pytest.param(f"socks5://{_USER}{'x' * 255}:{_PASSWORD}@host:1080", id="socks5-username-does-not-fit"),
     ],

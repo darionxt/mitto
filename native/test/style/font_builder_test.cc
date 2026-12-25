@@ -17,6 +17,7 @@
 #include "mitto/fonts/font_cache.h"
 #include "mitto/fonts/font_description.h"
 #include "mitto/fonts/font_orientation.h"
+#include "mitto/fonts/font_size_adjust.h"
 #include "mitto/fonts/font_table.h"
 #include "mitto/fonts/simple_font_data.h"
 #include "mitto/style/computed_style.h"
@@ -280,7 +281,7 @@ TEST(FontBuilderTest, AspectValues) {
     description.computed_size = 32;
     description.orientation = orientation;
     const fonts::Font font(cache, description.ToFontDescription());
-    return FontAspectValue(font.PrimaryFont(), metric);
+    return fonts::FontAspectValue(font.PrimaryFont(), metric);
   };
   EXPECT_EQ(aspect(Metric::kChWidth, FontOrientation::kHorizontal),
             1128.0f / 2048);

@@ -44,7 +44,9 @@
 #include "base/containers/lru_cache.h"
 #include "base/memory/raw_ref.h"
 #include "base/memory/scoped_refptr.h"
+#include "mitto/fonts/custom_font_data.h"
 #include "mitto/fonts/font_copies.h"
+#include "mitto/fonts/font_custom_platform_data.h"
 #include "mitto/fonts/font_description.h"
 #include "mitto/fonts/font_face.h"
 #include "mitto/fonts/font_fallback_priority.h"
@@ -74,19 +76,28 @@ class FontCache {
       std::u16string_view family);
 
   // The same for an entry of `font-family`, where a generic family stands for
-  // the one of Chrome's settings.
+  // the one of Chrome's settings. `font-size-adjust` sizes that one by its own
+  // metrics.
   scoped_refptr<const SimpleFontData> GetFontData(
       const FontDescription& description,
       const FontFamily& family);
 
-  // The font that `local()` finds by its full name or its PostScript name.
-  scoped_refptr<const SimpleFontData> GetLocalFontData(
-      const FontDescription& description,
-      std::u16string_view name);
+  // The font that `local()` finds by its full name or its PostScript name, or
+  // null.
+  scoped_refptr<const FontCustomPlatformData> GetLocalFont(
+      std::u16string_view name) const;
 
-  // Whether the Machine has a family, which `document.fonts.check()` asks.
+  // What stands in for a face of the page's that still loads.
+  scoped_refptr<const SimpleFontData> GetLoadingFallbackFontData(
+      const FontDescription& description,
+      scoped_refptr<const CustomFontData> custom_font_data);
+
+  // Whether the Machine has a family, which `document.fonts.check()` asks. A
+  // generic family stands for the one of Chrome's settings. A name that stands
+  // for another family, such as `Helvetica`, counts once GetFontData() gave a
+  // font for it and the same description, as Blink keeps that font by the name.
   bool IsPlatformFamilyMatchAvailable(const FontDescription& description,
-                                      std::u16string_view family);
+                                      const FontFamily& family) const;
 
   // The font for a character that no family of the style has, or null if the
   // Machine has none.
@@ -103,7 +114,13 @@ class FontCache {
 
   // A key and whether the font keeps the fractions of its ascent.
   using FontDataKey = std::pair<FontKey, bool>;
+  // A folded family, and what a style asked of it.
+  using AlternateKey = std::pair<std::string, FontCacheKey>;
 
+  // The family that Chrome's settings have for an entry of `font-family`, or
+  // empty if the entry is no generic family.
+  std::string_view SettingsFamily(const FontDescription& description,
+                                  const FontFamily& family) const;
   // FontCache::GetFontPlatformData(), whose `family` is folded.
   std::optional<FontKey> GetFontKey(const FontDescription& description,
                                     std::string_view family,
@@ -131,6 +148,8 @@ class FontCache {
   const std::vector<std::string> accept_languages_;
   const scoped_refptr<FontCopies> copies_;
   base::LRUCache<FontDataKey, scoped_refptr<const SimpleFontData>> fonts_;
+  // The names that gave the font of another family.
+  base::LRUCacheSet<AlternateKey> used_alternates_;
   // The faces, which the fonts of several sizes share.
   mutable base::LRUCache<uint32_t, scoped_refptr<const FontFace>> faces_;
 };

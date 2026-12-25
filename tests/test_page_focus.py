@@ -6,7 +6,8 @@ focus(), blur(), activeElement and hasFocus(), the focus events and their order,
 shadow trees and delegatesFocus, what removal, moveBefore(), an attribute and a style do to the focused element,
 :focus, :focus-visible and :focus-within, labels, select(), editing hosts, embeds, and the focus of frames. The cases
 of _NAVIGATION_CASES leave their page, so each has a Page of its own, as it had a Chrome of its own. A Session's Page
-runs them all, as some wait for animation frames and tasks. docs/runtime.md, "Focus", says what a Page does.
+runs them all, as some wait for animation frames and tasks. Those of _FRAGMENT_CASES open a page of their own, whose
+fragment, or whose frame's, names an element. docs/runtime.md, "Focus", says what a Page does.
 """
 
 import http.server
@@ -35,9 +36,11 @@ _HEAR = (
     "window.heard = []; for (const type of ['pageshow', 'focus', 'blur'])"
     " addEventListener(type, () => heard.push([type, document.hasFocus()])); 0"
 )
-_FOCUS_ONCE_SETTLED = (
+_ONCE_SETTLED = (
     "new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 0))))"
-    ".then(() => [document.hasFocus(), document.activeElement.nodeName, window.heard || null])"
+)
+_FOCUS_ONCE_SETTLED = (
+    _ONCE_SETTLED + ".then(() => [document.hasFocus(), document.activeElement.nodeName, window.heard || null])"
 )
 _NAVIGATION_CASES: dict[str, list[tuple[str, bool]]] = {
     "a page after one whose frame had the focus": [
@@ -90,18 +93,50 @@ _NAVIGATION_CASES: dict[str, list[tuple[str, bool]]] = {
     ],
 }
 
+# Pages whose URL, or whose frame's, has a fragment that names a focusable element, and what each gives once it has
+# settled: the element that has the focus, that of the frame's document, and the element that the fragment indicates.
+_HTML = "text/html; charset=utf-8"
+_FRAMED = (
+    "<!DOCTYPE html><title>t</title><body><div id=before tabindex=0></div><iframe src={}></iframe>"
+    "<div id=after tabindex=0></div>"
+)
+_FILES: dict[str, tuple[str, bytes]] = {
+    "/image.svg": (
+        "image/svg+xml",
+        b"<svg xmlns='http://www.w3.org/2000/svg' id='root' tabindex='0' width='10' height='10'></svg>",
+    ),
+    "/frame.html": (_HTML, b"<!DOCTYPE html><title>t</title><body><p id=root tabindex=0>r</p>"),
+    "/svg-in-a-frame": (_HTML, _FRAMED.format("/image.svg#root").encode()),
+    "/html-in-a-frame": (_HTML, _FRAMED.format("/frame.html#root").encode()),
+}
+_IN_THE_FRAME = _ONCE_SETTLED + (
+    ".then(() => { const inner = document.querySelector('iframe').contentDocument;"
+    " return [document.activeElement.nodeName, inner.activeElement ? inner.activeElement.nodeName : null,"
+    " inner.querySelector(':target').id]; })"
+)
+_IN_THE_PAGE = _ONCE_SETTLED + (
+    ".then(() => [document.activeElement ? document.activeElement.nodeName : null,"
+    " document.querySelector(':target').id])"
+)
+_FRAGMENT_CASES: dict[str, tuple[str, str]] = {
+    "an SVG document in a frame": ("svg-in-a-frame", _IN_THE_FRAME),
+    "an HTML document in a frame": ("html-in-a-frame", _IN_THE_FRAME),
+    "an SVG document of its own": ("image.svg#root", _IN_THE_PAGE),
+}
+
 
 @pytest.fixture(scope="module")
 def page_url() -> Iterator[str]:
-    """Serve the empty page at 127.0.0.1, and return its URL."""
+    """Serve _FILES at 127.0.0.1, and the empty page at every other path, and return its URL."""
 
     class Handler(http.server.BaseHTTPRequestHandler):
         def do_GET(self) -> None:
+            content_type, body = _FILES.get(self.path, (_HTML, _PAGE))
             self.send_response(200)
-            self.send_header("Content-Type", "text/html; charset=utf-8")
-            self.send_header("Content-Length", str(len(_PAGE)))
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(body)))
             self.end_headers()
-            self.wfile.write(_PAGE)
+            self.wfile.write(body)
 
         def log_message(self, format: str, *args: Any) -> None:
             pass
@@ -156,3 +191,47 @@ def test_a_page_has_the_focus_as_in_chrome_after_a_navigation(session: mitto.Ses
             while page.wait_for_navigation(timeout=_TIMEOUT_SECONDS).same_document:
                 pass
     assert values == _CHROME["navigations"][name]
+
+
+@pytest.mark.parametrize("name", list(_FRAGMENT_CASES))
+def test_a_fragment_gives_the_focus_as_in_chrome(session: mitto.Session, page_url: str, name: str) -> None:
+    path, script = _FRAGMENT_CASES[name]
+    with session._open_page(page_url + path, timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
+        assert page.evaluate(script, timeout=_TIMEOUT_SECONDS) == _CHROME["fragments"][name]
+
+
+# Checking the two buttons of a radio group in turn, in a form of few and of many other groups that each remember the
+# button that last had the focus: each check asks for its own group's, as a reset of a form does for each group, which
+# must not look at the others. The least of a few rounds is what a busy machine disturbs least.
+_CHECKS_BESIDE_OTHER_GROUPS = """(() => {
+  const timeBeside = (groups) => {
+    const form = document.createElement("form");
+    for (let i = 0; i < groups; ++i) form.insertAdjacentHTML("beforeend", `<input type=radio name=g${i}>`);
+    form.insertAdjacentHTML("beforeend", "<input type=radio name=checked><input type=radio name=checked>");
+    document.body.append(form);
+    const buttons = [...form.children];
+    const [a, b] = buttons.splice(groups);
+    for (const button of buttons) button.focus();
+    let least = Infinity;
+    for (let round = 0; round < 5; ++round) {
+      const start = performance.now();
+      for (let i = 0; i < 4000; ++i) {
+        a.checked = true;
+        b.checked = true;
+      }
+      least = Math.min(least, performance.now() - start);
+    }
+    form.remove();
+    return least;
+  };
+  return [timeBeside(10), timeBeside(250)];
+})()"""
+
+
+def test_a_radio_group_finds_the_button_it_remembers_without_the_other_groups(
+    session: mitto.Session, page_url: str
+) -> None:
+    with session._open_page(page_url, timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
+        few, many = page.evaluate(_CHECKS_BESIDE_OTHER_GROUPS, timeout=_TIMEOUT_SECONDS)
+    # 25 times as many groups may take no more than four times as long.
+    assert many < few * 4, (few, many)

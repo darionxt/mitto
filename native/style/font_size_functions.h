@@ -28,7 +28,7 @@
 // the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
 // Boston, MA 02110-1301, USA.
 //
-// Font sizes by keyword, and what font-size-adjust makes of a size.
+// Font sizes by keyword, and the size that a font has for a specified one.
 //
 // Upstream: third_party/blink/renderer/core/css/font_size_functions.h
 // Upstream: third_party/blink/renderer/core/css/font_size_functions.cc
@@ -41,8 +41,6 @@
 #include <optional>
 
 #include "mitto/css/css_value_id.h"
-#include "mitto/fonts/simple_font_data.h"
-#include "mitto/style/style_font.h"
 
 namespace mitto {
 
@@ -61,12 +59,6 @@ float FontSizeForKeyword(uint8_t keyword, bool is_monospace, bool quirks_mode);
 // The size that a font has at `specified_size`, which a user can read unless
 // the size is absolute.
 float ComputedFontSize(float specified_size, float zoom, bool is_absolute_size);
-
-// How large `metric` is for each pixel of the font's size, or nullopt if the
-// font has none of it.
-std::optional<float> FontAspectValue(
-    const fonts::SimpleFontData& font,
-    StyleFontDescription::SizeAdjust::Metric metric);
 
 }  // namespace mitto
 

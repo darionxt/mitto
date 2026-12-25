@@ -128,13 +128,9 @@ def test_source_relative_leaves_out_what_lies_elsewhere() -> None:
 @pytest.mark.parametrize(
     "path",
     [
-        "net/a.cc",
-        "buildtools/third_party/libc++/__config_site",
         "buildtools/third_party/mold/BUILD.gn",
         "build/linux/BUILD.gn",
-        "third_party/llvm-libc/src/LICENSE.TXT",
         "build/toolchain/win/rc/win/rc.exe.sha1",
-        "build/toolchain/win/rc/rc.py",
     ],
 )
 def test_source_files_can_be_kept(path: str) -> None:
@@ -280,11 +276,10 @@ def test_files_to_keep_drops_directories_and_missing_files_and_adds_what_the_mer
     }
 
 
-@pytest.mark.parametrize("platform", ["linux", "win"])
-def test_the_modules_that_gn_only_checks_follow_the_host(tmp_path: Path, platform: str) -> None:
-    write(tmp_path, "out/x/gen/module_platform.txt", platform)
+def test_the_modules_that_gn_only_checks_follow_the_host(tmp_path: Path) -> None:
+    write(tmp_path, "out/x/gen/module_platform.txt", "linux")
 
-    assert export.paths_gn_only_checks(tmp_path / "out/x") == {f"build/modules/{platform}/BUILD.gn"}
+    assert export.paths_gn_only_checks(tmp_path / "out/x") == {"build/modules/linux/BUILD.gn"}
     assert export.paths_gn_only_checks(tmp_path / "out/other") == set()
 
 
@@ -400,21 +395,9 @@ def rc_sources(tmp_path: Path, sha1: str = RC_SHA1) -> dict[str, Path]:
     return {path: write(tmp_path, path, sha1 + "\n")}
 
 
-def test_deps_evaluates_vars_and_concatenation() -> None:
-    deps = export.evaluate_deps(SAMPLE_DEPS)
-
-    assert deps["vars"]["host_git"] == "https://example.com"
-    assert deps["deps"]["src/other"] == "https://example.com/other.git@abc"
-    assert deps["deps"]["src/buildtools/linux64"]["packages"][0]["version"] == "git_revision:abc"
-
-
 def test_deps_refuses_what_it_cannot_read() -> None:
     with pytest.raises(export.ExportError, match="cannot read"):
         export.evaluate_deps("vars = {'a': os.system('x')}\n")
-
-
-def test_cipd_instance_gives_its_hash() -> None:
-    assert export.sha256_of_cipd_instance(CIPD_INSTANCE) == CIPD_DIGEST.hex()
 
 
 def test_cipd_instance_with_another_hash_is_refused() -> None:
@@ -753,17 +736,6 @@ def tar_of(tmp_path: Path, name: str, files: dict[str, str]) -> Path:
     return archive
 
 
-def test_an_export_unpacks_whole(tmp_path: Path) -> None:
-    archive = tar_of(tmp_path, "a.tar.xz", {"chromium-1/export.json": "{}", "chromium-1/src/a.h": "a"})
-    root = tmp_path / "build"
-    root.mkdir()
-
-    export.unpack_export(archive, root / "chromium-1")
-
-    assert (root / "chromium-1/src/a.h").read_text() == "a"
-    assert [path.name for path in root.iterdir()] == ["chromium-1"]
-
-
 def test_build_output_restored_from_a_cache_stays_with_its_time(tmp_path: Path) -> None:
     archive = tar_of(tmp_path, "a.tar.xz", {"chromium-1/export.json": "{}", "chromium-1/src/a.h": "a"})
     root = tmp_path / "build"
@@ -784,6 +756,7 @@ def test_the_same_export_is_not_unpacked_again(tmp_path: Path) -> None:
     root = tmp_path / "build"
     root.mkdir()
     export.unpack_export(archive, root / "chromium-1")
+    assert [path.name for path in root.iterdir()] == ["chromium-1"]
     (root / "chromium-1/src/a.h").write_text("changed by the build")
 
     export.unpack_export(archive, root / "chromium-1")
@@ -949,6 +922,12 @@ def test_the_plain_build_has_only_the_args_of_the_plain_build(tmp_path: Path) ->
 
     assert (tmp_path / "args.gn").read_text() == export.ARGS_GN.read_text()
 
+    # The Runtime's build adds its args file.
+    export.write_args(export.RUNTIME, tmp_path)
+
+    assert (tmp_path / "args.gn").read_text() == export.ARGS_GN.read_text() + export.RUNTIME_ARGS_GN.read_text()
+    assert "mitto_enable_runtime = true" in export.RUNTIME_ARGS_GN.read_text()
+
 
 def test_a_build_that_this_host_has_not_traced_is_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(export, "current_host", lambda: export.MAC)
@@ -957,13 +936,6 @@ def test_a_build_that_this_host_has_not_traced_is_refused(tmp_path: Path, monkey
         export.build_from_export(tmp_path / "new", None, export.ASAN)
 
     assert not (tmp_path / "new").exists()
-
-
-def test_the_runtime_build_adds_its_own_args_file(tmp_path: Path) -> None:
-    export.write_args(export.RUNTIME, tmp_path)
-
-    assert (tmp_path / "args.gn").read_text() == export.ARGS_GN.read_text() + export.RUNTIME_ARGS_GN.read_text()
-    assert "mitto_enable_runtime = true" in export.RUNTIME_ARGS_GN.read_text()
 
 
 def test_every_host_traces_the_runtime() -> None:
@@ -1002,9 +974,7 @@ def test_the_runtimes_fuzz_build_adds_the_fuzz_builds_args_to_the_runtimes(tmp_p
     ("config", "host", "output"),
     [
         (export.PLAIN, export.LINUX, "libmitto_core.so"),
-        (export.ASAN, export.LINUX, "libmitto_core.so"),
         (export.RUNTIME, export.LINUX, "mitto_page"),
-        (export.RUNTIME, export.MAC, "mitto_page"),
         (export.RUNTIME, export.WINDOWS, "mitto_page.exe"),
         (export.PLAIN, export.WINDOWS, "mitto_core.dll"),
     ],

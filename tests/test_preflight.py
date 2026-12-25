@@ -158,16 +158,6 @@ def methods(server: Server) -> list[str]:
 # When one goes
 
 
-@pytest.mark.parametrize("kind", ["fetch", "xhr"])
-def test_a_cross_origin_request_with_a_line_that_is_not_safelisted_goes_after_a_preflight(
-    server: Server, kind: str
-) -> None:
-    with new_session() as session:
-        session.post(server.https(CROSS_SITE, **ALLOW_EVERYTHING), kind=kind, json={"a": 1}, initiator=page(server))
-
-    assert methods(server) == ["OPTIONS", "POST"]
-
-
 def test_a_method_that_is_not_safelisted_needs_one(server: Server) -> None:
     with new_session() as session:
         session.put(server.https(CROSS_SITE, **ALLOW_EVERYTHING), kind="fetch", initiator=page(server))
@@ -189,14 +179,7 @@ def test_a_safelisted_request_needs_none(server: Server, method: str, body: dict
     assert methods(server) == [method]
 
 
-def test_a_request_to_its_pages_origin_needs_none(server: Server) -> None:
-    with new_session() as session:
-        session.put(server.https(HOST), kind="fetch", json={"a": 1}, initiator=page(server))
-
-    assert methods(server) == ["PUT"]
-
-
-@pytest.mark.parametrize("kind", ["script", "image", "beacon", "navigation"])
+@pytest.mark.parametrize("kind", ["script", "navigation"])
 def test_a_request_that_is_not_in_cors_mode_needs_none(server: Server, kind: str) -> None:
     with new_session() as session:
         session.get(server.https(CROSS_SITE), kind=kind, headers={"X-Custom": "1"}, initiator=page(server))

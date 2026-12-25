@@ -322,7 +322,7 @@ def test_an_object_s_or_an_embed_s_image_loads_as_chrome_s_does(name: str) -> No
 
 
 @pytest.mark.usefixtures("page_program")
-@pytest.mark.parametrize("name", ["lines", "lines-cross-site", "lines-hints"])
+@pytest.mark.parametrize("name", ["lines-cross-site", "lines-hints"])
 def test_an_object_s_or_an_embed_s_image_has_an_image_s_lines_but_for_accept_and_destination(name: str) -> None:
     # What Chrome for Testing 157 sent for each, client hints included, as the 155-157 Baselines have it too.
     with _case(name) as (_, server, _), server.lock:

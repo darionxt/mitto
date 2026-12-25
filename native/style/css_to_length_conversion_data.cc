@@ -79,11 +79,10 @@ float Ic(const FontSizeStyle& style, float zoom) {
   if (!style.font) {
     return 0;
   }
-  // Blink takes the first font for U+6C34, which is the primary font while no
-  // font is a part of a family by unicode-range. Its advance is from top to
-  // bottom in upright vertical text.
+  // The first font for U+6C34, whose advance is from top to bottom in upright
+  // vertical text.
   const std::optional<float> full_width =
-      PrimaryFont(style).IdeographicInlineSize();
+      style.font->GetFont().PrimaryFontWithCjkWater().IdeographicInlineSize();
   return full_width ? Rezoom(*full_width, style, zoom) : Em(style, zoom);
 }
 

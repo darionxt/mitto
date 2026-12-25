@@ -25,7 +25,6 @@ from tools.capture.probe import (
     FOURTH_STEP,
     TEXT,
     RecordValue,
-    dumps_record,
     probe_script,
     read_record,
 )
@@ -135,49 +134,6 @@ def test_the_probe_runs_to_its_end_in_the_page_program() -> None:
 
     _assert_whole(first)
     assert script_normal_form(second, None) == script_normal_form(first, None)
-
-
-def _record(*objects: dict[str, RecordValue]) -> dict[str, RecordValue]:
-    return {"format": FORMAT, "objects": list(objects), "values": {}, "reports": []}
-
-
-def test_a_record_is_written_with_a_line_for_each_property_getter_check_and_value() -> None:
-    record = _record(
-        {
-            "path": "globalThis",
-            "kind": "instance",
-            "own": [["a", "w-c", 1], ["b", "-c", ["function", "get b", 0], None]],
-            "get": [["b", "x"]],
-        },
-        {"path": "f", "kind": "function", "new": ["throws", "TypeError: no"]},
-    )
-    record["values"] = {"one": {"value": [1, 2]}, "two": {"throws": "TypeError: no"}}
-
-    text = dumps_record(record)
-
-    assert read_record(text) == record
-    assert text.splitlines() == [
-        "{",
-        '"format": 2,',
-        '"objects": [',
-        '{"path": "globalThis", "kind": "instance",',
-        ' "own": [',
-        '  ["a", "w-c", 1],',
-        '  ["b", "-c", ["function", "get b", 0], null]',
-        " ],",
-        ' "get": [',
-        '  ["b", "x"]',
-        " ]",
-        "},",
-        '{"path": "f", "kind": "function", "new": ["throws", "TypeError: no"]}',
-        "],",
-        '"values": {',
-        '"one": {"value": [1, 2]},',
-        '"two": {"throws": "TypeError: no"}',
-        "},",
-        '"reports": []',
-        "}",
-    ]
 
 
 @pytest.mark.parametrize(

@@ -85,7 +85,10 @@ StyleResolverState::StyleResolverState(const Options& options)
                    : ComputedStyleBuilder(options.initial_style,
                                           options.parent_style,
                                           options.shadow_boundary)),
-      font_builder_(builder_, options.font_cache, options.quirks_mode) {
+      font_builder_(builder_,
+                    options.font_cache,
+                    options.quirks_mode,
+                    options.font_selector) {
   DCHECK_EQ(is_for_highlight(), !!options.originating_style);
   if (is_for_highlight()) {
     builder_.CopyHighlightPropertiesFrom(*options.originating_style);

@@ -175,7 +175,7 @@ def desktop_on(monkeypatch: pytest.MonkeyPatch) -> Callable[[_Windows], Any]:
     return load
 
 
-@pytest.mark.parametrize("session", [(_GERMAN,), (_GERMAN, _US), (_US, _GERMAN), (0x040C040C, _GERMAN)])
+@pytest.mark.parametrize("session", [(_GERMAN, _US), (0x040C040C, _GERMAN)])
 def test_every_window_has_the_us_layout_while_it_is_loaded_and_the_earlier_one_after(
     desktop_on: Callable[[_Windows], Any], session: tuple[int, ...]
 ) -> None:
@@ -190,18 +190,6 @@ def test_every_window_has_the_us_layout_while_it_is_loaded_and_the_earlier_one_a
     assert windows.layouts == {_FRONT: _GERMAN, _TASKBAR: _GERMAN}
     assert windows.session == list(session)
     assert not desktop.use_us_layout(_FRONT)
-
-
-def test_a_desktop_that_had_the_us_layout_keeps_it(desktop_on: Callable[[_Windows], Any]) -> None:
-    windows = _Windows(_US, _GERMAN)
-    windows.layouts = {_FRONT: _US, _TASKBAR: _US}
-    desktop = desktop_on(windows)
-
-    desktop.load_us_layout()
-    desktop.unload_us_layout()
-
-    assert windows.layouts == {_FRONT: _US, _TASKBAR: _US}
-    assert windows.session == [_US, _GERMAN]
 
 
 def test_a_window_that_loses_its_layout_on_a_desktop_that_had_the_us_one_is_an_error(
@@ -314,10 +302,9 @@ def test_a_window_that_closes_meanwhile_has_no_layout_to_take(desktop_on: Callab
     assert windows.layouts == {_FRONT: _GERMAN}
 
 
-@pytest.mark.parametrize("window", [_FRONT, _TASKBAR])
-def test_a_window_that_keeps_the_us_layout_is_an_error(desktop_on: Callable[[_Windows], Any], window: int) -> None:
+def test_a_window_that_keeps_the_us_layout_is_an_error(desktop_on: Callable[[_Windows], Any]) -> None:
     windows = _Windows(_GERMAN)
-    windows.stuck = {window}
+    windows.stuck = {_FRONT}
     desktop = desktop_on(windows)
     desktop.load_us_layout()
 

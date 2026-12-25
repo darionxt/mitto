@@ -29,9 +29,28 @@
 
 #include "mitto/fonts/font_description.h"
 
+#include <algorithm>
 #include <cmath>
 
+#include "base/check.h"
+
 namespace mitto::fonts {
+
+namespace {
+
+// Appends those of `descriptor` to `settings` whose tags `existing` lacks.
+template <typename T>
+void AppendMissing(base::span<const FontSetting<T>> descriptor,
+                   const std::vector<FontSetting<T>>& existing,
+                   std::vector<FontSetting<T>>& settings) {
+  for (const FontSetting<T>& setting : descriptor) {
+    if (!std::ranges::contains(existing, setting.tag, &FontSetting<T>::tag)) {
+      settings.push_back(setting);
+    }
+  }
+}
+
+}  // namespace
 
 FontStyle FontDescription::GetFontStyle() const {
   FontStyle font_style;
@@ -78,7 +97,65 @@ float FontDescription::EffectiveFontSize() const {
   // Ensure that the effective precision matches the font-cache precision. This
   // guarantees that the same precision is used regardless of cache status.
   constexpr float kPrecisionMultiplier = 100;
-  return floorf(computed_size * kPrecisionMultiplier) / kPrecisionMultiplier;
+  const float size =
+      size_adjust || has_size_adjust_descriptor ? adjusted_size : computed_size;
+  return floorf(size * kPrecisionMultiplier) / kPrecisionMultiplier;
+}
+
+float FontDescription::AdjustedSpecifiedSize() const {
+  return size_adjust || has_size_adjust_descriptor
+             ? specified_size * (adjusted_size / computed_size)
+             : specified_size;
+}
+
+FontSelectionRequest FontDescription::GetFontSelectionRequest() const {
+  return {.weight = FontSelectionValue(weight),
+          .width = FontSelectionValue(stretch),
+          .slope = FontSelectionValue(style)};
+}
+
+FontDescription FontDescription::SizeAdjustedFontDescription(
+    float descriptor) const {
+  // See note in: https://www.w3.org/TR/css-fonts-5/#font-size-adjust-prop
+  // When the font-size-adjust property is applied while a size-adjust
+  // descriptor is set, the latter must not have an effect
+  if (size_adjust) {
+    return *this;
+  }
+
+  // size-adjust should be applied at most once.
+  DCHECK(!has_size_adjust_descriptor);
+  FontDescription result(*this);
+  result.adjusted_size = computed_size * descriptor;
+  result.has_size_adjust_descriptor = true;
+  return result;
+}
+
+void FontDescription::MergeFontFeatureSettingsWithDescriptor(
+    base::span<const FontSetting<int>> descriptor) {
+  descriptor_feature_settings.clear();
+  AppendMissing(descriptor, feature_settings, descriptor_feature_settings);
+}
+
+void FontDescription::MergeFontVariationSettingsWithDescriptor(
+    base::span<const FontSetting<float>> descriptor) {
+  const std::vector<FontSetting<float>> own = variation_settings;
+  AppendMissing(descriptor, own, variation_settings);
+  std::ranges::stable_sort(variation_settings, {}, &FontSetting<float>::tag);
+}
+
+FontCacheKey FontDescription::CacheKey() const {
+  return {.size = EffectiveFontSize(),
+          .request = GetFontSelectionRequest(),
+          .size_adjust = size_adjust,
+          .variation_settings = variation_settings,
+          .orientation = orientation,
+          .optimizes_speed = optimizes_speed,
+          .optical_sizing = optical_sizing,
+          .is_synthetic_bold = is_synthetic_bold,
+          .is_synthetic_italic = is_synthetic_italic,
+          .synthetic_bold_allowed = synthetic_bold_allowed,
+          .synthetic_italic_allowed = synthetic_italic_allowed};
 }
 
 UScriptCode FontDescription::GetScriptForFont() const {

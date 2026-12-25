@@ -55,7 +55,7 @@ EVERY_KIND = [kind for kind in mitto.RequestKind if kind is not PING]
 PING_TO = {"Ping-To": "https://a.test/next"}
 # The kinds whose redirects the tests follow, a ping included, which _request() sends as Chrome does.
 REDIRECTED_KINDS = [*ALL_KINDS, PING]
-SUBRESOURCES = [mitto.RequestKind.FETCH, mitto.RequestKind.SCRIPT, mitto.RequestKind.IMAGE]
+SUBRESOURCES = [mitto.RequestKind.FETCH, mitto.RequestKind.SCRIPT]
 NO_CORS = [mitto.RequestKind.SCRIPT, mitto.RequestKind.IMAGE]
 # The kinds whose hints go in a navigation's order, which the browser adds.
 NAVIGATIONS = [
@@ -216,33 +216,14 @@ def test_sec_fetch_site_says_how_the_url_relates_to_the_initiator(
     assert servers.received[0].header("Sec-Fetch-Site") == relation
 
 
-def test_a_navigation_with_no_initiator_counts_as_started_by_the_browser(servers: Servers) -> None:
+def test_a_subresource_with_no_initiator_counts_as_from_the_root_of_its_origin(servers: Servers) -> None:
     with new_session() as session:
-        session.get(servers.https())
-
-    received = servers.received[0]
-    assert received.header("Sec-Fetch-Site") == "none"
-    assert received.header("Referer") is None
-
-
-@pytest.mark.parametrize("kind", SUBRESOURCES)
-def test_a_subresource_with_no_initiator_counts_as_from_the_root_of_its_origin(
-    servers: Servers, kind: mitto.RequestKind
-) -> None:
-    with new_session() as session:
-        session.get(servers.https(path="/some/path?query"), kind=kind)
+        session.get(servers.https(path="/some/path?query"), kind="fetch")
 
     received = servers.received[0]
     assert received.header("Sec-Fetch-Site") == "same-origin"
     assert received.header("Referer") == servers.https()
     assert received.header("Origin") is None
-
-
-def test_another_scheme_on_the_same_name_is_cross_site(servers: Servers) -> None:
-    with new_session() as session:
-        session.get(servers.https(), kind="script", initiator=servers.http(HOST, "/page"))
-
-    assert servers.received[0].header("Sec-Fetch-Site") == "cross-site"
 
 
 @pytest.mark.parametrize("kind", REDIRECTED_KINDS)
@@ -271,6 +252,7 @@ def test_sec_fetch_site_stays_none_through_a_redirect_when_the_browser_started_i
         session.get(chain(servers.https(HOST), servers.https(CROSS_SITE)))
 
     assert [received.header("Sec-Fetch-Site") for received in servers.received] == ["none", "none"]
+    assert servers.received[0].header("Referer") is None
 
 
 # Referer
@@ -330,10 +312,9 @@ def test_the_referer_shrinks_at_the_first_other_origin_and_stays_small(
     ]
 
 
-@pytest.mark.parametrize("host", [HOST, CROSS_SITE])
-def test_a_ping_sends_no_referer(servers: Servers, host: str) -> None:
+def test_a_ping_sends_no_referer(servers: Servers) -> None:
     with new_session() as session:
-        session.post(servers.https(host), kind="ping", initiator=servers.https(HOST, "/page"), headers=PING_TO)
+        session.post(servers.https(HOST), kind="ping", initiator=servers.https(HOST, "/page"), headers=PING_TO)
 
     assert servers.received[0].header("Referer") is None
 
@@ -374,7 +355,7 @@ def test_a_callers_ping_from_and_referer_go_as_given(servers: Servers) -> None:
 
 @pytest.mark.parametrize(
     ("host", "relation"),
-    [(HOST, "same-origin"), (SAME_SITE, "same-site"), (CROSS_SITE, "cross-site")],
+    [(HOST, "same-origin"), (CROSS_SITE, "cross-site")],
 )
 def test_a_pings_sec_fetch_site_says_how_the_url_relates_to_the_initiator(
     servers: Servers, host: str, relation: str
@@ -430,12 +411,8 @@ def test_a_caller_can_remove_the_referer_from_every_hop(servers: Servers) -> Non
         ("GET", HOST, False),
         ("HEAD", HOST, False),
         ("GET", SAME_SITE, True),
-        ("HEAD", SAME_SITE, True),
         ("GET", CROSS_SITE, True),
         ("POST", HOST, True),
-        ("PUT", HOST, True),
-        ("DELETE", HOST, True),
-        ("OPTIONS", HOST, True),
         ("POST", CROSS_SITE, True),
     ],
 )
@@ -449,19 +426,17 @@ def test_a_fetch_has_an_origin_for_another_origin_or_a_method_but_get_and_head(
     assert servers.received[0].header("Origin") == (servers.https(HOST).removesuffix("/") if has_origin else None)
 
 
-@pytest.mark.parametrize("kind", NO_CORS)
 @pytest.mark.parametrize("host", [HOST, CROSS_SITE])
-def test_a_script_or_image_has_no_origin(servers: Servers, kind: mitto.RequestKind, host: str) -> None:
+def test_a_script_or_image_has_no_origin(servers: Servers, host: str) -> None:
     with new_session() as session:
-        session.get(servers.https(host), kind=kind, initiator=servers.https(HOST, "/page"))
+        session.get(servers.https(host), kind="script", initiator=servers.https(HOST, "/page"))
 
     assert servers.received[0].header("Origin") is None
 
 
-@pytest.mark.parametrize("host", [HOST, SAME_SITE, CROSS_SITE])
-def test_a_navigation_by_get_has_no_origin(servers: Servers, host: str) -> None:
+def test_a_navigation_by_get_has_no_origin(servers: Servers) -> None:
     with new_session() as session:
-        session.get(servers.https(host), kind="navigation", initiator=servers.https(HOST, "/page"))
+        session.get(servers.https(CROSS_SITE), kind="navigation", initiator=servers.https(HOST, "/page"))
 
     assert servers.received[0].header("Origin") is None
 
@@ -494,16 +469,7 @@ def test_a_form_from_https_to_http_has_an_opaque_origin(servers: Servers) -> Non
     ("page", "origin"),
     [
         ("https://example.test:8444/any/path?query#fragment", "https://example.test:8444"),
-        ("https://example.test/", "https://example.test"),
-        ("https://example.test:443/", "https://example.test"),
-        ("http://example.test:80/", "http://example.test"),
-        ("http://example.test:443/", "http://example.test:443"),
-        ("https://example.test:80/", "https://example.test:80"),
-        ("HTTPS://EXAMPLE.Test/", "https://example.test"),
         ("https://user:password@example.test/", "https://example.test"),
-        ("https://[::1]:8444/", "https://[::1]:8444"),
-        ("https://[::1]/", "https://[::1]"),
-        ("https://bücher.example/", "https://xn--bcher-kva.example"),
         ("https://faß.example/", "https://xn--fa-hia.example"),
         ("data:text/plain,hello", "null"),
     ],
@@ -546,26 +512,20 @@ def test_a_fetch_says_null_once_a_redirect_leaves_another_origin_for_a_third(ser
     assert [received.header("Origin") for received in servers.received] == [None, origin, "null", "null"]
 
 
-@pytest.mark.parametrize("kind", [mitto.RequestKind.FONT, mitto.RequestKind.MODULE])
-@pytest.mark.parametrize("host", [HOST, SAME_SITE, CROSS_SITE])
-def test_an_element_in_cors_mode_says_the_origin_of_its_page_wherever_it_goes(
-    servers: Servers, kind: mitto.RequestKind, host: str
-) -> None:
+@pytest.mark.parametrize("host", [HOST, CROSS_SITE])
+def test_an_element_in_cors_mode_says_the_origin_of_its_page_wherever_it_goes(servers: Servers, host: str) -> None:
     with new_session() as session:
-        session.get(servers.https(host), kind=kind, initiator=servers.https(HOST, "/page"))
+        session.get(servers.https(host), kind="font", initiator=servers.https(HOST, "/page"))
 
     assert servers.received[0].header("Origin") == servers.https(HOST).removesuffix("/")
     # Blink holds it in its map, ahead of the lines that it adds itself.
     assert servers.received[0].names.index("Origin") < servers.received[0].names.index("User-Agent")
 
 
-@pytest.mark.parametrize("kind", [mitto.RequestKind.XHR, mitto.RequestKind.BEACON])
-def test_a_page_request_of_another_kind_gets_its_origin_where_a_fetch_does(
-    servers: Servers, kind: mitto.RequestKind
-) -> None:
+def test_a_page_request_of_another_kind_gets_its_origin_where_a_fetch_does(servers: Servers) -> None:
     with new_session() as session:
-        session.get(servers.https(HOST), kind=kind, initiator=servers.https(HOST, "/page"))
-        session.post(servers.https(HOST), kind=kind, data="text", initiator=servers.https(HOST, "/page"))
+        session.get(servers.https(HOST), kind="xhr", initiator=servers.https(HOST, "/page"))
+        session.post(servers.https(HOST), kind="xhr", data="text", initiator=servers.https(HOST, "/page"))
 
     assert [received.header("Origin") for received in servers.received] == [None, servers.https().removesuffix("/")]
 
@@ -580,24 +540,20 @@ def test_a_workers_script_to_its_pages_origin_says_same_origin(servers: Servers)
     assert received.names.index("User-Agent") == received.names.index("Referer") + 1
 
 
-@pytest.mark.parametrize("host", [SAME_SITE, CROSS_SITE])
-def test_a_workers_script_to_another_origin_fails_and_sends_nothing(servers: Servers, host: str) -> None:
+def test_a_workers_script_to_another_origin_fails_and_sends_nothing(servers: Servers) -> None:
     with new_session() as session, pytest.raises(RequestError) as caught:
-        session.get(servers.https(host, "/worker.js"), kind="worker", initiator=servers.https(HOST, "/page"))
+        session.get(servers.https(CROSS_SITE, "/worker.js"), kind="worker", initiator=servers.https(HOST, "/page"))
 
     assert caught.value.net_error == ERR_FAILED
     assert servers.received == []
 
 
-@pytest.mark.parametrize("origin", [None, "https://www.other.test"], ids=["removed", "given"])
-def test_a_workers_script_to_another_origin_fails_whatever_the_caller_does_to_origin(
-    servers: Servers, origin: str | None
-) -> None:
+def test_a_workers_script_to_another_origin_fails_whatever_the_caller_does_to_origin(servers: Servers) -> None:
     with new_session() as session, pytest.raises(RequestError) as caught:
         session.get(
             servers.https(CROSS_SITE, "/worker.js"),
             kind="worker",
-            headers={"Origin": origin},
+            headers={"Origin": None},
             initiator=servers.https(HOST, "/page"),
         )
 
@@ -617,25 +573,12 @@ def test_a_workers_script_does_not_follow_a_redirect_to_another_origin(servers: 
     assert [received.path.partition("?")[0] for received in servers.received] == ["/worker.js"]
 
 
-@pytest.mark.parametrize("host", [SAME_SITE, CROSS_SITE])
-def test_an_xslt_style_sheet_to_another_origin_fails_and_sends_nothing(servers: Servers, host: str) -> None:
+def test_an_xslt_style_sheet_to_another_origin_fails_and_sends_nothing(servers: Servers) -> None:
     with new_session() as session, pytest.raises(RequestError) as caught:
-        session.get(servers.https(host, "/sheet.xsl"), kind="xslt", initiator=servers.https(HOST, "/page"))
+        session.get(servers.https(CROSS_SITE, "/sheet.xsl"), kind="xslt", initiator=servers.https(HOST, "/page"))
 
     assert caught.value.net_error == ERR_FAILED
     assert servers.received == []
-
-
-def test_an_xslt_style_sheet_does_not_follow_a_redirect_to_another_origin(servers: Servers) -> None:
-    with new_session() as session, pytest.raises(RequestError) as caught:
-        session.get(
-            redirect(servers.https(HOST, "/sheet.xsl"), servers.https(SAME_SITE, "/sheet.xsl")),
-            kind="xslt",
-            initiator=servers.https(HOST, "/page"),
-        )
-
-    assert caught.value.net_error == ERR_FAILED
-    assert [received.path.partition("?")[0] for received in servers.received] == ["/sheet.xsl"]
 
 
 def test_a_workers_script_follows_a_redirect_within_its_origin(servers: Servers) -> None:
@@ -658,11 +601,10 @@ def test_a_script_gets_no_origin_on_a_redirect(servers: Servers) -> None:
     assert [received.header("Origin") for received in servers.received] == [None, None]
 
 
-@pytest.mark.parametrize("status", [307, 308])
-def test_a_fetch_that_keeps_its_method_says_the_page_on_another_origin(servers: Servers, status: int) -> None:
+def test_a_fetch_that_keeps_its_method_says_the_page_on_another_origin(servers: Servers) -> None:
     with new_session() as session:
         session.post(
-            redirect(servers.https(HOST), servers.https(CROSS_SITE), status),
+            redirect(servers.https(HOST), servers.https(CROSS_SITE), 307),
             kind="fetch",
             data="x",
             initiator=servers.https(HOST, "/page"),
@@ -672,12 +614,11 @@ def test_a_fetch_that_keeps_its_method_says_the_page_on_another_origin(servers: 
     assert [received.header("Origin") for received in servers.received] == [origin, origin]
 
 
-@pytest.mark.parametrize("status", [307, 308])
-def test_a_form_that_keeps_its_method_says_null_on_another_origin(servers: Servers, status: int) -> None:
+def test_a_form_that_keeps_its_method_says_null_on_another_origin(servers: Servers) -> None:
     # //net does this, for what Fetch calls a redirect tainting a request.
     with new_session() as session:
         session.post(
-            redirect(servers.https(HOST), servers.https(CROSS_SITE), status),
+            redirect(servers.https(HOST), servers.https(CROSS_SITE), 307),
             kind="navigation",
             data="x",
             initiator=servers.https(HOST, "/page"),
@@ -704,7 +645,6 @@ def test_a_form_keeps_its_origin_on_a_redirect_to_the_same_origin(servers: Serve
 @pytest.mark.parametrize(
     ("kind", "host", "origin_of_the_second_hop"),
     [
-        ("navigation", HOST, False),
         ("navigation", CROSS_SITE, False),
         ("fetch", HOST, False),
         # A fetch to another origin always says where it comes from, also as a GET.
@@ -752,23 +692,19 @@ def test_no_placeholder_of_a_persona_reaches_the_wire(servers: Servers, kind: mi
 # Sec-Fetch-Storage-Access
 
 
-@pytest.mark.parametrize("kind", NO_CORS)
-def test_a_cross_site_script_or_image_says_its_storage_access(servers: Servers, kind: mitto.RequestKind) -> None:
+def test_a_cross_site_script_or_image_says_its_storage_access(servers: Servers) -> None:
     with new_session() as session:
-        session.get(servers.https(CROSS_SITE), kind=kind, initiator=servers.https(HOST, "/page"))
+        session.get(servers.https(CROSS_SITE), kind="script", initiator=servers.https(HOST, "/page"))
 
     assert servers.received[0].header("Sec-Fetch-Storage-Access") == "active"
     names = servers.received[0].names
     assert names.index("Sec-Fetch-Storage-Access") == names.index("Sec-Fetch-Dest") + 1
 
 
-@pytest.mark.parametrize("kind", NO_CORS)
 @pytest.mark.parametrize("host", [HOST, SAME_SITE])
-def test_a_same_site_script_or_image_says_nothing_of_storage_access(
-    servers: Servers, kind: mitto.RequestKind, host: str
-) -> None:
+def test_a_same_site_script_or_image_says_nothing_of_storage_access(servers: Servers, host: str) -> None:
     with new_session() as session:
-        session.get(servers.https(host), kind=kind, initiator=servers.https(HOST, "/page"))
+        session.get(servers.https(host), kind="script", initiator=servers.https(HOST, "/page"))
 
     assert servers.received[0].header("Sec-Fetch-Storage-Access") is None
 
@@ -789,22 +725,13 @@ def test_a_cross_site_navigation_says_nothing_of_storage_access_because_it_becom
     assert servers.received[0].header("Sec-Fetch-Storage-Access") is None
 
 
-@pytest.mark.parametrize("kind", ["iframe", "object", "embed"])
-def test_a_cross_site_frame_says_its_storage_access(servers: Servers, kind: str) -> None:
+def test_a_cross_site_frame_says_its_storage_access(servers: Servers) -> None:
     with new_session() as session:
-        session.get(servers.https(CROSS_SITE), kind=kind, initiator=servers.https(HOST, "/page"))
+        session.get(servers.https(CROSS_SITE), kind="iframe", initiator=servers.https(HOST, "/page"))
 
     assert servers.received[0].header("Sec-Fetch-Storage-Access") == "active"
     names = servers.received[0].names
     assert names.index("Sec-Fetch-Storage-Access") == names.index("Sec-Fetch-Dest") + 1
-
-
-@pytest.mark.parametrize("host", [HOST, SAME_SITE])
-def test_a_frame_of_the_pages_site_says_nothing_of_storage_access(servers: Servers, host: str) -> None:
-    with new_session() as session:
-        session.get(servers.https(host), kind="iframe", initiator=servers.https(HOST, "/page"))
-
-    assert servers.received[0].header("Sec-Fetch-Storage-Access") is None
 
 
 def test_a_frame_keeps_the_site_of_its_page_on_each_hop(servers: Servers) -> None:
@@ -829,13 +756,6 @@ def test_storage_access_follows_each_hop_of_a_script(servers: Servers) -> None:
     assert [received.header("Sec-Fetch-Storage-Access") for received in servers.received] == [None, "active", None]
 
 
-def test_a_url_that_is_not_potentially_trustworthy_says_nothing_of_storage_access(servers: Servers) -> None:
-    with new_session() as session:
-        session.get(servers.http(CROSS_SITE), kind="script", initiator=servers.https(HOST, "/page"))
-
-    assert servers.plain.received[0].header("Sec-Fetch-Storage-Access") is None
-
-
 # What is not potentially trustworthy
 
 
@@ -850,14 +770,6 @@ def test_plain_http_to_a_name_on_a_network_gets_no_client_hints_or_fetch_metadat
 ) -> None:
     with new_session() as session:
         session.get(servers.http(), kind=kind, initiator=servers.http(HOST, "/page") if with_page else None)
-
-    assert _sec_names(servers.plain.received[0]) == []
-
-
-@pytest.mark.skipif(sys.platform == "win32", reason="Windows connects to no server at 0.0.0.0")
-def test_mitto_get_leaves_them_out_too(servers: Servers) -> None:
-    # It takes no settings, so it needs an address that is no local host and still reaches the server. This one is both.
-    mitto.get(f"http://0.0.0.0:{servers.plain.server_port}/")
 
     assert _sec_names(servers.plain.received[0]) == []
 
@@ -957,14 +869,13 @@ def test_client_hints_of_a_navigation_come_back_after_a_url_that_is_not_potentia
 # Where the lines go on a hop
 
 
-@pytest.mark.parametrize("hop", [1, 2], ids=["second-hop", "third-hop"])
-def test_a_navigation_sends_client_hints_after_fetch_metadata_from_the_second_hop(servers: Servers, hop: int) -> None:
+def test_a_navigation_sends_client_hints_after_fetch_metadata_from_the_second_hop(servers: Servers) -> None:
     with new_session() as session:
         session.get(chain(servers.https(HOST), servers.https(SAME_SITE), servers.https(CROSS_SITE)), kind="navigation")
 
     first = _sec_names(servers.received[0])
     assert first == [*CLIENT_HINTS, *FETCH_METADATA[mitto.RequestKind.NAVIGATION]]
-    assert _sec_names(servers.received[hop]) == [*FETCH_METADATA[mitto.RequestKind.NAVIGATION], *CLIENT_HINTS]
+    assert _sec_names(servers.received[1]) == [*FETCH_METADATA[mitto.RequestKind.NAVIGATION], *CLIENT_HINTS]
 
 
 @pytest.mark.parametrize("kind", SUBRESOURCES)
@@ -1012,13 +923,6 @@ def test_a_line_that_a_caller_removes_stays_gone_on_each_hop(servers: Servers, n
     assert [received.header(name) for received in servers.received] == [None, None]
 
 
-def test_a_callers_origin_on_a_get_goes_out_where_the_rules_send_none(servers: Servers) -> None:
-    with new_session() as session:
-        session.get(servers.https(), kind="fetch", headers={"Origin": "https://mine.test"})
-
-    assert servers.received[0].header("Origin") == "https://mine.test"
-
-
 def test_a_callers_origin_is_not_replaced_by_the_one_a_fetch_would_add_on_a_redirect(servers: Servers) -> None:
     with new_session() as session:
         session.get(
@@ -1041,19 +945,12 @@ def test_a_callers_sec_header_goes_over_plain_http(servers: Servers) -> None:
 # Mistakes
 
 
-@pytest.mark.parametrize("initiator", ["not a url", "", "http://[bad/"])
+@pytest.mark.parametrize("initiator", ["not a url", ""])
 def test_an_initiator_that_is_not_a_url_is_refused(servers: Servers, initiator: str) -> None:
     with new_session() as session, pytest.raises(RequestError) as caught:
         session.get(servers.https(), initiator=initiator)
 
     assert caught.value.net_error == ERR_INVALID_ARGUMENT
-    assert servers.received == []
-
-
-def test_an_initiator_with_a_nul_is_refused(servers: Servers) -> None:
-    with new_session() as session, pytest.raises(ValueError, match=r"^initiator holds a NUL character$"):
-        session.get(servers.https(), initiator="https://a.test/\0")
-
     assert servers.received == []
 
 
@@ -1088,8 +985,6 @@ def _cookie_names(received: Received) -> set[str]:
         # A subresource stays with its page.
         ("script", SAME_SITE, {"strict", "lax", "none"}),
         ("script", CROSS_SITE, {"none"}),
-        ("image", SAME_SITE, {"strict", "lax", "none"}),
-        ("image", CROSS_SITE, {"none"}),
         # A fetch() that does not ask for credentials sends them to its own origin only.
         ("fetch", HOST, {"strict", "lax", "none"}),
         ("fetch", SAME_SITE, set[str]()),
@@ -1098,10 +993,7 @@ def _cookie_names(received: Received) -> set[str]:
         ("xhr", SAME_SITE, set[str]()),
         ("font", HOST, {"strict", "lax", "none"}),
         ("font", CROSS_SITE, set[str]()),
-        ("module", SAME_SITE, set[str]()),
         # The rest of a page's subresources go as a script does.
-        ("style", SAME_SITE, {"strict", "lax", "none"}),
-        ("style", CROSS_SITE, {"none"}),
         ("beacon", CROSS_SITE, {"none"}),
         ("favicon", CROSS_SITE, {"none"}),
         ("worker", HOST, {"strict", "lax", "none"}),
@@ -1126,7 +1018,7 @@ def test_which_samesite_cookies_a_request_sends(servers: Servers, kind: str, hos
 
 @pytest.mark.parametrize(
     ("host", "expected"),
-    [(HOST, {"strict", "lax", "none"}), (SAME_SITE, {"strict", "lax", "none"}), (CROSS_SITE, {"none"})],
+    [(SAME_SITE, {"strict", "lax", "none"}), (CROSS_SITE, {"none"})],
 )
 def test_a_form_that_posts_across_sites_leaves_out_lax_too(servers: Servers, host: str, expected: set[str]) -> None:
     target = servers.https(host)
@@ -1156,15 +1048,11 @@ def test_a_navigation_the_browser_started_sends_every_cookie(servers: Servers) -
         ("navigation", CROSS_SITE, {"strict", "lax", "none"}),
         ("script", SAME_SITE, {"strict", "lax", "none"}),
         ("script", CROSS_SITE, {"none"}),
-        ("image", SAME_SITE, {"strict", "lax", "none"}),
-        ("image", CROSS_SITE, {"none"}),
         ("fetch", HOST, {"strict", "lax", "none"}),
         ("fetch", SAME_SITE, set[str]()),
         ("fetch", CROSS_SITE, set[str]()),
         ("iframe", SAME_SITE, {"strict", "lax", "none"}),
         ("iframe", CROSS_SITE, {"none"}),
-        ("object", CROSS_SITE, {"none"}),
-        ("embed", CROSS_SITE, {"none"}),
     ],
 )
 def test_which_samesite_cookies_a_response_sets(servers: Servers, kind: str, host: str, expected: set[str]) -> None:

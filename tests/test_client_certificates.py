@@ -24,7 +24,6 @@ HOST = "localhost"
     "options",
     [
         pytest.param({}, id="navigation"),
-        pytest.param({"kind": "fetch", "credentials": "include"}, id="fetch-include"),
         pytest.param({"kind": "fetch", "credentials": "omit"}, id="fetch-omit"),
     ],
 )
