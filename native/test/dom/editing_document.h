@@ -13,7 +13,7 @@
 #include "mitto/dom/element.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/position.h"
-#include "mitto/dom/selection_in_dom_tree.h"
+#include "mitto/dom/selection_template.h"
 #include "mitto/dom/window.h"
 #include "mitto/test/dom/styled_document.h"
 #include "v8/include/cppgc/macros.h"
@@ -83,6 +83,7 @@ std::string Dump(const Position& position);
 std::string Dump(const PositionInFlatTree& position);
 // The anchor and the focus, as `BR@beforeAnchor, BR@afterAnchor`.
 std::string Dump(const SelectionInDomTree& selection);
+std::string Dump(const SelectionInFlatTree& selection);
 
 }  // namespace mitto
 

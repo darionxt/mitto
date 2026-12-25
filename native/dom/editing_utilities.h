@@ -104,7 +104,9 @@ uint32_t NextGraphemeBoundaryOf(const Node& node, uint32_t current);
 // The nearest position past or before `position` where a caret may stand
 // (visible_units.h), or null.
 Position NextCandidate(const Position& position);
+PositionInFlatTree NextCandidate(const PositionInFlatTree& position);
 Position PreviousCandidate(const Position& position);
+PositionInFlatTree PreviousCandidate(const PositionInFlatTree& position);
 
 // Where `position` goes as `node`, which has a parent, is about to be removed:
 // to the place of `node` if it is in there, through the shadow trees too, and

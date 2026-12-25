@@ -3,8 +3,10 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
-// A selection and a range as pairs of positions in the DOM's tree, Blink's
-// SelectionInDomTree and EphemeralRange, which live on the stack.
+// A selection and a range as pairs of positions, Blink's SelectionTemplate and
+// EphemeralRangeTemplate, which live on the stack. Their tree is the
+// strategy's: the DOM's for SelectionInDomTree and EphemeralRange, and the flat
+// tree for SelectionInFlatTree and EphemeralRangeInFlatTree.
 //
 // Blink's selection has an affinity too, which says on which line a caret at a
 // line break is; nothing asks for it yet.
@@ -14,45 +16,55 @@
 // Upstream: third_party/blink/renderer/core/editing/ephemeral_range.h
 // Upstream: third_party/blink/renderer/core/editing/ephemeral_range.cc
 
-#ifndef MITTO_DOM_SELECTION_IN_DOM_TREE_H_
-#define MITTO_DOM_SELECTION_IN_DOM_TREE_H_
+#ifndef MITTO_DOM_SELECTION_TEMPLATE_H_
+#define MITTO_DOM_SELECTION_TEMPLATE_H_
 
+#include "mitto/dom/editing_forward.h"
 #include "mitto/dom/position.h"
 #include "v8/include/cppgc/macros.h"
 
 namespace mitto {
 
 // A start and an end, which is not before it, or both null for no range.
-class EphemeralRange {
+template <typename Strategy>
+class EphemeralRangeTemplate {
   CPPGC_STACK_ALLOCATED();
 
  public:
-  EphemeralRange() = default;
+  EphemeralRangeTemplate() = default;
   // An `end` that is the same point as `start` becomes `start`.
-  EphemeralRange(const Position& start, const Position& end);
+  EphemeralRangeTemplate(const PositionTemplate<Strategy>& start,
+                         const PositionTemplate<Strategy>& end);
 
-  const Position& StartPosition() const { return start_position_; }
-  const Position& EndPosition() const { return end_position_; }
+  const PositionTemplate<Strategy>& StartPosition() const {
+    return start_position_;
+  }
+  const PositionTemplate<Strategy>& EndPosition() const {
+    return end_position_;
+  }
   bool IsNull() const { return start_position_.IsNull(); }
   bool IsCollapsed() const { return start_position_ == end_position_; }
 
  private:
-  Position start_position_;
-  Position end_position_;
+  PositionTemplate<Strategy> start_position_;
+  PositionTemplate<Strategy> end_position_;
 };
 
 // An anchor and a focus, or both null for none.
-struct SelectionInDomTree {
+template <typename Strategy>
+struct SelectionTemplate {
   CPPGC_STACK_ALLOCATED();
 
  public:
   // A selection collapsed at `position`.
-  static SelectionInDomTree Collapsed(const Position& position);
+  static SelectionTemplate Collapsed(
+      const PositionTemplate<Strategy>& position);
   // SelectionTemplate::Builder::SetBaseAndExtentDeprecated(): from `anchor` to
   // `focus`, collapsed at `anchor` if both are the same point, at the one that
   // is not null, or none.
-  static SelectionInDomTree FromBaseAndExtent(const Position& anchor,
-                                              const Position& focus);
+  static SelectionTemplate FromBaseAndExtent(
+      const PositionTemplate<Strategy>& anchor,
+      const PositionTemplate<Strategy>& focus);
 
   bool IsNone() const { return anchor.IsNull(); }
   bool IsCaret() const { return anchor.IsNotNull() && anchor == focus; }
@@ -62,20 +74,25 @@ struct SelectionInDomTree {
   // position past the other takes, resets it, so working it out on each call
   // gives the same.
   bool IsAnchorFirst() const;
-  const Position& ComputeStartPosition() const {
+  const PositionTemplate<Strategy>& ComputeStartPosition() const {
     return IsAnchorFirst() ? anchor : focus;
   }
-  const Position& ComputeEndPosition() const {
+  const PositionTemplate<Strategy>& ComputeEndPosition() const {
     return IsAnchorFirst() ? focus : anchor;
   }
-  EphemeralRange ComputeRange() const;
+  EphemeralRangeTemplate<Strategy> ComputeRange() const;
 
-  bool operator==(const SelectionInDomTree&) const = default;
+  bool operator==(const SelectionTemplate&) const = default;
 
-  Position anchor;
-  Position focus;
+  PositionTemplate<Strategy> anchor;
+  PositionTemplate<Strategy> focus;
 };
+
+extern template class EphemeralRangeTemplate<EditingStrategy>;
+extern template class EphemeralRangeTemplate<EditingInFlatTreeStrategy>;
+extern template struct SelectionTemplate<EditingStrategy>;
+extern template struct SelectionTemplate<EditingInFlatTreeStrategy>;
 
 }  // namespace mitto
 
-#endif  // MITTO_DOM_SELECTION_IN_DOM_TREE_H_
+#endif  // MITTO_DOM_SELECTION_TEMPLATE_H_

@@ -29,9 +29,9 @@
 // the one of its place that is its canonical one, a candidate, by the layout,
 // which must be up to date.
 //
-// Blink has these for positions of the DOM's tree and of the flat tree. The
-// nearest places are found in the flat tree here too, but asked for in the
-// DOM's alone.
+// Each is for positions of the DOM's tree and of the flat tree. The nearest
+// places are found in the flat tree for both, and one of the DOM's tree is then
+// kept in the shadow tree of the position it was asked for.
 //
 // Upstream: third_party/blink/renderer/core/editing/visible_units.h
 // Upstream: third_party/blink/renderer/core/editing/visible_units.cc
@@ -50,6 +50,8 @@ namespace mitto {
 enum class EditingBoundaryCrossingRule : uint8_t {
   kCanCross,
   kCannotCross,
+  // It goes past what is not editable to the next that is.
+  kCanSkipOver,
 };
 
 // The first and the last position that look the same as `position`: next to a
@@ -61,19 +63,29 @@ Position MostBackwardCaretPosition(
     const Position& position,
     EditingBoundaryCrossingRule rule =
         EditingBoundaryCrossingRule::kCannotCross);
+PositionInFlatTree MostBackwardCaretPosition(
+    const PositionInFlatTree& position,
+    EditingBoundaryCrossingRule rule =
+        EditingBoundaryCrossingRule::kCannotCross);
 Position MostForwardCaretPosition(
     const Position& position,
+    EditingBoundaryCrossingRule rule =
+        EditingBoundaryCrossingRule::kCannotCross);
+PositionInFlatTree MostForwardCaretPosition(
+    const PositionInFlatTree& position,
     EditingBoundaryCrossingRule rule =
         EditingBoundaryCrossingRule::kCannotCross);
 
 // Whether a caret may stand at `position`, which is then a candidate.
 bool IsVisuallyEquivalentCandidate(const Position& position);
+bool IsVisuallyEquivalentCandidate(const PositionInFlatTree& position);
 
 // The candidate that stands for `position`: the first of its place, or else
 // the nearest one past or before it, in the same block and the same editing
 // host if there is one. Null where the nearest ones are in another host. This
 // is where Blink's VisiblePosition is.
 Position CanonicalPositionOf(const Position& position);
+PositionInFlatTree CanonicalPositionOf(const PositionInFlatTree& position);
 
 }  // namespace mitto
 

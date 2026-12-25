@@ -101,7 +101,7 @@
 #include <stdint.h>
 
 #include "mitto/dom/position.h"
-#include "mitto/dom/selection_in_dom_tree.h"
+#include "mitto/dom/selection_template.h"
 #include "mitto/dom/visible_selection.h"
 #include "v8/include/cppgc/garbage-collected.h"
 #include "v8/include/cppgc/macros.h"

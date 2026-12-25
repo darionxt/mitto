@@ -34,29 +34,35 @@
 #ifndef MITTO_DOM_VISIBLE_SELECTION_H_
 #define MITTO_DOM_VISIBLE_SELECTION_H_
 
-#include "mitto/dom/selection_in_dom_tree.h"
+#include "mitto/dom/editing_forward.h"
+#include "mitto/dom/position.h"
+#include "mitto/dom/selection_template.h"
 #include "v8/include/cppgc/macros.h"
 
 namespace mitto {
 
 class Element;
 
-class VisibleSelection {
+template <typename Strategy>
+class VisibleSelectionTemplate {
   CPPGC_STACK_ALLOCATED();
 
  public:
   // None.
-  VisibleSelection() = default;
+  VisibleSelectionTemplate() = default;
   // CreateVisibleSelection() of `selection`, whose document's layout must be
   // up to date. None where neither end has a place for a caret.
-  explicit VisibleSelection(const SelectionInDomTree& selection);
+  explicit VisibleSelectionTemplate(
+      const SelectionTemplate<Strategy>& selection);
 
-  const Position& Anchor() const { return selection_.anchor; }
-  const Position& Focus() const { return selection_.focus; }
-  const Position& Start() const {
+  const PositionTemplate<Strategy>& Anchor() const { return selection_.anchor; }
+  const PositionTemplate<Strategy>& Focus() const { return selection_.focus; }
+  const PositionTemplate<Strategy>& Start() const {
     return anchor_is_first_ ? Anchor() : Focus();
   }
-  const Position& End() const { return anchor_is_first_ ? Focus() : Anchor(); }
+  const PositionTemplate<Strategy>& End() const {
+    return anchor_is_first_ ? Focus() : Anchor();
+  }
   bool IsAnchorFirst() const { return anchor_is_first_; }
   bool IsNone() const { return selection_.IsNone(); }
   bool IsCaret() const { return selection_.IsCaret(); }
@@ -64,18 +70,21 @@ class VisibleSelection {
 
   // The least range that holds the selection, or for a caret the place after
   // the character before it, or null for none.
-  EphemeralRange ToNormalizedEphemeralRange() const;
+  EphemeralRangeTemplate<Strategy> ToNormalizedEphemeralRange() const;
 
   // The editing host that the start is in, or null.
   const Element* RootEditableElement() const;
 
  private:
-  SelectionInDomTree selection_;
+  SelectionTemplate<Strategy> selection_;
   bool anchor_is_first_ = true;
 };
 
 // `selection`'s ends as a range of the DOM has them, or null for none.
 EphemeralRange FirstEphemeralRangeOf(const VisibleSelection& selection);
+
+extern template class VisibleSelectionTemplate<EditingStrategy>;
+extern template class VisibleSelectionTemplate<EditingInFlatTreeStrategy>;
 
 }  // namespace mitto
 

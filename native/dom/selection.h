@@ -61,14 +61,11 @@ struct GetComposedRangesOptions;
 }  // namespace bindings
 
 class Document;
-class EphemeralRange;
 class FrameSelection;
 class Node;
 class Range;
 class StaticRange;
-class VisibleSelection;
 class Window;
-struct SelectionInDomTree;
 
 class Selection final : public bindings::ScriptWrappable {
  public:

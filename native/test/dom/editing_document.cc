@@ -233,4 +233,8 @@ std::string Dump(const SelectionInDomTree& selection) {
   return base::StrCat({Dump(selection.anchor), ", ", Dump(selection.focus)});
 }
 
+std::string Dump(const SelectionInFlatTree& selection) {
+  return base::StrCat({Dump(selection.anchor), ", ", Dump(selection.focus)});
+}
+
 }  // namespace mitto

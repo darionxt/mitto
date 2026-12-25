@@ -52,7 +52,7 @@
 #include "mitto/dom/node.h"
 #include "mitto/dom/node_traversal.h"
 #include "mitto/dom/position.h"
-#include "mitto/dom/selection_in_dom_tree.h"
+#include "mitto/dom/selection_template.h"
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/tree_scope.h"
 #include "mitto/dom/visible_units.h"

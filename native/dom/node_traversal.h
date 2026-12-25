@@ -62,8 +62,18 @@ class NodeTraversal {
   static Node* NextSkippingChildren(const Node& node) {
     return node.NextInTreeSkippingChildren(/*stay_within=*/nullptr);
   }
+  // The nodes after and before `node` in the order of the tree, or null. Next()
+  // stays in `stay_within`, if that is not null.
+  static Node* Next(const Node& node, const Node* stay_within = nullptr) {
+    return node.NextInTree(stay_within);
+  }
+  static Node* Previous(const Node& node, const Node* stay_within = nullptr);
   // The innermost node that both are in or are, or null.
   static Node* CommonAncestor(const Node& a, const Node& b);
+  // Whether `node` is in `ancestor`, and not `ancestor` itself.
+  static bool IsDescendantOf(const Node& node, const Node& ancestor) {
+    return &node != &ancestor && ancestor.IsInclusiveAncestorOf(node);
+  }
 };
 
 }  // namespace mitto

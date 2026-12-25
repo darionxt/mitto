@@ -43,7 +43,7 @@
 #include "mitto/dom/position.h"
 #include "mitto/dom/position_iterator.h"
 #include "mitto/dom/selection_adjuster.h"
-#include "mitto/dom/selection_in_dom_tree.h"
+#include "mitto/dom/selection_template.h"
 #include "mitto/geometry/physical_size.h"
 #include "mitto/layout/casting.h"
 #include "mitto/layout/inline/inline_node_data.h"
@@ -231,6 +231,300 @@ PositionInFlatTree AdjustPositionForBackwardIteration(
   return EditingPositionAfterAnchor(position);
 }
 
+// The place that `algorithm` finds in the flat tree from `position`, kept in
+// its shadow tree.
+Position MostBackwardOrForwardCaretPosition(
+    const Position& position,
+    EditingBoundaryCrossingRule rule,
+    PositionInFlatTree (*algorithm)(const PositionInFlatTree&,
+                                    EditingBoundaryCrossingRule)) {
+  if (position.IsNull()) {
+    return Position();
+  }
+  DCHECK(position.IsValidFor(*position.GetDocument()));
+
+  // Find the most backward or forward caret position in the flat tree.
+  const Position candidate =
+      ToPositionInDomTree(algorithm(ToPositionInFlatTree(position), rule));
+  if (candidate.IsNull()) {
+    return position;
+  }
+
+  // Fast path for common cases when there is no shadow involved.
+  const Node& position_anchor = *position.AnchorNode();
+  const Node& candidate_anchor = *candidate.AnchorNode();
+  if (!position_anchor.IsInShadowTree() && !IsShadowHost(position_anchor) &&
+      !candidate_anchor.IsInShadowTree() && !IsShadowHost(candidate_anchor)) {
+    return candidate;
+  }
+
+  // Adjust the candidate to avoid crossing shadow boundaries.
+  const auto selection =
+      SelectionInDomTree::FromBaseAndExtent(position, candidate);
+  if (selection.IsCaret()) {
+    return candidate;
+  }
+  const SelectionInDomTree shadow_adjusted_selection =
+      AdjustSelectionToAvoidCrossingShadowBoundaries(selection);
+  const Position& adjusted_candidate = shadow_adjusted_selection.focus;
+
+  // The adjusted candidate should be between the candidate and the original
+  // position. Otherwise, return the original position.
+  if (ComparePositions(position, candidate) ==
+      ComparePositions(candidate, adjusted_candidate)) {
+    return position;
+  }
+
+  // If we have to adjust the position, the editability may change, so avoid
+  // crossing editing boundaries if it's not allowed.
+  if (rule == EditingBoundaryCrossingRule::kCannotCross &&
+      selection != shadow_adjusted_selection) {
+    return AdjustSelectionToAvoidCrossingEditingBoundaries(
+               shadow_adjusted_selection)
+        .focus;
+  }
+  return adjusted_candidate;
+}
+
+// Returns true if the visually equivalent positions around have different
+// editability. A position is considered at editing boundary if one of the
+// following is true:
+// 1. It is the first position in the node and the next visually equivalent
+//    position is non editable.
+// 2. It is the last position in the node and the previous visually equivalent
+//    position is non editable.
+// 3. It is an editable position and both the next and previous visually
+//    equivalent positions are both non editable.
+template <typename Strategy>
+bool AtEditingBoundary(const PositionTemplate<Strategy>& position) {
+  const PositionTemplate<Strategy> next_position = MostForwardCaretPosition(
+      position, EditingBoundaryCrossingRule::kCanCross);
+  const bool next_is_not_editable =
+      next_position.IsNotNull() && !IsEditable(*next_position.AnchorNode());
+  if (position.AtFirstEditingPositionForNode() && next_is_not_editable) {
+    return true;
+  }
+
+  const PositionTemplate<Strategy> prev_position = MostBackwardCaretPosition(
+      position, EditingBoundaryCrossingRule::kCanCross);
+  const bool prev_is_not_editable =
+      prev_position.IsNotNull() && !IsEditable(*prev_position.AnchorNode());
+  if (position.AtLastEditingPositionForNode() && prev_is_not_editable) {
+    return true;
+  }
+
+  return next_is_not_editable && prev_is_not_editable;
+}
+
+// Whether a caret may stand at `position`, one of a text.
+template <typename Strategy>
+bool InRenderedText(const PositionTemplate<Strategy>& position) {
+  const Node& anchor_node = *position.AnchorNode();
+  const uint32_t offset_in_node = position.ComputeEditingOffset();
+  const auto* const text = DynamicTo<LayoutText>(
+      AssociatedLayoutObjectOf(anchor_node, offset_in_node));
+  if (!text) {
+    return false;
+  }
+
+  const uint32_t text_offset = offset_in_node - text->TextStartOffset();
+  if (!text->ContainsCaretOffset(text_offset)) {
+    return false;
+  }
+  // Return false for offsets inside composed characters.
+  // TODO(editing-dev): Previous/NextGraphemeBoundaryOf() work on DOM offsets,
+  // So they should use `offset_in_node` instead of `text_offset`.
+  return text_offset == text->CaretMinOffset() ||
+         text_offset ==
+             NextGraphemeBoundaryOf(anchor_node, PreviousGraphemeBoundaryOf(
+                                                     anchor_node, text_offset));
+}
+
+template <typename Strategy>
+PositionTemplate<Strategy> CanonicalizeCandidate(
+    const PositionTemplate<Strategy>& candidate) {
+  if (candidate.IsNull()) {
+    return PositionTemplate<Strategy>();
+  }
+  DCHECK(IsVisuallyEquivalentCandidate(candidate));
+  const PositionTemplate<Strategy> upstream =
+      MostBackwardCaretPosition(candidate);
+  return IsVisuallyEquivalentCandidate(upstream) ? upstream : candidate;
+}
+
+bool InSameBlock(const Node* original_node, const Node& new_position_node) {
+  if (!original_node) {
+    return false;
+  }
+
+  // If `new_position_node` is child node of `original_node`, they must be in
+  // the same block flow element.
+  if (&new_position_node != original_node &&
+      original_node->IsInclusiveAncestorOf(new_position_node)) {
+    return true;
+  }
+
+  const Element* const original_block =
+      EnclosingBlockFlowElement(*original_node);
+  // If both nodes are in editable elements, whether they are in the same block
+  // flow element depends on DOM hierarchy.
+  if (IsEditable(*original_node) && IsEditable(new_position_node)) {
+    return original_block &&
+           original_block->IsInclusiveAncestorOf(new_position_node);
+  }
+
+  return original_block == EnclosingBlockFlowElement(new_position_node);
+}
+
+template <typename Strategy>
+bool IsCandidate(const PositionTemplate<Strategy>& position) {
+  const Node* const anchor_node = position.AnchorNode();
+  if (!anchor_node) {
+    return false;
+  }
+
+  const LayoutObject* const layout_object = anchor_node->GetLayoutObject();
+  if (!layout_object || !IsVisible(*layout_object)) {
+    return false;
+  }
+
+  if (layout_object->IsBR()) {
+    // TODO(leviw) The condition should be
+    // `IsBeforeAnchor()`, but for now we still need to support legacy
+    // positions.
+    return !position.IsAfterAnchor() && !position.ComputeEditingOffset() &&
+           HasSelectableBox(Strategy::Parent(*anchor_node));
+  }
+
+  if (layout_object->IsText()) {
+    return layout_object->Style().IsSelectable() && anchor_node->IsTextNode() &&
+           InRenderedText(position);
+  }
+
+  if (IsSVGElement(*anchor_node)) {
+    // We don't consider SVG elements are contenteditable except for
+    // associated `layout_object` returns `IsText()` true.
+    return false;
+  }
+
+  if (IsDisplayInsideTable(anchor_node) ||
+      EditingIgnoresContent(*anchor_node)) {
+    return (position.AtFirstEditingPositionForNode() ||
+            position.AtLastEditingPositionForNode()) &&
+           HasSelectableBox(Strategy::Parent(*anchor_node));
+  }
+
+  if (anchor_node->GetDocument().DocumentElement() == anchor_node ||
+      anchor_node->IsDocumentNode()) {
+    return false;
+  }
+
+  if (!layout_object->Style().IsSelectable()) {
+    return false;
+  }
+
+  if (layout_object->IsLayoutBlockFlow() || layout_object->IsFlexibleBox() ||
+      layout_object->IsLayoutGrid()) {
+    if (!HasLogicalHeight(*To<LayoutBox>(layout_object)) &&
+        anchor_node->GetDocument().Body() != anchor_node) {
+      return false;
+    }
+    if (!HasRenderedNonAnonymousDescendantsWithHeight(*layout_object)) {
+      return position.AtFirstEditingPositionForNode();
+    }
+  }
+  return IsEditable(*anchor_node) && AtEditingBoundary(position);
+}
+
+template <typename Strategy>
+PositionTemplate<Strategy> CanonicalPosition(
+    const PositionTemplate<Strategy>& position) {
+  // FIXME (9535):  Canonicalizing to the leftmost candidate means that if
+  // we're at a line wrap, we will ask layoutObjects to paint downstream
+  // carets for other layoutObjects. To fix this, we need to either a) add
+  // code to all paintCarets to pass the responsibility off to the appropriate
+  // layoutObject for VisiblePosition's like these, or b) canonicalize to the
+  // rightmost candidate unless the affinity is upstream.
+  if (position.IsNull()) {
+    return PositionTemplate<Strategy>();
+  }
+
+  const PositionTemplate<Strategy> backward_candidate =
+      MostBackwardCaretPosition(position);
+  if (IsVisuallyEquivalentCandidate(backward_candidate)) {
+    return backward_candidate;
+  }
+
+  const PositionTemplate<Strategy> forward_candidate =
+      MostForwardCaretPosition(position);
+  if (IsVisuallyEquivalentCandidate(forward_candidate)) {
+    return forward_candidate;
+  }
+
+  // When neither upstream or downstream gets us to a candidate
+  // (upstream/downstream won't leave blocks or enter new ones), we search
+  // forward and backward until we find one.
+  const PositionTemplate<Strategy> next =
+      CanonicalizeCandidate(NextCandidate(position));
+  const PositionTemplate<Strategy> prev =
+      CanonicalizeCandidate(PreviousCandidate(position));
+
+  // The new position must be in the same editable element. Enforce that
+  // first. Unless the descent is from a non-editable html element to an
+  // editable body.
+  const Node* const node = position.ComputeContainerNode();
+  if (node && node->GetDocument().DocumentElement() == node &&
+      !IsEditable(*node) && node->GetDocument().Body() &&
+      IsEditable(*node->GetDocument().Body())) {
+    return next.IsNotNull() ? next : prev;
+  }
+
+  const Element* const editing_root = RootEditableElementOf(position);
+  // If the html element is editable, descending into its body will look like
+  // a descent from non-editable to editable content since
+  // `RootEditableElementOf()` always stops at the body.
+  if ((editing_root &&
+       editing_root->GetDocument().DocumentElement() == editing_root) ||
+      position.AnchorNode()->IsDocumentNode()) {
+    return next.IsNotNull() ? next : prev;
+  }
+
+  const bool prev_is_in_same_editable_element =
+      prev.IsNotNull() && RootEditableElementOf(prev) == editing_root;
+  const bool next_is_in_same_editable_element =
+      next.IsNotNull() && RootEditableElementOf(next) == editing_root;
+  if (prev_is_in_same_editable_element && !next_is_in_same_editable_element) {
+    return prev;
+  }
+
+  if (next_is_in_same_editable_element && !prev_is_in_same_editable_element) {
+    return next;
+  }
+
+  if (!next_is_in_same_editable_element && !prev_is_in_same_editable_element) {
+    // UsePositionIfIsVisuallyEquivalentCandidate is stable: where the editing
+    // roots of `prev` and `next` are other ones, an editable position that is a
+    // candidate itself stays.
+    if (editing_root && IsVisuallyEquivalentCandidate(position)) {
+      return position;
+    }
+    return PositionTemplate<Strategy>();
+  }
+
+  // The new position should be in the same block flow element. Favor that.
+  const bool next_is_same_original_block =
+      InSameBlock(node, *next.AnchorNode());
+  const bool prev_is_same_original_block =
+      InSameBlock(node, *prev.AnchorNode());
+  if (prev_is_same_original_block && !next_is_same_original_block) {
+    return prev;
+  }
+
+  return next;
+}
+
+}  // namespace
+
 // TODO(yosin): We should make `Most{Back,For}wardCaretPosition()` to work for
 // positions other than `kOffsetInAnchor`. When we convert `position` to
 // `kOffsetInAnchor`, following tests are failed:
@@ -239,9 +533,8 @@ PositionInFlatTree AdjustPositionForBackwardIteration(
 //  * editing/selection/skip-over-contenteditable.html
 // See also `AdjustForEditingBoundary()`. It has workaround for before/after
 // positions.
-PositionInFlatTree MostBackwardCaretPositionInFlatTree(
-    const PositionInFlatTree& position,
-    EditingBoundaryCrossingRule rule) {
+PositionInFlatTree MostBackwardCaretPosition(const PositionInFlatTree& position,
+                                             EditingBoundaryCrossingRule rule) {
   const Node* const start_node = position.AnchorNode();
   if (!start_node) {
     return PositionInFlatTree();
@@ -347,9 +640,8 @@ PositionInFlatTree MostBackwardCaretPositionInFlatTree(
   return last_visible.DeprecatedComputePosition();
 }
 
-PositionInFlatTree MostForwardCaretPositionInFlatTree(
-    const PositionInFlatTree& position,
-    EditingBoundaryCrossingRule rule) {
+PositionInFlatTree MostForwardCaretPosition(const PositionInFlatTree& position,
+                                            EditingBoundaryCrossingRule rule) {
   const Node* const start_node = position.AnchorNode();
   if (!start_node) {
     return PositionInFlatTree();
@@ -458,298 +750,32 @@ PositionInFlatTree MostForwardCaretPositionInFlatTree(
   return last_visible.DeprecatedComputePosition();
 }
 
-// The place that `algorithm` finds in the flat tree from `position`, kept in
-// its shadow tree.
-Position MostBackwardOrForwardCaretPosition(
-    const Position& position,
-    EditingBoundaryCrossingRule rule,
-    PositionInFlatTree (*algorithm)(const PositionInFlatTree&,
-                                    EditingBoundaryCrossingRule)) {
-  if (position.IsNull()) {
-    return Position();
-  }
-  DCHECK(position.IsValidFor(*position.GetDocument()));
-
-  // Find the most backward or forward caret position in the flat tree.
-  const Position candidate =
-      ToPositionInDomTree(algorithm(ToPositionInFlatTree(position), rule));
-  if (candidate.IsNull()) {
-    return position;
-  }
-
-  // Fast path for common cases when there is no shadow involved.
-  const Node& position_anchor = *position.AnchorNode();
-  const Node& candidate_anchor = *candidate.AnchorNode();
-  if (!position_anchor.IsInShadowTree() && !IsShadowHost(position_anchor) &&
-      !candidate_anchor.IsInShadowTree() && !IsShadowHost(candidate_anchor)) {
-    return candidate;
-  }
-
-  // Adjust the candidate to avoid crossing shadow boundaries.
-  const auto selection =
-      SelectionInDomTree::FromBaseAndExtent(position, candidate);
-  if (selection.IsCaret()) {
-    return candidate;
-  }
-  const SelectionInDomTree shadow_adjusted_selection =
-      AdjustSelectionToAvoidCrossingShadowBoundaries(selection);
-  const Position& adjusted_candidate = shadow_adjusted_selection.focus;
-
-  // The adjusted candidate should be between the candidate and the original
-  // position. Otherwise, return the original position.
-  if (ComparePositions(position, candidate) ==
-      ComparePositions(candidate, adjusted_candidate)) {
-    return position;
-  }
-
-  // If we have to adjust the position, the editability may change, so avoid
-  // crossing editing boundaries if it's not allowed.
-  if (rule == EditingBoundaryCrossingRule::kCannotCross &&
-      selection != shadow_adjusted_selection) {
-    return AdjustSelectionToAvoidCrossingEditingBoundaries(
-               shadow_adjusted_selection)
-        .focus;
-  }
-  return adjusted_candidate;
-}
-
-// Returns true if the visually equivalent positions around have different
-// editability. A position is considered at editing boundary if one of the
-// following is true:
-// 1. It is the first position in the node and the next visually equivalent
-//    position is non editable.
-// 2. It is the last position in the node and the previous visually equivalent
-//    position is non editable.
-// 3. It is an editable position and both the next and previous visually
-//    equivalent positions are both non editable.
-bool AtEditingBoundary(const Position& position) {
-  const Position next_position = MostForwardCaretPosition(
-      position, EditingBoundaryCrossingRule::kCanCross);
-  const bool next_is_not_editable =
-      next_position.IsNotNull() && !IsEditable(*next_position.AnchorNode());
-  if (position.AtFirstEditingPositionForNode() && next_is_not_editable) {
-    return true;
-  }
-
-  const Position prev_position = MostBackwardCaretPosition(
-      position, EditingBoundaryCrossingRule::kCanCross);
-  const bool prev_is_not_editable =
-      prev_position.IsNotNull() && !IsEditable(*prev_position.AnchorNode());
-  if (position.AtLastEditingPositionForNode() && prev_is_not_editable) {
-    return true;
-  }
-
-  return next_is_not_editable && prev_is_not_editable;
-}
-
-// Whether a caret may stand at `position`, one of a text.
-bool InRenderedText(const Position& position) {
-  const Node& anchor_node = *position.AnchorNode();
-  const uint32_t offset_in_node = position.ComputeEditingOffset();
-  const auto* const text = DynamicTo<LayoutText>(
-      AssociatedLayoutObjectOf(anchor_node, offset_in_node));
-  if (!text) {
-    return false;
-  }
-
-  const uint32_t text_offset = offset_in_node - text->TextStartOffset();
-  if (!text->ContainsCaretOffset(text_offset)) {
-    return false;
-  }
-  // Return false for offsets inside composed characters.
-  // TODO(editing-dev): Previous/NextGraphemeBoundaryOf() work on DOM offsets,
-  // So they should use `offset_in_node` instead of `text_offset`.
-  return text_offset == text->CaretMinOffset() ||
-         text_offset ==
-             NextGraphemeBoundaryOf(anchor_node, PreviousGraphemeBoundaryOf(
-                                                     anchor_node, text_offset));
-}
-
-Position CanonicalizeCandidate(const Position& candidate) {
-  if (candidate.IsNull()) {
-    return Position();
-  }
-  DCHECK(IsVisuallyEquivalentCandidate(candidate));
-  const Position upstream = MostBackwardCaretPosition(candidate);
-  return IsVisuallyEquivalentCandidate(upstream) ? upstream : candidate;
-}
-
-bool InSameBlock(const Node* original_node, const Node& new_position_node) {
-  if (!original_node) {
-    return false;
-  }
-
-  // If `new_position_node` is child node of `original_node`, they must be in
-  // the same block flow element.
-  if (&new_position_node != original_node &&
-      original_node->IsInclusiveAncestorOf(new_position_node)) {
-    return true;
-  }
-
-  const Element* const original_block =
-      EnclosingBlockFlowElement(*original_node);
-  // If both nodes are in editable elements, whether they are in the same block
-  // flow element depends on DOM hierarchy.
-  if (IsEditable(*original_node) && IsEditable(new_position_node)) {
-    return original_block &&
-           original_block->IsInclusiveAncestorOf(new_position_node);
-  }
-
-  return original_block == EnclosingBlockFlowElement(new_position_node);
-}
-
-}  // namespace
-
 Position MostBackwardCaretPosition(const Position& position,
                                    EditingBoundaryCrossingRule rule) {
-  return MostBackwardOrForwardCaretPosition(
-      position, rule, MostBackwardCaretPositionInFlatTree);
+  return MostBackwardOrForwardCaretPosition(position, rule,
+                                            MostBackwardCaretPosition);
 }
 
 Position MostForwardCaretPosition(const Position& position,
                                   EditingBoundaryCrossingRule rule) {
   return MostBackwardOrForwardCaretPosition(position, rule,
-                                            MostForwardCaretPositionInFlatTree);
+                                            MostForwardCaretPosition);
 }
 
 bool IsVisuallyEquivalentCandidate(const Position& position) {
-  const Node* const anchor_node = position.AnchorNode();
-  if (!anchor_node) {
-    return false;
-  }
+  return IsCandidate(position);
+}
 
-  const LayoutObject* const layout_object = anchor_node->GetLayoutObject();
-  if (!layout_object || !IsVisible(*layout_object)) {
-    return false;
-  }
-
-  if (layout_object->IsBR()) {
-    // TODO(leviw) The condition should be
-    // `IsBeforeAnchor()`, but for now we still need to support legacy
-    // positions.
-    return !position.IsAfterAnchor() && !position.ComputeEditingOffset() &&
-           HasSelectableBox(anchor_node->ParentNode());
-  }
-
-  if (layout_object->IsText()) {
-    return layout_object->Style().IsSelectable() && anchor_node->IsTextNode() &&
-           InRenderedText(position);
-  }
-
-  if (IsSVGElement(*anchor_node)) {
-    // We don't consider SVG elements are contenteditable except for
-    // associated `layout_object` returns `IsText()` true.
-    return false;
-  }
-
-  if (IsDisplayInsideTable(anchor_node) ||
-      EditingIgnoresContent(*anchor_node)) {
-    return (position.AtFirstEditingPositionForNode() ||
-            position.AtLastEditingPositionForNode()) &&
-           HasSelectableBox(anchor_node->ParentNode());
-  }
-
-  if (anchor_node->GetDocument().DocumentElement() == anchor_node ||
-      anchor_node->IsDocumentNode()) {
-    return false;
-  }
-
-  if (!layout_object->Style().IsSelectable()) {
-    return false;
-  }
-
-  if (layout_object->IsLayoutBlockFlow() || layout_object->IsFlexibleBox() ||
-      layout_object->IsLayoutGrid()) {
-    if (!HasLogicalHeight(*To<LayoutBox>(layout_object)) &&
-        anchor_node->GetDocument().Body() != anchor_node) {
-      return false;
-    }
-    if (!HasRenderedNonAnonymousDescendantsWithHeight(*layout_object)) {
-      return position.AtFirstEditingPositionForNode();
-    }
-  }
-  return IsEditable(*anchor_node) && AtEditingBoundary(position);
+bool IsVisuallyEquivalentCandidate(const PositionInFlatTree& position) {
+  return IsCandidate(position);
 }
 
 Position CanonicalPositionOf(const Position& position) {
-  // FIXME (9535):  Canonicalizing to the leftmost candidate means that if
-  // we're at a line wrap, we will ask layoutObjects to paint downstream
-  // carets for other layoutObjects. To fix this, we need to either a) add
-  // code to all paintCarets to pass the responsibility off to the appropriate
-  // layoutObject for VisiblePosition's like these, or b) canonicalize to the
-  // rightmost candidate unless the affinity is upstream.
-  if (position.IsNull()) {
-    return Position();
-  }
+  return CanonicalPosition(position);
+}
 
-  const Position backward_candidate = MostBackwardCaretPosition(position);
-  if (IsVisuallyEquivalentCandidate(backward_candidate)) {
-    return backward_candidate;
-  }
-
-  const Position forward_candidate = MostForwardCaretPosition(position);
-  if (IsVisuallyEquivalentCandidate(forward_candidate)) {
-    return forward_candidate;
-  }
-
-  // When neither upstream or downstream gets us to a candidate
-  // (upstream/downstream won't leave blocks or enter new ones), we search
-  // forward and backward until we find one.
-  const Position next = CanonicalizeCandidate(NextCandidate(position));
-  const Position prev = CanonicalizeCandidate(PreviousCandidate(position));
-
-  // The new position must be in the same editable element. Enforce that
-  // first. Unless the descent is from a non-editable html element to an
-  // editable body.
-  const Node* const node = position.ComputeContainerNode();
-  if (node && node->GetDocument().DocumentElement() == node &&
-      !IsEditable(*node) && node->GetDocument().Body() &&
-      IsEditable(*node->GetDocument().Body())) {
-    return next.IsNotNull() ? next : prev;
-  }
-
-  const Element* const editing_root = RootEditableElementOf(position);
-  // If the html element is editable, descending into its body will look like
-  // a descent from non-editable to editable content since
-  // `RootEditableElementOf()` always stops at the body.
-  if ((editing_root &&
-       editing_root->GetDocument().DocumentElement() == editing_root) ||
-      position.AnchorNode()->IsDocumentNode()) {
-    return next.IsNotNull() ? next : prev;
-  }
-
-  const bool prev_is_in_same_editable_element =
-      prev.IsNotNull() && RootEditableElementOf(prev) == editing_root;
-  const bool next_is_in_same_editable_element =
-      next.IsNotNull() && RootEditableElementOf(next) == editing_root;
-  if (prev_is_in_same_editable_element && !next_is_in_same_editable_element) {
-    return prev;
-  }
-
-  if (next_is_in_same_editable_element && !prev_is_in_same_editable_element) {
-    return next;
-  }
-
-  if (!next_is_in_same_editable_element && !prev_is_in_same_editable_element) {
-    // UsePositionIfIsVisuallyEquivalentCandidate is stable: where the editing
-    // roots of `prev` and `next` are other ones, an editable position that is a
-    // candidate itself stays.
-    if (editing_root && IsVisuallyEquivalentCandidate(position)) {
-      return position;
-    }
-    return Position();
-  }
-
-  // The new position should be in the same block flow element. Favor that.
-  const bool next_is_same_original_block =
-      InSameBlock(node, *next.AnchorNode());
-  const bool prev_is_same_original_block =
-      InSameBlock(node, *prev.AnchorNode());
-  if (prev_is_same_original_block && !next_is_same_original_block) {
-    return prev;
-  }
-
-  return next;
+PositionInFlatTree CanonicalPositionOf(const PositionInFlatTree& position) {
+  return CanonicalPosition(position);
 }
 
 }  // namespace mitto

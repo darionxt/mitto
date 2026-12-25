@@ -50,9 +50,9 @@
 
 #include <string>
 
-namespace mitto {
+#include "mitto/dom/editing_forward.h"
 
-class EphemeralRange;
+namespace mitto {
 
 // Blink's PlainText() with the settings of DomSelection::toString(). Both ends
 // of `range` are in one tree scope, whose document's layout is up to date. ""

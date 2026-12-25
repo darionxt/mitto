@@ -410,30 +410,54 @@ uint32_t NextGraphemeBoundaryOf(const Node& node, uint32_t current) {
   return static_cast<uint32_t>(text::NextGraphemeBoundary(data, current));
 }
 
-Position NextCandidate(const Position& position) {
-  PositionIterator iterator(position);
+namespace {
+
+template <typename Strategy>
+PositionTemplate<Strategy> NextCandidateAlgorithm(
+    const PositionTemplate<Strategy>& position) {
+  PositionIteratorAlgorithm<Strategy> iterator(position);
   iterator.Increment();
   while (!iterator.AtEnd()) {
-    const Position candidate = iterator.ComputePosition();
+    const PositionTemplate<Strategy> candidate = iterator.ComputePosition();
     if (IsVisuallyEquivalentCandidate(candidate)) {
       return candidate;
     }
     iterator.Increment();
   }
-  return Position();
+  return PositionTemplate<Strategy>();
 }
 
-Position PreviousCandidate(const Position& position) {
-  PositionIterator iterator(position);
+template <typename Strategy>
+PositionTemplate<Strategy> PreviousCandidateAlgorithm(
+    const PositionTemplate<Strategy>& position) {
+  PositionIteratorAlgorithm<Strategy> iterator(position);
   iterator.Decrement();
   while (!iterator.AtStart()) {
-    const Position candidate = iterator.ComputePosition();
+    const PositionTemplate<Strategy> candidate = iterator.ComputePosition();
     if (IsVisuallyEquivalentCandidate(candidate)) {
       return candidate;
     }
     iterator.Decrement();
   }
-  return Position();
+  return PositionTemplate<Strategy>();
+}
+
+}  // namespace
+
+Position NextCandidate(const Position& position) {
+  return NextCandidateAlgorithm(position);
+}
+
+PositionInFlatTree NextCandidate(const PositionInFlatTree& position) {
+  return NextCandidateAlgorithm(position);
+}
+
+Position PreviousCandidate(const Position& position) {
+  return PreviousCandidateAlgorithm(position);
+}
+
+PositionInFlatTree PreviousCandidate(const PositionInFlatTree& position) {
+  return PreviousCandidateAlgorithm(position);
 }
 
 Position ComputePositionForNodeRemoval(const Position& position,

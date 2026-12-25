@@ -44,7 +44,7 @@
 #include "mitto/dom/html_element.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/position.h"
-#include "mitto/dom/selection_in_dom_tree.h"
+#include "mitto/dom/selection_template.h"
 #include "mitto/test/dom/editing_document.h"
 #include "mitto/test/unit_test.h"
 
