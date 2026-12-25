@@ -47,22 +47,18 @@ bool IsHanScript(UScriptCode script) {
          script == USCRIPT_BOPOMOFO;
 }
 
-// The scripts that Unicode gives a character beside its own, or an empty list
-// if it has none or ICU does not tell them.
-UScriptCodeList GetScriptExtensions(UChar32 ch) {
+// Sets `list` to the scripts that Unicode gives a character beside its own, or
+// to none if it has none or ICU does not tell them.
+void GetScriptExtensions(UChar32 ch, UScriptCodeList& list) {
   UErrorCode status = U_ZERO_ERROR;
-  UScriptCodeList list(kMaxUnicodeScriptExtensions);
+  list.resize(kMaxUnicodeScriptExtensions);
   const int32_t count = uscript_getScriptExtensions(
       ch, list.data(), static_cast<int32_t>(list.size()), &status);
   if (status == U_BUFFER_OVERFLOW_ERROR) {
     // Allow this, we'll just use what we have.
-    return list;
+    return;
   }
-  if (U_FAILURE(status)) {
-    return {};
-  }
-  list.resize(static_cast<size_t>(count));
-  return list;
+  list.resize(U_SUCCESS(status) ? static_cast<size_t>(count) : 0);
 }
 
 // This function updates the script list to the Han ideographic-based scripts if
@@ -93,34 +89,38 @@ void FixScriptsByEastAsianWidth(UChar32 ch, UScriptCodeList& set) {
       width == U_EA_HALFWIDTH) {
     // Replace the list with the list of Han ideographic scripts, as seen for
     // U+300C in https://www.unicode.org/Public/UNIDATA/ScriptExtensions.txt.
-    static const base::NoDestructor<UScriptCodeList> han_scripts(
-        GetScriptExtensions(kLeftCornerBracket));
+    static const base::NoDestructor<UScriptCodeList> han_scripts([] {
+      UScriptCodeList scripts;
+      GetScriptExtensions(kLeftCornerBracket, scripts);
+      return scripts;
+    }());
     CHECK(!han_scripts->empty());
     set = *han_scripts;
   }
 }
 
-// Gives the scripts of a character in a certain priority order, which is
+// Sets `scripts` to those of a character in a certain priority order, which is
 // essential for MergeSets() to work correctly: its own, and those that Unicode
-// extends it with.
-UScriptCodeList GetScripts(UChar32 ch) {
+// extends it with. The list keeps its memory from one character to the next.
+void GetScripts(UChar32 ch, UScriptCodeList& scripts) {
   UErrorCode status = U_ZERO_ERROR;
   const UScriptCode primary_script = GetScriptForOpenType(ch, &status);
   if (primary_script == USCRIPT_HIRAGANA && U_SUCCESS(status)) {
     // Collapse all hana into one category (see GetScriptForOpenType()). All
     // hana have only a single script extension, namely itself.
-    return {primary_script};
+    scripts.assign(1, primary_script);
+    return;
   }
 
   // GetScriptExtensions() does not need to be collated to USCRIPT_HIRAGANA
   // because when ScriptExtensions contains Kana, it contains Hira as well, and
   // Hira is always before Kana.
-  UScriptCodeList scripts = GetScriptExtensions(ch);
+  GetScriptExtensions(ch, scripts);
   if (scripts.empty() || primary_script == scripts.front()) {
     // Only one script (might be common or inherited -- these are never in
     // the extensions unless they're the only script), or extensions are in
     // priority order already.
-    return scripts;
+    return;
   }
 
   if (primary_script != USCRIPT_INHERITED && primary_script != USCRIPT_COMMON &&
@@ -135,14 +135,14 @@ UScriptCodeList GetScripts(UChar32 ch) {
     } else {
       std::swap(scripts.front(), *found);
     }
-    return scripts;
+    return;
   }
 
   if (primary_script == USCRIPT_COMMON) {
     if (scripts.size() == 1) {
       // Common with a preferred script. Keep common at head.
       scripts.insert(scripts.begin(), primary_script);
-      return scripts;
+      return;
     }
 
     // Ignore common. Find the preferred script of the multiple scripts that
@@ -153,7 +153,7 @@ UScriptCodeList GetScripts(UChar32 ch) {
         std::swap(scripts[0], scripts[i]);
       }
     }
-    return scripts;
+    return;
   }
 
   // The primary is inherited, and there are other scripts. Put inherited at
@@ -165,7 +165,6 @@ UScriptCodeList GetScripts(UChar32 ch) {
       std::swap(scripts[1], scripts[i]);
     }
   }
-  return scripts;
 }
 
 }  // namespace
@@ -177,7 +176,7 @@ ScriptRunIterator::ScriptRunIterator(std::u16string_view text) : text_(text) {
   // choosing the script of the first consumed character.
   current_set_.push_back(USCRIPT_COMMON);
   U16_NEXT(text_, ahead_pos_, length(), ahead_character_);
-  ahead_set_ = GetScripts(ahead_character_);
+  GetScripts(ahead_character_, ahead_set_);
 }
 
 ScriptRunIterator::~ScriptRunIterator() = default;
@@ -380,7 +379,7 @@ bool ScriptRunIterator::Fetch(uint32_t* pos, UChar32* ch) {
 bool ScriptRunIterator::FetchNextCharacter() {
   U16_NEXT(text_, ahead_pos_, length(), ahead_character_);
 
-  ahead_set_ = GetScripts(ahead_character_);
+  GetScripts(ahead_character_, ahead_set_);
   if (ahead_set_.empty()) {
     // No scripts for this character, so we just terminate processing this text.
     return false;

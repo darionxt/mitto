@@ -141,4 +141,15 @@ TEST(RunSegmenterTest, JapaneseCase) {
                   {u"\u3044\u308D\u306F", USCRIPT_HIRAGANA, kKeep, kText}});
 }
 
+// The danda belongs to many scripts. A character fills the list of the one two
+// places before it, and none of the danda's scripts stays there.
+TEST(RunSegmenterTest, ManyScriptsBeforeOne) {
+  CheckRunsMixed({{u"\u0964\u0964", USCRIPT_BENGALI, kSideways, kText},
+                  {u"a", USCRIPT_LATIN, kSideways, kText},
+                  {u"\u0964\u0964", USCRIPT_BENGALI, kSideways, kText},
+                  {u"\u3042", USCRIPT_HIRAGANA, kKeep, kText},
+                  {u"\u0964\u0964", USCRIPT_BENGALI, kSideways, kText},
+                  {u"\u0431", USCRIPT_CYRILLIC, kSideways, kText}});
+}
+
 }  // namespace mitto::fonts
