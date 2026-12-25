@@ -30,9 +30,6 @@
 // Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2012 Apple Inc.
 //               All rights reserved.
 // Copyright (C) 2009 Google Inc. All rights reserved.
-// Copyright (C) 2003, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc. All
-// rights reserved.
-// Copyright (C) 2006 Graham Dennis (graham.dennis@gmail.com)
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -92,7 +89,8 @@
 // Upstream: third_party/blink/renderer/core/layout/layout_object.h
 // Upstream: third_party/blink/renderer/core/layout/layout_view.cc
 // Upstream: third_party/blink/renderer/core/scroll/scrollable_area.cc
-// Upstream: third_party/blink/renderer/core/style/computed_style.h
+
+#include "mitto/dom/element_geometry.h"
 
 #include <algorithm>
 #include <string_view>
@@ -163,10 +161,9 @@ bool IsPlacedByInlineBox(const LayoutObject& layout_object) {
 
 // Whether the geometry that layout gives `layout_object` may not be Chrome's:
 // once a box of the document is laid out by what only stands in for its kind
-// of layout, as a grid is; for a box that an inline box places; and for an
-// inline box or text, which have no rects yet.
+// of layout, as a table is, and for what an inline box places.
 bool IsKnownGapOfLayout(const LayoutObject& layout_object) {
-  return layout_object.View()->HasStandInLayout() || !layout_object.IsBox() ||
+  return layout_object.View()->HasStandInLayout() ||
          IsPlacedByInlineBox(layout_object);
 }
 
@@ -189,34 +186,24 @@ void ReportIfKnownGapOfLayout(const Element& element, std::string_view member) {
   }
 }
 
-// Whether a transform moves `layout_object` or a box that it is in, which the
-// mappings do not apply yet: that of transform, translate, rotate, scale or a
-// motion path, as ComputedStyle::HasTransform() has them, on a box, as
-// LayoutObject::HasTransform() takes them, which an inline box ignores. An
-// animation changes no style yet, so it moves nothing here either.
-bool IsInTransformedBox(const LayoutObject& layout_object) {
+// Whether `layout_object`, or a box that it is in, has a motion path that the
+// mappings do not follow as Chrome does.
+bool IsOnKnownGapOfMotionPath(const LayoutObject& layout_object) {
   for (const LayoutObject* object = &layout_object;
        object && !object->IsLayoutView(); object = object->Parent()) {
-    if (!object->IsBox()) {
-      continue;
-    }
-    const ComputedStyle& style = object->Style();
-    if (!style.Transform().empty() || style.Translate() || style.Rotate() ||
-        style.Scale() || style.OffsetPath() ||
-        (!style.OffsetPosition().X().IsAuto() &&
-         !style.OffsetPosition().X().IsNone())) {
+    if (HasKnownGapOfMotionPath(*object)) {
       return true;
     }
   }
   return false;
 }
 
-// The same for the rects of `element` in the viewport, which a transform on
+// The same for the rects of `element` in the viewport, which a motion path on
 // the way moves too.
 void ReportIfKnownGapOfRects(const Element& element, std::string_view member) {
   if (const LayoutObject* const layout_object = element.GetLayoutObject();
       layout_object && (IsKnownGapOfLayout(*layout_object) ||
-                        IsInTransformedBox(*layout_object))) {
+                        IsOnKnownGapOfMotionPath(*layout_object))) {
     ReportKnownGap(member);
   }
 }
@@ -290,9 +277,9 @@ bool IsViewportScrollElement(const Element& element) {
 
 // Document::ScrollingElementNoLayout(): in quirks mode the body, unless its
 // box scrolls itself, and else the document element.
-const Element* ScrollingElementNoLayout(const Document& document) {
+Element* ScrollingElementNoLayout(const Document& document) {
   if (document.InQuirksMode()) {
-    const Element* const body = document.FirstBodyElement();
+    Element* const body = document.FirstBodyElement();
     if (!body) {
       return nullptr;
     }
@@ -300,20 +287,6 @@ const Element* ScrollingElementNoLayout(const Document& document) {
     return box && box->IsScrollContainer() ? nullptr : body;
   }
   return document.DocumentElement();
-}
-
-// The client size of the viewport: LayoutView::GetLayoutSize() without the
-// scrollbars that the view shows, as ScrollableArea::ExcludeScrollbars() takes
-// them off. The room that `scrollbar-gutter` keeps for one, which the view's
-// padding box leaves out, counts.
-gfx::Size ViewportClientSize(const LayoutView& view) {
-  gfx::Size size = ToFlooredSize(view.InitialContainingBlockSize());
-  if (const Scrollbars* const scrollbars = view.GetScrollbars()) {
-    size.set_width(std::max(0, size.width() - scrollbars->VerticalWidth(view)));
-    size.set_height(
-        std::max(0, size.height() - scrollbars->HorizontalHeight(view)));
-  }
-  return size;
 }
 
 // Element::ClientQuads(). An element of SVG has no box of its own yet, but
@@ -353,9 +326,8 @@ int32_t OffsetTopOrLeft(HTMLElement& element, bool top) {
   if (!GetLayoutBoxModelObject(element)) {
     return 0;
   }
-  // An offset from an inline offsetParent counts from its containing block,
-  // as inline boxes have no rects yet.
-  bool is_known_gap = IsKnownGapOfLayout(*element.GetLayoutObject());
+  ReportIfKnownGapOfLayout(element, top ? "HTMLElement.prototype.offsetTop"
+                                        : "HTMLElement.prototype.offsetLeft");
 
   TreeScopeRoots roots;
   const std::vector<const Node*> ancestor_tree_scopes =
@@ -369,10 +341,6 @@ int32_t OffsetTopOrLeft(HTMLElement& element, bool top) {
   do {
     // offset_parent->OffsetParent() may update style and layout:
     Element* next_offset_parent = OffsetParentOf(*offset_parent);
-    if (next_offset_parent && next_offset_parent->GetLayoutObject() &&
-        !next_offset_parent->GetLayoutObject()->IsBox()) {
-      is_known_gap = true;
-    }
     if (const LayoutBoxModelObject* offset_parent_layout_object =
             GetLayoutBoxModelObject(*offset_parent)) {
       const PhysicalOffset offset_point =
@@ -383,14 +351,35 @@ int32_t OffsetTopOrLeft(HTMLElement& element, bool top) {
   } while (offset_parent && !std::ranges::contains(ancestor_tree_scopes,
                                                    &roots.Of(*offset_parent)));
 
-  if (is_known_gap) {
-    ReportKnownGap(top ? "HTMLElement.prototype.offsetTop"
-                       : "HTMLElement.prototype.offsetLeft");
-  }
   return AdjustedOffsetForZoom(element, offset);
 }
 
 }  // namespace
+
+// LayoutView::GetLayoutSize() without the scrollbars, as
+// ScrollableArea::ExcludeScrollbars() takes them off.
+gfx::Size ViewportClientSize(const LayoutView& view) {
+  gfx::Size size = ToFlooredSize(view.InitialContainingBlockSize());
+  if (const Scrollbars* const scrollbars = view.GetScrollbars()) {
+    size.set_width(std::max(0, size.width() - scrollbars->VerticalWidth(view)));
+    size.set_height(
+        std::max(0, size.height() - scrollbars->HorizontalHeight(view)));
+  }
+  return size;
+}
+
+void ReportIfStandInLayout(const LayoutView& view, std::string_view member) {
+  if (view.HasStandInLayout()) {
+    ReportKnownGap(member);
+  }
+}
+
+Element* Document::ScrollingElement() {
+  if (InQuirksMode()) {
+    UpdateStyleAndLayoutTree();
+  }
+  return ScrollingElementNoLayout(*this);
+}
 
 DOMRectList* Element::GetClientRects() {
   // Element::GetClientRectsNoAdjustment().

@@ -140,6 +140,15 @@ class ShadowRoot final : public DocumentFragment {
   std::u16string Mode() const;
   // DocumentFragment's Host() is the host.
   bool DelegatesFocus() const { return delegates_focus_; }
+  // Whether an element of the tree has had the focusgroup attribute parsed,
+  // as Blink's HasFocusgroupAttributeOnDescendant() keeps it, for the host's
+  // UpdateFocusgroupInShadowRootIfNeeded().
+  bool HasFocusgroupAttributeOnDescendant() const {
+    return has_focusgroup_attribute_on_descendant_;
+  }
+  void SetHasFocusgroupAttributeOnDescendant(bool value) {
+    has_focusgroup_attribute_on_descendant_ = value;
+  }
   std::u16string SlotAssignment() const;
   bool Serializable() const { return serializable_; }
   bool Clonable() const { return clonable_; }
@@ -220,6 +229,10 @@ class ShadowRoot final : public DocumentFragment {
   // DocumentOrShadowRoot's: no element of the Page is in full screen or has
   // the pointer locked, as in a page that no person uses.
   Element* FullscreenElement() const { return nullptr; }
+  // DocumentOrShadowRoot's elementFromPoint() and elementsFromPoint(), as
+  // Document's, with the elements as this tree sees them.
+  Element* ElementFromPoint(double x, double y);
+  std::vector<Element*> ElementsFromPoint(double x, double y);
   // DocumentOrShadowRoot's getSelection(): a Selection that reads the
   // document's selection in this shadow tree, while the document's window's
   // frame shows it, and null otherwise, as Blink's TreeScope::GetSelection().
@@ -335,6 +348,7 @@ class ShadowRoot final : public DocumentFragment {
   const ShadowRootMode mode_;
   const SlotAssignmentMode slotting_;
   bool delegates_focus_ = false;
+  bool has_focusgroup_attribute_on_descendant_ = false;
   bool serializable_ = false;
   bool clonable_ = false;
   bool available_to_element_internals_ = false;

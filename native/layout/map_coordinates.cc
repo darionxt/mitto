@@ -24,6 +24,14 @@
 //               All rights reserved.
 // Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009 Apple Inc.
 //               All rights reserved.
+// Copyright (C) 1999 Antti Koivisto (koivisto@kde.org)
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights
+// reserved.
+// Copyright (C) 2011 Adobe Systems Incorporated. All rights reserved.
+// (C) 1999 Lars Knoll (knoll@kde.org)
+// Copyright (C) 2004, 2005, 2006, 2007 Apple Inc. All rights reserved.
+// Copyright (C) 2006 Andrew Wellington (proton@wiretapped.net)
+// Copyright (C) 2006 Graham Dennis (graham.dennis@gmail.com)
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -49,6 +57,15 @@
 //   Robert O'Callahan <roc+@cs.cmu.edu>
 //   David Baron <dbaron@dbaron.org>
 //   Christian Biesinger <cbiesinger@gmail.com>
+//   Randall Jesup <rjesup@wgate.com>
+//   Roland Mainz <roland.mainz@informatik.med.uni-giessen.de>
+//   Josh Soref <timeless@mac.com>
+//   Boris Zbarsky <bzbarsky@mit.edu>
+//
+// Other contributors:
+//   Robert O'Callahan <roc+@cs.cmu.edu>
+//   David Baron <dbaron@dbaron.org>
+//   Christian Biesinger <cbiesinger@web.de>
 //   Randall Jesup <rjesup@wgate.com>
 //   Roland Mainz <roland.mainz@informatik.med.uni-giessen.de>
 //   Josh Soref <timeless@mac.com>
@@ -89,29 +106,47 @@
 #include "mitto/layout/map_coordinates.h"
 
 #include <algorithm>
+#include <cmath>
+#include <limits>
+#include <optional>
 #include <unordered_map>
 #include <vector>
 
 #include "base/check.h"
 #include "base/check_op.h"
+#include "base/notreached.h"
+#include "base/types/optional_util.h"
+#include "mitto/css/css_identifier_value.h"
+#include "mitto/css/css_shape_values.h"
+#include "mitto/css/css_value_list.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/shadow_root.h"
+#include "mitto/geometry/float_rounded_rect.h"
+#include "mitto/geometry/infinite_int_rect.h"
+#include "mitto/geometry/path.h"
 #include "mitto/layout/block_break_token.h"
 #include "mitto/layout/casting.h"
+#include "mitto/layout/inline/fragment_item.h"
+#include "mitto/layout/inline/inline_cursor.h"
+#include "mitto/layout/inline/offset_mapping.h"
 #include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_box_model_object.h"
 #include "mitto/layout/layout_inline.h"
 #include "mitto/layout/layout_object.h"
+#include "mitto/layout/layout_text.h"
 #include "mitto/layout/layout_view.h"
 #include "mitto/layout/physical_box_fragment.h"
 #include "mitto/layout/scrollbars.h"
 #include "mitto/layout/sticky_position.h"
+#include "mitto/style/basic_shape_path.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/length_functions.h"
 #include "mitto/style/length_types.h"
 #include "mitto/style/style_box_types.h"
+#include "mitto/style/style_paint_types.h"
+#include "mitto/style/transform_operations.h"
 #include "ui/gfx/geometry/rect.h"
 #include "ui/gfx/geometry/rect_conversions.h"
 
@@ -153,6 +188,62 @@ bool IsTableOrTableCell(const Node& node) {
   const auto& element = static_cast<const Element&>(node);
   return element.HasHTMLTagName(u"table") || element.HasHTMLTagName(u"td") ||
          element.HasHTMLTagName(u"th");
+}
+
+// LayoutInline::FirstLineBoxTopLeftInternal() and FirstLineBoxTopLeft(): the
+// corner of the first fragment of an inline box, culled or not, in the
+// fragment of the block that holds its lines, or none if the lines hold none.
+std::optional<PhysicalOffset> FirstLineBoxTopLeftInternal(
+    const LayoutInline& inline_box) {
+  if (!inline_box.IsInInlineFormattingContext()) {
+    return std::nullopt;
+  }
+  InlineCursor cursor;
+  cursor.MoveToIncludingCulledInline(inline_box);
+  if (!cursor) {
+    return std::nullopt;
+  }
+  return cursor.CurrentOffsetInFirstContainerFragment();
+}
+PhysicalOffset FirstLineBoxTopLeft(const LayoutInline& inline_box) {
+  return FirstLineBoxTopLeftInternal(inline_box).value_or(PhysicalOffset());
+}
+
+// LayoutInline::BoundingBoxRelativeToFirstFragment(): the bounds of the
+// fragments of an inline box, relative to the first.
+PhysicalRect BoundingBoxRelativeToFirstFragment(
+    const LayoutInline& inline_box) {
+  if (!inline_box.IsInInlineFormattingContext()) {
+    return PhysicalRect();
+  }
+  InlineCursor cursor;
+  cursor.MoveToIncludingCulledInline(inline_box);
+  PhysicalRect bounding_box;
+  std::optional<PhysicalOffset> first_fragment_offset;
+  for (; cursor; cursor.MoveToNextForSameLayoutObject()) {
+    PhysicalRect rect = cursor.CurrentRectInFirstContainerFragment();
+    if (!first_fragment_offset) {
+      // All fragment rectangles need to be relative to the first container
+      // fragment.
+      first_fragment_offset = rect.offset;
+    }
+    rect.offset -= *first_fragment_offset;
+    bounding_box.UniteIfNonZero(rect);
+  }
+  return bounding_box;
+}
+
+// Whether `target` is in an annotation of `start_object`, a ruby.
+bool IsInChildRubyText(const LayoutInline& start_object,
+                       const LayoutObject* target) {
+  if (!target || !start_object.IsInlineRuby() || &start_object == target) {
+    return false;
+  }
+  const LayoutObject* start_child = target;
+  while (start_child->Parent() != &start_object) {
+    start_child = start_child->Parent();
+  }
+  return start_child->IsInlineRubyText();
 }
 
 // LayoutBoxModelObject::AdjustedPositionRelativeTo().
@@ -198,8 +289,10 @@ PhysicalOffset AdjustedPositionRelativeTo(const LayoutBoxModelObject& object,
       }
     }
 
-    // Blink takes an inline offset parent's first line box's corner off
-    // here, which lines do not have yet.
+    if (const auto* inline_parent =
+            DynamicTo<LayoutInline>(offset_parent_object)) {
+      reference_point -= FirstLineBoxTopLeft(*inline_parent);
+    }
 
     if (const auto* box_parent = DynamicTo<LayoutBox>(offset_parent_object)) {
       if (!box_parent->IsBody()) {
@@ -277,6 +370,452 @@ PhysicalOffset OffsetFromAncestor(const LayoutObject& object,
   return offset;
 }
 
+namespace {
+
+// LayoutObject::NearestAncestorForElement(): the parent, past anonymous boxes.
+const LayoutObject* NearestAncestorForElement(const LayoutObject& object) {
+  const LayoutObject* ancestor = object.Parent();
+  while (ancestor && ancestor->IsAnonymous()) {
+    ancestor = ancestor->Parent();
+  }
+  return ancestor;
+}
+
+// The box of an offset path: the keyword after its shape, or the keyword that
+// is all of it, or border-box, which the computed value leaves out.
+CssValueId CoordBoxOf(const CssValueList& offset_path) {
+  if (const auto* keyword =
+          DynamicTo<CssIdentifierValue>(&offset_path.Last())) {
+    return keyword->value_id();
+  }
+  return CssValueId::kBorderBox;
+}
+
+gfx::RectF GetReferenceBox(const LayoutBox* box, CssValueId coord_box) {
+  if (box) {
+    if (const LayoutBox* containing_block = box->ContainingBlock()) {
+      // In SVG contexts, all values behave as view-box, which is not here as
+      // SVG has no boxes.
+      // https://drafts.csswg.org/css-box-4/#typedef-coord-box
+      switch (coord_box) {
+        case CssValueId::kFillBox:
+        case CssValueId::kContentBox:
+          return gfx::RectF(PhysicalContentBoxRect(*containing_block));
+        case CssValueId::kPaddingBox:
+          return gfx::RectF(containing_block->PhysicalPaddingBoxRect());
+        case CssValueId::kViewBox:
+        case CssValueId::kStrokeBox:
+        case CssValueId::kBorderBox:
+          return gfx::RectF(PhysicalBorderBoxRect(*containing_block));
+        default:
+          NOTREACHED();
+      }
+    }
+  }
+  // As the motion path calculations can be called before all the layout
+  // has been correctly calculated, we can end up here.
+  return gfx::RectF();
+}
+
+gfx::PointF GetOffsetFromContainingBlock(const LayoutBox* box) {
+  if (box) {
+    if (const LayoutBox* containing_block = box->ContainingBlock()) {
+      gfx::PointF offset =
+          LocalToAncestorPoint(*box, gfx::PointF(), containing_block,
+                               {MapCoordinatesMode::kIgnoreTransforms});
+      return offset;
+    }
+  }
+  return {0, 0};
+}
+
+// https://drafts.fxtf.org/motion/#offset-position-property
+gfx::PointF GetStartingPointOfThePath(
+    const gfx::PointF& offset_from_reference_box,
+    const LengthPoint& offset_position,
+    const gfx::SizeF& reference_box_size) {
+  if (offset_position.X().IsAuto()) {
+    return offset_from_reference_box;
+  }
+  if (offset_position.X().IsNone()) {
+    // Currently all the use cases will behave as "at center".
+    return PointForLengthPoint(
+        LengthPoint(Length::Percent(50), Length::Percent(50)),
+        reference_box_size);
+  }
+  return PointForLengthPoint(offset_position, reference_box_size);
+}
+
+// ComputedStyle::CalculatePointAndTangentOnBasicShape() from the shape's
+// outline, which is closed.
+PointAndTangent CalculatePointAndTangentOnBasicShape(const ComputedStyle& style,
+                                                     const Path& path) {
+  float shape_length = path.length();
+  float path_length = FloatValueForLength(style.OffsetDistance(), shape_length);
+  // All the shapes are closed at this point.
+  if (shape_length > 0) {
+    path_length = fmod(path_length, shape_length);
+    if (path_length < 0) {
+      path_length += shape_length;
+    }
+  }
+  return path.PointAndNormalAtLength(path_length);
+}
+
+// The outline of a basic shape of an offset path, with a circle's or an
+// ellipse's center at `starting_point` where it gives none. nullopt for
+// path(), shape() and ray(), which are Known Gaps.
+std::optional<Path> MotionPathOfBasicShape(
+    const ComputedStyle& style,
+    const CssValue& shape,
+    const gfx::PointF& starting_point,
+    const gfx::SizeF& reference_box_size) {
+  if ((CssCircleValue::Is(shape) || CssEllipseValue::Is(shape)) &&
+      !BasicShapeHasExplicitCenter(shape)) {
+    // For all <basic-shape>s, if they accept an at <position> argument
+    // but that argument is omitted, and the element defines
+    // an offset starting position via offset-position,
+    // it uses the specified offset starting position for that argument.
+    return GetBasicShapePathFromCenter(shape, starting_point,
+                                       gfx::RectF(reference_box_size),
+                                       style.EffectiveZoom());
+  }
+  return GetBasicShapePath(shape, gfx::RectF(reference_box_size),
+                           style.EffectiveZoom());
+}
+
+// ComputedStyle::ApplyMotionPathTransform(), but for the paths of
+// HasKnownGapOfMotionPath().
+void ApplyMotionPathTransform(const ComputedStyle& style,
+                              float origin_x,
+                              float origin_y,
+                              const LayoutBox* box,
+                              const gfx::RectF& bounding_box,
+                              gfx::Transform& transform) {
+  const auto* offset_path = DynamicTo<CssValueList>(style.OffsetPath());
+  if (!offset_path) {
+    return;
+  }
+
+  const LengthPoint& position = style.OffsetPosition();
+  const StyleOffsetRotation& rotate = style.OffsetRotate();
+  const CssValueId coord_box = CoordBoxOf(*offset_path);
+  const CssValue& path_value = offset_path->First();
+
+  PointAndTangent path_position;
+  if (!CssIdentifierValue::Is(path_value)) {
+    const gfx::RectF reference_box = GetReferenceBox(box, coord_box);
+    const gfx::PointF offset_from_reference_box =
+        GetOffsetFromContainingBlock(box) - reference_box.OffsetFromOrigin();
+    const gfx::SizeF& reference_box_size = reference_box.size();
+    const gfx::PointF starting_point = GetStartingPointOfThePath(
+        offset_from_reference_box, position, reference_box_size);
+    const std::optional<Path> path = MotionPathOfBasicShape(
+        style, path_value, starting_point, reference_box_size);
+    if (!path) {
+      return;
+    }
+    path_position = CalculatePointAndTangentOnBasicShape(style, *path);
+    // `path_position.point` is now relative to the containing block.
+    // Make it relative to the box.
+    path_position.point -= offset_from_reference_box.OffsetFromOrigin();
+  } else if (box && box->ContainingBlock()) {
+    const ComputedStyle& containing_style = box->ContainingBlock()->Style();
+    const gfx::RectF reference_box = GetReferenceBox(box, coord_box);
+    const gfx::PointF offset_from_reference_box =
+        GetOffsetFromContainingBlock(box) - reference_box.OffsetFromOrigin();
+    const gfx::SizeF& reference_box_size = reference_box.size();
+    // The inset() of the box with its border radii, which the path of a box
+    // with corner shapes that are not round follows too, as their contoured
+    // border is not here.
+    FloatRoundedRect rounded_rect(
+        gfx::RectF(reference_box_size),
+        {.top_left = SizeForLengthSize(containing_style.BorderTopLeftRadius(),
+                                       reference_box_size),
+         .top_right = SizeForLengthSize(containing_style.BorderTopRightRadius(),
+                                        reference_box_size),
+         .bottom_left = SizeForLengthSize(
+             containing_style.BorderBottomLeftRadius(), reference_box_size),
+         .bottom_right = SizeForLengthSize(
+             containing_style.BorderBottomRightRadius(), reference_box_size)});
+    rounded_rect.ConstrainRadii();
+    path_position = CalculatePointAndTangentOnBasicShape(
+        style, Path::MakeRoundedRect(rounded_rect));
+    // `path_position.point` is now relative to the containing block.
+    // Make it relative to the box.
+    path_position.point -= offset_from_reference_box.OffsetFromOrigin();
+  }
+
+  if (!rotate.is_auto) {
+    path_position.tangent_in_degrees = 0;
+  }
+
+  transform.Translate(path_position.point.x() - origin_x,
+                      path_position.point.y() - origin_y);
+  transform.Rotate(path_position.tangent_in_degrees + rotate.angle);
+
+  const LengthPoint& anchor = style.OffsetAnchor();
+  if (!anchor.X().IsAuto()) {
+    gfx::PointF anchor_point = PointForLengthPoint(anchor, bounding_box.size());
+    anchor_point += bounding_box.OffsetFromOrigin();
+
+    // Shift the origin back to transform-origin and then move it based on the
+    // anchor.
+    transform.Translate(origin_x - anchor_point.x(),
+                        origin_y - anchor_point.y());
+  }
+}
+
+}  // namespace
+
+bool HasTransformRelatedProperty(const LayoutObject& object) {
+  // LayoutBox::UpdateFromStyle() sets it.
+  return object.IsBox() && object.Style().HasTransformRelatedProperty();
+}
+
+bool HasTransform(const LayoutObject& object) {
+  return HasTransformRelatedProperty(object) && object.Style().HasTransform();
+}
+
+bool HasPerspective(const LayoutObject& object) {
+  // A box with a perspective has a layer, as it is a stacking context.
+  return object.Style().HasPerspective() && object.IsBox();
+}
+
+bool HasKnownGapOfMotionPath(const LayoutObject& object) {
+  if (!HasTransform(object)) {
+    return false;
+  }
+  const auto* offset_path =
+      DynamicTo<CssValueList>(object.Style().OffsetPath());
+  if (!offset_path) {
+    return false;
+  }
+  const CssValue& path_value = offset_path->First();
+  if (!CssIdentifierValue::Is(path_value)) {
+    return !HasBasicShapePath(path_value);
+  }
+  const LayoutBox* containing_block = object.ContainingBlock();
+  if (!containing_block) {
+    return false;
+  }
+  const ComputedStyle& style = containing_block->Style();
+  return style.CornerTopLeftShape() != Superellipse::Round() ||
+         style.CornerTopRightShape() != Superellipse::Round() ||
+         style.CornerBottomRightShape() != Superellipse::Round() ||
+         style.CornerBottomLeftShape() != Superellipse::Round();
+}
+
+std::optional<gfx::Transform> LayerTransform(const LayoutObject& object) {
+  if (!HasTransform(object)) {
+    return std::nullopt;
+  }
+  const auto& box = To<LayoutBox>(object);
+  gfx::Transform transform;
+  ApplyTransform(
+      box.Style(), transform, &box, gfx::RectF(ComputeReferenceBox(box)),
+      ComputedStyle::kIncludeTransformOperations,
+      ComputedStyle::kIncludeTransformOrigin, ComputedStyle::kIncludeMotionPath,
+      ComputedStyle::kIncludeIndependentTransformProperties);
+  return transform;
+}
+
+namespace {
+
+PhysicalRect ComputeReferenceBoxInternal(const PhysicalBoxFragment& fragment,
+                                         PhysicalRect border_box_rect) {
+  PhysicalRect fragment_reference_box = border_box_rect;
+  switch (fragment.Style().UsedTransformBox(
+      ComputedStyle::TransformBoxContext::kLayoutBox)) {
+    case ETransformBox::kContentBox:
+      fragment_reference_box.Contract(fragment.Borders() + fragment.Padding());
+      fragment_reference_box.size.ClampNegativeToZero();
+      break;
+    case ETransformBox::kBorderBox:
+      break;
+    case ETransformBox::kFillBox:
+    case ETransformBox::kStrokeBox:
+    case ETransformBox::kViewBox:
+      NOTREACHED();
+  }
+  return fragment_reference_box;
+}
+
+}  // namespace
+
+PhysicalRect ComputeReferenceBox(const PhysicalBoxFragment& fragment) {
+  return ComputeReferenceBoxInternal(fragment, fragment.LocalRect());
+}
+
+PhysicalRect ComputeReferenceBox(const LayoutBox& box) {
+  // If the box is fragment-less return an empty reference box.
+  if (box.PhysicalFragmentCount() == 0u) {
+    return PhysicalRect();
+  }
+  return ComputeReferenceBoxInternal(*box.GetPhysicalFragment(0),
+                                     PhysicalBorderBoxRect(box));
+}
+
+gfx::PointF PerspectiveOrigin(const LayoutBox& box, const PhysicalSize* size) {
+  if (!HasTransformRelatedProperty(box)) {
+    return gfx::PointF();
+  }
+
+  // Use the |size| parameter instead of |Size()| if present.
+  gfx::SizeF float_size =
+      size ? gfx::SizeF(*size) : gfx::SizeF(box.StitchedSize());
+
+  return PointForLengthPoint(box.Style().PerspectiveOrigin(), float_size);
+}
+
+void ApplyTransform(const ComputedStyle& style,
+                    gfx::Transform& result,
+                    const LayoutBox* box,
+                    const gfx::RectF& bounding_box,
+                    ComputedStyle::ApplyTransformOperations apply_operations,
+                    ComputedStyle::ApplyTransformOrigin apply_origin,
+                    ComputedStyle::ApplyMotionPath apply_motion_path,
+                    ComputedStyle::ApplyIndependentTransformProperties
+                        apply_independent_transform_properties) {
+  if (!style.HasOffset()) {
+    apply_motion_path = ComputedStyle::kExcludeMotionPath;
+  }
+  bool apply_transform_origin =
+      style.RequireTransformOrigin(apply_origin, apply_motion_path);
+
+  float origin_x = 0;
+  float origin_y = 0;
+  float origin_z = 0;
+
+  const gfx::SizeF& box_size = bounding_box.size();
+  if (apply_transform_origin ||
+      // We need to calculate originX and originY for applying motion path.
+      apply_motion_path == ComputedStyle::kIncludeMotionPath) {
+    origin_x =
+        FloatValueForLength(style.GetTransformOrigin().x, box_size.width()) +
+        bounding_box.x();
+    origin_y =
+        FloatValueForLength(style.GetTransformOrigin().y, box_size.height()) +
+        bounding_box.y();
+    if (apply_transform_origin) {
+      origin_z = style.GetTransformOrigin().z;
+      result.Translate3d(origin_x, origin_y, origin_z);
+    }
+  }
+
+  if (apply_independent_transform_properties ==
+      ComputedStyle::kIncludeIndependentTransformProperties) {
+    if (style.Translate()) {
+      style.Translate()->data.Apply(box_size, result);
+    }
+
+    if (style.Rotate()) {
+      style.Rotate()->data.Apply(box_size, result);
+    }
+
+    if (style.Scale()) {
+      style.Scale()->data.Apply(box_size, result);
+    }
+  }
+
+  if (apply_motion_path == ComputedStyle::kIncludeMotionPath) {
+    ApplyMotionPathTransform(style, origin_x, origin_y, box, bounding_box,
+                             result);
+  }
+
+  if (apply_operations == ComputedStyle::kIncludeTransformOperations) {
+    for (const TransformOperation& operation : style.Transform()) {
+      operation.Apply(box_size, result);
+    }
+  }
+
+  if (apply_transform_origin) {
+    result.Translate3d(-origin_x, -origin_y, -origin_z);
+  }
+}
+
+bool ShouldUseTransformFromContainer(const LayoutObject& object,
+                                     const LayoutObject* container) {
+  // hasTransform() indicates whether the object has transform, transform-style
+  // or perspective. We just care about transform, so check the layer's
+  // transform directly.
+  return HasTransform(object) || (container && HasPerspective(*container));
+}
+
+void GetTransformFromContainer(const LayoutObject& object,
+                               const LayoutObject* container,
+                               const PhysicalOffset& offset_in_container,
+                               gfx::Transform& transform,
+                               const PhysicalSize* size,
+                               const gfx::Transform* fragment_transform) {
+  transform.MakeIdentity();
+  if (fragment_transform) {
+    transform.PreConcat(*fragment_transform);
+  } else if (const std::optional<gfx::Transform> layer_transform =
+                 LayerTransform(object)) {
+    transform.PreConcat(*layer_transform);
+  }
+
+  transform.PostTranslate(offset_in_container.left.ToFloat(),
+                          offset_in_container.top.ToFloat());
+
+  bool has_perspective = container && HasPerspective(*container);
+  if (has_perspective && container != NearestAncestorForElement(object)) {
+    has_perspective = false;
+  }
+
+  if (has_perspective) {
+    // Perspective on the container affects us, so we have to factor it in here.
+    gfx::PointF perspective_origin;
+    if (const auto* container_box = DynamicTo<LayoutBox>(container)) {
+      perspective_origin = PerspectiveOrigin(*container_box, size);
+    }
+
+    gfx::Transform perspective_matrix;
+    perspective_matrix.ApplyPerspectiveDepth(
+        container->Style().UsedPerspective());
+    perspective_matrix.ApplyTransformOrigin(perspective_origin.x(),
+                                            perspective_origin.y(), 0);
+
+    transform = perspective_matrix * transform;
+  }
+}
+
+std::optional<gfx::Transform> GetTransformForChildFragment(
+    const PhysicalBoxFragment& child_fragment,
+    const LayoutObject& container_object,
+    PhysicalSize container_size) {
+  const auto* child_layout_object = child_fragment.GetLayoutObject();
+  DCHECK(child_layout_object);
+
+  if (!ShouldUseTransformFromContainer(*child_layout_object,
+                                       &container_object)) {
+    return std::nullopt;
+  }
+
+  std::optional<gfx::Transform> fragment_transform;
+  if (!child_fragment.IsOnlyForNode()) {
+    // If we're fragmented, there's no correct transform stored for
+    // us. Calculate it now.
+    fragment_transform.emplace();
+    fragment_transform->MakeIdentity();
+    const PhysicalRect reference_box = ComputeReferenceBox(child_fragment);
+    ApplyTransform(child_fragment.Style(), *fragment_transform,
+                   &To<LayoutBox>(container_object), gfx::RectF(reference_box),
+                   ComputedStyle::kIncludeTransformOperations,
+                   ComputedStyle::kIncludeTransformOrigin,
+                   ComputedStyle::kIncludeMotionPath,
+                   ComputedStyle::kIncludeIndependentTransformProperties);
+  }
+
+  gfx::Transform transform;
+  GetTransformFromContainer(*child_layout_object, &container_object,
+                            PhysicalOffset(), transform, &container_size,
+                            base::OptionalToPtr(fragment_transform));
+
+  return transform;
+}
+
 void MapLocalToAncestor(const LayoutObject& object,
                         const LayoutBoxModelObject* ancestor,
                         TransformState& transform_state,
@@ -302,13 +841,40 @@ void MapLocalToAncestor(const LayoutObject& object,
   // in.
   CHECK(!skip_info.AncestorSkipped() || ancestor);
 
-  transform_state.Move(OffsetFromContainer(object, *container));
+  PhysicalOffset container_offset = OffsetFromContainer(object, *container);
+
+  bool use_transforms = !mode.Has(MapCoordinatesMode::kIgnoreTransforms);
+
+  // Text objects just copy their parent's computed style, so we need to ignore
+  // them.
+  const bool container_preserves_3d =
+      container->Style().Preserves3D() && !container->IsText();
+  // Just because container and this have preserve-3d doesn't mean all
+  // the DOM elements between them do.  (We know they don't have a
+  // transform, though, since otherwise they'd be the container.)
+  const bool path_preserves_3d = container == NearestAncestorForElement(object);
+  const bool preserve3d =
+      use_transforms && container_preserves_3d && path_preserves_3d;
+
+  if (use_transforms && ShouldUseTransformFromContainer(object, container)) {
+    gfx::Transform t;
+    GetTransformFromContainer(object, container, container_offset, t);
+    transform_state.ApplyTransform(t, preserve3d
+                                          ? TransformState::kAccumulateTransform
+                                          : TransformState::kFlattenTransform);
+  } else {
+    transform_state.Move(container_offset,
+                         preserve3d ? TransformState::kAccumulateTransform
+                                    : TransformState::kFlattenTransform);
+  }
 
   if (skip_info.AncestorSkipped()) {
     // There can't be a transform between |ancestor| and |o|, because transforms
     // create containers, so it should be safe to just subtract the delta
     // between the ancestor and |o|.
-    transform_state.Move(-OffsetFromAncestor(*ancestor, container));
+    transform_state.Move(-OffsetFromAncestor(*ancestor, container),
+                         preserve3d ? TransformState::kAccumulateTransform
+                                    : TransformState::kFlattenTransform);
     return;
   }
 
@@ -340,10 +906,32 @@ void MapAncestorToLocal(const LayoutObject& object,
     MapAncestorToLocal(*container, ancestor, transform_state, mode);
   }
 
-  transform_state.Move(OffsetFromContainer(object, *container));
+  PhysicalOffset container_offset = OffsetFromContainer(object, *container);
+  bool use_transforms = !mode.Has(MapCoordinatesMode::kIgnoreTransforms);
+
+  // Just because container and this have preserve-3d doesn't mean all
+  // the DOM elements between them do.  (We know they don't have a
+  // transform, though, since otherwise they'd be the container.)
+  if (container != NearestAncestorForElement(object)) {
+    transform_state.Move(PhysicalOffset(), TransformState::kFlattenTransform);
+  }
+
+  const bool preserve3d = use_transforms && object.Style().Preserves3D();
+  if (use_transforms && ShouldUseTransformFromContainer(object, container)) {
+    gfx::Transform t;
+    GetTransformFromContainer(object, container, container_offset, t);
+    transform_state.ApplyTransform(t, preserve3d
+                                          ? TransformState::kAccumulateTransform
+                                          : TransformState::kFlattenTransform);
+  } else {
+    transform_state.Move(container_offset,
+                         preserve3d ? TransformState::kAccumulateTransform
+                                    : TransformState::kFlattenTransform);
+  }
 
   if (skip_info.AncestorSkipped()) {
-    transform_state.Move(-OffsetFromAncestor(*ancestor, container));
+    container_offset = OffsetFromAncestor(*ancestor, container);
+    transform_state.Move(-container_offset);
   }
 }
 
@@ -452,6 +1040,47 @@ void QuadsInAncestor(const LayoutObject& object,
         object,
         PhysicalRect(PhysicalOffset(), To<LayoutBox>(object).StitchedSize()),
         ancestor, mode));
+    return;
+  }
+  // LayoutInline::QuadsForSelfInternal() of the border box: the rect of each
+  // of its fragments in the block that holds its lines, mapped from there, or
+  // one empty rect if the lines hold none. A ruby leaves its annotations out.
+  if (const auto* inline_box = DynamicTo<LayoutInline>(object)) {
+    bool found_quad = false;
+    if (inline_box->IsInInlineFormattingContext()) {
+      InlineCursor cursor;
+      cursor.MoveToIncludingCulledInline(*inline_box);
+      for (; cursor; cursor.MoveToNextForSameLayoutObject()) {
+        if (IsInChildRubyText(*inline_box,
+                              cursor.Current().GetLayoutObject())) {
+          continue;
+        }
+
+        PhysicalRect rect = cursor.CurrentRectInFirstContainerFragment();
+        rect.size.width = rect.size.width.ClampNegativeToZero();
+        rect.size.height = rect.size.height.ClampNegativeToZero();
+        quads.push_back(LocalRectToAncestorQuad(object, rect, ancestor, mode));
+        found_quad = true;
+      }
+    }
+    if (!found_quad) {
+      quads.push_back(
+          LocalRectToAncestorQuad(object, PhysicalRect(), ancestor, mode));
+    }
+    return;
+  }
+  // LayoutText::QuadsInAncestorInternal() and CollectLineBoxRects(): the rect
+  // of each of its items, in the block that holds its lines.
+  if (const auto* text = DynamicTo<LayoutText>(object)) {
+    if (!text->IsInInlineFormattingContext()) {
+      return;
+    }
+    InlineCursor cursor;
+    cursor.MoveTo(*text);
+    for (; cursor; cursor.MoveToNextForSameLayoutObject()) {
+      quads.push_back(LocalRectToAncestorQuad(
+          object, cursor.Current().RectInContainerFragment(), ancestor, mode));
+    }
     return;
   }
   // LayoutBox::QuadsInAncestorInternal(): the border box of each fragment, of
@@ -574,14 +1203,6 @@ LayoutUnit ScrollHeight(const LayoutBox& box) {
 
 namespace {
 
-// InfiniteIntRect(): a rect that holds any other, whose edges convert among
-// int, float and LayoutUnit losslessly.
-constexpr gfx::Rect InfiniteIntRect() {
-  constexpr int kInfiniteXY = LayoutUnit::Min().ToInt() / 4;
-  constexpr int kInfiniteWH = LayoutUnit::Max().ToInt() / 2;
-  return gfx::Rect(kInfiniteXY, kInfiniteXY, kInfiniteWH, kInfiniteWH);
-}
-
 // LayoutObject::HasCSSClip().
 bool HasCSSClip(const LayoutObject& object) {
   return object.IsOutOfFlowPositioned() && !object.Style().HasAutoClip();
@@ -696,24 +1317,98 @@ bool MapContentsRectToBoxSpace(const LayoutBox& box,
   return ApplyBoxClips(box, transform_state, visual_rect_flags);
 }
 
-// LayoutBox::MapVisualRectToContainer() of a box without a transform: by its
-// offset in the container, then through the container's scroll and clips.
-// Transforms, and with them the accumulation of preserve-3d, come later.
+// LayoutBox::MapVisualRectToContainer(): by the box's offset in the
+// container, or by its transform with that offset, the container's scroll and
+// its perspective, then through the container's clips.
 bool MapVisualRectToContainer(const LayoutBox& box,
                               const LayoutObject& container,
                               const PhysicalOffset& container_offset,
                               const LayoutObject* ancestor,
                               VisualRectFlags visual_rect_flags,
                               TransformState& transform_state) {
+  bool container_preserve_3d = container.Style().Preserves3D() &&
+                               &container == NearestAncestorForElement(box);
+
+  TransformState::TransformAccumulation accumulation =
+      container_preserve_3d ? TransformState::kAccumulateTransform
+                            : TransformState::kFlattenTransform;
+
   // If there is no transform on this box, adjust for container offset and
   // container scrolling, then apply container clip.
-  transform_state.Move(container_offset);
-  if (const auto* container_box = DynamicTo<LayoutBox>(container);
-      container_box && &container != ancestor &&
-      !MapContentsRectToBoxSpace(*container_box, transform_state, box,
-                                 visual_rect_flags)) {
-    return false;
+  if (!ShouldUseTransformFromContainer(box, &container)) {
+    transform_state.Move(container_offset, accumulation);
+    if (const auto* container_box = DynamicTo<LayoutBox>(container);
+        container_box && &container != ancestor &&
+        !MapContentsRectToBoxSpace(*container_box, transform_state, box,
+                                   visual_rect_flags)) {
+      return false;
+    }
+    return true;
   }
+
+  // Otherwise, do the following:
+  // 1. Generate transformation matrix combining, in this order
+  //    a) transform,
+  //    b) container offset,
+  //    c) container scroll offset,
+  //    d) perspective applied by container.
+  // 2. Apply transform + flattening.
+  // 3. Apply container clip.
+
+  // 1. Generate transformation matrix.
+  // a) Transform.
+  gfx::Transform transform;
+  if (const std::optional<gfx::Transform> layer_transform =
+          LayerTransform(box)) {
+    transform.PreConcat(*layer_transform);
+  }
+
+  // b) Container offset.
+  transform.PostTranslate(container_offset.left.ToFloat(),
+                          container_offset.top.ToFloat());
+
+  // c) Container scroll offset.
+  const auto* container_box = DynamicTo<LayoutBox>(container);
+  if (container_box && &container != ancestor &&
+      ContainedContentsScroll(*container_box, box)) {
+    PhysicalOffset offset(-ScrolledContentOffset(*container_box));
+    transform.PostTranslate(offset.left.ToFloat(), offset.top.ToFloat());
+  }
+
+  bool has_perspective = HasPerspective(container);
+  if (has_perspective && &container != NearestAncestorForElement(box)) {
+    has_perspective = false;
+  }
+
+  // d) Perspective applied by container.
+  if (has_perspective) {
+    // Perspective on the container affects us, so we have to factor it in here.
+    gfx::PointF perspective_origin;
+    if (container_box) {
+      perspective_origin = PerspectiveOrigin(*container_box);
+    }
+
+    gfx::Transform perspective_matrix;
+    perspective_matrix.ApplyPerspectiveDepth(
+        container.Style().UsedPerspective());
+    perspective_matrix.ApplyTransformOrigin(perspective_origin.x(),
+                                            perspective_origin.y(), 0);
+
+    transform = perspective_matrix * transform;
+  }
+
+  // 2. Apply transform and flatten.
+  transform_state.ApplyTransform(transform, accumulation);
+  if (!container_preserve_3d) {
+    transform_state.Flatten();
+  }
+
+  // 3. Apply container clip.
+  if (container_box && &container != ancestor &&
+      HasClipRelatedProperty(container)) {
+    return ApplyBoxClips(*container_box, transform_state, visual_rect_flags);
+  }
+
   return true;
 }
 
@@ -1112,20 +1807,30 @@ Element* OffsetParent(const LayoutObject& object, const Element* base) {
 
 PhysicalOffset OffsetPoint(const LayoutBoxModelObject& object,
                            const Element* offset_parent) {
-  // LayoutBox::OffsetPoint(). LayoutInline's starts at its first line box's
-  // corner, which lines do not have yet.
+  // LayoutBox::OffsetPoint(), and LayoutInline's, which starts at its first
+  // line box's corner.
+  if (const auto* inline_box = DynamicTo<LayoutInline>(object)) {
+    return AdjustedPositionRelativeTo(object, FirstLineBoxTopLeft(*inline_box),
+                                      offset_parent);
+  }
   const auto* box = DynamicTo<LayoutBox>(object);
   return AdjustedPositionRelativeTo(
       object, box ? box->PhysicalLocation() : PhysicalOffset(), offset_parent);
 }
 
 LayoutUnit OffsetWidth(const LayoutBoxModelObject& object) {
+  if (const auto* inline_box = DynamicTo<LayoutInline>(object)) {
+    return BoundingBoxRelativeToFirstFragment(*inline_box).size.width;
+  }
   const auto* box = DynamicTo<LayoutBox>(object);
   return box ? BoundingBoxRelativeToFirstFragment(*box).size.width
              : LayoutUnit();
 }
 
 LayoutUnit OffsetHeight(const LayoutBoxModelObject& object) {
+  if (const auto* inline_box = DynamicTo<LayoutInline>(object)) {
+    return BoundingBoxRelativeToFirstFragment(*inline_box).size.height;
+  }
   const auto* box = DynamicTo<LayoutBox>(object);
   return box ? BoundingBoxRelativeToFirstFragment(*box).size.height
              : LayoutUnit();

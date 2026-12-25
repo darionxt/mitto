@@ -27,6 +27,7 @@
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/text.h"
 #include "mitto/fonts/font.h"
+#include "mitto/fonts/font_size_adjust.h"
 #include "mitto/layout/block_node.h"
 #include "mitto/layout/casting.h"
 #include "mitto/layout/constraint_space_builder.h"
@@ -34,7 +35,6 @@
 #include "mitto/layout/layout_text.h"
 #include "mitto/layout/length_utils.h"
 #include "mitto/style/computed_style_constants.h"
-#include "mitto/style/font_size_functions.h"
 #include "mitto/style/length.h"
 #include "mitto/style/style_alignment_data.h"
 #include "mitto/style/style_font.h"
@@ -419,6 +419,8 @@ void SetKeyword(ComputedStyleBuilder& builder,
         value, {{"block", kMarginTrimBlock},
                 {"block-end", kMarginTrimBlockEnd},
                 {"block-start", kMarginTrimBlockStart}}));
+  } else if (property == "opacity") {
+    builder.SetOpacity(static_cast<float>(ToNumber(value)));
   } else if (property == "order") {
     int order;
     CHECK(base::StringToInt(value, &order)) << value;

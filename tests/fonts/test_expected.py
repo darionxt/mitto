@@ -205,11 +205,12 @@ def test_the_widths_under_settings_stand_by_family_text_and_case() -> None:
     ]
     measured = {"families": [None, "Arial"], "texts": list(TEXTS), "settings": settings, "runs": runs}
 
-    out = settings_of(measured)
+    out = settings_of(measured, CHECKED_TEXTS)
 
     assert out["texts"] == [TEXTS[text] for text in CHECKED_TEXTS]
     assert out["cases"] == [[*setting, size] for setting in settings for size in (16, 72)]
     assert out["widths"] == [[[16 * 64, 72 * 64, 17 * 64, 73 * 64]] * len(CHECKED_TEXTS)] * 2
+    assert settings_of(measured)["texts"] == list(TEXTS)
 
 
 def test_a_face_has_no_width_of_a_letter_that_it_lacks() -> None:

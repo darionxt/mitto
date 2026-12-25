@@ -154,9 +154,24 @@ class ListedElement : public cppgc::GarbageCollectedMixin {
   // adds the element to `unhandled_invalid_controls` if no listener canceled
   // it and the element is still connected in the same document.
   bool CheckValidity(List* unhandled_invalid_controls = nullptr);
-  // reportValidity(): checkValidity(), without what Blink does next with an
-  // invalid element that no listener canceled the event of (see above).
+  // reportValidity(): checkValidity(), and then, for an invalid element that
+  // no listener canceled the event of, ShowValidationMessage().
   bool ReportValidity();
+
+  // The element that Chrome's bubble of the validation message points at:
+  // the element, or the anchor that ElementInternals's setValidity() gave.
+  virtual Element& ValidationAnchor() const;
+  // Blink's GetHostOrFocusDelegate(): the element, or its focusable area if
+  // it is a shadow host that delegates the focus.
+  Element& GetHostOrFocusDelegate() const;
+  // Whether the anchor can have the focus, or else the element, or its
+  // focusable area, can.
+  bool ValidationAnchorOrHostIsFocusable() const;
+  // Blink's ShowValidationMessage(): the anchor gets the focus, or else the
+  // element or its focusable area. Chrome scrolls the anchor into view
+  // first, which a Page does not do yet (roadmap, M9), and shows its bubble
+  // after, which a Page has none of.
+  void ShowValidationMessage();
 
   // Blink's IsValidElement(), for :valid and :invalid: no candidate, or
   // valid, which a fieldset answers for its controls.

@@ -64,6 +64,7 @@ class LayoutInline : public LayoutBoxModelObject {
   // Finds out again as it goes into the lines of a block. The content and the
   // boxes around it may ask for a fragment too.
   void UpdateShouldCreateBoxFragment();
+  void MarkMayContainAnchor() final;
 
   // The fragment items of the lines that hold it.
   bool HasInlineFragments() const final;

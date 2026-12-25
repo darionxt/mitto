@@ -339,27 +339,6 @@ GapDataList<T> ConvertGapDataList(StyleResolverState& state,
   return GapDataList<T>(std::move(items));
 }
 
-// Anchors.
-
-PositionTryFallback ConvertPositionTryFallback(StyleResolverState& state,
-                                               const CssValue& value) {
-  PositionTryFallback fallback;
-  if (CssValuePair::Is(value) || CssIdentifierValue::Is(value)) {
-    fallback.position_area = ConvertPositionArea(state, value);
-    return fallback;
-  }
-  auto tactic = fallback.tactics.begin();
-  for (const scoped_refptr<const CssValue>& item : To<CssValueList>(value)) {
-    if (const auto* const name = DynamicTo<CssCustomIdentValue>(item.get())) {
-      fallback.rule_name = name->Value();
-    } else {
-      CHECK(tactic != fallback.tactics.end());
-      *tactic++ = ConvertKeyword<TryTactic>(*item);
-    }
-  }
-  return fallback;
-}
-
 // Animations.
 
 TimelineInset ConvertTimelineInset(StyleResolverState& state,
@@ -762,8 +741,8 @@ StyleKeywordOrName ConvertPositionAnchor(StyleResolverState& state,
   return ConvertKeywordOrName(value);
 }
 
-PositionArea ConvertPositionArea(StyleResolverState& state,
-                                 const CssValue& value) {
+PositionArea ConvertPositionArea(const CssValue& value,
+                                 bool allow_any_keyword) {
   const auto span = [](const CssValue& keyword) {
     return PositionArea::Span::FromKeyword(
         To<CssIdentifierValue>(keyword).value_id());
@@ -775,10 +754,32 @@ PositionArea ConvertPositionArea(StyleResolverState& state,
   if (keyword == CssValueId::kNone) {
     return PositionArea();
   }
+  if (css_parsing_utils::IsRepeatedPositionAreaValue(keyword)) {
+    return PositionArea(span(value), span(value));
+  }
   return PositionArea(
-      span(value), css_parsing_utils::IsRepeatedPositionAreaValue(keyword)
-                       ? span(value)
-                       : PositionArea::Span::FromKeyword(CssValueId::kSpanAll));
+      span(value), PositionArea::Span::FromKeyword(allow_any_keyword
+                                                       ? CssValueId::kAny
+                                                       : CssValueId::kSpanAll));
+}
+
+PositionTryFallback ConvertPositionTryFallback(const CssValue& value,
+                                               bool allow_any_keyword) {
+  PositionTryFallback fallback;
+  if (CssValuePair::Is(value) || CssIdentifierValue::Is(value)) {
+    fallback.position_area = ConvertPositionArea(value, allow_any_keyword);
+    return fallback;
+  }
+  auto tactic = fallback.tactics.begin();
+  for (const scoped_refptr<const CssValue>& item : To<CssValueList>(value)) {
+    if (const auto* const name = DynamicTo<CssCustomIdentValue>(item.get())) {
+      fallback.rule_name = name->Value();
+    } else {
+      CHECK(tactic != fallback.tactics.end());
+      *tactic++ = ConvertKeyword<TryTactic>(*item);
+    }
+  }
+  return fallback;
 }
 
 scoped_refptr<const PositionTryFallbacks> ConvertPositionTryFallbacks(
@@ -789,7 +790,7 @@ scoped_refptr<const PositionTryFallbacks> ConvertPositionTryFallbacks(
   }
   std::vector<PositionTryFallback> fallbacks;
   for (const scoped_refptr<const CssValue>& item : To<CssValueList>(value)) {
-    fallbacks.push_back(ConvertPositionTryFallback(state, *item));
+    fallbacks.push_back(ConvertPositionTryFallback(*item));
   }
   return base::MakeRefCounted<PositionTryFallbacks>(std::move(fallbacks));
 }

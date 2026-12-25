@@ -89,9 +89,13 @@ CSSStyleSheet* CSSStyleSheet::CreateForModule(Document& document,
 CSSStyleSheet* CSSStyleSheet::CreateConstructed(Document& document,
                                                 const GURL& base_url) {
   // As Blink's, which takes no encoding of the document's, so that the queries
-  // of the sheet's URLs are in UTF-8.
+  // of the sheet's URLs are in UTF-8, and the document's referrer and policy as
+  // they are now.
+  StyleSheetReferrer referrer;
+  referrer.referrer = document.OutgoingReferrer();
+  referrer.policy = document.GetReferrerPolicy();
   auto* const contents = bindings::MakeGarbageCollected<StyleSheetContents>(
-      document, base_url, GURL(), StyleSheetReferrer(),
+      document, base_url, GURL(), std::move(referrer),
       /*charset=*/std::string(), /*owner=*/nullptr, /*owner_rule=*/nullptr);
   contents->ParseAuthorStyleSheet(std::u16string_view());
   return bindings::MakeGarbageCollected<CSSStyleSheet>(*contents, document);

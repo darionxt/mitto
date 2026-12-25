@@ -12,6 +12,11 @@
 // Copyright (C) 2013 Adobe Systems Incorporated. All rights reserved.
 // Copyright (C) 2005, 2006, 2007, 2008, 2009 Apple Inc. All rights reserved.
 // Copyright (C) 2010 Google Inc. All rights reserved.
+// Copyright (C) 2000 Lars Knoll (knoll@kde.org)
+//           (C) 2000 Antti Koivisto (koivisto@kde.org)
+//           (C) 2000 Dirk Mueller (mueller@kde.org)
+// Copyright (C) 2003, 2005, 2006, 2007, 2008 Apple Inc. All rights reserved.
+// Copyright (C) 2006 Graham Dennis (graham.dennis@gmail.com)
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -33,15 +38,20 @@
 // Upstream: third_party/blink/renderer/core/css/properties/longhands/longhands_custom.cc
 // Upstream: third_party/blink/renderer/core/layout/layout_box.cc
 // Upstream: third_party/blink/renderer/core/layout/layout_box_model_object.cc
+// Upstream: third_party/blink/renderer/platform/transforms/translate_transform_operation.h
 
 #include "mitto/layout/used_lengths.h"
 
 #include <algorithm>
+#include <utility>
+#include <variant>
 
 #include "base/no_destructor.h"
 #include "base/notreached.h"
 #include "mitto/bindings/runtime_feature_set.h"
+#include "mitto/css/css_identifier_value.h"
 #include "mitto/css/css_property.h"
+#include "mitto/css/css_value_pair.h"
 #include "mitto/css/style_property_shorthand.h"
 #include "mitto/geometry/layout_unit.h"
 #include "mitto/geometry/physical_size.h"
@@ -49,17 +59,28 @@
 #include "mitto/layout/geometry/axis.h"
 #include "mitto/layout/geometry/box_strut.h"
 #include "mitto/layout/geometry/physical_rect.h"
+#include "mitto/layout/grid/grid_area.h"
+#include "mitto/layout/grid/grid_data.h"
+#include "mitto/layout/grid/layout_grid.h"
 #include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/layout_result.h"
 #include "mitto/layout/layout_view.h"
+#include "mitto/layout/map_coordinates.h"
 #include "mitto/layout/physical_box_fragment.h"
 #include "mitto/layout/sticky_position.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
+#include "mitto/style/computed_value.h"
+#include "mitto/style/computed_value_conversion.h"
 #include "mitto/style/length.h"
 #include "mitto/style/length_functions.h"
 #include "mitto/style/logical_property.h"
+#include "mitto/style/style_grid_types.h"
+#include "mitto/style/style_paint_types.h"
+#include "mitto/style/transform_operations.h"
+#include "ui/gfx/geometry/rect_f.h"
+#include "ui/gfx/geometry/transform.h"
 
 namespace mitto {
 
@@ -75,6 +96,15 @@ bool IsPadding(CssPropertyId property) {
          property == CssPropertyId::kPaddingRight ||
          property == CssPropertyId::kPaddingBottom ||
          property == CssPropertyId::kPaddingLeft;
+}
+
+// TransformOperation::BoxSizeDependencies(): only translations go by the
+// size of the box, with their percentages.
+bool DependsOnBoxSize(const TransformOperation& operation) {
+  const auto* const translation =
+      std::get_if<TransformOperation::Translate>(&operation.parts);
+  return translation &&
+         (translation->x.HasPercent() || translation->y.HasPercent());
 }
 
 // Whether a relative inset of `style` needs the size of its containing block:
@@ -119,11 +149,29 @@ PhysicalSize ContentSize(const LayoutBox& box) {
 
 // LayoutBox::ContainingBlockLogicalWidthForContent().
 LayoutUnit ContainingBlockInlineSize(const LayoutBox& box) {
+  if (box.HasOverrideContainingBlockContentLogicalWidth()) {
+    return box.OverrideContainingBlockContentLogicalWidth();
+  }
   const LayoutBox& container = *box.ContainingBlock();
   const PhysicalSize size = box.IsOutOfFlowPositioned()
                                 ? container.PhysicalPaddingBoxRect().size
                                 : ContentSize(container);
   return container.Style().IsHorizontalWritingMode() ? size.width : size.height;
+}
+
+// Whether the relative offset `property` goes by an area that the box had in
+// its grid while it still had a margin or a padding. So it does in Chrome, but
+// not where a script gave the box zeros in their place: Chrome puts these on
+// top of the old style, and then goes on with the area of each layout.
+bool GoesByFormerArea(const LayoutBox& box, CssPropertyId property) {
+  const ComputedStyle& style = box.Style();
+  const LayoutBox& container = *box.ContainingBlock();
+  const bool is_horizontal =
+      property == CssPropertyId::kLeft || property == CssPropertyId::kRight;
+  return container.IsLayoutGrid() &&
+         box.HasOverrideContainingBlockContentLogicalWidth() &&
+         !style.MayHaveMargin() && !style.MayHavePadding() &&
+         is_horizontal == container.Style().IsHorizontalWritingMode();
 }
 
 // LayoutBox::ContainingBlockLogicalHeightForRelPositioned().
@@ -292,7 +340,30 @@ bool BoxUsedLengths::IsKnownGap(CssPropertyId property_id) const {
   switch (property_id) {
     case CssPropertyId::kGridTemplateColumns:
     case CssPropertyId::kGridTemplateRows:
-      return layout_object_.IsLayoutGrid();
+      if (!layout_object_.IsLayoutGrid()) {
+        return false;
+      }
+      break;
+    // Blink marks it as layout dependent, but its resolved value is the
+    // computed one.
+    case CssPropertyId::kTranslate:
+      return false;
+    // By the border box, whose size may not be Chrome's yet. A transform
+    // without percentages goes by no box.
+    case CssPropertyId::kTransform:
+    case CssPropertyId::kTransformOrigin:
+    case CssPropertyId::kPerspectiveOrigin: {
+      if (property_id == CssPropertyId::kTransform &&
+          !std::ranges::any_of(style.Transform(), DependsOnBoxSize)) {
+        return false;
+      }
+      if (layout_object_.View()->HasStandInLayout() ||
+          GoesByInlineContainer(layout_object_)) {
+        return true;
+      }
+      const auto* const box = DynamicTo<LayoutBox>(layout_object_);
+      return box && !box->PhysicalFragmentCount();
+    }
     case CssPropertyId::kTop:
     case CssPropertyId::kRight:
     case CssPropertyId::kBottom:
@@ -335,12 +406,77 @@ bool BoxUsedLengths::IsKnownGap(CssPropertyId property_id) const {
     return true;
   }
   if (IsPositionOffset(property_id)) {
+    if (layout_object_.IsRelPositioned()) {
+      return box && GoesByFormerArea(*box, property_id);
+    }
     // A sticky inline box does not move yet.
     return layout_object_.IsStickyPositioned() && !box;
   }
   return property_id != CssPropertyId::kWidth &&
          property_id != CssPropertyId::kHeight &&
+         property_id != CssPropertyId::kGridTemplateColumns &&
+         property_id != CssPropertyId::kGridTemplateRows &&
          !PhysicalLength(style, property_id);
+}
+
+scoped_refptr<const CssValue> BoxUsedLengths::TransformValueOf(
+    CssPropertyId longhand,
+    const ComputedStyle& style) const {
+  using computed_value_conversion::PixelValue;
+  using computed_value_conversion::SpaceSeparated;
+
+  // ComputedStyleUtils::ReferenceBoxForTransform(): the border box of a box,
+  // and nothing of another object, which SVG's would have otherwise.
+  const auto* const layout_box = DynamicTo<LayoutBox>(layout_object_);
+  const gfx::RectF reference_box =
+      layout_box ? gfx::RectF(PhysicalBorderBoxRect(*layout_box))
+                 : gfx::RectF();
+  switch (longhand) {
+    case CssPropertyId::kTransform: {
+      // ComputedStyleUtils::ResolvedTransform().
+      if (!style.HasTransformOperations()) {
+        return base::MakeRefCounted<CssIdentifierValue>(CssValueId::kNone);
+      }
+      gfx::Transform transform;
+      ApplyTransform(style, transform, layout_box, reference_box,
+                     ComputedStyle::kIncludeTransformOperations,
+                     ComputedStyle::kExcludeTransformOrigin,
+                     ComputedStyle::kExcludeMotionPath,
+                     ComputedStyle::kExcludeIndependentTransformProperties);
+      // FIXME: Need to print out individual functions
+      // (https://bugs.webkit.org/show_bug.cgi?id=23924)
+      return SpaceSeparated({MatrixValue(transform, style.EffectiveZoom(),
+                                         /*force_matrix3d=*/false)});
+    }
+    case CssPropertyId::kTransformOrigin: {
+      const TransformOrigin& origin = style.GetTransformOrigin();
+      CssValueList::Values values = {
+          PixelValue(FloatValueForLength(origin.x, reference_box.width()),
+                     style),
+          PixelValue(FloatValueForLength(origin.y, reference_box.height()),
+                     style)};
+      if (origin.z != 0) {
+        values.push_back(PixelValue(origin.z, style));
+      }
+      return SpaceSeparated(std::move(values));
+    }
+    case CssPropertyId::kPerspectiveOrigin: {
+      const PhysicalSize box_size =
+          layout_box ? PhysicalBorderBoxRect(*layout_box).size : PhysicalSize();
+      return base::MakeRefCounted<CssValuePair>(
+          PixelValue(MinimumValueForLength(style.PerspectiveOrigin().X(),
+                                           box_size.width)
+                         .ToFloat(),
+                     style),
+          PixelValue(MinimumValueForLength(style.PerspectiveOrigin().Y(),
+                                           box_size.height)
+                         .ToFloat(),
+                     style),
+          CssValuePair::IdenticalValuesPolicy::kKeepIdenticalValues);
+    }
+    default:
+      return nullptr;
+  }
 }
 
 std::optional<float> BoxUsedLengths::LengthOf(CssPropertyId longhand) const {
@@ -385,6 +521,24 @@ std::optional<float> BoxUsedLengths::LengthOf(CssPropertyId longhand) const {
     default:
       return std::nullopt;
   }
+}
+
+std::optional<UsedGridTracks> BoxUsedLengths::GridTracksOf(
+    CssPropertyId longhand) const {
+  const auto* const grid = DynamicTo<LayoutGrid>(layout_object_);
+  if (!grid || !grid->LayoutData()) {
+    return std::nullopt;
+  }
+  const GridTrackSizingDirection direction =
+      longhand == CssPropertyId::kGridTemplateColumns ? kForColumns : kForRows;
+  return UsedGridTracks{
+      .sizes = grid->TrackSizesForComputedStyle(direction),
+      .explicit_start = grid->ExplicitGridStartForDirection(direction),
+      .explicit_end = grid->ExplicitGridEndForDirection(direction),
+      .auto_repeat_track_count = grid->AutoRepeatCountForDirection(direction),
+      .is_subgrid =
+          grid->HasCachedPlacementData() &&
+          grid->CachedPlacementData().SubgridSpanSize(direction) != kNotFound};
 }
 
 std::optional<float> BoxUsedLengths::PositionOffset(

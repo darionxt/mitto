@@ -77,6 +77,7 @@
 //
 // Copyright 2022 The Chromium Authors
 // Copyright 2015 The Chromium Authors
+// Copyright 2021 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -135,6 +136,7 @@
 // Upstream: third_party/blink/renderer/core/css/resolver/style_resolver.cc
 // Upstream: third_party/blink/renderer/core/css/resolver/element_resolve_context.cc
 // Upstream: third_party/blink/renderer/core/css/css_math_expression_node.cc
+// Upstream: third_party/blink/renderer/core/css/css_container_values.cc
 // Upstream: third_party/blink/renderer/core/dom/element.cc
 // Upstream: third_party/blink/renderer/core/dom/pseudo_element.cc
 // Upstream: third_party/blink/renderer/core/html/html_marquee_element.cc
@@ -175,6 +177,7 @@
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/element_rule_collector.h"
+#include "mitto/dom/html_dialog_element.h"
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/html_option_element.h"
@@ -243,10 +246,13 @@ class ElementContext final : public StyleResolverState::ElementContext {
         engine_(engine),
         is_generated_(is_generated) {}
 
-  // No box says how large a container is yet.
-  std::optional<double> ContainerWidth() const override { return std::nullopt; }
+  std::optional<double> ContainerWidth() const override {
+    return ContainerQueryEvaluator(element_, part_, pseudo_id_, engine_)
+        .FindSize(kPhysicalAxesHorizontal);
+  }
   std::optional<double> ContainerHeight() const override {
-    return std::nullopt;
+    return ContainerQueryEvaluator(element_, part_, pseudo_id_, engine_)
+        .FindSize(kPhysicalAxesVertical);
   }
 
   double SiblingIndex(const Node* value_tree) const override {
@@ -788,17 +794,42 @@ void AdjustLocaleOfQuoteMark(const Element& quote,
              : std::u16string();
   description.locale =
       language.empty() ? std::nullopt : std::optional(language);
-  builder.SetFont(base::MakeRefCounted<StyleFont>(std::move(description),
-                                                  engine.GetFontCache()));
+  builder.SetFont(base::MakeRefCounted<StyleFont>(
+      std::move(description), engine.GetFontCache(), engine.GetFontSelector()));
 }
 
-// StyleResolver::ApplyAnchorData(): tells layout of anchor() and anchor-size(),
-// also of one whose declaration is invalid without an anchor.
-void ApplyAnchorData(StyleResolverState& state) {
-  if (state.length_conversion_flags() &
-      CssToLengthConversionData::kAnchorRelative) {
-    state.builder().SetHasAnchorFunctions();
+// StyleResolver::MatchPositionTryRules(): adds what layout tries, which goes
+// over every rule and the style attribute.
+void MatchPositionTryRules(const PositioningContext* positioning,
+                           MatchResult& result) {
+  if (!positioning) {
+    return;
   }
+  if (positioning->try_set) {
+    result.AddMatchedProperties(
+        {.properties = base::WrapRefCounted(positioning->try_set),
+         .origin = CascadeOrigin::kAuthor,
+         .property_filter = ValidPropertyFilter::kPositionTry,
+         .is_try_style = true});
+  }
+  if (positioning->try_tactics_set) {
+    result.AddMatchedProperties(
+        {.properties = base::WrapRefCounted(positioning->try_tactics_set),
+         .origin = CascadeOrigin::kAuthor,
+         .is_try_tactics_style = true});
+  }
+}
+
+// LayoutView::SubtractUnconditionalScrollbarsFromViewportUnits(): the root's
+// scrollbars, where it has a style already, narrow the viewport of all others.
+CssToLengthConversionData::ViewportSize ViewportSizeFor(
+    const ComputedStyle* root,
+    const StyleEngine& engine) {
+  CssToLengthConversionData::ViewportSize size = engine.ViewportSize();
+  if (root) {
+    size.Subtract(root->UnconditionalScrollbarSize());
+  }
+  return size;
 }
 
 // What the style of `element` starts from, or that of its pseudo-element.
@@ -808,34 +839,35 @@ StyleResolverState::Options StateOptions(const Element& element,
                                          const ElementContext& context,
                                          PseudoId pseudo_id,
                                          const StyleParents& parents,
-                                         const StyleEngine& engine) {
+                                         const StyleEngine& engine,
+                                         const PositioningContext* positioning,
+                                         bool is_generated = false) {
   const bool is_element = pseudo_id == kPseudoIdNone;
   Document& document = engine.GetDocument();
-  // LayoutView::SubtractUnconditionalScrollbarsFromViewportUnits(): the root's
-  // scrollbars narrow the viewport of all others.
-  CssToLengthConversionData::ViewportSize viewport_size = engine.ViewportSize();
-  if (parents.root) {
-    viewport_size.Subtract(parents.root->UnconditionalScrollbarSize());
-  }
   return {
       .features = engine.features(),
       .font_cache = engine.GetFontCache(),
+      .font_selector = engine.GetFontSelector(),
       .element = context,
+      .anchor_evaluator =
+          positioning ? &positioning->anchor_evaluator : nullptr,
       .initial_style = engine.InitialStyle(),
       .parent_style = parents.parent,
       .layout_parent_style = parents.layout_parent,
       .originating_style = parents.originating,
       .root_style = parents.root,
-      .viewport_size = viewport_size,
+      .viewport_size = ViewportSizeFor(parents.root, engine),
       .scrollbar_thickness = kScrollbarThickness,
       .pseudo_id = pseudo_id,
       .shadow_boundary = is_element
                              ? ShadowBoundaryOf(element, part)
                              : ComputedStyleBuilder::ShadowBoundary::kNone,
-      .is_root_element = is_element && &element == document.DocumentElement(),
+      .is_root_element =
+          !is_generated && &element == document.DocumentElement(),
       .quirks_mode = document.InQuirksMode(),
       .prefers_dark = engine.PrefersDark(),
       .system_theme = engine.GetSystemTheme(),
+      .property_registry = document.GetPropertyRegistry(),
       .page_color_schemes = engine.PageColorSchemes(),
       .text_link_colors = document.GetTextLinkColors(),
   };
@@ -844,18 +876,41 @@ StyleResolverState::Options StateOptions(const Element& element,
 // StyleResolver's ApplyInertness(): an `interactivity: inert` that the cascade
 // gave the element, as the inert attribute's rule of html.css does, makes it
 // and its descendants inert, which no `interactivity: auto` inside undoes, as
-// IsCSSInert inherits. The cascade gave it here when the parent's is not
-// inert, as the value inherits otherwise.
+// IsCSSInert inherits. The document's active modal dialog makes the document
+// element inert, and with it the rest of the document, but for the dialog
+// itself, which escapes the inertness around it unless the cascade gave it
+// its own. `element` is null for a generated box or a part, which Blink
+// styles as an element of its own.
 //
-// No element of a Page is in full screen; the inertness that a modal dialog
-// gives the rest of the document, and the one of an element whose display
-// goes to none in a transition, are not here yet (roadmap, M9). No overscroll
-// container is in Chrome 157.
-void ApplyInertness(const ComputedStyle& parent_style,
-                    ComputedStyleBuilder& builder) {
+// No element of a Page is in full screen; the inertness of an element whose
+// display goes to none in a transition is not here yet (roadmap, M9). No
+// overscroll container is in Chrome 157.
+void ApplyInertness(const Element* element, StyleResolverState& state) {
+  ComputedStyleBuilder& builder = state.builder();
+  std::optional<bool> css_inert;
   if (builder.Interactivity() == EInteractivity::kInert &&
-      parent_style.Interactivity() != EInteractivity::kInert) {
-    builder.SetIsCSSInert(true);
+      !state.InteractivityIsInherited()) {
+    css_inert = true;
+  }
+  std::optional<bool> html_inert;
+  if (element) {
+    const Document& document = element->GetDocument();
+    if (const Element* const modal = document.ActiveModalDialog()) {
+      if (modal == element) {
+        html_inert = false;
+        if (!css_inert) {
+          css_inert = false;
+        }
+      } else if (element == document.DocumentElement()) {
+        html_inert = true;
+      }
+    }
+  }
+  if (html_inert) {
+    builder.SetIsHTMLInert(*html_inert);
+  }
+  if (css_inert) {
+    builder.SetIsCSSInert(*css_inert);
   }
 }
 
@@ -872,19 +927,24 @@ void SetZoomedInitialLineWidths(float zoom, ComputedStyleBuilder& builder) {
   builder.SetInitialGapRuleWidth(line_width);
 }
 
-scoped_refptr<const ComputedStyle> ResolveStyle(Element& element,
-                                                const UserAgentPart* part,
-                                                const StyleParents& parents,
-                                                bool is_in_display_none,
-                                                StyleEngine& engine) {
+scoped_refptr<const ComputedStyle> ResolveStyle(
+    Element& element,
+    const UserAgentPart* part,
+    const StyleParents& parents,
+    bool is_in_display_none,
+    StyleEngine& engine,
+    const PositioningContext* positioning) {
   MatchResult match_result;
   RuleMatcher(element, part, kPseudoIdNone, /*pseudo_argument=*/{},
               /*element_style=*/nullptr, engine, match_result)
       .MatchAllRules();
 
+  MatchPositionTryRules(positioning, match_result);
+
+  const CssImageNames::Pause pause(*engine.GetDocument().StyleImageNames());
   const ElementContext context(element, part, kPseudoIdNone, engine);
-  StyleResolverState state(
-      StateOptions(element, part, context, kPseudoIdNone, parents, engine));
+  StyleResolverState state(StateOptions(element, part, context, kPseudoIdNone,
+                                        parents, engine, positioning));
   ComputedStyleBuilder& builder = state.builder();
   // The cascade sees to the zoom of the element's own.
   if (parents.parent.EffectiveZoom() != engine.InitialZoom()) {
@@ -907,7 +967,7 @@ scoped_refptr<const ComputedStyle> ResolveStyle(Element& element,
   StyleCascade(match_result, state).Apply();
   builder.SetIsOriginalDisplayInlineType(builder.IsDisplayInlineType());
   AdjustComputedStyle(element, part, state);
-  ApplyInertness(parents.parent, builder);
+  ApplyInertness(part ? nullptr : &element, state);
 
   builder.SetPseudoElementStyles(match_result.PseudoElementStyles().bits());
   if (is_in_display_none || !HasBoxOrContents(element, builder.Display())) {
@@ -918,7 +978,7 @@ scoped_refptr<const ComputedStyle> ResolveStyle(Element& element,
   if (element.HasHTMLTagName(u"body")) {
     engine.GetDocument().GetTextLinkColors().text = builder.GetCurrentColor();
   }
-  ApplyAnchorData(state);
+  state.ApplyAnchorData();
   return builder.BuildStyle();
 }
 
@@ -990,23 +1050,31 @@ scoped_refptr<const ComputedStyle> ResolvePseudoElementStyle(
     PseudoId pseudo_id,
     std::u16string_view argument,
     const StyleParents& parents,
-    StyleEngine& engine) {
+    StyleEngine& engine,
+    const PositioningContext* positioning) {
   MatchResult match_result;
   RuleMatcher(element, /*part=*/nullptr, pseudo_id, argument, &parents.parent,
               engine, match_result)
       .MatchAllRules();
 
+  MatchPositionTryRules(positioning, match_result);
+
+  const CssImageNames::Pause pause(*engine.GetDocument().StyleImageNames());
   // A generated one is an element of its own in Blink, so that it takes the
-  // base appearance from around it, where any other asks its element for that.
-  // Only a select's answer makes a difference.
-  const bool is_select = element.HasHTMLTagName(u"select");
-  // Null where that shows that a select's is not generated.
+  // base appearance from around it. Any other asks its element for that, and
+  // counts as the root element where that is its element. So only a select and
+  // the root element make a difference.
+  const bool goes_by_generated =
+      element.HasHTMLTagName(u"select") ||
+      &element == element.GetDocument().DocumentElement();
+  // Null where that shows that one of theirs is not generated.
   const auto resolve =
       [&](bool is_generated) -> scoped_refptr<const ComputedStyle> {
     const ElementContext context(element, /*part=*/nullptr, pseudo_id, engine,
                                  is_generated);
     StyleResolverState state(StateOptions(element, /*part=*/nullptr, context,
-                                          pseudo_id, parents, engine));
+                                          pseudo_id, parents, engine,
+                                          positioning, is_generated));
     ComputedStyleBuilder& builder = state.builder();
     if (!state.is_for_highlight() &&
         parents.parent.EffectiveZoom() != engine.InitialZoom()) {
@@ -1021,7 +1089,7 @@ scoped_refptr<const ComputedStyle> ResolvePseudoElementStyle(
     StyleCascade(match_result, state).Apply();
     builder.SetIsOriginalDisplayInlineType(builder.IsDisplayInlineType());
     AdjustComputedStyle(element, /*part=*/nullptr, state);
-    ApplyInertness(parents.parent, builder);
+    ApplyInertness(/*element=*/nullptr, state);
 
     if (pseudo_id == kPseudoIdBefore || pseudo_id == kPseudoIdAfter) {
       AdjustLocaleOfQuoteMark(element, pseudo_id, parents.parent, engine,
@@ -1030,12 +1098,12 @@ scoped_refptr<const ComputedStyle> ResolvePseudoElementStyle(
     if (!is_generated ||
         !HasPseudoElement(element, *element.ComputedStyleOf(engine.Version()),
                           pseudo_id, builder)) {
-      if (is_generated && is_select) {
+      if (is_generated && goes_by_generated) {
         return nullptr;
       }
       builder.SetIsEnsuredInDisplayNone();
     }
-    ApplyAnchorData(state);
+    state.ApplyAnchorData();
     return builder.BuildStyle();
   };
   scoped_refptr<const ComputedStyle> style = resolve(/*is_generated=*/true);
@@ -1048,10 +1116,12 @@ KleeneValue EvaluateContainerStyleFeature(Element& container,
                                           const StyleParents& parents,
                                           const MediaQueryExp& feature,
                                           StyleEngine& engine) {
+  const CssImageNames::Pause pause(*engine.GetDocument().StyleImageNames());
   const bool reads_attributes = container.GetStyleMarks().reads_attributes;
   const ElementContext context(container, part, kPseudoIdNone, engine);
   StyleResolverState::Options options =
-      StateOptions(container, part, context, kPseudoIdNone, parents, engine);
+      StateOptions(container, part, context, kPseudoIdNone, parents, engine,
+                   /*positioning=*/nullptr);
   options.base_style = &style;
   StyleResolverState state(options);
   // Blink looks for the functions of a range in the document's sheets.
@@ -1067,6 +1137,25 @@ KleeneValue EvaluateContainerStyleFeature(Element& container,
   // follows the next change of it.
   container.GetStyleMarks().reads_attributes = reads_attributes;
   return result;
+}
+
+KleeneValue EvaluateContainerSizeFeature(Element& container,
+                                         const MediaQueryExp& feature,
+                                         const ContainerSizeValues& size,
+                                         StyleEngine& engine) {
+  // CSSContainerValues.
+  const ComputedStyle& style = *container.ComputedStyleOf(engine.Version());
+  const ComputedStyle* const root_style =
+      engine.GetDocument().DocumentElement()->ComputedStyleOf(engine.Version());
+  const CssToLengthConversionData::FontSizes fonts(style.GetFontSizeStyle(),
+                                                   root_style);
+  const ElementContext context(container, /*part=*/nullptr, kPseudoIdNone,
+                               engine);
+  CssToLengthConversionData::Flags flags = 0;
+  const CssToLengthConversionData lengths(
+      style.GetWritingMode(), fonts, /*line_heights=*/fonts,
+      ViewportSizeFor(root_style, engine), /*zoom=*/1, flags, &context);
+  return MediaQueryEvaluator::EvalContainerSize(feature, size, lengths);
 }
 
 bool HasRulesForPseudoElement(Element& element,

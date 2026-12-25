@@ -30,12 +30,16 @@
 
 #include <stdint.h>
 
+#include <array>
 #include <optional>
+#include <string>
 
-#include "base/memory/ref_counted.h"
 #include "base/memory/scoped_refptr.h"
+#include "mitto/fonts/custom_font_data.h"
 #include "mitto/fonts/font_baseline.h"
+#include "mitto/fonts/font_data.h"
 #include "mitto/fonts/font_height.h"
+#include "mitto/fonts/font_metrics_override.h"
 #include "mitto/fonts/font_platform_data.h"
 #include "mitto/fonts/han_kerning.h"
 
@@ -71,18 +75,39 @@ struct FontMetrics {
   float cap_height = 0;
 };
 
-class SimpleFontData : public base::RefCounted<SimpleFontData> {
+class LayoutLocale;
+
+class SimpleFontData : public FontData {
  public:
-  // `face` is the one that `key` names.
+  // `face` is the one that `key` names. `custom_font_data` is null for a font
+  // that is not one of the page's.
   SimpleFontData(scoped_refptr<const FontFace> face,
                  const FontKey& key,
-                 bool subpixel_ascent_descent);
+                 bool subpixel_ascent_descent,
+                 scoped_refptr<const CustomFontData> custom_font_data = nullptr,
+                 const FontMetricsOverride& metrics_override = {});
 
-  SimpleFontData(const SimpleFontData&) = delete;
-  SimpleFontData& operator=(const SimpleFontData&) = delete;
+  // The same font with the heights that its face's descriptors say.
+  scoped_refptr<const SimpleFontData> MetricsOverriddenFontData(
+      const FontMetricsOverride& metrics_override) const;
 
   const FontPlatformData& platform_data() const { return platform_data_; }
   const FontMetrics& metrics() const { return metrics_; }
+  // Null for a font that is not one of the page's, or whose load nobody asks
+  // about.
+  const CustomFontData* GetCustomFontData() const {
+    return custom_font_data_.get();
+  }
+  bool IsPendingDataUrlCustomFont() const {
+    return custom_font_data_ && custom_font_data_->IsPendingDataUrl();
+  }
+
+  // FontData:
+  const SimpleFontData& FontDataForCharacter(uint32_t character) const override;
+  bool IsCustomFont() const override;
+  bool IsLoading() const override;
+  bool IsLoadingFallback() const override;
+  bool ShouldSkipDrawing() const override;
 
   bool HasCharacter(uint32_t character) const;
 
@@ -113,20 +138,23 @@ class SimpleFontData : public base::RefCounted<SimpleFontData> {
   // has none, brought to the em height, which ruby annotations are placed by.
   FontHeight NormalizedTypoAscentAndDescent(
       FontBaseline baseline = kAlphabeticBaseline) const;
-  // What HanKerning asks of the font, for horizontal or upright vertical text.
-  const HanKerning::FontData& HanKerningData(bool is_horizontal) const {
-    return is_horizontal ? horizontal_han_kerning_data_
-                         : vertical_han_kerning_data_;
-  }
+  // What HanKerning asks of the font, for horizontal or upright vertical text
+  // in a language. It lasts until the next call.
+  const HanKerning::FontData& HanKerningData(const LayoutLocale& locale,
+                                             bool is_horizontal) const;
 
  private:
-  friend class base::RefCounted<SimpleFontData>;
+  struct HanKerningCacheEntry {
+    std::string locale;
+    bool is_horizontal = false;
+    HanKerning::FontData data;
+  };
 
-  ~SimpleFontData();
+  ~SimpleFontData() override;
 
   const FontPlatformData platform_data_;
-  const HanKerning::FontData horizontal_han_kerning_data_;
-  const HanKerning::FontData vertical_han_kerning_data_;
+  const scoped_refptr<const CustomFontData> custom_font_data_;
+  mutable std::array<std::optional<HanKerningCacheEntry>, 2> han_kerning_cache_;
   FontMetrics metrics_;
   float space_width_ = 0;
   float avg_char_width_ = 0;

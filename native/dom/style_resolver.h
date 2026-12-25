@@ -36,8 +36,11 @@
 
 namespace mitto {
 
+class AnchorEvaluator;
+class CssPropertyValueSet;
 class Element;
 class StyleEngine;
+struct ContainerSizeValues;
 struct UserAgentPart;
 
 // The styles that the style of an element or a pseudo-element goes by.
@@ -61,14 +64,30 @@ struct StyleParents {
 // outlines and gap rules where lengths have that zoom.
 void SetZoomedInitialLineWidths(float zoom, ComputedStyleBuilder& builder);
 
+// What layout knows about a positioned box when it asks for the style again, as
+// Blink's StyleRecalcContext has it.
+struct PositioningContext {
+  STACK_ALLOCATED();
+
+ public:
+  AnchorEvaluator& anchor_evaluator;
+  // The declarations of the fallback that is tried, or null: those of
+  // @position-try or position-area, and those of its tactics.
+  const CssPropertyValueSet* try_set = nullptr;
+  const CssPropertyValueSet* try_tactics_set = nullptr;
+};
+
 // StyleResolver::ResolveStyle(). `part` says what `element` stands for, and is
 // null where it is itself. `is_in_display_none` is whether the element is in an
 // element with no box for it, and its style is only there to be read.
-scoped_refptr<const ComputedStyle> ResolveStyle(Element& element,
-                                                const UserAgentPart* part,
-                                                const StyleParents& parents,
-                                                bool is_in_display_none,
-                                                StyleEngine& engine);
+// `positioning` is null outside of layout.
+scoped_refptr<const ComputedStyle> ResolveStyle(
+    Element& element,
+    const UserAgentPart* part,
+    const StyleParents& parents,
+    bool is_in_display_none,
+    StyleEngine& engine,
+    const PositioningContext* positioning = nullptr);
 
 // The same for a pseudo-element of `element`, which has the style whether or
 // not it is there. `argument` is the name in the parentheses of ::highlight()
@@ -78,7 +97,8 @@ scoped_refptr<const ComputedStyle> ResolvePseudoElementStyle(
     PseudoId pseudo_id,
     std::u16string_view argument,
     const StyleParents& parents,
-    StyleEngine& engine);
+    StyleEngine& engine,
+    const PositioningContext* positioning = nullptr);
 
 // The style of a slot in a shadow tree of the user agent's that no rule names,
 // where `parent` is that of the part that it is in, or of the host for
@@ -102,6 +122,13 @@ KleeneValue EvaluateContainerStyleFeature(Element& container,
                                           const StyleParents& parents,
                                           const MediaQueryExp& feature,
                                           StyleEngine& engine);
+
+// What a feature of its size in @container comes to for `container`, whose size
+// is `size` and whose style is up to date, as are those around it.
+KleeneValue EvaluateContainerSizeFeature(Element& container,
+                                         const MediaQueryExp& feature,
+                                         const ContainerSizeValues& size,
+                                         StyleEngine& engine);
 
 // CanHaveGeneratedChildren(): whether the box of `element`, if it has one,
 // takes the box of a pseudo-element of it.

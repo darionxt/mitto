@@ -58,6 +58,11 @@
 // ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
 // THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// Copyright 2022 The Chromium Authors
+// Copyright 2019 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
 
 #include "mitto/dom/document.h"
 
@@ -91,6 +96,7 @@
 #include "mitto/bindings/v8_document.h"
 #include "mitto/bindings/v8_window.h"
 #include "mitto/css/css_parser_context.h"
+#include "mitto/css/css_url_data.h"
 #include "mitto/css/media_values.h"
 #include "mitto/css/property_registry.h"
 #include "mitto/dom/adopted_style_sheet_list.h"
@@ -116,16 +122,20 @@
 #include "mitto/dom/element.h"
 #include "mitto/dom/event.h"
 #include "mitto/dom/event_factory.h"
+#include "mitto/dom/fetcher.h"
 #include "mitto/dom/frame.h"
+#include "mitto/dom/frame_loader.h"
 #include "mitto/dom/frame_selection.h"
 #include "mitto/dom/history_item.h"
 #include "mitto/dom/html_all_collection.h"
 #include "mitto/dom/html_details_element.h"
+#include "mitto/dom/html_dialog_element.h"
 #include "mitto/dom/html_document.h"
 #include "mitto/dom/html_element.h"
 #include "mitto/dom/html_element_factory.h"
 #include "mitto/dom/html_frame_owner_element.h"
 #include "mitto/dom/html_head_element.h"
+#include "mitto/dom/html_input_element.h"
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/html_plugin_element.h"
 #include "mitto/dom/html_script_element.h"
@@ -155,6 +165,7 @@
 #include "mitto/dom/selection.h"
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/style_engine.h"
+#include "mitto/dom/style_images.h"
 #include "mitto/dom/style_sheet_list.h"
 #include "mitto/dom/style_version.h"
 #include "mitto/dom/svg_element.h"
@@ -169,6 +180,8 @@
 #include "mitto/encoding/text_codec.h"
 #include "mitto/encoding/text_encoding_registry.h"
 #include "mitto/encoding/url_with_encoding.h"
+#include "mitto/style/computed_style.h"
+#include "mitto/style/computed_style_constants.h"
 #include "net/base/registry_controlled_domains/registry_controlled_domain.h"
 #include "third_party/icu/source/i18n/unicode/gregocal.h"
 #include "url/gurl.h"
@@ -402,6 +415,7 @@ void Document::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(frame_selection_);
   visitor->Trace(selection_);
   visitor->Trace(plugin_updates_);
+  visitor->Trace(style_images_);
   visitor->Trace(render_blocking_resource_manager_);
   visitor->Trace(parser_);
   visitor->Trace(load_timing_);
@@ -409,8 +423,12 @@ void Document::Trace(cppgc::Visitor* visitor) const {
   popover_auto_stack_.Trace(visitor);
   popover_hint_stack_.Trace(visitor);
   visitor->Trace(popover_hint_stack_parent_);
+  invoked_popovers_.Trace(visitor);
   visitor->Trace(popover_removal_root_);
   visitor->Trace(focused_element_);
+  visitor->Trace(sequential_focus_navigation_starting_point_);
+  autofocus_candidates_.Trace(visitor);
+  last_focused_radio_buttons_.Trace(visitor);
 }
 
 void Document::SetPopoverHintStackParent(HTMLElement* parent) {
@@ -664,8 +682,6 @@ void Document::SetDesignMode(const std::u16string& value) {
   IncrementStyleVersion();
 }
 
-// Blink's ScrollingElementNoLayout(): the root element in standards mode, and
-// in quirks mode the body, which nothing lays out as a scroll container.
 SVGSVGElement* Document::RootElement() const {
   Element* const element = DocumentElement();
   if (!element || element->NamespaceURI() != html_names::kSvgNamespace ||
@@ -673,14 +689,6 @@ SVGSVGElement* Document::RootElement() const {
     return nullptr;
   }
   return static_cast<SVGSVGElement*>(element);
-}
-
-Element* Document::ScrollingElement() const {
-  if (!InQuirksMode()) {
-    return DocumentElement();
-  }
-  HTMLElement* const body = Body();
-  return body && body->HasHTMLTagName(u"body") ? body : nullptr;
 }
 
 // Blink's lastModified(): the response's Last-Modified, or else now, exploded
@@ -1929,21 +1937,39 @@ StyleEngine& Document::EnsureStyleEngine(const PageStart& start,
 }
 
 void Document::UpdateStyleAndLayoutTree() {
-  if (!IsCurrentDocumentOfItsWindow()) {
+  UpdateLayoutTreeAndImages(/*is_for_one_element=*/false);
+}
+
+void Document::UpdateLayoutTreeAndImages(bool is_for_one_element) {
+  if (!IsCurrentDocumentOfItsWindow() || IsInFrameWithoutBox()) {
     // Shutdown() drops them once the window has another document, which shows
-    // only here.
+    // only here, as does the loss of the box around them.
     if (box_tree_) {
       box_tree_->Detach();
       box_tree_ = nullptr;
     }
     return;
   }
-  UpdateStyleOfFrameOwner();
   if (!box_tree_) {
     box_tree_ = bindings::MakeGarbageCollected<BoxTree>(
         *this, EnsureStyleEngineOfWindow());
   }
+  if (style_image_names_) {
+    style_image_names_->ForgetNewNames();
+  }
   box_tree_->Update();
+  const bool goes_by_layout =
+      style_engine_->StyleAffectedByLayout() &&
+      (!is_for_one_element || box_tree_->HasImagesThatWait());
+  if (goes_by_layout) {
+    // As UpdateStyleAndLayout() goes on, which Blink calls here.
+    box_tree_->Layout(style_engine_->InitialContainingBlockSize());
+    did_first_layout_ = true;
+  }
+  box_tree_->LoadImages();
+  if (goes_by_layout) {
+    ClearFocusedElementIfNeeded();
+  }
 }
 
 void Document::UpdateStyleAndLayout() {
@@ -1951,6 +1977,8 @@ void Document::UpdateStyleAndLayout() {
   if (box_tree_) {
     box_tree_->Layout(style_engine_->InitialContainingBlockSize());
   }
+  // In a frame without a box, Blink lays out the view alone.
+  did_first_layout_ |= IsCurrentDocumentOfItsWindow();
   // LocalFrameView::UpdateStyleAndLayout(): once the layout is done, a
   // focused element that can't have the focus any more loses it.
   ClearFocusedElementIfNeeded();
@@ -1958,13 +1986,23 @@ void Document::UpdateStyleAndLayout() {
 
 namespace {
 
+// CSSStyleSheet::InlineParserContext(): the referrer of a document's own CSS,
+// which is that of the document at each fetch.
+scoped_refptr<const CssReferrer> InlineStyleReferrer() {
+  return base::MakeRefCounted<CssReferrer>(kClientReferrer,
+                                           FetchReferrerPolicy::kDefault);
+}
+
 // Whether `reason` takes the geometry of the boxes, and not the boxes alone.
 bool NeedsLayoutFor(LayoutReason reason) {
   switch (reason) {
     case LayoutReason::kPluginElements:
+    case LayoutReason::kStyleImages:
     // A scroller's focusability lays the boxes out itself.
     case LayoutReason::kFocusedElement:
       return false;
+    case LayoutReason::kPositionFallbacks:
+      return true;
   }
   NOTREACHED();
 }
@@ -2024,6 +2062,9 @@ void Document::UpdateLayoutInFrame() {
   if (reasons.Has(LayoutReason::kPluginElements)) {
     GetPluginUpdates().UpdateLayout();
   }
+  if (reasons.Has(LayoutReason::kStyleImages)) {
+    RequestLayoutAtNextChange(LayoutReason::kStyleImages);
+  }
   if (reasons.Has(LayoutReason::kFocusedElement)) {
     // Each of Blink's frames lays out, after which the focused element is
     // checked, here after each change while an element has the focus.
@@ -2032,6 +2073,72 @@ void Document::UpdateLayoutInFrame() {
       RequestLayoutAtNextChange(LayoutReason::kFocusedElement);
     }
   }
+  // RunResizeObserverSteps().
+  while (reasons.Has(LayoutReason::kPositionFallbacks) && box_tree_ &&
+         box_tree_->UpdateLastSuccessfulFallbacks()) {
+    UpdateStyleAndLayout();
+  }
+  // As Chrome lays out each frame, one after a change sees what fits then, also
+  // if no script reads the layout.
+  if (reasons.Has(LayoutReason::kPositionFallbacks) && box_tree_ &&
+      box_tree_->HasPositionTryFallbacks()) {
+    RequestLayoutAtNextChange(LayoutReason::kPositionFallbacks);
+  }
+}
+
+scoped_refptr<CssImageNames> Document::StyleImageNames() {
+  if (!style_image_names_) {
+    style_image_names_ =
+        base::MakeRefCounted<CssImageNames>(base::BindRepeating(
+            [](const cppgc::WeakPersistent<Document>& document) {
+              if (document) {
+                document->RequestLayoutInFrame(LayoutReason::kStyleImages);
+              }
+            },
+            cppgc::WeakPersistent<Document>(this)));
+  }
+  return style_image_names_;
+}
+
+bool Document::NamesStyleImages() const {
+  return style_image_names_ && style_image_names_->HasNames();
+}
+
+StyleImages& Document::EnsureStyleImages() {
+  if (!style_images_) {
+    style_images_ = bindings::MakeGarbageCollected<StyleImages>(*this);
+  }
+  return *style_images_;
+}
+
+void Document::UpdateStyleImages() {
+  if (NamesStyleImages() && MayUpdateLayoutTreeAtLoad()) {
+    UpdateStyleAndLayoutTree();
+  }
+}
+
+bool Document::IsInFrameWithoutBox() const {
+  for (const Frame* frame = window_ ? window_->GetFrame() : nullptr; frame;
+       frame = frame->Parent()) {
+    HTMLFrameOwnerElement* const owner = frame->Owner();
+    if (!owner) {
+      continue;
+    }
+    const ComputedStyle* const style = owner->EnsureComputedStyle();
+    if (!style || style->IsEnsuredInDisplayNone() ||
+        style->Display() == EDisplay::kNone || IsInHiddenContent(*owner)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+bool Document::MayUpdateLayoutTreeAtLoad() const {
+  const Frame* const frame = window_ ? window_->GetFrame() : nullptr;
+  if (!frame || !HaveRenderBlockingStylesheetsLoaded()) {
+    return false;
+  }
+  return !frame->Parent() || !IsInitialOrSynchronousAboutBlank();
 }
 
 void Document::AddToTopLayer(Element& element) {
@@ -2051,6 +2158,14 @@ void Document::RemoveFromTopLayer(const Element& element) {
   for (size_t i = 0; i < top_layer_elements_.size(); ++i) {
     if (top_layer_elements_[i] == &element) {
       top_layer_elements_.erase(i);
+      // RemoveFromTopLayerImmediately(): a popover that leaves has no implicit
+      // anchor any more.
+      if (element.IsHTMLElement()) {
+        if (PopoverData* const popover =
+                static_cast<const HTMLElement&>(element).GetPopoverData()) {
+          popover->set_implicit_anchor(nullptr);
+        }
+      }
       return;
     }
   }
@@ -2078,10 +2193,52 @@ Element* Document::ViewportDefiningElement() const {
   return body;
 }
 
-void Document::UpdateStyleAndLayoutTreeForElement(Element& element) {
-  if (IsCurrentDocumentOfItsWindow() && element.IsConnected()) {
-    UpdateStyleOfFrameOwner();
-    EnsureStyleEngineOfWindow().EnsureComputedStyle(element);
+// The styles in a container whose size counts are right only after a layout,
+// and those that an anchor or a fallback of position-try has a part in.
+// Upstream: third_party/blink/renderer/core/css/layout_upgrade.cc
+void Document::UpdateStyleAndLayoutTreeForElement(
+    Element& element,
+    PseudoId pseudo_id,
+    std::u16string_view argument) {
+  if (!IsCurrentDocumentOfItsWindow() || !element.IsConnected()) {
+    return;
+  }
+  UpdateStyleOfFrameOwner();
+  StyleEngine& engine = EnsureStyleEngineOfWindow();
+  // CSSComputedStyleDeclaration::StyledElement(): a pseudo-element counts if it
+  // had a box so far.
+  const bool has_pseudo_element = element.GetPseudoElement(pseudo_id);
+  engine.EnsureComputedStyle(element);
+  // Blink brings every style up to date here if that of the element, or of one
+  // around it, is out of date, and so loads the images before whatever its
+  // caller, a script, asks for next. It lays out only as told below.
+  if (NamesStyleImages() &&
+      (style_image_names_->HasNewNames() || HasNewStyleImages(element))) {
+    UpdateLayoutTreeAndImages(/*is_for_one_element=*/true);
+    engine.EnsureComputedStyle(element);
+  }
+  // Only now, as that update can drop the style that this points to.
+  const ComputedStyle* const pseudo_style =
+      has_pseudo_element
+          ? engine.EnsurePseudoElementStyle(element, pseudo_id, argument)
+          : nullptr;
+  if (!engine.StyleAffectedByLayout()) {
+    return;
+  }
+  // ElementLayoutUpgrade::ShouldUpgrade(). A pseudo-element's style goes by the
+  // size of the element too.
+  const auto is_interleaving_root = [](const ComputedStyle* style) {
+    return style && style->IsInterleavingRoot();
+  };
+  bool should_upgrade = is_interleaving_root(pseudo_style);
+  for (const Element* ancestor = &element; ancestor && !should_upgrade;
+       ancestor = ancestor->FlatTreeParentElement()) {
+    should_upgrade =
+        is_interleaving_root(ancestor->ComputedStyleOf(engine.Version()));
+  }
+  if (should_upgrade) {
+    UpdateStyleAndLayout();
+    engine.EnsureComputedStyle(element);
   }
 }
 
@@ -2099,8 +2256,28 @@ void Document::UpdateStyleOfFrameOwner() {
   }
 }
 
+bool Document::HasNewStyleImages(const Element& element) {
+  const uint64_t version = style_engine_->Version();
+  for (const Element* styled = &element; styled;
+       styled = styled->FlatTreeParentElement()) {
+    const ComputedStyle* const style = styled->ComputedStyleOf(version);
+    // An update gives no style to what is in display: none.
+    if (style && style != styled->BoxStyle() &&
+        !style->IsEnsuredInDisplayNone() &&
+        EnsureStyleImages().NamesNew(*style)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 void Document::SetMayHaveColorSchemeMeta() {
   may_have_color_scheme_meta_ = true;
+}
+
+std::string Document::OutgoingReferrer() const {
+  const Window* const window = ExecutionContextWindow();
+  return window ? mitto::OutgoingReferrer(*window).spec() : std::string();
 }
 
 scoped_refptr<const CssParserContext> Document::MakeCssParserContext(
@@ -2111,6 +2288,7 @@ scoped_refptr<const CssParserContext> Document::MakeCssParserContext(
   options.mode = mode;
   options.base_url = BaseUrl();
   options.encoding = Encoding();
+  options.referrer = InlineStyleReferrer();
   options.is_html_document = IsHTMLDocument();
   options.is_secure_context = window_ && window_->IsSecureContext();
   return base::MakeRefCounted<CssParserContext>(std::move(options));
@@ -2198,6 +2376,7 @@ void Document::SetPreferredStyleSheetSetNameIfNotSet(std::u16string_view name) {
   }
 }
 
+// Upstream: third_party/blink/renderer/core/page/scrolling/element_fragment_anchor.cc
 void Document::ProcessUrlFragment(const GURL& url) {
   // With no fragment there is nothing to indicate, but a target that a
   // fragment indicated before goes.
@@ -2219,8 +2398,36 @@ void Document::ProcessUrlFragment(const GURL& url) {
   // fragment may scroll to it: on every navigation but one whose scroll
   // offset comes back from history, which a Page, without layout, never
   // restores.
-  if (anchor) {
-    RevealAutoExpandableAncestors(*anchor);
+  // The fragment of an SVG document in a frame, or one that indicates no
+  // element of it, moves neither the scroll nor the focus.
+  if (content_type_ == u"image/svg+xml" &&
+      (!css_target_ || !window_ || !window_->GetFrame() ||
+       window_->GetFrame()->Parent())) {
+    return;
+  }
+  if (!anchor) {
+    return;
+  }
+  RevealAutoExpandableAncestors(*anchor);
+  // ElementFragmentAnchor::Installed(), of an element: its focus, now or in
+  // a task of the next animation frame, which may run script, once.
+  if (anchor->IsDocumentNode()) {
+    return;
+  }
+  if (HaveRenderBlockingResourcesLoaded() &&
+      ApplyFragmentAnchorFocus(*anchor)) {
+    return;
+  }
+  if (window_) {
+    window_->EnqueueAnimationFrameTask(base::BindOnce(
+        [](const cppgc::WeakPersistent<Document>& document,
+           const cppgc::WeakPersistent<Node>& anchor_node) {
+          if (document && anchor_node) {
+            document->ApplyFragmentAnchorFocus(*anchor_node);
+          }
+        },
+        cppgc::WeakPersistent<Document>(this),
+        cppgc::WeakPersistent<Node>(anchor)));
   }
 }
 
@@ -2630,6 +2837,8 @@ scoped_refptr<const CssParserContext> Document::ElementSheetParserContext() {
     options.features =
         bindings::PerIsolateData::From(v8::Isolate::GetCurrent())->features();
     options.base_url = base_url_;
+    options.referrer = InlineStyleReferrer();
+    options.image_names = StyleImageNames();
     options.is_html_document = IsHTMLDocument();
     options.is_secure_context = window && window->IsSecureContext();
     element_sheet_parser_context_ =
@@ -2921,6 +3130,9 @@ void Document::FinishedParsing() {
   // event can fire, then one that never had a body renders now, the fragment
   // of its URL indicates its target, then it may complete.
   if (window_) {
+    if (!IsInitialEmptyDocument()) {
+      UpdateStyleImages();
+    }
     if (PluginUpdates* const plugin_updates = plugin_updates_.Get()) {
       plugin_updates->DidFinishParsing();
     }
@@ -3142,6 +3354,9 @@ void Document::DispatchLoadEventAndFinalize() {
         this);
     // The layout after the load event, while the window still has its frame,
     // which attaches what its listeners inserted.
+    if (window->GetFrame()) {
+      UpdateStyleImages();
+    }
     if (PluginUpdates* const plugin_updates = plugin_updates_.Get();
         plugin_updates && window->GetFrame()) {
       plugin_updates->DidDispatchLoadEvent();

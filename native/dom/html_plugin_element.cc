@@ -970,17 +970,9 @@ bool PluginUpdates::UpdatePlugins() {
   return part_update_set_.empty();
 }
 
-bool PluginUpdates::MayUpdateLayoutTree() const {
-  const Window* const window = document_->DefaultView();
-  const Frame* const frame = window ? window->GetFrame() : nullptr;
-  if (!frame || !document_->HaveRenderBlockingStylesheetsLoaded()) {
-    return false;
-  }
-  return !frame->Parent() || !document_->IsInitialOrSynchronousAboutBlank();
-}
-
 void PluginUpdates::DidFinishParsing() {
-  if (!document_->IsInitialEmptyDocument() && MayUpdateLayoutTree()) {
+  if (!document_->IsInitialEmptyDocument() &&
+      document_->MayUpdateLayoutTreeAtLoad()) {
     UpdateLayoutTree();
   }
 }
@@ -988,7 +980,7 @@ void PluginUpdates::DidFinishParsing() {
 void PluginUpdates::DidDispatchLoadEvent() {
   // A frame's view is visible while the Page's is, which a Page's always is
   // while it runs scripts.
-  if (MayUpdateLayoutTree()) {
+  if (document_->MayUpdateLayoutTreeAtLoad()) {
     UpdateLayout();
   }
 }

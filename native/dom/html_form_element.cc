@@ -24,6 +24,7 @@
 
 #include "mitto/dom/html_form_element.h"
 
+#include <utility>
 #include <vector>
 
 #include "base/auto_reset.h"
@@ -331,6 +332,25 @@ std::vector<HTMLInputElement*> HTMLFormElement::RadioButtonsNamed(
   return buttons;
 }
 
+HTMLInputElement* HTMLFormElement::LastFocusedRadioButton(
+    std::u16string_view name) const {
+  const auto found = radio_button_places_.find(name);
+  if (found == radio_button_places_.end()) {
+    return nullptr;
+  }
+  HTMLInputElement* const first = radio_buttons_[found->second.front()];
+  return first->is_last_focused_radio_button_ ? first : nullptr;
+}
+
+void HTMLFormElement::MoveRadioButtonToFront(HTMLInputElement& input) {
+  const auto found = radio_button_places_.find(input.radio_button_group_name_);
+  CHECK(found != radio_button_places_.end());
+  std::vector<size_t>& places = found->second;
+  HTMLInputElement* const first = radio_buttons_[places.front()];
+  std::swap(places.front(), places[input.radio_button_group_slot_]);
+  std::swap(first->radio_button_group_slot_, input.radio_button_group_slot_);
+}
+
 const HeapVector<HTMLImageElement>& HTMLFormElement::ImageElements() const {
   if (image_elements_version_ != DomTreeVersion()) {
     image_elements_.clear();
@@ -487,9 +507,7 @@ bool HTMLFormElement::CheckValidity() {
 }
 
 bool HTMLFormElement::ReportValidity() {
-  // ValidateInteractively(), without what needs the focus and the layout.
-  ListedElement::List unhandled_invalid_controls;
-  return !CheckInvalidControlsAndCollectUnhandled(&unhandled_invalid_controls);
+  return ValidateInteractively();
 }
 
 bool HTMLFormElement::IsValidElement() const {
@@ -625,9 +643,43 @@ void HTMLFormElement::RequestSubmit(HTMLElement* submitter,
 }
 
 bool HTMLFormElement::ValidateInteractively() {
-  std::vector<cppgc::Persistent<ListedElement>> unhandled_invalid_controls;
-  return CheckInvalidControlsAndCollectUnhandled(&unhandled_invalid_controls) ==
-         0;
+  ListedElement::List unhandled_invalid_controls;
+  if (CheckInvalidControlsAndCollectUnhandled(&unhandled_invalid_controls) ==
+      0) {
+    return true;
+  }
+  // Whether each can have the focus needs the layout.
+  GetDocument().UpdateStyleAndLayout();
+  for (const cppgc::Persistent<ListedElement>& unhandled :
+       unhandled_invalid_controls) {
+    if (unhandled->ValidationAnchorOrHostIsFocusable()) {
+      unhandled->ShowValidationMessage();
+      break;
+    }
+  }
+  // The focus's listeners may have moved the form to another document.
+  if (GetDocument().GetFrame()) {
+    for (const cppgc::Persistent<ListedElement>& unhandled :
+         unhandled_invalid_controls) {
+      if (unhandled->ValidationAnchorOrHostIsFocusable()) {
+        continue;
+      }
+      // Element::AddConsoleMessage(): its document's window, if any.
+      Window* const window =
+          unhandled->ToHTMLElement().GetDocument().DefaultView();
+      if (!window) {
+        continue;
+      }
+      const std::u16string* const name =
+          unhandled->ToHTMLElement().FindAttribute(u"name");
+      window->AddConsoleMessage(
+          ConsoleLevel::kError,
+          base::StrCat({"An invalid form control with name='",
+                        name ? base::UTF16ToUTF8(*name) : std::string(),
+                        "' is not focusable."}));
+    }
+  }
+  return false;
 }
 
 void HTMLFormElement::PrepareForSubmission(const Event* event,

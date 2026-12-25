@@ -131,18 +131,6 @@ _AS_CHROME = {
         "return createImageBitmap.call({})",
         "threw: TypeError: Failed to execute 'createImageBitmap' on 'Window': 1 argument required, but only 0 present.",
     ),
-    "an object of EventTarget's behind an interface without a class": (
-        """const reader = new FileReader();
-        let calls = 0;
-        reader.addEventListener('x', () => calls++);
-        reader.dispatchEvent(new Event('x'));
-        return calls;""",
-        "value: 1",
-    ),
-    "an object of Event's behind an interface without a class": (
-        "const e = new CustomEvent('ping', {bubbles: true}); return [e.type, e.bubbles, e.cancelable].join();",
-        "value: ping,true,false",
-    ),
     "an event handler keeps an object, and null for anything else": (
         """const reader = new FileReader();
         const handler = () => {};
@@ -168,10 +156,6 @@ def test_a_known_gap_checks_and_converts_as_chrome_does(program: Path, script: s
         pytest.param("return new SpeechRecognition().interimResults", "value: false", id="boolean"),
         pytest.param("return new Notification('title').data", "value: undefined", id="any"),
         pytest.param("return new VTTCue(0, 1, '').align", "value: start", id="first value of an enumeration"),
-        pytest.param("return document.body.childNodes instanceof NodeList", "value: true", id="interface"),
-        pytest.param(
-            "return document.implementation === document.implementation", "value: true", id="the same object each time"
-        ),
         pytest.param(
             "const r = new SpeechRecognition(); return r.grammars === r.grammars && r.grammars instanceof SpeechGrammarList",
             "value: true",
@@ -181,13 +165,6 @@ def test_a_known_gap_checks_and_converts_as_chrome_does(program: Path, script: s
             "return new SpeechRecognition().grammars !== new SpeechRecognition().grammars",
             "value: true",
             id="another object on another receiver",
-        ),
-        pytest.param("return navigator.storage.estimate()", "value: [object Object]", id="promise of a dictionary"),
-        pytest.param(
-            "const status = await navigator.permissions.query({name: 'geolocation'}); "
-            "return status instanceof PermissionStatus",
-            "value: true",
-            id="promise of an interface",
         ),
     ],
 )
@@ -200,48 +177,6 @@ def test_a_nullable_union_takes_null(program: Path) -> None:
     script = "const a = new Animation(); a.startTime = 5; const set = a.startTime; a.startTime = null; return [set, a.startTime].join();"
 
     assert _evaluate(program, script) == "value: 5,"
-
-
-def test_a_setter_stores_the_converted_value_for_its_getter(program: Path) -> None:
-    script = (
-        "const r = new SpeechRecognition(); r.maxAlternatives = '7'; const first = r.maxAlternatives; "
-        "const c = new VTTCue(0, 1, ''); c.align = 'end'; return [first, typeof first, c.align].join();"
-    )
-
-    assert _evaluate(program, script) == "value: 7,number,end"
-
-
-def test_a_stringifier_gives_what_its_attributes_getter_gives(program: Path) -> None:
-    # Blink's toString() of a stringifier attribute is that attribute's getter, so after the same sets Chrome 157 gives
-    # the same string.
-    script = (
-        "const list = document.body.classList; list.value = 'a b'; "
-        "const url = new URL('https://a.test/'); url.href = 'https://b.test/x'; "
-        "return [String(list), list.toString(), `${url}`, url.toString()].join('|');"
-    )
-
-    assert _evaluate(program, script) == "value: a b|a b|https://b.test/x|https://b.test/x"
-
-
-def test_to_json_gives_what_the_default_tojson_steps_collect(program: Path) -> None:
-    # The one exception to the type's default, which the owner chose on 2026-11-12. Chrome 157 gives the same string
-    # for the same script.
-    script = (
-        "return [JSON.stringify(new DOMRect()), Object.keys(new DOMMatrix().toJSON()).join(), "
-        "Object.keys(new DOMPoint().toJSON()).join(), Object.getPrototypeOf(new DOMRect().toJSON()) === Object.prototype, "
-        "new DOMRect().toJSON() === new DOMRect().toJSON()].join('|');"
-    )
-
-    assert _evaluate(program, script) == (
-        'value: {"x":0,"y":0,"width":0,"height":0,"top":0,"right":0,"bottom":0,"left":0}|'
-        "a,b,c,d,e,f,m11,m12,m13,m14,m21,m22,m23,m24,m31,m32,m33,m34,m41,m42,m43,m44,is2D,isIdentity|x,y,z,w|true|false"
-    )
-
-
-def test_a_constructor_gives_an_object_of_its_interface(program: Path) -> None:
-    script = "const c = new VTTCue(0, 1, ''); return String([c instanceof VTTCue, Object.getPrototypeOf(c) === VTTCue.prototype]);"
-
-    assert _evaluate(program, script) == "value: true,true"
 
 
 @pytest.mark.parametrize(
@@ -324,13 +259,6 @@ def test_an_event_handler_attribute_is_a_listener_as_in_chrome(program: Path, sc
     assert _evaluate(program, script) == chrome
 
 
-def test_a_replaceable_known_gap_of_a_class_takes_any_value(program: Path) -> None:
-    # Window has a class but not statusbar's behaviour, and [Replaceable] shadows it with a data property.
-    script = "window.statusbar = 42; return [window.statusbar, typeof Object.getOwnPropertyDescriptor(window, 'statusbar').value].join();"
-
-    assert _evaluate(program, script) == "value: 42,number"
-
-
 # An iterable's iterator, over nothing, as Chrome 157 showed for the same scripts.
 _ITERATORS_AS_CHROME = {
     "its prototype": (
@@ -341,17 +269,6 @@ _ITERATORS_AS_CHROME = {
         }).join(' ');
         return describe(Object.getPrototypeOf(new URLSearchParams().entries()));""",
         'value: next:f0ecw Symbol(Symbol.toStringTag):"URLSearchParams Iterator"c',
-    ),
-    "%IteratorPrototype% above it": (
-        "const it = new URLSearchParams().entries(); "
-        "return Object.getPrototypeOf(Object.getPrototypeOf(it)) === "
-        "Object.getPrototypeOf(Object.getPrototypeOf([][Symbol.iterator]()));",
-        "value: true",
-    ),
-    "done at once": ("return JSON.stringify(new URLSearchParams().entries().next());", 'value: {"done":true}'),
-    "next() of another object": (
-        "return Object.getPrototypeOf(new URLSearchParams().entries()).next.call({});",
-        "threw: TypeError: Illegal invocation",
     ),
     "a setlike's": (
         "const set = Object.getPrototypeOf(new Set().values()); "

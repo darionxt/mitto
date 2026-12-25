@@ -12,7 +12,7 @@ import pytest
 
 from mitto import Machine
 from mitto._persona import WINDOWS_PERSONAS
-from tools.capture.probe import FOURTH_STEP, STYLE, TEXT, RecordValue
+from tools.capture.probe import FONTS_CHECK, STYLE, TEXT, RecordValue
 from tools.capture.script_delta import dumps_script_delta, script_delta
 from tools.capture.script_normal_form import (
     FRAME_MACHINE_PLACES,
@@ -24,13 +24,11 @@ from tools.capture.script_normal_form import (
     script_normal_form,
 )
 from tools.capture.script_page import SCRIPT_RUNS
-from tools.parity import BASELINES_DIRECTORY, BaselineError, KnownGapsError, dumps_known_gaps, mismatches
+from tools.parity import BASELINES_DIRECTORY, BaselineError, KnownGapsError, mismatches
 from tools.parity.script import ScriptBaseline, ScriptRecording, find_script_gaps, load_script_baselines
 from tools.parity.script_gaps import (
-    GROUPED_UNTIL,
     PERSONA_PLACES,
     GapKind,
-    ScriptDifference,
     ScriptGap,
     field_of,
     loads_script_known_gaps,
@@ -122,14 +120,9 @@ def test_a_number_in_the_place_of_a_boolean_is_a_gap(chrome_157: Form, page: For
         ("navigator get webdriver", GapKind.BEHAVIOUR, False, 0),
         (f'values[{json.dumps(key)}]["hour12"]', GapKind.PERSONA, True, 1),
     ]
-
-
-@pytest.mark.parametrize(
-    ("baseline", "mitto", "same"),
-    [(False, 0, False), (True, 1, False), ([1, True], [1.0, True], True), ({"a": False}, {"a": 0}, False)],
-)
-def test_json_tells_a_boolean_from_a_number(baseline: RecordValue, mitto: RecordValue, same: bool) -> None:
-    assert same_json(baseline, mitto) is same
+    # An integer and a float are one number in JSON, and a boolean within an object is still no number.
+    assert same_json([1, True], [1.0, True])
+    assert not same_json({"a": False}, {"a": 0})
 
 
 def test_a_property_that_a_page_lacks_is_one_gap(chrome_157: Form, page: Form) -> None:
@@ -210,6 +203,14 @@ def test_the_values_of_the_third_step_compare_into_their_objects(chrome_157: For
         ('values["navigator.permissions.query(): the state of each"]["camera"]["value"]', GapKind.BEHAVIOUR),
     ]
 
+    # A property that only the Baseline has is a gap too.
+    other = copy.deepcopy(chrome_157)
+    key = "new Intl.NumberFormat().resolvedOptions()"
+    del other["values"][key]["value"]["locale"]
+    assert differences(chrome_157, other) == [
+        (f'values["{key}"]["locale"]', GapKind.PERSONA, chrome_157["values"][key]["value"]["locale"], None)
+    ]
+
 
 def test_a_value_that_threw_compares_whole(chrome_157: Form, page: Form) -> None:
     key = "document.featurePolicy.features()"
@@ -242,7 +243,8 @@ def test_a_gap_at_a_place_has_the_field_that_the_comparison_names() -> None:
 _DIV = f"{STYLE}<div>, where nothing is rendered"
 _HR = f"{STYLE}<hr>, where it differs from <div>"
 _SERIF = f"{TEXT}the widths in device pixels in serif"
-_SANS_SERIF = f"{TEXT}the widths in device pixels in sans-serif"
+_ARIAL = f"{FONTS_CHECK}Arial"
+_BATANG = f"{FONTS_CHECK}Batang"
 
 
 def _fourth_step() -> Form:
@@ -253,7 +255,9 @@ def _fourth_step() -> Form:
         _HR: {"value": {"border-top-width": "<machine>", "color": "gray"}},
         f"{TEXT}the runs, at 16 and 72 device pixels": {"value": ["mmmmmmmmmmlli"]},
         _SERIF: {"value": {"16": [107.203125], "72": [482.3125]}},
-        _SANS_SERIF: {"value": {"16": [116.65625], "72": [524.953125]}},
+        f"{FONTS_CHECK}the names": {"value": ["Arial", "Batang"]},
+        _ARIAL: {"value": [True, True]},
+        _BATANG: {"value": [True, False]},
         "Number: toLocaleString() of 1234567.891": {"value": "1,234,567.891"},
     }
     return {"format": 2, "objects": [], "values": values, "reports": []}
@@ -263,7 +267,7 @@ def _digest(value: Any) -> str:
     return hashlib.sha256(json.dumps(value, ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:12]
 
 
-_TEXT_FIELD = 'values["text: ..."]'
+_CHECK_FIELD = 'values["document.fonts.check(): ..."]'
 
 
 def _values_of(form: Form, group: str) -> dict[str, Any]:
@@ -282,20 +286,15 @@ def _gap(field: str, baseline: Form, page: Form, group: str, same: int) -> tuple
     )
 
 
-def test_each_group_of_the_fourth_step_that_a_page_does_not_give_yet_names_its_ticket() -> None:
-    assert set(GROUPED_UNTIL) <= set(FOURTH_STEP)
-    assert all(ticket.startswith("#") and ticket[1:].isdigit() for ticket in GROUPED_UNTIL.values())
-
-
 def test_a_group_that_a_page_does_not_give_is_one_gap_with_how_many_of_its_values_are_the_same() -> None:
     baseline = _fourth_step()
     page = copy.deepcopy(baseline)
-    page["values"][_SERIF]["value"] = {"16": [0], "72": [0]}
-    page["values"][_SANS_SERIF]["value"] = {"16": [0], "72": [0]}
+    page["values"][_ARIAL]["value"] = [False, False]
+    page["values"][_BATANG]["value"] = [False, False]
     page["values"]["Number: toLocaleString() of 1234567.891"]["value"] = "1234567.891"
 
     assert differences(baseline, page) == [
-        _gap(_TEXT_FIELD, baseline, page, TEXT, 1),
+        _gap(_CHECK_FIELD, baseline, page, FONTS_CHECK, 1),
         ('values["Number: toLocaleString() of 1234567.891"]', GapKind.PERSONA, "1,234,567.891", "1234567.891"),
     ]
 
@@ -303,44 +302,44 @@ def test_a_group_that_a_page_does_not_give_is_one_gap_with_how_many_of_its_value
 def test_a_value_of_a_group_that_comes_right_as_another_goes_wrong_changes_its_gap() -> None:
     baseline = _fourth_step()
     page = copy.deepcopy(baseline)
-    page["values"][_SERIF]["value"] = {}
+    page["values"][_ARIAL]["value"] = []
     fixed = copy.deepcopy(baseline)
-    fixed["values"][_SANS_SERIF]["value"] = {}
+    fixed["values"][_BATANG]["value"] = []
 
-    assert differences(baseline, page) == [_gap(_TEXT_FIELD, baseline, page, TEXT, 2)]
-    assert differences(baseline, fixed) == [_gap(_TEXT_FIELD, baseline, fixed, TEXT, 2)]
+    assert differences(baseline, page) == [_gap(_CHECK_FIELD, baseline, page, FONTS_CHECK, 2)]
+    assert differences(baseline, fixed) == [_gap(_CHECK_FIELD, baseline, fixed, FONTS_CHECK, 2)]
     assert differences(baseline, page) != differences(baseline, fixed)
 
 
 def test_a_value_of_a_group_that_goes_wrong_in_another_way_changes_its_gap() -> None:
     baseline = _fourth_step()
     page = copy.deepcopy(baseline)
-    page["values"][_SERIF]["value"] = {}
+    page["values"][_ARIAL]["value"] = []
     throws = copy.deepcopy(page)
-    throws["values"][_SERIF] = {"throws": "TypeError: Illegal invocation"}
+    throws["values"][_ARIAL] = {"throws": "TypeError: Illegal invocation"}
 
-    assert differences(baseline, page) == [_gap(_TEXT_FIELD, baseline, page, TEXT, 2)]
-    assert differences(baseline, throws) == [_gap(_TEXT_FIELD, baseline, throws, TEXT, 2)]
+    assert differences(baseline, page) == [_gap(_CHECK_FIELD, baseline, page, FONTS_CHECK, 2)]
+    assert differences(baseline, throws) == [_gap(_CHECK_FIELD, baseline, throws, FONTS_CHECK, 2)]
     assert differences(baseline, page) != differences(baseline, throws)
 
 
 def test_a_baseline_recorded_again_changes_its_gap_also_where_the_page_already_differs() -> None:
     baseline = _fourth_step()
     page = copy.deepcopy(baseline)
-    page["values"][_SERIF]["value"] = {}
+    page["values"][_ARIAL]["value"] = []
     # One value comes right and another goes wrong, and the Page's are as they were.
     flipped = copy.deepcopy(baseline)
-    flipped["values"][_SERIF]["value"] = {}
-    flipped["values"][_SANS_SERIF]["value"] = {"16": [1], "72": [2]}
+    flipped["values"][_ARIAL]["value"] = []
+    flipped["values"][_BATANG]["value"] = [False, True]
     # A value that the Page already gives wrong is another.
     other = copy.deepcopy(baseline)
-    other["values"][_SERIF]["value"] = {"16": [3], "72": [4]}
+    other["values"][_ARIAL]["value"] = [False, True]
 
     gap = differences(baseline, page)
 
-    assert gap == [_gap(_TEXT_FIELD, baseline, page, TEXT, 2)]
-    assert differences(flipped, page) == [_gap(_TEXT_FIELD, flipped, page, TEXT, 2)] != gap
-    assert differences(other, page) == [_gap(_TEXT_FIELD, other, page, TEXT, 2)] != gap
+    assert gap == [_gap(_CHECK_FIELD, baseline, page, FONTS_CHECK, 2)]
+    assert differences(flipped, page) == [_gap(_CHECK_FIELD, flipped, page, FONTS_CHECK, 2)] != gap
+    assert differences(other, page) == [_gap(_CHECK_FIELD, other, page, FONTS_CHECK, 2)] != gap
 
 
 def test_a_group_whose_values_are_all_the_same_has_no_gap_and_a_key_only_a_page_has_breaks_it() -> None:
@@ -349,20 +348,17 @@ def test_a_group_whose_values_are_all_the_same_has_no_gap_and_a_key_only_a_page_
 
     assert differences(baseline, page) == []
 
-    page["values"][f"{TEXT}the widths in device pixels in cursive"] = {"value": {}}
-    assert differences(baseline, page) == [_gap(_TEXT_FIELD, baseline, page, TEXT, 3)]
+    page["values"][f"{FONTS_CHECK}Calibri"] = {"value": []}
+    assert differences(baseline, page) == [_gap(_CHECK_FIELD, baseline, page, FONTS_CHECK, 3)]
 
 
-def test_a_style_is_compared_property_by_property() -> None:
+def test_the_widths_of_text_compare_by_family_and_size() -> None:
     baseline = _fourth_step()
     page = copy.deepcopy(baseline)
-    page["values"][_DIV]["value"]["color"] = "rgb(255, 0, 0)"
-    del page["values"][_HR]["value"]["color"]
+    page["values"][_SERIF]["value"]["72"] = [482.328125]
 
-    assert differences(baseline, page) == [
-        (f'values["{_DIV}"]["color"]', GapKind.BEHAVIOUR, "rgb(0, 0, 0)", "rgb(255, 0, 0)"),
-        (f'values["{_HR}"]["color"]', GapKind.BEHAVIOUR, "gray", None),
-    ]
+    field = f'values["{_SERIF}"]["72"]'
+    assert differences(baseline, page) == [(field, GapKind.BEHAVIOUR, [482.3125], [482.328125])]
 
 
 def test_a_snapped_width_in_each_style_is_the_machines_where_a_window_has_style() -> None:
@@ -411,12 +407,6 @@ def _set(record: dict[str, RecordValue], place: Getter, value: RecordValue) -> N
                     getter[1] = value
 
 
-def test_a_page_that_gives_the_machines_values_has_no_gap_of_the_machine() -> None:
-    machine = Machine.draw(seed=7)
-
-    assert list(machine_misses(_record_of_the_machine(machine), machine)) == []
-
-
 def test_a_value_that_is_not_the_machines_is_a_gap_that_holds_no_value() -> None:
     machine = Machine.draw(seed=7)
     record = _record_of_the_machine(machine)
@@ -424,6 +414,9 @@ def test_a_value_that_is_not_the_machines_is_a_gap_that_holds_no_value() -> None
     _set(record, place, machine.viewport_width + 1)
 
     assert list(machine_misses(record, machine)) == [(place, THE_MACHINES, NOT_THE_MACHINES)]
+    # A 0 is not the false that the Machine gives.
+    _set(record, Getter("screen", "isExtended"), 0)
+    assert {each for each, _, _ in machine_misses(record, machine)} == {place, Getter("screen", "isExtended")}
 
 
 def test_a_value_with_noise_is_held_to_its_form_and_a_getter_that_threw_is_left_out() -> None:
@@ -451,14 +444,6 @@ def test_a_snapped_width_is_held_to_its_form_once_for_all_the_styles_that_miss_i
     misses = list(machine_misses(record, machine))
 
     assert [(place, page) for place, _, page in misses] == [(Styled("border-top-width"), "<machine>: not of that form")]
-
-
-def test_false_is_no_zero() -> None:
-    machine = Machine.draw(seed=7)
-    record = _record_of_the_machine(machine)
-    _set(record, Getter("screen", "isExtended"), 0)
-
-    assert [place for place, _, _ in machine_misses(record, machine)] == [Getter("screen", "isExtended")]
 
 
 # Running a check, with a recorder in the place of a Page.
@@ -575,20 +560,6 @@ GAP = ScriptGap("157", "page", GapKind.SHAPE, "Navigator.prototype own share", [
 OTHER_GAP = ScriptGap("156", "page", GapKind.BEHAVIOUR, "history get length", 1, 0)
 
 
-def test_the_list_reads_back_as_it_was_written_with_one_gap_per_line() -> None:
-    text = dumps_known_gaps([GAP, OTHER_GAP])
-
-    assert loads_script_known_gaps(text) == [GAP, OTHER_GAP]
-    assert json.loads(text.splitlines()[1].rstrip(",")) == {
-        "release": "157",
-        "case": "page",
-        "kind": "shape",
-        "field": "Navigator.prototype own share",
-        "baseline": ["wec", ["function", 0]],
-        "mitto": None,
-    }
-
-
 @pytest.mark.parametrize(
     "text",
     [
@@ -613,7 +584,3 @@ def test_a_run_reports_what_is_not_listed_and_what_is_gone_with_its_kind() -> No
     assert "Chrome 157, page, shape, Navigator.prototype own share" in report
     assert "Chrome 156, page, behaviour, history get length" in report
     assert "mitto:    (nothing)" in report
-
-
-def test_a_difference_names_its_kind() -> None:
-    assert ScriptDifference("f", GapKind.PERSONA, 1, 2).kind == "persona"

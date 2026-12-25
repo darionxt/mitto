@@ -50,6 +50,10 @@ LayoutTable* LayoutTableRow::Table() const {
 
 void LayoutTableRow::AddChild(LayoutObject* new_child,
                               LayoutObject* before_child) {
+  if (LayoutTable* const table = Table()) {
+    table->TableGridStructureChanged();
+  }
+
   if (before_child && before_child->Parent() != this) {
     AddChildBeforeDescendant(new_child, before_child);
     return;
@@ -69,6 +73,32 @@ void LayoutTableRow::AddChild(LayoutObject* new_child,
       LayoutTableCell::CreateAnonymousWithParent(*this);
   LayoutBox::AddChild(cell, before_child);
   cell->AddChild(new_child);
+}
+
+void LayoutTableRow::RemoveChild(LayoutObject* child) {
+  if (LayoutTable* const table = Table()) {
+    table->TableGridStructureChanged();
+  }
+  LayoutBlock::RemoveChild(child);
+}
+
+void LayoutTableRow::WillBeRemovedFromTree() {
+  if (LayoutTable* const table = Table()) {
+    table->TableGridStructureChanged();
+  }
+  LayoutBlock::WillBeRemovedFromTree();
+}
+
+void LayoutTableRow::StyleDidChange(const ComputedStyle* old_style,
+                                    const ComputedStyle& new_style) {
+  if (LayoutTable* const table = Table()) {
+    if (old_style &&
+        (!old_style->BorderVisuallyEqual(new_style) ||
+         old_style->GetWritingDirection() != new_style.GetWritingDirection())) {
+      table->GridBordersChanged();
+    }
+  }
+  LayoutBlock::StyleDidChange(old_style, new_style);
 }
 
 bool LayoutTableRow::RespectsCSSOverflow() const {

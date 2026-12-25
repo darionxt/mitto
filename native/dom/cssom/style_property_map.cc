@@ -22,6 +22,7 @@
 #include "mitto/css/css_identifier_value.h"
 #include "mitto/css/css_math_expression.h"
 #include "mitto/css/css_parser.h"
+#include "mitto/css/css_parser_context.h"
 #include "mitto/css/css_primitive_value.h"
 #include "mitto/css/css_property_value.h"
 #include "mitto/css/css_scoped_keyword_value.h"
@@ -30,6 +31,7 @@
 #include "mitto/css/css_value_id.h"
 #include "mitto/css/css_value_list.h"
 #include "mitto/css/css_value_pair.h"
+#include "mitto/css/css_variable_data.h"
 #include "mitto/css/css_wide_keyword_value.h"
 #include "mitto/css/style_rule.h"
 #include "mitto/dom/css_style_rule.h"
@@ -62,6 +64,21 @@ void ThrowInvalidName(std::string_view message,
 
 void ThrowInvalidType(bindings::ExceptionState& exception_state) {
   exception_state.ThrowTypeError("Invalid type for property");
+}
+
+// Whether `value` has a url(), which every kind of image that loads has in its
+// text, or may have one once a var() has a value.
+bool MayNameImage(const CssValue& value) {
+  if (const auto* const unparsed =
+          DynamicTo<CssUnparsedDeclarationValue>(&value)) {
+    return unparsed->VariableData().features().Has(
+        CssVariableData::Feature::kUrls);
+  }
+  // Most of what scripts set again and again.
+  if (IsA<CssPrimitiveValue>(value) || IsA<CssIdentifierValue>(value)) {
+    return false;
+  }
+  return value.CssText().contains(u"url(");
 }
 
 CssValueList::Separator SeparatorOf(CssPropertyId property) {
@@ -413,6 +430,10 @@ void StylePropertyMap::SetShorthand(CssPropertyId shorthand,
 
 void StylePropertyMap::SetLonghand(const CssPropertyName& name,
                                    scoped_refptr<const CssValue> value) {
+  // Whatever parsed the value did not know where it goes.
+  if (MayNameImage(*value)) {
+    ParserContext()->DidNameImage();
+  }
   Change([&](MutableCssPropertyValueSet& declarations) {
     declarations.SetLonghandProperty(CssPropertyValue(name, value));
     return SetResult::kChangedPropertySet;

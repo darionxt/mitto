@@ -78,12 +78,10 @@
 #include "base/notreached.h"
 #include "mitto/bindings/runtime_feature_set.h"
 #include "mitto/bindings/runtime_features.h"
-#include "mitto/css/css_invalid_variable_value.h"
-#include "mitto/css/css_unparsed_declaration_value.h"
-#include "mitto/css/css_variable_data.h"
 #include "mitto/css/css_wide_keyword_value.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_value.h"
+#include "mitto/style/custom_property.h"
 #include "mitto/style/style_builder_table.h"
 
 namespace mitto {
@@ -94,14 +92,14 @@ enum class Choice { kInitial, kInherited, kValue };
 
 // What the CSS-wide keyword `value`, or a value of the property's own, asks
 // for.
-Choice ChoiceOf(const CssPropertyRef& property,
+Choice ChoiceOf(bool is_inherited_property,
                 const CssValue& value,
                 StyleResolverState& state) {
   const auto* const keyword = DynamicTo<CssWideKeywordValue>(&value);
   if (!keyword) {
     return Choice::kValue;
   }
-  const bool is_inherited = property.IsInherited() || state.is_for_highlight();
+  const bool is_inherited = is_inherited_property || state.is_for_highlight();
   switch (keyword->value_id()) {
     case CssValueId::kInitial:
       return Choice::kInitial;
@@ -120,26 +118,19 @@ Choice ChoiceOf(const CssPropertyRef& property,
 
 void ApplyCustomProperty(std::u16string_view name,
                          const CssValue& value,
-                         Choice choice,
                          StyleResolverState& state) {
-  const CssVariableData* data = nullptr;
-  switch (choice) {
+  const CustomProperty property(name, state.Registration(name));
+  switch (ChoiceOf(property.IsInherited(), value, state)) {
     case Choice::kInitial:
-      break;
+      property.ApplyInitial(state);
+      return;
     case Choice::kInherited:
-      data = state.parent_style().GetVariableData(name);
-      break;
+      property.ApplyInherit(state);
+      return;
     case Choice::kValue:
-      if (!DynamicTo<CssInvalidVariableValue>(&value)) {
-        data = &To<CssUnparsedDeclarationValue>(value).VariableData();
-      }
-      break;
+      property.ApplyValue(state, value);
+      return;
   }
-  if (choice != Choice::kInherited) {
-    state.builder().SetHasVariableDeclaration();
-  }
-  state.builder().SetVariableData(name, base::WrapRefCounted(data),
-                                  /*is_inherited_property=*/true);
 }
 
 }  // namespace
@@ -149,12 +140,11 @@ void ApplyProperty(const CssPropertyRef& property,
                    StyleResolverState& state) {
   DCHECK(!(property.Flags() &
            (CssProperty::kShorthand | CssProperty::kSurrogate)));
-  const Choice choice = ChoiceOf(property, value, state);
   if (property.IsCustomProperty()) {
-    ApplyCustomProperty(property.custom_property_name(), value, choice, state);
+    ApplyCustomProperty(property.custom_property_name(), value, state);
     return;
   }
-  switch (choice) {
+  switch (ChoiceOf(property.Get().IsInherited(), value, state)) {
     case Choice::kInitial:
       ApplyInitial(property.id(), state);
       return;
@@ -162,6 +152,9 @@ void ApplyProperty(const CssPropertyRef& property,
       ApplyInherit(property.id(), state);
       return;
     case Choice::kValue:
+      if (property.id() == CssPropertyId::kInteractivity) {
+        state.SetInteractivityIsInherited(false);
+      }
       ApplyValue(property.id(), state, value);
       return;
   }

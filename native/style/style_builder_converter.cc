@@ -49,6 +49,7 @@
 #include "mitto/css/css_value_pair.h"
 #include "mitto/fonts/font.h"
 #include "mitto/fonts/generic_font_family_settings.h"
+#include "mitto/fonts/open_type_math.h"
 #include "mitto/style/calculation_value.h"
 #include "mitto/style/color_resolution.h"
 #include "mitto/style/font_size_functions.h"
@@ -138,21 +139,6 @@ std::optional<Length> ConvertLengthOrNone(StyleResolverState& state,
   return ConvertLength(state, value);
 }
 
-// What a font's MATH table says of the size of scripts, if it has the table.
-// Cambria Math is the one font of Windows that does.
-struct MathScriptScale {
-  float script;
-  float script_script;
-};
-
-std::optional<MathScriptScale> MathScriptScaleOf(const fonts::Font& font) {
-  const fonts::FontFace& face = font.PrimaryFont().platform_data().face();
-  if (face.table().Text(face.numbers().family) != "Cambria Math") {
-    return std::nullopt;
-  }
-  return MathScriptScale{.script = 0.73f, .script_script = 0.6f};
-}
-
 // https://w3c.github.io/mathml-core/#the-math-script-level-property
 float MathScriptScaleFactor(const StyleResolverState& state) {
   int from = state.parent_style().MathDepth();
@@ -168,16 +154,26 @@ float MathScriptScaleFactor(const StyleResolverState& state) {
   constexpr float kDefaultScaleDown = 0.71f;
   int exponent = to - from;
   float scale_factor = 1;
-  if (const std::optional<MathScriptScale> scale =
-          MathScriptScaleOf(state.parent_style().GetFont()->GetFont())) {
+  if (const std::optional<fonts::MathScriptScale> scale =
+          fonts::GetMathScriptScale(state.parent_style()
+                                        .GetFont()
+                                        ->GetFont()
+                                        .PrimaryFont()
+                                        .platform_data()
+                                        .face())) {
+    // A font may leave either out.
+    const float script = scale->script ? scale->script : kDefaultScaleDown;
+    const float script_script = scale->script_script
+                                    ? scale->script_script
+                                    : kDefaultScaleDown * kDefaultScaleDown;
     if (from <= 0 && to >= 2) {
-      scale_factor *= scale->script_script;
+      scale_factor *= script_script;
       exponent -= 2;
     } else if (from == 1) {
-      scale_factor *= scale->script_script / scale->script;
+      scale_factor *= script_script / script;
       --exponent;
     } else if (to == 1) {
-      scale_factor *= scale->script;
+      scale_factor *= script;
       --exponent;
     }
   }

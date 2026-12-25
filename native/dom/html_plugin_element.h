@@ -101,6 +101,8 @@ class HTMLPlugInElement : public HTMLFrameOwnerElement {
   // under no ancestor whose layout lays none of its children out. Its styles
   // are up to date.
   static bool IsInLaidOutFlatTree(const Element& element);
+  // Whether the layout of `element`, an ancestor, lays out its children.
+  static bool LaysOutChildren(const Element& element);
 
   // HTMLObjectElement::UseFallbackContent(): whether it shows its fallback
   // content in place of what it loaded, which an embed has none of.
@@ -204,8 +206,6 @@ class HTMLPlugInElement : public HTMLFrameOwnerElement {
  private:
   enum class ObjectContentType { kNone, kImage, kFrame, kPlugin };
 
-  // Whether the layout of `element`, an ancestor, lays out its children.
-  static bool LaysOutChildren(const Element& element);
   // HTMLPlugInElement::UpdateServiceTypeIfEmpty().
   void UpdateServiceTypeIfEmpty();
 
@@ -319,9 +319,6 @@ class PluginUpdates final : public cppgc::GarbageCollected<PluginUpdates> {
   void UpdateAwaitingBox();
   // Adds the elements of the roots that wait to those that wait to attach.
   void CollectSubtreeAttaches();
-  // Document::HaveRenderBlockingStylesheetsLoaded(), and whether the
-  // document's frame is the top-level one or had loaded another document.
-  bool MayUpdateLayoutTree() const;
   void ScheduleUpdatePluginsIfNecessary();
   // LocalFrameView::UpdatePluginsTimerFired(): the updates, twice at most
   // for those that the first round asked for.

@@ -32,6 +32,7 @@
 #include "mitto/fonts/simple_font_data.h"
 #include "mitto/style/computed_style_constants.h"
 #include "mitto/style/length.h"
+#include "mitto/style/style_box_types.h"
 #include "mitto/style/style_color.h"
 #include "mitto/style/style_font.h"
 #include "mitto/test/unit_test.h"
@@ -203,6 +204,27 @@ TEST(ComputedStyleTest, InheritanceOfUserModifyAndUserSelect) {
                            ComputedStyleBuilder::ShadowBoundary::kCrossed)
           .BuildStyle();
   EXPECT_EQ(in_shadow_tree->UserModify(), EUserModify::kReadOnly);
+}
+
+TEST(ComputedStyleTest, UsedUserModify) {
+  EXPECT_EQ(ComputedStyle::Initial().UsedUserModify(), EUserModify::kReadOnly);
+  const StylePtr editable = Build([](ComputedStyleBuilder& builder) {
+    builder.SetUserModify(EUserModify::kReadWrite);
+  });
+  EXPECT_EQ(editable->UsedUserModify(), EUserModify::kReadWrite);
+
+  // An inert element is read-only, whatever user-modify says.
+  for (const bool html : {true, false}) {
+    const StylePtr inert = Build([html](ComputedStyleBuilder& builder) {
+      if (html) {
+        builder.SetIsHTMLInert(true);
+      } else {
+        builder.SetIsCSSInert(true);
+      }
+      builder.SetUserModify(EUserModify::kReadWrite);
+    });
+    EXPECT_EQ(inert->UsedUserModify(), EUserModify::kReadOnly);
+  }
 }
 
 // A style and what is built from it share their fields until one changes.
@@ -417,6 +439,141 @@ TEST(ComputedStyleTest, SingleAxisScrollContainers) {
   EXPECT_FALSE(
       overflow(EOverflow::kClip, EOverflow::kVisible)->IsScrollContainer());
   EXPECT_TRUE(ComputedStyle::Initial().IsOverflowVisibleAlongBothAxes());
+}
+
+TEST(ComputedStyleTest, Preserve3dForceStackingContext) {
+  const StylePtr style = Build([](ComputedStyleBuilder& builder) {
+    builder.SetTransformStyle3D(ETransformStyle3D::kPreserve3d);
+    builder.SetOverflowX(EOverflow::kHidden);
+    builder.SetOverflowY(EOverflow::kHidden);
+  });
+  EXPECT_EQ(ETransformStyle3D::kFlat, style->UsedTransformStyle3D());
+  EXPECT_TRUE(style->IsStackingContextWithoutContainment());
+}
+
+TEST(ComputedStyleTest, ForcesStackingContext) {
+  const StylePtr style = Build([](ComputedStyleBuilder& builder) {
+    builder.SetForcesStackingContext(true);
+  });
+  EXPECT_TRUE(style->IsStackingContextWithoutContainment());
+}
+
+TEST(ComputedStyleTest, LayoutContainmentStackingContext) {
+  EXPECT_FALSE(ComputedStyle::Initial().IsStackingContextWithoutContainment());
+
+  const StylePtr style = Build([](ComputedStyleBuilder& builder) {
+    builder.SetContain(kContainsLayout);
+  });
+  // Containment doesn't change IsStackingContextWithoutContainment
+  EXPECT_FALSE(style->IsStackingContextWithoutContainment());
+}
+
+TEST(ComputedStyleTest, IsStackingContextWithoutContainmentAfterClone) {
+  const StylePtr style1 = Build([](ComputedStyleBuilder& builder) {
+    builder.SetForcesStackingContext(true);
+  });
+  EXPECT_TRUE(style1->IsStackingContextWithoutContainment());
+
+  const StylePtr style2 = ComputedStyleBuilder(*style1).BuildStyle();
+  EXPECT_TRUE(style2->IsStackingContextWithoutContainment());
+
+  // Verify that the value for IsStackingContextWithoutContainment isn't copied
+  // from `style1`.
+  ComputedStyleBuilder builder3(*style1);
+  builder3.SetForcesStackingContext(false);
+  EXPECT_FALSE(builder3.BuildStyle()->IsStackingContextWithoutContainment());
+}
+
+// The positions and effects that make a stacking context of their own, and
+// one that does not.
+TEST(ComputedStyleTest, StackingContextsWithoutContainment) {
+  for (const EPosition position : {EPosition::kFixed, EPosition::kSticky}) {
+    const StylePtr style = Build([position](ComputedStyleBuilder& builder) {
+      builder.SetPosition(position);
+    });
+    EXPECT_TRUE(style->IsStackingContextWithoutContainment());
+  }
+  const StylePtr relative = Build([](ComputedStyleBuilder& builder) {
+    builder.SetPosition(EPosition::kRelative);
+  });
+  EXPECT_FALSE(relative->IsStackingContextWithoutContainment());
+  const StylePtr translucent =
+      Build([](ComputedStyleBuilder& builder) { builder.SetOpacity(0.5); });
+  EXPECT_TRUE(translucent->IsStackingContextWithoutContainment());
+  const StylePtr perspective =
+      Build([](ComputedStyleBuilder& builder) { builder.SetPerspective(100); });
+  EXPECT_TRUE(perspective->IsStackingContextWithoutContainment());
+}
+
+// What takes pointer events and what may be resized.
+TEST(ComputedStyleTest, InertnessPointerEventsAndResize) {
+  const ComputedStyle& initial = ComputedStyle::Initial();
+  EXPECT_FALSE(initial.IsInert());
+  EXPECT_EQ(initial.UsedPointerEvents(), EPointerEvents::kAuto);
+  EXPECT_FALSE(initial.HasResize());
+
+  const StylePtr none = Build([](ComputedStyleBuilder& builder) {
+    builder.SetPointerEvents(EPointerEvents::kNone);
+  });
+  EXPECT_FALSE(none->IsInert());
+  EXPECT_EQ(none->UsedPointerEvents(), EPointerEvents::kNone);
+
+  // An inert element takes none, whatever pointer-events says.
+  for (const bool html : {true, false}) {
+    const StylePtr inert = Build([html](ComputedStyleBuilder& builder) {
+      if (html) {
+        builder.SetIsHTMLInert(true);
+      } else {
+        builder.SetIsCSSInert(true);
+      }
+      builder.SetPointerEvents(EPointerEvents::kAll);
+    });
+    EXPECT_TRUE(inert->IsInert());
+    EXPECT_EQ(inert->UsedPointerEvents(), EPointerEvents::kNone);
+  }
+
+  const StylePtr resizable = Build(
+      [](ComputedStyleBuilder& builder) { builder.SetResize(EResize::kBoth); });
+  EXPECT_TRUE(resizable->HasResize());
+  const StylePtr pseudo = Build([](ComputedStyleBuilder& builder) {
+    builder.SetResize(EResize::kBoth);
+    builder.SetStyleType(kPseudoIdBefore);
+  });
+  EXPECT_FALSE(pseudo->HasResize());
+}
+
+// A corner shape so close to a square that it has no curve.
+TEST(ComputedStyleTest, DegenerateCornerShapes) {
+  EXPECT_TRUE(Superellipse::Square().IsDegenerate());
+  EXPECT_TRUE(
+      Superellipse(Superellipse::kHighCurvatureThreshold).IsDegenerate());
+  EXPECT_FALSE(Superellipse(15.9).IsDegenerate());
+  EXPECT_FALSE(Superellipse::Round().IsDegenerate());
+  EXPECT_FALSE(Superellipse::Notch().IsDegenerate());
+}
+
+TEST(ComputedStyleTest, GroupingPropertiesFlattenPreserve3d) {
+  const StylePtr preserved = Build([](ComputedStyleBuilder& builder) {
+    builder.SetTransformStyle3D(ETransformStyle3D::kPreserve3d);
+  });
+  EXPECT_TRUE(preserved->Preserves3D());
+  EXPECT_FALSE(preserved->HasStackingGroupingProperty(false));
+  EXPECT_TRUE(preserved->HasTransformRelatedProperty());
+  EXPECT_FALSE(preserved->HasTransform());
+
+  const StylePtr translucent = Build([](ComputedStyleBuilder& builder) {
+    builder.SetTransformStyle3D(ETransformStyle3D::kPreserve3d);
+    builder.SetOpacity(0.5);
+  });
+  EXPECT_FALSE(translucent->Preserves3D());
+  EXPECT_TRUE(translucent->HasStackingGroupingProperty(false));
+  EXPECT_TRUE(translucent->HasGroupingProperty(false));
+
+  const ComputedStyle& initial = ComputedStyle::Initial();
+  EXPECT_FALSE(initial.Preserves3D());
+  EXPECT_FALSE(initial.HasTransformRelatedProperty());
+  EXPECT_FALSE(initial.HasGroupingProperty(false));
+  EXPECT_TRUE(initial.HasGroupingProperty(true));
 }
 
 TEST(ComputedStyleTest, ViewTransitionScopeUsedContainment) {

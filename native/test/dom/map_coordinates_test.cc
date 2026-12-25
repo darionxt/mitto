@@ -4,21 +4,30 @@
 //
 // The geometry of boxes that scripts read: how points, quads and visual rects
 // map between boxes, and the sizes and offsets of CSSOM View, through the
-// members of elements that give them. Blink's cases of boxes in the flow, and
-// ours. Blink's cases of positioned boxes wait for their layout.
+// members of elements that give them. Blink's cases of boxes in the flow, of
+// positioned boxes and of transforms, and ours. Nothing scrolls here, and the
+// cases of transforms that are in positioned boxes are in the flow.
 //
 // Upstream: third_party/blink/renderer/core/layout/map_coordinates_test.cc
 
 #include "mitto/layout/map_coordinates.h"
 
+#include <stdint.h>
+
+#include <cmath>
+#include <limits>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
 
+#include "base/containers/span.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
+#include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/script_wrappable.h"
+#include "mitto/css/css_property_id.h"
+#include "mitto/css/css_value.h"
 #include "mitto/dom/box_tree.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/dom_rect.h"
@@ -33,14 +42,18 @@
 #include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_box_model_object.h"
 #include "mitto/layout/layout_object.h"
+#include "mitto/layout/layout_text.h"
 #include "mitto/layout/layout_view.h"
 #include "mitto/layout/map_coordinates_flags.h"
 #include "mitto/layout/scrollbars.h"
+#include "mitto/layout/text_geometry.h"
+#include "mitto/layout/used_lengths.h"
 #include "mitto/test/dom/styled_document.h"
 #include "mitto/test/unit_test.h"
 #include "ui/gfx/geometry/point_f.h"
 #include "ui/gfx/geometry/quad_f.h"
 #include "ui/gfx/geometry/rect_f.h"
+#include "v8/include/cppgc/macros.h"
 #include "v8/include/cppgc/persistent.h"
 
 namespace mitto {
@@ -101,8 +114,69 @@ std::string ToText(const DOMRect& rect) {
   return ToText(gfx::RectF(rect.X(), rect.Y(), rect.Width(), rect.Height()));
 }
 
+// To 1/100 of a pixel, as the sines of a transform leave a little over.
+std::string Rounded(double value) {
+  const double rounded = std::round(value * 100) / 100;
+  return base::NumberToString(rounded == 0 ? 0 : rounded);
+}
+
+std::string Rounded(const gfx::PointF& point) {
+  return base::StrCat({Rounded(point.x()), ",", Rounded(point.y())});
+}
+
+std::string Rounded(const gfx::QuadF& quad) {
+  return base::StrCat({Rounded(quad.p1()), ";", Rounded(quad.p2()), ";",
+                       Rounded(quad.p3()), ";", Rounded(quad.p4())});
+}
+
+std::string Rounded(const gfx::RectF& rect) {
+  return base::StrCat({Rounded(rect.x()), ",", Rounded(rect.y()), " ",
+                       Rounded(rect.width()), "x", Rounded(rect.height())});
+}
+
+std::string Rounded(const DOMRect& rect) {
+  return Rounded(gfx::RectF(rect.X(), rect.Y(), rect.Width(), rect.Height()));
+}
+
+gfx::QuadF Quad(float x, float y, float width, float height) {
+  return gfx::QuadF(gfx::RectF(x, y, width, height));
+}
+
+// The resolved value of `property` that getComputedStyle() gives for
+// `object`.
+std::string ResolvedValue(const LayoutObject& object, CssPropertyId property) {
+  return base::UTF16ToUTF8(BoxUsedLengths(object)
+                               .TransformValueOf(property, object.Style())
+                               ->CssText());
+}
+
 const LayoutBoxModelObject* ParentOf(const LayoutObject& object) {
   return To<LayoutBoxModelObject>(object.Parent());
+}
+
+struct Step {
+  CPPGC_STACK_ALLOCATED();
+
+ public:
+  const LayoutBoxModelObject* ancestor;
+  std::string_view point;
+};
+
+// Walks each ancestor in the chain above `target` separately, to verify each
+// step on the way, and back.
+void ExpectSteps(const LayoutBox& target, base::span<const Step> steps) {
+  const LayoutObject* object = &target;
+  PhysicalOffset point;
+  for (const Step& step : steps) {
+    point = LocalToAncestorPoint(*object, point, step.ancestor);
+    EXPECT_EQ(ToText(point), step.point);
+    object = step.ancestor;
+  }
+  for (size_t i = steps.size(); i-- > 0;) {
+    const LayoutObject& below = i ? *steps[i - 1].ancestor : target;
+    point = AncestorToLocalPoint(below, steps[i].ancestor, point);
+    EXPECT_EQ(ToText(point), i ? steps[i - 1].point : "0,0");
+  }
 }
 
 // The rect of `object`'s border box, as it shows in the viewport.
@@ -194,6 +268,187 @@ TEST(MapCoordinatesTest, RelPosBlock) {
   EXPECT_EQ(ToText(mapped_point), "0,0");
 }
 
+TEST(MapCoordinatesTest, AbsPos) {
+  const LaidOutDocument document(
+      uR"HTML(
+    <div id='container' style='position:relative; margin:666px; border:8px
+    solid; padding:7px;'>
+        <div id='staticChild' style='margin:30px; padding-top:666px;'>
+            <div style='padding-top:666px;'></div>
+            <div id='target' style='position:absolute; left:-1px; top:-1px;
+    margin:10px; border:666px; padding:666px;'></div>
+        </div>
+    </div>
+  )HTML");
+
+  const LayoutBox& target = document.Box(u"target");
+  const LayoutBox& container = document.Box(u"container");
+  EXPECT_EQ(ToText(LocalToAncestorPoint(target, PhysicalOffset(), &container)),
+            "17,17");
+  EXPECT_EQ(ToText(AncestorToLocalPoint(target, &container, Offset(18, 18))),
+            "1,1");
+  ExpectSteps(target, {{&document.Box(u"staticChild"), "-28,-28"},
+                       {&container, "17,17"}});
+}
+
+TEST(MapCoordinatesTest, AbsPosAuto) {
+  const LaidOutDocument document(
+      uR"HTML(
+    <div id='container' style='position:absolute; margin:666px; border:8px
+    solid; padding:7px;'>
+        <div id='staticChild' style='margin:30px; padding-top:5px;'>
+            <div style='padding-top:20px;'></div>
+            <div id='target' style='position:absolute; margin:10px;
+    border:666px; padding:666px;'></div>
+        </div>
+    </div>
+  )HTML");
+
+  const LayoutBox& target = document.Box(u"target");
+  const LayoutBox& container = document.Box(u"container");
+  EXPECT_EQ(ToText(LocalToAncestorPoint(target, PhysicalOffset(), &container)),
+            "55,80");
+  EXPECT_EQ(ToText(AncestorToLocalPoint(target, &container, Offset(56, 82))),
+            "1,2");
+  ExpectSteps(target, {{&document.Box(u"staticChild"), "10,35"},
+                       {&container, "55,80"}});
+}
+
+TEST(MapCoordinatesTest, FixedPos) {
+  // Assuming BODY margin of 8px.
+  const LaidOutDocument document(
+      uR"HTML(
+    <div id='container' style='position:absolute; margin:4px; border:5px
+    solid; padding:7px;'>
+        <div id='staticChild' style='padding-top:666px;'>
+            <div style='padding-top:666px;'></div>
+            <div id='target' style='position:fixed; left:-1px; top:-1px;
+    margin:10px; border:666px; padding:666px;'></div>
+        </div>
+    </div>
+  )HTML");
+
+  const LayoutBox& target = document.Box(u"target");
+  const LayoutBox& container = document.Box(u"container");
+  const LayoutBoxModelObject* const body = ParentOf(container);
+  const LayoutBoxModelObject* const html = ParentOf(*body);
+  const LayoutView& view = document.View();
+  ASSERT_EQ(ParentOf(*html), &view);
+  EXPECT_EQ(ToText(LocalToAncestorPoint(target, PhysicalOffset(), &view)),
+            "9,9");
+  EXPECT_EQ(ToText(AncestorToLocalPoint(target, &view, Offset(10, 11))), "1,2");
+  ExpectSteps(target, {{&document.Box(u"staticChild"), "-15,-15"},
+                       {&container, "-3,-3"},
+                       {body, "1,1"},
+                       {html, "9,9"},
+                       {&view, "9,9"}});
+}
+
+TEST(MapCoordinatesTest, FixedPosAuto) {
+  // Assuming BODY margin of 8px.
+  const LaidOutDocument document(
+      uR"HTML(
+    <div id='container' style='position:absolute; margin:3px; border:8px
+    solid; padding:7px;'>
+        <div id='staticChild' style='padding-top:5px;'>
+            <div style='padding-top:20px;'></div>
+            <div id='target' style='position:fixed; margin:10px;
+    border:666px; padding:666px;'></div>
+        </div>
+    </div>
+  )HTML");
+
+  const LayoutBox& target = document.Box(u"target");
+  const LayoutBox& container = document.Box(u"container");
+  const LayoutBoxModelObject* const body = ParentOf(container);
+  const LayoutBoxModelObject* const html = ParentOf(*body);
+  const LayoutView& view = document.View();
+  ASSERT_EQ(ParentOf(*html), &view);
+  ASSERT_EQ(target.ContainingBlock(), &view);
+  EXPECT_EQ(ToText(LocalToAncestorPoint(target, PhysicalOffset(), &view)),
+            "36,61");
+  EXPECT_EQ(ToText(AncestorToLocalPoint(target, &view, Offset(36, 61))), "0,0");
+  ExpectSteps(target, {{&document.Box(u"staticChild"), "10,35"},
+                       {&container, "25,50"},
+                       {body, "28,53"},
+                       {html, "36,61"},
+                       {&view, "36,61"}});
+}
+
+TEST(MapCoordinatesTest, FixedPosInFixedPos) {
+  // Assuming BODY margin of 8px.
+  const LaidOutDocument document(
+      uR"HTML(
+    <div id='container' style='position:absolute; margin:4px; border:5px
+    solid; padding:7px;'>
+        <div id='staticChild' style='padding-top:666px;'>
+            <div style='padding-top:666px;'></div>
+            <div id='outerFixed' style='position:fixed; left:100px;
+    top:100px; margin:10px; border:666px; padding:666px;'>
+                <div id='target' style='position:fixed; left:-1px;
+    top:-1px; margin:10px; border:666px; padding:666px;'></div>
+            </div>
+        </div>
+    </div>
+  )HTML");
+
+  const LayoutBox& target = document.Box(u"target");
+  const LayoutBox& container = document.Box(u"container");
+  const LayoutBoxModelObject* const body = ParentOf(container);
+  const LayoutBoxModelObject* const html = ParentOf(*body);
+  const LayoutView& view = document.View();
+  ASSERT_EQ(ParentOf(*html), &view);
+  EXPECT_EQ(ToText(LocalToAncestorPoint(target, PhysicalOffset(), &view)),
+            "9,9");
+  EXPECT_EQ(ToText(AncestorToLocalPoint(target, &view, Offset(9, 9))), "0,0");
+  ExpectSteps(target, {{&document.Box(u"outerFixed"), "-101,-101"},
+                       {&document.Box(u"staticChild"), "-15,-15"},
+                       {&container, "-3,-3"},
+                       {body, "1,1"},
+                       {html, "9,9"},
+                       {&view, "9,9"}});
+}
+
+TEST(MapCoordinatesTest, FixedPosInTransform) {
+  const LaidOutDocument document(
+      uR"HTML(
+    <style>#container { transform: translateY(100px); position: absolute;
+    left: 0; top: 100px; }
+    .fixed { position: fixed; top: 0; }
+    .spacer { height: 2000px; } </style>
+    <div id='container'><div class='fixed' id='target'></div></div>
+    <div class='spacer'></div>
+  )HTML");
+
+  const LayoutBox& target = document.Box(u"target");
+  const LayoutBox& container = document.Box(u"container");
+  const LayoutView& view = document.View();
+  EXPECT_EQ(ToText(LocalToAncestorPoint(target, PhysicalOffset(), &view)),
+            "0,200");
+  EXPECT_EQ(ToText(AncestorToLocalPoint(target, &view, Offset(0, 200))), "0,0");
+  ExpectSteps(target, {{&container, "0,0"}, {&view, "0,200"}});
+}
+
+TEST(MapCoordinatesTest, FixedPosInContainPaint) {
+  const LaidOutDocument document(
+      uR"HTML(
+    <style>#container { contain: paint; position: absolute; left: 0; top:
+    100px; }
+    .fixed { position: fixed; top: 0; }
+    .spacer { height: 2000px; } </style>
+    <div id='container'><div class='fixed' id='target'></div></div>
+    <div class='spacer'></div>
+  )HTML");
+
+  const LayoutBox& target = document.Box(u"target");
+  const LayoutBox& container = document.Box(u"container");
+  const LayoutView& view = document.View();
+  EXPECT_EQ(ToText(LocalToAncestorPoint(target, PhysicalOffset(), &view)),
+            "0,100");
+  EXPECT_EQ(ToText(AncestorToLocalPoint(target, &view, Offset(0, 100))), "0,0");
+  ExpectSteps(target, {{&container, "0,0"}, {&view, "0,100"}});
+}
+
 TEST(MapCoordinatesTest, QuadsOfABox) {
   const LaidOutDocument document(
       uR"HTML(<!doctype html>
@@ -208,6 +463,154 @@ TEST(MapCoordinatesTest, QuadsOfABox) {
   EXPECT_EQ(ToText(quads[0].BoundingBox()), "10,5 60x30");
   EXPECT_EQ(ToText(AbsoluteBoundingBoxRectF(document.Object(u"a"))),
             "10,5 60x30");
+}
+
+// An inline box gives a quad for its part on each line, a culled one those of
+// what is in it, and text one for each of its items.
+TEST(MapCoordinatesTest, QuadsOfInlineBoxesAndText) {
+  const LaidOutDocument document(
+      uR"HTML(<!doctype html>
+    <body style='margin:0'>
+    <div style='width:300px'><span id='lines'>a<br>b</span><b id='culled'><i
+    id='inner'>c</i></b></div>
+  )HTML");
+
+  std::vector<gfx::QuadF> lines;
+  AbsoluteQuads(document.Object(u"lines"), lines);
+  // The br has a quad of its own, at the end of its line.
+  ASSERT_EQ(lines.size(), 3u);
+  EXPECT_EQ(lines[0].BoundingBox().x(), 0);
+  EXPECT_EQ(lines[1].BoundingBox().x(), lines[0].BoundingBox().right());
+  EXPECT_EQ(lines[1].BoundingBox().y(), lines[0].BoundingBox().y());
+  EXPECT_EQ(lines[2].BoundingBox().x(), 0);
+  EXPECT_TRUE(lines[2].BoundingBox().y() > lines[0].BoundingBox().y());
+
+  std::vector<gfx::QuadF> culled;
+  AbsoluteQuads(document.Object(u"culled"), culled);
+  std::vector<gfx::QuadF> inner;
+  AbsoluteQuads(document.Object(u"inner"), inner);
+  ASSERT_EQ(culled.size(), 1u);
+  ASSERT_EQ(inner.size(), 1u);
+  EXPECT_EQ(ToText(culled[0].BoundingBox()), ToText(inner[0].BoundingBox()));
+  EXPECT_TRUE(culled[0].BoundingBox().y() > lines[0].BoundingBox().y());
+
+  std::vector<gfx::QuadF> text;
+  AbsoluteQuads(*document.Object(u"lines").SlowFirstChild(), text);
+  ASSERT_EQ(text.size(), 1u);
+  EXPECT_EQ(text[0].BoundingBox().x(), 0);
+  EXPECT_TRUE(text[0].BoundingBox().width() > 0);
+}
+
+// A range of text that an ellipsis cuts gives the whole text, which its line
+// keeps hidden, and the part that shows, but not the ellipsis, for which the
+// text itself has a quad.
+TEST(MapCoordinatesTest, QuadsOfARangeThatAnEllipsisCuts) {
+  const LaidOutDocument document(
+      uR"HTML(<!doctype html>
+    <body style='margin:0'>
+    <div id='cut' style='width:100px; white-space:nowrap; overflow:hidden;
+      text-overflow:ellipsis'>XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX</div>
+  )HTML");
+
+  const auto& text = To<LayoutText>(*document.Object(u"cut").SlowFirstChild());
+  std::vector<gfx::QuadF> all;
+  AbsoluteQuads(text, all);
+  ASSERT_EQ(all.size(), 3u);
+  std::vector<gfx::QuadF> range;
+  AbsoluteQuadsForRange(text, range, 0, std::numeric_limits<uint32_t>::max());
+  ASSERT_EQ(range.size(), 2u);
+  EXPECT_EQ(ToText(range[0].BoundingBox()), ToText(all[0].BoundingBox()));
+  EXPECT_EQ(ToText(range[1].BoundingBox()), ToText(all[1].BoundingBox()));
+}
+
+// A ruby that is culled leaves out the quads of its annotations, which an
+// inline box around it has. The ruby's and the annotation's are Chrome 157's,
+// which had a web font with Consolas' numbers.
+TEST(MapCoordinatesTest, QuadsOfARuby) {
+  const LaidOutDocument document(
+      uR"HTML(<!doctype html>
+    <body style='margin:0'>
+    <div style='position:absolute; font:16px Consolas'>abc<b id='around'
+    style='font-weight:400'><ruby id='ruby' style='ruby-align:center'>de<rt
+    id='annotation' style='font-size:100%; line-height:inherit'>fghijk</rt
+    ></ruby></b>lmn</div>
+  )HTML");
+
+  std::vector<gfx::QuadF> ruby;
+  AbsoluteQuads(document.Object(u"ruby"), ruby);
+  ASSERT_EQ(ruby.size(), 1u);
+  EXPECT_EQ(Rounded(ruby[0].BoundingBox()), "18.39,13 52.78x19");
+
+  std::vector<gfx::QuadF> annotation;
+  AbsoluteQuads(document.Object(u"annotation"), annotation);
+  ASSERT_EQ(annotation.size(), 1u);
+  EXPECT_EQ(Rounded(annotation[0].BoundingBox()), "18.39,-3 52.78x19");
+
+  std::vector<gfx::QuadF> around;
+  AbsoluteQuads(document.Object(u"around"), around);
+  ASSERT_EQ(around.size(), 2u);
+  EXPECT_EQ(around[0], ruby[0]);
+  EXPECT_EQ(around[1], annotation[0]);
+}
+
+// An inline box counts its offsets from the first of its parts, and its size
+// is that of the bounds of them all.
+TEST(MapCoordinatesTest, OffsetsOfInlineBoxes) {
+  const LaidOutDocument document(
+      uR"HTML(<!doctype html>
+    <body style='margin:0'>
+    <div style='width:300px'><span id='first'>a</span><span id='second'
+    style='padding-left:5px'>b<br>c</span></div>
+  )HTML");
+
+  HTMLElement& first = document.HTMLById(u"first");
+  HTMLElement& second = document.HTMLById(u"second");
+  EXPECT_EQ(first.UnclosedOffsetParent(), first.GetDocument().Body());
+  EXPECT_EQ(first.OffsetLeftForBinding(), 0);
+  EXPECT_TRUE(first.OffsetWidthForBinding() > 0);
+  EXPECT_EQ(second.OffsetLeftForBinding(), first.OffsetWidthForBinding());
+  EXPECT_EQ(second.OffsetTopForBinding(), first.OffsetTopForBinding());
+  // Its second part starts the next line, left of the first.
+  EXPECT_TRUE(second.OffsetHeightForBinding() > first.OffsetHeightForBinding());
+}
+
+// Where every rect of an inline box is empty, the last is its bounds: around an
+// empty block, one at the block's top, as Chrome for Testing 157.0.8103.79
+// gives it.
+TEST(MapCoordinatesTest, BoundsOfAnInlineBoxAroundAnEmptyBlock) {
+  const LaidOutDocument document(
+      uR"HTML(<!doctype html>
+    <body style='margin:0'>
+    <main style='width:300px'><div id='parent' style='display:flow-root'><div
+    id='float' style='float:left'></div><span id='around'><div id='block'
+    style='margin:32px 0'></div></span></div></main>
+  )HTML");
+
+  const auto bounds = [&document](std::u16string_view id) {
+    return ToText(*document.HTMLById(id).GetBoundingClientRectForBinding());
+  };
+  EXPECT_EQ(bounds(u"parent"), "0,0 300x32");
+  EXPECT_EQ(bounds(u"float"), "0,0 0x0");
+  EXPECT_EQ(bounds(u"around"), "0,32 0x0");
+  EXPECT_EQ(bounds(u"block"), "0,32 300x0");
+}
+
+// An offset from an inline offset parent counts from the border edge of the
+// parent's first part.
+TEST(MapCoordinatesTest, OffsetFromAnInlineOffsetParent) {
+  const LaidOutDocument document(
+      uR"HTML(<!doctype html>
+    <body style='margin:0'>
+    <div style='width:300px'><span id='parent' style='position:relative;
+    margin-left:10px; border-left:2px solid; padding-left:5px'><b id='target'
+    style='display:inline-block; width:10px; height:10px; margin-left:3px'
+    ></b></span></div>
+  )HTML");
+
+  HTMLElement& target = document.HTMLById(u"target");
+  EXPECT_EQ(target.UnclosedOffsetParent(), &document.HTMLById(u"parent"));
+  EXPECT_EQ(target.OffsetLeftForBinding(), 10);
+  EXPECT_EQ(document.HTMLById(u"parent").OffsetLeftForBinding(), 10);
 }
 
 TEST(MapCoordinatesTest, VisualRectInAnOverflowClip) {
@@ -454,6 +857,288 @@ TEST(MapCoordinatesTest, MouseEventOffsetFromThePaddingBox) {
   EXPECT_EQ(offset->ToString(), "6,6");
   EXPECT_FALSE(
       MouseEventOffsetInTarget(document.ById(u"none"), gfx::PointF(20, 20)));
+}
+
+TEST(MapCoordinatesTest, Transforms) {
+  const LaidOutDocument document(
+      uR"HTML(
+    <div id='container'>
+        <div id='outerTransform' style='transform:rotate(45deg);
+    width:200px; height:200px;'>
+            <div id='innerTransform' style='transform:rotate(45deg);
+    width:200px; height:200px;'>
+                <div id='target' style='width:200px; height:200px;'></div>
+            </div>
+        </div>
+    </div>
+  )HTML");
+
+  const LayoutObject& target = document.Object(u"target");
+  const auto* const container =
+      &To<LayoutBoxModelObject>(document.Object(u"container"));
+
+  const gfx::QuadF initial_quad = Quad(0, 0, 200, 200);
+  gfx::QuadF mapped_quad = LocalToAncestorQuad(target, initial_quad, container);
+  EXPECT_EQ(Rounded(mapped_quad), "200,0;200,200;0,200;0,0");
+  mapped_quad = AncestorToLocalQuad(target, container, mapped_quad);
+  EXPECT_EQ(Rounded(mapped_quad), Rounded(initial_quad));
+
+  // Walk each ancestor in the chain separately, to verify each step on the way.
+  const LayoutObject& inner_transform = document.Object(u"innerTransform");
+  const auto* const inner = &To<LayoutBoxModelObject>(inner_transform);
+  const LayoutObject& outer_transform = document.Object(u"outerTransform");
+  const auto* const outer = &To<LayoutBoxModelObject>(outer_transform);
+
+  mapped_quad = LocalToAncestorQuad(target, initial_quad, inner);
+  EXPECT_EQ(Rounded(mapped_quad), Rounded(initial_quad));
+  mapped_quad = AncestorToLocalQuad(target, inner, mapped_quad);
+  EXPECT_EQ(Rounded(mapped_quad), Rounded(initial_quad));
+
+  mapped_quad = LocalToAncestorQuad(inner_transform, initial_quad, outer);
+  // Clockwise rotation by 45 degrees.
+  EXPECT_EQ(Rounded(mapped_quad),
+            "100,-41.42;241.42,100;100,241.42;-41.42,100");
+  mapped_quad = AncestorToLocalQuad(inner_transform, outer, mapped_quad);
+  EXPECT_EQ(Rounded(mapped_quad), Rounded(initial_quad));
+
+  const gfx::QuadF rotated_quad(
+      gfx::PointF(100, -41.42), gfx::PointF(241.42, 100),
+      gfx::PointF(100, 241.42), gfx::PointF(-41.42, 100));
+  mapped_quad = LocalToAncestorQuad(outer_transform, rotated_quad, container);
+  // Another clockwise rotation by 45 degrees. So now 90 degrees in total.
+  EXPECT_EQ(Rounded(mapped_quad), "200,0;200,200;0,200;0,0");
+  mapped_quad = AncestorToLocalQuad(outer_transform, container, mapped_quad);
+  EXPECT_EQ(Rounded(mapped_quad), Rounded(rotated_quad));
+}
+
+TEST(MapCoordinatesTest, LocalToAncestorTransform) {
+  const LaidOutDocument document(
+      uR"HTML(
+    <div id='container'>
+      <div id='rotate1' style='transform: rotate(45deg); transform-origin:
+    left top;'>
+        <div id='rotate2' style='transform: rotate(90deg);
+    transform-origin: left top;'>
+          <div id='child'></div>
+        </div>
+      </div>
+    </div>
+  )HTML");
+  const auto* const container =
+      &To<LayoutBoxModelObject>(document.Object(u"container"));
+  const auto* const rotate1 =
+      &To<LayoutBoxModelObject>(document.Object(u"rotate1"));
+  const auto* const rotate2 =
+      &To<LayoutBoxModelObject>(document.Object(u"rotate2"));
+  const LayoutObject& child = document.Object(u"child");
+  const gfx::PointF point(100, 0);
+
+  EXPECT_EQ(Rounded(LocalToAncestorPoint(child, point, rotate2)), "100,0");
+  // Rotate (100, 0) 90 degrees to (0, 100)
+  EXPECT_EQ(Rounded(LocalToAncestorPoint(child, point, rotate1)), "0,100");
+  // Rotate (100, 0) 135 degrees to (-70.7, 70.7)
+  EXPECT_EQ(Rounded(LocalToAncestorPoint(child, point, container)),
+            "-70.71,70.71");
+}
+
+TEST(MapCoordinatesTest, LocalToAbsoluteTransformFlattens) {
+  const LaidOutDocument document(
+      uR"HTML(<!doctype html>
+    <body style='margin:0'>
+    <div style='width:0'>
+      <div style='transform: rotateY(45deg); transform-style: preserve-3d;'>
+        <div style='transform: rotateY(-45deg); transform-style: preserve-3d;'>
+          <div id='child1'></div>
+        </div>
+      </div>
+      <div style='transform: rotateY(45deg);'>
+        <div style='transform: rotateY(-45deg);'>
+          <div id='child2'></div>
+        </div>
+      </div>
+    </div>
+  )HTML");
+
+  // With child1, the rotations cancel and points should map basically back to
+  // themselves.
+  const LayoutObject& child1 = document.Object(u"child1");
+  EXPECT_EQ(Rounded(LocalToAbsolutePoint(child1, gfx::PointF(100, 50))),
+            "100,50");
+  EXPECT_EQ(Rounded(LocalToAbsolutePoint(child1, gfx::PointF(50, 100))),
+            "50,100");
+
+  // With child2, each rotation gets flattened and the end result is
+  // approximately a scale(1.0, 0.5).
+  const LayoutObject& child2 = document.Object(u"child2");
+  EXPECT_EQ(Rounded(LocalToAbsolutePoint(child2, gfx::PointF(100, 50))),
+            "50,50");
+  EXPECT_EQ(Rounded(LocalToAbsolutePoint(child2, gfx::PointF(50, 100))),
+            "25,100");
+}
+
+TEST(MapCoordinatesTest, Transform3DWithOffset) {
+  const LaidOutDocument document(
+      uR"HTML(
+    <style>
+      body { margin: 0; }
+    </style>
+    <div style="perspective: 400px; width: 0; height: 0">
+      <div>
+        <div style="height: 100px"></div>
+        <div style="transform-style: preserve-3d; transform: rotateY(0deg)">
+          <div id="target" style="width: 100px; height: 100px;
+                                  transform: translateZ(200px)">
+          </div>
+        </div>
+      </div>
+    </div>
+  )HTML");
+
+  EXPECT_EQ(Rounded(LocalToAbsoluteQuad(document.Object(u"target"),
+                                        Quad(0, 0, 100, 100))),
+            Rounded(Quad(0, 100, 100, 100)));
+}
+
+TEST(MapCoordinatesTest, Transform3DWithOffset2) {
+  const LaidOutDocument document(
+      uR"HTML(
+    <style>
+      body { margin: 0; }
+    </style>
+    <div style="perspective: 400px; width: 0; height: 0">
+      <div style="transform-style: preserve-3d">
+        <div style="height: 100px"></div>
+        <div style="transform-style: preserve-3d; transform: rotateY(0deg)">
+          <div id="target" style="width: 100px; height: 100px;
+                                  transform: translateZ(200px)">
+          </div>
+        </div>
+      </div>
+    </div>
+  )HTML");
+
+  EXPECT_EQ(Rounded(LocalToAbsoluteQuad(document.Object(u"target"),
+                                        Quad(0, 0, 100, 100))),
+            Rounded(Quad(0, 200, 200, 200)));
+}
+
+TEST(MapCoordinatesTest, RectsOfATransformedBox) {
+  const LaidOutDocument document(
+      uR"HTML(<!doctype html>
+    <body style='margin:0'>
+    <div id='turned' style='width:100px; height:50px;
+    transform:rotate(90deg)'></div>
+    <div style='overflow:hidden; width:100px; height:100px'>
+      <div id='clipped' style='width:100px; height:50px;
+      transform:rotate(90deg)'></div>
+    </div>
+  )HTML");
+
+  // The bounds of where the corners go, around the center.
+  Element& turned = document.ById(u"turned");
+  EXPECT_EQ(Rounded(*turned.GetBoundingClientRectForBinding()),
+            "25,-25 50x100");
+  ASSERT_EQ(turned.GetClientRects()->Length(), 1u);
+  EXPECT_EQ(Rounded(*turned.GetClientRects()->Item(0)), "25,-25 50x100");
+  // The offsets are of the box as layout placed it.
+  EXPECT_EQ(static_cast<HTMLElement&>(turned).OffsetWidthForBinding(), 100);
+  EXPECT_EQ(static_cast<HTMLElement&>(turned).OffsetTopForBinding(), 0);
+
+  // Clipped by the container, which it overflows above.
+  EXPECT_EQ(VisualRect(document.Object(u"clipped")), "25,50 50x75");
+}
+
+TEST(MapCoordinatesTest, ScrollableOverflowOfATransformedChild) {
+  const LaidOutDocument document(
+      uR"HTML(<!doctype html>
+    <body style='margin:0'>
+    <div id='moved' style='width:100px; height:100px'>
+      <div style='width:100px; height:100px; transform:translateX(150px)'></div>
+    </div>
+    <div id='scaled' style='width:100px; height:100px'>
+      <div style='width:100px; height:100px; transform:scale(3);
+      transform-origin:0 0'></div>
+    </div>
+    <div id='in_a_line' style='width:100px; height:100px; font-size:0'>
+      <div style='display:inline-block; vertical-align:top; width:100px;
+      height:100px; transform:translate(150px, 20px)'></div>
+    </div>
+  )HTML");
+
+  EXPECT_EQ(document.ById(u"moved").ScrollWidth(), 250);
+  EXPECT_EQ(document.ById(u"moved").ScrollHeight(), 100);
+  EXPECT_EQ(document.ById(u"scaled").ScrollWidth(), 300);
+  EXPECT_EQ(document.ById(u"scaled").ScrollHeight(), 300);
+  EXPECT_EQ(document.ById(u"in_a_line").ScrollWidth(), 250);
+  EXPECT_EQ(document.ById(u"in_a_line").ScrollHeight(), 120);
+}
+
+TEST(MapCoordinatesTest, ResolvedTransformValues) {
+  const LaidOutDocument document(
+      uR"HTML(<!doctype html>
+    <body style='margin:0'>
+    <div id='moved' style='width:200px; height:100px;
+    transform:translate(50%, 10px); transform-origin:25% 10px 3px;
+    perspective-origin:10% 100%'></div>
+    <div id='none' style='width:200px; height:100px'></div>
+  )HTML");
+
+  const LayoutObject& moved = document.Object(u"moved");
+  EXPECT_EQ(ResolvedValue(moved, CssPropertyId::kTransform),
+            "matrix(1, 0, 0, 1, 100, 10)");
+  EXPECT_EQ(ResolvedValue(moved, CssPropertyId::kTransformOrigin),
+            "50px 10px 3px");
+  EXPECT_EQ(ResolvedValue(moved, CssPropertyId::kPerspectiveOrigin),
+            "20px 100px");
+  const LayoutObject& none = document.Object(u"none");
+  EXPECT_EQ(ResolvedValue(none, CssPropertyId::kTransform), "none");
+  EXPECT_EQ(ResolvedValue(none, CssPropertyId::kTransformOrigin), "100px 50px");
+  EXPECT_FALSE(BoxUsedLengths(none).TransformValueOf(CssPropertyId::kWidth,
+                                                     none.Style()));
+}
+
+// getComputedStyle() reads a style that its box does not have, as a
+// pseudo-element's with display: contents.
+TEST(MapCoordinatesTest, ResolvedTransformValuesOfAnotherStyle) {
+  const LaidOutDocument document(
+      uR"HTML(<!doctype html>
+    <body style='margin:0'>
+    <div id='box' style='width:200px; height:100px'></div>
+    <div id='style' style='width:10px; height:10px; transform-origin:12px 50%;
+    perspective-origin:45px 10%'></div>
+  )HTML");
+
+  const BoxUsedLengths box(document.Object(u"box"));
+  const ComputedStyle& style = document.Object(u"style").Style();
+  EXPECT_EQ(base::UTF16ToUTF8(
+                box.TransformValueOf(CssPropertyId::kTransformOrigin, style)
+                    ->CssText()),
+            "12px 50px");
+  EXPECT_EQ(base::UTF16ToUTF8(
+                box.TransformValueOf(CssPropertyId::kPerspectiveOrigin, style)
+                    ->CssText()),
+            "45px 10px");
+}
+
+TEST(MapCoordinatesTest, MotionPathOfABasicShape) {
+  const LaidOutDocument document(
+      uR"HTML(<!doctype html>
+    <body style='margin:0'>
+    <div style='width:200px; height:100px'>
+      <div id='along' style='width:20px; height:20px; offset-path:inset(0);
+      offset-distance:100px'></div>
+      <div id='fixed' style='width:20px; height:20px; offset-path:inset(0);
+      offset-distance:250px; offset-rotate:0deg'></div>
+    </div>
+  )HTML");
+
+  // Its center goes to the point on the top edge.
+  EXPECT_EQ(Rounded(*document.ById(u"along").GetBoundingClientRectForBinding()),
+            "90,-10 20x20");
+  // And on the right edge, unturned, measured from the containing block as
+  // the place that layout gave it is taken off.
+  EXPECT_EQ(Rounded(*document.ById(u"fixed").GetBoundingClientRectForBinding()),
+            "190,40 20x20");
 }
 
 }  // namespace mitto

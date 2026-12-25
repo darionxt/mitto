@@ -523,6 +523,10 @@ class TypeMapper:
             if element.kind is TypeKind.STRING and element.name == "ByteString" and not element.nullable:
                 return "std::vector<std::string>"
             reduced = self.reduce(element)
+            if reduced.kind is TypeKind.DICTIONARY:
+                # The object of each, which the class makes as it makes a dictionary that it returns, as
+                # HighlightRegistry's highlightsFromPoint() gives HighlightHitResults.
+                return "std::vector<v8::Local<v8::Value>>"
             if self._is_union_of_values(reduced) and not self._is_union_of_classes(reduced) and not reduced.nullable:
                 # The value of each, which the class makes, as FormData's getAll() gives Files and strings.
                 for member in reduced.members:

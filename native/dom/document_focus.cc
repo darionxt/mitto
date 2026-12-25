@@ -54,6 +54,34 @@
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
+// Copyright (C) 2012 Google Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions are
+// met:
+//
+//     * Redistributions of source code must retain the above copyright
+// notice, this list of conditions and the following disclaimer.
+//     * Neither the name of Google Inc. nor the names of its
+// contributors may be used to endorse or promote products derived from
+// this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+// "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+// LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+// A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+// OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+// SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+// LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+// DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+// THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
+// Copyright 2019 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The focus of a document, as Blink's Document has it: the element that has
 // it, the focus update steps that move it, and the fixups that take it away
 // from an element that is removed or can't have it any more.
@@ -65,23 +93,88 @@
 // Upstream: third_party/blink/renderer/core/dom/document.cc
 // Upstream: third_party/blink/renderer/core/dom/node.cc
 // Upstream: third_party/blink/renderer/core/dom/tree_scope.cc
+// Upstream: third_party/blink/renderer/core/dom/flat_tree_traversal.cc
+// Upstream: third_party/blink/renderer/core/page/scrolling/element_fragment_anchor.cc
 
 #include <utility>
 
 #include "base/auto_reset.h"
 #include "base/functional/bind.h"
+#include "base/strings/strcat.h"
+#include "mitto/bindings/exception_state.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/event_loop.h"
+#include "mitto/dom/flat_tree.h"
 #include "mitto/dom/focus_controller.h"
 #include "mitto/dom/focus_params.h"
+#include "mitto/dom/focusgroup.h"
 #include "mitto/dom/frame.h"
+#include "mitto/dom/html_dialog_element.h"
+#include "mitto/dom/html_elements.h"
 #include "mitto/dom/html_frame_owner_element.h"
+#include "mitto/dom/html_slot_element.h"
+#include "mitto/dom/range.h"
+#include "mitto/dom/slot_assignment.h"
 #include "mitto/dom/window.h"
 #include "mitto/dom/window_tasks.h"
+#include "url/gurl.h"
 #include "v8/include/cppgc/persistent.h"
+#include "v8/include/v8-exception.h"
+#include "v8/include/v8-isolate.h"
 
 namespace mitto {
+
+namespace {
+
+// ElementTraversal::Previous() and Next() of the whole tree: the element
+// before or after `node` in tree order, or null.
+Element* PreviousElementInTree(const Node& node) {
+  for (const Node* current = &node;;) {
+    if (Node* const sibling = current->PreviousSibling()) {
+      current = sibling;
+      while (Node* const last = current->LastChild()) {
+        current = last;
+      }
+    } else {
+      current = current->ParentNode();
+    }
+    if (!current) {
+      return nullptr;
+    }
+    if (current->IsElementNode()) {
+      return static_cast<Element*>(const_cast<Node*>(current));
+    }
+  }
+}
+
+Element* NextElementInTree(const Node& node) {
+  for (Node* current = node.NextInTree(nullptr); current;
+       current = current->NextInTree(nullptr)) {
+    if (current->IsElementNode()) {
+      return static_cast<Element*>(current);
+    }
+  }
+  return nullptr;
+}
+
+// IsInIndeterminateObjectAncestor(): whether `element` is, or is in, an
+// object that has yet to decide whether it shows its fallback content.
+bool IsInIndeterminateObjectAncestor(const Element& element) {
+  if (!element.IsConnected()) {
+    return false;
+  }
+  for (const Element* ancestor = &element; ancestor;
+       ancestor = ancestor->ParentOrShadowHostElement()) {
+    if (ancestor->HasHTMLTagName(u"object") &&
+        !static_cast<const HTMLObjectElement*>(ancestor)->DidFinishLoading()) {
+      return true;
+    }
+  }
+  return false;
+}
+
+}  // namespace
 
 Frame* Document::GetFrame() const {
   return window_ && IsCurrentDocumentOfItsWindow() ? window_->GetFrame()
@@ -220,8 +313,7 @@ bool Document::SetFocusedElement(Element* new_focused_element,
     focus_options_ = params.options;
     // The frames that follow check that it can still have the focus.
     RequestLayoutAtNextChange(LayoutReason::kFocusedElement);
-    // SetSequentialFocusNavigationStartingPoint() and focusgroup's memory of
-    // the last focused item: sequential navigation (roadmap, M9).
+    SetSequentialFocusNavigationStartingPoint(focused_element_.Get());
 
     // The last move by the user, not by a script or the Page.
     if (params.type != FocusType::kNone && params.type != FocusType::kScript) {
@@ -235,6 +327,8 @@ bool Document::SetFocusedElement(Element* new_focused_element,
       return false;
     }
     focused_element_->SetHasFocusWithinUpToAncestor(true, ancestor);
+    // Its focusgroup remembers it, unless it says nomemory.
+    focusgroup::UpdateLastFocused(*focused_element_);
     if (shifted()) {
       return false;
     }
@@ -349,6 +443,254 @@ void Document::ClearFocusedElementIfNeeded() {
             }
           },
           cppgc::WeakPersistent<Document>(this), focus_change_count_));
+}
+
+void Document::SetSequentialFocusNavigationStartingPoint(Node* node) {
+  if (!window_) {
+    return;
+  }
+  if (!node || &node->GetDocument() != this) {
+    sequential_focus_navigation_starting_point_ = nullptr;
+    return;
+  }
+  if (!sequential_focus_navigation_starting_point_) {
+    sequential_focus_navigation_starting_point_ = Range::Create(*this);
+  }
+  // The nodes that the starting point takes, elements and text of the
+  // document, are no doctype, the one node that selectNodeContents()
+  // refuses.
+  v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+  const v8::TryCatch try_catch(isolate);
+  bindings::ExceptionState exception_state(isolate);
+  sequential_focus_navigation_starting_point_->SelectNodeContents(
+      node, exception_state);
+}
+
+void Document::MoveStartingPointOutOf(Node& node) {
+  if (!sequential_focus_navigation_starting_point_) {
+    return;
+  }
+  // Sequential navigation goes on from the slot that took the node.
+  if (node.IsElementNode() &&
+      node.IsShadowIncludingInclusiveAncestorOf(
+          *sequential_focus_navigation_starting_point_->StartContainer())) {
+    if (HTMLSlotElement* const slot = slot_assignment::FindSlot(node)) {
+      SetSequentialFocusNavigationStartingPoint(slot);
+    }
+  }
+  if (sequential_focus_navigation_starting_point_) {
+    sequential_focus_navigation_starting_point_
+        ->FixUpRemovedNodeAcrossShadowBoundary(node);
+  }
+}
+
+void Document::MoveStartingPointOutOfChildrenOf(Node& container) {
+  if (sequential_focus_navigation_starting_point_) {
+    sequential_focus_navigation_starting_point_
+        ->FixUpRemovedChildrenAcrossShadowBoundary(container);
+  }
+}
+
+bool Document::HasSequentialFocusNavigationStartingPoint() const {
+  return sequential_focus_navigation_starting_point_;
+}
+
+Element* Document::SequentialFocusNavigationStartingPoint(
+    FocusType type) const {
+  // A scroll marker that has the focus would start from its scroll target:
+  // no scroll marker is an element of a Page.
+  if (focused_element_) {
+    return focused_element_.Get();
+  }
+  const Range* const range = sequential_focus_navigation_starting_point_.Get();
+  if (!range) {
+    return nullptr;
+  }
+  if (!range->Collapsed()) {
+    Node* const node = range->StartContainer();
+    if (node->IsElementNode()) {
+      return static_cast<Element*>(node);
+    }
+    if (Element* const neighbor = type == FocusType::kForward
+                                      ? PreviousElementInTree(*node)
+                                      : NextElementInTree(*node)) {
+      return neighbor;
+    }
+    return node->ParentOrShadowHostElement();
+  }
+
+  // selectNodeContents() of an element with no children selects nothing.
+  Node* const start = range->StartContainer();
+  if (start->IsElementNode() && !start->FirstChild() &&
+      range->StartOffset() == 0) {
+    return static_cast<Element*>(start);
+  }
+
+  // The node whose contents the range selected was removed from the tree.
+  if (Node* const next_node = range->FirstNode()) {
+    if (next_node->IsShadowRoot()) {
+      return next_node->OwnerShadowHost();
+    }
+    // Blink walks the flat tree here, unlike its navigation, which walks
+    // each scope's tree (crbug.com/606582).
+    if (type == FocusType::kForward) {
+      for (Node* previous = FlatTreePrevious(*next_node); previous;
+           previous = FlatTreePrevious(*previous)) {
+        if (previous->IsElementNode()) {
+          return static_cast<Element*>(previous);
+        }
+      }
+    }
+    for (Node* next = next_node; next; next = FlatTreeNext(*next)) {
+      if (next->IsElementNode()) {
+        return static_cast<Element*>(next);
+      }
+    }
+  }
+  return nullptr;
+}
+
+bool Document::ApplyFragmentAnchorFocus(Node& anchor_node) {
+  if (!HaveRenderBlockingResourcesLoaded()) {
+    return false;
+  }
+  UpdateStyleAndLayoutTree();
+  // The keyboard's user goes on from the fragment's element: it gets the
+  // focus, scrolled into view, or sequential navigation starts there and the
+  // focus leaves the element that had it, as other browsers do.
+  if (anchor_node.IsElementNode() &&
+      static_cast<Element&>(anchor_node).IsFocusable()) {
+    static_cast<Element&>(anchor_node).Focus();
+  } else {
+    SetSequentialFocusNavigationStartingPoint(&anchor_node);
+    ClearFocusedElement();
+  }
+  return true;
+}
+
+Document& Document::TopDocument() {
+  Document* document = this;
+  // LocalOwner() up: a frame's element is in its parent's document.
+  while (const Frame* const frame = document->GetFrame()) {
+    HTMLFrameOwnerElement* const owner = frame->Owner();
+    if (!owner) {
+      break;
+    }
+    document = &owner->GetDocument();
+  }
+  return *document;
+}
+
+void Document::EnqueueAutofocusCandidate(Element& element) {
+  if (autofocus_processed_flag_) {
+    return;
+  }
+  autofocus_candidates_.EraseIf(
+      [&element](const Element* candidate) { return candidate == &element; });
+  autofocus_candidates_.push_back(&element);
+  AutofocusCandidatesChanged();
+}
+
+void Document::FlushAutofocusCandidates() {
+  if (autofocus_processed_flag_ || autofocus_candidates_.empty()) {
+    return;
+  }
+  // The focus of the document, or of a frame in it, or a fragment that
+  // indicates a part of it, stops them all.
+  if (AdjustedFocusedElementIn(*this)) {
+    FinalizeAutofocus();
+    window_->AddConsoleMessage(ConsoleLevel::kInfo,
+                               "Autofocus processing was blocked because a "
+                               "document already has a focused element.");
+    return;
+  }
+  if (CssTarget()) {
+    FinalizeAutofocus();
+    window_->AddConsoleMessage(
+        ConsoleLevel::kInfo,
+        base::StrCat({"Autofocus processing was blocked because a document's "
+                      "URL has a fragment '#",
+                      GURL(url()).ref(), "'."}));
+    return;
+  }
+  while (!autofocus_candidates_.empty()) {
+    const cppgc::Persistent<Element> element(autofocus_candidates_[0]);
+    Document* document = &element->GetDocument();
+    // One of a document that no frame of this page shows any more.
+    if (&document->TopDocument() != this) {
+      autofocus_candidates_.erase(0);
+      continue;
+    }
+    if (IsInIndeterminateObjectAncestor(*element) ||
+        !IsScriptExecutionReady() || !HaveRenderBlockingStylesheetsLoaded()) {
+      AutofocusCandidatesChanged();
+      return;
+    }
+    autofocus_candidates_.erase(0);
+    // A fragment that indicates a part of the element's document, or of one
+    // of a frame around it, stops this one.
+    if (document != this) {
+      while (!document->CssTarget()) {
+        const Frame* const frame = document->GetFrame();
+        HTMLFrameOwnerElement* const owner = frame ? frame->Owner() : nullptr;
+        if (!owner) {
+          break;
+        }
+        document = &owner->GetDocument();
+      }
+      if (document->CssTarget()) {
+        window_->AddConsoleMessage(
+            ConsoleLevel::kInfo,
+            base::StrCat({"Autofocus processing was blocked because a "
+                          "document's URL has a fragment '#",
+                          GURL(document->url()).ref(), "'."}));
+        continue;
+      }
+    }
+    element->GetDocument().UpdateStyleAndLayoutTree();
+    if (element->IsFocusable() || element->GetFocusableArea()) {
+      FinalizeAutofocus();
+      element->Focus();
+    }
+  }
+  AutofocusCandidatesChanged();
+}
+
+void Document::FinalizeAutofocus() {
+  autofocus_candidates_.clear();
+  autofocus_processed_flag_ = true;
+  AutofocusCandidatesChanged();
+}
+
+void Document::FinalizeAutofocusAfterFocusingSteps() {
+  // Document::IsActive(), and TopFrameOrigin()->CanAccess() for a document
+  // below the top.
+  if (!window_ || !IsCurrentDocumentOfItsWindow() || !window_->HasContext() ||
+      !window_->CanAccessTop()) {
+    return;
+  }
+  TopDocument().FinalizeAutofocus();
+}
+
+HTMLDialogElement* Document::ActiveModalDialog() const {
+  for (size_t i = top_layer_elements_.size(); i > 0; --i) {
+    Element* const element = top_layer_elements_[i - 1];
+    if (!element->HasHTMLTagName(u"dialog")) {
+      continue;
+    }
+    // One that shows as a popover is there without being modal.
+    auto* const dialog = static_cast<HTMLDialogElement*>(element);
+    if (dialog->IsModal()) {
+      return dialog;
+    }
+  }
+  return nullptr;
+}
+
+void Document::AutofocusCandidatesChanged() {
+  if (window_ && IsCurrentDocumentOfItsWindow()) {
+    window_->SetHasAutofocusCandidates(HasAutofocusCandidates());
+  }
 }
 
 }  // namespace mitto

@@ -74,7 +74,9 @@
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/fonts/alternate_font_family.h"
 #include "mitto/fonts/font_fallback_win.h"
+#include "mitto/fonts/font_size_adjust.h"
 #include "mitto/fonts/generic_font_family_settings.h"
+#include "mitto/fonts/machine_face.h"
 #include "third_party/icu/source/common/unicode/uchar.h"
 
 namespace mitto::fonts {
@@ -153,6 +155,7 @@ FontCache::FontCache(const FontTable& table,
       accept_languages_(accept_languages),
       copies_(std::move(copies)),
       fonts_(kMaxFonts),
+      used_alternates_(kMaxFonts),
       faces_(kMaxFaces) {}
 
 FontCache::~FontCache() = default;
@@ -160,66 +163,90 @@ FontCache::~FontCache() = default;
 scoped_refptr<const SimpleFontData> FontCache::GetFontData(
     const FontDescription& description,
     std::u16string_view family) {
-  const std::string folded = FoldFamily(family);
-  const std::optional<FontKey> key =
-      GetFontKey(description, AdjustFamilyNameToAvoidUnsupportedFonts(folded),
-                 AlternateFontName::kAllowAlternate);
-  return key ? GetFontDataForKey(description, *key) : nullptr;
+  const std::string folded(
+      AdjustFamilyNameToAvoidUnsupportedFonts(FoldFamily(family)));
+  std::optional<FontKey> key =
+      GetFontKey(description, folded, AlternateFontName::kNoAlternate);
+  if (!key) {
+    key = GetFontKey(description, folded, AlternateFontName::kAllowAlternate);
+    if (!key) {
+      return nullptr;
+    }
+    used_alternates_.Put({folded, description.CacheKey()});
+  }
+  return GetFontDataForKey(description, *key);
 }
 
 scoped_refptr<const SimpleFontData> FontCache::GetFontData(
     const FontDescription& description,
     const FontFamily& family) {
-  // FontSelector::FamilyNameFromSettings(). Quoted <font-family> values
-  // corresponding to a <generic-family> keyword should not be converted to a
-  // family name via user settings.
-  if (family.is_generic || (description.generic_family ==
-                                FontDescription::GenericFamily::kStandard &&
-                            family.name != u"-webkit-standard")) {
-    const std::string_view settings_family = FamilyNameFromSettings(
-        family.name, description.generic_family, description.GetScriptForFont(),
-        [this](std::string_view name) {
-          return table_->FindFamily(FoldName(base::ASCIIToUTF16(name)))
-              .has_value();
-        });
-    if (!settings_family.empty()) {
-      if (auto font =
-              GetFontData(description, base::ASCIIToUTF16(settings_family))) {
+  const std::u16string settings_family =
+      base::ASCIIToUTF16(SettingsFamily(description, family));
+  if (!settings_family.empty()) {
+    if (auto font = GetFontData(description, settings_family)) {
+      const std::optional<float> adjusted_size =
+          MetricsMultiplierAdjustedFontSize(*font, description);
+      if (!adjusted_size) {
         return font;
       }
+      FontDescription adjusted = description;
+      adjusted.adjusted_size = *adjusted_size;
+      return GetFontData(adjusted, settings_family);
     }
   }
   return family.name.empty() ? nullptr : GetFontData(description, family.name);
 }
 
-scoped_refptr<const SimpleFontData> FontCache::GetLocalFontData(
-    const FontDescription& description,
-    std::u16string_view name) {
+std::string_view FontCache::SettingsFamily(const FontDescription& description,
+                                           const FontFamily& family) const {
+  // FontSelector::FamilyNameFromSettings(). Quoted <font-family> values
+  // corresponding to a <generic-family> keyword should not be converted to a
+  // family name via user settings.
+  if (!family.is_generic && (description.generic_family !=
+                                 FontDescription::GenericFamily::kStandard ||
+                             family.name == u"-webkit-standard")) {
+    return {};
+  }
+  return FamilyNameFromSettings(
+      family.name, description.generic_family, description.GetScriptForFont(),
+      [this](std::string_view name) {
+        return table_->FindFamily(FoldName(base::ASCIIToUTF16(name)))
+            .has_value();
+      });
+}
+
+scoped_refptr<const FontCustomPlatformData> FontCache::GetLocalFont(
+    std::u16string_view name) const {
   const std::optional<Typeface> typeface =
       MatchUniqueName(*table_, FoldName(name));
-  if (!typeface) {
-    return nullptr;
-  }
-  return GetFontDataForKey(
-      description,
-      {.face = typeface->face,
-       .size = description.EffectiveFontSize(),
-       .synthetic_bold = description.weight >= kBoldThreshold &&
-                         !typeface->IsBold() &&
-                         description.synthetic_bold_allowed,
-       .synthetic_italic = description.style == kItalicSlopeValue &&
-                           !typeface->IsItalic() &&
-                           description.synthetic_italic_allowed});
+  return typeface ? base::MakeRefCounted<FontCustomPlatformData>(
+                        GetFace(typeface->face), typeface->IsBold(),
+                        typeface->IsItalic())
+                  : nullptr;
+}
+
+scoped_refptr<const SimpleFontData> FontCache::GetLoadingFallbackFontData(
+    const FontDescription& description,
+    scoped_refptr<const CustomFontData> custom_font_data) {
+  const scoped_refptr<const SimpleFontData> temporary_font =
+      GetLastResortFallbackFont(description);
+  const FontPlatformData& platform_data = temporary_font->platform_data();
+  return base::MakeRefCounted<SimpleFontData>(
+      base::WrapRefCounted(&platform_data.face()), platform_data.key(),
+      /*subpixel_ascent_descent=*/false, std::move(custom_font_data));
 }
 
 bool FontCache::IsPlatformFamilyMatchAvailable(
     const FontDescription& description,
-    std::u16string_view family) {
-  const std::string folded = FoldFamily(family);
-  return GetFontKey(description,
-                    AdjustFamilyNameToAvoidUnsupportedFonts(folded),
-                    AlternateFontName::kNoAlternate)
-      .has_value();
+    const FontFamily& family) const {
+  const std::string_view settings_family = SettingsFamily(description, family);
+  const std::string folded(AdjustFamilyNameToAvoidUnsupportedFonts(FoldFamily(
+      settings_family.empty() ? family.name
+                              : base::ASCIIToUTF16(settings_family))));
+  return GetFontKey(description, folded, AlternateFontName::kNoAlternate)
+             .has_value() ||
+         used_alternates_.Peek({folded, description.CacheKey()}) !=
+             used_alternates_.end();
 }
 
 scoped_refptr<const SimpleFontData> FontCache::FallbackFontForCharacter(
@@ -345,11 +372,11 @@ scoped_refptr<const SimpleFontData> FontCache::GetFontDataForKey(
   return font;
 }
 
-scoped_refptr<const FontFace> FontCache::GetFace(uint32_t face) const {
+scoped_refptr<const MachineFace> FontCache::GetFace(uint32_t face) const {
   if (const auto found = faces_.Get(face); found != faces_.end()) {
     return found->second;
   }
-  auto made = base::MakeRefCounted<FontFace>(*table_, face, copies_);
+  auto made = base::MakeRefCounted<MachineFace>(*table_, face, copies_);
   faces_.Put(face, made);
   return made;
 }

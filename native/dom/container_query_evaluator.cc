@@ -1,5 +1,6 @@
 // Copyright 2020 The Chromium Authors
 // Copyright 2022 The Chromium Authors
+// Copyright 2021 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -30,9 +31,36 @@
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
+// Copyright (C) 2012 Google Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions are
+// met:
+//
+//     * Redistributions of source code must retain the above copyright
+// notice, this list of conditions and the following disclaimer.
+//     * Neither the name of Google Inc. nor the names of its
+// contributors may be used to endorse or promote products derived from
+// this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+// "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+// LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+// A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+// OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+// SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+// LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+// DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+// THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
 // Upstream: third_party/blink/renderer/core/css/container_query_evaluator.cc
 // Upstream: third_party/blink/renderer/core/css/container_selector.cc
+// Upstream: third_party/blink/renderer/core/css/css_container_values.cc
 // Upstream: third_party/blink/renderer/core/css/media_query_evaluator.cc
+// Upstream: third_party/blink/renderer/core/css/style_recalc_context.cc
+// Upstream: third_party/blink/renderer/core/dom/pseudo_element.cc
 
 #include "mitto/dom/container_query_evaluator.h"
 
@@ -43,11 +71,15 @@
 #include "mitto/css/container_query.h"
 #include "mitto/css/css_variable_parser.h"
 #include "mitto/css/style_rule.h"
+#include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/out_of_flow_data.h"
 #include "mitto/dom/style_engine.h"
 #include "mitto/dom/user_agent_part.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/rule_set.h"
+#include "mitto/style/style_anchor_types.h"
+#include "mitto/style/style_builder_layout_converter.h"
 
 namespace mitto {
 
@@ -68,6 +100,38 @@ bool IsScrollStateFeature(std::u16string_view name) {
 // What anchored() tests.
 bool IsAnchoredFeature(std::u16string_view name) {
   return name == u"fallback";
+}
+
+// FallbackMediaFeatureEval(), for a container with that style. `data` is null
+// for one that layout has not taken out of the flow.
+KleeneValue EvaluateAnchoredFeature(const MediaQueryExp& feature,
+                                    const OutOfFlowData* data,
+                                    const ComputedStyle& style) {
+  const auto kleene = [](bool is_true) {
+    return is_true ? KleeneValue::kTrue : KleeneValue::kFalse;
+  };
+  const OutOfFlowData::AnchoredFallback* const anchored =
+      data ? data->GetAnchoredFallback() : nullptr;
+  const MediaQueryExpValue& value = feature.bounds.right.value;
+  if (!value.IsValid()) {
+    return kleene(anchored);
+  }
+  if (value.IsId()) {
+    return kleene(!anchored && value.Id() == u"none");
+  }
+  if (!anchored || !value.IsCssValue()) {
+    return KleeneValue::kFalse;
+  }
+  // ToPhysicalFallback().
+  const auto physical = [&](PositionTryFallback fallback) {
+    fallback.position_area = fallback.position_area.ToPhysical(
+        anchored->container_writing_direction, style.GetWritingDirection());
+    return fallback;
+  };
+  return kleene(
+      physical(anchored->fallback)
+          .Matches(physical(style_builder_converter::ConvertPositionTryFallback(
+              value.GetCssValue(), /*allow_any_keyword=*/true))));
 }
 
 // ContainerSelector: what a query asks of the element that it is about.
@@ -97,6 +161,10 @@ class ContainerSelector {
       type |= kContainerTypeBlockSize;
     }
     return (style.ContainerType() & type) == type;
+  }
+
+  bool SelectsSizeContainers() const {
+    return has_width_ || has_height_ || (type_ & kContainerTypeSize);
   }
 
  private:
@@ -148,7 +216,40 @@ class ContainerSelector {
   bool has_height_ = false;
 };
 
+// Whether the box of the pseudo-element stands beside that of the element and
+// not in it, so that no size of the element's tells it anything.
+bool IsLayoutSiblingOfOriginatingElement(const Element& element,
+                                         PseudoId pseudo_id) {
+  if (&element == element.GetDocument().DocumentElement()) {
+    return pseudo_id == kPseudoIdSkeleton;
+  }
+  switch (pseudo_id) {
+    case kPseudoIdScrollButtonBlockStart:
+    case kPseudoIdScrollButtonInlineStart:
+    case kPseudoIdScrollButtonBlockEnd:
+    case kPseudoIdScrollButtonInlineEnd:
+    case kPseudoIdScrollButton:
+    case kPseudoIdScrollMarkerGroup:
+    case kPseudoIdScrollMarkerGroupAfter:
+    case kPseudoIdScrollMarkerGroupBefore:
+    case kPseudoIdInterestButton:
+      return true;
+    default:
+      return false;
+  }
+}
+
 }  // namespace
+
+ContainerSize::ContainerSize() = default;
+
+ContainerSize::~ContainerSize() = default;
+
+void ContainerSize::ClearResults() {
+  results.clear();
+  is_referenced_by_unit = false;
+  is_outdated = false;
+}
 
 ContainerQueryEvaluator::ContainerQueryEvaluator(Element& element,
                                                  const UserAgentPart* part,
@@ -157,9 +258,27 @@ ContainerQueryEvaluator::ContainerQueryEvaluator(Element& element,
     : start_(part ? Candidate{&part->host, kPseudoIdNone}
              : pseudo_id != kPseudoIdNone ? Candidate{&element, kPseudoIdNone}
                                           : Next({&element, kPseudoIdNone})),
+      size_start_(
+          !part && IsLayoutSiblingOfOriginatingElement(element, pseudo_id)
+              ? Next(start_)
+              : start_),
       engine_(engine) {}
 
 ContainerQueryEvaluator::~ContainerQueryEvaluator() = default;
+
+// static
+bool ContainerQueryEvaluator::HasOtherResults(Element& container,
+                                              StyleEngine& engine) {
+  ContainerQueryEvaluator evaluator(container, /*part=*/nullptr, kPseudoIdNone,
+                                    engine);
+  const Candidate candidate{&container, kPseudoIdNone};
+  return std::ranges::any_of(
+      container.EnsureContainerSize().results, [&](const auto& entry) {
+        const auto& [query, result] = entry;
+        return evaluator.Matches(*query->Condition(), candidate) !=
+               result.matches;
+      });
+}
 
 bool ContainerQueryEvaluator::Matches(const StyleContainer& container) {
   const auto found = cache_.find(&container);
@@ -173,27 +292,41 @@ bool ContainerQueryEvaluator::Matches(const StyleContainer& container) {
 }
 
 bool ContainerQueryEvaluator::Matches(const ContainerQuerySet& queries) {
-  return std::ranges::any_of(
-      queries.Queries(), [this](const std::unique_ptr<ContainerQuery>& query) {
-        return Matches(*query);
-      });
+  return std::ranges::any_of(queries.Queries(),
+                             [&](const std::unique_ptr<ContainerQuery>& query) {
+                               return Matches(*query, queries);
+                             });
 }
 
-bool ContainerQueryEvaluator::Matches(const ContainerQuery& query) {
+bool ContainerQueryEvaluator::Matches(const ContainerQuery& query,
+                                      const ContainerQuerySet& queries) {
   engine_.DidAskForContainers();
   const ConditionalExpNode* const condition = query.Condition();
   if (condition && condition->ContainsUnknown()) {
     return false;
   }
   const ContainerSelector selector(query);
-  Candidate container = start_;
+  Candidate container = selector.SelectsSizeContainers() ? size_start_ : start_;
   while (container.element && !selector.Matches(StyleOf(container))) {
     container = Next(container);
   }
   if (!container.element || !condition) {
     return !!container.element;
   }
+  const bool matches = Matches(*condition, container);
+  // Layout keeps the sizes of elements alone.
+  if (selector.SelectsSizeContainers() && container.part == kPseudoIdNone) {
+    SizeForStyles(*container.element)
+        .results.insert_or_assign(
+            &query,
+            ContainerSize::Result{.queries = base::WrapRefCounted(&queries),
+                                  .matches = matches});
+  }
+  return matches;
+}
 
+bool ContainerQueryEvaluator::Matches(const ConditionalExpNode& condition,
+                                      const Candidate& container) {
   class Visitor final : public ConditionalExpNodeVisitor {
     STACK_ALLOCATED();
 
@@ -210,7 +343,7 @@ bool ContainerQueryEvaluator::Matches(const ContainerQuery& query) {
     const Candidate& container_;
   };
   Visitor visitor(*this, container);
-  return condition->Evaluate(visitor) == KleeneValue::kTrue;
+  return condition.Evaluate(visitor) == KleeneValue::kTrue;
 }
 
 // static
@@ -239,16 +372,100 @@ KleeneValue ContainerQueryEvaluator::EvaluateFeature(
     return engine_.EvaluateContainerStyleFeature(*container.element,
                                                  container.part, feature);
   }
-  if (IsScrollStateFeature(feature.feature) ||
-      IsAnchoredFeature(feature.feature)) {
-    // Nothing is stuck, snapped or scrolled, and no anchored element is at a
-    // fallback, before there is a layout.
+  if (IsAnchoredFeature(feature.feature)) {
+    return EvaluateAnchoredFeature(feature,
+                                   container.part == kPseudoIdNone
+                                       ? container.element->GetOutOfFlowData()
+                                       : nullptr,
+                                   StyleOf(container));
+  }
+  if (IsScrollStateFeature(feature.feature)) {
+    // Nothing is stuck, snapped or scrolled while nothing scrolls.
     const MediaQueryExpValue& value = feature.bounds.right.value;
     return value.IsId() && value.Id() == u"none" ? KleeneValue::kTrue
                                                  : KleeneValue::kFalse;
   }
-  // A container has no size before its layout.
-  return KleeneValue::kUnknown;
+  // Layout keeps the sizes of elements alone, not those of the parts of the
+  // user agent's shadow trees.
+  if (container.part != kPseudoIdNone) {
+    return KleeneValue::kUnknown;
+  }
+  Element& element = *container.element;
+  return engine_.EvaluateContainerSizeFeature(
+      element, feature,
+      SizeOf(element, *element.ComputedStyleOf(engine_.Version())));
+}
+
+ContainerSizeValues ContainerQueryEvaluator::SizeOf(
+    Element& container,
+    const ComputedStyle& style) {
+  engine_.SetStyleAffectedByLayout();
+  const ContainerSize& size = container.EnsureContainerSize();
+  ContainerSizeValues values;
+  values.is_horizontal = style.IsHorizontalWritingMode();
+  values.strict_mode = !engine_.GetDocument().InQuirksMode();
+  if (style.IsEnsuredInDisplayNone() ||
+      style.Display() == EDisplay::kContents) {
+    // The size may be from before `content-visibility` hid the container, whose
+    // new styles no box tree hears of.
+    return values;
+  }
+  // An axis counts only where `container-type` names it and the box is
+  // contained along it, which a layout tells.
+  LogicalAxes type = kLogicalAxesNone;
+  if (style.ContainerType() & kContainerTypeInlineSize) {
+    type |= kLogicalAxesInline;
+  }
+  if (style.ContainerType() & kContainerTypeBlockSize) {
+    type |= kLogicalAxesBlock;
+  }
+  const PhysicalAxes axes =
+      ToPhysicalAxes(type, style.GetWritingMode()) & size.contained_axes;
+  if ((axes & kPhysicalAxesHorizontal) != kPhysicalAxesNone) {
+    values.width = size.size.width.ToDouble();
+  }
+  if ((axes & kPhysicalAxesVertical) != kPhysicalAxesNone) {
+    values.height = size.size.height.ToDouble();
+  }
+  return values;
+}
+
+ContainerSize& ContainerQueryEvaluator::SizeForStyles(Element& container) {
+  ContainerSize& size = container.EnsureContainerSize();
+  if (size.valid_from != engine_.ValidFrom()) {
+    size.valid_from = engine_.ValidFrom();
+    // All styles are made again since then, so what older ones asked for no
+    // longer counts, such as the queries of a sheet that is gone.
+    size.results.clear();
+    size.is_referenced_by_unit = false;
+  }
+  return size;
+}
+
+std::optional<double> ContainerQueryEvaluator::FindSize(PhysicalAxes axis) {
+  engine_.DidAskForContainers();
+  const bool is_width = axis == kPhysicalAxesHorizontal;
+  for (Candidate candidate = size_start_; candidate.element;
+       candidate = Next(candidate)) {
+    if (candidate.part != kPseudoIdNone) {
+      continue;
+    }
+    Element* const container = candidate.element;
+    const ComputedStyle& style = *container->ComputedStyleOf(engine_.Version());
+    const unsigned type = is_width == style.IsHorizontalWritingMode()
+                              ? kContainerTypeInlineSize
+                              : kContainerTypeBlockSize;
+    if ((style.ContainerType() & type) != type) {
+      continue;
+    }
+    SizeForStyles(*container).is_referenced_by_unit = true;
+    const ContainerSizeValues size = SizeOf(*container, style);
+    if (const std::optional<double>& length =
+            is_width ? size.width : size.height) {
+      return length;
+    }
+  }
+  return std::nullopt;
 }
 
 }  // namespace mitto

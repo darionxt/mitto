@@ -89,25 +89,33 @@ def _run_cases(program: Path, cases: Path) -> dict[str, str]:
 @pytest.fixture(scope="module")
 def page_cases(program: Path) -> dict[str, str]:
     """Return what each case gave in the Page program."""
-    return _run_cases(program, _CASES)
+    gave = _run_cases(program, _CASES)
+    assert gave.keys() <= _CHROME_CASES.keys()
+    return gave
 
 
 @pytest.fixture(scope="module")
 def page_internals_cases(program: Path) -> dict[str, str]:
     """Return what each case of attachInternals(), ElementInternals and :state() gave in the Page program."""
-    return _run_cases(program, _INTERNALS_CASES)
+    gave = _run_cases(program, _INTERNALS_CASES)
+    assert gave.keys() <= _INTERNALS_CHROME_CASES.keys()
+    return gave
 
 
 @pytest.fixture(scope="module")
 def page_scoped_cases(program: Path) -> dict[str, str]:
     """Return what each case of scoped custom element registries gave in the Page program."""
-    return _run_cases(program, _SCOPED_CASES)
+    gave = _run_cases(program, _SCOPED_CASES)
+    assert gave.keys() <= _SCOPED_CHROME_CASES.keys()
+    return gave
 
 
 @pytest.fixture(scope="module")
 def page_reaction_cases(program: Path) -> dict[str, str]:
     """Return what each case of the callbacks that changes of the DOM queue gave in the Page program."""
-    return _run_cases(program, _REACTION_CASES)
+    gave = _run_cases(program, _REACTION_CASES)
+    assert gave.keys() <= _REACTION_CHROME_CASES.keys()
+    return gave
 
 
 def _chrome_cases(record_path: Path = _CHROME) -> dict[str, str]:
@@ -127,17 +135,9 @@ def test_a_case_gives_what_chrome_gave(page_cases: dict[str, str], name: str) ->
     assert page_cases.get(name) == _CHROME_CASES[name]
 
 
-def test_the_page_runs_every_case_that_chrome_ran(page_cases: dict[str, str]) -> None:
-    assert sorted(page_cases) == sorted(_CHROME_CASES)
-
-
 @pytest.mark.parametrize("name", list(_REACTION_CHROME_CASES))
 def test_a_reaction_case_gives_what_chrome_gave(page_reaction_cases: dict[str, str], name: str) -> None:
     assert page_reaction_cases.get(name) == _REACTION_CHROME_CASES[name]
-
-
-def test_the_page_runs_every_reaction_case_that_chrome_ran(page_reaction_cases: dict[str, str]) -> None:
-    assert sorted(page_reaction_cases) == sorted(_REACTION_CHROME_CASES)
 
 
 @pytest.mark.parametrize("name", list(_INTERNALS_CHROME_CASES))
@@ -145,17 +145,9 @@ def test_an_internals_case_gives_what_chrome_gave(page_internals_cases: dict[str
     assert page_internals_cases.get(name) == _INTERNALS_CHROME_CASES[name]
 
 
-def test_the_page_runs_every_internals_case_that_chrome_ran(page_internals_cases: dict[str, str]) -> None:
-    assert sorted(page_internals_cases) == sorted(_INTERNALS_CHROME_CASES)
-
-
 @pytest.mark.parametrize("name", list(_SCOPED_CHROME_CASES))
 def test_a_scoped_registry_case_gives_what_chrome_gave(page_scoped_cases: dict[str, str], name: str) -> None:
     assert page_scoped_cases.get(name) == _SCOPED_CHROME_CASES[name]
-
-
-def test_the_page_runs_every_scoped_registry_case_that_chrome_ran(page_scoped_cases: dict[str, str]) -> None:
-    assert sorted(page_scoped_cases) == sorted(_SCOPED_CHROME_CASES)
 
 
 # A frame's methods called on the page's registry and the page's on the frame's elements: whenDefined()'s promise is of the

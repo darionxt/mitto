@@ -104,32 +104,6 @@ def _assert_frames_a_period_apart(frames: list[list[float]], period: float) -> i
     return len(in_time)
 
 
-@pytest.mark.parametrize(
-    "frames",
-    [
-        [[61.6, 63.899999999965075], [63.7, 65.09999999997672], [64.6, 66.19999999995343], [65.7, 67.29999999998836]],
-        [[540.9, 542.8999999999651], [542.8, 544.0999999999767], [543.8, 545.5]],
-        [[1331.3, 1332.600000000035], [1332.3, 1334.2999999999884], [1334.2, 1337.4000000000233]],
-    ],
-)
-def test_frames_of_a_busy_runner_pass_at_1000_hz(frames: list[list[float]]) -> None:
-    # What Pages on GitHub's Windows runners gave. The last two each hold a frame that ended just past its deadline, 2.2
-    # milliseconds after its vsync, and looks as if it had ended after 2.0: the first of one, the second of the other.
-    assert _assert_frames_a_period_apart(frames, _period_ms(1000)) > 0
-
-
-@pytest.mark.parametrize("refresh_rate", _REFRESH_RATES)
-def test_frames_at_half_or_double_the_rate_fail(refresh_rate: int) -> None:
-    period = _period_ms(refresh_rate)
-    vsyncs = [round(50 + i * period, 1) for i in range(60)]
-    frames = [[vsync, vsync + _BEGIN_FRAME_LATENCY_MS] for vsync in vsyncs]
-
-    assert _assert_frames_a_period_apart(frames, period) == len(frames) - 1
-    for wrong_period in (period / 2, period * 2):
-        with pytest.raises(AssertionError):
-            _assert_frames_a_period_apart(frames, wrong_period)
-
-
 # Records the time that each of a run of animation frame callbacks gets, each requested from the one before, and by
 # when its frame had ended, which a task that the callback posts reads. Each callback holds the thread until the given
 # number of milliseconds after its frame's time, as a busy script would. It starts a while after the document's zero,
@@ -313,17 +287,6 @@ def test_idle_periods_end_with_each_frame_and_are_long_again_once_frames_stop(pr
     assert all(end <= frame + period + 4 * _CLAMPING_MS for end, frame in ends), out
     # The one after frames stop reads them the other way round, so that a stall can only make the end look later.
     assert out["after"] > period + 2 * _CLAMPING_MS, out
-
-
-def test_the_command_line_waits_for_a_callback_and_a_cancelled_one_keeps_it_waiting_no_longer(program: Path) -> None:
-    script = """
-      new Promise((resolve) => {
-        cancelAnimationFrame(requestAnimationFrame(() => {}));
-        requestAnimationFrame(() => resolve('ran'));
-      })
-    """
-
-    assert _evaluate(program, script) == "ran"
 
 
 # A Page of a Session

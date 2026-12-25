@@ -62,6 +62,9 @@ class HTMLOutputElement final : public HTMLFormControlElement {
   void SetValue(const std::u16string& value);
   std::u16string DefaultValue() const;
   void SetDefaultValue(const std::u16string& value);
+  // Whether its text is its default value, which a position may then be in
+  // (editing_utilities.h).
+  bool IsDefaultValueMode() const { return is_default_value_mode_; }
 
   // HTMLElement:
   bool IsLabelable() const override;

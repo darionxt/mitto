@@ -30,11 +30,13 @@
 
 #include "mitto/fonts/simple_font_data.h"
 
+#include <algorithm>
 #include <cmath>
 #include <utility>
 
 #include "base/notreached.h"
 #include "mitto/fonts/harfbuzz_face.h"
+#include "mitto/fonts/layout_locale.h"
 #include "mitto/fonts/open_type_vertical_data.h"
 
 namespace mitto::fonts {
@@ -139,19 +141,30 @@ LayoutUnit FontMetrics::FixedLineSpacing() const {
   return LayoutUnit::FromFloatRound(line_spacing);
 }
 
-SimpleFontData::SimpleFontData(scoped_refptr<const FontFace> face,
-                               const FontKey& key,
-                               bool subpixel_ascent_descent)
+SimpleFontData::SimpleFontData(
+    scoped_refptr<const FontFace> face,
+    const FontKey& key,
+    bool subpixel_ascent_descent,
+    scoped_refptr<const CustomFontData> custom_font_data,
+    const FontMetricsOverride& metrics_override)
     : platform_data_(std::move(face), key),
-      horizontal_han_kerning_data_(platform_data_.face(),
-                                   /*is_horizontal=*/true),
-      vertical_han_kerning_data_(platform_data_.face(),
-                                 /*is_horizontal=*/false) {
+      custom_font_data_(std::move(custom_font_data)) {
   if (platform_data_.size() == 0) {
     return;
   }
 
-  const PlatformMetrics metrics = platform_data_.GetMetrics();
+  PlatformMetrics metrics = platform_data_.GetMetrics();
+  if (metrics_override.ascent_override) {
+    metrics.ascent = platform_data_.size() * *metrics_override.ascent_override;
+  }
+  if (metrics_override.descent_override) {
+    metrics.descent =
+        platform_data_.size() * *metrics_override.descent_override;
+  }
+  if (metrics_override.line_gap_override) {
+    metrics.leading =
+        platform_data_.size() * *metrics_override.line_gap_override;
+  }
   if (subpixel_ascent_descent &&
       (metrics.ascent < 3 || metrics.ascent + metrics.descent < 2)) {
     // For tiny fonts, the rounding of fAscent and fDescent results in equal
@@ -177,11 +190,40 @@ SimpleFontData::SimpleFontData(scoped_refptr<const FontFace> face,
   if (max_char_width_ < 1) {
     max_char_width_ = metrics_.ascent * 2;
   }
-  avg_char_width_ = WidthForCharacter('x').value_or(metrics_.x_height);
+  avg_char_width_ = metrics.avg_char_width != 0
+                        ? metrics.avg_char_width
+                        : WidthForCharacter('x').value_or(metrics_.x_height);
   space_width_ = WidthForCharacter(' ').value_or(0);
 }
 
 SimpleFontData::~SimpleFontData() = default;
+
+scoped_refptr<const SimpleFontData> SimpleFontData::MetricsOverriddenFontData(
+    const FontMetricsOverride& metrics_override) const {
+  return base::MakeRefCounted<SimpleFontData>(
+      base::WrapRefCounted(&platform_data_.face()), platform_data_.key(),
+      /*subpixel_ascent_descent=*/false, custom_font_data_, metrics_override);
+}
+
+const SimpleFontData& SimpleFontData::FontDataForCharacter(uint32_t) const {
+  return *this;
+}
+
+bool SimpleFontData::IsCustomFont() const {
+  return custom_font_data_ != nullptr;
+}
+
+bool SimpleFontData::IsLoading() const {
+  return custom_font_data_ && custom_font_data_->IsLoading();
+}
+
+bool SimpleFontData::IsLoadingFallback() const {
+  return custom_font_data_ && custom_font_data_->IsLoadingFallback();
+}
+
+bool SimpleFontData::ShouldSkipDrawing() const {
+  return custom_font_data_ && custom_font_data_->ShouldSkipDrawing();
+}
 
 bool SimpleFontData::HasCharacter(uint32_t character) const {
   return platform_data_.face().GlyphForCharacter(character).has_value();
@@ -220,11 +262,10 @@ FontHeight SimpleFontData::NormalizedTypoAscentAndDescent(
     return FontHeight(normalized_ascent, LayoutUnit::FromFloatRound(em_height) -
                                              normalized_ascent);
   };
-  const FaceNumbers& numbers = platform_data_.face().numbers();
-  if (numbers.typo_ascent > 0) {
-    if (const auto height =
-            normalize(static_cast<float>(numbers.typo_ascent),
-                      static_cast<float>(-numbers.typo_descent))) {
+  const TypoHeights typo = platform_data_.face().GetTypoHeights();
+  if (typo.ascent > 0) {
+    if (const auto height = normalize(static_cast<float>(typo.ascent),
+                                      static_cast<float>(-typo.descent))) {
       return *height;
     }
   }
@@ -296,6 +337,26 @@ float SimpleFontData::ZeroInlineSize() const {
 
 float SimpleFontData::TextAutoSpaceInlineSize() const {
   return IdeographicInlineSize().value_or(platform_data_.size()) / 8;
+}
+
+const HanKerning::FontData& SimpleFontData::HanKerningData(
+    const LayoutLocale& locale,
+    bool is_horizontal) const {
+  for (const std::optional<HanKerningCacheEntry>& entry : han_kerning_cache_) {
+    if (entry && entry->is_horizontal == is_horizontal &&
+        entry->locale == locale.LocaleString()) {
+      return entry->data;
+    }
+  }
+
+  // The cache didn't hit. Shift the list and create a new entry at `[0]`.
+  std::shift_right(han_kerning_cache_.begin(), han_kerning_cache_.end(), 1);
+  return han_kerning_cache_.front()
+      .emplace(HanKerningCacheEntry{
+          .locale = locale.LocaleString(),
+          .is_horizontal = is_horizontal,
+          .data = HanKerning::FontData(*this, locale, is_horizontal)})
+      .data;
 }
 
 }  // namespace mitto::fonts

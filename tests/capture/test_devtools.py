@@ -96,7 +96,7 @@ def test_clicks_the_next_element_with_the_mouse_through_the_input_domain(
     (tmp_path / "DevToolsActivePort").write_text(f"{fake_chrome.port}\n/devtools/browser/x\n", encoding="utf-8")
 
     with PageClicker(tmp_path):
-        wait_for(lambda: len(fake_chrome.commands) >= 4, "no click")
+        wait_for(lambda: len(fake_chrome.commands) >= 7, "no evaluations after the click")
 
     claim, move, press, release = fake_chrome.commands[:4]
     assert claim["method"] == "Runtime.evaluate"
@@ -108,17 +108,7 @@ def test_clicks_the_next_element_with_the_mouse_through_the_input_domain(
         {"type": "mousePressed", "button": "left", "buttons": 1, "clickCount": 1, **_POINT},
         {"type": "mouseReleased", "button": "left", "buttons": 0, "clickCount": 1, **_POINT},
     ]
-
-
-def test_clicks_once_and_then_leaves_a_clicked_element_alone(tmp_path: Path, fake_chrome: FakeChrome) -> None:
-    (tmp_path / "DevToolsActivePort").write_text(f"{fake_chrome.port}\n", encoding="utf-8")
-
-    with PageClicker(tmp_path):
-        wait_for(lambda: len(fake_chrome.commands) >= 7, "no evaluations after the click")
-
-    steps = [command["params"].get("type", command["method"]) for command in fake_chrome.commands]
-    assert steps[:4] == ["Runtime.evaluate", "mouseMoved", "mousePressed", "mouseReleased"]
-    assert set(steps[4:]) == {"Runtime.evaluate"}
+    assert {command["method"] for command in fake_chrome.commands[4:]} == {"Runtime.evaluate"}
 
 
 def test_a_click_that_chrome_refuses_on_the_way_is_given_again_whole(tmp_path: Path) -> None:

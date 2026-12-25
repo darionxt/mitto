@@ -8,6 +8,9 @@
 // Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights
 // reserved.
 // Copyright (C) 2011 Adobe Systems Incorporated. All rights reserved.
+// Copyright (C) 2003, 2005, 2006, 2007, 2008 Apple Inc. All rights reserved.
+// Copyright (C) 2003, 2005, 2006, 2007, 2008, 2013 Apple Inc. All rights
+// reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -34,15 +37,21 @@
 // Upstream: third_party/blink/renderer/core/css/properties/longhands/longhands_custom.cc
 // Upstream: third_party/blink/renderer/core/style/computed_style.h
 // Upstream: third_party/blink/renderer/core/style/computed_style.cc
+// Upstream: third_party/blink/renderer/core/style/fill_layer.h
+// Upstream: third_party/blink/renderer/core/style/nine_piece_image.h
+// Upstream: third_party/blink/renderer/platform/transforms/transform_operation.h
+// Upstream: third_party/blink/renderer/platform/transforms/transform_operations.h
 
 #ifndef MITTO_STYLE_COMPUTED_STYLE_GETTERS_H_
 #define MITTO_STYLE_COMPUTED_STYLE_GETTERS_H_
 
+#include <algorithm>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
 
+#include "base/check.h"
 #include "mitto/css/color.h"
 #include "mitto/css/computed_style_base.h"
 #include "mitto/css/css_property_id.h"
@@ -133,9 +142,6 @@ class ComputedStyleGetters : public ComputedStyleBase {
     return OutlineWidth() > 0 ? OutlineStyle() > EBorderStyle::kHidden
                               : OutlineStyleIsAuto();
   }
-  // Whether the box and what is in it are painted as one before they go over
-  // what is behind them.
-  bool HasStackingGroupingProperty() const;
 
   // Sizes along the lines of the box, which are its widths, and across them.
   WritingDirectionMode GetWritingDirection() const {
@@ -187,10 +193,25 @@ class ComputedStyleGetters : public ComputedStyleBase {
             BorderBottomWidth(), BorderLeftWidth()};
   }
 
+  // Whether the borders look the same as another style's. Their colors, which
+  // Blink compares too, are for painting alone.
+  bool BorderVisuallyEqual(const ComputedStyleGetters& other) const;
+  // The style that a border has where it collapses with others.
+  static EBorderStyle CollapsedBorderStyle(EBorderStyle style);
+
+  // Whether a table takes the widths of its columns from its first row and its
+  // columns alone, which an automatic width of its own does not let it.
+  bool IsFixedTableLayout() const;
+
   bool HasPerspective() const { return Perspective() >= 0; }
+  float UsedPerspective() const {
+    DCHECK(HasPerspective());
+    return std::max(1.0f, Perspective());
+  }
 
   // Transforms, of transform, translate, rotate, scale and a motion path.
   bool HasTransformOperations() const { return !Transform().empty(); }
+  bool Has3DTransformOperation() const;
   bool HasOffset() const {
     return (!OffsetPosition().X().IsAuto() && !OffsetPosition().X().IsNone()) ||
            OffsetPath();
@@ -209,8 +230,20 @@ class ComputedStyleGetters : public ComputedStyleBase {
   bool HasWillChangeAnyTransformProperty() const;
   bool HasWillChangeProperty(CssPropertyId id) const;
 
+  // Effects that paint the box and what is in it as one.
+  bool HasOpacity() const { return Opacity() < 1.0f; }
   bool HasFilter() const { return !Filter().empty(); }
   bool HasBackdropFilter() const { return !BackdropFilter().empty(); }
+  bool HasIsolation() const { return Isolation() != EIsolation::kAuto; }
+  bool HasBlendMode() const { return GetBlendMode() != BlendMode::kNormal; }
+  bool HasMask() const;
+  bool HasBoxReflect() const { return BoxReflect(); }
+  // Returns |true| if opacity should be considered to have non-initial value
+  // for the purpose of creating stacking contexts.
+  bool HasNonInitialOpacity() const {
+    return HasOpacity() || HasCurrentOpacityAnimation() ||
+           HasWillChangeProperty(CssPropertyId::kOpacity);
+  }
   // Returns |true| if filter should be considered to have non-initial value
   // for the purposes of containing blocks.
   bool HasNonInitialFilter() const {
@@ -221,6 +254,79 @@ class ComputedStyleGetters : public ComputedStyleBase {
   bool HasNonInitialBackdropFilter() const {
     return HasBackdropFilter() ||
            HasWillChangeProperty(CssPropertyId::kBackdropFilter);
+  }
+  // Returns whether this style contains any grouping property as defined by
+  // https://drafts.csswg.org/css-transforms-2/#grouping-property-values.
+  //
+  // |has_box_reflection| is a parameter instead of checking |BoxReflect()|
+  // because box reflection styles only apply for some objects.
+  bool HasGroupingProperty(bool has_box_reflection) const;
+  // This is the subset of grouping properties (see: |HasGroupingProperty|) that
+  // also create stacking contexts.
+  bool HasStackingGroupingProperty(bool has_box_reflection) const;
+  ETransformStyle3D UsedTransformStyle3D() const {
+    if (TransformStyle3D() == ETransformStyle3D::kFlat) {
+      return ETransformStyle3D::kFlat;
+    }
+    // Even if the user specified transform-style: preserves-3d (which is
+    // non-default), it could be overridden by a number of other properties.
+    return HasGroupingPropertyForUsedTransformStyle3D()
+               ? ETransformStyle3D::kFlat
+               : ETransformStyle3D::kPreserve3d;
+  }
+  bool Preserves3D() const {
+    return UsedTransformStyle3D() != ETransformStyle3D::kFlat;
+  }
+  // Grouping requires creating a flattened representation of the descendant
+  // elements before they can be applied, and therefore force the element to
+  // have a used style of flat for preserve-3d.
+  bool HasGroupingPropertyForUsedTransformStyle3D() const;
+  // Return true if any transform related property (currently
+  // transform/motionPath, transformStyle3D, perspective, or
+  // will-change:transform) indicates that we are transforming.
+  // will-change:transform should result in the same rendering behavior as
+  // having a transform, including the creation of a containing block for fixed
+  // position descendants.
+  bool HasTransformRelatedProperty() const {
+    return HasTransform() || Preserves3D() || HasPerspective() ||
+           HasWillChangeAnyTransformProperty();
+  }
+  enum ApplyTransformOrigin {
+    kIncludeTransformOrigin,
+    kExcludeTransformOrigin
+  };
+  enum ApplyMotionPath { kIncludeMotionPath, kExcludeMotionPath };
+  enum ApplyIndependentTransformProperties {
+    kIncludeIndependentTransformProperties,
+    kExcludeIndependentTransformProperties
+  };
+  enum ApplyTransformOperations {
+    kIncludeTransformOperations,
+    kExcludeTransformOperations
+  };
+  // Whether transform-origin changes the transform: not of translations alone.
+  bool RequireTransformOrigin(ApplyTransformOrigin apply_origin,
+                              ApplyMotionPath apply_motion_path) const;
+  enum class TransformBoxContext {
+    kLayoutBox,  // For elements with an associated CSS layout box.
+    kSvg,        // For SVG elements without an associated CSS layout box.
+  };
+  ETransformBox UsedTransformBox(TransformBoxContext box_context) const;
+
+  // Stacking.
+  // A stacking context is painted atomically and defines a stacking order,
+  // whereas a containing stacking context defines in which order the stacking
+  // contexts below are painted. This does not consider paint or layout
+  // containment, since it depends on the type of layout object created. Blink
+  // keeps it as a flag derived from
+  // CalculateIsStackingContextWithoutContainment(); here each read works it
+  // out.
+  bool IsStackingContextWithoutContainment() const;
+  bool ShouldCompositeForCurrentAnimations() const {
+    return HasCurrentOpacityAnimation() ||
+           HasCurrentTransformRelatedAnimation() ||
+           HasCurrentFilterAnimation() || HasCurrentBackdropFilterAnimation() ||
+           HasCurrentClipPathAnimation();
   }
 
   // Overflow.
@@ -258,6 +364,11 @@ class ComputedStyleGetters : public ComputedStyleBase {
   // Whether the element is inert, by the HTML Standard's rules or by an
   // `interactivity: inert` that it has or inherits.
   bool IsInert() const { return IsHTMLInert() || IsCSSInert(); }
+  // The user-modify that an element of the style has: an inert one is
+  // read-only.
+  EUserModify UsedUserModify() const {
+    return IsInert() ? EUserModify::kReadOnly : UserModify();
+  }
   // Whether an element of the style can have the focus: Blink's rule, by
   // which `visibility: hidden` keeps the focus away too.
   bool IsFocusable() const {
@@ -276,6 +387,41 @@ class ComputedStyleGetters : public ComputedStyleBase {
   // Whether the scrollbar that scrolls up and down is on the left.
   bool ShouldPlaceVerticalScrollbarOnLeft() const {
     return Direction() == TextDirection::kRtl && IsHorizontalWritingMode();
+  }
+  // Whether `resize` lets the box be resized, which a pseudo-element's style
+  // never does.
+  bool HasResize() const {
+    return StyleType() == kPseudoIdNone && Resize() != EResize::kNone;
+  }
+
+  // Interaction. An element that is inert takes no pointer events.
+  EPointerEvents UsedPointerEvents() const {
+    if (IsInert()) {
+      return EPointerEvents::kNone;
+    }
+    return PointerEvents();
+  }
+
+  DefaultAnchorData GetDefaultAnchorData() const {
+    return DefaultAnchorData(PositionAnchor(), GetPositionArea());
+  }
+  // Whether only layout can tell the style, as an anchor places the box.
+  bool HasAnchorFunctionsWithoutEvaluator() const {
+    return HasAnchorFunctions() && !HasAnchorEvaluator();
+  }
+  // Whether the box takes an anchor that it has without a name.
+  bool MayUseImplicitAnchor() const {
+    return GetDefaultAnchorData().GetType() == DefaultAnchorData::Type::kAuto &&
+           HasOutOfFlowPosition() &&
+           (HasAnchorFunctions() ||
+            AlignSelf().GetComputedPosition() == ItemPosition::kAnchorCenter ||
+            JustifySelf().GetComputedPosition() == ItemPosition::kAnchorCenter);
+  }
+  // Whether layout has a part in the styles of the element or of what is in it.
+  bool IsInterleavingRoot() const {
+    return !IsEnsuredInDisplayNone() &&
+           (IsContainerForSizeContainerQueries() || GetPositionTryFallbacks() ||
+            HasAnchorFunctions());
   }
 
   // Alignment. The value of align-self or justify-self where the parent's
@@ -364,6 +510,11 @@ class ComputedStyleGetters : public ComputedStyleBase {
   // Whether container queries may ask for the size of the box.
   bool IsContainerForSizeContainerQueries() const {
     return (ContainerType() & kContainerTypeSize) &&
+           StyleType() == kPseudoIdNone;
+  }
+  // The same for the fallback of `position-try-fallbacks` that it is at.
+  bool IsContainerForAnchoredContainerQueries() const {
+    return (ContainerType() & kContainerTypeAnchored) &&
            StyleType() == kPseudoIdNone;
   }
 
@@ -595,12 +746,12 @@ class ComputedStyleGetters : public ComputedStyleBase {
   const StyleNonInheritedVariables& NonInheritedVariables() const {
     return NonInheritedVariablesInternal();
   }
-  // The tokens of a property, and the value of one with a syntax; null for a
-  // property that nothing set or that is invalid at computed-value time.
+  // The tokens of a property, and the value of a registered one, which has its
+  // initial value where nothing set it; null for a property that has no value.
   const CssVariableData* GetVariableData(std::u16string_view name) const;
   const CssValue* GetVariableValue(std::u16string_view name) const;
-  // The names of those that are set, invalid ones too, in the order of Blink's
-  // hash table of them, which a page sees.
+  // The names of those that are set, invalid ones too, or that have an initial
+  // value, in the order of Blink's hash table of them, which a page sees.
   std::vector<std::u16string> GetVariableNames() const;
 
  protected:

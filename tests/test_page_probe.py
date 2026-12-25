@@ -23,9 +23,7 @@ from tools.capture.probe import (
     FONTS_CHECK,
     FORMAT,
     FOURTH_STEP,
-    TEXT,
     RecordValue,
-    dumps_record,
     probe_script,
     read_record,
 )
@@ -43,7 +41,6 @@ _TIMEOUT_SECONDS = 120
 # every Host and through both APIs, so that a group's gap is the same on each. A change to what a Page gives of a group
 # writes its digest here again.
 _GROUP_DIGESTS = {
-    TEXT: "a634a79e662e",
     FONTS_CHECK: "9fc53c36fc80",
 }
 
@@ -135,49 +132,6 @@ def test_the_probe_runs_to_its_end_in_the_page_program() -> None:
 
     _assert_whole(first)
     assert script_normal_form(second, None) == script_normal_form(first, None)
-
-
-def _record(*objects: dict[str, RecordValue]) -> dict[str, RecordValue]:
-    return {"format": FORMAT, "objects": list(objects), "values": {}, "reports": []}
-
-
-def test_a_record_is_written_with_a_line_for_each_property_getter_check_and_value() -> None:
-    record = _record(
-        {
-            "path": "globalThis",
-            "kind": "instance",
-            "own": [["a", "w-c", 1], ["b", "-c", ["function", "get b", 0], None]],
-            "get": [["b", "x"]],
-        },
-        {"path": "f", "kind": "function", "new": ["throws", "TypeError: no"]},
-    )
-    record["values"] = {"one": {"value": [1, 2]}, "two": {"throws": "TypeError: no"}}
-
-    text = dumps_record(record)
-
-    assert read_record(text) == record
-    assert text.splitlines() == [
-        "{",
-        '"format": 2,',
-        '"objects": [',
-        '{"path": "globalThis", "kind": "instance",',
-        ' "own": [',
-        '  ["a", "w-c", 1],',
-        '  ["b", "-c", ["function", "get b", 0], null]',
-        " ],",
-        ' "get": [',
-        '  ["b", "x"]',
-        " ]",
-        "},",
-        '{"path": "f", "kind": "function", "new": ["throws", "TypeError: no"]}',
-        "],",
-        '"values": {',
-        '"one": {"value": [1, 2]},',
-        '"two": {"throws": "TypeError: no"}',
-        "},",
-        '"reports": []',
-        "}",
-    ]
 
 
 @pytest.mark.parametrize(

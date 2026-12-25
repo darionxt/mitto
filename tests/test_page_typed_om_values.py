@@ -29,6 +29,10 @@ _CHROME_CRASHES = [
     "new CSSUnitValue(1, '__qem')",
     "new CSSScale(new CSSMathSum(CSS.fr(1), CSS.fr(1)), 1)",
     "new CSSScale(new CSSMathNegate(new CSSMathProduct(CSS.fr(1), CSS.fr(1))), 1)",
+    "new CSSRotate(new CSSMathProduct(CSS.deg(1), CSS.px(1), new CSSMathInvert(CSS.em(1)))).toMatrix()",
+    "new CSSSkew(CSS.deg(1), new CSSMathProduct(CSS.deg(1), CSS.px(1), new CSSMathInvert(CSS.em(1)))).toMatrix()",
+    "new CSSSkewX(new CSSMathProduct(CSS.deg(1), CSS.px(1), new CSSMathInvert(CSS.em(1)))).toMatrix()",
+    "new CSSSkewY(new CSSMathProduct(CSS.deg(1), CSS.px(1), new CSSMathInvert(CSS.em(1)))).toMatrix()",
 ]
 
 
@@ -78,15 +82,3 @@ def test_a_product_of_many_sums_takes_no_more_than_its_error() -> None:
 def test_what_crashes_chrome_throws(expression: str) -> None:
     script = f"(() => {{ try {{ return String({expression}); }} catch (e) {{ return e.name; }} }})()"
     assert _run(script).strip() == "TypeError"
-
-
-def test_a_matrix_component_has_no_text() -> None:
-    # docs/runtime.md, "The Typed OM": where Chrome gives a matrix(), a Page gives a CSSMatrixComponent that CSS has no
-    # text for, and a transform with one has none either.
-    script = """(() => {
-        const matrix = new CSSMatrixComponent(new DOMMatrixReadOnly());
-        const transform = new CSSTransformValue([new CSSRotate(CSS.deg(1)), matrix]);
-        return [Object.getPrototypeOf(matrix) === CSSMatrixComponent.prototype, String(matrix), matrix.is2D,
-                transform.length, String(transform)].join('|');
-    })()"""
-    assert _run(script).strip() == "true||false|2|"

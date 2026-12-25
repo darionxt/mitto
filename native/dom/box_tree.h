@@ -33,6 +33,12 @@
 // Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights
 // reserved.
 // Copyright (C) 2011 Adobe Systems Incorporated. All rights reserved.
+// Copyright (C) 2000 Lars Knoll (knoll@kde.org)
+//           (C) 2000 Antti Koivisto (koivisto@kde.org)
+//           (C) 2000 Dirk Mueller (mueller@kde.org)
+// Copyright (C) 2003, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc. All
+// rights reserved.
+// Copyright (C) 2006 Graham Dennis (graham.dennis@gmail.com)
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -79,6 +85,7 @@
 //
 // Copyright 2025 The Chromium Authors
 // Copyright 2023 The Chromium Authors
+// Copyright 2020 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -96,14 +103,16 @@
 // Layout is a step after that, which a read of geometry asks for, and only
 // lays out what is marked.
 //
-// Upstream: third_party/blink/renderer/core/css/resolver/style_resolver.cc
+// Upstream: third_party/blink/renderer/core/css/container_query_evaluator.cc
 // Upstream: third_party/blink/renderer/core/css/ordered_scope_tree.h
+// Upstream: third_party/blink/renderer/core/css/resolver/style_resolver.cc
 // Upstream: third_party/blink/renderer/core/css/style_containment_scope.cc
 // Upstream: third_party/blink/renderer/core/css/style_engine.cc
 // Upstream: third_party/blink/renderer/core/dom/element.cc
 // Upstream: third_party/blink/renderer/core/dom/text.cc
 // Upstream: third_party/blink/renderer/core/html/html_html_element.cc
 // Upstream: third_party/blink/renderer/core/html/html_slot_element.cc
+// Upstream: third_party/blink/renderer/core/layout/adjust_for_absolute_zoom.h
 // Upstream: third_party/blink/renderer/core/layout/layout_view.cc
 // Upstream: third_party/blink/renderer/core/style/computed_style.cc
 
@@ -112,24 +121,35 @@
 
 #include <stdint.h>
 
+#include <optional>
 #include <vector>
 
 #include "base/memory/scoped_refptr.h"
+#include "mitto/css/css_property_value_set.h"
+#include "mitto/dom/layout_tree_builder.h"
+#include "mitto/layout/geometry/axis.h"
+#include "mitto/style/try_value_flips.h"
 #include "v8/include/cppgc/garbage-collected.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
 
 namespace mitto {
 
+class AnchorEvaluator;
 class ComputedStyle;
 class Document;
 class Element;
 class LayoutObject;
 class LayoutView;
+struct LogicalSize;
 class Node;
 struct PhysicalSize;
+class PositionTryFallbacks;
+struct PositionTryFallback;
+class PseudoElement;
 enum PseudoId : uint8_t;
 class StyleEngine;
+class StyleImages;
 class Text;
 
 // Whether `content-visibility: hidden` in `style` keeps the children of the
@@ -158,6 +178,36 @@ class BoxTree final : public cppgc::GarbageCollected<BoxTree> {
   // LocalFrameView::UpdateLayout(), after Update(). The viewport has `size`, in
   // layout's pixels.
   void Layout(const PhysicalSize& size);
+  // StyleEngine::UpdateStyleAndLayoutTreeForSizeContainer(): `container` keeps
+  // `size` for its content, in layout's pixels, along `contained_axes`. The
+  // styles in it that go by that are made again before they are laid out.
+  void UpdateForSizeContainer(Element& container,
+                              const LogicalSize& size,
+                              LogicalAxes contained_axes);
+  // StyleEngine::UpdateStyleAndLayoutTreeForOutOfFlow(): makes the style of a
+  // positioned element again, and what goes by it, for a layout that knows its
+  // anchors and tries `fallback`, or the style without one for null. Returns
+  // false, with no change, if that names no @position-try rule.
+  bool UpdateForOutOfFlow(Element& element,
+                          const PositionTryFallback* fallback,
+                          AnchorEvaluator& anchor_evaluator);
+  // The last layout of the element's box has chosen the fallback of that
+  // `index`, or none for nullopt.
+  void SetChosenFallback(Element& element,
+                         const PositionTryFallbacks& fallbacks,
+                         std::optional<size_t> index);
+  // UpdateLastSuccessfulPositionFallbacksAndAnchorScrollShift(), at the time of
+  // the resize observers: what was chosen counts from now on. Returns whether
+  // some box has to be laid out again, as what it had chosen counts no more.
+  bool UpdateLastSuccessfulFallbacks();
+  // Whether some box had fallbacks to choose from at that time.
+  bool HasPositionTryFallbacks() const { return has_position_try_fallbacks_; }
+  // Whether, after Update(), some of the images that LoadImages() is to load
+  // wait for Layout().
+  bool HasImagesThatWait() const;
+  // Loads the images that the styles since the last call name, after Update()
+  // and the Layout() that the styles go by, if they do.
+  void LoadImages();
   // Document::DetachLayoutTree(): takes the boxes off the nodes, after which
   // the document needs another tree.
   void Detach();
@@ -168,6 +218,9 @@ class BoxTree final : public cppgc::GarbageCollected<BoxTree> {
   void DidUpdateStyle(Element& element,
                       const ComputedStyle& style,
                       std::vector<Node*>& children);
+  // The same for a pseudo-element that layout has got another style for.
+  void DidUpdateStyleOfPseudoElement(PseudoElement& element,
+                                     const ComputedStyle& style);
   // `element` is in `display: none`.
   void DidLoseStyle(Element& element);
 
@@ -183,13 +236,31 @@ class BoxTree final : public cppgc::GarbageCollected<BoxTree> {
                            PseudoId pseudo_id,
                            bool is_shown,
                            bool reattach);
-  void EraseHiddenContent(Element& element,
+  // Element::SkipStyleRecalcForContainer(): the size container around
+  // `element`, or around its pseudo-element `pseudo_id`, in which Blink makes
+  // no style before layout gives it its size. Null for none.
+  Element* ContainerToWaitFor(Element& element, PseudoId pseudo_id) const;
+  // Has the images of `style`, which is new, load once it is final.
+  void AddImages(Element& element,
+                 PseudoId pseudo_id,
+                 const ComputedStyle& style);
+  // AddImages() of the pseudo-elements of `element` that come before its
+  // ::before: its backdrop, and its marker, which has no box here yet.
+  void AddImagesOfOtherPseudoElements(Element& element,
+                                      const ComputedStyle& style);
+  // Takes what `element` hides out of `children`, and returns whether it hides
+  // any.
+  bool EraseHiddenContent(Element& element,
                           const ComputedStyle& style,
                           std::vector<Node*>& children);
+  // DetachLayoutTree(), after which no container in `node` has a size, nor has
+  // `node`, so the styles that went by one are out of date.
+  void DetachWithSizes(Node& node, DetachKind kind = DetachKind::kForGood);
   // Takes the boxes of the nodes that were children of `element` at the last
-  // update and are not now.
+  // update and are not now, or are hidden now if `has_hidden`.
   void DetachFormerChildren(Element& element,
-                            const std::vector<Node*>& children);
+                            const std::vector<Node*>& children,
+                            bool has_hidden);
   // Text::RecalcTextStyle(), where `parent` keeps its box.
   void UpdateStyleOf(Text& text, const Element& parent);
   // Gives the box of `element` another style, and moves it if it goes into the
@@ -212,6 +283,19 @@ class BoxTree final : public cppgc::GarbageCollected<BoxTree> {
   bool ForbidsScrollbars() const;
 
   void Rebuild();
+  // Brings up to date what goes by the styles in `element`, which a layout has
+  // changed.
+  void DidUpdateStylesInLayout(const Element& element);
+  // The rules that the fallbacks name for `element`, in their order, with null
+  // for one that is not there or that is no rule.
+  std::vector<scoped_refptr<const CssPropertyValueSet>> FindTrySets(
+      const Element& element,
+      const PositionTryFallbacks& fallbacks) const;
+  // StyleEngine::InvalidatePositionTryStyles(): marks the boxes whose fallbacks
+  // name rules, as those have changed.
+  void InvalidatePositionTry();
+  // UpdateLastSuccessfulFallbacks() for one element.
+  bool UpdateLastSuccessfulFallback(Element& element);
   // StyleContainmentScope's UpdateQuotesRecursively(): tells the quotes in
   // `element` how many are open before them, where `depth` are before the
   // first, and returns how many are after the last.
@@ -220,13 +304,36 @@ class BoxTree final : public cppgc::GarbageCollected<BoxTree> {
   const cppgc::Member<Document> document_;
   const cppgc::Member<StyleEngine> style_engine_;
   const cppgc::Member<LayoutView> view_;
+  // What each new style goes to from Update() to LoadImages() in a document
+  // whose CSS names images, and null else.
+  cppgc::Member<StyleImages> style_images_;
+  // The container that layout gave a size last, until LoadImages(). So the
+  // styles in it are final, but for what is in another one in it.
+  cppgc::Member<Element> sized_container_;
   // The body that the last update saw.
   cppgc::WeakMember<const Element> body_of_root_;
+  // The element that UpdateForOutOfFlow() is at, whose box is being laid out.
+  cppgc::Member<const Element> positioned_element_;
   // The StyleEngine::Version() that the boxes are of.
   uint64_t version_ = 0;
+  // Whether no layout yet had a body.
+  bool is_first_layout_with_body_ = true;
+  bool has_position_try_fallbacks_ = false;
+  // The tactics of position-try-fallbacks as declarations.
+  TryValueFlips try_value_flips_;
   // Whether some `content` had a quote at the last update.
   bool has_quotes_ = false;
 };
+
+// Whether an element around `element` keeps it from having a box, whatever its
+// own style is: with `content-visibility`, or as one that lays out no children,
+// such as <canvas> or a table's column. Its styles are up to date.
+//
+// A closed <details> and `hidden=until-found` do not count. Chrome lays out
+// what they hide about a second after a page's load, once its browser asks for
+// the page's content (AIPageContentAgent::ContentBuilder::Build()), which opens
+// each display lock that find-in-page can open.
+bool IsInHiddenContent(const Element& element);
 
 }  // namespace mitto
 

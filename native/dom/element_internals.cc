@@ -110,6 +110,7 @@ void ElementInternals::Trace(cppgc::Visitor* visitor) const {
   bindings::ScriptWrappable::Trace(visitor);
   ListedElement::Trace(visitor);
   visitor->Trace(target_);
+  visitor->Trace(validation_anchor_);
   value_.Trace(visitor);
   state_.Trace(visitor);
   visitor->Trace(states_);
@@ -204,6 +205,12 @@ void ElementInternals::SetValidity(const bindings::ValidityStateFlags& flags,
   }
   validity_flags_ = flags;
   SetCustomValidationMessage(message.value_or(std::u16string()));
+  validation_anchor_ = anchor.value_or(nullptr);
+}
+
+Element& ElementInternals::ValidationAnchor() const {
+  return validation_anchor_ ? static_cast<Element&>(*validation_anchor_)
+                            : static_cast<Element&>(*target_);
 }
 
 bool ElementInternals::WillValidate(

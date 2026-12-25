@@ -108,12 +108,27 @@ void PageAnimator::ServiceScriptedAnimations(base::TimeTicks frame_time) {
           AnimationFrameController::EventStep::kPageReveal);
     }
   }
+  // 7: the autofocus candidates, which only a top-level document has.
+  for (const base::WeakPtr<AnimationFrameController>& controller :
+       controllers) {
+    if (controller) {
+      controller->FlushAutofocusCandidates();
+    }
+  }
   // 11: the events that the DOM queued but those of other steps, such as a
   // dialog's close.
   for (const base::WeakPtr<AnimationFrameController>& controller :
        controllers) {
     if (controller) {
       controller->DispatchEvents(AnimationFrameController::EventStep::kOther);
+    }
+  }
+  // 12: the tasks of the fullscreen steps, which Blink's documents queue for
+  // other steps too, such as the focus of a fragment's element.
+  for (const base::WeakPtr<AnimationFrameController>& controller :
+       controllers) {
+    if (controller) {
+      controller->RunTasks();
     }
   }
   // 14: the animation frame callbacks.

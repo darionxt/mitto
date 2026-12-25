@@ -30,23 +30,30 @@
 
 #include <algorithm>
 #include <limits>
+#include <utility>
 
 #include "base/notreached.h"
+#include "mitto/css/css_anchor_query.h"
 #include "mitto/css/css_random_key.h"
 #include "mitto/fonts/font.h"
 #include "mitto/fonts/simple_font_data.h"
+#include "mitto/style/anchor_evaluator.h"
 #include "mitto/style/computed_style.h"
 
 namespace mitto {
 
 namespace {
 
+// The units below are nothing without a font, which only the initial value of
+// a registered custom property is without. Blink has that for em, rem, lh and
+// rlh, and crashes for the units of glyphs.
+
 const fonts::SimpleFontData& PrimaryFont(const FontSizeStyle& style) {
   return style.font->GetFont().PrimaryFont();
 }
 
 float Em(const FontSizeStyle& style, float zoom) {
-  return style.SpecifiedFontSize() * zoom;
+  return style.font ? style.SpecifiedFontSize() * zoom : 0;
 }
 
 // `size` is one of the font's, which has the font's zoom in it.
@@ -55,6 +62,9 @@ float Rezoom(float size, const FontSizeStyle& style, float zoom) {
 }
 
 float Ex(const FontSizeStyle& style, float zoom) {
+  if (!style.font) {
+    return 0;
+  }
   const fonts::FontMetrics& metrics = PrimaryFont(style).metrics();
   if (!metrics.has_x_height) {
     // Without the zoom, as Blink has it.
@@ -64,20 +74,25 @@ float Ex(const FontSizeStyle& style, float zoom) {
 }
 
 float Ch(const FontSizeStyle& style, float zoom) {
-  return Rezoom(style.font->GetFont().ZeroWidth(), style, zoom);
+  return style.font ? Rezoom(style.font->GetFont().ZeroWidth(), style, zoom)
+                    : 0;
 }
 
 float Ic(const FontSizeStyle& style, float zoom) {
-  // Blink takes the first font for U+6C34, which is the primary font while no
-  // font is a part of a family by unicode-range. Its advance is from top to
-  // bottom in upright vertical text.
+  if (!style.font) {
+    return 0;
+  }
+  // The first font for U+6C34, whose advance is from top to bottom in upright
+  // vertical text.
   const std::optional<float> full_width =
-      PrimaryFont(style).IdeographicInlineSize();
+      style.font->GetFont().PrimaryFontWithCjkWater().IdeographicInlineSize();
   return full_width ? Rezoom(*full_width, style, zoom) : Em(style, zoom);
 }
 
 float Cap(const FontSizeStyle& style, float zoom) {
-  return Rezoom(PrimaryFont(style).metrics().cap_height, style, zoom);
+  return style.font
+             ? Rezoom(PrimaryFont(style).metrics().cap_height, style, zoom)
+             : 0;
 }
 
 float Lh(const FontSizeStyle& style, float zoom) {
@@ -108,6 +123,18 @@ CssToLengthConversionData::FontSizes::FontSizes(const FontSizes&) = default;
 CssToLengthConversionData::FontSizes&
 CssToLengthConversionData::FontSizes::operator=(const FontSizes&) = default;
 CssToLengthConversionData::FontSizes::~FontSizes() = default;
+
+CssToLengthConversionData::AnchorData::AnchorData(
+    AnchorEvaluator& evaluator,
+    DefaultAnchorData default_anchor,
+    const std::optional<PositionAreaOffsets>& area)
+    : evaluator(&evaluator),
+      default_anchor(std::move(default_anchor)),
+      area(area) {}
+CssToLengthConversionData::AnchorData::AnchorData(const AnchorData&) = default;
+CssToLengthConversionData::AnchorData&
+CssToLengthConversionData::AnchorData::operator=(const AnchorData&) = default;
+CssToLengthConversionData::AnchorData::~AnchorData() = default;
 
 CssToLengthConversionData::CssToLengthConversionData(
     WritingMode writing_mode,
@@ -151,6 +178,10 @@ CssToLengthConversionData& CssToLengthConversionData::operator=(
     const CssToLengthConversionData&) = default;
 CssToLengthConversionData::~CssToLengthConversionData() = default;
 
+void CssToLengthConversionData::SetAnchorData(AnchorData data) {
+  anchor_data_ = std::move(data);
+}
+
 CssToLengthConversionData CssToLengthConversionData::CopyWithAdjustedZoom(
     float new_zoom) const {
   CssToLengthConversionData copy(writing_mode_, font_sizes_, line_heights_,
@@ -180,9 +211,18 @@ std::optional<double> CssToLengthConversionData::RandomBaseValue(
                   : std::nullopt;
 }
 
-void CssToLengthConversionData::ReferenceAnchor(bool is_default) const {
+std::optional<double> CssToLengthConversionData::EvaluateAnchor(
+    const CssAnchorQuery& query,
+    float percentage) const {
   SetFlag(kAnchorRelative);
-  SetFlag(is_default ? kDefaultAnchorRelative : kTreeScopedReference);
+  SetFlag(query.anchor_specifier ? kTreeScopedReference
+                                 : kDefaultAnchorRelative);
+  if (!anchor_data_) {
+    return std::nullopt;
+  }
+  const std::optional<LayoutUnit> length = anchor_data_->evaluator->Evaluate(
+      query, percentage, anchor_data_->default_anchor, anchor_data_->area);
+  return length ? std::optional(length->ToDouble()) : std::nullopt;
 }
 
 // A unit of the root's glyphs also counts as one of the element's, as a web

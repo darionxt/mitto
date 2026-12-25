@@ -132,6 +132,8 @@ class PluginUpdates;
 class Attr;
 class BoxTree;
 class CDATASection;
+class CaretPosition;
+class CssImageNames;
 class CssParserContext;
 class CSSStyleSheet;
 class Comment;
@@ -151,8 +153,10 @@ class Element;
 class Event;
 class FrameSelection;
 class HTMLAllCollection;
+class HTMLDialogElement;
 class HTMLElement;
 class HTMLHeadElement;
+class HTMLInputElement;
 class HTMLScriptElement;
 class HttpRefreshScheduler;
 class IdTargetObserverRegistry;
@@ -168,6 +172,7 @@ class SVGSVGElement;
 class ScopedStyleResolver;
 class Selection;
 class StyleEngine;
+class StyleImages;
 class StyleSheetList;
 class Text;
 class TransformSource;
@@ -189,11 +194,17 @@ enum class LayoutReason {
   // An object or embed element or an image button, which loads what it names
   // once it has a box.
   kPluginElements,
+  // A document whose CSS names an image, which loads once a style with it is
+  // that of an element.
+  kStyleImages,
   // An element that has the focus, which loses it once it can't have it any
   // more, as each of Blink's layouts checks.
   kFocusedElement,
+  // A positioned box with position-try-fallbacks, of which what fits at a frame
+  // counts from then on.
+  kPositionFallbacks,
   kMinValue = kPluginElements,
-  kMaxValue = kFocusedElement,
+  kMaxValue = kPositionFallbacks,
 };
 
 class Document : public Node {
@@ -434,10 +445,16 @@ class Document : public Node {
   std::u16string DesignMode() const { return design_mode_ ? u"on" : u"off"; }
   bool InDesignMode() const { return design_mode_; }
   void SetDesignMode(const std::u16string& value);
-  Element* ScrollingElement() const;
+  // In element_geometry.cc.
+  Element* ScrollingElement();
   // DocumentOrShadowRoot's activeElement: the focused element, retargeted
   // into the document, or else the body.
   Element* ActiveElement() const;
+  // DocumentOrShadowRoot's elementFromPoint() and elementsFromPoint(): the
+  // element at a point of the viewport, and every element there from the
+  // topmost, as this tree sees them (element_from_point.cc).
+  Element* ElementFromPoint(double x, double y);
+  std::vector<Element*> ElementsFromPoint(double x, double y);
 
   // The focus, as Blink's Document has it (document_focus.cc).
   //
@@ -463,6 +480,37 @@ class Document : public Node {
   // After a layout: a focused element that can't have the focus any more
   // loses it, with a blur event, in a task.
   void ClearFocusedElementIfNeeded();
+  // ElementFragmentAnchor::ApplyFocusIfNeeded() of ProcessUrlFragment(): false
+  // if what blocks rendering keeps it waiting.
+  bool ApplyFragmentAnchorFocus(Node& anchor_node);
+  // Blink's TopDocument(): the document of the top-level frame of the frame
+  // that shows this one, or this one if no frame shows it.
+  Document& TopDocument();
+  // The autofocus candidates of a top-level document, its own elements and
+  // its frames' that have the autofocus attribute and went into a document,
+  // the oldest first, which its window's frames wait for. Once the first that
+  // can take the focus has it, or the document's focus or its URL's fragment
+  // stopped them, none is a candidate any more (autofocus processed).
+  //
+  // EnqueueAutofocusCandidate(): `element` goes last, if it can still be one.
+  void EnqueueAutofocusCandidate(Element& element);
+  bool HasAutofocusCandidates() const { return !autofocus_candidates_.empty(); }
+  // Blink's FlushAutofocusCandidates(), in a frame's step 7: the first
+  // candidate that can take the focus, or whose focusable area can, gets it,
+  // unless a style sheet that blocks scripts or rendering, or an object that
+  // still loads around it, keeps the candidates waiting.
+  void FlushAutofocusCandidates();
+  // FinalizeAutofocus(): no element is a candidate any more, as when a dialog
+  // or a popover gave the focus away.
+  void FinalizeAutofocus();
+  // Steps 4 to 7 of the dialog and popover focusing steps, of the document
+  // of the element that they focused: the candidates of the top-level
+  // document go, if this document is active and its origin may access the
+  // top frame's.
+  void FinalizeAutofocusAfterFocusingSteps();
+  // Blink's ActiveModalDialog(): the topmost modal dialog of the top layer,
+  // which makes the rest of the document inert.
+  HTMLDialogElement* ActiveModalDialog() const;
   // hasFocus(): whether a frame inside the one that shows the document, or
   // that one, has the focus.
   bool HasFocus() const;
@@ -476,6 +524,31 @@ class Document : public Node {
   void SetHadKeyboardEvent(bool had_keyboard_event) {
     had_keyboard_event_ = had_keyboard_event;
   }
+  // The sequential focus navigation starting point, which Blink keeps as a
+  // Range of the node's contents, so that the DOM's changes move it: `node`,
+  // an element or text of this document, or none for null or a node of
+  // another document, in a document that a window shows. Moving the focus
+  // sets it to the element that gets the focus.
+  void SetSequentialFocusNavigationStartingPoint(Node* node);
+  bool HasSequentialFocusNavigationStartingPoint() const;
+  // The element that sequential navigation in the direction of `type` starts
+  // after or before: the focused element, or else the element at the
+  // starting point, or the one next to its node, or around the place where
+  // its node was removed, or null.
+  Element* SequentialFocusNavigationStartingPoint(FocusType type) const;
+  // What Blink's NodeWillBeRemoved() and NodeChildrenWillBeRemoved() do for the
+  // starting point in the shadow trees of what leaves, as `node`, or every
+  // child of `container`, is about to be removed, before the document's ranges
+  // hear of it: it stays at the place of what left, or moves to the slot that
+  // took it.
+  void MoveStartingPointOutOf(Node& node);
+  void MoveStartingPointOutOfChildrenOf(Node& container);
+  // The radio buttons that the groups of its trees remember as the last to get
+  // the focus, one for each group of no form that has one, or null for one that
+  // is gone. A form keeps those of its own groups.
+  WeakHeapVector<HTMLInputElement>& LastFocusedRadioButtons() {
+    return last_focused_radio_buttons_;
+  }
   // The options that the focused element got the focus with.
   const bindings::FocusOptions* GetFocusOptions() const {
     return focus_options_ ? &*focus_options_ : nullptr;
@@ -484,6 +557,15 @@ class Document : public Node {
   // root in it: the focused element or the element of the frame inside that
   // has the focus, retargeted into the tree of `root`, or null.
   Element* AdjustedFocusedElementIn(const Node& root) const;
+
+  // caretRangeFromPoint() and caretPositionFromPoint(): a range collapsed at
+  // the position of a point of the viewport, and that position, or null for
+  // none (element_from_point.cc).
+  Range* CaretRangeFromPoint(int32_t x, int32_t y);
+  CaretPosition* CaretPositionFromPoint(
+      float x,
+      float y,
+      const bindings::CaretPositionFromPointOptions& options);
   // What a page of a tab in front reads, which a document of no window is
   // not, as Blink's documents without a page say, nor one that a navigation
   // unloads, from its visibilitychange on, nor one that the back/forward
@@ -539,19 +621,47 @@ class Document : public Node {
   // Document::UpdateStyleAndLayout(): the same, and lays out the boxes that
   // need it, so that their geometry can be read.
   void UpdateStyleAndLayout();
+  // LocalFrameView::DidFirstLayout(): whether the last has run while the window
+  // showed the document, which a frame that loses its box does not change.
+  bool DidFirstLayout() const { return did_first_layout_; }
   // Has the next frame update the boxes for `reason`, after its animation frame
   // callbacks, as Blink's frame runs style and layout after them.
   void RequestLayoutInFrame(LayoutReason reason);
   // The same once something changes that can change a style or the flat tree,
   // for what waits for a change that gives an element a box.
   void RequestLayoutAtNextChange(LayoutReason reason);
-  // The box of the viewport, or null before the first of these updates.
+  // What hears of each image that CSS of the document names, or that an
+  // attribute stands for.
+  scoped_refptr<CssImageNames> StyleImageNames();
+  // Whether there was one yet.
+  bool NamesStyleImages() const;
+  // Those images.
+  StyleImages& EnsureStyleImages();
+  // Document::FinishedParsing()'s layout tree update and that after the load
+  // event, for the images of the document's styles alone.
+  void UpdateStyleImages();
+  // Whether both of these updates come at all, as they do with no style sheet
+  // that blocks rendering left, in the top-level frame or one that had loaded
+  // another document.
+  bool MayUpdateLayoutTreeAtLoad() const;
+  // LayoutView::CanHaveChildren() is false: the element of the document's
+  // frame, or of one around it, has no box, as in display: none or in hidden
+  // content (IsInHiddenContent()), so that Blink gives the document no styles
+  // and no boxes. If it is false, the styles of those elements are up to date,
+  // which UpdateStyleAndLayoutTree() counts on.
+  bool IsInFrameWithoutBox() const;
+  // The box of the viewport, or null before the first of these updates and
+  // while IsInFrameWithoutBox().
   LayoutView* GetLayoutView() const;
   // The element whose `overflow` is the viewport's, by the styles that the
   // boxes have: <html>, or <body> where that has none of its own.
   Element* ViewportDefiningElement() const;
-  // The same for `element` alone, with its ancestors.
-  void UpdateStyleAndLayoutTreeForElement(Element& element);
+  // The same for `element` alone, with its ancestors, unless an image of the
+  // styles has to load now.
+  void UpdateStyleAndLayoutTreeForElement(
+      Element& element,
+      PseudoId pseudo_id = kPseudoIdNone,
+      std::u16string_view argument = std::u16string_view());
   // Whether a meta element of its tree may have named color schemes.
   bool MayHaveColorSchemeMeta() const { return may_have_color_scheme_meta_; }
   void SetMayHaveColorSchemeMeta();
@@ -993,6 +1103,9 @@ class Document : public Node {
   // the document goes with: kDefault, Chrome's, unless the response's
   // Referrer-Policy or a meta element named referrer set one.
   FetchReferrerPolicy GetReferrerPolicy() const { return referrer_policy_; }
+  // ExecutionContext::OutgoingReferrer(): the URL that the document's requests
+  // go with now, or empty for none.
+  std::string OutgoingReferrer() const;
   // ExecutionContext::ParseAndSetReferrerPolicy(): a header's last policy
   // that it names, or a meta element's one, with the legacy keywords, and
   // Chrome's console error for one that names none.
@@ -1393,7 +1506,11 @@ class Document : public Node {
   // indicates, or none, once the document has finished parsing and after each
   // navigation within it. The indicated part is revealed: each closed details
   // element around it opens, and each ancestor hidden "until-found" gets
-  // beforematch and shows.
+  // beforematch and shows. Then the element gets the focus if it can have it,
+  // and otherwise sequential navigation starts from it and no element has the
+  // focus, as ElementFragmentAnchor::ApplyFocusIfNeeded() does: at once if
+  // nothing that blocks rendering is left, else in the next animation frame,
+  // if nothing is left then.
   void ProcessUrlFragment(const GURL& url);
 
   // The language that the response's Content-Language and a content-language
@@ -1477,6 +1594,9 @@ class Document : public Node {
     return popover_hint_stack_parent_.Get();
   }
   void SetPopoverHintStackParent(HTMLElement* parent);
+  // The open popover that each invoker points to, as Blink's InvokerData has
+  // one for it, for Element::GetOpenPopoverTarget().
+  HeapVector<HTMLElement>& InvokedPopovers() { return invoked_popovers_; }
   // Whether a popover is being shown, and how many are being hidden, as
   // Blink's PopoverShowing() and PopoverHidingNestingCount() keep it.
   bool PopoverShowing() const { return popover_showing_; }
@@ -1531,8 +1651,18 @@ class Document : public Node {
   using LayoutReasons = base::
       EnumSet<LayoutReason, LayoutReason::kMinValue, LayoutReason::kMaxValue>;
 
+  // Its window's frames wait for its autofocus candidates, if any, while it
+  // is the window's document.
+  void AutofocusCandidatesChanged();
+  // UpdateStyleAndLayoutTree(). If `is_for_one_element`, whose style a script
+  // reads, it lays out only for images that wait for the size of a container,
+  // as the script can tell from an anchored box whether it was laid out.
+  void UpdateLayoutTreeAndImages(bool is_for_one_element);
   // What RequestLayoutInFrame() asked for.
   void UpdateLayoutInFrame();
+  // Whether `element` or one around it has got a style since the last update
+  // that names an image of the document's styles that was not asked for yet.
+  bool HasNewStyleImages(const Element& element);
   // The engine for the window that shows the document.
   StyleEngine& EnsureStyleEngineOfWindow();
   // Brings the style of the element that holds the document's frame up to date,
@@ -1678,6 +1808,7 @@ class Document : public Node {
   cppgc::Member<StyleEngine> style_engine_;
   // Null until something asks for a box.
   cppgc::Member<BoxTree> box_tree_;
+  bool did_first_layout_ = false;
   TextLinkColors text_link_colors_;
   bool may_have_color_scheme_meta_ = false;
   bool is_json_document_ = false;
@@ -1694,6 +1825,10 @@ class Document : public Node {
   cppgc::Member<FrameSelection> frame_selection_;
   cppgc::Member<Selection> selection_;
   cppgc::Member<PluginUpdates> plugin_updates_;
+  // Null until some CSS is parsed.
+  scoped_refptr<CssImageNames> style_image_names_;
+  // Null until the boxes are updated with such an image named.
+  cppgc::Member<StyleImages> style_images_;
   // Those that the next frame updates the boxes for.
   LayoutReasons layout_reasons_;
   // Those of RequestLayoutAtNextChange().
@@ -1772,6 +1907,7 @@ class Document : public Node {
   HeapVector<HTMLElement> popover_auto_stack_;
   HeapVector<HTMLElement> popover_hint_stack_;
   cppgc::Member<HTMLElement> popover_hint_stack_parent_;
+  HeapVector<HTMLElement> invoked_popovers_;
   bool popover_showing_ = false;
   int popover_hiding_nesting_count_ = 0;
   cppgc::Member<Node> popover_removal_root_;
@@ -1779,6 +1915,8 @@ class Document : public Node {
   cppgc::Member<ContentSecurityPolicy> content_security_policy_;
   cppgc::Member<Element> focused_element_;
   std::optional<bindings::FocusOptions> focus_options_;
+  cppgc::Member<Range> sequential_focus_navigation_starting_point_;
+  WeakHeapVector<HTMLInputElement> last_focused_radio_buttons_;
   FocusType last_focus_type_ = FocusType::kNone;
   bool had_keyboard_event_ = false;
   // Blink's clear_focused_element_timer_: whether its task is posted, and the
@@ -1788,6 +1926,8 @@ class Document : public Node {
   // Whether ClearFocusedElementIfNeeded() runs, whose focusability checks may
   // lay out the boxes again.
   bool is_clearing_focused_element_if_needed_ = false;
+  HeapVector<Element> autofocus_candidates_;
+  bool autofocus_processed_flag_ = false;
 };
 
 // The HTML Standard's ignore-destructive-writes counter of `document`, which

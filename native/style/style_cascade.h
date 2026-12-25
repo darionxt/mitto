@@ -43,6 +43,7 @@
 
 namespace mitto {
 
+class CssFlipRevertValue;
 class Node;
 
 // Applies the declarations of a MatchResult to the style of a state. The order
@@ -50,8 +51,7 @@ class Node;
 // what decides which property a declaration is for, then the font, and then
 // the rest. A var() applies the property that it names before the one it is in.
 //
-// Not here yet are animations, registered custom properties, and the flips of
-// @position-try.
+// Not here yet are animations.
 class StyleCascade {
   STACK_ALLOCATED();
 
@@ -114,6 +114,12 @@ class StyleCascade {
                               const CssUnparsedDeclarationValue& declaration,
                               const Node* tree,
                               CascadeResolver& resolver);
+  // Says that the value of a registered custom property with the tokens `data`
+  // goes by the element's font-size or line-height, which may be in a circle
+  // with it.
+  void DetectCyclesOfUnits(const CssPropertyRef& property,
+                           const CssVariableData& data,
+                           CascadeResolver& resolver) const;
   Value ResolveVariableReference(const CssPropertyRef& property,
                                  const CssUnparsedDeclarationValue& value,
                                  const Node* tree,
@@ -122,6 +128,13 @@ class StyleCascade {
                                    const CssPendingSubstitutionValue& value,
                                    const Node* tree,
                                    CascadeResolver& resolver);
+  // ResolveFlipRevert(): the value that `value` takes from another property,
+  // turned as its tactic says.
+  Value ResolveFlipRevert(const CssPropertyRef& property,
+                          const CssFlipRevertValue& value,
+                          CascadePriority priority,
+                          CascadeOrigin& origin,
+                          CascadeResolver& resolver);
   // Goes on with the declaration at `to`, or with none for null.
   Value ResolveRevertTo(const CascadePriority* to,
                         const CssPropertyRef& property,

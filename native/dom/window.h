@@ -586,12 +586,18 @@ class Window final : public WindowProperties, public ExecutionContext {
   AnimationFrameController* GetAnimationFrames() const {
     return animation_frames_;
   }
-  // How many animation frame callbacks and events wait for a frame.
+  // How many animation frame callbacks, events and tasks wait for a frame.
   size_t AnimationFrameCallbackCount() const;
   // `event` fires at `target` in the next animation frame, before its
   // callbacks, as Blink's Document::EnqueueAnimationFrameEvent() does. Nothing
   // fires in a window with no frames.
   void EnqueueAnimationFrameEvent(EventTarget& target, mitto::Event& event);
+  // `task` runs in the next animation frame, after its events and before its
+  // callbacks, as Blink's Document::EnqueueAnimationFrameTask() has it.
+  // Nothing runs in a window with no frames.
+  void EnqueueAnimationFrameTask(base::OnceClosure task);
+  // Whether the document has autofocus candidates, which its frames wait for.
+  void SetHasAutofocusCandidates(bool has);
   // `steps` runs in the post-lifecycle steps of the next animation frame,
   // and never in a window with no frames.
   void RequestPostLifecycleSteps(base::OnceClosure steps);

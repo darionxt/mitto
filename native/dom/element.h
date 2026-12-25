@@ -56,6 +56,7 @@
 #include "mitto/css/css_parser_context.h"
 #include "mitto/css/css_property_value_set.h"
 #include "mitto/dom/dom_token_list.h"
+#include "mitto/dom/focusgroup.h"
 #include "mitto/dom/heap_vector.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/qualified_name.h"
@@ -74,6 +75,7 @@ struct FocusOptions;
 }  // namespace bindings
 
 class Attr;
+class CSSPseudoElement;
 class CSSStyleDeclaration;
 class CustomElementDefinition;
 class CustomElementReactionQueue;
@@ -142,6 +144,8 @@ class CachedAttrAssociatedElements final
   v8::TracedReference<v8::Array> array;
 };
 
+class OutOfFlowData;
+struct ContainerSize;
 struct HtmlSettingOptions;
 class TrustedHTMLParserOptions;
 class WritableStream;
@@ -228,6 +232,21 @@ class Element : public Node {
   // setter leaves the attribute alone.
   std::u16string Nonce() const { return nonce_.value_or(u""); }
   void SetNonce(const std::u16string& nonce) { nonce_ = nonce; }
+  // HTMLOrSVGOrMathMLElement's focusGroup, of the focusgroup attribute's
+  // tokens, which focusgroup::IsValidFocusgroupToken() supports.
+  DOMTokenList* FocusGroup() {
+    return EnsureTokenList(u"focusgroup",
+                           DOMTokenList::SupportedTokens::kFocusgroup);
+  }
+  // The focusgroup attribute's value, as Blink's NodeRareData keeps it,
+  // parsed once the element is in a tree, and the item of its group that
+  // last had the focus, which it holds weakly, or null for a group of
+  // nomemory.
+  const FocusgroupData& GetFocusgroupData() const { return focusgroup_data_; }
+  Element* GetFocusgroupLastFocused() const;
+  void SetFocusgroupLastFocused(Element& element) {
+    focusgroup_last_focused_ = &element;
+  }
   // Whether the parser's tag for the element had an attribute twice, which
   // keeps its nonce from counting, as Blink's HasDuplicateAttribute().
   bool HasDuplicateAttribute() const { return has_duplicate_attribute_; }
@@ -432,8 +451,12 @@ class Element : public Node {
   Element* GetFocusableArea() const;
   // The focus delegate of the element, or of its shadow root if that
   // delegates the focus: the first element inside that has autofocus and a
-  // focusable area, or else the first focusable one, or null.
+  // focusable area, or else the first focusable one, which for a dialog is
+  // one that sequential navigation can reach, or null.
   Element* GetFocusDelegate() const;
+  // ContainerNode::GetAutofocusDelegate(): the first element inside, not in
+  // a shadow tree, that has autofocus and a focusable area, or null.
+  Element* GetAutofocusDelegate() const;
   // TreeScope::AdjustedFocusedElement() of the element's tree: the element
   // that has the focus, or the host in this tree of the shadow tree that holds
   // it, or the element of the frame that holds it.
@@ -446,6 +469,9 @@ class Element : public Node {
   bool ContainsKeyboardFocusableElementsSlow() const;
   // Whether it is an element of HTML or SVG with an autofocus attribute.
   bool IsAutofocusable() const;
+  // The open popover that the element invoked, which sequential navigation
+  // visits after it, or null, as for a popover that holds its own invoker.
+  HTMLElement* GetOpenPopoverTarget() const;
   // Whether the element takes text input from a keyboard on screen, which
   // :focus-visible reads after a click.
   virtual bool MayTriggerVirtualKeyboard() const;
@@ -634,18 +660,22 @@ class Element : public Node {
   // Element::EnsureComputedStyle(): brings the style up to date and gives it
   // whether there is a box or not. Null out of the flat tree of a document that
   // its window shows.
-  const ComputedStyle* EnsureComputedStyle();
-  // The same for a pseudo-element of it, as
-  // StyleEngine::EnsurePseudoElementStyle() has it, or for the element itself
-  // with kPseudoIdNone.
-  const ComputedStyle* EnsureComputedStyle(PseudoId pseudo_id,
-                                           std::u16string_view argument);
+  // For a `pseudo_id` it is that of a pseudo-element, as
+  // StyleEngine::EnsurePseudoElementStyle() has it.
+  const ComputedStyle* EnsureComputedStyle(
+      PseudoId pseudo_id = kPseudoIdNone,
+      std::u16string_view argument = std::u16string_view());
   // For StyleEngine: the style of one version of the document, or null.
   const ComputedStyle* ComputedStyleOf(uint64_t version) const {
     return computed_style_version_ == version ? computed_style_.get() : nullptr;
   }
   void SetComputedStyle(scoped_refptr<const ComputedStyle> style,
                         uint64_t version);
+  // Has the element get its style again, though the document has no other
+  // version.
+  void ClearComputedStyle();
+  // The same for its pseudo-elements.
+  void ClearPseudoElementStyles();
   // What StyleEngine keeps of the element to tell which styles are out of date.
   struct StyleMarks {
     // Whether the element's own is.
@@ -684,6 +714,23 @@ class Element : public Node {
   bool HasPseudoElements() const { return pseudo_elements_; }
   void SetPseudoElement(PseudoId pseudo_id, PseudoElement* pseudo_element);
   void ClearPseudoElements() { pseudo_elements_ = nullptr; }
+  // Its size as @container sees it, which its layout tells, or null.
+  ContainerSize* GetContainerSize() const { return container_size_.get(); }
+  ContainerSize& EnsureContainerSize();
+  // For one that loses its box and may get another. The styles that went by the
+  // size are made again when that has a size.
+  void ForgetContainerSize();
+  void ClearContainerSize();
+  // Which of its position-try-fallbacks fit, or null.
+  OutOfFlowData* GetOutOfFlowData() const { return out_of_flow_data_.get(); }
+  OutOfFlowData& EnsureOutOfFlowData();
+  void ClearOutOfFlowData();
+  // The anchor that its box has without a name: the element that invoked a
+  // popover, or that of a pseudo-element. Null for none.
+  Element* ImplicitAnchorElement() const;
+  // Whether it has been such an anchor, so that layout keeps its place.
+  bool MayBeImplicitAnchor() const { return may_be_implicit_anchor_; }
+  void SetMayBeImplicitAnchor();
   // What an element that loads something for its box does at
   // Element::AttachLayoutTree(), which made the element's boxes, and at
   // Element::DetachLayoutTree(), after which it has none. Neither may change
@@ -728,6 +775,13 @@ class Element : public Node {
   StylePropertyMap* AttributeStyleMap();
   // Element.computedStyleMap(), the same object on each call.
   StylePropertyMapReadOnly* ComputedStyleMap();
+
+  // Element.pseudo(): the object of the pseudo-element that `type` names, the
+  // same for as long as something holds it, or null if that has none.
+  CSSPseudoElement* Pseudo(const std::u16string& type);
+  // The same by the pseudo-element and the name in its parentheses.
+  CSSPseudoElement* EnsureCSSPseudoElement(PseudoId pseudo_id,
+                                           std::u16string_view argument);
 
   // Blink's SetAttributeWithValidation(): sets the value of `attribute`, a
   // node of this element's, to what Trusted Types give for `value`, unless
@@ -1035,6 +1089,18 @@ class Element : public Node {
   // of an element in its document's tree, which counts its IDs and named
   // items. The callers check that it is in the tree, or was, for one that
   // has just left it.
+  // Blink's UpdateFocusgroup(): parses the focusgroup attribute's value,
+  // `input`, null for none, and UpdateFocusgroupInShadowRootIfNeeded(): the
+  // same for the elements of its shadow tree, which a tree of their own
+  // parsed before the host's was in one, as their insertion is.
+  void UpdateFocusgroup(const std::u16string* input);
+  void UpdateFocusgroupInShadowRootIfNeeded();
+  // EnqueueAutofocus() of Element::InsertedInto(): an element with autofocus
+  // that went into a document of a window becomes a candidate of the
+  // top-level document, unless a sandbox without allow-scripts, or a frame
+  // around whose origin is not the top-level frame's, stops it, which the
+  // console says.
+  void EnqueueAutofocus();
   void UpdateName(const std::u16string* old_value,
                   const std::u16string* new_value);
   void UpdateId(const std::u16string* old_value,
@@ -1137,9 +1203,12 @@ class Element : public Node {
   std::optional<std::u16string> nonce_;
   bool has_duplicate_attribute_ = false;
   bool finished_parsing_children_ = true;
+  bool may_be_implicit_anchor_ = false;
   // Those of Blink's UserActionElementSet.
   bool is_focused_ = false;
   bool has_focus_within_ = false;
+  FocusgroupData focusgroup_data_;
+  cppgc::WeakMember<Element> focusgroup_last_focused_;
   // The nodes of the attributes that a page has asked for, as Blink's
   // AttrNodeList.
   HeapVector<Attr> attr_nodes_;
@@ -1156,6 +1225,8 @@ class Element : public Node {
   cppgc::Member<InlineStylePropertyMap> attribute_style_map_;
   // Null until a page asks for one.
   cppgc::Member<ComputedStyleMaps> computed_style_maps_;
+  // What pseudo() gave, but for what is in ::view-transition, which that has.
+  WeakHeapVector<CSSPseudoElement> css_pseudo_elements_;
   cppgc::Member<ShadowRoot> shadow_root_;
 
   scoped_refptr<const ComputedStyle> computed_style_;
@@ -1165,6 +1236,8 @@ class Element : public Node {
   std::unique_ptr<PseudoElementStyles> pseudo_element_styles_;
   scoped_refptr<const ComputedStyle> box_style_;
   cppgc::Member<PseudoElementData> pseudo_elements_;
+  std::unique_ptr<ContainerSize> container_size_;
+  std::unique_ptr<OutOfFlowData> out_of_flow_data_;
   // Null until a random() of the element's own asks for a value.
   std::unique_ptr<std::map<std::u16string, double>> random_base_values_;
 };

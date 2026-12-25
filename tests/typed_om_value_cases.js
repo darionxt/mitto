@@ -54,7 +54,7 @@
     CSSStyleValue, CSSKeywordValue, CSSNumericValue, CSSNumericArray, CSSUnitValue, CSSMathValue, CSSMathSum,
     CSSMathProduct, CSSMathNegate, CSSMathInvert, CSSMathMin, CSSMathMax, CSSMathClamp, CSSUnparsedValue,
     CSSVariableReferenceValue, CSSPositionValue, CSSTransformValue, CSSTransformComponent, CSSTranslate, CSSRotate,
-    CSSScale, CSSSkew, CSSSkewX, CSSSkewY, CSSPerspective,
+    CSSScale, CSSSkew, CSSSkewX, CSSSkewY, CSSPerspective, CSSMatrixComponent,
   ];
   run("the interfaces", () => INTERFACES.map((type) => [
     type.name, type.length, Object.getPrototypeOf(type).name ?? "", Object.getOwnPropertyNames(type.prototype).sort(),
@@ -450,6 +450,152 @@
     return values.concat(each(() => new CSSTransformValue([]), () => new CSSTransformValue(), () => new CSSTransformValue([px(1)]),
       () => new CSSTransformValue(x), () => new CSSTransformValue(new Set([x])), () => new CSSTransformValue([null]),
       () => new CSSTransformValue([x, 1])));
+  });
+
+  // Matrices.
+  // A matrix's numbers go to 9 places, since trigonometry may differ in its last bits from one C library to another. A
+  // large one stays as it is: 1e9 times the largest number is infinite.
+  const place = (value) => (Math.abs(value) < 1e6 ? Math.round(value * 1e9) / 1e9 + 0 : value);
+  const entries = (matrix) => [
+    Object.prototype.toString.call(matrix).slice(8, -1), matrix.is2D, ...Array.from(matrix.toFloat64Array(), place),
+  ];
+  // What toMatrix() of what each of the functions makes gives.
+  const matrices = (...functions) => each(...functions.map((f) => () => entries(f().toMatrix())));
+  // `value` after `change`.
+  const changed = (value, change) => {
+    change(value);
+    return value;
+  };
+  const flat = (value) => changed(value, () => { value.is2D = true; });
+  const solid = (value) => changed(value, () => { value.is2D = false; });
+  // A number and an angle that no unit gives, as the length of an em is not known.
+  const unknown = product(px(1), invert(em(1)));
+  run("matrices of translations", () => matrices(
+    () => new CSSTranslate(px(1), px(2)), () => new CSSTranslate(px(1), px(2), px(3)), () => new CSSTranslate(px(1), px(2), px(0)),
+    () => new CSSTranslate(CSS.in(1), CSS.pc(-2)), () => new CSSTranslate(sum(px(1), CSS.in(1)), max(px(1), CSS.in(1))),
+    () => new CSSTranslate(px(1), em(1)), () => new CSSTranslate(percent(1), px(1)), () => new CSSTranslate(px(1), px(1), em(1)),
+    () => new CSSTranslate(sum(px(1), em(1)), px(1)), () => new CSSTranslate(product(px(1), invert(0)), px(1)),
+    () => flat(new CSSTranslate(px(1), px(2), px(3))), () => flat(new CSSTranslate(px(1), px(2), em(3))),
+    () => solid(new CSSTranslate(px(1), px(2))), () => changed(new CSSTranslate(px(1), px(2)), (value) => { value.x = px(5); }),
+  ));
+  run("matrices of rotations", () => matrices(
+    () => new CSSRotate(deg(30)), () => new CSSRotate(CSS.turn(0.25)), () => new CSSRotate(CSS.rad(1)), () => new CSSRotate(CSS.grad(-50)),
+    () => new CSSRotate(sum(deg(30), CSS.turn(1))), () => new CSSRotate(1, 2, 3, deg(90)), () => new CSSRotate(0, 0, 1, deg(30)),
+    () => new CSSRotate(0, 0, 0, deg(30)), () => new CSSRotate(1, 0, 0, deg(0)), () => new CSSRotate(unknown, 0, 1, deg(1)),
+    () => new CSSRotate(0, unknown, 1, deg(1)), () => new CSSRotate(0, 0, unknown, deg(1)),
+    () => flat(new CSSRotate(1, 2, 3, deg(30))), () => flat(new CSSRotate(unknown, 2, 3, deg(30))), () => solid(new CSSRotate(deg(30))),
+  ));
+  run("matrices of scales", () => matrices(
+    () => new CSSScale(2, 3), () => new CSSScale(2, 3, 4), () => new CSSScale(2, 3, 1), () => new CSSScale(1, 1), () => new CSSScale(1, 1, 1),
+    () => new CSSScale(0, -1), () => new CSSScale(sum(1, 2), product(2, 3)), () => new CSSScale(invert(0), 1),
+    () => new CSSScale(product(CSS.in(1), invert(px(1))), 1), () => new CSSScale(unknown, 1), () => new CSSScale(1, unknown),
+    () => new CSSScale(1, 1, unknown), () => flat(new CSSScale(2, 3, 4)), () => flat(new CSSScale(2, 3, unknown)),
+    () => solid(new CSSScale(2, 3)),
+  ));
+  run("matrices of skews", () => matrices(
+    () => new CSSSkew(deg(10), deg(20)), () => new CSSSkew(CSS.rad(1), CSS.grad(50)), () => new CSSSkew(deg(0), deg(0)),
+    () => new CSSSkew(sum(deg(10), CSS.turn(1)), negate(deg(20))), () => new CSSSkewX(deg(10)), () => new CSSSkewX(CSS.rad(1)),
+    () => new CSSSkewX(sum(deg(10), deg(20))), () => new CSSSkewY(deg(10)), () => new CSSSkewY(CSS.turn(0.1)),
+    () => solid(new CSSSkewY(deg(10))),
+  ));
+  run("matrices of perspectives", () => matrices(
+    () => new CSSPerspective(px(10)), () => new CSSPerspective(CSS.in(1)), () => new CSSPerspective(px(1)), () => new CSSPerspective(px(0.5)),
+    () => new CSSPerspective(px(0)), () => new CSSPerspective(px(-10)), () => new CSSPerspective("none"), () => new CSSPerspective(em(1)),
+    () => new CSSPerspective(sum(px(1), em(1))), () => flat(new CSSPerspective(px(10))),
+  ));
+  run("matrices of transforms", () => {
+    const translate = new CSSTranslate(px(1), px(2));
+    const scale = new CSSScale(2, 3);
+    const far = new CSSTranslate(em(1), px(1));
+    const transform = new CSSTransformValue([translate, scale]);
+    const [first, second] = [transform.toMatrix(), transform.toMatrix()];
+    first.a = 9;
+    return [first === second, entries(second), entries(transform.toMatrix())].concat(matrices(
+      () => new CSSTransformValue([scale, translate]), () => new CSSTransformValue([translate]),
+      () => new CSSTransformValue([translate, new CSSRotate(1, 2, 3, deg(30)), scale]),
+      () => new CSSTransformValue([new CSSPerspective(px(10)), new CSSTranslate(px(1), px(2), px(3))]),
+      () => new CSSTransformValue([new CSSPerspective(px(10)), translate]), () => new CSSTransformValue([new CSSPerspective("none"), scale]),
+      () => new CSSTransformValue([scale, new CSSMatrixComponent(new DOMMatrix([1, 2, 3, 4, 5, 6])), translate]),
+      () => new CSSTransformValue([far, scale]), () => new CSSTransformValue([scale, far]),
+      () => new CSSTransformValue([far, new CSSScale(unknown, 1)]), () => new CSSTransformValue([new CSSScale(unknown, 1), far]),
+    ));
+  });
+  const ROW = [1, 2, 3, 4, 5, 6];
+  const BLOCK = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];
+  run("new CSSMatrixComponent()", () => {
+    const [plane, space] = [new DOMMatrix(ROW), new DOMMatrixReadOnly(BLOCK)];
+    const seen = (value) => [value, value.is2D, entries(value.matrix), entries(value.toMatrix())];
+    return each(
+      () => new CSSMatrixComponent(), () => new CSSMatrixComponent(null), () => new CSSMatrixComponent({}), () => new CSSMatrixComponent(ROW),
+      () => CSSMatrixComponent(plane), () => new CSSMatrixComponent(plane, 1),
+      () => new CSSMatrixComponent(plane, { get is2D() { throw new RangeError("a"); } }),
+      () => seen(new CSSMatrixComponent(new DOMMatrix())), () => seen(new CSSMatrixComponent(plane)), () => seen(new CSSMatrixComponent(space)),
+      () => seen(new CSSMatrixComponent(plane, { is2D: true })), () => seen(new CSSMatrixComponent(plane, { is2D: false })),
+      () => seen(new CSSMatrixComponent(space, { is2D: true })), () => seen(new CSSMatrixComponent(space, { is2D: 0 })),
+      () => seen(new CSSMatrixComponent(plane, null)), () => seen(new CSSMatrixComponent(plane, undefined)),
+      () => seen(new CSSMatrixComponent(space, { is2D: undefined })),
+    );
+  });
+  run("a matrix component changes", () => {
+    const given = new DOMMatrix(ROW);
+    const value = new CSSMatrixComponent(given);
+    const { matrix } = value;
+    const values = [matrix === given, matrix === value.matrix, value.toMatrix() === matrix];
+    given.a = 7;
+    values.push(value.toString());
+    matrix.a = 8;
+    values.push(value.toString());
+    value.toMatrix().a = 9;
+    values.push(value.toString());
+    matrix.m33 = 2;
+    values.push(matrix.is2D, value.is2D, value.toString(), entries(value.toMatrix()));
+    value.is2D = false;
+    values.push(value.is2D, value.toString(), entries(value.toMatrix()));
+    value.matrix = given;
+    values.push(value.matrix === given, value.is2D, value.toString());
+    given.b = 10;
+    values.push(value.toString());
+    value.matrix = new DOMMatrix(BLOCK);
+    value.is2D = 1;
+    values.push(value.is2D, value.toString(), entries(value.toMatrix()));
+    return values.concat(each(
+      () => { value.matrix = new DOMMatrixReadOnly(); }, () => { value.matrix = null; }, () => { value.matrix = ROW; }, () => value.toString(),
+    ));
+  });
+  run("matrix components as text", () => each(
+    () => new CSSMatrixComponent(new DOMMatrix([1 / 3, -0, 1e21, 1e-7, 123456789, -0.5])),
+    () => new CSSMatrixComponent(new DOMMatrix([NaN, Infinity, -Infinity, 1, 0, 0])),
+    () => new CSSMatrixComponent(new DOMMatrix(), { is2D: false }),
+    () => new CSSMatrixComponent(new CSSPerspective(px(10)).toMatrix()),
+    () => new CSSMatrixComponent(new CSSPerspective(px(10)).toMatrix(), { is2D: false }),
+    () => {
+      const value = new CSSTransformValue([new CSSRotate(deg(1)), new CSSMatrixComponent(new DOMMatrix(ROW))]);
+      const values = [value.is2D, value.toString()];
+      value[1].is2D = false;
+      return [...values, value.is2D, value.toString()];
+    },
+  ));
+  run("matrices of a declaration", () => {
+    const element = document.createElement("div");
+    const read = (text) => {
+      element.style.transform = text;
+      const value = element.attributeStyleMap.get("transform");
+      return value instanceof CSSTransformValue
+        ? [value, ...Array.from(value, (component) => [component, component.is2D]), attempt(() => entries(value.toMatrix()))] : value;
+    };
+    return each(
+      () => read("matrix(1, 2, 3, 4, 5, 6)"), () => read(`matrix3d(${BLOCK})`), () => read("matrix3d(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)"),
+      () => read("matrix(calc(1 + 1), 0, 0, 1, 0, 0)"), () => read("rotate(90deg) matrix(1, 0, 0, 1, 5, 6) translateZ(1px)"),
+      () => read("matrix(sibling-index(), 0, 0, 1, 0, 0)"), () => read("matrix(sign(1em - 20px), 0, 0, 1, 0, 0)"),
+      () => read("matrix(calc(infinity), calc(NaN), 0, 1, 0, 0)"), () => read("translate(1em, 1px) matrix(1, 0, 0, 1, 0, 0)"),
+      () => {
+        element.attributeStyleMap.set("transform", new CSSTransformValue([new CSSMatrixComponent(new DOMMatrix(ROW))]));
+        const { cssText } = element.style;
+        element.attributeStyleMap.set("transform", new CSSTransformValue([new CSSMatrixComponent(new DOMMatrix(BLOCK))]));
+        return [cssText, element.style.cssText];
+      },
+      () => CSSStyleValue.parse("transform", "matrix(1, 0, 0, 1, 0, 0)"), () => CSSStyleValue.parse("transform", "matrix(1, 0, 0, 1, 0)"),
+    );
   });
   return JSON.stringify(cases);
 })();

@@ -616,7 +616,9 @@ A face holds:
 
 In vertical lines the heights of the same texts were checked, at the same sizes and scales in upright and in mixed orientation, and at 16 px on their side. On Windows 11, 206,412 of 243,880 come out exact, and on Windows 10, 209,504 of 247,520. Of the others, 19,380 and 19,656 are the families and texts of the table, and 18,088 and 18,360 the emoji in every family but Segoe UI Symbol, one of which Segoe UI Emoji draws as several glyphs.
 
-Han text is not in the count, for every family alike, since which font draws it goes by more than the family.
+On Windows 11 the widths were also checked with a font's features turned off or on by `font-feature-settings`: with none asked for, with `kern`, `liga` or `calt` off, and with `halt` or `hwid` on, in the 85 families that a Machine claims, at 16 and 72 px. 13,136 of 14,280 come out exact. Of the others, 1,134 are in the families and texts of the table, with full-width punctuation in Mongolian Baiti, and 10 in Segoe UI Variable Small at 72 px, each 1/64 px off. Windows 10's numbers hold the same features, and its Chrome was asked only with kerning or ligatures off, by `font-kerning` and `font-variant-ligatures`.
+
+Han text and full-width letters are not in the count, for every family alike, since which font draws them goes by more than the family.
 
 ### Where it lives
 
@@ -675,7 +677,7 @@ The **Runtime** reads the same machine, or a page could tell that its scripts an
 | The times of `requestAnimationFrame()`'s callbacks | The refresh rate | Frames a period apart, which Chrome works out from it, [as runtime.md says](runtime.md#animation-frames) |
 | `Date`, and `Intl`'s time zone | The time zone | As the Machine holds it |
 | `Intl`'s locale | The Persona's locale | The first language of the Persona's `Accept-Language` |
-| The size of text, and which fonts there are | [The fonts](#the-fonts) that every installation of its Windows has | Nothing yet, until M9 |
+| The size of text, and which fonts there are | [The fonts](#the-fonts) that every installation of its Windows has | Text is as wide as in those fonts, but for [Known Gaps](runtime.md#fonts-and-text). `document.fonts.check()` says `false` of every font, until M9's web fonts |
 | The GPU through WebGL | Nothing yet, until M10 | |
 
 A Page gets these values, the network's too, in [its start message](runtime.md#the-messages), and its `navigator`, `screen` and window give them ([runtime.md](runtime.md#the-window)). `matchMedia()` reads them too ([runtime.md](runtime.md#media-queries)). [The Normal Form of a Script Fingerprint](capture.md#the-normal-form-of-a-script-fingerprint) hides each value of the machine as `<machine>`, with a check of its form in real Chrome's recordings and in what a Machine gives, as on the wire, and [its Parity Checks](parity.md#the-machines-values) hold each such value of a Page to the Page's Machine.

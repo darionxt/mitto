@@ -1,9 +1,10 @@
 """The geometry that CSSOM View gives scripts in a page, against Chrome 157.
 
 tests/geometry_cases.js runs in the Page program, and what it gives is compared with what Chrome gave for the same
-script, which tests/data/geometry_cases.json holds.
+script, which tests/data/geometry_cases.json holds. The rects of ruby are in tests/ruby_rect_cases.js and
+tests/data/ruby_rect_cases.json, as they go by the font of their text.
 
-The recording comes from Chrome for Testing 157.0.8103.79 on macOS, headless, twice with the same result.
+The recordings come from Chrome for Testing 157.0.8103.79 on macOS, headless, twice with the same result.
 docs/runtime.md, "Geometry", says what the members read and what they cannot read yet.
 """
 
@@ -11,7 +12,7 @@ import json
 import os
 import subprocess
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -24,18 +25,23 @@ _TESTS = Path(__file__).resolve().parent
 _PROGRAM_ENV_VAR = "MITTO_PAGE_PROGRAM"
 # That of the window in which Chrome ran the script.
 _VIEWPORT = "756x413"
+_SCRIPT = (_TESTS / "geometry_cases.js").read_text(encoding="utf-8")
 _CASES: dict[str, Any] = json.loads((_TESTS / "data" / "geometry_cases.json").read_text(encoding="utf-8"))["cases"]
+_RUBY_SCRIPT = (_TESTS / "ruby_rect_cases.js").read_text(encoding="utf-8")
+_RUBY_RECORDING = _TESTS / "data" / "ruby_rect_cases.json"
+_RUBY_CASES: dict[str, Any] = json.loads(_RUBY_RECORDING.read_text(encoding="utf-8"))["cases"]
+# They read a frame's document, which the Page program alone does not let its page do.
+_FRAME_CASES = ("a frame whose element has no box", "hit tests in and over a frame")
 
 
-@pytest.fixture(scope="module")
-def cases() -> dict[str, Any]:
-    """Return what the cases gave in the Page program, or skip if the environment names none."""
+def _run(script: str) -> dict[str, Any]:
+    """Return what the cases of `script` give in the Page program, or skip if the environment names none."""
     program = os.environ.get(_PROGRAM_ENV_VAR)
     if not program:
         pytest.skip(f"no Page program; set {_PROGRAM_ENV_VAR} to run this test")
     result = subprocess.run(
         [program, "--html=<!DOCTYPE html><body>", f"--viewport={_VIEWPORT}", "-"],
-        input=(_TESTS / "geometry_cases.js").read_text(encoding="utf-8"),
+        input=script,
         capture_output=True,
         encoding="utf-8",
         timeout=TIMEOUT_SECONDS,
@@ -46,13 +52,33 @@ def cases() -> dict[str, Any]:
     return record
 
 
-@pytest.mark.parametrize("name", list(_CASES))
+@pytest.fixture(scope="module")
+def cases() -> dict[str, Any]:
+    return _run(_SCRIPT)
+
+
+def _approximately(value: Any) -> Any:
+    """Return what equals `value`, but for numbers to 1/1000, as the platforms' sines may end in another last bit."""
+    if isinstance(value, dict):
+        return {key: _approximately(item) for key, item in cast(dict[str, Any], value).items()}
+    if isinstance(value, list):
+        return [_approximately(item) for item in cast(list[Any], value)]
+    if isinstance(value, int | float) and not isinstance(value, bool):
+        return pytest.approx(value, abs=1e-3)
+    return value
+
+
+@pytest.mark.parametrize("name", [name for name in _CASES if name not in _FRAME_CASES])
 def test_a_case_gives_what_chrome_gives(cases: dict[str, Any], name: str) -> None:
-    assert cases[name] == _CASES[name]
+    assert cases[name] == _approximately(_CASES[name])
 
 
 def test_the_cases_are_those_of_the_recording(cases: dict[str, Any]) -> None:
     assert list(cases) == list(_CASES)
+
+
+def test_ruby_gives_the_rects_that_chrome_gives() -> None:
+    assert _run(_RUBY_SCRIPT) == _RUBY_CASES
 
 
 def _evaluate(script: str, machine: mitto.Machine | None = None) -> tuple[Any, tuple[str, ...]]:
@@ -67,6 +93,59 @@ def _evaluate(script: str, machine: mitto.Machine | None = None) -> tuple[Any, t
             return result, tuple(page.known_gaps)
 
 
+def test_a_frame_without_a_box_gives_what_chrome_gives() -> None:
+    cases, _ = _evaluate(_SCRIPT)
+    assert {name: cases[name] for name in _FRAME_CASES} == {name: _CASES[name] for name in _FRAME_CASES}
+
+
+@pytest.mark.parametrize(
+    "read",
+    [
+        "document.caretPositionFromPoint(9, 16)?.offsetNode === text",
+        "document.caretRangeFromPoint(9, 16)?.startContainer === text",
+        "CSS.highlights.highlightsFromPoint(9, 16).length === 1",
+    ],
+)
+def test_text_is_found_by_the_first_read_of_a_page(read: str) -> None:
+    # Nothing has laid the page out before.
+    script = f"""
+        document.body.textContent = "text";
+        const text = document.body.firstChild;
+        const range = new Range();
+        range.selectNodeContents(text);
+        CSS.highlights.set("all", new Highlight(range));
+        JSON.stringify({read});
+    """
+    assert _evaluate(script) == (True, ())
+
+
+@pytest.mark.parametrize(
+    ("start", "end", "hits"),
+    [
+        pytest.param("[body, 0]", "[body, 3]", 1, id="over all"),
+        pytest.param("[first, 1]", "[last, 1]", 1, id="from the text before to the one after"),
+        pytest.param("[body, 1]", "[body, 2]", 1, id="around its element"),
+        pytest.param("[first, 0]", "[hit, 0]", 0, id="up to its start"),
+        pytest.param("[hit, 3]", "[last, 5]", 0, id="from its end"),
+        pytest.param("[body, 0]", "[body, 1]", 0, id="around the element before"),
+        pytest.param("[last, 0]", "[last, 5]", 0, id="in the text after"),
+    ],
+)
+def test_a_highlight_is_found_where_its_range_holds_the_text(start: str, end: str, hits: int) -> None:
+    script = f"""
+        document.body.innerHTML = "<p>one</p><p>two</p><p>three</p>";
+        const body = document.body;
+        const [first, hit, last] = Array.from(body.children, (p) => p.firstChild);
+        const range = new Range();
+        range.setStart(...{start});
+        range.setEnd(...{end});
+        CSS.highlights.set("name", new Highlight(range));
+        const {{ x, y, height }} = body.children[1].getBoundingClientRect();
+        JSON.stringify(CSS.highlights.highlightsFromPoint(x + 5, y + height / 2).length);
+    """
+    assert _evaluate(script) == (hits, ())
+
+
 _READS = (
     "Element.prototype.getBoundingClientRect",
     "Element.prototype.scrollWidth",
@@ -79,39 +158,59 @@ _READS = (
     ("markup", "known_gaps"),
     [
         ("<div><p id=target></p></div>", ()),
-        # Layout only stands in for that of a grid.
-        ("<div style='display: grid'><p id=target></p></div>", _READS),
+        ("<div style='display: flex'><p id=target></p></div>", ()),
+        ("<div style='display: grid'><p id=target></p></div>", ()),
+        # Layout only stands in for that of a table.
+        ("<div style='display: table'><p id=target></p></div>", _READS),
         # Layout does not fit text yet. In a block with a float, Chrome does not either.
         ("<p id=target style='text-fit: grow'>text</p>", _READS),
         ("<p id=target style='text-fit: grow'>text<b style='float: left'></b></p>", ()),
         ("<div style='position: absolute'><p id=target></p></div>", ()),
         ("<div style='position: sticky; top: 0'><p id=target></p></div>", ()),
-        # Nothing places a box by its anchor yet, nor tries its fallbacks.
-        ("<div style='position: absolute; top: anchor(--a bottom)'><p id=target></p></div>", _READS),
-        ("<div style='position: fixed; width: anchor-size(--a width, 5px)'><p id=target></p></div>", _READS),
-        ("<div style='position: absolute; position-area: center'><p id=target></p></div>", _READS),
-        ("<div style='position: absolute; align-self: anchor-center'><p id=target></p></div>", _READS),
-        ("<div style='position: absolute; position-try-fallbacks: flip-block'><p id=target></p></div>", _READS),
-        ("<div style='position-area: center; top: anchor(--a bottom)'><p id=target></p></div>", ()),
+        # A transform of an anchor, or around it, does not count.
+        (
+            "<i style='position: absolute; anchor-name: --a'></i>"
+            "<div style='position: absolute; top: anchor(--a bottom)'><p id=target></p></div>",
+            (),
+        ),
+        (
+            "<i style='position: absolute; anchor-name: --a; scale: 2'></i>"
+            "<div style='position: absolute; top: anchor(--a bottom)'><p id=target></p></div>",
+            _READS,
+        ),
+        (
+            "<div style='transform: translateX(5px)'><i style='position: absolute; anchor-name: --a'></i></div>"
+            "<div style='position: fixed; width: anchor-size(--a width, 5px)'><p id=target></p></div>",
+            _READS,
+        ),
+        (
+            "<div style='transform: translateX(5px)'><i style='position: absolute; anchor-name: --a'></i>"
+            "<div style='position: fixed; position-anchor: --a; position-area: center'><p id=target></p></div></div>",
+            (),
+        ),
         # Layout does not place a box by an inline box yet, nor move a sticky inline box.
         (
             "<span style='position: relative'><div style='position: absolute'><p id=target></p></div></span>",
             _READS,
         ),
         ("<p><span style='position: sticky; top: 0'><img id=target></span></p>", _READS),
-        # Inline boxes have no rects yet, so neither has an offset from one.
-        ("<span id=target></span>", _READS),
+        # An inline box has rects, and an offset counts from one.
+        ("<span id=target></span>", ()),
+        ("<p style='position: relative'><span style='position: relative'><img id=target></span></p>", ()),
+        # The mappings apply transforms, and motion paths but for these, which move a box's rects and not its sizes.
+        ("<div style='transform: translateX(5px)'><p id=target></p></div>", ()),
+        ("<div style='offset-path: circle(5px)'><p id=target></p></div>", ()),
         (
-            "<p style='position: relative'><span style='position: relative'><img id=target></span></p>",
-            ("HTMLElement.prototype.offsetTop",),
-        ),
-        # The mappings do not apply transforms yet, which move a box's rects and not its sizes.
-        (
-            "<div style='transform: translateX(5px)'><p id=target></p></div>",
+            "<div style='offset-path: path(\"M0 0H5\")'><p id=target></p></div>",
             ("Element.prototype.getBoundingClientRect",),
         ),
-        # An inline box ignores a transform.
-        ("<p><span style='transform: translateX(5px)'><img id=target></span></p>", ()),
+        ("<div style='border-radius: 5px'><p id=target style='offset-path: border-box'></p></div>", ()),
+        (
+            "<div style='border-radius: 5px; corner-shape: bevel'><p id=target style='offset-path: border-box'></p></div>",
+            ("Element.prototype.getBoundingClientRect",),
+        ),
+        # An inline box ignores one.
+        ("<p><span style='offset-path: path(\"M0 0H5\")'><img id=target></span></p>", ()),
         # A text field's scroll size is its client size, which Chrome's is while its value fits.
         ("<input id=target>", ()),
         ("<input id=target value=text>", ("Element.prototype.scrollWidth",)),
@@ -128,6 +227,40 @@ def test_a_read_of_layout_that_is_not_chromes_is_a_known_gap(markup: str, known_
         }})({json.dumps(markup)})"""
     )
     assert tuple(name for name in _READS if name in reported) == known_gaps
+
+
+@pytest.mark.parametrize(("display", "stands_in"), [("flex", False), ("table", True)])
+def test_a_hit_test_or_range_of_layout_that_is_not_chromes_is_a_known_gap(display: str, stands_in: bool) -> None:
+    reads, reported = _evaluate(
+        f"""((display) => {{
+          document.body.innerHTML = `<p id=host></p><div style="display: ${{display}}"><p></p></div>`;
+          const root = document.getElementById('host').attachShadow({{ mode: 'open' }});
+          const range = document.createRange();
+          return JSON.stringify([
+            document.elementFromPoint(1, 1), document.elementsFromPoint(1, 1),
+            root.elementFromPoint(1, 1), root.elementsFromPoint(1, 1),
+            document.caretPositionFromPoint(1, 1), document.caretRangeFromPoint(1, 1),
+            CSS.highlights.highlightsFromPoint(1, 1), range.getClientRects(), range.getBoundingClientRect(),
+          ].length);
+        }})({json.dumps(display)})"""
+    )
+    assert reads == 9
+    reads_of_layout = [name for name in reported if name.endswith("FromPoint") or name.startswith("Range.")]
+    assert sorted(reads_of_layout) == (
+        [
+            "Document.prototype.caretPositionFromPoint",
+            "Document.prototype.caretRangeFromPoint",
+            "Document.prototype.elementFromPoint",
+            "Document.prototype.elementsFromPoint",
+            "HighlightRegistry.prototype.highlightsFromPoint",
+            "Range.prototype.getBoundingClientRect",
+            "Range.prototype.getClientRects",
+            "ShadowRoot.prototype.elementFromPoint",
+            "ShadowRoot.prototype.elementsFromPoint",
+        ]
+        if stands_in
+        else []
+    )
 
 
 _ACROSS, _RIGHT, _LEFT = "horizontal-tb", "vertical-rl", "vertical-lr"

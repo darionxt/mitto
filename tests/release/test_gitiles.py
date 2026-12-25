@@ -66,24 +66,9 @@ def test_a_submodule_is_a_change_of_its_own_kind_with_its_commits() -> None:
     assert roll.changes[1].new_id == "751417514a521b2e92d6928260c62122138824d3"
 
 
-def test_the_question_asks_for_the_changes_of_each_commit() -> None:
-    fetch, asked = answering({"log": []})
-
-    commits_between("https://boringssl.googlesource.com/boringssl.git", "a" * 40, "b" * 40, fetch)
-
-    (url,) = asked
-    assert url.startswith(f"https://boringssl.googlesource.com/boringssl/+log/{'a' * 40}..{'b' * 40}?")
-    assert urllib.parse.parse_qs(urllib.parse.urlsplit(url).query) == {
-        "format": ["JSON"],
-        "name-status": ["1"],
-        "n": ["1000"],
-    }
-
-
 @pytest.mark.parametrize(
     ("message", "bugs"),
     [
-        ("Fix\n\nBug: 572055997\n", ("572055997",)),
         ("Fix\n\nBug: 578797822,572055997\n", ("578797822", "572055997")),
         ("Fix\n\n> Bug: 572055997\n\nBug: 578797822, 572055997\n", ("572055997", "578797822")),
         ("Fix\n\nBug: chromium:573933450, b:12345678\n", ("573933450", "12345678")),

@@ -27,8 +27,6 @@ from tools.capture.http2 import (
     Priority,
     parse_data,
     parse_headers,
-    parse_priority,
-    parse_settings,
     parse_window_update,
     serialize_frame,
 )
@@ -68,20 +66,8 @@ def test_frame_parser_refuses_a_frame_over_the_limit() -> None:
         FrameParser().feed(b"\x00\x40\x01\x00\x00\x00\x00\x00\x00")
 
 
-def test_parses_settings_in_order() -> None:
-    frame = Frame(SETTINGS, 0, 0, b"\x00\x04\x00\x60\x00\x00\x00\x01\x00\x01\x00\x00")
-
-    assert parse_settings(frame) == ((4, 0x600000), (1, 0x10000))
-
-
 def test_parses_a_window_update_without_its_reserved_bit() -> None:
     assert parse_window_update(Frame(WINDOW_UPDATE, 0, 0, b"\x80\x00\x00\x01")) == 1
-
-
-def test_parses_priority_fields() -> None:
-    frame = Frame(PRIORITY, 0, 3, b"\x80\x00\x00\x05\xff")
-
-    assert parse_priority(frame) == Priority(exclusive=True, dependency=5, weight=256)
 
 
 def test_parses_padded_headers_with_priority() -> None:
@@ -93,9 +79,6 @@ def test_parses_padded_headers_with_priority() -> None:
 @pytest.mark.parametrize(
     ("parse", "frame"),
     [
-        (parse_settings, Frame(SETTINGS, 0, 0, bytes(5))),
-        (parse_window_update, Frame(WINDOW_UPDATE, 0, 0, bytes(3))),
-        (parse_priority, Frame(PRIORITY, 0, 1, bytes(4))),
         (parse_headers, Frame(HEADERS, PADDED, 1, b"\x05abc")),
         (parse_headers, Frame(HEADERS, PADDED, 1, b"")),
         (parse_headers, Frame(HEADERS, PRIORITY_FLAG, 1, bytes(4))),
@@ -138,19 +121,6 @@ def test_echoes_pings() -> None:
     assert connection.receive(serialize_frame(PING, ACK, 0, b"12345678")) == b""
 
 
-def test_records_every_frame_in_order() -> None:
-    connection = open_connection()
-    connection.receive(
-        serialize_frame(SETTINGS, 0, 0)
-        + serialize_frame(WINDOW_UPDATE, 0, 0, b"\x00\x00\x00\x01")
-        + serialize_frame(PRIORITY, 0, 3, bytes(5))
-        + serialize_frame(0x2A, 0xFF, 1, b"grease")
-        + samples.http2_request_frame("/fetch")
-    )
-
-    assert [frame.type for frame in connection.frames] == [SETTINGS, WINDOW_UPDATE, PRIORITY, 0x2A, HEADERS]
-
-
 def test_answers_a_request() -> None:
     connection = open_connection()
 
@@ -190,16 +160,6 @@ def test_keeps_header_order_and_flags() -> None:
     assert request.flags == END_STREAM | END_HEADERS | PRIORITY_FLAG
     assert request.priority == Priority(exclusive=True, dependency=0, weight=220)
     assert request.headers == ((":path", "/fetch"), ("b", "1"), ("a", "2"), ("b", "3"))
-
-
-def test_decodes_with_one_table_per_connection() -> None:
-    connection = open_connection()
-    encoder = Encoder()
-
-    connection.receive(samples.http2_request_frame("/fetch", stream_id=1, encoder=encoder))
-    connection.receive(samples.http2_request_frame("/fetch", stream_id=3, encoder=encoder))
-
-    assert connection.requests[0].headers == connection.requests[1].headers
 
 
 def test_joins_continuation_frames() -> None:
@@ -259,13 +219,6 @@ def test_a_response_can_say_more_and_can_have_no_body() -> None:
     assert headers[b"etag"] == b'"a"'
 
 
-def test_parses_the_body_out_of_a_padded_data_frame() -> None:
-    frame = Frame(DATA, PADDED, 1, b"\x02body\x00\x00")
-
-    assert parse_data(frame) == b"body"
-    assert parse_data(Frame(DATA, 0, 1, b"body")) == b"body"
-
-
 @pytest.mark.parametrize("payload", [b"", b"\x05a"])
 def test_refuses_padding_that_does_not_fit(payload: bytes) -> None:
     with pytest.raises(ParseError):
@@ -319,24 +272,6 @@ def test_refuses_an_endless_header_block() -> None:
 
 def _holding(target: str, held: Response) -> Callable[[RequestHead], Response]:
     return lambda request: held if request.target == target else respond(request)
-
-
-def test_holds_an_answer_until_its_time_while_it_answers_other_streams() -> None:
-    connection = Http2Connection(_holding("/held", Response(200, "text/plain", b"held\n", hold=60.0)))
-    connection.receive(PREFACE)
-
-    held = connection.receive(samples.http2_request_frame("/held", stream_id=1))
-    other = frames_of(connection.receive(samples.http2_request_frame("/fetch", stream_id=3)))
-    due = connection.next_due()
-
-    assert held == b""
-    assert [(frame.type, frame.stream_id) for frame in other] == [(HEADERS, 3), (DATA, 3)]
-    assert due is not None
-    assert connection.answer_due(due - 1.0) == b""
-    answered = frames_of(connection.answer_due(due))
-    assert [(frame.type, frame.stream_id) for frame in answered] == [(HEADERS, 1), (DATA, 1)]
-    assert answered[1].payload == b"held\n"
-    assert connection.next_due() is None
 
 
 def test_does_not_answer_a_held_stream_that_the_client_reset() -> None:

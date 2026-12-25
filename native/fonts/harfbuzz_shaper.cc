@@ -72,12 +72,14 @@
 #include "base/containers/span.h"
 #include "base/memory/raw_ref.h"
 #include "base/memory/raw_span.h"
+#include "base/memory/scoped_refptr.h"
 #include "base/notreached.h"
 #include "base/numerics/safe_conversions.h"
 #include "mitto/fonts/canvas_rotation_in_vertical.h"
 #include "mitto/fonts/character.h"
 #include "mitto/fonts/font.h"
 #include "mitto/fonts/font_cache.h"
+#include "mitto/fonts/font_data_for_range_set.h"
 #include "mitto/fonts/font_fallback_iterator.h"
 #include "mitto/fonts/font_features.h"
 #include "mitto/fonts/font_orientation.h"
@@ -177,7 +179,7 @@ ShapedRange ShapeRange(hb_buffer_t* buffer,
                        uint32_t start,
                        uint32_t end,
                        const std::vector<hb_feature_t>& features,
-                       const SimpleFontData& font,
+                       const FontDataForRangeSet& font,
                        hb_language_t language,
                        hb_script_t script,
                        hb_direction_t direction,
@@ -191,11 +193,13 @@ ShapedRange ShapeRange(hb_buffer_t* buffer,
   hb_buffer_set_script(buffer, script);
   hb_buffer_set_direction(buffer, direction);
 
-  HarfBuzzFace& face = font.platform_data().GetHarfBuzzFace();
+  HarfBuzzFace& face = font.font_data->platform_data().GetHarfBuzzFace();
   face.SetVariationSelectorMode(variation_selector_mode);
+  face.SetRangeSet(font.range_set.get());
   static constexpr const char* kShapers[] = {"ot", nullptr};
   hb_shape_full(face.GetScaledFont(), buffer, features.data(),
                 base::checked_cast<unsigned int>(features.size()), kShapers);
+  face.SetRangeSet(nullptr);
 
   unsigned int num_glyphs = 0;
   const hb_glyph_info_t* const infos =
@@ -374,11 +378,13 @@ class ShapeResultExtractor {
   bool font_cycle_queued_ = false;
 };
 
-// The characters that the next font is for, up to the first one that has a
-// script of its own, which is enough to find a font by.
+// The characters that the next font is for. Unless all of them are needed, they
+// go up to the first one that has a script of its own, which is enough to find
+// a font by.
 FontFallbackIterator::HintCharList CollectFallbackHintChars(
     std::u16string_view text,
-    const ReshapeQueue& reshape_queue) {
+    const ReshapeQueue& reshape_queue,
+    bool needs_hint_list) {
   FontFallbackIterator::HintCharList hint;
   for (const ReshapeQueueItem& item : reshape_queue) {
     if (item.action == ReshapeQueueItemAction::kNextFont) {
@@ -390,7 +396,7 @@ FontFallbackIterator::HintCharList CollectFallbackHintChars(
       UChar32 character;
       U16_NEXT_OR_FFFD(part, i, part.size(), character);
       hint.push_back(character);
-      if (!IsCommonOrInheritedScript(character)) {
+      if (!needs_hint_list && !IsCommonOrInheritedScript(character)) {
         return hint;
       }
     }
@@ -470,20 +476,51 @@ HarfBuzzShaper::HarfBuzzShaper(FontCache& cache,
 
 HarfBuzzShaper::~HarfBuzzShaper() = default;
 
+// static
+std::vector<HarfBuzzShaper::GlyphData> HarfBuzzShaper::GetGlyphData(
+    const SimpleFontData& font,
+    const LayoutLocale& locale,
+    UScriptCode script,
+    bool is_horizontal,
+    std::u16string_view text) {
+  const hb::unique_ptr<hb_buffer_t> buffer(hb_buffer_create());
+  const ShapedRange shaped = ShapeRange(
+      buffer.get(), text, 0, base::checked_cast<uint32_t>(text.size()), {},
+      {.font_data = base::WrapRefCounted(&font)}, locale.HarfBuzzLanguage(),
+      ICUScriptToHBScript(script),
+      is_horizontal ? HB_DIRECTION_LTR : HB_DIRECTION_TTB,
+      VariationSelectorMode::kUseSpecifiedVariationSelector);
+
+  std::vector<GlyphData> glyphs;
+  glyphs.reserve(shaped.infos.size());
+  for (size_t i = 0; i < shaped.infos.size(); ++i) {
+    const hb_glyph_position_t& position = shaped.positions[i];
+    const auto along_line = [is_horizontal](hb_position_t x, hb_position_t y) {
+      // HarfBuzz counts upwards.
+      return is_horizontal ? static_cast<float>(x) / 65536
+                           : -static_cast<float>(y) / 65536;
+    };
+    glyphs.push_back({
+        .cluster = shaped.infos[i].cluster,
+        .glyph = static_cast<Glyph>(shaped.infos[i].codepoint),
+        .advance = along_line(position.x_advance, position.y_advance),
+        .offset = along_line(position.x_offset, position.y_offset),
+    });
+  }
+  return glyphs;
+}
+
 void HarfBuzzShaper::ShapeSegment(const Font& font,
                                   const RunSegmenter::Range& segment,
                                   HanKerning::Options options,
                                   ShapeResultBuilder& result) const {
-  const hb_language_t language =
-      font.description()
-          .locale.value_or(LayoutLocale::GetDefault())
-          .HarfBuzzLanguage();
+  const LayoutLocale& locale = font.description().LocaleOrDefault();
+  const hb_language_t language = locale.HarfBuzzLanguage();
   const hb_script_t script = ICUScriptToHBScript(segment.script);
   const std::vector<hb_feature_t> font_features =
       GetFontFeatures(font.description());
   const hb::unique_ptr<hb_buffer_t> buffer(hb_buffer_create());
-  // Only the part of the segment in the shaping window is looked at. The first
-  // font goes by the style alone, and none of the text asks for it.
+  // Only the part of the segment in the shaping window is shaped.
   const uint32_t window_start = std::max(result.StartIndex(), segment.start);
   const uint32_t window_end = std::min(result.EndIndex(), segment.end);
   CHECK_GT(window_end, window_start);
@@ -495,11 +532,18 @@ void HarfBuzzShaper::ShapeSegment(const Font& font,
 
   ReshapeQueue reshape_queue;
   reshape_queue.push_back({ReshapeQueueItemAction::kNextFont});
-  reshape_queue.push_back({ReshapeQueueItemAction::kRange, window_start,
-                           window_end - window_start});
+  // The first font goes by the style alone, and none of the text asks for it,
+  // unless it is one of the page's faces. All of the segment asks for those,
+  // so that a character beyond the window may begin the load of one, as in
+  // Blink.
+  const bool asks_with_segment = fallback_iterator.NeedsHintList();
+  const uint32_t first_start = asks_with_segment ? segment.start : window_start;
+  const uint32_t first_end = asks_with_segment ? segment.end : window_end;
+  reshape_queue.push_back(
+      {ReshapeQueueItemAction::kRange, first_start, first_end - first_start});
   ShapeResultExtractor extractor(text_, script, reshape_queue, result);
 
-  scoped_refptr<const SimpleFontData> current_font;
+  FontDataForRangeSet current_font;
   FallbackFontStage fallback_stage = FallbackFontStage::kIntermediate;
   VariationSelectorMode variation_selector_mode =
       VariationSelectorMode::kUseSpecifiedVariationSelector;
@@ -520,15 +564,15 @@ void HarfBuzzShaper::ShapeSegment(const Font& font,
             VariationSelectorMode::kIgnoreVariationSelector;
       }
 
-      const FontFallbackIterator::HintCharList hint =
-          CollectFallbackHintChars(text_, reshape_queue);
+      const FontFallbackIterator::HintCharList hint = CollectFallbackHintChars(
+          text_, reshape_queue, fallback_iterator.NeedsHintList());
       if (hint.empty()) {
         // Give up shaping since we cannot retrieve a font fallback
         // font without a hintlist.
         break;
       }
       current_font = fallback_iterator.Next(hint);
-      if (!current_font) {
+      if (!current_font.font_data) {
         break;
       }
       extractor.DidChangeFont();
@@ -539,12 +583,14 @@ void HarfBuzzShaper::ShapeSegment(const Font& font,
       fallback_stage = ChangeStageToLast(fallback_stage);
     }
 
-    const uint32_t shape_start = item.start_index;
-    const uint32_t shape_end = item.start_index + item.num_characters;
+    const uint32_t shape_start = std::max(window_start, item.start_index);
+    const uint32_t shape_end =
+        std::min(window_end, item.start_index + item.num_characters);
     CHECK_GT(shape_end, shape_start);
 
+    const SimpleFontData& font_data = *current_font.font_data;
     const CanvasRotationInVertical canvas_rotation =
-        CanvasRotationForRun(current_font->platform_data().Orientation(),
+        CanvasRotationForRun(font_data.platform_data().Orientation(),
                              segment.render_orientation, font.description());
     const hb_direction_t direction = HarfBuzzDirection(
         font.description().orientation, canvas_rotation, result.Direction());
@@ -555,7 +601,7 @@ void HarfBuzzShaper::ShapeSegment(const Font& font,
       const bool is_at_start = result.StartIndex() == shape_start;
       std::vector<uint32_t> indices;
       is_han_kerning_computed = han_kerning.AppendIndices(
-          shape_start, shape_end, *current_font, features,
+          shape_start, shape_end, font_data, locale, features,
           {.is_horizontal = is_horizontal,
            .is_line_start = options.is_line_start && is_at_start,
            .apply_start = options.apply_start && is_at_start,
@@ -570,10 +616,15 @@ void HarfBuzzShaper::ShapeSegment(const Font& font,
       }
     }
 
+    const std::vector<hb_feature_t> descriptor_features =
+        ToFeatures(font_data.platform_data().key().feature_settings);
+    features.insert(features.begin(), descriptor_features.begin(),
+                    descriptor_features.end());
+
     extractor.Extract(ShapeRange(buffer.get(), text_, shape_start, shape_end,
-                                 features, *current_font, language, script,
+                                 features, current_font, language, script,
                                  direction, variation_selector_mode),
-                      current_font, canvas_rotation, fallback_stage);
+                      current_font.font_data, canvas_rotation, fallback_stage);
 
     if (is_han_kerning_computed) {
       result.AddUnsafeToBreak(han_kerning.TakeUnsafeToBreakBefore());

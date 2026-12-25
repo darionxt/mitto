@@ -166,6 +166,52 @@ bool LayoutObject::IsDescendantOf(const LayoutObject* ancestor) const {
   return false;
 }
 
+bool LayoutObject::IsBeforeInPreOrder(const LayoutObject& other) const {
+  DCHECK_NE(this, &other);
+  const auto depth = [](const LayoutObject* object) {
+    int count = 0;
+    for (; object; object = object->Parent()) {
+      ++count;
+    }
+    return count;
+  };
+  // The children of the nearest common ancestor that the two are in, null for
+  // the one that is the ancestor.
+  const LayoutObject* ancestor = this;
+  const LayoutObject* other_ancestor = &other;
+  const LayoutObject* last = nullptr;
+  const LayoutObject* other_last = nullptr;
+  const int difference = depth(this) - depth(&other);
+  for (int i = 0; i < difference; ++i) {
+    last = ancestor;
+    ancestor = ancestor->Parent();
+  }
+  for (int i = 0; i < -difference; ++i) {
+    other_last = other_ancestor;
+    other_ancestor = other_ancestor->Parent();
+  }
+  while (ancestor != other_ancestor) {
+    last = ancestor;
+    ancestor = ancestor->Parent();
+    other_last = other_ancestor;
+    other_ancestor = other_ancestor->Parent();
+  }
+  DCHECK(ancestor);
+  if (!last) {
+    return true;
+  }
+  if (!other_last) {
+    return false;
+  }
+  for (const LayoutObject* sibling = last->NextSibling(); sibling;
+       sibling = sibling->NextSibling()) {
+    if (sibling == other_last) {
+      return true;
+    }
+  }
+  return false;
+}
+
 LayoutView* LayoutObject::View() const {
   const LayoutObject* root = this;
   while (root->Parent()) {
@@ -329,11 +375,16 @@ Document& LayoutObject::GetDocument() const {
   return node_->GetDocument();
 }
 
-void LayoutObject::SetStyle(scoped_refptr<const ComputedStyle> new_style) {
+void LayoutObject::SetStyle(scoped_refptr<const ComputedStyle> new_style,
+                            ApplyStyleChanges apply_changes) {
   if (style_ == new_style) {
     return;
   }
-  if (style_ && *style_ == *new_style) {
+  // Only layout can tell what anchors make of a style, so one that looks like
+  // the old one can give another place.
+  if (apply_changes == ApplyStyleChanges::kNo ||
+      (style_ && *style_ == *new_style &&
+       !new_style->HasAnchorFunctionsWithoutEvaluator())) {
     style_ = std::move(new_style);
     return;
   }
@@ -438,6 +489,8 @@ LayoutBox* LayoutObject::EnclosingBox() const {
 void LayoutObject::SetNeedsLayout(MarkingBehavior mark_parents) {
   const bool already_needed_layout = self_needs_full_layout_;
   self_needs_full_layout_ = true;
+  is_subgrid_min_max_sizes_cache_dirty_ = true;
+  is_table_column_constraints_dirty_ = true;
   if (!already_needed_layout && mark_parents == kMarkContainerChain) {
     MarkContainerChainForLayout();
   }
@@ -451,6 +504,8 @@ void LayoutObject::SetNeedsLayoutAndIntrinsicWidthsRecalc() {
 void LayoutObject::SetChildNeedsLayout(MarkingBehavior mark_parents) {
   const bool already_needed_layout = child_needs_full_layout_;
   child_needs_full_layout_ = true;
+  is_subgrid_min_max_sizes_cache_dirty_ = true;
+  is_table_column_constraints_dirty_ = true;
   if (!already_needed_layout && mark_parents == kMarkContainerChain) {
     MarkContainerChainForLayout();
   }
@@ -504,6 +559,8 @@ void LayoutObject::MarkContainerChainForLayout() {
         return;
       }
       object->child_needs_full_layout_ = true;
+      object->is_subgrid_min_max_sizes_cache_dirty_ = true;
+      object->is_table_column_constraints_dirty_ = true;
     }
     last = object;
     object = container;
@@ -600,6 +657,9 @@ void LayoutObject::SetDocumentForAnonymous(Document& document) {
 
 void LayoutObject::StyleDidChange(const ComputedStyle* old_style,
                                   const ComputedStyle& new_style) {
+  if (new_style.AnchorName()) {
+    MarkMayContainAnchor();
+  }
   // A box that gets its first style is not in the tree yet, and gets its mark
   // as it goes in.
   if (!old_style) {
@@ -611,8 +671,26 @@ void LayoutObject::StyleDidChange(const ComputedStyle* old_style,
       old_style->GetPosition() != new_style.GetPosition()) {
     MarkContainerChainForLayout();
   }
-  if (NeedsLayoutAfter(*old_style, new_style)) {
+  if (new_style.HasAnchorFunctionsWithoutEvaluator() ||
+      NeedsLayoutAfter(*old_style, new_style)) {
     SetNeedsLayoutAndIntrinsicWidthsRecalc();
+  }
+}
+
+void LayoutObject::InsertedIntoTree() {
+  const Node* const node = GetNode();
+  if (node && node->IsElementNode() &&
+      static_cast<const Element*>(node)->MayBeImplicitAnchor()) {
+    MarkMayContainAnchor();
+  } else if (MayContainAnchor()) {
+    Parent()->MarkMayContainAnchor();
+  }
+}
+
+void LayoutObject::MarkMayContainAnchor() {
+  for (LayoutObject* object = this; object && !object->MayContainAnchor();
+       object = object->Parent()) {
+    object->may_contain_anchor_ = true;
   }
 }
 

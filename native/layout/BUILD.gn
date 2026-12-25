@@ -53,6 +53,8 @@ source_set("geometry") {
 # heap.
 executable("layout_test") {
   sources = [
+    "//mitto/test/css/css_test_helpers.cc",
+    "//mitto/test/css/css_test_helpers.h",
     "//mitto/test/fonts/font_test_helpers.cc",
     "//mitto/test/fonts/font_test_helpers.h",
     "//mitto/test/layout/absolute_utils_test.cc",
@@ -68,6 +70,7 @@ executable("layout_test") {
     "//mitto/test/layout/flex_layout_algorithm_test.cc",
     "//mitto/test/layout/fragment_items_test.cc",
     "//mitto/test/layout/geometry_for_test.h",
+    "//mitto/test/layout/grid_layout_algorithm_test.cc",
     "//mitto/test/layout/grid_track_collection_test.cc",
     "//mitto/test/layout/heap_value_vector_test.cc",
     "//mitto/test/layout/inline_cursor_test.cc",
@@ -98,6 +101,7 @@ executable("layout_test") {
     "//mitto/test/layout/offset_mapping_test.cc",
     "//mitto/test/layout/out_of_flow_layout_part_test.cc",
     "//mitto/test/layout/paragraph_line_breaker_test.cc",
+    "//mitto/test/layout/path_test.cc",
     "//mitto/test/layout/rect_test.cc",
     "//mitto/test/layout/relative_utils_test.cc",
     "//mitto/test/layout/ruby_utils_test.cc",
@@ -106,8 +110,11 @@ executable("layout_test") {
     "//mitto/test/layout/scrollbars_test.cc",
     "//mitto/test/layout/simplified_layout_algorithm_test.cc",
     "//mitto/test/layout/sticky_position_test.cc",
+    "//mitto/test/layout/table_layout_utils_test.cc",
     "//mitto/test/layout/text_auto_space_test.cc",
     "//mitto/test/layout/writing_mode_converter_test.cc",
+    "//mitto/test/style/test_cascade.cc",
+    "//mitto/test/style/test_cascade.h",
     "//mitto/test/unit_test.cc",
     "//mitto/test/unit_test.h",
     "//mitto/test/unit_test_main.cc",
@@ -115,15 +122,19 @@ executable("layout_test") {
   deps = [
     ":geometry",
     "//base",
+    "//mitto/css:parser",
     "//mitto/dom",
     "//mitto/fonts",
+    "//mitto/fonts:sample",
     "//mitto/geometry",
+    "//mitto/geometry:path",
     "//mitto/page:icu_data",
     "//mitto/page:v8_snapshot",
     "//mitto/style",
     "//mitto/text",
     "//third_party/icu",
     "//ui/gfx/geometry",
+    "//url",
     "//v8",
   ]
 
