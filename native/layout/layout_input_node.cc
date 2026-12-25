@@ -24,6 +24,12 @@ bool LayoutInputNode::IsQuirkyContainer() const {
          (box_->IsBody() || box_->IsTableCell());
 }
 
+bool LayoutInputNode::CanMatchSizeContainerQueries() const {
+  const Node* const node = GetDOMNode();
+  return node && node->IsElementNode() &&
+         Style().IsContainerForSizeContainerQueries();
+}
+
 PhysicalSize LayoutInputNode::InitialContainingBlockSize() const {
   return box_->View()->InitialContainingBlockSize();
 }

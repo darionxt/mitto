@@ -126,9 +126,17 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   // The styles of all elements that have a box, or could have one. `box_tree`
   // hears of each, parents first, or is null where nobody needs the boxes.
   void UpdateStyles(BoxTree* box_tree = nullptr);
+  // RecalcStyleForSizeContainer(): the same for all in `container`, whose size
+  // is another one now, and for its own pseudo-elements.
+  void UpdateStylesIn(Element& container, BoxTree& box_tree);
+  // For a container that has no size any more: whoever asks for the style of an
+  // element in it gets a new one.
+  void ClearStylesIn(Element& container);
   // The number of the state that the last update saw. Each state of each
   // document has its own.
   uint64_t Version() const { return version_; }
+  // The version from which on all styles are made again.
+  uint64_t ValidFrom() const { return valid_from_; }
   // Looks whether anything that styles or boxes go by has changed, and gives
   // the number of the state as it is now.
   uint64_t UpdateVersion();
@@ -159,7 +167,7 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
 
   // What styles turn out to go by while they are resolved, from then on:
   // sibling-index() and sibling-count(), the text of elements, the datalists
-  // that inputs name and the styles of containers.
+  // that inputs name and the styles and sizes of containers.
   void DidAskForSiblingNumbers() { asks_for_sibling_numbers_ = true; }
   void DidAskForTextDirection() { asks_for_text_direction_ = true; }
   void DidAskForElementsById() { asks_for_elements_by_id_ = true; }
@@ -197,6 +205,14 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   KleeneValue EvaluateContainerStyleFeature(Element& container,
                                             PseudoId part,
                                             const MediaQueryExp& feature);
+  // The same for a feature of its size. Those around it must be up to date too.
+  KleeneValue EvaluateContainerSizeFeature(Element& container,
+                                           const MediaQueryExp& feature,
+                                           const ContainerSizeValues& size);
+  // Whether a style has gone by the size of a container, so that only a layout
+  // can tell whether the styles are up to date.
+  bool StyleAffectedByLayout() const { return style_affected_by_layout_; }
+  void SetStyleAffectedByLayout() { style_affected_by_layout_ = true; }
   // What the root element and the viewport start from.
   const ComputedStyle& InitialStyleForElement() const {
     return *initial_element_style_;
@@ -248,6 +264,8 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   // The rules may be others. Each tree tells of its own when it is next asked
   // for them, before a style goes by them.
   void CollectRulesAgain();
+  // UpdateStyles() from `root` on.
+  void UpdateStylesFrom(Element& root, BoxTree* box_tree);
   // Adds what the rules ask about to `rule_features_`, once.
   void AddFeaturesOf(const RuleSet& rules, bool with_structure);
   // Document::ColorSchemeMetaChanged().
@@ -330,6 +348,7 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   // InitialStyleForElement().
   scoped_refptr<const ComputedStyle> initial_element_style_;
   ColorSchemeFlags page_color_schemes_ = ColorSchemeFlags::kNormal;
+  bool style_affected_by_layout_ = false;
 
   // What containers answered to features while the outermost question of
   // EvaluateContainerStyleFeature() is open. A function that asks the next

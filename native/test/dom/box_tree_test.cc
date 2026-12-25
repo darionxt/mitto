@@ -17,6 +17,7 @@
 #include <string_view>
 
 #include "base/check.h"
+#include "base/memory/scoped_refptr.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/utf_string_conversions.h"
@@ -24,6 +25,7 @@
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/css/css_property_id.h"
 #include "mitto/dom/character_data.h"
+#include "mitto/dom/container_query_evaluator.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/html_dialog_element.h"
@@ -104,14 +106,26 @@ class BoxedDocument {
     return boxes;
   }
 
+  const ComputedStyle& StyleOf(std::u16string_view id) const {
+    return document_.StyleOf(id);
+  }
+  // The same for a pseudo-element, after an update.
+  const ComputedStyle& StyleOf(std::u16string_view id,
+                               PseudoId pseudo_id,
+                               std::u16string_view argument = {}) const {
+    return *document_.Engine().EnsurePseudoElementStyle(ById(id), pseudo_id,
+                                                        argument);
+  }
+
   // An update alone.
   void Update() const { tree_->Update(); }
   void Detach() const { tree_->Detach(); }
 
-  // The box of an element after layout, such as "30x40@8,0".
-  std::string Place(std::u16string_view id) const {
+  // The box of an element after layout, such as "30x40@8,0", in a view of
+  // `width`.
+  std::string Place(std::u16string_view id, int width = 800) const {
     tree_->Update();
-    tree_->Layout(PhysicalSize(LayoutUnit(800), LayoutUnit(600)));
+    tree_->Layout(PhysicalSize(LayoutUnit(width), LayoutUnit(600)));
     const auto& box = *To<LayoutBox>(ById(id).GetLayoutObject());
     const PhysicalSize size = box.StitchedSize();
     const PhysicalOffset offset = box.PhysicalLocation();
@@ -869,6 +883,213 @@ TEST(BoxTreeTest, LaysOutWhatChanged) {
   EXPECT_FALSE(document.View().NeedsLayout());
   document.Remove(u"a");
   EXPECT_EQ(document.Place(u"b"), "800x10@0,0");
+}
+
+// Containers.
+
+TEST(BoxTreeTest, SizeOfContainer) {
+  const BoxedDocument document(
+      u"<!DOCTYPE html><style>"
+      u"@container (width > 100px) { #e { width: 10px } }"
+      u"@container (height = 50px) { #e { height: 20px } }</style>"
+      u"<div id=c style='container-type: size; width: 200px; height: 50px'>"
+      u"<div id=e></div></div>");
+  EXPECT_EQ(document.Place(u"e"), "10x20@0,0");
+  EXPECT_FALSE(document.View().NeedsLayout());
+  // Another size leaves the boxes as they are.
+  const LayoutObject* const box = document.ById(u"e").GetLayoutObject();
+  document.SetStyle(u"c", u"container-type: size; width: 90px; height: 50px");
+  EXPECT_EQ(document.Place(u"e"), "90x20@0,0");
+  EXPECT_EQ(document.ById(u"e").GetLayoutObject(), box);
+  // One axis alone.
+  document.SetStyle(u"c",
+                    u"container-type: inline-size; width: 200px; height: 50px");
+  EXPECT_EQ(document.Place(u"e"), "10x0@0,0");
+  document.SetStyle(u"c", u"width: 200px; height: 50px");
+  EXPECT_EQ(document.Place(u"e"), "200x0@0,0");
+}
+
+TEST(BoxTreeTest, SizeOfContainerWithoutBox) {
+  const BoxedDocument document(
+      u"<!DOCTYPE html><style>"
+      u"@container (width > 100px) { #e { width: 10px } }</style>"
+      u"<div id=c style='container-type: size; width: 200px'>"
+      u"<div id=e style='height: 1px'></div></div>");
+  EXPECT_EQ(document.Place(u"e"), "10x1@0,0");
+  document.SetStyle(u"c", u"container-type: size; display: contents");
+  EXPECT_EQ(document.Place(u"e"), "784x1@0,0");
+  // A block in an inline box has no size yet.
+  document.SetStyle(u"c", u"container-type: size; display: inline");
+  document.Place(u"e");
+  EXPECT_TRUE(document.ById(u"e").GetLayoutObject()->Style().Width().IsAuto());
+  document.SetStyle(u"c", u"container-type: size; width: 101px");
+  EXPECT_EQ(document.Place(u"e"), "10x1@0,0");
+}
+
+TEST(BoxTreeTest, BoxesOfContainerQuery) {
+  const BoxedDocument document(
+      u"<!DOCTYPE html><style>"
+      u"@container (width > 100px) { .a { display: none } "
+      u".b { display: contents } #c::after { content: 'x' } }</style>"
+      u"<body><div id=c style='container-type: inline-size; width: 200px'>"
+      u"<i class=a>1</i><i class=b><b>2</b></i></div>");
+  EXPECT_EQ(document.Place(u"c").substr(0, 4), "200x");
+  EXPECT_EQ(Describe(*document.ById(u"c").GetLayoutObject()),
+            "div#c(b('2') ::after('x'))");
+  document.SetStyle(u"c", u"container-type: inline-size; width: 100px");
+  EXPECT_EQ(document.Place(u"c").substr(0, 4), "100x");
+  EXPECT_EQ(Describe(*document.ById(u"c").GetLayoutObject()),
+            "div#c(i('1') i(b('2')))");
+}
+
+TEST(BoxTreeTest, ContainersInContainer) {
+  const BoxedDocument document(
+      u"<!DOCTYPE html><style>"
+      u"@container (width > 100px) { #i { width: 50px } }"
+      u"@container (width = 50px) { #e { height: 10px } }</style>"
+      u"<div id=o style='container-type: inline-size; width: 200px'>"
+      u"<div id=i style='container-type: inline-size'><div id=e></div>"
+      u"<div id=u style='width: 10cqw; height: 1px'></div></div></div>");
+  EXPECT_EQ(document.Place(u"e"), "50x10@0,0");
+  EXPECT_EQ(document.Place(u"u"), "5x1@0,10");
+  document.SetStyle(u"o", u"container-type: inline-size; width: 80px");
+  EXPECT_EQ(document.Place(u"e"), "80x0@0,0");
+  EXPECT_EQ(document.Place(u"u"), "8x1@0,0");
+}
+
+// Another size of a container makes no new styles where its queries come to the
+// same, which containers in containers would each do again.
+TEST(BoxTreeTest, SizesOfContainerWithSameResults) {
+  const BoxedDocument document(
+      u"<!DOCTYPE html><style>body { margin: 0 }"
+      u"@container (width > 100px) { #e { height: 1px } }"
+      u"@container (height > 100px) { #e { height: 2px } }</style>"
+      u"<div style='container-type: size; height: 50px'><div id=e></div>"
+      u"</div>");
+  // The view gives the container another size, and no element another style.
+  const auto style_at = [&](int width) {
+    document.Place(u"e", width);
+    return base::WrapRefCounted(document.ById(u"e").BoxStyle());
+  };
+  const auto wide = style_at(200);
+  EXPECT_EQ(document.Place(u"e", 200), "200x1@0,0");
+  EXPECT_EQ(style_at(150), wide);
+  const auto narrow = style_at(90);
+  EXPECT_EQ(document.Place(u"e", 90), "90x0@0,0");
+  EXPECT_NE(narrow, wide);
+  EXPECT_EQ(style_at(80), narrow);
+  // A unit goes by any size.
+  document.SetStyle(u"e", u"height: 10cqw");
+  const auto with_unit = style_at(90);
+  EXPECT_EQ(document.Place(u"e", 90), "90x9@0,0");
+  EXPECT_NE(style_at(80), with_unit);
+  EXPECT_EQ(document.Place(u"e", 80), "80x8@0,0");
+}
+
+// What `content-visibility` hides has no boxes, but a container in it keeps its
+// size while it could have a box.
+TEST(BoxTreeTest, SizeOfContainerInHiddenContent) {
+  const BoxedDocument document(
+      u"<!DOCTYPE html><style>"
+      u"@container (width > 100px) { #e { color: red } }"
+      u"#c { container-type: inline-size; width: 200px }</style><div id=o>"
+      u"<div id=c><p id=e style='font-size: 10cqw'></p></div></div>");
+  const auto expect = [&](std::string_view style) {
+    EXPECT_EQ(ValuesOf(document.StyleOf(u"e"), style), style);
+  };
+  document.Place(u"e");
+  expect("font-size: 20px; color: rgb(255, 0, 0)");
+  document.SetStyle(u"o", u"content-visibility: hidden");
+  document.Update();
+  EXPECT_FALSE(document.ById(u"c").GetLayoutObject());
+  expect("font-size: 20px; color: rgb(255, 0, 0)");
+  for (const std::u16string_view display : {u"none", u"contents"}) {
+    document.SetStyle(u"c", base::StrCat({u"display: ", display}));
+    document.Update();
+    expect("font-size: 80px; color: rgb(0, 0, 0)");
+    document.SetStyle(u"c", u"");
+    document.Update();
+    expect("font-size: 20px; color: rgb(255, 0, 0)");
+  }
+  // One that gets another size comes back with that.
+  document.SetStyle(u"c", u"width: 90px");
+  document.SetStyle(u"o", u"");
+  document.Place(u"e");
+  expect("font-size: 9px; color: rgb(0, 0, 0)");
+  // It loses the size with the box that hides it.
+  document.SetStyle(u"o", u"content-visibility: hidden");
+  document.Update();
+  document.SetStyle(u"o", u"content-visibility: hidden; display: none");
+  document.Update();
+  expect("font-size: 80px; color: rgb(0, 0, 0)");
+}
+
+// A container forgets the queries of a style sheet that is gone.
+TEST(BoxTreeTest, SizeOfContainerInReplacedStyleSheets) {
+  const BoxedDocument document(
+      u"<!DOCTYPE html><style id=s></style>"
+      u"<div id=o style='container-type: inline-size; width: 200px'>"
+      u"<div id=e></div></div>");
+  for (const std::u16string_view width : {u"100px", u"110px", u"120px"}) {
+    document.ById(u"s").SetTextContent(base::StrCat(
+        {u"@container (width > ", width, u") { #e { height: 10cqw } }"}));
+    EXPECT_EQ(document.Place(u"e"), "200x20@0,0");
+    const ContainerSize& size = *document.ById(u"o").GetContainerSize();
+    EXPECT_EQ(size.results.size(), 1u);
+    EXPECT_TRUE(size.is_referenced_by_unit);
+  }
+  document.ById(u"s").SetTextContent(
+      u"@container (width > 130px) { #e { height: 7px } }");
+  EXPECT_EQ(document.Place(u"e"), "200x7@0,0");
+  EXPECT_FALSE(document.ById(u"o").GetContainerSize()->is_referenced_by_unit);
+}
+
+// The boxes of some pseudo-elements stand beside that of their element, whose
+// size so tells them nothing, but not those of the root element.
+TEST(BoxTreeTest, SizeContainersOfPseudoElements) {
+  const BoxedDocument document(
+      u"<!DOCTYPE html><html id=r><style>"
+      u"html, div { container-type: inline-size; color: black }"
+      u"html { --a: 0 } #o { width: 400px } #i { width: 200px; --a: 1 }"
+      u"::before, ::scroll-marker-group, ::scroll-button(left)"
+      u"{ font-size: 10cqw }"
+      u"@container (width > 300px) {"
+      u"::before, ::scroll-marker-group, ::scroll-button(left)"
+      u"{ color: red } }"
+      u"@container style(--a: 1) {"
+      u"::before, ::scroll-marker-group, ::scroll-button(left)"
+      u"{ line-height: 7px } }"
+      u"</style><div id=o><div id=i></div></div>");
+  document.Place(u"i");
+  const auto expect = [](const ComputedStyle& style, std::string_view values) {
+    EXPECT_EQ(ValuesOf(style, values), values);
+  };
+  expect(document.StyleOf(u"i", kPseudoIdBefore),
+         "font-size: 20px; color: rgb(0, 0, 0); line-height: 7px");
+  // A query of style() asks the element itself all the same.
+  constexpr std::string_view kBesideIt =
+      "font-size: 40px; color: rgb(255, 0, 0); line-height: 7px";
+  expect(document.StyleOf(u"i", kPseudoIdScrollMarkerGroup), kBesideIt);
+  expect(document.StyleOf(u"i", kPseudoIdScrollButton, u"left"), kBesideIt);
+  constexpr std::string_view kInRoot =
+      "font-size: 80px; color: rgb(255, 0, 0); line-height: normal";
+  expect(document.StyleOf(u"r", kPseudoIdBefore), kInRoot);
+  expect(document.StyleOf(u"r", kPseudoIdScrollMarkerGroup), kInRoot);
+  expect(document.StyleOf(u"r", kPseudoIdScrollButton, u"left"), kInRoot);
+}
+
+// An element between the container and the unit keeps its style.
+TEST(BoxTreeTest, NewContainerFarAboveAUnit) {
+  const BoxedDocument document(
+      u"<!DOCTYPE html><style>.c { container-type: inline-size }</style>"
+      u"<div class=c style='width: 200px'><div id=i style='width: 100px'>"
+      u"<div><div id=e style='width: 50cqw; height: 1px'></div></div></div>"
+      u"</div>");
+  EXPECT_EQ(document.Place(u"e"), "100x1@0,0");
+  document.SetClass(u"i", u"c");
+  EXPECT_EQ(document.Place(u"e"), "50x1@0,0");
+  document.SetClass(u"i", u"");
+  EXPECT_EQ(document.Place(u"e"), "100x1@0,0");
 }
 
 // Positioned boxes and the top layer.

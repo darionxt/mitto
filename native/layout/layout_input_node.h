@@ -178,6 +178,9 @@ class LayoutInputNode {
     return box_->ShouldApplyBlockSizeContainment();
   }
 
+  // Whether the box is one that @container asks for its size.
+  bool CanMatchSizeContainerQueries() const;
+
   LogicalAxes ContainedAxes() const {
     LogicalAxes axes = kLogicalAxesNone;
     if (ShouldApplyInlineSizeContainment())

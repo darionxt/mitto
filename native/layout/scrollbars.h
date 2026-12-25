@@ -147,6 +147,11 @@ class Scrollbars {
 
   // Adds and removes those that the style alone decides.
   void UpdateAfterStyleChange(const LayoutBox& box);
+  // Adds a vertical one to the viewport, `box`, if it is one that comes and
+  // goes with the content. The first layout with a body starts with it, so a
+  // page that fits without one is laid out twice, and a page that fits only
+  // without one keeps it.
+  void ForceVerticalForFirstLayout(const LayoutBox& box);
   // Adds and removes them by what the last layout of the box came to. Returns
   // whether one came or went that takes room in the box's inline direction.
   bool UpdateAfterLayout(const LayoutBox& box);
