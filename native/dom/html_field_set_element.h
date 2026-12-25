@@ -63,6 +63,8 @@ class HTMLFieldSetElement final : public HTMLFormControlElement {
 
   // Node: a fieldset is never disabled itself.
   bool IsDisabledFormControl() const override;
+  // Element: focusable as an HTML element is, by a tabindex.
+  FocusableState SupportsFocus() const override;
   void ChildrenChanged(ChildrenChangeType type,
                        Node& child,
                        bool by_parser) override;

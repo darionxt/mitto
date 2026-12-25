@@ -1,0 +1,1 @@
+- A Page, whose API stays private, gives an element's `innerText` and `outerText` as Chrome 157 does, the text as it is rendered, where both gave a default, and sets them. A script's `innerText` holds a string to Trusted Types, as `"HTMLScriptElement innerText"` ([runtime.md](docs/runtime.md#what-the-dom-has)).

@@ -8,7 +8,7 @@
 
 #include "base/functional/callback.h"
 #include "base/memory/ref_counted.h"
-#include "mitto/fonts/font_files.h"
+#include "mitto/fonts/font_tables.h"
 
 namespace mitto::fonts {
 

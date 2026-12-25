@@ -12,6 +12,7 @@
 #include "mitto/layout/inline/fragment_item.h"
 #include "mitto/layout/inline/physical_line_box_fragment.h"
 #include "mitto/layout/layout_box.h"
+#include "mitto/layout/layout_text_combine.h"
 #include "mitto/layout/map_coordinates.h"
 #include "mitto/layout/physical_box_fragment.h"
 #include "ui/gfx/geometry/rect_f.h"
@@ -125,6 +126,12 @@ void ScrollableOverflowCalculator::AddItems(
     base::span<const FragmentItem> items) {
   bool has_hanging = false;
   PhysicalRect line_rect;
+
+  // |LayoutTextCombine| doesn't not cause scrollable overflow because
+  // combined text fits in 1em by using width variant font or scaling.
+  if (IsA<LayoutTextCombine>(layout_object)) [[unlikely]] {
+    return;
+  }
 
   for (const FragmentItem& item : items) {
     if (item.IsHiddenDueToLayout()) {

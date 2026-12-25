@@ -32,6 +32,7 @@
 
 #include "mitto/layout/inline/inline_layout_algorithm.h"
 
+#include <algorithm>
 #include <optional>
 #include <utility>
 
@@ -39,6 +40,7 @@
 #include "base/containers/span.h"
 #include "base/dcheck_is_on.h"
 #include "mitto/dom/document.h"
+#include "mitto/fonts/font.h"
 #include "mitto/layout/block_node.h"
 #include "mitto/layout/constraint_space.h"
 #include "mitto/layout/exclusions/exclusion_space.h"
@@ -61,6 +63,7 @@
 #include "mitto/layout/inline/logical_line_container.h"
 #include "mitto/layout/inline/logical_line_item.h"
 #include "mitto/layout/inline/paragraph_line_breaker.h"
+#include "mitto/layout/inline/ruby_utils.h"
 #include "mitto/layout/inline/score_line_break_context.h"
 #include "mitto/layout/inline/score_line_breaker.h"
 #include "mitto/layout/layout_block_flow.h"
@@ -75,6 +78,7 @@
 #include "mitto/layout/space_utils.h"
 #include "mitto/layout/unpositioned_float.h"
 #include "mitto/style/computed_style.h"
+#include "mitto/style/style_font.h"
 
 namespace mitto {
 
@@ -340,7 +344,8 @@ void InlineLayoutAlgorithm::PrepareBoxStates(
 
   // If not, rebuild the box states for the break token.
   box_states_ = context_->ResetBoxStates();
-  LogicalLineBuilder(Node(), GetConstraintSpace(), box_states_, context_)
+  LogicalLineBuilder(Node(), GetConstraintSpace(), break_token, box_states_,
+                     context_)
       .RebuildBoxStates(line_info, 0u, break_token->StartItemIndex());
 }
 
@@ -376,8 +381,8 @@ void InlineLayoutAlgorithm::CreateLine(const LineLayoutOpportunity& opportunity,
   // Clear the current line without releasing the buffer.
   line_container->Shrink();
 
-  LogicalLineBuilder line_builder(Node(), GetConstraintSpace(), box_states_,
-                                  context_);
+  LogicalLineBuilder line_builder(Node(), GetConstraintSpace(), GetBreakToken(),
+                                  box_states_, context_);
   line_builder.CreateLine(line_info, line_box, this);
 
   const LayoutUnit hang_width = line_info->HangWidth();
@@ -394,13 +399,38 @@ void InlineLayoutAlgorithm::CreateLine(const LineLayoutOpportunity& opportunity,
 
   // Force an editable empty line or a line with ruby annotations to have
   // metrics, so that is has a height.
-  if (line_info->HasLineEvenIfEmpty()) [[unlikely]] {
+  if (line_info->HasLineEvenIfEmpty() || !box_states_->RubyColumnList().empty())
+      [[unlikely]] {
     box_states_->LineBoxState().EnsureTextMetrics(
         line_info->LineStyle(), *box_states_->LineBoxState().font,
         baseline_type_);
   }
 
   const FontHeight& line_box_metrics = box_states_->LineBoxState().metrics;
+
+  if ((Node().HasRuby() || Node().HasTextEmphasis()) &&
+      !line_info->IsEmptyLine()) [[unlikely]] {
+    std::optional<FontHeight> annotation_metrics;
+    HeapValueVector<cppgc::Member<LogicalRubyColumn>>& column_list =
+        box_states_->RubyColumnList();
+    if (!column_list.empty()) {
+      UpdateRubyColumnInlinePositions(*line_box, inline_size, column_list);
+      RubyBlockPositionCalculator calculator;
+      calculator.GroupLines(column_list)
+          .PlaceLines(*line_box, line_box_metrics)
+          .AddLinesTo(*line_container);
+      annotation_metrics = calculator.AnnotationMetrics();
+      calculator.UpdateColumnLayoutAnnotationMetrics(column_list);
+    }
+
+    SetTextEmphasisAnnotationMetrics(column_list, *line_box);
+    line_info->SetAnnotationBlockStartAdjustment(SetAnnotationOverflow(
+        *line_info, *line_box, line_box_metrics, annotation_metrics));
+  } else if (GetConstraintSpace().ContainsAnnotations() &&
+             line_info->IsLastLine() && !line_info->IsEmptyLine()) {
+    line_info->SetAnnotationBlockStartAdjustment(SetAnnotationOverflow(
+        *line_info, *line_box, line_box_metrics, std::nullopt));
+  }
 
   // Truncate the line if:
   //  - 'text-overflow: ellipsis' is set and we *aren't* a line-clamp context.
@@ -455,7 +485,9 @@ void InlineLayoutAlgorithm::CreateLine(const LineLayoutOpportunity& opportunity,
   // needed the line height to correctly determine their final position.
   if (line_builder.HasFloatingItems()) {
     DCHECK(!line_info->IsBlockInInline());
-    PlaceFloatingObjects(line_box_metrics, opportunity, line_info, line_box);
+    PlaceFloatingObjects(line_box_metrics, opportunity,
+                         line_info->AnnotationBlockStartAdjustment(), line_info,
+                         line_box);
   }
 
   // Apply any relative positioned offsets to *items* which have relative
@@ -464,9 +496,15 @@ void InlineLayoutAlgorithm::CreateLine(const LineLayoutOpportunity& opportunity,
   if (line_builder.HasRelativePositionedItems()) {
     PlaceRelativePositionedItems(GetConstraintSpace(), line_box);
   }
+  for (const LogicalLineContainer::AnnotationLine& annotation_line :
+       line_container->AnnotationLineList()) {
+    PlaceRelativePositionedItems(GetConstraintSpace(),
+                                 annotation_line.line_items.Get());
+  }
 
   // Apply any relative positioned offsets to any boxes (and their children).
-  box_states_->ApplyRelativePositioning(GetConstraintSpace(), line_box);
+  box_states_->ApplyRelativePositioning(GetConstraintSpace(), line_box,
+                                        /*parent_offset=*/nullptr);
 
   // Create box fragments if needed. After this point forward, |line_box| is a
   // tree structure.
@@ -476,6 +514,7 @@ void InlineLayoutAlgorithm::CreateLine(const LineLayoutOpportunity& opportunity,
   box_states_->CreateBoxFragments(GetConstraintSpace(), line_box,
                                   line_box_metrics.LineHeight(),
                                   line_info->IsBlockInInline());
+  box_states_->ClearRubyColumnList();
 
   // Update item index of the box states in the context.
   context_->SetItemIndex(line_info->ItemsData().items,
@@ -516,17 +555,25 @@ void InlineLayoutAlgorithm::CreateLine(const LineLayoutOpportunity& opportunity,
   // at 0. Move them to the final baseline position, and set the logical top of
   // the line box to the line top.
   //
-  // Convert baseline relative block offset of `LogicalLineItem::rect` to
-  // to line box relative block offset.
-  line_container->MoveInBlockDirection(line_box_metrics.ascent);
+  // For text-combine-upright:all, the block offset should be zero to make
+  // combined text in 1em x 1em box.
+  if (Node().IsTextCombine()) [[unlikely]] {
+    // The effective size of combined text is 1em square[1]
+    // [1] https://drafts.csswg.org/css-writing-modes-3/#text-combine-layout
+    const LayoutUnit one_em = Node().Style().ComputedFontSizeAsFixed();
+    inline_size = std::min(inline_size, one_em);
+  } else {
+    // Convert baseline relative block offset of `LogicalLineItem::rect` to
+    // to line box relative block offset.
+    line_container->MoveInBlockDirection(line_box_metrics.ascent);
+  }
 
   container_builder_.SetInlineSize(inline_size);
 }
 
 // Blink scales the trimmed metrics of a line of `text-fit`, and cancels the
-// adjustments of the block start for ruby annotations and the initial letter,
-// which come with them.
-void InlineLayoutAlgorithm::ApplyTextBoxTrim(const LineInfo& line_info,
+// adjustment of the block start for the initial letter, which come with them.
+void InlineLayoutAlgorithm::ApplyTextBoxTrim(LineInfo& line_info,
                                              bool is_truncated) {
   const ConstraintSpace& space = GetConstraintSpace();
   if (line_info.BlockInInlineLayoutResult()) {
@@ -576,6 +623,11 @@ void InlineLayoutAlgorithm::ApplyTextBoxTrim(const LineInfo& line_info,
             ? offset_for_trimming_box +
                   container_builder_.LineBoxBfcBlockOffset().value()
             : offset_for_trimming_box);
+
+    // Cancel adjusting the block start for the Ruby annotation. The use of the
+    // `text-box-trim` accepts the risk of collisions for the finer control of
+    // the alignment of the body text in the block direction.
+    line_info.SetAnnotationBlockStartAdjustment(LayoutUnit());
   }
 
   if (should_apply_end) {
@@ -736,6 +788,7 @@ void InlineLayoutAlgorithm::PlaceOutOfFlowObjects(
 void InlineLayoutAlgorithm::PlaceFloatingObjects(
     const FontHeight& line_box_metrics,
     const LineLayoutOpportunity& opportunity,
+    LayoutUnit ruby_block_start_adjust,
     LineInfo* line_info,
     LogicalLineItems* line_box) {
   DCHECK(line_info->IsEmptyLine() || !line_box_metrics.IsEmpty())
@@ -751,8 +804,9 @@ void InlineLayoutAlgorithm::PlaceFloatingObjects(
 
   const LayoutUnit bfc_line_offset = container_builder_.BfcLineOffset();
   const LayoutUnit bfc_block_offset =
-      line_info->IsEmptyLine() ? GetConstraintSpace().ExpectedBfcBlockOffset()
-                               : line_info->GetBfcOffset().block_offset;
+      line_info->IsEmptyLine()
+          ? GetConstraintSpace().ExpectedBfcBlockOffset()
+          : line_info->GetBfcOffset().block_offset + ruby_block_start_adjust;
 
   for (LogicalLineItem& child : *line_box) {
     // We need to position any floats which should be on the "next" line now.
@@ -794,8 +848,7 @@ void InlineLayoutAlgorithm::PlaceFloatingObjects(
 // Apply `text-align` property to the line.
 // Returns the aligned offset.
 //
-// Blink justifies the bases and texts of ruby, and SVG text, in their own ways,
-// which come with them.
+// Blink justifies SVG text in its own way, which comes with it.
 LayoutUnit InlineLayoutAlgorithm::ApplyTextAlign(LineInfo* line_info) {
   // LineInfo::WidthForAlignment may return a negative value, as text-indent
   // can accept negative values. We need to use this un-clamped value for
@@ -805,6 +858,9 @@ LayoutUnit InlineLayoutAlgorithm::ApplyTextAlign(LineInfo* line_info) {
 
   ETextAlign text_align = line_info->TextAlign();
   if (text_align == ETextAlign::kJustify) {
+    // The bases and texts of ruby go through ApplyRubyAlign() instead.
+    DCHECK(!line_info->IsRubyBase());
+    DCHECK(!line_info->IsRubyText());
     const std::optional<LayoutUnit> offset =
         ApplyJustification(space, JustificationTarget::kNormal, line_info);
     if (offset) {
@@ -816,6 +872,57 @@ LayoutUnit InlineLayoutAlgorithm::ApplyTextAlign(LineInfo* line_info) {
   }
 
   return LineOffsetForTextAlign(text_align, line_info->BaseDirection(), space);
+}
+
+LayoutUnit InlineLayoutAlgorithm::SetAnnotationOverflow(
+    const LineInfo& line_info,
+    const LogicalLineItems& line_box,
+    const FontHeight& line_box_metrics,
+    std::optional<FontHeight> annotation_font_height) {
+  const ComputedStyle& line_style = line_info.LineStyle();
+  AnnotationMetrics annotation_metrics = ComputeAnnotationOverflow(
+      line_box, line_box_metrics, LayoutUnit(line_style.ComputedFontSize()),
+      annotation_font_height);
+  if (IsFlippedLinesWritingMode(line_style.GetWritingMode())) {
+    std::swap(annotation_metrics.overflow_over,
+              annotation_metrics.overflow_under);
+    std::swap(annotation_metrics.space_over, annotation_metrics.space_under);
+  }
+  const LayoutUnit annotation_overflow_block_start =
+      annotation_metrics.overflow_over;
+  const LayoutUnit annotation_overflow_block_end =
+      annotation_metrics.overflow_under;
+  const LayoutUnit annotation_space_block_start = annotation_metrics.space_over;
+  const LayoutUnit annotation_space_block_end = annotation_metrics.space_under;
+  const LayoutUnit block_start_annotation_space =
+      GetConstraintSpace().BlockStartAnnotationSpace();
+
+  LayoutUnit block_offset_shift = annotation_overflow_block_start;
+  // If the previous line has block-end annotation overflow and this line has
+  // block-start annotation space, shift up the block offset of this line.
+  if (block_start_annotation_space < LayoutUnit() &&
+      annotation_space_block_start) {
+    const LayoutUnit overflow = -block_start_annotation_space;
+    block_offset_shift = -std::min(annotation_space_block_start, overflow);
+  }
+
+  // If this line has block-start annotation overflow and the previous line
+  // has block-end annotation space, borrow the block-end space of the
+  // previous line and shift down the block offset by |overflow - space|.
+  if (annotation_overflow_block_start &&
+      block_start_annotation_space > LayoutUnit()) {
+    block_offset_shift =
+        (annotation_overflow_block_start - block_start_annotation_space)
+            .ClampNegativeToZero();
+  }
+
+  if (annotation_overflow_block_end) {
+    container_builder_.SetAnnotationOverflow(annotation_overflow_block_end);
+  } else if (annotation_space_block_end) {
+    container_builder_.SetBlockEndAnnotationSpace(annotation_space_block_end);
+  }
+
+  return block_offset_shift;
 }
 
 // Blink also asks for a break when the clearance does not fit in the
@@ -1038,13 +1145,28 @@ const LayoutResult* InlineLayoutAlgorithm::Layout() {
     is_line_created = true;
     is_end_paragraph = line_info.IsEndParagraph();
 
-    // Blink adjusts the block start of the line for ruby annotations and the
-    // initial letter here, which no line has yet.
-    const LayoutUnit total_block_size = container_builder_.LineHeight();
+    // Adjust the line BFC block-offset if we have a ruby annotation. Blink also
+    // does so for an initial letter, which no line has yet.
+    const LayoutUnit block_start_adjust =
+        line_info.AnnotationBlockStartAdjustment();
+    if (block_start_adjust) [[unlikely]] {
+      DCHECK(container_builder_.BfcBlockOffset());
+      DCHECK(container_builder_.LineBoxBfcBlockOffset());
+      DCHECK(!line_info.IsEmptyLine());
+      container_builder_.SetLineBoxBfcBlockOffset(
+          line_info.GetBfcOffset().block_offset + block_start_adjust);
+    }
 
     // We now can check the block-size of the fragment, and it fits within the
     // opportunity. Also include the ruby annotations so that they don't
-    // overlap with inline-start floats.
+    // intersect with any floats.
+    const LayoutUnit total_block_size =
+        container_builder_.LineHeight() + block_start_adjust +
+        container_builder_.AnnotationOverflow().ClampNegativeToZero();
+
+    // Now that we have the block-size of the line, we can re-test the layout
+    // opportunity to see if we fit into the (potentially) non-rectangular
+    // shape area.
     if (opportunity.HasShapeExclusions() && !line_info.IsEmptyLine())
         [[unlikely]] {
       const LayoutUnit new_inline_size =

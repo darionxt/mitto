@@ -93,6 +93,7 @@
 #include "mitto/dom/fetch_later.h"
 #include "mitto/dom/fetch_later_result.h"
 #include "mitto/dom/fetcher.h"
+#include "mitto/dom/focus_controller.h"
 #include "mitto/dom/frame.h"
 #include "mitto/dom/frame_loader.h"
 #include "mitto/dom/frame_navigation.h"
@@ -599,6 +600,12 @@ void Window::Stop() {
 }
 
 // Upstream: third_party/blink/renderer/core/frame/dom_window.cc
+void Window::Focus() {
+  if (frame_) {
+    frame_->GetFocusController().FocusDocumentView(frame_);
+  }
+}
+
 void Window::Close() {
   // Only a top-level window, which the incumbent window's document, while its
   // frame shows it, may navigate.

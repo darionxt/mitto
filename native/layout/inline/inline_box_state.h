@@ -13,10 +13,13 @@
 
 #include <stdint.h>
 
+#include <optional>
+#include <utility>
 #include <vector>
 
 #include "base/containers/span.h"
 #include "base/memory/raw_ptr.h"
+#include "mitto/css/computed_style_base_constants.h"
 #include "mitto/dom/heap_value_vector.h"
 #include "mitto/fonts/font_baseline.h"
 #include "mitto/fonts/font_height.h"
@@ -24,6 +27,7 @@
 #include "mitto/layout/geometry/box_strut.h"
 #include "mitto/layout/geometry/logical_rect.h"
 #include "mitto/style/computed_style_constants.h"
+#include "v8/include/cppgc/garbage-collected.h"
 #include "v8/include/cppgc/macros.h"
 #include "v8/include/cppgc/member.h"
 
@@ -42,6 +46,7 @@ class LayoutResult;
 class LineInfo;
 class LogicalLineItems;
 struct InlineItemResult;
+struct LogicalRubyColumn;
 
 // Fragments that require the layout position/size of ancestor are packed in
 // this struct.
@@ -102,6 +107,10 @@ struct InlineBoxState {
                           bool should_apply_over,
                           bool should_apply_under,
                           FontHeight& metrics);
+
+  // How far `text-emphasis` marks reach over or under a text of the style, or
+  // Empty() if it has none.
+  static FontHeight ComputeEmphasisMarkOutsets(const ComputedStyle& style);
 
   uint32_t fragment_start = 0;
   cppgc::Member<const InlineItem> item;
@@ -206,7 +215,25 @@ class InlineLayoutStateStack {
 
   void OnBlockInInline(const FontHeight& metrics, LogicalLineItems* line_box);
 
+  LogicalRubyColumn& CreateRubyColumn();
+  LogicalRubyColumn& RubyColumnAt(uint32_t index) {
+    return *ruby_column_list_[index];
+  }
+  HeapValueVector<cppgc::Member<LogicalRubyColumn>>& RubyColumnList() {
+    return ruby_column_list_;
+  }
+  const HeapValueVector<cppgc::Member<LogicalRubyColumn>>& RubyColumnList()
+      const {
+    return ruby_column_list_;
+  }
+  void ClearRubyColumnList() { ruby_column_list_.resize(0); }
+
   bool HasBoxFragments() const { return !box_data_list_.empty(); }
+
+  // Returns a pair of line-over margin and line-under margin if the outermost
+  // element has non-zero block-axis margin, border, or padding.
+  std::optional<std::pair<LayoutUnit, LayoutUnit>>
+  AnnotationBoxBlockAxisMargins() const;
 
   // Notify when child is inserted at |index| to adjust child indexes.
   void ChildInserted(uint32_t index);
@@ -226,11 +253,20 @@ class InlineLayoutStateStack {
                                     LayoutUnit position,
                                     bool ignore_box_margin_border_padding);
 
+  // This should be called when the corresponding LogicalLineItems are moved in
+  // the block direction, and should be called before CreateBoxFragments().
+  // This is necessary only for annotation lines, which requires to move its
+  // LogicalLineItems in the block direction before calling
+  // CreateBoxFragments().
   void MoveBoxDataInBlockDirection(LayoutUnit diff);
+  // Same for the inline direction.
   void MoveBoxDataInInlineDirection(LayoutUnit diff);
 
-  // Apply relative positioning to the line box items.
-  void ApplyRelativePositioning(const ConstraintSpace&, LogicalLineItems*);
+  // Apply relative positioning to the line box items. `parent_offset` is that
+  // of the base of an annotation's line, or null for the line itself.
+  void ApplyRelativePositioning(const ConstraintSpace&,
+                                LogicalLineItems*,
+                                const LogicalOffset* parent_offset);
 
   // Create box fragments. This function turns a flat list of children into
   // a box tree.
@@ -263,6 +299,8 @@ class InlineLayoutStateStack {
     // The range of child fragments this box contains.
     uint32_t fragment_start = 0;
     uint32_t fragment_end = 0;
+    // Ruby columns in the above range.
+    HeapValueVector<cppgc::Member<LogicalRubyColumn>> ruby_column_list;
 
     cppgc::Member<const InlineItem> item;
     LogicalRect rect;
@@ -337,9 +375,56 @@ class InlineLayoutStateStack {
 
   HeapValueVector<InlineBoxState> stack_;
   HeapValueVector<BoxData> box_data_list_;
+  HeapValueVector<cppgc::Member<LogicalRubyColumn>> ruby_column_list_;
 
   bool is_empty_line_ = false;
   bool has_block_in_inline_ = false;
+};
+
+// Represents a ruby column.  This associates LogicalLineItems for a ruby-base
+// and LogicalLineItems for a ruby-text.
+struct LogicalRubyColumn final
+    : public cppgc::GarbageCollected<LogicalRubyColumn> {
+  LogicalRubyColumn();
+  LogicalRubyColumn(const LogicalRubyColumn&) = delete;
+  LogicalRubyColumn& operator=(const LogicalRubyColumn&) = delete;
+  ~LogicalRubyColumn();
+
+  void Trace(cppgc::Visitor* visitor) const;
+
+  uint32_t EndIndex() const { return start_index + size; }
+  // Nested <ruby>s in `annotation_items`.
+  HeapValueVector<cppgc::Member<LogicalRubyColumn>>& RubyColumnList() {
+    return state_stack.RubyColumnList();
+  }
+  const HeapValueVector<cppgc::Member<LogicalRubyColumn>>& RubyColumnList()
+      const {
+    return state_stack.RubyColumnList();
+  }
+
+  // Start index of a ruby-base for the corresponding LogicalLineItems.
+  uint32_t start_index = 0;
+  // The number of ruby-base items in the corresponding LogicalLineItems.
+  uint32_t size = 0;
+  // Inset values applied after bidi reorder.
+  std::pair<LayoutUnit, LayoutUnit> base_insets;
+
+  cppgc::Member<LogicalLineItems> annotation_items;
+
+  // Height of ruby annotations in this column, accumulated recursively from
+  // nested columns before line layout. Represents the height of the annotations
+  // themselves.
+  FontHeight annotation_metrics;
+
+  // Exact margin of ruby annotations measured from the baseline after line
+  // layout. Represents the physical bounding box height of the annotations
+  // including line alignment shifts. Used for text-emphasis mark layout.
+  FontHeight layout_annotation_metrics;
+
+  // `ruby-position` property value.
+  RubyPosition ruby_position = RubyPosition::kOver;
+
+  InlineLayoutStateStack state_stack;
 };
 
 }  // namespace mitto

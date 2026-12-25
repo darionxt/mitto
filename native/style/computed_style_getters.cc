@@ -34,6 +34,7 @@
 #include "mitto/style/computed_style_getters.h"
 
 #include <algorithm>
+#include <initializer_list>
 #include <set>
 #include <string>
 #include <variant>
@@ -589,6 +590,18 @@ FontHeight ComputedStyleGetters::GetFontHeight() const {
       GetFontBaseline());
 }
 
+float ComputedStyleGetters::ComputedFontSize() const {
+  return GetFontDescription().computed_size;
+}
+
+LayoutUnit ComputedStyleGetters::ComputedFontSizeAsFixed() const {
+  return LayoutUnit::FromFloatRound(ComputedFontSize());
+}
+
+int ComputedStyleGetters::FontSize() const {
+  return static_cast<int>(GetFontDescription().computed_size + 0.5f);
+}
+
 LayoutUnit ComputedStyleGetters::ComputedLineHeightAsFixed() const {
   const Length& line_height = LineHeight();
   // The font's own spacing, for normal.
@@ -597,9 +610,7 @@ LayoutUnit ComputedStyleGetters::ComputedLineHeightAsFixed() const {
         GetFont()->GetFont().PrimaryFont().metrics().line_spacing);
   }
   if (line_height.HasPercent()) {
-    return MinimumValueForLength(
-        line_height,
-        LayoutUnit::FromFloatRound(GetFontDescription().computed_size));
+    return MinimumValueForLength(line_height, ComputedFontSizeAsFixed());
   }
   DCHECK(line_height.IsFixed());
   return LayoutUnit::FromFloatRound(line_height.Pixels());
@@ -693,6 +704,17 @@ TextEmphasisMark ComputedStyleGetters::GetTextEmphasisMark() const {
   const bool is_upright = GetWritingMode() == WritingMode::kVerticalRl ||
                           GetWritingMode() == WritingMode::kVerticalLr;
   return is_upright ? TextEmphasisMark::kSesame : TextEmphasisMark::kDot;
+}
+
+LineLogicalSide ComputedStyleGetters::GetTextEmphasisLineLogicalSide() const {
+  const TextEmphasisPosition position = GetTextEmphasisPosition();
+  if (IsHorizontalWritingMode()) {
+    return IsOver(position) ? LineLogicalSide::kOver : LineLogicalSide::kUnder;
+  }
+  if (GetWritingMode() != WritingMode::kSidewaysLr) {
+    return IsRight(position) ? LineLogicalSide::kOver : LineLogicalSide::kUnder;
+  }
+  return IsLeft(position) ? LineLogicalSide::kOver : LineLogicalSide::kUnder;
 }
 
 mitto::Color ComputedStyleGetters::GetCurrentColor() const {

@@ -61,6 +61,10 @@ class CssValue;
 class LayoutBox;
 class LayoutObject;
 
+// Whether the position of the box, or of one around it, is computed against an
+// inline box, for which layout takes the nearest block container so far.
+bool GoesByInlineContainer(const LayoutObject& object);
+
 class BoxUsedLengths final : public UsedLengths {
   STACK_ALLOCATED();
 

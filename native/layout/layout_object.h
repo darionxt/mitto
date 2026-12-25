@@ -169,6 +169,7 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   bool IsFlexibleBox() const { return HasType(kFlexibleBox); }
   bool IsLayoutBlock() const { return HasType(kBlock); }
   bool IsLayoutBlockFlow() const { return HasType(kBlockFlow); }
+  bool IsLayoutTextCombine() const { return HasType(kTextCombine); }
   bool IsLayoutGrid() const { return HasType(kGrid); }
   bool IsLayoutInline() const { return HasType(kInline); }
   bool IsLayoutReplaced() const { return HasType(kReplaced); }
@@ -190,8 +191,8 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
            IsTableRow() || IsTableSection();
   }
   bool IsDocumentElement() const;
-  // Whether it is the box of an HTML body element.
-  bool IsBody() const { return HasType(kBody); }
+  // Whether it is the box of an HTML body element, whatever its `display`.
+  bool IsBody() const;
   // Whether it is in the top layer, as a modal dialog is.
   bool IsInTopLayer() const;
 
@@ -498,11 +499,11 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
     kTableCol = 1 << 15,
     kTableRow = 1 << 16,
     kTableSection = 1 << 17,
-    kBody = 1 << 18,
     kSemiReplaced = 1 << 19,
     kTextFragment = 1 << 20,
     kQuote = 1 << 21,
     kRuby = 1 << 22,
+    kTextCombine = 1 << 23,
   };
   void AddType(Type type) { types_ |= type; }
   bool HasType(Type type) const { return types_ & type; }

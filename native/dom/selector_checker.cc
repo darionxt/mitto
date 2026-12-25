@@ -46,6 +46,9 @@
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/element_internals.h"
+#include "mitto/dom/focus_controller.h"
+#include "mitto/dom/focus_params.h"
+#include "mitto/dom/frame.h"
 #include "mitto/dom/html_element.h"
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/html_select_element.h"
@@ -80,7 +83,7 @@ bool EqualsInCase(std::u16string_view a,
 // Whether the HTML Standard has the values of an attribute of this name
 // match in any case in an HTML document, in its "case-sensitivity of
 // selectors", as Blink's HTMLDocument::IsCaseSensitiveAttribute() lists
-// them.
+// them for a selector that says nothing of a namespace.
 bool IsLegacyCaseInsensitiveAttribute(std::u16string_view name) {
   constexpr std::u16string_view kNames[] = {
       u"accept",    u"accept-charset", u"align",     u"alink",    u"axis",
@@ -203,6 +206,7 @@ bool AnyAttributeMatches(const CssSimpleSelector& selector,
       break;
     case CssSimpleSelector::AttributeCase::kDefault:
       case_insensitive = element.IsHTMLElement() && in_html_document &&
+                         !selector.namespace_prefix &&
                          IsLegacyCaseInsensitiveAttribute(selector.name);
       break;
   }
@@ -441,6 +445,45 @@ bool MatchesOnlyIfAskedFor(PseudoId pseudo_id) {
     default:
       return IsTransitionPseudoElement(pseudo_id);
   }
+}
+
+// FrameSelection::FrameIsFocusedAndActive() of the frame that shows the
+// element's document: the page is active, so whether that frame has the
+// focus, which the top-level one has until something moves it.
+bool IsFrameFocused(const Element& element) {
+  Frame* const frame = element.GetDocument().GetFrame();
+  if (!frame) {
+    return false;
+  }
+  const FocusController* const focus = frame->ExistingFocusController();
+  return focus ? focus->FrameIsFocused(*frame) : !frame->Parent();
+}
+
+// SelectorChecker::MatchesFocusPseudoClass() and
+// MatchesFocusVisiblePseudoClass(), for an element and not a pseudo-element.
+bool MatchesFocusPseudoClass(const Element& element) {
+  return element.IsFocused() && IsFrameFocused(element);
+}
+
+bool MatchesFocusVisiblePseudoClass(const Element& element) {
+  if (!element.IsFocused() || !IsFrameFocused(element)) {
+    return false;
+  }
+  // Not a host that the focus is inside the shadow tree of.
+  const Document& document = element.GetDocument();
+  if (document.FocusedElement() != &element && element.GetShadowRoot()) {
+    return false;
+  }
+  // The accessibility setting that always shows the focus is off, and the
+  // options of focus() decide where they say.
+  if (const bindings::FocusOptions* const options = document.GetFocusOptions();
+      options && options->focus_visible.has_value()) {
+    return *options->focus_visible;
+  }
+  // FrameIsFocusedAndActive() holds here.
+  return element.MayTriggerVirtualKeyboard() ||
+         document.LastFocusType() != FocusType::kMouse ||
+         document.HadKeyboardEvent();
 }
 
 }  // namespace
@@ -1267,12 +1310,19 @@ bool SelectorChecker::CheckPseudoClass(const CssSimpleSelector& selector,
       return state::IsModal(element);
     case Pseudo::kPopoverInTopLayer:
       return state::IsPopoverOpen(element);
+    // A pseudo-element, which a scroll marker is in Blink, has no focus here.
+    case Pseudo::kFocus:
+      return context.pseudo_id == kPseudoIdNone &&
+             MatchesFocusPseudoClass(element);
+    case Pseudo::kFocusVisible:
+      return MatchesFocusVisiblePseudoClass(element);
+    case Pseudo::kFocusWithin:
+      return element.HasFocusWithin();
     default:
-      // What needs input, focus, style, layout, media, a fullscreen element,
-      // a view transition or autofill, none of which a Page has: :hover,
-      // :active, :focus, :focus-visible, :focus-within, :autofill,
-      // :fullscreen, :picture-in-picture and the rest, as Chrome answers them
-      // for a page without them.
+      // What needs input, style, layout, media, a fullscreen element, a view
+      // transition or autofill, none of which a Page has: :hover, :active,
+      // :autofill, :fullscreen, :picture-in-picture and the rest, as Chrome
+      // answers them for a page without them.
       return false;
   }
 }

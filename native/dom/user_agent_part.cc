@@ -20,6 +20,9 @@
 // reserved.
 // Copyright (C) 2009 Torch Mobile Inc. All rights reserved.
 // (http://www.torchmobile.com/)
+// Copyright (C) 2003, 2007, 2010 Apple Inc. All rights reserved.
+//           (C) 2000 Stefan Schimanski (1Stein@gmx.de)
+// Copyright (C) 2004, 2005, 2006 Apple Computer, Inc.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -67,7 +70,10 @@
 //
 // Upstream: third_party/blink/renderer/core/html/shadow/shadow_element_utils.cc
 // Upstream: third_party/blink/renderer/core/html/html_details_element.cc
+// Upstream: third_party/blink/renderer/core/html/html_marquee_element.cc
+// Upstream: third_party/blink/renderer/core/html/html_plugin_element.cc
 // Upstream: third_party/blink/renderer/core/html/forms/file_input_type.cc
+// Upstream: third_party/blink/renderer/core/html/forms/html_opt_group_element.cc
 // Upstream: third_party/blink/renderer/core/html/forms/html_option_element.cc
 // Upstream: third_party/blink/renderer/core/html/forms/html_text_area_element.cc
 // Upstream: third_party/blink/renderer/core/html/forms/select_type.cc
@@ -110,6 +116,27 @@ CssPropertyValue Declaration(CssPropertyId property,
   return CssPropertyValue(CssPropertyName(property),
                           base::MakeRefCounted<CssIdentifierValue>(value),
                           important);
+}
+
+// Whether no element of that name comes before `child`, or none at all.
+bool IsFirst(const Element& child, std::u16string_view name = {}) {
+  for (const Element* before = child.PreviousElementSibling(); before;
+       before = before->PreviousElementSibling()) {
+    if (name.empty() || before->HasHTMLTagName(name)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// Whether `child` is the summary that its <details> shows.
+bool IsSummaryOfDetails(const Element& child) {
+  return child.HasHTMLTagName(u"summary") && IsFirst(child, u"summary");
+}
+
+// Whether `child` can stand for what its <select> with a picker shows.
+bool IsButtonOfSelect(const Element& child) {
+  return child.HasHTMLTagName(u"button") && IsFirst(child);
 }
 
 }  // namespace
@@ -209,21 +236,15 @@ bool IsHiddenByUserAgent(const Element& host, const Node& child) {
     return host.NamespaceURI() == html_names::kSvgNamespace &&
            host.LocalName() == u"use";
   }
+  // An input of a type that needs no such tree, as a checkbox, gets one at its
+  // first child all the same (HTMLInputElement::ChildrenChanged()).
   static constexpr auto kHostsWithoutSlot =
       base::MakeFixedFlatSet<std::u16string_view>(
-          {u"audio", u"geolocation", u"meter", u"progress", u"textarea",
-           u"usermedia", u"video"});
+          {u"audio", u"geolocation", u"input", u"meter", u"progress",
+           u"textarea", u"usermedia", u"video"});
   const std::u16string_view name = host.LocalName();
   if (kHostsWithoutSlot.contains(name)) {
     return true;
-  }
-  if (name == u"input") {
-    // InputTypeView::NeedsShadowSubtree().
-    static constexpr auto kTypesWithoutTree =
-        base::MakeFixedFlatSet<std::u16string_view>(
-            {u"checkbox", u"hidden", u"radio"});
-    return !kTypesWithoutTree.contains(
-        static_cast<const HTMLInputElement&>(host).Type());
   }
   if (name == u"select" &&
       !static_cast<const HTMLSelectElement&>(host).UsesMenuList()) {
@@ -241,26 +262,11 @@ bool IsHiddenByUserAgent(const Element& host, const Node& child) {
 }
 
 PseudoId UserAgentPartAround(const Element& host, const Element& child) {
-  // Whether no element of that name comes before `child`, or none at all.
-  const auto is_first = [&child](std::u16string_view name) {
-    for (const Element* before = child.PreviousElementSibling(); before;
-         before = before->PreviousElementSibling()) {
-      if (name.empty() || before->HasHTMLTagName(name)) {
-        return false;
-      }
-    }
-    return true;
-  };
   if (HasUserAgentPart(host, kPseudoIdDetailsContent)) {
-    // The first summary is the one that shows.
-    return child.HasHTMLTagName(u"summary") && is_first(u"summary")
-               ? kPseudoIdNone
-               : kPseudoIdDetailsContent;
+    return IsSummaryOfDetails(child) ? kPseudoIdNone : kPseudoIdDetailsContent;
   }
   if (HasUserAgentPart(host, kPseudoIdPickerSelect)) {
-    return child.HasHTMLTagName(u"button") && is_first({})
-               ? kPseudoIdNone
-               : kPseudoIdPickerSelect;
+    return IsButtonOfSelect(child) ? kPseudoIdNone : kPseudoIdPickerSelect;
   }
   return kPseudoIdNone;
 }
@@ -268,6 +274,18 @@ PseudoId UserAgentPartAround(const Element& host, const Element& child) {
 bool HasUserAgentPartAroundChildren(const Element& host) {
   return HasUserAgentPart(host, kPseudoIdDetailsContent) ||
          HasUserAgentPart(host, kPseudoIdPickerSelect);
+}
+
+bool IsInPlainUserAgentSlot(const Element& host, const Element& child) {
+  if (HasUserAgentPart(host, kPseudoIdDetailsContent)) {
+    return IsSummaryOfDetails(child);
+  }
+  if (host.HasHTMLTagName(u"select")) {
+    return !HasUserAgentPart(host, kPseudoIdPickerSelect) ||
+           !IsButtonOfSelect(child);
+  }
+  return host.HasHTMLTagName(u"embed") || host.HasHTMLTagName(u"marquee") ||
+         host.HasHTMLTagName(u"object") || host.HasHTMLTagName(u"optgroup");
 }
 
 }  // namespace mitto

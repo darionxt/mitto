@@ -12,6 +12,7 @@
 
 #include "mitto/dom/box_tree.h"
 
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -21,11 +22,14 @@
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/exception_state.h"
 #include "mitto/bindings/script_wrappable.h"
+#include "mitto/css/css_property_id.h"
 #include "mitto/dom/character_data.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/html_dialog_element.h"
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/node.h"
+#include "mitto/dom/pseudo_element.h"
 #include "mitto/dom/style_engine.h"
 #include "mitto/dom/text.h"
 #include "mitto/geometry/layout_unit.h"
@@ -36,6 +40,7 @@
 #include "mitto/layout/layout_ruby_as_block.h"
 #include "mitto/layout/layout_text.h"
 #include "mitto/layout/layout_view.h"
+#include "mitto/layout/used_lengths.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
 #include "mitto/test/dom/styled_document.h"
@@ -177,6 +182,31 @@ TEST(BoxTreeTest, RootAndBody) {
   const BoxedDocument document(u"<body>");
   EXPECT_EQ(document.Boxes(), "");
   EXPECT_EQ(Describe(document.View()), "*(html(body))");
+}
+
+// Blink asks a box's element whether it is the body's, so an inline body is the
+// body too, and neither its pseudo-elements nor the anonymous block around a
+// text in it are.
+TEST(BoxTreeTest, BodyWhateverItsDisplay) {
+  const BoxedDocument document(
+      u"<style>body::before { content: 'a' }</style>"
+      u"<body id=b><div id=d></div>text");
+  EXPECT_EQ(document.Boxes(), "*(::before('a')) div#d *('text')");
+  const LayoutObject& body = *document.ById(u"b").GetLayoutObject();
+  EXPECT_TRUE(body.IsBody());
+  const LayoutObject& anonymous = *body.SlowFirstChild();
+  EXPECT_FALSE(anonymous.IsBody());
+  EXPECT_FALSE(anonymous.SlowFirstChild()->IsBody());
+  EXPECT_FALSE(document.ById(u"d").GetLayoutObject()->IsBody());
+  EXPECT_FALSE(body.SlowLastChild()->IsBody());
+  EXPECT_FALSE(document.View().IsBody());
+  EXPECT_FALSE(body.Parent()->IsBody());
+
+  document.SetStyle(u"b", u"display: inline");
+  document.Update();
+  const LayoutObject& inline_body = *document.ById(u"b").GetLayoutObject();
+  EXPECT_TRUE(inline_body.IsLayoutInline());
+  EXPECT_TRUE(inline_body.IsBody());
 }
 
 TEST(BoxTreeTest, NoBoxForDisplayNone) {
@@ -352,6 +382,19 @@ TEST(BoxTreeTest, InputType) {
   EXPECT_EQ(document.Boxes(), "");
   document.ById(u"a").SetAttributeWithoutValidation(u"type", u"text");
   EXPECT_EQ(document.Boxes(), "input#a");
+}
+
+// An input of any type hides its children, as one of a type without a shadow
+// tree of the user agent's gets one at its first child, and keeps it.
+TEST(BoxTreeTest, InputChildren) {
+  const BoxedDocument document(
+      u"<body><input id=c type=checkbox><input id=t>"
+      u"<b id=x>x</b><b id=y>y</b>");
+  document.Move(u"x", u"c");
+  document.Move(u"y", u"t");
+  EXPECT_EQ(document.Boxes(), "input#c input#t");
+  document.ById(u"t").SetAttributeWithoutValidation(u"type", u"radio");
+  EXPECT_EQ(document.Boxes(), "input#c input#t");
 }
 
 // Shadow trees.
@@ -826,6 +869,451 @@ TEST(BoxTreeTest, LaysOutWhatChanged) {
   EXPECT_FALSE(document.View().NeedsLayout());
   document.Remove(u"a");
   EXPECT_EQ(document.Place(u"b"), "800x10@0,0");
+}
+
+// Positioned boxes and the top layer.
+
+class TopLayerDocument : public BoxedDocument {
+ public:
+  using BoxedDocument::BoxedDocument;
+
+  // The boxes in the view, beside that of the root element.
+  std::string TopLayer() const {
+    Update();
+    const std::string boxes = InView();
+    (**this).DocumentElement()->SetNeedsNewBoxes();
+    Update();
+    EXPECT_EQ(boxes, InView());
+    return boxes;
+  }
+  // What showModal() and close() do to the boxes. They themselves need a window
+  // with a context.
+  void ShowModal(std::u16string_view id) const {
+    auto& dialog = static_cast<HTMLDialogElement&>(ById(id));
+    dialog.SetAttributeWithoutValidation(u"open", std::u16string());
+    dialog.SetIsModal(true);
+  }
+  void Close(std::u16string_view id) const {
+    auto& dialog = static_cast<HTMLDialogElement&>(ById(id));
+    dialog.RemoveAttribute(u"open");
+    dialog.SetIsModal(false);
+  }
+
+ private:
+  std::string InView() const {
+    std::string boxes;
+    for (const LayoutObject* child = View().FirstChild(); child;
+         child = child->NextSibling()) {
+      if (child->GetNode() == (**this).DocumentElement()) {
+        continue;
+      }
+      boxes += (boxes.empty() ? "" : " ") + Describe(*child);
+    }
+    return boxes;
+  }
+};
+
+TEST(BoxTreeTest, PositionedBoxes) {
+  const BoxedDocument document(
+      u"<!DOCTYPE html><body style='margin: 0'>"
+      u"<div id=r style='position: relative; height: 100px; width: 50px'>"
+      u"<div id=a style='position: absolute; inset: 10%'></div></div>"
+      u"<div id=f style='position: fixed; bottom: 0; height: 25%'></div>");
+  EXPECT_EQ(document.Place(u"a"), "40x80@5,10");
+  EXPECT_EQ(document.Place(u"f"), "0x150@0,450");
+  document.SetStyle(u"a", u"position: absolute; inset: 20%");
+  document.Update();
+  EXPECT_TRUE(document.View().NeedsLayout());
+  EXPECT_EQ(document.Place(u"a"), "30x60@10,20");
+  document.SetStyle(u"r", u"height: 100px; width: 50px");
+  EXPECT_EQ(document.Place(u"a"), "480x360@160,120");
+  document.Remove(u"a");
+  EXPECT_EQ(document.Place(u"r"), "50x100@0,0");
+}
+
+// LayoutObject::ComputeIsFixedContainer() and ComputeIsAbsoluteContainer().
+TEST(BoxTreeTest, StylesOfContainers) {
+  const BoxedDocument document(
+      u"<!DOCTYPE html><body><div id=b></div><div>a<span id=i>b</span></div>");
+  const auto contains = [&](std::u16string_view id) -> std::string_view {
+    const LayoutObject& box = *document.ById(id).GetLayoutObject();
+    if (box.CanContainFixedPositionObjects()) {
+      return box.CanContainAbsolutePositionObjects() ? "both" : "fixed";
+    }
+    return box.CanContainAbsolutePositionObjects() ? "absolute" : "none";
+  };
+  const struct {
+    std::u16string_view style;
+    std::string_view block;
+    std::string_view inline_box;
+  } kCases[] = {
+      {u"", "none", "none"},
+      {u"opacity: 0.5", "none", "none"},
+      {u"position: relative", "absolute", "absolute"},
+      // Only a box is transformed or contained.
+      {u"transform: translateX(0)", "both", "none"},
+      {u"translate: 0", "both", "none"},
+      {u"rotate: 0deg", "both", "none"},
+      {u"scale: 1", "both", "none"},
+      {u"offset-path: path('M 0 0 H 1')", "both", "none"},
+      {u"offset-position: left", "both", "none"},
+      {u"offset-position: normal", "none", "none"},
+      {u"perspective: 1px", "both", "none"},
+      {u"transform-style: preserve-3d", "both", "none"},
+      {u"transform-style: preserve-3d; opacity: 0.5", "both", "none"},
+      {u"contain: layout", "both", "none"},
+      {u"contain: paint", "both", "none"},
+      {u"contain: size", "none", "none"},
+      {u"filter: blur(0)", "both", "both"},
+      {u"backdrop-filter: blur(0)", "both", "both"},
+      {u"will-change: transform", "both", "none"},
+      {u"will-change: -webkit-transform", "both", "none"},
+      {u"will-change: perspective", "both", "none"},
+      {u"will-change: transform-style", "both", "none"},
+      {u"will-change: translate", "both", "none"},
+      {u"will-change: rotate", "both", "none"},
+      {u"will-change: scale", "both", "none"},
+      {u"will-change: offset", "both", "none"},
+      {u"will-change: offset-path", "both", "none"},
+      {u"will-change: offset-position", "both", "none"},
+      {u"will-change: contain", "both", "none"},
+      {u"will-change: top, filter", "both", "both"},
+      {u"will-change: backdrop-filter", "both", "both"},
+      {u"will-change: position", "absolute", "absolute"},
+      {u"will-change: opacity, contents", "none", "none"},
+  };
+  for (const auto& test : kCases) {
+    SCOPED_TRACE(test.style);
+    document.SetStyle(u"b", test.style);
+    document.SetStyle(u"i", test.style);
+    document.Update();
+    EXPECT_EQ(contains(u"b"), test.block);
+    EXPECT_EQ(contains(u"i"), test.inline_box);
+  }
+
+  // A row is transformed, but not contained.
+  document.SetStyle(u"b", u"display: table-row; will-change: contain");
+  document.Update();
+  EXPECT_EQ(contains(u"b"), "none");
+  document.SetStyle(u"b", u"display: table-row; will-change: transform");
+  document.Update();
+  EXPECT_EQ(contains(u"b"), "both");
+}
+
+TEST(BoxTreeTest, RootElementAsContainer) {
+  const BoxedDocument document(u"<!DOCTYPE html><body>");
+  Element& root = *(*document).DocumentElement();
+  const auto contains_fixed = [&](std::u16string_view style) {
+    root.SetAttributeWithoutValidation(u"style", std::u16string(style));
+    document.Update();
+    return root.GetLayoutObject()->CanContainFixedPositionObjects();
+  };
+  EXPECT_FALSE(contains_fixed(u"filter: blur(1px)"));
+  EXPECT_FALSE(contains_fixed(u"backdrop-filter: blur(1px)"));
+  EXPECT_FALSE(contains_fixed(u"will-change: filter"));
+  EXPECT_TRUE(contains_fixed(u"transform: rotate(1deg)"));
+}
+
+// The box between them has a position, but contains no fixed one.
+TEST(BoxTreeTest, FixedBoxInTransformedBox) {
+  const BoxedDocument document(
+      u"<!DOCTYPE html><body style='margin: 0'><div id=t>"
+      u"<div style='position: relative; height: 30px'><div id=f style='"
+      u"position: fixed; right: 0; bottom: 0; width: 50%; height: 50%'>"
+      u"</div></div></div>");
+  const std::u16string size = u"width: 200px; height: 100px; margin: 10px; ";
+  const auto place = [&](std::u16string_view style) {
+    document.SetStyle(u"t", size + std::u16string(style));
+    return document.Place(u"f");
+  };
+  constexpr std::string_view kInView = "400x300@400,300";
+  constexpr std::string_view kInBox = "100x50@100,50";
+  EXPECT_EQ(place(u""), kInView);
+  EXPECT_EQ(place(u"transform: translateX(0)"), kInBox);
+  EXPECT_EQ(document.ById(u"f").GetLayoutObject()->ContainingBlock(),
+            document.ById(u"t").GetLayoutObject());
+  EXPECT_EQ(place(u"will-change: position"), kInView);
+  EXPECT_EQ(place(u"filter: blur(1px)"), kInBox);
+  EXPECT_EQ(place(u"will-change: transform"), kInBox);
+  EXPECT_EQ(place(u""), kInView);
+}
+
+// One that comes among the items of lines is laid out with them, and what is in
+// it goes by its new size.
+TEST(BoxTreeTest, PositionedBoxAmongLines) {
+  const BoxedDocument document(
+      u"<!DOCTYPE html><body style='margin: 0'><div id=p>"
+      u"<div id=a style='position: absolute; width: 20px; height: 10%'>"
+      u"<div id=c style='width: 50%; padding-left: 10%'></div>"
+      u"<div id=r style='position: relative; left: 50%'></div>"
+      u"<div id=q style='position: relative; right: 10px'></div>"
+      u"<div id=k style='position: sticky; top: 10%'></div>"
+      u"<span id=s style='display: none'></span></div></div>");
+  EXPECT_EQ(document.Place(u"a"), "20x60@0,0");
+  EXPECT_EQ(BoxUsedLengths(*document.ById(u"c").GetLayoutObject())
+                .LengthOf(CssPropertyId::kWidth),
+            10);
+  EXPECT_EQ(BoxUsedLengths(*document.ById(u"c").GetLayoutObject())
+                .LengthOf(CssPropertyId::kPaddingLeft),
+            2);
+  EXPECT_EQ(BoxUsedLengths(*document.ById(u"r").GetLayoutObject())
+                .LengthOf(CssPropertyId::kLeft),
+            10);
+  const LayoutObject& box = *document.ById(u"a").GetLayoutObject();
+  EXPECT_EQ(BoxUsedLengths(box).LengthOf(CssPropertyId::kWidth), 20);
+  EXPECT_FALSE(BoxUsedLengths(box).IsKnownGap(CssPropertyId::kHeight));
+
+  bindings::ExceptionState exception_state(v8::Isolate::GetCurrent());
+  document.ById(u"p").InsertBefore((*document).CreateTextNode(u"x"), nullptr,
+                                   exception_state);
+  document.SetStyle(u"a", u"position: absolute; width: 40px; height: 10%");
+  document.SetStyle(u"s", u"position: relative");
+  EXPECT_EQ(document.Place(u"a"), "40x60@0,0");
+  const LayoutObject& moved = *document.ById(u"a").GetLayoutObject();
+  EXPECT_EQ(BoxUsedLengths(moved).LengthOf(CssPropertyId::kWidth), 40);
+  EXPECT_FALSE(BoxUsedLengths(moved).IsKnownGap(CssPropertyId::kWidth));
+  EXPECT_FALSE(BoxUsedLengths(moved).IsKnownGap(CssPropertyId::kHeight));
+  const BoxUsedLengths inner(*document.ById(u"c").GetLayoutObject());
+  EXPECT_EQ(inner.LengthOf(CssPropertyId::kWidth), 20);
+  EXPECT_FALSE(inner.IsKnownGap(CssPropertyId::kWidth));
+  EXPECT_EQ(inner.LengthOf(CssPropertyId::kPaddingLeft), 4);
+  EXPECT_FALSE(inner.IsKnownGap(CssPropertyId::kPaddingLeft));
+  const BoxUsedLengths relative(*document.ById(u"r").GetLayoutObject());
+  EXPECT_EQ(relative.LengthOf(CssPropertyId::kLeft), 20);
+  EXPECT_FALSE(relative.IsKnownGap(CssPropertyId::kLeft));
+  const BoxUsedLengths by_pixels(*document.ById(u"q").GetLayoutObject());
+  EXPECT_EQ(by_pixels.LengthOf(CssPropertyId::kLeft), -10);
+  EXPECT_FALSE(by_pixels.IsKnownGap(CssPropertyId::kLeft));
+  const BoxUsedLengths span(*document.ById(u"s").GetLayoutObject());
+  EXPECT_FALSE(span.IsKnownGap(CssPropertyId::kWidth));
+  EXPECT_FALSE(span.IsKnownGap(CssPropertyId::kLeft));
+  // A sticky inset goes by the size of the view, which scrolls.
+  EXPECT_EQ(BoxUsedLengths(*document.ById(u"k").GetLayoutObject())
+                .LengthOf(CssPropertyId::kTop),
+            60);
+}
+
+TEST(BoxTreeTest, AtomicInlineAmongLines) {
+  const BoxedDocument document(
+      u"<body style='margin: 0'><div id=p style='width: 200px'>"
+      u"<div id=a style='display: inline-block; width: 50%; height: 30px;"
+      u"overflow: hidden'><div id=c style='padding-left: 10%'></div>"
+      u"<div id=k style='position: sticky; top: 10%'></div></div></div>");
+  document.Place(u"p");
+  const BoxUsedLengths inner(*document.ById(u"c").GetLayoutObject());
+  EXPECT_EQ(inner.LengthOf(CssPropertyId::kPaddingLeft), 10);
+  EXPECT_FALSE(inner.IsKnownGap(CssPropertyId::kPaddingLeft));
+  const BoxUsedLengths sticky(*document.ById(u"k").GetLayoutObject());
+  EXPECT_EQ(sticky.LengthOf(CssPropertyId::kTop), 3);
+  EXPECT_FALSE(sticky.IsKnownGap(CssPropertyId::kTop));
+  document.SetStyle(u"k", u"position: sticky; top: calc(10% + 10px)");
+  document.Place(u"p");
+  EXPECT_EQ(BoxUsedLengths(*document.ById(u"k").GetLayoutObject())
+                .LengthOf(CssPropertyId::kTop),
+            13);
+  document.SetStyle(u"k", u"position: sticky; top: 0%");
+  document.Place(u"p");
+  EXPECT_EQ(BoxUsedLengths(*document.ById(u"k").GetLayoutObject())
+                .LengthOf(CssPropertyId::kTop),
+            0);
+  EXPECT_FALSE(BoxUsedLengths(*document.ById(u"k").GetLayoutObject())
+                   .IsKnownGap(CssPropertyId::kTop));
+  document.SetStyle(u"k", u"position: sticky; top: calc(12px + 0%)");
+  document.Place(u"p");
+  EXPECT_EQ(BoxUsedLengths(*document.ById(u"k").GetLayoutObject())
+                .LengthOf(CssPropertyId::kTop),
+            12);
+}
+
+// A float among texts has its size from its line.
+TEST(BoxTreeTest, FloatAmongLines) {
+  const BoxedDocument document(
+      u"<body style='margin: 0'><div id=p style='width: 200px'>text "
+      u"<div id=a style='float: left; width: 25%; height: 20px'>"
+      u"<div id=c style='width: 50%'></div></div></div>");
+  EXPECT_EQ(document.Place(u"a"), "50x20@0,0");
+  const BoxUsedLengths used(*document.ById(u"a").GetLayoutObject());
+  EXPECT_EQ(used.LengthOf(CssPropertyId::kWidth), 50);
+  EXPECT_FALSE(used.IsKnownGap(CssPropertyId::kWidth));
+  const BoxUsedLengths inner(*document.ById(u"c").GetLayoutObject());
+  EXPECT_EQ(inner.LengthOf(CssPropertyId::kWidth), 25);
+  EXPECT_FALSE(inner.IsKnownGap(CssPropertyId::kWidth));
+}
+
+// The nearest block container stands in for an inline box that a position is
+// computed against, so nothing that goes by its size is Chrome's.
+TEST(BoxTreeTest, PositionedBoxInInlineBox) {
+  const BoxedDocument document(
+      u"<body style='margin: 0'><div style='width: 200px'>"
+      u"<span id=s style='position: relative'>text"
+      u"<div id=a style='position: absolute; left: 10%; width: 50%'>"
+      u"<div id=c style='padding-left: 10%'></div></div>"
+      u"<div id=f style='position: fixed; left: 10%; width: 50%'></div>"
+      u"</span></div>");
+  document.Place(u"a");
+  const BoxUsedLengths used(*document.ById(u"a").GetLayoutObject());
+  EXPECT_TRUE(used.IsKnownGap(CssPropertyId::kLeft));
+  EXPECT_TRUE(used.IsKnownGap(CssPropertyId::kWidth));
+  const BoxUsedLengths inner(*document.ById(u"c").GetLayoutObject());
+  EXPECT_TRUE(inner.IsKnownGap(CssPropertyId::kPaddingLeft));
+  // The view contains a fixed one.
+  const BoxUsedLengths fixed(*document.ById(u"f").GetLayoutObject());
+  EXPECT_EQ(fixed.LengthOf(CssPropertyId::kLeft), 80);
+  EXPECT_EQ(fixed.LengthOf(CssPropertyId::kWidth), 400);
+  EXPECT_FALSE(fixed.IsKnownGap(CssPropertyId::kLeft));
+  EXPECT_FALSE(fixed.IsKnownGap(CssPropertyId::kWidth));
+}
+
+// ComputeStickyConstrainingRect(): a gutter without a scrollbar in it counts,
+// as the content shows there, and a scrollbar does not.
+TEST(BoxTreeTest, StickyInsetsBesideScrollbars) {
+  const BoxedDocument document(
+      u"<body style='margin: 0'><div id=p style='width: 200px; height: 100px;"
+      u"overflow: hidden; scrollbar-gutter: stable'>"
+      u"<div id=k style='position: sticky; left: 10%; top: 10%'></div></div>");
+  const auto inset = [&document](CssPropertyId property) {
+    return BoxUsedLengths(*document.ById(u"k").GetLayoutObject())
+        .LengthOf(property);
+  };
+  document.Place(u"p");
+  EXPECT_EQ(inset(CssPropertyId::kLeft), 20);
+  EXPECT_EQ(inset(CssPropertyId::kTop), 10);
+  document.SetStyle(u"p", u"width: 200px; height: 100px; overflow: scroll");
+  document.Place(u"p");
+  EXPECT_EQ(inset(CssPropertyId::kLeft), 18.5);
+  EXPECT_EQ(inset(CssPropertyId::kTop), 8.5);
+}
+
+// A layout looks for sticky boxes only while there are some.
+TEST(BoxTreeTest, StickyBoxesThatComeAndGo) {
+  const BoxedDocument document(
+      u"<body><div id=p></div><div id=a style='display: none'></div>");
+  const auto top = [&document](std::u16string_view id) {
+    return BoxUsedLengths(*document.ById(id).GetLayoutObject())
+        .LengthOf(CssPropertyId::kTop);
+  };
+  document.Place(u"p");
+  EXPECT_FALSE(document.View().HasStickyBoxes());
+
+  // A box that is there, and a new one.
+  document.SetStyle(u"p", u"position: sticky; top: 10%");
+  document.Place(u"p");
+  EXPECT_TRUE(document.View().HasStickyBoxes());
+  EXPECT_EQ(top(u"p"), 60);
+  document.SetStyle(u"p", u"height: 1px");
+  document.Place(u"p");
+  EXPECT_FALSE(document.View().HasStickyBoxes());
+  document.SetStyle(u"a", u"position: sticky; top: 5%");
+  document.Place(u"a");
+  EXPECT_TRUE(document.View().HasStickyBoxes());
+  EXPECT_EQ(top(u"a"), 30);
+
+  document.Remove(u"a");
+  document.Place(u"p");
+  EXPECT_FALSE(document.View().HasStickyBoxes());
+
+  // One that leaves the tree while it gets its style.
+  document.SetStyle(u"p", u"position: absolute; top: 10%");
+  document.Place(u"p");
+  EXPECT_FALSE(document.View().HasStickyBoxes());
+  document.SetStyle(u"p", u"position: sticky; top: 10%");
+  document.Place(u"p");
+  EXPECT_TRUE(document.View().HasStickyBoxes());
+  EXPECT_EQ(top(u"p"), 60);
+}
+
+// Chrome's sizes, which the steps of Blink give, odd as two of them are.
+TEST(BoxTreeTest, PositionedSizesAsChrome) {
+  const BoxedDocument document(
+      u"<!DOCTYPE html><body style='margin: 0'>"
+      u"<div style='position: relative; width: 200px; height: 100px'>"
+      // Stretched, as far as the ratio lets the limit of the height go.
+      u"<div id=a style='position: absolute; inset: 0; justify-self: stretch;"
+      u"height: 40px; max-height: 50px; aspect-ratio: 1'></div>"
+      // The padding counts with 10px when the content is measured and with
+      // 20px when it is laid out.
+      u"<div id=b style='position: absolute; writing-mode: vertical-rl;"
+      u"height: max-content; padding-top: 10%'>"
+      u"<div style='width: 10px; height: 30px'></div></div></div>");
+  EXPECT_EQ(document.Place(u"a"), "50x40@0,0");
+  EXPECT_EQ(document.Place(u"b"), "10x40@0,0");
+}
+
+TEST(BoxTreeTest, PlacesWithoutInsetsByAlignment) {
+  const BoxedDocument document(
+      u"<!DOCTYPE html><style>#a { position: absolute; width: 50px;"
+      u"height: 20px }</style><body style='margin: 0'>"
+      u"<div style='position: relative; width: 200px; height: 100px'>"
+      u"<div id=a></div></div>");
+  EXPECT_EQ(document.Place(u"a"), "50x20@0,0");
+  document.SetStyle(u"a", u"justify-self: end");
+  EXPECT_EQ(document.Place(u"a"), "50x20@150,0");
+  document.SetStyle(u"a", u"justify-self: center");
+  EXPECT_EQ(document.Place(u"a"), "50x20@75,0");
+}
+
+TEST(BoxTreeTest, ModalDialogs) {
+  const TopLayerDocument document(
+      u"<!DOCTYPE html><body><div id=p>1<dialog id=a>2</dialog></div>"
+      u"<dialog id=b>3</dialog>");
+  EXPECT_EQ(document.TopLayer(), "");
+  EXPECT_EQ(document.Boxes(), "div#p('1')");
+  document.ShowModal(u"b");
+  EXPECT_EQ(document.TopLayer(), "::backdrop dialog#b('3')");
+  document.ShowModal(u"a");
+  EXPECT_EQ(document.TopLayer(),
+            "::backdrop dialog#b('3') ::backdrop dialog#a('2')");
+  EXPECT_EQ(document.Boxes(), "div#p('1')");
+  document.Close(u"b");
+  EXPECT_EQ(document.TopLayer(), "::backdrop dialog#a('2')");
+  // It comes last when it opens again.
+  document.ShowModal(u"b");
+  EXPECT_EQ(document.TopLayer(),
+            "::backdrop dialog#a('2') ::backdrop dialog#b('3')");
+  document.Remove(u"a");
+  EXPECT_EQ(document.TopLayer(), "::backdrop dialog#b('3')");
+  document.Close(u"b");
+  EXPECT_EQ(document.TopLayer(), "");
+}
+
+TEST(BoxTreeTest, ModalDialogInAnother) {
+  const TopLayerDocument document(
+      u"<!DOCTYPE html><body><dialog id=a>1<dialog id=b>2</dialog></dialog>");
+  document.ShowModal(u"a");
+  document.ShowModal(u"b");
+  EXPECT_EQ(document.TopLayer(),
+            "::backdrop dialog#a('1') ::backdrop dialog#b('2')");
+  document.SetStyle(u"a", u"display: none");
+  EXPECT_EQ(document.TopLayer(), "");
+  document.SetStyle(u"a", u"display: block");
+  EXPECT_EQ(document.TopLayer(),
+            "::backdrop dialog#a('1') ::backdrop dialog#b('2')");
+}
+
+TEST(BoxTreeTest, BackdropWithoutBox) {
+  const TopLayerDocument document(
+      u"<!DOCTYPE html><style>.n::backdrop { display: none }</style>"
+      u"<body><dialog id=a>1</dialog>");
+  document.ShowModal(u"a");
+  document.SetClass(u"a", u"n");
+  EXPECT_EQ(document.TopLayer(), "dialog#a('1')");
+  document.SetClass(u"a", u"");
+  EXPECT_EQ(document.TopLayer(), "::backdrop dialog#a('1')");
+}
+
+TEST(BoxTreeTest, PlacesModalDialog) {
+  const TopLayerDocument document(
+      u"<!DOCTYPE html><body style='margin: 0'>"
+      u"<div style='position: relative; width: 90px; height: 30px'>"
+      u"<dialog id=a style='width: 100px; height: 50px; border: 0;"
+      u"padding: 0'></dialog></div>");
+  document.ShowModal(u"a");
+  EXPECT_EQ(document.Place(u"a"), "100x50@350,275");
+  const auto& backdrop = *To<LayoutBox>(document.ById(u"a")
+                                            .GetPseudoElement(kPseudoIdBackdrop)
+                                            ->GetLayoutObject());
+  EXPECT_TRUE(backdrop.StitchedSize() ==
+              PhysicalSize(LayoutUnit(800), LayoutUnit(600)));
 }
 
 }  // namespace

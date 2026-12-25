@@ -25,8 +25,10 @@
 #include "base/check.h"
 #include "base/check_op.h"
 #include "mitto/bindings/script_wrappable.h"
+#include "mitto/dom/document.h"
 #include "mitto/layout/inline/inline_cursor.h"
 #include "mitto/layout/layout_block_flow.h"
+#include "mitto/layout/layout_view.h"
 
 namespace mitto {
 
@@ -80,6 +82,11 @@ void LayoutInline::StyleDidChange(const ComputedStyle* old_style,
   LayoutBoxModelObject::StyleDidChange(old_style, new_style);
   if (old_style) {
     SetNeedsCollectInlines();
+  }
+  if (IsInlineRubyText()) {
+    if (LayoutView* const view = GetDocument().GetLayoutView()) {
+      view->SetContainsAnnotations();
+    }
   }
   PropagateStyleToAnonymousChildren();
 }
