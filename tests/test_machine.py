@@ -292,6 +292,7 @@ def test_each_row_of_the_table_has_a_weight_and_each_group_has_rows(group: str) 
 def test_a_maximised_window_fills_the_work_area_of_its_windows_less_chromes_bars(row: dict[str, Any]) -> None:
     width, height = work_area(row)
 
+    assert tuple(row[name] for name in WORK_AREA) == (0, 0, width, height)
     assert tuple(row[name] for name in WINDOW) == (0, 0, width, height)
     assert (row["viewport_width"], row["viewport_height"]) == (width, height - MAXIMISED_BARS[row["scale"]])
 
@@ -304,6 +305,7 @@ def test_a_normal_window_is_chromes_first_window_less_its_borders(row: dict[str,
     else:
         window_width = min(int(width) - 20, 1050)
 
+    assert tuple(row[name] for name in WORK_AREA) == (0, 0, width, height)
     assert tuple(row[name] for name in WINDOW) == (10, 10, window_width, height - 20)
     assert row["viewport_width"] == window_width - FIRST_WINDOW_SIDES[row["scale"]]
     assert row["viewport_height"] == height - 20 - FIRST_WINDOW_TOP[row["scale"]]
