@@ -1,0 +1,145 @@
+// Copyright 2016 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
+// Upstream: third_party/blink/renderer/core/layout/out_of_flow_layout_part.h
+
+#ifndef MITTO_LAYOUT_OUT_OF_FLOW_LAYOUT_PART_H_
+#define MITTO_LAYOUT_OUT_OF_FLOW_LAYOUT_PART_H_
+
+#include <optional>
+
+#include "mitto/dom/heap_value_vector.h"
+#include "mitto/geometry/layout_unit.h"
+#include "mitto/layout/absolute_utils.h"
+#include "mitto/layout/block_node.h"
+#include "mitto/layout/box_fragment_builder.h"
+#include "mitto/layout/constraint_space.h"
+#include "mitto/layout/geometry/box_sides.h"
+#include "mitto/layout/geometry/box_strut.h"
+#include "mitto/layout/geometry/logical_offset.h"
+#include "mitto/layout/geometry/logical_rect.h"
+#include "mitto/layout/geometry/logical_size.h"
+#include "mitto/layout/geometry/static_position.h"
+#include "mitto/layout/oof_positioned_node.h"
+#include "mitto/style/writing_direction_mode.h"
+#include "v8/include/cppgc/macros.h"
+
+namespace mitto {
+
+class LayoutResult;
+
+// Lays out the absolutely positioned and fixed boxes that a box contains, once
+// its own size is known, and passes the others on to the box around it.
+// BoxFragmentBuilder::HandleOofsAndSpecialDescendants() runs it. See
+// FragmentBuilder::AddOutOfFlowChildCandidate() for how they get here.
+class OutOfFlowLayoutPart {
+  CPPGC_STACK_ALLOCATED();
+
+ public:
+  static void Run(BoxFragmentBuilder* builder) {
+    // If there are no OOFs inside, we can skip OOF layout, except if this is
+    // the root. There may be top-layer nodes still to be added.
+    if (!builder->HasOutOfFlowPositionedCandidates() && !builder->IsRoot()) {
+      return;
+    }
+    OutOfFlowLayoutPart(builder).Run();
+  }
+
+  explicit OutOfFlowLayoutPart(BoxFragmentBuilder* container_builder);
+  void Run();
+
+ private:
+  // What the insets and percentages of a box are of. An inline box that
+  // contains positioned ones will have one of its own, by its lines.
+  struct ContainingBlockInfo {
+    CPPGC_STACK_ALLOCATED();
+
+   public:
+    // The writing direction of the container.
+    WritingDirectionMode writing_direction = {WritingMode::kHorizontalTb,
+                                              TextDirection::kLtr};
+    // Size and offset of the container, in its border box.
+    LogicalRect rect;
+    // Used to determine the scroll direction for:
+    // https://drafts.csswg.org/css-align-3/#auto-safety-position
+    LogicalBoxSides scroll_direction = LogicalBoxSides(false);
+  };
+
+  // Information needed to lay out a positioned node.
+  struct NodeInfo {
+    CPPGC_STACK_ALLOCATED();
+
+   public:
+    BlockNode node;
+    LogicalStaticPosition static_position;
+    ContainingBlockInfo container_info;
+  };
+
+  // Stores the calculated offset for a positioned node, along with the
+  // information that was used in calculating it that will be used, in addition
+  // to the information in NodeInfo, to perform a final layout pass.
+  struct OffsetInfo {
+    CPPGC_STACK_ALLOCATED();
+
+   public:
+    // Absolutized inset property values. Not necessarily the insets of the box.
+    BoxStrut insets_for_get_computed_style;
+    // Offset to container's border box.
+    LogicalOffset offset;
+    // Holds the initial layout result if we needed to know the size in order
+    // to calculate the offset. If it is set, the final layout is this one.
+    const LayoutResult* initial_layout_result = nullptr;
+
+    // The following fields are in the writing-direction of the candidate, and
+    // are used for creating the constraint space for layout.
+    LogicalSize container_content_size;
+    LayoutUnit imcb_block_size;
+    AutoSizeBehavior block_auto_size_behavior = AutoSizeBehavior::kFitContent;
+
+    LogicalOofDimensions node_dimensions;
+
+    bool inline_size_depends_on_min_max_sizes = false;
+  };
+
+  const ContainingBlockInfo& GetContainingBlockInfo(
+      const LogicalOofPositionedNode& candidate) const;
+
+  const BlockNode Node() const { return container_builder_.Node(); }
+  const ConstraintSpace& GetConstraintSpace() const {
+    return container_builder_.GetConstraintSpace();
+  }
+
+  void LayoutCandidates(
+      const HeapValueVector<LogicalOofPositionedNode>& candidates);
+
+  const LayoutResult* LayoutOOFNode(const NodeInfo& node_info,
+                                    OffsetInfo& offset_info);
+
+  // TryCalculateOffset(): the size and the place of a box.
+  OffsetInfo CalculateOffset(const NodeInfo& node_info);
+
+  const LayoutResult* Layout(const NodeInfo& node_info,
+                             const OffsetInfo& offset_info);
+
+  bool IsContainingBlockForCandidate(
+      const LogicalOofPositionedNode& candidate) const;
+
+  const LayoutResult* GenerateFragment(const NodeInfo& node_info,
+                                       const OffsetInfo& offset_info);
+
+  // Keeps the static position of a child of the container on the box, which
+  // simplified layout starts from.
+  void SaveStaticPosition(const LogicalOofPositionedNode& candidate) const;
+
+  BoxFragmentBuilder& container_builder_;
+  ContainingBlockInfo default_containing_block_;
+  // That of fixed boxes at the viewport, which scrolling does not reach.
+  std::optional<ContainingBlockInfo> viewport_containing_block_;
+  const bool is_absolute_container_;
+  const bool is_fixed_container_;
+};
+
+}  // namespace mitto
+
+#endif  // MITTO_LAYOUT_OUT_OF_FLOW_LAYOUT_PART_H_

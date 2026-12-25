@@ -43,14 +43,6 @@ bool TakesSimplifiedLayout(LayoutBox* box, const ConstraintSpace& space) {
   return status == LayoutCacheStatus::kNeedsSimplifiedLayout;
 }
 
-// Marks a positioned box as a change of its style does.
-void ChangePositionedBox(LayoutBox* box) {
-  // No layout has reached it, so it has its first mark still, which would keep
-  // another one from going up to its container.
-  box->ClearNeedsLayout();
-  box->SetNeedsLayout();
-}
-
 TEST(SimplifiedLayoutAlgorithmTest, PositionedBoxThatChanges) {
   BoxTreeForTest tree;
   LayoutBox* const box = tree.AddBox(
@@ -65,7 +57,7 @@ TEST(SimplifiedLayoutAlgorithmTest, PositionedBoxThatChanges) {
   const LayoutResult* const last_result = last->GetSingleCachedLayoutResult();
   EXPECT_FALSE(box->NeedsLayout());
 
-  ChangePositionedBox(positioned);
+  positioned->SetNeedsLayout();
   EXPECT_TRUE(box->NeedsSimplifiedLayoutOnly());
   EXPECT_TRUE(TakesSimplifiedLayout(box, Space(100)));
   node.Layout(Space(100));
@@ -93,7 +85,7 @@ TEST(SimplifiedLayoutAlgorithmTest, PositionedBoxFurtherDown) {
   const LayoutResult* const first_result = first->GetSingleCachedLayoutResult();
   const LayoutResult* const result = container->GetSingleCachedLayoutResult();
 
-  ChangePositionedBox(positioned);
+  positioned->SetNeedsLayout();
   EXPECT_TRUE(TakesSimplifiedLayout(box, Space(100)));
   node.Layout(Space(100));
   EXPECT_EQ(first->GetSingleCachedLayoutResult(), first_result);
@@ -133,7 +125,7 @@ TEST(SimplifiedLayoutAlgorithmTest, VerticalRightToLeft) {
       box, "writing-mode: vertical-rl; position: absolute; width: 5px");
   LayOutRoot(box);
   EXPECT_EQ(Place(child), "10x50@190,0");
-  ChangePositionedBox(positioned);
+  positioned->SetNeedsLayout();
   EXPECT_TRUE(box->NeedsSimplifiedLayoutOnly());
   LayOutRoot(box);
   EXPECT_FALSE(box->NeedsLayout());

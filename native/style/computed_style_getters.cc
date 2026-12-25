@@ -23,9 +23,15 @@
 // along with this library; see the file COPYING.LIB.  If not, write to
 // the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
 // Boston, MA 02110-1301, USA.
+//
+// Copyright 2019 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
 
 #include "mitto/style/computed_style_getters.h"
 
+#include <algorithm>
+#include <initializer_list>
 #include <set>
 #include <string>
 
@@ -37,6 +43,7 @@
 #include "mitto/fonts/font.h"
 #include "mitto/fonts/simple_font_data.h"
 #include "mitto/style/length_functions.h"
+#include "mitto/style/style_will_change_data.h"
 #include "mitto/style/variable_names.h"
 #include "mitto/text/capitalize.h"
 #include "mitto/text/case_map.h"
@@ -254,6 +261,26 @@ bool ComputedStyleGetters::HasBoxDecorationBackground() const {
   // A visited link's color has the same alpha.
   return ResolvedColor(BackgroundColor()).Alpha() > 0 || HasBorder() ||
          EffectiveAppearance() != AppearanceValue::kNone || BoxShadow();
+}
+
+bool ComputedStyleGetters::HasWillChangeAnyTransformProperty() const {
+  // What the will-change longhand's ApplyValue() sets as
+  // has_any_transform_property.
+  const StyleWillChangeData* will_change = WillChange();
+  if (!will_change) {
+    return false;
+  }
+  return std::ranges::any_of(
+      std::initializer_list<CssPropertyId>{
+          CssPropertyId::kTransform, CssPropertyId::kPerspective,
+          CssPropertyId::kTransformStyle, CssPropertyId::kTranslate,
+          CssPropertyId::kScale, CssPropertyId::kRotate,
+          CssPropertyId::kOffsetPath, CssPropertyId::kOffsetPosition},
+      [&](CssPropertyId id) { return will_change->Longhands().Has(id); });
+}
+
+bool ComputedStyleGetters::HasWillChangeProperty(CssPropertyId id) const {
+  return WillChange() && WillChange()->Longhands().Has(id);
 }
 
 bool ComputedStyleGetters::HasStackingGroupingProperty() const {

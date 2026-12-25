@@ -55,12 +55,12 @@ def test_the_cases_are_those_of_the_recording(cases: dict[str, Any]) -> None:
     assert list(cases) == list(_CASES)
 
 
-def _evaluate(script: str) -> tuple[Any, tuple[str, ...]]:
+def _evaluate(script: str, machine: mitto.Machine | None = None) -> tuple[Any, tuple[str, ...]]:
     """Return what `script` gives as JSON in a Page of a Session, and the known gaps that the Page reports."""
     library_path = _native.find_library()
     if library_path is None or not library_path.with_name(_native.PAGE_PROGRAM_NAME).is_file():
         pytest.skip("no Page program beside the library")
-    with RecordingServer() as server, mitto.Session(persona=WINDOWS_PERSONAS["157"]) as session:
+    with RecordingServer() as server, mitto.Session(persona=WINDOWS_PERSONAS["157"], machine=machine) as session:
         url = server.page("/", "<!doctype html><meta charset=utf-8><body>")
         with session._open_page(url, timeout=TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
             result = json.loads(page.evaluate(script, timeout=TIMEOUT_SECONDS))
@@ -79,9 +79,23 @@ _READS = (
     ("markup", "known_gaps"),
     [
         ("<div><p id=target></p></div>", ()),
-        # Layout only stands in for that of a grid, and does not place a box positioned out of flow yet.
+        # Layout only stands in for that of a grid.
         ("<div style='display: grid'><p id=target></p></div>", _READS),
-        ("<div style='position: absolute'><p id=target></p></div>", _READS),
+        ("<div style='position: absolute'><p id=target></p></div>", ()),
+        ("<div style='position: sticky; top: 0'><p id=target></p></div>", ()),
+        # Nothing places a box by its anchor yet, nor tries its fallbacks.
+        ("<div style='position: absolute; top: anchor(--a bottom)'><p id=target></p></div>", _READS),
+        ("<div style='position: fixed; width: anchor-size(--a width, 5px)'><p id=target></p></div>", _READS),
+        ("<div style='position: absolute; position-area: center'><p id=target></p></div>", _READS),
+        ("<div style='position: absolute; align-self: anchor-center'><p id=target></p></div>", _READS),
+        ("<div style='position: absolute; position-try-fallbacks: flip-block'><p id=target></p></div>", _READS),
+        ("<div style='position-area: center; top: anchor(--a bottom)'><p id=target></p></div>", ()),
+        # Layout does not place a box by an inline box yet, nor move a sticky inline box.
+        (
+            "<span style='position: relative'><div style='position: absolute'><p id=target></p></div></span>",
+            _READS,
+        ),
+        ("<p><span style='position: sticky; top: 0'><img id=target></span></p>", _READS),
         # Inline boxes have no rects yet, so neither has an offset from one.
         ("<span id=target></span>", _READS),
         (
@@ -111,3 +125,51 @@ def test_a_read_of_layout_that_is_not_chromes_is_a_known_gap(markup: str, known_
         }})({json.dumps(markup)})"""
     )
     assert tuple(name for name in _READS if name in reported) == known_gaps
+
+
+_ACROSS, _RIGHT, _LEFT = "horizontal-tb", "vertical-rl", "vertical-lr"
+
+
+@pytest.mark.parametrize(
+    ("root", "container", "dialog", "larger"),
+    [
+        (_ACROSS, "", "", "0,-10 340x170"),
+        (_RIGHT, "", "", "-20,0 340x170"),
+        (_LEFT, "", "", "-20,0 340x170"),
+        (_RIGHT, "", _ACROSS, "-20,0 340x170"),
+        (_LEFT, "", _ACROSS, "-20,0 340x170"),
+        (_ACROSS, _RIGHT, "", "0,-10 340x170"),
+        (_RIGHT, _ACROSS, "", "-20,0 340x170"),
+        (_ACROSS, _RIGHT, _ACROSS, "0,-10 340x170"),
+        (_RIGHT, _ACROSS, _RIGHT, "-20,0 340x170"),
+    ],
+)
+def test_a_modal_dialog_is_centred_in_its_frame(root: str, container: str, dialog: str, larger: str) -> None:
+    # The writing modes of web-platform-tests' the-dialog-element/centering.html, in a frame of the default size. Chrome
+    # for Testing 157.0.8103.79 gave these values, twice, at a scale of 1: at another one, boxes stand at its pixels.
+    rects, _ = _evaluate(
+        f"""((root, container, dialog) => {{
+          const frame = document.body.appendChild(document.createElement("iframe"));
+          const inner = frame.contentDocument;
+          const read = (size) => {{
+            inner.open();
+            inner.write(`<!DOCTYPE html><style>
+              html {{ writing-mode: ${{root}} }}
+              #container {{ writing-mode: ${{container}} }}
+              dialog {{ writing-mode: ${{dialog}}; border: none; padding: 0; max-width: initial; max-height: initial; ${{size}} }}
+              </style><div id=container><dialog><div style="width: 20px; height: 10px"></div></dialog></div>`);
+            inner.close();
+            inner.querySelector("dialog").showModal();
+            const {{ x, y, width, height }} = inner.querySelector("dialog").getBoundingClientRect();
+            return `${{x}},${{y}} ${{width}}x${{height}}`;
+          }};
+          return JSON.stringify([
+            read("width: 20px; height: 10px"),
+            read(""),
+            read("width: 300px; height: 150px"),
+            read("width: 340px; height: 170px"),
+          ]);
+        }})({json.dumps(root)}, {json.dumps(container)}, {json.dumps(dialog)})""",
+        mitto.Machine.draw(scale=1.0),
+    )
+    assert rects == ["140,70 20x10", "140,70 20x10", "0,0 300x150", larger]
