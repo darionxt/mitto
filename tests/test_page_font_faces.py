@@ -27,6 +27,7 @@ _FONTS = {
     "/whole.ttf": font({"A": 1000, "B": 800, "0": 700, "x": 600}, ascent=900, descent=300, x_height=400),
     "/half.ttf": font({"A": 500, "0": 300, "x": 300}, x_height=600),
     "/fifth.ttf": font({"A": 200, "0": 250}, ascent=1000, descent=0),
+    "/kerned.ttf": font({"A": 1000, "B": 800}, kerning={"AB": -300}),
     "/no-font.ttf": b"not a font at all",
 }
 
@@ -373,12 +374,50 @@ def _text_cases() -> Iterator[Case]:
         " document.fonts.add(await face('x', name, { weight }));"
         "return [1, 100, 200, 300, 400, 450, 500, 501, 600, 750, 900].map((w) => [w, used(`font: ${w} 20px x`)]);",
     )
+    # Each face is wider than the one before by 2 pixels, so a width says which of them it is. The one that Chrome takes
+    # goes, until there is none.
+    yield Case(
+        "text-descriptors-that-overlap",
+        "const bytes = await buffer('whole'); let faces; const add = (name, value) => { const f = new FontFace('x', bytes,"
+        " { [name]: value, sizeAdjust: `${10 * (faces.length + 1)}%` }); faces.push(f); document.fonts.add(f); };"
+        "const start = (name, values) => { document.fonts.clear(); faces = []; for (const value of values) add(name, value); };"
+        "const taken = (style) => faces[Math.round(width('A', `font-family: x; ${style}`) / 2) - 1];"
+        "const emptied = (name, style) => { const order = []; while (document.fonts.size) { const f = taken(style);"
+        " order.push(f[name]); document.fonts.delete(f); } return order; };"
+        "const results = {}; for (const [name, style, values] of ["
+        "['weight', 'font-weight: 450', ['100 900', '1 1000', '450', '400 450', '400 500', '300 600', '200 700', '450 800']],"
+        "['style', 'font-style: oblique 10deg', ['oblique 0deg 20deg', 'oblique 10deg', 'oblique -20deg 20deg',"
+        " 'oblique 5deg 30deg', 'oblique -90deg 90deg']],"
+        "['stretch', 'font-stretch: 100%', ['50% 200%', '100%', '75% 125%', '100% 150%', '62.5% 100%']]]) {"
+        " const pairs = values.map((a) => values.map((b) => { if (a === b) return a; start(name, [a, b]); return taken(style)[name]; }));"
+        " start(name, values); const all = emptied(name, style); start(name, values.toReversed()); const reversed = emptied(name, style);"
+        " start(name, values.slice(0, 4)); for (const f of faces.slice(1, 3)) document.fonts.delete(f);"
+        " for (const value of values.slice(4)) add(name, value); add(name, values[2]);"
+        " results[name] = [pairs, all, reversed, emptied(name, style)]; } return results;",
+    )
     yield Case(
         "text-styles-and-widths",
         "for (const [name, descriptors] of [['fifth', { style: 'italic' }], ['half', { stretch: 'condensed' }],"
         " ['whole', {}]]) document.fonts.add(await face('x', name, descriptors));"
         "return ['', 'font-style: italic', 'font-style: oblique', 'font-stretch: 50%', 'font-stretch: 90%',"
         " 'font-stretch: 150%', 'font-stretch: 75%; font-style: italic'].map((s) => [s, used(`font-family: x; ${s}`)]);",
+    )
+    yield Case(
+        "text-features-that-change",
+        "const read = async (text, source) => { const face = (more) => { const f = new FontFace('x', source, more);"
+        " document.fonts.clear(); document.fonts.add(f); return f; }; const measure = () => width(text, 'font-family: x');"
+        " face({ featureSettings: '\"kern\" 0' }); const without = measure(); const f = face({}); const kerned = measure();"
+        " f.featureSettings = '\"kern\" 0'; const changed = measure(); f.featureSettings = 'normal'; const back = measure();"
+        " return [kerned < without, changed === without, back === kerned]; };"
+        "return [await read('ABAB', await buffer('kerned')), await read('AVAVAV', 'local(Arial)')];",
+    )
+    yield Case(
+        "text-of-a-family-that-a-face-left",
+        "const f = await face('x', 'half', { weight: '400' }); document.fonts.add(f);"
+        "document.fonts.add(await face('x', 'whole', { weight: '700' }));"
+        "const read = () => ['400 20px x', '700 20px x', '300 20px x', '400 20px y'].map((font) => used(`font: ${font}`));"
+        "const before = read(); f.family = 'y'; const after = read(); document.fonts.add(await face('x', 'fifth', { weight: '100' }));"
+        "return [before, after, read()];",
     )
     yield Case(
         "text-same-descriptors",
@@ -410,6 +449,19 @@ def _text_cases() -> Iterator[Case]:
         "<style>div { font: 20px x; line-height: normal; height: 1px } #ex { width: 10ex } #ch { width: 10ch }"
         "#lh { width: 10lh } #px { width: 10px }</style>"
         "<div id=ex></div><div id=ch></div><div id=lh></div><div id=px></div>",
+    )
+    # 15ch are 90 pixels in one font and 210 in the other, below and above how wide the containers are.
+    yield Case(
+        "text-units-of-a-container-query",
+        "const read = () => ['fixed', 'own', 'inner'].map((id) => document.getElementById(id).firstElementChild.offsetWidth);"
+        "const put = async (name) => { document.fonts.clear(); document.fonts.add(await face('x', name)); return read(); };"
+        "const seen = [await put('half'), await put('whole'), await put('half'), await put('whole')];"
+        "fixed.style.width = '190px'; seen.push(read()); fixed.style.width = '200px'; seen.push(read(), await put('half'));"
+        "fixed.style.color = 'red'; seen.push(read(), await put('whole')); fixed.firstElementChild.className = 'x';"
+        "seen.push(read()); fixed.style.fontSize = '20.5px'; seen.push(read()); return seen;",
+        "<style>.c { container-type: inline-size; width: 200px; font: 20px x } .c p { width: 1px; height: 1px; margin: 0 }"
+        "@container (min-width: 15ch) { .c p { width: 7px } } #own { width: calc(0ch + 200px) } #inner p { height: 1ch }</style>"
+        "<div class=c id=fixed><p></p></div><div class=c id=own><p></p></div><div class=c id=inner><p></p></div>",
     )
     # Whole pixels, as platforms round the advances of other sizes in ways of their own.
     yield Case(

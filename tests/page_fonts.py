@@ -10,10 +10,16 @@ _BOX_HEIGHT = 500
 
 
 def font(
-    advances: Mapping[str, int], *, ascent: int = 800, descent: int = 200, line_gap: int = 0, x_height: int = 500
+    advances: Mapping[str, int],
+    *,
+    ascent: int = 800,
+    descent: int = 200,
+    line_gap: int = 0,
+    x_height: int = 500,
+    kerning: Mapping[str, int] | None = None,
 ) -> bytes:
     """Return a TrueType font with a glyph for each character of `advances`, all of them below U+10000. The advances and
-    the metrics are in thousandths of the font size."""
+    the metrics are in thousandths of the font size, and so is what `kerning` adds between two characters."""
     characters = sorted(advances)
     widths = [500, *(advances[character] for character in characters)]
     heights = [_BOX_HEIGHT, *(x_height if character == "x" else _BOX_HEIGHT for character in characters)]
@@ -44,6 +50,13 @@ def font(
         b"name": _names({1: "Test", 2: "Regular", 3: "Test", 4: "Test", 5: "Version 1.0", 6: "Test"}),
         b"post": struct.pack(">IIhhI4I", 0x30000, 0, -100, 50, 0, 0, 0, 0, 0),
     }
+    if kerning:
+        tables[b"kern"] = _kerning(
+            {
+                (characters.index(left) + 1, characters.index(right) + 1): value
+                for (left, right), value in kerning.items()
+            }
+        )
     return _file(tables)
 
 
@@ -80,6 +93,15 @@ def _character_map(code_points: list[int]) -> bytes:
     head = struct.pack(">7H", 4, 16 + 8 * count, 0, 2 * count, search, power, 2 * count - search)
     table = head + points + bytes(2) + points + deltas + bytes(2 * count)
     return struct.pack(">HHHHI", 0, 1, 3, 1, 12) + table
+
+
+def _kerning(pairs: Mapping[tuple[int, int], int]) -> bytes:
+    """A table of one list of pairs of glyphs, for horizontal lines."""
+    count = len(pairs)
+    power = count.bit_length() - 1
+    search = 6 << power
+    records = b"".join(struct.pack(">HHh", left, right, value) for (left, right), value in sorted(pairs.items()))
+    return struct.pack(">9H", 0, 1, 0, 14 + len(records), 1, count, search, power, 6 * count - search) + records
 
 
 def _names(names: Mapping[int, str]) -> bytes:
