@@ -374,6 +374,9 @@ void HTMLPlugInElement::AttachLayoutTree() {
   // An image's layout object, or else an embedded object's, which stays what
   // it is until the next attach, whatever the type becomes.
   layout_object_is_image_ = IsImageType();
+  if (!layout_object_is_image_) {
+    plugin_is_available_ = true;
+  }
   PluginUpdates& updates = GetDocument().GetPluginUpdates();
   if (ContentFrame() && !dispose_view_) {
     // The frame that the element kept, which loads nothing again.
@@ -640,6 +643,11 @@ bool HTMLPlugInElement::AllowedToLoadObject(const GURL& url,
   // allows the URL, or reports its violation and refuses it.
   if (ContentSecurityPolicy* const csp = window->GetContentSecurityPolicy();
       csp && !csp->AllowObjectFromSource(url)) {
+    // GetLayoutEmbeddedObject().
+    if (has_layout_object_ && !UsesFallbackContent() &&
+        !layout_object_is_image_) {
+      plugin_is_available_ = false;
+    }
     return false;
   }
   // A type with no URL may still make a plugin. Otherwise mixed content of
@@ -975,6 +983,17 @@ void PluginUpdates::DidDispatchLoadEvent() {
   if (document_->MayUpdateLayoutTreeAtLoad()) {
     UpdateLayout();
   }
+}
+
+bool HTMLPlugInElement::IsFocusableStyle() const {
+  if (HTMLElement::SupportsFocus() != FocusableState::kNotFocusable &&
+      HTMLFrameOwnerElement::IsFocusableStyle()) {
+    return true;
+  }
+  if (UsesFallbackContent() || !HTMLFrameOwnerElement::IsFocusableStyle()) {
+    return false;
+  }
+  return plugin_is_available_;
 }
 
 }  // namespace mitto

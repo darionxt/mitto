@@ -121,4 +121,8 @@ bool HTMLOutputElement::WillValidate() const {
   return false;
 }
 
+Element::FocusableState HTMLOutputElement::SupportsFocus() const {
+  return HTMLElement::SupportsFocus();
+}
+
 }  // namespace mitto

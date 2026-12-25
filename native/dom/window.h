@@ -310,6 +310,12 @@ class Window final : public WindowProperties, public ExecutionContext {
   // listeners let it, from a later task, and reads closed from now on. The
   // Page's own window does not close, a Known Gap.
   void Close();
+  // DOMWindow::focus(): the window's frame takes the focus, as a script may
+  // move it without a user's activation in Chrome. The page has the focus
+  // always, and a top-level window does not come to the front, a Known Gap.
+  void Focus();
+  // DOMWindow::blur(), which does nothing in Chrome.
+  void Blur() {}
   // LocalDOMWindow::stop(): the window's frame stops loading, as
   // FrameLoader::StopAllLoaders() has it with abort_client: its frames', its
   // document's parse and fetches, and the navigation that waits. A window
@@ -580,12 +586,16 @@ class Window final : public WindowProperties, public ExecutionContext {
   AnimationFrameController* GetAnimationFrames() const {
     return animation_frames_;
   }
-  // How many animation frame callbacks and events wait for a frame.
+  // How many animation frame callbacks, events and tasks wait for a frame.
   size_t AnimationFrameCallbackCount() const;
   // `event` fires at `target` in the next animation frame, before its
   // callbacks, as Blink's Document::EnqueueAnimationFrameEvent() does. Nothing
   // fires in a window with no frames.
   void EnqueueAnimationFrameEvent(EventTarget& target, mitto::Event& event);
+  // `task` runs in the next animation frame, after its events and before its
+  // callbacks, as Blink's Document::EnqueueAnimationFrameTask() has it.
+  // Nothing runs in a window with no frames.
+  void EnqueueAnimationFrameTask(base::OnceClosure task);
   // `steps` runs in the post-lifecycle steps of the next animation frame,
   // and never in a window with no frames.
   void RequestPostLifecycleSteps(base::OnceClosure steps);

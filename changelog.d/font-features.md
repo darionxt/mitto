@@ -1,0 +1,1 @@
+- A Page, whose API stays private, follows `font-feature-settings` in text of its Machine's fonts, as far as the numbers of these fonts hold what it asks for: `"kern" 0`, `"liga" 0` and `"calt" 0`, for example, or `"halt"` and `"hwid"`. Before, it ignored the property. So such text can be wider or narrower, and lines can break elsewhere.

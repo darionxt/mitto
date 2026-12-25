@@ -169,6 +169,7 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   bool IsFlexibleBox() const { return HasType(kFlexibleBox); }
   bool IsLayoutBlock() const { return HasType(kBlock); }
   bool IsLayoutBlockFlow() const { return HasType(kBlockFlow); }
+  bool IsLayoutTextCombine() const { return HasType(kTextCombine); }
   bool IsLayoutGrid() const { return HasType(kGrid); }
   bool IsLayoutInline() const { return HasType(kInline); }
   bool IsLayoutReplaced() const { return HasType(kReplaced); }
@@ -190,8 +191,8 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
            IsTableRow() || IsTableSection();
   }
   bool IsDocumentElement() const;
-  // Whether it is the box of an HTML body element.
-  bool IsBody() const { return HasType(kBody); }
+  // Whether it is the box of an HTML body element, whatever its `display`.
+  bool IsBody() const;
   // Whether it is in the top layer, as a modal dialog is.
   bool IsInTopLayer() const;
 
@@ -448,6 +449,18 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   // line's layout tells.
   bool IsTruncated() const { return is_truncated_; }
   void SetIsTruncated(bool is_truncated) { is_truncated_ = is_truncated; }
+  // Grid item placement is cached on `LayoutGrid`. While this is set, the
+  // cached item placements are invalid.
+  bool IsGridPlacementDirty() const { return is_grid_placement_dirty_; }
+  void SetGridPlacementDirty(bool b) { is_grid_placement_dirty_ = b; }
+  // Subgrid `MinMaxSizes` are cached on `LayoutGrid`. While this is set, a
+  // subgrid's cached `MinMaxSizes` are invalid.
+  bool IsSubgridMinMaxSizesCacheDirty() const {
+    return is_subgrid_min_max_sizes_cache_dirty_;
+  }
+  void SetSubgridMinMaxSizesCacheDirty(bool b) {
+    is_subgrid_min_max_sizes_cache_dirty_ = b;
+  }
 
   bool NeedsCollectInlines() const { return needs_collect_inlines_; }
   void SetNeedsCollectInlines();
@@ -498,11 +511,11 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
     kTableCol = 1 << 15,
     kTableRow = 1 << 16,
     kTableSection = 1 << 17,
-    kBody = 1 << 18,
     kSemiReplaced = 1 << 19,
     kTextFragment = 1 << 20,
     kQuote = 1 << 21,
     kRuby = 1 << 22,
+    kTextCombine = 1 << 23,
   };
   void AddType(Type type) { types_ |= type; }
   bool HasType(Type type) const { return types_ & type; }
@@ -610,6 +623,8 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   bool needs_collect_inlines_ : 1 = false;
   bool is_in_inline_formatting_context_ : 1 = false;
   bool is_truncated_ : 1 = false;
+  bool is_grid_placement_dirty_ : 1 = true;
+  bool is_subgrid_min_max_sizes_cache_dirty_ : 1 = true;
 
   bool whitespace_children_may_change_ : 1 = false;
   bool being_destroyed_ : 1 = false;

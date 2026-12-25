@@ -381,16 +381,16 @@ void ApplyValueWritingMode(StyleResolverState& state, const CssValue& value) {
 }
 
 void ApplyInitialTextOrientation(StyleResolverState& state) {
-  state.builder().ResetTextOrientation();
+  state.SetTextOrientation(ETextOrientation::kMixed);
 }
 
 void ApplyInheritTextOrientation(StyleResolverState& state) {
-  state.builder().SetTextOrientation(state.parent_style().GetTextOrientation());
+  state.SetTextOrientation(state.parent_style().GetTextOrientation());
 }
 
 void ApplyValueTextOrientation(StyleResolverState& state,
                                const CssValue& value) {
-  state.builder().SetTextOrientation(ConvertKeyword<ETextOrientation>(value));
+  state.SetTextOrientation(ConvertKeyword<ETextOrientation>(value));
 }
 
 void ApplyValueMathDepth(StyleResolverState& state, const CssValue& value) {

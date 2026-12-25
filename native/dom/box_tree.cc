@@ -33,6 +33,20 @@
 // Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights
 // reserved.
 // Copyright (C) 2011 Adobe Systems Incorporated. All rights reserved.
+// Copyright (C) 2000 Lars Knoll (knoll@kde.org)
+//           (C) 2000 Antti Koivisto (koivisto@kde.org)
+//           (C) 2000 Dirk Mueller (mueller@kde.org)
+// Copyright (C) 2003, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc. All
+// rights reserved.
+// Copyright (C) 2006 Graham Dennis (graham.dennis@gmail.com)
+// Copyright (C) 1998, 1999 Torben Weis <weis@kde.org>
+//                     1999 Lars Knoll <knoll@kde.org>
+//                     1999 Antti Koivisto <koivisto@kde.org>
+//                     2000 Dirk Mueller <mueller@kde.org>
+// Copyright (C) 2004, 2005, 2006, 2007, 2008 Apple Inc. All rights reserved.
+//           (C) 2006 Graham Dennis (graham.dennis@gmail.com)
+//           (C) 2006 Alexey Proskuryakov (ap@nypop.com)
+// Copyright (C) 2009 Google Inc. All rights reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -79,17 +93,21 @@
 //
 // Copyright 2025 The Chromium Authors
 // Copyright 2023 The Chromium Authors
+// Copyright 2020 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
-// Upstream: third_party/blink/renderer/core/css/resolver/style_resolver.cc
+// Upstream: third_party/blink/renderer/core/css/container_query_evaluator.cc
 // Upstream: third_party/blink/renderer/core/css/ordered_scope_tree.h
+// Upstream: third_party/blink/renderer/core/css/resolver/style_resolver.cc
 // Upstream: third_party/blink/renderer/core/css/style_containment_scope.cc
 // Upstream: third_party/blink/renderer/core/css/style_engine.cc
 // Upstream: third_party/blink/renderer/core/dom/element.cc
 // Upstream: third_party/blink/renderer/core/dom/text.cc
+// Upstream: third_party/blink/renderer/core/frame/local_frame_view.cc
 // Upstream: third_party/blink/renderer/core/html/html_html_element.cc
 // Upstream: third_party/blink/renderer/core/html/html_slot_element.cc
+// Upstream: third_party/blink/renderer/core/layout/adjust_for_absolute_zoom.h
 // Upstream: third_party/blink/renderer/core/layout/layout_view.cc
 // Upstream: third_party/blink/renderer/core/style/computed_style.cc
 
@@ -105,6 +123,7 @@
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/css/computed_style_base_constants.h"
 #include "mitto/css/css_value_id.h"
+#include "mitto/dom/container_query_evaluator.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/html_plugin_element.h"
@@ -123,11 +142,14 @@
 #include "mitto/dom/window.h"
 #include "mitto/geometry/physical_size.h"
 #include "mitto/layout/block_node.h"
+#include "mitto/layout/casting.h"
 #include "mitto/layout/constraint_space_builder.h"
 #include "mitto/layout/geometry/logical_size.h"
+#include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/layout_quote.h"
 #include "mitto/layout/layout_view.h"
+#include "mitto/layout/scrollbars.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
 #include "mitto/style/content_data.h"
@@ -138,6 +160,12 @@ namespace mitto {
 namespace traversal = layout_tree_builder_traversal;
 
 namespace {
+
+// AdjustForAbsoluteZoom::AdjustPhysicalSize().
+PhysicalSize AdjustForAbsoluteZoom(const PhysicalSize& size, float zoom) {
+  return PhysicalSize(LayoutUnit(size.width / zoom),
+                      LayoutUnit(size.height / zoom));
+}
 
 // StyleResolver::StyleForViewport(), before the document's elements have a say
 // in it.
@@ -196,9 +224,8 @@ bool NeedsReinsertLayoutTree(const ComputedStyle& old_style,
           old_style.IsFloating() != new_style.IsFloating());
 }
 
-// Whether `content-visibility: hidden` in `style` keeps the children of the
-// element from being laid out. Of the parts of a table, it does in a cell
-// alone.
+}  // namespace
+
 bool HidesContent(const ComputedStyle& style) {
   return style.ContentVisibility() == EContentVisibility::kHidden &&
          style.Display() != EDisplay::kContents &&
@@ -206,6 +233,14 @@ bool HidesContent(const ComputedStyle& style) {
          (!style.IsDisplayTableType() ||
           style.Display() == EDisplay::kTableCell) &&
          style.Display() != EDisplay::kRubyText;
+}
+
+namespace {
+
+// DisplayLockContext::SetIsHiddenUntilFoundElement().
+bool IsHiddenUntilFound(const Element& element) {
+  const std::u16string* const hidden = element.FindAttribute(u"hidden");
+  return hidden && base::EqualsCaseInsensitiveASCII(*hidden, u"until-found");
 }
 
 bool HasQuote(const ContentData* content) {
@@ -237,6 +272,7 @@ BoxTree::BoxTree(Document& document, StyleEngine& style_engine)
     : document_(&document),
       style_engine_(&style_engine),
       view_(bindings::MakeGarbageCollected<LayoutView>(document)) {
+  view_->SetBoxTree(*this);
   document.BoxState().box = view_;
 }
 
@@ -252,14 +288,7 @@ void BoxTree::Trace(cppgc::Visitor* visitor) const {
 
 void BoxTree::Update() {
   const uint64_t version = style_engine_->UpdateVersion();
-  if (version_ == version && !images_wait_) {
-    return;
-  }
-  // LayoutView::CanHaveChildren(): Blink makes no styles while the document's
-  // frame has no box. A script can have them made here, but their images wait.
-  const bool names_images = document_->NamesStyleImages();
-  const bool holds_images = names_images && document_->IsInFrameWithoutBox();
-  if (version_ == version && holds_images) {
+  if (version_ == version) {
     return;
   }
   version_ = version;
@@ -268,8 +297,7 @@ void BoxTree::Update() {
   }
 
   has_quotes_ = false;
-  adds_images_of_old_styles_ = std::exchange(images_wait_, holds_images);
-  if (names_images && !holds_images) {
+  if (document_->NamesStyleImages()) {
     style_images_ = &document_->EnsureStyleImages();
   }
   if (Element* const root = document_->DocumentElement()) {
@@ -304,6 +332,13 @@ void BoxTree::Layout(const PhysicalSize& size) {
   if (!view_->NeedsLayout()) {
     return;
   }
+  // LocalFrameView::PerformLayout().
+  if (is_first_layout_with_body_ && document_->Body()) {
+    is_first_layout_with_body_ = false;
+    if (Scrollbars* const scrollbars = view_->GetScrollbars()) {
+      scrollbars->ForceVerticalForFirstLayout(*view_);
+    }
+  }
   // LayoutView::LayoutRoot().
   const ComputedStyle& style = view_->Style();
   ConstraintSpaceBuilder builder(style.GetWritingMode(),
@@ -312,7 +347,57 @@ void BoxTree::Layout(const PhysicalSize& size) {
   builder.SetAvailableSize(ToLogicalSize(size, style.GetWritingMode()));
   builder.SetIsFixedInlineSize(true);
   builder.SetIsFixedBlockSize(true);
+  builder.SetContainsAnnotations(view_->ContainsAnnotations());
   BlockNode(view_).Layout(builder.ToConstraintSpace());
+
+  // LocalFrameView::ExecutePendingStickyUpdates(). A container comes before
+  // what is in it.
+  if (view_->HasStickyBoxes()) {
+    bool has_sticky_boxes = false;
+    for (LayoutObject* object = view_; object;
+         object = object->NextInPreOrder()) {
+      if (auto* const box = DynamicTo<LayoutBox>(object)) {
+        box->UpdateStickyPosition();
+        has_sticky_boxes = has_sticky_boxes || box->IsStickyPositioned();
+      }
+    }
+    view_->SetHasStickyBoxes(has_sticky_boxes);
+  }
+}
+
+void BoxTree::UpdateForSizeContainer(Element& container,
+                                     const LogicalSize& size,
+                                     LogicalAxes contained_axes) {
+  const ComputedStyle& style = container.GetLayoutObject()->Style();
+  const WritingMode writing_mode = style.GetWritingMode();
+  PhysicalSize physical_size = ToPhysicalSize(size, writing_mode);
+  // An indefinite size is 0, as that of a box whose content does not count for
+  // it.
+  physical_size.ClampNegativeToZero();
+  physical_size = AdjustForAbsoluteZoom(physical_size, style.EffectiveZoom());
+  const PhysicalAxes axes = ToPhysicalAxes(contained_axes, writing_mode);
+
+  ContainerSize& known = container.EnsureContainerSize();
+  if (known.size == physical_size && known.contained_axes == axes &&
+      !known.is_outdated) {
+    return;
+  }
+  known.size = physical_size;
+  known.contained_axes = axes;
+  if (!known.is_outdated && !known.is_referenced_by_unit &&
+      !ContainerQueryEvaluator::HasOtherResults(container, *style_engine_)) {
+    return;
+  }
+  known.ClearResults();
+  style_engine_->UpdateStylesIn(container, *this);
+  Rebuild();
+  Element& root = *document_->DocumentElement();
+  if (has_quotes_) {
+    UpdateQuotes(root, /*depth=*/0);
+  }
+  if (&container == &root) {
+    PropagateStyleToViewport();
+  }
 }
 
 void BoxTree::Detach() {
@@ -326,14 +411,14 @@ void BoxTree::DidUpdateStyle(Element& element,
                              const ComputedStyle& style,
                              std::vector<Node*>& children) {
   if (style_images_) {
-    if (AddsImagesOf(&element, style)) {
+    if (element.BoxStyle() != &style) {
       style_images_->Add(element, kPseudoIdNone, style);
     }
     AddImagesOfOtherPseudoElements(element, style);
   }
   const bool reattach = UpdateOwnStyle(element, style);
   const bool hides_content = HidesContent(style);
-  EraseHiddenContent(element, style, children);
+  const bool has_hidden = EraseHiddenContent(element, style, children);
   for (const PseudoId pseudo_id : kElementChildPseudoOrder) {
     if (pseudo_id != kPseudoIdNone) {
       UpdatePseudoElement(element, style, pseudo_id, !hides_content, reattach);
@@ -348,7 +433,7 @@ void BoxTree::DidUpdateStyle(Element& element,
     }
   }
 
-  DetachFormerChildren(element, children);
+  DetachFormerChildren(element, children, has_hidden);
   for (Node* const child : children) {
     NodeBoxState& state = child->BoxState();
     const bool is_new = state.parent.Get() != &element;
@@ -376,9 +461,17 @@ bool BoxTree::UpdateOwnStyle(Element& element, const ComputedStyle& style) {
       element.BoxState().needs_reattach ||
       NeedsReattachLayoutTree(element, old_style.get(), style);
   element.SetBoxStyle(base::WrapRefCounted(&style));
+  // As in Blink, a box that becomes an inline one keeps the size that its last
+  // layout gave it.
+  if (element.GetContainerSize() &&
+      (!style.IsContainerForSizeContainerQueries() ||
+       style.Display() == EDisplay::kContents)) {
+    element.ClearContainerSize();
+    style_engine_->ClearStylesIn(element);
+  }
   if (reattach) {
     SetNeedsReattachLayoutTree(element);
-  } else if (element.GetLayoutObject()) {
+  } else if (element.GetLayoutObject() && old_style != &style) {
     UpdateStyleOfBox(element, *old_style, style);
   }
   return reattach;
@@ -396,10 +489,11 @@ void BoxTree::UpdatePseudoElement(Element& element,
           ? style_engine_->EnsurePseudoElementStyle(element, pseudo_id,
                                                     /*argument=*/{})
           : nullptr;
-  // One without `content` has no box, but loads its images.
-  if (style_images_ && pseudo_style &&
+  // One without `content` has no box, but loads its images. Those of a backdrop
+  // came first.
+  if (style_images_ && pseudo_id != kPseudoIdBackdrop && pseudo_style &&
       pseudo_style->Display() != EDisplay::kNone &&
-      AddsImagesOf(pseudo_element, *pseudo_style)) {
+      (!pseudo_element || pseudo_element->BoxStyle() != pseudo_style)) {
     style_images_->Add(element, pseudo_id, *pseudo_style);
   }
   if (!pseudo_style || pseudo_style->IsEnsuredInDisplayNone()) {
@@ -424,14 +518,15 @@ void BoxTree::UpdatePseudoElement(Element& element,
 void BoxTree::DidLoseStyle(Element& element) {
   if (element.BoxStyle()) {
     // This marks the siblings that are white space.
-    DetachLayoutTree(element);
+    DetachWithSizes(element);
   }
 }
 
-bool BoxTree::AddsImagesOf(const Element* element,
-                           const ComputedStyle& style) const {
-  return adds_images_of_old_styles_ || !element ||
-         element->BoxStyle() != &style;
+void BoxTree::DetachWithSizes(Node& node) {
+  DetachLayoutTree(node);
+  if (node.IsElementNode() && style_engine_->StyleAffectedByLayout()) {
+    style_engine_->ClearStylesIn(static_cast<Element&>(node));
+  }
 }
 
 void BoxTree::AddImagesOfOtherPseudoElements(Element& element,
@@ -453,31 +548,72 @@ void BoxTree::AddImagesOfOtherPseudoElements(Element& element,
   }
 }
 
-void BoxTree::EraseHiddenContent(Element& element,
+namespace {
+
+// Whether `element` is a <details> whose content is hidden, which is in a box
+// of the user agent's.
+bool HidesDetailsContent(Element& element, StyleEngine& style_engine) {
+  if (!HasUserAgentPart(element, kPseudoIdDetailsContent)) {
+    return false;
+  }
+  const ComputedStyle* const content_style =
+      style_engine.EnsurePseudoElementStyle(element, kPseudoIdDetailsContent,
+                                            /*argument=*/{});
+  return content_style && HidesContent(*content_style);
+}
+
+}  // namespace
+
+bool IsContentHidden(Element& element) {
+  const Element* child = nullptr;
+  for (Element* ancestor = &element; ancestor;
+       ancestor = ancestor->FlatTreeParentElement()) {
+    // An element in `display: none` hides nothing, nor does one that another
+    // hides, which has no style either.
+    if (const ComputedStyle* const style = ancestor->BoxStyle()) {
+      if (HidesContent(*style)) {
+        return true;
+      }
+      if (child &&
+          HidesDetailsContent(*ancestor,
+                              *ancestor->GetDocument().GetStyleEngine()) &&
+          UserAgentPartAround(*ancestor, *child) == kPseudoIdDetailsContent) {
+        return true;
+      }
+    }
+    child = ancestor;
+  }
+  return false;
+}
+
+bool BoxTree::EraseHiddenContent(Element& element,
                                  const ComputedStyle& style,
                                  std::vector<Node*>& children) {
   if (HidesContent(style)) {
     children.clear();
-    return;
+    return true;
   }
-  if (!HasUserAgentPart(element, kPseudoIdDetailsContent)) {
-    return;
+  if (!HidesDetailsContent(element, *style_engine_)) {
+    return false;
   }
-  // The content of <details> is in a box of the user agent's.
-  const ComputedStyle* const content_style =
-      style_engine_->EnsurePseudoElementStyle(element, kPseudoIdDetailsContent,
-                                              /*argument=*/{});
-  if (content_style && HidesContent(*content_style)) {
-    std::erase_if(children, [&element](Node* child) {
-      return !child->IsElementNode() ||
-             UserAgentPartAround(element, static_cast<Element&>(*child)) ==
-                 kPseudoIdDetailsContent;
-    });
-  }
+  std::erase_if(children, [&element](Node* child) {
+    return !child->IsElementNode() ||
+           UserAgentPartAround(element, static_cast<Element&>(*child)) ==
+               kPseudoIdDetailsContent;
+  });
+  return true;
 }
 
 void BoxTree::DetachFormerChildren(Element& element,
-                                   const std::vector<Node*>& children) {
+                                   const std::vector<Node*>& children,
+                                   bool has_hidden) {
+  const auto detach = [&](Node& node) {
+    if (has_hidden) {
+      DetachLayoutTree(node, ContainerSizes::kKeep);
+    } else {
+      DetachWithSizes(node);
+    }
+  };
   if (element.HasHTMLTagName(u"slot") &&
       static_cast<HTMLSlotElement&>(element).SupportsAssignment()) {
     HeapVector<Node>& list =
@@ -497,7 +633,7 @@ void BoxTree::DetachFormerChildren(Element& element,
       if (current.contains(node)) {
         kept.push_back(node);
       } else {
-        DetachLayoutTree(*node);
+        detach(*node);
       }
     }
     size_t next = 0;
@@ -528,7 +664,7 @@ void BoxTree::DetachFormerChildren(Element& element,
       if (next != children.end() && *next == child) {
         ++next;
       } else if (child->BoxState().parent.Get() == &element) {
-        DetachLayoutTree(*child);
+        detach(*child);
       }
     }
   };
@@ -594,6 +730,9 @@ void BoxTree::UpdateStyleOfBox(Element& element,
   if (needs_reinsert) {
     traversal::ParentLayoutObject(element)->AddChild(
         &box, traversal::NextSiblingLayoutObject(element));
+  }
+  if (box.IsStickyPositioned()) {
+    view_->SetHasStickyBoxes(true);
   }
 }
 
@@ -758,7 +897,7 @@ bool IsInHiddenContent(const Element& element) {
        parent = parent->FlatTreeParentElement()) {
     const ComputedStyle* const style = parent->GetComputedStyleOrEnsured();
     if (!HTMLPlugInElement::LaysOutChildren(*parent) ||
-        (style && (HidesContent(*style) ||
+        (style && ((HidesContent(*style) && !IsHiddenUntilFound(*parent)) ||
                    // LayoutTableColumn::IsChildAllowed().
                    style->Display() == EDisplay::kTableColumn ||
                    style->Display() == EDisplay::kTableColumnGroup))) {

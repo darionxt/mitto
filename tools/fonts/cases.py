@@ -134,6 +134,9 @@ TEXTS = (
     "नमस्ते दुनिया",
 )
 
+# The run of Han alone, which no case holds a family to, since its font goes by more than the family.
+HAN_TEXT = 7
+
 # Sizes in CSS pixels, and the device sizes of probe.js, which it reaches at every scale with a margin of 0.004.
 CSS_SIZES = (9.0, 12.0, 13.0, 13.333333, 16.0, 16.5, 20.0, 24.0, 72.0)
 DEVICE_SIZES = (16.0, 72.0)
@@ -154,6 +157,18 @@ SETTINGS = (
     ("text-rendering", "optimizeSpeed"),
 )
 SETTING_SIZES = (16.0, 72.0)
+
+# Features that a style turns off or on by their tags, in the families that a Machine claims. The first case asks for
+# none, so its widths are those that the other sections have of the same texts and fonts.
+FEATURE_SETTINGS = tuple(
+    ("font-feature-settings", value) for value in ("normal", '"kern" 0', '"liga" 0', '"calt" 0', '"halt"', '"hwid"')
+)
+# Then full-width punctuation, which `halt` and `hwid` make half as wide. Full-width letters are no case: as with Han, the
+# font that draws them goes by more than the family.
+FEATURE_TEXTS = (
+    *(text for index, text in enumerate(TEXTS) if index != HAN_TEXT),
+    "「あ」、（ア）。［イ］・『ウ』：；！？",  # noqa: RUF001
+)
 
 WEIGHTS = (100, 200, 300, 400, 500, 600, 700, 800, 900)
 STYLES = ("normal", "italic")

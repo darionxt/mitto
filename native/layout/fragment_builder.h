@@ -211,6 +211,12 @@ class FragmentBuilder {
     adjoining_object_types_ |= adjoining_object_types;
     has_adjoining_object_descendants_ |= adjoining_object_types != 0;
   }
+
+  // See LayoutResult::BlockEndAnnotationSpace().
+  void SetBlockEndAnnotationSpace(LayoutUnit space) {
+    block_end_annotation_space_ = space;
+  }
+
   void SetAdjoiningObjectTypes(AdjoiningObjectTypes adjoining_object_types) {
     adjoining_object_types_ = adjoining_object_types;
   }
@@ -280,6 +286,9 @@ class FragmentBuilder {
   MarginStrut end_margin_strut_;
   ExclusionSpace exclusion_space_;
   std::optional<int> lines_until_clamp_;
+
+  // See LayoutResult::BlockEndAnnotationSpace().
+  LayoutUnit block_end_annotation_space_;
 
   ChildrenVector children_;
 

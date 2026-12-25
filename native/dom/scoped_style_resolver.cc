@@ -55,13 +55,17 @@
 
 #include "mitto/dom/scoped_style_resolver.h"
 
+#include <utility>
+
 #include "base/memory/raw_ptr.h"
+#include "base/memory/scoped_refptr.h"
 #include "mitto/css/media_query_evaluator.h"
 #include "mitto/dom/css_style_sheet.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/style_sheet_contents.h"
 #include "mitto/dom/style_sheet_list.h"
+#include "third_party/abseil-cpp/absl/container/flat_hash_set.h"
 
 namespace mitto {
 
@@ -89,9 +93,17 @@ MatchRequest ScopedStyleResolver::Request(const MediaQueryEvaluator& evaluator,
     rule_sets_.clear();
     implicit_scope_roots_.clear();
     std::vector<const RuleSet*> rule_sets;
+    absl::flat_hash_set<const StyleSheetContents*> seen_contents;
     for (const CSSStyleSheet* const sheet : sheets_->ActiveStyleSheets()) {
       if (evaluator.Eval(sheet->MediaQueries())) {
-        rule_sets_.push_back(sheet->Contents().EnsureRuleSet(evaluator));
+        StyleSheetContents& contents = sheet->Contents();
+        scoped_refptr<const RuleSet> rules = contents.EnsureRuleSet(evaluator);
+        // CreateRuleSets(): the anonymous layers of a sheet that the tree has
+        // adopted twice are other layers each time.
+        if (!seen_contents.insert(&contents).second && rules->CascadeLayers()) {
+          rules = contents.CreateUnconnectedRuleSet(evaluator);
+        }
+        rule_sets_.push_back(std::move(rules));
         rule_sets.push_back(rule_sets_.back().get());
         // The parent of the element that has the sheet, and the host for a
         // sheet that the tree has adopted.

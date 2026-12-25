@@ -33,7 +33,7 @@ from tools.capture.http1 import Http1Connection, Http1Request, parse_request_hea
 from tools.capture.http2 import Frame, Http2Connection, Http2Request
 from tools.capture.input_page import INPUT_DONE_PATHS, InputCase, is_input_target
 from tools.capture.input_page import respond as respond_on_input_route
-from tools.capture.page import DONE_PATH, RequestHead, Responder, Response
+from tools.capture.page import DONE_PATH, RequestHead, Response
 from tools.capture.quic_server import Datagram, LiveQuicConnection, QuicDispatcher
 from tools.capture.recording import (
     HTTP1,
@@ -308,6 +308,34 @@ class _PlainStream:
             self._sock.sendall(data)
 
 
+class _Page:
+    """What a route answers over one connection, or over all of QUIC's, and which done paths it was asked for.
+
+    A run ends, and its server closes, as soon as a done path is set. So it is set once its answer has gone, or a client
+    that waits for the answer would find the connection closed. Over QUIC it is set once the datagrams have gone that
+    were ready with the answer; what QUIC's pacing holds back of a full connection may still be on its way then.
+    """
+
+    def __init__(self, endpoint: _Endpoint) -> None:
+        self._endpoint = endpoint
+        self._asked_for: list[threading.Event] = []
+
+    def answer(self, request: RequestHead) -> Response:
+        done = self._endpoint.done.get(request.target)
+        if done is not None:
+            self._asked_for.append(done)
+        if self._endpoint.route == SCRIPT:
+            if is_input_target(request.target):
+                return respond_on_input_route(request)
+            return respond_on_script_route(self._endpoint.port, request)
+        return respond_on(self._endpoint.scheme, self._endpoint.port, request)
+
+    def sent(self) -> None:
+        """Set each done path asked for so far, now that the answers have gone."""
+        while self._asked_for:
+            self._asked_for.pop().set()
+
+
 class CaptureServer:
     """Serves the test pages and records what clients send, one recording per route into the server.
 
@@ -362,6 +390,7 @@ class CaptureServer:
         self._selector = selectors.DefaultSelector()
         self._listeners: list[socket.socket] = []
         self._quic: QuicDispatcher | None = None
+        self._quic_page: _Page | None = None
         self._quic_sockets: dict[int, socket.socket] = {}
         self._held_datagrams: deque[tuple[float, bytes, NetworkAddress]] = deque()
         self._stopping = threading.Event()
@@ -520,7 +549,8 @@ class CaptureServer:
             connection.id = next(self._connection_ids)
             endpoint.connections.append(connection)
 
-        self._quic = QuicDispatcher(certificate, _page_responder(endpoint), record, tickets=self._tickets)
+        self._quic_page = _Page(endpoint)
+        self._quic = QuicDispatcher(certificate, self._quic_page.answer, record, tickets=self._tickets)
         for sock in self._bind(endpoint, _open_udp):
             self._quic_sockets[sock.family] = sock
             self._selector.register(sock, selectors.EVENT_READ, _QuicListener(sock))
@@ -611,14 +641,17 @@ class CaptureServer:
         self._send_datagrams(output)
 
     def _send_datagrams(self, datagrams: list[Datagram]) -> None:
+        assert self._quic_page is not None
         for data, address in datagrams:
             family = socket.AF_INET6 if ":" in address[0] else socket.AF_INET
             # A datagram that goes nowhere is the same as one that gets lost, which QUIC handles.
             with contextlib.suppress(OSError):
                 self._quic_sockets[family].sendto(data, address)
+        self._quic_page.sent()
 
     def _serve(self, sock: socket.socket, peer: str, listener: _Listener) -> None:
         live: _LiveConnection | None = None
+        page: _Page | None = None
         try:
             endpoint = listener.endpoint
             connect = None
@@ -635,7 +668,8 @@ class CaptureServer:
                 live = self._read_client_hello(sock, peer, tls_stream, endpoint, connect)
                 tls_stream.handshake()
                 stream = tls_stream
-            http = self._start_http(live, stream, endpoint)
+            page = _Page(endpoint)
+            http = self._start_http(live, stream, page)
             stream.write(http.start())
             while not http.closed:
                 with self._lock:
@@ -655,6 +689,7 @@ class CaptureServer:
                 with self._lock:
                     output = http.receive(data) + http.answer_due(time.monotonic())
                 stream.write(output)
+                page.sent()
         except (OSError, ParseError, _ConnectionClosedError) as error:
             description = f"{type(error).__name__}: {error}"
             if live is None:
@@ -664,6 +699,9 @@ class CaptureServer:
                 with self._lock:
                     live.error = description
         finally:
+            if page is not None:
+                # A client may ask for the done path and leave without its answer.
+                page.sent()
             with self._lock:
                 self._open_sockets.discard(sock)
             sock.close()
@@ -739,10 +777,9 @@ class CaptureServer:
             if client_hello is not None:
                 return self._record_connection(endpoint, client_hello, peer, connect)
 
-    def _start_http(self, live: _LiveConnection, stream: _Stream, endpoint: _Endpoint) -> _HttpConnection:
+    def _start_http(self, live: _LiveConnection, stream: _Stream, page: _Page) -> _HttpConnection:
         alpn = stream.alpn
-        responder = _page_responder(endpoint)
-        http = Http2Connection(responder) if alpn == HTTP2 else Http1Connection(responder)
+        http = Http2Connection(page.answer) if alpn == HTTP2 else Http1Connection(page.answer)
         with self._lock:
             live.tls_version = stream.tls_version
             live.cipher = stream.cipher
@@ -750,20 +787,6 @@ class CaptureServer:
             live.http = http
             live.resumed = stream.resumed
         return http
-
-
-def _page_responder(endpoint: _Endpoint) -> Responder:
-    def answer(request: RequestHead) -> Response:
-        done = endpoint.done.get(request.target)
-        if done is not None:
-            done.set()
-        if endpoint.route == SCRIPT:
-            if is_input_target(request.target):
-                return respond_on_input_route(request)
-            return respond_on_script_route(endpoint.port, request)
-        return respond_on(endpoint.scheme, endpoint.port, request)
-
-    return answer
 
 
 def _server_context(certificate: Certificate, protocol: str, *, tickets: bool) -> ssl.SSLContext:

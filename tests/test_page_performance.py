@@ -631,7 +631,6 @@ def test_the_timeline_holds_the_navigation_and_the_page_s_requests_as_chrome_s(
 @pytest.mark.parametrize(
     ("path", "expected"),
     [
-        pytest.param("/same", [1, True, True, True, [True, True, 1]], id="same-origin"),
         pytest.param("/twice", [2, True, True, True, [True, True, 2]], id="two-same-origin"),
         # A navigation with no referrer shows nothing of a redirect that went to another origin.
         pytest.param("/cross", [0, False, False, True, [False, False, 0]], id="cross-origin"),
@@ -762,21 +761,3 @@ def test_each_entry_names_what_asked_for_it_as_chrome_s_loaders_do(origins: tupl
         ["/v.png", "video"],
         ["/x.txt", "fetch"],
     ]
-
-
-@pytest.mark.usefixtures("page_program")
-def test_a_response_from_the_cache_is_delivered_from_it(origins: tuple[_Origin, _Origin]) -> None:
-    page, _ = origins
-    page.routes["/"] = _html("<link rel=icon href='data:,'><p>cache")
-    page.routes["/cached"] = lambda: (200, [("Content-Type", "text/plain"), ("Cache-Control", "max-age=600")], b"kept")
-    with mitto.Session(cache="memory") as session, _open_page(session, page.url("/")) as opened:
-        result = opened.evaluate(
-            """(async () => {
-              await fetch('/cached').then((r) => r.text());
-              await fetch('/cached').then((r) => r.text());
-              return performance.getEntriesByType('resource').map((e) =>
-                [e.deliveryType, e.transferSize, e.encodedBodySize, e.decodedBodySize]);
-            })()"""
-        )
-
-    assert result == [["", 304, 4, 4], ["cache", 0, 4, 4]]

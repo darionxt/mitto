@@ -8,6 +8,9 @@
 // Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights
 // reserved.
 // Copyright (C) 2011 Adobe Systems Incorporated. All rights reserved.
+// Copyright (C) 2003, 2005, 2006, 2007, 2008 Apple Inc. All rights reserved.
+// Copyright (C) 2003, 2005, 2006, 2007, 2008, 2013 Apple Inc. All rights
+// reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -24,28 +27,41 @@
 // the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
 // Boston, MA 02110-1301, USA.
 //
+// Copyright 2019 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // What the fields of a style say together, and the getters that Blink writes
 // itself over a field. Both a style and the builder of one have them.
 //
+// Upstream: third_party/blink/renderer/core/css/properties/longhands/longhands_custom.cc
 // Upstream: third_party/blink/renderer/core/style/computed_style.h
 // Upstream: third_party/blink/renderer/core/style/computed_style.cc
+// Upstream: third_party/blink/renderer/core/style/fill_layer.h
+// Upstream: third_party/blink/renderer/core/style/nine_piece_image.h
+// Upstream: third_party/blink/renderer/platform/transforms/transform_operation.h
+// Upstream: third_party/blink/renderer/platform/transforms/transform_operations.h
 
 #ifndef MITTO_STYLE_COMPUTED_STYLE_GETTERS_H_
 #define MITTO_STYLE_COMPUTED_STYLE_GETTERS_H_
 
+#include <algorithm>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
 
+#include "base/check.h"
 #include "mitto/css/color.h"
 #include "mitto/css/computed_style_base.h"
+#include "mitto/css/css_property_id.h"
 #include "mitto/fonts/font_baseline.h"
 #include "mitto/fonts/font_height.h"
 #include "mitto/geometry/layout_unit.h"
 #include "mitto/style/font_size_style.h"
 #include "mitto/style/style_alignment_data.h"
 #include "mitto/style/style_box_types.h"
+#include "mitto/style/style_grid_types.h"
 #include "mitto/style/writing_direction_mode.h"
 #include "mitto/style/writing_mode_utils.h"
 #include "third_party/icu/source/common/unicode/umachine.h"
@@ -120,14 +136,12 @@ class ComputedStyleGetters : public ComputedStyleBase {
   bool HasAppliedTextDecorations() const {
     return GetTextDecorationLine() != TextDecorationLine::kNone;
   }
+  bool HasTextCombine() const { return TextCombine() != ETextCombine::kNone; }
   // Whether outline asks for one. HasPaintedOutline() says whether it shows.
   bool HasOutline() const {
     return OutlineWidth() > 0 ? OutlineStyle() > EBorderStyle::kHidden
                               : OutlineStyleIsAuto();
   }
-  // Whether the box and what is in it are painted as one before they go over
-  // what is behind them.
-  bool HasStackingGroupingProperty() const;
 
   // Sizes along the lines of the box, which are its widths, and across them.
   WritingDirectionMode GetWritingDirection() const {
@@ -180,6 +194,114 @@ class ComputedStyleGetters : public ComputedStyleBase {
   }
 
   bool HasPerspective() const { return Perspective() >= 0; }
+  float UsedPerspective() const {
+    DCHECK(HasPerspective());
+    return std::max(1.0f, Perspective());
+  }
+
+  // Transforms, of transform, translate, rotate, scale and a motion path.
+  bool HasTransformOperations() const { return !Transform().empty(); }
+  bool Has3DTransformOperation() const;
+  bool HasOffset() const {
+    return (!OffsetPosition().X().IsAuto() && !OffsetPosition().X().IsNone()) ||
+           OffsetPath();
+  }
+  bool HasCurrentTransformRelatedAnimation() const {
+    return HasCurrentTransformAnimation() || HasCurrentScaleAnimation() ||
+           HasCurrentRotateAnimation() || HasCurrentTranslateAnimation();
+  }
+  bool HasTransform() const {
+    return HasTransformOperations() || HasOffset() ||
+           HasCurrentTransformRelatedAnimation() || Translate() || Rotate() ||
+           Scale();
+  }
+  // Whether will-change names a property of a transform, a motion path
+  // included.
+  bool HasWillChangeAnyTransformProperty() const;
+  bool HasWillChangeProperty(CssPropertyId id) const;
+
+  // Effects that paint the box and what is in it as one.
+  bool HasOpacity() const { return Opacity() < 1.0f; }
+  bool HasFilter() const { return !Filter().empty(); }
+  bool HasBackdropFilter() const { return !BackdropFilter().empty(); }
+  bool HasIsolation() const { return Isolation() != EIsolation::kAuto; }
+  bool HasBlendMode() const { return GetBlendMode() != BlendMode::kNormal; }
+  bool HasMask() const;
+  bool HasBoxReflect() const { return BoxReflect(); }
+  // Returns |true| if opacity should be considered to have non-initial value
+  // for the purpose of creating stacking contexts.
+  bool HasNonInitialOpacity() const {
+    return HasOpacity() || HasCurrentOpacityAnimation() ||
+           HasWillChangeProperty(CssPropertyId::kOpacity);
+  }
+  // Returns |true| if filter should be considered to have non-initial value
+  // for the purposes of containing blocks.
+  bool HasNonInitialFilter() const {
+    return HasFilter() || HasWillChangeProperty(CssPropertyId::kFilter);
+  }
+  // Returns |true| if backdrop-filter should be considered to have non-initial
+  // value for the purposes of containing blocks.
+  bool HasNonInitialBackdropFilter() const {
+    return HasBackdropFilter() ||
+           HasWillChangeProperty(CssPropertyId::kBackdropFilter);
+  }
+  // Returns whether this style contains any grouping property as defined by
+  // https://drafts.csswg.org/css-transforms-2/#grouping-property-values.
+  //
+  // |has_box_reflection| is a parameter instead of checking |BoxReflect()|
+  // because box reflection styles only apply for some objects.
+  bool HasGroupingProperty(bool has_box_reflection) const;
+  // This is the subset of grouping properties (see: |HasGroupingProperty|) that
+  // also create stacking contexts.
+  bool HasStackingGroupingProperty(bool has_box_reflection) const;
+  ETransformStyle3D UsedTransformStyle3D() const {
+    if (TransformStyle3D() == ETransformStyle3D::kFlat) {
+      return ETransformStyle3D::kFlat;
+    }
+    // Even if the user specified transform-style: preserves-3d (which is
+    // non-default), it could be overridden by a number of other properties.
+    return HasGroupingPropertyForUsedTransformStyle3D()
+               ? ETransformStyle3D::kFlat
+               : ETransformStyle3D::kPreserve3d;
+  }
+  bool Preserves3D() const {
+    return UsedTransformStyle3D() != ETransformStyle3D::kFlat;
+  }
+  // Grouping requires creating a flattened representation of the descendant
+  // elements before they can be applied, and therefore force the element to
+  // have a used style of flat for preserve-3d.
+  bool HasGroupingPropertyForUsedTransformStyle3D() const;
+  // Return true if any transform related property (currently
+  // transform/motionPath, transformStyle3D, perspective, or
+  // will-change:transform) indicates that we are transforming.
+  // will-change:transform should result in the same rendering behavior as
+  // having a transform, including the creation of a containing block for fixed
+  // position descendants.
+  bool HasTransformRelatedProperty() const {
+    return HasTransform() || Preserves3D() || HasPerspective() ||
+           HasWillChangeAnyTransformProperty();
+  }
+  enum ApplyTransformOrigin {
+    kIncludeTransformOrigin,
+    kExcludeTransformOrigin
+  };
+  enum ApplyMotionPath { kIncludeMotionPath, kExcludeMotionPath };
+  enum ApplyIndependentTransformProperties {
+    kIncludeIndependentTransformProperties,
+    kExcludeIndependentTransformProperties
+  };
+  enum ApplyTransformOperations {
+    kIncludeTransformOperations,
+    kExcludeTransformOperations
+  };
+  // Whether transform-origin changes the transform: not of translations alone.
+  bool RequireTransformOrigin(ApplyTransformOrigin apply_origin,
+                              ApplyMotionPath apply_motion_path) const;
+  enum class TransformBoxContext {
+    kLayoutBox,  // For elements with an associated CSS layout box.
+    kSvg,        // For SVG elements without an associated CSS layout box.
+  };
+  ETransformBox UsedTransformBox(TransformBoxContext box_context) const;
 
   // Overflow.
   bool IsScrollContainer() const {
@@ -202,6 +324,31 @@ class ComputedStyleGetters : public ComputedStyleBase {
   bool IsOverflowVisibleAlongBothAxes() const {
     return OverflowX() == EOverflow::kVisible &&
            OverflowY() == EOverflow::kVisible;
+  }
+  // Whether the user can scroll along the axis, as scroll and auto let them.
+  static bool ScrollsOverflow(EOverflow overflow) {
+    return overflow == EOverflow::kScroll || overflow == EOverflow::kAuto ||
+           overflow == EOverflow::kOverlay;
+  }
+  bool ScrollsOverflowX() const { return ScrollsOverflow(OverflowX()); }
+  bool ScrollsOverflowY() const { return ScrollsOverflow(OverflowY()); }
+
+  // Focus.
+
+  // Whether the element is inert, by the HTML Standard's rules or by an
+  // `interactivity: inert` that it has or inherits.
+  bool IsInert() const { return IsHTMLInert() || IsCSSInert(); }
+  // The user-modify that an element of the style has: an inert one is
+  // read-only.
+  EUserModify UsedUserModify() const {
+    return IsInert() ? EUserModify::kReadOnly : UserModify();
+  }
+  // Whether an element of the style can have the focus: Blink's rule, by
+  // which `visibility: hidden` keeps the focus away too.
+  bool IsFocusable() const {
+    return !IsEnsuredInDisplayNone() && !IsInert() &&
+           Visibility() == EVisibility::kVisible &&
+           Display() != EDisplay::kContents;
   }
 
   // Scrollbars.
@@ -419,6 +566,12 @@ class ComputedStyleGetters : public ComputedStyleBase {
   FontBaseline GetFontBaseline() const;
   // How far the font of its text reaches above and below that baseline.
   FontHeight GetFontHeight() const;
+  // An em, which font-size-adjust does not change, unlike the size of the
+  // glyphs that the font's own description has.
+  float ComputedFontSize() const;
+  LayoutUnit ComputedFontSizeAsFixed() const;
+  // The computed font-size in whole pixels, which ruby annotations go by.
+  int FontSize() const;
   // The used value of line-height.
   LayoutUnit ComputedLineHeightAsFixed() const;
   // What the units of the font and of the line go by.
@@ -429,6 +582,8 @@ class ComputedStyleGetters : public ComputedStyleBase {
   // The mark, where filled or open alone stands for a dot in horizontal text
   // and for a sesame in vertical text.
   TextEmphasisMark GetTextEmphasisMark() const;
+  // The side of the line that the marks are on.
+  LineLogicalSide GetTextEmphasisLineLogicalSide() const;
 
   // The decorating lines of the text in the box, of its own and of the boxes
   // around it, which BaseTextDecorationData() has.
@@ -443,6 +598,49 @@ class ComputedStyleGetters : public ComputedStyleBase {
   }
 
   GridAutoFlow GetGridAutoFlow() const { return GridAutoFlowInternal(); }
+
+  // Grids, as Blink's names say.
+  bool IsGridAutoFlowDirectionRow() const {
+    return GridAutoFlowInternal() == kAutoFlowRow ||
+           GridAutoFlowInternal() == kAutoFlowRowDense;
+  }
+  bool IsGridAutoFlowDirectionColumn() const {
+    return GridAutoFlowInternal() == kAutoFlowColumn ||
+           GridAutoFlowInternal() == kAutoFlowColumnDense;
+  }
+  bool IsGridAutoFlowAlgorithmSparse() const {
+    return GridAutoFlowInternal() == kAutoFlowRow ||
+           GridAutoFlowInternal() == kAutoFlowColumn;
+  }
+  bool IsGridAutoFlowAlgorithmDense() const {
+    return GridAutoFlowInternal() == kAutoFlowRowDense ||
+           GridAutoFlowInternal() == kAutoFlowColumnDense;
+  }
+  // grid-template-columns and grid-template-rows, an empty list for none.
+  static const ComputedGridTrackList& ComputedGridTemplate(
+      const ComputedGridTrackList* template_tracks);
+  const ComputedGridTrackList& GridTemplateColumns() const {
+    return ComputedGridTemplate(SpecifiedGridTemplateColumns());
+  }
+  const ComputedGridTrackList& GridTemplateRows() const {
+    return ComputedGridTemplate(SpecifiedGridTemplateRows());
+  }
+  const GridTrackList& AutoTracks(
+      GridTrackSizingDirection track_direction) const {
+    return track_direction == kForColumns ? GridAutoColumns() : GridAutoRows();
+  }
+  const ComputedGridTrackList& TemplateTracks(
+      GridTrackSizingDirection track_direction) const {
+    return track_direction == kForColumns ? GridTemplateColumns()
+                                          : GridTemplateRows();
+  }
+  const GridPosition& TrackStart(
+      GridTrackSizingDirection track_direction) const {
+    return track_direction == kForColumns ? GridColumnStart() : GridRowStart();
+  }
+  const GridPosition& TrackEnd(GridTrackSizingDirection track_direction) const {
+    return track_direction == kForColumns ? GridColumnEnd() : GridRowEnd();
+  }
 
   // Whether some rule gives the pseudo-element a style, for those that
   // PseudoIdFlags tracks.
@@ -482,12 +680,12 @@ class ComputedStyleGetters : public ComputedStyleBase {
   const StyleNonInheritedVariables& NonInheritedVariables() const {
     return NonInheritedVariablesInternal();
   }
-  // The tokens of a property, and the value of one with a syntax; null for a
-  // property that nothing set or that is invalid at computed-value time.
+  // The tokens of a property, and the value of a registered one, which has its
+  // initial value where nothing set it; null for a property that has no value.
   const CssVariableData* GetVariableData(std::u16string_view name) const;
   const CssValue* GetVariableValue(std::u16string_view name) const;
-  // The names of those that are set, invalid ones too, in the order of Blink's
-  // hash table of them, which a page sees.
+  // The names of those that are set, invalid ones too, or that have an initial
+  // value, in the order of Blink's hash table of them, which a page sees.
   std::vector<std::u16string> GetVariableNames() const;
 
  protected:

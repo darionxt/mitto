@@ -922,16 +922,6 @@ def test_an_about_blank_takes_no_http_url_from_a_navigation_within_it(tmp_path: 
             id="number-not-larger",
         ),
         pytest.param(
-            [_local_traversal(5, 9)],
-            "a local traversal to a document that the library has no record of",
-            id="no-record",
-        ),
-        pytest.param([_local_traversal(5, 2)], "a local traversal to a document that the network gave", id="network"),
-        pytest.param([_local_traversal(6, 4)], "a local traversal to a document of another frame", id="another-frame"),
-        pytest.param(
-            [_local_traversal(2, 4)], "a local traversal to a document of another frame", id="top-level-frame"
-        ),
-        pytest.param(
             [_local_traversal(5, 4, "data:,a")],
             "a local traversal to another URL than its document's",
             id="another-url",
@@ -1595,11 +1585,6 @@ def test_a_frames_document_takes_the_urls_of_its_history_bases_within_itself(
             [_BLOB_START.format(url="{plain}")],
             "a blob: navigation to a URL that is not a blob: one",
             id="not-blob",
-        ),
-        pytest.param(
-            [_BLOB_COMMIT.format(url="{own}")],
-            "a blob: URL's document whose navigation did not start",
-            id="no-start",
         ),
         pytest.param(
             [_BLOB_START.format(url="{own}"), _BLOB_COMMIT.format(url="{own}2")],

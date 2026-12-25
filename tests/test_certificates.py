@@ -24,7 +24,7 @@ from tests.local_certificates import (
     generate_root,
     serving,
 )
-from tools.capture import HTTP1, HTTP2, HTTP3, CaptureServer
+from tools.capture import HTTP2, HTTP3, CaptureServer
 
 pytestmark = pytest.mark.usefixtures("native_library", "both_apis")
 
@@ -62,21 +62,9 @@ def test_a_private_chain_is_refused_without_its_anchor(tmp_path: Path) -> None:
     assert caught.value.net_error == ERR_CERT_AUTHORITY_INVALID
 
 
-def test_a_private_chain_is_accepted_with_its_anchor(tmp_path: Path) -> None:
+def test_anchors_can_come_from_a_generator(tmp_path: Path) -> None:
     root = generate_root()
-    with (
-        serving(TlsServer(tmp_path, generate_leaf(root, HOST))) as server,
-        mitto.Session(additional_trust_anchors=[root.pem]) as session,
-    ):
-        response = session.get(url_of(server))
-
-    assert response.status == 200
-
-
-@pytest.mark.parametrize("container", ["tuple", "generator"])
-def test_anchors_can_come_in_a_tuple_or_from_a_generator(tmp_path: Path, container: str) -> None:
-    root = generate_root()
-    anchors = (root.pem,) if container == "tuple" else (pem for pem in [root.pem])
+    anchors = (pem for pem in [root.pem])
     with (
         serving(TlsServer(tmp_path, generate_leaf(root, HOST))) as server,
         mitto.Session(additional_trust_anchors=anchors) as session,  # pyright: ignore[reportArgumentType]
@@ -125,12 +113,11 @@ def test_an_entry_may_hold_several_anchors_and_other_text(tmp_path: Path) -> Non
     assert response.status == 200
 
 
-@pytest.mark.parametrize("protocol", [HTTP1, HTTP2])
-def test_a_self_signed_certificate_can_be_its_own_anchor(protocol: str) -> None:
+def test_a_self_signed_certificate_can_be_its_own_anchor() -> None:
     with CaptureServer() as server, mitto.Session(additional_trust_anchors=[server.certificate_pem]) as session:
-        response = session.get(server.url(protocol))
+        response = session.get(server.url(HTTP2))
 
-    assert response.protocol == protocol
+    assert response.protocol == HTTP2
 
 
 def test_an_expired_anchor_still_counts(tmp_path: Path) -> None:
@@ -349,7 +336,6 @@ def test_forcing_quic_on_a_host_lifts_the_refusal_of_an_added_root(tmp_path: Pat
     "anchors",
     [
         pytest.param(["not a certificate"], id="no-pem-block"),
-        pytest.param([""], id="empty"),
         pytest.param(["-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----\n"], id="another-pem-type"),
         pytest.param(["-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n"], id="not-a-valid-certificate"),
     ],

@@ -44,6 +44,7 @@
 #include "base/strings/string_util.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/focus_controller.h"
 #include "mitto/dom/html_frame_owner_element.h"
 #include "mitto/dom/page_animator.h"
 #include "mitto/dom/remote_window.h"
@@ -105,7 +106,7 @@ Frame* Frame::Opener() const {
 }
 
 void Frame::SetOpener(Frame* opener) {
-  opener_ = opener ? opener->opener_factory_.GetWeakPtr() : nullptr;
+  opener_ = opener ? opener->weak_factory_.GetWeakPtr() : nullptr;
 }
 
 bool Frame::AddPolicyMessage(const std::string& text, bool discard_duplicate) {
@@ -135,6 +136,18 @@ PageAnimator& Frame::GetPageAnimator() {
     top.page_animator_ = std::make_unique<PageAnimator>(top);
   }
   return *top.page_animator_;
+}
+
+FocusController& Frame::GetFocusController() {
+  Frame& top = Top();
+  if (!top.focus_controller_) {
+    top.focus_controller_ = std::make_unique<FocusController>(top);
+  }
+  return *top.focus_controller_;
+}
+
+FocusController* Frame::ExistingFocusController() {
+  return Top().focus_controller_.get();
 }
 
 namespace {

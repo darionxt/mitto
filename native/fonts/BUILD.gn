@@ -2,8 +2,9 @@
 # Windows measures it: the numbers of each Windows version's fonts, which
 # make_font_data.py packs into a table that the program holds, the fonts that
 # Chrome takes for a style and for a character, and the widths of text in them.
-# docs/runtime.md says how close it comes. Nothing here goes into the library:
-# a Page runs in a process of its own.
+# docs/runtime.md says how close it comes. A Page measures text in a process of
+# its own, so the library has only what reads a caller's copies of the font
+# files for it: `font_files` and `windows_font_files`.
 
 import("//mitto/page/embedded_data.gni")
 
@@ -45,14 +46,44 @@ font_data("windows") {
   symbol = "mitto_fonts_windows"
 }
 
-# Reads the tables of font files, which the library will do for a Page.
+# Which tables of a font's a Page is sent, and how both ends name a face.
+source_set("font_tables") {
+  sources = [ "font_tables.h" ]
+  public_deps = [ "//base" ]
+}
+
+# Reads the tables of font files, which the library does for a Page.
 source_set("font_files") {
   sources = [
     "font_files.cc",
     "font_files.h",
   ]
-  public_deps = [ "//base" ]
+  public_deps = [
+    ":font_tables",
+    "//base",
+  ]
   deps = [ "//crypto" ]
+}
+
+# The SHA-256 and the size of each font file whose numbers the table holds, for
+# the library, which holds no table.
+action("windows_font_list") {
+  script = "make_font_list.py"
+  _lists = [
+    "data/windows_10/list.json",
+    "data/windows_11/list.json",
+  ]
+  inputs = _lists
+  outputs = [ "$target_gen_dir/windows_font_files.cc" ]
+  args = [ rebase_path(outputs[0], root_build_dir) ] +
+         rebase_path(_lists, root_build_dir)
+}
+
+source_set("windows_font_files") {
+  sources =
+      [ "windows_font_files.h" ] + get_target_outputs(":windows_font_list")
+  public_deps = [ "//base" ]
+  deps = [ ":windows_font_list" ]
 }
 
 source_set("fonts") {
@@ -63,6 +94,8 @@ source_set("fonts") {
     "character.h",
     "copied_face.cc",
     "copied_face.h",
+    "custom_font_data.cc",
+    "custom_font_data.h",
     "font.cc",
     "font.h",
     "font_baseline.h",
@@ -70,21 +103,36 @@ source_set("fonts") {
     "font_cache.h",
     "font_copies.cc",
     "font_copies.h",
+    "font_custom_platform_data.cc",
+    "font_custom_platform_data.h",
+    "font_data.cc",
+    "font_data.h",
+    "font_data_for_range_set.h",
     "font_description.cc",
     "font_description.h",
     "font_face.cc",
     "font_face.h",
     "font_fallback_iterator.cc",
     "font_fallback_iterator.h",
+    "font_fallback_list.cc",
+    "font_fallback_list.h",
     "font_fallback_priority.h",
     "font_fallback_win.cc",
     "font_fallback_win.h",
     "font_features.cc",
     "font_features.h",
     "font_height.h",
+    "font_metrics_override.h",
     "font_orientation.h",
     "font_platform_data.cc",
     "font_platform_data.h",
+    "font_selection_algorithm.cc",
+    "font_selection_algorithm.h",
+    "font_selection_types.h",
+    "font_selector.cc",
+    "font_selector.h",
+    "font_size_adjust.cc",
+    "font_size_adjust.h",
     "font_table.cc",
     "font_table.h",
     "font_width_variant.h",
@@ -112,6 +160,8 @@ source_set("fonts") {
     "run_segmenter.h",
     "script_run_iterator.cc",
     "script_run_iterator.h",
+    "segmented_font_data.cc",
+    "segmented_font_data.h",
     "shape_result.cc",
     "shape_result.h",
     "shape_result_expansion.cc",
@@ -125,9 +175,11 @@ source_set("fonts") {
     "symbols_iterator.cc",
     "symbols_iterator.h",
     "text_spacing_trim.h",
+    "unicode_range_set.cc",
+    "unicode_range_set.h",
   ]
   public_deps = [
-    ":font_files",
+    ":font_tables",
     "//base",
     "//mitto/geometry",
     "//mitto/text",
@@ -156,13 +208,26 @@ embedded_data("sample_file") {
 executable("fonts_test") {
   sources = [
     "//mitto/test/fonts/character_test.cc",
+    "//mitto/test/fonts/font_custom_platform_data_test.cc",
+    "//mitto/test/fonts/font_description_test.cc",
+    "//mitto/test/fonts/font_fallback_iterator_test.cc",
+    "//mitto/test/fonts/font_face_test.cc",
+    "//mitto/test/fonts/font_fallback_list_test.cc",
+    "//mitto/test/fonts/font_features_test.cc",
+    "//mitto/test/fonts/font_selection_test.cc",
     "//mitto/test/fonts/font_test_helpers.cc",
     "//mitto/test/fonts/font_test_helpers.h",
+    "//mitto/test/fonts/han_kerning_test.cc",
+    "//mitto/test/fonts/installed_names_test.cc",
     "//mitto/test/fonts/orientation_iterator_test.cc",
     "//mitto/test/fonts/run_segmenter_test.cc",
     "//mitto/test/fonts/shape_result_expansion_test.cc",
     "//mitto/test/fonts/shape_result_test.cc",
     "//mitto/test/fonts/shaping_line_breaker_test.cc",
+    "//mitto/test/fonts/simple_font_data_test.cc",
+    "//mitto/test/fonts/test_font_selector.cc",
+    "//mitto/test/fonts/test_font_selector.h",
+    "//mitto/test/fonts/unicode_range_set_test.cc",
     "//mitto/test/fonts_test.cc",
     "//mitto/test/text/bidi_paragraph_test.cc",
     "//mitto/test/text/capitalize_test.cc",
@@ -176,12 +241,14 @@ executable("fonts_test") {
     "//mitto/test/unit_test.h",
   ]
   deps = [
+    ":font_files",
     ":fonts",
     ":sample",
     ":sample_file",
     "//base",
     "//mitto/page:icu_data",
     "//mitto/text",
+    "//third_party/harfbuzz",
     "//third_party/icu:icuuc",
   ]
 }

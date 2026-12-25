@@ -830,12 +830,10 @@ def _entries_of_all(server: RecordingServer, evaluate: Callable[[str], Any]) -> 
 
 # What a Page does otherwise than Chrome, each a Known Gap that docs/runtime.md names.
 _KNOWN_GAPS = {
-    "which-hidden-frame-read": "layout gives boxes in a frame without a box a size, where Chrome has no boxes",
     "urls-failed-copy": "a copy that the Typed OM makes of a value does not know that its image failed",
     "which-svg-references": "clip-path, fill, stroke and the markers load no SVG document",
     "which-first-letter-and-line": "the images of ::first-letter and ::first-line do not load",
     "which-control-parts": "the images of the parts of a control do not load",
-    "when-inner-text": "innerText is a Known Gap that updates nothing",
 }
 
 _RECORDED = Path(__file__).parent / "data" / "style_images_cases.json"
@@ -915,8 +913,8 @@ def test_a_style_loads_its_images_as_in_chrome(session: mitto.Session, server: R
 def test_a_read_of_layout_in_a_hidden_frame_loads_nothing(
     session: mitto.Session, server: RecordingServer, script: str, recorded_case: str
 ) -> None:
-    """Such a read goes by boxes, which a Page makes there and Chrome does not. As in Chrome, the images wait for the
-    frame's own box, and come once it has one."""
+    """Such a read makes no boxes there, as in Chrome, so the images wait for the frame's own box, and come once it has
+    one."""
     case = next(case for case in CASES if case.id == recorded_case)
     read = "const p = x.contentDocument.querySelector('p'); x.contentWindow.getComputedStyle(p).width; await frames2();"
 

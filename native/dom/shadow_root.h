@@ -140,6 +140,15 @@ class ShadowRoot final : public DocumentFragment {
   std::u16string Mode() const;
   // DocumentFragment's Host() is the host.
   bool DelegatesFocus() const { return delegates_focus_; }
+  // Whether an element of the tree has had the focusgroup attribute parsed,
+  // as Blink's HasFocusgroupAttributeOnDescendant() keeps it, for the host's
+  // UpdateFocusgroupInShadowRootIfNeeded().
+  bool HasFocusgroupAttributeOnDescendant() const {
+    return has_focusgroup_attribute_on_descendant_;
+  }
+  void SetHasFocusgroupAttributeOnDescendant(bool value) {
+    has_focusgroup_attribute_on_descendant_ = value;
+  }
   std::u16string SlotAssignment() const;
   bool Serializable() const { return serializable_; }
   bool Clonable() const { return clonable_; }
@@ -214,9 +223,11 @@ class ShadowRoot final : public DocumentFragment {
   // options name, as Blink's ContainerNode::getHTML() writes it.
   std::u16string GetHTML(const bindings::GetHTMLOptions& options,
                          bindings::ExceptionState& exception_state) const;
-  // DocumentOrShadowRoot's: no element of the Page has focus, is in full
-  // screen or has the pointer locked, as in a page that no person uses.
-  Element* ActiveElement() const { return nullptr; }
+  // DocumentOrShadowRoot's activeElement: the focused element, retargeted
+  // into this tree, or null if it is not inside.
+  Element* ActiveElement() const;
+  // DocumentOrShadowRoot's: no element of the Page is in full screen or has
+  // the pointer locked, as in a page that no person uses.
   Element* FullscreenElement() const { return nullptr; }
   // DocumentOrShadowRoot's getSelection(): a Selection that reads the
   // document's selection in this shadow tree, while the document's window's
@@ -224,7 +235,8 @@ class ShadowRoot final : public DocumentFragment {
   Selection* GetSelection();
   // DocumentOrShadowRoot's styleSheets.
   StyleSheetList* StyleSheets();
-  // The rules of the sheets of its tree, as TreeScope has them.
+  // The rules of the sheets of its tree, as TreeScope has them, until the tree
+  // leaves the document.
   ScopedStyleResolver& EnsureScopedStyleResolver();
   // The same, or null until something has asked for it.
   ScopedStyleResolver* ExistingScopedStyleResolver() const {
@@ -311,6 +323,7 @@ class ShadowRoot final : public DocumentFragment {
 
   // Node's.
   bool IsShadowRoot() const override;
+  void RemovedFrom(Node& insertion_point) override;
 
  protected:
   Node* CloneWithoutChildren(Document& document) const override;
@@ -331,6 +344,7 @@ class ShadowRoot final : public DocumentFragment {
   const ShadowRootMode mode_;
   const SlotAssignmentMode slotting_;
   bool delegates_focus_ = false;
+  bool has_focusgroup_attribute_on_descendant_ = false;
   bool serializable_ = false;
   bool clonable_ = false;
   bool available_to_element_internals_ = false;

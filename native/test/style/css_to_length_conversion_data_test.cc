@@ -57,8 +57,8 @@ class TestElement : public Data::ElementContext {
  public:
   std::optional<double> ContainerWidth() const override { return 300; }
   std::optional<double> ContainerHeight() const override { return 200; }
-  double SiblingIndex() const override { return 2; }
-  double SiblingCount() const override { return 5; }
+  double SiblingIndex(const Node* value_tree) const override { return 2; }
+  double SiblingCount(const Node* value_tree) const override { return 5; }
   double RandomBaseValue(const CssRandomKey& key) const override { return 0.5; }
 };
 
@@ -267,6 +267,19 @@ TEST(CssToLengthConversionDataTest, SetLineHeights) {
   data.SetLineHeights(Data::FontSizes(FontSizeStyle(), FontSizeStyle()));
   EXPECT_EQ(ConvertPx(data, u"1lh"), 0.0f);
   EXPECT_EQ(ConvertPx(data, u"1rlh"), 0.0f);
+}
+
+TEST(CssToLengthConversionDataTest, NoFont) {
+  Data::Flags flags = 0;
+  const Data::FontSizes no_fonts{FontSizeStyle(), FontSizeStyle()};
+  const Data data(WritingMode::kHorizontalTb, no_fonts, no_fonts,
+                  Data::ViewportSize(), /*zoom=*/1, flags,
+                  /*element=*/nullptr);
+  for (const std::u16string_view length :
+       {u"1em", u"1ex", u"1ch", u"1ic", u"1cap", u"1lh", u"1rem", u"1rex",
+        u"1rch", u"1ric", u"1rcap", u"1rlh"}) {
+    EXPECT_EQ(ConvertPx(data, length), 0.0f);
+  }
 }
 
 TEST(CssToLengthConversionDataTest, RootElementHasItsOwnUnits) {

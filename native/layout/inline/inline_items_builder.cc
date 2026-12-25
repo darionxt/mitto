@@ -136,7 +136,11 @@ class InlineItemsBuilder::TransformedString {
   const base::span<const uint32_t> length_map_;
 };
 
-InlineItemsBuilder::InlineItemsBuilder(InlineItems& items) : items_(items) {
+InlineItemsBuilder::InlineItemsBuilder(InlineItems& items)
+    : InlineItemsBuilder(items, /*is_text_combine=*/false) {}
+
+InlineItemsBuilder::InlineItemsBuilder(InlineItems& items, bool is_text_combine)
+    : items_(items), is_text_combine_(is_text_combine) {
   DCHECK(items.empty());
 }
 
@@ -205,6 +209,13 @@ void InlineItemsBuilder::AppendEmptyTextItem(LayoutText& layout_text) {
 void InlineItemsBuilder::AppendText(LayoutText& layout_text) {
   const OffsetMappingBuilder::SourceScope scope(mapping_builder_, &layout_text);
   if (layout_text.IsWordBreak()) {
+    if (is_text_combine_) [[unlikely]] {
+      // The texts of `text-combine-upright: all` make no chances of a break,
+      // but a <wbr> breaks the line there even with `overflow-wrap: normal`
+      // and `word-break: keep-all`.
+      Append(InlineItem::kText, kZeroWidthSpace, &layout_text);
+      return;
+    }
     AppendBreakOpportunity(layout_text);
     return;
   }
@@ -230,7 +241,8 @@ void InlineItemsBuilder::AppendText(const TransformedString& string,
   const ComputedStyle& style = layout_text.Style();
   if (style.ShouldPreserveWhiteSpaces()) {
     AppendPreserveWhitespace(string, layout_text);
-  } else if (style.ShouldPreserveBreaks() && !ruby_nesting_level_) {
+  } else if (style.ShouldPreserveBreaks() && !is_text_combine_ &&
+             !ruby_nesting_level_) {
     AppendPreserveNewline(string, layout_text);
   } else {
     AppendCollapseWhitespace(string, layout_text);
@@ -322,7 +334,7 @@ void InlineItemsBuilder::AppendCollapseWhitespace(
     // LayoutBR does not set preserve_newline, but should be preserved.
     if (space_run_has_newline && view.size() == 1 && layout_text.IsBR()) {
       // https://drafts.csswg.org/css-ruby/#anon-gen-unbreak
-      if (ruby_nesting_level_) {
+      if (is_text_combine_ || ruby_nesting_level_) [[unlikely]] {
         AppendTextItem(TransformedString(u" "), layout_text);
       } else {
         AppendForcedBreakCollapseWhitespace(layout_text);
@@ -445,6 +457,9 @@ uint32_t InlineItemsBuilder::InsertBreakOpportunityAfterLeadingPreservedSpaces(
     const TransformedString& string,
     LayoutText& layout_text,
     uint32_t start) {
+  if (is_text_combine_) [[unlikely]] {
+    return start;
+  }
   // Check if we are at a preserved space character and auto-wrap is enabled.
   const std::u16string_view view = string.View();
   if (!layout_text.Style().ShouldWrapLine() || start >= view.size() ||
@@ -484,7 +499,7 @@ void InlineItemsBuilder::AppendPreserveWhitespace(
     switch (character) {
       case kLineFeed:
         ++start;
-        if (ruby_nesting_level_) {
+        if (is_text_combine_ || ruby_nesting_level_) [[unlikely]] {
           AppendTextItem(TransformedString(u" "), layout_text);
           break;
         }
@@ -544,6 +559,9 @@ void InlineItemsBuilder::AppendPreserveNewline(const TransformedString& string,
 }
 
 void InlineItemsBuilder::AppendForcedBreak(LayoutText& layout_text) {
+  // Combined text ignores forced breaks.
+  // https://drafts.csswg.org/css-writing-modes-3/#text-combine-layout
+  DCHECK(!is_text_combine_);
   // At the forced break, add bidi controls to pop all contexts.
   // https://drafts.csswg.org/css-writing-modes-3/#bidi-embedding-breaks
   // These bidi controls need to be associated with the |layout_text| so
@@ -786,6 +804,10 @@ void InlineItemsBuilder::EnterBlock(const ComputedStyle& style) {
     }
   }
 
+  if (style.GetTextEmphasisMark() != TextEmphasisMark::kNone) {
+    has_text_emphasis_ = true;
+  }
+
   // A list item has a line for its marker.
   if (style.IsDisplayListItem() && style.ListStyleType()) {
     is_block_level_ = false;
@@ -898,6 +920,10 @@ void InlineItemsBuilder::EnterInline(LayoutInline& layout_inline) {
     }
   }
 
+  if (style.GetTextEmphasisMark() != TextEmphasisMark::kNone) {
+    has_text_emphasis_ = true;
+  }
+
   const bool is_ruby_text = layout_inline.IsInlineRubyText();
   if (is_ruby_text) {
     has_ruby_ = true;
@@ -983,6 +1009,7 @@ void InlineItemsBuilder::DidFinishCollectInlines(InlineNodeData& data) {
   data.has_floats = has_floats_;
   data.has_out_of_flow_positioned = has_out_of_flow_positioned_;
   data.has_ruby = has_ruby_;
+  data.has_text_emphasis = has_text_emphasis_;
   data.is_block_level = is_block_level_;
   data.is_bisect_line_break_disabled = is_bisect_line_break_disabled_;
   data.is_score_line_break_disabled = is_score_line_break_disabled_;

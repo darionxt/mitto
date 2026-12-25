@@ -12,6 +12,11 @@
 // Copyright (C) 2013 Adobe Systems Incorporated. All rights reserved.
 // Copyright (C) 2005, 2006, 2007, 2008, 2009 Apple Inc. All rights reserved.
 // Copyright (C) 2010 Google Inc. All rights reserved.
+// Copyright (C) 2000 Lars Knoll (knoll@kde.org)
+//           (C) 2000 Antti Koivisto (koivisto@kde.org)
+//           (C) 2000 Dirk Mueller (mueller@kde.org)
+// Copyright (C) 2003, 2005, 2006, 2007, 2008 Apple Inc. All rights reserved.
+// Copyright (C) 2006 Graham Dennis (graham.dennis@gmail.com)
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -29,27 +34,36 @@
 // Boston, MA 02110-1301, USA.
 //
 // What a box that has been laid out gives for the properties whose resolved
-// value is the used one.
+// value is the used one, and for those whose percentages are of its border
+// box: transform, transform-origin and perspective-origin.
 //
 // Upstream: third_party/blink/renderer/core/css/properties/computed_style_utils.h
 // Upstream: third_party/blink/renderer/core/css/properties/computed_style_utils.cc
 // Upstream: third_party/blink/renderer/core/css/properties/longhands/longhands_custom.cc
 // Upstream: third_party/blink/renderer/core/layout/layout_box.cc
 // Upstream: third_party/blink/renderer/core/layout/layout_box_model_object.cc
+// Upstream: third_party/blink/renderer/platform/transforms/translate_transform_operation.h
 
 #ifndef MITTO_LAYOUT_USED_LENGTHS_H_
 #define MITTO_LAYOUT_USED_LENGTHS_H_
 
 #include <optional>
 
+#include "base/memory/scoped_refptr.h"
 #include "base/memory/stack_allocated.h"
 #include "mitto/css/css_property_id.h"
 #include "mitto/style/computed_value.h"
 
 namespace mitto {
 
+class ComputedStyle;
+class CssValue;
 class LayoutBox;
 class LayoutObject;
+
+// Whether the position of the box, or of one around it, is computed against an
+// inline box, for which layout takes the nearest block container so far.
+bool GoesByInlineContainer(const LayoutObject& object);
 
 class BoxUsedLengths final : public UsedLengths {
   STACK_ALLOCATED();
@@ -64,8 +78,20 @@ class BoxUsedLengths final : public UsedLengths {
   // property, which may be a logical one or a shorthand too.
   bool IsKnownGap(CssPropertyId property) const;
 
+  // The resolved value of transform, transform-origin or perspective-origin,
+  // which ComputedStyleUtils::ResolvedTransform() and the longhands'
+  // CSSValueFromComputedStyleInternal() give from the border box. `style` is
+  // the computed style that is asked for. The box may have another: that of a
+  // pseudo-element with display: contents is an inline box with only what it
+  // inherits. Null for another longhand.
+  scoped_refptr<const CssValue> TransformValueOf(
+      CssPropertyId longhand,
+      const ComputedStyle& style) const;
+
   // UsedLengths.
   std::optional<float> LengthOf(CssPropertyId longhand) const override;
+  std::optional<UsedGridTracks> GridTracksOf(
+      CssPropertyId longhand) const override;
 
  private:
   // ComputedStyleUtils::ValueForPositionOffset().

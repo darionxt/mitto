@@ -12,6 +12,7 @@
 // Copyright (C) 2008 Torch Mobile Inc. All rights reserved.
 // (http://www.torchmobile.com/)
 // Copyright (C) 2005, 2011 Apple Inc. All rights reserved.
+// Copyright (C) 2007, 2008, 2009 Apple Inc. All rights reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -68,6 +69,7 @@
 // Upstream: third_party/blink/renderer/core/html/forms/html_input_element.cc
 // Upstream: third_party/blink/renderer/core/html/forms/checkbox_input_type.cc
 // Upstream: third_party/blink/renderer/core/html/forms/radio_input_type.cc
+// Upstream: third_party/blink/renderer/core/html/forms/radio_button_group_scope.cc
 
 #ifndef MITTO_DOM_HTML_INPUT_ELEMENT_H_
 #define MITTO_DOM_HTML_INPUT_ELEMENT_H_
@@ -269,6 +271,13 @@ class HTMLInputElement final : public TextControlElement {
   InsertionNotificationRequest InsertedInto(Node& insertion_point) override;
   void RemovedFrom(Node& insertion_point) override;
   void DidMoveToNewDocument(Document& old_document) override;
+  // Element's: the keyboard reaches a radio button only where it is checked,
+  // or none of its group is that the keyboard reaches and the group's button
+  // that last had the focus is no other, so that Tab leaves the group in one
+  // move, as Blink's RadioInputType has it. Its group remembers a radio
+  // button that gets the focus.
+  bool IsKeyboardFocusable() const override;
+  void SetFocused(bool now_focused, FocusType focus_type) override;
   // Element:
   void AttributeChanged(const QualifiedName& name,
                         const std::u16string* old_value,
@@ -309,6 +318,13 @@ class HTMLInputElement final : public TextControlElement {
   bool IsTextControl() const override;
   std::u16string InnerEditorValue() const override;
   uint32_t InnerEditorValueLength() const override;
+
+  // Element: a text field and a date or time brings up a keyboard, which
+  // :focus-visible reads. A text field that takes the focus selects its text
+  // or puts back its selection.
+  bool MayTriggerVirtualKeyboard() const final;
+  void UpdateSelectionOnFocus(SelectionBehaviorOnFocus behavior,
+                              const bindings::FocusOptions& options) final;
 
   // The value in the mode of its type, as Blink's Value() gives it: its own
   // value, its value attribute (empty for none), that attribute or "on", or
@@ -402,6 +418,16 @@ class HTMLInputElement final : public TextControlElement {
 
   enum class CheckableType { kCheckbox, kRadio, kOther };
 
+  // The memory of RadioButtonGroup, which its form keeps, or the document for
+  // the groups of its tree: the button of the group that last got the focus, or
+  // null; that this one is it, or is it no more; and UpdateCheckedState()'s
+  // part, once its checkedness has changed: the group forgets its button if
+  // this one is checked now, or if this one is that button.
+  HTMLInputElement* LastFocusedRadioButtonOfGroup() const;
+  void RememberAsLastFocusedRadioButton();
+  void ForgetLastFocusedRadioButton();
+  void UpdateLastFocusedRadioButton();
+
   // What its type attribute makes it, as far as checkedness goes.
   CheckableType GetCheckableType() const;
   // Blink's RadioInputType::CheckedRadioButtonForGroup().
@@ -458,6 +484,10 @@ class HTMLInputElement final : public TextControlElement {
   // Whether it has joined the group of its form or its connected tree, and
   // not left both since.
   bool in_radio_button_group_ = false;
+  // Whether it is the button that its group remembers as the last to get
+  // the focus, as Blink's RadioButtonGroup keeps one: until a button of the
+  // group is checked, it is unchecked, or it leaves the group.
+  bool is_last_focused_radio_button_ = false;
   // The form whose radio button groups it has joined, the name it joined
   // with, its place among that form's radio buttons and its slot among those
   // of its name, which the form keeps.

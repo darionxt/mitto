@@ -239,9 +239,14 @@ void StyleSheetContents::ParseAuthorStyleSheet(std::u16string_view text) {
 scoped_refptr<const RuleSet> StyleSheetContents::EnsureRuleSet(
     const MediaQueryEvaluator& evaluator) {
   if (!rule_set_ || rule_set_->DidMediaQueryResultsChange(evaluator)) {
-    rule_set_ = base::MakeRefCounted<RuleSet>(WithImports(), evaluator);
+    rule_set_ = CreateUnconnectedRuleSet(evaluator);
   }
   return rule_set_;
+}
+
+scoped_refptr<const RuleSet> StyleSheetContents::CreateUnconnectedRuleSet(
+    const MediaQueryEvaluator& evaluator) const {
+  return base::MakeRefCounted<RuleSet>(WithImports(), evaluator);
 }
 
 void StyleSheetContents::ClearRuleSet() {

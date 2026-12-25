@@ -13,6 +13,9 @@
 // Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2012 Apple Inc.
 //               All rights reserved.
 // Copyright (C) 2009 Google Inc. All rights reserved.
+// Copyright (C) 2003, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc. All
+// rights reserved.
+// Copyright (C) 2006 Graham Dennis (graham.dennis@gmail.com)
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -44,6 +47,7 @@
 // Upstream: third_party/blink/renderer/core/layout/layout_box.cc
 // Upstream: third_party/blink/renderer/core/layout/layout_box_hot.cc
 // Upstream: third_party/blink/renderer/core/layout/layout_object.h
+// Upstream: third_party/blink/renderer/core/style/computed_style.h
 
 #ifndef MITTO_LAYOUT_LAYOUT_BOX_H_
 #define MITTO_LAYOUT_LAYOUT_BOX_H_
@@ -53,6 +57,7 @@
 #include <optional>
 
 #include "base/check.h"
+#include "base/check_op.h"
 #include "base/containers/span.h"
 #include "mitto/dom/heap_vector.h"
 #include "mitto/geometry/layout_unit.h"
@@ -75,6 +80,7 @@ class ConstraintSpace;
 class LayoutResult;
 class MeasureCache;
 class PhysicalBoxFragment;
+class StickyPosition;
 enum class LayoutCacheStatus;
 struct FragmentGeometry;
 
@@ -165,6 +171,28 @@ class LayoutBox : public LayoutBoxModelObject {
     static_position_ = static_position;
   }
 
+  // What the percentages of a box in a grid are of, which its last layout with
+  // a margin or a padding found: the inline size of its area. It stays when the
+  // box loses both, as in Blink.
+  LayoutUnit OverrideContainingBlockContentLogicalWidth() const {
+    return *override_containing_block_content_logical_width_;
+  }
+  bool HasOverrideContainingBlockContentLogicalWidth() const {
+    return override_containing_block_content_logical_width_.has_value();
+  }
+  void SetOverrideContainingBlockContentLogicalWidth(LayoutUnit logical_width) {
+    DCHECK_GE(logical_width, LayoutUnit(-1));
+    override_containing_block_content_logical_width_ = logical_width;
+  }
+
+  // Where a sticky box is kept, or null for one that `position: sticky` does
+  // not hold anywhere. UpdateStickyPosition() finds it after a layout, when
+  // the containers of the box have theirs.
+  const StickyPosition* GetStickyPosition() const {
+    return sticky_position_.get();
+  }
+  void UpdateStickyPosition();
+
   PhysicalBoxStrut BorderOutsets() const;
   // The padding box, less the scrollbars, as the last layout left it.
   PhysicalRect PhysicalPaddingBoxRect() const;
@@ -174,6 +202,11 @@ class LayoutBox : public LayoutBoxModelObject {
     return scrollable_overflow_ ? *scrollable_overflow_
                                 : PhysicalPaddingBoxRect();
   }
+
+  // Marks the positioned boxes that the last layout placed in this one, or of
+  // those only the ones inside `stay_within`, for one that places them
+  // elsewhere.
+  void RemovePositionedObjects(const LayoutObject* stay_within);
 
   // The scrollbars.
 
@@ -259,6 +292,8 @@ class LayoutBox : public LayoutBoxModelObject {
  protected:
   void StyleWillChange(const ComputedStyle* old_style,
                        const ComputedStyle& new_style) override;
+  void StyleDidChange(const ComputedStyle* old_style,
+                      const ComputedStyle& new_style) override;
   void UpdateFromStyle() override;
   void WillBeDestroyed() override;
 
@@ -266,6 +301,9 @@ class LayoutBox : public LayoutBoxModelObject {
   friend class LayoutView;
 
   bool ShouldBeHandledAsFloating(const ComputedStyle& style) const;
+
+  // Marks the grid that contains it where a change of its style can move it.
+  void UpdateGridPositionAfterStyleChange(const ComputedStyle* old_style);
 
   // Whether `scrollbar-gutter` keeps room for the scrollbar along the block
   // axis.
@@ -283,6 +321,8 @@ class LayoutBox : public LayoutBoxModelObject {
 
   PhysicalOffset location_;
   LogicalStaticPosition static_position_;
+  std::optional<LayoutUnit> override_containing_block_content_logical_width_;
+  std::unique_ptr<StickyPosition> sticky_position_;
   uint32_t first_fragment_item_index_ = 0u;
   mutable PhysicalSize size_;
   mutable bool has_valid_size_ = false;

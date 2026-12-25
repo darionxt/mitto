@@ -62,6 +62,8 @@
 #include "mitto/dom/cssom/css_unit_value.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/highlight_registry.h"
+#include "mitto/dom/style_invalidation.h"
+#include "mitto/dom/style_version.h"
 #include "mitto/dom/window.h"
 #include "v8/include/v8-isolate.h"
 
@@ -145,8 +147,8 @@ void CSS::RegisterProperty(const bindings::PropertyDefinition& definition,
   }
   const scoped_refptr<const CssParserContext> context =
       document.ElementSheetParserContext();
-  std::optional<CssSyntaxDefinition> syntax = CssSyntaxDefinition::FromString(
-      definition.syntax, context->features());
+  std::optional<CssSyntaxDefinition> syntax =
+      CssSyntaxDefinition::FromString(definition.syntax, context->features());
   if (!syntax) {
     exception_state.ThrowDOMException(
         "SyntaxError",
@@ -184,6 +186,9 @@ void CSS::RegisterProperty(const bindings::PropertyDefinition& definition,
   registry.RegisterProperty(
       name, base::MakeRefCounted<PropertyRegistration>(
                 *std::move(syntax), *definition.inherits, std::move(initial)));
+  // PropertyRegistryChanged(): every style of this document alone.
+  RunStyleChangeCallbacks();
+  style_invalidation::DidChangeDocument(document);
 }
 
 // static

@@ -27,6 +27,7 @@
 #include "mitto/layout/geometry/box_strut.h"
 #include "mitto/layout/geometry/logical_size.h"
 #include "mitto/layout/geometry/margin_strut.h"
+#include "mitto/layout/grid/grid_data.h"
 #include "mitto/layout/layout_input_node.h"
 #include "mitto/layout/space_utils.h"
 #include "mitto/style/writing_direction_mode.h"
@@ -355,6 +356,17 @@ class ConstraintSpaceBuilder final {
     EnsureRareData()->hide_table_cell_if_empty = b;
   }
 
+  void SetGridLayoutSubtree(const GridLayoutSubtree* grid_layout_subtree) {
+#if DCHECK_IS_ON()
+    DCHECK(!checks_.is_grid_layout_subtree_set);
+    checks_.is_grid_layout_subtree_set = true;
+#endif
+    EnsureRareData()->grid_layout_subtree =
+        grid_layout_subtree
+            ? base::MakeRefCounted<GridLayoutSubtreeHolder>(grid_layout_subtree)
+            : nullptr;
+  }
+
   void SetIsAnonymous(bool b) { space_.bitfields_.is_anonymous = b; }
 
   void SetUseFirstLineStyle(bool b) {
@@ -650,6 +662,7 @@ class ConstraintSpaceBuilder final {
     bool is_table_cell_alignment_baseline_set = false;
     bool is_table_cell_column_index_set = false;
     bool is_table_cell_with_collapsed_borders_set = false;
+    bool is_grid_layout_subtree_set = false;
     bool to_constraint_space_called = false;
   } checks_;
 #endif

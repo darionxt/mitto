@@ -36,8 +36,10 @@
 // What a style says of a grid: its tracks, its lines with their names, its
 // areas and where an item lies.
 //
+// Upstream: third_party/blink/renderer/core/style/computed_grid_template_areas.cc
 // Upstream: third_party/blink/renderer/core/style/computed_grid_template_areas.h
 // Upstream: third_party/blink/renderer/core/style/computed_grid_track_list.h
+// Upstream: third_party/blink/renderer/core/style/grid_enums.h
 // Upstream: third_party/blink/renderer/core/style/grid_position.h
 // Upstream: third_party/blink/renderer/core/style/grid_track_list.h
 // Upstream: third_party/blink/renderer/core/style/grid_track_list.cc
@@ -53,6 +55,7 @@
 
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "base/memory/ref_counted.h"
@@ -61,6 +64,22 @@
 #include "third_party/abseil-cpp/absl/container/flat_hash_map.h"
 
 namespace mitto {
+
+// The columns or the rows of a grid.
+enum GridTrackSizingDirection { kForColumns, kForRows };
+
+constexpr GridTrackSizingDirection OppositeDirection(
+    GridTrackSizingDirection direction) {
+  return direction == kForColumns ? kForRows : kForColumns;
+}
+
+// The sides of an item's area, which grid-column-start and its like set.
+enum GridPositionSide {
+  kColumnStartSide,
+  kColumnEndSide,
+  kRowStartSide,
+  kRowEndSide
+};
 
 // The size of a track: a length, minmax() or fit-content().
 class GridTrackSize {
@@ -86,8 +105,77 @@ class GridTrackSize {
   const Length& MinTrackBreadth() const { return min_breadth_; }
   const Length& MaxTrackBreadth() const { return max_breadth_; }
   const Length& FitContentTrackBreadth() const;
+  const Length& MinOrFitContentTrackBreadth() const {
+    return IsFitContent() ? fit_content_limit_ : min_breadth_;
+  }
+  const Length& MaxOrFitContentTrackBreadth() const {
+    return IsFitContent() ? fit_content_limit_ : max_breadth_;
+  }
   // Whether only the content says how large the track is.
   bool IsTrackDefinitionIntrinsic() const;
+
+  // What layout asks of the breadths, as Blink's names say.
+  bool IsContentSized() const {
+    return min_breadth_.HasAutoOrContentOrIntrinsic() ||
+           max_breadth_.HasAutoOrContentOrIntrinsic();
+  }
+  bool HasPercentage() const {
+    if (IsFitContent()) {
+      return fit_content_limit_.MayHavePercentDependence();
+    }
+    return min_breadth_.MayHavePercentDependence() ||
+           max_breadth_.MayHavePercentDependence();
+  }
+  bool HasIntrinsicMinTrackBreadth() const {
+    return HasMinOrMaxContentMinTrackBreadth() || HasAutoMinTrackBreadth() ||
+           IsFitContent();
+  }
+  bool HasIntrinsicMaxTrackBreadth() const {
+    return HasMinOrMaxContentMaxTrackBreadth() || HasAutoMaxTrackBreadth() ||
+           IsFitContent();
+  }
+  bool HasMinOrMaxContentMinTrackBreadth() const {
+    return HasMaxContentMinTrackBreadth() || HasMinContentMinTrackBreadth();
+  }
+  bool HasAutoMaxTrackBreadth() const { return max_breadth_.IsAuto(); }
+  bool HasAutoMinTrackBreadth() const { return min_breadth_.IsAuto(); }
+  bool HasMaxContentMinTrackBreadth() const {
+    return min_breadth_.IsMaxContent();
+  }
+  bool HasMinContentMinTrackBreadth() const {
+    return min_breadth_.IsMinContent();
+  }
+  bool HasMinOrMaxContentMaxTrackBreadth() const {
+    return HasMaxContentMaxTrackBreadth() || HasMinContentMaxTrackBreadth();
+  }
+  bool HasMaxContentMaxTrackBreadth() const {
+    return max_breadth_.IsMaxContent();
+  }
+  bool HasMaxContentOrAutoMaxTrackBreadth() const {
+    return HasMaxContentMaxTrackBreadth() || HasAutoMaxTrackBreadth();
+  }
+  bool HasMinContentMaxTrackBreadth() const {
+    return max_breadth_.IsMinContent();
+  }
+  bool HasMaxContentMinTrackBreadthAndMaxContentMaxTrackBreadth() const {
+    return HasMaxContentMinTrackBreadth() && HasMaxContentMaxTrackBreadth();
+  }
+  bool HasAutoOrMinContentMinTrackBreadthAndIntrinsicMaxTrackBreadth() const {
+    return (HasMinContentMinTrackBreadth() || HasAutoMinTrackBreadth()) &&
+           HasIntrinsicMaxTrackBreadth();
+  }
+  bool HasFixedMinTrackBreadth() const {
+    return min_breadth_.HasOnlyFixedAndPercent();
+  }
+  bool HasFixedMaxTrackBreadth() const {
+    return max_breadth_.HasOnlyFixedAndPercent();
+  }
+  bool HasFlexMinTrackBreadth() const { return min_breadth_.IsFlex(); }
+  bool HasFlexMaxTrackBreadth() const { return max_breadth_.IsFlex(); }
+  bool IsDefinite() const {
+    return HasFixedMinTrackBreadth() && HasFixedMaxTrackBreadth() &&
+           min_breadth_ == max_breadth_;
+  }
 
  private:
   GridTrackSize(Type type, Length min_breadth, Length max_breadth);
@@ -140,6 +228,33 @@ class GridTrackList {
     return has_intrinsic_sized_repeater_;
   }
 
+  // What layout reads of the repeaters, by their index, as Blink's names say.
+  // The count of a repeat(auto-fill, ...) or repeat(auto-fit, ...) is
+  // `auto_value`, which layout works out.
+  uint32_t RepeaterCount() const;
+  uint32_t RepeatCount(uint32_t index, uint32_t auto_value) const;
+  uint32_t RepeatSize(uint32_t index) const;
+  RepeatType GetRepeatType(uint32_t index) const;
+  const GridTrackSize& RepeatTrackSize(uint32_t index, uint32_t n) const;
+  // The tracks of the repeaters but the automatic one.
+  uint32_t TrackCountWithoutAutoRepeat() const {
+    return track_count_without_auto_repeat_;
+  }
+  // Those before the automatic repeater.
+  uint32_t TrackCountBeforeAutoRepeat() const {
+    return track_count_before_auto_repeat_;
+  }
+  // How many tracks the automatic repeater repeats, or 0 with none.
+  uint32_t AutoRepeatTrackCount() const;
+  uint32_t AutoRepeatTrackIndex() const { return auto_repeater_index_; }
+  // In a subgrid, the lines of the repeaters but the automatic one.
+  uint32_t NonAutoRepeatLineCount() const {
+    return non_auto_repeat_line_count_;
+  }
+  bool HasAutoRepeater() const {
+    return auto_repeater_index_ != kNoAutoRepeater;
+  }
+
   void AddRepeater(std::vector<GridTrackSize> track_sizes,
                    RepeatType type = RepeatType::kNoRepeat,
                    size_t count = 1);
@@ -149,7 +264,18 @@ class GridTrackList {
                        size_t count = 1);
 
  private:
+  static constexpr uint32_t kNoAutoRepeater = UINT32_MAX;
+
+  // Whether `size` tracks or lines, `count` times, still fit in the count of
+  // tracks, as Blink checks.
+  bool Fits(size_t size, size_t count) const;
+  void AddRepeaterOfSize(size_t size, RepeatType type, size_t count);
+
   std::vector<Repeater> repeaters_;
+  uint32_t auto_repeater_index_ = kNoAutoRepeater;
+  uint32_t track_count_without_auto_repeat_ = 0;
+  uint32_t track_count_before_auto_repeat_ = 0;
+  uint32_t non_auto_repeat_line_count_ = 0;
   bool has_intrinsic_sized_repeater_ = false;
 };
 
@@ -181,6 +307,19 @@ class GridPosition {
   Type GetType() const { return type_; }
   int Position() const { return position_; }
   const std::optional<std::u16string>& Name() const { return name_; }
+
+  // As Blink's names say.
+  bool IsAuto() const { return type_ == Type::kAuto; }
+  bool IsSpan() const { return type_ == Type::kSpan; }
+  bool IsNamedGridArea() const { return type_ == Type::kNamedArea; }
+  bool IsPositive() const { return IntegerPosition() > 0; }
+  int IntegerPosition() const;
+  int SpanPosition() const;
+  // The name of a line or an area, and empty for none.
+  std::u16string_view NamedGridLine() const;
+  bool ShouldBeResolvedAgainstOppositePosition() const {
+    return IsAuto() || IsSpan();
+  }
 
  private:
   Type type_ = Type::kAuto;
@@ -247,12 +386,26 @@ class ComputedGridTemplateAreas
   const CssNamedGridAreaMap& Areas() const { return areas_; }
   size_t RowCount() const { return row_count_; }
   size_t ColumnCount() const { return column_count_; }
+  // The lines that the areas name, such as a-start and a-end for an area a.
+  const NamedGridLinesMap& ImplicitNamedGridRowLines() const {
+    return implicit_named_grid_row_lines_;
+  }
+  const NamedGridLinesMap& ImplicitNamedGridColumnLines() const {
+    return implicit_named_grid_column_lines_;
+  }
 
  private:
   friend class base::RefCounted<ComputedGridTemplateAreas>;
   ~ComputedGridTemplateAreas();
 
+  static NamedGridLinesMap CreateImplicitNamedGridLinesFromGridArea(
+      const CssNamedGridAreaMap& areas,
+      GridTrackSizingDirection direction);
+
   const CssNamedGridAreaMap areas_;
+  // Equality need not compare these, which come from `areas_`.
+  const NamedGridLinesMap implicit_named_grid_row_lines_;
+  const NamedGridLinesMap implicit_named_grid_column_lines_;
   const size_t row_count_;
   const size_t column_count_;
 };

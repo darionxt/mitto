@@ -58,6 +58,7 @@ using computed_value_conversion::AutoValue;
 using computed_value_conversion::CommaSeparated;
 using computed_value_conversion::KeywordValue;
 using computed_value_conversion::NumberValue;
+using computed_value_conversion::PixelValue;
 using computed_value_conversion::SpaceSeparated;
 using computed_value_conversion::ValueOf;
 
@@ -123,15 +124,18 @@ scoped_refptr<const CssValue> ValueOfTrackSize(const GridTrackSize& size,
   NOTREACHED();
 }
 
-// Writes the tracks of a grid without a box as its value has them, with the
-// names of their lines.
+// Writes the tracks of a grid as its value has them, with the names of their
+// lines.
 class GridTrackListWriter {
   STACK_ALLOCATED();
 
  public:
+  // For a grid that has a box, Chrome writes all names of a line both in a
+  // repeat() and beside it.
   GridTrackListWriter(const ComputedGridTrackList& list,
+                      bool has_box,
                       const ComputedStyle& style)
-      : list_(list), style_(style) {}
+      : list_(list), has_box_(has_box), style_(style) {}
   GridTrackListWriter(const GridTrackListWriter&) = delete;
   GridTrackListWriter& operator=(const GridTrackListWriter&) = delete;
 
@@ -173,14 +177,21 @@ class GridTrackListWriter {
 
   // A subgrid writes the brackets of a line without names too.
   void AddNames(size_t line, Names names, Values& values) const {
+    if (has_box_ && list_.is_subgrid && line == 0 &&
+        !list_.auto_repeat_ordered_named_lines.empty()) {
+      // Chrome takes the automatic repeat for one that the subgrid had no room
+      // for, and skips its line.
+      return;
+    }
     const OrderedNamedGridLines& lines =
         names == Names::kInAutoRepeat ? list_.auto_repeat_ordered_named_lines
                                       : list_.ordered_named_lines;
     Values name_values;
     if (const auto found = lines.find(line); found != lines.end()) {
       for (const NamedGridLine& name : found->second) {
-        if (names == Names::kInIntegerRepeat ? name.is_first_repeat
-                                             : !name.is_in_repeat) {
+        if (has_box_ ||
+            (names == Names::kInIntegerRepeat ? name.is_first_repeat
+                                              : !name.is_in_repeat)) {
           name_values.push_back(NameValue(name.name));
         }
       }
@@ -232,10 +243,139 @@ class GridTrackListWriter {
   }
 
   const ComputedGridTrackList& list_;
+  const bool has_box_;
   const ComputedStyle& style_;
   // As if a repeat(auto-fill, ...) were a single track.
   size_t line_ = 0;
 };
+
+// Writes the tracks that layout gave a grid, with the names of their lines.
+class UsedGridTrackListWriter {
+  STACK_ALLOCATED();
+
+ public:
+  UsedGridTrackListWriter(const ComputedGridTrackList& list,
+                          const UsedGridTracks& tracks,
+                          const ComputedStyle& style)
+      : list_(list),
+        tracks_(tracks),
+        style_(style),
+        auto_repeat_size_(list.track_list.AutoRepeatTrackCount()) {}
+  UsedGridTrackListWriter(const UsedGridTrackListWriter&) = delete;
+  UsedGridTrackListWriter& operator=(const UsedGridTrackListWriter&) = delete;
+
+  scoped_refptr<const CssValue> Write() const {
+    Values values;
+    if (list_.is_subgrid) {
+      values.push_back(KeywordValue(CssValueId::kSubgrid));
+      AddLinesOfSubgrid(values);
+      return SpaceSeparated(std::move(values));
+    }
+    // The lines have their numbers from the start of the explicit grid, before
+    // which implicit tracks may lie.
+    const size_t start = tracks_.explicit_start;
+    for (size_t i = 0; i < tracks_.sizes.size(); ++i) {
+      if (i >= start) {
+        AddNames(i - start, values);
+      }
+      values.push_back(PixelValue(tracks_.sizes[i].ToFloat(), style_));
+    }
+    if (tracks_.sizes.size() >= start) {
+      AddNames(tracks_.sizes.size() - start, values);
+    }
+    return SpaceSeparated(std::move(values));
+  }
+
+ private:
+  void AddLinesOfSubgrid(Values& values) const {
+    const size_t start = tracks_.explicit_start;
+    size_t end = tracks_.explicit_end - tracks_.explicit_start + 1;
+    // An automatic repeat that the subgrid had no room for still counts as a
+    // line, which is not written.
+    const bool has_collapsed_repeat =
+        !list_.auto_repeat_ordered_named_lines.empty() &&
+        !tracks_.auto_repeat_track_count;
+    if (has_collapsed_repeat && list_.auto_repeat_insertion_point < end) {
+      ++end;
+    }
+    for (size_t i = start; i < end; ++i) {
+      const size_t line = i - start;
+      if (!has_collapsed_repeat || line != list_.auto_repeat_insertion_point) {
+        AddNames(line, values);
+      }
+    }
+  }
+
+  // A subgrid writes the brackets of a line without names too.
+  void AddNames(size_t line, Values& values) const {
+    Values names;
+    AppendNamesOfLine(line, names);
+    if (!names.empty() || list_.is_subgrid) {
+      values.push_back(
+          base::MakeRefCounted<CssGridLineNamesValue>(std::move(names)));
+    }
+  }
+
+  void AppendNamesOfLine(size_t line, Values& names) const {
+    const size_t repeat_start = list_.auto_repeat_insertion_point;
+    const size_t repeat_count = tracks_.auto_repeat_track_count;
+    if (!repeat_count || line < repeat_start) {
+      AppendNames(list_.ordered_named_lines, line, names);
+      return;
+    }
+    const size_t repeat_end = repeat_start + repeat_count;
+    if (line > repeat_end) {
+      // The list counts the automatic repeat as a single track.
+      AppendNames(list_.ordered_named_lines, line - (repeat_count - 1), names);
+      return;
+    }
+    const OrderedNamedGridLines& repeat_lines =
+        list_.auto_repeat_ordered_named_lines;
+    if (line == repeat_start) {
+      AppendNames(list_.ordered_named_lines, line, names);
+      AppendNames(repeat_lines, 0, names);
+      return;
+    }
+    if (line == repeat_end) {
+      AppendNames(repeat_lines, auto_repeat_size_, names);
+      AppendNames(list_.ordered_named_lines, repeat_start + 1, names);
+      return;
+    }
+    // Where one repetition ends, the next one starts.
+    const size_t line_in_repetition = (line - repeat_start) % auto_repeat_size_;
+    if (!line_in_repetition) {
+      AppendNames(repeat_lines, auto_repeat_size_, names);
+    }
+    AppendNames(repeat_lines, line_in_repetition, names);
+  }
+
+  static void AppendNames(const OrderedNamedGridLines& lines,
+                          size_t line,
+                          Values& names) {
+    if (const auto found = lines.find(line); found != lines.end()) {
+      for (const NamedGridLine& name : found->second) {
+        names.push_back(NameValue(name.name));
+      }
+    }
+  }
+
+  const ComputedGridTrackList& list_;
+  const UsedGridTracks& tracks_;
+  const ComputedStyle& style_;
+  // How many tracks an automatic repeat has, each time.
+  const size_t auto_repeat_size_;
+};
+
+// Whether a grid that has a box has no tracks to write.
+bool HasNoUsedGridTracks(const ComputedGridTrackList& list,
+                         const UsedGridTracks& tracks) {
+  if (list.is_subgrid) {
+    // `subgrid` means `none` where there is no parent grid to go by.
+    return !tracks.is_subgrid;
+  }
+  return (list.track_list.Repeaters().empty() && tracks.sizes.empty()) ||
+         list.track_list.HasIntrinsicSizedRepeater();
+}
 
 bool HasGridRepeat(const CssValue& tracks) {
   const auto* const list = DynamicTo<CssValueList>(&tracks);
@@ -677,7 +817,16 @@ scoped_refptr<const CssValue> ValueOf(const ComputedGridTrackList* list,
       list->track_list.HasIntrinsicSizedRepeater()) {
     return NoneValue();
   }
-  return GridTrackListWriter(*list, style).Write();
+  return GridTrackListWriter(*list, /*has_box=*/false, style).Write();
+}
+
+scoped_refptr<const CssValue> ValueOfUsedGridTracks(
+    const ComputedGridTrackList& list,
+    const UsedGridTracks& tracks,
+    const ComputedStyle& style) {
+  return HasNoUsedGridTracks(list, tracks)
+             ? NoneValue()
+             : UsedGridTrackListWriter(list, tracks, style).Write();
 }
 
 scoped_refptr<const CssValue> ValueOf(GridAutoFlow flow,
@@ -1158,11 +1307,28 @@ scoped_refptr<const CssValue> ValueOfGridLineShorthand(
 }
 
 scoped_refptr<const CssValue> ValueOfGridTemplateShorthand(
-    const ComputedStyle& style) {
+    const ComputedStyle& style,
+    const UsedLengths* used_lengths) {
+  // Unlike its longhands, the shorthand has the tracks as they are computed,
+  // but for implicit ones, which have no other value than the used one.
+  const auto value_of = [&style, used_lengths](
+                            CssPropertyId longhand,
+                            const ComputedGridTrackList& list) {
+    const std::optional<UsedGridTracks> tracks =
+        used_lengths ? used_lengths->GridTracksOf(longhand) : std::nullopt;
+    if (!tracks) {
+      return ValueOf(&list, style);
+    }
+    return HasNoUsedGridTracks(list, *tracks) ||
+                   list.track_list.Repeaters().empty()
+               ? computed_value_conversion::ValueOfUsedGridTracks(list, *tracks,
+                                                                  style)
+               : GridTrackListWriter(list, /*has_box=*/true, style).Write();
+  };
   scoped_refptr<const CssValue> rows =
-      ValueOf(style.SpecifiedGridTemplateRows(), style);
-  scoped_refptr<const CssValue> columns =
-      ValueOf(style.SpecifiedGridTemplateColumns(), style);
+      value_of(CssPropertyId::kGridTemplateRows, style.GridTemplateRows());
+  scoped_refptr<const CssValue> columns = value_of(
+      CssPropertyId::kGridTemplateColumns, style.GridTemplateColumns());
   const ComputedGridTemplateAreas* const areas = style.GridTemplateAreas();
   const bool has_rows = !IsKeyword(*rows, CssValueId::kNone);
   const bool has_columns = !IsKeyword(*columns, CssValueId::kNone);

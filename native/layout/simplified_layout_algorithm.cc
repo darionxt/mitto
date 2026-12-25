@@ -38,6 +38,10 @@ SimplifiedLayoutAlgorithm::SimplifiedLayoutAlgorithm(
 
   container_builder_.SetIsFirstForNode(physical_fragment.IsFirstForNode());
 
+  if (Node().IsGrid()) {
+    container_builder_.SetGridLayoutData(result.GetGridLayoutData());
+  }
+
   if (is_block_flow) {
     container_builder_.SetIsInlineFormattingContext(
         Node().IsInlineFormattingContextRoot());

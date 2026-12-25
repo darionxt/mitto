@@ -62,12 +62,17 @@ class HTMLOutputElement final : public HTMLFormControlElement {
   void SetValue(const std::u16string& value);
   std::u16string DefaultValue() const;
   void SetDefaultValue(const std::u16string& value);
+  // Whether its text is its default value, which a position may then be in
+  // (editing_utilities.h).
+  bool IsDefaultValueMode() const { return is_default_value_mode_; }
 
   // HTMLElement:
   bool IsLabelable() const override;
 
   // Node: an output is never disabled.
   bool IsDisabledFormControl() const override;
+  // Element: focusable as an HTML element is, by a tabindex.
+  FocusableState SupportsFocus() const override;
 
   // ListedElement: an output is never a candidate for constraint validation,
   // whatever its custom error.

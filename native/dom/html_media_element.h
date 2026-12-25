@@ -50,6 +50,12 @@ class HTMLMediaElement : public HTMLElement {
 
   // HTMLElement's: interactive content with a controls attribute.
   bool IsInteractiveContent() const override;
+  // Element's: an element with controls can have the focus, whatever its
+  // style, as a media element out of full screen goes by what it supports
+  // alone, and is in the sequential navigation order by default.
+  FocusableState SupportsFocus() const override;
+  FocusableState IsFocusableState() const override;
+  int32_t DefaultTabIndex() const override;
 
  protected:
   HTMLMediaElement(Document& document, const std::u16string& local_name);

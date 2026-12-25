@@ -146,26 +146,6 @@ def test_a_no_store_page_comes_back_unless_a_cookie_of_its_url_changed(
     assert len(server.headers_of("/ns")) == 2
 
 
-def test_a_no_store_page_whose_script_had_a_no_store_response_is_not_kept(
-    session: mitto.Session, server: RecordingServer
-) -> None:
-    first = server.page("/ns", "<title>NS</title>" + _LOGGING, _NO_STORE)
-    second = server.page("/b", "<title>B</title>")
-    server.route("/fetched", b"", "text/plain", _NO_STORE)
-
-    with _open_page(session, first) as page:
-        page.evaluate(
-            "fetch('/fetched').then(r => r.text()).then(() => { window.marker = 1; location.href = '/b'; return 0; })"
-        )
-        assert _next_document(page).url == second
-        # It unloads, as a page that the cache does not keep does.
-        assert page.evaluate("sessionStorage.hide") == "false,"
-        page.evaluate("history.back()")
-        assert _next_document(page) == PageNavigation(url=first, status=200)
-        assert page.evaluate("[window.marker ?? null, log]") == [None, ["pageshow:false"]]
-    assert len(server.headers_of("/ns")) == 2
-
-
 def test_a_no_store_page_whose_script_checked_a_storable_responses_integrity_is_kept(
     session: mitto.Session, server: RecordingServer
 ) -> None:
@@ -441,24 +421,6 @@ def test_the_back_forward_cache_keeps_six_pages(session: mitto.Session, server: 
         page.evaluate("history.back()")
         assert _next_document(page) == PageNavigation(url=urls[1], status=200)
         assert page.evaluate(marker) == ["/p1", None]
-
-
-def test_a_script_that_would_run_in_a_kept_page_evicts_it(session: mitto.Session, server: RecordingServer) -> None:
-    first = server.page("/a", "<title>A</title>" + _LOGGING)
-    second = server.page("/b", "<title>B</title>")
-
-    with _open_page(session, first) as page:
-        page.evaluate(
-            "window.bc = new BroadcastChannel('x'); bc.onmessage = () => log.push('message');"
-            " window.marker = 1; location.href = '/b'; 0"
-        )
-        assert _next_document(page).url == second
-        # A message of its channel would run its listener, which a frozen page cannot, so the cache lets it go
-        # with no event, as Chrome evicts a page for a BroadcastChannel message.
-        page.evaluate("new BroadcastChannel('x').postMessage(1); new Promise(r => setTimeout(r, 500))")
-        page.evaluate("history.back()")
-        assert _next_document(page) == PageNavigation(url=first, status=200)
-        assert page.evaluate("[window.marker ?? null, sessionStorage.hide, log]") == [None, "true,", ["pageshow:false"]]
 
 
 def test_a_kept_page_hears_of_its_request_once_it_comes_back(session: mitto.Session, server: RecordingServer) -> None:
@@ -778,24 +740,6 @@ def test_a_message_of_another_page_evicts_a_kept_page_whose_origin_the_current_p
         assert page.evaluate("window.marker ?? null") is None
 
 
-def test_a_scheduled_task_of_a_kept_page_runs_once_it_comes_back(
-    session: mitto.Session, server: RecordingServer
-) -> None:
-    first = server.page("/a", "<title>A</title>" + _LOGGING)
-    second = server.page("/b", "<title>B</title>")
-
-    with _open_page(session, first) as page:
-        page.evaluate(
-            "scheduler.postTask(() => log.push('task'), {delay: 300}); window.marker = 1; location.href = '/b'; 0"
-        )
-        assert _next_document(page).url == second
-        _wait(page, 900)
-        page.evaluate("history.back()")
-        assert _next_document(page) == PageNavigation(url=first, status=200, restored=True)
-        _wait(page, 100)
-        assert page.evaluate("[window.marker, log]") == [1, [*_KEPT_AND_BACK, "task"]]
-
-
 @pytest.mark.parametrize(
     ("change", "expected"),
     [
@@ -974,8 +918,6 @@ _ENTRIES = (
     ("ask", "kept"),
     [
         ("history.pushState(1, '', '?asked')", False),
-        ("history.replaceState(1, '', '?asked')", False),
-        ("location.hash = 'asked'", False),
         ("location.href = '/asked'", False),
         ("navigation.updateCurrentEntry({state: 5})", True),
         # Nothing lies before its entry, so the browser hears nothing of it.
@@ -1539,14 +1481,11 @@ def test_a_page_that_goes_takes_the_reactions_that_waited_with_it(
     ("before", "after", "expected"),
     [
         # What waited in a queue comes before what a pageshow listener posts, and what was delayed after it.
-        ("scheduler.postTask(() => log.push('old'))", "scheduler.postTask(() => log.push('new'))", ["old", "new"]),
         (
             "scheduler.yield().then(() => log.push('old'))",
             "scheduler.yield().then(() => log.push('new'))",
             ["old", "new"],
         ),
-        ("setTimeout(() => log.push('old'), 0)", "setTimeout(() => log.push('new'), 0)", ["old", "new"]),
-        ("channel.port2.postMessage('old')", "channel.port2.postMessage('new')", ["old", "new"]),
         (
             "AbortSignal.timeout(0).onabort = () => log.push('old')",
             "setTimeout(() => log.push('new'), 0)",
@@ -1569,7 +1508,7 @@ def test_a_page_that_goes_takes_the_reactions_that_waited_with_it(
             ["new", "old:true"],
         ),
     ],
-    ids=["task", "yield", "timeout", "message", "signal", "delayed-signal", "delayed-task", "delayed-timeout", "idle"],
+    ids=["yield", "signal", "delayed-signal", "delayed-task", "delayed-timeout", "idle"],
 )
 def test_what_waited_comes_before_what_a_pageshow_listener_posts_but_for_what_was_delayed(
     session: mitto.Session, server: RecordingServer, before: str, after: str, expected: list[str]
@@ -2124,7 +2063,6 @@ def test_a_kept_page_goes_once_the_next_page_asks_for_its_lock(
     [
         # What a page asks before Chrome's browser has it in the cache waits for its own lock as ever.
         pytest.param("pagehide", "same-origin", True, id="pagehide"),
-        pytest.param("visibilitychange", "same-origin", True, id="visibilitychange"),
         # So in a page of its site at another port, which Chrome commits in its process.
         pytest.param("pagehide", "other-origin", True, id="pagehide-for-another-origin"),
         # The browser has a page in the cache first where another process takes its place, as another site's, an

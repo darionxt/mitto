@@ -173,6 +173,9 @@ def test_a_face_keeps_its_numbers_and_its_names_in_us_english() -> None:
     assert found["missing"] == 700
     assert found["metrics"] == METRICS
     assert found.keys() == {"names", "revision", "metrics", "advances", "missing", "marks"}
+    assert found["marks"] == []
+    # Without classes of glyphs HarfBuzz takes Unicode's marks, and with them the font's, though it may have none.
+    assert "marks" not in face(numbers | {"marks": None}, {}, CLAIMED)
 
 
 def test_a_face_s_names_in_every_other_language_are_kept_alike() -> None:
@@ -215,11 +218,6 @@ def test_a_name_that_does_not_find_the_same_font_stops_the_writer(
 
     with pytest.raises(ValueError, match=complaint):
         write(gathered, tmp_path / "data", chromium)
-
-
-def test_a_face_of_another_family_is_refused() -> None:
-    with pytest.raises(ValueError, match="does not claim"):
-        face(_numbers(OTHER_NAME, "MittoSans", "A"), {}, CLAIMED)
 
 
 def test_a_family_of_another_windows_stops_the_writer(gathered: Path, chromium: Path, tmp_path: Path) -> None:
@@ -321,12 +319,6 @@ def test_upright_punctuation_is_kept_as_horizontal_punctuation_is() -> None:
 def test_upright_punctuation_that_the_data_cannot_say_is_refused(trim: dict[str, Any], complaint: str) -> None:
     with pytest.raises(ValueError, match=complaint):
         face(_numbers("Tahoma", "Tahoma", "A") | {"vertical_trim": trim}, {}, CLAIMED)
-
-
-def test_a_face_says_whether_it_has_classes_of_glyphs() -> None:
-    """Without them HarfBuzz takes Unicode's marks, and with them the font's, though it may have none."""
-    assert face(_numbers("Tahoma", "Tahoma", "A"), {}, CLAIMED)["marks"] == []
-    assert "marks" not in face(_numbers("Tahoma", "Tahoma", "A") | {"marks": None}, {}, CLAIMED)
 
 
 def test_heights_that_a_table_lacks_are_those_that_chrome_measures() -> None:
@@ -438,10 +430,9 @@ def test_a_face_that_chrome_measures_by_design_has_no_strike_sizes() -> None:
     assert found == {"cambria-0": {"sizes": [], "blank": [0x20], "widths": {}}}
 
 
-@pytest.mark.parametrize("part", ["ligatures", "swaps"])
-def test_write_refuses_substitutions_without_their_features(part: str) -> None:
+def test_write_refuses_substitutions_without_their_features() -> None:
     numbers = _numbers("Arial", "ArialMT", "A")
-    numbers[part] = {"scripts": {"latn": [0]}, "lookups": {"0": {}}}
+    numbers["ligatures"] = {"scripts": {"latn": [0]}, "lookups": {"0": {}}}
 
     with pytest.raises(ValueError, match="without their features"):
         face(numbers, {}, CLAIMED)

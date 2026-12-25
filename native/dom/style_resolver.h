@@ -38,6 +38,7 @@ namespace mitto {
 
 class Element;
 class StyleEngine;
+struct ContainerSizeValues;
 struct UserAgentPart;
 
 // The styles that the style of an element or a pseudo-element goes by.
@@ -80,6 +81,14 @@ scoped_refptr<const ComputedStyle> ResolvePseudoElementStyle(
     const StyleParents& parents,
     StyleEngine& engine);
 
+// The style of a slot in a shadow tree of the user agent's that no rule names,
+// where `parent` is that of the part that it is in, or of the host for
+// ShadowBoundary::kCrossed: `display: contents` and what it inherits.
+scoped_refptr<const ComputedStyle> ResolveUserAgentSlotStyle(
+    const ComputedStyle& parent,
+    ComputedStyleBuilder::ShadowBoundary shadow_boundary,
+    const StyleEngine& engine);
+
 // CanHaveGeneratedChildren(): whether that pseudo-element of `element`, whose
 // own style is `style` and which has a box, has a box too if it is there.
 bool TakesBoxOfPseudoElement(const Element& element,
@@ -94,6 +103,13 @@ KleeneValue EvaluateContainerStyleFeature(Element& container,
                                           const StyleParents& parents,
                                           const MediaQueryExp& feature,
                                           StyleEngine& engine);
+
+// What a feature of its size in @container comes to for `container`, whose size
+// is `size` and whose style is up to date, as are those around it.
+KleeneValue EvaluateContainerSizeFeature(Element& container,
+                                         const MediaQueryExp& feature,
+                                         const ContainerSizeValues& size,
+                                         StyleEngine& engine);
 
 // CanHaveGeneratedChildren(): whether the box of `element`, if it has one,
 // takes the box of a pseudo-element of it.

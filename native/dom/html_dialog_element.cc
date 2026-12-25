@@ -454,8 +454,29 @@ void HTMLDialogElement::SetCloseWatcherEnabledState() {
 }
 
 void HTMLDialogElement::SetIsModal(bool is_modal) {
+  if (is_modal == is_modal_) {
+    return;
+  }
   is_modal_ = is_modal;
+  if (is_modal) {
+    GetDocument().AddToTopLayer(*this);
+  } else {
+    GetDocument().RemoveFromTopLayer(*this);
+  }
   PseudoStateChanged(CssPseudoType::kModal);
+}
+
+Element::FocusableState HTMLDialogElement::SupportsFocus() const {
+  return FocusableState::kFocusable;
+}
+
+bool HTMLDialogElement::IsKeyboardFocusable() const {
+  if (!IsFocusable()) {
+    return false;
+  }
+  // As <dialog tabindex=0> and <dialog contenteditable> are.
+  return Element::SupportsFocus() != FocusableState::kNotFocusable &&
+         ReflectedIntegerAttribute(u"tabindex") >= 0;
 }
 
 }  // namespace mitto

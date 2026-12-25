@@ -16,3 +16,22 @@ source_set("geometry") {
     "//ui/gfx/geometry",
   ]
 }
+
+# Blink's paths and rounded rects over Skia's path code, apart from the rest,
+# so that only what measures or builds paths takes Skia in: motion paths and
+# the basic shapes that they follow.
+source_set("path") {
+  sources = [
+    "float_rounded_rect.cc",
+    "float_rounded_rect.h",
+    "path.cc",
+    "path.h",
+    "path_builder.cc",
+    "path_builder.h",
+  ]
+  public_deps = [
+    "//base",
+    "//mitto/skia:geometry_skia",
+    "//ui/gfx/geometry",
+  ]
+}

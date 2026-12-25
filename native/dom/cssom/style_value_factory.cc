@@ -81,7 +81,8 @@ CSSStyleValue* CreateFromSingleValue(CssPropertyId property,
   // whose URL stays what it resolved to when the declaration's is resolved
   // again, as an adopted element's is.
   if (const auto* const url = DynamicTo<CssUriValue>(&value);
-      url && TypedOmTypesOf(property).Has(CssTypedOmType::kImage)) {
+      url && (url->is_registered_image() ||
+              TypedOmTypesOf(property).Has(CssTypedOmType::kImage))) {
     return bindings::MakeGarbageCollected<CSSImageValue>(
         base::MakeRefCounted<CssUriValue>(
             url->UrlData().MakeWithoutReferrer()));

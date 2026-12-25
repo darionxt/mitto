@@ -24,6 +24,7 @@
 
 #include "mitto/dom/html_form_element.h"
 
+#include <utility>
 #include <vector>
 
 #include "base/auto_reset.h"
@@ -329,6 +330,25 @@ std::vector<HTMLInputElement*> HTMLFormElement::RadioButtonsNamed(
     }
   }
   return buttons;
+}
+
+HTMLInputElement* HTMLFormElement::LastFocusedRadioButton(
+    std::u16string_view name) const {
+  const auto found = radio_button_places_.find(name);
+  if (found == radio_button_places_.end()) {
+    return nullptr;
+  }
+  HTMLInputElement* const first = radio_buttons_[found->second.front()];
+  return first->is_last_focused_radio_button_ ? first : nullptr;
+}
+
+void HTMLFormElement::MoveRadioButtonToFront(HTMLInputElement& input) {
+  const auto found = radio_button_places_.find(input.radio_button_group_name_);
+  CHECK(found != radio_button_places_.end());
+  std::vector<size_t>& places = found->second;
+  HTMLInputElement* const first = radio_buttons_[places.front()];
+  std::swap(places.front(), places[input.radio_button_group_slot_]);
+  std::swap(first->radio_button_group_slot_, input.radio_button_group_slot_);
 }
 
 const HeapVector<HTMLImageElement>& HTMLFormElement::ImageElements() const {

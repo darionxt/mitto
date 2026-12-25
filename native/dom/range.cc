@@ -1161,14 +1161,22 @@ DocumentFragment* Range::CreateContextualFragment(
 
 void Range::NodeWillBeRemoved(Node& node) {
   Node* const parent = node.ParentNode();
+  const bool holds_start = node.IsInclusiveAncestorOf(*start_container_);
+  const bool holds_end = node.IsInclusiveAncestorOf(*end_container_);
+  // The index takes a walk over the siblings, which only a boundary that may
+  // move is worth.
+  if (!holds_start && !holds_end && start_container_ != parent &&
+      end_container_ != parent) {
+    return;
+  }
   const uint32_t index = NodeIndex(node);
-  if (node.IsInclusiveAncestorOf(*start_container_)) {
+  if (holds_start) {
     start_container_ = parent;
     start_offset_ = index;
   } else if (start_container_ == parent && start_offset_ > index) {
     --start_offset_;
   }
-  if (node.IsInclusiveAncestorOf(*end_container_)) {
+  if (holds_end) {
     end_container_ = parent;
     end_offset_ = index;
   } else if (end_container_ == parent && end_offset_ > index) {
@@ -1176,8 +1184,41 @@ void Range::NodeWillBeRemoved(Node& node) {
   }
 }
 
+void Range::FixUpRemovedNodeAcrossShadowBoundary(Node& node) {
+  const auto fix_up = [&node](cppgc::Member<Node>& container,
+                              uint32_t& offset) {
+    if (node.IsShadowIncludingInclusiveAncestorOf(*container)) {
+      container = node.ParentNode();
+      offset = NodeIndex(node);
+    }
+  };
+  fix_up(start_container_, start_offset_);
+  fix_up(end_container_, end_offset_);
+}
+
+void Range::FixUpRemovedChildrenAcrossShadowBoundary(Node& container) {
+  // Node::IsDescendantOrShadowDescendantOf(), which also holds for what is in
+  // the shadow tree of `container` itself.
+  const auto fix_up = [&container](cppgc::Member<Node>& boundary_container,
+                                   uint32_t& offset) {
+    if (boundary_container != &container &&
+        container.IsShadowIncludingInclusiveAncestorOf(*boundary_container)) {
+      boundary_container = &container;
+      offset = 0;
+    }
+  };
+  fix_up(start_container_, start_offset_);
+  fix_up(end_container_, end_offset_);
+}
+
 void Range::DidInsertNode(Node& node) {
   Node* const parent = node.ParentNode();
+  // No boundary comes after a new last child, and the index of any other takes
+  // a walk over its siblings.
+  if (!node.NextSibling() ||
+      (start_container_ != parent && end_container_ != parent)) {
+    return;
+  }
   const uint32_t index = NodeIndex(node);
   if (start_container_ == parent && start_offset_ > index) {
     ++start_offset_;

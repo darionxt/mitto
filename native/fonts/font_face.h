@@ -44,6 +44,9 @@ class FontFace : public base::RefCounted<FontFace> {
   uint32_t index() const { return index_; }
   const FaceNumbers& numbers() const { return numbers_; }
 
+  // The named instance at `index` of this variable font.
+  scoped_refptr<const FontFace> GetInstance(uint32_t index) const;
+
   // Whether the face draws emoji in colour, which is what Blink asks of its
   // tables.
   bool HasColorGlyphs() const { return index_ == table_->emoji_face(); }
@@ -92,6 +95,9 @@ class FontFace : public base::RefCounted<FontFace> {
   friend class base::RefCounted<FontFace>;
 
   ~FontFace();
+
+  // Which characters of a page the face has, or nullopt if none.
+  std::optional<NumberSet> CharactersOfPage(uint32_t page) const;
 
   // The offset of the direction's `TrimNumbers`, or 0 if there are none.
   uint32_t trim(bool is_horizontal) const {

@@ -142,6 +142,9 @@ class StyleSheetContents final
   // media are those of `evaluator`.
   scoped_refptr<const RuleSet> EnsureRuleSet(
       const MediaQueryEvaluator& evaluator);
+  // The same in a set of its own, whose anonymous layers no other has.
+  scoped_refptr<const RuleSet> CreateUnconnectedRuleSet(
+      const MediaQueryEvaluator& evaluator) const;
 
   // CSSStyleSheet::WillMutateRules(), before each change of its rules, which
   // CSSStyleSheet::RuleMutationScope calls.

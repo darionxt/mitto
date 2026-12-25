@@ -227,6 +227,8 @@ _DEFAULT_START: dict[str, object] = {
     },
     # Which the library adds: what about:blank's navigator.connection gives.
     "connection": {"rtt": 100, "downlink": 2.65},
+    # And whether the Session has a folder of the caller's fonts.
+    "windows_fonts": False,
     "features": {
         "enable_blink_features": [],
         "disable_blink_features": [],
@@ -657,6 +659,11 @@ def test_a_page_with_no_features_in_its_start_has_the_engine_releases(session: _
             {**_DEFAULT_START, "connection": {"rtt": 125, "downlink": 2.65}},
             'a start whose "connection" is not an rtt and a downlink that Chrome gives',
         ),
+        (
+            {name: value for name, value in _DEFAULT_START.items() if name != "windows_fonts"},
+            'a start whose "windows_fonts" is not true or false',
+        ),
+        ({**_DEFAULT_START, "windows_fonts": 1}, 'a start whose "windows_fonts" is not true or false'),
         (
             {name: value for name, value in _DEFAULT_START.items() if name != "features"},
             'a start whose "features" is not an object',
@@ -2131,12 +2138,16 @@ def test_timers_run_while_the_page_waits_for_a_response(session: _Session) -> No
 
 def test_a_page_refuses_more_of_a_body_than_it_has_given_credit_for(session: _Session) -> None:
     session.start()
-    _respond(session, 0, _DOCUMENT_URL, "text/html")
-    # The whole window, then a byte more, before the parser has taken any of it.
-    _body(session, 0, b"x" * _BODY_WINDOW)
-    _body(session, 0, b"x")
+    _loaded(session)
+    session.send(_EVALUATE, struct.pack("<QQ", 1, 0) + b"fetch('/large').then(r => { window.response = r; }); null")
+    assert session.receive()[0] == _REQUEST
+    assert session.evaluated() == (1, False, "null")
+    # The body of a no-store response waits in its window until a script reads it, which none does here.
+    _respond(session, 1, "http://www.example.test/large", "text/plain", headers="Cache-Control: no-store\n")
+    _body(session, 1, b"x" * _BODY_WINDOW)
+    _body(session, 1, b"x")
 
-    assert session.refusal() == "more of the body of request 0 than the Page has given credit for"
+    assert session.refusal() == "more of the body of request 1 than the Page has given credit for"
 
 
 def test_a_page_refuses_an_end_that_brings_bytes_of_a_body_whose_response_has_not_started(session: _Session) -> None:
@@ -4640,6 +4651,25 @@ def test_a_navigation_that_ends_with_no_response_keeps_the_document(session: _Se
     session.send(_RESPONSE_ENDED, _ended(1, _ERR_ABORTED))
     assert session.evaluate("[window.marker, document.URL]", call=2) == (False, f'["kept","{_DOCUMENT_URL}"]')
     assert session.documents == [struct.pack("<QBBQ", 1, 0, 0, 0), struct.pack("<QBBQQ", 2, 1, 0, 0, 0)]
+    assert session.close() == 0
+
+
+_FOCUS_CASES = Path(__file__).parent / "focus_cases.js"
+_FOCUS_AS_CHROME = Path(__file__).parent / "data" / "focus_cases.json"
+
+
+def test_the_focus_cases_give_what_chrome_gives(session: _Session) -> None:
+    # tests/test_page_focus.py runs them with the library, which the sanitizers' builds do not load.
+    session.start()
+    _loaded(session)
+
+    session.send(_EVALUATE, struct.pack("<QQ", 1, 0) + _FOCUS_CASES.read_bytes())
+    # The cases send messages of their own before the result, such as those of their frames, which nothing answers.
+    while (message := session.receive())[0] != _EVALUATED:
+        pass
+    failed, value = message[1][8] == 1, message[1][9:].decode()
+    assert not failed, value
+    assert json.loads(json.loads(value)) == json.loads(_FOCUS_AS_CHROME.read_text(encoding="utf-8"))["cases"]
     assert session.close() == 0
 
 
