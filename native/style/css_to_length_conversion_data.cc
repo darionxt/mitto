@@ -152,18 +152,22 @@ CssToLengthConversionData::~CssToLengthConversionData() = default;
 
 CssToLengthConversionData CssToLengthConversionData::CopyWithAdjustedZoom(
     float new_zoom) const {
-  return CssToLengthConversionData(writing_mode_, font_sizes_, line_heights_,
-                                   viewport_size_, new_zoom, *flags_, element_);
+  CssToLengthConversionData copy(writing_mode_, font_sizes_, line_heights_,
+                                 viewport_size_, new_zoom, *flags_, element_);
+  copy.SetValueTree(value_tree_);
+  return copy;
 }
 
 std::optional<double> CssToLengthConversionData::SiblingIndex() const {
   SetFlag(kSiblingRelative);
-  return element_ ? std::optional(element_->SiblingIndex()) : std::nullopt;
+  return element_ ? std::optional(element_->SiblingIndex(value_tree_))
+                  : std::nullopt;
 }
 
 std::optional<double> CssToLengthConversionData::SiblingCount() const {
   SetFlag(kSiblingRelative);
-  return element_ ? std::optional(element_->SiblingCount()) : std::nullopt;
+  return element_ ? std::optional(element_->SiblingCount(value_tree_))
+                  : std::nullopt;
 }
 
 std::optional<double> CssToLengthConversionData::RandomBaseValue(

@@ -14,6 +14,9 @@
 
 namespace mitto {
 
+class LayoutTable;
+class LayoutTableSection;
+
 class LayoutTableRow final : public LayoutBlock {
  public:
   explicit LayoutTableRow(Node* node);
@@ -21,6 +24,10 @@ class LayoutTableRow final : public LayoutBlock {
   static LayoutTableRow* CreateAnonymousWithParent(const LayoutObject& parent);
 
   const char* GetName() const override;
+
+  LayoutTableRow* NextRow() const;
+  LayoutTableSection* Section() const;
+  LayoutTable* Table() const;
 
   void AddChild(LayoutObject* new_child,
                 LayoutObject* before_child = nullptr) override;

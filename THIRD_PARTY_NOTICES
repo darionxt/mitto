@@ -16719,6 +16719,7 @@ Files:
   native/dom/serialized_script_value.h
   native/dom/slot_assignment.cc
   native/dom/slot_assignment.h
+  native/dom/style_resolver.cc
   native/dom/submit_input_type.cc
   native/dom/submit_input_type.h
   native/dom/svg_animated_values.cc
@@ -17535,6 +17536,8 @@ Files:
   native/dom/editing_utilities.cc
   native/dom/editing_utilities.h
   native/dom/element_focus.cc
+  native/dom/element_inner_text.cc
+  native/dom/element_inner_text.h
   native/dom/error_reporting.cc
   native/dom/error_reporting.h
   native/dom/event_handlers.cc
@@ -17682,6 +17685,11 @@ Copyright (C) 2004, 2006, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2009 Nokia Corporation and/or its subsidiary(-ies)
 Copyright (C) 2009 Antonio Gomes <tonikitoo@webkit.org>
 All rights reserved.
+Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009 Apple Inc. All rights
+    reserved.
+Copyright (C) 2008, 2009, 2010, 2011 Google Inc. All rights reserved.
+Copyright (C) 2011 Igalia S.L.
+Copyright (C) 2011 Motorola Mobility. All rights reserved.
 Copyright (C) 2012 Google Inc. All Rights Reserved.
 Copyright (C) 1999 Lars Knoll (knoll@kde.org)
 (C) 1999 Antti Koivisto (koivisto@kde.org)
@@ -17709,11 +17717,6 @@ Copyright (C) 2007, 2008, 2009, 2010, 2011, 2012, 2013 Apple Inc. All rights
     reserved.
 Copyright (C) 2006 Samuel Weinig (sam.weinig@gmail.com)
 Copyright (C) 2004, 2005, 2006, 2008 Apple Inc. All rights reserved.
-Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009 Apple Inc. All rights
-    reserved.
-Copyright (C) 2008, 2009, 2010, 2011 Google Inc. All rights reserved.
-Copyright (C) 2011 Igalia S.L.
-Copyright (C) 2011 Motorola Mobility. All rights reserved.
 Copyright (C) 2007 Henry Mason (hmason@mac.com)
 Copyright (C) 2003, 2005, 2006, 2007, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008 Apple Inc. All rights
@@ -18858,6 +18861,8 @@ Files:
   native/dom/element.h
   native/dom/element_focus.cc
   native/dom/element_geometry.cc
+  native/dom/element_inner_text.cc
+  native/dom/element_inner_text.h
   native/dom/element_rule_collector.cc
   native/dom/element_rule_collector.h
   native/dom/email_input_type.cc
@@ -22621,6 +22626,8 @@ Files of mitto:
   native/dom/element.h
   native/dom/element_focus.cc
   native/dom/element_geometry.cc
+  native/dom/element_inner_text.cc
+  native/dom/element_inner_text.h
   native/dom/element_rule_collector.cc
   native/dom/element_rule_collector.h
   native/dom/email_input_type.cc
