@@ -43,16 +43,20 @@
       return `${e.name}: ${e.message}`;
     }
   };
-  // Builds markup in #work and gives its elements by id and its Text nodes by their data.
-  const build = (html) => {
-    work.innerHTML = html;
+  // The elements in a node by id and its Text nodes by their data.
+  const nodesIn = (root) => {
     const nodes = {};
-    const walker = document.createTreeWalker(work, NodeFilter.SHOW_ALL);
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_ALL);
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       if (node.nodeType === Node.TEXT_NODE) nodes[node.data] = node;
       else if (node.id) nodes[node.id] = node;
     }
     return nodes;
+  };
+  // Builds markup in #work and gives its nodes.
+  const build = (html) => {
+    work.innerHTML = html;
+    return nodesIn(work);
   };
   const name = (node) => {
     if (node === null) return "null";
@@ -391,8 +395,7 @@
   });
   run("containsNode: null", () => attempt(() => getSelection().containsNode(null)));
   // A selection whose ends are in different tree scopes, which Chrome reads in one: the end goes to the host of its
-  // shadow tree, or to the edge of the other end's shadow tree. A point between elements is left out, as layout
-  // normalizes it.
+  // shadow tree, or to the edge of the other end's shadow tree.
   const shadowed = () => {
     const n = build("<span id=p>abc</span><span id=h></span><span id=q>def</span>");
     const root = n.h.attachShadow({ mode: "open" });
@@ -605,6 +608,136 @@
       attempt(() => composed(s.getComposedRanges(5))),
       attempt(() => composed(s.getComposedRanges(null))),
     ].join(" / ");
+  });
+
+  // What a user sees of the selection, which layout tells: its ends are where a caret may stand, and it keeps out of
+  // what can be edited if its anchor is outside, or in there. Chrome reads this in containsNode(), toString() and
+  // deleteFromDocument(), and in each other member where no Range holds the selection, as in a shadow root's Selection
+  // and after an element took the focus. No case depends on the width of a text.
+  const shadow = (html) => {
+    const root = build("<div id=h></div>").h.attachShadow({ mode: "open" });
+    root.innerHTML = html;
+    return { n: nodesIn(root), root, s: root.getSelection() };
+  };
+  const seen = (s) => `${view(s)}|${s.direction}`;
+  const contained = (nodes) => nodes.map((node) => getSelection().containsNode(node)).join(",");
+  const touched = (nodes) => nodes.map((node) => getSelection().containsNode(node, true)).join(",");
+  run("layout: white space that collapses", () => {
+    const { n, s } = shadow("<p>  ab  </p>");
+    s.setBaseAndExtent(n["  ab  "], 0, n["  ab  "], 6);
+    return seen(s);
+  });
+  run("layout: points between elements", () => {
+    const { root, s } = shadow("<p>ab</p><p>cd</p>");
+    s.setBaseAndExtent(root, 0, root, 2);
+    return seen(s);
+  });
+  run("layout: points between elements, backward", () => {
+    const { root, s } = shadow("<p>ab</p><p>cd</p>");
+    s.setBaseAndExtent(root, 2, root, 0);
+    return seen(s);
+  });
+  run("layout: an empty inline element", () => {
+    const { n, s } = shadow("<p>ab<b id=b></b>cd</p>");
+    s.collapse(n.b, 0);
+    return seen(s);
+  });
+  run("layout: text without a box", () => {
+    const { n, s } = shadow('<p>ab<span style="display:none">xx</span></p>');
+    s.collapse(n.xx, 1);
+    return seen(s);
+  });
+  run("layout: nothing with a box", () => {
+    const { n, s } = shadow('<p style="display:none">xx</p>');
+    s.collapse(n.xx, 1);
+    return seen(s);
+  });
+  run("layout: nothing that can be selected", () => {
+    const { n, s } = shadow('<p style="user-select:none">ab</p>');
+    s.collapse(n.ab, 1);
+    return seen(s);
+  });
+  run("layout: around an image", () => {
+    const { n, s } = shadow("<p id=p>ab<img>cd</p>");
+    s.setBaseAndExtent(n.ab, 2, n.cd, 0);
+    return seen(s);
+  });
+  run("layout: in a grapheme cluster", () => {
+    const { n, s } = shadow("<p id=p>a\u0301b</p>");
+    s.collapse(n.p.firstChild, 1);
+    return seen(s);
+  });
+  run("layout: deleteFromDocument beside white space that collapses", () => {
+    const { n, s } = shadow("<p id=p>  ab  </p>");
+    s.setBaseAndExtent(n["  ab  "], 0, n["  ab  "], 6);
+    s.deleteFromDocument();
+    return `${JSON.stringify(n.p.textContent)}|${seen(s)}`;
+  });
+  run("layout: an editing host of white space and text that takes the focus", () => {
+    build("<div id=e contenteditable> ab</div>").e.focus();
+    return state();
+  });
+  run("layout: an empty editing host that takes the focus", () => {
+    build("<div id=e contenteditable></div>").e.focus();
+    return state();
+  });
+  run("layout: an editing host of a paragraph that takes the focus", () => {
+    build("<div id=e contenteditable><p>ab</p></div>").e.focus();
+    return state();
+  });
+  run("layout: an editing host of a line break that takes the focus", () => {
+    build("<div id=e contenteditable><br></div>").e.focus();
+    return state();
+  });
+  run("layout: the focus follows the selection into an editing host, not out of it", () => {
+    const n = build("<div id=e contenteditable>ab</div><p>cd</p>");
+    const focused = [];
+    for (const [node, offset] of [[n.cd, 1], [n.ab, 1], [n.cd, 1]]) {
+      getSelection().collapse(node, offset);
+      focused.push(name(document.activeElement));
+    }
+    return `${focused.join(",")}|${state()}`;
+  });
+  run("layout: containsNode at a text's end", () => {
+    const n = build("<p id=x>ab<b id=b>cd</b></p>");
+    getSelection().setBaseAndExtent(n.ab, 2, n.cd, 2);
+    return `${contained([n.ab, n.b, n.cd])}|${touched([n.ab, n.b, n.cd])}`;
+  });
+  run("layout: containsNode of text that can't be selected", () => {
+    const n = build('<p id=x>ab<span id=s style="user-select:none">cd</span></p>');
+    getSelection().selectAllChildren(n.x);
+    return `${contained([n.s, n.cd, n.ab])}|${touched([n.s, n.cd, n.ab])}`;
+  });
+  run("layout: containsNode of hidden text", () => {
+    const n = build('<p id=x>ab<span id=s style="visibility:hidden">cd</span></p>');
+    getSelection().selectAllChildren(n.x);
+    return `${contained([n.s, n.cd, n.ab])}|${touched([n.s, n.cd, n.ab])}`;
+  });
+  run("layout: containsNode of a child that no slot takes", () => {
+    const n = build("<div id=h><span id=light>x</span></div>");
+    n.h.attachShadow({ mode: "open" }).innerHTML = "<span>y</span>";
+    getSelection().selectAllChildren(work);
+    return `${contained([n.light, n.h])}|${touched([n.light, n.h])}`;
+  });
+  run("layout: from an editing host to the text after it", () => {
+    const n = build("<div id=e contenteditable>ab</div><p>cd</p>");
+    getSelection().setBaseAndExtent(n.ab, 0, n.cd, 2);
+    return `${touched([n.ab, n.cd])}|${contained([n.ab, n.cd])}|${state()}`;
+  });
+  run("layout: from text to an editing host after it", () => {
+    const n = build("<p>ab</p><div id=e contenteditable>cd</div>");
+    getSelection().setBaseAndExtent(n.ab, 0, n.cd, 1);
+    return `${touched([n.ab, n.e, n.cd])}|${contained([n.ab, n.e])}|${state()}`;
+  });
+  run("layout: from an editing host to the text before it", () => {
+    const n = build("<p>ab</p><div id=e contenteditable>cd</div>");
+    getSelection().setBaseAndExtent(n.cd, 1, n.ab, 0);
+    return `${touched([n.ab, n.e, n.cd])}|${contained([n.ab, n.cd])}|${state()}`;
+  });
+  run("layout: from an editing host into what can't be edited in it", () => {
+    const n = build("<div id=e contenteditable>ab<b id=s contenteditable=false>cd</b>ef</div>");
+    getSelection().setBaseAndExtent(n.ab, 0, n.cd, 1);
+    return `${touched([n.ab, n.s, n.cd])}|${contained([n.ab, n.s])}|${state()}`;
   });
 
   // toString().
