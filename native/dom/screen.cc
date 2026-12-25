@@ -7,6 +7,7 @@
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_screen.h"
 #include "mitto/dom/screen_orientation.h"
+#include "mitto/dom/window.h"
 
 namespace mitto {
 namespace {
@@ -19,12 +20,13 @@ constexpr uint32_t kColorDepth = 24;
 }  // namespace
 
 // static
-Screen* Screen::Create(const PageStart& start) {
-  return bindings::MakeGarbageCollected<Screen>(start);
+Screen* Screen::Create(const PageStart& start, Window& window) {
+  return bindings::MakeGarbageCollected<Screen>(start, window);
 }
 
-Screen::Screen(const PageStart& start)
-    : width_(start.screen_width),
+Screen::Screen(const PageStart& start, Window& window)
+    : window_(&window),
+      width_(start.screen_width),
       height_(start.screen_height),
       avail_left_(start.work_area_x),
       avail_top_(start.work_area_y),
@@ -39,23 +41,28 @@ const bindings::WrapperTypeInfo* Screen::GetWrapperTypeInfo() const {
 
 void Screen::Trace(cppgc::Visitor* visitor) const {
   EventTarget::Trace(visitor);
+  visitor->Trace(window_);
   visitor->Trace(orientation_);
 }
 
+bool Screen::HasFrame() const {
+  return !window_->LostFrame();
+}
+
 int32_t Screen::AvailWidth() const {
-  return avail_width_;
+  return HasFrame() ? avail_width_ : 0;
 }
 
 int32_t Screen::AvailHeight() const {
-  return avail_height_;
+  return HasFrame() ? avail_height_ : 0;
 }
 
 int32_t Screen::Width() const {
-  return width_;
+  return HasFrame() ? width_ : 0;
 }
 
 int32_t Screen::Height() const {
-  return height_;
+  return HasFrame() ? height_ : 0;
 }
 
 uint32_t Screen::ColorDepth() const {
@@ -67,11 +74,11 @@ uint32_t Screen::PixelDepth() const {
 }
 
 int32_t Screen::AvailLeft() const {
-  return avail_left_;
+  return HasFrame() ? avail_left_ : 0;
 }
 
 int32_t Screen::AvailTop() const {
-  return avail_top_;
+  return HasFrame() ? avail_top_ : 0;
 }
 
 bool Screen::IsExtended() const {
@@ -80,6 +87,9 @@ bool Screen::IsExtended() const {
 }
 
 ScreenOrientation* Screen::Orientation() {
+  if (!HasFrame()) {
+    return nullptr;
+  }
   if (!orientation_) {
     orientation_ = ScreenOrientation::Create(width_, height_);
   }

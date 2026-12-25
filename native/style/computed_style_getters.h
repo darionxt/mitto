@@ -313,6 +313,22 @@ class ComputedStyleGetters : public ComputedStyleBase {
   };
   ETransformBox UsedTransformBox(TransformBoxContext box_context) const;
 
+  // Stacking.
+  // A stacking context is painted atomically and defines a stacking order,
+  // whereas a containing stacking context defines in which order the stacking
+  // contexts below are painted. This does not consider paint or layout
+  // containment, since it depends on the type of layout object created. Blink
+  // keeps it as a flag derived from
+  // CalculateIsStackingContextWithoutContainment(); here each read works it
+  // out.
+  bool IsStackingContextWithoutContainment() const;
+  bool ShouldCompositeForCurrentAnimations() const {
+    return HasCurrentOpacityAnimation() ||
+           HasCurrentTransformRelatedAnimation() ||
+           HasCurrentFilterAnimation() || HasCurrentBackdropFilterAnimation() ||
+           HasCurrentClipPathAnimation();
+  }
+
   // Overflow.
   bool IsScrollContainer() const {
     return IsScrollable(OverflowX()) || IsScrollable(OverflowY());
@@ -371,6 +387,19 @@ class ComputedStyleGetters : public ComputedStyleBase {
   // Whether the scrollbar that scrolls up and down is on the left.
   bool ShouldPlaceVerticalScrollbarOnLeft() const {
     return Direction() == TextDirection::kRtl && IsHorizontalWritingMode();
+  }
+  // Whether `resize` lets the box be resized, which a pseudo-element's style
+  // never does.
+  bool HasResize() const {
+    return StyleType() == kPseudoIdNone && Resize() != EResize::kNone;
+  }
+
+  // Interaction. An element that is inert takes no pointer events.
+  EPointerEvents UsedPointerEvents() const {
+    if (IsInert()) {
+      return EPointerEvents::kNone;
+    }
+    return PointerEvents();
   }
 
   DefaultAnchorData GetDefaultAnchorData() const {

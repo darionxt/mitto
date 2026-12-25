@@ -684,8 +684,6 @@ void Document::SetDesignMode(const std::u16string& value) {
   IncrementStyleVersion();
 }
 
-// Blink's ScrollingElementNoLayout(): the root element in standards mode, and
-// in quirks mode the body, which nothing lays out as a scroll container.
 SVGSVGElement* Document::RootElement() const {
   Element* const element = DocumentElement();
   if (!element || element->NamespaceURI() != html_names::kSvgNamespace ||
@@ -693,14 +691,6 @@ SVGSVGElement* Document::RootElement() const {
     return nullptr;
   }
   return static_cast<SVGSVGElement*>(element);
-}
-
-Element* Document::ScrollingElement() const {
-  if (!InQuirksMode()) {
-    return DocumentElement();
-  }
-  HTMLElement* const body = Body();
-  return body && body->HasHTMLTagName(u"body") ? body : nullptr;
 }
 
 // Blink's lastModified(): the response's Last-Modified, or else now, exploded
