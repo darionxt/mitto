@@ -210,15 +210,17 @@ def test_document_cookie_reads_and_writes_the_sessions_cookies_as_a_pages_script
     server.routes["/next"] = _Route(b"ok", headers=[("Content-Type", "text/plain")])
 
     with _open_page(session, url) as page:
-        # No HttpOnly cookie, and none that a script sets.
-        assert page.evaluate("[first, second, document.cookie]") == [
-            "server=1",
-            "server=1; script=3",
-            "server=1; script=3",
+        # No HttpOnly cookie, and none that a script sets. Cookies of one path go by the time each was made, and Windows'
+        # clock may step back between the response and the script, so they are sorted.
+        assert page.evaluate("[first, second, document.cookie].map((cookies) => cookies.split('; ').sort())") == [
+            ["server=1"],
+            ["script=3", "server=1"],
+            ["script=3", "server=1"],
         ]
     session.get(server.url("/next"))
 
-    assert ("Cookie", "server=1; secret=2; script=3") in server.headers_of("/next")[0]
+    sent = dict(server.headers_of("/next")[0])["Cookie"]
+    assert sorted(sent.split("; ")) == ["script=3", "secret=2", "server=1"]
     sources = {cookie.name: cookie.source_type for cookie in session.cookies}
     assert sources == {"server": "http", "secret": "http", "script": "script"}
 

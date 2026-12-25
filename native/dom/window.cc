@@ -911,7 +911,7 @@ CustomElementRegistry* Window::CustomElements() {
 
 HighlightRegistry* Window::Highlights() {
   if (!highlights_) {
-    highlights_ = bindings::MakeGarbageCollected<HighlightRegistry>();
+    highlights_ = bindings::MakeGarbageCollected<HighlightRegistry>(*this);
   }
   return highlights_.Get();
 }
@@ -925,7 +925,7 @@ mitto::Navigator* Window::Navigator() {
 
 mitto::Screen* Window::Screen() {
   if (!screen_) {
-    screen_ = mitto::Screen::Create(Start());
+    screen_ = mitto::Screen::Create(Start(), *this);
   }
   return screen_.Get();
 }

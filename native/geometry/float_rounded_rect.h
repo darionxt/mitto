@@ -38,9 +38,13 @@
 #include <array>
 
 #include "third_party/skia/include/core/SkRRect.h"
+#include "ui/gfx/geometry/insets_f.h"
+#include "ui/gfx/geometry/outsets_f.h"
+#include "ui/gfx/geometry/quad_f.h"
 #include "ui/gfx/geometry/rect_f.h"
 #include "ui/gfx/geometry/size_f.h"
 #include "ui/gfx/geometry/skia_conversions.h"
+#include "ui/gfx/geometry/vector2d_f.h"
 
 namespace mitto {
 
@@ -55,6 +59,13 @@ class FloatRoundedRect {
     }
 
     void Scale(float factor);
+    // Moves each edge of the corners that are rounded by `outsets`.
+    void Outset(const gfx::OutsetsF& outsets);
+    // Outsets the corners as
+    // https://drafts.csswg.org/css-backgrounds-3/#corner-shaping says, for a
+    // box of `box_size`.
+    void OutsetWithCornerCorrection(const gfx::OutsetsF& outsets,
+                                    const gfx::SizeF& box_size);
 
     gfx::SizeF top_left;
     gfx::SizeF top_right;
@@ -72,6 +83,15 @@ class FloatRoundedRect {
   constexpr const Radii& GetRadii() const { return radii_; }
   constexpr bool IsRounded() const { return !radii_.IsZero(); }
   constexpr bool IsEmpty() const { return rect_.IsEmpty(); }
+
+  void SetRadii(const Radii& radii) { radii_ = radii; }
+
+  void Move(const gfx::Vector2dF& offset) { rect_.Offset(offset); }
+  void Outset(const gfx::OutsetsF& outsets);
+  void Inset(const gfx::InsetsF& insets) { Outset(insets.ToOutsets()); }
+  // Outsets the rect, and its corners as
+  // https://drafts.csswg.org/css-backgrounds-3/#corner-shaping says.
+  void OutsetWithCornerCorrection(const gfx::OutsetsF& outsets);
 
   gfx::RectF TopLeftCorner() const {
     return gfx::RectF(rect_.origin(), radii_.top_left);
@@ -96,6 +116,10 @@ class FloatRoundedRect {
   // radial distance, and so rounds a sharp corner too. See
   // https://drafts.csswg.org/css-shapes/#shape-margin-property.
   void OutsetForShapeMargin(float outset);
+
+  // Tests whether the quad intersects any part of this rounded rectangle.
+  // This only works for convex quads.
+  bool IntersectsQuad(const gfx::QuadF&) const;
 
   // Constrains the radii to be no bigger than the size of Rect().
   void ConstrainRadii();

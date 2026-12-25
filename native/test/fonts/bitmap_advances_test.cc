@@ -1,5 +1,6 @@
-// The advances of a font's images, in the forms of the index that the fonts of
-// our own do not have. loaded_face_test.cc has theirs, beside Chrome's answers.
+// The advances and places of a font's images, in the forms of the index that
+// the fonts of our own do not have. loaded_face_test.cc has theirs, beside
+// Chrome's answers.
 
 #include "mitto/fonts/bitmap_advances.h"
 
@@ -166,6 +167,35 @@ TEST(BitmapAdvancesTest, FormsOfTheIndex) {
               MeasureBitmapAdvance(index, images, glyph, 20).value_or(kNone));
     ++glyph;
   }
+}
+
+// An image stands at its bearings, which may be negative.
+TEST(BitmapAdvancesTest, PlacesOfImages) {
+  const std::vector<uint8_t> index = MakeIndex();
+  std::vector<uint8_t> images = MakeImages();
+  // Glyph 3's: 4 pixels high and 3 wide, 2 to the left of the origin, and with
+  // its top 1 below the baseline.
+  constexpr size_t kMetrics = 16;
+  images[kMetrics] = 4;
+  images[kMetrics + 1] = 3;
+  images[kMetrics + 2] = 0xFE;
+  images[kMetrics + 3] = 0xFF;
+  const std::optional<GlyphBounds> bounds =
+      MeasureBitmapBounds(index, images, 3, 20);
+  ASSERT_TRUE(bounds);
+  EXPECT_EQ(bounds->left, -4.0f);
+  EXPECT_EQ(bounds->top, 2.0f);
+  EXPECT_EQ(bounds->right, 2.0f);
+  EXPECT_EQ(bounds->bottom, 10.0f);
+  // Glyph 1's are in the index.
+  const std::optional<GlyphBounds> shared =
+      MeasureBitmapBounds(index, images, 1, 10);
+  ASSERT_TRUE(shared);
+  EXPECT_EQ(shared->left, 0.0f);
+  EXPECT_EQ(shared->top, 0.0f);
+  EXPECT_EQ(shared->right, 1.0f);
+  EXPECT_EQ(shared->bottom, 1.0f);
+  EXPECT_FALSE(MeasureBitmapBounds(index, images, 0, 10));
 }
 
 // The entry after a list's last glyph says where that one's image ends. The

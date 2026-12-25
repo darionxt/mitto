@@ -1,14 +1,18 @@
 // The geometry that CSSOM View gives scripts, which tests/test_page_geometry.py runs in the Page program and compares
 // with what Chrome 157 gave for the same script, in tests/data/geometry_cases.json. Its value is the record as JSON:
-// what each case gave, by name. No case has a scrollbar or a form control, or reads a place that text goes into. Images
-// without a source have a size in CSS, as Chrome shows their fallback content, whose line would go by the platform's
-// fonts. Motion paths follow basic shapes and boxes alone, as path(), shape(), ray() and url() are Known Gaps.
+// what each case gave, by name. No case has a scrollbar or a form control. Images without a source have a size in CSS,
+// as Chrome shows their fallback content, whose line would go by the platform's fonts. Motion paths follow basic shapes
+// and boxes alone, as path(), shape(), ray() and url() are Known Gaps. The cases of text read where its characters are
+// from the rects that each browser gives of them, and give what is found there and how rects relate, so that they hold
+// whatever the widths of the font's glyphs.
 
 (() => {
   const cases = {};
   const rect = (r) => `${r.x},${r.y} ${r.width}x${r.height}`;
   // As numbers, which the test compares to 1/1000 of a pixel, as a platform's sines may end in another last bit.
   const nearRect = (r) => [r.x, r.y, r.width, r.height];
+  // The distance of two places in a string, to 1/10000 of a pixel, as the places are not whole numbers.
+  const near = (v) => Math.round(v * 10000) / 10000 || 0;
   const name = (e) => (e === null ? "null" : e.id || e.localName);
   const offsets = (e) => `${e.offsetLeft},${e.offsetTop} ${e.offsetWidth}x${e.offsetHeight} ${name(e.offsetParent)}`;
   const sizes = (e) =>
@@ -471,6 +475,618 @@
      <div id=point style="width: 0; height: 0; margin: 2px 4px"></div>`,
     (e) => [rect(e.getBoundingClientRect()), offsets(e), [...e.getClientRects()].map(rect).join(" ")].join(" | "),
   );
+  // What elementFromPoint() and elementsFromPoint() of `scope` give at each point, from the corner of the root.
+  const hits = (root, points, scope = document) => {
+    const { x, y } = root.getBoundingClientRect();
+    return points
+      .map(([px, py]) => {
+        const all = scope.elementsFromPoint(x + px, y + py).map(name).join(",");
+        return `${name(scope.elementFromPoint(x + px, y + py))} [${all}]`;
+      })
+      .join(" | ");
+  };
+  run("hit tests of stacked boxes", ({ root }) => {
+    root.innerHTML = `<div id=flow style="height: 100px"></div>
+      <div id=two style="position: relative; z-index: 2; margin-top: -100px; width: 100px; height: 100px"></div>
+      <div id=one style="position: relative; z-index: 1; margin: -100px 0 0 50px; width: 100px; height: 100px"></div>
+      <div id=auto style="position: relative; margin: -100px 0 0 200px; width: 100px; height: 100px"></div>
+      <div id=negative style="position: relative; z-index: -1; margin-top: -50px; width: 300px; height: 100px"></div>
+      <div id=faded style="opacity: 0.5; margin: -50px 0 0 350px; width: 50px; height: 50px">
+        <div id=in_faded style="position: relative; z-index: 9; height: 20px"></div>
+      </div>`;
+    return hits(root, [
+      [75, 25],
+      [125, 25],
+      [250, 75],
+      [175, 75],
+      [175, 125],
+      [360, 110],
+      [360, 140],
+      [450, 10],
+    ]);
+  });
+  // The layers of a container's items go by `order`. A layer deeper in an item has none, and what stands on either side
+  // of it goes by the steps of Blink's sort: from four layers on, those of its second half can come first.
+  run("hit tests of items by order", ({ root }) => {
+    const layer = (id, order) => `<div id=${id} class=layer style="order: ${order}"></div>`;
+    const deep = (id) => `<div id=${id}><div><div><div class=layer></div></div></div></div>`;
+    root.innerHTML = `<style>#grids > div { display: grid; position: relative; width: 50px; height: 50px }
+        #grids > div > div { grid-area: 1 / 1 }
+        .layer { position: relative }</style>
+      <div id=grids>
+        <div id=two>${layer("a", 1)}${layer("b", 0)}</div>
+        <div id=three>${layer("c", 1)}${deep("d")}${layer("e", 0)}</div>
+        <div id=four>${layer("f", 1)}${deep("g")}${layer("h", 0)}${layer("i", 0)}</div>
+        <div id=five>${layer("j", 2)}${deep("k")}${layer("l", 1)}${layer("m", 0)}${layer("n", 3)}</div>
+        <div id=eight>${layer("o", 1)}${deep("p")}${["q", "r", "s", "t", "u", "v"].map((id) => layer(id, 0)).join("")}</div>
+      </div>`;
+    return hits(root, [
+      [25, 25],
+      [25, 75],
+      [25, 125],
+      [25, 175],
+      [25, 225],
+    ]);
+  });
+  run("hit tests of floats, clips and corners", ({ root }) => {
+    root.innerHTML = `<div id=block style="height: 50px">
+        <div id=float style="float: left; width: 50px; height: 30px"></div>
+        <div id=after style="height: 20px"></div>
+      </div>
+      <div id=clip style="overflow: hidden; width: 100px; height: 50px">
+        <div id=wide style="width: 200px; height: 100px"></div>
+      </div>
+      <div id=layer_clip style="overflow: hidden; position: relative; width: 100px; height: 50px">
+        <div id=relative style="position: relative; width: 200px; height: 100px"></div>
+      </div>
+      <div id=margin style="overflow: clip; overflow-clip-margin: 20px; width: 100px; height: 50px">
+        <div id=clipped style="width: 200px; height: 100px"></div>
+      </div>
+      <div id=round style="border-radius: 30px; width: 60px; height: 60px; margin-top: 30px"></div>
+      <div id=round_clip style="border-radius: 30px; overflow: hidden; width: 60px; height: 60px">
+        <div id=in_round style="position: relative; height: 60px"></div>
+      </div>`;
+    return hits(root, [
+      [10, 10],
+      [100, 10],
+      [10, 40],
+      [50, 75],
+      [150, 75],
+      [50, 125],
+      [150, 125],
+      [110, 175],
+      [130, 175],
+      [3, 233],
+      [30, 260],
+      [3, 293],
+      [30, 320],
+    ]);
+  });
+  // What sticks out of a layer that clips it is hit only inside the clip, also if it has no layer of its own.
+  run("hit tests outside the clip of a layer", ({ root }) => {
+    root.innerHTML = `<style>#clips > div { width: 100px; height: 50px }
+        #clips > div > div { width: 200px; height: 100px }</style>
+      <div id=clips>
+        <div id=positioned style="overflow: hidden; position: relative"><div id=in_positioned></div></div>
+        <div id=stacked style="overflow: hidden; opacity: 0.5"><div id=in_stacked></div></div>
+        <div id=x_clip style="overflow-x: clip; position: relative"><div id=in_x_clip></div></div>
+        <div id=margin style="overflow: clip; overflow-clip-margin: 20px; margin-top: 50px; position: relative">
+          <div id=in_margin></div></div>
+      </div>`;
+    return hits(root, [
+      [50, 25],
+      [150, 25],
+      [50, 75],
+      [150, 75],
+      [150, 125],
+      [50, 175],
+      [150, 175],
+      [110, 225],
+      [130, 225],
+      [50, 265],
+    ]);
+  });
+  // A plain child of a box with rounded corners is hit only inside the curve of its padding box, whatever its overflow
+  // shows beyond that, and a child with a layer of its own as far as the clip lets it out.
+  run("hit tests outside the rounded clip of a layer", ({ root }) => {
+    root.innerHTML = `<style>#clips > div { border-radius: 30px; width: 60px; height: 60px }
+        #clips > div > div { width: 200px; height: 100px }</style>
+      <div id=clips>
+        <div id=round style="overflow: hidden; position: relative"><div id=in_round></div></div>
+        <div id=faded style="overflow: hidden; opacity: 0.5"><div id=in_faded></div></div>
+        <div id=x_clip style="overflow-x: clip; position: relative"><div id=in_x_clip></div></div>
+        <div id=margin style="overflow: clip; overflow-clip-margin: 20px; margin-top: 50px; position: relative">
+          <div id=in_margin></div></div>
+        <div id=layer style="overflow: clip; overflow-clip-margin: 20px; margin-top: 50px; position: relative">
+          <div id=in_layer style="position: relative"></div></div>
+      </div>`;
+    return hits(root, [
+      [30, 30],
+      [3, 3],
+      [100, 30],
+      [30, 90],
+      [3, 63],
+      [100, 90],
+      [30, 150],
+      [30, 200],
+      [30, 260],
+      [70, 260],
+      [30, 370],
+      [70, 370],
+      [75, 328],
+      [85, 370],
+    ]);
+  });
+  // An image clips to its rounded corners, as it respects its overflow, so a point just inside its border box at a
+  // corner hits what is under it.
+  run("hit tests of a rounded image", ({ root }) => {
+    root.innerHTML = `<div id=frame style="padding: 10px; width: 60px">
+        <img id=round style="display: block; width: 60px; height: 60px; border-radius: 30px">
+      </div>`;
+    return hits(root, [
+      [12, 12],
+      [68, 12],
+      [40, 40],
+      [12, 40],
+      [5, 5],
+    ]);
+  });
+  run("hit tests of positioned boxes", ({ root }) => {
+    root.innerHTML = `<div id=clip style="overflow: hidden; width: 100px; height: 50px">
+        <div id=escapes style="position: absolute; margin-left: 80px; width: 100px; height: 20px"></div>
+        <div id=fixed style="position: fixed; left: 400px; top: 300px; width: 50px; height: 40px"></div>
+        <div id=wide style="width: 200px; height: 20px"></div>
+      </div>
+      <div id=block style="position: relative; width: 300px; height: 100px">
+        <div id=first style="position: absolute; left: 0; top: 0; width: 60px; height: 60px"></div>
+        <div id=second style="position: absolute; left: 30px; top: 30px; width: 60px; height: 60px"></div>
+        <div id=below style="position: absolute; z-index: -1; left: 60px; top: 0; width: 100px; height: 40px"></div>
+        <div id=clipped style="position: absolute; clip: rect(10px, 50px, 50px, 10px); left: 200px; top: 0;
+          width: 60px; height: 60px"></div>
+        <div id=flow style="height: 20px"></div>
+      </div>
+      <div style="height: 20px"></div>`;
+    return hits(root, [
+      [150, 10],
+      [90, 10],
+      [150, 40],
+      [10, 60],
+      [40, 90],
+      [100, 60],
+      [100, 80],
+      [205, 55],
+      [230, 80],
+      [400, 300],
+      [400, 360],
+    ]);
+  });
+  run("hit tests of what takes no hits", ({ root }) => {
+    root.innerHTML = `<div id=parent style="height: 40px">
+        <div id=none style="pointer-events: none; height: 20px">
+          <div id=auto style="pointer-events: auto; width: 50px; height: 10px"></div>
+        </div>
+        <div id=hidden style="visibility: hidden; height: 20px">
+          <div id=shown style="visibility: visible; width: 50px; height: 10px"></div>
+        </div>
+      </div>
+      <div id=layer style="position: relative; pointer-events: none; height: 20px"></div>
+      <div id=collapsed style="visibility: collapse; height: 20px"></div>
+      <div id=content style="content-visibility: hidden; height: 20px"><div style="height: 20px"></div></div>`;
+    return hits(root, [
+      [25, 5],
+      [75, 5],
+      [25, 25],
+      [75, 25],
+      [25, 45],
+      [25, 65],
+      [25, 85],
+    ]);
+  });
+  run("hit tests of inert boxes", ({ root, element }) => {
+    root.innerHTML = `<div id=parent style="height: 60px">
+        <div id=by_attribute inert style="height: 20px">
+          <div id=in_attribute style="interactivity: auto; pointer-events: auto; width: 50px; height: 10px"></div>
+        </div>
+        <div id=by_style style="interactivity: inert; height: 20px">
+          <div id=in_style style="interactivity: auto; width: 50px; height: 10px"></div>
+        </div>
+        <div id=plain style="height: 20px"></div>
+      </div>
+      <div id=layer inert style="position: relative; height: 20px"></div>`;
+    const points = [
+      [25, 5],
+      [75, 5],
+      [25, 25],
+      [75, 25],
+      [25, 45],
+      [25, 65],
+    ];
+    const before = hits(root, points);
+    element("by_attribute").removeAttribute("inert");
+    element("plain").setAttribute("inert", "");
+    return { before, after: hits(root, points) };
+  });
+  run("hit tests of transformed boxes", ({ root }) => {
+    root.innerHTML = `<div id=moved style="transform: translate(100px, 10px); width: 50px; height: 30px"></div>
+      <div id=turned style="transform: rotate(45deg); width: 100px; height: 100px; margin: 50px">
+        <div id=in_turned style="width: 50px; height: 50px"></div>
+      </div>
+      <div id=deep style="perspective: 100px; width: 100px; height: 100px">
+        <div id=near style="transform: translateZ(50px); width: 50px; height: 50px; margin-left: 25px"></div>
+        <div id=back style="transform: rotateY(180deg); backface-visibility: hidden; width: 50px; height: 50px"></div>
+      </div>`;
+    return hits(root, [
+      [10, 10],
+      [110, 20],
+      [60, 120],
+      [100, 100],
+      [50, 210],
+      [10, 250],
+      [60, 290],
+      [25, 320],
+    ]);
+  });
+  // The clip property goes with its box's transform, and applies to a fixed box inside, which the viewport contains.
+  run("hit tests of clips that are moved or hold a fixed box", ({ root }) => {
+    root.innerHTML = `<div id=block style="position: relative; height: 100px">
+        <div id=moved style="position: absolute; clip: rect(0px, 30px, 30px, 0px); transform: translateX(100px);
+          width: 50px; height: 50px"></div>
+        <div id=clip style="position: absolute; clip: rect(0px, 30px, 30px, 0px); left: 200px; top: 0;
+          width: 200px; height: 100px">
+          <div id=inside style="position: fixed; margin-left: 20px; width: 50px; height: 50px"></div>
+          <div id=outside style="position: fixed; margin-left: 100px; width: 50px; height: 50px"></div>
+        </div>
+      </div>`;
+    return hits(root, [
+      [10, 10],
+      [110, 10],
+      [140, 10],
+      [225, 10],
+      [245, 10],
+      [310, 10],
+    ]);
+  });
+  // Chrome hits a child that sticks out into the border of a layer that clips it, unless it has a layer of its own.
+  run("hit tests on the border of a box that clips", ({ root }) => {
+    root.innerHTML = `<style>#boxes > div { overflow: hidden; border: 20px solid; width: 100px; height: 50px }
+        #boxes > div > div { margin-left: -20px; height: 50px }</style>
+      <div id=boxes>
+        <div id=layer style="position: relative"><div id=in_layer></div></div>
+        <div id=plain><div id=in_plain></div></div>
+        <div id=stacked style="position: relative"><div id=in_stacked style="position: relative"></div></div>
+      </div>`;
+    return hits(root, [
+      [10, 45],
+      [50, 45],
+      [10, 135],
+      [50, 135],
+      [10, 225],
+      [50, 225],
+    ]);
+  });
+  // A hit test goes through the perspective to a grandchild too, whose rect has none.
+  run("hit tests through a box in a perspective", ({ root }) => {
+    root.innerHTML = `<div id=deep style="perspective: 100px; perspective-origin: 0 0; width: 100px; height: 100px">
+        <div id=between><div id=wrapped style="transform: translateZ(50px); width: 50px; height: 50px"></div></div>
+      </div>`;
+    return hits(root, [
+      [40, 20],
+      [60, 20],
+      [60, 80],
+      [120, 20],
+    ]);
+  });
+  run("hit tests of pseudo-elements, shadow trees and the top layer", ({ root, element }) => {
+    root.innerHTML = `<style>#gen::before { content: ""; display: block; width: 40px; height: 20px }</style>
+      <div id=gen style="height: 40px"></div>
+      <div id=host style="height: 60px"><span id=slotted style="display: block; height: 20px"></span></div>
+      <div id=popover popover style="margin: 0; inset: 0 auto auto 0; padding: 0; border: 0; width: 6px; height: 6px">
+      </div>`;
+    const shadow = element("host").attachShadow({ mode: "open" });
+    shadow.innerHTML = `<div id=inner style="height: 20px"></div><slot></slot>
+      <div id=after_slot style="height: 20px"></div>`;
+    const before = hits(root, [
+      [10, 10],
+      [10, 30],
+      [10, 50],
+      [10, 70],
+      [10, 90],
+    ]);
+    const inShadow = hits(
+      root,
+      [
+        [10, 50],
+        [10, 70],
+        [10, 90],
+        [10, 10],
+      ],
+      shadow,
+    );
+    // The popover is over the corner of the viewport, which the body's margin leaves to the root element.
+    const popover = element("popover");
+    const corner = () => document.elementsFromPoint(3, 3).map(name).join(",");
+    const hidden = corner();
+    popover.showPopover();
+    const shown = corner();
+    popover.hidePopover();
+    return { before, inShadow, topLayer: `${hidden} | ${shown}` };
+  });
+  run("hit tests of the top layer", ({ root, element }) => {
+    root.innerHTML = `<div id=flow style="height: 100px"></div>
+      <div id=high style="position: relative; z-index: 2147483647; height: 20px"></div>
+      <dialog id=dialog style="left: 58px; top: 28px; margin: 0; border: 1px solid; padding: 0; width: 60px;
+        height: 100px"><div id=in_dialog style="height: 10px"></div></dialog>
+      <div id=popover popover style="inset: 88px auto auto 208px; margin: 0; border: 0; padding: 0; width: 40px;
+        height: 40px"></div>`;
+    const points = [
+      [60, 25],
+      [60, 60],
+      [60, 110],
+      [220, 110],
+      [150, 50],
+      [700, 395],
+    ];
+    const dialog = element("dialog");
+    const states = { closed: hits(root, points) };
+    dialog.show();
+    element("popover").showPopover();
+    states.shown = hits(root, points);
+    element("popover").hidePopover();
+    dialog.close();
+    // The backdrop hits as its dialog does, over the whole viewport. What is below takes no hits, as it is inert.
+    dialog.showModal();
+    states.modal = hits(root, points);
+    dialog.close();
+    states["closed again"] = hits(root, points);
+    return states;
+  });
+  run("hit tests in and over a frame", ({ root }) => {
+    // Only a Page of a Session lets this page read the frame's document.
+    const frame = document.createElement("iframe");
+    frame.id = "frame";
+    frame.style.cssText = "display: block; border: 5px solid; width: 300px; height: 150px";
+    root.append(frame);
+    const { contentDocument } = frame;
+    contentDocument.body.innerHTML = "<div id=target style='height: 10px'></div>";
+    const at = (x, y) => {
+      const all = contentDocument.elementsFromPoint(x, y).map(name).join(",");
+      return `${name(contentDocument.elementFromPoint(x, y))} [${all}]`;
+    };
+    const read = () => [at(50, 12), at(2, 2), at(50, 160)].join(" | ");
+    const states = {
+      over: hits(root, [
+        [2, 2],
+        [50, 17],
+      ]),
+      shown: read(),
+    };
+    frame.style.display = "none";
+    states.hidden = read();
+    frame.style.display = "block";
+    states["shown again"] = read();
+    root.style.display = "none";
+    states["in a hidden box"] = read();
+    return states;
+  });
+  // The name of a node, and the text of a text node.
+  const nodeName = (n) => (n === null ? "null" : n.nodeType === Node.TEXT_NODE ? JSON.stringify(n.data) : name(n));
+  const center = (r) => [r.x + r.width / 2, r.y + r.height / 2];
+  // Whether a width is that of a collapsed range: its start is rounded down and its end up to 1/64 of a pixel, so it is
+  // 0 or that, as the font has it.
+  const isCollapsed = (width) => width >= 0 && width <= 1 / 64;
+  // A range of `node` from `start` to `end`.
+  const rangeOf = (node, start, end) => {
+    const range = new Range();
+    range.setStart(node, start);
+    range.setEnd(node, end);
+    return range;
+  };
+  run("rects of inline boxes and text", ({ root, element, each }) => {
+    root.innerHTML = `<div id=block><span id=first>ab</span> <span id=lines>c<br>d</span><b id=culled
+      ><i id=inside>e</i></b><span id=empty></span><span id=padded style="padding: 0 7px; border-left: 3px solid"
+      >f</span></div>`;
+    const { x } = root.getBoundingClientRect();
+    const block = element("block").getBoundingClientRect();
+    const first = element("first").getClientRects();
+    const lines = element("lines").getClientRects();
+    // The br has a rect of its own, at the end of the first line.
+    const lastLine = lines[lines.length - 1];
+    const padded = element("padded").getClientRects();
+    const text = rangeOf(element("first").firstChild, 0, 2).getClientRects();
+    const paddedText = rangeOf(element("padded").firstChild, 0, 1).getBoundingClientRect();
+    const left = (r) => near(r.x - x);
+    return {
+      first: `${first.length} ${left(first[0])} ${first[0].width > 0} ${first[0].bottom <= block.bottom}`,
+      lines: `${lines.length} ${lastLine.y > lines[0].y} ${left(lastLine)}`,
+      culled: `${element("culled").getClientRects().length} ${
+        rect(element("culled").getBoundingClientRect()) === rect(element("inside").getBoundingClientRect())
+      }`,
+      empty: element("empty").getClientRects().length,
+      padded: `${padded.length} ${near(padded[0].width - paddedText.width)}`,
+      text: `${text.length} ${left(text[0])} ${near(text[0].width - first[0].width)}`,
+      offsets: each((e) => `${e.offsetLeft > 0} ${e.offsetTop >= 0} ${name(e.offsetParent)}`),
+    };
+  });
+  run("rects of inline boxes that are all empty", ({ root, element }) => {
+    // The boxes of an empty line are 0 high and those beside the br as high as the font, so the bounds are named by the
+    // first rect that is the same.
+    root.innerHTML = `<p style="margin: 6px"><span id=empty></span><span id=around><span id=in></span></span></p>
+      <p style="margin: 6px"><span id=broken><span></span><br><span></span></span></p>`;
+    const { x } = root.getBoundingClientRect();
+    const read = (node) => {
+      const bounds = node.getBoundingClientRect();
+      const rects = [...node.getClientRects()].map(rect);
+      const place = `at ${rects.indexOf(rect(bounds))} ${near(bounds.x - x)}`;
+      return `${rects.length} ${place} ${bounds.width} ${bounds.height > 0}`;
+    };
+    const contents = new Range();
+    contents.selectNodeContents(element("broken"));
+    return {
+      elements: ["empty", "around", "in", "broken"].map((id) => `${id} ${read(element(id))}`),
+      offsets: ["empty", "around", "in", "broken"].map((id) => `${element(id).offsetLeft} ${element(id).offsetWidth}`),
+      range: read(contents),
+    };
+  });
+  run("offsets from an inline offset parent", ({ root, element }) => {
+    root.innerHTML = `<p style="position: relative; margin: 6px"><span id=around
+      style="position: relative; margin-left: 10px; border-left: 2px solid; padding-left: 5px"
+      ><b id=chip style="display: inline-block; width: 10px; height: 10px; margin-left: 3px"></b></span></p>`;
+    return ["around", "chip"].map((id) => `${id} ${element(id).offsetLeft} ${name(element(id).offsetParent)}`);
+  });
+  run("hit tests of text and inline boxes", ({ root, element }) => {
+    root.innerHTML = `<div id=line_plain><span id=plain>plain</span></div>
+      <div id=line_culled><b id=culled><i id=inner>nested</i></b></div>
+      <div id=line_none><span id=none style="pointer-events: none">none</span></div>
+      <div id=line_hidden><span id=hidden style="visibility: hidden">hidden</span></div>
+      <div id=line_padded><span id=padded style="padding: 0 10px; border-left: 2px solid">padded</span></div>
+      <div id=line_lifted><span id=lifted style="position: relative; left: 200px">lifted</span></div>
+      <div id=line_chip>a<span id=chip style="display: inline-block; width: 20px; height: 10px"></span></div>
+      <div id=line_block><span id=wrapper>a<div id=in_wrapper style="height: 10px"></div>b</span></div>`;
+    const at = ([px, py]) => {
+      const all = document.elementsFromPoint(px, py).map(name).join(",");
+      return `${name(document.elementFromPoint(px, py))} [${all}]`;
+    };
+    const centerOf = (id) => center(element(id).getClientRects()[0]);
+    const block = element("line_plain").getBoundingClientRect();
+    const padded = element("padded").getClientRects()[0];
+    const lifted = centerOf("lifted");
+    return {
+      plain: at(centerOf("plain")),
+      pastPlain: at([block.right - 1, centerOf("plain")[1]]),
+      inner: at(centerOf("inner")),
+      none: at(centerOf("none")),
+      hidden: at(centerOf("hidden")),
+      padding: at([padded.x + 5, padded.y + padded.height / 2]),
+      lifted: at(lifted),
+      leftOfLifted: at([lifted[0] - 200, lifted[1]]),
+      chip: at(centerOf("chip")),
+      inWrapper: at(centerOf("in_wrapper")),
+      wrapper: at(center(element("wrapper").getClientRects()[0])),
+    };
+  });
+  run("caret positions from points", ({ root, element }) => {
+    root.innerHTML = `<div id=block><span id=word>abcd</span></div>
+      <div id=two>first<br>second</div>
+      <div id=host></div>`;
+    const shadow = element("host").attachShadow({ mode: "open" });
+    shadow.innerHTML = "<span>shadow</span>";
+    const caret = (point, options) => {
+      const position = document.caretPositionFromPoint(...point, options);
+      return position === null ? "null" : `${nodeName(position.offsetNode)} ${position.offset}`;
+    };
+    const word = element("word").firstChild;
+    const char = (i) => rangeOf(word, i, i + 1).getBoundingClientRect();
+    const middle = (r) => r.y + r.height / 2;
+    const block = element("block").getBoundingClientRect();
+    const two = element("two").getBoundingClientRect();
+    const second = rangeOf(element("two").lastChild, 0, 1).getBoundingClientRect();
+    const inShadow = center(shadow.querySelector("span").getBoundingClientRect());
+    const range = document.caretRangeFromPoint(char(2).x + 1, middle(char(2)));
+    const clientRect = document.caretPositionFromPoint(char(1).x + 1, middle(char(1))).getClientRect();
+    return {
+      start: caret([char(0).x + 1, middle(char(0))]),
+      afterB: caret([char(1).right - 1, middle(char(1))]),
+      beforeC: caret([char(2).x + 1, middle(char(2))]),
+      pastEnd: caret([block.right - 1, middle(char(0))]),
+      firstLine: caret([two.right - 1, two.y + 2]),
+      secondLine: caret([two.right - 1, middle(second)]),
+      leftOfSecond: caret([two.x, middle(second)]),
+      shadow: `${caret(inShadow)} | ${caret(inShadow, { shadowRoots: [shadow] }).split(" ")[0]}`,
+      range: `${nodeName(range.startContainer)} ${range.startOffset} ${range.collapsed}`,
+      clientRect: `${isCollapsed(clientRect.width)} ${clientRect.height > 0} ${near(clientRect.x - char(1).x)}`,
+    };
+  });
+  run("rects of ranges", ({ root, element }) => {
+    root.innerHTML = `<div id=block>one <b id=bold>two</b><br>three<div id=inner style="height: 5px; width: 20px"></div
+      ></div>`;
+    const block = element("block");
+    const across = new Range();
+    across.setStart(block.firstChild, 1);
+    across.setEnd(block.childNodes[3], 2);
+    const whole = new Range();
+    whole.selectNodeContents(block);
+    const node = new Range();
+    node.selectNode(element("inner"));
+    const collapsed = rangeOf(block.firstChild, 2, 2);
+    const bounds = across.getBoundingClientRect();
+    const bold = element("bold").getBoundingClientRect();
+    const sameAsInner = rect(node.getBoundingClientRect()) === rect(element("inner").getBoundingClientRect());
+    return {
+      across: `${across.getClientRects().length} ${bounds.height > bold.height} ${bounds.right >= bold.right}`,
+      whole: whole.getClientRects().length,
+      node: `${node.getClientRects().length} ${sameAsInner}`,
+      collapsed: `${collapsed.getClientRects().length} ${isCollapsed(collapsed.getBoundingClientRect().width)}`,
+      detached: rect(rangeOf(document.createTextNode("x"), 0, 1).getBoundingClientRect()),
+    };
+  });
+  run("highlights from points", ({ root, element }) => {
+    root.innerHTML = `<div id=block><span id=word>abcdef</span> <span id=other>ghi</span></div><div id=host></div>`;
+    const shadow = element("host").attachShadow({ mode: "open" });
+    shadow.innerHTML = "<span>shadowed</span>";
+    const word = element("word").firstChild;
+    const shadowed = shadow.querySelector("span").firstChild;
+    const staticRange = (startOffset, endOffset) =>
+      new StaticRange({ startContainer: word, startOffset, endContainer: word, endOffset });
+    const highlights = {
+      low: new Highlight(rangeOf(word, 0, 4)),
+      high: new Highlight(rangeOf(word, 2, 6), rangeOf(word, 5, 6)),
+      later: new Highlight(rangeOf(word, 3, 5)),
+      collapsed: new Highlight(rangeOf(word, 1, 1)),
+      fixed: new Highlight(staticRange(4, 6)),
+      backwards: new Highlight(staticRange(5, 1)),
+      inShadow: new Highlight(rangeOf(shadowed, 0, 8)),
+    };
+    highlights.high.priority = 1;
+    for (const [key, highlight] of Object.entries(highlights)) {
+      CSS.highlights.set(key, highlight);
+    }
+    const names = new Map(Object.entries(highlights).map(([key, highlight]) => [highlight, key]));
+    const at = (point, options) =>
+      CSS.highlights
+        .highlightsFromPoint(...point, options)
+        .map((r) => `${names.get(r.highlight)}:${r.ranges.length}`)
+        .join(",");
+    const char = (i) => center(rangeOf(word, i, i + 1).getBoundingClientRect());
+    const block = element("block").getBoundingClientRect();
+    const inShadow = center(shadow.querySelector("span").getBoundingClientRect());
+    try {
+      return {
+        a: at(char(0)),
+        c: at(char(2)),
+        d: at(char(3)),
+        f: at(char(5)),
+        other: at(center(element("other").getBoundingClientRect())),
+        pastLine: at([block.right - 1, char(0)[1]]),
+        shadow: `${at(inShadow)} | ${at(inShadow, { shadowRoots: [shadow] })}`,
+        removed: (() => {
+          CSS.highlights.delete("high");
+          return at(char(2));
+        })(),
+      };
+    } finally {
+      CSS.highlights.clear();
+    }
+  });
+  run("hit tests outside the viewport", () =>
+    [
+      [-1, 5],
+      [5, -1],
+      [innerWidth, 5],
+      [5, innerHeight],
+      [1e9, 1e9],
+      [0, 0],
+      [0.5, 0.5],
+    ]
+      .map(([x, y]) => `${name(document.elementFromPoint(x, y))} ${document.elementsFromPoint(x, y).length}`)
+      .join(" | "),
+  );
+  run("hit tests of no number", () => {
+    try {
+      return `gave ${name(document.elementFromPoint(NaN, 0))}`;
+    } catch (e) {
+      return `threw ${e.name}`;
+    }
+  });
   run("reads after a change", ({ root, element }) => {
     root.innerHTML = `<div id=a style="height: 10px"></div><div id=b style="height: 5px"></div>`;
     const before = rect(element("b").getBoundingClientRect());

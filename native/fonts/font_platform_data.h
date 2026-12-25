@@ -107,6 +107,10 @@ class FontPlatformData {
   const FontFace& face() const { return *face_; }
   const FontKey& key() const { return key_; }
   float size() const { return key_.size; }
+  SyntheticStyle synthetic_style() const {
+    return {.is_bold = key_.synthetic_bold,
+            .is_slanted = key_.synthetic_italic};
+  }
   FontOrientation Orientation() const { return key_.orientation; }
   bool IsVerticalAnyUpright() const {
     return ::mitto::fonts::IsVerticalAnyUpright(key_.orientation);

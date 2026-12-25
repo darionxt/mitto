@@ -923,7 +923,7 @@ bool HTMLLinkElement::PreloadMediaMatches(Window& window) const {
   if (!media || media->empty()) {
     return true;
   }
-  MediaValues values = MediaValuesFor(window);
+  MediaValues values = CachedMediaValuesFor(window);
   values.strict_mode = !GetDocument().InQuirksMode();
   return MediaQueryEvaluator(values).Eval(*ParseMediaQuerySet(
       *media, MediaQueryFeatures::From(
@@ -943,7 +943,7 @@ Resource* HTMLLinkElement::PreloadIfNeeded() {
   const std::u16string_view href =
       StripHTMLSpaces(AttributeOrEmpty(*this, u"href"));
   GURL url = href.empty() ? GURL() : document.CompleteUrl(href);
-  MediaValues values = MediaValuesFor(*window);
+  MediaValues values = CachedMediaValuesFor(*window);
   values.strict_mode = !document.InQuirksMode();
   const MediaQueryFeatures features = MediaQueryFeatures::From(
       bindings::PerIsolateData::From(v8::Isolate::GetCurrent())->features());
@@ -1107,7 +1107,7 @@ void HTMLLinkElement::ModulePreloadIfNeeded() {
   // Only if media matches.
   const std::u16string* media = FindAttribute(u"media");
   if (media && !media->empty()) {
-    MediaValues values = MediaValuesFor(*window);
+    MediaValues values = CachedMediaValuesFor(*window);
     values.strict_mode = !document.InQuirksMode();
     const MediaQueryFeatures features = MediaQueryFeatures::From(
         bindings::PerIsolateData::From(v8::Isolate::GetCurrent())->features());

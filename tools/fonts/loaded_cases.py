@@ -128,6 +128,28 @@ def _trims() -> list[Any]:
     ]
 
 
+# From sizes at which an outline is thinner than a pixel to those at which Skia measures one of 64 px in its place, which
+# begin above 256 px, or above 248 px where Blink slants the text.
+_INK_SIZES = (
+    1, 2, 3, 4, 5, 6, 8, 9, 11, 13.1, 14.57, 16, 18.77, 20, 20.43, 24, 33.3, 48, 64, 100, 200, 248, 250, 256, 260, 400,
+)  # fmt: skip
+# How Blink draws a font as it is, slanted, and bold.
+_INK_STYLES: tuple[dict[str, Any], ...] = ({}, {"style": "italic"}, {"weight": 700})
+_INK_LETTERS = "HxOo0abcis \u6c34"
+_INK_LETTERS_OF = {"cjk": "Hx0a \u6c34\u2018\u2019\u201c\u201d\u3001\u3002\uff08\uff09\uff0c\uff0e\uff1a\uff1b"}
+
+
+def _inks() -> list[Any]:
+    """Each glyph by itself, as the ink of a longer text is that of all its glyphs."""
+    return [
+        [{**_font(face, size), **style}, text]
+        for face in _FONTS
+        for size in _INK_SIZES
+        for style in _INK_STYLES
+        for text in _INK_LETTERS_OF.get(face, _INK_LETTERS)
+    ]
+
+
 def _upright(cases: Iterable[Any]) -> list[Any]:
     return [[{**font, "orientation": "upright"}, text] for font, text in cases]
 
@@ -238,6 +260,7 @@ def sections() -> dict[str, Section]:
         "adjusted": ("widths", [[font, "a0\u6c34"] for font in adjusted]),
         "adjusted-metrics": ("metrics", lines(adjusted)),
         "adjusted-shifts": ("shifts", adjusted),
+        "inks": ("inks", _inks()),
         "families": ("same", _families_of_the_machine()),
     }
 

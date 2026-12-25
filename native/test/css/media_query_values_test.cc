@@ -11,7 +11,10 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
+#include "base/functional/bind.h"
+#include "base/strings/strcat.h"
 #include "mitto/bindings/runtime_feature_set.h"
 #include "mitto/css/css_primitive_value.h"
 #include "mitto/css/css_token.h"
@@ -39,6 +42,39 @@ TEST(MediaQueryValuesTest, FeaturesOfThePage) {
   EXPECT_TRUE(Matches(query, MediaQueryFeatures::From(features)));
   EXPECT_FALSE(features.Disable("CSSProgressNotation"));
   EXPECT_FALSE(Matches(query, MediaQueryFeatures::From(features)));
+}
+
+double SizeOfFont(std::vector<CssUnit>* asked, CssUnit unit) {
+  asked->push_back(unit);
+  return 5;
+}
+
+// em and rem need no font, and only a length that needs one asks for its size.
+TEST(MediaQueryValuesTest, UnitsOfTheInitialFont) {
+  MediaValues values;
+  values.viewport_width = 160;
+  values.viewport_height = 100;
+  std::vector<CssUnit> asked;
+  values.of_initial_font =
+      base::BindRepeating(&SizeOfFont, base::Unretained(&asked));
+  const auto matches = [&](std::u16string_view query) {
+    return MediaQueryEvaluator(values).Eval(
+        *ParseMediaQuerySet(query, MediaQueryFeatures()));
+  };
+  EXPECT_TRUE(matches(u"(width: 10em) and (width: 10rem)"));
+  EXPECT_TRUE(asked.empty());
+  for (const std::u16string_view unit :
+       {u"ex", u"ch", u"ic", u"cap", u"lh", u"rex", u"rch", u"ric", u"rcap",
+        u"rlh"}) {
+    SCOPED_TRACE(unit);
+    asked.clear();
+    EXPECT_TRUE(matches(base::StrCat({u"(width: 32", unit, u")"})));
+    EXPECT_FALSE(asked.empty());
+  }
+
+  // Blink's sizes for a document without a font.
+  values.of_initial_font.Reset();
+  EXPECT_TRUE(matches(u"(width: 20ex) and (width: 20ch) and (width: 10ic)"));
 }
 
 // There is no element whose siblings it could count.

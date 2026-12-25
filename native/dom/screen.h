@@ -31,7 +31,8 @@
 // CSSOM View's Screen, a window's `screen`: the Machine's primary display, its
 // work area and its orientation, in device-independent pixels. Its event
 // handler attribute is a Known Gap, and the display never changes, so no
-// change event comes.
+// change event comes. The screen of a window that has lost its frame has no
+// size and no orientation.
 //
 // Upstream: third_party/blink/renderer/core/frame/screen.cc
 // Upstream: ui/display/display_util.cc
@@ -49,12 +50,13 @@
 namespace mitto {
 
 class ScreenOrientation;
+class Window;
 
 class Screen final : public EventTarget {
  public:
-  static Screen* Create(const PageStart& start);
+  static Screen* Create(const PageStart& start, Window& window);
 
-  explicit Screen(const PageStart& start);
+  Screen(const PageStart& start, Window& window);
   ~Screen() override;
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
@@ -73,6 +75,11 @@ class Screen final : public EventTarget {
   ScreenOrientation* Orientation();
 
  private:
+  // Whether the window has the frame that shows it on the display, as Blink's
+  // DomWindow() is null once it has not.
+  bool HasFrame() const;
+
+  const cppgc::Member<Window> window_;
   const int width_;
   const int height_;
   const int avail_left_;

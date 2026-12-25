@@ -52,11 +52,17 @@ def _value(lines: list[tuple[str, str]], name: str) -> str | None:
 
 
 def _open_page_holding(
-    session: mitto.Session, server: RecordingServer, url: str, held: str, check: Callable[[], Any]
+    session: mitto.Session,
+    server: RecordingServer,
+    url: str,
+    held: str,
+    check: Callable[[], Any],
+    then: tuple[str, ...] = (),
 ) -> Any:
     """Open `url` while the server holds its answer for `held`, and return what `check` saw half a second after the
     Page asked for it, before the answer goes. Opening a Page waits for its load event, which the held sheet holds back,
-    so the answer goes from a thread."""
+    so the answer goes from a thread. The Page stays open until the server has a request for each path in `then`, which
+    the load event does not wait for."""
     hold = threading.Event()
     server.routes[held].hold = hold
     seen: list[Any] = []
@@ -71,7 +77,8 @@ def _open_page_holding(
     answerer.start()
     try:
         with _open_page(session, url):
-            pass
+            for path in then:
+                assert server.wait_for_path(path), path
     finally:
         hold.set()
         answerer.join()
@@ -392,7 +399,9 @@ def test_a_parser_inserted_sheet_holds_back_the_scripts_after_it(
     server.route("/after-script", b"", "text/plain")
     url = server.page("/", "<link rel=stylesheet href=held.css><script>fetch('after-script')</script>")
 
-    asked_early = _open_page_holding(session, server, url, "/held.css", lambda: "/after-script" in server.paths())
+    asked_early = _open_page_holding(
+        session, server, url, "/held.css", lambda: "/after-script" in server.paths(), then=("/after-script",)
+    )
 
     assert not asked_early
     assert without_favicon(server.paths())[-1] == "/after-script"

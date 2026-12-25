@@ -323,6 +323,57 @@
     return steps;
   });
   // The color scheme that a frame's document prefers, by its media queries and by the styles that use it.
+  run("the units of the initial font in media queries", () => {
+    sheetOf("html { font: 40px/3 monospace } p { font: initial; position: absolute }");
+    const p = show("<p></p>");
+    const matching = {};
+    for (const unit of ["em", "ex", "ch", "ic", "cap", "lh", "rem", "rex", "rch", "ric", "rcap", "rlh"]) {
+      // The initial font's size, which the root's own unit does not have.
+      p.style.width = `1000${unit.replace(/^r/, "")}`;
+      const count = innerWidth / (parseFloat(getComputedStyle(p).width) / 1000);
+      const near = `(min-width: ${count - 0.01}${unit}) and (max-width: ${count + 0.01}${unit})`;
+      const rule = sheetOf(`@media ${near} { p { z-index: 1 } }`);
+      matching[unit] = [matchMedia(near).matches, matchMedia(`(min-width: ${count + 0.01}${unit})`).matches,
+        getComputedStyle(p).zIndex];
+      rule.remove();
+    }
+    return matching;
+  });
+
+  run("::scroll-button() by its direction", () => {
+    const button = (direction, text) => `#e::scroll-button(${direction}) { ${text} }`;
+    const COLORS = [button("up", "content: 'a'; color: lime"), button("down", "content: 'b'; color: blue"),
+      button("inline-start", "content: 'c'; color: red")].join(" ");
+    const NAMES = "content color display";
+    const values = {};
+    for (const [name, [rules, html]] of Object.entries({
+      "a box that does not scroll": [COLORS, "<div><p id=e></p></div>"],
+      "a box that scrolls": [`${COLORS} #e { overflow: auto; width: 9px; height: 9px }`, "<div><p id=e>text</p></div>"],
+      "vertical lines": [`${COLORS} #e { writing-mode: vertical-rl }`, "<div><p id=e></p></div>"],
+      "lines from right to left": [COLORS, "<div><p id=e dir=rtl></p></div>"],
+      "no content": [button("up", "color: lime") + button("down", "color: blue"), "<div><p id=e></p></div>"],
+      "a button that is hidden": [`${COLORS} ${button("up", "display: none")}`, "<div><p id=e></p></div>"],
+      "in a flexbox": [COLORS, "<div style='display: flex'><p id=e></p></div>"],
+      "a flexbox": [COLORS, "<div><p id=e style='display: flex'></p></div>"],
+      "no box in a flexbox": [COLORS,
+        "<div style='display: flex'><div><p id=e style='display: contents'></p></div></div>"],
+      "hidden in a flexbox": [COLORS, "<div style='display: flex'><p id=e style='display: none'></p></div>"],
+      "in the content of a details": [`${COLORS} details::details-content { display: flex }`,
+        "<details open><summary></summary><p id=e></p></details>"],
+      "no box in the content of a details": [`${COLORS} details::details-content { display: flex }`,
+        "<details open><summary></summary><p id=e style='display: contents'></p></details>"],
+      "no box in the content of a flexbox": [COLORS, "<details open style='display: flex'><summary></summary>"
+        + "<p id=e style='display: contents'></p></details>"],
+    })) {
+      const style = sheetOf(rules);
+      const p = show(html).querySelector("#e");
+      values[name] = Object.fromEntries(["up", "down", "left", "right", "inline-start", "block-end"].map((direction) =>
+        [direction, valuesOf(p, NAMES, `::scroll-button(${direction})`)]));
+      style.remove();
+    }
+    return values;
+  });
+
   const DARK = "(prefers-color-scheme: dark)";
   run("the color scheme that the page prefers", () => (matchMedia(DARK).matches ? "dark" : "light"));
   const frameIn = (parent, style = "") => {
@@ -417,6 +468,77 @@
       steps.push(read());
     }
     return steps;
+  });
+  run("a table in quirks mode as the first body changes", () => {
+    const frame = frameIn(document);
+    const tree = frame.contentDocument;
+    const root = tree.documentElement;
+    const first = tree.body;
+    const [table, second] = ["table", "body"].map((name) => tree.createElement(name));
+    const colorOf = (element) => frame.contentWindow.getComputedStyle(element).color;
+    const steps = [tree.compatMode];
+    const step = (...elements) => steps.push(elements.map(colorOf));
+    first.style.color = "red";
+    second.style.color = "green";
+    root.append(table);
+    step(table);
+    root.append(second);
+    step(table);
+    first.remove();
+    step(table);
+    root.prepend(first);
+    step(table);
+    // The table's own style is found again, and that of no body.
+    table.style.width = "1px";
+    step(table);
+    first.style.color = "blue";
+    step(table, first, second);
+    root.append(first);
+    step(table);
+    first.remove();
+    second.remove();
+    step(table);
+    frame.remove();
+    return steps;
+  });
+  run("tables in quirks mode by the style that is asked for first", () => {
+    const colors = {};
+    for (const first of ["html", "#first", "#second", "#before", "#in", "#hidden", "#between", "#last", "#after"]) {
+      const frame = frameIn(document);
+      const tree = frame.contentDocument;
+      const root = tree.documentElement;
+      const add = (parent, name, id, style = "") => {
+        const element = tree.createElement(name);
+        element.id = id;
+        element.style.cssText = style;
+        return parent.appendChild(element);
+      };
+      tree.body.remove();
+      // Those in the root element have styles of their own, as Chrome gives a table the color of an earlier one that
+      // matched the same declarations there (docs/runtime.md, the Known Gaps of the cascade).
+      add(root, "table", "before");
+      const red = add(root, "body", "first", "color: red");
+      add(red, "table", "in");
+      add(add(red, "div", "", "display: none"), "table", "hidden");
+      add(root, "table", "between", "order: 1");
+      add(add(root, "body", "second", "color: green"), "table", "last");
+      add(root, "table", "after", "order: 2");
+      const colorOf = (selector) => frame.contentWindow.getComputedStyle(tree.querySelector(selector)).color;
+      colors[first] = [colorOf(first), ...["before", "in", "hidden", "between", "last", "after"].map((id) =>
+        colorOf(`#${id}`))];
+      frame.remove();
+    }
+    return colors;
+  });
+  run("::scroll-button() of a body without a box in a flexbox", () => {
+    const frame = frameIn(document);
+    const tree = frame.contentDocument;
+    const style = tree.createElement("style");
+    style.textContent = "html { display: flex } body { display: contents } body::scroll-button(up) { content: 'a' }";
+    tree.head.append(style);
+    const { display } = frame.contentWindow.getComputedStyle(tree.body, "::scroll-button(up)");
+    frame.remove();
+    return display;
   });
   run("an object's margins", () => {
     const object = document.createElement("object");
