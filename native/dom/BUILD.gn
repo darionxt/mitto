@@ -1311,6 +1311,7 @@ executable("dom_test") {
     "//mitto/test/dom/focus_test.cc",
     "//mitto/test/dom/layout_theme_test.cc",
     "//mitto/test/dom/map_coordinates_test.cc",
+    "//mitto/test/dom/per_isolate_data_test.cc",
     "//mitto/test/dom/position_test.cc",
     "//mitto/test/dom/presentational_hints_test.cc",
     "//mitto/test/dom/pseudo_element_style_test.cc",

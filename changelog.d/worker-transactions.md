@@ -1,0 +1,1 @@
+- A Page, whose API stays private, completes an IndexedDB transaction without requests in every dedicated worker, and lets a transaction take no more requests once the task that made it has ended, as Chrome does. Once a few workers had ended, neither happened any more in a worker that got the memory of one of them ([runtime.md](docs/runtime.md#dedicated-workers)).
