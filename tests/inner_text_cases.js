@@ -3,8 +3,8 @@
 // Chrome 157 gave for the same script, in tests/data/inner_text_cases.json: the
 // records that an observer gets of both setters, where ranges end up, when
 // custom elements hear of it, the errors, what a script's text runs, and the
-// text of what is hidden, masked or in a select. Its value is the record as
-// JSON, what each case gave by name.
+// text of what is hidden, masked, in a select, positioned or in the top layer.
+// Its value is the record as JSON, what each case gave by name.
 
 (() => {
   const cases = {};
@@ -388,6 +388,41 @@
     template.innerHTML = markup;
     return [other.body.innerText, element.innerText, template.content.querySelector("p").innerText];
   });
+
+  // Boxes out of the flow and in the top layer, whose text stays where the
+  // element is in the tree.
+  reading("positioned boxes",
+    "<div id=a>a<span id=s style='position: absolute'>b</span>c<p id=p style='position: fixed'>d</p>e" +
+    "<i id=i style='position: sticky; top: 0'>f</i>g</div>" +
+    "<div id=v style='position: absolute; visibility: hidden'>h<b style='visibility: visible'>i</b></div>",
+    ["a", "s", "p", "i", "v"]);
+  const opening = (name, markup, open, close) => run(name, (host) => {
+    host.innerHTML = `<style>#m::backdrop { content: "x" }</style>${markup}`;
+    const top = host.querySelector("#m");
+    const texts = () => [host.querySelector("#o").innerText, top.innerText];
+    const before = texts();
+    open(top);
+    const during = texts();
+    close(top);
+    return {before, during, after: texts()};
+  });
+  const around = {
+    "": "",
+    " in display: none": "display: none",
+    " in visibility: hidden": "visibility: hidden",
+    " in content-visibility: hidden": "content-visibility: hidden",
+  };
+  for (const [where, style] of Object.entries(around)) {
+    opening(`a modal dialog${where}`,
+      `<div id=o>a<div style='${style}'>b<dialog id=m>c<p>d</p></dialog>e</div>f</div>`,
+      (dialog) => dialog.showModal(), (dialog) => dialog.close());
+    opening(`a popover${where}`,
+      `<div id=o>a<div style='${style}'>b<span id=m popover>c<b>d</b></span>e</div>f</div>`,
+      (popover) => popover.showPopover(), (popover) => popover.hidePopover());
+  }
+  opening("a modal dialog in a closed details",
+    "<div id=o><details><summary>a</summary>b<dialog id=m>c</dialog></details>d</div>",
+    (dialog) => dialog.showModal(), (dialog) => dialog.close());
 
   return JSON.stringify(cases);
 })();

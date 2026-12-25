@@ -2489,7 +2489,159 @@
    "i { display: none }a  bcd",
    "i { display: none }a  bcd",
    "a  bc"
-  ]
+  ],
+  "positioned boxes": {
+   "host": [
+    "a\nb\nc\n\nd\n\nefg\ni",
+    true
+   ],
+   "a": [
+    "a\nb\nc\n\nd\n\nefg",
+    true
+   ],
+   "s": [
+    "b",
+    true
+   ],
+   "p": [
+    "d",
+    true
+   ],
+   "i": [
+    "f",
+    true
+   ],
+   "v": [
+    "i",
+    true
+   ]
+  },
+  "a modal dialog": {
+   "before": [
+    "a\nbe\nf",
+    "cd"
+   ],
+   "during": [
+    "a\nb\nc\n\nd\n\ne\nf",
+    "c\n\nd"
+   ],
+   "after": [
+    "a\nbe\nf",
+    "cd"
+   ]
+  },
+  "a popover": {
+   "before": [
+    "a\nbe\nf",
+    "cd"
+   ],
+   "during": [
+    "a\nb\ncd\ne\nf",
+    "cd"
+   ],
+   "after": [
+    "a\nbe\nf",
+    "cd"
+   ]
+  },
+  "a modal dialog in display: none": {
+   "before": [
+    "af",
+    "cd"
+   ],
+   "during": [
+    "af",
+    "cd"
+   ],
+   "after": [
+    "af",
+    "cd"
+   ]
+  },
+  "a popover in display: none": {
+   "before": [
+    "af",
+    "cd"
+   ],
+   "during": [
+    "af",
+    "cd"
+   ],
+   "after": [
+    "af",
+    "cd"
+   ]
+  },
+  "a modal dialog in visibility: hidden": {
+   "before": [
+    "af",
+    "cd"
+   ],
+   "during": [
+    "a\nc\n\nd\n\nf",
+    "c\n\nd"
+   ],
+   "after": [
+    "af",
+    "cd"
+   ]
+  },
+  "a popover in visibility: hidden": {
+   "before": [
+    "af",
+    "cd"
+   ],
+   "during": [
+    "af",
+    ""
+   ],
+   "after": [
+    "af",
+    "cd"
+   ]
+  },
+  "a modal dialog in content-visibility: hidden": {
+   "before": [
+    "af",
+    ""
+   ],
+   "during": [
+    "af",
+    ""
+   ],
+   "after": [
+    "af",
+    ""
+   ]
+  },
+  "a popover in content-visibility: hidden": {
+   "before": [
+    "af",
+    ""
+   ],
+   "during": [
+    "af",
+    ""
+   ],
+   "after": [
+    "af",
+    ""
+   ]
+  },
+  "a modal dialog in a closed details": {
+   "before": [
+    "a\nd",
+    ""
+   ],
+   "during": [
+    "a\nd",
+    ""
+   ],
+   "after": [
+    "a\nd",
+    ""
+   ]
+  }
  },
  "pages": {
   "no policy": {

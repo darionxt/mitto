@@ -2,9 +2,9 @@
 
 The web-platform-tests hold most of the getter. tests/inner_text_cases.js, which runs in the Page program, has what they
 leave out: the records that an observer gets of both setters, where ranges end up, when custom elements hear of it, the
-errors, what a script's text runs, and the text of what is hidden, masked or in a select. PAGES holds what needs a page
-of its own, on a local server: policies that ask for Trusted Types, which a script's innerText holds a string to, and a
-frame's document.
+errors, what a script's text runs, and the text of what is hidden, masked, in a select, positioned or in the top layer.
+PAGES holds what needs a page of its own, on a local server: policies that ask for Trusted Types, which a script's
+innerText holds a string to, and a frame's document.
 
 tests/data/inner_text_cases.json holds what Chrome for Testing 157.0.8103.79 gave on macOS, headless, twice with the same
 result: of the cases, and of what each page's script wrote.
