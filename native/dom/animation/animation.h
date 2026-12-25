@@ -169,6 +169,10 @@ class Animation final : public EventTarget {
   // pause is done as of `ready_time`.
   void DidLeavePendingAnimations() { waits_among_pending_ = false; }
   void NotifyReady(AnimationTimeDelta ready_time);
+  // The rate that it has once it is ready.
+  double EffectivePlaybackRate() const {
+    return pending_playback_rate_.value_or(playback_rate_);
+  }
 
   // https://drafts.csswg.org/web-animations-1/#replacing-animations
   bool IsReplaceable() const;
@@ -213,9 +217,6 @@ class Animation final : public EventTarget {
   // The steps for silently setting it.
   void SilentlySetCurrentTime(AnimationTimeDelta current_time);
 
-  double EffectivePlaybackRate() const {
-    return pending_playback_rate_.value_or(playback_rate_);
-  }
   void ApplyPendingPlaybackRate();
 
   void PlayInternal(AutoRewind auto_rewind,
