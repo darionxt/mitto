@@ -934,23 +934,31 @@ def test_scroll_timelines_are_never_active(program: Path) -> None:
         const empty = addDiv().animate(null, {timeline});
         const moved = addDiv().animate(null, 1000);
         moved.currentTime = 1000;
-        moved.timeline = timeline;
         const settled = [];
         for (const [name, animation] of Object.entries({empty, moved})) {
           for (const promise of ['ready', 'finished']) {
             animation[promise].then(() => settled.push(`${name}.${promise}`));
           }
         }
+        moved.timeline = timeline;
         await nextFrame();
         await nextFrame();
         const stopped = [empty.pending, empty.currentTime, moved.pending, settled];
         moved.timeline = document.timeline;
+        // Backwards from an end that never comes, it cannot play on the document's timeline.
+        const effect = new KeyframeEffect(addDiv(), null, {duration: 1000, iterations: Infinity});
+        const endless = new Animation(effect, timeline);
+        endless.playbackRate = -1;
+        endless.play();
+        endless.timeline = document.timeline;
+        await endless.ready;
         return {
           made: [timeline, new ViewTimeline({subject: document.body})].map(read),
           waiting,
           started: [a.pending, a.startTime !== null],
           stopped,
           kept: moved.currentTime,
+          endless: [endless.pending, endless.playState],
         };
         """,
     )
@@ -961,6 +969,7 @@ def test_scroll_timelines_are_never_active(program: Path) -> None:
         "started": [False, True],
         "stopped": [True, None, True, []],
         "kept": 1000,
+        "endless": [False, "idle"],
     }
 
 

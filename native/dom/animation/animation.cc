@@ -734,7 +734,8 @@ void Animation::NotifyReady(AnimationTimeDelta ready_time) {
 // The pending play task of
 // https://drafts.csswg.org/web-animations-1/#playing-an-animation-section
 void Animation::CommitPendingPlay(AnimationTimeDelta ready_time) {
-  DCHECK(start_time_ || hold_time_);
+  // It has neither a start time nor a hold time where PlayOnNewTimeline() could
+  // not play it. It is idle then, as in Chrome.
   DCHECK(pending_play_);
   pending_play_ = false;
 
