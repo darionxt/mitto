@@ -114,6 +114,7 @@
 #include "mitto/storage_quota.h"
 #include "mitto/stub_resolver_config_reader.h"
 #include "mitto/upload_progress_tracker.h"
+#include "mitto/windows_fonts.h"
 #include "net/base/auth.h"
 #include "net/base/completion_once_callback.h"
 #include "net/base/elements_upload_data_stream.h"
@@ -217,6 +218,9 @@ struct MittoSession final : public mitto::PageNetwork {
   mitto::IndexedDbContext& indexed_db() override;
   mitto::StorageContext& storage_context() override;
   mitto::PreconnectManager& preconnect_manager() override;
+  mitto::WindowsFonts* windows_fonts() override {
+    return windows_fonts_for_pages.get();
+  }
 
   // Says that this Session has its directory for the HTTP cache, if any. It
   // comes first, so that it goes after everything that writes there.
@@ -257,6 +261,8 @@ struct MittoSession final : public mitto::PageNetwork {
   std::unique_ptr<mitto::StorageQuota> quota_manager;
   std::unique_ptr<mitto::CacheStorageContext> cache_storage_context;
   std::unique_ptr<mitto::IndexedDbContext> indexed_db_context;
+  // The caller's copies of Windows' font files, if it gave a folder of them.
+  std::unique_ptr<mitto::WindowsFonts> windows_fonts_for_pages;
   mitto::ReadyRequests ready_requests;
   // After `ready_requests`, which a Page lists its handle in.
   std::set<std::unique_ptr<mitto::PageHost>, base::UniquePtrComparator> pages;
@@ -2150,6 +2156,14 @@ int32_t mitto_session_create(const char* settings,
   if (!parsed) {
     return net::ERR_INVALID_ARGUMENT;
   }
+  // Before anything is locked or made.
+  std::unique_ptr<mitto::WindowsFonts> windows_fonts;
+  if (parsed->windows_fonts_directory) {
+    windows_fonts = mitto::WindowsFonts::Open(*parsed->windows_fonts_directory);
+    if (!windows_fonts) {
+      return net::ERR_FILE_NOT_FOUND;
+    }
+  }
   mitto::DirectoryLock http_cache_directory_lock;
   if (parsed->http_cache_directory) {
     const int result = mitto::LockHttpCacheDirectory(
@@ -2169,6 +2183,8 @@ int32_t mitto_session_create(const char* settings,
   std::unique_ptr<MittoSession> created = core.CreateSession(
       std::move(*parsed), std::move(http_cache_directory_lock),
       std::move(storage_directory_lock));
+  // Only its Pages use it, and it has none yet.
+  created->windows_fonts_for_pages = std::move(windows_fonts);
   int result = core.OpenHttpCache(*created);
   if (result == net::OK) {
     result = core.OpenStorage(*created);
