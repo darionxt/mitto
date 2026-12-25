@@ -34,6 +34,8 @@
 #include "mitto/dom/focusgroup.h"
 #include "mitto/dom/html_dialog_element.h"
 #include "mitto/dom/html_element.h"
+#include "mitto/dom/node.h"
+#include "mitto/dom/popover_data.h"
 #include "mitto/dom/shadow_root.h"
 #include "mitto/geometry/layout_unit.h"
 #include "mitto/geometry/physical_size.h"
@@ -271,6 +273,52 @@ TEST(FocusTest, InertnessOfModalDialogInAnInertParent) {
   EXPECT_EQ(focusable_with_modal(u"inert"), std::vector<std::string>());
   EXPECT_EQ(focusable_with_modal(u"inherits"),
             (std::vector<std::string>{"in-inherits"}));
+}
+
+// A dialog and a popover hold the element that gets the focus back weakly, so
+// one that left the document goes. A collection takes what looks like a pointer
+// on the stack for one, which may keep a few.
+TEST(FocusTest, RemovedElementToFocusAgainIsCollected) {
+  constexpr size_t kCount = 20;
+  std::u16string markup = u"<!DOCTYPE html><body>";
+  for (size_t i = 0; i < kCount; ++i) {
+    markup += u"<p tabindex=0>p</p><dialog></dialog>";
+  }
+  const BoxedDocument document(markup);
+  std::vector<cppgc::WeakPersistent<Element>> focused;
+  std::vector<cppgc::Persistent<PopoverData>> popovers;
+  for (Node* node = document->Body()->FirstChild(); node;
+       node = node->NextSibling()->NextSibling()) {
+    auto& element = static_cast<Element&>(*node);
+    document.Update();
+    document->SetFocusedElement(&element, FocusParams());
+    EXPECT_EQ(document->FocusedElement(), &element);
+    static_cast<HTMLDialogElement&>(*element.NextSibling()).SetFocusForDialog();
+    popovers.emplace_back(
+        bindings::MakeGarbageCollected<PopoverData>(PopoverValueType::kAuto));
+    popovers.back()->set_previously_focused_element(&element);
+    popovers.back()->set_invoker(&element);
+    focused.emplace_back(&element);
+  }
+  const auto collect = [&] {
+    v8::Isolate::GetCurrent()->LowMemoryNotification();
+    std::erase_if(focused, [](const cppgc::WeakPersistent<Element>& element) {
+      return !element;
+    });
+    return focused.size();
+  };
+
+  bindings::ExceptionState exception_state(v8::Isolate::GetCurrent());
+  for (const cppgc::WeakPersistent<Element>& element : focused) {
+    document->Body()->RemoveChild(element.Get(), exception_state);
+  }
+  document.Update();
+  // The popovers hold their invokers strongly, which keeps them all.
+  EXPECT_EQ(collect(), kCount);
+  for (const cppgc::Persistent<PopoverData>& popover : popovers) {
+    popover->set_invoker(nullptr);
+  }
+  EXPECT_TRUE(collect() < kCount / 2);
 }
 
 TEST(FocusTest, FocusDelegates) {
