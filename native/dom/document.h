@@ -568,13 +568,23 @@ class Document : public Node {
   // Document::UpdateStyleAndLayout(): the same, and lays out the boxes that
   // need it, so that their geometry can be read.
   void UpdateStyleAndLayout();
+  // LocalFrameView::DidFirstLayout(): whether the last has run while the window
+  // showed the document, which a frame that loses its box does not change.
+  bool DidFirstLayout() const { return did_first_layout_; }
   // Has the next frame update the boxes for `reason`, after its animation frame
   // callbacks, as Blink's frame runs style and layout after them.
   void RequestLayoutInFrame(LayoutReason reason);
   // The same once something changes that can change a style or the flat tree,
   // for what waits for a change that gives an element a box.
   void RequestLayoutAtNextChange(LayoutReason reason);
-  // The box of the viewport, or null before the first of these updates.
+  // LayoutView::CanHaveChildren() is false: the element of the document's
+  // frame, or of one around it, has no box, as in display: none or in hidden
+  // content (IsInHiddenContent()), so that Blink gives the document no styles
+  // and no boxes. If it is false, the styles of those elements are up to date,
+  // which UpdateStyleAndLayoutTree() counts on.
+  bool IsInFrameWithoutBox() const;
+  // The box of the viewport, or null before the first of these updates and
+  // while IsInFrameWithoutBox().
   LayoutView* GetLayoutView() const;
   // The element whose `overflow` is the viewport's, by the styles that the
   // boxes have: <html>, or <body> where that has none of its own.
@@ -1714,6 +1724,7 @@ class Document : public Node {
   cppgc::Member<StyleEngine> style_engine_;
   // Null until something asks for a box.
   cppgc::Member<BoxTree> box_tree_;
+  bool did_first_layout_ = false;
   TextLinkColors text_link_colors_;
   bool may_have_color_scheme_meta_ = false;
   bool is_json_document_ = false;

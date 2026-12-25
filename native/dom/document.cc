@@ -1937,16 +1937,15 @@ StyleEngine& Document::EnsureStyleEngine(const PageStart& start,
 }
 
 void Document::UpdateStyleAndLayoutTree() {
-  if (!IsCurrentDocumentOfItsWindow()) {
+  if (!IsCurrentDocumentOfItsWindow() || IsInFrameWithoutBox()) {
     // Shutdown() drops them once the window has another document, which shows
-    // only here.
+    // only here, as does the loss of the box around them.
     if (box_tree_) {
       box_tree_->Detach();
       box_tree_ = nullptr;
     }
     return;
   }
-  UpdateStyleOfFrameOwner();
   if (!box_tree_) {
     box_tree_ = bindings::MakeGarbageCollected<BoxTree>(
         *this, EnsureStyleEngineOfWindow());
@@ -1959,6 +1958,8 @@ void Document::UpdateStyleAndLayout() {
   if (box_tree_) {
     box_tree_->Layout(style_engine_->InitialContainingBlockSize());
   }
+  // In a frame without a box, Blink lays out the view alone.
+  did_first_layout_ |= IsCurrentDocumentOfItsWindow();
   // LocalFrameView::UpdateStyleAndLayout(): once the layout is done, a
   // focused element that can't have the focus any more loses it.
   ClearFocusedElementIfNeeded();
@@ -2040,6 +2041,22 @@ void Document::UpdateLayoutInFrame() {
       RequestLayoutAtNextChange(LayoutReason::kFocusedElement);
     }
   }
+}
+
+bool Document::IsInFrameWithoutBox() const {
+  for (const Frame* frame = window_ ? window_->GetFrame() : nullptr; frame;
+       frame = frame->Parent()) {
+    HTMLFrameOwnerElement* const owner = frame->Owner();
+    if (!owner) {
+      continue;
+    }
+    const ComputedStyle* const style = owner->EnsureComputedStyle();
+    if (!style || style->IsEnsuredInDisplayNone() ||
+        style->Display() == EDisplay::kNone || IsInHiddenContent(*owner)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 void Document::AddToTopLayer(Element& element) {

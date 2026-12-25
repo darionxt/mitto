@@ -17621,6 +17621,8 @@ Files:
   native/fonts/font_description.h
   native/fonts/font_orientation.h
   native/fonts/font_width_variant.h
+  native/geometry/path.cc
+  native/geometry/path.h
   native/header_rules.h
   native/http_header_map.h
   native/layout/geometry/transform_state.cc
@@ -17737,6 +17739,13 @@ Copyright (C) 2007-2009 Torch Mobile, Inc.
 Copyright (C) 2004, 2006, 2007, 2008, 2009 Apple Inc. All rights reserved.
 Copyright (C) 2010 Apple Inc. All rights reserved.
 Copyright (C) 2003, 2006, 2008 Apple Inc. All rights reserved.
+Copyright (C) 2003, 2006, 2009 Apple Inc. All rights reserved.
+    2006 Rob Buis <buis@kde.org>
+Copyright (C) 2007-2008 Torch Mobile, Inc.
+Copyright (C) 2003, 2006 Apple Computer, Inc.  All rights reserved.
+    2006 Rob Buis <buis@kde.org>
+Copyright (C) 2007 Eric Seidel <eric@webkit.org>
+Copyright (C) 2013 Intel Corporation. All rights reserved.
 Copyright (C) 2003, 2006 Apple Computer, Inc.  All rights reserved.
 Copyright (C) 2009, 2012 Google Inc. All rights reserved.
 Copyright (C) 2006 Apple Computer, Inc.  All rights reserved.
@@ -18348,6 +18357,8 @@ Files:
   native/dom/css_grouping_rule.h
   native/style/basic_shape.cc
   native/style/basic_shape.h
+  native/style/basic_shape_path.cc
+  native/style/basic_shape_path.h
   native/style/style_paint_types.cc
   native/style/style_paint_types.h
 
@@ -18379,6 +18390,38 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR
 TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF
 THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
 SUCH DAMAGE.
+
+================================================================================
+Files:
+  native/geometry/float_rounded_rect.cc
+  native/geometry/float_rounded_rect.h
+
+Copyright (C) 2013 Adobe Systems Incorporated. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+
+1. Redistributions of source code must retain the above
+   copyright notice, this list of conditions and the following
+   disclaimer.
+2. Redistributions in binary form must reproduce the above
+   copyright notice, this list of conditions and the following
+   disclaimer in the documentation and/or other materials
+   provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS
+FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE
+COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT,
+INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT,
+STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED
+OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
 Files:
@@ -18692,7 +18735,6 @@ Other contributors:
     Roland Mainz <roland.mainz@informatik.med.uni-giessen.de>
     Josh Soref <timeless@mac.com>
     Boris Zbarsky <bzbarsky@mit.edu>
-Copyright (C) 2003, 2009, 2012 Apple Inc. All rights reserved.
 Other contributors:
     Robert O'Callahan <roc+@cs.cmu.edu>
     David Baron <dbaron@dbaron.org>
@@ -18701,6 +18743,7 @@ Other contributors:
     Roland Mainz <roland.mainz@informatik.med.uni-giessen.de>
     Josh Soref <timeless@mac.com>
     Boris Zbarsky <bzbarsky@mit.edu>
+Copyright (C) 2003, 2009, 2012 Apple Inc. All rights reserved.
 
 This library is free software; you can redistribute it and/or
 modify it under the terms of the GNU Lesser General Public
@@ -19405,8 +19448,6 @@ Copyright (C) 2004, 2005, 2006, 2007, 2008, 2010 Apple Inc. All rights
 (C) 2004 Allan Sandfeld Jensen (kde@carewolf.com)
 Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2012 Apple Inc.
     All rights reserved.
-Copyright (C) 2003, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc. All
-    rights reserved.
 Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc.
     All rights reserved.
 Copyright (C) 2013 Google Inc. All rights reserved.
@@ -19587,6 +19628,8 @@ Copyright (C) 2007-2009 Torch Mobile, Inc.
 This file is part of the internal font implementation.
 Copyright (C) 2006, 2008, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2007-2008 Torch Mobile, Inc.
+Copyright (C) 2003, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc. All
+    rights reserved.
 Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2010 Apple Inc.
     All rights reserved.
 (C) 2005 Allan Sandfeld Jensen (kde@carewolf.com)
@@ -19610,6 +19653,8 @@ Copyright (C) 2006, 2007, 2008, 2012, 2013 Apple Inc. All rights reserved
 Copyright (C) Research In Motion Limited 2009. All rights reserved.
 Copyright (C) 2003, 2005, 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights
     reserved.
+Copyright (C) 2003, 2005, 2006, 2007, 2008, 2013 Apple Inc. All rights
+    reserved.
 Copyright (C) 2005, 2006, 2007, 2008, 2009, 2010, 2011, 2012 Apple Inc. All
     rights reserved.
 Copyright (C) 2012 Google Inc. All rights reserved.
@@ -19619,8 +19664,6 @@ Copyright (C) 2015 Collabora Ltd. All rights reserved.
 Copyright (C) 2011 Rik Cabanier (cabanier@adobe.com)
 Copyright (C) 2012 Motorola Mobility, Inc. All rights reserved.
 Copyright (c) 2012, Google Inc. All rights reserved.
-Copyright (C) 2003, 2005, 2006, 2007, 2008, 2013 Apple Inc. All rights
-    reserved.
 Copyright (C) 2003, 2005, 2006, 2007, 2008, 2009 Apple Inc. All rights
     reserved.
 Copyright (C) 2004, 2005, 2007 Nikolas Zimmermann <zimmermann@kde.org>
