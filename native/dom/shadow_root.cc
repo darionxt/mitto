@@ -477,6 +477,10 @@ std::u16string ShadowRoot::GetHTML(
   return SerializeChildren(*this, ShadowRootInclusionFor(options));
 }
 
+Element* ShadowRoot::ActiveElement() const {
+  return GetDocument().AdjustedFocusedElementIn(*this);
+}
+
 StyleSheetList* ShadowRoot::StyleSheets() {
   if (!style_sheets_) {
     style_sheets_ = bindings::MakeGarbageCollected<StyleSheetList>(*this);

@@ -15,13 +15,20 @@
 
 #include <string>
 #include <string_view>
+#include <tuple>
+#include <utility>
 #include <vector>
 
 #include "base/functional/function_ref.h"
+#include "base/strings/strcat.h"
+#include "base/strings/string_number_conversions.h"
+#include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
+#include "mitto/fonts/orientation_iterator.h"
 #include "mitto/fonts/run_segmenter.h"
 #include "mitto/fonts/shape_result.h"
 #include "mitto/layout/casting.h"
+#include "mitto/layout/inline/hyphen_result.h"
 #include "mitto/layout/inline/inline_item.h"
 #include "mitto/layout/inline/inline_node_data.h"
 #include "mitto/layout/layout_block_flow.h"
@@ -403,8 +410,6 @@ TEST(InlineNodeTest, PlainLinesAreNoStandIn) {
 // stand-in, whether the block, a text or an inline box asks for it.
 TEST(InlineNodeTest, StandInLayoutOfStyles) {
   for (const std::u16string_view markup : {
-           u"<div style='writing-mode: vertical-rl'>a</div>",
-           u"<div>a <span style='writing-mode: vertical-lr'>b</span></div>",
            u"<div>a<ruby>b<rt>c</rt></ruby></div>",
            u"<div>a<ruby>b</ruby></div>",
            u"<div>a<rt>b</rt></div>",
@@ -434,25 +439,14 @@ TEST(InlineNodeTest, StandInLayoutOfRestyledText) {
   }
 }
 
-// The style of the block counts when asked, as a change in what its texts do
-// not inherit collects nothing again. ::first-line, ::first-letter and
-// text-box-trim count from any box above the lines too.
+// ::first-line, ::first-letter and text-box-trim count from the block and from
+// any box above the lines, when asked.
 TEST(InlineNodeTest, StandInLayoutOfTheBlockAndAbove) {
   const auto pseudo = [](PseudoId pseudo_id) {
     PseudoIdFlags flags;
     flags.Set(pseudo_id);
     return flags.bits();
   };
-  {
-    const InlineTreeForTest tree(u"<div>a</div>");
-    const InlineNode node(&tree.Block());
-    tree.Update();
-    EXPECT_FALSE(node.HasStandInLayout());
-    Restyle(tree.Block(), [](ComputedStyleBuilder& builder) {
-      builder.SetWritingMode(WritingMode::kVerticalRl);
-    });
-    EXPECT_TRUE(node.HasStandInLayout());
-  }
   for (const uint32_t bits :
        {pseudo(kPseudoIdFirstLine), pseudo(kPseudoIdFirstLetter)}) {
     for (const bool on_block : {true, false}) {
@@ -472,6 +466,19 @@ TEST(InlineNodeTest, StandInLayoutOfTheBlockAndAbove) {
     builder.SetTextBoxTrim(ETextBoxTrim::kTrimBoth);
   });
   EXPECT_TRUE(InlineNode(&tree.Block()).HasStandInLayout());
+}
+
+// Vertical text is shaped as Blink's is, in the block and in a box of it.
+TEST(InlineNodeTest, VerticalTextIsNoStandIn) {
+  for (const std::u16string_view markup : {
+           u"<div style='writing-mode: vertical-rl'>a</div>",
+           u"<div>a <span style='writing-mode: vertical-lr'>b</span></div>",
+           u"<div style='writing-mode: sideways-rl'>a</div>",
+       }) {
+    SCOPED_TRACE(base::UTF16ToUTF8(markup));
+    const InlineTreeForTest tree(markup);
+    EXPECT_FALSE(InlineNode(&tree.Block()).HasStandInLayout());
+  }
 }
 
 // `text-wrap: balance` and `pretty` break lines as Blink's do.
@@ -580,6 +587,102 @@ TEST(InlineNodeTest, SegmentsOfLatin1) {
   EXPECT_EQ(other.Data().segments[0].script, USCRIPT_COMMON);
   InlineTreeForTest none(u"<div><span></span></div>");
   EXPECT_TRUE(none.Data().segments.empty());
+}
+
+// Vertical text in `text-orientation: mixed` is cut where its characters stop
+// standing upright, and so are the segments where each of its texts begins and
+// ends. Text in other orientations is not cut by orientation. Each segment is
+// written as its end and "k" for characters that stand as they are or "r" for
+// those turned on their side.
+TEST(InlineNodeTest, SegmentsOfMixedVerticalText) {
+  for (const auto& [markup, segments] : {
+           std::pair<std::u16string_view, std::string_view>{
+               u"<div style='writing-mode: vertical-rl'>\u3042ab\u3044</div>",
+               "1k 3r 4k"},
+           {u"<div style='writing-mode: vertical-rl'>ab</div>", "2r"},
+           {u"<div style='writing-mode: vertical-rl'>ab<span "
+            u"style='text-orientation: upright'>cd</span>ef</div>",
+            "2r 4r 6r"},
+           {u"<div style='writing-mode: vertical-rl; "
+            u"text-orientation: upright'>\u3042ab</div>",
+            "1k 3k"},
+           {u"<div style='writing-mode: sideways-rl'>\u3042ab</div>", "1k 3k"},
+           {u"<div>\u3042ab</div>", "1k 3k"},
+       }) {
+    SCOPED_TRACE(base::UTF16ToUTF8(markup));
+    const InlineTreeForTest tree(markup);
+    std::vector<std::string> ends;
+    for (const fonts::RunSegmenter::Range& segment : tree.Data().segments) {
+      ends.push_back(base::StrCat(
+          {base::NumberToString(segment.end),
+           segment.render_orientation ==
+                   fonts::OrientationIterator::kOrientationRotateSideways
+               ? "r"
+               : "k"}));
+    }
+    EXPECT_EQ(base::JoinString(ends, " "), segments);
+  }
+}
+
+// A paragraph of vertical text is shaped by the orientation of its segments:
+// in `text-orientation: mixed`, its characters that stand upright from top to
+// bottom and the others as horizontal text turned on its side, and in the other
+// orientations all alike. Each character is written "v" where it is shaped
+// from top to bottom and "h" where it is shaped as horizontal text.
+TEST(InlineNodeTest, ShapesByOrientation) {
+  for (const auto& [markup, orientations] : {
+           std::pair<std::u16string_view, std::string_view>{
+               u"<div style='writing-mode: vertical-rl'>\u3042ab\u3044</div>",
+               "vhhv"},
+           {u"<div style='writing-mode: vertical-lr'>ab<span "
+            u"style='text-orientation: upright'>cd</span><span "
+            u"style='text-orientation: sideways'>\u3042</span>e\u3044</div>",
+            "hhvvhhv"},
+           {u"<div style='writing-mode: sideways-rl'>\u3042ab</div>", "hhh"},
+           {u"<div>\u3042ab</div>", "hhh"},
+       }) {
+    SCOPED_TRACE(base::UTF16ToUTF8(markup));
+    const InlineTreeForTest tree(markup);
+    std::string shaped(tree.Text().size(), '?');
+    const InlineItems& items = tree.Data().items;
+    for (size_t index = 0; index < items.size(); ++index) {
+      const InlineItem& item = *items[index];
+      if (!item.TextShapeResult()) {
+        continue;
+      }
+      for (const fonts::ShapedRun& run : item.TextShapeResult()->data.runs()) {
+        for (uint32_t i = run.start; i < run.start + run.length; ++i) {
+          shaped[i] = run.IsHorizontal() ? 'h' : 'v';
+        }
+      }
+    }
+    EXPECT_EQ(shaped, orientations);
+  }
+}
+
+// A hyphen in vertical text in `text-orientation: mixed` takes the orientation
+// of its characters, even when it is all of Latin-1, as Blink's
+// HyphenVerticalOrientationFix makes it. In `text-orientation: upright` it
+// stands upright whatever it is.
+TEST(InlineNodeTest, HyphenInMixedVerticalText) {
+  for (const auto& [markup, hyphen, is_horizontal] : {
+           std::tuple<std::u16string_view, std::u16string_view, bool>{
+               u"<div style='writing-mode: vertical-rl'>a</div>", u"-", true},
+           {u"<div style='writing-mode: vertical-rl'>a</div>", u"\u2010", true},
+           {u"<div style='writing-mode: vertical-rl'>a</div>", u"\u3042",
+            false},
+           {u"<div style='writing-mode: vertical-rl; "
+            u"text-orientation: upright'>a</div>",
+            u"-", false},
+       }) {
+    SCOPED_TRACE(base::UTF16ToUTF8(base::StrCat({markup, u" ", hyphen})));
+    const InlineTreeForTest tree(markup);
+    ComputedStyleBuilder builder(tree.Block().Style());
+    builder.SetHyphenationString(std::u16string(hyphen));
+    const HyphenResult result(*builder.BuildStyle());
+    ASSERT_FALSE(result.GetShapeResult().runs().empty());
+    EXPECT_EQ(result.GetShapeResult().runs()[0].IsHorizontal(), is_horizontal);
+  }
 }
 
 TEST(InlineNodeTest, IsBlockLevel) {

@@ -121,6 +121,7 @@ class ComputedStyleGetters : public ComputedStyleBase {
   bool HasAppliedTextDecorations() const {
     return GetTextDecorationLine() != TextDecorationLine::kNone;
   }
+  bool HasTextCombine() const { return TextCombine() != ETextCombine::kNone; }
   // Whether outline asks for one. HasPaintedOutline() says whether it shows.
   bool HasOutline() const {
     return OutlineWidth() > 0 ? OutlineStyle() > EBorderStyle::kHidden
@@ -203,6 +204,26 @@ class ComputedStyleGetters : public ComputedStyleBase {
   bool IsOverflowVisibleAlongBothAxes() const {
     return OverflowX() == EOverflow::kVisible &&
            OverflowY() == EOverflow::kVisible;
+  }
+  // Whether the user can scroll along the axis, as scroll and auto let them.
+  static bool ScrollsOverflow(EOverflow overflow) {
+    return overflow == EOverflow::kScroll || overflow == EOverflow::kAuto ||
+           overflow == EOverflow::kOverlay;
+  }
+  bool ScrollsOverflowX() const { return ScrollsOverflow(OverflowX()); }
+  bool ScrollsOverflowY() const { return ScrollsOverflow(OverflowY()); }
+
+  // Focus.
+
+  // Whether the element is inert, by the HTML Standard's rules or by an
+  // `interactivity: inert` that it has or inherits.
+  bool IsInert() const { return IsHTMLInert() || IsCSSInert(); }
+  // Whether an element of the style can have the focus: Blink's rule, by
+  // which `visibility: hidden` keeps the focus away too.
+  bool IsFocusable() const {
+    return !IsEnsuredInDisplayNone() && !IsInert() &&
+           Visibility() == EVisibility::kVisible &&
+           Display() != EDisplay::kContents;
   }
 
   // Scrollbars.
@@ -420,6 +441,10 @@ class ComputedStyleGetters : public ComputedStyleBase {
   FontBaseline GetFontBaseline() const;
   // How far the font of its text reaches above and below that baseline.
   FontHeight GetFontHeight() const;
+  // An em, which font-size-adjust does not change, unlike the size of the
+  // glyphs that the font's own description has.
+  float ComputedFontSize() const;
+  LayoutUnit ComputedFontSizeAsFixed() const;
   // The used value of line-height.
   LayoutUnit ComputedLineHeightAsFixed() const;
   // What the units of the font and of the line go by.
