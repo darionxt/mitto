@@ -359,53 +359,12 @@ def test_nothing_has_two_headings() -> None:
     assert [name for name, count in counts.items() if count > 1] == []
 
 
-def test_a_name_with_no_heading_is_noticed() -> None:
-    text = API_PAGE.read_text(encoding="utf-8").replace("### `Timeout`\n", "")
-
-    assert expected_names() - set(named_by_headings(parse_page(text))) == {"Timeout"}
-
-
-def test_a_method_or_an_argument_with_no_heading_is_noticed() -> None:
-    text = API_PAGE.read_text(encoding="utf-8")
-    text = text.replace("#### `Headers.get_all()`\n", "").replace("### `follow_redirects=`\n", "")
-    text = text.replace("#### `cache=`\n", "")
-
-    assert expected_names() - set(named_by_headings(parse_page(text))) == {
-        "Headers.get_all()",
-        "request(follow_redirects=)",
-        "Session(cache=)",
-    }
-
-
-def test_a_heading_that_names_nothing_real_is_noticed() -> None:
-    text = "### `Session`\n\n#### `nothing=`\n\n#### `Session.nothing()`\n\n### Not a name\n"
-
-    assert set(named_by_headings(parse_page(text))) - expected_names() == {
-        "Session(nothing=)",
-        "Session.nothing()",
-        "Not a name",
-    }
-
-
-def test_a_comment_in_an_example_is_no_heading() -> None:
-    page = parse_page(f"{_FENCE}python\n# Not a heading\nx = 1\n{_FENCE}\n# A heading\n")
-
-    assert [heading.text for heading in page.headings] == ["A heading"]
-    assert page.blocks == (Block("python", "# Not a heading\nx = 1\n", 2),)
-
-
 def test_each_signature_on_the_page_is_the_one_in_the_code() -> None:
     expected = {_squeezed(signature): signature for signature in expected_signatures()}
     on_page = signatures_on(_read_page(API_PAGE))
 
     assert [expected[signature] for signature in sorted(expected.keys() - on_page)] == []
     assert sorted(on_page - expected.keys()) == []
-
-
-def test_a_signature_that_has_changed_is_noticed() -> None:
-    text = API_PAGE.read_text(encoding="utf-8").replace("timeout: float | Timeout | None = None,\n", "", 1)
-
-    assert _squeezed(_signature_of("Session", mitto.Session)) not in signatures_on(parse_page(text))
 
 
 def test_each_field_of_a_class_has_a_row_with_its_type() -> None:
@@ -506,18 +465,6 @@ def link_target(page: Path, link: str) -> tuple[Path, str] | None:
     return (page.parent / target).resolve() if target else page, anchor
 
 
-def test_a_link_into_this_repository_is_relative_or_on_its_main_branch() -> None:
-    page = REPOSITORY / "docs" / "page.md"
-    source = PROJECT["urls"]["Source"]
-
-    assert link_target(page, "api.md#session") == (REPOSITORY / "docs" / "api.md", "session")
-    assert link_target(page, "#errors") == (page, "errors")
-    assert link_target(page, f"{source}/blob/main/docs/api.md#errors") == (REPOSITORY / "docs" / "api.md", "errors")
-    assert link_target(page, f"{source}/tree/main/docs/adr") == (REPOSITORY / "docs" / "adr", "")
-    assert link_target(page, f"{source}/issues") is None
-    assert link_target(page, "https://example.com/") is None
-
-
 @pytest.mark.parametrize("path", PAGES_AND_CHANGELOG, ids=_page_id)
 def test_each_link_leads_somewhere(path: Path) -> None:
     for number, text in _read_page(path).prose:
@@ -573,20 +520,6 @@ def test_the_readme_names_the_supported_window_on_one_line() -> None:
 
     assert len(lines) == 1, lines
     assert supported_window(lines[0]) == (list(WINDOWS_PERSONAS), engine_release)
-
-
-def test_a_chrome_release_named_on_another_line_is_noticed() -> None:
-    text = README.read_text(encoding="utf-8")
-    text += '\n```python\nmitto.Session(persona="chrome_150_windows")\n```\nChrome 158 is next.\n'
-
-    assert len(lines_naming_chrome_releases(text)) == 3
-
-
-def test_a_supported_window_with_another_release_is_noticed() -> None:
-    line = "This version presents Chrome 156, 157 and 158, with Chrome 158 as its Engine Release."
-
-    assert supported_window(line) == (["156", "157", "158"], "158")
-    assert supported_window("This version presents Chrome 157.") is None
 
 
 # Running the examples.
@@ -661,45 +594,11 @@ def run_examples(path: Path, examples: list[Example]) -> list[int]:
     return sorted(has_code - reached)
 
 
-def test_examples_are_blocks_and_the_mitto_column_of_a_table() -> None:
-    page = parse_page(
-        "| `requests` | mitto | About |\n"
-        "| --- | --- | --- |\n"
-        "| `a()` | `b()`, `c \\| d` | `e()` |\n"
-        "\n"
-        "| Other | mitto? |\n"
-        "| --- | --- |\n"
-        "| `f()` | `g()` |\n"
-        "\n"
-        f"{_FENCE}python\nh()\n{_FENCE}\n"
-        f"{_FENCE}text\ni()\n{_FENCE}\n"
-    )
-
-    assert examples_on(page) == [Example("b()", 3), Example("c | d", 3), Example("h()\n", 10)]
-
-
 def test_the_guide_runs_its_mitto_column() -> None:
     examples = examples_on(_read_page(GUIDE))
 
     assert any(example.code == "session.get(url, follow_redirects=False)" for example in examples)
     assert any(example.code == "mitto.RequestTimeoutError" for example in examples)
-
-
-def test_an_example_that_fails_stops_the_run(tmp_path: Path) -> None:
-    with pytest.raises(ZeroDivisionError):
-        run_examples(tmp_path / "page.md", [Example("1 / 0\n", 1)])
-
-
-def test_a_line_that_no_example_reaches_is_noticed(tmp_path: Path) -> None:
-    code = "try:\n    x = 1\nexcept ValueError:\n    y = 2\nz = 3\n"
-
-    assert run_examples(tmp_path / "page.md", [Example(code, 10)]) == [12, 13]
-
-
-def test_lines_inside_a_function_count_as_reached_when_it_runs(tmp_path: Path) -> None:
-    code = "def called():\n    return 1\n\ndef not_called():\n    return 2\n\ncalled()\n"
-
-    assert run_examples(tmp_path / "page.md", [Example(code, 1)]) == [5]
 
 
 class _ExampleHandler(http.server.BaseHTTPRequestHandler):

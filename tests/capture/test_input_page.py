@@ -11,9 +11,7 @@ from tools.capture.cases import CASE_HOST
 from tools.capture.input_page import (
     CALIBRATION,
     INPUT_CASES,
-    INPUT_DONE_PATHS,
     LISTENER_PATH,
-    is_input_target,
     posted_body,
     read_posted,
 )
@@ -21,16 +19,6 @@ from tools.capture.recording import SCRIPT
 
 _TIMEOUT_SECONDS = 10.0
 _ELEMENTS = ("target", "inner", "button", "text", "drag", "drop", "field", "edit")
-
-
-def test_every_case_has_its_own_page_on_the_script_route() -> None:
-    names = [case.name for case in (*INPUT_CASES, CALIBRATION)]
-    assert len(set(names)) == len(names)
-    assert {case.route for case in INPUT_CASES} == {SCRIPT}
-    assert {case.host for case in INPUT_CASES} == {CASE_HOST}
-    assert all(is_input_target(case.start_path) for case in INPUT_CASES)
-    assert not is_input_target("/script/page")
-    assert len(INPUT_DONE_PATHS) == 2 * len(names)
 
 
 def test_the_page_runs_the_listener_and_takes_what_it_posts() -> None:
@@ -47,6 +35,7 @@ def test_the_page_runs_the_listener_and_takes_what_it_posts() -> None:
                 for path, body in ((case.ready_path, ready), (case.record_path, record))
             ]
             missing = http1_exchange(sock, "GET", "/input/nothing", authority=authority)
+            calibration = http1_exchange(sock, "GET", CALIBRATION.start_path, authority=authority)
         assert server.wait_for_page(SCRIPT, _TIMEOUT_SECONDS, done_path=case.ready_path)
         assert server.wait_for_page(SCRIPT, _TIMEOUT_SECONDS, done_path=case.record_path)
         recording = server.recording(SCRIPT, host=CASE_HOST)
@@ -62,6 +51,7 @@ def test_the_page_runs_the_listener_and_takes_what_it_posts() -> None:
     assert re.findall(r'id="(\w+)"', text) == list(_ELEMENTS)
     assert [answer.status for answer in posted] == [200, 200]
     assert missing.status == 404
+    assert calibration.status == 200
     assert posted_body(recording, case.ready_path) == ready
     assert read_posted(posted_body(recording, case.record_path) or b"") == json.loads(record)
     assert posted_body(recording, CALIBRATION.ready_path) is None

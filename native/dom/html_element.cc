@@ -48,6 +48,7 @@
 #include "mitto/dom/custom_element_definition.h"
 #include "mitto/dom/custom_element_registry.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/element_inner_text.h"
 #include "mitto/dom/element_internals.h"
 #include "mitto/dom/event.h"
 #include "mitto/dom/event_handler_attributes.h"
@@ -592,6 +593,22 @@ bool HTMLElement::IsContentEditableForBinding() const {
   return IsEditableOrEditingHost(*this);
 }
 
+std::u16string HTMLElement::InnerTextForBinding() {
+  GetDocument().UpdateStyleAndLayout();
+  return InnerTextOf(*this);
+}
+
+void HTMLElement::SetInnerTextForBinding(
+    const bindings::TrustedString& value,
+    bindings::ExceptionState& exception_state) {
+  SetInnerTextOf(*this, value.value);
+}
+
+void HTMLElement::SetOuterText(const std::u16string& text,
+                               bindings::ExceptionState& exception_state) {
+  SetOuterTextOf(*this, text, exception_state);
+}
+
 // The Popover API.
 
 namespace {
@@ -1044,6 +1061,7 @@ void HTMLElement::ShowPopoverInternal(
     append_to_stack->push_back(this);
   }
 
+  original_document.AddToTopLayer(*this);
   popover_data_->set_visibility_state(PopoverVisibilityState::kShowing);
   PseudoStateChanged(CssPseudoType::kPopoverOpen);
   popover_data_->set_invoker(invoker);
@@ -1153,6 +1171,7 @@ void HTMLElement::HidePopoverInternal(
     }
   }
   popover_data_->set_invoker(nullptr);
+  document.RemoveFromTopLayer(*this);
   popover_data_->set_visibility_state(PopoverVisibilityState::kHidden);
   PseudoStateChanged(CssPseudoType::kPopoverOpen);
 }

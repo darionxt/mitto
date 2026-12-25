@@ -131,6 +131,7 @@
 #include "mitto/dom/html_script_element.h"
 #include "mitto/dom/http_refresh_scheduler.h"
 #include "mitto/dom/id_target_observer.h"
+#include "mitto/dom/layout_tree_builder.h"
 #include "mitto/dom/mathml_element.h"
 #include "mitto/dom/media_query_list.h"
 #include "mitto/dom/miscellaneous_operations.h"
@@ -404,6 +405,7 @@ void Document::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(render_blocking_resource_manager_);
   visitor->Trace(parser_);
   visitor->Trace(load_timing_);
+  top_layer_elements_.Trace(visitor);
   popover_auto_stack_.Trace(visitor);
   popover_hint_stack_.Trace(visitor);
   visitor->Trace(popover_hint_stack_parent_);
@@ -1936,9 +1938,10 @@ void Document::UpdateStyleAndLayoutTree() {
     }
     return;
   }
+  UpdateStyleOfFrameOwner();
   if (!box_tree_) {
     box_tree_ = bindings::MakeGarbageCollected<BoxTree>(
-        *this, EnsureStyleEngine(window_->Start(), MediaValuesFor(*window_)));
+        *this, EnsureStyleEngineOfWindow());
   }
   box_tree_->Update();
 }
@@ -2031,6 +2034,28 @@ void Document::UpdateLayoutInFrame() {
   }
 }
 
+void Document::AddToTopLayer(Element& element) {
+  if (std::ranges::contains(top_layer_elements_.ToVector(), &element)) {
+    return;
+  }
+  top_layer_elements_.push_back(&element);
+  // Need to force re-attachment in case the element was removed and re-added
+  // between two lifecycle updates since the overlay computed value would not
+  // change, but the layout object order may have.
+  if (box_tree_) {
+    SetNeedsReattachLayoutTree(element);
+  }
+}
+
+void Document::RemoveFromTopLayer(const Element& element) {
+  for (size_t i = 0; i < top_layer_elements_.size(); ++i) {
+    if (top_layer_elements_[i] == &element) {
+      top_layer_elements_.erase(i);
+      return;
+    }
+  }
+}
+
 LayoutView* Document::GetLayoutView() const {
   return box_tree_ ? &box_tree_->View() : nullptr;
 }
@@ -2055,8 +2080,22 @@ Element* Document::ViewportDefiningElement() const {
 
 void Document::UpdateStyleAndLayoutTreeForElement(Element& element) {
   if (IsCurrentDocumentOfItsWindow() && element.IsConnected()) {
-    EnsureStyleEngine(window_->Start(), MediaValuesFor(*window_))
-        .EnsureComputedStyle(element);
+    UpdateStyleOfFrameOwner();
+    EnsureStyleEngineOfWindow().EnsureComputedStyle(element);
+  }
+}
+
+StyleEngine& Document::EnsureStyleEngineOfWindow() {
+  // The media values cost more than the look for the engine.
+  return style_engine_
+             ? *style_engine_
+             : EnsureStyleEngine(window_->Start(), MediaValuesFor(*window_));
+}
+
+void Document::UpdateStyleOfFrameOwner() {
+  const Frame* const frame = window_->GetFrame();
+  if (HTMLFrameOwnerElement* const owner = frame ? frame->Owner() : nullptr) {
+    owner->GetDocument().UpdateStyleAndLayoutTreeForElement(*owner);
   }
 }
 

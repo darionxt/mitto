@@ -19,6 +19,7 @@
 #include "base/strings/strcat.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/fonts/font.h"
+#include "mitto/fonts/font_width_variant.h"
 #include "mitto/geometry/layout_unit.h"
 #include "mitto/geometry/physical_offset.h"
 #include "mitto/geometry/physical_size.h"
@@ -308,6 +309,40 @@ TEST(LayoutTextCombineTest, ScaleX) {
   EXPECT_EQ(rect.offset.top, LayoutUnit(2));
   EXPECT_EQ(rect.size.width, LayoutUnit(LayoutUnit(30) * scale));
   EXPECT_EQ(rect.size.height, LayoutUnit(16));
+}
+
+// Texts wider than an em and a tenth take the first of the font's half-, third-
+// and quarter-width glyphs that fit, and a scale of its regular ones where none
+// do. A digit of Yu Gothic is 1139 of its 2048 units wide, and 1024, 682 and
+// 512 in those.
+TEST(LayoutTextCombineTest, CompressedFont) {
+  struct Case {
+    std::u16string_view text;
+    fonts::FontWidthVariant width_variant;
+  };
+  for (const Case& test :
+       {Case{u"1", fonts::FontWidthVariant::kRegularWidth},
+        Case{u"12", fonts::FontWidthVariant::kHalfWidth},
+        Case{u"123", fonts::FontWidthVariant::kThirdWidth},
+        Case{u"1234", fonts::FontWidthVariant::kQuarterWidth},
+        Case{u"12345", fonts::FontWidthVariant::kRegularWidth}}) {
+    SCOPED_TRACE(base::UTF16ToUTF8(test.text));
+    const InlineTreeForTest tree(base::StrCat(
+        {u"<div style='writing-mode: vertical-rl; font-family: ",
+         u"Yu Gothic; font-size: 64px'><span id=c style='",
+         u"text-combine-upright: all'>", test.text, u"</span></div>"}));
+    const LayoutTextCombine& combine = CombineChildren(tree.BoxOf(u"c"));
+    tree.Update();
+    if (test.width_variant == fonts::FontWidthVariant::kRegularWidth) {
+      EXPECT_FALSE(combine.CompressedFont());
+      EXPECT_EQ(combine.UsesScaleX(), test.text.size() > 1u);
+      continue;
+    }
+    EXPECT_FALSE(combine.UsesScaleX());
+    ASSERT_TRUE(combine.CompressedFont());
+    EXPECT_TRUE(combine.CompressedFont()->description().width_variant ==
+                test.width_variant);
+  }
 }
 
 // The texts of the box cause no scrollable overflow, as they fit in an em by a

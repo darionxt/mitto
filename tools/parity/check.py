@@ -3,6 +3,7 @@
 import json
 import tempfile
 from collections.abc import Callable, Container, Iterable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import cast
@@ -12,7 +13,15 @@ from mitto._persona import WINDOWS_PERSONAS
 from tools.capture import CaptureServer, Case, Recording, normal_form
 from tools.capture.recording import Json
 from tools.parity.gaps import Gap, differences
-from tools.parity.replay import made_by_a_page, needs_cache, proxy_of, replay, run_of, session_settings
+from tools.parity.replay import (
+    made_by_a_page,
+    needs_cache,
+    proxy_of,
+    replay,
+    run_of,
+    session_settings,
+    through_page,
+)
 
 BASELINES_DIRECTORY = Path(__file__).parents[2] / "tests" / "baselines"
 
@@ -30,6 +39,10 @@ _REFUSED: Json = {"refused": True}
 
 _REFUSAL_ERROR = "ERR_ALPN_NEGOTIATION_FAILED"
 """What a client sees when //net settles on HTTP/1.1 for a stream body, which it refuses to send over that."""
+
+_PAGES_AT_ONCE = 8
+"""How many Baselines are replayed through a Page at a time. Such a replay takes about three seconds and spends nearly all
+of them waiting to see that the Page navigates no further, and each has a server, a Session and a Page of its own."""
 
 type Recorder = Callable[[Baseline], dict[str, Json]]
 """What makes the request of a Baseline, and returns the fingerprint of what it sent."""
@@ -215,15 +228,22 @@ def find_gaps(baselines: Iterable[Baseline], recorder: Recorder = record) -> lis
         RecordingError: The connections that carried a Baseline's requests do not look the same.
         NativeLibraryError: The native library cannot be used.
     """
-    gaps: list[Gap] = []
-    for baseline in baselines:
-        if made_by_a_page(baseline.case) is not None:
-            continue
+    replayed = [baseline for baseline in baselines if made_by_a_page(baseline.case) is None]
+
+    def gaps_of(baseline: Baseline) -> list[Gap]:
         try:
             recorded = recorder(baseline)
         except RequestError as error:
             found = [(_RESPONSE_FIELD, _A_RESPONSE, f"net error {error.net_error}")]
         else:
             found = differences(baseline.fingerprint, recorded)
-        gaps += [Gap(baseline.release, baseline.case, baseline.protocol, *difference) for difference in found]
-    return gaps
+        return [Gap(baseline.release, baseline.case, baseline.protocol, *difference) for difference in found]
+
+    pool = ThreadPoolExecutor(_PAGES_AT_ONCE)
+    try:
+        of_pages = pool.map(gaps_of, [baseline for baseline in replayed if through_page(baseline.case)])
+        found = [next(of_pages) if through_page(baseline.case) else gaps_of(baseline) for baseline in replayed]
+    finally:
+        # After an error, the replays that have not started are left out.
+        pool.shutdown(cancel_futures=True)
+    return [gap for gaps in found for gap in gaps]

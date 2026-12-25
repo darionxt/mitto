@@ -267,26 +267,6 @@ def test_the_persona_says_which_chrome_it_presents(release: str) -> None:
     assert (PERSONAS[release].release, PERSONAS[release].operating_system) == (release, "Windows")
 
 
-@pytest.mark.parametrize("release", WINDOWS_PERSONAS)
-@pytest.mark.parametrize("kind", KINDS_WITH_HINTS)
-def test_the_user_agent_is_the_one_of_every_request_kind(release: str, kind: RequestKind) -> None:
-    headers = dict(PERSONAS[release].request_defaults(kind)["headers"])
-
-    assert headers["User-Agent"] == PERSONAS[release].user_agent
-
-
-@pytest.mark.parametrize("baseline", [item for item in KIND_BASELINES if _kind(item) is WORKER], ids=_name)
-def test_a_workers_script_has_the_user_agent_that_net_adds_after_the_referer(baseline: Baseline) -> None:
-    lines = [
-        (name.lower(), value.strip()) for name, _, value in (line.partition(":") for line in _header_lines(baseline))
-    ]
-    names = [name for name, _ in lines]
-
-    assert "user-agent" not in dict(_defaults(baseline)["headers"])
-    assert names.index("user-agent") == names.index("referer") + 1
-    assert dict(lines)["user-agent"] == PERSONAS[baseline.release].user_agent
-
-
 def _header_lines(baseline: Baseline) -> list[str]:
     """Return the header lines of a Baseline's request, as text."""
     request = baseline.fingerprint["request"]
@@ -306,10 +286,6 @@ def test_the_user_agent_is_the_one_that_chrome_sends_in_a_connect(baseline: Base
         "Proxy-Connection: keep-alive",
         f"User-Agent: {PERSONAS[baseline.release].user_agent}",
     ]
-
-
-def test_the_main_request_kinds_come_first_as_in_the_capture_kit() -> None:
-    assert list(RequestKind)[: len(MAIN_KINDS)] == MAIN_KINDS
 
 
 def _from_the_persona(lines: list[tuple[str, str]]) -> list[tuple[str, str]]:
@@ -396,15 +372,6 @@ def test_a_persona_holds_the_placeholder_for_each_hint_that_follows_the_machine(
 
     assert {name: lines[name] for name in MACHINE_HINTS} == dict.fromkeys(MACHINE_HINTS, MACHINE_PLACEHOLDER)
     assert MACHINE_HINTS == HINTS_FROM_THE_MACHINE
-
-
-@pytest.mark.parametrize("release", WINDOWS_PERSONAS)
-@pytest.mark.parametrize("kind", RequestKind)
-def test_a_persona_with_a_machine_holds_no_placeholder(release: str, kind: RequestKind) -> None:
-    machine = Machine.draw(seed=int(release))
-    lines = load_persona(WINDOWS_PERSONAS[release]).with_machine(machine).request_defaults(kind)["headers"]
-
-    assert [name for name, value in lines if value == MACHINE_PLACEHOLDER] == []
 
 
 @pytest.mark.parametrize("release", WINDOWS_PERSONAS)

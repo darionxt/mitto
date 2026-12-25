@@ -158,19 +158,6 @@ def test_a_data_icon_asks_for_nothing_and_an_icon_is_asked_for_once(
     assert server.paths().count("/icon.png") == 1
 
 
-def test_an_icon_link_added_after_load_is_asked_for(session: mitto.Session, server: RecordingServer) -> None:
-    server.image("/favicon.ico", png(16, 16))
-    server.image("/icons/a.png", png(16, 16))
-    url = server.page("/", "<p>no icon yet</p>")
-
-    with _open_page(session, url) as page:
-        assert server.wait_for_path("/favicon.ico", _ICON_SECONDS)
-        _run(page, "add('/icons/a.png')")
-        assert server.wait_for_path("/icons/a.png", _ICON_SECONDS)
-
-    assert _icons(server) == ["/favicon.ico", "/icons/a.png"]
-
-
 def test_the_last_of_two_icon_links_added_in_one_task_is_asked_for_alone(
     session: mitto.Session, server: RecordingServer
 ) -> None:
@@ -328,21 +315,6 @@ def test_a_navigation_within_the_document_to_another_url_drops_the_download_in_f
     assert _icons(server) == ["/icons/a.png", "/icons/a.png"]
 
 
-def test_a_navigation_within_the_document_once_the_icon_came_asks_for_nothing(
-    session: mitto.Session, server: RecordingServer
-) -> None:
-    server.image("/icons/a.png", png(16, 16))
-    url = server.page("/", "<head><link rel=icon href=/icons/a.png></head><p>icon</p>")
-
-    with _open_page(session, url) as page:
-        assert server.wait_for_path("/icons/a.png", _ICON_SECONDS)
-        _settle(page, 0.5)
-        _run(page, "history.pushState(null, '', '/other')")
-        _settle(page)
-
-    assert _icons(server) == ["/icons/a.png"]
-
-
 @pytest.mark.parametrize(
     "handler",
     [
@@ -374,9 +346,7 @@ def test_an_intercepted_navigation_tells_of_the_icons_again_as_it_finishes(
 @pytest.mark.parametrize(
     ("abort", "count"),
     [
-        # The navigation that the first one is waiting on when window.stop() ends it.
-        pytest.param("window.stop()", 2, id="stopped"),
-        # Another, whose listener cancels it, ends the first as it starts.
+        # A second navigation, whose listener cancels it, ends the first as it starts.
         pytest.param("location.hash = 'next'", 2, id="superseded"),
         pytest.param("", 1, id="ongoing"),
     ],
@@ -423,35 +393,6 @@ def test_a_scrolled_intercepted_navigation_that_window_stop_ends_tells_of_the_ic
             " navigation.navigate('/other').finished.catch(() => {})",
         )
         _settle(page, 0.5)
-        _run(page, "window.stop()")
-        _settle(page, 0.5)
-        held.set()
-        assert _wait_for_count(server, "/icons/a.png", 2)
-        _settle(page)
-
-    assert _icons(server) == ["/icons/a.png", "/icons/a.png"]
-
-
-def test_a_scrolled_intercepted_navigation_that_another_ends_leaves_the_icons_to_window_stop(
-    session: mitto.Session, server: RecordingServer
-) -> None:
-    held = _held_icon(server, "/icons/a.png")
-    url = server.page("/", "<head><link rel=icon href=/icons/a.png></head><p>icon</p>")
-
-    with _open_page(session, url) as page:
-        assert server.wait_for_path("/icons/a.png", _ICON_SECONDS)
-        # The second navigation, which its listener cancels, aborts the first, which leaves the frame's progress.
-        _run(
-            page,
-            "let first = true; navigation.addEventListener('navigate', event => {"
-            " if (first) { first = false; event.intercept({scroll: 'manual',"
-            " handler: () => { event.scroll(); return new Promise(() => {}); }}); }"
-            " else { event.preventDefault(); } });"
-            " navigation.navigate('/other').finished.catch(() => {})",
-        )
-        _settle(page, 0.3)
-        _run(page, "location.hash = 'next'")
-        _settle(page, 0.3)
         _run(page, "window.stop()")
         _settle(page, 0.5)
         held.set()

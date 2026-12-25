@@ -59,6 +59,9 @@ class BoxTreeForTest {
   static void SetDeclarations(ComputedStyleBuilder& builder,
                               std::string_view declarations);
 
+  // Lays out the view, which is a viewport of 800px by 600px.
+  void LayOutView();
+
   LayoutObject* Text(const std::u16string& data = u"text");
   LayoutObject* Text(const std::u16string& data, StyleFunction set);
   LayoutObject* AddText(LayoutObject* parent,

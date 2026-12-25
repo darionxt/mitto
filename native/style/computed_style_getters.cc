@@ -23,9 +23,15 @@
 // along with this library; see the file COPYING.LIB.  If not, write to
 // the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
 // Boston, MA 02110-1301, USA.
+//
+// Copyright 2019 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
 
 #include "mitto/style/computed_style_getters.h"
 
+#include <algorithm>
+#include <initializer_list>
 #include <set>
 #include <string>
 
@@ -37,6 +43,7 @@
 #include "mitto/fonts/font.h"
 #include "mitto/fonts/simple_font_data.h"
 #include "mitto/style/length_functions.h"
+#include "mitto/style/style_will_change_data.h"
 #include "mitto/style/variable_names.h"
 #include "mitto/text/capitalize.h"
 #include "mitto/text/case_map.h"
@@ -256,6 +263,26 @@ bool ComputedStyleGetters::HasBoxDecorationBackground() const {
          EffectiveAppearance() != AppearanceValue::kNone || BoxShadow();
 }
 
+bool ComputedStyleGetters::HasWillChangeAnyTransformProperty() const {
+  // What the will-change longhand's ApplyValue() sets as
+  // has_any_transform_property.
+  const StyleWillChangeData* will_change = WillChange();
+  if (!will_change) {
+    return false;
+  }
+  return std::ranges::any_of(
+      std::initializer_list<CssPropertyId>{
+          CssPropertyId::kTransform, CssPropertyId::kPerspective,
+          CssPropertyId::kTransformStyle, CssPropertyId::kTranslate,
+          CssPropertyId::kScale, CssPropertyId::kRotate,
+          CssPropertyId::kOffsetPath, CssPropertyId::kOffsetPosition},
+      [&](CssPropertyId id) { return will_change->Longhands().Has(id); });
+}
+
+bool ComputedStyleGetters::HasWillChangeProperty(CssPropertyId id) const {
+  return WillChange() && WillChange()->Longhands().Has(id);
+}
+
 bool ComputedStyleGetters::HasStackingGroupingProperty() const {
   return Opacity() < 1.0f || HasClipPath() ||
          Isolation() != EIsolation::kAuto ||
@@ -408,6 +435,10 @@ LayoutUnit ComputedStyleGetters::ComputedFontSizeAsFixed() const {
   return LayoutUnit::FromFloatRound(ComputedFontSize());
 }
 
+int ComputedStyleGetters::FontSize() const {
+  return static_cast<int>(GetFontDescription().computed_size + 0.5f);
+}
+
 LayoutUnit ComputedStyleGetters::ComputedLineHeightAsFixed() const {
   const Length& line_height = LineHeight();
   // The font's own spacing, for normal.
@@ -510,6 +541,17 @@ TextEmphasisMark ComputedStyleGetters::GetTextEmphasisMark() const {
   const bool is_upright = GetWritingMode() == WritingMode::kVerticalRl ||
                           GetWritingMode() == WritingMode::kVerticalLr;
   return is_upright ? TextEmphasisMark::kSesame : TextEmphasisMark::kDot;
+}
+
+LineLogicalSide ComputedStyleGetters::GetTextEmphasisLineLogicalSide() const {
+  const TextEmphasisPosition position = GetTextEmphasisPosition();
+  if (IsHorizontalWritingMode()) {
+    return IsOver(position) ? LineLogicalSide::kOver : LineLogicalSide::kUnder;
+  }
+  if (GetWritingMode() != WritingMode::kSidewaysLr) {
+    return IsRight(position) ? LineLogicalSide::kOver : LineLogicalSide::kUnder;
+  }
+  return IsLeft(position) ? LineLogicalSide::kOver : LineLogicalSide::kUnder;
 }
 
 mitto::Color ComputedStyleGetters::GetCurrentColor() const {

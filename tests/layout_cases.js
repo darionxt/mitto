@@ -1,6 +1,6 @@
 // The sizes of boxes in block layout, which tests/test_page_layout.py runs in the Page program and compares with what
 // Chrome 157 gave for the same script, in tests/data/layout_cases.json. Its value is the record as JSON: what each case
-// gave, by name. No case has text, a scrollbar or a size that the window decides.
+// gave, by name. No case has a scrollbar or a size that a font or the window decides.
 
 (() => {
   const cases = {};
@@ -253,6 +253,230 @@
     record.push(read());
     element("in").style.display = "none";
     record.push(read());
+    return record;
+  });
+  const INSETS = "top right bottom left width height";
+  sizes(
+    "positioned boxes in a padding box",
+    `<style>.r { position: relative; width: 200px; height: 100px; padding: 10px; border: 3px solid }
+       .r > div { position: absolute }</style>
+     <div class=r>
+       <div id=start style="top: 0; left: 0; width: 50%; height: 50%"></div>
+       <div id=end style="bottom: 5px; right: 5%; width: 8px; height: 8px"></div>
+       <div id=stretched style="inset: 10%"></div>
+       <div id=centered style="inset: 0; margin: auto; width: 20px; height: 40px"></div>
+       <div id=shifted style="inset: 5px; margin: 10px auto 0 4px; width: 20px; height: 40px"></div>
+       <div id=wide style="left: 5px; right: 5px; width: 500px; margin: 0 auto"></div>
+       <div id=least style="top: 0; bottom: 0; min-height: 200px; max-width: 30px; left: 0; right: 0"></div>
+       <div id=ratio style="top: 10px; bottom: 10px; aspect-ratio: 2 / 1"></div>
+       <div id=content style="width: max-content"><div style="width: 33px; height: 7px"></div></div>
+       <div id=shrunk style="right: 180px"><div style="width: 60px; height: 7px"></div></div>
+       <div id=padded style="inset: 10px 20px; padding: 5px 10%; border: 2px solid; box-sizing: border-box"></div>
+     </div>`,
+    `${INSETS} margin-top margin-right margin-left`,
+  );
+  sizes(
+    "static positions",
+    `<style>.a { position: absolute; width: 5px; height: 5px }</style>
+     <div style="position: relative; padding: 4px">
+       <div style="height: 10px; margin-bottom: 7px"></div><div id=first class=a></div>
+       <div style="margin: 20px 30px"><div id=second class=a style="margin: 3px"></div><div style="height: 9px"></div>
+         <div id=third class=a></div></div>
+       <div style="float: left; width: 40px; height: 30px"></div><div id=beside class=a></div>
+       <div dir=rtl><div id=rtl class=a></div></div>
+       <div dir=rtl style="width: 100px"><div id=inner class=a style="width: 110px"></div></div>
+       <div style="writing-mode: vertical-rl; width: 50px; height: 60px"><div style="width: 8px"></div>
+         <div id=vertical class=a></div></div>
+       <div id=block class=a style="left: 9px"></div><div id=inline class=a style="top: 9px"></div>
+     </div>`,
+    INSETS,
+  );
+  sizes(
+    "positioned boxes and floats among lines",
+    `<style>.l { position: relative; width: 100px; font-size: 0; line-height: 0; margin-bottom: 5px }
+       .l i { display: inline-block; vertical-align: top; width: 30px; height: 10px }
+       .a { position: absolute; width: 5px; height: 5px }</style>
+     <div class=l><span id=first class=a></span><i></i><span id=inline class=a></span><i></i>
+       <div id=block class=a></div><i></i><i></i><span id=second class=a></span><div id=below class=a></div></div>
+     <div class=l dir=rtl><i></i><span id=rtl class=a></span><i></i><div id=rtlblock class=a></div></div>
+     <div class=l style="text-align: center"><span id=alone class=a></span><div id=aloneblock class=a></div></div>
+     <div class=l style="text-align: center"><i></i><span id=centered class=a></span></div>
+     <div class=l style="text-indent: 7px"><span id=indented class=a></span><div id=notindented class=a></div>
+       <i></i></div>
+     <div class=l><span style="padding-left: 3px"><i></i><b id=nested class=a style="width: 10%"></b></span></div>
+     <div class=l><i></i><div id=placed class=a style="inset: 10% 20% auto auto; padding-left: 5%"></div></div>
+     <div class=l><i></i><div id=float style="float: left; width: 25%; height: 4px">
+       <div id=infloat style="width: 50%"></div></div><span id=besidefloat class=a></span></div>
+     <div class=l><i id=atomic style="width: 50%; height: 40px; overflow: hidden">
+       <div id=padded style="padding-left: 10%"></div><div id=stuck style="position: sticky; top: 10%"></div></i>
+     </div>`,
+    `${INSETS} padding-left`,
+  );
+  sizes(
+    "positioned boxes and floats among texts",
+    `<div style="position: relative; width: 200px; height: 60px">some text
+       <div id=placed style="position: absolute; top: 10%; right: 5%; width: 50%; height: 7px; padding-left: 5%"></div>
+       and <b>more <i id=stretched style="position: absolute; inset: 5px 10%"></i></b> of it
+       <div id=float style="float: right; width: 25%; height: 20%">
+         <div id=in style="width: 50%; height: 3px"></div></div>
+     </div>`,
+    `${INSETS} padding-left`,
+  );
+  sizes(
+    "directions of positioned boxes",
+    `<style>.r { position: relative; width: 200px; height: 100px } .r > div { position: absolute }</style>
+     <div class=r dir=rtl><div id=rtl style="left: 10px; right: 20px; width: 50px; height: 5px"></div>
+       <div id=over style="left: 10px; right: 20px; width: 300px; margin: 0 auto"></div></div>
+     <div class=r style="writing-mode: vertical-rl"><div id=rl style="inset: 10px; width: 50px"></div>
+       <div id=rlauto style="top: 10%; height: 30px"><div style="width: 12px"></div></div></div>
+     <div class=r><div id=lr style="writing-mode: vertical-lr; inset: auto 10px 10px auto; padding: 3px">
+       <div style="height: 14px; width: 4px"></div></div></div>
+     <div class=r style="writing-mode: vertical-lr; direction: rtl"><div id=lrrtl style="width: 9px; height: 9px"></div>
+     </div>`,
+    INSETS,
+  );
+  sizes(
+    "alignment of positioned boxes",
+    `<style>.r { position: relative; width: 200px; height: 100px } .r > div { position: absolute }</style>
+     <div class=r style="justify-items: end">
+       <div id=center style="inset: 0; place-self: center; width: 20px; height: 10px"></div>
+       <div id=end style="inset: 10px; place-self: end; width: 20px; height: 10px"></div>
+       <div id=stretch style="inset: 10px; place-self: stretch; width: auto"></div>
+       <div id=fit style="inset: 10px; justify-self: start"><div style="width: 11px; height: 6px"></div></div>
+       <div id=safe style="inset: 0; place-self: safe center; width: 300px; height: 120px"></div>
+       <div id=unsafe style="inset: 0; place-self: unsafe center; width: 300px; height: 120px"></div>
+       <div id=overflow style="inset: 0; place-self: end; width: 300px; height: 120px"></div>
+     </div>`,
+    INSETS,
+  );
+  run("the containers of positioned boxes", ({ root, element, read }) => {
+    root.innerHTML = `<div id=outer style="position: relative; height: 90px"><div style="height: 40px; width: 60px"
+      id=inner><div id=a style="position: absolute; inset: 0"></div>
+      <div id=f style="position: fixed; width: 10px; height: 10%"></div></div></div>`;
+    root.style.contain = "layout";
+    const record = [read()];
+    const styles = ["position: relative", "contain: layout", "contain: paint", "contain: size", "perspective: 1px"];
+    styles.push("transform-style: preserve-3d", "container-type: size", "position: sticky", "");
+    for (const style of styles) {
+      element("inner").style.cssText = `height: 40px; width: 60px; ${style}`;
+      record.push([style, getComputedStyle(element("a")).width, getComputedStyle(element("f")).height]);
+    }
+    element("a").style.position = "static";
+    record.push(read());
+    return record;
+  });
+  run("the styles that make a container", ({ root, element }) => {
+    root.innerHTML = `<div id=t><div style="position: relative; height: 30px">
+      <div id=f style="position: fixed; width: 50%; height: 50%"></div></div>
+      <div id=a style="position: absolute; width: 50%; height: 50%"></div></div>`;
+    root.style.cssText += "; position: relative; height: 300px";
+    const styles = ["", "opacity: 0.5", "position: relative", "transform: translateX(0)", "translate: 0"];
+    styles.push("rotate: 0deg", "scale: 1", "offset-path: path('M 0 0 H 1')", "offset-position: left");
+    styles.push("offset-position: normal", "perspective: 1px", "transform-style: preserve-3d; opacity: 0.5");
+    styles.push("contain: layout", "contain: size", "filter: blur(0)", "backdrop-filter: blur(0)");
+    const names = ["transform", "-webkit-transform", "perspective", "transform-style", "translate", "rotate", "scale"];
+    names.push("offset", "offset-path", "offset-position", "contain", "top, filter", "backdrop-filter", "position");
+    names.push("opacity, contents");
+    styles.push(...names.map((name) => `will-change: ${name}`));
+    // Whether each box goes by #t, which is 200px by 100px.
+    const read = () => ["f", "a"].map((id) => getComputedStyle(element(id)).width === "100px");
+    const record = styles.map((style) => {
+      element("t").style.cssText = `width: 200px; height: 100px; ${style}`;
+      return [style, ...read()];
+    });
+    // The insets of a fixed box in a transformed one.
+    element("t").style.cssText = "width: 200px; height: 100px; transform: translateX(0)";
+    element("f").style.cssText += "; inset: 10% auto auto 5%";
+    const { top, right, bottom, left } = getComputedStyle(element("f"));
+    record.push([top, right, bottom, left]);
+    // The root element's own effects are for the whole canvas.
+    const html = document.documentElement;
+    element("t").style.cssText = "";
+    for (const style of ["", "filter: blur(1px)", "will-change: filter", "transform: rotate(0deg)"]) {
+      html.style.cssText = `height: 100px; ${style}`;
+      record.push([style, getComputedStyle(element("f")).height === "50px"]);
+    }
+    html.removeAttribute("style");
+    return record;
+  });
+  run("positioned boxes that change", ({ root, element, read }) => {
+    root.innerHTML = `<div id=r style="position: relative; height: 50px"><div id=before style="height: 5px"></div>
+      <div id=a style="position: absolute; left: 10px; bottom: 10px; width: 10%"><div id=in style="height: 3px"></div>
+      </div></div>`;
+    const record = [read(INSETS)];
+    const change = (id, style) => {
+      element(id).style.cssText += style;
+      record.push(read(INSETS));
+    };
+    change("a", "; left: 25px");
+    change("in", "; height: 13px");
+    change("r", "; width: 100px");
+    change("r", "; height: 80px");
+    change("a", "; bottom: auto");
+    change("before", "; height: 15px");
+    change("a", "; position: static");
+    change("a", "; position: absolute");
+    return record;
+  });
+  run("sticky boxes", ({ root, read }) => {
+    root.innerHTML = `<div style="overflow: hidden; width: 200px; height: 100px; padding: 10px">
+        <div id=lengths style="position: sticky; top: 10%; left: 5%; height: 10px"></div>
+        <div id=end style="position: sticky; bottom: 25%; right: calc(10% + 1px); height: 10px"></div>
+        <div id=fixed style="position: sticky; top: 7px; height: 10px"></div>
+        <div style="overflow-x: hidden; overflow-y: clip; width: 50px">
+          <div id=axes style="position: sticky; top: 10%; left: 10%; height: 10px"></div></div>
+        <div id=none style="position: sticky; height: 10px"></div>
+        <div style="height: 300px"></div></div>`;
+    return read(INSETS);
+  });
+  run("dialogs and popovers", ({ root, element }) => {
+    // The size of the viewport differs.
+    root.innerHTML = `<style>[popover], dialog { border: 1px solid; padding: 0 } #view { position: fixed; inset: 0 }
+        #tall { height: 200% } .b::backdrop { width: 50px }</style>
+      <div id=view></div>
+      <div style="position: relative; width: 300px; height: 200px"><div style="height: 13px"></div>
+        <dialog id=dialog><div style="width: 50px; height: 30px"></div></dialog></div>
+      <dialog id=tall></dialog><div id=popover popover><div style="width: 20px; height: 10px"></div></div>`;
+    const numbers = (target, names, pseudo) => {
+      const style = getComputedStyle(target, pseudo);
+      return names.split(" ").map((name) => Number.parseFloat(style.getPropertyValue(name)));
+    };
+    const [viewWidth, viewHeight] = numbers(element("view"), "width height");
+    const read = (target) => {
+      const [top, bottom, left, right] = numbers(target, "margin-top margin-bottom margin-left margin-right");
+      const centered = [Math.abs(top - bottom) < 0.1, Math.abs(left - right) < 0.1];
+      const [width, height] = numbers(target, "width height");
+      const free = [viewHeight - height - 2 - top - bottom, viewWidth - width - 2 - left - right];
+      const backdrop = getComputedStyle(target, "::backdrop");
+      const covers = [backdrop.width === `${viewWidth}px`, backdrop.height === `${viewHeight}px`];
+      const { position, overlay } = getComputedStyle(target);
+      return [width, height, centered, free.map(Math.round), position, overlay, covers];
+    };
+    const dialog = element("dialog");
+    const record = [];
+    dialog.show();
+    record.push(read(dialog), numbers(dialog, "top left"));
+    dialog.close();
+    dialog.showModal();
+    record.push(read(dialog), numbers(dialog, "top left bottom right"));
+    dialog.className = "b";
+    record.push(getComputedStyle(dialog, "::backdrop").width);
+    dialog.close();
+    record.push([getComputedStyle(dialog).display, getComputedStyle(dialog, "::backdrop").width]);
+    const tall = element("tall");
+    tall.showModal();
+    // It is as high as the user agent lets it be.
+    record.push([
+      getComputedStyle(tall).overflow,
+      Math.abs(viewHeight - numbers(tall, "height")[0]) < 60,
+      numbers(tall, "margin-top margin-bottom"),
+    ]);
+    tall.close();
+    const popover = element("popover");
+    popover.showPopover();
+    record.push(read(popover), numbers(popover, "top left bottom right"));
+    popover.hidePopover();
+    record.push(getComputedStyle(popover).display);
     return record;
   });
   run("the root element and the body", () => {

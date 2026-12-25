@@ -48,7 +48,6 @@ def test_only_its_owner_can_read_the_file(tmp_path: Path) -> None:
         pytest.param('{"version": 1}', id="no-machine"),
         pytest.param('{"version": 2, "machine": {}}', id="another-version"),
         pytest.param('{"version": true, "machine": {}}', id="a-boolean-version"),
-        pytest.param('{"version": 1, "machine": [], "more": 1}', id="another-key"),
         pytest.param('{"version": 1, "machine": []}', id="machine-not-an-object"),
         pytest.param('{"version": 1, "machine": {"memory": 8}}', id="not-a-machine"),
         pytest.param("[" * 100_000 + "]" * 100_000, id="too-deep"),

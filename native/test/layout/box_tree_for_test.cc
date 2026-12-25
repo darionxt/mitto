@@ -321,6 +321,10 @@ void SetKeyword(ComputedStyleBuilder& builder,
     builder.SetBoxDecorationBreak(ToKeyword<EBoxDecorationBreak>(
         value, {{"clone", EBoxDecorationBreak::kClone},
                 {"slice", EBoxDecorationBreak::kSlice}}));
+  } else if (property == "box-sizing") {
+    builder.SetBoxSizing(ToKeyword<EBoxSizing>(
+        value, {{"border-box", EBoxSizing::kBorderBox},
+                {"content-box", EBoxSizing::kContentBox}}));
   } else if (property == "clear") {
     builder.SetClear(ToKeyword<EClear>(value, {{"both", EClear::kBoth},
                                                {"left", EClear::kLeft},
@@ -433,7 +437,8 @@ void SetKeyword(ComputedStyleBuilder& builder,
         ToKeyword<EPosition>(value, {{"absolute", EPosition::kAbsolute},
                                      {"fixed", EPosition::kFixed},
                                      {"relative", EPosition::kRelative},
-                                     {"static", EPosition::kStatic}}));
+                                     {"static", EPosition::kStatic},
+                                     {"sticky", EPosition::kSticky}}));
   } else if (property == "reading-flow") {
     builder.SetReadingFlow(ToKeyword<EReadingFlow>(
         value, {{"flex-flow", EReadingFlow::kFlexFlow},
@@ -441,6 +446,16 @@ void SetKeyword(ComputedStyleBuilder& builder,
                 {"normal", EReadingFlow::kNormal}}));
   } else if (property == "row-gap") {
     builder.SetRowGap(ToLength(value));
+  } else if (property == "ruby-align") {
+    builder.SetRubyAlign(ToKeyword<ERubyAlign>(
+        value, {{"center", ERubyAlign::kCenter},
+                {"space-around", ERubyAlign::kSpaceAround},
+                {"space-between", ERubyAlign::kSpaceBetween},
+                {"start", ERubyAlign::kStart}}));
+  } else if (property == "ruby-position") {
+    builder.SetRubyPosition(ToKeyword<RubyPosition>(
+        value,
+        {{"over", RubyPosition::kOver}, {"under", RubyPosition::kUnder}}));
   } else if (property == "scrollbar-gutter") {
     builder.SetScrollbarGutter(ToKeyword<unsigned>(
         value,
@@ -476,6 +491,19 @@ void SetKeyword(ComputedStyleBuilder& builder,
   } else if (property == "text-combine-upright") {
     builder.SetTextCombine(ToKeyword<ETextCombine>(
         value, {{"all", ETextCombine::kAll}, {"none", ETextCombine::kNone}}));
+  } else if (property == "text-decoration-line") {
+    builder.SetTextDecorationLine(ToKeyword<TextDecorationLine>(
+        value, {{"line-through", TextDecorationLine::kLineThrough},
+                {"overline", TextDecorationLine::kOverline},
+                {"underline", TextDecorationLine::kUnderline}}));
+  } else if (property == "text-emphasis-position") {
+    builder.SetTextEmphasisPosition(ToKeyword<TextEmphasisPosition>(
+        value, {{"over", TextEmphasisPosition::kOverRight},
+                {"under", TextEmphasisPosition::kUnderRight}}));
+  } else if (property == "text-emphasis-style") {
+    builder.SetTextEmphasisMark(ToKeyword<TextEmphasisMark>(
+        value,
+        {{"dot", TextEmphasisMark::kDot}, {"none", TextEmphasisMark::kNone}}));
   } else if (property == "text-indent") {
     builder.SetTextIndent(ToLength(value));
   } else if (property == "text-justify") {
@@ -602,6 +630,9 @@ void LayOut(LayoutBox* box, const LogicalSize& size, bool is_new_fc) {
   }
   builder.SetAvailableSize(size);
   builder.SetPercentageResolutionSize(size);
+  if (const LayoutView* const view = box->View()) {
+    builder.SetContainsAnnotations(view->ContainsAnnotations());
+  }
   BlockNode(box).Layout(builder.ToConstraintSpace());
 }
 
@@ -696,6 +727,18 @@ void BoxTreeForTest::SetDeclarations(ComputedStyleBuilder& builder,
   if (is_inline && is_blockified) {
     builder.SetDisplay(EDisplay::kBlock);
   }
+}
+
+void BoxTreeForTest::LayOutView() {
+  const PhysicalSize size(800, 600);
+  view_->SetInitialContainingBlockSize(size);
+  ConstraintSpaceBuilder builder(WritingMode::kHorizontalTb,
+                                 view_->Style().GetWritingDirection(),
+                                 /*is_new_fc=*/true);
+  builder.SetAvailableSize(ToLogicalSize(size, WritingMode::kHorizontalTb));
+  builder.SetIsFixedInlineSize(true);
+  builder.SetIsFixedBlockSize(true);
+  BlockNode(view_).Layout(builder.ToConstraintSpace());
 }
 
 LayoutObject* BoxTreeForTest::Text(const std::u16string& data) {

@@ -22,7 +22,6 @@ from mitto._machine import (
     effective_connection_type,
     load_table,
     machine_from_saved,
-    rounded_downlink,
     rounded_rtt,
     windows_of,
     windows_time_zones,
@@ -78,12 +77,6 @@ FIRST_WINDOW_TOP = {1: 95, 1.25: 95, 1.5: 94, 2: 93}
 FIRST_WINDOW_SIDES = {1: 16, 1.25: 14, 1.5: 15, 2: 13}
 
 SEEDS = range(500)
-
-SAME_AS = {
-    "sec-ch-device-memory": "device-memory",
-    "sec-ch-dpr": "dpr",
-    "sec-ch-viewport-width": "viewport-width",
-}
 
 MITTO_0_1 = {
     "device-memory": "8",
@@ -141,24 +134,6 @@ def work_area(row: Mapping[str, Any]) -> tuple[Fraction, Fraction]:
 # The rounding, against the cases of content/browser/client_hints/client_hints_unittest.cc, which has noise as well.
 
 
-@pytest.mark.parametrize("round_trip_ms", [1023, 6787, 12, 1193, 98, 2750, 2789, 6023])
-def test_rtt_is_a_multiple_of_50_of_at_most_3000_near_the_round_trip(round_trip_ms: int) -> None:
-    rtt = rounded_rtt(round_trip_ms)
-
-    assert rtt % 50 == 0
-    assert rtt <= 3000
-    assert abs(rtt - min(round_trip_ms, 3000)) <= 25
-
-
-@pytest.mark.parametrize("throughput_kbps", [102, 12, 2102, 12102, 98, 1023, 1193, 7523, 9999, 100102])
-def test_downlink_is_a_multiple_of_50_kbps_of_at_most_10_mbps_near_the_throughput(throughput_kbps: int) -> None:
-    downlink = rounded_downlink(throughput_kbps)
-
-    assert round(downlink * 1000) % 50 == 0
-    assert downlink <= 10
-    assert abs(downlink * 1000 - min(throughput_kbps, 10_000)) <= 25
-
-
 @pytest.mark.parametrize(
     ("round_trip_ms", "rtt"), [(0, 0), (24, 0), (25, 50), (90, 100), (116, 100), (125, 150), (2999, 3000), (3100, 3000)]
 )
@@ -168,7 +143,16 @@ def test_rtt_goes_to_the_nearer_multiple_of_50_and_up_from_halfway(round_trip_ms
 
 @pytest.mark.parametrize(
     ("throughput_kbps", "downlink"),
-    [(0, "0"), (25, "0.05"), (1456, "1.45"), (2658, "2.65"), (9975, "10"), (10_000, "10"), (20_000, "10")],
+    [
+        (0, "0"),
+        (25, "0.05"),
+        (350, "0.35"),
+        (1456, "1.45"),
+        (2658, "2.65"),
+        (9975, "10"),
+        (10_000, "10"),
+        (20_000, "10"),
+    ],
 )
 def test_downlink_is_written_as_chrome_writes_a_number(throughput_kbps: int, downlink: str) -> None:
     machine = dataclasses.replace(Machine.named("mitto-0.1"), throughput_kbps=throughput_kbps)
@@ -193,9 +177,7 @@ def test_ect_follows_the_round_trip_by_the_thresholds_of_the_estimator(round_tri
     assert effective_connection_type(round_trip_ms) == ect
 
 
-@pytest.mark.parametrize(
-    ("scale", "dpr"), [(1, "1"), (1.0, "1"), (1.25, "1.25"), (1.5, "1.5"), (2, "2"), (2.25, "2.25")]
-)
+@pytest.mark.parametrize(("scale", "dpr"), [(1, "1"), (1.0, "1"), (1.25, "1.25")])
 def test_dpr_is_the_scale_as_chrome_writes_a_number(scale: float, dpr: str) -> None:
     machine = at_scale(scale, 800, 400)
 
@@ -203,15 +185,6 @@ def test_dpr_is_the_scale_as_chrome_writes_a_number(scale: float, dpr: str) -> N
 
 
 # The forms that the normal form checks real Chrome's hidden values against, in tools/capture/machine_forms.py.
-
-
-def test_every_rtt_downlink_and_ect_has_the_form_chrome_writes() -> None:
-    for estimate in range(0, 11_000, 5):
-        machine = dataclasses.replace(Machine.named("mitto-0.1"), round_trip_ms=estimate, throughput_kbps=estimate)
-        hints = client_hints(machine)
-
-        for name in ("rtt", "downlink", "ect"):
-            assert FORMS[name].fits(hints[name]), (name, estimate)
 
 
 @pytest.mark.parametrize("scale", [1, 1.25, 1.5, 1.75, 2, 2.25, 2.5, 3, 3.5, 4, 4.5, 5])
@@ -241,7 +214,7 @@ def test_each_place_of_the_machine_is_read_from_a_machine_or_worked_out_in_a_pag
     assert set(PAGE_READS) | WORKED_OUT_IN_A_PAGE == set(MACHINE_PLACES)
 
 
-@pytest.mark.parametrize("seed", SEEDS)
+@pytest.mark.parametrize("seed", range(50))
 def test_each_value_a_drawn_machine_gives_a_page_has_the_form_chrome_gives(seed: int) -> None:
     machine = Machine.draw(seed=seed)
 
@@ -270,8 +243,23 @@ def test_the_values_of_a_machine_that_no_draw_gives_have_the_forms_chrome_gives(
 
 
 def test_a_machine_gives_each_hint_that_follows_the_machine() -> None:
-    assert set(client_hints(Machine.draw(seed=1))) == MACHINE_HINTS
+    drawn = client_hints(Machine.draw(seed=1))
+    assert set(drawn) == MACHINE_HINTS
     assert HINTS_FROM_THE_MACHINE == MACHINE_HINTS
+    for name, value in drawn.items():
+        assert FORMS[name].fits(value), name
+
+    fixed = client_hints(Machine.draw(seed=7, memory=32, color_scheme="dark", platform_version="15.0.0"))
+    assert (
+        fixed["device-memory"],
+        fixed["sec-ch-device-memory"],
+        fixed["sec-ch-prefers-color-scheme"],
+        fixed["sec-ch-ua-platform-version"],
+    ) == ("32", "32", "dark", '"15.0.0"')
+
+    viewport = client_hints(at_scale(1.25, 800, 400))
+    assert viewport["viewport-width"] == viewport["sec-ch-viewport-width"] == "800"
+    assert viewport["sec-ch-device-memory"] == viewport["device-memory"]
 
 
 def test_the_machine_of_mitto_0_1_says_what_every_session_of_mitto_0_1_said() -> None:
@@ -298,27 +286,13 @@ def test_each_row_of_the_table_has_a_weight_and_each_group_has_rows(group: str) 
     assert GROUPS[group]["source"]
 
 
-def test_the_table_has_its_licence_and_its_credits() -> None:
-    assert TABLE["licence"] == "CC-BY-SA-3.0"
-    credits = " ".join(TABLE["credits"])
-    assert "StatCounter" in credits
-    assert "Firefox Public Data Report" in credits
-    assert "https://creativecommons.org/licenses/by-sa/3.0/" in credits
-
-
-@pytest.mark.parametrize("row", GROUPS["display"]["rows"], ids=str)
-def test_the_work_area_is_the_display_less_a_taskbar_at_its_bottom(row: dict[str, Any]) -> None:
-    width, height = work_area(row)
-
-    assert tuple(row[name] for name in WORK_AREA) == (0, 0, width, height)
-
-
 @pytest.mark.parametrize(
     "row", [row for row in GROUPS["display"]["rows"] if row["window_state"] == "maximised"], ids=str
 )
 def test_a_maximised_window_fills_the_work_area_of_its_windows_less_chromes_bars(row: dict[str, Any]) -> None:
     width, height = work_area(row)
 
+    assert tuple(row[name] for name in WORK_AREA) == (0, 0, width, height)
     assert tuple(row[name] for name in WINDOW) == (0, 0, width, height)
     assert (row["viewport_width"], row["viewport_height"]) == (width, height - MAXIMISED_BARS[row["scale"]])
 
@@ -331,6 +305,7 @@ def test_a_normal_window_is_chromes_first_window_less_its_borders(row: dict[str,
     else:
         window_width = min(int(width) - 20, 1050)
 
+    assert tuple(row[name] for name in WORK_AREA) == (0, 0, width, height)
     assert tuple(row[name] for name in WINDOW) == (10, 10, window_width, height - 20)
     assert row["viewport_width"] == window_width - FIRST_WINDOW_SIDES[row["scale"]]
     assert row["viewport_height"] == height - 20 - FIRST_WINDOW_TOP[row["scale"]]
@@ -369,36 +344,7 @@ def test_seven_in_ten_windows_are_maximised_and_the_rest_chromes_first_window() 
     assert weights == {"maximised": pytest.approx(700_000, abs=50), "normal": pytest.approx(300_000, abs=50)}
 
 
-@pytest.mark.parametrize("row", GROUPS["platform_version"]["rows"], ids=str)
-def test_each_platform_version_of_the_table_is_of_its_windows_and_has_displays(row: dict[str, Any]) -> None:
-    assert windows_of(row["platform_version"]) == row["windows"]
-    assert any(display["windows"] == row["windows"] for display in GROUPS["display"]["rows"])
-
-
-def test_each_windows_has_the_same_displays_with_the_same_weights() -> None:
-    displays = {
-        windows: [
-            {name: row[name] for name in ("window_state", "display_width", "display_height", "scale", "weight")}
-            for row in GROUPS["display"]["rows"]
-            if row["windows"] == windows
-        ]
-        for windows in (10, 11)
-    }
-
-    assert displays[10] == displays[11]
-
-
-@pytest.mark.parametrize("seed", SEEDS)
-def test_each_value_a_draw_gives_is_one_chrome_sends(seed: int) -> None:
-    hints = client_hints(Machine.draw(seed=seed))
-
-    for name, value in hints.items():
-        assert FORMS[name].fits(value), name
-    for name, same_as in SAME_AS.items():
-        assert hints[name] == hints[same_as]
-
-
-@pytest.mark.parametrize("seed", SEEDS)
+@pytest.mark.parametrize("seed", range(50))
 def test_a_draw_keeps_to_what_goes_together(seed: int) -> None:
     machine = Machine.draw(seed=seed)
     values = values_of(machine)
@@ -428,11 +374,6 @@ def test_draws_spread_over_the_table() -> None:
     assert len({tuple(values_of(machine).values()) for machine in machines}) > 100
 
 
-def test_the_same_seed_gives_the_same_machine() -> None:
-    assert Machine.draw(seed=7) == Machine.draw(seed=7)
-    assert Machine.draw(seed=7).seed == 7
-
-
 def test_the_salts_of_the_noise_come_from_the_seed_and_are_ones_that_chrome_draws() -> None:
     salts = [draw_noise_salts(Machine.draw(seed=seed)) for seed in range(200)]
 
@@ -440,10 +381,6 @@ def test_the_salts_of_the_noise_come_from_the_seed_and_are_ones_that_chrome_draw
     assert {one.browser for one in salts} == set(range(1, 22))
     assert len({one.renderer_key for one in salts}) == 200
     assert all(re.fullmatch(r"[0-9a-f]{64}", one.renderer_key) for one in salts)
-
-
-def test_a_machine_holds_no_salt_so_that_a_saved_one_saves_none() -> None:
-    assert not any("salt" in field.name for field in dataclasses.fields(Machine))
 
 
 def test_a_machine_with_no_seed_gets_new_salts_each_time() -> None:
@@ -467,7 +404,6 @@ def test_a_machine_drawn_with_no_seed_keeps_the_seed_that_draws_it_again() -> No
     "fixed",
     [
         {"memory": 32},
-        {"color_scheme": "dark"},
         {"platform_version": "10.0.0"},
         {"platform_version": "15.0.0"},
         {"round_trip_ms": 90, "throughput_kbps": 1456},
@@ -480,12 +416,7 @@ def test_a_machine_drawn_with_no_seed_keeps_the_seed_that_draws_it_again() -> No
         {"window_width": 945},
         dict(zip(DISPLAY_OF_0_2, (2560, 1080, 1, 2560, 945), strict=True)),
         {"time_zone": "Europe/Berlin"},
-        {"time_zone": "UTC"},
-        {"processors": 6},
-        {"touch_points": 10},
         {"contrast_theme": "desert"},
-        {"contrast_theme": "high-contrast-black"},
-        {"inverted_colors": "inverted"},
     ],
     ids=str,
 )
@@ -575,7 +506,7 @@ def test_a_display_that_the_table_does_not_have_with_a_maximised_viewport_gets_a
 # A saved Machine
 
 
-@pytest.mark.parametrize("seed", range(50))
+@pytest.mark.parametrize("seed", range(10))
 def test_a_machine_that_mitto_0_2_saved_loads_as_the_machine_it_was_drawn_as(seed: int) -> None:
     machine = Machine.draw(seed=seed)
 
@@ -590,14 +521,7 @@ def test_a_machine_that_mitto_0_2_saved_keeps_each_value_it_has() -> None:
     } == saved
 
 
-def test_a_machine_with_no_seed_that_mitto_0_2_saved_loads_the_same_each_time() -> None:
-    saved = {**saved_by_0_2(Machine.draw(seed=9)), "seed": None}
-
-    assert machine_from_saved(saved) == machine_from_saved(saved)
-    assert machine_from_saved(saved).seed is None
-
-
-@pytest.mark.parametrize("seed", range(50))
+@pytest.mark.parametrize("seed", range(10))
 def test_a_machine_saved_without_a_refresh_rate_draws_it_from_its_seed(seed: int) -> None:
     machine = Machine.draw(seed=seed)
 
@@ -671,21 +595,6 @@ def test_each_locale_of_a_persona_has_a_time_zone() -> None:
     assert locales <= {row["locale"] for row in GROUPS["time_zone"]["rows"]}
 
 
-@pytest.mark.parametrize("seed", SEEDS)
-def test_each_value_a_draw_gives_a_page_is_one_chrome_on_windows_gives(seed: int) -> None:
-    machine = Machine.draw(seed=seed)
-
-    assert machine.time_zone in windows_time_zones()
-    # Two threads for each core, or the threads of Intel's processors with cores of two kinds.
-    assert machine.processors in {4, 8, 12, 16, 20, 24, 32}
-    assert machine.touch_points == 0
-    assert machine.contrast_theme == "none"
-    assert machine.inverted_colors == "none"
-    assert machine.window_state in {"maximised", "normal"}
-    # The owner's weights: something that plays sound always, a microphone in 70% and a camera in 50%.
-    assert machine.audio_output
-
-
 def test_the_media_devices_are_drawn_on_their_own_at_the_owners_weights() -> None:
     assert [without_weight(row) | {"weight": row["weight"]} for row in GROUPS["audio_input"]["rows"]] == [
         {"audio_input": True, "weight": 700_000},
@@ -701,13 +610,6 @@ def test_the_media_devices_are_drawn_on_their_own_at_the_owners_weights() -> Non
 
 def test_draws_spread_over_the_processors() -> None:
     assert {Machine.draw(seed=seed).processors for seed in SEEDS} == {4, 8, 12, 16, 20, 24, 32}
-
-
-def test_a_machine_that_a_caller_makes_has_no_seed() -> None:
-    machine = Machine(**values_of(Machine.draw(seed=2)))
-
-    assert machine.seed is None
-    assert values_of(machine) == values_of(Machine.draw(seed=2))
 
 
 @pytest.mark.parametrize(

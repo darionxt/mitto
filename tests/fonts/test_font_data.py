@@ -268,14 +268,6 @@ def test_the_list_says_nothing_of_the_machine_but_its_windows(version: str) -> N
 
 
 @pytest.mark.parametrize("version", VERSIONS)
-def test_every_face_has_its_heights(version: str) -> None:
-    """A table of an old version says none, and `1ex` and `1cap` need them."""
-    for key, parts in _data(version).faces.items():
-        os2 = parts["metrics"]["os2"]
-        assert min(os2["x_height"], os2["cap_height"]) > 0, key
-
-
-@pytest.mark.parametrize("version", VERSIONS)
 def test_the_table_has_the_faces_numbers(version: str) -> None:
     data, reader = _data(version), _reader(version)
     faces = reader.faces()
@@ -292,6 +284,8 @@ def test_the_table_has_the_faces_numbers(version: str) -> None:
         assert found["weight"] == metrics["os2"]["weight"], key
         assert found["x_height"] == metrics["os2"]["x_height"], key
         assert found["cap_height"] == metrics["os2"]["cap_height"], key
+        # A table of an old version says none, and `1ex` and `1cap` need them.
+        assert min(found["x_height"], found["cap_height"]) > 0, key
         assert found["missing"] == numbers["missing"], key
         glyphs = _glyphs(reader, found, data.substitutions(key))
         # A glyph's number is its place, after the missing glyph's.
@@ -430,6 +424,8 @@ def test_the_table_has_the_faces_punctuation_and_vertical_text(version: str) -> 
     data, reader = _data(version), _reader(version)
     trimmed = dict.fromkeys(("trim", "vertical_trim"), 0)
     for (key, numbers), found in zip(data.faces.items(), reader.faces(), strict=True):
+        # Only a face that trims horizontal text trims upright text.
+        assert "trim" in numbers or "vertical_trim" not in numbers, key
         glyphs = _glyphs(reader, found, data.substitutions(key))
         for name in trimmed:
             trim: dict[str, Any] | None = numbers.get(name)
@@ -469,12 +465,6 @@ def _upright(vertical: dict[str, Any]) -> dict[str, list[tuple[int, int, int]]]:
     """The lookups by which upright text has other glyphs."""
     swaps: dict[str, Any] = vertical.get("swaps", {"lookups": {}})
     return swaps["lookups"]
-
-
-@pytest.mark.parametrize("version", VERSIONS)
-def test_only_the_faces_that_trim_horizontal_text_trim_upright_text(version: str) -> None:
-    faces = _data(version).faces
-    assert {key for key in faces if "vertical_trim" in faces[key]} <= {key for key in faces if "trim" in faces[key]}
 
 
 def test_a_fonts_lookups_keep_their_order_and_their_scripts() -> None:

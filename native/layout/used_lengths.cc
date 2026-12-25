@@ -46,12 +46,15 @@
 #include "mitto/geometry/layout_unit.h"
 #include "mitto/geometry/physical_size.h"
 #include "mitto/layout/casting.h"
+#include "mitto/layout/geometry/axis.h"
 #include "mitto/layout/geometry/box_strut.h"
 #include "mitto/layout/geometry/physical_rect.h"
 #include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_object.h"
+#include "mitto/layout/layout_result.h"
 #include "mitto/layout/layout_view.h"
 #include "mitto/layout/physical_box_fragment.h"
+#include "mitto/layout/sticky_position.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
 #include "mitto/style/length.h"
@@ -74,17 +77,35 @@ bool IsPadding(CssPropertyId property) {
          property == CssPropertyId::kPaddingLeft;
 }
 
-// Whether a later part of layout places and sizes the box. A size that it has
-// is from the time when it was in the flow. The view is positioned as Blink's
-// is, but lays itself out.
-bool IsInPositionedBox(const LayoutObject& layout_object) {
-  for (const LayoutObject* box = &layout_object; box && !box->IsLayoutView();
-       box = box->Parent()) {
-    if (box->IsOutOfFlowPositioned()) {
-      return true;
-    }
+// Whether a relative inset of `style` needs the size of its containing block:
+// where it, or the opposite one when it is auto, has a percentage.
+bool NeedsContainerSize(const ComputedStyle& style, CssPropertyId property) {
+  const Length* offset = nullptr;
+  const Length* opposite = nullptr;
+  switch (property) {
+    case CssPropertyId::kLeft:
+      offset = &style.Left();
+      opposite = &style.Right();
+      break;
+    case CssPropertyId::kRight:
+      offset = &style.Right();
+      opposite = &style.Left();
+      break;
+    case CssPropertyId::kTop:
+      offset = &style.Top();
+      opposite = &style.Bottom();
+      break;
+    case CssPropertyId::kBottom:
+      offset = &style.Bottom();
+      opposite = &style.Top();
+      break;
+    default:
+      NOTREACHED();
   }
-  return false;
+  const auto by_size = [](const Length& length) {
+    return length.IsPercent() || length.IsCalculated();
+  };
+  return by_size(*offset) || (offset->IsAuto() && by_size(*opposite));
 }
 
 // The room in the box beside its border, padding and scrollbars.
@@ -184,6 +205,49 @@ const Length* PhysicalLength(const ComputedStyle& style,
   }
 }
 
+// The inset that the offset `property` says.
+LayoutUnit SideOf(const PhysicalBoxStrut& insets, CssPropertyId property) {
+  switch (property) {
+    case CssPropertyId::kTop:
+      return insets.top;
+    case CssPropertyId::kRight:
+      return insets.right;
+    case CssPropertyId::kBottom:
+      return insets.bottom;
+    case CssPropertyId::kLeft:
+      return insets.left;
+    default:
+      NOTREACHED();
+  }
+}
+
+std::optional<LayoutUnit> InsetOf(const StickyPosition& position,
+                                  CssPropertyId property) {
+  switch (property) {
+    case CssPropertyId::kTop:
+      return position.AxisData(PhysicalAxis::kVertical).min_inset;
+    case CssPropertyId::kRight:
+      return position.AxisData(PhysicalAxis::kHorizontal).max_inset;
+    case CssPropertyId::kBottom:
+      return position.AxisData(PhysicalAxis::kVertical).max_inset;
+    case CssPropertyId::kLeft:
+      return position.AxisData(PhysicalAxis::kHorizontal).min_inset;
+    default:
+      NOTREACHED();
+  }
+}
+
+// Whether `length` comes to the same at any size: zero percent, or a sum of
+// pixels and zero percent.
+bool IsOfAnySize(const Length& length) {
+  if (length.IsPercent()) {
+    return length.IsZero();
+  }
+  return length.IsCalculated() &&
+         !length.GetCalculationValue().IsExpression() &&
+         !length.GetPixelsAndPercent().percent;
+}
+
 // A fixed length is the same as computed and as used.
 std::optional<float> UnlessFixed(const Length& length, LayoutUnit used) {
   if (length.IsFixed()) {
@@ -193,6 +257,16 @@ std::optional<float> UnlessFixed(const Length& length, LayoutUnit used) {
 }
 
 }  // namespace
+
+bool GoesByInlineContainer(const LayoutObject& object) {
+  for (const LayoutObject* box = &object; box; box = box->Parent()) {
+    if (box->IsOutOfFlowPositioned() && !box->IsLayoutView() &&
+        box->Container()->IsLayoutInline()) {
+      return true;
+    }
+  }
+  return false;
+}
 
 bool BoxUsedLengths::IsKnownGap(CssPropertyId property_id) const {
   const CssProperty& property = CssProperty::Get(property_id);
@@ -234,8 +308,22 @@ bool BoxUsedLengths::IsKnownGap(CssPropertyId property_id) const {
       length && length->IsFixed()) {
     return false;
   }
+  const auto* const box = DynamicTo<LayoutBox>(layout_object_);
+  if (!box && (property_id == CssPropertyId::kWidth ||
+               property_id == CssPropertyId::kHeight)) {
+    // That of an inline box is the computed one, in Chrome too.
+    return false;
+  }
+  if (IsPositionOffset(property_id) &&
+      ((layout_object_.IsRelPositioned() &&
+        !NeedsContainerSize(style, property_id)) ||
+       (layout_object_.IsStickyPositioned() && box &&
+        IsOfAnySize(*PhysicalLength(style, property_id))))) {
+    // It goes by the size of no box.
+    return false;
+  }
   if (layout_object_.View()->HasStandInLayout() ||
-      IsInPositionedBox(layout_object_)) {
+      GoesByInlineContainer(layout_object_)) {
     return true;
   }
   if (IsPadding(property_id)) {
@@ -243,12 +331,12 @@ bool BoxUsedLengths::IsKnownGap(CssPropertyId property_id) const {
     // Chrome either.
     return false;
   }
-  const auto* const box = DynamicTo<LayoutBox>(layout_object_);
   if (box && !box->PhysicalFragmentCount()) {
     return true;
   }
   if (IsPositionOffset(property_id)) {
-    return !layout_object_.IsRelPositioned();
+    // A sticky inline box does not move yet.
+    return layout_object_.IsStickyPositioned() && !box;
   }
   return property_id != CssPropertyId::kWidth &&
          property_id != CssPropertyId::kHeight &&
@@ -278,7 +366,7 @@ std::optional<float> BoxUsedLengths::LengthOf(CssPropertyId longhand) const {
     default:
       break;
   }
-  if (!box->PhysicalFragmentCount() || IsInPositionedBox(*box)) {
+  if (!box->PhysicalFragmentCount()) {
     return std::nullopt;
   }
   switch (longhand) {
@@ -301,11 +389,31 @@ std::optional<float> BoxUsedLengths::LengthOf(CssPropertyId longhand) const {
 
 std::optional<float> BoxUsedLengths::PositionOffset(
     CssPropertyId property) const {
+  const ComputedStyle& style = layout_object_.Style();
+  const Length* const offset = PhysicalLength(style, property);
+  if (layout_object_.IsOutOfFlowPositioned()) {
+    const auto& box = To<LayoutBox>(layout_object_);
+    if (!box.PhysicalFragmentCount()) {
+      return std::nullopt;
+    }
+    const PhysicalBoxStrut insets =
+        box.GetLayoutResult(0)
+            ->OutOfFlowInsetsForGetComputedStyle()
+            .ConvertToPhysical(
+                box.ContainingBlock()->Style().GetWritingDirection());
+    return UnlessFixed(*offset, SideOf(insets, property));
+  }
+  if (layout_object_.IsStickyPositioned()) {
+    const auto* const box = DynamicTo<LayoutBox>(layout_object_);
+    const StickyPosition* const position =
+        box ? box->GetStickyPosition() : nullptr;
+    const std::optional<LayoutUnit> inset =
+        position ? InsetOf(*position, property) : std::nullopt;
+    return inset ? UnlessFixed(*offset, *inset) : std::nullopt;
+  }
   if (!layout_object_.IsRelPositioned()) {
     return std::nullopt;
   }
-  const ComputedStyle& style = layout_object_.Style();
-  const Length* const offset = PhysicalLength(style, property);
   const Length* opposite = nullptr;
   bool is_horizontal = false;
   switch (property) {

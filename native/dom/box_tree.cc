@@ -33,6 +33,14 @@
 // Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights
 // reserved.
 // Copyright (C) 2011 Adobe Systems Incorporated. All rights reserved.
+// Copyright (C) 1998, 1999 Torben Weis <weis@kde.org>
+//                     1999 Lars Knoll <knoll@kde.org>
+//                     1999 Antti Koivisto <koivisto@kde.org>
+//                     2000 Dirk Mueller <mueller@kde.org>
+// Copyright (C) 2004, 2005, 2006, 2007, 2008 Apple Inc. All rights reserved.
+//           (C) 2006 Graham Dennis (graham.dennis@gmail.com)
+//           (C) 2006 Alexey Proskuryakov (ap@nypop.com)
+// Copyright (C) 2009 Google Inc. All rights reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -88,6 +96,7 @@
 // Upstream: third_party/blink/renderer/core/css/style_engine.cc
 // Upstream: third_party/blink/renderer/core/dom/element.cc
 // Upstream: third_party/blink/renderer/core/dom/text.cc
+// Upstream: third_party/blink/renderer/core/frame/local_frame_view.cc
 // Upstream: third_party/blink/renderer/core/html/html_html_element.cc
 // Upstream: third_party/blink/renderer/core/html/html_slot_element.cc
 // Upstream: third_party/blink/renderer/core/layout/layout_view.cc
@@ -120,8 +129,10 @@
 #include "mitto/dom/window.h"
 #include "mitto/geometry/physical_size.h"
 #include "mitto/layout/block_node.h"
+#include "mitto/layout/casting.h"
 #include "mitto/layout/constraint_space_builder.h"
 #include "mitto/layout/geometry/logical_size.h"
+#include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/layout_quote.h"
 #include "mitto/layout/layout_view.h"
@@ -193,9 +204,8 @@ bool NeedsReinsertLayoutTree(const ComputedStyle& old_style,
           old_style.IsFloating() != new_style.IsFloating());
 }
 
-// Whether `content-visibility: hidden` in `style` keeps the children of the
-// element from being laid out. Of the parts of a table, it does in a cell
-// alone.
+}  // namespace
+
 bool HidesContent(const ComputedStyle& style) {
   return style.ContentVisibility() == EContentVisibility::kHidden &&
          style.Display() != EDisplay::kContents &&
@@ -204,6 +214,8 @@ bool HidesContent(const ComputedStyle& style) {
           style.Display() == EDisplay::kTableCell) &&
          style.Display() != EDisplay::kRubyText;
 }
+
+namespace {
 
 bool HasQuote(const ContentData* content) {
   return content &&
@@ -292,7 +304,22 @@ void BoxTree::Layout(const PhysicalSize& size) {
   builder.SetAvailableSize(ToLogicalSize(size, style.GetWritingMode()));
   builder.SetIsFixedInlineSize(true);
   builder.SetIsFixedBlockSize(true);
+  builder.SetContainsAnnotations(view_->ContainsAnnotations());
   BlockNode(view_).Layout(builder.ToConstraintSpace());
+
+  // LocalFrameView::ExecutePendingStickyUpdates(). A container comes before
+  // what is in it.
+  if (view_->HasStickyBoxes()) {
+    bool has_sticky_boxes = false;
+    for (LayoutObject* object = view_; object;
+         object = object->NextInPreOrder()) {
+      if (auto* const box = DynamicTo<LayoutBox>(object)) {
+        box->UpdateStickyPosition();
+        has_sticky_boxes = has_sticky_boxes || box->IsStickyPositioned();
+      }
+    }
+    view_->SetHasStickyBoxes(has_sticky_boxes);
+  }
 }
 
 void BoxTree::Detach() {
@@ -396,6 +423,44 @@ void BoxTree::DidLoseStyle(Element& element) {
   }
 }
 
+namespace {
+
+// Whether `element` is a <details> whose content is hidden, which is in a box
+// of the user agent's.
+bool HidesDetailsContent(Element& element, StyleEngine& style_engine) {
+  if (!HasUserAgentPart(element, kPseudoIdDetailsContent)) {
+    return false;
+  }
+  const ComputedStyle* const content_style =
+      style_engine.EnsurePseudoElementStyle(element, kPseudoIdDetailsContent,
+                                            /*argument=*/{});
+  return content_style && HidesContent(*content_style);
+}
+
+}  // namespace
+
+bool IsContentHidden(Element& element) {
+  const Element* child = nullptr;
+  for (Element* ancestor = &element; ancestor;
+       ancestor = ancestor->FlatTreeParentElement()) {
+    // An element in `display: none` hides nothing, nor does one that another
+    // hides, which has no style either.
+    if (const ComputedStyle* const style = ancestor->BoxStyle()) {
+      if (HidesContent(*style)) {
+        return true;
+      }
+      if (child &&
+          HidesDetailsContent(*ancestor,
+                              *ancestor->GetDocument().GetStyleEngine()) &&
+          UserAgentPartAround(*ancestor, *child) == kPseudoIdDetailsContent) {
+        return true;
+      }
+    }
+    child = ancestor;
+  }
+  return false;
+}
+
 void BoxTree::EraseHiddenContent(Element& element,
                                  const ComputedStyle& style,
                                  std::vector<Node*>& children) {
@@ -403,14 +468,7 @@ void BoxTree::EraseHiddenContent(Element& element,
     children.clear();
     return;
   }
-  if (!HasUserAgentPart(element, kPseudoIdDetailsContent)) {
-    return;
-  }
-  // The content of <details> is in a box of the user agent's.
-  const ComputedStyle* const content_style =
-      style_engine_->EnsurePseudoElementStyle(element, kPseudoIdDetailsContent,
-                                              /*argument=*/{});
-  if (content_style && HidesContent(*content_style)) {
+  if (HidesDetailsContent(element, *style_engine_)) {
     std::erase_if(children, [&element](Node* child) {
       return !child->IsElementNode() ||
              UserAgentPartAround(element, static_cast<Element&>(*child)) ==
@@ -537,6 +595,9 @@ void BoxTree::UpdateStyleOfBox(Element& element,
   if (needs_reinsert) {
     traversal::ParentLayoutObject(element)->AddChild(
         &box, traversal::NextSiblingLayoutObject(element));
+  }
+  if (box.IsStickyPositioned()) {
+    view_->SetHasStickyBoxes(true);
   }
 }
 

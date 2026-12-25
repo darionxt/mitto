@@ -37,6 +37,7 @@
 #include <string_view>
 
 #include "mitto/bindings/dictionaries.h"
+#include "mitto/bindings/trusted_string.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/popover_data.h"
 #include "v8/include/cppgc/member.h"
@@ -111,6 +112,14 @@ class HTMLElement : public Element {
   // contenteditable makes it so, or the designMode of the document it is
   // connected to does.
   bool IsContentEditableForBinding() const;
+  // The text as it is rendered, and a Text node and <br>s in place of the
+  // children, or of the element itself (element_inner_text.h).
+  std::u16string InnerTextForBinding();
+  void SetInnerTextForBinding(const bindings::TrustedString& value,
+                              bindings::ExceptionState& exception_state);
+  std::u16string OuterText() { return InnerTextForBinding(); }
+  void SetOuterText(const std::u16string& text,
+                    bindings::ExceptionState& exception_state);
   // Fires a click at the element, which runs its activation behaviour, as
   // Blink's HTMLElement::click() does for a script.
   void Click() { DispatchSimulatedClick(); }

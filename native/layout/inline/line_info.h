@@ -103,6 +103,13 @@ class LineInfo {
   bool IsBlockInInline() const { return is_block_in_inline_; }
   void SetIsBlockInInline() { is_block_in_inline_ = true; }
 
+  // True if this LineInfo represents the base of a ruby column, or one of its
+  // annotations.
+  bool IsRubyBase() const { return is_ruby_base_; }
+  void SetIsRubyBase() { is_ruby_base_ = true; }
+  bool IsRubyText() const { return is_ruby_text_; }
+  void SetIsRubyText() { is_ruby_text_ = true; }
+
   // InlineItemResults for this line.
   InlineItemResults* MutableResults() { return &results_; }
   const InlineItemResults& Results() const { return results_; }
@@ -114,6 +121,17 @@ class LineInfo {
   // True if this line ends a paragraph; i.e., ends a block or has a forced
   // break.
   bool IsEndParagraph() const { return !GetBreakToken() || HasForcedBreak(); }
+
+  // How far the line goes down for the annotations over it that have no room
+  // before it, or up into the room that it has for those under the line before.
+  // Blink's also counts the initial letter.
+  LayoutUnit AnnotationBlockStartAdjustment() const {
+    return annotation_block_start_adjustment_;
+  }
+  void SetAnnotationBlockStartAdjustment(LayoutUnit amount) {
+    DCHECK(!IsEmptyLine());
+    annotation_block_start_adjustment_ = amount;
+  }
 
   void SetTextIndent(LayoutUnit indent) { text_indent_ = indent; }
   LayoutUnit TextIndent() const { return text_indent_; }
@@ -151,6 +169,10 @@ class LineInfo {
   // True if this line has overflow, excluding preserved trailing spaces.
   bool HasOverflow() const { return has_overflow_; }
   void SetHasOverflow(bool value = true) { has_overflow_ = value; }
+
+  // True if the line has more glyphs than `limit`, those of ruby bases
+  // included.
+  bool GlyphCountIsGreaterThan(uint32_t limit) const;
 
   // True if this line is hyphenated.
   bool IsHyphenated() const;
@@ -211,6 +233,20 @@ class LineInfo {
   }
   bool HasUnsuccessfulBlockInInline() const;
 
+  // |MayHaveTextCombineOrRubyItem()| is a flag for special text handling
+  // during "text-align:justify".
+  bool MayHaveTextCombineOrRubyItem() const {
+    return may_have_text_combine_or_ruby_item_;
+  }
+  void SetHaveTextCombineOrRubyItem() {
+    may_have_text_combine_or_ruby_item_ = true;
+  }
+
+  // True if the line might contain ruby overhang. It affects min-max
+  // computation.
+  bool MayHaveRubyOverhang() const { return may_have_ruby_overhang_; }
+  void SetMayHaveRubyOverhang() { may_have_ruby_overhang_ = true; }
+
  private:
   ETextAlign GetTextAlign(bool is_last_line = false) const;
   bool ComputeNeedsAccurateEndPosition() const;
@@ -236,6 +272,8 @@ class LineInfo {
   LayoutUnit hang_width_;
   LayoutUnit text_indent_;
 
+  LayoutUnit annotation_block_start_adjustment_;
+
   InlineItemTextIndex start_;
   uint32_t end_item_index_ = 0;
   uint32_t end_offset_for_justify_ = 0;
@@ -254,6 +292,15 @@ class LineInfo {
   bool has_overflow_ = false;
   bool has_trailing_spaces_ = false;
   bool needs_accurate_end_position_ = false;
+  bool is_ruby_base_ = false;
+  bool is_ruby_text_ = false;
+  // Even if text combine item causes line break, this variable is not reset.
+  // This variable is used to add spacing before/after text combine items if
+  // "text-align: justify".
+  // Also, the variable is used to represent existence of <ruby>, which needs
+  // special handling for "text-align: justify".
+  bool may_have_text_combine_or_ruby_item_ = false;
+  bool may_have_ruby_overhang_ = false;
   bool allow_hang_for_alignment_ = false;
 };
 

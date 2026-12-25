@@ -233,7 +233,10 @@ class SessionOnAsyncio:
         self._run(self._session.close())
 
     def end_of_test(self) -> None:
-        """Close the AsyncSession, if the test did not, and end its event loop, which every later call would wait for."""
+        """Close the AsyncSession, if the test did not, and end its event loop, which every later call would wait for. A
+        test that opens many Sessions calls this for each once it is done with it, and a second call does nothing."""
+        if self._loop.is_closed():
+            return
         # A test that makes the file of cookies fail has seen this already.
         with suppress(OSError):
             self._run(self._session.close())

@@ -1465,6 +1465,14 @@ class Document : public Node {
   // popover that the hint stack opened from, if any.
   HeapVector<HTMLElement>& PopoverAutoStack() { return popover_auto_stack_; }
   HeapVector<HTMLElement>& PopoverHintStack() { return popover_hint_stack_; }
+  // The modal dialogs and the open popovers, the topmost last. The backdrop of
+  // each, which Blink has here too, is right below it.
+  const HeapVector<Element>& TopLayerElements() const {
+    return top_layer_elements_;
+  }
+  void AddToTopLayer(Element& element);
+  // Blink keeps one that a transition of `overlay` hides until that ends.
+  void RemoveFromTopLayer(const Element& element);
   HTMLElement* PopoverHintStackParent() const {
     return popover_hint_stack_parent_.Get();
   }
@@ -1525,6 +1533,11 @@ class Document : public Node {
 
   // What RequestLayoutInFrame() asked for.
   void UpdateLayoutInFrame();
+  // The engine for the window that shows the document.
+  StyleEngine& EnsureStyleEngineOfWindow();
+  // Brings the style of the element that holds the document's frame up to date,
+  // if there is one, as the document's own styles go by it.
+  void UpdateStyleOfFrameOwner();
   // The list of `tree_root`, the document or one of its shadow roots, or null
   // until something has asked for it.
   static StyleSheetList* ExistingStyleSheetsOf(Node& tree_root);
@@ -1755,6 +1768,7 @@ class Document : public Node {
   bool page_hidden_ = false;
   // Whether its freeze event runs.
   bool freezing_in_progress_ = false;
+  HeapVector<Element> top_layer_elements_;
   HeapVector<HTMLElement> popover_auto_stack_;
   HeapVector<HTMLElement> popover_hint_stack_;
   cppgc::Member<HTMLElement> popover_hint_stack_parent_;

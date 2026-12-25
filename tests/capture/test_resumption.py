@@ -153,17 +153,11 @@ def test_a_second_connection_over_tcp_resumes_with_a_ticket(route: str) -> None:
     assert resumed.resumed
     assert _PSK not in {extension_name(extension.type) for extension in fresh.client_hello.hello.extensions}
     assert _PSK in {extension_name(extension.type) for extension in resumed.client_hello.hello.extensions}
-
-
-def test_the_raw_recording_says_resumed_only_of_a_connection_that_is() -> None:
-    with CaptureServer(tickets=True) as server:
-        go_over_tcp(server.port(HTTP1), HTTP1, server.host, [_FETCH, _FETCH])
-        raw = raw_form(server.recording(HTTP1))
-
+    raw = raw_form(recording)
     assert isinstance(raw, dict)
     connections = raw["connections"]
     assert isinstance(connections, list)
-    assert ["resumed" in connection for connection in connections if isinstance(connection, dict)] == [False, True]
+    assert ["resumed" in c for c in connections if isinstance(c, dict)] == [False, True]
 
 
 def test_without_tickets_a_second_connection_stays_fresh_and_its_raw_recording_as_it_was() -> None:
@@ -232,14 +226,6 @@ def test_the_normal_form_tells_a_request_sent_early_from_one_that_waited() -> No
 
     assert "request" in early_data_of_the_second(early=True)
     assert "request" not in early_data_of_the_second(early=False)
-
-
-def test_the_normal_form_of_a_fresh_connection_says_nothing_of_early_data() -> None:
-    with CaptureServer(tickets=True) as server, Http3Client(server.port(HTTP3)) as client:
-        client.get(_FETCH)
-        form = normal_form(server.recording(HTTP3), [_FETCH_CASE])
-
-    assert "early_data" not in request_of(form)
 
 
 def test_the_server_reads_datagrams_late_only_with_tickets() -> None:

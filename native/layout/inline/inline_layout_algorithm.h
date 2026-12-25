@@ -124,11 +124,19 @@ class InlineLayoutAlgorithm final
                              LogicalLineItems* line_box);
   void PlaceFloatingObjects(const FontHeight&,
                             const LineLayoutOpportunity&,
+                            LayoutUnit ruby_block_start_adjust,
                             LineInfo*,
                             LogicalLineItems* line_box);
   LayoutUnit ApplyTextAlign(LineInfo*);
+  // Compute the overflow of annotations, and tell it to the builder. Returns
+  // how far the line goes down for them.
+  LayoutUnit SetAnnotationOverflow(
+      const LineInfo& line_info,
+      const LogicalLineItems& line_box,
+      const FontHeight& line_box_metrics,
+      std::optional<FontHeight> annotation_font_height);
   // Trims the over and the under sides of the line for `text-box-trim`.
-  void ApplyTextBoxTrim(const LineInfo&, bool is_truncated);
+  void ApplyTextBoxTrim(LineInfo&, bool is_truncated);
 
   void AddAnyClearanceAfterLine(const LineInfo&);
 

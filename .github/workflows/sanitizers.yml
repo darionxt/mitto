@@ -8,13 +8,16 @@ on:
     # A pull request runs the library's builds and, when it needs it, the Runtime's fuzz build, so the Page program's
     # tests, which only the Runtime's other builds run, start nothing here.
     paths:
+      - .github/fuzz.sh
       - .github/workflows/sanitizers.yml
       - native/**
       - tests/test_core_test_program.py
+      - tools/source_times.py
       - tools/workspace/**
   push:
     branches: [main]
     paths:
+      - .github/fuzz.sh
       - .github/workflows/sanitizers.yml
       - native/**
       - tests/button_command_cases.js
@@ -63,6 +66,7 @@ on:
       - tests/data/geometry_cases.json
       - tests/data/geometry_interface_cases.json
       - tests/data/inline_cases.json
+      - tests/data/inner_text_cases.json
       - tests/data/input_color_cases.json
       - tests/data/input_color_page.html
       - tests/data/input_image_cases.json
@@ -91,6 +95,7 @@ on:
       - tests/data/slot_cases.json
       - tests/data/stream_html_cases.json
       - tests/data/stream_script_cases.json
+      - tests/data/style_detail_cases.json
       - tests/data/style_layout_cases.json
       - tests/data/style_paint_cases.json
       - tests/data/style_property_map_cases.json
@@ -104,10 +109,13 @@ on:
       - tests/form_owner_cases.js
       - tests/form_post_cases.js
       - tests/form_submission_cases.js
+      - tests/frame_color_scheme_cases.js
+      - tests/frame_color_scheme_child.html
       - tests/geometry_cases.js
       - tests/geometry_interface_cases.js
       - tests/geometry_interface_session_cases.js
       - tests/inline_cases.js
+      - tests/inner_text_cases.js
       - tests/input_color_cases.js
       - tests/input_image_cases.js
       - tests/input_temporal_cases.js
@@ -129,6 +137,7 @@ on:
       - tests/slot_cases.js
       - tests/stream_html_cases.js
       - tests/stream_script_cases.js
+      - tests/style_detail_cases.js
       - tests/style_layout_cases.js
       - tests/style_paint_cases.js
       - tests/style_property_map_cases.js
@@ -159,6 +168,7 @@ on:
       - tests/test_page_form_submission.py
       - tests/test_page_geometry.py
       - tests/test_page_geometry_interfaces.py
+      - tests/test_page_inner_text.py
       - tests/test_page_input_colors.py
       - tests/test_page_input_image.py
       - tests/test_page_input_temporal.py
@@ -182,6 +192,7 @@ on:
       - tests/test_page_set_html.py
       - tests/test_page_shadow_dom.py
       - tests/test_page_stream_html.py
+      - tests/test_page_style_details.py
       - tests/test_page_style_layout.py
       - tests/test_page_style_paint.py
       - tests/test_page_style_property_maps.py
@@ -192,6 +203,7 @@ on:
       - tests/typed_om_value_cases.js
       - tools/capture/probe.js
       - tools/capture/probe.py
+      - tools/source_times.py
       - tools/workspace/**
   # The nightly run calls these jobs to build from nothing, and fuzzes then as main does.
   workflow_call:
@@ -239,7 +251,7 @@ jobs:
             case "$file" in
               # The tree builder and the tokenizer that it runs, the XML parsers, with the bridge to the Rust xml crate
               # and the code that builds their trees, XPath, the code that drives libxslt, the fuzz targets with their
-              # dictionaries and seeds, and the export, which pins V8, libxml2, libxslt and the Rust xml crate. Not
+              # dictionaries and seeds, what runs them, and the export, which pins V8, libxml2, libxslt and the Rust xml crate. Not
               # native/dom/BUILD.gn, which nearly every change to the Runtime touches.
               native/dom/html_tree_builder.* | native/html/* | \
                 native/dom/libxml_tree_builder.* | native/dom/xml_tree_builder.* | native/dom/xml_dom_builder.* | \
@@ -249,7 +261,7 @@ jobs:
                 native/dom/xpath_* | native/test/xpath_fuzzer.* | native/test/xpath_corpus/* | \
                 native/dom/xsl_style_sheet.* | native/dom/xslt_* | native/dom/xml_document_parser_scope.* | \
                 native/test/xslt_fuzzer.* | native/test/xslt_corpus/* | \
-                tools/workspace/*)
+                .github/fuzz.sh | tools/workspace/*)
                 echo "$file changes what runtime-fuzz fuzzes."
                 runtime_fuzz=true
                 ;;
@@ -273,13 +285,13 @@ jobs:
           # What the job runs, and the libraries that each of those loads.
           - config: asan
             tests: library
-            files: mitto_core_test libmitto_core.so html_tokenizer_test media_query_test css_parser_test content_security_policy_test orb_test libsanitizer_shared_hooks.so
+            files: mitto_core_test libmitto_core.so html_tokenizer_test media_query_test css_parser_test content_security_policy_test orb_test web_font_decoder_test libsanitizer_shared_hooks.so
           - config: ubsan
             tests: library
-            files: mitto_core_test libmitto_core.so html_tokenizer_test media_query_test css_parser_test content_security_policy_test orb_test
+            files: mitto_core_test libmitto_core.so html_tokenizer_test media_query_test css_parser_test content_security_policy_test orb_test web_font_decoder_test
           - config: fuzz
             tests: fuzz
-            files: client_hints_fuzzer content_security_policy_fuzzer cookies_fuzzer orb_fuzzer page_messages_fuzzer request_options_fuzzer session_settings_fuzzer socks5_auth_fuzzer sri_message_signatures_fuzzer html_tokenizer_fuzzer media_query_fuzzer css_parser_fuzzer css_selector_fuzzer libsanitizer_shared_hooks.so
+            files: client_hints_fuzzer content_security_policy_fuzzer cookies_fuzzer orb_fuzzer page_messages_fuzzer request_options_fuzzer session_settings_fuzzer socks5_auth_fuzzer sri_message_signatures_fuzzer html_tokenizer_fuzzer media_query_fuzzer css_parser_fuzzer css_selector_fuzzer web_font_fuzzer libsanitizer_shared_hooks.so
     env:
       UV_LOCKED: "1"
       CONFIG: ${{ matrix.config }}
@@ -292,47 +304,47 @@ jobs:
         with:
           persist-credentials: false
       - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
-      # tools/workspace holds the pin of the source export, and this file the list of
-      # what is cached, so this key covers both. The nightly run neither restores nor saves a cache.
-      - id: cached-build
+      - id: tag
+        run: echo "tag=$(cat tools/workspace/chromium_tag)" >> "$GITHUB_OUTPUT"
+      # GitHub takes a cache whose whole key is one of the keys to restore from before a newer one whose key only starts
+      # with it. So the last of those keys below holds the start of the hash alone, which is no cache's whole key.
+      - id: workspace
+        if: ${{ !inputs.from-nothing }}
+        env:
+          HASH: ${{ hashFiles('tools/workspace/**') }}
+        run: echo "start=${HASH::40}" >> "$GITHUB_OUTPUT"
+      # Each run on main saves its build directory, and main and pull requests start from the newest one that has their
+      # tools/workspace, and rebuild what native/ changes against it, as ci.yml's build jobs do. What a build makes is in
+      # no cache of its own: these builds take 2.5 GB for each commit, which pushed main's build directories out of the
+      # room that GitHub gives the caches, and no run ever read one. The nightly run builds from nothing, which shows a
+      # mistake in an incremental build.
+      - id: cached-objects
         if: ${{ !inputs.from-nothing }}
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ${{ runner.temp }}/native-core
-          key: native-core-${{ env.CONFIG }}-${{ hashFiles('.github/workflows/sanitizers.yml', 'native/**', 'tools/workspace/**') }}
-      - id: tag
-        run: echo "tag=$(cat tools/workspace/chromium_tag)" >> "$GITHUB_OUTPUT"
-      # What the export compiles to changes only with tools/workspace, so main and pull requests reuse the build
-      # directory that main saved first with it, and rebuild only native/. The nightly run builds from nothing, which
-      # shows a mistake in an incremental build.
-      - id: cached-objects
-        if: steps.cached-build.outputs.cache-hit != 'true' && !inputs.from-nothing
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
           path: ${{ runner.temp }}/export/chromium-${{ steps.tag.outputs.tag }}/src/out/${{ env.CONFIG }}
-          key: native-objects-${{ env.CONFIG }}-${{ hashFiles('tools/workspace/**') }}
+          key: native-objects-${{ env.CONFIG }}-${{ hashFiles('tools/workspace/**') }}-run${{ github.run_id }}
+          restore-keys: |
+            native-objects-${{ env.CONFIG }}-${{ hashFiles('tools/workspace/**') }}-
+            native-objects-${{ env.CONFIG }}-${{ steps.workspace.outputs.start }}
       - name: Build the native core
-        if: steps.cached-build.outputs.cache-hit != 'true'
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
         run: |
-          set -o pipefail
-          uv run tools/workspace/export.py build "$RUNNER_TEMP/export" --config "$CONFIG" | tee "$RUNNER_TEMP/build.log"
-          build_dir="$(dirname "$(tail -n 1 "$RUNNER_TEMP/build.log")")"
+          build_dir="$RUNNER_TEMP/export/chromium-$TAG/src/out/$CONFIG"
+          # Without the times of the files that have not changed, ninja would build all of native/ again.
+          uv run tools/source_times.py restore "$build_dir"
+          uv run tools/workspace/export.py build "$RUNNER_TEMP/export" --config "$CONFIG"
+          uv run tools/source_times.py record "$build_dir"
           mkdir "$RUNNER_TEMP/native-core"
           for file in $FILES; do
             cp "$build_dir/$file" "$RUNNER_TEMP/native-core"
           done
           # Without this a report names no source lines, and the toolchain is not cached.
           cp "$build_dir/../../third_party/llvm-build/Release+Asserts/bin/llvm-symbolizer" "$RUNNER_TEMP/native-core"
-      # Before the tests, so that a test that fails does not waste the build. Only main saves: these builds take
-      # 460 MB for each commit, and a pull request that runs again rebuilds them from main's build directories in under
-      # a minute.
-      - if: steps.cached-build.outputs.cache-hit != 'true' && github.event_name != 'pull_request' && !inputs.from-nothing
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ runner.temp }}/native-core
-          key: ${{ steps.cached-build.outputs.cache-primary-key }}
-      # Only main saves a build directory, the first time it builds with a tools/workspace.
-      - if: steps.cached-build.outputs.cache-hit != 'true' && github.event_name != 'pull_request' && steps.cached-objects.outputs.cache-hit != 'true' && !inputs.from-nothing
+      # Before the tests, so that a test that fails does not waste the build. Only main saves a build directory, each time
+      # it builds. build-directory-caches.yml deletes the ones before it.
+      - if: github.ref == 'refs/heads/main' && !inputs.from-nothing
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/export/chromium-${{ steps.tag.outputs.tag }}/src/out/${{ env.CONFIG }}
@@ -379,9 +391,16 @@ jobs:
         env:
           ASAN_OPTIONS: detect_leaks=1:external_symbolizer_path=${{ runner.temp }}/native-core/llvm-symbolizer
           UBSAN_OPTIONS: external_symbolizer_path=${{ runner.temp }}/native-core/llvm-symbolizer
+      - name: Decode web fonts, whole and broken
+        if: env.TESTS == 'library'
+        run: |
+          "$RUNNER_TEMP/native-core/web_font_decoder_test" native/test/web_font_corpus
+        env:
+          ASAN_OPTIONS: detect_leaks=1:external_symbolizer_path=${{ runner.temp }}/native-core/llvm-symbolizer
+          UBSAN_OPTIONS: external_symbolizer_path=${{ runner.temp }}/native-core/llvm-symbolizer
       - name: Run the Page program's tests
         if: env.TESTS == 'page'
-        run: uv run pytest tests/test_page_program.py -rs tests/test_page_abort.py tests/test_page_bindings.py tests/test_page_button_commands.py tests/test_page_common_members.py tests/test_page_computed_style.py tests/test_page_computed_style_map.py tests/test_page_conditional_rules.py tests/test_page_constraint_validation.py tests/test_page_css.py tests/test_page_cssom.py tests/test_page_cssom_constructed.py tests/test_page_cssom_declarations.py tests/test_page_cssom_more_rules.py tests/test_page_custom_elements.py tests/test_page_document.py tests/test_page_document_encodings.py tests/test_page_file_lists.py tests/test_page_fonts.py tests/test_page_form_associated.py tests/test_page_form_data_set.py tests/test_page_form_owners.py tests/test_page_form_post.py tests/test_page_form_submission.py tests/test_page_geometry.py tests/test_page_geometry_interfaces.py tests/test_page_input_colors.py tests/test_page_input_image.py tests/test_page_input_temporal.py tests/test_page_input_value_warnings.py tests/test_page_input_values.py tests/test_page_known_gaps.py tests/test_page_label_activation.py tests/test_page_layout.py tests/test_page_media.py tests/test_page_observable.py tests/test_page_parse_html.py tests/test_page_performance.py tests/test_page_positional_html.py tests/test_page_probe.py tests/test_page_reachable_objects.py tests/test_page_registered_properties.py tests/test_page_sanitizer.py tests/test_page_select_options.py tests/test_page_selected_content.py tests/test_page_set_html.py tests/test_page_shadow_dom.py tests/test_page_stream_html.py tests/test_page_style_layout.py tests/test_page_style_paint.py tests/test_page_style_property_maps.py tests/test_page_text_controls.py tests/test_page_text_encoding.py tests/test_page_trusted_types.py tests/test_page_typed_om_values.py
+        run: uv run pytest tests/test_page_program.py -rs tests/test_page_abort.py tests/test_page_bindings.py tests/test_page_button_commands.py tests/test_page_common_members.py tests/test_page_computed_style.py tests/test_page_computed_style_map.py tests/test_page_conditional_rules.py tests/test_page_constraint_validation.py tests/test_page_css.py tests/test_page_cssom.py tests/test_page_cssom_constructed.py tests/test_page_cssom_declarations.py tests/test_page_cssom_more_rules.py tests/test_page_custom_elements.py tests/test_page_document.py tests/test_page_document_encodings.py tests/test_page_file_lists.py tests/test_page_fonts.py tests/test_page_form_associated.py tests/test_page_form_data_set.py tests/test_page_form_owners.py tests/test_page_form_post.py tests/test_page_form_submission.py tests/test_page_geometry.py tests/test_page_geometry_interfaces.py tests/test_page_inner_text.py tests/test_page_input_colors.py tests/test_page_input_image.py tests/test_page_input_temporal.py tests/test_page_input_value_warnings.py tests/test_page_input_values.py tests/test_page_known_gaps.py tests/test_page_label_activation.py tests/test_page_layout.py tests/test_page_media.py tests/test_page_observable.py tests/test_page_parse_html.py tests/test_page_performance.py tests/test_page_positional_html.py tests/test_page_probe.py tests/test_page_reachable_objects.py tests/test_page_registered_properties.py tests/test_page_sanitizer.py tests/test_page_select_options.py tests/test_page_selected_content.py tests/test_page_set_html.py tests/test_page_shadow_dom.py tests/test_page_stream_html.py tests/test_page_style_details.py tests/test_page_style_layout.py tests/test_page_style_paint.py tests/test_page_style_property_maps.py tests/test_page_text_controls.py tests/test_page_text_encoding.py tests/test_page_trusted_types.py tests/test_page_typed_om_values.py
         env:
           MITTO_PAGE_PROGRAM: ${{ runner.temp }}/native-core/mitto_page
           ASAN_OPTIONS: detect_leaks=1:external_symbolizer_path=${{ runner.temp }}/native-core/llvm-symbolizer
@@ -422,34 +441,16 @@ jobs:
         env:
           ASAN_OPTIONS: detect_leaks=1:external_symbolizer_path=${{ runner.temp }}/native-core/llvm-symbolizer
           UBSAN_OPTIONS: external_symbolizer_path=${{ runner.temp }}/native-core/llvm-symbolizer
-      - name: Fuzz the code that reads a Session's settings, a request's options, cookies, a SOCKS5 proxy's answers, client hints, a response's signatures, a Content-Security-Policy, what Opaque Response Blocking sniffs, HTML, media queries, style sheets, selectors and what a Page sends
+      - name: Fuzz the code that reads a Session's settings, a request's options, cookies, a SOCKS5 proxy's answers, client hints, a response's signatures, a Content-Security-Policy, what Opaque Response Blocking sniffs, HTML, media queries, style sheets, selectors, web fonts and what a Page sends
         if: env.TESTS == 'fuzz'
-        run: |
-          mkdir "$RUNNER_TEMP/crashes"
-          for target in session_settings request_options cookies socks5_auth client_hints sri_message_signatures content_security_policy orb html_tokenizer media_query css_parser css_selector page_messages; do
-            mkdir "$RUNNER_TEMP/corpus-$target"
-            "$RUNNER_TEMP/native-core/${target}_fuzzer" \
-              -max_total_time="$FUZZ_SECONDS" \
-              -dict="native/test/${target}_fuzzer.dict" \
-              -artifact_prefix="$RUNNER_TEMP/crashes/$target-" \
-              "$RUNNER_TEMP/corpus-$target" "native/test/${target}_corpus"
-          done
+        run: .github/fuzz.sh session_settings request_options cookies socks5_auth client_hints sri_message_signatures content_security_policy orb html_tokenizer media_query css_parser css_selector web_font page_messages
         env:
           ASAN_OPTIONS: detect_leaks=1:external_symbolizer_path=${{ runner.temp }}/native-core/llvm-symbolizer
           # A pull request only checks that new code does not fail quickly. main and the nightly run look harder.
           FUZZ_SECONDS: ${{ github.event_name == 'pull_request' && 60 || 300 }}
       - name: Fuzz the tree builder, the XML parsers, XPath and XSLT
         if: env.TESTS == 'runtime-fuzz'
-        run: |
-          mkdir "$RUNNER_TEMP/crashes"
-          for target in html_tree_builder xml_parser xpath xslt; do
-            mkdir "$RUNNER_TEMP/corpus-$target"
-            "$RUNNER_TEMP/native-core/${target}_fuzzer" \
-              -max_total_time="$FUZZ_SECONDS" \
-              -dict="native/test/${target}_fuzzer.dict" \
-              -artifact_prefix="$RUNNER_TEMP/crashes/$target-" \
-              "$RUNNER_TEMP/corpus-$target" "native/test/${target}_corpus"
-          done
+        run: .github/fuzz.sh html_tree_builder xml_parser xpath xslt
         env:
           ASAN_OPTIONS: detect_leaks=1:external_symbolizer_path=${{ runner.temp }}/native-core/llvm-symbolizer
           FUZZ_SECONDS: ${{ github.event_name == 'pull_request' && 60 || 300 }}
