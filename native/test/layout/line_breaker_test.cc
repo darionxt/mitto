@@ -1,4 +1,5 @@
 // Copyright 2017 The Chromium Authors
+// Copyright 2016 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -7,6 +8,8 @@
 // inline_layout_algorithm_test.cc.
 //
 // Upstream: third_party/blink/renderer/core/layout/inline/line_breaker_test.cc
+// Upstream: third_party/blink/renderer/core/layout/inline/inline_node_test.cc
+// Upstream: third_party/blink/renderer/core/layout/inline/inline_layout_algorithm_test.cc
 
 #include "mitto/layout/inline/line_breaker.h"
 
