@@ -301,6 +301,22 @@ TEST(CustomPropertyTest, UrlsOfImages) {
   }
 }
 
+// Chrome 157 resolves the URL of a <url> alone.
+TEST(CustomPropertyTest, RelativeUrls) {
+  const std::string rules =
+      base::StrCat({Rule("--initial-image", "<image>", "url(a)"),
+                    Rule("--image", "<image>", "url(data:,a)"),
+                    Rule("--images", "<image>+", "url(data:,a)"),
+                    Rule("--url", "<url>", "url(data:,a)")});
+  TestCascade cascade({.properties = rules});
+  cascade.Add("--image: url(a); --images: url(a) url(b); --url: url(a)");
+  cascade.Apply();
+  EXPECT_EQ(cascade.ComputedValue("--initial-image"), "url(\"a\")");
+  EXPECT_EQ(cascade.ComputedValue("--image"), "url(\"a\")");
+  EXPECT_EQ(cascade.ComputedValue("--images"), "url(\"a\") url(\"b\")");
+  EXPECT_NE(cascade.ComputedValue("--url"), "url(\"a\")");
+}
+
 // Chrome 157 drops the function, so that no property takes the value as an
 // image.
 TEST(CustomPropertyTest, ImageSet) {

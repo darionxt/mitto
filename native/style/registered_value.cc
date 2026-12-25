@@ -137,7 +137,9 @@ scoped_refptr<const CssValue> ComputeRegisteredValue(
   if (const auto* const primitive = DynamicTo<CssPrimitiveValue>(&value)) {
     return ComputePrimitiveValue(*primitive, context.length_resolver);
   }
-  if (const auto* const uri = DynamicTo<CssUriValue>(&value)) {
+  // An <image> is no CSSURIValue in Blink, so its URL stays as written.
+  if (const auto* const uri = DynamicTo<CssUriValue>(&value);
+      uri && !uri->is_registered_image()) {
     return parser_context ? uri->ComputedCssValue(parser_context->BaseUrl(),
                                                   parser_context->Encoding())
                           : uri->ComputedCssValue(GURL(), /*encoding=*/{});
