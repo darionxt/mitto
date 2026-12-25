@@ -108,6 +108,13 @@ TEST(SelectionInDomTreeTest, Kinds) {
   EXPECT_TRUE(SelectionInDomTree::FromBaseAndExtent(Position(),
                                                     selection.anchor) == caret);
 
+  // Two ways to name one point make a caret at the anchor's.
+  const Position before = Position::BeforeNode(*selection.anchor.AnchorNode());
+  EXPECT_FALSE(before == before.ToOffsetInAnchor());
+  EXPECT_TRUE(SelectionInDomTree::FromBaseAndExtent(
+                  before, before.ToOffsetInAnchor()) ==
+              SelectionInDomTree::Collapsed(before));
+
   const SelectionInDomTree none =
       SelectionInDomTree::FromBaseAndExtent(Position(), Position());
   EXPECT_TRUE(none.IsNone());

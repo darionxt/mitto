@@ -49,7 +49,8 @@ struct SelectionInDomTree {
   // A selection collapsed at `position`.
   static SelectionInDomTree Collapsed(const Position& position);
   // SelectionTemplate::Builder::SetBaseAndExtentDeprecated(): from `anchor` to
-  // `focus`, collapsed at the one that is not null, or none.
+  // `focus`, collapsed at `anchor` if both are the same point, at the one that
+  // is not null, or none.
   static SelectionInDomTree FromBaseAndExtent(const Position& anchor,
                                               const Position& focus);
 

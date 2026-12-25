@@ -2,8 +2,7 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
-// Where a caret may stand. A document that no window shows has nothing
-// editable, so the places at an edge of what can be edited are the Page tests'.
+// Where a caret may stand.
 //
 // Upstream: third_party/blink/renderer/core/editing/visible_units_test.cc
 // Upstream: third_party/blink/renderer/core/editing/editing_utilities_test.cc
@@ -83,6 +82,32 @@ TEST(VisibleUnitsTest, EmptyEditingHost) {
   EXPECT_TRUE(IsVisuallyEquivalentCandidate(start));
   EXPECT_EQ(Canonical(start), Dump(start));
   EXPECT_FALSE(IsVisuallyEquivalentCandidate(Position(plain, 0)));
+}
+
+// A box whose content is hidden counts as one without height, so a block with
+// nothing else in it has a caret at its start, as an empty one of its height.
+TEST(VisibleUnitsTest, HiddenContentInBlock) {
+  const EditingDocument document(
+      u"<div id=block><div style='content-visibility: hidden; height: 20px'>"
+      u"abc</div></div>");
+  const Element& block = document.ById(u"block");
+  EXPECT_EQ(To<LayoutBox>(block.GetLayoutObject())->StitchedSize().height,
+            LayoutUnit(20));
+  const Position start(block, 0);
+  EXPECT_TRUE(IsVisuallyEquivalentCandidate(start));
+  EXPECT_EQ(Canonical(start), Dump(start));
+}
+
+// The place after an image is the same point as the one that is asked for,
+// and a caret stands there in a shadow tree as in the document's.
+TEST(VisibleUnitsTest, SamePointInShadowTree) {
+  const EditingDocument document(
+      u"<p id=p><img width=10 height=10>ab</p>"
+      u"<div id=host><template shadowrootmode=open>"
+      u"<p id=p><img width=10 height=10>ab</p></template></div>");
+  EXPECT_EQ(Canonical(Position(document.ById(u"p"), 1)), "IMG@afterAnchor");
+  EXPECT_EQ(Canonical(Position(document.ById(u"host", u"p"), 1)),
+            "IMG@afterAnchor");
 }
 
 // For http://crbug.com/695317

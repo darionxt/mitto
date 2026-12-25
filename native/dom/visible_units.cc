@@ -113,8 +113,8 @@ bool IsEmptyInline(const LayoutInline& inline_object) {
 // the text node. It seems weird to return false in this case.
 bool HasRenderedNonAnonymousDescendantsWithHeight(
     const LayoutObject& layout_object) {
-  // Blink also asks whether a display lock keeps the box from being painted.
-  // Here nothing in a locked element has a box.
+  // Blink also asks whether a display lock keeps `layout_object` from being
+  // painted, which has no descendants then, as nothing in a locked box has one.
   if (const auto* const block_flow =
           DynamicTo<LayoutBlockFlow>(&layout_object)) {
     // Returns false for empty content editable, e.g.
@@ -144,7 +144,7 @@ bool HasRenderedNonAnonymousDescendantsWithHeight(
         return true;
       }
     } else if (const auto* const box = DynamicTo<LayoutBox>(descendant)) {
-      if (HasLogicalHeight(*box)) {
+      if (HasLogicalHeight(*box) && !box->ChildLayoutBlockedByDisplayLock()) {
         return true;
       }
     } else if (const auto* const inline_object =
@@ -486,7 +486,8 @@ Position MostBackwardOrForwardCaretPosition(
   }
 
   // Adjust the candidate to avoid crossing shadow boundaries.
-  const SelectionInDomTree selection{position, candidate};
+  const auto selection =
+      SelectionInDomTree::FromBaseAndExtent(position, candidate);
   if (selection.IsCaret()) {
     return candidate;
   }

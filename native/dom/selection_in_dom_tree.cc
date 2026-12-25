@@ -38,7 +38,9 @@ SelectionInDomTree SelectionInDomTree::FromBaseAndExtent(
   if (focus.IsNull()) {
     return Collapsed(anchor);
   }
-  return {anchor, focus};
+  // SelectionTemplate::Builder::Extend().
+  return anchor.IsEquivalent(focus) ? Collapsed(anchor)
+                                    : SelectionInDomTree{anchor, focus};
 }
 
 bool SelectionInDomTree::IsAnchorFirst() const {
