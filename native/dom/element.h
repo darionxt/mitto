@@ -144,6 +144,7 @@ class CachedAttrAssociatedElements final
   v8::TracedReference<v8::Array> array;
 };
 
+class OutOfFlowData;
 struct ContainerSize;
 struct HtmlSettingOptions;
 class TrustedHTMLParserOptions;
@@ -655,12 +656,11 @@ class Element : public Node {
   // Element::EnsureComputedStyle(): brings the style up to date and gives it
   // whether there is a box or not. Null out of the flat tree of a document that
   // its window shows.
-  const ComputedStyle* EnsureComputedStyle();
-  // The same for a pseudo-element of it, as
-  // StyleEngine::EnsurePseudoElementStyle() has it, or for the element itself
-  // with kPseudoIdNone.
-  const ComputedStyle* EnsureComputedStyle(PseudoId pseudo_id,
-                                           std::u16string_view argument);
+  // For a `pseudo_id` it is that of a pseudo-element, as
+  // StyleEngine::EnsurePseudoElementStyle() has it.
+  const ComputedStyle* EnsureComputedStyle(
+      PseudoId pseudo_id = kPseudoIdNone,
+      std::u16string_view argument = std::u16string_view());
   // For StyleEngine: the style of one version of the document, or null.
   const ComputedStyle* ComputedStyleOf(uint64_t version) const {
     return computed_style_version_ == version ? computed_style_.get() : nullptr;
@@ -717,6 +717,16 @@ class Element : public Node {
   // size are made again when that has a size.
   void ForgetContainerSize();
   void ClearContainerSize();
+  // Which of its position-try-fallbacks fit, or null.
+  OutOfFlowData* GetOutOfFlowData() const { return out_of_flow_data_.get(); }
+  OutOfFlowData& EnsureOutOfFlowData();
+  void ClearOutOfFlowData();
+  // The anchor that its box has without a name: the element that invoked a
+  // popover, or that of a pseudo-element. Null for none.
+  Element* ImplicitAnchorElement() const;
+  // Whether it has been such an anchor, so that layout keeps its place.
+  bool MayBeImplicitAnchor() const { return may_be_implicit_anchor_; }
+  void SetMayBeImplicitAnchor();
   // What an element that loads something for its box does at
   // Element::AttachLayoutTree(), which made the element's boxes, and at
   // Element::DetachLayoutTree(), after which it has none. Neither may change
@@ -1183,6 +1193,7 @@ class Element : public Node {
   std::optional<std::u16string> nonce_;
   bool has_duplicate_attribute_ = false;
   bool finished_parsing_children_ = true;
+  bool may_be_implicit_anchor_ = false;
   // Those of Blink's UserActionElementSet.
   bool is_focused_ = false;
   bool has_focus_within_ = false;
@@ -1216,6 +1227,7 @@ class Element : public Node {
   scoped_refptr<const ComputedStyle> box_style_;
   cppgc::Member<PseudoElementData> pseudo_elements_;
   std::unique_ptr<ContainerSize> container_size_;
+  std::unique_ptr<OutOfFlowData> out_of_flow_data_;
   // Null until a random() of the element's own asks for a value.
   std::unique_ptr<std::map<std::u16string, double>> random_base_values_;
 };

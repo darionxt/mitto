@@ -118,11 +118,17 @@
 #include <variant>
 
 #include "base/check.h"
+#include "base/memory/ref_counted.h"
 #include "base/memory/values_equivalent.h"
 #include "base/strings/string_util.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/css/computed_style_base_constants.h"
+#include "mitto/css/css_parser_mode.h"
+#include "mitto/css/css_property_id.h"
+#include "mitto/css/css_property_value.h"
+#include "mitto/css/css_property_value_set.h"
 #include "mitto/css/css_value_id.h"
+#include "mitto/css/style_rule.h"
 #include "mitto/dom/container_query_evaluator.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
@@ -131,9 +137,11 @@
 #include "mitto/dom/layout_tree_builder.h"
 #include "mitto/dom/layout_tree_builder_traversal.h"
 #include "mitto/dom/node.h"
+#include "mitto/dom/out_of_flow_data.h"
 #include "mitto/dom/pseudo_element.h"
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/style_engine.h"
+#include "mitto/dom/style_resolver.h"
 #include "mitto/dom/text.h"
 #include "mitto/dom/user_agent_part.h"
 #include "mitto/dom/whitespace_attacher.h"
@@ -148,9 +156,12 @@
 #include "mitto/layout/layout_quote.h"
 #include "mitto/layout/layout_view.h"
 #include "mitto/layout/scrollbars.h"
+#include "mitto/style/anchor_evaluator.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
+#include "mitto/style/computed_value_layout.h"
 #include "mitto/style/content_data.h"
+#include "mitto/style/style_anchor_types.h"
 #include "third_party/abseil-cpp/absl/container/flat_hash_set.h"
 
 namespace mitto {
@@ -264,6 +275,13 @@ EOverflow OverflowOfViewport(EOverflow overflow) {
   }
 }
 
+// The root of the tree that names in the element's style are of.
+const Node& TreeRootOf(const Element& element) {
+  return element.GetPseudoId() == kPseudoIdNone
+             ? element.TreeRoot()
+             : traversal::ParentElement(element)->TreeRoot();
+}
+
 }  // namespace
 
 BoxTree::BoxTree(Document& document, StyleEngine& style_engine)
@@ -281,6 +299,7 @@ void BoxTree::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(style_engine_);
   visitor->Trace(view_);
   visitor->Trace(body_of_root_);
+  visitor->Trace(positioned_element_);
 }
 
 void BoxTree::Update() {
@@ -314,6 +333,26 @@ void BoxTree::Update() {
   }
   body_of_root_ = document_->FirstBodyElement();
   PropagateStyleToViewport();
+  if (style_engine_->TakeHasNewPositionTryRules()) {
+    InvalidatePositionTry();
+  }
+}
+
+void BoxTree::InvalidatePositionTry() {
+  for (LayoutObject* object = view_; object;
+       object = object->NextInPreOrder()) {
+    const PositionTryFallbacks* const fallbacks =
+        object->IsOutOfFlowPositioned()
+            ? object->Style().GetPositionTryFallbacks()
+            : nullptr;
+    if (fallbacks &&
+        std::ranges::any_of(fallbacks->Fallbacks(),
+                            [](const PositionTryFallback& fallback) {
+                              return !fallback.rule_name.empty();
+                            })) {
+      object->SetNeedsLayout();
+    }
+  }
 }
 
 void BoxTree::Layout(const PhysicalSize& size) {
@@ -379,14 +418,152 @@ void BoxTree::UpdateForSizeContainer(Element& container,
   }
   known.ClearResults();
   style_engine_->UpdateStylesIn(container, *this);
+  DidUpdateStylesInLayout(container);
+}
+
+bool BoxTree::UpdateForOutOfFlow(Element& element,
+                                 const PositionTryFallback* fallback,
+                                 AnchorEvaluator& anchor_evaluator) {
+  // TrySetFromFallback().
+  scoped_refptr<const CssPropertyValueSet> try_set;
+  const CssPropertyValueSet* try_tactics_set = nullptr;
+  if (fallback) {
+    if (!fallback->position_area.IsNone()) {
+      try_set = base::MakeRefCounted<CssPropertyValueSet>(
+          std::vector<CssPropertyValue>{CssPropertyValue(
+              CssPropertyName(CssPropertyId::kPositionArea),
+              computed_value_conversion::ValueOf(fallback->position_area,
+                                                 *element.BoxStyle()))},
+          CssParserMode::kHtmlStandardMode);
+    } else if (!fallback->rule_name.empty()) {
+      const StyleRulePositionTry* const rule =
+          style_engine_->FindPositionTryRule(fallback->rule_name,
+                                             &TreeRootOf(element));
+      if (!rule) {
+        return false;
+      }
+      try_set = base::WrapRefCounted(&rule->Properties());
+    }
+    try_tactics_set = try_value_flips_.FlipSet(
+        fallback->tactics,
+        anchor_evaluator.ContainerWritingDirection().GetWritingMode());
+  }
+
+  // ApplyAnchoredChanges(). All styles in the element are made again below,
+  // whether or not a query in it asks for the fallback.
+  if (fallback &&
+      element.BoxStyle()->IsContainerForAnchoredContainerQueries()) {
+    element.EnsureOutOfFlowData().SetAnchoredFallback(
+        *fallback, anchor_evaluator.ContainerWritingDirection());
+  } else if (OutOfFlowData* const data = element.GetOutOfFlowData()) {
+    data->ClearAnchoredFallback();
+  }
+
+  positioned_element_ = &element;
+  style_engine_->UpdateStylesForOutOfFlow(element,
+                                          {.anchor_evaluator = anchor_evaluator,
+                                           .try_set = try_set.get(),
+                                           .try_tactics_set = try_tactics_set},
+                                          *this);
+  positioned_element_ = nullptr;
+  DidUpdateStylesInLayout(element);
+  return true;
+}
+
+void BoxTree::DidUpdateStylesInLayout(const Element& element) {
   Rebuild();
   Element& root = *document_->DocumentElement();
   if (has_quotes_) {
     UpdateQuotes(root, /*depth=*/0);
   }
-  if (&container == &root) {
+  if (&element == &root) {
     PropagateStyleToViewport();
   }
+}
+
+std::vector<scoped_refptr<const CssPropertyValueSet>> BoxTree::FindTrySets(
+    const Element& element,
+    const PositionTryFallbacks& fallbacks) const {
+  std::vector<scoped_refptr<const CssPropertyValueSet>> try_sets;
+  for (const PositionTryFallback& fallback : fallbacks.Fallbacks()) {
+    const StyleRulePositionTry* const rule =
+        fallback.rule_name.empty()
+            ? nullptr
+            : style_engine_->FindPositionTryRule(fallback.rule_name,
+                                                 &TreeRootOf(element));
+    try_sets.push_back(rule ? base::WrapRefCounted(&rule->Properties())
+                            : nullptr);
+  }
+  return try_sets;
+}
+
+void BoxTree::SetChosenFallback(Element& element,
+                                const PositionTryFallbacks& fallbacks,
+                                std::optional<size_t> index) {
+  // Where the box's own style fits and no other has counted, there is nothing
+  // to remember yet, but a later change may have it take one.
+  const bool has_nothing = !index && !element.GetOutOfFlowData();
+  if (has_nothing || element.EnsureOutOfFlowData().SetPendingFallback(
+                         base::WrapRefCounted(&fallbacks),
+                         FindTrySets(element, fallbacks), index)) {
+    document_->RequestLayoutInFrame(LayoutReason::kPositionFallbacks);
+  }
+}
+
+bool BoxTree::UpdateLastSuccessfulFallbacks() {
+  has_position_try_fallbacks_ = false;
+  bool is_invalidated = false;
+  // Those that have no box any more too.
+  NodeVector nodes;
+  document_->CollectShadowIncludingInclusiveDescendants(nodes);
+  for (Node* const node : nodes) {
+    if (!node->IsElementNode()) {
+      continue;
+    }
+    Element& element = static_cast<Element&>(*node);
+    is_invalidated |= UpdateLastSuccessfulFallback(element);
+    if (element.HasPseudoElements()) {
+      for (const PseudoId pseudo_id : kElementChildPseudoOrder) {
+        Element* const pseudo_element =
+            pseudo_id == kPseudoIdNone ? nullptr
+                                       : element.GetPseudoElement(pseudo_id);
+        if (pseudo_element) {
+          is_invalidated |= UpdateLastSuccessfulFallback(*pseudo_element);
+        }
+      }
+    }
+  }
+  return is_invalidated;
+}
+
+bool BoxTree::UpdateLastSuccessfulFallback(Element& element) {
+  LayoutObject* const box = element.GetLayoutObject();
+  const ComputedStyle* const style =
+      box && box->IsOutOfFlowPositioned() ? &box->Style() : nullptr;
+  const PositionTryFallbacks* const fallbacks =
+      style ? style->GetPositionTryFallbacks() : nullptr;
+  if (fallbacks) {
+    has_position_try_fallbacks_ = true;
+  }
+  OutOfFlowData* const data = element.GetOutOfFlowData();
+  if (!data) {
+    return false;
+  }
+  if (!box && IsInHiddenContent(element)) {
+    // Blink keeps its box, and what fitted last with it, which counts again
+    // once the box is back.
+    if (data->HasLastSuccessfulFallback()) {
+      has_position_try_fallbacks_ = true;
+    }
+    return false;
+  }
+  if (!data->ApplyPendingFallback(style, fallbacks
+                                             ? FindTrySets(element, *fallbacks)
+                                             : OutOfFlowData::TrySets())) {
+    return false;
+  }
+  box->SetNeedsLayout();
+  return true;
 }
 
 void BoxTree::Detach() {
@@ -452,6 +629,13 @@ bool BoxTree::UpdateOwnStyle(Element& element, const ComputedStyle& style) {
     element.ClearContainerSize();
     style_engine_->ClearStylesIn(element);
   }
+  if (element.GetOutOfFlowData() && old_style &&
+      (!style.HasOutOfFlowPosition() ||
+       !base::ValuesEquivalent(old_style->GetPositionTryFallbacks(),
+                               style.GetPositionTryFallbacks()))) {
+    // Both invalidate the fallback that fit last.
+    document_->RequestLayoutInFrame(LayoutReason::kPositionFallbacks);
+  }
   if (reattach) {
     SetNeedsReattachLayoutTree(element);
   } else if (element.GetLayoutObject() && old_style != &style) {
@@ -484,22 +668,30 @@ void BoxTree::UpdatePseudoElement(Element& element,
         bindings::MakeGarbageCollected<PseudoElement>(element, pseudo_id);
     element.SetPseudoElement(pseudo_id, pseudo_element);
   }
-  has_quotes_ = has_quotes_ || HasQuote(pseudo_style->Content());
   if (reattach) {
     pseudo_element->BoxState().needs_reattach = true;
   }
-  UpdateOwnStyle(*pseudo_element, *pseudo_style);
+  DidUpdateStyleOfPseudoElement(*pseudo_element, *pseudo_style);
+}
+
+void BoxTree::DidUpdateStyleOfPseudoElement(PseudoElement& element,
+                                            const ComputedStyle& style) {
+  has_quotes_ = has_quotes_ || HasQuote(style.Content());
+  if (style.MayUseImplicitAnchor()) {
+    traversal::ParentElement(element)->SetMayBeImplicitAnchor();
+  }
+  UpdateOwnStyle(element, style);
 }
 
 void BoxTree::DidLoseStyle(Element& element) {
   if (element.BoxStyle()) {
     // This marks the siblings that are white space.
-    DetachWithSizes(element);
+    DetachWithSizes(element, DetachKind::kReattach);
   }
 }
 
-void BoxTree::DetachWithSizes(Node& node) {
-  DetachLayoutTree(node);
+void BoxTree::DetachWithSizes(Node& node, DetachKind kind) {
+  DetachLayoutTree(node, kind);
   if (node.IsElementNode() && style_engine_->StyleAffectedByLayout()) {
     style_engine_->ClearStylesIn(static_cast<Element&>(node));
   }
@@ -566,7 +758,7 @@ void BoxTree::DetachFormerChildren(Element& element,
                                    bool has_hidden) {
   const auto detach = [&](Node& node) {
     if (has_hidden) {
-      DetachLayoutTree(node, ContainerSizes::kKeep);
+      DetachLayoutTree(node, DetachKind::kHidden);
     } else {
       DetachWithSizes(node);
     }
@@ -683,7 +875,10 @@ void BoxTree::UpdateStyleOfBox(Element& element,
   if (needs_reinsert) {
     box.Remove();
   }
-  box.SetStyle(std::move(layout_style));
+  // The box that a layout is at must not be marked for another one.
+  box.SetStyle(std::move(layout_style), &element == positioned_element_
+                                            ? ApplyStyleChanges::kNo
+                                            : ApplyStyleChanges::kYes);
   if (needs_reinsert) {
     traversal::ParentLayoutObject(element)->AddChild(
         &box, traversal::NextSiblingLayoutObject(element));

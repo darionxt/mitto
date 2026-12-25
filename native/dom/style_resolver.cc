@@ -797,6 +797,28 @@ void AdjustLocaleOfQuoteMark(const Element& quote,
       std::move(description), engine.GetFontCache(), engine.GetFontSelector()));
 }
 
+// StyleResolver::MatchPositionTryRules(): adds what layout tries, which goes
+// over every rule and the style attribute.
+void MatchPositionTryRules(const PositioningContext* positioning,
+                           MatchResult& result) {
+  if (!positioning) {
+    return;
+  }
+  if (positioning->try_set) {
+    result.AddMatchedProperties(
+        {.properties = base::WrapRefCounted(positioning->try_set),
+         .origin = CascadeOrigin::kAuthor,
+         .property_filter = ValidPropertyFilter::kPositionTry,
+         .is_try_style = true});
+  }
+  if (positioning->try_tactics_set) {
+    result.AddMatchedProperties(
+        {.properties = base::WrapRefCounted(positioning->try_tactics_set),
+         .origin = CascadeOrigin::kAuthor,
+         .is_try_tactics_style = true});
+  }
+}
+
 // LayoutView::SubtractUnconditionalScrollbarsFromViewportUnits(): the root's
 // scrollbars, where it has a style already, narrow the viewport of all others.
 CssToLengthConversionData::ViewportSize ViewportSizeFor(
@@ -809,15 +831,6 @@ CssToLengthConversionData::ViewportSize ViewportSizeFor(
   return size;
 }
 
-// StyleResolver::ApplyAnchorData(): tells layout of anchor() and anchor-size(),
-// also of one whose declaration is invalid without an anchor.
-void ApplyAnchorData(StyleResolverState& state) {
-  if (state.length_conversion_flags() &
-      CssToLengthConversionData::kAnchorRelative) {
-    state.builder().SetHasAnchorFunctions();
-  }
-}
-
 // What the style of `element` starts from, or that of its pseudo-element.
 // `context` outlives it.
 StyleResolverState::Options StateOptions(const Element& element,
@@ -826,6 +839,7 @@ StyleResolverState::Options StateOptions(const Element& element,
                                          PseudoId pseudo_id,
                                          const StyleParents& parents,
                                          const StyleEngine& engine,
+                                         const PositioningContext* positioning,
                                          bool is_generated = false) {
   const bool is_element = pseudo_id == kPseudoIdNone;
   Document& document = engine.GetDocument();
@@ -834,6 +848,8 @@ StyleResolverState::Options StateOptions(const Element& element,
       .font_cache = engine.GetFontCache(),
       .font_selector = engine.GetFontSelector(),
       .element = context,
+      .anchor_evaluator =
+          positioning ? &positioning->anchor_evaluator : nullptr,
       .initial_style = engine.InitialStyle(),
       .parent_style = parents.parent,
       .layout_parent_style = parents.layout_parent,
@@ -887,19 +903,23 @@ void SetZoomedInitialLineWidths(float zoom, ComputedStyleBuilder& builder) {
   builder.SetInitialGapRuleWidth(line_width);
 }
 
-scoped_refptr<const ComputedStyle> ResolveStyle(Element& element,
-                                                const UserAgentPart* part,
-                                                const StyleParents& parents,
-                                                bool is_in_display_none,
-                                                StyleEngine& engine) {
+scoped_refptr<const ComputedStyle> ResolveStyle(
+    Element& element,
+    const UserAgentPart* part,
+    const StyleParents& parents,
+    bool is_in_display_none,
+    StyleEngine& engine,
+    const PositioningContext* positioning) {
   MatchResult match_result;
   RuleMatcher(element, part, kPseudoIdNone, /*pseudo_argument=*/{},
               /*element_style=*/nullptr, engine, match_result)
       .MatchAllRules();
 
+  MatchPositionTryRules(positioning, match_result);
+
   const ElementContext context(element, part, kPseudoIdNone, engine);
-  StyleResolverState state(
-      StateOptions(element, part, context, kPseudoIdNone, parents, engine));
+  StyleResolverState state(StateOptions(element, part, context, kPseudoIdNone,
+                                        parents, engine, positioning));
   ComputedStyleBuilder& builder = state.builder();
   // The cascade sees to the zoom of the element's own.
   if (parents.parent.EffectiveZoom() != engine.InitialZoom()) {
@@ -933,7 +953,7 @@ scoped_refptr<const ComputedStyle> ResolveStyle(Element& element,
   if (element.HasHTMLTagName(u"body")) {
     engine.GetDocument().GetTextLinkColors().text = builder.GetCurrentColor();
   }
-  ApplyAnchorData(state);
+  state.ApplyAnchorData();
   return builder.BuildStyle();
 }
 
@@ -1005,11 +1025,14 @@ scoped_refptr<const ComputedStyle> ResolvePseudoElementStyle(
     PseudoId pseudo_id,
     std::u16string_view argument,
     const StyleParents& parents,
-    StyleEngine& engine) {
+    StyleEngine& engine,
+    const PositioningContext* positioning) {
   MatchResult match_result;
   RuleMatcher(element, /*part=*/nullptr, pseudo_id, argument, &parents.parent,
               engine, match_result)
       .MatchAllRules();
+
+  MatchPositionTryRules(positioning, match_result);
 
   // A generated one is an element of its own in Blink, so that it takes the
   // base appearance from around it. Any other asks its element for that, and
@@ -1025,7 +1048,7 @@ scoped_refptr<const ComputedStyle> ResolvePseudoElementStyle(
                                  is_generated);
     StyleResolverState state(StateOptions(element, /*part=*/nullptr, context,
                                           pseudo_id, parents, engine,
-                                          is_generated));
+                                          positioning, is_generated));
     ComputedStyleBuilder& builder = state.builder();
     if (!state.is_for_highlight() &&
         parents.parent.EffectiveZoom() != engine.InitialZoom()) {
@@ -1054,7 +1077,7 @@ scoped_refptr<const ComputedStyle> ResolvePseudoElementStyle(
       }
       builder.SetIsEnsuredInDisplayNone();
     }
-    ApplyAnchorData(state);
+    state.ApplyAnchorData();
     return builder.BuildStyle();
   };
   scoped_refptr<const ComputedStyle> style = resolve(/*is_generated=*/true);
@@ -1070,7 +1093,8 @@ KleeneValue EvaluateContainerStyleFeature(Element& container,
   const bool reads_attributes = container.GetStyleMarks().reads_attributes;
   const ElementContext context(container, part, kPseudoIdNone, engine);
   StyleResolverState::Options options =
-      StateOptions(container, part, context, kPseudoIdNone, parents, engine);
+      StateOptions(container, part, context, kPseudoIdNone, parents, engine,
+                   /*positioning=*/nullptr);
   options.base_style = &style;
   StyleResolverState state(options);
   // Blink looks for the functions of a range in the document's sheets.

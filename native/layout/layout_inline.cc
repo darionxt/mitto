@@ -26,6 +26,7 @@
 #include "base/check_op.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/element.h"
 #include "mitto/layout/inline/inline_cursor.h"
 #include "mitto/layout/layout_block_flow.h"
 #include "mitto/layout/layout_view.h"
@@ -34,11 +35,13 @@ namespace mitto {
 
 namespace {
 
-// Whether what the style paints or adds to the box's size takes a fragment.
+// Whether something of the style takes a fragment: what it paints, what it adds
+// to the box's size, or the name of an anchor.
 bool NeedsBoxFragment(const ComputedStyle& style) {
   if (style.HasBoxDecorationBackground() || style.MayHavePadding() ||
       style.MayHaveMargin() || style.TextBoxTrim() != ETextBoxTrim::kNone ||
-      (style.HasOutline() && style.Visibility() == EVisibility::kVisible)) {
+      (style.HasOutline() && style.Visibility() == EVisibility::kVisible) ||
+      style.AnchorName()) {
     return true;
   }
   switch (style.StyleType()) {
@@ -170,6 +173,11 @@ void LayoutInline::UpdateShouldCreateBoxFragment() {
 }
 
 bool LayoutInline::ComputeInitialShouldCreateBoxFragment() const {
+  if (const Node* const node = GetNode();
+      node && node->IsElementNode() &&
+      static_cast<const Element*>(node)->MayBeImplicitAnchor()) {
+    return true;
+  }
   // The first three have a layer of their own.
   return IsRelPositioned() || IsStickyPositioned() ||
          Style().HasStackingGroupingProperty(/*has_box_reflection=*/false) ||

@@ -40,6 +40,9 @@ class PopoverData final : public cppgc::GarbageCollected<PopoverData> {
   }
   Element* invoker() const { return invoker_.Get(); }
   void set_invoker(Element* invoker) { invoker_ = invoker; }
+  // The invoker that the popover was last shown by, which it keeps as it hides.
+  Element* implicit_anchor() const { return implicit_anchor_.Get(); }
+  void set_implicit_anchor(Element* anchor) { implicit_anchor_ = anchor; }
   bool hiding_this_popover() const { return hiding_this_popover_; }
   void set_hiding_this_popover(bool hiding) { hiding_this_popover_ = hiding; }
 
@@ -69,6 +72,7 @@ class PopoverData final : public cppgc::GarbageCollected<PopoverData> {
   PopoverValueType type_;
   PopoverVisibilityState visibility_state_ = PopoverVisibilityState::kHidden;
   cppgc::Member<Element> invoker_;
+  cppgc::Member<Element> implicit_anchor_;
   bool hiding_this_popover_ = false;
   uint64_t pending_toggle_event_task_ = 0;
   bool pending_toggle_event_started_closed_ = false;

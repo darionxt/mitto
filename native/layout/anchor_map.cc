@@ -1,0 +1,206 @@
+// Copyright 2025 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
+// Upstream: third_party/blink/renderer/core/layout/anchor_map.cc
+// Upstream: third_party/blink/renderer/core/layout/anchor_scope.cc
+// Upstream: third_party/blink/renderer/core/layout/naming_scope.cc
+
+#include "mitto/layout/anchor_map.h"
+
+#include <algorithm>
+
+#include "base/check.h"
+#include "base/hash/hash.h"
+#include "mitto/bindings/script_wrappable.h"
+#include "mitto/dom/element.h"
+#include "mitto/dom/layout_tree_builder_traversal.h"
+#include "mitto/layout/layout_box.h"
+#include "mitto/layout/physical_fragment.h"
+#include "mitto/style/computed_style.h"
+#include "mitto/style/style_anchor_types.h"
+
+namespace mitto {
+
+namespace {
+
+bool IsWithinScope(const std::u16string& name, const StyleNameScope& scope) {
+  switch (scope.GetType()) {
+    case StyleNameScope::Type::kNone:
+      return false;
+    case StyleNameScope::Type::kAll:
+      return true;
+    case StyleNameScope::Type::kNames:
+      return std::ranges::contains(scope.Names(), name);
+  }
+}
+
+// NamingScope::FindScopeElement(), for `anchor-scope`.
+const Element* FindScopeElement(const std::u16string& name,
+                                const Element& start) {
+  for (const Element* element = &start; element;
+       element = layout_tree_builder_traversal::ParentElement(*element)) {
+    const ComputedStyle* const style = element->BoxStyle();
+    if (style && IsWithinScope(name, style->AnchorScope())) {
+      return element;
+    }
+  }
+  return nullptr;
+}
+
+const Element& ElementOf(const LayoutObject& layout_object) {
+  const Node* const node = layout_object.GetNode();
+  CHECK(node && node->IsElementNode());
+  return *static_cast<const Element*>(node);
+}
+
+}  // namespace
+
+// static
+AnchorKey AnchorKey::ForName(const std::u16string& name,
+                             const LayoutObject& user) {
+  DCHECK(!name.empty());
+  AnchorKey key;
+  key.name_ = name;
+  key.element_ = FindScopeElement(name, ElementOf(user));
+  return key;
+}
+
+// static
+AnchorKey AnchorKey::ForImplicitAnchor(const Element& anchor) {
+  AnchorKey key;
+  key.element_ = &anchor;
+  return key;
+}
+
+bool AnchorKey::operator==(const AnchorKey& other) const {
+  return element_ == other.element_ && name_ == other.name_;
+}
+
+size_t AnchorKey::Hash() const {
+  return base::HashCombine(0u, name_, element_.Get());
+}
+
+void AnchorKey::Trace(cppgc::Visitor* visitor) const {
+  visitor->Trace(element_);
+}
+
+AnchorReference::AnchorReference(const Element& element,
+                                 const PhysicalRect& rect,
+                                 bool is_out_of_flow)
+    : rect_(rect), element_(&element), is_out_of_flow_(is_out_of_flow) {}
+
+void AnchorReference::Trace(cppgc::Visitor* visitor) const {
+  visitor->Trace(element_);
+  visitor->Trace(next_);
+}
+
+const LayoutObject* AnchorReference::GetLayoutObject() const {
+  return element_->GetLayoutObject();
+}
+
+AnchorMap::AnchorMap() = default;
+
+AnchorMap::~AnchorMap() = default;
+
+void AnchorMap::Trace(cppgc::Visitor* visitor) const {
+  visitor->Trace(entries_);
+}
+
+void AnchorMap::Entry::Trace(cppgc::Visitor* visitor) const {
+  visitor->Trace(key);
+  visitor->Trace(first);
+}
+
+const AnchorReference* AnchorMap::Find(const LayoutBox& query_box,
+                                       const AnchorKey& key) const {
+  const std::optional<size_t> index = Find(key);
+  if (!index) {
+    return nullptr;
+  }
+  for (const AnchorReference* reference = entries_[*index].first.Get();
+       reference; reference = reference->Next()) {
+    const LayoutObject* const anchor = reference->GetLayoutObject();
+    if (anchor && anchor != &query_box &&
+        (!reference->IsOutOfFlow() || anchor->IsBeforeInPreOrder(query_box))) {
+      return reference;
+    }
+  }
+  return nullptr;
+}
+
+void AnchorMap::Set(const AnchorKey& key,
+                    const LayoutObject& layout_object,
+                    const PhysicalRect& rect,
+                    SetOptions options) {
+  Set(key, bindings::MakeGarbageCollected<AnchorReference>(
+               ElementOf(layout_object), rect,
+               /*is_out_of_flow=*/options == SetOptions::kOutOfFlow));
+}
+
+std::optional<size_t> AnchorMap::Find(const AnchorKey& key) const {
+  const auto [first, last] = index_.equal_range(key.Hash());
+  for (auto it = first; it != last; ++it) {
+    if (entries_[it->second].key == key) {
+      return it->second;
+    }
+  }
+  return std::nullopt;
+}
+
+void AnchorMap::Set(const AnchorKey& key, AnchorReference* reference) {
+  DCHECK(!reference->next_);
+  const std::optional<size_t> index = Find(key);
+  if (!index) {
+    index_.emplace(key.Hash(), entries_.size());
+    entries_.push_back({.key = key, .first = reference});
+    return;
+  }
+
+  // If this is a fragment of the existing |LayoutObject|, unite the rect.
+  Entry& entry = entries_[*index];
+  for (AnchorReference* existing = entry.first.Get(); existing;
+       existing = existing->next_.Get()) {
+    if (existing->element_ == reference->element_) {
+      existing->rect_.Unite(reference->rect_);
+      return;
+    }
+  }
+
+  // When out-of-flow objects are involved, callers can't guarantee the call
+  // order. Insert into the list in the reverse tree order.
+  const LayoutObject* const layout_object = reference->GetLayoutObject();
+  CHECK(layout_object);
+  AnchorReference* previous = nullptr;
+  AnchorReference* next = entry.first.Get();
+  while (next && layout_object->IsBeforeInPreOrder(*next->GetLayoutObject())) {
+    previous = next;
+    next = next->next_.Get();
+  }
+  reference->next_ = next;
+  if (previous) {
+    previous->next_ = reference;
+  } else {
+    entry.first = reference;
+  }
+}
+
+void AnchorMap::SetFromChild(const PhysicalFragment& child,
+                             PhysicalOffset offset,
+                             SetOptions options) {
+  for (const Entry& entry : child.GetAnchorMap()->entries_) {
+    for (const AnchorReference* reference = entry.first.Get(); reference;
+         reference = reference->Next()) {
+      const LayoutObject* const layout_object = reference->GetLayoutObject();
+      DCHECK(layout_object);
+      if (!layout_object) {
+        continue;
+      }
+      PhysicalRect rect = reference->Rect();
+      rect.Move(offset);
+      Set(entry.key, *layout_object, rect, options);
+    }
+  }
+}
+
+}  // namespace mitto

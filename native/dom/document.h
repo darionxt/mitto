@@ -193,8 +193,11 @@ enum class LayoutReason {
   // An element that has the focus, which loses it once it can't have it any
   // more, as each of Blink's layouts checks.
   kFocusedElement,
+  // A positioned box with position-try-fallbacks, of which what fits at a frame
+  // counts from then on.
+  kPositionFallbacks,
   kMinValue = kPluginElements,
-  kMaxValue = kFocusedElement,
+  kMaxValue = kPositionFallbacks,
 };
 
 class Document : public Node {
@@ -590,7 +593,10 @@ class Document : public Node {
   // boxes have: <html>, or <body> where that has none of its own.
   Element* ViewportDefiningElement() const;
   // The same for `element` alone, with its ancestors.
-  void UpdateStyleAndLayoutTreeForElement(Element& element);
+  void UpdateStyleAndLayoutTreeForElement(
+      Element& element,
+      PseudoId pseudo_id = kPseudoIdNone,
+      std::u16string_view argument = std::u16string_view());
   // Whether a meta element of its tree may have named color schemes.
   bool MayHaveColorSchemeMeta() const { return may_have_color_scheme_meta_; }
   void SetMayHaveColorSchemeMeta();

@@ -70,14 +70,18 @@ int BorderWidth(EBorderStyle style, int width) {
 // anchor-center centers a box that no anchor places.
 StyleSelfAlignmentData ResolvedSelfAlignment(
     const StyleSelfAlignmentData& value,
-    const StyleSelfAlignmentData& normal) {
+    const StyleSelfAlignmentData& normal,
+    bool has_anchor_center) {
   switch (value.GetComputedPosition()) {
     case ItemPosition::kLegacy:
     case ItemPosition::kNormal:
     case ItemPosition::kAuto:
       return normal;
     case ItemPosition::kAnchorCenter:
-      return {ItemPosition::kCenter, value.Overflow(), value.PositionType()};
+      return has_anchor_center ? value
+                               : StyleSelfAlignmentData(ItemPosition::kCenter,
+                                                        value.Overflow(),
+                                                        value.PositionType());
     default:
       return value;
   }
@@ -532,9 +536,11 @@ StyleSelfAlignmentData ComputedStyleGetters::ResolvedAlignSelf(
     const ComputedStyleGetters* parent_style) const {
   if (!parent_style ||
       AlignSelf().GetComputedPosition() != ItemPosition::kAuto) {
-    return ResolvedSelfAlignment(AlignSelf(), normal);
+    return ResolvedSelfAlignment(AlignSelf(), normal,
+                                 AnchorCenterOffset().has_value());
   }
-  return ResolvedSelfAlignment(parent_style->AlignItems(), normal);
+  return ResolvedSelfAlignment(parent_style->AlignItems(), normal,
+                               AnchorCenterOffset().has_value());
 }
 
 StyleSelfAlignmentData ComputedStyleGetters::ResolvedJustifySelf(
@@ -542,9 +548,11 @@ StyleSelfAlignmentData ComputedStyleGetters::ResolvedJustifySelf(
     const ComputedStyleGetters* parent_style) const {
   if (!parent_style ||
       JustifySelf().GetComputedPosition() != ItemPosition::kAuto) {
-    return ResolvedSelfAlignment(JustifySelf(), normal);
+    return ResolvedSelfAlignment(JustifySelf(), normal,
+                                 AnchorCenterOffset().has_value());
   }
-  return ResolvedSelfAlignment(parent_style->JustifyItems(), normal);
+  return ResolvedSelfAlignment(parent_style->JustifyItems(), normal,
+                               AnchorCenterOffset().has_value());
 }
 
 FontBaseline ComputedStyleGetters::GetFontBaseline() const {

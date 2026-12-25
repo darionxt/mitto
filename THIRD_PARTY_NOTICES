@@ -16839,6 +16839,8 @@ Files:
   native/style/style_color.h
   native/style/style_grid_types.cc
   native/style/style_grid_types.h
+  native/style/try_value_flips.cc
+  native/style/try_value_flips.h
   native/test/css/color_test.cc
   native/test/css/css_math_expression_test.cc
   native/test/layout/layout_unit_test.cc

@@ -1065,6 +1065,10 @@ void HTMLElement::ShowPopoverInternal(
   popover_data_->set_visibility_state(PopoverVisibilityState::kShowing);
   PseudoStateChanged(CssPseudoType::kPopoverOpen);
   SetPopoverInvoker(invoker);
+  popover_data_->set_implicit_anchor(invoker);
+  if (invoker) {
+    invoker->SetMayBeImplicitAnchor();
+  }
 
   // Queue the "opening" toggle event, keeping the old state of one that is
   // queued already.

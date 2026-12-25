@@ -130,6 +130,8 @@ class LayoutInputNode {
   // box is in the top layer.
   bool IsInTopLayer() const { return box_->IsInTopLayer(); }
 
+  bool MayContainAnchor() const { return box_->MayContainAnchor(); }
+
   // Return true if this node is monolithic for block fragmentation.
   bool IsMonolithic() const {
     // Lines are always monolithic. We cannot block-fragment inside them.
