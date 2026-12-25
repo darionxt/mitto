@@ -331,6 +331,20 @@
     (e) => ` ${e.scrollWidth}x${e.scrollHeight}${client(e)}`,
   );
 
+  // Captions that a negative margin pulls so far up that a table without rows ends above its own top edge.
+  const pulled = (id, style) => `
+    <table id=${id} style="width: 40px; height: 100px">
+      <caption id=${id}_caption style="${style}">${box(10, 20)}</caption></table>
+    <div id=${id}_next style="width: 5px; height: 5px"></div>`;
+  places(
+    "captions pulled above their tables",
+    pulled("above", "margin-top: -200px") +
+      pulled("partly", "margin-top: -50px") +
+      pulled("below", "caption-side: bottom; margin-top: -150px") +
+      `<div style="display: flex; flex-direction: column">${pulled("item", "margin-top: -200px")}</div>`,
+    offsets,
+  );
+
   // One change after another, each read after its own layout.
   run("changes", ({ root, element, place }) => {
     root.innerHTML = `${plain}

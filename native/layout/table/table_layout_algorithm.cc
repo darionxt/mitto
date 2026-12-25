@@ -907,7 +907,14 @@ const LayoutResult* TableLayoutAlgorithm::GenerateFragment(
   add_captions(ECaptionSide::kBottom);
 
   LayoutUnit block_size = child_block_offset.ClampNegativeToZero();
-  DCHECK_GE(block_size, grid_block_size_inflation);
+  // Blink checks this for every table. Captions that take away from its size,
+  // as their margins are negative and larger than they are, break it. Chrome's
+  // release builds, which have no such checks, go on with a negative intrinsic
+  // block-size, which nothing reads of a table that is inflated.
+  const LayoutUnit captions_block_size =
+      child_block_offset - (table_box_extent.end - table_box_extent.start);
+  DCHECK(block_size >= grid_block_size_inflation ||
+         captions_block_size < LayoutUnit());
   container_builder_.SetIntrinsicBlockSize(block_size -
                                            grid_block_size_inflation);
 
