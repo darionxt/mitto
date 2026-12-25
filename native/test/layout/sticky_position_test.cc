@@ -116,7 +116,7 @@ TEST(StickyPositionTest, OneInsideAnother) {
   EXPECT_EQ(OffsetOf(inner), PhysicalOffset(0, 15));
   EXPECT_EQ(inner->GetStickyPosition()
                 ->AxisData(PhysicalAxis::kVertical)
-                .total_offset,
+                .total_containing_block_offset,
             LayoutUnit(25));
 }
 
