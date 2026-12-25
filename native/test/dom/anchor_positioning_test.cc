@@ -922,6 +922,27 @@ TEST(AnchorPositioningTest, PopoverWhoseInvokerIsCollected) {
   EXPECT_EQ((*document).InvokedPopovers().size(), 1u);
 }
 
+// An inline box without a fragment gets one as it becomes the implicit anchor,
+// though its block keeps the items of its lines.
+TEST(AnchorPositioningTest, PopoverOfInlineBoxAfterLayout) {
+  const BoxedDocument document(
+      Page(u"<style>i { display: inline-block; height: 20px }</style>"
+           u"<i style='width: 30px'></i><span id=invoker>"
+           u"<i style='width: 40px'></i></span>"
+           u"<div id=p popover style='display: block; position: absolute;"
+           u"inset: auto; margin: 0; padding: 0; border: 0; width: 10px;"
+           u"height: 10px; position-anchor: auto; left: anchor(right, 3px);"
+           u"top: 0'></div>"));
+  EXPECT_EQ(document.Place(u"p"), "10x10@3,0");
+  PopoverData& data =
+      *static_cast<HTMLElement&>(document.ById(u"p")).GetPopoverData();
+  // What showing it does, which only a popover in a window can.
+  data.set_visibility_state(PopoverVisibilityState::kShowing);
+  data.set_implicit_anchor(&document.ById(u"invoker"));
+  document.ById(u"invoker").SetMayBeImplicitAnchor();
+  EXPECT_EQ(document.Place(u"p"), "10x10@70,0");
+}
+
 TEST(AnchorPositioningTest, MarksNothingWhenItIsDone) {
   const BoxedDocument document(Page(
       base::StrCat({kRules,

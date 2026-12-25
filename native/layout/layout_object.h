@@ -170,7 +170,7 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   // Whether it or a box in it may be an anchor. It can say so of one that has
   // none any more.
   bool MayContainAnchor() const { return may_contain_anchor_; }
-  void MarkMayContainAnchor();
+  virtual void MarkMayContainAnchor();
 
   // What it is.
 

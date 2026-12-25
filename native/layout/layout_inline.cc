@@ -172,6 +172,13 @@ void LayoutInline::UpdateShouldCreateBoxFragment() {
   }
 }
 
+void LayoutInline::MarkMayContainAnchor() {
+  LayoutBoxModelObject::MarkMayContainAnchor();
+  // An anchor needs a fragment that hands up its place. The lines ask for the
+  // flag at each layout, also when they keep the items that they have.
+  UpdateShouldCreateBoxFragment();
+}
+
 bool LayoutInline::ComputeInitialShouldCreateBoxFragment() const {
   if (const Node* const node = GetNode();
       node && node->IsElementNode() &&
