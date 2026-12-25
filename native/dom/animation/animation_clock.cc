@@ -29,15 +29,29 @@
 
 #include "mitto/dom/animation/animation_clock.h"
 
+#include "base/check.h"
 #include "base/check_op.h"
+#include "base/dcheck_is_on.h"
+#include "base/no_destructor.h"
+#include "base/threading/thread_checker.h"
 #include "base/time/default_tick_clock.h"
 
 namespace mitto {
 
 namespace {
 
-// Only the main thread has documents, and counts its tasks.
-constinit uint32_t g_current_task = 0;
+// The number of the task that the main thread runs, which alone has documents.
+// A worker's thread must not ask for it, which builds with DCHECKs check.
+uint32_t& CurrentTaskOfMainThread() {
+  static constinit uint32_t current_task = 0;
+#if DCHECK_IS_ON()
+  // It is of the first thread that asks: the main one, which makes a window
+  // before there is any worker.
+  static const base::NoDestructor<base::ThreadChecker> thread_checker;
+  DCHECK(thread_checker->CalledOnValidThread());
+#endif
+  return current_task;
+}
 
 }  // namespace
 
@@ -47,14 +61,15 @@ AnimationClock::AnimationClock()
 AnimationClock::~AnimationClock() = default;
 
 void AnimationClock::UpdateTime(base::TimeTicks time) {
-  task_of_last_update_ = g_current_task;
+  task_of_last_update_ = CurrentTaskOfMainThread();
   if (time > time_) {
     time_ = time;
   }
 }
 
 base::TimeTicks AnimationClock::CurrentTime() {
-  if (!can_dynamically_update_time_ || task_of_last_update_ == g_current_task) {
+  if (!can_dynamically_update_time_ ||
+      task_of_last_update_ == CurrentTaskOfMainThread()) {
     return time_;
   }
   const base::TimeTicks now = clock_->NowTicks();
@@ -71,12 +86,12 @@ base::TimeTicks AnimationClock::CurrentTime() {
 
 // static
 void AnimationClock::NotifyTaskStart() {
-  ++g_current_task;
+  ++CurrentTaskOfMainThread();
 }
 
 // static
 uint32_t AnimationClock::CurrentTask() {
-  return g_current_task;
+  return CurrentTaskOfMainThread();
 }
 
 void AnimationClock::OverrideDynamicClockForTesting(
