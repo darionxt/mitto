@@ -266,6 +266,7 @@ bool ComputeMargins(const LayoutUnit percentage_resolution_size,
                     const Length& margin_end_length,
                     const LayoutUnit size,
                     bool has_auto_inset,
+                    bool has_anchor_positioning,
                     bool is_start_dominant,
                     bool is_block_direction,
                     LayoutUnit* margin_start_out,
@@ -283,8 +284,11 @@ bool ComputeMargins(const LayoutUnit percentage_resolution_size,
 
   // We *don't* apply auto margins if:
   //  - We have any auto insets.
+  //  - We have "anchor-positioning" present, e.g. "align-self:anchor-center",
+  //    or "position-area" with a valid anchor.
   //  - We don't have any auto margins in the first place.
-  if (has_auto_inset || (margin_start && margin_end)) {
+  if (has_auto_inset || has_anchor_positioning ||
+      (margin_start && margin_end)) {
     // Resolve any auto margins to zero.
     *margin_start_out = margin_start.value_or(LayoutUnit());
     *margin_end_out = margin_end.value_or(LayoutUnit());
@@ -338,6 +342,7 @@ void ComputeInsets(const LayoutUnit available_size,
                    const LayoutUnit margin_start,
                    const LayoutUnit margin_end,
                    const LayoutUnit size,
+                   const std::optional<LayoutUnit>& anchor_center_offset,
                    LayoutUnit* inset_start_out,
                    LayoutUnit* inset_end_out) {
   DCHECK_NE(available_size, kIndefiniteSize);
@@ -345,6 +350,20 @@ void ComputeInsets(const LayoutUnit available_size,
 
   LayoutUnit imcb_start = original_imcb_start;
   LayoutUnit imcb_end = original_imcb_end;
+
+  // First if we have a valid anchor-center position, adjust the offsets so
+  // that it is centered on that point.
+  //
+  // At this stage it doesn't matter what the resulting free-space is, just
+  // that if we have safe alignment, we bias towards the safe inset.
+  if (anchor_center_offset) {
+    const LayoutUnit half_size =
+        safe_inset_bias.value_or(InsetBias::kStart) == InsetBias::kStart
+            ? *anchor_center_offset - imcb_start
+            : available_size - *anchor_center_offset - imcb_end;
+    imcb_start = *anchor_center_offset - half_size;
+    imcb_end = available_size - *anchor_center_offset - half_size;
+  }
 
   // Determine the free-space. If we have safe alignment specified, e.g.
   // "justify-self: safe start", clamp the free-space to zero and bias towards
@@ -442,12 +461,27 @@ bool CanComputeBlockSizeWithoutLayout(
 }  // namespace
 
 LogicalOofInsets ComputeOutOfFlowInsets(const ComputedStyle& style,
-                                        const LogicalSize& available_size) {
+                                        const LogicalSize& available_size,
+                                        const LogicalAlignment& alignment) {
+  const auto force_insets_to_zero =
+      [&](const StyleSelfAlignmentData& alignment) {
+        return style.PositionAreaOffsets() ||
+               (style.AnchorCenterOffset() &&
+                alignment.GetComputedPosition() == ItemPosition::kAnchorCenter);
+      };
+  const bool force_inline_insets_to_zero =
+      force_insets_to_zero(alignment.inline_alignment);
+  const bool force_block_insets_to_zero =
+      force_insets_to_zero(alignment.block_alignment);
+
   auto resolve_inset =
-      [](const Length& length,
-         LayoutUnit available_size) -> std::optional<LayoutUnit> {
+      [](const Length& length, LayoutUnit available_size,
+         bool force_inset_to_zero) -> std::optional<LayoutUnit> {
     if (!length.IsAuto()) {
       return MinimumValueForLength(length, available_size);
+    }
+    if (force_inset_to_zero) {
+      return LayoutUnit();
     }
     return std::nullopt;
   };
@@ -456,26 +490,84 @@ LogicalOofInsets ComputeOutOfFlowInsets(const ComputedStyle& style,
                                           style.Top(), style.Right(),
                                           style.Bottom(), style.Left());
 
-  return {resolve_inset(insets.InlineStart(), available_size.inline_size),
-          resolve_inset(insets.InlineEnd(), available_size.inline_size),
-          resolve_inset(insets.BlockStart(), available_size.block_size),
-          resolve_inset(insets.BlockEnd(), available_size.block_size)};
+  return {resolve_inset(insets.InlineStart(), available_size.inline_size,
+                        force_inline_insets_to_zero),
+          resolve_inset(insets.InlineEnd(), available_size.inline_size,
+                        force_inline_insets_to_zero),
+          resolve_inset(insets.BlockStart(), available_size.block_size,
+                        force_block_insets_to_zero),
+          resolve_inset(insets.BlockEnd(), available_size.block_size,
+                        force_block_insets_to_zero)};
 }
 
 LogicalAlignment ComputeAlignment(
     const ComputedStyle& style,
     WritingDirectionMode container_writing_direction,
     WritingDirectionMode self_writing_direction) {
-  const StyleSelfAlignmentData normal_behavior(ItemPosition::kNormal,
+  StyleSelfAlignmentData align_normal_behavior(ItemPosition::kNormal,
                                                OverflowAlignment::kDefault);
+  StyleSelfAlignmentData justify_normal_behavior(ItemPosition::kNormal,
+                                                 OverflowAlignment::kDefault);
+  if (style.PositionAreaOffsets()) {
+    const PositionArea position_area = style.GetPositionArea().ToPhysical(
+        container_writing_direction, self_writing_direction);
+    DCHECK(!position_area.IsNone());
+    std::tie(align_normal_behavior, justify_normal_behavior) =
+        position_area.AlignJustifySelfFromPhysical(container_writing_direction);
+
+    // If we have a single inset specified, force a start/end unsafe alignment
+    // which mimics just having a single inset set. See:
+    // https://drafts.csswg.org/css-anchor-position-1/#position-area-alignment
+    const PhysicalToLogical<bool> is_auto(
+        container_writing_direction, style.Top().IsAuto(),
+        style.Right().IsAuto(), style.Bottom().IsAuto(), style.Left().IsAuto());
+    const auto force_side = [](bool is_start_auto, bool is_end_auto,
+                               StyleSelfAlignmentData* behavior) {
+      if (is_start_auto != is_end_auto) {
+        *behavior = {is_start_auto ? ItemPosition::kEnd : ItemPosition::kStart,
+                     OverflowAlignment::kUnsafe};
+      }
+    };
+    force_side(is_auto.BlockStart(), is_auto.BlockEnd(),
+               &align_normal_behavior);
+    force_side(is_auto.InlineStart(), is_auto.InlineEnd(),
+               &justify_normal_behavior);
+  }
   const bool is_parallel =
       IsParallelWritingMode(container_writing_direction.GetWritingMode(),
                             self_writing_direction.GetWritingMode());
   return is_parallel
-             ? LogicalAlignment{style.ResolvedJustifySelf(normal_behavior),
-                                style.ResolvedAlignSelf(normal_behavior)}
-             : LogicalAlignment{style.ResolvedAlignSelf(normal_behavior),
-                                style.ResolvedJustifySelf(normal_behavior)};
+             ? LogicalAlignment{style.ResolvedJustifySelf(
+                                    justify_normal_behavior),
+                                style.ResolvedAlignSelf(align_normal_behavior)}
+             : LogicalAlignment{
+                   style.ResolvedAlignSelf(align_normal_behavior),
+                   style.ResolvedJustifySelf(justify_normal_behavior)};
+}
+
+LogicalAnchorCenterPosition ComputeAnchorCenterPosition(
+    const ComputedStyle& style,
+    const LogicalAlignment& alignment,
+    const LogicalSize& available_size) {
+  if (!style.AnchorCenterOffset()) {
+    return {};
+  }
+  // A point has no size of its own.
+  const LogicalOffset offset =
+      WritingModeConverter(
+          style.GetWritingDirection(),
+          ToPhysicalSize(available_size, style.GetWritingMode()))
+          .ToLogical(*style.AnchorCenterOffset(), PhysicalSize());
+  LogicalAnchorCenterPosition position;
+  if (alignment.inline_alignment.GetComputedPosition() ==
+      ItemPosition::kAnchorCenter) {
+    position.inline_offset = offset.inline_offset;
+  }
+  if (alignment.block_alignment.GetComputedPosition() ==
+      ItemPosition::kAnchorCenter) {
+    position.block_offset = offset.block_offset;
+  }
+  return position;
 }
 
 InsetModifiedContainingBlock ComputeInsetModifiedContainingBlock(
@@ -518,11 +610,24 @@ InsetModifiedContainingBlock ComputeInsetModifiedContainingBlock(
   return imcb;
 }
 
+InsetModifiedContainingBlock ComputeIMCBForPositionFallback(
+    const LogicalSize& available_size,
+    const LogicalAlignment& alignment,
+    const LogicalOofInsets& insets,
+    const LogicalStaticPosition& static_position,
+    WritingDirectionMode container_writing_direction,
+    WritingDirectionMode self_writing_direction) {
+  return ComputeUnclampedIMCB(available_size, alignment, insets,
+                              static_position, container_writing_direction,
+                              self_writing_direction);
+}
+
 bool ComputeOofInlineDimensions(
     const BlockNode& node,
     const ComputedStyle& style,
     const ConstraintSpace& space,
     const InsetModifiedContainingBlock& imcb,
+    const LogicalAnchorCenterPosition& anchor_center_position,
     const BoxStrut& border_padding,
     const std::optional<LogicalSize>& replaced_size,
     const BoxStrut& overflow_limit_insets,
@@ -627,7 +732,10 @@ bool ComputeOofInlineDimensions(
   const bool applied_auto_margins = ComputeMargins(
       space.MarginPaddingPercentageResolutionSize(), imcb.InlineSize(),
       margins.InlineStart(), margins.InlineEnd(), inline_size,
-      imcb.has_auto_inline_inset, is_margin_start_dominant, is_block_direction,
+      imcb.has_auto_inline_inset,
+      /*has_anchor_positioning=*/style.PositionAreaOffsets() ||
+          anchor_center_position.inline_offset,
+      is_margin_start_dominant, is_block_direction,
       &dimensions->margins.inline_start, &dimensions->margins.inline_end);
 
   if (applied_auto_margins) {
@@ -642,8 +750,8 @@ bool ComputeOofInlineDimensions(
         imcb.inline_has_default_alignment_overflow, imcb.inline_inset_bias,
         imcb.inline_safe_inset_bias, imcb.inline_default_inset_bias,
         dimensions->margins.inline_start, dimensions->margins.inline_end,
-        inline_size, &dimensions->inset.inline_start,
-        &dimensions->inset.inline_end);
+        inline_size, anchor_center_position.inline_offset,
+        &dimensions->inset.inline_start, &dimensions->inset.inline_end);
   }
 
   return depends_on_min_max_sizes;
@@ -654,6 +762,7 @@ const LayoutResult* ComputeOofBlockDimensions(
     const ComputedStyle& style,
     const ConstraintSpace& space,
     const InsetModifiedContainingBlock& imcb,
+    const LogicalAnchorCenterPosition& anchor_center_position,
     const BoxStrut& border_padding,
     const std::optional<LogicalSize>& replaced_size,
     const BoxStrut& overflow_limit_insets,
@@ -718,7 +827,10 @@ const LayoutResult* ComputeOofBlockDimensions(
   const bool applied_auto_margins = ComputeMargins(
       space.MarginPaddingPercentageResolutionSize(), imcb.BlockSize(),
       margins.BlockStart(), margins.BlockEnd(), block_size,
-      imcb.has_auto_block_inset, is_margin_start_dominant, is_block_direction,
+      imcb.has_auto_block_inset,
+      /*has_anchor_positioning=*/style.PositionAreaOffsets() ||
+          anchor_center_position.block_offset,
+      is_margin_start_dominant, is_block_direction,
       &dimensions->margins.block_start, &dimensions->margins.block_end);
 
   if (applied_auto_margins) {
@@ -733,8 +845,8 @@ const LayoutResult* ComputeOofBlockDimensions(
         imcb.block_has_default_alignment_overflow, imcb.block_inset_bias,
         imcb.block_safe_inset_bias, imcb.block_default_inset_bias,
         dimensions->margins.block_start, dimensions->margins.block_end,
-        block_size, &dimensions->inset.block_start,
-        &dimensions->inset.block_end);
+        block_size, anchor_center_position.block_offset,
+        &dimensions->inset.block_start, &dimensions->inset.block_end);
   }
   return result;
 }

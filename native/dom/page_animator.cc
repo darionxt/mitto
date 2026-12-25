@@ -110,6 +110,13 @@ void PageAnimator::ServiceScriptedAnimations(base::TimeTicks frame_time) {
           AnimationFrameController::EventStep::kPageReveal);
     }
   }
+  // 7: the autofocus candidates, which only a top-level document has.
+  for (const base::WeakPtr<AnimationFrameController>& controller :
+       controllers) {
+    if (controller) {
+      controller->FlushAutofocusCandidates();
+    }
+  }
   // 11: the animations, then the events that they and the DOM queued but those
   // of other steps, such as a dialog's close.
   for (const base::WeakPtr<AnimationFrameController>& controller :

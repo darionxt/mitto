@@ -9,16 +9,20 @@
 #include <optional>
 #include <utility>
 
+#include "base/functional/bind.h"
 #include "mitto/bindings/per_isolate_data.h"
 #include "mitto/bindings/runtime_feature_set.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_media_query_list.h"
+#include "mitto/css/css_token.h"
 #include "mitto/css/media_query_evaluator.h"
 #include "mitto/css/media_values.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/frame.h"
 #include "mitto/dom/html_frame_owner_element.h"
+#include "mitto/dom/style_engine.h"
 #include "mitto/dom/window.h"
+#include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-isolate.h"
 
 namespace mitto {
@@ -30,6 +34,14 @@ constexpr char16_t kChange[] = u"change";
 // Chrome's screen_info.depth_per_component for a display of 8 bits a channel,
 // which a Machine has: it holds no wide-gamut or HDR display.
 constexpr int kColorBitsPerComponent = 8;
+
+// How large `unit` is in the initial font of `document`, in CSS pixels.
+double SizeOfInitialFont(const cppgc::WeakPersistent<Document>& document,
+                         CssUnit unit) {
+  return document
+             ? document->EnsureStyleEngineOfWindow().SizeOfInitialFont(unit)
+             : 0;
+}
 
 }  // namespace
 
@@ -96,6 +108,17 @@ MediaValues MediaValuesFor(Window& window) {
   values.scripting = window.CanExecuteScripts(/*about_to_execute=*/false)
                          ? MediaScripting::kEnabled
                          : MediaScripting::kNone;
+  values.of_initial_font = base::BindRepeating(
+      &SizeOfInitialFont,
+      cppgc::WeakPersistent<Document>(&window.GetDocument()));
+  return values;
+}
+
+// Upstream: third_party/blink/renderer/core/css/media_values_cached.cc
+MediaValues CachedMediaValuesFor(Window& window) {
+  MediaValues values = MediaValuesFor(window);
+  values.of_initial_font.Reset();
+  values.line_height = values.em_size;
   return values;
 }
 

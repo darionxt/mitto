@@ -22,8 +22,12 @@
       cases[name] = "threw " + e.name + ": " + e.message;
     }
   };
-  // A number to 9 places, since trigonometry may differ in its last bits from one C library to another; -0 as such.
-  const num = (v) => (Object.is(v, -0) ? "-0" : Number.isFinite(v) ? String(Math.round(v * 1e9) / 1e9) : String(v));
+  // A number to 9 places, since trigonometry may differ in its last bits from one C library to another; -0 as such, and
+  // so is one too large to round, which would read as Infinity.
+  const num = (v) => {
+    if (Object.is(v, -0)) return "-0";
+    return String(Number.isFinite(v * 1e9) ? Math.round(v * 1e9) / 1e9 : v);
+  };
   const point = (p) => `${show(p)}(${[p.x, p.y, p.z, p.w].map(num).join(",")})`;
   const quad = (q) => [q.p1, q.p2, q.p3, q.p4].map(point).join(" ");
   const matrix = (m) => `${show(m)}(${Array.from(m.toFloat64Array(), num).join(",")})${m.is2D ? "2d" : "3d"}`;

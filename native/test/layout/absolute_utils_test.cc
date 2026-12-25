@@ -110,7 +110,7 @@ class Target {
     const InsetModifiedContainingBlock imcb = ContainingBlockOf(
         node, space, static_position, container_writing_direction);
     ComputeOofInlineDimensions(
-        node, node.Style(), space, imcb,
+        node, node.Style(), space, imcb, LogicalAnchorCenterPosition(),
         has_border_padding ? BorderPadding(node, space) : BoxStrut(),
         /*replaced_size=*/std::nullopt, /*container_insets=*/BoxStrut(),
         ToAutoSizeBehavior(imcb.has_auto_inline_inset),
@@ -126,7 +126,7 @@ class Target {
     const InsetModifiedContainingBlock imcb =
         ContainingBlockOf(node, space, static_position, kLtr);
     ComputeOofBlockDimensions(
-        node, node.Style(), space, imcb,
+        node, node.Style(), space, imcb, LogicalAnchorCenterPosition(),
         has_border_padding ? BorderPadding(node, space) : BoxStrut(),
         /*replaced_size=*/std::nullopt, /*container_insets=*/BoxStrut(),
         ToAutoSizeBehavior(imcb.has_auto_block_inset), kLtr, &dimensions);
@@ -147,7 +147,8 @@ class Target {
       WritingDirectionMode container_writing_direction) {
     return ComputeInsetModifiedContainingBlock(
         node, space.AvailableSize(), LogicalAlignment(),
-        ComputeOutOfFlowInsets(node.Style(), space.AvailableSize()),
+        ComputeOutOfFlowInsets(node.Style(), space.AvailableSize(),
+                               LogicalAlignment()),
         static_position, container_writing_direction,
         node.Style().GetWritingDirection());
   }

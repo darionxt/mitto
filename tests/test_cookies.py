@@ -979,8 +979,10 @@ def test_saved_cookies_come_back_in_a_new_session_and_reach_the_wire(servers: Se
         session.cookies.load(file)
 
         assert list(session.cookies) == saved
-        assert sent(session, servers.https("/x")) == "b=2; a=1; c=3"
-        assert sent(session, servers.http("/x")) == "a=1; c=3"
+        # The longer path goes first. Those of one path go by the time each was made, and Windows' clock may step back
+        # between the two responses.
+        assert sent(session, servers.https("/x")) in {"b=2; a=1; c=3", "b=2; c=3; a=1"}
+        assert sent(session, servers.http("/x")) in {"a=1; c=3", "c=3; a=1"}
         assert sent(session, servers.https(host=SIBLING)) == "c=3"
 
 

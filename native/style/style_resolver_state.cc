@@ -3,6 +3,17 @@
 // All rights reserved.
 // Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009 Apple Inc.
 //               All rights reserved.
+//           (C) 2004-2005 Allan Sandfeld Jensen (kde@carewolf.com)
+// Copyright (C) 2006, 2007 Nicholas Shanks (webkit@nickshanks.com)
+// Copyright (C) 2005, 2006, 2007, 2008, 2009, 2010, 2011, 2012, 2013 Apple Inc.
+// All rights reserved.
+// Copyright (C) 2007 Alexey Proskuryakov <ap@webkit.org>
+// Copyright (C) 2007, 2008 Eric Seidel <eric@webkit.org>
+// Copyright (C) 2008, 2009 Torch Mobile Inc. All rights reserved.
+// (http://www.torchmobile.com/)
+// Copyright (c) 2011, Code Aurora Forum. All rights reserved.
+// Copyright (C) Research In Motion Limited 2011. All rights reserved.
+// Copyright (C) 2012 Google Inc. All rights reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -61,15 +72,19 @@
 // If you do not delete the provisions above, a recipient may use your
 // version of this file under any of the LGPL, the MPL or the GPL.
 //
+// Upstream: third_party/blink/renderer/core/css/resolver/style_resolver.cc
 // Upstream: third_party/blink/renderer/core/css/resolver/style_resolver_state.cc
 // Upstream: third_party/blink/renderer/core/layout/layout_view.cc
 // Upstream: third_party/blink/renderer/core/paint/paint_layer_scrollable_area.cc
 
 #include "mitto/style/style_resolver_state.h"
 
+#include <utility>
+
 #include "base/check_op.h"
 #include "mitto/css/css_color_values.h"
 #include "mitto/css/property_registry.h"
+#include "mitto/style/anchor_evaluator.h"
 #include "mitto/style/font_size_style.h"
 
 namespace mitto {
@@ -119,6 +134,11 @@ const CssToLengthConversionData& StyleResolverState::LengthConversionData() {
       conversion_data_->SetLineHeights(
           {builder_.GetFontSizeStyle(), options_.root_style});
     }
+    if (anchor_evaluator()) {
+      conversion_data_->SetAnchorData({*anchor_evaluator(),
+                                       builder_.GetDefaultAnchorData(),
+                                       builder_.PositionAreaOffsets()});
+    }
   }
   return *conversion_data_;
 }
@@ -167,6 +187,46 @@ void StyleResolverState::SetTextOrientation(ETextOrientation text_orientation) {
   if (builder_.GetTextOrientation() != text_orientation) {
     builder_.SetTextOrientation(text_orientation);
     font_builder_.DidChangeTextOrientation();
+  }
+}
+
+void StyleResolverState::SetPositionAnchor(StyleKeywordOrName position_anchor) {
+  if (builder_.PositionAnchor() != position_anchor) {
+    builder_.SetPositionAnchor(std::move(position_anchor));
+    InvalidateLengthConversionData();
+  }
+}
+
+void StyleResolverState::SetPositionArea(PositionArea position_area) {
+  if (builder_.GetPositionArea() == position_area) {
+    return;
+  }
+  builder_.SetPositionArea(position_area);
+  InvalidateLengthConversionData();
+  if (position_area.IsNone()) {
+    return;
+  }
+  builder_.SetHasAnchorFunctions();
+  if (anchor_evaluator()) {
+    builder_.SetPositionAreaOffsets(
+        anchor_evaluator()->ComputePositionAreaOffsets(
+            builder_.GetDefaultAnchorData()));
+  }
+}
+
+void StyleResolverState::ApplyAnchorData() {
+  if (length_conversion_flags_ & CssToLengthConversionData::kAnchorRelative) {
+    builder_.SetHasAnchorFunctions();
+  }
+  if (length_conversion_flags_ &
+      CssToLengthConversionData::kDefaultAnchorRelative) {
+    builder_.SetHasDefaultAnchorFunctions();
+  }
+  if (anchor_evaluator()) {
+    builder_.SetAnchorCenterOffset(
+        anchor_evaluator()->ComputeAnchorCenterOffset(
+            builder_.GetDefaultAnchorData(), builder_.PositionAreaOffsets()));
+    builder_.SetHasAnchorEvaluator();
   }
 }
 

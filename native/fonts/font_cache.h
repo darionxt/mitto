@@ -48,7 +48,6 @@
 #include "mitto/fonts/font_copies.h"
 #include "mitto/fonts/font_custom_platform_data.h"
 #include "mitto/fonts/font_description.h"
-#include "mitto/fonts/font_face.h"
 #include "mitto/fonts/font_fallback_priority.h"
 #include "mitto/fonts/font_table.h"
 #include "mitto/fonts/machine_fonts.h"
@@ -130,7 +129,7 @@ class FontCache {
   scoped_refptr<const SimpleFontData> GetFontDataForKey(
       const FontDescription& description,
       const FontKey& key);
-  scoped_refptr<const FontFace> GetFace(uint32_t face) const;
+  scoped_refptr<const MachineFace> GetFace(uint32_t face) const;
   bool HasCharacter(const FontKey& key, uint32_t character) const;
 
   std::optional<FontKey> FallbackOnStandardFontStyle(
@@ -151,7 +150,7 @@ class FontCache {
   // The names that gave the font of another family.
   base::LRUCacheSet<AlternateKey> used_alternates_;
   // The faces, which the fonts of several sizes share.
-  mutable base::LRUCache<uint32_t, scoped_refptr<const FontFace>> faces_;
+  mutable base::LRUCache<uint32_t, scoped_refptr<const MachineFace>> faces_;
 };
 
 }  // namespace mitto::fonts

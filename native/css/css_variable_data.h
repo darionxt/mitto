@@ -36,8 +36,10 @@ class CssVariableData : public base::RefCounted<CssVariableData> {
     // var(), env(), attr(), if() or a custom function.
     kReferences,
     kRandomFunctions,
+    // url() or image-set(), which can name an image.
+    kUrls,
     kMinValue = kFontUnits,
-    kMaxValue = kRandomFunctions,
+    kMaxValue = kUrls,
   };
   using Features =
       base::EnumSet<Feature, Feature::kMinValue, Feature::kMaxValue>;

@@ -145,6 +145,7 @@ class CachedAttrAssociatedElements final
   v8::TracedReference<v8::Array> array;
 };
 
+class OutOfFlowData;
 struct ContainerSize;
 struct HtmlSettingOptions;
 class TrustedHTMLParserOptions;
@@ -460,8 +461,12 @@ class Element : public Node {
   Element* GetFocusableArea() const;
   // The focus delegate of the element, or of its shadow root if that
   // delegates the focus: the first element inside that has autofocus and a
-  // focusable area, or else the first focusable one, or null.
+  // focusable area, or else the first focusable one, which for a dialog is
+  // one that sequential navigation can reach, or null.
   Element* GetFocusDelegate() const;
+  // ContainerNode::GetAutofocusDelegate(): the first element inside, not in
+  // a shadow tree, that has autofocus and a focusable area, or null.
+  Element* GetAutofocusDelegate() const;
   // TreeScope::AdjustedFocusedElement() of the element's tree: the element
   // that has the focus, or the host in this tree of the shadow tree that holds
   // it, or the element of the frame that holds it.
@@ -665,12 +670,11 @@ class Element : public Node {
   // Element::EnsureComputedStyle(): brings the style up to date and gives it
   // whether there is a box or not. Null out of the flat tree of a document that
   // its window shows.
-  const ComputedStyle* EnsureComputedStyle();
-  // The same for a pseudo-element of it, as
-  // StyleEngine::EnsurePseudoElementStyle() has it, or for the element itself
-  // with kPseudoIdNone.
-  const ComputedStyle* EnsureComputedStyle(PseudoId pseudo_id,
-                                           std::u16string_view argument);
+  // For a `pseudo_id` it is that of a pseudo-element, as
+  // StyleEngine::EnsurePseudoElementStyle() has it.
+  const ComputedStyle* EnsureComputedStyle(
+      PseudoId pseudo_id = kPseudoIdNone,
+      std::u16string_view argument = std::u16string_view());
   // For StyleEngine: the style of one version of the document, or null.
   const ComputedStyle* ComputedStyleOf(uint64_t version) const {
     return computed_style_version_ == version ? computed_style_.get() : nullptr;
@@ -727,6 +731,16 @@ class Element : public Node {
   // size are made again when that has a size.
   void ForgetContainerSize();
   void ClearContainerSize();
+  // Which of its position-try-fallbacks fit, or null.
+  OutOfFlowData* GetOutOfFlowData() const { return out_of_flow_data_.get(); }
+  OutOfFlowData& EnsureOutOfFlowData();
+  void ClearOutOfFlowData();
+  // The anchor that its box has without a name: the element that invoked a
+  // popover, or that of a pseudo-element. Null for none.
+  Element* ImplicitAnchorElement() const;
+  // Whether it has been such an anchor, so that layout keeps its place.
+  bool MayBeImplicitAnchor() const { return may_be_implicit_anchor_; }
+  void SetMayBeImplicitAnchor();
   // What an element that loads something for its box does at
   // Element::AttachLayoutTree(), which made the element's boxes, and at
   // Element::DetachLayoutTree(), after which it has none. Neither may change
@@ -1091,6 +1105,12 @@ class Element : public Node {
   // parsed before the host's was in one, as their insertion is.
   void UpdateFocusgroup(const std::u16string* input);
   void UpdateFocusgroupInShadowRootIfNeeded();
+  // EnqueueAutofocus() of Element::InsertedInto(): an element with autofocus
+  // that went into a document of a window becomes a candidate of the
+  // top-level document, unless a sandbox without allow-scripts, or a frame
+  // around whose origin is not the top-level frame's, stops it, which the
+  // console says.
+  void EnqueueAutofocus();
   void UpdateName(const std::u16string* old_value,
                   const std::u16string* new_value);
   void UpdateId(const std::u16string* old_value,
@@ -1193,6 +1213,7 @@ class Element : public Node {
   std::optional<std::u16string> nonce_;
   bool has_duplicate_attribute_ = false;
   bool finished_parsing_children_ = true;
+  bool may_be_implicit_anchor_ = false;
   // Those of Blink's UserActionElementSet.
   bool is_focused_ = false;
   bool has_focus_within_ = false;
@@ -1226,6 +1247,7 @@ class Element : public Node {
   scoped_refptr<const ComputedStyle> box_style_;
   cppgc::Member<PseudoElementData> pseudo_elements_;
   std::unique_ptr<ContainerSize> container_size_;
+  std::unique_ptr<OutOfFlowData> out_of_flow_data_;
   // Null until a random() of the element's own asks for a value.
   std::unique_ptr<std::map<std::u16string, double>> random_base_values_;
 };

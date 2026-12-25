@@ -230,6 +230,10 @@ class ShadowRoot final : public DocumentFragment {
   // DocumentOrShadowRoot's: no element of the Page is in full screen or has
   // the pointer locked, as in a page that no person uses.
   Element* FullscreenElement() const { return nullptr; }
+  // DocumentOrShadowRoot's elementFromPoint() and elementsFromPoint(), as
+  // Document's, with the elements as this tree sees them.
+  Element* ElementFromPoint(double x, double y);
+  std::vector<Element*> ElementsFromPoint(double x, double y);
   // DocumentOrShadowRoot's getSelection(): a Selection that reads the
   // document's selection in this shadow tree, while the document's window's
   // frame shows it, and null otherwise, as Blink's TreeScope::GetSelection().

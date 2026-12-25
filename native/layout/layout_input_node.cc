@@ -5,12 +5,16 @@
 
 #include "mitto/layout/layout_input_node.h"
 
+#include "base/check.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/input_type.h"
 #include "mitto/layout/block_node.h"
 #include "mitto/layout/layout_view.h"
+#include "mitto/layout/table/layout_table_cell.h"
+#include "mitto/layout/table/layout_table_column.h"
+#include "mitto/layout/table/layout_table_section.h"
 
 namespace mitto {
 
@@ -45,6 +49,26 @@ bool LayoutInputNode::IsSlider() const {
 
 const ComputedStyle& LayoutInputNode::FirstLineStyle() const {
   return box_->FirstLineStyleRef();
+}
+
+bool LayoutInputNode::IsEmptyTableSection() const {
+  return box_->IsTableSection() &&
+         To<LayoutTableSection>(box_.Get())->IsEmpty();
+}
+
+size_t LayoutInputNode::TableColumnSpan() const {
+  DCHECK(IsTableCol() || IsTableColgroup());
+  return To<LayoutTableColumn>(box_.Get())->Span();
+}
+
+size_t LayoutInputNode::TableCellColspan() const {
+  DCHECK(box_->IsTableCell());
+  return To<LayoutTableCell>(box_.Get())->ColSpan();
+}
+
+size_t LayoutInputNode::TableCellRowspan() const {
+  DCHECK(box_->IsTableCell());
+  return To<LayoutTableCell>(box_.Get())->ComputedRowSpan();
 }
 
 }  // namespace mitto

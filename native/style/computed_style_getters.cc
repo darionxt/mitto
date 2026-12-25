@@ -67,17 +67,57 @@ int BorderWidth(EBorderStyle style, int width) {
                                                                         : width;
 }
 
+// Whether will-change names a property that makes a stacking context, which
+// z-index does only where it applies.
+bool HasPropertyThatCreatesStackingContext(
+    const StyleWillChangeData* will_change,
+    bool allows_z_index) {
+  if (!will_change) {
+    return false;
+  }
+  const CssPropertyBitset& ids = will_change->Longhands();
+  return std::ranges::any_of(
+             std::initializer_list<CssPropertyId>{
+                 CssPropertyId::kOpacity,
+                 CssPropertyId::kTransform,
+                 CssPropertyId::kTransformStyle,
+                 CssPropertyId::kPerspective,
+                 CssPropertyId::kTranslate,
+                 CssPropertyId::kRotate,
+                 CssPropertyId::kScale,
+                 CssPropertyId::kOffsetPath,
+                 CssPropertyId::kOffsetPosition,
+                 CssPropertyId::kMaskImage,
+                 CssPropertyId::kWebkitMaskBoxImageSource,
+                 CssPropertyId::kClipPath,
+                 CssPropertyId::kWebkitBoxReflect,
+                 CssPropertyId::kFilter,
+                 CssPropertyId::kBackdropFilter,
+                 CssPropertyId::kPosition,
+                 CssPropertyId::kMixBlendMode,
+                 CssPropertyId::kIsolation,
+                 CssPropertyId::kContain,
+                 CssPropertyId::kViewTransitionName,
+             },
+             [&](CssPropertyId id) { return ids.Has(id); }) ||
+         (allows_z_index && ids.Has(CssPropertyId::kZIndex));
+}
+
 // anchor-center centers a box that no anchor places.
 StyleSelfAlignmentData ResolvedSelfAlignment(
     const StyleSelfAlignmentData& value,
-    const StyleSelfAlignmentData& normal) {
+    const StyleSelfAlignmentData& normal,
+    bool has_anchor_center) {
   switch (value.GetComputedPosition()) {
     case ItemPosition::kLegacy:
     case ItemPosition::kNormal:
     case ItemPosition::kAuto:
       return normal;
     case ItemPosition::kAnchorCenter:
-      return {ItemPosition::kCenter, value.Overflow(), value.PositionType()};
+      return has_anchor_center ? value
+                               : StyleSelfAlignmentData(ItemPosition::kCenter,
+                                                        value.Overflow(),
+                                                        value.PositionType());
     default:
       return value;
   }
@@ -265,6 +305,50 @@ int ComputedStyleGetters::BorderLeftWidth() const {
   return BorderWidth(BorderLeftStyle(), SpecifiedBorderLeftWidth());
 }
 
+bool ComputedStyleGetters::BorderVisuallyEqual(
+    const ComputedStyleGetters& other) const {
+  auto is_side_equal = [](EBorderStyle style, EBorderStyle other_style,
+                          int width, int other_width) {
+    if (style != other_style) {
+      return false;
+    }
+    return style == EBorderStyle::kNone || style == EBorderStyle::kHidden ||
+           width == other_width;
+  };
+  return is_side_equal(BorderTopStyle(), other.BorderTopStyle(),
+                       SpecifiedBorderTopWidth(),
+                       other.SpecifiedBorderTopWidth()) &&
+         is_side_equal(BorderRightStyle(), other.BorderRightStyle(),
+                       SpecifiedBorderRightWidth(),
+                       other.SpecifiedBorderRightWidth()) &&
+         is_side_equal(BorderBottomStyle(), other.BorderBottomStyle(),
+                       SpecifiedBorderBottomWidth(),
+                       other.SpecifiedBorderBottomWidth()) &&
+         is_side_equal(BorderLeftStyle(), other.BorderLeftStyle(),
+                       SpecifiedBorderLeftWidth(),
+                       other.SpecifiedBorderLeftWidth());
+}
+
+// static
+EBorderStyle ComputedStyleGetters::CollapsedBorderStyle(EBorderStyle style) {
+  // https://drafts.csswg.org/css-backgrounds-3/#border-style
+  // states that in the collapsing border model, outset is treated as groove
+  // and inset is treated as ridge
+  if (style == EBorderStyle::kOutset) {
+    return EBorderStyle::kGroove;
+  }
+  if (style == EBorderStyle::kInset) {
+    return EBorderStyle::kRidge;
+  }
+  return style;
+}
+
+bool ComputedStyleGetters::IsFixedTableLayout() const {
+  // https://www.w3.org/TR/css-tables-3/#table-layout-property
+  return TableLayout() == ETableLayout::kFixed && !LogicalWidth().HasAuto() &&
+         !LogicalWidth().HasMaxContent();
+}
+
 bool ComputedStyleGetters::HasBoxDecorationBackground() const {
   // A visited link's color has the same alpha.
   return ResolvedColor(BackgroundColor()).Alpha() > 0 || HasBorder() ||
@@ -383,6 +467,46 @@ bool ComputedStyleGetters::HasMask() const {
              MaskLayers().Layers(),
              [](const FillLayer& layer) { return layer.image != nullptr; }) ||
          MaskBoxImage().GetImage();
+}
+
+bool ComputedStyleGetters::IsStackingContextWithoutContainment() const {
+  // ComputedStyle::CalculateIsStackingContextWithoutContainment().
+  // Force a stacking context for transform-style: preserve-3d. This happens
+  // even if preserves-3d is ignored due to a 'grouping property' being
+  // present which requires flattening. See:
+  // ComputedStyle::HasGroupingPropertyForUsedTransformStyle3D().
+  // This is legacy behavior that is left ambiguous in the official specs.
+  // See https://crbug.com/663650 for more details.
+  if (TransformStyle3D() == ETransformStyle3D::kPreserve3d) {
+    return true;
+  }
+  if (ForcesStackingContext()) {
+    return true;
+  }
+  if (StyleType() == kPseudoIdBackdrop) {
+    return true;
+  }
+  if (HasTransformRelatedProperty()) {
+    return true;
+  }
+  if (HasStackingGroupingProperty(HasBoxReflect())) {
+    return true;
+  }
+  if (GetPosition() == EPosition::kFixed) {
+    return true;
+  }
+  if (GetPosition() == EPosition::kSticky) {
+    return true;
+  }
+  if (HasPropertyThatCreatesStackingContext(WillChange(), AllowsZIndex())) {
+    return true;
+  }
+  if (ShouldCompositeForCurrentAnimations()) {
+    // TODO(882625): This becomes unnecessary when will-change correctly takes
+    // into account active animations.
+    return true;
+  }
+  return false;
 }
 
 bool ComputedStyleGetters::HasStackingGroupingProperty(
@@ -532,9 +656,11 @@ StyleSelfAlignmentData ComputedStyleGetters::ResolvedAlignSelf(
     const ComputedStyleGetters* parent_style) const {
   if (!parent_style ||
       AlignSelf().GetComputedPosition() != ItemPosition::kAuto) {
-    return ResolvedSelfAlignment(AlignSelf(), normal);
+    return ResolvedSelfAlignment(AlignSelf(), normal,
+                                 AnchorCenterOffset().has_value());
   }
-  return ResolvedSelfAlignment(parent_style->AlignItems(), normal);
+  return ResolvedSelfAlignment(parent_style->AlignItems(), normal,
+                               AnchorCenterOffset().has_value());
 }
 
 StyleSelfAlignmentData ComputedStyleGetters::ResolvedJustifySelf(
@@ -542,9 +668,11 @@ StyleSelfAlignmentData ComputedStyleGetters::ResolvedJustifySelf(
     const ComputedStyleGetters* parent_style) const {
   if (!parent_style ||
       JustifySelf().GetComputedPosition() != ItemPosition::kAuto) {
-    return ResolvedSelfAlignment(JustifySelf(), normal);
+    return ResolvedSelfAlignment(JustifySelf(), normal,
+                                 AnchorCenterOffset().has_value());
   }
-  return ResolvedSelfAlignment(parent_style->JustifyItems(), normal);
+  return ResolvedSelfAlignment(parent_style->JustifyItems(), normal,
+                               AnchorCenterOffset().has_value());
 }
 
 FontBaseline ComputedStyleGetters::GetFontBaseline() const {

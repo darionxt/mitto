@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any, Final, cast
 
-from tools.capture.probe import FONTS_CHECK, STYLE, TEXT, RecordValue
+from tools.capture.probe import FONTS_CHECK, STYLE, RecordValue
 from tools.capture.script_normal_form import HIGH_ENTROPY_VALUES, MACHINE_PLACES, Computed, Getter, Place, Styled
 from tools.parity.gaps import KnownGapsError
 
@@ -84,8 +84,7 @@ PERSONA_PLACES: Final[tuple[Place, ...]] = (
 the platform version among the high entropy values or the time zone among Intl's resolved options."""
 
 GROUPED_UNTIL: Final[Mapping[str, str]] = {
-    TEXT: "#725",
-    FONTS_CHECK: "#725",
+    FONTS_CHECK: "#724",
 }
 """The groups of the probe's fourth step that a Page does not give yet, by the start of their keys, each with the
 ticket that gives them: a bridge until those tickets, which goes with its last row.

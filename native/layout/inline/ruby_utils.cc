@@ -19,7 +19,9 @@
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/css/computed_style_base_constants.h"
 #include "mitto/fonts/font.h"
+#include "mitto/fonts/font_description.h"
 #include "mitto/fonts/han_kerning.h"
+#include "mitto/fonts/layout_locale.h"
 #include "mitto/fonts/shape_result.h"
 #include "mitto/fonts/simple_font_data.h"
 #include "mitto/layout/casting.h"
@@ -219,6 +221,10 @@ bool IsFullWidthGlyph(const ShapeResult& text_shape_result,
   return glyph_width > advance_min;
 }
 
+const fonts::LayoutLocale& LocaleOf(const ComputedStyle& style) {
+  return style.GetFont()->GetFont().description().LocaleOrDefault();
+}
+
 bool TrimsPunctuation(const ComputedStyle& style) {
   return style.GetFontDescription().text_spacing_trim !=
          fonts::TextSpacingTrim::kSpaceAll;
@@ -243,7 +249,7 @@ bool CanTrimHanKerningOpen(const ShapeResult& shape_result,
   }
 
   const HanKerning::FontData& font_data = primary_font.HanKerningData(
-      IsHorizontalTypographicMode(style.GetWritingMode()));
+      LocaleOf(style), IsHorizontalTypographicMode(style.GetWritingMode()));
   const HanKerningCharType type =
       HanKerning::GetCharType(ToCodeUnit(character), font_data);
   size_t previous_index = text_offset;
@@ -274,7 +280,7 @@ bool CanTrimHanKerningClose(const ShapeResult& shape_result,
   }
 
   const HanKerning::FontData& font_data = primary_font.HanKerningData(
-      IsHorizontalTypographicMode(style.GetWritingMode()));
+      LocaleOf(style), IsHorizontalTypographicMode(style.GetWritingMode()));
   const HanKerningCharType type =
       HanKerning::GetCharType(ToCodeUnit(character), font_data);
   const UChar32 next_character = CodePointAtOrZero(text_content, next_index);

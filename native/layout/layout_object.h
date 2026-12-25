@@ -96,6 +96,12 @@ enum MarkingBehavior {
   kMarkContainerChain,
 };
 
+enum class ApplyStyleChanges {
+  // Takes the style alone, as layout does for the box that it is at.
+  kNo,
+  kYes,
+};
+
 class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
  public:
   // An anonymous one has no node, and SetDocumentForAnonymous() follows.
@@ -125,6 +131,8 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   virtual const LayoutObjectChildList* VirtualChildren() const;
 
   bool IsDescendantOf(const LayoutObject* ancestor) const;
+  // Whether `other`, another box of its tree, comes after it.
+  bool IsBeforeInPreOrder(const LayoutObject& other) const;
 
   // The view at the root of its tree, or null in a tree that has none.
   LayoutView* View() const;
@@ -158,6 +166,11 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   // hold nothing else.
   void DestroyAndCleanupAnonymousWrappers();
   bool BeingDestroyed() const { return being_destroyed_; }
+
+  // Whether it or a box in it may be an anchor. It can say so of one that has
+  // none any more.
+  bool MayContainAnchor() const { return may_contain_anchor_; }
+  virtual void MarkMayContainAnchor();
 
   // What it is.
 
@@ -308,7 +321,8 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   // Gives it `new_style`, and marks it for layout where the two differ. In
   // contrast to Blink, which tells the properties that move a box from those
   // that only paint it, any difference does.
-  void SetStyle(scoped_refptr<const ComputedStyle> new_style);
+  void SetStyle(scoped_refptr<const ComputedStyle> new_style,
+                ApplyStyleChanges apply_changes = ApplyStyleChanges::kYes);
   // The same with the style that it has, whose effect on the box has changed.
   void ReapplyStyle() { StyleDidChange(&Style(), Style()); }
 
@@ -440,6 +454,15 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
     intrinsic_logical_widths_dirty_ = false;
   }
 
+  // Whether the columns that a table keeps are to be computed again, which any
+  // layout that the table needs asks for.
+  bool IsTableColumnConstraintsDirty() const {
+    return is_table_column_constraints_dirty_;
+  }
+  void SetTableColumnConstraintsDirty(bool is_dirty) {
+    is_table_column_constraints_dirty_ = is_dirty;
+  }
+
   // Whether its last results are not to be used again, as they are from a
   // layout that did not come to its end.
   bool ShouldSkipLayoutCache() const { return should_skip_layout_cache_; }
@@ -552,7 +575,7 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   void PropagateStyleToAnonymousChildren();
   virtual bool AnonymousHasStylePropagationOverride() const;
 
-  virtual void InsertedIntoTree() {}
+  virtual void InsertedIntoTree();
   virtual void WillBeRemovedFromTree() {}
   virtual void WillBeDestroyed();
 
@@ -625,7 +648,9 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   bool is_truncated_ : 1 = false;
   bool is_grid_placement_dirty_ : 1 = true;
   bool is_subgrid_min_max_sizes_cache_dirty_ : 1 = true;
+  bool is_table_column_constraints_dirty_ : 1 = false;
 
+  bool may_contain_anchor_ : 1 = false;
   bool whitespace_children_may_change_ : 1 = false;
   bool being_destroyed_ : 1 = false;
 };

@@ -43,6 +43,7 @@
 
 namespace mitto {
 
+class CssFlipRevertValue;
 class Node;
 
 // Applies the declarations of a MatchResult to the style of a state. The order
@@ -50,7 +51,7 @@ class Node;
 // what decides which property a declaration is for, then the font, and then
 // the rest. A var() applies the property that it names before the one it is in.
 //
-// Not here yet are animations and the flips of @position-try.
+// Not here yet are animations.
 class StyleCascade {
   STACK_ALLOCATED();
 
@@ -127,6 +128,13 @@ class StyleCascade {
                                    const CssPendingSubstitutionValue& value,
                                    const Node* tree,
                                    CascadeResolver& resolver);
+  // ResolveFlipRevert(): the value that `value` takes from another property,
+  // turned as its tactic says.
+  Value ResolveFlipRevert(const CssPropertyRef& property,
+                          const CssFlipRevertValue& value,
+                          CascadePriority priority,
+                          CascadeOrigin& origin,
+                          CascadeResolver& resolver);
   // Goes on with the declaration at `to`, or with none for null.
   Value ResolveRevertTo(const CascadePriority* to,
                         const CssPropertyRef& property,

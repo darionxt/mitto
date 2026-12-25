@@ -31,6 +31,7 @@
 #include <utility>
 
 #include "mitto/css/css_length_resolver.h"
+#include "mitto/css/css_value_clamping.h"
 
 namespace mitto {
 
@@ -82,13 +83,14 @@ std::u16string CssAnchorQuery::CssText() const {
   return result;
 }
 
-void CssAnchorQuery::Reference(const CssLengthResolver& resolver) const {
-  resolver.ReferenceAnchor(/*is_default=*/!anchor_specifier);
+std::optional<double> CssAnchorQuery::Evaluate(
+    const CssLengthResolver& resolver) const {
   // How far along the anchor the side is can depend on the element too.
-  if (const auto* const percentage =
-          DynamicTo<CssPrimitiveValue>(value.get())) {
-    percentage->ComputeValueInCanonicalUnit(resolver);
-  }
+  const auto* const percentage = DynamicTo<CssPrimitiveValue>(value.get());
+  return resolver.EvaluateAnchor(
+      *this, percentage ? ClampToFloat(
+                              percentage->ComputeValueInCanonicalUnit(resolver))
+                        : 0);
 }
 
 }  // namespace mitto

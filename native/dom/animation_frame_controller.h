@@ -167,10 +167,12 @@ class AnimationFrameController {
     return !frozen_ && !lifecycle_updates_deferred_;
   }
   // HasScheduledFrameTasks(): whether a callback, an event, a task, an
-  // animation or post-lifecycle steps wait for a frame.
+  // animation, post-lifecycle steps or the document's autofocus candidates
+  // wait for a frame.
   bool HasScheduledFrameTasks() const {
     return HasFrameCallback() || !events_.empty() || !tasks_.empty() ||
-           animations_need_frame_ || !post_lifecycle_steps_.empty();
+           animations_need_frame_ || !post_lifecycle_steps_.empty() ||
+           has_autofocus_candidates_;
   }
   bool HasFrameCallback() const { return !callbacks_.empty(); }
   base::WeakPtr<AnimationFrameController> GetWeakPtr() {
@@ -191,6 +193,11 @@ class AnimationFrameController {
   // DocumentAnimations::UpdateAnimationTimingForAnimationFrame().
   void UpdateAnimations();
   void RunTasks();
+  // Step 7: Document::FlushAutofocusCandidates() of the window's document,
+  // which tells the controller whether its candidates still wait, as Blink's
+  // HasScheduledFrameTasks() asks it, and whose focus runs listeners.
+  void FlushAutofocusCandidates();
+  void SetHasAutofocusCandidates(bool has);
   void RunFrameCallbacks();
   // DocumentAnimations::UpdateAnimations(), once the styles are up to date.
   void UpdateAnimationsAtEnd();
@@ -226,6 +233,7 @@ class AnimationFrameController {
   std::vector<std::unique_ptr<FrameCallback>> callbacks_to_invoke_;
   std::vector<std::unique_ptr<QueuedEvent>> events_;
   std::vector<base::OnceClosure> tasks_;
+  bool has_autofocus_candidates_ = false;
   std::vector<base::OnceClosure> post_lifecycle_steps_;
   int32_t last_id_ = 0;
   bool animations_need_frame_ = false;

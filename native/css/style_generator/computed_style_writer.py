@@ -164,6 +164,10 @@ TYPES: Mapping[str, FieldType] = {
     "cc::ScrollSnapAlign": FieldType("ScrollSnapAlign", "mitto/style/style_scroll_types.h"),
     "cc::ScrollSnapType": FieldType("ScrollSnapType", "mitto/style/style_scroll_types.h"),
     "std::optional<Length>": FieldType("std::optional<Length>", "mitto/style/length.h"),
+    "std::optional<PhysicalOffset>": FieldType("std::optional<PhysicalOffset>", "mitto/geometry/physical_offset.h"),
+    "std::optional<blink::PositionAreaOffsets>": FieldType(
+        "std::optional<mitto::PositionAreaOffsets>", "mitto/style/style_anchor_types.h"
+    ),
     "std::optional<StyleOverflowClipMargin>": FieldType(
         "std::optional<StyleOverflowClipMargin>", "mitto/style/style_box_types.h"
     ),
@@ -232,9 +236,6 @@ WITHOUT_PORT: frozenset[str] = frozenset(
         "FlowTolerance",
         "GridLanesDirection",
         "MaxLinesData",
-        # Where layout put a box by its anchors.
-        "std::optional<PhysicalOffset>",
-        "std::optional<blink::PositionAreaOffsets>",
         # Counters, highlights, and what Blink keeps in a style for its own bookkeeping.
         "CounterDirectiveMap",
         "GCedHeapHashSet<WeakMember<StyleRule>>",

@@ -18,6 +18,8 @@
 #include "base/check_op.h"
 #include "base/numerics/safe_conversions.h"
 #include "mitto/fonts/harfbuzz_face.h"
+#include "mitto/fonts/loaded_face.h"
+#include "mitto/fonts/machine_face.h"
 
 namespace mitto::fonts {
 
@@ -72,14 +74,14 @@ int32_t RoundToPixels(int32_t units, double size, int32_t units_per_em) {
   return static_cast<int32_t>(std::floor(pixels * units_per_em / size + 0.5));
 }
 
-bool IsGdiSize(const FontFace& face, float gdi_text_size) {
-  if (face.numbers().strikes == 0) {
+bool IsGdiSize(const MachineFace* face, float gdi_text_size) {
+  if (!face || face->numbers().strikes == 0) {
     return false;
   }
-  const auto strikes = face.table().Read<Strikes>(face.numbers().strikes);
+  const auto strikes = face->table().Read<Strikes>(face->numbers().strikes);
   const uint32_t ppem = static_cast<uint32_t>(gdi_text_size);
   for (uint32_t i = 0; i < strikes.sizes.length; ++i) {
-    if (face.table().At<uint32_t>(strikes.sizes, i) == ppem) {
+    if (face->table().At<uint32_t>(strikes.sizes, i) == ppem) {
       return true;
     }
   }
@@ -97,23 +99,38 @@ FontPlatformData::FontPlatformData(scoped_refptr<const FontFace> face,
                                    const FontKey& key)
     : face_(std::move(face)),
       key_(key),
+      machine_face_(face_->AsMachineFace()),
       // Skia rounds the size to what GDI's fixed-point numbers hold.
       gdi_text_size_(std::floor(key.size * 64 + 0.5f) / 64),
-      measures_with_gdi_(IsGdiSize(*face_, gdi_text_size_)) {
+      measures_with_gdi_(IsGdiSize(machine_face_, gdi_text_size_)) {
   CHECK_EQ(face_->index(), key.face);
 }
 
 FontPlatformData::~FontPlatformData() = default;
+
+int32_t FontPlatformData::GetAdvance(Glyph glyph) const {
+  if (const LoadedFace* const loaded = face_->AsLoadedFace()) {
+    return ToHarfBuzzPosition(
+        loaded->MeasureAdvance(glyph, key_.size, key_.synthetic_italic));
+  }
+  return MeasureAdvance(face_->GetAdvance(glyph), glyph);
+}
+
+int32_t FontPlatformData::GetDrawnAdvance(int32_t units) const {
+  return MeasureAdvance(units, std::nullopt);
+}
 
 int32_t FontPlatformData::MeasureAdvance(int32_t units,
                                          std::optional<Glyph> glyph) const {
   if (measures_with_gdi_) {
     return MeasureWithGdi(units, glyph);
   }
-  const int32_t units_per_em = face_->numbers().units_per_em;
-  if (key_.made_up_bold && units != 0 && face_->numbers().strikes != 0) {
-    const auto strikes = face_->table().Read<Strikes>(face_->numbers().strikes);
-    if (!glyph || !face_->table().IsInRanges(strikes.blank, *glyph)) {
+  const int32_t units_per_em = face_->units_per_em();
+  const uint32_t offset = machine_face_->numbers().strikes;
+  if (key_.made_up_bold && units != 0 && offset != 0) {
+    const FontTable& table = machine_face_->table();
+    if (!glyph ||
+        !table.IsInRanges(table.Read<Strikes>(offset).blank, *glyph)) {
       units += static_cast<int32_t>(std::lround(units_per_em / 50.0));
     }
   }
@@ -126,7 +143,7 @@ int32_t FontPlatformData::MeasureWithGdi(int32_t units,
   if (units == 0) {
     return 0;
   }
-  const int32_t units_per_em = face_->numbers().units_per_em;
+  const int32_t units_per_em = face_->units_per_em();
   // The whole size whose widths DirectWrite gives is the nearest one, though
   // Skia looks for bitmaps at the size rounded down.
   const uint32_t size = static_cast<uint32_t>(gdi_text_size_ + 0.5f);
@@ -143,8 +160,8 @@ int32_t FontPlatformData::MeasureWithGdi(int32_t units,
 int32_t FontPlatformData::GetGdiWidth(int32_t units,
                                       std::optional<Glyph> glyph,
                                       uint32_t size) const {
-  const FontTable& table = face_->table();
-  const auto strikes = table.Read<Strikes>(face_->numbers().strikes);
+  const FontTable& table = machine_face_->table();
+  const auto strikes = table.Read<Strikes>(machine_face_->numbers().strikes);
   for (uint32_t i = 0; i < strikes.widths.length; ++i) {
     const auto widths = table.At<WidthsOfSize>(strikes.widths, i);
     if (!glyph || widths.size != size) {
@@ -156,7 +173,7 @@ int32_t FontPlatformData::GetGdiWidth(int32_t units,
     }
   }
   // The table holds only the widths that are not the rounded advances.
-  const int64_t units_per_em = face_->numbers().units_per_em;
+  const int64_t units_per_em = face_->units_per_em();
   return static_cast<int32_t>((2 * int64_t{units} * size + units_per_em) /
                               (2 * units_per_em));
 }
@@ -169,8 +186,11 @@ HarfBuzzFace& FontPlatformData::GetHarfBuzzFace() const {
 }
 
 PlatformMetrics FontPlatformData::GetMetrics() const {
+  if (const LoadedFace* const loaded = face_->AsLoadedFace()) {
+    return loaded->GetMetrics(key_.size, key_.synthetic_italic);
+  }
   // SkScalerContext_DW::generateFontMetrics().
-  const FaceNumbers& face = face_->numbers();
+  const FaceNumbers& face = machine_face_->numbers();
   DesignMetrics metrics = GetDesignMetrics(face);
   if (measures_with_gdi_) {
     for (int32_t* value : {&metrics.ascent, &metrics.descent, &metrics.line_gap,
