@@ -9,6 +9,7 @@
 // Upstream: third_party/blink/renderer/core/css/style_engine_test.cc
 // Upstream: third_party/blink/renderer/core/dom/layout_tree_builder_traversal_test.cc
 // Upstream: third_party/blink/renderer/core/dom/whitespace_attacher_test.cc
+// Upstream: third_party/blink/renderer/core/layout/column_layout_algorithm_test.cc
 
 #include "mitto/dom/box_tree.h"
 
@@ -45,6 +46,7 @@
 #include "mitto/layout/used_lengths.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
+#include "mitto/test/dom/editing_document.h"
 #include "mitto/test/dom/styled_document.h"
 #include "mitto/test/unit_test.h"
 #include "v8/include/cppgc/persistent.h"
@@ -862,6 +864,25 @@ TEST(BoxTreeTest, LaysOutBlocks) {
   EXPECT_EQ(document.Place(u"body"), "784x20@8,10");
   EXPECT_EQ(document.Place(u"a"), "705.625x20@39.1875,0");
   EXPECT_EQ(document.Place(u"b"), "30x0@0,30");
+}
+
+// Blink's ColumnLayoutAlgorithmTest.EmptyEditable and EmptyEditableWithFloat,
+// without their multicol containers.
+TEST(BoxTreeTest, EmptyEditingHosts) {
+  const BoxedDocument document(
+      u"<!DOCTYPE html><body style='margin: 0; font: 10px/20px sans-serif'>"
+      u"<div id=plain></div><div id=host contenteditable></div>"
+      u"<div id=inline contenteditable><b></b></div>"
+      u"<div id=flex contenteditable style='display: flex'></div>"
+      u"<div id=float contenteditable>"
+      u"<i style='float: right; width: 50px; height: 50px'></i></div>");
+  // A document that no window shows has nothing editable.
+  const ShowingWindow window(*document);
+  EXPECT_EQ(document.Place(u"plain"), "800x0@0,0");
+  EXPECT_EQ(document.Place(u"host"), "800x20@0,0");
+  EXPECT_EQ(document.Place(u"inline"), "800x20@0,20");
+  EXPECT_EQ(document.Place(u"flex"), "800x20@0,40");
+  EXPECT_EQ(document.Place(u"float"), "800x20@0,60");
 }
 
 TEST(BoxTreeTest, LaysOutWhatChanged) {
