@@ -299,6 +299,13 @@ jobs:
             "msvc=-msvc$msvc" >> $env:GITHUB_OUTPUT
           }
           "image=-image$env:ImageVersion" >> $env:GITHUB_OUTPUT
+      # GitHub takes a cache whose whole key is one of the keys to restore from before a newer one whose key only starts
+      # with it. So the last of those keys below holds the start of the hash alone, which is no cache's whole key.
+      - id: workspace
+        if: ${{ !inputs.from-nothing }}
+        env:
+          HASH: ${{ hashFiles('tools/workspace/**') }}
+        run: echo "start=${HASH::40}" >> "$GITHUB_OUTPUT"
       # Each build on main saves its build directory, and main and pull requests start from the newest one that has their
       # tools/workspace, and on Windows and macOS their image, and rebuild what native/ changes against it. So no run's
       # own key is ever there, and the first of the keys to restore from finds the newest directory. A run on an image
@@ -314,7 +321,7 @@ jobs:
           restore-keys: |
             native-objects-${{ matrix.runner }}-${{ hashFiles('tools/workspace/**') }}${{ steps.toolchain.outputs.msvc }}${{ steps.toolchain.outputs.image }}-
             native-objects-${{ matrix.runner }}-${{ hashFiles('tools/workspace/**') }}${{ steps.toolchain.outputs.msvc }}-
-            native-objects-${{ matrix.runner }}-${{ hashFiles('tools/workspace/**') }}
+            native-objects-${{ matrix.runner }}-${{ steps.workspace.outputs.start }}
       # The same for the Runtime's build directory.
       - id: cached-runtime-objects
         if: steps.cached-runtime.outputs.cache-hit != 'true' && !inputs.from-nothing
@@ -325,7 +332,7 @@ jobs:
           restore-keys: |
             runtime-objects-${{ matrix.runner }}-${{ hashFiles('tools/workspace/**') }}${{ steps.toolchain.outputs.msvc }}${{ steps.toolchain.outputs.image }}-
             runtime-objects-${{ matrix.runner }}-${{ hashFiles('tools/workspace/**') }}${{ steps.toolchain.outputs.msvc }}-
-            runtime-objects-${{ matrix.runner }}-${{ hashFiles('tools/workspace/**') }}
+            runtime-objects-${{ matrix.runner }}-${{ steps.workspace.outputs.start }}
       # A build on Windows needs the Windows SDK that the Engine Release asks for, which the image may lack.
       - if: runner.os == 'Windows' && (steps.cached-library.outputs.cache-hit != 'true' || steps.cached-runtime.outputs.cache-hit != 'true')
         uses: ./.github/actions/install-windows-sdk

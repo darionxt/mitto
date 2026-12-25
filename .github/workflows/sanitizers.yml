@@ -298,6 +298,13 @@ jobs:
       - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
       - id: tag
         run: echo "tag=$(cat tools/workspace/chromium_tag)" >> "$GITHUB_OUTPUT"
+      # GitHub takes a cache whose whole key is one of the keys to restore from before a newer one whose key only starts
+      # with it. So the last of those keys below holds the start of the hash alone, which is no cache's whole key.
+      - id: workspace
+        if: ${{ !inputs.from-nothing }}
+        env:
+          HASH: ${{ hashFiles('tools/workspace/**') }}
+        run: echo "start=${HASH::40}" >> "$GITHUB_OUTPUT"
       # Each run on main saves its build directory, and main and pull requests start from the newest one that has their
       # tools/workspace, and rebuild what native/ changes against it, as ci.yml's build jobs do. What a build makes is in
       # no cache of its own: these builds take 2.5 GB for each commit, which pushed main's build directories out of the
@@ -311,7 +318,7 @@ jobs:
           key: native-objects-${{ env.CONFIG }}-${{ hashFiles('tools/workspace/**') }}-run${{ github.run_id }}
           restore-keys: |
             native-objects-${{ env.CONFIG }}-${{ hashFiles('tools/workspace/**') }}-
-            native-objects-${{ env.CONFIG }}-${{ hashFiles('tools/workspace/**') }}
+            native-objects-${{ env.CONFIG }}-${{ steps.workspace.outputs.start }}
       - name: Build the native core
         env:
           TAG: ${{ steps.tag.outputs.tag }}
