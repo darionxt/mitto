@@ -18,6 +18,7 @@
 #include "mitto/fonts/character.h"
 #include "mitto/fonts/font.h"
 #include "mitto/fonts/font_description.h"
+#include "mitto/fonts/font_orientation.h"
 #include "mitto/fonts/layout_locale.h"
 #include "mitto/fonts/simple_font_data.h"
 #include "mitto/layout/inline/inline_item.h"
@@ -52,16 +53,6 @@ inline EastAsianSpacingType ResolveConditional(EastAsianSpacingType& type,
   }
   return is_chinese ? EastAsianSpacingType::kNarrow
                     : EastAsianSpacingType::kOther;
-}
-
-// Whether the font's orientation is `kVerticalUpright`, as Blink's
-// ComputeFontOrientation() makes it of the writing mode and `text-orientation`.
-// The font's description does not have it here.
-bool IsVerticalUpright(const ComputedStyle& style) {
-  const WritingMode mode = style.GetWritingMode();
-  return (mode == WritingMode::kVerticalRl ||
-          mode == WritingMode::kVerticalLr) &&
-         style.GetTextOrientation() == ETextOrientation::kUpright;
 }
 
 bool IsRubyColumnItem(const InlineItem& item) {
@@ -248,7 +239,8 @@ class SpacingApplier {
           style->TextAutospace() != ETextAutospace::kNormal ||
           // Upright non-ideographic characters are `kOther`.
           // https://drafts.csswg.org/css-text-4/#non-ideographic-letters
-          IsVerticalUpright(*style);
+          style->GetFont()->GetFont().description().orientation ==
+              fonts::FontOrientation::kVerticalUpright;
     }
     is_disabled_ = is_disabled_by_style_ || !item_->TextShapeResult();
   }

@@ -63,6 +63,7 @@ on:
       - tests/data/form_submission_page.html
       - tests/data/geometry_cases.json
       - tests/data/geometry_interface_cases.json
+      - tests/data/inline_cases.json
       - tests/data/input_color_cases.json
       - tests/data/input_color_page.html
       - tests/data/input_image_cases.json
@@ -108,6 +109,7 @@ on:
       - tests/geometry_cases.js
       - tests/geometry_interface_cases.js
       - tests/geometry_interface_session_cases.js
+      - tests/inline_cases.js
       - tests/input_color_cases.js
       - tests/input_image_cases.js
       - tests/input_temporal_cases.js

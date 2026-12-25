@@ -333,6 +333,8 @@ class LineBreaker {
 
   LineBreakerMode mode_;
 
+  bool is_text_combine_ = false;
+
   // True if this line is the "first formatted line".
   // https://www.w3.org/TR/CSS22/selector.html#first-formatted-line
   bool is_first_formatted_line_ = false;
@@ -341,6 +343,9 @@ class LineBreaker {
 
   // True when current box allows line wrapping.
   bool auto_wrap_ = false;
+
+  // Disallow line wrapping even if the ComputedStyle allows it.
+  bool disallow_auto_wrap_ = false;
 
   // True when current box should fallback to break anywhere if it overflows.
   bool break_anywhere_if_overflow_ = false;
