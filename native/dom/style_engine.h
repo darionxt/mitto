@@ -224,9 +224,12 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
                                             PseudoId part,
                                             const MediaQueryExp& feature);
   // The same for a feature of its size. Those around it must be up to date too.
-  KleeneValue EvaluateContainerSizeFeature(Element& container,
-                                           const MediaQueryExp& feature,
-                                           const ContainerSizeValues& size);
+  // `flags` gets what its lengths go by.
+  KleeneValue EvaluateContainerSizeFeature(
+      Element& container,
+      const MediaQueryExp& feature,
+      const ContainerSizeValues& size,
+      CssToLengthConversionData::Flags& flags);
   // Whether a style has gone by the size of a container, so that only a layout
   // can tell whether the styles are up to date.
   bool StyleAffectedByLayout() const { return style_affected_by_layout_; }

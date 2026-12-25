@@ -1022,8 +1022,10 @@ KleeneValue StyleEngine::EvaluateContainerStyleFeature(
 KleeneValue StyleEngine::EvaluateContainerSizeFeature(
     Element& container,
     const MediaQueryExp& feature,
-    const ContainerSizeValues& size) {
-  return mitto::EvaluateContainerSizeFeature(container, feature, size, *this);
+    const ContainerSizeValues& size,
+    CssToLengthConversionData::Flags& flags) {
+  return mitto::EvaluateContainerSizeFeature(container, feature, size, flags,
+                                             *this);
 }
 
 const ComputedStyle& StyleEngine::EnsureUserAgentPartStyle(Element& host,

@@ -20,6 +20,7 @@
 #include "mitto/geometry/physical_size.h"
 #include "mitto/layout/geometry/axis.h"
 #include "mitto/style/computed_style_constants.h"
+#include "mitto/style/css_to_length_conversion_data.h"
 
 namespace mitto {
 
@@ -39,6 +40,10 @@ struct ContainerSize {
     // Keep the query.
     scoped_refptr<const ContainerQuerySet> queries;
     bool matches = false;
+    // The container's style then, if the glyphs of its font count for the
+    // result and nothing around the container does.
+    scoped_refptr<const ComputedStyle> glyph_style;
+    bool uses_line_height = false;
   };
 
   ContainerSize();
@@ -111,7 +116,10 @@ class ContainerQueryEvaluator {
 
   // Whether `query`, one of `queries`, holds.
   bool Matches(const ContainerQuery& query, const ContainerQuerySet& queries);
-  bool Matches(const ConditionalExpNode& condition, const Candidate& container);
+  // `flags` gets what the lengths in `condition` go by.
+  bool Matches(const ConditionalExpNode& condition,
+               const Candidate& container,
+               CssToLengthConversionData::Flags& flags);
   // The next one up from `candidate`.
   static Candidate Next(const Candidate& candidate);
   const ComputedStyle& StyleOf(const Candidate& candidate);
@@ -121,7 +129,8 @@ class ContainerQueryEvaluator {
   ContainerSize& SizeForStyles(Element& container);
   // The answer of a container to a feature of a query.
   KleeneValue EvaluateFeature(const MediaQueryExp& feature,
-                              const Candidate& container);
+                              const Candidate& container,
+                              CssToLengthConversionData::Flags& flags);
 
   // The nearest that can be the container, with a null element for none.
   const Candidate start_;
