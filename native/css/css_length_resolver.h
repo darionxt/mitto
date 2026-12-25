@@ -18,6 +18,7 @@
 namespace mitto {
 
 class CssRandomKey;
+struct CssAnchorQuery;
 
 class CssLengthResolver {
  public:
@@ -35,9 +36,11 @@ class CssLengthResolver {
   // The number from 0 up to 1 that a random() of `key`, which no author fixed,
   // goes by, if there is an element.
   virtual std::optional<double> RandomBaseValue(const CssRandomKey& key) const;
-  // Called for a value that asks for a place or a size of an anchor, the
-  // default one or one by its name.
-  virtual void ReferenceAnchor(bool is_default) const;
+  // What a value that asks for a place or a size of an anchor comes to, in
+  // pixels with the zoom in them, or nullopt where its fallback counts.
+  // `percentage` is that of a side that is one.
+  virtual std::optional<double> EvaluateAnchor(const CssAnchorQuery& query,
+                                               float percentage) const;
 
  protected:
   // Which viewport a unit such as vw, svw, lvw or dvw takes.

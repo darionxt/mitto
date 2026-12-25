@@ -45,6 +45,7 @@
 #include "mitto/layout/used_lengths.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
+#include "mitto/test/dom/boxed_document.h"
 #include "mitto/test/dom/styled_document.h"
 #include "mitto/test/unit_test.h"
 #include "v8/include/cppgc/persistent.h"
@@ -53,133 +54,6 @@
 namespace mitto {
 
 namespace {
-
-// `object` by its element's name and id, its text, or a star where it is
-// anonymous, with what is in it: "div#a(b('x') *(i('y')))".
-std::string Describe(const LayoutObject& object) {
-  if (const auto* const text = DynamicTo<LayoutText>(object)) {
-    return base::StrCat({"'", base::UTF16ToUTF8(text->OriginalText()), "'"});
-  }
-  std::string description = "*";
-  if (const Element* const element = object.GetElement()) {
-    description = base::UTF16ToUTF8(element->LocalName());
-    if (const std::u16string* const id = element->FindAttribute(u"id")) {
-      description += "#" + base::UTF16ToUTF8(*id);
-    }
-  }
-  std::string children;
-  for (const LayoutObject* child = object.SlowFirstChild(); child;
-       child = child->NextSibling()) {
-    if (!children.empty()) {
-      children += " ";
-    }
-    children += Describe(*child);
-  }
-  return children.empty() ? description
-                          : base::StrCat({description, "(", children, ")"});
-}
-
-class BoxedDocument {
- public:
-  explicit BoxedDocument(std::u16string_view markup)
-      : document_(markup),
-        tree_(bindings::MakeGarbageCollected<BoxTree>(*document_,
-                                                      document_.Engine())) {}
-
-  Document& operator*() const { return *document_; }
-  LayoutView& View() const { return tree_->View(); }
-  Element& ById(std::u16string_view id) const { return document_.ById(id); }
-  Element& ById(std::u16string_view host, std::u16string_view id) const {
-    return document_.ById(host, id);
-  }
-
-  // What the body's box has in it, after an update. It must be the same as in
-  // boxes that are all new.
-  std::string Boxes() const {
-    tree_->Update();
-    const std::string boxes = InBody();
-    const std::string view = StyleOfView();
-    document_->DocumentElement()->SetNeedsNewBoxes();
-    tree_->Update();
-    EXPECT_EQ(boxes, InBody());
-    EXPECT_EQ(view, StyleOfView());
-    return boxes;
-  }
-
-  const ComputedStyle& StyleOf(std::u16string_view id) const {
-    return document_.StyleOf(id);
-  }
-  // The same for a pseudo-element, after an update.
-  const ComputedStyle& StyleOf(std::u16string_view id,
-                               PseudoId pseudo_id,
-                               std::u16string_view argument = {}) const {
-    return *document_.Engine().EnsurePseudoElementStyle(ById(id), pseudo_id,
-                                                        argument);
-  }
-
-  // An update alone.
-  void Update() const { tree_->Update(); }
-  void Detach() const { tree_->Detach(); }
-
-  // The box of an element after layout, such as "30x40@8,0", in a view of
-  // `width`.
-  std::string Place(std::u16string_view id, int width = 800) const {
-    tree_->Update();
-    tree_->Layout(PhysicalSize(LayoutUnit(width), LayoutUnit(600)));
-    const auto& box = *To<LayoutBox>(ById(id).GetLayoutObject());
-    const PhysicalSize size = box.StitchedSize();
-    const PhysicalOffset offset = box.PhysicalLocation();
-    const auto text = [](LayoutUnit value) {
-      return base::NumberToString(value.ToDouble());
-    };
-    return base::StrCat({text(size.width), "x", text(size.height), "@",
-                         text(offset.left), ",", text(offset.top)});
-  }
-
-  void SetStyle(std::u16string_view id, std::u16string_view style) const {
-    ById(id).SetAttributeWithoutValidation(u"style", std::u16string(style));
-  }
-  void SetClass(std::u16string_view id, std::u16string_view names) const {
-    ById(id).SetAttributeWithoutValidation(u"class", std::u16string(names));
-  }
-  void Remove(std::u16string_view id) const {
-    Element& element = ById(id);
-    bindings::ExceptionState exception_state(v8::Isolate::GetCurrent());
-    element.ParentNode()->RemoveChild(&element, exception_state);
-  }
-  // Puts `id` before `next`, or at the end of `parent`.
-  void Move(std::u16string_view id,
-            std::u16string_view parent,
-            Node* next = nullptr) const {
-    bindings::ExceptionState exception_state(v8::Isolate::GetCurrent());
-    ById(parent).InsertBefore(&ById(id), next, exception_state);
-  }
-
- private:
-  std::string InBody() const {
-    const LayoutObject* const body =
-        document_->Body() ? document_->Body()->GetLayoutObject() : nullptr;
-    if (!body) {
-      return "no body";
-    }
-    const std::string description = Describe(*body);
-    const size_t start = description.find('(');
-    return start == std::string::npos
-               ? std::string()
-               : description.substr(start + 1, description.size() - start - 2);
-  }
-  std::string StyleOfView() const {
-    const ComputedStyle& style = View().Style();
-    return base::StrCat(
-        {style.IsHorizontalWritingMode() ? "horizontal " : "vertical ",
-         style.Direction() == TextDirection::kRtl ? "rtl " : "ltr ",
-         style.OverflowX() == EOverflow::kAuto ? "auto " : "other ",
-         style.OverflowY() == EOverflow::kAuto ? "auto" : "other"});
-  }
-
-  const StyledDocument document_;
-  const cppgc::Persistent<BoxTree> tree_;
-};
 
 CharacterData& TextIn(Element& element) {
   CHECK(element.FirstChild()->IsTextNode());

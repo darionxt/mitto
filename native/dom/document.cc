@@ -1947,6 +1947,10 @@ StyleEngine& Document::EnsureStyleEngine(const PageStart& start,
 }
 
 void Document::UpdateStyleAndLayoutTree() {
+  UpdateLayoutTreeAndImages(/*is_for_one_element=*/false);
+}
+
+void Document::UpdateLayoutTreeAndImages(bool is_for_one_element) {
   if (!IsCurrentDocumentOfItsWindow() || IsInFrameWithoutBox()) {
     // Shutdown() drops them once the window has another document, which shows
     // only here, as does the loss of the box around them.
@@ -1964,7 +1968,9 @@ void Document::UpdateStyleAndLayoutTree() {
     style_image_names_->ForgetNewNames();
   }
   box_tree_->Update();
-  const bool goes_by_layout = style_engine_->StyleAffectedByLayout();
+  const bool goes_by_layout =
+      style_engine_->StyleAffectedByLayout() &&
+      (!is_for_one_element || box_tree_->HasImagesThatWait());
   if (goes_by_layout) {
     // As UpdateStyleAndLayout() goes on, which Blink calls here.
     box_tree_->Layout(style_engine_->InitialContainingBlockSize());
@@ -2005,6 +2011,8 @@ bool NeedsLayoutFor(LayoutReason reason) {
     // A scroller's focusability lays the boxes out itself.
     case LayoutReason::kFocusedElement:
       return false;
+    case LayoutReason::kPositionFallbacks:
+      return true;
   }
   NOTREACHED();
 }
@@ -2074,6 +2082,17 @@ void Document::UpdateLayoutInFrame() {
     if (focused_element_) {
       RequestLayoutAtNextChange(LayoutReason::kFocusedElement);
     }
+  }
+  // RunResizeObserverSteps().
+  while (reasons.Has(LayoutReason::kPositionFallbacks) && box_tree_ &&
+         box_tree_->UpdateLastSuccessfulFallbacks()) {
+    UpdateStyleAndLayout();
+  }
+  // As Chrome lays out each frame, one after a change sees what fits then, also
+  // if no script reads the layout.
+  if (reasons.Has(LayoutReason::kPositionFallbacks) && box_tree_ &&
+      box_tree_->HasPositionTryFallbacks()) {
+    RequestLayoutAtNextChange(LayoutReason::kPositionFallbacks);
   }
 }
 
@@ -2149,6 +2168,14 @@ void Document::RemoveFromTopLayer(const Element& element) {
   for (size_t i = 0; i < top_layer_elements_.size(); ++i) {
     if (top_layer_elements_[i] == &element) {
       top_layer_elements_.erase(i);
+      // RemoveFromTopLayerImmediately(): a popover that leaves has no implicit
+      // anchor any more.
+      if (element.IsHTMLElement()) {
+        if (PopoverData* const popover =
+                static_cast<const HTMLElement&>(element).GetPopoverData()) {
+          popover->set_implicit_anchor(nullptr);
+        }
+      }
       return;
     }
   }
@@ -2176,37 +2203,52 @@ Element* Document::ViewportDefiningElement() const {
   return body;
 }
 
-// The styles in a container whose size counts are right only after a layout.
+// The styles in a container whose size counts are right only after a layout,
+// and those that an anchor or a fallback of position-try has a part in.
 // Upstream: third_party/blink/renderer/core/css/layout_upgrade.cc
-void Document::UpdateStyleAndLayoutTreeForElement(Element& element) {
+void Document::UpdateStyleAndLayoutTreeForElement(
+    Element& element,
+    PseudoId pseudo_id,
+    std::u16string_view argument) {
   if (!IsCurrentDocumentOfItsWindow() || !element.IsConnected()) {
     return;
   }
   UpdateStyleOfFrameOwner();
   StyleEngine& engine = EnsureStyleEngineOfWindow();
+  // CSSComputedStyleDeclaration::StyledElement(): a pseudo-element counts if it
+  // had a box so far.
+  const bool has_pseudo_element = element.GetPseudoElement(pseudo_id);
   engine.EnsureComputedStyle(element);
   // Blink brings every style up to date here if that of the element, or of one
   // around it, is out of date, and so loads the images before whatever its
-  // caller, a script, asks for next.
+  // caller, a script, asks for next. It lays out only as told below.
   if (NamesStyleImages() &&
       (style_image_names_->HasNewNames() || HasNewStyleImages(element))) {
-    UpdateStyleAndLayoutTree();
+    UpdateLayoutTreeAndImages(/*is_for_one_element=*/true);
     engine.EnsureComputedStyle(element);
   }
+  // Only now, as that update can drop the style that this points to.
+  const ComputedStyle* const pseudo_style =
+      has_pseudo_element
+          ? engine.EnsurePseudoElementStyle(element, pseudo_id, argument)
+          : nullptr;
   if (!engine.StyleAffectedByLayout()) {
     return;
   }
   // ElementLayoutUpgrade::ShouldUpgrade(). A pseudo-element's style goes by the
   // size of the element too.
-  for (const Element* ancestor = &element; ancestor;
+  const auto is_interleaving_root = [](const ComputedStyle* style) {
+    return style && style->IsInterleavingRoot();
+  };
+  bool should_upgrade = is_interleaving_root(pseudo_style);
+  for (const Element* ancestor = &element; ancestor && !should_upgrade;
        ancestor = ancestor->FlatTreeParentElement()) {
-    const ComputedStyle* const style =
-        ancestor->ComputedStyleOf(engine.Version());
-    if (style && style->IsContainerForSizeContainerQueries()) {
-      UpdateStyleAndLayout();
-      engine.EnsureComputedStyle(element);
-      return;
-    }
+    should_upgrade =
+        is_interleaving_root(ancestor->ComputedStyleOf(engine.Version()));
+  }
+  if (should_upgrade) {
+    UpdateStyleAndLayout();
+    engine.EnsureComputedStyle(element);
   }
 }
 

@@ -143,8 +143,13 @@ StyleNameScope ConvertAnchorScope(StyleResolverState& state,
                                   const CssValue& value);
 StyleKeywordOrName ConvertPositionAnchor(StyleResolverState& state,
                                          const CssValue& value);
-PositionArea ConvertPositionArea(StyleResolverState& state,
-                                 const CssValue& value);
+// `allow_any_keyword` is for a container query, in which one keyword alone says
+// nothing about the other axis.
+PositionArea ConvertPositionArea(const CssValue& value,
+                                 bool allow_any_keyword = false);
+// ConvertSinglePositionTryFallback()
+PositionTryFallback ConvertPositionTryFallback(const CssValue& value,
+                                               bool allow_any_keyword = false);
 // Null for none.
 scoped_refptr<const PositionTryFallbacks> ConvertPositionTryFallbacks(
     StyleResolverState& state,

@@ -275,9 +275,9 @@ TEST(FocusTest, InertnessOfModalDialogInAnInertParent) {
             (std::vector<std::string>{"in-inherits"}));
 }
 
-// A dialog and a popover hold the element that gets the focus back weakly, so
-// one that left the document goes. A collection takes what looks like a pointer
-// on the stack for one, which may keep a few.
+// A dialog and a popover hold the element that gets the focus back weakly, and
+// a popover its invoker too, so one that left the document goes. A collection
+// takes what looks like a pointer on the stack for one, which may keep a few.
 TEST(FocusTest, RemovedElementToFocusAgainIsCollected) {
   constexpr size_t kCount = 20;
   std::u16string markup = u"<!DOCTYPE html><body>";
@@ -287,6 +287,7 @@ TEST(FocusTest, RemovedElementToFocusAgainIsCollected) {
   const BoxedDocument document(markup);
   std::vector<cppgc::WeakPersistent<Element>> focused;
   std::vector<cppgc::Persistent<PopoverData>> popovers;
+  std::vector<cppgc::Persistent<Element>> held;
   for (Node* node = document->Body()->FirstChild(); node;
        node = node->NextSibling()->NextSibling()) {
     auto& element = static_cast<Element&>(*node);
@@ -299,6 +300,7 @@ TEST(FocusTest, RemovedElementToFocusAgainIsCollected) {
     popovers.back()->set_previously_focused_element(&element);
     popovers.back()->set_invoker(&element);
     focused.emplace_back(&element);
+    held.emplace_back(&element);
   }
   const auto collect = [&] {
     v8::Isolate::GetCurrent()->LowMemoryNotification();
@@ -313,11 +315,9 @@ TEST(FocusTest, RemovedElementToFocusAgainIsCollected) {
     document->Body()->RemoveChild(element.Get(), exception_state);
   }
   document.Update();
-  // The popovers hold their invokers strongly, which keeps them all.
+  // Strong references keep them all.
   EXPECT_EQ(collect(), kCount);
-  for (const cppgc::Persistent<PopoverData>& popover : popovers) {
-    popover->set_invoker(nullptr);
-  }
+  held.clear();
   EXPECT_TRUE(collect() < kCount / 2);
 }
 

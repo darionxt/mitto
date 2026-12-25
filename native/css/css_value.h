@@ -144,6 +144,8 @@ class CssValue : public base::RefCounted<CssValue> {
 
     // inherit, initial, unset, revert, revert-layer and revert-rule.
     kCssWideKeyword,
+    // What a tactic of position-try-fallbacks sets.
+    kFlipRevert,
 
     kUnparsedDeclaration,
     kPendingSubstitution,

@@ -85,8 +85,31 @@ class ScopedStyleResolver final
   // The @function of the name that counts in the tree as of the last request,
   // or null.
   const StyleRuleFunction* FindFunction(std::u16string_view name) const;
+  // PositionTryForName(): the same for an @position-try.
+  const StyleRulePositionTry* FindPositionTryRule(
+      std::u16string_view name) const;
+  // Whether a request found other @position-try rules since the last call.
+  bool TakeHasNewPositionTryRules();
 
  private:
+  // The rules of a kind that go by a name, each with the one that counts.
+  template <typename Rule>
+  using RulesByName =
+      absl::flat_hash_map<std::u16string, RuleSet::Layered<Rule>>;
+
+  // AddNameDefiningRules(): the last in the highest layer counts.
+  template <typename Rule>
+  void AddRulesByName(const std::vector<RuleSet::Layered<Rule>>& rules,
+                      RulesByName<Rule>& by_name) const {
+    for (const RuleSet::Layered<Rule>& rule : rules) {
+      const auto [found, is_new] = by_name.try_emplace(rule.rule->Name(), rule);
+      if (!is_new && layers_->LayerOrder(found->second.layer) <=
+                         layers_->LayerOrder(rule.layer)) {
+        found->second = rule;
+      }
+    }
+  }
+
   const cppgc::Member<Node> tree_root_;
   const cppgc::Member<StyleSheetList> sheets_;
   std::vector<scoped_refptr<const RuleSet>> rule_sets_;
@@ -94,8 +117,9 @@ class ScopedStyleResolver final
   std::vector<cppgc::Member<const Element>> implicit_scope_roots_;
   // None until the first request.
   std::optional<CascadeLayerMap> layers_;
-  absl::flat_hash_map<std::u16string, RuleSet::Layered<StyleRuleFunction>>
-      functions_;
+  RulesByName<StyleRuleFunction> functions_;
+  RulesByName<StyleRulePositionTry> position_try_rules_;
+  bool has_new_position_try_rules_ = false;
   bool is_current_ = false;
   uint64_t rules_version_ = 0;
 };
