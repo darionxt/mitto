@@ -358,6 +358,12 @@
       "no box in a flexbox": [COLORS,
         "<div style='display: flex'><div><p id=e style='display: contents'></p></div></div>"],
       "hidden in a flexbox": [COLORS, "<div style='display: flex'><p id=e style='display: none'></p></div>"],
+      "in the content of a details": [`${COLORS} details::details-content { display: flex }`,
+        "<details open><summary></summary><p id=e></p></details>"],
+      "no box in the content of a details": [`${COLORS} details::details-content { display: flex }`,
+        "<details open><summary></summary><p id=e style='display: contents'></p></details>"],
+      "no box in the content of a flexbox": [COLORS, "<details open style='display: flex'><summary></summary>"
+        + "<p id=e style='display: contents'></p></details>"],
     })) {
       const style = sheetOf(rules);
       const p = show(html).querySelector("#e");
@@ -494,6 +500,43 @@
     step(table);
     frame.remove();
     return steps;
+  });
+  run("tables in quirks mode by the style that is asked for first", () => {
+    const colors = {};
+    for (const first of ["html", "#first", "#second", "#before", "#in", "#hidden", "#between", "#last", "#after"]) {
+      const frame = frameIn(document);
+      const tree = frame.contentDocument;
+      const root = tree.documentElement;
+      const add = (parent, name, id, style = "") => {
+        const element = tree.createElement(name);
+        element.id = id;
+        element.style.cssText = style;
+        return parent.appendChild(element);
+      };
+      tree.body.remove();
+      add(root, "table", "before");
+      const red = add(root, "body", "first", "color: red");
+      add(red, "table", "in");
+      add(add(red, "div", "", "display: none"), "table", "hidden");
+      add(root, "table", "between");
+      add(add(root, "body", "second", "color: green"), "table", "last");
+      add(root, "table", "after");
+      const colorOf = (selector) => frame.contentWindow.getComputedStyle(tree.querySelector(selector)).color;
+      colors[first] = [colorOf(first), ...["before", "in", "hidden", "between", "last", "after"].map((id) =>
+        colorOf(`#${id}`))];
+      frame.remove();
+    }
+    return colors;
+  });
+  run("::scroll-button() of a body without a box in a flexbox", () => {
+    const frame = frameIn(document);
+    const tree = frame.contentDocument;
+    const style = tree.createElement("style");
+    style.textContent = "html { display: flex } body { display: contents } body::scroll-button(up) { content: 'a' }";
+    tree.head.append(style);
+    const { display } = frame.contentWindow.getComputedStyle(tree.body, "::scroll-button(up)");
+    frame.remove();
+    return display;
   });
   run("an object's margins", () => {
     const object = document.createElement("object");

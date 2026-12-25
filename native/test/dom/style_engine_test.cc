@@ -304,6 +304,30 @@ TEST(StyleEngineTest, BodiesOfQuirksMode) {
   EXPECT_EQ(ColorOf(document.StyleOf(*table)), Rgb(0, 0, 0));
 }
 
+// That order holds whichever style is asked for first. What is in `display:
+// none` gets its style only when it is asked for, after all others.
+TEST(StyleEngineTest, TablesOfQuirksModeInAnyOrder) {
+  for (const std::u16string_view asked :
+       {u"root", u"first", u"second", u"in", u"hidden"}) {
+    SCOPED_TRACE(base::UTF16ToUTF8(asked));
+    const StyledDocument document(
+        u"<html id=root><body id=first style='color: red'><table id=in></table>"
+        u"<div style='display: none'><table id=hidden></table></div>");
+    const cppgc::Persistent<Element> second(document->CreateElement(
+        html_names::kXhtmlNamespace, std::nullopt, u"body"));
+    second->SetAttributeWithoutValidation(u"id", u"second");
+    second->SetAttributeWithoutValidation(u"style", u"color: green");
+    bindings::ExceptionState exception_state(v8::Isolate::GetCurrent());
+    document->DocumentElement()->InsertBefore(second.Get(), nullptr,
+                                              exception_state);
+    ASSERT_FALSE(exception_state.HadException());
+
+    document.StyleOf(asked);
+    EXPECT_EQ(ColorOf(document.StyleOf(u"in")), Rgb(255, 0, 0));
+    EXPECT_EQ(ColorOf(document.StyleOf(u"hidden")), Rgb(0, 128, 0));
+  }
+}
+
 // What a document has before any rule.
 
 TEST(StyleEngineTest, ScaledDisplay) {

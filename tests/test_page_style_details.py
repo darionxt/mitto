@@ -48,6 +48,8 @@ _FRAME_CASES = (
     "the color scheme of a frame in a dark frame",
     "a frame's rules of a color scheme",
     "a table in quirks mode as the first body changes",
+    "tables in quirks mode by the style that is asked for first",
+    "::scroll-button() of a body without a box in a flexbox",
     "an object's margins",
 )
 _QUERIES = "attr() in style() after its attribute changed"

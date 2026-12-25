@@ -380,6 +380,14 @@ TEST(PseudoElementStyleTest, Values) {
       {u"<style>#e { display: flex } #e::scroll-button(up) { content: 'a' "
        u"}</style><p id=e>",
        kPseudoIdScrollButton, u"up", "display: inline-block"},
+      {u"<style>details::details-content { display: flex } "
+       u"#e::scroll-button(up) { content: 'a' }</style><details open>"
+       u"<summary></summary><p id=e></details>",
+       kPseudoIdScrollButton, u"up", "display: block"},
+      {u"<style>details::details-content { display: flex } #e { display: "
+       u"contents } #e::scroll-button(up) { content: 'a' }</style><details "
+       u"open><summary></summary><p id=e></details>",
+       kPseudoIdScrollButton, u"up", "display: inline-block"},
       {u"<p id=e>", kPseudoIdColumn, u"",
        "color: rgb(0, 0, 0); display: inline"},
       {u"<html id=e>", kPseudoIdViewTransition, u"",

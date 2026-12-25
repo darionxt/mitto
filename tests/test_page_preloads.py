@@ -6,6 +6,7 @@ request where it needs the parser, or a request, to wait. Each test needs a nati
 it.
 """
 
+import json
 import threading
 import time
 from collections.abc import Callable, Iterator
@@ -354,3 +355,50 @@ def test_a_link_preload_that_the_scanners_preload_shadowed_is_taken_once(
     preload = destinations.index("script") + 1
     refetch = len(destinations) - destinations[::-1].index("script")
     assert seen == [f"answer {preload}", "load", f"answer {refetch}", "load"]
+
+
+# Each link asks for as many of its unit as the viewport is wide, by the sizes that Chrome takes ahead of a font.
+_FONT_UNITS = {"ex": 8, "ch": 8, "ic": 16, "cap": 16, "lh": 16}
+_FONT_UNIT_PRELOADS = """<!DOCTYPE html><script>
+const matching = [];
+const preload = (attributes) => {
+  const link = document.createElement("link");
+  for (const [name, value] of Object.entries({ rel: "preload", as: "image", ...attributes }))
+    link.setAttribute(name, value);
+  document.head.append(link);
+};
+for (const [unit, size] of Object.entries(UNITS)) {
+  const count = innerWidth / size;
+  const media = `(min-width: ${count - 0.01}${unit}) and (max-width: ${count + 0.01}${unit})`;
+  if (matchMedia(media).matches) matching.push(unit);
+  preload({ href: `/${unit}.png`, media });
+  preload({ href: `/not-${unit}.png`, media: `(min-width: ${count + 0.01}${unit})` });
+}
+const widths = [130, 200].map((width) => `/sized-${width}.png ${width * devicePixelRatio}w`);
+preload({ imagesrcset: widths.join(), imagesizes: "10cap" });
+fetch(`/matching?${matching}`);
+</script>"""
+
+
+def test_a_link_preload_measures_by_fixed_sizes_of_the_font(session: mitto.Session, server: RecordingServer) -> None:
+    preloaded = [*(f"/{unit}.png" for unit in _FONT_UNITS), "/sized-200.png"]
+    skipped = [*(f"/not-{unit}.png" for unit in _FONT_UNITS), "/sized-130.png"]
+    for path in preloaded + skipped:
+        server.image(path, png(2, 2))
+    url = server.page("/", _FONT_UNIT_PRELOADS.replace("UNITS", json.dumps(_FONT_UNITS)))
+
+    with _open_page(session, url):
+        for path in preloaded:
+            assert server.wait_for_path(path), path
+        with server.requested:
+            assert server.requested.wait_for(
+                lambda: any("/matching?" in path for path in server.paths()), TIMEOUT_SECONDS
+            )
+        time.sleep(_SETTLE_SECONDS)
+
+    # As Chrome 157 did, twice the same.
+    paths = server.paths()
+    assert [path for path in skipped if path in paths] == []
+    # Another query goes by the font itself, whose capitals, letters and lines are of other sizes.
+    matching = next(path for path in paths if path.startswith("/matching?")).partition("?")[2].split(",")
+    assert not {"ex", "cap", "lh"} & set(matching)

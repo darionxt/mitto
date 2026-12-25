@@ -114,6 +114,14 @@ MediaValues MediaValuesFor(Window& window) {
   return values;
 }
 
+// Upstream: third_party/blink/renderer/core/css/media_values_cached.cc
+MediaValues CachedMediaValuesFor(Window& window) {
+  MediaValues values = MediaValuesFor(window);
+  values.of_initial_font.Reset();
+  values.line_height = values.em_size;
+  return values;
+}
+
 bool MediaAttributeMatches(const Document& document,
                            const std::u16string& media) {
   Window* const window = document.DefaultView();

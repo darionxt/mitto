@@ -182,22 +182,6 @@ Element* NextBody(const Element& body) {
   return next;
 }
 
-// Whether `element` comes after all that is in `body`, a child of the root
-// element.
-bool IsAfter(const Element& element, const Element& body) {
-  const Node* node = &element;
-  while (node && node->ParentNode() != body.ParentNode()) {
-    node = node->ParentOrShadowHostElement();
-  }
-  while (node) {
-    node = node->PreviousSibling();
-    if (node == &body) {
-      return true;
-    }
-  }
-  return false;
-}
-
 // Whether `element` scrolls, or is the root, and has a group of the markers in
 // it. Its style must be up to date.
 bool HasScrollMarkerGroup(const Element& element, uint64_t version) {
@@ -298,15 +282,7 @@ const ComputedStyle* StyleEngine::EnsureComputedStyle(Element& element) {
     return style;
   }
   if (!media_values_.strict_mode) {
-    // A table takes the color of the last body that got a style before it, and
-    // Chrome renews all styles in the order of the document.
-    for (Element* body = document_->FirstBodyElement(); body;
-         body = NextBody(*body)) {
-      if (!IsAfter(element, *body)) {
-        UpdateStyleWithAncestors(element);
-      }
-      UpdateStyleWithAncestors(*body);
-    }
+    UpdateStylesUpToLastBody();
   }
   return UpdateStyleWithAncestors(element);
 }
@@ -457,7 +433,9 @@ void StyleEngine::ClearStylesIn(Element& container) {
   outdated_from = std::max(outdated_from, version_);
 }
 
-void StyleEngine::UpdateStylesFrom(Element& root, BoxTree* box_tree) {
+void StyleEngine::UpdateStylesFrom(Element& root,
+                                   BoxTree* box_tree,
+                                   const Element* last) {
   std::vector<Element*> pending = {&root};
   while (!pending.empty()) {
     Element* const element = pending.back();
@@ -465,6 +443,9 @@ void StyleEngine::UpdateStylesFrom(Element& root, BoxTree* box_tree) {
     const ComputedStyle* style = element->ComputedStyleOf(version_);
     if (!style) {
       style = &UpdateStyle(*element);
+    }
+    if (element == last) {
+      return;
     }
     if (style->IsEnsuredInDisplayNone()) {
       if (box_tree) {
@@ -481,6 +462,16 @@ void StyleEngine::UpdateStylesFrom(Element& root, BoxTree* box_tree) {
         pending.push_back(static_cast<Element*>(child));
       }
     }
+  }
+}
+
+void StyleEngine::UpdateStylesUpToLastBody() {
+  Element* last = document_->FirstBodyElement();
+  for (Element* body = last; body; body = NextBody(*body)) {
+    last = body;
+  }
+  if (last && !last->ComputedStyleOf(version_)) {
+    UpdateStylesFrom(*document_->DocumentElement(), /*box_tree=*/nullptr, last);
   }
 }
 
@@ -1011,15 +1002,26 @@ const ComputedStyle& StyleEngine::LayoutParentOfPseudoElement(
     return StyleWithBox(&element, style);
   }
   // PseudoElement::IsLayoutSiblingOfOriginatingElement(): the button is beside
-  // the nearest element that has a box.
-  const Element* around = &element;
-  while (around->ComputedStyleOf(version_)->Display() == EDisplay::kContents &&
-         around->FlatTreeParentElement()) {
-    around = around->FlatTreeParentElement();
+  // the nearest that has a box, of the element and what is around it.
+  bool has_sibling = style.Display() != EDisplay::kContents;
+  const Element* child = &element;
+  while (Element* const parent = child->FlatTreeParentElement()) {
+    const PseudoId part = UserAgentPartAround(*parent, *child);
+    for (const ComputedStyle* const around :
+         {part != kPseudoIdNone ? &EnsureUserAgentPartStyle(*parent, part)
+                                : nullptr,
+          parent->ComputedStyleOf(version_)}) {
+      if (!around || around->Display() == EDisplay::kContents) {
+        continue;
+      }
+      if (has_sibling) {
+        return *around;
+      }
+      has_sibling = true;
+    }
+    child = parent;
   }
-  const Element* const parent = around->FlatTreeParentElement();
-  return parent ? StyleWithBox(parent, *parent->ComputedStyleOf(version_))
-                : *around->ComputedStyleOf(version_);
+  return style;
 }
 
 Element* StyleEngine::ParentOfHighlight(const Element& element,

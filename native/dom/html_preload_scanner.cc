@@ -1116,10 +1116,7 @@ TokenPreloadScanner::TokenPreloadScanner(Document& document,
               ->features())),
       device_pixel_ratio_(1) {
   if (Window* const window = document.DefaultView()) {
-    media_values_ = MediaValuesFor(*window);
-    // MediaValuesCached::MediaValuesCachedData, which spares the font.
-    media_values_.of_initial_font.Reset();
-    media_values_.line_height = media_values_.em_size;
+    media_values_ = CachedMediaValuesFor(*window);
     device_pixel_ratio_ = static_cast<float>(window->DevicePixelRatio());
   }
   media_values_.strict_mode = !document.InQuirksMode();

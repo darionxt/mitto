@@ -268,8 +268,14 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   // The rules may be others. Each tree tells of its own when it is next asked
   // for them, before a style goes by them.
   void CollectRulesAgain();
-  // UpdateStyles() from `root` on.
-  void UpdateStylesFrom(Element& root, BoxTree* box_tree);
+  // UpdateStyles() from `root` on, up to `last` if it is not null.
+  void UpdateStylesFrom(Element& root,
+                        BoxTree* box_tree,
+                        const Element* last = nullptr);
+  // A table in quirks mode takes the color of the last body that got a style
+  // before it. Chrome renews all styles in the order of the document, so that
+  // those up to the last body come first, whichever is asked for.
+  void UpdateStylesUpToLastBody();
   // Adds what the rules ask about to `rule_features_`, once.
   void AddFeaturesOf(const RuleSet& rules, bool with_structure);
   // Document::ColorSchemeMetaChanged().
