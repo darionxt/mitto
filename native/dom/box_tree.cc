@@ -422,14 +422,16 @@ void BoxTree::Detach() {
 void BoxTree::DidUpdateStyle(Element& element,
                              const ComputedStyle& style,
                              std::vector<Node*>& children) {
+  const bool hides_content = HidesContent(style);
   if (style_images_) {
     if (element.BoxStyle() != &style) {
       AddImages(element, kPseudoIdNone, style);
     }
-    AddImagesOfOtherPseudoElements(element, style);
+    if (!hides_content) {
+      AddImagesOfOtherPseudoElements(element, style);
+    }
   }
   const bool reattach = UpdateOwnStyle(element, style);
-  const bool hides_content = HidesContent(style);
   const bool has_hidden = EraseHiddenContent(element, style, children);
   for (const PseudoId pseudo_id : kElementChildPseudoOrder) {
     if (pseudo_id != kPseudoIdNone) {
