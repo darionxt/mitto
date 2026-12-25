@@ -305,6 +305,32 @@
     offsets,
   );
 
+  // Sticky parts, in boxes that scroll without a scrollbar and are not scrolled.
+  const scroller = (table) =>
+    `<div style="width: 100px; height: 100px; overflow: hidden">${box(10, 50)}<table>${table}</table></div>`;
+  const tall = `<tbody><tr><td>${box(25, 225)}</td></tr></tbody>`;
+  const sticky = (bottom) => `style="position: sticky; bottom: ${bottom}px"`;
+  places(
+    "sticky parts",
+    scroller(`${tall}<tbody><tr>${cell("a", 25, 25, sticky(0))}</tr></tbody>`) +
+      scroller(`${tall}<tbody><tr id=row ${sticky(60)}>${cell("b", 25, 25)}</tr></tbody>`) +
+      scroller(`${tall}<tbody id=body ${sticky(0)}><tr>${cell("c", 25, 25, sticky(60))}</tr></tbody>`),
+    offsets,
+  );
+  // Scroll sizes, to which collapsed borders add the outer half of theirs.
+  places(
+    "scroll sizes",
+    ["", "border-collapse: collapse;", "border-collapse: collapse; overflow: hidden;"]
+      .map(
+        (style, i) => `<table id=table${i} style="${style} border: 6px solid">
+          <tr>${cell(`a${i}`, 30, 10, `style="border: 2px solid"`)}<td id=b${i} style="border: 10px solid">
+            <div style="width: 20px; height: 10px; margin-right: -40px; position: relative; left: 60px"></div></td></tr>
+          </table>`,
+      )
+      .join(""),
+    (e) => ` ${e.scrollWidth}x${e.scrollHeight}${client(e)}`,
+  );
+
   // One change after another, each read after its own layout.
   run("changes", ({ root, element, place }) => {
     root.innerHTML = `${plain}
