@@ -60,6 +60,10 @@ class LayoutText : public LayoutObject {
   const std::u16string& TransformedText() const {
     return transformed_ ? transformed_->text : original_text_;
   }
+  bool HasEmptyText() const { return TransformedText().empty(); }
+  // What the lines show of its node's text, with white space collapsed. Empty
+  // for a text that has no node or is not laid out.
+  std::u16string PlainText() const;
   // Takes the node's new data.
   void SetText(std::u16string text);
   // Where its text starts in that of its node: after the first letter, for
