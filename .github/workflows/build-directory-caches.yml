@@ -1,0 +1,39 @@
+name: Build directory caches
+
+# Each build on main saves its build directory under a key of its run, since GitHub overwrites no cache. A run only ever
+# restores the newest, so the ones before it go once a run on main has ended, rather than take the room that GitHub gives
+# the caches until it evicts them: it would evict other directories too, which take an hour or two to build from nothing.
+on:
+  workflow_run:
+    workflows: [CI, Sanitizers]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+# Two at once would delete the same caches, and one of them would fail.
+concurrency:
+  group: build-directory-caches
+
+jobs:
+  delete:
+    name: Delete main's older build directories
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        # Of the keys that differ in nothing but the run, all but the newest, by when they were saved. A key without a run
+        # is of a time before the directories had one. The list goes to the log, since the deletion prints nothing.
+        run: |
+          gh cache list --ref refs/heads/main --limit 1000 --json id,key,createdAt --jq '
+            map(select(.key | test("^(native|runtime)-objects-")))
+            | group_by(.key | sub("-run[0-9]+$"; ""))[]
+            | sort_by(.createdAt) | reverse | .[1:][] | "\(.id) \(.createdAt) \(.key)"' | tee old.txt
+          while read -r id _; do
+            gh cache delete "$id"
+          done < old.txt

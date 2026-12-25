@@ -8,6 +8,7 @@ import sys
 import threading
 from collections.abc import Iterator
 from functools import partial
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -15,6 +16,7 @@ import pytest
 import mitto
 from mitto import _native
 from tests.session_on_asyncio import SessionOnAsyncio
+from tools.shards import Shard
 
 # The copy of web-platform-tests holds no tests of pytest's, and 11,000 files to walk.
 collect_ignore = ["wpt"]
@@ -23,8 +25,33 @@ collect_ignore = ["wpt"]
 _STUCK_AFTER_SECONDS = 600.0
 
 
-def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
-    """Skip the tests marked alone in a worker of pytest-xdist that has other workers beside it."""
+# The tests that have caught a real error, by name.
+GOOD_TESTS = frozenset(
+    line
+    for line in Path(__file__).with_name("good_tests.txt").read_text(encoding="utf-8").splitlines()
+    if line and not line.startswith("#")
+)
+
+
+def pytest_addoption(parser: pytest.Parser) -> None:
+    parser.addoption(
+        "--shard",
+        type=Shard.parse,
+        metavar="K/N",
+        help="run only the K-th of N equal parts of the tests, as CI's jobs do",
+    )
+
+
+def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
+    """Mark the good tests, keep the tests of the part that --shard names, and skip those marked alone in a worker of
+    pytest-xdist that has other workers beside it."""
+    for item in items:
+        if item.nodeid.partition("[")[0] in GOOD_TESTS:
+            item.add_marker(pytest.mark.good)
+    shard: Shard | None = config.getoption("--shard")
+    if shard is not None:
+        config.hook.pytest_deselected(items=[item for item in items if not shard.holds(item.nodeid)])
+        items[:] = [item for item in items if shard.holds(item.nodeid)]
     if int(os.environ.get("PYTEST_XDIST_WORKER_COUNT", "1")) <= 1:
         return
     skip = pytest.mark.skip(reason="times something by the wall clock: run it in a pytest without -n, as CI does")

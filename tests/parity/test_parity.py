@@ -8,6 +8,8 @@ import os
 import subprocess
 import sys
 import time
+from collections.abc import Generator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -18,6 +20,7 @@ from mitto import Session
 from mitto._native import LIBRARY_ENV_VAR, PrivateSettings
 from mitto._persona import CHROME_157_WINDOWS, WINDOWS_PERSONAS, load_persona
 from tests.parity.conftest import SAMPLE_RELEASE, ChangeBaseline
+from tests.session_on_asyncio import SessionOnAsyncio
 from tools.capture import (
     CLICK_RUNS,
     DOCUMENT_RUNS,
@@ -73,10 +76,30 @@ def regenerate(directory: Path, **environment: str) -> subprocess.CompletedProce
     )
 
 
-def _differ_only_by_the_known_gaps(by_page: bool) -> None:
-    """Check the Baselines that a Session replays, or those of the cases a Page makes, against their known gaps."""
-    baselines = [baseline for baseline in load_baselines(BASELINES_DIRECTORY) if through_page(baseline.case) == by_page]
-    listed = [gap for gap in known_gaps(BASELINES_DIRECTORY) if through_page(gap.case) == by_page]
+@contextmanager
+def _session_with_its_loop(**settings: Any) -> Generator[Session]:
+    """A Session of the API under test, whose event loop ends with it. A check opens hundreds of Sessions, and as many
+    loops, each with files open until the test ends, pass the 1024 that a process may have open on many a Linux."""
+    session = mitto.Session(**settings)
+    try:
+        with session:
+            yield session
+    finally:
+        if isinstance(session, SessionOnAsyncio):
+            session.end_of_test()
+
+
+def _differ_only_by_the_known_gaps(release: str, by_page: bool) -> None:
+    """Check a Chrome Release's Baselines that a Session replays, or those of the cases a Page makes, against their known
+    gaps."""
+    baselines = [
+        baseline
+        for baseline in load_baselines(BASELINES_DIRECTORY)
+        if baseline.release == release and through_page(baseline.case) == by_page
+    ]
+    listed = [
+        gap for gap in known_gaps(BASELINES_DIRECTORY) if gap.release == release and through_page(gap.case) == by_page
+    ]
     found = mismatches(find_gaps(baselines), listed)
 
     if found:
@@ -84,19 +107,23 @@ def _differ_only_by_the_known_gaps(by_page: bool) -> None:
 
 
 @pytest.mark.usefixtures("native_library", "both_apis")
-def test_the_baselines_differ_from_the_native_core_only_by_the_known_gaps(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("release", WINDOWS_PERSONAS)
+def test_the_baselines_differ_from_the_native_core_only_by_the_known_gaps(
+    release: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """The check that everything in this milestone is measured with, through each API."""
-    monkeypatch.setattr(check, "Session", mitto.Session)
-    _differ_only_by_the_known_gaps(by_page=False)
+    monkeypatch.setattr(check, "Session", _session_with_its_loop)
+    _differ_only_by_the_known_gaps(release, by_page=False)
 
 
 @pytest.mark.usefixtures("page_program", "both_apis")
+@pytest.mark.parametrize("release", WINDOWS_PERSONAS)
 def test_the_cases_a_page_makes_differ_from_its_baselines_only_by_the_known_gaps(
-    monkeypatch: pytest.MonkeyPatch,
+    release: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The same for the cases that only a page makes, such as a navigation that no user started, through a Page."""
-    monkeypatch.setattr(check, "Session", mitto.Session)
-    _differ_only_by_the_known_gaps(by_page=True)
+    monkeypatch.setattr(check, "Session", _session_with_its_loop)
+    _differ_only_by_the_known_gaps(release, by_page=True)
 
 
 @pytest.mark.usefixtures("page_program")
@@ -133,6 +160,11 @@ def test_the_known_gaps_list_is_written_the_way_the_command_writes_it() -> None:
     text = (BASELINES_DIRECTORY / KNOWN_GAPS_FILE_NAME).read_text()
 
     assert dumps_known_gaps(loads_known_gaps(text)) == text
+
+
+def test_each_known_gap_is_of_a_release_that_is_checked() -> None:
+    """The checks above go through the releases one by one, so a gap of any other would go unnoticed."""
+    assert {gap.release for gap in known_gaps(BASELINES_DIRECTORY)} <= set(WINDOWS_PERSONAS)
 
 
 _ALL_RUNS = (*RUNS, *DOCUMENT_RUNS, *STYLE_RUNS, *CLICK_RUNS)

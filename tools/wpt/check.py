@@ -38,9 +38,14 @@ type Runner = Callable[[Sequence[tuple[str, float]], int], Iterable[RunResult]]
 """What runs tests, each with how many seconds it has, so many at once, and gives each result: Pages, by default."""
 
 
+_WAITING_AT_ONCE = 2
+"""How many times as many tests run at once when each has SHORT_SECONDS, which nearly all of them wait out."""
+
+
 def _in_pages(plan: Sequence[tuple[str, float]], jobs: int) -> Iterable[RunResult]:
     with WptServer() as server:
-        yield from run_in_pages(server, plan, jobs)
+        yield from run_in_pages(server, [item for item in plan if item[1] > SHORT_SECONDS], jobs)
+        yield from run_in_pages(server, [item for item in plan if item[1] <= SHORT_SECONDS], _WAITING_AT_ONCE * jobs)
 
 
 def expected_timeouts(chrome: Mapping[str, Sequence[ChromeResult]], listed: Iterable[Difference]) -> set[str]:
