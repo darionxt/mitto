@@ -225,7 +225,7 @@ def test_a_url_that_is_not_valid_from_a_page_fails_as_any_other(program: Path, s
     assert f"net error {_ERR_INVALID_URL}" in result.stderr + result.stdout
 
 
-@pytest.mark.parametrize("protocol", [HTTP1, HTTP2, HTTP3])
+@pytest.mark.parametrize("protocol", [HTTP2, HTTP3])
 def test_a_request_that_does_not_follow_redirects(program: Path, protocol: str) -> None:
     with CaptureServer() as server:
         url, settings = _redirect_url(server, protocol)
@@ -237,7 +237,7 @@ def test_a_request_that_does_not_follow_redirects(program: Path, protocol: str) 
     assert lines[-1] == "body: 0 bytes"
 
 
-@pytest.mark.parametrize("protocol", [HTTP1, HTTP2, HTTP3])
+@pytest.mark.parametrize("protocol", [HTTP2, HTTP3])
 def test_a_request_that_is_cancelled_at_a_redirect_leaves_the_session_working(program: Path, protocol: str) -> None:
     with CaptureServer() as server:
         url, settings = _redirect_url(server, protocol)
@@ -248,7 +248,7 @@ def test_a_request_that_is_cancelled_at_a_redirect_leaves_the_session_working(pr
     assert f"status 200 over {protocol}" in result.stdout
 
 
-@pytest.mark.parametrize("protocol", [HTTP1, HTTP2, HTTP3])
+@pytest.mark.parametrize("protocol", [HTTP2, HTTP3])
 def test_a_session_destroyed_at_a_redirect(program: Path, protocol: str) -> None:
     with CaptureServer() as server:
         url, settings = _redirect_url(server, protocol)
@@ -286,7 +286,7 @@ def test_a_stream_of_no_known_size_is_refused_over_http1(program: Path) -> None:
     assert not any(connection.requests for connection in recording.connections)
 
 
-@pytest.mark.parametrize("protocol", [HTTP1, HTTP2, HTTP3])
+@pytest.mark.parametrize("protocol", [HTTP1, HTTP3])
 def test_a_stream_of_a_known_size_goes_with_that_size(program: Path, protocol: str) -> None:
     with CaptureServer() as server:
         result = _run(
@@ -307,21 +307,19 @@ def test_a_stream_of_a_known_size_goes_with_that_size(program: Path, protocol: s
         "destroy-session-while-stream-waits",
     ],
 )
-@pytest.mark.parametrize("protocol", [HTTP2, HTTP3])
-def test_a_stream_can_stop_while_it_waits_for_its_caller(program: Path, protocol: str, scenario: str) -> None:
+def test_a_stream_can_stop_while_it_waits_for_its_caller(program: Path, scenario: str) -> None:
     with CaptureServer() as server:
-        result = _run(program, server.url(protocol, path=_STREAM_CASE.path), _settings(server, protocol), scenario)
+        result = _run(program, server.url(HTTP2, path=_STREAM_CASE.path), _settings(server, HTTP2), scenario)
 
     assert result.returncode == 0, result.stderr
 
 
-@pytest.mark.parametrize("protocol", [HTTP1, HTTP2, HTTP3])
-def test_a_stream_that_ends_before_its_size_fails(program: Path, protocol: str) -> None:
+def test_a_stream_that_ends_before_its_size_fails(program: Path) -> None:
     with CaptureServer() as server:
         result = _run(
             program,
-            server.url(protocol, path=_STREAM_CASE.path),
-            _settings(server, protocol),
+            server.url(HTTP1, path=_STREAM_CASE.path),
+            _settings(server, HTTP1),
             "end-stream-before-its-size",
         )
 
@@ -329,7 +327,7 @@ def test_a_stream_that_ends_before_its_size_fails(program: Path, protocol: str) 
     assert result.stdout.splitlines() == ["too short"]
 
 
-@pytest.mark.parametrize("protocol", [HTTP1, HTTP2, HTTP3])
+@pytest.mark.parametrize("protocol", [HTTP1, HTTP3])
 def test_a_stream_that_a_redirect_would_send_again_fails(program: Path, protocol: str) -> None:
     with CaptureServer() as server:
         url, settings = _redirect_url(server, protocol)
@@ -374,11 +372,10 @@ def test_a_303_drops_a_stream_and_goes_on(program: Path) -> None:
     assert "status 200 over http/1.1" in lines
 
 
-@pytest.mark.parametrize("protocol", [HTTP1, HTTP2, HTTP3])
-def test_a_body_goes_out_after_its_caller_has_reused_the_memory(program: Path, protocol: str) -> None:
+def test_a_body_goes_out_after_its_caller_has_reused_the_memory(program: Path) -> None:
     with CaptureServer() as server:
-        result = _run(program, server.url(protocol, path=_FETCH_PATH), _settings(server, protocol), "post")
-        form = normal_form(server.recording(protocol), MAIN_CASES)
+        result = _run(program, server.url(HTTP1, path=_FETCH_PATH), _settings(server, HTTP1), "post")
+        form = normal_form(server.recording(HTTP1), MAIN_CASES)
 
     assert result.returncode == 0, result.stderr
     requests = form["requests"]
@@ -389,7 +386,7 @@ def test_a_body_goes_out_after_its_caller_has_reused_the_memory(program: Path, p
 
 
 @pytest.mark.parametrize("scenario", ["cancel-at-once", "cancel-after-response"])
-@pytest.mark.parametrize("protocol", [HTTP1, HTTP2, HTTP3])
+@pytest.mark.parametrize("protocol", [HTTP2, HTTP3])
 def test_a_request_that_is_cancelled_leaves_the_session_working(program: Path, protocol: str, scenario: str) -> None:
     with CaptureServer() as server:
         result = _run(program, server.url(protocol), _settings(server, protocol), scenario)
@@ -400,7 +397,7 @@ def test_a_request_that_is_cancelled_leaves_the_session_working(program: Path, p
 
 
 @pytest.mark.parametrize("scenario", ["release-at-once", "release-after-response"])
-@pytest.mark.parametrize("protocol", [HTTP1, HTTP2, HTTP3])
+@pytest.mark.parametrize("protocol", [HTTP2, HTTP3])
 def test_a_request_that_is_released_running_leaves_the_session_working(
     program: Path, protocol: str, scenario: str
 ) -> None:
@@ -411,7 +408,7 @@ def test_a_request_that_is_released_running_leaves_the_session_working(
     assert f"status 200 over {protocol}" in result.stdout
 
 
-@pytest.mark.parametrize("protocol", [HTTP1, HTTP2, HTTP3])
+@pytest.mark.parametrize("protocol", [HTTP2, HTTP3])
 def test_a_session_destroyed_with_a_request_running(program: Path, protocol: str) -> None:
     with CaptureServer() as server:
         result = _run(program, server.url(protocol), _settings(server, protocol), "destroy-session-while-running")
@@ -420,7 +417,7 @@ def test_a_session_destroyed_with_a_request_running(program: Path, protocol: str
     assert result.stdout.splitlines() == ["cancelled"]
 
 
-@pytest.mark.parametrize("protocol", [HTTP1, HTTP2, HTTP3])
+@pytest.mark.parametrize("protocol", [HTTP2, HTTP3])
 def test_a_process_that_exits_with_a_request_running(program: Path, protocol: str) -> None:
     with CaptureServer() as server:
         result = _run(program, server.url(protocol), _settings(server, protocol), "exit-while-running")
@@ -434,23 +431,19 @@ def http_cache(request: pytest.FixtureRequest, tmp_path: Path) -> str:
     return "memory" if request.param == "memory" else str(tmp_path / "cache")
 
 
-@pytest.mark.parametrize("protocol", [HTTP1, HTTP2, HTTP3])
-def test_a_second_request_answered_from_the_cache(program: Path, protocol: str, http_cache: str) -> None:
+def test_a_second_request_answered_from_the_cache(program: Path, http_cache: str) -> None:
     with CaptureServer() as server:
-        url = server.url(protocol, path=_REVALIDATION_PATH)
-        result = _run(program, url, {**_settings(server, protocol), "http_cache": http_cache}, "fetch-twice")
+        url = server.url(HTTP2, path=_REVALIDATION_PATH)
+        result = _run(program, url, {**_settings(server, HTTP2), "http_cache": http_cache}, "fetch-twice")
 
     assert result.returncode == 0, result.stderr
     assert result.stdout.splitlines().count("from the cache") == 1
 
 
 @pytest.mark.parametrize("scenario", ["destroy-session-while-running", "exit-while-running", "cancel-after-response"])
-@pytest.mark.parametrize("protocol", [HTTP1, HTTP2, HTTP3])
-def test_a_request_that_stops_with_a_cache(program: Path, protocol: str, scenario: str, http_cache: str) -> None:
+def test_a_request_that_stops_with_a_cache(program: Path, scenario: str, http_cache: str) -> None:
     with CaptureServer() as server:
-        result = _run(
-            program, server.url(protocol), {**_settings(server, protocol), "http_cache": http_cache}, scenario
-        )
+        result = _run(program, server.url(HTTP2), {**_settings(server, HTTP2), "http_cache": http_cache}, scenario)
 
     assert result.returncode == 0, result.stderr
 

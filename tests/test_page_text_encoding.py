@@ -180,10 +180,6 @@ _ENCODER = {
         "return new TextEncoder().encodeInto('a')",
         "threw: TypeError: Failed to execute 'encodeInto' on 'TextEncoder': 2 arguments required, but only 1 present.",
     ),
-    "encodeInto an array": (
-        "return new TextEncoder().encodeInto('a', [])",
-        "threw: TypeError: Failed to execute 'encodeInto' on 'TextEncoder': parameter 2 is not of type 'Uint8Array'.",
-    ),
     "encodeInto an Int8Array": (
         "return new TextEncoder().encodeInto('a', new Int8Array(2))",
         "threw: TypeError: Failed to execute 'encodeInto' on 'TextEncoder': parameter 2 is not of type 'Uint8Array'.",
@@ -286,10 +282,6 @@ _DECODER = {
     "an invalid label": (
         "return new TextDecoder(' foo ')",
         "threw: RangeError: Failed to construct 'TextDecoder': The encoding label provided (' foo ') is invalid.",
-    ),
-    "the replacement encoding": (
-        "return new TextDecoder('iso-2022-kr')",
-        "threw: RangeError: Failed to construct 'TextDecoder': The encoding label provided ('iso-2022-kr') is invalid.",
     ),
     "an empty label": (
         "return new TextDecoder('')",

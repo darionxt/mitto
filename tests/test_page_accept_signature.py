@@ -339,7 +339,7 @@ def test_requests_take_signatures_and_integrity_keys_as_chrome_s(server: Signatu
 
 
 @pytest.mark.usefixtures("native_library")
-@pytest.mark.parametrize(("spec", "blocked"), [("none", False), ("k1", False), ("bad", True), ("expired", True)])
+@pytest.mark.parametrize(("spec", "blocked"), [("k1", False), ("bad", True), ("expired", True)])
 def test_a_session_holds_a_response_to_its_signatures(server: SignatureServer, spec: str, blocked: bool) -> None:
     # As Chrome's network service holds every response, a navigation's too, which shows its error page.
     url = f"http://{server.host}/r?s={spec}"

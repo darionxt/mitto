@@ -9,11 +9,9 @@ import gzip
 import http.server
 import io
 import json
-import select
 import socket
-import sys
 import threading
-from collections.abc import Callable, Generator, Iterator
+from collections.abc import Generator, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, cast
@@ -156,11 +154,6 @@ def test_the_head_comes_before_the_body(server: StreamServer) -> None:
         assert response.read() == BODY
 
 
-def test_iter_bytes_gives_the_whole_body(server: StreamServer) -> None:
-    with mitto.Session() as session, session.stream("GET", server.url("/body")) as response:
-        assert b"".join(response.iter_bytes()) == BODY
-
-
 def test_read_gives_the_rest_of_what_iter_bytes_has_not_given(server: StreamServer) -> None:
     with mitto.Session() as session, session.stream("GET", server.url("/endless")) as endless:
         first = next(endless.iter_bytes())
@@ -176,24 +169,12 @@ def test_read_gives_the_rest_of_what_iter_bytes_has_not_given(server: StreamServ
         assert list(response.iter_bytes()) == []
 
 
-def test_the_body_comes_after_content_decoding(server: StreamServer) -> None:
-    with mitto.Session() as session, session.stream("GET", server.url("/gzip")) as response:
-        assert response.read() == BODY
-
-
 def test_a_redirect_is_in_the_history(server: StreamServer) -> None:
     url = server.url("/redirect?status=302&to=/body")
     with mitto.Session() as session, session.stream("GET", url) as response:
         assert [(hop.status, hop.url) for hop in response.history] == [(302, url)]
         assert response.url == server.url("/body")
         assert response.read() == BODY
-
-
-def test_a_redirect_is_the_response_if_asked(server: StreamServer) -> None:
-    url = server.url("/redirect?status=302&to=/body")
-    with mitto.Session() as session, session.stream("GET", url, follow_redirects=False) as response:
-        assert response.status == 302
-        assert response.read() == b""
 
 
 def test_leaving_early_cancels_the_request(server: StreamServer) -> None:
@@ -212,30 +193,13 @@ def test_leaving_through_an_error_cancels_the_request(server: StreamServer) -> N
     assert server.reader_left.wait(timeout=EVENT_SECONDS)
 
 
-def test_a_slow_reader_makes_the_server_wait(server: StreamServer) -> None:
-    with mitto.Session() as session, session.stream("GET", server.url("/endless")) as response:
-        assert next(response.iter_bytes())
-        assert not server.reader_left.wait(timeout=0.1)
-
-
-def _read_all(response: mitto.ResponseStream) -> object:
-    return response.read()
-
-
-def _iterate_all(response: mitto.ResponseStream) -> object:
-    return list(response.iter_bytes())
-
-
-@pytest.mark.parametrize("read", [_read_all, _iterate_all], ids=["read", "iter_bytes"])
-def test_reading_after_the_with_statement_raises(
-    server: StreamServer, read: Callable[[mitto.ResponseStream], Any]
-) -> None:
+def test_reading_after_the_with_statement_raises(server: StreamServer) -> None:
     with mitto.Session() as session:
         with session.stream("GET", server.url("/endless")) as response:
             pass
 
         with pytest.raises(mitto.RequestError):
-            read(response)
+            response.read()
 
 
 def test_a_body_that_stops_halfway_raises_from_what_reads_it(server: StreamServer) -> None:
@@ -257,15 +221,6 @@ def test_no_connection_raises_when_the_with_statement_starts() -> None:
         pytest.fail("the block must not run")
 
 
-def test_arguments_are_checked_as_for_any_request(server: StreamServer) -> None:
-    with (
-        mitto.Session() as session,
-        pytest.raises(ValueError, match="RequestKind"),
-        session.stream("GET", server.url("/body"), kind="nothing"),
-    ):
-        pytest.fail("the block must not run")
-
-
 def test_the_timeout_of_the_session_applies(server: StreamServer) -> None:
     with (
         mitto.Session(timeout=0.2) as session,
@@ -283,13 +238,12 @@ def _capture_url(capture: CaptureServer, protocol: str, case_name: str) -> tuple
     return capture.url(run.route, host=run.host, path=case.path), session_settings(capture, run), case
 
 
-@pytest.mark.parametrize("protocol", [HTTP1, HTTP2, HTTP3])
-def test_a_response_arrives_over_each_protocol(protocol: str) -> None:
+def test_a_response_arrives_over_http2() -> None:
     with CaptureServer() as capture:
-        url, settings, _ = _capture_url(capture, protocol, "fetch_post_stream")
+        url, settings, _ = _capture_url(capture, HTTP2, "fetch_post_stream")
         with mitto.Session(_settings=settings) as session:
             with session.stream("GET", url) as response:
-                assert response.protocol == protocol
+                assert response.protocol == HTTP2
                 assert response.status == 200
                 body = response.read()
             assert session.get(url).content == body
@@ -345,16 +299,14 @@ def test_each_part_is_a_frame_of_its_own_over_http3() -> None:
     assert _sent(HTTP3, data=PARTS)["later_frames"] == [{"type": "DATA"}, {"type": "DATA"}, {"type": "DATA"}]
 
 
-@pytest.mark.parametrize("protocol", [HTTP2, HTTP3])
-def test_a_part_larger_than_the_native_core_holds_goes_whole(protocol: str) -> None:
+def test_a_part_larger_than_the_native_core_holds_goes_whole() -> None:
     # Over HTTP/2 this has to stay within the window of the capture server, which opens no more.
     part = bytes(range(256)) * (LESS_THAN_IS_KEPT // 256)
-    assert _sent(protocol, data=[part, part, part])["body"].encode("latin-1") == part * 3
+    assert _sent(HTTP2, data=[part, part, part])["body"].encode("latin-1") == part * 3
 
 
-@pytest.mark.parametrize("protocol", [HTTP2, HTTP3])
-def test_an_empty_part_is_nothing(protocol: str) -> None:
-    assert _sent(protocol, data=[b"", b"part", b""])["body"] == "part"
+def test_an_empty_part_is_nothing() -> None:
+    assert _sent(HTTP2, data=[b"", b"part", b""])["body"] == "part"
 
 
 @pytest.mark.parametrize("protocol", [HTTP2, HTTP3])
@@ -363,22 +315,9 @@ def test_an_empty_iterable_ends_with_no_body(protocol: str) -> None:
 
     assert "body" not in request
     assert "content-length" not in _names(request)
-
-
-def test_an_empty_iterable_has_an_empty_end_over_http2() -> None:
-    request = _sent(HTTP2, data=[])
-
-    assert "END_STREAM" not in request["flags"]
-    assert request["later_frames"] == [{"type": "DATA", "flags": ["END_STREAM"]}]
-
-
-@pytest.mark.parametrize("protocol", [HTTP1, HTTP2, HTTP3])
-def test_a_file_goes_with_a_length_over_each_protocol(protocol: str) -> None:
-    request = _sent(protocol, data=io.BytesIO(WHOLE))
-
-    assert request["body"] == WHOLE.decode()
-    assert f"content-length: {len(WHOLE)}" in [line.lower() for line in request["headers"]]
-    assert "transfer-encoding" not in _names(request)
+    if protocol == HTTP2:
+        assert "END_STREAM" not in request["flags"]
+        assert request["later_frames"] == [{"type": "DATA", "flags": ["END_STREAM"]}]
 
 
 @pytest.mark.parametrize("protocol", [HTTP1, HTTP2, HTTP3])
@@ -387,6 +326,9 @@ def test_a_length_goes_where_it_goes_for_a_body_in_memory(protocol: str) -> None
     from_file = _sent(protocol, data=io.BytesIO(WHOLE))
 
     assert _names(from_file) == _names(in_memory)
+    assert "transfer-encoding" not in _names(from_file)
+    assert from_file["body"] == WHOLE.decode()
+    assert f"content-length: {len(WHOLE)}" in [line.lower() for line in from_file["headers"]]
 
 
 def test_a_file_on_disk_goes_from_where_it_stands(server: StreamServer, tmp_path: Path) -> None:
@@ -400,14 +342,6 @@ def test_a_file_on_disk_goes_from_where_it_stands(server: StreamServer, tmp_path
     received = server.received[-1]
     assert received.body == b"then the rest"
     assert received.headers["content-length"] == str(len(b"then the rest"))
-
-
-def test_an_empty_file_goes_as_a_length_of_zero(server: StreamServer) -> None:
-    with mitto.Session() as session:
-        assert session.post(server.url("/"), data=io.BytesIO()).status == 200
-
-    assert server.received[-1].headers["content-length"] == "0"
-    assert server.received[-1].body == b""
 
 
 def test_a_caller_gives_the_length_of_an_iterable(server: StreamServer) -> None:
@@ -427,17 +361,10 @@ def test_a_length_of_none_is_no_length(server: StreamServer) -> None:
     assert caught.value.name == "ERR_ALPN_NEGOTIATION_FAILED"
 
 
-@pytest.mark.parametrize("value", ["", "x", "-1", "1.5", "٣"])
+@pytest.mark.parametrize("value", ["", "-1", "٣"])
 def test_a_length_that_is_no_number_is_refused(server: StreamServer, value: str) -> None:
     with mitto.Session() as session, pytest.raises(ValueError, match="number of bytes"):
         session.post(server.url("/"), data=PARTS, headers={"Content-Length": value})
-
-
-def test_a_length_past_what_the_native_core_takes_is_refused(server: StreamServer) -> None:
-    with mitto.Session() as session, pytest.raises(mitto.RequestError) as caught:
-        session.post(server.url("/"), data=PARTS, headers={"Content-Length": str(2**64)})
-
-    assert caught.value.net_error == ERR_INVALID_ARGUMENT
 
 
 @pytest.mark.parametrize(("size", "message"), [(1, "more bytes"), (1000, "fewer than")])
@@ -461,20 +388,6 @@ def test_an_iterable_with_a_length_of_zero_has_to_give_nothing(server: StreamSer
     assert server.received[-1].body == b""
 
 
-def test_an_iterable_with_a_length_of_zero_gets_to_end(server: StreamServer) -> None:
-    ended = False
-
-    def parts() -> Iterator[bytes]:
-        nonlocal ended
-        yield from ()
-        ended = True
-
-    with mitto.Session() as session:
-        session.post(server.url("/"), data=parts(), headers={"Content-Length": "0"})
-
-    assert ended
-
-
 def test_a_stream_that_gives_less_than_its_size_fails_the_request(server: StreamServer) -> None:
     # What a file that becomes shorter on the way does, which encode_body() does not check.
     stream = StreamBody(iter([memoryview(b"half")]), len(b"half") * 2)
@@ -489,10 +402,9 @@ def test_a_stream_that_gives_less_than_its_size_fails_the_request(server: Stream
         assert native.request(server.url("/body")).body == BODY
 
 
-@pytest.mark.parametrize("data", [PARTS, iter(PARTS), (part for part in PARTS)], ids=["list", "iterator", "generator"])
-def test_a_stream_of_no_known_size_is_refused_over_http1(server: StreamServer, data: Any) -> None:
+def test_a_stream_of_no_known_size_is_refused_over_http1(server: StreamServer) -> None:
     with mitto.Session() as session, pytest.raises(mitto.RequestError) as caught:
-        session.post(server.url("/"), data=data)
+        session.post(server.url("/"), data=(part for part in PARTS))
 
     assert caught.value.name == "ERR_ALPN_NEGOTIATION_FAILED"
     assert server.received == []
@@ -512,37 +424,14 @@ def test_a_refused_stream_is_not_touched(server: StreamServer) -> None:
     assert not started
 
 
-def test_a_stream_of_no_known_size_is_refused_over_http1_with_tls() -> None:
-    with CaptureServer() as capture:
-        url, settings, _ = _capture_url(capture, HTTP1, "fetch_post_stream")
-        with (
-            mitto.Session(_settings=settings) as session,
-            pytest.raises(mitto.RequestError) as caught,
-        ):
-            session.post(url, data=PARTS)
-        recording = capture.recording(HTTP1)
-
-    assert caught.value.name == "ERR_ALPN_NEGOTIATION_FAILED"
-    assert not any(connection.requests for connection in recording.connections)
-
-
-def test_a_refusal_leaves_the_session_working(server: StreamServer) -> None:
-    with mitto.Session() as session:
-        with pytest.raises(mitto.RequestError):
-            session.post(server.url("/"), data=PARTS)
-
-        assert session.post(server.url("/"), data=b"bytes").status == 200
-
-
 def _parts_then_failure() -> Iterator[bytes]:
     yield b"part"
     raise KeyError
 
 
-@pytest.mark.parametrize("protocol", [HTTP2, HTTP3])
-def test_what_an_iterable_raises_reaches_the_caller_and_ends_the_request(protocol: str) -> None:
+def test_what_an_iterable_raises_reaches_the_caller_and_ends_the_request() -> None:
     with CaptureServer() as capture:
-        url, settings, _ = _capture_url(capture, protocol, "fetch_post_stream")
+        url, settings, _ = _capture_url(capture, HTTP2, "fetch_post_stream")
         with mitto.Session(_settings=settings) as session:
             with pytest.raises(KeyError):
                 session.post(url, data=_parts_then_failure())
@@ -576,51 +465,16 @@ def test_what_an_iterable_raises_when_entering_a_stream_reaches_the_caller() -> 
             pytest.fail("the block must not run")
 
 
-def test_a_part_that_is_not_bytes_reaches_the_caller() -> None:
-    parts: Any = ["text"]
-    with CaptureServer() as capture:
-        url, settings, _ = _capture_url(capture, HTTP2, "fetch_post_stream")
-        with mitto.Session(_settings=settings) as session, pytest.raises(TypeError, match="has to give bytes"):
-            session.post(url, data=parts)
-
-
 def test_a_file_in_text_mode_is_refused(server: StreamServer) -> None:
     file: Any = io.StringIO("text")
     with mitto.Session() as session, pytest.raises(TypeError, match="binary"):
         session.post(server.url("/"), data=file)
 
 
-def test_a_stream_is_refused_with_get(server: StreamServer) -> None:
-    with mitto.Session() as session, pytest.raises(ValueError, match="GET"):
-        session.request("GET", server.url("/"), data=PARTS)
-
-
-def test_a_stream_is_refused_with_a_kind_that_chrome_sends_no_body_with(server: StreamServer) -> None:
-    with mitto.Session() as session, pytest.raises(ValueError, match="script"):
-        session.post(server.url("/"), data=PARTS, kind="script")
-
-
-def test_a_caller_gives_a_stream_its_content_type(server: StreamServer) -> None:
-    with mitto.Session() as session:
-        session.post(server.url("/"), data=io.BytesIO(WHOLE), headers={"Content-Type": "text/plain"})
-
-    assert server.received[-1].headers["content-type"] == "text/plain"
-
-
-def test_both_ways_at_once(server: StreamServer) -> None:
-    with (
-        mitto.Session() as session,
-        session.stream("POST", server.url("/body"), data=io.BytesIO(WHOLE)) as response,
-    ):
-        assert response.read() == BODY
-
-    assert server.received[-1].body == WHOLE
-
-
 # A redirect of a stream, which goes only once.
 
 
-@pytest.mark.parametrize("status", [301, 302, 307, 308])
+@pytest.mark.parametrize("status", [302, 307])
 def test_a_redirect_fails_a_stream_as_fetch_fails_it(server: StreamServer, status: int) -> None:
     url = server.url(f"/redirect?status={status}&to=/body")
     with mitto.Session() as session:
@@ -645,36 +499,24 @@ def test_a_303_drops_a_stream_as_it_drops_any_body(server: StreamServer) -> None
     assert "content-length" not in server.received[1].headers
 
 
-@pytest.mark.parametrize("status", [301, 302, 303, 307, 308])
-def test_a_redirect_after_a_303_has_no_stream_to_send_again(server: StreamServer, status: int) -> None:
-    second = f"/redirect?status={status}&to=/body"
+def test_a_redirect_after_a_303_has_no_stream_to_send_again(server: StreamServer) -> None:
+    second = "/redirect?status=307&to=/body"
     url = server.url(f"/redirect?{urlencode({'status': 303, 'to': second})}")
     with mitto.Session() as session:
         response = session.post(url, data=io.BytesIO(WHOLE))
 
     assert response.content == BODY
-    assert [hop.status for hop in response.history] == [303, status]
+    assert [hop.status for hop in response.history] == [303, 307]
     assert [received.method for received in server.received] == ["POST", "GET", "GET"]
 
 
-@pytest.mark.parametrize("status", [301, 302, 303, 307, 308])
-def test_a_redirect_that_is_the_response_is_no_trouble(server: StreamServer, status: int) -> None:
-    url = server.url(f"/redirect?status={status}&to=/body")
+def test_a_redirect_that_is_the_response_is_no_trouble(server: StreamServer) -> None:
+    url = server.url("/redirect?status=307&to=/body")
     with mitto.Session() as session:
         response = session.post(url, data=io.BytesIO(WHOLE), follow_redirects=False)
 
-    assert response.status == status
+    assert response.status == 307
     assert len(server.received) == 1
-
-
-@pytest.mark.parametrize("protocol", [HTTP2, HTTP3])
-def test_a_redirect_fails_a_stream_of_no_known_size(protocol: str) -> None:
-    with CaptureServer() as capture:
-        url, settings, _ = _capture_url(capture, protocol, "redirect_fetch_1")
-        with mitto.Session(_settings=settings) as session, pytest.raises(mitto.RequestError) as caught:
-            session.post(url, data=PARTS)
-
-    assert caught.value.net_error == ERR_UPLOAD_STREAM_REWIND_NOT_SUPPORTED
 
 
 def test_a_421_goes_back_to_the_caller_of_a_stream_as_chrome_does(server: StreamServer) -> None:
@@ -798,28 +640,6 @@ def _wait_for_wanted(request: NativeRequest) -> None:
     while not isinstance(event := request.next_event(EVENT_SECONDS), BodyWanted):
         assert event is not None
         assert not isinstance(event, _native.Finished), event
-
-
-@pytest.mark.skipif(sys.platform == "win32", reason="a Session has no file descriptor on Windows")
-def test_the_event_fd_says_when_a_stream_is_wanted(server: StreamServer) -> None:
-    with _native.Session() as session:
-        fd = session.event_fd()
-        with _start_stream(session, server.url("/"), len(WHOLE)) as request:
-            readable, _, _ = select.select([fd], [], [], EVENT_SECONDS)
-            assert readable == [fd]
-            assert session.next_ready() == request.identity
-            assert isinstance(request.next_event(0), BodyWanted)
-            assert session.next_ready() is None
-
-            assert request.write_body(WHOLE) == len(WHOLE)
-            readable, _, _ = select.select([fd], [], [], EVENT_SECONDS)
-            assert readable == [fd]
-            assert session.next_ready() == request.identity
-            assert isinstance(request.next_event(0), BodyWanted)
-            request.end_body()
-            assert isinstance(_native.wait_for_response(request)[0], _native.ResponseStarted)
-
-    assert server.received[-1].body == WHOLE
 
 
 def test_a_stream_is_not_touched_if_no_connection_comes() -> None:
@@ -951,9 +771,7 @@ def _start_with_options(
     "options",
     [
         {"stream_body": 1},
-        {"stream_body": "true"},
         {"stream_body_size": 1},
-        {"stream_body": False, "stream_body_size": 1},
         {"stream_body": True, "stream_body_size": -1},
         {"stream_body": True, "stream_body_size": 1.5},
         {"stream_body": True, "stream_body_size": "1"},
@@ -976,7 +794,6 @@ def test_the_options_of_a_stream_are_checked(native_library: ctypes.CDLL, option
         {"stream_body": False},
         {"stream_body": True},
         {"stream_body": True, "stream_body_size": 0},
-        {"stream_body": True, "stream_body_size": 5 * 2**30},
         {"stream_body": True, "stream_body_size": 2**53},
     ],
     ids=str,

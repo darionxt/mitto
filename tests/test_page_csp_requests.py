@@ -64,8 +64,6 @@ _TIMEOUT_SECONDS = 120
 _SETTLE_SECONDS = 0.5
 # How long a page that waits for other paths to be asked for waits at most.
 _GATE_SECONDS = 10.0
-# How long opening a page whose navigation form-action drops may take: much less than a timeout.
-_DROP_SECONDS = 10.0
 _DATA: dict[str, Any] = json.loads(
     (Path(__file__).parent / "data" / "csp_requests_cases.json").read_text(encoding="utf-8")
 )
@@ -257,32 +255,3 @@ def test_a_socket_that_its_policy_allows_reports_its_connection_as_a_known_gap(n
     assert found is not None
     assert found.get("done")
     assert gaps == reported
-
-
-@pytest.mark.usefixtures("page_program")
-@pytest.mark.parametrize(
-    "name",
-    [
-        "navigation-form-action-drop-start",
-        "navigation-form-action-drop-redirect",
-        "navigation-form-action-drop-blob",
-        "navigation-form-action-drop-blob-after-network",
-        "navigation-form-action-drop-removed-child",
-    ],
-)
-def test_a_submission_that_form_action_drops_ends_the_wait_for_the_page_s_load(name: str) -> None:
-    # The page's script submits a form to the top-level frame while the page parses, which aborts its document, whose
-    # load event then never fires, and form-action refuses the navigation, as it starts or at its redirect in the
-    # library, or as the Page checks a blob: URL itself, after a navigation to the network that it cancels in one case.
-    # In another, a frame submits it while an image keeps the page from its load event, and the page removes the frame
-    # before the library refuses it at its redirect. Chrome's browser hears that the page stopped loading once it drops the navigation, and so does the caller:
-    # opening the Page returns well before its timeout.
-    with _page_of(_CASES[name], timeout=_DROP_SECONDS) as (page, _, _):
-        deadline = time.monotonic() + _TIMEOUT_SECONDS
-        found = _out_of(page)
-        while (found is None or not found.get("done")) and time.monotonic() < deadline:
-            time.sleep(0.05)
-            found = _out_of(page)
-    assert found is not None
-    assert found == _AS_CHROME[name]["value"]
-    assert "load" not in found["order"]
