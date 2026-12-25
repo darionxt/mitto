@@ -17,14 +17,6 @@ namespace {
 constexpr uint32_t kSymbolArea = 0xF000;
 constexpr uint32_t kLastOfSymbolArea = 0xF0FF;
 
-// An entry of make_font_data.py's `advances`.
-struct AdvanceSegment {
-  uint32_t first_character;
-  uint32_t length;
-  uint32_t values;
-  uint32_t first_glyph;
-};
-
 struct InkOfCharacter {
   uint32_t character;
   FontFace::Ink ink;
@@ -64,15 +56,26 @@ scoped_refptr<const FontFace> FontFace::GetInstance(uint32_t index) const {
       *table_, variation.first_instance + index, copies_);
 }
 
+std::optional<NumberSet> FontFace::CharactersOfPage(uint32_t page) const {
+  const uint32_t block = page / kPageSize;
+  if (block >= numbers_.blocks.length) {
+    return std::nullopt;
+  }
+  const std::optional<uint32_t> place =
+      table_->At<NumberSet>(numbers_.blocks, block).Find(page % kPageSize);
+  if (!place) {
+    return std::nullopt;
+  }
+  return table_->At<NumberSet>(numbers_.pages, *place);
+}
+
 std::optional<Glyph> FontFace::GlyphForCharacter(uint32_t character) const {
-  const auto segment = FindLastNotAfter<AdvanceSegment>(
-      *table_, numbers_.advances, [character](const AdvanceSegment& entry) {
-        return entry.first_character > character;
-      });
-  if (segment && character - segment->first_character <
-                     (segment->length & ~kEvenSegment)) {
-    return static_cast<Glyph>(segment->first_glyph + character -
-                              segment->first_character);
+  if (const std::optional<NumberSet> characters =
+          CharactersOfPage(character / kPageSize)) {
+    if (const std::optional<uint32_t> glyph =
+            characters->Find(character % kPageSize)) {
+      return static_cast<Glyph>(*glyph);
+    }
   }
   const uint32_t symbol = kSymbolArea + character;
   if (numbers_.symbol && symbol <= kLastOfSymbolArea) {
@@ -83,15 +86,12 @@ std::optional<Glyph> FontFace::GlyphForCharacter(uint32_t character) const {
 
 void FontFace::ForEachCharacter(
     base::FunctionRef<void(uint32_t, Glyph)> function) const {
-  for (uint32_t i = 0; i < numbers_.advances.length; ++i) {
-    const auto segment = table_->At<AdvanceSegment>(numbers_.advances, i);
-    // The last one may be of the glyphs that only a substitution draws.
-    if (!IsOfCharacter(static_cast<Glyph>(segment.first_glyph))) {
-      return;
-    }
-    for (uint32_t j = 0; j < (segment.length & ~kEvenSegment); ++j) {
-      function(segment.first_character + j,
-               static_cast<Glyph>(segment.first_glyph + j));
+  for (uint32_t page = 0; page < numbers_.blocks.length * kPageSize; ++page) {
+    const std::optional<NumberSet> characters = CharactersOfPage(page);
+    for (uint32_t i = 0; characters && i < kPageSize; ++i) {
+      if (const std::optional<uint32_t> glyph = characters->Find(i)) {
+        function(page * kPageSize + i, static_cast<Glyph>(*glyph));
+      }
     }
   }
 }
@@ -100,16 +100,13 @@ int32_t FontFace::GetAdvance(Glyph glyph) const {
   if (glyph == kMissingGlyph) {
     return numbers_.missing;
   }
-  const auto segment = FindLastNotAfter<AdvanceSegment>(
-      *table_, numbers_.advances, [glyph](const AdvanceSegment& entry) {
-        return entry.first_glyph > glyph;
-      });
-  return segment ? static_cast<int32_t>(
-                       table_
-                           ->FindInSegment(segment->length, segment->values,
-                                           glyph - segment->first_glyph)
-                           .value_or(0))
-                 : 0;
+  if (glyph >= numbers_.glyphs) {
+    return 0;
+  }
+  const auto advances =
+      table_->At<uint32_t>(numbers_.advances, glyph / kPageSize);
+  return table_->Read<uint16_t>(advances +
+                                glyph % kPageSize * uint32_t{sizeof(uint16_t)});
 }
 
 bool FontFace::has_contextual_half_widths(bool is_horizontal) const {
