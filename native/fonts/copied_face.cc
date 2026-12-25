@@ -12,30 +12,6 @@ namespace mitto::fonts {
 
 namespace {
 
-// make_font_data.py's `variation`.
-struct VariationNumbers {
-  TableList axes;
-  TableList instances;
-  uint32_t first_instance;
-  TableList values;
-  uint32_t elided;
-};
-
-struct Axis {
-  uint32_t tag;
-  int32_t min;
-  int32_t initial;
-  int32_t max;
-  uint32_t name;
-};
-
-struct Instance {
-  // A number for each axis, as the axis' own in 1/65536.
-  uint32_t coordinates;
-  uint32_t subfamily;
-  uint32_t postscript;
-};
-
 std::vector<hb_variation_t> GetVariations(const FontFace& face) {
   const FontTable& table = face.table();
   const uint32_t of_face = face.numbers().of_face;
@@ -44,16 +20,12 @@ std::vector<hb_variation_t> GetVariations(const FontFace& face) {
   }
   const auto numbers =
       table.Read<VariationNumbers>(table.Face(of_face).variation);
-  const auto instance = table.At<Instance>(
-      numbers.instances, face.index() - numbers.first_instance);
-  const TableList coordinates{.offset = instance.coordinates,
-                              .length = numbers.axes.length};
   std::vector<hb_variation_t> variations;
   for (uint32_t i = 0; i < numbers.axes.length; ++i) {
     variations.push_back(
-        {.tag = table.At<Axis>(numbers.axes, i).tag,
-         .value =
-             static_cast<float>(table.At<int32_t>(coordinates, i)) / 65536});
+        {.tag = table.At<AxisNumbers>(numbers.axes, i).tag,
+         .value = table.Coordinate(numbers,
+                                   face.index() - numbers.first_instance, i)});
   }
   return variations;
 }

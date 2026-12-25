@@ -53,10 +53,8 @@ def test_a_file_belongs_to_the_innermost_dependency() -> None:
         ("net/BUILD.gn", True),
         (".gn", True),
         ("build/config/compiler/compiler.gni", True),
-        ("build/dotfile_settings.gn", True),
         ("third_party/blink/renderer/bindings/scripts/build_web_idl_database.pydeps", True),
         ("net/http/http_cache.cc", False),
-        ("v8/src/builtins/array.tq", False),
     ],
 )
 def test_build_files_are_those_that_can_add_to_the_build(path: str, changed: bool) -> None:

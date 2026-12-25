@@ -48,6 +48,7 @@
 #include "mitto/dom/custom_element_definition.h"
 #include "mitto/dom/custom_element_registry.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/element_inner_text.h"
 #include "mitto/dom/element_internals.h"
 #include "mitto/dom/event.h"
 #include "mitto/dom/event_handler_attributes.h"
@@ -592,6 +593,22 @@ bool HTMLElement::IsContentEditableForBinding() const {
   return IsEditableOrEditingHost(*this);
 }
 
+std::u16string HTMLElement::InnerTextForBinding() {
+  GetDocument().UpdateStyleAndLayout();
+  return InnerTextOf(*this);
+}
+
+void HTMLElement::SetInnerTextForBinding(
+    const bindings::TrustedString& value,
+    bindings::ExceptionState& exception_state) {
+  SetInnerTextOf(*this, value.value);
+}
+
+void HTMLElement::SetOuterText(const std::u16string& text,
+                               bindings::ExceptionState& exception_state) {
+  SetOuterTextOf(*this, text, exception_state);
+}
+
 // The Popover API.
 
 namespace {
@@ -1047,7 +1064,7 @@ void HTMLElement::ShowPopoverInternal(
   original_document.AddToTopLayer(*this);
   popover_data_->set_visibility_state(PopoverVisibilityState::kShowing);
   PseudoStateChanged(CssPseudoType::kPopoverOpen);
-  popover_data_->set_invoker(invoker);
+  SetPopoverInvoker(invoker);
 
   // Queue the "opening" toggle event, keeping the old state of one that is
   // queued already.
@@ -1153,7 +1170,7 @@ void HTMLElement::HidePopoverInternal(
       StackErase(auto_stack, this);
     }
   }
-  popover_data_->set_invoker(nullptr);
+  SetPopoverInvoker(nullptr);
   document.RemoveFromTopLayer(*this);
   popover_data_->set_visibility_state(PopoverVisibilityState::kHidden);
   PseudoStateChanged(CssPseudoType::kPopoverOpen);
@@ -1234,12 +1251,27 @@ const HTMLElement* HTMLElement::TopLayerElementPopoverAncestor(
                                     /*is_popover=*/false);
 }
 
+void HTMLElement::SetPopoverInvoker(Element* invoker) {
+  // An invoker points to the popover that it invoked last, and to none once any
+  // of its popovers has let go of it.
+  Element* const old_invoker = popover_data_->invoker();
+  HeapVector<HTMLElement>& invoked = GetDocument().InvokedPopovers();
+  invoked.EraseIf([old_invoker, invoker](HTMLElement* popover) {
+    Element* const its_invoker = popover->GetPopoverData()->invoker();
+    return its_invoker == old_invoker || its_invoker == invoker;
+  });
+  popover_data_->set_invoker(invoker);
+  if (invoker) {
+    invoked.push_back(this);
+  }
+}
+
 void HTMLElement::InvokePopover(Element& invoker) {
   CHECK(IsPopover());
   if (!PopoverOpen()) {
     ShowPopoverInternal(&invoker, /*exception_state=*/nullptr);
   } else {
-    popover_data_->set_invoker(&invoker);
+    SetPopoverInvoker(&invoker);
   }
 }
 
@@ -1403,7 +1435,7 @@ bool HTMLElement::HandleCommandInternal(HTMLElement& invoker,
   }
   if (command == CommandEventType::kShowPopover && PopoverOpen()) {
     // A show-popover command invoker "upgrades" to a command invoker.
-    popover_data_->set_invoker(&invoker);
+    SetPopoverInvoker(&invoker);
     return true;
   }
   // The fullscreen commands that follow in Blink are behind

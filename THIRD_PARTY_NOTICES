@@ -16456,6 +16456,7 @@ Files:
   native/css/css_selector_parser.cc
   native/css/css_selector_parser.h
   native/dom/container_query_evaluator.cc
+  native/dom/document_focus.cc
   native/dom/event_path.cc
   native/dom/event_path.h
   native/dom/flat_tree.cc
@@ -16720,6 +16721,7 @@ Files:
   native/dom/serialized_script_value.h
   native/dom/slot_assignment.cc
   native/dom/slot_assignment.h
+  native/dom/style_resolver.cc
   native/dom/submit_input_type.cc
   native/dom/submit_input_type.h
   native/dom/svg_animated_values.cc
@@ -16777,6 +16779,8 @@ Files:
   native/fonts/character.cc
   native/fonts/character.h
   native/fonts/font_cache.cc
+  native/fonts/font_custom_platform_data.cc
+  native/fonts/font_custom_platform_data.h
   native/fonts/font_fallback_win.cc
   native/fonts/font_fallback_win.h
   native/fonts/font_platform_data.h
@@ -16841,6 +16845,8 @@ Files:
   native/test/style/css_length_conversion_test.cc
   native/url_user_info.cc
   native/url_user_info.h
+  native/web_fonts/web_font_decoder.cc
+  native/web_fonts/web_font_decoder.h
   tools/fonts/chrome_fallback.py
 
 Copyright (C) 2013 Google Inc. All rights reserved.
@@ -16889,6 +16895,9 @@ Copyright (C) 2008, 2009 Google Inc. All rights reserved.
 Copyright (c) 2006, 2007, 2008, 2009 Google Inc. All rights reserved.
 Copyright (C) 2006, 2007 Apple Computer, Inc.
 Copyright (c) 2006, 2007, 2008, 2009, 2012 Google Inc. All rights reserved.
+Copyright (C) 2007 Apple Computer, Inc.
+Copyright (c) 2007, 2008, 2009, Google Inc. All rights reserved.
+Copyright (C) 2010 Company 100, Inc.
 Copyright (c) 2006, 2007, 2008, 2009, 2010, 2012 Google Inc. All rights
     reserved.
 Copyright (c) 2006, 2007, 2008, Google Inc. All rights reserved.
@@ -17122,10 +17131,11 @@ Files:
   native/dom/xslt_unicode_sort.h
   native/fetch_rules.h
   native/fonts/alternate_font_family.h
-  native/fonts/font.cc
   native/fonts/font_cache.cc
   native/fonts/font_cache.h
   native/fonts/font_description.cc
+  native/fonts/font_fallback_list.cc
+  native/fonts/font_size_adjust.cc
   native/fonts/simple_font_data.cc
   native/header_rules.cc
   native/header_rules.h
@@ -17141,7 +17151,6 @@ Files:
   native/page/session_indexed_db.cc
   native/page/session_indexed_db.h
   native/page_host.cc
-  native/style/font_size_functions.cc
   native/style/style_font.cc
   native/style/style_font.h
   native/test/style/style_font_test.cc
@@ -17182,11 +17191,11 @@ Copyright (C) 2007, 2008, 2009 Apple Inc. All rights reserved.
 Copyright (C) 2006, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2007 Nicholas Shanks <webkit@nickshanks.com>
 Copyright (C) 2013 Google, Inc. All rights reserved.
-Copyright (C) 2006 Apple Computer, Inc.  All rights reserved.
 Copyright (C) 2007 Nicholas Shanks <contact@nickshanks.com>
 Copyright (C) 2008 Apple Inc. All rights reserved.
 Copyright (C) 2006, 2008 Apple Computer, Inc.  All rights reserved.
 Copyright (C) 2007-2008 Torch Mobile, Inc.
+Copyright (C) 2006 Apple Computer, Inc.  All rights reserved.
 Copyright (C) 2005, 2008, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2006 Alexey Proskuryakov
 
@@ -17529,6 +17538,8 @@ Files:
   native/dom/editing_utilities.cc
   native/dom/editing_utilities.h
   native/dom/element_focus.cc
+  native/dom/element_inner_text.cc
+  native/dom/element_inner_text.h
   native/dom/error_reporting.cc
   native/dom/error_reporting.h
   native/dom/event_handlers.cc
@@ -17539,6 +17550,7 @@ Files:
   native/dom/execution_context.h
   native/dom/focus_controller.cc
   native/dom/focus_controller.h
+  native/dom/focusgroup.cc
   native/dom/frame_loader.h
   native/dom/frame_navigation.cc
   native/dom/frame_navigation.h
@@ -17575,6 +17587,8 @@ Files:
   native/dom/property_set_css_style_declaration.h
   native/dom/range.cc
   native/dom/range.h
+  native/dom/reading_flow.cc
+  native/dom/reading_flow.h
   native/dom/resolved_url.cc
   native/dom/resolved_url.h
   native/dom/resource.cc
@@ -17610,9 +17624,19 @@ Files:
   native/encoding/text_encoding_registry.cc
   native/encoding/text_encoding_registry.h
   native/fonts/font_baseline.h
+  native/fonts/font_data.cc
+  native/fonts/font_data.h
+  native/fonts/font_data_for_range_set.h
   native/fonts/font_description.h
   native/fonts/font_orientation.h
+  native/fonts/font_selector.h
   native/fonts/font_width_variant.h
+  native/fonts/segmented_font_data.cc
+  native/fonts/segmented_font_data.h
+  native/fonts/unicode_range_set.cc
+  native/fonts/unicode_range_set.h
+  native/geometry/path.cc
+  native/geometry/path.h
   native/header_rules.h
   native/http_header_map.h
   native/layout/geometry/transform_state.cc
@@ -17668,6 +17692,11 @@ Copyright (C) 2004, 2006, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2009 Nokia Corporation and/or its subsidiary(-ies)
 Copyright (C) 2009 Antonio Gomes <tonikitoo@webkit.org>
 All rights reserved.
+Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009 Apple Inc. All rights
+    reserved.
+Copyright (C) 2008, 2009, 2010, 2011 Google Inc. All rights reserved.
+Copyright (C) 2011 Igalia S.L.
+Copyright (C) 2011 Motorola Mobility. All rights reserved.
 Copyright (C) 2012 Google Inc. All Rights Reserved.
 Copyright (C) 1999 Lars Knoll (knoll@kde.org)
 (C) 1999 Antti Koivisto (koivisto@kde.org)
@@ -17678,6 +17707,8 @@ Copyright (C) 2006 Alexey Proskuryakov (ap@webkit.org)
 Copyright (C) 2014 Google Inc. All Rights Reserved.
 Copyright (C) 2010 Google Inc. All Rights Reserved.
 Copyright (C) 2008 Nuanti Ltd.
+Copyright (C) 2007, 2008, 2009, 2010, 2011, 2012, 2013 Apple Inc. All rights
+    reserved.
 Copyright (C) 2007 Apple Inc.  All rights reserved.
 Copyright (C) 2004, 2008, 2009, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights
@@ -17691,15 +17722,8 @@ Copyright (C) 2007 Alp Toker <alp@atoker.com>
 Copyright (C) 2010 Torch Mobile (Beijing) Co. Ltd. All rights reserved.
 Copyright (C) 2004, 2006, 2009, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2007, 2008, 2010 Apple Inc. All rights reserved.
-Copyright (C) 2007, 2008, 2009, 2010, 2011, 2012, 2013 Apple Inc. All rights
-    reserved.
 Copyright (C) 2006 Samuel Weinig (sam.weinig@gmail.com)
 Copyright (C) 2004, 2005, 2006, 2008 Apple Inc. All rights reserved.
-Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009 Apple Inc. All rights
-    reserved.
-Copyright (C) 2008, 2009, 2010, 2011 Google Inc. All rights reserved.
-Copyright (C) 2011 Igalia S.L.
-Copyright (C) 2011 Motorola Mobility. All rights reserved.
 Copyright (C) 2007 Henry Mason (hmason@mac.com)
 Copyright (C) 2003, 2005, 2006, 2007, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008 Apple Inc. All rights
@@ -17728,7 +17752,16 @@ Copyright (C) 2006, 2007, 2011 Apple Inc. All rights reserved.
 Copyright (C) 2007-2009 Torch Mobile, Inc.
 Copyright (C) 2004, 2006, 2007, 2008, 2009 Apple Inc. All rights reserved.
 Copyright (C) 2010 Apple Inc. All rights reserved.
+Copyright (C) 2008, 2009 Apple Inc. All rights reserved.
 Copyright (C) 2003, 2006, 2008 Apple Inc. All rights reserved.
+Copyright (C) 2007, 2008, 2011 Apple Inc. All rights reserved.
+Copyright (C) 2003, 2006, 2009 Apple Inc. All rights reserved.
+    2006 Rob Buis <buis@kde.org>
+Copyright (C) 2007-2008 Torch Mobile, Inc.
+Copyright (C) 2003, 2006 Apple Computer, Inc.  All rights reserved.
+    2006 Rob Buis <buis@kde.org>
+Copyright (C) 2007 Eric Seidel <eric@webkit.org>
+Copyright (C) 2013 Intel Corporation. All rights reserved.
 Copyright (C) 2003, 2006 Apple Computer, Inc.  All rights reserved.
 Copyright (C) 2009, 2012 Google Inc. All rights reserved.
 Copyright (C) 2006 Apple Computer, Inc.  All rights reserved.
@@ -18001,7 +18034,9 @@ Files:
   native/dom/window.cc
   native/encoding/html_meta_charset_parser.cc
   native/encoding/html_meta_charset_parser.h
-  native/fonts/font_description.h
+  native/fonts/font_selection_algorithm.cc
+  native/fonts/font_selection_algorithm.h
+  native/fonts/font_selection_types.h
   native/fonts/open_type_vertical_data.cc
   native/fonts/open_type_vertical_data.h
   native/page/page_isolate.cc
@@ -18341,6 +18376,8 @@ Files:
   native/dom/css_grouping_rule.h
   native/style/basic_shape.cc
   native/style/basic_shape.h
+  native/style/basic_shape_path.cc
+  native/style/basic_shape_path.h
   native/style/style_paint_types.cc
   native/style/style_paint_types.h
 
@@ -18372,6 +18409,38 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR
 TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF
 THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
 SUCH DAMAGE.
+
+================================================================================
+Files:
+  native/geometry/float_rounded_rect.cc
+  native/geometry/float_rounded_rect.h
+
+Copyright (C) 2013 Adobe Systems Incorporated. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+
+1. Redistributions of source code must retain the above
+   copyright notice, this list of conditions and the following
+   disclaimer.
+2. Redistributions in binary form must reproduce the above
+   copyright notice, this list of conditions and the following
+   disclaimer in the documentation and/or other materials
+   provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS
+FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE
+COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT,
+INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT,
+STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED
+OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
 Files:
@@ -18685,7 +18754,6 @@ Other contributors:
     Roland Mainz <roland.mainz@informatik.med.uni-giessen.de>
     Josh Soref <timeless@mac.com>
     Boris Zbarsky <bzbarsky@mit.edu>
-Copyright (C) 2003, 2009, 2012 Apple Inc. All rights reserved.
 Other contributors:
     Robert O'Callahan <roc+@cs.cmu.edu>
     David Baron <dbaron@dbaron.org>
@@ -18694,6 +18762,7 @@ Other contributors:
     Roland Mainz <roland.mainz@informatik.med.uni-giessen.de>
     Josh Soref <timeless@mac.com>
     Boris Zbarsky <bzbarsky@mit.edu>
+Copyright (C) 2003, 2009, 2012 Apple Inc. All rights reserved.
 
 This library is free software; you can redistribute it and/or
 modify it under the terms of the GNU Lesser General Public
@@ -18841,6 +18910,8 @@ Files:
   native/dom/element.h
   native/dom/element_focus.cc
   native/dom/element_geometry.cc
+  native/dom/element_inner_text.cc
+  native/dom/element_inner_text.h
   native/dom/element_rule_collector.cc
   native/dom/element_rule_collector.h
   native/dom/email_input_type.cc
@@ -18858,6 +18929,7 @@ Files:
   native/dom/fetcher.h
   native/dom/file_input_type.cc
   native/dom/file_input_type.h
+  native/dom/focusgroup.cc
   native/dom/form_control_attributes.cc
   native/dom/form_control_attributes.h
   native/dom/form_data_encoder.cc
@@ -19021,6 +19093,8 @@ Files:
   native/dom/radio_input_type.h
   native/dom/range.cc
   native/dom/range.h
+  native/dom/reading_flow.cc
+  native/dom/reading_flow.h
   native/dom/resource.cc
   native/dom/resource.h
   native/dom/resource_fetcher.cc
@@ -19108,9 +19182,14 @@ Files:
   native/dom/xslt_processor.h
   native/encoding/text_resource_decoder.cc
   native/encoding/text_resource_decoder.h
+  native/fonts/custom_font_data.cc
+  native/fonts/custom_font_data.h
   native/fonts/font.cc
   native/fonts/font.h
   native/fonts/font_description.h
+  native/fonts/font_fallback_list.h
+  native/fonts/font_size_adjust.cc
+  native/fonts/font_size_adjust.h
   native/fonts/shape_result.cc
   native/fonts/simple_font_data.h
   native/http_header_map.cc
@@ -19408,6 +19487,11 @@ Copyright (C) 2001 Dirk Mueller (mueller@kde.org)
 Copyright (C) 2002 Waldo Bastian (bastian@kde.org)
 Copyright (C) 2009 Torch Mobile Inc. http://www.torchmobile.com/
 Copyright (C) 2001 Dirk Mueller <mueller@kde.org>
+Copyright (C) 2006, 2007, 2009 Apple Inc. All rights reserved.
+Copyright (C) 2012 Samsung Electronics. All rights reserved.
+Copyright (C) 2010 Nokia Corporation and/or its subsidiary(-ies).
+Copyright (C) 2004, 2005, 2006, 2007, 2009, 2010, 2011 Apple Inc. All rights
+    reserved.
 Copyright (C) 2004, 2005, 2006, 2007 Apple Inc. All rights reserved.
 Copyright (C) 1998, 1999 Torben Weis <weis@kde.org>
     1999-2001 Lars Knoll <knoll@kde.org>
@@ -19449,12 +19533,11 @@ Copyright (C) 2011 Nokia Corporation and/or its subsidiary(-ies)
 Copyright (C) 2004, 2005, 2006, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2003, 2004, 2005, 2006, 2007, 2010, 2011, 2012 Apple Inc. All
     rights reserved.
-Copyright (C) 2006, 2007, 2009 Apple Inc. All rights reserved.
 Copyright (C) 2004, 2006, 2008, 2009 Apple Inc. All rights reserved.
 Copyright (C) 2009 Ericsson AB. All rights reserved.
 Copyright (C) 2004, 2008, 2010 Apple Inc. All rights reserved.
-Copyright (C) 2012 Samsung Electronics. All rights reserved.
 Copyright (C) 2005, 2011 Apple Inc. All rights reserved.
+Copyright (C) 2007, 2008, 2009 Apple Inc. All rights reserved.
 Copyright (C) 2006, 2007, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2009 Rob Buis (rwlbuis@gmail.com)
 Copyright (C) 2003, 2008, 2010 Apple Inc. All rights reserved.
@@ -19462,9 +19545,6 @@ Copyright (C) 2011 Motorola Mobility, Inc.  All rights reserved.
 Copyright (C) 2004, 2005, 2006, 2010, 2011 Apple Inc. All rights reserved.
 Copyright (C) 2006, 2011, 2012 Apple Computer, Inc.
 Copyright (C) 2008 Nikolas Zimmermann <zimmermann@kde.org>
-Copyright (C) 2010 Nokia Corporation and/or its subsidiary(-ies).
-Copyright (C) 2004, 2005, 2006, 2007, 2009, 2010, 2011 Apple Inc. All rights
-    reserved.
 (C) 2007 Rob Buis (buis@kde.org)
 Copyright (C) 2003, 2010 Apple Inc. ALl rights reserved.
 Copyright (C) 2006, 2007 Rob Buis
@@ -19597,6 +19677,8 @@ Copyright (C) 2006, 2007, 2008, 2012, 2013 Apple Inc. All rights reserved
 Copyright (C) Research In Motion Limited 2009. All rights reserved.
 Copyright (C) 2003, 2005, 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights
     reserved.
+Copyright (C) 2003, 2005, 2006, 2007, 2008, 2013 Apple Inc. All rights
+    reserved.
 Copyright (C) 2005, 2006, 2007, 2008, 2009, 2010, 2011, 2012 Apple Inc. All
     rights reserved.
 Copyright (C) 2012 Google Inc. All rights reserved.
@@ -19606,8 +19688,6 @@ Copyright (C) 2015 Collabora Ltd. All rights reserved.
 Copyright (C) 2011 Rik Cabanier (cabanier@adobe.com)
 Copyright (C) 2012 Motorola Mobility, Inc. All rights reserved.
 Copyright (c) 2012, Google Inc. All rights reserved.
-Copyright (C) 2003, 2005, 2006, 2007, 2008, 2013 Apple Inc. All rights
-    reserved.
 Copyright (C) 2003, 2005, 2006, 2007, 2008, 2009 Apple Inc. All rights
     reserved.
 Copyright (C) 2004, 2005, 2007 Nikolas Zimmermann <zimmermann@kde.org>
@@ -19820,6 +19900,16 @@ Copyright 2013 the V8 project authors. All rights reserved.
 
 Use of this source code is governed by a BSD-style license that can be
 found in the file v8/LICENSE of Chromium's source tree.
+
+================================================================================
+Files:
+  native/dom/css_pseudo_element.cc
+  native/dom/css_pseudo_element.h
+
+Copyright 2025 Chromium Authors
+
+Use of this source code is governed by a BSD-style license that can be
+found in the LICENSE file of Chromium's source tree.
 
 ================================================================================
 Licence file: //net/third_party/mozilla_security_manager/LICENSE
@@ -22599,6 +22689,8 @@ Files of mitto:
   native/dom/element.h
   native/dom/element_focus.cc
   native/dom/element_geometry.cc
+  native/dom/element_inner_text.cc
+  native/dom/element_inner_text.h
   native/dom/element_rule_collector.cc
   native/dom/element_rule_collector.h
   native/dom/email_input_type.cc
@@ -22617,6 +22709,7 @@ Files of mitto:
   native/dom/fetcher.h
   native/dom/file_input_type.cc
   native/dom/file_input_type.h
+  native/dom/focusgroup.cc
   native/dom/form_control_attributes.cc
   native/dom/form_control_attributes.h
   native/dom/form_data_encoder.cc
@@ -22791,6 +22884,8 @@ Files of mitto:
   native/dom/radio_input_type.h
   native/dom/range.cc
   native/dom/range.h
+  native/dom/reading_flow.cc
+  native/dom/reading_flow.h
   native/dom/resource.cc
   native/dom/resource.h
   native/dom/resource_fetcher.cc
@@ -22882,9 +22977,14 @@ Files of mitto:
   native/dom/xslt_processor.h
   native/encoding/text_resource_decoder.cc
   native/encoding/text_resource_decoder.h
+  native/fonts/custom_font_data.cc
+  native/fonts/custom_font_data.h
   native/fonts/font.cc
   native/fonts/font.h
   native/fonts/font_description.h
+  native/fonts/font_fallback_list.h
+  native/fonts/font_size_adjust.cc
+  native/fonts/font_size_adjust.h
   native/fonts/shape_result.cc
   native/fonts/simple_font_data.h
   native/http_header_map.cc

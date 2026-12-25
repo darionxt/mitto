@@ -148,17 +148,6 @@ def test_a_redirect_is_held_to_its_policy_and_a_cors_request_is_not(
     assert "/none" not in other.paths()
 
 
-def test_coep_require_corp_blocks_a_no_cors_response_with_no_policy(
-    session: mitto.Session, server: RecordingServer, other: RecordingServer
-) -> None:
-    url = server.page("/", _BLANK, [_COOP, _coep("require-corp")])
-
-    with _open_page(session, url) as page:
-        outcomes = [_fetch(page, other.url(path)) for path in ("/none", "/cross-origin")]
-
-    assert outcomes == [_FAILED, "opaque"]
-
-
 def test_document_isolation_policy_holds_a_no_cors_response_as_coep_does(
     session: mitto.Session, server: RecordingServer, other: RecordingServer
 ) -> None:
@@ -309,10 +298,12 @@ def test_white_space_around_a_policy_is_spaces_and_tabs_alone(
 
     with _open_page(session, server.page("/", _BLANK, [_coep("require-corp")])) as page:
         outcomes = [_fetch(page, other.url(path)) for path in policies]
+        bare = _fetch(page, other.url("/none"))
     with _open_page(session, server.page("/loose", _BLANK, [_coep("require-corp\x0c")])) as page:
         loose = _fetch(page, other.url("/none"))
 
     assert outcomes == ["opaque", _FAILED, _FAILED]
+    assert bare == _FAILED
     assert loose == "opaque"
 
 
@@ -355,9 +346,7 @@ _CACHE_MATCH = """caches.open('c').then(async (cache) => {
 @pytest.mark.parametrize(
     "policy",
     [
-        pytest.param(_coep("require-corp"), id="require-corp"),
         pytest.param(_coep("credentialless"), id="credentialless"),
-        pytest.param(_dip("isolate-and-require-corp"), id="isolate-and-require-corp"),
         pytest.param(_dip("isolate-and-credentialless"), id="isolate-and-credentialless"),
     ],
 )

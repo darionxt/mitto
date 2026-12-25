@@ -804,6 +804,10 @@ void InlineItemsBuilder::EnterBlock(const ComputedStyle& style) {
     }
   }
 
+  if (style.GetTextEmphasisMark() != TextEmphasisMark::kNone) {
+    has_text_emphasis_ = true;
+  }
+
   // A list item has a line for its marker.
   if (style.IsDisplayListItem() && style.ListStyleType()) {
     is_block_level_ = false;
@@ -916,6 +920,10 @@ void InlineItemsBuilder::EnterInline(LayoutInline& layout_inline) {
     }
   }
 
+  if (style.GetTextEmphasisMark() != TextEmphasisMark::kNone) {
+    has_text_emphasis_ = true;
+  }
+
   const bool is_ruby_text = layout_inline.IsInlineRubyText();
   if (is_ruby_text) {
     has_ruby_ = true;
@@ -1001,6 +1009,7 @@ void InlineItemsBuilder::DidFinishCollectInlines(InlineNodeData& data) {
   data.has_floats = has_floats_;
   data.has_out_of_flow_positioned = has_out_of_flow_positioned_;
   data.has_ruby = has_ruby_;
+  data.has_text_emphasis = has_text_emphasis_;
   data.is_block_level = is_block_level_;
   data.is_bisect_line_break_disabled = is_bisect_line_break_disabled_;
   data.is_score_line_break_disabled = is_score_line_break_disabled_;

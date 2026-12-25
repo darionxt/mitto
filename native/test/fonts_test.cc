@@ -60,10 +60,12 @@
 #include "mitto/fonts/font.h"
 #include "mitto/fonts/font_cache.h"
 #include "mitto/fonts/font_copies.h"
+#include "mitto/fonts/font_custom_platform_data.h"
 #include "mitto/fonts/font_description.h"
 #include "mitto/fonts/font_face.h"
 #include "mitto/fonts/font_files.h"
 #include "mitto/fonts/font_platform_data.h"
+#include "mitto/fonts/font_selection_types.h"
 #include "mitto/fonts/font_table.h"
 #include "mitto/fonts/harfbuzz_face.h"
 #include "mitto/fonts/harfbuzz_shaper.h"
@@ -703,10 +705,12 @@ bool CheckNames(FontCache& cache, const base::DictValue& root) {
       Describe(base::Value(), 100, kNormalWeightValue, base::Value("normal"));
   for (const base::Value& value : *root.FindList("local")) {
     const base::ListValue& each = value.GetList();
-    const scoped_refptr<const SimpleFontData> font = cache.GetLocalFontData(
-        description, base::UTF8ToUTF16(each[0].GetString()));
+    const scoped_refptr<const FontCustomPlatformData> font =
+        cache.GetLocalFont(base::UTF8ToUTF16(each[0].GetString()));
     local.Check(each[0].GetString(), each[1].GetString(),
-                font ? PostScriptNameOf(*font) : std::string("no font"));
+                font ? PostScriptNameOf(*font->GetFontData(
+                           description, FontSelectionCapabilities()))
+                     : std::string("no font"));
   }
   const bool passed = families.Report();
   return local.Report() && passed;

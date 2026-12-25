@@ -27,6 +27,7 @@
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/text.h"
 #include "mitto/fonts/font.h"
+#include "mitto/fonts/font_size_adjust.h"
 #include "mitto/layout/block_node.h"
 #include "mitto/layout/casting.h"
 #include "mitto/layout/constraint_space_builder.h"
@@ -34,7 +35,6 @@
 #include "mitto/layout/layout_text.h"
 #include "mitto/layout/length_utils.h"
 #include "mitto/style/computed_style_constants.h"
-#include "mitto/style/font_size_functions.h"
 #include "mitto/style/length.h"
 #include "mitto/style/style_alignment_data.h"
 #include "mitto/style/style_font.h"
@@ -446,6 +446,16 @@ void SetKeyword(ComputedStyleBuilder& builder,
                 {"normal", EReadingFlow::kNormal}}));
   } else if (property == "row-gap") {
     builder.SetRowGap(ToLength(value));
+  } else if (property == "ruby-align") {
+    builder.SetRubyAlign(ToKeyword<ERubyAlign>(
+        value, {{"center", ERubyAlign::kCenter},
+                {"space-around", ERubyAlign::kSpaceAround},
+                {"space-between", ERubyAlign::kSpaceBetween},
+                {"start", ERubyAlign::kStart}}));
+  } else if (property == "ruby-position") {
+    builder.SetRubyPosition(ToKeyword<RubyPosition>(
+        value,
+        {{"over", RubyPosition::kOver}, {"under", RubyPosition::kUnder}}));
   } else if (property == "scrollbar-gutter") {
     builder.SetScrollbarGutter(ToKeyword<unsigned>(
         value,
@@ -481,6 +491,19 @@ void SetKeyword(ComputedStyleBuilder& builder,
   } else if (property == "text-combine-upright") {
     builder.SetTextCombine(ToKeyword<ETextCombine>(
         value, {{"all", ETextCombine::kAll}, {"none", ETextCombine::kNone}}));
+  } else if (property == "text-decoration-line") {
+    builder.SetTextDecorationLine(ToKeyword<TextDecorationLine>(
+        value, {{"line-through", TextDecorationLine::kLineThrough},
+                {"overline", TextDecorationLine::kOverline},
+                {"underline", TextDecorationLine::kUnderline}}));
+  } else if (property == "text-emphasis-position") {
+    builder.SetTextEmphasisPosition(ToKeyword<TextEmphasisPosition>(
+        value, {{"over", TextEmphasisPosition::kOverRight},
+                {"under", TextEmphasisPosition::kUnderRight}}));
+  } else if (property == "text-emphasis-style") {
+    builder.SetTextEmphasisMark(ToKeyword<TextEmphasisMark>(
+        value,
+        {{"dot", TextEmphasisMark::kDot}, {"none", TextEmphasisMark::kNone}}));
   } else if (property == "text-indent") {
     builder.SetTextIndent(ToLength(value));
   } else if (property == "text-justify") {
@@ -607,6 +630,9 @@ void LayOut(LayoutBox* box, const LogicalSize& size, bool is_new_fc) {
   }
   builder.SetAvailableSize(size);
   builder.SetPercentageResolutionSize(size);
+  if (const LayoutView* const view = box->View()) {
+    builder.SetContainsAnnotations(view->ContainsAnnotations());
+  }
   BlockNode(box).Layout(builder.ToConstraintSpace());
 }
 

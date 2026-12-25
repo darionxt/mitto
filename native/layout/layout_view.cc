@@ -54,6 +54,14 @@ void LayoutView::SetInitialContainingBlockSize(const PhysicalSize& size) {
   SetChildNeedsLayout();
 }
 
+void LayoutView::SetContainsAnnotations() {
+  if (contains_annotations_) {
+    return;
+  }
+  contains_annotations_ = true;
+  SetNeedsLayout();
+}
+
 bool LayoutView::AffectedByResizedInitialContainingBlock(
     const LayoutBox& box) const {
   return box.initial_containing_block_resizes_ !=

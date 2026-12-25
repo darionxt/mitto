@@ -81,6 +81,14 @@ scoped_refptr<const ComputedStyle> ResolvePseudoElementStyle(
     const StyleParents& parents,
     StyleEngine& engine);
 
+// The style of a slot in a shadow tree of the user agent's that no rule names,
+// where `parent` is that of the part that it is in, or of the host for
+// ShadowBoundary::kCrossed: `display: contents` and what it inherits.
+scoped_refptr<const ComputedStyle> ResolveUserAgentSlotStyle(
+    const ComputedStyle& parent,
+    ComputedStyleBuilder::ShadowBoundary shadow_boundary,
+    const StyleEngine& engine);
+
 // CanHaveGeneratedChildren(): whether that pseudo-element of `element`, whose
 // own style is `style` and which has a box, has a box too if it is there.
 bool TakesBoxOfPseudoElement(const Element& element,

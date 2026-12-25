@@ -26,6 +26,11 @@ FontDescription TestFontDescription(std::u16string_view family) {
   return description;
 }
 
+std::string FaceNameOf(const SimpleFontData& font) {
+  const FontFace& face = font.platform_data().face();
+  return std::string(face.table().Text(face.numbers().postscript));
+}
+
 std::vector<TestGlyph> GlyphsOf(const ShapeResult& result) {
   std::vector<TestGlyph> glyphs;
   for (const ShapedRun& run : result.runs()) {

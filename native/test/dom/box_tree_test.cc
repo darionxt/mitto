@@ -698,6 +698,37 @@ TEST(BoxTreeTest, Details) {
   EXPECT_EQ(document.Boxes(), "details#d(summary('s'))");
 }
 
+TEST(BoxTreeTest, InHiddenContent) {
+  const BoxedDocument document(
+      u"<body><div id=a><b id=b><i id=i>x</i></b></div>"
+      u"<details><u id=u>x</u></details>");
+  document.Update();
+  EXPECT_FALSE(IsInHiddenContent(document.ById(u"i")));
+  EXPECT_FALSE(IsInHiddenContent(document.ById(u"u")));
+
+  for (const std::u16string_view column :
+       {u"display: table-column", u"display: table-column-group"}) {
+    document.SetStyle(u"a", column);
+    document.Update();
+    EXPECT_FALSE(IsInHiddenContent(document.ById(u"a")));
+    EXPECT_TRUE(IsInHiddenContent(document.ById(u"i")));
+  }
+
+  document.SetStyle(u"a", u"content-visibility: hidden");
+  document.Update();
+  EXPECT_FALSE(IsInHiddenContent(document.ById(u"a")));
+  EXPECT_TRUE(IsInHiddenContent(document.ById(u"b")));
+  EXPECT_TRUE(IsInHiddenContent(document.ById(u"i")));
+
+  // It hides its content too, as a closed <details> does.
+  document.SetStyle(u"a", u"");
+  document.ById(u"a").SetAttributeWithoutValidation(u"hidden", u"until-found");
+  document.Update();
+  EXPECT_TRUE(document.ById(u"a").GetLayoutObject());
+  EXPECT_FALSE(document.ById(u"i").GetLayoutObject());
+  EXPECT_FALSE(IsInHiddenContent(document.ById(u"i")));
+}
+
 // The viewport.
 
 TEST(BoxTreeTest, OverflowOfBody) {

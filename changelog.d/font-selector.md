@@ -1,0 +1,1 @@
+- A Page, whose API stays private, resizes each generic family but `system-ui` by the letters of its own font where `font-size-adjust` is set, as Chrome 157 does. Before, it resized them by those of the first font of the list. So with `font-family: Arial, serif`, the characters that Arial lacks can be wider or narrower, and lines can break elsewhere.

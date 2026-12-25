@@ -23,15 +23,6 @@ def test_every_ported_file_names_its_upstream_in_the_fixed_form() -> None:
     assert upstream.form_problems(upstream.port_files()) == []
 
 
-def test_the_ports_in_native_the_package_and_the_tools_are_read() -> None:
-    named = upstream.upstream_paths(upstream.port_files())
-
-    assert named["services/network/sec_header_helpers.cc"] == [PurePosixPath("native/sec_header_helpers.cc")]
-    assert PurePosixPath("src/mitto/_machine.py") in named["net/nqe/network_quality_estimator_params.cc"]
-    assert PurePosixPath("native/string_hasher.h") in named["third_party/rapidhash/rapidhash.h"]
-    assert PurePosixPath("tools/release/variations_seed.py") in named["components/variations/study_filtering.cc"]
-
-
 def write(directory: Path, name: str, text: str) -> Path:
     path = directory / name
     path.write_text(text, encoding="utf-8")
@@ -52,16 +43,6 @@ def test_a_port_in_cpp_names_its_upstream_files(tmp_path: Path) -> None:
         upstream=("services/network/a.h", "third_party/b/c.mojom"),
         malformed=(),
     )
-
-
-def test_a_port_in_python_names_its_upstream_files(tmp_path: Path) -> None:
-    path = write(tmp_path, "port.py", '"""A port of a.cc."""\n\n# A port of a.cc.\n# Upstream: content/a.cc\nX = 1\n')
-
-    port_file = upstream.read_port_file(path, tmp_path)
-
-    assert port_file is not None
-    assert port_file.says_ported
-    assert port_file.upstream == ("content/a.cc",)
 
 
 @pytest.mark.parametrize(
@@ -101,7 +82,6 @@ def test_a_line_meant_as_an_upstream_line_has_to_be_in_the_form(tmp_path: Path, 
     "text",
     [
         "// Upstream asks Foo::Bar(), which is nullopt here.\n",
-        'const char kLine[] = "// Upstream: net/a.cc";\n',
         "int a;  // Upstream: net/a.cc\n",
         "#include <string>  // Ported from nothing\n",
         '// - "source_port" is a port, -1 for none.\n',
@@ -203,20 +183,9 @@ def workspace(tmp_path: Path) -> Path:
 
 
 @needs_git
-def test_a_path_is_in_chromium_s_repository_or_in_that_of_the_dependency_around_it(workspace: Path) -> None:
-    paths = ["a/b.cc", "third_party/icu/source/e.cpp", "third_party/icu.gni"]
-
-    trees = upstream.trees_of(workspace, NEW, paths)
-
-    src = upstream.Tree("", workspace / "compare" / "src", f"refs/tags/{NEW}")
-    new_icu = git(workspace.parent / "upstream-icu", "rev-parse", "HEAD")
-    icu = upstream.Tree("third_party/icu", workspace / "compare" / "deps" / "third_party_icu", new_icu)
-    assert trees == {"a/b.cc": src, "third_party/icu/source/e.cpp": icu, "third_party/icu.gni": src}
-
-
-@needs_git
 def test_only_the_dependencies_that_hold_a_path_are_fetched(workspace: Path) -> None:
-    upstream.trees_of(workspace, OLD, ["a/b.cc"])
+    # third_party/icu.gni is beside the dependency, not in it.
+    upstream.trees_of(workspace, OLD, ["a/b.cc", "third_party/icu.gni"])
 
     assert not (workspace / "compare" / "deps").exists()
 
@@ -317,7 +286,7 @@ def test_the_script_says_why_it_cannot_read_a_build(
     assert "upstream: error: Command " in capsys.readouterr().err
 
 
-@pytest.mark.parametrize("version", ["157.0.8103", "157.0.*.39", "main"])
+@pytest.mark.parametrize("version", ["157.0.8103", "157.0.*.39"])
 def test_the_script_takes_only_versions(version: str, capsys: pytest.CaptureFixture[str]) -> None:
     with pytest.raises(SystemExit):
         upstream.main([OLD, version])

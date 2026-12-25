@@ -26,35 +26,7 @@
 // the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
 // Boston, MA 02110-1301, USA.
 //
-// Copyright (C) 2005, 2008, 2010 Apple Inc. All rights reserved.
-// Copyright (C) 2006 Alexey Proskuryakov
-//
-// Redistribution and use in source and binary forms, with or without
-// modification, are permitted provided that the following conditions
-// are met:
-//
-// 1.  Redistributions of source code must retain the above copyright
-//     notice, this list of conditions and the following disclaimer.
-// 2.  Redistributions in binary form must reproduce the above copyright
-//     notice, this list of conditions and the following disclaimer in the
-//     documentation and/or other materials provided with the distribution.
-// 3.  Neither the name of Apple Computer, Inc. ("Apple") nor the names of
-//     its contributors may be used to endorse or promote products derived
-//     from this software without specific prior written permission.
-//
-// THIS SOFTWARE IS PROVIDED BY APPLE AND ITS CONTRIBUTORS "AS IS" AND ANY
-// EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
-// WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
-// DISCLAIMED. IN NO EVENT SHALL APPLE OR ITS CONTRIBUTORS BE LIABLE FOR ANY
-// DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
-// (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
-// LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
-// ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
-// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
-// THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-//
 // Upstream: third_party/blink/renderer/core/css/font_size_functions.cc
-// Upstream: third_party/blink/renderer/platform/fonts/simple_font_data.cc
 
 #include "mitto/style/font_size_functions.h"
 
@@ -112,44 +84,6 @@ float ComputedFontSize(float specified_size,
     specified_size = std::max(specified_size, kMinimumLogicalFontSize);
   }
   return std::min(kMaximumAllowedFontSize, specified_size * zoom);
-}
-
-std::optional<float> FontAspectValue(
-    const fonts::SimpleFontData& font,
-    StyleFontDescription::SizeAdjust::Metric metric) {
-  using Metric = StyleFontDescription::SizeAdjust::Metric;
-  const float font_size = font.platform_data().size();
-  if (font_size == 0) {
-    return std::nullopt;
-  }
-  const fonts::FontMetrics& metrics = font.metrics();
-  // A metric that the font does not have counts as the font's size.
-  std::optional<float> size;
-  switch (metric) {
-    case Metric::kExHeight:
-      if (metrics.has_x_height) {
-        size = metrics.x_height;
-      }
-      break;
-    case Metric::kCapHeight:
-      if (metrics.cap_height > 0) {
-        size = metrics.cap_height;
-      }
-      break;
-    case Metric::kChWidth:
-      // Blink's ZeroWidth(), which every font has: 0.5em without a "0", and
-      // the advance from top to bottom in upright vertical text.
-      size = font.ZeroInlineSize();
-      break;
-    case Metric::kIcWidth:
-      size = font.IdeographicAdvanceWidth();
-      break;
-    case Metric::kIcHeight:
-      size = font.IdeographicAdvanceHeight();
-      break;
-  }
-  const float aspect = size ? *size / font_size : 1.0f;
-  return aspect == 0 ? std::nullopt : std::optional(aspect);
 }
 
 }  // namespace mitto

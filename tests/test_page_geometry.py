@@ -11,7 +11,7 @@ import json
 import os
 import subprocess
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -24,7 +24,10 @@ _TESTS = Path(__file__).resolve().parent
 _PROGRAM_ENV_VAR = "MITTO_PAGE_PROGRAM"
 # That of the window in which Chrome ran the script.
 _VIEWPORT = "756x413"
+_SCRIPT = (_TESTS / "geometry_cases.js").read_text(encoding="utf-8")
 _CASES: dict[str, Any] = json.loads((_TESTS / "data" / "geometry_cases.json").read_text(encoding="utf-8"))["cases"]
+# It reads a frame's document, which the Page program alone does not let its page do.
+_FRAME_CASE = "a frame whose element has no box"
 
 
 @pytest.fixture(scope="module")
@@ -35,7 +38,7 @@ def cases() -> dict[str, Any]:
         pytest.skip(f"no Page program; set {_PROGRAM_ENV_VAR} to run this test")
     result = subprocess.run(
         [program, "--html=<!DOCTYPE html><body>", f"--viewport={_VIEWPORT}", "-"],
-        input=(_TESTS / "geometry_cases.js").read_text(encoding="utf-8"),
+        input=_SCRIPT,
         capture_output=True,
         encoding="utf-8",
         timeout=TIMEOUT_SECONDS,
@@ -46,9 +49,20 @@ def cases() -> dict[str, Any]:
     return record
 
 
-@pytest.mark.parametrize("name", list(_CASES))
+def _approximately(value: Any) -> Any:
+    """Return what equals `value`, but for numbers to 1/1000, as the platforms' sines may end in another last bit."""
+    if isinstance(value, dict):
+        return {key: _approximately(item) for key, item in cast(dict[str, Any], value).items()}
+    if isinstance(value, list):
+        return [_approximately(item) for item in cast(list[Any], value)]
+    if isinstance(value, int | float) and not isinstance(value, bool):
+        return pytest.approx(value, abs=1e-3)
+    return value
+
+
+@pytest.mark.parametrize("name", [name for name in _CASES if name != _FRAME_CASE])
 def test_a_case_gives_what_chrome_gives(cases: dict[str, Any], name: str) -> None:
-    assert cases[name] == _CASES[name]
+    assert cases[name] == _approximately(_CASES[name])
 
 
 def test_the_cases_are_those_of_the_recording(cases: dict[str, Any]) -> None:
@@ -65,6 +79,11 @@ def _evaluate(script: str, machine: mitto.Machine | None = None) -> tuple[Any, t
         with session._open_page(url, timeout=TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
             result = json.loads(page.evaluate(script, timeout=TIMEOUT_SECONDS))
             return result, tuple(page.known_gaps)
+
+
+def test_a_frame_without_a_box_gives_what_chrome_gives() -> None:
+    cases, _ = _evaluate(_SCRIPT)
+    assert cases[_FRAME_CASE] == _CASES[_FRAME_CASE]
 
 
 _READS = (
@@ -102,13 +121,20 @@ _READS = (
             "<p style='position: relative'><span style='position: relative'><img id=target></span></p>",
             ("HTMLElement.prototype.offsetTop",),
         ),
-        # The mappings do not apply transforms yet, which move a box's rects and not its sizes.
+        # The mappings apply transforms, and motion paths but for these, which move a box's rects and not its sizes.
+        ("<div style='transform: translateX(5px)'><p id=target></p></div>", ()),
+        ("<div style='offset-path: circle(5px)'><p id=target></p></div>", ()),
         (
-            "<div style='transform: translateX(5px)'><p id=target></p></div>",
+            "<div style='offset-path: path(\"M0 0H5\")'><p id=target></p></div>",
             ("Element.prototype.getBoundingClientRect",),
         ),
-        # An inline box ignores a transform.
-        ("<p><span style='transform: translateX(5px)'><img id=target></span></p>", ()),
+        ("<div style='border-radius: 5px'><p id=target style='offset-path: border-box'></p></div>", ()),
+        (
+            "<div style='border-radius: 5px; corner-shape: bevel'><p id=target style='offset-path: border-box'></p></div>",
+            ("Element.prototype.getBoundingClientRect",),
+        ),
+        # An inline box ignores one.
+        ("<p><span style='offset-path: path(\"M0 0H5\")'><img id=target></span></p>", ()),
         # A text field's scroll size is its client size, which Chrome's is while its value fits.
         ("<input id=target>", ()),
         ("<input id=target value=text>", ("Element.prototype.scrollWidth",)),

@@ -1,4 +1,5 @@
 // Copyright 2019 The Chromium Authors
+// Copyright 2022 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -31,6 +32,7 @@
 // Boston, MA 02110-1301, USA.
 //
 // Upstream: third_party/blink/renderer/core/dom/element.cc
+// Upstream: third_party/blink/renderer/core/dom/node_rare_data.cc
 
 #include "mitto/dom/element.h"
 
@@ -63,6 +65,7 @@
 #include "mitto/dom/child_list_mutation_scope.h"
 #include "mitto/dom/container_query_evaluator.h"
 #include "mitto/dom/content_security_policy.h"
+#include "mitto/dom/css_pseudo_element.h"
 #include "mitto/dom/cssom/computed_style_property_map.h"
 #include "mitto/dom/cssom/style_property_map.h"
 #include "mitto/dom/custom_element.h"
@@ -280,9 +283,11 @@ void Element::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(pseudo_elements_);
   visitor->Trace(part_);
   visitor->Trace(dataset_);
+  visitor->Trace(focusgroup_last_focused_);
   visitor->Trace(style_);
   visitor->Trace(attribute_style_map_);
   visitor->Trace(computed_style_maps_);
+  css_pseudo_elements_.Trace(visitor);
   visitor->Trace(shadow_root_);
   visitor->Trace(custom_element_definition_);
   visitor->Trace(reaction_queue_);
@@ -861,6 +866,16 @@ Node::InsertionNotificationRequest Element::InsertedInto(
   if (IsNotifyingShadowTree()) {
     return InsertionNotificationRequest::kInsertionDone;
   }
+  // The focusgroup attribute's value, as Blink parses it once the element is
+  // in a tree, and again for the shadow tree of a host, whose elements went
+  // in before it.
+  if (const std::u16string* const focusgroup = FindAttribute(u"focusgroup")) {
+    const std::u16string value = *focusgroup;
+    UpdateFocusgroup(&value);
+  }
+  if (GetShadowRoot()) {
+    UpdateFocusgroupInShadowRootIfNeeded();
+  }
   if (!insertion_point.IsInDocumentTree()) {
     if (insertion_point.IsInShadowTree()) {
       NotifyIdTargetObserversInShadowTree(*this, nullptr, FindAttribute(u"id"));
@@ -896,6 +911,9 @@ void Element::RemovedFrom(Node& insertion_point) {
       !GetDocument().StatePreservingAtomicMoveInProgress()) {
     has_focus_within_ = false;
   }
+  // NodeRareData::ClearFocusgroupData().
+  focusgroup_data_ = FocusgroupData();
+  focusgroup_last_focused_ = nullptr;
   // A custom element that leaves a document queues disconnectedCallback, but
   // in a moveBefore(), which queues its callback on insertion.
   if (custom_element_state_ == CustomElementState::kCustom &&
@@ -2879,6 +2897,29 @@ StylePropertyMapReadOnly* Element::ComputedStyleMap() {
     computed_style_maps_ = bindings::MakeGarbageCollected<ComputedStyleMaps>();
   }
   return computed_style_maps_->MapOf(*this);
+}
+
+CSSPseudoElement* Element::Pseudo(const std::u16string& type) {
+  const auto [pseudo_id, argument] = CSSPseudoElement::ParseType(type);
+  return EnsureCSSPseudoElement(pseudo_id, argument);
+}
+
+CSSPseudoElement* Element::EnsureCSSPseudoElement(
+    PseudoId pseudo_id,
+    std::u16string_view argument) {
+  if (!CSSPseudoElement::IsSupported(pseudo_id)) {
+    return nullptr;
+  }
+  // Each of a view transition's is the child of another, up to
+  // ::view-transition.
+  const auto [parent_id, parent_argument] =
+      CSSPseudoElement::ViewTransitionParentOf(pseudo_id, argument);
+  if (parent_id != kPseudoIdNone) {
+    return EnsureCSSPseudoElement(parent_id, parent_argument)
+        ->Pseudo(pseudo_id, argument);
+  }
+  return CSSPseudoElement::FindOrCreate(css_pseudo_elements_, *this, *this,
+                                        pseudo_id, argument);
 }
 
 void Element::SynchronizeStyleAttributeInternal() const {

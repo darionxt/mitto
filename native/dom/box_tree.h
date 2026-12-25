@@ -143,6 +143,15 @@ enum PseudoId : uint8_t;
 class StyleEngine;
 class Text;
 
+// Whether `content-visibility: hidden` in `style` keeps the children of the
+// element from being laid out. Of the parts of a table, it does in a cell
+// alone.
+bool HidesContent(const ComputedStyle& style);
+// DisplayLockUtilities::LockedInclusiveAncestorPreventingPaint(), after an
+// update of the boxes: whether it hides the content of `element`, or of
+// something in the flat tree that `element` is in.
+bool IsContentHidden(Element& element);
+
 class BoxTree final : public cppgc::GarbageCollected<BoxTree> {
  public:
   BoxTree(Document& document, StyleEngine& style_engine);
@@ -243,6 +252,16 @@ class BoxTree final : public cppgc::GarbageCollected<BoxTree> {
   // Whether some `content` had a quote at the last update.
   bool has_quotes_ = false;
 };
+
+// Whether an element around `element` keeps it from having a box, whatever its
+// own style is: with `content-visibility`, or as one that lays out no children,
+// such as <canvas> or a table's column. Its styles are up to date.
+//
+// A closed <details> and `hidden=until-found` do not count. Chrome lays out
+// what they hide about a second after a page's load, once its browser asks for
+// the page's content (AIPageContentAgent::ContentBuilder::Build()), which opens
+// each display lock that find-in-page can open.
+bool IsInHiddenContent(const Element& element);
 
 }  // namespace mitto
 

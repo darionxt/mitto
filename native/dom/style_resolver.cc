@@ -105,8 +105,37 @@
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
+// Copyright (C) 2011, 2012 Google Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions are
+// met:
+//
+//     * Redistributions of source code must retain the above copyright
+// notice, this list of conditions and the following disclaimer.
+//     * Redistributions in binary form must reproduce the above
+// copyright notice, this list of conditions and the following disclaimer
+// in the documentation and/or other materials provided with the
+// distribution.
+//     * Neither the name of Google Inc. nor the names of its
+// contributors may be used to endorse or promote products derived from
+// this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+// "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+// LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+// A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+// OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+// SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+// LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+// DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+// THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
 // Upstream: third_party/blink/renderer/core/css/resolver/style_resolver.cc
 // Upstream: third_party/blink/renderer/core/css/resolver/element_resolve_context.cc
+// Upstream: third_party/blink/renderer/core/css/css_math_expression_node.cc
 // Upstream: third_party/blink/renderer/core/css/css_container_values.cc
 // Upstream: third_party/blink/renderer/core/dom/element.cc
 // Upstream: third_party/blink/renderer/core/dom/pseudo_element.cc
@@ -225,7 +254,10 @@ class ElementContext final : public StyleResolverState::ElementContext {
         .FindSize(kPhysicalAxesVertical);
   }
 
-  double SiblingIndex() const override {
+  double SiblingIndex(const Node* value_tree) const override {
+    if (!HasSiblingsFor(value_tree)) {
+      return 1;
+    }
     engine_.DidAskForSiblingNumbers();
     double index = 1;
     for (const Node* node = element_.PreviousSibling(); node;
@@ -234,8 +266,11 @@ class ElementContext final : public StyleResolverState::ElementContext {
     }
     return index;
   }
-  double SiblingCount() const override {
-    double count = SiblingIndex();
+  double SiblingCount(const Node* value_tree) const override {
+    if (!HasSiblingsFor(value_tree)) {
+      return 1;
+    }
+    double count = SiblingIndex(value_tree);
     for (const Node* node = element_.NextSibling(); node;
          node = node->NextSibling()) {
       count += node->IsElementNode();
@@ -280,6 +315,15 @@ class ElementContext final : public StyleResolverState::ElementContext {
   }
 
  private:
+  // CSSMathExpressionSiblingFunction::ComputeDouble(): whether a value from a
+  // sheet of that tree may count the element's siblings, as one from a tree
+  // around the element's own may not.
+  bool HasSiblingsFor(const Node* value_tree) const {
+    return !value_tree ||
+           element_.TreeRoot().IsShadowIncludingInclusiveAncestorOf(
+               *value_tree);
+  }
+
   Element& element_;
   const UserAgentPart* const part_;
   const PseudoId pseudo_id_;
@@ -749,8 +793,8 @@ void AdjustLocaleOfQuoteMark(const Element& quote,
              : std::u16string();
   description.locale =
       language.empty() ? std::nullopt : std::optional(language);
-  builder.SetFont(base::MakeRefCounted<StyleFont>(std::move(description),
-                                                  engine.GetFontCache()));
+  builder.SetFont(base::MakeRefCounted<StyleFont>(
+      std::move(description), engine.GetFontCache(), engine.GetFontSelector()));
 }
 
 // LayoutView::SubtractUnconditionalScrollbarsFromViewportUnits(): the root's
@@ -781,12 +825,14 @@ StyleResolverState::Options StateOptions(const Element& element,
                                          const ElementContext& context,
                                          PseudoId pseudo_id,
                                          const StyleParents& parents,
-                                         const StyleEngine& engine) {
+                                         const StyleEngine& engine,
+                                         bool is_generated = false) {
   const bool is_element = pseudo_id == kPseudoIdNone;
   Document& document = engine.GetDocument();
   return {
       .features = engine.features(),
       .font_cache = engine.GetFontCache(),
+      .font_selector = engine.GetFontSelector(),
       .element = context,
       .initial_style = engine.InitialStyle(),
       .parent_style = parents.parent,
@@ -799,10 +845,12 @@ StyleResolverState::Options StateOptions(const Element& element,
       .shadow_boundary = is_element
                              ? ShadowBoundaryOf(element, part)
                              : ComputedStyleBuilder::ShadowBoundary::kNone,
-      .is_root_element = is_element && &element == document.DocumentElement(),
+      .is_root_element =
+          !is_generated && &element == document.DocumentElement(),
       .quirks_mode = document.InQuirksMode(),
       .prefers_dark = engine.PrefersDark(),
       .system_theme = engine.GetSystemTheme(),
+      .property_registry = document.GetPropertyRegistry(),
       .page_color_schemes = engine.PageColorSchemes(),
       .text_link_colors = document.GetTextLinkColors(),
   };
@@ -864,6 +912,13 @@ scoped_refptr<const ComputedStyle> ResolveStyle(Element& element,
   // A Page keeps no history of visited links.
   builder.SetInsideLink(is_link ? EInsideLink::kInsideUnvisitedLink
                                 : parents.parent.InsideLink());
+  // contenteditable goes on from the host of a shadow tree to what is in its
+  // slots. Any other element inherits the same from its parent.
+  if (const Element* const host = part ? nullptr : element.ParentElement();
+      host && !element.FindAttribute(u"contenteditable")) {
+    builder.SetUserModify(
+        host->ComputedStyleOf(engine.Version())->UserModify());
+  }
   StyleCascade(match_result, state).Apply();
   builder.SetIsOriginalDisplayInlineType(builder.IsDisplayInlineType());
   AdjustComputedStyle(element, part, state);
@@ -929,6 +984,22 @@ bool TakesBoxOfPseudoElement(const Element& element,
   return !kWithoutChildren.contains(name);
 }
 
+scoped_refptr<const ComputedStyle> ResolveUserAgentSlotStyle(
+    const ComputedStyle& parent,
+    ComputedStyleBuilder::ShadowBoundary shadow_boundary,
+    const StyleEngine& engine) {
+  ComputedStyleBuilder builder(engine.InitialStyle(), parent, shadow_boundary);
+  if (parent.EffectiveZoom() != engine.InitialZoom()) {
+    SetZoomedInitialLineWidths(parent.EffectiveZoom(), builder);
+  }
+  builder.SetInsideLink(parent.InsideLink());
+  builder.SetDisplay(EDisplay::kContents);
+  if (parent.IsEnsuredInDisplayNone()) {
+    builder.SetIsEnsuredInDisplayNone();
+  }
+  return builder.BuildStyle();
+}
+
 scoped_refptr<const ComputedStyle> ResolvePseudoElementStyle(
     Element& element,
     PseudoId pseudo_id,
@@ -941,16 +1012,20 @@ scoped_refptr<const ComputedStyle> ResolvePseudoElementStyle(
       .MatchAllRules();
 
   // A generated one is an element of its own in Blink, so that it takes the
-  // base appearance from around it, where any other asks its element for that.
-  // Only a select's answer makes a difference.
-  const bool is_select = element.HasHTMLTagName(u"select");
-  // Null where that shows that a select's is not generated.
+  // base appearance from around it. Any other asks its element for that, and
+  // counts as the root element where that is its element. So only a select and
+  // the root element make a difference.
+  const bool goes_by_generated =
+      element.HasHTMLTagName(u"select") ||
+      &element == element.GetDocument().DocumentElement();
+  // Null where that shows that one of theirs is not generated.
   const auto resolve =
       [&](bool is_generated) -> scoped_refptr<const ComputedStyle> {
     const ElementContext context(element, /*part=*/nullptr, pseudo_id, engine,
                                  is_generated);
     StyleResolverState state(StateOptions(element, /*part=*/nullptr, context,
-                                          pseudo_id, parents, engine));
+                                          pseudo_id, parents, engine,
+                                          is_generated));
     ComputedStyleBuilder& builder = state.builder();
     if (!state.is_for_highlight() &&
         parents.parent.EffectiveZoom() != engine.InitialZoom()) {
@@ -974,7 +1049,7 @@ scoped_refptr<const ComputedStyle> ResolvePseudoElementStyle(
     if (!is_generated ||
         !HasPseudoElement(element, *element.ComputedStyleOf(engine.Version()),
                           pseudo_id, builder)) {
-      if (is_generated && is_select) {
+      if (is_generated && goes_by_generated) {
         return nullptr;
       }
       builder.SetIsEnsuredInDisplayNone();
@@ -992,6 +1067,7 @@ KleeneValue EvaluateContainerStyleFeature(Element& container,
                                           const StyleParents& parents,
                                           const MediaQueryExp& feature,
                                           StyleEngine& engine) {
+  const bool reads_attributes = container.GetStyleMarks().reads_attributes;
   const ElementContext context(container, part, kPseudoIdNone, engine);
   StyleResolverState::Options options =
       StateOptions(container, part, context, kPseudoIdNone, parents, engine);
@@ -1006,8 +1082,9 @@ KleeneValue EvaluateContainerStyleFeature(Element& container,
       *engine.GetDocument().MakeCssParserContext(
           CssParserMode::kHtmlStandardMode),
       state);
-  Element::StyleMarks& marks = container.GetStyleMarks();
-  marks.has_attributes_in_queries |= marks.reads_attributes;
+  // Blink forgets that attr() in the query read an attribute, so that no style
+  // follows the next change of it.
+  container.GetStyleMarks().reads_attributes = reads_attributes;
   return result;
 }
 

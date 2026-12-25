@@ -31,6 +31,7 @@
 namespace mitto {
 
 class LayoutResult;
+struct InlineItemResultRubyColumn;
 
 // The result of measuring InlineItem.
 //
@@ -97,6 +98,10 @@ struct InlineItemResult {
     return !Length() && item->Type() == InlineItem::kText;
   }
 
+  // Return `true` if the InlineItem type is kOpenRubyColumn and this contains
+  // data for the base and annotation lines.
+  bool IsRubyColumn() const { return !!ruby_column; }
+
   void ShapeHyphen();
 
   void Trace(cppgc::Visitor* visitor) const;
@@ -119,8 +124,8 @@ struct InlineItemResult {
   // not trim.
   LayoutUnit spacing_before;
 
-  // The end overhang that the next item may take, which only a ruby column
-  // has, and so is zero until ruby is laid out.
+  // Pending inline-end overhang amount for RubyColumn.
+  // This is committed if a following item meets conditions.
   LayoutUnit pending_end_overhang;
 
   // The glyphs of the text, if this is a text item.
@@ -133,6 +138,9 @@ struct InlineItemResult {
 
   // The layout result of an atomic inline, or a block in an inline.
   cppgc::Member<const LayoutResult> layout_result;
+
+  // Data for kOpenRubyColumn type. This member is null for other types.
+  cppgc::Member<InlineItemResultRubyColumn> ruby_column;
 
   // The place of a float, once it has one.
   OptionalPositionedFloat positioned_float;

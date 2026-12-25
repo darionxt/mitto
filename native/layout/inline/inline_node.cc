@@ -42,6 +42,7 @@
 #include "mitto/layout/inline/inline_break_token.h"
 #include "mitto/layout/inline/inline_child_layout_context.h"
 #include "mitto/layout/inline/inline_item_result.h"
+#include "mitto/layout/inline/inline_item_result_ruby_column.h"
 #include "mitto/layout/inline/inline_items_builder.h"
 #include "mitto/layout/inline/inline_layout_algorithm.h"
 #include "mitto/layout/inline/inline_node_data.h"
@@ -174,13 +175,49 @@ LayoutUnit SnappedWidth(const ShapeResult& shape_result) {
   return LayoutUnit::FromRawValue(shape_result.LayoutWidth());
 }
 
+// Whether `text-decoration` draws a line of a text in a ruby base on the side
+// of the annotations, which Blink moves out of its way. mitto lacks the
+// geometry of those lines. In vertical text an underline may be on either side.
+bool HasDecorationBesideAnnotation(const ComputedStyle& base,
+                                   RubyPosition position) {
+  constexpr TextDecorationLine kUnder = TextDecorationLine::kUnderline |
+                                        TextDecorationLine::kSpellingError |
+                                        TextDecorationLine::kGrammarError;
+  constexpr TextDecorationLine kOver = TextDecorationLine::kOverline;
+  const TextDecorationLine beside = !base.IsHorizontalWritingMode()
+                                        ? kUnder | kOver
+                                    : position == RubyPosition::kOver ? kOver
+                                                                      : kUnder;
+  return (base.TextDecorationsInEffect() & beside) != TextDecorationLine::kNone;
+}
+
 // Whether the style of a text or an inline box asks for what the lines are not
 // laid out as Chrome's are for yet. InlineNode::HasStandInLayout() reads it.
 bool HasStandInItems(const InlineItemsData& data) {
+  // The sides of the annotations of the ruby columns around the item, and how
+  // many annotations it is in.
+  std::vector<RubyPosition> ruby_positions;
+  uint32_t annotation_nesting_level = 0;
   for (size_t i = 0; i < data.items.size(); ++i) {
     const InlineItem& item = *data.items[i];
-    // A ruby column, with an annotation or without one.
     if (item.Type() == InlineItem::kOpenRubyColumn) {
+      // A ruby text that is in no ruby has an empty base.
+      ruby_positions.push_back(item.GetLayoutObject()
+                                   ? item.Style().GetRubyPosition()
+                                   : RubyPosition::kOver);
+    } else if (item.Type() == InlineItem::kCloseRubyColumn) {
+      ruby_positions.pop_back();
+    } else if (item.Type() == InlineItem::kOpenTag &&
+               item.GetLayoutObject()->IsInlineRubyText()) {
+      ++annotation_nesting_level;
+    } else if (item.Type() == InlineItem::kCloseTag &&
+               item.GetLayoutObject()->IsInlineRubyText()) {
+      --annotation_nesting_level;
+    } else if (item.Type() == InlineItem::kText && !annotation_nesting_level &&
+               std::ranges::any_of(ruby_positions, [&item](
+                                                       RubyPosition position) {
+                 return HasDecorationBesideAnnotation(item.Style(), position);
+               })) {
       return true;
     }
     // A text that belongs in a LayoutTextCombine and is in none, as in the
@@ -193,9 +230,7 @@ bool HasStandInItems(const InlineItemsData& data) {
         item.Type() != InlineItem::kOpenTag) {
       continue;
     }
-    const ComputedStyle& style = item.Style();
-    if (style.GetTextEmphasisMark() != TextEmphasisMark::kNone ||
-        style.GetHyphens() == Hyphens::kAuto) {
+    if (item.Style().GetHyphens() == Hyphens::kAuto) {
       return true;
     }
   }
@@ -233,17 +268,6 @@ const LayoutResult* InlineNode::Layout(
 }
 
 namespace {
-
-// Blink lays out a ruby column of its own, with its annotations above the base.
-// Until ruby is laid out, they sit on the line beside it.
-bool HasRubyColumn(const LineInfo& line_info) {
-  for (const InlineItemResult& result : line_info.Results()) {
-    if (result.item->Type() == InlineItem::kOpenRubyColumn) {
-      return true;
-    }
-  }
-  return false;
-}
 
 LayoutUnit ComputeContentSize(InlineNode node,
                               WritingMode container_writing_mode,
@@ -477,8 +501,10 @@ LayoutUnit ComputeContentSize(InlineNode node,
             continue;
           }
         }
-        // Blink adds the base line of a ruby column here, which no result has
-        // until ruby is laid out.
+        if (result.IsRubyColumn()) {
+          ComputeFromMinSizeInternal(result.ruby_column->base_line);
+          continue;
+        }
         position += result.inline_size;
       }
     }
@@ -551,10 +577,7 @@ LayoutUnit ComputeContentSize(InlineNode node,
           // fragment (line) that we cannot compute max-content from
           // min-content.
           !line_breaker.HasClonedBoxDecorations() &&
-          // Blink gives up where a ruby column may overhang. The max size
-          // here leaves the annotations out, as Blink's columns hold them, so
-          // it gives up on any ruby column until ruby is laid out.
-          !HasRubyColumn(line_info);
+          !line_info.MayHaveRubyOverhang();
       if (can_compute_max_size_from_min_size) {
         max_size_from_min_size.ComputeFromMinSize(line_info);
       }
@@ -734,6 +757,14 @@ bool InlineNode::IsBidiEnabled() const {
 
 bool InlineNode::HasFloats() const {
   return EnsureData().has_floats;
+}
+
+bool InlineNode::HasRuby() const {
+  return EnsureData().has_ruby;
+}
+
+bool InlineNode::HasTextEmphasis() const {
+  return EnsureData().has_text_emphasis;
 }
 
 bool InlineNode::IsBlockLevel() const {
@@ -1084,7 +1115,8 @@ void InlineNode::AdjustFontForTextCombineUprightAll(
       fonts::FontWidthVariant::kQuarterWidth};
   for (const fonts::FontWidthVariant width_variant : kWidthVariants) {
     description.width_variant = width_variant;
-    auto compressed_font = std::make_unique<Font>(font.cache(), description);
+    auto compressed_font =
+        std::make_unique<Font>(font.cache(), description, font.selector());
     ShapeText(data, compressed_font.get());
     if (CalculateWidthForTextCombine(data) <= desired_width) {
       text_combine.SetCompressedFont(std::move(compressed_font));

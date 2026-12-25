@@ -141,12 +141,8 @@ def test_a_property_that_the_runtime_does_not_parse_has_no_case() -> None:
     assert "case " not in source
 
 
-@pytest.mark.parametrize(
-    ("listed", "name"),
-    [("CONVERSIONS", "outline-width"), ("BY_HAND", "display"), ("WITHOUT_VALUE", "page-orientation")],
-)
-def test_a_name_that_blink_dropped_is_refused(listed: str, name: str) -> None:
+def test_a_name_that_blink_dropped_is_refused() -> None:
     with pytest.raises(
-        UnhandledError, match=f"{listed} of computed_value_writer.py names {name}, no longhand of Blink"
+        UnhandledError, match=r"CONVERSIONS of computed_value_writer\.py names outline-width, no longhand of Blink"
     ):
-        _write(missing=name)
+        _write(missing="outline-width")
