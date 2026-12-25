@@ -123,6 +123,18 @@ TEST(FlatTreeTraversalTest, Redistribution) {
   ExpectOutside(document.ById(u"d4"));
 }
 
+// A slot's nodes with those of another slot, one that no slot takes and a
+// comment between them. The second slot of a name takes none.
+TEST(FlatTreeTraversalTest, NodesOfSlotsAmongEachOther) {
+  const TestDocument document(
+      u"<div id=host><template shadowrootmode=open><slot id=s1></slot>"
+      u"<slot id=s2 name=b></slot><slot id=s3 name=b></slot></template>"
+      u"<i id=i1></i><!-- --><b id=b1 slot=b></b><u id=u1 slot=none></u>"
+      u"<i id=i2></i><b id=b2 slot=b></b></div>");
+  EXPECT_EQ(Walk(document.ById(u"host")), "host(s1(i1 i2) s2(b1 b2) s3)");
+  ExpectOutside(document.ById(u"u1"));
+}
+
 TEST(FlatTreeTraversalTest, SlotInDocumentTree) {
   const TestDocument document(
       u"<div id=parent><slot id=slot><div id=child1></div>"
