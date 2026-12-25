@@ -37,6 +37,7 @@
 #include "mitto/layout/layout_block_flow.h"
 #include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_result.h"
+#include "mitto/layout/layout_text_combine.h"
 #include "mitto/layout/length_utils.h"
 #include "mitto/layout/logical_fragment.h"
 #include "mitto/layout/physical_box_fragment.h"
@@ -334,6 +335,13 @@ bool IsLineFeed(UChar32 c) {
   return c == kLineFeed;
 }
 
+LayoutTextCombine* MayBeTextCombine(const InlineItem* item) {
+  if (!item) {
+    return nullptr;
+  }
+  return DynamicTo<LayoutTextCombine>(item->GetLayoutObject());
+}
+
 // The index of `item_result`, which is one of `item_results`.
 uint32_t IndexOf(const InlineItemResults& item_results,
                  const InlineItemResult& item_result) {
@@ -384,6 +392,9 @@ bool LineBreaker::IsComputingContentSize() const {
 }
 
 inline bool LineBreaker::ShouldAutoWrap(const ComputedStyle& style) const {
+  if (disallow_auto_wrap_) [[unlikely]] {
+    return false;
+  }
   return style.ShouldWrapLine();
 }
 
@@ -421,6 +432,7 @@ LineBreaker::LineBreaker(InlineNode node,
     : line_opportunity_(line_opportunity),
       node_(node),
       mode_(mode),
+      is_text_combine_(node.IsTextCombine()),
       is_first_formatted_line_(
           (!break_token || !break_token->IsPastFirstFormattedLine()) &&
           node.CanContainFirstFormattedLine()),
@@ -444,6 +456,9 @@ LineBreaker::LineBreaker(InlineNode node,
       leading_floats_(leading_floats),
       base_direction_(node_.BaseDirection()) {
   UpdateAvailableWidth();
+
+  // The texts of `text-combine-upright` are laid out in one line.
+  disallow_auto_wrap_ = is_text_combine_;
 
   if (!break_token) {
     return;
@@ -992,6 +1007,8 @@ void LineBreaker::ComputeLineLocation(LineInfo* line_info) const {
 // Atomic inlines have break opportunities before and after, even when the
 // adjacent character is U+00A0 NO-BREAK SPACE character, except when sticky
 // images quirk is applied.
+// Note: We treat text combine as text content instead of atomic inline box[1].
+// [1] https://drafts.csswg.org/css-writing-modes-3/#text-combine-layout
 bool LineBreaker::CanBreakAfterAtomicInline(const InlineItem& item) const {
   DCHECK_EQ(item.Type(), InlineItem::kAtomicInline);
   if (!auto_wrap_) {
@@ -1004,7 +1021,34 @@ bool LineBreaker::CanBreakAfterAtomicInline(const InlineItem& item) const {
   if (item.IsImage()) {
     return !sticky_images_quirk_;
   }
-  return true;
+
+  // Handles text combine
+  // See "fast/writing-mode/text-combine-line-break.html".
+  LayoutTextCombine* const text_combine = MayBeTextCombine(&item);
+  if (!text_combine) [[likely]] {
+    return true;
+  }
+
+  // Populate |text_content| with |item| and text content after |item|.
+  InlineNode(text_combine).PrepareLayoutIfNeeded();
+  std::u16string text_content = text_combine->GetTextContent();
+  const uint32_t text_combine_end_offset =
+      base::checked_cast<uint32_t>(text_content.size());
+  const InlineItem* const atomic_inline_item =
+      TryGetAtomicInlineItemAfter(item);
+  if (LayoutTextCombine* const next_text_combine =
+          MayBeTextCombine(atomic_inline_item)) {
+    // Note: In |LineBreakerMode::k{Min,Max}Content|, we've not laid
+    // out atomic line box yet.
+    InlineNode(next_text_combine).PrepareLayoutIfNeeded();
+    text_content += next_text_combine->GetTextContent();
+  } else {
+    text_content += std::u16string_view(Text()).substr(item.EndOffset());
+  }
+
+  const text::LazyLineBreakIterator break_iterator(break_iterator_,
+                                                   text_content);
+  return break_iterator.IsBreakable(text_combine_end_offset);
 }
 
 bool LineBreaker::CanBreakAfter(const InlineItem& item) const {
@@ -1040,7 +1084,31 @@ bool LineBreaker::CanBreakAfter(const InlineItem& item) const {
     DCHECK(atomic_inline_item->IsImage() && sticky_images_quirk_);
     return can_break_after;
   }
-  return true;
+
+  // Handles text combine as its text contents followed by |item|.
+  // See "fast/writing-mode/text-combine-line-break.html".
+  LayoutTextCombine* const text_combine = MayBeTextCombine(atomic_inline_item);
+  if (!text_combine) [[likely]] {
+    return true;
+  }
+
+  // Populate |text_content| with |item| and |text_combine|.
+  // Following test reach here:
+  //  * fast/writing-mode/text-combine-compress.html
+  //  * virtual/text-antialias/international/text-combine-image-test.html
+  //  * virtual/text-antialias/international/text-combine-text-transform.html
+  std::u16string text_content(
+      std::u16string_view(Text()).substr(item.StartOffset(), item.Length()));
+  const uint32_t item_end_offset =
+      base::checked_cast<uint32_t>(text_content.size());
+  // Note: In |LineBreakerMode::k{Min,Max}Content|, we've not laid out
+  // atomic line box yet.
+  InlineNode(text_combine).PrepareLayoutIfNeeded();
+  text_content += text_combine->GetTextContent();
+
+  const text::LazyLineBreakIterator break_iterator(break_iterator_,
+                                                   text_content);
+  return break_iterator.IsBreakable(item_end_offset);
 }
 
 bool LineBreaker::MayBeAtomicInline(uint32_t offset) const {
@@ -1445,6 +1513,7 @@ bool LineBreaker::BreakTextAtPreviousBreakOpportunity(
   const InlineItem& item = *item_result->item;
   DCHECK_EQ(item.Type(), InlineItem::kText);
   DCHECK(item.Style().ShouldWrapLine());
+  DCHECK(!is_text_combine_);
 
   // TODO(jfernandez): Should we use the non-hangable-run-end instead ?
   const uint32_t break_opportunity = break_iterator_.PreviousBreakOpportunity(
@@ -2050,6 +2119,7 @@ void LineBreaker::HandleTrailingSpaces(
     state_ = LineBreakState::kDone;
     return;
   }
+  DCHECK(!is_text_combine_);
 
   if (style.ShouldCollapseWhiteSpaces() &&
       text[current_.text_offset] != kIdeographicSpace) {
@@ -3078,6 +3148,13 @@ void LineBreaker::HandleCloseTag(const InlineItem& item, LineInfo* line_info) {
   InlineItemResults& item_results = *line_info->MutableResults();
   if (item_results.size() >= 2) {
     InlineItemResult* last = &item_results[item_results.size() - 2];
+    if (IsA<LayoutTextCombine>(last->item->GetLayoutObject())) [[unlikely]] {
+      // |can_break_after| for close tag should be as same as text-combine box.
+      // See "text-combine-upright-break-inside-001a.html"
+      // e.g. A<tcy style="white-space: pre">x y</tcy>B
+      item_result->can_break_after = last->can_break_after;
+      return;
+    }
     if (last->can_break_after) {
       // A break opportunity before a close tag always propagates to after the
       // close tag.
@@ -3556,6 +3633,7 @@ void LineBreaker::SetCurrentStyleForce(const ComputedStyle& style) {
 
   auto_wrap_ = ShouldAutoWrap(style);
   if (auto_wrap_) {
+    DCHECK(!is_text_combine_);
     break_iterator_.SetLocale(LocaleOf(style));
     Hyphens hyphens = style.GetHyphens();
     const LineBreak line_break = style.GetLineBreak();

@@ -1,0 +1,15 @@
+{
+ "chrome": "157.0.8103.79",
+ "cases": {
+  "lines of each writing mode and orientation": {"vertical-rl-mixed": "90px 10px", "vertical-rl-upright": "90px 10px", "vertical-rl-sideways": "90px 10px", "vertical-lr-mixed": "90px 10px", "vertical-lr-upright": "90px 10px", "vertical-lr-sideways": "90px 10px", "sideways-rl-mixed": "90px 10px", "sideways-rl-upright": "90px 10px", "sideways-rl-sideways": "90px 10px", "sideways-lr-mixed": "90px 10px", "sideways-lr-upright": "90px 10px", "sideways-lr-sideways": "90px 10px"},
+  "where mixed text breaks": {"ideographs": "90px 0px", "words": "90px 0px", "mixed": "150px 0px", "closed": "60px 0px", "opened": "60px 0px", "hyphen": "60px 0px", "joined": "30px 0px", "bidi": "90px 0px", "kept": "60px 0px", "cut": "90px 0px", "anywhere": "90px 0px", "unbroken": "30px 0px", "lines": "90px 0px"},
+  "where upright text breaks": {"ideographs": "90px 0px", "words": "90px 0px", "mixed": "150px 0px", "closed": "60px 0px", "opened": "60px 0px", "hyphen": "60px 0px", "joined": "30px 0px", "bidi": "90px 0px", "kept": "60px 0px", "cut": "90px 0px", "anywhere": "90px 0px", "unbroken": "30px 0px", "lines": "90px 0px"},
+  "where sideways text breaks": {"ideographs": "90px 0px", "words": "90px 0px", "mixed": "150px 0px", "closed": "60px 0px", "opened": "60px 0px", "hyphen": "60px 0px", "joined": "30px 0px", "bidi": "90px 0px", "kept": "60px 0px", "cut": "90px 0px", "anywhere": "90px 0px", "unbroken": "30px 0px", "lines": "90px 0px"},
+  "lengths of lines": {"most": "30px 80px", "least": "60px 40px", "float": "30px 80px", "limited": "60px 70px", "short": "90px 60px", "indented": "30px 95px", "hanging": "60px 90px", "padded": "30px 53px", "turned": "30px 44px"},
+  "heights of lines": {"mixed-raised": "75px 80px", "mixed-lowered": "75px 80px", "mixed-ends": "50px 80px", "mixed-percent": "70px 80px", "upright-raised": "75px 80px", "upright-lowered": "75px 80px", "upright-ends": "50px 80px", "upright-percent": "70px 80px", "sideways-raised": "60px 80px", "sideways-lowered": "95px 80px", "sideways-ends": "50px 80px", "sideways-percent": "65px 80px", "turned-raised": "60px 80px", "turned-lowered": "95px 80px", "turned-ends": "50px 80px", "turned-percent": "65px 80px"},
+  "shifts by the em": {"horizontal-tb-none-super": "120px 71px", "horizontal-tb-none-sub": "120px 67px", "horizontal-tb-1-super": "120px 71px", "horizontal-tb-1-sub": "120px 67px", "vertical-rl-none-super": "71px 120px", "vertical-rl-none-sub": "67px 120px", "vertical-rl-1-super": "71px 120px", "vertical-rl-1-sub": "67px 120px"},
+  "a taller line among others": {"text": "110px 5px", "box": "105px 40px"},
+  "vertical boxes in horizontal lines, and horizontal in vertical": {"line": "500px 70px", "block": "60px 70px", "column": "50px 60px", "across": "50px 60px", "span": "60px 40px"},
+  "a change of the mode, the orientation and the text": [{"box": "90px 0px"}, {"box": "90px 0px"}, {"box": "500px 0px"}, {"box": "90px 0px"}, {"box": "90px 0px"}, {"box": "90px 0px"}, {"box": "120px 0px"}]
+ }
+}
