@@ -16,6 +16,10 @@ LocalFontFaceSource::LocalFontFaceSource(
 
 LocalFontFaceSource::~LocalFontFaceSource() = default;
 
+bool LocalFontFaceSource::IsLocalNonBlocking() const {
+  return true;
+}
+
 bool LocalFontFaceSource::IsValid() const {
   return !!font_;
 }

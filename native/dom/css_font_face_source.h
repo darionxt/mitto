@@ -47,6 +47,9 @@ class CssFontFaceSource : public cppgc::GarbageCollected<CssFontFaceSource> {
 
   virtual void Trace(cppgc::Visitor* visitor) const {}
 
+  // Whether it is a font of the Machine's, which every style gets anew, as the
+  // face's descriptors may have changed since the last.
+  virtual bool IsLocalNonBlocking() const;
   virtual bool IsLoading() const;
   virtual bool IsLoaded() const;
   // Whether it gives a font, or may yet give one.

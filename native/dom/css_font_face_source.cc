@@ -42,6 +42,10 @@ CssFontFaceSource::CssFontFaceSource() : font_data_table_(kMaxFonts) {}
 
 CssFontFaceSource::~CssFontFaceSource() = default;
 
+bool CssFontFaceSource::IsLocalNonBlocking() const {
+  return false;
+}
+
 bool CssFontFaceSource::IsLoading() const {
   return false;
 }
@@ -59,6 +63,9 @@ scoped_refptr<const fonts::SimpleFontData> CssFontFaceSource::GetFontData(
     const fonts::FontSelectionCapabilities& capabilities) {
   if (!IsValid()) {
     return nullptr;
+  }
+  if (IsLocalNonBlocking()) {
+    return CreateFontData(description, capabilities);
   }
   fonts::FontCacheKey key = description.CacheKey();
   if (const auto found = font_data_table_.Get(key);

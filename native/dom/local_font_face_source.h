@@ -25,6 +25,7 @@ class LocalFontFaceSource final : public CssFontFaceSource {
   ~LocalFontFaceSource() override;
 
   // CssFontFaceSource:
+  bool IsLocalNonBlocking() const override;
   bool IsValid() const override;
 
  protected:
