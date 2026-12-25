@@ -91,6 +91,7 @@ class Document;
 class Element;
 class Node;
 struct PageStart;
+struct PositioningContext;
 struct StyleParents;
 
 // The base values of random(), by the names of their keys.
@@ -129,6 +130,11 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   // RecalcStyleForSizeContainer(): the same for all in `container`, whose size
   // is another one now, and for its own pseudo-elements.
   void UpdateStylesIn(Element& container, BoxTree& box_tree);
+  // UpdateStyleAndLayoutTreeForOutOfFlow(): the same for a positioned element,
+  // for which layout knows what `positioning` says, and all in it.
+  void UpdateStylesForOutOfFlow(Element& element,
+                                const PositioningContext& positioning,
+                                BoxTree& box_tree);
   // For a container that has no size any more: whoever asks for the style of an
   // element in it gets a new one.
   void ClearStylesIn(Element& container);
@@ -190,6 +196,12 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   StyleResolverState::ElementContext::FunctionMatch FindFunction(
       std::u16string_view name,
       const Node* tree_root);
+  // ResolvePositionTryRule(): the same for an @position-try, which is null
+  // without one.
+  const StyleRulePositionTry* FindPositionTryRule(std::u16string_view name,
+                                                  const Node* tree_root);
+  // Whether some tree has had other @position-try rules since the last call.
+  bool TakeHasNewPositionTryRules();
   const MediaQueryEvaluator& GetMediaQueryEvaluator() const {
     return evaluator_;
   }
@@ -284,7 +296,9 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   // Whether the element's last style is also that of this version.
   bool CanKeepStyle(Element& element, Element* parent) const;
   // Element::RecalcOwnStyle().
-  scoped_refptr<const ComputedStyle> RecalcStyle(Element& element);
+  scoped_refptr<const ComputedStyle> RecalcStyle(
+      Element& element,
+      const PositioningContext* positioning = nullptr);
   // The style of the nearest of `ancestor`, the parts that its ancestors have
   // around what is in them, and those ancestors, that has a box. Their styles
   // must be up to date. `style` is that of `ancestor`.
@@ -297,10 +311,12 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
                              std::u16string_view argument);
   // Element::EnsureOwnComputedStyle(), where `parent` is that of the highlight
   // or of the pseudo-element around this one, and null for none.
-  const ComputedStyle& RecalcPseudoElementStyle(Element& element,
-                                                PseudoId pseudo_id,
-                                                std::u16string_view argument,
-                                                const ComputedStyle* parent);
+  const ComputedStyle& RecalcPseudoElementStyle(
+      Element& element,
+      PseudoId pseudo_id,
+      std::u16string_view argument,
+      const ComputedStyle* parent,
+      const PositioningContext* positioning = nullptr);
 
   const cppgc::Member<Document> document_;
   const bindings::RuntimeFeatureSet features_;
@@ -349,6 +365,7 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   scoped_refptr<const ComputedStyle> initial_element_style_;
   ColorSchemeFlags page_color_schemes_ = ColorSchemeFlags::kNormal;
   bool style_affected_by_layout_ = false;
+  bool has_new_position_try_rules_ = false;
 
   // What containers answered to features while the outermost question of
   // EvaluateContainerStyleFeature() is open. A function that asks the next

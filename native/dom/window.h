@@ -596,6 +596,8 @@ class Window final : public WindowProperties, public ExecutionContext {
   // callbacks, as Blink's Document::EnqueueAnimationFrameTask() has it.
   // Nothing runs in a window with no frames.
   void EnqueueAnimationFrameTask(base::OnceClosure task);
+  // Whether the document has autofocus candidates, which its frames wait for.
+  void SetHasAutofocusCandidates(bool has);
   // `steps` runs in the post-lifecycle steps of the next animation frame,
   // and never in a window with no frames.
   void RequestPostLifecycleSteps(base::OnceClosure steps);

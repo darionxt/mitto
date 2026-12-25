@@ -6,6 +6,7 @@
 # its own, so the library has only what reads a caller's copies of the font
 # files for it: `font_files` and `windows_font_files`.
 
+import("//build/config/sanitizers/sanitizers.gni")
 import("//mitto/page/embedded_data.gni")
 
 # Packs the numbers in the folders `data`, each of one Windows version, into one
@@ -88,7 +89,11 @@ source_set("windows_font_files") {
 
 source_set("fonts") {
   sources = [
+    "advance_variations.cc",
+    "advance_variations.h",
     "alternate_font_family.h",
+    "bitmap_advances.cc",
+    "bitmap_advances.h",
     "canvas_rotation_in_vertical.h",
     "character.cc",
     "character.h",
@@ -121,6 +126,8 @@ source_set("fonts") {
     "font_fallback_win.h",
     "font_features.cc",
     "font_features.h",
+    "font_format_check.cc",
+    "font_format_check.h",
     "font_height.h",
     "font_metrics_override.h",
     "font_orientation.h",
@@ -150,8 +157,14 @@ source_set("fonts") {
     "layout_locale.h",
     "layout_tables.cc",
     "layout_tables.h",
+    "loaded_face.cc",
+    "loaded_face.h",
+    "machine_face.cc",
+    "machine_face.h",
     "machine_fonts.cc",
     "machine_fonts.h",
+    "open_type_math.cc",
+    "open_type_math.h",
     "open_type_vertical_data.cc",
     "open_type_vertical_data.h",
     "orientation_iterator.cc",
@@ -174,6 +187,7 @@ source_set("fonts") {
     "simple_font_data.h",
     "symbols_iterator.cc",
     "symbols_iterator.h",
+    "table_bytes.h",
     "text_spacing_trim.h",
     "unicode_range_set.cc",
     "unicode_range_set.h",
@@ -203,22 +217,71 @@ embedded_data("sample_file") {
   symbol = "mitto_fonts_sample_file"
 }
 
+# The fonts of our own that a page loads.
+loaded_font_names = [
+  "avar2",
+  "avar2-hinted",
+  "cbdt",
+  "cff",
+  "cff2",
+  "cjk",
+  "colr0",
+  "colr1",
+  "heights",
+  "hinted",
+  "plain",
+  "sbix",
+  "typo",
+  "variable",
+  "variable-plain",
+  "zeros",
+]
+
+foreach(name, loaded_font_names) {
+  embedded_data("loaded_font_$name") {
+    input = "//mitto/test/loaded_fonts/$name.ttf"
+    symbol = "mitto_loaded_font_" + string_replace(name, "-", "_")
+  }
+}
+
+source_set("loaded_fonts") {
+  sources = [
+    "//mitto/test/fonts/loaded_fonts.cc",
+    "//mitto/test/fonts/loaded_fonts.h",
+  ]
+  public_deps = [
+    ":fonts",
+    "//base",
+    "//third_party/harfbuzz",
+  ]
+  deps = []
+  foreach(name, loaded_font_names) {
+    deps += [ ":loaded_font_$name" ]
+  }
+}
+
 # Checks the widths, the metrics, and the fonts against Chrome's own, as
 # docs/building.md says.
 executable("fonts_test") {
   sources = [
+    "//mitto/test/fonts/advance_variations_test.cc",
+    "//mitto/test/fonts/bitmap_advances_test.cc",
     "//mitto/test/fonts/character_test.cc",
     "//mitto/test/fonts/font_custom_platform_data_test.cc",
     "//mitto/test/fonts/font_description_test.cc",
     "//mitto/test/fonts/font_fallback_iterator_test.cc",
-    "//mitto/test/fonts/font_face_test.cc",
     "//mitto/test/fonts/font_fallback_list_test.cc",
     "//mitto/test/fonts/font_features_test.cc",
+    "//mitto/test/fonts/font_format_check_test.cc",
     "//mitto/test/fonts/font_selection_test.cc",
     "//mitto/test/fonts/font_test_helpers.cc",
     "//mitto/test/fonts/font_test_helpers.h",
     "//mitto/test/fonts/han_kerning_test.cc",
     "//mitto/test/fonts/installed_names_test.cc",
+    "//mitto/test/fonts/loaded_face_test.cc",
+    "//mitto/test/fonts/loaded_font_test.cc",
+    "//mitto/test/fonts/machine_face_test.cc",
+    "//mitto/test/fonts/open_type_math_test.cc",
     "//mitto/test/fonts/orientation_iterator_test.cc",
     "//mitto/test/fonts/run_segmenter_test.cc",
     "//mitto/test/fonts/shape_result_expansion_test.cc",
@@ -243,6 +306,7 @@ executable("fonts_test") {
   deps = [
     ":font_files",
     ":fonts",
+    ":loaded_fonts",
     ":sample",
     ":sample_file",
     "//base",
@@ -251,4 +315,26 @@ executable("fonts_test") {
     "//third_party/harfbuzz",
     "//third_party/icu:icuuc",
   ]
+}
+
+# Only the Runtime's fuzz build loads this, so that no other build reads
+# //testing.
+if (use_libfuzzer) {
+  import("//testing/libfuzzer/fuzzer_test.gni")
+
+  fuzzer_test("loaded_font_fuzzer") {
+    sources = [
+      "//mitto/test/fonts/font_test_helpers.cc",
+      "//mitto/test/fonts/font_test_helpers.h",
+      "//mitto/test/loaded_font_fuzzer.cc",
+      "//mitto/test/unit_test.cc",
+      "//mitto/test/unit_test.h",
+    ]
+    deps = [
+      ":fonts",
+      "//base",
+      "//mitto/page:icu_data",
+      "//third_party/icu:icuuc",
+    ]
+  }
 }

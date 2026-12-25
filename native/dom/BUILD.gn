@@ -774,6 +774,8 @@ source_set("dom") {
     "option_list.h",
     "origin.cc",
     "origin.h",
+    "out_of_flow_data.cc",
+    "out_of_flow_data.h",
     "page_animator.cc",
     "page_animator.h",
     "page_dismissal_scope.cc",
@@ -1006,6 +1008,8 @@ source_set("dom") {
     "style_element.h",
     "style_engine.cc",
     "style_engine.h",
+    "style_images.cc",
+    "style_images.h",
     "style_invalidation.cc",
     "style_invalidation.h",
     "style_media.cc",
@@ -1303,7 +1307,10 @@ executable("dom_test") {
   sources = [
     "//mitto/test/css/css_test_helpers.cc",
     "//mitto/test/css/css_test_helpers.h",
+    "//mitto/test/dom/anchor_positioning_test.cc",
     "//mitto/test/dom/box_tree_test.cc",
+    "//mitto/test/dom/boxed_document.cc",
+    "//mitto/test/dom/boxed_document.h",
     "//mitto/test/dom/css_math_value_test.cc",
     "//mitto/test/dom/dom_matrix_test.cc",
     "//mitto/test/dom/dom_test_helpers.cc",
@@ -1321,6 +1328,7 @@ executable("dom_test") {
     "//mitto/test/dom/selector_checker_test.cc",
     "//mitto/test/dom/style_adjuster_test.cc",
     "//mitto/test/dom/style_engine_test.cc",
+    "//mitto/test/dom/style_images_test.cc",
     "//mitto/test/dom/style_invalidation_test.cc",
     "//mitto/test/dom/styled_document.cc",
     "//mitto/test/dom/styled_document.h",
@@ -1418,6 +1426,7 @@ if (use_libfuzzer) {
       ":xml_parser_fuzzer",
       ":xpath_fuzzer",
       ":xslt_fuzzer",
+      "//mitto/fonts:loaded_font_fuzzer",
     ]
   }
 }

@@ -63,10 +63,32 @@ bool EqualIgnoringFragment(const GURL& a, const GURL& b) {
          a.ReplaceComponents(no_fragment) == b.ReplaceComponents(no_fragment);
 }
 
-// What the modifiers of an import's url() say of its fetch, the referrer policy
-// over the one that `params` has.
-void ApplyModifiers(const CssUrlRequestModifiers& modifiers,
-                    FetchParameters& params) {
+}  // namespace
+
+void SetStyleSheetReferrer(const Document& document,
+                           const std::string& referrer,
+                           FetchParameters& params) {
+  if (referrer == kClientReferrer) {
+    return;
+  }
+  const GURL url(referrer);
+  // SecurityPolicy::GenerateReferrer(): a sheet of another scheme, such as a
+  // data: URL's, is none.
+  if (!url.SchemeIsHTTPOrHTTPS()) {
+    params.referrer = kNoReferrer;
+    return;
+  }
+  const Window* const window = document.DefaultView();
+  const Fetcher* const fetcher = window ? window->GetFetcher() : nullptr;
+  if (url.is_valid() &&
+      (document.GetOrigin().IsSameOriginWith(url) ||
+       (fetcher && fetcher->HasFinishedResponse(url.spec())))) {
+    params.referrer = url.spec();
+  }
+}
+
+void ApplyUrlRequestModifiers(const CssUrlRequestModifiers& modifiers,
+                              FetchParameters& params) {
   if (modifiers.referrer_policy) {
     params.referrer_policy = FetchReferrerPolicyFromString(
         base::ASCIIToUTF16(CssValueName(*modifiers.referrer_policy)));
@@ -87,8 +109,6 @@ void ApplyModifiers(const CssUrlRequestModifiers& modifiers,
     params.integrity = ParseIntegrityAttribute(*modifiers.integrity, nullptr);
   }
 }
-
-}  // namespace
 
 bool IsLaxMimeTypeCheck(const Document& document, const Resource& resource) {
   // ResourceResponse::IsCorsSameOrigin(): a basic or cors response, not an
@@ -194,6 +214,9 @@ void StyleSheetContents::ParseAuthorStyleSheet(std::u16string_view text) {
                      : CssParserMode::kHtmlStandardMode;
   options.base_url = base_url_;
   options.encoding = charset_;
+  options.referrer =
+      base::MakeRefCounted<CssReferrer>(referrer_.referrer, referrer_.policy);
+  options.image_names = document->StyleImageNames();
   options.origin_clean = origin_clean_;
   options.is_html_document = document->IsHTMLDocument() && !is_detached;
   options.is_secure_context =
@@ -392,23 +415,13 @@ void StyleSheetImport::RequestStyleSheet() {
   params.url = url;
   params.type = ResourceType::kCSSStyleSheet;
   params.referrer_policy = parent->Referrer().policy;
-  // The sheet's URL is the referrer, which the Session takes of the
-  // document's origin, or as the final URL of a response that the document
-  // has had whole, as a sheet's of another origin is.
-  const GURL referrer(parent->Referrer().referrer);
-  const Window* const window = document->DefaultView();
-  const Fetcher* const fetcher = window ? window->GetFetcher() : nullptr;
-  if (referrer.is_valid() &&
-      (document->GetOrigin().IsSameOriginWith(referrer) ||
-       (fetcher && fetcher->HasFinishedResponse(referrer.spec())))) {
-    params.referrer = referrer.spec();
-  }
+  SetStyleSheetReferrer(*document, parent->Referrer().referrer, params);
   params.charset = parent->Charset();
   params.render_blocking = root->RenderBlocking();
   // StyleRuleImport::RequestStyleSheet().
   params.initiator_name = u"css";
   params.from_origin_dirty_style_sheet = !parent->IsOriginClean();
-  ApplyModifiers(rule_->Modifiers(), params);
+  ApplyUrlRequestModifiers(rule_->Modifiers(), params);
   Resource* const resource = document->Fetcher().RequestResource(params);
   if (!resource) {
     // A document of no window, whose null fetch context Blink gives it.

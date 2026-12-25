@@ -60,6 +60,11 @@ CssUriValue::CssUriValue(CssUrlData url_data, bool is_registered_image)
       url_data_(std::move(url_data)),
       is_registered_image_(is_registered_image) {}
 
+CssUriValue::CssUriValue(CssUrlData url_data, std::u16string initiator)
+    : CssValue(Type::kUri),
+      url_data_(std::move(url_data)),
+      initiator_(std::move(initiator)) {}
+
 CssUriValue::~CssUriValue() = default;
 
 scoped_refptr<const CssUriValue> CssUriValue::ComputedCssValue(

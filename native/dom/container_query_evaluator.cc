@@ -73,10 +73,13 @@
 #include "mitto/css/style_rule.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/out_of_flow_data.h"
 #include "mitto/dom/style_engine.h"
 #include "mitto/dom/user_agent_part.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/rule_set.h"
+#include "mitto/style/style_anchor_types.h"
+#include "mitto/style/style_builder_layout_converter.h"
 
 namespace mitto {
 
@@ -97,6 +100,38 @@ bool IsScrollStateFeature(std::u16string_view name) {
 // What anchored() tests.
 bool IsAnchoredFeature(std::u16string_view name) {
   return name == u"fallback";
+}
+
+// FallbackMediaFeatureEval(), for a container with that style. `data` is null
+// for one that layout has not taken out of the flow.
+KleeneValue EvaluateAnchoredFeature(const MediaQueryExp& feature,
+                                    const OutOfFlowData* data,
+                                    const ComputedStyle& style) {
+  const auto kleene = [](bool is_true) {
+    return is_true ? KleeneValue::kTrue : KleeneValue::kFalse;
+  };
+  const OutOfFlowData::AnchoredFallback* const anchored =
+      data ? data->GetAnchoredFallback() : nullptr;
+  const MediaQueryExpValue& value = feature.bounds.right.value;
+  if (!value.IsValid()) {
+    return kleene(anchored);
+  }
+  if (value.IsId()) {
+    return kleene(!anchored && value.Id() == u"none");
+  }
+  if (!anchored || !value.IsCssValue()) {
+    return KleeneValue::kFalse;
+  }
+  // ToPhysicalFallback().
+  const auto physical = [&](PositionTryFallback fallback) {
+    fallback.position_area = fallback.position_area.ToPhysical(
+        anchored->container_writing_direction, style.GetWritingDirection());
+    return fallback;
+  };
+  return kleene(
+      physical(anchored->fallback)
+          .Matches(physical(style_builder_converter::ConvertPositionTryFallback(
+              value.GetCssValue(), /*allow_any_keyword=*/true))));
 }
 
 // ContainerSelector: what a query asks of the element that it is about.
@@ -337,10 +372,15 @@ KleeneValue ContainerQueryEvaluator::EvaluateFeature(
     return engine_.EvaluateContainerStyleFeature(*container.element,
                                                  container.part, feature);
   }
-  if (IsScrollStateFeature(feature.feature) ||
-      IsAnchoredFeature(feature.feature)) {
-    // Nothing is stuck, snapped or scrolled, and no anchored element is at a
-    // fallback, before there is a layout.
+  if (IsAnchoredFeature(feature.feature)) {
+    return EvaluateAnchoredFeature(feature,
+                                   container.part == kPseudoIdNone
+                                       ? container.element->GetOutOfFlowData()
+                                       : nullptr,
+                                   StyleOf(container));
+  }
+  if (IsScrollStateFeature(feature.feature)) {
+    // Nothing is stuck, snapped or scrolled while nothing scrolls.
     const MediaQueryExpValue& value = feature.bounds.right.value;
     return value.IsId() && value.Id() == u"none" ? KleeneValue::kTrue
                                                  : KleeneValue::kFalse;

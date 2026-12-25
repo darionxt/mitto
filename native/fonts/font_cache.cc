@@ -76,6 +76,7 @@
 #include "mitto/fonts/font_fallback_win.h"
 #include "mitto/fonts/font_size_adjust.h"
 #include "mitto/fonts/generic_font_family_settings.h"
+#include "mitto/fonts/machine_face.h"
 #include "third_party/icu/source/common/unicode/uchar.h"
 
 namespace mitto::fonts {
@@ -371,11 +372,11 @@ scoped_refptr<const SimpleFontData> FontCache::GetFontDataForKey(
   return font;
 }
 
-scoped_refptr<const FontFace> FontCache::GetFace(uint32_t face) const {
+scoped_refptr<const MachineFace> FontCache::GetFace(uint32_t face) const {
   if (const auto found = faces_.Get(face); found != faces_.end()) {
     return found->second;
   }
-  auto made = base::MakeRefCounted<FontFace>(*table_, face, copies_);
+  auto made = base::MakeRefCounted<MachineFace>(*table_, face, copies_);
   faces_.Put(face, made);
   return made;
 }

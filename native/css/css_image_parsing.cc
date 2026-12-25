@@ -728,6 +728,7 @@ NOINLINE scoped_refptr<const CssValue> ConsumeStringUrl(
   if (!url || stream.IsAttrTainted(start, stream.LookAheadOffset())) {
     return nullptr;
   }
+  context.DidNameImage();
   return UriValueOf(url->Value(), CssUrlRequestModifiers(), context);
 }
 
@@ -738,6 +739,7 @@ scoped_refptr<const CssValue> ConsumeImage(CssTokenStream& stream,
                                            CssParserLocalContext& local_context,
                                            AllowedImages allowed) {
   if (scoped_refptr<const CssValue> url = ConsumeUrl(stream, context)) {
+    context.DidNameImage();
     return url;
   }
   if (allowed.string_url && stream.Peek().type == CssTokenType::kString) {

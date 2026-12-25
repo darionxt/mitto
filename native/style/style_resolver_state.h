@@ -1,6 +1,17 @@
 // Copyright (C) 1999 Lars Knoll (knoll@kde.org)
 // Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc.
 // All rights reserved.
+//           (C) 2004-2005 Allan Sandfeld Jensen (kde@carewolf.com)
+// Copyright (C) 2006, 2007 Nicholas Shanks (webkit@nickshanks.com)
+// Copyright (C) 2005, 2006, 2007, 2008, 2009, 2010, 2011, 2012, 2013 Apple Inc.
+// All rights reserved.
+// Copyright (C) 2007 Alexey Proskuryakov <ap@webkit.org>
+// Copyright (C) 2007, 2008 Eric Seidel <eric@webkit.org>
+// Copyright (C) 2008, 2009 Torch Mobile Inc. All rights reserved.
+// (http://www.torchmobile.com/)
+// Copyright (c) 2011, Code Aurora Forum. All rights reserved.
+// Copyright (C) Research In Motion Limited 2011. All rights reserved.
+// Copyright (C) 2012 Google Inc. All rights reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -22,6 +33,7 @@
 // lengths and fonts go by so far.
 //
 // Upstream: third_party/blink/renderer/core/css/resolver/style_resolver_state.h
+// Upstream: third_party/blink/renderer/core/css/resolver/style_resolver.cc
 // Upstream: third_party/blink/renderer/core/css/resolver/style_resolver_state.cc
 // Upstream: third_party/blink/renderer/core/css/resolver/element_resolve_context.h
 
@@ -43,10 +55,12 @@
 #include "mitto/style/computed_style_constants.h"
 #include "mitto/style/css_to_length_conversion_data.h"
 #include "mitto/style/font_builder.h"
+#include "mitto/style/style_anchor_types.h"
 #include "mitto/style/system_colors.h"
 
 namespace mitto {
 
+class AnchorEvaluator;
 class ContainerQuerySet;
 class MediaQuerySet;
 class Node;
@@ -109,6 +123,8 @@ class StyleResolverState {
     // Null if the document can have no faces of its own.
     fonts::FontSelector* font_selector = nullptr;
     const ElementContext& element;
+    // Null but while layout places the box.
+    AnchorEvaluator* anchor_evaluator = nullptr;
     // What the properties that do not inherit have before any rule.
     const ComputedStyle& initial_style;
     // Where there is no parent, what the document gives its root element, with
@@ -153,6 +169,9 @@ class StyleResolverState {
   fonts::FontCache& font_cache() const { return options_.font_cache; }
   fonts::FontSelector* font_selector() const { return options_.font_selector; }
   const ElementContext& element() const { return options_.element; }
+  AnchorEvaluator* anchor_evaluator() const {
+    return options_.anchor_evaluator;
+  }
   const ComputedStyle& initial_style() const { return options_.initial_style; }
   const ComputedStyle& parent_style() const { return options_.parent_style; }
   const ComputedStyle& layout_parent_style() const {
@@ -194,6 +213,13 @@ class StyleResolverState {
   const ComputedStyleBuilder& builder() const { return builder_; }
   FontBuilder& font_builder() { return font_builder_; }
 
+  // ComputedStyleBuilder::InteractivityIsInherited(): whether the parent's
+  // `interactivity` stands, as the cascade gave the element none of its own.
+  bool InteractivityIsInherited() const { return interactivity_is_inherited_; }
+  void SetInteractivityIsInherited(bool is_inherited) {
+    interactivity_is_inherited_ = is_inherited;
+  }
+
   // For every length but those of the font and the zoom itself.
   const CssToLengthConversionData& LengthConversionData();
   // For font-size, whose em is the parent's.
@@ -222,11 +248,16 @@ class StyleResolverState {
   // `text-orientation` give the fonts their orientation too.
   void SetZoom(float zoom);
   void SetWritingMode(WritingMode writing_mode);
+  void SetPositionAnchor(StyleKeywordOrName position_anchor);
+  void SetPositionArea(PositionArea position_area);
   void SetTextOrientation(ETextOrientation text_orientation);
 
   // To call once every property of the font is set, and then line-height.
   void UpdateFont();
   void UpdateLineHeight();
+
+  // StyleResolver::ApplyAnchorData(): to call once every property is set.
+  void ApplyAnchorData();
 
   // Narrows the viewport by the scrollbars that the root element's style always
   // shows.
@@ -244,6 +275,7 @@ class StyleResolverState {
   CssToLengthConversionData::ViewportSize viewport_size_;
   ComputedStyleBuilder builder_;
   FontBuilder font_builder_;
+  bool interactivity_is_inherited_ = true;
   CssToLengthConversionData::Flags length_conversion_flags_ = 0;
   // Whether lh can go by the element's own line-height.
   bool has_line_height_ = false;

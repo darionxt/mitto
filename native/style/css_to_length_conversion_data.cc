@@ -30,11 +30,14 @@
 
 #include <algorithm>
 #include <limits>
+#include <utility>
 
 #include "base/notreached.h"
+#include "mitto/css/css_anchor_query.h"
 #include "mitto/css/css_random_key.h"
 #include "mitto/fonts/font.h"
 #include "mitto/fonts/simple_font_data.h"
+#include "mitto/style/anchor_evaluator.h"
 #include "mitto/style/computed_style.h"
 
 namespace mitto {
@@ -121,6 +124,18 @@ CssToLengthConversionData::FontSizes&
 CssToLengthConversionData::FontSizes::operator=(const FontSizes&) = default;
 CssToLengthConversionData::FontSizes::~FontSizes() = default;
 
+CssToLengthConversionData::AnchorData::AnchorData(
+    AnchorEvaluator& evaluator,
+    DefaultAnchorData default_anchor,
+    const std::optional<PositionAreaOffsets>& area)
+    : evaluator(&evaluator),
+      default_anchor(std::move(default_anchor)),
+      area(area) {}
+CssToLengthConversionData::AnchorData::AnchorData(const AnchorData&) = default;
+CssToLengthConversionData::AnchorData&
+CssToLengthConversionData::AnchorData::operator=(const AnchorData&) = default;
+CssToLengthConversionData::AnchorData::~AnchorData() = default;
+
 CssToLengthConversionData::CssToLengthConversionData(
     WritingMode writing_mode,
     const FontSizes& font_sizes,
@@ -163,6 +178,10 @@ CssToLengthConversionData& CssToLengthConversionData::operator=(
     const CssToLengthConversionData&) = default;
 CssToLengthConversionData::~CssToLengthConversionData() = default;
 
+void CssToLengthConversionData::SetAnchorData(AnchorData data) {
+  anchor_data_ = std::move(data);
+}
+
 CssToLengthConversionData CssToLengthConversionData::CopyWithAdjustedZoom(
     float new_zoom) const {
   CssToLengthConversionData copy(writing_mode_, font_sizes_, line_heights_,
@@ -192,9 +211,18 @@ std::optional<double> CssToLengthConversionData::RandomBaseValue(
                   : std::nullopt;
 }
 
-void CssToLengthConversionData::ReferenceAnchor(bool is_default) const {
+std::optional<double> CssToLengthConversionData::EvaluateAnchor(
+    const CssAnchorQuery& query,
+    float percentage) const {
   SetFlag(kAnchorRelative);
-  SetFlag(is_default ? kDefaultAnchorRelative : kTreeScopedReference);
+  SetFlag(query.anchor_specifier ? kTreeScopedReference
+                                 : kDefaultAnchorRelative);
+  if (!anchor_data_) {
+    return std::nullopt;
+  }
+  const std::optional<LayoutUnit> length = anchor_data_->evaluator->Evaluate(
+      query, percentage, anchor_data_->default_anchor, anchor_data_->area);
+  return length ? std::optional(length->ToDouble()) : std::nullopt;
 }
 
 // A unit of the root's glyphs also counts as one of the element's, as a web

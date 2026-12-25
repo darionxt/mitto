@@ -6,13 +6,14 @@
 #include "base/memory/ptr_util.h"
 #include "base/numerics/safe_conversions.h"
 #include "mitto/fonts/font_table.h"
+#include "mitto/fonts/machine_face.h"
 #include "mitto/fonts/open_type_vertical_data.h"
 
 namespace mitto::fonts {
 
 namespace {
 
-std::vector<hb_variation_t> GetVariations(const FontFace& face) {
+std::vector<hb_variation_t> GetVariations(const MachineFace& face) {
   const FontTable& table = face.table();
   const uint32_t of_face = face.numbers().of_face;
   if (face.index() == of_face) {
@@ -50,7 +51,7 @@ std::optional<Glyph> ToGlyph(hb_bool_t is_found, hb_codepoint_t glyph) {
 }  // namespace
 
 // static
-std::unique_ptr<const CopiedFace> CopiedFace::Create(const FontFace& face,
+std::unique_ptr<const CopiedFace> CopiedFace::Create(const MachineFace& face,
                                                      const FontTables& tables) {
   const std::vector<hb_variation_t> variations = GetVariations(face);
   if (!variations.empty() && !tables.contains(HB_TAG('H', 'V', 'A', 'R'))) {
@@ -65,7 +66,7 @@ std::unique_ptr<const CopiedFace> CopiedFace::Create(const FontFace& face,
   return base::WrapUnique(new CopiedFace(face, tables, std::move(font)));
 }
 
-CopiedFace::CopiedFace(const FontFace& face,
+CopiedFace::CopiedFace(const MachineFace& face,
                        const FontTables& tables,
                        hb::unique_ptr<hb_font_t> font)
     : font_(std::move(font)),
