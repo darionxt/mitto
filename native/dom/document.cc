@@ -408,6 +408,7 @@ void Document::Trace(cppgc::Visitor* visitor) const {
   popover_hint_stack_.Trace(visitor);
   visitor->Trace(popover_hint_stack_parent_);
   visitor->Trace(popover_removal_root_);
+  visitor->Trace(focused_element_);
 }
 
 void Document::SetPopoverHintStackParent(HTMLElement* parent) {
@@ -678,12 +679,6 @@ Element* Document::ScrollingElement() const {
   }
   HTMLElement* const body = Body();
   return body && body->HasHTMLTagName(u"body") ? body : nullptr;
-}
-
-// With no element focused, the body, as Blink's Document::ActiveElement()
-// gives it.
-Element* Document::ActiveElement() const {
-  return Body();
 }
 
 // Blink's lastModified(): the response's Last-Modified, or else now, exploded
@@ -1953,6 +1948,9 @@ void Document::UpdateStyleAndLayout() {
   if (box_tree_) {
     box_tree_->Layout(style_engine_->InitialContainingBlockSize());
   }
+  // LocalFrameView::UpdateStyleAndLayout(): once the layout is done, a
+  // focused element that can't have the focus any more loses it.
+  ClearFocusedElementIfNeeded();
 }
 
 namespace {
@@ -1961,6 +1959,8 @@ namespace {
 bool NeedsLayoutFor(LayoutReason reason) {
   switch (reason) {
     case LayoutReason::kPluginElements:
+    // A scroller's focusability lays the boxes out itself.
+    case LayoutReason::kFocusedElement:
       return false;
   }
   NOTREACHED();
@@ -2020,6 +2020,14 @@ void Document::UpdateLayoutInFrame() {
   }
   if (reasons.Has(LayoutReason::kPluginElements)) {
     GetPluginUpdates().UpdateLayout();
+  }
+  if (reasons.Has(LayoutReason::kFocusedElement)) {
+    // Each of Blink's frames lays out, after which the focused element is
+    // checked, here after each change while an element has the focus.
+    ClearFocusedElementIfNeeded();
+    if (focused_element_) {
+      RequestLayoutAtNextChange(LayoutReason::kFocusedElement);
+    }
   }
 }
 

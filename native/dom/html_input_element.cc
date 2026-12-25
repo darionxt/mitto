@@ -86,6 +86,7 @@
 #include "mitto/dom/email_input_type.h"
 #include "mitto/dom/event.h"
 #include "mitto/dom/event_dispatcher.h"
+#include "mitto/dom/focus_params.h"
 #include "mitto/dom/form_control_attributes.h"
 #include "mitto/dom/heap_vector.h"
 #include "mitto/dom/html_data_list_element.h"
@@ -390,6 +391,32 @@ void HTMLInputElement::SetValue(const std::u16string& value,
 
 bool HTMLInputElement::IsTextControl() const {
   return GetInputType().IsTextFieldInputType();
+}
+
+bool HTMLInputElement::MayTriggerVirtualKeyboard() const {
+  const InputType& type = GetInputType();
+  return type.IsTextFieldInputType() || type.IsBaseTemporalInputType();
+}
+
+void HTMLInputElement::UpdateSelectionOnFocus(
+    SelectionBehaviorOnFocus behavior,
+    const bindings::FocusOptions& options) {
+  if (!IsTextControl()) {
+    TextControlElement::UpdateSelectionOnFocus(behavior, options);
+    return;
+  }
+  switch (behavior) {
+    case SelectionBehaviorOnFocus::kReset:
+      Select();
+      break;
+    case SelectionBehaviorOnFocus::kRestore:
+      RestoreCachedSelection();
+      break;
+    case SelectionBehaviorOnFocus::kNone:
+      return;
+  }
+  // Then Blink scrolls the field into view, and its selection, unless
+  // `options` prevent it, which a Page does not yet (roadmap, M9).
 }
 
 std::u16string HTMLInputElement::InnerEditorValue() const {

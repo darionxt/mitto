@@ -1,4 +1,5 @@
 // Copyright 2020 The Chromium Authors
+// Copyright 2023 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -30,6 +31,7 @@
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
+// Upstream: third_party/blink/renderer/core/style/computed_grid_template_areas.cc
 // Upstream: third_party/blink/renderer/core/style/grid_track_list.cc
 // Upstream: third_party/blink/renderer/core/style/grid_track_size.h
 
@@ -40,6 +42,7 @@
 
 #include "base/check.h"
 #include "base/check_op.h"
+#include "base/numerics/safe_conversions.h"
 
 namespace mitto {
 
@@ -103,27 +106,95 @@ GridTrackList& GridTrackList::operator=(const GridTrackList&) = default;
 GridTrackList& GridTrackList::operator=(GridTrackList&&) = default;
 GridTrackList::~GridTrackList() = default;
 
+uint32_t GridTrackList::RepeaterCount() const {
+  return base::checked_cast<uint32_t>(repeaters_.size());
+}
+
+uint32_t GridTrackList::RepeatCount(uint32_t index, uint32_t auto_value) const {
+  DCHECK_LT(index, RepeaterCount());
+  if (index == auto_repeater_index_) {
+    return auto_value;
+  }
+  return base::checked_cast<uint32_t>(repeaters_[index].count);
+}
+
+uint32_t GridTrackList::RepeatSize(uint32_t index) const {
+  DCHECK_LT(index, RepeaterCount());
+  return base::checked_cast<uint32_t>(repeaters_[index].size);
+}
+
+GridTrackList::RepeatType GridTrackList::GetRepeatType(uint32_t index) const {
+  DCHECK_LT(index, RepeaterCount());
+  return repeaters_[index].type;
+}
+
+const GridTrackSize& GridTrackList::RepeatTrackSize(uint32_t index,
+                                                    uint32_t n) const {
+  DCHECK_LT(index, RepeaterCount());
+  DCHECK_LT(n, repeaters_[index].track_sizes.size());
+  return repeaters_[index].track_sizes[n];
+}
+
+uint32_t GridTrackList::AutoRepeatTrackCount() const {
+  return HasAutoRepeater() ? RepeatSize(auto_repeater_index_) : 0;
+}
+
+bool GridTrackList::Fits(size_t size, size_t count) const {
+  // Blink counts in 32 bits, one short of its "not found".
+  const size_t available = UINT32_MAX - 1 - track_count_without_auto_repeat_;
+  return size <= available / count;
+}
+
 void GridTrackList::AddRepeater(std::vector<GridTrackSize> track_sizes,
                                 RepeatType type,
                                 size_t count) {
   if (track_sizes.empty() || count == 0) {
     return;
   }
+  const size_t size = track_sizes.size();
   if (type == RepeatType::kAutoFill || type == RepeatType::kAutoFit) {
+    track_count_before_auto_repeat_ = track_count_without_auto_repeat_;
     has_intrinsic_sized_repeater_ = std::ranges::any_of(
         track_sizes, &GridTrackSize::IsTrackDefinitionIntrinsic);
+    if (HasAutoRepeater() || !Fits(size, 1)) {
+      return;
+    }
+  } else {
+    if (!Fits(size, count)) {
+      return;
+    }
+    track_count_without_auto_repeat_ +=
+        base::checked_cast<uint32_t>(size * count);
   }
-  const size_t size = track_sizes.size();
-  AddLineRepeater(size, type, count);
+  AddRepeaterOfSize(size, type, count);
   repeaters_.back().track_sizes = std::move(track_sizes);
 }
 
 void GridTrackList::AddLineRepeater(size_t line_count,
                                     RepeatType type,
                                     size_t count) {
+  if (type == RepeatType::kAutoFill || type == RepeatType::kAutoFit) {
+    if (HasAutoRepeater()) {
+      return;
+    }
+  } else {
+    // Blink counts the lines of the names that it reads outside of an
+    // automatic repeater.
+    non_auto_repeat_line_count_ +=
+        base::checked_cast<uint32_t>(line_count * count);
+  }
+  AddRepeaterOfSize(line_count, type, count);
+}
+
+void GridTrackList::AddRepeaterOfSize(size_t size,
+                                      RepeatType type,
+                                      size_t count) {
   DCHECK(type == RepeatType::kInteger || count == 1);
+  if (type == RepeatType::kAutoFill || type == RepeatType::kAutoFit) {
+    auto_repeater_index_ = RepeaterCount();
+  }
   Repeater& repeater = repeaters_.emplace_back();
-  repeater.size = line_count;
+  repeater.size = size;
   repeater.count = count;
   repeater.type = type;
 }
@@ -140,6 +211,21 @@ GridPosition::GridPosition(Type type,
 
 GridPosition::GridPosition(std::u16string area_name)
     : type_(Type::kNamedArea), name_(std::move(area_name)) {}
+
+int GridPosition::IntegerPosition() const {
+  DCHECK_EQ(type_, Type::kExplicit);
+  return position_;
+}
+
+int GridPosition::SpanPosition() const {
+  DCHECK_EQ(type_, Type::kSpan);
+  return position_;
+}
+
+std::u16string_view GridPosition::NamedGridLine() const {
+  DCHECK_NE(type_, Type::kAuto);
+  return name_ ? std::u16string_view(*name_) : std::u16string_view();
+}
 
 GridPosition::GridPosition(const GridPosition&) = default;
 GridPosition::GridPosition(GridPosition&&) = default;
@@ -161,10 +247,32 @@ bool ComputedGridTrackList::operator==(
          is_subgrid == other.is_subgrid;
 }
 
+// static
+NamedGridLinesMap
+ComputedGridTemplateAreas::CreateImplicitNamedGridLinesFromGridArea(
+    const CssNamedGridAreaMap& areas,
+    GridTrackSizingDirection direction) {
+  NamedGridLinesMap named_grid_lines;
+  for (const auto& [name, area] : areas) {
+    const CssGridSpan& span = direction == kForRows ? area.rows : area.columns;
+    std::vector<size_t>& starts = named_grid_lines[name + u"-start"];
+    starts.push_back(span.start);
+    std::ranges::sort(starts);
+    std::vector<size_t>& ends = named_grid_lines[name + u"-end"];
+    ends.push_back(span.end);
+    std::ranges::sort(ends);
+  }
+  return named_grid_lines;
+}
+
 ComputedGridTemplateAreas::ComputedGridTemplateAreas(CssNamedGridAreaMap areas,
                                                      size_t row_count,
                                                      size_t column_count)
     : areas_(std::move(areas)),
+      implicit_named_grid_row_lines_(
+          CreateImplicitNamedGridLinesFromGridArea(areas_, kForRows)),
+      implicit_named_grid_column_lines_(
+          CreateImplicitNamedGridLinesFromGridArea(areas_, kForColumns)),
       row_count_(row_count),
       column_count_(column_count) {}
 

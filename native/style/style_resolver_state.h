@@ -192,9 +192,11 @@ class StyleResolverState {
   }
   void InvalidateLengthConversionData() { conversion_data_.reset(); }
 
-  // These change what other properties go by.
+  // These change what other properties go by. The writing mode and
+  // `text-orientation` give the fonts their orientation too.
   void SetZoom(float zoom);
   void SetWritingMode(WritingMode writing_mode);
+  void SetTextOrientation(ETextOrientation text_orientation);
 
   // To call once every property of the font is set, and then line-height.
   void UpdateFont();
