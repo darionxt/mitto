@@ -3592,7 +3592,7 @@ def test_a_class_returns_a_union_of_values_and_takes_it_nullable() -> None:
     assert converted == [
         "std::optional<BooleanOrUnrestrictedDoubleOrDOMString> value;",
         "if (!info[0]->IsNullOrUndefined() &&",
-        "    !FromV8(isolate, info[0], exception_state, &value.emplace())) {",
+        "    !FromV8BooleanOrUnrestrictedDoubleOrDOMString(isolate, info[0], exception_state, &value.emplace())) {",
         "  return;",
         "}",
     ]
@@ -3654,6 +3654,32 @@ def test_a_union_takes_a_number_or_an_empty_list_for_its_default() -> None:
     assert types.default_value(easing, "[]", "y") == "DOMStringOrDOMStringSequence(std::vector<std::u16string>())"
     with pytest.raises(UnhandledError):
         types.default_value(IdlType(TypeKind.UNION, "z", members=(numeric, string)), "0", "z")
+
+
+def test_unions_of_the_same_c_plus_plus_type_convert_on_their_own() -> None:
+    # BasePropertyIndexedKeyframe's composite refuses strings that its easing takes, and both are a std::variant of a
+    # string and a list of strings.
+    def string_or_list(member: IdlType) -> IdlType:
+        sequence = IdlType(TypeKind.SEQUENCE, f"sequence<{member.name}>", members=(member,))
+        return IdlType(TypeKind.UNION, f"({member.name} or {sequence.name})", members=(member, sequence))
+
+    composite = string_or_list(IdlType(TypeKind.ENUMERATION, "Mode"))
+    easing = string_or_list(IdlType(TypeKind.STRING, "DOMString"))
+    members = (
+        DictionaryMember("composite", composite, False, None, ExtendedAttributes(), ALWAYS),
+        DictionaryMember("easing", easing, False, None, ExtendedAttributes(), ALWAYS),
+    )
+    options = Dictionary("Options", None, members, ExtendedAttributes())
+    definitions = Definitions({"Window": _window()}, {"Options": options}, {}, {"Mode": ("add",)}, frozenset())
+    implemented = [ImplementedInterface("Window", "mitto/dom/window.h")]
+
+    files = write_bindings(definitions, implemented, dictionaries=["Options"])
+
+    variant = "std::variant<std::u16string, std::vector<std::u16string>>;"
+    for name in ("ModeOrModeSequence", "DOMStringOrDOMStringSequence"):
+        assert f"using {name} = {variant}" in files["dictionaries.h"]
+        assert files["dictionaries.cc"].count(f"bool FromV8{name}(") == 1
+        assert f"if (!FromV8{name}(isolate, value, exception_state, &converted)) {{" in files["dictionaries.cc"]
 
 
 def test_a_class_can_have_a_dictionary_that_no_member_takes() -> None:

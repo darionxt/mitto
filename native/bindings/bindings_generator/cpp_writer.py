@@ -34,7 +34,15 @@ import itertools
 from collections.abc import Callable, Iterable
 
 from bindings_generator.cpp_names import attribute_function_name, file_name, function_name, member_name
-from bindings_generator.cpp_types import TRUSTED_STRING_TYPES, Site, TypeMapper, flat_members, header_of, union_name
+from bindings_generator.cpp_types import (
+    TRUSTED_STRING_TYPES,
+    Site,
+    TypeMapper,
+    flat_members,
+    header_of,
+    union_converter,
+    union_name,
+)
 from bindings_generator.errors import UnhandledError
 from bindings_generator.extended_attributes import KNOWN, Role
 from bindings_generator.install_plan import Phase, Property, plan_interface
@@ -2950,7 +2958,7 @@ def _union_name_in_idl(union: IdlType) -> str:
 
 
 def _write_union(name: str, union: IdlType, types: TypeMapper) -> tuple[list[str], list[str]]:
-    """The declaration of a union and its FromV8(), which converts a value as Web IDL converts it to a union.
+    """The declaration of a union and its converter, which converts a value as Web IDL converts it to a union.
 
     Web IDL tries the union's members in a fixed order: a dictionary for undefined and null, then an object of each
     interface, then an ArrayBuffer and a view, then a callback function for a callable object, then a dictionary for
@@ -2959,7 +2967,10 @@ def _write_union(name: str, union: IdlType, types: TypeMapper) -> tuple[list[str
     one, which converts as its own type does.
     """
     alternatives = ", ".join(types.union_alternative(member) for member in union.members)
-    signature = f"bool FromV8(v8::Isolate* isolate, v8::Local<v8::Value> value, ExceptionState& exception_state, {name}* result)"
+    signature = (
+        f"bool {union_converter(union)}(v8::Isolate* isolate, v8::Local<v8::Value> value, "
+        f"ExceptionState& exception_state, {name}* result)"
+    )
     header = [
         f"// {union.syntax}",
         f"using {name} = std::variant<{alternatives}>;",
@@ -3125,7 +3136,7 @@ def _write_union(name: str, union: IdlType, types: TypeMapper) -> tuple[list[str
 
 
 def _write_dictionaries(definitions: Definitions, types: TypeMapper) -> tuple[str, str]:
-    """dictionaries.h and .cc: a struct for each dictionary the bindings use, and a FromV8() for it and each union."""
+    """dictionaries.h and .cc: a struct for each dictionary the bindings use, and a converter for it and each union."""
     # Converting a dictionary may use more dictionaries, and a struct needs its parent's first.
     ordered: list[str] = []
     pending = list(types.used_dictionaries)

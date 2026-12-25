@@ -314,7 +314,7 @@ void DocumentAnimations::RemoveReplacedAnimations() {
     std::ranges::sort(animations, &Animation::HasLowerCompositeOrdering);
     // From the top down: one goes if those above it have all its properties.
     std::vector<CssPropertyName> replaced_properties;
-    for (Animation* const animation : animations | std::views::reverse) {
+    for (Animation* const animation : std::views::reverse(animations)) {
       bool is_replaced = animation->IsReplaceStateActive();
       for (const CssPropertyName& property :
            animation->GetKeyframeEffect()->Model().Properties()) {

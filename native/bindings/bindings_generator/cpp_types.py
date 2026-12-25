@@ -60,7 +60,7 @@ from bindings_generator.errors import UnhandledError
 from bindings_generator.model import IdlType, TypeKind
 from bindings_generator.type_tables import idl_type_kind
 
-__all__ = ["TRUSTED_STRING_TYPES", "Site", "TypeMapper", "flat_members", "header_of", "union_name"]
+__all__ = ["TRUSTED_STRING_TYPES", "Site", "TypeMapper", "flat_members", "header_of", "union_converter", "union_name"]
 
 _INTEGERS = {
     "byte": "int8_t",
@@ -156,6 +156,16 @@ def _union_member_name(member: IdlType) -> str:
 def union_name(idl_type: IdlType) -> str:
     """The C++ name of a union, as Blink's union_name_mapper.py names it, such as AddEventListenerOptionsOrBoolean."""
     return "Or".join(_union_member_name(member) for member in idl_type.members)
+
+
+def union_converter(idl_type: IdlType) -> str:
+    """The C++ function that converts a value to the union.
+
+    It has the union's name, as two unions may be the same std::variant and convert in different ways, such as
+    (CompositeOperationOrAuto or sequence<CompositeOperationOrAuto>), which refuses other strings, and
+    (DOMString or sequence<DOMString>).
+    """
+    return f"FromV8{union_name(idl_type)}"
 
 
 @dataclasses.dataclass(frozen=True)
@@ -1100,14 +1110,15 @@ class TypeMapper:
             return [
                 f"{cpp_type} {target};",
                 f"if (!{value}->IsNullOrUndefined() &&",
-                f"    !FromV8(isolate, {value}, exception_state, &{target}.emplace())) {{",
+                f"    !{union_converter(idl_type)}(isolate, {value}, exception_state, &{target}.emplace())) {{",
                 f"  {site.fail}",
                 "}",
             ]
         if kind in (TypeKind.DICTIONARY, TypeKind.UNION):
+            converter = union_converter(idl_type) if kind is TypeKind.UNION else "FromV8"
             return [
                 f"{cpp_type} {target};",
-                f"if (!FromV8(isolate, {value}, exception_state, &{target})) {{",
+                f"if (!{converter}(isolate, {value}, exception_state, &{target})) {{",
                 f"  {site.fail}",
                 "}",
             ]

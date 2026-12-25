@@ -98,7 +98,7 @@ class TimingFunction : public base::RefCounted<TimingFunction> {
   bool operator==(const TimingFunction& other) const;
 
  protected:
-  explicit TimingFunction(Type type) : type_(type) {}
+  explicit TimingFunction(Type type);
   virtual ~TimingFunction();
 
   // Whether `other`, a function of the same type, is the same.

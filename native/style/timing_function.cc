@@ -102,6 +102,8 @@ scoped_refptr<const TimingFunction> TimingFunction::FromCssValue(
   return StepsTimingFunction::Create(steps, steps_value.GetStepPosition());
 }
 
+TimingFunction::TimingFunction(Type type) : type_(type) {}
+
 TimingFunction::~TimingFunction() = default;
 
 bool TimingFunction::operator==(const TimingFunction& other) const {

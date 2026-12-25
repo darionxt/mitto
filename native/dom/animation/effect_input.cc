@@ -449,8 +449,8 @@ std::optional<KeyframeVector> KeyframesParser::ParseObjectForm(
     bindings::DOMStringOrDOMStringSequence string_or_list;
     if (!object->Get(context, bindings::ToV8String(isolate_, name))
              .ToLocal(&property_value) ||
-        !bindings::FromV8(isolate_, property_value, exception_state_,
-                          &string_or_list)) {
+        !bindings::FromV8DOMStringOrDOMStringSequence(
+            isolate_, property_value, exception_state_, &string_or_list)) {
       return false;
     }
     const std::vector<std::u16string> values = as_list(string_or_list);
