@@ -547,6 +547,12 @@ void Window::EnqueueAnimationFrameTask(base::OnceClosure task) {
   }
 }
 
+void Window::SetHasAutofocusCandidates(bool has) {
+  if (animation_frames_) {
+    animation_frames_->SetHasAutofocusCandidates(has);
+  }
+}
+
 void Window::DeferLifecycleUpdates() {
   if (animation_frames_) {
     animation_frames_->DeferLifecycleUpdates();

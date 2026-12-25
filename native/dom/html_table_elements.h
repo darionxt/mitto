@@ -185,6 +185,11 @@ class HTMLTableCellElement final : public HTMLElement {
   uint32_t RowSpan() const;
   void SetRowSpan(uint32_t value);
   int32_t CellIndex() const;
+
+  // Element's: tells the box of the element of other spans.
+  void AttributeChanged(const QualifiedName& name,
+                        const std::u16string* old_value,
+                        const std::u16string* new_value) override;
 };
 
 // The element of each of col, colgroup.
@@ -201,6 +206,11 @@ class HTMLTableColElement final : public HTMLElement {
   // else 1.
   uint32_t Span() const;
   void SetSpan(uint32_t value);
+
+  // Element's: tells the box of the element of another span.
+  void AttributeChanged(const QualifiedName& name,
+                        const std::u16string* old_value,
+                        const std::u16string* new_value) override;
 };
 
 }  // namespace mitto

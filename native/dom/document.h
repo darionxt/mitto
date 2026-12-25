@@ -151,6 +151,7 @@ class Element;
 class Event;
 class FrameSelection;
 class HTMLAllCollection;
+class HTMLDialogElement;
 class HTMLElement;
 class HTMLHeadElement;
 class HTMLInputElement;
@@ -467,6 +468,34 @@ class Document : public Node {
   // ElementFragmentAnchor::ApplyFocusIfNeeded() of ProcessUrlFragment(): false
   // if what blocks rendering keeps it waiting.
   bool ApplyFragmentAnchorFocus(Node& anchor_node);
+  // Blink's TopDocument(): the document of the top-level frame of the frame
+  // that shows this one, or this one if no frame shows it.
+  Document& TopDocument();
+  // The autofocus candidates of a top-level document, its own elements and
+  // its frames' that have the autofocus attribute and went into a document,
+  // the oldest first, which its window's frames wait for. Once the first that
+  // can take the focus has it, or the document's focus or its URL's fragment
+  // stopped them, none is a candidate any more (autofocus processed).
+  //
+  // EnqueueAutofocusCandidate(): `element` goes last, if it can still be one.
+  void EnqueueAutofocusCandidate(Element& element);
+  bool HasAutofocusCandidates() const { return !autofocus_candidates_.empty(); }
+  // Blink's FlushAutofocusCandidates(), in a frame's step 7: the first
+  // candidate that can take the focus, or whose focusable area can, gets it,
+  // unless a style sheet that blocks scripts or rendering, or an object that
+  // still loads around it, keeps the candidates waiting.
+  void FlushAutofocusCandidates();
+  // FinalizeAutofocus(): no element is a candidate any more, as when a dialog
+  // or a popover gave the focus away.
+  void FinalizeAutofocus();
+  // Steps 4 to 7 of the dialog and popover focusing steps, of the document
+  // of the element that they focused: the candidates of the top-level
+  // document go, if this document is active and its origin may access the
+  // top frame's.
+  void FinalizeAutofocusAfterFocusingSteps();
+  // Blink's ActiveModalDialog(): the topmost modal dialog of the top layer,
+  // which makes the rest of the document inert.
+  HTMLDialogElement* ActiveModalDialog() const;
   // hasFocus(): whether a frame inside the one that shows the document, or
   // that one, has the focus.
   bool HasFocus() const;
@@ -1579,6 +1608,9 @@ class Document : public Node {
   using LayoutReasons = base::
       EnumSet<LayoutReason, LayoutReason::kMinValue, LayoutReason::kMaxValue>;
 
+  // Its window's frames wait for its autofocus candidates, if any, while it
+  // is the window's document.
+  void AutofocusCandidatesChanged();
   // What RequestLayoutInFrame() asked for.
   void UpdateLayoutInFrame();
   // Brings the style of the element that holds the document's frame up to date,
@@ -1838,6 +1870,8 @@ class Document : public Node {
   // Whether ClearFocusedElementIfNeeded() runs, whose focusability checks may
   // lay out the boxes again.
   bool is_clearing_focused_element_if_needed_ = false;
+  HeapVector<Element> autofocus_candidates_;
+  bool autofocus_processed_flag_ = false;
 };
 
 // The HTML Standard's ignore-destructive-writes counter of `document`, which
