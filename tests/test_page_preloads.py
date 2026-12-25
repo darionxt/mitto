@@ -60,8 +60,8 @@ def _open_page_holding(
 ) -> Any:
     """Open `url` while the server holds its answers for the paths in `held`, and return what `check` saw once the Page
     asked for the first of them and had time to ask for more, before any answer goes. Opening a Page waits for its load
-    event, so the answers go from a thread. The Page stays open until it has asked for each path in `then`, which comes
-    after the load event."""
+    event, so the answers go from a thread. The Page stays open until the server has a request for each path in `then`,
+    which the load event does not wait for."""
     hold = threading.Event()
     for path in held:
         server.routes[path].hold = hold
@@ -119,7 +119,15 @@ def test_before_the_body_requests_below_high_start_two_at_a_time(
         "<link rel=preload as=image href=three.png><script src=held.js></script><body>",
     )
 
-    asked = _open_page_holding(session, server, url, ["/held.js", "/one.png", "/two.png"], lambda: set(server.paths()))
+    # The load event waits for no link preload.
+    asked = _open_page_holding(
+        session,
+        server,
+        url,
+        ["/held.js", "/one.png", "/two.png"],
+        lambda: set(server.paths()),
+        then=("/three.png",),
+    )
 
     # The scanner finds all four at once. The first two images start, the third waits while two run, and the script,
     # at High, starts whatever runs; the third goes once an image ends, or the body comes.
