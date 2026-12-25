@@ -1,0 +1,1 @@
+- A Page, whose API stays private, gives the children of an `<input>` of any type no style and no box, as Chrome 157 does, where those of a checkbox, a radio button or a hidden input had a style, and in a checkbox or a radio button a box too ([runtime.md](docs/runtime.md#the-cascade)).
