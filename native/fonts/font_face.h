@@ -96,6 +96,9 @@ class FontFace : public base::RefCounted<FontFace> {
 
   ~FontFace();
 
+  // Which characters of a page the face has, or nullopt if none.
+  std::optional<NumberSet> CharactersOfPage(uint32_t page) const;
+
   // The offset of the direction's `TrimNumbers`, or 0 if there are none.
   uint32_t trim(bool is_horizontal) const {
     return is_horizontal ? numbers_.trim : numbers_.vertical_trim;
