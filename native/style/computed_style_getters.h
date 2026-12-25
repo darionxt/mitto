@@ -46,6 +46,7 @@
 #include "mitto/style/font_size_style.h"
 #include "mitto/style/style_alignment_data.h"
 #include "mitto/style/style_box_types.h"
+#include "mitto/style/style_grid_types.h"
 #include "mitto/style/writing_direction_mode.h"
 #include "mitto/style/writing_mode_utils.h"
 #include "third_party/icu/source/common/unicode/umachine.h"
@@ -463,6 +464,49 @@ class ComputedStyleGetters : public ComputedStyleBase {
   }
 
   GridAutoFlow GetGridAutoFlow() const { return GridAutoFlowInternal(); }
+
+  // Grids, as Blink's names say.
+  bool IsGridAutoFlowDirectionRow() const {
+    return GridAutoFlowInternal() == kAutoFlowRow ||
+           GridAutoFlowInternal() == kAutoFlowRowDense;
+  }
+  bool IsGridAutoFlowDirectionColumn() const {
+    return GridAutoFlowInternal() == kAutoFlowColumn ||
+           GridAutoFlowInternal() == kAutoFlowColumnDense;
+  }
+  bool IsGridAutoFlowAlgorithmSparse() const {
+    return GridAutoFlowInternal() == kAutoFlowRow ||
+           GridAutoFlowInternal() == kAutoFlowColumn;
+  }
+  bool IsGridAutoFlowAlgorithmDense() const {
+    return GridAutoFlowInternal() == kAutoFlowRowDense ||
+           GridAutoFlowInternal() == kAutoFlowColumnDense;
+  }
+  // grid-template-columns and grid-template-rows, an empty list for none.
+  static const ComputedGridTrackList& ComputedGridTemplate(
+      const ComputedGridTrackList* template_tracks);
+  const ComputedGridTrackList& GridTemplateColumns() const {
+    return ComputedGridTemplate(SpecifiedGridTemplateColumns());
+  }
+  const ComputedGridTrackList& GridTemplateRows() const {
+    return ComputedGridTemplate(SpecifiedGridTemplateRows());
+  }
+  const GridTrackList& AutoTracks(
+      GridTrackSizingDirection track_direction) const {
+    return track_direction == kForColumns ? GridAutoColumns() : GridAutoRows();
+  }
+  const ComputedGridTrackList& TemplateTracks(
+      GridTrackSizingDirection track_direction) const {
+    return track_direction == kForColumns ? GridTemplateColumns()
+                                          : GridTemplateRows();
+  }
+  const GridPosition& TrackStart(
+      GridTrackSizingDirection track_direction) const {
+    return track_direction == kForColumns ? GridColumnStart() : GridRowStart();
+  }
+  const GridPosition& TrackEnd(GridTrackSizingDirection track_direction) const {
+    return track_direction == kForColumns ? GridColumnEnd() : GridRowEnd();
+  }
 
   // Whether some rule gives the pseudo-element a style, for those that
   // PseudoIdFlags tracks.

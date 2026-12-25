@@ -729,6 +729,18 @@ def test_a_dictionary_with_a_required_member_takes_no_undefined_or_null() -> Non
     assert "value->IsNullOrUndefined()" in "\n".join(optional_source)
 
 
+def test_a_dictionary_that_blink_converts_back_to_an_object_converts_as_any_other() -> None:
+    # DOMPointInit, which DOMPoint.fromPoint() and DOMMatrix's transformPoint() take.
+    types = TypeMapper(frozenset(), frozenset())
+    member = DictionaryMember(
+        "x", IdlType(TypeKind.FLOATING_POINT, "unrestricted double"), False, "0", ExtendedAttributes(), ALWAYS
+    )
+    plain = Dictionary("DOMPointInit", None, (member,), ExtendedAttributes())
+    convertible = dataclasses.replace(plain, extended_attributes=ExtendedAttributes((("ConvertibleToObject", ()),)))
+
+    assert cpp_writer._write_dictionary(convertible, types) == cpp_writer._write_dictionary(plain, types)  # pyright: ignore[reportPrivateUsage]
+
+
 def test_a_union_converts_a_string_to_its_enumeration_member() -> None:
     # Sanitizer's constructor: (SanitizerConfig or SanitizerPresets), whose enumeration Web IDL counts as a string type.
     types = TypeMapper(frozenset(), frozenset({"SanitizerConfig"}), {"SanitizerPresets": ("default",)})
@@ -3614,6 +3626,18 @@ def test_a_stringifier_operation_calls_the_classs_to_string() -> None:
     assert "info.GetReturnValue().Set(ToV8String(isolate, impl->ToString()));" in source
     assert '"toString", kInterfaceName, StringifierCallback, 0, v8::DontDelete' not in source
     assert '"toString", kInterfaceName, StringifierCallback, 0, v8::None' in source
+
+
+def test_a_stringifier_operation_that_raises_passes_an_exception_state() -> None:
+    # DOMMatrixReadOnly's `[Exposed=Window, RaisesException] stringifier;`, which throws for a NaN.
+    thing = _interface(stringifier="", stringifier_raises=True)
+
+    source = _bindings_of(thing, ImplementedInterface("Thing", "mitto/dom/thing.h"))
+
+    callback = source[source.index("void StringifierCallback") :]
+    callback = callback[: callback.index("\n}")]
+    assert "impl->ToString(exception_state)" in callback
+    assert callback.index("if (exception_state.HadException()) {") < callback.index("info.GetReturnValue().Set(")
 
 
 def test_an_attribute_setter_throws_blinks_message_for_a_value_that_is_no_object_of_its_interface() -> None:
