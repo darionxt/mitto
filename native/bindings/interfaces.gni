@@ -146,6 +146,10 @@ mitto_bindings_interfaces = [
     ]
   },
   {
+    name = "CaretPosition"
+    file = "caret_position"
+  },
+  {
     name = "CDATASection"
     file = "cdata_section"
   },
@@ -867,6 +871,8 @@ mitto_bindings_interfaces = [
       "hasFocus",
       "elementFromPoint",
       "elementsFromPoint",
+      "caretRangeFromPoint",
+      "caretPositionFromPoint",
       "hidden",
       "visibilityState",
       "webkitVisibilityState",
@@ -2026,10 +2032,12 @@ mitto_bindings_interfaces = [
     ]
   },
   {
-    # highlightsFromPoint() hit-tests the layout, which is M9's.
     name = "HighlightRegistry"
     file = "highlight_registry"
-    implemented = [ "maplike" ]
+    implemented = [
+      "maplike",
+      "highlightsFromPoint",
+    ]
   },
   {
     name = "History"
@@ -2456,7 +2464,8 @@ mitto_bindings_interfaces = [
     name = "OpaqueRange"
     file = "opaque_range"
 
-    # They need layout (roadmap, M9).
+    # They read the boxes of a text control's value, which a Page does not
+    # make.
     missing = [
       "getClientRects",
       "getBoundingClientRect",
@@ -2644,12 +2653,9 @@ mitto_bindings_interfaces = [
     file = "range"
     made_by_known_gaps = true
 
-    # Its geometry, and expand(), which needs it, are M9's.
-    missing = [
-      "getClientRects",
-      "getBoundingClientRect",
-      "expand",
-    ]
+    # expand() moves the boundary points by units of text, as caret
+    # movement does.
+    missing = [ "expand" ]
   },
   {
     name = "ReadableByteStreamController"

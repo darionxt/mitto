@@ -42,7 +42,7 @@ _TIMEOUT_SECONDS = 120
 # every Host and through both APIs, so that a group's gap is the same on each. A change to what a Page gives of a group
 # writes its digest here again.
 _GROUP_DIGESTS = {
-    TEXT: "a634a79e662e",
+    TEXT: "83359ef9f9c2",
     FONTS_CHECK: "9fc53c36fc80",
 }
 
@@ -115,7 +115,8 @@ def test_the_probe_runs_to_its_end_in_a_page_and_gives_the_same_record_twice(ses
 @pytest.mark.usefixtures("native_library")
 def test_a_page_gives_each_group_of_the_fourth_step_the_same_on_every_host_and_through_each_api(both_apis: str) -> None:
     _skip_without_the_page_program()
-    with mitto.Session() as session:
+    # The widths of text follow the fonts of the Machine's Windows, which a Session draws.
+    with mitto.Session(machine=mitto.Machine.named("mitto-0.1")) as session:
         record = _run_in_a_page(session)
 
     values = script_normal_form(record, None)["values"]
