@@ -8715,7 +8715,6 @@
 {"test": "web-animations/responsive/translate.html", "subtest": "Translate responsive to font size changes", "chrome": "PASS", "mitto": "FAIL: assert_equals: expected \"56px 112px\" but got \"none\""},
 {"test": "web-animations/responsive/verticalAlign.html", "subtest": "verticalAlign responsive to style changes", "chrome": "PASS", "mitto": "FAIL: assert_equals: expected \"80px\" but got \"baseline\""},
 {"test": "web-animations/responsive/width.html", "subtest": null, "chrome": "OK, 3 of 4 subtests pass", "mitto": "OK, 0 of 4 subtests pass", "differing": 4, "digest": "592eaf4fc5261b67"},
-{"test": "web-animations/timing-model/animations/invalidating-animation-before-start-time-synced.html", "subtest": null, "chrome": null, "mitto": "FLAKY", "owner": "#747"},
 {"test": "web-animations/timing-model/time-transformations/transformed-progress.html", "subtest": "Test global timing function with values outside [0,1] with a step timing function on the keyframe", "chrome": "PASS", "mitto": "FAIL: assert_equals: expected \"0\" but got \"1\""},
 {"test": "web-animations/timing-model/timelines/sibling-iframe-timeline.html", "subtest": "animation tied to another frame's timeline runs properly", "chrome": "PASS", "mitto": "FAIL: assert_equals: expected \"PASS\" but got \"FAIL: opacity remained unchanged\""},
 {"test": "web-animations/timing-model/timelines/timelines.html", "subtest": null, "chrome": null, "mitto": "FLAKY"},
