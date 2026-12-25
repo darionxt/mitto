@@ -12,12 +12,17 @@
 #include "base/notreached.h"
 #include "mitto/fonts/font.h"
 #include "mitto/fonts/simple_font_data.h"
+#include "mitto/layout/block_break_token.h"
 #include "mitto/layout/block_child_iterator.h"
 #include "mitto/layout/block_layout_algorithm_utils.h"
+#include "mitto/layout/break_appeal.h"
 #include "mitto/layout/casting.h"
+#include "mitto/layout/column_spanner_path.h"
 #include "mitto/layout/constraint_space.h"
 #include "mitto/layout/constraint_space_builder.h"
+#include "mitto/layout/early_break.h"
 #include "mitto/layout/floats_utils.h"
+#include "mitto/layout/fragmentation_utils.h"
 #include "mitto/layout/inline/inline_break_token.h"
 #include "mitto/layout/inline/physical_line_box_fragment.h"
 #include "mitto/layout/layout_block_flow.h"
@@ -52,14 +57,33 @@ bool HasLineEvenIfEmpty(LayoutBox* box) {
   return false;
 }
 
+const LayoutResult* LayoutBlockChild(
+    const ConstraintSpace& space,
+    const BreakToken* break_token,
+    const EarlyBreak* early_break,
+    const ColumnSpannerPath* column_spanner_path,
+    const BlockNode& node) {
+  const EarlyBreak* early_break_in_child = nullptr;
+  if (early_break) [[unlikely]] {
+    early_break_in_child = EnterEarlyBreakInChild(node, *early_break);
+  }
+  column_spanner_path = FollowColumnSpannerPath(column_spanner_path, node);
+  return node.Layout(space, To<BlockBreakToken>(break_token),
+                     early_break_in_child, column_spanner_path);
+}
+
 const LayoutResult* LayoutInflow(const ConstraintSpace& space,
                                  const BreakToken* break_token,
+                                 const EarlyBreak* early_break,
+                                 const ColumnSpannerPath* column_spanner_path,
                                  const LayoutInputNode& node,
                                  InlineChildLayoutContext* context) {
   if (node.IsInline()) {
-    return To<InlineNode>(node).Layout(space, break_token, context);
+    return To<InlineNode>(node).Layout(space, break_token, column_spanner_path,
+                                       context);
   }
-  return To<BlockNode>(node).Layout(space, To<BlockBreakToken>(break_token));
+  return LayoutBlockChild(space, break_token, early_break, column_spanner_path,
+                          To<BlockNode>(node));
 }
 
 AdjoiningObjectTypes ToAdjoiningObjectTypes(EClear clear) {
@@ -236,6 +260,7 @@ LayoutUnit WebkitTextAlignAndJustifySelfOffset(
 
 BlockLayoutAlgorithm::BlockLayoutAlgorithm(const LayoutAlgorithmParams& params)
     : LayoutAlgorithm(params),
+      column_spanner_path_(params.column_spanner_path),
       lines_until_clamp_(params.space.LinesUntilClamp()),
       initial_lines_until_clamp_(lines_until_clamp_.value_or(0)),
       is_resuming_(IsBreakInside(params.break_token)) {
@@ -254,6 +279,8 @@ void BlockLayoutAlgorithm::SetupRelayoutData(
     const BlockLayoutAlgorithm& previous,
     RelayoutType relayout_type) {
   LayoutAlgorithm::SetupRelayoutData(previous, relayout_type);
+
+  column_spanner_path_ = previous.column_spanner_path_;
 
   if (relayout_type == kRelayoutIgnoringLineClamp) {
     lines_until_clamp_ = std::nullopt;
@@ -492,6 +519,15 @@ BlockLayoutAlgorithm::HandleNonsuccessfulLayoutResult(
     const LayoutResult* result) {
   DCHECK_NE(result->Status(), LayoutResult::kSuccess);
   switch (result->Status()) {
+    case LayoutResult::kNeedsEarlierBreak:
+      // If we found a good break somewhere inside this block, re-layout and
+      // break at that location.
+      DCHECK(result->GetEarlyBreak());
+      return RelayoutAndBreakEarlier<BlockLayoutAlgorithm>(
+          *result->GetEarlyBreak());
+    case LayoutResult::kDisableFragmentation:
+      DCHECK(GetConstraintSpace().HasBlockFragmentation());
+      return RelayoutWithoutFragmentation<BlockLayoutAlgorithm>();
     case LayoutResult::kNeedsLineClampRelayout:
       DCHECK(lines_until_clamp_ == 0);
       return Relayout<BlockLayoutAlgorithm>(kRelayoutIgnoringLineClamp);
@@ -539,6 +575,15 @@ inline const LayoutResult* BlockLayoutAlgorithm::Layout(
             Node().IsInlineFormattingContextRoot());
   container_builder_.SetIsInlineFormattingContext(inline_child_layout_context);
 
+  // If this node has a column spanner inside, we'll force it to stay within the
+  // current fragmentation flow, so that it doesn't establish a parallel flow,
+  // even if it might have content that overflows into the next fragmentainer.
+  // This way we'll prevent content that comes after the spanner from being laid
+  // out *before* it.
+  if (column_spanner_path_) {
+    container_builder_.SetShouldForceSameFragmentationFlow();
+  }
+
   const auto& constraint_space = GetConstraintSpace();
   container_builder_.SetBfcLineOffset(
       constraint_space.GetBfcOffset().line_offset);
@@ -555,6 +600,10 @@ inline const LayoutResult* BlockLayoutAlgorithm::Layout(
     abort_when_bfc_block_offset_updated_ = true;
 
     container_builder_.SetAdjoiningObjectTypes(adjoining_object_types);
+  } else if (constraint_space.HasBlockFragmentation()) {
+    // The offset from the block-start of the fragmentainer is part of the
+    // constraint space, so if this offset changes, we need to abort.
+    abort_when_bfc_block_offset_updated_ = true;
   }
 
   if (Style().HasLineClamp() && !Node().IsMulticolContainer() &&
@@ -570,7 +619,8 @@ inline const LayoutResult* BlockLayoutAlgorithm::Layout(
       /* previous_sibling_block_end_annotation_space */ LayoutUnit(),
       /* self_collapsing_child_had_clearance */ false};
 
-  if (IsBreakInside(GetBreakToken()) && !GetBreakToken()->IsForcedBreak()) {
+  if (IsBreakInside(GetBreakToken()) && !GetBreakToken()->IsForcedBreak() &&
+      !GetBreakToken()->IsCausedByColumnSpanner()) {
     // If the block container is being resumed after an unforced break, margins
     // inside may be adjoining with the fragmentainer boundary.
     previous_inflow_position.margin_strut.discard_margins = true;
@@ -677,10 +727,91 @@ inline const LayoutResult* BlockLayoutAlgorithm::Layout(
     LayoutInputNode child = entry.block_node ? entry.block_node : first_child;
 
     if (child.IsOutOfFlowPositioned()) {
-      HandleOutOfFlowPositioned(previous_inflow_position, To<BlockNode>(child));
+      HandleOutOfFlowPositioned(previous_inflow_position, To<BlockNode>(child),
+                                To<BlockBreakToken>(child_break_token));
     } else if (child.IsFloating()) {
-      HandleFloat(previous_inflow_position, To<BlockNode>(child));
+      HandleFloat(previous_inflow_position, To<BlockNode>(child),
+                  To<BlockBreakToken>(child_break_token));
+    } else if (child.IsColumnSpanAll() && constraint_space.IsInColumnBfc() &&
+               constraint_space.HasBlockFragmentation()) {
+      // The child is a column spanner. If we have no breaks inside (in parallel
+      // flows), we now need to finish this fragmentainer, then abort and let
+      // the column layout algorithm handle the spanner as a child. The
+      // HasBlockFragmentation() check above may seem redundant, but this is
+      // important if we're overflowing a clipped container. In such cases, we
+      // won't treat the spanner as one, since we shouldn't insert any breaks in
+      // that mode.
+      DCHECK(!container_builder_.DidBreakSelf());
+      DCHECK(!container_builder_.FoundColumnSpanner());
+      DCHECK(!IsBreakInside(To<BlockBreakToken>(child_break_token)));
+
+      if (constraint_space.IsPastBreak() ||
+          container_builder_.HasInsertedChildBreak()) {
+        // Something broke inside (typically in a parallel flow, or we wouldn't
+        // be here). Before we can handle the spanner, we need to finish what
+        // comes before it.
+        container_builder_.AddBreakBeforeChild(child, kBreakAppealPerfect,
+                                               /* is_forced_break */ true);
+
+        // We're not ready to go back and lay out the spanner yet (see above),
+        // so we don't set a spanner path, but since we did find a spanner, make
+        // a note of it. This will make sure that we resolve our BFC block-
+        // offset, so that we don't incorrectly appear to be self-collapsing.
+        container_builder_.SetHasColumnSpanner();
+        break;
+      }
+
+      // Establish a column spanner path. The innermost node will be the spanner
+      // itself, wrapped inside the container handled by this layout algorithm.
+      const auto* child_spanner_path =
+          bindings::MakeGarbageCollected<ColumnSpannerPath>(
+              To<BlockNode>(child));
+      const auto* container_spanner_path =
+          bindings::MakeGarbageCollected<ColumnSpannerPath>(Node(),
+                                                            child_spanner_path);
+      container_builder_.SetColumnSpannerPath(*container_spanner_path);
+
+      // In order to properly collapse column spanner margins, we need to know
+      // if the column spanner's parent was empty, for example, in the case that
+      // the only child content of the parent since the last spanner is an OOF
+      // that will get positioned outside the multicol.
+      container_builder_.SetIsEmptySpannerParent(
+          container_builder_.Children().empty() && is_resuming_);
+      // After the spanner(s), we are going to resume inside this block. If
+      // there's a subsequent sibling that's not a spanner, we're resume right
+      // in front of that one. Otherwise we'll just resume after all the
+      // children.
+      for (entry = child_iterator.NextChild();
+           LayoutInputNode sibling = entry.block_node;
+           entry = child_iterator.NextChild()) {
+        DCHECK(!entry.token);
+        if (sibling.IsColumnSpanAll()) {
+          continue;
+        }
+        container_builder_.AddBreakBeforeChild(sibling, kBreakAppealPerfect,
+                                               /* is_forced_break */ true);
+        break;
+      }
+      break;
     } else {
+      // If this is the child we had previously determined to break before, do
+      // so now and finish layout.
+      if (early_break_ && IsEarlyBreakTarget(*early_break_, container_builder_,
+                                             child)) [[unlikely]] {
+        if (!ResolveBfcBlockOffset(&previous_inflow_position)) {
+          // However, the predetermined breakpoint may be exactly where the BFC
+          // block-offset gets resolved. If that hasn't yet happened, we need to
+          // do that first and re-layout at the right BFC block-offset, and THEN
+          // break.
+          return container_builder_.Abort(
+              LayoutResult::kBfcBlockOffsetResolved);
+        }
+        container_builder_.AddBreakBeforeChild(child, kBreakAppealPerfect,
+                                               /* is_forced_break */ false);
+        ConsumeRemainingFragmentainerSpace(&previous_inflow_position);
+        break;
+      }
+
       LayoutResult::EStatus status;
       if (child.CreatesNewFormattingContext()) {
         status = HandleNewFormattingContext(
@@ -697,10 +828,49 @@ inline const LayoutResult* BlockLayoutAlgorithm::Layout(
         // We need to abort the layout. No fragment will be generated.
         return container_builder_.Abort(status);
       }
+      if (constraint_space.HasBlockFragmentation()) {
+        // A child break in a parallel flow doesn't affect whether we should
+        // break here or not.
+        if (container_builder_.HasInflowChildBreakInside()) {
+          // But if the break happened in the same flow, we'll now just finish
+          // layout of the fragment. No more siblings should be processed.
+          break;
+        }
+      }
     }
   }
 
+#if DCHECK_IS_ON()
+  // Assert that we have made actual progress. Breaking before we're done with
+  // all parallel flows from incoming break tokens means that we'll never get
+  // the opportunity to handle them again. We don't repropagate unhandled
+  // incoming break tokens, and there should be no need to.
+  //
+  // However, a column spanner forces all content preceding it to stay in the
+  // same flow, so we can (and must) skip the check. Even if IsAtBlockEnd() /
+  // IsInParallelBlockFlow() is true in such cases, it doesn't mean that a
+  // parallel flow is established.
+  if (!container_builder_.FoundColumnSpanner() &&
+      !container_builder_.ShouldForceSameFragmentationFlow()) {
+    if (const auto* inline_token = DynamicTo<InlineBreakToken>(entry.token)) {
+      DCHECK(!inline_token->IsInParallelBlockFlow());
+    } else if (const auto* block_token =
+                   DynamicTo<BlockBreakToken>(entry.token)) {
+      DCHECK(!block_token->IsAtBlockEnd());
+    }
+  }
+#endif
+
   if (child_iterator.NextChild(previous_inline_break_token).AtEnd()) {
+    // We've gone through all the children. This doesn't necessarily mean that
+    // we're done fragmenting, as there may be parallel flows [1] (visible
+    // overflow) still needing more space than what the current fragmentainer
+    // can provide. It does mean, though, that, for any future fragmentainers,
+    // we'll just be looking at the break tokens, if any, and *not* start laying
+    // out any nodes from scratch, since we have started/finished all the
+    // children, or at least created break tokens for them.
+    //
+    // [1] https://drafts.csswg.org/css-break/#parallel-flows
     container_builder_.SetHasSeenAllChildren();
   }
 
@@ -737,6 +907,10 @@ const LayoutResult* BlockLayoutAlgorithm::FinishLayout(
     intrinsic_block_size_ = std::max(
         intrinsic_block_size_, BorderScrollbarPadding().block_start +
                                    Node().EmptyLineBlockSize(GetBreakToken()));
+    if (constraint_space.IsInitialColumnBalancingPass()) {
+      container_builder_.PropagateTallestUnbreakableBlockSize(
+          intrinsic_block_size_);
+    }
     // Test [1][2] require baseline offset for empty editable.
     // [1] css3/flexbox/baseline-for-empty-line.html
     // [2] inline-block/contenteditable-baseline.html
@@ -835,6 +1009,18 @@ const LayoutResult* BlockLayoutAlgorithm::FinishLayout(
                                         ? end_margin_strut.QuirkyContainerSum()
                                         : end_margin_strut.Sum();
 
+      if (constraint_space.HasKnownFragmentainerBlockSize()) {
+        const LayoutUnit new_margin_strut_sum =
+            AdjustedMarginAfterFinalChildFragment(
+                container_builder_,
+                previous_inflow_position->logical_block_offset,
+                margin_strut_sum);
+        if (new_margin_strut_sum != margin_strut_sum) {
+          container_builder_.SetIsTruncatedByFragmentationLine();
+          margin_strut_sum = new_margin_strut_sum;
+        }
+      }
+
       // The trailing margin strut will be part of our intrinsic block size, but
       // only if there is something that separates the end margin strut from the
       // input margin strut (typically child content, block start
@@ -848,6 +1034,12 @@ const LayoutResult* BlockLayoutAlgorithm::FinishLayout(
           previous_inflow_position->logical_block_offset + margin_strut_sum);
     }
 
+    if (!ShouldIncludeBlockEndBorderPadding(container_builder_)) {
+      // The block-end edge isn't in this fragment. We either haven't got there
+      // yet, or we're past it (and are overflowing). So don't add trailing
+      // border/padding.
+      container_builder_.ClearBorderScrollbarPaddingBlockEnd();
+    }
     intrinsic_block_size_ += BorderScrollbarPadding().block_end;
     end_margin_strut = MarginStrut();
   } else {
@@ -874,9 +1066,29 @@ const LayoutResult* BlockLayoutAlgorithm::FinishLayout(
       intrinsic_block_size_,
       CalculateQuirkyBodyMarginBlockSum(end_margin_strut));
 
+  // In order to calculate the block-size for the fragment, we need to compare
+  // the combined intrinsic block-size of all fragments to e.g. specified
+  // block-size. We'll skip this part if this is a fragmentainer.
+  // Fragmentainers never have a specified block-size anyway, but, more
+  // importantly, adding consumed block-size, and then subtracting it again
+  // later (when setting the final fragment size) would produce incorrect
+  // results if the sum becomes "infinity", i.e. LayoutUnit::Max(). Skipping
+  // this will allow the total block-size of all the fragmentainers to become
+  // greater than LayoutUnit::Max(). This is important for column balancing, or
+  // we'd fail to finish very tall child content properly, ending up with too
+  // many fragmentainers, since the fragmentainers produced would be too short
+  // to fit as much as necessary. Basically: don't mess up (clamp) the measument
+  // we've already done.
+  LayoutUnit previously_consumed_block_size;
+  if (GetBreakToken() && !container_builder_.IsFragmentainerBoxType())
+      [[unlikely]] {
+    previously_consumed_block_size = GetBreakToken()->ConsumedBlockSize();
+  }
+
   // Recompute the block-axis size now that we know our content size.
   border_box_size.block_size = ComputeBlockSizeForFragment(
-      constraint_space, Node(), BorderPadding(), intrinsic_block_size_,
+      constraint_space, Node(), BorderPadding(),
+      previously_consumed_block_size + intrinsic_block_size_,
       border_box_size.inline_size);
   container_builder_.SetFragmentsTotalBlockSize(border_box_size.block_size);
 
@@ -902,8 +1114,10 @@ const LayoutResult* BlockLayoutAlgorithm::FinishLayout(
   //  - If we have a non-zero block-size (margins don't collapse through us).
   //  - If we have a break token. (Even if we are self-collapsing we position
   //    ourselves at the very start of the fragmentainer).
+  //  - We got interrupted by a column spanner.
   if (!container_builder_.BfcBlockOffset() &&
-      (border_box_size.block_size || GetBreakToken())) {
+      (border_box_size.block_size || GetBreakToken() ||
+       container_builder_.FoundColumnSpanner())) {
     if (!ResolveBfcBlockOffset(previous_inflow_position))
       return container_builder_.Abort(LayoutResult::kBfcBlockOffsetResolved);
     DCHECK(container_builder_.BfcBlockOffset());
@@ -914,7 +1128,12 @@ const LayoutResult* BlockLayoutAlgorithm::FinishLayout(
     // of its parent if:
     //  - The block-size differs from the intrinsic size.
     //  - The parent has a definite initial block-size.
-    if (border_box_size.block_size != intrinsic_block_size_ ||
+    //
+    // Note that, for block fragmentation, the values here all refer to the
+    // total block-size of all fragments combined, i.e. the "stitched" size.
+    const LayoutUnit stitched_intrinsic_block_size =
+        previously_consumed_block_size + intrinsic_block_size_;
+    if (border_box_size.block_size != stitched_intrinsic_block_size ||
         ComputeInitialBlockSizeForFragment(
             constraint_space, Node(), BorderPadding(), kIndefiniteSize,
             border_box_size.inline_size) != kIndefiniteSize) {
@@ -941,18 +1160,41 @@ const LayoutResult* BlockLayoutAlgorithm::FinishLayout(
       container_builder_.SetBfcBlockOffset(
           *constraint_space.ForcedBfcBlockOffset());
 
+      // Also make sure that this is treated as a valid class C breakpoint (if
+      // it is one).
       if (constraint_space.IsPushedByFloats()) {
         container_builder_.SetIsPushedByFloats();
       }
     }
   }
 
+  if (InvolvedInBlockFragmentation(container_builder_)) [[unlikely]] {
+    const BreakStatus status = FinalizeForFragmentation();
+    if (status != BreakStatus::kContinue) {
+      if (status == BreakStatus::kNeedsEarlierBreak) {
+        return container_builder_.Abort(LayoutResult::kNeedsEarlierBreak);
+      }
+      DCHECK_EQ(status, BreakStatus::kDisableFragmentation);
+      return container_builder_.Abort(LayoutResult::kDisableFragmentation);
+    }
+
+    // Read the intrinsic block-size back, since it may have been reduced due to
+    // fragmentation.
+    intrinsic_block_size_ = container_builder_.IntrinsicBlockSize();
+  } else {
+#if DCHECK_IS_ON()
+    // If we're not participating in a fragmentation context, no block
+    // fragmentation related fields should have been set.
+    container_builder_.CheckNoBlockFragmentation();
+#endif
+  }
+
   // At this point, perform any final table-cell adjustments needed.
   if (constraint_space.IsTableCell()) {
     FinalizeTableCellLayout(intrinsic_block_size_, &container_builder_);
   } else {
-    AlignBlockContent(Style(), unconstrained_intrinsic_block_size,
-                      container_builder_);
+    AlignBlockContent(Style(), GetBreakToken(),
+                      unconstrained_intrinsic_block_size, container_builder_);
   }
 
   container_builder_.HandleOofsAndSpecialDescendants();
@@ -978,8 +1220,29 @@ const LayoutResult* BlockLayoutAlgorithm::FinishLayout(
 
 void BlockLayoutAlgorithm::HandleOutOfFlowPositioned(
     const PreviousInflowPosition& previous_inflow_position,
-    const BlockNode& child) {
+    const BlockNode& child,
+    const BlockBreakToken* child_break_token) {
   DCHECK(child.IsOutOfFlowPositioned());
+
+  // Out-of-flow fragmentation is a special step that takes place after regular
+  // layout, so we should never resume anything here. However, we may have
+  // break-before tokens, when a column spanner is directly followed by an OOF.
+  DCHECK(!child_break_token || child_break_token->IsBreakBefore());
+
+  if (GetConstraintSpace().HasBlockFragmentation()) {
+    // Forced breaks cannot be specified directly on out-of-flow positioned
+    // elements, but if the preceding block has a forced break after, we need to
+    // break before it. Note that we really only need to do this if block-start
+    // offset is auto (but it's harmless to do it also when it's non-auto).
+    const EBreakBetween break_between =
+        container_builder_.JoinedBreakBetweenValue(EBreakBetween::kAuto);
+    if (IsForcedBreakValue(GetConstraintSpace(), break_between)) {
+      container_builder_.AddBreakBeforeChild(child, kBreakAppealPerfect,
+                                             /* is_forced_break */ true);
+      return;
+    }
+  }
+
   LogicalStaticPosition static_pos(
       LogicalOffset(BorderScrollbarPadding().inline_start,
                     previous_inflow_position.logical_block_offset));
@@ -1052,7 +1315,11 @@ void BlockLayoutAlgorithm::HandleOutOfFlowPositioned(
 
 void BlockLayoutAlgorithm::HandleFloat(
     const PreviousInflowPosition& previous_inflow_position,
-    BlockNode child) {
+    BlockNode child,
+    const BlockBreakToken* child_break_token) {
+  // If we're resuming layout, we must always know our position in the BFC.
+  DCHECK(!IsBreakInside(child_break_token) ||
+         container_builder_.BfcBlockOffset());
   const auto& constraint_space = GetConstraintSpace();
 
   // If we don't have a BFC block-offset yet, the "expected" BFC block-offset
@@ -1064,9 +1331,24 @@ void BlockLayoutAlgorithm::HandleFloat(
           ? NextBorderEdge(previous_inflow_position)
           : constraint_space.ExpectedBfcBlockOffset()};
 
+  if (constraint_space.HasBlockFragmentation()) {
+    // Forced breaks cannot be specified directly on floats, but if the
+    // preceding block has a forced break after, we need to break before this
+    // float.
+    const EBreakBetween break_between =
+        container_builder_.JoinedBreakBetweenValue(EBreakBetween::kAuto);
+    if (IsForcedBreakValue(constraint_space, break_between)) {
+      container_builder_.AddBreakBeforeChild(child, kBreakAppealPerfect,
+                                             /* is_forced_break */ true);
+      return;
+    }
+  }
+
   UnpositionedFloat unpositioned_float(
-      child, ChildAvailableSize(), PercentageSizeForChild(child),
-      origin_bfc_offset, constraint_space, Style());
+      child, child_break_token, ChildAvailableSize(),
+      PercentageSizeForChild(child), origin_bfc_offset, constraint_space,
+      Style(), FragmentainerCapacityForChildren(),
+      FragmentainerOffsetForChildren());
 
   if (!container_builder_.BfcBlockOffset()) {
     container_builder_.AddAdjoiningObjectTypes(
@@ -1083,6 +1365,25 @@ void BlockLayoutAlgorithm::HandleFloat(
 
   PositionedFloat positioned_float =
       PositionFloat(&unpositioned_float, &GetExclusionSpace());
+
+  if (positioned_float.minimum_space_shortage > LayoutUnit()) {
+    container_builder_.PropagateSpaceShortage(
+        positioned_float.minimum_space_shortage);
+    DCHECK_EQ(positioned_float.tallest_unbreakable_block_size, LayoutUnit());
+  } else if (positioned_float.tallest_unbreakable_block_size) {
+    container_builder_.PropagateTallestUnbreakableBlockSize(
+        positioned_float.tallest_unbreakable_block_size);
+  }
+
+  if (positioned_float.break_before_token) {
+    DCHECK(constraint_space.HasBlockFragmentation());
+    container_builder_.AddBreakToken(positioned_float.break_before_token,
+                                     /* is_in_parallel_flow */ true);
+    // After breaking before the float, carry on with layout of this
+    // container. The float constitutes a parallel flow, and there may be
+    // siblings that could still fit in the current fragmentainer.
+    return;
+  }
 
   DCHECK_EQ(positioned_float.layout_result->Status(), LayoutResult::kSuccess);
 
@@ -1117,7 +1418,7 @@ LayoutResult::EStatus BlockLayoutAlgorithm::HandleNewFormattingContext(
   const ComputedStyle& child_style = child.Style();
   const TextDirection direction = constraint_space.Direction();
   InflowChildData child_data =
-      ComputeChildData(*previous_inflow_position, child,
+      ComputeChildData(*previous_inflow_position, child, child_break_token,
                        /* is_new_fc */ true);
 
   LayoutUnit child_origin_line_offset =
@@ -1270,6 +1571,25 @@ LayoutResult::EStatus BlockLayoutAlgorithm::HandleNewFormattingContext(
         /* abort_if_cleared */ false, &child_bfc_offset, &resolved_margins);
   }
 
+  if (constraint_space.HasBlockFragmentation()) {
+    const bool has_container_separation =
+        has_break_opportunity_before_next_child_ ||
+        child_bfc_offset.block_offset > child_bfc_offset_estimate ||
+        layout_result->IsPushedByFloats();
+    const BreakStatus break_status = BreakBeforeChildIfNeeded(
+        child, *layout_result, previous_inflow_position,
+        child_bfc_offset.block_offset, has_container_separation);
+    if (break_status == BreakStatus::kBrokeBefore) {
+      return LayoutResult::kSuccess;
+    }
+    if (break_status == BreakStatus::kNeedsEarlierBreak) {
+      return LayoutResult::kNeedsEarlierBreak;
+    }
+
+    // If the child aborted layout, we cannot continue.
+    DCHECK_EQ(layout_result->Status(), LayoutResult::kSuccess);
+  }
+
   const auto& physical_fragment = layout_result->GetPhysicalFragment();
   LogicalFragment fragment(constraint_space.GetWritingDirection(),
                            physical_fragment);
@@ -1292,6 +1612,13 @@ LayoutResult::EStatus BlockLayoutAlgorithm::HandleNewFormattingContext(
   }
 
   UpdateLineClampAfterLayout(*layout_result, *previous_inflow_position);
+
+  if (constraint_space.HasBlockFragmentation() &&
+      !has_break_opportunity_before_next_child_) {
+    has_break_opportunity_before_next_child_ =
+        HasBreakOpportunityBeforeNextChild(physical_fragment,
+                                           child_break_token);
+  }
 
   return LayoutResult::kSuccess;
 }
@@ -1329,7 +1656,7 @@ const LayoutResult* BlockLayoutAlgorithm::LayoutNewFormattingContext(
   // means that we can find out if it's actually going to fit. If it doesn't
   // fit where it was laid out, and is pushed downwards, we'll lay out over
   // again, since a new BFC block offset could result in a new fragment size,
-  // e.g. when inline size is auto.
+  // e.g. when inline size is auto, or if we're block-fragmented.
   for (const auto& opportunity : opportunities) {
     if (abort_if_cleared &&
         origin_offset.block_offset < opportunity.rect.BlockStartOffset()) {
@@ -1399,8 +1726,9 @@ const LayoutResult* BlockLayoutAlgorithm::LayoutNewFormattingContext(
     // exclusion space.
     DCHECK(child_space.GetExclusionSpace().IsEmpty());
 
-    const LayoutResult* layout_result =
-        To<BlockNode>(child).Layout(child_space, child_break_token);
+    const LayoutResult* layout_result = LayoutBlockChild(
+        child_space, child_break_token, early_break_,
+        /* column_spanner_path */ nullptr, To<BlockNode>(child));
 
     // Since this child establishes a new formatting context, no exclusion space
     // should be returned.
@@ -1541,7 +1869,7 @@ LayoutResult::EStatus BlockLayoutAlgorithm::HandleInflow(
 
   // Perform layout on the child.
   InflowChildData child_data =
-      ComputeChildData(*previous_inflow_position, child,
+      ComputeChildData(*previous_inflow_position, child, child_break_token,
                        /* is_new_fc */ false);
   child_data.is_pushed_by_floats = is_pushed_by_floats;
   ConstraintSpace child_space = CreateConstraintSpaceForChild(
@@ -1550,8 +1878,9 @@ LayoutResult::EStatus BlockLayoutAlgorithm::HandleInflow(
       has_clearance_past_adjoining_floats,
       previous_inflow_position->block_end_annotation_space,
       previous_inflow_position->previous_sibling_block_end_annotation_space);
-  const LayoutResult* layout_result = LayoutInflow(
-      child_space, child_break_token, child, inline_child_layout_context);
+  const LayoutResult* layout_result =
+      LayoutInflow(child_space, child_break_token, early_break_,
+                   column_spanner_path_, child, inline_child_layout_context);
 
   // To save space of the stack when we recurse into |BlockNode::Layout|
   // above, the rest of this function is continued within |FinishInflow|.
@@ -1745,8 +2074,9 @@ LayoutResult::EStatus BlockLayoutAlgorithm::FinishInflow(
         /* has_clearance_past_adjoining_floats */ false,
         /* block_start_annotation_space */ LayoutUnit(),
         previous_inflow_position->previous_sibling_block_end_annotation_space);
-    layout_result = LayoutInflow(new_child_space, child_break_token, child,
-                                 inline_child_layout_context);
+    layout_result =
+        LayoutInflow(new_child_space, child_break_token, early_break_,
+                     column_spanner_path_, child, inline_child_layout_context);
 
     if (layout_result->Status() == LayoutResult::kBfcBlockOffsetResolved) {
       // Even a second layout pass may abort, if the BFC block offset initially
@@ -1769,7 +2099,8 @@ LayoutResult::EStatus BlockLayoutAlgorithm::FinishInflow(
           /* block_start_annotation_space */ LayoutUnit(),
           previous_inflow_position
               ->previous_sibling_block_end_annotation_space);
-      layout_result = LayoutInflow(final_child_space, child_break_token, child,
+      layout_result = LayoutInflow(final_child_space, child_break_token,
+                                   early_break_, column_spanner_path_, child,
                                    inline_child_layout_context);
     }
 
@@ -1781,6 +2112,61 @@ LayoutResult::EStatus BlockLayoutAlgorithm::FinishInflow(
 
   const std::optional<LayoutUnit> line_box_bfc_block_offset =
       layout_result->LineBoxBfcBlockOffset();
+
+  if (GetConstraintSpace().HasBlockFragmentation()) {
+    // If the BFC block-offset is known both for this container and for the
+    // child, breaking before may be possible, unless this is a resumed inline
+    // formatting context in a parallel block flow. There are situations where
+    // such parallel flows cannot be resumed, due to a float (that got pushed
+    // from a previous fragmentainer) taking up all the available space in the
+    // current fragmentainer, for instance. In such cases we'll just repropagate
+    // the break tokens, by obtaining them from inline_child_layout_context
+    // below.
+    const bool consider_breaking_before =
+        container_builder_.BfcBlockOffset() && child_bfc_block_offset &&
+        (!child.IsInline() || !child_break_token ||
+         !To<InlineBreakToken>(child_break_token)->IsInParallelBlockFlow());
+
+    if (consider_breaking_before) {
+      const bool is_line_box_pushed_by_floats =
+          line_box_bfc_block_offset &&
+          *line_box_bfc_block_offset > *child_bfc_block_offset;
+
+      // Floats only cause container separation for the outermost block child
+      // that gets pushed down (the container and the child may have adjoining
+      // block-start margins).
+      const bool has_container_separation =
+          has_break_opportunity_before_next_child_ ||
+          (!container_builder_.IsPushedByFloats() &&
+           (layout_result->IsPushedByFloats() || is_line_box_pushed_by_floats));
+
+      // If this is a line with a block-in-inline, use the result for the
+      // block-in-inline instead of that for the line. That's where we find the
+      // relevant info for block fragmentation considerations, including the
+      // block break token, if any.
+      const LayoutResult& layout_result_to_use =
+          container_builder_.LayoutResultForPropagation(*layout_result);
+
+      const BreakStatus break_status = BreakBeforeChildIfNeeded(
+          child, layout_result_to_use, previous_inflow_position,
+          line_box_bfc_block_offset.value_or(*child_bfc_block_offset),
+          has_container_separation);
+      if (break_status == BreakStatus::kBrokeBefore) {
+        return LayoutResult::kSuccess;
+      }
+      if (break_status == BreakStatus::kNeedsEarlierBreak) {
+        return LayoutResult::kNeedsEarlierBreak;
+      }
+    }
+
+    if (inline_child_layout_context) {
+      for (const auto& token :
+           inline_child_layout_context->ParallelFlowBreakTokens()) {
+        container_builder_.AddBreakToken(token.Get(),
+                                         /* is_in_parallel_flow */ true);
+      }
+    }
+  }
 
   // It is now safe to update our version of the exclusion space, and any
   // propagated adjoining floats.
@@ -1855,12 +2241,20 @@ LayoutResult::EStatus BlockLayoutAlgorithm::FinishInflow(
 
   UpdateLineClampAfterLayout(*layout_result, *previous_inflow_position);
 
+  if (GetConstraintSpace().HasBlockFragmentation() &&
+      !has_break_opportunity_before_next_child_) {
+    has_break_opportunity_before_next_child_ =
+        HasBreakOpportunityBeforeNextChild(physical_fragment,
+                                           child_break_token);
+  }
+
   return LayoutResult::kSuccess;
 }
 
 InflowChildData BlockLayoutAlgorithm::ComputeChildData(
     const PreviousInflowPosition& previous_inflow_position,
     LayoutInputNode child,
+    const BreakToken* child_break_token,
     bool is_new_fc) {
   DCHECK(child);
   DCHECK(!child.IsFloating());
@@ -1878,6 +2272,17 @@ InflowChildData BlockLayoutAlgorithm::ComputeChildData(
 
   LayoutUnit logical_block_offset =
       previous_inflow_position.logical_block_offset;
+
+  if (const auto* child_block_break_token =
+          DynamicTo<BlockBreakToken>(child_break_token)) [[unlikely]] {
+    AdjustMarginsForFragmentation(child_block_break_token, &margins);
+    if (child_block_break_token->IsForcedBreak()) {
+      // After a forced fragmentainer break we need to reset the margin strut,
+      // in case it was set to discard all margins (which is the default at
+      // breaks). Margins after a forced break should be retained.
+      margin_strut = MarginStrut();
+    }
+  }
 
   margin_strut.Append(margins.block_start,
                       child.Style().HasMarginBlockStartQuirk());
@@ -2021,6 +2426,25 @@ PreviousInflowPosition BlockLayoutAlgorithm::ComputeInflowPosition(
     last_non_self_collapsing_child_ = child;
   }
 
+  if (GetConstraintSpace().HasBlockFragmentation()) [[unlikely]] {
+    // If the child broke inside, don't apply any trailing margin, since it's
+    // only to be applied to the last fragment that's not in a parallel flow
+    // (due to overflow). While trailing margins are normally truncated at
+    // fragmentainer boundaries, so that whether or not we add such margins
+    // doesn't really make much of a difference, this isn't the case in the
+    // initial column balancing pass.
+    if (const auto* physical_fragment = DynamicTo<PhysicalBoxFragment>(
+            &layout_result.GetPhysicalFragment())) {
+      if (const BlockBreakToken* token = physical_fragment->GetBreakToken()) {
+        // TODO(mstensho): Don't apply the margin to all overflowing fragments
+        // (if any). It should only be applied after the fragment where we
+        // reached the block-end of the node.
+        if (!token->IsAtBlockEnd())
+          margin_strut = MarginStrut();
+      }
+    }
+  }
+
   // This flag is subtle, but in order to determine our size correctly we need
   // to check if our last child is self-collapsing, and it was affected by
   // clearance *or* an adjoining self-collapsing sibling was affected by
@@ -2077,6 +2501,243 @@ LayoutUnit BlockLayoutAlgorithm::PositionSelfCollapsingChildWithParentBfc(
   ApplyClearance(child_space, &child_bfc_block_offset);
 
   return child_bfc_block_offset;
+}
+
+void BlockLayoutAlgorithm::ConsumeRemainingFragmentainerSpace(
+    PreviousInflowPosition* previous_inflow_position) {
+  if (GetConstraintSpace().HasKnownFragmentainerBlockSize()) {
+    // The remaining part of the fragmentainer (the unusable space for child
+    // content, due to the break) should still be occupied by this
+    // container. Also encompass fragmentainer overflow (may be caused by
+    // monolithic content).
+    previous_inflow_position->logical_block_offset =
+        std::max(previous_inflow_position->logical_block_offset,
+                 FragmentainerSpaceLeftForChildren());
+  }
+}
+
+BreakStatus BlockLayoutAlgorithm::FinalizeForFragmentation() {
+  if (Node().IsTableCell()) {
+    // For table cells, prevent breaking before trailing box decorations, as
+    // that might disturb the row stretching machinery, causing an infinite
+    // loop. We'd add the stretch amount to the block-size to the content box of
+    // the table cell, even though we're past it.
+    container_builder_.SetShouldPreventBreakBeforeBlockEndDecorations(true);
+  }
+
+  if (Node().IsInlineFormattingContextRoot() && !early_break_ &&
+      GetConstraintSpace().HasBlockFragmentation()) {
+    if (container_builder_.HasInflowChildBreakInside() ||
+        first_overflowing_line_) {
+      if (first_overflowing_line_ &&
+          first_overflowing_line_ < container_builder_.LineCount()) {
+        int line_number;
+        if (fit_all_lines_) {
+          line_number = first_overflowing_line_;
+        } else {
+          // We managed to finish layout of all the lines for the node, which
+          // means that we won't have enough widows, unless we break earlier
+          // than where we overflowed.
+          int line_count = container_builder_.LineCount();
+          line_number = std::max(line_count - Style().Widows(),
+                                 std::min(line_count, int{Style().Orphans()}));
+        }
+        // We need to layout again, and stop at the right line number.
+        const auto* breakpoint = bindings::MakeGarbageCollected<EarlyBreak>(
+            line_number, kBreakAppealPerfect);
+        container_builder_.SetEarlyBreak(breakpoint);
+        return BreakStatus::kNeedsEarlierBreak;
+      }
+    } else {
+      // Everything could fit in the current fragmentainer, but, depending on
+      // what comes after, the best location to break at may be between two of
+      // our lines.
+      UpdateEarlyBreakBetweenLines();
+    }
+  }
+
+  if (container_builder_.IsFragmentainerBoxType()) {
+    return FinishFragmentationForFragmentainer(&container_builder_);
+  }
+
+  return FinishFragmentation(&container_builder_);
+}
+
+BreakStatus BlockLayoutAlgorithm::BreakBeforeChildIfNeeded(
+    LayoutInputNode child,
+    const LayoutResult& layout_result,
+    PreviousInflowPosition* previous_inflow_position,
+    LayoutUnit bfc_block_offset,
+    bool has_container_separation) {
+  DCHECK(GetConstraintSpace().HasBlockFragmentation());
+
+  // If the BFC offset is unknown, there's nowhere to break, since there's no
+  // non-empty child content yet (as that would have resolved the BFC offset).
+  DCHECK(container_builder_.BfcBlockOffset());
+
+  LayoutUnit fragmentainer_block_offset =
+      FragmentainerOffsetAtBfc(container_builder_) + bfc_block_offset -
+      layout_result.AnnotationBlockOffsetAdjustment();
+
+  if (has_container_separation) {
+    EBreakBetween break_between =
+        CalculateBreakBetweenValue(child, layout_result, container_builder_);
+    if (IsForcedBreakValue(GetConstraintSpace(), break_between)) {
+      BreakBeforeChild(child, &layout_result, fragmentainer_block_offset,
+                       FragmentainerCapacityForChildren(), kBreakAppealPerfect,
+                       /* is_forced_break */ true, &container_builder_);
+      ConsumeRemainingFragmentainerSpace(previous_inflow_position);
+      return BreakStatus::kBrokeBefore;
+    }
+  }
+
+  BreakAppeal appeal_before =
+      CalculateBreakAppealBefore(GetConstraintSpace(), child, layout_result,
+                                 container_builder_, has_container_separation);
+
+  // Attempt to move past the break point, and if we can do that, also assess
+  // the appeal of breaking there, even if we didn't.
+  if (MovePastBreakpoint(child, layout_result, fragmentainer_block_offset,
+                         appeal_before)) {
+    return BreakStatus::kContinue;
+  }
+
+  // Figure out where to insert a soft break. It will either be before this
+  // child, or before an earlier sibling, if there's a more appealing breakpoint
+  // there.
+
+  // Handle line boxes - propagate space shortage and attempt to honor orphans
+  // and widows (or detect violations). Skip this part if we didn't produce a
+  // fragment (status != kSuccess). The latter happens with BR clear=all if we
+  // need to push it to a later fragmentainer to get past floats. BR clear="all"
+  // adds clearance *after* the contents (the line), unlike regular CSS
+  // clearance, which adds clearance *before* the contents). To handle this
+  // corner-case as simply as possible, we'll break (line-wise AND block-wise)
+  // before a BR clear=all element, and add it in the fragmentainer where the
+  // relevant floats end. This means that we might get an additional line box
+  // (to simply hold the BR clear=all), that should be ignored as far as orphans
+  // and widows are concerned. Just give up instead, and break before it.
+  //
+  // Orphans and widows affect column balancing, and if we get imperfect breaks
+  // (such as widows / orphans violations), we'll attempt to stretch the
+  // columns, and without this exception for BR clear=all, we'd end up
+  // stretching to fit the entire float(s) (that could otherwise be broken
+  // nicely into fragments) in a single column.
+  if (child.IsInline() && layout_result.Status() == LayoutResult::kSuccess) {
+    if (!first_overflowing_line_) {
+      // We're at the first overflowing line. This is the space shortage that
+      // we are going to report. We do this in spite of not yet knowing
+      // whether breaking here would violate orphans and widows requests. This
+      // approach may result in a lower space shortage than what's actually
+      // true, which leads to more layout passes than we'd otherwise
+      // need. However, getting this optimal for orphans and widows would
+      // require an additional piece of machinery. This case should be rare
+      // enough (to worry about performance), so let's focus on code
+      // simplicity instead.
+      PropagateSpaceShortage(&layout_result, fragmentainer_block_offset,
+                             FragmentainerCapacityForChildren(),
+                             &container_builder_);
+    }
+    // Attempt to honor orphans and widows requests.
+    if (int line_count = container_builder_.LineCount()) {
+      if (!first_overflowing_line_) {
+        first_overflowing_line_ = line_count;
+      }
+      bool is_first_fragment = !GetBreakToken();
+      // Figure out how many lines we need before the break. That entails to
+      // attempt to honor the orphans request.
+      int minimum_line_count = Style().Orphans();
+      if (!is_first_fragment) {
+        // If this isn't the first fragment, it means that there's a break both
+        // before and after this fragment. So what was seen as trailing widows
+        // in the previous fragment is essentially orphans for us now.
+        minimum_line_count =
+            std::max(minimum_line_count, int{Style().Widows()});
+      }
+      if (line_count < minimum_line_count) {
+        // Not enough orphans. Our only hope is if we can break before the start
+        // of this block to improve on the situation. That's not something we
+        // can determine at this point though. Permit the break, but mark it as
+        // undesirable.
+        if (appeal_before > kBreakAppealViolatingOrphansAndWidows) {
+          appeal_before = kBreakAppealViolatingOrphansAndWidows;
+        }
+      } else {
+        // There are enough lines before the break. Try to make sure that
+        // there'll be enough lines after the break as well. Attempt to honor
+        // the widows request.
+        DCHECK_GE(line_count, first_overflowing_line_);
+        // If this is a block-in-inline, the layout result is for the block, not
+        // its containing dummy line. So we cannot assume that everything is
+        // PhysicalLineBoxFragment here.
+        const auto* line_box = DynamicTo<PhysicalLineBoxFragment>(
+            &layout_result.GetPhysicalFragment());
+        int widows_found = line_count - first_overflowing_line_ + 1;
+        if (widows_found < Style().Widows() ||
+            (line_box && line_box->IsEmptyLineBox())) {
+          // Although we're out of space, we have to continue layout to figure
+          // out exactly where to break in order to honor the widows
+          // request. We'll make sure that we're going to leave at least as many
+          // lines as specified by the 'widows' property for the next fragment
+          // (if at all possible), which means that lines that could fit in the
+          // current fragment (that we have already laid out) may have to be
+          // saved for the next fragment. Ignore empty line boxes for these
+          // purposes. Empty line boxes may be created e.g. for floats, but they
+          // should not affect widows calculation.
+          return BreakStatus::kContinue;
+        }
+
+        // We have determined that there are plenty of lines for the next
+        // fragment, so we can just break exactly where we ran out of space,
+        // rather than pushing some of the line boxes over to the next fragment.
+      }
+      fit_all_lines_ = true;
+    }
+  }
+
+  if (!AttemptSoftBreak(child, &layout_result, fragmentainer_block_offset,
+                        FragmentainerCapacityForChildren(), appeal_before,
+                        &container_builder_)) {
+    return BreakStatus::kNeedsEarlierBreak;
+  }
+
+  ConsumeRemainingFragmentainerSpace(previous_inflow_position);
+  return BreakStatus::kBrokeBefore;
+}
+
+void BlockLayoutAlgorithm::UpdateEarlyBreakBetweenLines() {
+  // We shouldn't be here if we already know where to break.
+  DCHECK(!early_break_);
+
+  // If something in this flow already broke, it's a little too late to look for
+  // breakpoints.
+  DCHECK(!container_builder_.HasInflowChildBreakInside());
+
+  int line_count = container_builder_.LineCount();
+  if (line_count < 2) {
+    return;
+  }
+  // We can break between two of the lines if we have to. Calculate the best
+  // line number to break before, and the appeal of such a breakpoint.
+  int line_number = std::max(line_count - Style().Widows(),
+                             std::min(line_count - 1, int{Style().Orphans()}));
+  BreakAppeal appeal = kBreakAppealPerfect;
+  if (line_number < Style().Orphans() ||
+      line_count - line_number < Style().Widows()) {
+    // Not enough lines in this container to satisfy the orphans and/or widows
+    // requirement. If we break before the last line (i.e. the last possible
+    // class B breakpoint), we'll fit as much as possible, and that's the best
+    // we can do.
+    line_number = line_count - 1;
+    appeal = kBreakAppealViolatingOrphansAndWidows;
+  }
+  if (container_builder_.HasEarlyBreak() &&
+      container_builder_.GetEarlyBreak().GetBreakAppeal() > appeal) {
+    return;
+  }
+  const auto* breakpoint =
+      bindings::MakeGarbageCollected<EarlyBreak>(line_number, appeal);
+  container_builder_.SetEarlyBreak(breakpoint);
 }
 
 BoxStrut BlockLayoutAlgorithm::CalculateMargins(
@@ -2358,6 +3019,39 @@ ConstraintSpace BlockLayoutAlgorithm::CreateConstraintSpaceForChild(
       // This container, or an ancestor, truncates end margins. This affects
       // margins after last non-self-collapsing descendants.
       builder.SetShouldForceMarginTrimEnd();
+    }
+  }
+
+  if (constraint_space.HasBlockFragmentation()) {
+    LayoutUnit fragmentainer_offset_delta;
+    // We need to keep track of our block-offset within the fragmentation
+    // context, to be able to tell where the fragmentation line is (i.e. where
+    // to break).
+    if (is_new_fc) {
+      fragmentainer_offset_delta =
+          *child_bfc_block_offset - constraint_space.ExpectedBfcBlockOffset();
+    } else {
+      fragmentainer_offset_delta = builder.ExpectedBfcBlockOffset() -
+                                   constraint_space.ExpectedBfcBlockOffset();
+    }
+    SetupSpaceBuilderForFragmentation(container_builder_, child,
+                                      fragmentainer_offset_delta, &builder);
+
+    if (!is_new_fc && constraint_space.IsInColumnBfc()) {
+      // Need to keep track of whether we're in the same formatting context as a
+      // column, in order to determine whether column-span:all applies on a
+      // descendant.
+      builder.SetIsInColumnBfc();
+    }
+
+    // If there's a child break inside (typically in a parallel flow, or we
+    // would have finished layout by now), we need to produce more
+    // fragmentainers, before we can insert any column spanners, so that
+    // everything that is supposed to come before the spanner actually ends up
+    // there.
+    if (constraint_space.IsPastBreak() ||
+        container_builder_.HasInsertedChildBreak()) {
+      builder.SetIsPastBreak();
     }
   }
 

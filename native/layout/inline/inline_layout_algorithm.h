@@ -56,6 +56,7 @@
 
 namespace mitto {
 
+class ColumnSpannerPath;
 class ExclusionSpace;
 class InlineChildLayoutContext;
 class InlineItem;
@@ -75,9 +76,8 @@ struct LineLayoutOpportunity;
 //
 // Uses LineBreaker to find InlineItems to form a line.
 //
-// Blink's algorithm also fits text (`text-fit`), places ruby annotations and
-// the initial letter, and breaks floats across fragmentainers; none of those is
-// laid out here yet.
+// Blink's algorithm also fits text (`text-fit`) and places the initial letter,
+// neither of which is laid out here yet.
 class InlineLayoutAlgorithm final
     : public LayoutAlgorithm<InlineNode,
                              LineBoxFragmentBuilder,
@@ -86,6 +86,7 @@ class InlineLayoutAlgorithm final
   InlineLayoutAlgorithm(InlineNode,
                         const ConstraintSpace&,
                         const InlineBreakToken*,
+                        const ColumnSpannerPath*,
                         InlineChildLayoutContext* context);
   ~InlineLayoutAlgorithm();
 
@@ -138,10 +139,15 @@ class InlineLayoutAlgorithm final
   // Trims the over and the under sides of the line for `text-box-trim`.
   void ApplyTextBoxTrim(LineInfo&, bool is_truncated);
 
-  void AddAnyClearanceAfterLine(const LineInfo&);
+  // Add any trailing clearance requested by a BR 'clear' attribute on the line.
+  // Return true if this was successful (this also includes cases where there is
+  // no clearance needed). Return false if the floats that we need to clear past
+  // will be resumed in a subsequent fragmentainer.
+  bool AddAnyClearanceAfterLine(const LineInfo&);
 
   InlineLayoutStateStack* box_states_;
   InlineChildLayoutContext* context_;
+  const ColumnSpannerPath* column_spanner_path_;
 
   MarginStrut end_margin_strut_;
 

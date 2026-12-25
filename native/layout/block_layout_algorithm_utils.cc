@@ -9,6 +9,7 @@
 #include "mitto/layout/block_node.h"
 #include "mitto/layout/box_fragment_builder.h"
 #include "mitto/layout/exclusions/exclusion_space.h"
+#include "mitto/layout/fragmentation_utils.h"
 #include "mitto/layout/length_utils.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/length_functions.h"
@@ -164,8 +165,14 @@ BlockContentAlignment ComputeContentAlignmentForTableCell(
 }
 
 void AlignBlockContent(const ComputedStyle& style,
+                       const BlockBreakToken* break_token,
                        LayoutUnit content_block_size,
                        BoxFragmentBuilder& builder) {
+  if (IsBreakInside(break_token)) {
+    // Do nothing for the second or later fragments.
+    return;
+  }
+
   LayoutUnit free_space = builder.FragmentBlockSize() - content_block_size;
   if (style.AlignContentBlockCenter()) {
     // Buttons have safe alignment.
@@ -174,6 +181,12 @@ void AlignBlockContent(const ComputedStyle& style,
     }
     builder.MoveChildrenInDirection(free_space / 2,
                                     /*is_block_direction=*/true);
+    return;
+  }
+
+  if (!ShouldIncludeBlockEndBorderPadding(builder)) {
+    // Do nothing for the first fragment without block-end border and padding.
+    // See css/css-align/blocks/align-content-block-break-overflow-010.html
     return;
   }
 

@@ -371,16 +371,26 @@ class BoxFragmentBuilder final : public FragmentBuilder {
     return *early_break_;
   }
 
-  // Set if a box that spans all the columns ended the layout in them.
-  void SetColumnSpannerPath(const ColumnSpannerPath& spanner_path) {
-    column_spanner_path_ = &spanner_path;
+  // If a box that spans all the columns is found when there are breaks in
+  // parallel flows, those have to be finished before the spanner is handled. In
+  // such cases `has_column_spanner_` may be true while `column_spanner_path_`
+  // is not set.
+  void SetHasColumnSpanner() {
+    has_column_spanner_ = true;
 
     // Adding a spanner automatically counts as an in-flow child break (no
     // content that's defined after it should appear in columns preceding it),
     // even if the container might be in a parallel flow.
     has_inflow_child_break_inside_ = true;
   }
-  bool FoundColumnSpanner() const { return column_spanner_path_; }
+  void SetColumnSpannerPath(const ColumnSpannerPath& spanner_path) {
+    column_spanner_path_ = &spanner_path;
+    SetHasColumnSpanner();
+  }
+  bool FoundColumnSpanner() const {
+    DCHECK(has_column_spanner_ || !column_spanner_path_);
+    return has_column_spanner_;
+  }
   void SetIsEmptySpannerParent(bool is_empty_spanner_parent) {
     DCHECK(FoundColumnSpanner());
     is_empty_spanner_parent_ = is_empty_spanner_parent;
@@ -391,6 +401,14 @@ class BoxFragmentBuilder final : public FragmentBuilder {
   void SetShouldForceSameFragmentationFlow() {
     should_force_same_fragmentation_flow_ = true;
   }
+  bool ShouldForceSameFragmentationFlow() const {
+    return should_force_same_fragmentation_flow_;
+  }
+
+#if DCHECK_IS_ON()
+  // Nothing here was set for a layout that takes no part in fragmentation.
+  void CheckNoBlockFragmentation() const;
+#endif
 
   void SetHasForcedBreak() {
     has_forced_break_ = true;
@@ -557,6 +575,7 @@ class BoxFragmentBuilder final : public FragmentBuilder {
   bool is_block_size_for_fragmentation_clamped_ = false;
   bool is_monolithic_ = true;
   bool is_truncated_by_fragmentation_line_ = false;
+  bool has_column_spanner_ = false;
   bool is_empty_spanner_parent_ = false;
   bool should_force_same_fragmentation_flow_ = false;
   bool should_clone_box_end_decorations_ = false;

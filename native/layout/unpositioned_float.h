@@ -9,7 +9,9 @@
 #ifndef MITTO_LAYOUT_UNPOSITIONED_FLOAT_H_
 #define MITTO_LAYOUT_UNPOSITIONED_FLOAT_H_
 
+#include "mitto/geometry/layout_unit.h"
 #include "mitto/layout/block_node.h"
+#include "mitto/layout/constraint_space.h"
 #include "mitto/layout/geometry/bfc_offset.h"
 #include "mitto/layout/geometry/box_strut.h"
 #include "mitto/layout/geometry/logical_size.h"
@@ -18,7 +20,7 @@
 
 namespace mitto {
 
-class ConstraintSpace;
+class BlockBreakToken;
 class LayoutResult;
 
 struct UnpositionedFloat final {
@@ -26,25 +28,34 @@ struct UnpositionedFloat final {
 
  public:
   UnpositionedFloat(BlockNode node,
+                    const BlockBreakToken* token,
                     const LogicalSize& available_size,
                     const LogicalSize& percentage_size,
                     const BfcOffset& origin_bfc_offset,
                     const ConstraintSpace& parent_space,
-                    const ComputedStyle& parent_style)
+                    const ComputedStyle& parent_style,
+                    LayoutUnit fragmentainer_block_size,
+                    LayoutUnit fragmentainer_block_offset)
       : node(node),
+        token(token),
         available_size(available_size),
         percentage_size(percentage_size),
         origin_bfc_offset(origin_bfc_offset),
         parent_space(parent_space),
-        parent_style(parent_style) {}
+        parent_style(parent_style),
+        fragmentainer_block_size(fragmentainer_block_size),
+        fragmentainer_block_offset(fragmentainer_block_offset) {}
 
   BlockNode node;
+  const BlockBreakToken* token = nullptr;
 
   const LogicalSize available_size;
   const LogicalSize percentage_size;
   const BfcOffset origin_bfc_offset;
   const ConstraintSpace& parent_space;
   const ComputedStyle& parent_style;
+  LayoutUnit fragmentainer_block_size;
+  LayoutUnit fragmentainer_block_offset;
 
   // layout_result and margins are used as a cache when measuring the
   // inline_size of a float in an inline context.
@@ -60,6 +71,18 @@ struct UnpositionedFloat final {
   }
   EClear ClearType(TextDirection direction) const {
     return node.Style().Clear(direction);
+  }
+
+  // Same as mitto::FragmentainerSpaceLeft(), but with a different signature.
+  LayoutUnit FragmentainerSpaceLeft() const {
+    const LayoutUnit space =
+        fragmentainer_block_size - fragmentainer_block_offset;
+    return space.ClampNegativeToZero();
+  }
+
+  // Same as mitto::FragmentainerOffsetAtBfc(), but with a different signature.
+  LayoutUnit FragmentainerOffsetAtBfc() const {
+    return fragmentainer_block_offset - parent_space.ExpectedBfcBlockOffset();
   }
 };
 

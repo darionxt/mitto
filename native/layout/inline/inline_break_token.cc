@@ -35,6 +35,15 @@ const InlineBreakToken* InlineBreakToken::Create(
       sub_break_token, ruby_data);
 }
 
+// static
+const InlineBreakToken* InlineBreakToken::CreateForParallelBlockFlow(
+    InlineNode node,
+    const InlineItemTextIndex& start,
+    const BlockBreakToken& child_break_token) {
+  return Create(node, &node.Style(), start, kIsInParallelBlockFlow,
+                &child_break_token);
+}
+
 InlineBreakToken::InlineBreakToken(base::PassKey<InlineBreakToken>,
                                    InlineNode node,
                                    const ComputedStyle* style,
@@ -52,7 +61,7 @@ InlineBreakToken::InlineBreakToken(base::PassKey<InlineBreakToken>,
 InlineBreakToken::~InlineBreakToken() = default;
 
 bool InlineBreakToken::IsInParallelFlow() const {
-  return false;
+  return IsInParallelBlockFlow();
 }
 
 void InlineBreakToken::Trace(cppgc::Visitor* visitor) const {

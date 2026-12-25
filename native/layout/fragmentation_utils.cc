@@ -1274,6 +1274,7 @@ LayoutUnit BlockSizeForFragmentation(
   // Ruby annotations do not take up space in the line box, so we need this to
   // make sure that we don't let them cross the fragmentation line without
   // noticing.
+  block_size += result.AnnotationBlockOffsetAdjustment();
   LayoutUnit annotation_overflow = result.AnnotationOverflow();
   if (annotation_overflow > LayoutUnit()) {
     block_size += annotation_overflow;

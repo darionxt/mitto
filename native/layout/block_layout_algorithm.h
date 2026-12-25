@@ -19,6 +19,7 @@
 #include "mitto/layout/block_node.h"
 #include "mitto/layout/box_fragment_builder.h"
 #include "mitto/layout/exclusions/exclusion_space.h"
+#include "mitto/layout/fragmentation_utils.h"
 #include "mitto/layout/geometry/margin_strut.h"
 #include "mitto/layout/inline/inline_child_layout_context.h"
 #include "mitto/layout/inline/inline_node.h"
@@ -29,6 +30,7 @@
 
 namespace mitto {
 
+class ColumnSpannerPath;
 class ConstraintSpace;
 class InlineBreakToken;
 class LogicalFragment;
@@ -143,6 +145,7 @@ class BlockLayoutAlgorithm
   // @return Estimated BFC block offset for the "to be layout" child.
   InflowChildData ComputeChildData(const PreviousInflowPosition&,
                                    LayoutInputNode,
+                                   const BreakToken* child_break_token,
                                    bool is_new_fc);
 
   PreviousInflowPosition ComputeInflowPosition(
@@ -168,9 +171,37 @@ class BlockLayoutAlgorithm
       const InflowChildData& child_data,
       const LayoutResult&) const;
 
+  // Consume all remaining fragmentainer space. This happens when we decide to
+  // break before a child.
+  //
+  // https://www.w3.org/TR/css-break-3/#box-splitting
+  void ConsumeRemainingFragmentainerSpace(PreviousInflowPosition*);
+
+  // Final adjustments before fragment creation. We need to prevent the fragment
+  // from crossing fragmentainer boundaries, and rather create a break token if
+  // we're out of space. As part of finalizing we may also discover that we need
+  // to abort layout, because we've run out of space at a less-than-ideal
+  // location. In this case, something other than kContinue will be returned.
+  BreakStatus FinalizeForFragmentation();
+
+  // Insert a fragmentainer break before the child if necessary.
+  // See `::mitto::BreakBeforeChildIfNeeded()` for more documentation.
+  BreakStatus BreakBeforeChildIfNeeded(LayoutInputNode child,
+                                       const LayoutResult&,
+                                       PreviousInflowPosition*,
+                                       LayoutUnit bfc_block_offset,
+                                       bool has_container_separation);
+
+  // Look for a better breakpoint (than we already have) between lines (i.e. a
+  // class B breakpoint), and store it.
+  void UpdateEarlyBreakBetweenLines();
+
   void HandleOutOfFlowPositioned(const PreviousInflowPosition&,
-                                 const BlockNode&);
-  void HandleFloat(const PreviousInflowPosition&, BlockNode);
+                                 const BlockNode&,
+                                 const BlockBreakToken*);
+  void HandleFloat(const PreviousInflowPosition&,
+                   BlockNode,
+                   const BlockBreakToken*);
 
   // This uses the LayoutOpporunityIterator to position the fragment.
   //
@@ -325,6 +356,10 @@ class BlockLayoutAlgorithm
   LogicalSize child_percentage_size_;
   LogicalSize replaced_child_percentage_size_;
 
+  // Leads to the box that spans all the columns, if this layout is there to get
+  // to it.
+  const ColumnSpannerPath* column_spanner_path_ = nullptr;
+
   // The last in-flow child laid out that isn't self-collapsing. If trailing
   // margins are to be trimmed, the outgoing block-end margin from this child is
   // where to start trimming.
@@ -342,6 +377,11 @@ class BlockLayoutAlgorithm
   // Intrinsic block size based on child layout and containment.
   LayoutUnit intrinsic_block_size_;
 
+  // The line box index at which we ran out of space. This where we'll actually
+  // end up breaking, unless we determine that we should break earlier in order
+  // to satisfy the widows request.
+  int first_overflowing_line_ = 0;
+
   // How many lines `-webkit-line-clamp` still shows, if it applies. It is below
   // 0 if there is something past the last one.
   std::optional<int> lines_until_clamp_;
@@ -351,6 +391,18 @@ class BlockLayoutAlgorithm
   std::optional<PreviousInflowPosition> previous_inflow_position_when_clamped_;
   // Set in another layout that goes without clamping.
   bool ignore_line_clamp_ : 1 = false;
+
+  // Set if we should fit as many lines as there's room for, i.e. no early
+  // break. In that case we'll break before first_overflowing_line_. In this
+  // case there'll either be enough widows for the next fragment, or we have
+  // determined that we're unable to fulfill the widows request.
+  bool fit_all_lines_ : 1 = false;
+
+  // This will be set during block fragmentation, normally once we've processed
+  // the first in-flow child of a container (but there are some exceptions to
+  // this). It is used to check if we're at a valid class A or B breakpoint
+  // (between block-level siblings or line box siblings).
+  bool has_break_opportunity_before_next_child_ : 1 = false;
 
   // Set if we're resuming layout of a node that has already produced fragments.
   bool is_resuming_ : 1 = false;

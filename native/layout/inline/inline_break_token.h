@@ -65,6 +65,7 @@ class InlineBreakToken final : public BreakToken {
     kHasClonedBoxDecorations = 1 << 2,
     kIsPastFirstFormattedLine = 1 << 3,
     kIsLineClampDisplacedLine = 1 << 4,
+    kIsInParallelBlockFlow = 1 << 5,
   };
 
   // Creates a break token for a node which did fragment, and can potentially
@@ -76,6 +77,15 @@ class InlineBreakToken final : public BreakToken {
       unsigned flags /* InlineBreakTokenFlags */,
       const BlockBreakToken* sub_break_token = nullptr,
       const RubyBreakTokenData* ruby_data = nullptr);
+
+  // Wrap a block break token inside an inline break token. The block break
+  // token may for instance be for a float inside an inline formatting context.
+  // Wrapping it inside an inline break token makes it possible to resume and
+  // place it correctly inside any inline ancestors.
+  static const InlineBreakToken* CreateForParallelBlockFlow(
+      InlineNode node,
+      const InlineItemTextIndex& start,
+      const BlockBreakToken& child_break_token);
 
   // The style at the end of this break token. The next line should start with
   // this style.
@@ -105,7 +115,7 @@ class InlineBreakToken final : public BreakToken {
 
   bool IsForcedBreak() const { return flags_ & kIsForcedBreak; }
 
-  // The BreakToken when a block-in-inline is block-fragmented.
+  // The BreakToken when a block-in-inline or float is block-fragmented.
   const BlockBreakToken* GetBlockBreakToken() const {
     return sub_break_token_.Get();
   }
@@ -126,7 +136,10 @@ class InlineBreakToken final : public BreakToken {
     return flags_ & kIsPastFirstFormattedLine;
   }
 
-  // There are no fragmentainers, so no parallel flows.
+  // True if this is to be resumed in a parallel fragmentation flow.
+  // https://www.w3.org/TR/css-break-3/#parallel-flows
+  bool IsInParallelBlockFlow() const { return flags_ & kIsInParallelBlockFlow; }
+
   bool IsInParallelFlow() const override;
 
   InlineBreakToken(base::PassKey<InlineBreakToken>,

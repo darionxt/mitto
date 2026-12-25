@@ -154,6 +154,13 @@ class LayoutResult final : public cppgc::GarbageCollected<LayoutResult> {
     return intrinsic_block_size_;
   }
 
+  // Return the adjustment baked into the fragment's block-offset that's caused
+  // by ruby annotations.
+  LayoutUnit AnnotationBlockOffsetAdjustment() const {
+    return rare_data_ ? rare_data_->annotation_block_offset_adjustment
+                      : LayoutUnit();
+  }
+
   // How much the annotations of a line overflow from it at the block-end side.
   // This never is negative.
   LayoutUnit AnnotationOverflow() const {
@@ -364,6 +371,7 @@ class LayoutResult final : public cppgc::GarbageCollected<LayoutResult> {
     std::optional<LayoutUnit> clearance_after_line;
     LogicalOffset oof_positioned_offset;
     BoxStrut oof_insets_for_get_computed_style;
+    LayoutUnit annotation_block_offset_adjustment;
     LayoutUnit annotation_overflow;
     LayoutUnit block_end_annotation_space;
   };

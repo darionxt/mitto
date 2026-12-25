@@ -76,7 +76,9 @@
 namespace mitto {
 
 class BlockBreakToken;
+class ColumnSpannerPath;
 class ConstraintSpace;
+class EarlyBreak;
 class LayoutResult;
 class MeasureCache;
 class PhysicalBoxFragment;
@@ -257,6 +259,8 @@ class LayoutBox : public LayoutBoxModelObject {
   const LayoutResult* CachedLayoutResult(
       const ConstraintSpace& new_space,
       const BlockBreakToken* break_token,
+      const EarlyBreak* early_break,
+      const ColumnSpannerPath* column_spanner_path,
       std::optional<FragmentGeometry>* initial_fragment_geometry,
       LayoutCacheStatus* out_cache_status);
 

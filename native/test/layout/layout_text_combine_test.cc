@@ -105,7 +105,7 @@ std::vector<std::u16string> BreakLines(LayoutBlockFlow& block,
   do {
     LineBreaker line_breaker(node, LineBreakerMode::kContent, space,
                              line_opportunity, leading_floats, break_token,
-                             &exclusion_space);
+                             /*column_spanner_path=*/nullptr, &exclusion_space);
     line_breaker.NextLine(&line_info);
     if (line_info.Results().empty()) {
       break;

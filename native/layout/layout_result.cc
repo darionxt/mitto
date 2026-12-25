@@ -136,6 +136,10 @@ LayoutResult::LayoutResult(base::PassKey<LineBoxFragmentBuilder>,
     EnsureRareData().line_box_bfc_block_offset =
         builder->line_box_bfc_block_offset_;
   }
+  if (builder->annotation_block_offset_adjustment_) {
+    EnsureRareData().annotation_block_offset_adjustment =
+        builder->annotation_block_offset_adjustment_;
+  }
   if (builder->annotation_overflow_ > LayoutUnit()) {
     EnsureRareData().annotation_overflow = builder->annotation_overflow_;
   }

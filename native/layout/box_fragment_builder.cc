@@ -418,6 +418,20 @@ void BoxFragmentBuilder::MoveChildrenInDirection(LayoutUnit offset,
   }
 }
 
+#if DCHECK_IS_ON()
+void BoxFragmentBuilder::CheckNoBlockFragmentation() const {
+  DCHECK(!ShouldBreakInsideForContent());
+  DCHECK(!HasInflowChildBreakInside());
+  DCHECK(!DidBreakSelf());
+  DCHECK(!has_forced_break_);
+  DCHECK_EQ(minimal_space_shortage_, kIndefiniteSize);
+  if (!GetConstraintSpace().ShouldPropagateChildBreakValues()) {
+    DCHECK(!initial_break_before_);
+    DCHECK_EQ(previous_break_after_, EBreakBetween::kAuto);
+  }
+}
+#endif
+
 void BoxFragmentBuilder::PropagateBreakInfo(
     const LayoutResult& child_layout_result,
     LogicalOffset offset) {
@@ -426,7 +440,8 @@ void BoxFragmentBuilder::PropagateBreakInfo(
 
   // Include the bounds of this child (in the block direction).
   const LayoutUnit block_end_in_container =
-      offset.block_offset +
+      offset.block_offset -
+      child_layout_result.AnnotationBlockOffsetAdjustment() +
       BlockSizeForFragmentation(child_layout_result, GetWritingDirection());
 
   block_size_for_fragmentation_ =
