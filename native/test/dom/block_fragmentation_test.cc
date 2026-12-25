@@ -53,6 +53,10 @@ namespace {
 // How wide each column is.
 constexpr int kColumnWidth = 100;
 
+// A flow is a formatting context of its own, as what holds columns is.
+constexpr std::u16string_view kFlowSheet =
+    u"<style>[id*=flow] { display: flow-root }</style>";
+
 std::string ToText(LayoutUnit value) {
   return base::NumberToString(value.ToDouble());
 }
@@ -77,7 +81,7 @@ void AppendContent(const PhysicalBoxFragment& fragment,
 class DocumentWithFlows {
  public:
   explicit DocumentWithFlows(std::u16string_view markup)
-      : document_(markup),
+      : document_(base::StrCat({kFlowSheet, markup})),
         tree_(bindings::MakeGarbageCollected<BoxTree>(*document_,
                                                       document_.Engine())) {
     tree_->Update();
