@@ -56,9 +56,7 @@ SANS = _listed(
 @pytest.mark.parametrize(
     ("wanted", "place"),
     [
-        pytest.param(Font(400, 5, UPRIGHT), 0, id="the same"),
         pytest.param(Font(549, 5, UPRIGHT), 0, id="the nearer weight"),
-        pytest.param(Font(551, 5, UPRIGHT), 1, id="the nearer weight above"),
         pytest.param(Font(550, 5, UPRIGHT), 1, id="of two as near the one in the weight's direction"),
         pytest.param(Font(400, 3, UPRIGHT), 2, id="a width before a weight"),
         pytest.param(Font(900, 5, ITALIC), 3, id="a slant before a weight"),

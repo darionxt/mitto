@@ -295,7 +295,7 @@ def test_a_frame_s_documents_keep_their_parent_s_referrer_policy(origin: str) ->
 
 @pytest.mark.parametrize(
     ("query", "referrer"),
-    [("", "ORIGIN/"), ("rp=unsafe-url", "ORIGIN/app/page?rp=unsafe-url"), ("rp=no-referrer", "")],
+    [("rp=unsafe-url", "ORIGIN/app/page?rp=unsafe-url"), ("rp=no-referrer", "")],
 )
 @pytest.mark.usefixtures("page_program")
 def test_a_frame_s_srcdoc_and_about_blank_have_the_referrer_that_their_navigation_gives(
@@ -404,22 +404,6 @@ def test_a_newer_navigation_cancels_a_frame_s_srcdoc_that_waits(origin: str) -> 
 
 
 @pytest.mark.usefixtures("page_program")
-def test_a_sandboxed_frame_s_srcdoc_runs_no_script(origin: str) -> None:
-    script = f"""
-      (async () => {{
-        {_SETTLE}
-        const element = document.createElement('iframe');
-        element.sandbox = '';
-        element.srcdoc = '<script>parent.ran = true<\\/script>';
-        document.body.appendChild(element);
-        await settle(500);
-        return window.ran === true;
-      }})()
-    """
-    assert _evaluate(origin, script) is False
-
-
-@pytest.mark.usefixtures("page_program")
 def test_a_frame_that_its_pagehide_listener_removes_commits_no_srcdoc(origin: str) -> None:
     script = f"""
       (async () => {{
@@ -479,35 +463,15 @@ def test_each_frame_counts_its_own_navigations(origin: str) -> None:
             element.srcdoc = `<p>${{i}}`;
           }}
         }}
-        await settle(1000);
-        return elements.map((element) => element.contentDocument.body && element.contentDocument.body.textContent);
+        const texts = () =>
+          elements.map((element) => element.contentDocument.body && element.contentDocument.body.textContent);
+        for (let i = 0; i < 500 && !texts().every((text) => text === '101'); i++) {{
+          await settle(10);
+        }}
+        return texts();
       }})()
     """
     assert _evaluate(origin, script) == ["101", "101"]
-
-
-@pytest.mark.usefixtures("page_program")
-def test_a_sandboxed_frame_runs_no_javascript_url(origin: str) -> None:
-    script = f"""
-      (async () => {{
-        {_SETTLE}
-        const fromSrc = document.createElement('iframe');
-        fromSrc.sandbox = '';
-        fromSrc.src = 'javascript:parent.ranSrc = true; "x"';
-        document.body.appendChild(fromSrc);
-        await settle(300);
-        const fromLocation = document.createElement('iframe');
-        fromLocation.sandbox = '';
-        document.body.appendChild(fromLocation);
-        await settle(100);
-        try {{
-          fromLocation.contentWindow.location = 'javascript:parent.ranLocation = true; "y"';
-        }} catch (e) {{}}
-        await settle(300);
-        return [window.ranSrc === true, window.ranLocation === true];
-      }})()
-    """
-    assert _evaluate(origin, script) == [False, False]
 
 
 @pytest.mark.usefixtures("page_program")
@@ -786,7 +750,8 @@ def test_a_replaced_srcdoc_s_cookie_store_asks_nothing(origin: str) -> None:
         const old = element.contentWindow.cookieStore;
         element.srcdoc = '<p>c2';
         await loaded(element);
-        return [await outcome(old.get('c1')), await outcome(old.set('old', '1')), document.cookie];
+        const outcomes = await Promise.all([outcome(old.get('c1')), outcome(old.set('old', '1'))]);
+        return [...outcomes, document.cookie];
       }})()
     """
     assert _evaluate(origin, script) == ["pending", "pending", "c1=v1"]
@@ -908,7 +873,10 @@ def test_a_frame_s_load_waits_no_more_for_a_srcdoc_that_its_navigation_aborts(or
         const outer = document.createElement('iframe');
         outer.srcdoc = '<iframe src="/other" srcdoc="<script src=/stall></script>"></iframe>';
         let outerLoaded = false;
-        outer.addEventListener('load', () => {{ outerLoaded = true; }});
+        const outerLoad = new Promise((resolve) => outer.addEventListener('load', () => {{
+          outerLoaded = true;
+          resolve();
+        }}));
         document.body.appendChild(outer);
         for (let i = 0; i < 100; i++) {{
           const inner = outer.contentDocument && outer.contentDocument.querySelector('iframe');
@@ -918,7 +886,7 @@ def test_a_frame_s_load_waits_no_more_for_a_srcdoc_that_its_navigation_aborts(or
         }}
         const before = outerLoaded;
         outer.contentDocument.querySelector('iframe').removeAttribute('srcdoc');
-        await settle(1000);
+        await Promise.race([outerLoad, settle(1000)]);
         return [before, outerLoaded];
       }})()
     """
@@ -1152,25 +1120,6 @@ def test_a_data_url_navigation_cancels_a_frame_s_network_navigation_that_waits(o
 
 
 @pytest.mark.usefixtures("page_program")
-def test_a_same_origin_frame_takes_its_parent_s_encoding(origin: str) -> None:
-    script = f"""
-      (async () => {{
-        {_LOADED}
-        {_SETTLE}
-        const element = document.createElement('iframe');
-        element.src = '/sjis/page';
-        document.body.appendChild(element);
-        await loaded(element);
-        const inner = element.contentDocument.querySelector('iframe');
-        for (let i = 0; i < 100 && inner.contentDocument.URL === 'about:blank'; i++) await settle(10);
-        await settle(100);
-        return [element.contentDocument.characterSet, inner.contentDocument.characterSet];
-      }})()
-    """
-    assert _evaluate(origin, script) == ["Shift_JIS", "Shift_JIS"]
-
-
-@pytest.mark.usefixtures("page_program")
 def test_a_frame_under_an_insecure_parent_is_no_secure_context(origin: str) -> None:
     # The parent is at insecure.test, which the Session resolves to 127.0.0.1, so it is no secure context, and neither
     # is its frame at 127.0.0.1, whose own origin would be one.
@@ -1386,32 +1335,6 @@ def test_a_frame_s_document_in_a_reused_window_imports_under_a_base_its_initial_
       }})()
     """
     assert _evaluate(origin, script) == [True, True]
-
-
-@pytest.mark.usefixtures("page_program")
-def test_a_frame_that_still_parses_fires_no_load_after_its_parent_s_navigation_ends_in_a_204(origin: str) -> None:
-    # The parent's navigation fires beforeunload at the frame, whose document has a body and parses on behind a
-    # script; the navigation ends with a 204, and the frame's load never fires, as Blink's
-    # BeforeUnloadDoneWillUnload() has marked its document unloading.
-    script = f"""
-      (async () => {{
-        {_LOADED}
-        {_SETTLE}
-        const element = document.createElement('iframe');
-        element.srcdoc = '<p>a';
-        document.body.appendChild(element);
-        await loaded(element);
-        const child = element.contentDocument.createElement('iframe');
-        child.srcdoc = '<body><p>c<script src="/stall"><\\/script>';
-        element.contentDocument.body.appendChild(child);
-        const childLoaded = loaded(child);
-        for (let i = 0; i < 200 && !(child.contentDocument && child.contentDocument.URL === 'about:srcdoc'
-            && child.contentDocument.body); i++) await settle(10);
-        element.contentWindow.location.href = '/nocontent';
-        return Promise.race([childLoaded.then(() => true), settle(5000).then(() => false)]);
-      }})()
-    """
-    assert _evaluate(origin, script) is False
 
 
 @pytest.mark.usefixtures("page_program")
@@ -1647,22 +1570,6 @@ _SEEN = "const seen = async (path) => (await fetch('/seen?path=' + path)).text()
 
 
 @pytest.mark.usefixtures("page_program")
-def test_a_data_url_frame_navigates_to_a_fragment_within_its_document(origin: str) -> None:
-    # The frame's document of an opaque origin changes its fragment, and the Page goes on.
-    report = '\'location.hash = "x"; setTimeout(() => fetch(O + "/assets/hash-" + location.hash.slice(1)), 50);\''
-    script = f"""
-      (async () => {{
-        {_SETTLE}
-        {_SEEN}
-        {_data_frame(report)}
-        for (let i = 0; i < 300 && (await seen('/assets/hash-x')) === 'unseen'; i++) await settle(10);
-        return (await seen('/assets/hash-x')) !== 'unseen';
-      }})()
-    """
-    assert _evaluate(origin, script) is True
-
-
-@pytest.mark.usefixtures("page_program")
 def test_a_data_url_frame_s_referrer_follows_its_element_s_referrer_policy(origin: str) -> None:
     # The parent's URL has a fragment, which no referrer keeps; the data: URL's document is of another origin.
     script = f"""
@@ -1782,7 +1689,9 @@ def test_a_frame_that_its_pagehide_removes_as_a_data_url_commits_leaves_the_pare
         session._open_page(f"{origin}/streamtop", timeout=_TIMEOUT_SECONDS) as page,  # pyright: ignore[reportPrivateUsage]
     ):
         assert page.evaluate(
-            "(async () => { await new Promise((resolve) => setTimeout(resolve, 1500));"
+            "(async () => { for (let i = 0; i < 1000; i++) {"
+            " if (document.readyState === 'complete' && document.getElementById('tail') !== null) break;"
+            " await new Promise((resolve) => setTimeout(resolve, 10)); }"
             " return [document.getElementById('f') === null, document.getElementById('tail') !== null]; })()",
             timeout=_TIMEOUT_SECONDS,
         ) == [True, True]

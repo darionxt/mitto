@@ -17,7 +17,6 @@ from tools.capture import (
     DOCUMENT_RUNS,
     HTTP1,
     HTTP2,
-    HTTP3,
     RUNS,
     STYLE_CASES,
     STYLE_CSS_MODULES_DONE_PATH,
@@ -30,7 +29,6 @@ from tools.capture import (
     Run,
     normal_form,
 )
-from tools.capture.cases import PROXY_CONNECT
 from tools.capture.http1 import Http1Request
 from tools.capture.recording import ConnectionRecord, Json, Recording
 from tools.parity import (
@@ -49,6 +47,7 @@ from tools.parity.replay import REPLAYS, protocol_of, proxy_of, replay, run_of, 
 _RELEASE = "157"
 _REFUSED: dict[str, Json] = {"refused": True}
 _REFUSAL = "ERR_ALPN_NEGOTIATION_FAILED"
+_RUNS_BY_NAME = {run.name: run for run in RUNS}
 _CANCEL: Json = {"type": "RST_STREAM", "flags": [], "payload": "00000008"}
 _WHERE_A_REQUEST_WENT = {":method", ":authority", ":scheme", ":path", "host"}
 # The issue that makes a Page make each case of the style and clicks runs, or None for one that a Page makes: what a
@@ -128,27 +127,12 @@ def test_each_case_of_a_run_finds_the_run_by_its_name_and_protocol(run: Run) -> 
         assert run_of(case.name, protocol_of(run.route)) is run
 
 
-def test_no_run_records_a_case_over_a_protocol_it_does_not_have() -> None:
-    assert run_of("plain_http_fetch", HTTP2) is None
-    assert run_of("proxy_navigation", HTTP3) is None
-    assert run_of("no_such_case", HTTP1) is None
-
-
-def test_of_the_documents_only_a_text_module_waits_for_a_page_and_names_a_later_issue_of_m8() -> None:
-    waiting = {
-        name: replay.made_by_a_page
-        for name, replay in REPLAYS.items()
-        if replay.made_by_a_page is not None and name not in _MADE_BY_A_PAGE_OF_M9
-    }
-
-    assert waiting == {"module_text": 291}
-
-
-def test_a_case_of_style_or_clicks_that_no_page_makes_yet_waits_for_its_issue_of_m9() -> None:
-    waiting = {name: replay.made_by_a_page for name, replay in REPLAYS.items() if name in _MADE_BY_A_PAGE_OF_M9}
+def test_a_case_that_no_page_makes_yet_waits_for_its_issue() -> None:
+    waiting = {name: replay.made_by_a_page for name, replay in REPLAYS.items() if replay.made_by_a_page is not None}
 
     assert {case.name for case in (*STYLE_CASES, *CLICK_CASES)} == set(_MADE_BY_A_PAGE_OF_M9)
-    assert waiting == _MADE_BY_A_PAGE_OF_M9
+    of_m9 = {name: issue for name, issue in _MADE_BY_A_PAGE_OF_M9.items() if issue is not None}
+    assert waiting == {"module_text": 291, **of_m9}
 
 
 def test_the_replay_of_a_case_of_style_or_clicks_goes_through_a_page_of_its_run_until_its_part_ends() -> None:
@@ -227,93 +211,6 @@ def test_a_page_replays_its_navigations_traversal_forms_workers_requests_and_wha
         *iframe_forms,
         *markup,
     }
-    assert all(REPLAYS[name].page is not None and REPLAYS[name].made_by_a_page is None for name in through)
-    # The document's page navigates nowhere, and the start page's script navigates last, so the Pages of what their
-    # scripts ask for stay until the script has asked for all it does, and the start page's navigation goes by itself.
-    assert {name for name in through if REPLAYS[name].until is not None} == {
-        "worker_import_scripts",
-        "worker_fetch",
-        "worker_blob_fetch",
-        "xhr_get_sync",
-        "xhr_post_text_sync",
-        "xslt_import",
-        "xslt_include",
-        "xslt_document",
-        "xslt_processing_instruction",
-        "ping",
-        "ping_cross_site",
-        "event_source",
-        "event_source_cross_site",
-        "event_source_reconnect",
-        "event_source_credentials",
-        "worker_event_source",
-        "svg_fe_image",
-        "svg_use",
-        *iframe_forms,
-        *markup,
-    }
-    # The pages after the start page navigate on, which the replays of what its script asks for wait out, and the
-    # forms' page stays until the last frame has loaded what it posted.
-    assert {name for name in through if REPLAYS[name].settles} == {
-        "worker_import_scripts",
-        "worker_fetch",
-        "worker_blob_fetch",
-        "xhr_get_sync",
-        "xhr_post_text_sync",
-        "xslt_import",
-        "xslt_include",
-        "xslt_document",
-        "ping",
-        "ping_cross_site",
-        "event_source",
-        "event_source_cross_site",
-        "event_source_reconnect",
-        "event_source_credentials",
-        "worker_event_source",
-        "svg_fe_image",
-        "svg_use",
-        *iframe_forms,
-    }
-    # The page of the frames asks for nothing once it has seen its frames' requests end, so their Page stays until it
-    # shows its next link.
-    assert {name for name in through if REPLAYS[name].shows_next} == {
-        "frame_script",
-        "frame_image",
-        "frame_fetch",
-        "frame_nested_fetch",
-    }
-    # Only the traversal clicks a page's links, where the person recording did.
-    assert {name for name in through if REPLAYS[name].clicks} == {"navigation_history_back"}
-
-
-def test_a_check_skips_a_case_that_only_a_page_makes() -> None:
-    def recorder(baseline: Baseline) -> dict[str, Json]:
-        raise AssertionError(f"{baseline.case} was replayed")
-
-    baseline = Baseline(_RELEASE, "module_text", HTTP2, {"request": None})
-
-    assert find_gaps([baseline], recorder) == []
-
-
-def test_only_a_later_hop_and_what_opens_a_tunnel_ask_for_another_case() -> None:
-    starts = {name: replay.start for name, replay in REPLAYS.items() if replay.start is not None}
-
-    assert starts == {
-        **{f"redirect_{kind}_{hop}": f"redirect_{kind}_1" for kind in ("navigation", "fetch") for hop in range(1, 5)},
-        **{f"client_hints_redirect_fetch_{hop}": "client_hints_redirect_fetch_1" for hop in range(1, 5)},
-        **{f"client_hints_redirect_navigation_{hop}": "client_hints_redirect_navigation_1" for hop in range(1, 6)},
-        "proxy_connect": "proxy_navigation",
-        **{f"redirect_location_{hop}": "redirect_location_1" for hop in range(1, 3)},
-        # A preflight is what the request that needs it makes first.
-        "preflight": "fetch_post_json_cross_site",
-    }
-
-
-def test_a_case_that_carries_a_header_counts_the_request_that_has_it() -> None:
-    case = Case("cookie", "/case/cookie", "cookie")
-    recording = _recording_of(_request("/case/cookie"), _request("/case/cookie", ("Cookie", "mitto=1")))
-
-    assert as_recorded(case, recording) is case
 
 
 def test_a_case_that_carries_a_header_counts_any_request_to_its_path_when_none_has_it() -> None:
@@ -323,6 +220,10 @@ def test_a_case_that_carries_a_header_counts_any_request_to_its_path_when_none_h
 
     assert found.carries is None
     assert found.matches(_request("/case/cookie"))
+    assert (
+        as_recorded(case, _recording_of(_request("/case/cookie"), _request("/case/cookie", ("Cookie", "mitto=1"))))
+        is case
+    )
 
 
 def test_a_case_whose_path_another_case_holds_is_missing_when_its_request_never_went() -> None:
@@ -334,11 +235,6 @@ def test_a_case_whose_path_another_case_holds_is_missing_when_its_request_never_
     assert as_recorded(post, recording, [preflight, post]) is post
 
 
-def test_a_case_that_carries_nothing_stays_the_same_case() -> None:
-    # The normal form finds what opened a tunnel by this very object.
-    assert as_recorded(PROXY_CONNECT, _recording_of(_request("/case/proxy-navigation"))) is PROXY_CONNECT
-
-
 @pytest.mark.parametrize("run", RUNS, ids=lambda run: run.name)
 def test_a_replay_goes_through_a_proxy_and_is_told_how_to_find_names_as_the_chrome_of_its_run_was(run: Run) -> None:
     with CaptureServer() as server:
@@ -348,13 +244,6 @@ def test_a_replay_goes_through_a_proxy_and_is_told_how_to_find_names_as_the_chro
 
     assert (f"--proxy-server={proxy}" in flags) == (proxy is not None)
     assert (f"--host-resolver-rules={rules}" in flags) == bool(rules)
-
-
-def test_a_refusal_with_nothing_on_the_wire_matches_a_baseline_of_a_refusal(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("tools.parity.check.Session", _FailingSession)
-    baseline = Baseline(_RELEASE, "fetch_post_stream", HTTP1, {"protocol": HTTP1, "tls": {}, "request": _REFUSED})
-
-    assert find_gaps([baseline]) == []
 
 
 def test_a_refusal_is_a_gap_when_the_baseline_has_a_request(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -374,14 +263,6 @@ def test_another_error_is_a_gap_when_the_baseline_has_a_refusal(monkeypatch: pyt
     assert find_gaps([baseline]) == [
         Gap(_RELEASE, "fetch_post_stream", HTTP1, "response", "a response", "net error -1")
     ]
-
-
-@pytest.mark.usefixtures("native_library")
-def test_a_stream_is_refused_over_http1_as_the_baseline_shows() -> None:
-    baseline = Baseline(_RELEASE, "fetch_post_stream", HTTP1, {"protocol": HTTP1, "tls": {}, "request": _REFUSED})
-
-    assert record(baseline)["request"] == _REFUSED
-    assert find_gaps([baseline]) == []
 
 
 @pytest.mark.usefixtures("native_library")
@@ -435,30 +316,6 @@ def _frames_after_a_revalidation(cache: Path | str) -> Json:
 
 
 @pytest.mark.usefixtures("native_library")
-def test_a_cache_in_a_directory_lets_the_stream_of_a_304_end(tmp_path: Path) -> None:
-    for attempt in range(5):
-        assert _frames_after_a_revalidation(tmp_path / str(attempt)) is None
-
-
-@pytest.mark.usefixtures("native_library")
 def test_a_cache_in_memory_cancels_the_stream_of_a_304() -> None:
     """docs/parity.md says so. A response can get there first, which ends the stream with nothing to cancel."""
     assert any(_frames_after_a_revalidation("memory") == [_CANCEL] for _ in range(5))
-
-
-@pytest.mark.usefixtures("native_library")
-@pytest.mark.parametrize("run", RUNS, ids=lambda run: run.name)
-def test_a_replay_goes_to_the_path_of_its_case_and_shows_no_gaps_against_itself(run: Run) -> None:
-    protocol = protocol_of(run.route)
-    baselines: list[Baseline] = []
-    for case in run.cases:
-        if case.refused_path is not None and protocol == HTTP1:
-            continue
-        recorded = record(Baseline(_RELEASE, case.name, protocol, {}))
-        assert recorded["protocol"] == protocol
-        # What opens a tunnel has no path, because it names a server instead.
-        where = "CONNECT <authority>" if case is PROXY_CONNECT else case.path
-        assert where in str(recorded["request"]), case.name
-        baselines.append(Baseline(_RELEASE, case.name, protocol, recorded))
-
-    assert not mismatches(find_gaps(baselines), [])

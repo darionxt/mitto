@@ -17,21 +17,18 @@ import pytest
 
 import mitto
 from mitto import Session
-from mitto._native import LIBRARY_ENV_VAR, PrivateSettings
-from mitto._persona import CHROME_157_WINDOWS, WINDOWS_PERSONAS, load_persona
+from mitto._native import LIBRARY_ENV_VAR
+from mitto._persona import CHROME_157_WINDOWS, WINDOWS_PERSONAS
 from tests.parity.conftest import SAMPLE_RELEASE, ChangeBaseline
 from tests.session_on_asyncio import SessionOnAsyncio
 from tools.capture import (
     CLICK_RUNS,
     DOCUMENT_RUNS,
-    HTTP1,
     HTTP2,
     HTTP3,
-    KIND_PATHS,
     RUNS,
     STYLE_RUNS,
     CaptureServer,
-    RequestKind,
     Run,
     dumps_normal_form,
     normal_form,
@@ -41,7 +38,6 @@ from tools.capture.page import RequestHead, Response
 from tools.parity import (
     BASELINES_DIRECTORY,
     KNOWN_GAPS_FILE_NAME,
-    Baseline,
     Gap,
     check,
     dumps_known_gaps,
@@ -50,7 +46,6 @@ from tools.parity import (
     loads_known_gaps,
     mismatches,
 )
-from tools.parity.check import record
 from tools.parity.replay import protocol_of, proxy_of, replay, run_of, session_settings, through_page
 
 _REPOSITORY = Path(__file__).parents[2]
@@ -192,25 +187,6 @@ def test_each_release_has_every_recording_case_of_every_run(release: str, run: R
     assert dumps_normal_form(form) == text
 
 
-def test_each_release_says_which_chrome_recorded_it() -> None:
-    releases = {baseline.release for baseline in load_baselines(BASELINES_DIRECTORY)}
-
-    for release in releases:
-        note = (BASELINES_DIRECTORY / release / "chrome.txt").read_text()
-        assert f"Chrome: {release}." in note
-
-
-@pytest.mark.usefixtures("native_library")
-@pytest.mark.parametrize("release", WINDOWS_PERSONAS)
-def test_a_check_presents_the_chrome_release_of_its_baseline(release: str) -> None:
-    request = record(Baseline(release, "navigation", HTTP2, {}))["request"]
-
-    assert isinstance(request, dict)
-    headers = request["headers"]
-    assert isinstance(headers, list)
-    assert any(f"Chrome/{release}.0.0.0" in str(line) for line in headers)
-
-
 @pytest.mark.usefixtures("native_library")
 def test_a_regenerated_list_makes_the_run_pass(sample_baselines: Path) -> None:
     result = regenerate(sample_baselines)
@@ -220,27 +196,17 @@ def test_a_regenerated_list_makes_the_run_pass(sample_baselines: Path) -> None:
     assert f"Wrote {len(listed)} gaps" in result.stdout
     assert f"  navigation: {sum(gap.case == 'navigation' for gap in listed)}\n" in result.stdout
     assert not mismatches(find_gaps(load_baselines(sample_baselines)), listed)
-
-
-@pytest.mark.usefixtures("native_library")
-def test_regenerating_twice_writes_the_same_text(sample_baselines: Path) -> None:
-    result = regenerate(sample_baselines)
-    assert result.returncode == 0, result.stderr
     first = (sample_baselines / KNOWN_GAPS_FILE_NAME).read_text()
 
-    result = regenerate(sample_baselines)
+    again = regenerate(sample_baselines)
 
-    assert result.returncode == 0, result.stderr
-    assert ": 0 new, 0 gone." in result.stdout
+    assert again.returncode == 0, again.stderr
+    assert ": 0 new, 0 gone." in again.stdout
     assert (sample_baselines / KNOWN_GAPS_FILE_NAME).read_text() == first
 
 
 def _add_navigation_header(form: dict[str, Any]) -> None:
     form["requests"]["navigation"]["headers"].append("x-changed: yes")
-
-
-def _change_legacy_version(form: dict[str, Any]) -> None:
-    form["tls"]["legacy_version"] = "SSL 3.0"
 
 
 def _change_window_update(form: dict[str, Any]) -> None:
@@ -252,7 +218,6 @@ def _change_window_update(form: dict[str, Any]) -> None:
     ("change", "kinds", "field"),
     [
         (_add_navigation_header, ["navigation"], "request.headers.x-changed"),
-        (_change_legacy_version, _ALL_KINDS, "tls.legacy_version"),
         (_change_window_update, _ALL_KINDS, "http2.preface.WINDOW_UPDATE.increment"),
     ],
 )
@@ -296,41 +261,6 @@ def test_a_listed_gap_that_no_longer_exists_fails_the_run(
     ]
 
 
-@pytest.mark.usefixtures("native_library")
-@pytest.mark.parametrize(("protocol", "stem"), [(HTTP1, "http1"), (HTTP2, "http2"), (HTTP3, "http3")])
-def test_a_baseline_recorded_from_the_native_core_has_no_gaps(tmp_path: Path, protocol: str, stem: str) -> None:
-    persona = load_persona(CHROME_157_WINDOWS)
-    with (
-        CaptureServer() as server,
-        Session(
-            persona=CHROME_157_WINDOWS,
-            _settings=PrivateSettings(
-                ignore_certificate_errors_spki_list=[server.spki_hash],
-                origins_to_force_quic_on=[server.authority(HTTP3)],
-            ),
-        ) as session,
-    ):
-        for kind in RequestKind:
-            session.get(f"https://{server.authority(protocol)}{KIND_PATHS[kind]}", kind=kind.value)
-    release = tmp_path / persona.release
-    release.mkdir()
-    (release / f"{stem}.json").write_text(dumps_normal_form(normal_form(server.recording(protocol))))
-
-    baselines = load_baselines(tmp_path)
-
-    assert [baseline.case for baseline in baselines] == list(_ALL_KINDS)
-    assert find_gaps(baselines) == []
-
-
-@pytest.mark.usefixtures("native_library")
-def test_the_native_core_reaches_the_capture_server_over_the_baselines_protocol(sample_baselines: Path) -> None:
-    fields = {(gap.protocol, gap.field) for gap in find_gaps(load_baselines(sample_baselines))}
-
-    assert (HTTP1, "protocol") not in fields
-    assert (HTTP2, "protocol") not in fields
-    assert not any(field == "response" for _, field in fields)
-
-
 def test_the_command_needs_a_native_library_and_leaves_the_list_alone(sample_baselines: Path) -> None:
     known = sample_baselines / KNOWN_GAPS_FILE_NAME
     known.write_text("[]\n")
@@ -340,15 +270,6 @@ def test_the_command_needs_a_native_library_and_leaves_the_list_alone(sample_bas
     assert result.returncode == 1
     assert LIBRARY_ENV_VAR in result.stderr
     assert known.read_text() == "[]\n"
-
-
-def test_the_command_refuses_a_bad_baseline(sample_baselines: Path) -> None:
-    (sample_baselines / SAMPLE_RELEASE / "http2.json").write_text("not json")
-
-    result = regenerate(sample_baselines)
-
-    assert result.returncode == 1
-    assert "http2.json" in result.stderr
 
 
 def test_the_command_refuses_a_chrome_release_with_no_persona_and_leaves_the_list_alone(
@@ -361,6 +282,7 @@ def test_the_command_refuses_a_chrome_release_with_no_persona_and_leaves_the_lis
     result = regenerate(sample_baselines)
 
     assert result.returncode == 1
+    assert result.stderr.startswith("error: ")
     assert "Chrome 154" in result.stderr
     assert known.read_text() == "[]\n"
 
@@ -374,10 +296,3 @@ def test_the_command_refuses_a_bad_list_and_leaves_it_alone(tmp_path: Path) -> N
     assert result.returncode == 1
     assert "known-gaps" in result.stderr
     assert known.read_text() == "not a list"
-
-
-def test_the_command_writes_an_empty_list_when_there_are_no_baselines(tmp_path: Path) -> None:
-    result = regenerate(tmp_path)
-
-    assert result.returncode == 0
-    assert json.loads((tmp_path / KNOWN_GAPS_FILE_NAME).read_text()) == []

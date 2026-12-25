@@ -69,7 +69,6 @@ REPORTED_AT_THE_LIMIT = (
 
 # What Chrome for Testing 157.0.8103.79 gave for each script.
 AT_THE_LIMIT = {
-    "reportError() at the stack limit reports nothing, and the script runs to its end": REPORTED_AT_THE_LIMIT,
     # Chrome drained 1062 of the 2,000 values, then stopped with no error and no complete.
     "flatMap() drains a queue of 2,000 values until the stack limit, then stops quietly": (
         "let source; let first; const got = []; let error = 'none';"

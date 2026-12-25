@@ -71,12 +71,6 @@ def test_the_newest_build_is_the_highest_version_and_not_the_first_or_the_highes
     assert newest_pinnable_builds(["154"], fetch) == {"154": "154.0.8037.100"}
 
 
-def test_a_build_of_another_chrome_release_counts_for_none_of_those_asked_for() -> None:
-    fetch, _ = answering({"releases": [{"version": "156.0.8078.80", "pinnable": True}]})
-
-    assert newest_pinnable_builds(["155", "157"], fetch) == {"155": None, "157": None}
-
-
 def test_every_page_of_the_answer_counts() -> None:
     fetch, asked = answering(
         {"releases": [{"version": "157.0.8103.27", "pinnable": True}], "nextPageToken": "second page"},

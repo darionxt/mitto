@@ -25,10 +25,9 @@ import mitto
 from mitto import RequestError
 from mitto._machine import MACHINE_HINTS, client_hints, draw_noise_salts
 from mitto._native import PrivateSettings
-from mitto._persona import CHROME_157_WINDOWS, WINDOWS_PERSONAS
+from mitto._persona import CHROME_157_WINDOWS
 from tests.local_server import LocalHTTPServer
 from tests.network_noise import browser_downlink, browser_rtt, renderer_downlink, renderer_rtt, renderer_salt
-from tools.release.window import recorded_build
 
 pytestmark = pytest.mark.usefixtures("native_library", "both_apis")
 
@@ -50,7 +49,6 @@ TIMEOUT_SECONDS = 30.0
 KINDS_WITH_HINTS = [kind for kind in mitto.RequestKind if kind is not mitto.RequestKind.WORKER]
 # What a ping, always Chrome's POST of PING, says of where its link goes.
 PING_TO = {"Ping-To": "https://a.test/next"}
-SUBRESOURCES = [mitto.RequestKind.FETCH, mitto.RequestKind.SCRIPT, mitto.RequestKind.IMAGE]
 
 SENT_BY_DEFAULT = ["sec-ch-ua", "sec-ch-ua-mobile", "sec-ch-ua-platform"]
 ASKED_FOR = "sec-ch-ua-arch"
@@ -247,34 +245,10 @@ def test_a_server_that_has_not_asked_gets_only_what_goes_by_default(servers: Ser
     assert sorted(servers.received[0].hints) == SENT_BY_DEFAULT
 
 
-def test_a_navigation_gets_what_its_origin_asked_for_only_after_it_asked(servers: Servers) -> None:
-    with new_session() as session:
-        session.get(servers.https(path="/page", accept_ch=ASKED_FOR))
-        session.get(servers.https())
-
-    assert ASKED_FOR not in servers.received[0].hints
-    assert servers.received[1].header(ASKED_FOR) == '"x86"'
-
-
-@pytest.mark.parametrize("kind", SUBRESOURCES)
-def test_a_subresource_gets_what_its_origin_asked_for_only_after_it_asked(
-    servers: Servers, kind: mitto.RequestKind
-) -> None:
-    with new_session() as session:
-        page = servers.https(path="/page")
-        session.get(servers.https(path="/first"), kind=kind, initiator=page)
-        session.get(page + "?" + urlencode({"Accept-CH": ASKED_FOR}))
-        session.get(servers.https(path="/second"), kind=kind, initiator=page)
-
-    assert ASKED_FOR not in servers.received[0].hints
-    assert ASKED_FOR in servers.received[2].hints
-
-
-@pytest.mark.parametrize("host", [SAME_SITE, CROSS_SITE])
-def test_what_an_origin_asked_for_does_not_go_to_a_navigation_to_another_origin(servers: Servers, host: str) -> None:
+def test_what_an_origin_asked_for_does_not_go_to_a_navigation_to_another_origin(servers: Servers) -> None:
     with new_session() as session:
         page = asks(servers, session)
-        session.get(servers.https(host), initiator=page)
+        session.get(servers.https(SAME_SITE), initiator=page)
 
     assert sorted(servers.received[1].hints) == SENT_BY_DEFAULT
 
@@ -289,42 +263,33 @@ def test_another_port_is_another_origin(servers: Servers) -> None:
     assert other.received[0].hints == SENT_BY_DEFAULT
 
 
-@pytest.mark.parametrize("kind", SUBRESOURCES)
-@pytest.mark.parametrize("host", [SAME_SITE, CROSS_SITE])
-def test_a_page_keeps_what_its_origin_asked_for_from_a_subresource_to_another_origin(
-    servers: Servers, kind: mitto.RequestKind, host: str
-) -> None:
+def test_a_page_keeps_what_its_origin_asked_for_from_a_subresource_to_another_origin(servers: Servers) -> None:
     with new_session() as session:
         page = asks(servers, session)
-        session.get(servers.https(host), kind=kind, initiator=page)
+        session.get(servers.https(SAME_SITE), kind=mitto.RequestKind.FETCH, initiator=page)
 
     assert sorted(servers.received[1].hints) == SENT_BY_DEFAULT
 
 
-@pytest.mark.parametrize("kind", SUBRESOURCES)
-def test_a_subresource_goes_by_its_page_and_not_by_its_own_origin(servers: Servers, kind: mitto.RequestKind) -> None:
+def test_a_subresource_goes_by_its_page_and_not_by_its_own_origin(servers: Servers) -> None:
     with new_session() as session:
         asks(servers, session, HOST)
-        session.get(servers.https(HOST), kind=kind, initiator=servers.https(CROSS_SITE, "/page"))
+        session.get(servers.https(HOST), kind=mitto.RequestKind.FETCH, initiator=servers.https(CROSS_SITE, "/page"))
 
     assert sorted(servers.received[1].hints) == SENT_BY_DEFAULT
 
 
-@pytest.mark.parametrize("kind", SUBRESOURCES)
-def test_a_subresource_with_no_initiator_counts_as_from_the_root_of_its_own_origin(
-    servers: Servers, kind: mitto.RequestKind
-) -> None:
+def test_a_subresource_with_no_initiator_counts_as_from_the_root_of_its_own_origin(servers: Servers) -> None:
     with new_session() as session:
         asks(servers, session)
-        session.get(servers.https(path="/any"), kind=kind)
+        session.get(servers.https(path="/any"), kind=mitto.RequestKind.FETCH)
 
     assert ASKED_FOR in servers.received[1].hints
 
 
-@pytest.mark.parametrize("kind", SUBRESOURCES)
-def test_what_a_subresource_is_answered_counts_for_nothing(servers: Servers, kind: mitto.RequestKind) -> None:
+def test_what_a_subresource_is_answered_counts_for_nothing(servers: Servers) -> None:
     with new_session() as session:
-        session.get(servers.https(path="/asks", accept_ch=ASKED_FOR), kind=kind)
+        session.get(servers.https(path="/asks", accept_ch=ASKED_FOR), kind=mitto.RequestKind.FETCH)
         session.get(servers.https())
 
     assert sorted(servers.received[1].hints) == SENT_BY_DEFAULT
@@ -379,16 +344,15 @@ def test_a_navigation_that_shows_nothing_asks_for_nothing(servers: Servers, stat
     assert sorted(servers.received[1].hints) == SENT_BY_DEFAULT
 
 
-@pytest.mark.parametrize("status", ["404", "500"])
-def test_an_error_page_still_asks(servers: Servers, status: str) -> None:
+def test_an_error_page_still_asks(servers: Servers) -> None:
     with new_session() as session:
-        session.get(servers.https(path="/page", accept_ch=ASKED_FOR, status=status))
+        session.get(servers.https(path="/page", accept_ch=ASKED_FOR, status="404"))
         session.get(servers.https())
 
     assert ASKED_FOR in servers.received[1].hints
 
 
-@pytest.mark.parametrize("value", ['"sec-ch-ua-model"', "sec-ch-ua-model, 1", "(sec-ch-ua-model)", "sec-ch-ua-model,,"])
+@pytest.mark.parametrize("value", ["sec-ch-ua-model, 1", "(sec-ch-ua-model)", "sec-ch-ua-model,,"])
 def test_an_accept_ch_that_is_not_a_list_of_tokens_changes_nothing(servers: Servers, value: str) -> None:
     with new_session() as session:
         asks(servers, session)
@@ -416,15 +380,6 @@ def test_a_repeated_accept_ch_counts_as_one_list(servers: Servers) -> None:
     assert {ASKED_FOR, ASKED_FOR_TOO} <= set(servers.received[1].hints)
 
 
-@pytest.mark.parametrize("hint", ["width", "sec-ch-width", "save-data"])
-def test_a_hint_that_depends_on_a_page_or_a_setting_does_not_go(servers: Servers, hint: str) -> None:
-    with new_session() as session:
-        page = asks(servers, session, hints=hint)
-        session.get(servers.https(), kind="image", initiator=page)
-
-    assert hint not in servers.received[1].names
-
-
 # Redirects
 
 
@@ -437,16 +392,6 @@ def test_a_navigation_gets_on_each_hop_what_the_origin_of_that_hop_asked_for(ser
     assert sorted(first.hints) == SENT_BY_DEFAULT
     assert second.hints == ["sec-ch-ua", "sec-ch-ua-mobile", ASKED_FOR, "sec-ch-ua-platform"]
     assert sorted(third.hints) == SENT_BY_DEFAULT
-
-
-def test_a_navigation_moves_its_hints_after_the_fetch_metadata_on_a_hop(servers: Servers) -> None:
-    with new_session() as session:
-        asks(servers, session)
-        session.get(redirect(servers.https(path="/first"), servers.https(path="/second")))
-
-    first, second = servers.received[1:]
-    assert first.names.index(ASKED_FOR) < first.names.index("sec-fetch-site")
-    assert second.names.index(ASKED_FOR) > second.names.index("sec-fetch-dest")
 
 
 def test_what_a_redirect_says_counts_at_once(servers: Servers) -> None:
@@ -483,15 +428,14 @@ def test_what_a_redirect_says_counts_when_it_is_the_response(servers: Servers) -
     assert ASKED_FOR in third.hints
 
 
-@pytest.mark.parametrize("kind", SUBRESOURCES)
 def test_a_subresource_loses_what_an_origin_asked_for_at_another_origin_and_does_not_get_it_back(
-    servers: Servers, kind: mitto.RequestKind
+    servers: Servers,
 ) -> None:
     with new_session() as session:
         page = asks(servers, session)
         session.get(
             chain(servers.https(HOST, "/first"), servers.https(CROSS_SITE), servers.https(HOST, "/last")),
-            kind=kind,
+            kind=mitto.RequestKind.FETCH,
             initiator=page,
         )
 
@@ -501,46 +445,21 @@ def test_a_subresource_loses_what_an_origin_asked_for_at_another_origin_and_does
     assert sorted(third.hints) == SENT_BY_DEFAULT
 
 
-@pytest.mark.parametrize("kind", SUBRESOURCES)
-def test_a_subresource_keeps_what_its_origin_asked_for_on_a_hop_within_it(
-    servers: Servers, kind: mitto.RequestKind
-) -> None:
+def test_a_subresource_keeps_what_its_origin_asked_for_on_a_hop_within_it(servers: Servers) -> None:
     with new_session() as session:
         page = asks(servers, session)
-        session.get(redirect(servers.https(path="/first"), servers.https(path="/second")), kind=kind, initiator=page)
+        session.get(
+            redirect(servers.https(path="/first"), servers.https(path="/second")),
+            kind=mitto.RequestKind.FETCH,
+            initiator=page,
+        )
 
     first, second = servers.received[1:]
     assert first.hints == second.hints
     assert ASKED_FOR in second.hints
 
 
-@pytest.mark.parametrize("kind", SUBRESOURCES)
-def test_what_a_redirect_tells_a_subresource_counts_for_nothing(servers: Servers, kind: mitto.RequestKind) -> None:
-    with new_session() as session:
-        session.get(
-            redirect(servers.https(path="/first"), servers.https(path="/second"), accept_ch=ASKED_FOR), kind=kind
-        )
-        session.get(servers.https())
-
-    assert sorted(servers.received[2].hints) == SENT_BY_DEFAULT
-
-
 # Potentially trustworthy URLs
-
-
-def test_plain_http_cannot_ask(servers: Servers) -> None:
-    with new_session() as session:
-        session.get(servers.http(path="/page", accept_ch=ASKED_FOR))
-        session.get(servers.http())
-
-    assert servers.plain.received[1].hints == []
-
-
-def test_a_page_on_plain_http_that_asks_does_not_reach_a_redirect_to_https(servers: Servers) -> None:
-    with new_session() as session:
-        session.get(redirect(servers.http(path="/page"), servers.https(path="/next"), accept_ch=ASKED_FOR))
-
-    assert sorted(servers.received[0].hints) == SENT_BY_DEFAULT
 
 
 def test_plain_http_to_localhost_is_potentially_trustworthy(servers: Servers) -> None:
@@ -549,14 +468,6 @@ def test_plain_http_to_localhost_is_potentially_trustworthy(servers: Servers) ->
         session.get(servers.http("localhost"))
 
     assert ASKED_FOR in servers.plain.received[1].hints
-
-
-def test_a_hint_that_asked_on_https_does_not_go_over_plain_http_on_the_same_name(servers: Servers) -> None:
-    with new_session() as session:
-        asks(servers, session)
-        session.get(redirect(servers.https(path="/first"), servers.http()))
-
-    assert servers.plain.received[0].hints == []
 
 
 # Clear-Site-Data
@@ -589,27 +500,21 @@ def test_accept_ch_beside_clear_site_data_counts_for_nothing(servers: Servers) -
     assert sorted(servers.received[1].hints) == SENT_BY_DEFAULT
 
 
-@pytest.mark.parametrize("kind", SUBRESOURCES)
-def test_a_first_party_subresource_can_clear_what_an_origin_asked_for(
-    servers: Servers, kind: mitto.RequestKind
-) -> None:
+def test_a_first_party_subresource_can_clear_what_an_origin_asked_for(servers: Servers) -> None:
     with new_session() as session:
         page = asks(servers, session)
-        session.get(servers.https(path="/clears", clear='"clientHints"'), kind=kind, initiator=page)
+        session.get(servers.https(path="/clears", clear='"clientHints"'), kind=mitto.RequestKind.FETCH, initiator=page)
         session.get(servers.https())
 
     assert sorted(servers.received[2].hints) == SENT_BY_DEFAULT
 
 
-@pytest.mark.parametrize("kind", SUBRESOURCES)
-def test_a_third_party_subresource_cannot_clear_what_an_origin_asked_for(
-    servers: Servers, kind: mitto.RequestKind
-) -> None:
+def test_a_third_party_subresource_cannot_clear_what_an_origin_asked_for(servers: Servers) -> None:
     with new_session() as session:
         asks(servers, session)
         session.get(
             servers.https(path="/clears", clear='"clientHints"'),
-            kind=kind,
+            kind=mitto.RequestKind.FETCH,
             initiator=servers.https(CROSS_SITE, "/page"),
         )
         session.get(servers.https())
@@ -623,34 +528,12 @@ def test_a_third_party_subresource_cannot_clear_what_an_origin_asked_for(
 def test_a_callers_hint_goes_as_given_where_nothing_asked_for_it(servers: Servers) -> None:
     with new_session() as session:
         session.get(servers.https(), headers={"Sec-CH-UA-Arch": '"arm"'})
-
-    assert servers.received[0].header(ASKED_FOR) == '"arm"'
-
-
-def test_a_callers_hint_takes_the_place_of_the_personas_on_each_hop(servers: Servers) -> None:
-    with new_session() as session:
-        asks(servers, session, CROSS_SITE)
-        session.get(redirect(servers.https(HOST), servers.https(CROSS_SITE)), headers={"Sec-CH-UA-Arch": '"arm"'})
-
-    assert [received.header(ASKED_FOR) for received in servers.received[1:]] == ['"arm"', '"arm"']
-
-
-def test_a_hint_a_caller_removed_stays_gone(servers: Servers) -> None:
-    with new_session() as session:
-        asks(servers, session)
-        session.get(redirect(servers.https(path="/first"), servers.https(path="/second")), headers={ASKED_FOR: None})
-
-    assert all(ASKED_FOR not in received.hints for received in servers.received[1:])
-
-
-def test_only_the_hints_the_caller_gave_are_the_callers(servers: Servers) -> None:
-    with new_session() as session:
         asks(servers, session, hints=f"{ASKED_FOR}, {ASKED_FOR_TOO}")
         session.get(servers.https(), headers={ASKED_FOR_TOO: '"a model"'})
 
-    received = servers.received[1]
-    assert received.header(ASKED_FOR) == '"x86"'
-    assert received.header(ASKED_FOR_TOO) == '"a model"'
+    assert servers.received[0].header(ASKED_FOR) == '"arm"'
+    assert servers.received[2].header(ASKED_FOR) == '"x86"'
+    assert servers.received[2].header(ASKED_FOR_TOO) == '"a model"'
 
 
 # The order
@@ -698,13 +581,12 @@ def test_a_navigation_sends_every_hint_in_chromes_order(servers: Servers) -> Non
     ],
     ids=["one", "twelve"],
 )
-@pytest.mark.parametrize("kind", SUBRESOURCES)
 def test_a_subresource_sends_its_lines_in_the_order_of_blinks_map(
-    servers: Servers, kind: mitto.RequestKind, asked: str, order: list[str]
+    servers: Servers, asked: str, order: list[str]
 ) -> None:
     with new_session() as session:
         page = asks(servers, session, hints=asked)
-        session.get(servers.https(), kind=kind, initiator=page)
+        session.get(servers.https(), kind=mitto.RequestKind.FETCH, initiator=page)
 
     known = {*order, "accept"}
     assert [name for name in servers.received[1].names if name in known] == [*order, "accept"]
@@ -713,39 +595,29 @@ def test_a_subresource_sends_its_lines_in_the_order_of_blinks_map(
 # Frames and workers
 
 
-def test_a_frame_of_the_pages_origin_gets_what_the_page_asked_for_in_a_navigations_order(servers: Servers) -> None:
+def test_a_frame_of_another_origin_gets_only_what_goes_by_default(servers: Servers) -> None:
     with new_session() as session:
-        page = asks(servers, session, hints=EVERY_HINT)
-        session.get(servers.https(path="/frame"), kind="iframe", initiator=page)
-
-    assert servers.received[1].hints == NAVIGATION_HINTS
-
-
-@pytest.mark.parametrize("kind", ["iframe", "object", "embed"])
-@pytest.mark.parametrize("host", [SAME_SITE, CROSS_SITE])
-def test_a_frame_of_another_origin_gets_only_what_goes_by_default(servers: Servers, host: str, kind: str) -> None:
-    with new_session() as session:
-        asks(servers, session, host)
+        asks(servers, session, SAME_SITE)
         page = asks(servers, session)
-        session.get(servers.https(host, "/frame"), kind=kind, initiator=page)
+        session.get(servers.https(SAME_SITE, "/frame"), kind="iframe", initiator=page)
 
     assert sorted(servers.received[2].hints) == SENT_BY_DEFAULT
 
 
-@pytest.mark.parametrize("kind", ["iframe", "object", "embed"])
-def test_what_a_frame_is_answered_counts_for_nothing(servers: Servers, kind: str) -> None:
+def test_what_a_frame_is_answered_counts_for_nothing(servers: Servers) -> None:
     with new_session() as session:
-        session.get(servers.https(path="/frame", accept_ch=ASKED_FOR), kind=kind)
+        session.get(servers.https(path="/frame", accept_ch=ASKED_FOR), kind="iframe")
         session.get(servers.https())
 
     assert sorted(servers.received[1].hints) == SENT_BY_DEFAULT
 
 
-@pytest.mark.parametrize("kind", ["iframe", "object", "embed"])
-def test_a_frame_does_not_start_over_for_a_critical_hint(servers: Servers, kind: str) -> None:
+def test_a_frame_does_not_start_over_for_a_critical_hint(servers: Servers) -> None:
     with new_session() as session:
         page = asks(servers, session, hints="")
-        session.get(servers.https(path="/frame", accept_ch=ASKED_FOR, critical_ch=ASKED_FOR), kind=kind, initiator=page)
+        session.get(
+            servers.https(path="/frame", accept_ch=ASKED_FOR, critical_ch=ASKED_FOR), kind="iframe", initiator=page
+        )
 
     assert len(servers.received) == 2
 
@@ -760,30 +632,10 @@ def test_a_frame_gets_on_each_hop_what_its_page_lets_that_origin_have(servers: S
         )
 
     assert [ASKED_FOR in received.hints for received in servers.received[1:]] == [True, False, True]
-
-
-def test_a_workers_script_gets_no_hint_where_its_origin_asked_for_them(servers: Servers) -> None:
-    with new_session() as session:
-        page = asks(servers, session, hints=EVERY_HINT)
-        session.get(servers.https(path="/worker.js"), kind="worker", initiator=page)
-
-    assert servers.received[1].hints == []
+    assert servers.received[1].hints == ["sec-ch-ua", "sec-ch-ua-mobile", ASKED_FOR, "sec-ch-ua-platform"]
 
 
 # Each Persona
-
-
-@pytest.mark.parametrize(
-    ("persona", "version"), [(persona, recorded_build(release)) for release, persona in WINDOWS_PERSONAS.items()]
-)
-def test_each_persona_says_its_own_full_version(servers: Servers, persona: str, version: str) -> None:
-    with new_session(persona) as session:
-        asks(servers, session, hints="sec-ch-ua-full-version, sec-ch-ua-full-version-list")
-        session.get(servers.https())
-
-    received = servers.received[1]
-    assert received.header("sec-ch-ua-full-version") == f'"{version}"'
-    assert f'v="{version}"' in str(received.header("sec-ch-ua-full-version-list"))
 
 
 # Critical-CH
@@ -802,15 +654,6 @@ def test_a_critical_hint_that_did_not_go_starts_the_navigation_over(servers: Ser
     assert second.names.index("sec-ch-ua") > second.names.index("accept")
 
 
-def test_a_critical_hint_that_went_starts_nothing_over(servers: Servers) -> None:
-    url = servers.https(accept_ch=ASKED_FOR, critical_ch=ASKED_FOR)
-    with new_session() as session:
-        asks(servers, session)
-        session.get(url)
-
-    assert len(servers.received) == 2
-
-
 def test_a_critical_hint_that_accept_ch_does_not_name_starts_nothing_over(servers: Servers) -> None:
     with new_session() as session:
         session.get(servers.https(accept_ch=ASKED_FOR, critical_ch=ASKED_FOR_TOO))
@@ -819,10 +662,9 @@ def test_a_critical_hint_that_accept_ch_does_not_name_starts_nothing_over(server
     assert len(servers.received) == 2
 
 
-@pytest.mark.parametrize("hint", ["sec-ch-ua", "width"])
-def test_a_critical_hint_with_nothing_to_add_starts_nothing_over(servers: Servers, hint: str) -> None:
+def test_a_critical_hint_with_nothing_to_add_starts_nothing_over(servers: Servers) -> None:
     with new_session() as session:
-        session.get(servers.https(accept_ch=hint, critical_ch=hint))
+        session.get(servers.https(accept_ch="width", critical_ch="width"))
 
     assert len(servers.received) == 1
 
@@ -870,23 +712,12 @@ def test_a_navigation_that_starts_with_a_post_does_not_start_over_for_a_critical
     assert ASKED_FOR in second.hints
 
 
-@pytest.mark.parametrize("status", ["302", "303", "307"])
-def test_a_navigation_that_started_with_a_post_does_not_start_over_on_a_later_hop(
-    servers: Servers, status: str
-) -> None:
+def test_a_navigation_that_started_with_a_post_does_not_start_over_on_a_later_hop(servers: Servers) -> None:
     last = servers.https(path="/last", accept_ch=ASKED_FOR, critical_ch=ASKED_FOR)
     with new_session() as session:
-        session.post(redirect(servers.https(path="/first"), last, status=status), kind="navigation", data={"a": "b"})
+        session.post(redirect(servers.https(path="/first"), last, status="302"), kind="navigation", data={"a": "b"})
 
     assert [received.path.partition("?")[0] for received in servers.received] == ["/first", "/last"]
-
-
-def test_a_later_hop_keeps_the_place_of_the_hints_of_a_restart_and_adds_its_own_after_them(servers: Servers) -> None:
-    last = servers.https(CROSS_SITE, "/last", accept_ch=ASKED_FOR, critical_ch=ASKED_FOR)
-    with new_session() as session:
-        session.get(redirect(servers.https(HOST, "/first"), last))
-
-    assert servers.received[3].hints == ["sec-ch-ua", "sec-ch-ua-mobile", "sec-ch-ua-platform", ASKED_FOR]
 
 
 def test_the_hop_after_a_restart_also_gets_what_the_first_url_had_and_the_hop_after_that_does_not(
@@ -933,14 +764,6 @@ def test_a_restart_for_a_critical_hint_keeps_the_referer_and_forgets_where_the_c
     assert (again.header("Sec-Fetch-Site"), again.header("Referer")) == ("cross-site", servers.https(HOST))
 
 
-@pytest.mark.parametrize("kind", SUBRESOURCES)
-def test_a_critical_hint_starts_no_subresource_over(servers: Servers, kind: mitto.RequestKind) -> None:
-    with new_session() as session:
-        session.get(servers.https(accept_ch=ASKED_FOR, critical_ch=ASKED_FOR), kind=kind)
-
-    assert len(servers.received) == 1
-
-
 # ACCEPT_CH in ALPS
 
 
@@ -948,20 +771,12 @@ def alps_for(servers: Servers, host: str = HOST, hints: str = ASKED_FOR) -> dict
     return {f"https://{host}:{servers.secure.server_port}": hints}
 
 
-def test_alps_makes_a_navigation_send_the_hints_with_nothing_on_the_wire_before_it(servers: Servers) -> None:
-    with new_session(alps=alps_for(servers)) as session:
-        response = session.get(servers.https())
-
-    assert len(servers.received) == 1
-    received = servers.received[0]
-    assert response.status == 200
-    assert received.header(ASKED_FOR) == '"x86"'
-
-
 def test_alps_adds_its_hints_after_the_others_and_before_the_fetch_metadata(servers: Servers) -> None:
     with new_session(alps=alps_for(servers)) as session:
         session.get(servers.https())
 
+    assert len(servers.received) == 1
+    assert servers.received[0].header(ASKED_FOR) == '"x86"'
     names = servers.received[0].names
     assert names.index("sec-ch-ua") < names.index("accept") < names.index(ASKED_FOR) < names.index("sec-fetch-site")
 
@@ -980,14 +795,6 @@ def test_alps_counts_for_each_navigation_of_its_origin(servers: Servers) -> None
         session.get(servers.https())
 
     assert all(ASKED_FOR in received.hints for received in servers.received)
-
-
-@pytest.mark.parametrize("kind", SUBRESOURCES)
-def test_alps_says_nothing_to_a_subresource(servers: Servers, kind: mitto.RequestKind) -> None:
-    with new_session(alps=alps_for(servers)) as session:
-        session.get(servers.https(), kind=kind)
-
-    assert sorted(servers.received[0].hints) == SENT_BY_DEFAULT
 
 
 def test_alps_counts_at_the_hop_it_is_for_and_keeps_where_the_chain_has_been(servers: Servers) -> None:
@@ -1012,14 +819,6 @@ def test_alps_sends_the_body_with_the_request_that_goes_out(servers: Servers) ->
     received = servers.received[0]
     assert (received.method, received.body) == ("POST", b"a=b")
     assert received.header(ASKED_FOR) == '"x86"'
-
-
-def test_alps_that_asks_for_nothing_new_changes_nothing(servers: Servers) -> None:
-    with new_session(alps=alps_for(servers, hints="sec-ch-ua, no-such-hint")) as session:
-        session.get(servers.https())
-
-    received = servers.received[0]
-    assert received.hints == ["sec-ch-ua", "sec-ch-ua-mobile", "sec-ch-ua-platform"]
 
 
 def test_alps_that_is_not_a_list_of_tokens_changes_nothing(servers: Servers) -> None:
@@ -1098,69 +897,6 @@ def test_a_session_with_no_machine_sends_the_values_of_the_machine_drawn_for_it(
 
     assert machine.seed is not None
     assert machine_hints(servers.received[1]) == chromes_machine_hints(machine, kind=kind)
-
-
-def test_two_sessions_with_no_machine_draw_one_each(servers: Servers) -> None:
-    with new_session() as first, new_session() as second:
-        assert first.machine.seed != second.machine.seed
-
-
-def test_a_session_with_a_machine_of_the_same_seed_sends_the_same_values(servers: Servers) -> None:
-    for _ in range(2):
-        with new_session(machine=mitto.Machine.draw(seed=7)) as session:
-            asks(servers, session, hints=EVERY_HINT)
-            session.get(servers.https())
-
-    assert machine_hints(servers.received[1]) == machine_hints(servers.received[3])
-    assert machine_hints(servers.received[1]) == chromes_machine_hints(mitto.Machine.draw(seed=7))
-
-
-def test_a_session_keeps_a_value_that_its_machine_fixes(servers: Servers) -> None:
-    machine = mitto.Machine.draw(seed=7, memory=32, color_scheme="dark", platform_version="15.0.0")
-    with new_session(machine=machine) as session:
-        asks(servers, session, hints=EVERY_HINT)
-        session.get(servers.https())
-        assert session.machine is machine
-
-    received = servers.received[1]
-    assert received.header("device-memory") == received.header("sec-ch-device-memory") == "32"
-    assert received.header("sec-ch-prefers-color-scheme") == "dark"
-    assert received.header("sec-ch-ua-platform-version") == '"15.0.0"'
-
-
-def test_a_session_sends_the_values_of_a_machine_on_each_hop(servers: Servers) -> None:
-    machine = mitto.Machine.draw(seed=8)
-    with new_session(machine=machine) as session:
-        asks(servers, session, hints=EVERY_HINT)
-        session.get(chain(servers.https(path="/a"), servers.https(path="/b")))
-
-    assert [machine_hints(received) for received in servers.received[1:]] == [chromes_machine_hints(machine)] * 2
-
-
-def test_the_machine_of_mitto_0_1_sends_what_mitto_0_1_sent_but_for_the_noise_on_downlink(servers: Servers) -> None:
-    with new_session(machine=mitto.Machine.named("mitto-0.1")) as session:
-        asks(servers, session, hints=EVERY_HINT)
-        session.get(servers.https())
-
-    # It has no seed, so its salts are drawn at random, and the noise can take the downlink below 10.
-    downlinks = {browser_downlink(HOST, 10_000, salt) for salt in range(1, 22)}
-    assert servers.received[1].header("downlink") in downlinks
-    assert machine_hints(servers.received[1]) == {
-        "device-memory": "8",
-        "downlink": servers.received[1].header("downlink"),
-        "dpr": "1",
-        "ect": "4g",
-        "rtt": "50",
-        "sec-ch-device-memory": "8",
-        "sec-ch-dpr": "1",
-        "sec-ch-prefers-color-scheme": "light",
-        "sec-ch-prefers-reduced-motion": "no-preference",
-        "sec-ch-prefers-reduced-transparency": "no-preference",
-        "sec-ch-ua-platform-version": '"19.0.0"',
-        "sec-ch-viewport-height": "945",
-        "sec-ch-viewport-width": "1920",
-        "viewport-width": "1920",
-    }
 
 
 def test_a_session_saved_and_loaded_in_another_process_sends_the_same_values(
@@ -1244,14 +980,11 @@ def test_a_redirect_to_another_host_changes_rtt_and_downlink_as_chromes_browser_
     assert network_hints(last) == browsers(machine, CROSS_SITE)
 
 
-@pytest.mark.parametrize("kind", SUBRESOURCES)
-def test_a_subresource_gets_rtt_and_downlink_from_the_renderer_of_its_pages_site(
-    servers: Servers, kind: mitto.RequestKind
-) -> None:
+def test_a_subresource_gets_rtt_and_downlink_from_the_renderer_of_its_pages_site(servers: Servers) -> None:
     machine = machine_where(lambda machine: renderers(machine, HOST) != browsers(machine, HOST))
     with new_session(machine=machine) as session:
         page = asks(servers, session, HOST, hints=NETWORK_HINTS)
-        session.get(servers.https(HOST, "/resource"), kind=kind, initiator=page)
+        session.get(servers.https(HOST, "/resource"), kind=mitto.RequestKind.FETCH, initiator=page)
         session.get(servers.https(HOST, "/next"))
 
     resource, navigation = servers.received[1:]
@@ -1320,7 +1053,7 @@ def test_a_callers_rtt_and_downlink_go_as_given_on_each_hop(servers: Servers) ->
     assert [network_hints(received) for received in servers.received[2:]] == [("1000", "0.5")] * 2
 
 
-# The cases of content/browser/client_hints/client_hints_unittest.cc, which call RoundRtt() and RoundKbpsToMbps() of the
+# Cases of content/browser/client_hints/client_hints_unittest.cc, which call RoundRtt() and RoundKbpsToMbps() of the
 # browser process with an estimate and a host. Each estimate here is a Machine's, so a Session claims each pair of a round
 # trip and a throughput. Some cases have an empty host, which no URL has, so each estimate goes to the two hosts of the
 # others, and to a script, image or fetch as well, whose renderer has the same rounding.

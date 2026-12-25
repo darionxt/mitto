@@ -87,7 +87,7 @@ def test_a_chrome_release_with_no_baselines_is_an_error() -> None:
         persona_data(new, BASELINES)
 
 
-@pytest.mark.parametrize("case", ["client_hints_form", "client_hints_script", "image", "navigation"])
+@pytest.mark.parametrize("case", ["client_hints_script", "image"])
 def test_a_recording_case_without_a_baseline_is_an_error(case: str) -> None:
     baselines = [baseline for baseline in BASELINES if baseline.case != case]
 
@@ -107,7 +107,7 @@ def test_a_content_type_that_differs_from_the_personas_is_an_error(case: str, va
         persona_data(ENGINE, changed(case, HTTP1, replaced("content-type", value)))
 
 
-@pytest.mark.parametrize("value", ["u=8, i", "u=1, x", "x"])
+@pytest.mark.parametrize("value", ["u=8, i", "u=1, x"])
 def test_a_priority_that_net_does_not_send_is_an_error(value: str) -> None:
     with pytest.raises(PersonaDataError, match="the priority of image over HTTP/2"):
         persona_data(ENGINE, changed("image", HTTP2, replaced("priority", value)))

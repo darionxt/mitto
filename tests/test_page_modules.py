@@ -730,6 +730,16 @@ def _run(session: mitto.Session, server: ScriptServer, name: str) -> tuple[Page,
     return page, [line.replace(origin, "{origin}") for line in logged]
 
 
+# The cases that a test of their own below runs, with more checks.
+_CASES_WITH_A_TEST = {
+    "failed_again",
+    "fragments",
+    "module_document_policy",
+    "module_takes_resources",
+    "modulepreload_lines",
+}
+
+
 @pytest.mark.parametrize("name", sorted(_CHROME))
 def test_module_scripts_run_as_chrome_runs_them(session: mitto.Session, server: ScriptServer, name: str) -> None:
     page, logged = _run(session, server, name)

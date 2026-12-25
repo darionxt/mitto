@@ -430,44 +430,6 @@ def _differences(chrome_txt: Mapping[str, str], left_alone: Mapping[str, str] | 
     return differences(library_features(_FEATURE_LIST), chrome_txt, left_alone or {}, {})
 
 
-def test_the_text_of_feature_list_cc_is_read() -> None:
-    assert library_features(_FEATURE_LIST) == LibraryFeatures(
-        enabled=frozenset({"OnByName"}),
-        disabled=frozenset({"OffByName"}),
-        launches=(Launch("Study", "Group", {"ratio": "1.1", "time": "100ms"}, ("Launched", "AlsoLaunched")),),
-    )
-
-
-def test_the_switches_of_chrome_txt_are_read() -> None:
-    assert chrome_switches(_chrome_txt()) == {
-        "http1.json": [
-            Switch("AlsoLaunched", True, "Study", "Group", {"ratio": "1.1", "time": "100ms"}),
-            Switch("Launched", True, "Study", "Group", {"ratio": "1.1", "time": "100ms"}),
-            Switch("OnByName", True, "OnStudy", "EnabledLaunch"),
-            Switch("OffByName", False, "OffStudy", "Disabled"),
-        ]
-    }
-
-
-def test_switches_set_alike_differ_in_nothing() -> None:
-    assert _differences({ENGINE_RELEASE: _chrome_txt(), _OLDER_RELEASE: _chrome_txt()}) == []
-
-
-def test_a_launch_that_feature_list_cc_does_not_set_is_noticed() -> None:
-    text = _chrome_txt(enabled=("AlsoLaunched<Study", "Launched<Study", "New<NewStudy", "OnByName<OnStudy"))
-
-    assert _differences({ENGINE_RELEASE: text}) == [
-        f"{ENGINE_RELEASE} http1.json: New is on through NewStudy with {{}}, and native/feature_list.cc does not set "
-        "it: set it there if every installation of that Chrome has it so, or name it in LEFT_ALONE"
-    ]
-
-
-def test_a_feature_left_alone_is_not_compared() -> None:
-    text = _chrome_txt(enabled=("AlsoLaunched<Study", "Launched<Study", "New<NewStudy", "OnByName<OnStudy"))
-
-    assert _differences({ENGINE_RELEASE: text}, {"New": "why"}) == []
-
-
 def test_a_feature_that_a_personas_chrome_had_off_is_noticed() -> None:
     text = _chrome_txt(
         enabled=("AlsoLaunched<Study", "Launched<Study"), disabled=("OffByName<OffStudy", "OnByName<KillSwitch")

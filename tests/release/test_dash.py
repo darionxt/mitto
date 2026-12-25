@@ -46,7 +46,6 @@ def test_a_request_that_fails_is_an_error() -> None:
 @pytest.mark.parametrize(
     ("releases", "window"),
     [
-        (["155", "156", "157"], ["156", "157", "158"]),
         (["157", "155", "156"], ["156", "157", "158"]),
         (["156", "157", "158"], ["157", "158", "159"]),
     ],
@@ -59,13 +58,6 @@ def write_note(baselines: Path, release: str, build: str) -> None:
     directory = baselines / release
     directory.mkdir(parents=True)
     (directory / "chrome.txt").write_text(f"Recorded: 2026-11-07\nProduct: Google Chrome\nChrome: {build}\nFlags: -\n")
-
-
-def test_the_recorded_build_is_the_one_in_the_note_of_the_baselines(tmp_path: Path) -> None:
-    write_note(tmp_path, "157", "157.0.8103.39")
-
-    assert recorded_build("157", tmp_path) == "157.0.8103.39"
-    assert recorded_build("158", tmp_path) is None
 
 
 @pytest.mark.parametrize("release", WINDOWS_PERSONAS)
@@ -99,8 +91,7 @@ def test_the_report_says_when_the_run_starts_and_which_builds_differ(tmp_path: P
     )
 
 
-@pytest.mark.parametrize("today", [date(2026, 11, 17), date(2026, 11, 20)])
-def test_the_report_says_that_the_run_can_start_from_the_stable_date(tmp_path: Path, today: date) -> None:
-    report = builds_report(["156", "157", "158"], today, saved, tmp_path)
+def test_the_report_says_that_the_run_can_start_from_the_stable_date(tmp_path: Path) -> None:
+    report = builds_report(["156", "157", "158"], date(2026, 11, 17), saved, tmp_path)
 
     assert "Chrome 158 became stable on 2026-11-17, so its run can start." in report

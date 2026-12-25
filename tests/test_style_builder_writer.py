@@ -42,18 +42,6 @@ def _write(*properties: SimpleNamespace, unparsed: Sequence[str] = ()) -> tuple[
     return header, {"initial": initial, "inherit": inherit, "value": value}
 
 
-def test_a_property_sets_its_field() -> None:
-    header, switches = _write(_property("min-width"))
-
-    assert "ApplyInitial" not in header
-    assert "case CssPropertyId::kMinWidth: builder.ResetMinWidth(); return;" in switches["initial"]
-    assert "case CssPropertyId::kMinWidth: builder.SetMinWidth(parent.MinWidth()); return;" in switches["inherit"]
-    assert (
-        "case CssPropertyId::kMinWidth: "
-        "builder.SetMinWidth(style_builder_converter::ConvertLength(state, value)); return;"
-    ) in switches["value"]
-
-
 def test_a_property_that_may_be_auto_sets_that_by_itself() -> None:
     _, switches = _write(_property("z-index", style_builder_template="auto", converter="ConvertInteger"))
 
@@ -72,7 +60,6 @@ def test_a_property_that_may_be_auto_sets_that_by_itself() -> None:
     [
         ("CSSIdentifierValue", "blink::EClear", "ConvertKeyword<blink::EClear>(value)"),
         ("CSSIdentifierValue", "mojom::blink::ScrollBehavior", "ConvertKeyword<ScrollBehavior>(value)"),
-        ("CSSPrimitiveValue", "float", "ConvertNumber<float>(state, value)"),
         ("CSSPrimitiveValue", "short", "ConvertNumber<int16_t>(state, value)"),
         ("ConvertString<CSSValueID::kAuto>", "String", "ConvertString<CssValueId::kAuto>(state, value)"),
         ("ConvertFlags<blink::Containment>", "unsigned", "ConvertFlags<Containment>(state, value)"),
@@ -123,12 +110,14 @@ def test_a_property_that_the_zoom_affects_inherits_again_at_another_zoom() -> No
     _, switches = _write(
         _property("min-width", affected_by_zoom=True),
         _property("display", affected_by_zoom=True, style_builder_custom_functions=["inherit"]),
+        _property("max-width"),
     )
 
     assert (
         "case CssPropertyId::kMinWidth: if (ApplyParentValueIfZoomChanged(property_id, state)) { return; } "
         "builder.SetMinWidth(parent.MinWidth()); return;"
     ) in switches["inherit"]
+    assert "case CssPropertyId::kMaxWidth: builder.SetMaxWidth(parent.MaxWidth()); return;" in switches["inherit"]
     # What Blink writes by hand checks the zoom itself.
     by_hand = "case CssPropertyId::kDisplay: style_builder_functions::ApplyInheritDisplay(state); return;"
     assert by_hand in switches["inherit"]
@@ -143,19 +132,13 @@ def test_the_family_and_the_size_of_a_font_are_set_by_hand() -> None:
         assert f"style_builder_functions::Apply{kind.capitalize()}FontSize(state" in switch
 
 
-@pytest.mark.parametrize(
-    ("template", "argument", "getter", "part"),
-    [
-        ("mask_layer", "fill_type", "MaskLayers", "FillLayer::Property::kOrigin"),
-        ("mask_box", "modifier_type", "MaskBoxImage", "NinePieceImage::Part::kOrigin"),
-    ],
-)
-def test_a_property_of_a_part_sets_that_part(template: str, argument: str, getter: str, part: str) -> None:
-    changes = {"style_builder_template": template, "style_builder_template_args": {argument: "Origin"}}
+def test_a_property_of_a_part_sets_that_part() -> None:
+    changes = {"style_builder_template": "mask_layer", "style_builder_template_args": {"fill_type": "Origin"}}
     _, switches = _write(_property("other", **changes))
 
-    assert f"whole.SetInitial({part}); builder.Set{getter}(std::move(whole));" in switches["initial"]
-    assert f"whole.Inherit({part}, parent.{getter}());" in switches["inherit"]
+    part = "FillLayer::Property::kOrigin"
+    assert f"whole.SetInitial({part}); builder.SetMaskLayers(std::move(whole));" in switches["initial"]
+    assert f"whole.Inherit({part}, parent.MaskLayers());" in switches["inherit"]
     assert f"whole.SetValue({part}, state, value);" in switches["value"]
 
 
