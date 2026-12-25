@@ -49,6 +49,8 @@
 #include "base/check.h"
 #include "base/memory/scoped_refptr.h"
 #include "base/memory/stack_allocated.h"
+#include "base/strings/strcat.h"
+#include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/dictionaries.h"
 #include "mitto/bindings/exception_state.h"
 #include "mitto/bindings/runtime_feature_set.h"
@@ -71,6 +73,7 @@
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/window.h"
+#include "mitto/page_messages.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
 #include "mitto/style/timing_function.h"
@@ -99,6 +102,8 @@ struct ParsedOffset {
 
 // A property that an animation can set, and what a keyframe has for it.
 struct PropertyValue {
+  // As the script wrote it, such as "marginLeft".
+  std::u16string name;
   CssPropertyName property;
   std::u16string value;
 };
@@ -165,6 +170,10 @@ class KeyframesParser {
   // `visit` returns false, and returns false if that did or something threw.
   template <typename Visitor>
   bool ForEachAnimatableProperty(v8::Local<v8::Object> object, Visitor visit);
+
+  // SetKeyframeValue(): a value that does not parse gives a console warning.
+  void SetPropertyValue(StringKeyframe& keyframe,
+                        const PropertyValue& property_value);
 
   v8::Isolate* const isolate_;
   Document& document_;
@@ -318,6 +327,23 @@ bool KeyframesParser::ForEachAnimatableProperty(v8::Local<v8::Object> object,
   return true;
 }
 
+void KeyframesParser::SetPropertyValue(StringKeyframe& keyframe,
+                                       const PropertyValue& property_value) {
+  if (keyframe.SetPropertyValue(property_value.property, property_value.value,
+                                *context_)) {
+    return;
+  }
+  // The console is that of the document's frame.
+  Window* const window = document_.DefaultView();
+  if (window && !window->LostFrame()) {
+    window->AddConsoleMessage(
+        ConsoleLevel::kWarning,
+        base::StrCat({"Invalid keyframe value for property ",
+                      base::UTF16ToUTF8(property_value.name), ": ",
+                      base::UTF16ToUTF8(property_value.value)}));
+  }
+}
+
 std::optional<KeyframeVector> KeyframesParser::ParseArrayForm(
     bindings::ScriptIterator iterator) {
   const v8::Local<v8::Context> context = isolate_->GetCurrentContext();
@@ -353,8 +379,9 @@ std::optional<KeyframeVector> KeyframesParser::ParseArrayForm(
         if (!bindings::FromV8String(isolate_, property_value, &text)) {
           return false;
         }
-        keyframe.values.push_back(
-            {.property = std::move(property), .value = std::move(text)});
+        keyframe.values.push_back({.name = name,
+                                   .property = std::move(property),
+                                   .value = std::move(text)});
         return true;
       };
       if (!ForEachAnimatableProperty(object, read)) {
@@ -404,7 +431,7 @@ std::optional<KeyframeVector> KeyframesParser::ParseArrayForm(
       SetOffset(*keyframe, *offsets[i]);
     }
     for (const PropertyValue& value : processed[i].values) {
-      keyframe->SetPropertyValue(value.property, value.value, *context_);
+      SetPropertyValue(*keyframe, value);
     }
     if (const std::optional<CompositeOperation> composite =
             CompositeOperationFromName(processed[i].base.composite)) {
@@ -453,7 +480,7 @@ std::optional<KeyframeVector> KeyframesParser::ParseObjectForm(
             isolate_, property_value, exception_state_, &string_or_list)) {
       return false;
     }
-    const std::vector<std::u16string> values = as_list(string_or_list);
+    std::vector<std::u16string> values = as_list(string_or_list);
     for (size_t i = 0; i < values.size(); ++i) {
       const double offset =
           values.size() == 1 ? 1 : i / static_cast<double>(values.size() - 1);
@@ -461,7 +488,9 @@ std::optional<KeyframeVector> KeyframesParser::ParseObjectForm(
       if (!keyframe) {
         keyframe = std::make_unique<StringKeyframe>();
       }
-      keyframe->SetPropertyValue(property, values[i], *context_);
+      SetPropertyValue(
+          *keyframe,
+          {.name = name, .property = property, .value = std::move(values[i])});
     }
     return true;
   };

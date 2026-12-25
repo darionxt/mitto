@@ -58,6 +58,8 @@ class AnimationTimeline : public bindings::ScriptWrappable {
   // Asks for the frame in which one of its animations next changes, if any
   // does.
   virtual void ScheduleNextService() = 0;
+  // Whether it is to ask for that frame once a delay has passed.
+  virtual bool WaitsToWake() const = 0;
 
   // An animation of the timeline comes or goes.
   void AnimationAttached(Animation& animation);

@@ -60,6 +60,7 @@ class DocumentTimeline final : public AnimationTimeline {
   bool IsActive() const override;
   std::optional<base::TimeDelta> CurrentTimeDelta() override;
   void ScheduleNextService() override;
+  bool WaitsToWake() const override { return wake_up_time_.has_value(); }
 
   // When the timeline's time was 0: the start of the navigation that loaded
   // the document, moved by the timeline's origin.

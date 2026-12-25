@@ -136,6 +136,7 @@ KeyframeEffect* KeyframeEffect::Create(
       timing);
   effect->pseudo_element_ = std::move(pseudo_element);
   effect->pseudo_id_ = pseudo_id;
+  effect->UpdatePseudoElementOfTarget();
   return effect;
 }
 
@@ -147,6 +148,7 @@ KeyframeEffect* KeyframeEffect::Create(
       source->Target(), source->model_->Clone(), source->SpecifiedTiming());
   effect->pseudo_element_ = source->pseudo_element_;
   effect->pseudo_id_ = source->pseudo_id_;
+  effect->UpdatePseudoElementOfTarget();
   return effect;
 }
 
@@ -173,6 +175,7 @@ void KeyframeEffect::SetTarget(Element* target) {
     return;
   }
   target_ = target;
+  UpdatePseudoElementOfTarget();
   InvalidateAndNotifyOwner();
 }
 
@@ -192,6 +195,7 @@ void KeyframeEffect::SetPseudoElement(
   pseudo_element_ = std::move(selector);
   if (pseudo_id_ != pseudo_id) {
     pseudo_id_ = pseudo_id;
+    UpdatePseudoElementOfTarget();
     InvalidateAndNotifyOwner();
   }
 }
@@ -236,6 +240,13 @@ Element* KeyframeEffect::EffectTarget() const {
     return target_.Get();
   }
   return target_->GetPseudoElement(pseudo_id_);
+}
+
+void KeyframeEffect::UpdatePseudoElementOfTarget() {
+  if (target_ && pseudo_element_ && target_->IsConnected()) {
+    // Pseudo-elements are made along with the boxes.
+    target_->GetDocument().UpdateStyleAndLayoutTree();
+  }
 }
 
 AnimationTimeDelta KeyframeEffect::CalculateTimeToEffectChange(

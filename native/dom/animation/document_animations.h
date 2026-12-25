@@ -44,6 +44,9 @@
 #ifndef MITTO_DOM_ANIMATION_DOCUMENT_ANIMATIONS_H_
 #define MITTO_DOM_ANIMATION_DOCUMENT_ANIMATIONS_H_
 
+#include <stdint.h>
+
+#include <optional>
 #include <vector>
 
 #include "base/functional/function_ref.h"
@@ -85,6 +88,8 @@ class DocumentAnimations final
 
   // LocalFrameView::ScheduleAnimation(): asks for a frame.
   void ScheduleFrame();
+  // Whether a timeline is to ask for one once a delay has passed.
+  bool WaitsToWake() const;
 
   // PendingAnimations::Add(): `animation` starts, or pauses, at the end of the
   // next frame.
@@ -129,6 +134,8 @@ class DocumentAnimations final
 
   const cppgc::Member<Document> document_;
   AnimationClock clock_;
+  // The task that last asked whether the document has had time for a frame.
+  std::optional<uint32_t> task_of_first_frame_check_;
   cppgc::Member<DocumentTimeline> timeline_;
   WeakHeapVector<AnimationTimeline> timelines_of_scripts_;
   HeapVector<Animation> pending_;

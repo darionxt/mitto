@@ -113,8 +113,10 @@ std::vector<AnimationTimeline*> DocumentAnimations::Timelines() const {
 base::TimeTicks DocumentAnimations::CurrentTime() {
   // Chrome begins a document's first frame as soon as it can, after which the
   // clock moves on by itself, while the Page begins none until something waits
-  // for one.
-  if (clock_.CurrentTime().is_null()) {
+  // for one. A task asks once, so that the time stands still while it runs.
+  if (clock_.CurrentTime().is_null() &&
+      task_of_first_frame_check_ != AnimationClock::CurrentTask()) {
+    task_of_first_frame_check_ = AnimationClock::CurrentTask();
     const AnimationFrameController* const frames = GetAnimationFrames();
     if (frames && frames->HasHadTimeForFrame()) {
       clock_.SetAllowedToDynamicallyUpdateTime(true);
@@ -133,6 +135,10 @@ void DocumentAnimations::ScheduleFrame() {
   if (AnimationFrameController* const frames = GetAnimationFrames()) {
     frames->RequestFrameForAnimations();
   }
+}
+
+bool DocumentAnimations::WaitsToWake() const {
+  return std::ranges::any_of(Timelines(), &AnimationTimeline::WaitsToWake);
 }
 
 void DocumentAnimations::AddPending(Animation& animation) {

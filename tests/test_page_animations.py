@@ -15,6 +15,9 @@ from typing import Any
 
 import pytest
 
+import mitto
+from mitto import _native
+
 _PROGRAM_ENV_VAR = "MITTO_PAGE_PROGRAM"
 _TIMEOUT_SECONDS = 60
 
@@ -353,6 +356,10 @@ def test_events_of_animations_that_end_in_a_frame_come_in_the_order_of_the_anima
     out = _evaluate(
         program,
         """
+        // The first frame may come at once, with a time from before the timeline's zero, and the second then at any time
+        // after it. From there on, a frame is at least a sixtieth of a second after the last one.
+        await nextFrame();
+        await nextFrame();
         const log = [];
         const animations = [3, 1, 2, 1].map((duration, i) => {
           const a = addDiv().animate(null, duration);
@@ -367,7 +374,42 @@ def test_events_of_animations_that_end_in_a_frame_come_in_the_order_of_the_anima
     assert out == [0, 1, 2, 3]
 
 
+def test_a_script_waits_for_an_animation_in_its_delay_and_its_end_delay(program: Path) -> None:
+    out = _evaluate(
+        program,
+        """
+        const delayed = await addDiv().animate(null, {duration: 1, delay: 200}).finished;
+        const lingering = await addDiv().animate(null, {duration: 1, endDelay: 200}).finished;
+        return [delayed, lingering].map((a) => [a.playState, time(a.currentTime)]);
+        """,
+    )
+
+    assert out == [["finished", 201], ["finished", 201]]
+
+
 # The timeline and its frames
+
+
+def test_the_timeline_stands_still_in_a_task_before_the_first_frame(program: Path) -> None:
+    out = _evaluate(
+        program,
+        """
+        const nextTask = () => new Promise((resolve) => setTimeout(resolve));
+        const now = () => document.timeline.currentTime;
+        const wait = () => { const until = performance.now() + 60; while (performance.now() < until); };
+        await nextTask();
+        const before = now();
+        wait();
+        const after = now();
+        // Later tasks find it at what a frame would have given it.
+        await nextTask();
+        const later = now();
+        wait();
+        return [after === before, later > after, now() === later];
+        """,
+    )
+
+    assert out == [True, True, True]
 
 
 def test_the_timeline_has_the_time_of_the_frame(program: Path) -> None:
@@ -758,6 +800,31 @@ def test_keyframes_that_throw(program: Path) -> None:
     assert out["kept"] == 1
 
 
+def test_keyframe_values_that_do_not_parse_give_console_warnings(native_library: Any) -> None:
+    library_path = _native.find_library()
+    assert library_path is not None
+    if not library_path.with_name(_native.PAGE_PROGRAM_NAME).is_file():
+        pytest.skip("no Page program beside the library")
+    with mitto.Session() as session, session._open_page("about:blank") as page:  # pyright: ignore[reportPrivateUsage]
+        kept = page.evaluate("""
+            (() => {
+              const effects = [
+                new KeyframeEffect(null, [{marginLeft: 'wrong', left: '1px'}, {left: ''}]),
+                new KeyframeEffect(null, {opacity: ['0', 'x', '1'], unknown: 'y'}),
+              ];
+              return effects.map((effect) => effect.getKeyframes().map((k) => [k.marginLeft, k.left, k.opacity]
+                  .filter((value) => value !== undefined)));
+            })()
+        """)
+        console = [(message.level, message.text) for message in page.console_messages]
+
+    assert kept == [[["1px"], []], [["0"], [], ["1"]]]
+    assert console == [
+        ("warning", "Invalid keyframe value for property marginLeft: wrong"),
+        ("warning", "Invalid keyframe value for property opacity: x"),
+    ]
+
+
 def test_script_that_keyframes_run_goes_in_the_standards_order(program: Path) -> None:
     out = _evaluate(
         program,
@@ -977,6 +1044,25 @@ def test_a_filling_animation_that_another_covers_is_removed(program: Path) -> No
         "after": "persisted",
         "back": 4,
     }
+
+
+def test_an_animation_of_a_generated_pseudo_element_that_another_covers_is_removed(program: Path) -> None:
+    # Nothing but the effects brings the element's style up to date, which is when it gets the pseudo-element.
+    out = _evaluate(
+        program,
+        """
+        document.head.appendChild(document.createElement('style')).textContent = 'div::before {content: "a"}';
+        const div = addDiv();
+        const options = {pseudoElement: '::before', duration: 1, fill: 'forwards'};
+        const covered = div.animate({opacity: 1}, options);
+        const above = div.animate({opacity: 0}, options);
+        await Promise.all([covered.finished, above.finished]);
+        for (let i = 0; i < 3 && covered.replaceState === 'active'; i++) await nextFrame();
+        return [covered.replaceState, above.replaceState];
+        """,
+    )
+
+    assert out == ["removed", "active"]
 
 
 def test_playback_events_of_a_script(program: Path) -> None:

@@ -133,7 +133,10 @@ AnimationFrameController::AnimationFrameController(
     : isolate_(isolate),
       context_(std::make_unique<v8::Global<v8::Context>>(isolate, context)),
       worker_time_origin_(worker_time_origin) {
-  NoteRenderingBegins();
+  // Only a document has animations, whose clock is the main thread's.
+  if (!worker_time_origin_) {
+    NoteRenderingBegins();
+  }
 }
 
 AnimationFrameController::~AnimationFrameController() = default;

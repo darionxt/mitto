@@ -61,8 +61,8 @@ class StringKeyframe final : public Keyframe {
 
   // Sets `property`, which may be a shorthand or a custom property but is one
   // that an animation can set, to what `value` is. Nothing changes if that does
-  // not parse.
-  void SetPropertyValue(const CssPropertyName& property,
+  // not parse, and this returns false.
+  bool SetPropertyValue(const CssPropertyName& property,
                         std::u16string_view value,
                         const CssParserContext& context);
 

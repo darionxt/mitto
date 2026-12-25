@@ -102,6 +102,10 @@ class KeyframeEffect final : public AnimationEffect {
   const KeyframeEffectModel& Model() const { return *model_; }
 
  private:
+  // Has the target generate the pseudo-element that the effect is for, if its
+  // style has one, as KeyframeEffect::RefreshTarget() does.
+  void UpdatePseudoElementOfTarget();
+
   // AnimationEffect:
   AnimationTimeDelta CalculateTimeToEffectChange(
       bool forwards,

@@ -75,6 +75,7 @@
 #include "mitto/bindings/v8_conversions.h"
 #include "mitto/bindings/v8_window.h"
 #include "mitto/dom/abort_signal.h"
+#include "mitto/dom/animation/document_animations.h"
 #include "mitto/dom/animation_frame_controller.h"
 #include "mitto/dom/bar_prop.h"
 #include "mitto/dom/cache_storage.h"
@@ -535,7 +536,13 @@ size_t Window::AnimationFrameCallbackCount() const {
 }
 
 bool Window::AnimationsNeedFrame() const {
-  return animation_frames_ && animation_frames_->AnimationsNeedFrame();
+  if (!animation_frames_) {
+    return false;
+  }
+  const DocumentAnimations* const animations =
+      GetDocument().GetDocumentAnimationsIfExists();
+  return animation_frames_->AnimationsNeedFrame() ||
+         (animations && animations->WaitsToWake());
 }
 
 void Window::EnqueueAnimationFrameEvent(EventTarget& target,

@@ -1071,6 +1071,9 @@ void Animation::ResolvePromiseMaybeAsync(AnimationPromise& promise) {
     promise.Resolve();
     return;
   }
+  // The task settles the promise that the animation has by then, as Blink's
+  // does: one that a script saw before it called pause() in between never
+  // settles, and that of the pause does early.
   if (Window* const window = document_->ExecutionContextWindow()) {
     PostTaskInContext(
         window, TaskType::kDOMManipulation,

@@ -148,7 +148,7 @@ StringKeyframe::StringKeyframe(const StringKeyframe&) = default;
 
 StringKeyframe::~StringKeyframe() = default;
 
-void StringKeyframe::SetPropertyValue(const CssPropertyName& property,
+bool StringKeyframe::SetPropertyValue(const CssPropertyName& property,
                                       std::u16string_view value,
                                       const CssParserContext& context) {
   using SetResult = MutableCssPropertyValueSet::SetResult;
@@ -161,7 +161,7 @@ void StringKeyframe::SetPropertyValue(const CssPropertyName& property,
             *values, property.custom_property_name(), value,
             /*important=*/false, context,
             /*is_animation_tainted=*/true) == SetResult::kParseError) {
-      return;
+      return false;
     }
     input.value = values->GetPropertyCssValue(property);
   } else {
@@ -169,7 +169,7 @@ void StringKeyframe::SetPropertyValue(const CssPropertyName& property,
     if (!value.empty() &&
         ParseCssValue(*values, property.id(), value, /*important=*/false,
                       context) == SetResult::kParseError) {
-      return;
+      return false;
     }
     if (CssProperty::Get(property.id()).IsShorthand()) {
       // One set to the empty string is there with no longhands, as in Blink.
@@ -184,10 +184,11 @@ void StringKeyframe::SetPropertyValue(const CssPropertyName& property,
     }
   }
   if (!input.value && !input.longhands) {
-    return;
+    return true;
   }
   inputs_.Set(std::move(input));
   property_values_ = nullptr;
+  return true;
 }
 
 void StringKeyframe::SetLogicalPropertyResolutionContext(

@@ -589,7 +589,8 @@ class Window final : public WindowProperties, public ExecutionContext {
   // How many animation frame callbacks and events wait for a frame.
   size_t AnimationFrameCallbackCount() const;
   // Whether an animation of the document waits for a frame, as one that is on
-  // its way always does.
+  // its way always does, or for the end of its delay or its end delay, when it
+  // needs one.
   bool AnimationsNeedFrame() const;
   // `event` fires at `target` in the next animation frame, before its
   // callbacks, as Blink's Document::EnqueueAnimationFrameEvent() does. Nothing
