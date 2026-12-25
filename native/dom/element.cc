@@ -2708,6 +2708,7 @@ void Element::ForgetContainerSize() {
   if (container_size_) {
     container_size_->size = PhysicalSize();
     container_size_->contained_axes = kPhysicalAxesNone;
+    container_size_->is_outdated |= container_size_->IsReferenced();
   }
 }
 

@@ -358,15 +358,17 @@ void BoxTree::UpdateForSizeContainer(Element& container,
   const PhysicalAxes axes = ToPhysicalAxes(contained_axes, writing_mode);
 
   ContainerSize& known = container.EnsureContainerSize();
-  if (known.size == physical_size && known.contained_axes == axes) {
+  if (known.size == physical_size && known.contained_axes == axes &&
+      !known.is_outdated) {
     return;
   }
   known.size = physical_size;
   known.contained_axes = axes;
-  if (!known.is_referenced) {
+  if (!known.is_outdated && !known.is_referenced_by_unit &&
+      !ContainerQueryEvaluator::HasOtherResults(container, *style_engine_)) {
     return;
   }
-  known.is_referenced = false;
+  known.ClearResults();
   style_engine_->UpdateStylesIn(container, *this);
   Rebuild();
   Element& root = *document_->DocumentElement();
@@ -483,9 +485,14 @@ void BoxTree::UpdatePseudoElement(Element& element,
 void BoxTree::DidLoseStyle(Element& element) {
   if (element.BoxStyle()) {
     // This marks the siblings that are white space.
-    DetachLayoutTree(element);
-    // A container in it, or itself, has no size any more.
-    style_engine_->ClearStylesIn(element);
+    DetachWithSizes(element);
+  }
+}
+
+void BoxTree::DetachWithSizes(Node& node) {
+  DetachLayoutTree(node);
+  if (node.IsElementNode() && style_engine_->StyleAffectedByLayout()) {
+    style_engine_->ClearStylesIn(static_cast<Element&>(node));
   }
 }
 
@@ -533,7 +540,7 @@ void BoxTree::DetachFormerChildren(Element& element,
       if (current.contains(node)) {
         kept.push_back(node);
       } else {
-        DetachLayoutTree(*node);
+        DetachWithSizes(*node);
       }
     }
     size_t next = 0;
@@ -564,7 +571,7 @@ void BoxTree::DetachFormerChildren(Element& element,
       if (next != children.end() && *next == child) {
         ++next;
       } else if (child->BoxState().parent.Get() == &element) {
-        DetachLayoutTree(*child);
+        DetachWithSizes(*child);
       }
     }
   };

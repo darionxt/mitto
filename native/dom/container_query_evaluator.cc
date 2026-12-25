@@ -102,6 +102,10 @@ class ContainerSelector {
     return (style.ContainerType() & type) == type;
   }
 
+  bool SelectsSizeContainers() const {
+    return has_width_ || has_height_ || (type_ & kContainerTypeSize);
+  }
+
  private:
   class FeatureCollector final : public ConditionalExpNodeVisitor {
     STACK_ALLOCATED();
@@ -153,6 +157,16 @@ class ContainerSelector {
 
 }  // namespace
 
+ContainerSize::ContainerSize() = default;
+
+ContainerSize::~ContainerSize() = default;
+
+void ContainerSize::ClearResults() {
+  results.clear();
+  is_referenced_by_unit = false;
+  is_outdated = false;
+}
+
 ContainerQueryEvaluator::ContainerQueryEvaluator(Element& element,
                                                  const UserAgentPart* part,
                                                  PseudoId pseudo_id,
@@ -163,6 +177,20 @@ ContainerQueryEvaluator::ContainerQueryEvaluator(Element& element,
       engine_(engine) {}
 
 ContainerQueryEvaluator::~ContainerQueryEvaluator() = default;
+
+// static
+bool ContainerQueryEvaluator::HasOtherResults(Element& container,
+                                              StyleEngine& engine) {
+  ContainerQueryEvaluator evaluator(container, /*part=*/nullptr, kPseudoIdNone,
+                                    engine);
+  const Candidate candidate{&container, kPseudoIdNone};
+  return std::ranges::any_of(
+      container.EnsureContainerSize().results, [&](const auto& entry) {
+        const auto& [query, result] = entry;
+        return evaluator.Matches(*query->Condition(), candidate) !=
+               result.matches;
+      });
+}
 
 bool ContainerQueryEvaluator::Matches(const StyleContainer& container) {
   const auto found = cache_.find(&container);
@@ -176,13 +204,14 @@ bool ContainerQueryEvaluator::Matches(const StyleContainer& container) {
 }
 
 bool ContainerQueryEvaluator::Matches(const ContainerQuerySet& queries) {
-  return std::ranges::any_of(
-      queries.Queries(), [this](const std::unique_ptr<ContainerQuery>& query) {
-        return Matches(*query);
-      });
+  return std::ranges::any_of(queries.Queries(),
+                             [&](const std::unique_ptr<ContainerQuery>& query) {
+                               return Matches(*query, queries);
+                             });
 }
 
-bool ContainerQueryEvaluator::Matches(const ContainerQuery& query) {
+bool ContainerQueryEvaluator::Matches(const ContainerQuery& query,
+                                      const ContainerQuerySet& queries) {
   engine_.DidAskForContainers();
   const ConditionalExpNode* const condition = query.Condition();
   if (condition && condition->ContainsUnknown()) {
@@ -196,7 +225,18 @@ bool ContainerQueryEvaluator::Matches(const ContainerQuery& query) {
   if (!container.element || !condition) {
     return !!container.element;
   }
+  const bool matches = Matches(*condition, container);
+  // Layout keeps the sizes of elements alone.
+  if (selector.SelectsSizeContainers() && container.part == kPseudoIdNone) {
+    container.element->EnsureContainerSize().results.insert_or_assign(
+        &query, ContainerSize::Result{.queries = base::WrapRefCounted(&queries),
+                                      .matches = matches});
+  }
+  return matches;
+}
 
+bool ContainerQueryEvaluator::Matches(const ConditionalExpNode& condition,
+                                      const Candidate& container) {
   class Visitor final : public ConditionalExpNodeVisitor {
     STACK_ALLOCATED();
 
@@ -213,7 +253,7 @@ bool ContainerQueryEvaluator::Matches(const ContainerQuery& query) {
     const Candidate& container_;
   };
   Visitor visitor(*this, container);
-  return condition->Evaluate(visitor) == KleeneValue::kTrue;
+  return condition.Evaluate(visitor) == KleeneValue::kTrue;
 }
 
 // static
@@ -265,8 +305,7 @@ ContainerSizeValues ContainerQueryEvaluator::SizeOf(
     Element& container,
     const ComputedStyle& style) {
   engine_.SetStyleAffectedByLayout();
-  ContainerSize& size = container.EnsureContainerSize();
-  size.is_referenced = true;
+  const ContainerSize& size = container.EnsureContainerSize();
   ContainerSizeValues values;
   values.is_horizontal = style.IsHorizontalWritingMode();
   values.strict_mode = !engine_.GetDocument().InQuirksMode();
@@ -306,6 +345,7 @@ std::optional<double> ContainerQueryEvaluator::FindSize(PhysicalAxes axis) {
     if ((style.ContainerType() & type) != type) {
       continue;
     }
+    container->EnsureContainerSize().is_referenced_by_unit = true;
     const ContainerSizeValues size = SizeOf(*container, style);
     if (const std::optional<double>& length =
             is_width ? size.width : size.height) {

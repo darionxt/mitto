@@ -12,6 +12,7 @@
 #include <map>
 #include <optional>
 
+#include "base/memory/scoped_refptr.h"
 #include "base/memory/stack_allocated.h"
 #include "mitto/css/media_query.h"
 #include "mitto/css/media_query_evaluator.h"
@@ -21,9 +22,10 @@
 
 namespace mitto {
 
+class ComputedStyle;
+class ConditionalExpNode;
 class ContainerQuery;
 class ContainerQuerySet;
-class ComputedStyle;
 class Element;
 class StyleEngine;
 struct StyleContainer;
@@ -31,12 +33,36 @@ struct UserAgentPart;
 
 // What an element that can be a container keeps from its last layout.
 struct ContainerSize {
+  // ContainerQueryEvaluator::Result: what a query came to.
+  struct Result {
+    // Keep the query.
+    scoped_refptr<const ContainerQuerySet> queries;
+    bool matches = false;
+  };
+
+  ContainerSize();
+  ContainerSize(const ContainerSize&) = delete;
+  ContainerSize& operator=(const ContainerSize&) = delete;
+  ~ContainerSize();
+
+  // Whether a query or a unit in it asked for the size.
+  bool IsReferenced() const {
+    return is_referenced_by_unit || !results.empty();
+  }
+  // Before the styles in it are made again, which ask anew.
+  void ClearResults();
+
   // In CSS pixels.
   PhysicalSize size;
   // Those along which the box kept its size from what is in it.
   PhysicalAxes contained_axes = kPhysicalAxesNone;
-  // Whether a query or a unit in it asked for the size.
-  bool is_referenced = false;
+  // Those of the queries in it that ask for the size. Another size that gives
+  // the same ones leaves the styles as they are.
+  std::map<const ContainerQuery*, Result> results;
+  // Whether a unit in it asked for the size, so that any other one counts.
+  bool is_referenced_by_unit = false;
+  // Whether the styles in it can go by a size that it has lost.
+  bool is_outdated = false;
 };
 
 // Answers @container for the rules of one element, or of a pseudo-element of
@@ -54,6 +80,10 @@ class ContainerQueryEvaluator {
   ContainerQueryEvaluator(const ContainerQueryEvaluator&) = delete;
   ContainerQueryEvaluator& operator=(const ContainerQueryEvaluator&) = delete;
   ~ContainerQueryEvaluator();
+
+  // ComputeSizeChange(): whether a query that asked for the size of `container`
+  // comes to something else now.
+  static bool HasOtherResults(Element& container, StyleEngine& engine);
 
   // Whether the rule applies, and all that it is in.
   bool Matches(const StyleContainer& container);
@@ -76,7 +106,9 @@ class ContainerQueryEvaluator {
     PseudoId part;
   };
 
-  bool Matches(const ContainerQuery& query);
+  // Whether `query`, one of `queries`, holds.
+  bool Matches(const ContainerQuery& query, const ContainerQuerySet& queries);
+  bool Matches(const ConditionalExpNode& condition, const Candidate& container);
   // The next one up from `candidate`.
   static Candidate Next(const Candidate& candidate);
   const ComputedStyle& StyleOf(const Candidate& candidate);

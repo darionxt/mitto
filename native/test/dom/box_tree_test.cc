@@ -17,6 +17,7 @@
 #include <string_view>
 
 #include "base/check.h"
+#include "base/memory/scoped_refptr.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/utf_string_conversions.h"
@@ -104,14 +105,19 @@ class BoxedDocument {
     return boxes;
   }
 
+  const ComputedStyle& StyleOf(std::u16string_view id) const {
+    return document_.StyleOf(id);
+  }
+
   // An update alone.
   void Update() const { tree_->Update(); }
   void Detach() const { tree_->Detach(); }
 
-  // The box of an element after layout, such as "30x40@8,0".
-  std::string Place(std::u16string_view id) const {
+  // The box of an element after layout, such as "30x40@8,0", in a view of
+  // `width`.
+  std::string Place(std::u16string_view id, int width = 800) const {
     tree_->Update();
-    tree_->Layout(PhysicalSize(LayoutUnit(800), LayoutUnit(600)));
+    tree_->Layout(PhysicalSize(LayoutUnit(width), LayoutUnit(600)));
     const auto& box = *To<LayoutBox>(ById(id).GetLayoutObject());
     const PhysicalSize size = box.StitchedSize();
     const PhysicalOffset offset = box.PhysicalLocation();
@@ -910,6 +916,55 @@ TEST(BoxTreeTest, ContainersInContainer) {
   document.SetStyle(u"o", u"container-type: inline-size; width: 80px");
   EXPECT_EQ(document.Place(u"e"), "80x0@0,0");
   EXPECT_EQ(document.Place(u"u"), "8x1@0,0");
+}
+
+// Another size of a container makes no new styles where its queries come to the
+// same, which containers in containers would each do again.
+TEST(BoxTreeTest, SizesOfContainerWithSameResults) {
+  const BoxedDocument document(
+      u"<!DOCTYPE html><style>body { margin: 0 }"
+      u"@container (width > 100px) { #e { height: 1px } }"
+      u"@container (height > 100px) { #e { height: 2px } }</style>"
+      u"<div style='container-type: size; height: 50px'><div id=e></div>"
+      u"</div>");
+  // The view gives the container another size, and no element another style.
+  const auto style_at = [&](int width) {
+    document.Place(u"e", width);
+    return base::WrapRefCounted(document.ById(u"e").BoxStyle());
+  };
+  const auto wide = style_at(200);
+  EXPECT_EQ(document.Place(u"e", 200), "200x1@0,0");
+  EXPECT_EQ(style_at(150), wide);
+  const auto narrow = style_at(90);
+  EXPECT_EQ(document.Place(u"e", 90), "90x0@0,0");
+  EXPECT_NE(narrow, wide);
+  EXPECT_EQ(style_at(80), narrow);
+  // A unit goes by any size.
+  document.SetStyle(u"e", u"height: 10cqw");
+  const auto with_unit = style_at(90);
+  EXPECT_EQ(document.Place(u"e", 90), "90x9@0,0");
+  EXPECT_NE(style_at(80), with_unit);
+  EXPECT_EQ(document.Place(u"e", 80), "80x8@0,0");
+}
+
+// What `content-visibility` hides has no boxes.
+TEST(BoxTreeTest, SizeOfContainerInHiddenContent) {
+  const BoxedDocument document(
+      u"<!DOCTYPE html><style>"
+      u"@container (width > 100px) { #e { color: red } }</style><div id=o>"
+      u"<div style='container-type: inline-size; width: 200px'>"
+      u"<p id=e style='font-size: 10cqw'></p></div></div>");
+  const auto expect = [&](std::string_view style) {
+    EXPECT_EQ(ValuesOf(document.StyleOf(u"e"), style), style);
+  };
+  document.Place(u"e");
+  expect("font-size: 20px; color: rgb(255, 0, 0)");
+  document.SetStyle(u"o", u"content-visibility: hidden");
+  document.Update();
+  expect("font-size: 80px; color: rgb(0, 0, 0)");
+  document.SetStyle(u"o", u"");
+  document.Place(u"e");
+  expect("font-size: 20px; color: rgb(255, 0, 0)");
 }
 
 // An element between the container and the unit keeps its style.
