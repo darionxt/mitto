@@ -77,6 +77,7 @@
 //
 // Copyright 2022 The Chromium Authors
 // Copyright 2015 The Chromium Authors
+// Copyright 2021 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -135,6 +136,7 @@
 // Upstream: third_party/blink/renderer/core/css/resolver/style_resolver.cc
 // Upstream: third_party/blink/renderer/core/css/resolver/element_resolve_context.cc
 // Upstream: third_party/blink/renderer/core/css/css_math_expression_node.cc
+// Upstream: third_party/blink/renderer/core/css/css_container_values.cc
 // Upstream: third_party/blink/renderer/core/dom/element.cc
 // Upstream: third_party/blink/renderer/core/dom/pseudo_element.cc
 // Upstream: third_party/blink/renderer/core/html/html_marquee_element.cc
@@ -243,10 +245,13 @@ class ElementContext final : public StyleResolverState::ElementContext {
         engine_(engine),
         is_generated_(is_generated) {}
 
-  // No box says how large a container is yet.
-  std::optional<double> ContainerWidth() const override { return std::nullopt; }
+  std::optional<double> ContainerWidth() const override {
+    return ContainerQueryEvaluator(element_, part_, pseudo_id_, engine_)
+        .FindSize(kPhysicalAxesHorizontal);
+  }
   std::optional<double> ContainerHeight() const override {
-    return std::nullopt;
+    return ContainerQueryEvaluator(element_, part_, pseudo_id_, engine_)
+        .FindSize(kPhysicalAxesVertical);
   }
 
   double SiblingIndex(const Node* value_tree) const override {
@@ -792,6 +797,18 @@ void AdjustLocaleOfQuoteMark(const Element& quote,
       std::move(description), engine.GetFontCache(), engine.GetFontSelector()));
 }
 
+// LayoutView::SubtractUnconditionalScrollbarsFromViewportUnits(): the root's
+// scrollbars, where it has a style already, narrow the viewport of all others.
+CssToLengthConversionData::ViewportSize ViewportSizeFor(
+    const ComputedStyle* root,
+    const StyleEngine& engine) {
+  CssToLengthConversionData::ViewportSize size = engine.ViewportSize();
+  if (root) {
+    size.Subtract(root->UnconditionalScrollbarSize());
+  }
+  return size;
+}
+
 // StyleResolver::ApplyAnchorData(): tells layout of anchor() and anchor-size(),
 // also of one whose declaration is invalid without an anchor.
 void ApplyAnchorData(StyleResolverState& state) {
@@ -808,15 +825,10 @@ StyleResolverState::Options StateOptions(const Element& element,
                                          const ElementContext& context,
                                          PseudoId pseudo_id,
                                          const StyleParents& parents,
-                                         const StyleEngine& engine) {
+                                         const StyleEngine& engine,
+                                         bool is_generated = false) {
   const bool is_element = pseudo_id == kPseudoIdNone;
   Document& document = engine.GetDocument();
-  // LayoutView::SubtractUnconditionalScrollbarsFromViewportUnits(): the root's
-  // scrollbars narrow the viewport of all others.
-  CssToLengthConversionData::ViewportSize viewport_size = engine.ViewportSize();
-  if (parents.root) {
-    viewport_size.Subtract(parents.root->UnconditionalScrollbarSize());
-  }
   return {
       .features = engine.features(),
       .font_cache = engine.GetFontCache(),
@@ -827,16 +839,18 @@ StyleResolverState::Options StateOptions(const Element& element,
       .layout_parent_style = parents.layout_parent,
       .originating_style = parents.originating,
       .root_style = parents.root,
-      .viewport_size = viewport_size,
+      .viewport_size = ViewportSizeFor(parents.root, engine),
       .scrollbar_thickness = kScrollbarThickness,
       .pseudo_id = pseudo_id,
       .shadow_boundary = is_element
                              ? ShadowBoundaryOf(element, part)
                              : ComputedStyleBuilder::ShadowBoundary::kNone,
-      .is_root_element = is_element && &element == document.DocumentElement(),
+      .is_root_element =
+          !is_generated && &element == document.DocumentElement(),
       .quirks_mode = document.InQuirksMode(),
       .prefers_dark = engine.PrefersDark(),
       .system_theme = engine.GetSystemTheme(),
+      .property_registry = document.GetPropertyRegistry(),
       .page_color_schemes = engine.PageColorSchemes(),
       .text_link_colors = document.GetTextLinkColors(),
   };
@@ -998,16 +1012,20 @@ scoped_refptr<const ComputedStyle> ResolvePseudoElementStyle(
       .MatchAllRules();
 
   // A generated one is an element of its own in Blink, so that it takes the
-  // base appearance from around it, where any other asks its element for that.
-  // Only a select's answer makes a difference.
-  const bool is_select = element.HasHTMLTagName(u"select");
-  // Null where that shows that a select's is not generated.
+  // base appearance from around it. Any other asks its element for that, and
+  // counts as the root element where that is its element. So only a select and
+  // the root element make a difference.
+  const bool goes_by_generated =
+      element.HasHTMLTagName(u"select") ||
+      &element == element.GetDocument().DocumentElement();
+  // Null where that shows that one of theirs is not generated.
   const auto resolve =
       [&](bool is_generated) -> scoped_refptr<const ComputedStyle> {
     const ElementContext context(element, /*part=*/nullptr, pseudo_id, engine,
                                  is_generated);
     StyleResolverState state(StateOptions(element, /*part=*/nullptr, context,
-                                          pseudo_id, parents, engine));
+                                          pseudo_id, parents, engine,
+                                          is_generated));
     ComputedStyleBuilder& builder = state.builder();
     if (!state.is_for_highlight() &&
         parents.parent.EffectiveZoom() != engine.InitialZoom()) {
@@ -1031,7 +1049,7 @@ scoped_refptr<const ComputedStyle> ResolvePseudoElementStyle(
     if (!is_generated ||
         !HasPseudoElement(element, *element.ComputedStyleOf(engine.Version()),
                           pseudo_id, builder)) {
-      if (is_generated && is_select) {
+      if (is_generated && goes_by_generated) {
         return nullptr;
       }
       builder.SetIsEnsuredInDisplayNone();
@@ -1068,6 +1086,25 @@ KleeneValue EvaluateContainerStyleFeature(Element& container,
   // follows the next change of it.
   container.GetStyleMarks().reads_attributes = reads_attributes;
   return result;
+}
+
+KleeneValue EvaluateContainerSizeFeature(Element& container,
+                                         const MediaQueryExp& feature,
+                                         const ContainerSizeValues& size,
+                                         StyleEngine& engine) {
+  // CSSContainerValues.
+  const ComputedStyle& style = *container.ComputedStyleOf(engine.Version());
+  const ComputedStyle* const root_style =
+      engine.GetDocument().DocumentElement()->ComputedStyleOf(engine.Version());
+  const CssToLengthConversionData::FontSizes fonts(style.GetFontSizeStyle(),
+                                                   root_style);
+  const ElementContext context(container, /*part=*/nullptr, kPseudoIdNone,
+                               engine);
+  CssToLengthConversionData::Flags flags = 0;
+  const CssToLengthConversionData lengths(
+      style.GetWritingMode(), fonts, /*line_heights=*/fonts,
+      ViewportSizeFor(root_style, engine), /*zoom=*/1, flags, &context);
+  return MediaQueryEvaluator::EvalContainerSize(feature, size, lengths);
 }
 
 bool HasRulesForPseudoElement(Element& element,

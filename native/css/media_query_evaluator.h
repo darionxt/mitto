@@ -34,12 +34,26 @@
 #ifndef MITTO_CSS_MEDIA_QUERY_EVALUATOR_H_
 #define MITTO_CSS_MEDIA_QUERY_EVALUATOR_H_
 
+#include <optional>
+
 #include "base/memory/raw_ref.h"
 #include "mitto/css/css_value.h"
 #include "mitto/css/media_query.h"
 #include "mitto/css/media_values.h"
 
 namespace mitto {
+
+class CssLengthResolver;
+
+// The size of a container in CSS pixels, along each axis that it has one for.
+struct ContainerSizeValues {
+  std::optional<double> width;
+  std::optional<double> height;
+  // Whether its lines are horizontal, so that its inline size is its width.
+  bool is_horizontal = true;
+  // Whether a length needs a unit, as in any document but one in quirks mode.
+  bool strict_mode = true;
+};
 
 class MediaQueryEvaluator {
  public:
@@ -53,6 +67,12 @@ class MediaQueryEvaluator {
   KleeneValue Eval(const MediaQuery& query) const;
   KleeneValue Eval(const ConditionalExpNode& node) const;
   KleeneValue EvalFeature(const MediaQueryExp& exp) const;
+
+  // What a container of the size answers to a feature of a size in @container,
+  // whose lengths `resolver` turns into CSS pixels.
+  static KleeneValue EvalContainerSize(const MediaQueryExp& exp,
+                                       const ContainerSizeValues& size,
+                                       const CssLengthResolver& resolver);
 
   // Whether `reference` compares with `query` as a <style-range> has it. Both
   // are computed values. `query` comes before `op` if `is_reversed`, as 1px in

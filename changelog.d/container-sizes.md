@@ -1,0 +1,1 @@
+- A Page, whose API stays private, answers `@container` queries of a container's size and resolves the container query units `cqw`, `cqh`, `cqi`, `cqb`, `cqmin` and `cqmax`, as Chrome's does ([runtime.md](docs/runtime.md#layout)).
