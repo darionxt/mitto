@@ -539,6 +539,9 @@ class Document : public Node {
   // Document::UpdateStyleAndLayout(): the same, and lays out the boxes that
   // need it, so that their geometry can be read.
   void UpdateStyleAndLayout();
+  // LocalFrameView::DidFirstLayout(): whether the last has run while the window
+  // showed the document, which a frame that loses its box does not change.
+  bool DidFirstLayout() const { return did_first_layout_; }
   // Has the next frame update the boxes for `reason`, after its animation frame
   // callbacks, as Blink's frame runs style and layout after them.
   void RequestLayoutInFrame(LayoutReason reason);
@@ -1684,6 +1687,7 @@ class Document : public Node {
   cppgc::Member<StyleEngine> style_engine_;
   // Null until something asks for a box.
   cppgc::Member<BoxTree> box_tree_;
+  bool did_first_layout_ = false;
   TextLinkColors text_link_colors_;
   bool may_have_color_scheme_meta_ = false;
   bool is_json_document_ = false;

@@ -1951,6 +1951,8 @@ void Document::UpdateStyleAndLayout() {
   if (box_tree_) {
     box_tree_->Layout(style_engine_->InitialContainingBlockSize());
   }
+  // In a frame without a box, Blink lays out the view alone.
+  did_first_layout_ |= IsCurrentDocumentOfItsWindow();
   // LocalFrameView::UpdateStyleAndLayout(): once the layout is done, a
   // focused element that can't have the focus any more loses it.
   ClearFocusedElementIfNeeded();
