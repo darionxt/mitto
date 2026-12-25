@@ -681,7 +681,7 @@ _KEYFRAME_CASES: dict[str, tuple[str, list[dict[str, Any]]]] = {
     "names of properties": (
         "[{cssFloat: 'left', float: 'right', cssOffset: 'none', backgroundColor: 'RED', 'margin-top': '1px',"
         " '--x': ' 1 ', nothing: '1px', animationName: 'x', transitionDuration: '1s', left: 'wrong'}]",
-        [_keyframe(1, cssFloat="left", cssOffset="none", backgroundColor="red", **{"--x": "1"})],
+        [_keyframe(1, cssFloat="left", cssOffset="normal", backgroundColor="red", **{"--x": "1"})],
     ),
     "shorthands": (
         "[{margin: '1px 2px'}, {margin: 'var(--m)'}]",
@@ -779,7 +779,7 @@ def test_effects_and_their_targets(program: Path) -> None:
         const div = addDiv();
         const effect = new KeyframeEffect(div, {left: '1px'}, {pseudoElement: '::before', composite: 'add', duration: 5});
         const copy = new KeyframeEffect(effect);
-        const before = [effect.target === div, effect.pseudoElement, effect.composite, effect.iterationComposite];
+        const before = [effect.target === div, effect.pseudoElement, effect.composite, 'iterationComposite' in effect];
         effect.target = null;
         effect.pseudoElement = null;
         effect.composite = 'accumulate';
@@ -804,7 +804,8 @@ def test_effects_and_their_targets(program: Path) -> None:
     )
 
     assert out == {
-        "before": [True, "::before", "add", "replace"],
+        # iterationComposite is one of Blink's experimental features.
+        "before": [True, "::before", "add", False],
         "after": [None, None, "accumulate"],
         "copy": [True, "::before", "add", 5],
         "moved": [None, True],

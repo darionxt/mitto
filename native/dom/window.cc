@@ -534,6 +534,10 @@ size_t Window::AnimationFrameCallbackCount() const {
   return animation_frames_ ? animation_frames_->size() : 0;
 }
 
+bool Window::AnimationsNeedFrame() const {
+  return animation_frames_ && animation_frames_->AnimationsNeedFrame();
+}
+
 void Window::EnqueueAnimationFrameEvent(EventTarget& target,
                                         mitto::Event& event) {
   if (animation_frames_) {

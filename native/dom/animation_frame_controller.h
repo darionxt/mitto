@@ -130,12 +130,10 @@ class AnimationFrameController {
   // rendering began in an earlier task, and a frame's time ago.
   bool HasHadTimeForFrame() const;
 
-  // How many callbacks and events wait for a frame, with one more for the
-  // animations that need it.
-  size_t size() const {
-    return callbacks_.size() + events_.size() +
-           (animations_need_frame_ ? 1 : 0);
-  }
+  bool AnimationsNeedFrame() const { return animations_need_frame_; }
+
+  // How many callbacks and events wait for a frame.
+  size_t size() const { return callbacks_.size() + events_.size(); }
 
   // LocalFrameView's lifecycle updates, which a document that a navigation
   // loads holds back until Document::BeginLifecycleUpdatesIfRenderingReady():
