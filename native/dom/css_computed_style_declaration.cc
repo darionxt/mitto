@@ -41,7 +41,6 @@
 #include "mitto/css/css_identifier_value.h"
 #include "mitto/css/css_property.h"
 #include "mitto/css/css_selector.h"
-#include "mitto/css/css_unparsed_declaration_value.h"
 #include "mitto/css/css_value_id.h"
 #include "mitto/css/css_value_list.h"
 #include "mitto/css/style_property_shorthand.h"
@@ -59,6 +58,7 @@
 #include "mitto/style/computed_value_conversion.h"
 #include "mitto/style/computed_value_layout.h"
 #include "mitto/style/css_pseudo_id.h"
+#include "mitto/style/custom_property.h"
 #include "v8/include/v8-isolate.h"
 
 namespace mitto {
@@ -220,25 +220,17 @@ scoped_refptr<const CssValue> CSSComputedStyleDeclaration::GetPropertyCssValue(
     return nullptr;
   }
   if (name.IsCustomProperty()) {
-    // CustomProperty::CSSValueFromComputedStyleInternal().
-    if (const CssValue* const value =
-            style->GetVariableValue(name.custom_property_name())) {
-      return value;
-    }
-    const CssVariableData* const data =
-        style->GetVariableData(name.custom_property_name());
-    return data ? base::MakeRefCounted<CssUnparsedDeclarationValue>(
-                      base::WrapRefCounted(data), /*context=*/nullptr)
-                : nullptr;
+    return CustomPropertyValue(*style, name.custom_property_name());
   }
 
   const bool is_element = pseudo_id == kPseudoIdNone;
+  // A pseudo-element with display: contents has a layout object all the same.
   const bool has_box =
       !style->IsEnsuredInDisplayNone() && style->Display() != EDisplay::kNone &&
-      style->Display() != EDisplay::kContents &&
-      (is_element ||
-       TakesBoxOfPseudoElement(
-           *element_, *element_->GetComputedStyleOrEnsured(), pseudo_id));
+      (is_element
+           ? style->Display() != EDisplay::kContents
+           : TakesBoxOfPseudoElement(
+                 *element_, *element_->GetComputedStyleOrEnsured(), pseudo_id));
   if (name.id() == CssPropertyId::kTransform && !has_box) {
     return base::MakeRefCounted<CssIdentifierValue>(CssValueId::kNone);
   }
@@ -255,8 +247,11 @@ scoped_refptr<const CssValue> CSSComputedStyleDeclaration::GetPropertyCssValue(
     value = computed_value_conversion::ValueOf(style->Overlay(), *style);
   } else if (layout_object) {
     const BoxUsedLengths used_lengths(*layout_object);
-    value = ComputedValue(name.id(), *style, CssValuePhase::kResolvedValue,
-                          &used_lengths);
+    value = used_lengths.TransformValueOf(name.id(), *style);
+    if (!value) {
+      value = ComputedValue(name.id(), *style, CssValuePhase::kResolvedValue,
+                            &used_lengths);
+    }
     is_known_gap = used_lengths.IsKnownGap(name.id());
   } else {
     value = ComputedValue(name.id(), *style, CssValuePhase::kResolvedValue);

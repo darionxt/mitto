@@ -37,6 +37,7 @@
 #include "mitto/css/css_property.h"
 #include "mitto/css/css_value.h"
 #include "mitto/fonts/font_cache.h"
+#include "mitto/fonts/font_selector.h"
 #include "mitto/style/color_scheme_flags.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
@@ -49,6 +50,8 @@ namespace mitto {
 class ContainerQuerySet;
 class MediaQuerySet;
 class Node;
+class PropertyRegistration;
+class PropertyRegistry;
 class StyleRuleFunction;
 
 class StyleResolverState {
@@ -103,6 +106,8 @@ class StyleResolverState {
    public:
     const bindings::RuntimeFeatureSet& features;
     fonts::FontCache& font_cache;
+    // Null if the document can have no faces of its own.
+    fonts::FontSelector* font_selector = nullptr;
     const ElementContext& element;
     // What the properties that do not inherit have before any rule.
     const ComputedStyle& initial_style;
@@ -129,6 +134,8 @@ class StyleResolverState {
     // Whether the user prefers dark colors.
     bool prefers_dark = false;
     SystemTheme system_theme = SystemTheme::kWindows11;
+    // Null for a document that registers no custom property.
+    const PropertyRegistry* property_registry = nullptr;
     // What the document's meta element asks for.
     ColorSchemeFlags page_color_schemes = ColorSchemeFlags::kNormal;
     // What its body element asks for.
@@ -144,6 +151,7 @@ class StyleResolverState {
     return options_.features;
   }
   fonts::FontCache& font_cache() const { return options_.font_cache; }
+  fonts::FontSelector* font_selector() const { return options_.font_selector; }
   const ElementContext& element() const { return options_.element; }
   const ComputedStyle& initial_style() const { return options_.initial_style; }
   const ComputedStyle& parent_style() const { return options_.parent_style; }
@@ -153,7 +161,10 @@ class StyleResolverState {
   const ComputedStyle* originating_style() const {
     return options_.originating_style;
   }
-  const ComputedStyle* root_style() const { return options_.root_style; }
+  // RootElementStyle(): null for all that counts as the root element.
+  const ComputedStyle* root_style() const {
+    return is_root_element() ? nullptr : options_.root_style;
+  }
   PseudoId pseudo_id() const { return options_.pseudo_id; }
   bool is_for_pseudo_element() const { return pseudo_id() != kPseudoIdNone; }
   bool is_for_highlight() const {
@@ -171,6 +182,9 @@ class StyleResolverState {
     return options_.text_link_colors;
   }
 
+  // That of the custom property, or null if it is not registered.
+  const PropertyRegistration* Registration(std::u16string_view name) const;
+
   // Whether `unset` inherits: a highlight inherits every property.
   bool IsInheritedForUnset(const CssProperty& property) const {
     return property.IsInherited() || is_for_highlight();
@@ -179,6 +193,13 @@ class StyleResolverState {
   ComputedStyleBuilder& builder() { return builder_; }
   const ComputedStyleBuilder& builder() const { return builder_; }
   FontBuilder& font_builder() { return font_builder_; }
+
+  // ComputedStyleBuilder::InteractivityIsInherited(): whether the parent's
+  // `interactivity` stands, as the cascade gave the element none of its own.
+  bool InteractivityIsInherited() const { return interactivity_is_inherited_; }
+  void SetInteractivityIsInherited(bool is_inherited) {
+    interactivity_is_inherited_ = is_inherited;
+  }
 
   // For every length but those of the font and the zoom itself.
   const CssToLengthConversionData& LengthConversionData();
@@ -191,10 +212,24 @@ class StyleResolverState {
     return length_conversion_flags_;
   }
   void InvalidateLengthConversionData() { conversion_data_.reset(); }
+  // The tree of the sheet that the value to convert next is from, or null for
+  // none.
+  void SetValueTree(const Node* tree);
 
-  // These change what other properties go by.
+  // Whether a registered custom property had an invalid value where its syntax
+  // has no place for one.
+  bool HasUnsupportedGuaranteedInvalid() const {
+    return has_unsupported_guaranteed_invalid_;
+  }
+  void SetHasUnsupportedGuaranteedInvalid() {
+    has_unsupported_guaranteed_invalid_ = true;
+  }
+
+  // These change what other properties go by. The writing mode and
+  // `text-orientation` give the fonts their orientation too.
   void SetZoom(float zoom);
   void SetWritingMode(WritingMode writing_mode);
+  void SetTextOrientation(ETextOrientation text_orientation);
 
   // To call once every property of the font is set, and then line-height.
   void UpdateFont();
@@ -216,9 +251,12 @@ class StyleResolverState {
   CssToLengthConversionData::ViewportSize viewport_size_;
   ComputedStyleBuilder builder_;
   FontBuilder font_builder_;
+  bool interactivity_is_inherited_ = true;
   CssToLengthConversionData::Flags length_conversion_flags_ = 0;
   // Whether lh can go by the element's own line-height.
   bool has_line_height_ = false;
+  bool has_unsupported_guaranteed_invalid_ = false;
+  const Node* value_tree_ = nullptr;
   std::optional<CssToLengthConversionData> conversion_data_;
 };
 

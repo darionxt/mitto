@@ -5,6 +5,7 @@
 // Copyright (C) 2009 Torch Mobile Inc. All rights reserved.
 // (http://www.torchmobile.com/)
 // Copyright (C) 2011 Motorola Mobility. All rights reserved.
+// Copyright (C) 2011 Nokia Corporation and/or its subsidiary(-ies)
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -26,6 +27,7 @@
 //
 // Upstream: third_party/blink/renderer/core/html/html_element.h
 // Upstream: third_party/blink/renderer/core/html/html_element.cc
+// Upstream: third_party/blink/renderer/core/html/html_summary_element.cc
 
 #ifndef MITTO_DOM_HTML_ELEMENT_H_
 #define MITTO_DOM_HTML_ELEMENT_H_
@@ -35,6 +37,7 @@
 #include <string_view>
 
 #include "mitto/bindings/dictionaries.h"
+#include "mitto/bindings/trusted_string.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/popover_data.h"
 #include "v8/include/cppgc/member.h"
@@ -109,6 +112,14 @@ class HTMLElement : public Element {
   // contenteditable makes it so, or the designMode of the document it is
   // connected to does.
   bool IsContentEditableForBinding() const;
+  // The text as it is rendered, and a Text node and <br>s in place of the
+  // children, or of the element itself (element_inner_text.h).
+  std::u16string InnerTextForBinding();
+  void SetInnerTextForBinding(const bindings::TrustedString& value,
+                              bindings::ExceptionState& exception_state);
+  std::u16string OuterText() { return InnerTextForBinding(); }
+  void SetOuterText(const std::u16string& text,
+                    bindings::ExceptionState& exception_state);
   // Fires a click at the element, which runs its activation behaviour, as
   // Blink's HTMLElement::click() does for a script.
   void Click() { DispatchSimulatedClick(); }
@@ -127,8 +138,9 @@ class HTMLElement : public Element {
   // hidePopover() run it: the beforetoggle event, the popover stacks, which
   // showing an auto or hint popover closes down to its nearest open popover
   // ancestor, and the toggle event that a task fires, which a later change
-  // folds into itself. A Page has no focus, top layer, close watcher or
-  // light dismiss for a popover yet.
+  // folds into itself, and the focus, which a popover's autofocus delegate
+  // gets as it shows, and the element that had it gets back as it hides. A
+  // Page has no close watcher or light dismiss for a popover yet.
   bool TogglePopover(
       const std::optional<bindings::TogglePopoverOptionsOrBoolean>& options,
       bindings::ExceptionState& exception_state);
@@ -143,7 +155,16 @@ class HTMLElement : public Element {
   // popoverOpen() says.
   bool PopoverOpen() const;
   PopoverData* GetPopoverData() const { return popover_data_.Get(); }
+  // Blink's SetPopoverInvoker(): the popover's invoker, which knows of it as
+  // the popover it invoked while the popover is open with it.
+  void SetPopoverInvoker(Element* invoker);
 
+  // Whether a popover that hides gives the focus back to the element that
+  // had it before it showed, if the focus is in it.
+  enum class HidePopoverFocusBehavior {
+    kNone,
+    kFocusPreviousElement,
+  };
   enum class HidePopoverTransitionBehavior {
     kFireEventsAndWaitForTransitions,
     kNoEventsNoWaiting,
@@ -151,6 +172,7 @@ class HTMLElement : public Element {
   void ShowPopoverInternal(Element* invoker,
                            bindings::ExceptionState* exception_state);
   void HidePopoverInternal(Element* invoker,
+                           HidePopoverFocusBehavior focus_behavior,
                            HidePopoverTransitionBehavior transition_behavior,
                            bindings::ExceptionState* exception_state);
   // Hides every open popover above `endpoint` in its stack, or every one for
@@ -158,6 +180,7 @@ class HTMLElement : public Element {
   static void HideAllPopoversUntil(
       const HTMLElement* endpoint,
       Document& document,
+      HidePopoverFocusBehavior focus_behavior,
       HidePopoverTransitionBehavior transition_behavior);
   // The open popover that an element entering the top layer, such as a
   // dialog that shows, is nested in, whose stack keeps its popovers open.
@@ -215,8 +238,10 @@ class HTMLElement : public Element {
   virtual bool IsInteractiveContent() const;
 
   // Element's: the summary of its parent details, its first summary child,
-  // is focusable, as Blink's HTMLSummaryElement is.
+  // is focusable, as Blink's HTMLSummaryElement is, and a disabled form
+  // control is not.
   int32_t DefaultTabIndex() const override;
+  FocusableState SupportsFocus() const override;
 
   // Node's: a summary has activation behaviour, as Blink's
   // HTMLSummaryElement has: a click on the main summary of a details element
@@ -331,6 +356,11 @@ class HTMLElement : public Element {
   // Blink's UpdatePopoverAttribute(): a change of type hides it, and no valid
   // value leaves it no popover.
   void UpdatePopoverAttribute(const std::u16string* value);
+  // Blink's SetPopoverFocusOnShow(): a dialog runs the dialog focusing steps;
+  // any other popover gives the focus to itself if it has autofocus, or else
+  // to its autofocus delegate, and the autofocus candidates go, or leaves the
+  // focus where it is if it has neither.
+  void SetPopoverFocusOnShow();
 
   cppgc::Member<PopoverData> popover_data_;
   cppgc::Member<ElementInternals> internals_;

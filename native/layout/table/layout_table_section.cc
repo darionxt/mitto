@@ -7,6 +7,8 @@
 #include "base/check.h"
 #include "base/check_op.h"
 #include "mitto/bindings/script_wrappable.h"
+#include "mitto/layout/casting.h"
+#include "mitto/layout/table/layout_table.h"
 #include "mitto/layout/table/layout_table_row.h"
 
 namespace mitto {
@@ -34,8 +36,28 @@ LayoutTableSection* LayoutTableSection::CreateAnonymousWithParent(
   return section;
 }
 
+bool LayoutTableSection::IsEmpty() const {
+  return !FirstChild();
+}
+
+LayoutTable* LayoutTableSection::Table() const {
+  return To<LayoutTable>(Parent());
+}
+
+uint32_t LayoutTableSection::NumRows() const {
+  uint32_t num_rows = 0;
+  for (const LayoutObject* row = FirstChild(); row; row = row->NextSibling()) {
+    ++num_rows;
+  }
+  return num_rows;
+}
+
 void LayoutTableSection::AddChild(LayoutObject* new_child,
                                   LayoutObject* before_child) {
+  if (LayoutTable* const table = Table()) {
+    table->TableGridStructureChanged();
+  }
+
   if (before_child && before_child->Parent() != this) {
     AddChildBeforeDescendant(new_child, before_child);
     return;
@@ -54,6 +76,32 @@ void LayoutTableSection::AddChild(LayoutObject* new_child,
   LayoutTableRow* const row = LayoutTableRow::CreateAnonymousWithParent(*this);
   LayoutBox::AddChild(row, before_child);
   row->AddChild(new_child);
+}
+
+void LayoutTableSection::RemoveChild(LayoutObject* child) {
+  if (LayoutTable* const table = Table()) {
+    table->TableGridStructureChanged();
+  }
+  LayoutBlock::RemoveChild(child);
+}
+
+void LayoutTableSection::WillBeRemovedFromTree() {
+  if (LayoutTable* const table = Table()) {
+    table->TableGridStructureChanged();
+  }
+  LayoutBlock::WillBeRemovedFromTree();
+}
+
+void LayoutTableSection::StyleDidChange(const ComputedStyle* old_style,
+                                        const ComputedStyle& new_style) {
+  if (LayoutTable* const table = Table()) {
+    if (old_style &&
+        (!old_style->BorderVisuallyEqual(new_style) ||
+         old_style->GetWritingDirection() != new_style.GetWritingDirection())) {
+      table->GridBordersChanged();
+    }
+  }
+  LayoutBlock::StyleDidChange(old_style, new_style);
 }
 
 bool LayoutTableSection::RespectsCSSOverflow() const {

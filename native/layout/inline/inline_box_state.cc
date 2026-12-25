@@ -4,12 +4,15 @@
 
 #include "mitto/layout/inline/inline_box_state.h"
 
+#include <math.h>
+
 #include <algorithm>
 #include <set>
 #include <utility>
 
 #include "base/check_op.h"
 #include "base/notreached.h"
+#include "mitto/bindings/script_wrappable.h"
 #include "mitto/fonts/font.h"
 #include "mitto/fonts/shape_result.h"
 #include "mitto/fonts/simple_font_data.h"
@@ -26,6 +29,7 @@
 #include "mitto/layout/inline/logical_line_item.h"
 #include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_result.h"
+#include "mitto/layout/layout_text_combine.h"
 #include "mitto/layout/physical_box_fragment.h"
 #include "mitto/layout/relative_utils.h"
 #include "mitto/style/computed_style.h"
@@ -43,12 +47,15 @@ const fonts::FontMetrics& PrimaryMetrics(const fonts::Font& font) {
   return font.PrimaryFont().metrics();
 }
 
-// Blink's ComputedStyle::ComputedFontSizeAsFixed().
-LayoutUnit ComputedFontSizeAsFixed(const ComputedStyle& style) {
-  return LayoutUnit::FromFloatRound(FontOf(style).description().computed_size);
-}
-
 }  // namespace
+
+LogicalRubyColumn::LogicalRubyColumn() = default;
+LogicalRubyColumn::~LogicalRubyColumn() = default;
+
+void LogicalRubyColumn::Trace(cppgc::Visitor* visitor) const {
+  visitor->Trace(annotation_items);
+  visitor->Trace(state_stack);
+}
 
 InlineBoxState::InlineBoxState() = default;
 InlineBoxState::InlineBoxState(const InlineBoxState&) = default;
@@ -77,8 +84,6 @@ void InlineBoxState::ComputeTextMetrics(const ComputedStyle& styleref,
   text_top = -text_metrics.ascent;
   text_height = text_metrics.LineHeight();
 
-  // Blink unites the text metrics with the outsets of `text-emphasis` marks,
-  // which mitto's fonts do not measure yet.
   const LayoutUnit line_height = styleref.ComputedLineHeightAsFixed();
   const FontHeight leading_space =
       CalculateLeadingSpace(line_height, text_metrics);
@@ -127,6 +132,27 @@ void InlineBoxState::AdjustEdges(const ComputedStyle& style,
         NOTREACHED();
     }
   }
+}
+
+// Blink takes the height from the font of the mark's glyph, which is the text's
+// at half its size, in whole pixels: the em box of any font at that size.
+FontHeight InlineBoxState::ComputeEmphasisMarkOutsets(
+    const ComputedStyle& style) {
+  if (style.GetTextEmphasisMark() == TextEmphasisMark::kNone) {
+    return FontHeight::Empty();
+  }
+
+  constexpr float kEmphasisMarkFontSizeMultiplier = 0.5f;
+  LayoutUnit emphasis_mark_height;
+  if (style.GetTextEmphasisMark() != TextEmphasisMark::kCustom ||
+      !style.TextEmphasisCustomMark().value_or(std::u16string()).empty()) {
+    emphasis_mark_height = LayoutUnit(
+        lroundf(style.ComputedFontSize() * kEmphasisMarkFontSizeMultiplier));
+  }
+  DCHECK_GE(emphasis_mark_height, LayoutUnit());
+  return style.GetTextEmphasisLineLogicalSide() == LineLogicalSide::kOver
+             ? FontHeight(emphasis_mark_height, LayoutUnit())
+             : FontHeight(LayoutUnit(), emphasis_mark_height);
 }
 
 void InlineBoxState::ResetTextMetrics() {
@@ -185,6 +211,7 @@ InlineLayoutStateStack::~InlineLayoutStateStack() = default;
 void InlineLayoutStateStack::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(stack_);
   visitor->Trace(box_data_list_);
+  visitor->Trace(ruby_column_list_);
 }
 
 InlineBoxState* InlineLayoutStateStack::OnBeginPlaceItems(
@@ -455,6 +482,17 @@ void InlineLayoutStateStack::AddBoxData(const ConstraintSpace& space,
               box_data.margin_border_padding_line_right);
   }
 
+  for (const auto& logical_column : ruby_column_list_) {
+    // Skip a LogicalRubyColumn for which PlaceRubyAnnotation() is not done yet.
+    if (!logical_column->annotation_items) {
+      continue;
+    }
+    if (box->fragment_start <= logical_column->start_index &&
+        logical_column->EndIndex() <= fragment_end) {
+      box_data.ruby_column_list.push_back(logical_column);
+    }
+  }
+
   DCHECK((*line_box)[box->fragment_start].IsPlaceholder());
   DCHECK_GT(fragment_end, box->fragment_start);
   if (fragment_end > box->fragment_start + 1) {
@@ -476,6 +514,21 @@ void InlineLayoutStateStack::AddBoxData(const ConstraintSpace& space,
   placeholder.inline_size = advance;
   DCHECK(!placeholder.children_count);
   box_data_list_.pop_back();
+}
+
+std::optional<std::pair<LayoutUnit, LayoutUnit>>
+InlineLayoutStateStack::AnnotationBoxBlockAxisMargins() const {
+  if (!HasBoxFragments() || box_data_list_[0].fragment_start != 0) {
+    return std::nullopt;
+  }
+  const BoxData& data = box_data_list_[0];
+  if (data.padding.BlockSum() == LayoutUnit() &&
+      data.borders.BlockSum() == LayoutUnit() &&
+      data.margin_line_over == LayoutUnit() &&
+      data.margin_line_under == LayoutUnit()) {
+    return std::nullopt;
+  }
+  return std::make_pair(data.margin_line_over, data.margin_line_under);
 }
 
 void InlineLayoutStateStack::ChildInserted(uint32_t index) {
@@ -786,14 +839,23 @@ void InlineLayoutStateStack::MoveBoxDataInInlineDirection(LayoutUnit diff) {
 
 void InlineLayoutStateStack::ApplyRelativePositioning(
     const ConstraintSpace& space,
-    LogicalLineItems* line_box) {
-  if (box_data_list_.empty()) {
+    LogicalLineItems* line_box,
+    const LogicalOffset* parent_offset) {
+  if (box_data_list_.empty() && ruby_column_list_.empty() && !parent_offset) {
     return;
   }
 
   // The final position of any inline box, (instance of `BoxData`) is
   // accumulated from the relative offsets of its ancestors and its own.
   std::vector<LogicalOffset> accumulated_offsets(line_box->size());
+
+  if (parent_offset) {
+    for (uint32_t index = 0; index < line_box->size(); ++index) {
+      (*line_box)[index].rect.offset += *parent_offset;
+      accumulated_offsets[index] = *parent_offset;
+    }
+  }
+
   for (BoxData& box_data : box_data_list_) {
     const uint32_t start = box_data.fragment_start;
     const uint32_t end = box_data.fragment_end;
@@ -812,12 +874,24 @@ void InlineLayoutStateStack::ApplyRelativePositioning(
   for (BoxData& box_data : box_data_list_) {
     box_data.rect.offset += accumulated_offsets[box_data.fragment_start];
   }
+
+  for (const auto& logical_column : ruby_column_list_) {
+    logical_column->state_stack.ApplyRelativePositioning(
+        space, logical_column->annotation_items.Get(),
+        &accumulated_offsets[logical_column->start_index]);
+  }
 }
 
 void InlineLayoutStateStack::CreateBoxFragments(const ConstraintSpace& space,
                                                 LogicalLineItems* line_box,
                                                 LayoutUnit line_box_line_height,
                                                 bool is_opaque) {
+  for (const auto& logical_column : ruby_column_list_) {
+    logical_column->state_stack.CreateBoxFragments(
+        space, logical_column->annotation_items.Get(), line_box_line_height,
+        /*is_opaque=*/false);
+  }
+
   if (!HasBoxFragments()) {
     return;
   }
@@ -907,15 +981,7 @@ const LayoutResult* InlineLayoutStateStack::BoxData::CreateBoxFragment(
                                               has_line_left_edge));
   }
 
-  for (uint32_t i = fragment_start; i < fragment_end; i++) {
-    LogicalLineItem& child = (*line_box)[i];
-
-    // If |child| has a fragment created by previous |CreateBoxFragment|, skip
-    // children that were already added to |child|.
-    if (child.children_count) {
-      i += child.children_count - 1;
-    }
-
+  const auto handle_box_child = [&](LogicalLineItem& child) {
     if (child.out_of_flow_positioned_box) {
       DCHECK(item->GetLayoutObject()->IsLayoutInline());
       const BlockNode oof_box(
@@ -930,7 +996,7 @@ const LayoutResult* InlineLayoutStateStack::BoxData::CreateBoxFragment(
                                            child.container_writing_direction,
                                            line_box_line_height);
       child.out_of_flow_positioned_box = nullptr;
-      continue;
+      return;
     }
 
     // Propagate any OOF-positioned descendants from any atomic-inlines, etc.
@@ -942,18 +1008,52 @@ const LayoutResult* InlineLayoutStateStack::BoxData::CreateBoxFragment(
               ComputeRelativeOffsetForInline(space, child_style),
           ComputeRelativeOffsetForOOFInInline(space, child_style));
     }
+  };
+
+  for (uint32_t i = fragment_start; i < fragment_end; i++) {
+    LogicalLineItem& child = (*line_box)[i];
+
+    // If |child| has a fragment created by previous |CreateBoxFragment|, skip
+    // children that were already added to |child|.
+    if (child.children_count) {
+      i += child.children_count - 1;
+    }
+
+    handle_box_child(child);
 
     // |FragmentItems| has a flat list of all descendants, except
     // OOF-positioned descendants. We still create a |PhysicalBoxFragment|,
     // but don't add children to it and keep them in the flat list.
   }
+  for (const auto& logical_column : ruby_column_list) {
+    LogicalLineItems& annotation_items = *logical_column->annotation_items;
+    if (annotation_items.WasPropagated()) {
+      continue;
+    }
+    for (uint32_t i = 0; i < annotation_items.size(); ++i) {
+      LogicalLineItem& child = annotation_items[i];
+      if (child.children_count) {
+        i += child.children_count - 1;
+      }
+      handle_box_child(child);
+    }
+    annotation_items.SetPropagated();
+  }
+  ruby_column_list.clear();
 
   box.MoveOutOfFlowDescendantCandidatesToDescendants();
   return box.ToInlineBoxFragment();
 }
 
 void InlineLayoutStateStack::BoxData::Trace(cppgc::Visitor* visitor) const {
+  visitor->Trace(ruby_column_list);
   visitor->Trace(item);
+}
+
+LogicalRubyColumn& InlineLayoutStateStack::CreateRubyColumn() {
+  ruby_column_list_.push_back(
+      bindings::MakeGarbageCollected<LogicalRubyColumn>());
+  return *ruby_column_list_.back();
 }
 
 InlineLayoutStateStack::PositionPending
@@ -1034,6 +1134,14 @@ InlineLayoutStateStack::ApplyBaselineShift(uint32_t stack_index,
     return kPositionNotPending;
   }
 
+  if (box->item && IsA<LayoutTextCombine>(box->item->GetLayoutObject()))
+      [[unlikely]] {
+    // Text content in text-combine-upright:all is layout in horizontally, so
+    // we don't need to move text combine box.
+    // See "text-combine-shrink-to-fit.html".
+    return kPositionNotPending;
+  }
+
   // 'vertical-align' aligns boxes relative to themselves, to their parent
   // boxes, or to the line box, depends on the value.
   // Because |box| is an item in |stack_|, |box[-1]| is its parent box.
@@ -1051,10 +1159,10 @@ InlineLayoutStateStack::ApplyBaselineShift(uint32_t stack_index,
 
   switch (vertical_align) {
     case EVerticalAlign::kSub:
-      baseline_shift = ComputedFontSizeAsFixed(*parent_box.style) / 5 + 1;
+      baseline_shift = parent_box.style->ComputedFontSizeAsFixed() / 5 + 1;
       break;
     case EVerticalAlign::kSuper:
-      baseline_shift = -(ComputedFontSizeAsFixed(*parent_box.style) / 3 + 1);
+      baseline_shift = -(parent_box.style->ComputedFontSizeAsFixed() / 3 + 1);
       break;
     case EVerticalAlign::kLength: {
       // 'Percentages: refer to the 'line-height' of the element itself'.

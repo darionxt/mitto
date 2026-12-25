@@ -243,7 +243,7 @@ void ListedElement::SetForm(HTMLFormElement* new_form) {
   // The form's elements collection and its radio node lists keep what they
   // found until the tree version changes.
   IncrementDomTreeVersion();
-  style_invalidation::DidChangeDocument(ToHTMLElement().GetDocument());
+  style_invalidation::DidChangeForm(ToHTMLElement(), form_.Get(), new_form);
   WillChangeForm();
   if (form_) {
     form_->Disassociate(*this);
@@ -452,7 +452,45 @@ bool ListedElement::CheckValidity(List* unhandled_invalid_controls) {
 
 bool ListedElement::ReportValidity() {
   List unhandled_invalid_controls;
-  return CheckValidity(&unhandled_invalid_controls);
+  const bool is_valid = CheckValidity(&unhandled_invalid_controls);
+  if (is_valid || unhandled_invalid_controls.empty()) {
+    return is_valid;
+  }
+  ShowValidationMessage();
+  return false;
+}
+
+Element& ListedElement::ValidationAnchor() const {
+  return const_cast<HTMLElement&>(ToHTMLElement());
+}
+
+Element& ListedElement::GetHostOrFocusDelegate() const {
+  const HTMLElement& host = ToHTMLElement();
+  if (host.IsShadowHostWithDelegatesFocus()) {
+    if (Element* const focusable_area = host.GetFocusableArea()) {
+      return *focusable_area;
+    }
+  }
+  return const_cast<HTMLElement&>(host);
+}
+
+bool ListedElement::ValidationAnchorOrHostIsFocusable() const {
+  const Element& anchor = ValidationAnchor();
+  if (anchor.IsFocusable()) {
+    return true;
+  }
+  const Element& host = GetHostOrFocusDelegate();
+  return &anchor != &host && host.IsFocusable();
+}
+
+void ListedElement::ShowValidationMessage() {
+  Element& anchor = ValidationAnchor();
+  const cppgc::Persistent<Element> held(&anchor);
+  if (anchor.IsFocusable()) {
+    anchor.Focus();
+  } else {
+    GetHostOrFocusDelegate().Focus();
+  }
 }
 
 bool ListedElement::IsValidElement() const {

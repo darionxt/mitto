@@ -1,0 +1,1 @@
+- A Page, whose API stays private, gives the objects of pseudo-elements, as Chrome 157 does: `element.pseudo('::before')` is a `CSSPseudoElement` ([runtime.md](docs/runtime.md#the-cssom)).

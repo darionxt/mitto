@@ -139,10 +139,14 @@ LayoutUnit FontMetrics::FixedLineSpacing() const {
   return LayoutUnit::FromFloatRound(line_spacing);
 }
 
-SimpleFontData::SimpleFontData(scoped_refptr<const FontFace> face,
-                               const FontKey& key,
-                               bool subpixel_ascent_descent)
+SimpleFontData::SimpleFontData(
+    scoped_refptr<const FontFace> face,
+    const FontKey& key,
+    bool subpixel_ascent_descent,
+    scoped_refptr<const CustomFontData> custom_font_data,
+    const FontMetricsOverride& metrics_override)
     : platform_data_(std::move(face), key),
+      custom_font_data_(std::move(custom_font_data)),
       horizontal_han_kerning_data_(platform_data_.face(),
                                    /*is_horizontal=*/true),
       vertical_han_kerning_data_(platform_data_.face(),
@@ -151,7 +155,18 @@ SimpleFontData::SimpleFontData(scoped_refptr<const FontFace> face,
     return;
   }
 
-  const PlatformMetrics metrics = platform_data_.GetMetrics();
+  PlatformMetrics metrics = platform_data_.GetMetrics();
+  if (metrics_override.ascent_override) {
+    metrics.ascent = platform_data_.size() * *metrics_override.ascent_override;
+  }
+  if (metrics_override.descent_override) {
+    metrics.descent =
+        platform_data_.size() * *metrics_override.descent_override;
+  }
+  if (metrics_override.line_gap_override) {
+    metrics.leading =
+        platform_data_.size() * *metrics_override.line_gap_override;
+  }
   if (subpixel_ascent_descent &&
       (metrics.ascent < 3 || metrics.ascent + metrics.descent < 2)) {
     // For tiny fonts, the rounding of fAscent and fDescent results in equal
@@ -177,11 +192,40 @@ SimpleFontData::SimpleFontData(scoped_refptr<const FontFace> face,
   if (max_char_width_ < 1) {
     max_char_width_ = metrics_.ascent * 2;
   }
-  avg_char_width_ = WidthForCharacter('x').value_or(metrics_.x_height);
+  avg_char_width_ = metrics.avg_char_width != 0
+                        ? metrics.avg_char_width
+                        : WidthForCharacter('x').value_or(metrics_.x_height);
   space_width_ = WidthForCharacter(' ').value_or(0);
 }
 
 SimpleFontData::~SimpleFontData() = default;
+
+scoped_refptr<const SimpleFontData> SimpleFontData::MetricsOverriddenFontData(
+    const FontMetricsOverride& metrics_override) const {
+  return base::MakeRefCounted<SimpleFontData>(
+      base::WrapRefCounted(&platform_data_.face()), platform_data_.key(),
+      /*subpixel_ascent_descent=*/false, custom_font_data_, metrics_override);
+}
+
+const SimpleFontData& SimpleFontData::FontDataForCharacter(uint32_t) const {
+  return *this;
+}
+
+bool SimpleFontData::IsCustomFont() const {
+  return custom_font_data_ != nullptr;
+}
+
+bool SimpleFontData::IsLoading() const {
+  return custom_font_data_ && custom_font_data_->IsLoading();
+}
+
+bool SimpleFontData::IsLoadingFallback() const {
+  return custom_font_data_ && custom_font_data_->IsLoadingFallback();
+}
+
+bool SimpleFontData::ShouldSkipDrawing() const {
+  return custom_font_data_ && custom_font_data_->ShouldSkipDrawing();
+}
 
 bool SimpleFontData::HasCharacter(uint32_t character) const {
   return platform_data_.face().GlyphForCharacter(character).has_value();
@@ -195,6 +239,41 @@ std::optional<float> SimpleFontData::WidthForCharacter(
     return std::nullopt;
   }
   return platform_data_.GetAdvance(*glyph) / 65536.0f;
+}
+
+FontHeight SimpleFontData::NormalizedTypoAscentAndDescent(
+    FontBaseline baseline) const {
+  const float em_height = platform_data_.size();
+  if (baseline != kAlphabeticBaseline) {
+    const LayoutUnit normalized_height = LayoutUnit::FromFloatRound(em_height);
+    return {normalized_height - normalized_height / 2, normalized_height / 2};
+  }
+  // While the OpenType specification recommends the sum of sTypoAscender and
+  // sTypoDescender to equal 1em, most fonts do not follow. To ensure the sum of
+  // ascent and descent is the "em height", normalize by keeping the ratio of
+  // sTypoAscender:sTypoDescender. This matches to how Gecko computes "em
+  // height": https://github.com/whatwg/html/issues/2470#issuecomment-291425136
+  const auto normalize = [&](float ascent,
+                             float descent) -> std::optional<FontHeight> {
+    const float height = ascent + descent;
+    if (height <= 0 || ascent < 0 || ascent > height) {
+      return std::nullopt;
+    }
+    const LayoutUnit normalized_ascent =
+        LayoutUnit::FromFloatRound(ascent * em_height / height);
+    return FontHeight(normalized_ascent, LayoutUnit::FromFloatRound(em_height) -
+                                             normalized_ascent);
+  };
+  const TypoHeights typo = platform_data_.face().GetTypoHeights();
+  if (typo.ascent > 0) {
+    if (const auto height = normalize(static_cast<float>(typo.ascent),
+                                      static_cast<float>(-typo.descent))) {
+      return *height;
+    }
+  }
+  // As the last resort, compute em height metrics from our ascent/descent.
+  return normalize(metrics_.FloatAscent(), metrics_.FloatDescent())
+      .value_or(FontHeight());
 }
 
 std::optional<float> SimpleFontData::IdeographicAdvanceWidth() const {

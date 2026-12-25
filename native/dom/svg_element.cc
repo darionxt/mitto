@@ -478,4 +478,13 @@ SVGAnimatedLength* SVGElement::AnimatedLength(
   return value;
 }
 
+Element::FocusableState SVGElement::SupportsFocus() const {
+  return FocusableState::kNotFocusable;
+}
+
+bool SVGElement::HasFocusEventListeners() const {
+  return HasEventListeners(u"focusin") || HasEventListeners(u"focusout") ||
+         HasEventListeners(u"focus") || HasEventListeners(u"blur");
+}
+
 }  // namespace mitto

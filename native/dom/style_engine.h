@@ -51,13 +51,16 @@
 #include <string_view>
 #include <tuple>
 #include <utility>
+#include <vector>
 
 #include "base/memory/raw_ref.h"
 #include "base/memory/scoped_refptr.h"
 #include "mitto/bindings/runtime_feature_set.h"
 #include "mitto/css/media_query_evaluator.h"
 #include "mitto/css/media_values.h"
+#include "mitto/css/style_rule.h"
 #include "mitto/dom/element_rule_collector.h"
+#include "mitto/fonts/font_selector.h"
 #include "mitto/geometry/physical_size.h"
 #include "mitto/style/color_scheme_flags.h"
 #include "mitto/style/computed_style.h"
@@ -66,6 +69,7 @@
 #include "mitto/style/default_style_sheets.h"
 #include "mitto/style/rule_features.h"
 #include "mitto/style/rule_set.h"
+#include "mitto/style/style_initial_data.h"
 #include "mitto/style/style_resolver_state.h"
 #include "mitto/style/system_colors.h"
 #include "third_party/abseil-cpp/absl/container/flat_hash_set.h"
@@ -77,7 +81,8 @@ namespace mitto {
 
 namespace fonts {
 class FontCache;
-}
+class FontCopies;
+}  // namespace fonts
 
 class BoxTree;
 class Color;
@@ -101,6 +106,11 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   StyleEngine& operator=(const StyleEngine&) = delete;
   ~StyleEngine();
 
+  // The caller's copies of the font files of the Page's Machine, before the
+  // first document of the process makes its style engine. Without them, all
+  // text is shaped by the Machine's numbers.
+  static void SetFontCopies(scoped_refptr<fonts::FontCopies> copies);
+
   void Trace(cppgc::Visitor* visitor) const;
 
   // Element::EnsureComputedStyle(): the element's style as it is now, with a
@@ -116,9 +126,17 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   // The styles of all elements that have a box, or could have one. `box_tree`
   // hears of each, parents first, or is null where nobody needs the boxes.
   void UpdateStyles(BoxTree* box_tree = nullptr);
+  // RecalcStyleForSizeContainer(): the same for all in `container`, whose size
+  // is another one now, and for its own pseudo-elements.
+  void UpdateStylesIn(Element& container, BoxTree& box_tree);
+  // For a container that has no size any more: whoever asks for the style of an
+  // element in it gets a new one.
+  void ClearStylesIn(Element& container);
   // The number of the state that the last update saw. Each state of each
   // document has its own.
   uint64_t Version() const { return version_; }
+  // The version from which on all styles are made again.
+  uint64_t ValidFrom() const { return valid_from_; }
   // Looks whether anything that styles or boxes go by has changed, and gives
   // the number of the state as it is now.
   uint64_t UpdateVersion();
@@ -149,7 +167,7 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
 
   // What styles turn out to go by while they are resolved, from then on:
   // sibling-index() and sibling-count(), the text of elements, the datalists
-  // that inputs name and the styles of containers.
+  // that inputs name and the styles and sizes of containers.
   void DidAskForSiblingNumbers() { asks_for_sibling_numbers_ = true; }
   void DidAskForTextDirection() { asks_for_text_direction_ = true; }
   void DidAskForElementsById() { asks_for_elements_by_id_ = true; }
@@ -159,6 +177,8 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   Document& GetDocument() const { return *document_; }
   const bindings::RuntimeFeatureSet& features() const { return features_; }
   fonts::FontCache& GetFontCache() const { return *font_cache_; }
+  // What gives the document its own faces. Null as long as nothing loads any.
+  fonts::FontSelector* GetFontSelector() const { return font_selector_.get(); }
   // The user agent's rules in `sheet`.
   const scoped_refptr<const RuleSet>& DefaultRules(DefaultStyleSheet sheet);
   // The rules that the sheets of the tree of `tree_root`, the document or one
@@ -185,6 +205,14 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   KleeneValue EvaluateContainerStyleFeature(Element& container,
                                             PseudoId part,
                                             const MediaQueryExp& feature);
+  // The same for a feature of its size. Those around it must be up to date too.
+  KleeneValue EvaluateContainerSizeFeature(Element& container,
+                                           const MediaQueryExp& feature,
+                                           const ContainerSizeValues& size);
+  // Whether a style has gone by the size of a container, so that only a layout
+  // can tell whether the styles are up to date.
+  bool StyleAffectedByLayout() const { return style_affected_by_layout_; }
+  void SetStyleAffectedByLayout() { style_affected_by_layout_ = true; }
   // What the root element and the viewport start from.
   const ComputedStyle& InitialStyleForElement() const {
     return *initial_element_style_;
@@ -196,7 +224,13 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   // user_agent_part.h has one. The host's must be up to date.
   const ComputedStyle& EnsureUserAgentPartStyle(Element& host,
                                                 PseudoId pseudo_id);
+  // The style of the slot that `host` has in that part, or in none of its parts
+  // for kPseudoIdNone, for the children that IsInPlainUserAgentSlot() names.
+  const ComputedStyle& EnsureUserAgentSlotStyle(Element& host, PseudoId part);
   bool PrefersDark() const;
+  // StyleEngine::SetOwnerColorScheme(), for the document of a frame, whose
+  // preferred color scheme goes by the element that holds the frame.
+  void SetPrefersDark(bool prefers_dark);
   SystemTheme GetSystemTheme() const { return system_theme_; }
   ColorSchemeFlags PageColorSchemes() const { return page_color_schemes_; }
   // StyleEngine::GetCachedRandomBaseValue(): the same for the same key, and for
@@ -211,16 +245,36 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   struct InitialStyleInputs {
     bool operator==(const InitialStyleInputs& other) const = default;
 
+    scoped_refptr<const StyleInitialData> initial_data;
     std::optional<std::u16string> content_language;
     ColorSchemeFlags page_color_schemes = ColorSchemeFlags::kNormal;
     bool design_mode = false;
+    bool prefers_dark = false;
     bool quirks_mode = false;
   };
 
+  // An @property rule of the document's own sheets.
+  struct PropertyRule {
+    bool operator==(const PropertyRule& other) const = default;
+
+    scoped_refptr<const StyleRuleProperty> rule;
+    uint16_t layer_order = 0;
+  };
+
+  // The rules may be others. Each tree tells of its own when it is next asked
+  // for them, before a style goes by them.
+  void CollectRulesAgain();
+  // UpdateStyles() from `root` on.
+  void UpdateStylesFrom(Element& root, BoxTree* box_tree);
   // Adds what the rules ask about to `rule_features_`, once.
   void AddFeaturesOf(const RuleSet& rules, bool with_structure);
   // Document::ColorSchemeMetaChanged().
   ColorSchemeFlags FindPageColorSchemes() const;
+  // Registers the custom properties of the document's @property rules, if those
+  // are others than at the last update.
+  void UpdateDeclaredProperties();
+  // StyleEngine::MaybeCreateAndGetInitialData()
+  void UpdateInitialData();
   void UpdateInitialStyles();
   // The styles that the element's goes by, which must be up to date, and
   // whether its parent is in an element without a box for it.
@@ -251,6 +305,7 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   const cppgc::Member<Document> document_;
   const bindings::RuntimeFeatureSet features_;
   const raw_ref<fonts::FontCache> font_cache_;
+  const scoped_refptr<fonts::FontSelector> font_selector_;
   const CssToLengthConversionData::ViewportSize viewport_size_;
   // The scale of the display.
   const float zoom_;
@@ -279,12 +334,21 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   // and when `rule_features_` start anew.
   uint64_t rules_version_ = 1;
 
+  // The @property rules as of `property_rules_version_`, a `rules_version_`.
+  std::vector<PropertyRule> property_rules_;
+  uint64_t property_rules_version_ = 0;
+  // Null while the document registers no custom property. It is of the version
+  // `initial_data_version_` of the registry.
+  scoped_refptr<const StyleInitialData> initial_data_;
+  uint64_t initial_data_version_ = 0;
+
   // None before the first update.
   std::optional<InitialStyleInputs> initial_style_inputs_;
   scoped_refptr<const ComputedStyle> initial_style_;
   // InitialStyleForElement().
   scoped_refptr<const ComputedStyle> initial_element_style_;
   ColorSchemeFlags page_color_schemes_ = ColorSchemeFlags::kNormal;
+  bool style_affected_by_layout_ = false;
 
   // What containers answered to features while the outermost question of
   // EvaluateContainerStyleFeature() is open. A function that asks the next

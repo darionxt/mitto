@@ -4,9 +4,12 @@ of tests, Chrome's results and the list of differences. They need no native libr
 import argparse
 import contextlib
 import dataclasses
+import io
 import json
 import shutil
+import signal
 import socket
+import sys
 import threading
 import time
 from collections.abc import Sequence
@@ -1831,3 +1834,29 @@ def test_a_run_without_the_recordings_display_has_no_results(tmp_path: Path, mon
     # A crash for each test would look like results, which `tools.wpt differences` writes into the list.
     with pytest.raises(FileNotFoundError):
         list(run_in_pages(WptServer(tmp_path), [("a/b.html", 10.0)], 1))
+
+
+def test_a_character_that_the_console_lacks_is_printed_by_its_code(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    chrome, listed = tmp_path / "chrome.json", tmp_path / "differences.json"
+    chrome.write_text(dumps_chrome_results([ChromeResult(TEST, "OK", None, 1)]), encoding="utf-8")
+    difference = Difference(TEST, "caf\u00e9 \u05d0", "PASS", "FAIL: got \ud800", owner="#285")
+    listed.write_text(dumps_differences([difference]), encoding="utf-8")
+    monkeypatch.setattr(wpt_main, "CHROME_FILE", chrome)
+    monkeypatch.setattr(wpt_main, "DIFFERENCES_FILE", listed)
+    monkeypatch.setattr(sys, "argv", ["tools.wpt", "owner", "#285", "--list"])
+    # The console of a Windows runner.
+    written = io.BytesIO()
+    console = io.TextIOWrapper(written, encoding="cp1252")
+    monkeypatch.setattr(sys, "stdout", console)
+
+    handler = signal.getsignal(signal.SIGTERM)
+    try:
+        assert wpt_main.main() == 0
+    finally:
+        signal.signal(signal.SIGTERM, handler)
+    console.flush()
+    first, last = written.getvalue().decode("cp1252").splitlines()
+    assert first == f"{TEST}, caf\u00e9 \\u05d0: FAIL: got \\ud800"
+    assert last == "#285 owns 1 difference in 1 test, 1 subtest."

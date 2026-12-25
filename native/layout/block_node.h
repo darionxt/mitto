@@ -36,6 +36,8 @@ class BlockNode : public LayoutInputNode {
   friend LayoutInputNode;
 
  public:
+  // No node, which fills the room of a vector.
+  BlockNode() : LayoutInputNode(nullptr) {}
   explicit BlockNode(LayoutBox* box) : LayoutInputNode(box, kBlock) {}
 
   // Implicit, as a null pointer stands for no node.
@@ -153,9 +155,10 @@ class BlockNode : public LayoutInputNode {
   // Tells the boxes in the fragment where in this one they are.
   void UpdateChildLocations(const PhysicalBoxFragment& fragment) const;
 
-  // Sets the margins of the box on a fragment of it.
-  void UpdateMarginInfoIfNeeded(const ConstraintSpace&,
-                                const PhysicalFragment& fragment) const;
+  // Sets the margins of the box on a fragment of it, and on a box in a grid
+  // what the percentages of its margins and padding are of.
+  void UpdateMarginPaddingInfoIfNeeded(const ConstraintSpace&,
+                                       const PhysicalFragment& fragment) const;
 };
 
 template <>

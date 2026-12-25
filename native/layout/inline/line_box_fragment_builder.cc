@@ -42,6 +42,7 @@ void LineBoxFragmentBuilder::Reset() {
   line_box_bfc_block_offset_.reset();
   is_pushed_by_floats_ = false;
   subtree_modified_margin_strut_ = false;
+  annotation_overflow_ = LayoutUnit();
 
   size_.inline_size = LayoutUnit();
   metrics_ = FontHeight::Empty();
@@ -53,6 +54,16 @@ void LineBoxFragmentBuilder::Reset() {
 void LineBoxFragmentBuilder::PropagateChildrenData(
     LogicalLineContainer& container) {
   PropagateChildrenDataFromLineItems(container.BaseLine());
+  // Propagate annotation box fragments which are not in base box fragment
+  // items. Annotation box fragments inside base box fragments were propagated
+  // through the base box fragments. See BoxData::CreateBoxFragment().
+  for (const LogicalLineContainer::AnnotationLine& annotation :
+       container.AnnotationLineList()) {
+    if (!annotation->WasPropagated()) {
+      PropagateChildrenDataFromLineItems(*annotation.line_items);
+      annotation->SetPropagated();
+    }
+  }
   DCHECK(oof_positioned_descendants_.empty());
   MoveOutOfFlowDescendantCandidatesToDescendants();
 }

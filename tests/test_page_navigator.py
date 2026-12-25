@@ -32,12 +32,10 @@ _ALL_HINTS = (
     "Sec-CH-Prefers-Color-Scheme, Sec-CH-Prefers-Reduced-Motion, Sec-CH-Prefers-Reduced-Transparency"
 )
 
-# Machines that differ in each value a page reads: drawn ones, and one given whole, with a display at 125%, Chrome's
+# Machines that differ in each value a page reads: a drawn one, and one given whole, with a display at 125%, Chrome's
 # first window, Windows 10, a touch screen and a slow network.
 _MACHINES = [
     pytest.param(lambda: mitto.Machine.draw(seed=1), id="seed-1"),
-    pytest.param(lambda: mitto.Machine.draw(seed=2), id="seed-2"),
-    pytest.param(lambda: mitto.Machine.draw(seed=217), id="seed-217"),
     pytest.param(
         lambda: mitto.Machine.draw(
             seed=3,

@@ -373,6 +373,78 @@ TEST(ShapeResultTest, StartSafeToBreak) {
   EXPECT_TRUE(arabic.SubRange(4, 6).IsStartSafeToBreak());
 }
 
+// The two that follow are not Blink's tests, as only those of ruby's lines
+// there see what these functions do.
+TEST(ShapeResultTest, ApplyLeadingExpansion) {
+  constexpr int32_t kExpansion = 3 << 16;
+  const Font font(TestFontCache(), TestFontDescription());
+  // The first glyph from the left gets it, which in right-to-left text is that
+  // of the last character.
+  for (const TextDirection direction :
+       {TextDirection::kLtr, TextDirection::kRtl}) {
+    ShapeResult result = font.Shape(
+        direction == TextDirection::kLtr ? u"abc" : u"אבג", direction);
+    const std::vector<TestGlyph> before = GlyphsOf(result);
+    ASSERT_EQ(before.size(), 3u);
+    const float width = result.Width();
+    result.EnsurePositionData();
+    const int32_t position = result.CachedPositionForOffset(1);
+
+    result.ApplyLeadingExpansion(0);
+    result.ApplyLeadingExpansion(-kExpansion);
+    EXPECT_TRUE(AreSameGlyphs(GlyphsOf(result), before));
+    EXPECT_EQ(result.Width(), width);
+
+    result.ApplyLeadingExpansion(kExpansion);
+    const std::vector<TestGlyph> after = GlyphsOf(result);
+    ASSERT_EQ(after.size(), 3u);
+    EXPECT_EQ(after[0].advance, before[0].advance + kExpansion);
+    EXPECT_EQ(after[1].advance, before[1].advance);
+    EXPECT_EQ(after[2].advance, before[2].advance);
+    EXPECT_EQ(result.Width(), width + 3);
+    // The places are found again after it.
+    result.EnsurePositionData();
+    EXPECT_EQ(result.CachedPositionForOffset(1), position + 3 * 64);
+  }
+
+  // The letter and the mark on it are not taken apart.
+  ShapeResult result = font.Shape(u"x\u0301y", TextDirection::kLtr);
+  const std::vector<TestGlyph> before = GlyphsOf(result);
+  ASSERT_EQ(before.size(), 3u);
+  ASSERT_EQ(before[0].index, before[1].index);
+  result.ApplyLeadingExpansion(kExpansion);
+  const std::vector<TestGlyph> after = GlyphsOf(result);
+  EXPECT_EQ(after[0].advance, before[0].advance);
+  EXPECT_EQ(after[1].advance, before[1].advance + kExpansion);
+  EXPECT_EQ(after[2].advance, before[2].advance);
+}
+
+TEST(ShapeResultTest, ApplyTrailingExpansion) {
+  constexpr int32_t kExpansion = 3 << 16;
+  const Font font(TestFontCache(), TestFontDescription());
+  for (const TextDirection direction :
+       {TextDirection::kLtr, TextDirection::kRtl}) {
+    ShapeResult result = font.Shape(
+        direction == TextDirection::kLtr ? u"abc" : u"אבג", direction);
+    const std::vector<TestGlyph> before = GlyphsOf(result);
+    ASSERT_EQ(before.size(), 3u);
+    const float width = result.Width();
+
+    result.ApplyTrailingExpansion(0);
+    result.ApplyTrailingExpansion(-kExpansion);
+    EXPECT_TRUE(AreSameGlyphs(GlyphsOf(result), before));
+    EXPECT_EQ(result.Width(), width);
+
+    result.ApplyTrailingExpansion(kExpansion);
+    const std::vector<TestGlyph> after = GlyphsOf(result);
+    ASSERT_EQ(after.size(), 3u);
+    EXPECT_EQ(after[0].advance, before[0].advance);
+    EXPECT_EQ(after[1].advance, before[1].advance);
+    EXPECT_EQ(after[2].advance, before[2].advance + kExpansion);
+    EXPECT_EQ(result.Width(), width + 3);
+  }
+}
+
 struct TextAutoSpaceTextData {
   // The string that should be processed.
   std::u16string_view string;

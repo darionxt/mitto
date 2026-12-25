@@ -27,15 +27,26 @@
 #ifndef MITTO_LAYOUT_LAYOUT_VIEW_H_
 #define MITTO_LAYOUT_LAYOUT_VIEW_H_
 
+#include "mitto/geometry/physical_size.h"
 #include "mitto/layout/layout_block_flow.h"
+#include "v8/include/cppgc/member.h"
+#include "v8/include/cppgc/visitor.h"
 
 namespace mitto {
+
+class BoxTree;
 
 class LayoutView final : public LayoutBlockFlow {
  public:
   explicit LayoutView(Document& document);
 
+  void Trace(cppgc::Visitor* visitor) const override;
+
   const char* GetName() const override;
+
+  // What updates the styles of these boxes, or null in tests without one.
+  BoxTree* GetBoxTree() const { return box_tree_.Get(); }
+  void SetBoxTree(BoxTree& box_tree) { box_tree_ = &box_tree; }
 
   bool IsChildAllowed(LayoutObject* child,
                       const ComputedStyle& style) const override;
@@ -61,10 +72,26 @@ class LayoutView final : public LayoutBlockFlow {
   bool HasStandInLayout() const { return has_stand_in_layout_; }
   void SetHasStandInLayout() { has_stand_in_layout_ = true; }
 
+  // Whether some box may be sticky, so that a layout has to find where each is
+  // kept.
+  bool HasStickyBoxes() const { return has_sticky_boxes_; }
+  void SetHasStickyBoxes(bool value) { has_sticky_boxes_ = value; }
+
+  // True if the document contains any ruby annotations or emphasis marks, or
+  // did. It enables annotation space computation for all inline formatting
+  // contexts.
+  bool ContainsAnnotations() const { return contains_annotations_; }
+  // This should be called when the style of any LayoutObject changes to have
+  // ruby annotations or text-emphasis marks.
+  void SetContainsAnnotations();
+
  private:
+  cppgc::Member<BoxTree> box_tree_;
   PhysicalSize initial_containing_block_size_;
   unsigned initial_containing_block_resizes_ = 0;
   bool has_stand_in_layout_ = false;
+  bool has_sticky_boxes_ = false;
+  bool contains_annotations_ = false;
 };
 
 template <>

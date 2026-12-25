@@ -30,6 +30,7 @@
 namespace mitto {
 
 class FragmentItemsBuilder;
+class GridLayoutData;
 
 class BoxFragmentBuilder final : public FragmentBuilder {
   CPPGC_STACK_ALLOCATED();
@@ -254,6 +255,11 @@ class BoxFragmentBuilder final : public FragmentBuilder {
     use_last_baseline_for_inline_baseline_ = true;
   }
 
+  void SetGridLayoutData(const GridLayoutData* grid_layout_data) {
+    grid_layout_data_ = grid_layout_data;
+  }
+  const GridLayoutData* GetGridLayoutData() const { return grid_layout_data_; }
+
   // The children's nodes in the order that reading-flow gives them, for a
   // flex or grid container that has one.
   void SetReadingFlowNodes(
@@ -266,8 +272,8 @@ class BoxFragmentBuilder final : public FragmentBuilder {
   // children are there, and before the positioned ones are.
   void MoveChildrenInDirection(LayoutUnit offset, bool is_block_direction);
 
-  // Says that the size is final, so that what depends on it can be laid out.
-  // Every algorithm calls this once it has set the size, before
+  // Says that the size is final, and lays out the positioned boxes that go by
+  // it. Every algorithm calls this once it has set the size, before
   // ToBoxFragment().
   void HandleOofsAndSpecialDescendants();
 
@@ -303,6 +309,8 @@ class BoxFragmentBuilder final : public FragmentBuilder {
   std::optional<LayoutUnit> last_baseline_;
   LineLogicalBoxSides sides_to_include_;
   HeapValueVector<cppgc::Member<mitto::Node>> reading_flow_nodes_;
+  // Held on the stack with the builder, as Blink holds it.
+  const GridLayoutData* grid_layout_data_ = nullptr;
 
   // What the break token needs.
   LayoutUnit consumed_block_size_;

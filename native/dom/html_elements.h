@@ -305,6 +305,10 @@ class HTMLObjectElement final : public HTMLPlugInElement, public ListedElement {
 
   // HTMLPlugInElement:
   bool UsesFallbackContent() const override;
+  // HTMLObjectElement::DidFinishLoading(): whether it is connected and knows
+  // what it shows: what loaded into its frame, an image that loaded or
+  // failed, or its fallback content. A Page shows no plugin.
+  bool DidFinishLoading() const;
 
   void DidCloneAttributes() override;
   void ChildrenChanged(ChildrenChangeType type,

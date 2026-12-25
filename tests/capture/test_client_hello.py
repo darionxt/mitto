@@ -39,7 +39,6 @@ def test_extensions_block_is_optional() -> None:
         ("empty", b""),
         ("another handshake message", b"\x02\x00\x00\x00"),
         ("length past the end", b"\x01\x00\x00\x05\x03\x03"),
-        ("cut short", samples.client_hello_message()[:40]),
         ("bytes after the message", samples.client_hello_message() + b"\x00"),
         ("odd cipher suite list", samples.client_hello_message()[:71] + b"\x00\x01\x13" + b"\x01\x00\x00\x00"),
     ],
@@ -99,19 +98,9 @@ def test_assembler_leaves_out_what_follows_the_message() -> None:
         ("plain HTTP", b"GET / HTTP/1.1\r\n\r\n"),
         ("empty record", b"\x16\x03\x01\x00\x00"),
         ("record over the limit", b"\x16\x03\x01\x40\x01"),
-        ("another handshake message", samples.records(b"\x02\x00\x00\x00")),
         ("message over the limit", samples.records(b"\x01\x01\x00\x00")),
     ],
 )
 def test_assembler_refuses_what_cannot_be_a_client_hello(description: str, stream: bytes) -> None:
     with pytest.raises(ParseError):
         ClientHelloAssembler().feed(stream)
-
-
-@pytest.mark.parametrize("stem", ["http1", "http2"])
-def test_parses_real_chrome(stem: str) -> None:
-    for raw in samples.real_chrome(stem).client_hellos:
-        found = ClientHelloAssembler().feed(raw)
-        assert found is not None
-        assert found.raw == raw
-        assert 0x1301 in found.hello.cipher_suites

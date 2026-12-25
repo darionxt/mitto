@@ -565,6 +565,8 @@ inline const LayoutResult* BlockLayoutAlgorithm::Layout(
 
   PreviousInflowPosition previous_inflow_position = {
       LayoutUnit(), constraint_space.GetMarginStrut(),
+      ComputeInitialBlockStartAnnotationSpace(),
+      /* previous_sibling_block_end_annotation_space */ LayoutUnit(),
       /* self_collapsing_child_had_clearance */ false};
 
   if (IsBreakInside(GetBreakToken()) && !GetBreakToken()->IsForcedBreak()) {
@@ -740,6 +742,18 @@ const LayoutResult* BlockLayoutAlgorithm::FinishLayout(
     container_builder_.SetBaselines(BaselineForEmptyLine());
   }
 
+  // Collapse annotation overflow and padding.
+  // logical_block_offset already contains block-end annotation overflow.
+  // However, if the container has non-zero block-end padding, the annotation
+  // can extend on the padding. So we decrease logical_block_offset by
+  // shareable part of the annotation overflow and the padding.
+  if (previous_inflow_position->block_end_annotation_space < LayoutUnit()) {
+    const LayoutUnit annotation_overflow =
+        -previous_inflow_position->block_end_annotation_space;
+    previous_inflow_position->logical_block_offset -=
+        std::min(container_builder_.Padding().block_end, annotation_overflow);
+  }
+
   // Trim the trailing margin strut now, if applicable. It should not be applied
   // inside the container, nor be propagated to siblings / ancestors. If this
   // container doesn't capture the margin, but rather wants to propagate it, we
@@ -871,6 +885,24 @@ const LayoutResult* BlockLayoutAlgorithm::FinishLayout(
       constraint_space, Node(), border_padding, intrinsic_block_size_,
       border_box_size.inline_size);
   container_builder_.SetFragmentsTotalBlockSize(border_box_size.block_size);
+
+  if (constraint_space.ContainsAnnotations() &&
+      !constraint_space.IsNewFormattingContext() &&
+      previous_inflow_position->block_end_annotation_space > LayoutUnit() &&
+      Borders().block_end == 0) {
+    const LayoutUnit content_end_offset =
+        BorderScrollbarPadding().block_start +
+        previous_inflow_position->logical_block_offset;
+    const LayoutUnit annotation_space_start_offset =
+        content_end_offset -
+        previous_inflow_position->block_end_annotation_space;
+    const LayoutUnit container_end_offset = border_box_size.block_size -
+                                            Borders().block_end -
+                                            Scrollbar().block_end;
+    const LayoutUnit available_space = std::max(
+        LayoutUnit(), container_end_offset - annotation_space_start_offset);
+    container_builder_.SetBlockEndAnnotationSpace(available_space);
+  }
 
   // If our BFC block-offset is still unknown, we check:
   //  - If we have a non-zero block-size (margins don't collapse through us).
@@ -1519,7 +1551,9 @@ LayoutResult::EStatus BlockLayoutAlgorithm::HandleInflow(
   ConstraintSpace child_space = CreateConstraintSpaceForChild(
       child, child_break_token, child_data, ChildAvailableSize(),
       /* is_new_fc */ false, forced_bfc_block_offset,
-      has_clearance_past_adjoining_floats);
+      has_clearance_past_adjoining_floats,
+      previous_inflow_position->block_end_annotation_space,
+      previous_inflow_position->previous_sibling_block_end_annotation_space);
   const LayoutResult* layout_result = LayoutInflow(
       child_space, child_break_token, child, inline_child_layout_context);
 
@@ -1711,7 +1745,10 @@ LayoutResult::EStatus BlockLayoutAlgorithm::FinishInflow(
 
     const ConstraintSpace new_child_space = CreateConstraintSpaceForChild(
         child, child_break_token, *child_data, ChildAvailableSize(),
-        /* is_new_fc */ false, child_bfc_block_offset);
+        /* is_new_fc */ false, child_bfc_block_offset,
+        /* has_clearance_past_adjoining_floats */ false,
+        /* block_start_annotation_space */ LayoutUnit(),
+        previous_inflow_position->previous_sibling_block_end_annotation_space);
     layout_result = LayoutInflow(new_child_space, child_break_token, child,
                                  inline_child_layout_context);
 
@@ -1731,7 +1768,11 @@ LayoutResult::EStatus BlockLayoutAlgorithm::FinishInflow(
 
       const ConstraintSpace final_child_space = CreateConstraintSpaceForChild(
           child, child_break_token, *child_data, ChildAvailableSize(),
-          /* is_new_fc */ false, child_bfc_block_offset);
+          /* is_new_fc */ false, child_bfc_block_offset,
+          /* has_clearance_past_adjoining_floats */ false,
+          /* block_start_annotation_space */ LayoutUnit(),
+          previous_inflow_position
+              ->previous_sibling_block_end_annotation_space);
       layout_result = LayoutInflow(final_child_space, child_break_token, child,
                                    inline_child_layout_context);
     }
@@ -1876,6 +1917,8 @@ PreviousInflowPosition BlockLayoutAlgorithm::ComputeInflowPosition(
     bool self_collapsing_child_had_clearance) {
   // Determine the child's end logical offset, for the next child to use.
   LayoutUnit logical_block_offset;
+  const LayoutUnit clearance_after_line =
+      layout_result.ClearanceAfterLine().value_or(LayoutUnit());
 
   const bool is_self_collapsing = layout_result.IsSelfCollapsing();
   if (is_self_collapsing) {
@@ -1938,8 +1981,16 @@ PreviousInflowPosition BlockLayoutAlgorithm::ComputeInflowPosition(
   } else {
     logical_block_offset = logical_offset.block_offset + fragment.BlockSize();
 
+    // We add the greater of AnnotationOverflow and ClearanceAfterLine here.
+    // Then, we cancel the AnnotationOverflow part if
+    //  - The next line box has block-start annotation space, or
+    //  - There are no following child boxes and this container has block-end
+    //    padding.
+    //
+    // See InlineLayoutAlgorithm::CreateLine() and
+    // BlockLayoutAlgorithm::Layout().
     logical_block_offset +=
-        layout_result.ClearanceAfterLine().value_or(LayoutUnit());
+        std::max(layout_result.AnnotationOverflow(), clearance_after_line);
   }
 
   MarginStrut margin_strut = layout_result.EndMarginStrut();
@@ -1990,7 +2041,27 @@ PreviousInflowPosition BlockLayoutAlgorithm::ComputeInflowPosition(
       (previous_inflow_position.self_collapsing_child_had_clearance &&
        is_self_collapsing);
 
-  return {logical_block_offset, margin_strut,
+  LayoutUnit annotation_space;
+  if (!is_self_collapsing) {
+    annotation_space = layout_result.BlockEndAnnotationSpace();
+    if (layout_result.AnnotationOverflow() > LayoutUnit()) {
+      DCHECK(!annotation_space);
+      // Allow the portion of the annotation overflow that isn't also part of
+      // clearance to overlap with certain types of subsequent content.
+      annotation_space =
+          -std::max(LayoutUnit(),
+                    layout_result.AnnotationOverflow() - clearance_after_line);
+    }
+  }
+
+  LayoutUnit previous_sibling_block_end_annotation_space;
+  if (GetConstraintSpace().ContainsAnnotations() && child.IsBlock() &&
+      annotation_space > LayoutUnit()) {
+    previous_sibling_block_end_annotation_space = annotation_space;
+  }
+
+  return {logical_block_offset, margin_strut, annotation_space,
+          previous_sibling_block_end_annotation_space,
           self_or_sibling_self_collapsing_child_had_clearance};
 }
 
@@ -2095,6 +2166,28 @@ BoxStrut BlockLayoutAlgorithm::CalculateMargins(
   return margins;
 }
 
+LayoutUnit BlockLayoutAlgorithm::ComputeInitialBlockStartAnnotationSpace()
+    const {
+  if (is_resuming_) {
+    return LayoutUnit();
+  }
+  const LayoutUnit padding_start = container_builder_.Padding().block_start;
+  const ConstraintSpace& space = GetConstraintSpace();
+  // Allow ruby annotations to overflow to the block-start margin if the
+  // container has no block-start border.
+  if (space.ContainsAnnotations() && !space.IsNewFormattingContext() &&
+      !space.IsInsideBalancedColumns() && Borders().block_start == 0) {
+    MarginStrut margin_strut = space.GetMarginStrut();
+    margin_strut.Append(ComputeMarginsForSelf(space, Style()).block_start,
+                        Style().HasMarginBlockStartQuirk());
+    const LayoutUnit annotation_space =
+        margin_strut.Sum() + padding_start +
+        space.PreviousSiblingBlockEndAnnotationSpace();
+    return std::max(padding_start, annotation_space);
+  }
+  return padding_start;
+}
+
 ConstraintSpace BlockLayoutAlgorithm::CreateConstraintSpaceForChild(
     const LayoutInputNode child,
     const BreakToken* child_break_token,
@@ -2102,7 +2195,9 @@ ConstraintSpace BlockLayoutAlgorithm::CreateConstraintSpaceForChild(
     const LogicalSize child_available_size,
     bool is_new_fc,
     const std::optional<LayoutUnit> child_bfc_block_offset,
-    bool has_clearance_past_adjoining_floats) {
+    bool has_clearance_past_adjoining_floats,
+    LayoutUnit block_start_annotation_space,
+    LayoutUnit previous_sibling_block_end_annotation_space) {
   const ComputedStyle& child_style = child.Style();
   const auto child_writing_direction = child_style.GetWritingDirection();
   const auto& constraint_space = GetConstraintSpace();
@@ -2252,7 +2347,14 @@ ConstraintSpace BlockLayoutAlgorithm::CreateConstraintSpaceForChild(
           container_builder_.GetAdjoiningObjectTypes());
     }
     builder.SetLinesUntilClamp(lines_until_clamp_);
+    if (constraint_space.ContainsAnnotations() &&
+        !constraint_space.IsInsideBalancedColumns() &&
+        previous_sibling_block_end_annotation_space > LayoutUnit()) {
+      builder.SetPreviousSiblingBlockEndAnnotationSpace(
+          previous_sibling_block_end_annotation_space);
+    }
   }
+  builder.SetBlockStartAnnotationSpace(block_start_annotation_space);
 
   if (is_relayout_for_margin_end_trim_) {
     if (!pending_margin_end_trim_child_ ||

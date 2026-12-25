@@ -20,6 +20,10 @@
 // CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
 // ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
 // THE POSSIBILITY OF SUCH DAMAGE.
+//
+// Copyright 2019 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
 
 #include "mitto/bindings/per_isolate_data.h"
 
@@ -74,9 +78,14 @@ const RuntimeFeatureSet* PerIsolateData::FeaturesOf(v8::Isolate* isolate) {
 }
 
 PerIsolateData::PerIsolateData(v8::Isolate* isolate, RuntimeFeatureSet features)
-    : isolate_(isolate), features_(std::move(features)) {}
+    : isolate_(isolate), features_(std::move(features)) {
+  isolate_->AddMicrotasksCompletedCallback(
+      &PerIsolateData::RunEndOfMicrotaskCheckpointTasks, this);
+}
 
 PerIsolateData::~PerIsolateData() {
+  isolate_->RemoveMicrotasksCompletedCallback(
+      &PerIsolateData::RunEndOfMicrotaskCheckpointTasks, this);
   isolate_->SetData(kDataSlot, nullptr);
 }
 
@@ -213,6 +222,23 @@ v8::Local<v8::Private> PerIsolateData::KnownGapPrivate(v8::Isolate* isolate,
     eternal.Set(isolate, v8::Private::New(isolate));
   }
   return eternal.Get(isolate);
+}
+
+void PerIsolateData::EnqueueEndOfMicrotaskCheckpointTask(
+    base::OnceClosure task) {
+  end_of_microtask_checkpoint_tasks_.push_back(std::move(task));
+}
+
+// static
+void PerIsolateData::RunEndOfMicrotaskCheckpointTasks(v8::Isolate* isolate,
+                                                      void* data) {
+  // Those queued while these run wait for the next checkpoint.
+  std::vector<base::OnceClosure> tasks;
+  tasks.swap(
+      static_cast<PerIsolateData*>(data)->end_of_microtask_checkpoint_tasks_);
+  for (base::OnceClosure& task : tasks) {
+    std::move(task).Run();
+  }
 }
 
 void PerIsolateData::PushDictionaryContext(std::string_view dictionary_name) {

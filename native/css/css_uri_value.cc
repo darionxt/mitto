@@ -55,8 +55,15 @@
 
 namespace mitto {
 
-CssUriValue::CssUriValue(CssUrlData url_data)
-    : CssValue(Type::kUri), url_data_(std::move(url_data)) {}
+CssUriValue::CssUriValue(CssUrlData url_data, bool is_registered_image)
+    : CssValue(Type::kUri),
+      url_data_(std::move(url_data)),
+      is_registered_image_(is_registered_image) {}
+
+CssUriValue::CssUriValue(CssUrlData url_data, std::u16string initiator)
+    : CssValue(Type::kUri),
+      url_data_(std::move(url_data)),
+      initiator_(std::move(initiator)) {}
 
 CssUriValue::~CssUriValue() = default;
 
@@ -64,7 +71,7 @@ scoped_refptr<const CssUriValue> CssUriValue::ComputedCssValue(
     const GURL& base_url,
     std::string_view encoding) const {
   return base::MakeRefCounted<CssUriValue>(
-      url_data_.MakeResolved(base_url, encoding));
+      url_data_.MakeResolved(base_url, encoding), is_registered_image_);
 }
 
 void CssUriValue::ReResolveUrl(const GURL& base_url,
@@ -77,7 +84,9 @@ std::u16string CssUriValue::CssText() const {
 }
 
 bool CssUriValue::EqualsSameType(const CssValue& other) const {
-  return url_data_ == To<CssUriValue>(other).url_data_;
+  const auto& other_uri = To<CssUriValue>(other);
+  return url_data_ == other_uri.url_data_ &&
+         is_registered_image_ == other_uri.is_registered_image_;
 }
 
 void ReResolveUrls(const CssValue& value,

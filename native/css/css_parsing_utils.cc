@@ -587,7 +587,7 @@ scoped_refptr<const CssUriValue> UriValueOf(std::u16string url,
                                             const CssParserContext& context) {
   GURL resolved_url = url.empty() ? GURL() : context.CompleteUrl(url);
   return base::MakeRefCounted<CssUriValue>(
-      CssUrlData(std::move(url), std::move(resolved_url),
+      CssUrlData(std::move(url), std::move(resolved_url), context.Referrer(),
                  context.IsOriginClean(), std::move(modifiers)));
 }
 

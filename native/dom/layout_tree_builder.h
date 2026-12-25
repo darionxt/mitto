@@ -119,10 +119,15 @@ void MarkAncestorsWithChildNeedsReattachLayoutTree(Node& node);
 
 // Makes the boxes of `node` and of all that is in it.
 void AttachLayoutTree(Node& node, AttachContext& context);
+// Whether the containers that lose their boxes lose their sizes too, as they do
+// but for those in hidden content, which keeps its boxes in Blink.
+enum class ContainerSizes { kForget, kKeep };
+
 // Takes `node` out of the tree for good, with all that is in it: its boxes, its
 // marks, its style and its place in the flat tree. Nothing happens if the node
 // is not in there.
-void DetachLayoutTree(Node& node);
+void DetachLayoutTree(Node& node,
+                      ContainerSizes sizes = ContainerSizes::kForget);
 // Gives `text` its box, or takes it away, where that is not as `context` has
 // it.
 void ReattachLayoutTreeIfNeeded(Text& text, AttachContext& context);

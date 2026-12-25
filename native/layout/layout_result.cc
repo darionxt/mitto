@@ -10,6 +10,7 @@
 #include "mitto/layout/box_fragment_builder.h"
 #include "mitto/layout/casting.h"
 #include "mitto/layout/fragment_builder.h"
+#include "mitto/layout/grid/grid_data.h"
 #include "mitto/layout/inline/line_box_fragment_builder.h"
 #include "mitto/layout/logical_fragment.h"
 #include "mitto/layout/physical_box_fragment.h"
@@ -28,6 +29,7 @@ LayoutResult::LayoutResult(const LayoutResult& other,
                            LayoutUnit block_offset_delta)
     : space_(new_space),
       physical_fragment_(other.physical_fragment_),
+      grid_layout_data_(other.grid_layout_data_),
       rare_data_(other.rare_data_
                      ? std::make_unique<RareData>(*other.rare_data_)
                      : nullptr),
@@ -77,6 +79,7 @@ LayoutResult::LayoutResult(base::PassKey<BoxFragmentBuilder>,
   is_initial_block_size_indefinite_ =
       builder->is_initial_block_size_indefinite_;
   intrinsic_block_size_ = builder->intrinsic_block_size_;
+  grid_layout_data_ = builder->grid_layout_data_;
 }
 
 LayoutResult::LayoutResult(base::PassKey<LineBoxFragmentBuilder>,
@@ -88,6 +91,9 @@ LayoutResult::LayoutResult(base::PassKey<LineBoxFragmentBuilder>,
   if (builder->bfc_block_offset_ != builder->line_box_bfc_block_offset_) {
     EnsureRareData().line_box_bfc_block_offset =
         builder->line_box_bfc_block_offset_;
+  }
+  if (builder->annotation_overflow_ > LayoutUnit()) {
+    EnsureRareData().annotation_overflow = builder->annotation_overflow_;
   }
   if (builder->clearance_after_line_) {
     EnsureRareData().clearance_after_line = builder->clearance_after_line_;
@@ -125,6 +131,10 @@ LayoutResult::LayoutResult(const PhysicalFragment* physical_fragment,
   if (builder->end_margin_strut_ != MarginStrut()) {
     EnsureRareData().end_margin_strut = builder->end_margin_strut_;
   }
+  if (builder->block_end_annotation_space_) {
+    EnsureRareData().block_end_annotation_space =
+        builder->block_end_annotation_space_;
+  }
   if (builder->exclusion_space_ != space_.GetExclusionSpace()) {
     EnsureRareData().exclusion_space = std::move(builder->exclusion_space_);
   } else {
@@ -161,7 +171,15 @@ ExclusionSpace LayoutResult::MergeExclusionSpaces(
       /* new_input */ new_input_exclusion_space, offset_delta);
 }
 
-LayoutResult::RareData& LayoutResult::EnsureRareData() {
+void LayoutResult::SetOutOfFlowPosition(
+    const LogicalOffset& offset,
+    const BoxStrut& insets_for_get_computed_style) const {
+  RareData& rare_data = EnsureRareData();
+  rare_data.oof_positioned_offset = offset;
+  rare_data.oof_insets_for_get_computed_style = insets_for_get_computed_style;
+}
+
+LayoutResult::RareData& LayoutResult::EnsureRareData() const {
   if (!rare_data_) {
     rare_data_ = std::make_unique<RareData>();
   }
@@ -204,6 +222,7 @@ void LayoutResult::AssertSoleBoxFragment() const {
 
 void LayoutResult::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(physical_fragment_);
+  visitor->Trace(grid_layout_data_);
 }
 
 }  // namespace mitto

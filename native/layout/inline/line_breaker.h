@@ -16,6 +16,7 @@
 
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "base/memory/raw_ptr.h"
@@ -31,6 +32,7 @@
 #include "mitto/layout/inline/inline_node.h"
 #include "mitto/layout/inline/inline_node_data.h"
 #include "mitto/layout/inline/line_break_point.h"
+#include "mitto/layout/inline/line_info.h"
 #include "mitto/text/text_break_iterator.h"
 #include "mitto/text/text_direction.h"
 #include "v8/include/cppgc/macros.h"
@@ -51,7 +53,8 @@ class ExclusionSpace;
 class InlineBreakToken;
 class LeadingFloats;
 class LineBreakCandidateContext;
-class LineInfo;
+struct AnnotationBreakTokenData;
+struct RubyBreakTokenData;
 struct UnpositionedFloat;
 
 // The line breaker needs to know which mode its in to properly handle floats.
@@ -141,6 +144,12 @@ class LineBreaker {
   bool CanBreakInside(const LineInfo& line_info);
   bool CanBreakInside(const InlineItemResult& item_result);
 
+  // This LineBreaker handles only [start, end_item_index) of `Items()`.
+  void SetInputRange(InlineItemTextIndex start,
+                     uint32_t end_item_index,
+                     WhitespaceState initial_whitespace_state,
+                     const LineBreaker* parent);
+
  private:
   class ItemShapingLineBreaker;
 
@@ -148,6 +157,9 @@ class LineBreaker {
 
   // Returns true if this LineBreaker is computing min/max content size.
   bool IsComputingContentSize() const;
+
+  // True if `this` is for a part of an IFC. Used by Ruby.
+  bool IsSubLineBreaker() const { return end_item_index_ != Items().size(); }
 
   const std::u16string& Text() const { return *text_content_; }
   const InlineItems& Items() const { return items_data_->items; }
@@ -225,6 +237,7 @@ class LineBreaker {
   void SplitTrailingBidiPreservedSpace(LineInfo* line_info);
   LayoutUnit TrailingCollapsibleSpaceWidth(LineInfo* line_info);
   void ComputeTrailingCollapsibleSpace(LineInfo* line_info);
+  bool ComputeTrailingCollapsibleSpaceHelper(LineInfo& line_info);
   void RewindTrailingOpenTags(LineInfo* line_info);
 
   void HandleControlItem(const InlineItem& item, LineInfo* line_info);
@@ -235,7 +248,35 @@ class LineBreaker {
                            const BlockBreakToken* block_break_token,
                            LineInfo* line_info);
   void ComputeMinMaxContentSizeForBlockChild(const InlineItem& item,
-                                             InlineItemResult* item_result);
+                                             InlineItemResult* item_result,
+                                             const LineBreaker* root_breaker);
+  // Returns false if we can't handle the current InlineItem as a ruby.
+  //
+  // `retry_size` - If this is not kIndefiniteSize, the function tries to break
+  //   the ruby column so that its inline-size is less than `retry_size`.
+  bool HandleRuby(LineInfo* line_info, LayoutUnit retry_size = kIndefiniteSize);
+  bool IsMonolithicRuby(
+      const LineInfo& base_line,
+      const HeapValueVector<LineInfo>& annotation_line_list) const;
+  // `mode`: Must be kMaxContent or kContent.
+  // `limit`: Must be non-negative or kIndefiniteSize, which means no auto-wrap.
+  LineInfo CreateSubLineInfo(
+      InlineItemTextIndex start,
+      uint32_t end_item_index,
+      LineBreakerMode mode,
+      LayoutUnit limit,
+      WhitespaceState initial_whitespace_state,
+      bool disable_trailing_whitespace_collapsing = false);
+  InlineItemResult* AddRubyColumnResult(
+      const InlineItem& item,
+      const LineInfo& base_line_info,
+      const HeapValueVector<LineInfo>& annotation_line_list,
+      const std::vector<AnnotationBreakTokenData>& annotation_data_list,
+      LayoutUnit ruby_size,
+      bool is_continuation,
+      LineInfo& line_info);
+  bool CanBreakAfterRubyColumn(const InlineItemResult& column_result,
+                               uint32_t column_end_item_index) const;
 
   bool CanBreakAfterAtomicInline(const InlineItem& item) const;
   bool CanBreakAfter(const InlineItem& item) const;
@@ -288,7 +329,10 @@ class LineBreaker {
   LayoutUnit RemainingAvailableWidth() const {
     return AvailableWidthToFit() - position_;
   }
-  bool CanFitOnLine() const { return position_ <= AvailableWidthToFit(); }
+  bool CanFitOnLine() const {
+    return position_ <= AvailableWidthToFit() ||
+           (parent_breaker_ && !auto_wrap_);
+  }
   void UpdateAvailableWidth();
   void UpdateAvailableWidthFromBaseAvailableWidth();
 
@@ -315,13 +359,20 @@ class LineBreaker {
 
   // |WhitespaceState| of the current end. When a line is broken, this indicates
   // the state of trailing whitespaces.
+  // This field is not used for sub-LineBreakers.
   WhitespaceState trailing_whitespace_ = WhitespaceState::kUnknown;
-  // The state just after starting BreakLine().
+  // The state just after starting BreakLine(). This can be overridden by
+  // SetInputRange().
   WhitespaceState initial_whitespace_ = WhitespaceState::kLeading;
 
   // The current position from inline_start. Unlike InlineLayoutAlgorithm
   // that computes position in visual order, this position in logical order.
   LayoutUnit position_;
+
+  // Offset of this (sub-)line's start from the tab-stop origin, i.e. the start
+  // content edge of the nearest block container ancestor. Non-zero only for
+  // ruby sub-LineBreakers.
+  LayoutUnit tab_stop_offset_;
 
   LayoutUnit applied_text_indent_;
   LayoutUnit available_width_;
@@ -333,6 +384,8 @@ class LineBreaker {
 
   LineBreakerMode mode_;
 
+  bool is_text_combine_ = false;
+
   // True if this line is the "first formatted line".
   // https://www.w3.org/TR/CSS22/selector.html#first-formatted-line
   bool is_first_formatted_line_ = false;
@@ -341,6 +394,9 @@ class LineBreaker {
 
   // True when current box allows line wrapping.
   bool auto_wrap_ = false;
+
+  // Disallow line wrapping even if the ComputedStyle allows it.
+  bool disallow_auto_wrap_ = false;
 
   // True when current box should fallback to break anywhere if it overflows.
   bool break_anywhere_if_overflow_ = false;
@@ -356,6 +412,8 @@ class LineBreaker {
   bool disable_score_line_break_ = false;
   bool disable_bisect_line_break_ = false;
 
+  bool disable_trailing_whitespace_collapsing_ = false;
+
   // True when the line should be non-empty if |IsLastLine|..
   bool force_non_empty_if_last_line_ = false;
 
@@ -368,6 +426,9 @@ class LineBreaker {
   // between images, and between text and images.
   bool sticky_images_quirk_ = false;
 
+  // True if the resultant line contains a RubyColumn with inline-end overhang.
+  bool maybe_have_end_overhang_ = false;
+
   // True if the block-in-inline broke inside, and it is to be resumed in the
   // same flow.
   bool resume_block_in_inline_in_same_flow_ = false;
@@ -378,7 +439,8 @@ class LineBreaker {
 
   raw_ptr<const InlineItemsData> items_data_;
 
-  // `end_item_index_` is `Items().size()`.
+  // `end_item_index_` is usually `Items().size()`.
+  // SetInputRange() updates it.
   uint32_t end_item_index_;
 
   // The text that the sticky images quirk makes of |items_data_.text_content|,
@@ -392,6 +454,9 @@ class LineBreaker {
   const raw_ref<const ConstraintSpace> constraint_space_;
   raw_ptr<ExclusionSpace> exclusion_space_;
   raw_ptr<const InlineBreakToken> break_token_;
+  // This is set by the constructor, or set after filling a LineInfo.
+  // BreakLine consumes it.
+  raw_ptr<const RubyBreakTokenData> ruby_break_token_ = nullptr;
   raw_ptr<const ComputedStyle> current_style_ = nullptr;
 
   text::LazyLineBreakIterator break_iterator_;
@@ -411,6 +476,12 @@ class LineBreaker {
     raw_ptr<InlineItemResults> item_results = nullptr;
     uint32_t item_result_index = 0;
     fonts::SharedShapeResult collapsed_shape_result;
+    // Ancestors of `item_result`. ancestor_ruby_columns[0] is the parent of
+    // `item_result`, and ancestor_ruby_columns[n+1] is the parent of
+    // ancestor_ruby_columns[n]. This list is empty if `item_result` is not
+    // in a ruby column. The lists live as long as the line they are in.
+    std::vector<std::pair<raw_ptr<InlineItemResults>, uint32_t>>
+        ancestor_ruby_columns;
 
     InlineItemResult& ItemResult() const {
       return (*item_results)[item_result_index];
@@ -446,6 +517,9 @@ class LineBreaker {
     uint32_t to_index;
   };
   std::optional<RewindIndex> last_rewind_;
+
+  // This member is available after calling SetInputRange().
+  raw_ptr<const LineBreaker> parent_breaker_ = nullptr;
 };
 
 }  // namespace mitto

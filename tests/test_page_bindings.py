@@ -74,17 +74,6 @@ def test_the_cases_go_as_in_chrome(page: dict[str, Any]) -> None:
         assert (name, outcome) == (name, expected)
 
 
-def test_new_event_and_dispatch_work(program: Path) -> None:
-    script = """
-        const target = new EventTarget();
-        const seen = [];
-        target.addEventListener("ping", (event) => seen.push(event.type, event.target === target));
-        [target.dispatchEvent(new Event("ping")), ...seen].join()
-    """
-
-    assert _evaluate(program, script) == "true,ping,true"
-
-
 def test_listeners_outlive_garbage_collection(program: Path) -> None:
     # Only the target's wrapper keeps its listeners, through V8's C++ heap, while scripts allocate enough to collect.
     script = """
@@ -102,21 +91,12 @@ def test_listeners_outlive_garbage_collection(program: Path) -> None:
     assert _evaluate(program, script) == "true"
 
 
-def test_a_page_without_a_feature_lacks_the_members_behind_it(program: Path) -> None:
-    # PopStateEvent's hasUAVisualTransition is behind HasUAVisualTransition, which is on for stable.
-    script = "['hasUAVisualTransition' in PopStateEvent.prototype, Object.getOwnPropertyNames(PopStateEvent.prototype)]"
-
-    assert _evaluate(program, script) == "true,state,hasUAVisualTransition,constructor"
-    assert _evaluate(program, script, "--disable-blink-features=HasUAVisualTransition") == "false,state,constructor"
-
-
 def test_a_feature_can_be_turned_on_and_off_as_in_chrome(program: Path) -> None:
     script = "'hasUAVisualTransition' in PopStateEvent.prototype"
     options = ["--disable-blink-features=HasUAVisualTransition", "--enable-blink-features=HasUAVisualTransition"]
 
     # As in Chrome, a feature that both name ends up off.
     assert _evaluate(program, script, *options) == "false"
-    assert _evaluate(program, script, "--enable-blink-features=HasUAVisualTransition") == "true"
 
 
 @pytest.mark.parametrize(

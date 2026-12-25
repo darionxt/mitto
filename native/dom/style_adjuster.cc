@@ -51,7 +51,10 @@
 
 #include <utility>
 
+#include "base/check.h"
+#include "base/check_op.h"
 #include "base/containers/fixed_flat_set.h"
+#include "base/dcheck_is_on.h"
 #include "base/memory/scoped_refptr.h"
 #include "base/notreached.h"
 #include "mitto/css/css_value_id.h"
@@ -64,6 +67,12 @@
 #include "mitto/dom/pseudo_class_state.h"
 #include "mitto/dom/user_agent_part.h"
 #include "mitto/dom/window.h"
+#include "mitto/fonts/font.h"
+#include "mitto/fonts/font_height.h"
+#include "mitto/fonts/font_orientation.h"
+#include "mitto/fonts/simple_font_data.h"
+#include "mitto/geometry/layout_unit.h"
+#include "mitto/layout/layout_text_combine.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
 #include "mitto/style/length.h"
@@ -430,6 +439,7 @@ void AdjustForDisplay(const Element* element,
     case EDisplay::kTableRowGroup:
       builder.SetWritingMode(layout_parent_style.GetWritingMode());
       builder.SetTextOrientation(layout_parent_style.GetTextOrientation());
+      builder.UpdateFontOrientation();
       break;
     default:
       break;
@@ -617,8 +627,8 @@ void AdjustForForcedColorsMode(const StyleResolverState& state,
       emoji == VariantEmoji::kNormal || emoji == VariantEmoji::kUnicode) {
     StyleFontDescription description = builder.GetFontDescription();
     description.variant_emoji = VariantEmoji::kText;
-    builder.SetFont(base::MakeRefCounted<StyleFont>(std::move(description),
-                                                    state.font_cache()));
+    builder.SetFont(base::MakeRefCounted<StyleFont>(
+        std::move(description), state.font_cache(), state.font_selector()));
   }
 }
 
@@ -643,7 +653,8 @@ void AdjustComputedStyle(const Element& element,
     AdjustForHtmlElement(element, builder);
   }
 
-  const bool is_in_top_layer = is_element && !state.is_root_element() &&
+  const bool is_root_element = is_element && state.is_root_element();
+  const bool is_in_top_layer = is_element && !is_root_element &&
                                builder.Overlay() == EOverlay::kAuto &&
                                pseudo_class_state::IsInTopLayer(element);
   if (builder.Display() != EDisplay::kNone &&
@@ -662,7 +673,7 @@ void AdjustComputedStyle(const Element& element,
   }
 
   if (builder.Display() != EDisplay::kNone) {
-    if (state.is_root_element() ||
+    if (is_root_element ||
         (builder.Display() != EDisplay::kContents &&
          (builder.HasOutOfFlowPosition() || builder.IsFloating()))) {
       builder.SetDisplay(EquivalentBlockDisplay(builder.Display()));
@@ -695,7 +706,7 @@ void AdjustComputedStyle(const Element& element,
     }
 
     // Nothing is behind the root element of a page.
-    if (state.is_root_element() && IsInMainFrame(element.GetDocument())) {
+    if (is_root_element && IsInMainFrame(element.GetDocument())) {
       builder.SetBackdropFilter({});
     }
   }
@@ -724,8 +735,8 @@ void AdjustComputedStyle(const Element& element,
       builder.SetForcesStackingContext(true);
     }
   }
-  if (state.is_root_element() || is_in_top_layer ||
-      pseudo_id == kPseudoIdBackdrop || pseudo_id == kPseudoIdViewTransition ||
+  if (is_root_element || is_in_top_layer || pseudo_id == kPseudoIdBackdrop ||
+      pseudo_id == kPseudoIdViewTransition ||
       (is_element && (IsSvg(&element, u"foreignObject") ||
                       (element.HasHTMLTagName(u"video") &&
                        element.FindAttribute(u"controls") &&
@@ -795,6 +806,61 @@ void AdjustComputedStyle(const Element& element,
     builder.SetEffectiveAppearance(AppearanceValue::kNone);
   }
   AdjustForBaseAppearance(state.element(), builder);
+}
+
+void AdjustStyleForTextCombine(ComputedStyleBuilder& builder) {
+  DCHECK_EQ(builder.Display(), EDisplay::kInlineBlock);
+  // Set box sizes
+  const fonts::Font& font = builder.GetFont()->GetFont();
+  DCHECK(fonts::IsVerticalBaseline(font.description().orientation));
+  // ComputedStyle::ComputedFontSizeAsFixed() and
+  // ComputedStyleBuilder::FontHeight() of Blink's.
+  const LayoutUnit one_em =
+      LayoutUnit::FromFloatRound(builder.GetFontDescription().computed_size);
+  const LayoutUnit line_height =
+      font.PrimaryFont().metrics().GetFontHeight().LineHeight();
+  const Length width = Length::Fixed(line_height.ToFloat());
+  const Length height = Length::Fixed(one_em.ToFloat());
+  builder.SetContainIntrinsicWidth(
+      StyleIntrinsicLength(/*has_auto=*/false, width));
+  builder.SetContainIntrinsicHeight(
+      StyleIntrinsicLength(/*has_auto=*/false, height));
+  builder.SetHeight(height);
+  builder.SetLineHeight(height);
+  builder.SetMaxHeight(height);
+  builder.SetMaxWidth(width);
+  builder.SetMinHeight(height);
+  builder.SetMinWidth(width);
+  builder.SetWidth(width);
+  AdjustStyleForCombinedText(builder);
+}
+
+void AdjustStyleForCombinedText(ComputedStyleBuilder& builder) {
+  builder.ResetTextCombine();
+  builder.SetTextAlign(ETextAlign::kCenter);
+  builder.SetTextDecorationLine(TextDecorationLine::kNone);
+  builder.SetTextEmphasisMark(TextEmphasisMark::kNone);
+  builder.SetVerticalAlign(EVerticalAlign::kMiddle);
+  builder.SetWordBreak(EWordBreak::kKeepAll);
+  builder.SetWritingMode(WritingMode::kHorizontalTb);
+  // Blink's SetLetterSpacing() and SetWordSpacing() ('normal'), which are of
+  // the font here.
+  StyleFontDescription description = builder.GetFontDescription();
+  description.letter_spacing = Length::Fixed(0);
+  description.word_spacing = Length::Fixed(0);
+  if (description != builder.GetFontDescription()) {
+    builder.SetFont(builder.GetFont()->WithDescription(std::move(description)));
+  }
+
+  builder.ResetBaseTextDecorationData();
+  builder.ResetTextIndent();
+  builder.UpdateFontOrientation();
+
+#if DCHECK_IS_ON()
+  DCHECK_EQ(builder.GetFont()->GetFont().description().orientation,
+            fonts::FontOrientation::kHorizontal);
+  LayoutTextCombine::AssertStyleIsValid(*builder.BuildStyle());
+#endif
 }
 
 }  // namespace mitto

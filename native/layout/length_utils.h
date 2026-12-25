@@ -451,6 +451,9 @@ BoxStrut ComputeBorders(const ConstraintSpace&, const BlockNode&);
 // The borders of the style alone, as an inline box has them.
 BoxStrut ComputeBordersForInline(const ComputedStyle&);
 
+// The borders of a table's style, which are the table's unless they collapse.
+BoxStrut ComputeNonCollapsedTableBorders(const ComputedStyle&);
+
 inline LineBoxStrut ComputeLineBorders(const ComputedStyle& style) {
   return LineBoxStrut(ComputeBordersForInline(style),
                       style.IsFlippedLinesWritingMode());

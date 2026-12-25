@@ -33,5 +33,20 @@
   "scripts": {"DFLT": [0], "arab": [0], "latn": [0]},
   "lookups": {"0": {"flag": 0, "first": [[65]], "second": [[86]], "values": [[-80]]}}
  },
+ "vertical": {
+  "ascent": 500,
+  "descent": -500,
+  "line_gap": 0,
+  "advances": [
+   [32, [1010]],
+   [65, [1010]],
+   [86, [1010]],
+   [97, [900, 940, 870, 950, 1010]],
+   [769, [1010]],
+   [1872, [1010]],
+   [8745, [1010]]
+  ],
+  "swaps": {"scripts": {"DFLT": {"vert": [6]}, "arab": {"vert": [6]}, "latn": {"vert": [6]}}, "lookups": {"6": [[101, 870, 99]]}}
+ },
  "bitmaps": true
 }

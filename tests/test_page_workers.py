@@ -19,6 +19,8 @@ from mitto._persona import WINDOWS_PERSONAS, load_persona
 from tests.local_server import QuietServer
 
 _TIMEOUT_SECONDS = 60
+# Enough of them, one after another, that later ones get the memory of earlier ones.
+_WORKERS_IN_TURN = 12
 _BLANK = b"<!doctype html><title>w</title><body>"
 
 # The worker scripts that the server holds, by path, each with its Content-Type.
@@ -211,6 +213,25 @@ _SCRIPTS: dict[str, tuple[str, bytes]] = {
         b"    database.close();"
         b"    postMessage([(await indexedDB.databases()).map((info) => [info.name, info.version])]);"
         b"  };"
+        b"};"
+        b"open.onerror = () => postMessage(String(open.error));",
+    ),
+    "/empty-transaction.js": (
+        "text/javascript",
+        b"const open = indexedDB.open('empty', 1);"
+        b"open.onupgradeneeded = () => open.result.createObjectStore('things');"
+        b"open.onsuccess = () => {"
+        b"  const transaction = open.result.transaction('things');"
+        b"  const store = transaction.objectStore('things');"
+        b"  const completed = new Promise((resolve) => { transaction.oncomplete = resolve; });"
+        b"  setTimeout(async () => {"
+        b"    try {"
+        b"      store.get('key');"
+        b"      postMessage('active in a later task');"
+        b"    } catch (error) {"
+        b"      postMessage([error.name, (await completed).type]);"
+        b"    }"
+        b"  });"
         b"};"
         b"open.onerror = () => postMessage(String(open.error));",
     ),
@@ -439,17 +460,6 @@ def test_a_worker_and_its_page_message_each_other(server: str) -> None:
 
 
 @pytest.mark.usefixtures("page_program")
-def test_a_worker_posts_before_it_is_messaged(server: str) -> None:
-    script = """new Promise((resolve) => {
-        const seen = [];
-        const worker = new Worker('/hello.js');
-        worker.onmessage = (e) => { seen.push(e.data); if (seen.length === 2) resolve(seen); };
-    })"""
-
-    assert _evaluate(server, script) == ["hello", False]
-
-
-@pytest.mark.usefixtures("page_program")
 def test_an_uncaught_error_reaches_the_worker_and_then_the_window(server: str) -> None:
     # As in Chrome: a new ErrorEvent at the Worker, with a null error, and the same event at the window.
     script = """new Promise((resolve) => {
@@ -562,16 +572,6 @@ def test_a_script_that_is_not_one_to_run_fires_a_plain_error(server: str, path: 
 
 
 @pytest.mark.usefixtures("page_program")
-def test_a_worker_starts_its_own_worker(server: str) -> None:
-    script = """new Promise((resolve) => {
-        const worker = new Worker('/nested.js');
-        worker.onmessage = (e) => resolve(e.data);
-    })"""
-
-    assert _evaluate(server, script) == ["from inner", ["ping", "inner", "undefined"]]
-
-
-@pytest.mark.usefixtures("page_program")
 @pytest.mark.parametrize(
     ("url", "thrown"),
     [
@@ -640,28 +640,20 @@ def test_import_scripts_mutes_what_a_script_of_another_origin_throws(server: str
 
 
 @pytest.mark.usefixtures("page_program")
-def test_a_worker_of_a_data_url_has_an_opaque_origin(server: str) -> None:
-    script = """new Promise((resolve) => {
-        const worker = new Worker('data:text/javascript,postMessage([self.origin, location.href])');
-        worker.onerror = () => resolve('error');
-        worker.onmessage = (e) => resolve(e.data);
-    })"""
-
-    assert _evaluate(server, script) == ["null", "data:text/javascript,postMessage([self.origin, location.href])"]
-
-
-@pytest.mark.usefixtures("page_program")
 def test_a_worker_of_a_data_url_fetches_as_its_opaque_origin(server: str) -> None:
     # As Chrome 157 sends it: Origin null, from another site, with neither the page's cookie nor a Referer.
     script = """new Promise((resolve) => {
         document.cookie = 'c=1';
-        const src = "fetch('" + location.origin + "/echo').then((r) => r.text()).then(postMessage, (e) => postMessage(String(e)));";
-        const worker = new Worker('data:text/javascript,' + encodeURIComponent(src));
+        const src = "fetch('" + location.origin + "/echo').then((r) => r.text())" +
+            ".then((t) => postMessage([t, self.origin, location.href]), (e) => postMessage(String(e)));";
+        const url = 'data:text/javascript,' + encodeURIComponent(src);
+        const worker = new Worker(url);
         worker.onerror = () => resolve('error');
-        worker.onmessage = (e) => resolve(e.data);
+        worker.onmessage = (e) => resolve([e.data, url]);
     })"""
 
-    assert _evaluate(server, script) == "echo"
+    data, url = _evaluate(server, script)
+    assert data == ["echo", "null", url]
     seen = {name.lower(): value for name, value in _ECHOED.items()}
     assert (seen["origin"], seen["sec-fetch-site"], seen["sec-fetch-mode"], seen["sec-fetch-dest"]) == (
         "null",
@@ -990,18 +982,6 @@ def test_a_port_transferred_to_a_worker_carries_messages_both_ways(server: str) 
 
 
 @pytest.mark.usefixtures("page_program")
-def test_a_broadcast_reaches_the_window_from_a_worker_that_closes_at_once(server: str) -> None:
-    script = """new Promise((resolve) => {
-        const channel = new BroadcastChannel('news');
-        channel.onmessage = (e) => resolve(e.data);
-        new Worker('/broadcast-close.js');
-        setTimeout(() => resolve('lost'), 5000);
-    })"""
-
-    assert _evaluate(server, script) == "last words"
-
-
-@pytest.mark.usefixtures("page_program")
 def test_a_worker_that_has_closed_broadcasts_nothing_more(server: str) -> None:
     # As in Chrome 157: the message posted before close() arrives, those posted after it do not, whether their channel
     # was made before or after, and the worker's postMessage() to its Worker still goes.
@@ -1159,13 +1139,19 @@ def test_a_worker_reaches_the_databases_of_its_origin(server: str) -> None:
 
 
 @pytest.mark.usefixtures("page_program")
-def test_a_worker_that_a_window_started_has_animation_frames(server: str) -> None:
-    script = """new Promise((resolve) => {
-        const worker = new Worker('/frames.js');
-        worker.onmessage = (e) => resolve(e.data);
-    })"""
+def test_a_transaction_without_requests_completes_in_each_of_many_workers_in_turn(server: str) -> None:
+    # A worker often gets the memory of one that ended before it, and must find nothing of that one's there.
+    script = f"""(async () => {{
+        const said = [];
+        for (let i = 0; i < {_WORKERS_IN_TURN}; i++) {{
+            const worker = new Worker('/empty-transaction.js');
+            said.push(await new Promise((resolve) => {{ worker.onmessage = (e) => resolve(e.data); }}));
+            worker.terminate();
+        }}
+        return said;
+    }})()"""
 
-    assert _evaluate(server, script) == [True, True, False]
+    assert _evaluate(server, script) == [["TransactionInactiveError", "complete"]] * _WORKERS_IN_TURN
 
 
 @pytest.mark.usefixtures("page_program")

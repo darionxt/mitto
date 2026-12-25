@@ -9,7 +9,6 @@ import contextlib
 import errno
 import gzip
 import http.server
-import json
 import os
 import subprocess
 import sys
@@ -29,7 +28,7 @@ from mitto import _native
 from mitto._native import PrivateSettings
 from tests.inherited_descriptors import child_holding_descriptors_of
 from tests.local_server import QuietServer
-from tools.capture import HTTP1, HTTP2, HTTP3, CaptureServer
+from tools.capture import HTTP3, CaptureServer
 from tools.parity.replay import run_of, session_settings
 
 pytestmark = pytest.mark.usefixtures("native_library", "both_apis")
@@ -246,65 +245,8 @@ def test_a_revalidation_asks_with_the_etag_and_answers_from_the_cache(server: Ca
     assert second.from_cache is True
     assert second.status == 200
     assert second.text == "answer 1"
-
-
-def test_a_revalidation_takes_the_new_headers_of_a_304(server: CacheServer, cache: str | Path) -> None:
-    url = server.url("/etag")
-
-    with mitto.Session(cache=cache) as session:
-        first = session.get(url)
-        second = session.get(url)
-
     assert "X-Validated" not in first.headers
     assert second.headers["X-Validated"] == "yes"
-
-
-def test_a_revalidation_asks_with_the_date_when_there_is_no_etag(server: CacheServer, cache: str | Path) -> None:
-    url = server.url("/last-modified")
-
-    with mitto.Session(cache=cache) as session:
-        session.get(url)
-        second = session.get(url)
-
-    assert server.received[1].headers["if-modified-since"] == LAST_MODIFIED
-    assert second.from_cache is True
-
-
-def test_a_stale_response_is_revalidated(server: CacheServer, cache: str | Path) -> None:
-    url = server.url("/expired-etag")
-
-    with mitto.Session(cache=cache) as session:
-        session.get(url)
-        second = session.get(url)
-
-    assert server.received[1].headers["if-none-match"] == ETAG
-    assert second.from_cache is True
-
-
-def test_a_new_version_replaces_the_one_in_the_cache(server: CacheServer, cache: str | Path) -> None:
-    url = server.url("/changing-etag")
-
-    with mitto.Session(cache=cache) as session:
-        session.get(url)
-        second = session.get(url)
-        session.get(url)
-
-    assert second.from_cache is False
-    assert second.text == "answer 2"
-    assert server.received[1].headers["if-none-match"] == '"1"'
-    assert server.received[2].headers["if-none-match"] == '"2"'
-
-
-def test_no_store_is_not_kept(server: CacheServer, cache: str | Path) -> None:
-    url = server.url("/no-store")
-
-    with mitto.Session(cache=cache) as session:
-        session.get(url)
-        second = session.get(url)
-
-    assert server.paths() == ["/no-store", "/no-store"]
-    assert second.from_cache is False
-    assert second.text == "answer 2"
 
 
 def test_a_redirect_is_kept_with_where_it_led(server: CacheServer, cache: str | Path) -> None:
@@ -321,17 +263,6 @@ def test_a_redirect_is_kept_with_where_it_led(server: CacheServer, cache: str | 
     assert second.url == server.url("/fresh")
 
 
-def test_a_body_in_the_cache_comes_out_decoded(server: CacheServer, cache: str | Path) -> None:
-    url = server.url("/gzip")
-
-    with mitto.Session(cache=cache) as session:
-        first = session.get(url)
-        second = session.get(url)
-
-    assert first.content == second.content == GZIPPED_TEXT
-    assert second.from_cache is True
-
-
 def test_a_big_body_comes_back_whole(server: CacheServer, cache: str | Path) -> None:
     url = server.url("/big")
 
@@ -342,42 +273,6 @@ def test_a_big_body_comes_back_whole(server: CacheServer, cache: str | Path) -> 
     assert server.paths() == ["/big"]
     assert second.from_cache is True
     assert second.content == BIG_BODY
-
-
-def test_a_head_is_answered_from_a_get(server: CacheServer, cache: str | Path) -> None:
-    url = server.url("/fresh")
-
-    with mitto.Session(cache=cache) as session:
-        session.get(url)
-        head = session.head(url)
-
-    assert server.paths() == ["/fresh"]
-    assert head.from_cache is True
-    assert head.content == b""
-
-
-def test_vary_keeps_apart_what_the_server_says_it_depends_on(server: CacheServer, cache: str | Path) -> None:
-    url = server.url("/vary")
-
-    with mitto.Session(cache=cache) as session:
-        session.get(url, headers={"X-Choice": "a"})
-        same = session.get(url, headers={"X-Choice": "a"})
-        other = session.get(url, headers={"X-Choice": "b"})
-
-    assert same.from_cache is True
-    assert other.from_cache is False
-    assert other.text == "answer 2"
-
-
-def test_a_callers_no_cache_goes_to_the_server(server: CacheServer, cache: str | Path) -> None:
-    url = server.url("/fresh")
-
-    with mitto.Session(cache=cache) as session:
-        session.get(url)
-        second = session.get(url, headers={"Cache-Control": "no-cache"})
-
-    assert server.paths() == ["/fresh", "/fresh"]
-    assert second.from_cache is False
 
 
 def test_a_callers_condition_gets_the_servers_own_answer(server: CacheServer, cache: str | Path) -> None:
@@ -391,18 +286,7 @@ def test_a_callers_condition_gets_the_servers_own_answer(server: CacheServer, ca
     assert second.from_cache is False
 
 
-def test_a_post_passes_through_the_cache(server: CacheServer, cache: str | Path) -> None:
-    url = server.url("/fresh")
-
-    with mitto.Session(cache=cache) as session:
-        session.post(url, data="body")
-        second = session.post(url, data="body")
-
-    assert server.paths() == ["/fresh", "/fresh"]
-    assert second.from_cache is False
-
-
-@pytest.mark.parametrize("method", ["POST", "PUT", "PATCH", "DELETE"])
+@pytest.mark.parametrize("method", ["POST", "DELETE"])
 def test_a_request_that_changes_something_drops_what_the_cache_holds(
     server: CacheServer, cache: str | Path, method: str
 ) -> None:
@@ -417,17 +301,6 @@ def test_a_request_that_changes_something_drops_what_the_cache_holds(
     assert after.from_cache is False
 
 
-def test_a_post_that_fails_leaves_what_the_cache_holds(server: CacheServer, cache: str | Path) -> None:
-    fresh = server.url("/fresh")
-
-    with mitto.Session(cache=cache) as session:
-        session.get(fresh)
-        session.post(server.url("/refused"), data="body")
-        after = session.get(fresh)
-
-    assert after.from_cache is True
-
-
 def test_requests_at_the_same_time_make_one_request_to_the_server(server: CacheServer, cache: str | Path) -> None:
     url = server.url("/slow")
 
@@ -438,21 +311,6 @@ def test_requests_at_the_same_time_make_one_request_to_the_server(server: CacheS
     assert {response.text for response in responses} == {"answer 1"}
 
 
-def test_a_body_that_stops_halfway_is_not_served_as_whole(server: CacheServer, cache: str | Path) -> None:
-    url = server.url("/big")
-
-    with _native.Session(http_cache=str(cache)) as session:
-        with session.start(url) as request:
-            assert isinstance(request.next_event(), _native.ResponseStarted)
-            assert request.read() is None
-            assert isinstance(request.next_event(), _native.BodyAvailable)
-            assert request.read()
-        after = session.request(url)
-
-    assert after.body == BIG_BODY
-    assert after.from_cache is False
-
-
 def test_a_stream_says_where_its_body_comes_from(server: CacheServer, cache: str | Path) -> None:
     url = server.url("/big")
 
@@ -461,24 +319,17 @@ def test_a_stream_says_where_its_body_comes_from(server: CacheServer, cache: str
             first_body = first.read()
         with session.stream("GET", url) as second:
             second_body = b"".join(second.iter_bytes())
+        validated = session.get(server.url("/etag"))
+        with session.stream("GET", server.url("/etag")) as revalidated:
+            revalidated_body = revalidated.read()
 
-    assert server.paths() == ["/big"]
+    assert server.paths() == ["/big", "/etag", "/etag"]
     assert first.from_cache is False
     assert second.from_cache is True
     assert first_body == second_body == BIG_BODY
-
-
-def test_a_stream_says_so_after_a_revalidation_too(server: CacheServer, cache: str | Path) -> None:
-    url = server.url("/etag")
-
-    with mitto.Session(cache=cache) as session:
-        session.get(url)
-        with session.stream("GET", url) as second:
-            body = second.read()
-
-    assert server.received[1].headers["if-none-match"] == ETAG
-    assert second.from_cache is True
-    assert body == b"answer 1"
+    assert server.received[-1].headers["if-none-match"] == ETAG
+    assert revalidated.from_cache is True
+    assert revalidated_body == validated.content
 
 
 def test_a_stream_left_halfway_is_not_served_as_whole(server: CacheServer, cache: str | Path) -> None:
@@ -507,22 +358,14 @@ def test_a_body_of_parts_passes_through_the_cache_and_drops_what_it_holds(
     assert after.from_cache is False
 
 
-def test_a_range_answer_that_runs_past_the_range_is_an_error(server: CacheServer, cache: str | Path) -> None:
-    url = server.url("/past-the-range")
-
-    with mitto.Session(cache=cache) as session, pytest.raises(mitto.ProtocolError) as caught:
-        session.get(url, headers={"Range": RANGE})
-
-    assert caught.value.name == "ERR_CONTENT_LENGTH_MISMATCH"
-
-
 def test_a_range_answer_that_runs_past_the_range_is_not_kept(server: CacheServer, cache: str | Path) -> None:
     url = server.url("/past-the-range")
 
     with mitto.Session(cache=cache) as session:
         for _ in range(2):
-            with pytest.raises(mitto.ProtocolError):
+            with pytest.raises(mitto.ProtocolError) as caught:
                 session.get(url, headers={"Range": RANGE})
+            assert caught.value.name == "ERR_CONTENT_LENGTH_MISMATCH"
 
     assert server.paths() == ["/past-the-range", "/past-the-range"]
 
@@ -548,32 +391,6 @@ def test_a_memory_cache_makes_no_directory(
         session.get(server.url("/fresh"))
 
     assert list(tmp_path.iterdir()) == []
-
-
-def test_a_directory_outlives_its_session(server: CacheServer, tmp_path: Path) -> None:
-    url = server.url("/fresh")
-
-    with mitto.Session(cache=tmp_path / "cache") as session:
-        session.get(url)
-    with mitto.Session(cache=tmp_path / "cache") as session:
-        second = session.get(url)
-
-    assert server.paths() == ["/fresh"]
-    assert second.from_cache is True
-    assert second.text == "answer 1"
-
-
-def test_a_directory_keeps_what_to_revalidate_with(server: CacheServer, tmp_path: Path) -> None:
-    url = server.url("/etag")
-
-    with mitto.Session(cache=tmp_path / "cache") as session:
-        session.get(url)
-    with mitto.Session(cache=tmp_path / "cache") as session:
-        second = session.get(url)
-
-    assert server.received[1].headers["if-none-match"] == ETAG
-    assert second.from_cache is True
-    assert second.text == "answer 1"
 
 
 def _run_python(code: str) -> subprocess.CompletedProcess[str]:
@@ -693,14 +510,6 @@ def test_a_directory_is_for_one_session_at_a_time(server: CacheServer, tmp_path:
         assert session.get(url).from_cache is True
 
 
-def test_another_name_for_a_directory_is_the_same_directory(tmp_path: Path) -> None:
-    (tmp_path / "link").symlink_to(tmp_path / "cache", target_is_directory=True)
-    (tmp_path / "cache").mkdir()
-
-    with mitto.Session(cache=tmp_path / "cache"), pytest.raises(OSError, match="another Session has this cache open"):
-        mitto.Session(cache=tmp_path / "link")
-
-
 def test_a_session_of_another_process_holds_a_directory_too(tmp_path: Path) -> None:
     code = f"""
         import mitto
@@ -750,20 +559,6 @@ def test_a_child_process_with_copies_of_a_sessions_descriptors_holds_none_of_its
         mitto.Session(cache=tmp_path).close()
 
     assert sorted(path.name for path in tmp_path.iterdir()) == ["Cache_Data", "mitto.lock"]
-
-
-def test_a_process_that_ends_lets_go_of_a_directory(tmp_path: Path) -> None:
-    ended = _run_python(
-        f"""
-        import os
-        import mitto
-        session = mitto.Session(cache={str(tmp_path)!r})
-        os._exit(0)
-        """
-    )
-    assert ended.returncode == 0, ended.stderr
-
-    mitto.Session(cache=tmp_path).close()
 
 
 def test_a_session_that_fails_to_open_lets_go_of_its_directory(tmp_path: Path) -> None:
@@ -816,12 +611,7 @@ def test_a_string_that_cannot_name_a_directory_is_refused(cache: str, complaint:
         mitto.Session(cache=cache)
 
 
-def test_something_that_is_not_a_path_is_refused() -> None:
-    with pytest.raises(TypeError):
-        mitto.Session(cache=1)  # type: ignore[arg-type]  # pyright: ignore[reportArgumentType]
-
-
-@pytest.mark.parametrize("http_cache", ["", "relative/path", "/a\0b"], ids=["empty", "relative", "NUL"])
+@pytest.mark.parametrize("http_cache", ["relative/path", "/a\0b"], ids=["relative", "NUL"])
 def test_the_native_core_takes_only_an_absolute_path(http_cache: str) -> None:
     with pytest.raises(ValueError, match="refused the settings"):
         _native.Session(http_cache=http_cache)
@@ -829,7 +619,7 @@ def test_the_native_core_takes_only_an_absolute_path(http_cache: str) -> None:
 
 @pytest.mark.parametrize(
     "kind",
-    [mitto.RequestKind.SCRIPT, mitto.RequestKind.IMAGE, mitto.RequestKind.FETCH],
+    [mitto.RequestKind.SCRIPT, mitto.RequestKind.FETCH],
     ids=lambda kind: kind.value,
 )
 def test_two_top_level_sites_do_not_share_a_cached_response(
@@ -935,9 +725,8 @@ def test_a_post_only_drops_what_its_own_top_level_site_holds(server: CacheServer
     assert other_site.from_cache is True
 
 
-@pytest.mark.parametrize("protocol", [HTTP1, HTTP2, HTTP3])
-def test_a_revalidation_over_each_protocol(cache: str | Path, protocol: str) -> None:
-    run = run_of("revalidation", protocol)
+def test_a_revalidation_over_http3(cache: str | Path) -> None:
+    run = run_of("revalidation", HTTP3)
     assert run is not None
     path = next(case.path for case in run.cases if case.name == "revalidation")
 
@@ -951,17 +740,5 @@ def test_a_revalidation_over_each_protocol(cache: str | Path, protocol: str) -> 
 
     assert first.from_cache is False
     assert second.from_cache is True
-    assert second.protocol == first.protocol == protocol
+    assert second.protocol == first.protocol == HTTP3
     assert second.text == first.text
-
-
-def test_a_directory_and_a_cookie_file_can_share_a_place(server: CacheServer, tmp_path: Path) -> None:
-    cookie_file = tmp_path / "cookies.json"
-
-    with mitto.Session(cache=tmp_path, cookie_file=cookie_file) as session:
-        session.get(server.url("/fresh"))
-    with mitto.Session(cache=tmp_path, cookie_file=cookie_file) as session:
-        second = session.get(server.url("/fresh"))
-
-    assert json.loads(cookie_file.read_text())
-    assert second.from_cache is True

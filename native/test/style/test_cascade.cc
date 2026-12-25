@@ -6,6 +6,7 @@
 
 #include <stddef.h>
 
+#include <memory>
 #include <ranges>
 
 #include "base/check.h"
@@ -25,10 +26,16 @@
 #include "mitto/css/css_variable_data.h"
 #include "mitto/css/media_query_evaluator.h"
 #include "mitto/css/media_values.h"
+#include "mitto/css/property_registration.h"
 #include "mitto/css/style_sheet_rules.h"
 #include "mitto/fonts/font_table.h"
+#include "mitto/style/color_resolution.h"
+#include "mitto/style/css_to_length_conversion_data.h"
 #include "mitto/style/font_builder.h"
+#include "mitto/style/font_size_style.h"
 #include "mitto/style/style_cascade.h"
+#include "mitto/style/style_initial_data.h"
+#include "mitto/style/system_colors.h"
 #include "mitto/test/css/css_test_helpers.h"
 
 // The numbers of the test font, as tools/fonts/sample.py makes them.
@@ -39,7 +46,50 @@ extern const uint64_t mitto_fonts_sample_size;
 
 namespace mitto {
 
-namespace {}  // namespace
+namespace {
+
+// What the @property rules of `sheet` register.
+std::unique_ptr<const PropertyRegistry> RegistryOf(
+    std::string_view sheet,
+    const bindings::RuntimeFeatureSet& features) {
+  auto registry = std::make_unique<PropertyRegistry>();
+  const scoped_refptr<const CssParserContext> context =
+      MakeTestParserContext(CssParserMode::kHtmlStandardMode, features);
+  const auto rules = ParseStyleSheet(base::UTF8ToUTF16(sheet), context);
+  for (const scoped_refptr<const StyleRuleBase>& rule : rules->child_rules) {
+    const auto* const property = DynamicTo<StyleRuleProperty>(rule.get());
+    CHECK(property);
+    registry->DeclareProperty(
+        property->Name(),
+        PropertyRegistration::ForDeclaredProperty(property, *context));
+  }
+  return registry;
+}
+
+// `style` with the initial values of the registered properties.
+scoped_refptr<const ComputedStyle> WithInitialData(
+    const ComputedStyle& style,
+    const PropertyRegistry& registry) {
+  if (registry.IsEmpty()) {
+    return &style;
+  }
+  const CssToLengthConversionData::FontSizes no_fonts{FontSizeStyle(),
+                                                      FontSizeStyle()};
+  CssToLengthConversionData::Flags flags = 0;
+  const CssToLengthConversionData length_resolver(
+      WritingMode::kHorizontalTb, no_fonts, no_fonts, {800, 600}, /*zoom=*/1,
+      flags, /*element=*/nullptr);
+  const TextLinkColors text_link_colors;
+  ComputedStyleBuilder builder(style);
+  builder.SetInitialData(base::MakeRefCounted<StyleInitialData>(
+      registry,
+      ColorContext{.length_resolver = length_resolver,
+                   .text_link_colors = text_link_colors},
+      *MakeTestParserContext()));
+  return builder.BuildStyle();
+}
+
+}  // namespace
 
 fonts::FontCache& TestFontCache() {
   static const base::NoDestructor<fonts::FontTable> table(
@@ -101,11 +151,11 @@ std::optional<double> TestElement::ContainerHeight() const {
   return 200;
 }
 
-double TestElement::SiblingIndex() const {
+double TestElement::SiblingIndex(const Node* value_tree) const {
   return 2;
 }
 
-double TestElement::SiblingCount() const {
+double TestElement::SiblingCount(const Node* value_tree) const {
   return 5;
 }
 
@@ -163,23 +213,25 @@ TestCascade::TestCascade(const CascadeOptions& options)
           bindings::RuntimeFeatureSet::FromSwitches(options.enabled_features,
                                                     options.disabled_features)
               .value()),
-      parent_style_(options.parent_style),
+      registry_(RegistryOf(options.properties, features_)),
+      parent_style_(WithInitialData(
+          options.parent_style ? *options.parent_style : TestInitialStyle(),
+          *registry_)),
       root_style_(options.root_style),
       element_(options, features_) {
-  const ComputedStyle& parent_style =
-      parent_style_ ? *parent_style_ : TestInitialStyle();
   state_.emplace(StyleResolverState::Options{
       .features = features_,
       .font_cache = TestFontCache(),
       .element = element_,
       .initial_style = TestInitialStyle(),
-      .parent_style = parent_style,
-      .layout_parent_style = parent_style,
+      .parent_style = *parent_style_,
+      .layout_parent_style = *parent_style_,
       .root_style = root_style_.get(),
       .viewport_size = {800, 600},
       .is_root_element = !root_style_,
       .quirks_mode = options.quirks_mode,
       .prefers_dark = options.prefers_dark,
+      .property_registry = registry_.get(),
   });
 }
 

@@ -57,6 +57,8 @@ class Document;
 class InlineStyleSheet;
 class MediaQueryEvaluator;
 class StyleSheetImport;
+struct CssUrlRequestModifiers;
+struct FetchParameters;
 
 // What owns a top-level sheet: a link's or a style element's.
 class StyleSheetOwner : public cppgc::GarbageCollectedMixin {
@@ -87,6 +89,17 @@ struct StyleSheetReferrer {
 // sheet's Referrer-Policy header names, without the legacy keywords, or
 // kDefault for none, which leaves its imports to the document's.
 FetchReferrerPolicy StyleSheetReferrerPolicy(const Resource& resource);
+
+// Gives `params` the referrer of a style sheet, as StyleSheetReferrer has it,
+// if the Session takes it: a URL of the document's origin, or the final one of
+// a response that the document has had whole, as a sheet's of another origin
+// is. A sheet whose URL is not HTTP's has none.
+void SetStyleSheetReferrer(const Document& document,
+                           const std::string& referrer,
+                           FetchParameters& params);
+// Gives `params` what the modifiers of its url() say, over what it has.
+void ApplyUrlRequestModifiers(const CssUrlRequestModifiers& modifiers,
+                              FetchParameters& params);
 
 class StyleSheetContents final
     : public cppgc::GarbageCollected<StyleSheetContents> {
@@ -129,6 +142,9 @@ class StyleSheetContents final
   // media are those of `evaluator`.
   scoped_refptr<const RuleSet> EnsureRuleSet(
       const MediaQueryEvaluator& evaluator);
+  // The same in a set of its own, whose anonymous layers no other has.
+  scoped_refptr<const RuleSet> CreateUnconnectedRuleSet(
+      const MediaQueryEvaluator& evaluator) const;
 
   // CSSStyleSheet::WillMutateRules(), before each change of its rules, which
   // CSSStyleSheet::RuleMutationScope calls.

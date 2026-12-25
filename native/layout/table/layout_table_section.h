@@ -11,9 +11,13 @@
 #ifndef MITTO_LAYOUT_TABLE_LAYOUT_TABLE_SECTION_H_
 #define MITTO_LAYOUT_TABLE_LAYOUT_TABLE_SECTION_H_
 
+#include <stdint.h>
+
 #include "mitto/layout/layout_block.h"
 
 namespace mitto {
+
+class LayoutTable;
 
 class LayoutTableSection final : public LayoutBlock {
  public:
@@ -24,12 +28,22 @@ class LayoutTableSection final : public LayoutBlock {
 
   const char* GetName() const override;
 
+  bool IsEmpty() const;
+  LayoutTable* Table() const;
+  uint32_t NumRows() const;
+
   void AddChild(LayoutObject* new_child,
                 LayoutObject* before_child = nullptr) override;
+  void RemoveChild(LayoutObject* child) override;
   LayoutBox* CreateAnonymousBoxWithSameTypeAs(
       const LayoutObject* parent) const override;
   bool CanMergeWith(const LayoutBoxModelObject& other) const override;
   bool RespectsCSSOverflow() const override;
+
+ protected:
+  void StyleDidChange(const ComputedStyle* old_style,
+                      const ComputedStyle& new_style) override;
+  void WillBeRemovedFromTree() override;
 
  private:
   void AddChildBeforeDescendant(LayoutObject* new_child,

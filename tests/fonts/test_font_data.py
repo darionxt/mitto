@@ -57,10 +57,29 @@ class Reader:
     def glyphs(self, found: dict[str, int]) -> dict[int, tuple[int, int]]:
         """Each character's glyph and its advance, and so those of the glyphs that no character has, which are numbered
         as if the characters from `FIRST_DRAWN` on had them."""
-        rows = self.rows((found["advances"], found["advances_length"]), 4)
-        values = self.segments([(first, count, value) for first, count, value, _ in rows])
-        numbers = {first + i: glyph + i for first, count, _, glyph in rows for i in range(count & ~make_font_data.EVEN)}
-        return {character: (numbers[character], advance) for character, advance in values.items()}
+        pages = [page for _, page in self.members((found["blocks"], found["blocks_length"]), range(2**32))]
+        of_characters = self.members((found["pages"], found["pages_length"]), pages)
+        assert [glyph for glyph, _ in of_characters] == list(range(1, found["characters"] + 1))
+        first = make_font_data.FIRST_DRAWN
+        every = [*(character for _, character in of_characters), *range(first, first + found["glyphs"])]
+        advances = [
+            advance
+            for (offset,) in self.rows((found["advances"], found["advances_length"]), 1)
+            for advance in self.numbers(offset, make_font_data.PAGE, "H")
+        ][1 : found["glyphs"]]
+        glyphs = zip(every, enumerate(advances, 1), strict=False)
+        return {character: (glyph, advance) for character, (glyph, advance) in glyphs}
+
+    def members(self, place: Sequence[int], pages: Iterable[int]) -> list[tuple[int, int]]:
+        """The numbers that are there, each after its place, of the sets of a list, which are those of `pages`."""
+        size = make_font_data.PAGE
+        return [
+            (first + (bits & ((1 << i) - 1)).bit_count(), page * size + i)
+            for page, (low, high, first) in zip(pages, self.rows(place, 3), strict=False)
+            for bits in (low | high << 32,)
+            for i in range(size)
+            if bits >> i & 1
+        ]
 
     def segments(self, rows: list[tuple[int, ...]]) -> dict[int, int]:
         out: dict[int, int] = {}
@@ -268,14 +287,6 @@ def test_the_list_says_nothing_of_the_machine_but_its_windows(version: str) -> N
 
 
 @pytest.mark.parametrize("version", VERSIONS)
-def test_every_face_has_its_heights(version: str) -> None:
-    """A table of an old version says none, and `1ex` and `1cap` need them."""
-    for key, parts in _data(version).faces.items():
-        os2 = parts["metrics"]["os2"]
-        assert min(os2["x_height"], os2["cap_height"]) > 0, key
-
-
-@pytest.mark.parametrize("version", VERSIONS)
 def test_the_table_has_the_faces_numbers(version: str) -> None:
     data, reader = _data(version), _reader(version)
     faces = reader.faces()
@@ -292,6 +303,8 @@ def test_the_table_has_the_faces_numbers(version: str) -> None:
         assert found["weight"] == metrics["os2"]["weight"], key
         assert found["x_height"] == metrics["os2"]["x_height"], key
         assert found["cap_height"] == metrics["os2"]["cap_height"], key
+        # A table of an old version says none, and `1ex` and `1cap` need them.
+        assert min(found["x_height"], found["cap_height"]) > 0, key
         assert found["missing"] == numbers["missing"], key
         glyphs = _glyphs(reader, found, data.substitutions(key))
         # A glyph's number is its place, after the missing glyph's.
@@ -430,6 +443,8 @@ def test_the_table_has_the_faces_punctuation_and_vertical_text(version: str) -> 
     data, reader = _data(version), _reader(version)
     trimmed = dict.fromkeys(("trim", "vertical_trim"), 0)
     for (key, numbers), found in zip(data.faces.items(), reader.faces(), strict=True):
+        # Only a face that trims horizontal text trims upright text.
+        assert "trim" in numbers or "vertical_trim" not in numbers, key
         glyphs = _glyphs(reader, found, data.substitutions(key))
         for name in trimmed:
             trim: dict[str, Any] | None = numbers.get(name)
@@ -469,12 +484,6 @@ def _upright(vertical: dict[str, Any]) -> dict[str, list[tuple[int, int, int]]]:
     """The lookups by which upright text has other glyphs."""
     swaps: dict[str, Any] = vertical.get("swaps", {"lookups": {}})
     return swaps["lookups"]
-
-
-@pytest.mark.parametrize("version", VERSIONS)
-def test_only_the_faces_that_trim_horizontal_text_trim_upright_text(version: str) -> None:
-    faces = _data(version).faces
-    assert {key for key in faces if "vertical_trim" in faces[key]} <= {key for key in faces if "trim" in faces[key]}
 
 
 def test_a_fonts_lookups_keep_their_order_and_their_scripts() -> None:
@@ -548,6 +557,27 @@ def test_the_table_has_the_advances_of_the_glyphs_that_upright_text_draws() -> N
 
     rows = reader.rows(reader.numbers(offset + 12, 2), 3)
     assert reader.segments(rows) == {1: 1000, 2: 900, 5: 950, 6: 970, 8: 960}
+
+
+def test_a_character_is_found_by_its_page_and_an_advance_by_its_glyph() -> None:
+    # At the edges of pages and of blocks, with pages and a block that have none.
+    advances = dict.fromkeys((0, 63, 64, 4095, 4096, 0x4E00, 0x1FFFF, 0x20000), 500)
+    advances |= dict.fromkeys(range(0x21000, 0x21100), 1000)
+    numbers = make_font_data.Substitutions({}, [make_font_data.Lookup(swaps=[(0, 700, 0x110005)])])
+    glyphs = make_font_data.Glyphs(advances, numbers)
+    table = make_font_data.Table()
+    table.reserve(17)
+    fields = ("blocks", "blocks_length", "pages", "pages_length", "advances", "advances_length")
+    places = [*make_font_data.characters_of(table, glyphs), *make_font_data.advances(table, glyphs)]
+    reader = Reader(table.finish([make_font_data.MAGIC, make_font_data.VERSION, *[0] * 15]))
+    found = dict(zip(fields, places, strict=True)) | {"characters": glyphs.characters, "glyphs": glyphs.count}
+
+    read = reader.glyphs(found)
+    assert read == {c: (i + 1, advance) for i, (c, advance) in enumerate(advances.items())} | {0x110000: (265, 700)}
+    # Only what has a character has a page, and pages of equal advances are held once.
+    assert (found["blocks_length"], found["pages_length"]) == (0x22, 7 + 4)
+    offsets = [offset for (offset,) in reader.rows((found["advances"], found["advances_length"]), 1)]
+    assert (len(offsets), len(set(offsets))) == (5, 3)
 
 
 def _join(lookups: Iterable[Mapping[int, Sequence[Ligature]]], text: Iterable[int]) -> list[int]:

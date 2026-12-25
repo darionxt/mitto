@@ -116,14 +116,22 @@ class AnimationFrameController {
   // the next frame, before its callbacks.
   void EnqueueEvent(EventTarget& target, Event& event);
 
+  // ScriptedAnimationController::EnqueueTask(), as Document's
+  // EnqueueAnimationFrameTask() asks it: `task` runs in the next frame, after
+  // its events and before its callbacks, where script may run, as the focus
+  // of a fragment's element does.
+  void EnqueueTask(base::OnceClosure task);
+
   // LocalFrameView's post-lifecycle steps, where an intersection observer
   // that delivers in them, as Blink's observer of lazy images does, hears of
   // what came near the viewport: `steps` runs at the end of the next frame,
   // after its callbacks.
   void RequestPostLifecycleSteps(base::OnceClosure steps);
 
-  // How many callbacks and events wait for a frame.
-  size_t size() const { return callbacks_.size() + events_.size(); }
+  // How many callbacks, events and tasks wait for a frame.
+  size_t size() const {
+    return callbacks_.size() + events_.size() + tasks_.size();
+  }
 
   // LocalFrameView's lifecycle updates, which a document that a navigation
   // loads holds back until Document::BeginLifecycleUpdatesIfRenderingReady():
@@ -148,11 +156,12 @@ class AnimationFrameController {
   bool CanBeginFrames() const {
     return !frozen_ && !lifecycle_updates_deferred_;
   }
-  // HasScheduledFrameTasks(): whether a callback, an event or post-lifecycle
-  // steps wait for a frame.
+  // HasScheduledFrameTasks(): whether a callback, an event, a task,
+  // post-lifecycle steps or the document's autofocus candidates wait for a
+  // frame.
   bool HasScheduledFrameTasks() const {
-    return !callbacks_.empty() || !events_.empty() ||
-           !post_lifecycle_steps_.empty();
+    return !callbacks_.empty() || !events_.empty() || !tasks_.empty() ||
+           !post_lifecycle_steps_.empty() || has_autofocus_candidates_;
   }
   base::WeakPtr<AnimationFrameController> GetWeakPtr() {
     return weak_factory_.GetWeakPtr();
@@ -168,6 +177,12 @@ class AnimationFrameController {
     kOther,
   };
   void DispatchEvents(EventStep step);
+  void RunTasks();
+  // Step 7: Document::FlushAutofocusCandidates() of the window's document,
+  // which tells the controller whether its candidates still wait, as Blink's
+  // HasScheduledFrameTasks() asks it, and whose focus runs listeners.
+  void FlushAutofocusCandidates();
+  void SetHasAutofocusCandidates(bool has);
   void RunFrameCallbacks();
   void RunPostLifecycleSteps();
 
@@ -195,6 +210,8 @@ class AnimationFrameController {
   std::vector<std::unique_ptr<FrameCallback>> callbacks_;
   std::vector<std::unique_ptr<FrameCallback>> callbacks_to_invoke_;
   std::vector<std::unique_ptr<QueuedEvent>> events_;
+  std::vector<base::OnceClosure> tasks_;
+  bool has_autofocus_candidates_ = false;
   std::vector<base::OnceClosure> post_lifecycle_steps_;
   int32_t last_id_ = 0;
   bool frame_requested_ = false;

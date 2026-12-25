@@ -1,0 +1,1 @@
+- A Page, whose API stays private, loads the images that its styles name, as Chrome does: those of backgrounds, borders, masks, lists, cursors, `content` and `shape-outside`, and the SVG documents of filters, with the referrer and the policy of the style sheet that names them ([runtime.md](docs/runtime.md#images)).

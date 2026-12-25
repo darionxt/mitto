@@ -29,6 +29,7 @@
 
 namespace mitto {
 
+class ComputedStyleBuilder;
 class Element;
 class StyleResolverState;
 struct UserAgentPart;
@@ -39,6 +40,14 @@ struct UserAgentPart;
 void AdjustComputedStyle(const Element& element,
                          const UserAgentPart* part,
                          StyleResolverState& state);
+
+// StyleAdjuster::AdjustStyleForTextCombine(): the style of the inline block
+// that the texts of `text-combine-upright: all` go in, an em high and as wide
+// as a line of the font is high.
+void AdjustStyleForTextCombine(ComputedStyleBuilder& builder);
+// StyleAdjuster::AdjustStyleForCombinedText(): the style of those texts, laid
+// out across the line in the box.
+void AdjustStyleForCombinedText(ComputedStyleBuilder& builder);
 
 }  // namespace mitto
 

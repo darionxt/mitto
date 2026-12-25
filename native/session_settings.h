@@ -94,6 +94,10 @@ struct SessionSettings {
   // The directory that the Session keeps its Pages' storage in, which is
   // absolute, or nothing to keep it in memory.
   std::optional<base::FilePath> storage_directory;
+
+  // The folder of the caller's copies of Windows' font files, which is
+  // absolute, or nothing without one.
+  std::optional<base::FilePath> windows_fonts_directory;
 };
 
 // Reads the JSON format described at mitto_session_create() in mitto.h. Returns

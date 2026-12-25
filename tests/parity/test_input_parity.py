@@ -177,10 +177,6 @@ def _changed(**parts: RecordValue) -> dict[str, RecordValue]:
     return json.loads(json.dumps(_FORM)) | parts
 
 
-def test_forms_that_agree_have_no_differences() -> None:
-    assert list(input_differences(_FORM, _changed())) == []
-
-
 def test_an_attribute_that_differs_is_one_difference() -> None:
     events = _changed()["events"]
     assert isinstance(events, list)

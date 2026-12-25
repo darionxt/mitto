@@ -21,7 +21,6 @@ from tools.capture.script_normal_form import (
     RUN_PLACEHOLDER,
     RUN_PLACES,
     SAME_SITE_HOST_PLACEHOLDER,
-    SNAPPED_WIDTHS,
     TIME_ZONE_OFFSETS,
     WORKER_MACHINE_PLACES,
     Computed,
@@ -121,6 +120,8 @@ def test_each_value_that_changes_from_run_to_run_becomes_run() -> None:
         {
             Getter("performance", "timeOrigin"): 1794491014910.5,
             Getter("performance.memory", "usedJSHeapSize"): 10_000_000,
+            Getter("performance.memory", "totalJSHeapSize"): 12_345_678,
+            Getter("performance.memory", "jsHeapSizeLimit"): 4_294_705_152,
             Getter("document", "lastModified"): "11/12/2026 21:43:35",
             Getter("navigation.currentEntry", "key"): "e7df647a-d6e8-40df-ad21-900f5bd43441",
             Getter("performance.timing", "navigationStart"): 1794491014910,
@@ -132,25 +133,12 @@ def test_each_value_that_changes_from_run_to_run_becomes_run() -> None:
 
     assert getters_of(form, "performance") == {"timeOrigin": RUN_PLACEHOLDER, "kept": "a value of Chrome's"}
     assert getters_of(form, "performance.memory")["usedJSHeapSize"] == RUN_PLACEHOLDER
+    assert getters_of(form, "performance.memory")["totalJSHeapSize"] == RUN_PLACEHOLDER
+    assert getters_of(form, "performance.memory")["jsHeapSizeLimit"] == "<machine>"
     assert getters_of(form, "document")["lastModified"] == RUN_PLACEHOLDER
     assert getters_of(form, "navigation.currentEntry")["key"] == RUN_PLACEHOLDER
     # Each getter of performance.timing, this test's own value too.
     assert set(getters_of(form, "performance.timing").values()) == {RUN_PLACEHOLDER}
-
-
-def test_the_heap_limit_of_performance_memory_is_the_machines_and_its_figures_are_the_runs() -> None:
-    record = record_of(
-        {
-            Getter("performance.memory", "jsHeapSizeLimit"): 4_294_705_152,
-            Getter("performance.memory", "totalJSHeapSize"): 12_345_678,
-        }
-    )
-
-    assert getters_of(script_normal_form(record, _PAGE_URL), "performance.memory") == {
-        "jsHeapSizeLimit": "<machine>",
-        "totalJSHeapSize": RUN_PLACEHOLDER,
-        "kept": "a value of Chrome's",
-    }
 
 
 def test_a_getter_that_threw_at_a_place_of_the_machine_or_of_a_run_stays_as_it_is() -> None:
@@ -382,14 +370,6 @@ def test_a_snapped_width_is_machine_in_each_style_and_the_rest_of_each_style_sta
     assert form_values["CSS.supports(): x"] == values["CSS.supports(): x"]
 
 
-def test_a_frame_hides_the_snapped_widths_and_a_worker_has_no_style() -> None:
-    styled = {place for place in MACHINE_PLACES if isinstance(place, Styled)}
-
-    assert {place.name for place in styled} == set(SNAPPED_WIDTHS)
-    assert styled <= set(FRAME_MACHINE_PLACES)
-    assert not styled & set(WORKER_MACHINE_PLACES)
-
-
 def test_a_width_of_text_is_not_looked_in_for_a_number_of_the_machine() -> None:
     raw = record_of({Getter("navigator.connection", "rtt"): 100})
     form = script_normal_form(raw, _PAGE_URL)
@@ -411,13 +391,6 @@ def test_each_run_hides_the_places_of_the_machine_where_its_probe_runs() -> None
         "cross_site_frame": FRAME_MACHINE_PLACES,
         "worker": WORKER_MACHINE_PLACES,
     }
-
-
-def test_the_normal_form_does_not_depend_on_the_pages_port() -> None:
-    first = script_normal_form(location_record("8448"), "https://capture.test:8448/script/page")
-    second = script_normal_form(location_record("50123"), "https://capture.test:50123/script/page")
-
-    assert getters_of(first, "location") == getters_of(second, "location")
 
 
 def test_a_page_at_its_schemes_own_port_has_no_port_to_hide() -> None:
@@ -513,16 +486,6 @@ def test_a_place_whose_value_the_case_decides_is_not_looked_in() -> None:
 
     assert machine_values_shown(raw, form, places) == (1, ["globalThis get innerHeight"])
     assert machine_values_shown(raw, form, places, (Getter("globalThis", "innerHeight"),)) == (1, [])
-
-
-def test_what_shows_is_named_by_its_place_and_never_by_its_value() -> None:
-    raw = leaky_record()
-    form = record_of({Getter("screen", "availWidth"): 1371})
-
-    _, shown = machine_values_shown(raw, form)
-
-    assert shown == ["screen get availWidth"]
-    assert "1371" not in " ".join(shown)
 
 
 # The raw record

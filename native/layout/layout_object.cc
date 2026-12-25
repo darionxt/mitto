@@ -56,6 +56,7 @@
 
 #include "base/check_op.h"
 #include "base/notreached.h"
+#include "mitto/css/css_property_id.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/html_input_element.h"
@@ -286,6 +287,11 @@ bool LayoutObject::IsDocumentElement() const {
   return node_ && GetDocument().DocumentElement() == node_;
 }
 
+bool LayoutObject::IsBody() const {
+  const Element* const element = GetElement();
+  return element && element->HasHTMLTagName(u"body");
+}
+
 bool LayoutObject::IsButtonOrInputButton() const {
   const Element* const element = GetElement();
   if (!element || !element->IsHTMLElement()) {
@@ -306,8 +312,7 @@ bool LayoutObject::IsInTopLayer() const {
 }
 
 bool LayoutObject::IsHorizontalTypographicMode() const {
-  const WritingMode mode = Style().GetWritingMode();
-  return mode != WritingMode::kVerticalRl && mode != WritingMode::kVerticalLr;
+  return mitto::IsHorizontalTypographicMode(Style().GetWritingMode());
 }
 
 bool LayoutObject::RespectsCSSOverflow() const {
@@ -433,6 +438,8 @@ LayoutBox* LayoutObject::EnclosingBox() const {
 void LayoutObject::SetNeedsLayout(MarkingBehavior mark_parents) {
   const bool already_needed_layout = self_needs_full_layout_;
   self_needs_full_layout_ = true;
+  is_subgrid_min_max_sizes_cache_dirty_ = true;
+  is_table_column_constraints_dirty_ = true;
   if (!already_needed_layout && mark_parents == kMarkContainerChain) {
     MarkContainerChainForLayout();
   }
@@ -446,6 +453,8 @@ void LayoutObject::SetNeedsLayoutAndIntrinsicWidthsRecalc() {
 void LayoutObject::SetChildNeedsLayout(MarkingBehavior mark_parents) {
   const bool already_needed_layout = child_needs_full_layout_;
   child_needs_full_layout_ = true;
+  is_subgrid_min_max_sizes_cache_dirty_ = true;
+  is_table_column_constraints_dirty_ = true;
   if (!already_needed_layout && mark_parents == kMarkContainerChain) {
     MarkContainerChainForLayout();
   }
@@ -499,6 +508,8 @@ void LayoutObject::MarkContainerChainForLayout() {
         return;
       }
       object->child_needs_full_layout_ = true;
+      object->is_subgrid_min_max_sizes_cache_dirty_ = true;
+      object->is_table_column_constraints_dirty_ = true;
     }
     last = object;
     object = container;
@@ -674,25 +685,42 @@ bool LayoutObject::RequiresAnonymousTableWrappers(
 }
 
 bool LayoutObject::ComputeIsFixedContainer(const ComputedStyle& style) const {
+  // Blink's others have no box here: the root of a view transition, SVG's
+  // foreignObject, the parts of a text control, a fieldset's anonymous box and
+  // what a canvas of drawable content holds.
+  //
   // The view holds what nothing else does.
   if (IsLayoutView()) {
     return true;
   }
+  // https://www.w3.org/TR/filter-effects-1/#FilterProperty
+  // https://drafts.fxtf.org/filter-effects-2/#backdrop-filter-operation
+  // Those of the root element are for the whole canvas. An inline box is a
+  // container by them too.
+  if (!IsDocumentElement() &&
+      (style.HasNonInitialFilter() || style.HasNonInitialBackdropFilter())) {
+    return true;
+  }
   // https://www.w3.org/TR/css-transforms-1/#containing-block-for-all-descendants
-  // Of the properties that make a box one, these two are in a style so far. A
-  // transform, a filter, a backdrop filter and `will-change` are not.
-  if (IsBox() && (style.HasPerspective() ||
+  // The computed `transform-style` counts and not the used one, which another
+  // property can make flat. So this is Blink's HasTransformRelatedProperty()
+  // without the used one.
+  if (IsBox() && (style.HasTransform() || style.HasPerspective() ||
+                  style.HasWillChangeAnyTransformProperty() ||
                   style.TransformStyle3D() == ETransformStyle3D::kPreserve3d)) {
     return true;
   }
   // https://www.w3.org/TR/css-contain-1/#containment-layout
-  return ShouldApplyPaintContainment(style) ||
-         ShouldApplyLayoutContainment(style);
+  return IsEligibleForPaintOrLayoutContainment() &&
+         (ShouldApplyPaintContainment(style) ||
+          ShouldApplyLayoutContainment(style) ||
+          style.HasWillChangeProperty(CssPropertyId::kContain));
 }
 
 bool LayoutObject::ComputeIsAbsoluteContainer(const ComputedStyle& style,
                                               bool is_fixed_container) const {
-  return is_fixed_container || style.GetPosition() != EPosition::kStatic;
+  return is_fixed_container || style.GetPosition() != EPosition::kStatic ||
+         style.HasWillChangeProperty(CssPropertyId::kPosition);
 }
 
 bool LayoutObject::HasInlineFragments() const {

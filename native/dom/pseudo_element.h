@@ -69,6 +69,7 @@
 #define MITTO_DOM_PSEUDO_ELEMENT_H_
 
 #include <array>
+#include <string_view>
 
 #include "base/memory/scoped_refptr.h"
 #include "mitto/dom/element.h"
@@ -82,6 +83,10 @@ namespace mitto {
 
 class LayoutObject;
 
+// PseudoElementTagName(): the name of a pseudo-element with a box or with a
+// CSSPseudoElement, such as "::before", without what is in its parentheses.
+std::u16string_view PseudoElementTagName(PseudoId pseudo_id);
+
 class PseudoElement final : public Element {
  public:
   PseudoElement(Element& originating_element, PseudoId pseudo_id);
@@ -94,7 +99,8 @@ class PseudoElement final : public Element {
   scoped_refptr<const ComputedStyle> LayoutStyle(
       const ComputedStyle& style) const;
 
-  // Makes the boxes of what its `content` gives, in its own box.
+  // Makes the boxes of what its `content` gives, in its own box. A backdrop
+  // shows none.
   void AttachContent();
 
  private:
@@ -102,11 +108,13 @@ class PseudoElement final : public Element {
 };
 
 // Node::kElementChildPseudoOrder: where the boxes of an element's
-// pseudo-elements are, with kPseudoIdNone for the element's children.
+// pseudo-elements are, with kPseudoIdNone for the element's children. The box
+// of a backdrop is in the top layer.
 inline constexpr std::array kElementChildPseudoOrder = {
     kPseudoIdBefore,
     kPseudoIdNone,
     kPseudoIdAfter,
+    kPseudoIdBackdrop,
 };
 
 // The pseudo-elements of one element.

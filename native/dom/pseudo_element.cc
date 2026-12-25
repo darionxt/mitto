@@ -82,18 +82,6 @@ namespace mitto {
 
 namespace {
 
-// PseudoElementTagName().
-std::u16string NameOf(PseudoId pseudo_id) {
-  switch (pseudo_id) {
-    case kPseudoIdBefore:
-      return u"::before";
-    case kPseudoIdAfter:
-      return u"::after";
-    default:
-      NOTREACHED();
-  }
-}
-
 // ContentData::CreateLayoutObject(), for a box of `style`. Null for what has no
 // box yet.
 LayoutObject* CreateLayoutObjectFor(const ContentData::Item& item,
@@ -116,11 +104,38 @@ LayoutObject* CreateLayoutObjectFor(const ContentData::Item& item,
 
 }  // namespace
 
+std::u16string_view PseudoElementTagName(PseudoId pseudo_id) {
+  switch (pseudo_id) {
+    case kPseudoIdBefore:
+      return u"::before";
+    case kPseudoIdAfter:
+      return u"::after";
+    case kPseudoIdMarker:
+      return u"::marker";
+    case kPseudoIdBackdrop:
+      return u"::backdrop";
+    case kPseudoIdScrollMarker:
+      return u"::scroll-marker";
+    case kPseudoIdViewTransition:
+      return u"::view-transition";
+    case kPseudoIdViewTransitionGroup:
+      return u"::view-transition-group";
+    case kPseudoIdViewTransitionImagePair:
+      return u"::view-transition-image-pair";
+    case kPseudoIdViewTransitionOld:
+      return u"::view-transition-old";
+    case kPseudoIdViewTransitionNew:
+      return u"::view-transition-new";
+    default:
+      NOTREACHED();
+  }
+}
+
 PseudoElement::PseudoElement(Element& originating_element, PseudoId pseudo_id)
     : Element(originating_element.GetDocument(),
               /*namespace_uri=*/std::nullopt,
               /*prefix=*/std::nullopt,
-              NameOf(pseudo_id)),
+              std::u16string(PseudoElementTagName(pseudo_id))),
       pseudo_id_(pseudo_id) {
   BoxState().parent = &originating_element;
 }
@@ -142,6 +157,9 @@ scoped_refptr<const ComputedStyle> PseudoElement::LayoutStyle(
 }
 
 void PseudoElement::AttachContent() {
+  if (pseudo_id_ == kPseudoIdBackdrop) {
+    return;
+  }
   LayoutObject& box = *GetLayoutObject();
   const ComputedStyle& style = box.Style();
   const ContentData* const content = style.Content();

@@ -8,22 +8,25 @@
 
 #include <hb.h>
 #include <stdint.h>
-#include <hb-cplusplus.hh>
 
+#include <hb-cplusplus.hh>
 #include <memory>
 #include <optional>
 #include <vector>
 
+#include "base/containers/span.h"
 #include "mitto/fonts/font_face.h"
-#include "mitto/fonts/font_files.h"
+#include "mitto/fonts/font_tables.h"
 
 namespace mitto::fonts {
+
+class MachineFace;
 
 class CopiedFace {
  public:
   // `tables` outlive the face. Null if they do not say all that a text is
   // measured by: how wide the glyphs of a variable font's instance are.
-  static std::unique_ptr<const CopiedFace> Create(const FontFace& face,
+  static std::unique_ptr<const CopiedFace> Create(const MachineFace& face,
                                                   const FontTables& tables);
 
   CopiedFace(const CopiedFace&) = delete;
@@ -46,12 +49,21 @@ class CopiedFace {
   // A glyph's advance in the face's units, 0 for a glyph that it does not have.
   int32_t GetAdvance(hb_codepoint_t glyph) const;
 
+  // The glyphs' advances from top to bottom, as LoadAdvanceHeights() gives
+  // them.
+  base::span<const uint16_t> advance_heights() const {
+    return advance_heights_;
+  }
+
  private:
-  CopiedFace(const FontFace& face, hb::unique_ptr<hb_font_t> font);
+  CopiedFace(const MachineFace& face,
+             const FontTables& tables,
+             hb::unique_ptr<hb_font_t> font);
 
   const hb::unique_ptr<hb_font_t> font_;
   // By the file's number of a glyph. kMissingGlyph stands for nullopt.
   std::vector<Glyph> in_table_;
+  const std::vector<uint16_t> advance_heights_;
 };
 
 }  // namespace mitto::fonts

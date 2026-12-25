@@ -205,6 +205,27 @@ TEST(ComputedStyleTest, InheritanceOfUserModifyAndUserSelect) {
   EXPECT_EQ(in_shadow_tree->UserModify(), EUserModify::kReadOnly);
 }
 
+TEST(ComputedStyleTest, UsedUserModify) {
+  EXPECT_EQ(ComputedStyle::Initial().UsedUserModify(), EUserModify::kReadOnly);
+  const StylePtr editable = Build([](ComputedStyleBuilder& builder) {
+    builder.SetUserModify(EUserModify::kReadWrite);
+  });
+  EXPECT_EQ(editable->UsedUserModify(), EUserModify::kReadWrite);
+
+  // An inert element is read-only, whatever user-modify says.
+  for (const bool html : {true, false}) {
+    const StylePtr inert = Build([html](ComputedStyleBuilder& builder) {
+      if (html) {
+        builder.SetIsHTMLInert(true);
+      } else {
+        builder.SetIsCSSInert(true);
+      }
+      builder.SetUserModify(EUserModify::kReadWrite);
+    });
+    EXPECT_EQ(inert->UsedUserModify(), EUserModify::kReadOnly);
+  }
+}
+
 // A style and what is built from it share their fields until one changes.
 TEST(ComputedStyleTest, CopyOnWrite) {
   ComputedStyleBuilder builder(ComputedStyle::Initial());
@@ -417,6 +438,39 @@ TEST(ComputedStyleTest, SingleAxisScrollContainers) {
   EXPECT_FALSE(
       overflow(EOverflow::kClip, EOverflow::kVisible)->IsScrollContainer());
   EXPECT_TRUE(ComputedStyle::Initial().IsOverflowVisibleAlongBothAxes());
+}
+
+TEST(ComputedStyleTest, Preserve3dForceStackingContext) {
+  const StylePtr style = Build([](ComputedStyleBuilder& builder) {
+    builder.SetTransformStyle3D(ETransformStyle3D::kPreserve3d);
+    builder.SetOverflowX(EOverflow::kHidden);
+    builder.SetOverflowY(EOverflow::kHidden);
+  });
+  EXPECT_EQ(ETransformStyle3D::kFlat, style->UsedTransformStyle3D());
+}
+
+TEST(ComputedStyleTest, GroupingPropertiesFlattenPreserve3d) {
+  const StylePtr preserved = Build([](ComputedStyleBuilder& builder) {
+    builder.SetTransformStyle3D(ETransformStyle3D::kPreserve3d);
+  });
+  EXPECT_TRUE(preserved->Preserves3D());
+  EXPECT_FALSE(preserved->HasStackingGroupingProperty(false));
+  EXPECT_TRUE(preserved->HasTransformRelatedProperty());
+  EXPECT_FALSE(preserved->HasTransform());
+
+  const StylePtr translucent = Build([](ComputedStyleBuilder& builder) {
+    builder.SetTransformStyle3D(ETransformStyle3D::kPreserve3d);
+    builder.SetOpacity(0.5);
+  });
+  EXPECT_FALSE(translucent->Preserves3D());
+  EXPECT_TRUE(translucent->HasStackingGroupingProperty(false));
+  EXPECT_TRUE(translucent->HasGroupingProperty(false));
+
+  const ComputedStyle& initial = ComputedStyle::Initial();
+  EXPECT_FALSE(initial.Preserves3D());
+  EXPECT_FALSE(initial.HasTransformRelatedProperty());
+  EXPECT_FALSE(initial.HasGroupingProperty(false));
+  EXPECT_TRUE(initial.HasGroupingProperty(true));
 }
 
 TEST(ComputedStyleTest, ViewTransitionScopeUsedContainment) {

@@ -63,10 +63,12 @@ class FontBuilder {
         StyleFontDescription::GenericFamily::kNone;
   };
 
-  // `builder` gets the fonts, and `cache` has the Machine's.
+  // `builder` gets the fonts, `cache` has the Machine's, and `selector` the
+  // document's own faces, if it can have any. They outlive this.
   FontBuilder(ComputedStyleBuilder& builder,
               fonts::FontCache& cache,
-              bool quirks_mode);
+              bool quirks_mode,
+              fonts::FontSelector* selector = nullptr);
   FontBuilder(const FontBuilder&) = delete;
   FontBuilder& operator=(const FontBuilder&) = delete;
   ~FontBuilder();
@@ -104,6 +106,7 @@ class FontBuilder {
 
   ComputedStyleBuilder& builder_;
   fonts::FontCache& cache_;
+  fonts::FontSelector* const selector_;
   const bool quirks_mode_;
   // The style's description with the changes, once there is one.
   std::optional<StyleFontDescription> description_;

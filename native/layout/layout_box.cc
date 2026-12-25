@@ -13,6 +13,9 @@
 // Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2012 Apple Inc.
 //               All rights reserved.
 // Copyright (C) 2009 Google Inc. All rights reserved.
+// Copyright (C) 2003, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc. All
+// rights reserved.
+// Copyright (C) 2006 Graham Dennis (graham.dennis@gmail.com)
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -51,6 +54,7 @@
 #include "mitto/layout/layout_view.h"
 #include "mitto/layout/measure_cache.h"
 #include "mitto/layout/physical_box_fragment.h"
+#include "mitto/layout/sticky_position.h"
 #include "mitto/style/computed_style.h"
 
 namespace mitto {
@@ -74,9 +78,6 @@ LayoutBox::LayoutBox(Node* node) : LayoutBoxModelObject(node) {
   if (!element.IsHTMLElement()) {
     return;
   }
-  if (element.LocalName() == u"body") {
-    AddType(kBody);
-  }
   if (element.LocalName() == u"img" ||
       (static_cast<const HTMLElement&>(element).IsFormControlElement() &&
        element.LocalName() != u"fieldset")) {
@@ -90,6 +91,49 @@ void LayoutBox::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(layout_results_);
   visitor->Trace(measure_cache_);
   LayoutBoxModelObject::Trace(visitor);
+}
+
+void LayoutBox::RemovePositionedObjects(const LayoutObject* stay_within) {
+  bool has_removed = false;
+  for (size_t i = 0; i < PhysicalFragmentCount(); ++i) {
+    for (const PhysicalFragmentLink& child :
+         GetPhysicalFragment(i)->Children()) {
+      LayoutObject* const object = child->IsOutOfFlowPositioned()
+                                       ? child->GetMutableLayoutObject()
+                                       : nullptr;
+      if (!object || (stay_within && (object == stay_within ||
+                                      !object->IsDescendantOf(stay_within)))) {
+        continue;
+      }
+      object->SetChildNeedsLayout(kMarkOnlyThis);
+      // It is parent blocks job to add positioned child to positioned objects
+      // list of its containing block.
+      // Parent layout needs to be invalidated to ensure this happens.
+      object->MarkParentForOutOfFlowPositionedChange();
+      has_removed = true;
+    }
+  }
+
+  // Invalidate the nearest OOF container to ensure it is marked for layout.
+  // Fixed containing blocks are always absolute containing blocks too,
+  // so we only need to look for absolute containing blocks.
+  if (has_removed) {
+    if (LayoutBox* const containing_block =
+            ContainingBlockForAbsolutePosition()) {
+      containing_block->SetChildNeedsLayout();
+    }
+  }
+}
+
+void LayoutBox::UpdateStickyPosition() {
+  const ComputedStyle& style = Style();
+  // ComputedStyle::HasStickyConstrainedPosition().
+  const bool is_constrained =
+      IsStickyPositioned() &&
+      (!style.Top().IsAuto() || !style.Left().IsAuto() ||
+       !style.Right().IsAuto() || !style.Bottom().IsAuto());
+  sticky_position_ =
+      is_constrained ? std::make_unique<StickyPosition>(*this) : nullptr;
 }
 
 bool LayoutBox::IsWritingModeRoot() const {
@@ -855,6 +899,67 @@ void LayoutBox::StyleWillChange(const ComputedStyle* old_style,
     MarkContainerChainForLayout();
   }
   LayoutBoxModelObject::StyleWillChange(old_style, new_style);
+}
+
+void LayoutBox::StyleDidChange(const ComputedStyle* old_style,
+                               const ComputedStyle& new_style) {
+  LayoutBoxModelObject::StyleDidChange(old_style, new_style);
+  UpdateGridPositionAfterStyleChange(old_style);
+}
+
+namespace {
+
+bool GridStyleChanged(const ComputedStyle* old_style,
+                      const ComputedStyle& current_style) {
+  return old_style->GridColumnStart() != current_style.GridColumnStart() ||
+         old_style->GridColumnEnd() != current_style.GridColumnEnd() ||
+         old_style->GridRowStart() != current_style.GridRowStart() ||
+         old_style->GridRowEnd() != current_style.GridRowEnd() ||
+         old_style->Order() != current_style.Order() ||
+         old_style->HasOutOfFlowPosition() !=
+             current_style.HasOutOfFlowPosition();
+}
+
+bool AlignmentChanged(const ComputedStyle* old_style,
+                      const ComputedStyle& current_style) {
+  return old_style->AlignSelf() != current_style.AlignSelf() ||
+         old_style->JustifySelf() != current_style.JustifySelf();
+}
+
+}  // namespace
+
+void LayoutBox::UpdateGridPositionAfterStyleChange(
+    const ComputedStyle* old_style) {
+  if (!old_style) {
+    return;
+  }
+
+  LayoutObject* parent = Parent();
+  const bool was_out_of_flow = old_style->HasOutOfFlowPosition();
+  const bool is_out_of_flow = Style().HasOutOfFlowPosition();
+
+  LayoutBox* containing_block = ContainingBlock();
+  if ((containing_block && containing_block->IsLayoutGrid()) &&
+      GridStyleChanged(old_style, Style())) {
+    // Out-of-flow items do not impact grid placement.
+    if (!was_out_of_flow || !is_out_of_flow) {
+      containing_block->SetGridPlacementDirty(true);
+    }
+
+    // For out-of-flow elements with grid container as containing block, we
+    // need to run the entire algorithm to place and size them correctly. As a
+    // result, we trigger a full layout.
+    if (is_out_of_flow) {
+      containing_block->SetNeedsLayout(kMarkContainerChain);
+    }
+  }
+
+  // GridNG computes static positions for out-of-flow elements at layout time,
+  // with alignment offsets baked in. So if alignment changes, we need to
+  // schedule a layout.
+  if (is_out_of_flow && parent && AlignmentChanged(old_style, Style())) {
+    parent->SetNeedsLayout(kMarkContainerChain);
+  }
 }
 
 void LayoutBox::UpdateFromStyle() {

@@ -43,6 +43,17 @@ class Node;
 // processing instructions, which nothing that asks has a use for.
 std::vector<Node*> FlatTreeChildren(const Element& element);
 
+// FlatTreeTraversal's walks in the order of the flat tree, as
+// FlatTreeChildren() gives each element's children and all of a document's:
+// Next() and NextSkippingChildren(), which stay within `stay_within` if it is
+// not null, Previous(), and PreviousAbsoluteSibling(), the previous sibling of
+// the node or of its nearest ancestor that has one. Each gives null at the end.
+Node* FlatTreeNext(const Node& node, const Node* stay_within = nullptr);
+Node* FlatTreeNextSkippingChildren(const Node& node,
+                                   const Node* stay_within = nullptr);
+Node* FlatTreePrevious(const Node& node);
+Node* FlatTreePreviousAbsoluteSibling(const Node& node);
+
 }  // namespace mitto
 
 #endif  // MITTO_DOM_FLAT_TREE_H_

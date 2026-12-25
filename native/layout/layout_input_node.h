@@ -13,6 +13,8 @@
 #ifndef MITTO_LAYOUT_LAYOUT_INPUT_NODE_H_
 #define MITTO_LAYOUT_LAYOUT_INPUT_NODE_H_
 
+#include <stddef.h>
+
 #include "mitto/geometry/layout_unit.h"
 #include "mitto/geometry/physical_size.h"
 #include "mitto/layout/geometry/axis.h"
@@ -102,9 +104,25 @@ class LayoutInputNode {
 
   bool IsTable() const { return IsBlock() && box_->IsTable(); }
   bool IsTableCaption() const { return IsBlock() && box_->IsTableCaption(); }
+  bool IsTextCombine() const { return box_->IsLayoutTextCombine(); }
   bool IsTableSection() const { return IsBlock() && box_->IsTableSection(); }
   bool IsTableRow() const { return IsBlock() && box_->IsTableRow(); }
   bool IsTableCell() const { return IsBlock() && box_->IsTableCell(); }
+
+  // Section with empty rows is considered empty.
+  bool IsEmptyTableSection() const;
+
+  bool IsTableCol() const {
+    return Style().Display() == EDisplay::kTableColumn;
+  }
+  bool IsTableColgroup() const {
+    return Style().Display() == EDisplay::kTableColumnGroup;
+  }
+
+  size_t TableColumnSpan() const;
+  size_t TableCellColspan() const;
+  // It may reach past the end of the section.
+  size_t TableCellRowspan() const;
 
   bool IsButtonOrInputButton() const { return box_->IsButtonOrInputButton(); }
   // Whether it is the box of an <input type=range>.
@@ -176,6 +194,9 @@ class LayoutInputNode {
   bool ShouldApplyBlockSizeContainment() const {
     return box_->ShouldApplyBlockSizeContainment();
   }
+
+  // Whether the box is one that @container asks for its size.
+  bool CanMatchSizeContainerQueries() const;
 
   LogicalAxes ContainedAxes() const {
     LogicalAxes axes = kLogicalAxesNone;

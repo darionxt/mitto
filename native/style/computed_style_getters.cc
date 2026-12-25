@@ -8,6 +8,9 @@
 // Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights
 // reserved.
 // Copyright (C) 2011 Adobe Systems Incorporated. All rights reserved.
+// Copyright (C) 2003, 2005, 2006, 2007, 2008 Apple Inc. All rights reserved.
+// Copyright (C) 2003, 2005, 2006, 2007, 2008, 2013 Apple Inc. All rights
+// reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -23,11 +26,18 @@
 // along with this library; see the file COPYING.LIB.  If not, write to
 // the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
 // Boston, MA 02110-1301, USA.
+//
+// Copyright 2019 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
 
 #include "mitto/style/computed_style_getters.h"
 
+#include <algorithm>
+#include <initializer_list>
 #include <set>
 #include <string>
+#include <variant>
 
 #include "base/check.h"
 #include "base/memory/scoped_refptr.h"
@@ -36,7 +46,12 @@
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/fonts/font.h"
 #include "mitto/fonts/simple_font_data.h"
+#include "mitto/style/fill_layers.h"
 #include "mitto/style/length_functions.h"
+#include "mitto/style/nine_piece_image.h"
+#include "mitto/style/style_initial_data.h"
+#include "mitto/style/style_will_change_data.h"
+#include "mitto/style/transform_operations.h"
 #include "mitto/style/variable_names.h"
 #include "mitto/text/capitalize.h"
 #include "mitto/text/case_map.h"
@@ -250,17 +265,54 @@ int ComputedStyleGetters::BorderLeftWidth() const {
   return BorderWidth(BorderLeftStyle(), SpecifiedBorderLeftWidth());
 }
 
+bool ComputedStyleGetters::BorderVisuallyEqual(
+    const ComputedStyleGetters& other) const {
+  auto is_side_equal = [](EBorderStyle style, EBorderStyle other_style,
+                          int width, int other_width) {
+    if (style != other_style) {
+      return false;
+    }
+    return style == EBorderStyle::kNone || style == EBorderStyle::kHidden ||
+           width == other_width;
+  };
+  return is_side_equal(BorderTopStyle(), other.BorderTopStyle(),
+                       SpecifiedBorderTopWidth(),
+                       other.SpecifiedBorderTopWidth()) &&
+         is_side_equal(BorderRightStyle(), other.BorderRightStyle(),
+                       SpecifiedBorderRightWidth(),
+                       other.SpecifiedBorderRightWidth()) &&
+         is_side_equal(BorderBottomStyle(), other.BorderBottomStyle(),
+                       SpecifiedBorderBottomWidth(),
+                       other.SpecifiedBorderBottomWidth()) &&
+         is_side_equal(BorderLeftStyle(), other.BorderLeftStyle(),
+                       SpecifiedBorderLeftWidth(),
+                       other.SpecifiedBorderLeftWidth());
+}
+
+// static
+EBorderStyle ComputedStyleGetters::CollapsedBorderStyle(EBorderStyle style) {
+  // https://drafts.csswg.org/css-backgrounds-3/#border-style
+  // states that in the collapsing border model, outset is treated as groove
+  // and inset is treated as ridge
+  if (style == EBorderStyle::kOutset) {
+    return EBorderStyle::kGroove;
+  }
+  if (style == EBorderStyle::kInset) {
+    return EBorderStyle::kRidge;
+  }
+  return style;
+}
+
+bool ComputedStyleGetters::IsFixedTableLayout() const {
+  // https://www.w3.org/TR/css-tables-3/#table-layout-property
+  return TableLayout() == ETableLayout::kFixed && !LogicalWidth().HasAuto() &&
+         !LogicalWidth().HasMaxContent();
+}
+
 bool ComputedStyleGetters::HasBoxDecorationBackground() const {
   // A visited link's color has the same alpha.
   return ResolvedColor(BackgroundColor()).Alpha() > 0 || HasBorder() ||
          EffectiveAppearance() != AppearanceValue::kNone || BoxShadow();
-}
-
-bool ComputedStyleGetters::HasStackingGroupingProperty() const {
-  return Opacity() < 1.0f || HasClipPath() ||
-         Isolation() != EIsolation::kAuto ||
-         GetBlendMode() != BlendMode::kNormal ||
-         ElementIsViewTransitionParticipant();
 }
 
 unsigned ComputedStyleGetters::EffectiveContainment() const {
@@ -310,6 +362,189 @@ bool ComputedStyleGetters::ShouldApplyAnyContainment() const {
           display == EDisplay::kInlineTable ||
           display == EDisplay::kTableCell ||
           display == EDisplay::kTableCaption);
+}
+
+bool ComputedStyleGetters::Has3DTransformOperation() const {
+  // TransformOperations::HasNonPerspective3DOperation().
+  const bool has_non_perspective_3d_operation =
+      std::ranges::any_of(Transform(), [](const TransformOperation& operation) {
+        switch (operation.function) {
+          case CssValueId::kScaleZ:
+          case CssValueId::kScale3d:
+          case CssValueId::kTranslateZ:
+          case CssValueId::kTranslate3d:
+          case CssValueId::kRotateX:
+          case CssValueId::kRotateY:
+          case CssValueId::kRotate3d:
+          case CssValueId::kMatrix3d:
+            return true;
+          default:
+            return false;
+        }
+      });
+  if (has_non_perspective_3d_operation) {
+    return true;
+  }
+  if (const SharedTransformOperation* translate = Translate();
+      translate &&
+      std::get<TransformOperation::Translate>(translate->data.parts).z != 0) {
+    return true;
+  }
+  if (const SharedTransformOperation* rotate = Rotate()) {
+    const gfx::Vector3dF& axis =
+        std::get<TransformOperation::Rotate>(rotate->data.parts).axis;
+    if (axis.x() != 0 || axis.y() != 0) {
+      return true;
+    }
+  }
+  const SharedTransformOperation* scale = Scale();
+  return scale && std::get<TransformOperation::Scale>(scale->data.parts).z != 1;
+}
+
+bool ComputedStyleGetters::HasWillChangeAnyTransformProperty() const {
+  // What the will-change longhand's ApplyValue() sets as
+  // has_any_transform_property.
+  const StyleWillChangeData* will_change = WillChange();
+  if (!will_change) {
+    return false;
+  }
+  return std::ranges::any_of(
+      std::initializer_list<CssPropertyId>{
+          CssPropertyId::kTransform, CssPropertyId::kPerspective,
+          CssPropertyId::kTransformStyle, CssPropertyId::kTranslate,
+          CssPropertyId::kScale, CssPropertyId::kRotate,
+          CssPropertyId::kOffsetPath, CssPropertyId::kOffsetPosition},
+      [&](CssPropertyId id) { return will_change->Longhands().Has(id); });
+}
+
+bool ComputedStyleGetters::HasWillChangeProperty(CssPropertyId id) const {
+  return WillChange() && WillChange()->Longhands().Has(id);
+}
+
+bool ComputedStyleGetters::HasMask() const {
+  // FillLayers::AnyLayerHasImage() and NinePieceImage::HasImage().
+  return std::ranges::any_of(
+             MaskLayers().Layers(),
+             [](const FillLayer& layer) { return layer.image != nullptr; }) ||
+         MaskBoxImage().GetImage();
+}
+
+bool ComputedStyleGetters::HasStackingGroupingProperty(
+    bool has_box_reflection) const {
+  if (HasNonInitialOpacity()) {
+    return true;
+  }
+  if (HasNonInitialFilter()) {
+    return true;
+  }
+  if (has_box_reflection) {
+    return true;
+  }
+  if (HasClipPath()) {
+    return true;
+  }
+  if (HasIsolation()) {
+    return true;
+  }
+  if (HasMask()) {
+    return true;
+  }
+  if (HasBlendMode()) {
+    return true;
+  }
+  if (HasNonInitialBackdropFilter()) {
+    return true;
+  }
+  if (ViewTransitionName() || ElementIsViewTransitionParticipant()) {
+    return true;
+  }
+  return false;
+}
+
+bool ComputedStyleGetters::HasGroupingProperty(bool has_box_reflection) const {
+  if (HasStackingGroupingProperty(has_box_reflection)) {
+    return true;
+  }
+  // TODO(pdr): Also check for overflow because the spec requires "overflow:
+  // any value other than visible or clip."
+  if (!HasAutoClip() && HasOutOfFlowPosition()) {
+    return true;
+  }
+  return false;
+}
+
+bool ComputedStyleGetters::HasGroupingPropertyForUsedTransformStyle3D() const {
+  return HasGroupingProperty(HasBoxReflect()) ||
+         !IsOverflowVisibleAlongBothAxes();
+}
+
+bool ComputedStyleGetters::RequireTransformOrigin(
+    ApplyTransformOrigin apply_origin,
+    ApplyMotionPath apply_motion_path) const {
+  // transform-origin brackets the transform with translate operations.
+  // Optimize for the case where the only transform is a translation, since the
+  // transform-origin is irrelevant in that case.
+  if (apply_origin != kIncludeTransformOrigin) {
+    return false;
+  }
+
+  if (apply_motion_path == kIncludeMotionPath) {
+    return true;
+  }
+
+  for (const TransformOperation& operation : Transform()) {
+    const CssValueId type = operation.function;
+    if (type != CssValueId::kTranslateX && type != CssValueId::kTranslateY &&
+        type != CssValueId::kTranslate && type != CssValueId::kTranslateZ &&
+        type != CssValueId::kTranslate3d) {
+      return true;
+    }
+  }
+
+  return Scale() || Rotate();
+}
+
+ETransformBox ComputedStyleGetters::UsedTransformBox(
+    TransformBoxContext box_context) const {
+  ETransformBox transform_box = TransformBox();
+  if (box_context == TransformBoxContext::kSvg) {
+    // For SVG elements without associated CSS layout box, the used value for
+    // content-box is fill-box and for border-box is stroke-box.
+    switch (transform_box) {
+      case ETransformBox::kContentBox:
+        transform_box = ETransformBox::kFillBox;
+        break;
+      case ETransformBox::kBorderBox:
+        transform_box = ETransformBox::kStrokeBox;
+        break;
+      case ETransformBox::kFillBox:
+      case ETransformBox::kStrokeBox:
+      case ETransformBox::kViewBox:
+        break;
+    }
+    // If transform-box is stroke-box and the element has "vector-effect:
+    // non-scaling-stroke", then the used transform-box is fill-box.
+    if (transform_box == ETransformBox::kStrokeBox &&
+        VectorEffect() == EVectorEffect::kNonScalingStroke) {
+      transform_box = ETransformBox::kFillBox;
+    }
+  } else {
+    // For elements with associated CSS layout box, the used value for fill-box
+    // is content-box and for stroke-box and view-box is border-box.
+    switch (transform_box) {
+      case ETransformBox::kContentBox:
+      case ETransformBox::kBorderBox:
+        break;
+      case ETransformBox::kFillBox:
+        transform_box = ETransformBox::kContentBox;
+        break;
+      case ETransformBox::kStrokeBox:
+      case ETransformBox::kViewBox:
+        transform_box = ETransformBox::kBorderBox;
+        break;
+    }
+  }
+  return transform_box;
 }
 
 EFloat ComputedStyleGetters::Floating(TextDirection container) const {
@@ -400,6 +635,18 @@ FontHeight ComputedStyleGetters::GetFontHeight() const {
       GetFontBaseline());
 }
 
+float ComputedStyleGetters::ComputedFontSize() const {
+  return GetFontDescription().computed_size;
+}
+
+LayoutUnit ComputedStyleGetters::ComputedFontSizeAsFixed() const {
+  return LayoutUnit::FromFloatRound(ComputedFontSize());
+}
+
+int ComputedStyleGetters::FontSize() const {
+  return static_cast<int>(GetFontDescription().computed_size + 0.5f);
+}
+
 LayoutUnit ComputedStyleGetters::ComputedLineHeightAsFixed() const {
   const Length& line_height = LineHeight();
   // The font's own spacing, for normal.
@@ -408,9 +655,7 @@ LayoutUnit ComputedStyleGetters::ComputedLineHeightAsFixed() const {
         GetFont()->GetFont().PrimaryFont().metrics().line_spacing);
   }
   if (line_height.HasPercent()) {
-    return MinimumValueForLength(
-        line_height,
-        LayoutUnit::FromFloatRound(GetFontDescription().computed_size));
+    return MinimumValueForLength(line_height, ComputedFontSizeAsFixed());
   }
   DCHECK(line_height.IsFixed());
   return LayoutUnit::FromFloatRound(line_height.Pixels());
@@ -506,6 +751,17 @@ TextEmphasisMark ComputedStyleGetters::GetTextEmphasisMark() const {
   return is_upright ? TextEmphasisMark::kSesame : TextEmphasisMark::kDot;
 }
 
+LineLogicalSide ComputedStyleGetters::GetTextEmphasisLineLogicalSide() const {
+  const TextEmphasisPosition position = GetTextEmphasisPosition();
+  if (IsHorizontalWritingMode()) {
+    return IsOver(position) ? LineLogicalSide::kOver : LineLogicalSide::kUnder;
+  }
+  if (GetWritingMode() != WritingMode::kSidewaysLr) {
+    return IsRight(position) ? LineLogicalSide::kOver : LineLogicalSide::kUnder;
+  }
+  return IsLeft(position) ? LineLogicalSide::kOver : LineLogicalSide::kUnder;
+}
+
 mitto::Color ComputedStyleGetters::GetCurrentColor() const {
   return Color().GetColor();
 }
@@ -524,11 +780,17 @@ const CssVariableData* ComputedStyleGetters::GetVariableData(
   if (auto data = InheritedVariables().GetData(name)) {
     return *data;
   }
-  return NonInheritedVariables().GetData(name).value_or(nullptr);
+  if (auto data = NonInheritedVariables().GetData(name)) {
+    return *data;
+  }
+  return InitialData() ? InitialData()->GetVariableData(name) : nullptr;
 }
 
 std::vector<std::u16string> ComputedStyleGetters::GetVariableNames() const {
   std::set<std::u16string> names;
+  if (InitialData()) {
+    InitialData()->CollectVariableNames(names);
+  }
   InheritedVariables().CollectNames(names);
   NonInheritedVariables().CollectNames(names);
   return InHashTableOrder(names);
@@ -539,7 +801,10 @@ const CssValue* ComputedStyleGetters::GetVariableValue(
   if (auto value = InheritedVariables().GetValue(name)) {
     return *value;
   }
-  return NonInheritedVariables().GetValue(name).value_or(nullptr);
+  if (auto value = NonInheritedVariables().GetValue(name)) {
+    return *value;
+  }
+  return InitialData() ? InitialData()->GetVariableValue(name) : nullptr;
 }
 
 }  // namespace mitto

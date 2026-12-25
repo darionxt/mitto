@@ -114,6 +114,10 @@ FilterOperation& FilterOperation::operator=(const FilterOperation&) = default;
 FilterOperation& FilterOperation::operator=(FilterOperation&&) = default;
 FilterOperation::~FilterOperation() = default;
 
+bool FilterOperation::operator==(const FilterOperation& other) const {
+  return function == other.function && value == other.value;
+}
+
 ShapeValue::ShapeValue(scoped_refptr<const StyleImage> image)
     : image_(std::move(image)) {}
 
