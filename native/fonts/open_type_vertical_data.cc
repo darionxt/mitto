@@ -196,6 +196,7 @@ float OpenTypeVerticalData::AdvanceHeightInFile(
 
 void OpenTypeVerticalData::GetVerticalTranslationsForGlyphs(
     float size,
+    SyntheticStyle style,
     base::span<const Glyph> glyphs,
     base::span<float> out_xy_array) const {
   CHECK_EQ(out_xy_array.size(), glyphs.size() * 2);
@@ -206,13 +207,14 @@ void OpenTypeVerticalData::GetVerticalTranslationsForGlyphs(
 
     // No vertical info in the font file; use ascent as vertical origin.
     out_xy_array[i * 2 + 1] =
-        loaded ? GetVerticalTranslationInFile(*loaded, size, glyphs[i])
+        loaded ? GetVerticalTranslationInFile(*loaded, size, style, glyphs[i])
                : -ascent_fallback_;
   }
 }
 
 float OpenTypeVerticalData::GetVerticalTranslationInFile(const LoadedFace& face,
                                                          float size,
+                                                         SyntheticStyle style,
                                                          Glyph glyph) const {
   const VerticalOrigins& origins = face.vertical_origins();
 
@@ -231,10 +233,10 @@ float OpenTypeVerticalData::GetVerticalTranslationInFile(const LoadedFace& face,
     const int16_t top_side_bearing_f_unit = origins.top_side_bearings[std::min(
         size_t{glyph}, origins.top_side_bearings.size() - 1)];
     const float top_side_bearing = top_side_bearing_f_unit * size_per_unit_;
-    // Colored outlines alone hang from the ascent, as nothing here says where
-    // they are.
+    // What only `COLR` 1 draws hangs from the ascent, as nothing here says
+    // where it is.
     if (const std::optional<GlyphBounds> bounds =
-            face.MeasureBounds(glyph, size)) {
+            face.MeasureBounds(glyph, size, style)) {
       return bounds->top - top_side_bearing;
     }
   }

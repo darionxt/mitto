@@ -2,6 +2,7 @@
 // Copyright 2011 Google Inc.
 // Copyright 2023 Google LLC
 // Copyright 2006 The Android Open Source Project
+// Copyright 2010 The Android Open Source Project
 // Use of this source code is governed by a BSD-style license that can be
 // found in the file third_party/skia/LICENSE of Chromium's source tree.
 //
@@ -12,6 +13,7 @@
 // Upstream: third_party/blink/renderer/platform/fonts/opentype/color_table_lookup.cc
 // Upstream: third_party/skia/src/core/SkScalerContext.cpp
 // Upstream: third_party/skia/src/core/SkStrikeSpec.cpp
+// Upstream: third_party/skia/src/core/SkTextFormatParams.h
 // Upstream: third_party/skia/src/ports/SkScalerContext_win_dw.cpp
 // Upstream: third_party/skia/src/ports/SkTypeface_fontations.cpp
 // Upstream: third_party/rust/chromium_crates_io/vendor/skrifa-v0_48/src/instance.rs
@@ -56,32 +58,6 @@ constexpr int32_t kUseTypoMetrics = 0x80;
 
 constexpr float kLargestGlyphSize = 256;
 constexpr float kOutlineSize = 64;
-
-// How Skia measures text of a size.
-struct Strike {
-  // The size that it measures at, and what it multiplies the result by.
-  float size;
-  float scale;
-  // Whether it takes plain outlines of one size, as it does for large text.
-  bool is_outline;
-  // Whether Fontations hints TrueType outlines.
-  bool is_hinted;
-};
-
-// SkStrikeSpec::MakeCanonicalized(). Blink's own slant, a quarter, counts in
-// how large the text is, and no slanted text is hinted.
-Strike GetStrike(float size, bool is_slanted) {
-  const float slant = is_slanted ? size / 4 : 0;
-  const bool is_outline =
-      slant * slant + size * size > kLargestGlyphSize * kLargestGlyphSize;
-  return {
-      .size = is_outline ? kOutlineSize : size,
-      // Not their quotient, as a size may be 0.
-      .scale = is_outline ? size / kOutlineSize : 1,
-      .is_outline = is_outline,
-      .is_hinted = !is_outline && !is_slanted,
-  };
-}
 
 base::span<const uint8_t> GetBytes(hb_blob_t* blob) {
   unsigned int length = 0;
@@ -149,15 +125,17 @@ float ScaleHintedAdvance(int32_t units, float size, int32_t units_per_em) {
 }
 
 // ClearType looks at an outline in the middles of 6 parts across each pixel and
-// of 5 parts from its top to its bottom, and a middle on the outline itself has
-// ink too. Each color then takes the mean of a pixel's width around its own
-// third of the pixel, which shows ink up to 2 parts beside it. So Microsoft's
-// "Using TrueType Instructions with ClearType" has it for the smoothing in both
-// directions that Skia asks for, and "Displaced Filtering for Patterned
-// Displays" by Betrisey and others. All of the bounds that Chrome's widths told
-// are these.
+// of 5 parts from its top to its bottom, or of whole pixels where it does not
+// smooth them that way, and a middle on the outline itself has ink too. Each
+// color then takes the mean of a pixel's width around its own third of the
+// pixel, which shows ink up to 2 parts beside it. So Microsoft's "Using
+// TrueType Instructions with ClearType" has it, and "Displaced Filtering for
+// Patterned Displays" by Betrisey and others. The gray outlines of large text
+// have 4 or 5 parts both ways, as Chrome's bounds told, which are the same at
+// the one size that Skia measures them at.
 constexpr int kPartsAcross = 6;
 constexpr int kPartsDown = 5;
+constexpr int kPartsOfGray = 5;
 constexpr int kFilterReach = 2;
 
 struct PixelRange {
@@ -165,8 +143,8 @@ struct PixelRange {
   float end = 0;
 };
 
-// The pixels that ClearType shows ink in between two edges, which are in 64ths
-// of a pixel.
+// The pixels that DirectWrite shows ink in between two edges, which are in
+// 64ths of a pixel.
 PixelRange GetSmoothedPixels(int64_t start, int64_t end, int parts, int reach) {
   // The middle of part `i` is at `(i + 1/2) / parts`.
   const double first = std::ceil(static_cast<double>(start * parts - 32) / 64);
@@ -177,12 +155,83 @@ PixelRange GetSmoothedPixels(int64_t start, int64_t end, int parts, int reach) {
   };
 }
 
-// The pixels that an outline is in between two edges.
-PixelRange GetOutlinePixels(int64_t start, int64_t end) {
-  return {
-      .start = std::floor(static_cast<float>(start) / 64),
-      .end = std::ceil(static_cast<float>(end) / 64),
-  };
+// The edges of the box that Blink's slant makes of one.
+GlyphBounds Slant(const GlyphBounds& edges) {
+  return {.left = edges.left - edges.bottom / 4,
+          .top = edges.top,
+          .right = edges.right - edges.top / 4,
+          .bottom = edges.bottom};
+}
+
+// The whole pixels that edges reach into, as SkRect::roundOut() has them.
+GlyphBounds RoundOut(const GlyphBounds& edges) {
+  return {.left = std::floor(edges.left),
+          .top = std::floor(edges.top),
+          .right = std::ceil(edges.right),
+          .bottom = std::ceil(edges.bottom)};
+}
+
+GlyphBounds Outset(const GlyphBounds& edges, float across, float down) {
+  return {.left = edges.left - across,
+          .top = edges.top - down,
+          .right = edges.right + across,
+          .bottom = edges.bottom + down};
+}
+
+GlyphBounds Scale(const GlyphBounds& edges, float scale) {
+  return {.left = edges.left * scale,
+          .top = edges.top * scale,
+          .right = edges.right * scale,
+          .bottom = edges.bottom * scale};
+}
+
+// How far Skia's bold goes beyond an outline: by half of the stroke that
+// SkScalerContextRec::useStrokeForFakeBold() draws along it, whose share of the
+// size goes from one to the other between two sizes.
+float GetBoldReach(float size) {
+  constexpr float kSmallSize = 9;
+  constexpr float kLargeSize = 36;
+  constexpr float kShareOfSmall = 1.0f / 24;
+  constexpr float kShareOfLarge = 1.0f / 32;
+  const float place =
+      std::clamp((size - kSmallSize) / (kLargeSize - kSmallSize), 0.0f, 1.0f);
+  const float share = kShareOfSmall + place * (kShareOfLarge - kShareOfSmall);
+  return size * share / 2;
+}
+
+// What version 1 of `gasp` says of smoothing text of a size from top to bottom.
+// Nullopt for a font that says nothing of it. get_gasp_range().
+std::optional<bool> GetSymmetricSmoothing(hb_face_t& face, float size) {
+  constexpr size_t kHeaderSize = 4;
+  constexpr size_t kRangeSize = 4;
+  constexpr size_t kMostRanges = 1024;
+  constexpr int32_t kSymmetricSmoothing = 8;
+  const Table gasp(face, FontTag("gasp"));
+  const size_t ranges = base::checked_cast<size_t>(gasp.Unsigned(2));
+  if (gasp.Unsigned(0) != 1 || ranges > kMostRanges ||
+      gasp.bytes().size() < kHeaderSize + ranges * kRangeSize) {
+    return std::nullopt;
+  }
+  const int32_t pixels = base::ClampFloor<int32_t>(size + 0.5f);
+  int32_t previous = -1;
+  for (size_t i = 0; i < ranges; ++i) {
+    const size_t range = kHeaderSize + i * kRangeSize;
+    const int32_t largest = gasp.Unsigned(range);
+    if (previous < pixels && pixels <= largest) {
+      return (gasp.Unsigned(range + 2) & kSymmetricSmoothing) != 0;
+    }
+    previous = largest;
+  }
+  return std::nullopt;
+}
+
+// is_hinted(): whether the font's glyphs have instructions of their own, which
+// only version 1.0 of `maxp` says.
+bool HasInstructions(hb_face_t& face) {
+  constexpr size_t kTrueTypeSize = 32;
+  const Table maxp(face, FontTag("maxp"));
+  return maxp.bytes().size() >= kTrueTypeSize && maxp.Unsigned(0) == 1 &&
+         maxp.Unsigned(2) == 0 && maxp.Unsigned(26) != 0;
 }
 
 // Images of glyphs and colored outlines. HarfBuzz gives the box of one before
@@ -237,6 +286,32 @@ std::optional<Glyph> ToGlyph(hb_bool_t is_found, hb_codepoint_t glyph) {
 
 }  // namespace
 
+// How Skia measures text of a size.
+struct LoadedFace::Strike {
+  // SkStrikeSpec::MakeCanonicalized(). Blink's own slant, a quarter, counts in
+  // how large the text is, and no slanted text is hinted.
+  static Strike Create(float size, bool is_slanted) {
+    const float slant = is_slanted ? size / 4 : 0;
+    const bool is_outline =
+        slant * slant + size * size > kLargestGlyphSize * kLargestGlyphSize;
+    return {
+        .size = is_outline ? kOutlineSize : size,
+        // Not their quotient, as a size may be 0.
+        .scale = is_outline ? size / kOutlineSize : 1,
+        .is_outline = is_outline,
+        .is_hinted = !is_outline && !is_slanted,
+    };
+  }
+
+  // The size that it measures at, and what it multiplies the result by.
+  float size;
+  float scale;
+  // Whether it takes plain outlines of one size, as it does for large text.
+  bool is_outline;
+  // Whether the engine hints outlines.
+  bool is_hinted;
+};
+
 // static
 scoped_refptr<const LoadedFace> LoadedFace::Create(
     hb_face_t& face,
@@ -264,8 +339,7 @@ LoadedFace::LoadedFace(hb_face_t& face,
                                      GetPlace(*font_))),
       bitmap_index_(hb_face_reference_table(&face, FontTag("CBLC"))),
       bitmaps_(hb_face_reference_table(&face, FontTag("CBDT"))),
-      has_images_(hb_blob_get_length(bitmaps_.get()) != 0 ||
-                  Table(face, FontTag("sbix")).exists()),
+      has_sbix_(Table(face, FontTag("sbix")).exists()),
       advance_heights_(LoadAdvanceHeights(Table(face, FontTag("vhea")).bytes(),
                                           Table(face, FontTag("vmtx")).bytes(),
                                           glyphs())),
@@ -343,7 +417,7 @@ float LoadedFace::MeasureAdvance(Glyph glyph,
     return size * static_cast<float>(units) /
            static_cast<float>(units_per_em());
   }
-  const Strike strike = GetStrike(size, is_slanted);
+  const Strike strike = Strike::Create(size, is_slanted);
   // Colored outlines come before images and are not hinted.
   if (!HasColoredOutlines(glyph)) {
     if (const std::optional<float> advance = MeasureBitmapAdvance(
@@ -362,57 +436,46 @@ float LoadedFace::MeasureAdvance(Glyph glyph,
   return ScaleAdvance(units, strike.size, units_per_em()) * strike.scale;
 }
 
-std::optional<GlyphBounds> LoadedFace::MeasureBounds(Glyph glyph,
-                                                     float size,
-                                                     bool is_slanted) const {
-  const Strike strike = GetStrike(size, is_slanted);
-  // Colored outlines come before images, and these before plain outlines.
-  const bool is_colored = HasColoredOutlines(glyph);
-  std::optional<Box> box;
-  if (has_images_ && !is_colored) {
-    box = GetImageBox(glyph, strike.size);
-  }
-  if (!box) {
-    box = GetBox(*outline_font_, glyph);
-  }
-  if (!box && is_colored) {
-    // Chromium builds HarfBuzz without what measures colored outlines.
-    return std::nullopt;
-  }
-  if (!box || size == 0) {
+std::optional<GlyphBounds>
+LoadedFace::MeasureBounds(Glyph glyph, float size, SyntheticStyle style) const {
+  if (size == 0) {
     return GlyphBounds();
   }
-  const auto to_64ths = [&](int32_t units) {
-    return ScaleTo64ths(units, strike.size, units_per_em());
+  const Strike strike = Strike::Create(size, style.is_slanted);
+  const auto slant = [&style](const GlyphBounds& edges) {
+    return style.is_slanted ? Slant(edges) : edges;
   };
-  const int32_t left_slant = is_slanted ? box->bottom / 4 : 0;
-  const int32_t right_slant = is_slanted ? box->top / 4 : 0;
-  const int64_t left = to_64ths(base::ClampAdd(box->left, left_slant));
-  const int64_t right = to_64ths(base::ClampAdd(box->right, right_slant));
-  const int64_t top = -to_64ths(box->top);
-  const int64_t bottom = -to_64ths(box->bottom);
-  PixelRange across;
-  PixelRange down;
-  if (engine_ == FontEngine::kDirectWrite) {
-    // Skia asks for text on a surface whose colors it does not know, and so for
-    // gray glyphs made of ClearType's. The outlines that it measures large text
-    // by are plain ones.
-    across = GetSmoothedPixels(left, right, kPartsAcross,
-                               strike.is_outline ? 0 : kFilterReach);
-    down = GetSmoothedPixels(top, bottom, kPartsDown, 0);
-  } else {
-    // SkScalerContext::GenerateMetricsFromPath(), which adds a pixel to each
-    // side for ClearType's colors, but SkTypeface_Fontations::onFilterRec()
-    // wants none of these.
-    across = GetOutlinePixels(left, right);
-    down = GetOutlinePixels(top, bottom);
+  // Colored outlines come before images, and these before plain outlines.
+  const bool is_colored = HasColoredOutlines(glyph);
+  if (const std::optional<GlyphBounds> edges =
+          is_colored ? GetLayerEdges(glyph, strike.size)
+                     : GetImageEdges(glyph, strike.size)) {
+    return Scale(RoundOut(slant(*edges)), strike.scale);
   }
-  return GlyphBounds{
-      .left = across.start * strike.scale,
-      .top = down.start * strike.scale,
-      .right = across.end * strike.scale,
-      .bottom = down.end * strike.scale,
-  };
+  const std::optional<Box> box = GetBox(*outline_font_, glyph);
+  if (!box) {
+    // Chromium builds HarfBuzz without what measures the drawings of `COLR` 1.
+    return is_colored ? std::nullopt : std::optional(GlyphBounds());
+  }
+  const bool is_bold = style.is_bold && !is_colored;
+  if (engine_ == FontEngine::kDirectWrite && !is_bold) {
+    return Scale(MeasureSmoothedBounds(*box, strike, style.is_slanted),
+                 strike.scale);
+  }
+  // SkScalerContext::internalGetPath() draws the stroke before the slant.
+  GlyphBounds edges = ScaleBox(*box, strike.size);
+  if (is_bold) {
+    const float reach = GetBoldReach(strike.size);
+    edges = Outset(edges, reach, reach);
+  }
+  edges = RoundOut(slant(edges));
+  // SkScalerContext::GenerateMetricsFromPath() adds a pixel to each side for
+  // ClearType's colors, which Skia makes the gray of DirectWrite's glyphs of.
+  // SkTypeface_Fontations::onFilterRec() wants none of these.
+  if (engine_ == FontEngine::kDirectWrite && !strike.is_outline) {
+    edges = Outset(edges, 1, 0);
+  }
+  return Scale(edges, strike.scale);
 }
 
 PlatformMetrics LoadedFace::GetMetrics(float size, bool is_slanted) const {
@@ -543,22 +606,141 @@ std::optional<LoadedFace::Box> LoadedFace::GetBox(hb_font_t& font,
   };
 }
 
-std::optional<LoadedFace::Box> LoadedFace::GetImageBox(Glyph glyph,
-                                                       float size) const {
-  // HarfBuzz takes the images for the next whole number of pixels, or else the
-  // largest, as MeasureBitmapAdvance() does. Without functions of its own the
-  // font would ask `font_`, which has no size.
-  const hb::unique_ptr<hb_font_t> images(hb_font_create_sub_font(font_.get()));
-  hb_ot_font_set_funcs(images.get());
-  const unsigned int pixels = base::ClampCeil<unsigned int>(size);
-  hb_font_set_ppem(images.get(), pixels, pixels);
-  return GetBox(*images, glyph);
-}
-
 bool LoadedFace::HasColoredOutlines(Glyph glyph) const {
   hb_face_t* const face = hb_font_get_face(font_.get());
   return hb_ot_color_glyph_has_paint(face, glyph) ||
          hb_ot_color_glyph_get_layers(face, glyph, 0, nullptr, nullptr) != 0;
+}
+
+std::optional<GlyphBounds> LoadedFace::GetImageEdges(Glyph glyph,
+                                                     float size) const {
+  if (const std::optional<GlyphBounds> edges =
+          MeasureBitmapBounds(GetBytes(bitmap_index_.get()),
+                              GetBytes(bitmaps_.get()), glyph, size)) {
+    return edges;
+  }
+  if (!has_sbix_) {
+    return std::nullopt;
+  }
+  // HarfBuzz takes the images for the next whole number of pixels, or else the
+  // largest, as Fontations does. Without functions of its own the font would
+  // ask `font_`, which has no size.
+  const hb::unique_ptr<hb_font_t> images(hb_font_create_sub_font(font_.get()));
+  hb_ot_font_set_funcs(images.get());
+  const unsigned int pixels = base::ClampCeil<unsigned int>(size);
+  hb_font_set_ppem(images.get(), pixels, pixels);
+  const hb::unique_ptr<hb_blob_t> image(
+      hb_ot_color_glyph_reference_png(images.get(), glyph));
+  if (hb_blob_get_length(image.get()) == 0) {
+    return std::nullopt;
+  }
+  std::optional<Box> box = GetBox(*images, glyph);
+  // An image starts at the lower left corner of the glyph's outline.
+  if (const std::optional<Box> outline = GetBox(*outline_font_, glyph);
+      box && outline) {
+    box = Box{
+        .left = base::ClampAdd(box->left, outline->left),
+        .bottom = base::ClampAdd(box->bottom, outline->bottom),
+        .right = base::ClampAdd(box->right, outline->left),
+        .top = base::ClampAdd(box->top, outline->bottom),
+    };
+  }
+  return box ? std::optional(ScaleBox(*box, size)) : std::nullopt;
+}
+
+std::optional<GlyphBounds> LoadedFace::GetLayerEdges(Glyph glyph,
+                                                     float size) const {
+  hb_face_t* const face = hb_font_get_face(font_.get());
+  if (hb_ot_color_glyph_has_paint(face, glyph)) {
+    return std::nullopt;
+  }
+  unsigned int count =
+      hb_ot_color_glyph_get_layers(face, glyph, 0, nullptr, nullptr);
+  std::vector<hb_ot_color_layer_t> layers(count);
+  hb_ot_color_glyph_get_layers(face, glyph, 0, &count, layers.data());
+  std::optional<Box> all;
+  for (const hb_ot_color_layer_t& layer : layers) {
+    const std::optional<Box> box =
+        GetBox(*outline_font_, static_cast<Glyph>(layer.glyph));
+    if (!box) {
+      continue;
+    }
+    if (!all) {
+      all = box;
+      continue;
+    }
+    all->left = std::min(all->left, box->left);
+    all->bottom = std::min(all->bottom, box->bottom);
+    all->right = std::max(all->right, box->right);
+    all->top = std::max(all->top, box->top);
+  }
+  return all ? std::optional(ScaleBox(*all, size)) : std::nullopt;
+}
+
+GlyphBounds LoadedFace::ScaleBox(const Box& box, float size) const {
+  const auto scale = [&](int32_t units) {
+    return engine_ == FontEngine::kFontations
+               ? static_cast<float>(ScaleTo64ths(units, size, units_per_em())) /
+                     64
+               : size * static_cast<float>(units) /
+                     static_cast<float>(units_per_em());
+  };
+  return {.left = scale(box.left),
+          .top = -scale(box.top),
+          .right = scale(box.right),
+          .bottom = -scale(box.bottom)};
+}
+
+GlyphBounds LoadedFace::MeasureSmoothedBounds(const Box& box,
+                                              const Strike& strike,
+                                              bool is_slanted) const {
+  // OpenType's flag for whole sizes alone, which fonts with instructions have.
+  constexpr int32_t kWholeSizes = 1 << 3;
+  const Table head(*hb_font_get_face(font_.get()), FontTag("head"));
+  const double size = (head.Unsigned(16) & kWholeSizes) != 0
+                          ? std::floor(strike.size + 0.5f)
+                          : strike.size;
+  const auto to_64ths = [&](int32_t units) {
+    return base::ClampFloor<int64_t>(units * size * 64 / units_per_em() + 0.5);
+  };
+  int64_t left = to_64ths(box.left);
+  int64_t right = to_64ths(box.right);
+  const int64_t top = -to_64ths(box.top);
+  const int64_t bottom = -to_64ths(box.bottom);
+  if (is_slanted) {
+    // To the nearest 64th again, a half to the right.
+    left = base::ClampFloor<int64_t>(static_cast<double>(left) -
+                                     static_cast<double>(bottom) / 4 + 0.5);
+    right = base::ClampFloor<int64_t>(static_cast<double>(right) -
+                                      static_cast<double>(top) / 4 + 0.5);
+  }
+  PixelRange across;
+  PixelRange down;
+  if (strike.is_outline) {
+    across = GetSmoothedPixels(left, right, kPartsOfGray, 0);
+    down = GetSmoothedPixels(top, bottom, kPartsOfGray, 0);
+  } else {
+    // Skia asks for text on a surface whose colors it does not know, and so for
+    // gray glyphs made of ClearType's.
+    across = GetSmoothedPixels(left, right, kPartsAcross, kFilterReach);
+    down = GetSmoothedPixels(top, bottom,
+                             IsSmoothedDownwards(strike) ? kPartsDown : 1, 0);
+  }
+  return {.left = across.start,
+          .top = down.start,
+          .right = across.end,
+          .bottom = down.end};
+}
+
+// SkScalerContext_DW::SkScalerContext_DW().
+bool LoadedFace::IsSmoothedDownwards(const Strike& strike) const {
+  constexpr float kLargestSharpSize = 20;
+  if (!strike.is_hinted) {
+    return true;
+  }
+  hb_face_t& face = *hb_font_get_face(font_.get());
+  return GetSymmetricSmoothing(face, strike.size)
+      .value_or(strike.size > kLargestSharpSize || !HasInstructions(face));
 }
 
 float LoadedFace::MeasureLetter(uint32_t character,
@@ -578,7 +760,7 @@ float LoadedFace::MeasureLetter(uint32_t character,
   if (!box) {
     return scale(heights_.ascent);
   }
-  const Strike strike = GetStrike(size, is_slanted);
+  const Strike strike = Strike::Create(size, is_slanted);
   const float height = scale(base::ClampSub(box->top, box->bottom));
   if (has_true_type_outlines_ && strike.is_hinted) {
     return std::floor(height + 0.5f);

@@ -43,15 +43,6 @@
 
 namespace mitto::fonts {
 
-// The pixels that a glyph's ink reaches into, from its origin to the right and
-// downwards.
-struct GlyphBounds {
-  float left = 0;
-  float top = 0;
-  float right = 0;
-  float bottom = 0;
-};
-
 class LoadedFace final : public FontFace {
  public:
   // The font of `face`, which the sanitizer has let through, at `place`: a
@@ -82,14 +73,14 @@ class LoadedFace final : public FontFace {
   // `is_slanted` says here and below that Blink slants the font itself.
   float MeasureAdvance(Glyph glyph, float size, bool is_slanted = false) const;
 
-  // Where a glyph's ink is at a size, as SkFont::getBounds() has it, by the
-  // glyph's image, or else by its outline before any hinting. Empty for a glyph
-  // without ink, and nullopt for one of nothing but colored outlines. Blink's
-  // slant moves the ink to the right by a quarter of its height above the
-  // baseline.
+  // The pixels that a glyph's ink reaches into at a size, as
+  // SkFont::getBounds() has them, by the glyph's image, or else by its outline
+  // before any hinting, or those of its layers in `COLR` 0. Empty for a glyph
+  // without ink, and nullopt for one that only `COLR` 1 draws. Blink's slant
+  // moves the ink to the right by a quarter of its height above the baseline.
   std::optional<GlyphBounds> MeasureBounds(Glyph glyph,
                                            float size,
-                                           bool is_slanted = false) const;
+                                           SyntheticStyle style = {}) const;
 
   // The glyphs' advances from top to bottom, as LoadAdvanceHeights() gives
   // them.
@@ -123,6 +114,8 @@ class LoadedFace final : public FontFace {
     int32_t top = 0;
   };
 
+  struct Strike;
+
   LoadedFace(hb_face_t& face,
              hb::unique_ptr<hb_font_t> font,
              int32_t units_per_em);
@@ -135,11 +128,23 @@ class LoadedFace final : public FontFace {
   // Nullopt for a glyph that is not drawn.
   static std::optional<Box> GetBox(hb_font_t& font, Glyph glyph);
 
-  // The box of a glyph's image for text of a size, or else of its TrueType
-  // outline.
-  std::optional<Box> GetImageBox(Glyph glyph, float size) const;
-
   bool HasColoredOutlines(Glyph glyph) const;
+
+  // The edges of what Skia draws as it is, neither hinted nor bolder: a glyph's
+  // image for text of a size, and its layers in `COLR` 0.
+  std::optional<GlyphBounds> GetImageEdges(Glyph glyph, float size) const;
+  std::optional<GlyphBounds> GetLayerEdges(Glyph glyph, float size) const;
+
+  // The edges of a box at a size, as precise as the engine's outlines are.
+  GlyphBounds ScaleBox(const Box& box, float size) const;
+
+  // The pixels of an outline that DirectWrite draws.
+  GlyphBounds MeasureSmoothedBounds(const Box& box,
+                                    const Strike& strike,
+                                    bool is_slanted) const;
+
+  // Whether DirectWrite smooths outlines from top to bottom too.
+  bool IsSmoothedDownwards(const Strike& strike) const;
 
   // The height of a letter that OS/2 does not say, in pixels.
   float MeasureLetter(uint32_t character, float size, bool is_slanted) const;
@@ -153,8 +158,8 @@ class LoadedFace final : public FontFace {
   // The font's glyphs as images, and where each of these is.
   const hb::unique_ptr<hb_blob_t> bitmap_index_;
   const hb::unique_ptr<hb_blob_t> bitmaps_;
-  // Whether it has images of any kind.
-  const bool has_images_;
+  // Whether it has images in `sbix`.
+  const bool has_sbix_;
   const std::vector<uint16_t> advance_heights_;
   const VerticalOrigins vertical_origins_;
   const FontEngine engine_;

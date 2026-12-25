@@ -289,23 +289,36 @@ TEST(LoadedFontTest, TypesOfPunctuation) {
 }
 
 // Blink's own slant takes the ink of closing punctuation over the middle, and
-// none of it upwards or downwards.
-TEST(LoadedFontTest, TypesOfSlantedPunctuation) {
-  for (const bool is_slanted : {false, true}) {
-    SCOPED_TRACE(std::to_string(is_slanted));
+// none of it upwards or downwards. Skia's bold takes it further to every side.
+TEST(LoadedFontTest, TypesOfPunctuationInSyntheticStyles) {
+  struct Case {
+    bool is_bold;
+    bool is_slanted;
+    HanKerningCharType horizontal;
+    HanKerningCharType upright;
+  };
+  static constexpr Case kCases[] = {
+      {false, false, HanKerningCharType::kClose, HanKerningCharType::kClose},
+      {false, true, HanKerningCharType::kOther, HanKerningCharType::kClose},
+      {true, false, HanKerningCharType::kOther, HanKerningCharType::kOther},
+  };
+  for (const Case& each : kCases) {
+    SCOPED_TRACE(std::to_string(each.is_bold));
+    SCOPED_TRACE(std::to_string(each.is_slanted));
     FontDescription description = DescriptionOf(100);
-    description.is_synthetic_italic = is_slanted;
+    description.is_synthetic_bold = each.is_bold;
+    description.is_synthetic_italic = each.is_slanted;
     const scoped_refptr<const SimpleFontData> font =
         CreateLoadedFont("cjk")->GetFontData(description,
                                              FontSelectionCapabilities());
-    EXPECT_EQ(font->platform_data().key().synthetic_italic, is_slanted);
+    EXPECT_EQ(font->platform_data().key().synthetic_bold, each.is_bold);
+    EXPECT_EQ(font->platform_data().key().synthetic_italic, each.is_slanted);
     const LayoutLocale locale("ja");
     const HanKerning::FontData horizontal = font->HanKerningData(locale, true);
-    EXPECT_EQ(horizontal.type_for_dot, is_slanted ? HanKerningCharType::kOther
-                                                  : HanKerningCharType::kClose);
-    EXPECT_EQ(horizontal.is_quote_fullwidth, !is_slanted);
+    EXPECT_EQ(horizontal.type_for_dot, each.horizontal);
+    EXPECT_EQ(horizontal.is_quote_fullwidth, !each.is_bold && !each.is_slanted);
     const HanKerning::FontData upright = font->HanKerningData(locale, false);
-    EXPECT_EQ(upright.type_for_dot, HanKerningCharType::kClose);
+    EXPECT_EQ(upright.type_for_dot, each.upright);
     EXPECT_FALSE(upright.is_quote_fullwidth);
   }
 }

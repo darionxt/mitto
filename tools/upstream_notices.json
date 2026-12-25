@@ -3601,7 +3601,8 @@
 "SkCubicClipper.cpp":[["65868f6c","Copyright 2009 The Android Open Source Project"]],
 "SkPaint.cpp":[["65868f6c","Copyright 2006 The Android Open Source Project"]],
 "SkScalerContext.cpp":[["65868f6c","Copyright 2006 The Android Open Source Project"]],
-"SkStrikeSpec.cpp":[["65868f6c","Copyright 2019 The Android Open Source Project"]]
+"SkStrikeSpec.cpp":[["65868f6c","Copyright 2019 The Android Open Source Project"]],
+"SkTextFormatParams.h":[["65868f6c","Copyright 2010 The Android Open Source Project"]]
 },
 "third_party/skia/src/ports":{
 "SkFontMgr_win_dw.cpp":[["65868f6c","Copyright 2014 Google Inc."]],

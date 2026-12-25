@@ -480,7 +480,7 @@ void HanKerning::FontData::MeasureGlyphs(const SimpleFontData& font,
       // relative to the paint origin.
       const std::optional<GlyphBounds> bounds =
           face.MeasureBounds(glyph.glyph, font.platform_data().size(),
-                             font.platform_data().key().synthetic_italic);
+                             font.platform_data().synthetic_style());
       if (!bounds) {
         return CharType::kOther;
       }

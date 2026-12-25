@@ -19,6 +19,7 @@
 #include "base/check.h"
 #include "base/containers/span.h"
 #include "base/containers/to_vector.h"
+#include "base/memory/raw_span.h"
 #include "base/memory/scoped_refptr.h"
 #include "base/numerics/safe_conversions.h"
 #include "mitto/fonts/font_tables.h"
@@ -50,7 +51,7 @@ constexpr auto kVorg = std::to_array<uint8_t>(
 
 struct NewTable {
   hb_tag_t tag;
-  base::span<const uint8_t> bytes;
+  base::raw_span<const uint8_t> bytes;
 };
 
 // One of our fonts without some of its tables and with others.
@@ -84,11 +85,13 @@ scoped_refptr<const LoadedFace> CreateFaceWith(
 
 // How far the origin of an upright glyph is from its horizontal one at 16 px,
 // to the right and downwards.
-std::array<float, 2> GetTranslation(const LoadedFace& face, Glyph glyph) {
+std::array<float, 2> GetTranslation(const LoadedFace& face,
+                                    Glyph glyph,
+                                    SyntheticStyle style = {}) {
   OpenTypeVerticalData data(face);
   data.SetScaleAndFallbackMetrics(16.0f / 1000, 14, 18);
   std::array<float, 2> translation;
-  data.GetVerticalTranslationsForGlyphs(16, base::span_from_ref(glyph),
+  data.GetVerticalTranslationsForGlyphs(16, style, base::span_from_ref(glyph),
                                         translation);
   return translation;
 }
@@ -169,6 +172,9 @@ TEST(OpenTypeVerticalDataTest, PlacesOfGlyphs) {
   // The ink begins 3 px above the baseline and 0.71 em below the top.
   EXPECT_EQ(GetTranslation(*face, *comma)[0], -8.0f);
   EXPECT_WITHIN(0.0001f, GetTranslation(*face, *comma)[1], -3 - 11.36f);
+  // Skia's bold takes it a pixel higher.
+  EXPECT_WITHIN(0.0001f, GetTranslation(*face, *comma, {.is_bold = true})[1],
+                -4 - 11.36f);
 
   // Blink never looks for the missing glyph's own entry.
   std::vector<uint8_t> vorg = base::ToVector(kVorg);

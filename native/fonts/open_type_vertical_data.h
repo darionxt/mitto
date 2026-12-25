@@ -96,18 +96,21 @@ class OpenTypeVerticalData {
   // the numbers have none.
   float AdvanceHeightInFile(base::span<const uint16_t> heights,
                             uint32_t glyph) const;
-  // The point from which each glyph is drawn at `size`, two numbers each, as
-  // offsets of the glyph's horizontal origin. The numbers of a Machine's face
-  // hold no `VORG` and no top side bearings, so its glyphs always hang from the
-  // ascent, as in a face without them. Only where glyphs are drawn depends on
-  // it, and by that HanKerning tells how a loaded face's punctuation looks.
+  // The point from which each glyph is drawn at `size` in `style`, two numbers
+  // each, as offsets of the glyph's horizontal origin. The numbers of a
+  // Machine's face hold no `VORG` and no top side bearings, so its glyphs
+  // always hang from the ascent, as in a face without them. Only where glyphs
+  // are drawn depends on it, and by that HanKerning tells how a loaded face's
+  // punctuation looks.
   void GetVerticalTranslationsForGlyphs(float size,
+                                        SyntheticStyle style,
                                         base::span<const Glyph> glyphs,
                                         base::span<float> out_xy_array) const;
 
  private:
   float GetVerticalTranslationInFile(const LoadedFace& face,
                                      float size,
+                                     SyntheticStyle style,
                                      Glyph glyph) const;
 
   const raw_ref<const FontFace> face_;
