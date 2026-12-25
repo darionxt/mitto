@@ -182,7 +182,8 @@ double ListenerIdOf(v8::Isolate* isolate,
   if (!assign) {
     return 0;
   }
-  static double last_id = 0;
+  // Each thread has an isolate of its own, which no function leaves.
+  static constinit thread_local double last_id = 0;
   const double id = ++last_id;
   std::ignore =
       callback->SetPrivate(context, key, v8::Number::New(isolate, id));
