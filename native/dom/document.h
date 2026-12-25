@@ -1545,6 +1545,11 @@ class Document : public Node {
 
   // What RequestLayoutInFrame() asked for.
   void UpdateLayoutInFrame();
+  // The engine for the window that shows the document.
+  StyleEngine& EnsureStyleEngineOfWindow();
+  // Brings the style of the element that holds the document's frame up to date,
+  // if there is one, as the document's own styles go by it.
+  void UpdateStyleOfFrameOwner();
   // The list of `tree_root`, the document or one of its shadow roots, or null
   // until something has asked for it.
   static StyleSheetList* ExistingStyleSheetsOf(Node& tree_root);

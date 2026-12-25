@@ -328,6 +328,13 @@ constexpr bool IsHorizontalWritingMode(WritingMode writing_mode) {
   return writing_mode == WritingMode::kHorizontalTb;
 }
 
+// Whether text goes along a line as in horizontal text, turned with the line
+// where that is vertical.
+constexpr bool IsHorizontalTypographicMode(WritingMode writing_mode) {
+  return writing_mode != WritingMode::kVerticalRl &&
+         writing_mode != WritingMode::kVerticalLr;
+}
+
 // Whether the first line is on the right.
 constexpr bool IsFlippedBlocksWritingMode(WritingMode writing_mode) {
   return writing_mode == WritingMode::kVerticalRl ||
@@ -436,6 +443,23 @@ enum class TextEmphasisPosition : uint8_t {
   kUnderRight,
   kUnderLeft,
   kAuto,
+};
+inline bool IsOver(TextEmphasisPosition position) {
+  return position == TextEmphasisPosition::kOverRight ||
+         position == TextEmphasisPosition::kOverLeft;
+}
+inline bool IsRight(TextEmphasisPosition position) {
+  return position == TextEmphasisPosition::kOverRight ||
+         position == TextEmphasisPosition::kUnderRight;
+}
+inline bool IsLeft(TextEmphasisPosition position) {
+  return !IsRight(position);
+}
+
+// The side of a line that `text-emphasis` marks and ruby annotations are on.
+enum class LineLogicalSide : uint8_t {
+  kOver,
+  kUnder,
 };
 
 enum class EVerticalAlign : uint8_t {

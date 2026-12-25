@@ -9,8 +9,10 @@
 #include <string>
 
 #include "base/check_op.h"
+#include "base/numerics/safe_conversions.h"
 #include "mitto/fonts/shape_result.h"
 #include "mitto/layout/inline/inline_break_token.h"
+#include "mitto/layout/inline/inline_item_result_ruby_column.h"
 #include "mitto/layout/inline/inline_node.h"
 #include "mitto/layout/layout_block_flow.h"
 #include "mitto/layout/layout_result.h"
@@ -24,8 +26,33 @@ constexpr char16_t kSpace = u' ';
 constexpr char16_t kLineFeed = u'\n';
 constexpr char16_t kIdeographicSpace = 0x3000;
 
+constexpr ETextAlign kInitialTextAlign = ETextAlign::kStart;
+constexpr ETextAlignLast kInitialTextAlignLast = ETextAlignLast::kAuto;
+
 inline bool IsHangingSpace(char16_t c) {
   return c == kSpace || c == kIdeographicSpace;
+}
+
+uint32_t GlyphCount(const InlineItemResult& item_result) {
+  if (item_result.shape_result) {
+    size_t count = 0;
+    for (const fonts::ShapedRun& run : item_result.shape_result->data.runs()) {
+      count += run.glyphs.size();
+    }
+    return base::checked_cast<uint32_t>(count);
+  }
+  if (item_result.layout_result) {
+    return 1;
+  }
+  if (item_result.IsRubyColumn()) {
+    uint32_t count = 0;
+    for (const InlineItemResult& nested_result :
+         item_result.ruby_column->base_line.Results()) {
+      count += GlyphCount(nested_result);
+    }
+    return count;
+  }
+  return 0;
 }
 
 }  // namespace
@@ -60,6 +87,7 @@ void LineInfo::Reset() {
   width_ = LayoutUnit();
   hang_width_ = LayoutUnit();
   text_indent_ = LayoutUnit();
+  annotation_block_start_adjustment_ = LayoutUnit();
 
   start_ = {0, 0};
   end_item_index_ = 0;
@@ -77,6 +105,10 @@ void LineInfo::Reset() {
   has_overflow_ = false;
   has_trailing_spaces_ = false;
   needs_accurate_end_position_ = false;
+  is_ruby_base_ = false;
+  is_ruby_text_ = false;
+  may_have_text_combine_or_ruby_item_ = false;
+  may_have_ruby_overhang_ = false;
   allow_hang_for_alignment_ = false;
   is_start_of_paragraph_ = false;
 }
@@ -92,6 +124,21 @@ void LineInfo::SetLineStyle(const InlineNode& node,
 }
 
 ETextAlign LineInfo::GetTextAlign(bool is_last_line) const {
+  if (is_ruby_base_) {
+    return ETextAlign::kJustify;
+  }
+
+  if (is_ruby_text_) {
+    const ETextAlign text_align = LineStyle().GetTextAlign();
+    const ERubyAlign ruby_align = LineStyle().RubyAlign();
+    if ((ruby_align == ERubyAlign::kSpaceAround &&
+         (text_align == kInitialTextAlign ||
+          text_align == ETextAlign::kJustify)) ||
+        ruby_align == ERubyAlign::kSpaceBetween) {
+      return ETextAlign::kJustify;
+    }
+  }
+
   return LineStyle().GetTextAlign(is_last_line);
 }
 
@@ -121,7 +168,15 @@ bool LineInfo::ComputeNeedsAccurateEndPosition() const {
       }
       break;
   }
-  switch (LineStyle().TextAlignLast()) {
+  ETextAlignLast align_last = LineStyle().TextAlignLast();
+  if (is_ruby_base_) {
+    // See LayoutRubyBase::TextAlignmentForLine().
+    align_last = ETextAlignLast::kJustify;
+  } else if (is_ruby_text_ && align_last == kInitialTextAlignLast) {
+    // See LayoutRubyText::TextAlignmentForLine().
+    align_last = ETextAlignLast::kJustify;
+  }
+  switch (align_last) {
     case ETextAlignLast::kStart:
     case ETextAlignLast::kAuto:
       return false;
@@ -152,6 +207,13 @@ uint32_t LineInfo::InflowStartOffset() const {
          item.Type() == InlineItem::kAtomicInline) &&
         item.Length() > 0) {
       return item_result.StartOffset();
+    }
+    if (item_result.IsRubyColumn()) {
+      const LineInfo& base_line = item_result.ruby_column->base_line;
+      const uint32_t start_offset = base_line.InflowStartOffset();
+      if (start_offset != base_line.EndTextOffset()) {
+        return start_offset;
+      }
     }
   }
   return EndTextOffset();
@@ -194,8 +256,27 @@ uint32_t LineInfo::InflowEndOffsetInternal(bool skip_forced_break) const {
         item.Type() == InlineItem::kAtomicInline) {
       return item_result.EndOffset();
     }
+    if (item_result.IsRubyColumn()) {
+      const LineInfo& base_line = item_result.ruby_column->base_line;
+      const uint32_t end_offset =
+          base_line.InflowEndOffsetInternal(skip_forced_break);
+      if (end_offset != base_line.StartOffset()) {
+        return end_offset;
+      }
+    }
   }
   return StartOffset();
+}
+
+bool LineInfo::GlyphCountIsGreaterThan(uint32_t limit) const {
+  uint32_t count = 0;
+  for (const InlineItemResult& item_result : Results()) {
+    count += GlyphCount(item_result);
+    if (count > limit) {
+      return true;
+    }
+  }
+  return false;
 }
 
 bool LineInfo::IsHyphenated() const {
@@ -257,7 +338,6 @@ LayoutUnit LineInfo::ComputeTrailingSpaceWidth(uint32_t* end_offset_out) const {
     bool will_continue = false;
 
     uint32_t end_offset = item_result.EndOffset();
-    DCHECK(end_offset);
 
     if (item.Type() == InlineItem::kControl ||
         item_result.has_only_pre_wrap_trailing_spaces) {

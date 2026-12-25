@@ -13,23 +13,39 @@
 
 #include <optional>
 
+#include "base/containers/span.h"
 #include "mitto/geometry/layout_unit.h"
 
 namespace mitto {
 
 class LineInfo;
+struct LogicalLineItem;
 
-// Blink also justifies the bases and texts of ruby, and SVG text, which come
-// with them.
+// Blink also justifies SVG text, which comes with it.
 enum class JustificationTarget {
   kNormal,
+  kRubyBase,
+  kRubyText,
 };
 
-// Justifies the items of `line_info` by `space`. Returns the offset of the
-// line, or nullopt if it cannot be justified, and aligns to the start then.
+// Justifies the items of `line_info` by `space`. Returns the inset of a ruby
+// base or text, which is zero for other lines, or nullopt if the line cannot be
+// justified, and aligns to the start then.
 std::optional<LayoutUnit> ApplyJustification(LayoutUnit space,
                                              JustificationTarget target,
                                              LineInfo* line_info);
+
+// Computes the inset of a ruby base that `space` is left for, without a change
+// to it. `line_info.IsRubyBase()` must be true.
+std::optional<LayoutUnit> ComputeRubyBaseInset(LayoutUnit space,
+                                               const LineInfo& line_info);
+
+// Adds space to a part of a line, before its first glyph or box and after its
+// last. This works only for ruby bases and ruby texts, and is false if the part
+// has nothing that takes the space.
+bool ApplyLeftAndRightExpansion(LayoutUnit left_expansion,
+                                LayoutUnit right_expansion,
+                                base::span<LogicalLineItem> items);
 
 }  // namespace mitto
 

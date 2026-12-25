@@ -88,6 +88,7 @@ HanKerningCharType GetHanKerningCharType(char16_t character);
 // function returns `true`.
 bool MaybeHanKerningOpen(char16_t character);
 bool MaybeHanKerningClose(char16_t character);
+bool MaybeHanKerningMiddle(char16_t character);
 
 // The behavior of the CSS `text-spacing-trim` property: next to other
 // punctuation, full-width punctuation takes half of its width, unless the
@@ -128,6 +129,14 @@ class HanKerning {
 
   ~HanKerning();
 
+  // The type that a character has in a font.
+  static CharType GetCharType(char16_t character, const FontData& font_data);
+
+  // Whether a character gives up half of its width after `last_type`, and one
+  // of `last_type` before `type`.
+  static bool ShouldKern(CharType type, CharType last_type);
+  static bool ShouldKernLast(CharType type, CharType last_type);
+
   bool MayApply() const { return may_apply_; }
 
   struct Options {
@@ -165,9 +174,9 @@ class HanKerning {
  private:
   enum class Priority : uint8_t { kText, kCache };
 
-  CharType GetCharType(uint32_t index,
-                       const FontData& font_data,
-                       Priority priority = Priority::kText);
+  CharType GetCharTypeAt(uint32_t index,
+                         const FontData& font_data,
+                         Priority priority = Priority::kText);
 
   // What `PrepareFallback()` kept of the character at `index` of the text.
   CharType& KeptType(uint32_t index) {

@@ -18,6 +18,7 @@
 #include <utility>
 
 #include "mitto/dom/heap_value_vector.h"
+#include "mitto/fonts/font_height.h"
 #include "mitto/fonts/shape_result.h"
 #include "mitto/layout/geometry/bfc_offset.h"
 #include "mitto/layout/geometry/logical_rect.h"
@@ -222,6 +223,10 @@ struct LogicalLineItem {
   bool has_non_empty_inline_box_start = false;
   // Whether `line-clamp` hides this item.
   bool is_hidden_due_to_layout = false;
+
+  // How far the ruby annotations over and under a text with `text-emphasis`
+  // reach from it, which its marks go outside of.
+  FontHeight annotation_metrics;
 };
 
 std::ostream& operator<<(std::ostream& stream, const LogicalLineItem& item);

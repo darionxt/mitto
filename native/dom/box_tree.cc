@@ -304,6 +304,7 @@ void BoxTree::Layout(const PhysicalSize& size) {
   builder.SetAvailableSize(ToLogicalSize(size, style.GetWritingMode()));
   builder.SetIsFixedInlineSize(true);
   builder.SetIsFixedBlockSize(true);
+  builder.SetContainsAnnotations(view_->ContainsAnnotations());
   BlockNode(view_).Layout(builder.ToConstraintSpace());
 
   // LocalFrameView::ExecutePendingStickyUpdates(). A container comes before

@@ -28,9 +28,11 @@
 
 #include "base/check.h"
 #include "base/check_op.h"
+#include "mitto/dom/document.h"
 #include "mitto/layout/layout_block_flow.h"
 #include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_object_child_list.h"
+#include "mitto/layout/layout_view.h"
 
 namespace mitto {
 
@@ -70,6 +72,13 @@ void LayoutBoxModelObject::StyleDidChange(const ComputedStyle* old_style,
        new_style.AlignSelf() != old_style->AlignSelf() ||
        new_style.JustifySelf() != old_style->JustifySelf())) {
     Parent()->SetNeedsLayout();
+  }
+
+  if (new_style.GetTextEmphasisMark() != TextEmphasisMark::kNone) {
+    // The view itself has no other view before the tree has it.
+    if (LayoutView* const view = GetDocument().GetLayoutView()) {
+      view->SetContainsAnnotations();
+    }
   }
 }
 
