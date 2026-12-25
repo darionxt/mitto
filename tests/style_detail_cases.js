@@ -514,13 +514,15 @@
         return parent.appendChild(element);
       };
       tree.body.remove();
+      // Those in the root element have styles of their own, as Chrome gives a table the color of an earlier one that
+      // matched the same declarations there (docs/runtime.md, the Known Gaps of the cascade).
       add(root, "table", "before");
       const red = add(root, "body", "first", "color: red");
       add(red, "table", "in");
       add(add(red, "div", "", "display: none"), "table", "hidden");
-      add(root, "table", "between");
+      add(root, "table", "between", "order: 1");
       add(add(root, "body", "second", "color: green"), "table", "last");
-      add(root, "table", "after");
+      add(root, "table", "after", "order: 2");
       const colorOf = (selector) => frame.contentWindow.getComputedStyle(tree.querySelector(selector)).color;
       colors[first] = [colorOf(first), ...["before", "in", "hidden", "between", "last", "after"].map((id) =>
         colorOf(`#${id}`))];
