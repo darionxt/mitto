@@ -647,6 +647,31 @@
     }
     return record;
   });
+  run("a container in hidden content", ({ root, element }) => {
+    root.innerHTML = `<style>#c { container-type: inline-size; width: 200px } p { width: 10cqw }
+      @container (width > 100px) { p { z-index: 1 } }</style><div id=o><div id=c><p id=e></p></div></div>`;
+    const style = getComputedStyle(element("e"));
+    // A unit without a container goes by the window.
+    const read = () => {
+      const byWindow = Math.abs(Number.parseFloat(style.width) - innerWidth / 10) < 0.1;
+      return `${byWindow ? "window" : style.width} ${style.zIndex}`;
+    };
+    const record = [read()];
+    const change = (f) => {
+      f();
+      record.push(read());
+    };
+    const c = element("c");
+    change(() => (element("o").style.contentVisibility = "hidden"));
+    change(() => element("e").style.setProperty("--x", "1"));
+    change(() => (c.style.display = "none"));
+    change(() => (c.style.display = "contents"));
+    change(() => (c.style.display = ""));
+    change(() => (c.style.containerType = "normal"));
+    change(() => (c.style.containerType = ""));
+    change(() => (element("o").style.contentVisibility = ""));
+    return record;
+  });
   run("containers of shadow trees", ({ root }) => {
     root.innerHTML = `<style>@container (width > 100px) { b { width: 10px } } b { display: block; width: 1px }</style>
       <div id=host style="container-type: inline-size; width: 200px"><b id=slotted></b></div>`;
