@@ -1938,7 +1938,6 @@ void Document::UpdateStyleAndLayoutTree() {
     }
     return;
   }
-  UpdateStyleOfFrameOwner();
   if (!box_tree_) {
     box_tree_ = bindings::MakeGarbageCollected<BoxTree>(
         *this, EnsureStyleEngineOfWindow());

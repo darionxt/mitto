@@ -551,7 +551,8 @@ class Document : public Node {
   // LayoutView::CanHaveChildren() is false: the element of the document's
   // frame, or of one around it, has no box, as in display: none or in hidden
   // content (IsInHiddenContent()), so that Blink gives the document no styles
-  // and no boxes.
+  // and no boxes. If it is false, the styles of those elements are up to date,
+  // which UpdateStyleAndLayoutTree() counts on.
   bool IsInFrameWithoutBox() const;
   // The box of the viewport, or null before the first of these updates and
   // while IsInFrameWithoutBox().
