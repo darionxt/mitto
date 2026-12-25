@@ -190,7 +190,12 @@ fonts::FontDescription StyleFontDescription::ToFontDescription() const {
   description.word_spacing = WordSpacing();
   description.kerning = kerning;
   description.common_ligatures = variant_ligatures.common;
+  description.discretionary_ligatures = variant_ligatures.discretionary;
+  description.historical_ligatures = variant_ligatures.historical;
   description.contextual_ligatures = variant_ligatures.contextual;
+  description.variant_numeric = variant_numeric;
+  description.variant_east_asian = variant_east_asian;
+  description.variant_position = variant_position;
   description.text_spacing_trim = text_spacing_trim;
   description.orientation = orientation;
   description.width_variant = width_variant;

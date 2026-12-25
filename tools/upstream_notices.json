@@ -3208,6 +3208,7 @@
 "third_party/blink/renderer/platform/fonts/shaping":{
 "font_features.cc":[["0a940c1a","Copyright 2021 The Chromium Authors"]],
 "font_features.h":[["0a940c1a","Copyright 2021 The Chromium Authors"]],
+"font_features_test.cc":[["0a940c1a","Copyright 2021 The Chromium Authors"]],
 "glyph_data.h":[["0a940c1a","Copyright 2024 The Chromium Authors"]],
 "glyph_data_range.cc":[["0a940c1a","Copyright 2024 The Chromium Authors"]],
 "han_kerning.cc":[["0a940c1a","Copyright 2023 The Chromium Authors"]],

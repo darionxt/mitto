@@ -173,7 +173,7 @@ struct StyleFontDescription {
     kTitlingCaps,
   };
 
-  enum class VariantPosition : uint8_t { kNormal, kSub, kSuper };
+  using VariantPosition = fonts::FontDescription::VariantPosition;
   enum class VariantEmoji : uint8_t { kNormal, kText, kEmoji, kUnicode };
   enum class Smoothing : uint8_t {
     kAuto,
@@ -198,39 +198,8 @@ struct StyleFontDescription {
     LigaturesState contextual = LigaturesState::kNormal;
   };
 
-  struct VariantNumeric {
-    enum class Figure : uint8_t { kNormal, kLining, kOldstyle };
-    enum class Spacing : uint8_t { kNormal, kProportional, kTabular };
-    enum class Fraction : uint8_t { kNormal, kDiagonal, kStacked };
-
-    bool operator==(const VariantNumeric& other) const = default;
-
-    Figure figure = Figure::kNormal;
-    Spacing spacing = Spacing::kNormal;
-    Fraction fraction = Fraction::kNormal;
-    bool ordinal = false;
-    bool slashed_zero = false;
-  };
-
-  struct VariantEastAsian {
-    enum class Form : uint8_t {
-      kNormal,
-      kJis78,
-      kJis83,
-      kJis90,
-      kJis04,
-      kSimplified,
-      kTraditional,
-    };
-    enum class Width : uint8_t { kNormal, kFull, kProportional };
-
-    bool operator==(const VariantEastAsian& other) const = default;
-
-    Form form = Form::kNormal;
-    Width width = Width::kNormal;
-    bool ruby = false;
-  };
-
+  using VariantNumeric = fonts::FontDescription::VariantNumeric;
+  using VariantEastAsian = fonts::FontDescription::VariantEastAsian;
   using SizeAdjust = fonts::FontSizeAdjust;
   template <typename T>
   using Setting = fonts::FontSetting<T>;

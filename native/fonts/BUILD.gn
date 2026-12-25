@@ -213,6 +213,7 @@ executable("fonts_test") {
     "//mitto/test/fonts/font_fallback_iterator_test.cc",
     "//mitto/test/fonts/font_face_test.cc",
     "//mitto/test/fonts/font_fallback_list_test.cc",
+    "//mitto/test/fonts/font_features_test.cc",
     "//mitto/test/fonts/font_selection_test.cc",
     "//mitto/test/fonts/font_test_helpers.cc",
     "//mitto/test/fonts/font_test_helpers.h",
@@ -247,6 +248,7 @@ executable("fonts_test") {
     "//base",
     "//mitto/page:icu_data",
     "//mitto/text",
+    "//third_party/harfbuzz",
     "//third_party/icu:icuuc",
   ]
 }

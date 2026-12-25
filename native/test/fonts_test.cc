@@ -182,6 +182,20 @@ constexpr auto kKnownGaps = base::MakeFixedFlatMap<std::string_view, Gaps>({
     {"widths with font-variant-ligatures: none at 72 px", {138, 140}},
     {"widths with text-rendering: optimizeSpeed at 16 px", {138, 138}},
     {"widths with text-rendering: optimizeSpeed at 72 px", {138, 140}},
+    // The same with a font's features turned off or on, which only Windows 11's
+    // Chrome was asked for, in the families that a Machine claims.
+    {"widths with font-feature-settings: normal at 16 px", {0, 96}},
+    {"widths with font-feature-settings: normal at 72 px", {0, 98}},
+    {"widths with font-feature-settings: \"kern\" 0 at 16 px", {0, 94}},
+    {"widths with font-feature-settings: \"kern\" 0 at 72 px", {0, 94}},
+    {"widths with font-feature-settings: \"liga\" 0 at 16 px", {0, 96}},
+    {"widths with font-feature-settings: \"liga\" 0 at 72 px", {0, 98}},
+    {"widths with font-feature-settings: \"calt\" 0 at 16 px", {0, 89}},
+    {"widths with font-feature-settings: \"calt\" 0 at 72 px", {0, 91}},
+    {"widths with font-feature-settings: \"halt\" at 16 px", {0, 96}},
+    {"widths with font-feature-settings: \"halt\" at 72 px", {0, 98}},
+    {"widths with font-feature-settings: \"hwid\" at 16 px", {0, 96}},
+    {"widths with font-feature-settings: \"hwid\" at 72 px", {0, 98}},
     // Letters without a joined form among Unicode's characters, but for 72.
     {"joined letters of Arial 400", {220, 220}},
     {"joined letters of Arial 700", {215, 215}},
@@ -209,35 +223,40 @@ constexpr size_t kAscii = 6;
 constexpr size_t kJapanese = 7;
 constexpr size_t kArabic = 9;
 constexpr size_t kDevanagari = 12;
+constexpr size_t kFullWidth = 13;
 
 // Whether lengths of a text in a family are among the known gaps.
 bool MayDiffer(std::string_view family, size_t text) {
   return text == kDevanagari ||
          (family == "Segoe Script" && (text < 5 || text == kAscii)) ||
          (family == "Gabriola" && text == kAscii) ||
-         (family == "Mongolian Baiti" && text == kJapanese &&
+         (family == "Mongolian Baiti" &&
+          (text == kJapanese || text == kFullWidth) &&
           g_windows == WindowsVersion::k11) ||
          ((family == "Calibri" || family == "Calibri Light") &&
           text == kArabic);
 }
 
-// Whether they are with a property's setting, at a size.
+// Whether they are with a property's value, at a size.
 bool MayDifferWith(std::string_view property,
+                   std::string_view value,
                    double size,
                    std::string_view family,
                    size_t text) {
+  const bool has_kerning = property != "font-kerning" && value != "\"kern\" 0";
   if (g_windows == WindowsVersion::k11 && family == "Segoe UI Variable Small" &&
       (text == 2 || text == 3)) {
-    return property != "font-kerning" &&
+    return has_kerning &&
            (size == 72 || (property == "word-spacing" && text == 3));
   }
   if (text != kDevanagari) {
     if (family == "Segoe Script" || family == "Gabriola") {
       // The others turn off the rules that the numbers lack.
       return MayDiffer(family, text) &&
-             (property == "word-spacing" || property == "font-kerning");
+             (property == "word-spacing" || property == "font-kerning" ||
+              (property == "font-feature-settings" && value != "\"calt\" 0"));
     }
-    if (text == kArabic && property == "font-kerning") {
+    if (text == kArabic && !has_kerning) {
       return false;
     }
   }
@@ -508,6 +527,13 @@ void SetProperty(std::string_view name,
     CHECK_EQ(value, "none");
     description.common_ligatures = LigaturesState::kDisabled;
     description.contextual_ligatures = LigaturesState::kDisabled;
+  } else if (name == "font-feature-settings") {
+    // One feature that is on, or off by a 0 after it, or none.
+    if (value != "normal") {
+      CHECK_EQ(value.front(), '"');
+      description.feature_settings = {{.tag = std::string(value.substr(1u, 4u)),
+                                       .value = value.ends_with(" 0") ? 0 : 1}};
+    }
   } else {
     CHECK_EQ(name, "text-rendering");
     CHECK_EQ(value, "optimizeSpeed");
@@ -515,7 +541,8 @@ void SetProperty(std::string_view name,
   }
 }
 
-// Text with spacing, and with its kerning or its ligatures off.
+// Text with spacing, and with its kerning, its ligatures or a font's features
+// off or on.
 bool CheckSettings(const Caches& caches,
                    const base::DictValue& root,
                    Kinds& compared) {
@@ -550,11 +577,12 @@ bool CheckSettings(const Caches& caches,
                                  /*allow_word_spacing_anywhere=*/true));
           return result.SnappedWidth() * 64.0;
         };
-        results.Check(base::StrCat({NameOf(families[j]), ", text ",
-                                    base::NumberToString(k)}),
-                      expected, measure(*caches.with_files),
-                      MayDifferWith(property, size, NameOf(families[j]), k) &&
-                          caches.MayDiffer(expected, measure));
+        results.Check(
+            base::StrCat(
+                {NameOf(families[j]), ", text ", base::NumberToString(k)}),
+            expected, measure(*caches.with_files),
+            MayDifferWith(property, value, size, NameOf(families[j]), k) &&
+                caches.MayDiffer(expected, measure));
       }
     }
     passed &= results.Report();
@@ -1503,6 +1531,9 @@ bool Run(const base::FilePath& path) {
   passed &=
       CheckLengths(caches, *root->FindDict("vertical"), "heights", compared);
   passed &= CheckSettings(caches, *root->FindDict("settings"), compared);
+  if (const base::DictValue* features = root->FindDict("features")) {
+    passed &= CheckSettings(caches, *features, compared);
+  }
   passed &= CheckJoined(caches, *root->FindDict("joined"), compared);
   if (copies) {
     printf("faces by the folder's files: %d of %d\n", copies->found(),
