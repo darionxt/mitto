@@ -11,6 +11,7 @@
 
 #include <stddef.h>
 
+#include <array>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -283,11 +284,11 @@ TEST(FontFaceCacheTest, StylesThatGoByTheFont) {
     std::u16string_view id;
     bool is_new;
   };
-  static constexpr Case kCases[] = {{u"px", false},
-                                    {u"ex", true},
-                                    {u"lh", true},
-                                    {u"adjust", true},
-                                    {u"before", true}};
+  static constexpr auto kCases = std::to_array<Case>({{u"px", false},
+                                                      {u"ex", true},
+                                                      {u"lh", true},
+                                                      {u"adjust", true},
+                                                      {u"before", true}});
   std::vector<scoped_refptr<const ComputedStyle>> styles;
   for (const Case& test : kCases) {
     Element& element = document.ById(test.id);
