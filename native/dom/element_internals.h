@@ -134,8 +134,8 @@ class ElementInternals final : public bindings::ScriptWrappable,
       bindings::ExceptionState& exception_state);
   HTMLElement* FormForBinding(bindings::ExceptionState& exception_state) const;
   // A message, which a flag that is set needs, and an anchor, which must be
-  // the target or a shadow-including descendant of it. The anchor would
-  // place Chrome's bubble, which a Page has none of, so it is not kept.
+  // the target or a shadow-including descendant of it, which the focus of
+  // reportValidity() and of a form's submission goes to.
   void SetValidity(const bindings::ValidityStateFlags& flags,
                    const std::optional<std::u16string>& message,
                    const std::optional<HTMLElement*>& anchor,
@@ -161,6 +161,8 @@ class ElementInternals final : public bindings::ScriptWrappable,
   // the message is its message while a flag is set, whether the target is a
   // candidate or not, as Blink's validationMessage() gives it.
   const HTMLElement& ToHTMLElement() const override;
+  // The anchor that setValidity() gave last, or else the target.
+  Element& ValidationAnchor() const override;
   bool IsEnumeratable() const override;
   bool IsElementInternals() const override;
   // Its value, as Blink's AppendToFormData() gives it: a string or a File
@@ -295,6 +297,7 @@ class ElementInternals final : public bindings::ScriptWrappable,
   ControlValue state_;
   // What setValidity() gave last, or nothing.
   std::optional<bindings::ValidityStateFlags> validity_flags_;
+  cppgc::Member<HTMLElement> validation_anchor_;
   // The disabled state that formDisabledCallback was last given.
   bool is_disabled_ = false;
   // Whether the target had its disabled attribute when the internals last

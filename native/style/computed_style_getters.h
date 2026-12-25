@@ -193,6 +193,16 @@ class ComputedStyleGetters : public ComputedStyleBase {
             BorderBottomWidth(), BorderLeftWidth()};
   }
 
+  // Whether the borders look the same as another style's. Their colors, which
+  // Blink compares too, are for painting alone.
+  bool BorderVisuallyEqual(const ComputedStyleGetters& other) const;
+  // The style that a border has where it collapses with others.
+  static EBorderStyle CollapsedBorderStyle(EBorderStyle style);
+
+  // Whether a table takes the widths of its columns from its first row and its
+  // columns alone, which an automatic width of its own does not let it.
+  bool IsFixedTableLayout() const;
+
   bool HasPerspective() const { return Perspective() >= 0; }
   float UsedPerspective() const {
     DCHECK(HasPerspective());
@@ -338,6 +348,11 @@ class ComputedStyleGetters : public ComputedStyleBase {
   // Whether the element is inert, by the HTML Standard's rules or by an
   // `interactivity: inert` that it has or inherits.
   bool IsInert() const { return IsHTMLInert() || IsCSSInert(); }
+  // The user-modify that an element of the style has: an inert one is
+  // read-only.
+  EUserModify UsedUserModify() const {
+    return IsInert() ? EUserModify::kReadOnly : UserModify();
+  }
   // Whether an element of the style can have the focus: Blink's rule, by
   // which `visibility: hidden` keeps the focus away too.
   bool IsFocusable() const {

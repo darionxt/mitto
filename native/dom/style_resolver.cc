@@ -177,6 +177,7 @@
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/element_rule_collector.h"
+#include "mitto/dom/html_dialog_element.h"
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/html_option_element.h"
@@ -875,18 +876,41 @@ StyleResolverState::Options StateOptions(const Element& element,
 // StyleResolver's ApplyInertness(): an `interactivity: inert` that the cascade
 // gave the element, as the inert attribute's rule of html.css does, makes it
 // and its descendants inert, which no `interactivity: auto` inside undoes, as
-// IsCSSInert inherits. The cascade gave it here when the parent's is not
-// inert, as the value inherits otherwise.
+// IsCSSInert inherits. The document's active modal dialog makes the document
+// element inert, and with it the rest of the document, but for the dialog
+// itself, which escapes the inertness around it unless the cascade gave it
+// its own. `element` is null for a generated box or a part, which Blink
+// styles as an element of its own.
 //
-// No element of a Page is in full screen; the inertness that a modal dialog
-// gives the rest of the document, and the one of an element whose display
-// goes to none in a transition, are not here yet (roadmap, M9). No overscroll
-// container is in Chrome 157.
-void ApplyInertness(const ComputedStyle& parent_style,
-                    ComputedStyleBuilder& builder) {
+// No element of a Page is in full screen; the inertness of an element whose
+// display goes to none in a transition is not here yet (roadmap, M9). No
+// overscroll container is in Chrome 157.
+void ApplyInertness(const Element* element, StyleResolverState& state) {
+  ComputedStyleBuilder& builder = state.builder();
+  std::optional<bool> css_inert;
   if (builder.Interactivity() == EInteractivity::kInert &&
-      parent_style.Interactivity() != EInteractivity::kInert) {
-    builder.SetIsCSSInert(true);
+      !state.InteractivityIsInherited()) {
+    css_inert = true;
+  }
+  std::optional<bool> html_inert;
+  if (element) {
+    const Document& document = element->GetDocument();
+    if (const Element* const modal = document.ActiveModalDialog()) {
+      if (modal == element) {
+        html_inert = false;
+        if (!css_inert) {
+          css_inert = false;
+        }
+      } else if (element == document.DocumentElement()) {
+        html_inert = true;
+      }
+    }
+  }
+  if (html_inert) {
+    builder.SetIsHTMLInert(*html_inert);
+  }
+  if (css_inert) {
+    builder.SetIsCSSInert(*css_inert);
   }
 }
 
@@ -917,6 +941,7 @@ scoped_refptr<const ComputedStyle> ResolveStyle(
 
   MatchPositionTryRules(positioning, match_result);
 
+  const CssImageNames::Pause pause(*engine.GetDocument().StyleImageNames());
   const ElementContext context(element, part, kPseudoIdNone, engine);
   StyleResolverState state(StateOptions(element, part, context, kPseudoIdNone,
                                         parents, engine, positioning));
@@ -942,7 +967,7 @@ scoped_refptr<const ComputedStyle> ResolveStyle(
   StyleCascade(match_result, state).Apply();
   builder.SetIsOriginalDisplayInlineType(builder.IsDisplayInlineType());
   AdjustComputedStyle(element, part, state);
-  ApplyInertness(parents.parent, builder);
+  ApplyInertness(part ? nullptr : &element, state);
 
   builder.SetPseudoElementStyles(match_result.PseudoElementStyles().bits());
   if (is_in_display_none || !HasBoxOrContents(element, builder.Display())) {
@@ -1034,6 +1059,7 @@ scoped_refptr<const ComputedStyle> ResolvePseudoElementStyle(
 
   MatchPositionTryRules(positioning, match_result);
 
+  const CssImageNames::Pause pause(*engine.GetDocument().StyleImageNames());
   // A generated one is an element of its own in Blink, so that it takes the
   // base appearance from around it. Any other asks its element for that, and
   // counts as the root element where that is its element. So only a select and
@@ -1063,7 +1089,7 @@ scoped_refptr<const ComputedStyle> ResolvePseudoElementStyle(
     StyleCascade(match_result, state).Apply();
     builder.SetIsOriginalDisplayInlineType(builder.IsDisplayInlineType());
     AdjustComputedStyle(element, /*part=*/nullptr, state);
-    ApplyInertness(parents.parent, builder);
+    ApplyInertness(/*element=*/nullptr, state);
 
     if (pseudo_id == kPseudoIdBefore || pseudo_id == kPseudoIdAfter) {
       AdjustLocaleOfQuoteMark(element, pseudo_id, parents.parent, engine,
@@ -1090,6 +1116,7 @@ KleeneValue EvaluateContainerStyleFeature(Element& container,
                                           const StyleParents& parents,
                                           const MediaQueryExp& feature,
                                           StyleEngine& engine) {
+  const CssImageNames::Pause pause(*engine.GetDocument().StyleImageNames());
   const bool reads_attributes = container.GetStyleMarks().reads_attributes;
   const ElementContext context(container, part, kPseudoIdNone, engine);
   StyleResolverState::Options options =

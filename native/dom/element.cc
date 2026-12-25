@@ -93,6 +93,7 @@
 #include "mitto/dom/mutation_record.h"
 #include "mitto/dom/named_node_map.h"
 #include "mitto/dom/out_of_flow_data.h"
+#include "mitto/dom/presentational_hints.h"
 #include "mitto/dom/property_set_css_style_declaration.h"
 #include "mitto/dom/pseudo_element.h"
 #include "mitto/dom/render_blocking_resource_manager.h"
@@ -830,6 +831,11 @@ Node::InsertionNotificationRequest Element::InsertedInto(
   // insertion point is, and in the insertion point's tree unless it is in a
   // shadow tree that moves with its host, so that neither needs a walk up
   // from it, as Blink's flags and tree scopes need none.
+  // An element with autofocus becomes a candidate, before its
+  // connectedCallback, as in Blink's Element::InsertedInto().
+  if (insertion_point.IsConnected()) {
+    EnqueueAutofocus();
+  }
   // A custom element queues connectedCallback, or connectedMoveCallback in a
   // moveBefore(), as Blink's Element::InsertedInto() does. The state goes
   // first, so that an element that queues nothing takes no walk.
@@ -2563,6 +2569,9 @@ Node* Element::CloneWithoutChildren(Document& document) const {
     copy->DidCloneAttributes();
   }
   copy->CloneInlineStyleFrom(*this);
+  if (&document != &GetDocument() && GetDocument().NamesStyleImages()) {
+    document.StyleImageNames()->DidNameImage();
+  }
   if (!attributes_.empty()) {
     document.IncDOMTreeVersion();
   }
@@ -2596,6 +2605,9 @@ void Element::StyleAttributeChanged(const QualifiedName& name,
   }
   if (name.namespace_uri || name.local_name != u"style" || !IsStyledElement()) {
     has_new_attributes_ = true;
+    if (value && MayStandForImage(*this, name, *value)) {
+      GetDocument().StyleImageNames()->DidNameImage();
+    }
     return;
   }
   if (!value) {
@@ -3041,7 +3053,11 @@ void Element::DidMoveToNewDocument(Document& old_document) {
   if (custom_element_state_ == CustomElementState::kCustom) {
     custom_element::EnqueueAdoptedCallback(*this, old_document, GetDocument());
   }
-  const Document& document = GetDocument();
+  Document& document = GetDocument();
+  if (old_document.NamesStyleImages()) {
+    // This may be an element with one of those images.
+    document.StyleImageNames()->DidNameImage();
+  }
   if (inline_style_ && old_document.BaseUrl() != document.BaseUrl()) {
     for (const CssPropertyValue& property : inline_style_->Properties()) {
       ReResolveUrls(property.Value(), document.BaseUrl(), document.Encoding());

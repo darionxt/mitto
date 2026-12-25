@@ -454,6 +454,15 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
     intrinsic_logical_widths_dirty_ = false;
   }
 
+  // Whether the columns that a table keeps are to be computed again, which any
+  // layout that the table needs asks for.
+  bool IsTableColumnConstraintsDirty() const {
+    return is_table_column_constraints_dirty_;
+  }
+  void SetTableColumnConstraintsDirty(bool is_dirty) {
+    is_table_column_constraints_dirty_ = is_dirty;
+  }
+
   // Whether its last results are not to be used again, as they are from a
   // layout that did not come to its end.
   bool ShouldSkipLayoutCache() const { return should_skip_layout_cache_; }
@@ -639,6 +648,7 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   bool is_truncated_ : 1 = false;
   bool is_grid_placement_dirty_ : 1 = true;
   bool is_subgrid_min_max_sizes_cache_dirty_ : 1 = true;
+  bool is_table_column_constraints_dirty_ : 1 = false;
 
   bool may_contain_anchor_ : 1 = false;
   bool whitespace_children_may_change_ : 1 = false;

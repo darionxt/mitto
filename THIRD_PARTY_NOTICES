@@ -16457,6 +16457,7 @@ Files:
   native/css/css_selector_parser.h
   native/dom/container_query_evaluator.cc
   native/dom/document_focus.cc
+  native/dom/editing_utilities.cc
   native/dom/event_path.cc
   native/dom/event_path.h
   native/dom/flat_tree.cc
@@ -16568,6 +16569,8 @@ Files:
   native/css/css_parser_idioms.h
   native/css/css_random_key.cc
   native/css/css_random_key.h
+  native/css/css_url_data.cc
+  native/css/css_url_data.h
   native/css/style_generator/shorthand_writer.py
   native/dom/base_button_input_type.cc
   native/dom/base_button_input_type.h
@@ -16621,6 +16624,7 @@ Files:
   native/dom/dom_matrix_read_only.h
   native/dom/dom_timer.cc
   native/dom/dom_timer.h
+  native/dom/editing_utilities.cc
   native/dom/element_geometry.cc
   native/dom/email_input_type.h
   native/dom/entry.cc
@@ -16859,6 +16863,7 @@ Copyright (C) 2006, 2007, 2008, 2009 Google Inc. All rights reserved.
 Copyright (C) 2012 Google Inc. All rights reserved.
 Copyright (C) 2010 Google Inc. All rights reserved.
 Copyright (C) 2013 Igalia, S.L. All rights reserved.
+Copyright (C) 2014 Google Inc. All rights reserved.
 Copyright (C) 2013 Intel Corporation. All rights reserved.
 Copyright (C) 2011 Apple Inc. All rights reserved.
 Copyright (C) 2005, 2006, 2008 Apple Inc. All rights reserved.
@@ -16871,6 +16876,7 @@ Copyright (C) 2009 Google Inc. All rights reserved.
 Copyright 2006-2008 the V8 project authors. All rights reserved.
 Copyright (C) 2008, 2009, 2011 Google Inc. All rights reserved.
 Copyright (C) 2007-2009 Google Inc. All rights reserved.
+Copyright (c) 2010 Google Inc. All rights reserved.
 Copyright (c) 2010, Google Inc. All rights reserved.
 Copyright (C) 2008, 2011 Apple Inc. All Rights Reserved.
 Copyright (C) 2006, 2007, 2008, 2010 Apple Inc. All rights reserved.
@@ -16879,7 +16885,6 @@ Copyright (C) 2013 Samsung Electronics. All rights reserved.
 Copyright (C) 2010 Nokia Corporation and/or its subsidiary(-ies).
 Copyright (C) 2010 Apple Inc. All rights reserved.
 Copyright (c) 2009, Google Inc. All rights reserved.
-Copyright (c) 2010 Google Inc. All rights reserved.
 Copyright (C) 2013 Apple Inc. All rights reserved.
 Copyright (c) 2012, Google Inc. All rights reserved.
 Copyright (C) 2012 Samsung Electronics. All rights reserved.
@@ -16889,7 +16894,6 @@ Copyright (C) 2009, 2012 Google Inc. All rights reserved.
 Copyright (C) 2012 Intel Corporation. All rights reserved.
 Copyright (C) 2012 Intel Inc. All rights reserved.
 Copyright (C) 2011,2012 Google Inc. All rights reserved.
-Copyright (C) 2014 Google Inc. All rights reserved.
 Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009 Apple Inc. All rights
     reserved.
 Copyright (C) 2013, Intel Corporation
@@ -17583,6 +17587,8 @@ Files:
   native/dom/origin.h
   native/dom/platform_locale.cc
   native/dom/platform_locale.h
+  native/dom/position.cc
+  native/dom/position.h
   native/dom/presentational_hints.cc
   native/dom/progress_event.cc
   native/dom/progress_event.h
@@ -17731,6 +17737,8 @@ Copyright (C) 2003, 2005, 2006, 2007, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008 Apple Inc. All rights
     reserved.
 Copyright (C) 2009, 2011 Google Inc. All Rights Reserved.
+Copyright (C) 2004, 2005, 2006, 2009 Apple Inc. All rights reserved.
+Copyright (C) 2004 Apple Computer, Inc.  All rights reserved.
 Copyright (C) 2007, 2008, 2009, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2012 Apple Inc. All rights reserved.
 Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2011, 2012 Apple Inc.
@@ -18031,6 +18039,8 @@ Files:
   native/dom/scoped_style_resolver.cc
   native/dom/scoped_style_resolver.h
   native/dom/security_policy_violation_event.h
+  native/dom/style_images.cc
+  native/dom/style_images.h
   native/dom/trusted_script.cc
   native/dom/trusted_script.h
   native/dom/window.cc
@@ -18908,6 +18918,7 @@ Files:
   native/dom/dom_matrix_read_only.h
   native/dom/dom_parser.cc
   native/dom/dom_parser.h
+  native/dom/editing_utilities.cc
   native/dom/element.cc
   native/dom/element.h
   native/dom/element_focus.cc
@@ -19072,6 +19083,8 @@ Files:
   native/dom/node_list.h
   native/dom/node_lists_node_data.cc
   native/dom/node_lists_node_data.h
+  native/dom/node_traversal.cc
+  native/dom/node_traversal.h
   native/dom/origin.cc
   native/dom/origin.h
   native/dom/performance_timing.cc
@@ -19124,6 +19137,8 @@ Files:
   native/dom/style_element.h
   native/dom/style_engine.cc
   native/dom/style_engine.h
+  native/dom/style_images.cc
+  native/dom/style_images.h
   native/dom/style_resolver.cc
   native/dom/style_resolver.h
   native/dom/style_scope_activations.cc
@@ -19225,6 +19240,8 @@ Files:
   native/layout/map_coordinates.h
   native/layout/sticky_position.cc
   native/layout/sticky_position.h
+  native/layout/table/table_layout_utils.cc
+  native/layout/table/table_layout_utils.h
   native/layout/used_lengths.cc
   native/layout/used_lengths.h
   native/page/favicon_loader.cc
@@ -19466,7 +19483,17 @@ Copyright (C) 2008 Holger Hans Peter Freyther
 Copyright (C) 2008 Torch Mobile Inc. All rights reserved.
     (http://www.torchmobile.com/)
 Copyright (C) 2003, 2005, 2006, 2007, 2008 Apple Inc. All rights reserved.
+Copyright (C) 2004-2011, 2014 Apple Inc. All rights reserved.
 Copyright (C) 2003-2011, 2013, 2014 Apple Inc. All rights reserved.
+(C) 2000 Simon Hausmann <hausmann@kde.org>
+Copyright (C) 2003, 2006, 2009, 2010 Apple Inc. All rights reserved.
+Copyright (C) 2004, 2006, 2008, 2009 Apple Inc. All rights reserved.
+Copyright (C) 2010 Apple Inc. All rights reserved.
+Copyright (C) 2004, 2008, 2010 Apple Inc. All rights reserved.
+Copyright (C) 2010 Nokia Corporation and/or its subsidiary(-ies).
+Copyright (C) 2004, 2006, 2007, 2008, 2009 Apple Inc. All rights reserved.
+Copyright (C) 2004, 2006, 2007, 2008, 2009, 2012 Apple Inc. All rights
+    reserved.
 Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2013 Apple Inc. All rights
     reserved.
 Copyright (C) 2004-2008, 2013, 2014 Apple Inc. All rights reserved.
@@ -19483,7 +19510,6 @@ Copyright (C) 2003, 2005, 2006, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2004, 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights
     reserved.
 Copyright (C) 2004, 2006, 2009, 2010 Apple Inc. All rights reserved.
-(C) 2000 Simon Hausmann <hausmann@kde.org>
 Copyright (C) 1998 Lars Knoll (knoll@mpi-hd.mpg.de)
 Copyright (C) 2001 Dirk Mueller (mueller@kde.org)
 Copyright (C) 2002 Waldo Bastian (bastian@kde.org)
@@ -19491,7 +19517,6 @@ Copyright (C) 2009 Torch Mobile Inc. http://www.torchmobile.com/
 Copyright (C) 2001 Dirk Mueller <mueller@kde.org>
 Copyright (C) 2006, 2007, 2009 Apple Inc. All rights reserved.
 Copyright (C) 2012 Samsung Electronics. All rights reserved.
-Copyright (C) 2010 Nokia Corporation and/or its subsidiary(-ies).
 Copyright (C) 2004, 2005, 2006, 2007, 2009, 2010, 2011 Apple Inc. All rights
     reserved.
 Copyright (C) 2004, 2005, 2006, 2007 Apple Inc. All rights reserved.
@@ -19513,7 +19538,6 @@ Copyright (C) 2008 Google Inc.
 Copyright (C) 2006, 2007, 2009, 2011 Apple Inc. All rights reserved.
 Copyright (C) 2008, 2010 Nokia Corporation and/or its subsidiary(-ies)
 Copyright (C) 2012, Samsung Electronics. All rights reserved.
-Copyright (C) 2010 Apple Inc. All rights reserved.
 Copyright (C) 2007, 2008, 2009, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2003, 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights
     reserved.
@@ -19521,7 +19545,6 @@ Copyright (C) 2004, 2005, 2006, 2009, 2011 Apple Inc. All rights reserved.
 Copyright (C) 2004, 2008, 2009, 2011 Apple Inc. All rights reserved.
 Copyright (C) 2003, 2008, 2009, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2003, 2009, 2010 Apple Inc. All rights reserved.
-Copyright (C) 2003, 2006, 2009, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2003-2008, 2011, 2012, 2014 Apple Inc. All rights reserved.
 Copyright (C) 2014 Samsung Electronics. All rights reserved.
 (C) 2000 Stefan Schimanski (1Stein@gmx.de)
@@ -19529,15 +19552,12 @@ Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2011 Apple Inc. All rights
     reserved.
 Copyright (C) 2010, 2011 Nokia Corporation and/or its subsidiary(-ies)
 Copyright (C) 2003, 2010 Apple Inc. All rights reserved.
-Copyright (C) 2004, 2006, 2007, 2008, 2009 Apple Inc. All rights reserved.
 Copyright (C) 2004-2007, 2009, 2014 Apple Inc. All rights reserved.
 Copyright (C) 2011 Nokia Corporation and/or its subsidiary(-ies)
 Copyright (C) 2004, 2005, 2006, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2003, 2004, 2005, 2006, 2007, 2010, 2011, 2012 Apple Inc. All
     rights reserved.
-Copyright (C) 2004, 2006, 2008, 2009 Apple Inc. All rights reserved.
 Copyright (C) 2009 Ericsson AB. All rights reserved.
-Copyright (C) 2004, 2008, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2005, 2011 Apple Inc. All rights reserved.
 Copyright (C) 2007, 2008, 2009 Apple Inc. All rights reserved.
 Copyright (C) 2006, 2007, 2010 Apple Inc. All rights reserved.
@@ -19573,7 +19593,6 @@ Copyright (C) 2008 Rob Buis <buis@kde.org>
 Copyright (C) 2009, 2010, 2011, 2012 Google Inc. All rights reserved.
 Copyright (C) 2004, 2007, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2010 Nokia Inc. All rights reserved.
-Copyright (C) 2004-2011, 2014 Apple Inc. All rights reserved.
 Copyright (C) 2005, 2006, 2007 Apple Inc. All rights reserved.
 Copyright (C) 2004, 2006, 2008, 2009, 2010, 2012 Apple Inc. All rights
     reserved.
@@ -19625,6 +19644,7 @@ Copyright (C) 2005, 2006, 2009 Apple Inc. All rights reserved.
 Copyright (C) 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2004, 2006, 2009 Apple Inc. All rights reserved.
 Copyright (C) 2013 Google, Inc.
+Copyright (C) 2005, 2006, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2003, 2006, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2004, 2005, 2006, 2007, 2008, 2011 Apple Inc.
     All rights reserved.
@@ -19856,8 +19876,12 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ================================================================================
 Files:
   native/css/color_conversions.h
+  native/fonts/bitmap_advances.cc
+  native/fonts/bitmap_advances.h
   native/fonts/font_platform_data.cc
   native/fonts/font_platform_data.h
+  native/fonts/loaded_face.cc
+  native/fonts/loaded_face.h
   native/fonts/machine_fonts.cc
   native/fonts/machine_fonts.h
   native/skia/sk_path_support.cc
@@ -19866,8 +19890,10 @@ Licence texts:
   //third_party/skia/LICENSE
 
 Copyright 2016 Google Inc.
+Copyright 2023 Google LLC
 Copyright 2011 Google Inc.
 Copyright 2014 Google Inc.
+Copyright 2019 The Android Open Source Project
 Copyright 2009 The Android Open Source Project
 Copyright 2006 The Android Open Source Project
 
@@ -22687,6 +22713,7 @@ Files of mitto:
   native/dom/dom_parser.h
   native/dom/dom_token_list.cc
   native/dom/dom_token_list.h
+  native/dom/editing_utilities.cc
   native/dom/element.cc
   native/dom/element.h
   native/dom/element_focus.cc
@@ -22857,6 +22884,8 @@ Files of mitto:
   native/dom/node_list.h
   native/dom/node_lists_node_data.cc
   native/dom/node_lists_node_data.h
+  native/dom/node_traversal.cc
+  native/dom/node_traversal.h
   native/dom/origin.cc
   native/dom/origin.h
   native/dom/performance_timing.cc
@@ -22915,6 +22944,8 @@ Files of mitto:
   native/dom/style_element.h
   native/dom/style_engine.cc
   native/dom/style_engine.h
+  native/dom/style_images.cc
+  native/dom/style_images.h
   native/dom/style_resolver.cc
   native/dom/style_resolver.h
   native/dom/style_scope_activations.cc
@@ -23022,6 +23053,8 @@ Files of mitto:
   native/layout/scrollbars.h
   native/layout/sticky_position.cc
   native/layout/sticky_position.h
+  native/layout/table/table_layout_utils.cc
+  native/layout/table/table_layout_utils.h
   native/layout/used_lengths.cc
   native/layout/used_lengths.h
   native/page/favicon_loader.cc

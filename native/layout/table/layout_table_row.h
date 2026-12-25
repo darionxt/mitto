@@ -31,10 +31,16 @@ class LayoutTableRow final : public LayoutBlock {
 
   void AddChild(LayoutObject* new_child,
                 LayoutObject* before_child = nullptr) override;
+  void RemoveChild(LayoutObject* child) override;
   LayoutBox* CreateAnonymousBoxWithSameTypeAs(
       const LayoutObject* parent) const override;
   bool CanMergeWith(const LayoutBoxModelObject& other) const override;
   bool RespectsCSSOverflow() const override;
+
+ protected:
+  void StyleDidChange(const ComputedStyle* old_style,
+                      const ComputedStyle& new_style) override;
+  void WillBeRemovedFromTree() override;
 
  private:
   void AddChildBeforeDescendant(LayoutObject* new_child,

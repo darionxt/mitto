@@ -247,8 +247,15 @@ scoped_refptr<const CssValue> ConsumeSingleType(
       return css_parsing_utils::ConsumeColor(
           stream, *context.WithMode(CssParserMode::kHtmlStandardMode),
           local_context);
-    case kUrl:
-      return css_parsing_utils::ConsumeUrl(stream, context);
+    case kUrl: {
+      scoped_refptr<const CssValue> url =
+          css_parsing_utils::ConsumeUrl(stream, context);
+      if (url) {
+        // A var() may put it where an image goes.
+        context.DidNameImage();
+      }
+      return url;
+    }
     case kInteger:
       return css_parsing_utils::ConsumeInteger(stream, context, local_context);
     case kAngle:

@@ -676,6 +676,8 @@ void StyleEngine::UpdateDeclaredProperties() {
   registry.RemoveDeclaredProperties();
   const scoped_refptr<const CssParserContext> context =
       document_->ElementSheetParserContext();
+  // Their sheets named the images of the initial values.
+  const CssImageNames::Pause pause(*document_->StyleImageNames());
   std::map<std::u16string_view, uint16_t> layer_orders;
   for (const auto& [rule, layer_order] : property_rules_) {
     scoped_refptr<const PropertyRegistration> registration =

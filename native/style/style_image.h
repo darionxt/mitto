@@ -48,6 +48,10 @@ class StyleImage : public base::RefCounted<StyleImage> {
 
   bool operator==(const StyleImage& other) const;
 
+  // What Create() made of the value that a declaration has. Each url() in it is
+  // the declaration's own.
+  const CssValue& Value() const { return *value_; }
+
   // The value where currentcolor is that of `style`.
   scoped_refptr<const CssValue> ComputedValue(const ComputedStyle& style) const;
 

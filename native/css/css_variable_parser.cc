@@ -391,6 +391,9 @@ CssVariableParser::ConsumeUnparsedDeclaration(CssTokenStream& stream,
   if (text.size() > CssVariableData::kMaxVariableLength) {
     return nullptr;
   }
+  if (features.Has(Feature::kUrls)) {
+    context.DidNameImage();
+  }
   return base::MakeRefCounted<CssVariableData>(
       StripTrailingWhitespaceAndComments(text), options.is_animation_tainted,
       /*is_attr_tainted=*/false, features);

@@ -284,6 +284,7 @@ executable("style_test") {
     "//mitto:icu_data",
     "//mitto/css:parser",
     "//mitto/fonts",
+    "//mitto/fonts:loaded_fonts",
     "//mitto/fonts:sample",
     "//mitto/geometry",
     "//ui/gfx/geometry",
