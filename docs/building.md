@@ -650,7 +650,19 @@ One job builds for each Host, and everything that needs only the wheel runs besi
 
 On Linux and macOS `Native core on <runner>` is a check that `main` requires, so that job runs only once the build has passed. When the build fails, is cancelled or is skipped, the job is skipped under the expression in its name, and the check is not passed ([Which checks `main` requires](#which-checks-main-requires)). An artifact keeps no file modes, so the job of the first part makes the C test program executable again.
 
-@JOBS_NUMBERS@
+How long a Host's jobs take, in minutes, without what they waited for a runner. That is the longest chain of jobs that wait for each other: a build, its slowest part of the tests, and `Native core`:
+
+| | Linux | Windows | macOS |
+| --- | --- | --- | --- |
+| Until 2026-12-25, one native job for each Host: the median of 21 runs of pull requests since 2026-12-20 | 65 | 79 | 81 |
+| Now, when all of `native/` compiles | 31 | 40 | 31 |
+| Now, over the build directory of the merge before: 868 of the Runtime's 1,650 or so steps | 20 | 27 | 29 |
+| of that, the build | 11 | 15 | 17 |
+| and the slowest part of the tests | 9 | 11 | 13 |
+| Machine minutes of all of a Host's jobs, before | 100 | 135 | 124 |
+| and now, over that build directory | 63 | 78 | 60 |
+
+The rows of now are single runs on 2026-12-25, of `c64723516` over `fe6fc7e5f`. The times of macOS's tests are from the run that compiled everything.
 
 GitHub runs at most 20 of this account's jobs at once, and at most five on macOS, where a job often waits longest. It cancels one that has waited 15 minutes for a runner, which fails the run. From 2026-12-15 to 2026-12-25 that alone failed 36 of 212 runs that ran to the end. So a pull request holds few macOS runners: one for the build, three for the tests and one for the Python job, which runs on one version of Python there and on Windows. It runs no `web-platform-tests` on macOS, and neither does a [full run](#a-full-run-of-a-draft).
 
