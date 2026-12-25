@@ -76,6 +76,11 @@ TEST(FontDescriptionTest, CacheKeys) {
     change(changed);
     return changed.CacheKey() != description.CacheKey();
   };
+  const auto key_of_size = [&](float size) {
+    FontDescription changed = description;
+    changed.computed_size = size;
+    return changed.CacheKey();
+  };
   using Description = FontDescription;
   EXPECT_TRUE(changes_key([](Description& d) { d.computed_size = 13; }));
   EXPECT_TRUE(changes_key([](Description& d) { d.weight = 700; }));
@@ -86,6 +91,10 @@ TEST(FontDescriptionTest, CacheKeys) {
   EXPECT_TRUE(changes_key([](Description& d) {
     d.variation_settings = {{.tag = "wght", .value = 700}};
   }));
+  // The first is used at 16.38, a hundred times which is less than 1638 as a
+  // float.
+  EXPECT_TRUE(key_of_size(16.385f) == key_of_size(16.375f));
+  EXPECT_FALSE(key_of_size(16.395f) == key_of_size(16.385f));
   // The families are the caller's to add. The rest changes no font.
   EXPECT_FALSE(changes_key([](Description& d) { d.families.clear(); }));
   EXPECT_FALSE(changes_key([](Description& d) { d.letter_spacing = 1; }));

@@ -23,13 +23,14 @@ constexpr size_t kIndexHeaderSize = 8;
 constexpr size_t kStrikeSize = 48;
 
 // An image in the color formats starts with its glyph's metrics, or these stand
-// in the index. The advance is their fifth byte, whether they are small or big.
+// in the index. Whether they are small or big, their first five bytes are the
+// image's height and width, how far it is to the right of the origin and how
+// far its top is above the baseline, and the advance.
 constexpr uint32_t kSmallMetricsPng = 17;
 constexpr uint32_t kBigMetricsPng = 18;
 constexpr uint32_t kIndexMetricsPng = 19;
 constexpr size_t kSmallMetricsSize = 5;
 constexpr size_t kBigMetricsSize = 8;
-constexpr size_t kAdvanceInMetrics = 4;
 
 // Where the index has the metrics that all glyphs of a subtable share.
 constexpr size_t kSharedMetrics = 12;
@@ -173,9 +174,12 @@ std::optional<Location> FindImage(base::span<const uint8_t> index,
   return std::nullopt;
 }
 
-// What a glyph's image in a color format says.
+// What a glyph's image in a color format says, in the pixels of its strike.
 struct ColorImage {
-  // In the pixels of its strike.
+  uint32_t height = 0;
+  uint32_t width = 0;
+  int32_t left = 0;
+  int32_t top = 0;
   uint32_t advance = 0;
   uint32_t png_size = 0;
 };
@@ -216,19 +220,28 @@ std::optional<ColorImage> FindColorImage(base::span<const uint8_t> index,
   if (png_size > image->end - png) {
     return std::nullopt;
   }
+  const size_t place = static_cast<size_t>(metrics);
   return ColorImage{
-      .advance = ReadUnsigned(
-          table, static_cast<size_t>(metrics) + kAdvanceInMetrics, 1),
+      .height = ReadUnsigned(table, place, 1),
+      .width = ReadUnsigned(table, place + 1, 1),
+      .left = ReadSigned(table, place + 2, 1),
+      .top = ReadSigned(table, place + 3, 1),
+      .advance = ReadUnsigned(table, place + 4, 1),
       .png_size = png_size,
   };
 }
 
-}  // namespace
+// The image to draw a glyph with at a size.
+struct ScaledImage {
+  ColorImage image;
+  // How large a pixel of the image is.
+  float scale = 0;
+};
 
-std::optional<float> MeasureBitmapAdvance(base::span<const uint8_t> index,
-                                          base::span<const uint8_t> images,
-                                          Glyph glyph,
-                                          float size) {
+std::optional<ScaledImage> FindScaledImage(base::span<const uint8_t> index,
+                                           base::span<const uint8_t> images,
+                                           Glyph glyph,
+                                           float size) {
   const std::optional<size_t> strike = FindStrike(index, size);
   // Skia asks the first strike whether a glyph has images at all, and leaves
   // the advance of one with an empty PNG alone.
@@ -241,8 +254,44 @@ std::optional<float> MeasureBitmapAdvance(base::span<const uint8_t> index,
   if (strike_size == 0 || !image || image->png_size == 0) {
     return std::nullopt;
   }
-  return static_cast<float>(image->advance) *
-         (size / static_cast<float>(strike_size));
+  return ScaledImage{
+      .image = *image,
+      .scale = size / static_cast<float>(strike_size),
+  };
+}
+
+}  // namespace
+
+std::optional<float> MeasureBitmapAdvance(base::span<const uint8_t> index,
+                                          base::span<const uint8_t> images,
+                                          Glyph glyph,
+                                          float size) {
+  const std::optional<ScaledImage> found =
+      FindScaledImage(index, images, glyph, size);
+  if (!found) {
+    return std::nullopt;
+  }
+  return static_cast<float>(found->image.advance) * found->scale;
+}
+
+std::optional<GlyphBounds> MeasureBitmapBounds(base::span<const uint8_t> index,
+                                               base::span<const uint8_t> images,
+                                               Glyph glyph,
+                                               float size) {
+  const std::optional<ScaledImage> found =
+      FindScaledImage(index, images, glyph, size);
+  if (!found) {
+    return std::nullopt;
+  }
+  const auto& [image, scale] = *found;
+  const float left = static_cast<float>(image.left);
+  const float top = static_cast<float>(-image.top);
+  return GlyphBounds{
+      .left = left * scale,
+      .top = top * scale,
+      .right = (left + static_cast<float>(image.width)) * scale,
+      .bottom = (top + static_cast<float>(image.height)) * scale,
+  };
 }
 
 }  // namespace mitto::fonts
