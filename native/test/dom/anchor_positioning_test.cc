@@ -13,10 +13,17 @@
 #include "mitto/dom/box_tree.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/html_element.h"
+#include "mitto/dom/popover_data.h"
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/layout_view.h"
 #include "mitto/test/dom/boxed_document.h"
 #include "mitto/test/unit_test.h"
+#include "v8/include/cppgc/common.h"
+#include "v8/include/cppgc/persistent.h"
+#include "v8/include/cppgc/testing.h"
+#include "v8/include/v8-cppgc.h"
+#include "v8/include/v8-isolate.h"
 
 namespace mitto {
 
@@ -862,6 +869,57 @@ TEST(AnchorPositioningTest, AnchoredQueriesWhenFallbackChanges) {
   // Not a container for the query any more.
   EXPECT_EQ(place(u"height: 90px; position-try-fallbacks: flip-block"),
             "10x90@120,120 10x0@0,0");
+}
+
+// A precise collection, for which only the heap and its persistent handles keep
+// objects alive, and no pointer that is left on the stack.
+void CollectGarbage() {
+  v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+  const cppgc::testing::OverrideEmbedderStackStateScope no_stack(
+      isolate->GetCppHeap()->GetHeapHandle(),
+      cppgc::EmbedderStackState::kNoHeapPointers);
+  isolate->LowMemoryNotification();
+}
+
+TEST(AnchorPositioningTest, PopoverWhoseInvokerIsCollected) {
+  const BoxedDocument document(
+      Page(u"<div id=invoker style='position: absolute; left: 0; top: 0;"
+           u"width: 50px; height: 20px'></div><div id=other></div>"
+           u"<div id=p popover style='display: block; position: absolute;"
+           u"inset: auto; margin: 0; padding: 0; border: 0; width: 10px;"
+           u"height: 10px; position-anchor: auto; left: anchor(right, 3px);"
+           u"top: 0'></div>"));
+  auto& popover = static_cast<HTMLElement&>(document.ById(u"p"));
+  PopoverData& data = *popover.GetPopoverData();
+  // What showing it does, which only a popover in a window can.
+  data.set_visibility_state(PopoverVisibilityState::kShowing);
+  popover.InvokePopover(document.ById(u"invoker"));
+  data.set_implicit_anchor(data.invoker());
+  data.invoker()->SetMayBeImplicitAnchor();
+  EXPECT_TRUE(data.invoker()->GetOpenPopoverTarget() == &popover);
+  EXPECT_EQ(document.Place(u"p"), "10x10@50,0");
+
+  const cppgc::WeakPersistent<Element> invoker(data.invoker());
+  CollectGarbage();
+  EXPECT_TRUE(invoker);
+  EXPECT_EQ(document.Place(u"p"), "10x10@50,0");
+
+  document.Remove(u"invoker");
+  EXPECT_EQ(document.Place(u"p"), "10x10@3,0");
+  CollectGarbage();
+  EXPECT_FALSE(invoker);
+  EXPECT_FALSE(data.invoker());
+  EXPECT_FALSE(popover.ImplicitAnchorElement());
+  document.SetStyle(u"root",
+                    u"position: relative; width: 300px; height: 300px");
+  EXPECT_EQ(document.Place(u"p"), "10x10@3,0");
+
+  // Nothing of the old invoker is left when there is another.
+  Element& other = document.ById(u"other");
+  EXPECT_FALSE(other.GetOpenPopoverTarget());
+  popover.InvokePopover(other);
+  EXPECT_TRUE(other.GetOpenPopoverTarget() == &popover);
+  EXPECT_EQ((*document).InvokedPopovers().size(), 1u);
 }
 
 TEST(AnchorPositioningTest, MarksNothingWhenItIsDone) {
