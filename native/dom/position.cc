@@ -197,12 +197,14 @@ PositionTemplate<Strategy>::ParentAnchoredEquivalent() const {
     }
     return PositionTemplate(anchor_node_, 0);
   }
+  // Blink asks for the container here, which is the node itself after its
+  // children, and so there even where the node has no parent.
   if (!anchor_node_->IsCharacterDataNode() &&
       (IsAfterAnchorOrAfterChildren() ||
        offset_ == NodeTraversal::CountChildren(*anchor_node_)) &&
       (EditingIgnoresContent(*anchor_node_) ||
        IsDisplayInsideTable(anchor_node_)) &&
-      ComputeContainerNode()) {
+      Strategy::Parent(*anchor_node_)) {
     return InParentAfterNode(*anchor_node_);
   }
 

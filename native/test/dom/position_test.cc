@@ -209,8 +209,9 @@ TEST(PositionTest, InOrBesideNodeOfNoTree) {
   const Position first = Position::FirstPositionInOrBeforeNode(image);
   EXPECT_TRUE(first == Position::BeforeNode(image));
   EXPECT_FALSE(first.ComputeContainerNode());
-  EXPECT_TRUE(Position::LastPositionInOrAfterNode(image) ==
-              Position::LastPositionInNode(image));
+  const Position last = Position::LastPositionInOrAfterNode(image);
+  EXPECT_TRUE(last == Position::LastPositionInNode(image));
+  EXPECT_TRUE(last.ParentAnchoredEquivalent() == Position(image, 0));
 }
 
 TEST(PositionTest, CanContainRangeEndPoint) {
