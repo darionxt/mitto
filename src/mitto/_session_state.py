@@ -30,6 +30,7 @@ from mitto._request import BuiltRequest, RequestOptions, build_request
 from mitto._storage_directory import read_storage_machine, storage_directory, write_storage_machine
 from mitto._timeout import Timeout, to_timeout
 from mitto._window import screen_size
+from mitto._windows_fonts import windows_fonts_directory
 
 __all__ = ["ABOUT_BLANK", "SessionState"]
 
@@ -64,6 +65,7 @@ class SessionState:
         settings: PrivateSettings | None,
         storage: str | os.PathLike[str] | None = None,
         allow_popups: bool = False,
+        windows_fonts: str | os.PathLike[str] | None = None,
     ) -> None:
         """Open a native Session and load any cookies, where Session() says what each argument means.
 
@@ -83,6 +85,7 @@ class SessionState:
         require_path("cache", cache, or_none=True)
         require_path("_storage", storage, or_none=True)
         require_type("_allow_popups", allow_popups, bool, "True or False")
+        require_path("_windows_fonts", windows_fonts, or_none=True)
         self._allow_popups = allow_popups
         persona_data = load_persona(persona)
         self._timeout = to_timeout(timeout)
@@ -90,6 +93,7 @@ class SessionState:
         # Session closes.
         self._cookie_file = None if cookie_file is None else Path(cookie_file).resolve()
         saved = None if self._cookie_file is None else _read_if_there(self._cookie_file)
+        fonts = windows_fonts_directory(windows_fonts)
         directory = storage_directory(storage)
         stored = None if directory is None else read_storage_machine(directory)
         self.machine = _machine_to_claim(machine, saved, stored, directory)
@@ -105,6 +109,7 @@ class SessionState:
             proxy=proxy,
             http_cache=_http_cache_setting(cache),
             storage=None if directory is None else str(directory),
+            windows_fonts=None if fonts is None else str(fonts),
             network_quality=NetworkQuality(
                 http_rtt_ms=self.machine.round_trip_ms,
                 downstream_throughput_kbps=self.machine.throughput_kbps,
