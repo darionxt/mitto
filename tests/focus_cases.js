@@ -129,6 +129,29 @@
             return id + ":" + active();
           })));
 
+  // HTMLMediaElement::IsFocusableState() asks neither the style nor whether the element is inert.
+  await run("focus() of media elements that are hidden or inert", () =>
+    holding(
+      "<video id=inert controls inert></video><video id=none controls style=display:none></video>" +
+        "<video id=tabindex tabindex=0 inert></video><video id=bare></video><video id=shown controls></video>",
+      async ($) => {
+        const results = [];
+        const look = async (id) => {
+          const now = active();
+          await frames();
+          results.push(`${id}:${now}/${active()}`);
+        };
+        for (const id of ["inert", "none", "tabindex", "bare"]) {
+          $(id).focus();
+          await look(id);
+        }
+        $("shown").focus();
+        $("shown").style.display = "none";
+        $("shown").inert = true;
+        await look("shown");
+        return results;
+      }));
+
   await run("focus() of an element outside the document", () => {
     const button = document.createElement("button");
     button.focus();
