@@ -126,6 +126,19 @@ class DocumentWithFlows {
     return text;
   }
 
+  // How large a box is in each column that Break() laid it out in. It finds a
+  // float in a line too, which is no child of a fragment.
+  std::string SizesInColumns(std::u16string_view id) const {
+    const LayoutBox& box = Box(id);
+    std::string text;
+    for (size_t i = 0; i < box.PhysicalFragmentCount(); ++i) {
+      const PhysicalSize size = box.GetPhysicalFragment(i)->Size();
+      base::StrAppend(
+          &text, {i ? " " : "", ToText(size.width), "x", ToText(size.height)});
+    }
+    return text;
+  }
+
   // Whether a box keeps its result where another one was laid out.
   bool Keeps(std::u16string_view id, std::u16string_view other_id) const {
     return Keeps(id, *Box(other_id).GetSingleCachedLayoutResult(),
@@ -1018,6 +1031,47 @@ column
   offset:0,0 size:100x0
     offset:0,0 size:0x0
 )");
+}
+
+// A <br> that clears a float which goes on in the next columns waits for the
+// column where the float ends, wherever the float is. The places are those of
+// Chrome 157.0.8103.79, with text for the inline block.
+TEST(BlockFragmentationTest, BrClearsPastFragmentedFloat) {
+  constexpr std::u16string_view kFloat =
+      u"<div id='float' style='float:left; width:10px; height:350px'></div>";
+  constexpr std::u16string_view kContent =
+      u"<span style='display:inline-block; width:5px'></span>";
+  for (const std::u16string& block : {
+           base::StrCat({kFloat, u"<div id='block'>", kContent}),
+           base::StrCat({u"<div id='block'>", kContent, kFloat}),
+           base::StrCat({u"<div id='block'>", kFloat, kContent}),
+       }) {
+    const DocumentWithFlows document(base::StrCat(
+        {u"<div id='flow' style='font-size:10px; line-height:20px'>", block,
+         u"<br clear='all'></div><div style='height:50px'></div></div>"}));
+    const std::string columns = document.Break(u"flow", LayoutUnit(100));
+    EXPECT_EQ(document.SizesInColumns(u"float"), "10x100 10x100 10x100 10x50");
+    EXPECT_EQ(document.SizesInColumns(u"block"),
+              "100x100 100x100 100x100 100x50");
+    EXPECT_TRUE(columns.ends_with("\n  offset:0,50 size:100x50\n"));
+  }
+}
+
+// Without `clear` the block ends in the first column, beside the float.
+TEST(BlockFragmentationTest, BrBesideFragmentedFloat) {
+  const DocumentWithFlows document(
+      uR"HTML(
+    <div id="flow" style="font-size:10px; line-height:20px">
+      <div id="block"><div id="float"
+          style="float:left; width:10px; height:350px"></div><span
+          style="display:inline-block; width:5px"></span><br></div>
+      <div id="after" style="height:50px"></div>
+    </div>
+  )HTML");
+  document.Break(u"flow", LayoutUnit(100));
+  EXPECT_EQ(document.SizesInColumns(u"float"), "10x100 10x100 10x100 10x50");
+  EXPECT_EQ(document.SizesInColumns(u"block"), "100x20 100x0 100x0 100x0");
+  EXPECT_EQ(document.SizesInColumns(u"after"), "100x50");
 }
 
 TEST(BlockFragmentationTest, FloatBelowLastLineInColumn) {
