@@ -542,12 +542,13 @@
     };
     change(() => (style.gridArea = "2 / 2"));
     change(() => (element("grid").style.gridTemplateColumns = "40px 80px"));
-    // Without a margin and a padding, the item keeps the area that it had.
-    change(() => (style.paddingLeft = "0"));
+    // Without a margin and a padding, the item keeps the area that it had. Chrome resolves the whole style anew only as
+    // the declaration goes: with "0" in its place, the item would still go by its area.
+    change(() => (style.paddingLeft = ""));
     change(() => (element("grid").style.gridTemplateColumns = "40px 100px"));
     change(() => (style.marginLeft = "1px"));
     change(() => (element("grid").style.display = "block"));
-    change(() => (style.marginLeft = "0"));
+    change(() => (style.marginLeft = ""));
     change(() => (element("grid").style.display = "grid"));
     return record;
   });
