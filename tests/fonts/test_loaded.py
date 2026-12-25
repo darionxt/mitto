@@ -20,7 +20,7 @@ LOADED = Path(__file__).parents[2] / "native/test/loaded_fonts"
 SEEDS = LOADED.with_name("loaded_font_corpus")
 # The functions of measure.html whose cases are a font, a font and a text, or two of the latter.
 OF_FONTS = {"metrics", "fields", "shifts"}
-OF_TEXTS = {"widths", "heights"}
+OF_TEXTS = {"widths", "heights", "inks"}
 
 
 def font(name: str) -> Any:
