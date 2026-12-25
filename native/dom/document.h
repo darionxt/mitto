@@ -1550,6 +1550,8 @@ class Document : public Node {
   // Brings the style of the element that holds the document's frame up to date,
   // if there is one, as the document's own styles go by it.
   void UpdateStyleOfFrameOwner();
+  // Brings the animations to the time of the clock, as the styles go by them.
+  void UpdateAnimationTimingIfNeeded();
   // The list of `tree_root`, the document or one of its shadow roots, or null
   // until something has asked for it.
   static StyleSheetList* ExistingStyleSheetsOf(Node& tree_root);

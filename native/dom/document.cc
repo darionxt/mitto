@@ -1959,10 +1959,7 @@ void Document::UpdateStyleAndLayoutTree() {
     return;
   }
   UpdateStyleOfFrameOwner();
-  // The styles are those of the animations' time.
-  if (document_animations_) {
-    document_animations_->UpdateAnimationTimingIfNeeded();
-  }
+  UpdateAnimationTimingIfNeeded();
   if (!box_tree_) {
     box_tree_ = bindings::MakeGarbageCollected<BoxTree>(
         *this, EnsureStyleEngineOfWindow());
@@ -2105,6 +2102,7 @@ Element* Document::ViewportDefiningElement() const {
 void Document::UpdateStyleAndLayoutTreeForElement(Element& element) {
   if (IsCurrentDocumentOfItsWindow() && element.IsConnected()) {
     UpdateStyleOfFrameOwner();
+    UpdateAnimationTimingIfNeeded();
     EnsureStyleEngineOfWindow().EnsureComputedStyle(element);
   }
 }
@@ -2120,6 +2118,12 @@ void Document::UpdateStyleOfFrameOwner() {
   const Frame* const frame = window_->GetFrame();
   if (HTMLFrameOwnerElement* const owner = frame ? frame->Owner() : nullptr) {
     owner->GetDocument().UpdateStyleAndLayoutTreeForElement(*owner);
+  }
+}
+
+void Document::UpdateAnimationTimingIfNeeded() {
+  if (document_animations_) {
+    document_animations_->UpdateAnimationTimingIfNeeded();
   }
 }
 
