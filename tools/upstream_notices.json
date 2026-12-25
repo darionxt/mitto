@@ -695,6 +695,7 @@
 },
 "third_party/blink/renderer/bindings/core/v8/serialization":{
 "post_message_helper.cc":[["0a940c1a","Copyright 2018 The Chromium Authors"]],
+"serialization_tag.h":[["0a940c1a","Copyright 2014 The Chromium Authors"]],
 "serialized_script_value.cc":[["62026297","Copyright (C) 2010 Google Inc. All rights reserved."]],
 "trailer_writer.cc":[["0a940c1a","Copyright 2022 The Chromium Authors"]],
 "v8_script_value_deserializer.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
@@ -1678,6 +1679,17 @@
 "geolocation_position_error.h":[["490846d7","Copyright (C) 2008 Apple Inc. All Rights Reserved."]]
 },
 "third_party/blink/renderer/core/geometry":{
+"dom_matrix.cc":[["0a940c1a","Copyright 2014 The Chromium Authors"]],
+"dom_matrix.h":[["0a940c1a","Copyright 2014 The Chromium Authors"]],
+"dom_matrix_read_only.cc":[["0a940c1a","Copyright 2014 The Chromium Authors"]],
+"dom_matrix_read_only.h":[["0a940c1a","Copyright 2014 The Chromium Authors"]],
+"dom_matrix_test.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
+"dom_point.cc":[["0a940c1a","Copyright 2014 The Chromium Authors"]],
+"dom_point.h":[["0a940c1a","Copyright 2014 The Chromium Authors"]],
+"dom_point_read_only.cc":[["0a940c1a","Copyright 2014 The Chromium Authors"]],
+"dom_point_read_only.h":[["0a940c1a","Copyright 2014 The Chromium Authors"]],
+"dom_quad.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
+"dom_quad.h":[["0a940c1a","Copyright 2017 The Chromium Authors"]],
 "dom_rect.cc":[["0a940c1a","Copyright 2014 The Chromium Authors"]],
 "dom_rect_list.cc":[["69563e15","Copyright (C) 2009 Apple Inc. All Rights Reserved."]],
 "dom_rect_list.h":[["69563e15","Copyright (C) 2009 Apple Inc. All Rights Reserved."]],
@@ -2135,7 +2147,22 @@
 "writing_mode_converter_test.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]]
 },
 "third_party/blink/renderer/core/layout/grid":{
+"grid_data.h":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
+"grid_item.cc":[["0a940c1a","Copyright 2021 The Chromium Authors"]],
+"grid_item.h":[["0a940c1a","Copyright 2021 The Chromium Authors"]],
 "grid_layout_algorithm.h":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
+"grid_line_resolver.cc":[["0a940c1a","Copyright 2022 The Chromium Authors"]],
+"grid_line_resolver.h":[["0a940c1a","Copyright 2022 The Chromium Authors"]],
+"grid_named_line_collection.cc":[["0a940c1a","Copyright 2022 The Chromium Authors"]],
+"grid_named_line_collection.h":[["0a940c1a","Copyright 2022 The Chromium Authors"]],
+"grid_placement.cc":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
+"grid_placement.h":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
+"grid_subtree.h":[["0a940c1a","Copyright 2023 The Chromium Authors"]],
+"grid_track_collection.cc":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
+"grid_track_collection.h":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
+"grid_track_collection_test.cc":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
+"grid_track_sizing_algorithm.cc":[["0a940c1a","Copyright 2025 The Chromium Authors"]],
+"grid_track_sizing_algorithm.h":[["0a940c1a","Copyright 2025 The Chromium Authors"]],
 "layout_grid.cc":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
 "layout_grid.h":[["0a940c1a","Copyright 2020 The Chromium Authors"]]
 },
@@ -2465,6 +2492,7 @@
 "third_party/blink/renderer/core/style":{
 "basic_shapes.h":[["53a1648d","Copyright (C) 2012 Adobe Systems Incorporated. All rights reserved."]],
 "border_image_length.h":[["554590d9","Copyright (c) 2013, Opera Software ASA. All rights reserved."]],
+"computed_grid_template_areas.cc":[["0a940c1a","Copyright 2023 The Chromium Authors"]],
 "computed_grid_template_areas.h":[["0a940c1a","Copyright 2023 The Chromium Authors"]],
 "computed_grid_track_list.h":[["0a940c1a","Copyright 2022 The Chromium Authors"]],
 "computed_style.cc":[["874c456c","Copyright (C) 1999 Antti Koivisto (koivisto@kde.org)","Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights","reserved.","Copyright (C) 2011 Adobe Systems Incorporated. All rights reserved."]],
@@ -2481,6 +2509,7 @@
 "font_size_style.h":[["0a940c1a","Copyright 2023 The Chromium Authors"]],
 "gap_data_list.h":[["0a940c1a","Copyright 2024 The Chromium Authors"]],
 "grid_area.h":[["62026297","Copyright (C) 2013 Google Inc. All rights reserved."]],
+"grid_enums.h":[["0a940c1a","Copyright 2022 The Chromium Authors"]],
 "grid_position.h":[["62026297","Copyright (C) 2012 Google Inc. All rights reserved."]],
 "grid_track_list.cc":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
 "grid_track_list.h":[["0a940c1a","Copyright 2020 The Chromium Authors"]],
@@ -3337,6 +3366,7 @@
 "rotate_transform_operation.h":[["874c456c","Copyright (C) 2000 Lars Knoll (knoll@kde.org)","          (C) 2000 Antti Koivisto (koivisto@kde.org)","          (C) 2000 Dirk Mueller (mueller@kde.org)","Copyright (C) 2003, 2005, 2006, 2007, 2008 Apple Inc. All rights reserved.","Copyright (C) 2006 Graham Dennis (graham.dennis@gmail.com)"]],
 "scale_transform_operation.h":[["874c456c","Copyright (C) 2000 Lars Knoll (knoll@kde.org)","          (C) 2000 Antti Koivisto (koivisto@kde.org)","          (C) 2000 Dirk Mueller (mueller@kde.org)","Copyright (C) 2003, 2005, 2006, 2007, 2008 Apple Inc. All rights reserved.","Copyright (C) 2006 Graham Dennis (graham.dennis@gmail.com)"]],
 "skew_transform_operation.h":[["874c456c","Copyright (C) 2000 Lars Knoll (knoll@kde.org)","          (C) 2000 Antti Koivisto (koivisto@kde.org)","          (C) 2000 Dirk Mueller (mueller@kde.org)","Copyright (C) 2003, 2005, 2006, 2007, 2008 Apple Inc. All rights reserved.","Copyright (C) 2006 Graham Dennis (graham.dennis@gmail.com)"]],
+"transform_operation.h":[["874c456c","Copyright (C) 2000 Lars Knoll (knoll@kde.org)","          (C) 2000 Antti Koivisto (koivisto@kde.org)","          (C) 2000 Dirk Mueller (mueller@kde.org)","Copyright (C) 2003, 2005, 2006, 2007, 2008 Apple Inc. All rights reserved.","Copyright (C) 2006 Graham Dennis (graham.dennis@gmail.com)"]],
 "transform_operations.h":[["874c456c","Copyright (C) 2000 Lars Knoll (knoll@kde.org)","          (C) 2000 Antti Koivisto (koivisto@kde.org)","          (C) 2000 Dirk Mueller (mueller@kde.org)","Copyright (C) 2003, 2005, 2006, 2007, 2008 Apple Inc. All rights reserved.","Copyright (C) 2006 Graham Dennis (graham.dennis@gmail.com)"]],
 "translate_transform_operation.h":[["874c456c","Copyright (C) 2000 Lars Knoll (knoll@kde.org)","          (C) 2000 Antti Koivisto (koivisto@kde.org)","          (C) 2000 Dirk Mueller (mueller@kde.org)","Copyright (C) 2003, 2005, 2006, 2007, 2008 Apple Inc. All rights reserved.","Copyright (C) 2006 Graham Dennis (graham.dennis@gmail.com)"]]
 },

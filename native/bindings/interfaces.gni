@@ -723,8 +723,33 @@ mitto_bindings_interfaces = [
     file = "dom_implementation"
   },
   {
+    name = "DOMMatrix"
+    file = "dom_matrix"
+    made_by_known_gaps = true
+  },
+  {
+    name = "DOMMatrixReadOnly"
+    file = "dom_matrix_read_only"
+    made_by_known_gaps = true
+  },
+  {
     name = "DOMParser"
     file = "dom_parser"
+  },
+  {
+    name = "DOMPoint"
+    file = "dom_point"
+    made_by_known_gaps = true
+  },
+  {
+    name = "DOMPointReadOnly"
+    file = "dom_point_read_only"
+    made_by_known_gaps = true
+  },
+  {
+    name = "DOMQuad"
+    file = "dom_quad"
+    made_by_known_gaps = true
   },
   {
     name = "DOMRect"

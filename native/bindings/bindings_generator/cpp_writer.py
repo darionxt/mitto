@@ -109,6 +109,9 @@ WRITTEN = frozenset(
         # as contentDocument and frameElement do.
         "CheckSecurity",
         "ContextEnabled",
+        # Blink's compiler also writes the dictionary's conversion back to an object, for its own C++. A page sees such
+        # an object only from a member that returns the dictionary, whose class makes the object.
+        "ConvertibleToObject",
         "CrossOrigin",
         # condition_test() installs the construct where PerContextData says the context is cross-origin isolated.
         "CrossOriginIsolated",
@@ -677,8 +680,19 @@ class _InterfaceWriter:
 
     def _stringifier(self) -> str:
         """A stringifier operation's toString(), which gives the class's ToString(), as Blink's gives its stringifier
-        operation's."""
-        body = [*self._receiver(), "info.GetReturnValue().Set(ToV8String(isolate, impl->ToString()));"]
+        operation's. One with [RaisesException] passes the class an ExceptionState and gives nothing once it threw."""
+        if not self.interface.stringifier_raises:
+            body = [*self._receiver(), "info.GetReturnValue().Set(ToV8String(isolate, impl->ToString()));"]
+            return self._add_callback("StringifierCallback", body)
+        body = [
+            *self._receiver(),
+            self._exception_state(),
+            "const std::u16string result = impl->ToString(exception_state);",
+            "if (exception_state.HadException()) {",
+            "  return;",
+            "}",
+            "info.GetReturnValue().Set(ToV8String(isolate, result));",
+        ]
         return self._add_callback("StringifierCallback", body)
 
     def _missing(self, name: str, has_receiver: bool = True, lenient: bool = False) -> str:

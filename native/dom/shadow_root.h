@@ -224,7 +224,8 @@ class ShadowRoot final : public DocumentFragment {
   Selection* GetSelection();
   // DocumentOrShadowRoot's styleSheets.
   StyleSheetList* StyleSheets();
-  // The rules of the sheets of its tree, as TreeScope has them.
+  // The rules of the sheets of its tree, as TreeScope has them, until the tree
+  // leaves the document.
   ScopedStyleResolver& EnsureScopedStyleResolver();
   // The same, or null until something has asked for it.
   ScopedStyleResolver* ExistingScopedStyleResolver() const {
@@ -311,6 +312,7 @@ class ShadowRoot final : public DocumentFragment {
 
   // Node's.
   bool IsShadowRoot() const override;
+  void RemovedFrom(Node& insertion_point) override;
 
  protected:
   Node* CloneWithoutChildren(Document& document) const override;
