@@ -1,3 +1,5 @@
+# fontTools has no types, and only the fonts dependency group installs it.
+# pyright: basic, reportMissingImports=false, reportMissingModuleSource=false, reportAttributeAccessIssue=false
 """Tests of the fonts of our own that a page loads, and of the cases that Chrome measures them by."""
 
 import io
@@ -9,7 +11,7 @@ import pytest
 
 pytest.importorskip("fontTools", reason="the tool makes the fonts with fontTools, which the fonts group installs")
 
-from fontTools.ttLib import TTFont  # pyright: ignore[reportMissingTypeStubs]
+from fontTools.ttLib import TTFont
 
 from tools.fonts import loaded_cases
 from tools.fonts.loaded import AXES, FONTS, write_fonts, write_seeds
@@ -74,7 +76,7 @@ def test_a_letter_has_one_height_that_its_font_says_and_two_that_its_box_has(nam
 
     boxes = set[float]()
     for letter in "Hx":
-        from fontTools.pens.boundsPen import BoundsPen  # pyright: ignore[reportMissingTypeStubs]
+        from fontTools.pens.boundsPen import BoundsPen
 
         pen: Any = BoundsPen(glyphs)
         glyphs[of_name.getBestCmap()[ord(letter)]].draw(pen)
