@@ -50,6 +50,10 @@ class HTMLBodyElement final : public HTMLElement {
   void AttributeChanged(const QualifiedName& name,
                         const std::u16string* old_value,
                         const std::u16string* new_value) override;
+  // Node's: a body element that goes into a frame's document takes the margins
+  // that the element of the frame asks for, as attributes of its own.
+  InsertionNotificationRequest InsertedInto(Node& insertion_point) override;
+  void DidNotifySubtreeInsertionsToDocument() override;
 
  protected:
   void DidCloneAttributes() override;

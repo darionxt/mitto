@@ -16719,6 +16719,7 @@ Files:
   native/dom/serialized_script_value.h
   native/dom/slot_assignment.cc
   native/dom/slot_assignment.h
+  native/dom/style_resolver.cc
   native/dom/submit_input_type.cc
   native/dom/submit_input_type.h
   native/dom/svg_animated_values.cc
