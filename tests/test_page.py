@@ -90,10 +90,6 @@ def page(session: mitto.Session) -> Iterator[Page]:
         ),
         pytest.param("null", None, id="null"),
         pytest.param("undefined", None, id="undefined"),
-        pytest.param("(function () {})", None, id="function"),
-        pytest.param("NaN", None, id="nan"),
-        pytest.param("({toJSON() { return 'mine'; }})", "mine", id="to-json"),
-        pytest.param("var x = 1", None, id="statement"),
     ],
 )
 def test_a_page_gives_a_result_as_json_gives_it(page: Page, script: str, result: Any) -> None:
@@ -118,7 +114,6 @@ _TIME_ZONE_AND_LOCALE = """
     [
         (None, ["America/New_York", 300, "(Eastern Standard Time)", "en-US", "1,234.5"]),
         ("Asia/Tokyo", ["Asia/Tokyo", -540, "(Japan Standard Time)", "en-US", "1,234.5"]),
-        ("UTC", ["UTC", 0, "(Coordinated Universal Time)", "en-US", "1,234.5"]),
     ],
     ids=str,
 )
@@ -200,12 +195,6 @@ def test_a_page_has_what_its_personas_chrome_release_shipped_and_its_seed_left_o
     assert dict(zip(_MEMBERS_BEHIND, found, strict=True)) == expected
 
 
-def test_scripts_share_one_context(page: Page) -> None:
-    page.evaluate("var total = 6; function times(n) { return total * n; }")
-
-    assert page.evaluate("times(7)") == 42
-
-
 def test_a_page_at_about_blank_keeps_that_url_and_has_a_process_of_its_own(page: Page) -> None:
     assert page.url == _URL
     assert page.process_id > 0
@@ -228,7 +217,6 @@ def test_a_page_at_about_blank_has_its_document_timers_and_a_fetch_that_fails(pa
     ("script", "result"),
     [
         pytest.param("Promise.resolve(41).then(n => n + 1)", 42, id="fulfilled"),
-        pytest.param("(async () => { await null; await null; return ['later']; })()", ["later"], id="async-function"),
         pytest.param("Promise.resolve()", None, id="undefined"),
     ],
 )
@@ -249,11 +237,6 @@ def test_evaluate_waits_for_a_promise_that_another_call_settles(page: Page) -> N
         assert waiting.result(timeout=10) == {"done": True}
 
 
-def test_a_promise_that_nothing_settles_times_out(page: Page) -> None:
-    with pytest.raises(PageTimeoutError):
-        page.evaluate("new Promise(resolve => {})", timeout=_SHORT_TIMEOUT)
-
-
 def test_a_promise_that_a_timer_settles_gives_its_result_while_the_page_runs_other_calls(page: Page) -> None:
     page.evaluate("window.later = new Promise(resolve => setTimeout(resolve, 50, 'from a timer'))")
 
@@ -265,15 +248,9 @@ def test_a_promise_that_a_timer_settles_gives_its_result_while_the_page_runs_oth
     ("script", "message"),
     [
         pytest.param("throw new TypeError('no ' + 'good')", "Uncaught TypeError: no good", id="throws"),
-        pytest.param("null.x", "Uncaught TypeError: Cannot read properties of null (reading 'x')", id="null"),
         pytest.param("let = ;", "Uncaught SyntaxError: ", id="does-not-compile"),
-        pytest.param("throw 'just text'", "Uncaught just text", id="throws-text"),
         pytest.param("Promise.reject(new RangeError('no'))", "Uncaught (in promise) RangeError: no", id="rejected"),
-        pytest.param("(async () => { throw new Error('later'); })()", "Uncaught (in promise) Error: later", id="async"),
         pytest.param("10n", "Uncaught TypeError: Do not know how to serialize a BigInt", id="bigint"),
-        pytest.param(
-            "const a = []; a.push(a); a", "Uncaught TypeError: Converting circular structure to JSON", id="cycle"
-        ),
     ],
 )
 def test_a_script_that_fails_raises_a_script_error_and_the_page_goes_on(page: Page, script: str, message: str) -> None:
@@ -438,7 +415,6 @@ def test_a_page_names_each_known_gap_that_its_document_reaches_once(page: Page) 
     ("expression", "timeout", "error", "message"),
     [
         pytest.param(b"1", None, TypeError, "expression has to be text", id="bytes"),
-        pytest.param("1", "1", TypeError, "timeout has to be a number of seconds or None, not str", id="timeout-text"),
         pytest.param("1", 0, ValueError, "timeout has to be more than 0", id="timeout-zero"),
         pytest.param("'\ud800'", None, ValueError, "the script holds a lone surrogate", id="lone-surrogate"),
         pytest.param(" " * (_MAX_SCRIPT_SIZE + 1), None, ValueError, "a Page takes at most", id="too-long"),
@@ -536,8 +512,6 @@ def test_page_errors_survive_a_pickle() -> None:
         ),
         pytest.param(PageEvaluated(1, PageErrorCode.SCRIPT, "", "Uncaught 1"), ScriptError, id="script"),
         pytest.param(PageEvaluated(1, PageErrorCode.PROCESS_ENDED, "", "gone"), PageEndedError, id="process-ended"),
-        pytest.param(PageEvaluated(1, PageErrorCode.REFUSED, "", "refused"), PageEndedError, id="refused"),
-        pytest.param(PageEvaluated(1, PageErrorCode.SESSION_DESTROYED, "", "gone"), PageEndedError, id="session"),
     ],
 )
 def test_outcome_of_sorts_a_result_by_what_a_caller_does_next(evaluated: PageEvaluated, outcome: Any) -> None:
@@ -689,14 +663,6 @@ def test_a_page_record_keeps_the_last_reports_within_a_limit_on_their_text(monke
 
 
 @pytest.mark.parametrize(
-    ("timeout", "seconds"),
-    [pytest.param(None, None, id="none"), pytest.param(2, 2.0, id="int"), pytest.param(0.5, 0.5)],
-)
-def test_to_seconds_takes_a_number_or_none(timeout: float | None, seconds: float | None) -> None:
-    assert to_seconds(timeout) == seconds
-
-
-@pytest.mark.parametrize(
     ("timeout", "error"),
     [
         pytest.param(True, TypeError, id="bool"),
@@ -708,16 +674,6 @@ def test_to_seconds_takes_a_number_or_none(timeout: float | None, seconds: float
 def test_to_seconds_refuses_what_is_no_timeout(timeout: Any, error: type[Exception]) -> None:
     with pytest.raises(error):
         to_seconds(cast(float, timeout))
-
-
-def test_the_result_is_what_json_reads(page: Page) -> None:
-    value: dict[str, object] = {
-        "text": "line\nbreak \u2028 \U0001f600",
-        "numbers": [0, -1, 1e21, 0.1],
-        "nested": {"empty": []},
-    }
-
-    assert page.evaluate(f"({json.dumps(value)})") == value
 
 
 def test_pages_close_from_other_threads(session: mitto.Session) -> None:

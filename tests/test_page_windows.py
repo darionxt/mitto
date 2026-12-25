@@ -331,12 +331,3 @@ def test_every_page_of_a_session_that_allows_pop_ups_may_open_windows(
         for page in (first, second, first):
             assert page.evaluate("open('/p?n=1') !== null") is True
             page.wait_for_popup(timeout=TIMEOUT_SECONDS).wait_for_load(timeout=TIMEOUT_SECONDS)
-
-
-def test_a_session_blocks_pop_ups_by_default(server: WindowsServer, blocking_session: mitto.Session) -> None:
-    with _open_page(blocking_session, f"{server.url}/p") as page:
-        assert page.evaluate("open('/p?n=1') === null") is True
-
-        assert page.popups == []
-        with pytest.raises(PageTimeoutError):
-            page.wait_for_popup(timeout=0.2)

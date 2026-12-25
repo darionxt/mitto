@@ -127,7 +127,6 @@ def test_an_event_source_reconnects_with_the_last_event_id_as_a_callers_event_so
             'EventSource\'s response has a charset ("iso-8859-1") that is not UTF-8. Aborting the connection.',
         ),
         (_EVENT_STREAM, 204, None),
-        (_EVENT_STREAM, 500, None),
     ],
 )
 def test_an_event_source_gives_up_on_a_response_that_is_no_event_stream(

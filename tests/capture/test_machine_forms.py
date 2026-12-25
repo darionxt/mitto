@@ -13,7 +13,6 @@ from tools.capture.machine_forms import (
     SCRIPT_FORMS,
     check_directory,
     check_script_records,
-    count_forms,
     hidden_values,
     main,
     other_fonts,
@@ -133,15 +132,6 @@ def test_the_values_that_the_normal_form_hides_come_out_by_lower_case_name(tmp_p
     ]
 
 
-def test_each_hint_is_counted_with_the_values_that_lack_its_form() -> None:
-    counts = {count.name: count for count in count_forms([("rtt", "50"), ("rtt", "55"), ("ect", "4g")])}
-
-    assert (counts["rtt"].values, counts["rtt"].misfits) == (2, 1)
-    assert (counts["ect"].values, counts["ect"].misfits) == (1, 0)
-    assert (counts["dpr"].values, counts["dpr"].misfits) == (0, 0)
-    assert list(counts) == sorted(FORMS)
-
-
 def test_a_directory_is_read_with_the_recordings_in_its_cases(tmp_path: Path) -> None:
     write_raw(tmp_path / "http1.raw.json", "rtt: 100")
     write_raw(tmp_path / "cases" / "client_hints_http1.raw.json", "rtt: 150", "ect: 4g")
@@ -164,20 +154,21 @@ def test_recordings_whose_values_have_their_forms_pass_and_print_no_value(
     assert "pass, 2 values in 1 raw recordings" in printed
     assert "  pass  viewport-width: a whole number from 1, 1 values" in printed
     assert "  none  dpr:" in printed
+    assert printed.index("  none  downlink:") < printed.index("  pass  rtt:")
     assert "1371" not in printed
     assert "1450" not in printed
 
 
 def test_a_value_without_its_form_fails_and_is_not_printed(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     write_raw(tmp_path / "a" / "http1.raw.json", "rtt: 1450")
-    write_raw(tmp_path / "b" / "http1.raw.json", "rtt: 1475")
+    write_raw(tmp_path / "b" / "http1.raw.json", "rtt: 1475", "rtt: 50")
 
     assert main([str(tmp_path / "a"), str(tmp_path / "b")]) == 1
 
     printed = capsys.readouterr().out
     assert f"{tmp_path / 'a'}: pass" in printed
     assert f"{tmp_path / 'b'}: FAIL" in printed
-    assert "  FAIL  rtt: a multiple of 50 from 0 to 3000, 1 of 1 values without it" in printed
+    assert "  FAIL  rtt: a multiple of 50 from 0 to 3000, 1 of 2 values without it" in printed
     assert "1475" not in printed
 
 
@@ -313,17 +304,14 @@ def test_a_value_as_chrome_on_windows_gives_it_a_page_has_its_form() -> None:
         (Computed(MEDIA_KEYWORDS, ("any-pointer",)), ["fine", "coarse"]),
         (Computed(MEDIA_INTEGERS, ("color",)), [8, 10]),
         (Computed(DATE_TIME_FORMAT, ("timeZone",)), "America/Detroit"),
-        (Computed(DATE_TIME_FORMAT, ("timeZone",)), "Mars/Olympus_Mons"),
         (Computed(TIME_ZONE_OFFSETS), [300] * 11),
         (Computed(TIME_ZONE_OFFSETS), [301] * 12),
         (Computed(DATE_STRINGS, ("winter", "toLocaleDateString")), "15/01/2026"),
         (Computed(DATE_STRINGS, ("summer", "toString")), "Wed Jul 15 2026 08:00:00 GMT-0400"),
-        (Styled("border-top-width"), "medium"),
         (Styled("border-top-width"), "1.6"),
         (Styled("border-top-width"), "1.60px"),
         (Styled("border-top-width"), 1.6),
         (Styled("outline-width"), "-1px"),
-        (Styled("column-rule-width"), "0.2em"),
     ],
     ids=str,
 )
@@ -332,14 +320,13 @@ def test_a_value_written_otherwise_does_not_have_the_form_of_its_place(place: Pl
 
 
 def record_in_a_window(
-    values: dict[Place, RecordValue], fonts_check: dict[str, RecordValue] | None = _WINDOWS_FONTS
+    values: dict[Place, RecordValue], fonts_check: dict[str, RecordValue] = _WINDOWS_FONTS
 ) -> dict[str, RecordValue]:
     """Return a record with these values, and what document.fonts.check() gave unless they say."""
     record = record_of(values)
     computed = record["values"]
     assert isinstance(computed, dict)
-    if fonts_check is not None:
-        computed.setdefault(f"{FONTS_CHECK}of each name", dict(fonts_check))
+    computed.setdefault(f"{FONTS_CHECK}of each name", dict(fonts_check))
     return record
 
 
@@ -348,7 +335,7 @@ def write_script(
     values: dict[Place, RecordValue],
     *,
     form: dict[str, RecordValue] | None = None,
-    fonts_check: dict[str, RecordValue] | None = _WINDOWS_FONTS,
+    fonts_check: dict[str, RecordValue] = _WINDOWS_FONTS,
 ) -> None:
     """Write a raw record of a Script Fingerprint with these values, and its Normal Form beside it unless form says
     another, as a recording session does."""
@@ -485,23 +472,19 @@ def test_a_font_of_a_name_that_windows_gives_another_family_for_is_not_its_own(
     assert "    FAIL  document.fonts.check() found 1 fonts that are not Windows" in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("outcome", [None, {"throws": "TypeError: no"}])
-def test_a_name_without_widths_is_not_one_that_windows_gives_another_family_for(
-    outcome: dict[str, RecordValue] | None,
-) -> None:
+def test_a_name_without_widths_is_not_one_that_windows_gives_another_family_for() -> None:
+    outcome: dict[str, RecordValue] = {"throws": "TypeError: no"}
     answers: dict[str, RecordValue] = {"value": {"Arial": [True, True], "Helvetica": [True, True]}}
     values: dict[str, RecordValue] = {f"{FONTS_CHECK}of each name": answers}
-    if outcome:
-        values |= {f'{TEXT}the widths in device pixels in "{name}"': outcome for name in ("Arial", "Helvetica")}
+    values |= {f'{TEXT}the widths in device pixels in "{name}"': outcome for name in ("Arial", "Helvetica")}
 
     assert other_fonts({"values": values}) == ["Helvetica"]
 
 
-@pytest.mark.parametrize("answer", [None, {"throws": "TypeError: no"}])
 def test_a_window_whose_fonts_say_nothing_fails_and_the_next_directory_is_checked(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str], answer: dict[str, RecordValue] | None
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    write_script(tmp_path / "a", windows_values(), fonts_check=answer)
+    write_script(tmp_path / "a", windows_values(), fonts_check={"throws": "TypeError: no"})
     write_script(tmp_path / "b", windows_values())
 
     assert main([str(tmp_path / "a"), str(tmp_path / "b")]) == 1

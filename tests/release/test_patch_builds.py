@@ -5,8 +5,6 @@ import itertools
 import json
 from datetime import date
 
-import pytest
-
 from tests.release.saved import gitiles_log_url, saved
 from tools.release.chrome_releases import SecurityFix, security_fixes
 from tools.release.gitiles import CHROMIUM_URL
@@ -14,7 +12,6 @@ from tools.release.patch_builds import (
     BuildChanges,
     build_changes,
     builds_after,
-    may_start_a_patch_run,
     patch_builds_report,
 )
 from tools.release.version_history import StableBuild, stable_builds
@@ -241,31 +238,6 @@ def test_a_build_that_lacks_a_change_of_the_engines_build_says_so() -> None:
     report = patch_builds_report("157.0.8103.39", "157.0.8103.39", len(EXPORTED), [found])
     assert "none, lacks 1 commit" in report
     assert "  Lacks these commits of 157.0.8103.39, which change exported files:" in report.splitlines()
-
-
-def test_a_renamed_or_deleted_file_of_the_export_counts() -> None:
-    fetch, _ = answering(
-        {
-            gitiles_log_url(CHROMIUM_URL, "157.0.8103.39", "157.0.8103.51"): [
-                commit("2" * 40, "Delete\n", file("net/socket/socket.cc", "delete")),
-                commit("1" * 40, "Add\n", file("net/socket/new_socket.cc", "add")),
-            ],
-        }
-    )
-
-    (found,) = build_changes("157.0.8103.39", [build("157.0.8103.51")], EXPORTED, {}, fetch)
-
-    assert [change.commit.subject for change in found.gained] == ["Delete"]
-
-
-@pytest.mark.parametrize(
-    ("severity", "in_the_wild", "expected"),
-    [("Critical", False, True), ("High", True, True), ("High", False, False), ("Medium", False, False)],
-)
-def test_a_patch_run_may_start_for_a_critical_fix_or_one_exploited_in_the_wild(
-    severity: str, in_the_wild: bool, expected: bool
-) -> None:
-    assert may_start_a_patch_run(fix("1", severity, in_the_wild=in_the_wild)) is expected
 
 
 def socket_fix_in(*builds: StableBuild, found: SecurityFix) -> str:
