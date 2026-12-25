@@ -157,11 +157,9 @@ class HTMLFormElement final : public HTMLElement {
   // checkValidity() and reportValidity(): whether none of its submittable
   // elements is an invalid candidate, after a cancelable invalid event at
   // each that is, in tree order, as Blink's
-  // CheckInvalidControlsAndCollectUnhandled() fires them. Blink's
-  // reportValidity() then focuses the first such element whose event no
-  // listener canceled and that can take focus, and shows its bubble, and adds
-  // a console error for each that cannot, which needs the focus and the
-  // layout that a Page has none of (roadmap, M9).
+  // CheckInvalidControlsAndCollectUnhandled() fires them. reportValidity()
+  // then gives the focus to the first such element whose event no listener
+  // canceled and that can have it, as ValidateInteractively() does.
   bool CheckValidity();
   bool ReportValidity();
 
@@ -211,10 +209,10 @@ class HTMLFormElement final : public HTMLElement {
 
  private:
   // Blink's ValidateInteractively(): whether none of its submittable
-  // elements is an invalid candidate, after the invalid events. Blink's
-  // focus of the first that can take focus, its bubble, and its console
-  // errors for the others need the focus and the layout that a Page has none
-  // of (roadmap, M9).
+  // elements is an invalid candidate, after the invalid events. Otherwise
+  // the first invalid one whose event no listener canceled and that can have
+  // the focus gets it (ShowValidationMessage()), and each of the others that
+  // can't adds a console error, in a document that a frame shows.
   bool ValidateInteractively();
   // Blink's ScheduleFormSubmission(): the form's submission by `submitter`
   // for `event`, if the form is connected and neither constructs its entry

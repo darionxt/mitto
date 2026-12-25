@@ -4,6 +4,10 @@
 //           (C) 2000 Simon Hausmann (hausmann@kde.org)
 //           (C) 2001 Dirk Mueller (mueller@kde.org)
 // Copyright (C) 2004, 2006, 2009, 2010 Apple Inc. All rights reserved.
+//           (C) 2000 Stefan Schimanski (1Stein@gmx.de)
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2011 Apple Inc. All rights
+// reserved.
+// Copyright (C) 2008 Nokia Corporation and/or its subsidiary(-ies)
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -100,6 +104,7 @@
 #include "mitto/dom/element_internals.h"
 #include "mitto/dom/event_handler_attributes.h"
 #include "mitto/dom/form_control_attributes.h"
+#include "mitto/dom/frame.h"
 #include "mitto/dom/html_form_element.h"
 #include "mitto/dom/html_image_element.h"
 #include "mitto/dom/html_names.h"
@@ -535,6 +540,21 @@ void HTMLObjectElement::ChildrenChanged(ChildrenChangeType type,
 
 bool HTMLObjectElement::UsesFallbackContent() const {
   return use_fallback_content_;
+}
+
+// Upstream: third_party/blink/renderer/core/html/html_object_element.cc
+bool HTMLObjectElement::DidFinishLoading() const {
+  if (!IsConnected()) {
+    return false;
+  }
+  if (const Frame* const frame = ContentFrame(); frame && !frame->IsLoading()) {
+    return true;
+  }
+  if (const ImageLoader* const image_loader = GetImageLoader();
+      image_loader && !image_loader->HasPendingActivity() && IsImageType()) {
+    return true;
+  }
+  return UsesFallbackContent();
 }
 
 void HTMLObjectElement::SetCreatedByParser() {
