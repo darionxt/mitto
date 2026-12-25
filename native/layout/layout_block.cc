@@ -28,6 +28,7 @@
 #include "base/check_op.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/editing_utilities.h"
 #include "mitto/dom/element.h"
 #include "mitto/layout/flex/layout_flexible_box.h"
 #include "mitto/layout/grid/layout_grid.h"
@@ -71,6 +72,10 @@ void LayoutBlock::AddChild(LayoutObject* new_child,
 }
 
 bool LayoutBlock::HasLineIfEmpty() const {
+  if (const Element* const element = GetElement();
+      element && IsRootEditableElement(*element)) {
+    return true;
+  }
   return FirstLineStyleRef().HasLineIfEmpty();
 }
 

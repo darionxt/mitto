@@ -9,24 +9,42 @@
 
 #include "mitto/dom/box_tree.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/dom_timer.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/position.h"
 #include "mitto/dom/selection_in_dom_tree.h"
+#include "mitto/dom/window.h"
 #include "mitto/test/dom/styled_document.h"
 #include "v8/include/cppgc/macros.h"
 #include "v8/include/cppgc/persistent.h"
 
 namespace mitto {
 
+// A window with a context that shows the document, while it lasts.
+class ShowingWindow {
+ public:
+  explicit ShowingWindow(Document& document);
+  ShowingWindow(const ShowingWindow&) = delete;
+  ShowingWindow& operator=(const ShowingWindow&) = delete;
+  ~ShowingWindow();
+
+ private:
+  // A window has its context while it has timers. None is set here, so they
+  // need none of V8's.
+  DOMTimerCoordinator timers_;
+  const cppgc::Persistent<Window> window_;
+};
+
 class EditingDocument {
   CPPGC_STACK_ALLOCATED();
 
  public:
-  // A document in quirks mode, whose body has the markup, as those of Blink's
-  // tests. A "^" in its texts and comments is the anchor of the selection and a
-  // "|" the focus, or both without a "^". One that nothing else is in goes, and
-  // its place is an offset in its parent.
+  // A document in standards mode without a doctype, which a window shows and
+  // whose body has the markup, as those of Blink's tests. A "^" in its texts
+  // and comments is the anchor of the selection and a "|" the focus, or both
+  // without a "^". One that nothing else is in goes, and its place is an offset
+  // in its parent.
   explicit EditingDocument(std::u16string_view body);
   EditingDocument(const EditingDocument&) = delete;
   EditingDocument& operator=(const EditingDocument&) = delete;
@@ -52,6 +70,8 @@ class EditingDocument {
 
  private:
   const StyledDocument document_;
+  // Nothing is editable in a document that no window shows.
+  const ShowingWindow window_;
   SelectionInDomTree selection_;
   cppgc::Persistent<BoxTree> tree_;
 };

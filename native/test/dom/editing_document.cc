@@ -72,6 +72,9 @@
 #include "mitto/dom/shadow_root.h"
 #include "mitto/geometry/layout_unit.h"
 #include "mitto/geometry/physical_size.h"
+#include "v8/include/v8-context.h"
+#include "v8/include/v8-isolate.h"
+#include "v8/include/v8-local-handle.h"
 
 namespace mitto {
 
@@ -167,7 +170,10 @@ std::string DumpPosition(const PositionType& position) {
 }  // namespace
 
 EditingDocument::EditingDocument(std::u16string_view body)
-    : document_(base::StrCat({u"<body>", body})) {
+    : document_(base::StrCat({u"<!DOCTYPE html><body>", body})),
+      window_(*document_) {
+  // Blink's tests set the mode of a document without a doctype.
+  document_->ParserRemoveChild(*document_->FirstChild());
   TakeMarksIn(*document_->Body(), selection_);
   if (selection_.anchor.IsNull()) {
     selection_.anchor = selection_.focus;
@@ -182,6 +188,17 @@ EditingDocument::~EditingDocument() = default;
 void EditingDocument::UpdateLayout() const {
   tree_->Update();
   tree_->Layout(PhysicalSize(LayoutUnit(800), LayoutUnit(600)));
+}
+
+ShowingWindow::ShowingWindow(Document& document)
+    : timers_(v8::Isolate::GetCurrent(), v8::Local<v8::Context>()),
+      window_(Window::Create()) {
+  window_->SetTimers(&timers_);
+  window_->SetDocument(&document);
+}
+
+ShowingWindow::~ShowingWindow() {
+  window_->SetTimers(nullptr);
 }
 
 std::string Dump(const Node* node) {

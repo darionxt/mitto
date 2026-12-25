@@ -25,6 +25,9 @@
 #include "mitto/dom/node.h"
 #include "mitto/dom/position.h"
 #include "mitto/dom/text.h"
+#include "mitto/geometry/layout_unit.h"
+#include "mitto/layout/casting.h"
+#include "mitto/layout/layout_box.h"
 #include "mitto/test/dom/editing_document.h"
 #include "mitto/test/unit_test.h"
 
@@ -61,6 +64,25 @@ std::vector<uint32_t> CandidatesIn(const Node& node) {
     }
   }
   return offsets;
+}
+
+// An empty editing host is as high as its one empty line, so a caret stands at
+// its start. An empty block that is none has no height, and no caret.
+TEST(VisibleUnitsTest, EmptyEditingHost) {
+  const EditingDocument document(
+      u"<div id=host contenteditable style=line-height:20px></div>"
+      u"<div id=plain style=line-height:20px></div>");
+  const Element& host = document.ById(u"host");
+  const Element& plain = document.ById(u"plain");
+  EXPECT_EQ(To<LayoutBox>(host.GetLayoutObject())->StitchedSize().height,
+            LayoutUnit(20));
+  EXPECT_EQ(To<LayoutBox>(plain.GetLayoutObject())->StitchedSize().height,
+            LayoutUnit());
+
+  const Position start(host, 0);
+  EXPECT_TRUE(IsVisuallyEquivalentCandidate(start));
+  EXPECT_EQ(Canonical(start), Dump(start));
+  EXPECT_FALSE(IsVisuallyEquivalentCandidate(Position(plain, 0)));
 }
 
 // For http://crbug.com/695317
