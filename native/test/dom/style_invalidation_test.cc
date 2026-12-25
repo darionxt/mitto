@@ -121,7 +121,10 @@ constexpr std::u16string_view kMarkup =
     u"<p class=in part=x></p></template><p class=b></p><i></i></div>"
     u"<details class=d><summary class=b></summary><p class=a></p></details>"
     u"<select required><button></button><div></div><option><option class=b>c"
-    u"</select></div>";
+    u"</select><form id=f class=b><fieldset class=c><p class=a><input required>"
+    u"</p><input type=radio name=r class=d><button class=e></button></fieldset>"
+    u"<p class=a></p></form><input type=radio name=r form=f><input form=f>"
+    u"</div>";
 
 // Rules whose styles stay apart from one another.
 constexpr std::u16string_view kRules =
@@ -129,6 +132,7 @@ constexpr std::u16string_view kRules =
     u".c + .d { margin-top: 1px } .d ~ .a { padding-left: 2px }"
     u".a:not(.b .c) { word-spacing: 2px } :is(.a + .b, #x) .d { order: 3 }"
     u"#y { --v: 5 } .c { width: calc(var(--v, 2) * 1px) } #x#y { --w: 1 }"
+    u"[x-n] .a { z-index: 2 } .b { flex-grow: attr(x-n type(<number>), 7) }"
     u"[data-n] { z-index: 1 } [title=t] + * { opacity: 0.5 }"
     u".d { height: attr(data-n type(<length>), 7px) } .e { font-size: 2rem }"
     u".a::before { content: attr(title); color: blue }"
@@ -139,7 +143,9 @@ constexpr std::u16string_view kRules =
     u"::part(x) { order: 9 } .e::part(x) { order: 10 }"
     u".d { display: contents } .e .d { line-height: 2 }"
     u".b .e { forced-color-adjust: none; border-color: light-dark(red, blue) }"
-    u"select:invalid { left: 3px } :valid > .b { right: 3px }";
+    u"select:invalid { left: 3px } :valid > .b { right: 3px }"
+    u"form:invalid + .a { bottom: 3px } fieldset:invalid { top: 3px }"
+    u"fieldset:valid .c { bottom: 4px } input:invalid { right: 4px }";
 
 constexpr auto kSheets = std::to_array<std::u16string_view>({
     u"",
@@ -154,6 +160,9 @@ constexpr auto kSheets = std::to_array<std::u16string_view>({
     u"b { left: "
     u"calc(sibling-index() * 1px); right: if(style(--v: 5): 1px; else: 2px) }",
     u":dir(rtl) { left: 1px } :lang(de) { right: 1px }",
+    // Those that ask for more of a control than whether it is valid.
+    u":default { left: 1px } :default + * { left: 2px }"
+    u"input:indeterminate { left: 4px } :checked ~ .a { left: 5px }",
 });
 
 constexpr auto kClasses =
@@ -161,7 +170,7 @@ constexpr auto kClasses =
 constexpr auto kTags = std::to_array<std::u16string_view>(
     {u"p", u"i", u"b", u"u", u"div", u"li", u"hr", u"option", u"details",
      u"summary", u"style", u"button", u"fieldset", u"legend", u"form", u"input",
-     u"textarea"});
+     u"textarea", u"select"});
 constexpr auto kInlineStyles = std::to_array<std::u16string_view>(
     {u"", u"color: navy", u"display: none", u"display: contents",
      u"display: grid", u"display: ruby", u"display: inline", u"--v: 5",
@@ -169,22 +178,14 @@ constexpr auto kInlineStyles = std::to_array<std::u16string_view>(
      u"color-scheme: light", u"direction: rtl", u"zoom: 2"});
 constexpr auto kAttributes =
     std::to_array<std::pair<std::u16string_view, std::u16string_view>>({
-        {u"title", u"t"},
-        {u"title", u"u"},
-        {u"data-n", u"3px"},
-        {u"data-n", u"4px"},
-        {u"data-m", u"1"},
-        {u"id", u"x"},
-        {u"id", u"y"},
-        {u"dir", u"rtl"},
-        {u"dir", u"auto"},
-        {u"lang", u"de"},
-        {u"hidden", u""},
-        {u"open", u""},
-        {u"align", u"center"},
-        {u"part", u"x"},
-        {u"disabled", u""},
-        {u"required", u""},
+        {u"title", u"t"},      {u"title", u"u"},         {u"data-n", u"3px"},
+        {u"data-n", u"4px"},   {u"data-m", u"1"},        {u"id", u"x"},
+        {u"id", u"y"},         {u"dir", u"rtl"},         {u"dir", u"auto"},
+        {u"lang", u"de"},      {u"hidden", u""},         {u"open", u""},
+        {u"align", u"center"}, {u"part", u"x"},          {u"disabled", u""},
+        {u"required", u""},    {u"type", u"radio"},      {u"type", u"submit"},
+        {u"name", u"r"},       {u"checked", u""},        {u"form", u"x"},
+        {u"form", u"f"},       {u"viewBox", u"0 0 1 1"}, {u"x-n", u"1"},
     });
 constexpr auto kTexts = std::to_array<std::u16string_view>(
     {u"", u"text", u"א", u"p { color: gray }"});
@@ -245,7 +246,7 @@ class RandomChanges {
       }
       case 7:
         // The tree stays as large as it is.
-        if (elements.size() > 60) {
+        if (elements.size() > 70) {
           Log(element, {u"remove"});
           Remove(element);
         }
@@ -471,7 +472,11 @@ TEST(StyleInvalidationTest, OnlyWhatRulesAskFor) {
   EXPECT_EQ(set(u"class", u"a b"), "fgh");
   EXPECT_EQ(set(u"class", u"a b c"), "fh");
   EXPECT_EQ(set(u"style", u"--x: 1"), "fgh");
+  // A name that nothing but a page's own scripts knows.
+  EXPECT_EQ(set(u"x-y", u"1"), "defgh");
+  EXPECT_EQ(set(u"viewBox", u"0 0 1 1"), "defgh");
   EXPECT_EQ(set(u"lang", u"de"), "");
+  EXPECT_EQ(set(u"onclick", u"1"), "");
 }
 
 // An element in no document has no style that the others go by, so no change of
@@ -540,6 +545,124 @@ TEST(StyleInvalidationTest, ChildrenOfPageAndForms) {
   }
 }
 
+// A new control changes the styles of others only by whether its form and the
+// fieldsets around it are valid, and only where a rule asks for that.
+TEST(StyleInvalidationTest, Controls) {
+  constexpr std::u16string_view kBody =
+      u"</style><div id=a><p id=b></p></div><form id=c><p id=d></p></form>"
+      u"<fieldset id=e><p id=f></p></fieldset><form id=g><p id=h></p></form>";
+  // What stays as a control of the name comes into the element and as it goes.
+  const auto kept = [&](std::u16string_view rule, std::u16string_view name,
+                        std::u16string_view parent) {
+    const StyledDocument document(
+        base::StrCat({u"<!DOCTYPE html><style>", rule, kBody}));
+    Element& control = *document->CreateElement(
+        html_names::kXhtmlNamespace, std::nullopt, std::u16string(name));
+    const std::string coming = Kept(document, u"abcdefgh", [&] {
+      Insert(document.ById(parent), control, nullptr);
+    });
+    const std::string going =
+        Kept(document, u"abcdefgh", [&] { Remove(control); });
+    return coming == going ? coming : base::StrCat({coming, ", then ", going});
+  };
+  for (const std::u16string_view name :
+       {u"button", u"form", u"input", u"select", u"textarea"}) {
+    SCOPED_TRACE(base::UTF16ToUTF8(name));
+    for (const std::u16string_view parent : {u"b", u"d", u"f"}) {
+      EXPECT_EQ(kept(u".a { color: red }", name, parent), "abcdefgh");
+    }
+  }
+  constexpr std::u16string_view kInvalid = u":invalid { color: red }";
+  EXPECT_EQ(kept(kInvalid, u"input", u"b"), "abcdefgh");
+  EXPECT_EQ(kept(kInvalid, u"input", u"d"), "abdefgh");
+  EXPECT_EQ(kept(kInvalid, u"input", u"f"), "abcdfgh");
+  EXPECT_EQ(kept(kInvalid, u"form", u"f"), "abcdefgh");
+  EXPECT_EQ(kept(u"form:valid p { color: red }", u"select", u"d"), "abefgh");
+  // The default button of a form is the first of those that submit it.
+  EXPECT_EQ(kept(u":default { color: red }", u"button", u"d"), "");
+  EXPECT_EQ(kept(u":has(:invalid) { color: red }", u"input", u"b"), "");
+}
+
+// A control that another form owns counts there.
+TEST(StyleInvalidationTest, ControlsOfAnotherForm) {
+  const StyledDocument document(
+      u"<!DOCTYPE html><style>:invalid { left: 1px }</style><form id=a></form>"
+      u"<form id=b></form><p id=c></p>");
+  Element& input = *document->CreateElement(html_names::kXhtmlNamespace,
+                                            std::nullopt, u"input");
+  input.SetAttributeWithoutValidation(u"form", u"a");
+  input.SetAttributeWithoutValidation(u"required", u"");
+  const auto left = [&](std::u16string_view id) {
+    return ValuesOf(document.StyleOf(id), "left: 0px");
+  };
+  EXPECT_EQ(left(u"a"), "left: auto");
+  EXPECT_EQ(Kept(document, u"abc",
+                 [&] { Insert(document.ById(u"c"), input, nullptr); }),
+            "bc");
+  EXPECT_EQ(left(u"a"), "left: 1px");
+  // The ID goes to the other form, which an attribute's change tells.
+  Element& a = document.ById(u"a");
+  Element& b = document.ById(u"b");
+  a.RemoveAttribute(u"id");
+  b.SetAttributeWithoutValidation(u"id", u"a");
+  EXPECT_EQ(ValuesOf(document.StyleOf(a), "left: 0px"), "left: auto");
+  EXPECT_EQ(ValuesOf(document.StyleOf(b), "left: 0px"), "left: 1px");
+  // Also where it is in a form that comes and goes beside it.
+  Remove(b);
+  Insert(document.ById(u"c"), b, nullptr);
+  EXPECT_EQ(ValuesOf(document.StyleOf(b), "left: 0px"), "left: 1px");
+  Remove(input);
+  EXPECT_EQ(ValuesOf(document.StyleOf(b), "left: 0px"), "left: auto");
+}
+
+// What a select lists is its own business, and what else is in one is not.
+TEST(StyleInvalidationTest, SelectsWithOptions) {
+  const StyledDocument document(
+      u"<!DOCTYPE html><style>.a { color: red }</style><p id=a></p>"
+      u"<select id=b><div id=c></div></select><p id=d></p>");
+  Element& select = *document->CreateElement(html_names::kXhtmlNamespace,
+                                             std::nullopt, u"select");
+  const auto child = [&](Node& parent, std::u16string_view name) -> Element& {
+    Element& element = *document->CreateElement(
+        html_names::kXhtmlNamespace, std::nullopt, std::u16string(name));
+    Insert(parent, element, nullptr);
+    return element;
+  };
+  child(child(select, u"optgroup"), u"option");
+  child(select, u"hr");
+  EXPECT_EQ(Kept(document, u"ad",
+                 [&] { Insert(document.ById(u"a"), select, nullptr); }),
+            "ad");
+  EXPECT_EQ(Kept(document, u"ad", [&] { child(select, u"option"); }), "");
+  EXPECT_EQ(
+      Kept(document, u"ad", [&] { child(document.ById(u"c"), u"button"); }),
+      "");
+  EXPECT_EQ(Kept(document, u"ad", [&] { child(document.ById(u"d"), u"hr"); }),
+            "");
+}
+
+// Whether a radio button is indeterminate or valid goes by all of its group.
+TEST(StyleInvalidationTest, RadioButtons) {
+  const StyledDocument document(
+      u"<!DOCTYPE html><style>:invalid { left: 1px }</style>"
+      u"<fieldset id=a><input type=radio name=r id=b></fieldset><p id=c></p>");
+  Element& radio = *document->CreateElement(html_names::kXhtmlNamespace,
+                                            std::nullopt, u"input");
+  radio.SetAttributeWithoutValidation(u"type", u"radio");
+  radio.SetAttributeWithoutValidation(u"name", u"r");
+  radio.SetAttributeWithoutValidation(u"required", u"");
+  const auto expect_left = [&](std::string_view left) {
+    for (const std::u16string_view id : {u"a", u"b"}) {
+      EXPECT_EQ(ValuesOf(document.StyleOf(id), "left: 0px"), left);
+    }
+  };
+  expect_left("left: auto");
+  Insert(document.ById(u"c"), radio, nullptr);
+  expect_left("left: 1px");
+  Remove(radio);
+  expect_left("left: auto");
+}
+
 // Chrome's sheet has a rule for the button that is the first child of a select,
 // and a text area shows its placeholder while it has no text.
 TEST(StyleInvalidationTest, ChildrenThatOthersGoBy) {
@@ -589,6 +712,10 @@ TEST(StyleInvalidationTest, TextAndChildrenMoveTheVersion) {
       after([&] { Insert(document.ById(u"d"), child, &document.ById(u"f")); }),
       "+dfg");
   EXPECT_EQ(after([&] { Remove(child); }), "+dfg");
+  // What is drawn goes by the attribute.
+  EXPECT_EQ(after([&] { Set(document, u"d", u"viewBox", u"0 0 1 1"); }),
+            "+dfg");
+  EXPECT_EQ(after([&] { Set(document, u"d", u"x-y", u"1"); }), "dfg");
   // Text in no document has no box.
   Remove(e);
   EXPECT_EQ(after([&] { one.AppendData(u" four"); }), "dfg");
