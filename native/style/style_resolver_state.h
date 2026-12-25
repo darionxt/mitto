@@ -37,6 +37,7 @@
 #include "mitto/css/css_property.h"
 #include "mitto/css/css_value.h"
 #include "mitto/fonts/font_cache.h"
+#include "mitto/fonts/font_selector.h"
 #include "mitto/style/color_scheme_flags.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
@@ -103,6 +104,8 @@ class StyleResolverState {
    public:
     const bindings::RuntimeFeatureSet& features;
     fonts::FontCache& font_cache;
+    // Null if the document can have no faces of its own.
+    fonts::FontSelector* font_selector = nullptr;
     const ElementContext& element;
     // What the properties that do not inherit have before any rule.
     const ComputedStyle& initial_style;
@@ -144,6 +147,7 @@ class StyleResolverState {
     return options_.features;
   }
   fonts::FontCache& font_cache() const { return options_.font_cache; }
+  fonts::FontSelector* font_selector() const { return options_.font_selector; }
   const ElementContext& element() const { return options_.element; }
   const ComputedStyle& initial_style() const { return options_.initial_style; }
   const ComputedStyle& parent_style() const { return options_.parent_style; }

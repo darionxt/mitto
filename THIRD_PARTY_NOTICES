@@ -16778,6 +16778,8 @@ Files:
   native/fonts/character.cc
   native/fonts/character.h
   native/fonts/font_cache.cc
+  native/fonts/font_custom_platform_data.cc
+  native/fonts/font_custom_platform_data.h
   native/fonts/font_fallback_win.cc
   native/fonts/font_fallback_win.h
   native/fonts/font_platform_data.h
@@ -16892,6 +16894,9 @@ Copyright (C) 2008, 2009 Google Inc. All rights reserved.
 Copyright (c) 2006, 2007, 2008, 2009 Google Inc. All rights reserved.
 Copyright (C) 2006, 2007 Apple Computer, Inc.
 Copyright (c) 2006, 2007, 2008, 2009, 2012 Google Inc. All rights reserved.
+Copyright (C) 2007 Apple Computer, Inc.
+Copyright (c) 2007, 2008, 2009, Google Inc. All rights reserved.
+Copyright (C) 2010 Company 100, Inc.
 Copyright (c) 2006, 2007, 2008, 2009, 2010, 2012 Google Inc. All rights
     reserved.
 Copyright (c) 2006, 2007, 2008, Google Inc. All rights reserved.
@@ -17125,10 +17130,11 @@ Files:
   native/dom/xslt_unicode_sort.h
   native/fetch_rules.h
   native/fonts/alternate_font_family.h
-  native/fonts/font.cc
   native/fonts/font_cache.cc
   native/fonts/font_cache.h
   native/fonts/font_description.cc
+  native/fonts/font_fallback_list.cc
+  native/fonts/font_size_adjust.cc
   native/fonts/simple_font_data.cc
   native/header_rules.cc
   native/header_rules.h
@@ -17144,7 +17150,6 @@ Files:
   native/page/session_indexed_db.cc
   native/page/session_indexed_db.h
   native/page_host.cc
-  native/style/font_size_functions.cc
   native/style/style_font.cc
   native/style/style_font.h
   native/test/style/style_font_test.cc
@@ -17185,11 +17190,11 @@ Copyright (C) 2007, 2008, 2009 Apple Inc. All rights reserved.
 Copyright (C) 2006, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2007 Nicholas Shanks <webkit@nickshanks.com>
 Copyright (C) 2013 Google, Inc. All rights reserved.
-Copyright (C) 2006 Apple Computer, Inc.  All rights reserved.
 Copyright (C) 2007 Nicholas Shanks <contact@nickshanks.com>
 Copyright (C) 2008 Apple Inc. All rights reserved.
 Copyright (C) 2006, 2008 Apple Computer, Inc.  All rights reserved.
 Copyright (C) 2007-2008 Torch Mobile, Inc.
+Copyright (C) 2006 Apple Computer, Inc.  All rights reserved.
 Copyright (C) 2005, 2008, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2006 Alexey Proskuryakov
 
@@ -17618,9 +17623,17 @@ Files:
   native/encoding/text_encoding_registry.cc
   native/encoding/text_encoding_registry.h
   native/fonts/font_baseline.h
+  native/fonts/font_data.cc
+  native/fonts/font_data.h
+  native/fonts/font_data_for_range_set.h
   native/fonts/font_description.h
   native/fonts/font_orientation.h
+  native/fonts/font_selector.h
   native/fonts/font_width_variant.h
+  native/fonts/segmented_font_data.cc
+  native/fonts/segmented_font_data.h
+  native/fonts/unicode_range_set.cc
+  native/fonts/unicode_range_set.h
   native/geometry/path.cc
   native/geometry/path.h
   native/header_rules.h
@@ -17738,7 +17751,9 @@ Copyright (C) 2006, 2007, 2011 Apple Inc. All rights reserved.
 Copyright (C) 2007-2009 Torch Mobile, Inc.
 Copyright (C) 2004, 2006, 2007, 2008, 2009 Apple Inc. All rights reserved.
 Copyright (C) 2010 Apple Inc. All rights reserved.
+Copyright (C) 2008, 2009 Apple Inc. All rights reserved.
 Copyright (C) 2003, 2006, 2008 Apple Inc. All rights reserved.
+Copyright (C) 2007, 2008, 2011 Apple Inc. All rights reserved.
 Copyright (C) 2003, 2006, 2009 Apple Inc. All rights reserved.
     2006 Rob Buis <buis@kde.org>
 Copyright (C) 2007-2008 Torch Mobile, Inc.
@@ -18018,7 +18033,9 @@ Files:
   native/dom/window.cc
   native/encoding/html_meta_charset_parser.cc
   native/encoding/html_meta_charset_parser.h
-  native/fonts/font_description.h
+  native/fonts/font_selection_algorithm.cc
+  native/fonts/font_selection_algorithm.h
+  native/fonts/font_selection_types.h
   native/fonts/open_type_vertical_data.cc
   native/fonts/open_type_vertical_data.h
   native/page/page_isolate.cc
@@ -19163,9 +19180,14 @@ Files:
   native/dom/xslt_processor.h
   native/encoding/text_resource_decoder.cc
   native/encoding/text_resource_decoder.h
+  native/fonts/custom_font_data.cc
+  native/fonts/custom_font_data.h
   native/fonts/font.cc
   native/fonts/font.h
   native/fonts/font_description.h
+  native/fonts/font_fallback_list.h
+  native/fonts/font_size_adjust.cc
+  native/fonts/font_size_adjust.h
   native/fonts/shape_result.cc
   native/fonts/simple_font_data.h
   native/http_header_map.cc
@@ -19876,6 +19898,16 @@ Copyright 2013 the V8 project authors. All rights reserved.
 
 Use of this source code is governed by a BSD-style license that can be
 found in the file v8/LICENSE of Chromium's source tree.
+
+================================================================================
+Files:
+  native/dom/css_pseudo_element.cc
+  native/dom/css_pseudo_element.h
+
+Copyright 2025 Chromium Authors
+
+Use of this source code is governed by a BSD-style license that can be
+found in the LICENSE file of Chromium's source tree.
 
 ================================================================================
 Licence file: //net/third_party/mozilla_security_manager/LICENSE
@@ -22943,9 +22975,14 @@ Files of mitto:
   native/dom/xslt_processor.h
   native/encoding/text_resource_decoder.cc
   native/encoding/text_resource_decoder.h
+  native/fonts/custom_font_data.cc
+  native/fonts/custom_font_data.h
   native/fonts/font.cc
   native/fonts/font.h
   native/fonts/font_description.h
+  native/fonts/font_fallback_list.h
+  native/fonts/font_size_adjust.cc
+  native/fonts/font_size_adjust.h
   native/fonts/shape_result.cc
   native/fonts/simple_font_data.h
   native/http_header_map.cc

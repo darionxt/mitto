@@ -598,12 +598,13 @@ void StyleEngine::UpdateInitialStyles() {
                                       ColorSchemeFlags::kNormal);
   StyleFontDescription description = builder.GetFontDescription();
   description.locale = initial_style_inputs_->content_language;
-  builder.SetFont(
-      base::MakeRefCounted<StyleFont>(std::move(description), GetFontCache()));
+  builder.SetFont(base::MakeRefCounted<StyleFont>(
+      std::move(description), GetFontCache(), GetFontSelector()));
   builder.SetUserModify(initial_style_inputs_->design_mode
                             ? EUserModify::kReadWrite
                             : EUserModify::kReadOnly);
-  FontBuilder(builder, GetFontCache(), initial_style_inputs_->quirks_mode)
+  FontBuilder(builder, GetFontCache(), initial_style_inputs_->quirks_mode,
+              GetFontSelector())
       .CreateInitialFont();
   initial_element_style_ = builder.BuildStyle();
 }

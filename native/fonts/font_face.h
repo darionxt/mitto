@@ -44,6 +44,9 @@ class FontFace : public base::RefCounted<FontFace> {
   uint32_t index() const { return index_; }
   const FaceNumbers& numbers() const { return numbers_; }
 
+  // The named instance at `index` of this variable font.
+  scoped_refptr<const FontFace> GetInstance(uint32_t index) const;
+
   // Whether the face draws emoji in colour, which is what Blink asks of its
   // tables.
   bool HasColorGlyphs() const { return index_ == table_->emoji_face(); }
