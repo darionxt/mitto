@@ -258,6 +258,11 @@ class ComputedStyleGetters : public ComputedStyleBase {
   // Whether the element is inert, by the HTML Standard's rules or by an
   // `interactivity: inert` that it has or inherits.
   bool IsInert() const { return IsHTMLInert() || IsCSSInert(); }
+  // The user-modify that an element of the style has: an inert one is
+  // read-only.
+  EUserModify UsedUserModify() const {
+    return IsInert() ? EUserModify::kReadOnly : UserModify();
+  }
   // Whether an element of the style can have the focus: Blink's rule, by
   // which `visibility: hidden` keeps the focus away too.
   bool IsFocusable() const {

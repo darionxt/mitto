@@ -167,6 +167,12 @@ def test_chromium_notice_in_line_comments() -> None:
     )
 
 
+def test_a_notice_ends_before_the_start_of_a_block_comment_on_its_line() -> None:
+    file = CHROMIUM_FILE.replace("LICENSE file.\n", "LICENSE file./*\n")
+
+    assert upstream_notices.notices_in(file, ".cc") == upstream_notices.notices_in(CHROMIUM_FILE, ".cc")
+
+
 def test_notice_in_a_block_comment_drops_the_stars() -> None:
     assert upstream_notices.notices_in(BSD_FILE, ".h") == (BSD,)
 
