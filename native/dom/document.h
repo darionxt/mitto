@@ -1638,6 +1638,10 @@ class Document : public Node {
   // Its window's frames wait for its autofocus candidates, if any, while it
   // is the window's document.
   void AutofocusCandidatesChanged();
+  // UpdateStyleAndLayoutTree(). If `is_for_one_element`, whose style a script
+  // reads, it lays out only for images that wait for the size of a container,
+  // as the script can tell from an anchored box whether it was laid out.
+  void UpdateLayoutTreeAndImages(bool is_for_one_element);
   // What RequestLayoutInFrame() asked for.
   void UpdateLayoutInFrame();
   // Whether `element` or one around it has got a style since the last update

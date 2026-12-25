@@ -128,6 +128,8 @@ class StyleImages final : public cppgc::GarbageCollected<StyleImages> {
   // Layout has given `container` its size. The styles that waited for it are
   // final, or are of no use if `has_other_styles`, and the new ones come next.
   void DidSizeContainer(Element& container, bool has_other_styles);
+  // Whether some style waits for DidSizeContainer().
+  bool HasWaiting() const { return !waiting_styles_.empty(); }
   // Those that still wait are in containers that layout gives no size.
   void Load();
   // Whether `style` names something that Add() has not had yet.

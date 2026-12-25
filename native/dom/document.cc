@@ -1947,6 +1947,10 @@ StyleEngine& Document::EnsureStyleEngine(const PageStart& start,
 }
 
 void Document::UpdateStyleAndLayoutTree() {
+  UpdateLayoutTreeAndImages(/*is_for_one_element=*/false);
+}
+
+void Document::UpdateLayoutTreeAndImages(bool is_for_one_element) {
   if (!IsCurrentDocumentOfItsWindow() || IsInFrameWithoutBox()) {
     // Shutdown() drops them once the window has another document, which shows
     // only here, as does the loss of the box around them.
@@ -1964,7 +1968,9 @@ void Document::UpdateStyleAndLayoutTree() {
     style_image_names_->ForgetNewNames();
   }
   box_tree_->Update();
-  const bool goes_by_layout = style_engine_->StyleAffectedByLayout();
+  const bool goes_by_layout =
+      style_engine_->StyleAffectedByLayout() &&
+      (!is_for_one_element || box_tree_->HasImagesThatWait());
   if (goes_by_layout) {
     // As UpdateStyleAndLayout() goes on, which Blink calls here.
     box_tree_->Layout(style_engine_->InitialContainingBlockSize());
@@ -2215,10 +2221,10 @@ void Document::UpdateStyleAndLayoutTreeForElement(
   engine.EnsureComputedStyle(element);
   // Blink brings every style up to date here if that of the element, or of one
   // around it, is out of date, and so loads the images before whatever its
-  // caller, a script, asks for next.
+  // caller, a script, asks for next. It lays out only as told below.
   if (NamesStyleImages() &&
       (style_image_names_->HasNewNames() || HasNewStyleImages(element))) {
-    UpdateStyleAndLayoutTree();
+    UpdateLayoutTreeAndImages(/*is_for_one_element=*/true);
     engine.EnsureComputedStyle(element);
   }
   // Only now, as that update can drop the style that this points to.

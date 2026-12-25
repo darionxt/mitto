@@ -127,9 +127,10 @@ def test_the_first_style_of_a_document_that_goes_by_a_size_is_a_pseudo_elements(
 
 
 def test_a_pseudo_element_tries_its_fallback_as_an_image_loads(program: str) -> None:
-    # The case "a pseudo-element" of tests/anchor_cases.js, with another image before each read, whose URL is not valid
-    # and so changes nothing. The read has the image load first. That lays the document out, which drops the style that
-    # the pseudo-element had before its fallback, and AddressSanitizer tells of a pointer to it.
+    # The case "a pseudo-element" of tests/anchor_cases.js, with another image before each read, which loads first. Its
+    # URL is not valid, so it changes nothing. The first image must not lay the document out, as the fallback would show.
+    # The others wait for the size of a container, so the document is laid out for them. That drops the style that the
+    # pseudo-element had before its fallback, and AddressSanitizer tells of a pointer to it.
     record = _evaluate(
         program,
         """(() => {
@@ -141,10 +142,16 @@ def test_a_pseudo_element_tries_its_fallback_as_an_image_loads(program: str) -> 
             #a::after { content: ""; position: absolute; width: 10px; height: 10px; top: 0;
               left: anchor(--a right, 3px) }
             #a.c::before { width: 60px }</style>
-            <div style="position: relative; width: 400px; height: 300px"><div id=a></div></div>`;
+            <div id=root style="position: relative; width: 400px; height: 300px"><div id=a></div></div>`;
           const a = document.getElementById("a");
+          const root = document.getElementById("root");
           const read = () => {
-            a.style.backgroundImage = `url(http://a:b:c/${record.length})`;
+            let named = a;
+            if (record.length) {
+              root.insertAdjacentHTML("beforeend", "<div style='container-type: inline-size'><i></i></div>");
+              named = root.lastChild.firstChild;
+            }
+            named.style.backgroundImage = `url(http://a:b:c/${record.length})`;
             record.push([getComputedStyle(a, "::before").positionArea, getComputedStyle(a, "::after").left]);
           };
           const record = [];

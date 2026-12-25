@@ -202,6 +202,9 @@ class BoxTree final : public cppgc::GarbageCollected<BoxTree> {
   bool UpdateLastSuccessfulFallbacks();
   // Whether some box had fallbacks to choose from at that time.
   bool HasPositionTryFallbacks() const { return has_position_try_fallbacks_; }
+  // Whether, after Update(), some of the images that LoadImages() is to load
+  // wait for Layout().
+  bool HasImagesThatWait() const;
   // Loads the images that the styles since the last call name, after Update()
   // and the Layout() that the styles go by, if they do.
   void LoadImages();

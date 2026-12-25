@@ -580,6 +580,10 @@ bool BoxTree::UpdateLastSuccessfulFallback(Element& element) {
   return true;
 }
 
+bool BoxTree::HasImagesThatWait() const {
+  return style_images_ && style_images_->HasWaiting();
+}
+
 void BoxTree::LoadImages() {
   // Blink loads each image amid the update. Here the boxes come first, since a
   // load may tell the page of things.
