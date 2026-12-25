@@ -8,16 +8,25 @@
 
 #include <stdint.h>
 
+#include <vector>
+
 #include "base/containers/span.h"
 #include "mitto/fonts/font_face.h"
 
 namespace mitto::fonts {
 
-// The change of a glyph's advance in whole units, a half up. `table` is the
-// font's `HVAR`, and `place` has the font's place on each of its axes, by which
-// 16384 is an axis's end. What the table does not have or say changes nothing.
+// How much of a change counts in each region of the font's axes that `table`,
+// the font's `HVAR`, tells changes for. `place` has the font's place on each
+// axis, by which 16384 is an axis's end. No glyph has a say in it, so that a
+// font at one place needs it once.
+std::vector<double> GetRegionShares(base::span<const uint8_t> table,
+                                    base::span<const int> place);
+
+// The change of a glyph's advance in whole units, a half up. `shares` are those
+// of GetRegionShares() for the same table. What the table does not have or say
+// changes nothing.
 int32_t GetAdvanceVariation(base::span<const uint8_t> table,
-                            base::span<const int> place,
+                            base::span<const double> shares,
                             Glyph glyph);
 
 }  // namespace mitto::fonts

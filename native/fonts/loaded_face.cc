@@ -63,6 +63,14 @@ base::span<const uint8_t> GetBytes(hb_blob_t* blob) {
   return base::as_bytes(UNSAFE_BUFFERS(base::span(data, length)));
 }
 
+// Where the font is on each of its axes, by which 16384 is an axis's end.
+base::span<const int> GetPlace(hb_font_t& font) {
+  unsigned int axes = 0;
+  const int* const place = hb_font_get_var_coords_normalized(&font, &axes);
+  // SAFETY: HarfBuzz gives the count of the coordinates with them.
+  return UNSAFE_BUFFERS(base::span(place, axes));
+}
+
 // The numbers of two bytes in one of the font's tables.
 class Table {
  public:
@@ -188,6 +196,8 @@ LoadedFace::LoadedFace(hb_face_t& face,
       font_(std::move(font)),
       plain_font_(hb_font_create(&face)),
       advance_variations_(hb_face_reference_table(&face, FontTag("HVAR"))),
+      region_shares_(GetRegionShares(GetBytes(advance_variations_.get()),
+                                     GetPlace(*font_))),
       bitmap_index_(hb_face_reference_table(&face, FontTag("CBLC"))),
       bitmaps_(hb_face_reference_table(&face, FontTag("CBDT"))),
       advance_heights_(LoadAdvanceHeights(Table(face, FontTag("vhea")).bytes(),
@@ -244,13 +254,9 @@ int32_t LoadedFace::GetAdvance(Glyph glyph) const {
     // HarfBuzz takes the advance from the varied outline.
     return hb_font_get_glyph_h_advance(font_.get(), glyph);
   }
-  unsigned int axes = 0;
-  const int* const place =
-      hb_font_get_var_coords_normalized(font_.get(), &axes);
-  // SAFETY: HarfBuzz gives the count of the coordinates with them.
-  const auto coordinates = UNSAFE_BUFFERS(base::span(place, axes));
-  return std::max(0, hb_font_get_glyph_h_advance(plain_font_.get(), glyph) +
-                         GetAdvanceVariation(variations, coordinates, glyph));
+  return std::max(0,
+                  hb_font_get_glyph_h_advance(plain_font_.get(), glyph) +
+                      GetAdvanceVariation(variations, region_shares_, glyph));
 }
 
 TypoHeights LoadedFace::GetTypoHeights() const {
@@ -316,15 +322,16 @@ LoadedFace::Heights LoadedFace::ReadHeights() const {
   const Table os2(*hb_font_get_face(font_.get()), FontTag("OS/2"));
   // The first version that has the heights of the letters.
   if (os2.Unsigned(0) >= 2) {
-    heights.x_height = os2.Signed(86);
-    if (heights.x_height) {
-      heights.x_height += GetVariation(font_.get(), HB_OT_METRICS_TAG_X_HEIGHT);
-    }
-    heights.cap_height = os2.Signed(88);
-    if (heights.cap_height) {
-      heights.cap_height +=
-          GetVariation(font_.get(), HB_OT_METRICS_TAG_CAP_HEIGHT);
-    }
+    // Skrifa varies a height of 0 too. What DirectWrite does with one was not
+    // measured.
+    const auto read = [&](size_t offset, hb_ot_metrics_tag_t tag) {
+      const int32_t height = os2.Signed(offset);
+      return height == 0 && engine_ == FontEngine::kDirectWrite
+                 ? 0
+                 : height + GetVariation(font_.get(), tag);
+    };
+    heights.x_height = read(86, HB_OT_METRICS_TAG_X_HEIGHT);
+    heights.cap_height = read(88, HB_OT_METRICS_TAG_CAP_HEIGHT);
   }
   if (engine_ == FontEngine::kDirectWrite) {
     SetLineForDirectWrite(heights);

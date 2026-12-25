@@ -34,17 +34,21 @@ constexpr float kLetterSlack = 0.0003f;
 // The size at which a pixel is a unit of the fonts.
 constexpr float kUnitsSize = 1000;
 
-scoped_refptr<const LoadedFace> LoadFace(std::string_view name,
-                                         std::optional<float> weight = {}) {
+scoped_refptr<const LoadedFace> LoadFace(hb_face_t& file,
+                                         std::optional<float> weight) {
   // The weight is the first axis of all of these fonts.
   std::vector<float> place;
   if (weight) {
     place.push_back(*weight);
   }
-  scoped_refptr<const LoadedFace> face =
-      LoadedFace::Create(*CreateLoadedFace(name), place);
+  scoped_refptr<const LoadedFace> face = LoadedFace::Create(file, place);
   CHECK(face);
   return face;
+}
+
+scoped_refptr<const LoadedFace> LoadFace(std::string_view name,
+                                         std::optional<float> weight = {}) {
+  return LoadFace(*CreateLoadedFace(name), weight);
 }
 
 // `file` with the images of "sbix", whose glyphs are in the same order.
@@ -360,6 +364,14 @@ TEST(LoadedFaceTest, LinesBetweenMasters) {
   // No table says that its heights change.
   CheckLine(*LoadFace("variable-plain", 700),
             {kUnitsSize, 1153, 923, 463, 671});
+  // Chrome was not asked about these, whose letters have no height at 400.
+  // Fontations takes what the variations add for one, by its source.
+  for (std::string_view name : {"avar2", "cff2"}) {
+    SCOPED_TRACE(name);
+    const hb::unique_ptr<hb_face_t> file = CreateFileWithoutLetterHeights(name);
+    CheckLine(*LoadFace(*file, 550), {kUnitsSize, 1249, 968, 21, 31});
+    CheckLine(*LoadFace(*file, 700), {kUnitsSize, 1344, 1029, 41, 61});
+  }
 }
 
 // How wide a text field is, as Chrome gave it, by the rule of Blink's

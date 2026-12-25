@@ -114,9 +114,11 @@ class LoadedFace final : public FontFace {
   float MeasureLetter(uint32_t character, float size) const;
 
   const hb::unique_ptr<hb_font_t> font_;
-  // The font as its file has it before any variation, and what its `HVAR` adds.
+  // The font as its file has it before any variation, and what its `HVAR` adds
+  // at `font_`'s place.
   const hb::unique_ptr<hb_font_t> plain_font_;
   const hb::unique_ptr<hb_blob_t> advance_variations_;
+  const std::vector<double> region_shares_;
   // The font's glyphs as images, and where each of these is.
   const hb::unique_ptr<hb_blob_t> bitmap_index_;
   const hb::unique_ptr<hb_blob_t> bitmaps_;

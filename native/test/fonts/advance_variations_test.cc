@@ -134,29 +134,34 @@ constexpr auto kTable = std::to_array<uint8_t>({
     2,
 });
 
+int32_t GetChange(base::span<const uint8_t> table,
+                  base::span<const int> place,
+                  Glyph glyph) {
+  return GetAdvanceVariation(table, GetRegionShares(table, place), glyph);
+}
+
 }  // namespace
 
 TEST(AdvanceVariationsTest, LongChangesAndMappedGlyphs) {
-  EXPECT_EQ(34999, GetAdvanceVariation(kTable, kPlace, 0));
-  EXPECT_EQ(-34999, GetAdvanceVariation(kTable, kPlace, 1));
-  EXPECT_EQ(-1, GetAdvanceVariation(kTable, kPlace, 2));
+  EXPECT_EQ(34999, GetChange(kTable, kPlace, 0));
+  EXPECT_EQ(-34999, GetChange(kTable, kPlace, 1));
+  EXPECT_EQ(-1, GetChange(kTable, kPlace, 2));
   // Those past the map's end are as its last one.
-  EXPECT_EQ(-1, GetAdvanceVariation(kTable, kPlace, 3));
-  EXPECT_EQ(-1, GetAdvanceVariation(kTable, kPlace, 0xFFFF));
+  EXPECT_EQ(-1, GetChange(kTable, kPlace, 3));
+  EXPECT_EQ(-1, GetChange(kTable, kPlace, 0xFFFF));
 }
 
 TEST(AdvanceVariationsTest, PlacesOutsideTheRegions) {
   constexpr int kDefaults[] = {0, 0};
   constexpr int kBeforeTheStart[] = {-16384, -16384};
   for (Glyph glyph = 0; glyph < 4; ++glyph) {
-    EXPECT_EQ(0, GetAdvanceVariation(kTable, kDefaults, glyph));
-    EXPECT_EQ(0, GetAdvanceVariation(kTable, kBeforeTheStart, glyph));
-    EXPECT_EQ(0, GetAdvanceVariation(kTable, {}, glyph));
+    EXPECT_EQ(0, GetChange(kTable, kDefaults, glyph));
+    EXPECT_EQ(0, GetChange(kTable, kBeforeTheStart, glyph));
+    EXPECT_EQ(0, GetChange(kTable, {}, glyph));
   }
   // An axis that the place does not have is at its default.
-  EXPECT_EQ(35000,
-            GetAdvanceVariation(kTable, base::span(kPlace).first(1u), 0));
-  EXPECT_EQ(0, GetAdvanceVariation(kTable, base::span(kPlace).first(1u), 2));
+  EXPECT_EQ(35000, GetChange(kTable, base::span(kPlace).first(1u), 0));
+  EXPECT_EQ(0, GetChange(kTable, base::span(kPlace).first(1u), 2));
 }
 
 // The sanitizer lets none of these through. Whatever a table says, though, the
@@ -168,7 +173,7 @@ TEST(AdvanceVariationsTest, BrokenTables) {
     // past the end.
     const std::vector<uint8_t> start(table.begin(), table.begin() + size);
     for (Glyph glyph = 0; glyph < 4; ++glyph) {
-      GetAdvanceVariation(start, kPlace, glyph);
+      GetChange(start, kPlace, glyph);
     }
   }
   for (size_t place = 0; place < table.size(); ++place) {
@@ -176,11 +181,21 @@ TEST(AdvanceVariationsTest, BrokenTables) {
       std::vector<uint8_t> broken = table;
       broken[place] = value;
       for (Glyph glyph = 0; glyph < 4; ++glyph) {
-        GetAdvanceVariation(broken, kPlace, glyph);
+        GetChange(broken, kPlace, glyph);
       }
     }
   }
-  EXPECT_EQ(0, GetAdvanceVariation({}, kPlace, 0));
+  EXPECT_EQ(0, GetChange({}, kPlace, 0));
+  // The counts of the axes and of the regions, first far more than the table
+  // has bytes for, then many regions without an axis.
+  EXPECT_EQ(2u, GetRegionShares(table, kPlace).size());
+  std::vector<uint8_t> broken = table;
+  const base::span<uint8_t> counts = base::span(broken).subspan(36u, 4u);
+  std::ranges::fill(counts, uint8_t{0xFF});
+  EXPECT_TRUE(GetRegionShares(broken, kPlace).empty());
+  std::ranges::fill(counts.first(2u), uint8_t{0});
+  EXPECT_TRUE(GetRegionShares(broken, kPlace).empty());
+  EXPECT_EQ(0, GetChange(broken, kPlace, 0));
 }
 
 }  // namespace mitto::fonts

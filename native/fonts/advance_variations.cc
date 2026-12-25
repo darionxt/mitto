@@ -11,6 +11,9 @@ namespace mitto::fonts {
 
 namespace {
 
+// The counts of the axes and of the regions, which stand before the regions.
+constexpr size_t kRegionsHeaderSize = 4;
+
 // How many bytes a region's start, peak and end on an axis take.
 constexpr size_t kAxisSize = 6;
 
@@ -66,15 +69,12 @@ double GetShareOnAxis(int start, int peak, int end, int place) {
 
 // The same on all axes of the region.
 double GetShare(base::span<const uint8_t> regions,
-                uint32_t region,
+                size_t axes,
+                size_t region,
                 base::span<const int> place) {
-  const size_t axes = ReadUnsigned(regions, 0, 2);
-  if (region >= ReadUnsigned(regions, 2, 2)) {
-    return 0;
-  }
   double share = 1;
   for (size_t axis = 0; axis < axes && share != 0; ++axis) {
-    const size_t at = 4 + (region * axes + axis) * kAxisSize;
+    const size_t at = kRegionsHeaderSize + (region * axes + axis) * kAxisSize;
     share *= GetShareOnAxis(
         ReadSigned(regions, at, 2), ReadSigned(regions, at + 2, 2),
         ReadSigned(regions, at + 4, 2), axis < place.size() ? place[axis] : 0);
@@ -84,11 +84,29 @@ double GetShare(base::span<const uint8_t> regions,
 
 }  // namespace
 
+std::vector<double> GetRegionShares(base::span<const uint8_t> table,
+                                    base::span<const int> place) {
+  const base::span<const uint8_t> regions = Follow(Follow(table, 4), 2);
+  const size_t axes = ReadUnsigned(regions, 0, 2);
+  if (axes == 0 || regions.size() < kRegionsHeaderSize) {
+    return {};
+  }
+  // Whatever the table says, it has no more than its bytes hold.
+  const size_t count = std::min<size_t>(
+      ReadUnsigned(regions, 2, 2),
+      (regions.size() - kRegionsHeaderSize) / (axes * kAxisSize));
+  std::vector<double> shares;
+  shares.reserve(count);
+  for (size_t region = 0; region < count; ++region) {
+    shares.push_back(GetShare(regions, axes, region, place));
+  }
+  return shares;
+}
+
 int32_t GetAdvanceVariation(base::span<const uint8_t> table,
-                            base::span<const int> place,
+                            base::span<const double> shares,
                             Glyph glyph) {
   const base::span<const uint8_t> store = Follow(table, 4);
-  const base::span<const uint8_t> regions = Follow(store, 2);
   const Row row = FindRow(Follow(table, 8), glyph);
   if (row.set >= ReadUnsigned(store, 6, 2)) {
     return 0;
@@ -108,9 +126,9 @@ int32_t GetAdvanceVariation(base::span<const uint8_t> table,
   double change = 0;
   for (size_t i = 0; i < count; ++i) {
     const size_t size = i < long_count ? 2 * short_size : short_size;
-    if (const int32_t whole = ReadSigned(set, at, size)) {
-      change +=
-          whole * GetShare(regions, ReadUnsigned(set, 6 + i * 2, 2), place);
+    const uint32_t region = ReadUnsigned(set, 6 + i * 2, 2);
+    if (region < shares.size()) {
+      change += ReadSigned(set, at, size) * shares[region];
     }
     at += size;
   }

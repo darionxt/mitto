@@ -30,7 +30,8 @@ std::vector<uint8_t> BytesOf(std::initializer_list<uint16_t> numbers) {
 }
 
 // Images of 1 by 1 for 10 px, of glyphs 1 to 14 but for a few, in four parts.
-std::vector<uint8_t> MakeIndex() {
+// `closing_glyph` is that of the entry after the last glyph of the third part.
+std::vector<uint8_t> MakeIndex(uint16_t closing_glyph = 0xFFFF) {
   return BytesOf({
       // The version and the count of strikes.
       3,
@@ -110,7 +111,7 @@ std::vector<uint8_t> MakeIndex() {
       0,
       9,
       14,
-      0,
+      closing_glyph,
       28,
       // Images of one size with shared metrics, 13 px wide, of glyphs 10 and 14
       // alone.
@@ -165,6 +166,22 @@ TEST(BitmapAdvancesTest, FormsOfTheIndex) {
               MeasureBitmapAdvance(index, images, glyph, 20).value_or(kNone));
     ++glyph;
   }
+}
+
+// The entry after a list's last glyph says where that one's image ends. The
+// search meets it too, by whatever glyph it has.
+TEST(BitmapAdvancesTest, LastGlyphOfAList) {
+  const std::vector<uint8_t> images = MakeImages();
+  const auto measure = [&images](uint16_t closing_glyph, Glyph glyph) {
+    return MeasureBitmapAdvance(MakeIndex(closing_glyph), images, glyph, 10);
+  };
+  for (uint16_t closing_glyph : {0, 9, 10}) {
+    SCOPED_TRACE(std::to_string(closing_glyph));
+    EXPECT_EQ(9, measure(closing_glyph, 5));
+  }
+  EXPECT_EQ(std::nullopt, measure(0, 9));
+  EXPECT_EQ(std::nullopt, measure(9, 9));
+  EXPECT_EQ(10, measure(10, 9));
 }
 
 // A glyph whose PNG is empty, or not all there, is as wide as the font says.

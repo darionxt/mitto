@@ -64,19 +64,30 @@ std::optional<size_t> FindStrike(base::span<const uint8_t> index, float size) {
   return best;
 }
 
-// The place of a glyph in the list of those that a sparse subtable has.
+// The place of a glyph in the list of those that a sparse subtable has. This is
+// binary_search_by() of Rust's slices, which goes on after a match, so that it
+// may end at an entry behind that is out of order.
 std::optional<size_t> FindInList(base::span<const uint8_t> index,
                                  size_t list,
                                  size_t count,
                                  size_t entry_size,
                                  Glyph glyph) {
-  count = std::min(count, index.size() / entry_size);
-  for (size_t i = 0; i < count; ++i) {
-    if (ReadUnsigned(index, list + i * entry_size, 2) == glyph) {
-      return i;
-    }
+  if (count == 0 || list > index.size() ||
+      count > (index.size() - list) / entry_size) {
+    return std::nullopt;
   }
-  return std::nullopt;
+  const auto glyph_at = [&](size_t place) {
+    return ReadUnsigned(index, list + place * entry_size, 2);
+  };
+  size_t place = 0;
+  for (size_t size = count; size > 1;) {
+    const size_t half = size / 2;
+    if (glyph_at(place + half) <= glyph) {
+      place += half;
+    }
+    size -= half;
+  }
+  return glyph_at(place) == glyph ? std::optional(place) : std::nullopt;
 }
 
 // BitmapSize::location(), for the part of the index at `subtable`, whose first
@@ -112,10 +123,13 @@ std::optional<Location> FindInSubtable(base::span<const uint8_t> index,
       location.end = offset(10 + place * 2, 2);
       return location;
     case 4: {
+      // One more entry says where the last image ends. Chrome runs read-fonts'
+      // bitmap.rs, which looks at that entry too, so that it does not find the
+      // last glyph where the entry has a lower one, such as 0.
+      const size_t glyphs = ReadUnsigned(index, subtable + 8, 4);
       const std::optional<size_t> found =
-          FindInList(index, subtable + 12, ReadUnsigned(index, subtable + 8, 4),
-                     /*entry_size=*/4, glyph);
-      if (!found) {
+          FindInList(index, subtable + 12, glyphs + 1, /*entry_size=*/4, glyph);
+      if (!found || *found == glyphs) {
         return std::nullopt;
       }
       location.start = offset(14 + *found * 4, 2);

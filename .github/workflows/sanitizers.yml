@@ -255,10 +255,10 @@ jobs:
           while read -r file; do
             case "$file" in
               # The tree builder and the tokenizer that it runs, the XML parsers, with the bridge to the Rust xml crate
-              # and the code that builds their trees, XPath, the code that drives libxslt, what reads a page's own
-              # fonts, the fuzz targets with their dictionaries and seeds, what runs them, and the export, which pins V8,
-              # libxml2, libxslt, the Rust xml crate and HarfBuzz. Not native/dom/BUILD.gn, which nearly every change to
-              # the Runtime touches.
+              # and the code that builds their trees, XPath, the code that drives libxslt, what reads a page's own fonts
+              # and shapes text in them, the fuzz targets with their dictionaries and seeds, what runs them, and the
+              # export, which pins V8, libxml2, libxslt, the Rust xml crate and HarfBuzz. Not native/dom/BUILD.gn, which
+              # nearly every change to the Runtime touches.
               native/dom/html_tree_builder.* | native/html/* | \
                 native/dom/libxml_tree_builder.* | native/dom/xml_tree_builder.* | native/dom/xml_dom_builder.* | \
                 native/dom/xml_errors.* | native/xml/* | \
@@ -269,7 +269,8 @@ jobs:
                 native/test/xslt_fuzzer.* | native/test/xslt_corpus/* | \
                 native/fonts/advance_variations.* | native/fonts/bitmap_advances.* | \
                 native/fonts/font_custom_platform_data.* | native/fonts/font_format_check.* | \
-                native/fonts/loaded_face.* | native/fonts/open_type_* | native/fonts/table_bytes.h | \
+                native/fonts/harfbuzz_* | native/fonts/loaded_face.* | native/fonts/open_type_* | \
+                native/fonts/table_bytes.h | \
                 native/test/loaded_font_fuzzer.* | native/test/loaded_font_corpus/* | \
                 .github/fuzz.sh | tools/workspace/*)
                 echo "$file changes what runtime-fuzz fuzzes."
