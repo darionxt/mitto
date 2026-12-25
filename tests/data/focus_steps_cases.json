@@ -12,6 +12,7 @@
   "close() of a dialog gives the focus back only if it was modal or holds the focus": "[string:a,string:p,string:o]",
   "a listener of the focus that close() gives back": "[string:p,boolean:false,string:blur>a,string:focusout>a,string:focus>o,string:blur>o,string:focusout>o,string:focus>p,string:focusin>p]",
   "showModal() makes the rest of the document inert": "[string:a,boolean:true,string:o:a,string:i:a,string:a:a,string:o]",
+  "a modal dialog escapes the inertness of its parent, but not its own": "[string:a1,string:a1,string:BODY,string:BODY,string:a3,string:a3]",
   "the modal dialog that opened last is the one that is not inert": "[string:a2,string:a2,string:a1,string:a1]",
   "a modal dialog that leaves the document": "[string:BODY,boolean:true,null,string:o,string:blur>a,string:focusout>a,string:focus>o,string:focusin>o]",
   "a modal dialog in a frame makes nothing outside its document inert": "[string:f,string:a,string:o,string:BODY,string:o,string:BODY,string:f,string:a]",
@@ -25,6 +26,7 @@
   "a popover whose type changes gives the focus back": "[string:a,string:o,boolean:false]",
   "a popover that leaves the document gives no focus back": "string:BODY",
   "a listener of the focus that hides the popover as it shows": "[string:a,boolean:false,string:BODY,string:beforetoggle:closed>open,string:beforetoggle:open>closed,string:toggle:open>closed,string:toggle:closed>open,string:blur>o,string:focusout>o,string:focus>a,string:focusin>a,string:blur>a,string:focusout>a]",
+  "a listener of the focus that moves the popover to a frame, which then goes": "[boolean:true,boolean:false,string:closed>open]",
   "a dialog that shows as a popover runs the dialog focusing steps": "[string:b,string:o]",
   "a command that shows and hides a popover": "[string:a,string:c]",
   "reportValidity() of a control focuses it": "[boolean:true,string:o,boolean:false,string:a,string:blur>o,string:focusout>o,string:focus>a,string:focusin>a]",
@@ -32,6 +34,7 @@
   "reportValidity() of a form focuses its first invalid control that can have the focus": "[boolean:false,string:a,string:h,string:c,string:a,string:b]",
   "requestSubmit() focuses the first invalid control and submits nothing": "[boolean:false,string:a]",
   "a form whose invalid controls can't have the focus": "[boolean:false,string:BODY]",
+  "a listener of the focus that moves the form to a document without a window": "[boolean:false,boolean:true,string:BODY]",
   "the validation anchor of a form-associated custom element": "[boolean:false,string:c/inner]",
   "an invalid custom element that delegates its focus": "[boolean:false,string:c/inner]"
  },

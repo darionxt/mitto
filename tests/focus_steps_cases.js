@@ -182,6 +182,22 @@
         return results;
       }));
 
+  await run("a modal dialog escapes the inertness of its parent, but not its own", () =>
+    holding(
+      "<div inert><dialog id=d1><input id=a1></dialog><dialog id=d2 inert><input id=a2></dialog>" +
+        "<dialog id=d3 style=interactivity:inherit><input id=a3></dialog></div>",
+      ($) => {
+        const results = [];
+        for (const n of [1, 2, 3]) {
+          $("d" + n).showModal();
+          results.push(active());
+          $("a" + n).focus();
+          results.push(active());
+          $("d" + n).close();
+        }
+        return results;
+      }));
+
   await run("the modal dialog that opened last is the one that is not inert", () =>
     holding("<dialog id=d1><input id=a1></dialog><dialog id=d2><input id=a2></dialog>", ($) => {
       $("d1").showModal();
@@ -321,6 +337,21 @@
       return [...shown, active(), ...toggles, ...events];
     }));
 
+  await run("a listener of the focus that moves the popover to a frame, which then goes", () =>
+    holding("<div id=p popover=manual><input id=a autofocus></div><iframe id=f></iframe>", async ($, events, div) => {
+      const popover = $("p");
+      const frame = $("f");
+      const toggles = [];
+      popover.addEventListener("toggle", (e) => toggles.push(`${e.oldState}>${e.newState}`));
+      $("a").addEventListener("focus", () => frame.contentDocument.body.append(popover), { once: true });
+      popover.showPopover();
+      const moved = popover.ownerDocument !== document;
+      div.append(popover);
+      frame.remove();
+      await frames();
+      return [moved, popover.matches(":popover-open"), ...toggles];
+    }));
+
   await run("a dialog that shows as a popover runs the dialog focusing steps", () =>
     holding(
       "<button id=o>o</button><dialog id=d popover><div id=n tabindex=-1></div><button id=b>b</button></dialog>",
@@ -384,6 +415,17 @@
       "<form id=f><input id=h1 name=first-hidden required hidden><select id=h2 name=second-hidden required " +
         "style=visibility:hidden><option value=''></option></select></form>",
       ($) => [$("f").reportValidity(), active()]));
+
+  await run("a listener of the focus that moves the form to a document without a window", () =>
+    holding(
+      "<form id=f><input id=a name=focused required></form>" +
+        "<input id=h name=left-behind form=f required style=display:none>",
+      ($) => {
+        const form = $("f");
+        const other = document.implementation.createHTMLDocument();
+        $("a").addEventListener("focus", () => other.body.append(form), { once: true });
+        return [form.reportValidity(), form.ownerDocument === other, active()];
+      }));
 
   await run("the validation anchor of a form-associated custom element", () => {
     if (!customElements.get("anchored-control")) {
