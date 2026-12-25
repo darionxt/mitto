@@ -118,6 +118,7 @@
 #include "mitto/dom/node.h"
 #include "mitto/dom/shadow_root.h"
 #include "mitto/geometry/float_rounded_rect.h"
+#include "mitto/geometry/infinite_int_rect.h"
 #include "mitto/geometry/path.h"
 #include "mitto/layout/block_break_token.h"
 #include "mitto/layout/casting.h"
@@ -1092,14 +1093,6 @@ LayoutUnit ScrollHeight(const LayoutBox& box) {
 }
 
 namespace {
-
-// InfiniteIntRect(): a rect that holds any other, whose edges convert among
-// int, float and LayoutUnit losslessly.
-constexpr gfx::Rect InfiniteIntRect() {
-  constexpr int kInfiniteXY = LayoutUnit::Min().ToInt() / 4;
-  constexpr int kInfiniteWH = LayoutUnit::Max().ToInt() / 2;
-  return gfx::Rect(kInfiniteXY, kInfiniteXY, kInfiniteWH, kInfiniteWH);
-}
 
 // LayoutObject::HasCSSClip().
 bool HasCSSClip(const LayoutObject& object) {

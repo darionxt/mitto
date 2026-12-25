@@ -33,7 +33,11 @@ std::optional<double> CssLengthResolver::RandomBaseValue(
   return std::nullopt;
 }
 
-void CssLengthResolver::ReferenceAnchor(bool is_default) const {}
+std::optional<double> CssLengthResolver::EvaluateAnchor(
+    const CssAnchorQuery& query,
+    float percentage) const {
+  return std::nullopt;
+}
 
 // As Blink's ZoomedComputedPixels().
 double CssLengthResolver::ComputedPixels(double value, CssUnit unit) const {

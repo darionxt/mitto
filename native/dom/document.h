@@ -199,8 +199,11 @@ enum class LayoutReason {
   // An element that has the focus, which loses it once it can't have it any
   // more, as each of Blink's layouts checks.
   kFocusedElement,
+  // A positioned box with position-try-fallbacks, of which what fits at a frame
+  // counts from then on.
+  kPositionFallbacks,
   kMinValue = kPluginElements,
-  kMaxValue = kFocusedElement,
+  kMaxValue = kPositionFallbacks,
 };
 
 class Document : public Node {
@@ -445,6 +448,11 @@ class Document : public Node {
   // DocumentOrShadowRoot's activeElement: the focused element, retargeted
   // into the document, or else the body.
   Element* ActiveElement() const;
+  // DocumentOrShadowRoot's elementFromPoint() and elementsFromPoint(): the
+  // element at a point of the viewport, and every element there from the
+  // topmost, as this tree sees them (element_from_point.cc).
+  Element* ElementFromPoint(double x, double y);
+  std::vector<Element*> ElementsFromPoint(double x, double y);
 
   // The focus, as Blink's Document has it (document_focus.cc).
   //
@@ -641,7 +649,10 @@ class Document : public Node {
   Element* ViewportDefiningElement() const;
   // The same for `element` alone, with its ancestors, unless an image of the
   // styles has to load now.
-  void UpdateStyleAndLayoutTreeForElement(Element& element);
+  void UpdateStyleAndLayoutTreeForElement(
+      Element& element,
+      PseudoId pseudo_id = kPseudoIdNone,
+      std::u16string_view argument = std::u16string_view());
   // Whether a meta element of its tree may have named color schemes.
   bool MayHaveColorSchemeMeta() const { return may_have_color_scheme_meta_; }
   void SetMayHaveColorSchemeMeta();
@@ -1634,6 +1645,10 @@ class Document : public Node {
   // Its window's frames wait for its autofocus candidates, if any, while it
   // is the window's document.
   void AutofocusCandidatesChanged();
+  // UpdateStyleAndLayoutTree(). If `is_for_one_element`, whose style a script
+  // reads, it lays out only for images that wait for the size of a container,
+  // as the script can tell from an anchored box whether it was laid out.
+  void UpdateLayoutTreeAndImages(bool is_for_one_element);
   // What RequestLayoutInFrame() asked for.
   void UpdateLayoutInFrame();
   // Whether `element` or one around it has got a style since the last update

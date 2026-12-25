@@ -24,6 +24,7 @@
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
+#include "mitto/dom/element.h"
 #include "mitto/fonts/orientation_iterator.h"
 #include "mitto/fonts/run_segmenter.h"
 #include "mitto/fonts/shape_result.h"
@@ -818,6 +819,18 @@ TEST(InlineNodeTest, ShouldCreateBoxFragment) {
       has_fragment(u"<div><span id=box style='padding: 0 1px'>a</span></div>"));
   EXPECT_TRUE(has_fragment(
       u"<div><span id=box style='position: relative'>a</span></div>"));
+  EXPECT_TRUE(
+      has_fragment(u"<div><span id=box style='opacity: 0.5'>a</span></div>"));
+}
+
+// A box of another element can go by it without a name.
+TEST(InlineNodeTest, ShouldCreateBoxFragmentForImplicitAnchor) {
+  InlineTreeForTest tree(u"<div><span id=box>a</span></div>");
+  tree.GetElement(u"box").SetMayBeImplicitAnchor();
+  // Without a layout, as an anchor in a fragment must know its box, and an
+  // element of this tree does not.
+  tree.ContentSizes();
+  EXPECT_TRUE(To<LayoutInline>(&tree.BoxOf(u"box"))->ShouldCreateBoxFragment());
 }
 
 TEST(InlineNodeTest, ShouldCreateBoxFragmentStays) {

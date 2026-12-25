@@ -71,7 +71,20 @@ LogicalAlignment ComputeAlignment(
     WritingDirectionMode self_writing_direction);
 
 LogicalOofInsets ComputeOutOfFlowInsets(const ComputedStyle& style,
-                                        const LogicalSize& available_size);
+                                        const LogicalSize& available_size,
+                                        const LogicalAlignment& alignment);
+
+// Where `anchor-center` puts the center of the box, in the axes that have it
+// and an anchor.
+struct LogicalAnchorCenterPosition {
+  std::optional<LayoutUnit> inline_offset;
+  std::optional<LayoutUnit> block_offset;
+};
+
+LogicalAnchorCenterPosition ComputeAnchorCenterPosition(
+    const ComputedStyle& style,
+    const LogicalAlignment& alignment,
+    const LogicalSize& available_size);
 
 struct InsetModifiedContainingBlock {
   // The original containing block size that the insets refer to.
@@ -142,6 +155,16 @@ InsetModifiedContainingBlock ComputeInsetModifiedContainingBlock(
     WritingDirectionMode container_writing_direction,
     WritingDirectionMode self_writing_direction);
 
+// The same for telling whether a box fits with one of its
+// position-try-fallbacks, where the insets may leave it less than no room.
+InsetModifiedContainingBlock ComputeIMCBForPositionFallback(
+    const LogicalSize& available_size,
+    const LogicalAlignment&,
+    const LogicalOofInsets&,
+    const LogicalStaticPosition&,
+    WritingDirectionMode container_writing_direction,
+    WritingDirectionMode self_writing_direction);
+
 // The following routines implement the absolute size resolution algorithm.
 // https://www.w3.org/TR/css-position-3/#abs-non-replaced-width
 //
@@ -157,6 +180,7 @@ bool ComputeOofInlineDimensions(
     const ComputedStyle& style,
     const ConstraintSpace&,
     const InsetModifiedContainingBlock&,
+    const LogicalAnchorCenterPosition&,
     const BoxStrut& border_padding,
     const std::optional<LogicalSize>& replaced_size,
     const BoxStrut& container_insets,
@@ -172,6 +196,7 @@ const LayoutResult* ComputeOofBlockDimensions(
     const ComputedStyle& style,
     const ConstraintSpace&,
     const InsetModifiedContainingBlock&,
+    const LogicalAnchorCenterPosition&,
     const BoxStrut& border_padding,
     const std::optional<LogicalSize>& replaced_size,
     const BoxStrut& container_insets,

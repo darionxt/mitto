@@ -86,11 +86,13 @@
 #include "mitto/dom/html_template_element.h"
 #include "mitto/dom/html_tree_builder.h"
 #include "mitto/dom/id_target_observer.h"
+#include "mitto/dom/layout_tree_builder_traversal.h"
 #include "mitto/dom/libxml_tree_builder.h"
 #include "mitto/dom/markup_serializer.h"
 #include "mitto/dom/mutation_observer.h"
 #include "mitto/dom/mutation_record.h"
 #include "mitto/dom/named_node_map.h"
+#include "mitto/dom/out_of_flow_data.h"
 #include "mitto/dom/presentational_hints.h"
 #include "mitto/dom/property_set_css_style_declaration.h"
 #include "mitto/dom/pseudo_element.h"
@@ -107,6 +109,7 @@
 #include "mitto/dom/window.h"
 #include "mitto/geometry/physical_size.h"
 #include "mitto/layout/geometry/axis.h"
+#include "mitto/layout/layout_object.h"
 #include "mitto/style/computed_style.h"
 #include "url/gurl.h"
 #include "v8/include/v8-context.h"
@@ -2656,24 +2659,20 @@ const ComputedStyle* Element::GetComputedStyleOrEnsured() const {
   return engine && IsConnected() ? ComputedStyleOf(engine->Version()) : nullptr;
 }
 
-const ComputedStyle* Element::EnsureComputedStyle() {
+const ComputedStyle* Element::EnsureComputedStyle(
+    PseudoId pseudo_id,
+    std::u16string_view argument) {
   Document& document = GetDocument();
   if (!document.IsCurrentDocumentOfItsWindow()) {
     // Such as that of a frame that was removed, whose styles nothing renews.
     return nullptr;
   }
-  document.UpdateStyleAndLayoutTreeForElement(*this);
-  return GetComputedStyleOrEnsured();
-}
-
-const ComputedStyle* Element::EnsureComputedStyle(
-    PseudoId pseudo_id,
-    std::u16string_view argument) {
-  const ComputedStyle* const style = EnsureComputedStyle();
+  document.UpdateStyleAndLayoutTreeForElement(*this, pseudo_id, argument);
+  const ComputedStyle* const style = GetComputedStyleOrEnsured();
   if (!style || pseudo_id == kPseudoIdNone) {
     return style;
   }
-  StyleEngine& engine = *GetDocument().GetStyleEngine();
+  StyleEngine& engine = *document.GetStyleEngine();
   const bool was_affected_by_layout = engine.StyleAffectedByLayout();
   const ComputedStyle* const pseudo_style =
       engine.EnsurePseudoElementStyle(*this, pseudo_id, argument);
@@ -2682,7 +2681,8 @@ const ComputedStyle* Element::EnsureComputedStyle(
   }
   // The first style of the document that goes by the size of a container, which
   // a layout has to tell.
-  return EnsureComputedStyle()
+  document.UpdateStyleAndLayoutTreeForElement(*this, pseudo_id, argument);
+  return GetComputedStyleOrEnsured()
              ? engine.EnsurePseudoElementStyle(*this, pseudo_id, argument)
              : nullptr;
 }
@@ -2744,6 +2744,59 @@ void Element::ForgetContainerSize() {
 
 void Element::ClearContainerSize() {
   container_size_.reset();
+}
+
+OutOfFlowData& Element::EnsureOutOfFlowData() {
+  if (!out_of_flow_data_) {
+    out_of_flow_data_ = std::make_unique<OutOfFlowData>();
+  }
+  return *out_of_flow_data_;
+}
+
+void Element::ClearOutOfFlowData() {
+  out_of_flow_data_.reset();
+}
+
+Element* Element::ImplicitAnchorElement() const {
+  switch (GetPseudoId()) {
+    case kPseudoIdNone:
+      break;
+    case kPseudoIdCheckMark:
+    case kPseudoIdBefore:
+    case kPseudoIdAfter:
+    case kPseudoIdExpandIcon:
+    case kPseudoIdPickerIcon:
+    case kPseudoIdInterestButton:
+    case kPseudoIdBackdrop:
+    case kPseudoIdScrollMarkerGroupBefore:
+    case kPseudoIdScrollMarkerGroupAfter:
+    case kPseudoIdScrollMarker:
+    case kPseudoIdScrollButtonBlockStart:
+    case kPseudoIdScrollButtonInlineStart:
+    case kPseudoIdScrollButtonInlineEnd:
+    case kPseudoIdScrollButtonBlockEnd:
+    case kPseudoIdOverscrollAreaParent:
+      return layout_tree_builder_traversal::ParentElement(*this);
+    default:
+      return nullptr;
+  }
+  if (!IsHTMLElement()) {
+    return nullptr;
+  }
+  const PopoverData* const popover =
+      static_cast<const HTMLElement*>(this)->GetPopoverData();
+  return popover ? popover->implicit_anchor() : nullptr;
+}
+
+void Element::SetMayBeImplicitAnchor() {
+  if (may_be_implicit_anchor_) {
+    return;
+  }
+  may_be_implicit_anchor_ = true;
+  if (LayoutObject* const box = GetLayoutObject()) {
+    box->SetNeedsLayout();
+    box->MarkMayContainAnchor();
+  }
 }
 
 Element::PseudoElementStyles& Element::EnsurePseudoElementStyles() {

@@ -72,6 +72,7 @@
 #include "base/containers/span.h"
 #include "base/memory/raw_ref.h"
 #include "base/memory/raw_span.h"
+#include "base/memory/scoped_refptr.h"
 #include "base/notreached.h"
 #include "base/numerics/safe_conversions.h"
 #include "mitto/fonts/canvas_rotation_in_vertical.h"
@@ -475,14 +476,46 @@ HarfBuzzShaper::HarfBuzzShaper(FontCache& cache,
 
 HarfBuzzShaper::~HarfBuzzShaper() = default;
 
+// static
+std::vector<HarfBuzzShaper::GlyphData> HarfBuzzShaper::GetGlyphData(
+    const SimpleFontData& font,
+    const LayoutLocale& locale,
+    UScriptCode script,
+    bool is_horizontal,
+    std::u16string_view text) {
+  const hb::unique_ptr<hb_buffer_t> buffer(hb_buffer_create());
+  const ShapedRange shaped = ShapeRange(
+      buffer.get(), text, 0, base::checked_cast<uint32_t>(text.size()), {},
+      {.font_data = base::WrapRefCounted(&font)}, locale.HarfBuzzLanguage(),
+      ICUScriptToHBScript(script),
+      is_horizontal ? HB_DIRECTION_LTR : HB_DIRECTION_TTB,
+      VariationSelectorMode::kUseSpecifiedVariationSelector);
+
+  std::vector<GlyphData> glyphs;
+  glyphs.reserve(shaped.infos.size());
+  for (size_t i = 0; i < shaped.infos.size(); ++i) {
+    const hb_glyph_position_t& position = shaped.positions[i];
+    const auto along_line = [is_horizontal](hb_position_t x, hb_position_t y) {
+      // HarfBuzz counts upwards.
+      return is_horizontal ? static_cast<float>(x) / 65536
+                           : -static_cast<float>(y) / 65536;
+    };
+    glyphs.push_back({
+        .cluster = shaped.infos[i].cluster,
+        .glyph = static_cast<Glyph>(shaped.infos[i].codepoint),
+        .advance = along_line(position.x_advance, position.y_advance),
+        .offset = along_line(position.x_offset, position.y_offset),
+    });
+  }
+  return glyphs;
+}
+
 void HarfBuzzShaper::ShapeSegment(const Font& font,
                                   const RunSegmenter::Range& segment,
                                   HanKerning::Options options,
                                   ShapeResultBuilder& result) const {
-  const hb_language_t language =
-      font.description()
-          .locale.value_or(LayoutLocale::GetDefault())
-          .HarfBuzzLanguage();
+  const LayoutLocale& locale = font.description().LocaleOrDefault();
+  const hb_language_t language = locale.HarfBuzzLanguage();
   const hb_script_t script = ICUScriptToHBScript(segment.script);
   const std::vector<hb_feature_t> font_features =
       GetFontFeatures(font.description());
@@ -568,7 +601,7 @@ void HarfBuzzShaper::ShapeSegment(const Font& font,
       const bool is_at_start = result.StartIndex() == shape_start;
       std::vector<uint32_t> indices;
       is_han_kerning_computed = han_kerning.AppendIndices(
-          shape_start, shape_end, font_data, features,
+          shape_start, shape_end, font_data, locale, features,
           {.is_horizontal = is_horizontal,
            .is_line_start = options.is_line_start && is_at_start,
            .apply_start = options.apply_start && is_at_start,

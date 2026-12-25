@@ -27,6 +27,7 @@
 // Copyright 2024 The Chromium Authors
 // Copyright 2022 The Chromium Authors
 // Copyright 2025 The Chromium Authors
+// Copyright 2026 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -36,6 +37,7 @@
 //
 // Upstream: third_party/blink/renderer/core/css/resolver/style_builder_converter.cc
 // Upstream: third_party/blink/renderer/core/css/properties/computed_style_utils.cc
+// Upstream: third_party/blink/renderer/core/style/default_anchor_data.h
 // Upstream: third_party/blink/renderer/core/style/position_area.h
 // Upstream: third_party/blink/renderer/core/style/position_try_fallbacks.h
 // Upstream: third_party/blink/renderer/core/style/scoped_css_name.h
@@ -50,11 +52,15 @@
 #include <array>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "base/memory/ref_counted.h"
 #include "mitto/css/css_value_id.h"
+#include "mitto/geometry/layout_unit.h"
 #include "mitto/style/computed_style_constants.h"
+#include "mitto/style/style_alignment_data.h"
+#include "mitto/style/writing_direction_mode.h"
 
 namespace mitto {
 
@@ -186,12 +192,76 @@ class PositionArea {
   bool operator==(const PositionArea&) const = default;
 
   bool IsNone() const { return first_.start == PositionAreaRegion::kNone; }
+  // Whether each span is the same as in `other`, or `any` in one of the two.
+  bool Matches(const PositionArea& other) const;
   const Span& First() const { return first_; }
   const Span& Second() const { return second_; }
+
+  // The same with a first span from top to bottom, and a second one from left
+  // to right.
+  PositionArea ToPhysical(WritingDirectionMode container_writing_direction,
+                          WritingDirectionMode self_writing_direction) const;
+
+  // What `normal` is for align-self and for justify-self, so that a box in the
+  // area lies at its anchor. The area is a physical one.
+  std::pair<StyleSelfAlignmentData, StyleSelfAlignmentData>
+  AlignJustifySelfFromPhysical(
+      WritingDirectionMode container_writing_direction) const;
 
  private:
   Span first_;
   Span second_;
+};
+
+// How far the containing block that position-area picks is from each side of
+// the box's own.
+struct PositionAreaOffsets {
+  struct Side {
+    bool operator==(const Side&) const = default;
+
+    LayoutUnit inset;
+    // Whether the area goes out to this side, so that it is as far as the box
+    // can scroll.
+    bool behaves_as_auto = false;
+  };
+
+  bool operator==(const PositionAreaOffsets&) const = default;
+
+  Side top;
+  Side right;
+  Side bottom;
+  Side left;
+};
+
+// What tells the default anchor of a box: position-anchor, and for `normal`
+// whether there is a position-area.
+class DefaultAnchorData {
+ public:
+  enum class Type : uint8_t {
+    kNone,
+    // The implicit anchor, such as the element of a pseudo-element.
+    kAuto,
+    kName,
+  };
+
+  DefaultAnchorData(StyleKeywordOrName position_anchor,
+                    PositionArea position_area);
+  DefaultAnchorData(const DefaultAnchorData&);
+  DefaultAnchorData(DefaultAnchorData&&);
+  DefaultAnchorData& operator=(const DefaultAnchorData&);
+  DefaultAnchorData& operator=(DefaultAnchorData&&);
+  ~DefaultAnchorData();
+
+  bool operator==(const DefaultAnchorData&) const = default;
+
+  Type GetType() const;
+  // Of kName alone.
+  const std::u16string& Name() const { return position_anchor_.Name(); }
+  const PositionArea& GetPositionArea() const { return position_area_; }
+
+ private:
+  StyleKeywordOrName position_anchor_;
+  PositionArea position_area_;
 };
 
 // One of position-try-fallbacks: an area, or a @position-try rule and what
@@ -209,6 +279,10 @@ struct PositionTryFallback {
   ~PositionTryFallback();
 
   bool operator==(const PositionTryFallback&) const = default;
+
+  // Whether anchored(fallback: ...) in @container finds the one in the other.
+  // The areas are physical ones.
+  bool Matches(const PositionTryFallback& other) const;
 
   PositionArea position_area;
   // Empty without a rule.

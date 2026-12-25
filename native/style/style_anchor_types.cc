@@ -23,19 +23,28 @@
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
 // Copyright 2017 The Chromium Authors
+// Copyright 2023 The Chromium Authors
+// Copyright 2026 The Chromium Authors
+// Copyright 2024 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
 // Upstream: third_party/blink/renderer/core/css/resolver/style_builder_converter.cc
 // Upstream: third_party/blink/renderer/core/css/properties/computed_style_utils.cc
+// Upstream: third_party/blink/renderer/core/style/default_anchor_data.h
+// Upstream: third_party/blink/renderer/core/style/position_area.cc
+// Upstream: third_party/blink/renderer/core/style/position_try_fallbacks.h
 
 #include "mitto/style/style_anchor_types.h"
 
 #include <algorithm>
 #include <iterator>
+#include <optional>
 #include <utility>
 
 #include "base/check.h"
+#include "base/notreached.h"
+#include "mitto/style/writing_mode_utils.h"
 
 namespace mitto {
 
@@ -97,6 +106,162 @@ constexpr SideKeywords kSides[] = {
     {PositionAreaRegion::kSelfYEnd, false, CssValueId::kSelfYEnd,
      CssValueId::kSpanSelfYEnd},
 };
+
+enum class PhysicalAxis { kHorizontal, kVertical };
+
+PhysicalAxis InlineAxisOf(WritingDirectionMode writing_direction) {
+  return writing_direction.IsHorizontal() ? PhysicalAxis::kHorizontal
+                                          : PhysicalAxis::kVertical;
+}
+
+PhysicalAxis Opposite(PhysicalAxis axis) {
+  return axis == PhysicalAxis::kHorizontal ? PhysicalAxis::kVertical
+                                           : PhysicalAxis::kHorizontal;
+}
+
+// PhysicalAxisFromSpan(): the axis that the regions of `span` can only be in,
+// or none where that goes by the other span.
+std::optional<PhysicalAxis> PhysicalAxisOf(
+    const PositionArea::Span& span,
+    WritingDirectionMode container_writing_direction,
+    WritingDirectionMode self_writing_direction) {
+  switch (span.start == PositionAreaRegion::kCenter ? span.end : span.start) {
+    case PositionAreaRegion::kTop:
+    case PositionAreaRegion::kBottom:
+    case PositionAreaRegion::kYStart:
+    case PositionAreaRegion::kYEnd:
+    case PositionAreaRegion::kSelfYStart:
+    case PositionAreaRegion::kSelfYEnd:
+      return PhysicalAxis::kVertical;
+    case PositionAreaRegion::kLeft:
+    case PositionAreaRegion::kRight:
+    case PositionAreaRegion::kXStart:
+    case PositionAreaRegion::kXEnd:
+    case PositionAreaRegion::kSelfXStart:
+    case PositionAreaRegion::kSelfXEnd:
+      return PhysicalAxis::kHorizontal;
+    case PositionAreaRegion::kInlineStart:
+    case PositionAreaRegion::kInlineEnd:
+      return InlineAxisOf(container_writing_direction);
+    case PositionAreaRegion::kSelfInlineStart:
+    case PositionAreaRegion::kSelfInlineEnd:
+      return InlineAxisOf(self_writing_direction);
+    case PositionAreaRegion::kBlockStart:
+    case PositionAreaRegion::kBlockEnd:
+      return Opposite(InlineAxisOf(container_writing_direction));
+    case PositionAreaRegion::kSelfBlockStart:
+    case PositionAreaRegion::kSelfBlockEnd:
+      return Opposite(InlineAxisOf(self_writing_direction));
+    case PositionAreaRegion::kNone:
+    case PositionAreaRegion::kAll:
+    case PositionAreaRegion::kCenter:
+    case PositionAreaRegion::kStart:
+    case PositionAreaRegion::kEnd:
+    case PositionAreaRegion::kSelfStart:
+    case PositionAreaRegion::kSelfEnd:
+    case PositionAreaRegion::kAny:
+      return std::nullopt;
+  }
+}
+
+PositionAreaRegion ToPhysicalRegion(
+    PositionAreaRegion region,
+    PhysicalAxis axis,
+    WritingDirectionMode container_writing_direction,
+    WritingDirectionMode self_writing_direction) {
+  const bool is_horizontal = axis == PhysicalAxis::kHorizontal;
+  // The side where `writing_direction` starts, or the one where it ends.
+  const auto side = [&](WritingDirectionMode writing_direction, bool is_end) {
+    if (is_horizontal) {
+      return writing_direction.IsFlippedX() != is_end
+                 ? PositionAreaRegion::kRight
+                 : PositionAreaRegion::kLeft;
+    }
+    return writing_direction.IsFlippedY() != is_end
+               ? PositionAreaRegion::kBottom
+               : PositionAreaRegion::kTop;
+  };
+  switch (region) {
+    case PositionAreaRegion::kCenter:
+    case PositionAreaRegion::kTop:
+    case PositionAreaRegion::kBottom:
+    case PositionAreaRegion::kLeft:
+    case PositionAreaRegion::kRight:
+    case PositionAreaRegion::kAny:
+      return region;
+    case PositionAreaRegion::kStart:
+    case PositionAreaRegion::kInlineStart:
+    case PositionAreaRegion::kBlockStart:
+    case PositionAreaRegion::kXStart:
+    case PositionAreaRegion::kYStart:
+      return side(container_writing_direction, /*is_end=*/false);
+    case PositionAreaRegion::kEnd:
+    case PositionAreaRegion::kInlineEnd:
+    case PositionAreaRegion::kBlockEnd:
+    case PositionAreaRegion::kXEnd:
+    case PositionAreaRegion::kYEnd:
+      return side(container_writing_direction, /*is_end=*/true);
+    case PositionAreaRegion::kSelfStart:
+    case PositionAreaRegion::kSelfInlineStart:
+    case PositionAreaRegion::kSelfBlockStart:
+    case PositionAreaRegion::kSelfXStart:
+    case PositionAreaRegion::kSelfYStart:
+      return side(self_writing_direction, /*is_end=*/false);
+    case PositionAreaRegion::kSelfEnd:
+    case PositionAreaRegion::kSelfInlineEnd:
+    case PositionAreaRegion::kSelfBlockEnd:
+    case PositionAreaRegion::kSelfXEnd:
+    case PositionAreaRegion::kSelfYEnd:
+      return side(self_writing_direction, /*is_end=*/true);
+    case PositionAreaRegion::kNone:
+    case PositionAreaRegion::kAll:
+      NOTREACHED();
+  }
+}
+
+// `span` in `axis`, with the side on the left or at the top first.
+PositionArea::Span ToPhysicalSpan(
+    const PositionArea::Span& span,
+    PhysicalAxis axis,
+    WritingDirectionMode container_writing_direction,
+    WritingDirectionMode self_writing_direction) {
+  const bool is_horizontal = axis == PhysicalAxis::kHorizontal;
+  const PositionAreaRegion first =
+      is_horizontal ? PositionAreaRegion::kLeft : PositionAreaRegion::kTop;
+  const PositionAreaRegion last =
+      is_horizontal ? PositionAreaRegion::kRight : PositionAreaRegion::kBottom;
+  if (span.start == PositionAreaRegion::kAll) {
+    return {first, last};
+  }
+  PositionArea::Span physical = {
+      ToPhysicalRegion(span.start, axis, container_writing_direction,
+                       self_writing_direction),
+      ToPhysicalRegion(span.end, axis, container_writing_direction,
+                       self_writing_direction)};
+  if (physical.start == last || physical.end == first) {
+    std::swap(physical.start, physical.end);
+  }
+  return physical;
+}
+
+// The alignment in the axis of a physical `span`, for its first side and for
+// the other one.
+std::pair<ItemPosition, ItemPosition> AlignmentIn(
+    const PositionArea::Span& span) {
+  // All of an axis is around the anchor's center.
+  if (span.start != PositionAreaRegion::kCenter &&
+      span.end != PositionAreaRegion::kCenter && span.start != span.end) {
+    return {ItemPosition::kAnchorCenter, ItemPosition::kAnchorCenter};
+  }
+  if (span.start == PositionAreaRegion::kCenter &&
+      span.end == PositionAreaRegion::kCenter) {
+    return {ItemPosition::kCenter, ItemPosition::kCenter};
+  }
+  const bool is_before_anchor = span.start == PositionAreaRegion::kTop ||
+                                span.start == PositionAreaRegion::kLeft;
+  return is_before_anchor ? std::pair(ItemPosition::kEnd, ItemPosition::kStart)
+                          : std::pair(ItemPosition::kStart, ItemPosition::kEnd);
+}
 
 }  // namespace
 
@@ -171,6 +336,90 @@ CssValueId PositionArea::Span::ToKeyword() const {
   return start == end ? row->keyword : row->span_keyword;
 }
 
+bool PositionArea::Matches(const PositionArea& other) const {
+  const auto matches = [](const Span& a, const Span& b) {
+    return a == b || a.start == PositionAreaRegion::kAny ||
+           b.start == PositionAreaRegion::kAny;
+  };
+  return matches(first_, other.first_) && matches(second_, other.second_);
+}
+
+PositionArea PositionArea::ToPhysical(
+    WritingDirectionMode container_writing_direction,
+    WritingDirectionMode self_writing_direction) const {
+  if (IsNone()) {
+    return *this;
+  }
+  std::optional<PhysicalAxis> first_axis = PhysicalAxisOf(
+      first_, container_writing_direction, self_writing_direction);
+  const std::optional<PhysicalAxis> second_axis = PhysicalAxisOf(
+      second_, container_writing_direction, self_writing_direction);
+  if (!first_axis && second_axis) {
+    first_axis = Opposite(*second_axis);
+  }
+  if (!first_axis) {
+    // The first one is the block axis then, of the box itself where a span
+    // says `self` without an axis.
+    const auto is_self = [](PositionAreaRegion region) {
+      return region == PositionAreaRegion::kSelfStart ||
+             region == PositionAreaRegion::kSelfEnd;
+    };
+    const bool is_of_self = is_self(first_.start) || is_self(first_.end) ||
+                            is_self(second_.start) || is_self(second_.end);
+    first_axis = Opposite(InlineAxisOf(
+        is_of_self ? self_writing_direction : container_writing_direction));
+  }
+  CHECK(first_axis != second_axis);
+
+  const Span first = ToPhysicalSpan(
+      first_, *first_axis, container_writing_direction, self_writing_direction);
+  const Span second =
+      ToPhysicalSpan(second_, Opposite(*first_axis),
+                     container_writing_direction, self_writing_direction);
+  return first_axis == PhysicalAxis::kVertical ? PositionArea(first, second)
+                                               : PositionArea(second, first);
+}
+
+std::pair<StyleSelfAlignmentData, StyleSelfAlignmentData>
+PositionArea::AlignJustifySelfFromPhysical(
+    WritingDirectionMode container_writing_direction) const {
+  const auto [align, align_reverse] = AlignmentIn(first_);
+  const auto [justify, justify_reverse] = AlignmentIn(second_);
+  const PhysicalToLogical<ItemPosition> logical(container_writing_direction,
+                                                align, justify_reverse,
+                                                align_reverse, justify);
+  return {
+      StyleSelfAlignmentData(logical.BlockStart(), OverflowAlignment::kDefault),
+      StyleSelfAlignmentData(logical.InlineStart(),
+                             OverflowAlignment::kDefault)};
+}
+
+DefaultAnchorData::DefaultAnchorData(StyleKeywordOrName position_anchor,
+                                     PositionArea position_area)
+    : position_anchor_(std::move(position_anchor)),
+      position_area_(position_area) {}
+DefaultAnchorData::DefaultAnchorData(const DefaultAnchorData&) = default;
+DefaultAnchorData::DefaultAnchorData(DefaultAnchorData&&) = default;
+DefaultAnchorData& DefaultAnchorData::operator=(const DefaultAnchorData&) =
+    default;
+DefaultAnchorData& DefaultAnchorData::operator=(DefaultAnchorData&&) = default;
+DefaultAnchorData::~DefaultAnchorData() = default;
+
+DefaultAnchorData::Type DefaultAnchorData::GetType() const {
+  switch (position_anchor_.Keyword()) {
+    case CssValueId::kInvalid:
+      return Type::kName;
+    case CssValueId::kNone:
+      return Type::kNone;
+    case CssValueId::kAuto:
+      return Type::kAuto;
+    case CssValueId::kNormal:
+      return position_area_.IsNone() ? Type::kNone : Type::kAuto;
+    default:
+      NOTREACHED();
+  }
+}
+
 PositionTryFallback::PositionTryFallback() = default;
 PositionTryFallback::PositionTryFallback(const PositionTryFallback&) = default;
 PositionTryFallback::PositionTryFallback(PositionTryFallback&&) = default;
@@ -179,6 +428,11 @@ PositionTryFallback& PositionTryFallback::operator=(
 PositionTryFallback& PositionTryFallback::operator=(PositionTryFallback&&) =
     default;
 PositionTryFallback::~PositionTryFallback() = default;
+
+bool PositionTryFallback::Matches(const PositionTryFallback& other) const {
+  return tactics == other.tactics && rule_name == other.rule_name &&
+         position_area.Matches(other.position_area);
+}
 
 PositionTryFallbacks::PositionTryFallbacks(
     std::vector<PositionTryFallback> fallbacks)

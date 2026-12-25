@@ -39,14 +39,18 @@
 #include "base/containers/span.h"
 #include "base/memory/raw_ref.h"
 #include "base/memory/raw_span.h"
+#include "mitto/fonts/font_face.h"
 #include "mitto/fonts/han_kerning.h"
 #include "mitto/fonts/run_segmenter.h"
 #include "mitto/fonts/shape_result.h"
+#include "third_party/icu/source/common/unicode/uscript.h"
 
 namespace mitto::fonts {
 
 class Font;
 class FontCache;
+class LayoutLocale;
+class SimpleFontData;
 
 // Turns text into glyphs of a style's fonts, as Blink does with HarfBuzz: run
 // by run of one script, each with the first font that has the characters.
@@ -62,6 +66,22 @@ class HarfBuzzShaper {
   HarfBuzzShaper(FontCache& cache,
                  std::u16string_view text,
                  base::span<const RunSegmenter::Range> segments);
+
+  // A glyph of one font alone, and its advance and its offset along the line.
+  struct GlyphData {
+    uint32_t cluster = 0;
+    Glyph glyph = kMissingGlyph;
+    float advance = 0;
+    float offset = 0;
+  };
+
+  // The glyphs of a whole text from left to right, or from top to bottom, with
+  // none of a style's features and no other font for what this one lacks.
+  static std::vector<GlyphData> GetGlyphData(const SimpleFontData& font,
+                                             const LayoutLocale& locale,
+                                             UScriptCode script,
+                                             bool is_horizontal,
+                                             std::u16string_view text);
 
   HarfBuzzShaper(const HarfBuzzShaper&) = delete;
   HarfBuzzShaper& operator=(const HarfBuzzShaper&) = delete;

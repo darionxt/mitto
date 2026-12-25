@@ -26,8 +26,8 @@ _PROGRAM_ENV_VAR = "MITTO_PAGE_PROGRAM"
 _VIEWPORT = "756x413"
 _SCRIPT = (_TESTS / "geometry_cases.js").read_text(encoding="utf-8")
 _CASES: dict[str, Any] = json.loads((_TESTS / "data" / "geometry_cases.json").read_text(encoding="utf-8"))["cases"]
-# It reads a frame's document, which the Page program alone does not let its page do.
-_FRAME_CASE = "a frame whose element has no box"
+# They read a frame's document, which the Page program alone does not let its page do.
+_FRAME_CASES = ("a frame whose element has no box", "hit tests in and over a frame")
 
 
 @pytest.fixture(scope="module")
@@ -60,7 +60,7 @@ def _approximately(value: Any) -> Any:
     return value
 
 
-@pytest.mark.parametrize("name", [name for name in _CASES if name != _FRAME_CASE])
+@pytest.mark.parametrize("name", [name for name in _CASES if name not in _FRAME_CASES])
 def test_a_case_gives_what_chrome_gives(cases: dict[str, Any], name: str) -> None:
     assert cases[name] == _approximately(_CASES[name])
 
@@ -83,7 +83,7 @@ def _evaluate(script: str, machine: mitto.Machine | None = None) -> tuple[Any, t
 
 def test_a_frame_without_a_box_gives_what_chrome_gives() -> None:
     cases, _ = _evaluate(_SCRIPT)
-    assert cases[_FRAME_CASE] == _CASES[_FRAME_CASE]
+    assert {name: cases[name] for name in _FRAME_CASES} == {name: _CASES[name] for name in _FRAME_CASES}
 
 
 _READS = (
@@ -104,13 +104,27 @@ _READS = (
         ("<div style='display: table'><p id=target></p></div>", _READS),
         ("<div style='position: absolute'><p id=target></p></div>", ()),
         ("<div style='position: sticky; top: 0'><p id=target></p></div>", ()),
-        # Nothing places a box by its anchor yet, nor tries its fallbacks.
-        ("<div style='position: absolute; top: anchor(--a bottom)'><p id=target></p></div>", _READS),
-        ("<div style='position: fixed; width: anchor-size(--a width, 5px)'><p id=target></p></div>", _READS),
-        ("<div style='position: absolute; position-area: center'><p id=target></p></div>", _READS),
-        ("<div style='position: absolute; align-self: anchor-center'><p id=target></p></div>", _READS),
-        ("<div style='position: absolute; position-try-fallbacks: flip-block'><p id=target></p></div>", _READS),
-        ("<div style='position-area: center; top: anchor(--a bottom)'><p id=target></p></div>", ()),
+        # A transform of an anchor, or around it, does not count.
+        (
+            "<i style='position: absolute; anchor-name: --a'></i>"
+            "<div style='position: absolute; top: anchor(--a bottom)'><p id=target></p></div>",
+            (),
+        ),
+        (
+            "<i style='position: absolute; anchor-name: --a; scale: 2'></i>"
+            "<div style='position: absolute; top: anchor(--a bottom)'><p id=target></p></div>",
+            _READS,
+        ),
+        (
+            "<div style='transform: translateX(5px)'><i style='position: absolute; anchor-name: --a'></i></div>"
+            "<div style='position: fixed; width: anchor-size(--a width, 5px)'><p id=target></p></div>",
+            _READS,
+        ),
+        (
+            "<div style='transform: translateX(5px)'><i style='position: absolute; anchor-name: --a'></i>"
+            "<div style='position: fixed; position-anchor: --a; position-area: center'><p id=target></p></div></div>",
+            (),
+        ),
         # Layout does not place a box by an inline box yet, nor move a sticky inline box.
         (
             "<span style='position: relative'><div style='position: absolute'><p id=target></p></div></span>",
@@ -153,6 +167,32 @@ def test_a_read_of_layout_that_is_not_chromes_is_a_known_gap(markup: str, known_
         }})({json.dumps(markup)})"""
     )
     assert tuple(name for name in _READS if name in reported) == known_gaps
+
+
+@pytest.mark.parametrize(("display", "stands_in"), [("flex", False), ("table", True)])
+def test_a_hit_test_of_layout_that_is_not_chromes_is_a_known_gap(display: str, stands_in: bool) -> None:
+    hits, reported = _evaluate(
+        f"""((display) => {{
+          document.body.innerHTML = `<p id=host></p><div style="display: ${{display}}"><p></p></div>`;
+          const root = document.getElementById('host').attachShadow({{ mode: 'open' }});
+          return JSON.stringify([
+            document.elementFromPoint(1, 1), document.elementsFromPoint(1, 1),
+            root.elementFromPoint(1, 1), root.elementsFromPoint(1, 1),
+          ].length);
+        }})({json.dumps(display)})"""
+    )
+    assert hits == 4
+    hit_tests = [name for name in reported if name.endswith("FromPoint")]
+    assert sorted(hit_tests) == (
+        [
+            "Document.prototype.elementFromPoint",
+            "Document.prototype.elementsFromPoint",
+            "ShadowRoot.prototype.elementFromPoint",
+            "ShadowRoot.prototype.elementsFromPoint",
+        ]
+        if stands_in
+        else []
+    )
 
 
 _ACROSS, _RIGHT, _LEFT = "horizontal-tb", "vertical-rl", "vertical-lr"

@@ -29,6 +29,21 @@ struct TypoHeights {
   int32_t descent = 0;
 };
 
+// Where a glyph's ink is in pixels, from its origin to the right and downwards.
+struct GlyphBounds {
+  float left = 0;
+  float top = 0;
+  float right = 0;
+  float bottom = 0;
+};
+
+// The styles that Blink draws a font's glyphs in itself, as the font has no
+// face for them.
+struct SyntheticStyle {
+  bool is_bold = false;
+  bool is_slanted = false;
+};
+
 class FontFace : public base::RefCounted<FontFace> {
  public:
   FontFace(const FontFace&) = delete;
