@@ -473,6 +473,16 @@ def _container_cases() -> Iterator[Case]:
             "<div id=x class=c><div id=y class=c><div class=e>x</div></div></div>",
         ),
     )
+    yield Case(
+        "containers-nested-between",
+        _styled(
+            ".c { container-type: inline-size; width: 200px } #y { width: 50px }"
+            "#in { background: url(in.png) } #first { background: url(first.png) } #last { background: url(last.png) }"
+            "@container (min-width: 100px) { #in { background: url(in-wide.png) }"
+            "#first { background: url(first-wide.png) } #last { background: url(last-wide.png) } }",
+            "<div class=c><div id=first>x</div><div id=y class=c><div id=in>x</div></div><div id=last>x</div></div>",
+        ),
+    )
     for name, style in {
         "inline": "display: inline",
         "contents": "display: contents",
