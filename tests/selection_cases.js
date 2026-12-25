@@ -1393,6 +1393,64 @@
     return events.log.join(" ");
   });
 
+  // By lines and paragraphs. A width of 0 breaks a line at each space, so no font matters.
+  const ENDS = ["forward", "backward"];
+  const WAYS = [...ENDS, "left", "right"];
+  const each = (units, ways, html, alter, count) =>
+    units.flatMap((unit) => ways.map((way) => `${unit} ${way}: ${modified(html, alter, way, unit, count)}`)).join("; ");
+  const wrap = (text) => `<p style="width: 0">${text}</p>`;
+  run("lines: the ends of a line at a break", () =>
+    each(["lineboundary"], WAYS, "<p>ab<br>c|d ef<br>gh</p>", "move", 2));
+  run("lines: the ends of a line that wraps", () => each(["lineboundary"], WAYS, wrap("ab c|d ef"), "move", 2));
+  run("lines: the ends of a line that wraps, extended", () =>
+    each(["lineboundary"], WAYS, wrap("ab c|d ef"), "extend", 2));
+  run("lines: the ends of a line from right to left", () =>
+    each(["lineboundary"], WAYS, "<p dir=rtl>\u05D0\u05D1|\u05D2<br>\u05D3</p>", "move", 1));
+  run("lines: up and down", () => each(["line"], WAYS, "<p>abc<br>a|bc<br>abc</p><p>abc</p>", "move", 3));
+  run("lines: up and down past a short line", () =>
+    each(["line"], ["forward"], "<p>abcd|<br>a<br><br>abcd</p>", "move", 3));
+  run("lines: up and down, extended", () => each(["line"], ENDS, "<p>abc<br>a|bc<br>abc</p>", "extend", 3));
+  run("lines: up and down where lines wrap", () => each(["line"], ENDS, wrap("ab c|d ef"), "move", 3));
+  run("lines: after the end of a line that wraps", () => {
+    marked(wrap("ab c|d ef"));
+    const steps = [];
+    for (const [way, unit] of [
+      ["forward", "lineboundary"],
+      ["forward", "character"],
+      ["backward", "character"],
+      ["forward", "lineboundary"],
+      ["forward", "line"],
+    ]) {
+      getSelection().modify("move", way, unit);
+      steps.push(places());
+    }
+    return steps.join(", ");
+  });
+  run("lines: in an editing host", () =>
+    each(["line", "lineboundary"], ENDS, "<p>xy</p>" + HOST + "ab<br>c|d</div><p>zz</p>", "move", 2));
+  run("lines: in preformatted text", () =>
+    each(["line", "lineboundary"], ENDS, "<pre>ab\nc|d\n\nef</pre>", "move", 3));
+  run("lines: beside an image and a control", () =>
+    each(["lineboundary"], ENDS, "<p id=p><img>a|b<input></p>", "move", 1));
+  const PARAGRAPHS = ["paragraph", "paragraphboundary"];
+  run("paragraphs: moves", () =>
+    each(PARAGRAPHS, WAYS, "<p>ab cd<br>ef</p><p>g|h</p><div>ij<br><br>kl</div>", "move", 3));
+  run("paragraphs: extensions", () =>
+    each(PARAGRAPHS, ENDS, "<p>ab cd<br>ef</p><p>g|h</p><div>ij<br><br>kl</div>", "extend", 3));
+  run("paragraphs: in an editing host", () =>
+    each(PARAGRAPHS, ENDS, "<p>xy</p>" + HOST + "<p>ab</p><p>c|d</p></div><p>zz</p>", "move", 2));
+  run("paragraphs: expand a block", () =>
+    [
+      "<p>a|b<br>cd</p>",
+      "<p>ab</p><p>a<b>b|</b>c</p>",
+      "<div>ab<p>c|d</p>ef</div>",
+      "<pre>ab\nc|d\nef</pre>",
+      wrap("ab c|d ef"),
+      "<p>xy<b id=e contenteditable>a|b</b>zz</p>",
+    ]
+      .map((html) => expanded(html, "block"))
+      .join("; "));
+
   fresh();
   return JSON.stringify(cases);
 })();

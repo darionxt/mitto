@@ -4,7 +4,7 @@ tests/selection_cases.js runs on tests/data/selection_page.html, which a local s
 that a Session opened, and each case's value is compared with what Chrome 157 on Windows gave for the same script on
 the same page, in tests/data/selection_cases.json: getSelection(), the members that read and set the selection with
 their errors, the Range that the selection keeps and how the selection follows that Range and the DOM's changes,
-modify() and Range.expand() by the units that work, and the selectionchange events with their timing. The events of a
+modify() and Range.expand() by each unit, and the selectionchange events with their timing. The events of a
 task and an animation frame need a frame of a Page, which a Session's page has. It has the focus too, which the
 recorded page had by the DevTools protocol's emulation: a selection gives the focus to its editing host only in such a
 page.
