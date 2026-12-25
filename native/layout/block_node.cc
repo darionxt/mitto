@@ -19,7 +19,6 @@
 #include "mitto/layout/constraint_space_builder.h"
 #include "mitto/layout/disable_layout_side_effects_scope.h"
 #include "mitto/layout/flex/flex_layout_algorithm.h"
-#include "mitto/layout/flex/layout_flexible_box.h"
 #include "mitto/layout/grid/grid_layout_algorithm.h"
 #include "mitto/layout/inline/fragment_item.h"
 #include "mitto/layout/inline/fragment_items.h"
@@ -32,6 +31,7 @@
 #include "mitto/layout/layout_view.h"
 #include "mitto/layout/length_utils.h"
 #include "mitto/layout/logical_fragment.h"
+#include "mitto/layout/parts_without_boxes.h"
 #include "mitto/layout/physical_box_fragment.h"
 #include "mitto/layout/replaced_layout_algorithm.h"
 #include "mitto/layout/scrollbars.h"
@@ -61,12 +61,12 @@ template <typename Callback>
 NOINLINE void DetermineAlgorithmAndRun(const LayoutAlgorithmParams& params,
                                        const Callback& callback) {
   const LayoutBox& box = *params.node.GetLayoutBox();
-  const auto* const flexible_box = DynamicTo<LayoutFlexibleBox>(box);
-  if ((flexible_box && flexible_box->HasPartsWithoutBoxes()) || box.IsTable() ||
-      box.IsTableRow() || box.IsTableSection() || box.IsLayoutGrid() ||
+  if (((box.IsFlexibleBox() || box.IsLayoutGrid()) &&
+       HasPartsWithoutBoxes(box)) ||
+      box.IsTable() || box.IsTableRow() || box.IsTableSection() ||
       box.IsMulticolContainer()) {
-    // Their algorithms are the one for blocks, or for a flexible box, the box
-    // lacks the parts that Chrome lays out in it.
+    // Their algorithms are the one for blocks, or for a flexible box or a grid,
+    // the box lacks the parts that Chrome lays out in it.
     box.View()->SetHasStandInLayout();
   }
   if (box.IsFlexibleBox()) {
@@ -190,8 +190,8 @@ const LayoutResult* BlockNode::Layout(
 
     // We may have to update the margins on box_; we reuse the layout result
     // even if a percentage margin may have changed.
-    UpdateMarginInfoIfNeeded(constraint_space,
-                             layout_result->GetPhysicalFragment());
+    UpdateMarginPaddingInfoIfNeeded(constraint_space,
+                                    layout_result->GetPhysicalFragment());
 
     // Return the cached result unless we're marked for layout.
     if (!box_->NeedsLayout()) {
@@ -413,7 +413,7 @@ void BlockNode::FinishLayout(const ConstraintSpace& constraint_space,
 
   const auto& physical_fragment =
       To<PhysicalBoxFragment>(layout_result->GetPhysicalFragment());
-  UpdateMarginInfoIfNeeded(constraint_space, physical_fragment);
+  UpdateMarginPaddingInfoIfNeeded(constraint_space, physical_fragment);
 
   // If this node doesn't participate in block fragmentation (either because
   // there's no outer fragmentation context, or because we're in a monolithic
@@ -493,17 +493,28 @@ void BlockNode::UpdateChildLocations(
   }
 }
 
-void BlockNode::UpdateMarginInfoIfNeeded(
+void BlockNode::UpdateMarginPaddingInfoIfNeeded(
     const ConstraintSpace& space,
     const PhysicalFragment& fragment) const {
-  // Table-cells don't have margins.
-  if (space.IsTableCell() || !Style().MayHaveMargin()) {
+  // Table-cells don't have margins, and aren't grid-items.
+  if (space.IsTableCell()) {
     return;
   }
-  // The builder of the parent may set other ones when it adds the result, which
-  // it does not where the box is an atomic inline.
-  To<PhysicalBoxFragment>(fragment).SetMarginsFromContainer(
-      ComputePhysicalMargins(space, Style()));
+  if (Style().MayHaveMargin()) {
+    // The builder of the parent may set other ones when it adds the result,
+    // which it does not where the box is an atomic inline.
+    To<PhysicalBoxFragment>(fragment).SetMarginsFromContainer(
+        ComputePhysicalMargins(space, Style()));
+  }
+  if (Style().MayHaveMargin() || Style().MayHavePadding()) {
+    // For getComputedStyle(). Blink takes the percentages of a box with neither
+    // of the whole grid.
+    const LayoutBox* const containing_block = box_->ContainingBlock();
+    if (containing_block && containing_block->IsLayoutGrid()) [[unlikely]] {
+      box_->SetOverrideContainingBlockContentLogicalWidth(
+          space.MarginPaddingPercentageResolutionSize());
+    }
+  }
 }
 
 MinMaxSizesResult BlockNode::ComputeMinMaxSizes(

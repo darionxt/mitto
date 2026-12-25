@@ -4,17 +4,18 @@ Everything here was measured beside the numbers in native/fonts/data, and none o
 fonts, which this takes from Chrome's lists and the measurements as `write` does, for each character of the fonts.
 
 `widths` has each family's texts at every size, weight and style, `vertical` those in vertical lines too, `settings`
-those with a setting of CSS, such as `letter-spacing`, and `joined` Arabic's letters as they join.
+those with a setting of CSS, such as `letter-spacing`, `features` those with a font's features turned off or on, where
+Chrome was asked about them, and `joined` Arabic's letters as they join.
 
 Every family is measured with each text of `CHECKED_TEXTS`. Han alone is left out, for every family alike, since its font
 goes by more than the family. `left_out` counts its runs.
 """
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-from tools.fonts.cases import HAN_LANGUAGES, MISSING_CHARACTERS, MISSING_SIZE, TEXTS, is_control, windows_of
+from tools.fonts.cases import HAN_LANGUAGES, HAN_TEXT, MISSING_CHARACTERS, MISSING_SIZE, TEXTS, is_control, windows_of
 from tools.fonts.chrome_fallback import Characters, ChromeFallback, Lists
 from tools.fonts.write import (
     Gathered,
@@ -25,7 +26,6 @@ from tools.fonts.write import (
     regular_faces,
 )
 
-HAN_TEXT = 7
 CHECKED_TEXTS = tuple(text for text in range(len(TEXTS)) if text != HAN_TEXT)
 # The weights that metrics are checked at. `faces` has the faces of the others.
 CHECKED_WEIGHTS = (400, 700)
@@ -46,11 +46,13 @@ def expected(source: Path, chromium: Path, scales: Iterable[float] = (1.0,)) -> 
     """The cases of the folder `source` that `collect` wrote: widths at the device scale factors `scales`."""
     gathered = Gathered(source)
     scales = tuple(scales)
+    asked = (source / "chrome" / "features-1.json").exists()
     return {
         "windows": windows_of(gathered.windows),
         "widths": widths_of(gathered, scales),
         "vertical": vertical_of(gathered, scales),
-        "settings": settings_of(gathered.chrome("settings")),
+        "settings": settings_of(gathered.chrome("settings"), CHECKED_TEXTS),
+        **({"features": settings_of(gathered.chrome("features"))} if asked else {}),
         "joined": joined_of(gathered.chrome("joined")),
         "metrics": _metrics(gathered.chrome("metrics")),
         "faces": faces_of(gathered.chrome("faces-used"), gathered.chrome("matching"), gathered.faces.values()),
@@ -108,20 +110,21 @@ def _lengths_of(gathered: Gathered, section: str, scales: Iterable[float], name:
     return {**out, "cases": cases, name: [[lengths[family, text] for text in texts] for family in families]}
 
 
-def settings_of(measured: Json) -> Json:
+def settings_of(measured: Json, checked: Sequence[int] | None = None) -> Json:
     """A list of widths, in LayoutUnits, for each family and text, in the order of `cases`: [property of CSS, its value,
-    size] each."""
+    size] each. `checked` has the places of the texts that are cases, or is None for all of them."""
+    texts = range(len(measured["texts"])) if checked is None else checked
     widths: dict[tuple[int, int], dict[tuple[str, str, float], int]] = {}
     for family, text, setting, size, width in measured["runs"]:
         name, value = measured["settings"][setting]
         widths.setdefault((family, text), {})[name, value, size] = round(width * LAYOUT_UNIT)
-    cases = list(widths[0, CHECKED_TEXTS[0]])
+    cases = list(widths[0, texts[0]])
     return {
         "families": measured["families"],
-        "texts": [measured["texts"][text] for text in CHECKED_TEXTS],
+        "texts": [measured["texts"][text] for text in texts],
         "cases": [list(case) for case in cases],
         "widths": [
-            [[widths[family, text][case] for case in cases] for text in CHECKED_TEXTS]
+            [[widths[family, text][case] for case in cases] for text in texts]
             for family in range(len(measured["families"]))
         ],
     }

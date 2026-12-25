@@ -59,6 +59,9 @@
 #include "mitto/layout/geometry/axis.h"
 #include "mitto/layout/geometry/box_strut.h"
 #include "mitto/layout/geometry/physical_rect.h"
+#include "mitto/layout/grid/grid_area.h"
+#include "mitto/layout/grid/grid_data.h"
+#include "mitto/layout/grid/layout_grid.h"
 #include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/layout_result.h"
@@ -68,10 +71,12 @@
 #include "mitto/layout/sticky_position.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
+#include "mitto/style/computed_value.h"
 #include "mitto/style/computed_value_conversion.h"
 #include "mitto/style/length.h"
 #include "mitto/style/length_functions.h"
 #include "mitto/style/logical_property.h"
+#include "mitto/style/style_grid_types.h"
 #include "mitto/style/style_paint_types.h"
 #include "mitto/style/transform_operations.h"
 #include "ui/gfx/geometry/rect_f.h"
@@ -144,11 +149,29 @@ PhysicalSize ContentSize(const LayoutBox& box) {
 
 // LayoutBox::ContainingBlockLogicalWidthForContent().
 LayoutUnit ContainingBlockInlineSize(const LayoutBox& box) {
+  if (box.HasOverrideContainingBlockContentLogicalWidth()) {
+    return box.OverrideContainingBlockContentLogicalWidth();
+  }
   const LayoutBox& container = *box.ContainingBlock();
   const PhysicalSize size = box.IsOutOfFlowPositioned()
                                 ? container.PhysicalPaddingBoxRect().size
                                 : ContentSize(container);
   return container.Style().IsHorizontalWritingMode() ? size.width : size.height;
+}
+
+// Whether the relative offset `property` goes by an area that the box had in
+// its grid while it still had a margin or a padding. So it does in Chrome, but
+// not where a script gave the box zeros in their place: Chrome puts these on
+// top of the old style, and then goes on with the area of each layout.
+bool GoesByFormerArea(const LayoutBox& box, CssPropertyId property) {
+  const ComputedStyle& style = box.Style();
+  const LayoutBox& container = *box.ContainingBlock();
+  const bool is_horizontal =
+      property == CssPropertyId::kLeft || property == CssPropertyId::kRight;
+  return container.IsLayoutGrid() &&
+         box.HasOverrideContainingBlockContentLogicalWidth() &&
+         !style.MayHaveMargin() && !style.MayHavePadding() &&
+         is_horizontal == container.Style().IsHorizontalWritingMode();
 }
 
 // LayoutBox::ContainingBlockLogicalHeightForRelPositioned().
@@ -317,7 +340,10 @@ bool BoxUsedLengths::IsKnownGap(CssPropertyId property_id) const {
   switch (property_id) {
     case CssPropertyId::kGridTemplateColumns:
     case CssPropertyId::kGridTemplateRows:
-      return layout_object_.IsLayoutGrid();
+      if (!layout_object_.IsLayoutGrid()) {
+        return false;
+      }
+      break;
     // Blink marks it as layout dependent, but its resolved value is the
     // computed one.
     case CssPropertyId::kTranslate:
@@ -380,11 +406,16 @@ bool BoxUsedLengths::IsKnownGap(CssPropertyId property_id) const {
     return true;
   }
   if (IsPositionOffset(property_id)) {
+    if (layout_object_.IsRelPositioned()) {
+      return box && GoesByFormerArea(*box, property_id);
+    }
     // A sticky inline box does not move yet.
     return layout_object_.IsStickyPositioned() && !box;
   }
   return property_id != CssPropertyId::kWidth &&
          property_id != CssPropertyId::kHeight &&
+         property_id != CssPropertyId::kGridTemplateColumns &&
+         property_id != CssPropertyId::kGridTemplateRows &&
          !PhysicalLength(style, property_id);
 }
 
@@ -490,6 +521,24 @@ std::optional<float> BoxUsedLengths::LengthOf(CssPropertyId longhand) const {
     default:
       return std::nullopt;
   }
+}
+
+std::optional<UsedGridTracks> BoxUsedLengths::GridTracksOf(
+    CssPropertyId longhand) const {
+  const auto* const grid = DynamicTo<LayoutGrid>(layout_object_);
+  if (!grid || !grid->LayoutData()) {
+    return std::nullopt;
+  }
+  const GridTrackSizingDirection direction =
+      longhand == CssPropertyId::kGridTemplateColumns ? kForColumns : kForRows;
+  return UsedGridTracks{
+      .sizes = grid->TrackSizesForComputedStyle(direction),
+      .explicit_start = grid->ExplicitGridStartForDirection(direction),
+      .explicit_end = grid->ExplicitGridEndForDirection(direction),
+      .auto_repeat_track_count = grid->AutoRepeatCountForDirection(direction),
+      .is_subgrid =
+          grid->HasCachedPlacementData() &&
+          grid->CachedPlacementData().SubgridSpanSize(direction) != kNotFound};
 }
 
 std::optional<float> BoxUsedLengths::PositionOffset(
