@@ -26,48 +26,53 @@
 
 #include "mitto/dom/font_face_cache.h"
 
-#include <algorithm>
-#include <iterator>
+#include <stddef.h>
+#include <stdint.h>
+
+#include <string>
 #include <utility>
 
 #include "base/check.h"
+#include "base/containers/span.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/css/style_rule.h"
 #include "mitto/dom/css_segmented_font_face.h"
 #include "mitto/dom/font_face.h"
 #include "mitto/fonts/font_selection_algorithm.h"
 #include "mitto/fonts/machine_fonts.h"
+#include "mitto/string_hasher.h"
 
 namespace mitto {
+
+namespace {
+
+// FontSelectionRange::UniqueValue(). A slope below 0 has its sign in all of the
+// upper half.
+uint32_t UniqueValue(const fonts::FontSelectionRange& range) {
+  return static_cast<uint32_t>(range.minimum.quarters()) << 16 |
+         static_cast<uint32_t>(range.maximum.quarters());
+}
+
+}  // namespace
 
 FontFaceCache::FontFaceCache() = default;
 
 FontFaceCache::~FontFaceCache() = default;
 
 void FontFaceCache::Trace(cppgc::Visitor* visitor) const {
-  for (const auto& [name, family] : families_) {
-    for (const cppgc::Member<CssSegmentedFontFace>& group : family) {
-      visitor->Trace(group);
-    }
-  }
-  for (const auto& [name, results] : query_results_) {
-    for (const auto& [request, group] : results) {
-      visitor->Trace(group);
-    }
-  }
-  for (const auto& [rule, font_face] : faces_of_rules_) {
-    visitor->Trace(font_face);
-  }
+  families_.Trace(visitor);
+  faces_of_rules_.Trace(visitor);
   css_connected_font_faces_.Trace(visitor);
 }
 
 FontFace* FontFaceCache::FaceOf(const StyleRuleFontFace& rule) const {
-  const auto found = faces_of_rules_.find(&rule);
-  return found == faces_of_rules_.end() ? nullptr : found->second.Get();
+  const auto found = rule_index_.find(&rule);
+  return found == rule_index_.end() ? nullptr : faces_of_rules_[found->second];
 }
 
 void FontFaceCache::Add(const StyleRuleFontFace& rule, FontFace& font_face) {
-  if (faces_of_rules_.try_emplace(&rule, &font_face).second) {
+  if (rule_index_.try_emplace(&rule, faces_of_rules_.size()).second) {
+    faces_of_rules_.push_back(&font_face);
     AddFontFace(font_face, /*css_connected=*/true);
   }
 }
@@ -76,58 +81,57 @@ bool FontFaceCache::ClearCssConnected() {
   if (faces_of_rules_.empty()) {
     return false;
   }
-  for (const auto& [rule, font_face] : faces_of_rules_) {
-    RemoveFontFace(*font_face, /*css_connected=*/true);
+  for (size_t i = 0; i < faces_of_rules_.size(); ++i) {
+    RemoveFontFace(*faces_of_rules_[i], /*css_connected=*/true);
   }
   faces_of_rules_.clear();
+  rule_index_.clear();
   return true;
 }
 
 void FontFaceCache::AddFontFace(FontFace& font_face, bool css_connected) {
-  const fonts::FontSelectionCapabilities capabilities =
-      font_face.GetFontSelectionCapabilities();
-  DCHECK(capabilities.IsValid());
+  DCHECK(font_face.GetFontSelectionCapabilities().IsValid());
 
-  const std::string name = fonts::FoldName(font_face.FamilyNameUnquoted());
-  CapabilitiesSet& family = families_[name];
-  auto group = std::ranges::find_if(
-      family, [&capabilities](const CssSegmentedFontFace* other) {
-        return other->GetFontSelectionCapabilities() == capabilities;
-      });
-  if (group == family.end()) {
-    family.emplace_back(
-        bindings::MakeGarbageCollected<CssSegmentedFontFace>(capabilities));
-    group = std::prev(family.end());
+  std::string name = fonts::FoldName(font_face.FamilyNameUnquoted());
+  Family* family = Find(name);
+  if (!family) {
+    family_index_.emplace(name, families_.size());
+    family = bindings::MakeGarbageCollected<Family>(std::move(name));
+    families_.push_back(family);
   }
-  (*group)->AddFontFace(font_face, css_connected);
+  family->AddFontFace(font_face, css_connected);
   if (css_connected) {
     css_connected_font_faces_.push_back(&font_face);
   }
-  query_results_.erase(name);
+  family->ClearResults();
 }
 
 bool FontFaceCache::RemoveFontFace(FontFace& font_face, bool css_connected) {
-  const std::string name = fonts::FoldName(font_face.FamilyNameUnquoted());
-  auto family = families_.find(name);
-  if (family != families_.end()) {
-    if (!RemoveFromFamily(family, font_face)) {
+  Family* const named = Find(fonts::FoldName(font_face.FamilyNameUnquoted()));
+  Family* family = named;
+  if (family) {
+    if (!family->RemoveFontFace(font_face)) {
       return false;
     }
   } else {
     // The face's family is another than when it was added.
-    for (family = families_.begin(); family != families_.end(); ++family) {
-      if (RemoveFromFamily(family, font_face)) {
-        break;
+    for (size_t i = 0; i < families_.size() && !family; ++i) {
+      if (families_[i]->RemoveFontFace(font_face)) {
+        family = families_[i];
       }
     }
-    if (family == families_.end()) {
+    if (!family) {
       return false;
     }
   }
-  if (family->second.empty()) {
-    families_.erase(family);
+  if (family->IsEmpty()) {
+    Remove(*family);
   }
-  query_results_.erase(name);
+  // FontSelectionQueryCache::Remove() of the name that the face has now: the
+  // family that it was in keeps what styles have asked for.
+  if (named) {
+    named->ClearResults();
+  }
   if (css_connected) {
     css_connected_font_faces_.EraseIf(
         [&font_face](const FontFace* other) { return other == &font_face; });
@@ -141,49 +145,105 @@ CssSegmentedFontFace* FontFaceCache::Get(
   if (families_.empty()) {
     return nullptr;
   }
-  const std::string name = fonts::FoldName(family);
-  const auto found = families_.find(name);
-  if (found == families_.end()) {
-    return nullptr;
+  Family* const found = Find(fonts::FoldName(family));
+  return found ? found->Get(request) : nullptr;
+}
+
+FontFaceCache::Family* FontFaceCache::Find(const std::string& name) const {
+  const auto found = family_index_.find(name);
+  return found == family_index_.end() ? nullptr : families_[found->second];
+}
+
+void FontFaceCache::Remove(const Family& family) {
+  // The last one takes its place.
+  const auto found = family_index_.find(family.name());
+  Family* const last = families_.back();
+  families_.set(found->second, last);
+  family_index_[last->name()] = found->second;
+  families_.pop_back();
+  family_index_.erase(found);
+}
+
+FontFaceCache::Family::Family(std::string name) : name_(std::move(name)) {}
+
+FontFaceCache::Family::~Family() = default;
+
+void FontFaceCache::Family::Trace(cppgc::Visitor* visitor) const {
+  groups_.Trace(visitor);
+  results_.Trace(visitor);
+}
+
+void FontFaceCache::Family::AddFontFace(FontFace& font_face,
+                                        bool css_connected) {
+  const fonts::FontSelectionCapabilities capabilities =
+      font_face.GetFontSelectionCapabilities();
+  const size_t* index = index_.Find(capabilities);
+  if (!index) {
+    index_.Insert(capabilities, groups_.size());
+    groups_.push_back(
+        bindings::MakeGarbageCollected<CssSegmentedFontFace>(capabilities));
+    index = index_.Find(capabilities);
   }
-  const auto [result, is_new] = query_results_[name].try_emplace(request);
+  groups_[*index]->AddFontFace(font_face, css_connected);
+}
+
+bool FontFaceCache::Family::RemoveFontFace(FontFace& font_face) {
+  // The face's capabilities may be others than when it was added.
+  size_t index = 0;
+  while (index < groups_.size() && !groups_[index]->RemoveFontFace(font_face)) {
+    ++index;
+  }
+  if (index == groups_.size()) {
+    return false;
+  }
+  CssSegmentedFontFace& group = *groups_[index];
+  if (group.IsEmpty()) {
+    // The last one takes its place.
+    CssSegmentedFontFace* const last = groups_.back();
+    *index_.Find(last->GetFontSelectionCapabilities()) = index;
+    groups_.set(index, last);
+    groups_.pop_back();
+    index_.Erase(group.GetFontSelectionCapabilities());
+  }
+  return true;
+}
+
+CssSegmentedFontFace* FontFaceCache::Family::Get(
+    const fonts::FontSelectionRequest& request) {
+  const auto [result, is_new] =
+      result_index_.try_emplace(request, results_.size());
   if (!is_new) {
-    return result->second.Get();
+    return results_[result->second];
   }
 
   fonts::FontSelectionCapabilities bounds;
-  for (const cppgc::Member<CssSegmentedFontFace>& group : found->second) {
-    bounds.Expand(group->GetFontSelectionCapabilities());
+  for (const auto& [capabilities, index] : index_) {
+    bounds.Expand(capabilities);
   }
   const fonts::FontSelectionAlgorithm algorithm(request, bounds);
-  CssSegmentedFontFace* best = nullptr;
-  for (const cppgc::Member<CssSegmentedFontFace>& group : found->second) {
-    if (!best || algorithm.IsBetterMatchForRequest(
-                     group->GetFontSelectionCapabilities(),
-                     best->GetFontSelectionCapabilities())) {
-      best = group.Get();
+  const auto* best = &*index_.begin();
+  for (const auto& entry : index_) {
+    if (algorithm.IsBetterMatchForRequest(entry.key, best->key)) {
+      best = &entry;
     }
   }
-  result->second = best;
-  return best;
+  results_.push_back(groups_[best->value]);
+  return results_.back();
 }
 
-bool FontFaceCache::RemoveFromFamily(
-    std::map<std::string, CapabilitiesSet>::iterator family,
-    FontFace& font_face) {
-  // The face's capabilities may be others than when it was added.
-  CapabilitiesSet& groups = family->second;
-  const auto group =
-      std::ranges::find_if(groups, [&font_face](CssSegmentedFontFace* group) {
-        return group->RemoveFontFace(font_face);
-      });
-  if (group == groups.end()) {
-    return false;
-  }
-  if ((*group)->IsEmpty()) {
-    groups.erase(group);
-  }
-  return true;
+void FontFaceCache::Family::ClearResults() {
+  results_.clear();
+  result_index_.clear();
+}
+
+uint32_t FontFaceCache::Family::CapabilitiesHashTraits::Hash(
+    KeyView capabilities) {
+  // FontSelectionCapabilitiesHashTraits::GetHash(), whose last number says that
+  // the key is not a deleted one.
+  const uint32_t numbers[] = {UniqueValue(capabilities.width),
+                              UniqueValue(capabilities.slope),
+                              UniqueValue(capabilities.weight), 0};
+  return static_cast<uint32_t>(RapidHash(base::as_byte_span(numbers)));
 }
 
 }  // namespace mitto

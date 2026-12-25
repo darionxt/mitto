@@ -30,17 +30,17 @@
 #ifndef MITTO_DOM_FONT_FACE_CACHE_H_
 #define MITTO_DOM_FONT_FACE_CACHE_H_
 
+#include <stddef.h>
 #include <stdint.h>
 
 #include <map>
 #include <string>
 #include <string_view>
-#include <vector>
 
 #include "mitto/dom/heap_vector.h"
 #include "mitto/fonts/font_selection_types.h"
+#include "mitto/hash_map.h"
 #include "v8/include/cppgc/garbage-collected.h"
-#include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
 
 namespace mitto {
@@ -82,21 +82,56 @@ class FontFaceCache final : public cppgc::GarbageCollected<FontFaceCache> {
   }
 
  private:
-  // The faces of a family, each group with other weights, widths or slopes.
-  using CapabilitiesSet = std::vector<cppgc::Member<CssSegmentedFontFace>>;
-  // The group for each request that styles have made.
-  using QueryResults = std::map<fonts::FontSelectionRequest,
-                                cppgc::Member<CssSegmentedFontFace>>;
+  // The faces of a family.
+  class Family final : public cppgc::GarbageCollected<Family> {
+   public:
+    explicit Family(std::string name);
+    Family(const Family&) = delete;
+    Family& operator=(const Family&) = delete;
+    ~Family();
 
-  // Removes the face from the family of the name.
-  bool RemoveFromFamily(std::map<std::string, CapabilitiesSet>::iterator family,
-                        FontFace& font_face);
+    void Trace(cppgc::Visitor* visitor) const;
 
-  // By the names as fonts::FoldName() gives them.
-  std::map<std::string, CapabilitiesSet> families_;
-  std::map<std::string, QueryResults> query_results_;
-  // The rules live as long as their faces, which hold them.
-  std::map<const StyleRuleFontFace*, cppgc::Member<FontFace>> faces_of_rules_;
+    const std::string& name() const { return name_; }
+    bool IsEmpty() const { return groups_.empty(); }
+
+    void AddFontFace(FontFace& font_face, bool css_connected);
+    bool RemoveFontFace(FontFace& font_face);
+    // Of a family that is not empty.
+    CssSegmentedFontFace* Get(const fonts::FontSelectionRequest& request);
+    // Forgets what styles have asked for.
+    void ClearResults();
+
+   private:
+    struct CapabilitiesHashTraits {
+      using KeyView = const fonts::FontSelectionCapabilities&;
+      static uint32_t Hash(KeyView capabilities);
+    };
+
+    const std::string name_;
+    // Each group has other weights, widths or slopes. The table has where each
+    // is, in the order in which Blink goes through them: of two that fit a
+    // style alike, it takes the first.
+    HeapVector<CssSegmentedFontFace> groups_;
+    HashMap<fonts::FontSelectionCapabilities, size_t, CapabilitiesHashTraits>
+        index_;
+    // The group for each request that styles have made. It may have left the
+    // family since, with the last of its faces.
+    HeapVector<CssSegmentedFontFace> results_;
+    std::map<fonts::FontSelectionRequest, size_t> result_index_;
+  };
+
+  // The family of the name, or null.
+  Family* Find(const std::string& name) const;
+  void Remove(const Family& family);
+
+  // The names are as fonts::FoldName() gives them. The indexes say where each
+  // family is, and the face of each rule. The rules live as long as their
+  // faces, which hold them.
+  HeapVector<Family> families_;
+  std::map<std::string, size_t> family_index_;
+  HeapVector<FontFace> faces_of_rules_;
+  std::map<const StyleRuleFontFace*, size_t> rule_index_;
   HeapVector<FontFace> css_connected_font_faces_;
 };
 

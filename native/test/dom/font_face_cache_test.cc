@@ -33,6 +33,10 @@
 #include "mitto/style/style_font.h"
 #include "mitto/test/dom/styled_document.h"
 #include "mitto/test/unit_test.h"
+#include "v8/include/cppgc/common.h"
+#include "v8/include/cppgc/persistent.h"
+#include "v8/include/cppgc/testing.h"
+#include "v8/include/v8-cppgc.h"
 #include "v8/include/v8-isolate.h"
 
 namespace mitto {
@@ -76,6 +80,16 @@ FontFace& FirstFaceIn(const StyledDocument& document) {
 
 bool HasFonts(const ComputedStyle& style) {
   return style.GetFont()->GetFont().HasValidFallbackList();
+}
+
+// A precise collection, for which only the heap and its persistent handles keep
+// objects alive, and no pointer that is left on the stack.
+void CollectGarbage() {
+  v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+  const cppgc::testing::OverrideEmbedderStackStateScope no_stack(
+      isolate->GetCppHeap()->GetHeapHandle(),
+      cppgc::EmbedderStackState::kNoHeapPointers);
+  isolate->LowMemoryNotification();
 }
 
 }  // namespace
@@ -205,6 +219,36 @@ TEST(FontFaceCacheTest, FacesOfRules) {
   style.Remove(exception_state);
   document.ById(u"last").SetTextContent(u"");
   EXPECT_EQ(FamiliesIn(document), first);
+}
+
+// The cache holds the faces of its rules and what styles have asked for, and
+// lets go of both with the rules.
+TEST(FontFaceCacheTest, Collection) {
+  const StyledDocument document(
+      base::StrCat({u"<style id=style>", Face(u"font-weight: 400"),
+                    Face(u"font-weight: 700"), u"</style>"}));
+  document.Engine().UpdateVersion();
+  FontFaceCache& cache = document.Engine().GetFontFaceCache();
+  const cppgc::WeakPersistent<FontFace> face(cache.CssConnectedFontFaces()[0]);
+  const cppgc::WeakPersistent<CssSegmentedFontFace> normal(
+      cache.Get(RequestFor(100, 0, 400), u"Test"));
+  const cppgc::WeakPersistent<CssSegmentedFontFace> bold(
+      cache.Get(RequestFor(100, 0, 700), u"Test"));
+  EXPECT_TRUE(normal != bold);
+  CollectGarbage();
+  EXPECT_TRUE(face);
+  EXPECT_TRUE(normal);
+  EXPECT_TRUE(bold);
+  EXPECT_TRUE(cache.Get(RequestFor(100, 0, 400), u"test") == normal.Get());
+  EXPECT_TRUE(cache.Get(RequestFor(100, 0, 700), u"test") == bold.Get());
+
+  document.ById(u"style").SetTextContent(u"");
+  document.Engine().UpdateVersion();
+  EXPECT_TRUE(cache.IsEmpty());
+  CollectGarbage();
+  EXPECT_FALSE(face);
+  EXPECT_FALSE(normal);
+  EXPECT_FALSE(bold);
 }
 
 // A document without a face pays nothing: no change of its rules looks for the

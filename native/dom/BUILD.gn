@@ -1278,6 +1278,7 @@ source_set("dom") {
     "//base",
     "//base/third_party/double_conversion",
     "//crypto",
+    "//mitto:hash_map",
     "//mitto:header_rules",
     "//mitto:mime_types",
     "//mitto:navigation_csp",
