@@ -19,6 +19,7 @@ import mitto
 from mitto import _native
 
 _PROGRAM_ENV_VAR = "MITTO_PAGE_PROGRAM"
+_SCRIPT_THREW = 1
 _TIMEOUT_SECONDS = 60
 
 # What the scripts below share.
@@ -42,9 +43,9 @@ def program() -> Path:
     return Path(path)
 
 
-def _evaluate(program: Path, body: str) -> Any:
-    """Return what the body of an async function returns, as JSON keeps it."""
-    result = subprocess.run(
+def _run(program: Path, body: str) -> subprocess.CompletedProcess[str]:
+    """Run the body of an async function, whose result the program prints as JSON."""
+    return subprocess.run(
         [program, "-"],
         input=f"(async () => {{ {_PRELUDE} {body} }})().then((value) => JSON.stringify(value))",
         capture_output=True,
@@ -52,6 +53,11 @@ def _evaluate(program: Path, body: str) -> Any:
         timeout=_TIMEOUT_SECONDS,
         check=False,
     )
+
+
+def _evaluate(program: Path, body: str) -> Any:
+    """Return what the body of an async function returns, as JSON keeps it."""
+    result = _run(program, body)
     assert (result.returncode, result.stderr) == (0, "")
     return json.loads(result.stdout)
 
@@ -385,6 +391,23 @@ def test_a_script_waits_for_an_animation_in_its_delay_and_its_end_delay(program:
     )
 
     assert out == [["finished", 201], ["finished", 201]]
+
+
+@pytest.mark.parametrize("stop", ["pause", "cancel"])
+def test_a_script_does_not_wait_for_the_delay_of_an_animation_that_it_stopped(program: Path, stop: str) -> None:
+    # The delay is longer than the program may take.
+    result = _run(
+        program,
+        f"""
+        const a = addDiv().animate(null, {{duration: 1, delay: 1e6}});
+        await a.ready;
+        a.finished.catch(() => {{}});
+        a.{stop}();
+        await a.finished;
+        """,
+    )
+
+    assert (result.returncode, result.stderr) == (_SCRIPT_THREW, "the promise did not settle\n")
 
 
 # The timeline and its frames
@@ -890,6 +913,38 @@ def test_effects_and_their_targets(program: Path) -> None:
     }
 
 
+def test_scroll_timelines_are_never_active(program: Path) -> None:
+    # A Known Gap: a page can make one, with nothing behind it, and an animation of it waits to start, as Chrome's does
+    # while the timeline's source does not scroll.
+    out = _evaluate(
+        program,
+        """
+        const read = (timeline) => [String(timeline), timeline instanceof AnimationTimeline, timeline.currentTime,
+                                    timeline.duration];
+        const timeline = new ScrollTimeline({source: document.documentElement});
+        const a = addDiv().animate(null, {duration: 1000, timeline});
+        let isReady = false;
+        a.ready.then(() => { isReady = true; });
+        await nextFrame();
+        await nextFrame();
+        const waiting = [a.timeline === timeline, a.pending, a.startTime, isReady];
+        a.timeline = document.timeline;
+        await a.ready;
+        return {
+          made: [timeline, new ViewTimeline({subject: document.body})].map(read),
+          waiting,
+          started: [a.pending, a.startTime !== null],
+        };
+        """,
+    )
+
+    assert out == {
+        "made": [["[object ScrollTimeline]", True, None, None], ["[object ViewTimeline]", True, None, None]],
+        "waiting": [True, True, None, False],
+        "started": [False, True],
+    }
+
+
 def test_errors_of_an_animation(program: Path) -> None:
     out = _evaluate(
         program,
@@ -1063,6 +1118,29 @@ def test_an_animation_of_a_generated_pseudo_element_that_another_covers_is_remov
     )
 
     assert out == ["removed", "active"]
+
+
+def test_an_effect_does_not_take_a_pseudo_element_that_comes_later(program: Path) -> None:
+    out = _evaluate(
+        program,
+        """
+        const div = addDiv();
+        const options = {pseudoElement: '::before', duration: 1, fill: 'forwards'};
+        const early = div.animate({opacity: 1}, options);
+        document.head.appendChild(document.createElement('style')).textContent = 'div::before {content: "a"}';
+        const covered = div.animate({opacity: 1}, options);
+        const above = div.animate({opacity: 0}, options);
+        await Promise.all([early.finished, covered.finished, above.finished]);
+        for (let i = 0; i < 3 && covered.replaceState === 'active'; i++) await nextFrame();
+        const listed = () => div.getAnimations({subtree: true}).map((a) => [early, covered, above].indexOf(a));
+        const before = listed();
+        // Naming the pseudo-element again finds it.
+        early.effect.pseudoElement = '::before';
+        return [[early, covered, above].map((a) => a.replaceState), before, listed()];
+        """,
+    )
+
+    assert out == [["active", "removed", "active"], [2], [0, 2]]
 
 
 def test_playback_events_of_a_script(program: Path) -> None:

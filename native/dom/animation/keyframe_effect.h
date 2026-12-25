@@ -94,17 +94,17 @@ class KeyframeEffect final : public AnimationEffect {
   void SetKeyframes(v8::Local<v8::Object> keyframes,
                     bindings::ExceptionState& exception_state);
 
-  // What the effect animates: the target or its pseudo-element, or null if
-  // there is none now. Document::UpdateStyleAndLayoutTree() comes first for a
-  // pseudo-element.
-  Element* EffectTarget() const;
+  // What the effect animates: the target, or its pseudo-element, null if it
+  // had none when a script last named either. One that comes later is not the
+  // effect's.
+  Element* EffectTarget() const { return effect_target_.Get(); }
 
   const KeyframeEffectModel& Model() const { return *model_; }
 
  private:
-  // Has the target generate the pseudo-element that the effect is for, if its
-  // style has one, as KeyframeEffect::RefreshTarget() does.
-  void UpdatePseudoElementOfTarget();
+  // Works out what the effect animates, once a script named the target or the
+  // pseudo-element.
+  void RefreshTarget();
 
   // AnimationEffect:
   AnimationTimeDelta CalculateTimeToEffectChange(
@@ -112,6 +112,7 @@ class KeyframeEffect final : public AnimationEffect {
       std::optional<AnimationTimeDelta> local_time) const override;
 
   cppgc::Member<Element> target_;
+  cppgc::Member<Element> effect_target_;
   // The selector of the pseudo-element, and what it stands for.
   std::optional<std::u16string> pseudo_element_;
   PseudoId pseudo_id_ = kPseudoIdNone;

@@ -69,6 +69,7 @@ class DocumentTimeline final : public AnimationTimeline {
  private:
   // Has a frame come after `delay`, unless one comes earlier.
   void WakeAfter(base::TimeDelta delay);
+  void CancelWakeUp();
   void Wake(uint64_t wake_up);
 
   const base::TimeDelta origin_time_;

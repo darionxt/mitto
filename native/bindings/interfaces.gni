@@ -121,6 +121,7 @@ mitto_bindings_interfaces = [
     name = "AnimationTimeline"
     file = "animation_timeline"
     header = "animation/animation_timeline"
+    made_by_known_gaps = true
 
     # Behind a feature that is off in Chrome.
     missing = [ "getCurrentTime" ]

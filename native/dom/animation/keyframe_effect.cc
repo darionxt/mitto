@@ -137,7 +137,7 @@ KeyframeEffect* KeyframeEffect::Create(
       timing);
   effect->pseudo_element_ = std::move(pseudo_element);
   effect->pseudo_id_ = pseudo_id;
-  effect->UpdatePseudoElementOfTarget();
+  effect->RefreshTarget();
   return effect;
 }
 
@@ -149,14 +149,17 @@ KeyframeEffect* KeyframeEffect::Create(
       source->Target(), source->model_->Clone(), source->SpecifiedTiming());
   effect->pseudo_element_ = source->pseudo_element_;
   effect->pseudo_id_ = source->pseudo_id_;
-  effect->UpdatePseudoElementOfTarget();
+  effect->RefreshTarget();
   return effect;
 }
 
 KeyframeEffect::KeyframeEffect(Element* target,
                                std::unique_ptr<KeyframeEffectModel> model,
                                const Timing& timing)
-    : AnimationEffect(timing), target_(target), model_(std::move(model)) {
+    : AnimationEffect(timing),
+      target_(target),
+      effect_target_(target),
+      model_(std::move(model)) {
   DCHECK(model_);
 }
 
@@ -169,15 +172,12 @@ const bindings::WrapperTypeInfo* KeyframeEffect::GetWrapperTypeInfo() const {
 void KeyframeEffect::Trace(cppgc::Visitor* visitor) const {
   AnimationEffect::Trace(visitor);
   visitor->Trace(target_);
+  visitor->Trace(effect_target_);
 }
 
 void KeyframeEffect::SetTarget(Element* target) {
-  if (target_ == target) {
-    return;
-  }
   target_ = target;
-  UpdatePseudoElementOfTarget();
-  InvalidateAndNotifyOwner();
+  RefreshTarget();
 }
 
 void KeyframeEffect::SetPseudoElement(
@@ -194,11 +194,8 @@ void KeyframeEffect::SetPseudoElement(
     pseudo_id = *parsed;
   }
   pseudo_element_ = std::move(selector);
-  if (pseudo_id_ != pseudo_id) {
-    pseudo_id_ = pseudo_id;
-    UpdatePseudoElementOfTarget();
-    InvalidateAndNotifyOwner();
-  }
+  pseudo_id_ = pseudo_id;
+  RefreshTarget();
 }
 
 std::u16string KeyframeEffect::Composite() const {
@@ -236,17 +233,18 @@ void KeyframeEffect::SetKeyframes(v8::Local<v8::Object> keyframes,
   InvalidateAndNotifyOwner();
 }
 
-Element* KeyframeEffect::EffectTarget() const {
-  if (!target_ || !pseudo_element_) {
-    return target_.Get();
+void KeyframeEffect::RefreshTarget() {
+  Element* effect_target = target_.Get();
+  if (target_ && pseudo_element_) {
+    if (target_->IsConnected()) {
+      // Pseudo-elements are made along with the boxes.
+      target_->GetDocument().UpdateStyleAndLayoutTree();
+    }
+    effect_target = target_->GetPseudoElement(pseudo_id_);
   }
-  return target_->GetPseudoElement(pseudo_id_);
-}
-
-void KeyframeEffect::UpdatePseudoElementOfTarget() {
-  if (target_ && pseudo_element_ && target_->IsConnected()) {
-    // Pseudo-elements are made along with the boxes.
-    target_->GetDocument().UpdateStyleAndLayoutTree();
+  if (effect_target_ != effect_target) {
+    effect_target_ = effect_target;
+    InvalidateAndNotifyOwner();
   }
 }
 

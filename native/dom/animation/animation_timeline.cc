@@ -15,10 +15,41 @@
 #include "mitto/dom/animation/animation.h"
 #include "mitto/dom/animation/document_animations.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/window.h"
 #include "v8/include/v8-isolate.h"
 #include "v8/include/v8-primitive.h"
 
 namespace mitto {
+
+namespace {
+
+// The timeline behind an object of an interface that has no behaviour yet.
+class InactiveTimeline : public AnimationTimeline {
+ public:
+  explicit InactiveTimeline(Document& document) : AnimationTimeline(document) {}
+
+  // AnimationTimeline:
+  bool IsActive() const override { return false; }
+  std::optional<base::TimeDelta> CurrentTimeDelta() override {
+    return std::nullopt;
+  }
+  void ScheduleNextService() override {}
+  bool WaitsToWake() const override { return false; }
+};
+
+}  // namespace
+
+// static
+bindings::ScriptWrappable* AnimationTimeline::CreateForKnownGap(
+    const bindings::WrapperTypeInfo& info) {
+  Document& document = Window::Current().GetDocument();
+  bindings::ScriptWrappable* const timeline =
+      bindings::MakeForKnownGap<InactiveTimeline>(
+          info, bindings::V8AnimationTimeline::kWrapperTypeInfo, document);
+  document.GetDocumentAnimations().AddTimeline(
+      static_cast<AnimationTimeline&>(*timeline));
+  return timeline;
+}
 
 AnimationTimeline::AnimationTimeline(Document& document)
     : document_(&document) {}

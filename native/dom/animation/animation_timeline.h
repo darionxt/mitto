@@ -39,6 +39,12 @@ enum class TimingUpdateReason;
 // https://drafts.csswg.org/web-animations-1/#the-animationtimeline-interface
 class AnimationTimeline : public bindings::ScriptWrappable {
  public:
+  // The one a Known Gap gives, such as `new ScrollTimeline()`, whose wrapper is
+  // of `info`. It is never active, as a scroll timeline of nothing that scrolls
+  // is, so an animation of it waits to start.
+  static bindings::ScriptWrappable* CreateForKnownGap(
+      const bindings::WrapperTypeInfo& info);
+
   ~AnimationTimeline() override;
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;

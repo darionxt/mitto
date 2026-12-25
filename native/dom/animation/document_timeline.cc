@@ -112,12 +112,15 @@ void DocumentTimeline::ScheduleNextService() {
           time_to_next_effect ? std::min(*time_to_next_effect, *time) : *time;
     }
   }
-  if (!time_to_next_effect) {
-    return;
-  }
   const base::TimeDelta delay =
-      base::Seconds(time_to_next_effect->InSecondsF());
-  if (delay < kMinimumDelay) {
+      time_to_next_effect ? base::Seconds(time_to_next_effect->InSecondsF())
+                          : base::TimeDelta::Max();
+  if (delay.is_max()) {
+    // Nothing is to change by itself. Blink leaves the timer for a change that
+    // no longer comes, whose frame finds nothing to do, while here the end of a
+    // script on the command line would wait for it.
+    CancelWakeUp();
+  } else if (delay < kMinimumDelay) {
     GetDocument().GetDocumentAnimations().ScheduleFrame();
   } else {
     WakeAfter(delay - kMinimumDelay);
@@ -125,10 +128,6 @@ void DocumentTimeline::ScheduleNextService() {
 }
 
 void DocumentTimeline::WakeAfter(base::TimeDelta delay) {
-  // No frame comes for a change that never does.
-  if (delay.is_max()) {
-    return;
-  }
   const base::TimeTicks time = base::TimeTicks::Now() + delay;
   if (wake_up_time_ && *wake_up_time_ < time) {
     return;
@@ -145,6 +144,11 @@ void DocumentTimeline::WakeAfter(base::TimeDelta delay) {
           },
           cppgc::WeakPersistent<DocumentTimeline>(this), ++last_wake_up_),
       delay);
+}
+
+void DocumentTimeline::CancelWakeUp() {
+  ++last_wake_up_;
+  wake_up_time_ = std::nullopt;
 }
 
 void DocumentTimeline::Wake(uint64_t wake_up) {
