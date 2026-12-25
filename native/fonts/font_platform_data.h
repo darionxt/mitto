@@ -31,7 +31,7 @@
 // found in the file third_party/skia/LICENSE of Chromium's source tree.
 //
 // A face at a size in device pixels, with the numbers that Skia reads from
-// DirectWrite for it on Windows.
+// DirectWrite, or from Fontations for some of a page's own faces, on Windows.
 //
 // Upstream: third_party/blink/renderer/platform/fonts/font_platform_data.h
 // Upstream: third_party/skia/src/ports/SkScalerContext_win_dw.h
@@ -44,8 +44,11 @@
 #include <compare>
 #include <memory>
 #include <optional>
+#include <vector>
 
+#include "base/memory/raw_ptr.h"
 #include "base/memory/scoped_refptr.h"
+#include "mitto/fonts/font_description.h"
 #include "mitto/fonts/font_face.h"
 #include "mitto/fonts/font_orientation.h"
 
@@ -70,6 +73,9 @@ struct FontKey {
   // Which glyphs stand upright in vertical text, and which advances they
   // take.
   FontOrientation orientation = FontOrientation::kHorizontal;
+  // What a page's own face says of features in its rule, less what the style
+  // says itself.
+  std::vector<FontSetting<int>> feature_settings = {};
 };
 
 // The parts of SkFontMetrics that Blink's layout reads, all of them upwards
@@ -81,6 +87,8 @@ struct PlatformMetrics {
   float x_height = 0;
   float cap_height = 0;
   float max_char_width = 0;
+  // 0 where Blink takes the advance of "x", as with DirectWrite.
+  float avg_char_width = 0;
 };
 
 // SkiaScalarToHarfBuzzPosition(): a length in pixels in 1/65536 px.
@@ -108,16 +116,12 @@ class FontPlatformData {
   }
 
   // A glyph's advance in 1/65536 px, as HarfBuzz gets it from Skia.
-  int32_t GetAdvance(Glyph glyph) const {
-    return MeasureAdvance(face_->GetAdvance(glyph), glyph);
-  }
+  int32_t GetAdvance(Glyph glyph) const;
 
-  // The same for a glyph that the table does not have and that is `units` wide.
-  // GDI may give it another width at a size with bitmaps, as it may any glyph
-  // that only a substitution draws.
-  int32_t GetDrawnAdvance(int32_t units) const {
-    return MeasureAdvance(units, std::nullopt);
-  }
+  // The same for a glyph of the caller's copy of a Machine's face that the
+  // table does not have and that is `units` wide. GDI may give it another width
+  // at a size with bitmaps, as it may any glyph that only a substitution draws.
+  int32_t GetDrawnAdvance(int32_t units) const;
 
   PlatformMetrics GetMetrics() const;
 
@@ -125,6 +129,7 @@ class FontPlatformData {
   HarfBuzzFace& GetHarfBuzzFace() const;
 
  private:
+  // By the numbers of a Machine's face.
   int32_t MeasureAdvance(int32_t units, std::optional<Glyph> glyph) const;
   int32_t MeasureWithGdi(int32_t units, std::optional<Glyph> glyph) const;
   // The whole pixels that GDI gives a glyph of `units` at `size`.
@@ -134,6 +139,8 @@ class FontPlatformData {
 
   const scoped_refptr<const FontFace> face_;
   const FontKey key_;
+  // The face, if it is one of the Machine's.
+  const raw_ptr<const MachineFace> machine_face_;
   // Whether Skia measures the text in GDI's mode at this size, for which the
   // face then has bitmaps, and the size that it asks DirectWrite for.
   const float gdi_text_size_;

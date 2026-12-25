@@ -49,6 +49,15 @@ def main() -> None:
     compare.add_argument("new", type=Path, metavar="NEW")
     sample = commands.add_parser("sample", help="write the test font of our own and its numbers into OUT")
     sample.add_argument("out", type=Path, metavar="OUT", help="native/test/sample_font")
+    loaded = commands.add_parser("loaded", help="write the test fonts that a page loads into OUT, and SEEDS of them")
+    loaded.add_argument("out", type=Path, metavar="OUT", help="native/test/loaded_fonts")
+    loaded.add_argument("seeds", type=Path, metavar="SEEDS", help="native/test/loaded_font_corpus")
+    measure = commands.add_parser("measure-loaded", help="write what Chrome on this machine makes of FONTS into OUT")
+    measure.add_argument("fonts", type=Path, metavar="FONTS", help="what `loaded` wrote")
+    measure.add_argument("out", type=Path, metavar="OUT")
+    measure.add_argument("--chrome", type=Path, required=True, help="the Chrome to measure with")
+    measure.add_argument("--scales", default="1,1.25,1.5,2", help="device scale factors, comma-separated")
+    measure.add_argument("--times", type=int, default=2, help="how often to measure at each scale")
     arguments = parser.parse_args()
     if arguments.command == "collect":
         # Only here: it needs fontTools, which the other commands do without.
@@ -82,6 +91,18 @@ def main() -> None:
         from tools.fonts.sample import write_sample
 
         write_sample(arguments.out)
+    elif arguments.command == "loaded":
+        # As above.
+        from tools.fonts.loaded import write_fonts, write_seeds
+
+        write_fonts(arguments.out)
+        write_seeds(arguments.seeds)
+    elif arguments.command == "measure-loaded":
+        # Only here: it needs websockets.
+        from tools.fonts.loaded_cases import measure_loaded
+
+        scales = [float(s) for s in arguments.scales.split(",")]
+        measure_loaded(arguments.chrome, arguments.fonts, arguments.out, scales, arguments.times)
     else:
         for change in changes(arguments.old, arguments.new):
             print(change)

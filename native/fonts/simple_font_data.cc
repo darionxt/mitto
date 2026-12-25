@@ -192,7 +192,9 @@ SimpleFontData::SimpleFontData(
   if (max_char_width_ < 1) {
     max_char_width_ = metrics_.ascent * 2;
   }
-  avg_char_width_ = WidthForCharacter('x').value_or(metrics_.x_height);
+  avg_char_width_ = metrics.avg_char_width != 0
+                        ? metrics.avg_char_width
+                        : WidthForCharacter('x').value_or(metrics_.x_height);
   space_width_ = WidthForCharacter(' ').value_or(0);
 }
 
@@ -262,11 +264,10 @@ FontHeight SimpleFontData::NormalizedTypoAscentAndDescent(
     return FontHeight(normalized_ascent, LayoutUnit::FromFloatRound(em_height) -
                                              normalized_ascent);
   };
-  const FaceNumbers& numbers = platform_data_.face().numbers();
-  if (numbers.typo_ascent > 0) {
-    if (const auto height =
-            normalize(static_cast<float>(numbers.typo_ascent),
-                      static_cast<float>(-numbers.typo_descent))) {
+  const TypoHeights typo = platform_data_.face().GetTypoHeights();
+  if (typo.ascent > 0) {
+    if (const auto height = normalize(static_cast<float>(typo.ascent),
+                                      static_cast<float>(-typo.descent))) {
       return *height;
     }
   }

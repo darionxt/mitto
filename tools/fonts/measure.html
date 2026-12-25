@@ -10,6 +10,7 @@
   .vertical { position: absolute; left: 0; top: 0; writing-mode: vertical-rl; }
   .line { display: block; line-height: normal; }
   .base { display: inline-block; width: 0; height: 0; }
+  .field { display: block; margin: 0; border: 0; padding: 0; }
 </style>
 </head>
 <body>
@@ -22,7 +23,9 @@ const stage = document.getElementById('stage');
 const GENERICS = new Set(['serif', 'sans-serif', 'monospace', 'cursive', 'fantasy', 'system-ui', 'math', 'emoji',
                           'fangsong', 'ui-serif', 'ui-sans-serif', 'ui-monospace', 'ui-rounded']);
 
+// A family's name as CSS has it, or those of a list.
 function family(name) {
+  if (Array.isArray(name)) return name.map(family).join(', ');
   return name === null ? null : GENERICS.has(name) ? name : '"' + name.replace(/["\\]/g, '\\$&') + '"';
 }
 
@@ -69,7 +72,8 @@ function heights(runs) {
 }
 
 // For each font, what its units and lines give at its size, in CSS pixels: ex, cap, ch, ic and lh as 100 of each,
-// the height of a line of `line-height: normal`, and where its baseline lies below the line's top.
+// the height of a line of `line-height: normal`, and where its baseline lies below the line's top. The line's text is
+// the font's `text`, or three letters that most fonts have.
 function metrics(fonts) {
   stage.textContent = '';
   const rows = fonts.map((font) => {
@@ -84,7 +88,7 @@ function metrics(fonts) {
     }
     const line = document.createElement('span');
     line.className = 'line';
-    line.textContent = 'Hxg';
+    line.textContent = font.text || 'Hxg';
     const base = document.createElement('span');
     base.className = 'base';
     line.appendChild(base);
@@ -173,7 +177,71 @@ function installed(names) {
   return out;
 }
 
-window.fontsProbe = {widths, heights, metrics, place, clear, locals, localWidths, installed};
+// Adds `rules`, the text of `@font-face` rules, and loads their faces. Gives what became of each family's.
+async function faces(rules) {
+  const style = document.createElement('style');
+  style.textContent = rules;
+  document.head.appendChild(style);
+  const out = {};
+  for (const face of document.fonts) {
+    // One that Chrome refuses has the status "error".
+    await face.load().catch(() => null);
+    out[face.family.replace(/"/g, '')] = face.status;
+  }
+  return out;
+}
+
+// For each font, how wide a text field for ten characters is, in CSS pixels.
+function fields(fonts) {
+  stage.textContent = '';
+  const inputs = fonts.map((font) => {
+    const input = styled(document.createElement('input'), font);
+    input.className = 'field';
+    input.size = 10;
+    stage.appendChild(input);
+    return input;
+  });
+  const out = inputs.map((input) => input.getBoundingClientRect().width);
+  stage.textContent = '';
+  return out;
+}
+
+// For each font, what goes by its size rather than by its glyphs, in CSS pixels: how far below the baseline `sub`
+// starts, how far above it `super` does, and the height of a line of `line-height: 150%`.
+function shifts(fonts) {
+  stage.textContent = '';
+  const rows = fonts.map((font) => {
+    const box = styled(document.createElement('div'), font);
+    const bases = ['baseline', 'sub', 'super'].map((align) => {
+      const base = document.createElement('span');
+      base.className = 'base';
+      base.style.verticalAlign = align;
+      box.appendChild(base);
+      return base;
+    });
+    const line = document.createElement('div');
+    line.style.lineHeight = '150%';
+    line.textContent = 'x';
+    box.appendChild(line);
+    stage.appendChild(box);
+    return {bases, line};
+  });
+  const out = rows.map(({bases, line}) => {
+    const [base, below, above] = bases.map((each) => each.getBoundingClientRect().bottom);
+    return {sub: below - base, super: base - above, line: line.getBoundingClientRect().height};
+  });
+  stage.textContent = '';
+  return out;
+}
+
+// Whether the two runs of each pair are as wide as each other, for a font of whose widths no number should be kept.
+function same(pairs) {
+  const each = widths(pairs.flat());
+  return pairs.map((_, index) => Math.abs(each[2 * index] - each[2 * index + 1]) < 1 / 16);
+}
+
+window.fontsProbe =
+    {widths, heights, metrics, place, clear, locals, localWidths, installed, faces, fields, shifts, same};
 </script>
 </body>
 </html>

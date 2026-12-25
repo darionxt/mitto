@@ -46,12 +46,15 @@ namespace mitto::fonts {
 // font without vertical metrics, which one is too whose `vhea` is cut short or
 // whose `vmtx` holds fewer entries than `vhea` says. Of more entries than the
 // `glyphs` of the font, those that no glyph has are left out.
+std::vector<uint16_t> LoadAdvanceHeights(base::span<const uint8_t> vhea,
+                                         base::span<const uint8_t> vmtx,
+                                         size_t glyphs);
 std::vector<uint16_t> LoadAdvanceHeights(const FontTables& tables,
                                          size_t glyphs);
 
 // What vertical text measures a font's glyphs by: their advances from top to
-// bottom, which the numbers hold for the glyphs of characters, and where the
-// glyphs stand.
+// bottom, which the numbers of a Machine's face hold for the glyphs of
+// characters and a loaded one's file for all, and where the glyphs stand.
 class OpenTypeVerticalData {
  public:
   // `face` outlives the data.
@@ -63,12 +66,12 @@ class OpenTypeVerticalData {
   void SetScaleAndFallbackMetrics(float size_per_unit,
                                   float ascent,
                                   int height);
-  bool HasVerticalMetrics() const { return advance_heights_.length != 0; }
   float AdvanceHeight(Glyph) const;
-  // The same of a glyph of the caller's copy of the face, by the file's number
-  // of it. The file has all of its glyphs' own, also where the numbers have
-  // none.
-  float AdvanceHeightInCopy(const CopiedFace& copy, hb_codepoint_t glyph) const;
+  // The same of a glyph of a font's file, by LoadAdvanceHeights() of the file
+  // and its number of the glyph. A file has all of its glyphs' own, also where
+  // the numbers have none.
+  float AdvanceHeightInFile(base::span<const uint16_t> heights,
+                            uint32_t glyph) const;
   // The point from which each glyph is drawn, two numbers each, as offsets of
   // the glyph's horizontal origin. The numbers hold no `VORG` and no top side
   // bearings, so a glyph always hangs from the ascent, as in a face without
@@ -78,6 +81,7 @@ class OpenTypeVerticalData {
 
  private:
   const raw_ref<const FontFace> face_;
+  // Of a Machine's face.
   TableList advance_heights_;
   float size_per_unit_ = 0;
   float ascent_fallback_ = 0;
