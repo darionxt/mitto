@@ -819,6 +819,8 @@ TEST(InlineNodeTest, ShouldCreateBoxFragment) {
       has_fragment(u"<div><span id=box style='padding: 0 1px'>a</span></div>"));
   EXPECT_TRUE(has_fragment(
       u"<div><span id=box style='position: relative'>a</span></div>"));
+  EXPECT_TRUE(
+      has_fragment(u"<div><span id=box style='opacity: 0.5'>a</span></div>"));
 }
 
 // A box of another element can go by it without a name.

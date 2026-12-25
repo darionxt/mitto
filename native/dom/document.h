@@ -132,6 +132,7 @@ class PluginUpdates;
 class Attr;
 class BoxTree;
 class CDATASection;
+class CaretPosition;
 class CssImageNames;
 class CssParserContext;
 class CSSStyleSheet;
@@ -444,10 +445,16 @@ class Document : public Node {
   std::u16string DesignMode() const { return design_mode_ ? u"on" : u"off"; }
   bool InDesignMode() const { return design_mode_; }
   void SetDesignMode(const std::u16string& value);
-  Element* ScrollingElement() const;
+  // In element_geometry.cc.
+  Element* ScrollingElement();
   // DocumentOrShadowRoot's activeElement: the focused element, retargeted
   // into the document, or else the body.
   Element* ActiveElement() const;
+  // DocumentOrShadowRoot's elementFromPoint() and elementsFromPoint(): the
+  // element at a point of the viewport, and every element there from the
+  // topmost, as this tree sees them (element_from_point.cc).
+  Element* ElementFromPoint(double x, double y);
+  std::vector<Element*> ElementsFromPoint(double x, double y);
 
   // The focus, as Blink's Document has it (document_focus.cc).
   //
@@ -550,6 +557,15 @@ class Document : public Node {
   // root in it: the focused element or the element of the frame inside that
   // has the focus, retargeted into the tree of `root`, or null.
   Element* AdjustedFocusedElementIn(const Node& root) const;
+
+  // caretRangeFromPoint() and caretPositionFromPoint(): a range collapsed at
+  // the position of a point of the viewport, and that position, or null for
+  // none (element_from_point.cc).
+  Range* CaretRangeFromPoint(int32_t x, int32_t y);
+  CaretPosition* CaretPositionFromPoint(
+      float x,
+      float y,
+      const bindings::CaretPositionFromPointOptions& options);
   // What a page of a tab in front reads, which a document of no window is
   // not, as Blink's documents without a page say, nor one that a navigation
   // unloads, from its visibilitychange on, nor one that the back/forward

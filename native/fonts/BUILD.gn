@@ -282,6 +282,7 @@ executable("fonts_test") {
     "//mitto/test/fonts/loaded_font_test.cc",
     "//mitto/test/fonts/machine_face_test.cc",
     "//mitto/test/fonts/open_type_math_test.cc",
+    "//mitto/test/fonts/open_type_vertical_data_test.cc",
     "//mitto/test/fonts/orientation_iterator_test.cc",
     "//mitto/test/fonts/run_segmenter_test.cc",
     "//mitto/test/fonts/shape_result_expansion_test.cc",

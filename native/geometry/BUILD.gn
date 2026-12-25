@@ -3,6 +3,7 @@
 
 source_set("geometry") {
   sources = [
+    "infinite_int_rect.h",
     "layout_unit.cc",
     "layout_unit.h",
     "logical_direction.h",

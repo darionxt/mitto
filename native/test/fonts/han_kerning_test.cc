@@ -16,6 +16,7 @@
 #include <string>
 
 #include "mitto/fonts/font.h"
+#include "mitto/fonts/layout_locale.h"
 #include "mitto/fonts/simple_font_data.h"
 #include "mitto/test/fonts/font_test_helpers.h"
 #include "mitto/test/unit_test.h"
@@ -36,7 +37,8 @@ constexpr CharType kResolvedTypes[] = {
 TEST(HanKerningTest, MayApply) {
   const Font font(TestFontCache(), TestFontDescription(u"Yu Gothic"));
   const HanKerning::FontData& data =
-      font.PrimaryFont().HanKerningData(/*is_horizontal=*/true);
+      font.PrimaryFont().HanKerningData(LayoutLocale("ja"),
+                                        /*is_horizontal=*/true);
   for (uint32_t i = 0; i <= std::numeric_limits<char16_t>::max(); ++i) {
     const char16_t character = static_cast<char16_t>(i);
     const CharType type = HanKerning::GetCharType(character, data);

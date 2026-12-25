@@ -30,6 +30,7 @@
 #include "mitto/layout/inline/inline_cursor.h"
 #include "mitto/layout/layout_block_flow.h"
 #include "mitto/layout/layout_view.h"
+#include "mitto/layout/paint_layer.h"
 
 namespace mitto {
 
@@ -185,11 +186,8 @@ bool LayoutInline::ComputeInitialShouldCreateBoxFragment() const {
       static_cast<const Element*>(node)->MayBeImplicitAnchor()) {
     return true;
   }
-  // The first three have a layer of their own.
-  return IsRelPositioned() || IsStickyPositioned() ||
-         Style().HasStackingGroupingProperty(/*has_box_reflection=*/false) ||
-         CanContainAbsolutePositionObjects() || NeedsBoxFragment(Style()) ||
-         NeedsBoxFragment(FirstLineStyleRef());
+  return HasSelfPaintingLayer(*this) || CanContainAbsolutePositionObjects() ||
+         NeedsBoxFragment(Style()) || NeedsBoxFragment(FirstLineStyleRef());
 }
 
 const char* LayoutInline::GetName() const {

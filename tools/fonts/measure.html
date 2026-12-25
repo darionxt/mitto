@@ -234,6 +234,18 @@ function shifts(fonts) {
   return out;
 }
 
+// The pixels that each run's ink is in, from its origin on the baseline to the left, up, to the right and down. `runs` is
+// a list of [font, text]. A canvas has them from Skia, whatever the page's scale.
+function inks(runs) {
+  const context = document.createElement('canvas').getContext('2d');
+  return runs.map(([font, text]) => {
+    context.font = [font.style, font.weight, font.size + 'px', family(font.family)].filter(Boolean).join(' ');
+    const ink = context.measureText(text);
+    return [ink.actualBoundingBoxLeft, ink.actualBoundingBoxAscent, ink.actualBoundingBoxRight,
+            ink.actualBoundingBoxDescent];
+  });
+}
+
 // Whether the two runs of each pair are as wide as each other, for a font of whose widths no number should be kept.
 function same(pairs) {
   const each = widths(pairs.flat());
@@ -241,7 +253,7 @@ function same(pairs) {
 }
 
 window.fontsProbe =
-    {widths, heights, metrics, place, clear, locals, localWidths, installed, faces, fields, shifts, same};
+    {widths, heights, metrics, place, clear, locals, localWidths, installed, faces, fields, shifts, inks, same};
 </script>
 </body>
 </html>
