@@ -173,6 +173,11 @@ void AnimationFrameController::EnqueueEvent(EventTarget& target, Event& event) {
   ScheduleAnimationIfNeeded();
 }
 
+void AnimationFrameController::EnqueueTask(base::OnceClosure task) {
+  tasks_.push_back(std::move(task));
+  ScheduleAnimationIfNeeded();
+}
+
 void AnimationFrameController::RequestPostLifecycleSteps(
     base::OnceClosure steps) {
   post_lifecycle_steps_.push_back(std::move(steps));
@@ -270,6 +275,10 @@ void AnimationFrameController::ServiceScriptedAnimations(
   if (!self) {
     return;
   }
+  RunTasks();
+  if (!self) {
+    return;
+  }
   RunFrameCallbacks();
   if (!self) {
     return;
@@ -341,6 +350,26 @@ void AnimationFrameController::RunFrameCallbacks() {
                             .MonotonicTimeToPseudoWallTime(
                                 timing.navigation_start + animation_time_)
                             .InMillisecondsF());
+}
+
+// Those that wait now, in the order they came; one that a task enqueues waits
+// for the next frame.
+void AnimationFrameController::RunTasks() {
+  if (tasks_.empty()) {
+    return;
+  }
+  const v8::HandleScope handle_scope(isolate_);
+  const v8::Context::Scope context_scope(context_->Get(isolate_));
+  const base::WeakPtr<AnimationFrameController> self =
+      weak_factory_.GetWeakPtr();
+  std::vector<base::OnceClosure> tasks;
+  tasks.swap(tasks_);
+  for (base::OnceClosure& task : tasks) {
+    std::move(task).Run();
+    if (!self) {
+      return;
+    }
+  }
 }
 
 // The frame's post-lifecycle steps, after the lifecycle that the Page, laying

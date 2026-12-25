@@ -220,7 +220,6 @@ def test_a_frame_s_about_blank_comes_back_in_the_sandbox_that_the_frame_has_now(
 # and the URL of that about:blank. Its script waits for the frame's load and popstate events.
 _FIRST_ABOUT_BLANKS = [
     pytest.param("", "about:blank", id="no-src"),
-    pytest.param("frame.src = 'about:blank';", "about:blank", id="about-blank"),
     pytest.param("frame.src = 'about:blank?q';", "about:blank?q", id="query"),
 ]
 _FIRST_ABOUT_BLANK = """

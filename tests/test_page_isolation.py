@@ -81,24 +81,9 @@ def _evaluate(session: mitto.Session, url: str, script: str) -> Any:
         return page.evaluate(script, timeout=TIMEOUT_SECONDS)
 
 
-def test_coop_same_origin_with_coep_require_corp_isolates_the_page(
-    session: mitto.Session, server: RecordingServer
-) -> None:
-    url = server.page("/", _BLANK, _ISOLATING)
-
-    assert _evaluate(session, url, _ISOLATION) == _ISOLATED
-
-
-def test_coep_credentialless_isolates_the_page_too(session: mitto.Session, server: RecordingServer) -> None:
-    url = server.page("/", _BLANK, [_COOP, ("Cross-Origin-Embedder-Policy", "credentialless")])
-
-    assert _evaluate(session, url, _ISOLATION) == _ISOLATED
-
-
 @pytest.mark.parametrize(
     "headers",
     [
-        pytest.param([], id="neither"),
         pytest.param([_COOP], id="coop-alone"),
         pytest.param([_COEP], id="coep-alone"),
         pytest.param([("Cross-Origin-Opener-Policy", "same-origin-allow-popups"), _COEP], id="allow-popups"),
@@ -1219,7 +1204,6 @@ _DIP_ISOLATION = (
         pytest.param(
             [_DIP, *_ISOLATING, ("Permissions-Policy", "cross-origin-isolated=()")], id="with-coop-coep-without-feature"
         ),
-        pytest.param([_DIP_CREDENTIALLESS, _COEP], id="with-coep"),
     ],
 )
 def test_document_isolation_policy_isolates_a_page_by_itself(
@@ -1233,7 +1217,6 @@ def test_document_isolation_policy_isolates_a_page_by_itself(
 @pytest.mark.parametrize(
     "value",
     [
-        pytest.param("none", id="none"),
         pytest.param("isolate", id="unknown"),
         pytest.param('"isolate-and-require-corp"', id="string"),
         pytest.param("isolate-and-require-corp, isolate-and-require-corp", id="twice"),

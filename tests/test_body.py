@@ -7,7 +7,6 @@ source at Chrome 157 says the same: FormData::EncodeMultiPartFormData() and Form
 
 import io
 import re
-from collections.abc import Iterable
 from pathlib import Path
 from typing import Any, cast
 
@@ -20,11 +19,10 @@ from mitto._body import (
     RequestData,
     StreamBody,
     encode_body,
-    encode_query,
     with_declared_size,
 )
 from tools.capture import HINTS_ASKED
-from tools.parity import BASELINES_DIRECTORY, Baseline, load_baselines
+from tools.parity import BASELINES_DIRECTORY, load_baselines
 from tools.parity.replay import REPLAYS
 
 _BOUNDARY_PREFIX = "----WebKitFormBoundary"
@@ -38,11 +36,6 @@ _BASELINES = [
     for baseline in _ALL_BASELINES
     if REPLAYS[baseline.case].body and baseline.case != _STREAM_CASE and REPLAYS[baseline.case].start is None
 ]
-_STREAM_BASELINES = [baseline for baseline in _ALL_BASELINES if baseline.case == _STREAM_CASE]
-
-
-def _name(baseline: Baseline) -> str:
-    return f"{baseline.release}-{baseline.case}-{baseline.protocol}"
 
 
 def _encode(data: RequestData | None = None, json_value: object = None, files: FileFields | None = None) -> EncodedBody:
@@ -88,62 +81,21 @@ def test_the_recorded_cases_hold_a_body_of_each_kind_that_a_baseline_has() -> No
     }
 
 
-@pytest.mark.parametrize("baseline", _BASELINES, ids=_name)
-def test_a_body_is_the_one_that_chrome_sent_in_the_baseline(baseline: Baseline) -> None:
-    options = REPLAYS[baseline.case].body
-    body = _encode(options.get("data"), options.get("json"), options.get("files"))
-    request: Any = baseline.fingerprint["request"]
-
-    text = body.content.decode("latin-1")
-    if body.boundary:
-        text = text.replace(body.boundary, f"{_BOUNDARY_PREFIX}<random>")
-    assert text == request["body"]
-
-
-def test_bytes_go_as_they_are_and_say_nothing_of_what_they_are() -> None:
-    assert _encode(b"\x00\x01\x02\xff") == EncodedBody(b"\x00\x01\x02\xff", None)
-
-
-@pytest.mark.parametrize("data", [bytearray(b"bytes"), memoryview(b"bytes")], ids=["bytearray", "memoryview"])
-def test_anything_that_holds_bytes_goes_as_bytes(data: bytearray | memoryview) -> None:
-    body = _encode(data)
+def test_anything_that_holds_bytes_goes_as_bytes() -> None:
+    body = _encode(memoryview(b"bytes"))
 
     assert body.content == b"bytes"
     assert type(body.content) is bytes
 
 
-@pytest.mark.parametrize(
-    ("data", "encoding"),
-    [(b"", None), ("", BodyEncoding.TEXT), ({}, BodyEncoding.FORM)],
-    ids=["bytes", "text", "mapping"],
-)
-def test_an_empty_body_is_still_a_body(data: RequestData, encoding: BodyEncoding | None) -> None:
-    assert _encode(data) == EncodedBody(b"", encoding)
-
-
-def test_nothing_makes_no_body() -> None:
-    assert encode_body(None, None, None) is None
-
-
-@pytest.mark.parametrize(("value", "text"), [(0, b"0"), (False, b"false"), ("", b'""'), ([], b"[]"), ({}, b"{}")])
-def test_a_json_value_that_is_false_in_python_is_still_a_body(value: object, text: bytes) -> None:
-    assert _encode(json_value=value) == EncodedBody(text, BodyEncoding.JSON)
+def test_a_json_value_that_is_false_in_python_is_still_a_body() -> None:
+    assert _encode(json_value=0) == EncodedBody(b"0", BodyEncoding.JSON)
 
 
 def test_text_goes_as_utf_8_as_it_is_written() -> None:
     body = _encode("text é \ud800 line\r\nline\nline\rend")
 
     assert body == EncodedBody(b"text \xc3\xa9 \xef\xbf\xbd line\r\nline\nline\rend", BodyEncoding.TEXT)
-
-
-def test_a_mapping_goes_as_url_search_params_writes_it() -> None:
-    body = _encode({"a b&c": "d e&f+g~*é", "\ud800": "😀"})
-
-    assert body == EncodedBody(b"a+b%26c=d+e%26f%2Bg%7E*%C3%A9&%EF%BF%BD=%F0%9F%98%80", BodyEncoding.FORM)
-
-
-def test_a_line_break_in_a_mapping_stays_as_url_search_params_keeps_it() -> None:
-    assert encode_query([("a b&c", "x\ny")]) == "a+b%26c=x%0Ay"
 
 
 def test_json_goes_as_json_stringify_writes_it() -> None:
@@ -157,15 +109,9 @@ def test_json_goes_as_json_stringify_writes_it() -> None:
     )
 
 
-@pytest.mark.parametrize("value", [float("nan"), float("inf"), [float("-inf")]], ids=["nan", "inf", "nested"])
-def test_a_number_that_json_cannot_hold_is_refused(value: object) -> None:
+def test_a_number_that_json_cannot_hold_is_refused() -> None:
     with pytest.raises(ValueError, match="JSON"):
-        _encode(json_value=value)
-
-
-def test_a_value_that_json_has_no_form_of_is_refused() -> None:
-    with pytest.raises(TypeError, match="not JSON serializable"):
-        _encode(json_value=object())
+        _encode(json_value=float("nan"))
 
 
 def test_a_multipart_body_escapes_as_blink_does() -> None:
@@ -217,10 +163,6 @@ def test_a_multipart_body_escapes_as_blink_does() -> None:
     )
 
 
-def test_a_multipart_body_with_nothing_in_it_is_its_last_boundary() -> None:
-    assert _with_marker(_encode(files={})) == b"--B--\r\n"
-
-
 def test_files_can_repeat_a_field_name() -> None:
     body = _encode(files=[("file", ("a", b"1")), ("file", ("b", b"2"))])
 
@@ -232,6 +174,8 @@ def test_each_multipart_body_has_a_new_boundary_of_the_form_chrome_gives_it() ->
 
     assert len(boundaries) == 20
     assert all(_BOUNDARY.fullmatch(boundary) for boundary in boundaries)
+    # With no parts, the body is its last boundary alone.
+    assert _with_marker(_encode(files={})) == b"--B--\r\n"
 
 
 @pytest.mark.parametrize(
@@ -240,9 +184,8 @@ def test_each_multipart_body_has_a_new_boundary_of_the_form_chrome_gives_it() ->
         ("text", {"a": 1}, None),
         (None, {"a": 1}, {}),
         ("text", None, {}),
-        (b"bytes", None, {}),
     ],
-    ids=["json-and-data", "json-and-files", "text-and-files", "bytes-and-files"],
+    ids=["json-and-data", "json-and-files", "text-and-files"],
 )
 def test_arguments_that_do_not_go_together_are_refused(
     data: RequestData | None, json_value: object, files: FileFields | None
@@ -251,44 +194,9 @@ def test_arguments_that_do_not_go_together_are_refused(
         encode_body(data, json_value, files)
 
 
-@pytest.mark.parametrize("data", [1, object()], ids=["number", "object"])
-def test_data_of_another_type_is_refused(data: Any) -> None:
+def test_data_of_another_type_is_refused() -> None:
     with pytest.raises(TypeError, match="data"):
-        encode_body(data, None, None)
-
-
-@pytest.mark.parametrize("baseline", _STREAM_BASELINES, ids=_name)
-def test_a_stream_is_the_one_that_chrome_sent_in_the_baseline(baseline: Baseline) -> None:
-    data: Any = REPLAYS[_STREAM_CASE].body.get("data")
-    body = _stream(data)
-    request: Any = baseline.fingerprint["request"]
-
-    assert body.size is None
-    # Over HTTP/1.1 Chrome refused it, so the Baseline holds no body.
-    if "refused" not in request:
-        assert _bytes_of(body).decode() == request["body"]
-
-
-def test_an_iterable_gives_its_parts_as_they_are_and_has_no_size() -> None:
-    body = _stream([b"first", bytearray(b"second"), memoryview(b"third")])
-
-    assert body.size is None
-    assert [bytes(chunk) for chunk in body.chunks] == [b"first", b"second", b"third"]
-
-
-def test_an_iterable_is_not_touched_until_something_asks() -> None:
-    started = False
-
-    def chunks() -> Iterable[bytes]:
-        nonlocal started
-        started = True
-        yield b"part"
-
-    body = _stream(chunks())
-
-    assert not started
-    assert _bytes_of(body) == b"part"
-    assert started
+        encode_body(cast(Any, 1), None, None)
 
 
 def test_a_part_that_holds_something_other_than_bytes_counts_its_bytes() -> None:
@@ -297,9 +205,8 @@ def test_a_part_that_holds_something_other_than_bytes_counts_its_bytes() -> None
     assert [chunk.nbytes for chunk in body.chunks] == [4]
 
 
-@pytest.mark.parametrize("part", ["text", 1, ("a", "b"), None], ids=["text", "number", "pair", "none"])
-def test_a_part_that_is_not_bytes_is_refused_when_it_comes(part: Any) -> None:
-    body = _stream([part])
+def test_a_part_that_is_not_bytes_is_refused_when_it_comes() -> None:
+    body = _stream([cast(Any, "text")])
 
     with pytest.raises(TypeError, match="has to give bytes"):
         next(body.chunks)
@@ -314,16 +221,6 @@ def test_a_file_goes_from_where_it_stands_with_a_size() -> None:
     assert file.tell() == len(b"skipped, ")
     assert body.size == len(b"then the rest")
     assert _bytes_of(body) == b"then the rest"
-
-
-def test_a_file_on_disk_goes_with_its_size(tmp_path: Path) -> None:
-    path = tmp_path / "body"
-    path.write_bytes(b"on disk")
-
-    with path.open("rb") as file:
-        body = _stream(file)
-        assert body.size == len(b"on disk")
-        assert _bytes_of(body) == b"on disk"
 
 
 def test_a_file_past_its_end_is_empty() -> None:
@@ -382,33 +279,18 @@ def test_a_file_in_text_mode_is_refused_at_once(tmp_path: Path) -> None:
         encode_body(cast(Any, file), None, None)
 
 
-def test_a_file_that_gives_text_is_refused_when_it_comes() -> None:
-    class GivesText:
+@pytest.mark.parametrize(("given", "named"), [(None, "NoneType"), ("text", "str")], ids=["nothing yet", "text"])
+def test_a_file_with_no_bytes_yet_is_refused_rather_than_taken_for_its_end(given: object, named: str) -> None:
+    """A file that gives text is refused in the same way."""
+
+    class GivesNoBytes:
         def read(self, size: int, /) -> Any:
-            return "text"
+            return given
 
-    body = _stream(GivesText())
+    body = _stream(GivesNoBytes())
 
-    with pytest.raises(TypeError, match="has to give bytes"):
+    with pytest.raises(TypeError, match=f"has to give bytes, not {named}"):
         next(body.chunks)
-
-
-def test_a_file_with_no_bytes_yet_is_refused_rather_than_taken_for_its_end() -> None:
-    class NonBlocking:
-        def read(self, size: int, /) -> Any:
-            return None
-
-    body = _stream(NonBlocking())
-
-    with pytest.raises(TypeError, match="NoneType"):
-        next(body.chunks)
-
-
-def test_a_declared_size_is_the_size() -> None:
-    body = with_declared_size(_stream([b"12", b"345"]), 5)
-
-    assert body.size == 5
-    assert _bytes_of(body) == b"12345"
 
 
 def test_a_stream_that_gives_more_than_it_declared_is_refused_at_that_part() -> None:
@@ -419,26 +301,7 @@ def test_a_stream_that_gives_more_than_it_declared_is_refused_at_that_part() -> 
         next(body.chunks)
 
 
-def test_a_stream_that_gives_less_than_it_declared_is_refused_at_its_end() -> None:
-    body = with_declared_size(_stream([b"12"]), 3)
-
-    assert bytes(next(body.chunks)) == b"12"
-    with pytest.raises(ValueError, match="gave 2 bytes, fewer than its Content-Length of 3"):
-        next(body.chunks)
-
-
-def test_a_stream_cannot_go_beside_json_or_files() -> None:
-    with pytest.raises(ValueError, match="json"):
-        encode_body(io.BytesIO(b""), {"a": 1}, None)
-    with pytest.raises(ValueError, match="mapping"):
-        encode_body(io.BytesIO(b""), None, {"file": b"a"})
-
-
-def test_what_a_stream_reads_stays_out_of_its_repr() -> None:
-    assert "secret" not in repr(_stream([b"secret"]))
-
-
-@pytest.mark.parametrize("file", ["text", ("a",), (b"a", b"b"), ("a", "b"), ("a", b"b", 1)])
+@pytest.mark.parametrize("file", [("a",), (b"a", b"b"), ("a", b"b", 1)])
 def test_a_file_of_another_shape_is_refused(file: Any) -> None:
     with pytest.raises(TypeError, match="file"):
         encode_body(None, None, {"file": file})

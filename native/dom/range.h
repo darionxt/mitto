@@ -150,6 +150,13 @@ class Range final : public NodeRange {
 
   // What the document tells it, as the DOM standard's live range steps.
   void NodeWillBeRemoved(Node& node);
+  // Blink's FixupRemovedNodeAcrossShadowBoundary() and
+  // FixupRemovedChildrenAcrossShadowBoundary(), of the sequential focus
+  // navigation starting point alone: a boundary in a shadow tree inside `node`,
+  // or inside a child of `container` or of `container`'s own shadow tree, moves
+  // to the place of `node`, or to the start of `container`.
+  void FixUpRemovedNodeAcrossShadowBoundary(Node& node);
+  void FixUpRemovedChildrenAcrossShadowBoundary(Node& container);
   void DidInsertNode(Node& node);
   void DidReplaceText(CharacterData& node,
                       uint32_t offset,
@@ -165,6 +172,10 @@ class Range final : public NodeRange {
   // Whether its start is connected, as Blink's IsConnected() asks, which its
   // end then is too.
   bool IsConnected() const;
+  // The first node in the range, in tree order: its start's character data,
+  // or the child at its start's offset, or else the node after its start's
+  // children.
+  Node* FirstNode() const;
   // Blink's CheckNodeWOffset(): throws for a boundary point that cannot be.
   static void CheckNodeWithOffset(Node* node,
                                   uint32_t offset,
@@ -206,8 +217,7 @@ class Range final : public NodeRange {
   // Whether `node` is in the document and tree of the range.
   bool HasSameRoot(const Node& node) const;
   void CheckExtractPrecondition(bindings::ExceptionState& exception_state);
-  // The first node in the range, and the node after the last, in tree order.
-  Node* FirstNode() const;
+  // The node after the last in the range, in tree order.
   Node* PastLastNode() const;
 
   DocumentFragment* ProcessContents(Action action,

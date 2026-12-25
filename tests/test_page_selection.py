@@ -70,13 +70,10 @@ def cases() -> dict[str, str]:
         server.server_close()
     assert isinstance(result, str)
     page_cases: dict[str, str] = json.loads(result)
+    assert list(page_cases) == list(_CHROME_CASES)
     return page_cases
 
 
 @pytest.mark.parametrize("name", list(_CHROME_CASES))
 def test_a_selection_case_gives_what_chrome_gives(cases: dict[str, str], name: str) -> None:
     assert cases.get(name) == _CHROME_CASES[name]
-
-
-def test_the_page_runs_every_case_that_chrome_ran(cases: dict[str, str]) -> None:
-    assert list(cases) == list(_CHROME_CASES)

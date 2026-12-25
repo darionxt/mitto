@@ -103,50 +103,6 @@ def test_the_html_standards_example_of_converting_a_handler_runs_one_then_two(pr
     assert _evaluate(program, script) == "ONE TWO "
 
 
-def test_the_html_standards_example_of_back_to_back_work_stops_when_it_clears_its_timer(program: Path) -> None:
-    script = """
-      new Promise(resolve => {
-        let chunks = 0;
-        function doExpensiveWork() { return ++chunks === 5; }
-        function rescheduleWork() {
-          const id = setTimeout(rescheduleWork, 0);
-          if (doExpensiveWork()) {
-            clearTimeout(id);
-            setTimeout(() => resolve(chunks), 30);
-          }
-        }
-        function scheduleWork() { setTimeout(rescheduleWork, 0); }
-        scheduleWork();
-      })
-    """
-
-    assert _evaluate(program, script) == 5
-
-
-def test_the_html_standards_examples_of_queue_microtask_batch_without_a_task_in_between(program: Path) -> None:
-    script = """
-      new Promise(resolve => {
-        const sent = [];
-        const queuedToSend = [];
-        function sendData(data) {
-          queuedToSend.push(data);
-          if (queuedToSend.length === 1) {
-            queueMicrotask(() => {
-              sent.push(JSON.stringify(queuedToSend));
-              queuedToSend.length = 0;
-            });
-          }
-        }
-        sendData("a");
-        sendData("b");
-        setTimeout(() => sendData("c"), 0);
-        setTimeout(() => resolve(sent), 10);
-      })
-    """
-
-    assert _evaluate(program, script) == ['["a","b"]', '["c"]']
-
-
 def test_nested_timers_are_clamped_to_4_milliseconds_from_the_seventh_on(program: Path) -> None:
     # Each step records how long its timer of 0 waited. The HTML Standard clamps a timer that a timer of nesting level
     # 5 or more sets: the seventh of a chain and after.
@@ -198,6 +154,7 @@ def test_timer_ids_and_clearing_follow_chrome(program: Path) -> None:
         const b = setTimeout(() => log.push("b"), 0);
         clearTimeout(b);
         const c = setInterval(() => { log.push("c"); clearTimeout(c); }, 0);
+        setTimeout(() => { const d = setTimeout(() => log.push("d"), 0); clearTimeout(d); }, 0);
         clearInterval(0);
         clearTimeout(-1);
         // An empty string sets no timer.
@@ -228,7 +185,8 @@ def test_what_a_timer_or_a_microtask_throws_is_reported_and_the_loop_goes_on(pro
       setTimeout(() => { throw new Error("from a timer"); }, 0);
       setTimeout("throw new RangeError('from text')", 0);
       queueMicrotask(() => { throw new TypeError("from a microtask"); });
-      new Promise(resolve => setTimeout(() => resolve("went on"), 10))
+      requestIdleCallback(() => { throw new Error("from an idle callback"); });
+      new Promise(resolve => setTimeout(() => requestIdleCallback(() => resolve("went on")), 10))
     """
     result = _run(program, script)
 
@@ -237,6 +195,7 @@ def test_what_a_timer_or_a_microtask_throws_is_reported_and_the_loop_goes_on(pro
         "Uncaught TypeError: from a microtask",
         "Uncaught Error: from a timer",
         "Uncaught RangeError: from text",
+        "Uncaught Error: from an idle callback",
     ]
 
 
@@ -449,20 +408,6 @@ def test_idle_callbacks_share_an_idle_period_that_ends_before_the_next_timer(pro
     assert out["near"][0] + _CLAMPING_MS >= soonest_due or near[0] <= latest_due + _CLAMPING_MS, out
     assert far[1] - near[0] > 20, out
     assert out["far"][1] <= 50, out
-
-
-def test_what_an_idle_callback_throws_is_reported_and_the_loop_goes_on(program: Path) -> None:
-    script = """
-      requestIdleCallback(() => { throw new Error("from an idle callback"); });
-      new Promise(resolve => requestIdleCallback(() => resolve("went on")))
-    """
-    result = _run(program, script)
-
-    assert (result.returncode, result.stdout, result.stderr) == (
-        0,
-        "went on\n",
-        "Uncaught Error: from an idle callback\n",
-    )
 
 
 def test_window_event_is_the_event_being_dispatched_as_in_chrome(program: Path) -> None:

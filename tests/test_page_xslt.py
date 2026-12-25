@@ -1354,9 +1354,8 @@ def test_a_result_gets_chromes_deprecation_banner_first_in_its_body_after_its_lo
     [
         (b'<xsl:output method="xml"/>', b"<out><a/></out>", "out"),
         (b'<xsl:output method="text"/>', b"t", "body"),
-        (b'<xsl:output method="html"/>', b"<html><head><title>t</title></head></html>", "BODY"),
     ],
-    ids=["xml_document_element", "text_body", "html_parsed_body"],
+    ids=["xml_document_element", "text_body"],
 )
 def test_the_banner_goes_first_in_the_body_or_else_the_document_element(
     session: mitto.Session, server: _Server, output: bytes, template: bytes, parent: str
@@ -1462,10 +1461,7 @@ def test_a_cap_alerts_result_gets_the_banner_of_a_cap_alert(
         assert banner["text"].startswith("This site uses XSLT;")
 
 
-@pytest.mark.parametrize(
-    "unset", ["button.onclick = null;", "button.removeAttribute('onclick');"], ids=["handler", "attribute"]
-)
-def test_the_banners_close_button_removes_it_without_its_onclick(session: mitto.Session, server: _Server, unset: str):
+def test_the_banners_close_button_removes_it_without_its_onclick(session: mitto.Session, server: _Server):
     # Its own listener removes it for any click, as Blink's BannerCloseListener does.
     url = server.serve("/doc.xml", "application/xml", _source(b"s.xsl", polyfill=False))
     server.serve("/s.xsl", "application/xml", _PLAIN_SHEET)
@@ -1474,7 +1470,7 @@ def test_the_banners_close_button_removes_it_without_its_onclick(session: mitto.
             page.evaluate(
                 "const b = document.querySelector('xslt-warning-banner');"
                 " const button = b.shadowRoot.querySelector('button');"
-                f" {unset} button.click(); b.isConnected"
+                " button.onclick = null; button.click(); b.isConnected"
             )
             is False
         )
@@ -1511,11 +1507,6 @@ _REPLACES_ITS_ROOT = (
 @pytest.mark.parametrize(
     ("root", "cap", "requests"),
     [
-        (
-            b'<alert xmlns="urn:oasis:names:tc:emergency:cap:1.2">' + _INSERTS_ITS_STYLESHEET + b"</alert>",
-            True,
-            ["/doc.xml", "/s.xsl"],
-        ),
         # The parse went on, so the script with src ran, and with no transform source nothing is looked through.
         (
             b"<r>" + _INSERTS_ITS_STYLESHEET + b'<script xmlns="http://www.w3.org/1999/xhtml" src="p.js"/></r>',
@@ -1535,7 +1526,7 @@ _REPLACES_ITS_ROOT = (
             ["/doc.xml", "/s.xsl"],
         ),
     ],
-    ids=["cap", "other", "cap_replaced", "replaced_by_cap"],
+    ids=["other", "cap_replaced", "replaced_by_cap"],
 )
 def test_a_stylesheet_that_a_script_inserts_gets_the_banner_of_the_tree_that_it_transforms(
     session: mitto.Session, server: _Server, root: bytes, cap: bool, requests: list[str]

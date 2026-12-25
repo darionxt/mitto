@@ -258,6 +258,11 @@ DOMMatrix* DOMMatrix::SkewYSelf(double sy) {
   return this;
 }
 
+DOMMatrix* DOMMatrix::PerspectiveSelf(double depth) {
+  matrix_.ApplyPerspectiveDepth(depth);
+  return this;
+}
+
 DOMMatrix* DOMMatrix::InvertSelf() {
   if (matrix_.GetInverse(&matrix_)) {
     // gfx::Transform::GetInverse() gives a matrix of the plane for one.
