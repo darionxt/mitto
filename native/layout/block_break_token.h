@@ -76,6 +76,8 @@ class BlockBreakToken final : public BreakToken {
 
   bool IsForcedBreak() const { return is_forced_break_; }
 
+  bool IsCausedByColumnSpanner() const { return is_caused_by_column_spanner_; }
+
   // Return true if all children have been "seen". When we have reached this
   // point, and resume layout in a fragmentainer, we should only process child
   // break tokens, if any, and not attempt to start laying out nodes that don't
@@ -129,6 +131,7 @@ class BlockBreakToken final : public BreakToken {
   const unsigned sequence_number_ = 0;
   const bool is_break_before_ = false;
   const bool is_forced_break_ = false;
+  const bool is_caused_by_column_spanner_ = false;
   const bool is_at_block_end_ = false;
   const bool has_seen_all_children_ = false;
 };

@@ -6,8 +6,10 @@
 
 #include "base/check.h"
 #include "mitto/layout/block_node.h"
+#include "mitto/layout/casting.h"
 #include "mitto/layout/fragment_builder.h"
 #include "mitto/layout/geometry/logical_size.h"
+#include "mitto/layout/physical_box_fragment.h"
 
 namespace mitto {
 
@@ -45,6 +47,16 @@ bool PhysicalFragment::IsHiddenDueToLayout() const {
 
 bool PhysicalFragment::IsBlockFlow() const {
   return !IsLineBox() && layout_object_->IsLayoutBlockFlow();
+}
+
+bool PhysicalFragment::IsMonolithic() const {
+  // Line boxes are monolithic, except for line boxes that are just there to
+  // contain a block inside an inline, in which case the anonymous block child
+  // wrapper inside the line is breakable.
+  if (IsLineBox()) {
+    return !IsBlockInInline();
+  }
+  return To<PhysicalBoxFragment>(this)->IsMonolithic();
 }
 
 void PhysicalFragment::CheckType() const {

@@ -7,8 +7,11 @@
 
 #include <utility>
 
+#include "mitto/bindings/script_wrappable.h"
 #include "mitto/layout/box_fragment_builder.h"
 #include "mitto/layout/casting.h"
+#include "mitto/layout/column_spanner_path.h"
+#include "mitto/layout/early_break.h"
 #include "mitto/layout/fragment_builder.h"
 #include "mitto/layout/grid/grid_data.h"
 #include "mitto/layout/inline/line_box_fragment_builder.h"
@@ -21,6 +24,11 @@ LayoutResult::RareData::RareData() = default;
 LayoutResult::RareData::RareData(const RareData& other) = default;
 LayoutResult::RareData::~RareData() = default;
 
+void LayoutResult::BreakData::Trace(cppgc::Visitor* visitor) const {
+  visitor->Trace(early_break);
+  visitor->Trace(column_spanner_path);
+}
+
 LayoutResult::LayoutResult(const LayoutResult& other,
                            const ConstraintSpace& new_space,
                            const MarginStrut& new_end_margin_strut,
@@ -30,6 +38,7 @@ LayoutResult::LayoutResult(const LayoutResult& other,
     : space_(new_space),
       physical_fragment_(other.physical_fragment_),
       grid_layout_data_(other.grid_layout_data_),
+      break_data_(other.break_data_),
       rare_data_(other.rare_data_
                      ? std::make_unique<RareData>(*other.rare_data_)
                      : nullptr),
@@ -46,7 +55,18 @@ LayoutResult::LayoutResult(const LayoutResult& other,
           other.has_descendant_that_depends_on_percentage_block_size_),
       subtree_modified_margin_strut_(other.subtree_modified_margin_strut_),
       has_orthogonal_fallback_size_descendant_(
-          other.has_orthogonal_fallback_size_descendant_) {
+          other.has_orthogonal_fallback_size_descendant_),
+      break_appeal_(other.break_appeal_),
+      initial_break_before_(other.initial_break_before_),
+      final_break_after_(other.final_break_after_),
+      has_forced_break_(other.has_forced_break_),
+      is_empty_spanner_parent_(other.is_empty_spanner_parent_),
+      is_block_size_for_fragmentation_clamped_(
+          other.is_block_size_for_fragmentation_clamped_),
+      should_force_same_fragmentation_flow_(
+          other.should_force_same_fragmentation_flow_),
+      is_truncated_by_fragmentation_line_(
+          other.is_truncated_by_fragmentation_line_) {
   ExclusionSpace new_exclusion_space = MergeExclusionSpaces(
       other, space_.GetExclusionSpace(), bfc_line_offset, block_offset_delta);
 
@@ -80,6 +100,30 @@ LayoutResult::LayoutResult(base::PassKey<BoxFragmentBuilder>,
       builder->is_initial_block_size_indefinite_;
   intrinsic_block_size_ = builder->intrinsic_block_size_;
   grid_layout_data_ = builder->grid_layout_data_;
+
+  if (builder->column_spanner_path_) {
+    EnsureBreakData().column_spanner_path = builder->column_spanner_path_;
+    is_empty_spanner_parent_ = builder->is_empty_spanner_parent_;
+  }
+  should_force_same_fragmentation_flow_ =
+      builder->should_force_same_fragmentation_flow_;
+  is_truncated_by_fragmentation_line_ =
+      builder->is_truncated_by_fragmentation_line_;
+
+  if (space_.HasBlockFragmentation()) {
+    EnsureBreakData().block_size_for_fragmentation =
+        builder->block_size_for_fragmentation_;
+    is_block_size_for_fragmentation_clamped_ =
+        builder->is_block_size_for_fragmentation_clamped_;
+    has_forced_break_ = builder->has_forced_break_;
+  }
+
+  if (space_.ShouldPropagateChildBreakValues() &&
+      !physical_fragment->ShouldApplyLayoutContainment()) {
+    initial_break_before_ = static_cast<unsigned>(
+        builder->initial_break_before_.value_or(EBreakBetween::kAuto));
+    final_break_after_ = static_cast<unsigned>(builder->previous_break_after_);
+  }
 }
 
 LayoutResult::LayoutResult(base::PassKey<LineBoxFragmentBuilder>,
@@ -115,7 +159,8 @@ LayoutResult::LayoutResult(const PhysicalFragment* physical_fragment,
           builder->has_descendant_that_depends_on_percentage_block_size_),
       subtree_modified_margin_strut_(builder->subtree_modified_margin_strut_),
       has_orthogonal_fallback_size_descendant_(
-          builder->has_orthogonal_fallback_size_descendant_) {
+          builder->has_orthogonal_fallback_size_descendant_),
+      break_appeal_(builder->break_appeal_) {
 #if DCHECK_IS_ON()
   if (is_self_collapsing_ && physical_fragment_) {
     // A new formatting-context shouldn't be self-collapsing.
@@ -142,6 +187,27 @@ LayoutResult::LayoutResult(const PhysicalFragment* physical_fragment,
   }
   if (builder->lines_until_clamp_) {
     EnsureRareData().lines_until_clamp = builder->lines_until_clamp_;
+  }
+
+  // For column balancing only one of `tallest_unbreakable_block_size_` or
+  // `minimal_space_shortage_` are calculated. The former for the initial pass,
+  // and the latter for all subsequent (column-stretch-) passes.
+  if (builder->tallest_unbreakable_block_size_ >= LayoutUnit()) {
+    EnsureBreakData().tallest_unbreakable_block_size =
+        builder->tallest_unbreakable_block_size_;
+  } else if (builder->minimal_space_shortage_ != kIndefiniteSize) {
+    EnsureBreakData().minimal_space_shortage = builder->minimal_space_shortage_;
+  }
+
+  // If we produced a fragment that we didn't break inside, provide the best
+  // early possible breakpoint that we found inside. This early breakpoint will
+  // be propagated to the container for further consideration. If we didn't
+  // produce a fragment, on the other hand, it means that we're going to
+  // re-layout now, and break at the early breakpoint (i.e. the status is
+  // kNeedsEarlierBreak).
+  if (builder->early_break_ &&
+      (!physical_fragment_ || !physical_fragment_->GetBreakToken())) {
+    EnsureBreakData().early_break = builder->early_break_;
   }
 }
 
@@ -192,6 +258,13 @@ LayoutResult::RareData& LayoutResult::EnsureRareData() const {
   return *rare_data_;
 }
 
+LayoutResult::BreakData& LayoutResult::EnsureBreakData() {
+  if (!break_data_) {
+    break_data_ = bindings::MakeGarbageCollected<BreakData>();
+  }
+  return *break_data_;
+}
+
 #if DCHECK_IS_ON()
 void LayoutResult::CheckSameForSimplifiedLayout(
     const LayoutResult& other) const {
@@ -229,6 +302,7 @@ void LayoutResult::AssertSoleBoxFragment() const {
 void LayoutResult::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(physical_fragment_);
   visitor->Trace(grid_layout_data_);
+  visitor->Trace(break_data_);
 }
 
 }  // namespace mitto

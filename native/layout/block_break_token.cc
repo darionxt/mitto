@@ -28,6 +28,7 @@ BlockBreakToken::BlockBreakToken(PassKey, BoxFragmentBuilder* builder)
       child_break_tokens_(builder->child_break_tokens_),
       consumed_block_size_(builder->consumed_block_size_),
       sequence_number_(builder->sequence_number_),
+      is_caused_by_column_spanner_(builder->FoundColumnSpanner()),
       is_at_block_end_(builder->is_at_block_end_),
       has_seen_all_children_(builder->has_seen_all_children_) {}
 

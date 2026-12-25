@@ -20,6 +20,7 @@
 #include "base/dcheck_is_on.h"
 #include "base/types/pass_key.h"
 #include "mitto/geometry/layout_unit.h"
+#include "mitto/layout/break_appeal.h"
 #include "mitto/layout/constraint_space.h"
 #include "mitto/layout/exclusions/exclusion_space.h"
 #include "mitto/layout/geometry/bfc_offset.h"
@@ -27,6 +28,7 @@
 #include "mitto/layout/geometry/logical_offset.h"
 #include "mitto/layout/geometry/margin_strut.h"
 #include "mitto/layout/physical_fragment.h"
+#include "mitto/style/computed_style_constants.h"
 #include "v8/include/cppgc/garbage-collected.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
@@ -34,6 +36,8 @@
 namespace mitto {
 
 class BoxFragmentBuilder;
+class ColumnSpannerPath;
+class EarlyBreak;
 class FragmentBuilder;
 class GridLayoutData;
 class LineBoxFragmentBuilder;
@@ -50,9 +54,12 @@ class LayoutResult final : public cppgc::GarbageCollected<LayoutResult> {
   enum EStatus {
     kSuccess = 0,
     kBfcBlockOffsetResolved = 1,
-    kNeedsLineClampRelayout = 2,
-    kNeedsRelayoutWithNoChildScrollbarChanges = 3,
-    kAlgorithmSpecific1 = 4,  // Save bits by using the same value for mutually
+    kNeedsEarlierBreak = 2,
+    kOutOfFragmentainerSpace = 3,
+    kNeedsLineClampRelayout = 4,
+    kDisableFragmentation = 5,
+    kNeedsRelayoutWithNoChildScrollbarChanges = 6,
+    kAlgorithmSpecific1 = 7,  // Save bits by using the same value for mutually
                               // exclusive results.
     kNeedsRelayoutWithRowCrossSizeChanges = kAlgorithmSpecific1,
     kNeedsRelayoutAsLastTableBox = kAlgorithmSpecific1,
@@ -205,6 +212,107 @@ class LayoutResult final : public cppgc::GarbageCollected<LayoutResult> {
     return subtree_modified_margin_strut_;
   }
 
+  // Get the path to the column spanner (if any) that interrupted column layout.
+  const ColumnSpannerPath* GetColumnSpannerPath() const {
+    return break_data_ ? break_data_->column_spanner_path.Get() : nullptr;
+  }
+
+  // True if this result is the parent of a column spanner and is empty (i.e.
+  // has no children). This is used to determine whether the column spanner
+  // margins should collapse. Note that |is_empty_spanner_parent| may be false
+  // even if this column spanner parent is actually empty. This can happen in
+  // the case where the spanner parent has no children but has not broken
+  // previously - in which case, we shouldn't collapse the spanner margins since
+  // we do not want to collapse margins with a column spanner outside of this
+  // parent.
+  bool IsEmptySpannerParent() const { return is_empty_spanner_parent_; }
+
+  // The best place inside to break, if there was no break inside.
+  const EarlyBreak* GetEarlyBreak() const {
+    return break_data_ ? break_data_->early_break.Get() : nullptr;
+  }
+
+  std::optional<LayoutUnit> MinimalSpaceShortage() const {
+    if (!break_data_ ||
+        break_data_->minimal_space_shortage == kIndefiniteSize) {
+      return std::nullopt;
+    }
+    return break_data_->minimal_space_shortage;
+  }
+
+  LayoutUnit TallestUnbreakableBlockSize() const {
+    return break_data_ ? break_data_->tallest_unbreakable_block_size
+                       : LayoutUnit();
+  }
+
+  // Return the block-size that this fragment will take up inside a
+  // fragmentation context. This will include overflow from descendants (if it
+  // is visible and supposed to affect block fragmentation), and also
+  // out-of-flow positioned descendants (in the initial balancing pass), but not
+  // relative offsets. kIndefiniteSize will be returned if block fragmentation
+  // wasn't performed on the node (e.g. monolithic content such as line boxes,
+  // or if the node isn't inside a fragmentation context at all).
+  LayoutUnit BlockSizeForFragmentation() const {
+    return break_data_ ? break_data_->block_size_for_fragmentation
+                       : kIndefiniteSize;
+  }
+
+  // Return true if the block-size for fragmentation (see
+  // BlockSizeForFragmentation()) got clamped. If this is the case, we cannot
+  // use BlockSizeForFragmentation() for cache testing.
+  bool IsBlockSizeForFragmentationClamped() const {
+    return is_block_size_for_fragmentation_clamped_;
+  }
+
+  // Return true if this generating node must stay within the same fragmentation
+  // flow as the parent (and not establish a parallel fragmentation flow), even
+  // if it has content that overflows into the next fragmentainer.
+  bool ShouldForceSameFragmentationFlow() const {
+    return should_force_same_fragmentation_flow_;
+  }
+
+  // Return the (lowest) appeal among any unforced breaks inside the resulting
+  // fragment (or kBreakAppealPerfect if there are no such breaks).
+  //
+  // A higher value is better. Violating breaking rules decreases appeal. Forced
+  // breaks always have perfect appeal.
+  //
+  // If a node breaks, the resulting fragment usually carries an outgoing break
+  // token, but this isn't necessarily the case if the break happened inside an
+  // inner fragmentation context. The block-size of an inner multicol is
+  // constrained by the available block-size in the outer fragmentation
+  // context. This may cause suboptimal column breaks inside. The entire inner
+  // multicol container may fit in the outer fragmentation context, but we may
+  // also need to consider the inner column breaks (in an inner fragmentation
+  // context). If there are any suboptimal breaks, we may want to push the
+  // entire multicol container to the next outer fragmentainer, if it's likely
+  // that we'll avoid suboptimal column breaks inside that way.
+  BreakAppeal GetBreakAppeal() const {
+    return static_cast<BreakAppeal>(break_appeal_);
+  }
+
+  // The break-before value on the first child needs to be propagated to the
+  // container, in search of a valid class A break point.
+  EBreakBetween InitialBreakBefore() const {
+    return static_cast<EBreakBetween>(initial_break_before_);
+  }
+
+  // The break-after value on the last child needs to be propagated to the
+  // container, in search of a valid class A break point.
+  EBreakBetween FinalBreakAfter() const {
+    return static_cast<EBreakBetween>(final_break_after_);
+  }
+
+  // Return true if the fragment broke because a forced break before a child.
+  bool HasForcedBreak() const { return has_forced_break_; }
+
+  // Returns true if the fragment got truncated because it reached the
+  // fragmentation line. This typically means that we cannot re-use (cache-hit)
+  // this fragment if the fragmentation line moves.
+  bool IsTruncatedByFragmentationLine() const {
+    return is_truncated_by_fragmentation_line_;
+  }
+
   // Returns the space which generated this object for caching purposes.
   const ConstraintSpace& GetConstraintSpaceForCaching() const { return space_; }
 
@@ -260,6 +368,32 @@ class LayoutResult final : public cppgc::GarbageCollected<LayoutResult> {
     LayoutUnit block_end_annotation_space;
   };
 
+  // What only a result from inside a fragmentation context has. Blink keeps it
+  // in its rare data, which is on its heap.
+  class BreakData final : public cppgc::GarbageCollected<BreakData> {
+   public:
+    void Trace(cppgc::Visitor* visitor) const;
+
+    cppgc::Member<const EarlyBreak> early_break;
+    cppgc::Member<const ColumnSpannerPath> column_spanner_path;
+
+    // For column balancing: The tallest piece of content that should not be
+    // broken (such as lines, break-inside:avoid blocks, and so on). Only set in
+    // the initial column balancing layout pass, when we have no clue what the
+    // column block-size is going to be.
+    LayoutUnit tallest_unbreakable_block_size;
+
+    // For column balancing: At every column boundary we'll record space
+    // shortage, and store the smallest one here. If the columns couldn't fit
+    // all the content, and we're allowed to stretch columns further, we'll
+    // perform another pass with the column block-size increased by this
+    // amount. Only set in subsequent column balancing passes, when we have set
+    // a tentative column block-size.
+    LayoutUnit minimal_space_shortage = kIndefiniteSize;
+
+    LayoutUnit block_size_for_fragmentation = kIndefiniteSize;
+  };
+
   // Sets up what every builder has.
   LayoutResult(const PhysicalFragment* physical_fragment,
                EStatus status,
@@ -272,6 +406,7 @@ class LayoutResult final : public cppgc::GarbageCollected<LayoutResult> {
       LayoutUnit block_offset_delta);
 
   RareData& EnsureRareData() const;
+  BreakData& EnsureBreakData();
 
 #if DCHECK_IS_ON()
   void AssertSoleBoxFragment() const;
@@ -282,6 +417,9 @@ class LayoutResult final : public cppgc::GarbageCollected<LayoutResult> {
   // Blink keeps it in its rare data, which is on its heap. This rare data is
   // not, so the result traces it itself.
   cppgc::Member<const GridLayoutData> grid_layout_data_;
+  // Shared with the copies of the result, as nothing changes it after the
+  // result was made.
+  cppgc::Member<BreakData> break_data_;
   mutable std::unique_ptr<RareData> rare_data_;
   const LayoutUnit bfc_line_offset_;
   const std::optional<LayoutUnit> bfc_block_offset_;
@@ -297,6 +435,14 @@ class LayoutResult final : public cppgc::GarbageCollected<LayoutResult> {
   const bool has_descendant_that_depends_on_percentage_block_size_ : 1;
   const bool subtree_modified_margin_strut_ : 1;
   const bool has_orthogonal_fallback_size_descendant_ : 1;
+  const unsigned break_appeal_ : kBreakAppealBitsNeeded;  // BreakAppeal
+  unsigned initial_break_before_ : 4 = 0;                 // EBreakBetween
+  unsigned final_break_after_ : 4 = 0;                    // EBreakBetween
+  bool has_forced_break_ : 1 = false;
+  bool is_empty_spanner_parent_ : 1 = false;
+  bool is_block_size_for_fragmentation_clamped_ : 1 = false;
+  bool should_force_same_fragmentation_flow_ : 1 = false;
+  bool is_truncated_by_fragmentation_line_ : 1 = false;
 };
 
 }  // namespace mitto
