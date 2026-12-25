@@ -49,6 +49,7 @@ class Session:
         _settings: PrivateSettings | None = None,
         _storage: str | os.PathLike[str] | None = None,
         _allow_popups: bool = False,
+        _windows_fonts: str | os.PathLike[str] | None = None,
     ) -> None:
         """Create the Session.
 
@@ -91,20 +92,29 @@ class Session:
                 lets a page where its setting "Sites can send pop-ups and use redirects" allows them. The default blocks
                 each window that a page opens, as Chrome's pop-up blocker does where a page has no user activation, which a
                 Page never has. Private until the Runtime ships, as the Page API is.
+            _windows_fonts: A folder with your own copies of Windows' font files, by all of whose rules this Session's
+                Pages then shape text. The default shapes it by the numbers that mitto has of the fonts, which hold only
+                some of their rules. A file counts only if it is byte for byte one that a Machine's Windows has, whatever
+                its name, and any other is left out without a word. The files are read as Pages first draw text in them,
+                and a file that has changed or gone by then is left out too. mitto only reads the folder, and writes
+                nothing of it. You need the right to use the copies, which come with Windows and which mitto does not
+                have to give. Private until the Runtime ships, as the Page API is.
 
         Raises:
             TypeError: If an argument is of a type it does not take, which the message names: `persona` that is not text,
                 `machine` that is neither a Machine nor None, `accept_language` or `proxy` that is neither text nor None,
                 `additional_trust_anchors` that is text, or holds anything but text, `timeout` that is neither a number, a
-                Timeout nor None, `cookie_file` or `cache` that is neither text, a path nor None, or `_allow_popups` that
-                is not True or False.
+                Timeout nor None, `cookie_file`, `cache`, `_storage` or `_windows_fonts` that is neither text, a path
+                nor None, or `_allow_popups` that is not True or False.
             ValueError: If there is no such Persona, the native core refuses `accept_language` or
                 `additional_trust_anchors`, `timeout` is not a positive number of at most 2,000,000 seconds,
                 `cookie_file` does not hold cookies that this Session can use or holds another Machine than `machine`,
-                `proxy` cannot be used, `cache` or `_storage` is an empty string, or `_storage` names another Machine
-                than `machine` or `cookie_file`. The message leaves out `proxy`, which may hold a password.
+                `proxy` cannot be used, `cache`, `_storage` or `_windows_fonts` is an empty string, `_storage` names
+                another Machine than `machine` or `cookie_file`, or no file in `_windows_fonts` is as large as one of
+                Windows' font files. The message leaves out `proxy`, which may hold a password.
             OSError: If `cookie_file` exists and cannot be read, a cache cannot be kept in the directory of `cache` or
-                storage in that of `_storage`, or another Session has either directory open.
+                storage in that of `_storage`, another Session has either directory open, or `_windows_fonts` is not a
+                directory that can be listed.
             NativeLibraryError: If the native library cannot be used.
         """
         self._state = SessionState(
@@ -119,6 +129,7 @@ class Session:
             settings=_settings,
             storage=_storage,
             allow_popups=_allow_popups,
+            windows_fonts=_windows_fonts,
         )
         self._native = self._state.native
         self.cookies = self._state.cookies

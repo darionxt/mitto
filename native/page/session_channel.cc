@@ -28,8 +28,11 @@
 #include "mitto/dom/broadcast_channel_service.h"
 #include "mitto/dom/event_loop.h"
 #include "mitto/dom/execution_context.h"
+#include "mitto/dom/style_engine.h"
+#include "mitto/fonts/font_copies.h"
 #include "mitto/page/script_runner.h"
 #include "mitto/page/session_cookie_jar.h"
+#include "mitto/page/session_fonts.h"
 #include "mitto/page/session_sender.h"
 #include "mitto/page/session_storage_backend.h"
 #include "mitto/page_channel.h"
@@ -84,13 +87,15 @@ class SessionLink final : public PageChannel::Delegate
               scoped_refptr<base::SingleThreadTaskRunner> networking,
               StartV8Callback start_v8,
               SessionCookieJar& cookie_jar,
-              SessionStorageBackend& storage_backend)
+              SessionStorageBackend& storage_backend,
+              SessionFonts& session_fonts)
       : main_thread_(std::move(main_thread)),
         inspector_(std::move(inspector)),
         networking_(std::move(networking)),
         start_v8_(std::move(start_v8)),
         cookie_jar_(cookie_jar),
-        storage_backend_(storage_backend) {}
+        storage_backend_(storage_backend),
+        session_fonts_(session_fonts) {}
 
   SessionLink(const SessionLink&) = delete;
   SessionLink& operator=(const SessionLink&) = delete;
@@ -374,6 +379,12 @@ class SessionLink final : public PageChannel::Delegate
         }
         return;
       }
+      case PageMessage::kFontTables:
+        // The main thread waits for this too.
+        if (!session_fonts_->Answer(std::move(frame->font_tables))) {
+          Refuse("tables of a font that no text waits for");
+        }
+        return;
       case PageMessage::kStorageKeyChanged:
       case PageMessage::kStorageKeyChangeFailed:
       case PageMessage::kStorageKeyDeleted:
@@ -476,6 +487,7 @@ class SessionLink final : public PageChannel::Delegate
       case PageMessage::kPolicyAdded:
       case PageMessage::kWindowOpened:
       case PageMessage::kWindowClosed:
+      case PageMessage::kGetFontTables:
         // Handled above, or refused by ReadFrameFromSession().
         NOTREACHED();
     }
@@ -536,6 +548,14 @@ class SessionLink final : public PageChannel::Delegate
     // What the document's localStorage and sessionStorage ask of the Session.
     storage_backend_->SetSend(send);
     StorageBackend::Set(&*storage_backend_);
+    // The caller's copies of the Machine's font files, if it has any, before a
+    // document measures text.
+    if (start.windows_fonts) {
+      session_fonts_->SetSend(send);
+      StyleEngine::SetFontCopies(
+          base::MakeRefCounted<fonts::FontCopies>(base::BindRepeating(
+              &SessionFonts::ReadTables, base::Unretained(&*session_fonts_))));
+    }
     runner_ = std::make_unique<ScriptRunner>(*isolate);
     if (std::optional<std::string> why =
             runner_->Start(start, sender_, std::move(refuse), *cookie_jar_)) {
@@ -662,6 +682,7 @@ class SessionLink final : public PageChannel::Delegate
   // These live until the process ends. The I/O thread hands them answers.
   const raw_ref<SessionCookieJar> cookie_jar_;
   const raw_ref<SessionStorageBackend> storage_backend_;
+  const raw_ref<SessionFonts> session_fonts_;
   std::unique_ptr<PageChannel> channel_;
   // Made on the I/O thread before the start, which the main thread reads
   // after it.
@@ -708,6 +729,7 @@ std::optional<SessionArgument> ParseSessionArgument(std::string_view argument) {
 void ServeSession(SessionArgument session, StartV8Callback start_v8) {
   SessionCookieJar cookie_jar;
   SessionStorageBackend storage_backend;
+  SessionFonts session_fonts;
 
   // Reads the channel while a script runs, so that the Page process ends when
   // it closes, even in the middle of a script that never ends.
@@ -725,7 +747,7 @@ void ServeSession(SessionArgument session, StartV8Callback start_v8) {
           base::SingleThreadTaskRunner::GetCurrentDefault(),
           event_loop->TaskRunner(TaskType::kInternalInspector),
           event_loop->TaskRunner(TaskType::kNetworking), std::move(start_v8),
-          cookie_jar, storage_backend)
+          cookie_jar, storage_backend, session_fonts)
           .release();
   io_thread.task_runner()->PostTask(
       FROM_HERE, base::BindOnce(&SessionLink::Start, base::Unretained(link),
