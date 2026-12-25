@@ -453,8 +453,9 @@
   });
 
   // Matrices.
-  // A matrix's numbers go to 9 places, since trigonometry may differ in its last bits from one C library to another.
-  const place = (value) => (Number.isFinite(value) ? Math.round(value * 1e9) / 1e9 + 0 : value);
+  // A matrix's numbers go to 9 places, since trigonometry may differ in its last bits from one C library to another. A
+  // large one stays as it is: 1e9 times the largest number is infinite.
+  const place = (value) => (Math.abs(value) < 1e6 ? Math.round(value * 1e9) / 1e9 + 0 : value);
   const entries = (matrix) => [
     Object.prototype.toString.call(matrix).slice(8, -1), matrix.is2D, ...Array.from(matrix.toFloat64Array(), place),
   ];
