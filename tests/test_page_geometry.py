@@ -125,18 +125,17 @@ _READS = (
             "<div style='position: fixed; position-anchor: --a; position-area: center'><p id=target></p></div></div>",
             (),
         ),
-        # Layout does not place a box by an inline box yet, nor move a sticky inline box.
         (
             "<span style='position: relative'><div style='position: absolute'><p id=target></p></div></span>",
-            _READS,
+            (),
         ),
-        ("<p><span style='position: sticky; top: 0'><img id=target></span></p>", _READS),
         # Inline boxes have no rects yet, so neither has an offset from one.
         ("<span id=target></span>", _READS),
         (
             "<p style='position: relative'><span style='position: relative'><img id=target></span></p>",
             ("HTMLElement.prototype.offsetTop",),
         ),
+        ("<p><span style='position: sticky; top: 0'><img id=target></span></p>", ("HTMLElement.prototype.offsetTop",)),
         # The mappings apply transforms, and motion paths but for these, which move a box's rects and not its sizes.
         ("<div style='transform: translateX(5px)'><p id=target></p></div>", ()),
         ("<div style='offset-path: circle(5px)'><p id=target></p></div>", ()),

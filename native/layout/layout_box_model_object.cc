@@ -8,6 +8,12 @@
 // Copyright (C) 2005, 2006, 2007, 2008, 2009, 2010 Apple Inc.
 //               All rights reserved.
 // Copyright (C) 2013 Adobe Systems Incorporated. All rights reserved.
+// Copyright (C) 2000 Lars Knoll (knoll@kde.org)
+//           (C) 2000 Antti Koivisto (koivisto@kde.org)
+//           (C) 2000 Dirk Mueller (mueller@kde.org)
+// Copyright (C) 2003, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc. All
+// rights reserved.
+// Copyright (C) 2006 Graham Dennis (graham.dennis@gmail.com)
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -26,6 +32,8 @@
 
 #include "mitto/layout/layout_box_model_object.h"
 
+#include <memory>
+
 #include "base/check.h"
 #include "base/check_op.h"
 #include "mitto/dom/document.h"
@@ -33,6 +41,8 @@
 #include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_object_child_list.h"
 #include "mitto/layout/layout_view.h"
+#include "mitto/layout/sticky_position.h"
+#include "mitto/style/computed_style.h"
 
 namespace mitto {
 
@@ -50,6 +60,19 @@ void CollapseLoneAnonymousBlockChild(LayoutBox* parent, LayoutObject* child) {
 
 LayoutBoxModelObject::LayoutBoxModelObject(Node* node) : LayoutObject(node) {
   AddType(kBoxModelObject);
+}
+
+LayoutBoxModelObject::~LayoutBoxModelObject() = default;
+
+void LayoutBoxModelObject::UpdateStickyPosition() {
+  const ComputedStyle& style = Style();
+  // ComputedStyle::HasStickyConstrainedPosition().
+  const bool is_constrained =
+      IsStickyPositioned() &&
+      (!style.Top().IsAuto() || !style.Left().IsAuto() ||
+       !style.Right().IsAuto() || !style.Bottom().IsAuto());
+  sticky_position_ =
+      is_constrained ? std::make_unique<StickyPosition>(*this) : nullptr;
 }
 
 void LayoutBoxModelObject::StyleDidChange(const ComputedStyle* old_style,

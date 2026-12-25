@@ -34,6 +34,8 @@ mitto_layout_sources = [
   "//mitto/layout/floats_utils.h",
   "//mitto/layout/fragment_builder.cc",
   "//mitto/layout/fragment_builder.h",
+  "//mitto/layout/inline_containing_block_utils.cc",
+  "//mitto/layout/inline_containing_block_utils.h",
   "//mitto/layout/layout_algorithm.h",
   "//mitto/layout/layout_block.cc",
   "//mitto/layout/layout_block.h",

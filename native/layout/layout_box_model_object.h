@@ -8,6 +8,12 @@
 // Copyright (C) 2005, 2006, 2007, 2008, 2009, 2010 Apple Inc.
 //               All rights reserved.
 // Copyright (C) 2013 Adobe Systems Incorporated. All rights reserved.
+// Copyright (C) 2000 Lars Knoll (knoll@kde.org)
+//           (C) 2000 Antti Koivisto (koivisto@kde.org)
+//           (C) 2000 Dirk Mueller (mueller@kde.org)
+// Copyright (C) 2003, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc. All
+// rights reserved.
+// Copyright (C) 2006 Graham Dennis (graham.dennis@gmail.com)
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -31,17 +37,23 @@
 // Upstream: third_party/blink/renderer/core/layout/layout_box_model_object.h
 // Upstream: third_party/blink/renderer/core/layout/layout_box_model_object.cc
 // Upstream: third_party/blink/renderer/core/layout/layout_box.cc
+// Upstream: third_party/blink/renderer/core/style/computed_style.h
 
 #ifndef MITTO_LAYOUT_LAYOUT_BOX_MODEL_OBJECT_H_
 #define MITTO_LAYOUT_LAYOUT_BOX_MODEL_OBJECT_H_
+
+#include <memory>
 
 #include "mitto/layout/layout_object.h"
 
 namespace mitto {
 
+class StickyPosition;
+
 class LayoutBoxModelObject : public LayoutObject {
  public:
   explicit LayoutBoxModelObject(Node* node);
+  ~LayoutBoxModelObject() override;
 
   // These move children to `to_box_model_object`, before `before_child` or
   // last for null. With `full_remove_insert` they are removed and added as any
@@ -70,6 +82,14 @@ class LayoutBoxModelObject : public LayoutObject {
                              LayoutBoxModelObject* next);
   virtual bool CanMergeWith(const LayoutBoxModelObject& other) const;
 
+  // Where a sticky box is kept, or null for one that `position: sticky` does
+  // not hold anywhere. UpdateStickyPosition() finds it after a layout, when
+  // the containers of the box have theirs.
+  const StickyPosition* GetStickyPosition() const {
+    return sticky_position_.get();
+  }
+  void UpdateStickyPosition();
+
  protected:
   void StyleDidChange(const ComputedStyle* old_style,
                       const ComputedStyle& new_style) override;
@@ -87,6 +107,8 @@ class LayoutBoxModelObject : public LayoutObject {
   // change of the style, with what this one could hold before.
   void UpdatePositionedObjects(bool could_contain_fixed,
                                bool could_contain_absolute);
+
+  std::unique_ptr<StickyPosition> sticky_position_;
 };
 
 template <>
