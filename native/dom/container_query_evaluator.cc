@@ -31,10 +31,36 @@
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
+// Copyright (C) 2012 Google Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions are
+// met:
+//
+//     * Redistributions of source code must retain the above copyright
+// notice, this list of conditions and the following disclaimer.
+//     * Neither the name of Google Inc. nor the names of its
+// contributors may be used to endorse or promote products derived from
+// this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+// "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+// LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+// A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+// OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+// SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+// LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+// DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+// THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
 // Upstream: third_party/blink/renderer/core/css/container_query_evaluator.cc
 // Upstream: third_party/blink/renderer/core/css/container_selector.cc
 // Upstream: third_party/blink/renderer/core/css/css_container_values.cc
 // Upstream: third_party/blink/renderer/core/css/media_query_evaluator.cc
+// Upstream: third_party/blink/renderer/core/css/style_recalc_context.cc
+// Upstream: third_party/blink/renderer/core/dom/pseudo_element.cc
 
 #include "mitto/dom/container_query_evaluator.h"
 
@@ -155,6 +181,29 @@ class ContainerSelector {
   bool has_height_ = false;
 };
 
+// Whether the box of the pseudo-element stands beside that of the element and
+// not in it, so that no size of the element's tells it anything.
+bool IsLayoutSiblingOfOriginatingElement(const Element& element,
+                                         PseudoId pseudo_id) {
+  if (&element == element.GetDocument().DocumentElement()) {
+    return pseudo_id == kPseudoIdSkeleton;
+  }
+  switch (pseudo_id) {
+    case kPseudoIdScrollButtonBlockStart:
+    case kPseudoIdScrollButtonInlineStart:
+    case kPseudoIdScrollButtonBlockEnd:
+    case kPseudoIdScrollButtonInlineEnd:
+    case kPseudoIdScrollButton:
+    case kPseudoIdScrollMarkerGroup:
+    case kPseudoIdScrollMarkerGroupAfter:
+    case kPseudoIdScrollMarkerGroupBefore:
+    case kPseudoIdInterestButton:
+      return true;
+    default:
+      return false;
+  }
+}
+
 }  // namespace
 
 ContainerSize::ContainerSize() = default;
@@ -174,6 +223,10 @@ ContainerQueryEvaluator::ContainerQueryEvaluator(Element& element,
     : start_(part ? Candidate{&part->host, kPseudoIdNone}
              : pseudo_id != kPseudoIdNone ? Candidate{&element, kPseudoIdNone}
                                           : Next({&element, kPseudoIdNone})),
+      size_start_(
+          !part && IsLayoutSiblingOfOriginatingElement(element, pseudo_id)
+              ? Next(start_)
+              : start_),
       engine_(engine) {}
 
 ContainerQueryEvaluator::~ContainerQueryEvaluator() = default;
@@ -218,7 +271,7 @@ bool ContainerQueryEvaluator::Matches(const ContainerQuery& query,
     return false;
   }
   const ContainerSelector selector(query);
-  Candidate container = start_;
+  Candidate container = selector.SelectsSizeContainers() ? size_start_ : start_;
   while (container.element && !selector.Matches(StyleOf(container))) {
     container = Next(container);
   }
@@ -228,9 +281,11 @@ bool ContainerQueryEvaluator::Matches(const ContainerQuery& query,
   const bool matches = Matches(*condition, container);
   // Layout keeps the sizes of elements alone.
   if (selector.SelectsSizeContainers() && container.part == kPseudoIdNone) {
-    container.element->EnsureContainerSize().results.insert_or_assign(
-        &query, ContainerSize::Result{.queries = base::WrapRefCounted(&queries),
-                                      .matches = matches});
+    SizeForStyles(*container.element)
+        .results.insert_or_assign(
+            &query,
+            ContainerSize::Result{.queries = base::WrapRefCounted(&queries),
+                                  .matches = matches});
   }
   return matches;
 }
@@ -329,10 +384,22 @@ ContainerSizeValues ContainerQueryEvaluator::SizeOf(
   return values;
 }
 
+ContainerSize& ContainerQueryEvaluator::SizeForStyles(Element& container) {
+  ContainerSize& size = container.EnsureContainerSize();
+  if (size.valid_from != engine_.ValidFrom()) {
+    size.valid_from = engine_.ValidFrom();
+    // All styles are made again since then, so what older ones asked for no
+    // longer counts, such as the queries of a sheet that is gone.
+    size.results.clear();
+    size.is_referenced_by_unit = false;
+  }
+  return size;
+}
+
 std::optional<double> ContainerQueryEvaluator::FindSize(PhysicalAxes axis) {
   engine_.DidAskForContainers();
   const bool is_width = axis == kPhysicalAxesHorizontal;
-  for (Candidate candidate = start_; candidate.element;
+  for (Candidate candidate = size_start_; candidate.element;
        candidate = Next(candidate)) {
     if (candidate.part != kPseudoIdNone) {
       continue;
@@ -345,7 +412,7 @@ std::optional<double> ContainerQueryEvaluator::FindSize(PhysicalAxes axis) {
     if ((style.ContainerType() & type) != type) {
       continue;
     }
-    container->EnsureContainerSize().is_referenced_by_unit = true;
+    SizeForStyles(*container).is_referenced_by_unit = true;
     const ContainerSizeValues size = SizeOf(*container, style);
     if (const std::optional<double>& length =
             is_width ? size.width : size.height) {

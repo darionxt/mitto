@@ -131,6 +131,8 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   // The number of the state that the last update saw. Each state of each
   // document has its own.
   uint64_t Version() const { return version_; }
+  // The version from which on all styles are made again.
+  uint64_t ValidFrom() const { return valid_from_; }
   // Looks whether anything that styles or boxes go by has changed, and gives
   // the number of the state as it is now.
   uint64_t UpdateVersion();

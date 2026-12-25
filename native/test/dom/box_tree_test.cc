@@ -25,6 +25,7 @@
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/css/css_property_id.h"
 #include "mitto/dom/character_data.h"
+#include "mitto/dom/container_query_evaluator.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/html_dialog_element.h"
@@ -107,6 +108,13 @@ class BoxedDocument {
 
   const ComputedStyle& StyleOf(std::u16string_view id) const {
     return document_.StyleOf(id);
+  }
+  // The same for a pseudo-element, after an update.
+  const ComputedStyle& StyleOf(std::u16string_view id,
+                               PseudoId pseudo_id,
+                               std::u16string_view argument = {}) const {
+    return *document_.Engine().EnsurePseudoElementStyle(ById(id), pseudo_id,
+                                                        argument);
   }
 
   // An update alone.
@@ -965,6 +973,60 @@ TEST(BoxTreeTest, SizeOfContainerInHiddenContent) {
   document.SetStyle(u"o", u"");
   document.Place(u"e");
   expect("font-size: 20px; color: rgb(255, 0, 0)");
+}
+
+// A container forgets the queries of a style sheet that is gone.
+TEST(BoxTreeTest, SizeOfContainerInReplacedStyleSheets) {
+  const BoxedDocument document(
+      u"<!DOCTYPE html><style id=s></style>"
+      u"<div id=o style='container-type: inline-size; width: 200px'>"
+      u"<div id=e></div></div>");
+  for (const std::u16string_view width : {u"100px", u"110px", u"120px"}) {
+    document.ById(u"s").SetTextContent(base::StrCat(
+        {u"@container (width > ", width, u") { #e { height: 10cqw } }"}));
+    EXPECT_EQ(document.Place(u"e"), "200x20@0,0");
+    const ContainerSize& size = *document.ById(u"o").GetContainerSize();
+    EXPECT_EQ(size.results.size(), 1u);
+    EXPECT_TRUE(size.is_referenced_by_unit);
+  }
+  document.ById(u"s").SetTextContent(
+      u"@container (width > 130px) { #e { height: 7px } }");
+  EXPECT_EQ(document.Place(u"e"), "200x7@0,0");
+  EXPECT_FALSE(document.ById(u"o").GetContainerSize()->is_referenced_by_unit);
+}
+
+// The boxes of some pseudo-elements stand beside that of their element, whose
+// size so tells them nothing, but not those of the root element.
+TEST(BoxTreeTest, SizeContainersOfPseudoElements) {
+  const BoxedDocument document(
+      u"<!DOCTYPE html><html id=r><style>"
+      u"html, div { container-type: inline-size; color: black }"
+      u"html { --a: 0 } #o { width: 400px } #i { width: 200px; --a: 1 }"
+      u"::before, ::scroll-marker-group, ::scroll-button(left)"
+      u"{ font-size: 10cqw }"
+      u"@container (width > 300px) {"
+      u"::before, ::scroll-marker-group, ::scroll-button(left)"
+      u"{ color: red } }"
+      u"@container style(--a: 1) {"
+      u"::before, ::scroll-marker-group, ::scroll-button(left)"
+      u"{ line-height: 7px } }"
+      u"</style><div id=o><div id=i></div></div>");
+  document.Place(u"i");
+  const auto expect = [](const ComputedStyle& style, std::string_view values) {
+    EXPECT_EQ(ValuesOf(style, values), values);
+  };
+  expect(document.StyleOf(u"i", kPseudoIdBefore),
+         "font-size: 20px; color: rgb(0, 0, 0); line-height: 7px");
+  // A query of style() asks the element itself all the same.
+  constexpr std::string_view kBesideIt =
+      "font-size: 40px; color: rgb(255, 0, 0); line-height: 7px";
+  expect(document.StyleOf(u"i", kPseudoIdScrollMarkerGroup), kBesideIt);
+  expect(document.StyleOf(u"i", kPseudoIdScrollButton, u"left"), kBesideIt);
+  constexpr std::string_view kInRoot =
+      "font-size: 80px; color: rgb(255, 0, 0); line-height: normal";
+  expect(document.StyleOf(u"r", kPseudoIdBefore), kInRoot);
+  expect(document.StyleOf(u"r", kPseudoIdScrollMarkerGroup), kInRoot);
+  expect(document.StyleOf(u"r", kPseudoIdScrollButton, u"left"), kInRoot);
 }
 
 // An element between the container and the unit keeps its style.

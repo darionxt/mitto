@@ -16455,6 +16455,7 @@ OF THIS SOFTWARE OR ITS FITNESS FOR ANY PARTICULAR PURPOSE.
 Files:
   native/css/css_selector_parser.cc
   native/css/css_selector_parser.h
+  native/dom/container_query_evaluator.cc
   native/dom/event_path.cc
   native/dom/event_path.h
   native/dom/flat_tree.cc

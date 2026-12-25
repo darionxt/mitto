@@ -9,6 +9,7 @@
 #ifndef MITTO_DOM_CONTAINER_QUERY_EVALUATOR_H_
 #define MITTO_DOM_CONTAINER_QUERY_EVALUATOR_H_
 
+#include <cstdint>
 #include <map>
 #include <optional>
 
@@ -63,6 +64,8 @@ struct ContainerSize {
   bool is_referenced_by_unit = false;
   // Whether the styles in it can go by a size that it has lost.
   bool is_outdated = false;
+  // StyleEngine::ValidFrom() of the styles that asked for the size.
+  uint64_t valid_from = 0;
 };
 
 // Answers @container for the rules of one element, or of a pseudo-element of
@@ -114,12 +117,16 @@ class ContainerQueryEvaluator {
   const ComputedStyle& StyleOf(const Candidate& candidate);
   // The size of a container as queries see it.
   ContainerSizeValues SizeOf(Element& container, const ComputedStyle& style);
+  // What `container` keeps for the styles that ask for its size.
+  ContainerSize& SizeForStyles(Element& container);
   // The answer of a container to a feature of a query.
   KleeneValue EvaluateFeature(const MediaQueryExp& feature,
                               const Candidate& container);
 
   // The nearest that can be the container, with a null element for none.
   const Candidate start_;
+  // StyleRecalcContext::size_container: the same for what goes by a size.
+  const Candidate size_start_;
   StyleEngine& engine_;
   std::map<const StyleContainer*, bool> cache_;
 };
