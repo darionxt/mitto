@@ -1668,7 +1668,7 @@ Known Gaps:
 - An animation that has finished and fills lives only while a script holds it or listens to it. Chrome keeps it with its element, so that `getAnimations()` goes on giving it.
 - An effect whose `pseudoElement` is a part that a page cannot name as an element here, such as `::marker` or `::placeholder`, counts as one without a target, so its animation is never removed as replaced.
 - Scroll and view timelines, `rangeStart` and `rangeEnd` of an animation, whose getters give `"normal"`, and animation triggers have no behaviour.
-- Chrome runs animations of `transform`, `opacity` and a few other properties in its compositor, which gives them their start time after the frame. Here `ready` comes after the frame's end for every animation.
+- Chrome runs animations of `transform`, `opacity` and a few other properties in its compositor. They start at the time of the same frame as any other, as here, and their `ready` comes before the next frame's callbacks. Here it comes right after the frame's end for every animation. An animation that is on its way always has the Page's frames come here, which keeps idle periods within a frame, while Chrome has long ones beside an animation that its compositor runs, and beside one whose keyframes all have the same values.
 
 ### The tree builder
 
