@@ -52,8 +52,13 @@ def a_line_each(window: list[str]) -> str:
 
 @pytest.fixture
 def tree(tmp_path: Path) -> Path:
-    """Return a copy of the repository's code, data and README."""
-    ignored = shutil.ignore_patterns("__pycache__", ".pytest_cache", "*.dylib", "*.so")
+    """Return a copy of the repository's code, data and README, without its copy of web-platform-tests, which is nearly
+    all of its files and names no Chrome Release."""
+    built = shutil.ignore_patterns("__pycache__", ".pytest_cache", "*.dylib", "*.so")
+
+    def ignored(directory: str, names: list[str]) -> set[str]:
+        return built(directory, names) | ({"wpt"} if Path(directory) == REPOSITORY / "tests" / "wpt" else set())
+
     for directory in ("src", "tests", "tools"):
         shutil.copytree(REPOSITORY / directory, tmp_path / directory, ignore=ignored)
     shutil.copy(REPOSITORY / README, tmp_path / README)
