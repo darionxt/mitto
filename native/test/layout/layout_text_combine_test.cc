@@ -19,6 +19,8 @@
 #include "base/strings/strcat.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/fonts/font.h"
+#include "mitto/fonts/font_platform_data.h"
+#include "mitto/fonts/simple_font_data.h"
 #include "mitto/geometry/layout_unit.h"
 #include "mitto/geometry/physical_offset.h"
 #include "mitto/geometry/physical_size.h"
@@ -196,7 +198,8 @@ TEST(LayoutTextCombineTest, AdjustedFontSize) {
       u"<span id=c style='text-combine-upright: all'>ab</span></div>");
   const LayoutTextCombine& combine = CombineChildren(tree.BoxOf(u"c"));
   const ComputedStyle& style = combine.Style();
-  ASSERT_TRUE(style.GetFont()->GetFont().description().computed_size > 30);
+  ASSERT_TRUE(style.GetFont()->GetFont().PrimaryFont().platform_data().size() >
+              30);
   EXPECT_TRUE(style.Height() == Length::Fixed(20));
   EXPECT_EQ(combine.DesiredWidth(), 20 * 1.1f);
   tree.Update();
