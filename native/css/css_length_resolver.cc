@@ -145,6 +145,12 @@ double CssLengthResolver::SideOf(std::optional<Viewport> viewport,
   }
 }
 
+CssFixedLengthResolver::Sizes::Sizes() = default;
+CssFixedLengthResolver::Sizes::Sizes(const Sizes&) = default;
+CssFixedLengthResolver::Sizes& CssFixedLengthResolver::Sizes::operator=(
+    const Sizes&) = default;
+CssFixedLengthResolver::Sizes::~Sizes() = default;
+
 CssFixedLengthResolver::CssFixedLengthResolver(const Sizes& sizes)
     : CssLengthResolver(/*zoom=*/1), sizes_(sizes) {}
 
@@ -167,6 +173,15 @@ double CssFixedLengthResolver::FontRelativeSize(CssUnit unit) const {
     case CssUnit::kEms:
     case CssUnit::kQuirkyEms:
       return sizes_.em;
+    case CssUnit::kRems:
+      return sizes_.rem;
+    default:
+      break;
+  }
+  if (sizes_.of_font) {
+    return sizes_.of_font.Run(unit);
+  }
+  switch (unit) {
     case CssUnit::kExs:
       return sizes_.ex;
     case CssUnit::kChs:
@@ -177,8 +192,6 @@ double CssFixedLengthResolver::FontRelativeSize(CssUnit unit) const {
       return sizes_.cap;
     case CssUnit::kLhs:
       return sizes_.lh;
-    case CssUnit::kRems:
-      return sizes_.rem;
     case CssUnit::kRexs:
       return sizes_.rex;
     case CssUnit::kRchs:

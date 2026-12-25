@@ -84,6 +84,7 @@
 #include "mitto/dom/html_parser_idioms.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/scoped_style_resolver.h"
+#include "mitto/dom/selector_checker.h"
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/style_resolver.h"
 #include "mitto/dom/style_version.h"
@@ -157,6 +158,44 @@ bool IsSameForChildren(const ComputedStyle& a, const ComputedStyle& b) {
          a.ColorSchemeForced() == b.ColorSchemeForced() &&
          a.IsInBlockifyingDisplay() == b.IsInBlockifyingDisplay() &&
          a.IsInInlinifyingDisplay() == b.IsInInlinifyingDisplay();
+}
+
+// Whether it is one of the four buttons that ::scroll-button() can be.
+bool IsScrollButton(PseudoId pseudo_id) {
+  switch (pseudo_id) {
+    case kPseudoIdScrollButtonBlockStart:
+    case kPseudoIdScrollButtonInlineStart:
+    case kPseudoIdScrollButtonInlineEnd:
+    case kPseudoIdScrollButtonBlockEnd:
+      return true;
+    default:
+      return false;
+  }
+}
+
+// The next body element in the root element, or null.
+Element* NextBody(const Element& body) {
+  Element* next = body.NextElementSibling();
+  while (next && !next->HasHTMLTagName(u"body")) {
+    next = next->NextElementSibling();
+  }
+  return next;
+}
+
+// Whether `element` comes after all that is in `body`, a child of the root
+// element.
+bool IsAfter(const Element& element, const Element& body) {
+  const Node* node = &element;
+  while (node && node->ParentNode() != body.ParentNode()) {
+    node = node->ParentOrShadowHostElement();
+  }
+  while (node) {
+    node = node->PreviousSibling();
+    if (node == &body) {
+      return true;
+    }
+  }
+  return false;
 }
 
 // Whether `element` scrolls, or is the root, and has a group of the markers in
@@ -255,6 +294,24 @@ void StyleEngine::Trace(cppgc::Visitor* visitor) const {
 
 const ComputedStyle* StyleEngine::EnsureComputedStyle(Element& element) {
   UpdateVersion();
+  if (const ComputedStyle* const style = element.ComputedStyleOf(version_)) {
+    return style;
+  }
+  if (!media_values_.strict_mode) {
+    // A table takes the color of the last body that got a style before it, and
+    // Chrome renews all styles in the order of the document.
+    for (Element* body = document_->FirstBodyElement(); body;
+         body = NextBody(*body)) {
+      if (!IsAfter(element, *body)) {
+        UpdateStyleWithAncestors(element);
+      }
+      UpdateStyleWithAncestors(*body);
+    }
+  }
+  return UpdateStyleWithAncestors(element);
+}
+
+const ComputedStyle* StyleEngine::UpdateStyleWithAncestors(Element& element) {
   // The element and those around it, whose styles come before its own. The
   // document keeps them.
   std::vector<Element*> outdated;
@@ -306,6 +363,21 @@ const ComputedStyle* StyleEngine::EnsurePseudoElementStyle(
         return marker.IsEnsuredInDisplayNone() ? nullptr : &marker;
       }
       break;
+    case kPseudoIdScrollButton: {
+      // Element::GetStyledPseudoElement(). A button that is generated has the
+      // rules for its direction, and any other those for all four.
+      const ComputedStyle& scroller = *element.ComputedStyleOf(version_);
+      const PseudoId button = PseudoIdOfScrollButton(argument, &scroller);
+      if (button != kPseudoIdScrollButton &&
+          scroller.HasPseudoElementStyle(kPseudoIdScrollButton)) {
+        const ComputedStyle* const style =
+            EnsurePseudoElementStyle(element, button, /*argument=*/{});
+        if (!style->IsEnsuredInDisplayNone()) {
+          return style;
+        }
+      }
+      break;
+    }
     default:
       if (HasUserAgentPart(element, pseudo_id)) {
         return &EnsureUserAgentPartStyle(element, pseudo_id);
@@ -491,6 +563,18 @@ StyleResolverState::ElementContext::FunctionMatch StyleEngine::FindFunction(
     tree_root = host ? &host->TreeRoot() : nullptr;
   }
   return {};
+}
+
+double StyleEngine::SizeOfInitialFont(CssUnit unit) {
+  // The rules that the update of the initial style goes by may ask.
+  UpdateInitialStyles();
+  const FontSizeStyle style = initial_element_style_->GetFontSizeStyle();
+  const CssToLengthConversionData::FontSizes sizes{style, style};
+  CssToLengthConversionData::Flags flags = 0;
+  return CssToLengthConversionData(WritingMode::kHorizontalTb, sizes,
+                                   /*line_heights=*/sizes, viewport_size_,
+                                   /*zoom=*/1, flags, /*element=*/nullptr)
+      .ComputedPixels(1, unit);
 }
 
 PhysicalSize StyleEngine::InitialContainingBlockSize() const {
@@ -915,6 +999,29 @@ const ComputedStyle& StyleEngine::StyleWithBox(const Element* ancestor,
   return *result;
 }
 
+const ComputedStyle& StyleEngine::LayoutParentOfPseudoElement(
+    const Element& element,
+    PseudoId pseudo_id) {
+  const ComputedStyle& style = *element.ComputedStyleOf(version_);
+  // ParentLayoutObject() gives none in `display: none`.
+  if (style.IsEnsuredInDisplayNone()) {
+    return style;
+  }
+  if (!IsScrollButton(pseudo_id) || &element == document_->DocumentElement()) {
+    return StyleWithBox(&element, style);
+  }
+  // PseudoElement::IsLayoutSiblingOfOriginatingElement(): the button is beside
+  // the nearest element that has a box.
+  const Element* around = &element;
+  while (around->ComputedStyleOf(version_)->Display() == EDisplay::kContents &&
+         around->FlatTreeParentElement()) {
+    around = around->FlatTreeParentElement();
+  }
+  const Element* const parent = around->FlatTreeParentElement();
+  return parent ? StyleWithBox(parent, *parent->ComputedStyleOf(version_))
+                : *around->ComputedStyleOf(version_);
+}
+
 Element* StyleEngine::ParentOfHighlight(const Element& element,
                                         PseudoId pseudo_id,
                                         std::u16string_view argument) {
@@ -947,13 +1054,10 @@ const ComputedStyle& StyleEngine::RecalcPseudoElementStyle(
                                         .originating = &style},
                                        *this);
   } else {
-    // ParentLayoutObject() gives none in `display: none`.
     result = ResolvePseudoElementStyle(
         element, pseudo_id, argument,
         {.parent = parent ? *parent : style,
-         .layout_parent = style.IsEnsuredInDisplayNone()
-                              ? style
-                              : StyleWithBox(&element, style),
+         .layout_parent = LayoutParentOfPseudoElement(element, pseudo_id),
          .root = &root},
         *this);
   }

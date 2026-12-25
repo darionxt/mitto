@@ -13,6 +13,7 @@
 
 #include <optional>
 
+#include "base/functional/callback.h"
 #include "mitto/css/css_token.h"
 
 namespace mitto {
@@ -72,6 +73,11 @@ class CssLengthResolver {
 class CssFixedLengthResolver final : public CssLengthResolver {
  public:
   struct Sizes {
+    Sizes();
+    Sizes(const Sizes&);
+    Sizes& operator=(const Sizes&);
+    ~Sizes();
+
     double em = 16;
     double rem = 16;
     double ex = 8;
@@ -84,6 +90,9 @@ class CssFixedLengthResolver final : public CssLengthResolver {
     double rcap = 0;
     double lh = 0;
     double rlh = 0;
+    // Gives each of the above but em and rem in place of them, if it is not
+    // null, once a length asks for one.
+    base::RepeatingCallback<double(CssUnit)> of_font;
     // The viewport, which the small, large and dynamic viewports and a media
     // query's container all equal in a desktop window.
     double viewport_width = 0;

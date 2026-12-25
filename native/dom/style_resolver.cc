@@ -758,6 +758,13 @@ bool HasPseudoElement(const Element& element,
     case kPseudoIdScrollMarker:
       return style.HasPseudoElementStyle(pseudo_id) && content &&
              !content->IsNone() && style.Display() != EDisplay::kContents;
+    // Whether the element scrolls makes no difference.
+    case kPseudoIdScrollButtonBlockStart:
+    case kPseudoIdScrollButtonInlineStart:
+    case kPseudoIdScrollButtonInlineEnd:
+    case kPseudoIdScrollButtonBlockEnd:
+      return style.HasPseudoElementStyle(kPseudoIdScrollButton) && content &&
+             !content->IsNone();
     case kPseudoIdMarker:
       if (!style.IsDisplayListItem()) {
         return false;

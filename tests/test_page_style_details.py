@@ -1,8 +1,10 @@
 """Styles that go by more than a rule and its element, as Chrome 157 has them.
 
 tests/style_detail_cases.js has the case of the attributes that a selector compares, sibling-index() by the tree of its
-sheet, what the children of a control inherit, the layers of a sheet that comes twice, attr() in a container query, and
-what a frame's document has of the element that holds it: the margins of its body and the color scheme that it prefers.
+sheet, what the children of a control inherit, the layers of a sheet that comes twice, attr() in a container query, the
+units of a font in media queries, the buttons of ::scroll-button(), and what a frame's document has: the color of a
+table in quirks mode as the body changes, and, of the element that holds it, the margins of its body and the color
+scheme that it prefers.
 It runs in the Page program, and on a Session for its cases with a frame, which the program has none of. The Session's
 Machine prefers the color scheme that the recording's Chrome did, on a display of the same scale. What it gives is
 compared with what Chrome gave for the same script, which tests/data/style_detail_cases.json holds.
@@ -45,6 +47,7 @@ _FRAME_CASES = (
     "a hidden frame's color scheme as it shows, with boxes but no layout",
     "the color scheme of a frame in a dark frame",
     "a frame's rules of a color scheme",
+    "a table in quirks mode as the first body changes",
     "an object's margins",
 )
 _QUERIES = "attr() in style() after its attribute changed"

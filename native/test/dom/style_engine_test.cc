@@ -14,6 +14,7 @@
 
 #include "mitto/dom/style_engine.h"
 
+#include <cmath>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -22,12 +23,14 @@
 #include "base/memory/ref_counted.h"
 #include "base/memory/scoped_refptr.h"
 #include "base/strings/strcat.h"
+#include "base/strings/string_number_conversions.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/exception_state.h"
 #include "mitto/bindings/runtime_feature_set.h"
 #include "mitto/css/color.h"
 #include "mitto/css/css_primitive_value.h"
 #include "mitto/css/css_syntax_definition.h"
+#include "mitto/css/css_token.h"
 #include "mitto/css/css_variable_data.h"
 #include "mitto/css/property_registration.h"
 #include "mitto/css/property_registry.h"
@@ -36,6 +39,7 @@
 #include "mitto/dom/element.h"
 #include "mitto/dom/html_frame_owner_element.h"
 #include "mitto/dom/html_input_element.h"
+#include "mitto/dom/html_names.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/style_invalidation.h"
 #include "mitto/style/computed_style.h"
@@ -43,6 +47,7 @@
 #include "mitto/style/style_initial_data.h"
 #include "mitto/test/dom/styled_document.h"
 #include "mitto/test/unit_test.h"
+#include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-isolate.h"
 
 namespace mitto {
@@ -263,6 +268,42 @@ TEST(StyleEngineTest, QuirksMode) {
   EXPECT_TRUE(standards.StyleOf(u"p").Width().IsAuto());
 }
 
+// A table takes the color of the last body that got a style before it, and all
+// styles are renewed in the order of the document.
+TEST(StyleEngineTest, BodiesOfQuirksMode) {
+  const StyledDocument document(u"<body id=first style='color: red'>");
+  Element& root = *document->DocumentElement();
+  const cppgc::Persistent<Element> first(&document.ById(u"first"));
+  const auto insert = [&](Element& element, Node* next) {
+    bindings::ExceptionState exception_state(v8::Isolate::GetCurrent());
+    root.InsertBefore(&element, next, exception_state);
+    EXPECT_FALSE(exception_state.HadException());
+  };
+  const auto create = [&](std::u16string_view name) {
+    return cppgc::Persistent<Element>(document->CreateElement(
+        html_names::kXhtmlNamespace, std::nullopt, std::u16string(name)));
+  };
+  const cppgc::Persistent<Element> table = create(u"table");
+  insert(*table, nullptr);
+  const cppgc::Persistent<Element> second = create(u"body");
+  second->SetAttributeWithoutValidation(u"style", u"color: green");
+  insert(*second, nullptr);
+
+  EXPECT_EQ(ColorOf(document.StyleOf(*table)), Rgb(255, 0, 0));
+  // The table is before the second body, which had its style before.
+  Remove(*first);
+  EXPECT_EQ(ColorOf(document.StyleOf(*table)), Rgb(0, 128, 0));
+  insert(*first, table.Get());
+  EXPECT_EQ(ColorOf(document.StyleOf(*table)), Rgb(255, 0, 0));
+  // Its own style alone is renewed, after that of the second body.
+  table->SetAttributeWithoutValidation(u"style", u"width: 1px");
+  EXPECT_EQ(ColorOf(document.StyleOf(*table)), Rgb(0, 128, 0));
+
+  Remove(*first);
+  Remove(*second);
+  EXPECT_EQ(ColorOf(document.StyleOf(*table)), Rgb(0, 0, 0));
+}
+
 // What a document has before any rule.
 
 TEST(StyleEngineTest, ScaledDisplay) {
@@ -424,6 +465,36 @@ TEST(StyleEngineTest, RelativeUnits) {
   EXPECT_EQ(style.MinHeight().Pixels(), 100);
   EXPECT_EQ(style.MaxWidth().Pixels(), 400);
   EXPECT_EQ(style.MaxHeight().Pixels(), 300);
+}
+
+// What media queries take for the units of a font, whatever the root element
+// has.
+TEST(StyleEngineTest, SizesOfInitialFont) {
+  constexpr std::u16string_view kTarget =
+      u"<div id=target style='font: initial; width: 1ex; height: 1ch; "
+      u"min-width: 1ic; min-height: 1cap; max-width: 1lh'></div>";
+  for (const double scale : {1.0, 1.5}) {
+    SCOPED_TRACE(base::NumberToString(scale));
+    const StyledDocument document(
+        base::StrCat(
+            {kDoctype, u"<html style='font: 40px/3 monospace'>", kTarget}),
+        {.scale = scale});
+    // Before any element has a style, as the rules of a sheet ask for it.
+    StyleEngine& engine = document.Engine();
+    const double ex = engine.SizeOfInitialFont(CssUnit::kExs);
+    EXPECT_EQ(engine.SizeOfInitialFont(CssUnit::kRexs), ex);
+
+    const ComputedStyle& style = document.StyleOf(u"target");
+    const auto is_size_of = [&](CssUnit unit, float pixels) {
+      const double size = engine.SizeOfInitialFont(unit) * scale;
+      return size > 0 && std::abs(size - pixels) < 0.001;
+    };
+    EXPECT_TRUE(is_size_of(CssUnit::kExs, style.Width().Pixels()));
+    EXPECT_TRUE(is_size_of(CssUnit::kChs, style.Height().Pixels()));
+    EXPECT_TRUE(is_size_of(CssUnit::kIcs, style.MinWidth().Pixels()));
+    EXPECT_TRUE(is_size_of(CssUnit::kCaps, style.MinHeight().Pixels()));
+    EXPECT_TRUE(is_size_of(CssUnit::kLhs, style.MaxWidth().Pixels()));
+  }
 }
 
 TEST(StyleEngineTest, ViewportUnitsWithoutScrollbars) {

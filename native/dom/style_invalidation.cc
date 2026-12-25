@@ -1,6 +1,7 @@
 #include "mitto/dom/style_invalidation.h"
 
 #include <algorithm>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -23,6 +24,7 @@
 #include "mitto/dom/style_engine.h"
 #include "mitto/dom/style_version.h"
 #include "mitto/style/rule_features.h"
+#include "mitto/style/system_colors.h"
 
 namespace mitto::style_invalidation {
 
@@ -267,6 +269,17 @@ void DidChangeDocument(Document& document) {
   if (StyleEngine* const engine = EngineFor(document)) {
     engine->DidChangeEverything();
   }
+}
+
+void DidChangeFirstBodyElement(Document& document) {
+  // Only the tables of quirks mode go by its color.
+  if (!document.InQuirksMode()) {
+    return;
+  }
+  if (!document.FirstBodyElement()) {
+    document.GetTextLinkColors().text = std::nullopt;
+  }
+  DidChangeDocument(document);
 }
 
 void DidChangeAttribute(Element& element,
