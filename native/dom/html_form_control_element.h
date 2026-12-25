@@ -117,6 +117,12 @@ class HTMLFormControlElement : public HTMLElement, public ListedElement {
 
   // Node: disabled as ListedElement says.
   bool IsDisabledFormControl() const override;
+  // Element: a form control can have the focus unless it is disabled, and
+  // sequential navigation reaches it unless its tabindex is negative.
+  FocusableState SupportsFocus() const override;
+  bool IsKeyboardFocusable() const override;
+  // No form control brings up a keyboard but those that type text.
+  bool MayTriggerVirtualKeyboard() const override;
   InsertionNotificationRequest InsertedInto(Node& insertion_point) override;
   void RemovedFrom(Node& insertion_point) override;
   void DidMoveToNewDocument(Document& old_document) override;

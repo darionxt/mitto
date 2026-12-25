@@ -5,6 +5,7 @@
 // (http://www.torchmobile.com/)
 // Copyright (C) 2011 Motorola Mobility. All rights reserved.
 // Copyright (C) 2004-2007, 2009, 2014 Apple Inc. All rights reserved.
+// Copyright (C) 2011 Nokia Corporation and/or its subsidiary(-ies)
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -183,6 +184,11 @@ void HTMLElement::AttributeChanged(const QualifiedName& name,
   if (IsFormAssociatedCustomElement()) {
     FormAssociatedAttributeChanged(name, old_value, new_value);
   }
+  // An element that becomes hidden loses the focus.
+  if (!name.namespace_uri && name.local_name == u"hidden" && new_value &&
+      AdjustedFocusedElementInTreeScope() == this) {
+    Blur();
+  }
 }
 
 void HTMLElement::FormAssociatedAttributeChanged(
@@ -194,6 +200,11 @@ void HTMLElement::FormAssociatedAttributeChanged(
   }
   if (name.local_name == u"disabled" && !old_value != !new_value) {
     EnsureElementInternals().DisabledAttributeChanged();
+    // At once, where a form control waits for the next frame's check.
+    if (IsDisabledFormControl() &&
+        AdjustedFocusedElementInTreeScope() == this) {
+      Blur();
+    }
   } else if (name.local_name == u"form" && !IsFormControlElement() &&
              !HasHTMLTagName(u"object")) {
     // A form control or an object, customized, takes its form attribute
@@ -1447,6 +1458,20 @@ void HTMLElement::DidMoveToNewDocument(Document& old_document) {
     EnsureElementInternals().DidMoveToNewDocument(old_document);
   }
   Element::DidMoveToNewDocument(old_document);
+}
+
+Element::FocusableState HTMLElement::SupportsFocus() const {
+  // HTMLSummaryElement::SupportsFocus(), which asks this class's for any
+  // summary but the main one.
+  if (IsMainSummary()) {
+    return FocusableState::kFocusable;
+  }
+  // ElementInternalsBehaviors, by which a custom element may be a submit
+  // button, is not in Chrome 157.
+  if (IsDisabledFormControl()) {
+    return FocusableState::kNotFocusable;
+  }
+  return Element::SupportsFocus();
 }
 
 }  // namespace mitto
