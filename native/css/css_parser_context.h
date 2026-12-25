@@ -8,9 +8,8 @@
 // It does not change once made. Where Blink overrides the mode of a context
 // for part of a style sheet, WithMode() makes another one.
 //
-// Known Gap: it does not hold the referrer of the style sheet, the world of
-// the script that made it, or the restriction to data: URLs that the sheets of
-// some embedders have, as nothing here fetches what a value names.
+// Known Gap: it does not hold the world of the script that made it, or the
+// restriction to data: URLs that the sheets of some embedders have.
 //
 // Upstream: third_party/blink/renderer/core/css/parser/css_parser_context.h
 // Upstream: third_party/blink/renderer/core/css/parser/css_parser_context.cc
@@ -21,13 +20,58 @@
 #include <string>
 #include <string_view>
 
+#include "base/auto_reset.h"
+#include "base/functional/callback.h"
 #include "base/memory/ref_counted.h"
 #include "base/memory/scoped_refptr.h"
+#include "base/memory/stack_allocated.h"
 #include "mitto/bindings/runtime_feature_set.h"
 #include "mitto/css/css_parser_mode.h"
+#include "mitto/css/css_url_data.h"
 #include "url/gurl.h"
 
 namespace mitto {
+
+// Whether the CSS of a document names an image, which the document then brings
+// its styles up to date for. One that names none pays for none.
+class CssImageNames : public base::RefCounted<CssImageNames> {
+ public:
+  // Nothing that is parsed meanwhile names an image, as while a style is
+  // resolved: what a var() stands for was named as its own text was parsed.
+  class [[nodiscard]] Pause {
+    STACK_ALLOCATED();
+
+   public:
+    explicit Pause(CssImageNames& names);
+    Pause(const Pause&) = delete;
+    Pause& operator=(const Pause&) = delete;
+    ~Pause();
+
+   private:
+    const base::AutoReset<bool> reset_;
+  };
+
+  // `on_new_name` runs at the first name, and at the first after each
+  // ForgetNewNames(). That may be while text is parsed, so it only asks for
+  // something later.
+  explicit CssImageNames(base::RepeatingClosure on_new_name);
+  CssImageNames(const CssImageNames&) = delete;
+  CssImageNames& operator=(const CssImageNames&) = delete;
+
+  void DidNameImage();
+  bool HasNames() const { return has_names_; }
+  bool HasNewNames() const { return has_new_names_; }
+  void ForgetNewNames() { has_new_names_ = false; }
+
+ private:
+  friend class base::RefCounted<CssImageNames>;
+  ~CssImageNames();
+
+  const base::RepeatingClosure on_new_name_;
+  bool has_names_ = false;
+  bool has_new_names_ = false;
+  bool is_paused_ = false;
+};
 
 class CssParserContext : public base::RefCounted<CssParserContext> {
  public:
@@ -49,6 +93,10 @@ class CssParserContext : public base::RefCounted<CssParserContext> {
     // The canonical name of the encoding that a URL's query goes in, or empty
     // for UTF-8.
     std::string encoding;
+    // Null for none.
+    scoped_refptr<const CssReferrer> referrer;
+    // Null where no document shows what the text says.
+    scoped_refptr<CssImageNames> image_names;
     // Whether script may read the rules:
     // https://drafts.csswg.org/cssom/#concept-css-style-sheet-origin-clean-flag
     bool origin_clean = true;
@@ -69,6 +117,9 @@ class CssParserContext : public base::RefCounted<CssParserContext> {
   CssParserMode mode() const { return options_.mode; }
   const GURL& BaseUrl() const { return options_.base_url; }
   const std::string& Encoding() const { return options_.encoding; }
+  const scoped_refptr<const CssReferrer>& Referrer() const {
+    return options_.referrer;
+  }
   bool IsOriginClean() const { return options_.origin_clean; }
   bool IsHtmlDocument() const { return options_.is_html_document; }
   bool IsSecureContext() const { return options_.is_secure_context; }
@@ -79,6 +130,9 @@ class CssParserContext : public base::RefCounted<CssParserContext> {
 
   // This context, or a copy of it in `mode`.
   scoped_refptr<const CssParserContext> WithMode(CssParserMode mode) const;
+
+  // The text names an image, or may name one once a var() has a value.
+  void DidNameImage() const;
 
   // `url` resolved against the base URL. See ResolveCssUrl().
   GURL CompleteUrl(std::u16string_view url) const;

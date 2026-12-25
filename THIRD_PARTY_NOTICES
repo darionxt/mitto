@@ -16569,6 +16569,8 @@ Files:
   native/css/css_parser_idioms.h
   native/css/css_random_key.cc
   native/css/css_random_key.h
+  native/css/css_url_data.cc
+  native/css/css_url_data.h
   native/css/style_generator/shorthand_writer.py
   native/dom/base_button_input_type.cc
   native/dom/base_button_input_type.h
@@ -16859,6 +16861,7 @@ Copyright (C) 2006, 2007, 2008, 2009 Google Inc. All rights reserved.
 Copyright (C) 2012 Google Inc. All rights reserved.
 Copyright (C) 2010 Google Inc. All rights reserved.
 Copyright (C) 2013 Igalia, S.L. All rights reserved.
+Copyright (C) 2014 Google Inc. All rights reserved.
 Copyright (C) 2013 Intel Corporation. All rights reserved.
 Copyright (C) 2011 Apple Inc. All rights reserved.
 Copyright (C) 2005, 2006, 2008 Apple Inc. All rights reserved.
@@ -16889,7 +16892,6 @@ Copyright (C) 2009, 2012 Google Inc. All rights reserved.
 Copyright (C) 2012 Intel Corporation. All rights reserved.
 Copyright (C) 2012 Intel Inc. All rights reserved.
 Copyright (C) 2011,2012 Google Inc. All rights reserved.
-Copyright (C) 2014 Google Inc. All rights reserved.
 Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009 Apple Inc. All rights
     reserved.
 Copyright (C) 2013, Intel Corporation
@@ -18050,6 +18052,8 @@ Files:
   native/dom/scoped_style_resolver.cc
   native/dom/scoped_style_resolver.h
   native/dom/security_policy_violation_event.h
+  native/dom/style_images.cc
+  native/dom/style_images.h
   native/dom/trusted_script.cc
   native/dom/trusted_script.h
   native/dom/window.cc
@@ -19146,6 +19150,8 @@ Files:
   native/dom/style_element.h
   native/dom/style_engine.cc
   native/dom/style_engine.h
+  native/dom/style_images.cc
+  native/dom/style_images.h
   native/dom/style_resolver.cc
   native/dom/style_resolver.h
   native/dom/style_scope_activations.cc
@@ -19652,6 +19658,7 @@ Copyright (C) 2005, 2006, 2009 Apple Inc. All rights reserved.
 Copyright (C) 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2004, 2006, 2009 Apple Inc. All rights reserved.
 Copyright (C) 2013 Google, Inc.
+Copyright (C) 2005, 2006, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2003, 2006, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2004, 2005, 2006, 2007, 2008, 2011 Apple Inc.
     All rights reserved.
@@ -19883,8 +19890,12 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ================================================================================
 Files:
   native/css/color_conversions.h
+  native/fonts/bitmap_advances.cc
+  native/fonts/bitmap_advances.h
   native/fonts/font_platform_data.cc
   native/fonts/font_platform_data.h
+  native/fonts/loaded_face.cc
+  native/fonts/loaded_face.h
   native/fonts/machine_fonts.cc
   native/fonts/machine_fonts.h
   native/skia/sk_path_support.cc
@@ -19893,8 +19904,10 @@ Licence texts:
   //third_party/skia/LICENSE
 
 Copyright 2016 Google Inc.
+Copyright 2023 Google LLC
 Copyright 2011 Google Inc.
 Copyright 2014 Google Inc.
+Copyright 2019 The Android Open Source Project
 Copyright 2009 The Android Open Source Project
 Copyright 2006 The Android Open Source Project
 
@@ -22945,6 +22958,8 @@ Files of mitto:
   native/dom/style_element.h
   native/dom/style_engine.cc
   native/dom/style_engine.h
+  native/dom/style_images.cc
+  native/dom/style_images.h
   native/dom/style_resolver.cc
   native/dom/style_resolver.h
   native/dom/style_scope_activations.cc

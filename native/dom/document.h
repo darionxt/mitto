@@ -132,6 +132,7 @@ class PluginUpdates;
 class Attr;
 class BoxTree;
 class CDATASection;
+class CssImageNames;
 class CssParserContext;
 class CSSStyleSheet;
 class Comment;
@@ -170,6 +171,7 @@ class SVGSVGElement;
 class ScopedStyleResolver;
 class Selection;
 class StyleEngine;
+class StyleImages;
 class StyleSheetList;
 class Text;
 class TransformSource;
@@ -191,6 +193,9 @@ enum class LayoutReason {
   // An object or embed element or an image button, which loads what it names
   // once it has a box.
   kPluginElements,
+  // A document whose CSS names an image, which loads once a style with it is
+  // that of an element.
+  kStyleImages,
   // An element that has the focus, which loses it once it can't have it any
   // more, as each of Blink's layouts checks.
   kFocusedElement,
@@ -606,6 +611,20 @@ class Document : public Node {
   // The same once something changes that can change a style or the flat tree,
   // for what waits for a change that gives an element a box.
   void RequestLayoutAtNextChange(LayoutReason reason);
+  // What hears of each image that CSS of the document names, or that an
+  // attribute stands for.
+  scoped_refptr<CssImageNames> StyleImageNames();
+  // Whether there was one yet.
+  bool NamesStyleImages() const;
+  // Those images.
+  StyleImages& EnsureStyleImages();
+  // Document::FinishedParsing()'s layout tree update and that after the load
+  // event, for the images of the document's styles alone.
+  void UpdateStyleImages();
+  // Whether both of these updates come at all, as they do with no style sheet
+  // that blocks rendering left, in the top-level frame or one that had loaded
+  // another document.
+  bool MayUpdateLayoutTreeAtLoad() const;
   // LayoutView::CanHaveChildren() is false: the element of the document's
   // frame, or of one around it, has no box, as in display: none or in hidden
   // content (IsInHiddenContent()), so that Blink gives the document no styles
@@ -618,7 +637,8 @@ class Document : public Node {
   // The element whose `overflow` is the viewport's, by the styles that the
   // boxes have: <html>, or <body> where that has none of its own.
   Element* ViewportDefiningElement() const;
-  // The same for `element` alone, with its ancestors.
+  // The same for `element` alone, with its ancestors, unless an image of the
+  // styles has to load now.
   void UpdateStyleAndLayoutTreeForElement(Element& element);
   // Whether a meta element of its tree may have named color schemes.
   bool MayHaveColorSchemeMeta() const { return may_have_color_scheme_meta_; }
@@ -1061,6 +1081,9 @@ class Document : public Node {
   // the document goes with: kDefault, Chrome's, unless the response's
   // Referrer-Policy or a meta element named referrer set one.
   FetchReferrerPolicy GetReferrerPolicy() const { return referrer_policy_; }
+  // ExecutionContext::OutgoingReferrer(): the URL that the document's requests
+  // go with now, or empty for none.
+  std::string OutgoingReferrer() const;
   // ExecutionContext::ParseAndSetReferrerPolicy(): a header's last policy
   // that it names, or a meta element's one, with the legacy keywords, and
   // Chrome's console error for one that names none.
@@ -1611,6 +1634,9 @@ class Document : public Node {
   void AutofocusCandidatesChanged();
   // What RequestLayoutInFrame() asked for.
   void UpdateLayoutInFrame();
+  // Whether `element` or one around it has got a style since the last update
+  // that names an image of the document's styles that was not asked for yet.
+  bool HasNewStyleImages(const Element& element);
   // The engine for the window that shows the document.
   StyleEngine& EnsureStyleEngineOfWindow();
   // Brings the style of the element that holds the document's frame up to date,
@@ -1773,6 +1799,10 @@ class Document : public Node {
   cppgc::Member<FrameSelection> frame_selection_;
   cppgc::Member<Selection> selection_;
   cppgc::Member<PluginUpdates> plugin_updates_;
+  // Null until some CSS is parsed.
+  scoped_refptr<CssImageNames> style_image_names_;
+  // Null until the boxes are updated with such an image named.
+  cppgc::Member<StyleImages> style_images_;
   // Those that the next frame updates the boxes for.
   LayoutReasons layout_reasons_;
   // Those of RequestLayoutAtNextChange().

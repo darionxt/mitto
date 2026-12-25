@@ -11,11 +11,15 @@
 #include <string>
 #include <vector>
 
+#include "base/memory/scoped_refptr.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
+#include "mitto/fonts/font.h"
 #include "mitto/fonts/font_description.h"
 #include "mitto/fonts/font_orientation.h"
 #include "mitto/fonts/text_spacing_trim.h"
+#include "mitto/test/fonts/font_test_helpers.h"
+#include "mitto/test/fonts/test_font_selector.h"
 #include "mitto/test/unit_test.h"
 
 namespace mitto::fonts {
@@ -98,6 +102,31 @@ TEST(FontFeaturesTest, ContextualSpacing) {
         {"chws", 1}, {"halt", 1}, {"vchw", 1}, {"vhal", 1}};
     EXPECT_EQ(FeaturesOf(description), "chws halt vchw vhal");
   }
+}
+
+// How long a comma of full width is in the test font, which `halt` makes half
+// as wide.
+float CommaWith(const std::vector<FontSetting<int>>& own,
+                const std::vector<FontSetting<int>>& of_face) {
+  const auto selector = base::MakeRefCounted<TestFontSelector>(TestFontCache());
+  selector->AddFace({.family = u"Mine",
+                     .font = u"cjk",
+                     .is_file = true,
+                     .feature_settings = of_face});
+  FontDescription description = TestFontDescription(u"Mine");
+  description.computed_size = 100;
+  description.feature_settings = own;
+  return LengthOf(Font(TestFontCache(), description, selector.get())
+                      .Shape(u"\uFF0C", TextDirection::kLtr));
+}
+
+TEST(FontFeaturesTest, OfAFaceAndItsStyle) {
+  EXPECT_EQ(CommaWith({}, {}), 100);
+  EXPECT_EQ(CommaWith({{"halt", 1}}, {}), 50);
+  EXPECT_EQ(CommaWith({}, {{"halt", 1}}), 50);
+  // The style's comes first.
+  EXPECT_EQ(CommaWith({{"halt", 0}}, {{"halt", 1}}), 100);
+  EXPECT_EQ(CommaWith({{"halt", 1}}, {{"halt", 0}}), 50);
 }
 
 }  // namespace

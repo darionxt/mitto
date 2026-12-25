@@ -583,6 +583,11 @@ void HarfBuzzShaper::ShapeSegment(const Font& font,
       }
     }
 
+    const std::vector<hb_feature_t> descriptor_features =
+        ToFeatures(font_data.platform_data().key().feature_settings);
+    features.insert(features.begin(), descriptor_features.begin(),
+                    descriptor_features.end());
+
     extractor.Extract(ShapeRange(buffer.get(), text_, shape_start, shape_end,
                                  features, current_font, language, script,
                                  direction, variation_selector_mode),

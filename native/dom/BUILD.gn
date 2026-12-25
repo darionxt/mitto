@@ -1016,6 +1016,8 @@ source_set("dom") {
     "style_element.h",
     "style_engine.cc",
     "style_engine.h",
+    "style_images.cc",
+    "style_images.h",
     "style_invalidation.cc",
     "style_invalidation.h",
     "style_media.cc",
@@ -1341,6 +1343,7 @@ executable("dom_test") {
     "//mitto/test/dom/selector_checker_test.cc",
     "//mitto/test/dom/style_adjuster_test.cc",
     "//mitto/test/dom/style_engine_test.cc",
+    "//mitto/test/dom/style_images_test.cc",
     "//mitto/test/dom/style_invalidation_test.cc",
     "//mitto/test/dom/styled_document.cc",
     "//mitto/test/dom/styled_document.h",
@@ -1439,6 +1442,7 @@ if (use_libfuzzer) {
       ":xml_parser_fuzzer",
       ":xpath_fuzzer",
       ":xslt_fuzzer",
+      "//mitto/fonts:loaded_font_fuzzer",
     ]
   }
 }
