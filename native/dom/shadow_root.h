@@ -214,9 +214,11 @@ class ShadowRoot final : public DocumentFragment {
   // options name, as Blink's ContainerNode::getHTML() writes it.
   std::u16string GetHTML(const bindings::GetHTMLOptions& options,
                          bindings::ExceptionState& exception_state) const;
-  // DocumentOrShadowRoot's: no element of the Page has focus, is in full
-  // screen or has the pointer locked, as in a page that no person uses.
-  Element* ActiveElement() const { return nullptr; }
+  // DocumentOrShadowRoot's activeElement: the focused element, retargeted
+  // into this tree, or null if it is not inside.
+  Element* ActiveElement() const;
+  // DocumentOrShadowRoot's: no element of the Page is in full screen or has
+  // the pointer locked, as in a page that no person uses.
   Element* FullscreenElement() const { return nullptr; }
   // DocumentOrShadowRoot's getSelection(): a Selection that reads the
   // document's selection in this shadow tree, while the document's window's
