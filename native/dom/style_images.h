@@ -195,7 +195,8 @@ class StyleImages final : public cppgc::GarbageCollected<StyleImages> {
   HeapVector<Image> images_;
   // Their places in `images_`, or none yet for what waits for Load().
   absl::flat_hash_map<const CssUriValue*, size_t> by_value_;
-  // StyleImageCache: the last one of each URL without its fragment.
+  // StyleImageCache: the last one of each URL, an HTTP one without its
+  // fragment.
   absl::flat_hash_map<std::string, size_t> by_url_;
   // How many there are when ForgetUnused() next looks.
   size_t next_look_;

@@ -524,11 +524,13 @@ void StyleImages::Load(const Request& request) {
   if (request.kind == Kind::kSvgDocument) {
     resource = Fetch(request, params);
   } else {
-    // StyleImageCache::CacheImageContent().
+    // StyleImageCache::CacheImageContent(). A data: or a blob: URL is another
+    // one for each fragment.
+    const GURL url = params.url.SchemeIsHTTPOrHTTPS()
+                         ? WithoutFragment(params.url)
+                         : params.url;
     size_t& place =
-        by_url_
-            .try_emplace(WithoutFragment(params.url).possibly_invalid_spec(),
-                         images_.size())
+        by_url_.try_emplace(url.possibly_invalid_spec(), images_.size())
             .first->second;
     resource = place < images_.size() ? images_[place]->GetResource() : nullptr;
     if (!resource || resource->ErrorOccurred() ||
@@ -551,13 +553,15 @@ FetchParameters StyleImages::PrepareFetch(const Request& request) const {
   FetchParameters params;
   params.type = request.kind == Kind::kSvgDocument ? ResourceType::kSVGDocument
                                                    : ResourceType::kImage;
-  // One that did not resolve may by now, and one that may be dangling markup
+  // An image that did not resolve, as in a sheet of a data: URL, may by now,
+  // which Blink does not try for a filter. A URL that may be dangling markup
   // has to show it, which the fetch of it blocks.
-  params.url =
-      !data.UnresolvedUrl().empty() && (data.ResolvedUrl().is_empty() ||
-                                        data.IsPotentiallyDanglingMarkup())
-          ? document_->CompleteUrlKeepingFailure(data.UnresolvedUrl())
-          : data.ResolvedUrl();
+  const bool resolves_again = data.ResolvedUrl().is_empty()
+                                  ? request.kind != Kind::kSvgDocument
+                                  : data.IsPotentiallyDanglingMarkup();
+  params.url = resolves_again && !data.UnresolvedUrl().empty()
+                   ? document_->CompleteUrlKeepingFailure(data.UnresolvedUrl())
+                   : data.ResolvedUrl();
   params.initiator_name =
       request.url->Initiator().empty() ? u"css" : request.url->Initiator();
   // ExternalSVGResourceDocumentContent::Load() does not tell of the sheet.
