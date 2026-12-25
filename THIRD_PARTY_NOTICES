@@ -19156,6 +19156,8 @@ Files:
   native/layout/map_coordinates.h
   native/layout/sticky_position.cc
   native/layout/sticky_position.h
+  native/layout/table/table_layout_utils.cc
+  native/layout/table/table_layout_utils.h
   native/layout/used_lengths.cc
   native/layout/used_lengths.h
   native/page/favicon_loader.cc
@@ -22938,6 +22940,8 @@ Files of mitto:
   native/layout/scrollbars.h
   native/layout/sticky_position.cc
   native/layout/sticky_position.h
+  native/layout/table/table_layout_utils.cc
+  native/layout/table/table_layout_utils.h
   native/layout/used_lengths.cc
   native/layout/used_lengths.h
   native/page/favicon_loader.cc

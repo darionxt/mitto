@@ -106,6 +106,7 @@ executable("layout_test") {
     "//mitto/test/layout/scrollbars_test.cc",
     "//mitto/test/layout/simplified_layout_algorithm_test.cc",
     "//mitto/test/layout/sticky_position_test.cc",
+    "//mitto/test/layout/table_layout_utils_test.cc",
     "//mitto/test/layout/text_auto_space_test.cc",
     "//mitto/test/layout/writing_mode_converter_test.cc",
     "//mitto/test/unit_test.cc",

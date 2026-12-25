@@ -36,6 +36,8 @@ class BlockNode : public LayoutInputNode {
   friend LayoutInputNode;
 
  public:
+  // No node, which fills the room of a vector.
+  BlockNode() : LayoutInputNode(nullptr) {}
   explicit BlockNode(LayoutBox* box) : LayoutInputNode(box, kBlock) {}
 
   // Implicit, as a null pointer stands for no node.
