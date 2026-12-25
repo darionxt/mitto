@@ -351,10 +351,42 @@ const ComputedStyle* StyleEngine::EnsurePseudoElementStyle(
 
 void StyleEngine::UpdateStyles(BoxTree* box_tree) {
   UpdateVersion();
-  std::vector<Element*> pending;
   if (Element* const root = document_->DocumentElement()) {
-    pending.push_back(root);
+    UpdateStylesFrom(*root, box_tree);
   }
+}
+
+void StyleEngine::UpdateStylesIn(Element& container, BoxTree& box_tree) {
+  ClearStylesIn(container);
+  UpdateStylesFrom(container, &box_tree);
+}
+
+void StyleEngine::ClearStylesIn(Element& container) {
+  // An element without a style of this version has none in it that has one, as
+  // those around an element get theirs first.
+  std::vector<Element*> pending = {&container};
+  while (!pending.empty()) {
+    Element* const element = pending.back();
+    pending.pop_back();
+    for (Node* const child : FlatTreeChildren(*element)) {
+      if (child->IsElementNode() &&
+          static_cast<Element*>(child)->ComputedStyleOf(version_)) {
+        pending.push_back(static_cast<Element*>(child));
+      }
+    }
+    if (element != &container) {
+      element->ClearComputedStyle();
+    }
+  }
+  container.ClearPseudoElementStyles();
+  // Those of earlier versions, which an element without a box can have in it,
+  // go by the container too.
+  uint64_t& outdated_from = container.GetStyleMarks().descendants_outdated_from;
+  outdated_from = std::max(outdated_from, version_);
+}
+
+void StyleEngine::UpdateStylesFrom(Element& root, BoxTree* box_tree) {
+  std::vector<Element*> pending = {&root};
   while (!pending.empty()) {
     Element* const element = pending.back();
     pending.pop_back();
@@ -813,6 +845,13 @@ KleeneValue StyleEngine::EvaluateContainerStyleFeature(
     container_answers_.emplace(key, answer);
   }
   return answer;
+}
+
+KleeneValue StyleEngine::EvaluateContainerSizeFeature(
+    Element& container,
+    const MediaQueryExp& feature,
+    const ContainerSizeValues& size) {
+  return mitto::EvaluateContainerSizeFeature(container, feature, size, *this);
 }
 
 const ComputedStyle& StyleEngine::EnsureUserAgentPartStyle(Element& host,

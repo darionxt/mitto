@@ -21,11 +21,16 @@
 // ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
 // THE POSSIBILITY OF SUCH DAMAGE.
 //
+// Copyright 2019 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // What the bindings keep for a Page's isolate: its features, the template of
-// each interface, made once, the dictionaries being converted
-// and how to make a DOMException.
+// each interface, made once, the dictionaries being converted, how to make a
+// DOMException and the tasks that wait for the end of a microtask checkpoint.
 //
 // Upstream: third_party/blink/renderer/platform/bindings/v8_per_isolate_data.h
+// Upstream: third_party/blink/renderer/platform/scheduler/common/event_loop.cc
 
 #ifndef MITTO_BINDINGS_PER_ISOLATE_DATA_H_
 #define MITTO_BINDINGS_PER_ISOLATE_DATA_H_
@@ -280,6 +285,12 @@ class PerIsolateData {
   // one makes none.
   v8::Local<v8::Context> EnsureScriptRegexpContext();
 
+  // Runs `task` once the isolate's next microtask checkpoint has run its
+  // microtasks. Blink's event loop has these tasks, but goes with its isolate.
+  // The Page's outlives it, and a task may hold handles of the isolate's heap,
+  // so the tasks that no checkpoint ran go with this.
+  void EnqueueEndOfMicrotaskCheckpointTask(base::OnceClosure task);
+
   // What DictionaryConversionScope keeps.
   void PushDictionaryContext(std::string_view dictionary_name);
   void SetDictionaryPropertyName(std::string_view property_name);
@@ -288,6 +299,9 @@ class PerIsolateData {
 
  private:
   PerIsolateData(v8::Isolate* isolate, RuntimeFeatureSet features);
+
+  static void RunEndOfMicrotaskCheckpointTasks(v8::Isolate* isolate,
+                                               void* data);
 
   const raw_ptr<v8::Isolate> isolate_;
   const RuntimeFeatureSet features_;
@@ -310,6 +324,7 @@ class PerIsolateData {
   std::vector<DictionaryContext> dictionary_contexts_;
   bool omit_exception_context_ = false;
   v8::Global<v8::Context> script_regexp_context_;
+  std::vector<base::OnceClosure> end_of_microtask_checkpoint_tasks_;
 };
 
 }  // namespace mitto::bindings

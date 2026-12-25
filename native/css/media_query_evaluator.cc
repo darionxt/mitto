@@ -15,11 +15,39 @@
 // along with this library; see the file COPYING.LIB.  If not, write to
 // the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
 // Boston, MA 02110-1301, USA.
+//
+// CSS Media Query Evaluator
+//
+// Copyright (C) 2006 Kimmo Kinnunen <kimmo.t.kinnunen@nokia.com>.
+// Copyright (C) 2013 Apple Inc. All rights reserved.
+// Copyright (C) 2013 Intel Corporation. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions
+// are met:
+// 1. Redistributions of source code must retain the above copyright
+//    notice, this list of conditions and the following disclaimer.
+// 2. Redistributions in binary form must reproduce the above copyright
+//    notice, this list of conditions and the following disclaimer in the
+//    documentation and/or other materials provided with the distribution.
+//
+// THIS SOFTWARE IS PROVIDED BY THE AUTHOR ``AS IS'' AND ANY
+// EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+// IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+// PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL APPLE COMPUTER, INC. OR
+// CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+// EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+// PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+// PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY
+// OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include "mitto/css/media_query_evaluator.h"
 
 #include <cmath>
 #include <limits>
+#include <optional>
 #include <string_view>
 
 #include "base/numerics/safe_conversions.h"
@@ -39,6 +67,7 @@ using EvalFunc = bool (*)(const MediaQueryExpValue&,
 // LayoutUnit::Epsilon(): a 64th of a pixel.
 constexpr double kLayoutUnitEpsilon = 1.0 / 64;
 // Upstream: third_party/blink/renderer/core/css/css_resolution_units.h
+// Upstream: third_party/blink/renderer/core/css/media_query_evaluator.cc
 constexpr float kCssPixelsPerInch = 96;
 
 // ClampTo<int>(): saturated, and 0 for NaN.
@@ -110,11 +139,10 @@ bool CompareAspectRatioValue(const MediaQueryExpValue& value,
                              int width,
                              int height,
                              Op op,
-                             const MediaValues& media_values) {
+                             const CssLengthResolver& resolver) {
   if (!value.IsRatio()) {
     return false;
   }
-  const CssFixedLengthResolver resolver(media_values.LengthSizes());
   return CompareDoubleValue(
       static_cast<double>(width) * value.Denominator(resolver),
       static_cast<double>(height) * value.Numerator(resolver), op);
@@ -239,13 +267,11 @@ bool ResizableMediaFeatureEval(const MediaQueryExpValue& value,
          (!resizable && IdIs(value, u"false"));
 }
 
-bool OrientationMediaFeatureEval(const MediaQueryExpValue& value,
-                                 Op,
-                                 const MediaValues& media_values) {
-  const double width = media_values.viewport_width;
-  const double height = media_values.viewport_height;
+bool OrientationEval(const MediaQueryExpValue& value,
+                     double width,
+                     double height) {
   if (value.IsId()) {
-    // A square viewport is portrait.
+    // A square is portrait.
     if (width > height) {
       return IdIs(value, u"landscape");
     }
@@ -254,13 +280,21 @@ bool OrientationMediaFeatureEval(const MediaQueryExpValue& value,
   return height >= 0 && width >= 0;
 }
 
+bool OrientationMediaFeatureEval(const MediaQueryExpValue& value,
+                                 Op,
+                                 const MediaValues& media_values) {
+  return OrientationEval(value, media_values.viewport_width,
+                         media_values.viewport_height);
+}
+
 bool AspectRatioMediaFeatureEval(const MediaQueryExpValue& value,
                                  Op op,
                                  const MediaValues& media_values) {
   if (value.IsValid()) {
     return CompareAspectRatioValue(
         value, static_cast<int>(media_values.viewport_width),
-        static_cast<int>(media_values.viewport_height), op, media_values);
+        static_cast<int>(media_values.viewport_height), op,
+        CssFixedLengthResolver(media_values.LengthSizes()));
   }
   return true;
 }
@@ -269,9 +303,9 @@ bool DeviceAspectRatioMediaFeatureEval(const MediaQueryExpValue& value,
                                        Op op,
                                        const MediaValues& media_values) {
   if (value.IsValid()) {
-    return CompareAspectRatioValue(value, media_values.device_width,
-                                   media_values.device_height, op,
-                                   media_values);
+    return CompareAspectRatioValue(
+        value, media_values.device_width, media_values.device_height, op,
+        CssFixedLengthResolver(media_values.LengthSizes()));
   }
   return true;
 }
@@ -347,12 +381,12 @@ bool GridMediaFeatureEval(const MediaQueryExpValue& value,
 }
 
 bool ComputeLength(const MediaQueryExpValue& value,
-                   const MediaValues& media_values,
+                   const CssLengthResolver& resolver,
+                   bool strict_mode,
                    double& result) {
-  const CssFixedLengthResolver resolver(media_values.LengthSizes());
   if (value.IsNumber()) {
     result = ClampToInt(value.Value(resolver));
-    return !media_values.strict_mode || !result;
+    return !strict_mode || !result;
   }
   if (value.IsValue()) {
     result = value.Value(resolver);
@@ -366,7 +400,9 @@ bool ComputeLengthAndCompare(const MediaQueryExpValue& value,
                              const MediaValues& media_values,
                              double compare_to_value) {
   double length;
-  return ComputeLength(value, media_values, length) &&
+  return ComputeLength(value,
+                       CssFixedLengthResolver(media_values.LengthSizes()),
+                       media_values.strict_mode, length) &&
          CompareDoubleValue(compare_to_value, length, op);
 }
 
@@ -840,6 +876,20 @@ Op ReverseOperator(Op op) {
   return op;
 }
 
+// Whether `matches` holds for each bound of a feature, which is called with its
+// value and how the feature compares with it.
+template <typename Matches>
+KleeneValue EvalBounds(const MediaQueryExpBounds& bounds, Matches matches) {
+  bool result = true;
+  if (!bounds.IsRange() || bounds.right.IsValid()) {
+    result &= matches(bounds.right.value, bounds.right.op);
+  }
+  if (bounds.left.IsValid()) {
+    result &= matches(bounds.left.value, ReverseOperator(bounds.left.op));
+  }
+  return result ? KleeneValue::kTrue : KleeneValue::kFalse;
+}
+
 KleeneValue ApplyRestrictor(MediaQuery::RestrictorType restrictor,
                             KleeneValue value) {
   if (restrictor == MediaQuery::RestrictorType::kNot &&
@@ -915,16 +965,61 @@ KleeneValue MediaQueryEvaluator::EvalFeature(const MediaQueryExp& exp) const {
   if (!func) {
     return KleeneValue::kFalse;
   }
-  const MediaQueryExpBounds& bounds = exp.bounds;
-  bool result = true;
-  if (!bounds.IsRange() || bounds.right.IsValid()) {
-    result &= func(bounds.right.value, bounds.right.op, *media_values_);
+  return EvalBounds(exp.bounds, [&](const MediaQueryExpValue& value, Op op) {
+    return func(value, op, *media_values_);
+  });
+}
+
+// static
+KleeneValue MediaQueryEvaluator::EvalContainerSize(
+    const MediaQueryExp& exp,
+    const ContainerSizeValues& size,
+    const CssLengthResolver& resolver) {
+  std::u16string_view name = exp.feature;
+  // The min- and max- prefixes compare as >= and <=.
+  Op prefix_op = Op::kNone;
+  if (name.starts_with(u"min-")) {
+    prefix_op = Op::kGe;
+    name.remove_prefix(4);
+  } else if (name.starts_with(u"max-")) {
+    prefix_op = Op::kLe;
+    name.remove_prefix(4);
   }
-  if (bounds.left.IsValid()) {
-    result &= func(bounds.left.value, ReverseOperator(bounds.left.op),
-                   *media_values_);
+
+  if (name == u"aspect-ratio" || name == u"orientation") {
+    if (!size.width || !size.height) {
+      return KleeneValue::kUnknown;
+    }
+    const bool is_orientation = name == u"orientation";
+    return EvalBounds(exp.bounds, [&](const MediaQueryExpValue& value, Op op) {
+      if (is_orientation) {
+        return OrientationEval(value, *size.width, *size.height);
+      }
+      // It is there without a value to compare it with.
+      return !value.IsValid() ||
+             CompareAspectRatioValue(value, static_cast<int>(*size.width),
+                                     static_cast<int>(*size.height),
+                                     prefix_op == Op::kNone ? op : prefix_op,
+                                     resolver);
+    });
   }
-  return result ? KleeneValue::kTrue : KleeneValue::kFalse;
+
+  const bool is_width =
+      name == u"width" ||
+      name == (size.is_horizontal ? u"inline-size" : u"block-size");
+  const std::optional<double>& length = is_width ? size.width : size.height;
+  if (!length) {
+    return KleeneValue::kUnknown;
+  }
+  return EvalBounds(exp.bounds, [&](const MediaQueryExpValue& value, Op op) {
+    if (!value.IsValid()) {
+      return *length != 0;
+    }
+    double query_length;
+    return ComputeLength(value, resolver, size.strict_mode, query_length) &&
+           CompareDoubleValue(*length, query_length,
+                              prefix_op == Op::kNone ? op : prefix_op);
+  });
 }
 
 // static
