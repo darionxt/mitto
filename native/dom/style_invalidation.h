@@ -56,6 +56,9 @@ void DidRemoveChild(Node& parent,
                     const Node* previous,
                     const Node* next);
 void DidChangeText(CharacterData& text);
+// StyleEngine::FirstBodyElementChanged(): another body element is the
+// document's first, or none is.
+void DidChangeFirstBodyElement(Document& document);
 // Its last child is known from now on.
 void DidFinishParsingChildren(Element& element);
 

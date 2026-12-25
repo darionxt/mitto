@@ -16,7 +16,9 @@
 
 #include <string>
 
+#include "base/functional/callback.h"
 #include "mitto/css/css_length_resolver.h"
+#include "mitto/css/css_token.h"
 
 namespace mitto {
 
@@ -105,13 +107,16 @@ struct MediaValues {
   int available_hover_types = kHoverTypeNone;
   MediaUpdate update = MediaUpdate::kFast;
   // The font sizes that em, ex, ch, ic, cap and lh, and their root forms,
-  // resolve against.
+  // resolve against. Those after em are for a document without a font, and
+  // `of_initial_font` gives them in place of these if it is not null: it loads
+  // the font, so that only a length that needs it should ask.
   float em_size = 16;
   float ex_size = 8;
   float ch_size = 8;
   float ic_size = 16;
   float cap_size = 16;
   float line_height = 0;
+  base::RepeatingCallback<double(CssUnit)> of_initial_font;
   bool three_d_enabled = false;
   // Whether the document is in no-quirks mode, which takes a number for a
   // length only if it is 0.
