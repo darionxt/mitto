@@ -4,6 +4,7 @@ They change the Baseline of Chrome 157 on purpose and need no native library.
 """
 
 import copy
+import dataclasses
 import hashlib
 import json
 from typing import Any
@@ -417,6 +418,18 @@ def test_a_value_that_is_not_the_machines_is_a_gap_that_holds_no_value() -> None
     # A 0 is not the false that the Machine gives.
     _set(record, Getter("screen", "isExtended"), 0)
     assert {each for each, _, _ in machine_misses(record, machine)} == {place, Getter("screen", "isExtended")}
+
+
+def test_the_visual_viewport_is_whole_pixels_of_the_display_over_the_scale() -> None:
+    place = Getter("visualViewport", "height")
+    # 971 pixels, whose height tests/capture/test_machine_forms.py has as Chrome gives it.
+    machine = dataclasses.replace(Machine.draw(seed=7), scale=1.25, viewport_height=777)
+    assert PAGE_READS[place](machine) == 776.7999877929688
+    assert PAGE_READS[place](dataclasses.replace(machine, scale=1)) == 777
+    record = _record_of_the_machine(machine)
+    _set(record, place, machine.viewport_height)
+
+    assert list(machine_misses(record, machine)) == [(place, THE_MACHINES, NOT_THE_MACHINES)]
 
 
 def test_a_value_with_noise_is_held_to_its_form_and_a_getter_that_threw_is_left_out() -> None:

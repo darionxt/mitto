@@ -1746,6 +1746,8 @@ Known Gaps of scrolling:
 - Scroll snapping, `scroll-initial-target` and scroll anchoring change no offset, and a container's `scroll-state()` is unknown.
 - Scroll markers and scroll buttons are not ported yet.
 - The value of a text field scrolls in no box, as a Page does not build the field's inner editor. A script that scrolls a field with a value reports the member, as does one that scrolls in a document with a box that layout only stands in for ([Geometry](#geometry)).
+- An element that scrolls and gets `content-visibility: hidden` itself loses its offset, which Chrome gives back once it lays the content out again.
+- Where a side of the Machine's viewport comes to half a pixel of the display, such as 730 at 125%, which is 912.5 of them, a Page takes the whole number above. Chrome's `innerHeight` is the same for both, and which of them its window has is not recorded.
 - No user scrolls, and there are no pinch gestures, so nothing moves the visual viewport in the layout viewport.
 - Chrome has laid a loaded page out before a script adds the first `resize` listener of its `visualViewport`, and a Page may not have, as it lays out when something asks for it. Then the listener does not hear of a change that a script made since the last frame, before it added the listener.
 
