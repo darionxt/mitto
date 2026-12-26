@@ -1084,6 +1084,10 @@ class Element : public Node {
   // nonce, but for a move.
   void HideNonce();
 
+  // Blink's CloneWithoutChildren(), a copy for an edit: unlike cloneNode(), it
+  // leaves a clonable shadow tree out.
+  Element& CloneWithoutChildren() const;
+
  protected:
   // What an override of Blink's FinishParsingChildren() does after
   // Element's, as HTMLAnchorElementBase's does.

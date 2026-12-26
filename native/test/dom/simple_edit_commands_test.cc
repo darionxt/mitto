@@ -123,6 +123,23 @@ TEST(SplitElementCommandTest, NotCloneElementWithoutChildren) {
                u"<blockquote>a<br>b<br></blockquote>");
 }
 
+TEST(SplitElementCommandTest, ShadowTreeStaysWithTheElement) {
+  const EditingDocument document(
+      u"<div id=host contenteditable><div id=split>"
+      u"<template shadowrootmode=open shadowrootclonable><slot></slot>"
+      u"</template>a<br>b</div></div>");
+  Element& host = document.ById(u"host");
+  Element& split = document.ById(u"split");
+  ASSERT_TRUE(split.GetShadowRoot());
+  EditingState editing_state;
+  bindings::MakeGarbageCollected<SplitElementCommand>(split, *split.LastChild())
+      ->DoApply(editing_state);
+  EXPECT_FALSE(editing_state.IsAborted());
+  EXPECT_EQ(host.InnerHTML(), u"<div id=\"split\">a<br></div><div>b</div>");
+  EXPECT_FALSE(static_cast<Element&>(*host.FirstChild()).GetShadowRoot());
+  EXPECT_TRUE(split.GetShadowRoot());
+}
+
 TEST(SplitElementCommandTest, IdGoesToTheFirstElement) {
   const EditingDocument document(
       u"<div id=host contenteditable>"

@@ -11,6 +11,10 @@ StoredPosition::StoredPosition(const Position& position)
                                           : 0),
       anchor_type_(position.AnchorType()) {}
 
+bool StoredPosition::IsConnected() const {
+  return anchor_node_ && anchor_node_->IsConnected();
+}
+
 Position StoredPosition::ToPosition() const {
   if (!anchor_node_) {
     return Position();

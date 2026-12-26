@@ -97,6 +97,11 @@ void Editor::RegisterRedoStep(UndoStep& step) {
 
 void Editor::ElementRemoved(Element& element) {
   DCHECK(element.HasUndoStack());
+  if (last_edit_command_ &&
+      last_edit_command_->EndingSelection().RootEditableElement() == &element) {
+    last_edit_command_ = nullptr;
+  }
+  // In design mode, every root editable element can be reinserted.
   if (element.GetDocument().InDesignMode()) {
     return;
   }
