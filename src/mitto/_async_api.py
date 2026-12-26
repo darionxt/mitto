@@ -36,6 +36,8 @@ from mitto._arguments import require_type
 from mitto._body import ReadableFile, StreamBody, async_stream_chunks
 from mitto._cookies import AsyncCookies
 from mitto._errors import PageEndedError, PageError, PageTimeoutError, ScriptError, request_error
+from mitto._gestures import Gesture, Gestures, Target
+from mitto._hand import Hand
 from mitto._input import Typist, button_samples, key_samples, move_samples, wheel_samples
 from mitto._machine import Machine
 from mitto._native import (
@@ -49,6 +51,8 @@ from mitto._native import (
     NativePage,
     NativeRequest,
     PageEnded,
+    PageInputPlayed,
+    PageLocated,
     PrivateSettings,
     RedirectFollowed,
     ResponseStarted,
@@ -59,6 +63,7 @@ from mitto._page import (
     INPUT_END,
     KEPT_REPORTS,
     OPENING_PASSED,
+    CallResult,
     PageNavigation,
     PageRecord,
     WindowRecord,
@@ -66,6 +71,8 @@ from mitto._page import (
     navigation_of,
     outcome_of,
     popup_loaded,
+    start_step,
+    step_result,
     take_waiting_events,
 )
 from mitto._persona import ENGINE_RELEASE_PERSONA
@@ -421,6 +428,8 @@ class _AsyncPopupCalls:
         typist: Works out the samples of what a caller types.
         scale: The display's pixels to a CSS pixel.
         play: Plays the samples of an input in a window, as _PopupCalls.play says.
+        gestures: Works out the steps of what a caller does with the mouse.
+        carry_out: Carries out the steps of a gesture in a window, with a timeout.
     """
 
     url: Callable[[WindowRecord], str]
@@ -431,6 +440,8 @@ class _AsyncPopupCalls:
     typist: Typist
     scale: float
     play: Callable[[bytes, float | None, int, bool], Awaitable[None]]
+    gestures: Gestures
+    carry_out: Callable[[Gesture, float | None, int], Awaitable[None]]
 
 
 class AsyncPagePopup:
@@ -508,6 +519,72 @@ class AsyncPagePopup:
         """The mouse, as PagePopup.mouse says."""
         return self._mouse
 
+    async def click(
+        self,
+        target: Target,
+        *,
+        button: str = "left",
+        count: int = 1,
+        hold: float | None = None,
+        timeout: float | None = None,
+    ) -> None:
+        """Move the mouse to `target` in the Popup's viewport and click it there, as PagePopup.click() does.
+
+        Raises:
+            TypeError: As Page.click() does.
+            ValueError: As Page.click() does.
+            PageInputError: As Page.click() does.
+            PageError: As Page.click() does.
+            PageEndedError: As Page.click() does.
+            PageTimeoutError: As Page.click() does.
+            RuntimeError: If this runs on another event loop than its AsyncSession's.
+        """
+        await self._calls.carry_out(
+            self._calls.gestures.click(target, button=button, count=count, hold=hold), timeout, self._record.number
+        )
+
+    async def hover(self, target: Target, *, timeout: float | None = None) -> None:
+        """Move the mouse to `target` in the Popup's viewport, as PagePopup.hover() does.
+
+        Raises:
+            TypeError: As Page.hover() does.
+            ValueError: As Page.hover() does.
+            PageInputError: As Page.hover() does.
+            PageError: As Page.hover() does.
+            PageEndedError: As Page.hover() does.
+            PageTimeoutError: As Page.hover() does.
+            RuntimeError: If this runs on another event loop than its AsyncSession's.
+        """
+        await self._calls.carry_out(self._calls.gestures.hover(target), timeout, self._record.number)
+
+    async def drag(self, start: Target, end: Target, *, timeout: float | None = None) -> None:
+        """Drag from `start` to `end` in the Popup's viewport, as PagePopup.drag() does.
+
+        Raises:
+            TypeError: As Page.drag() does.
+            ValueError: As Page.drag() does.
+            PageInputError: As Page.drag() does.
+            PageError: As Page.drag() does.
+            PageEndedError: As Page.drag() does.
+            PageTimeoutError: As Page.drag() does.
+            RuntimeError: If this runs on another event loop than its AsyncSession's.
+        """
+        await self._calls.carry_out(self._calls.gestures.drag(start, end), timeout, self._record.number)
+
+    async def scroll(self, notches: int, *, at: Target | None = None, timeout: float | None = None) -> None:
+        """Turn the mouse's wheel in the Popup's viewport, as PagePopup.scroll() does.
+
+        Raises:
+            TypeError: As Page.scroll() does.
+            ValueError: As Page.scroll() does.
+            PageInputError: As Page.scroll() does.
+            PageError: As Page.scroll() does.
+            PageEndedError: As Page.scroll() does.
+            PageTimeoutError: As Page.scroll() does.
+            RuntimeError: If this runs on another event loop than its AsyncSession's.
+        """
+        await self._calls.carry_out(self._calls.gestures.scroll(notches, at=at), timeout, self._record.number)
+
     async def type(
         self,
         selector: str,
@@ -522,15 +599,14 @@ class AsyncPagePopup:
         Raises:
             TypeError: As Page.type() does.
             ValueError: As Page.type() does.
-            NotImplementedError: As Page.type() does.
             PageInputError: As Page.type() does.
             PageError: As Page.type() does.
             PageEndedError: As Page.type() does.
             PageTimeoutError: As Page.type() does.
             RuntimeError: If this runs on another event loop than its AsyncSession's.
         """
-        samples = self._calls.typist.type_into(selector, text, gaps=gaps, hold=hold)
-        await self._calls.play(samples, timeout, self._record.number, False)
+        typed = self._calls.gestures.type(selector, text, gaps=gaps, hold=hold)
+        await self._calls.carry_out(typed, timeout, self._record.number)
 
     async def press(self, keys: str, *, hold: float | None = None, timeout: float | None = None) -> None:
         """Press a key or a chord in the Popup, as PagePopup.press() does.
@@ -571,6 +647,7 @@ class AsyncPage:
         native: NativePage,
         url: str,
         typist: Typist,
+        hand: Hand,
         scale: float,
         events: _Events,
         loop: asyncio.AbstractEventLoop,
@@ -578,6 +655,7 @@ class AsyncPage:
         self._native = native
         self._url = url
         self._typist = typist
+        self._gestures = Gestures(hand, typist, scale)
         self._keyboard = AsyncKeyboard(
             typist, lambda samples, timeout, after: self._play(samples, timeout, OWN_WINDOW, after)
         )
@@ -598,6 +676,8 @@ class AsyncPage:
             typist=typist,
             scale=scale,
             play=self._play,
+            gestures=self._gestures,
+            carry_out=self._carry_out,
         )
 
     async def __aenter__(self) -> Self:
@@ -693,6 +773,72 @@ class AsyncPage:
         """The mouse, as Page.mouse says."""
         return self._mouse
 
+    async def click(
+        self,
+        target: Target,
+        *,
+        button: str = "left",
+        count: int = 1,
+        hold: float | None = None,
+        timeout: float | None = None,
+    ) -> None:
+        """Move the mouse to `target` and click it there, as Page.click() does.
+
+        Cancelling the task stops the wait, and leaves the mouse as a timeout does.
+
+        Raises:
+            TypeError: As Page.click() does.
+            ValueError: As Page.click() does.
+            PageInputError: As Page.click() does.
+            PageError: As Page.click() does.
+            PageEndedError: As Page.click() does.
+            PageTimeoutError: As Page.click() does.
+            RuntimeError: If this runs on another event loop than its AsyncSession's.
+        """
+        await self._carry_out(self._gestures.click(target, button=button, count=count, hold=hold), timeout)
+
+    async def hover(self, target: Target, *, timeout: float | None = None) -> None:
+        """Move the mouse to `target`, as Page.hover() does.
+
+        Raises:
+            TypeError: As Page.hover() does.
+            ValueError: As Page.hover() does.
+            PageInputError: As Page.hover() does.
+            PageError: As Page.hover() does.
+            PageEndedError: As Page.hover() does.
+            PageTimeoutError: As Page.hover() does.
+            RuntimeError: If this runs on another event loop than its AsyncSession's.
+        """
+        await self._carry_out(self._gestures.hover(target), timeout)
+
+    async def drag(self, start: Target, end: Target, *, timeout: float | None = None) -> None:
+        """Drag from `start` to `end`, as Page.drag() does.
+
+        Raises:
+            TypeError: As Page.drag() does.
+            ValueError: As Page.drag() does.
+            PageInputError: As Page.drag() does.
+            PageError: As Page.drag() does.
+            PageEndedError: As Page.drag() does.
+            PageTimeoutError: As Page.drag() does.
+            RuntimeError: If this runs on another event loop than its AsyncSession's.
+        """
+        await self._carry_out(self._gestures.drag(start, end), timeout)
+
+    async def scroll(self, notches: int, *, at: Target | None = None, timeout: float | None = None) -> None:
+        """Turn the mouse's wheel, as Page.scroll() does.
+
+        Raises:
+            TypeError: As Page.scroll() does.
+            ValueError: As Page.scroll() does.
+            PageInputError: As Page.scroll() does.
+            PageError: As Page.scroll() does.
+            PageEndedError: As Page.scroll() does.
+            PageTimeoutError: As Page.scroll() does.
+            RuntimeError: If this runs on another event loop than its AsyncSession's.
+        """
+        await self._carry_out(self._gestures.scroll(notches, at=at), timeout)
+
     async def type(
         self,
         selector: str,
@@ -709,14 +855,13 @@ class AsyncPage:
         Raises:
             TypeError: As Page.type() does.
             ValueError: As Page.type() does.
-            NotImplementedError: As Page.type() does.
             PageInputError: As Page.type() does.
             PageError: As Page.type() does.
             PageEndedError: As Page.type() does.
             PageTimeoutError: As Page.type() does.
             RuntimeError: If this runs on another event loop than its AsyncSession's.
         """
-        await self._play(self._typist.type_into(selector, text, gaps=gaps, hold=hold), timeout)
+        await self._carry_out(self._gestures.type(selector, text, gaps=gaps, hold=hold), timeout)
 
     async def press(self, keys: str, *, hold: float | None = None, timeout: float | None = None) -> None:
         """Press a key or a chord, as Page.press() does.
@@ -770,23 +915,44 @@ class AsyncPage:
         timed_out = functools.partial(PageTimeoutError, what=INPUT_END)
         await self._call(lambda: self._native.play_input(samples, window, after=after), timeout, timed_out)
 
+    async def _carry_out(self, gesture: Gesture, timeout: float | None, window: int = OWN_WINDOW) -> None:
+        """Carry out the steps of `gesture` in `window`, one after the other, and return once the last has its result."""
+        seconds = to_seconds(timeout)
+        try:
+            async with asyncio.timeout(seconds):
+                answer: PageLocated | PageInputPlayed | None = None
+                while True:
+                    try:
+                        step = next(gesture) if answer is None else gesture.send(answer)
+                    except StopIteration:
+                        return
+                    answer = step_result(await self._result(functools.partial(start_step, self._native, step, window)))
+        except TimeoutError:
+            assert seconds is not None
+            raise PageTimeoutError(seconds, what=INPUT_END) from None
+
     async def _call(
         self, start: Callable[[], int], timeout: float | None, timed_out: Callable[[float], PageError]
     ) -> Any:
         """Send the call that `start` starts, which returns its number, and return its result once it has arrived."""
         seconds = to_seconds(timeout)
+        try:
+            async with asyncio.timeout(seconds):
+                result = await self._result(start)
+        except TimeoutError:
+            assert seconds is not None
+            raise timed_out(seconds) from None
+        return outcome_of(result)
+
+    async def _result(self, start: Callable[[], int]) -> CallResult:
+        """Send the call that `start` starts, and return its result once it has arrived."""
         self._require_open()
         call = start()
         self._record.expect(call)
         try:
-            async with asyncio.timeout(seconds):
-                result = await self._wait_until(lambda: self._record.take(call))
-        except TimeoutError:
-            assert seconds is not None
-            raise timed_out(seconds) from None
+            return await self._wait_until(lambda: self._record.take(call))
         finally:
             self._record.forget(call)
-        return outcome_of(result)
 
     async def wait_for_load(self, seconds: float | None) -> None:
         """Return once the document that opening the Page navigated to has loaded, as Page.wait_for_load() does.
@@ -1244,6 +1410,7 @@ class AsyncSession:
             opened.state.open_page(url),
             url,
             Typist(opened.state.typing_style),
+            Hand(opened.state.hand_style),
             opened.state.machine.scale,
             opened.events,
             asyncio.get_running_loop(),

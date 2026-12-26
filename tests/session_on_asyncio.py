@@ -15,6 +15,7 @@ from typing import Any, Self
 
 import mitto
 from mitto._async_api import AsyncKeyboard, AsyncMouse, AsyncPage, AsyncPagePopup
+from mitto._gestures import Target
 from mitto._native import ConsoleMessage
 from mitto._page import PageNavigation
 
@@ -171,6 +172,18 @@ class _BlockingPopup:
     def mouse(self) -> _BlockingMouse:
         return _BlockingMouse(self._popup.mouse, self._run)
 
+    def click(self, target: Target, **options: Any) -> None:
+        self._run(self._popup.click(target, **options))
+
+    def hover(self, target: Target, **options: Any) -> None:
+        self._run(self._popup.hover(target, **options))
+
+    def drag(self, start: Target, end: Target, **options: Any) -> None:
+        self._run(self._popup.drag(start, end, **options))
+
+    def scroll(self, notches: int, **options: Any) -> None:
+        self._run(self._popup.scroll(notches, **options))
+
     def type(self, selector: str, text: str, **options: Any) -> None:
         self._run(self._popup.type(selector, text, **options))
 
@@ -255,6 +268,18 @@ class _BlockingPage:
     @property
     def mouse(self) -> _BlockingMouse:
         return _BlockingMouse(self._page.mouse, self._run)
+
+    def click(self, target: Target, **options: Any) -> None:
+        self._run(self._page.click(target, **options))
+
+    def hover(self, target: Target, **options: Any) -> None:
+        self._run(self._page.hover(target, **options))
+
+    def drag(self, start: Target, end: Target, **options: Any) -> None:
+        self._run(self._page.drag(start, end, **options))
+
+    def scroll(self, notches: int, **options: Any) -> None:
+        self._run(self._page.scroll(notches, **options))
 
     def type(self, selector: str, text: str, **options: Any) -> None:
         self._run(self._page.type(selector, text, **options))

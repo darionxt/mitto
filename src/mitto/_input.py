@@ -8,15 +8,15 @@ from the same US layout, so nothing here says what an event holds.
 
 import math
 import random
-import secrets
 import string
 import struct
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
-from dataclasses import dataclass
-from statistics import NormalDist
+from dataclasses import dataclass, replace
 from typing import Final, Self, cast
 
 from mitto._arguments import require_type
+from mitto._draws import habits, scattered
+from mitto._hand import ButtonChange, MouseMove, Place, WheelTurn
 from mitto._timeout import is_number
 
 __all__ = [
@@ -26,9 +26,13 @@ __all__ = [
     "Typist",
     "UsKey",
     "button_samples",
+    "display_place",
+    "find_button",
     "find_key",
+    "hand_samples",
     "key_samples",
     "move_samples",
+    "require_seconds",
     "us_keys",
     "wheel_samples",
 ]
@@ -273,7 +277,7 @@ def _packed(samples: Iterable[_Sample]) -> bytes:
     return bytes(packed)
 
 
-def _require_seconds(name: str, value: object) -> float:
+def require_seconds(name: str, value: object) -> float:
     """Return `value` as seconds.
 
     Raises:
@@ -296,7 +300,7 @@ def key_samples(name: str, *, down: bool, after: float | None) -> bytes:
         ValueError: If no US keyboard has the key, or `after` is negative, not finite or longer than an input may take.
     """
     require_type("key", name, str, "text")
-    at = 0.0 if after is None else _require_seconds("after", after)
+    at = 0.0 if after is None else require_seconds("after", after)
     return _packed([_key(at, down, find_key(name))])
 
 
@@ -309,11 +313,56 @@ def button_samples(button: str, *, down: bool, after: float | None) -> bytes:
         ValueError: If `button` is not "left", "middle" or "right", or `after` is negative, not finite or longer than an
             input may take.
     """
-    require_type("button", button, str, "text")
-    if (number := _MOUSE_BUTTONS.get(button)) is None:
-        raise ValueError(f"button has to be one of {', '.join(map(repr, _MOUSE_BUTTONS))}, not {button!r}")
-    at = 0.0 if after is None else _require_seconds("after", after)
+    number = find_button(button)
+    at = 0.0 if after is None else require_seconds("after", after)
     return _packed([_button(at, down, number)])
+
+
+def find_button(name: str) -> int:
+    """Return the MouseEvent.button of the button that `name` is.
+
+    Raises:
+        TypeError: If `name` is not text.
+        ValueError: If it is not "left", "middle" or "right".
+    """
+    require_type("button", name, str, "text")
+    if (number := _MOUSE_BUTTONS.get(name)) is None:
+        raise ValueError(f"button has to be one of {', '.join(map(repr, _MOUSE_BUTTONS))}, not {name!r}")
+    return number
+
+
+def hand_samples(steps: Iterable[MouseMove | ButtonChange | WheelTurn], *, lead: float = 0.0) -> bytes:
+    """Return the samples of what a hand does with the mouse, whose times count from `lead` seconds after the start.
+
+    Raises:
+        ValueError: If there are more steps than an input may hold, or they take longer than one may.
+    """
+
+    def sample(step: MouseMove | ButtonChange | WheelTurn) -> _Sample:
+        at = lead + step.at
+        match step:
+            case MouseMove(place=place):
+                return _Sample(at, _MOUSE_MOVE, struct.pack("<ii", place.x, place.y))
+            case ButtonChange(down=down, button=button):
+                return _button(at, down, button)
+            case WheelTurn(dx=dx, dy=dy):
+                return _wheel(at, dx, dy)
+
+    return _packed([sample(step) for step in steps])
+
+
+def display_place(place: tuple[float, float], scale: float) -> Place:
+    """Return the pixel of a display of this scale that `place` is on, which is in CSS pixels.
+
+    Raises:
+        TypeError: If `place` does not hold two numbers.
+        ValueError: If one is not finite, or further out than Windows says.
+    """
+    try:
+        x, y = place
+    except (TypeError, ValueError):
+        raise TypeError("a place has to be its x and its y") from None
+    return Place(_display_pixel("x", x, scale), _display_pixel("y", y, scale))
 
 
 def wheel_samples(dx: float, dy: float, *, after: float | None) -> bytes:
@@ -328,7 +377,7 @@ def wheel_samples(dx: float, dy: float, *, after: float | None) -> bytes:
     deltas = _wheel_units("dx", dx), _wheel_units("dy", dy)
     if not any(deltas):
         raise ValueError(f"the wheel has to turn by {_WHEEL_PIXELS / _WHEEL_UNITS:.2f} CSS pixels or more")
-    at = 0.0 if after is None else _require_seconds("after", after)
+    at = 0.0 if after is None else require_seconds("after", after)
     return _packed([_wheel(at, *deltas)])
 
 
@@ -355,7 +404,7 @@ def move_samples(path: Sequence[tuple[float, float, float]], scale: float) -> by
             x, y, time = place
         except (TypeError, ValueError):
             raise TypeError("each place of path has to be its x, its y and its time") from None
-        at = _require_seconds("the time of a place", time)
+        at = require_seconds("the time of a place", time)
         if at < before:
             raise ValueError(f"the times of path have to go up, and {at} comes after {before}")
         before = at
@@ -438,8 +487,6 @@ _HOLD_SECONDS = 0.1
 _HOLD_SPREAD = 0.15
 _GAP_NOISE = 0.3
 _HOLD_NOISE = 0.2
-# No gap or hold is further from the person's own than so many deviations.
-_MOST_DEVIATIONS = 2.5
 
 
 @dataclass(frozen=True, slots=True)
@@ -456,26 +503,16 @@ class TypingStyle:
 
     @classmethod
     def draw(cls, seed: int | None) -> Self:
-        """Return the style of the person at a Machine: from its seed, or at random for a Machine with none.
-
-        The draw is of its own, so that it changes nothing else that a seed gives, and one seed gives one style.
-        """
-        source = random.Random(f"mitto typing {secrets.token_hex() if seed is None else seed}")
+        """Return the style of the person at a Machine: from its seed, or at random for a Machine with none."""
+        source = habits("typing", seed)
         # A spread on the logarithm lifts the average above the middle by this.
         middle = _MEAN_WORDS_A_MINUTE / math.exp(_WORDS_A_MINUTE_SPREAD**2 / 2)
         least, most = _WORDS_A_MINUTE
-        words = min(max(_scattered(middle, _WORDS_A_MINUTE_SPREAD, source), least), most)
+        words = min(max(scattered(middle, _WORDS_A_MINUTE_SPREAD, source), least), most)
         return cls(
             gap=60 / (words * _CHARACTERS_A_WORD),
-            hold=_scattered(_HOLD_SECONDS, _HOLD_SPREAD, source),
+            hold=scattered(_HOLD_SECONDS, _HOLD_SPREAD, source),
         )
-
-
-def _scattered(middle: float, spread: float, source: random.Random) -> float:
-    """Return a number around `middle` whose logarithm has the deviation `spread`."""
-    # random() alone gives the same numbers in every Python. It may give 0, which inv_cdf() does not take.
-    deviations = NormalDist().inv_cdf(source.random() or 0.5)
-    return middle * math.exp(spread * min(max(deviations, -_MOST_DEVIATIONS), _MOST_DEVIATIONS))
 
 
 @dataclass(frozen=True, slots=True)
@@ -529,17 +566,24 @@ class Typist:
         return _packed(self._typed(text, gaps, hold))
 
     def type_into(
-        self, selector: str, text: str, *, gaps: Sequence[float] | None = None, hold: float | None = None
+        self,
+        selector: str,
+        text: str,
+        *,
+        gaps: Sequence[float] | None = None,
+        hold: float | None = None,
+        lead: float = 0.0,
     ) -> bytes:
-        """Return the samples of type() behind one that looks whether the first element that `selector` matches has the
-        focus.
+        """Return the samples of type() behind one that looks, after `lead` seconds, whether the first element that
+        `selector` matches has the focus.
 
         Raises:
             TypeError: If `selector` is not text, and as type() does.
             ValueError: If `selector` is empty, longer than 65,536 bytes of UTF-8 or holds a lone surrogate, and as type()
                 does.
         """
-        return _packed([_focus(selector), *self._typed(text, gaps, hold)])
+        typed = [replace(sample, at=lead + sample.at) for sample in self._typed(text, gaps, hold)]
+        return _packed([replace(_focus(selector), at=lead), *typed])
 
     def _typed(self, text: str, gaps: Sequence[float] | None, hold: float | None) -> list[_Sample]:
         """Return the samples of the keys that type `text`."""
@@ -567,7 +611,7 @@ class Typist:
             ValueError: If no US keyboard has a key, or `hold` is negative or not finite.
         """
         require_type("keys", keys, str, "text")
-        held = self._hold() if hold is None else _require_seconds("hold", hold)
+        held = self._hold() if hold is None else require_seconds("hold", hold)
         if (typed := _TYPED.get(keys)) is not None:
             key, shift = typed
             return _packed(_with_shift([_Stroke(key, shift, 0.0, held)], self._lead))
@@ -651,11 +695,11 @@ class Typist:
         self, typed: Sequence[tuple[UsKey, bool]], gaps: Sequence[float] | None, hold: float | None
     ) -> list[_Stroke]:
         """Return each key of a text with its times, whose first goes down at 0."""
-        held = None if hold is None else _require_seconds("hold", hold)
+        held = None if hold is None else require_seconds("hold", hold)
         if gaps is None:
-            waits = [_scattered(self._style.gap, _GAP_NOISE, self._source) for _ in typed[1:]]
+            waits = [scattered(self._style.gap, _GAP_NOISE, self._source) for _ in typed[1:]]
         else:
-            waits = [_require_seconds("a gap", gap) for gap in gaps]
+            waits = [require_seconds("a gap", gap) for gap in gaps]
             if len(waits) != len(typed) - 1:
                 raise ValueError(f"{len(typed)} characters have {len(typed) - 1} gaps between them, not {len(waits)}")
         downs = [0.0]
@@ -684,11 +728,11 @@ class Typist:
         return samples
 
     def _hold(self) -> float:
-        return _scattered(self._style.hold, _HOLD_NOISE, self._source)
+        return scattered(self._style.hold, _HOLD_NOISE, self._source)
 
     def _lead(self) -> float:
         """Draw how long a key that changes others is down before the next one, or up after it."""
-        return _scattered(self._style.hold, _HOLD_NOISE, self._source) / 2
+        return scattered(self._style.hold, _HOLD_NOISE, self._source) / 2
 
 
 @dataclass(frozen=True, slots=True)
@@ -739,7 +783,7 @@ def _action_seconds(action: Mapping[str, object]) -> float:
     milliseconds = action.get("duration", 0)
     if not is_number(milliseconds):
         raise ValueError(f"the duration of an action is a number, not {milliseconds!r}")
-    return _require_seconds("the duration of an action", float(cast(float, milliseconds)) / 1000)
+    return require_seconds("the duration of an action", float(cast(float, milliseconds)) / 1000)
 
 
 @dataclass(frozen=True, slots=True)
