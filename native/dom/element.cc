@@ -82,6 +82,7 @@
 #include "mitto/dom/dom_string_map.h"
 #include "mitto/dom/dom_token_list.h"
 #include "mitto/dom/dom_tree_version.h"
+#include "mitto/dom/editor.h"
 #include "mitto/dom/event_handler_attributes.h"
 #include "mitto/dom/fragment_parser.h"
 #include "mitto/dom/html_element_factory.h"
@@ -924,6 +925,9 @@ void Element::RemovedFrom(Node& insertion_point) {
   if (insertion_point.IsConnected() &&
       !GetDocument().StatePreservingAtomicMoveInProgress()) {
     has_focus_within_ = false;
+  }
+  if (has_undo_stack_) [[unlikely]] {
+    GetDocument().EnsureEditor().ElementRemoved(*this);
   }
   // NodeRareData::ClearFocusgroupData().
   focusgroup_data_ = FocusgroupData();

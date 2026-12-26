@@ -159,8 +159,11 @@
 #include "mitto/dom/text.h"
 #include "mitto/dom/tree_scope.h"
 #include "mitto/dom/visible_units.h"
+#include "mitto/layout/casting.h"
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/layout_replaced.h"
+#include "mitto/layout/layout_text.h"
+#include "mitto/layout/layout_text_fragment.h"
 #include "mitto/layout/layout_view.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
@@ -168,6 +171,8 @@
 
 namespace mitto {
 namespace {
+
+constexpr char16_t kNoBreakSpace = 0x00A0;
 
 // Blink's GetComputedStyleForElementOrLayoutObject().
 const ComputedStyle* StyleForEditing(const Node& node) {
@@ -221,9 +226,9 @@ const Node* NodeForEditability(const Node* node) {
   return IsDisplayInsideTable(node) ? node->ParentNode() : node;
 }
 
-}  // namespace
+enum class EditableLevel : uint8_t { kEditable, kRichlyEditable };
 
-bool IsEditable(const Node& node) {
+bool HasEditableLevel(const Node& node, EditableLevel level) {
   if (!node.GetDocument().IsCurrentDocumentOfItsWindow()) {
     return false;
   }
@@ -251,8 +256,9 @@ bool IsEditable(const Node& node) {
         case EUserModify::kReadOnly:
           return false;
         case EUserModify::kReadWrite:
-        case EUserModify::kReadWritePlaintextOnly:
           return true;
+        case EUserModify::kReadWritePlaintextOnly:
+          return level != EditableLevel::kRichlyEditable;
       }
     }
     // InertElementNonEditable: Element::IsInertRoot().
@@ -262,6 +268,21 @@ bool IsEditable(const Node& node) {
     }
   }
   return false;
+}
+
+}  // namespace
+
+bool IsEditable(const Node& node) {
+  return HasEditableLevel(node, EditableLevel::kEditable);
+}
+
+bool IsRichlyEditable(const Node& node) {
+  return HasEditableLevel(node, EditableLevel::kRichlyEditable);
+}
+
+bool CanEditChildrenOf(const Node& parent) {
+  return IsEditable(parent) || !parent.IsConnected() ||
+         !parent.GetDocument().IsCurrentDocumentOfItsWindow();
 }
 
 bool IsRootEditableElement(const Element& element) {
@@ -399,6 +420,29 @@ bool IsHTMLElementNamed(const Node& node, std::u16string_view name) {
          static_cast<const Element&>(node).HasHTMLTagName(name);
 }
 
+bool IsTabSpanElement(const Node& node) {
+  if (!IsHTMLElementNamed(node, u"span")) {
+    return false;
+  }
+  const Node* const child = node.FirstChild();
+  if (!child || !child->IsTextNode() ||
+      !static_cast<const Text*>(child)->Data().contains(u'\t')) {
+    return false;
+  }
+  node.GetDocument().UpdateStyleAndLayoutTree();
+  // `white-space: pre`.
+  const ComputedStyle* const style = StyleForEditing(node);
+  return style &&
+         style->GetWhiteSpaceCollapse() == WhiteSpaceCollapse::kPreserve &&
+         !style->ShouldWrapLine();
+}
+
+Element* TabSpanElementOf(const Node& node) {
+  Node* const parent = node.IsTextNode() ? node.ParentNode() : nullptr;
+  return parent && IsTabSpanElement(*parent) ? static_cast<Element*>(parent)
+                                             : nullptr;
+}
+
 bool IsDisplayInsideTable(const Node* node) {
   return node && node->GetLayoutObject() && IsHTMLElementNamed(*node, u"table");
 }
@@ -532,11 +576,13 @@ PositionTemplate<Strategy> PreviousCandidateAlgorithm(
 
 enum class WalkDirection : uint8_t { kForward, kBackward };
 
-PositionInFlatTree VisuallyDistinctCandidate(const PositionInFlatTree& position,
-                                             EditingBoundaryCrossingRule rule,
-                                             WalkDirection direction) {
+template <typename Strategy>
+PositionTemplate<Strategy> VisuallyDistinctCandidate(
+    const PositionTemplate<Strategy>& position,
+    EditingBoundaryCrossingRule rule,
+    WalkDirection direction) {
   if (position.IsNull()) {
-    return PositionInFlatTree();
+    return PositionTemplate<Strategy>();
   }
 
   // Only skip non-editable content when explicitly requested via kCanSkipOver
@@ -548,12 +594,12 @@ PositionInFlatTree VisuallyDistinctCandidate(const PositionInFlatTree& position,
       skips_non_editable ? EditingBoundaryCrossingRule::kCanCross : rule;
   const Element* const skipped_in =
       skips_non_editable ? RootEditableElementOf(position) : nullptr;
-  const PositionInFlatTree downstream_start =
+  const PositionTemplate<Strategy> downstream_start =
       MostForwardCaretPosition(position, boundary_rule);
-  const PositionInFlatTree upstream_start =
+  const PositionTemplate<Strategy> upstream_start =
       MostBackwardCaretPosition(position, boundary_rule);
 
-  PositionIteratorAlgorithm<EditingInFlatTreeStrategy> iterator(position);
+  PositionIteratorAlgorithm<Strategy> iterator(position);
   const auto advance = [&] {
     if (direction == WalkDirection::kForward) {
       iterator.Increment();
@@ -563,7 +609,7 @@ PositionInFlatTree VisuallyDistinctCandidate(const PositionInFlatTree& position,
     return !iterator.AtStart();
   };
   while (advance()) {
-    const PositionInFlatTree candidate = iterator.ComputePosition();
+    const PositionTemplate<Strategy> candidate = iterator.ComputePosition();
 
     // Skip candidates inside non-editable content when starting from an
     // editable position, but only if the candidate is within the same editable
@@ -580,7 +626,7 @@ PositionInFlatTree VisuallyDistinctCandidate(const PositionInFlatTree& position,
       return candidate;
     }
   }
-  return PositionInFlatTree();
+  return PositionTemplate<Strategy>();
 }
 
 // The host in the tree scope of `highest_root` of the shadow tree that holds
@@ -612,6 +658,12 @@ PositionInFlatTree IfWithin(const Node& highest_root,
 
 }  // namespace
 
+uint32_t CaretMinOffset(const Node& node) {
+  const auto* const layout_text =
+      DynamicTo<LayoutText>(AssociatedLayoutObjectOf(node, 0));
+  return layout_text ? layout_text->CaretMinOffset() : 0;
+}
+
 Position NextCandidate(const Position& position) {
   return NextCandidateAlgorithm(position);
 }
@@ -626,6 +678,11 @@ Position PreviousCandidate(const Position& position) {
 
 PositionInFlatTree PreviousCandidate(const PositionInFlatTree& position) {
   return PreviousCandidateAlgorithm(position);
+}
+
+Position NextVisuallyDistinctCandidate(const Position& position,
+                                       EditingBoundaryCrossingRule rule) {
+  return VisuallyDistinctCandidate(position, rule, WalkDirection::kForward);
 }
 
 PositionInFlatTree NextVisuallyDistinctCandidate(
@@ -718,6 +775,37 @@ PositionInFlatTree LastEditablePositionBeforePositionInRoot(
   }
 
   return IfWithin(highest_root, editable_position);
+}
+
+bool IsWhitespace(char16_t character) {
+  return character == kNoBreakSpace || character == ' ' || character == '\n' ||
+         character == '\t';
+}
+
+std::u16string StringWithRebalancedWhitespace(
+    std::u16string_view text,
+    bool start_is_start_of_paragraph,
+    bool should_emit_nbsp_before_end) {
+  std::u16string rebalanced(text);
+  char16_t previous = 0;
+  for (size_t i = 0; i < text.size(); ++i) {
+    if (IsWhitespace(text[i])) {
+      if ((i == 0 && start_is_start_of_paragraph) ||
+          (i + 1 == text.size() && should_emit_nbsp_before_end)) {
+        rebalanced[i] = kNoBreakSpace;
+      } else if (previous == ' ' || previous == kNoBreakSpace) {
+        // Generally, alternate between space and no-break space.
+        rebalanced[i] = previous == ' ' ? kNoBreakSpace : u' ';
+      } else {
+        // A run of two or more spaces starts with a no-break space.
+        rebalanced[i] = i + 1 < text.size() && IsWhitespace(text[i + 1])
+                            ? kNoBreakSpace
+                            : u' ';
+      }
+    }
+    previous = rebalanced[i];
+  }
+  return rebalanced;
 }
 
 Position ComputePositionForNodeRemoval(const Position& position,

@@ -7,7 +7,6 @@
 #include <string>
 #include <string_view>
 
-#include "mitto/dom/box_tree.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/dom_timer.h"
 #include "mitto/dom/element.h"
@@ -80,7 +79,6 @@ class EditingDocument {
   // Nothing is editable in a document that no window shows.
   const ShowingWindow window_;
   SelectionInDomTree selection_;
-  cppgc::Persistent<BoxTree> tree_;
 };
 
 // As Blink prints them: `P id="host"`, `#text "abc"`, `null`.
