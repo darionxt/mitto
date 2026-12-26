@@ -64,7 +64,7 @@ std::optional<int> GetListItemNumber(const Node* node) {
   }
   list_item_ordinal::Numbering numbering;
   for (const Node* item = &node->GetDocument(); item;
-       item = FlatTree::Next(*item)) {
+       item = FlatTreeTraversal::Next(*item)) {
     if (!list_item_ordinal::IsListItem(*item)) {
       continue;
     }
@@ -232,7 +232,7 @@ void BreakBlockquoteCommand::DoApply(EditingState& editing_state) {
   }
 
   // Insert a clone of the top blockquote after the break.
-  Element& cloned_blockquote = CloneWithoutChildren(*top_blockquote);
+  Element& cloned_blockquote = top_blockquote->CloneWithoutChildren();
   InsertNodeAfter(cloned_blockquote, break_element, editing_state);
   if (editing_state.IsAborted()) {
     return;
@@ -244,7 +244,7 @@ void BreakBlockquoteCommand::DoApply(EditingState& editing_state) {
   // or clonedBlockquote if ancestors is empty).
   Element* cloned_ancestor = &cloned_blockquote;
   for (size_t i = ancestors.size(); i != 0; --i) {
-    Element& cloned_child = CloneWithoutChildren(*ancestors[i - 1]);
+    Element& cloned_child = ancestors[i - 1]->CloneWithoutChildren();
     // Preserve list item numbering in cloned lists.
     if (cloned_child.HasHTMLTagName(u"ol")) {
       const Node* list_child_node =

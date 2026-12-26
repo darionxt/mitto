@@ -163,8 +163,8 @@ Element& InsertParagraphSeparatorCommand::CloneHierarchyUnderNewBlock(
   }
   Element* parent = &new_block;
   for (const cppgc::Persistent<Element>& ancestor :
-       ancestors | std::views::reverse) {
-    Element& child = CloneWithoutChildren(*ancestor);
+       std::views::reverse(ancestors)) {
+    Element& child = ancestor->CloneWithoutChildren();
     // It should always be okay to remove id from the cloned elements, since the
     // originals are not deleted.
     child.RemoveAttribute(std::u16string(u"id"));
@@ -272,9 +272,9 @@ void InsertParagraphSeparatorCommand::DoApply(EditingState& editing_state) {
       nest_new_block || (IsHeading(*start_block) &&
                          IsEndOfBlock(EndingVisibleSelection().VisibleStart()))
           ? *CreateDefaultParagraphElement(GetDocument())
-          : CloneWithoutChildren(*start_block);
+          : start_block->CloneWithoutChildren();
   const auto insert_beside_list_child = [&](bool before) {
-    Element& list_child_to_insert = CloneWithoutChildren(*list_child);
+    Element& list_child_to_insert = list_child->CloneWithoutChildren();
     AppendNode(block_to_insert, list_child_to_insert, editing_state);
     if (editing_state.IsAborted()) {
       return;

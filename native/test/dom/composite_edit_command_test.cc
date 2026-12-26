@@ -518,9 +518,12 @@ TEST(EditorTest, StepsGoWithTheirHost) {
   EXPECT_TRUE(host.HasUndoStack());
   document->Body()->ParserRemoveChild(document.ById(u"other"));
   EXPECT_TRUE(editor.CanUndo());
+  EXPECT_TRUE(editor.LastEditCommand());
   document->Body()->ParserRemoveChild(host);
   EXPECT_FALSE(editor.CanUndo());
   EXPECT_FALSE(host.HasUndoStack());
+  // Text typed once it is back is an edit of its own.
+  EXPECT_FALSE(editor.LastEditCommand());
 }
 
 TEST(EditorTest, StepsStayInDesignMode) {
@@ -536,6 +539,7 @@ TEST(EditorTest, StepsStayInDesignMode) {
   EXPECT_TRUE(body.HasUndoStack());
   document->DocumentElement()->ParserRemoveChild(body);
   EXPECT_TRUE(document->EnsureEditor().CanUndo());
+  EXPECT_FALSE(document->EnsureEditor().LastEditCommand());
 }
 
 TEST(EditorTest, AbortedCommand) {
@@ -544,6 +548,24 @@ TEST(EditorTest, AbortedCommand) {
   EXPECT_FALSE(
       bindings::MakeGarbageCollected<SampleCommand>(*document, u"b")->Apply());
   EXPECT_EQ(document.Host(), u"a");
+}
+
+// A place after a node is none once the node has left its parent.
+TEST(SelectionForUndoStepTest, EndThatLeft) {
+  const EditedDocument document(
+      u"<div id=host contenteditable>a<br id=br></div>");
+  Element& line_break = document.ById(u"br");
+  const SelectionForUndoStep selection(SelectionInDomTree{
+      Position(document.ChildOf(u"host"), 0), Position::AfterNode(line_break)});
+  EXPECT_TRUE(selection.IsValidFor(*document));
+  EXPECT_FALSE(selection.AsSelection().IsNone());
+  document.ById(u"host").ParserRemoveChild(line_break);
+  EXPECT_FALSE(selection.IsValidFor(*document));
+  EXPECT_TRUE(selection.AsSelection().IsNone());
+  EXPECT_FALSE(selection.IsNone());
+
+  EXPECT_TRUE(SelectionForUndoStep().IsValidFor(*document));
+  EXPECT_TRUE(SelectionForUndoStep().AsSelection().IsNone());
 }
 
 TEST(EditingCommandsUtilitiesTest, LineBreakExistsAtPosition) {

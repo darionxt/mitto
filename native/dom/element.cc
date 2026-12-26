@@ -2652,6 +2652,13 @@ mitto::CustomElementRegistry* Element::CloneFallbackRegistryScope::Current() {
              : nullptr;
 }
 
+Element& Element::CloneWithoutChildren() const {
+  const cppgc::Persistent<Element> copy(
+      static_cast<Element*>(CloneWithoutChildren(GetDocument())));
+  CloningSteps(*copy, /*deep=*/false);
+  return *copy;
+}
+
 Node* Element::CloneWithoutChildren(Document& document) const {
   // Blink's Element::Clone(): the copy's registry is the element's, or the
   // fallback for none, and a window's becomes the effective global one of

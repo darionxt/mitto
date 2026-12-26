@@ -29,7 +29,6 @@
 
 #include "base/check.h"
 #include "base/strings/string_util.h"
-#include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/delete_selection_command.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/edit_command.h"
@@ -97,14 +96,13 @@ bool InsertTextCommand::PerformTrivialReplace() {
     return false;
   }
 
-  const auto* const start =
-      bindings::MakeGarbageCollected<RelocatablePosition>(selection.Start());
+  const RelocatablePosition start(selection.Start());
   const Position end_position = ReplaceSelectedTextInNode(text_);
   if (end_position.IsNull()) {
     return false;
   }
   SetEndingSelection(SelectionForUndoStep(
-      SelectionInDomTree{start->GetPosition(), end_position}));
+      SelectionInDomTree{start.GetPosition(), end_position}));
   SetEndingSelection(SelectionForUndoStep(
       SelectionInDomTree::Collapsed(EndingVisibleSelection().End())));
   return true;

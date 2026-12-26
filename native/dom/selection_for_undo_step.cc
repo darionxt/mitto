@@ -43,12 +43,16 @@ void SelectionForUndoStep::Trace(cppgc::Visitor* visitor) const {
 }
 
 bool SelectionForUndoStep::IsValidFor(const Document& document) const {
-  return Anchor().IsValidFor(document) && Focus().IsValidFor(document);
+  if (IsNone()) {
+    return true;
+  }
+  return anchor_.IsConnected() && focus_.IsConnected() &&
+         Anchor().IsValidFor(document) && Focus().IsValidFor(document);
 }
 
 SelectionInDomTree SelectionForUndoStep::AsSelection() const {
   // A script that ran during the edit may have taken an end away.
-  if (IsNone() || !Anchor().IsConnected() || !Focus().IsConnected()) {
+  if (!anchor_.IsConnected() || !focus_.IsConnected()) {
     return SelectionInDomTree();
   }
   return SelectionInDomTree{Anchor(), Focus(), affinity_};

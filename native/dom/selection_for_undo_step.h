@@ -45,7 +45,7 @@ class SelectionForUndoStep {
   // The end that came first when this was made, and the other one.
   Position Start() const { return is_anchor_first_ ? Anchor() : Focus(); }
   Position End() const { return is_anchor_first_ ? Focus() : Anchor(); }
-  bool IsNone() const { return Anchor().IsNull(); }
+  bool IsNone() const { return anchor_.IsNull(); }
   bool IsCaret() const { return !IsNone() && Anchor() == Focus(); }
   bool IsRange() const { return Anchor() != Focus(); }
   // The editing host that the anchor was in when this was made, or null.

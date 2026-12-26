@@ -22,6 +22,10 @@ class StoredPosition {
   StoredPosition() = default;
   explicit StoredPosition(const Position& position);
 
+  bool IsNull() const { return !anchor_node_; }
+  // Whether the node is in a document. One before or after a node that has left
+  // its parent is no position any more.
+  bool IsConnected() const;
   // The position, whose offset may be past what its node has left while the
   // DOM changes.
   Position ToPosition() const;
