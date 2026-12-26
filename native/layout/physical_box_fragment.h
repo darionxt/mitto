@@ -151,6 +151,9 @@ class PhysicalBoxFragment final : public PhysicalFragment {
   // Return true if this is the only fragment generated from a node.
   bool IsOnlyForNode() const { return IsFirstForNode() && !GetBreakToken(); }
 
+  // See PhysicalFragment::IsMonolithic().
+  bool IsMonolithic() const { return is_monolithic_; }
+
   // Returns true if we've called moved children in the block or inline
   // direction (for alignment). See:
   // `BoxFragmentBuilder::MoveChildrenInDirection`.
@@ -194,6 +197,7 @@ class PhysicalBoxFragment final : public PhysicalFragment {
 
   const bool is_inline_formatting_context_ : 1;
   const bool is_first_for_node_ : 1;
+  const bool is_monolithic_ : 1;
   const bool has_moved_children_ : 1;
   const bool use_last_baseline_for_inline_baseline_ : 1;
   const PhysicalBoxSides sides_to_include_;

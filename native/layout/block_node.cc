@@ -174,7 +174,9 @@ bool CanUseCachedIntrinsicInlineSizes(const ConstraintSpace& constraint_space,
 
 const LayoutResult* BlockNode::Layout(
     const ConstraintSpace& constraint_space,
-    const BlockBreakToken* break_token) const {
+    const BlockBreakToken* break_token,
+    const EarlyBreak* early_break,
+    const ColumnSpannerPath* column_spanner_path) const {
   // The exclusion space internally is a pointer to a shared vector, and
   // equality of exclusion spaces is performed using pointer comparison on this
   // internal shared vector.
@@ -192,7 +194,8 @@ const LayoutResult* BlockNode::Layout(
   // (calculating that isn't necessarily very cheap). So, start off without it.
   std::optional<FragmentGeometry> fragment_geometry;
   const LayoutResult* layout_result = box_->CachedLayoutResult(
-      constraint_space, break_token, &fragment_geometry, &cache_status);
+      constraint_space, break_token, early_break, column_spanner_path,
+      &fragment_geometry, &cache_status);
 
   if (cache_status == LayoutCacheStatus::kHit) {
     DCHECK(layout_result);
@@ -242,11 +245,14 @@ const LayoutResult* BlockNode::Layout(
     // in the subtree, so that we need full layout instead of simplified layout,
     // for instance.
     layout_result = box_->CachedLayoutResult(constraint_space, break_token,
+                                             early_break, column_spanner_path,
                                              &fragment_geometry, &cache_status);
   }
 
   LayoutAlgorithmParams params(*this, *fragment_geometry, constraint_space);
   params.break_token = break_token;
+  params.early_break = early_break;
+  params.column_spanner_path = column_spanner_path;
 
   // Try to perform "simplified" layout.
   if (cache_status == LayoutCacheStatus::kNeedsSimplifiedLayout) {

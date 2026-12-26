@@ -69,7 +69,25 @@ void LineInfo::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(results_);
   visitor->Trace(items_data_);
   visitor->Trace(break_token_);
+  visitor->Trace(parallel_flow_break_tokens_);
   visitor->Trace(block_in_inline_layout_result_);
+}
+
+void LineInfo::PropagateParallelFlowBreakToken(const InlineBreakToken* token) {
+  DCHECK(token->IsInParallelBlockFlow());
+  parallel_flow_break_tokens_.push_back(token);
+}
+
+void LineInfo::RemoveParallelFlowBreakToken(uint32_t item_index) {
+  // They are in the order of their items.
+  for (size_t i = 0; i < parallel_flow_break_tokens_.size(); ++i) {
+    const InlineBreakToken& break_token = *parallel_flow_break_tokens_[i];
+    DCHECK(break_token.IsInParallelBlockFlow());
+    if (break_token.StartItemIndex() >= item_index) {
+      parallel_flow_break_tokens_.resize(i);
+      break;
+    }
+  }
 }
 
 void LineInfo::Reset() {
@@ -80,6 +98,7 @@ void LineInfo::Reset() {
   bfc_offset_ = BfcOffset();
 
   break_token_ = nullptr;
+  parallel_flow_break_tokens_.clear();
 
   block_in_inline_layout_result_ = nullptr;
 
