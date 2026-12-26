@@ -9,7 +9,6 @@
 
 #include <utility>
 
-#include "base/check.h"
 #include "base/functional/bind.h"
 #include "base/location.h"
 #include "mitto/dom/document.h"
@@ -153,6 +152,7 @@ void WheelScroller::HandleWheelEvent(WebMouseWheelEvent event) {
     event.phase = WebMouseWheelEvent::Phase::kBegan;
     sequence_ = {.first = event, .last = event};
   }
+  end_timer_.Stop();
   end_timer_.SetTaskRunner(
       EventLoop::Get()->TaskRunner(TaskType::kUserInteraction));
   end_timer_.Start(
