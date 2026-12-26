@@ -42,6 +42,7 @@ PhysicalBoxFragment::PhysicalBoxFragment(PassKey,
     : PhysicalFragment(builder, kFragmentBox, builder->GetBoxType()),
       is_inline_formatting_context_(builder->is_inline_formatting_context_),
       is_first_for_node_(builder->is_first_for_node_),
+      is_monolithic_(builder->is_monolithic_),
       has_moved_children_(builder->has_moved_children_),
       use_last_baseline_for_inline_baseline_(
           builder->use_last_baseline_for_inline_baseline_),

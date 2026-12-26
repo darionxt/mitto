@@ -345,6 +345,43 @@
     offsets,
   );
 
+  // Layout hides the cells of a collapsed column, empty cells by `empty-cells`, and boxes that an ellipsis stands for.
+  // Such a box is at no point, but what is in the cell of a collapsed column is.
+  run("elements at a point, some of them hidden", ({ root }) => {
+    const name = (e) => e.id || e.localName;
+    const at = (markup, ...points) => {
+      root.innerHTML = plain + markup;
+      const { x, y } = root.getBoundingClientRect();
+      const hit = ([px, py]) => {
+        const all = document.elementsFromPoint(x + px, y + py).map(name).join(",");
+        return `${name(document.elementFromPoint(x + px, y + py))} [${all}]`;
+      };
+      return points.map(hit).join(" | ");
+    };
+    const inline = "display: inline-block; vertical-align: top; height: 20px";
+    const row = (first, column = "") => `
+      <table id=table><col style="${column}"><col><tr id=row>${first}${cell("b", 20, 20)}</tr></table>`;
+    const collapsed = (style) =>
+      at(row(`<td id=a><div id=inner style="width: 50px; height: 20px; ${style}"></div></td>`, "visibility: collapse"),
+        [10, 10], [30, 10]);
+    const empty = (value) => at(row(`<td id=a style="width: 30px; empty-cells: ${value}"></td>`), [10, 10], [40, 10]);
+    const ellipsis = (style) =>
+      at(`<div id=line style="width: 100px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis"
+        ><b id=first style="${inline}; width: 60px"></b
+        ><b id=second style="${inline}; width: 60px; ${style}"></b></div>`,
+        [30, 10], [95, 10]);
+    return {
+      block: collapsed(""),
+      float: collapsed("float: left"),
+      inlineBlock: collapsed(inline),
+      relative: collapsed("position: relative"),
+      emptyShown: empty("show"),
+      emptyHidden: empty("hide"),
+      ellipsis: ellipsis(""),
+      relativeEllipsis: ellipsis("position: relative"),
+    };
+  });
+
   // One change after another, each read after its own layout.
   run("changes", ({ root, element, place }) => {
     root.innerHTML = `${plain}
