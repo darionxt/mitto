@@ -30,6 +30,8 @@
 #include "mitto/dom/html_media_element.h"
 #include "mitto/dom/html_video_element.h"
 #include "mitto/layout/layout_image_resource.h"
+#include "mitto/style/computed_style.h"
+#include "mitto/style/computed_style_constants.h"
 
 namespace mitto {
 
@@ -78,6 +80,11 @@ PhysicalNaturalSizingInfo LayoutVideo::GetNaturalDimensions() const {
 void LayoutVideo::ImageChanged() {
   LayoutMedia::ImageChanged();
   UpdateNaturalSize();
+}
+
+bool LayoutVideo::IsReplacedNormalFlowStackingContext() const {
+  return Style().GetPosition() == EPosition::kStatic &&
+         VideoElement().FindAttribute(u"controls");
 }
 
 const HTMLVideoElement& LayoutVideo::VideoElement() const {

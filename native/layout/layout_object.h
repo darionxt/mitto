@@ -194,6 +194,10 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   // LayoutImage too.
   virtual bool IsLayoutImage() const;
   virtual bool IsCanvas() const;
+  // Whether it is a replaced box of the normal flow that starts a stacking
+  // context and yet is not stacked, but keeps its place among the boxes beside
+  // it.
+  virtual bool IsReplacedNormalFlowStackingContext() const;
   bool IsQuote() const { return HasType(kQuote); }
   bool IsCounter() const { return HasType(kCounter); }
   bool IsLayoutListItem() const { return HasType(kListItem); }

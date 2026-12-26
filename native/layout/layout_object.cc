@@ -501,6 +501,10 @@ bool LayoutObject::IsCanvas() const {
   return false;
 }
 
+bool LayoutObject::IsReplacedNormalFlowStackingContext() const {
+  return false;
+}
+
 void LayoutObject::SetNeedsLayout(MarkingBehavior mark_parents) {
   const bool already_needed_layout = self_needs_full_layout_;
   self_needs_full_layout_ = true;

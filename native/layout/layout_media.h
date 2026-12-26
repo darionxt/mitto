@@ -61,6 +61,8 @@ class LayoutVideo final : public LayoutMedia {
   PhysicalNaturalSizingInfo GetNaturalDimensions() const override;
   void NaturalSizeChanged() override;
   void ImageChanged() override;
+  // One with controls.
+  bool IsReplacedNormalFlowStackingContext() const override;
 
  private:
   const HTMLVideoElement& VideoElement() const;
