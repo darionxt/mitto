@@ -262,6 +262,33 @@ TEST(ReplacedSizesTest, VideoAndEmbed) {
   }
 }
 
+TEST(ReplacedSizesTest, Poster) {
+  const BoxedDocument document(
+      u"<!DOCTYPE html><body><video id=v poster=https://site.test/p></video>"
+      u"<video id=s poster=' '></video><video id=b poster=http://a:b:c/>"
+      u"</video>");
+  // One that hasn't loaded, one of no URL and one whose URL doesn't parse.
+  EXPECT_EQ(SizeOf(document, u"v"), "0x0");
+  EXPECT_EQ(SizeOf(document, u"s"), "300x150");
+  EXPECT_EQ(SizeOf(document, u"b"), "300x150");
+
+  LayoutImageResource& image = *ImageOf(document, u"v").ImageResource();
+  image.SetImageResource(LoadedGif(40, 20));
+  EXPECT_EQ(SizeOf(document, u"v"), "40x20");
+  document.SetStyle(u"v", u"width: 100px");
+  EXPECT_EQ(SizeOf(document, u"v"), "100x50");
+  document.SetStyle(u"v", u"zoom: 2");
+  EXPECT_EQ(SizeOf(document, u"v"), "80x40");
+  document.SetStyle(u"v", u"");
+
+  // One that failed leaves the video no natural size, where an image keeps the
+  // size that it had.
+  Resource* const broken = StartLoading();
+  image.SetImageResource(broken);
+  Finish(*broken, "no image", "image/gif");
+  EXPECT_EQ(SizeOf(document, u"v"), "300x150");
+}
+
 // The first box in that of the pseudo-element.
 const LayoutBox& BoxIn(const BoxedDocument& document,
                        std::u16string_view id,

@@ -23,7 +23,6 @@
 #include "mitto/dom/html_element.h"
 #include "mitto/dom/html_form_control_element.h"
 #include "mitto/dom/html_frame_owner_element.h"
-#include "mitto/dom/html_media_element.h"
 #include "mitto/dom/html_plugin_element.h"
 #include "mitto/dom/listed_element.h"
 #include "v8/include/cppgc/member.h"
@@ -438,15 +437,6 @@ class HTMLTrackElement final : public HTMLElement {
   // text track it names in any case, else metadata.
   std::u16string Kind() const;
   void SetKind(const std::u16string& kind);
-};
-
-class HTMLVideoElement final : public HTMLMediaElement {
- public:
-  static HTMLVideoElement* Create(Document& document);
-
-  explicit HTMLVideoElement(Document& document);
-
-  const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
 };
 
 // The elements behind a runtime-enabled feature, which the factory makes only

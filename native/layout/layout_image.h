@@ -75,12 +75,14 @@ class LayoutImage : public LayoutReplaced {
                       const ComputedStyle& new_style) override;
   void WillBeDestroyed() override;
 
+  // As the image last gave it, or a derived class.
+  PhysicalNaturalSizingInfo natural_dimensions_;
+
  private:
   // Whether it is another one than before.
   bool UpdateNaturalSizeIfNeeded();
   bool NeedsLayoutOnNaturalSizeChange() const;
 
-  PhysicalNaturalSizingInfo natural_dimensions_;
   cppgc::Member<LayoutImageResource> image_resource_;
   float image_device_pixel_ratio_ = 1;
   bool is_generated_content_ = false;

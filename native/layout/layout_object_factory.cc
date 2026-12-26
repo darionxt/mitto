@@ -156,6 +156,7 @@
 #include "mitto/dom/element.h"
 #include "mitto/dom/html_canvas_element.h"
 #include "mitto/dom/html_elements.h"
+#include "mitto/dom/html_video_element.h"
 #include "mitto/dom/html_frame_owner_element.h"
 #include "mitto/dom/html_image_element.h"
 #include "mitto/dom/html_input_element.h"

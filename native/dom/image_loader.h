@@ -68,6 +68,7 @@ class Element;
 class HTMLImageElement;
 class HTMLInputElement;
 class HTMLPlugInElement;
+class HTMLVideoElement;
 class LayoutImageResource;
 class SVGImageElement;
 class Window;
@@ -93,6 +94,8 @@ class ImageLoader final : public cppgc::GarbageCollected<ImageLoader>,
   explicit ImageLoader(HTMLInputElement& element);
   // An object's or an embed's.
   explicit ImageLoader(HTMLPlugInElement& element);
+  // A video's, of its poster, which fires no events.
+  explicit ImageLoader(HTMLVideoElement& element);
   ImageLoader(const ImageLoader&) = delete;
   ImageLoader& operator=(const ImageLoader&) = delete;
   ~ImageLoader();
@@ -154,6 +157,7 @@ class ImageLoader final : public cppgc::GarbageCollected<ImageLoader>,
     kInput,
     kObject,
     kEmbed,
+    kVideo,
   };
 
   // Blink's LazyImageLoadState.
@@ -201,8 +205,8 @@ class ImageLoader final : public cppgc::GarbageCollected<ImageLoader>,
   bool IsDocumentActive() const;
   // What the element gives, as Blink asks it of Element and of
   // HTMLImageElement: the URL srcset chose or src for an img, href for an
-  // SVG image, data for an object, src for an image input and an embed, and
-  // the attributes of the request, which any element has.
+  // SVG image, data for an object, src for an image input and an embed, poster
+  // for a video, and the attributes of the request, which any element has.
   std::optional<std::u16string> ImageSourceURL() const;
   bool HasLazyLoadingAttribute() const;
   void DispatchLoadEvent();

@@ -44,6 +44,7 @@
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/html_parser_idioms.h"
 #include "mitto/dom/html_plugin_element.h"
+#include "mitto/dom/html_video_element.h"
 #include "mitto/dom/resource_fetcher.h"
 #include "mitto/dom/style_version.h"
 #include "mitto/dom/svg_image_element.h"
@@ -238,6 +239,9 @@ ImageLoader::ImageLoader(HTMLPlugInElement& element)
       kind_(element.HasHTMLTagName(u"object") ? ElementKind::kObject
                                               : ElementKind::kEmbed) {}
 
+ImageLoader::ImageLoader(HTMLVideoElement& element)
+    : element_(&element), kind_(ElementKind::kVideo) {}
+
 ImageLoader::~ImageLoader() = default;
 
 void ImageLoader::Trace(cppgc::Visitor* visitor) const {
@@ -277,6 +281,8 @@ std::optional<std::u16string> ImageLoader::ImageSourceURL() const {
       const std::u16string* const data = element_->FindAttribute(u"data");
       return data ? std::optional<std::u16string>(*data) : std::nullopt;
     }
+    case ElementKind::kVideo:
+      return static_cast<const HTMLVideoElement&>(*element_).ImageSourceURL();
   }
   NOTREACHED();
 }
@@ -289,6 +295,10 @@ bool ImageLoader::HasLazyLoadingAttribute() const {
 }
 
 void ImageLoader::DispatchLoadEvent() {
+  // HTMLImageLoader's ShouldSkipEventDispatch(): a poster fires no events.
+  if (kind_ == ElementKind::kVideo) {
+    return;
+  }
   if (IsPluginElement()) {
     // HTMLImageLoader::DispatchLoadEvent(): an object takes a status of 400
     // or more for an error.
@@ -318,6 +328,9 @@ void ImageLoader::DispatchLoadEvent() {
 }
 
 void ImageLoader::DispatchErrorEvent() {
+  if (kind_ == ElementKind::kVideo) {
+    return;
+  }
   if (IsPluginElement()) {
     static_cast<HTMLPlugInElement&>(*element_).DispatchErrorEvent();
     return;
@@ -347,9 +360,10 @@ GURL ImageLoader::ImageSourceToUrl(
 }
 
 bool ImageLoader::ShouldLoadImmediately(const GURL& url) const {
-  // An object's and an embed's image loads at once, with no microtask, as
-  // Blink loads them and a video's poster.
-  return IsInListOfAvailableImages(url) || IsPluginElement();
+  // An object's and an embed's image and a video's poster load at once, with no
+  // microtask.
+  return IsInListOfAvailableImages(url) || IsPluginElement() ||
+         kind_ == ElementKind::kVideo;
 }
 
 bool ImageLoader::IsInListOfAvailableImages(const GURL& url) const {

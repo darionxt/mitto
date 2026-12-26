@@ -27,7 +27,8 @@
 #include "mitto/layout/layout_media.h"
 
 #include "mitto/bindings/script_wrappable.h"
-#include "mitto/dom/html_elements.h"
+#include "mitto/dom/html_media_element.h"
+#include "mitto/dom/html_video_element.h"
 #include "mitto/layout/layout_image_resource.h"
 
 namespace mitto {
@@ -46,8 +47,41 @@ const char* LayoutVideo::GetName() const {
   return "LayoutVideo";
 }
 
+void LayoutVideo::NaturalSizeChanged() {
+  // Blink asks whether the poster still shows, which it always does here.
+  LayoutMedia::NaturalSizeChanged();
+  UpdateNaturalSize();
+}
+
+void LayoutVideo::UpdateNaturalSize() {
+  const PhysicalNaturalSizingInfo sizing_info = GetNaturalDimensions();
+  if (sizing_info == natural_dimensions_) {
+    return;
+  }
+  natural_dimensions_ = sizing_info;
+
+  SetIntrinsicLogicalWidthsDirty();
+  SetNeedsLayout();
+}
+
 PhysicalNaturalSizingInfo LayoutVideo::GetNaturalDimensions() const {
+  // With no film, the poster is what shows, if there is one and it hasn't
+  // failed, as one has whose URL doesn't parse. Until it loads, its size is 0
+  // by 0.
+  if (VideoElement().PosterImageURL().is_valid() &&
+      !ImageResource()->ErrorOccurred()) {
+    return LayoutMedia::GetNaturalDimensions();
+  }
   return PhysicalNaturalSizingInfo::None();
+}
+
+void LayoutVideo::ImageChanged() {
+  LayoutMedia::ImageChanged();
+  UpdateNaturalSize();
+}
+
+const HTMLVideoElement& LayoutVideo::VideoElement() const {
+  return static_cast<const HTMLVideoElement&>(*GetElement());
 }
 
 }  // namespace mitto

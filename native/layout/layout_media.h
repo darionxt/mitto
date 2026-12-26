@@ -45,15 +45,25 @@ class LayoutMedia : public LayoutImage {
   const char* GetName() const override;
 };
 
-// The box of a <video>, whose natural size is its film's in Blink. No film
-// loads here, so it has none, as one whose film has no size yet.
+// The box of a <video>, whose natural size is its poster's, for as long as it
+// shows that, and then its film's in Blink. No film loads here, so one without
+// a poster has no natural size, as one whose film has none yet.
 class LayoutVideo final : public LayoutMedia {
  public:
   explicit LayoutVideo(HTMLVideoElement* element);
 
   const char* GetName() const override;
 
+  // The element calls it too as it gets the box, as Blink's
+  // UpdateFromElement() does.
+  void UpdateNaturalSize();
+
   PhysicalNaturalSizingInfo GetNaturalDimensions() const override;
+  void NaturalSizeChanged() override;
+  void ImageChanged() override;
+
+ private:
+  const HTMLVideoElement& VideoElement() const;
 };
 
 }  // namespace mitto

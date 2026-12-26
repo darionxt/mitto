@@ -98,7 +98,6 @@
 #include "mitto/bindings/v8_html_time_element.h"
 #include "mitto/bindings/v8_html_track_element.h"
 #include "mitto/bindings/v8_html_user_media_element.h"
-#include "mitto/bindings/v8_html_video_element.h"
 #include "mitto/dom/character_data.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element_internals.h"
@@ -761,18 +760,6 @@ HTMLTrackElement::HTMLTrackElement(Document& document)
 
 const bindings::WrapperTypeInfo* HTMLTrackElement::GetWrapperTypeInfo() const {
   return &bindings::V8HTMLTrackElement::kWrapperTypeInfo;
-}
-
-// static
-HTMLVideoElement* HTMLVideoElement::Create(Document& document) {
-  return bindings::MakeGarbageCollected<HTMLVideoElement>(document);
-}
-
-HTMLVideoElement::HTMLVideoElement(Document& document)
-    : HTMLMediaElement(document, u"video") {}
-
-const bindings::WrapperTypeInfo* HTMLVideoElement::GetWrapperTypeInfo() const {
-  return &bindings::V8HTMLVideoElement::kWrapperTypeInfo;
 }
 
 // static
