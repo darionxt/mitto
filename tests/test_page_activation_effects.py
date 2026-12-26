@@ -86,8 +86,8 @@ def _user_of(server: RecordingServer, path: str) -> list[str | None]:
             "?1",
             False,
         ),
-        # A window that opened first has used it up.
-        ("""<div id="t" onclick="open('/popup'); location.href = '/next'"></div>""", "/next", None, False),
+        # A window that opened first has used it up. A listener in the markup has the document's open() for its own.
+        ("""<div id="t" onclick="window.open('/popup'); location.href = '/next'"></div>""", "/next", None, False),
     ],
     ids=["a link", "a button", "location", "a script's click", "a script's submission", "after a window"],
 )
@@ -127,7 +127,7 @@ def test_a_navigation_within_the_document_leaves_the_activation(
 
 
 def test_a_click_opens_one_window(session: mitto.Session, server: RecordingServer) -> None:
-    script = "[open('/popup') !== null, navigator.userActivation.isActive, open('/second') !== null]"
+    script = "[window.open('/popup') !== null, navigator.userActivation.isActive, window.open('/second') !== null]"
     server.page("/popup", _PAGE)
     server.page("/second", _PAGE)
     markup = f"""<button id="t" onclick="window.opened = {script}">t</button>"""
