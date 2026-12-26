@@ -32,6 +32,7 @@
 #include "mitto/dom/typing_command.h"
 
 #include <optional>
+#include <string>
 
 #include "base/check.h"
 #include "base/notreached.h"
@@ -129,6 +130,11 @@ TypingCommand::TypingCommand(Document& document,
     : CompositeEditCommand(document), type_(type), granularity_(granularity) {}
 
 TypingCommand::~TypingCommand() = default;
+
+std::optional<std::u16string> TypingCommand::TextDataForInputEvent() const {
+  return Commands().empty() ? std::u16string()
+                            : Commands().back()->TextDataForInputEvent();
+}
 
 // static
 void TypingCommand::DeleteSelection(Document& document) {
