@@ -53,6 +53,18 @@ ScrollPromiseResolver::CreateActiveScrollTracker() {
   return std::make_unique<ActiveScrollTracker>(*this);
 }
 
+ScrollableArea::ScrollCallback ScrollPromiseResolver::CreateScrollCallback() {
+  return base::BindOnce(
+      [](std::unique_ptr<ActiveScrollTracker> tracker,
+         ScrollableArea::ScrollCompletionMode mode) {
+        if (mode ==
+            ScrollableArea::ScrollCompletionMode::kInterruptedByScroll) {
+          tracker->MarkInterrupted();
+        }
+      },
+      CreateActiveScrollTracker());
+}
+
 v8::Local<v8::Promise> ScrollPromiseResolver::CreateScriptPromise() {
   CHECK(!script_promise_is_created_);
   script_promise_is_created_ = true;

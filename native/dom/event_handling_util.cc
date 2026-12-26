@@ -25,6 +25,18 @@
 //           (C) 2000 Stefan Schimanski (1Stein@gmx.de)
 // Copyright (C) 2004, 2005, 2006, 2009 Apple Inc. All rights reserved.
 // Copyright (C) Research In Motion Limited 2011. All rights reserved.
+// Copyright (C) 1998, 1999 Torben Weis <weis@kde.org>
+//                     1999 Lars Knoll <knoll@kde.org>
+//                     1999 Antti Koivisto <koivisto@kde.org>
+//                     2000 Simon Hausmann <hausmann@kde.org>
+//                     2000 Stefan Schimanski <1Stein@gmx.de>
+//                     2001 George Staikos <staikos@kde.org>
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc. All
+// rights reserved.
+// Copyright (C) 2005 Alexey Proskuryakov <ap@nypop.com>
+// Copyright (C) 2008 Nokia Corporation and/or its subsidiary(-ies)
+// Copyright (C) 2008 Eric Seidel <eric@webkit.org>
+// Copyright (C) 2008 Google Inc.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -46,6 +58,7 @@
 #include <stddef.h>
 
 #include <algorithm>
+#include <vector>
 
 #include "mitto/dom/animation_frame_controller.h"
 #include "mitto/dom/document.h"
@@ -103,15 +116,45 @@ bool DidFirstLayout(const Document& document) {
   return document.DidFirstLayout() || (frames && frames->HasHadTimeForFrame());
 }
 
-// Whether a frame under `frame` is in another process than its parent.
-bool HasRemoteFrames(const Frame& frame) {
-  for (size_t i = 0; i < frame.ChildCount(); ++i) {
-    Frame* const child = frame.ChildAt(i);
-    if (child && (&LocalRootOf(*child) == child || HasRemoteFrames(*child))) {
-      return true;
-    }
+// LocalFrame::IsLocalRoot(): whether no frame around `frame` is in its process.
+bool IsLocalRoot(const Frame& frame) {
+  const Frame* const parent = frame.Parent();
+  if (!parent) {
+    return true;
   }
-  return false;
+  const Window* const window = frame.DomWindow();
+  const Window* const parent_window = parent->DomWindow();
+  return window && parent_window &&
+         !IsInSameProcess(window->Process(), parent_window->Process());
+}
+
+// The point of the viewport of `frame` that is at `point_in_parent` of the
+// viewport around it.
+gfx::PointF ConvertFromParent(const Frame& frame,
+                              const gfx::PointF& point_in_parent) {
+  const HTMLFrameOwnerElement* const owner = frame.Owner();
+  const auto* const box =
+      owner ? DynamicTo<LayoutBox>(owner->GetLayoutObject()) : nullptr;
+  if (!box) {
+    return point_in_parent;
+  }
+  // LayoutEmbeddedContent::EmbeddedContentFromBorderBox(): without the borders
+  // and the padding.
+  return AbsoluteToLocalPoint(*box, point_in_parent) -
+         gfx::Vector2dF(PhysicalContentBoxRect(*box).offset);
+}
+
+// The other way.
+gfx::PointF ConvertToParent(const Frame& frame,
+                            const gfx::PointF& point_in_frame) {
+  const HTMLFrameOwnerElement* const owner = frame.Owner();
+  const auto* const box =
+      owner ? DynamicTo<LayoutBox>(owner->GetLayoutObject()) : nullptr;
+  return box ? LocalToAbsolutePoint(
+                   *box,
+                   point_in_frame +
+                       gfx::Vector2dF(PhysicalContentBoxRect(*box).offset))
+             : point_in_frame;
 }
 
 }  // namespace
@@ -151,6 +194,9 @@ Node& OriginatingNodeOf(Node& node) {
   Node* origin = &node;
   while (origin->GetPseudoId() != kPseudoIdNone) {
     origin = origin->BoxState().parent.Get();
+    if (!origin) {
+      return node;
+    }
   }
   return *origin;
 }
@@ -160,57 +206,49 @@ Document* DocumentOf(const Frame& frame) {
   return window && window->HasDocument() ? window->Document() : nullptr;
 }
 
-Frame& LocalRootOf(Frame& frame) {
-  Frame* root = &frame;
-  while (Frame* const parent = root->Parent()) {
-    const Window* const window = root->DomWindow();
-    const Window* const parent_window = parent->DomWindow();
-    if (window && parent_window &&
-        !IsInSameProcess(window->Process(), parent_window->Process())) {
-      break;
-    }
-    root = parent;
-  }
-  return *root;
-}
-
 bool IsInDocument(Node* node) {
   return node && OriginatingNodeOf(*node).IsConnected();
 }
 
+Frame& LocalRootOf(Frame& frame) {
+  Frame* root = &frame;
+  while (!IsLocalRoot(*root)) {
+    root = root->Parent();
+  }
+  return *root;
+}
+
 gfx::PointF ConvertFromRootFrame(const Frame& frame,
                                  const gfx::PointF& point_in_root_frame) {
+  return IsLocalRoot(frame)
+             ? point_in_root_frame
+             : ConvertFromParent(
+                   frame,
+                   ConvertFromRootFrame(*frame.Parent(), point_in_root_frame));
+}
+
+gfx::PointF ConvertFromWindow(const Frame& frame,
+                              const gfx::PointF& point_in_window) {
   const Frame* const parent = frame.Parent();
-  const HTMLFrameOwnerElement* const owner = frame.Owner();
-  if (!parent || !owner) {
-    return point_in_root_frame;
-  }
-  const gfx::PointF point_in_parent =
-      ConvertFromRootFrame(*parent, point_in_root_frame);
-  const auto* const box = DynamicTo<LayoutBox>(owner->GetLayoutObject());
-  if (!box) {
-    return point_in_parent;
-  }
-  // LayoutEmbeddedContent::EmbeddedContentFromBorderBox(): without the borders
-  // and the padding.
-  return AbsoluteToLocalPoint(*box, point_in_parent) -
-         gfx::Vector2dF(PhysicalContentBoxRect(*box).offset);
+  return parent ? ConvertFromParent(frame,
+                                    ConvertFromWindow(*parent, point_in_window))
+                : point_in_window;
 }
 
 gfx::PointF ConvertToRootFrame(const Frame& frame,
                                const gfx::PointF& point_in_frame) {
+  return IsLocalRoot(frame)
+             ? point_in_frame
+             : ConvertToRootFrame(*frame.Parent(),
+                                  ConvertToParent(frame, point_in_frame));
+}
+
+gfx::PointF ConvertToWindow(const Frame& frame,
+                            const gfx::PointF& point_in_frame) {
   const Frame* const parent = frame.Parent();
-  const HTMLFrameOwnerElement* const owner = frame.Owner();
-  if (!parent || !owner) {
-    return point_in_frame;
-  }
-  const auto* const box = DynamicTo<LayoutBox>(owner->GetLayoutObject());
-  return ConvertToRootFrame(
-      *parent,
-      box ? LocalToAbsolutePoint(
-                *box, point_in_frame +
-                          gfx::Vector2dF(PhysicalContentBoxRect(*box).offset))
-          : point_in_frame);
+  return parent
+             ? ConvertToWindow(*parent, ConvertToParent(frame, point_in_frame))
+             : point_in_frame;
 }
 
 HitTestResult PerformMouseEventHitTest(
@@ -276,13 +314,41 @@ void RunInContextOf(const Frame& frame,
   run(*document);
 }
 
+bool HasRemoteFrames(const Frame& frame) {
+  for (size_t i = 0; i < frame.ChildCount(); ++i) {
+    Frame* const child = frame.ChildAt(i);
+    if (child && (IsLocalRoot(*child) || HasRemoteFrames(*child))) {
+      return true;
+    }
+  }
+  return false;
+}
+
+gfx::PointF PositionIn(Frame& local_root, const gfx::PointF& place) {
+  // The innermost comes last, once those around it have their places.
+  std::vector<const Frame*> parents;
+  for (const Frame* parent = local_root.Parent(); parent;
+       parent = parent->Parent()) {
+    parents.push_back(parent);
+  }
+  while (!parents.empty()) {
+    RunInContextOf(*parents.back(),
+                   [](Document& document) { document.UpdateStyleAndLayout(); });
+    parents.pop_back();
+  }
+  return ConvertFromWindow(local_root, place);
+}
+
 Frame& FindFrameAt(Frame& top, const gfx::PointF& place) {
   Frame* frame = &top;
   while (frame->ChildCount() > 0) {
+    const gfx::PointF place_in_root_frame =
+        PositionIn(LocalRootOf(*frame), place);
     Frame* subframe = nullptr;
     RunInContextOf(*frame, [&](Document& document) {
       subframe = GetTargetSubframe(PerformMouseEventHitTest(
-          document, place, HitTestRequest::kReadOnly | HitTestRequest::kMove));
+          document, place_in_root_frame,
+          HitTestRequest::kReadOnly | HitTestRequest::kMove));
     });
     if (!subframe) {
       break;
