@@ -1,0 +1,1 @@
+- A Page, whose API stays private, reports a Known Gap for reads of its geometry while a block with `text-fit` holds lines, as Chrome 157 scales their text and a Page does not ([runtime.md](docs/runtime.md#lines-of-text)).

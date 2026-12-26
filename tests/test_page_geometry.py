@@ -162,6 +162,9 @@ _READS = (
         ("<div style='display: grid'><p id=target></p></div>", ()),
         # Layout only stands in for that of a table.
         ("<div style='display: table'><p id=target></p></div>", _READS),
+        # Layout does not fit text yet. In a block with a float, Chrome does not either.
+        ("<p id=target style='text-fit: grow'>text</p>", _READS),
+        ("<p id=target style='text-fit: grow'>text<b style='float: left'></b></p>", ()),
         ("<div style='position: absolute'><p id=target></p></div>", ()),
         ("<div style='position: sticky; top: 0'><p id=target></p></div>", ()),
         # A transform of an anchor, or around it, does not count.
