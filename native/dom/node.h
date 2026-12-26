@@ -174,7 +174,7 @@ class Node : public EventTarget {
   bool IsEqualNode(Node* other) const;
   bool IsSameNode(Node* other) const { return other == this; }
   uint16_t CompareDocumentPosition(Node* other) const;
-  bool Contains(Node* other) const;
+  bool Contains(const Node* other) const;
   std::optional<std::u16string> LookupPrefix(
       const std::optional<std::u16string>& namespace_uri) const;
   std::optional<std::u16string> LookupNamespaceURI(

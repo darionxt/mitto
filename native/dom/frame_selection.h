@@ -112,6 +112,10 @@
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
 
+namespace gfx {
+class Point;
+}
+
 namespace mitto {
 
 class CharacterData;

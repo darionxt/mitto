@@ -96,7 +96,6 @@
 #include "mitto/layout/inline/inline_caret_position.h"
 #include "mitto/layout/layout_block.h"
 #include "mitto/layout/layout_object.h"
-#include "mitto/layout/layout_replaced.h"
 #include "mitto/layout/layout_view.h"
 #include "mitto/layout/map_coordinates.h"
 #include "mitto/layout/paint_layer.h"

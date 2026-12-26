@@ -82,13 +82,13 @@ PositionInFlatTree EndOfEditableContent(const PositionInFlatTree& position);
 // The start of the next word and of the word before.
 PositionInFlatTree NextWordPosition(const PositionInFlatTree& start);
 PositionInFlatTree PreviousWordPosition(const PositionInFlatTree& start);
-// The ends of the word that `position` is in, or of the one after it where it
-// is between two. Spaces and marks count as words.
-// The word that a place between two of them is in.
+// The word that a place between two of them is in. Spaces and marks count as
+// words.
 enum class WordSide : uint8_t {
   kNextWordIfOnBoundary,
   kPreviousWordIfOnBoundary,
 };
+// The ends of the word that `position` is in.
 PositionInFlatTree StartOfWordPosition(
     const PositionInFlatTree& position,
     WordSide side = WordSide::kNextWordIfOnBoundary);

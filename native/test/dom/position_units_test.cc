@@ -65,10 +65,18 @@ std::string Go(PositionFunction function, std::u16string_view body) {
 }
 
 std::string StartOfWord(std::u16string_view body) {
-  return Go(StartOfWordPosition, body);
+  return Go(
+      [](const PositionInFlatTree& position) {
+        return StartOfWordPosition(position);
+      },
+      body);
 }
 std::string EndOfWord(std::u16string_view body) {
-  return Go(EndOfWordPosition, body);
+  return Go(
+      [](const PositionInFlatTree& position) {
+        return EndOfWordPosition(position);
+      },
+      body);
 }
 
 // Where a caret that goes there stands.

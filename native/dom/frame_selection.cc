@@ -79,7 +79,7 @@
 
 #include <algorithm>
 #include <optional>
-#include <string_view>
+#include <string>
 
 #include "base/notreached.h"
 #include "mitto/bindings/dictionaries.h"
@@ -475,7 +475,7 @@ void FrameSelection::SetSelection(const SelectionInDomTree& selection,
 void FrameSelection::MaybeNotifyEventHandlerForSelectionChange() {
   const Window* const window = GetDocument().DefaultView();
   if (const Event* const event = window ? window->CurrentEvent() : nullptr) {
-    const std::u16string_view type = event->Type();
+    const std::u16string type = event->Type();
     if (type == u"mouseup" || type == u"click" || type == u"pointerup" ||
         type == u"touchend") {
       return;

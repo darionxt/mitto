@@ -658,7 +658,7 @@ uint16_t Node::CompareDocumentPosition(Node* other) const {
   return kDocumentPositionFollowing;
 }
 
-bool Node::Contains(Node* other) const {
+bool Node::Contains(const Node* other) const {
   return other && IsInclusiveAncestorOf(*other);
 }
 
