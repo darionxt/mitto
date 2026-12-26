@@ -455,7 +455,7 @@ bool LayoutSVGShape::NodeAtPoint(HitTestResult& result,
                                  const HitTestLocation& hit_test_location,
                                  const PhysicalOffset& accumulated_offset,
                                  HitTestPhase phase) {
-  DCHECK_EQ(accumulated_offset, PhysicalOffset());
+  DCHECK(accumulated_offset == PhysicalOffset());
   // We only draw in the foreground phase, so we only hit-test then.
   if (phase != HitTestPhase::kForeground) {
     return false;

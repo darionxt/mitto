@@ -865,12 +865,11 @@ class SVGPathElement final : public SVGGeometryElement {
       bindings::ExceptionState& exception_state) override;
   Path AsPath() override;
 
- protected:
-  bool IsGeometryAttribute(std::u16string_view local_name) const override;
-
- private:
   // The data of its `d`, from the style, or without one the attribute.
   SvgPath PathData() const;
+
+ protected:
+  bool IsGeometryAttribute(std::u16string_view local_name) const override;
 };
 
 class SVGPatternElement final : public SVGElement {

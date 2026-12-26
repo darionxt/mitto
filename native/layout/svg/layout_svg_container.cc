@@ -126,7 +126,7 @@ bool LayoutSVGContainer::NodeAtPoint(HitTestResult& result,
                                      const HitTestLocation& hit_test_location,
                                      const PhysicalOffset& accumulated_offset,
                                      HitTestPhase phase) {
-  DCHECK_EQ(accumulated_offset, PhysicalOffset());
+  DCHECK(accumulated_offset == PhysicalOffset());
   const TransformedHitTestLocation local_location(hit_test_location,
                                                   LocalToSVGParentTransform());
   if (!local_location) {

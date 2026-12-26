@@ -23,7 +23,7 @@
 #ifndef MITTO_LAYOUT_POINTER_EVENTS_HIT_RULES_H_
 #define MITTO_LAYOUT_POINTER_EVENTS_HIT_RULES_H_
 
-#include "mitto/style/computed_style_constants.h"
+#include "mitto/css/computed_style_base_constants.h"
 
 namespace mitto {
 
