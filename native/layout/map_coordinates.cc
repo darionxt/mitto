@@ -132,7 +132,10 @@
 #include "mitto/geometry/path_builder.h"
 #include "mitto/layout/block_break_token.h"
 #include "mitto/layout/casting.h"
+#include "mitto/layout/fragmentation_utils.h"
 #include "mitto/layout/geometry/contoured_border_geometry.h"
+#include "mitto/layout/geometry/logical_rect.h"
+#include "mitto/layout/geometry/writing_mode_converter.h"
 #include "mitto/layout/inline/fragment_item.h"
 #include "mitto/layout/inline/inline_cursor.h"
 #include "mitto/layout/inline/offset_mapping.h"
@@ -181,12 +184,6 @@ PhysicalOffset StickyPositionOffset(const LayoutObject& object) {
   const StickyPosition* const sticky_position =
       box ? box->GetStickyPosition() : nullptr;
   return sticky_position ? sticky_position->Offset() : PhysicalOffset();
-}
-
-// LayoutBox::PaddingOutsets(): the padding that layout gave the box.
-PhysicalBoxStrut PaddingOutsets(const LayoutBox& box) {
-  return box.PhysicalFragmentCount() ? box.GetPhysicalFragment(0)->Padding()
-                                     : PhysicalBoxStrut();
 }
 
 bool IsTableOrTableCell(const Node& node) {
@@ -312,9 +309,7 @@ PhysicalOffset AdjustedPositionRelativeTo(const LayoutBoxModelObject& object,
   return reference_point;
 }
 
-// LayoutBox::BoundingBoxRelativeToFirstFragment(). A box has one fragment
-// until boxes break across fragmentainers, whose later ones Blink places from
-// the first.
+// LayoutBox::BoundingBoxRelativeToFirstFragment().
 PhysicalRect BoundingBoxRelativeToFirstFragment(const LayoutBox& box) {
   if (const auto* const column = DynamicTo<LayoutTableColumn>(box)) {
     return PhysicalRect(PhysicalOffset(), column->SizeAlongSections());
@@ -323,7 +318,7 @@ PhysicalRect BoundingBoxRelativeToFirstFragment(const LayoutBox& box) {
   for (size_t i = 0; i < box.PhysicalFragmentCount(); ++i) {
     const PhysicalBoxFragment& fragment = *box.GetPhysicalFragment(i);
     bounding_rect.UniteEvenIfEmpty(
-        PhysicalRect(PhysicalOffset(), fragment.Size()));
+        PhysicalRect(OffsetFromFirstFragment(box, i), fragment.Size()));
     if (const BlockBreakToken* break_token = fragment.GetBreakToken()) {
       if (break_token->IsAtBlockEnd()) {
         // Ignore subsequent fragments that are just there to hold overflowing
@@ -336,6 +331,14 @@ PhysicalRect BoundingBoxRelativeToFirstFragment(const LayoutBox& box) {
 }
 
 }  // namespace
+
+PhysicalOffset OffsetFromFirstFragment(const LayoutBox& box, size_t index) {
+  if (index == 0) {
+    return PhysicalOffset();
+  }
+  return box.GetPhysicalFragment(index)->OffsetFromRootFragmentationContext() -
+         box.GetPhysicalFragment(0)->OffsetFromRootFragmentationContext();
+}
 
 PhysicalOffset OffsetFromContainer(const LayoutObject& object,
                                    const LayoutObject& container) {
@@ -659,18 +662,36 @@ bool HasKnownGapOfMotionPath(const LayoutObject& object) {
   return CssRayValue::Is(path_value) || CssUriValue::Is(path_value);
 }
 
+namespace {
+
+gfx::Transform TransformAround(const LayoutBox& box,
+                               const PhysicalRect& reference_box) {
+  gfx::Transform transform;
+  ApplyTransform(box.Style(), transform, &box, gfx::RectF(reference_box),
+                 ComputedStyle::kIncludeTransformOperations,
+                 ComputedStyle::kIncludeTransformOrigin,
+                 ComputedStyle::kIncludeMotionPath,
+                 ComputedStyle::kIncludeIndependentTransformProperties);
+  return transform;
+}
+
+}  // namespace
+
 std::optional<gfx::Transform> LayerTransform(const LayoutObject& object) {
   if (!HasTransform(object)) {
     return std::nullopt;
   }
   const auto& box = To<LayoutBox>(object);
-  gfx::Transform transform;
-  ApplyTransform(
-      box.Style(), transform, &box, gfx::RectF(ComputeReferenceBox(box)),
-      ComputedStyle::kIncludeTransformOperations,
-      ComputedStyle::kIncludeTransformOrigin, ComputedStyle::kIncludeMotionPath,
-      ComputedStyle::kIncludeIndependentTransformProperties);
-  return transform;
+  return TransformAround(box, ComputeReferenceBox(box));
+}
+
+std::optional<gfx::Transform> LayerTransform(
+    const PhysicalBoxFragment& fragment) {
+  const auto& box = To<LayoutBox>(*fragment.GetLayoutObject());
+  if (!HasTransform(box)) {
+    return std::nullopt;
+  }
+  return TransformAround(box, ComputeReferenceBox(fragment));
 }
 
 namespace {
@@ -1164,14 +1185,13 @@ void QuadsInAncestor(const LayoutObject& object,
     }
     return;
   }
-  // LayoutBox::QuadsInAncestorInternal(): the border box of each fragment, of
-  // which a box has one until boxes break across fragmentainers, whose later
-  // ones Blink places from the first.
+  // LayoutBox::QuadsInAncestorInternal(): the border box of each fragment.
   if (const auto* box = DynamicTo<LayoutBox>(object)) {
-    if (box->PhysicalFragmentCount()) {
+    for (size_t i = 0; i < box->PhysicalFragmentCount(); ++i) {
       quads.push_back(LocalRectToAncestorQuad(
           object,
-          PhysicalRect(PhysicalOffset(), box->GetPhysicalFragment(0)->Size()),
+          PhysicalRect(OffsetFromFirstFragment(*box, i),
+                       box->GetPhysicalFragment(i)->Size()),
           ancestor, mode));
     }
   }
@@ -1217,7 +1237,7 @@ PhysicalRect PhysicalBorderBoxRect(const LayoutBox& box) {
 
 PhysicalRect PhysicalContentBoxRect(const LayoutBox& box) {
   PhysicalRect rect = box.PhysicalPaddingBoxRect();
-  rect.Contract(PaddingOutsets(box));
+  rect.Contract(box.PaddingOutsets());
   rect.size.ClampNegativeToZero();
   return rect;
 }
@@ -1721,7 +1741,7 @@ PhysicalRect BoxOverflowClipRect(const LayoutBox& box) {
         case StyleOverflowClipMargin::ReferenceBox::kPaddingBox:
           break;
         case StyleOverflowClipMargin::ReferenceBox::kContentBox:
-          clip_rect.Contract(PaddingOutsets(box));
+          clip_rect.Contract(box.PaddingOutsets());
           break;
       }
       clip_rect.Inflate(LayoutUnit(margin.GetMargin()));
@@ -1769,6 +1789,45 @@ PhysicalRect OverflowClipRect(const LayoutBox& box) {
     return TableOverflowClipRect(*table);
   }
   return BoxOverflowClipRect(box);
+}
+
+PhysicalRect OverflowClipRect(const PhysicalBoxFragment& fragment) {
+  const auto& box = To<LayoutBox>(*fragment.GetLayoutObject());
+  PhysicalRect clip_rect = OverflowClipRect(box);
+  const BlockBreakToken* const incoming_break_token =
+      FindPreviousBreakToken(fragment);
+  if (!incoming_break_token && !fragment.GetBreakToken()) {
+    return clip_rect;
+  }
+
+  // Clip the stitched box clip rectangle against the bounds of the fragment.
+  const WritingDirectionMode writing_direction =
+      fragment.Style().GetWritingDirection();
+  const WritingModeConverter converter(writing_direction, box.StitchedSize());
+  LogicalOffset stitched_offset;
+  if (incoming_break_token) {
+    stitched_offset.block_offset = incoming_break_token->ConsumedBlockSize();
+  }
+  const PhysicalRect physical_fragment_rect = converter.ToPhysical(LogicalRect(
+      stitched_offset,
+      ToLogicalSize(fragment.Size(), writing_direction.GetWritingMode())));
+
+  PhysicalRect overflow_physical_fragment_rect = physical_fragment_rect;
+  const OverflowClipAxes overflow_clip = box.GetOverflowClipAxes();
+  if (overflow_clip != kOverflowClipBothAxis) {
+    ApplyVisibleOverflowToClipRect(overflow_clip,
+                                   overflow_physical_fragment_rect);
+  } else if (box.ShouldApplyOverflowClipMargin()) {
+    overflow_physical_fragment_rect.Expand(
+        fragment.OverflowClipMarginOutsets());
+  }
+
+  // Clip against the fragment's bounds.
+  clip_rect.Intersect(overflow_physical_fragment_rect);
+
+  // Make the clip rectangle relative to the fragment.
+  clip_rect.offset -= physical_fragment_rect.offset;
+  return clip_rect;
 }
 
 PhysicalRect CSSClipRect(const LayoutBox& box) {

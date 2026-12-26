@@ -39,9 +39,11 @@ class AnchorEvaluatorImpl final : public AnchorEvaluator {
   // as `container_size`, or null. `grid_layout_data` is of a grid whose layout
   // goes on, or null. `container_rect` is the padding box of the containing
   // block, and `scroll_rect` what can be scrolled to of it, if it scrolls.
+  // `actual_containing_block` is that of a box in columns, for AnchorMap::Find.
   AnchorEvaluatorImpl(const LayoutBox& query_box,
                       const AnchorMap* anchor_map,
                       const LayoutObject& containing_block,
+                      const LayoutObject* actual_containing_block,
                       const GridLayoutData* grid_layout_data,
                       WritingDirectionMode container_writing_direction,
                       const LogicalSize& container_size,
@@ -114,6 +116,7 @@ class AnchorEvaluatorImpl final : public AnchorEvaluator {
   const LayoutBox& query_box_;
   const AnchorMap* const anchor_map_;
   const LayoutObject& containing_block_;
+  const LayoutObject* const actual_containing_block_;
   const GridLayoutData* const grid_layout_data_;
   const WritingDirectionMode container_writing_direction_;
   const LogicalSize container_size_;
