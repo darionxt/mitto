@@ -102,11 +102,11 @@ TEST(SelectionGranularityTest, WordAtTheEndOfALine) {
 TEST(SelectionGranularityTest, ParagraphInATextWithoutOneAfterIt) {
   EXPECT_EQ(Paragraph(u"<div>Hello |World!</div>"),
             "<div>^Hello World!|</div>");
-  // Its spans and comments are one paragraph.
+  // Its spans are one paragraph, also around a comment, which the markup leaves
+  // out.
   EXPECT_EQ(Paragraph(u"<div><span>He|llo</span> <b>before</b><!-- c -->"
                       u"<span>after</span></div>"),
-            "<div><span>^Hello</span> <b>before</b><!-- c -->"
-            "<span>after|</span></div>");
+            "<div><span>^Hello</span> <b>before</b><span>after|</span></div>");
 }
 
 TEST(SelectionGranularityTest, SkipsWhitespace) {
