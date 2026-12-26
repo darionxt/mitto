@@ -1719,7 +1719,6 @@ Known Gaps of geometry, beside those of layout, which its values show:
 - A caret next to editable content stays where the hit puts it, where Blink's `MostBackwardCaretPosition()` and `MostForwardCaretPosition()` move it over that content.
 - A text control has no inner editor that holds its value, so no caret goes into the value, `getClientRects()` and `getBoundingClientRect()` of an `OpaqueRange` are missing, and `highlightsFromPoint()` finds no `OpaqueRange`.
 - A `StaticRange` keeps no document, so `highlightsFromPoint()` of a frame finds one that another frame's realm made with the first frame's nodes, where Chrome's finds it in neither.
-- `Range`'s `expand()`, which is Blink's own, is missing.
 - A `clip-path` that names a `<clipPath>`, a `border-shape` and a reference filter do not narrow what takes hits.
 - A hit on a `corner-shape` other than `round` can miss an overlap of the outline and the point's pixel that is thinner than 1/512 of the pixel, or of the box where a projection makes the pixel larger than that, as Skia's path operations, which Blink asks, are not in the workspace's source.
 - A box that can be resized and has no scrollbars takes hits on a resizer as wide as its scrollbars would be, where Chrome's is as wide as `scrollbar-width: auto` gives.
