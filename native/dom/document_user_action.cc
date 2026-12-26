@@ -105,6 +105,7 @@
 #include "mitto/dom/event_handling_util.h"
 #include "mitto/dom/frame.h"
 #include "mitto/dom/layout_tree_builder_traversal.h"
+#include "mitto/style/computed_style_constants.h"
 
 namespace mitto {
 namespace {
@@ -117,6 +118,17 @@ Element* SkipDisplayNoneAncestors(Element* element) {
     }
   }
   return nullptr;
+}
+
+// The element that has the state of `element`, or null for none. A
+// pseudo-element has no state of its own that a page could see, but those
+// around it have it too. A backdrop is in the top layer itself, where the state
+// ends.
+Element* ElementWithUserActionOf(Element* element) {
+  return element && element->GetPseudoId() != kPseudoIdBackdrop
+             ? static_cast<Element*>(
+                   &event_handling_util::OriginatingNodeOf(*element))
+             : nullptr;
 }
 
 // InclusiveAncestorsForActiveOrHover(). The tree holds them all.
@@ -147,13 +159,8 @@ void Document::UpdateHoverState(Element* inner_element_in_document) {
   // current up-to-date flat/layout tree. That means the element may be
   // display:none at this point. Skip up the ancestor chain until we reach an
   // element with a layoutObject or a display:contents element.
-  //
-  // A pseudo-element has no state of its own that a page could see.
   Element* const new_hover_element = SkipDisplayNoneAncestors(
-      inner_element_in_document
-          ? static_cast<Element*>(&event_handling_util::OriginatingNodeOf(
-                *inner_element_in_document))
-          : nullptr);
+      ElementWithUserActionOf(inner_element_in_document));
 
   if (old_hover_element == new_hover_element) {
     return;

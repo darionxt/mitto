@@ -370,6 +370,7 @@ class HoverCase:
     steps: Sequence[tuple[tuple[int, int] | str, str]]
 
 
+# Recorded with CASES.
 HOVER_CASES = {
     "an element in another": HoverCase(
         '<div id="outer" style="left: 100px; top: 100px; width: 200px; height: 200px">'
@@ -450,7 +451,8 @@ HOVER_CASES = {
         "</dialog>",
         [
             ((80, 80), "html body under"),
-            ("document.querySelector('#dialog').showModal()", "dialog"),
+            # Its backdrop, which is in the top layer too.
+            ("document.querySelector('#dialog').showModal()", ""),
             ((20, 20), "dialog"),
             ("document.querySelector('#dialog').close()", "html body under"),
         ],
