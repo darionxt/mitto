@@ -440,6 +440,16 @@ def _url_cases() -> Iterator[Case]:
             "/sheets/imported.css": face_rule("y", "../fifth-imported.ttf"),
         },
     )
+    # A relative url() resolves against no sheet of a data: URL, and for a font not against the document later either.
+    unresolved = (
+        "@font-face{font-family:x;src:url(x.ttf)}@font-face{font-family:y;src:url(y.ttf),url(http://{B}/open-half.ttf)}"
+    )
+    yield Case(
+        "urls-unresolved",
+        f"<link rel=stylesheet href='data:text/css,{unresolved}'><style>{_TEXT_RULE}</style>"
+        + text_with()
+        + text_with("font-family: y, monospace"),
+    )
     for policy in ("no-referrer", "unsafe-url", "origin"):
         headers = (("Referrer-Policy", policy),)
         yield Case(

@@ -1989,6 +1989,35 @@
     ]
    ]
   },
+  "urls-unresolved": {
+   "requests": [
+    [
+     "/open-half.ttf",
+     {
+      "Origin": "{A}",
+      "Sec-Fetch-Site": "cross-site",
+      "Sec-Fetch-Mode": "cors",
+      "Sec-Fetch-Dest": "font"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{B}/open-half.ttf",
+     "css"
+    ]
+   ],
+   "value": [
+    [
+     "another",
+     "whole"
+    ],
+    [
+     "x error",
+     "y loaded"
+    ]
+   ]
+  },
   "urls-page-with-no-referrer": {
    "requests": [
     [
