@@ -44,10 +44,6 @@
 namespace mitto {
 namespace {
 
-// What Chrome says to a call in a window that has closed.
-constexpr std::string_view kContextDestroyed =
-    "Execution context was destroyed.";
-
 // How often a kLocate asks whether a scroll has ended, a frame of a display
 // apart, and how long at most.
 constexpr base::TimeDelta kScrollCheck = base::Milliseconds(16);
