@@ -1,6 +1,7 @@
 // Copyright 2014 The Chromium Authors
 // Copyright 2012 The Chromium Authors
 // Copyright 2025 The Chromium Authors
+// Copyright 2015 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 
@@ -10,6 +11,7 @@
 #include <utility>
 
 #include "base/functional/bind.h"
+#include "base/numerics/safe_conversions.h"
 #include "mitto/bindings/per_isolate_data.h"
 #include "mitto/bindings/runtime_feature_set.h"
 #include "mitto/bindings/script_wrappable.h"
@@ -22,6 +24,9 @@
 #include "mitto/dom/html_frame_owner_element.h"
 #include "mitto/dom/style_engine.h"
 #include "mitto/dom/window.h"
+#include "mitto/layout/adjust_for_absolute_zoom.h"
+#include "mitto/page_messages.h"
+#include "ui/gfx/geometry/size.h"
 #include "ui/gfx/geometry/size_f.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-isolate.h"
@@ -35,6 +40,35 @@ constexpr char16_t kChange[] = u"change";
 // Chrome's screen_info.depth_per_component for a display of 8 bits a channel,
 // which a Machine has: it holds no wide-gamut or HDR display.
 constexpr int kColorBitsPerComponent = 8;
+
+// What Chrome's bars take of a maximised window's height, in device-independent
+// pixels at every scale: a tab strip of 41 and a toolbar of 46.
+// Upstream: chrome/browser/ui/layout_constants.cc
+constexpr int kMaximisedBars = 87;
+
+// The page area of Chrome's window in CSS pixels, as Blink divides its whole
+// pixels of the display by the scale. The Machine holds window.innerHeight,
+// which rounds that, so two heights can have the same one, such as 912 and 913
+// pixels at 125% with 730. A maximised window tells which it is: its page area
+// is a whole number of device-independent pixels high, and the browser rounds
+// up what that is in pixels.
+// Upstream: content/browser/renderer_host/render_widget_host_view_base.cc
+gfx::SizeF PageAreaOf(const PageStart& start) {
+  const auto scale = static_cast<float>(start.scale);
+  gfx::Size pixels(base::ClampRound(start.viewport_width * scale),
+                   base::ClampRound(start.viewport_height * scale));
+  if (start.window_state == WindowState::kMaximised) {
+    const int height =
+        gfx::ScaleToCeiledSize(
+            gfx::Size(0, start.window_height - kMaximisedBars), scale)
+            .height();
+    if (AdjustForAbsoluteZoom::AdjustInt(height, scale) ==
+        start.viewport_height) {
+      pixels.set_height(height);
+    }
+  }
+  return gfx::ScaleSize(gfx::SizeF(pixels), 1 / scale);
+}
 
 // How large `unit` is in the initial font of `document`, in CSS pixels.
 double SizeOfInitialFont(const cppgc::WeakPersistent<Document>& document,
@@ -62,9 +96,10 @@ MediaValues MediaValuesFor(Window& window) {
   }
   MediaValues values;
   values.media_type = "screen";
-  const gfx::SizeF viewport_size = window.ViewportSize();
-  values.viewport_width = viewport_size.width();
-  values.viewport_height = viewport_size.height();
+  const gfx::SizeF viewport =
+      window.IsInFrame() ? window.ViewportSize() : PageAreaOf(start);
+  values.viewport_width = viewport.width();
+  values.viewport_height = viewport.height();
   values.device_width = start.screen_width;
   values.device_height = start.screen_height;
   // The scale times the zoom, which a Machine holds at 100%, and a frame's

@@ -99,6 +99,7 @@
 #include "mitto/dom/frame.h"
 #include "mitto/dom/frame_loader.h"
 #include "mitto/dom/frame_navigation.h"
+#include "mitto/dom/frame_scrolling.h"
 #include "mitto/dom/headers.h"
 #include "mitto/dom/highlight_registry.h"
 #include "mitto/dom/history.h"
@@ -1126,9 +1127,8 @@ gfx::Size Window::GetViewportSize() {
 }
 
 gfx::SizeF Window::ViewportSize() const {
-  return IsInFrame()
-             ? gfx::ScaleSize(gfx::SizeF(layout_size_), 1 / LayoutZoomFactor())
-             : gfx::SizeF(Start().viewport_width, Start().viewport_height);
+  DCHECK(IsInFrame());
+  return gfx::ScaleSize(gfx::SizeF(layout_size_), 1 / LayoutZoomFactor());
 }
 
 void Window::EnqueueResizeEvents() {
@@ -1285,6 +1285,15 @@ void Window::WebkitRequestFileSystem(uint16_t type,
             return DOMFileSystem::Create(origin, type)->ToV8(isolate);
           },
           origin, static_cast<DOMFileSystem::Type>(type)));
+}
+
+void Window::SetAnimationFrames(AnimationFrameController* animation_frames) {
+  animation_frames_ = animation_frames;
+  FrameScrolling* const frame_scrolling =
+      document_ ? document_->ExistingFrameScrolling() : nullptr;
+  if (!animation_frames && frame_scrolling) {
+    frame_scrolling->CancelScrollAnimations();
+  }
 }
 
 void Window::SetDocument(mitto::Document* document) {

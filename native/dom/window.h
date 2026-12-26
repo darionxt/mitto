@@ -589,7 +589,8 @@ class Window final : public WindowProperties, public ExecutionContext {
   // zoom that its element had when it last had a box, which has that scale in
   // it.
   float LayoutZoomFactor() const;
-  // The size of the viewport in CSS pixels, by the last layout around a frame.
+  // The size of a frame's viewport in CSS pixels, by the last layout around the
+  // frame.
   gfx::SizeF ViewportSize() const;
   // LocalFrameView::SetLayoutSizeInternal(): the element of the window's frame
   // gives it a viewport of `size`, in layout's pixels. It has none before.
@@ -631,9 +632,7 @@ class Window final : public WindowProperties, public ExecutionContext {
   size_t IdleCallbackCount() const;
   // The animation frame callbacks of the window's context, which go with it,
   // as its timers do.
-  void SetAnimationFrames(AnimationFrameController* animation_frames) {
-    animation_frames_ = animation_frames;
-  }
+  void SetAnimationFrames(AnimationFrameController* animation_frames);
   AnimationFrameController* GetAnimationFrames() const {
     return animation_frames_;
   }

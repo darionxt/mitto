@@ -70,6 +70,7 @@
 #include "mitto/dom/event_target.h"
 #include "mitto/dom/execution_context.h"
 #include "mitto/dom/frame.h"
+#include "mitto/dom/frame_scrolling.h"
 #include "mitto/dom/page_animator.h"
 #include "mitto/dom/performance.h"
 #include "mitto/dom/scheduler_task_context.h"
@@ -323,6 +324,7 @@ void AnimationFrameController::ServiceScriptedAnimations(
   const base::WeakPtr<AnimationFrameController> self =
       weak_factory_.GetWeakPtr();
   UpdateAnimationTime(frame_time);
+  ApplyCompositorScrolls();
   DispatchEvents(EventStep::kPageReveal);
   // A listener may have ended the window's context, which stopped this.
   if (!self) {
@@ -340,6 +342,7 @@ void AnimationFrameController::ServiceScriptedAnimations(
   if (!self) {
     return;
   }
+  ServiceScrollAnimations();
   UpdateAnimations();
   if (!self) {
     return;
@@ -373,6 +376,7 @@ DocumentAnimations& AnimationFrameController::CurrentDocumentAnimations() {
 // takes the frame's time since its zero, the start of the navigation that
 // loaded it, coarsened. Each document has a clock of its own.
 void AnimationFrameController::UpdateAnimationTime(base::TimeTicks frame_time) {
+  frame_time_ = frame_time;
   const v8::HandleScope handle_scope(isolate_);
   const v8::Context::Scope context_scope(context_->Get(isolate_));
   base::TimeTicks time =
@@ -406,6 +410,35 @@ void AnimationFrameController::UpdateAnimationsAtEnd() {
   // What asked for a frame since this one began is in it.
   animations_need_frame_ = false;
   CurrentDocumentAnimations().UpdateAnimations();
+}
+
+FrameScrolling* AnimationFrameController::GetFrameScrolling() const {
+  if (worker_time_origin_) {
+    return nullptr;
+  }
+  ExecutionContext* const context =
+      ExecutionContext::From(isolate_, context_->Get(isolate_));
+  if (!context || !context->IsWindow()) {
+    return nullptr;
+  }
+  const Document* const document = static_cast<Window*>(context)->Document();
+  return document ? document->ExistingFrameScrolling() : nullptr;
+}
+
+void AnimationFrameController::ApplyCompositorScrolls() {
+  const v8::HandleScope handle_scope(isolate_);
+  if (FrameScrolling* const frame_scrolling = GetFrameScrolling()) {
+    const v8::Context::Scope context_scope(context_->Get(isolate_));
+    frame_scrolling->ApplyCompositorUpdate(frame_time_);
+  }
+}
+
+void AnimationFrameController::ServiceScrollAnimations() {
+  const v8::HandleScope handle_scope(isolate_);
+  if (FrameScrolling* const frame_scrolling = GetFrameScrolling()) {
+    const v8::Context::Scope context_scope(context_->Get(isolate_));
+    frame_scrolling->ServiceScrollAnimations(frame_time_);
+  }
 }
 
 // ScriptedAnimationController::DispatchEvents(): the events of the step that

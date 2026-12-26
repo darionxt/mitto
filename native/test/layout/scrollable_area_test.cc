@@ -1,8 +1,10 @@
 #include "mitto/layout/scrollable_area.h"
 
+#include <optional>
 #include <string>
 #include <string_view>
 
+#include "base/functional/bind.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
 #include "mitto/layout/layout_box.h"
@@ -97,6 +99,39 @@ TEST(ScrollableAreaTest, ContentThatReachesLessFar) {
   tree.LayOutView();
   area.ClampScrollOffsetAfterOverflowChange();
   EXPECT_EQ(ToText(area.GetScrollOffset()), "20,20");
+}
+
+// A document that has no frames to come is at the end of a smooth scroll at
+// once, and tells who waits for it that it was cut short.
+TEST(ScrollableAreaTest, SmoothScrollWithoutFrames) {
+  using ScrollCompletionMode = ScrollableArea::ScrollCompletionMode;
+  BoxTreeForTest tree;
+  LayoutBox* const box = tree.AddBox(
+      &tree.View(), "width: 100px; height: 100px; overflow: hidden");
+  tree.AddBox(box, "width: 300px; height: 250px");
+  tree.LayOutView();
+  ScrollableArea& area = box->EnsureScrollableArea();
+  std::optional<ScrollCompletionMode> result;
+  const auto on_finish = [&result] {
+    return base::BindOnce([](std::optional<ScrollCompletionMode>* result,
+                             ScrollCompletionMode mode) { *result = mode; },
+                          &result);
+  };
+  EXPECT_TRUE(area.SetProgrammaticScrollOffset(
+      ScrollOffset(30, 40), ScrollBehavior::kSmooth, on_finish()));
+  EXPECT_EQ(ToText(area.GetScrollOffset()), "30,40");
+  EXPECT_FALSE(area.NeedsFrames());
+  EXPECT_TRUE(result == ScrollCompletionMode::kInterruptedByScroll);
+
+  EXPECT_TRUE(area.SetProgrammaticScrollOffset(
+      ScrollOffset(30, 50), ScrollBehavior::kInstant, on_finish()));
+  EXPECT_TRUE(result == ScrollCompletionMode::kFinished);
+
+  // One that goes nowhere tells nobody.
+  result.reset();
+  EXPECT_FALSE(area.SetProgrammaticScrollOffset(
+      ScrollOffset(30, 50), ScrollBehavior::kSmooth, on_finish()));
+  EXPECT_FALSE(result.has_value());
 }
 
 TEST(ScrollableAreaTest, BoxThatScrollsAgain) {
