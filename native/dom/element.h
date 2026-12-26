@@ -490,6 +490,8 @@ class Element : public Node {
   // Whether the element takes text input from a keyboard on screen, which
   // :focus-visible reads after a click.
   virtual bool MayTriggerVirtualKeyboard() const;
+  // What its access key does once the element has the focus, if it can.
+  virtual void AccessKeyAction() {}
 
   // The focus and blur events at the element, and the focusin, focusout,
   // DOMFocusIn and DOMFocusOut events that bubble from it, which say which

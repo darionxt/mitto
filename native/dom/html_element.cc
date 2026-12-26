@@ -52,6 +52,7 @@
 #include "mitto/dom/element_inner_text.h"
 #include "mitto/dom/element_internals.h"
 #include "mitto/dom/event.h"
+#include "mitto/dom/event_dispatcher.h"
 #include "mitto/dom/event_handler_attributes.h"
 #include "mitto/dom/event_target.h"
 #include "mitto/dom/focus_params.h"
@@ -113,6 +114,10 @@ ElementInternals& HTMLElement::EnsureElementInternals() {
     internals_ = bindings::MakeGarbageCollected<ElementInternals>(*this);
   }
   return *internals_;
+}
+
+void HTMLElement::AccessKeyAction() {
+  EventDispatcher::DispatchSimulatedClickFromUserAgent(*this);
 }
 
 bool HTMLElement::IsFormControlElement() const {

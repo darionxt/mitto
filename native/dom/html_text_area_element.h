@@ -53,6 +53,8 @@ class HTMLTextAreaElement final : public TextControlElement {
   explicit HTMLTextAreaElement(Document& document);
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
+  // Element: the focus alone.
+  void AccessKeyAction() override;
 
   // The members of the interface beyond its reflected attributes: cols and
   // rows are the content attribute's positive integer, else 20 and 2, which

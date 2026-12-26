@@ -172,6 +172,15 @@ const bindings::WrapperTypeInfo* HTMLInputElement::GetWrapperTypeInfo() const {
   return &bindings::V8HTMLInputElement::kWrapperTypeInfo;
 }
 
+void HTMLInputElement::AccessKeyAction() {
+  if (input_type_->IsHiddenInputType()) {
+    return;
+  }
+  Focus(FocusParams(SelectionBehaviorOnFocus::kReset, FocusType::kNone, {},
+                    FocusTrigger::kUserGesture));
+  TextControlElement::AccessKeyAction();
+}
+
 void HTMLInputElement::Trace(cppgc::Visitor* visitor) const {
   TextControlElement::Trace(visitor);
   visitor->Trace(input_type_);

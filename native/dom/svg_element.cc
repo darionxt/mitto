@@ -70,6 +70,7 @@
 #include "mitto/bindings/v8_svg_element.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/event.h"
+#include "mitto/dom/event_dispatcher.h"
 #include "mitto/dom/event_handler_attributes.h"
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/svg_elements.h"
@@ -97,6 +98,10 @@ Node::InsertionNotificationRequest SVGElement::InsertedInto(
 
 const bindings::WrapperTypeInfo* SVGElement::GetWrapperTypeInfo() const {
   return &bindings::V8SVGElement::kWrapperTypeInfo;
+}
+
+void SVGElement::AccessKeyAction() {
+  EventDispatcher::DispatchSimulatedClickFromUserAgent(*this);
 }
 
 void SVGElement::Trace(cppgc::Visitor* visitor) const {

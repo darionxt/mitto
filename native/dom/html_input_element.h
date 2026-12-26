@@ -140,6 +140,9 @@ class HTMLInputElement final : public TextControlElement {
   explicit HTMLInputElement(Document& document);
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
+  // Element: the focus, with a text field's text selected, and a click, but
+  // nothing for a hidden one.
+  void AccessKeyAction() override;
   void Trace(cppgc::Visitor* visitor) const override;
 
   // The members of the interface beyond its reflected attributes.

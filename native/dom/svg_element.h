@@ -104,6 +104,8 @@ class SVGElement : public Element {
   ~SVGElement() override;
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
+  // Element: a click.
+  void AccessKeyAction() override;
   void Trace(cppgc::Visitor* visitor) const override;
 
   // Element's: an element of SVG can't have the focus, but a graphics

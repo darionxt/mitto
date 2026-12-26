@@ -123,6 +123,8 @@ class HTMLElement : public Element {
   // Fires a click at the element, which runs its activation behaviour, as
   // Blink's HTMLElement::click() does for a script.
   void Click() { DispatchSimulatedClick(); }
+  // Element: a click.
+  void AccessKeyAction() override;
 
   // CSSOM View's offsets, which element_geometry.cc defines, as Blink's
   // unclosedOffsetParent() and offset*ForBinding() give them: offsetParent

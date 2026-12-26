@@ -97,6 +97,8 @@ class HTMLSelectElement final : public HTMLFormControlElement {
   ~HTMLSelectElement() override;
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
+  // Element: the focus, whatever its tabindex, and a click.
+  void AccessKeyAction() override;
   void Trace(cppgc::Visitor* visitor) const override;
   int32_t DefaultTabIndex() const override;
   // Element: a select brings up a keyboard, as one of base appearance, which

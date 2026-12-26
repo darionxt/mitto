@@ -26,6 +26,10 @@ class KeyboardEventManager {
   // lives until the task ends.
   static WebInputEventResult KeyEvent(Frame& frame,
                                       const WebKeyboardEvent& key);
+  // Gives the focus to the element of `frame`'s document whose access key
+  // `event`, a character with Alt, is, and does what that element's access key
+  // does. Returns whether there is one.
+  static bool HandleAccessKey(Frame& frame, const WebKeyboardEvent& event);
   // What `event`, which no listener canceled and no element handled, does in
   // `frame`'s document, whose it is: Tab moves the focus, and Escape is a close
   // request.

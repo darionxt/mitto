@@ -5,6 +5,7 @@
 #include "mitto/dom/keyboard_event_manager.h"
 
 #include <algorithm>
+#include <string>
 #include <string_view>
 
 #include "mitto/css/css_selector.h"
@@ -13,12 +14,17 @@
 #include "mitto/dom/element.h"
 #include "mitto/dom/event_target.h"
 #include "mitto/dom/focus_controller.h"
+#include "mitto/dom/focus_params.h"
 #include "mitto/dom/frame.h"
 #include "mitto/dom/html_element.h"
 #include "mitto/dom/input_device_capabilities.h"
 #include "mitto/dom/keyboard_event.h"
+#include "mitto/dom/node.h"
+#include "mitto/dom/shadow_root.h"
+#include "mitto/dom/web_input_event.h"
 #include "mitto/dom/web_keyboard_event.h"
 #include "mitto/dom/window.h"
+#include "third_party/icu/source/common/unicode/uchar.h"
 #include "v8/include/cppgc/persistent.h"
 
 namespace mitto {
@@ -68,6 +74,42 @@ WebInputEventResult ToWebInputEventResult(DispatchEventResult result) {
   }
 }
 
+// WTF::DeprecatedEqualIgnoringCase().
+bool EqualIgnoringCase(std::u16string_view a, std::u16string_view b) {
+  return std::ranges::equal(a, b, [](char16_t x, char16_t y) {
+    return u_foldCase(x, U_FOLD_CASE_DEFAULT) ==
+           u_foldCase(y, U_FOLD_CASE_DEFAULT);
+  });
+}
+
+// TreeScope::GetElementByAccessKey(): the last element of `root`'s tree, or of
+// a shadow tree in it, whose accesskey attribute is `key`.
+Element* GetElementByAccessKey(const Node& root, std::u16string_view key) {
+  if (key.empty()) {
+    return nullptr;
+  }
+  Element* result = nullptr;
+  for (Node* node = root.NextInTree(&root); node;
+       node = node->NextInTree(&root)) {
+    if (!node->IsElementNode()) {
+      continue;
+    }
+    Element& element = static_cast<Element&>(*node);
+    const std::u16string* const access_key =
+        element.FindAttribute(u"accesskey");
+    if (access_key && EqualIgnoringCase(*access_key, key)) {
+      result = &element;
+    }
+    if (const ShadowRoot* const shadow_root = element.GetShadowRoot()) {
+      if (Element* const shadow_result =
+              GetElementByAccessKey(*shadow_root, key)) {
+        result = shadow_result;
+      }
+    }
+  }
+  return result;
+}
+
 void DefaultTabEventHandler(Frame& frame, KeyboardEvent& event) {
   // We should only advance focus on tabs if no special modifier keys are held
   // down. Tabs can be used in design mode editing.
@@ -86,6 +128,34 @@ void DefaultTabEventHandler(Frame& frame, KeyboardEvent& event) {
 }
 
 }  // namespace
+
+// static
+bool KeyboardEventManager::HandleAccessKey(Frame& frame,
+                                           const WebKeyboardEvent& event) {
+  // IE matches lower and upper case access keys regardless of Shift key state -
+  // but if both upper and lower case variants are present in a document, the
+  // correct element is matched based on Shift key state. Blink ignores the
+  // Shift key.
+  if ((event.modifiers &
+       (WebInputEvent::kKeyModifiers & ~WebInputEvent::kShiftKey)) !=
+      WebInputEvent::kAltKey) {
+    return false;
+  }
+  Window* const window = frame.DomWindow();
+  if (!window || !window->HasDocument()) {
+    return false;
+  }
+  const cppgc::Persistent<Element> element(
+      GetElementByAccessKey(window->GetDocument(), event.text));
+  if (!element) {
+    return false;
+  }
+  element->Focus(FocusParams(SelectionBehaviorOnFocus::kReset,
+                             FocusType::kAccessKey, {},
+                             FocusTrigger::kUserGesture));
+  element->AccessKeyAction();
+  return true;
+}
 
 // static
 void KeyboardEventManager::DefaultKeyboardEventHandler(Frame& frame,

@@ -83,6 +83,14 @@ WebInputEventResult FrameWidget::HandleCharEvent(
     return WebInputEventResult::kHandledSuppressed;
   }
 
+  Frame& frame = top_->GetFocusController().FocusedOrMainFrame();
+  // Accesskeys are triggered by char events and can't be suppressed.
+  // It is unclear whether a keypress should be dispatched as well
+  // crbug.com/563507
+  if (KeyboardEventManager::HandleAccessKey(frame, event)) {
+    return WebInputEventResult::kHandledSystem;
+  }
+
   // Safari 3.1 does not pass off windows system key messages (WM_SYSCHAR) to
   // the eventHandler::keyEvent. We mimic this behavior on all platforms since
   // for now we are converting other platform's key events to windows key
@@ -95,8 +103,7 @@ WebInputEventResult FrameWidget::HandleCharEvent(
     return WebInputEventResult::kHandledSuppressed;
   }
 
-  return KeyboardEventManager::KeyEvent(
-      top_->GetFocusController().FocusedOrMainFrame(), event);
+  return KeyboardEventManager::KeyEvent(frame, event);
 }
 
 }  // namespace mitto

@@ -42,6 +42,7 @@
 #include "mitto/bindings/v8_html_select_element.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/focus_params.h"
 #include "mitto/dom/form_control_attributes.h"
 #include "mitto/dom/form_data.h"
 #include "mitto/dom/frame.h"
@@ -147,6 +148,11 @@ HTMLSelectElement::~HTMLSelectElement() = default;
 
 const bindings::WrapperTypeInfo* HTMLSelectElement::GetWrapperTypeInfo() const {
   return &bindings::V8HTMLSelectElement::kWrapperTypeInfo;
+}
+
+void HTMLSelectElement::AccessKeyAction() {
+  Focus(FocusParams(FocusTrigger::kUserGesture));
+  HTMLFormControlElement::AccessKeyAction();
 }
 
 void HTMLSelectElement::Trace(cppgc::Visitor* visitor) const {

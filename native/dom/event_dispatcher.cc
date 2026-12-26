@@ -175,6 +175,21 @@ EventDispatcher::~EventDispatcher() = default;
 // static
 void EventDispatcher::DispatchSimulatedClick(Node& node,
                                              const Event* underlying_event) {
+  DispatchSimulatedClickInternal(node, underlying_event,
+                                 /*is_from_user_agent=*/false);
+}
+
+// static
+void EventDispatcher::DispatchSimulatedClickFromUserAgent(Node& node) {
+  DispatchSimulatedClickInternal(node, /*underlying_event=*/nullptr,
+                                 /*is_from_user_agent=*/true);
+}
+
+// static
+void EventDispatcher::DispatchSimulatedClickInternal(
+    Node& node,
+    const Event* underlying_event,
+    bool is_from_user_agent) {
   if (node.IsDisabledFormControl()) {
     return;
   }
@@ -189,6 +204,9 @@ void EventDispatcher::DispatchSimulatedClick(Node& node,
   }
   const cppgc::Persistent<Event> click(
       CreateSimulatedClick(node, underlying_event));
+  if (is_from_user_agent) {
+    click->SetTrusted(true);
+  }
   EventDispatcher(node, *click).Dispatch();
   nodes.erase(std::find(nodes.begin(), nodes.end(), &node));
 }

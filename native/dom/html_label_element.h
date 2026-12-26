@@ -43,6 +43,8 @@ class HTMLLabelElement final : public HTMLElement {
   explicit HTMLLabelElement(Document& document);
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
+  // Element: that of its control, or a click where it has none.
+  void AccessKeyAction() override;
 
   // The members of the interface beyond its reflected attributes.
   HTMLElement* ControlForBinding() const;
