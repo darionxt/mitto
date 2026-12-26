@@ -265,24 +265,37 @@ std::pair<ItemPosition, ItemPosition> AlignmentIn(
 
 }  // namespace
 
-StyleNameList::StyleNameList(std::vector<std::u16string> names)
-    : names_(std::move(names)) {}
+StyleNameList::StyleNameList(std::vector<std::u16string> names,
+                             StyleTreeId tree)
+    : names_(std::move(names)), tree_(tree) {}
 StyleNameList::~StyleNameList() = default;
 
-StyleNameScope::StyleNameScope(Type type) : type_(type) {
-  DCHECK(type != Type::kNames);
-}
-StyleNameScope::StyleNameScope(std::vector<std::u16string> names)
-    : type_(Type::kNames), names_(std::move(names)) {}
+StyleNameScope::StyleNameScope() = default;
+StyleNameScope::StyleNameScope(StyleTreeId tree)
+    : type_(Type::kAll), tree_(tree) {}
+StyleNameScope::StyleNameScope(std::vector<std::u16string> names,
+                               StyleTreeId tree)
+    : type_(Type::kNames), names_(std::move(names)), tree_(tree) {}
 StyleNameScope::StyleNameScope(const StyleNameScope&) = default;
 StyleNameScope::StyleNameScope(StyleNameScope&&) = default;
 StyleNameScope& StyleNameScope::operator=(const StyleNameScope&) = default;
 StyleNameScope& StyleNameScope::operator=(StyleNameScope&&) = default;
 StyleNameScope::~StyleNameScope() = default;
 
+bool StyleNameScope::Contains(const ScopedCssName& name) const {
+  switch (type_) {
+    case Type::kNone:
+      return false;
+    case Type::kAll:
+      return name.tree == tree_;
+    case Type::kNames:
+      return name.tree == tree_ && std::ranges::contains(names_, name.name);
+  }
+}
+
 StyleKeywordOrName::StyleKeywordOrName(CssValueId keyword)
     : keyword_(keyword) {}
-StyleKeywordOrName::StyleKeywordOrName(std::u16string name)
+StyleKeywordOrName::StyleKeywordOrName(ScopedCssName name)
     : name_(std::move(name)) {}
 StyleKeywordOrName::StyleKeywordOrName(const StyleKeywordOrName&) = default;
 StyleKeywordOrName::StyleKeywordOrName(StyleKeywordOrName&&) = default;
@@ -430,7 +443,7 @@ PositionTryFallback& PositionTryFallback::operator=(PositionTryFallback&&) =
 PositionTryFallback::~PositionTryFallback() = default;
 
 bool PositionTryFallback::Matches(const PositionTryFallback& other) const {
-  return tactics == other.tactics && rule_name == other.rule_name &&
+  return tactics == other.tactics && rule_name.name == other.rule_name.name &&
          position_area.Matches(other.position_area);
 }
 

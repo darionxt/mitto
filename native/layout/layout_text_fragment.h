@@ -29,9 +29,8 @@
 // its first letter, in the box of the pseudo-element, and the rest. Each lays
 // out as a text of its own, and its offsets are those of the node's data.
 //
-// The first letter's part has no node, and Blink finds its text node through
-// the pseudo-element, whose box comes later. So far a part of a text knows
-// its text node only when the node is its own, as the rest's is.
+// The first letter's part has no node: it finds its text node through the
+// pseudo-element, as the rest after it has that node.
 //
 // Upstream: third_party/blink/renderer/core/layout/layout_text_fragment.h
 // Upstream: third_party/blink/renderer/core/layout/layout_text_fragment.cc
@@ -49,10 +48,13 @@
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/layout_text.h"
 #include "third_party/icu/source/common/unicode/umachine.h"
+#include "v8/include/cppgc/member.h"
+#include "v8/include/cppgc/visitor.h"
 
 namespace mitto {
 
 class Document;
+class FirstLetterPseudoElement;
 class Node;
 class Text;
 
@@ -76,6 +78,8 @@ class LayoutTextFragment : public LayoutText {
                                              uint32_t start,
                                              uint32_t length);
 
+  void Trace(cppgc::Visitor* visitor) const override;
+
   const char* GetName() const override;
 
   uint32_t Start() const { return start_; }
@@ -93,6 +97,13 @@ class LayoutTextFragment : public LayoutText {
   // `::first-letter` cuts its text again, and keeps that place.
   void SetTextFragment(std::u16string text, uint32_t start, uint32_t length);
 
+  void SetFirstLetterPseudoElement(FirstLetterPseudoElement* element) {
+    first_letter_pseudo_element_ = element;
+  }
+  FirstLetterPseudoElement* GetFirstLetterPseudoElement() const {
+    return first_letter_pseudo_element_.Get();
+  }
+
   void SetIsRemainingTextLayoutObject(bool is_remaining_text) {
     is_remaining_text_layout_object_ = is_remaining_text;
   }
@@ -101,8 +112,13 @@ class LayoutTextFragment : public LayoutText {
     return is_remaining_text_layout_object_;
   }
 
+  const LayoutText* GetFirstLetterPart() const override;
+
   // The text node whose data it is a part of, or null.
   const Text* AssociatedTextNode() const;
+
+ protected:
+  void WillBeDestroyed() override;
 
  private:
   UChar32 PreviousCharacter() const override;
@@ -113,6 +129,7 @@ class LayoutTextFragment : public LayoutText {
   uint32_t fragment_length_;
   bool is_remaining_text_layout_object_ = false;
   std::u16string content_string_;
+  cppgc::Member<FirstLetterPseudoElement> first_letter_pseudo_element_;
 };
 
 template <>
