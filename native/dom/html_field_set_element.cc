@@ -97,6 +97,20 @@ void HTMLFieldSetElement::InvalidateDescendantDisabledState(Node& base) {
   }
 }
 
+Element* HTMLFieldSetElement::FindDisabledFocusedElement(Node& base) const {
+  Element* const focused = AdjustedFocusedElementInTreeScope();
+  if (!focused || focused == &base || !base.Contains(focused) ||
+      !focused->IsHTMLElement()) {
+    return nullptr;
+  }
+  const auto* const element = static_cast<const HTMLElement*>(focused);
+  return (element->IsFormControlElement() ||
+          element->IsFormAssociatedCustomElement()) &&
+                 element->IsDisabledFormControl()
+             ? focused
+             : nullptr;
+}
+
 void HTMLFieldSetElement::ChildrenChanged(ChildrenChangeType type,
                                           Node& child,
                                           bool by_parser) {
@@ -106,18 +120,35 @@ void HTMLFieldSetElement::ChildrenChanged(ChildrenChangeType type,
   // an element that comes or goes hears of its own insertion or removal.
   // While RemoveChildren() takes them all out, which Blink tells it of once
   // they are gone, each element under them hears of its own removal.
-  if (!MayHaveFormAssociatedCustomElements() || IsRemovingAllChildren() ||
-      !child.IsElementNode() ||
-      !static_cast<Element&>(child).HasHTMLTagName(u"legend")) {
+  if (IsRemovingAllChildren()) {
+    return;
+  }
+  const bool tells_elements =
+      MayHaveFormAssociatedCustomElements() && child.IsElementNode() &&
+      static_cast<Element&>(child).HasHTMLTagName(u"legend");
+  // A change of any child takes the focus from a disabled control in a legend.
+  const bool may_blur = AdjustedFocusedElementInTreeScope() &&
+                        !GetDocument().StatePreservingAtomicMoveInProgress();
+  if (!tells_elements && !may_blur) {
     return;
   }
   // Traversal<HTMLLegendElement>::ChildrenOf(): its first legend may have
   // changed.
+  Element* focused_element = nullptr;
   for (Node* node = FirstChild(); node; node = node->NextSibling()) {
-    if (node->IsElementNode() &&
-        static_cast<Element*>(node)->HasHTMLTagName(u"legend")) {
+    if (!node->IsElementNode() ||
+        !static_cast<Element*>(node)->HasHTMLTagName(u"legend")) {
+      continue;
+    }
+    if (tells_elements) {
       InvalidateDescendantDisabledState(*node);
     }
+    if (may_blur && !focused_element) {
+      focused_element = FindDisabledFocusedElement(*node);
+    }
+  }
+  if (focused_element) {
+    focused_element->Blur();
   }
 }
 
@@ -128,6 +159,9 @@ void HTMLFieldSetElement::AttributeChanged(const QualifiedName& name,
   if (!name.namespace_uri && name.local_name == u"disabled" &&
       !old_value != !new_value) {
     InvalidateDescendantDisabledState(*this);
+    if (Element* const focused_element = FindDisabledFocusedElement(*this)) {
+      focused_element->Blur();
+    }
   }
 }
 

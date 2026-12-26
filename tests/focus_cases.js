@@ -564,6 +564,32 @@
         return [...results, ...events];
       }));
 
+  await run("a fieldset and an editing host that leave the focused element without it", () =>
+    holding("<fieldset id=f><legend id=l><button id=a>a</button></legend><legend id=m>m</legend>" +
+      "<button id=b>b</button></fieldset><div id=c contenteditable>c</div><div id=d contenteditable tabindex=0>d</div>",
+      async ($, events) => {
+        const results = [];
+        const focusAndDo = (id, name, change) => {
+          $(id).focus();
+          change();
+          results.push(name + ":" + active());
+        };
+        focusAndDo("b", "disabled", () => ($("f").disabled = true));
+        focusAndDo("a", "text", () => $("f").append("text"));
+        focusAndDo("a", "legend moved", () => $("f").moveBefore($("m"), $("l")));
+        await frames();
+        results.push("a frame after:" + active());
+        $("m").remove();
+        focusAndDo("a", "legend", () => $("f").prepend(document.createElement("legend")));
+        $("l").previousSibling.remove();
+        focusAndDo("a", "its own disabled", () => ($("a").disabled = true));
+        $("f").append("text");
+        results.push("text then:" + active());
+        focusAndDo("c", "contenteditable", () => ($("c").contentEditable = "false"));
+        focusAndDo("d", "contenteditable with tabindex", () => ($("d").contentEditable = "false"));
+        return [...results, ...events];
+      }));
+
   await run("a link whose href goes", () =>
     holding("<a id=a href=#x>a</a><a id=b href=#y tabindex=0>b</a>", async ($, events) => {
       $("a").focus();
