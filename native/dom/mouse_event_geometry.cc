@@ -65,11 +65,11 @@ const LayoutObject* FindTargetLayoutObject(Node& target) {
 }  // namespace
 
 float LayoutZoomFactor(const Window* window) {
-  if (!window || !window->GetFrame()) {
-    return 1;
-  }
-  const StyleEngine* const engine = window->GetDocument().GetStyleEngine();
-  return engine ? engine->InitialZoom() : 1;
+  // The display's scale, which StyleEngine::InitialZoom() is too once a
+  // document has its style engine.
+  return window && window->GetFrame()
+             ? static_cast<float>(window->DevicePixelRatio())
+             : 1;
 }
 
 std::optional<gfx::PointF> MouseEventOffsetInTarget(
