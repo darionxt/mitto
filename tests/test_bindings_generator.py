@@ -3588,19 +3588,107 @@ def test_a_class_returns_a_union_of_values_and_takes_it_nullable() -> None:
     assert converted == [
         "std::optional<BooleanOrUnrestrictedDoubleOrDOMString> value;",
         "if (!info[0]->IsNullOrUndefined() &&",
-        "    !FromV8(isolate, info[0], exception_state, &value.emplace())) {",
+        "    !FromV8BooleanOrUnrestrictedDoubleOrDOMString(isolate, info[0], exception_state, &value.emplace())) {",
         "  return;",
         "}",
     ]
     # A union with an interface that has a class is a value the class makes too, as FormData's get() gives a File or
-    # a string, and a nullable one with a dictionary takes undefined as the dictionary.
+    # a string.
     node_or_string = IdlType(
         TypeKind.UNION, "x", nullable=True, members=(IdlType(TypeKind.INTERFACE, "Node"), members[2])
     )
     assert TypeMapper(frozenset({"Node"}), frozenset()).return_type(node_or_string, "x") == "v8::Local<v8::Value>"
-    with_dictionary = IdlType(TypeKind.UNION, "y", nullable=True, members=(BOOLEAN, IdlType(TypeKind.DICTIONARY, "D")))
+
+
+def test_a_union_with_a_dictionary_goes_to_a_class_and_back() -> None:
+    # Animation's rangeStart, a (TimelineRangeOffset or CSSNumericValue or DOMString).
+    types = TypeMapper(frozenset({"CSSNumericValue"}), frozenset({"TimelineRangeOffset"}))
+    offset = IdlType(TypeKind.DICTIONARY, "TimelineRangeOffset")
+    string = IdlType(TypeKind.STRING, "DOMString")
+    union = IdlType(TypeKind.UNION, "x", members=(offset, IdlType(TypeKind.INTERFACE, "CSSNumericValue"), string))
+
+    assert types.argument_type(union, "x") == "const TimelineRangeOffsetOrCSSNumericValueOrDOMString&"
+    assert types.return_type(union, "x") == "v8::Local<v8::Value>"
+    assert types.used_dictionaries == ["TimelineRangeOffset"]
+
+
+def test_null_and_undefined_leave_a_nullable_union_with_a_dictionary_empty() -> None:
+    # BaseKeyframe's offset, a (double? or TimelineRangeOffset or DOMString): one nullable member makes all of it
+    # nullable, and Web IDL has null come before the dictionary that null and undefined would make too.
+    types = TypeMapper(frozenset(), frozenset({"TimelineRangeOffset"}))
+    double = IdlType(TypeKind.FLOATING_POINT, "double")
+    offset = IdlType(TypeKind.DICTIONARY, "TimelineRangeOffset")
+    string = IdlType(TypeKind.STRING, "DOMString")
+    inner = IdlType(TypeKind.UNION, "(double or TimelineRangeOffset)", nullable=True, members=(double, offset))
+    union = types.reduce(IdlType(TypeKind.UNION, "x", members=(inner, string)))
+
+    assert (union.nullable, union.members) == (True, (double, offset, string))
+    name = "DoubleOrTimelineRangeOffsetOrDOMString"
+    assert types.argument_type(union, "x") == f"const std::optional<{name}>&"
+    converted = types.from_v8(union, "info[0]", "value", Site(fail="return;", argument_index=0), "x")
+    assert converted[:2] == [f"std::optional<{name}> value;", "if (!info[0]->IsNullOrUndefined() &&"]
+
+
+def test_a_class_returns_a_sequence_of_objects() -> None:
+    # KeyframeEffect's getKeyframes().
+    types = TypeMapper(frozenset(), frozenset())
+    keyframes = IdlType(TypeKind.SEQUENCE, "sequence<object>", members=(IdlType(TypeKind.OBJECT, "object"),))
+
+    assert types.return_type(keyframes, "x") == "std::vector<v8::Local<v8::Value>>"
+
+
+def test_a_union_takes_a_number_or_an_empty_list_for_its_default() -> None:
+    # EffectTiming's delay = 0 and duration = "auto", and BasePropertyIndexedKeyframe's easing = [].
+    types = TypeMapper(frozenset({"CSSNumericValue"}), frozenset())
+    numeric = IdlType(TypeKind.INTERFACE, "CSSNumericValue")
+    string = IdlType(TypeKind.STRING, "DOMString")
+    strings = IdlType(TypeKind.SEQUENCE, "sequence<DOMString>", members=(string,))
+    delay = IdlType(TypeKind.UNION, "x", members=(IdlType(TypeKind.FLOATING_POINT, "double"), numeric))
+    easing = IdlType(TypeKind.UNION, "y", members=(string, strings))
+
+    assert types.default_value(delay, "0", "x").startswith("DoubleOrCSSNumericValue(")
+    assert types.default_value(easing, "[]", "y") == "DOMStringOrDOMStringSequence(std::vector<std::u16string>())"
     with pytest.raises(UnhandledError):
-        types.argument_type(with_dictionary, "y")
+        types.default_value(IdlType(TypeKind.UNION, "z", members=(numeric, string)), "0", "z")
+
+
+def test_unions_of_the_same_c_plus_plus_type_convert_on_their_own() -> None:
+    # BasePropertyIndexedKeyframe's composite refuses strings that its easing takes, and both are a std::variant of a
+    # string and a list of strings.
+    def string_or_list(member: IdlType) -> IdlType:
+        sequence = IdlType(TypeKind.SEQUENCE, f"sequence<{member.name}>", members=(member,))
+        return IdlType(TypeKind.UNION, f"({member.name} or {sequence.name})", members=(member, sequence))
+
+    composite = string_or_list(IdlType(TypeKind.ENUMERATION, "Mode"))
+    easing = string_or_list(IdlType(TypeKind.STRING, "DOMString"))
+    members = (
+        DictionaryMember("composite", composite, False, None, ExtendedAttributes(), ALWAYS),
+        DictionaryMember("easing", easing, False, None, ExtendedAttributes(), ALWAYS),
+    )
+    options = Dictionary("Options", None, members, ExtendedAttributes())
+    definitions = Definitions({"Window": _window()}, {"Options": options}, {}, {"Mode": ("add",)}, frozenset())
+    implemented = [ImplementedInterface("Window", "mitto/dom/window.h")]
+
+    files = write_bindings(definitions, implemented, dictionaries=["Options"])
+
+    variant = "std::variant<std::u16string, std::vector<std::u16string>>;"
+    for name in ("ModeOrModeSequence", "DOMStringOrDOMStringSequence"):
+        assert f"using {name} = {variant}" in files["dictionaries.h"]
+        assert files["dictionaries.cc"].count(f"bool FromV8{name}(") == 1
+        assert f"if (!FromV8{name}(isolate, value, exception_state, &converted)) {{" in files["dictionaries.cc"]
+
+
+def test_a_class_can_have_a_dictionary_that_no_member_takes() -> None:
+    # KeyframeEffect takes its keyframes as an object, and converts each to a BaseKeyframe itself.
+    base = Dictionary("BaseKeyframe", None, (), ExtendedAttributes())
+    definitions = Definitions({"Window": _window()}, {"BaseKeyframe": base}, {}, {}, frozenset())
+    implemented = [ImplementedInterface("Window", "mitto/dom/window.h")]
+
+    assert "struct BaseKeyframe" not in write_bindings(definitions, implemented)["dictionaries.h"]
+    files = write_bindings(definitions, implemented, dictionaries=["BaseKeyframe"])
+    assert "struct BaseKeyframe" in files["dictionaries.h"]
+    with pytest.raises(UnhandledError, match="Other is not a dictionary of the database"):
+        write_bindings(definitions, implemented, dictionaries=["Other"])
 
 
 def test_a_sequence_of_an_interface_without_a_class_takes_no_item() -> None:

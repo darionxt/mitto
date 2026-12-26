@@ -4,7 +4,8 @@
 // docs/runtime.md. Given a script instead, it starts V8, runs the script in a
 // new context, runs the event loop until no task or timer is left, and prints
 // what the script returns, as String() would write it, or what the promise it
-// returns was fulfilled with.
+// returns was fulfilled with. An animation keeps the event loop going only
+// until that promise settles, as it may never end itself.
 // The context's document is about:blank's, or with --html= the one that the
 // HTML parser builds from MARKUP. With --worker, the context is a dedicated
 // worker's, whose global object is a DedicatedWorkerGlobalScope, with no
@@ -75,6 +76,7 @@
 #include "mitto/bindings/per_isolate_data.h"
 #include "mitto/bindings/runtime_feature_set.h"
 #include "mitto/bindings/v8_conversions.h"
+#include "mitto/dom/animation/animation_clock.h"
 #include "mitto/dom/animation_frame_controller.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/dom_timer.h"
@@ -378,17 +380,21 @@ base::expected<v8::Isolate*, std::string> StartV8ForSession(
 
 // The event loop of the command line: after each task, a microtask
 // checkpoint, as in a Page, and the end of the loop once no task is ready and
-// no timer is set, and no callback waits for an idle period or a frame.
+// no timer is set, no callback waits for an idle period or a frame, and no
+// animation goes on that the script's promise may wait for.
 class CommandLineLoop final : public base::TaskObserver {
  public:
-  CommandLineLoop(v8::Isolate* isolate, base::RunLoop& run_loop)
-      : isolate_(isolate), run_loop_(&run_loop) {
+  // `result` gets what the script returns, and outlives this.
+  CommandLineLoop(v8::Isolate* isolate,
+                  const v8::Global<v8::Value>& result,
+                  base::RunLoop& run_loop)
+      : isolate_(isolate), result_(&result), run_loop_(&run_loop) {
     base::CurrentThread::Get()->AddTaskObserver(this);
   }
 
   // Whether nothing waits that a later task would run: a timer, or in a
   // window an idle callback, an animation frame or a scheduled task too.
-  static bool NothingWaits() {
+  bool NothingWaits() const {
     mitto::ExecutionContext& context = mitto::ExecutionContext::Current();
     if (context.TimerCount() != 0) {
       return false;
@@ -399,7 +405,8 @@ class CommandLineLoop final : public base::TaskObserver {
     mitto::Window& window = mitto::Window::Current();
     return window.IdleCallbackCount() == 0 &&
            window.AnimationFrameCallbackCount() == 0 &&
-           window.ScheduledTaskCount() == 0;
+           window.ScheduledTaskCount() == 0 &&
+           !(window.AnimationsNeedFrame() && IsResultPending());
   }
 
   // The loop that the next task that leaves nothing waiting ends.
@@ -414,7 +421,9 @@ class CommandLineLoop final : public base::TaskObserver {
 
   // base::TaskObserver:
   void WillProcessTask(const base::PendingTask& pending_task,
-                       bool was_blocked_or_low_priority) override {}
+                       bool was_blocked_or_low_priority) override {
+    mitto::AnimationClock::NotifyTaskStart();
+  }
   void DidProcessTask(const base::PendingTask& pending_task) override {
     const v8::HandleScope handle_scope(isolate_);
     v8::MicrotasksScope::PerformCheckpoint(isolate_);
@@ -424,7 +433,19 @@ class CommandLineLoop final : public base::TaskObserver {
   }
 
  private:
+  // Whether the script gave a promise that has not settled yet.
+  bool IsResultPending() const {
+    if (result_->IsEmpty()) {
+      return false;
+    }
+    const v8::HandleScope handle_scope(isolate_);
+    const v8::Local<v8::Value> value = result_->Get(isolate_);
+    return value->IsPromise() &&
+           value.As<v8::Promise>()->State() == v8::Promise::kPending;
+  }
+
   const raw_ptr<v8::Isolate> isolate_;
+  const raw_ptr<const v8::Global<v8::Value>> result_;
   raw_ptr<base::RunLoop> run_loop_;
 };
 
@@ -517,7 +538,7 @@ bool RunScript(v8::Isolate* isolate,
   v8::Global<v8::Value> exception;
   bool threw = false;
   base::RunLoop run_loop;
-  CommandLineLoop loop(isolate, run_loop);
+  CommandLineLoop loop(isolate, result, run_loop);
   base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
       FROM_HERE,
       base::BindOnce(
@@ -561,7 +582,7 @@ bool RunScript(v8::Isolate* isolate,
   // if a later task set a timer before it was idle, as a script that sets its
   // first timer after a message has come does. The loop goes on until nothing
   // waits.
-  while (!CommandLineLoop::NothingWaits()) {
+  while (!loop.NothingWaits()) {
     base::RunLoop more;
     loop.SetRunLoop(more);
     more.Run();
