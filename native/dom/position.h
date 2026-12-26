@@ -91,6 +91,11 @@ class PositionTemplate {
   // At an offset that may be past what `container` has.
   static PositionTemplate CreateWithoutValidation(const Node& container,
                                                   uint32_t offset);
+  // Of `anchor_type`, which is no offset. `anchor_node` may have left its
+  // parent since the place was one.
+  static PositionTemplate CreateWithoutValidation(
+      const Node& anchor_node,
+      PositionAnchorType anchor_type);
 
   explicit operator bool() const { return IsNotNull(); }
 
