@@ -42,6 +42,11 @@
 // Copyright (C) 2006 Apple Computer Inc.
 // Copyright (C) 2007 Nikolas Zimmermann <zimmermann@kde.org>
 // Copyright (C) 2008 Rob Buis <buis@kde.org>
+// Copyright (C) 2004, 2005, 2007 Nikolas Zimmermann <zimmermann@kde.org>
+// Copyright (C) 2004, 2005, 2007, 2008, 2009 Rob Buis <buis@kde.org>
+// Copyright (C) 2007 Eric Seidel <eric@webkit.org>
+// Copyright (C) 2009 Google, Inc.
+// Copyright (C) Research In Motion Limited 2011. All rights reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -131,6 +136,7 @@
 // Upstream: third_party/blink/renderer/core/layout/physical_fragment.h
 // Upstream: third_party/blink/renderer/core/dom/pseudo_element.cc
 // Upstream: third_party/blink/renderer/core/layout/svg/layout_svg_inline_text.cc
+// Upstream: third_party/blink/renderer/core/layout/svg/layout_svg_root.cc
 // Upstream: third_party/blink/renderer/core/layout/svg/layout_svg_text.cc
 // Upstream: third_party/blink/renderer/core/layout/table/layout_table_row.cc
 // Upstream: third_party/blink/renderer/core/layout/inline/inline_cursor.cc

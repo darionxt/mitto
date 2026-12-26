@@ -24,7 +24,11 @@
 
 #include "mitto/layout/svg/svg_layout_support.h"
 
+#include <stddef.h>
+
+#include <algorithm>
 #include <cmath>
+#include <limits>
 #include <vector>
 
 #include "base/check.h"
@@ -33,11 +37,13 @@
 #include "mitto/css/css_primitive_value.h"
 #include "mitto/css/css_value_clamping.h"
 #include "mitto/css/css_value_list.h"
+#include "mitto/dom/heap_vector.h"
 #include "mitto/geometry/stroke_data.h"
 #include "mitto/layout/casting.h"
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/svg/layout_svg_inline_text.h"
 #include "mitto/layout/svg/layout_svg_root.h"
+#include "mitto/layout/svg/layout_svg_text.h"
 #include "mitto/layout/svg/svg_length_functions.h"
 #include "mitto/layout/svg/svg_markers.h"
 #include "mitto/style/computed_style.h"
@@ -47,7 +53,10 @@
 #include "mitto/style/shadow_list.h"
 #include "mitto/style/style_paint_types.h"
 #include "third_party/skia/include/core/SkPaint.h"
+#include "ui/gfx/geometry/point_f.h"
 #include "ui/gfx/geometry/rect_f.h"
+#include "ui/gfx/geometry/vector2d_f.h"
+#include "v8/include/cppgc/macros.h"
 
 namespace mitto::svg_layout_support {
 
@@ -57,6 +66,83 @@ static_assert(static_cast<int>(kSquareCap) == SkPaint::kSquare_Cap);
 static_assert(static_cast<int>(kMiterJoin) == SkPaint::kMiter_Join);
 static_assert(static_cast<int>(kRoundJoin) == SkPaint::kRound_Join);
 static_assert(static_cast<int>(kBevelJoin) == SkPaint::kBevel_Join);
+
+namespace {
+
+// Blink's SearchCandidate of a text, whose distance is squared.
+struct ClosestText {
+  CPPGC_STACK_ALLOCATED();
+
+ public:
+  const LayoutSVGText* text = nullptr;
+  double distance = std::numeric_limits<double>::max();
+};
+
+// DistanceToChildLayoutObject(), which is squared.
+double DistanceToChild(const LayoutObject& child, const gfx::PointF& point) {
+  const AffineTransform local_to_parent_transform =
+      child.LocalToSVGParentTransform();
+  if (!local_to_parent_transform.IsInvertible()) {
+    return std::numeric_limits<float>::max();
+  }
+  const gfx::PointF child_local_point =
+      local_to_parent_transform.Inverse().MapPoint(point);
+  return (child.ObjectBoundingBox().ClosestPoint(child_local_point) -
+          child_local_point)
+      .LengthSquared();
+}
+
+// SearchTreeForFindClosestLayoutSVGText().
+ClosestText SearchForClosestText(const LayoutObject& object,
+                                 const gfx::PointF& point) {
+  ClosestText closest;
+  // The containers that could hold texts that are closer, and the distance of
+  // each with its index.
+  struct Candidate {
+    double distance;
+    size_t index;
+  };
+  HeapVector<LayoutObject> containers;
+  std::vector<Candidate> candidates;
+  for (LayoutObject* child = object.SlowLastChild(); child;
+       child = child->PreviousSibling()) {
+    if (const auto* const text = DynamicTo<LayoutSVGText>(child)) {
+      const double distance = DistanceToChild(*child, point);
+      if (distance < closest.distance) {
+        closest.text = text;
+        closest.distance = distance;
+      }
+      continue;
+    }
+    if (child->IsSVGContainer() && !object.IsSVGHiddenContainer()) {
+      const double distance = DistanceToChild(*child, point);
+      if (distance <= closest.distance) {
+        candidates.push_back({distance, containers.size()});
+        containers.push_back(child);
+      }
+    }
+  }
+
+  std::ranges::stable_sort(candidates, {}, &Candidate::distance);
+
+  // A text that is strictly closer than the next container ends the search.
+  for (const Candidate& candidate : candidates) {
+    if (closest.distance < candidate.distance) {
+      break;
+    }
+    const LayoutObject& container = *containers[candidate.index];
+    const ClosestText found = SearchForClosestText(
+        container,
+        container.LocalToSVGParentTransform().Inverse().MapPoint(point));
+    if (found.distance < closest.distance) {
+      closest.text = found.text;
+      closest.distance = found.distance;
+    }
+  }
+  return closest;
+}
+
+}  // namespace
 
 const LayoutSVGRoot& ComputeTransformToSVGRoot(const LayoutObject& object,
                                                AffineTransform& transform) {
@@ -170,6 +256,11 @@ float CalculateScreenFontSizeScalingFactor(const LayoutObject& object) {
   }
   return ClampToFloat(
       std::sqrt((transform.XScaleSquared() + transform.YScaleSquared()) / 2));
+}
+
+const LayoutSVGText* FindClosestLayoutSVGText(const LayoutObject& object,
+                                              const gfx::PointF& point) {
+  return SearchForClosestText(object, point).text;
 }
 
 }  // namespace mitto::svg_layout_support

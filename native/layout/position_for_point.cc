@@ -34,6 +34,11 @@
 // Copyright (C) 2006 Apple Computer Inc.
 // Copyright (C) 2007 Nikolas Zimmermann <zimmermann@kde.org>
 // Copyright (C) 2008 Rob Buis <buis@kde.org>
+// Copyright (C) 2004, 2005, 2007 Nikolas Zimmermann <zimmermann@kde.org>
+// Copyright (C) 2004, 2005, 2007, 2008, 2009 Rob Buis <buis@kde.org>
+// Copyright (C) 2007 Eric Seidel <eric@webkit.org>
+// Copyright (C) 2009 Google, Inc.
+// Copyright (C) Research In Motion Limited 2011. All rights reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -120,6 +125,7 @@
 #include "mitto/dom/editing_utilities.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/node.h"
+#include "mitto/geometry/affine_transform.h"
 #include "mitto/layout/casting.h"
 #include "mitto/layout/geometry/logical_offset.h"
 #include "mitto/layout/geometry/logical_rect.h"
@@ -143,7 +149,9 @@
 #include "mitto/layout/paint_layer.h"
 #include "mitto/layout/physical_box_fragment.h"
 #include "mitto/layout/svg/layout_svg_inline_text.h"
+#include "mitto/layout/svg/layout_svg_root.h"
 #include "mitto/layout/svg/layout_svg_text.h"
+#include "mitto/layout/svg/svg_layout_support.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
 #include "mitto/text/text_direction.h"
@@ -622,6 +630,30 @@ PositionWithAffinity PositionForPointInSVGText(
                                          point_in_contents);
 }
 
+// LayoutSVGRoot::PositionForPoint(), of a hit on nothing in the svg.
+PositionWithAffinity PositionForPointInSVGRoot(const LayoutSVGRoot& svg_root,
+                                               const PhysicalOffset& point) {
+  const gfx::PointF point_in_svg =
+      svg_root.LocalToBorderBoxTransform().Inverse().MapPoint(
+          gfx::PointF(point));
+  const LayoutSVGText* const closest_text =
+      svg_layout_support::FindClosestLayoutSVGText(svg_root, point_in_svg);
+  if (!closest_text) {
+    return PositionForPointInReplaced(svg_root, point);
+  }
+
+  AffineTransform transform = closest_text->LocalToSVGParentTransform();
+  const PhysicalOffset location = closest_text->PhysicalLocation();
+  transform.Translate(location.left.ToDouble(), location.top.ToDouble());
+  for (const LayoutObject* parent = closest_text->Parent();
+       !parent->IsSVGRoot(); parent = parent->Parent()) {
+    transform = parent->LocalToSVGParentTransform() * transform;
+  }
+  return PositionForPointInSVGText(
+      *closest_text, PhysicalOffset::FromPointFRound(
+                         transform.Inverse().MapPoint(point_in_svg)));
+}
+
 // PhysicalBoxFragment's IsHitTestCandidate().
 bool IsHitTestCandidate(const PhysicalBoxFragment& fragment) {
   return fragment.Size().height &&
@@ -1004,6 +1036,9 @@ PositionWithAffinity PositionForPoint(const LayoutObject& object,
       return PositionForPoint(*block_flow, point);
     }
     return CreatePositionWithAffinity(*inline_box, 0);
+  }
+  if (const auto* svg_root = DynamicTo<LayoutSVGRoot>(object)) {
+    return PositionForPointInSVGRoot(*svg_root, point);
   }
   if (const auto* replaced = DynamicTo<LayoutReplaced>(object)) {
     return PositionForPointInReplaced(*replaced, point);

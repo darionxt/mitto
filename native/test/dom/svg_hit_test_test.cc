@@ -1,6 +1,7 @@
 // Copyright 2018 The Chromium Authors
 // Copyright 2023 The Chromium Authors
 // Copyright 2016 The Chromium Authors
+// Copyright 2021 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -11,6 +12,7 @@
 // Upstream: third_party/blink/renderer/core/layout/svg/layout_svg_root_test.cc
 // Upstream: third_party/blink/renderer/core/layout/svg/layout_svg_shape_test.cc
 // Upstream: third_party/blink/renderer/core/layout/svg/layout_svg_text_test.cc
+// Upstream: third_party/blink/renderer/core/layout/svg/svg_layout_support_test.cc
 
 #include <stdint.h>
 
@@ -36,6 +38,8 @@
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/layout_view.h"
 #include "mitto/layout/paint_layer.h"
+#include "mitto/layout/svg/layout_svg_text.h"
+#include "mitto/layout/svg/svg_layout_support.h"
 #include "mitto/layout/svg/svg_markers.h"
 #include "mitto/test/dom/boxed_document.h"
 #include "mitto/test/unit_test.h"
@@ -91,6 +95,14 @@ class HitDocument : public BoxedDocument {
       base::StrAppend(&names, {i ? " " : "", Name(nodes.Item(i))});
     }
     return names;
+  }
+
+  // The text that is nearest a point in the coordinates of #svg.
+  std::string ClosestText(float x, float y) const {
+    const LayoutSVGText* const text =
+        svg_layout_support::FindClosestLayoutSVGText(
+            *ById(u"svg").GetLayoutObject(), gfx::PointF(x, y));
+    return Name(text ? text->GetNode() : nullptr);
   }
 
   // The left, top, right and bottom, to 1/1000, as angles and arcs round.
@@ -319,6 +331,49 @@ TEST(SvgHitTestTest, OfClippedElements) {
   EXPECT_EQ(document.HitTest(375, 50), "by_rect");
   EXPECT_EQ(document.HitTest(25, 150), "div");
   EXPECT_EQ(document.HitTest(75, 150), "body");
+}
+
+TEST(SvgHitTestTest, FindClosestLayoutSVGText) {
+  const HitDocument document(
+      uR"HTML(
+<svg xmlns="http://www.w3.org/2000/svg"
+    viewBox="0 0 450 500" id="svg">
+  <g id="testContent" stroke-width="0.01" font-size="15">
+    <text  x="50%" y="10%" text-anchor="middle" id="t1">
+      Heading</text>
+    <g text-anchor="start" id="innerContent">
+      <text x="10%" y="20%" id="t2">Paragraph 1</text>
+      <text x="10%" y="24%" id="t3">Paragraph 2</text>
+    </g>
+  </g>
+</svg>)HTML");
+
+  // Below #t3.
+  EXPECT_EQ(document.ClosestText(220, 250), "t3");
+}
+
+TEST(SvgHitTestTest, ClosestTextInTransformedContainers) {
+  const HitDocument document(
+      uR"HTML(
+    <svg id="svg" width="400" height="400">
+      <text id="near" y="20">A</text>
+      <g transform="translate(200 200)">
+        <rect width="100" height="100"/>
+        <text id="moved" y="20">A</text>
+        <g transform="scale(0)"><text id="flat" y="100">A</text></g>
+      </g>
+    </svg>
+    <svg id="none" width="100" height="100"><rect width="9" height="9"/></svg>
+  )HTML");
+
+  EXPECT_EQ(document.ClosestText(5, 30), "near");
+  EXPECT_EQ(document.ClosestText(205, 230), "moved");
+  // #flat has the nearer coordinates, but a container without an inverse is the
+  // furthest of all.
+  EXPECT_EQ(document.ClosestText(295, 295), "moved");
+  EXPECT_TRUE(svg_layout_support::FindClosestLayoutSVGText(
+                  *document.ById(u"none").GetLayoutObject(),
+                  gfx::PointF(5, 5)) == nullptr);
 }
 
 TEST(SvgHitTestTest, BoundsOfMarkers) {

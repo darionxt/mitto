@@ -31,6 +31,7 @@
 #include "mitto/geometry/affine_transform.h"
 
 namespace gfx {
+class PointF;
 class RectF;
 }  // namespace gfx
 
@@ -39,6 +40,7 @@ namespace mitto {
 class ComputedStyle;
 class LayoutObject;
 class LayoutSVGRoot;
+class LayoutSVGText;
 struct StrokeData;
 
 namespace svg_layout_support {
@@ -76,6 +78,11 @@ bool IsLayoutableTextNode(const LayoutObject& text);
 // How much larger than in its own coordinates `object` is in those of the box
 // around the outermost svg.
 float CalculateScreenFontSizeScalingFactor(const LayoutObject& object);
+
+// The <text> in `object` whose bounds are nearest `point`, which is in the
+// coordinates of `object`, or null for none.
+const LayoutSVGText* FindClosestLayoutSVGText(const LayoutObject& object,
+                                              const gfx::PointF& point);
 
 }  // namespace svg_layout_support
 
