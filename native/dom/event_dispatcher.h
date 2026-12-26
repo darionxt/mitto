@@ -78,6 +78,9 @@ class EventDispatcher final {
   // that event's modifier keys, buttons, place, pointer, time stamp and trust.
   static void DispatchSimulatedClick(Node& node,
                                      const Event* underlying_event = nullptr);
+  // The click that the user agent fires for no event, as for an access key,
+  // which is a trusted one.
+  static void DispatchSimulatedClickFromUserAgent(Node& node);
 
   EventDispatcher(const EventDispatcher&) = delete;
   EventDispatcher& operator=(const EventDispatcher&) = delete;
@@ -90,6 +93,10 @@ class EventDispatcher final {
 
  private:
   enum class Continuation { kContinue, kDone };
+
+  static void DispatchSimulatedClickInternal(Node& node,
+                                             const Event* underlying_event,
+                                             bool is_from_user_agent);
 
   EventDispatcher(Node& node, Event& event);
 

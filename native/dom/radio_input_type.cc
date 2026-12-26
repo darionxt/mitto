@@ -20,11 +20,73 @@
 
 #include "mitto/dom/radio_input_type.h"
 
+#include <string_view>
+
+#include "mitto/dom/document.h"
+#include "mitto/dom/element.h"
+#include "mitto/dom/focus_params.h"
 #include "mitto/dom/html_form_element.h"
 #include "mitto/dom/html_input_element.h"
+#include "mitto/dom/keyboard_event.h"
+#include "mitto/dom/node.h"
+#include "mitto/dom/node_traversal.h"
 #include "mitto/dom/platform_locale.h"
+#include "mitto/style/computed_style.h"
+#include "v8/include/cppgc/persistent.h"
 
 namespace mitto {
+namespace {
+
+std::u16string_view NameOf(const HTMLInputElement& input) {
+  const std::u16string* const name = input.FindAttribute(u"name");
+  return name ? std::u16string_view(*name) : std::u16string_view();
+}
+
+HTMLInputElement* NextInputElement(const HTMLInputElement& element,
+                                   const HTMLFormElement* form,
+                                   bool forward) {
+  const Node* const stay_within = form ? &form->ListedElementsScope() : nullptr;
+  const Node* node = &element;
+  while (Node* const next = forward
+                                ? NodeTraversal::Next(*node, stay_within)
+                                : NodeTraversal::Previous(*node, stay_within)) {
+    if (next->IsElementNode() &&
+        static_cast<Element*>(next)->HasHTMLTagName(u"input")) {
+      return static_cast<HTMLInputElement*>(next);
+    }
+    node = next;
+  }
+  return nullptr;
+}
+
+// This goes by the tree, so that radio buttons without a name are one group
+// here, by the form owner.
+HTMLInputElement* NextRadioButtonInGroup(const HTMLInputElement& current,
+                                         bool forward) {
+  const HTMLFormElement* const form = current.Form();
+  for (HTMLInputElement* input = NextInputElement(current, form, forward);
+       input; input = NextInputElement(*input, form, forward)) {
+    if (input->IsRadioButton() && input->Form() == form &&
+        NameOf(*input) == NameOf(current)) {
+      return input;
+    }
+  }
+  return nullptr;
+}
+
+HTMLInputElement* FindNextFocusableRadioButtonInGroup(
+    const HTMLInputElement& current,
+    bool forward) {
+  for (HTMLInputElement* input = NextRadioButtonInGroup(current, forward);
+       input; input = NextRadioButtonInGroup(*input, forward)) {
+    if (input->IsFocusable()) {
+      return input;
+    }
+  }
+  return nullptr;
+}
+
+}  // namespace
 
 RadioInputType::RadioInputType(HTMLInputElement& element)
     : BaseCheckableInputType(Type::kRadio, element) {}
@@ -59,6 +121,72 @@ bool RadioInputType::ValueMissing(std::u16string_view) const {
     }
   }
   return is_member && is_required && !is_checked;
+}
+
+void RadioInputType::HandleKeydownEvent(KeyboardEvent& event) {
+  HTMLInputElement& input = GetElement();
+  if (!input.GetLayoutObject()) {
+    return;
+  }
+  BaseCheckableInputType::HandleKeydownEvent(event);
+  if (event.DefaultHandled()) {
+    return;
+  }
+  const std::u16string& key = event.Key();
+  const bool is_vertical = key == u"ArrowUp" || key == u"ArrowDown";
+  if (!is_vertical && key != u"ArrowLeft" && key != u"ArrowRight") {
+    return;
+  }
+  if (event.CtrlKey() || event.MetaKey() || event.AltKey()) {
+    return;
+  }
+
+  // Left and up mean "previous radio button". Right and down mean "next radio
+  // button", but in text from right to left, where left means the next.
+  // HTMLElement::ComputedTextDirection().
+  const ComputedStyle* const style = input.GetComputedStyle();
+  const bool is_rtl = style && style->Direction() == TextDirection::kRtl;
+  const bool forward =
+      key == u"ArrowDown" || key == (is_rtl ? u"ArrowLeft" : u"ArrowRight");
+
+  // Force layout for IsFocusable() in FindNextFocusableRadioButtonInGroup().
+  Document& document = input.GetDocument();
+  document.UpdateStyleAndLayout();
+  HTMLInputElement* next = FindNextFocusableRadioButtonInGroup(input, forward);
+  if (!next) {
+    // Traverse in reverse direction till last or first radio button.
+    HTMLInputElement* further =
+        FindNextFocusableRadioButtonInGroup(input, !forward);
+    while (further) {
+      next = further;
+      further = FindNextFocusableRadioButtonInGroup(*further, !forward);
+    }
+  }
+  if (!next) {
+    return;
+  }
+  const cppgc::Persistent<HTMLInputElement> next_input(next);
+  document.SetFocusedElement(
+      next, FocusParams(SelectionBehaviorOnFocus::kRestore, FocusType::kNone));
+  next_input->DispatchSimulatedClick(event);
+  event.SetDefaultHandled();
+}
+
+void RadioInputType::HandleKeyupEvent(KeyboardEvent& event) {
+  if (event.Key() != u" ") {
+    return;
+  }
+  // If an unselected radio is tabbed into (because the entire group has nothing
+  // checked, or because of some explicit .focus() call), then allow space to
+  // check it.
+  if (GetElement().Checked()) {
+    // If we are going to skip DispatchSimulatedClickIfActive(), then at least
+    // call SetActive(false) to prevent the radio from being stuck in the active
+    // state.
+    GetElement().SetActive(false);
+  } else {
+    DispatchSimulatedClickIfActive(event);
+  }
 }
 
 std::u16string RadioInputType::ValueMissingText() const {

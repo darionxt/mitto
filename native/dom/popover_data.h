@@ -18,6 +18,7 @@
 
 namespace mitto {
 
+class CloseWatcher;
 class Element;
 
 // What the popover attribute's value makes an element, as Blink's
@@ -56,6 +57,12 @@ class PopoverData final : public cppgc::GarbageCollected<PopoverData> {
     previously_focused_element_ = element;
   }
 
+  // What a close request asks to hide an auto or hint popover while it shows.
+  CloseWatcher* close_watcher() const { return close_watcher_.Get(); }
+  void set_close_watcher(CloseWatcher* close_watcher) {
+    close_watcher_ = close_watcher;
+  }
+
   // The task that dispatches the queued toggle event, as Blink's
   // PostCancellableTask() handle: 0 for none, and another number once a
   // newer event cancels it.
@@ -84,6 +91,7 @@ class PopoverData final : public cppgc::GarbageCollected<PopoverData> {
   cppgc::WeakMember<Element> invoker_;
   cppgc::WeakMember<Element> implicit_anchor_;
   cppgc::WeakMember<Element> previously_focused_element_;
+  cppgc::Member<CloseWatcher> close_watcher_;
   bool hiding_this_popover_ = false;
   uint64_t pending_toggle_event_task_ = 0;
   bool pending_toggle_event_started_closed_ = false;

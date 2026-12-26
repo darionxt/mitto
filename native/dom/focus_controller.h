@@ -51,6 +51,7 @@ class Document;
 class Element;
 class Frame;
 class HTMLFrameOwnerElement;
+class InputDeviceCapabilities;
 
 class FocusController {
  public:
@@ -107,8 +108,11 @@ class FocusController {
   // or before the first, the focus leaves the page's elements and no frame
   // has it, as Chrome's browser takes it for its own controls; on the
   // browser's own move into the page it wraps around. False if no element
-  // could have it.
-  bool AdvanceFocus(FocusType type, bool initial_focus = false);
+  // could have it. `source_capabilities` is that of the key, for the focus
+  // events.
+  bool AdvanceFocus(FocusType type,
+                    bool initial_focus = false,
+                    InputDeviceCapabilities* source_capabilities = nullptr);
   // Blink's SetInitialFocus(): the browser's move into the page.
   void SetInitialFocus(FocusType type);
   // The tabindex that sequential navigation orders an element by: that of
@@ -136,10 +140,12 @@ class FocusController {
       const Frame& current_frame) const;
 
  private:
-  bool AdvanceFocusInDocumentOrder(Frame* frame,
-                                   Element* start,
-                                   FocusType type,
-                                   bool initial_focus);
+  bool AdvanceFocusInDocumentOrder(
+      Frame* frame,
+      Element* start,
+      FocusType type,
+      bool initial_focus,
+      InputDeviceCapabilities* source_capabilities);
 
   const raw_ref<Frame> top_;
   base::WeakPtr<Frame> focused_frame_;

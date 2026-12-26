@@ -9,6 +9,7 @@
 #include "mitto/bindings/exception_state.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/event_loop.h"
 #include "mitto/dom/frame_widget.h"
 #include "mitto/dom/pending_user_input.h"
 #include "mitto/dom/web_keyboard_event.h"
@@ -58,6 +59,7 @@ void InputReceiver::Take(InputStep step) {
     // The widget is the top-level frame's, whatever the event does to the
     // window, which lives until the task ends.
     window->frame().GetFrameWidget().HandleKeyboardEvent(*key);
+    EventLoop::Get()->DidHandleDiscreteInput();
   } else if (auto* const set_clipboard =
                  std::get_if<InputStep::SetClipboard>(&step.what)) {
     clipboard_ = std::move(set_clipboard->text);
