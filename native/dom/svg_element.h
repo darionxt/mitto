@@ -16,6 +16,10 @@
 // Copyright (C) 2010 Rob Buis <rwlbuis@gmail.com>
 // Copyright (C) 2004, 2005, 2007 Nikolas Zimmermann <zimmermann@kde.org>
 // Copyright (C) 2004, 2005, 2006, 2010 Rob Buis <buis@kde.org>
+// Copyright (C) 2004, 2005, 2006, 2008 Rob Buis <buis@kde.org>
+// Copyright (C) 2008 Apple Inc. All rights reserved.
+// Copyright (C) 2008 Alp Toker <alp@atoker.com>
+// Copyright (C) 2009 Cameron McCormack <cam@mcc.id.au>
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -65,6 +69,7 @@
 // keeps the animated values that a page asked for of its attributes.
 //
 // Upstream: third_party/blink/renderer/core/svg/svg_element.h
+// Upstream: third_party/blink/renderer/core/svg/svg_element.cc
 // Upstream: third_party/blink/renderer/core/svg/svg_filter_primitive_standard_attributes.cc
 // Upstream: third_party/blink/renderer/core/svg/svg_g_element.cc
 // Upstream: third_party/blink/renderer/core/svg/svg_marker_element.cc
@@ -104,6 +109,8 @@ class SVGElement : public Element {
   ~SVGElement() override;
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
+  // Element: a click.
+  void AccessKeyAction() override;
   void Trace(cppgc::Visitor* visitor) const override;
 
   // Element's: an element of SVG can't have the focus, but a graphics

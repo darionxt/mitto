@@ -2,6 +2,30 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
+// Copyright (C) 2011 Google Inc. All Rights Reserved.
+// Copyright (C) 2012 Apple Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions
+// are met:
+// 1. Redistributions of source code must retain the above copyright
+//    notice, this list of conditions and the following disclaimer.
+// 2. Redistributions in binary form must reproduce the above copyright
+//    notice, this list of conditions and the following disclaimer in the
+//    documentation and/or other materials provided with the distribution.
+//
+// THIS SOFTWARE IS PROVIDED BY APPLE INC. ``AS IS'' AND ANY
+// EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+// IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+// PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL APPLE INC. OR
+// CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+// EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+// PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+// PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY
+// OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
 // Copyright (C) 1999 Lars Knoll (knoll@kde.org)
 //           (C) 1999 Antti Koivisto (koivisto@kde.org)
 //           (C) 2001 Dirk Mueller (mueller@kde.org)
@@ -37,19 +61,29 @@
 #include "mitto/dom/keyboard_event_manager.h"
 
 #include <algorithm>
+#include <string>
 #include <string_view>
 
 #include "mitto/css/css_selector.h"
+#include "mitto/dom/close_watcher.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/editor_key_bindings.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/event_handling_util.h"
 #include "mitto/dom/event_target.h"
 #include "mitto/dom/focus_controller.h"
+#include "mitto/dom/focus_params.h"
+#include "mitto/dom/focusgroup.h"
 #include "mitto/dom/frame.h"
 #include "mitto/dom/html_element.h"
+#include "mitto/dom/input_device_capabilities.h"
 #include "mitto/dom/keyboard_event.h"
+#include "mitto/dom/node.h"
+#include "mitto/dom/shadow_root.h"
+#include "mitto/dom/web_input_event.h"
 #include "mitto/dom/web_keyboard_event.h"
 #include "mitto/dom/window.h"
+#include "third_party/icu/source/common/unicode/uchar.h"
 #include "v8/include/cppgc/persistent.h"
 
 namespace mitto {
@@ -88,7 +122,123 @@ void UpdateHadKeyboardEvent(Node& node) {
   }
 }
 
+// WTF::DeprecatedEqualIgnoringCase().
+bool EqualIgnoringCase(std::u16string_view a, std::u16string_view b) {
+  return std::ranges::equal(a, b, [](char16_t x, char16_t y) {
+    return u_foldCase(x, U_FOLD_CASE_DEFAULT) ==
+           u_foldCase(y, U_FOLD_CASE_DEFAULT);
+  });
+}
+
+// TreeScope::GetElementByAccessKey(): the last element of `root`'s tree, or of
+// a shadow tree in it, whose accesskey attribute is `key`.
+Element* GetElementByAccessKey(const Node& root, std::u16string_view key) {
+  if (key.empty()) {
+    return nullptr;
+  }
+  Element* result = nullptr;
+  for (Node* node = root.NextInTree(&root); node;
+       node = node->NextInTree(&root)) {
+    if (!node->IsElementNode()) {
+      continue;
+    }
+    Element& element = static_cast<Element&>(*node);
+    const std::u16string* const access_key =
+        element.FindAttribute(u"accesskey");
+    if (access_key && EqualIgnoringCase(*access_key, key)) {
+      result = &element;
+    }
+    if (const ShadowRoot* const shadow_root = element.GetShadowRoot()) {
+      if (Element* const shadow_result =
+              GetElementByAccessKey(*shadow_root, key)) {
+        result = shadow_result;
+      }
+    }
+  }
+  return result;
+}
+
+void DefaultTabEventHandler(Frame& frame, KeyboardEvent& event) {
+  // We should only advance focus on tabs if no special modifier keys are held
+  // down. Tabs can be used in design mode editing.
+  if (event.CtrlKey() || event.MetaKey() || event.AltKey() ||
+      frame.DomWindow()->GetDocument().InDesignMode()) {
+    return;
+  }
+  const FocusType focus_type =
+      event.ShiftKey() ? FocusType::kBackward : FocusType::kForward;
+  if (frame.GetFocusController().AdvanceFocus(
+          focus_type, /*initial_focus=*/false,
+          frame.DomWindow()->GetInputDeviceCapabilities()->FiresTouchEvents(
+              false))) {
+    event.SetDefaultHandled();
+  }
+}
+
 }  // namespace
+
+// static
+bool KeyboardEventManager::HandleAccessKey(Frame& frame,
+                                           const WebKeyboardEvent& event) {
+  // IE matches lower and upper case access keys regardless of Shift key state -
+  // but if both upper and lower case variants are present in a document, the
+  // correct element is matched based on Shift key state. Blink ignores the
+  // Shift key.
+  if ((event.modifiers &
+       (WebInputEvent::kKeyModifiers & ~WebInputEvent::kShiftKey)) !=
+      WebInputEvent::kAltKey) {
+    return false;
+  }
+  Window* const window = frame.DomWindow();
+  if (!window || !window->HasDocument()) {
+    return false;
+  }
+  const cppgc::Persistent<Element> element(
+      GetElementByAccessKey(window->GetDocument(), event.text));
+  if (!element) {
+    return false;
+  }
+  element->Focus(FocusParams(SelectionBehaviorOnFocus::kReset,
+                             FocusType::kAccessKey, {},
+                             FocusTrigger::kUserGesture));
+  element->AccessKeyAction();
+  return true;
+}
+
+// static
+void KeyboardEventManager::DefaultKeyboardEventHandler(Frame& frame,
+                                                       KeyboardEvent& event) {
+  // Nothing here is for the keydown of an input method, of the key code 229.
+  if (event.Type() != u"keydown" || event.KeyCode() == 0xE5) {
+    return;
+  }
+  Document& document = frame.DomWindow()->GetDocument();
+  // Editor commands can consume Home/End before focusgroup navigation, so try
+  // focusgroup navigation first.
+  const std::u16string& key = event.Key();
+  const bool is_home_or_end = key == u"Home" || key == u"End";
+  if ((is_home_or_end && focusgroup::HandleKeyboardEvent(event, document)) ||
+      HandleEditingKeyboardEvent(document, event)) {
+    event.SetDefaultHandled();
+    return;
+  }
+
+  // The editor's events may have taken the document away.
+  if (!frame.DomWindow() || !frame.DomWindow()->HasDocument() ||
+      &frame.DomWindow()->GetDocument() != &document) {
+    return;
+  }
+  if (key == u"Tab") {
+    DefaultTabEventHandler(frame, event);
+  } else if (key == u"Escape") {
+    // DefaultEscapeEventHandler().
+    frame.DomWindow()->GetCloseWatcherStack().EscapeKeyHandler(event);
+  } else if (key != u"Enter" &&
+             focusgroup::HandleKeyboardEvent(event, document)) {
+    // DefaultNavigationKeyEventHandler().
+    event.SetDefaultHandled();
+  }
+}
 
 // static
 WebInputEventResult KeyboardEventManager::KeyEvent(

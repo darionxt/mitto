@@ -79,6 +79,7 @@
 #include "mitto/dom/animation_frame_controller.h"
 #include "mitto/dom/bar_prop.h"
 #include "mitto/dom/cache_storage.h"
+#include "mitto/dom/close_watcher.h"
 #include "mitto/dom/content_security_policy.h"
 #include "mitto/dom/cookie_store.h"
 #include "mitto/dom/crash_report_context.h"
@@ -475,6 +476,7 @@ void Window::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(custom_elements_);
   visitor->Trace(highlights_);
   visitor->Trace(input_capabilities_);
+  visitor->Trace(close_watcher_stack_);
   visitor->Trace(paint_worklet_);
   visitor->Trace(crypto_);
   visitor->Trace(scheduler_);
@@ -939,6 +941,14 @@ HighlightRegistry* Window::Highlights() {
     highlights_ = bindings::MakeGarbageCollected<HighlightRegistry>(*this);
   }
   return highlights_.Get();
+}
+
+CloseWatcherStack& Window::GetCloseWatcherStack() {
+  if (!close_watcher_stack_) {
+    close_watcher_stack_ =
+        bindings::MakeGarbageCollected<CloseWatcherStack>(*this);
+  }
+  return *close_watcher_stack_;
 }
 
 InputDeviceCapabilitiesConstants* Window::GetInputDeviceCapabilities() {

@@ -33,6 +33,7 @@
 
 #include "mitto/dom/form_data.h"
 #include "mitto/dom/html_input_element.h"
+#include "mitto/dom/keyboard_event.h"
 
 namespace mitto {
 
@@ -47,6 +48,22 @@ void BaseCheckableInputType::AppendToFormData(FormData& form_data) const {
     const std::u16string* const name = GetElement().FindAttribute(u"name");
     form_data.AppendFromElement(name ? *name : std::u16string(),
                                 GetElement().Value());
+  }
+}
+
+void BaseCheckableInputType::HandleKeydownEvent(KeyboardEvent& event) {
+  if (event.Key() == u" ") {
+    GetElement().SetActive(true);
+    // No SetDefaultHandled(), because IE dispatches a keypress in this case
+    // and the caller will only dispatch a keypress if we don't call
+    // SetDefaultHandled().
+  }
+}
+
+void BaseCheckableInputType::HandleKeypressEvent(KeyboardEvent& event) {
+  if (event.CharCode() == ' ') {
+    // Prevent scrolling down the page.
+    event.SetDefaultHandled();
   }
 }
 

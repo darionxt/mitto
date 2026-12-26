@@ -32,6 +32,7 @@
 #include "mitto/bindings/v8_html_button_element.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/event.h"
+#include "mitto/dom/focus_params.h"
 #include "mitto/dom/form_control_attributes.h"
 #include "mitto/dom/form_data.h"
 #include "mitto/dom/html_form_element.h"
@@ -71,6 +72,11 @@ HTMLButtonElement::~HTMLButtonElement() = default;
 
 const bindings::WrapperTypeInfo* HTMLButtonElement::GetWrapperTypeInfo() const {
   return &bindings::V8HTMLButtonElement::kWrapperTypeInfo;
+}
+
+void HTMLButtonElement::AccessKeyAction() {
+  Focus(FocusParams(FocusTrigger::kUserGesture));
+  HTMLFormControlElement::AccessKeyAction();
 }
 
 bool HTMLButtonElement::HasActivationBehavior() const {
@@ -147,6 +153,9 @@ void HTMLButtonElement::RunActivationBehavior(
 void HTMLButtonElement::DefaultEventHandler(Event& event) {
   if (!CleanUpActivationBehaviorEnabled() && event.Type() == u"DOMActivate" &&
       HandleButtonActivation(event)) {
+    return;
+  }
+  if (HandleKeyboardActivation(event)) {
     return;
   }
   HTMLFormControlElement::DefaultEventHandler(event);

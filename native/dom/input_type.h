@@ -1,6 +1,7 @@
 // Copyright (C) 2010 Google Inc. All rights reserved.
 // Copyright (C) 2011 Apple Inc. All rights reserved.
 // Copyright (C) 2012 Samsung Electronics. All rights reserved.
+// Copyright (C) 2010, 2012 Google Inc. All rights reserved.
 //
 // Redistribution and use in source and binary forms, with or without
 // modification, are permitted provided that the following conditions are
@@ -59,12 +60,16 @@
 // number, and its part in constraint validation: which constraints apply to
 // it, whether its value suffers from each, and Chrome's message for the
 // first. The element keeps one object of a subclass for its type, and a new
-// one when its type attribute names another. Blink's InputTypeView, the half
-// that draws the control and handles typing, has no counterpart, as nothing
-// draws or types in a Page.
+// one when its type attribute names another. Of Blink's InputTypeView, the
+// half that draws the control and handles its events, the same object has the
+// default actions of the keys that type nothing; typing comes later (roadmap,
+// M9), and nothing draws in a Page.
 //
 // Upstream: third_party/blink/renderer/core/html/forms/input_type.h
 // Upstream: third_party/blink/renderer/core/html/forms/input_type.cc
+// Upstream: third_party/blink/renderer/core/html/forms/input_type_view.h
+// Upstream: third_party/blink/renderer/core/html/forms/input_type_view.cc
+// Upstream: third_party/blink/renderer/core/html/forms/keyboard_clickable_input_type_view.cc
 
 #ifndef MITTO_DOM_INPUT_TYPE_H_
 #define MITTO_DOM_INPUT_TYPE_H_
@@ -86,6 +91,7 @@ class Event;
 class FileList;
 class FormData;
 class HTMLInputElement;
+class KeyboardEvent;
 enum class TextControlSetValueSelection;
 
 namespace bindings {
@@ -150,6 +156,9 @@ class InputType : public cppgc::GarbageCollected<InputType> {
   bool IsImageInputType() const { return type_ == Type::kImage; }
   bool IsNumberInputType() const { return type_ == Type::kNumber; }
   bool IsRangeInputType() const { return type_ == Type::kRange; }
+  bool IsKeyboardClickable() const {
+    return IsButton() || IsColorInputType() || IsFileInputType();
+  }
   bool IsBaseCheckableInputType() const {
     return type_ == Type::kCheckbox || type_ == Type::kRadio;
   }
@@ -212,6 +221,16 @@ class InputType : public cppgc::GarbageCollected<InputType> {
   // behaviour runs: a reset button resets its form owner, and marks the event
   // handled. Submit and image buttons submit, which comes with submission.
   virtual void HandleDOMActivateEvent(Event& event);
+  // InputTypeView's part in the keys that the element gets, which the types
+  // that a user clicks by key have in Blink from
+  // KeyboardClickableInputTypeView: Enter's keypress clicks a button, a file or
+  // a color input, and Space holds it down until its keyup, which clicks it.
+  virtual void HandleKeydownEvent(KeyboardEvent& event);
+  virtual void HandleKeypressEvent(KeyboardEvent& event);
+  virtual void HandleKeyupEvent(KeyboardEvent& event);
+  // Whether `event`, which nothing has handled, submits the element's form, as
+  // Enter's keypress does.
+  bool ShouldSubmitImplicitly(const Event& event) const;
   // Whether the element can show or hide a popover, as Blink's
   // SupportsPopoverTriggering() says: a button type's.
   virtual bool SupportsPopoverTriggering() const;
@@ -285,7 +304,7 @@ class InputType : public cppgc::GarbageCollected<InputType> {
   virtual void SetValueAsDecimal(const Decimal& value) const;
   // stepUp(n) and, with -n, stepDown(n), as Blink's StepUp() runs them for a
   // script, which fires no event: the stepping that keys and the mouse do
-  // comes with input (roadmap, M9).
+  // comes with typing (roadmap, M9).
   void StepUp(double n, bindings::ExceptionState& exception_state);
   // Whether the type has an allowed value step, and that step, as Blink's
   // GetAllowedValueStep() gives them.
@@ -309,7 +328,7 @@ class InputType : public cppgc::GarbageCollected<InputType> {
   virtual bool ValueMissing(std::u16string_view value) const;
   virtual bool PatternMismatch(std::u16string_view value) const;
   // tooLong and tooShort, which Blink sets only for a value the user edited:
-  // never in a Page, which takes no input (roadmap, M9).
+  // never in a Page until a person types in one (roadmap, M9).
   bool TooLong() const { return false; }
   bool TooShort() const { return false; }
   bool RangeUnderflow(std::u16string_view value) const;
@@ -325,6 +344,9 @@ class InputType : public cppgc::GarbageCollected<InputType> {
   std::u16string ValidationMessage() const;
 
  protected:
+  // Space's keyup: a click, if the key has held the element down all along.
+  void DispatchSimulatedClickIfActive(KeyboardEvent& event);
+
   // Blink's AddWarningToConsole(): `format` with the value, as Blink's
   // JSONValue::QuoteString() quotes it, in place of its "{}".
   void AddWarningToConsole(std::string_view format,
