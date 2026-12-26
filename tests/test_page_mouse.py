@@ -134,6 +134,8 @@ CASES = {
             (200, 50),
             "addEventListener('mouseover', () => document.querySelector('#child').remove(), {once: true})",
             (50, 50),
+            # Chrome tells the parent in its next frame, before the mouse moves again, and a Page with this move.
+            (51, 50),
         ],
         {
             "page": [
@@ -144,6 +146,8 @@ CASES = {
                     "enter child < body"
                 )[:-1],
                 "mousemove parent 50,50",
+                *_boundaries("over parent < parent"),
+                *_moves("parent 51,50"),
             ]
         },
     ),
