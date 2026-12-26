@@ -79,6 +79,10 @@ Node& OriginatingNodeOf(Node& node);
 // The document that `frame` shows, or null.
 Document* DocumentOf(const Frame& frame);
 
+// LocalFrame::LocalFrameRoot(): the topmost of the frames around `frame` that
+// are all in its process.
+Frame& LocalRootOf(Frame& frame);
+
 // Whether the node, or the element that a pseudo-element comes from, is in a
 // document.
 bool IsInDocument(Node* node);

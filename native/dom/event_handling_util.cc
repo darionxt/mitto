@@ -52,6 +52,7 @@
 #include "mitto/dom/frame.h"
 #include "mitto/dom/html_frame_owner_element.h"
 #include "mitto/dom/node.h"
+#include "mitto/dom/remote_window.h"
 #include "mitto/dom/window.h"
 #include "mitto/geometry/physical_offset.h"
 #include "mitto/layout/casting.h"
@@ -134,6 +135,20 @@ Node& OriginatingNodeOf(Node& node) {
 Document* DocumentOf(const Frame& frame) {
   const Window* const window = frame.DomWindow();
   return window && window->HasDocument() ? window->Document() : nullptr;
+}
+
+Frame& LocalRootOf(Frame& frame) {
+  Frame* root = &frame;
+  while (Frame* const parent = root->Parent()) {
+    const Window* const window = root->DomWindow();
+    const Window* const parent_window = parent->DomWindow();
+    if (window && parent_window &&
+        !IsInSameProcess(window->Process(), parent_window->Process())) {
+      break;
+    }
+    root = parent;
+  }
+  return *root;
 }
 
 bool IsInDocument(Node* node) {

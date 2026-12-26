@@ -1351,15 +1351,17 @@ bool SelectorChecker::CheckPseudoClass(const CssSimpleSelector& selector,
       return element.HasFocusWithin();
     case Pseudo::kActive:
       return element.IsActive() && ShouldMatchHoverOrActive(selector, context);
+    case Pseudo::kHover:
+      return element.IsHovered() && ShouldMatchHoverOrActive(selector, context);
     case Pseudo::kMultiSelectFocus:
       return element.HasHTMLTagName(u"option") &&
              static_cast<const HTMLOptionElement&>(element)
                  .IsMultiSelectFocused();
     default:
-      // What needs input, style, layout, media, a fullscreen element, a view
-      // transition or autofill, none of which a Page has: :hover,
-      // :autofill, :fullscreen, :picture-in-picture and the rest, as Chrome
-      // answers them for a page without them.
+      // What needs style, layout, media, a fullscreen element, a view
+      // transition or autofill, none of which a Page has: :autofill,
+      // :fullscreen, :picture-in-picture and the rest, as Chrome answers them
+      // for a page without them.
       return false;
   }
 }

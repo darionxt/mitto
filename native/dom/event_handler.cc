@@ -29,10 +29,12 @@
 
 #include <vector>
 
+#include "base/functional/bind.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/event_handling_util.h"
+#include "mitto/dom/event_loop.h"
 #include "mitto/dom/frame.h"
 #include "mitto/dom/mouse_event_manager.h"
 #include "mitto/dom/node.h"
@@ -41,10 +43,12 @@
 #include "mitto/dom/remote_window.h"
 #include "mitto/dom/web_mouse_event.h"
 #include "mitto/dom/window.h"
+#include "mitto/dom/window_tasks.h"
 #include "mitto/geometry/physical_offset.h"
 #include "mitto/layout/hit_test_location.h"
 #include "mitto/layout/hit_test_request.h"
 #include "mitto/layout/hit_test_result.h"
+#include "v8/include/cppgc/persistent.h"
 
 namespace mitto {
 namespace {
@@ -103,9 +107,13 @@ WebInputEventResult EventHandler::HandleMouseMoveOrLeaveEvent(
     return WebInputEventResult::kNotHandled;
   }
 
+  mouse_event_manager_->SetLastKnownMousePosition(mouse_event);
+  hover_task_ = 0;
+
   // We don't want to do a hit-test in MouseLeave scenarios because there
   // might actually be some other frame above this one at the specified
-  // coordinate.
+  // coordinate. So we avoid the hit test but still clear the hover/active
+  // state.
   const HitTestResult result =
       mouse_event.type == WebMouseEvent::Type::kMouseLeave
           ? HitTestResult(HitTestRequest(HitTestRequest::kMove),
@@ -114,6 +122,7 @@ WebInputEventResult EventHandler::HandleMouseMoveOrLeaveEvent(
                 *document_, mouse_event.position_in_widget,
                 HitTestRequest::kMove);
   Element* const target = result.InnerPossiblyPseudoElement();
+  document_->UpdateHoverState(target);
   Frame* current_subframe = event_handling_util::GetTargetSubframe(result);
   // A frame of another process gets the mouse from the browser process.
   if (current_subframe &&
@@ -166,6 +175,42 @@ WebInputEventResult EventHandler::HandleMouseMoveOrLeaveEvent(
   }
   return pointer_event_manager_->SendMousePointerEvent(
       target, mouse_event, coalesced_events, predicted_events);
+}
+
+void EventHandler::ScheduleHoverStateUpdate() {
+  Window* const window = document_->DefaultView();
+  WindowTasks* const tasks = window ? window->GetTasks() : nullptr;
+  if (hover_task_ || !tasks || mouse_event_manager_->IsMousePositionUnknown()) {
+    return;
+  }
+  hover_task_ = ++last_hover_task_;
+  tasks->PostTask(
+      TaskType::kUserInteraction,
+      base::BindOnce(
+          [](const cppgc::WeakPersistent<EventHandler>& handler,
+             uint64_t task) {
+            if (handler && handler->hover_task_ == task) {
+              handler->hover_task_ = 0;
+              handler->HoverTimerFired();
+            }
+          },
+          cppgc::WeakPersistent<EventHandler>(this), hover_task_));
+}
+
+void EventHandler::HoverTimerFired() {
+  document_->UpdateHoverState(
+      event_handling_util::PerformMouseEventHitTest(
+          *document_, mouse_event_manager_->LastKnownMousePosition(),
+          HitTestRequest::kMove)
+          .InnerPossiblyPseudoElement());
+}
+
+void EventHandler::MarkHoverStateDirty() {
+  mouse_event_manager_->MarkHoverStateDirty();
+}
+
+void EventHandler::RecomputeMouseHoverStateIfNeeded() {
+  mouse_event_manager_->RecomputeMouseHoverStateIfNeeded();
 }
 
 void EventHandler::NodeWillBeRemoved(Node& node) {

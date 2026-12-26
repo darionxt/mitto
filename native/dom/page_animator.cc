@@ -95,6 +95,11 @@ void PageAnimator::ServiceScriptedAnimations(base::TimeTicks frame_time) {
   if (!self || !can_begin_frames()) {
     return;
   }
+  // WebFrameWidgetImpl::BeginMainFrame().
+  top_->GetFrameWidget().RecomputeMouseHoverState();
+  if (!self || !can_begin_frames()) {
+    return;
+  }
   // GetAllDocuments(): each document's clock takes the frame's time, and those
   // whose views cannot throttle take part. EventTimingMatchingHTML is on, so
   // each takes part whether or not it waits for anything: a callback that an

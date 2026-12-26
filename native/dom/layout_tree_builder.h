@@ -122,8 +122,11 @@ void AttachLayoutTree(Node& node, AttachContext& context);
 // What becomes of what layout told the elements that lose their boxes: the
 // sizes of containers, and the fallbacks of position-try that fit.
 enum class DetachKind {
-  // They forget both.
+  // They forget both, and the mouse is over them no more.
   kForGood,
+  // For another place in the flat tree, or in the same as it was: they forget
+  // both, and the mouse may still be over them.
+  kForNewPlace,
   // For a style that gives no box: they forget the sizes, while the fallbacks
   // count until the next rendering opportunity.
   kReattach,
@@ -132,8 +135,8 @@ enum class DetachKind {
 };
 
 // Takes `node` out of the tree for good, with all that is in it: its boxes, its
-// marks, its style and its place in the flat tree. Nothing happens if the node
-// is not in there.
+// marks, its style and its place in the flat tree. Nothing but the end of its
+// hover happens if the node is not in there.
 void DetachLayoutTree(Node& node, DetachKind kind = DetachKind::kForGood);
 // Gives `text` its box, or takes it away, where that is not as `context` has
 // it.

@@ -40,6 +40,7 @@
 #include <vector>
 
 #include "base/check.h"
+#include "base/functional/function_ref.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/event_handler.h"
 #include "mitto/dom/event_handling_util.h"
@@ -48,7 +49,6 @@
 #include "mitto/dom/frame.h"
 #include "mitto/dom/keyboard_event_manager.h"
 #include "mitto/dom/page_animator.h"
-#include "mitto/dom/remote_window.h"
 #include "mitto/dom/web_keyboard_event.h"
 #include "mitto/dom/web_mouse_event.h"
 #include "mitto/dom/window.h"
@@ -65,21 +65,7 @@ namespace {
 // which alone has nodes and windows.
 bool g_has_pointerrawupdate_handlers = false;
 
-// LocalFrame::LocalFrameRoot(): the topmost of the frames around `frame` that
-// are all in its process.
-Frame& LocalRootOf(Frame& frame) {
-  Frame* root = &frame;
-  while (Frame* const parent = root->Parent()) {
-    const Window* const window = root->DomWindow();
-    const Window* const parent_window = parent->DomWindow();
-    if (window && parent_window &&
-        !IsInSameProcess(window->Process(), parent_window->Process())) {
-      break;
-    }
-    root = parent;
-  }
-  return *root;
-}
+using event_handling_util::LocalRootOf;
 
 // Whether a frame under `frame` is in another process than its parent.
 bool HasRemoteFrames(const Frame& frame) {
@@ -119,6 +105,37 @@ std::vector<Frame*> LocalRootsAround(Frame& local_root) {
     roots.push_back(&LocalRootOf(*parent));
   }
   return roots;
+}
+
+// `frame`, the topmost of its process, and those under it that are so too, each
+// before what is in it.
+void AppendLocalRoots(Frame& frame,
+                      std::vector<base::WeakPtr<Frame>>& local_roots) {
+  if (&LocalRootOf(frame) == &frame) {
+    local_roots.push_back(frame.GetWeakPtr());
+  }
+  for (size_t i = 0; i < frame.ChildCount(); ++i) {
+    if (Frame* const child = frame.ChildAt(i)) {
+      AppendLocalRoots(*child, local_roots);
+    }
+  }
+}
+
+// Runs `run` with the event handler of the document of `local_root`, in the
+// context of its window, if it has both.
+void RunWithEventHandlerOf(const Frame& local_root,
+                           base::FunctionRef<void(EventHandler&)> run) {
+  Document* const document = event_handling_util::DocumentOf(local_root);
+  v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+  const v8::HandleScope handle_scope(isolate);
+  v8::Local<v8::Context> context;
+  if (!document ||
+      !ExecutionContext::V8ContextOf(isolate, document->DefaultView())
+           .ToLocal(&context)) {
+    return;
+  }
+  const v8::Context::Scope context_scope(context);
+  run(document->EnsureEventHandler());
 }
 
 // WebInputEvent's CanCoalesce() of two moves.
@@ -356,27 +373,32 @@ void FrameWidget::SendMouseEnterOrLeaveEvents(const WebMouseEvent& event,
   }
 }
 
+void FrameWidget::RecomputeMouseHoverState() {
+  std::vector<base::WeakPtr<Frame>> local_roots;
+  AppendLocalRoots(*top_, local_roots);
+  for (const base::WeakPtr<Frame>& local_root : local_roots) {
+    const Document* const document =
+        local_root ? event_handling_util::DocumentOf(*local_root) : nullptr;
+    if (document && document->ExistingEventHandler()) {
+      RunWithEventHandlerOf(*local_root, [](EventHandler& event_handler) {
+        event_handler.RecomputeMouseHoverStateIfNeeded();
+      });
+    }
+  }
+}
+
 void FrameWidget::DispatchMouseEvent(
     Frame& local_root,
     const WebMouseEvent& event,
     const std::vector<WebMouseEvent>& coalesced_events,
     bool is_raw_update) {
-  Document* const document = event_handling_util::DocumentOf(local_root);
-  v8::Isolate* const isolate = v8::Isolate::GetCurrent();
-  const v8::HandleScope handle_scope(isolate);
-  v8::Local<v8::Context> context;
-  if (!document ||
-      !ExecutionContext::V8ContextOf(isolate, document->DefaultView())
-           .ToLocal(&context)) {
-    return;
-  }
-  const v8::Context::Scope context_scope(context);
-  EventHandler& event_handler = document->EnsureEventHandler();
-  if (is_raw_update) {
-    event_handler.HandlePointerRawUpdate(event, coalesced_events);
-  } else {
-    event_handler.HandleQueuedMouseEvent(event, coalesced_events);
-  }
+  RunWithEventHandlerOf(local_root, [&](EventHandler& event_handler) {
+    if (is_raw_update) {
+      event_handler.HandlePointerRawUpdate(event, coalesced_events);
+    } else {
+      event_handler.HandleQueuedMouseEvent(event, coalesced_events);
+    }
+  });
 }
 
 }  // namespace mitto

@@ -1559,7 +1559,10 @@ void Node::UnlinkChild(Node& child) {
       frame_scrolling && GetDocument().StatePreservingAtomicMoveInProgress()) {
     frame_scrolling->WillMoveInDocument(child);
   }
-  DetachLayoutTree(child);
+  // Blink's keeps the boxes of a node that moveBefore() moves.
+  DetachLayoutTree(child, GetDocument().StatePreservingAtomicMoveInProgress()
+                              ? DetachKind::kForNewPlace
+                              : DetachKind::kForGood);
   // Blink's RemoveBetween() adopts the child into its document's own tree.
   custom_element::TreeScopeMove registries(child, GetDocument(),
                                            /*new_tree=*/nullptr);

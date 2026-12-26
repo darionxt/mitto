@@ -26,13 +26,16 @@
 
 #include <string>
 #include <string_view>
+#include <utility>
 
 #include "base/check.h"
 #include "base/numerics/safe_conversions.h"
+#include "base/time/time.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/boundary_event_dispatcher.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/event_handler.h"
 #include "mitto/dom/event_handling_util.h"
 #include "mitto/dom/input_device_capabilities.h"
 #include "mitto/dom/mouse_event.h"
@@ -40,6 +43,7 @@
 #include "mitto/dom/node.h"
 #include "mitto/dom/pseudo_element.h"
 #include "mitto/dom/ui_event_with_key_state.h"
+#include "mitto/dom/web_input_event.h"
 #include "mitto/dom/web_mouse_event.h"
 #include "mitto/dom/window.h"
 #include "mitto/style/computed_style_constants.h"
@@ -201,6 +205,31 @@ void MouseEventManager::SetElementUnderMouse(Element* target,
   MouseBoundaryDispatcher(*this, mouse_event)
       .SendBoundaryEvents(last_element_under_mouse,
                           original_last_element_under_mouse_removed, target);
+}
+
+void MouseEventManager::SetLastKnownMousePosition(
+    const WebMouseEvent& mouse_event) {
+  is_mouse_position_unknown_ =
+      mouse_event.type == WebMouseEvent::Type::kMouseLeave;
+  last_known_mouse_position_ = mouse_event.position_in_widget;
+  last_known_mouse_screen_position_ = mouse_event.position_in_screen;
+}
+
+void MouseEventManager::RecomputeMouseHoverStateIfNeeded() {
+  // JS listeners for this fake mouse event could force a re-layout, which calls
+  // `MarkHoverStateDirty()` and sets `hover_state_dirty_` back to `true`.
+  if (!std::exchange(hover_state_dirty_, false) || is_mouse_position_unknown_) {
+    return;
+  }
+  // Blink takes no modifiers from the keyboard but on a Mac. No pointer lock
+  // and no drag stops this here.
+  WebMouseEvent fake_mouse_move_event;
+  fake_mouse_move_event.modifiers = WebInputEvent::kRelativeMotionEvent;
+  fake_mouse_move_event.time_stamp = base::TimeTicks::Now();
+  fake_mouse_move_event.position_in_widget = last_known_mouse_position_;
+  fake_mouse_move_event.position_in_screen = last_known_mouse_screen_position_;
+  document_->EnsureEventHandler().HandleMouseMoveOrLeaveEvent(
+      fake_mouse_move_event, /*coalesced_events=*/{}, /*predicted_events=*/{});
 }
 
 void MouseEventManager::NodeWillBeRemoved(Node& node) {

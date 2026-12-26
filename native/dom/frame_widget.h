@@ -79,6 +79,10 @@ class FrameWidget {
   void DispatchRafAlignedInput();
   bool HasQueuedMoves() const { return !queued_moves_.empty(); }
 
+  // BeginMainFrame() of each topmost frame of a process: tells what has come
+  // under the mouse, which did not move, since the last layout or scroll.
+  void RecomputeMouseHoverState();
+
   // SetHasPointerRawUpdateEventHandlers(): a node or a window has got a
   // listener for pointerrawupdate. From then on each move also gives such an
   // event, in every window. It waits for DispatchRawUpdates(), which the caller

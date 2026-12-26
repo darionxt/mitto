@@ -439,6 +439,7 @@ void Document::Trace(cppgc::Visitor* visitor) const {
   invoked_popovers_.Trace(visitor);
   visitor->Trace(popover_removal_root_);
   visitor->Trace(focused_element_);
+  visitor->Trace(hover_element_);
   visitor->Trace(sequential_focus_navigation_starting_point_);
   autofocus_candidates_.Trace(visitor);
   last_focused_radio_buttons_.Trace(visitor);

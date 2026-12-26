@@ -323,6 +323,7 @@ source_set("dom") {
     "document_fragment.h",
     "document_kinds.cc",
     "document_kinds.h",
+    "document_user_action.cc",
     "document_load_timing.cc",
     "document_load_timing.h",
     "document_named_properties.cc",

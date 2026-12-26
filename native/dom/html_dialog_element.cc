@@ -537,7 +537,7 @@ void HTMLDialogElement::SetIsModal(bool is_modal) {
   // Before the change, as one that is no longer modal is never the active one.
   const HTMLDialogElement* const old_modal_dialog =
       document.ActiveModalDialog();
-  is_modal_ = is_modal;
+  document.ChangeIsInTopLayer(*this, [&] { is_modal_ = is_modal; });
   if (is_modal) {
     document.AddToTopLayer(*this);
   } else {

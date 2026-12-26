@@ -444,6 +444,14 @@ class Element : public Node {
   // :active matches.
   bool IsActive() const { return is_active_; }
   void SetActive(bool active);
+  // Whether the mouse is over the element or over one inside it in the flat
+  // tree, up to the top layer: what :hover matches. A label's control has the
+  // label's state.
+  bool IsHovered() const { return is_hovered_; }
+  virtual void SetHovered(bool hovered);
+  // UserActionElementSet::DidDetach(): the element has left the flat tree, with
+  // the mouse no longer over it. No style is told, as it has none any more.
+  void ClearHovered() { is_hovered_ = false; }
   // Element::FocusStateChanged(): :focus, :focus-visible and :focus-within may
   // match the element now where they did not, or the other way round, as it or
   // its frame got the focus or lost it.
@@ -1268,6 +1276,7 @@ class Element : public Node {
   bool is_focused_ = false;
   bool has_focus_within_ = false;
   bool is_active_ = false;
+  bool is_hovered_ = false;
   FocusgroupData focusgroup_data_;
   cppgc::WeakMember<Element> focusgroup_last_focused_;
   // The nodes of the attributes that a page has asked for, as Blink's

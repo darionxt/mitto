@@ -612,6 +612,28 @@ void DestroyBoxesIn(Node& node) {
   DestroyBoxOf(node);
 }
 
+// Element::DetachLayoutTree() for UserActionElementSet, once the boxes of
+// `node` are gone. Those in it that Detach() did not come to are in
+// `display: none`, which leaves them hovered until the next hit test.
+void EndHoverIn(Node& node) {
+  if (!node.IsElementNode() || !static_cast<Element&>(node).IsHovered()) {
+    return;
+  }
+  auto& element = static_cast<Element&>(node);
+  if (const ShadowRoot* const shadow_root = element.GetShadowRoot()) {
+    for (Node* child = shadow_root->FirstChild(); child;
+         child = child->NextSibling()) {
+      EndHoverIn(*child);
+    }
+  }
+  for (Node* child = element.FirstChild(); child;
+       child = child->NextSibling()) {
+    EndHoverIn(*child);
+  }
+  element.GetDocument().HoveredElementDetached(element);
+  element.ClearHovered();
+}
+
 // Node::DetachLayoutTree() otherwise. `parent` becomes the nearest box around
 // the last one that went that is not anonymous.
 void Detach(Node& node, DetachKind kind, LayoutObject*& parent) {
@@ -638,7 +660,7 @@ void Detach(Node& node, DetachKind kind, LayoutObject*& parent) {
     if (kind != DetachKind::kHidden) {
       element.ForgetContainerSize();
     }
-    if (kind == DetachKind::kForGood) {
+    if (kind == DetachKind::kForGood || kind == DetachKind::kForNewPlace) {
       element.ClearOutOfFlowData();
     } else if (kind == DetachKind::kReattach && element.GetOutOfFlowData()) {
       element.GetDocument().RequestLayoutInFrame(
@@ -661,6 +683,9 @@ void Detach(Node& node, DetachKind kind, LayoutObject*& parent) {
   state.parent = nullptr;
   state.needs_reattach = false;
   state.child_needs_reattach = false;
+  if (kind == DetachKind::kForGood) {
+    EndHoverIn(node);
+  }
 }
 
 bool NeedsRebuildChildLayoutTrees(
@@ -736,6 +761,9 @@ void AttachLayoutTree(Node& node, AttachContext& context) {
 void DetachLayoutTree(Node& node, DetachKind kind) {
   if (!node.BoxState().parent) {
     DCHECK(!node.GetLayoutObject());
+    if (kind == DetachKind::kForGood) {
+      EndHoverIn(node);
+    }
     return;
   }
   LayoutObject* parent = nullptr;

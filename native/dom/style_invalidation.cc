@@ -367,6 +367,7 @@ void DidChangePseudoClass(Element& element, CssPseudoType type) {
   switch (type) {
     // What nothing but a selector asks for.
     case CssPseudoType::kDefined:
+    case CssPseudoType::kHover:
     case CssPseudoType::kState:
       engine->DidChange(element, engine->Features().OfPseudoClass(type));
       return;
