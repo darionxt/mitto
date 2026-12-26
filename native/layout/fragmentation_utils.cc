@@ -1247,6 +1247,59 @@ bool IsEarlyBreakTarget(const EarlyBreak& early_break,
   return early_break.IsBreakBefore() && early_break.GetBlockNode() == child;
 }
 
+const BlockBreakToken* FindPreviousBreakToken(
+    const PhysicalBoxFragment& fragment) {
+  // Bail early if this is the first fragment. There'll be no previous break
+  // token then.
+  if (fragment.IsFirstForNode()) {
+    return nullptr;
+  }
+
+  // If this isn't the first fragment, it means that there has to be multiple
+  // fragments.
+  const LayoutBox* const box = To<LayoutBox>(fragment.GetLayoutObject());
+  DCHECK_GT(box->PhysicalFragmentCount(), 1u);
+
+  // The sequence number of the outgoing break token is the same as the index
+  // of this fragment. The last fragment has none. Its incoming break token will
+  // be the outgoing one from the penultimate fragment.
+  const BlockBreakToken* const break_token = fragment.GetBreakToken();
+  const size_t index = break_token ? break_token->SequenceNumber()
+                                   : box->PhysicalFragmentCount() - 1;
+  return box->GetPhysicalFragment(index - 1)->GetBreakToken();
+}
+
+ConstraintSpace CreateConstraintSpaceForFragmentainer(
+    const ConstraintSpace& parent_space,
+    FragmentationType fragmentation_type,
+    LogicalSize fragmentainer_size,
+    LogicalSize percentage_resolution_size,
+    bool balance_columns,
+    BreakAppeal min_break_appeal) {
+  ConstraintSpaceBuilder space_builder(
+      parent_space, parent_space.GetWritingDirection(), /* is_new_fc */ true);
+  space_builder.SetAvailableSize(fragmentainer_size);
+  space_builder.SetPercentageResolutionSize(percentage_resolution_size);
+  space_builder.SetInlineAutoBehavior(AutoSizeBehavior::kStretchImplicit);
+  space_builder.SetFragmentationType(fragmentation_type);
+  space_builder.SetShouldPropagateChildBreakValues();
+  space_builder.SetFragmentainerBlockSize(fragmentainer_size.block_size);
+  space_builder.SetIsAnonymous(true);
+  if (fragmentation_type == kFragmentColumn) {
+    space_builder.SetIsInColumnBfc();
+  }
+  if (balance_columns) {
+    DCHECK_EQ(fragmentation_type, kFragmentColumn);
+    space_builder.SetIsInsideBalancedColumns();
+  }
+  space_builder.SetIsInsideBreakAvoid(false);
+  space_builder.SetMinBreakAppeal(min_break_appeal);
+  space_builder.SetBaselineAlgorithmType(
+      parent_space.GetBaselineAlgorithmType());
+
+  return space_builder.ToConstraintSpace();
+}
+
 LayoutUnit BlockSizeForFragmentation(
     const LayoutResult& result,
     WritingDirectionMode container_writing_direction) {

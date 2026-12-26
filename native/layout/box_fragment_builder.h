@@ -33,6 +33,7 @@ class ColumnSpannerPath;
 class EarlyBreak;
 class FragmentItemsBuilder;
 class GridLayoutData;
+class MulticolBreakTokenData;
 class TableFragmentData;
 
 class BoxFragmentBuilder final : public FragmentBuilder {
@@ -482,6 +483,11 @@ class BoxFragmentBuilder final : public FragmentBuilder {
     use_last_baseline_for_inline_baseline_ = true;
   }
 
+  // What the break token is to keep for the layout algorithm.
+  void SetBreakTokenData(const MulticolBreakTokenData* data) {
+    break_token_data_ = data;
+  }
+
   void SetGridLayoutData(const GridLayoutData* grid_layout_data) {
     grid_layout_data_ = grid_layout_data;
   }
@@ -568,6 +574,7 @@ class BoxFragmentBuilder final : public FragmentBuilder {
   EBreakBetween previous_break_after_ = EBreakBetween::kAuto;
 
   const ColumnSpannerPath* column_spanner_path_ = nullptr;
+  const MulticolBreakTokenData* break_token_data_ = nullptr;
 
   bool has_seen_all_children_ = false;
   bool is_at_block_end_ = false;

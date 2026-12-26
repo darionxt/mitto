@@ -54,6 +54,20 @@ bool HasLineEvenIfEmpty(LayoutBox* box) {
     return block_flow->HasLineIfEmpty() &&
            InlineNode(block_flow).IsBlockLevel();
   }
+  if (block_flow->IsMulticolContainer()) {
+    DCHECK(!block_flow->ChildrenInline());
+    for (const LayoutObject* child = block_flow->FirstChild(); child;
+         child = child->NextSibling()) {
+      if (!child->IsFloatingOrOutOfFlowPositioned()) {
+        // We reach here when we have in-flow child.
+        // <div style="columns: 3"><div style="float:left"><div></div></div>
+        return false;
+      }
+    }
+    // There are no children or all children are floating or out of flow
+    // positioned.
+    return block_flow->HasLineIfEmpty();
+  }
   return false;
 }
 

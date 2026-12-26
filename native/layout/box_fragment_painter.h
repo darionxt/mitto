@@ -226,9 +226,10 @@ bool MayIntersect(const PhysicalBoxFragment& fragment,
                   const PhysicalOffset& accumulated_offset);
 
 // LayoutInline::NodeAtPoint(): the hit test of the fragments of an inline box
-// that has a self-painting layer, where the fragment of the block that holds
-// its lines is at `accumulated_offset`.
+// that has a self-painting layer, in fragment `container_fragment_index` of the
+// block that holds its lines, which is at `accumulated_offset`.
 bool NodeAtPoint(const LayoutInline& inline_box,
+                 size_t container_fragment_index,
                  HitTestResult& result,
                  const HitTestLocation& hit_test_location,
                  const PhysicalOffset& accumulated_offset,

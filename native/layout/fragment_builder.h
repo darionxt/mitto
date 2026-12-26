@@ -250,6 +250,15 @@ class FragmentBuilder {
                                             LogicalOffset child_offset,
                                             LogicalOffset relative_offset);
 
+  // Set for any node that establishes a fragmentation context, such as multicol
+  // containers.
+  void SetIsBlockFragmentationContextRoot() {
+    is_fragmentation_context_root_ = true;
+  }
+  bool IsBlockFragmentationContextRoot() const {
+    return is_fragmentation_context_root_;
+  }
+
   // See ConstraintSpace::RequiresContentBeforeBreaking().
   void SetRequiresContentBeforeBreaking(bool b) {
     requires_content_before_breaking_ = b;
@@ -385,6 +394,7 @@ class FragmentBuilder {
   bool may_have_descendant_above_block_start_ = false;
   bool has_final_size_ = false;
   bool requires_content_before_breaking_ = false;
+  bool is_fragmentation_context_root_ = false;
 
 #if DCHECK_IS_ON()
   bool is_may_have_descendant_above_block_start_explicitly_set_ = false;

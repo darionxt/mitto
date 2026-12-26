@@ -1377,6 +1377,7 @@ executable("dom_test") {
     "//mitto/test/dom/box_tree_test.cc",
     "//mitto/test/dom/boxed_document.cc",
     "//mitto/test/dom/boxed_document.h",
+    "//mitto/test/dom/column_layout_test.cc",
     "//mitto/test/dom/css_math_value_test.cc",
     "//mitto/test/dom/dom_matrix_test.cc",
     "//mitto/test/dom/dom_test_helpers.cc",

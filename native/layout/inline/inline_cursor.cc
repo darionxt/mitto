@@ -403,11 +403,16 @@ PhysicalRect InlineCursor::CurrentLocalRect(unsigned start_offset,
 }
 
 PhysicalRect InlineCursor::CurrentRectInFirstContainerFragment() const {
-  // Blink moves the rect by the offsets of the fragments in their
-  // fragmentation context. The Runtime lays out a box with columns as if it
-  // had none and fragments no block, so the container is its first fragment.
-  DCHECK(ContainerFragment().IsFirstForNode());
-  return Current().RectInContainerFragment();
+  PhysicalRect rect = Current().RectInContainerFragment();
+  if (ContainerFragment().IsFirstForNode()) {
+    return rect;
+  }
+  const PhysicalBoxFragment& first_container_fragment =
+      *To<LayoutBox>(ContainerFragment().GetSelfOrContainerLayoutObject())
+           ->GetPhysicalFragment(0);
+  rect.offset += ContainerFragment().OffsetFromRootFragmentationContext() -
+                 first_container_fragment.OffsetFromRootFragmentationContext();
+  return rect;
 }
 
 LayoutUnit InlineCursor::CaretInlinePositionForOffset(unsigned offset) const {

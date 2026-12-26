@@ -480,6 +480,9 @@ inline LineBoxStrut ComputeLinePadding(const ConstraintSpace& constraint_space,
 BoxStrut ComputeScrollbarsForNonAnonymous(const BlockNode&);
 BoxStrut ComputeScrollbars(const ConstraintSpace&, const BlockNode&);
 
+// Return the used value of `column-count`, for a style with columns.
+int ResolveUsedColumnCount(const ComputedStyle&, LayoutUnit available_size);
+
 // Return the used value of `column-gap` if it is a `<length-percentage>`.
 // Otherwise, if it's `normal`, whose resolution is algorithm-specific,
 // std::nullopt is returned.
@@ -491,6 +494,13 @@ std::optional<LayoutUnit> ResolveColumnGapLength(const ComputedStyle&,
 // std::nullopt is returned.
 std::optional<LayoutUnit> ResolveRowGapLength(const ComputedStyle&,
                                               LayoutUnit available_size);
+
+// Return the used value of `column-gap` and `row-gap` between columns and
+// between rows of them, where `normal` is 1em.
+LayoutUnit ResolveColumnGapForMulticol(const ComputedStyle&,
+                                       LayoutUnit available_size);
+LayoutUnit ResolveRowGapForMulticol(const ComputedStyle&,
+                                    LayoutUnit available_size);
 
 // Adds to the axes whose scrollbars are frozen those that have got one between
 // two layouts. One that has come is not to go again in the next layout, as it

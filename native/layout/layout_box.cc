@@ -86,6 +86,17 @@ bool StaysInFragmentainer(const LayoutResult& cached_result,
     return false;
   }
 
+  const PhysicalBoxFragment& fragment =
+      To<PhysicalBoxFragment>(cached_result.GetPhysicalFragment());
+
+  // Fragmentation inside a nested multicol container depends on the amount of
+  // remaining space in the outer fragmentation context, so if this has changed,
+  // we cannot necessarily re-use it. To keep things simple, just don't re-use a
+  // nested fragmentation context root.
+  if (fragment.IsFragmentationContextRoot()) {
+    return false;
+  }
+
   // Returns true if there are any floats added by `cached_result` which will
   // end up crossing the fragmentation line.
   const auto do_floats_cross_fragmentation_line = [&] {
@@ -110,8 +121,6 @@ bool StaysInFragmentainer(const LayoutResult& cached_result,
   // If floats were added inside an inline formatting context, they might
   // extrude (and not included within the block-size for fragmentation
   // calculation below, unlike block formatting contexts).
-  const PhysicalBoxFragment& fragment =
-      To<PhysicalBoxFragment>(cached_result.GetPhysicalFragment());
   if (fragment.IsInlineFormattingContext() &&
       !fragment.IsFormattingContextRoot() &&
       do_floats_cross_fragmentation_line()) {
@@ -173,7 +182,7 @@ void LayoutBox::RemovePositionedObjects(const LayoutObject* stay_within) {
       // It is parent blocks job to add positioned child to positioned objects
       // list of its containing block.
       // Parent layout needs to be invalidated to ensure this happens.
-      object->MarkParentForOutOfFlowPositionedChange();
+      object->MarkParentForSpannerOrOutOfFlowPositionedChange();
       has_removed = true;
     }
   }
@@ -527,7 +536,12 @@ void LayoutBox::SetLayoutResult(const LayoutResult* result, size_t index) {
   }
 
   // If we have reached the end, remove surplus results from previous layout.
-  if (layout_results_.size() > index + 1 && !box_fragment.GetBreakToken()) {
+  // Also do so after a break that a spanner caused and in an inner multicol
+  // container, so that positioned boxes don't try to access old fragments.
+  if (layout_results_.size() > index + 1 &&
+      (!box_fragment.GetBreakToken() ||
+       box_fragment.GetBreakToken()->IsCausedByColumnSpanner() ||
+       box_fragment.IsFragmentationContextRoot())) {
     // Before forgetting any old fragments and their items, we need to clear
     // associations.
     if (box_fragment.IsInlineFormattingContext()) {
@@ -1008,6 +1022,8 @@ void LayoutBox::StyleWillChange(const ComputedStyle* old_style,
       old_style->GetPosition() != new_style.GetPosition()) {
     MarkContainerChainForLayout();
   }
+  did_prevent_spanner_descendants_ = old_style && IsInsideMulticol() &&
+                                     ShouldPreventColumnSpannerDescendants();
   LayoutBoxModelObject::StyleWillChange(old_style, new_style);
 }
 
@@ -1015,6 +1031,110 @@ void LayoutBox::StyleDidChange(const ComputedStyle* old_style,
                                const ComputedStyle& new_style) {
   LayoutBoxModelObject::StyleDidChange(old_style, new_style);
   UpdateGridPositionAfterStyleChange(old_style);
+  if (!old_style) {
+    return;
+  }
+  const bool should_prevent_now =
+      IsInsideMulticol() && ShouldPreventColumnSpannerDescendants();
+  if (did_prevent_spanner_descendants_ != should_prevent_now) {
+    // Certain styles (transforms, formatting context roots, etc.) prevent
+    // column spanners inside. If such styles have now been set, we need to
+    // turn now-invalid spanners into regular block-level elements that
+    // participate in the fragmentation context. If such styles have now been
+    // removed, we need to turn regular block-level elements into now-valid
+    // spanners. See https://drafts.csswg.org/css-multicol-1/#spanning-columns
+    MarkColumnSpannerCandidatesForLayoutIfNeeded();
+  }
+  if (IsValidColumnSpannerInTree(*old_style) !=
+      IsValidColumnSpannerInTree(new_style)) {
+    MarkParentForSpannerOrOutOfFlowPositionedChange();
+  }
+}
+
+bool LayoutBox::IsValidColumnSpannerInTree() const {
+  return IsValidColumnSpannerInTree(Style());
+}
+
+bool LayoutBox::IsValidColumnSpannerInTree(const ComputedStyle& style) const {
+  // This may look like a spanner, but if we're inside something unbreakable or
+  // something that establishes a new formatting context, it's not to be treated
+  // as one.
+  return Parent() && IsInsideMulticol() && IsSelfValidColumnSpanner(style) &&
+         DoesAncestryAllowColumnSpanner();
+}
+
+bool LayoutBox::IsSelfValidColumnSpanner(const ComputedStyle& style) const {
+  // Note that this function may be called in many circumstances, such as before
+  // it is inserted into the tree, and even as part of calculating the
+  // containing block. Be careful.
+  //
+  // The spec says that column-span only applies to in-flow block-level
+  // elements.
+  return style.GetColumnSpan() == EColumnSpan::kAll &&
+         !ShouldBeHandledAsInline(style) && !ShouldBeHandledAsFloating(style) &&
+         ToPositionedState(style.GetPosition()) != kIsOutOfFlowPositioned;
+}
+
+bool LayoutBox::DoesAncestryAllowColumnSpanner() const {
+  DCHECK(IsInsideMulticol());
+  for (const LayoutBox* ancestor = Parent()->EnclosingBox(); ancestor;
+       ancestor = ancestor->ContainingBlock()) {
+    if (ancestor->IsMulticolContainer()) {
+      return true;
+    }
+    if (ancestor->ShouldPreventColumnSpannerDescendants()) {
+      return false;
+    }
+  }
+  return false;
+}
+
+bool LayoutBox::ShouldPreventColumnSpannerDescendants() const {
+  if (IsSelfValidColumnSpanner(Style())) {
+    // No spanners inside spanners in the same multicol context.
+    return true;
+  }
+  // Needs to be in a block-flow container, and not e.g. a table.
+  //
+  // Make sure that there's nothing about this ancestor that prevents a box
+  // from becoming a column spanner. We require the ancestor to participate in
+  // the block formatting context established by the multicol container
+  // (i.e. that there are no formatting contexts in-between). Transforms are
+  // also forbidden, since they insist on being in the containing block chain
+  // for everything inside, which will easily conflict with a spanners's need to
+  // have the multicol container as its direct containing block.
+  return !IsLayoutBlockFlow() || IsMonolithic() ||
+         CreatesNewFormattingContext() || CanContainFixedPositionObjects();
+}
+
+void LayoutBox::MarkColumnSpannerCandidatesForLayoutIfNeeded() {
+  // This function examines relevant descendants, and its ancestry, but not
+  // itself.
+  DCHECK(IsInsideMulticol());
+  if (!Parent() || IsMulticolContainer() || IsSelfValidColumnSpanner(Style())) {
+    return;
+  }
+
+  // First check if we really are inside multicol, and that nothing on the way
+  // prevents descendants from becoming spanners.
+  if (!DoesAncestryAllowColumnSpanner()) {
+    return;
+  }
+
+  // Look for spanner descendants, and mark them for layout.
+  for (LayoutObject* descendant = NextInPreOrder(this); descendant;) {
+    if (auto* const box = DynamicTo<LayoutBox>(descendant)) {
+      const bool is_candidate = box->IsSelfValidColumnSpanner(box->Style());
+      if (is_candidate) {
+        box->MarkParentForSpannerOrOutOfFlowPositionedChange();
+      }
+      if (is_candidate || box->ShouldPreventColumnSpannerDescendants()) {
+        descendant = descendant->NextInPreOrderAfterChildren(this);
+        continue;
+      }
+    }
+    descendant = descendant->NextInPreOrder(this);
+  }
 }
 
 namespace {

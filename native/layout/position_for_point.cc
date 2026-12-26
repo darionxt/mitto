@@ -317,12 +317,39 @@ PositionWithAffinity PositionForPointIfOutsideAtomicInlineLevel(
                 : LastPositionInOrAfterThis(block);
 }
 
-// LayoutBox::PositionForPointInFragments(). A box has one fragment until
-// boxes break across fragmentainers.
+// LayoutBox::PositionForPointInFragments().
 PositionWithAffinity PositionForPointInFragments(const LayoutBox& box,
                                                  const PhysicalOffset& target) {
   DCHECK_GT(box.PhysicalFragmentCount(), 0u);
-  return PositionForPoint(*box.GetPhysicalFragment(0), target);
+  if (box.PhysicalFragmentCount() == 1) {
+    return PositionForPoint(*box.GetPhysicalFragment(0), target);
+  }
+
+  // When |box| is block fragmented, find the closest fragment.
+  const PhysicalBoxFragment* closest_fragment = nullptr;
+  PhysicalOffset closest_fragment_offset;
+  LayoutUnit shortest_square_distance = LayoutUnit::Max();
+  for (size_t i = 0; i < box.PhysicalFragmentCount(); ++i) {
+    const PhysicalBoxFragment& fragment = *box.GetPhysicalFragment(i);
+    // If |fragment| contains |target|, call its |PositionForPoint|.
+    const PhysicalOffset fragment_offset = fragment.OffsetFromOwnerLayoutBox();
+    const PhysicalSize distance =
+        PhysicalRect(fragment_offset, fragment.Size()).DistanceAsSize(target);
+    if (distance.IsZero()) {
+      return PositionForPoint(fragment, target - fragment_offset);
+    }
+
+    // Otherwise find the closest fragment.
+    const LayoutUnit square_distance =
+        distance.width * distance.width + distance.height * distance.height;
+    if (square_distance < shortest_square_distance || !closest_fragment) {
+      shortest_square_distance = square_distance;
+      closest_fragment = &fragment;
+      closest_fragment_offset = fragment_offset;
+    }
+  }
+  DCHECK(closest_fragment);
+  return PositionForPoint(*closest_fragment, target - closest_fragment_offset);
 }
 
 // LayoutBlock::PositionForPoint().
@@ -463,8 +490,8 @@ PositionWithAffinity PositionForPointInText(const LayoutText& text,
     DCHECK(&cursor.ContainerFragment());
     if (container_fragment != &cursor.ContainerFragment()) {
       container_fragment = &cursor.ContainerFragment();
-      // A block has one fragment, which is where the block is.
-      point_in_container_fragment = point_in_contents;
+      point_in_container_fragment =
+          point_in_contents - container_fragment->OffsetFromOwnerLayoutBox();
     }
     if (!ToEnclosingRect(cursor.Current().RectInContainerFragment())
              .Contains(ToFlooredPoint(point_in_container_fragment))) {

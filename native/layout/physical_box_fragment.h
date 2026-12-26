@@ -151,6 +151,31 @@ class PhysicalBoxFragment final : public PhysicalFragment {
   // Return true if this is the only fragment generated from a node.
   bool IsOnlyForNode() const { return IsFirstForNode() && !GetBreakToken(); }
 
+  // Whether it lays its content out in fragmentainers of its own, as a multicol
+  // container does.
+  bool IsFragmentationContextRoot() const {
+    return is_fragmentation_context_root_;
+  }
+
+  // Where the fragment is in the outermost fragmentation context around it.
+  // BlockNode sets it once all of that context is laid out.
+  PhysicalOffset OffsetFromRootFragmentationContext() const {
+    return rare_data_ ? rare_data_->offset_from_root_fragmentation_context
+                      : PhysicalOffset();
+  }
+  // Where the fragment is from the box that it is of: from the first one in a
+  // containing block of LTR, and from the last one in one of RTL.
+  PhysicalOffset OffsetFromOwnerLayoutBox() const;
+
+  // The innermost column that holds the fragment, or null outside of columns
+  // and in a box that does not break, whose own fragment has it.
+  const PhysicalBoxFragment* Fragmentainer() const {
+    return fragmentainer_.Get();
+  }
+  void SetPlaceInFragmentationContext(
+      PhysicalOffset offset,
+      const PhysicalBoxFragment* fragmentainer) const;
+
   // See PhysicalFragment::IsMonolithic().
   bool IsMonolithic() const { return is_monolithic_; }
 
@@ -191,12 +216,14 @@ class PhysicalBoxFragment final : public PhysicalFragment {
     // Absent if it is the fragment's own rectangle.
     std::optional<PhysicalRect> scrollable_overflow;
     std::optional<PhysicalRect> inflow_bounds;
+    PhysicalOffset offset_from_root_fragmentation_context;
   };
 
   RareData& EnsureRareData();
 
   const bool is_inline_formatting_context_ : 1;
   const bool is_first_for_node_ : 1;
+  const bool is_fragmentation_context_root_ : 1;
   const bool is_monolithic_ : 1;
   const bool has_moved_children_ : 1;
   const bool use_last_baseline_for_inline_baseline_ : 1;
@@ -209,6 +236,7 @@ class PhysicalBoxFragment final : public PhysicalFragment {
   cppgc::Member<const FragmentItems> items_;
   HeapValueVector<cppgc::Member<Node>> reading_flow_nodes_;
   cppgc::Member<const TableFragmentData> table_fragment_data_;
+  cppgc::Member<const PhysicalBoxFragment> fragmentainer_;
 };
 
 template <>

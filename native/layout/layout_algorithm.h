@@ -173,6 +173,14 @@ class LayoutAlgorithm {
     return FragmentainerSpaceLeft(container_builder_, /*is_for_children=*/true);
   }
 
+  bool MovePastBreakpoint(const LayoutResult& layout_result,
+                          LayoutUnit fragmentainer_block_offset,
+                          BreakAppeal appeal_before) {
+    return ::mitto::MovePastBreakpoint(
+        GetConstraintSpace(), layout_result, fragmentainer_block_offset,
+        FragmentainerCapacityForChildren(), appeal_before, &container_builder_);
+  }
+
   bool MovePastBreakpoint(LayoutInputNode child,
                           const LayoutResult& layout_result,
                           LayoutUnit fragmentainer_block_offset,

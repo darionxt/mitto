@@ -4,6 +4,8 @@
 
 #include "mitto/layout/logical_box_fragment.h"
 
+#include "mitto/layout/geometry/logical_rect.h"
+#include "mitto/layout/geometry/writing_mode_converter.h"
 #include "mitto/style/computed_style.h"
 
 namespace mitto {
@@ -78,6 +80,13 @@ FontHeight LogicalBoxFragment::BaselineMetrics(
       return metrics;
     }
   }
+}
+
+LayoutUnit LogicalBoxFragment::BlockEndScrollableOverflow() const {
+  WritingModeConverter converter(writing_direction_, physical_fragment_.Size());
+  LogicalRect overflow =
+      converter.ToLogical(GetPhysicalBoxFragment().ScrollableOverflow());
+  return overflow.BlockEndOffset();
 }
 
 }  // namespace mitto

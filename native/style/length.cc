@@ -247,6 +247,14 @@ float Length::NonNanCalculatedValue(float max_value,
   return GetCalculationValue().Evaluate(max_value, input);
 }
 
+Length Length::Multiplied(float max_value, double factor) const {
+  Length result = IsCalculated()
+                      ? Length::Fixed(NonNanCalculatedValue(max_value, {}))
+                      : *this;
+  result.value_ *= factor;
+  return result;
+}
+
 Length Length::SubtractFromOneHundredPercent() const {
   if (IsPercent()) {
     return Length::Percent(100 - value_);

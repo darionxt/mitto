@@ -198,6 +198,10 @@ bool HasPerspective(const LayoutObject& object);
 // box that HasTransform(), around its transform-origin in its reference box,
 // or nullopt.
 std::optional<gfx::Transform> LayerTransform(const LayoutObject& object);
+// The same for one fragment of a box that breaks across columns, each of which
+// Blink's paint properties transform on its own.
+std::optional<gfx::Transform> LayerTransform(
+    const PhysicalBoxFragment& fragment);
 // ComputeReferenceBox() of transform_utils.cc: the box of `box` that
 // transform-box picks, which percentages of its transform and its
 // transform-origin are of, or that of one fragment.
@@ -342,6 +346,10 @@ inline PhysicalRect AbsoluteToLocalRect(const LayoutObject& object,
   return AncestorToLocalRect(object, nullptr, rect, mode);
 }
 
+// Where fragment `index` of the box is from its first one, which is what maps
+// to an ancestor.
+PhysicalOffset OffsetFromFirstFragment(const LayoutBox& box, size_t index);
+
 // LayoutObject::QuadsInAncestor(): the border box quads of `object` in
 // `ancestor`'s coordinates, one for each fragment of a box, and those of
 // the view's visible rect for the view. An inline box gives the rect of what
@@ -387,6 +395,10 @@ bool MapToVisualRectInAncestorSpace(const LayoutObject& object,
 // `clip` property, CSSClipRect(), or an infinite rect for none.
 PhysicalRect ClippingRect(const LayoutBox& box);
 PhysicalRect OverflowClipRect(const LayoutBox& box);
+// PhysicalBoxFragment::OverflowClipRect() with the token that the fragment
+// resumed after: what of the box's clip is in the fragment, in the fragment's
+// coordinates.
+PhysicalRect OverflowClipRect(const PhysicalBoxFragment& fragment);
 PhysicalRect CSSClipRect(const LayoutBox& box);
 
 // LayoutBox::ScrolledContentOffset(): how far a scroll container has

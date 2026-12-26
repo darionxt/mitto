@@ -9,12 +9,15 @@
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/node.h"
 #include "mitto/layout/box_fragment_builder.h"
+#include "mitto/layout/casting.h"
 #include "mitto/layout/geometry/writing_mode_converter.h"
 #include "mitto/layout/inline/fragment_items.h"
 #include "mitto/layout/inline/fragment_items_builder.h"
+#include "mitto/layout/layout_box.h"
 #include "mitto/layout/scrollable_overflow_calculator.h"
 #include "mitto/layout/table/table_fragment_data.h"
 #include "mitto/style/computed_style.h"
+#include "mitto/text/text_direction.h"
 
 namespace mitto {
 
@@ -42,6 +45,7 @@ PhysicalBoxFragment::PhysicalBoxFragment(PassKey,
     : PhysicalFragment(builder, kFragmentBox, builder->GetBoxType()),
       is_inline_formatting_context_(builder->is_inline_formatting_context_),
       is_first_for_node_(builder->is_first_for_node_),
+      is_fragmentation_context_root_(builder->is_fragmentation_context_root_),
       is_monolithic_(builder->is_monolithic_),
       has_moved_children_(builder->has_moved_children_),
       use_last_baseline_for_inline_baseline_(
@@ -177,6 +181,32 @@ void PhysicalBoxFragment::SetMarginsFromContainer(
   const_cast<PhysicalBoxFragment*>(this)->EnsureRareData().margins = margins;
 }
 
+PhysicalOffset PhysicalBoxFragment::OffsetFromOwnerLayoutBox() const {
+  const auto* const owner_box = DynamicTo<LayoutBox>(GetLayoutObject());
+  if (!owner_box || owner_box->PhysicalFragmentCount() <= 1) {
+    return PhysicalOffset();
+  }
+  // When LTR, compute the offset from the first fragment. The first fragment is
+  // at the left top of the |LayoutBox| regardless of the writing mode. When
+  // RTL, compute the offset from the last fragment.
+  const size_t index = IsLtr(owner_box->ContainingBlock()->Style().Direction())
+                           ? 0
+                           : owner_box->PhysicalFragmentCount() - 1;
+  return OffsetFromRootFragmentationContext() -
+         owner_box->GetPhysicalFragment(index)
+             ->OffsetFromRootFragmentationContext();
+}
+
+void PhysicalBoxFragment::SetPlaceInFragmentationContext(
+    PhysicalOffset offset,
+    const PhysicalBoxFragment* fragmentainer) const {
+  auto& fragment = const_cast<PhysicalBoxFragment&>(*this);
+  if (offset != OffsetFromRootFragmentationContext()) {
+    fragment.EnsureRareData().offset_from_root_fragmentation_context = offset;
+  }
+  fragment.fragmentainer_ = fragmentainer;
+}
+
 #if DCHECK_IS_ON()
 void PhysicalBoxFragment::CheckSameForSimplifiedLayout(
     const PhysicalBoxFragment& other) const {
@@ -205,6 +235,8 @@ void PhysicalBoxFragment::CheckSameForSimplifiedLayout(
   DCHECK_EQ(is_hidden_due_to_layout_, other.is_hidden_due_to_layout_);
   DCHECK_EQ(is_table_part_, other.is_table_part_);
   DCHECK_EQ(is_inline_formatting_context_, other.is_inline_formatting_context_);
+  DCHECK_EQ(is_fragmentation_context_root_,
+            other.is_fragmentation_context_root_);
   DCHECK(sides_to_include_ == other.sides_to_include_);
 
   // The oof_positioned_descendants_ vector can change during "simplified"
@@ -224,6 +256,7 @@ void PhysicalBoxFragment::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(items_);
   visitor->Trace(reading_flow_nodes_);
   visitor->Trace(table_fragment_data_);
+  visitor->Trace(fragmentainer_);
   PhysicalFragment::Trace(visitor);
 }
 

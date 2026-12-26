@@ -73,8 +73,8 @@ LayoutObject* LayoutObjectChildList::RemoveChildNode(
   // reach from here, while it is in the tree.
   if (notify_layout_object && old_child->EverHadLayout()) {
     old_child->SetNeedsLayoutAndIntrinsicWidthsRecalc();
-    if (old_child->IsOutOfFlowPositioned()) {
-      old_child->MarkParentForOutOfFlowPositionedChange();
+    if (old_child->IsOutOfFlowPositioned() || old_child->IsColumnSpanAll()) {
+      old_child->MarkParentForSpannerOrOutOfFlowPositionedChange();
     }
   }
 
@@ -156,8 +156,8 @@ void LayoutObjectChildList::InsertChildNode(LayoutObject* owner,
   }
 
   new_child->SetNeedsLayoutAndIntrinsicWidthsRecalc();
-  if (new_child->IsOutOfFlowPositioned()) {
-    new_child->MarkParentForOutOfFlowPositionedChange();
+  if (new_child->IsOutOfFlowPositioned() || new_child->IsColumnSpanAll()) {
+    new_child->MarkParentForSpannerOrOutOfFlowPositionedChange();
   }
   // The owner may supply the static position of a positioned child whose
   // containing block is further up.

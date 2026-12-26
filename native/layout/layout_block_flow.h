@@ -39,7 +39,9 @@
 // blocks or in lines. Its children are either all inline-level or all
 // block-level, beside the floats and the positioned boxes that go with either.
 // As the first block-level child comes, each run of inline ones goes into an
-// anonymous block, and as the last one goes, those blocks do too.
+// anonymous block, and as the last one goes, those blocks do too. In one that
+// lays its content out in columns, inline children always have such a block,
+// which takes part in the columns, as the container itself does not.
 //
 // Upstream: third_party/blink/renderer/core/layout/layout_block_flow.h
 // Upstream: third_party/blink/renderer/core/layout/layout_block_flow.cc
@@ -93,9 +95,12 @@ class LayoutBlockFlow : public LayoutBlock {
   void AddChildBeforeDescendant(LayoutObject* new_child,
                                 LayoutObject* before_descendant);
 
+  // Makes it a multicol container, or none any more, as its style asks.
+  void UpdateForMulticol();
+
   // Puts every run of inline children into an anonymous block. A run ends at
   // `insertion_point`, where a block-level child is about to go in.
-  void MakeChildrenNonInline(LayoutObject* insertion_point);
+  void MakeChildrenNonInline(LayoutObject* insertion_point = nullptr);
   // Takes the anonymous blocks away where nothing else is in this one.
   void MakeChildrenInlineIfPossible();
 

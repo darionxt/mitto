@@ -42,11 +42,21 @@
 #include "base/check.h"
 #include "base/check_op.h"
 #include "mitto/bindings/script_wrappable.h"
+#include "mitto/dom/element.h"
+#include "mitto/dom/html_element.h"
+#include "mitto/dom/node.h"
 #include "mitto/layout/inline/inline_node_data.h"
 
 namespace mitto {
 
 namespace {
+
+// Return true if this block container allows inline children. If false is
+// returned, and there are inline children, an anonymous block wrapper needs to
+// be created.
+bool AllowsInlineChildren(const LayoutBlockFlow& block) {
+  return !block.IsMulticolContainer();
+}
 
 bool IsMergeableAnonymousBlock(const LayoutBlockFlow& block) {
   return block.IsAnonymousBlockFlow() && !block.BeingDestroyed();
@@ -141,6 +151,7 @@ void LayoutBlockFlow::SetInlineNodeData(InlineNodeData* data) {
 void LayoutBlockFlow::StyleDidChange(const ComputedStyle* old_style,
                                      const ComputedStyle& new_style) {
   LayoutBlock::StyleDidChange(old_style, new_style);
+  UpdateForMulticol();
   // The direction of the block's text and the white space in it go by the
   // block's style.
   if (old_style && ChildrenInline()) {
@@ -315,7 +326,8 @@ bool LayoutBlockFlow::CanMergeWith(const LayoutBoxModelObject& other) const {
 void LayoutBlockFlow::CollapseAnonymousBlockChild(LayoutBlockFlow* child) {
   // The removal of one of its children may have led here from its own
   // destruction.
-  if (child->BeingDestroyed()) {
+  if (child->BeingDestroyed() ||
+      (child->ChildrenInline() && !AllowsInlineChildren(*this))) {
     return;
   }
   LayoutObject* const next_sibling = child->NextSibling();
@@ -328,7 +340,7 @@ void LayoutBlockFlow::CollapseAnonymousBlockChild(LayoutBlockFlow* child) {
 void LayoutBlockFlow::MakeChildrenInlineIfPossible() {
   // An anonymous block goes away as a whole where its parent no longer needs
   // it.
-  if (IsAnonymousBlockFlow()) {
+  if (!AllowsInlineChildren(*this) || IsAnonymousBlockFlow()) {
     return;
   }
   for (LayoutObject* child = FirstChild(); child;
@@ -370,6 +382,63 @@ void LayoutBlockFlow::MakeChildrenNonInline(LayoutObject* insertion_point) {
     Children()->InsertChildNode(this, block, inline_run_start);
     MoveChildrenTo(block, inline_run_start, child, nullptr,
                    /*full_remove_insert=*/true);
+  }
+}
+
+void LayoutBlockFlow::UpdateForMulticol() {
+  const auto ShouldBeMulticol = [this]() -> bool {
+    // Blink's AllowsColumns(): not in a ruby, nor in the block of an image's
+    // alternative text.
+    if (!Style().SpecifiesColumns() || IsRuby()) {
+      return false;
+    }
+    const Node* const node = GetNode();
+    if (!node || !node->IsElementNode()) {
+      return true;
+    }
+    const auto& element = static_cast<const Element&>(*node);
+    if (!element.IsHTMLElement()) {
+      return true;
+    }
+
+    // Multicol is applied to the anonymous content box child of a fieldset, not
+    // the fieldset itself, and the fieldset code will make sure that any
+    // relevant multicol properties are copied to said child. That box is not
+    // here yet.
+    if (element.HasHTMLTagName(u"img") || element.HasHTMLTagName(u"fieldset")) {
+      return false;
+    }
+
+    // Form controls are replaced content (also when implemented as a regular
+    // block), and are therefore not supposed to support multicol. Buttons
+    // contain regular flow content, though, so columns apply there.
+    return !static_cast<const HTMLElement&>(element).IsFormControlElement() ||
+           element.HasHTMLTagName(u"button");
+  };
+
+  const bool should_be_multicol = ShouldBeMulticol();
+  if (should_be_multicol == IsMulticolContainer()) {
+    return;
+  }
+  SetIsMulticolContainer(should_be_multicol);
+
+  // Descendants are inside multicol if this is now a multicol container, or if
+  // this ex-multicol container is inside an outer multicol container.
+  const bool is_inside_multicol = should_be_multicol || IsInsideMulticol();
+  for (LayoutObject* child = FirstChild(); child;
+       child = child->NextSibling()) {
+    child->SetIsInsideMulticolIncludingDescendants(is_inside_multicol);
+  }
+
+  if (should_be_multicol) {
+    // Inline children need to be wrapped inside an anonymous block. This
+    // anonymous block will participate in the fragmentation context established
+    // by `this`, whereas `this` (the multicol container itself) won't.
+    MakeChildrenNonInline();
+  } else {
+    // No longer a multicol, so no need to force anonymous blocks around all
+    // inline children.
+    MakeChildrenInlineIfPossible();
   }
 }
 

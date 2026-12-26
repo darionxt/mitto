@@ -1027,6 +1027,24 @@ BoxStrut ComputeScrollbars(const ConstraintSpace& constraint_space,
   return ComputeScrollbarsForNonAnonymous(node);
 }
 
+int ResolveUsedColumnCount(const ComputedStyle& style,
+                           LayoutUnit available_size) {
+  if (style.HasAutoColumnWidth()) {
+    // Both `column-width` and `column-count` may be auto, where
+    // `column-height` is not. Then there is one column.
+    return style.HasAutoColumnCount() ? 1 : style.ColumnCount();
+  }
+  const LayoutUnit column_width =
+      std::max(LayoutUnit(1), LayoutUnit(style.ColumnWidth()));
+  const LayoutUnit gap = ResolveColumnGapForMulticol(style, available_size);
+  const int count_from_width =
+      std::max(1, ((available_size + gap) / (column_width + gap)).ToInt());
+  if (style.HasAutoColumnCount()) {
+    return count_from_width;
+  }
+  return std::clamp<int>(style.ColumnCount(), 1, count_from_width);
+}
+
 std::optional<LayoutUnit> ResolveColumnGapLength(const ComputedStyle& style,
                                                  LayoutUnit available_size) {
   if (const std::optional<Length>& gap = style.ColumnGap()) {
@@ -1041,6 +1059,18 @@ std::optional<LayoutUnit> ResolveRowGapLength(const ComputedStyle& style,
     return MinimumValueForLength(*gap, available_size.ClampIndefiniteToZero());
   }
   return std::nullopt;
+}
+
+LayoutUnit ResolveColumnGapForMulticol(const ComputedStyle& style,
+                                       LayoutUnit available_size) {
+  return ResolveColumnGapLength(style, available_size)
+      .value_or(LayoutUnit(style.GetFontDescription().ComputedPixelSize()));
+}
+
+LayoutUnit ResolveRowGapForMulticol(const ComputedStyle& style,
+                                    LayoutUnit available_size) {
+  return ResolveRowGapLength(style, available_size)
+      .value_or(LayoutUnit(style.GetFontDescription().ComputedPixelSize()));
 }
 
 void AddScrollbarFreeze(const BoxStrut& scrollbars_before,

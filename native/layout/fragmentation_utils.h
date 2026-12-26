@@ -545,6 +545,20 @@ inline LayoutUnit AdjustedMarginAfterFinalChildFragment(
   return std::min(block_end_margin, space_left.ClampNegativeToZero());
 }
 
+// Return the break token of the fragment before `fragment`, or null if it is
+// the first one of its box.
+const BlockBreakToken* FindPreviousBreakToken(
+    const PhysicalBoxFragment& fragment);
+
+// Create a constraint space for one fragmentainer, a column.
+ConstraintSpace CreateConstraintSpaceForFragmentainer(
+    const ConstraintSpace& parent_space,
+    FragmentationType fragmentation_type,
+    LogicalSize fragmentainer_size,
+    LogicalSize percentage_resolution_size,
+    bool balance_columns,
+    BreakAppeal min_break_appeal);
+
 // Return the block-size that this fragment will take up inside a fragmentation
 // context. This will include overflow from descendants (if it is visible and
 // supposed to affect block fragmentation), and also out-of-flow positioned

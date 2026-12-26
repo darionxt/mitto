@@ -38,6 +38,10 @@ SimplifiedLayoutAlgorithm::SimplifiedLayoutAlgorithm(
 
   container_builder_.SetIsFirstForNode(physical_fragment.IsFirstForNode());
 
+  if (physical_fragment.IsFragmentationContextRoot()) {
+    container_builder_.SetIsBlockFragmentationContextRoot();
+  }
+
   if (Node().IsGrid()) {
     container_builder_.SetGridLayoutData(result.GetGridLayoutData());
   }

@@ -114,9 +114,9 @@ class LayoutBox : public LayoutBoxModelObject {
   // `display` does not change. A fieldset is none, as it has children.
   bool IsSemiReplaced() const { return HasType(kSemiReplaced); }
 
-  // Neither is here yet, as no box is a multi-column container.
-  bool IsMulticolContainer() const { return false; }
-  bool IsColumnSpanAll() const { return false; }
+  bool IsValidColumnSpannerInTree() const final;
+  // The same with another style of its own, such as the one it had.
+  bool IsValidColumnSpannerInTree(const ComputedStyle& style) const;
 
   // Whether no break may be in it.
   bool IsMonolithic() const;
@@ -293,6 +293,18 @@ class LayoutBox : public LayoutBoxModelObject {
 
   bool ShouldBeHandledAsFloating(const ComputedStyle& style) const;
 
+  // Whether it would be a column spanner in an ancestry that allows one: a
+  // block-level box in the flow with `column-span: all`.
+  bool IsSelfValidColumnSpanner(const ComputedStyle& style) const;
+  // Whether nothing between it and the multicol container keeps a box in it
+  // from being a column spanner.
+  bool DoesAncestryAllowColumnSpanner() const;
+  // Whether it keeps the boxes in it from being one.
+  bool ShouldPreventColumnSpannerDescendants() const;
+  // Marks the boxes in it that are to become column spanners, or none any
+  // more, as it has just changed whether it allows them.
+  void MarkColumnSpannerCandidatesForLayoutIfNeeded();
+
   // Marks the grid that contains it where a change of its style can move it.
   void UpdateGridPositionAfterStyleChange(const ComputedStyle* old_style);
 
@@ -316,6 +328,9 @@ class LayoutBox : public LayoutBoxModelObject {
   uint32_t first_fragment_item_index_ = 0u;
   mutable PhysicalSize size_;
   mutable bool has_valid_size_ = false;
+  // Between StyleWillChange() and StyleDidChange(): whether the old style kept
+  // the boxes in it from being column spanners.
+  bool did_prevent_spanner_descendants_ = false;
 
   std::optional<PhysicalRect> scrollable_overflow_;
   std::unique_ptr<Scrollbars> scrollbars_;

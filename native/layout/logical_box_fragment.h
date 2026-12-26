@@ -86,6 +86,10 @@ class LogicalBoxFragment final : public LogicalFragment {
         baseline_type, writing_direction_.IsFlippedLines(), BlockSize());
   }
 
+  // The block-offset of the end of the scrollable overflow, which is in this
+  // fragment's coordinates.
+  LayoutUnit BlockEndScrollableOverflow() const;
+
   // Compute baseline metrics (ascent/descent) for this box.
   //
   // This will synthesize baseline metrics if no baseline is available.

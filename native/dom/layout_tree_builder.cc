@@ -219,6 +219,11 @@ void CreateLayoutObjectFor(Element& element,
     new_layout_object->Destroy();
     return;
   }
+  // Make sure the LayoutObject already knows it's a descendant of a multicol
+  // container before we set the style for the first time. Otherwise code using
+  // IsInsideMulticol() in the StyleWillChange and StyleDidChange will fail.
+  new_layout_object->SetIsInsideMulticol(parent.IsInsideMulticol());
+
   LayoutObject* const next_layout_object =
       is_in_top_layer ? traversal::NextInTopLayer(element)
                       : NextLayoutObject(element, context);
@@ -278,6 +283,10 @@ void CreateLayoutObjectFor(Text& text,
     new_layout_object->Destroy();
     return;
   }
+  // Make sure the LayoutObject already knows it's a descendant of a multicol
+  // container before we set the style for the first time. Otherwise code using
+  // IsInsideMulticol() in the StyleWillChange and StyleDidChange will fail.
+  new_layout_object->SetIsInsideMulticol(parent->IsInsideMulticol());
   text.BoxState().box = new_layout_object;
   new_layout_object->SetStyle(std::move(style));
   parent->AddChild(new_layout_object, next_layout_object);

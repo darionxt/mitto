@@ -6,6 +6,7 @@
 
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/layout/box_fragment_builder.h"
+#include "mitto/layout/multicol_break_token_data.h"
 
 namespace mitto {
 
@@ -25,6 +26,7 @@ const BlockBreakToken* BlockBreakToken::CreateBreakBefore(
 BlockBreakToken::BlockBreakToken(PassKey, BoxFragmentBuilder* builder)
     : BreakToken(builder->node_),
       box_(builder->node_.GetLayoutBox()),
+      data_(builder->break_token_data_),
       child_break_tokens_(builder->child_break_tokens_),
       consumed_block_size_(builder->consumed_block_size_),
       sequence_number_(builder->sequence_number_),
@@ -46,6 +48,7 @@ bool BlockBreakToken::IsInParallelFlow() const {
 
 void BlockBreakToken::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(box_);
+  visitor->Trace(data_);
   visitor->Trace(child_break_tokens_);
   BreakToken::Trace(visitor);
 }

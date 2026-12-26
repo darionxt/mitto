@@ -27,6 +27,8 @@
 #ifndef MITTO_LAYOUT_LAYOUT_VIEW_H_
 #define MITTO_LAYOUT_LAYOUT_VIEW_H_
 
+#include <optional>
+
 #include "mitto/geometry/physical_size.h"
 #include "mitto/layout/layout_block_flow.h"
 #include "v8/include/cppgc/member.h"
@@ -72,6 +74,10 @@ class LayoutView final : public LayoutBlockFlow {
   bool HasStandInLayout() const { return has_stand_in_layout_; }
   void SetHasStandInLayout() { has_stand_in_layout_ = true; }
 
+  // How many columns the layout of an outermost multicol container has made so
+  // far, or nothing outside of one.
+  std::optional<int>& ColumnsMade() { return columns_made_; }
+
   // Whether some box may be sticky, so that a layout has to find where each is
   // kept.
   bool HasStickyBoxes() const { return has_sticky_boxes_; }
@@ -89,6 +95,7 @@ class LayoutView final : public LayoutBlockFlow {
   cppgc::Member<BoxTree> box_tree_;
   PhysicalSize initial_containing_block_size_;
   unsigned initial_containing_block_resizes_ = 0;
+  std::optional<int> columns_made_;
   bool has_stand_in_layout_ = false;
   bool has_sticky_boxes_ = false;
   bool contains_annotations_ = false;

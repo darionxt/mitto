@@ -575,14 +575,15 @@ bool HasSelfPaintingLayer(const FragmentItem& item) {
 }
 
 // CanPaintMultipleFragments(): the fragments of an inline box are its parts on
-// each line. A box would need the rules of block fragmentation, which no box
-// has here, so it has one fragment.
+// each line. A box that never breaks would have several only if it were
+// repeated on each page, as nothing is here.
 bool CanPaintMultipleFragments(const PhysicalBoxFragment& fragment) {
   if (!fragment.IsCSSBox()) {
     return true;
   }
   DCHECK(fragment.GetLayoutObject());
-  return !IsA<LayoutBox>(fragment.GetLayoutObject());
+  const auto* const box = DynamicTo<LayoutBox>(fragment.GetLayoutObject());
+  return !box || !box->IsMonolithic();
 }
 
 // Whether a line box of `container`, whose layer is `layer` when the layer's
@@ -922,6 +923,7 @@ bool HitTestOverflowControl(const LayoutBox& box,
 }
 
 bool NodeAtPoint(const LayoutInline& inline_box,
+                 size_t container_fragment_index,
                  HitTestResult& result,
                  const HitTestLocation& hit_test_location,
                  const PhysicalOffset& accumulated_offset,
@@ -935,9 +937,13 @@ bool NodeAtPoint(const LayoutInline& inline_box,
   if (!cursor) {
     return false;
   }
-  // No box is in more than one fragmentainer here, and no inline box is in the
-  // children of a canvas that draws them.
+  // No inline box is in the children of a canvas that draws them.
   for (; cursor; cursor.MoveToNextForSameLayoutObject()) {
+    // Block fragmentation requires us to know which fragmentainer to hit test,
+    // as each fragment of the block has an offset of its own.
+    if (cursor.ContainerFragmentIndex() != container_fragment_index) {
+      continue;
+    }
     DCHECK(cursor.Current().Item());
     const FragmentItem& item = *cursor.Current().Item();
     const PhysicalBoxFragment* box_fragment = item.BoxFragment();
