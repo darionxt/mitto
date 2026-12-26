@@ -41,6 +41,10 @@ void AdjustComputedStyle(const Element& element,
                          const UserAgentPart* part,
                          StyleResolverState& state);
 
+// StyleAdjuster::AdjustStyleForEditing(): keeps white space where only plain
+// text can be edited, as collapsing it is harmful there.
+void AdjustStyleForEditing(ComputedStyleBuilder& builder);
+
 // StyleAdjuster::AdjustStyleForTextCombine(): the style of the inline block
 // that the texts of `text-combine-upright: all` go in, an em high and as wide
 // as a line of the font is high.
