@@ -138,8 +138,9 @@ def normal_form(recording: Recording, cases: Iterable[Case] = CASES, ordered: It
     first, *others = carriers
     connection_form = _normal_connection(first)
     for other in others:
-        unlike = "; ".join(_unlike(connection_form, _normal_connection(other)))
-        if unlike:
+        other_form = _normal_connection(other)
+        if other_form != connection_form:
+            unlike = "; ".join(_unlike(connection_form, other_form))
             raise RecordingError(f"connections {first.id} and {other.id} carried requests but look different: {unlike}")
     requests: dict[str, Json] = {}
     for case in cases:
@@ -196,11 +197,10 @@ def _was_refused(recording: Recording, case: Case) -> bool:
 def _unlike(first: Json, other: Json, field: str = "") -> Iterator[str]:
     """Say where two normal forms of connections differ, such as in a stream that only one of them opened: each field,
     and what each of the two has there, of a list only the items that the other lacks, unless they differ in order."""
-    if first == other:
-        return
     if isinstance(first, dict) and isinstance(other, dict):
         for name in dict.fromkeys((*first, *other)):
-            yield from _unlike(first.get(name), other.get(name), f"{field}.{name}" if field else name)
+            if name not in first or name not in other or first[name] != other[name]:
+                yield from _unlike(first.get(name), other.get(name), f"{field}.{name}" if field else name)
         return
     if isinstance(first, list) and isinstance(other, list):
         only_first = [item for item in first if item not in other]
