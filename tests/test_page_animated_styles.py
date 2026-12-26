@@ -1,0 +1,458 @@
+"""Tests of what script-made animations do to the styles of a Page: the values that getComputedStyle() and layout read
+while one runs, the order in which several add up, and commitStyles().
+
+They run in the Page program that MITTO_PAGE_PROGRAM names, as tests/test_page_events.py does. What they hold a Page to
+is what the standard says, what Blink's own tests of the same classes hold Chrome to, and the web-platform-tests of Web
+Animations and CSS that Chrome passes. An animation is paused at the time that a test reads it at, unless the test is
+about time passing.
+"""
+
+import json
+import os
+import subprocess
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+_PROGRAM_ENV_VAR = "MITTO_PAGE_PROGRAM"
+_TIMEOUT_SECONDS = 60
+
+# What the scripts below share.
+_PRELUDE = """
+  const error = (f) => { try { f(); return null; } catch (e) { return `${e.name}: ${e.message}`; } };
+  const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+  const add = (style = '', parent = document.body) => {
+    const div = parent.appendChild(document.createElement('div'));
+    div.style.cssText = style;
+    return div;
+  };
+  const read = (element, property, pseudo) => getComputedStyle(element, pseudo).getPropertyValue(property);
+  // An animation of 1 second that stands still at `progress`.
+  const still = (element, keyframes, progress, options = {}) => {
+    const animation = element.animate(keyframes, { duration: 1000, fill: 'both', ...options });
+    animation.pause();
+    animation.currentTime = progress * 1000;
+    return animation;
+  };
+"""
+
+
+@pytest.fixture(scope="module")
+def program() -> Path:
+    """Return the Page program, or skip if the environment names none."""
+    path = os.environ.get(_PROGRAM_ENV_VAR)
+    if not path:
+        pytest.skip(f"no Page program; set {_PROGRAM_ENV_VAR} to run this test")
+    return Path(path)
+
+
+def _evaluate(program: Path, body: str) -> Any:
+    """Return what the body of an async function returns, as JSON keeps it."""
+    result = subprocess.run(
+        [program, "-"],
+        input=f"(async () => {{ {_PRELUDE} {body} }})().then((value) => JSON.stringify(value))",
+        capture_output=True,
+        encoding="utf-8",
+        timeout=_TIMEOUT_SECONDS,
+        check=False,
+    )
+    assert (result.returncode, result.stderr) == (0, "")
+    return json.loads(result.stdout)
+
+
+# Values between keyframes
+
+# A property, its keyframes, the element's own style, and the value at some points of the way.
+_VALUE_CASES: list[tuple[str, str, str, dict[float, str]]] = [
+    ("opacity", "['0', '1']", "", {0: "0", 0.25: "0.25", 1: "1"}),
+    ("opacity", "['0.5', '1', '0']", "", {0.25: "0.75", 0.5: "1", 0.75: "0.5"}),
+    ("flex-grow", "['1', 'calc(1 + 2)']", "", {0.5: "2"}),
+    ("z-index", "['-3', '-2']", "position: relative", {0.4: "-3", 0.5: "-2"}),
+    ("z-index", "['auto', '4']", "position: relative", {0.4: "auto", 0.5: "4"}),
+    ("position", "['static', 'relative']", "", {0.4: "static", 0.5: "relative"}),
+    ("--x", "['a', 'b']", "", {0.4: "a", 0.5: "b"}),
+    # What a keyframe leaves out is the element's own value.
+    ("opacity", "['1']", "opacity: 0.2", {0: "0.2", 0.5: "0.6", 1: "1"}),
+    ("opacity", "['inherit', 'initial']", "", {0.5: "1"}),
+    ("opacity", "['var(--from)', '1']", "--from: 0.5", {0.5: "0.75"}),
+    ("opacity", "['revert-layer', '1']", "opacity: 0.5", {0.5: "0.75"}),
+]
+
+
+@pytest.mark.parametrize(("name", "keyframes", "style", "expected"), _VALUE_CASES)
+def test_values_between_keyframes(
+    program: Path, name: str, keyframes: str, style: str, expected: dict[float, str]
+) -> None:
+    """Values that go over into each other do so step by step, and the others halfway."""
+    member = name if name.startswith("--") else "".join(name.split("-")[:1] + [s.title() for s in name.split("-")[1:]])
+    got = _evaluate(
+        program,
+        f"""
+        const element = add({json.dumps(style)});
+        const animation = still(element, {{ {json.dumps(member)}: {keyframes} }}, 0);
+        return {json.dumps(list(expected))}.map((progress) => {{
+          animation.currentTime = progress * 1000;
+          return read(element, {json.dumps(name)});
+        }});
+        """,
+    )
+    assert dict(zip(expected, got, strict=True)) == expected
+
+
+def test_others_go_by_an_animated_value(program: Path) -> None:
+    """Children inherit it, units and references count it, and layout gives boxes their size by it."""
+    got = _evaluate(
+        program,
+        """
+        const element = add('font-size: 10px; width: 3em; --x: 1; order: var(--x)');
+        const child = add('', element);
+        const before = [read(element, 'width'), element.offsetWidth, read(child, 'font-size'), read(element, 'order')];
+        const animation = still(element, { fontSize: ['40px', '40px'], '--x': ['7', '7'] }, 0.5);
+        const during = [read(element, 'width'), element.offsetWidth, read(child, 'font-size'), read(element, 'order')];
+        animation.cancel();
+        const after = [read(element, 'width'), element.offsetWidth, read(child, 'font-size'), read(element, 'order')];
+        return { before, during, after };
+        """,
+    )
+    assert got == {
+        "before": ["30px", 30, "10px", "1"],
+        "during": ["120px", 120, "40px", "7"],
+        "after": ["30px", 30, "10px", "1"],
+    }
+
+
+def test_an_animation_changes_the_style_only_while_it_is_in_effect(program: Path) -> None:
+    """Its fill mode says whether that goes on before it begins and after it ends."""
+    got = _evaluate(
+        program,
+        """
+        const values = {};
+        for (const fill of ['none', 'forwards', 'backwards', 'both']) {
+          const element = add('opacity: 0.5');
+          const animation = still(element, { opacity: ['0', '1'] }, 0, { delay: 1000, fill });
+          values[fill] = [500, 1000, 1500, 2000].map((time) => {
+            animation.currentTime = time;
+            return read(element, 'opacity');
+          });
+        }
+        return values;
+        """,
+    )
+    assert got == {
+        "none": ["0.5", "0", "0.5", "0.5"],
+        "forwards": ["0.5", "0", "0.5", "1"],
+        "backwards": ["0", "0", "0.5", "0.5"],
+        "both": ["0", "0", "0.5", "1"],
+    }
+
+
+def test_rules_against_animations(program: Path) -> None:
+    """An important declaration wins over an animation, which wins over any other, inline or not."""
+    got = _evaluate(
+        program,
+        """
+        const element = add('opacity: 0.9');
+        still(element, { opacity: ['0.2', '0.2'], order: ['3', '3'] }, 0);
+        element.style.setProperty('order', '5', 'important');
+        const first = [read(element, 'opacity'), read(element, 'order')];
+        element.style.opacity = '0.8';
+        element.style.setProperty('order', '6');
+        return [first, [read(element, 'opacity'), read(element, 'order')]];
+        """,
+    )
+    assert got == [["0.2", "5"], ["0.2", "3"]]
+
+
+# Several animations of one element
+
+
+def test_effect_stack(program: Path) -> None:
+    """A later animation counts over an earlier one, or adds to it if it says so."""
+    got = _evaluate(
+        program,
+        """
+        const element = add('order: 100');
+        const values = [];
+        const log = () => values.push(read(element, 'order'));
+        const first = still(element, { order: ['10', '20'] }, 0.5); log();
+        const second = still(element, { order: ['1', '3'] }, 0.5, { composite: 'add' }); log();
+        const third = still(element, { order: ['0', '8'], composite: ['replace', 'add'] }, 0.5); log();
+        second.effect.composite = 'replace'; log();
+        third.cancel(); log();
+        // The order is the one that they were made in, not the one that they last played in.
+        first.currentTime = 1000; log();
+        second.cancel(); log();
+        first.effect = null; log();
+        return values;
+        """,
+    )
+    # The third one keeps half of what is below it, 17 and then 2, and adds 4.
+    assert got == ["15", "17", "13", "5", "2", "2", "20", "100"]
+
+
+def test_a_script_that_changes_an_effect_changes_the_style(program: Path) -> None:
+    """New keyframes, another target and another timing show at the next read."""
+    got = _evaluate(
+        program,
+        """
+        const [one, two] = [add('order: 1'), add('order: 2')];
+        const values = [];
+        const log = () => values.push([read(one, 'order'), read(two, 'order'), read(one, 'opacity')]);
+        const animation = still(one, { order: ['10', '20'] }, 0.5); log();
+        animation.effect.target = two; log();
+        animation.effect.setKeyframes({ opacity: ['0', '1'] }); log();
+        animation.effect.target = one; log();
+        animation.effect.updateTiming({ easing: 'steps(1, start)' }); log();
+        animation.effect.setKeyframes([]); log();
+        return values;
+        """,
+    )
+    assert got == [
+        ["15", "2", "1"],
+        ["1", "15", "1"],
+        ["1", "2", "1"],
+        ["1", "2", "0.5"],
+        ["1", "2", "1"],
+        ["1", "2", "1"],
+    ]
+
+
+def test_a_removed_animation_changes_the_style_no_more(program: Path) -> None:
+    """One that another covers is removed as both have ended, and persist() brings what it does back."""
+    got = _evaluate(
+        program,
+        """
+        const element = add('order: 1');
+        const options = { duration: 1, fill: 'forwards' };
+        const below = element.animate({ order: '10' }, options);
+        const above = element.animate({ order: '20' }, { ...options, composite: 'add' });
+        const removed = new Promise((resolve) => { below.onremove = resolve; });
+        await removed;
+        const values = [[below.replaceState, read(element, 'order')]];
+        below.persist();
+        values.push([below.replaceState, read(element, 'order')]);
+        return values;
+        """,
+    )
+    assert got == [["removed", "21"], ["persisted", "30"]]
+
+
+# Time
+
+
+def test_a_running_animation_moves_the_style_on(program: Path) -> None:
+    """Each frame sees a later value than the one before, and one in a task the one of its time."""
+    got = _evaluate(
+        program,
+        """
+        const element = add();
+        const animation = element.animate({ opacity: ['0', '1'] }, { duration: 100000 });
+        await animation.ready;
+        const values = [];
+        for (let i = 0; i < 4; ++i) {
+          await nextFrame();
+          values.push([Number(read(element, 'opacity')), animation.effect.getComputedTiming().progress]);
+        }
+        return values;
+        """,
+    )
+    values = [value for value, _ in got]
+    assert values == sorted(set(values))
+    for value, progress in got:
+        assert value == pytest.approx(progress, abs=0.000001)
+
+
+# Pseudo-elements
+
+
+def test_animations_of_a_pseudo_element(program: Path) -> None:
+    """They change its style alone, and neither one that is not there nor one that comes in its place."""
+    got = _evaluate(
+        program,
+        """
+        const sheet = document.head.appendChild(document.createElement('style'));
+        sheet.textContent = '.with::before { content: "a"; order: 1 }';
+        const element = add('order: 5');
+        element.className = 'with';
+        const values = [];
+        const log = () => values.push(
+            [read(element, 'order'), read(element, 'order', '::before'), read(element, 'order', '::after')]);
+        const animation = still(element, { order: ['10', '20'] }, 0.5, { pseudoElement: '::before' }); log();
+        element.className = ''; log();
+        element.className = 'with'; log();
+        animation.effect.pseudoElement = null; log();
+        animation.cancel(); log();
+        return values;
+        """,
+    )
+    assert got == [["5", "15", "0"], ["5", "0", "0"], ["5", "1", "0"], ["15", "1", "0"], ["5", "1", "0"]]
+
+
+@pytest.mark.parametrize("hidden", ["display: none", "content: none"])
+def test_an_animated_pseudo_element_goes_with_its_box(program: Path, hidden: str) -> None:
+    """Where a rule takes its box away, the animation is not of the one that comes in its place."""
+    got = _evaluate(
+        program,
+        f"""
+        const sheet = document.head.appendChild(document.createElement('style'));
+        sheet.textContent = `
+          div {{ width: max-content }} div::before {{ content: "text"; order: 1 }} .hidden::before {{ {hidden} }}`;
+        const element = add();
+        const values = [];
+        const log = () => values.push([read(element, 'order', '::before'), element.offsetWidth > 0]);
+        const animation = still(element, {{ order: ['10', '20'] }}, 0.5, {{ pseudoElement: '::before' }}); log();
+        element.className = 'hidden'; log();
+        animation.currentTime = 700; log();
+        element.className = ''; log();
+        animation.cancel(); log();
+        element.className = 'hidden'; log();
+        element.className = ''; log();
+        return values;
+        """,
+    )
+    assert got == [["15", True], ["1", False], ["1", False], ["1", True], ["1", True], ["1", False], ["1", True]]
+
+
+def test_an_animation_that_hides_its_pseudo_element(program: Path) -> None:
+    """The pseudo-element stays without its box, so the animation goes on, also once the box is back."""
+    got = _evaluate(
+        program,
+        """
+        const sheet = document.head.appendChild(document.createElement('style'));
+        sheet.textContent = 'div { width: max-content } div::before { content: "text"; order: 1 }';
+        const element = add();
+        const values = [];
+        const log = () => values.push([read(element, 'order', '::before'), element.offsetWidth > 0]);
+        const animation = still(
+            element, { display: ['none', 'none'], order: ['10', '20'] }, 0.5, { pseudoElement: '::before' });
+        log();
+        animation.currentTime = 700; log();
+        animation.effect.setKeyframes({ order: ['10', '20'] }); log();
+        animation.cancel(); log();
+        return values;
+        """,
+    )
+    assert got == [["15", False], ["17", False], ["17", True], ["1", True]]
+
+
+def test_logical_properties_go_by_the_writing_direction_of_the_style(program: Path) -> None:
+    """Also where that comes only after the keyframes, and in a pseudo-element, and once the animation was removed."""
+    got = _evaluate(
+        program,
+        """
+        const sheet = document.head.appendChild(document.createElement('style'));
+        sheet.textContent = 'div::before { content: "a" }';
+        const element = add('direction: rtl');
+        const margins = (pseudo) => ['top', 'right', 'left'].map((side) => read(element, `margin-${side}`, pseudo));
+        still(element, { marginInlineStart: ['1px', '2px'] }, 1);
+        still(element, { marginInlineStart: ['3px', '4px'] }, 1, { pseudoElement: '::before' });
+        const values = [];
+        const log = () => values.push([margins(), margins('::before')]);
+        log();
+        element.style.direction = 'ltr'; log();
+        element.style.writingMode = 'vertical-rl'; log();
+
+        const other = add();
+        const options = { duration: 1, fill: 'forwards' };
+        const below = other.animate({ marginInlineStart: '5px' }, options);
+        other.animate({ marginInlineStart: '6px' }, options);
+        await new Promise((resolve) => { below.onremove = resolve; });
+        other.style.direction = 'rtl';
+        below.commitStyles();
+        values.push([other.style.marginLeft, other.style.marginRight]);
+        return values;
+        """,
+    )
+    assert got == [
+        [["0px", "2px", "0px"], ["0px", "4px", "0px"]],
+        [["0px", "0px", "2px"], ["0px", "0px", "4px"]],
+        [["2px", "0px", "0px"], ["4px", "0px", "0px"]],
+        ["", "5px"],
+    ]
+
+
+# commitStyles()
+
+
+def test_commit_styles(program: Path) -> None:
+    """The inline style gets what the animation and those below it come to, in one change."""
+    got = _evaluate(
+        program,
+        """
+        const element = add('order: 1; opacity: 0.5');
+        const observer = new MutationObserver(() => {});
+        observer.observe(element, { attributes: true });
+        still(element, { order: ['10', '20'] }, 0.5);
+        const middle = still(element, { order: ['2', '2'], opacity: ['0', '1'], '--x': ['a', 'a'] }, 0.25,
+                             { composite: 'add' });
+        still(element, { order: ['100', '100'] }, 0.5);
+        middle.commitStyles();
+        const committed = Object.fromEntries(
+            ['order', 'opacity', '--x'].map((name) => [name, element.style.getPropertyValue(name)]));
+        const records = observer.takeRecords().map((record) => record.attributeName);
+        element.getAnimations().forEach((animation) => animation.cancel());
+        return { committed, records, order: read(element, 'order') };
+        """,
+    )
+    assert got == {
+        # The middle one adds 0.25 to the element's own 0.5.
+        "committed": {"order": "17", "opacity": "0.75", "--x": "a"},
+        "records": ["style"],
+        "order": "17",
+    }
+
+
+def test_commit_styles_of_an_animation_at_its_end(program: Path) -> None:
+    """One that has just ended commits its last value without filling, and one that was removed still its own."""
+    got = _evaluate(
+        program,
+        """
+        const element = add('opacity: 0.1; order: 1');
+        const animation = element.animate({ opacity: ['0', '0.9'] }, 1000);
+        animation.finish();
+        const values = [read(element, 'opacity')];
+        animation.commitStyles();
+        values.push(element.style.opacity, read(element, 'opacity'));
+
+        const options = { duration: 1, fill: 'forwards' };
+        const below = element.animate({ order: '10' }, options);
+        element.animate({ order: '20' }, options);
+        await new Promise((resolve) => { below.onremove = resolve; });
+        below.commitStyles();
+        values.push(below.replaceState, element.style.order, read(element, 'order'));
+        return values;
+        """,
+    )
+    assert got == ["0.1", "0.9", "0.9", "removed", "10", "20"]
+
+
+def test_commit_styles_that_throw(program: Path) -> None:
+    """It needs an element that has a style attribute and a box."""
+    got = _evaluate(
+        program,
+        """
+        const element = add();
+        const hidden = add('display: none');
+        const commit = (animation) => error(() => animation.commitStyles());
+        const plain = document.body.appendChild(document.createElementNS('urn:x', 'x'));
+        return [
+          commit(new Animation()),
+          commit(still(plain, { order: '1' }, 0)),
+          commit(still(element, { order: '1' }, 0, { pseudoElement: '::before' })),
+          commit(still(hidden, { order: '1' }, 0)),
+          hidden.getAttribute('style'),
+        ];
+        """,
+    )
+    unstyled = (
+        "NoModificationAllowedError: Failed to execute 'commitStyles' on 'Animation': "
+        "Animation not associated with a styled element"
+    )
+    assert got == [
+        unstyled,
+        unstyled,
+        unstyled,
+        "InvalidStateError: Failed to execute 'commitStyles' on 'Animation': Target element is not rendered.",
+        "display: none;",
+    ]

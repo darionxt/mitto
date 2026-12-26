@@ -36,6 +36,7 @@
 
 namespace mitto {
 
+class ActiveInterpolations;
 class AnchorEvaluator;
 class CssPropertyValueSet;
 class Element;
@@ -99,6 +100,15 @@ scoped_refptr<const ComputedStyle> ResolvePseudoElementStyle(
     const StyleParents& parents,
     StyleEngine& engine,
     const PositioningContext* positioning = nullptr);
+
+// StyleResolver::StyleForInterpolations(): the style of `element` with
+// `interpolations` in place of what its animations do. As in Blink, it is as
+// the cascade leaves it, so that a floating element may still be inline.
+scoped_refptr<const ComputedStyle> StyleForInterpolations(
+    Element& element,
+    const StyleParents& parents,
+    const ActiveInterpolations& interpolations,
+    StyleEngine& engine);
 
 // The style of a slot in a shadow tree of the user agent's that no rule names,
 // where `parent` is that of the part that it is in, or of the host for

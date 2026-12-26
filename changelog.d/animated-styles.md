@@ -1,0 +1,1 @@
+- A Page, whose API stays private, shows script-made animations in its styles, as `getComputedStyle()` and layout read them: numbers such as `opacity` go over step by step and any other value halfway for now, several animations add up in their order, and `commitStyles()` writes what they come to into the `style` attribute ([runtime.md](docs/runtime.md#web-animations)).

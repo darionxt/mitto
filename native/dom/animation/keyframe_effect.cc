@@ -46,8 +46,10 @@
 #include "mitto/css/css_property.h"
 #include "mitto/css/css_property_id.h"
 #include "mitto/css/css_selector_parser.h"
+#include "mitto/dom/animation/animation.h"
 #include "mitto/dom/animation/effect_input.h"
 #include "mitto/dom/animation/effect_model.h"
+#include "mitto/dom/animation/element_animations.h"
 #include "mitto/dom/animation/keyframe.h"
 #include "mitto/dom/animation/timing_calculations.h"
 #include "mitto/dom/animation/timing_input.h"
@@ -55,8 +57,11 @@
 #include "mitto/dom/element.h"
 #include "mitto/dom/pseudo_element.h"
 #include "mitto/dom/script_values.h"
+#include "mitto/dom/style_engine.h"
 #include "mitto/layout/layout_object.h"
+#include "mitto/style/computed_style.h"
 #include "mitto/style/css_pseudo_id.h"
+#include "mitto/style/interpolation/active_interpolations.h"
 #include "v8/include/v8-context.h"
 #include "v8/include/v8-isolate.h"
 #include "v8/include/v8-object.h"
@@ -152,8 +157,7 @@ KeyframeEffect* KeyframeEffect::Create(
       std::make_unique<KeyframeEffectModel>(std::move(*frames), composite),
       timing);
   effect->pseudo_element_ = std::move(pseudo_element);
-  effect->pseudo_id_ = pseudo_id;
-  effect->RefreshTarget();
+  effect->RefreshTarget(target, pseudo_id);
   return effect;
 }
 
@@ -164,8 +168,7 @@ KeyframeEffect* KeyframeEffect::Create(
   auto* const effect = bindings::MakeGarbageCollected<KeyframeEffect>(
       source->Target(), source->model_->Clone(), source->SpecifiedTiming());
   effect->pseudo_element_ = source->pseudo_element_;
-  effect->pseudo_id_ = source->pseudo_id_;
-  effect->RefreshTarget();
+  effect->RefreshTarget(source->Target(), source->pseudo_id_);
   return effect;
 }
 
@@ -192,8 +195,7 @@ void KeyframeEffect::Trace(cppgc::Visitor* visitor) const {
 }
 
 void KeyframeEffect::SetTarget(Element* target) {
-  target_ = target;
-  RefreshTarget();
+  RefreshTarget(target, pseudo_id_);
 }
 
 void KeyframeEffect::SetPseudoElement(
@@ -210,8 +212,7 @@ void KeyframeEffect::SetPseudoElement(
     pseudo_id = *parsed;
   }
   pseudo_element_ = std::move(selector);
-  pseudo_id_ = pseudo_id;
-  RefreshTarget();
+  RefreshTarget(target_.Get(), pseudo_id);
 }
 
 std::u16string KeyframeEffect::Composite() const {
@@ -220,6 +221,7 @@ std::u16string KeyframeEffect::Composite() const {
 
 void KeyframeEffect::SetComposite(const std::u16string& composite) {
   model_->SetComposite(*CompositeOperationFromName(composite));
+  ClearEffects();
   InvalidateAndNotifyOwner();
 }
 
@@ -246,7 +248,18 @@ void KeyframeEffect::SetKeyframes(v8::Local<v8::Object> keyframes,
     return;
   }
   model_->SetFrames(std::move(*frames));
+  ClearEffects();
   InvalidateAndNotifyOwner();
+}
+
+void KeyframeEffect::Attach(Animation& animation) {
+  AnimationEffect::Attach(animation);
+  AttachTarget();
+}
+
+void KeyframeEffect::Detach() {
+  DetachTarget();
+  AnimationEffect::Detach();
 }
 
 // CompositorAnimations::CheckCanStartAnimationOnCompositor()
@@ -277,18 +290,131 @@ bool KeyframeEffect::CanStartOnCompositor() {
              });
 }
 
-void KeyframeEffect::RefreshTarget() {
-  Element* effect_target = target_.Get();
-  if (target_ && pseudo_element_) {
-    if (target_->IsConnected()) {
+void KeyframeEffect::RefreshTarget(Element* target, PseudoId pseudo_id) {
+  Element* effect_target = target;
+  if (target && pseudo_id != kPseudoIdNone) {
+    if (target->IsConnected()) {
       // Pseudo-elements are made along with the boxes.
-      target_->GetDocument().UpdateStyleAndLayoutTree();
+      target->GetDocument().UpdateStyleAndLayoutTree();
     }
-    effect_target = target_->GetPseudoElement(pseudo_id_);
+    effect_target = target->GetPseudoElement(pseudo_id);
   }
-  if (effect_target_ != effect_target) {
-    effect_target_ = effect_target;
-    InvalidateAndNotifyOwner();
+  if (target_ == target && pseudo_id_ == pseudo_id &&
+      effect_target_ == effect_target) {
+    return;
+  }
+  DetachTarget();
+  target_ = target;
+  pseudo_id_ = pseudo_id;
+  effect_target_ = effect_target;
+  AttachTarget();
+  InvalidateAndNotifyOwner();
+}
+
+Element* KeyframeEffect::StyledElement() const {
+  // No element stands for the other pseudo-elements, such as `::marker`, whose
+  // effects the target has.
+  return std::ranges::contains(kElementChildPseudoOrder, pseudo_id_)
+             ? effect_target_.Get()
+             : target_.Get();
+}
+
+void KeyframeEffect::AttachTarget() {
+  if (Element* const element = StyledElement(); element && GetAnimation()) {
+    element->EnsureElementAnimations().DidAttachEffect();
+  }
+}
+
+void KeyframeEffect::DetachTarget() {
+  ClearEffects();
+  if (Element* const element = StyledElement(); element && GetAnimation()) {
+    element->EnsureElementAnimations().DidDetachEffect();
+  }
+}
+
+void KeyframeEffect::SetLogicalPropertyResolutionContext(
+    WritingDirectionMode writing_direction) {
+  DCHECK(!interpolations_.empty());
+  if (model_->SetLogicalPropertyResolutionContext(writing_direction)) {
+    interpolations_ = model_->Sample(sampled_progress_, sampled_direction_);
+  }
+}
+
+scoped_refptr<const ComputedStyle> KeyframeEffect::StyleToCommit() {
+  // One whose animation was cancelled after that has no progress.
+  const bool is_applied_for_now =
+      GetAnimation()->IsReplaceStateRemoved() && LastCalculated().is_in_effect;
+  if (is_applied_for_now) {
+    // The update of the styles passed it by.
+    if (const ComputedStyle* const current = target_->GetComputedStyle()) {
+      model_->SetLogicalPropertyResolutionContext(
+          current->GetWritingDirection());
+    }
+    ApplyEffects();
+  }
+  scoped_refptr<const ComputedStyle> style =
+      target_->GetDocument().GetStyleEngine()->StyleForInterpolations(
+          *target_, target_->EnsureElementAnimations().ActiveInterpolationsOf(
+                        kPseudoIdNone, /*last=*/this));
+  if (is_applied_for_now) {
+    ClearEffects();
+  }
+  return style;
+}
+
+void KeyframeEffect::ApplyEffects() {
+  const Timing::CalculatedTiming& calculated = LastCalculated();
+  DCHECK(calculated.is_in_effect);
+  Element* const element = StyledElement();
+  if (!element) {
+    return;
+  }
+  const double progress = *calculated.progress;
+  const TimingFunction::LimitDirection direction = LimitDirectionForPhase(
+      calculated.phase, calculated.is_current_direction_forward);
+  const bool is_applied = !interpolations_.empty();
+  if (is_applied && progress == sampled_progress_ &&
+      direction == sampled_direction_) {
+    return;
+  }
+  interpolations_ = model_->Sample(progress, direction);
+  if (interpolations_.empty()) {
+    return;
+  }
+  sampled_progress_ = progress;
+  sampled_direction_ = direction;
+  if (!is_applied) {
+    element->EnsureElementAnimations().Add(*this);
+  }
+  InvalidateTargetStyle();
+}
+
+void KeyframeEffect::ClearEffects() {
+  if (interpolations_.empty()) {
+    return;
+  }
+  interpolations_.clear();
+  StyledElement()->EnsureElementAnimations().Remove(*this);
+  InvalidateTargetStyle();
+  Invalidate();
+}
+
+void KeyframeEffect::InvalidateTargetStyle() {
+  // Without one no style is up to date yet.
+  if (StyleEngine* const engine = target_->GetDocument().GetStyleEngine()) {
+    engine->DidChange(*target_, StyleReach::kElement);
+  }
+}
+
+void KeyframeEffect::UpdateChildrenAndEffects() {
+  if (!model_->HasFrames()) {
+    return;
+  }
+  if (LastCalculated().is_in_effect &&
+      !GetAnimation()->IsReplaceStateRemoved()) {
+    ApplyEffects();
+  } else {
+    ClearEffects();
   }
 }
 
@@ -303,7 +429,7 @@ AnimationTimeDelta KeyframeEffect::CalculateTimeToEffectChange(
   const AnimationTimeDelta after_time =
       std::min(end_time_minus_end_delay, end_time);
 
-  const Timing::Phase phase = CalculatedPhase();
+  const Timing::Phase phase = LastCalculated().phase;
   DCHECK(local_time || phase == Timing::Phase::kNone);
   switch (phase) {
     case Timing::Phase::kNone:

@@ -105,19 +105,21 @@ const Timing::CalculatedTiming& AnimationEffect::Calculated() {
 
 void AnimationEffect::UpdateInheritedTime(
     std::optional<AnimationTimeDelta> time,
-    double playback_rate) {
+    double playback_rate,
+    TimingUpdateReason reason) {
   if (!needs_update_ && last_update_time_ == time) {
     return;
   }
   needs_update_ = false;
   last_update_time_ = time;
-  calculated_ =
-      timing_.CalculateTimings(time, normalized_timing_, playback_rate,
-                               /*is_endpoint_inclusive=*/false);
+  calculated_ = timing_.CalculateTimings(
+      time, normalized_timing_, playback_rate,
+      /*is_endpoint_inclusive=*/reason == TimingUpdateReason::kForCommitStyles);
   calculated_.time_to_forwards_effect_change =
       CalculateTimeToEffectChange(/*forwards=*/true, time);
   calculated_.time_to_reverse_effect_change =
       CalculateTimeToEffectChange(/*forwards=*/false, time);
+  UpdateChildrenAndEffects();
 }
 
 void AnimationEffect::InvalidateAndNotifyOwner() {

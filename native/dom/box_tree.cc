@@ -129,6 +129,7 @@
 #include "mitto/css/css_property_value_set.h"
 #include "mitto/css/css_value_id.h"
 #include "mitto/css/style_rule.h"
+#include "mitto/dom/animation/element_animations.h"
 #include "mitto/dom/container_query_evaluator.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
@@ -701,8 +702,15 @@ void BoxTree::UpdatePseudoElement(Element& element,
   }
   if (!pseudo_style || pseudo_style->IsEnsuredInDisplayNone()) {
     if (pseudo_element) {
-      DetachLayoutTree(*pseudo_element);
-      element.SetPseudoElement(pseudo_id, nullptr);
+      DidLoseStyle(*pseudo_element);
+      // One that its own animation hides stays: the animation would not be of
+      // the one that comes in its place.
+      const ElementAnimations* const animations =
+          pseudo_element->GetElementAnimations();
+      if (!pseudo_style || !pseudo_element->StaysWithoutBox() || !animations ||
+          animations->IsEmpty()) {
+        element.SetPseudoElement(pseudo_id, nullptr);
+      }
     }
     return;
   }
@@ -711,6 +719,8 @@ void BoxTree::UpdatePseudoElement(Element& element,
         bindings::MakeGarbageCollected<PseudoElement>(element, pseudo_id);
     element.SetPseudoElement(pseudo_id, pseudo_element);
   }
+  // One that stayed without its box lost this along with it.
+  pseudo_element->BoxState().parent = &element;
   if (reattach) {
     pseudo_element->BoxState().needs_reattach = true;
   }

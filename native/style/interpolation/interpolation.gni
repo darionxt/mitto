@@ -1,0 +1,27 @@
+# How the values of keyframes go over into each other, which //mitto/style
+# holds.
+mitto_interpolation_sources = [
+  "//mitto/style/interpolation/active_interpolations.cc",
+  "//mitto/style/interpolation/active_interpolations.h",
+  "//mitto/style/interpolation/composite_operation.h",
+  "//mitto/style/interpolation/css_default_interpolation_type.cc",
+  "//mitto/style/interpolation/css_default_interpolation_type.h",
+  "//mitto/style/interpolation/css_interpolation_type.cc",
+  "//mitto/style/interpolation/css_interpolation_type.h",
+  "//mitto/style/interpolation/css_number_interpolation_type.cc",
+  "//mitto/style/interpolation/css_number_interpolation_type.h",
+  "//mitto/style/interpolation/interpolable_value.cc",
+  "//mitto/style/interpolation/interpolable_value.h",
+  "//mitto/style/interpolation/interpolation.cc",
+  "//mitto/style/interpolation/interpolation.h",
+  "//mitto/style/interpolation/interpolation_environment.cc",
+  "//mitto/style/interpolation/interpolation_environment.h",
+  "//mitto/style/interpolation/interpolation_type.cc",
+  "//mitto/style/interpolation/interpolation_type.h",
+  "//mitto/style/interpolation/interpolation_types_map.cc",
+  "//mitto/style/interpolation/interpolation_types_map.h",
+  "//mitto/style/interpolation/interpolation_value.cc",
+  "//mitto/style/interpolation/interpolation_value.h",
+  "//mitto/style/interpolation/number_property_functions.cc",
+  "//mitto/style/interpolation/number_property_functions.h",
+]

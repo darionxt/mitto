@@ -85,6 +85,7 @@ class FontCache;
 class FontCopies;
 }  // namespace fonts
 
+class ActiveInterpolations;
 class BoxTree;
 class Color;
 class CssRandomKey;
@@ -218,6 +219,12 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   KleeneValue EvaluateContainerStyleFeature(Element& container,
                                             PseudoId part,
                                             const MediaQueryExp& feature);
+  // StyleResolver::StyleForInterpolations(): what the element's style would be
+  // if its animations did only `interpolations` to it. The document's styles
+  // must be up to date, and stay as they are.
+  scoped_refptr<const ComputedStyle> StyleForInterpolations(
+      Element& element,
+      const ActiveInterpolations& interpolations);
   // The same for a feature of its size. Those around it must be up to date too.
   KleeneValue EvaluateContainerSizeFeature(Element& container,
                                            const MediaQueryExp& feature,

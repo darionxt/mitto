@@ -1030,6 +1030,14 @@ const ComputedStyle& StyleEngine::EnsureUserAgentSlotStyle(Element& host,
   return *style;
 }
 
+scoped_refptr<const ComputedStyle> StyleEngine::StyleForInterpolations(
+    Element& element,
+    const ActiveInterpolations& interpolations) {
+  bool is_in_display_none;
+  const StyleParents parents = FindStyleParents(element, is_in_display_none);
+  return mitto::StyleForInterpolations(element, parents, interpolations, *this);
+}
+
 const ComputedStyle& StyleEngine::StyleWithBox(const Element* ancestor,
                                                const ComputedStyle& style) {
   // LayoutTreeBuilderTraversal::LayoutParentElement().

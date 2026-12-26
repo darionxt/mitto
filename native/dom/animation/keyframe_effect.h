@@ -41,12 +41,16 @@
 #include <string>
 #include <vector>
 
+#include "base/memory/scoped_refptr.h"
 #include "mitto/bindings/dictionaries.h"
 #include "mitto/dom/animation/animation_effect.h"
 #include "mitto/dom/animation/animation_time_delta.h"
 #include "mitto/dom/animation/keyframe_effect_model.h"
 #include "mitto/dom/animation/timing.h"
 #include "mitto/style/computed_style_constants.h"
+#include "mitto/style/interpolation/interpolation.h"
+#include "mitto/style/timing_function.h"
+#include "mitto/style/writing_direction_mode.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
 #include "v8/include/v8-forward.h"
@@ -58,6 +62,7 @@ namespace bindings {
 class ExceptionState;
 }  // namespace bindings
 
+class ComputedStyle;
 class Element;
 
 // https://drafts.csswg.org/web-animations-1/#the-keyframeeffect-interface
@@ -102,6 +107,25 @@ class KeyframeEffect final : public AnimationEffect {
 
   const KeyframeEffectModel& Model() const { return *model_; }
 
+  // AnimationEffect:
+  void Attach(Animation& animation) override;
+  void Detach() override;
+
+  // For ElementAnimations, which has the effect while it has any: what it does
+  // now to the target, or to its pseudo-element that is not kPseudoIdNone.
+  PseudoId TargetPseudoId() const { return pseudo_id_; }
+  const std::vector<Interpolation>& Interpolations() const {
+    return interpolations_;
+  }
+  // The style that they are for, which is being made, has its text run in
+  // `writing_direction`. They are for that afterwards.
+  void SetLogicalPropertyResolutionContext(
+      WritingDirectionMode writing_direction);
+
+  // For commitStyles(): the target's style with this effect and all below it,
+  // also where the effect has none since its animation was replaced.
+  scoped_refptr<const ComputedStyle> StyleToCommit();
+
   // Whether Chrome's compositor runs an animation of the effect that plays now,
   // going by the target, whose box is up to date, the timing and the keyframes:
   // those that set nothing but the opacity and the transform properties. It
@@ -109,11 +133,21 @@ class KeyframeEffect final : public AnimationEffect {
   bool CanStartOnCompositor();
 
  private:
-  // Works out what the effect animates, once a script named the target or the
-  // pseudo-element.
-  void RefreshTarget();
+  // Takes the target and the pseudo-element that a script named, and works out
+  // what the effect animates.
+  void RefreshTarget(Element* target, PseudoId pseudo_id);
+  // The element whose ElementAnimations is for the effect, or null.
+  Element* StyledElement() const;
+  void AttachTarget();
+  void DetachTarget();
+
+  // Samples the keyframes at the effect's progress, or has it do nothing.
+  void ApplyEffects();
+  void ClearEffects();
+  void InvalidateTargetStyle();
 
   // AnimationEffect:
+  void UpdateChildrenAndEffects() override;
   AnimationTimeDelta CalculateTimeToEffectChange(
       bool forwards,
       std::optional<AnimationTimeDelta> local_time) const override;
@@ -124,6 +158,12 @@ class KeyframeEffect final : public AnimationEffect {
   std::optional<std::u16string> pseudo_element_;
   PseudoId pseudo_id_ = kPseudoIdNone;
   std::unique_ptr<KeyframeEffectModel> model_;
+
+  // Blink's SampledEffect. It has none while the effect does nothing.
+  std::vector<Interpolation> interpolations_;
+  double sampled_progress_ = 0;
+  TimingFunction::LimitDirection sampled_direction_ =
+      TimingFunction::LimitDirection::kRight;
 };
 
 }  // namespace mitto

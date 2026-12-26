@@ -580,8 +580,7 @@ std::optional<KeyframeVector> ParseKeyframesArgument(
                         : parser.ParseArrayForm(std::move(iterator));
   if (parsed) {
     for (const std::unique_ptr<Keyframe>& keyframe : *parsed) {
-      static_cast<StringKeyframe&>(*keyframe)
-          .SetLogicalPropertyResolutionContext(writing_direction);
+      keyframe->SetLogicalPropertyResolutionContext(writing_direction);
     }
   }
   return parsed;
