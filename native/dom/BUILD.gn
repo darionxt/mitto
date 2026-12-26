@@ -1471,6 +1471,7 @@ executable("dom_test") {
     "//mitto/test/dom/position_units_test.cc",
     "//mitto/test/dom/presentational_hints_test.cc",
     "//mitto/test/dom/pseudo_element_style_test.cc",
+    "//mitto/test/dom/replaced_sizes_test.cc",
     "//mitto/test/dom/selection_modifier_test.cc",
     "//mitto/test/dom/selector_checker_test.cc",
     "//mitto/test/dom/shape_outside_test.cc",

@@ -153,6 +153,8 @@
 #include "mitto/bindings/v8_html_fenced_frame_element.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/html_canvas_element.h"
+#include "mitto/dom/html_elements.h"
 #include "mitto/dom/html_frame_owner_element.h"
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/html_plugin_element.h"
@@ -165,7 +167,12 @@
 #include "mitto/layout/flex/layout_flexible_box.h"
 #include "mitto/layout/grid/layout_grid.h"
 #include "mitto/layout/layout_block_flow.h"
+#include "mitto/layout/layout_embedded_content.h"
+#include "mitto/layout/layout_html_canvas.h"
+#include "mitto/layout/layout_image.h"
+#include "mitto/layout/layout_image_resource.h"
 #include "mitto/layout/layout_inline.h"
+#include "mitto/layout/layout_media.h"
 #include "mitto/layout/layout_replaced.h"
 #include "mitto/layout/layout_ruby_as_block.h"
 #include "mitto/layout/layout_text.h"
@@ -342,13 +349,20 @@ LayoutObject* CreateForButton(Element& element, const ComputedStyle& style) {
   }
 }
 
+// The box of an image that the element's own loader loads.
+LayoutImage* CreateImage(Element& element) {
+  auto* const image = MakeGarbageCollected<LayoutImage>(&element);
+  image->SetImageResource(MakeGarbageCollected<LayoutImageResource>());
+  return image;
+}
+
 LayoutObject* CreateForInput(HTMLInputElement& input,
                              const ComputedStyle& style) {
   switch (input.GetInputType().type()) {
     case InputType::Type::kHidden:
       return nullptr;
     case InputType::Type::kImage:
-      return MakeGarbageCollected<LayoutReplaced>(&input);
+      return CreateImage(input);
     case InputType::Type::kRange:
       return MakeGarbageCollected<LayoutFlexibleBox>(&input);
     case InputType::Type::kButton:
@@ -382,6 +396,13 @@ LayoutObject* CreateForInput(HTMLInputElement& input,
     return MakeGarbageCollected<LayoutBlockFlow>(&input);
   }
   return CreateForDisplay(input, style);
+}
+
+LayoutObject* CreateForPlugIn(HTMLPlugInElement& element) {
+  if (element.IsImageType()) {
+    return CreateImage(element);
+  }
+  return MakeGarbageCollected<LayoutEmbeddedObject>(&element);
 }
 
 LayoutObject* CreateForSelect(HTMLSelectElement& select,
@@ -560,41 +581,45 @@ LayoutObject* CreateLayoutObject(Element& element, const ComputedStyle& style) {
       return MakeGarbageCollected<LayoutWordBreak>(&element);
 
     case Tag::kImg:
+      return CreateImage(element);
     case Tag::kVideo:
-      return MakeGarbageCollected<LayoutReplaced>(&element);
+      return MakeGarbageCollected<LayoutVideo>(
+          static_cast<HTMLVideoElement*>(&element));
     case Tag::kFencedFrame:
       // A browser without them has no element of that name.
       if (element.GetWrapperTypeInfo() !=
           &bindings::V8HTMLFencedFrameElement::kWrapperTypeInfo) {
         return CreateForDisplay(element, style);
       }
-      return MakeGarbageCollected<LayoutReplaced>(&element);
+      return MakeGarbageCollected<LayoutIFrame>(&element);
     case Tag::kAudio:
       // It is its controls alone.
       if (!element.FindAttribute(u"controls") && CanExecuteScripts(element)) {
         return nullptr;
       }
-      return MakeGarbageCollected<LayoutReplaced>(&element);
+      return MakeGarbageCollected<LayoutMedia>(
+          static_cast<HTMLMediaElement*>(&element));
     case Tag::kCanvas:
       if (!CanExecuteScripts(element)) {
         return CreateForDisplay(element, style);
       }
-      return MakeGarbageCollected<LayoutReplaced>(&element);
+      return MakeGarbageCollected<LayoutHTMLCanvas>(
+          static_cast<HTMLCanvasElement*>(&element));
     case Tag::kIframe:
       if (!static_cast<HTMLFrameOwnerElement&>(element).ContentFrame()) {
         return nullptr;
       }
-      return MakeGarbageCollected<LayoutReplaced>(&element);
+      return MakeGarbageCollected<LayoutIFrame>(&element);
     case Tag::kEmbed:
       if (!element.FindAttribute(u"src") && !element.FindAttribute(u"type")) {
         return nullptr;
       }
-      return MakeGarbageCollected<LayoutReplaced>(&element);
+      return CreateForPlugIn(static_cast<HTMLPlugInElement&>(element));
     case Tag::kObject:
       if (static_cast<HTMLPlugInElement&>(element).UsesFallbackContent()) {
         return CreateForDisplay(element, style);
       }
-      return MakeGarbageCollected<LayoutReplaced>(&element);
+      return CreateForPlugIn(static_cast<HTMLPlugInElement&>(element));
 
     case Tag::kNoembed:
       return nullptr;

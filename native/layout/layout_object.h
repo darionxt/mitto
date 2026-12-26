@@ -190,6 +190,10 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   bool IsLayoutGrid() const { return HasType(kGrid); }
   bool IsLayoutInline() const { return HasType(kInline); }
   bool IsLayoutReplaced() const { return HasType(kReplaced); }
+  // Few ask about these, so they take no bit. A <video> and an <audio> have a
+  // LayoutImage too.
+  virtual bool IsLayoutImage() const;
+  virtual bool IsCanvas() const;
   bool IsQuote() const { return HasType(kQuote); }
   bool IsCounter() const { return HasType(kCounter); }
   bool IsLayoutListItem() const { return HasType(kListItem); }

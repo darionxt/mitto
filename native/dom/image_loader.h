@@ -49,6 +49,7 @@
 
 #include "mitto/dom/heap_vector.h"
 #include "mitto/dom/resource.h"
+#include "ui/gfx/geometry/size.h"
 #include "url/gurl.h"
 #include "v8/include/cppgc/garbage-collected.h"
 #include "v8/include/cppgc/member.h"
@@ -67,6 +68,7 @@ class Element;
 class HTMLImageElement;
 class HTMLInputElement;
 class HTMLPlugInElement;
+class LayoutImageResource;
 class SVGImageElement;
 class Window;
 
@@ -98,6 +100,8 @@ class ImageLoader final : public cppgc::GarbageCollected<ImageLoader>,
   void Trace(cppgc::Visitor* visitor) const override;
 
   void UpdateFromElement(UpdateFromElementBehavior behavior = kUpdateNormal);
+  // The element has got a box, which takes the image if it shows none yet.
+  void OnAttachLayoutTree();
   void ElementDidMoveToNewDocument();
   // LoadDeferredImage(): a lazy image that waits for the viewport loads now.
   void LoadDeferredImage();
@@ -117,9 +121,7 @@ class ImageLoader final : public cppgc::GarbageCollected<ImageLoader>,
   bool ImageIsPotentiallyAvailable() const;
   // The natural size divided by a density, as an SVG image of no natural
   // size has the default object size. 0 by 0 for no image.
-  void DensityCorrectedNaturalSize(float inverse_density,
-                                   uint32_t& width,
-                                   uint32_t& height) const;
+  gfx::Size DensityCorrectedNaturalSize(float inverse_density) const;
   v8::Local<v8::Promise> Decode(bindings::ExceptionState& exception_state);
 
   // HTMLImageElement::StartLoadingImageDocument(): the next update takes
@@ -168,6 +170,10 @@ class ImageLoader final : public cppgc::GarbageCollected<ImageLoader>,
   void EnqueueImageLoadingMicroTask(UpdateFromElementBehavior behavior);
   void RunMicroTask(uint64_t task, UpdateFromElementBehavior behavior);
   void UpdateImageState(Resource* new_image_content);
+  // Null for an element with no box of its image, as while `content` names
+  // another one.
+  LayoutImageResource* GetLayoutImageResource() const;
+  void UpdateLayoutObject();
   void SetImageWithoutConsideringPendingLoadEvent(Resource* new_image_content);
   void ClearFailedUrl() {
     failed_load_url_.clear();

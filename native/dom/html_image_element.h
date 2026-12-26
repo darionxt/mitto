@@ -67,12 +67,12 @@ class HTMLImageElement final : public HTMLElement {
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
   void Trace(cppgc::Visitor* visitor) const override;
 
-  // The members of the interface. Blink's width() and height() of an element
-  // with no layout object: the attribute's non-negative integer, or else the
-  // natural size, which is 0 before its source loads.
-  uint32_t Width() const;
+  // The members of the interface. The size of the box's content, or without a
+  // box the attribute's non-negative integer, or else the natural size, which
+  // is 0 before its source loads.
+  uint32_t Width();
   void SetWidth(uint32_t value);
-  uint32_t Height() const;
+  uint32_t Height();
   void SetHeight(uint32_t value);
   // The box's border box corner from the viewport's, untransformed and in
   // layout's units, which is CSSOM View's and Blink's, or 0 without a box.
@@ -129,6 +129,7 @@ class HTMLImageElement final : public HTMLElement {
                         const std::u16string* old_value,
                         const std::u16string* new_value) override;
   void DidCloneAttributes() override;
+  void DidAttachBoxes() override;
 
  private:
   void ResetFormOwner();

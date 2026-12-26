@@ -44,8 +44,11 @@
 #include "mitto/dom/media_query_list.h"
 #include "mitto/dom/qualified_name.h"
 #include "mitto/dom/resource_fetcher.h"
+#include "mitto/dom/style_version.h"
 #include "mitto/dom/window.h"
 #include "mitto/encoding/content_type.h"
+#include "mitto/layout/casting.h"
+#include "mitto/layout/layout_image.h"
 #include "mitto/mime_types.h"
 #include "url/gurl.h"
 #include "url/url_constants.h"
@@ -148,34 +151,8 @@ bool HTMLImageElement::Draggable() const {
   return !value || !base::EqualsCaseInsensitiveASCII(*value, u"false");
 }
 
-uint32_t HTMLImageElement::Width() const {
-  if (const std::u16string* value = FindAttribute(u"width")) {
-    if (const std::optional<uint32_t> width =
-            ParseHTMLNonNegativeInteger(*value)) {
-      return *width;
-    }
-  }
-  uint32_t width;
-  uint32_t height;
-  image_loader_->DensityCorrectedNaturalSize(1, width, height);
-  return width;
-}
-
 void HTMLImageElement::SetWidth(uint32_t value) {
   SetReflectedUnsignedIntegerAttribute(u"width", value);
-}
-
-uint32_t HTMLImageElement::Height() const {
-  if (const std::u16string* value = FindAttribute(u"height")) {
-    if (const std::optional<uint32_t> height =
-            ParseHTMLNonNegativeInteger(*value)) {
-      return *height;
-    }
-  }
-  uint32_t width;
-  uint32_t height;
-  image_loader_->DensityCorrectedNaturalSize(1, width, height);
-  return height;
 }
 
 void HTMLImageElement::SetHeight(uint32_t value) {
@@ -183,19 +160,13 @@ void HTMLImageElement::SetHeight(uint32_t value) {
 }
 
 uint32_t HTMLImageElement::NaturalWidth() const {
-  uint32_t width;
-  uint32_t height;
-  image_loader_->DensityCorrectedNaturalSize(image_device_pixel_ratio_, width,
-                                             height);
-  return width;
+  return image_loader_->DensityCorrectedNaturalSize(image_device_pixel_ratio_)
+      .width();
 }
 
 uint32_t HTMLImageElement::NaturalHeight() const {
-  uint32_t width;
-  uint32_t height;
-  image_loader_->DensityCorrectedNaturalSize(image_device_pixel_ratio_, width,
-                                             height);
-  return height;
+  return image_loader_->DensityCorrectedNaturalSize(image_device_pixel_ratio_)
+      .height();
 }
 
 bool HTMLImageElement::Complete() const {
@@ -266,6 +237,13 @@ void HTMLImageElement::DidCloneAttributes() {
   const std::vector<Attribute> attributes = this->attributes();
   for (const Attribute& attribute : attributes) {
     ImageAttributeChanged(attribute.name, nullptr, &attribute.value);
+  }
+}
+
+void HTMLImageElement::DidAttachBoxes() {
+  if (auto* const layout_image = DynamicTo<LayoutImage>(GetLayoutObject())) {
+    layout_image->SetImageDevicePixelRatio(image_device_pixel_ratio_);
+    image_loader_->OnAttachLayoutTree();
   }
 }
 
@@ -471,8 +449,16 @@ float HTMLImageElement::SourceSize(Element& element) {
 void HTMLImageElement::SetBestFitURLAndDPRFromImageCandidate(
     const ImageCandidate& candidate) {
   best_fit_image_url_ = candidate.Url();
+  const float old_image_device_pixel_ratio = image_device_pixel_ratio_;
   if (candidate.Density() >= 0) {
     image_device_pixel_ratio_ = 1.0f / candidate.Density();
+  }
+  if (auto* const layout_image = DynamicTo<LayoutImage>(GetLayoutObject());
+      layout_image &&
+      old_image_device_pixel_ratio != image_device_pixel_ratio_) {
+    layout_image->SetImageDevicePixelRatio(image_device_pixel_ratio_);
+    layout_image->NaturalSizeChanged();
+    RunStyleChangeCallbacks();
   }
 }
 

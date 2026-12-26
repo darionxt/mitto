@@ -336,6 +336,9 @@ void HTMLPlugInElement::RemovedFrom(Node& insertion_point) {
 }
 
 void HTMLPlugInElement::DidAttachBoxes() {
+  if (image_loader_) {
+    image_loader_->OnAttachLayoutTree();
+  }
   // With the others of the document, in this update or the next.
   if (PluginUpdates* const updates = PluginUpdatesOf(*this)) {
     updates->ScheduleAttach(*this);
