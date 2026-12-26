@@ -149,8 +149,12 @@ WebInputEventResult EventHandler::HandleMouseMoveOrLeaveEvent(
   if (event_result != WebInputEventResult::kNotHandled) {
     return event_result;
   }
-  return pointer_event_manager_->SendMousePointerEvent(target, mouse_event,
-                                                       coalesced_events);
+  event_result = pointer_event_manager_->SendMousePointerEvent(
+      target, mouse_event, coalesced_events);
+  if (mouse_event.type == WebMouseEvent::Type::kMouseLeave) {
+    pointer_event_manager_->RemoveLastMousePosition();
+  }
+  return event_result;
 }
 
 void EventHandler::NodeWillBeRemoved(Node& node) {
