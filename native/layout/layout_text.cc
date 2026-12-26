@@ -29,6 +29,8 @@
 #include "base/check.h"
 #include "base/check_op.h"
 #include "mitto/bindings/script_wrappable.h"
+#include "mitto/dom/document.h"
+#include "mitto/dom/style_engine.h"
 #include "mitto/fonts/font.h"
 #include "mitto/layout/inline/inline_cursor.h"
 #include "mitto/layout/inline/inline_node_data.h"
@@ -313,6 +315,12 @@ void LayoutText::TextDidChange() {
   SetNeedsCollectInlines();
 }
 
+void LayoutText::LoadFont() {
+  if (std::exchange(needs_font_, false)) {
+    Style().GetFont()->GetFont().WillUseFontData(TransformedText());
+  }
+}
+
 void LayoutText::StyleDidChange(const ComputedStyle* old_style,
                                 const ComputedStyle& new_style) {
   LayoutObject::StyleDidChange(old_style, new_style);
@@ -328,9 +336,12 @@ void LayoutText::StyleDidChange(const ComputedStyle* old_style,
     UpdateTransformedText();
     LayoutText::TextDidChange();
   }
-  // The font of the text loads before layout asks for it.
-  if (!std::ranges::all_of(TransformedText(), IsAsciiSpace)) {
-    new_style.GetFont()->GetFont().WillUseFontData(TransformedText());
+  // The font of the text loads before layout asks for it. Where styles go by
+  // layout, this one may be another once a container has its size.
+  needs_font_ = !std::ranges::all_of(TransformedText(), IsAsciiSpace);
+  const StyleEngine* const engine = GetDocument().GetStyleEngine();
+  if (!engine || !engine->StyleAffectedByLayout()) {
+    LoadFont();
   }
   SetNeedsCollectInlines();
   SetIsHorizontalWritingMode(new_style.IsHorizontalWritingMode());

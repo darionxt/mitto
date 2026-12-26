@@ -20,15 +20,20 @@
 #include "base/memory/scoped_refptr.h"
 #include "base/strings/strcat.h"
 #include "mitto/bindings/exception_state.h"
+#include "mitto/bindings/script_wrappable.h"
+#include "mitto/dom/box_tree.h"
 #include "mitto/dom/css_segmented_font_face.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/font_face.h"
+#include "mitto/dom/html_dialog_element.h"
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/style_engine.h"
 #include "mitto/fonts/font.h"
 #include "mitto/fonts/font_selection_types.h"
 #include "mitto/fonts/font_selector.h"
+#include "mitto/geometry/layout_unit.h"
+#include "mitto/geometry/physical_size.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
 #include "mitto/style/style_font.h"
@@ -77,6 +82,27 @@ std::vector<std::u16string> FamiliesIn(const StyledDocument& document) {
 FontFace& FirstFaceIn(const StyledDocument& document) {
   document.Engine().UpdateVersion();
   return *document.Engine().GetFontFaceCache().CssConnectedFontFaces()[0];
+}
+
+// The families of the document's faces that some text has asked for, in the
+// order of their rules.
+std::vector<std::u16string> AskedFamiliesIn(const StyledDocument& document) {
+  const HeapVector<FontFace>& font_faces =
+      document.Engine().GetFontFaceCache().CssConnectedFontFaces();
+  std::vector<std::u16string> families;
+  for (size_t i = 0; i < font_faces.size(); ++i) {
+    if (font_faces[i]->GetLoadStatus() != FontFace::LoadStatus::kUnloaded) {
+      families.push_back(font_faces[i]->FamilyNameUnquoted());
+    }
+  }
+  return families;
+}
+
+// Document::UpdateStyleAndLayoutTree() where styles go by layout.
+void UpdateWithLayout(BoxTree& tree) {
+  tree.Update();
+  tree.Layout(PhysicalSize(LayoutUnit(800), LayoutUnit(600)));
+  tree.LoadImages();
 }
 
 bool HasFonts(const ComputedStyle& style) {
@@ -281,6 +307,88 @@ TEST(FontFaceCacheTest, TextWithoutFaces) {
   document.Engine().UpdateVersion();
   style.GetFont()->GetFont().WillUseFontData(u"x");
   EXPECT_TRUE(HasFonts(style));
+}
+
+// Blink makes the styles in a size container once layout has given it its size.
+// So the font that another size would give a text does not load.
+TEST(FontFaceCacheTest, TextsWaitForSizesOfContainers) {
+  using Families = std::vector<std::u16string>;
+  struct Case {
+    std::u16string_view container;
+    Families families;
+  };
+  const Case kCases[] = {
+      {u"container-type: inline-size; width: 200px",
+       {u"Same", u"Wide", u"WideBefore"}},
+      {u"container-type: size; width: 200px",
+       {u"Same", u"Wide", u"WideBefore"}},
+      {u"container-type: inline-size; width: 50px",
+       {u"Same", u"Narrow", u"NarrowBefore"}},
+      {u"container-type: inline-size; display: inline",
+       {u"Same", u"Narrow", u"NarrowBefore"}},
+      {u"width: 200px", {u"Same", u"Narrow", u"NarrowBefore"}},
+  };
+  std::u16string faces;
+  for (const std::u16string_view family :
+       {u"Same", u"Narrow", u"NarrowBefore", u"Wide", u"WideBefore"}) {
+    base::StrAppend(&faces, {u"@font-face { font-family: ", family,
+                             u"; src: local(Arial) }"});
+  }
+  for (const Case& test : kCases) {
+    SCOPED_TRACE(test.container);
+    const StyledDocument document(base::StrCat(
+        {u"<!DOCTYPE html><style>", faces,
+         u".s { font-family: Same } .e { font-family: Narrow }"
+         u"#c::before { content: 'x'; font-family: NarrowBefore }"
+         u"@container (min-width: 100px) { .e { font-family: Wide }"
+         u" #c::before { font-family: WideBefore } }</style><div id=c style='",
+         test.container, u"'><p class=s>x</p><p class=e>x</p></div>"}));
+    const cppgc::Persistent<BoxTree> tree =
+        bindings::MakeGarbageCollected<BoxTree>(*document, document.Engine());
+    UpdateWithLayout(*tree);
+    EXPECT_EQ(AskedFamiliesIn(document), test.families);
+
+    // The fonts of another size load with that size.
+    document.ById(u"c").SetAttributeWithoutValidation(
+        u"style", u"container-type: inline-size; width: 60px");
+    UpdateWithLayout(*tree);
+    document.ById(u"c").SetAttributeWithoutValidation(
+        u"style", u"container-type: inline-size; width: 160px");
+    UpdateWithLayout(*tree);
+    EXPECT_EQ(AskedFamiliesIn(document),
+              (Families{u"Same", u"Narrow", u"NarrowBefore", u"Wide",
+                        u"WideBefore"}));
+  }
+}
+
+// A text in a container in another one waits for the size of both, and so does
+// one that is shown in the top layer.
+TEST(FontFaceCacheTest, TextsWaitForSizesOfNestedContainers) {
+  std::u16string faces;
+  for (const std::u16string_view family :
+       {u"None", u"Small", u"Large", u"TopNone", u"TopLarge"}) {
+    base::StrAppend(&faces, {u"@font-face { font-family: ", family,
+                             u"; src: local(Arial) }"});
+  }
+  const StyledDocument document(base::StrCat(
+      {u"<!DOCTYPE html><style>", faces,
+       u".c { container-type: inline-size } #i { width: 50px }"
+       u".e { font-family: None } dialog { font-family: TopNone }"
+       u"@container (min-width: 40px) { .e { font-family: Small } }"
+       u"@container (min-width: 100px) { #i { width: 90px } }"
+       u"@container (min-width: 80px) {"
+       u" .e { font-family: Large } dialog { font-family: TopLarge } }"
+       u"</style><div class=c style='width: 200px'><div class=c id=i>"
+       u"<p class=e>x</p><dialog id=d>x</dialog></div></div>"}));
+  // What showModal() does to the boxes, which needs a window itself.
+  auto& dialog = static_cast<HTMLDialogElement&>(document.ById(u"d"));
+  dialog.SetAttributeWithoutValidation(u"open", std::u16string());
+  dialog.SetIsModal(true);
+  const cppgc::Persistent<BoxTree> tree =
+      bindings::MakeGarbageCollected<BoxTree>(*document, document.Engine());
+  UpdateWithLayout(*tree);
+  EXPECT_EQ(AskedFamiliesIn(document),
+            (std::vector<std::u16string>{u"Large", u"TopLarge"}));
 }
 
 // Only a document whose faces name a font takes layout for them.

@@ -106,6 +106,10 @@ class LayoutText : public LayoutObject {
   // character before it, which is another one now.
   void PreviousTextMayHaveChanged();
 
+  // Loads the font that its style gives it, unless that was done since the
+  // style changed. BoxTree calls this where styles go by layout.
+  void LoadFont();
+
   // The fragment items of the lines that hold it.
   bool HasInlineFragments() const final;
   uint32_t FirstInlineFragmentItemIndex() const final;
@@ -163,6 +167,8 @@ class LayoutText : public LayoutObject {
   // Null if it is the original one.
   std::unique_ptr<const Transformed> transformed_;
   uint32_t first_fragment_item_index_ = 0u;
+  // Whether LoadFont() is still to come for its style.
+  bool needs_font_ = false;
 };
 
 template <>

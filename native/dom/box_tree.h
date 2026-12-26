@@ -244,6 +244,11 @@ class BoxTree final : public cppgc::GarbageCollected<BoxTree> {
   // `element`, or around its pseudo-element `pseudo_id`, in which Blink makes
   // no style before layout gives it its size. Null for none.
   Element* ContainerToWaitFor(Element& element, PseudoId pseudo_id) const;
+  // Whether `element` is a size container which layout has yet to size.
+  bool WaitsForSize(const Element& element) const;
+  // Loads the fonts of the texts in `box` that still need theirs, but for those
+  // in a container in it that waits for its size.
+  void LoadFontsIn(LayoutObject& box);
   // Has the images of `style`, which is new, load once it is final.
   void AddImages(Element& element,
                  PseudoId pseudo_id,
@@ -320,6 +325,8 @@ class BoxTree final : public cppgc::GarbageCollected<BoxTree> {
   cppgc::Member<const Element> positioned_element_;
   // The StyleEngine::Version() that the boxes are of.
   uint64_t version_ = 0;
+  // Whether LoadFontsIn() left texts out, until the end of the layout.
+  bool do_texts_wait_ = false;
   // Whether every box is marked for its font since the last layout.
   bool are_fonts_marked_ = false;
   // Whether no layout yet had a body.
