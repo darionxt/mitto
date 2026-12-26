@@ -27,6 +27,17 @@ constexpr base::TimeDelta kTimerSlack = base::Milliseconds(20);
 // which leaves Windows' timer as it is for most of it.
 constexpr base::TimeDelta kLongWait = base::Milliseconds(200);
 
+// What navigator.scheduling.isInputPending() may tell of `event`: nothing of
+// the mouse that leaves the window, as no frame is where it goes.
+PendingUserInput::Event PendingMouseEvent(const WebMouseEvent& event) {
+  if (event.type == WebMouseEvent::Type::kMouseLeave) {
+    return {};
+  }
+  return {.attribution = PendingUserInput::Attribution::kTargetedFrame,
+          .is_continuous = event.type == WebMouseEvent::Type::kMouseMove,
+          .position = event.position_in_widget};
+}
+
 }  // namespace
 
 InputStep::InputStep() = default;
@@ -179,8 +190,9 @@ bool InputPlayer::PlaySample(const InputSample& sample) {
         playing_->down.erase(sample.key);
       }
       for (WebKeyboardEvent& event : PlayKey(sample)) {
-        PendingUserInput::OnEnqueue(playing_->input.window,
-                                    PendingUserInput::Kind::kDiscrete);
+        PendingUserInput::OnEnqueue(
+            playing_->input.window,
+            {.attribution = PendingUserInput::Attribution::kFocusedFrame});
         Post(std::move(event));
       }
       return true;
@@ -286,8 +298,11 @@ void InputPlayer::PlayMouseWheel(const InputSample& sample) {
                                                                 modifiers)}
           : mouse_.Turn(delta, modifiers);
   for (const WebMouseWheelEvent& event : events) {
-    PendingUserInput::OnEnqueue(input.window,
-                                PendingUserInput::Kind::kContinuous);
+    PendingUserInput::OnEnqueue(
+        input.window,
+        {.attribution = PendingUserInput::Attribution::kTargetedFrame,
+         .is_continuous = true,
+         .position = event.position_in_widget});
     Post(InputStep::Wheel{event});
   }
 }
@@ -301,10 +316,7 @@ void InputPlayer::PostReports(const std::vector<MachineMouse::Report>& reports,
                               uint64_t call,
                               std::optional<uint64_t> window) {
   for (const MachineMouse::Report& report : reports) {
-    PendingUserInput::OnEnqueue(report.window,
-                                report.event.IsButton()
-                                    ? PendingUserInput::Kind::kDiscrete
-                                    : PendingUserInput::Kind::kContinuous);
+    PendingUserInput::OnEnqueue(report.window, PendingMouseEvent(report.event));
     InputStep step;
     step.call = call;
     step.window = report.window;

@@ -42,6 +42,7 @@
 // Upstream: third_party/blink/renderer/core/frame/web_frame_widget_impl.h
 // Upstream: third_party/blink/renderer/core/frame/web_frame_widget_impl.cc
 // Upstream: third_party/blink/renderer/platform/widget/input/main_thread_event_queue.cc
+// Upstream: third_party/blink/common/input/web_mouse_event.cc
 // Upstream: components/input/render_widget_host_input_event_router.cc
 
 #ifndef MITTO_DOM_FRAME_WIDGET_H_
@@ -49,16 +50,20 @@
 
 #include <stddef.h>
 
+#include <variant>
 #include <vector>
 
+#include "base/containers/span.h"
 #include "base/functional/callback.h"
 #include "base/memory/raw_ref.h"
 #include "base/memory/weak_ptr.h"
 #include "base/time/time.h"
+#include "base/timer/timer.h"
 #include "mitto/dom/web_input_event.h"
 #include "mitto/dom/web_mouse_event.h"
 #include "mitto/dom/web_mouse_wheel_event.h"
 #include "mitto/dom/wheel_scroller.h"
+#include "ui/gfx/geometry/point_f.h"
 
 namespace mitto {
 
@@ -87,9 +92,11 @@ class FrameWidget {
   // as a frame begins.
   void DispatchRafAlignedInput();
   bool HasQueuedInput() const {
-    return !queued_moves_.empty() || !queued_wheels_.empty() ||
-           wheel_scroller_.HasQueuedEvents();
+    return HasQueuedForFrame() || wheel_scroller_.HasQueuedEvents();
   }
+  // The places of the moves and the turns of the wheel that the page is to get
+  // in its next frame.
+  std::vector<gfx::PointF> QueuedPositions() const;
 
   // A frame of Chrome's compositor begins, right before the main thread's.
   void BeginCompositorFrame(base::TimeTicks frame_time) {
@@ -97,8 +104,7 @@ class FrameWidget {
   }
   // Whether anything here asks for a frame.
   bool NeedsFrame() const {
-    return !queued_moves_.empty() || !queued_wheels_.empty() ||
-           wheel_scroller_.NeedsFrame();
+    return HasQueuedForFrame() || wheel_scroller_.NeedsFrame();
   }
 
   // SetMouseCapture(): the topmost frame of a process, `local_root`, gets the
@@ -117,36 +123,43 @@ class FrameWidget {
   // what sends the moves out.
   static void SetHasPointerRawUpdateEventHandlers();
   static bool HasPointerRawUpdateEventHandlers();
-  bool HasQueuedRawUpdates() const { return !queued_raw_updates_.empty(); }
+  bool HasQueuedRawUpdates() const {
+    return queued_raw_update_count_ > 0 || !raw_updates_.empty();
+  }
   void DispatchRawUpdates();
 
   // Runs `done` with true once no move and no turn of the wheel waits, or with
   // false as the window goes.
   void CallWhenInputDispatched(base::OnceCallback<void(bool dispatched)> done);
 
-  // The frame that has the mouse, by the last move, or null.
-  Frame* FrameUnderMouse() const;
+  // InputHandlerProxy::PerformEventAttribution(): the innermost frame, of any
+  // process, that an event of the mouse at `position` is for. Where frames are
+  // in the window's documents, this lays them out.
+  Frame& FrameAt(const gfx::PointF& position) const;
 
  private:
-  struct QueuedWheel {
-    QueuedWheel(const WebMouseWheelEvent& event,
-                base::WeakPtr<Frame> target,
-                size_t moves_before);
-    QueuedWheel(const QueuedWheel&);
-    QueuedWheel(QueuedWheel&&);
-    QueuedWheel& operator=(const QueuedWheel&);
-    QueuedWheel& operator=(QueuedWheel&&);
-    ~QueuedWheel();
+  // An event on its way from the browser process.
+  struct RoutedEvent {
+    RoutedEvent(base::WeakPtr<Frame> local_root,
+                std::variant<WebMouseEvent, WebMouseWheelEvent> event);
+    RoutedEvent(const RoutedEvent&);
+    RoutedEvent(RoutedEvent&&);
+    RoutedEvent& operator=(const RoutedEvent&);
+    RoutedEvent& operator=(RoutedEvent&&);
+    ~RoutedEvent();
 
-    WebMouseWheelEvent event;
     // The topmost frame of the process that gets it.
-    base::WeakPtr<Frame> target;
-    // How many of queued_moves_ came before it.
-    size_t moves_before;
+    base::WeakPtr<Frame> local_root;
+    std::variant<WebMouseEvent, WebMouseWheelEvent> event;
   };
 
   WebInputEventResult HandleKeyEvent(const WebKeyboardEvent& event);
   WebInputEventResult HandleCharEvent(const WebKeyboardEvent& event);
+
+  // Asks for a frame, and sends out what waits for it without one after 5
+  // seconds: a document whose rendering waits, as for a style sheet, begins no
+  // frame.
+  void SetNeedsMainFrame();
 
   // MouseContextMenu(): the contextmenu event of the button that came up in the
   // process of `local_root`, for the frame of it under the mouse.
@@ -159,27 +172,49 @@ class FrameWidget {
   // What DispatchMouseEvent() of the router does first with an event for
   // `target`: the mouse is no longer captured once a button comes up, or none
   // is down.
-  void ReleaseMouseCaptureBefore(const WebMouseEvent& event, Frame& target);
-  // RenderWidgetHostInputEventRouter::SendMouseEnterOrLeaveEvents(): tells the
-  // frames that the mouse goes out of or into, and between, on its way to
-  // `target`, the topmost frame of its process, and that one too if
-  // `include_target`.
-  void SendMouseEnterOrLeaveEvents(
-      const WebMouseEvent& event,
-      Frame& target,
-      WebInputEvent::Modifiers extra_modifiers = WebInputEvent::kNoModifiers,
-      bool include_target = false);
-  // MainThreadEventQueueTask's CoalesceWith(): hands the move at `begin` out as
-  // one event with those behind it to the same frame, with the place and the
-  // time of the last. Returns the index of the first that is not among them.
-  size_t DispatchMovesFrom(const std::vector<WebMouseEvent>& moves,
-                           size_t begin,
-                           bool is_raw_update);
-  // The same for the turns of the wheel.
-  size_t DispatchWheelsFrom(const std::vector<QueuedWheel>& wheels,
-                            size_t begin);
+  void ReleaseMouseCaptureBefore(const WebMouseEvent& event,
+                                 Frame& target,
+                                 std::vector<RoutedEvent>& events);
+  // RenderWidgetHostInputEventRouter::DispatchMouseEvent(): appends to `events`
+  // what each frame gets, the target the last.
+  void RouteMouseEvent(const WebMouseEvent& event,
+                       std::vector<RoutedEvent>& events);
+  // SendMouseEnterOrLeaveEvents(): of those, what the frames get that the mouse
+  // goes out of or into, and between, on its way to `target`, the topmost frame
+  // of its process, and that one too if `include_target`.
+  void SendMouseEnterOrLeaveEvents(const WebMouseEvent& event,
+                                   Frame& target,
+                                   WebInputEvent::Modifiers extra_modifiers,
+                                   bool include_target,
+                                   std::vector<RoutedEvent>& events);
+  // Routes the moves that have come since the last time into routed_events_,
+  // and those that also give a raw update into raw_updates_.
+  void RouteQueuedMoves();
+  // Those of `events` that are moves. Raw updates of them join whatever came
+  // between, which moves don't.
+  static std::vector<RoutedEvent> MovesIn(base::span<const RoutedEvent> events);
+  // Hands `events` out. Each process has a queue of its own, where one event
+  // stands for the moves that follow each other, with the place and the time of
+  // the last, and one for the turns of the wheel, whatever the others got or
+  // came of the other kind between them, as MainThreadEventQueueTask's
+  // CoalesceWith() has it.
+  void DispatchRoutedEvents(const std::vector<RoutedEvent>& events,
+                            bool is_raw_update);
+  // Of those, the one at `first` with the later ones that join it, which
+  // `has_joined` then says of them.
+  void DispatchMovesFrom(const std::vector<RoutedEvent>& events,
+                         size_t first,
+                         std::vector<bool>& has_joined,
+                         bool is_raw_update);
+  void DispatchWheelsFrom(const std::vector<RoutedEvent>& events,
+                          size_t first,
+                          std::vector<bool>& has_joined);
+  // What wheel_scroller_ sends.
   void QueueWheelEvent(const WebMouseWheelEvent& event,
                        base::WeakPtr<Frame> target);
+  bool HasQueuedForFrame() const {
+    return !queued_moves_.empty() || !routed_events_.empty();
+  }
   // The event in the document of `local_root`, and of those in it.
   void DispatchMouseEvent(Frame& local_root,
                           const WebMouseEvent& event,
@@ -191,8 +226,16 @@ class FrameWidget {
   // handled.
   bool suppress_next_keypress_event_ = false;
   std::vector<WebMouseEvent> queued_moves_;
-  std::vector<QueuedWheel> queued_wheels_;
-  std::vector<WebMouseEvent> queued_raw_updates_;
+  // How many of queued_moves_, its last ones, also give a raw update.
+  size_t queued_raw_update_count_ = 0;
+  // The moves that a raw update went out for, or is about to, with what the
+  // frames get that the mouse went out of or into on the way, and the turns of
+  // the wheel.
+  std::vector<RoutedEvent> routed_events_;
+  // Those of the moves whose raw update is about to go out.
+  std::vector<RoutedEvent> raw_updates_;
+  // MainThreadEventQueue's raf_fallback_timer_.
+  base::OneShotTimer raf_fallback_timer_;
   std::vector<base::OnceCallback<void(bool dispatched)>> when_dispatched_;
   // The topmost frame of the process that the last event of the mouse went to.
   base::WeakPtr<Frame> last_mouse_move_target_;

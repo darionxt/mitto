@@ -119,14 +119,12 @@ class EventHandler final : public cppgc::GarbageCollected<EventHandler> {
   void MarkHoverStateDirty();
   void RecomputeMouseHoverStateIfNeeded();
 
-  // The frame in this one, if any, that the last move went on to.
-  Frame* LastMouseMoveEventSubframe() const {
-    return last_mouse_move_event_subframe_.get();
-  }
-
   // `node` goes out of the document with all that is in it.
   void NodeWillBeRemoved(Node& node);
-  void HandlePseudoElementRemoval(PseudoElement& pseudo_element);
+  // `pseudo_element` goes from `parent`, the element that it is of, which its
+  // box tree no longer tells.
+  void HandlePseudoElementRemoval(PseudoElement& pseudo_element,
+                                  Element& parent);
 
   MouseWheelEventManager& GetMouseWheelEventManager() const {
     return *mouse_wheel_event_manager_;
