@@ -79,8 +79,14 @@ class ControlDocument final : public BoxedDocument {
   }
 
   const LayoutBox& LaidOutBox(std::u16string_view id) const {
+    Element& element = ById(id);
+    // Only a document with a window makes the parts of its inputs before it
+    // updates its boxes.
+    if (element.HasHTMLTagName(u"input")) {
+      static_cast<HTMLInputElement&>(element).EnsureShadowSubtree();
+    }
     Place(id);
-    return *To<LayoutBox>(ById(id).GetLayoutObject());
+    return *To<LayoutBox>(element.GetLayoutObject());
   }
   std::string Size(std::u16string_view id) const {
     const PhysicalSize size = LaidOutBox(id).StitchedSize();
