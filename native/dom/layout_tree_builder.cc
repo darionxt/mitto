@@ -90,6 +90,8 @@
 #include "base/containers/adapters.h"
 #include "base/memory/scoped_refptr.h"
 #include "mitto/bindings/script_wrappable.h"
+#include "mitto/dom/box_tree.h"
+#include "mitto/dom/counters_attachment_context.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/html_slot_element.h"
@@ -397,6 +399,12 @@ void Detach(Node& node, DetachKind kind, LayoutObject*& parent) {
     } else if (kind == DetachKind::kReattach && element.GetOutOfFlowData()) {
       element.GetDocument().RequestLayoutInFrame(
           LayoutReason::kPositionFallbacks);
+    }
+    const ComputedStyle* const style = element.BoxStyle();
+    if (style && (HasCounterDirectives(*style) || style->ContainsStyle())) {
+      To<LayoutView>(*element.GetDocument().BoxState().box)
+          .GetBoxTree()
+          ->SetCountersChanged();
     }
     element.SetBoxStyle(nullptr);
     element.DidDetachBoxes();

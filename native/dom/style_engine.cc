@@ -540,10 +540,15 @@ void StyleEngine::AddFeaturesOf(const RuleSet& rules, bool with_structure) {
   }
 }
 
+DefaultStyleSheets& StyleEngine::GetDefaultStyleSheets() const {
+  static base::NoDestructor<DefaultStyleSheets> sheets(features_);
+  return *sheets;
+}
+
 const scoped_refptr<const RuleSet>& StyleEngine::DefaultRules(
     DefaultStyleSheet sheet) {
-  static base::NoDestructor<DefaultStyleSheets> sheets(features_);
-  const scoped_refptr<const RuleSet>& rules = sheets->Rules(sheet);
+  const scoped_refptr<const RuleSet>& rules =
+      GetDefaultStyleSheets().Rules(sheet);
   // They count children only where style_invalidation.cc renews every style.
   AddFeaturesOf(*rules, /*with_structure=*/false);
   return rules;
@@ -612,6 +617,17 @@ const StyleRulePositionTry* StyleEngine::FindPositionTryRule(
     tree_root = host ? &host->TreeRoot() : nullptr;
   }
   return nullptr;
+}
+
+scoped_refptr<const CounterStyleMap> StyleEngine::CounterStylesOf(
+    const Node& tree_root) {
+  const Element* const host = tree_root.OwnerShadowHost();
+  scoped_refptr<const CounterStyleMap> outer =
+      host ? CounterStylesOf(host->TreeRoot())
+           : GetDefaultStyleSheets().CounterStyles();
+  Node& root = const_cast<Node&>(tree_root);
+  RulesOf(root);
+  return ScopedStyleResolverOf(root).CounterStyles(std::move(outer));
 }
 
 PhysicalSize StyleEngine::InitialContainingBlockSize() const {

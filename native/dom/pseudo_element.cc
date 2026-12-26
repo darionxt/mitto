@@ -73,6 +73,7 @@
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/html_select_element.h"
 #include "mitto/dom/input_type.h"
+#include "mitto/layout/layout_counter.h"
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/layout_quote.h"
 #include "mitto/layout/layout_text.h"
@@ -97,6 +98,13 @@ LayoutObject* CreateLayoutObjectFor(const ContentData::Item& item,
     // Quotes are also LayoutInline, so we need to create an inherited style to
     // avoid getting an inline with positioning or an invalid display.
     box->SetStyle(CreateAnonymousStyle(style, EDisplay::kInline));
+    return box;
+  }
+  if (const auto* const counter = std::get_if<ContentData::Counter>(&item)) {
+    // BoxTree::UpdateCounters() gives it its text.
+    auto* const box =
+        bindings::MakeGarbageCollected<LayoutCounter>(document, *counter);
+    box->SetStyle(base::WrapRefCounted(&style));
     return box;
   }
   return nullptr;

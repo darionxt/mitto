@@ -87,6 +87,7 @@ class FontCopies;
 
 class BoxTree;
 class Color;
+class CounterStyleMap;
 class CssRandomKey;
 class Document;
 class Element;
@@ -203,6 +204,9 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
                                                   const Node* tree_root);
   // Whether some tree has had other @position-try rules since the last call.
   bool TakeHasNewPositionTryRules();
+  // The counter styles that can be named in the tree of `tree_root`: its own,
+  // those of the trees around it and Chrome's.
+  scoped_refptr<const CounterStyleMap> CounterStylesOf(const Node& tree_root);
   const MediaQueryEvaluator& GetMediaQueryEvaluator() const {
     return evaluator_;
   }
@@ -288,6 +292,8 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   // before it. Chrome renews all styles in the order of the document, so that
   // those up to the last body come first, whichever is asked for.
   void UpdateStylesUpToLastBody();
+  // Those of all documents of a Page.
+  DefaultStyleSheets& GetDefaultStyleSheets() const;
   // Adds what the rules ask about to `rule_features_`, once.
   void AddFeaturesOf(const RuleSet& rules, bool with_structure);
   // Document::ColorSchemeMetaChanged().

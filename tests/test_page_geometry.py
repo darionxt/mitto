@@ -167,7 +167,7 @@ _READS = (
         ("<p id=target style='text-fit: grow'>text<b style='float: left'></b></p>", ()),
         ("<div style='position: absolute'><p id=target></p></div>", ()),
         ("<div style='position: sticky; top: 0'><p id=target></p></div>", ()),
-        # A transform of an anchor, or around it, does not count.
+        # A box goes by an anchor with its transforms, but for a motion path that the mappings do not follow.
         (
             "<i style='position: absolute; anchor-name: --a'></i>"
             "<div style='position: absolute; top: anchor(--a bottom)'><p id=target></p></div>",
@@ -176,17 +176,17 @@ _READS = (
         (
             "<i style='position: absolute; anchor-name: --a; scale: 2'></i>"
             "<div style='position: absolute; top: anchor(--a bottom)'><p id=target></p></div>",
+            (),
+        ),
+        (
+            "<i style='position: absolute; anchor-name: --a; offset-path: path(\"M0 0H5\")'></i>"
+            "<div style='position: absolute; top: anchor(--a bottom)'><p id=target></p></div>",
             _READS,
         ),
         (
-            "<div style='transform: translateX(5px)'><i style='position: absolute; anchor-name: --a'></i></div>"
+            "<div style='offset-path: path(\"M0 0H5\")'><i style='position: absolute; anchor-name: --a'></i></div>"
             "<div style='position: fixed; width: anchor-size(--a width, 5px)'><p id=target></p></div>",
             _READS,
-        ),
-        (
-            "<div style='transform: translateX(5px)'><i style='position: absolute; anchor-name: --a'></i>"
-            "<div style='position: fixed; position-anchor: --a; position-area: center'><p id=target></p></div></div>",
-            (),
         ),
         (
             "<span style='position: relative'><div style='position: absolute'><p id=target></p></div></span>",

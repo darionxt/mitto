@@ -123,6 +123,8 @@
 #include "base/strings/string_util.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/css/computed_style_base_constants.h"
+#include "mitto/css/css_counter_content_value.h"
+#include "mitto/css/css_custom_ident_value.h"
 #include "mitto/css/css_parser_mode.h"
 #include "mitto/css/css_property_id.h"
 #include "mitto/css/css_property_value.h"
@@ -130,6 +132,7 @@
 #include "mitto/css/css_value_id.h"
 #include "mitto/css/style_rule.h"
 #include "mitto/dom/container_query_evaluator.h"
+#include "mitto/dom/counters_attachment_context.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/html_element.h"
@@ -156,6 +159,7 @@
 #include "mitto/layout/geometry/logical_size.h"
 #include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_box_model_object.h"
+#include "mitto/layout/layout_counter.h"
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/layout_quote.h"
 #include "mitto/layout/layout_view.h"
@@ -165,6 +169,7 @@
 #include "mitto/style/computed_style_constants.h"
 #include "mitto/style/computed_value_layout.h"
 #include "mitto/style/content_data.h"
+#include "mitto/style/counter_style_map.h"
 #include "mitto/style/style_anchor_types.h"
 #include "third_party/abseil-cpp/absl/container/flat_hash_set.h"
 
@@ -256,10 +261,23 @@ bool IsHiddenUntilFound(const Element& element) {
   return hidden && base::EqualsCaseInsensitiveASCII(*hidden, u"until-found");
 }
 
-bool HasQuote(const ContentData* content) {
+// Whether the values of counters may change with the style of an element, whose
+// old one is null if it had no box.
+bool CountersMayChange(const ComputedStyle* old_style,
+                       const ComputedStyle& style) {
+  if (!old_style) {
+    return HasCounterDirectives(style);
+  }
+  return !CounterDirectivesAreEqual(*old_style, style) ||
+         old_style->ContainsStyle() != style.ContainsStyle();
+}
+
+// Whether `content` has an item of the type, a quote or a counter.
+template <typename Item>
+bool HasItem(const ContentData* content) {
   return content &&
          std::ranges::any_of(content->GetItems(), [](const auto& item) {
-           return std::holds_alternative<CssValueId>(item);
+           return std::holds_alternative<Item>(item);
          });
 }
 
@@ -327,6 +345,7 @@ void BoxTree::Update() {
     const Element* const viewport_defining_element =
         document_->ViewportDefiningElement();
     style_engine_->UpdateStyles(this);
+    const bool is_attached = root->BoxState().needs_reattach;
     if (viewport_defining_element != document_->ViewportDefiningElement()) {
       ViewportDefiningElementDidChange();
     }
@@ -339,6 +358,7 @@ void BoxTree::Update() {
     if (has_quotes_) {
       UpdateQuotes(*root, /*depth=*/0);
     }
+    UpdateCounters(is_attached);
   }
   body_of_root_ = document_->FirstBodyElement();
   PropagateStyleToViewport();
@@ -491,6 +511,7 @@ void BoxTree::DidUpdateStylesInLayout(const Element& element) {
   if (has_quotes_) {
     UpdateQuotes(root, /*depth=*/0);
   }
+  UpdateCounters(/*is_document_attached=*/false);
   if (&element == &root) {
     PropagateStyleToViewport();
   }
@@ -656,6 +677,9 @@ bool BoxTree::UpdateOwnStyle(Element& element, const ComputedStyle& style) {
   const bool reattach =
       element.BoxState().needs_reattach ||
       NeedsReattachLayoutTree(element, old_style.get(), style);
+  if (CountersMayChange(old_style.get(), style)) {
+    counters_changed_ = true;
+  }
   element.SetBoxStyle(base::WrapRefCounted(&style));
   // As in Blink, a box that becomes an inline one keeps the size that its last
   // layout gave it.
@@ -719,11 +743,14 @@ void BoxTree::UpdatePseudoElement(Element& element,
 
 void BoxTree::DidUpdateStyleOfPseudoElement(PseudoElement& element,
                                             const ComputedStyle& style) {
-  has_quotes_ = has_quotes_ || HasQuote(style.Content());
+  has_quotes_ = has_quotes_ || HasItem<CssValueId>(style.Content());
   if (style.MayUseImplicitAnchor()) {
     traversal::ParentElement(element)->SetMayBeImplicitAnchor();
   }
-  UpdateOwnStyle(element, style);
+  if (UpdateOwnStyle(element, style) &&
+      HasItem<ContentData::Counter>(style.Content())) {
+    counters_changed_ = true;
+  }
 }
 
 void BoxTree::DidLoseStyle(Element& element) {
@@ -1150,6 +1177,43 @@ bool IsInHiddenContent(const Element& element) {
     }
   }
   return false;
+}
+
+void BoxTree::UpdateCounters(bool is_document_attached) {
+  if (!counters_changed_ && !is_document_attached) {
+    return;
+  }
+  counters_changed_ = false;
+  CountersAttachmentContext context(is_document_attached);
+  UpdateCounters(*document_->DocumentElement(), context);
+}
+
+void BoxTree::UpdateCounters(Element& element,
+                             CountersAttachmentContext& context) {
+  const LayoutObject* const box = element.GetLayoutObject();
+  if (box) {
+    context.EnterElement(element);
+    if (element.GetPseudoId() != kPseudoIdNone) {
+      for (LayoutObject* child = box->NextInPreOrder(box); child;
+           child = child->NextInPreOrder(box)) {
+        if (auto* const counter = DynamicTo<LayoutCounter>(child)) {
+          const CssCounterContentValue& content = counter->Counter();
+          counter->UpdateCounter(
+              context.GetCounterValues(element, content.Identifier().Value(),
+                                       /*only_last=*/!content.Separator()),
+              *style_engine_->CounterStylesOf(TreeRootOf(element)));
+        }
+      }
+    }
+  }
+  for (Node* const child : traversal::Children(element)) {
+    if (child->IsElementNode()) {
+      UpdateCounters(static_cast<Element&>(*child), context);
+    }
+  }
+  if (box) {
+    context.LeaveElement(element);
+  }
 }
 
 }  // namespace mitto

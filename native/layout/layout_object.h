@@ -187,6 +187,7 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   bool IsLayoutInline() const { return HasType(kInline); }
   bool IsLayoutReplaced() const { return HasType(kReplaced); }
   bool IsQuote() const { return HasType(kQuote); }
+  bool IsCounter() const { return HasType(kCounter); }
   // A block whose children lay out as ruby, as `display: block ruby` asks.
   bool IsRuby() const { return HasType(kRuby); }
   bool IsLayoutView() const { return HasType(kView); }
@@ -534,6 +535,7 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
     kTableCol = 1 << 15,
     kTableRow = 1 << 16,
     kTableSection = 1 << 17,
+    kCounter = 1 << 18,
     kSemiReplaced = 1 << 19,
     kTextFragment = 1 << 20,
     kQuote = 1 << 21,

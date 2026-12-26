@@ -605,6 +605,8 @@ class Window final : public WindowProperties, public ExecutionContext {
   // `steps` runs in the post-lifecycle steps of the next animation frame,
   // and never in a window with no frames.
   void RequestPostLifecycleSteps(base::OnceClosure steps);
+  // Whether a frame came after the last change that can change a style.
+  bool HadFrameSinceStyleChange() const;
   // The window's frames wait until its document is ready to render, as
   // LocalFrameView's lifecycle updates do, from a navigation's commit until
   // Document::BeginLifecycleUpdatesIfRenderingReady().

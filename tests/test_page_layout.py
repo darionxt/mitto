@@ -280,6 +280,35 @@ def test_a_fallback_that_only_a_frame_saw_counts(
     assert tops == expected
 
 
+def test_a_fallback_of_the_frame_before_the_first_read_counts(program: str) -> None:
+    # last-successful-basic.html of the web-platform-tests.
+    tops = _evaluate(
+        program,
+        """(async () => {
+          document.body.innerHTML = `<style>#container { position: relative; width: 400px; height: 400px }
+            #anchor { position: relative; top: 100px; left: 100px; width: 100px; height: 100px; anchor-name: --a }
+            #anchored { position-anchor: --a; position-try-fallbacks: flip-block; position: absolute; width: 100px;
+            height: 200px; position-area: top center }</style>
+            <div id=container><div id=anchor></div><div id=anchored></div></div>`;
+          const frames = async () => {
+            for (let i = 0; i < 2; ++i) {
+              await new Promise((resolve) => requestAnimationFrame(resolve));
+            }
+          };
+          await frames();
+          const tops = [anchored.offsetTop];
+          anchor.style.top = "150px";
+          await frames();
+          tops.push(anchored.offsetTop);
+          anchor.style.top = "200px";
+          await frames();
+          tops.push(anchored.offsetTop);
+          return JSON.stringify(tops);
+        })()""",
+    )
+    assert tops == [200, 200, 0]
+
+
 def test_a_closed_popover_has_no_implicit_anchor(program: str) -> None:
     # The same in Chrome, where the style keeps the closed popover shown.
     lefts = _evaluate(

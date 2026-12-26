@@ -816,6 +816,26 @@ std::optional<gfx::Transform> GetTransformForChildFragment(
   return transform;
 }
 
+void UpdateTransformState(const PhysicalFragment& child_fragment,
+                          PhysicalOffset child_offset,
+                          const LayoutObject& container_object,
+                          PhysicalSize container_size,
+                          TransformState& transform_state) {
+  const TransformState::TransformAccumulation accumulation =
+      container_object.Style().Preserves3D()
+          ? TransformState::kAccumulateTransform
+          : TransformState::kFlattenTransform;
+  if (child_fragment.IsCSSBox()) {
+    if (const std::optional<gfx::Transform> transform =
+            GetTransformForChildFragment(
+                To<PhysicalBoxFragment>(child_fragment), container_object,
+                container_size)) {
+      transform_state.ApplyTransform(*transform, accumulation);
+    }
+  }
+  transform_state.Move(child_offset, accumulation);
+}
+
 void MapLocalToAncestor(const LayoutObject& object,
                         const LayoutBoxModelObject* ancestor,
                         TransformState& transform_state,

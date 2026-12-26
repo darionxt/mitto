@@ -137,6 +137,7 @@ namespace mitto {
 
 class AnchorEvaluator;
 class ComputedStyle;
+class CountersAttachmentContext;
 class Document;
 class Element;
 class LayoutObject;
@@ -191,6 +192,8 @@ class BoxTree final : public cppgc::GarbageCollected<BoxTree> {
   bool UpdateForOutOfFlow(Element& element,
                           const PositionTryFallback* fallback,
                           AnchorEvaluator& anchor_evaluator);
+  // The counters of the document may have other values.
+  void SetCountersChanged() { counters_changed_ = true; }
   // The last layout of the element's box has chosen the fallback of that
   // `index`, or none for nullopt.
   void SetChosenFallback(Element& element,
@@ -300,6 +303,12 @@ class BoxTree final : public cppgc::GarbageCollected<BoxTree> {
   // `element` how many are open before them, where `depth` are before the
   // first, and returns how many are after the last.
   int UpdateQuotes(Element& element, int depth);
+  // StyleEngine::UpdateCounters(): gives the counters in the document their
+  // text, if one may have another than at the last time, or if the document has
+  // all its boxes anew.
+  void UpdateCounters(bool is_document_attached);
+  // The same for those in `element`, where `context` has what is before it.
+  void UpdateCounters(Element& element, CountersAttachmentContext& context);
 
   const cppgc::Member<Document> document_;
   const cppgc::Member<StyleEngine> style_engine_;
@@ -323,6 +332,10 @@ class BoxTree final : public cppgc::GarbageCollected<BoxTree> {
   TryValueFlips try_value_flips_;
   // Whether some `content` had a quote at the last update.
   bool has_quotes_ = false;
+  // Whether counters may have other values than those that were written, by
+  // what Blink goes by: the styles of elements and new counters. So a list item
+  // that comes or goes does not change the others' texts.
+  bool counters_changed_ = false;
 };
 
 // Whether an element around `element` keeps it from having a box, whatever its

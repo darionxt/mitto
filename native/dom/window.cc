@@ -531,6 +531,10 @@ void Window::RequestPostLifecycleSteps(base::OnceClosure steps) {
   }
 }
 
+bool Window::HadFrameSinceStyleChange() const {
+  return animation_frames_ && animation_frames_->HadFrameSinceStyleChange();
+}
+
 size_t Window::AnimationFrameCallbackCount() const {
   return animation_frames_ ? animation_frames_->size() : 0;
 }

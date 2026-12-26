@@ -1672,6 +1672,8 @@ class Document : public Node {
   // reads, it lays out only for images that wait for the size of a container,
   // as the script can tell from an anchored box whether it was laid out.
   void UpdateLayoutTreeAndImages(bool is_for_one_element);
+  // LocalFrameView::UpdateStyleAndLayoutInternal() from its layout on.
+  void LayOutBoxTree();
   // What RequestLayoutInFrame() asked for.
   void UpdateLayoutInFrame();
   // Whether `element` or one around it has got a style since the last update
