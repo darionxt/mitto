@@ -385,13 +385,16 @@ def test_a_pseudo_element_that_a_move_is_on_is_its_elements_object(page: Any) ->
     assert page.evaluate("[same, last.pseudoTarget]", timeout=_TIMEOUT) == [True, None]
 
 
+_HIDE_BEFORE = (
+    "host.animate({display: ['none', 'none']}, {duration: 100_000, pseudoElement: '::before'}); host.offsetTop"
+)
 # What takes the box of a pseudo-element of #host away, and where the mouse is then.
 _LOST_PSEUDO_ELEMENTS = {
     "its style": ("host.className = 'none'; host.offsetTop", "host"),
-    "an animation": ("host.className = 'hidden'; host.offsetTop", "host"),
+    "an animation": (_HIDE_BEFORE, "host"),
     "its element's style": ("host.style.display = 'none'; host.offsetTop", "body"),
     "its element's removal": ("host.remove()", "body"),
-    "an animation and its element's removal": ("host.className = 'hidden'; host.offsetTop; host.remove()", "body"),
+    "an animation and its element's removal": (f"{_HIDE_BEFORE}; host.remove()", "body"),
 }
 
 
@@ -403,8 +406,6 @@ def test_a_pseudo_element_goes_from_under_the_mouse(page: Any, name: str) -> Non
           document.body.innerHTML = `<style>
               #host::before { content: ''; position: absolute; inset: 0 }
               #host.none::before { content: none }
-              @keyframes hide { from, to { display: none } }
-              #host.hidden::before { animation: hide 100s }
             </style><div id=host></div>`;
           window.host = document.querySelector("#host");
         } 0""",
@@ -547,7 +548,10 @@ def test_moves_wait_five_seconds_for_a_frame_at_most(page: Any) -> None:
     page.evaluate(
         """(async () => {
           window.popup = open("/blocked");
-          while (!popup.document.querySelector("link")) await new Promise((resolve) => setTimeout(resolve, 5));
+          const isParsed = () => popup.document.querySelector("link") && popup.document.body;
+          while (!isParsed()) await new Promise((resolve) => setTimeout(resolve, 5));
+          // Before a document's first layout, nothing in it is under the mouse.
+          popup.document.body.offsetTop;
         })()""",
         timeout=_TIMEOUT,
     )
