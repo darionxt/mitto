@@ -297,7 +297,7 @@ StyleEngine::StyleEngine(Document& document,
       font_face_cache_(bindings::MakeGarbageCollected<FontFaceCache>()),
       web_font_fetches_(bindings::MakeGarbageCollected<WebFontFetches>()),
       font_selector_(base::MakeRefCounted<CssFontSelector>(*font_face_cache_)),
-      viewport_size_(start.viewport_width, start.viewport_height),
+      viewport_size_(media.viewport_width, media.viewport_height),
       zoom_(static_cast<float>(start.scale)),
       system_theme_(SystemThemeOf(start, features_)),
       media_values_(media),
@@ -807,6 +807,15 @@ void StyleEngine::SetPrefersDark(bool prefers_dark) {
   }
   media_values_.preferred_color_scheme =
       prefers_dark ? MediaColorScheme::kDark : MediaColorScheme::kLight;
+  CollectRulesAgain();
+  DidChangeEverything();
+  RunStyleChangeCallbacks();
+}
+
+void StyleEngine::SetViewportSize(const gfx::SizeF& size) {
+  media_values_.viewport_width = size.width();
+  media_values_.viewport_height = size.height();
+  viewport_size_ = CssToLengthConversionData::ViewportSize(size.width(), size.height());
   CollectRulesAgain();
   DidChangeEverything();
   RunStyleChangeCallbacks();

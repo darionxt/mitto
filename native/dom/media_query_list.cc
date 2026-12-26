@@ -61,8 +61,9 @@ MediaValues MediaValuesFor(Window& window) {
   }
   MediaValues values;
   values.media_type = "screen";
-  values.viewport_width = start.viewport_width;
-  values.viewport_height = start.viewport_height;
+  const gfx::SizeF viewport_size = window.ViewportSize();
+  values.viewport_width = viewport_size.width();
+  values.viewport_height = viewport_size.height();
   values.device_width = start.screen_width;
   values.device_height = start.screen_height;
   // The scale times the zoom, which a Machine holds at 100%.

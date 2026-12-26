@@ -49,8 +49,10 @@
 #ifndef MITTO_LAYOUT_LAYOUT_EMBEDDED_CONTENT_H_
 #define MITTO_LAYOUT_LAYOUT_EMBEDDED_CONTENT_H_
 
+#include "mitto/layout/casting.h"
 #include "mitto/layout/layout_replaced.h"
 #include "mitto/layout/natural_sizing_info.h"
+#include "ui/gfx/geometry/size.h"
 
 namespace mitto {
 
@@ -63,7 +65,20 @@ class LayoutEmbeddedContent : public LayoutReplaced {
 
   const char* GetName() const override;
 
+  bool IsLayoutEmbeddedContent() const final;
   PhysicalNaturalSizingInfo GetNaturalDimensions() const override;
+
+  // The size of the viewport of the frame in it, in layout's pixels, by the last
+  // layout: its content box, rounded, so that no fraction of a pixel lays out
+  // the frame again.
+  gfx::Size FrameSize() const;
+};
+
+template <>
+struct DowncastTraits<LayoutEmbeddedContent> {
+  static bool AllowFrom(const LayoutObject& object) {
+    return object.IsLayoutEmbeddedContent();
+  }
 };
 
 // That of an <iframe> or a <fencedframe>.

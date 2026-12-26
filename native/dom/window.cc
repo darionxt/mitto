@@ -1086,6 +1086,56 @@ bool Window::IsInFrame() const {
   return frame_ && frame_->Parent();
 }
 
+int32_t Window::InnerWidth() {
+  return GetViewportSize().width();
+}
+
+int32_t Window::InnerHeight() {
+  return GetViewportSize().height();
+}
+
+gfx::Size Window::GetViewportSize() {
+  if (!IsInFrame()) {
+    return gfx::Size(Start().viewport_width, Start().viewport_height);
+  }
+  if (HTMLFrameOwnerElement* const owner = frame_->Owner()) {
+    owner->GetDocument().UpdateStyleAndLayout();
+  }
+  const float zoom = static_cast<float>(Start().scale);
+  return gfx::Size(AdjustForAbsoluteZoom::AdjustInt(layout_size_.width(), zoom),
+                   AdjustForAbsoluteZoom::AdjustInt(layout_size_.height(), zoom));
+}
+
+gfx::SizeF Window::ViewportSize() const {
+  return IsInFrame() ? gfx::ScaleSize(gfx::SizeF(layout_size_),
+                                      1 / static_cast<float>(Start().scale))
+                     : gfx::SizeF(Start().viewport_width,
+                                  Start().viewport_height);
+}
+
+void Window::EnqueueResizeEvents() {
+  const auto enqueue = [this](EventTarget& target) {
+    mitto::Event* const event =
+        mitto::Event::Create(u"resize", bindings::EventInit());
+    event->SetTrusted(true);
+    EnqueuePerFrameEvent(target, *event);
+  };
+  enqueue(*this);
+  if (visual_viewport_) {
+    enqueue(*visual_viewport_);
+  }
+}
+
+void Window::SetLayoutSize(const gfx::Size& size) {
+  if (layout_size_ == size) {
+    return;
+  }
+  layout_size_ = size;
+  if (HasDocument()) {
+    GetDocument().LayoutViewportWasResized();
+  }
+}
+
 bool Window::AllowsHighEntropyValues() {
   return GetDocument().IsFeatureEnabledOrReport(
       "ch-ua-high-entropy-values",

@@ -243,6 +243,13 @@ void HTMLFrameOwnerElement::DidRecalcStyle(const ComputedStyle& style) {
   }
 }
 
+void HTMLFrameOwnerElement::UpdateFrameGeometry() {
+  const auto* const box = DynamicTo<LayoutEmbeddedContent>(GetLayoutObject());
+  if (Window* const window = ContentWindow(); box && window) {
+    window->SetLayoutSize(box->FrameSize());
+  }
+}
+
 void HTMLFrameOwnerElement::DidNotifySubtreeInsertionsToDocument() {
   // HTMLFrameElementBase::DidNotifySubtreeInsertionsToDocument(): only in a
   // document that has a frame, and only once.

@@ -289,6 +289,9 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   // StyleEngine::SetOwnerColorScheme(), for the document of a frame, whose
   // preferred color scheme goes by the element that holds the frame.
   void SetPrefersDark(bool prefers_dark);
+  // The viewport of the document of a frame has another size, in CSS pixels:
+  // what goes by it is out of date.
+  void SetViewportSize(const gfx::SizeF& size);
   SystemTheme GetSystemTheme() const { return system_theme_; }
   ColorSchemeFlags PageColorSchemes() const { return page_color_schemes_; }
   // StyleEngine::GetCachedRandomBaseValue(): the same for the same key, and for
@@ -395,7 +398,7 @@ class StyleEngine final : public cppgc::GarbageCollected<StyleEngine> {
   const cppgc::Member<FontFaceCache> font_face_cache_;
   const cppgc::Member<WebFontFetches> web_font_fetches_;
   const scoped_refptr<CssFontSelector> font_selector_;
-  const CssToLengthConversionData::ViewportSize viewport_size_;
+  CssToLengthConversionData::ViewportSize viewport_size_;
   // The scale of the display.
   const float zoom_;
   const SystemTheme system_theme_;

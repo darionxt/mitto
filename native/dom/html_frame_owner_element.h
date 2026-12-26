@@ -142,6 +142,10 @@ class HTMLFrameOwnerElement : public HTMLElement {
   const ParsedPolicy& GetContainerPolicy() const { return container_policy_; }
   // iframe.featurePolicy.
   PermissionsPolicy* FeaturePolicy();
+  // LayoutEmbeddedContent::UpdateGeometry(): gives the viewport of its frame the
+  // size of the element's box, which is laid out. Without a box, the frame keeps
+  // the size that it has.
+  void UpdateFrameGeometry();
   // The frame goes, as its documents have unloaded: the element holds none.
   void ClearContentFrame() { content_frame_ = nullptr; }
   // FrameOwner::MarginWidth() and MarginHeight(): what the marginwidth and

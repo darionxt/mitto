@@ -2041,6 +2041,11 @@ void Document::LayOutBoxTree() {
 }
 
 void Document::UpdateStyleAndLayout() {
+  // The box of the element of the document's frame decides its viewport.
+  if (const Frame* const frame = window_ ? window_->GetFrame() : nullptr;
+      frame && frame->Owner() && IsCurrentDocumentOfItsWindow()) {
+    frame->Owner()->GetDocument().UpdateStyleAndLayout();
+  }
   UpdateStyleAndLayoutTree();
   if (box_tree_) {
     LayOutBoxTree();
@@ -2053,7 +2058,25 @@ void Document::UpdateStyleAndLayout() {
   DidLayout();
 }
 
+void Document::LayoutViewportWasResized() {
+  if (style_engine_) {
+    style_engine_->SetViewportSize(window_->ViewportSize());
+  }
+  // The size that a frame starts with is none that it changes to.
+  if (did_first_layout_ ||
+      load_event_progress_ >= LoadEventProgress::kLoadEventInProgress) {
+    window_->EnqueueResizeEvents();
+  }
+}
+
 void Document::DidLayout() {
+  // LocalFrameView::UpdateGeometriesIfNeeded().
+  const Frame* const frame = window_ ? window_->GetFrame() : nullptr;
+  for (size_t i = 0; frame && i < frame->ChildCount(); ++i) {
+    if (HTMLFrameOwnerElement* const owner = frame->ChildAt(i)->Owner()) {
+      owner->UpdateFrameGeometry();
+    }
+  }
   if (frame_scrolling_) {
     frame_scrolling_->DidLayout();
   }

@@ -239,12 +239,6 @@ scoped_refptr<const LocalDocumentState> EntryLocalState(
                                /*response_sandboxed=*/false);
 }
 
-// The size of a replaced element that says none, an iframe's content box, and
-// so a frame's viewport, as LayoutReplaced gives it.
-// Upstream: third_party/blink/renderer/core/layout/layout_replaced.cc
-constexpr int kFrameViewportWidth = 300;
-constexpr int kFrameViewportHeight = 150;
-
 // RenderFrameImpl's window for a navigation the same as the one that waits,
 // which it drops: kNavigationDuplicateDetectionTimeWindow.
 constexpr base::TimeDelta kDuplicateWindow = base::Milliseconds(3000);
@@ -6325,14 +6319,13 @@ void PageFrame::AttachWindow(const PageConnection& connection,
         parent_ ? HistoryItem::Create(GURL(url::kAboutBlankURL))
                 : history().CurrentRoot().item());
   }
-  // A frame's viewport is its element's content box, which Blink lays out.
-  // A Page lays nothing out (M9), so it is an iframe's size by default,
-  // whatever the element's width, height and style say, and the rest is the
-  // Machine's, as its window's is.
+  // A frame's viewport is its element's content box, which Window::
+  // SetLayoutSize() tells it once that is laid out. The rest is the Machine's,
+  // as its window's is.
   PageStart start = runner_->start();
   if (parent_) {
-    start.viewport_width = kFrameViewportWidth;
-    start.viewport_height = kFrameViewportHeight;
+    start.viewport_width = 0;
+    start.viewport_height = 0;
   }
   window.SetStart(start, connection);
   window.SetDocumentId(document);

@@ -51,6 +51,8 @@
 #include "mitto/layout/layout_embedded_content.h"
 
 #include "mitto/dom/element.h"
+#include "mitto/geometry/physical_size.h"
+#include "mitto/layout/map_coordinates.h"
 
 namespace mitto {
 
@@ -61,8 +63,16 @@ const char* LayoutEmbeddedContent::GetName() const {
   return "LayoutEmbeddedContent";
 }
 
+bool LayoutEmbeddedContent::IsLayoutEmbeddedContent() const {
+  return true;
+}
+
 PhysicalNaturalSizingInfo LayoutEmbeddedContent::GetNaturalDimensions() const {
   return PhysicalNaturalSizingInfo::None();
+}
+
+gfx::Size LayoutEmbeddedContent::FrameSize() const {
+  return ToRoundedSize(PhysicalContentBoxRect(*this).size);
 }
 
 LayoutIFrame::LayoutIFrame(Element* element) : LayoutEmbeddedContent(element) {}

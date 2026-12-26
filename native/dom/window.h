@@ -92,6 +92,8 @@
 #include "mitto/dom/execution_context.h"
 #include "mitto/dom/remote_window.h"
 #include "mitto/dom/window_properties.h"
+#include "ui/gfx/geometry/size.h"
+#include "ui/gfx/geometry/size_f.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
 #include "v8/include/v8-forward.h"
@@ -251,8 +253,9 @@ class Window final : public WindowProperties, public ExecutionContext {
   mitto::LockManager* GetLockManagerIfExists() const;
   mitto::Navigator* ClientInformation() { return Navigator(); }
   mitto::Screen* Screen();
-  int32_t InnerWidth() const { return Start().viewport_width; }
-  int32_t InnerHeight() const { return Start().viewport_height; }
+  // The size of the viewport, once the box of a frame's element is laid out.
+  int32_t InnerWidth();
+  int32_t InnerHeight();
   int32_t ScreenX() const { return Start().window_x; }
   int32_t ScreenLeft() const { return ScreenX(); }
   int32_t ScreenY() const { return Start().window_y; }
@@ -582,6 +585,14 @@ class Window final : public WindowProperties, public ExecutionContext {
                         bool discard_duplicate);
   // Whether its frame is under another.
   bool IsInFrame() const;
+  // The size of the viewport in CSS pixels, by the last layout around a frame.
+  gfx::SizeF ViewportSize() const;
+  // LocalFrameView::SetLayoutSizeInternal(): the element of the window's frame
+  // gives it a viewport of `size`, in layout's pixels. It has none before.
+  void SetLayoutSize(const gfx::Size& size);
+  // Document::EnqueueResizeEvent() and EnqueueVisualViewportResizeEvent(): the
+  // next frame dispatches `resize` at the window and at its visual viewport.
+  void EnqueueResizeEvents();
   // How many times the origin changes from its document's up to the top-level
   // frame's, through each frame between.
   size_t OriginChangesToTop() const;
@@ -683,6 +694,12 @@ class Window final : public WindowProperties, public ExecutionContext {
   };
 
   BarProp* Bar(BarKind kind);
+
+  // LocalDOMWindow::GetViewportSize(), in CSS pixels.
+  gfx::Size GetViewportSize();
+
+  // The size that SetLayoutSize() gave.
+  gfx::Size layout_size_;
 
   cppgc::Member<mitto::Document> document_;
   cppgc::Member<mitto::Performance> performance_;

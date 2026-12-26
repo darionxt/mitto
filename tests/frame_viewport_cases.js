@@ -1,0 +1,369 @@
+// The viewports of frames, which tests/test_page_frame_viewports.py runs in the Page program and compares with what
+// Chrome 157 gave for the same script on the same page, in tests/data/frame_viewport_cases.json: their sizes by the boxes
+// of their elements, what a frame reads before its element's document has laid out, and what a change of the size does
+// and in which order: `resize`, media queries and viewport units. No value depends on a font or a scrollbar. The value is
+// the record as JSON, each case's value or error by name.
+
+(async () => {
+  const cases = {};
+  const work = document.getElementById("work");
+  const $ = (id) => document.getElementById(id);
+  const frame = () => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
+  const frames = async (count = 3) => {
+    for (let i = 0; i < count; i++) await frame();
+  };
+  const run = async (name, f) => {
+    work.textContent = "";
+    try {
+      cases[name] = String(await f());
+    } catch (e) {
+      cases[name] = "threw " + e.name + ": " + e.message;
+    }
+  };
+  const head = "<!DOCTYPE html><style>html, body { margin: 0; scrollbar-width: none }</style>";
+  // Puts `html` in the page and waits for the `load` of its frames.
+  const build = async (html) => {
+    const root = document.createElement("div");
+    root.innerHTML = html;
+    const loads = Array.from(root.querySelectorAll("iframe, object"), (element) =>
+      new Promise((resolve) => element.addEventListener("load", resolve, { once: true })));
+    work.append(root);
+    await Promise.all(loads);
+    await frames();
+  };
+  const srcdoc = (html) => `srcdoc="${(head + html).replaceAll('"', "&quot;")}"`;
+  const view = (w) => `${w.innerWidth}x${w.innerHeight}`;
+  const all = (w) =>
+    `${view(w)} ${w.document.documentElement.clientWidth}x${w.document.documentElement.clientHeight} ` +
+    `${w.visualViewport.width}x${w.visualViewport.height}`;
+  // The `resize` events of a window and its visual viewport, and the `change` of `query`, as they come.
+  const listen = (w, log, query) => {
+    w.addEventListener("resize", () => log.push(`window ${view(w)}`));
+    w.visualViewport.addEventListener("resize", () => log.push(`visual ${w.visualViewport.width}`));
+    if (query) w.matchMedia(query).addEventListener("change", (e) => log.push(`media ${e.matches}`));
+  };
+
+  // Sizes.
+  const boxes = ["", "width=200 height=100", "width=50%", "width=0 height=0", 'style="border: none"',
+    'style="width: 200px; height: 100px; padding: 5px 7px"',
+    'style="width: 200px; height: 100px; padding: 5px 7px; border: 3px solid; box-sizing: border-box"',
+    'style="width: 100.2px; height: 50.6px"', 'style="width: 100.5px; margin-left: .5px"', 'style="width: 100.99px"',
+    'style="width: min-content; height: 20px"', 'style="width: calc(100% - 50px)"', 'style="position: absolute; inset: 0; height: 40px"',
+    'style="aspect-ratio: 1; width: 120px"', 'style="transform: scale(2)"', 'style="writing-mode: vertical-rl"',
+    'style="object-fit: contain"', 'style="visibility: hidden"', 'style="display: block; width: 100%"',
+    'style="contain: size"'];
+  for (const box of boxes) {
+    await run(`size: iframe ${box}`, async () => {
+      await build(`<iframe id=a ${srcdoc("")} ${box}></iframe>`);
+      return all($("a").contentWindow);
+    });
+  }
+  await run("size: an object", async () => {
+    await build('<object id=a data="/empty" type="text/html" width=120 height=60></object><object id=b data="/empty" type="text/html"></object>');
+    return `${all($("a").contentWindow)} ${all($("b").contentWindow)}`;
+  });
+  await run("size: a frameset", async () => {
+    await build('<iframe id=a src="/frameset" width=400 height=200></iframe>');
+    const w = $("a").contentWindow;
+    const before = Array.from(w.frames, view).join(" ");
+    $("a").width = 200;
+    return `${before}|${Array.from(w.frames, view).join(" ")}`;
+  });
+  await run("size: flex and grid items", async () => {
+    await build(`<div style="display: flex; width: 500px; height: 80px"><iframe id=a ${srcdoc("")} style="flex: 1; border: 0"></iframe>` +
+      `<iframe id=b ${srcdoc("")} style="flex: 3; border: 0"></iframe></div>`);
+    return `${view($("a").contentWindow)} ${view($("b").contentWindow)}`;
+  });
+  await run("size: zoom", async () => {
+    await build(`<iframe id=a ${srcdoc("<p id=p style='margin: 0; width: 50vw'>")} style="zoom: 2; width: 100px; height: 50px"></iframe>`);
+    const w = $("a").contentWindow;
+    const p = w.document.getElementById("p");
+    return `${all(w)} ${w.devicePixelRatio / devicePixelRatio} ${p.getBoundingClientRect().width} ${w.matchMedia("(width: 100px)").matches}`;
+  });
+  await run("size: frames in frames", async () => {
+    const inner = "<iframe id=b srcdoc='<!DOCTYPE html>' style='width: 50%; height: 40px; border: 0'></iframe>";
+    await build(`<iframe id=a ${srcdoc(inner)} width=200 height=100></iframe>`);
+    const outer = $("a").contentWindow;
+    const nested = outer.document.getElementById("b").contentWindow;
+    const results = [view(nested)];
+    $("a").width = 100;
+    results.push(view(nested));
+    $("a").width = 300;
+    results.push(nested.document.documentElement.clientWidth, view(outer));
+    $("a").width = 80;
+    results.push(nested.matchMedia("(width: 40px)").matches);
+    return results.join(" ");
+  });
+
+  // What the first script of a frame reads, each in a frame of its own, right after the element comes to the page.
+  const reads = {
+    innerWidth: "innerWidth",
+    clientWidth: "document.documentElement.clientWidth",
+    matches: "matchMedia('(width: 200px)').matches",
+    visualViewport: "visualViewport.width",
+    "computed vw": "getComputedStyle(document.getElementById('p')).width",
+    "computed vw of a rule": "getComputedStyle(document.getElementById('q')).width",
+    "computed letter-spacing": "getComputedStyle(document.getElementById('p')).letterSpacing",
+    "computed colour": "getComputedStyle(document.getElementById('q')).color",
+    offsetWidth: "document.getElementById('p').offsetWidth",
+  };
+  const body = "<style>@media (width: 200px) { #q { color: rgb(1, 2, 3); width: 7px } }</style>" +
+    "<p id=p style='margin: 0; width: 50vw; letter-spacing: 10vw'><p id=q style='margin: 0'>";
+  for (const [name, read] of Object.entries(reads)) {
+    await run(`first read: ${name}`, async () => {
+      window.firstRead = undefined;
+      await build(`<iframe id=a ${srcdoc(`${body}<script>parent.firstRead = ${read}</script>`)} width=200 height=100></iframe>`);
+      const script = window.firstRead;
+      // In the initial empty document, whose parent hasn't laid the new element out.
+      const element = document.createElement("iframe");
+      element.width = 200;
+      work.append(element);
+      const w = element.contentWindow;
+      w.document.body.innerHTML = body;
+      return `${script} ${w.eval(read)}`;
+    });
+  }
+  await run("first read: after a change of the element's size", async () => {
+    const results = [];
+    for (const read of Object.values(reads)) {
+      work.textContent = "";
+      await build(`<iframe id=a ${srcdoc(body)} width=100 height=100></iframe>`);
+      $("a").width = 200;
+      results.push($("a").contentWindow.eval(read));
+    }
+    return results.join(" ");
+  });
+
+  // Without a box.
+  await run("no box: from the start", async () => {
+    await build(`<iframe id=a ${srcdoc(body)} width=200 height=100 style="display: none"></iframe>`);
+    const w = $("a").contentWindow;
+    const results = [all(w), w.eval(reads.matches), w.matchMedia("(width: 0px)").matches];
+    $("a").style.display = "";
+    results.push(all(w), w.eval(reads.matches));
+    return results.join(" ");
+  });
+  await run("no box: hidden later", async () => {
+    await build(`<iframe id=a ${srcdoc(body)} width=200 height=100></iframe>`);
+    const w = $("a").contentWindow;
+    const log = [];
+    listen(w, log, "(width: 200px)");
+    const results = [];
+    $("a").style.display = "none";
+    results.push(all(w), w.eval(reads.matches));
+    await frames();
+    $("a").width = 150;
+    results.push(all(w));
+    $("a").style.display = "";
+    results.push(all(w));
+    await frames();
+    return `${results.join(" ")}|${log.join(", ")}`;
+  });
+  await run("no box: a navigation while hidden", async () => {
+    await build(`<iframe id=a ${srcdoc("")} width=200 height=100></iframe>`);
+    $("a").style.display = "none";
+    await frames();
+    const loaded = new Promise((resolve) => $("a").addEventListener("load", resolve, { once: true }));
+    $("a").srcdoc = head;
+    await loaded;
+    const w = $("a").contentWindow;
+    const hidden = all(w);
+    $("a").style.display = "";
+    return `${hidden} ${all(w)}`;
+  });
+  await run("no box: the element leaves", async () => {
+    await build(`<iframe id=a ${srcdoc("")} width=200 height=100></iframe>`);
+    const w = $("a").contentWindow;
+    const list = w.matchMedia("(width: 200px)");
+    $("a").remove();
+    return `${view(w)} ${w.visualViewport?.width} ${list.matches}`;
+  });
+  await run("no box: content-visibility", async () => {
+    await build(`<div style="content-visibility: hidden"><iframe id=a ${srcdoc("")} width=200 height=100></iframe></div>`);
+    return all($("a").contentWindow);
+  });
+  await run("navigation: the next document", async () => {
+    await build(`<iframe id=a ${srcdoc("")} width=200 height=100></iframe>`);
+    const log = [];
+    window.report = (w) => {
+      log.push(`script ${view(w)}`);
+      listen(w, log);
+    };
+    const loaded = new Promise((resolve) => $("a").addEventListener("load", resolve, { once: true }));
+    $("a").srcdoc = `${head}<script>parent.report(window)<\/script>`;
+    await loaded;
+    await frames();
+    return log.join(", ");
+  });
+  await run("navigation: a document that a script opens", async () => {
+    await build(`<iframe id=a ${srcdoc("")} width=200 height=100></iframe>`);
+    const w = $("a").contentWindow;
+    w.document.open();
+    w.document.write(head);
+    w.document.close();
+    return all(w);
+  });
+
+  // `resize`.
+  const resized = (name, change, query) =>
+    run(`resize: ${name}`, async () => {
+      await build(`<iframe id=a ${srcdoc(body)} width=200 height=100></iframe>`);
+      const a = $("a");
+      const log = [];
+      listen(a.contentWindow, log, query);
+      await change(a, a.contentWindow, log);
+      await frames();
+      return log.join(", ");
+    });
+  await resized("the width", (a) => (a.width = 150));
+  await resized("the height", (a) => (a.height = 50));
+  await resized("both", (a) => ((a.width = 150), (a.height = 50)));
+  await resized("nothing", () => {});
+  await resized("there and back", (a) => ((a.width = 150), (a.width = 200)));
+  await resized("there and back with a layout", (a) => ((a.width = 150), a.offsetWidth, (a.width = 200), a.offsetWidth));
+  await resized("there and back with a read in the frame", (a, w) => ((a.width = 150), w.innerWidth, (a.width = 200)));
+  await resized("less than a pixel", (a) => (a.style.width = "199.5px"));
+  await resized("border and padding", (a) => (a.style.cssText = "border: 9px solid; padding: 3px"));
+  await resized("two frames", async (a, w, log) => {
+    a.width = 150;
+    await frame();
+    log.push("next");
+    a.width = 140;
+  });
+  await resized("moved in the page", (a) => (a.style.marginLeft = "50px"));
+  await resized("the parent's content", (a) => ((a.style.width = "50%"), (a.parentNode.style.width = "300px")));
+  await resized("zoom", (a) => (a.style.zoom = 2));
+  await resized("in an animation frame", async (a, w, log) => {
+    await new Promise((resolve) => requestAnimationFrame(() => {
+      log.push("frame");
+      a.width = 150;
+      w.requestAnimationFrame(() => log.push(`callback ${w.innerWidth}`));
+      requestAnimationFrame(() => {
+        log.push("next frame");
+        resolve();
+      });
+    }));
+  });
+  await resized("a listener that changes it", (a, w) => {
+    w.addEventListener("resize", () => {
+      if (a.width === "150") a.width = "140";
+    });
+    a.width = 150;
+  });
+  await resized("media queries", (a) => (a.width = 150), "(width: 200px)");
+  await resized("media queries that keep their value", (a) => (a.width = 150), "(width > 10px)");
+  await resized("media queries read at once", (a, w, log) => {
+    a.width = 150;
+    log.push(w.matchMedia("(width: 150px)").matches);
+  }, "(width: 200px)");
+  await resized("media queries after a layout of clean styles", (a, w, log) => {
+    const list = w.matchMedia("(width: 150px)");
+    list.addEventListener("change", () => log.push("list"));
+    a.width = 150;
+    a.offsetWidth;
+    log.push(list.matches);
+    a.width = 200;
+    a.offsetWidth;
+    log.push(list.matches);
+  }, "(width: 150px)");
+  await resized("media queries there and back in one frame", (a) => ((a.width = 150), a.offsetWidth, (a.width = 200)), "(width: 200px)");
+  await resized("a ResizeObserver", (a, w, log) => {
+    let first = true;
+    new w.ResizeObserver(([entry]) => {
+      if (!first) log.push(`observer ${entry.contentRect.width}`);
+      first = false;
+    }).observe(w.document.documentElement);
+    return frames().then(() => (a.width = 150));
+  });
+  await run("resize: before the load", async () => {
+    const log = [];
+    window.report = (w) => {
+      log.push(`script ${view(w)}`);
+      listen(w, log);
+      w.addEventListener("load", () => log.push(`load ${view(w)}`));
+      $("a").width = 150;
+      log.push(`changed ${view(w)}`);
+    };
+    await build(`<iframe id=a ${srcdoc("<script>parent.report(window)</script>")} width=200 height=100></iframe>`);
+    return log.join(", ");
+  });
+  await run("resize: while the load event runs", async () => {
+    const log = [];
+    window.report = (w) => {
+      listen(w, log);
+      w.addEventListener("load", () => {
+        $("a").width = 150;
+        log.push(`load ${view(w)}`);
+      });
+    };
+    await build(`<iframe id=a ${srcdoc("<script>parent.report(window)</script>")} width=200 height=100></iframe>`);
+    return log.join(", ");
+  });
+  await run("resize: the initial empty document", async () => {
+    const element = document.createElement("iframe");
+    element.width = 200;
+    work.append(element);
+    const log = [];
+    listen(element.contentWindow, log);
+    log.push(view(element.contentWindow));
+    element.width = 150;
+    await frames();
+    return log.join(", ");
+  });
+  await run("resize: a child in a frame that changes", async () => {
+    const inner = "<iframe id=b srcdoc='<!DOCTYPE html>' style='width: 50%; height: 40px; border: 0'></iframe>";
+    await build(`<iframe id=a ${srcdoc(inner)} width=200 height=100></iframe>`);
+    const log = [];
+    const outer = $("a").contentWindow;
+    listen(outer, log);
+    const nested = outer.document.getElementById("b").contentWindow;
+    nested.addEventListener("resize", () => log.push(`nested ${view(nested)}`));
+    $("a").width = 100;
+    await frames();
+    return log.join(", ");
+  });
+
+  // Styles that go by the viewport.
+  await run("units: after a change", async () => {
+    const units = ["vw", "vh", "vi", "vb", "vmin", "vmax", "svw", "lvh", "dvw", "cqw"];
+    await build(`<iframe id=a ${srcdoc(units.map((unit) => `<p style='width: 10${unit}'>`).join(""))} width=200 height=100></iframe>`);
+    const w = $("a").contentWindow;
+    const read = () => Array.from(w.document.querySelectorAll("p"), (p) => parseFloat(w.getComputedStyle(p).width)).join(" ");
+    const before = read();
+    $("a").width = 300;
+    $("a").height = 60;
+    return `${before}|${read()}`;
+  });
+  // Blink lays out the parent first only where media queries or registered properties go by the viewport.
+  await run("units: a style that needs no layout", async () => {
+    await build(`<iframe id=a ${srcdoc("<p id=p style='letter-spacing: 10vw'>")} width=200 height=100></iframe>`);
+    const w = $("a").contentWindow;
+    const read = () => w.getComputedStyle(w.document.getElementById("p")).letterSpacing;
+    const results = [read()];
+    $("a").width = 100;
+    results.push(read(), w.innerWidth, read());
+    return results.join(" ");
+  });
+  await run("units: transitions", async () => {
+    await build(`<iframe id=a ${srcdoc("<p id=p style='width: 50vw; transition: width 100s'>")} width=200 height=100></iframe>`);
+    const w = $("a").contentWindow;
+    const p = w.document.getElementById("p");
+    const log = [w.getComputedStyle(p).width];
+    p.addEventListener("transitionrun", () => log.push("run"));
+    $("a").width = 300;
+    log.push(w.getComputedStyle(p).width, w.document.getAnimations().length);
+    await frames();
+    return log.join(" ");
+  });
+  await run("units: percentages and media rules", async () => {
+    await build(`<iframe id=a ${srcdoc(`${body}<div id=d style='width: 50%; height: 50%'>`)} width=200 height=100></iframe>`);
+    const w = $("a").contentWindow;
+    const read = () => ["p", "q", "d"].map((id) => w.document.getElementById(id).getBoundingClientRect().width).join(" ");
+    const before = read();
+    $("a").width = 120;
+    return `${before}|${read()}|${w.getComputedStyle(w.document.getElementById("q")).color}`;
+  });
+
+  work.textContent = "";
+  return JSON.stringify(cases);
+})()
