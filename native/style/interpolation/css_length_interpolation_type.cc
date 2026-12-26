@@ -8,11 +8,11 @@
 #include <optional>
 #include <utility>
 
-#include "base/memory/ptr_util.h"
 #include "mitto/css/css_identifier_value.h"
 #include "mitto/css/css_value.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/css_length_value.h"
+#include "mitto/style/interpolation/composite_operation.h"
 #include "mitto/style/interpolation/interpolable_length.h"
 #include "mitto/style/interpolation/interpolation_environment.h"
 #include "mitto/style/interpolation/length_property_functions.h"
@@ -23,15 +23,6 @@
 namespace mitto {
 
 namespace {
-
-InterpolableLength& ToLength(InterpolableValue& value) {
-  return static_cast<InterpolableLength&>(value);
-}
-
-std::unique_ptr<InterpolableLength> TakeLength(InterpolationValue value) {
-  return base::WrapUnique(
-      static_cast<InterpolableLength*>(value.interpolable_value.release()));
-}
 
 float ZoomOf(CssPropertyId property_id, const ComputedStyleGetters& style) {
   return IsZoomedLength(property_id) ? style.EffectiveZoom() : 1;
@@ -44,7 +35,7 @@ InterpolationValue CssLengthInterpolationType::MaybeConvertUnderlyingValue(
   InterpolationValue value =
       CssInterpolationType::MaybeConvertUnderlyingValue(environment);
   if (value) {
-    ToLength(*value.interpolable_value)
+    InterpolableLength::From(*value.interpolable_value)
         .SetInterpolateSize(environment.base_style().InterpolateSize());
   }
   return value;
@@ -86,13 +77,15 @@ InterpolationValue CssLengthInterpolationType::MaybeConvertValue(
 
 InterpolationValue CssLengthInterpolationType::AddBeforeInterpolation(
     InterpolationValue value,
-    const InterpolationValue& underlying) const {
+    const InterpolationValue& underlying,
+    CompositeOperation composite) const {
   if (!underlying) {
     return value;
   }
-  InterpolableLength& length = ToLength(*value.interpolable_value);
+  InterpolableLength& length =
+      InterpolableLength::From(*value.interpolable_value);
   const InterpolableLength& underlying_length =
-      ToLength(*underlying.interpolable_value);
+      InterpolableLength::From(*underlying.interpolable_value);
   if (length.IsNeutral()) {
     return InterpolationValue(underlying_length.Clone());
   }
@@ -105,8 +98,9 @@ InterpolationValue CssLengthInterpolationType::AddBeforeInterpolation(
 PairwiseInterpolationValue CssLengthInterpolationType::MaybeMergeSingles(
     InterpolationValue start,
     InterpolationValue end) const {
-  return InterpolableLength::MaybeMerge(TakeLength(std::move(start)),
-                                        TakeLength(std::move(end)));
+  return InterpolableLength::MaybeMerge(
+      InterpolableLength::From(std::move(start.interpolable_value)),
+      InterpolableLength::From(std::move(end.interpolable_value)));
 }
 
 void CssLengthInterpolationType::Composite(
@@ -125,7 +119,7 @@ void CssLengthInterpolationType::Apply(
   StyleResolverState& state = environment.state();
   const float zoom = ZoomOf(property_id, state.builder());
   const Length length =
-      ToLength(*value.interpolable_value)
+      InterpolableLength::From(*value.interpolable_value)
           .CreateLength(state.LengthConversionData().CopyWithAdjustedZoom(zoom),
                         LengthRangeOf(property_id));
   ApplyProperty(environment.property(), *CssValueOfLength(length, zoom), state);
