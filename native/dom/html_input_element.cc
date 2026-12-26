@@ -755,6 +755,8 @@ void HTMLInputElement::ValueAttributeChanged(const QualifiedName& name) {
     GetInputType().MultipleAttributeChanged();
   } else if (name.local_name == u"step") {
     GetInputType().StepAttributeChanged();
+  } else if (name.local_name == u"alt") {
+    GetInputType().AltAttributeChanged();
   } else if (name.local_name == u"src") {
     GetInputType().SrcAttributeChanged();
   }
@@ -1060,13 +1062,13 @@ void HTMLInputElement::EnsurePrimaryContent() {
   GetInputType().EnsurePrimaryContent();
 }
 
-bool HTMLInputElement::AltTextIsEmpty() const {
+std::optional<std::u16string> HTMLInputElement::AltText() const {
   for (const std::u16string_view name : {u"alt", u"title", u"value"}) {
     if (const std::u16string* const text = FindAttribute(name)) {
-      return text->empty();
+      return *text;
     }
   }
-  return false;
+  return u"Submit";
 }
 
 void HTMLInputElement::RequestAttach() {

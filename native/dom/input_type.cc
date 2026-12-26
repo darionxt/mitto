@@ -406,6 +406,8 @@ void InputType::MultipleAttributeChanged() {}
 
 void InputType::SrcAttributeChanged() {}
 
+void InputType::AltAttributeChanged() {}
+
 void InputType::OnAttach() {}
 
 void InputType::EnsureFallbackContent() {}

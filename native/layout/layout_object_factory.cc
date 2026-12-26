@@ -163,6 +163,7 @@
 #include "mitto/dom/html_select_element.h"
 #include "mitto/dom/html_text_area_element.h"
 #include "mitto/dom/html_video_element.h"
+#include "mitto/dom/image_input_type.h"
 #include "mitto/dom/input_type.h"
 #include "mitto/dom/layout_tree_builder_traversal.h"
 #include "mitto/dom/sandbox_flags.h"
@@ -416,7 +417,10 @@ LayoutObject* CreateForInput(HTMLInputElement& input,
     case InputType::Type::kHidden:
       return nullptr;
     case InputType::Type::kImage:
-      return CreateImage(input);
+      return static_cast<const ImageInputType&>(input.GetInputType())
+                     .HasFallbackContent()
+                 ? CreateForDisplay(input, style)
+                 : CreateImage(input);
     case InputType::Type::kRange:
       return MakeGarbageCollected<LayoutFlexibleBox>(&input);
     case InputType::Type::kButton:
@@ -649,9 +653,16 @@ LayoutObject* CreateLayoutObject(Element& element, const ComputedStyle& style) {
           content && !HasStyleImageFailed(*content, element.GetDocument())) {
         return CreateForDisplay(element, style);
       }
+      auto& image_element = static_cast<HTMLImageElement&>(element);
+      if (image_element.ShowsFallbackContent()) {
+        // LayoutObject::CreateBlockFlowOrListItem(): a block container also
+        // for `display: inline`, which is atomic in its line.
+        return style.IsDisplayListItem()
+                   ? MakeGarbageCollected<LayoutListItem>(&element)
+                   : MakeGarbageCollected<LayoutBlockFlow>(&element);
+      }
       LayoutImage* const image = CreateImage(element);
-      image->SetImageDevicePixelRatio(
-          static_cast<HTMLImageElement&>(element).ImageDevicePixelRatio());
+      image->SetImageDevicePixelRatio(image_element.ImageDevicePixelRatio());
       return image;
     }
     case Tag::kVideo:

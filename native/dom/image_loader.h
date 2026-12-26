@@ -137,6 +137,10 @@ class ImageLoader final : public cppgc::GarbageCollected<ImageLoader>,
   // Drops the image, and the load or error event that waits.
   void ClearImage();
 
+  // HTMLImageLoader::NoImageResourceToLoad(): an img or an image button with
+  // no image to load shows its alternative text, unless that is empty.
+  void NoImageResourceToLoad();
+
   // ResourceClient:
   void NotifyFinished(Resource& resource) override;
   void DataReceived(Resource& resource) override;
@@ -211,9 +215,6 @@ class ImageLoader final : public cppgc::GarbageCollected<ImageLoader>,
   bool HasLazyLoadingAttribute() const;
   void DispatchLoadEvent();
   void DispatchErrorEvent();
-  // HTMLImageLoader::NoImageResourceToLoad(): an image input with no image to
-  // load shows its alt text, which an input always has.
-  void NoImageResourceToLoad();
   // LazyImageHelper::StartMonitoring(): a Page has no layout, so each lazy
   // image comes near the viewport at the next rendering opportunity, as the
   // owner chose.

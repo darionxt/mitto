@@ -75,8 +75,6 @@ class ImageInputType final : public BaseButtonInputType {
 
   // InputType:
   bool IsAutoDirectionalityFormAssociated() const override;
-  // The image has none, and the alt text's is not here yet.
-  bool NeedsShadowSubtree() const override;
   void AdjustStyle(ComputedStyleBuilder& builder) const override;
   // Never a candidate for constraint validation.
   bool SupportsValidation() const override;
@@ -92,6 +90,10 @@ class ImageInputType final : public BaseButtonInputType {
   // handled, as Blink's does once it has prepared the submission, which
   // comes with submission (runtime.md).
   void HandleDOMActivateEvent(Event& event) override;
+  // Its label is that of a button without an image, which has no box, or the
+  // alternative text as it was when the tree was made or its alt last changed.
+  void AltAttributeChanged() override;
+  void ValueAttributeChanged() override;
   // A new src loads, for one of a document with a context, which Blink asks
   // before it makes the loader.
   void SrcAttributeChanged() override;
@@ -107,7 +109,15 @@ class ImageInputType final : public BaseButtonInputType {
   uint32_t Width() const override;
   uint32_t Height() const override;
 
+  // Whether it shows its alternative text in place of an image.
+  bool HasFallbackContent() const { return use_fallback_content_; }
+
  private:
+  void CreateShadowSubtree(ShadowRoot& root) override;
+  // Puts the parts of what it shows now in the place of the others, if it has
+  // any yet.
+  void RenewShadowSubtree();
+
   bool use_fallback_content_ = false;
 };
 

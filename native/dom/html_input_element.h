@@ -407,9 +407,9 @@ class HTMLInputElement final : public TextControlElement {
   void DispatchErrorEvent();
   void EnsureFallbackContent();
   void EnsurePrimaryContent();
-  // Whether AltText() is empty: the alt attribute, else title, else value,
-  // else the locale's "Submit Query", which never is.
-  bool AltTextIsEmpty() const;
+  // The alt attribute, else title, else value, else the label of a submit
+  // button.
+  std::optional<std::u16string> AltText() const override;
   // Whether its type is image.
   bool IsImageButton() const;
   // The attachment of a layout object that Blink makes for a connected

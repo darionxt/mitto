@@ -388,6 +388,13 @@ void DidChangeInlineStyle(Element& element) {
   }
 }
 
+void DidChangeStyleOf(Element& element) {
+  RunStyleChangeCallbacks();
+  if (StyleEngine* const engine = EngineForChangeOf(element)) {
+    engine->DidChange(element, StyleReach::kElement);
+  }
+}
+
 void DidChangePseudoClass(Element& element, CssPseudoType type) {
   RunStyleChangeCallbacks();
   StyleEngine* const engine = EngineForChangeOf(element);

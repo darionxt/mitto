@@ -28,9 +28,12 @@
 #include "mitto/dom/event.h"
 #include "mitto/dom/form_data.h"
 #include "mitto/dom/html_form_element.h"
+#include "mitto/dom/html_image_fallback_helper.h"
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/html_parser_idioms.h"
 #include "mitto/dom/image_loader.h"
+#include "mitto/dom/shadow_root.h"
+#include "mitto/dom/style_invalidation.h"
 #include "ui/gfx/geometry/size.h"
 #include "v8/include/cppgc/persistent.h"
 
@@ -43,11 +46,37 @@ bool ImageInputType::IsAutoDirectionalityFormAssociated() const {
   return false;
 }
 
-bool ImageInputType::NeedsShadowSubtree() const {
-  return false;
+void ImageInputType::CreateShadowSubtree(ShadowRoot& root) {
+  if (!use_fallback_content_) {
+    BaseButtonInputType::CreateShadowSubtree(root);
+    return;
+  }
+  CreateAltTextShadowTree(GetElement());
 }
 
-void ImageInputType::AdjustStyle(ComputedStyleBuilder& builder) const {}
+void ImageInputType::RenewShadowSubtree() {
+  if (HasCreatedShadowSubtree()) {
+    ShadowRoot& root = *GetElement().UserAgentShadowRoot();
+    root.RemoveChildren();
+    CreateShadowSubtree(root);
+  }
+}
+
+void ImageInputType::AdjustStyle(ComputedStyleBuilder& builder) const {
+  if (use_fallback_content_ && GetElement().UserAgentShadowRoot()) {
+    AdjustHostStyleForAltText(GetElement(), builder);
+  }
+}
+
+void ImageInputType::AltAttributeChanged() {
+  UpdateAltText(GetElement());
+}
+
+void ImageInputType::ValueAttributeChanged() {
+  if (!use_fallback_content_) {
+    BaseButtonInputType::ValueAttributeChanged();
+  }
+}
 
 bool ImageInputType::IsFormDataAppendable() const {
   return true;
@@ -111,8 +140,15 @@ void ImageInputType::OnAttach() {
 }
 
 void ImageInputType::EnsureFallbackContent() {
-  // Its layout object is the alt text's, which loads nothing.
+  if (use_fallback_content_) {
+    return;
+  }
   use_fallback_content_ = true;
+  RenewShadowSubtree();
+  // ReattachFallbackContent(): both its style and the class of its box go by
+  // what it shows. The new box is the alt text's, which loads nothing.
+  style_invalidation::DidChangeStyleOf(GetElement());
+  GetElement().SetNeedsNewBoxes();
 }
 
 void ImageInputType::EnsurePrimaryContent() {
@@ -120,8 +156,10 @@ void ImageInputType::EnsurePrimaryContent() {
     return;
   }
   use_fallback_content_ = false;
-  // ReattachFallbackContent(): a connected one gets a layout object of the
-  // image, which loads it again.
+  RenewShadowSubtree();
+  style_invalidation::DidChangeStyleOf(GetElement());
+  GetElement().SetNeedsNewBoxes();
+  // A connected one gets a layout object of the image, which loads it again.
   if (GetElement().IsConnected()) {
     GetElement().RequestAttach();
   }

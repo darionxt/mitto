@@ -34,6 +34,7 @@
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/box_tree.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/html_image_element.h"
 #include "mitto/dom/layout_tree_builder.h"
 #include "mitto/layout/layout_image_resource.h"
 #include "mitto/layout/layout_view.h"
@@ -102,11 +103,17 @@ void LayoutImage::StyleDidChange(const ComputedStyle* old_style,
 
 void LayoutImage::GeneratedImageFailed(bool is_at_once) {
   Element* const element = GetElement();
-  // HTMLImageElement::EnsureFallbackForGeneratedContent(): it goes back to its
-  // own image. HTMLVideoElement::CreateLayoutObject(): a video goes by the
-  // image only as its box is made.
-  if (element && (element->HasHTMLTagName(u"img") ||
-                  (is_at_once && element->HasHTMLTagName(u"video")))) {
+  // It shows its fallback content then, whatever its own image is. One that has
+  // failed by the time its box is made leaves it with its own image, as
+  // HTMLImageElement::CreateLayoutObject() and that of a video look at it.
+  if (!is_at_once && element && element->HasHTMLTagName(u"img")) {
+    static_cast<HTMLImageElement*>(element)
+        ->EnsureFallbackForGeneratedContent();
+    View()->GetBoxTree()->StyleImageFailed();
+    return;
+  }
+  if (is_at_once && element &&
+      (element->HasHTMLTagName(u"img") || element->HasHTMLTagName(u"video"))) {
     SetNeedsReattachLayoutTree(*element);
     View()->GetBoxTree()->StyleImageFailed();
     return;

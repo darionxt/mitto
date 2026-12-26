@@ -280,6 +280,8 @@ class InputType : public cppgc::GarbageCollected<InputType> {
   // that an image button shows, as only ImageInputType's view does anything
   // with them.
   virtual void SrcAttributeChanged();
+  // The same for its alt attribute.
+  virtual void AltAttributeChanged();
   virtual void OnAttach();
   virtual void EnsureFallbackContent();
   virtual void EnsurePrimaryContent();
