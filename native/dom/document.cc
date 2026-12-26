@@ -1995,7 +1995,7 @@ void Document::UpdateLayoutTreeAndImages(bool is_for_one_element) {
       (!is_for_one_element || box_tree_->HasImagesThatWait());
   if (goes_by_layout) {
     // As UpdateStyleAndLayout() goes on, which Blink calls here.
-    box_tree_->Layout(style_engine_->InitialContainingBlockSize());
+    LayOutBoxTree();
     did_first_layout_ = true;
   }
   box_tree_->LoadImages();
@@ -2007,10 +2007,23 @@ void Document::UpdateLayoutTreeAndImages(bool is_for_one_element) {
   }
 }
 
+void Document::LayOutBoxTree() {
+  const PhysicalSize size = style_engine_->InitialContainingBlockSize();
+  box_tree_->Layout(size);
+  // Chrome has laid out the same at the last frame, if nothing has changed
+  // since then, so what fitted there counts by now.
+  if (layout_reasons_.Has(LayoutReason::kPositionFallbacks) &&
+      window_->HadFrameSinceStyleChange()) {
+    while (box_tree_->UpdateLastSuccessfulFallbacks()) {
+      box_tree_->Layout(size);
+    }
+  }
+}
+
 void Document::UpdateStyleAndLayout() {
   UpdateStyleAndLayoutTree();
   if (box_tree_) {
-    box_tree_->Layout(style_engine_->InitialContainingBlockSize());
+    LayOutBoxTree();
   }
   // In a frame without a box, Blink lays out the view alone.
   did_first_layout_ |= IsCurrentDocumentOfItsWindow();

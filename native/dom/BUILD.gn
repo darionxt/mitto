@@ -8,6 +8,7 @@ import("//mitto/layout/flex/flex.gni")
 import("//mitto/layout/grid/grid.gni")
 import("//mitto/layout/inline/inline.gni")
 import("//mitto/layout/layout.gni")
+import("//mitto/layout/list/list.gni")
 import("//mitto/layout/table/table.gni")
 
 # The Sanitizer API's built-in configurations, from Blink's copies of them.
@@ -172,6 +173,10 @@ source_set("dom") {
     "cookie_store.h",
     "count_queuing_strategy.cc",
     "count_queuing_strategy.h",
+    "counter_directives.cc",
+    "counter_directives.h",
+    "counters_attachment_context.cc",
+    "counters_attachment_context.h",
     "crash_report_context.cc",
     "crash_report_context.h",
     "create_window.cc",
@@ -696,6 +701,8 @@ source_set("dom") {
     "layout_tree_builder.h",
     "layout_tree_builder_traversal.cc",
     "layout_tree_builder_traversal.h",
+    "list_item_ordinal.cc",
+    "list_item_ordinal.h",
     "libxml_tree_builder.cc",
     "libxml_tree_builder.h",
     "listed_element.cc",
@@ -1352,7 +1359,7 @@ source_set("dom") {
   # A box and its node hold each other, so layout's boxes are in here too.
   sources += mitto_layout_sources + mitto_layout_flex_sources +
              mitto_layout_grid_sources + mitto_layout_inline_sources +
-             mitto_layout_table_sources
+             mitto_layout_list_sources + mitto_layout_table_sources
   public_deps = [
     # Frame and HTMLFrameOwnerElement hold sandbox flags.
     "//mitto:content_security_policy",
@@ -1421,6 +1428,7 @@ executable("dom_test") {
     "//mitto/test/dom/boxed_document.cc",
     "//mitto/test/dom/boxed_document.h",
     "//mitto/test/dom/compute_font_test.cc",
+    "//mitto/test/dom/counters_test.cc",
     "//mitto/test/dom/css_math_value_test.cc",
     "//mitto/test/dom/dom_matrix_test.cc",
     "//mitto/test/dom/dom_test_helpers.cc",
@@ -1436,6 +1444,7 @@ executable("dom_test") {
     "//mitto/test/dom/layout_table_test.cc",
     "//mitto/test/dom/font_face_cache_test.cc",
     "//mitto/test/dom/layout_theme_test.cc",
+    "//mitto/test/dom/list_items_test.cc",
     "//mitto/test/dom/local_caret_rect_test.cc",
     "//mitto/test/dom/map_coordinates_test.cc",
     "//mitto/test/dom/paint_layer_test.cc",

@@ -1,0 +1,15 @@
+# The boxes of list items and their markers, which //mitto/dom holds.
+mitto_layout_list_sources = [
+  "//mitto/layout/list/layout_inline_list_item.cc",
+  "//mitto/layout/list/layout_inline_list_item.h",
+  "//mitto/layout/list/layout_inside_list_marker.cc",
+  "//mitto/layout/list/layout_inside_list_marker.h",
+  "//mitto/layout/list/layout_list_item.cc",
+  "//mitto/layout/list/layout_list_item.h",
+  "//mitto/layout/list/layout_outside_list_marker.cc",
+  "//mitto/layout/list/layout_outside_list_marker.h",
+  "//mitto/layout/list/list_marker.cc",
+  "//mitto/layout/list/list_marker.h",
+  "//mitto/layout/list/unpositioned_list_marker.cc",
+  "//mitto/layout/list/unpositioned_list_marker.h",
+]
