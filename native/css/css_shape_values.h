@@ -61,8 +61,15 @@ namespace mitto {
 struct CssPosition {
   bool operator==(const CssPosition& other) const;
 
+  // Whether a shape says that its center is here.
+  bool IsExplicit() const { return x && !is_implied; }
+
   scoped_refptr<const CssValue> x;
   scoped_refptr<const CssValue> y;
+  // Of a center that an animation makes of shapes without one: each of them
+  // counts as one at 50% 50%, so that two add up to 100% 100%, and the text
+  // still has none.
+  bool is_implied = false;
 };
 
 class CssCircleValue final : public CssValue {
@@ -180,9 +187,15 @@ class CssRectangleValue final : public CssValue {
 // path()
 class CssPathValue final : public CssValue {
  public:
+  // Which commands the text has: those of the path, or absolute ones, as in a
+  // computed value.
+  enum class Serialization { kAsGiven, kAbsolute };
+
   static bool Is(const CssValue& value) { return value.type() == Type::kPath; }
 
-  explicit CssPathValue(SvgPath path, WindRule wind_rule = WindRule::kNonZero);
+  explicit CssPathValue(SvgPath path,
+                        WindRule wind_rule = WindRule::kNonZero,
+                        Serialization serialization = Serialization::kAsGiven);
 
   const SvgPath& path() const { return path_; }
   WindRule wind_rule() const { return wind_rule_; }
@@ -196,6 +209,7 @@ class CssPathValue final : public CssValue {
 
   const SvgPath path_;
   const WindRule wind_rule_;
+  const Serialization serialization_;
 };
 
 // https://drafts.csswg.org/css-shapes-2/#typedef-shape-command
@@ -209,6 +223,9 @@ struct CssShapeCommand {
   struct Arc {
     scoped_refptr<const CssPrimitiveValue> angle;
     scoped_refptr<const CssValuePair> radius;
+    // Null, or what an arc on its way between one radius for both directions
+    // and two radii has on top of both. As in Blink, the text leaves it out.
+    scoped_refptr<const CssPrimitiveValue> added_radius;
     bool is_large = false;
     bool is_clockwise = false;
   };
