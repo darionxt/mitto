@@ -162,6 +162,9 @@ class Length {
   // A calculation's pixels, where 100% is `max_value`.
   float NonNanCalculatedValue(float max_value,
                               const EvaluationInput& input) const;
+  // The length `factor` times over, where 100% is `max_value` in a
+  // calculation.
+  Length Multiplied(float max_value, double factor) const;
   Length SubtractFromOneHundredPercent() const;
   Length Add(const Length& other) const;
   // The length at `progress` of the way from `from` to this one. Neither is a

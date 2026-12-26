@@ -27,6 +27,7 @@
 #include "mitto/layout/geometry/physical_rect.h"
 #include "mitto/layout/physical_fragment.h"
 #include "mitto/layout/physical_fragment_link.h"
+#include "v8/include/cppgc/macros.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
 
@@ -43,11 +44,14 @@ class PhysicalBoxFragment final : public PhysicalFragment {
   static const PhysicalBoxFragment* Create(
       BoxFragmentBuilder* builder,
       WritingMode block_or_line_writing_mode);
+  // A copy with the same children, but with items of its own.
+  static const PhysicalBoxFragment* Clone(const PhysicalBoxFragment& other);
 
   using PassKey = base::PassKey<PhysicalBoxFragment>;
   PhysicalBoxFragment(PassKey,
                       BoxFragmentBuilder* builder,
                       WritingMode block_or_line_writing_mode);
+  PhysicalBoxFragment(PassKey, const PhysicalBoxFragment& other);
 
   ~PhysicalBoxFragment();
 
@@ -151,6 +155,41 @@ class PhysicalBoxFragment final : public PhysicalFragment {
   // Return true if this is the only fragment generated from a node.
   bool IsOnlyForNode() const { return IsFirstForNode() && !GetBreakToken(); }
 
+  // Whether it lays its content out in fragmentainers of its own, as a multicol
+  // container does.
+  bool IsFragmentationContextRoot() const {
+    return is_fragmentation_context_root_;
+  }
+
+  // Where the fragment is in the outermost fragmentation context around it.
+  // BlockNode sets it once all of that context is laid out. As in Blink, a box
+  // that stays whole has none, so the rects of a repeated header or footer are
+  // all where its first one is.
+  PhysicalOffset OffsetFromRootFragmentationContext() const {
+    return rare_data_ ? rare_data_->offset_from_root_fragmentation_context
+                      : PhysicalOffset();
+  }
+  // Where the fragment is from the box that it is of: from the first one in a
+  // containing block of LTR, and from the last one in one of RTL.
+  PhysicalOffset OffsetFromOwnerLayoutBox() const;
+
+  // Where the fragment is painted in that context: what Blink's
+  // PrePaintTreeWalk finds. Unlike the above, it is also that of a box that
+  // stays whole and of what is in one that is repeated.
+  PhysicalOffset PaintOffsetInFragmentationContext() const {
+    return rare_data_ ? rare_data_->paint_offset_in_fragmentation_context
+                      : PhysicalOffset();
+  }
+  // The innermost column that holds the fragment, or null outside of columns
+  // and in a box that does not break, whose own fragment has it, unless that is
+  // repeated.
+  const PhysicalBoxFragment* Fragmentainer() const {
+    return fragmentainer_.Get();
+  }
+  void SetPlaceInFragmentationContext(PhysicalOffset offset,
+                                      const PhysicalBoxFragment* fragmentainer,
+                                      bool is_in_whole_box) const;
+
   // See PhysicalFragment::IsMonolithic().
   bool IsMonolithic() const { return is_monolithic_; }
 
@@ -161,7 +200,7 @@ class PhysicalBoxFragment final : public PhysicalFragment {
 
   bool HasDescendantsForTablePart() const {
     DCHECK(IsTablePart() || IsTableCell());
-    return !children_.empty() || HasOutOfFlowPositionedDescendants();
+    return !children_.empty() || NeedsOOFPositionedInfoPropagation();
   }
 
   // Null for what is no table.
@@ -172,6 +211,44 @@ class PhysicalBoxFragment final : public PhysicalFragment {
   // The margins belong to the container, which says what they came to once it
   // has laid the box out, so they are set on a fragment that exists.
   void SetMarginsFromContainer(const PhysicalBoxStrut& margins) const;
+
+  // The positioned boxes in columns are laid out when the columns are there
+  // already, and these put them in.
+  //
+  // Takes over what the positioned boxes of a column came to, from a temporary
+  // column that has nothing else.
+  void MergeOutOfFlow(const PhysicalBoxFragment& placeholder_column) const;
+  // Adds a column that has nothing but positioned boxes to an inner multicol
+  // container. UpdateScrollableOverflow() has to follow.
+  void AddColumn(const PhysicalBoxFragment& column, LogicalOffset offset) const;
+  void UpdateScrollableOverflow() const;
+
+  // What layout changes in the fragments of content that repeats, all of which
+  // but the first are copies.
+  class MutableForCloning {
+    CPPGC_STACK_ALLOCATED();
+
+   public:
+    void ClearIsFirstForNode() { fragment_.is_first_for_node_ = false; }
+    void ClearPropagatedOOFs();
+    void SetBreakToken(const BlockBreakToken* token) {
+      fragment_.break_token_ = token;
+    }
+    HeapValueVector<PhysicalFragmentLink>& Children() const {
+      DCHECK(fragment_.children_valid_);
+      return fragment_.children_;
+    }
+
+   private:
+    friend class PhysicalBoxFragment;
+    explicit MutableForCloning(const PhysicalBoxFragment& fragment)
+        : fragment_(const_cast<PhysicalBoxFragment&>(fragment)) {}
+
+    PhysicalBoxFragment& fragment_;
+  };
+  MutableForCloning GetMutableForCloning() const {
+    return MutableForCloning(*this);
+  }
 
 #if DCHECK_IS_ON()
   // Checks that a fragment that simplified layout made is the one that a whole
@@ -191,12 +268,18 @@ class PhysicalBoxFragment final : public PhysicalFragment {
     // Absent if it is the fragment's own rectangle.
     std::optional<PhysicalRect> scrollable_overflow;
     std::optional<PhysicalRect> inflow_bounds;
+    PhysicalOffset offset_from_root_fragmentation_context;
+    PhysicalOffset paint_offset_in_fragmentation_context;
   };
 
   RareData& EnsureRareData();
 
+  // From the children.
+  void SetScrollableOverflow();
+
   const bool is_inline_formatting_context_ : 1;
-  const bool is_first_for_node_ : 1;
+  bool is_first_for_node_ : 1;
+  const bool is_fragmentation_context_root_ : 1;
   const bool is_monolithic_ : 1;
   const bool has_moved_children_ : 1;
   const bool use_last_baseline_for_inline_baseline_ : 1;
@@ -209,6 +292,7 @@ class PhysicalBoxFragment final : public PhysicalFragment {
   cppgc::Member<const FragmentItems> items_;
   HeapValueVector<cppgc::Member<Node>> reading_flow_nodes_;
   cppgc::Member<const TableFragmentData> table_fragment_data_;
+  cppgc::Member<const PhysicalBoxFragment> fragmentainer_;
 };
 
 template <>

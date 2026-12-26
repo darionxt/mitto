@@ -40,6 +40,7 @@
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/layout/layout_text.h"
+#include "mitto/layout/layout_text_fragment.h"
 #include "third_party/icu/source/common/unicode/uenum.h"
 #include "third_party/icu/source/common/unicode/uloc.h"
 #include "third_party/icu/source/i18n/unicode/ulocdata.h"
@@ -160,12 +161,27 @@ void LayoutQuote::StyleDidChange(const ComputedStyle* old_style,
 
 void LayoutQuote::UpdateText() {
   std::u16string text = ComputeText();
-  if (LayoutObject* const child = LastChild()) {
-    To<LayoutText>(child)->SetText(std::move(text));
-  } else {
-    AddChild(LayoutText::CreateAnonymous(
-        GetDocument(), base::WrapRefCounted(&Style()), std::move(text)));
+  if (text_ == text) {
+    return;
   }
+
+  text_ = std::move(text);
+
+  if (LayoutTextFragment* const fragment = FindFragmentChild()) {
+    fragment->SetStyle(base::WrapRefCounted(&Style()));
+    fragment->SetContentString(*text_);
+  } else {
+    LayoutTextFragment* const new_fragment =
+        LayoutTextFragment::CreateAnonymous(GetDocument(), *text_);
+    new_fragment->SetStyle(base::WrapRefCounted(&Style()));
+    AddChild(new_fragment);
+  }
+}
+
+LayoutTextFragment* LayoutQuote::FindFragmentChild() const {
+  // TODO(yosin): Once we support ::first-letter for <q>, we should change
+  // this function. See http://crbug.com/1206577
+  return DynamicTo<LayoutTextFragment>(LastChild());
 }
 
 std::u16string LayoutQuote::ComputeText() const {

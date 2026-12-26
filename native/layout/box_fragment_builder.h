@@ -29,6 +29,7 @@
 
 namespace mitto {
 
+class BreakTokenAlgorithmData;
 class ColumnSpannerPath;
 class EarlyBreak;
 class FragmentItemsBuilder;
@@ -201,21 +202,23 @@ class BoxFragmentBuilder final : public FragmentBuilder {
   // `margins` are what the child's margins came to, if the caller worked them
   // out. `relative_offset` is the one of `position: relative`, which is worked
   // out here if it is not given.
-  void AddResult(const LayoutResult& child_layout_result,
-                 LogicalOffset offset,
-                 std::optional<const BoxStrut> margins = std::nullopt,
-                 std::optional<LogicalOffset> relative_offset = std::nullopt,
-                 const LayoutInline* inline_container = nullptr);
+  void AddResult(
+      const LayoutResult& child_layout_result,
+      LogicalOffset offset,
+      std::optional<const BoxStrut> margins = std::nullopt,
+      std::optional<LogicalOffset> relative_offset = std::nullopt,
+      const OofInlineContainer<LogicalOffset>* inline_container = nullptr);
 
   // Add a child fragment and propagate info from it. Called by AddResult().
   // Other callers should call AddResult() instead of this when possible, since
   // there is information in the layout result that might need to be propagated.
-  void AddChild(const PhysicalFragment& child,
-                LogicalOffset child_offset,
-                const MarginStrut* margin_strut = nullptr,
-                bool is_self_collapsing = false,
-                std::optional<LogicalOffset> relative_offset = std::nullopt,
-                const LayoutInline* inline_container = nullptr);
+  void AddChild(
+      const PhysicalFragment& child,
+      LogicalOffset child_offset,
+      const MarginStrut* margin_strut = nullptr,
+      bool is_self_collapsing = false,
+      std::optional<LogicalOffset> relative_offset = std::nullopt,
+      const OofInlineContainer<LogicalOffset>* inline_container = nullptr);
 
   // Manually add a break token to the builder. Note that we're assuming that
   // this break token is for content in the same flow as this parent.
@@ -302,7 +305,8 @@ class BoxFragmentBuilder final : public FragmentBuilder {
   // may continue layout, but when we're done, we'll need to create a break
   // token for this fragment nevertheless, so that we re-enter, descend and
   // resume at the broken children in the next fragmentainer.
-  bool HasInsertedChildBreak() const { return !child_break_tokens_.empty(); }
+  // Repeated content does not count, as it is no reason to go on.
+  bool HasInsertedChildBreak() const;
 
   // Return true if we need to break inside this node, due to content needing
   // space in a subsequent fragmentainer. This should only be called at the end
@@ -311,7 +315,13 @@ class BoxFragmentBuilder final : public FragmentBuilder {
     // If there's an outgoing inline break-token at this point, and we're about
     // to finish layout, it means that inline layout needs to continue in the
     // next fragmentainer.
-    return HasInsertedChildBreak() || last_inline_break_token_;
+    //
+    // Out-of-flow layout of fragmentainers doesn't insert break-before tokens
+    // for OOFs that are to start in a later fragmentainer. But we still want
+    // the fragmentainer to create a break token, since there's going to be
+    // more.
+    return HasInsertedChildBreak() || last_inline_break_token_ ||
+           has_subsequent_children_;
   }
 
   // Return true if the node is going to break, and resume in a subsequent
@@ -330,6 +340,9 @@ class BoxFragmentBuilder final : public FragmentBuilder {
     return has_inflow_child_break_inside_;
   }
 
+  void SetInitialBreakBefore(EBreakBetween break_before) {
+    initial_break_before_ = break_before;
+  }
   void SetInitialBreakBeforeIfNeeded(EBreakBetween break_before) {
     if (!initial_break_before_) {
       initial_break_before_ = break_before;
@@ -354,6 +367,8 @@ class BoxFragmentBuilder final : public FragmentBuilder {
   // left to discover.
   void SetHasSeenAllChildren() { has_seen_all_children_ = true; }
   bool HasSeenAllChildren() const { return has_seen_all_children_; }
+
+  void SetHasSubsequentChildren() { has_subsequent_children_ = true; }
 
   void SetIsAtBlockEnd() { is_at_block_end_ = true; }
   bool IsAtBlockEnd() const { return is_at_block_end_; }
@@ -482,6 +497,11 @@ class BoxFragmentBuilder final : public FragmentBuilder {
     use_last_baseline_for_inline_baseline_ = true;
   }
 
+  // What the break token is to keep for the layout algorithm.
+  void SetBreakTokenData(const BreakTokenAlgorithmData* data) {
+    break_token_data_ = data;
+  }
+
   void SetGridLayoutData(const GridLayoutData* grid_layout_data) {
     grid_layout_data_ = grid_layout_data;
   }
@@ -503,6 +523,15 @@ class BoxFragmentBuilder final : public FragmentBuilder {
   // everything else that has a place in the box. To be called once all the
   // children are there, and before the positioned ones are.
   void MoveChildrenInDirection(LayoutUnit offset, bool is_block_direction);
+
+  // Adjusts the offsets of the containing blocks of a positioned box in columns
+  // to be from the first fragment of the containing block, if it is this box
+  // that is being laid out, and it has been resumed after a break.
+  void AdjustFragmentainerDescendant(
+      LogicalOofNodeForFragmentation& descendant,
+      bool only_fixedpos_containing_block = false);
+  void AdjustFixedposContainingBlockForFragmentainerDescendants();
+  void AdjustFixedposContainingBlockForInnerMulticols();
 
   // Says that the size is final, and lays out the positioned boxes that go by
   // it. Every algorithm calls this once it has set the size, before
@@ -538,7 +567,6 @@ class BoxFragmentBuilder final : public FragmentBuilder {
   const LayoutResult* ToBoxFragment(WritingMode block_or_line_writing_mode);
 
   const FragmentGeometry* initial_fragment_geometry_ = nullptr;
-  FragmentItemsBuilder* items_builder_ = nullptr;
   BoxStrut border_padding_;
   BoxStrut border_scrollbar_padding_;
   LayoutUnit original_border_scrollbar_padding_block_start_;
@@ -568,8 +596,10 @@ class BoxFragmentBuilder final : public FragmentBuilder {
   EBreakBetween previous_break_after_ = EBreakBetween::kAuto;
 
   const ColumnSpannerPath* column_spanner_path_ = nullptr;
+  const BreakTokenAlgorithmData* break_token_data_ = nullptr;
 
   bool has_seen_all_children_ = false;
+  bool has_subsequent_children_ = false;
   bool is_at_block_end_ = false;
   bool is_known_to_fit_in_fragmentainer_ = false;
   bool is_block_size_for_fragmentation_clamped_ = false;

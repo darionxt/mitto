@@ -64,7 +64,6 @@
 #include "mitto/layout/layout_block_flow.h"
 #include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_object.h"
-#include "mitto/layout/layout_text.h"
 #include "mitto/layout/layout_text_fragment.h"
 #include "mitto/layout/table/layout_table.h"
 #include "mitto/layout/table/layout_table_cell.h"
@@ -360,7 +359,11 @@ class TextIterator final {
   // Returns true if text is emitted from the remembered progress (if any).
   bool HandleRememberedProgress();
   void HandleNode(const LayoutObject& layout_object);
-  void HandleTextNode(const LayoutText& layout_text);
+  void HandleTextNode();
+  // Takes the units of the text from `text_offset_` on that are in the same
+  // lines. A ::first-letter that floats is in other lines than the rest.
+  // Returns false if there is none.
+  bool CollectMappingUnits();
   // Returns true if more text is emitted without traversing to the next node.
   bool HandleRemainingTextRuns();
   void HandleReplacedElement(const LayoutObject& layout_object);
@@ -410,8 +413,10 @@ class TextIterator final {
   // line break where it ends.
   bool has_handled_text_ = false;
 
-  // The rest of the text that the current node has in its lines, whose text is
-  // `text_content_`.
+  // The rest of the current node's text that is in the range, and what of it is
+  // in the same lines, whose text is `text_content_`.
+  uint32_t text_offset_ = 0;
+  uint32_t text_end_ = 0;
   HeapValueVector<OffsetMappingUnit> mapping_units_;
   size_t mapping_unit_index_ = 0;
   std::u16string_view text_content_;
@@ -591,7 +596,7 @@ void TextIterator<Strategy>::HandleNode(const LayoutObject& layout_object) {
       node_->GetNodeType() ==
           Node::kTextNode) {  // FIXME: What about kCdataSectionNode?
     if (!fully_clipped_.back()) {
-      HandleTextNode(To<LayoutText>(layout_object));
+      HandleTextNode();
     }
   } else if (IsReplacedForText(*node_, layout_object)) {
     HandleReplacedElement(layout_object);
@@ -601,37 +606,52 @@ void TextIterator<Strategy>::HandleNode(const LayoutObject& layout_object) {
 }
 
 template <typename Strategy>
-void TextIterator<Strategy>::HandleTextNode(const LayoutText& layout_text) {
+void TextIterator<Strategy>::HandleTextNode() {
   // Blink leaves out here the text that autofill suggests in a control's
   // shadow tree.
   has_handled_text_ = true;
-  const uint32_t start = node_ == start_container_ ? start_offset_ : 0;
-  const uint32_t end =
+  text_offset_ = node_ == start_container_ ? start_offset_ : 0;
+  text_end_ =
       node_ == end_container_
           ? end_offset_
           : static_cast<uint32_t>(
                 static_cast<const CharacterData*>(node_)->Data().size());
-  const OffsetMapping* const mapping = OffsetMapping::GetFor(&layout_text);
-  DCHECK(mapping);
-  if (!mapping) [[unlikely]] {
-    return;
-  }
-  // What Blink's OffsetMapping::GetText() gives.
-  text_content_ =
-      layout_text.FragmentItemsContainer()->GetInlineNodeData()->text_content;
-  // A first letter that floats is in another block's lines, and so in another
-  // mapping than the rest, which Blink asks for next. Nothing makes the box of
-  // one yet.
-  mapping_units_ = mapping->GetMappingUnitsForDOMRange(*node_, start, end);
+  mapping_units_.clear();
   mapping_unit_index_ = 0;
   HandleRemainingTextRuns();
 }
 
 template <typename Strategy>
+bool TextIterator<Strategy>::CollectMappingUnits() {
+  const LayoutObject* const layout_object =
+      AssociatedLayoutObjectOf(*node_, text_offset_);
+  const OffsetMapping* const mapping = OffsetMapping::GetFor(layout_object);
+  if (!mapping) {
+    return false;
+  }
+  // What Blink's OffsetMapping::GetText() gives.
+  text_content_ = layout_object->FragmentItemsContainer()
+                      ->GetInlineNodeData()
+                      ->text_content;
+  mapping_units_ =
+      mapping->GetMappingUnitsForDOMRange(*node_, text_offset_, text_end_);
+  mapping_unit_index_ = 0;
+  // Else HandleRemainingTextRuns() would ask for the same again and again.
+  return !mapping_units_.empty() &&
+         mapping_units_.back().DOMEnd() > text_offset_;
+}
+
+template <typename Strategy>
 bool TextIterator<Strategy>::HandleRemainingTextRuns() {
-  while (mapping_unit_index_ < mapping_units_.size()) {
+  while (text_offset_ < text_end_) {
+    if (mapping_unit_index_ == mapping_units_.size() &&
+        !CollectMappingUnits()) {
+      text_offset_ = text_end_;
+      break;
+    }
     const OffsetMappingUnit& unit = mapping_units_[mapping_unit_index_];
     ++mapping_unit_index_;
+    text_offset_ = unit.DOMEnd();
     if (unit.TextContentStart() == unit.TextContentEnd()) {
       continue;
     }

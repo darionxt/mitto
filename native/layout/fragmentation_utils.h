@@ -74,6 +74,14 @@ inline bool InvolvedInBlockFragmentation(const BoxFragmentBuilder& builder) {
                                       builder.PreviousBreakToken());
 }
 
+// The index in the box of the fragment that an incoming break token starts.
+inline size_t FragmentIndex(const BlockBreakToken* incoming_break_token) {
+  if (incoming_break_token && !incoming_break_token->IsBreakBefore()) {
+    return incoming_break_token->SequenceNumber() + 1;
+  }
+  return 0;
+}
+
 // Calculate the final "break-between" value at a class A or C breakpoint. This
 // is the combination of all break-before and break-after values that met at the
 // breakpoint.
@@ -544,6 +552,20 @@ inline LayoutUnit AdjustedMarginAfterFinalChildFragment(
       FragmentainerSpaceLeft(builder, /*is_for_children=*/true) - block_offset;
   return std::min(block_end_margin, space_left.ClampNegativeToZero());
 }
+
+// Return the break token of the fragment before `fragment`, or null if it is
+// the first one of its box.
+const BlockBreakToken* FindPreviousBreakToken(
+    const PhysicalBoxFragment& fragment);
+
+// Create a constraint space for one fragmentainer, a column.
+ConstraintSpace CreateConstraintSpaceForFragmentainer(
+    const ConstraintSpace& parent_space,
+    FragmentationType fragmentation_type,
+    LogicalSize fragmentainer_size,
+    LogicalSize percentage_resolution_size,
+    bool balance_columns,
+    BreakAppeal min_break_appeal);
 
 // Return the block-size that this fragment will take up inside a fragmentation
 // context. This will include overflow from descendants (if it is visible and
