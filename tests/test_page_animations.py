@@ -567,37 +567,36 @@ def test_a_frame_updates_animations_before_its_callbacks_and_starts_pending_ones
 
 @pytest.mark.usefixtures("page_program")
 def test_an_animation_of_the_compositor_starts_at_the_time_of_a_frame_from_before_the_navigation() -> None:
-    """A document that loads between two vsyncs gets a first frame that has the time of the earlier one, for which its
+    """A document that comes between two vsyncs gets a first frame that has the time of the earlier one, for which its
     timeline and its callbacks have 0. An animation that Chrome's compositor runs starts at the frame's own time then,
     which is negative, and so does each that starts along with it."""
-    # A display whose vsyncs are far apart, so that a frame's document loads between two of them on a busy runner too.
     machine = mitto.Machine.draw(seed=4, refresh_rate=24)
     script = """
       (async () => {
-        const load = (animations) => new Promise((resolve) => {
+        // The first document of an iframe is there at once, so that the task that makes it asks for its frame too. That
+        // frame has the time of the last vsync, unless one comes meanwhile, however long the frame itself takes.
+        const startInNewDocument = (animations) => new Promise((resolve) => {
           const frame = document.createElement('iframe');
-          window.tell = (result) => {
-            frame.remove();
-            resolve(result);
-          };
-          frame.srcdoc = `<div>box</div><div>box</div><script>
-            requestAnimationFrame((time) => {
-              const started = ${JSON.stringify(animations)}.map(([keyframes, options, style, box], index) => {
-                const target = document.querySelectorAll('div')[box ?? index];
-                target.style = style ?? '';
-                return target.animate(keyframes, {duration: 100000, ...options});
-              });
-              Promise.all(started.map(({ready}) => ready)).then(
-                  () => parent.tell({time, starts: started.map(({startTime}) => startTime)}));
-            });
-          </script>`;
           document.body.append(frame);
+          const {contentDocument, contentWindow} = frame;
+          contentDocument.body.innerHTML = '<div>box</div><div>box</div>';
+          contentWindow.requestAnimationFrame(async (time) => {
+            const started = animations.map(([keyframes, options, style, box], index) => {
+              const target = contentDocument.querySelectorAll('div')[box ?? index];
+              target.style = style ?? '';
+              return target.animate(keyframes, {duration: 100000, ...options});
+            });
+            await Promise.all(started.map(({ready}) => ready));
+            const starts = started.map(({startTime}) => startTime);
+            frame.remove();
+            resolve({time, starts});
+          });
         });
         const startsInFrameFromBefore = async (...animations) => {
           for (let i = 0; i < 30; ++i) {
             // Three vsyncs, after which no more frames are on their way for the last document.
             await new Promise((resolve) => setTimeout(resolve, 125));
-            const {time, starts} = await load(animations);
+            const {time, starts} = await startInNewDocument(animations);
             if (time === 0) {
               return starts.every((start) => start === starts[0]) ? Math.sign(starts[0]) : starts;
             }
