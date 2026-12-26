@@ -347,6 +347,13 @@ void FrameWidget::SendMouseEnterOrLeaveEvents(const WebMouseEvent& event,
       std::vector<WebMouseEvent> coalesced_events;
       if (frame_event.type == WebMouseEvent::Type::kMouseMove) {
         coalesced_events.push_back(frame_event);
+        if (g_has_pointerrawupdate_handlers) {
+          DispatchMouseEvent(*frame, frame_event, coalesced_events,
+                             /*is_raw_update=*/true);
+        }
+      }
+      if (!frame) {
+        continue;
       }
       DispatchMouseEvent(*frame, frame_event, coalesced_events);
     }
