@@ -73,7 +73,15 @@ _STYLE = """<style>
   body { margin: 0; height: 600px; }
   div, button, iframe { position: absolute; margin: 0; padding: 0; border: 0; width: 100px; height: 100px; }
 </style>"""
-_FRAME = '<div id="inside"></div>'
+_FRAMES = {
+    "frame": '<div id="inside"></div>',
+    "asking": """<script>
+      addEventListener("mousemove", ({clientX}) => {
+        const isPending = navigator.scheduling.isInputPending({includeContinuous: true});
+        parent.postMessage(`${clientX} asks: ${isPending}`, "*");
+      });
+    </script>""",
+}
 # Lets the page have a frame with what has changed, which tells what has come under a mouse that rests. Chrome does so by
 # itself, while a Page's frame lays nothing out that no script has asked for.
 _SETTLED = """new Promise((resolve) => {
@@ -207,6 +215,21 @@ CASES = {
                 *_moves("host 20,20"),
                 *_moves("host 80,20"),
                 *_boundaries("out host < body, leave host < body, over body < host"),
+                *_moves("body 200,20"),
+            ]
+        },
+    ),
+    "an element that a script removes from a shadow tree": Case(
+        '<div id="host"><template shadowrootmode="open"><style>i { position: absolute; width: 50px; height: 100px }'
+        "</style><i></i></template></div>",
+        [(20, 20), "document.querySelector('#host').shadowRoot.querySelector('i').remove()", (200, 20)],
+        {
+            "page": [
+                *_boundaries(
+                    "over host < null, enter document < null, enter html < null, enter body < null, enter host < null"
+                ),
+                *_moves("host 20,20"),
+                *_boundaries("leave host < body, over body < host"),
                 *_moves("body 200,20"),
             ]
         },
@@ -462,8 +485,8 @@ HOVER_CASES = {
 
 class CaseHandler(http.server.BaseHTTPRequestHandler):
     """Gives the page of each case at its number, such as /0, those of HOVER_CASES behind those of CASES, a page with
-    nothing in it at /, what the frames show at /frame, and at /blocked a page that waits for a style sheet, /never,
-    which doesn't come."""
+    nothing in it at /, what the frames show at /frame, at /asking a frame that says at each move whether another waits,
+    and at /blocked a page that waits for a style sheet, /never, which doesn't come."""
 
     def do_GET(self) -> None:
         name = self.path.strip("/")
@@ -472,7 +495,7 @@ class CaseHandler(http.server.BaseHTTPRequestHandler):
             self.rfile.read(1)
             return
         bodies = [case.body for case in (*CASES.values(), *HOVER_CASES.values())]
-        body = bodies[int(name)] if name.isdecimal() else _FRAME if name == "frame" else ""
+        body = bodies[int(name)] if name.isdecimal() else _FRAMES.get(name, "")
         other = f"http://localhost:{cast(http.server.HTTPServer, self.server).server_port}"
         head = _STYLE + _LISTENER + ("<link rel=stylesheet href=/never>" if name == "blocked" else "")
         page = f"<!DOCTYPE html><title>t</title>{head}<body>{body.replace('OTHER', other)}</body>"
@@ -598,13 +621,16 @@ def test_a_pseudo_element_that_a_move_is_on_is_its_elements_object(page: Any) ->
     assert page.evaluate("[same, last.pseudoTarget]", timeout=_TIMEOUT) == [True, None]
 
 
+_HIDE_BEFORE = (
+    "host.animate({display: ['none', 'none']}, {duration: 100_000, pseudoElement: '::before'}); host.offsetTop"
+)
 # What takes the box of a pseudo-element of #host away, and where the mouse is then.
 _LOST_PSEUDO_ELEMENTS = {
     "its style": ("host.className = 'none'; host.offsetTop", "host"),
-    "an animation": ("host.className = 'hidden'; host.offsetTop", "host"),
+    "an animation": (_HIDE_BEFORE, "host"),
     "its element's style": ("host.style.display = 'none'; host.offsetTop", "body"),
     "its element's removal": ("host.remove()", "body"),
-    "an animation and its element's removal": ("host.className = 'hidden'; host.offsetTop; host.remove()", "body"),
+    "an animation and its element's removal": (f"{_HIDE_BEFORE}; host.remove()", "body"),
 }
 
 
@@ -616,8 +642,6 @@ def test_a_pseudo_element_goes_from_under_the_mouse(page: Any, name: str) -> Non
           document.body.innerHTML = `<style>
               #host::before { content: ''; position: absolute; inset: 0 }
               #host.none::before { content: none }
-              @keyframes hide { from, to { display: none } }
-              #host.hidden::before { animation: hide 100s }
             </style><div id=host></div>`;
           window.host = document.querySelector("#host");
         } 0""",
@@ -628,6 +652,42 @@ def test_a_pseudo_element_goes_from_under_the_mouse(page: Any, name: str) -> Non
     page.evaluate(f"{{ {change} }} 0", timeout=_TIMEOUT)
     _move(page, 21, 20)
     assert _taken(page)["page"][-2:] == _moves(f"{target} 21,20")
+
+
+@pytest.mark.parametrize("event", ["pointerover", "pointermove", "mouseover"])
+def test_a_listener_removes_the_pseudo_element_under_the_mouse(page: Any, event: str) -> None:
+    page.evaluate(
+        f"""{{
+          document.body.innerHTML = `<style>
+              #host::before {{ content: ''; position: absolute; inset: 0 }}
+              #host.none::before {{ content: none }}
+            </style><div id=host></div>`;
+          const host = document.querySelector("#host");
+          host.addEventListener("{event}", () => {{ host.className = "none"; host.offsetTop; }}, {{once: true}});
+        }} 0""",
+        timeout=_TIMEOUT,
+    )
+    _move(page, 20, 20)
+    assert page.evaluate("document.querySelector('#host').className", timeout=_TIMEOUT) == "none"
+    _move(page, 21, 20)
+    assert _taken(page)["page"][-2:] == _moves("host 21,20")
+
+
+def test_a_pseudo_element_with_an_animation_hides_and_comes_back_under_the_mouse(page: Any) -> None:
+    page.evaluate(
+        """{
+          document.body.innerHTML = `<style>
+              #host::before { content: ''; position: absolute; inset: 0 }
+            </style><div id=host></div>`;
+          window.host = document.querySelector("#host");
+          host.animate({opacity: [0.5, 1]}, {duration: 100_000, pseudoElement: "::before"});
+        } 0""",
+        timeout=_TIMEOUT,
+    )
+    for x, visibility, pseudo_element in ((20, "visible", "::before"), (21, "hidden", ""), (22, "visible", "::before")):
+        page.evaluate(f"host.style.contentVisibility = '{visibility}'; host.offsetTop", timeout=_TIMEOUT)
+        _move(page, x, 20)
+        assert _taken(page)["page"][-2:] == _moves(f"host{pseudo_element} {x},20")
 
 
 def test_the_mouse_leaves_at_a_place_outside_the_viewport(page: Any) -> None:
@@ -881,6 +941,41 @@ def test_the_move_into_a_frame_of_another_site_joins_those_before_it(session: mi
         assert logs["frame"][-2:] == _moves("inside 50,10")
 
 
+# Chrome's browser works out the place in a frame of another process before the page has the move, and Blink the one in
+# any other frame behind the page's listeners.
+@pytest.mark.parametrize(("case", "x"), [("a frame of the page's site", 30), ("a frame of another site", 50)])
+def test_a_listener_moves_the_frame_that_the_mouse_enters(session: mitto.Session, url: str, case: str, x: int) -> None:
+    with _open_page(session, f"{url}{list(CASES).index(case)}") as page:
+        _move(page, 40, 60)
+        page.evaluate(
+            """{
+              const frame = document.querySelector("iframe");
+              frame.addEventListener("pointerover", () => { frame.style.left = "120px"; frame.offsetLeft; });
+            } 0""",
+            timeout=_TIMEOUT,
+        )
+        _move(page, 150, 60)
+        assert _taken(page)["frame"][-2:] == _moves(f"inside {x},10")
+
+
+def test_a_frame_knows_of_a_move_behind_the_one_that_it_gets(session: mitto.Session, url: str) -> None:
+    with _open_page(session, f"{url}{list(CASES).index('a frame of another site')}") as page:
+        page.evaluate(
+            """new Promise((resolve) => {
+              const frame = document.querySelector("iframe");
+              frame.onload = () => resolve(0);
+              frame.src = frame.src.replace("/frame", "/asking");
+            })""",
+            timeout=_TIMEOUT,
+        )
+        _move(page, 40, 60)
+        _taken(page)
+        _hold_frames(page)
+        # Into the frame, out of it and into it again, which no event can stand for alone.
+        page.mouse.move([(150, 60, 0), (40, 60, 0), (151, 60, 0)], timeout=_TIMEOUT)
+        assert [entry for entry in _taken(page)["frame"] if "asks" in entry] == ["50 asks: true", "51 asks: false"]
+
+
 @pytest.mark.parametrize(("x", "is_known"), [(50, True), (150, False)], ids=["the-page", "a-frame-of-another-site"])
 def test_a_page_knows_of_the_moves_that_wait_for_it(session: mitto.Session, url: str, x: int, is_known: bool) -> None:
     with _open_page(session, f"{url}{list(CASES).index('a frame of another site')}") as page:
@@ -902,7 +997,10 @@ def test_moves_wait_five_seconds_for_a_frame_at_most(page: Any) -> None:
     page.evaluate(
         """(async () => {
           window.popup = open("/blocked");
-          while (!popup.document.querySelector("link")) await new Promise((resolve) => setTimeout(resolve, 5));
+          const isParsed = () => popup.document.querySelector("link") && popup.document.body;
+          while (!isParsed()) await new Promise((resolve) => setTimeout(resolve, 5));
+          // Before a document's first layout, nothing in it is under the mouse.
+          popup.document.body.offsetTop;
         })()""",
         timeout=_TIMEOUT,
     )
@@ -1000,3 +1098,12 @@ def test_a_popup_that_closes_ends_its_moves(page: Any) -> None:
     # The mouse is the Page's, and goes on in its window.
     _move(page, 30, 10)
     assert _taken(page)["page"][-1] == "mousemove body 30,10"
+
+
+def test_a_popup_that_closes_ends_a_move_that_waits_for_a_frame(page: Any) -> None:
+    page.evaluate("window.popup = open('/blocked'); 0", timeout=_TIMEOUT)
+    popup = page.wait_for_popup(timeout=_TIMEOUT)
+    # Nothing runs in the Page once it has closed, which could tell the caller later.
+    popup.evaluate("setTimeout(() => close(), 300); 0", timeout=_TIMEOUT)
+    with pytest.raises(PageError, match="Execution context was destroyed"):
+        _move(popup, 20, 30)

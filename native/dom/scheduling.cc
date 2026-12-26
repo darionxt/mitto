@@ -33,7 +33,6 @@
 #include "mitto/dom/scheduling.h"
 
 #include <algorithm>
-#include <vector>
 
 #include "mitto/bindings/dictionaries.h"
 #include "mitto/bindings/v8_scheduling.h"
@@ -50,10 +49,7 @@ namespace {
 
 // Whether a key waits for the window of `frame`.
 bool HasKey(const Frame& frame) {
-  return std::ranges::contains(
-      PendingUserInput::Pending(frame.SessionStorageNamespace()),
-      PendingUserInput::Attribution::kFocusedFrame,
-      &PendingUserInput::Event::attribution);
+  return PendingUserInput::HasKey(frame.SessionStorageNamespace());
 }
 
 // LocalFrame::CanAccessEvent() for the keys that wait, whose attribution is the
@@ -88,22 +84,18 @@ bool HasPendingMouseEvent(Frame& frame,
                           bool include_continuous) {
   const auto is_pending_in = [&window, include_continuous](Frame* page) {
     const FrameWidget& widget = page->GetFrameWidget();
-    std::vector<gfx::PointF> positions;
-    if (include_continuous) {
-      positions = widget.QueuedPositions();
-    }
-    for (const PendingUserInput::Event& event :
-         PendingUserInput::Pending(page->SessionStorageNamespace())) {
-      if (event.attribution == PendingUserInput::Attribution::kTargetedFrame &&
-          (include_continuous || !event.is_continuous)) {
-        positions.push_back(event.position);
-      }
-    }
-    return std::ranges::any_of(positions, [&](const gfx::PointF& position) {
-      const Window* const target = widget.FrameAt(position).DomWindow();
+    const auto may_know = [&window](const Frame& frame) {
+      const Window* const target = frame.DomWindow();
       return target && IsInSameProcess(target->Process(), window.Process()) &&
              Window::CanAccess(window, *target);
-    });
+    };
+    return (include_continuous && widget.HasQueuedMoveFor(may_know)) ||
+           std::ranges::any_of(
+               PendingUserInput::Positions(page->SessionStorageNamespace(),
+                                           include_continuous),
+               [&](const gfx::PointF& position) {
+                 return may_know(widget.FrameAt(position));
+               });
   };
   return is_pending_in(&frame) ||
          std::ranges::any_of(frame.RelatedPages(), is_pending_in);

@@ -43,8 +43,12 @@ class PendingUserInput {
   // out of it again as the main thread begins to handle it.
   static void OnEnqueue(uint64_t window, const Event& event);
   static void OnDequeue(uint64_t window);
-  // Those that wait for `window`, in their order.
-  static std::vector<Event> Pending(uint64_t window);
+  // Whether one of those that wait for `window` is a kFocusedFrame.
+  static bool HasKey(uint64_t window);
+  // Where the kTargetedFrames are that wait for `window`, in their order,
+  // without those that are continuous unless `include_continuous`.
+  static std::vector<gfx::PointF> Positions(uint64_t window,
+                                            bool include_continuous);
 };
 
 }  // namespace mitto
