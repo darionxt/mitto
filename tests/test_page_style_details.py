@@ -18,6 +18,7 @@ The recording comes from Chrome for Testing 157.0.8103.79 on macOS, headless, tw
 import json
 import os
 import subprocess
+from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
@@ -144,8 +145,8 @@ def test_an_open_frame_follows_the_color_scheme_of_its_element() -> None:
     for name, steps in _RECORD["frames"].items():
         given = record[name]
         if name == _OTHER_SITE:
-            hidden = [style for style, _ in steps].index(_HIDDEN_AND_SHOWN[0])
-            shown = hidden + 1 + [style for style, _ in steps[hidden + 1 :]].index(_HIDDEN_AND_SHOWN[1])
+            hidden = list(pairwise(style for style, _ in steps)).index(_HIDDEN_AND_SHOWN)
+            shown = hidden + 1
             assert given[hidden][1]["events"] == steps[shown][1]["events"]
             assert given[shown][1]["events"] == []
             given[hidden][1]["events"], given[shown][1]["events"] = [], given[hidden][1]["events"]
