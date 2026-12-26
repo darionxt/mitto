@@ -18,6 +18,7 @@ The recording comes from Chrome for Testing 157.0.8103.79 on macOS, headless, tw
 import json
 import os
 import subprocess
+import threading
 from itertools import pairwise
 from pathlib import Path
 from typing import Any
@@ -64,9 +65,20 @@ _KEPT_ANSWERS = {
 }
 _SLOTS = "contenteditable through a slot as the host changes"
 _OTHER_SITE = "another site"
+_SAME_ORIGIN = "the same origin"
 # Chrome draws a frame of another site in its own process, and none of its frames while it is hidden, so that the event
 # of the first style waits until the second shows it. A Page's frames are all of one process (docs/runtime.md).
 _HIDDEN_AND_SHOWN = ("color-scheme: light; display: none", "color-scheme: dark")
+# Asks for /drawn once the page has drawn a frame with a new <iframe>. Until then the element has no style and its frame
+# prefers light, so a list that a quick answer's script makes would hear of the first style, as in Chrome. The
+# recording's Chrome took longer to load each frame.
+_DRAWN = """
+new MutationObserver((records) => {
+  for (const { src } of records.flatMap(({ addedNodes }) => [...addedNodes])) {
+    if (src) requestAnimationFrame(() => requestAnimationFrame(() => fetch(`/drawn${new URL(src).search}`)));
+  }
+}).observe(document.body, { childList: true });
+"""
 
 
 @pytest.fixture(scope="module")
@@ -132,13 +144,24 @@ def test_a_case_with_a_frame_gives_what_chrome_gives(session_cases: dict[str, An
     assert session_cases[name] == _CASES[name]
 
 
+def _answer_once_drawn(server: RecordingServer, held: dict[str, threading.Event]) -> None:
+    """Let the server answer for each frame, in their order, once the page has drawn its element."""
+    for query, answer in held.items():
+        server.wait_for_path(f"/drawn?{query}")
+        answer.set()
+
+
 @pytest.mark.usefixtures("page_program")
 def test_an_open_frame_follows_the_color_scheme_of_its_element() -> None:
     with RecordingServer() as server, _session() as session:
         url = server.page("/frames", "<!doctype html><meta charset=utf-8><body>")
-        for name in _RECORD["frames"]:
-            server.page(f"/child?{name.replace(' ', '-')}", _FRAME_CHILD)
+        held = {name.replace(" ", "-"): threading.Event() for name in (_OTHER_SITE, _SAME_ORIGIN)}
+        for query, answer in held.items():
+            server.page(f"/child?{query}", _FRAME_CHILD)
+            server.routes[f"/child?{query}"].hold = answer
+        threading.Thread(target=_answer_once_drawn, args=(server, held), daemon=True).start()
         with session._open_page(url, timeout=TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
+            page.evaluate(_DRAWN, timeout=TIMEOUT_SECONDS)
             record: dict[str, Any] = json.loads(page.evaluate(_FRAME_SCRIPT, timeout=TIMEOUT_SECONDS))
 
     assert list(record) == list(_RECORD["frames"])
