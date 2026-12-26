@@ -254,4 +254,22 @@ TEST(SvgTextTest, Crashes) {
   }
 }
 
+// Not one of Blink's cases: a chunk that starts after a character that
+// `text-transform` made longer.
+TEST(SvgTextTest, ChunksAfterLongerCharacter) {
+  const SvgTextDocument document(
+      InSvg(uR"HTML(
+    <g style='text-transform: uppercase'>
+      <text id='first' x='0 1000 2000 3000'>&#xDF;ab</text>
+      <text id='second' x='0 1000 2000 3000'>a&#xDF;b</text>
+      <text id='some' x='0 1000 2000'>&#xDF;ab</text>
+      <text id='rtl' x='0 1000 2000 3000' direction='rtl'>&#xDF;ab</text>
+    </g>
+  )HTML"));
+  EXPECT_EQ(document.StartsOf(u"first"), "0,0 1000,0 2000,0 3000,0");
+  EXPECT_EQ(document.StartsOf(u"second"), "0,0 1000,0 2000,0 3000,0");
+  EXPECT_EQ(document.StartsOf(u"some"), "0,0 1000,0 2000,0 2563,0");
+  EXPECT_EQ(document.TextOf(u"rtl").GetNumberOfChars(), 4);
+}
+
 }  // namespace mitto

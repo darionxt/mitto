@@ -298,7 +298,13 @@ bool InlineItemsBuilder::AppendTextChunks(const TransformedString& string,
   for (const uint32_t offset : found->offsets) {
     // The offset is one of the node, whose text a `text-transform` can make
     // shorter.
-    const uint32_t end = std::min(offset, string.Length());
+    uint32_t end = std::min(offset, string.Length());
+    // Or longer: then it can be within what one character became. The chunk
+    // starts with that character.
+    while (end < string.Length() && !string.LengthMap().empty() &&
+           !string.LengthMap()[end]) {
+      --end;
+    }
     append(start, end);
     ExitAndEnterSvgTextChunk(layout_text);
     start = end;
