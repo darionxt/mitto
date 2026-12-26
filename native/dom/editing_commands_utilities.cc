@@ -586,11 +586,6 @@ bool RendersInDifferentPosition(const Position& position1,
          LocalRectToAbsoluteQuad(*caret_rect2.layout_object, caret_rect2.rect);
 }
 
-Element& CloneWithoutChildren(const Element& element) {
-  return static_cast<Element&>(
-      *element.Clone(element.GetDocument(), /*deep=*/false));
-}
-
 Element* CreateDefaultParagraphElement(Document& document) {
   return CreateHTMLElement(document,
                            document.EnsureEditor().DefaultParagraphSeparator());

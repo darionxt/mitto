@@ -147,9 +147,6 @@ bool IsRenderedCharacter(const Position& position);
 bool RendersInDifferentPosition(const Position& position1,
                                 const Position& position2);
 
-// A copy of `element` with its attributes and nothing in it.
-Element& CloneWithoutChildren(const Element& element);
-
 // The element of a new paragraph, which execCommand() may have made a `<p>`.
 Element* CreateDefaultParagraphElement(Document& document);
 
