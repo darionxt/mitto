@@ -2554,9 +2554,13 @@ std::optional<double> CssMathFunction::GetValueIfKnown() const {
 
 double CssMathFunction::ComputeValueInCanonicalUnit(
     const CssLengthResolver& resolver) const {
-  return ClampToPermittedRange(
-      ValueInCanonicalUnit(*root_, &resolver, MixedPercentages::kAsNumbers)
-          .value_or(0));
+  return ClampToPermittedRange(ComputeUnclampedValue(resolver));
+}
+
+double CssMathFunction::ComputeUnclampedValue(
+    const CssLengthResolver& resolver) const {
+  return ValueInCanonicalUnit(*root_, &resolver, MixedPercentages::kAsNumbers)
+      .value_or(0);
 }
 
 // As Blink's CSSMathFunctionValue::ClampToPermittedRange().
