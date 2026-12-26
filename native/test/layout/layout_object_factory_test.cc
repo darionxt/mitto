@@ -163,6 +163,8 @@ TEST(LayoutObjectFactoryTest, SvgAndMathMl) {
       *document.CreateElement(html_names::kSvgNamespace, std::nullopt, u"svg");
   svg.ParserAppendChild(&inner);
   EXPECT_EQ(BoxOf(inner, *inline_style), "SVGViewportContainer");
+  // As an update of the tree of boxes leaves it.
+  path.BoxState().parent = &svg;
   EXPECT_EQ(BoxOf(path, *inline_style), "SVGPath");
 }
 
