@@ -148,16 +148,21 @@
 #include <variant>
 
 #include "base/containers/fixed_flat_map.h"
+#include "base/memory/scoped_refptr.h"
 #include "base/notreached.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_html_fenced_frame_element.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/html_canvas_element.h"
+#include "mitto/dom/html_elements.h"
 #include "mitto/dom/html_frame_owner_element.h"
+#include "mitto/dom/html_image_element.h"
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/html_plugin_element.h"
 #include "mitto/dom/html_select_element.h"
 #include "mitto/dom/html_text_area_element.h"
+#include "mitto/dom/html_video_element.h"
 #include "mitto/dom/input_type.h"
 #include "mitto/dom/layout_tree_builder_traversal.h"
 #include "mitto/dom/sandbox_flags.h"
@@ -171,7 +176,13 @@
 #include "mitto/layout/forms/layout_text_control_single_line.h"
 #include "mitto/layout/grid/layout_grid.h"
 #include "mitto/layout/layout_block_flow.h"
+#include "mitto/layout/layout_embedded_content.h"
+#include "mitto/layout/layout_html_canvas.h"
+#include "mitto/layout/layout_image.h"
+#include "mitto/layout/layout_image_resource.h"
+#include "mitto/layout/layout_image_resource_style_image.h"
 #include "mitto/layout/layout_inline.h"
+#include "mitto/layout/layout_media.h"
 #include "mitto/layout/layout_replaced.h"
 #include "mitto/layout/layout_ruby_as_block.h"
 #include "mitto/layout/layout_text.h"
@@ -181,10 +192,13 @@
 #include "mitto/layout/list/layout_outside_list_marker.h"
 #include "mitto/layout/svg/layout_svg_ellipse.h"
 #include "mitto/layout/svg/layout_svg_hidden_container.h"
+#include "mitto/layout/svg/layout_svg_inline.h"
 #include "mitto/layout/svg/layout_svg_path.h"
 #include "mitto/layout/svg/layout_svg_rect.h"
 #include "mitto/layout/svg/layout_svg_root.h"
+#include "mitto/layout/svg/layout_svg_text.h"
 #include "mitto/layout/svg/layout_svg_transformable_container.h"
+#include "mitto/layout/svg/layout_svg_tspan.h"
 #include "mitto/layout/svg/layout_svg_viewport_container.h"
 #include "mitto/layout/table/layout_table.h"
 #include "mitto/layout/table/layout_table_caption.h"
@@ -195,6 +209,7 @@
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
 #include "mitto/style/content_data.h"
+#include "mitto/style/style_image.h"
 
 namespace mitto {
 
@@ -254,15 +269,27 @@ bool CanExecuteScripts(const Element& element) {
 bool IsReplacedByContent(const Element& element, const ComputedStyle& style) {
   const ContentData* const content = style.Content();
   return content && element.GetPseudoId() == kPseudoIdNone &&
-         content->GetItems().size() == 1 &&
-         std::holds_alternative<ContentData::Image>(content->GetItems()[0]);
+         content->IsOneImage();
+}
+
+// The image that `content` starts with, or null.
+const StyleImage* FirstImageOf(const ContentData* content) {
+  const auto* const image =
+      content && !content->IsNone()
+          ? std::get_if<ContentData::Image>(&content->GetItems().front())
+          : nullptr;
+  return image ? image->get() : nullptr;
 }
 
 // LayoutObject::CreateObject(). Where a later part of layout has the box of a
 // display type, this gives the nearest one that is here.
 LayoutObject* CreateForDisplay(Element& element, const ComputedStyle& style) {
   if (!HasNoBox(style) && IsReplacedByContent(element, style)) {
-    return MakeGarbageCollected<LayoutReplaced>(&element);
+    auto* const image = MakeGarbageCollected<LayoutImage>(&element);
+    image->SetImageResource(MakeGarbageCollected<LayoutImageResourceStyleImage>(
+        base::WrapRefCounted(FirstImageOf(style.Content()))));
+    image->SetIsGeneratedContent();
+    return image;
   }
   if (element.GetPseudoId() == kPseudoIdMarker) {
     // ComputedStyle::MarkerShouldBeInside().
@@ -348,6 +375,13 @@ LayoutObject* CreateForButton(Element& element, const ComputedStyle& style) {
   }
 }
 
+// The box of an image that the element's own loader loads.
+LayoutImage* CreateImage(Element& element) {
+  auto* const image = MakeGarbageCollected<LayoutImage>(&element);
+  image->SetImageResource(MakeGarbageCollected<LayoutImageResource>());
+  return image;
+}
+
 // `element` as the inner editor of the text control that it is in, or null.
 TextControlInnerEditorElement* AsInnerEditor(const Element& element) {
   if (!element.IsInUserAgentShadowRoot()) {
@@ -367,7 +401,7 @@ LayoutObject* CreateForInput(HTMLInputElement& input,
     case InputType::Type::kHidden:
       return nullptr;
     case InputType::Type::kImage:
-      return MakeGarbageCollected<LayoutReplaced>(&input);
+      return CreateImage(input);
     case InputType::Type::kRange:
       return MakeGarbageCollected<LayoutFlexibleBox>(&input);
     case InputType::Type::kButton:
@@ -404,6 +438,13 @@ LayoutObject* CreateForInput(HTMLInputElement& input,
   return CreateForDisplay(input, style);
 }
 
+LayoutObject* CreateForPlugIn(HTMLPlugInElement& element) {
+  if (element.IsImageType()) {
+    return CreateImage(element);
+  }
+  return MakeGarbageCollected<LayoutEmbeddedObject>(&element);
+}
+
 LayoutObject* CreateForSelect(HTMLSelectElement& select,
                               const ComputedStyle& style) {
   if (style.EffectiveAppearance() == AppearanceValue::kBaseSelect &&
@@ -417,9 +458,10 @@ LayoutObject* CreateForSelect(HTMLSelectElement& select,
 }
 
 // The elements of SVG that have a box, but for <svg>, by the box of each.
-// Blink's <foreignObject>, <image>, <text> with what is in it and <use> have
-// one too, which are not here yet.
+// Blink's <foreignObject>, <image>, <textPath> and <use> have one too, which
+// are not here yet.
 enum class SvgBox {
+  kAnchor,
   kEllipse,
   kFilterPrimitive,
   kGroup,
@@ -427,11 +469,13 @@ enum class SvgBox {
   kMarker,
   kPath,
   kRect,
+  kText,
   kTransformable,
+  kTSpan,
 };
 
 constexpr auto kSvgBoxes = base::MakeFixedFlatMap<std::u16string_view, SvgBox>({
-    {u"a", SvgBox::kTransformable},
+    {u"a", SvgBox::kAnchor},
     {u"circle", SvgBox::kEllipse},
     {u"clipPath", SvgBox::kHidden},
     {u"defs", SvgBox::kHidden},
@@ -467,6 +511,8 @@ constexpr auto kSvgBoxes = base::MakeFixedFlatMap<std::u16string_view, SvgBox>({
     {u"rect", SvgBox::kRect},
     {u"switch", SvgBox::kTransformable},
     {u"symbol", SvgBox::kHidden},
+    {u"text", SvgBox::kText},
+    {u"tspan", SvgBox::kTSpan},
 });
 
 // SVGSVGElement::LayoutObjectIsNeeded() and CreateLayoutObject().
@@ -504,13 +550,22 @@ LayoutObject* CreateForSvg(SVGElement& element, const ComputedStyle& style) {
       box->second != SvgBox::kMarker) {
     return nullptr;
   }
+  const Node* const parent = element.ParentNode();
   switch (box->second) {
+    case SvgBox::kAnchor:
+      if (IsSVGElement(parent) &&
+          static_cast<const SVGElement*>(parent)->IsSVGTextContentElement()) {
+        return MakeGarbageCollected<LayoutSVGInline>(
+            static_cast<SVGGraphicsElement*>(&element));
+      }
+      return MakeGarbageCollected<LayoutSVGTransformableContainer>(
+          static_cast<SVGGraphicsElement*>(&element));
     case SvgBox::kEllipse:
       return MakeGarbageCollected<LayoutSVGEllipse>(
           static_cast<SVGGeometryElement*>(&element));
     case SvgBox::kFilterPrimitive:
       // Blink's LayoutSVGFilterPrimitive, whose filter paints nothing here.
-      return IsSVGElementNamed(element.ParentNode(), u"filter")
+      return IsSVGElementNamed(parent, u"filter")
                  ? MakeGarbageCollected<LayoutSVGHiddenContainer>(&element)
                  : nullptr;
     case SvgBox::kGroup:
@@ -531,9 +586,21 @@ LayoutObject* CreateForSvg(SVGElement& element, const ComputedStyle& style) {
     case SvgBox::kRect:
       return MakeGarbageCollected<LayoutSVGRect>(
           static_cast<SVGGeometryElement*>(&element));
+    case SvgBox::kText:
+      return MakeGarbageCollected<LayoutSVGText>(
+          static_cast<SVGTextElement*>(&element));
     case SvgBox::kTransformable:
       return MakeGarbageCollected<LayoutSVGTransformableContainer>(
           static_cast<SVGGraphicsElement*>(&element));
+    case SvgBox::kTSpan:
+      // SVGTSpanElement::LayoutObjectIsNeeded().
+      return IsSVGElementNamed(parent, u"a") ||
+                     IsSVGElementNamed(parent, u"text") ||
+                     IsSVGElementNamed(parent, u"textPath") ||
+                     IsSVGElementNamed(parent, u"tspan")
+                 ? MakeGarbageCollected<LayoutSVGTSpan>(
+                       static_cast<SVGTSpanElement*>(&element))
+                 : nullptr;
   }
   NOTREACHED();
 }
@@ -583,42 +650,61 @@ LayoutObject* CreateLayoutObject(Element& element, const ComputedStyle& style) {
     case Tag::kWbr:
       return MakeGarbageCollected<LayoutWordBreak>(&element);
 
-    case Tag::kImg:
+    case Tag::kImg: {
+      // HTMLImageElement::CreateLayoutObject(). With more than an image in its
+      // `content`, it is no image at all.
+      if (const StyleImage* const content = FirstImageOf(style.Content());
+          content && !HasStyleImageFailed(*content, element.GetDocument())) {
+        return CreateForDisplay(element, style);
+      }
+      LayoutImage* const image = CreateImage(element);
+      image->SetImageDevicePixelRatio(
+          static_cast<HTMLImageElement&>(element).ImageDevicePixelRatio());
+      return image;
+    }
     case Tag::kVideo:
-      return MakeGarbageCollected<LayoutReplaced>(&element);
+      // HTMLVideoElement::CreateLayoutObject().
+      if (const StyleImage* const content = FirstImageOf(style.Content());
+          content && !HasStyleImageFailed(*content, element.GetDocument())) {
+        return CreateForDisplay(element, style);
+      }
+      return MakeGarbageCollected<LayoutVideo>(
+          static_cast<HTMLVideoElement*>(&element));
     case Tag::kFencedFrame:
       // A browser without them has no element of that name.
       if (element.GetWrapperTypeInfo() !=
           &bindings::V8HTMLFencedFrameElement::kWrapperTypeInfo) {
         return CreateForDisplay(element, style);
       }
-      return MakeGarbageCollected<LayoutReplaced>(&element);
+      return MakeGarbageCollected<LayoutIFrame>(&element);
     case Tag::kAudio:
       // It is its controls alone.
       if (!element.FindAttribute(u"controls") && CanExecuteScripts(element)) {
         return nullptr;
       }
-      return MakeGarbageCollected<LayoutReplaced>(&element);
+      return MakeGarbageCollected<LayoutMedia>(
+          static_cast<HTMLMediaElement*>(&element));
     case Tag::kCanvas:
       if (!CanExecuteScripts(element)) {
         return CreateForDisplay(element, style);
       }
-      return MakeGarbageCollected<LayoutReplaced>(&element);
+      return MakeGarbageCollected<LayoutHTMLCanvas>(
+          static_cast<HTMLCanvasElement*>(&element));
     case Tag::kIframe:
       if (!static_cast<HTMLFrameOwnerElement&>(element).ContentFrame()) {
         return nullptr;
       }
-      return MakeGarbageCollected<LayoutReplaced>(&element);
+      return MakeGarbageCollected<LayoutIFrame>(&element);
     case Tag::kEmbed:
       if (!element.FindAttribute(u"src") && !element.FindAttribute(u"type")) {
         return nullptr;
       }
-      return MakeGarbageCollected<LayoutReplaced>(&element);
+      return CreateForPlugIn(static_cast<HTMLPlugInElement&>(element));
     case Tag::kObject:
       if (static_cast<HTMLPlugInElement&>(element).UsesFallbackContent()) {
         return CreateForDisplay(element, style);
       }
-      return MakeGarbageCollected<LayoutReplaced>(&element);
+      return CreateForPlugIn(static_cast<HTMLPlugInElement&>(element));
 
     case Tag::kNoembed:
       return nullptr;

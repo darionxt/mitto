@@ -642,6 +642,26 @@ LayoutBox* LayoutObject::EnclosingBox() const {
   return nullptr;
 }
 
+bool LayoutObject::IsLayoutImage() const {
+  return false;
+}
+
+bool LayoutObject::IsImage() const {
+  return false;
+}
+
+bool LayoutObject::IsCanvas() const {
+  return false;
+}
+
+bool LayoutObject::IsVideo() const {
+  return false;
+}
+
+bool LayoutObject::IsReplacedNormalFlowStackingContext() const {
+  return false;
+}
+
 void LayoutObject::SetNeedsLayout(MarkingBehavior mark_parents) {
   const bool already_needed_layout = self_needs_full_layout_;
   self_needs_full_layout_ = true;
@@ -774,7 +794,7 @@ void LayoutObject::SetNeedsCollectInlines() {
   if (NeedsCollectInlines()) {
     return;
   }
-  if (IsSVGChild()) [[unlikely]] {
+  if (IsSVGChild() && !IsSVGTextOrInTextContent()) [[unlikely]] {
     return;
   }
   needs_collect_inlines_ = true;
@@ -798,7 +818,7 @@ void LayoutObject::InvalidateLayoutForFontUpdates() {
   // Unlike in Blink, a font that has no list yet does not count as valid:
   // SetStyle() may have taken an equal style with a new font after the box was
   // laid out by the font of the old one.
-  if (!HasStyle() || Style().GetFont()->GetFont().HasValidFallbackList()) {
+  if (!HasStyle() || IsFontFallbackValid()) {
     return;
   }
   // The lines of a block have a strut of its font.
@@ -806,6 +826,10 @@ void LayoutObject::InvalidateLayoutForFontUpdates() {
     SetNeedsCollectInlines();
   }
   SetNeedsLayoutAndIntrinsicWidthsRecalc();
+}
+
+bool LayoutObject::IsFontFallbackValid() const {
+  return Style().GetFont()->GetFont().HasValidFallbackList();
 }
 
 LayoutObject::PositionedState LayoutObject::ToPositionedState(
@@ -878,8 +902,8 @@ void LayoutObject::PropagateStyleToAnonymousChildren() {
     child->SetStyle(CreateAnonymousChildStyle(child->Style().Display()));
   }
 
-  // The texts of a pseudo-element have its own style, and quotes one that
-  // inherits from it.
+  // The texts of a pseudo-element have its own style, and quotes and images one
+  // that inherits from it.
   if (Style().StyleType() == kPseudoIdNone) {
     return;
   }
@@ -891,7 +915,7 @@ void LayoutObject::PropagateStyleToAnonymousChildren() {
     }
     if (child->IsText()) {
       child->SetStyle(style_);
-    } else if (child->IsQuote()) {
+    } else if (child->IsQuote() || child->IsLayoutImage()) {
       child->SetStyle(CreateAnonymousStyle(Style(), EDisplay::kInline));
     }
     child = child->NextInPreOrder(this);

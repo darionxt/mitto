@@ -93,6 +93,7 @@
 // Upstream: third_party/blink/renderer/core/html/forms/html_input_element.cc
 // Upstream: third_party/blink/renderer/core/html/html_element.cc
 // Upstream: third_party/blink/renderer/core/html/html_image_element.cc
+// Upstream: third_party/blink/renderer/core/html/forms/image_input_type.cc
 // Upstream: third_party/blink/renderer/core/dom/document.cc
 // Upstream: third_party/blink/renderer/core/layout/layout_object.h
 // Upstream: third_party/blink/renderer/core/layout/layout_view.cc
@@ -101,6 +102,8 @@
 #include "mitto/dom/element_geometry.h"
 
 #include <algorithm>
+#include <optional>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -112,6 +115,8 @@
 #include "mitto/dom/html_element.h"
 #include "mitto/dom/html_image_element.h"
 #include "mitto/dom/html_input_element.h"
+#include "mitto/dom/html_parser_idioms.h"
+#include "mitto/dom/image_loader.h"
 #include "mitto/dom/style_engine.h"
 #include "mitto/dom/svg_element.h"
 #include "mitto/dom/svg_elements.h"
@@ -128,6 +133,7 @@
 #include "mitto/style/computed_style.h"
 #include "ui/gfx/geometry/quad_f.h"
 #include "ui/gfx/geometry/rect_f.h"
+#include "ui/gfx/geometry/size.h"
 #include "v8/include/v8-isolate.h"
 
 namespace mitto {
@@ -338,9 +344,23 @@ void ReportIfKnownGapOfRects(const Element& element, std::string_view member) {
   // What an outermost svg holds has no part in its own rects.
   if (IsSVGElement(&element) &&
       !IsOutermostSVGSVGElement(static_cast<const SVGElement&>(element)) &&
-      HoldsSVGElementWithoutBox(element)) {
+      HasKnownGapOfSVGBounds(element)) {
     ReportKnownGapOfGeometry(member);
   }
+}
+
+gfx::Size ContentBoxSizeOfImageInput(const Element& element,
+                                     std::string_view member) {
+  UpdateStyleAndLayoutForNode(element);
+  ReportIfKnownGapOfLayout(element, member);
+  const LayoutBox* const box = GetLayoutBox(element);
+  if (!box) {
+    return gfx::Size();
+  }
+  const PhysicalSize size = PhysicalContentBoxRect(*box).size;
+  return gfx::Size(
+      AdjustForAbsoluteZoom::AdjustInt(size.width.ToInt(), box->Style()),
+      AdjustForAbsoluteZoom::AdjustInt(size.height.ToInt(), box->Style()));
 }
 
 void ReportIfStandInLayout(const LayoutView& view, std::string_view member) {
@@ -598,6 +618,48 @@ int32_t HTMLElement::OffsetHeightForBinding() {
     result = AdjustedOffsetForZoom(*this, OffsetHeight(*layout_object));
   }
   return result;
+}
+
+uint32_t HTMLImageElement::Width() {
+  UpdateStyleAndLayoutForNode(*this);
+  if (!GetLayoutObject()) {
+    // Check the attribute first for an explicit pixel value.
+    const std::u16string* const value = FindAttribute(u"width");
+    if (const std::optional<uint32_t> width =
+            value ? ParseHTMLNonNegativeInteger(*value) : std::nullopt) {
+      return *width;
+    }
+    // If the image is available, use its width.
+    return image_loader_->DensityCorrectedNaturalSize(1).width();
+  }
+
+  ReportIfKnownGapOfLayout(*this, "HTMLImageElement.prototype.width");
+  const LayoutBox* const box = GetLayoutBox(*this);
+  return box ? AdjustForAbsoluteZoom::AdjustLayoutUnit(
+                   PhysicalContentBoxRect(*box).Width(), box->Style())
+                   .Round()
+             : 0;
+}
+
+uint32_t HTMLImageElement::Height() {
+  UpdateStyleAndLayoutForNode(*this);
+  if (!GetLayoutObject()) {
+    // Check the attribute first for an explicit pixel value.
+    const std::u16string* const value = FindAttribute(u"height");
+    if (const std::optional<uint32_t> height =
+            value ? ParseHTMLNonNegativeInteger(*value) : std::nullopt) {
+      return *height;
+    }
+    // If the image is available, use its height.
+    return image_loader_->DensityCorrectedNaturalSize(1).height();
+  }
+
+  ReportIfKnownGapOfLayout(*this, "HTMLImageElement.prototype.height");
+  const LayoutBox* const box = GetLayoutBox(*this);
+  return box ? AdjustForAbsoluteZoom::AdjustLayoutUnit(
+                   PhysicalContentBoxRect(*box).Height(), box->Style())
+                   .Round()
+             : 0;
 }
 
 int32_t HTMLImageElement::X() {

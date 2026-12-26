@@ -8,6 +8,7 @@
 // Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2011 Apple Inc. All rights
 // reserved.
 // Copyright (C) 2008 Nokia Corporation and/or its subsidiary(-ies)
+// Copyright (C) 2004, 2005, 2006, 2007, 2010 Apple Inc. All rights reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -98,18 +99,19 @@
 #include "mitto/bindings/v8_html_time_element.h"
 #include "mitto/bindings/v8_html_track_element.h"
 #include "mitto/bindings/v8_html_user_media_element.h"
-#include "mitto/bindings/v8_html_video_element.h"
 #include "mitto/dom/character_data.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element_internals.h"
 #include "mitto/dom/event_handler_attributes.h"
 #include "mitto/dom/form_control_attributes.h"
 #include "mitto/dom/frame.h"
+#include "mitto/dom/html_area_element.h"
 #include "mitto/dom/html_form_element.h"
 #include "mitto/dom/html_image_element.h"
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/html_parser_idioms.h"
 #include "mitto/dom/html_select_element.h"
+#include "mitto/dom/html_video_element.h"
 #include "mitto/dom/image_loader.h"
 #include "mitto/dom/media_query_list.h"
 #include "mitto/dom/text.h"
@@ -357,6 +359,8 @@ int32_t HTMLIFrameElement::DefaultTabIndex() const {
   return 0;
 }
 
+// Upstream: third_party/blink/renderer/core/html/html_map_element.cc
+
 // static
 HTMLMapElement* HTMLMapElement::Create(Document& document) {
   return bindings::MakeGarbageCollected<HTMLMapElement>(document);
@@ -367,6 +371,38 @@ HTMLMapElement::HTMLMapElement(Document& document)
 
 const bindings::WrapperTypeInfo* HTMLMapElement::GetWrapperTypeInfo() const {
   return &bindings::V8HTMLMapElement::kWrapperTypeInfo;
+}
+
+std::optional<std::u16string_view> HTMLMapElement::GetName() const {
+  const std::u16string* const name = FindAttribute(u"name");
+  if (!name) {
+    return std::nullopt;
+  }
+  std::u16string_view map_name = *name;
+  if (map_name.starts_with(u'#')) {
+    map_name.remove_prefix(1);
+  }
+  return map_name;
+}
+
+HTMLAreaElement* HTMLMapElement::AreaForPoint(
+    const PhysicalOffset& location,
+    const LayoutBox& image_box) const {
+  HTMLAreaElement* default_area = nullptr;
+  for (Node* node = FirstChild(); node; node = node->NextInTree(this)) {
+    if (!node->IsElementNode() ||
+        !static_cast<Element*>(node)->HasHTMLTagName(u"area")) {
+      continue;
+    }
+    auto* const area = static_cast<HTMLAreaElement*>(node);
+    if (area->IsDefault() && !default_area) {
+      default_area = area;
+    } else if (area->PointInArea(location, image_box)) {
+      return area;
+    }
+  }
+
+  return default_area;
 }
 
 // static
@@ -761,18 +797,6 @@ HTMLTrackElement::HTMLTrackElement(Document& document)
 
 const bindings::WrapperTypeInfo* HTMLTrackElement::GetWrapperTypeInfo() const {
   return &bindings::V8HTMLTrackElement::kWrapperTypeInfo;
-}
-
-// static
-HTMLVideoElement* HTMLVideoElement::Create(Document& document) {
-  return bindings::MakeGarbageCollected<HTMLVideoElement>(document);
-}
-
-HTMLVideoElement::HTMLVideoElement(Document& document)
-    : HTMLMediaElement(document, u"video") {}
-
-const bindings::WrapperTypeInfo* HTMLVideoElement::GetWrapperTypeInfo() const {
-  return &bindings::V8HTMLVideoElement::kWrapperTypeInfo;
 }
 
 // static
@@ -1206,8 +1230,13 @@ bool HTMLSourceElement::MediaQueryMatches() const {
 Node::InsertionNotificationRequest HTMLSourceElement::InsertedInto(
     Node& insertion_point) {
   HTMLElement::InsertedInto(insertion_point);
-  if (ParentNode() == &insertion_point) {
-    if (HTMLPictureElement* const picture = PictureParent(ParentNode())) {
+  Node* const parent = ParentNode();
+  if (parent && parent->IsElementNode() &&
+      static_cast<Element*>(parent)->HasHTMLTagName(u"video")) {
+    static_cast<HTMLVideoElement*>(parent)->SourceWasAdded();
+  }
+  if (parent == &insertion_point) {
+    if (HTMLPictureElement* const picture = PictureParent(parent)) {
       picture->SourceChanged();
     }
   }

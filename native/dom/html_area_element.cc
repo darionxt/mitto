@@ -21,14 +21,36 @@
 
 #include "mitto/dom/html_area_element.h"
 
+#include <vector>
+
+#include "base/notreached.h"
+#include "base/strings/string_util.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_html_area_element.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/html_collection.h"
+#include "mitto/dom/html_parser_idioms.h"
+#include "mitto/geometry/affine_transform.h"
+#include "mitto/geometry/layout_unit.h"
+#include "mitto/geometry/path_builder.h"
+#include "mitto/layout/geometry/physical_rect.h"
+#include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_object.h"
 #include "mitto/style/computed_style.h"
+#include "ui/gfx/geometry/point_f.h"
+#include "ui/gfx/geometry/rect_f.h"
 
 namespace mitto {
+
+namespace {
+
+// Adapt a double to the allowed range of a LayoutUnit and narrow it to float
+// precision.
+float ClampCoordinate(double value) {
+  return LayoutUnit(value).ToFloat();
+}
+
+}  // namespace
 
 // static
 HTMLAreaElement* HTMLAreaElement::Create(Document& document) {
@@ -63,6 +85,92 @@ Element::FocusableState HTMLAreaElement::IsFocusableState() const {
 
 bool HTMLAreaElement::IsKeyboardFocusable() const {
   return Element::IsKeyboardFocusable();
+}
+
+HTMLAreaElement::Shape HTMLAreaElement::GetShape() const {
+  const std::u16string* const value = FindAttribute(u"shape");
+  const auto is = [value](std::u16string_view name) {
+    return value && base::EqualsCaseInsensitiveASCII(*value, name);
+  };
+  if (is(u"default")) {
+    return Shape::kDefault;
+  }
+  if (is(u"circle") || is(u"circ")) {
+    return Shape::kCircle;
+  }
+  if (is(u"polygon") || is(u"poly")) {
+    return Shape::kPoly;
+  }
+  // The missing (and implicitly invalid) value default for the 'shape'
+  // attribute is 'rect'.
+  return Shape::kRect;
+}
+
+bool HTMLAreaElement::IsDefault() const {
+  return GetShape() == Shape::kDefault;
+}
+
+bool HTMLAreaElement::PointInArea(const PhysicalOffset& location,
+                                  const LayoutBox& image_box) const {
+  const gfx::PointF point(location);
+  if (IsDefault()) {
+    // No need to zoom because it is already applied in the box's size.
+    return Path::MakeRect(gfx::RectF(PhysicalRect(PhysicalOffset(),
+                                                  image_box.StitchedSize())))
+        .Contains(point);
+  }
+  const Path path = CoordsPath();
+  // Zoom the path into coordinates of the image's box.
+  const float zoom_factor = image_box.Style().EffectiveZoom();
+  if (zoom_factor == 1.0f) {
+    return path.Contains(point);
+  }
+  return PathBuilder(path)
+      .Transform(AffineTransform::MakeScale(zoom_factor))
+      .Finalize()
+      .Contains(point);
+}
+
+Path HTMLAreaElement::CoordsPath() const {
+  const std::u16string* const value = FindAttribute(u"coords");
+  if (!value) {
+    return Path();
+  }
+  const std::vector<double> coords =
+      ParseHTMLListOfFloatingPointNumbers(*value);
+  const auto point = [&coords](size_t index) {
+    return gfx::PointF(ClampCoordinate(coords[index]),
+                       ClampCoordinate(coords[index + 1]));
+  };
+  switch (GetShape()) {
+    case Shape::kPoly: {
+      if (coords.size() < 6) {
+        return Path();
+      }
+      PathBuilder builder;
+      builder.MoveTo(point(0));
+      for (size_t i = 1; i < coords.size() / 2; ++i) {
+        builder.LineTo(point(i * 2));
+      }
+      builder.Close();
+      builder.SetFillType(SkPathFillType::kEvenOdd);
+      return builder.Finalize();
+    }
+    case Shape::kCircle: {
+      if (coords.size() < 3 || !(coords[2] > 0)) {
+        return Path();
+      }
+      const float r = ClampCoordinate(coords[2]);
+      return Path::MakeEllipse(point(0), r, r);
+    }
+    case Shape::kRect:
+      if (coords.size() < 4) {
+        return Path();
+      }
+      return Path::MakeRect(gfx::BoundingRect(point(0), point(2)));
+    case Shape::kDefault:
+      NOTREACHED();
+  }
 }
 
 Element* HTMLAreaElement::ImageElement() const {

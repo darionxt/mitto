@@ -97,6 +97,8 @@
 #include "mitto/dom/range.h"
 #include "mitto/dom/text.h"
 #include "mitto/dom/text_control_element.h"
+#include "mitto/dom/visible_position.h"
+#include "mitto/dom/visible_units.h"
 #include "mitto/dom/window.h"
 
 namespace mitto {
@@ -494,6 +496,42 @@ void FrameSelection::SelectAllByUser() {
   }
   SetSelection(SelectionInDomTree{Position::FirstPositionInNode(*root),
                                   Position::LastPositionInNode(*root)},
+               SelectionFocus::kSet);
+}
+
+void FrameSelection::SelectSubString(const Element& element,
+                                     uint32_t offset,
+                                     uint32_t length) {
+  // NextPositionOf() of the rule by which a position may cross the bounds of
+  // what is editable.
+  const auto next_position = [](const PositionInFlatTreeWithAffinity& from) {
+    return CreateVisiblePosition(
+        NextVisuallyDistinctCandidate(from.GetPosition(),
+                                      EditingBoundaryCrossingRule::kCanCross),
+        from.Affinity());
+  };
+
+  // Find selection start
+  PositionInFlatTreeWithAffinity start =
+      CreateVisiblePosition(PositionInFlatTree::FirstPositionInNode(element));
+  for (uint32_t i = 0; i < offset && start.IsNotNull(); ++i) {
+    start = next_position(start);
+  }
+  if (start.IsNull()) {
+    return;
+  }
+
+  // Find selection end
+  PositionInFlatTreeWithAffinity end = start;
+  for (uint32_t i = 0; i < length && end.IsNotNull(); ++i) {
+    end = next_position(end);
+  }
+  if (end.IsNull()) {
+    return;
+  }
+
+  SetSelection({ToPositionInDomTree(start.GetPosition()),
+                ToPositionInDomTree(end.GetPosition()), start.Affinity()},
                SelectionFocus::kSet);
 }
 

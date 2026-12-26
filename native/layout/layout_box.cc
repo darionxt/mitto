@@ -517,6 +517,11 @@ PhysicalSize LayoutBox::ComputeSize() const {
 }
 
 LayoutBox* LayoutBox::LocationContainer() const {
+  // The box of a <text> has no location in one, as its lines are in the
+  // coordinates of SVG.
+  if (IsSVGChild()) {
+    return nullptr;
+  }
   LayoutObject* container = Container();
   while (container && !container->IsBox()) {
     container = container->Container();

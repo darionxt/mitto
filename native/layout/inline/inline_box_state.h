@@ -19,6 +19,7 @@
 
 #include "base/containers/span.h"
 #include "base/memory/raw_ptr.h"
+#include "base/memory/scoped_refptr.h"
 #include "mitto/css/computed_style_base_constants.h"
 #include "mitto/dom/heap_value_vector.h"
 #include "mitto/fonts/font_baseline.h"
@@ -42,9 +43,11 @@ class ComputedStyle;
 class ConstraintSpace;
 class InlineItem;
 class InlineNode;
+class LayoutObject;
 class LayoutResult;
 class LineInfo;
 class LogicalLineItems;
+class StyleFont;
 struct InlineItemResult;
 struct LogicalRubyColumn;
 
@@ -71,7 +74,11 @@ struct InlineBoxState {
 
   void Trace(cppgc::Visitor* visitor) const;
 
-  void ResetStyle(const ComputedStyle& style_ref);
+  // Takes the style, and in a <text> its font as large as the screen shows the
+  // text of `layout_object`.
+  void ResetStyle(const ComputedStyle& style_ref,
+                  bool is_svg,
+                  const LayoutObject& layout_object);
 
   // True if this box has a metrics, including pending ones. Pending metrics
   // will be activated in |EndBoxState()|.
@@ -115,9 +122,10 @@ struct InlineBoxState {
   uint32_t fragment_start = 0;
   cppgc::Member<const InlineItem> item;
   raw_ptr<const ComputedStyle> style;
+  scoped_refptr<const StyleFont> scaled_font;
+  // The style's, or in a <text> that of `scaled_font`.
   raw_ptr<const fonts::Font> font;
-
-  // SVG scales its fonts; mitto lays out no SVG text, and keeps Blink's names.
+  // How much larger than the style's the scaled font is.
   float scaling_factor = 1.0f;
 
   // The united metrics for the current box. This includes all objects in this
@@ -136,7 +144,7 @@ struct InlineBoxState {
   // The height of the text fragments.
   LayoutUnit text_height;
 
-  // SVG text can override the alignment baseline of a box.
+  // What `alignment-baseline` says, which only a <text> goes by.
   FontBaseline alignment_type = kAlphabeticBaseline;
 
   // These values are to create a box fragment. Set only when needs_box_fragment
@@ -151,6 +159,7 @@ struct InlineBoxState {
   bool include_used_fonts = false;
   bool has_box_placeholder = false;
   bool needs_box_fragment = false;
+  bool is_svg_text = false;
 };
 
 // Whether a line takes the heights of its texts, as in no quirks mode.
@@ -358,6 +367,9 @@ class InlineLayoutStateStack {
                                      LogicalLineItems*,
                                      FontBaseline);
 
+  // How far `alignment-baseline` moves a box in a <text>.
+  LayoutUnit ComputeAlignmentBaselineShift(uint32_t stack_index) const;
+
   // Compute the metrics for when 'vertical-align' is 'top' and 'bottom' from
   // |pending_descendants|.
   FontHeight MetricsForTopAndBottomAlign(const InlineBoxState&,
@@ -379,6 +391,7 @@ class InlineLayoutStateStack {
 
   bool is_empty_line_ = false;
   bool has_block_in_inline_ = false;
+  bool is_svg_text_ = false;
 };
 
 // Represents a ruby column.  This associates LogicalLineItems for a ruby-base

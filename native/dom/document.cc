@@ -2019,6 +2019,12 @@ void Document::UpdateLayoutTreeAndImages(bool is_for_one_element) {
     did_first_layout_ = true;
   }
   box_tree_->LoadImages();
+  if (box_tree_->HasFailedImage()) {
+    // One failed at once, as that of a data: URL can, which Blink knows before
+    // it makes the box. This ends, as no image that failed gets another box.
+    UpdateLayoutTreeAndImages(is_for_one_element);
+    return;
+  }
   if (goes_by_layout) {
     ClearFocusedElementIfNeeded();
     DidLayout();
@@ -2177,6 +2183,7 @@ bool Document::NeedsLayoutFor(LayoutReason reason) const {
   switch (reason) {
     case LayoutReason::kPluginElements:
     case LayoutReason::kStyleImages:
+    case LayoutReason::kLazyVideos:
     // A scroller's focusability lays the boxes out itself.
     case LayoutReason::kFocusedElement:
       return false;

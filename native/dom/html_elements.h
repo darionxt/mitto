@@ -18,20 +18,23 @@
 
 #include <optional>
 #include <string>
+#include <string_view>
 
 #include "mitto/bindings/trusted_string.h"
 #include "mitto/dom/html_element.h"
 #include "mitto/dom/html_form_control_element.h"
 #include "mitto/dom/html_frame_owner_element.h"
-#include "mitto/dom/html_media_element.h"
 #include "mitto/dom/html_plugin_element.h"
 #include "mitto/dom/listed_element.h"
+#include "mitto/geometry/physical_offset.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
 
 namespace mitto {
 
+class HTMLAreaElement;
 class HTMLSelectElement;
+class LayoutBox;
 
 class HTMLDListElement final : public HTMLElement {
  public:
@@ -178,6 +181,13 @@ class HTMLMapElement final : public HTMLElement {
   explicit HTMLMapElement(Document& document);
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
+
+  // The name attribute without a `#` that starts it, or null.
+  std::optional<std::u16string_view> GetName() const;
+  // The first area whose shape holds the point, from the corner of the image's
+  // border box, or else the first of the default shape, or null.
+  HTMLAreaElement* AreaForPoint(const PhysicalOffset& location,
+                                const LayoutBox& image_box) const;
 };
 
 class HTMLMarqueeElement final : public HTMLElement {
@@ -438,15 +448,6 @@ class HTMLTrackElement final : public HTMLElement {
   // text track it names in any case, else metadata.
   std::u16string Kind() const;
   void SetKind(const std::u16string& kind);
-};
-
-class HTMLVideoElement final : public HTMLMediaElement {
- public:
-  static HTMLVideoElement* Create(Document& document);
-
-  explicit HTMLVideoElement(Document& document);
-
-  const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
 };
 
 // The elements behind a runtime-enabled feature, which the factory makes only

@@ -1035,6 +1035,33 @@ TEST(PaintLayerTest, HitTestTransforms) {
   EXPECT_EQ(HitTest(document, 100, 180), "turned");
 }
 
+TEST(PaintLayerTest, ReplacedNormalFlowStackingVideoControlsIsNotStacked) {
+  const LaidOutDocument document(
+      u"<style>body { margin: 0 } video { display: block; width: 300px; "
+      u"height: 300px } #over { position: absolute; width: 200px; height: "
+      u"100px }</style><div id=over></div><video id=video controls></video>"
+      u"<video id=without></video><video id=relative controls "
+      u"style='position: relative'></video>");
+  const LayoutObject& without = document.Object(u"without");
+  EXPECT_FALSE(IsStackingContext(without));
+  EXPECT_FALSE(IsStacked(without));
+  EXPECT_FALSE(HasLayer(without));
+
+  const LayoutObject& video = document.Object(u"video");
+  EXPECT_TRUE(IsStackingContext(video));
+  EXPECT_FALSE(IsStacked(video));
+  EXPECT_TRUE(video.IsReplacedNormalFlowStackingContext());
+  EXPECT_TRUE(HasLayer(video));
+
+  const LayoutObject& relative = document.Object(u"relative");
+  EXPECT_FALSE(relative.IsReplacedNormalFlowStackingContext());
+  EXPECT_TRUE(IsStacked(relative));
+
+  // A positioned box before it in the tree is over it.
+  EXPECT_EQ(HitTest(document, 10, 10), "over");
+  EXPECT_EQ(HitTest(document, 250, 10), "video");
+}
+
 TEST(PaintLayerTest, HitTestPseudoElement) {
   const LaidOutDocument document(
       uR"HTML(

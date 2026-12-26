@@ -245,11 +245,11 @@ def test_a_style_writes_the_style_attribute_where_chrome_does(rules: str, attrib
         ("<p></p>", "::before", False),
         # Nothing shows what an image's rules put before or after it.
         ("<style>img::before { content: 'a' }</style><img>", "::before", False),
-        # A marker has its box, but a symbol and an image do not have Chrome's size yet.
+        # A marker has its box, but a symbol does not have Chrome's size yet.
         ("<li></li>", "::marker", True),
         ("<li style='list-style-type: decimal'></li>", "::marker", False),
         ("<li style='list-style-type: none'></li>", "::marker", False),
-        ("<li style='list-style: none url(a)'></li>", "::marker", True),
+        ("<li style='list-style: none url(a)'></li>", "::marker", False),
         ("<style>li::marker { content: 'a' }</style><li style='list-style-type: none'></li>", "::marker", False),
         ("<style>li::marker { content: none }</style><li></li>", "::marker", False),
         # A modal dialog's backdrop has a box in the top layer, laid out as Chrome's.

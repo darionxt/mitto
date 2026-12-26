@@ -190,6 +190,17 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   bool IsLayoutGrid() const { return HasType(kGrid); }
   bool IsLayoutInline() const { return HasType(kInline); }
   bool IsLayoutReplaced() const { return HasType(kReplaced); }
+  // Few ask about these, so they take no bit. A <video> and an <audio> have a
+  // LayoutImage too.
+  virtual bool IsLayoutImage() const;
+  // Whether it is a LayoutImage of neither of those two.
+  virtual bool IsImage() const;
+  virtual bool IsCanvas() const;
+  virtual bool IsVideo() const;
+  // Whether it is a replaced box of the normal flow that starts a stacking
+  // context and yet is not stacked, but keeps its place among the boxes beside
+  // it.
+  virtual bool IsReplacedNormalFlowStackingContext() const;
   bool IsQuote() const { return HasType(kQuote); }
   bool IsCounter() const { return HasType(kCounter); }
   bool IsLayoutListItem() const { return HasType(kListItem); }
@@ -241,6 +252,18 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   }
   bool IsSVGHiddenContainer() const {
     return GetSvgType() == SvgType::kHiddenContainer;
+  }
+  // The box of a <text>, a block whose lines hold the inline boxes in it and
+  // the texts.
+  bool IsSVGText() const { return GetSvgType() == SvgType::kText; }
+  bool IsSVGInline() const {
+    return GetSvgType() == SvgType::kInline || IsSVGTSpan();
+  }
+  bool IsSVGTSpan() const { return GetSvgType() == SvgType::kTSpan; }
+  bool IsSVGInlineText() const { return GetSvgType() == SvgType::kInlineText; }
+  // Whether it is one of a <text> or in one, which CSS's layout lays out.
+  bool IsSVGTextOrInTextContent() const {
+    return IsSVGText() || IsSVGInline() || IsSVGInlineText();
   }
 
   bool IsTablePart() const {
@@ -572,11 +595,13 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
 
   bool NeedsCollectInlines() const { return needs_collect_inlines_; }
   void SetNeedsCollectInlines();
+  // Marks this box alone, and none that it is in.
+  void SetSelfNeedsCollectInlines() { needs_collect_inlines_ = true; }
   void SetChildNeedsCollectInlines();
 
   // InvalidateSubtreeLayoutForFontUpdates() for one box: marks it for layout
   // unless its font has been in use since the page's faces last changed.
-  void InvalidateLayoutForFontUpdates();
+  virtual void InvalidateLayoutForFontUpdates();
   void ClearNeedsCollectInlines() { needs_collect_inlines_ = false; }
 
   // Whether the lines of a block hold it, as the last layout of them left it.
@@ -635,6 +660,10 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
     kTransformableContainer,
     kViewportContainer,
     kHiddenContainer,
+    kText,
+    kInline,
+    kTSpan,
+    kInlineText,
     // More than 15 take more bits of `svg_type_`.
   };
   void SetSvgType(SvgType type) { svg_type_ = static_cast<unsigned>(type); }
@@ -706,6 +735,10 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   // somewhere else.
   void PropagateStyleToAnonymousChildren();
   virtual bool AnonymousHasStylePropagationOverride() const;
+
+  // Whether each font that it is laid out by has been in use since the page's
+  // faces last changed.
+  virtual bool IsFontFallbackValid() const;
 
   virtual void InsertedIntoTree();
   virtual void WillBeRemovedFromTree() {}

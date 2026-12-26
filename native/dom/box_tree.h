@@ -241,6 +241,10 @@ class BoxTree final : public cppgc::GarbageCollected<BoxTree> {
   // Loads the images that the styles since the last call name, after Update()
   // and the Layout() that the styles go by, if they do.
   void LoadImages();
+  // An image of `content` or `list-style-image` has failed whose place
+  // something else takes with the next Update().
+  void StyleImageFailed();
+  bool HasFailedImage() const { return has_failed_image_; }
   // Document::DetachLayoutTree(): takes the boxes off the nodes, after which
   // the document needs another tree.
   void Detach();
@@ -377,6 +381,7 @@ class BoxTree final : public cppgc::GarbageCollected<BoxTree> {
   bool has_list_items_ = false;
   // Whether some `content` had a quote at the last update.
   bool has_quotes_ = false;
+  bool has_failed_image_ = false;
   // Whether counters may have other values than those that were written, by
   // what Blink goes by: the styles of elements and new counters. So a list item
   // that comes or goes does not change the others' texts.

@@ -108,6 +108,10 @@ class HTMLPlugInElement : public HTMLFrameOwnerElement {
   // content in place of what it loaded, which an embed has none of.
   virtual bool UsesFallbackContent() const;
 
+  // HTMLPlugInElement::IsImageType(): what the element names is an image,
+  // by its type or its URL's.
+  bool IsImageType() const;
+
   // Element's: what makes any element focusable makes it so; otherwise it is
   // while it shows its frame or a plugin. Chrome makes a placeholder plugin,
   // which can have the focus, for a type that it has no plugin for.
@@ -177,10 +181,6 @@ class HTMLPlugInElement : public HTMLFrameOwnerElement {
   // False for no URL and no type, a javascript: URL, what may not load, and
   // a plugin's type or another that nothing shows.
   bool RequestObject();
-
-  // HTMLPlugInElement::IsImageType(): what the element names is an image,
-  // by its type or its URL's.
-  bool IsImageType() const;
 
   // HTMLPlugInElement::AllowedToLoadFrameURL(): a javascript: URL, where the
   // element holds a frame, needs the document to reach the frame's origin.

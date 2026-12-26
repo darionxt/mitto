@@ -216,6 +216,9 @@ enum class LayoutReason {
   kPositionFallbacks,
   // Something is scrolled, which goes back once its content reaches less far.
   kScrollOffsets,
+  // A lazy video without a poster, whose box keeps its size when a script sets
+  // one later, as that poster only waits.
+  kLazyVideos,
   // Someone listens for the visual viewport's `resize`, which scrollbars that
   // come or go cause.
   kVisualViewport,

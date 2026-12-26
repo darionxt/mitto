@@ -527,17 +527,23 @@ bool IsStackingContext(const LayoutObject& object) {
 }
 
 bool IsStacked(const LayoutObject& object) {
-  // A replaced box of the normal flow that starts a stacking context is not
-  // stacked, which only one of SVG would be.
   return object.Style().GetPosition() != EPosition::kStatic ||
-         IsStackingContext(object);
+         (IsStackingContext(object) &&
+          !object.IsReplacedNormalFlowStackingContext());
 }
 
 PaintLayerType LayerTypeRequired(const LayoutObject& object) {
+  // LayoutSVGBlock::LayerTypeRequired() and LayoutSVGInline's.
+  if (object.IsSVGChild()) {
+    return kNoPaintLayer;
+  }
   if (object.IsBox()) {
     // LayoutBox::LayerTypeRequired(). Nothing overscrolls here.
     if (IsStacked(object) ||
-        object.Style().BackfaceVisibility() == EBackfaceVisibility::kHidden) {
+        object.Style().BackfaceVisibility() == EBackfaceVisibility::kHidden ||
+        // A normal flow replaced stacking context is not stacked by itself,
+        // but needs a PaintLayer to manage stacked children.
+        object.IsReplacedNormalFlowStackingContext()) {
       return kNormalPaintLayer;
     }
     if (object.HasNonVisibleOverflow() && !object.IsLayoutReplaced()) {
