@@ -20,6 +20,7 @@
 #include "mitto/test/unit_test.h"
 #include "ui/gfx/geometry/point.h"
 #include "ui/gfx/geometry/point_f.h"
+#include "ui/gfx/geometry/size.h"
 #include "ui/gfx/geometry/vector2d.h"
 
 namespace mitto {
@@ -125,6 +126,19 @@ TEST(MachineMouseTest, GoesToAnotherWindow) {
   // The popup closes with the mouse in it, so nothing leaves it.
   mouse.OnWindowClosed(kPopup);
   EXPECT_EQ(Move(mouse, kWindow, 5, 5), "1 move 5,5");
+}
+
+TEST(MachineMouseTest, SaysWhereItIsInAWindow) {
+  MachineMouse mouse;
+  mouse.SetDisplay(MachineMouse::Display::Of(StartOf(1.5)));
+  // A viewport of 1630.5 by 1066.5 pixels has a part of the last ones.
+  EXPECT_TRUE(mouse.ViewportInPixels() == gfx::Size(1631, 1067));
+  EXPECT_TRUE(!mouse.PlaceIn(kWindow));
+  Move(mouse, kWindow, 40, 60);
+  EXPECT_TRUE(mouse.PlaceIn(kWindow) == gfx::Point(40, 60));
+  EXPECT_TRUE(!mouse.PlaceIn(kPopup));
+  Move(mouse, kWindow, -1, 60);
+  EXPECT_TRUE(!mouse.PlaceIn(kWindow));
 }
 
 TEST(MachineMouseTest, IsAtAPlaceOnTheScreen) {
