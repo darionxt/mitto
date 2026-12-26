@@ -463,6 +463,32 @@ def _text_cases() -> Iterator[Case]:
         "@container (min-width: 15ch) { .c p { width: 7px } } #own { width: calc(0ch + 200px) } #inner p { height: 1ch }</style>"
         "<div class=c id=fixed><p></p></div><div class=c id=own><p></p></div><div class=c id=inner><p></p></div>",
     )
+    # The same, but the first layout finds the query false, as the elements come after the wider font.
+    yield Case(
+        "text-units-of-a-container-query-that-fails-first",
+        "const read = () => ['fixed', 'inner'].map((id) => document.getElementById(id).firstElementChild.offsetWidth);"
+        "const put = async (name) => { document.fonts.clear(); document.fonts.add(await face('x', name)); };"
+        "await put('whole'); document.body.innerHTML ="
+        "'<div class=c id=fixed><p></p></div><div class=c id=inner><p></p></div>'; const seen = [read()];"
+        "await put('half'); seen.push(read()); fixed.style.color = inner.style.color = 'red'; seen.push(read());"
+        "fixed.style.fontSize = inner.style.fontSize = '20.5px'; seen.push(read()); return seen;",
+        "<style>.c { container-type: inline-size; width: 200px; font: 20px x } .c p { width: 1px; height: 1px; margin: 0 }"
+        "@container (min-width: 15ch) { .c p { width: 7px } } #inner p { height: 1ch }</style>",
+    )
+    # 9lh are 180 pixels, then 270. Only `both` has an element that asks for them, `one` asks for 15ch alone.
+    yield Case(
+        "text-units-of-a-container-query-with-a-line-height",
+        "const read = () => [...document.querySelectorAll('p')].map((p) => p.offsetWidth);"
+        "const put = async (name) => { document.fonts.clear(); document.fonts.add(await face('x', name)); };"
+        "await put('half'); document.body.innerHTML ="
+        "'<div class=c id=both><p class=ch></p><p class=lh></p></div><div class=c id=one><p class=ch></p></div>';"
+        "const seen = [read()]; await put('whole'); seen.push(read());"
+        "for (const height of ['30px', '20px']) { both.style.lineHeight = one.style.lineHeight = height; seen.push(read()); }"
+        "return seen;",
+        "<style>.c { container-type: inline-size; width: 200px; font: 20px/20px x } .c p { width: 1px; height: 1px; margin: 0 }"
+        "@container (min-width: 15ch) { .c .ch { width: 7px } } @container (min-width: 9lh) { .c .lh { width: 7px } }"
+        "</style>",
+    )
     # Whole pixels, as platforms round the advances of other sizes in ways of their own.
     yield Case(
         "text-size-adjusted",
