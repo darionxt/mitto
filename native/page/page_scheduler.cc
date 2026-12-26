@@ -239,7 +239,8 @@ PageScheduler::PageScheduler() {
       idle_helper_.get(),
       base::BindRepeating(&PageScheduler::SetTasksDeferred,
                           base::Unretained(this), /*deferred=*/false));
-  // FrameSchedulerImpl::ComputeCanBeDeferredForRendering(): all but DevTools'.
+  // FrameSchedulerImpl::ComputeCanBeDeferredForRendering(): all but DevTools',
+  // and the idle queue, as MainThreadSchedulerImpl makes it.
   for (size_t i = 0; i < kFrameQueueCount; ++i) {
     if (static_cast<FrameQueue>(i) != FrameQueue::kInspector) {
       deferrable_queues_.push_back(frame_queues_[i]->CreateQueueEnabledVoter());
@@ -248,6 +249,7 @@ PageScheduler::PageScheduler() {
   for (const TaskQueue::Handle& queue : web_scheduling_queues_) {
     deferrable_queues_.push_back(queue->CreateQueueEnabledVoter());
   }
+  deferrable_queues_.push_back(idle_queue_->CreateQueueEnabledVoter());
   input_response_timer_.SetTaskRunner(control_queue_->task_runner());
   CHECK(!EventLoop::Get());
   EventLoop::Set(this);

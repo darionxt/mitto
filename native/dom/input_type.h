@@ -254,6 +254,8 @@ class InputType : public cppgc::GarbageCollected<InputType> {
   virtual void HandleKeyupEvent(KeyboardEvent& event);
   // The search event of a search field, and nothing of another type.
   virtual void DispatchSearchEvent();
+  // InputTypeView's, before the element's blur event.
+  virtual void HandleBlurEvent() {}
   // Whether `event`, which nothing has handled, submits the element's form, as
   // Enter's keypress does.
   virtual bool ShouldSubmitImplicitly(const Event& event) const;

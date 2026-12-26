@@ -67,6 +67,12 @@ void BaseCheckableInputType::HandleKeypressEvent(KeyboardEvent& event) {
   }
 }
 
+void BaseCheckableInputType::HandleBlurEvent() {
+  // Blink keeps the control of an active label active. No key makes a label
+  // active, and a Page has no mouse yet.
+  GetElement().SetActive(false);
+}
+
 InputType::ValueMode BaseCheckableInputType::GetValueMode() const {
   return ValueMode::kDefaultOn;
 }
