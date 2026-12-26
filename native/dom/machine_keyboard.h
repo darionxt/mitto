@@ -1,3 +1,10 @@
+// Copyright 2018 The Chromium Authors
+// Copyright 2016 The Chromium Authors
+// Copyright 2011 The Chromium Authors
+// Copyright 2012 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The keyboard of a Page's Machine: which keys are down and which locks are on,
 // and what Chrome's browser process on Windows sends the renderer as a key goes
 // down or comes up. The browser reads the modifiers of each message as Windows

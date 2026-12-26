@@ -1,3 +1,7 @@
+// Copyright 2017 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // A key's event as Chrome's browser process sends it to the renderer, which
 // makes a KeyboardEvent of it: Blink's WebKeyboardEvent, with the code and the
 // key as the page reads them in place of the browser's numbers for them.
