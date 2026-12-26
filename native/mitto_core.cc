@@ -2717,16 +2717,16 @@ int32_t mitto_page_next_event(MittoPage* page,
   event->level = next.level;
   event->outcome = next.outcome;
   if (next.type == MITTO_PAGE_EVENT_LOCATED) {
-    event->place = {.viewport_width = next.places.viewport_width,
-                    .viewport_height = next.places.viewport_height,
-                    .mouse_x = next.places.mouse_x,
-                    .mouse_y = next.places.mouse_y,
-                    .area_x = next.places.area_x,
-                    .area_y = next.places.area_y,
-                    .area_width = next.places.area_width,
-                    .area_height = next.places.area_height,
-                    .scroll_x = next.places.scroll_x,
-                    .scroll_y = next.places.scroll_y};
+    event->place = {.viewport_width = next.places.viewport.x,
+                    .viewport_height = next.places.viewport.y,
+                    .mouse_x = next.places.mouse.x,
+                    .mouse_y = next.places.mouse.y,
+                    .area_x = next.places.area.x,
+                    .area_y = next.places.area.y,
+                    .area_width = next.places.area_size.x,
+                    .area_height = next.places.area_size.y,
+                    .scroll_x = next.places.scroll.x,
+                    .scroll_y = next.places.scroll.y};
   }
   if (next.type == MITTO_PAGE_EVENT_NAVIGATED) {
     event->status = next.status;

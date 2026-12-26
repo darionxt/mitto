@@ -234,13 +234,13 @@ void InputReceiver::Locate(uint64_t call,
   located.outcome = found->outcome;
   located.places = found->places;
   located.message = std::move(found->message);
-  located.places.viewport_width =
+  located.places.viewport.x =
       std::min(locate.viewport.width(), kMaxLocatedViewport);
-  located.places.viewport_height =
+  located.places.viewport.y =
       std::min(locate.viewport.height(), kMaxLocatedViewport);
   if (locate.mouse) {
-    located.places.mouse_x = locate.mouse->x();
-    located.places.mouse_y = locate.mouse->y();
+    located.places.mouse.x = locate.mouse->x();
+    located.places.mouse.y = locate.mouse->y();
   }
   runner_->Settle(EncodeLocated(located));
 }
@@ -276,6 +276,10 @@ std::optional<PageLocated> InputReceiver::FindPlace(
          base::StrCat({"nothing shows of the element that matches '",
                        locate.selector, "', wherever the wheel scrolls"})});
   }
+  located.places.area.x = place->area.x();
+  located.places.area.y = place->area.y();
+  located.places.area_size.x = place->area.width();
+  located.places.area_size.y = place->area.height();
   if (place->scroll.IsZero() && locate.mouse &&
       place->area.Contains(*locate.mouse)) {
     if (const std::optional<std::u16string> cover =
@@ -286,12 +290,8 @@ std::optional<PageLocated> InputReceiver::FindPlace(
                                  locate.selector, "' where the mouse is"})});
     }
   }
-  located.places.area_x = place->area.x();
-  located.places.area_y = place->area.y();
-  located.places.area_width = place->area.width();
-  located.places.area_height = place->area.height();
-  located.places.scroll_x = place->scroll.x();
-  located.places.scroll_y = place->scroll.y();
+  located.places.scroll.x = place->scroll.x();
+  located.places.scroll.y = place->scroll.y();
   return located;
 }
 

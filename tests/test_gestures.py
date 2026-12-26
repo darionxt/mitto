@@ -288,6 +288,17 @@ def test_an_element_below_is_scrolled_to(gestures: Gestures, page: _Page, y: int
     assert page.names() == ["wheel -120", "move"]
 
 
+def test_a_box_that_keeps_the_wheel_lets_go_of_it(gestures: Gestures, page: _Page) -> None:
+    page.areas["#below"], page.height, page.notch = Area(400, 9000, 300, 60), 20_000, 0
+    with pytest.raises(PageInputError):
+        page.carry_out(gestures.click("#below"))
+    # Behind each turn that scrolled nothing comes a wait that is longer than Windows' and Chrome's 500 ms.
+    turns = [at for name, at in page.log if name == "wheel 120"]
+    assert len(turns) == 30
+    assert turns[10] > 0.5
+    assert turns[20] > 0.5
+
+
 def test_an_element_that_no_wheel_brings_is_refused(gestures: Gestures, page: _Page) -> None:
     page.areas["#below"] = Area(400, 9000, 300, 60)
     page.height, page.notch = 20_000, 0

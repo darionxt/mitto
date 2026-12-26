@@ -163,22 +163,24 @@ struct PageLocate {
   std::string selector;
 };
 
+struct PagePoint {
+  int32_t x = 0;
+  int32_t y = 0;
+};
+
 // Where things are in a window's viewport, from its top left corner, all in the
 // pixels of the display.
 struct PagePlaces {
-  int32_t viewport_width = 0;
-  int32_t viewport_height = 0;
-  // The mouse, or -1,-1 while it is outside the viewport.
-  int32_t mouse_x = -1;
-  int32_t mouse_y = -1;
-  // What shows of the element, or of the box that has to scroll to show it.
-  int32_t area_x = 0;
-  int32_t area_y = 0;
-  int32_t area_width = 0;
-  int32_t area_height = 0;
+  // Its width and height.
+  PagePoint viewport;
+  // Outside the viewport it is at -1,-1.
+  PagePoint mouse = {.x = -1, .y = -1};
+  // The top left corner of what shows of the element, or of the box that has to
+  // scroll to show it, and its width and height.
+  PagePoint area;
+  PagePoint area_size;
   // How far that box has to scroll to the right and down.
-  int32_t scroll_x = 0;
-  int32_t scroll_y = 0;
+  PagePoint scroll;
 };
 
 // The longest side of a viewport that a kLocated has, so that a kMouseMove goes
@@ -189,8 +191,8 @@ struct PageLocated {
   uint64_t call = 0;
   // kPlayed for an element that shows, or that the wheel brings into view.
   PageInputOutcome outcome = PageInputOutcome::kPlayed;
-  // With another outcome than kPlayed without an area, and without anything
-  // for kWindowClosed.
+  // With an area for kPlayed and kCovered alone, and without anything for
+  // kWindowClosed.
   PagePlaces places;
   // Why the outcome is not kPlayed, and nothing for kPlayed.
   std::string message;

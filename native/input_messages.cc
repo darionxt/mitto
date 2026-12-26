@@ -81,10 +81,10 @@ std::optional<std::string> ReadMouseWheel(MessageReader& reader,
 // The numbers of `places` in the order that a kLocated has them.
 template <typename Places>
 auto NumbersOf(Places& places) {
-  return std::to_array({&places.viewport_width, &places.viewport_height,
-                        &places.mouse_x, &places.mouse_y, &places.area_x,
-                        &places.area_y, &places.area_width, &places.area_height,
-                        &places.scroll_x, &places.scroll_y});
+  return std::to_array({&places.viewport.x, &places.viewport.y, &places.mouse.x,
+                        &places.mouse.y, &places.area.x, &places.area.y,
+                        &places.area_size.x, &places.area_size.y,
+                        &places.scroll.x, &places.scroll.y});
 }
 
 // Whether a mouse can go anywhere in what `places` says.
@@ -93,14 +93,14 @@ bool ArePlacesInViewport(const PagePlaces& places) {
     return start >= 0 && size >= 0 && start <= viewport &&
            size <= viewport - start;
   };
-  const bool has_mouse = is_within(places.mouse_x, 1, places.viewport_width) &&
-                         is_within(places.mouse_y, 1, places.viewport_height);
-  return places.viewport_width >= 0 && places.viewport_height >= 0 &&
-         std::max(places.viewport_width, places.viewport_height) <=
+  const bool has_mouse = is_within(places.mouse.x, 1, places.viewport.x) &&
+                         is_within(places.mouse.y, 1, places.viewport.y);
+  return places.viewport.x >= 0 && places.viewport.y >= 0 &&
+         std::max(places.viewport.x, places.viewport.y) <=
              kMaxLocatedViewport &&
-         (has_mouse || (places.mouse_x == -1 && places.mouse_y == -1)) &&
-         is_within(places.area_x, places.area_width, places.viewport_width) &&
-         is_within(places.area_y, places.area_height, places.viewport_height);
+         (has_mouse || (places.mouse.x == -1 && places.mouse.y == -1)) &&
+         is_within(places.area.x, places.area_size.x, places.viewport.x) &&
+         is_within(places.area.y, places.area_size.y, places.viewport.y);
 }
 
 // Whether `outcome` is one of a kLocate.
@@ -397,11 +397,14 @@ base::expected<PageLocated, std::string> ReadLocatedPayload(
   if (!ArePlacesInViewport(places)) {
     return base::unexpected("an element's place outside the viewport");
   }
-  const bool has_area = places.area_width > 0 && places.area_height > 0;
-  const bool is_empty = !places.area_x && !places.area_y &&
-                        !places.area_width && !places.area_height &&
-                        !places.scroll_x && !places.scroll_y;
-  if (located.outcome == PageInputOutcome::kPlayed ? !has_area : !is_empty) {
+  const bool has_area = places.area_size.x > 0 && places.area_size.y > 0;
+  const bool is_empty = !places.area.x && !places.area.y &&
+                        !places.area_size.x && !places.area_size.y;
+  const bool shows = located.outcome == PageInputOutcome::kPlayed ||
+                     located.outcome == PageInputOutcome::kCovered;
+  const bool scrolls = places.scroll.x || places.scroll.y;
+  if ((shows ? !has_area : !is_empty) ||
+      (scrolls && located.outcome != PageInputOutcome::kPlayed)) {
     return base::unexpected(
         "an element's place whose area does not match its outcome");
   }

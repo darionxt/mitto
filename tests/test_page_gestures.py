@@ -65,7 +65,7 @@ _CLICKED: Mapping[str, tuple[str, str]] = {
         "c",
     ),
     "a transformed one": (
-        '<div id="c" style="width: 50px; height: 50px; translate: 500px 300px; rotate: 45deg; scale: 3"></div>',
+        '<div id="c" style="width: 50px; height: 50px; translate: 500px 300px; rotate: 20deg; scale: 3"></div>',
         "c",
     ),
     "one that half shows": (
@@ -251,6 +251,17 @@ def test_the_mouse_comes_from_outside_and_stays_where_it_was(page: Any) -> None:
 
 def test_an_element_that_moves_away_once_is_followed(page: Any) -> None:
     page.evaluate("a.addEventListener('mouseover', () => { a.style.left = '900px'; b.remove(); }, {once: true}); 0")
+    page.click("#a", timeout=_TIMEOUT)
+    assert _taken(page) == _clicked("a")
+
+
+def test_what_covers_one_place_of_an_element_does_not_keep_the_mouse_from_another(page: Any) -> None:
+    page.mouse.move([(302, 220, 0)], timeout=_TIMEOUT)
+    page.evaluate(
+        "a.insertAdjacentHTML('afterend', '<div id=veil style=\"position: absolute; top: 200px; left: 300px; "
+        "width: 6px; height: 40px\"></div>'); 0",
+        timeout=_TIMEOUT,
+    )
     page.click("#a", timeout=_TIMEOUT)
     assert _taken(page) == _clicked("a")
 

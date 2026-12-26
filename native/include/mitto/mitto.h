@@ -249,7 +249,7 @@ typedef struct MittoPagePlace {
   int32_t mouse_y;
   // What shows of the element, or if `scroll_x` or `scroll_y` is not 0, of the
   // box that has to scroll to show it. Empty with an outcome other than
-  // MITTO_PAGE_INPUT_PLAYED.
+  // MITTO_PAGE_INPUT_PLAYED and MITTO_PAGE_INPUT_COVERED.
   int32_t area_x;
   int32_t area_y;
   int32_t area_width;

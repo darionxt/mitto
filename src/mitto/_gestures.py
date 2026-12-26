@@ -30,6 +30,8 @@ _MOST_VAIN_TURNS = 3
 _MOST_CHASES = 5
 _MOST_SCROLL_NOTCHES = 1_000
 _MOST_CLICKS = 10
+# The box that a turn of the wheel scrolls keeps the turns that follow it within this time, whatever is under the mouse.
+_SAME_SCROLL_SECONDS = 0.5
 # What stands for the page while a gesture goes to a place, and asks where the mouse is alone.
 _ANY_ELEMENT = ":root"
 
@@ -173,7 +175,7 @@ class Gestures:
             return place
         chases = vain_turns = 0
         left = math.inf
-        scrolled = False
+        turned_over: Area | None = None
         while True:
             seen = yield from self._look(target)
             # The mouse may have been there before, over what covers the element in that place alone.
@@ -184,15 +186,17 @@ class Gestures:
                 vain_turns = vain_turns + 1 if left >= before else 0
                 if vain_turns == _MOST_VAIN_TURNS:
                     raise PageInputError(f"the wheel does not scroll the element that matches {target!r} into view")
-                yield from self._scroll_towards(seen)
-                scrolled = True
+                # Another box than the last one, or one that did not scroll, takes a turn of its own.
+                waits = turned_over is not None and (turned_over != seen.area or vain_turns > 0)
+                yield from self._scroll_towards(seen, lead=_SAME_SCROLL_SECONDS + self._hand.look() if waits else 0.0)
+                turned_over = seen.area
                 continue
             if seen.outcome is PageInputOutcome.PLAYED and seen.mouse in seen.area:
                 return seen.mouse
             if chases == _MOST_CHASES:
                 raise PageInputError(f"the element that matches {target!r} moves away from the mouse")
             # A person has to see what has moved before the hand can go there.
-            lead = self._hand.look() if scrolled or chases else 0.0
+            lead = self._hand.look() if turned_over or chases else 0.0
             yield from self._go(seen, self._hand.aim(seen.area), seen.area, lead=lead)
             chases += 1
 
@@ -238,8 +242,11 @@ class Gestures:
         width, height = seen.viewport
         return Screen(width, height, self._scale)
 
-    def _scroll_towards(self, seen: PageLocated) -> Gesture:
-        """Turn the wheel over the box that has to scroll, whose part that shows is the area that has been `seen`."""
+    def _scroll_towards(self, seen: PageLocated, *, lead: float = 0.0) -> Gesture:
+        """Turn the wheel over the box that has to scroll, whose part that shows is the area that has been `seen`.
+
+        `lead` are the seconds to wait before the first turn.
+        """
         after = seen.mouse not in seen.area
         if after:
             yield from self._go(seen, self._hand.aim(seen.area), seen.area)
@@ -247,7 +254,7 @@ class Gestures:
         distance = dy or dx
         notches = min(max(round(abs(distance) / (_NOTCH_PIXELS * self._scale)), 1), _MOST_NOTCHES)
         turns = self._hand.turn(notches if distance > 0 else -notches, sideways=not dy)
-        yield from _played(Play(hand_samples(turns), after=after))
+        yield from _played(Play(hand_samples(turns, lead=lead), after=after))
 
     def _go(self, seen: PageLocated, place: Place, area: Area | None, *, lead: float = 0.0) -> Gesture:
         """Move the mouse from where it has been `seen` to `place`, or from outside if it is not in the viewport."""
