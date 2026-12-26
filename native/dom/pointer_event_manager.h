@@ -60,6 +60,11 @@ class PointerEventManager final
   void SendMouseAndPointerBoundaryEvents(Element* entered_element,
                                          const WebMouseEvent& mouse_event);
 
+  // RemoveLastMousePosition(), once the mouse has left the document.
+  void RemoveLastMousePosition() {
+    pointer_event_factory_.RemoveLastPosition();
+  }
+
   // `event` at `target`, unless that is null, or, with `check_for_listener`,
   // has no listener for it itself.
   WebInputEventResult DispatchPointerEvent(Node* target,
