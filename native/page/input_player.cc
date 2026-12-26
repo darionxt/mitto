@@ -8,6 +8,7 @@
 #include "base/location.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
+#include "base/task/sequenced_task_runner.h"
 #include "base/types/expected.h"
 #include "mitto/dom/pending_user_input.h"
 #include "ui/gfx/geometry/point.h"
@@ -51,7 +52,8 @@ struct InputPlayer::Playing {
 };
 
 InputPlayer::InputPlayer(base::RepeatingCallback<void(InputStep)> post)
-    : post_(std::move(post)) {}
+    : post_(std::move(post)),
+      timer_(base::SequencedTaskRunner::GetCurrentDefault()) {}
 
 InputPlayer::~InputPlayer() = default;
 
@@ -146,11 +148,14 @@ void InputPlayer::Run() {
         last_ + base::Microseconds(playing_->next->wait);
     const base::TimeTicks now = base::TimeTicks::Now();
     if (due > now) {
-      const bool long_wait = due - now > kLongWait;
-      timer_.Start(FROM_HERE, long_wait ? due - kLongWait / 2 : due,
-                   base::BindOnce(&InputPlayer::Run, base::Unretained(this)),
-                   long_wait ? base::subtle::DelayPolicy::kFlexiblePreferEarly
-                             : base::subtle::DelayPolicy::kPrecise);
+      base::OnceClosure run =
+          base::BindOnce(&InputPlayer::Run, base::Unretained(this));
+      if (due - now > kLongWait) {
+        long_wait_timer_.Start(FROM_HERE, due - kLongWait / 2, std::move(run),
+                               base::subtle::DelayPolicy::kFlexiblePreferEarly);
+      } else {
+        timer_.Start(FROM_HERE, due, std::move(run));
+      }
       return;
     }
     last_ = std::max(due, now - kTimerSlack);
@@ -324,6 +329,7 @@ void InputPlayer::Refuse(PageInputOutcome outcome, std::string why) {
 
 void InputPlayer::Skip() {
   timer_.Stop();
+  long_wait_timer_.Stop();
   const auto skip = [&](const InputSample& sample) {
     if (sample.kind == InputSampleKind::kKeyUp &&
         playing_->down.erase(sample.key)) {

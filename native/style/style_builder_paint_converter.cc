@@ -151,6 +151,8 @@ bool SameShape(const CssValue& shape, const CssValue& other) {
            base::ValuesEquivalent(command.arc.angle, other_command.arc.angle) &&
            base::ValuesEquivalent(command.arc.radius,
                                   other_command.arc.radius) &&
+           base::ValuesEquivalent(command.arc.added_radius,
+                                  other_command.arc.added_radius) &&
            command.arc.is_large == other_command.arc.is_large &&
            command.arc.is_clockwise == other_command.arc.is_clockwise;
   };

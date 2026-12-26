@@ -78,11 +78,12 @@ namespace {
 
 using layout_tree_builder_traversal::HasDisplayContentsStyle;
 
-// What Blink's TextIteratorBehavior has that differs between the two uses.
+// What Blink's TextIteratorBehavior has that differs between the uses.
 struct TextIteratorBehavior {
   bool skips_unselectable_content = false;
   bool emits_characters_between_all_visible_positions = false;
   bool emits_small_x_for_text_security = false;
+  bool emits_original_text = false;
 };
 
 constexpr TextIteratorBehavior kSelectionToString = {
@@ -90,6 +91,7 @@ constexpr TextIteratorBehavior kSelectionToString = {
 constexpr TextIteratorBehavior kCaretText = {
     .emits_characters_between_all_visible_positions = true,
     .emits_small_x_for_text_security = true};
+constexpr TextIteratorBehavior kOriginalText = {.emits_original_text = true};
 
 // The node that `node` is in, where a shadow root is in its host.
 template <typename Strategy>
@@ -669,6 +671,11 @@ bool TextIterator<Strategy>::HandleRemainingTextRuns() {
       small_x_.assign(length, u'x');
       text = small_x_;
     }
+    if (behavior_.emits_original_text) {
+      text =
+          std::u16string_view(static_cast<const CharacterData*>(node_)->Data())
+              .substr(unit.DOMStart(), unit.DOMEnd() - unit.DOMStart());
+    }
     EmitText(text, PositionType::kInText, unit.DOMStart());
     return true;
   }
@@ -961,6 +968,10 @@ std::u16string PlainText(const EphemeralRange& range) {
          &TreeScopeOf(*range.StartPosition().ComputeContainerNode()) ==
              &TreeScopeOf(*range.EndPosition().ComputeContainerNode()));
   return PlainTextWith(range, kSelectionToString);
+}
+
+std::u16string OriginalText(const EphemeralRange& range) {
+  return PlainTextWith(range, kOriginalText);
 }
 
 std::u16string CaretText(const EphemeralRangeInFlatTree& range) {
