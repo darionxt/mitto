@@ -169,6 +169,8 @@ void ApplyInterpolationStack(base::span<const Interpolation* const> stack,
     DCHECK(interpolation->DependsOnUnderlyingValue());
     InterpolatedValue current =
         Interpolate(*interpolation, types, underlying, environment);
+    // As in Blink, where none of these has a value, as at a neutral keyframe of
+    // a discrete property, the first interpolation does not apply either.
     if (!current.value) {
       continue;
     }

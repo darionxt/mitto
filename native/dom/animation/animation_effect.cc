@@ -93,6 +93,7 @@ void AnimationEffect::Attach(Animation& animation) {
 
 void AnimationEffect::Detach() {
   DCHECK(animation_);
+  // Its timing stays as it was last calculated, as in Blink.
   animation_ = nullptr;
 }
 
@@ -107,6 +108,7 @@ void AnimationEffect::UpdateInheritedTime(
     std::optional<AnimationTimeDelta> time,
     double playback_rate,
     TimingUpdateReason reason) {
+  // As in Blink, another playback rate alone changes nothing.
   if (!needs_update_ && last_update_time_ == time) {
     return;
   }

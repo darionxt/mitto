@@ -74,6 +74,8 @@ InterpolationValue CssColorInterpolationType::MaybeConvertValue(
   const auto* const identifier = DynamicTo<CssIdentifierValue>(&value);
   if (identifier && identifier->value_id() == CssValueId::kCurrentcolor &&
       environment.property().id() == CssPropertyId::kColor) {
+    // As in Blink, a function with currentcolor in it does not come here, and
+    // takes the element's own color.
     const ComputedStyle* const parent_style = environment.ParentStyle();
     return parent_style ? MaybeConvertStyle(*parent_style, environment)
                         : InterpolationValue();

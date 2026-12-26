@@ -95,6 +95,8 @@ ActiveInterpolations ElementAnimations::ActiveInterpolationsOf(
     for (const Interpolation& interpolation : effect->Interpolations()) {
       result.Add(interpolation);
     }
+    // As in Blink, one that does nothing now is not among them, and then those
+    // above it count too.
     if (effect == last) {
       break;
     }
