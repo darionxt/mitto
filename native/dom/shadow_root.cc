@@ -79,6 +79,8 @@
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/v8_shadow_root.h"
 #include "mitto/dom/adopted_style_sheet_list.h"
+#include "mitto/dom/animation/animation.h"
+#include "mitto/dom/animation/document_animations.h"
 #include "mitto/dom/attr.h"
 #include "mitto/dom/child_list_mutation_scope.h"
 #include "mitto/dom/custom_element_registry.h"
@@ -479,6 +481,10 @@ std::u16string ShadowRoot::GetHTML(
 
 Element* ShadowRoot::ActiveElement() const {
   return GetDocument().AdjustedFocusedElementIn(*this);
+}
+
+std::vector<Animation*> ShadowRoot::GetAnimations() {
+  return GetDocument().GetDocumentAnimations().GetAnimations(*this);
 }
 
 StyleSheetList* ShadowRoot::StyleSheets() {
