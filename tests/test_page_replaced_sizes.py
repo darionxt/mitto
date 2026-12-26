@@ -23,6 +23,9 @@ import mitto
 from mitto import _native
 from tests.local_server import QuietServer
 
+# The recording's display has a scale of 1. At another, borders and the sizes of frames are whole pixels of the display
+# and no whole CSS pixels.
+_MACHINE = mitto.Machine.draw(seed=1, display_width=1920, display_height=1080, scale=1.0)
 # Longer than the page's load and the cases' frames take, even on a busy runner.
 _TIMEOUT_SECONDS = 120.0
 _TESTS = Path(__file__).resolve().parent
@@ -60,7 +63,7 @@ def cases() -> dict[str, str]:
     thread.start()
     try:
         url = f"http://127.0.0.1:{server.server_port}/page"
-        with mitto.Session() as session, session._open_page(url, timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
+        with mitto.Session(machine=_MACHINE) as session, session._open_page(url, timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
             result = page.evaluate(_CASES, timeout=_TIMEOUT_SECONDS)
     finally:
         server.shutdown()
