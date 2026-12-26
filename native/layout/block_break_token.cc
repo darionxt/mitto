@@ -6,6 +6,7 @@
 
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/layout/box_fragment_builder.h"
+#include "mitto/layout/multicol_break_token_data.h"
 
 namespace mitto {
 
@@ -25,11 +26,15 @@ const BlockBreakToken* BlockBreakToken::CreateBreakBefore(
 BlockBreakToken::BlockBreakToken(PassKey, BoxFragmentBuilder* builder)
     : BreakToken(builder->node_),
       box_(builder->node_.GetLayoutBox()),
+      data_(builder->break_token_data_),
       child_break_tokens_(builder->child_break_tokens_),
       consumed_block_size_(builder->consumed_block_size_),
       sequence_number_(builder->sequence_number_),
+      is_caused_by_column_spanner_(builder->FoundColumnSpanner()),
       is_at_block_end_(builder->is_at_block_end_),
-      has_seen_all_children_(builder->has_seen_all_children_) {}
+      has_seen_all_children_(builder->has_seen_all_children_),
+      has_unpositioned_list_marker_(
+          static_cast<bool>(builder->GetUnpositionedListMarker())) {}
 
 BlockBreakToken::BlockBreakToken(PassKey,
                                  LayoutInputNode node,
@@ -37,7 +42,8 @@ BlockBreakToken::BlockBreakToken(PassKey,
     : BreakToken(node),
       box_(node.GetLayoutBox()),
       is_break_before_(true),
-      is_forced_break_(is_forced_break) {}
+      is_forced_break_(is_forced_break),
+      has_unpositioned_list_marker_(node.IsListItem()) {}
 
 bool BlockBreakToken::IsInParallelFlow() const {
   return IsAtBlockEnd();
@@ -45,6 +51,7 @@ bool BlockBreakToken::IsInParallelFlow() const {
 
 void BlockBreakToken::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(box_);
+  visitor->Trace(data_);
   visitor->Trace(child_break_tokens_);
   BreakToken::Trace(visitor);
 }

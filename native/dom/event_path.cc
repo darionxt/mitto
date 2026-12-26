@@ -463,6 +463,15 @@ void EventPath::AdjustForReferenceTarget(Node& target, EventTarget* source) {
   AdjustForRelatedTarget(target, related_target);
 }
 
+void EventPath::AdjustForDisabledFormControl() {
+  for (size_t i = 0; i < size(); ++i) {
+    if (at(i).GetNode().IsDisabledFormControl()) {
+      Shrink(i);
+      return;
+    }
+  }
+}
+
 // static
 Node& EventPath::Retarget(const Node& context_root, Node& target) {
   Node& target_root = TreeScopeRootOf(target);

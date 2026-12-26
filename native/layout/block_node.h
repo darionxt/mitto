@@ -23,7 +23,9 @@
 namespace mitto {
 
 class BlockBreakToken;
+class ColumnSpannerPath;
 class ConstraintSpace;
+class EarlyBreak;
 class InlineNode;
 class LayoutResult;
 class PhysicalBoxFragment;
@@ -45,7 +47,9 @@ class BlockNode : public LayoutInputNode {
 
   const LayoutResult* Layout(
       const ConstraintSpace& constraint_space,
-      const BlockBreakToken* break_token = nullptr) const;
+      const BlockBreakToken* break_token = nullptr,
+      const EarlyBreak* early_break = nullptr,
+      const ColumnSpannerPath* column_spanner_path = nullptr) const;
 
   // This method is just for use within the |SimplifiedLayoutAlgorithm|.
   //
@@ -151,9 +155,6 @@ class BlockNode : public LayoutInputNode {
   void StoreResultInLayoutBox(const LayoutResult*,
                               const BlockBreakToken*,
                               bool clear_trailing_results = false) const;
-
-  // Tells the boxes in the fragment where in this one they are.
-  void UpdateChildLocations(const PhysicalBoxFragment& fragment) const;
 
   // Sets the margins of the box on a fragment of it, and on a box in a grid
   // what the percentages of its margins and padding are of.

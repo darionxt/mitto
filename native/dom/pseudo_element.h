@@ -87,11 +87,17 @@ class LayoutObject;
 // CSSPseudoElement, such as "::before", without what is in its parentheses.
 std::u16string_view PseudoElementTagName(PseudoId pseudo_id);
 
-class PseudoElement final : public Element {
+class PseudoElement : public Element {
  public:
   PseudoElement(Element& originating_element, PseudoId pseudo_id);
 
   PseudoId GetPseudoId() const override;
+
+  // Whether it stays, if anything animates it, though its last style gave it no
+  // box: that is so where an animation hides it, but not where it would have no
+  // box without one either, or has no `content`.
+  bool StaysWithoutBox() const { return stays_without_box_; }
+  void SetStaysWithoutBox(bool stays) { stays_without_box_ = stays; }
 
   // The style of its box, for `style`, the one that it has itself. One in
   // `display: contents` has a box all the same, which no script sees, so that
@@ -99,8 +105,9 @@ class PseudoElement final : public Element {
   scoped_refptr<const ComputedStyle> LayoutStyle(
       const ComputedStyle& style) const;
 
-  // Makes the boxes of what its `content` gives, in its own box. A backdrop
-  // shows none, and a marker may have a text instead, which BoxTree gives it.
+  // Makes the boxes of what its `content` gives, in its own box. A backdrop and
+  // a first letter show none, and a marker may have a text instead, which
+  // BoxTree gives it.
   void AttachContent();
   // Whether its box shows a counter(), or has one in the alternative text of
   // its `content`. Then those of the document are counted again once the box is
@@ -109,6 +116,7 @@ class PseudoElement final : public Element {
 
  private:
   const PseudoId pseudo_id_;
+  bool stays_without_box_ = false;
 };
 
 // Node::kElementChildPseudoOrder: where the boxes of an element's
@@ -137,6 +145,8 @@ class PseudoElementData final
   // By kElementChildPseudoOrder.
   std::array<cppgc::Member<PseudoElement>, kElementChildPseudoOrder.size()>
       elements_;
+  // ::first-letter, which is no child: its box goes where its text is.
+  cppgc::Member<PseudoElement> first_letter_;
 };
 
 // Whether pseudo-elements can have their boxes in this one, which those of

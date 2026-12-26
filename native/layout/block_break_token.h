@@ -24,6 +24,7 @@ namespace mitto {
 
 class BoxFragmentBuilder;
 class LayoutBox;
+class MulticolBreakTokenData;
 
 // Represents a break token for a block node.
 class BlockBreakToken final : public BreakToken {
@@ -57,6 +58,9 @@ class BlockBreakToken final : public BreakToken {
   // Returns the block node associated with this break token.
   BlockNode InputNode() const { return BlockNode(box_.Get()); }
 
+  // Data specific to the layout algorithm, if it has kept any.
+  const MulticolBreakTokenData* TokenData() const { return data_.Get(); }
+
   // A unique identifier for a fragment that generates a break token. This is
   // unique within the generating layout input node. The break token of the
   // first fragment gets 0, then second 1, and so on. Note that we don't "count"
@@ -75,6 +79,8 @@ class BlockBreakToken final : public BreakToken {
   bool IsBreakBefore() const { return is_break_before_; }
 
   bool IsForcedBreak() const { return is_forced_break_; }
+
+  bool IsCausedByColumnSpanner() const { return is_caused_by_column_spanner_; }
 
   // Return true if all children have been "seen". When we have reached this
   // point, and resume layout in a fragmentainer, we should only process child
@@ -106,6 +112,11 @@ class BlockBreakToken final : public BreakToken {
   // negative top margin) will be put into that column, not the next.
   bool IsAtBlockEnd() const { return is_at_block_end_; }
 
+  // True if earlier fragments could not position the list marker.
+  bool HasUnpositionedListMarker() const {
+    return has_unpositioned_list_marker_;
+  }
+
   // The break tokens for children of the layout node.
   //
   // Each child we have visited previously in the block-flow layout algorithm
@@ -124,13 +135,16 @@ class BlockBreakToken final : public BreakToken {
 
  private:
   const cppgc::Member<LayoutBox> box_;
+  const cppgc::Member<const MulticolBreakTokenData> data_;
   const BreakTokenVector child_break_tokens_;
   const LayoutUnit consumed_block_size_;
   const unsigned sequence_number_ = 0;
   const bool is_break_before_ = false;
   const bool is_forced_break_ = false;
+  const bool is_caused_by_column_spanner_ = false;
   const bool is_at_block_end_ = false;
   const bool has_seen_all_children_ = false;
+  const bool has_unpositioned_list_marker_ = false;
 };
 
 template <>

@@ -8,8 +8,6 @@
 
 #include "mitto/layout/anchor_map.h"
 
-#include <algorithm>
-
 #include "base/check.h"
 #include "base/hash/hash.h"
 #include "mitto/bindings/script_wrappable.h"
@@ -27,24 +25,13 @@ namespace mitto {
 
 namespace {
 
-bool IsWithinScope(const std::u16string& name, const StyleNameScope& scope) {
-  switch (scope.GetType()) {
-    case StyleNameScope::Type::kNone:
-      return false;
-    case StyleNameScope::Type::kAll:
-      return true;
-    case StyleNameScope::Type::kNames:
-      return std::ranges::contains(scope.Names(), name);
-  }
-}
-
 // NamingScope::FindScopeElement(), for `anchor-scope`.
-const Element* FindScopeElement(const std::u16string& name,
+const Element* FindScopeElement(const ScopedCssName& name,
                                 const Element& start) {
   for (const Element* element = &start; element;
        element = layout_tree_builder_traversal::ParentElement(*element)) {
     const ComputedStyle* const style = element->BoxStyle();
-    if (style && IsWithinScope(name, style->AnchorScope())) {
+    if (style && style->AnchorScope().Contains(name)) {
       return element;
     }
   }
@@ -60,9 +47,9 @@ const Element& ElementOf(const LayoutObject& layout_object) {
 }  // namespace
 
 // static
-AnchorKey AnchorKey::ForName(const std::u16string& name,
+AnchorKey AnchorKey::ForName(const ScopedCssName& name,
                              const LayoutObject& user) {
-  DCHECK(!name.empty());
+  DCHECK(!name.name.empty());
   AnchorKey key;
   key.name_ = name;
   key.element_ = FindScopeElement(name, ElementOf(user));
@@ -81,7 +68,7 @@ bool AnchorKey::operator==(const AnchorKey& other) const {
 }
 
 size_t AnchorKey::Hash() const {
-  return base::HashCombine(0u, name_, element_.Get());
+  return base::HashCombine(0u, name_.name, name_.tree.value(), element_.Get());
 }
 
 void AnchorKey::Trace(cppgc::Visitor* visitor) const {
@@ -124,8 +111,10 @@ void AnchorMap::Entry::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(first);
 }
 
-const AnchorReference* AnchorMap::Find(const LayoutBox& query_box,
-                                       const AnchorKey& key) const {
+const AnchorReference* AnchorMap::Find(
+    const LayoutBox& query_box,
+    const LayoutObject* actual_containing_block,
+    const AnchorKey& key) const {
   const std::optional<size_t> index = Find(key);
   if (!index) {
     return nullptr;
@@ -133,10 +122,20 @@ const AnchorReference* AnchorMap::Find(const LayoutBox& query_box,
   for (const AnchorReference* reference = entries_[*index].first.Get();
        reference; reference = reference->Next()) {
     const LayoutObject* const anchor = reference->GetLayoutObject();
-    if (anchor && anchor != &query_box &&
-        (!reference->IsOutOfFlow() || anchor->IsBeforeInPreOrder(query_box))) {
-      return reference;
+    if (!anchor || anchor == &query_box ||
+        (reference->IsOutOfFlow() && !anchor->IsBeforeInPreOrder(query_box))) {
+      continue;
     }
+
+    // If an actual containing block has been specified, it means that we may
+    // have found an anchor that isn't acceptable, due to an inconsistency
+    // between the actual (CSS) containing block chain, and the physical
+    // fragment tree structure. This happens for OOFs in block fragmentation.
+    if (actual_containing_block &&
+        !anchor->Container()->IsContainedBy(actual_containing_block)) {
+      continue;
+    }
+    return reference;
   }
   return nullptr;
 }
@@ -197,6 +196,21 @@ void AnchorMap::Set(const AnchorKey& key, AnchorReference* reference) {
     previous->next_ = reference;
   } else {
     entry.first = reference;
+  }
+}
+
+void AnchorMap::Merge(const AnchorMap& other) {
+  for (const Entry& entry : other.entries_) {
+    for (const AnchorReference* reference = entry.first.Get(); reference;
+         reference = reference->Next()) {
+      const LayoutObject* const layout_object = reference->GetLayoutObject();
+      DCHECK(layout_object);
+      if (layout_object) {
+        Set(entry.key, *layout_object, reference->transform_state_,
+            reference->IsOutOfFlow() ? SetOptions::kOutOfFlow
+                                     : SetOptions::kInFlow);
+      }
+    }
   }
 }
 

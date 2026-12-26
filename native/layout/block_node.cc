@@ -26,6 +26,7 @@
 #include "mitto/layout/layout_algorithm.h"
 #include "mitto/layout/layout_block.h"
 #include "mitto/layout/layout_block_flow.h"
+#include "mitto/layout/layout_box_utils.h"
 #include "mitto/layout/layout_result.h"
 #include "mitto/layout/layout_utils.h"
 #include "mitto/layout/layout_view.h"
@@ -58,13 +59,22 @@ NOINLINE void CreateAlgorithmAndRun(const LayoutAlgorithmParams& params,
   callback(&algorithm);
 }
 
+// Whether Chrome lays the content of the box out in columns and this does not
+// yet: that of a fieldset, for which Blink makes a box of its own.
+bool LacksColumns(const LayoutBox& box) {
+  const Node* const node = box.GetNode();
+  return box.IsLayoutBlockFlow() && box.Style().SpecifiesColumns() && node &&
+         node->IsElementNode() &&
+         static_cast<const Element&>(*node).HasHTMLTagName(u"fieldset");
+}
+
 template <typename Callback>
 NOINLINE void DetermineAlgorithmAndRun(const LayoutAlgorithmParams& params,
                                        const Callback& callback) {
   const LayoutBox& box = *params.node.GetLayoutBox();
   if (((box.IsFlexibleBox() || box.IsLayoutGrid()) &&
        HasPartsWithoutBoxes(box)) ||
-      (box.IsLayoutBlockFlow() && box.Style().SpecifiesColumns())) {
+      LacksColumns(box)) {
     // The box lacks the parts that Chrome lays out in it, or its content is not
     // laid out in columns yet.
     box.View()->SetHasStandInLayout();
@@ -174,7 +184,9 @@ bool CanUseCachedIntrinsicInlineSizes(const ConstraintSpace& constraint_space,
 
 const LayoutResult* BlockNode::Layout(
     const ConstraintSpace& constraint_space,
-    const BlockBreakToken* break_token) const {
+    const BlockBreakToken* break_token,
+    const EarlyBreak* early_break,
+    const ColumnSpannerPath* column_spanner_path) const {
   // The exclusion space internally is a pointer to a shared vector, and
   // equality of exclusion spaces is performed using pointer comparison on this
   // internal shared vector.
@@ -192,7 +204,8 @@ const LayoutResult* BlockNode::Layout(
   // (calculating that isn't necessarily very cheap). So, start off without it.
   std::optional<FragmentGeometry> fragment_geometry;
   const LayoutResult* layout_result = box_->CachedLayoutResult(
-      constraint_space, break_token, &fragment_geometry, &cache_status);
+      constraint_space, break_token, early_break, column_spanner_path,
+      &fragment_geometry, &cache_status);
 
   if (cache_status == LayoutCacheStatus::kHit) {
     DCHECK(layout_result);
@@ -242,14 +255,19 @@ const LayoutResult* BlockNode::Layout(
     // in the subtree, so that we need full layout instead of simplified layout,
     // for instance.
     layout_result = box_->CachedLayoutResult(constraint_space, break_token,
+                                             early_break, column_spanner_path,
                                              &fragment_geometry, &cache_status);
   }
 
   LayoutAlgorithmParams params(*this, *fragment_geometry, constraint_space);
   params.break_token = break_token;
+  params.early_break = early_break;
+  params.column_spanner_path = column_spanner_path;
 
-  // Try to perform "simplified" layout.
-  if (cache_status == LayoutCacheStatus::kNeedsSimplifiedLayout) {
+  // Try to perform "simplified" layout, unless it's a fragmentation context
+  // root (the simplified layout algorithm doesn't support fragmentainers).
+  if (cache_status == LayoutCacheStatus::kNeedsSimplifiedLayout &&
+      !box_->IsMulticolContainer()) {
     DCHECK(layout_result);
 #if DCHECK_IS_ON()
     const LayoutResult* const previous_result = layout_result;
@@ -431,7 +449,7 @@ void BlockNode::FinishLayout(const ConstraintSpace& constraint_space,
   // tell where the fragments are placed relatively to each other.
   if (!constraint_space.HasBlockFragmentation() && !break_token &&
       !physical_fragment.GetBreakToken()) {
-    UpdateChildLocations(physical_fragment);
+    UpdateChildLayoutBoxLocations(physical_fragment);
   }
 
   auto* const block = DynamicTo<LayoutBlockFlow>(box_.Get());
@@ -466,39 +484,6 @@ void BlockNode::StoreResultInLayoutBox(const LayoutResult* result,
 
   if (clear_trailing_results) {
     box_->ShrinkLayoutResults(fragment_index + 1);
-  }
-}
-
-void BlockNode::UpdateChildLocations(
-    const PhysicalBoxFragment& fragment) const {
-  // The children of a locked box keep what its last layout gave them.
-  if (ChildLayoutBlockedByDisplayLock()) {
-    return;
-  }
-  // The atomic inlines and the floats in the lines.
-  if (const FragmentItems* items = fragment.Items()) {
-    for (const FragmentItem& item : items->Items()) {
-      const PhysicalBoxFragment* child_box_fragment = item.BoxFragment();
-      if (!child_box_fragment) {
-        continue;
-      }
-      if (LayoutBox* child_box = DynamicTo<LayoutBox>(
-              child_box_fragment->GetMutableLayoutObject())) {
-        child_box->SetLocation(item.OffsetInContainerFragment());
-      }
-    }
-  }
-  for (const PhysicalFragmentLink& child : fragment.Children()) {
-    // A line box is of this block itself.
-    const auto* child_box_fragment =
-        DynamicTo<PhysicalBoxFragment>(child.fragment.Get());
-    if (!child_box_fragment) {
-      continue;
-    }
-    if (LayoutBox* child_box = DynamicTo<LayoutBox>(
-            child_box_fragment->GetMutableLayoutObject())) {
-      child_box->SetLocation(child.offset);
-    }
   }
 }
 

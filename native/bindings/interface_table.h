@@ -159,6 +159,8 @@ enum class ConstructorKind : uint8_t {
 enum class ObjectBehind : uint8_t {
   kNone,
   kEventTarget,
+  // Event or UIEvent, which PerIsolateData::ObjectHooks::create_event tells
+  // apart.
   kEvent,
   // A class that a Known Gap may make an object of, whose
   // WrapperTypeInfo::create_for_known_gap makes it.

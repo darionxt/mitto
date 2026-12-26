@@ -25,8 +25,37 @@ namespace mitto {
 
 class WritingModeConverter;
 
-// An out-of-flow positioned node which hasn't bubbled up to its containing
-// block yet.
+// This holds the containing block for an out-of-flow positioned element if the
+// containing block is a non-atomic inline. It is the continuation root (i.e.
+// the first LayoutInline in the continuation chain for the same node) if
+// continuations are involved.
+template <typename OffsetType>
+class OofInlineContainer {
+ public:
+  OofInlineContainer() = default;
+  OofInlineContainer(const LayoutInline* container, OffsetType relative_offset)
+      : container_(container), relative_offset_(relative_offset) {}
+
+  void Trace(cppgc::Visitor* visitor) const { visitor->Trace(container_); }
+
+  const LayoutInline* Container() const { return container_.Get(); }
+  OffsetType RelativeOffset() const { return relative_offset_; }
+  void IncreaseRelativeOffset(OffsetType increase) {
+    relative_offset_ += increase;
+  }
+
+ private:
+  cppgc::Member<const LayoutInline> container_;
+
+  // Store the relative offset so that it can be applied after fragmentation,
+  // if inside a fragmentation context.
+  OffsetType relative_offset_;
+};
+
+// An out-of-flow positioned node which hasn't bubbled up to the container where
+// it is to be handled yet. This container is typically its containing block,
+// but for block fragmentation it may have to bubble all the way to the
+// outermost fragmentation context root. See oof_node_for_fragmentation.h.
 //
 // The hypothetical static position [1] is needed for it to be placed correctly
 // in its containing block.
@@ -42,10 +71,12 @@ class OofPositionedNode {
   OofPositionedNode() = default;
   OofPositionedNode(const BlockNode& node,
                     const StaticPositionType& static_position,
-                    const LayoutInline* inline_container = nullptr)
+                    bool requires_content_before_breaking,
+                    const OofInlineContainer<OffsetType>& inline_container = {})
       : box_(node.GetLayoutBox()),
         static_position_(static_position),
-        inline_container_(inline_container) {
+        inline_container_(inline_container),
+        requires_content_before_breaking_(requires_content_before_breaking) {
     DCHECK(node.IsBlock());
   }
 
@@ -57,15 +88,27 @@ class OofPositionedNode {
   BlockNode Node() const { return BlockNode(box_.Get()); }
   const StaticPositionType& StaticPosition() const { return static_position_; }
 
-  // The containing block for an out-of-flow positioned element if the
-  // containing block is a non-atomic inline. It is the continuation root (i.e.
-  // the first LayoutInline in the continuation chain for the same node) if
-  // continuations are involved.
   const LayoutInline* InlineContainer() const {
-    return inline_container_.Get();
+    return inline_container_.Container();
+  }
+  OofInlineContainer<OffsetType>& InlineContainerInfo() {
+    return inline_container_;
+  }
+  const OofInlineContainer<OffsetType>& InlineContainerInfo() const {
+    return inline_container_;
   }
   void SetInlineContainer(const LayoutInline* inline_container) {
-    inline_container_ = inline_container;
+    inline_container_ =
+        OofInlineContainer<OffsetType>(inline_container, OffsetType());
+  }
+
+  // Set if this is a PhysicalOofNodeForFragmentation or a
+  // LogicalOofNodeForFragmentation.
+  bool IsForFragmentation() const { return is_for_fragmentation_; }
+
+  // See ConstraintSpace::RequiresContentBeforeBreaking().
+  bool RequiresContentBeforeBreaking() const {
+    return requires_content_before_breaking_;
   }
 
   void SetStaticPositionOffset(OffsetType offset) {
@@ -75,10 +118,12 @@ class OofPositionedNode {
     static_position_.offset += increase;
   }
 
- private:
+ protected:
   cppgc::Member<LayoutBox> box_;
   StaticPositionType static_position_;
-  cppgc::Member<const LayoutInline> inline_container_;
+  OofInlineContainer<OffsetType> inline_container_;
+  bool is_for_fragmentation_ = false;
+  bool requires_content_before_breaking_ = false;
 };
 
 using PhysicalOofPositionedNode =

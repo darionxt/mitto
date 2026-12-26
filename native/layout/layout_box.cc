@@ -41,9 +41,12 @@
 #include "mitto/dom/html_element.h"
 #include "mitto/layout/block_break_token.h"
 #include "mitto/layout/block_node.h"
+#include "mitto/layout/break_appeal.h"
 #include "mitto/layout/casting.h"
 #include "mitto/layout/constraint_space.h"
 #include "mitto/layout/disable_layout_side_effects_scope.h"
+#include "mitto/layout/exclusions/exclusion_space.h"
+#include "mitto/layout/fragmentation_utils.h"
 #include "mitto/layout/geometry/writing_mode_converter.h"
 #include "mitto/layout/inline/fragment_items.h"
 #include "mitto/layout/layout_result.h"
@@ -63,6 +66,86 @@ namespace {
 LayoutUnit PixelsOf(const StyleIntrinsicLength& intrinsic_length) {
   const std::optional<Length>& length = intrinsic_length.GetLength();
   return length ? LayoutUnit(length->Pixels()) : kIndefiniteSize;
+}
+
+// Whether a box that is all in one fragment would still be in one where its
+// fragmentainer has another size or the box starts elsewhere in it.
+bool StaysInFragmentainer(const LayoutResult& cached_result,
+                          const ConstraintSpace& new_space,
+                          std::optional<LayoutUnit> bfc_block_offset) {
+  const ConstraintSpace& old_space =
+      cached_result.GetConstraintSpaceForCaching();
+
+  // The fragmentation line has moved. If there was space shortage reported,
+  // this value is no longer valid. If the fragment was forced to stay in a
+  // fragmentainer (even if it overflowed), BlockSizeForFragmentation() cannot
+  // be used for cache testing. And if the fragment was truncated at the
+  // fragmentation line, it cannot be re-used either.
+  if (cached_result.MinimalSpaceShortage() ||
+      cached_result.IsBlockSizeForFragmentationClamped() ||
+      cached_result.IsTruncatedByFragmentationLine()) {
+    return false;
+  }
+
+  const PhysicalBoxFragment& fragment =
+      To<PhysicalBoxFragment>(cached_result.GetPhysicalFragment());
+
+  // Fragmentation inside a nested multicol container depends on the amount of
+  // remaining space in the outer fragmentation context, so if this has changed,
+  // we cannot necessarily re-use it. To keep things simple, just don't re-use a
+  // nested fragmentation context root.
+  if (fragment.IsFragmentationContextRoot()) {
+    return false;
+  }
+
+  // Columns behave differently between the initial column balancing pass, and
+  // the regular pass, when OOFs are present.
+  if (old_space.IsInitialColumnBalancingPass() &&
+      fragment.HasOutOfFlowInFragmentainerSubtree()) {
+    return false;
+  }
+
+  // Returns true if there are any floats added by `cached_result` which will
+  // end up crossing the fragmentation line.
+  const auto do_floats_cross_fragmentation_line = [&] {
+    const ExclusionSpace& exclusion_space = cached_result.GetExclusionSpace();
+    return exclusion_space != old_space.GetExclusionSpace() &&
+           FragmentainerOffsetAtBfc(new_space) +
+                   exclusion_space.ClearanceOffset(EClear::kBoth) >
+               new_space.FragmentainerBlockSize();
+  };
+
+  if (!bfc_block_offset && cached_result.IsSelfCollapsing()) {
+    // Self-collapsing blocks may have floats and OOF descendants. Checking if
+    // floats cross the fragmentation line is easy enough (check the exclusion
+    // space), but we currently have no way of checking OOF descendants. OOFs
+    // are included in BlockSizeForFragmentation() in the initial column
+    // balancing pass only, but since we don't know the start offset of this
+    // node, there's nothing we can do about it. Give up if this is the case.
+    return !old_space.IsInitialColumnBalancingPass() &&
+           !do_floats_cross_fragmentation_line();
+  }
+
+  // If floats were added inside an inline formatting context, they might
+  // extrude (and not included within the block-size for fragmentation
+  // calculation below, unlike block formatting contexts).
+  if (fragment.IsInlineFormattingContext() &&
+      !fragment.IsFormattingContextRoot() &&
+      do_floats_cross_fragmentation_line()) {
+    return false;
+  }
+
+  // Check if we have content which might cross the fragmentation line.
+  //
+  // NOTE: It's fine to use LayoutResult::BlockSizeForFragmentation() directly
+  // here, rather than the helper BlockSizeForFragmentation() in
+  // fragmentation_utils.cc, since what the latter does shouldn't matter, since
+  // we're not monolithic content (HasBlockFragmentation() is true), and we're
+  // not a line box.
+  return FragmentainerOffsetAtBfc(new_space) +
+             bfc_block_offset.value_or(LayoutUnit()) +
+             cached_result.BlockSizeForFragmentation() <=
+         new_space.FragmentainerBlockSize();
 }
 
 }  // namespace
@@ -108,7 +191,7 @@ void LayoutBox::RemovePositionedObjects(const LayoutObject* stay_within) {
       // It is parent blocks job to add positioned child to positioned objects
       // list of its containing block.
       // Parent layout needs to be invalidated to ensure this happens.
-      object->MarkParentForOutOfFlowPositionedChange();
+      object->MarkParentForSpannerOrOutOfFlowPositionedChange();
       has_removed = true;
     }
   }
@@ -129,8 +212,14 @@ bool LayoutBox::IsWritingModeRoot() const {
          Parent()->Style().GetWritingMode() != Style().GetWritingMode();
 }
 
-bool LayoutBox::IsMonolithic() const {
-  return IsInline() || IsSemiReplaced() || IsScrollContainer() ||
+bool LayoutBox::LacksBreaks() const {
+  return (IsFlexibleBox() || IsLayoutGrid() || IsTable()) &&
+         !IsMonolithicInBlink();
+}
+
+bool LayoutBox::IsMonolithicInBlink() const {
+  return IsInline() || IsSemiReplaced() || IsLayoutReplaced() ||
+         IsLayoutOutsideListMarker() || IsScrollContainer() ||
          (Parent() && IsWritingModeRoot()) || ShouldApplySizeContainment() ||
          Style().HasLineClamp();
 }
@@ -169,6 +258,35 @@ bool LayoutBox::HasLeftOverflow() const {
   }
 }
 
+namespace {
+
+// What `get` gives for a fragment of `box`, each side from the fragment that
+// has that edge of the box, as FragmentForEdge() finds it: the block-end edge
+// is in the last fragment that does not just hold overflowing children, and the
+// others are in the first.
+template <typename Get>
+PhysicalBoxStrut SidesOf(const LayoutBox& box, const Get& get) {
+  const size_t count = box.PhysicalFragmentCount();
+  if (!count) {
+    return PhysicalBoxStrut();
+  }
+  const PhysicalBoxStrut first = get(*box.GetPhysicalFragment(0));
+  for (size_t i = count - 1; i > 0; --i) {
+    if (!box.GetPhysicalFragment(i - 1)->GetBreakToken()->IsAtBlockEnd()) {
+      const WritingDirectionMode writing_direction =
+          box.Style().GetWritingDirection();
+      BoxStrut sides = first.ConvertToLogical(writing_direction);
+      sides.block_end = get(*box.GetPhysicalFragment(i))
+                            .ConvertToLogical(writing_direction)
+                            .block_end;
+      return sides.ConvertToPhysical(writing_direction);
+    }
+  }
+  return first;
+}
+
+}  // namespace
+
 PhysicalBoxStrut LayoutBox::BorderOutsets() const {
   return {LayoutUnit(Style().BorderTopWidth()),
           LayoutUnit(Style().BorderRightWidth()),
@@ -178,23 +296,19 @@ PhysicalBoxStrut LayoutBox::BorderOutsets() const {
 
 PhysicalRect LayoutBox::PhysicalPaddingBoxRect() const {
   PhysicalRect rect(PhysicalOffset(), StitchedSize());
-  if (!layout_results_.empty()) {
-    const PhysicalBoxFragment& first_fragment = *GetPhysicalFragment(0);
-    const PhysicalBoxFragment& last_fragment =
-        *GetPhysicalFragment(PhysicalFragmentCount() - 1);
-    const WritingDirectionMode writing_direction =
-        Style().GetWritingDirection();
-    BoxStrut insets = (first_fragment.Borders() + first_fragment.Scrollbar())
-                          .ConvertToLogical(writing_direction);
-    insets.block_end = (last_fragment.Borders() + last_fragment.Scrollbar())
-                           .ConvertToLogical(writing_direction)
-                           .block_end;
-    rect.Contract(insets.ConvertToPhysical(writing_direction));
-  }
+  rect.Contract(SidesOf(*this, [](const PhysicalBoxFragment& fragment) {
+    return fragment.Borders() + fragment.Scrollbar();
+  }));
   // This may be called in a layout, before the box has its new size. A
   // scrollbar may be wider than the padding box, too.
   rect.size.ClampNegativeToZero();
   return rect;
+}
+
+PhysicalBoxStrut LayoutBox::PaddingOutsets() const {
+  return SidesOf(*this, [](const PhysicalBoxFragment& fragment) {
+    return fragment.Padding();
+  });
 }
 
 bool LayoutBox::HasScrollbarGutter() const {
@@ -475,7 +589,12 @@ void LayoutBox::SetLayoutResult(const LayoutResult* result, size_t index) {
   }
 
   // If we have reached the end, remove surplus results from previous layout.
-  if (layout_results_.size() > index + 1 && !box_fragment.GetBreakToken()) {
+  // Also do so after a break that a spanner caused and in an inner multicol
+  // container, so that positioned boxes don't try to access old fragments.
+  if (layout_results_.size() > index + 1 &&
+      (!box_fragment.GetBreakToken() ||
+       box_fragment.GetBreakToken()->IsCausedByColumnSpanner() ||
+       box_fragment.IsFragmentationContextRoot())) {
     // Before forgetting any old fragments and their items, we need to clear
     // associations.
     if (box_fragment.IsInlineFormattingContext()) {
@@ -598,11 +717,13 @@ const LayoutResult* LayoutBox::GetCachedMeasureResult(
 const LayoutResult* LayoutBox::CachedLayoutResult(
     const ConstraintSpace& new_space,
     const BlockBreakToken* break_token,
+    const EarlyBreak* early_break,
+    const ColumnSpannerPath* column_spanner_path,
     std::optional<FragmentGeometry>* initial_fragment_geometry,
     LayoutCacheStatus* out_cache_status) {
   *out_cache_status = LayoutCacheStatus::kNeedsLayout;
 
-  if (SelfNeedsFullLayout() || ShouldSkipLayoutCache()) {
+  if (SelfNeedsFullLayout() || ShouldSkipLayoutCache() || early_break) {
     return nullptr;
   }
 
@@ -617,13 +738,6 @@ const LayoutResult* LayoutBox::CachedLayoutResult(
     return nullptr;
   }
   DCHECK_EQ(cached_layout_result->Status(), LayoutResult::kSuccess);
-
-  // A fragment depends on where in its fragmentainer it starts and how much
-  // room is left there, which is not compared here. So a box that may break
-  // is laid out each time.
-  if (new_space.HasBlockFragmentation()) {
-    return nullptr;
-  }
 
   const PhysicalBoxFragment& physical_fragment =
       To<PhysicalBoxFragment>(cached_layout_result->GetPhysicalFragment());
@@ -686,18 +800,25 @@ const LayoutResult* LayoutBox::CachedLayoutResult(
     if (!use_layout_cache_slot && !GetCachedLayoutResult(break_token)) {
       return nullptr;
     }
+  }
 
-    // Simplified layout doesn't support fragmented nodes.
-    if (IsBreakInside(break_token) || physical_fragment.GetBreakToken() ||
-        PhysicalFragmentCount() > 1) {
-      return nullptr;
-    }
+  // Break appeal may have been reduced because the fragment crosses the
+  // fragmentation line, to send a strong signal to break before it instead. If
+  // we actually ended up breaking before it, this break appeal may no longer be
+  // valid, since there could be more room in the next fragmentainer. Miss the
+  // cache.
+  if (break_token && break_token->IsBreakBefore() &&
+      cached_layout_result->GetBreakAppeal() < kBreakAppealPerfect) {
+    return nullptr;
   }
 
   std::optional<LayoutUnit> bfc_block_offset =
       cached_layout_result->BfcBlockOffset();
   LayoutUnit block_offset_delta;
   MarginStrut end_margin_strut = cached_layout_result->EndMarginStrut();
+  const bool is_fragmented = IsBreakInside(break_token) ||
+                             physical_fragment.GetBreakToken() ||
+                             PhysicalFragmentCount() > 1;
 
   const ConstraintSpace& old_space =
       cached_layout_result->GetConstraintSpaceForCaching();
@@ -740,6 +861,62 @@ const LayoutResult* LayoutBox::CachedLayoutResult(
     if (!MaySkipLayoutWithinBlockFormattingContext(
             *cached_layout_result, new_space, &bfc_block_offset,
             &block_offset_delta, &end_margin_strut)) {
+      return nullptr;
+    }
+  }
+
+  if (new_space.HasBlockFragmentation()) [[unlikely]] {
+    DCHECK(old_space.HasBlockFragmentation());
+
+    // Sometimes we perform simplified layout on a block-flow which is just
+    // growing in block-size. When fragmentation is present we can't hit the
+    // cache for these cases as we may grow past the fragmentation line.
+    if (cache_status != LayoutCacheStatus::kHit) {
+      return nullptr;
+    }
+
+    // Miss the cache if we have nested multicol containers inside that also
+    // have OOF descendants. OOFs in nested multicol containers are handled in a
+    // special way during layout: When we have returned to the outermost
+    // fragmentation context root, we'll go through the nested multicol
+    // containers and lay out the OOFs inside. If we do that after having hit
+    // the cache (and thus kept the fragment with the OOF), we'd end up with
+    // extraneous OOF fragments.
+    //
+    // Any fragmented out-of-flow positioned items will be placed once we reach
+    // the fragmentation context root rather than the containing block, so we
+    // should miss the cache in this case to ensure that such OOF descendants
+    // are laid out correctly.
+    if (physical_fragment.HasNestedMulticolsWithOOFs() ||
+        physical_fragment.HasOutOfFlowFragmentChild()) {
+      return nullptr;
+    }
+
+    if (column_spanner_path || cached_layout_result->GetColumnSpannerPath()) {
+      return nullptr;
+    }
+
+    // If the node didn't break into multiple fragments, we might be able to
+    // re-use the result. If the fragmentainer block-size has changed, or if
+    // the fragment's block-offset within the fragmentainer has changed, we
+    // need to check if the node will still fit as one fragment. If we cannot
+    // be sure that this is the case, we need to miss the cache.
+    if ((new_space.FragmentainerBlockSize() !=
+             old_space.FragmentainerBlockSize() ||
+         new_space.FragmentainerOffset() != old_space.FragmentainerOffset()) &&
+        (is_fragmented || !StaysInFragmentainer(*cached_layout_result,
+                                                new_space, bfc_block_offset))) {
+      return nullptr;
+    }
+  }
+
+  if (is_fragmented) {
+    // The final exclusion space is a processed version of the old one when
+    // hitting the cache. One thing we don't support is copying the
+    // fragmentation bits over correctly. Simplified layout doesn't support
+    // fragmented nodes either.
+    if (cached_layout_result->GetExclusionSpace().HasFragmentainerBreak() ||
+        cache_status == LayoutCacheStatus::kNeedsSimplifiedLayout) {
       return nullptr;
     }
   }
@@ -915,6 +1092,8 @@ void LayoutBox::StyleWillChange(const ComputedStyle* old_style,
       old_style->GetPosition() != new_style.GetPosition()) {
     MarkContainerChainForLayout();
   }
+  did_prevent_spanner_descendants_ = old_style && IsInsideMulticol() &&
+                                     ShouldPreventColumnSpannerDescendants();
   LayoutBoxModelObject::StyleWillChange(old_style, new_style);
 }
 
@@ -922,6 +1101,110 @@ void LayoutBox::StyleDidChange(const ComputedStyle* old_style,
                                const ComputedStyle& new_style) {
   LayoutBoxModelObject::StyleDidChange(old_style, new_style);
   UpdateGridPositionAfterStyleChange(old_style);
+  if (!old_style) {
+    return;
+  }
+  const bool should_prevent_now =
+      IsInsideMulticol() && ShouldPreventColumnSpannerDescendants();
+  if (did_prevent_spanner_descendants_ != should_prevent_now) {
+    // Certain styles (transforms, formatting context roots, etc.) prevent
+    // column spanners inside. If such styles have now been set, we need to
+    // turn now-invalid spanners into regular block-level elements that
+    // participate in the fragmentation context. If such styles have now been
+    // removed, we need to turn regular block-level elements into now-valid
+    // spanners. See https://drafts.csswg.org/css-multicol-1/#spanning-columns
+    MarkColumnSpannerCandidatesForLayoutIfNeeded();
+  }
+  if (IsValidColumnSpannerInTree(*old_style) !=
+      IsValidColumnSpannerInTree(new_style)) {
+    MarkParentForSpannerOrOutOfFlowPositionedChange();
+  }
+}
+
+bool LayoutBox::IsValidColumnSpannerInTree() const {
+  return IsValidColumnSpannerInTree(Style());
+}
+
+bool LayoutBox::IsValidColumnSpannerInTree(const ComputedStyle& style) const {
+  // This may look like a spanner, but if we're inside something unbreakable or
+  // something that establishes a new formatting context, it's not to be treated
+  // as one.
+  return Parent() && IsInsideMulticol() && IsSelfValidColumnSpanner(style) &&
+         DoesAncestryAllowColumnSpanner();
+}
+
+bool LayoutBox::IsSelfValidColumnSpanner(const ComputedStyle& style) const {
+  // Note that this function may be called in many circumstances, such as before
+  // it is inserted into the tree, and even as part of calculating the
+  // containing block. Be careful.
+  //
+  // The spec says that column-span only applies to in-flow block-level
+  // elements.
+  return style.GetColumnSpan() == EColumnSpan::kAll &&
+         !ShouldBeHandledAsInline(style) && !ShouldBeHandledAsFloating(style) &&
+         ToPositionedState(style.GetPosition()) != kIsOutOfFlowPositioned;
+}
+
+bool LayoutBox::DoesAncestryAllowColumnSpanner() const {
+  DCHECK(IsInsideMulticol());
+  for (const LayoutBox* ancestor = Parent()->EnclosingBox(); ancestor;
+       ancestor = ancestor->ContainingBlock()) {
+    if (ancestor->IsMulticolContainer()) {
+      return true;
+    }
+    if (ancestor->ShouldPreventColumnSpannerDescendants()) {
+      return false;
+    }
+  }
+  return false;
+}
+
+bool LayoutBox::ShouldPreventColumnSpannerDescendants() const {
+  if (IsSelfValidColumnSpanner(Style())) {
+    // No spanners inside spanners in the same multicol context.
+    return true;
+  }
+  // Needs to be in a block-flow container, and not e.g. a table.
+  //
+  // Make sure that there's nothing about this ancestor that prevents a box
+  // from becoming a column spanner. We require the ancestor to participate in
+  // the block formatting context established by the multicol container
+  // (i.e. that there are no formatting contexts in-between). Transforms are
+  // also forbidden, since they insist on being in the containing block chain
+  // for everything inside, which will easily conflict with a spanners's need to
+  // have the multicol container as its direct containing block.
+  return !IsLayoutBlockFlow() || IsMonolithic() ||
+         CreatesNewFormattingContext() || CanContainFixedPositionObjects();
+}
+
+void LayoutBox::MarkColumnSpannerCandidatesForLayoutIfNeeded() {
+  // This function examines relevant descendants, and its ancestry, but not
+  // itself.
+  DCHECK(IsInsideMulticol());
+  if (!Parent() || IsMulticolContainer() || IsSelfValidColumnSpanner(Style())) {
+    return;
+  }
+
+  // First check if we really are inside multicol, and that nothing on the way
+  // prevents descendants from becoming spanners.
+  if (!DoesAncestryAllowColumnSpanner()) {
+    return;
+  }
+
+  // Look for spanner descendants, and mark them for layout.
+  for (LayoutObject* descendant = NextInPreOrder(this); descendant;) {
+    if (auto* const box = DynamicTo<LayoutBox>(descendant)) {
+      const bool is_candidate = box->IsSelfValidColumnSpanner(box->Style());
+      if (is_candidate) {
+        box->MarkParentForSpannerOrOutOfFlowPositionedChange();
+      }
+      if (is_candidate || box->ShouldPreventColumnSpannerDescendants()) {
+        descendant = descendant->NextInPreOrderAfterChildren(this);
+        continue;
+      }
+    }
+    descendant = descendant->NextInPreOrder(this);
+  }
 }
 
 namespace {

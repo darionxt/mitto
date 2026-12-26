@@ -37,6 +37,8 @@
 
 namespace mitto {
 
+class ActiveInterpolations;
+
 // What a custom property has that is invalid at computed-value time or that no
 // declaration is for.
 inline constexpr std::string_view kNoValue = "(none)";
@@ -103,6 +105,7 @@ class TestElement final : public StyleResolverState::ElementContext {
   std::optional<double> ContainerHeight() const override;
   double SiblingIndex(const Node* value_tree) const override;
   double SiblingCount(const Node* value_tree) const override;
+  StyleTreeId TreeIdOf(const Node* value_tree) const override;
   double RandomBaseValue(const CssRandomKey& key) const override;
   bool SupportsBaseAppearance(AppearanceValue appearance) const override;
   bool IsFileSelectorButton() const override;
@@ -141,6 +144,8 @@ class TestCascade {
            CascadeOrigin origin = CascadeOrigin::kAuthor);
 
   void Apply();
+  // Apply() with the interpolations of animations on top.
+  void ApplyWith(const ActiveInterpolations& interpolations);
 
   StyleResolverState& state() { return *state_; }
   const TestElement& element() const { return element_; }

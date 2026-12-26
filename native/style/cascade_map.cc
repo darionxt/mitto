@@ -67,8 +67,11 @@ const CascadePriority* CascadeMap::FindRevertLayer(
 const CascadePriority* CascadeMap::FindRevertRule(
     const CssPropertyRef& property,
     CascadePriority revert_from) const {
+  // From an important declaration, Blink goes back to an animation too, and
+  // takes its indices for those of a rule.
   return FindIf(property, [revert_from](CascadePriority priority) {
     return priority < revert_from &&
+           priority.Origin() != CascadeOrigin::kAnimation &&
            priority.RuleIndex() != revert_from.RuleIndex();
   });
 }

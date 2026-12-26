@@ -159,6 +159,10 @@ double TestElement::SiblingCount(const Node* value_tree) const {
   return 5;
 }
 
+StyleTreeId TestElement::TreeIdOf(const Node* value_tree) const {
+  return StyleTreeId();
+}
+
 double TestElement::RandomBaseValue(const CssRandomKey& key) const {
   random_keys_.push_back(base::UTF16ToUTF8(key.ua_ident()));
   return 0.5;
@@ -262,6 +266,13 @@ void TestCascade::Add(std::string_view name,
 
 void TestCascade::Apply() {
   StyleCascade(match_result_, *state_).Apply();
+}
+
+void TestCascade::ApplyWith(const ActiveInterpolations& interpolations) {
+  StyleCascade cascade(match_result_, *state_);
+  cascade.Apply();
+  const scoped_refptr<const ComputedStyle> base_style = Style();
+  cascade.ApplyInterpolations(*base_style, interpolations);
 }
 
 scoped_refptr<const ComputedStyle> TestCascade::Style() const {

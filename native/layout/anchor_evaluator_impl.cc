@@ -8,6 +8,7 @@
 
 #include "base/check_op.h"
 #include "base/notreached.h"
+#include "base/types/optional_util.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/css/css_anchor_query.h"
 #include "mitto/css/css_custom_ident_value.h"
@@ -203,6 +204,7 @@ AnchorEvaluatorImpl::AnchorEvaluatorImpl(
     const LayoutBox& query_box,
     const AnchorMap* anchor_map,
     const LayoutObject& containing_block,
+    const LayoutObject* actual_containing_block,
     const GridLayoutData* grid_layout_data,
     WritingDirectionMode container_writing_direction,
     const LogicalSize& container_size,
@@ -211,6 +213,7 @@ AnchorEvaluatorImpl::AnchorEvaluatorImpl(
     : query_box_(query_box),
       anchor_map_(anchor_map),
       containing_block_(containing_block),
+      actual_containing_block_(actual_containing_block),
       grid_layout_data_(grid_layout_data),
       container_writing_direction_(container_writing_direction),
       container_size_(container_size),
@@ -221,12 +224,17 @@ AnchorEvaluatorImpl::~AnchorEvaluatorImpl() = default;
 
 std::optional<LayoutUnit> AnchorEvaluatorImpl::Evaluate(
     const CssAnchorQuery& query,
+    StyleTreeId tree,
     float percentage,
     const DefaultAnchorData& default_anchor,
     const std::optional<PositionAreaOffsets>& area) {
   const auto* const ident =
       DynamicTo<CssCustomIdentValue>(query.anchor_specifier.get());
-  const std::u16string* const name = ident ? &ident->Value() : nullptr;
+  std::optional<ScopedCssName> scoped_name;
+  if (ident) {
+    scoped_name = ScopedCssName{.name = ident->Value(), .tree = tree};
+  }
+  const ScopedCssName* const name = base::OptionalToPtr(scoped_name);
   const auto* const keyword = DynamicTo<CssIdentifierValue>(query.value.get());
   const CssValueId value = keyword ? keyword->value_id() : CssValueId::kInvalid;
   switch (query.type) {
@@ -238,7 +246,7 @@ std::optional<LayoutUnit> AnchorEvaluatorImpl::Evaluate(
 }
 
 const AnchorReference* AnchorEvaluatorImpl::FindAnchor(
-    const std::u16string* name,
+    const ScopedCssName* name,
     const DefaultAnchorData& default_anchor) const {
   if (!anchor_map_) {
     return nullptr;
@@ -253,7 +261,7 @@ const AnchorReference* AnchorEvaluatorImpl::FindAnchor(
             node && node->IsElementNode()
                 ? static_cast<const Element*>(node)->ImplicitAnchorElement()
                 : nullptr;
-        return anchor ? anchor_map_->Find(query_box_,
+        return anchor ? anchor_map_->Find(query_box_, actual_containing_block_,
                                           AnchorKey::ForImplicitAnchor(*anchor))
                       : nullptr;
       }
@@ -262,11 +270,12 @@ const AnchorReference* AnchorEvaluatorImpl::FindAnchor(
         break;
     }
   }
-  return anchor_map_->Find(query_box_, AnchorKey::ForName(*name, query_box_));
+  return anchor_map_->Find(query_box_, actual_containing_block_,
+                           AnchorKey::ForName(*name, query_box_));
 }
 
 const AnchorReference* AnchorEvaluatorImpl::FindAnchorForPlace(
-    const std::u16string* name,
+    const ScopedCssName* name,
     const DefaultAnchorData& default_anchor) const {
   const AnchorReference* const reference = FindAnchor(name, default_anchor);
   if (reference && IsOnKnownGapOfMotionPath(*reference->GetLayoutObject(),
@@ -303,7 +312,7 @@ bool AnchorEvaluatorImpl::IsYAxis() const {
 }
 
 std::optional<LayoutUnit> AnchorEvaluatorImpl::EvaluateAnchor(
-    const std::u16string* name,
+    const ScopedCssName* name,
     CssValueId side,
     float percentage,
     const DefaultAnchorData& default_anchor,
@@ -334,7 +343,7 @@ std::optional<LayoutUnit> AnchorEvaluatorImpl::EvaluateAnchor(
 }
 
 std::optional<LayoutUnit> AnchorEvaluatorImpl::EvaluateAnchorSize(
-    const std::u16string* name,
+    const ScopedCssName* name,
     CssValueId size,
     const DefaultAnchorData& default_anchor) const {
   if (!AllowAnchorSize()) {
