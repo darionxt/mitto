@@ -154,7 +154,7 @@ TEST(LayoutObjectFactoryTest, SvgAndMathMl) {
   Element& math = *document.CreateElement(html_names::kMathMlNamespace,
                                           std::nullopt, u"math");
   const auto inline_style = BoxTreeForTest::Style(EDisplay::kInline);
-  EXPECT_EQ(BoxOf(svg, *inline_style), "Replaced");
+  EXPECT_EQ(BoxOf(svg, *inline_style), "SVGRoot");
   EXPECT_EQ(BoxOf(svg, *BoxTreeForTest::Style(EDisplay::kNone)), "none");
   EXPECT_EQ(BoxOf(path, *inline_style), "none");
   EXPECT_EQ(BoxOf(math, *BoxTreeForTest::Style(EDisplay::kMath)), "BlockFlow");
@@ -162,7 +162,8 @@ TEST(LayoutObjectFactoryTest, SvgAndMathMl) {
   Element& inner =
       *document.CreateElement(html_names::kSvgNamespace, std::nullopt, u"svg");
   svg.ParserAppendChild(&inner);
-  EXPECT_EQ(BoxOf(inner, *inline_style), "none");
+  EXPECT_EQ(BoxOf(inner, *inline_style), "SVGViewportContainer");
+  EXPECT_EQ(BoxOf(path, *inline_style), "SVGPath");
 }
 
 }  // namespace

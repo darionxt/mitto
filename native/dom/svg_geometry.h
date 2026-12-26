@@ -83,6 +83,8 @@
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/svg_animated_values.h"
 #include "mitto/dom/svg_lists.h"
+#include "ui/gfx/geometry/point_f.h"
+#include "ui/gfx/geometry/rect_f.h"
 #include "v8/include/cppgc/member.h"
 
 namespace mitto {
@@ -93,6 +95,7 @@ class ExceptionState;
 
 class SVGElement;
 class SVGMatrix;
+class SVGSVGElement;
 
 // SVGRect.
 
@@ -109,6 +112,8 @@ class SVGRect final : public bindings::ScriptWrappable {
  public:
   // createSVGRect()'s: of no element.
   static SVGRect* Create();
+  // One of no element either, such as getBBox()'s.
+  static SVGRect* CreateDetached(const gfx::RectF& rect);
   // The one a Known Gap gives, such as getBBox()'s: 0, 0, 0, 0 of no element.
   static bindings::ScriptWrappable* CreateForKnownGap(
       const bindings::WrapperTypeInfo& info);
@@ -350,6 +355,10 @@ class SVGPoint final : public bindings::ScriptWrappable {
  public:
   // createSVGPoint()'s: 0, 0, in no list.
   static SVGPoint* Create();
+  // One in no list either, such as getPointAtLength()'s.
+  static SVGPoint* CreateDetached(const gfx::PointF& point);
+  // The currentTranslate of `element`, which hears of each change.
+  static SVGPoint* CreateCurrentTranslate(SVGSVGElement& element);
   static SVGPoint* ForItem(SVGListItem<std::array<float, 2>>& item,
                            bool read_only,
                            SVGAnimatedListBase* binding);
@@ -385,6 +394,8 @@ class SVGPoint final : public bindings::ScriptWrappable {
   const cppgc::Member<SVGListItem<std::array<float, 2>>> item_;
   const bool read_only_;
   cppgc::Member<SVGAnimatedListBase> binding_;
+  // The element whose currentTranslate it is, or null.
+  cppgc::Member<SVGSVGElement> translated_element_;
 };
 
 class SVGPointList;

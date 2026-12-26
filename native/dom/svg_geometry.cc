@@ -73,6 +73,7 @@
 #include "mitto/bindings/v8_svg_preserve_aspect_ratio.h"
 #include "mitto/bindings/v8_svg_rect.h"
 #include "mitto/dom/svg_element.h"
+#include "mitto/dom/svg_elements.h"
 #include "mitto/dom/svg_transforms.h"
 #include "ui/gfx/geometry/point_f.h"
 #include "v8/include/cppgc/visitor.h"
@@ -285,6 +286,13 @@ std::u16string PreserveAspectRatioText(
 // static
 SVGRect* SVGRect::Create() {
   return bindings::MakeGarbageCollected<SVGRect>(nullptr, false);
+}
+
+// static
+SVGRect* SVGRect::CreateDetached(const gfx::RectF& rect) {
+  SVGRect* const result = Create();
+  result->own_value_ = {rect.x(), rect.y(), rect.width(), rect.height()};
+  return result;
 }
 
 // static
@@ -883,6 +891,21 @@ SVGPoint* SVGPoint::Create() {
 }
 
 // static
+SVGPoint* SVGPoint::CreateDetached(const gfx::PointF& point) {
+  return ForItem(
+      *bindings::MakeGarbageCollected<SVGListItem<std::array<float, 2>>>(
+          std::array<float, 2>{point.x(), point.y()}),
+      /*read_only=*/false, nullptr);
+}
+
+// static
+SVGPoint* SVGPoint::CreateCurrentTranslate(SVGSVGElement& element) {
+  SVGPoint* const point = Create();
+  point->translated_element_ = &element;
+  return point;
+}
+
+// static
 SVGPoint* SVGPoint::ForItem(SVGListItem<std::array<float, 2>>& item,
                             bool read_only,
                             SVGAnimatedListBase* binding) {
@@ -914,6 +937,7 @@ void SVGPoint::Trace(cppgc::Visitor* visitor) const {
   bindings::ScriptWrappable::Trace(visitor);
   visitor->Trace(item_);
   visitor->Trace(binding_);
+  visitor->Trace(translated_element_);
 }
 
 void SVGPoint::Set(size_t index,
@@ -926,6 +950,9 @@ void SVGPoint::Set(size_t index,
   item_->value[index] = value;
   if (item_->owner) {
     item_->owner->ItemChanged(item_.Get());
+  }
+  if (translated_element_) {
+    translated_element_->UpdateUserTransform();
   }
 }
 
@@ -940,15 +967,12 @@ void SVGPoint::SetY(float value, bindings::ExceptionState& exception_state) {
 SVGPoint* SVGPoint::MatrixTransform(SVGMatrix* matrix) {
   const gfx::PointF point =
       matrix->Value().MapPoint(gfx::PointF(item_->value[0], item_->value[1]));
-  return ForItem(
-      *bindings::MakeGarbageCollected<SVGListItem<std::array<float, 2>>>(
-          std::array<float, 2>{point.x(), point.y()}),
-      /*read_only=*/false, nullptr);
+  return CreateDetached(point);
 }
 
 SVGListItem<std::array<float, 2>>* SVGPoint::ItemToInsert(
     SVGAnimatedListBase& list) {
-  if (!read_only_ && !binding_ && !item_->owner) {
+  if (!read_only_ && !binding_ && !item_->owner && !translated_element_) {
     binding_ = &list;
     return item_.Get();
   }

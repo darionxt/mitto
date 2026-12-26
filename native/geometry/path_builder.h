@@ -12,6 +12,7 @@
 #ifndef MITTO_GEOMETRY_PATH_BUILDER_H_
 #define MITTO_GEOMETRY_PATH_BUILDER_H_
 
+#include "mitto/geometry/affine_transform.h"
 #include "mitto/geometry/contoured_rect.h"
 #include "mitto/geometry/path.h"
 #include "third_party/skia/include/core/SkMatrix.h"
@@ -69,6 +70,7 @@ class PathBuilder {
   PathBuilder& SetFillType(SkPathFillType fill_type);
   // Of what the builder has so far.
   PathBuilder& Transform(const SkMatrix& transform);
+  PathBuilder& Transform(const AffineTransform& transform);
 
  private:
   SkPathBuilder builder_;

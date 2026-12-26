@@ -58,6 +58,7 @@
 #include <utility>
 #include <vector>
 
+#include "base/functional/function_ref.h"
 #include "base/memory/ref_counted.h"
 #include "base/notreached.h"
 #include "base/strings/strcat.h"
@@ -69,6 +70,7 @@
 #include "mitto/bindings/v8_svg_animated_length.h"
 #include "mitto/bindings/v8_svg_length.h"
 #include "mitto/css/css_length_resolver.h"
+#include "mitto/css/css_math_expression.h"
 #include "mitto/css/css_parser_context.h"
 #include "mitto/css/css_parser_local_context.h"
 #include "mitto/css/css_parser_mode.h"
@@ -80,11 +82,16 @@
 #include "mitto/css/css_value_clamping.h"
 #include "mitto/css/media_values.h"
 #include "mitto/dom/document.h"
-#include "mitto/dom/html_names.h"
 #include "mitto/dom/media_query_list.h"
+#include "mitto/dom/style_engine.h"
+#include "mitto/dom/style_resolver.h"
 #include "mitto/dom/svg_element.h"
-#include "mitto/dom/svg_elements.h"
 #include "mitto/dom/window.h"
+#include "mitto/layout/layout_object.h"
+#include "mitto/layout/svg/svg_length_functions.h"
+#include "mitto/style/computed_style.h"
+#include "mitto/style/css_length_conversion.h"
+#include "mitto/style/css_to_length_conversion_data.h"
 #include "v8/include/cppgc/visitor.h"
 #include "v8/include/v8-isolate.h"
 
@@ -142,28 +149,30 @@ bool IsContainerUnit(CssUnit unit) {
   }
 }
 
-bool IsRelativeUnit(CssUnit unit) {
-  return unit == CssUnit::kPercentage || IsRelativeLengthUnit(unit);
+// CSSPrimitiveValue::IsFontRelativeLength().
+bool IsFontRelativeUnit(CssUnit unit) {
+  switch (unit) {
+    case CssUnit::kQuirkyEms:
+    case CssUnit::kEms:
+    case CssUnit::kExs:
+    case CssUnit::kRems:
+    case CssUnit::kChs:
+    case CssUnit::kIcs:
+    case CssUnit::kLhs:
+    case CssUnit::kCaps:
+    case CssUnit::kRcaps:
+    case CssUnit::kRexs:
+    case CssUnit::kRchs:
+    case CssUnit::kRics:
+    case CssUnit::kRlhs:
+      return true;
+    default:
+      return false;
+  }
 }
 
-// What relative units resolve against for an element in a document: the
-// window and the initial font, as a media query's do. An element that is in
-// none has no style, so its fonts are of no size.
-CssFixedLengthResolver::Sizes SizesFor(const SVGElement* element) {
-  Window* const window =
-      element ? element->GetDocument().DefaultView() : nullptr;
-  if (window && element->IsConnected()) {
-    return MediaValuesFor(*window).LengthSizes();
-  }
-  CssFixedLengthResolver::Sizes sizes;
-  sizes.em = sizes.rem = sizes.ex = sizes.rex = 0;
-  sizes.ch = sizes.rch = sizes.ic = sizes.ric = 0;
-  if (window) {
-    const MediaValues values = MediaValuesFor(*window);
-    sizes.viewport_width = values.viewport_width;
-    sizes.viewport_height = values.viewport_height;
-  }
-  return sizes;
+bool IsRelativeUnit(CssUnit unit) {
+  return unit == CssUnit::kPercentage || IsRelativeLengthUnit(unit);
 }
 
 // What sibling-index() and sibling-count() are for `element`, as Blink's
@@ -184,57 +193,49 @@ void CountSiblings(const SVGElement& element,
   sizes.sibling_count = count;
 }
 
-float ResolveToUserUnits(const SVGLengthValue& value,
-                         const SVGElement* context,
-                         SVGLengthMode mode);
-
-// SVGViewportResolver: one size of the viewport that a percentage of
-// `element`'s takes, from the nearest svg element above it: its viewBox's,
-// or else its width or height, which needs only the same size of the svg
-// element's own viewport. Each is the svg element's value, which keeps what a
-// page set beyond the six digits of its attribute, as Blink's current values
-// do. An outermost svg element's size is its layout box's in Blink, which the
-// window stands for here.
-float ViewportSize(const SVGElement& element, bool width) {
-  for (Node* node = element.ParentNode(); node; node = node->ParentNode()) {
-    if (!node->IsElementNode()) {
-      continue;
+// SVGLengthContext::ComputedStyleForLengthResolving(): the style of the box of
+// `context`, or else of the nearest one around it, or null for none, where
+// Blink has the initial style.
+const ComputedStyle* StyleForLengthResolving(const SVGElement& context) {
+  for (const Node* node = &context; node; node = node->ParentNode()) {
+    if (const LayoutObject* const box = node->GetLayoutObject()) {
+      return &box->Style();
     }
-    Element* const ancestor = static_cast<Element*>(node);
-    if (!ancestor->NamespaceURI() ||
-        *ancestor->NamespaceURI() != html_names::kSvgNamespace ||
-        ancestor->LocalName() != u"svg") {
-      continue;
-    }
-    SVGSVGElement& svg = static_cast<SVGSVGElement&>(*ancestor);
-    // A viewBox of no area, or none, is empty, which the svg element's own
-    // size stands for.
-    const SVGRectValue& view_box = svg.ViewBox()->BaseValue();
-    if (view_box.width > 0 && view_box.height > 0) {
-      return width ? view_box.width : view_box.height;
-    }
-    return ResolveToUserUnits(
-        (width ? svg.Width() : svg.Height())->BaseValue(), &svg,
-        width ? SVGLengthMode::kWidth : SVGLengthMode::kHeight);
   }
-  const CssFixedLengthResolver::Sizes sizes = SizesFor(&element);
-  return static_cast<float>(width ? sizes.viewport_width
-                                  : sizes.viewport_height);
+  return nullptr;
 }
 
-float ViewportDimension(const SVGElement& element, SVGLengthMode mode) {
-  switch (mode) {
-    case SVGLengthMode::kWidth:
-      return ViewportSize(element, /*width=*/true);
-    case SVGLengthMode::kHeight:
-      return ViewportSize(element, /*width=*/false);
-    case SVGLengthMode::kOther: {
-      const float width = ViewportSize(element, /*width=*/true);
-      const float height = ViewportSize(element, /*width=*/false);
-      return std::sqrt((width * width + height * height) / 2);
-    }
+// Calls `convert` with what the lengths of `context` go by. Where nothing
+// around it has a box, its fonts are of no size, as those of the initial style
+// are, and only the viewport has one.
+void WithLengthResolver(
+    const SVGElement& context,
+    base::FunctionRef<void(const CssLengthResolver&)> convert) {
+  Document& document = context.GetDocument();
+  StyleEngine* const engine = document.GetStyleEngine();
+  const ComputedStyle* const style = StyleForLengthResolving(context);
+  if (engine && style) {
+    // Nothing changes the element: the conversion marks what its containers
+    // and the document's styles are asked for.
+    ConvertAttributeLengths(
+        const_cast<SVGElement&>(context), *style, *engine,
+        [&](const CssToLengthConversionData& data) { convert(data); });
+    return;
   }
-  NOTREACHED();
+  CssFixedLengthResolver::Sizes sizes;
+  sizes.em = sizes.rem = sizes.ex = sizes.rex = 0;
+  sizes.ch = sizes.rch = sizes.ic = sizes.ric = 0;
+  if (Window* const window = document.DefaultView()) {
+    const MediaValues values = MediaValuesFor(*window);
+    sizes.viewport_width = values.viewport_width;
+    sizes.viewport_height = values.viewport_height;
+  }
+  CountSiblings(context, sizes);
+  convert(CssFixedLengthResolver(sizes));
+}
+
+float ViewportDimension(const SVGElement& context, SVGLengthMode mode) {
+  return SVGViewportResolver(context.GetLayoutObject()).ViewportDimension(mode);
 }
 
 // ConvertValueToUserUnits(): `value` in `unit` in user units.
@@ -252,8 +253,11 @@ float ConvertToUserUnits(float value,
     return ClampToCssLengthRange(value * ViewportDimension(*context, mode) /
                                  100);
   }
-  return ClampToCssLengthRange(
-      CssFixedLengthResolver(SizesFor(context)).ComputedPixels(value, unit));
+  double result = 0;
+  WithLengthResolver(*context, [&](const CssLengthResolver& resolver) {
+    result = resolver.ComputedPixels(value, unit);
+  });
+  return ClampToCssLengthRange(result);
 }
 
 // ConvertValueFromUserUnits(): user units in `unit`.
@@ -275,8 +279,10 @@ float ConvertFromUserUnits(float value,
     }
     return value * 100 / dimension;
   }
-  const double reference =
-      CssFixedLengthResolver(SizesFor(context)).ComputedPixels(1, unit);
+  double reference = 0;
+  WithLengthResolver(*context, [&](const CssLengthResolver& resolver) {
+    reference = resolver.ComputedPixels(1, unit);
+  });
   if (!reference) {
     return 0;
   }
@@ -286,9 +292,11 @@ float ConvertFromUserUnits(float value,
                  static_cast<double>(std::numeric_limits<float>::max())));
 }
 
+// SVGLength::Value().
 float ResolveToUserUnits(const SVGLengthValue& value,
                          const SVGElement* context,
                          SVGLengthMode mode) {
+  // Blink puts in what a reference stands for, as the element's style has it.
   if (value.IsUnparsed()) {
     return 0;
   }
@@ -296,21 +304,40 @@ float ResolveToUserUnits(const SVGLengthValue& value,
     return ConvertToUserUnits(static_cast<float>(value.Number()), mode,
                               value.Unit(), context);
   }
+  // ResolveValue().
   if (!context) {
     return 0;
   }
-  CssFixedLengthResolver::Sizes sizes = SizesFor(context);
-  if (value.HasSiblingFunctions()) {
-    CountSiblings(*context, sizes);
-  }
-  return ClampToCssLengthRange(
-      value.ComputeMath(CssFixedLengthResolver(sizes)));
+  float result = 0;
+  WithLengthResolver(*context, [&](const CssLengthResolver& resolver) {
+    if (!value.Math()->HasPercentage()) {
+      result = ClampToCssLengthRange(value.ComputeMath(resolver));
+      return;
+    }
+    result = ValueForLength(ConvertToLength(*value.Math(), resolver),
+                            SVGViewportResolver(context->GetLayoutObject()),
+                            /*zoom=*/1, mode);
+  });
+  return result;
 }
 
 // Blink's EnsureResolvable(): a relative length needs an element in a
 // document.
 bool IsResolvable(bool relative, const SVGElement* context) {
   return !relative || (context && context->IsConnected());
+}
+
+// The rest of it: brings what a relative length goes by up to date, which is
+// the layout for a percentage.
+void UpdateFor(bool relative, bool percentage, const SVGElement* context) {
+  if (!relative) {
+    return;
+  }
+  if (percentage) {
+    context->GetDocument().UpdateStyleAndLayout();
+  } else {
+    context->GetDocument().UpdateStyleAndLayoutTree();
+  }
 }
 
 void ThrowUnresolvable(bindings::ExceptionState& exception_state) {
@@ -625,11 +652,14 @@ std::optional<SVGLengthValue> SVGLengthValue::Parse(
                                           CssPropertyId::kInvalid);
       std::optional<CssMathFunction> math = CssMathFunction::Consume(
           stream, *base::MakeRefCounted<CssParserContext>(std::move(options)),
-          local_context, CssValueRange::kAll);
+          local_context, CssValueRange::kAll, {.allow_percent = true});
       if (math && (math->Category() == CssCalcCategory::kLength ||
-                   math->Category() == CssCalcCategory::kNumber)) {
+                   math->Category() == CssCalcCategory::kNumber ||
+                   math->Category() == CssCalcCategory::kPercent ||
+                   math->Category() == CssCalcCategory::kLengthFunction)) {
         length = SVGLengthValue(Kind::kMath);
-        length->math_ = std::move(*math);
+        length->math_ =
+            base::MakeRefCounted<CssMathFunctionValue>(std::move(*math));
       }
     } else if (token.type == CssTokenType::kNumber ||
                token.type == CssTokenType::kPercentage ||
@@ -670,8 +700,17 @@ uint16_t SVGLengthValue::UnitType() const {
   return kLengthTypeUnknown;
 }
 
+bool SVGLengthValue::IsPercentage() const {
+  return kind_ == Kind::kLiteral ? unit_ == CssUnit::kPercentage
+                                 : math_ && math_->IsPercentage();
+}
+
 bool SVGLengthValue::IsRelative() const {
-  return kind_ == Kind::kLiteral && IsRelativeUnit(unit_);
+  return IsPercentage() || (kind_ == Kind::kLiteral && IsRelativeUnit(unit_));
+}
+
+bool SVGLengthValue::IsFontRelative() const {
+  return kind_ == Kind::kLiteral && IsFontRelativeUnit(unit_);
 }
 
 std::u16string SVGLengthValue::CssText() const {
@@ -688,10 +727,6 @@ std::u16string SVGLengthValue::CssText() const {
 
 double SVGLengthValue::ComputeMath(const CssLengthResolver& resolver) const {
   return math_ ? math_->ComputeValueInCanonicalUnit(resolver) : 0;
-}
-
-bool SVGLengthValue::HasSiblingFunctions() const {
-  return math_ && math_->HasSiblingFunctions();
 }
 
 // static
@@ -806,6 +841,7 @@ float SVGLength::Value(bindings::ExceptionState& exception_state) const {
     ThrowUnresolvable(exception_state);
     return 0;
   }
+  UpdateFor(target.IsRelative(), target.IsPercentage(), ContextElement());
   return ResolveToUserUnits(target, ContextElement(), Mode());
 }
 
@@ -823,6 +859,7 @@ void SVGLength::SetValue(float value,
     ThrowUnresolvable(exception_state);
     return;
   }
+  UpdateFor(target.IsRelative(), target.IsPercentage(), ContextElement());
   Commit(SVGLengthValue::Literal(
       ConvertFromUserUnits(value, Mode(), target.Unit(), ContextElement()),
       target.Unit()));
@@ -899,12 +936,15 @@ void SVGLength::ConvertToSpecifiedUnits(
     return;
   }
   const SVGLengthValue target = Target();
-  if (target.IsUnparsed() ||
-      !IsResolvable(target.IsRelative() || IsRelativeUnit(*unit),
-                    ContextElement())) {
+  const bool relative = target.IsRelative() || IsRelativeUnit(*unit);
+  if (target.IsUnparsed() || !IsResolvable(relative, ContextElement())) {
     ThrowUnresolvable(exception_state);
     return;
   }
+  UpdateFor(relative,
+            target.IsPercentage() || !target.IsNumeric() ||
+                *unit == CssUnit::kPercentage,
+            ContextElement());
   const float user_units = ResolveToUserUnits(target, ContextElement(), Mode());
   Commit(SVGLengthValue::Literal(
       ConvertFromUserUnits(user_units, Mode(), *unit, ContextElement()),
@@ -961,6 +1001,10 @@ SVGLength* SVGAnimatedLength::AnimVal() {
 const SVGLengthValue& SVGAnimatedLength::BaseValue() {
   EnsureFresh();
   return value_;
+}
+
+float SVGAnimatedLength::UserUnits() {
+  return ResolveToUserUnits(BaseValue(), &Element(), mode_);
 }
 
 void SVGAnimatedLength::SetBaseValue(const SVGLengthValue& value) {

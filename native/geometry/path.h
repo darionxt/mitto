@@ -33,8 +33,8 @@
 // found in the LICENSE file of Chromium's source tree.
 //
 // A path of Skia's, how far along it a point lies, which motion paths measure,
-// and whether a point is inside it, which hit tests ask. Blink's Path also
-// strokes and joins paths, which SVG adds here when it needs them.
+// whether a point is inside it, which hit tests ask, and the bounds of its
+// stroke, which SVG asks for. Blink's Path also joins paths.
 //
 // Upstream: third_party/blink/renderer/platform/geometry/path.h
 // Upstream: third_party/blink/renderer/platform/geometry/path.cc
@@ -54,6 +54,7 @@
 namespace mitto {
 
 class FloatRoundedRect;
+struct StrokeData;
 
 // Result structure from Path::PointAndNormalAtLength() (and similar).
 struct PointAndTangent {
@@ -85,7 +86,12 @@ class Path {
   bool Intersects(const gfx::QuadF& quad,
                   base::span<const Path> clip_outs = {}) const;
 
+  // Those of its points, among them the ones that a curve only bends towards.
   gfx::RectF BoundingRect() const;
+  // Those of the outline itself.
+  gfx::RectF TightBoundingRect() const;
+  // Those of what a stroke of it covers.
+  gfx::RectF StrokeBoundingRect(const StrokeData& stroke_data) const;
 
   float length() const;
   gfx::PointF PointAtLength(float length) const;
@@ -112,6 +118,8 @@ class Path {
 
   bool IsEmpty() const;
   bool IsClosed() const;
+  // Whether it is one straight line and nothing else.
+  bool IsLine() const;
 
   const SkPath& GetSkPath() const { return path_; }
 
@@ -123,6 +131,11 @@ class Path {
                           float radius_y);
 
  private:
+  // The outline of what a stroke covers, whose curves are as close to the
+  // stroke's as a scale of `stroke_precision` asks for.
+  SkPath StrokePath(const StrokeData& stroke_data,
+                    float stroke_precision) const;
+
   SkPath path_;
 };
 

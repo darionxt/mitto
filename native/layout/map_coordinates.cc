@@ -32,6 +32,15 @@
 // Copyright (C) 2004, 2005, 2006, 2007 Apple Inc. All rights reserved.
 // Copyright (C) 2006 Andrew Wellington (proton@wiretapped.net)
 // Copyright (C) 2006 Graham Dennis (graham.dennis@gmail.com)
+// Copyright (C) 2000 Dirk Mueller (mueller@kde.org)
+// Copyright (C) 2004, 2006, 2007 Apple Inc. All rights reserved.
+// Copyright (C) Research In Motion Limited 2011-2012. All rights reserved.
+// Copyright (C) 2007, 2008 Rob Buis <buis@kde.org>
+// Copyright (C) 2007 Nikolas Zimmermann <zimmermann@kde.org>
+// Copyright (C) 2007 Eric Seidel <eric@webkit.org>
+// Copyright (C) 2009 Google, Inc.  All rights reserved.
+// Copyright (C) 2009 Dirk Schulze <krit@webkit.org>
+// Copyright (C) Research In Motion Limited 2009-2010. All rights reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -103,6 +112,34 @@
 // Copyright 2020 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
+//
+// Copyright (c) 2009, Google Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions are
+// met:
+//
+//     * Redistributions of source code must retain the above copyright
+// notice, this list of conditions and the following disclaimer.
+//     * Redistributions in binary form must reproduce the above
+// copyright notice, this list of conditions and the following disclaimer
+// in the documentation and/or other materials provided with the
+// distribution.
+//     * Neither the name of Google Inc. nor the names of its
+// contributors may be used to endorse or promote products derived from
+// this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+// "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+// LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+// A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+// OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+// SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+// LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+// DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+// THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include "mitto/layout/map_coordinates.h"
 
@@ -125,6 +162,7 @@
 #include "mitto/dom/element.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/shadow_root.h"
+#include "mitto/geometry/affine_transform.h"
 #include "mitto/geometry/contoured_rect.h"
 #include "mitto/geometry/float_rounded_rect.h"
 #include "mitto/geometry/infinite_int_rect.h"
@@ -146,6 +184,8 @@
 #include "mitto/layout/scrollable_area.h"
 #include "mitto/layout/scrollbars.h"
 #include "mitto/layout/sticky_position.h"
+#include "mitto/layout/svg/layout_svg_root.h"
+#include "mitto/layout/svg/svg_layout_support.h"
 #include "mitto/layout/table/layout_table.h"
 #include "mitto/layout/table/layout_table_column.h"
 #include "mitto/style/basic_shape_path.h"
@@ -899,6 +939,22 @@ void MapLocalToAncestor(const LayoutObject& object,
     return;
   }
 
+  // SVGLayoutSupport::MapLocalToAncestor().
+  if (object.IsSVGChild()) {
+    const LayoutObject* const parent = object.Parent();
+    AffineTransform transform = object.LocalToSVGParentTransform();
+    // At the SVG/HTML boundary (aka LayoutSVGRoot), we apply the
+    // localToBorderBoxTransform to map an element from SVG viewport coordinates
+    // to CSS box coordinates.
+    if (const auto* const svg_root = DynamicTo<LayoutSVGRoot>(parent)) {
+      transform.PostConcat(svg_root->LocalToBorderBoxTransform());
+    }
+    transform_state.ApplyTransform(transform.ToTransform(),
+                                   TransformState::kFlattenTransform);
+    MapLocalToAncestor(*parent, ancestor, transform_state, mode);
+    return;
+  }
+
   // LayoutView::MapLocalToAncestor(): the view maps to nothing further.
   if (object.IsLayoutView()) {
     return;
@@ -961,6 +1017,18 @@ void MapAncestorToLocal(const LayoutObject& object,
   CHECK_EQ(transform_state.Direction(),
            TransformState::kUnapplyInverseTransformDirection);
   if (&object == ancestor) {
+    return;
+  }
+
+  // SVGLayoutSupport::MapAncestorToLocal(). A box in an svg is never the
+  // ancestor.
+  if (object.IsSVGChild()) {
+    AffineTransform local_to_svg_root;
+    const LayoutSVGRoot& svg_root =
+        svg_layout_support::ComputeTransformToSVGRoot(object,
+                                                      local_to_svg_root);
+    MapAncestorToLocal(svg_root, ancestor, transform_state, mode);
+    transform_state.ApplyTransform(local_to_svg_root.ToTransform());
     return;
   }
 
@@ -1061,6 +1129,14 @@ PhysicalRect LocalToAncestorRect(const LayoutObject& object,
       LocalRectToAncestorQuad(object, rect, ancestor, mode).BoundingBox());
 }
 
+gfx::Transform LocalToAncestorTransform(const LayoutObject& object,
+                                        const LayoutBoxModelObject* ancestor,
+                                        MapCoordinatesFlags mode) {
+  TransformState transform_state(TransformState::kApplyTransformDirection);
+  MapLocalToAncestor(object, ancestor, transform_state, mode);
+  return transform_state.AccumulatedTransform();
+}
+
 gfx::PointF AncestorToLocalPoint(const LayoutObject& object,
                                  const LayoutBoxModelObject* ancestor,
                                  const gfx::PointF& container_point,
@@ -1113,6 +1189,12 @@ void QuadsInAncestor(const LayoutObject& object,
         object,
         PhysicalRect(PhysicalOffset(), To<LayoutBox>(object).StitchedSize()),
         ancestor, mode));
+    return;
+  }
+  // LayoutSVGModelObject::QuadsInAncestorInternal().
+  if (object.IsSVGChild()) {
+    quads.push_back(LocalToAncestorQuad(
+        object, gfx::QuadF(object.DecoratedBoundingBox()), ancestor, mode));
     return;
   }
   // LayoutTableColumn::QuadsInAncestorInternal(): one quad, as if the column
@@ -1627,6 +1709,65 @@ bool InlineToVisualRectInAncestorSpace(const LayoutInline& inline_box,
       *container, ancestor, transform_state, visual_rect_flags);
 }
 
+// LayoutReplaced::ClipsToContentBox() of an outermost svg.
+bool ClipsToContentBox(const LayoutSVGRoot& svg_root) {
+  if (svg_root.GetOverflowClipAxes() != kOverflowClipBothAxis) {
+    return false;
+  }
+  if (!svg_root.RespectsCSSOverflow()) {
+    return true;
+  }
+  const std::optional<StyleOverflowClipMargin>& margin =
+      svg_root.Style().OverflowClipMargin();
+  return margin &&
+         margin->GetReferenceBox() ==
+             StyleOverflowClipMargin::ReferenceBox::kContentBox &&
+         !margin->GetMargin();
+}
+
+// LayoutSVGModelObject::MapToVisualRectInAncestorSpaceInternal() and
+// SVGLayoutSupport::MapToVisualRectInAncestorSpace(), without the filters on
+// the way, as for a box.
+bool SVGChildToVisualRectInAncestorSpace(const LayoutObject& object,
+                                         const LayoutBoxModelObject* ancestor,
+                                         TransformState& transform_state,
+                                         VisualRectFlags visual_rect_flags) {
+  transform_state.Flatten();
+  const PhysicalRect local_visual_rect = PhysicalRect::FastAndLossyFromRectF(
+      transform_state.LastPlanarQuad().BoundingBox());
+
+  AffineTransform root_border_box_transform;
+  const LayoutSVGRoot& svg_root = svg_layout_support::ComputeTransformToSVGRoot(
+      object, root_border_box_transform);
+  const gfx::RectF adjusted_rect =
+      root_border_box_transform.MapRect(gfx::RectF(local_visual_rect));
+
+  PhysicalRect rect;
+  if (!adjusted_rect.IsEmpty()) {
+    // Use ToEnclosingRect because we cannot properly apply subpixel offset of
+    // the SVGRoot since we don't know the desired subpixel accumulation at this
+    // point.
+    rect = PhysicalRect(gfx::ToEnclosingRect(adjusted_rect));
+  }
+
+  // Apply initial viewport clip.
+  bool intersects = true;
+  if (ClipsToContentBox(svg_root)) {
+    const PhysicalRect clip_rect = OverflowClipRect(svg_root);
+    if (visual_rect_flags.Has(VisualRectFlag::kEdgeInclusive)) {
+      intersects = rect.InclusiveIntersect(clip_rect);
+    } else {
+      rect.Intersect(clip_rect);
+    }
+  }
+  if (intersects) {
+    intersects = MapToVisualRectInAncestorSpace(svg_root, ancestor, rect,
+                                                visual_rect_flags);
+  }
+  transform_state.SetQuad(gfx::QuadF(gfx::RectF(rect)));
+  return intersects;
+}
+
 // LayoutObject::MapToVisualRectInAncestorSpaceInternal(), and the overrides
 // of the view, boxes and inline boxes.
 bool MapToVisualRectInAncestorSpaceInternal(
@@ -1645,6 +1786,10 @@ bool MapToVisualRectInAncestorSpaceInternal(
   if (const auto* inline_box = DynamicTo<LayoutInline>(object)) {
     return InlineToVisualRectInAncestorSpace(
         *inline_box, ancestor, transform_state, visual_rect_flags);
+  }
+  if (object.IsSVGChild()) {
+    return SVGChildToVisualRectInAncestorSpace(
+        object, ancestor, transform_state, visual_rect_flags);
   }
 
   // For any layout object that doesn't override this method (the main example

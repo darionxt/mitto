@@ -206,17 +206,6 @@ namespace mitto {
 
 namespace {
 
-// Whether `node` is an element of the SVG namespace whose local name is
-// `local_name`, case-sensitively.
-bool IsSVGElementNamed(const Node* node, std::u16string_view local_name) {
-  if (!node || !node->IsElementNode()) {
-    return false;
-  }
-  const QualifiedName& name = static_cast<const Element*>(node)->TagQName();
-  return name.namespace_uri == html_names::kSvgNamespace &&
-         name.local_name == local_name;
-}
-
 void ThrowInvalidTagName(const std::u16string& name,
                          bindings::ExceptionState& exception_state) {
   exception_state.ThrowDOMException(

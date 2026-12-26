@@ -3,8 +3,6 @@
 
 source_set("geometry") {
   sources = [
-    "affine_transform.cc",
-    "affine_transform.h",
     "infinite_int_rect.h",
     "layout_unit.cc",
     "layout_unit.h",
@@ -22,10 +20,12 @@ source_set("geometry") {
 
 # Blink's paths, and its rects with round and other corners, over Skia's path
 # code, apart from the rest, so that only what measures or builds paths takes
-# Skia in: motion paths, the basic shapes that they follow, and the borders of
-# boxes.
+# Skia in: motion paths, the basic shapes that they follow, the borders of
+# boxes, and SVG's shapes with its transforms.
 source_set("path") {
   sources = [
+    "affine_transform.cc",
+    "affine_transform.h",
     "contoured_rect.cc",
     "contoured_rect.h",
     "float_rounded_rect.cc",
@@ -34,6 +34,7 @@ source_set("path") {
     "path.h",
     "path_builder.cc",
     "path_builder.h",
+    "stroke_data.h",
   ]
   public_deps = [
     "//base",

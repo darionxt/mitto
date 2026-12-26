@@ -15,11 +15,15 @@
 #include "mitto/geometry/physical_size.h"
 #include "mitto/layout/block_node.h"
 #include "mitto/layout/constraint_space.h"
+#include "mitto/layout/layout_box.h"
+#include "mitto/layout/layout_view.h"
 #include "mitto/layout/length_utils.h"
 #include "mitto/layout/min_max_sizes.h"
+#include "mitto/layout/scrollbars.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
 #include "mitto/style/length.h"
+#include "mitto/style/length_functions.h"
 
 namespace mitto {
 
@@ -88,6 +92,18 @@ std::optional<LogicalSize> ComputeNormalizedNaturalSize(
   }
 
   return std::nullopt;
+}
+
+// LayoutView::ViewLogicalHeightForPercentages().
+LayoutUnit ViewLogicalHeightForPercentages(const LayoutView& view) {
+  const PhysicalSize size = view.InitialContainingBlockSize();
+  const Scrollbars* const scrollbars = view.GetScrollbars();
+  if (view.IsHorizontalWritingMode()) {
+    return size.height -
+           LayoutUnit(scrollbars ? scrollbars->HorizontalHeight(view) : 0);
+  }
+  return size.width -
+         LayoutUnit(scrollbars ? scrollbars->VerticalWidth(view) : 0);
 }
 
 // The main part of ComputeReplacedSize(). This function doesn't handle a
@@ -316,7 +332,19 @@ LogicalSize ComputeReplacedSize(const BlockNode& node,
                                 const ConstraintSpace& space,
                                 const BoxStrut& border_padding,
                                 ReplacedSizeMode mode) {
-  return ComputeReplacedSizeInternal(node, space, border_padding, mode);
+  LogicalSize size =
+      ComputeReplacedSizeInternal(node, space, border_padding, mode);
+
+  // Blink also gives an svg that is the document of an image or of a frame that
+  // is as large as its content the size of that, of which a Page has none.
+  const LayoutBox& box = *node.GetLayoutBox();
+  const Length& logical_height = node.Style().LogicalHeight();
+  if (box.IsSVGRoot() && box.IsDocumentElement() &&
+      logical_height.HasPercent()) {
+    size.block_size = ValueForLength(
+        logical_height, ViewLogicalHeightForPercentages(*box.View()));
+  }
+  return size;
 }
 
 }  // namespace mitto

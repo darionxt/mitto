@@ -1653,8 +1653,15 @@ SVGSVGElement* SVGSVGElement::Create(Document& document) {
 SVGSVGElement::SVGSVGElement(Document& document)
     : SVGGraphicsElement(document, u"svg") {}
 
+SVGSVGElement::~SVGSVGElement() = default;
+
 const bindings::WrapperTypeInfo* SVGSVGElement::GetWrapperTypeInfo() const {
   return &bindings::V8SVGSVGElement::kWrapperTypeInfo;
+}
+
+void SVGSVGElement::Trace(cppgc::Visitor* visitor) const {
+  SVGGraphicsElement::Trace(visitor);
+  visitor->Trace(current_translate_);
 }
 
 SVGAnimatedLength* SVGSVGElement::X() {

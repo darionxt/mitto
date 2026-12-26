@@ -30,6 +30,7 @@
 #include <string_view>
 
 #include "base/containers/span.h"
+#include "base/functional/function_ref.h"
 #include "base/memory/scoped_refptr.h"
 #include "base/memory/stack_allocated.h"
 #include "mitto/css/css_property_value.h"
@@ -146,6 +147,15 @@ KleeneValue EvaluateContainerSizeFeature(
     const ContainerSizeValues& size,
     CssToLengthConversionData::Flags& flags,
     StyleEngine& engine);
+
+// SVGLengthConversionData: calls `convert` with what the lengths in the
+// attributes of `element`, an element of SVG, go by. `style` is that of the
+// nearest box to it.
+void ConvertAttributeLengths(
+    Element& element,
+    const ComputedStyle& style,
+    StyleEngine& engine,
+    base::FunctionRef<void(const CssToLengthConversionData&)> convert);
 
 // CanHaveGeneratedChildren(): whether the box of `element`, if it has one,
 // takes the box of a pseudo-element of it.

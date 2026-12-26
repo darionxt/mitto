@@ -87,8 +87,6 @@ void SVGElement::Trace(cppgc::Visitor* visitor) const {
   animated_values_.Trace(visitor);
 }
 
-namespace {
-
 bool IsSVGElement(const Node* node) {
   return node && node->IsElementNode() &&
          static_cast<const Element*>(node)->TagQName().namespace_uri ==
@@ -99,8 +97,6 @@ bool IsSVGElementNamed(const Node* node, std::u16string_view local_name) {
   return IsSVGElement(node) &&
          static_cast<const Element*>(node)->LocalName() == local_name;
 }
-
-}  // namespace
 
 bool IsOutermostSVGSVGElement(const SVGElement& element) {
   if (element.LocalName() != u"svg") {

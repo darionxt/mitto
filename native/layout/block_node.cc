@@ -39,6 +39,7 @@
 #include "mitto/layout/scrollbars.h"
 #include "mitto/layout/simplified_layout_algorithm.h"
 #include "mitto/layout/space_utils.h"
+#include "mitto/layout/svg/layout_svg_root.h"
 #include "mitto/layout/table/layout_table_cell.h"
 #include "mitto/layout/table/table_layout_algorithm.h"
 #include "mitto/layout/table/table_row_layout_algorithm.h"
@@ -412,6 +413,22 @@ void BlockNode::FinishLayout(const ConstraintSpace& constraint_space,
     return;
   }
 
+  const auto& physical_fragment =
+      To<PhysicalBoxFragment>(layout_result->GetPhysicalFragment());
+
+  // The boxes in an svg are laid out here, once its size is known, which does
+  // not go by them.
+  if (auto* const svg_root = DynamicTo<LayoutSVGRoot>(box_.Get())) {
+    // Calculate the new content rect for SVG roots.
+    PhysicalRect content_rect = physical_fragment.LocalRect();
+    content_rect.Contract(physical_fragment.Borders() +
+                          physical_fragment.Padding());
+    if (!svg_root->NeedsLayout()) {
+      svg_root->SetNeedsLayout(kMarkOnlyThis);
+    }
+    svg_root->LayoutRoot(content_rect);
+  }
+
   // If we miss the cache for one result (fragment), we need to clear the
   // remaining ones, to make sure that we don't hit the cache for subsequent
   // fragments. If we re-lay out (which is what we just did), there's no way to
@@ -421,9 +438,6 @@ void BlockNode::FinishLayout(const ConstraintSpace& constraint_space,
   const bool clear_trailing_results =
       break_token || box_->PhysicalFragmentCount() > 1;
   StoreResultInLayoutBox(layout_result, break_token, clear_trailing_results);
-
-  const auto& physical_fragment =
-      To<PhysicalBoxFragment>(layout_result->GetPhysicalFragment());
   UpdateMarginPaddingInfoIfNeeded(constraint_space, physical_fragment);
 
   // If this node doesn't participate in block fragmentation (either because

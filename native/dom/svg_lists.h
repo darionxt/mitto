@@ -327,11 +327,12 @@ class SVGStringList final : public SVGAnimatedPropertyBase {
                               const std::u16string& new_item,
                               bindings::ExceptionState& exception_state);
 
+  const std::vector<std::u16string>& Values();
+
  protected:
   void Parse(const std::u16string* value) override;
 
  private:
-  const std::vector<std::u16string>& Values();
   // Sets the strings and writes the attribute.
   void Write(std::vector<std::u16string> values);
 

@@ -130,7 +130,7 @@ class LayoutBox : public LayoutBoxModelObject {
   virtual bool HasTopOverflow() const;
   virtual bool HasLeftOverflow() const;
 
-  OverflowClipAxes GetOverflowClipAxes() const;
+  virtual OverflowClipAxes GetOverflowClipAxes() const;
   // Whether `overflow-clip-margin` moves the edge that it clips at.
   bool ShouldApplyOverflowClipMargin() const;
 

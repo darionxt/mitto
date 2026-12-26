@@ -198,6 +198,7 @@
 #include "mitto/dom/slot_assignment.h"
 #include "mitto/dom/style_adjuster.h"
 #include "mitto/dom/style_engine.h"
+#include "mitto/dom/svg_element.h"
 #include "mitto/dom/user_agent_part.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
@@ -715,9 +716,28 @@ ComputedStyleBuilder::ShadowBoundary ShadowBoundaryOf(
              : ComputedStyleBuilder::ShadowBoundary::kNone;
 }
 
+// ShouldStoreComputedStyle() for an element of SVG. A <g> or <marker> in an svg
+// and an svg that is the document have a box with `display: none` too, and a
+// <stop> keeps its style, which its gradient reads.
+bool HasSvgBoxOrContents(const Element& element, EDisplay display) {
+  const bool has_svg_parent = IsSVGElement(element.FlatTreeParentElement());
+  if (display == EDisplay::kContents) {
+    return has_svg_parent;
+  }
+  return display != EDisplay::kNone ||
+         (has_svg_parent && (IsSVGElementNamed(&element, u"g") ||
+                             IsSVGElementNamed(&element, u"marker") ||
+                             IsSVGElementNamed(&element, u"stop"))) ||
+         (element.GetDocument().DocumentElement() == &element &&
+          IsSVGElementNamed(&element, u"svg"));
+}
+
 // Element::ShouldStoreComputedStyle(): whether the element has a box, or what
 // is in it can have one.
 bool HasBoxOrContents(const Element& element, EDisplay display) {
+  if (IsSVGElement(&element)) {
+    return HasSvgBoxOrContents(element, display);
+  }
   if (display != EDisplay::kNone) {
     return true;
   }
@@ -1241,6 +1261,22 @@ KleeneValue EvaluateContainerSizeFeature(
       style.GetWritingMode(), fonts, /*line_heights=*/fonts,
       ViewportSizeFor(root_style, engine), /*zoom=*/1, flags, &context);
   return MediaQueryEvaluator::EvalContainerSize(feature, size, lengths);
+}
+
+void ConvertAttributeLengths(
+    Element& element,
+    const ComputedStyle& style,
+    StyleEngine& engine,
+    base::FunctionRef<void(const CssToLengthConversionData&)> convert) {
+  const Element* const root = engine.GetDocument().DocumentElement();
+  const ComputedStyle* const root_style =
+      root ? root->GetComputedStyle() : nullptr;
+  const ElementContext context(element, /*part=*/nullptr, kPseudoIdNone,
+                               engine);
+  CssToLengthConversionData::Flags flags = 0;
+  convert(CssToLengthConversionData(
+      style, /*parent_style=*/&style, root == &element ? nullptr : root_style,
+      ViewportSizeFor(root_style, engine), /*zoom=*/1, flags, &context));
 }
 
 bool HasRulesForPseudoElement(Element& element,

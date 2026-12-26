@@ -55,6 +55,7 @@
 #include "mitto/css/css_property.h"
 #include "mitto/css/css_value_pair.h"
 #include "mitto/css/style_property_shorthand.h"
+#include "mitto/dom/svg_element.h"
 #include "mitto/geometry/layout_unit.h"
 #include "mitto/geometry/physical_size.h"
 #include "mitto/layout/casting.h"
@@ -76,6 +77,7 @@
 #include "mitto/layout/map_coordinates.h"
 #include "mitto/layout/physical_box_fragment.h"
 #include "mitto/layout/sticky_position.h"
+#include "mitto/layout/svg/transform_helper.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
 #include "mitto/style/computed_value.h"
@@ -87,6 +89,7 @@
 #include "mitto/style/style_paint_types.h"
 #include "mitto/style/transform_operations.h"
 #include "ui/gfx/geometry/rect_f.h"
+#include "ui/gfx/geometry/size_f.h"
 #include "ui/gfx/geometry/transform.h"
 
 namespace mitto {
@@ -143,6 +146,12 @@ bool NeedsContainerSize(const ComputedStyle& style, CssPropertyId property) {
     return length.IsPercent() || length.IsCalculated();
   };
   return by_size(*offset) || (offset->IsAuto() && by_size(*opposite));
+}
+
+// Blink's IsSVGObjectWithWidthAndHeight(), without the boxes of images and
+// foreignObjects, which are not here yet.
+bool IsSVGRect(const LayoutObject& object) {
+  return object.IsSVGShape() && IsSVGElementNamed(object.GetNode(), u"rect");
 }
 
 // The room in the box beside its border, padding and scrollbars.
@@ -402,8 +411,9 @@ bool BoxUsedLengths::IsKnownGap(CssPropertyId property_id) const {
     return false;
   }
   const auto* const box = DynamicTo<LayoutBox>(layout_object_);
-  if (!box && (property_id == CssPropertyId::kWidth ||
-               property_id == CssPropertyId::kHeight)) {
+  if (!box && !IsSVGRect(layout_object_) &&
+      (property_id == CssPropertyId::kWidth ||
+       property_id == CssPropertyId::kHeight)) {
     // That of an inline box is the computed one, in Chrome too.
     return false;
   }
@@ -448,12 +458,14 @@ scoped_refptr<const CssValue> BoxUsedLengths::TransformValueOf(
   using computed_value_conversion::PixelValue;
   using computed_value_conversion::SpaceSeparated;
 
-  // ComputedStyleUtils::ReferenceBoxForTransform(): the border box of a box,
-  // and nothing of another object, which SVG's would have otherwise.
+  // ComputedStyleUtils::ReferenceBoxForTransform().
   const auto* const layout_box = DynamicTo<LayoutBox>(layout_object_);
-  const gfx::RectF reference_box =
-      layout_box ? gfx::RectF(PhysicalBorderBoxRect(*layout_box))
-                 : gfx::RectF();
+  gfx::RectF reference_box;
+  if (layout_object_.IsSVGChild()) {
+    reference_box = transform_helper::ComputeReferenceBox(layout_object_);
+  } else if (layout_box) {
+    reference_box = gfx::RectF(PhysicalBorderBoxRect(*layout_box));
+  }
   switch (longhand) {
     case CssPropertyId::kTransform: {
       // ComputedStyleUtils::ResolvedTransform().
@@ -505,6 +517,19 @@ scoped_refptr<const CssValue> BoxUsedLengths::TransformValueOf(
 std::optional<float> BoxUsedLengths::LengthOf(CssPropertyId longhand) const {
   if (IsPositionOffset(longhand)) {
     return PositionOffset(longhand);
+  }
+  if (IsSVGRect(layout_object_)) {
+    // The CSS value producer will divide by EffectiveZoom, so the value
+    // returned here must be in zoomed-pixel units.
+    const gfx::SizeF size =
+        gfx::ScaleSize(layout_object_.ObjectBoundingBox().size(),
+                       layout_object_.Style().EffectiveZoom());
+    if (longhand == CssPropertyId::kWidth) {
+      return size.width();
+    }
+    if (longhand == CssPropertyId::kHeight) {
+      return size.height();
+    }
   }
   const auto* const box = DynamicTo<LayoutBox>(layout_object_);
   if (!box) {

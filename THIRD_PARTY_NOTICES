@@ -16833,6 +16833,7 @@ Files:
   native/dom/svg_animated_values.h
   native/dom/svg_element.cc
   native/dom/svg_element.h
+  native/dom/svg_element_geometry.cc
   native/dom/svg_geometry.cc
   native/dom/svg_geometry.h
   native/dom/svg_length.cc
@@ -16905,6 +16906,7 @@ Files:
   native/fonts/shape_result.h
   native/geometry/layout_unit.cc
   native/geometry/layout_unit.h
+  native/geometry/stroke_data.h
   native/layout/box_fragment_painter.cc
   native/layout/box_fragment_painter.h
   native/layout/grid/grid_area.h
@@ -16918,12 +16920,16 @@ Files:
   native/layout/layout_block_flow.h
   native/layout/layout_object_factory.cc
   native/layout/layout_object_factory.h
+  native/layout/map_coordinates.cc
+  native/layout/map_coordinates.h
   native/layout/paint_layer.cc
   native/layout/paint_layer.h
   native/layout/position_for_point.cc
   native/layout/position_for_point.h
   native/layout/scrollable_area.cc
   native/layout/scrollable_area.h
+  native/layout/svg/layout_svg_model_object.cc
+  native/layout/svg/layout_svg_model_object.h
   native/network_quality.cc
   native/network_quality.h
   native/page/dedicated_worker_messaging_proxy.cc
@@ -17782,8 +17788,6 @@ Files:
   native/dom/selection_modifier_line.h
   native/dom/style_media.cc
   native/dom/style_media.h
-  native/dom/svg_transforms.cc
-  native/dom/svg_transforms.h
   native/dom/text_iterator.cc
   native/dom/text_iterator.h
   native/dom/visible_position.cc
@@ -17832,6 +17836,8 @@ Files:
   native/fonts/segmented_font_data.h
   native/fonts/unicode_range_set.cc
   native/fonts/unicode_range_set.h
+  native/geometry/affine_transform.cc
+  native/geometry/affine_transform.h
   native/geometry/path.cc
   native/geometry/path.h
   native/header_rules.h
@@ -17942,8 +17948,6 @@ Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2011, 2012 Apple Inc.
     All rights reserved.
 Copyright (C) 2009 Torch Mobile, Inc.
 Copyright (C) 2009 Apple Inc. All rights reserved.
-Copyright (C) 2005, 2006 Apple Computer, Inc.  All rights reserved.
-    2010 Dirk Schulze <krit@webkit.org>
 Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2012 Apple Inc. All
     rights reserved.
 Copyright (C) 2005 Alexey Proskuryakov.
@@ -17967,6 +17971,8 @@ Copyright (C) 2004, 2006, 2007, 2008, 2009 Apple Inc. All rights reserved.
 Copyright (C) 2010 Apple Inc. All rights reserved.
 Copyright (C) 2008, 2009 Apple Inc. All rights reserved.
 Copyright (C) 2003, 2006, 2008 Apple Inc. All rights reserved.
+Copyright (C) 2005, 2006 Apple Computer, Inc.  All rights reserved.
+    2010 Dirk Schulze <krit@webkit.org>
 Copyright (C) 2003, 2006, 2009 Apple Inc. All rights reserved.
     2006 Rob Buis <buis@kde.org>
 Copyright (C) 2007-2008 Torch Mobile, Inc.
@@ -18156,6 +18162,7 @@ Files:
   native/html/html_token.h
   native/html/html_tokenizer.cc
   native/html/html_tokenizer.h
+  native/layout/natural_sizing_info.h
   native/layout/scrollable_area.cc
   native/layout/scrollable_area.h
   native/network_quality.cc
@@ -18721,6 +18728,40 @@ SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
 LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
 DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
 THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+================================================================================
+Files:
+  native/layout/svg/layout_svg_ellipse.cc
+  native/layout/svg/layout_svg_ellipse.h
+  native/layout/svg/layout_svg_rect.cc
+  native/layout/svg/layout_svg_rect.h
+
+Copyright (C) 2012 Google, Inc.
+    All rights reserved.
+Copyright (C) 2011 University of Szeged
+Copyright (C) 2011 Renata Hodovan <reni@webkit.org>
+    All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+1. Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+2. Redistributions in binary form must reproduce the above copyright
+   notice, this list of conditions and the following disclaimer in the
+   documentation and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY UNIVERSITY OF SZEGED ``AS IS'' AND ANY
+EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL UNIVERSITY OF SZEGED OR
+CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY
+OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
@@ -19409,6 +19450,7 @@ Files:
   native/dom/svg_animated_values.h
   native/dom/svg_element.cc
   native/dom/svg_element.h
+  native/dom/svg_element_geometry.cc
   native/dom/svg_elements.cc
   native/dom/svg_elements.h
   native/dom/svg_fe_image_element.cc
@@ -19517,6 +19559,24 @@ Files:
   native/layout/scrollable_area.h
   native/layout/sticky_position.cc
   native/layout/sticky_position.h
+  native/layout/svg/layout_svg_container.cc
+  native/layout/svg/layout_svg_container.h
+  native/layout/svg/layout_svg_hidden_container.cc
+  native/layout/svg/layout_svg_hidden_container.h
+  native/layout/svg/layout_svg_path.cc
+  native/layout/svg/layout_svg_path.h
+  native/layout/svg/layout_svg_root.cc
+  native/layout/svg/layout_svg_root.h
+  native/layout/svg/layout_svg_shape.cc
+  native/layout/svg/layout_svg_shape.h
+  native/layout/svg/layout_svg_transformable_container.cc
+  native/layout/svg/layout_svg_transformable_container.h
+  native/layout/svg/layout_svg_viewport_container.cc
+  native/layout/svg/layout_svg_viewport_container.h
+  native/layout/svg/svg_layout_support.cc
+  native/layout/svg/svg_layout_support.h
+  native/layout/svg/svg_length_functions.cc
+  native/layout/svg/svg_length_functions.h
   native/layout/table/table_layout_utils.cc
   native/layout/table/table_layout_utils.h
   native/layout/text_geometry.cc
@@ -19592,6 +19652,8 @@ Files:
   native/style/style_resolver_state.h
   native/style/svg_path_builder.cc
   native/style/svg_path_builder.h
+  native/style/svg_path_query.cc
+  native/style/svg_path_query.h
   native/style/system_colors.cc
   native/style/system_colors.h
   native/style/timing_function.cc
@@ -19938,8 +20000,9 @@ Copyright (C) 2004, 2005, 2006, 2007, 2008, 2011 Apple Inc.
 Copyright (C) 2004, 2006, 2008, 2012 Apple Inc. All rights reserved.
 Copyright (C) 2004, 2005, 2006 Rob Buis <buis@kde.org>
 Copyright (C) 2009, 2014 Apple Inc. All rights reserved.
-Copyright (C) 2004, 2005 Rob Buis <buis@kde.org>
+Copyright (C) 2004, 2005, 2006, 2007, 2010 Rob Buis <buis@kde.org>
 Copyright (C) 2010 Dirk Schulze <krit@webkit.org>
+Copyright (C) 2004, 2005 Rob Buis <buis@kde.org>
 Copyright (C) 2004, 2005 Nikolas Zimmermann <zimmermann@kde.org>
 Copyright (C) 2004, 2005, 2008, 2009 Nikolas Zimmermann <zimmermann@kde.org>
 Copyright (C) 2010 Rob Buis <rwlbuis@gmail.com>
@@ -19978,11 +20041,24 @@ Copyright (C) 2006, 2007 Apple Inc. All rights reserved.
 Copyright (C) 2006, 2007, 2008, 2009 Apple Inc. All rights reserved.
 Copyright (C) 2003, 2005, 2006, 2007, 2008, 2010 Apple Inc. All rights
     reserved.
+Copyright (C) 2004, 2005, 2006, 2007 Nikolas Zimmermann <zimmermann@kde.org>
 Copyright (C) 2011 Nokia Inc. All rights reserved.
 Copyright (C) 2000 Dirk Mueller (mueller@kde.org)
 Copyright (C) Research In Motion Limited 2011-2012. All rights reserved.
 Copyright (C) 2004, 2005, 2006, 2007, 2009 Apple Inc. All rights reserved.
 Copyright (C) 2004-2009, 2013 Apple Inc. All rights reserved.
+Copyright (C) 2007, 2008 Rob Buis <buis@kde.org>
+Copyright (C) 2007 Nikolas Zimmermann <zimmermann@kde.org>
+Copyright (C) 2009 Google, Inc.  All rights reserved.
+Copyright (C) 2004, 2005, 2007, 2008 Rob Buis <buis@kde.org>
+Copyright (C) 2004, 2005, 2008 Rob Buis <buis@kde.org>
+Copyright (C) 2005, 2007 Eric Seidel <eric@webkit.org>
+Copyright (C) 2009 Jeff Schiller <codedread@gmail.com>
+Copyright (C) 2011 Renata Hodovan <reni@webkit.org>
+Copyright (C) 2011 University of Szeged
+Copyright (C) 2005 Eric Seidel <eric@webkit.org>
+Copyright (C) 2006 Apple Computer, Inc
+Copyright (C) 2007 Rob Buis <buis@kde.org>
 Copyright (C) 2006, 2007, 2008, 2009, 2010, 2011, 2012, 2013 Apple Inc. All
     Rights Reserved.
 Copyright (C) 2006, 2007, 2008, 2012, 2013 Apple Inc. All rights reserved
@@ -20008,6 +20084,7 @@ Based on khtml code by:
 Copyright (C) 2000-2003 Lars Knoll (knoll@kde.org)
 (C) 2000-2003 Dirk Mueller (mueller@kde.org)
 (C) 2002-2003 Apple Computer, Inc.
+Copyright (C) 2006, 2007 Eric Seidel <eric@webkit.org>
 Copyright (C) Research In Motion Limited 2010-2011. All rights reserved.
     This file is part of the theme implementation for form controls in WebCore.
 Copyright (C) 2007 Apple Inc.
@@ -23267,6 +23344,7 @@ Files of mitto:
   native/dom/svg_animated_values.h
   native/dom/svg_element.cc
   native/dom/svg_element.h
+  native/dom/svg_element_geometry.cc
   native/dom/svg_elements.cc
   native/dom/svg_elements.h
   native/dom/svg_fe_image_element.cc
@@ -23381,6 +23459,24 @@ Files of mitto:
   native/layout/scrollbars.h
   native/layout/sticky_position.cc
   native/layout/sticky_position.h
+  native/layout/svg/layout_svg_container.cc
+  native/layout/svg/layout_svg_container.h
+  native/layout/svg/layout_svg_hidden_container.cc
+  native/layout/svg/layout_svg_hidden_container.h
+  native/layout/svg/layout_svg_path.cc
+  native/layout/svg/layout_svg_path.h
+  native/layout/svg/layout_svg_root.cc
+  native/layout/svg/layout_svg_root.h
+  native/layout/svg/layout_svg_shape.cc
+  native/layout/svg/layout_svg_shape.h
+  native/layout/svg/layout_svg_transformable_container.cc
+  native/layout/svg/layout_svg_transformable_container.h
+  native/layout/svg/layout_svg_viewport_container.cc
+  native/layout/svg/layout_svg_viewport_container.h
+  native/layout/svg/svg_layout_support.cc
+  native/layout/svg/svg_layout_support.h
+  native/layout/svg/svg_length_functions.cc
+  native/layout/svg/svg_length_functions.h
   native/layout/table/table_layout_utils.cc
   native/layout/table/table_layout_utils.h
   native/layout/text_geometry.cc
@@ -23456,6 +23552,8 @@ Files of mitto:
   native/style/style_resolver_state.h
   native/style/svg_path_builder.cc
   native/style/svg_path_builder.h
+  native/style/svg_path_query.cc
+  native/style/svg_path_query.h
   native/style/system_colors.cc
   native/style/system_colors.h
   native/style/timing_function.cc

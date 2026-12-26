@@ -32,6 +32,15 @@
 // Copyright (C) 2004, 2005, 2006, 2007 Apple Inc. All rights reserved.
 // Copyright (C) 2006 Andrew Wellington (proton@wiretapped.net)
 // Copyright (C) 2006 Graham Dennis (graham.dennis@gmail.com)
+// Copyright (C) 2000 Dirk Mueller (mueller@kde.org)
+// Copyright (C) 2004, 2006, 2007 Apple Inc. All rights reserved.
+// Copyright (C) Research In Motion Limited 2011-2012. All rights reserved.
+// Copyright (C) 2007, 2008 Rob Buis <buis@kde.org>
+// Copyright (C) 2007 Nikolas Zimmermann <zimmermann@kde.org>
+// Copyright (C) 2007 Eric Seidel <eric@webkit.org>
+// Copyright (C) 2009 Google, Inc.  All rights reserved.
+// Copyright (C) 2009 Dirk Schulze <krit@webkit.org>
+// Copyright (C) Research In Motion Limited 2009-2010. All rights reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -104,6 +113,34 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
+// Copyright (c) 2009, Google Inc. All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions are
+// met:
+//
+//     * Redistributions of source code must retain the above copyright
+// notice, this list of conditions and the following disclaimer.
+//     * Redistributions in binary form must reproduce the above
+// copyright notice, this list of conditions and the following disclaimer
+// in the documentation and/or other materials provided with the
+// distribution.
+//     * Neither the name of Google Inc. nor the names of its
+// contributors may be used to endorse or promote products derived from
+// this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+// "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+// LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+// A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+// OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+// SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+// LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+// DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+// THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+//
 // The geometry of boxes that scripts read: how a point, a rect or a quad in a
 // box's coordinates maps to an ancestor's, or to the view's, which are the
 // viewport's, and the sizes and offsets that CSSOM View gives, as Blink's
@@ -128,8 +165,11 @@
 // Upstream: third_party/blink/renderer/core/layout/layout_box_model_object.cc
 // Upstream: third_party/blink/renderer/core/layout/layout_box_model_object.h
 // Upstream: third_party/blink/renderer/core/layout/layout_inline.cc
+// Upstream: third_party/blink/renderer/core/layout/layout_replaced.cc
 // Upstream: third_party/blink/renderer/core/layout/layout_text.cc
 // Upstream: third_party/blink/renderer/core/layout/layout_view.cc
+// Upstream: third_party/blink/renderer/core/layout/svg/layout_svg_model_object.cc
+// Upstream: third_party/blink/renderer/core/layout/svg/svg_layout_support.cc
 // Upstream: third_party/blink/renderer/core/layout/table/layout_table.cc
 // Upstream: third_party/blink/renderer/core/layout/transform_utils.cc
 // Upstream: third_party/blink/renderer/core/paint/paint_layer.cc
@@ -286,6 +326,10 @@ PhysicalRect LocalToAncestorRect(const LayoutObject& object,
                                  const LayoutBoxModelObject* ancestor,
                                  MapCoordinatesFlags mode = {});
 
+// LayoutObject::LocalToAncestorTransform().
+gfx::Transform LocalToAncestorTransform(const LayoutObject& object,
+                                        const LayoutBoxModelObject* ancestor,
+                                        MapCoordinatesFlags mode = {});
 gfx::PointF AncestorToLocalPoint(const LayoutObject& object,
                                  const LayoutBoxModelObject* ancestor,
                                  const gfx::PointF& container_point,
@@ -327,6 +371,10 @@ inline PhysicalRect LocalToAbsoluteRect(const LayoutObject& object,
                                         const PhysicalRect& rect,
                                         MapCoordinatesFlags mode = {}) {
   return LocalToAncestorRect(object, rect, nullptr, mode);
+}
+inline gfx::Transform LocalToAbsoluteTransform(const LayoutObject& object,
+                                               MapCoordinatesFlags mode = {}) {
+  return LocalToAncestorTransform(object, nullptr, mode);
 }
 inline PhysicalOffset AbsoluteToLocalPoint(const LayoutObject& object,
                                            const PhysicalOffset& point,

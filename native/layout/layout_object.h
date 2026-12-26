@@ -69,8 +69,10 @@
 
 #include "base/check.h"
 #include "base/memory/scoped_refptr.h"
+#include "mitto/geometry/affine_transform.h"
 #include "mitto/layout/casting.h"
 #include "mitto/style/computed_style.h"
+#include "ui/gfx/geometry/rect_f.h"
 #include "v8/include/cppgc/garbage-collected.h"
 #include "v8/include/cppgc/macros.h"
 #include "v8/include/cppgc/member.h"
@@ -85,6 +87,8 @@ class LayoutBox;
 class LayoutView;
 class LayoutObjectChildList;
 class Node;
+struct SVGLayoutInfo;
+struct SVGLayoutResult;
 
 // The style of an anonymous box in one of `parent_style`.
 scoped_refptr<const ComputedStyle> CreateAnonymousStyle(
@@ -207,6 +211,29 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   bool IsLayoutTableCol() const { return HasType(kTableCol); }
   bool IsTableRow() const { return HasType(kTableRow); }
   bool IsTableSection() const { return HasType(kTableSection); }
+
+  // Whether an element of SVG made it, and what for. The box of an outermost
+  // svg is a replaced one in CSS's layout, and the boxes in it are laid out by
+  // it.
+  bool IsSVG() const { return GetSvgType() != SvgType::kNone; }
+  bool IsSVGRoot() const { return GetSvgType() == SvgType::kRoot; }
+  bool IsSVGChild() const { return IsSVG() && !IsSVGRoot(); }
+  bool IsTextOrSVGChild() const { return IsText() || IsSVGChild(); }
+  bool IsSVGShape() const { return GetSvgType() == SvgType::kShape; }
+  bool IsSVGContainer() const {
+    return IsSVGTransformableContainer() || IsSVGHiddenContainer();
+  }
+  // An svg in another is one too.
+  bool IsSVGTransformableContainer() const {
+    return GetSvgType() == SvgType::kTransformableContainer ||
+           IsSVGViewportContainer();
+  }
+  bool IsSVGViewportContainer() const {
+    return GetSvgType() == SvgType::kViewportContainer;
+  }
+  bool IsSVGHiddenContainer() const {
+    return GetSvgType() == SvgType::kHiddenContainer;
+  }
 
   bool IsTablePart() const {
     return IsTableCell() || IsLayoutTableCol() || IsTableCaption() ||
@@ -529,7 +556,45 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   virtual void ClearFirstInlineFragmentItemIndex() {}
   virtual void SetFirstInlineFragmentItemIndex(uint32_t) {}
 
+  // SVG.
+
+  // The bounds of the shapes in it, without and with their strokes and with
+  // all that they paint, in its own coordinates.
+  virtual gfx::RectF ObjectBoundingBox() const;
+  virtual gfx::RectF StrokeBoundingBox() const;
+  virtual gfx::RectF DecoratedBoundingBox() const;
+
+  // The transform from its own coordinates to those of its parent, and the part
+  // of it that comes from `transform`.
+  virtual AffineTransform LocalToSVGParentTransform() const;
+  virtual AffineTransform LocalSVGTransform() const;
+
+  // Lays out a box in an svg.
+  virtual SVGLayoutResult UpdateSVGLayout(const SVGLayoutInfo& layout_info);
+  // The next layout is to compute the transform again.
+  virtual void SetNeedsTransformUpdate() {}
+
+  // Whether it or a box in it depends on the size of the viewport around it, as
+  // the last layout found.
+  bool HasViewportDependence() const { return has_viewport_dependence_; }
+  void SetHasViewportDependence(bool has_viewport_dependence) {
+    has_viewport_dependence_ = has_viewport_dependence;
+  }
+
  protected:
+  // What of SVG it is the box of. Blink asks virtual functions.
+  enum class SvgType : unsigned {
+    kNone,
+    kRoot,
+    kShape,
+    kTransformableContainer,
+    kViewportContainer,
+    kHiddenContainer,
+    // More than 15 take more bits of `svg_type_`.
+  };
+  void SetSvgType(SvgType type) { svg_type_ = static_cast<unsigned>(type); }
+  SvgType GetSvgType() const { return static_cast<SvgType>(svg_type_); }
+
   // The classes that it is of. The constructor of each adds its own, as calls
   // to find out would be virtual, and layout makes many of them.
   enum Type : uint32_t {
@@ -650,6 +715,9 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   // Unsigned, as Blink has it: a bit-field of an enum is signed in the
   // Windows ABI, where kIsOutOfFlowPositioned would read back as -2.
   unsigned positioned_state_ : 2 = kIsStaticallyPositioned;  // PositionedState
+  // Beside it, as only bit-fields of types of the same size share their bytes
+  // in the Windows ABI.
+  unsigned svg_type_ : 4 = 0;  // SvgType
   bool is_anonymous_ : 1;
   bool is_floating_ : 1 = false;
   bool is_inline_ : 1 = true;
@@ -675,6 +743,7 @@ class LayoutObject : public cppgc::GarbageCollected<LayoutObject> {
   bool may_contain_anchor_ : 1 = false;
   bool whitespace_children_may_change_ : 1 = false;
   bool being_destroyed_ : 1 = false;
+  bool has_viewport_dependence_ : 1 = false;
 };
 
 }  // namespace mitto

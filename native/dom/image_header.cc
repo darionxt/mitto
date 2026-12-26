@@ -972,7 +972,10 @@ std::optional<float> IntrinsicLength(
   sizes.viewport_width = 300;
   sizes.viewport_height = 150;
   const CssFixedLengthResolver resolver(sizes);
-  if (!length->IsNumeric()) {
+  if (const CssMathFunctionValue* const math = length->Math()) {
+    if (math->HasPercentage()) {
+      return std::nullopt;
+    }
     return std::max(0.0f, static_cast<float>(length->ComputeMath(resolver)));
   }
   if (length->Unit() == CssUnit::kPercentage) {

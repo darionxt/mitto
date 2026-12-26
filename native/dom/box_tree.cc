@@ -176,6 +176,7 @@
 #include "mitto/dom/style_engine.h"
 #include "mitto/dom/style_images.h"
 #include "mitto/dom/style_resolver.h"
+#include "mitto/dom/svg_element.h"
 #include "mitto/dom/text.h"
 #include "mitto/dom/user_agent_part.h"
 #include "mitto/dom/whitespace_attacher.h"
@@ -283,6 +284,15 @@ bool HidesContent(const ComputedStyle& style) {
 }
 
 namespace {
+
+// ComputedStyle::CanMatchSizeContainerQueries(): what is in an svg has no size
+// that a query could ask for.
+bool CanMatchSizeContainerQueries(const Element& element,
+                                  const ComputedStyle& style) {
+  return style.IsContainerForSizeContainerQueries() &&
+         (!IsSVGElement(&element) ||
+          IsOutermostSVGSVGElement(static_cast<const SVGElement&>(element)));
+}
 
 // DisplayLockContext::SetIsHiddenUntilFoundElement().
 bool IsHiddenUntilFound(const Element& element) {
@@ -857,7 +867,7 @@ Element* BoxTree::ContainerToWaitFor(Element& element,
 
 bool BoxTree::WaitsForSize(const Element& element) const {
   const ComputedStyle* const style = element.ComputedStyleOf(version_);
-  if (!style || !style->IsContainerForSizeContainerQueries() ||
+  if (!style || !CanMatchSizeContainerQueries(element, *style) ||
       pseudo_class_state::IsInTopLayer(element) ||
       (element.IsHTMLElement() &&
        static_cast<const HTMLElement&>(element).IsFormControlElement())) {
@@ -1299,7 +1309,7 @@ namespace {
 // what is in it waits for the size that layout gives it.
 bool HasContentThatWaits(const Element& element, const LayoutObject& box) {
   const ComputedStyle& style = box.Style();
-  return style.IsContainerForSizeContainerQueries() &&
+  return CanMatchSizeContainerQueries(element, style) &&
          box.ShouldApplyInlineSizeContainment() &&
          !traversal::IsRenderedInTopLayer(element, style) &&
          // Their boxes are beside the container's, so layout may not make them.

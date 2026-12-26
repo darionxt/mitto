@@ -90,6 +90,7 @@
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/bindings/trusted_string.h"
 #include "mitto/dom/qualified_name.h"
+#include "mitto/dom/svg_length_mode.h"
 #include "v8/include/cppgc/garbage-collected.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
@@ -115,9 +116,6 @@ struct SVGEnumerationMap {
 
 // Which number of an attribute of two, such as stdDeviation's, a value is.
 enum class SVGPairHalf { kNone, kFirst, kSecond };
-
-// Which of the viewport's sizes a percentage takes, as Blink's SVGLengthMode.
-enum class SVGLengthMode { kWidth, kHeight, kOther };
 
 // What a page cannot see of the values: the attribute that each reads, and
 // whether the attribute changed since it was read.

@@ -169,6 +169,7 @@ class Navigator final : public bindings::ScriptWrappable {
   std::u16string Language() const;
   // The same frozen array each time, as [CachedAttribute] keeps it.
   v8::Local<v8::Value> Languages();
+  const std::vector<std::u16string>& LanguageList() const { return languages_; }
   bool OnLine() const;
   bool Webdriver() const;
   bool PdfViewerEnabled() const;

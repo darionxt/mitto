@@ -9,6 +9,7 @@ import("//mitto/layout/grid/grid.gni")
 import("//mitto/layout/inline/inline.gni")
 import("//mitto/layout/layout.gni")
 import("//mitto/layout/list/list.gni")
+import("//mitto/layout/svg/svg.gni")
 import("//mitto/layout/table/table.gni")
 
 # The Sanitizer API's built-in configurations, from Blink's copies of them.
@@ -1138,6 +1139,7 @@ source_set("dom") {
     "svg_animated_values.h",
     "svg_element.cc",
     "svg_element.h",
+    "svg_element_geometry.cc",
     "svg_element_factory.cc",
     "svg_element_factory.h",
     "svg_elements.cc",
@@ -1150,6 +1152,7 @@ source_set("dom") {
     "svg_image_element.h",
     "svg_length.cc",
     "svg_length.h",
+    "svg_length_mode.h",
     "svg_lists.cc",
     "svg_lists.h",
     "svg_style_element.cc",
@@ -1370,7 +1373,8 @@ source_set("dom") {
   # A box and its node hold each other, so layout's boxes are in here too.
   sources += mitto_layout_sources + mitto_layout_flex_sources +
              mitto_layout_grid_sources + mitto_layout_inline_sources +
-             mitto_layout_list_sources + mitto_layout_table_sources
+             mitto_layout_list_sources + mitto_layout_svg_sources +
+             mitto_layout_table_sources
   public_deps = [
     # Frame and HTMLFrameOwnerElement hold sandbox flags.
     "//mitto:content_security_policy",
@@ -1476,6 +1480,7 @@ executable("dom_test") {
     "//mitto/test/dom/style_invalidation_test.cc",
     "//mitto/test/dom/styled_document.cc",
     "//mitto/test/dom/styled_document.h",
+    "//mitto/test/dom/svg_boxes_test.cc",
     "//mitto/test/dom/table_layout_test.cc",
     "//mitto/test/dom/text_iterator_test.cc",
     "//mitto/test/dom/text_segments_test.cc",

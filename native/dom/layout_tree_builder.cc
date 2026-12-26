@@ -135,7 +135,7 @@ bool CanHaveWhitespaceChildren(const ComputedStyle& style,
   const LayoutObject& parent = *context.parent;
   if (parent.IsTable() || parent.IsTableRow() || parent.IsTableSection() ||
       parent.IsLayoutTableCol() || parent.IsFlexibleBox() ||
-      parent.IsLayoutGrid()) {
+      parent.IsLayoutGrid() || parent.IsSVG()) {
     if (!context.use_previous_in_flow || !context.previous_in_flow ||
         !context.previous_in_flow->IsText()) {
       return false;
@@ -164,6 +164,11 @@ bool TextLayoutObjectIsNeeded(const Text& text,
     return true;
   }
   if (!CanHaveWhitespaceChildren(style, context)) {
+    return false;
+  }
+  // pre-wrap in SVG never makes layoutObject.
+  if (style.ShouldPreserveWhiteSpaces() && style.ShouldWrapLine() &&
+      parent.IsSVG()) {
     return false;
   }
   // pre/pre-wrap/pre-line always make layoutObjects.

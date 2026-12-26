@@ -1,4 +1,5 @@
 // Copyright 2016 The Chromium Authors
+// Copyright 2015 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -10,6 +11,7 @@
 // the flow.
 //
 // Upstream: third_party/blink/renderer/core/layout/map_coordinates_test.cc
+// Upstream: third_party/blink/renderer/core/layout/visual_rect_mapping_test.cc
 
 #include "mitto/layout/map_coordinates.h"
 
@@ -39,7 +41,9 @@
 #include "mitto/dom/style_engine.h"
 #include "mitto/geometry/layout_unit.h"
 #include "mitto/geometry/physical_offset.h"
+#include "mitto/geometry/physical_size.h"
 #include "mitto/layout/casting.h"
+#include "mitto/layout/geometry/physical_rect.h"
 #include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_box_model_object.h"
 #include "mitto/layout/layout_object.h"
@@ -1296,6 +1300,151 @@ TEST(MapCoordinatesTest, MotionPathAlongCornerShapes) {
   EXPECT_EQ(rect_of(u"scoop"), "59.64,30.36 10x10");
   EXPECT_EQ(rect_of(u"square"), "45,-5 10x10");
   EXPECT_EQ(rect_of(u"mixed"), "62.68,12.68 10x10");
+}
+
+TEST(MapCoordinatesTest, SVGShape) {
+  const LaidOutDocument document(
+      uR"HTML(
+    <svg id='container'>
+        <g transform='translate(100 200)'>
+            <rect id='target' width='100' height='100'/>
+        </g>
+    </svg>
+  )HTML");
+
+  const LayoutObject& target = document.Object(u"target");
+  const LayoutBox* const container = &document.Box(u"container");
+
+  PhysicalOffset mapped_point =
+      LocalToAncestorPoint(target, PhysicalOffset(), container);
+  EXPECT_EQ(ToText(mapped_point), "100,200");
+  mapped_point = AncestorToLocalPoint(target, container, mapped_point);
+  EXPECT_EQ(ToText(mapped_point), "0,0");
+}
+
+TEST(MapCoordinatesTest, SVGShapeScale) {
+  const LaidOutDocument document(
+      uR"HTML(
+    <svg id='container'>
+        <g transform='scale(2) translate(50 40)'>
+            <rect id='target' transform='translate(50 80)' x='66' y='77'
+    width='100' height='100'/>
+        </g>
+    </svg>
+  )HTML");
+
+  const LayoutObject& target = document.Object(u"target");
+  const LayoutBox* const container = &document.Box(u"container");
+
+  PhysicalOffset mapped_point =
+      LocalToAncestorPoint(target, PhysicalOffset(), container);
+  EXPECT_EQ(ToText(mapped_point), "200,240");
+  mapped_point = AncestorToLocalPoint(target, container, mapped_point);
+  EXPECT_EQ(ToText(mapped_point), "0,0");
+}
+
+TEST(MapCoordinatesTest, SVGShapeWithViewBoxWithoutScale) {
+  const LaidOutDocument document(
+      uR"HTML(
+    <svg id='container' viewBox='0 0 200 200' width='400' height='200'>
+        <g transform='translate(100 50)'>
+            <rect id='target' width='100' height='100'/>
+        </g>
+    </svg>
+  )HTML");
+
+  const LayoutObject& target = document.Object(u"target");
+  const LayoutBox* const container = &document.Box(u"container");
+
+  PhysicalOffset mapped_point =
+      LocalToAncestorPoint(target, PhysicalOffset(), container);
+  EXPECT_EQ(ToText(mapped_point), "200,50");
+  mapped_point = AncestorToLocalPoint(target, container, mapped_point);
+  EXPECT_EQ(ToText(mapped_point), "0,0");
+}
+
+TEST(MapCoordinatesTest, SVGShapeWithViewBoxWithScale) {
+  const LaidOutDocument document(
+      uR"HTML(
+    <svg id='container' viewBox='0 0 100 100' width='400' height='200'>
+        <g transform='translate(50 50)'>
+            <rect id='target' width='100' height='100'/>
+        </g>
+    </svg>
+  )HTML");
+
+  const LayoutObject& target = document.Object(u"target");
+  const LayoutBox* const container = &document.Box(u"container");
+
+  PhysicalOffset mapped_point =
+      LocalToAncestorPoint(target, PhysicalOffset(), container);
+  EXPECT_EQ(ToText(mapped_point), "200,100");
+  mapped_point = AncestorToLocalPoint(target, container, mapped_point);
+  EXPECT_EQ(ToText(mapped_point), "0,0");
+}
+
+TEST(MapCoordinatesTest, SVGShapeWithViewBoxWithNonZeroOffset) {
+  const LaidOutDocument document(
+      uR"HTML(
+    <svg id='container' viewBox='100 100 200 200' width='400' height='200'>
+        <g transform='translate(100 50)'>
+            <rect id='target' transform='translate(100 100)' width='100'
+    height='100'/>
+        </g>
+    </svg>
+  )HTML");
+
+  const LayoutObject& target = document.Object(u"target");
+  const LayoutBox* const container = &document.Box(u"container");
+
+  PhysicalOffset mapped_point =
+      LocalToAncestorPoint(target, PhysicalOffset(), container);
+  EXPECT_EQ(ToText(mapped_point), "200,50");
+  mapped_point = AncestorToLocalPoint(target, container, mapped_point);
+  EXPECT_EQ(ToText(mapped_point), "0,0");
+}
+
+TEST(MapCoordinatesTest, SVGShapeWithViewBoxWithNonZeroOffsetAndScale) {
+  const LaidOutDocument document(
+      uR"HTML(
+    <svg id='container' viewBox='100 100 100 100' width='400' height='200'>
+        <g transform='translate(50 50)'>
+            <rect id='target' transform='translate(100 100)' width='100'
+    height='100'/>
+        </g>
+    </svg>
+  )HTML");
+
+  const LayoutObject& target = document.Object(u"target");
+  const LayoutBox* const container = &document.Box(u"container");
+
+  PhysicalOffset mapped_point =
+      LocalToAncestorPoint(target, PhysicalOffset(), container);
+  EXPECT_EQ(ToText(mapped_point), "200,100");
+  mapped_point = AncestorToLocalPoint(target, container, mapped_point);
+  EXPECT_EQ(ToText(mapped_point), "0,0");
+}
+
+// Blink's VisualRectMappingTest of the same name.
+TEST(MapCoordinatesTest, SVGTransformsFastVsSlowPath) {
+  const LaidOutDocument document(
+      uR"HTML(
+    <style>body { margin: 0; }</style>
+    <svg width="100" height="100" viewBox="-10 10 100 200"
+        preserveAspectRatio="none">
+      <rect id="green_box" x="0" y="1" width="20" height="20" fill="green"/>
+    </svg>
+  )HTML");
+
+  // The green box is located at the SVG origin with width and height 20, which
+  // maps to (10, -5) with a width of 20 and height of 10. Note the y axis is
+  // squished due to `preserveAspectRatio="none"`. Then, the negative y portion
+  // is clipped away.
+  PhysicalRect rect(PhysicalOffset(),
+                    PhysicalSize(LayoutUnit(20), LayoutUnit(20)));
+  EXPECT_TRUE(MapToVisualRectInAncestorSpace(document.Object(u"green_box"),
+                                             nullptr, rect));
+  EXPECT_EQ(ToText(rect), "10,0 20x5");
 }
 
 }  // namespace mitto

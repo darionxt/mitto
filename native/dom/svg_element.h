@@ -68,6 +68,7 @@
 #include "mitto/dom/svg_length.h"
 #include "mitto/dom/svg_lists.h"
 #include "mitto/dom/svg_transforms.h"
+#include "mitto/geometry/affine_transform.h"
 
 namespace mitto {
 
@@ -89,6 +90,22 @@ class SVGElement : public Element {
   FocusableState SupportsFocus() const override;
   // Whether a listener of focus, blur, focusin or focusout is on it.
   bool HasFocusEventListeners() const;
+
+  // For layout.
+
+  // Whether requiredExtensions and systemLanguage let it have a box. They say
+  // nothing about an element that does not take them.
+  virtual bool IsValid();
+  // Whether a length of its own goes by the viewport or a font.
+  virtual bool SelfHasRelativeLengths();
+  virtual bool IsSVGGraphicsElement() const;
+
+  // Blink's CTMScope: how far up a transform of coordinates goes, to the
+  // nearest viewport element, or to the screen.
+  enum class CTMScope { kNearestViewport, kScreen };
+  // The transform of the coordinates in it to those of its parent, and for an
+  // outermost svg in the scope of the screen to the viewport.
+  virtual AffineTransform LocalCoordinateSpaceTransform(CTMScope scope);
 
   // The members of the interface, and of SVGURIReference and
   // SVGFilterPrimitiveStandardAttributes, which the interfaces that include
@@ -136,6 +153,8 @@ class SVGElement : public Element {
   // Blink's SvgAttributeChanged(): `name` changed, by the DOM, or by a page
   // that set an animated value's baseVal, which writes it back.
   virtual void SvgAttributeChanged(const QualifiedName& name) {}
+  // SVGTests::IsValid(), for the classes that take the two attributes.
+  bool AreTestsValid();
   // Whether the element names a resource of its own, as an image with an
   // href does.
   virtual bool IsStructurallyExternal() const;
@@ -186,9 +205,17 @@ class SVGElement : public Element {
   bool synchronizing_ = false;
 };
 
+// Whether `node` is an element of SVG, and one of the local name.
+bool IsSVGElement(const Node* node);
+bool IsSVGElementNamed(const Node* node, std::u16string_view local_name);
+
 // Blink's IsOutermostSVGSVGElement(), with no use shadow trees: an svg with no
 // parent, or a parent that is a foreignObject or no SVG element.
 bool IsOutermostSVGSVGElement(const SVGElement& element);
+
+// Whether `element` is an element of SVG that has a box in Chrome and none here
+// yet, such as a <text>, or holds one, so that its extent is not Chrome's.
+bool HoldsSVGElementWithoutBox(const Element& element);
 
 }  // namespace mitto
 

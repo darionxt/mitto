@@ -58,6 +58,12 @@
 // Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights
 // reserved.
 // Copyright (C) 2011 Adobe Systems Incorporated. All rights reserved.
+// Copyright (C) 2004, 2005, 2006, 2007 Nikolas Zimmermann <zimmermann@kde.org>
+// Copyright (C) 2004, 2005, 2006 Rob Buis <buis@kde.org>
+// Copyright (C) 2009 Dirk Schulze <krit@webkit.org>
+// Copyright (C) 2004, 2005, 2007, 2008 Nikolas Zimmermann <zimmermann@kde.org>
+// Copyright (C) 2004, 2005, 2006, 2007 Rob Buis <buis@kde.org>
+// Copyright (C) Research In Motion Limited 2009-2010. All rights reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -171,6 +177,9 @@
 // Upstream: third_party/blink/renderer/core/style/computed_style.cc
 // Upstream: third_party/blink/renderer/core/style/content_data.h
 // Upstream: third_party/blink/renderer/core/svg/svg_element.cc
+// Upstream: third_party/blink/renderer/core/svg/svg_filter_primitive_standard_attributes.cc
+// Upstream: third_party/blink/renderer/core/svg/svg_g_element.cc
+// Upstream: third_party/blink/renderer/core/svg/svg_marker_element.cc
 // Upstream: third_party/blink/renderer/core/svg/svg_svg_element.cc
 
 #ifndef MITTO_LAYOUT_LAYOUT_OBJECT_FACTORY_H_

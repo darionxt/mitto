@@ -1,0 +1,108 @@
+// Copyright (C) 2004, 2005 Nikolas Zimmermann <zimmermann@kde.org>
+// Copyright (C) 2004, 2005, 2006 Rob Buis <buis@kde.org>
+// Copyright (C) 2009 Google, Inc.
+// Copyright (C) 2007 Eric Seidel <eric@webkit.org>
+//
+// This library is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public
+// License as published by the Free Software Foundation; either
+// version 2 of the License, or (at your option) any later version.
+//
+// This library is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public License
+// along with this library; see the file COPYING.LIB.  If not, write to
+// the Free Software Foundation, Inc., 51 Franklin Street, Fifth Floor,
+// Boston, MA 02110-1301, USA.
+
+#include "mitto/layout/svg/layout_svg_transformable_container.h"
+
+#include "mitto/dom/node.h"
+#include "mitto/dom/svg_element.h"
+#include "mitto/dom/svg_elements.h"
+#include "mitto/layout/svg/transform_helper.h"
+
+namespace mitto {
+
+namespace {
+
+bool HasValidPredecessor(const Node& node) {
+  for (Node* previous = node.PreviousSibling(); previous;
+       previous = previous->PreviousSibling()) {
+    if (IsSVGElement(previous) &&
+        static_cast<SVGElement*>(previous)->IsValid()) {
+      return true;
+    }
+  }
+  return false;
+}
+
+}  // namespace
+
+LayoutSVGTransformableContainer::LayoutSVGTransformableContainer(
+    SVGGraphicsElement* element)
+    : LayoutSVGTransformableContainer(element,
+                                      SvgType::kTransformableContainer) {}
+
+LayoutSVGTransformableContainer::LayoutSVGTransformableContainer(
+    SVGGraphicsElement* element,
+    SvgType type)
+    : LayoutSVGContainer(element, type) {}
+
+const char* LayoutSVGTransformableContainer::GetName() const {
+  return "LayoutSVGTransformableContainer";
+}
+
+bool LayoutSVGTransformableContainer::IsChildAllowed(
+    LayoutObject* child,
+    const ComputedStyle& style) const {
+  Node* const child_node = child->GetNode();
+  if (IsSVGElementNamed(GetElement(), u"switch")) {
+    // Reject non-SVG/non-valid elements, and this child if it isn't the first
+    // valid node.
+    return IsSVGElement(child_node) &&
+           static_cast<SVGElement*>(child_node)->IsValid() &&
+           !HasValidPredecessor(*child_node);
+  }
+  if (IsSVGElementNamed(GetElement(), u"a")) {
+    // http://www.w3.org/2003/01/REC-SVG11-20030114-errata#linking-text-environment
+    // The 'a' element may contain any element that its parent may contain,
+    // except itself.
+    if (IsSVGElementNamed(child_node, u"a")) {
+      return false;
+    }
+    if (Parent() && Parent()->IsSVG()) {
+      return Parent()->IsChildAllowed(child, style);
+    }
+  }
+  return LayoutSVGContainer::IsChildAllowed(child, style);
+}
+
+AffineTransform LayoutSVGTransformableContainer::LocalToSVGParentTransform()
+    const {
+  return local_transform_;
+}
+
+AffineTransform LayoutSVGTransformableContainer::LocalSVGTransform() const {
+  return local_transform_;
+}
+
+SVGTransformChange LayoutSVGTransformableContainer::UpdateLocalTransform(
+    const gfx::RectF& reference_box) {
+  const SVGTransformChangeDetector change_detector(local_transform_);
+  local_transform_ = transform_helper::ComputeTransform(*this, reference_box);
+  return change_detector.ComputeChange(local_transform_);
+}
+
+void LayoutSVGTransformableContainer::StyleDidChange(
+    const ComputedStyle* old_style,
+    const ComputedStyle& new_style) {
+  LayoutSVGContainer::StyleDidChange(old_style, new_style);
+  SetTransformUsesReferenceBox(
+      transform_helper::DependsOnReferenceBox(new_style));
+}
+
+}  // namespace mitto

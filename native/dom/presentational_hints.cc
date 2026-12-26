@@ -1425,46 +1425,23 @@ constexpr auto kSvgLengthHints = std::to_array<SvgLengthHint>({
     {u"use", u"y", CssPropertyId::kY},
 });
 
-// Whether `value` is a calculation with a percentage, which Blink takes for a
-// length, and SVGLengthValue does not yet.
-bool IsMathWithPercentage(std::u16string_view value,
-                          CssPropertyId property,
-                          const CssParserContext& context) {
-  CssTokenStream stream(value);
-  stream.ConsumeWhitespace();
-  if (stream.Peek().type != CssTokenType::kFunction) {
-    return false;
-  }
-  CssParserLocalContext local_context(CssPropertyName(property),
-                                      CssPropertyId::kInvalid);
-  const std::optional<CssMathFunction> math =
-      CssMathFunction::Consume(stream, context, local_context,
-                               CssValueRange::kAll, {.allow_percent = true});
-  stream.ConsumeWhitespace();
-  return math && stream.AtEnd() &&
-         (math->Category() == CssCalcCategory::kPercent ||
-          math->Category() == CssCalcCategory::kLengthFunction);
-}
-
 // SVGAnimatedLength::CssValue() as a declaration.
 void AddSvgLength(Hints& hints,
                   const SvgLengthHint& hint,
                   std::u16string_view value) {
   const std::optional<SVGLengthValue> length =
       SVGLengthValue::Parse(value, hints.Context().features());
-  const bool is_math_with_percentage =
-      !length && IsMathWithPercentage(value, hint.property, hints.Context());
-  if (!length && !is_math_with_percentage) {
+  if (!length) {
     hints.Add(hint.property, hint.initial, hint.initial_unit);
     return;
   }
   // SVGLength::SetValueAsString(): a variable's value comes in the document's
   // mode, which takes no unitless length in standards mode, and not in SVG's.
-  if (length && length->IsUnparsed()) {
+  if (length->IsUnparsed()) {
     hints.AddText(hint.property, value, hints.DocumentContext());
     return;
   }
-  if (is_math_with_percentage || !length->IsNumeric()) {
+  if (!length->IsNumeric()) {
     hints.AddText(hint.property, value);
     return;
   }

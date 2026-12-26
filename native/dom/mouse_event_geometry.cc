@@ -38,9 +38,12 @@ std::optional<gfx::PointF> MouseEventOffsetInTarget(
     target.GetDocument().UpdateStyleAndLayout();
   }
 
-  // FindTargetLayoutObject(): an element of SVG goes to its outermost svg,
-  // which its box is in, once the elements in an svg have boxes.
-  const LayoutObject* const layout_object = target.GetLayoutObject();
+  // FindTargetLayoutObject(): the outermost svg of an element of SVG, which is
+  // the closest box of CSS.
+  const LayoutObject* layout_object = target.GetLayoutObject();
+  while (layout_object && layout_object->IsSVGChild()) {
+    layout_object = layout_object->Parent();
+  }
   if (!layout_object) {
     return std::nullopt;
   }
