@@ -278,4 +278,9 @@ uint32_t HashWideString24(std::u16string_view data) {
   return HashString24(base::as_string_view(base::as_byte_span(data)));
 }
 
+uint64_t RapidHash(base::span<const uint8_t> data) {
+  return RapidHashInternal<PlainHashReader>(
+      base::as_string_view(data), data.size(), kRapidSeed, kRapidSecret);
+}
+
 }  // namespace mitto

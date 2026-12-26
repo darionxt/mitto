@@ -881,6 +881,7 @@ mitto_bindings_interfaces = [
       "defaultView",
       "cookie",
       "readyState",
+      "fonts",
       "firstElementChild",
       "lastElementChild",
       "childElementCount",
@@ -1194,10 +1195,17 @@ mitto_bindings_interfaces = [
     file = "file_reader_sync"
   },
   {
+    name = "FontFace"
+    file = "font_face"
+  },
+  {
     name = "FontFaceSet"
     file = "font_face_set"
     made_by_known_gaps = true
-    implemented = [ "status" ]
+    implemented = [
+      "setlike",
+      "status",
+    ]
   },
   {
     name = "FormData"

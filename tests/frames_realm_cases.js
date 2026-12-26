@@ -581,5 +581,41 @@
     delete window.realmResolve;
     return {before, after};
   });
+
+  // An event that the browser fires at a frame's object is of the frame's
+  // realm, and one at the page's of the page's, whichever realm's listener
+  // hears it first, as a function's or a handler attribute's.
+  await caseOf('eventsOfTheTargetsRealm', async () => {
+    const frame = await frameOf();
+    const w = frame.contentWindow;
+    const windows = {top: window, frame: w};
+    const heard = (target, type, listener, fire) =>
+      new Promise((resolve) => {
+        window.realmHeard = (event) => {
+          target.removeEventListener(type, listener);
+          resolve(realmOf(event, windows));
+        };
+        target.addEventListener(type, listener);
+        fire();
+      });
+    const ours = (event) => window.realmHeard(event);
+    const theirs = w.Function('event', 'parent.realmHeard(event)');
+    const seen = {};
+    for (const [name, listener] of Object.entries({ours, theirs})) {
+      seen[`${name}, their window`] = await heard(w, 'message', listener, () => w.postMessage(1, '*'));
+      seen[`${name}, our window`] = await heard(window, 'message', listener, () => postMessage(1, '*'));
+      seen[`${name}, their form`] = await heard(w.document.body.appendChild(w.document.createElement('form')), 'reset',
+        listener, () => w.document.querySelector('form:last-of-type').reset());
+      seen[`${name}, our request`] = await new Promise((resolve) => {
+        window.realmHeard = (event) => resolve(realmOf(event, windows));
+        const request = new XMLHttpRequest();
+        request.onloadend = listener;
+        request.open('GET', '/child');
+        request.send();
+      });
+    }
+    delete window.realmHeard;
+    return seen;
+  });
   return record;
 })()

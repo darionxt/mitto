@@ -170,7 +170,8 @@ def test_a_pseudo_element_tries_its_fallback_as_an_image_loads(program: str) -> 
 def test_a_pseudo_element_loses_its_style_as_an_image_loads(program: str) -> None:
     # The read has a new image load first, which waits for the size of a container, so the document is laid out. As the
     # layout tries the fallback, it drops the style that the pseudo-element had, and AddressSanitizer tells of a pointer
-    # to that one. A text in the pseudo-element would keep it, so its content is an image, which has no box yet.
+    # to that one. A text in the pseudo-element would keep it, so its content is an image, which has no box yet. The read
+    # is of a color, as that of a place has everything laid out before it asks for the style.
     assert _evaluate(
         program,
         """(() => {
@@ -182,7 +183,7 @@ def test_a_pseudo_element_loses_its_style_as_an_image_loads(program: str) -> Non
           const root = document.getElementById("root");
           root.insertAdjacentHTML("beforeend", "<div style='container-type: inline-size'><i></i></div>");
           root.lastChild.firstChild.style.backgroundImage = "url(http://a:b:c/1)";
-          getComputedStyle(document.getElementById("a"), "::before").top;
+          getComputedStyle(document.getElementById("a"), "::before").color;
           return JSON.stringify(true);
         })()""",
     )

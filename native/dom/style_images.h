@@ -137,8 +137,7 @@ class StyleImages final : public cppgc::GarbageCollected<StyleImages> {
 
  private:
   class Image;
-  // A style that waits for the size of a container.
-  class WaitingStyle;
+  class WaitingStyles;
 
   // What of a style names something to load, by how it is loaded.
   enum class Kind {
@@ -209,8 +208,8 @@ class StyleImages final : public cppgc::GarbageCollected<StyleImages> {
   // those.
   HeapVector<Element> after_elements_;
   std::vector<scoped_refptr<const ComputedStyle>> after_styles_;
-  // Null for one that waits no more.
-  HeapVector<WaitingStyle> waiting_styles_;
+  // Null for those that wait no more.
+  HeapVector<WaitingStyles> waiting_styles_;
   // The first and the last place there of what waits in an element, so that a
   // container looks at no other's.
   absl::flat_hash_map<const Element*, std::pair<size_t, size_t>>
