@@ -599,11 +599,19 @@ class Window final : public WindowProperties, public ExecutionContext {
   // LocalFrameView::SetLayoutSizeInternal(): the element of the window's frame
   // gives it a viewport of `size`, in layout's pixels.
   void SetLayoutSize(const gfx::Size& size);
-  // The viewport of the frame's new document, which hears nothing of `size`.
-  // Without one, a layout around the frame has yet to say, though
-  // `is_known_in_blink` may tell that Blink's has by now.
-  void SetInitialLayoutSize(std::optional<gfx::Size> size,
-                            bool is_known_in_blink);
+  // The size that the element's box has before the frame's SVG document says
+  // which one it wants. Only the size after it counts as the viewport's first.
+  void SetProvisionalLayoutSize(const gfx::Size& size);
+  // The frame has a new document, whose viewport is that of the box of `owner`,
+  // the frame's element, and which hears nothing of it. `lays_out` brings the
+  // document around up to date first. If that box is not laid out, a layout has
+  // yet to say, though `is_known_in_blink` may tell that Blink's has by now.
+  void TakeInitialLayoutSize(HTMLFrameOwnerElement& owner,
+                             bool lays_out,
+                             bool is_known_in_blink);
+  bool IsTakingInitialLayoutSize() const {
+    return is_taking_initial_layout_size_;
+  }
   bool HasLayoutSize() const { return layout_size_.has_value(); }
   // The window or its visual viewport has got a listener for `resize`: if one
   // of Blink's layouts gives the viewport its first size from here on, one of
@@ -728,6 +736,8 @@ class Window final : public WindowProperties, public ExecutionContext {
 
   // The size that SetLayoutSize() gave. Without one, the viewport has none.
   std::optional<gfx::Size> layout_size_;
+  bool is_layout_size_provisional_ = false;
+  bool is_taking_initial_layout_size_ = false;
   bool awaits_first_layout_size_ = false;
   bool is_first_layout_size_known_in_blink_ = false;
   // When the frame's document came, its initial one with the window.

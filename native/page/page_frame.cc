@@ -6367,6 +6367,7 @@ void PageFrame::EndOldDocumentInWindow() {
       runner_->requests(), PageFetcher::Kind::kDocument, *window_);
   window_->SetFetcher(fetcher_.get());
   worker_starter_->TerminateWorkers();
+  animation_frames_->DropEvents();
   window_->ResetBackForwardCacheBlockers();
   // Document::Shutdown(): its slots fire no slotchange that waits.
   if (window_->HasDocument()) {

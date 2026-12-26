@@ -2054,15 +2054,18 @@ void Document::UpdateSVGDocumentsInFrames() {
   const Frame* const frame = window_ ? window_->GetFrame() : nullptr;
   for (size_t i = 0; frame && i < frame->ChildCount(); ++i) {
     HTMLFrameOwnerElement* const owner = frame->ChildAt(i)->Owner();
-    const Window* const window = frame->ChildAt(i)->DomWindow();
+    Window* const window = frame->ChildAt(i)->DomWindow();
     if (owner && DynamicTo<LayoutEmbeddedObject>(owner->GetLayoutObject()) &&
         window && window->HasDocument() &&
+        !window->IsTakingInitialLayoutSize() &&
         window->GetDocument().IsSVGDocument()) {
       if (!window->HasLayoutSize()) {
         // Chrome has laid out the box before the document came, whose size may
         // go by its viewport.
         box_tree_->Layout(style_engine_->InitialContainingBlockSize());
-        owner->UpdateFrameGeometry();
+        if (const std::optional<gfx::Size> size = owner->LaidOutFrameSize()) {
+          window->SetProvisionalLayoutSize(*size);
+        }
       }
       // UpdateStyleAndLayoutTree(), as the style of `owner` is up to date.
       window->GetDocument().UpdateLayoutTreeAndImages(
@@ -2075,6 +2078,7 @@ void Document::LayOutBoxTree() {
   UpdateSVGDocumentsInFrames();
   const PhysicalSize size = style_engine_->InitialContainingBlockSize();
   box_tree_->Layout(size);
+  last_layout_ = AnimationClock::CurrentMoment();
   // Chrome has laid out the same at the last frame, if nothing has changed
   // since then, so what fitted there counts by now.
   if (layout_reasons_.Has(LayoutReason::kPositionFallbacks) &&

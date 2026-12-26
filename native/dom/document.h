@@ -105,6 +105,7 @@
 #include "mitto/content_security_policy.h"
 #include "mitto/css/css_parser_context.h"
 #include "mitto/css/css_parser_mode.h"
+#include "mitto/dom/animation/animation_clock.h"
 #include "mitto/dom/document_parser.h"
 #include "mitto/dom/fetcher.h"
 #include "mitto/dom/focus_params.h"
@@ -684,6 +685,8 @@ class Document : public Node {
   // LocalFrameView::DidFirstLayout(): whether the last has run while the window
   // showed the document, which a frame that loses its box does not change.
   bool DidFirstLayout() const { return did_first_layout_; }
+  // When the boxes were last laid out, or found to need no layout.
+  const AnimationClock::Moment& LastLayout() const { return last_layout_; }
   // Whether the document has had a layout view, and so its frame a size, which
   // a frame that loses its box keeps.
   bool HasHadLayoutView() const { return has_had_layout_view_; }
@@ -1920,6 +1923,7 @@ class Document : public Node {
   // Null until an animation or a frame asks for them.
   cppgc::Member<DocumentAnimations> document_animations_;
   bool did_first_layout_ = false;
+  AnimationClock::Moment last_layout_;
   bool has_had_layout_view_ = false;
   TextLinkColors text_link_colors_;
   bool may_have_color_scheme_meta_ = false;

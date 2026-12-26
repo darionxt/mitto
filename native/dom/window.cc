@@ -65,6 +65,7 @@
 #include <utility>
 #include <vector>
 
+#include "base/auto_reset.h"
 #include "base/check.h"
 #include "base/functional/bind.h"
 #include "base/strings/strcat.h"
@@ -1161,13 +1162,19 @@ void Window::EnqueueResizeEvents() {
     EnqueuePerFrameEvent(target, *event);
   };
   enqueue(*this);
-  if (visual_viewport_) {
-    enqueue(*visual_viewport_);
-  }
+  // Blink's windows have theirs from the start, so one that a script reads
+  // before the event fires hears of it too.
+  enqueue(*VisualViewport());
 }
 
 void Window::SetLayoutSize(const gfx::Size& size) {
-  const std::optional<gfx::Size> old_size = std::exchange(layout_size_, size);
+  if (is_taking_initial_layout_size_) {
+    return;
+  }
+  std::optional<gfx::Size> old_size = std::exchange(layout_size_, size);
+  if (std::exchange(is_layout_size_provisional_, false)) {
+    old_size.reset();
+  }
   if (old_size.value_or(gfx::Size()) != size && HasDocument()) {
     using ViewportChange = mitto::Document::ViewportChange;
     ViewportChange change = ViewportChange::kSize;
@@ -1180,9 +1187,25 @@ void Window::SetLayoutSize(const gfx::Size& size) {
   }
 }
 
-void Window::SetInitialLayoutSize(std::optional<gfx::Size> size,
-                                  bool is_known_in_blink) {
+void Window::SetProvisionalLayoutSize(const gfx::Size& size) {
   layout_size_ = size;
+  is_layout_size_provisional_ = true;
+  // Without `resize`.
+  GetDocument().LayoutViewportWasResized(
+      mitto::Document::ViewportChange::kLateFirstSize);
+}
+
+void Window::TakeInitialLayoutSize(HTMLFrameOwnerElement& owner,
+                                   bool lays_out,
+                                   bool is_known_in_blink) {
+  layout_size_.reset();
+  is_layout_size_provisional_ = false;
+  if (lays_out) {
+    const base::AutoReset<bool> is_taking(&is_taking_initial_layout_size_,
+                                          true);
+    owner.GetDocument().UpdateStyleAndLayout();
+  }
+  layout_size_ = owner.LaidOutFrameSize();
   is_first_layout_size_known_in_blink_ = is_known_in_blink;
   document_came_ = AnimationClock::CurrentMoment();
 }
@@ -1202,7 +1225,8 @@ void Window::AwaitFirstLayoutSize() {
   awaits_first_layout_size_ = true;
   // Document::DispatchLoadEventAndFinalize() lays out what has loaded. Chrome
   // does it for an initial empty document too, in a task soon after its
-  // element came, which Blink's own code does not ask for.
+  // element came, which Blink's own code does not ask for. It sees what has
+  // changed since a script read the size.
   WindowTasks* const tasks = GetTasks();
   if (!tasks ||
       GetDocument().GetReadiness() != mitto::Document::Readiness::kComplete) {
@@ -1211,13 +1235,12 @@ void Window::AwaitFirstLayoutSize() {
   tasks->PostTask(
       TaskType::kInternalDefault,
       base::BindOnce(
-          [](const cppgc::WeakPersistent<Window>& window) {
-            if (window && window->AwaitsFirstLayoutSize() &&
-                window->GetDocument().IsCurrentDocumentOfItsWindow()) {
-              window->GetDocument().UpdateStyleAndLayout();
+          [](const cppgc::WeakPersistent<mitto::Document>& document) {
+            if (document && document->IsCurrentDocumentOfItsWindow()) {
+              document->UpdateStyleAndLayout();
             }
           },
-          cppgc::WeakPersistent<Window>(this)));
+          cppgc::WeakPersistent<mitto::Document>(document_.Get())));
 }
 
 bool Window::AllowsHighEntropyValues() {

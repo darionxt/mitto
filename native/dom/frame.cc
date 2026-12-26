@@ -114,10 +114,14 @@ void Frame::DidShowDocument(Window& window) {
     }
     // LocalFrame::CreateView(): Blink's view of a new document has its size
     // before the document is there if the element's box is laid out, which a
-    // frame of Chrome's sees to.
-    window.SetInitialLayoutSize(owner->LaidOutFrameSize(),
-                                /*is_known_in_blink=*/parent_window &&
-                                    parent_window->HasHadFrameSince(created_));
+    // frame of Chrome's sees to. One since the last layout here has seen what
+    // changed after it.
+    window.TakeInitialLayoutSize(
+        *owner,
+        /*lays_out=*/parent_window && owner->LaidOutFrameSize() &&
+            parent_window->HasHadFrameSince(owner->GetDocument().LastLayout()),
+        /*is_known_in_blink=*/parent_window &&
+            parent_window->HasHadFrameSince(created_));
   }
   const RendererProcess process = window.Process();
   std::erase_if(remote_windows_,
