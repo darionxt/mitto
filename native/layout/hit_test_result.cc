@@ -211,8 +211,8 @@ PositionWithAffinity HitTestResult::GetPosition() const {
   if (PseudoElement* const pseudo = AsPseudoElement(node)) {
     // Pseudo-elements can't serve as caret anchors. Blink moves the position
     // in the originating element to the first or last place where a caret
-    // may be, MostForwardCaretPosition() and MostBackwardCaretPosition(),
-    // which the Runtime does not have: a Known Gap.
+    // may be, with MostForwardCaretPosition() or MostBackwardCaretPosition(),
+    // which this does not call yet: a Known Gap.
     switch (pseudo->GetPseudoId()) {
       case kPseudoIdBefore:
       case kPseudoIdMarker:

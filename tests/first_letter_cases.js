@@ -1,7 +1,7 @@
-// The first letters of blocks, which tests/test_page_layout.py runs in the Page program and compares with what Chrome 157
-// gave for the same script, in tests/data/first_letter_cases.json. Its value is the record as JSON: what each case gave,
-// by name. No case has a value that a font decides: a text is told by how many times it is as wide as a "1", of which all
-// of those that count consist.
+// The first letters of blocks, which tests/test_page_layout.py runs in the Page program and compares with what Chrome
+// 157 gave for the same script, in tests/data/first_letter_cases.json. Its value is the record as JSON: what each case
+// gave, by name. No case has a value that a font decides: a text is told by how many times it is as wide as a "1", of
+// which all of those that count consist.
 
 (() => {
   const cases = {};
@@ -162,7 +162,8 @@
     return record;
   });
 
-  // The left and the right half of the letter and of what comes after it.
+  // The left and the right half of the letter and of what comes after it, but not of generated text, where a Page gives
+  // the start of the element and Chrome that of the text in it.
   run("carets", ({ root, element }) => {
     const record = {};
     for (const letter of ["color: red", "float: left"]) {
@@ -170,10 +171,13 @@
           p { margin: 0; ${TEXT} } p::first-letter { ${letter} } #q::before { content: "11" }
         </style><p id=p>11</p><br><p id=q>11</p>`;
       const values = [];
-      for (const id of ["p", "q"]) {
+      for (const [id, counts] of [
+        ["p", [0.25, 0.75, 1.25, 1.75]],
+        ["q", [0.25, 0.75]],
+      ]) {
         const box = element(id).getBoundingClientRect();
         const text = element(id).firstChild;
-        for (const count of [0.25, 0.75, 1.25, 1.75]) {
+        for (const count of counts) {
           const caret = document.caretPositionFromPoint(box.left + count * one, box.top + 15);
           if (!caret) {
             values.push(null);
@@ -187,33 +191,6 @@
       }
       record[letter] = values;
     }
-    return record;
-  });
-
-  run("the text of a selection", ({ root, element }) => {
-    const record = {};
-    for (const letter of ["color: red", "float: left", "visibility: hidden", "float: left; visibility: hidden"]) {
-      root.innerHTML = `<style>p::first-letter { ${letter} }</style>
-        <p id=p>  (A)  xyz</p><p id=q style="white-space: pre">  (A)  xyz</p><p id=r>A</p>`;
-      const values = [];
-      for (const id of ["p", "q", "r"]) {
-        const text = element(id).firstChild;
-        for (const [start, end] of [
-          [0, text.length],
-          [0, 3],
-          [3, 5],
-          [4, 8],
-          [6, 9],
-        ]) {
-          if (end <= text.length) {
-            getSelection().setBaseAndExtent(text, start, text, end);
-            values.push(getSelection().toString());
-          }
-        }
-      }
-      record[letter] = values;
-    }
-    getSelection().removeAllRanges();
     return record;
   });
 

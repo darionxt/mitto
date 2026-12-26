@@ -1727,6 +1727,7 @@ Known Gaps of geometry, beside those of layout, which its values show:
 
 - A motion path of `ray()` or `url()` moves nothing.
 - A caret next to editable content stays where the hit puts it, where Blink's `MostBackwardCaretPosition()` and `MostForwardCaretPosition()` move it over that content.
+- A hit on the text of a `::before`, an `::after` or a marker puts the caret at the start or the end of the element, where Blink moves it on to the nearest place for one, such as the start of the element's text.
 - A text control has no inner editor that holds its value, so no caret goes into the value, `getClientRects()` and `getBoundingClientRect()` of an `OpaqueRange` are missing, and `highlightsFromPoint()` finds no `OpaqueRange`.
 - A `StaticRange` keeps no document, so `highlightsFromPoint()` of a frame finds one that another frame's realm made with the first frame's nodes, where Chrome's finds it in neither.
 - A `clip-path` that names a `<clipPath>`, a `border-shape` and a reference filter do not narrow what takes hits.

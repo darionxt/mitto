@@ -34,6 +34,9 @@
 
 #include "mitto/dom/text_iterator.h"
 
+#include <stddef.h>
+
+#include <array>
 #include <string>
 #include <string_view>
 
@@ -334,6 +337,47 @@ TEST(TextIteratorTest, HiddenFirstLetter) {
                    u"body { white-space: ",
                    white_space, u" }</style>foo"})),
               "oo");
+  }
+}
+
+// Chrome 157's getSelection().toString() of the same ranges.
+TEST(TextIteratorTest, RangesOfStyledFirstLetters) {
+  constexpr size_t kRangeCount = 5;
+  constexpr std::array<std::u16string_view, kRangeCount> kRanges = {
+      u"^  (A)  xyz|", u"^  (|A)  xyz", u"  (^A)|  xyz", u"  (A^)  x|yz",
+      u"  (A) ^ xy|z"};
+  const struct {
+    std::u16string_view declarations;
+    std::array<std::string_view, kRangeCount> text;
+    std::array<std::string_view, kRangeCount> preformatted_text;
+  } kCases[] = {
+      {u"color: red",
+       {"(A) xyz", "(", "A)", ") x", "xy"},
+       {"  (A)  xyz", "  (", "A)", ")  x", " xy"}},
+      {u"float: left",
+       {"(A)xyz", "(", "A)", ")x", "xy"},
+       {"  (A)  xyz", "  (", "A)", ")  x", " xy"}},
+      {u"visibility: hidden",
+       {" xyz", "", "", " x", "xy"},
+       {"  xyz", "", "", "  x", " xy"}},
+      {u"float: left; visibility: hidden",
+       {"xyz", "", "", "x", "xy"},
+       {"  xyz", "", "", "  x", " xy"}},
+  };
+  for (const auto& test : kCases) {
+    for (size_t i = 0; i < kRangeCount; ++i) {
+      SCOPED_TRACE(base::UTF16ToUTF8(
+          base::StrCat({test.declarations, u" ", kRanges[i]})));
+      const std::u16string style = base::StrCat(
+          {u"<style>p::first-letter { ", test.declarations, u" }</style>"});
+      EXPECT_EQ(
+          IterateMarked(base::StrCat({style, u"<p>", kRanges[i], u"</p>"})),
+          test.text[i]);
+      EXPECT_EQ(
+          IterateMarked(base::StrCat(
+              {style, u"<p style='white-space: pre'>", kRanges[i], u"</p>"})),
+          test.preformatted_text[i]);
+    }
   }
 }
 
