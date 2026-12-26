@@ -87,6 +87,10 @@ class BlockNode : public LayoutInputNode {
   // to its children. Typically only quirks-mode, auto block-size, block nodes.
   bool UseParentPercentageResolutionBlockSizeForChildren() const;
 
+  // The ratio of a replaced box, by its style or its content, or an empty size
+  // for none.
+  LogicalSize GetReplacedAspectRatio() const;
+
   // Return true if this block node establishes an inline formatting context.
   // This will only be the case if there is actual inline content. Empty nodes
   // or nodes consisting purely of block-level, floats, and/or out-of-flow

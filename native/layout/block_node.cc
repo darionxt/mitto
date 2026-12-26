@@ -26,11 +26,13 @@
 #include "mitto/layout/layout_algorithm.h"
 #include "mitto/layout/layout_block.h"
 #include "mitto/layout/layout_block_flow.h"
+#include "mitto/layout/layout_replaced.h"
 #include "mitto/layout/layout_result.h"
 #include "mitto/layout/layout_utils.h"
 #include "mitto/layout/layout_view.h"
 #include "mitto/layout/length_utils.h"
 #include "mitto/layout/logical_fragment.h"
+#include "mitto/layout/natural_sizing_info.h"
 #include "mitto/layout/parts_without_boxes.h"
 #include "mitto/layout/physical_box_fragment.h"
 #include "mitto/layout/replaced_layout_algorithm.h"
@@ -794,6 +796,33 @@ bool BlockNode::UseParentPercentageResolutionBlockSizeForChildren() const {
 
   return !box_->IsTableCell() && !box_->IsOutOfFlowPositioned() &&
          !box_->IsLayoutGrid() && !box_->IsFlexibleBox();
+}
+
+LogicalSize BlockNode::GetReplacedAspectRatio() const {
+  DCHECK(IsReplaced());
+
+  const EAspectRatioType ar_type = Style().AspectRatio().GetType();
+  if (ar_type == EAspectRatioType::kRatio) {
+    return LogicalAspectRatio(Style());
+  }
+
+  // Any size containment should drop the aspect-ratio, however update once the
+  // following CSSWG issue is resolved.
+  //
+  // https://github.com/w3c/csswg-drafts/issues/7583
+  if (!ShouldApplyInlineSizeContainment() &&
+      !ShouldApplyBlockSizeContainment()) {
+    const PhysicalNaturalSizingInfo sizing_info =
+        To<LayoutReplaced>(*box_).ComputeNaturalSizingInfo();
+    if (!sizing_info.aspect_ratio.IsEmpty()) {
+      return ToLogicalSize(sizing_info.aspect_ratio, Style().GetWritingMode());
+    }
+  }
+
+  if (ar_type == EAspectRatioType::kAutoAndRatio) {
+    return LogicalAspectRatio(Style());
+  }
+  return LogicalSize();
 }
 
 bool BlockNode::IsInlineFormattingContextRoot(
