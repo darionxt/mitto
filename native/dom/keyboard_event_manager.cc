@@ -14,6 +14,7 @@
 #include "mitto/dom/focus_controller.h"
 #include "mitto/dom/frame.h"
 #include "mitto/dom/html_element.h"
+#include "mitto/dom/input_device_capabilities.h"
 #include "mitto/dom/keyboard_event.h"
 #include "mitto/dom/web_keyboard_event.h"
 #include "mitto/dom/window.h"
@@ -66,7 +67,34 @@ WebInputEventResult ToWebInputEventResult(DispatchEventResult result) {
   }
 }
 
+void DefaultTabEventHandler(Frame& frame, KeyboardEvent& event) {
+  // We should only advance focus on tabs if no special modifier keys are held
+  // down. Tabs can be used in design mode editing.
+  if (event.CtrlKey() || event.MetaKey() || event.AltKey() ||
+      frame.DomWindow()->GetDocument().InDesignMode()) {
+    return;
+  }
+  const FocusType focus_type =
+      event.ShiftKey() ? FocusType::kBackward : FocusType::kForward;
+  if (frame.GetFocusController().AdvanceFocus(
+          focus_type, /*initial_focus=*/false,
+          frame.DomWindow()->GetInputDeviceCapabilities()->FiresTouchEvents(
+              false))) {
+    event.SetDefaultHandled();
+  }
+}
+
 }  // namespace
+
+// static
+void KeyboardEventManager::DefaultKeyboardEventHandler(Frame& frame,
+                                                       KeyboardEvent& event) {
+  // Nothing here is for the keydown of an input method, of the key code 229.
+  if (event.Type() == u"keydown" && event.KeyCode() != 0xE5 &&
+      event.Key() == u"Tab") {
+    DefaultTabEventHandler(frame, event);
+  }
+}
 
 // static
 WebInputEventResult KeyboardEventManager::KeyEvent(

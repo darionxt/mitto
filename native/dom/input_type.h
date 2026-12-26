@@ -86,6 +86,7 @@ class Event;
 class FileList;
 class FormData;
 class HTMLInputElement;
+class KeyboardEvent;
 enum class TextControlSetValueSelection;
 
 namespace bindings {
@@ -150,6 +151,9 @@ class InputType : public cppgc::GarbageCollected<InputType> {
   bool IsImageInputType() const { return type_ == Type::kImage; }
   bool IsNumberInputType() const { return type_ == Type::kNumber; }
   bool IsRangeInputType() const { return type_ == Type::kRange; }
+  bool IsKeyboardClickable() const {
+    return IsButton() || IsColorInputType() || IsFileInputType();
+  }
   bool IsBaseCheckableInputType() const {
     return type_ == Type::kCheckbox || type_ == Type::kRadio;
   }
@@ -212,6 +216,16 @@ class InputType : public cppgc::GarbageCollected<InputType> {
   // behaviour runs: a reset button resets its form owner, and marks the event
   // handled. Submit and image buttons submit, which comes with submission.
   virtual void HandleDOMActivateEvent(Event& event);
+  // InputTypeView's part in the keys that the element gets, which the types
+  // that a user clicks by key have in Blink from
+  // KeyboardClickableInputTypeView: Enter's keypress clicks a button, a file or
+  // a color input, and Space holds it down until its keyup, which clicks it.
+  virtual void HandleKeydownEvent(KeyboardEvent& event);
+  virtual void HandleKeypressEvent(KeyboardEvent& event);
+  virtual void HandleKeyupEvent(KeyboardEvent& event);
+  // Whether `event`, which nothing has handled, submits the element's form, as
+  // Enter's keypress does.
+  bool ShouldSubmitImplicitly(const Event& event) const;
   // Whether the element can show or hide a popover, as Blink's
   // SupportsPopoverTriggering() says: a button type's.
   virtual bool SupportsPopoverTriggering() const;
@@ -325,6 +339,9 @@ class InputType : public cppgc::GarbageCollected<InputType> {
   std::u16string ValidationMessage() const;
 
  protected:
+  // Space's keyup: a click, if the key has held the element down all along.
+  void DispatchSimulatedClickIfActive(KeyboardEvent& event);
+
   // Blink's AddWarningToConsole(): `format` with the value, as Blink's
   // JSONValue::QuoteString() quotes it, in place of its "{}".
   void AddWarningToConsole(std::string_view format,

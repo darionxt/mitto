@@ -1111,6 +1111,36 @@ unsigned SelectorChecker::NthIndex(const Element& element,
   return index;
 }
 
+// static
+bool SelectorChecker::ShouldMatchHoverOrActive(
+    const CssSimpleSelector& selector,
+    const Context& context) {
+  // If we're in quirks mode, then :hover and :active should never match anchors
+  // with no href and *:hover and *:active should not match anything. This is
+  // specified in https://quirks.spec.whatwg.org/#the-:active-and-:hover-quirk
+  if (!context.element->GetDocument().InQuirksMode() || context.is_nested ||
+      pseudo_class_state::IsLink(*context.element)) {
+    return true;
+  }
+  // Blink looks only at the simple selectors after this one, so a type selector
+  // before it does not count.
+  const base::span<const CssSimpleSelector> simples =
+      base::span(context.complex->compounds[context.index].simples)
+          .first(context.end);
+  const auto self = std::ranges::find(
+      simples, &selector,
+      [](const CssSimpleSelector& simple) { return &simple; });
+  if (self == simples.end()) {
+    return false;
+  }
+  return std::any_of(
+      self + 1, simples.end(), [](const CssSimpleSelector& simple) {
+        return simple.match != CssSimpleSelector::Match::kPseudoClass ||
+               (simple.pseudo_type != Pseudo::kHover &&
+                simple.pseudo_type != Pseudo::kActive);
+      });
+}
+
 bool SelectorChecker::CheckPseudoClass(const CssSimpleSelector& selector,
                                        const Context& context) const {
   const Element& element = *context.element;
@@ -1315,9 +1345,11 @@ bool SelectorChecker::CheckPseudoClass(const CssSimpleSelector& selector,
       return MatchesFocusVisiblePseudoClass(element);
     case Pseudo::kFocusWithin:
       return element.HasFocusWithin();
+    case Pseudo::kActive:
+      return element.IsActive() && ShouldMatchHoverOrActive(selector, context);
     default:
       // What needs input, style, layout, media, a fullscreen element, a view
-      // transition or autofill, none of which a Page has: :hover, :active,
+      // transition or autofill, none of which a Page has: :hover,
       // :autofill, :fullscreen, :picture-in-picture and the rest, as Chrome
       // answers them for a page without them.
       return false;

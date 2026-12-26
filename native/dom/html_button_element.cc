@@ -149,6 +149,9 @@ void HTMLButtonElement::DefaultEventHandler(Event& event) {
       HandleButtonActivation(event)) {
     return;
   }
+  if (HandleKeyboardActivation(event)) {
+    return;
+  }
   HTMLFormControlElement::DefaultEventHandler(event);
 }
 

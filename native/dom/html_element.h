@@ -250,6 +250,8 @@ class HTMLElement : public Element {
   bool HasActivationBehavior() const override;
   void RunActivationBehavior(Event& event,
                              EventDispatchHandlingState* state) override;
+  // Node's: Enter and Space click the main summary of a details element.
+  void DefaultEventHandler(Event& event) override;
 
   // The form element that it belongs to, whose scope an event handler that a
   // content attribute set runs in, as Blink's HTMLElement::formOwner() gives
@@ -328,6 +330,11 @@ class HTMLElement : public Element {
   // place of the element's, as a body's and a frameset's do, or empty.
   virtual std::u16string_view WindowEventNameForAttributeName(
       const QualifiedName& name) const;
+
+  // Blink's HandleKeyboardActivation(), for a button and a summary: Enter's
+  // keypress clicks it, and Space holds it down until its keyup, which clicks
+  // it. Returns whether `event` was one of theirs.
+  bool HandleKeyboardActivation(Event& event);
 
  private:
   // The handler that the event handler content attribute `name` sets, with

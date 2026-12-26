@@ -63,6 +63,8 @@
 #include "mitto/dom/frame_selection.h"
 #include "mitto/dom/html_collection.h"
 #include "mitto/dom/html_slot_element.h"
+#include "mitto/dom/keyboard_event.h"
+#include "mitto/dom/keyboard_event_manager.h"
 #include "mitto/dom/layout_tree_builder.h"
 #include "mitto/dom/mutation_observer.h"
 #include "mitto/dom/node_list.h"
@@ -1789,7 +1791,19 @@ void Node::HandleLocalEvents(Event& event) {
 }
 
 void Node::DefaultEventHandler(Event& event) {
-  if (event.Target() != this || event.Type() != u"click") {
+  if (event.Target() != this) {
+    return;
+  }
+  if (event.IsKeyboardEvent() &&
+      (event.Type() == u"keydown" || event.Type() == u"keypress" ||
+       event.Type() == u"keyup")) {
+    if (Frame* const frame = GetDocument().GetFrame()) {
+      KeyboardEventManager::DefaultKeyboardEventHandler(
+          *frame, static_cast<KeyboardEvent&>(event));
+    }
+    return;
+  }
+  if (event.Type() != u"click") {
     return;
   }
   // Blink's DispatchDOMActivateEvent(): a UIEvent that bubbles as the click

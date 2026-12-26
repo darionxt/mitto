@@ -56,6 +56,7 @@
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/image_input_type.h"
 #include "mitto/dom/json_values.h"
+#include "mitto/dom/keyboard_event.h"
 #include "mitto/dom/month_input_type.h"
 #include "mitto/dom/number_input_type.h"
 #include "mitto/dom/password_input_type.h"
@@ -229,6 +230,47 @@ bool InputType::CanBeSuccessfulSubmitButton() const {
 }
 
 void InputType::HandleDOMActivateEvent(Event& event) {}
+
+void InputType::HandleKeydownEvent(KeyboardEvent& event) {
+  if (IsKeyboardClickable() && event.Key() == u" ") {
+    GetElement().SetActive(true);
+    // No SetDefaultHandled(), because IE dispatches a keypress in this case
+    // and the caller will only dispatch a keypress if we don't call
+    // SetDefaultHandled().
+  }
+}
+
+void InputType::HandleKeypressEvent(KeyboardEvent& event) {
+  if (!IsKeyboardClickable()) {
+    return;
+  }
+  if (event.Key() == u"Enter") {
+    GetElement().DispatchSimulatedClick(event);
+    event.SetDefaultHandled();
+  } else if (event.Key() == u" ") {
+    // Prevent scrolling down the page.
+    event.SetDefaultHandled();
+  }
+}
+
+void InputType::HandleKeyupEvent(KeyboardEvent& event) {
+  // Simulate mouse click for spacebar for button types.
+  if (IsKeyboardClickable() && event.Key() == u" ") {
+    DispatchSimulatedClickIfActive(event);
+  }
+}
+
+void InputType::DispatchSimulatedClickIfActive(KeyboardEvent& event) {
+  if (GetElement().IsActive()) {
+    GetElement().DispatchSimulatedClick(event);
+  }
+  event.SetDefaultHandled();
+}
+
+bool InputType::ShouldSubmitImplicitly(const Event& event) const {
+  return event.Type() == u"keypress" && event.IsKeyboardEvent() &&
+         static_cast<const KeyboardEvent&>(event).CharCode() == '\r';
+}
 
 bool InputType::SupportsPopoverTriggering() const {
   return false;

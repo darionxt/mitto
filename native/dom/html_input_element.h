@@ -254,6 +254,11 @@ class HTMLInputElement final : public TextControlElement {
   // Without CleanUpActivationBehavior, Blink runs the type's activation as
   // the default handler of its DOMActivate instead.
   void DefaultEventHandler(Event& event) override;
+  // HTMLFormControlElement: a text field's.
+  bool CanTriggerImplicitSubmission() const override;
+  bool IsRadioButton() const {
+    return GetCheckableType() == CheckableType::kRadio;
+  }
 
   // HTMLElement's and HTMLFormControlElement's, as its type says: whether it
   // is interactive content, and whether it can show or hide a popover.

@@ -17,6 +17,7 @@
 namespace mitto {
 
 class Frame;
+class KeyboardEvent;
 struct WebKeyboardEvent;
 
 class KeyboardEventManager {
@@ -25,6 +26,9 @@ class KeyboardEventManager {
   // lives until the task ends.
   static WebInputEventResult KeyEvent(Frame& frame,
                                       const WebKeyboardEvent& key);
+  // What `event`, which no listener canceled and no element handled, does in
+  // `frame`'s document, whose it is: Tab moves the focus.
+  static void DefaultKeyboardEventHandler(Frame& frame, KeyboardEvent& event);
 };
 
 }  // namespace mitto

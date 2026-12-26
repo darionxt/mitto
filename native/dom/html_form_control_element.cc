@@ -230,6 +230,10 @@ bool HTMLFormControlElement::IsActivatedSubmit() const {
 
 void HTMLFormControlElement::SetActivatedSubmit(bool flag) {}
 
+bool HTMLFormControlElement::CanTriggerImplicitSubmission() const {
+  return false;
+}
+
 const HTMLElement& HTMLFormControlElement::ToHTMLElement() const {
   return *this;
 }

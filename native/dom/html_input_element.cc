@@ -96,6 +96,7 @@
 #include "mitto/dom/html_plugin_element.h"
 #include "mitto/dom/image_loader.h"
 #include "mitto/dom/input_type.h"
+#include "mitto/dom/keyboard_event.h"
 #include "mitto/dom/listed_element.h"
 #include "mitto/dom/mouse_event.h"
 #include "mitto/dom/window.h"
@@ -1374,7 +1375,60 @@ void HTMLInputElement::DefaultEventHandler(Event& event) {
       return;
     }
   }
-  TextControlElement::DefaultEventHandler(event);
+
+  KeyboardEvent* const keyboard_event =
+      event.IsKeyboardEvent() ? static_cast<KeyboardEvent*>(&event) : nullptr;
+  const bool is_keydown = keyboard_event && event.Type() == u"keydown";
+  const bool is_keypress = keyboard_event && event.Type() == u"keypress";
+  if (is_keydown) {
+    input_type_->HandleKeydownEvent(*keyboard_event);
+    if (event.DefaultHandled()) {
+      return;
+    }
+  }
+
+  // Call the base event handler before any of our own event handling for almost
+  // all events in text fields. Makes editing keyboard handling take precedence
+  // over the keydown and keypress handling in this function.
+  const bool call_base_class_early =
+      input_type_->IsTextFieldInputType() && (is_keydown || is_keypress);
+  if (call_base_class_early) {
+    TextControlElement::DefaultEventHandler(event);
+    if (event.DefaultHandled()) {
+      return;
+    }
+  }
+
+  // Use key press event here since sending simulated mouse events
+  // on key down blocks the proper sending of the key press event.
+  if (is_keypress) {
+    input_type_->HandleKeypressEvent(*keyboard_event);
+    if (event.DefaultHandled()) {
+      return;
+    }
+  }
+  if (keyboard_event && event.Type() == u"keyup") {
+    input_type_->HandleKeyupEvent(*keyboard_event);
+    if (event.DefaultHandled()) {
+      return;
+    }
+  }
+
+  if (input_type_->ShouldSubmitImplicitly(event)) {
+    if (HTMLFormElement* const form = Form()) {
+      form->SubmitImplicitly(event, CanTriggerImplicitSubmission());
+    }
+    event.SetDefaultHandled();
+    return;
+  }
+
+  if (!call_base_class_early && !event.DefaultHandled()) {
+    TextControlElement::DefaultEventHandler(event);
+  }
+}
+
+bool HTMLInputElement::CanTriggerImplicitSubmission() const {
+  return input_type_->IsTextFieldInputType();
 }
 
 bool HTMLInputElement::IsInteractiveContent() const {

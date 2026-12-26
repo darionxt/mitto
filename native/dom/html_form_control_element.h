@@ -95,6 +95,8 @@ class HTMLFormControlElement : public HTMLElement, public ListedElement {
   virtual void SetActivatedSubmit(bool flag);
   // Blink's IsSuccessfulSubmitButton(): one that is not disabled.
   bool IsSuccessfulSubmitButton() const;
+  // Whether Enter in it submits a form that has no submit button.
+  virtual bool CanTriggerImplicitSubmission() const;
   // Blink's ResultForDialogSubmit(): what a dialog submission by it gives its
   // dialog, its value attribute, or none.
   virtual std::optional<std::u16string> ResultForDialogSubmit() const;

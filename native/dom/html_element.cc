@@ -59,6 +59,7 @@
 #include "mitto/dom/html_form_element.h"
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/html_names.h"
+#include "mitto/dom/keyboard_event.h"
 #include "mitto/dom/node_lists_node_data.h"
 #include "mitto/dom/toggle_event.h"
 #include "mitto/dom/window.h"
@@ -426,6 +427,45 @@ void HTMLElement::RunActivationBehavior(Event& event,
   }
   static_cast<HTMLDetailsElement*>(ParentElement())->ToggleOpen();
   event.SetDefaultHandled();
+}
+
+void HTMLElement::DefaultEventHandler(Event& event) {
+  if (IsMainSummary() && HandleKeyboardActivation(event)) {
+    return;
+  }
+  Element::DefaultEventHandler(event);
+}
+
+bool HTMLElement::HandleKeyboardActivation(Event& event) {
+  if (!event.IsKeyboardEvent()) {
+    return false;
+  }
+  const auto& keyboard_event = static_cast<const KeyboardEvent&>(event);
+  if (event.Type() == u"keydown" && keyboard_event.Key() == u" ") {
+    SetActive(true);
+    // No SetDefaultHandled() - IE dispatches a keypress in this case.
+    return true;
+  }
+  if (event.Type() == u"keypress") {
+    switch (keyboard_event.CharCode()) {
+      case '\r':
+        DispatchSimulatedClick(event);
+        event.SetDefaultHandled();
+        return true;
+      case ' ':
+        // Prevent scrolling down the page.
+        event.SetDefaultHandled();
+        return true;
+    }
+  }
+  if (event.Type() == u"keyup" && keyboard_event.Key() == u" ") {
+    if (IsActive()) {
+      DispatchSimulatedClick(event);
+    }
+    event.SetDefaultHandled();
+    return true;
+  }
+  return false;
 }
 
 bool HTMLElement::IsMainSummary() const {

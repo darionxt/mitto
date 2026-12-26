@@ -183,6 +183,10 @@ void EventDispatcher::DispatchSimulatedClick(Node& node,
     return;
   }
   nodes.push_back(&node);
+  // What a key held down is let go, before the click.
+  if (node.IsElementNode()) {
+    static_cast<Element&>(node).SetActive(false);
+  }
   const cppgc::Persistent<Event> click(
       CreateSimulatedClick(node, underlying_event));
   EventDispatcher(node, *click).Dispatch();

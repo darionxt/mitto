@@ -190,6 +190,11 @@ class HTMLFormElement final : public HTMLElement {
   // cancels the one that the form planned last if it still waits.
   void PrepareForSubmission(const Event* event,
                             HTMLFormControlElement* submitter);
+  // Enter in one of its controls, whose `event` it is: a click of its first
+  // submit button, or, from a control that can submit by itself,
+  // `from_implicit_submission_trigger`, the submission of a form without a
+  // submit button that has no other such control.
+  void SubmitImplicitly(Event& event, bool from_implicit_submission_trigger);
   // Blink's IsValidElement(), for :valid and :invalid: none of its listed
   // elements is an invalid candidate.
   bool IsValidElement() const;
