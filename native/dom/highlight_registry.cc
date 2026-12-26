@@ -71,9 +71,9 @@
 #include "mitto/bindings/v8_conversions.h"
 #include "mitto/bindings/v8_highlight_registry.h"
 #include "mitto/dom/abstract_range.h"
+#include "mitto/dom/compare_positions.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element_from_point.h"
-#include "mitto/dom/frame_selection.h"
 #include "mitto/dom/highlight.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/position.h"
@@ -187,8 +187,8 @@ bool IsAbstractRangePaintable(const AbstractRange& abstract_range,
   }
   bool disconnected = false;
   const int16_t order = ComparePositionsInDomTree(
-      {start_container, abstract_range.StartOffset()},
-      {end_container, abstract_range.EndOffset()}, disconnected);
+      *start_container, abstract_range.StartOffset(), *end_container,
+      abstract_range.EndOffset(), &disconnected);
   return !disconnected && order <= 0;
 }
 
@@ -215,12 +215,12 @@ bool HasMarkerInNode(const AbstractRange& abstract_range, Text& text) {
   }
   const uint32_t length = text.Length();
   bool disconnected = false;
-  if (ComparePositionsInDomTree(
-          {abstract_range.EndContainer(), abstract_range.EndOffset()},
-          {&text, 0}, disconnected) <= 0 ||
-      ComparePositionsInDomTree(
-          {abstract_range.StartContainer(), abstract_range.StartOffset()},
-          {&text, length}, disconnected) >= 0 ||
+  if (ComparePositionsInDomTree(*abstract_range.EndContainer(),
+                                abstract_range.EndOffset(), text, 0,
+                                &disconnected) <= 0 ||
+      ComparePositionsInDomTree(*abstract_range.StartContainer(),
+                                abstract_range.StartOffset(), text, length,
+                                &disconnected) >= 0 ||
       disconnected) {
     return false;
   }

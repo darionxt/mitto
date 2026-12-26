@@ -32,12 +32,11 @@
 // again the Range that set the selection, or that it gave, while nothing
 // else changes the selection.
 //
-// Blink reads the selection through a VisibleSelection that layout
-// computes, which canonicalizes and normalizes its positions; a Page reads
-// the selection's own positions (frame_selection.h). toString() gives the
-// data of the Text nodes in the selection, as Range's toString() does, where
-// Chrome gives the text that layout renders, a Known Gap that it reports
-// (roadmap, M9). modify() needs layout too, and stays a Known Gap.
+// Without such a Range, it reads the selection as the page shows it
+// (visible_selection.h), as Blink does. toString() gives the data of the Text
+// nodes in the selection, as Range's toString() does, where Chrome gives the
+// text that layout renders, a Known Gap that it reports (roadmap, M9).
+// modify() stays a Known Gap.
 //
 // Upstream: third_party/blink/renderer/core/editing/dom_selection.cc
 
@@ -50,6 +49,7 @@
 #include <vector>
 
 #include "mitto/bindings/script_wrappable.h"
+#include "mitto/dom/editing_forward.h"
 #include "v8/include/cppgc/member.h"
 #include "v8/include/cppgc/visitor.h"
 
@@ -61,13 +61,14 @@ struct GetComposedRangesOptions;
 }  // namespace bindings
 
 class Document;
+class EphemeralRange;
 class FrameSelection;
 class Node;
 class Range;
 class StaticRange;
+class VisibleSelection;
 class Window;
 struct SelectionInDomTree;
-struct SelectionPosition;
 
 class Selection final : public bindings::ScriptWrappable {
  public:
@@ -135,6 +136,9 @@ class Selection final : public bindings::ScriptWrappable {
   // The window's document, as Blink's DomWindow()->document(), while
   // AvailableSelection() gives a selection.
   Document& GetDocument() const;
+  // The visible selection of the frame, whose document's layout it brings up
+  // to date first, while AvailableSelection() gives a selection.
+  VisibleSelection GetVisibleSelection() const;
   // Whether this is the document's own Selection, which keeps the Range that
   // it gives, where a shadow root's does not.
   bool IsSelectionOfDocument() const;
@@ -153,15 +157,15 @@ class Selection final : public bindings::ScriptWrappable {
   // Whether `node` may hold a boundary point of the selection: it is null,
   // or a connected node of the document.
   bool IsValidForPosition(Node* node) const;
-  // The Range of the frame's selection, in this tree scope, as Blink's
-  // CreateRangeFromSelectionEditor() makes it, or null.
-  Range* CreateRangeFromSelectionEditor() const;
+  // The range of the visible selection, in this tree scope, or null for none
+  // or for a selection whose anchor or focus is in no tree of the scope.
+  EphemeralRange CreateRangeFromSelectionEditor() const;
   // The node and offset in this tree scope of a point of the selection, as
   // Blink's ShadowAdjustedNode() and ShadowAdjustedOffset() find them: the
   // point, or the place in this scope of the host whose shadow tree holds
   // it, or none.
-  Node* ShadowAdjustedNode(const SelectionPosition& position) const;
-  uint32_t ShadowAdjustedOffset(const SelectionPosition& position) const;
+  Node* ShadowAdjustedNode(const Position& position) const;
+  uint32_t ShadowAdjustedOffset(const Position& position) const;
 
   // The document or the shadow root.
   cppgc::Member<Node> root_;

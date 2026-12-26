@@ -14,6 +14,8 @@ source_set("text") {
     "case_map.h",
     "character_break_iterator.cc",
     "character_break_iterator.h",
+    "grapheme_boundary.cc",
+    "grapheme_boundary.h",
     "hyphenation.cc",
     "hyphenation.h",
     "latin_line_breaks.cc",
