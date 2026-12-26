@@ -407,10 +407,10 @@ void HTMLInputElement::SetValue(const std::u16string& value,
 
   GetInputType().SetValue(sanitized_value, value_changed, event_behavior,
                           selection);
-  if (value_changed) {
-    PseudoStateChanged(CssPseudoType::kValid);
-    PseudoStateChanged(CssPseudoType::kInvalid);
-  }
+  // Also with the same value, which can take a text away that is no value, and
+  // which no user typed.
+  PseudoStateChanged(CssPseudoType::kValid);
+  PseudoStateChanged(CssPseudoType::kInvalid);
 }
 
 bool HTMLInputElement::IsTextControl() const {

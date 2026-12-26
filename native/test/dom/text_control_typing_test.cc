@@ -19,22 +19,28 @@
 #include <string_view>
 
 #include "base/check.h"
+#include "base/memory/scoped_refptr.h"
 #include "base/strings/strcat.h"
 #include "mitto/bindings/exception_state.h"
 #include "mitto/bindings/idl_conversions.h"
 #include "mitto/bindings/script_wrappable.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/edit_command.h"
 #include "mitto/dom/editor.h"
 #include "mitto/dom/editor_command.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/frame_selection.h"
 #include "mitto/dom/insert_line_break_command.h"
 #include "mitto/dom/node.h"
+#include "mitto/dom/selection_template.h"
 #include "mitto/dom/text_control_element.h"
 #include "mitto/dom/text_control_inner_elements.h"
 #include "mitto/dom/typing_command.h"
 #include "mitto/dom/validity_state.h"
+#include "mitto/style/computed_style.h"
 #include "mitto/test/dom/editing_document.h"
 #include "mitto/test/dom/selected_document.h"
+#include "mitto/test/dom/styled_document.h"
 #include "mitto/test/unit_test.h"
 #include "v8/include/v8-isolate.h"
 
@@ -260,9 +266,14 @@ TEST(TextControlTypingTest, CharactersOfANumber) {
 
 // As Blink's fast/forms/number/number-validity-badinput.html has it.
 TEST(TextControlTypingTest, BadInputOfANumber) {
-  const SelectedDocument document(u"<input id=test type=number>");
+  const SelectedDocument document(
+      u"<style>:invalid { left: 1px }</style><input id=test type=number>");
   TextControlElement& control = FocusedControl(document);
+  const auto left = [&control] {
+    return ValuesOf(*control.EnsureComputedStyle(), "left: 0px");
+  };
   EXPECT_FALSE(control.Validity()->BadInput());
+  EXPECT_EQ(left(), "left: auto");
   struct Step {
     std::u16string typed;
     bool bad_input;
@@ -273,13 +284,47 @@ TEST(TextControlTypingTest, BadInputOfANumber) {
   for (const Step& step : kSteps) {
     Insert(document, step.typed);
     EXPECT_EQ(control.Validity()->BadInput(), step.bad_input);
+    EXPECT_EQ(left(), step.bad_input ? "left: 1px" : "left: auto");
     EXPECT_EQ(control.Value(), step.value);
   }
   EXPECT_EQ(control.InnerEditorValue(), u"-1e");
   // A script's empty value clears the text, though the value was empty.
   control.SetValue(u"", TextControlSetValueSelection::kSetSelectionToEnd);
   EXPECT_FALSE(control.Validity()->BadInput());
+  EXPECT_EQ(left(), "left: auto");
   EXPECT_EQ(control.InnerEditorValue(), u"");
+}
+
+// The same value again, but no longer one that a user typed.
+TEST(TextControlTypingTest, StyleOfATooShortText) {
+  const SelectedDocument document(
+      u"<style>:invalid { left: 1px }</style><input id=test minlength=3>");
+  TextControlElement& control = FocusedControl(document);
+  const auto left = [&control] {
+    return ValuesOf(*control.EnsureComputedStyle(), "left: 0px");
+  };
+  control.SetValue(u"a", TextControlSetValueSelection::kSetSelectionToEnd);
+  EXPECT_EQ(left(), "left: auto");
+  EditingState editing_state;
+  TypingCommand::InsertText(
+      *document, u"b", document->EnsureFrameSelection().GetSelectionInDomTree(),
+      editing_state);
+  EXPECT_FALSE(editing_state.IsAborted());
+  EXPECT_EQ(control.Value(), u"ab");
+  EXPECT_EQ(left(), "left: 1px");
+  control.SetValue(u"ab", TextControlSetValueSelection::kSetSelectionToEnd);
+  EXPECT_EQ(left(), "left: auto");
+}
+
+// A text that the user types renews the styles that a rule asks for alone.
+TEST(TextControlTypingTest, StylesOfOthers) {
+  const SelectedDocument document(u"<input id=test><p id=other></p>");
+  FocusedControl(document);
+  Element& other = document.ById(u"other");
+  Insert(document, u"a");
+  const scoped_refptr<const ComputedStyle> before(other.EnsureComputedStyle());
+  Insert(document, u"b");
+  EXPECT_TRUE(other.EnsureComputedStyle() == before.get());
 }
 
 }  // namespace mitto
