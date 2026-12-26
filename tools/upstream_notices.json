@@ -1649,6 +1649,7 @@
 "selection_template.cc":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
 "selection_template.h":[["0a940c1a","Copyright 2016 The Chromium Authors"]],
 "text_affinity.h":[["69563e15","Copyright (C) 2004 Apple Computer, Inc.  All rights reserved."]],
+"text_granularity.h":[["69563e15","Copyright (C) 2004 Apple Computer, Inc.  All rights reserved."]],
 "text_offset_mapping.cc":[["0a940c1a","Copyright 2018 The Chromium Authors"]],
 "text_offset_mapping.h":[["0a940c1a","Copyright 2018 The Chromium Authors"]],
 "text_offset_mapping_test.cc":[["0a940c1a","Copyright 2017 The Chromium Authors"]],

@@ -106,11 +106,6 @@ bool HasBidiControlCharactersOnly(std::u16string_view text) {
   });
 }
 
-// ComputedStyle::NeedsTrailingSpace().
-bool NeedsTrailingSpace(const ComputedStyle& style) {
-  return style.ShouldBreakOnlyAfterWhiteSpace() && style.ShouldWrapLine();
-}
-
 // Returns a |kFailed| resolution if |offset| doesn't belong to the text
 // fragment. Otherwise, return either |kFoundCandidate| or |kResolved| depending
 // on |affinity|. |text_content| is the text of the block.
@@ -140,7 +135,7 @@ InlineCaretPositionResolution TryResolveInlineCaretPositionInTextFragment(
   }
   const ComputedStyle& style = cursor.Current().Style();
   if (affinity == TextAffinity::kUpstream && offset == range.end + 1 &&
-      NeedsTrailingSpace(style) &&
+      style.NeedsTrailingSpace() &&
       style.IsCollapsibleWhiteSpace(text_content[offset - 1])) {
     // |offset| is after soft line wrap, e.g. "abc |xyz".
     return {ResolutionType::kResolved,

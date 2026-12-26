@@ -1,5 +1,6 @@
 // Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights
 // reserved.
+// Copyright (C) 2004 Apple Computer, Inc.  All rights reserved.
 //
 // Redistribution and use in source and binary forms, with or without
 // modification, are permitted provided that the following conditions
@@ -29,6 +30,7 @@
 // break that the selection remembers.
 //
 // Upstream: third_party/blink/renderer/core/editing/selection_modifier.h
+// Upstream: third_party/blink/renderer/core/editing/text_granularity.h
 
 #ifndef MITTO_DOM_SELECTION_MODIFIER_H_
 #define MITTO_DOM_SELECTION_MODIFIER_H_
