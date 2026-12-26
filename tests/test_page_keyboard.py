@@ -326,16 +326,31 @@ def test_a_popup_that_closes_ends_its_input(page: Any) -> None:
 def test_a_popup_that_closes_ends_a_wait_of_its_input(page: Any) -> None:
     popup = _open_popup(page)
     with concurrent.futures.ThreadPoolExecutor(2) as pool:
-        waiting = pool.submit(popup.keyboard.down, "a", after=_AN_HOUR)
+        waiting = pool.submit(popup.keyboard.down, "Shift", after=_AN_HOUR, timeout=_TIMEOUT)
         time.sleep(0.3)
         # This one waits behind it.
-        behind = pool.submit(popup.keyboard.down, "b", after=_AN_HOUR)
+        behind = pool.submit(popup.keyboard.down, "b", after=_AN_HOUR, timeout=_TIMEOUT)
         time.sleep(0.1)
+        closed = time.monotonic()
         page.evaluate("popup.close(); 0", timeout=_TIMEOUT)
-        assert isinstance(waiting.exception(_TIMEOUT), PageError)
-        assert isinstance(behind.exception(_TIMEOUT), PageError)
-    page.press("Enter", timeout=_TIMEOUT)
-    assert _seen(page) == ["keydown Enter", "keypress Enter", "keyup Enter"]
+        for call in (waiting, behind):
+            assert "Execution context was destroyed" in str(call.exception(_TIMEOUT))
+    page.keyboard.down("a", after=0.4, timeout=_TIMEOUT)
+    # The wait counts from there, and the Shift that never went down shifts nothing.
+    assert time.monotonic() - closed >= 0.4
+    assert _seen(page) == ["keydown a", "keypress a"]
+
+
+def test_a_popup_that_closes_ends_its_input_behind_another(page: Any) -> None:
+    popup = _open_popup(page)
+    with pytest.raises(PageTimeoutError):
+        page.keyboard.down("a", after=_AN_HOUR, timeout=0.1)
+    with concurrent.futures.ThreadPoolExecutor(1) as pool:
+        behind = pool.submit(popup.keyboard.down, "b", timeout=_TIMEOUT)
+        time.sleep(0.3)
+        page.evaluate("popup.close(); 0", timeout=_TIMEOUT)
+        assert "Execution context was destroyed" in str(behind.exception(_TIMEOUT))
+    assert _seen(page) == []
 
 
 def _activation(page: Any) -> list[bool]:
@@ -402,6 +417,7 @@ def test_input_of_another_window_is_pending_for_its_site(page: Any, host: str, p
     popup.wait_for_load(timeout=_TIMEOUT)
     page.evaluate(
         """setTimeout(() => {
+          window.started = performance.timeOrigin + performance.now();
           const end = performance.now() + 2_000;
           window.pending = false;
           while (performance.now() < end) pending ||= navigator.scheduling.isInputPending();
@@ -409,10 +425,11 @@ def test_input_of_another_window_is_pending_for_its_site(page: Any, host: str, p
         }, 0); 0""",
         timeout=_TIMEOUT,
     )
-    popup.press("a", timeout=_TIMEOUT)
+    popup.keyboard.down("a", after=0.5, timeout=_TIMEOUT)
     # The key came while the script ran.
     played = popup.evaluate("performance.timeOrigin", timeout=_TIMEOUT) + _keys(popup)[0]["time"]
-    assert page.evaluate("ended", timeout=_TIMEOUT) > played
+    started, ended = page.evaluate("[started, ended]", timeout=_TIMEOUT)
+    assert started < played < ended
     assert page.evaluate("pending", timeout=_TIMEOUT) is pending
 
 

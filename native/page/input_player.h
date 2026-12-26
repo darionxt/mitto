@@ -74,7 +74,8 @@ class InputPlayer {
   // `call` has failed, and the page gets nothing of what is left of it.
   void Stop(uint64_t call);
 
-  // The Page's window `window` has closed, which ends its calls at once.
+  // The Page's window `window` has closed, which ends its calls at once, those
+  // that wait for another window's call too.
   void OnWindowClosed(uint64_t window);
 
  private:
@@ -88,12 +89,12 @@ class InputPlayer {
   // The events of a kKeyDown or kKeyUp.
   std::vector<WebKeyboardEvent> PlayKey(const InputSample& sample);
   void Post(decltype(InputStep::what) what);
-  // Ends the call that plays without what is left of it. Its keys still go up
-  // and down, but for the page, unless they were for an element that hasn't
-  // the focus.
+  // Ends the call that plays without what is left of it. A key that it has
+  // pressed and would let go goes up, but not for the page.
   void Skip();
   // Ends the call that plays, after the steps that it has posted.
   void End();
+  void PostEnd(const PageInput& input);
 
   const base::RepeatingCallback<void(InputStep)> post_;
   bool started_ = false;
@@ -101,8 +102,8 @@ class InputPlayer {
   std::deque<PageInput> waiting_;
   std::unique_ptr<Playing> playing_;
   std::set<uint64_t> closed_windows_;
-  // When the last sample was played, or the call after it came, or the first
-  // call of all.
+  // When the last sample was played, or a call ended before its last one, or
+  // the call after it came, or the first call of all.
   base::TimeTicks last_;
   base::DeadlineTimer timer_;
 };
