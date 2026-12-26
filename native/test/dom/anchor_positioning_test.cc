@@ -1017,6 +1017,101 @@ TEST(AnchorPositioningTest, LastSuccessfulFallbackByOrder) {
             "10x230@120,70");
 }
 
+// A name is another one in the sheets of another tree. The document's `--a` is
+// at 300px, and that of the shadow tree at 100px.
+TEST(AnchorPositioningTest, NamesOfShadowTrees) {
+  const BoxedDocument document(Page(
+      u"<style>#h::part(p) { left: anchor(--a left, 1px) }</style>"
+      u"<div class=b style='left: 300px; anchor-name: --a'></div>"
+      u"<div class=b style='left: 200px; anchor-name: --o'></div>"
+      u"<div id=h><template shadowrootmode=open><style>"
+      u"div, ::slotted(*) { position: absolute; width: 10px; height: 10px }"
+      u"#a { left: 100px; anchor-name: --a }"
+      u"#b, ::slotted(*) { left: anchor(--a left, 2px) }"
+      u"#c { left: anchor(--o left, 3px) }"
+      u"#e { position-anchor: --a; left: anchor(left, 4px) }</style>"
+      u"<div id=a></div><div id=b></div><div id=c></div><div id=d part=p>"
+      u"</div><div id=e></div><slot></slot></template><div id=f></div></div>"
+      u"<div id=g class=b style='left: anchor(--a left, 5px)'></div>"));
+  EXPECT_EQ(document.Place(u"h", u"b"), "10x10@100,0");
+  EXPECT_EQ(document.Place(u"h", u"c"), "10x10@3,0");
+  EXPECT_EQ(document.Place(u"h", u"d"), "10x10@300,0");
+  EXPECT_EQ(document.Place(u"h", u"e"), "10x10@100,0");
+  EXPECT_EQ(document.Place(u"f"), "10x10@100,0");
+  EXPECT_EQ(document.Place(u"g"), "10x10@300,0");
+}
+
+// Two trees with the same sheet have two names all the same.
+TEST(AnchorPositioningTest, NamesOfTreesWithSameSheet) {
+  constexpr std::u16string_view kShadowTree =
+      u"<template shadowrootmode=open><style>div { position: absolute;"
+      u"width: 10px; height: 10px } #a { anchor-name: --a }"
+      u"#b { left: anchor(--a right) }</style><div id=a></div><div id=b></div>"
+      u"</template></div>";
+  const BoxedDocument document(Page(
+      base::StrCat({u"<div id=g>", kShadowTree,
+                    u"<div id=h style='margin-left: 200px'>", kShadowTree})));
+  EXPECT_EQ(document.Place(u"g", u"b"), "10x10@10,0");
+  EXPECT_EQ(document.Place(u"h", u"b"), "10x10@210,0");
+}
+
+// anchor-scope keeps only the names of its own tree, also with `all`.
+TEST(AnchorPositioningTest, ScopesOfShadowTrees) {
+  for (const std::u16string_view scope : {u"all", u"--a"}) {
+    const BoxedDocument document(Page(base::StrCat(
+        {u"<style>#h::part(p) { anchor-scope: ", scope,
+         u" }</style><div id=h><template shadowrootmode=open><style>"
+         u".b { position: absolute; width: 10px; height: 10px }"
+         u"#a { left: 100px; anchor-name: --a }"
+         u"#b, #c { left: anchor(--a left, 1px) } #s { anchor-scope: ",
+         scope,
+         u" }</style><div id=a class=b></div><div part=p><div id=b class=b>"
+         u"</div></div><div id=s><div id=c class=b></div></div></template>"
+         u"</div>"})));
+    EXPECT_EQ(document.Place(u"h", u"b"), "10x10@100,0");
+    EXPECT_EQ(document.Place(u"h", u"c"), "10x10@1,0");
+  }
+}
+
+// A flipped anchor() stays one of the sheet that it is in, where the flip
+// itself comes after the rules of the document.
+TEST(AnchorPositioningTest, FlippedNameOfShadowTree) {
+  const BoxedDocument document(
+      Page(u"<div class=b style='left: 300px; anchor-name: --a'></div>"
+           u"<div id=h><template shadowrootmode=open><style>"
+           u"#a, ::slotted(*) { position: absolute; width: 10px; height: 10px }"
+           u"#a { left: 0; anchor-name: --a } ::slotted(*) {"
+           u"right: anchor(--a left); position-try-fallbacks: flip-inline }"
+           u"</style><div id=a></div><slot></slot></template><div id=b></div>"
+           u"</div>"));
+  EXPECT_EQ(document.Place(u"b"), "10x10@10,0");
+}
+
+// A @position-try rule is looked for from the tree of the value outwards.
+TEST(AnchorPositioningTest, FallbacksOfShadowTrees) {
+  const BoxedDocument document(Page(
+      u"<style>@position-try --r { left: 1px } @position-try --o { left: 3px }"
+      u"#h::part(p), #g { position-try-fallbacks: --r }"
+      u"#i { position-try-fallbacks: --s }"
+      u"#g, #i { left: 9999px }</style>"
+      u"<div id=h><template shadowrootmode=open><style>"
+      u"@position-try --r { left: 2px } @position-try --s { left: 4px }"
+      u"div, :host, ::slotted(*) { position: absolute; width: 1px;"
+      u"height: 1px; left: 9999px } :host { width: 10px }"
+      u":host, #b, ::slotted(*) { position-try-fallbacks: --r }"
+      u"#c { position-try-fallbacks: --o }</style>"
+      u"<div id=b></div><div id=c></div><div id=d part=p></div><slot></slot>"
+      u"</template><div id=f></div></div>"
+      u"<div id=g class=b></div><div id=i class=b></div>"));
+  EXPECT_EQ(document.Place(u"h"), "10x1@2,0");
+  EXPECT_EQ(document.Place(u"h", u"b"), "1x1@2,0");
+  EXPECT_EQ(document.Place(u"h", u"c"), "1x1@3,0");
+  EXPECT_EQ(document.Place(u"h", u"d"), "1x1@1,0");
+  EXPECT_EQ(document.Place(u"f"), "1x1@2,0");
+  EXPECT_EQ(document.Place(u"g"), "10x10@1,0");
+  EXPECT_EQ(document.Place(u"i"), "10x10@9999,0");
+}
+
 TEST(AnchorPositioningTest, AnchoredQueries) {
   // Above the anchor is room for 80px.
   const struct {

@@ -19175,6 +19175,8 @@ Files:
   native/dom/fetcher.h
   native/dom/file_input_type.cc
   native/dom/file_input_type.h
+  native/dom/first_letter_pseudo_element.cc
+  native/dom/first_letter_pseudo_element.h
   native/dom/focusgroup.cc
   native/dom/form_control_attributes.cc
   native/dom/form_control_attributes.h
@@ -23017,6 +23019,8 @@ Files of mitto:
   native/dom/fetcher.h
   native/dom/file_input_type.cc
   native/dom/file_input_type.h
+  native/dom/first_letter_pseudo_element.cc
+  native/dom/first_letter_pseudo_element.h
   native/dom/focusgroup.cc
   native/dom/form_control_attributes.cc
   native/dom/form_control_attributes.h

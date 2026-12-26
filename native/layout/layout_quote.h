@@ -32,6 +32,7 @@
 #ifndef MITTO_LAYOUT_LAYOUT_QUOTE_H_
 #define MITTO_LAYOUT_LAYOUT_QUOTE_H_
 
+#include <optional>
 #include <string>
 
 #include "base/memory/scoped_refptr.h"
@@ -45,6 +46,7 @@
 namespace mitto {
 
 class Document;
+class LayoutTextFragment;
 
 class LayoutQuote final : public LayoutInline {
  public:
@@ -64,11 +66,16 @@ class LayoutQuote final : public LayoutInline {
 
  private:
   void UpdateText();
+  // The child that holds its text: the rest of it where ::first-letter has
+  // taken its first letter.
+  LayoutTextFragment* FindFragmentChild() const;
   std::u16string ComputeText() const;
   scoped_refptr<const QuotesData> GetQuotesData() const;
 
   const CssValueId quote_;
   int depth_ = 0;
+  // Null until it has a text.
+  std::optional<std::u16string> text_;
 };
 
 template <>

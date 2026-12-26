@@ -66,9 +66,13 @@ class LayoutText : public LayoutObject {
     return transformed_ ? transformed_->text : original_text_;
   }
   bool HasEmptyText() const { return TransformedText().empty(); }
-  // What the lines show of its node's text, with white space collapsed. Empty
-  // for a text that has no node or is not laid out.
+  // What the lines show of its node's text, with white space collapsed: of the
+  // first letter too, where that is in the same lines as the rest. Empty for a
+  // text that has no node or is not laid out.
   std::u16string PlainText() const;
+  // The part that `::first-letter` styles, for the rest of such a text. Null
+  // for any other.
+  virtual const LayoutText* GetFirstLetterPart() const;
   // Takes the node's new data.
   void SetText(std::u16string text);
   // Where its text starts in that of its node: after the first letter, for

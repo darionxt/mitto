@@ -156,6 +156,21 @@ TEST(ElementInnerTest, OverflowingListItemWithFloatFirstLetter) {
   EXPECT_EQ(document.InnerText(u"target"), "foo");
 }
 
+// The letter stands in the lines of its own box or in those of the rest.
+TEST(ElementInnerTest, FirstLetter) {
+  const LaidOutDocument document(
+      u"<style>div::first-letter { text-transform: uppercase; }"
+      u".float::first-letter { float: left; }</style>"
+      u"<body><div id=a> abc def</div><div id=b>a</div>"
+      u"<div id=c class=float> abc def</div><div id=d class=float>a</div>"
+      u"<div id=e class=float>x<b>y</b></div>");
+  EXPECT_EQ(document.InnerText(u"a"), "Abc def");
+  EXPECT_EQ(document.InnerText(u"b"), "A");
+  EXPECT_EQ(document.InnerText(u"c"), "Abc def");
+  EXPECT_EQ(document.InnerText(u"d"), "A");
+  EXPECT_EQ(document.InnerText(u"e"), "Xy");
+}
+
 // https://crbug.com/1164747
 TEST(ElementInnerTest, GetInnerTextWithoutUpdate) {
   const LaidOutDocument document(

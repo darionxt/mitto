@@ -71,6 +71,8 @@ namespace mitto {
 class CalculationValue;
 class CssLengthResolver;
 
+// Whether there is an anchor() or an anchor-size() in the value.
+bool HasAnchorFunctions(const CssMathFunctionValue& value);
 // Whether an anchor() or anchor-size() in `value` has nothing to stand for it,
 // which makes the property invalid at computed-value time. `resolver` hears of
 // the anchors, as the value is not converted if it is invalid.

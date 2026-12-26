@@ -117,6 +117,7 @@
 #include "mitto/style/css_to_length_conversion_data.h"
 #include "mitto/style/font_builder.h"
 #include "mitto/style/font_size_style.h"
+#include "mitto/style/style_anchor_types.h"
 #include "mitto/style/style_builder_converter.h"
 #include "mitto/style/style_color.h"
 #include "mitto/style/style_font.h"
@@ -721,20 +722,61 @@ double StyleEngine::SizeOfInitialFont(CssUnit unit) {
       .ComputedPixels(1, unit);
 }
 
+StyleTreeId StyleEngine::TreeIdOf(const Node& tree_root) const {
+  return tree_root.IsDocumentNode() || tree_root.IsShadowRoot()
+             ? ScopedStyleResolverOf(const_cast<Node&>(tree_root)).TreeId()
+             : StyleTreeId();
+}
+
+const Node* StyleEngine::FindTreeRoot(StyleTreeId tree,
+                                      const Element& element) const {
+  if (tree.is_null()) {
+    return nullptr;
+  }
+  for (const Element* ancestor = &element; ancestor;
+       ancestor = layout_tree_builder_traversal::ParentElement(*ancestor)) {
+    // The element of a pseudo-element comes next, with the same trees.
+    if (ancestor->GetPseudoId() != kPseudoIdNone) {
+      continue;
+    }
+    const Node& root = ancestor->TreeRoot();
+    if (TreeIdOf(root) == tree) {
+      return &root;
+    }
+    const ShadowRoot* const shadow_root = ancestor->GetShadowRoot();
+    if (shadow_root && TreeIdOf(*shadow_root) == tree) {
+      return shadow_root;
+    }
+  }
+  return nullptr;
+}
+
 const StyleRulePositionTry* StyleEngine::FindPositionTryRule(
-    std::u16string_view name,
-    const Node* tree_root) {
+    const ScopedCssName& name,
+    const Element& element) {
+  const Node* tree_root = FindTreeRoot(name.tree, element);
+  if (!tree_root) {
+    tree_root = document_;
+  }
   while (tree_root) {
     Node& root = const_cast<Node&>(*tree_root);
     RulesOf(root);
     if (const StyleRulePositionTry* const rule =
-            ScopedStyleResolverOf(root).FindPositionTryRule(name)) {
+            ScopedStyleResolverOf(root).FindPositionTryRule(name.name)) {
       return rule;
     }
     const Element* const host = tree_root->OwnerShadowHost();
     tree_root = host ? &host->TreeRoot() : nullptr;
   }
   return nullptr;
+}
+
+scoped_refptr<const CounterStyleMap> StyleEngine::CounterStylesFor(
+    StyleTreeId tree,
+    const Element& element) {
+  const Node* const tree_root = FindTreeRoot(tree, element);
+  return tree_root ? CounterStylesOf(*tree_root)
+                   : GetDefaultStyleSheets().CounterStyles();
 }
 
 scoped_refptr<const CounterStyleMap> StyleEngine::CounterStylesOf(
@@ -1280,6 +1322,19 @@ const ComputedStyle& StyleEngine::RecalcPseudoElementStyle(
           .EnsurePseudoElementStyles()[{pseudo_id, std::u16string(argument)}];
   cached = std::move(result);
   return *cached;
+}
+
+scoped_refptr<const ComputedStyle> StyleEngine::StyleForPseudoElement(
+    Element& element,
+    PseudoId pseudo_id,
+    const ComputedStyle& parent) {
+  DCHECK(!IsHighlightPseudoElement(pseudo_id));
+  return ResolvePseudoElementStyle(
+      element, pseudo_id, /*argument=*/{},
+      {.parent = parent,
+       .layout_parent = parent,
+       .root = document_->DocumentElement()->ComputedStyleOf(version_)},
+      *this);
 }
 
 }  // namespace mitto

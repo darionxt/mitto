@@ -156,6 +156,7 @@ source_set("style") {
     "style_scroll_types.h",
     "style_text_types.cc",
     "style_text_types.h",
+    "style_tree_id.h",
     "style_variables.cc",
     "style_variables.h",
     "style_will_change_data.cc",

@@ -74,9 +74,17 @@ const ComputedStyle& BoxedDocument::StyleOf(
 }
 
 std::string BoxedDocument::Place(std::u16string_view id, int width) const {
+  return PlaceOf(ById(id), width);
+}
+std::string BoxedDocument::Place(std::u16string_view host,
+                                 std::u16string_view id) const {
+  return PlaceOf(ById(host, id), /*width=*/800);
+}
+
+std::string BoxedDocument::PlaceOf(const Element& element, int width) const {
   tree_->Update();
   tree_->Layout(PhysicalSize(LayoutUnit(width), LayoutUnit(600)));
-  const auto& box = *To<LayoutBox>(ById(id).GetLayoutObject());
+  const auto& box = *To<LayoutBox>(element.GetLayoutObject());
   const PhysicalSize size = box.StitchedSize();
   const PhysicalOffset offset = box.PhysicalLocation();
   const auto text = [](LayoutUnit value) {

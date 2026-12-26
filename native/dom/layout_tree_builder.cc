@@ -94,6 +94,8 @@
 #include "mitto/dom/counter_directives.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/first_letter_pseudo_element.h"
+#include "mitto/dom/html_names.h"
 #include "mitto/dom/html_slot_element.h"
 #include "mitto/dom/layout_tree_builder_traversal.h"
 #include "mitto/dom/node.h"
@@ -106,6 +108,7 @@
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/layout_object_factory.h"
 #include "mitto/layout/layout_text.h"
+#include "mitto/layout/layout_text_fragment.h"
 #include "mitto/layout/layout_view.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
@@ -120,6 +123,12 @@ namespace {
 void MarkCountersChanged(const Document& document) {
   To<LayoutView>(*document.BoxState().box).GetBoxTree()->SetCountersChanged();
 }
+
+// Where Element::UpdateFirstLetterPseudoElement() is called from.
+enum class StyleUpdatePhase {
+  kRebuildLayoutTree,
+  kAttachLayoutTree,
+};
 
 // IsASCIISpace().
 bool IsSpace(char16_t c) {
@@ -222,7 +231,11 @@ void CreateLayoutObjectFor(Element& element,
       element.GetPseudoId() != kPseudoIdBackdrop) {
     return;
   }
-  LayoutObject* const new_layout_object = CreateLayoutObject(element, style);
+  LayoutObject* const new_layout_object =
+      element.GetPseudoId() == kPseudoIdFirstLetter
+          ? static_cast<FirstLetterPseudoElement&>(element).CreateLayoutObject(
+                style)
+          : CreateLayoutObject(element, style);
   if (!new_layout_object) {
     return;
   }
@@ -315,6 +328,8 @@ void AttachText(Text& text, AttachContext& context) {
   }
 }
 
+void UpdateFirstLetterPseudoElement(Element& element, StyleUpdatePhase phase);
+
 void AttachElement(Element& element, AttachContext& context) {
   const ComputedStyle* const style = element.BoxStyle();
   if (!style) {
@@ -360,7 +375,209 @@ void AttachElement(Element& element, AttachContext& context) {
   } else {
     context.previous_in_flow = children_context.previous_in_flow;
   }
+  // Element::AttachSucceedingPseudoElements().
+  if (!pseudo_element) {
+    UpdateFirstLetterPseudoElement(element,
+                                   StyleUpdatePhase::kAttachLayoutTree);
+  }
   element.DidAttachBoxes();
+}
+
+// FirstLetterPseudoElement::AttachLayoutTree(): its box goes before the text
+// whose first letter it takes.
+void AttachFirstLetter(FirstLetterPseudoElement& first_letter) {
+  LayoutText* const first_letter_text =
+      FirstLetterPseudoElement::FirstLetterTextLayoutObject(first_letter);
+  // The FirstLetterPseudoElement should have been removed in
+  // Element::UpdateFirstLetterPseudoElement(). However if there existed a first
+  // letter before updating it, the layout tree will be different after
+  // DetachLayoutTree() called right before this method.
+  // If there is a bug in FirstLetterTextLayoutObject(), we might end up with
+  // null here. DCHECKing here, but handling the null pointer below to avoid
+  // crashes.
+  DCHECK(first_letter_text);
+
+  AttachContext first_letter_context;
+  first_letter_context.next_sibling = first_letter_text;
+  first_letter_context.next_sibling_valid = true;
+  if (first_letter_text) {
+    first_letter_context.parent = first_letter_text->Parent();
+  }
+  AttachElement(first_letter, first_letter_context);
+  if (first_letter_text && first_letter.GetLayoutObject()) {
+    first_letter.AttachFirstLetterTextLayoutObjects(first_letter_text);
+  }
+  first_letter.BoxState().needs_reattach = false;
+}
+
+// FirstLetterPseudoElement::DetachLayoutTree(), with its boxes: the rest of
+// its text becomes the whole text again.
+void DetachFirstLetter(FirstLetterPseudoElement& first_letter) {
+  first_letter.DetachLayoutTree();
+  if (LayoutObject* const layout_object = first_letter.GetLayoutObject()) {
+    layout_object->DestroyAndCleanupAnonymousWrappers();
+    first_letter.BoxState().box = nullptr;
+  }
+}
+
+// Element::DetachPseudoElement() for ::first-letter, which goes first, before
+// the boxes that it may be in.
+void DetachFirstLetterOf(Element& element) {
+  if (PseudoElement* const first_letter =
+          element.GetPseudoElement(kPseudoIdFirstLetter)) {
+    DetachFirstLetter(static_cast<FirstLetterPseudoElement&>(*first_letter));
+  }
+}
+
+// Element::CanGeneratePseudoElement() for ::first-letter.
+bool CanGenerateFirstLetter(const Element& element) {
+  if (element.NamespaceURI() == html_names::kSvgNamespace) {
+    return false;
+  }
+  const ComputedStyle* const style = element.BoxStyle();
+  return style && style->Display() != EDisplay::kNone &&
+         !style->IsEnsuredInDisplayNone() &&
+         style->HasPseudoElementStyle(kPseudoIdFirstLetter) &&
+         style->Display() != EDisplay::kContents;
+}
+
+// PseudoElementLayoutObjectIsNeeded() for ::first-letter.
+bool FirstLetterLayoutObjectIsNeeded(const ComputedStyle* pseudo_style) {
+  return pseudo_style && pseudo_style->Display() != EDisplay::kNone;
+}
+
+void ClearFirstLetter(Element& element) {
+  DetachFirstLetterOf(element);
+  element.SetPseudoElement(kPseudoIdFirstLetter, nullptr);
+}
+
+// Element::CreatePseudoElementIfNeeded() for ::first-letter.
+FirstLetterPseudoElement* CreateFirstLetterIfNeeded(Element& element) {
+  if (!CanGenerateFirstLetter(element)) {
+    return nullptr;
+  }
+  if (!FirstLetterPseudoElement::FirstLetterTextLayoutObject(element)) {
+    return nullptr;
+  }
+  auto* const first_letter =
+      bindings::MakeGarbageCollected<FirstLetterPseudoElement>(element);
+  element.SetPseudoElement(kPseudoIdFirstLetter, first_letter);
+  scoped_refptr<const ComputedStyle> pseudo_style =
+      first_letter->CustomStyleForLayoutObject();
+  if (!FirstLetterLayoutObjectIsNeeded(pseudo_style.get())) {
+    element.SetPseudoElement(kPseudoIdFirstLetter, nullptr);
+    return nullptr;
+  }
+  first_letter->SetBoxStyle(std::move(pseudo_style));
+  return first_letter;
+}
+
+// Whether the box of ::first-letter is to be another one for its new style.
+bool FirstLetterNeedsReattach(const ComputedStyle& old_style,
+                              const ComputedStyle& new_style) {
+  return old_style.Display() != new_style.Display() ||
+         old_style.IsFloating() != new_style.IsFloating() ||
+         old_style.HasOutOfFlowPosition() != new_style.HasOutOfFlowPosition() ||
+         old_style.InitialLetter().IsNormal() !=
+             new_style.InitialLetter().IsNormal();
+}
+
+// Element::UpdateFirstLetterPseudoElement(), with the attachment of the
+// pseudo-element that comes after it: in Element::AttachLayoutTree() and in
+// Element::RebuildFirstLetterLayoutTree().
+//
+// Blink also comes here from the style recalc, once the children of the
+// element have their styles, by the boxes that the children have then. Here
+// that waits for the rebuild, which BoxTree::DidUpdateStyle() asks for, and
+// in which the children have their new boxes too.
+void UpdateFirstLetterPseudoElement(Element& element, StyleUpdatePhase phase) {
+  // HasPseudoElementStyle() is a cheap necessary condition for the virtual
+  // CanGeneratePseudoElement(kPseudoIdFirstLetter) call, and is false for the
+  // vast majority of elements.
+  const ComputedStyle* const style = element.BoxStyle();
+  auto* first_letter = static_cast<FirstLetterPseudoElement*>(
+      element.GetPseudoElement(kPseudoIdFirstLetter));
+  if (!first_letter &&
+      !(style && style->HasPseudoElementStyle(kPseudoIdFirstLetter) &&
+        CanGenerateFirstLetter(element))) {
+    return;
+  }
+
+  // In order to know if an element generates a ::first-letter element, we need
+  // to know if:
+  //
+  // * The element generates a block level box to which ::first-letter applies.
+  // * The element's layout subtree generates any first letter text.
+  // * None of the descendant blocks generate a ::first-letter element.
+  //   (This is not correct according to spec as all block containers should be
+  //   able to generate ::first-letter elements around the first letter of the
+  //   first formatted text, but Blink is only supporting a single
+  //   ::first-letter element which is the innermost block generating a
+  //   ::first-letter).
+  if (!first_letter) {
+    if (FirstLetterPseudoElement* const created =
+            CreateFirstLetterIfNeeded(element)) {
+      AttachFirstLetter(*created);
+    }
+    return;
+  }
+
+  if (!CanGenerateFirstLetter(element)) {
+    ClearFirstLetter(element);
+    return;
+  }
+
+  LayoutObject* const remaining_text_layout_object =
+      FirstLetterPseudoElement::FirstLetterTextLayoutObject(*first_letter);
+
+  if (!remaining_text_layout_object) {
+    ClearFirstLetter(element);
+    return;
+  }
+
+  const bool text_node_changed =
+      remaining_text_layout_object != first_letter->RemainingTextLayoutObject();
+
+  if (phase == StyleUpdatePhase::kAttachLayoutTree) {
+    // RemainingTextLayoutObject should have been cleared from DetachLayoutTree.
+    DCHECK(!first_letter->RemainingTextLayoutObject());
+    DCHECK(text_node_changed);
+    scoped_refptr<const ComputedStyle> pseudo_style =
+        first_letter->CustomStyleForLayoutObject();
+    if (!FirstLetterLayoutObjectIsNeeded(pseudo_style.get())) {
+      ClearFirstLetter(element);
+      return;
+    }
+    first_letter->SetBoxStyle(std::move(pseudo_style));
+    AttachFirstLetter(*first_letter);
+    return;
+  }
+
+  // Remaining text part should be next to first-letter pseudo-element.
+  // See http://crbug.com/984389 for details.
+  bool reattach =
+      text_node_changed || remaining_text_layout_object->PreviousSibling() !=
+                               first_letter->GetLayoutObject();
+
+  // FirstLetterPseudoElement::RecalcStyle().
+  scoped_refptr<const ComputedStyle> pseudo_style =
+      first_letter->CustomStyleForLayoutObject();
+  if (!FirstLetterLayoutObjectIsNeeded(pseudo_style.get())) {
+    ClearFirstLetter(element);
+    return;
+  }
+  const scoped_refptr<const ComputedStyle> old_style(first_letter->BoxStyle());
+  reattach = reattach || !old_style || !first_letter->GetLayoutObject() ||
+             FirstLetterNeedsReattach(*old_style, *pseudo_style);
+  first_letter->SetBoxStyle(pseudo_style);
+  if (reattach) {
+    DetachFirstLetter(*first_letter);
+    AttachFirstLetter(*first_letter);
+    return;
+  }
+  // The box gives the style to the letter, as PseudoElement::DidRecalcStyle()
+  // does.
+  first_letter->GetLayoutObject()->SetStyle(std::move(pseudo_style));
 }
 
 void DestroyBoxOf(Node& node) {
@@ -374,6 +591,7 @@ void DestroyBoxOf(Node& node) {
 // boxes go.
 void DestroyBoxesIn(Node& node) {
   if (node.IsElementNode()) {
+    DetachFirstLetterOf(static_cast<Element&>(node));
     for (Node* const child : traversal::Children(static_cast<Element&>(node))) {
       DestroyBoxesIn(*child);
     }
@@ -387,6 +605,7 @@ void Detach(Node& node, DetachKind kind, LayoutObject*& parent) {
   NodeBoxState& state = node.BoxState();
   if (node.IsElementNode()) {
     auto& element = static_cast<Element&>(node);
+    DetachFirstLetterOf(element);
     for (Node* const child : traversal::Children(element)) {
       Detach(*child, kind, parent);
     }
@@ -546,7 +765,16 @@ void UpdateTextLayoutObject(Text& text) {
   if (layout_text) {
     AttachContext context;
     context.parent = layout_text->Parent();
-    if (TextLayoutObjectIsNeeded(text, context, layout_text->Style())) {
+    // Changes of |text_node| may change first letter part, so we should
+    // reattach. Note: When |text_node| is empty or holds collapsed whitespaces
+    // |text_fragment_layout_object| represents first-letter part but it isn't
+    // inside first-letter-pseudo-element. See http://crbug.com/978947
+    const auto* const text_fragment_layout_object =
+        DynamicTo<LayoutTextFragment>(layout_text);
+    if (TextLayoutObjectIsNeeded(text, context, layout_text->Style()) &&
+        !(text_fragment_layout_object &&
+          (text_fragment_layout_object->GetFirstLetterPseudoElement() ||
+           !text_fragment_layout_object->IsRemainingTextLayoutObject()))) {
       layout_text->SetText(text.Data());
       return;
     }
@@ -599,6 +827,11 @@ void RebuildLayoutTree(Element& element,
   // point in O(1) time.  See crbug.com/288225
   for (Node* const child : base::Reversed(traversal::Children(element))) {
     RebuildLayoutTreeForChild(*child, *child_attacher);
+  }
+  // Element::RebuildFirstLetterLayoutTree().
+  if (element.GetPseudoId() == kPseudoIdNone) {
+    UpdateFirstLetterPseudoElement(element,
+                                   StyleUpdatePhase::kRebuildLayoutTree);
   }
   element.BoxState().child_needs_reattach = false;
 }

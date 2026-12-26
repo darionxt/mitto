@@ -1,6 +1,12 @@
 // Copyright (C) 2006 Apple Computer, Inc.
 // Copyright (C) 2012 Nokia Corporation and/or its subsidiary(-ies)
 // Copyright (C) 2006, 2008, 2011 Apple Inc. All rights reserved.
+// Copyright (C) 1999 Lars Knoll (knoll@kde.org)
+//           (C) 1999 Antti Koivisto (koivisto@kde.org)
+//           (C) 2007 David Smith (catfish.man@gmail.com)
+// Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc.
+// All rights reserved.
+// Copyright (C) Research In Motion Limited 2010. All rights reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -48,11 +54,13 @@
 
 #include "base/check.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/first_letter_pseudo_element.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/position.h"
 #include "mitto/dom/pseudo_element.h"
 #include "mitto/layout/geometry/physical_rect.h"
 #include "mitto/layout/layout_object.h"
+#include "mitto/layout/layout_text_fragment.h"
 #include "mitto/layout/position_for_point.h"
 #include "mitto/style/computed_style_constants.h"
 #include "ui/gfx/geometry/rect.h"
@@ -67,10 +75,47 @@ PseudoElement* AsPseudoElement(Node* node) {
              : nullptr;
 }
 
+// FirstLetterPseudoElement::InnerNodeForHitTesting().
+Node* InnerNodeForHitTesting(FirstLetterPseudoElement& first_letter) {
+  // When we hit a first letter during hit testing, hover state and events
+  // should be triggered on the parent of the real text node where the first
+  // letter is taken from. The first letter may not come from a real node - for
+  // quotes and generated text in ::before/::after. In that case walk up the
+  // layout tree to find the closest ancestor which is not anonymous. Note that
+  // display:contents will not be skipped since we generate anonymous
+  // LayoutInline boxes for ::before/::after with display:contents.
+  const LayoutObject* const remaining_text =
+      first_letter.RemainingTextLayoutObject();
+  DCHECK(remaining_text);
+  const LayoutObject* layout_object = remaining_text;
+  while (layout_object->IsAnonymous()) {
+    layout_object = layout_object->Parent();
+    DCHECK(layout_object);
+  }
+  Node* const node = layout_object->GetNode();
+  DCHECK(node);
+  if (layout_object == remaining_text) {
+    // The text containing the first-letter is a real node, return its flat tree
+    // parent. If we used the layout tree parent, we would have incorrectly
+    // skipped display:contents ancestors.
+    return node->FlatTreeParent();
+  }
+  if (AsPseudoElement(node)) {
+    // ::first-letter in generated content for ::before/::after. Use pseudo-
+    // element parent.
+    return node->BoxState().parent.Get();
+  }
+  return node;
+}
+
 // PseudoElement::InnerNodeForHitTesting(): the element that a pseudo-element
 // is of, through the pseudo-elements of pseudo-elements, by the parent that
 // the box tree gave it.
 Node* InnerNodeForHitTesting(PseudoElement& pseudo_element) {
+  if (pseudo_element.GetPseudoId() == kPseudoIdFirstLetter) {
+    return InnerNodeForHitTesting(
+        static_cast<FirstLetterPseudoElement&>(pseudo_element));
+  }
   Node* const parent = pseudo_element.BoxState().parent.Get();
   if (PseudoElement* const pseudo_parent = AsPseudoElement(parent)) {
     return InnerNodeForHitTesting(*pseudo_parent);

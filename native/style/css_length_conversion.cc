@@ -447,6 +447,14 @@ scoped_refptr<const CalculationValue> ToCalculationValue(
   return base::MakeRefCounted<CalculationValue>(*sum, range);
 }
 
+bool HasAnchorFunctions(const Node& node) {
+  return node.kind == Node::Kind::kAnchorQuery ||
+         std::ranges::any_of(node.operands,
+                             [](const std::shared_ptr<Node>& operand) {
+                               return HasAnchorFunctions(*operand);
+                             });
+}
+
 bool HasInvalidAnchorFunctions(const Node& node,
                                const CssLengthResolver& resolver) {
   if (node.kind == Node::Kind::kAnchorQuery) {
@@ -473,6 +481,10 @@ T RoundForImpreciseConversion(double value) {
 }
 
 }  // namespace
+
+bool HasAnchorFunctions(const CssMathFunctionValue& value) {
+  return HasAnchorFunctions(value.function().root());
+}
 
 bool HasInvalidAnchorFunctions(const CssPrimitiveValue& value,
                                const CssLengthResolver& resolver) {

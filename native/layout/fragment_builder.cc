@@ -262,8 +262,11 @@ void FragmentBuilder::PropagateChildAnchors(const PhysicalFragment& child,
     UpdateTransformState(child, offset, container_object, container_size,
                          transform_state);
     if (child.IsExplicitAnchor()) {
-      for (const std::u16string& name : child.Style().AnchorName()->Names()) {
-        anchor_map_->Set(AnchorKey::ForName(name, *layout_object),
+      const StyleNameList& names = *child.Style().AnchorName();
+      for (const std::u16string& name : names.Names()) {
+        anchor_map_->Set(AnchorKey::ForName(
+                             ScopedCssName{.name = name, .tree = names.Tree()},
+                             *layout_object),
                          *layout_object, transform_state, options);
       }
     }

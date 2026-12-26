@@ -25,11 +25,12 @@
 //
 // Where the characters of text are on its lines, as Blink's FragmentItem and
 // LayoutText work it out for a hit test and a range's rects: the members of
-// theirs that only geometry reads, which are functions here. No text is SVG's,
-// combined upright or a ::first-letter's yet.
+// theirs that only geometry reads, which are functions here. No text is SVG's
+// or combined upright yet.
 //
 // Upstream: third_party/blink/renderer/core/layout/inline/fragment_item.cc
 // Upstream: third_party/blink/renderer/core/layout/layout_text.cc
+// Upstream: third_party/blink/renderer/core/layout/layout_text_fragment.cc
 
 #ifndef MITTO_LAYOUT_TEXT_GEOMETRY_H_
 #define MITTO_LAYOUT_TEXT_GEOMETRY_H_
@@ -58,14 +59,16 @@ PhysicalRect ComputeTextBoundsRectForHitTest(
 
 // LayoutText::MapDOMOffsetToTextContentOffset(): turns offsets of the node of
 // `text` into offsets of the text content that `mapping` maps, past the white
-// space that collapses. False if all of it collapses.
+// space that collapses. False if all of it collapses. The offsets of a
+// ::first-letter's text and of the text after it count from where that part
+// starts in the node.
 bool MapDOMOffsetToTextContentOffset(const LayoutText& text,
                                      const OffsetMapping& mapping,
                                      uint32_t* start,
                                      uint32_t* end);
 // LayoutText::AbsoluteQuadsForRange(): the quads in the view of the
-// characters of `text` from `start` to `end` of its node, where an `end` of
-// the largest uint32_t is the end of the text.
+// characters of `text` from `start` to `end`, offsets as those above, where an
+// `end` of the largest uint32_t is the end of the text.
 void AbsoluteQuadsForRange(const LayoutText& text,
                            std::vector<gfx::QuadF>& quads,
                            uint32_t start,
