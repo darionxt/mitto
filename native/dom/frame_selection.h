@@ -184,10 +184,10 @@ class FrameSelection final : public cppgc::GarbageCollected<FrameSelection> {
   bool ModifyByPage(SelectionModifyAlteration alter,
                     int32_t vertical_distance,
                     SelectionModifyDirection direction);
-  // The user selects all of the editing host or of the shadow tree that the
-  // selection is in, or the document, or the options of a list box that has the
-  // focus. The document's layout is up to date.
-  void SelectAllByUser();
+  // Selects all of the editing host or of the shadow tree that the selection is
+  // in, or the document, or the options of a list box that has the focus. The
+  // document's layout is up to date.
+  void SelectAll(SetSelectionBy set_selection_by);
   // No selection.
   void Clear();
   // SelectionEditor::ContextDestroyed(): its window's context has gone, and

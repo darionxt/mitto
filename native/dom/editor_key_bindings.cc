@@ -36,7 +36,9 @@
 #include <algorithm>
 
 #include "mitto/dom/document.h"
+#include "mitto/dom/editing_commands_utilities.h"
 #include "mitto/dom/editing_utilities.h"
+#include "mitto/dom/editor_command.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/element_geometry.h"
 #include "mitto/dom/frame_selection.h"
@@ -51,7 +53,6 @@
 #include "mitto/dom/web_input_event.h"
 #include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_object.h"
-#include "mitto/layout/layout_text.h"
 #include "mitto/layout/layout_view.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
@@ -101,6 +102,24 @@ constexpr MoveKey kMoveKeys[] = {
      TextGranularity::kLineBoundary},
     {VKEY_END, kControlKey, SelectionModifyDirection::kForward,
      TextGranularity::kDocumentBoundary},
+};
+
+struct DeleteKey {
+  int32_t key_code;
+  uint32_t modifiers;
+  DeleteDirection direction;
+  TextGranularity granularity;
+};
+
+constexpr DeleteKey kDeleteKeys[] = {
+    {VKEY_BACK, 0, DeleteDirection::kBackward, TextGranularity::kCharacter},
+    {VKEY_BACK, WebInputEvent::kShiftKey, DeleteDirection::kBackward,
+     TextGranularity::kCharacter},
+    {VKEY_BACK, kControlKey, DeleteDirection::kBackward,
+     TextGranularity::kWord},
+    {VKEY_DELETE, 0, DeleteDirection::kForward, TextGranularity::kCharacter},
+    {VKEY_DELETE, kControlKey, DeleteDirection::kForward,
+     TextGranularity::kWord},
 };
 
 // The arrow key that goes the way in horizontal text that `key_code` goes in
@@ -164,38 +183,6 @@ bool IsExtendEnabled(const FrameSelection& selection) {
           IsEditablePosition(visible_selection.Start()));
 }
 
-// EnabledSelectAll().
-bool IsSelectAllEnabled(const FrameSelection& selection) {
-  const VisibleSelection visible_selection =
-      selection.ComputeVisibleSelectionInDomTree();
-  // Hidden selection appears as no selection to users, in which case user-
-  // triggered SelectAll should be enabled and act as if there is no selection.
-  if (visible_selection.IsNone() || selection.IsHidden()) {
-    return true;
-  }
-  const Node* const root = HighestEditableRoot(visible_selection.Start());
-  if (!root) {
-    return true;
-  }
-  const Node* const child = root->FirstChild();
-  if (!child) {
-    return false;
-  }
-  // When the editable appears as an empty line without any visible content,
-  // allowing select-all confuses users.
-  if (child == root->LastChild()) {
-    if (IsHTMLElementNamed(*child, u"br")) {
-      return false;
-    }
-    if (child->IsTextNode()) {
-      const LayoutText* const layout_text =
-          static_cast<const LayoutText*>(child->GetLayoutObject());
-      return layout_text && layout_text->HasNonCollapsedText();
-    }
-  }
-  return true;
-}
-
 // MoveCommands::VerticalScrollDistance(): how far Page Up and Page Down go in
 // the element with the focus, or 0 where they don't move the caret. A page is
 // cc's ScrollUtils::CalculatePageStep() on Windows.
@@ -237,12 +224,12 @@ bool HandleEditingKeyboardEvent(Document& document,
       event.KeyCode(), WritingModeOfFocus(document, selection));
 
   if (key_code == VKEY_A && modifiers == kControlKey) {
-    document.UpdateStyleAndLayout();
-    if (!IsSelectAllEnabled(selection)) {
-      return false;
+    return SelectAllByKey(document);
+  }
+  for (const DeleteKey& key : kDeleteKeys) {
+    if (key.key_code == key_code && key.modifiers == modifiers) {
+      return DeleteByKey(document, key.direction, key.granularity);
     }
-    selection.SelectAllByUser();
-    return true;
   }
 
   const SelectionModifyAlteration alter =

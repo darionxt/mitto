@@ -101,6 +101,13 @@ class Editor final : public cppgc::GarbageCollected<Editor> {
     default_paragraph_separator_ = local_name;
   }
 
+  // Whether commands that format use CSS, as execCommand("styleWithCSS") sets
+  // it.
+  bool ShouldStyleWithCSS() const { return should_style_with_css_; }
+  void SetShouldStyleWithCSS(bool should_style_with_css) {
+    should_style_with_css_ = should_style_with_css;
+  }
+
   bool CanUndo() const { return !undo_steps_.empty(); }
   bool CanRedo() const { return !redo_steps_.empty(); }
   // Nothing if there is none. A window's frame shows the document.
@@ -121,6 +128,7 @@ class Editor final : public cppgc::GarbageCollected<Editor> {
   HeapVector<UndoStep> redo_steps_;
   bool in_redo_ = false;
   std::u16string default_paragraph_separator_ = u"div";
+  bool should_style_with_css_ = false;
 };
 
 }  // namespace mitto

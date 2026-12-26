@@ -72,6 +72,9 @@ bool IsEditablePosition(const PositionInFlatTree& position);
 const Element* RootEditableElementOf(const Position& position);
 const Element* RootEditableElementOf(const PositionInFlatTree& position);
 
+// Whether a user may put more than text at `position`.
+bool IsRichlyEditablePosition(const Position& position);
+
 // The outermost editable node around `position` up to the body, even of those
 // that something that is not editable parts, or null.
 const Node* HighestEditableRoot(const Position& position);
@@ -150,6 +153,11 @@ enum class PositionMoveType : uint8_t {
 // not, or `position` at the start of the tree.
 Position PreviousPositionOf(const Position& position,
                             PositionMoveType move_type);
+
+// What Backspace deletes of `selection`, which goes back from a caret by a
+// character: the parts that the character was put together of go one by one.
+SelectionInDomTree NarrowSelectionToBackwardDeletionUnit(
+    const SelectionInDomTree& selection);
 
 // The nearest position past or before `position` where a caret may stand
 // (visible_units.h), or null.

@@ -56,15 +56,6 @@
 namespace mitto {
 namespace {
 
-// Document::EventTargetNodeForDocument().
-Node* EventTargetNodeForDocument(const Document& document) {
-  Node* node = document.FocusedElement();
-  if (!node && document.IsHTMLDocument()) {
-    node = document.Body();
-  }
-  return node ? node : document.DocumentElement();
-}
-
 // KeycodeConverter::IsDomKeyForModifier(), by the names of the keys.
 bool IsModifier(std::u16string_view key) {
   static constexpr std::u16string_view kModifiers[] = {

@@ -569,6 +569,16 @@ InputEvent::Kind DeletionInputTypeFromTextGranularity(
   }
 }
 
+bool DispatchBeforeInput(Node& target,
+                         InputEvent::Kind kind,
+                         const std::optional<std::u16string>& data,
+                         Range* target_range) {
+  InputEvent* const event =
+      InputEvent::CreateBeforeInput(kind, data, target_range);
+  event->SetTrusted(true);
+  return target.DispatchEvent(event);
+}
+
 void DispatchInputEventEditableContentChanged(
     Element* start_root,
     Element* end_root,

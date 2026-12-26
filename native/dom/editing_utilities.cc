@@ -318,6 +318,11 @@ bool IsEditablePosition(const PositionInFlatTree& position) {
   return IsEditablePosition(ToPositionInDomTree(position));
 }
 
+bool IsRichlyEditablePosition(const Position& position) {
+  const Node* const node = NodeForEditability(position.AnchorNode());
+  return node && IsRichlyEditable(*node);
+}
+
 const Element* RootEditableElementOf(const Position& position) {
   const Node* const node = NodeForEditability(position.ComputeContainerNode());
   return node ? RootEditableElementOf(*node) : nullptr;
@@ -552,6 +557,22 @@ Position PreviousPositionOf(const Position& position,
   return EditingIgnoresContent(*parent)
              ? Position::BeforeNode(*parent)
              : Position(parent, NodeTraversal::Index(*node));
+}
+
+SelectionInDomTree NarrowSelectionToBackwardDeletionUnit(
+    const SelectionInDomTree& selection) {
+  if (!selection.IsRange()) {
+    return selection;
+  }
+  const Position& anchor = selection.anchor;
+  const Position& focus = selection.focus;
+  if (anchor.ComputeContainerNode() != focus.ComputeContainerNode() ||
+      anchor.ComputeOffsetInContainerNode() <=
+          focus.ComputeOffsetInContainerNode() + 1) {
+    return selection;
+  }
+  return SelectionInDomTree{
+      anchor, PreviousPositionOf(anchor, PositionMoveType::kBackwardDeletion)};
 }
 
 uint32_t PreviousGraphemeBoundaryOf(const Node& node, uint32_t current) {

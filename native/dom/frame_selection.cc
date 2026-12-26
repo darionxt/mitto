@@ -455,7 +455,7 @@ bool FrameSelection::ModifyByPage(SelectionModifyAlteration alter,
   return true;
 }
 
-void FrameSelection::SelectAllByUser() {
+void FrameSelection::SelectAll(SetSelectionBy set_selection_by) {
   if (Element* const focused_element = GetDocument().FocusedElement();
       focused_element && IsHTMLElementNamed(*focused_element, u"select")) {
     auto& select = static_cast<HTMLSelectElement&>(*focused_element);
@@ -467,7 +467,7 @@ void FrameSelection::SelectAllByUser() {
 
   Node* root = nullptr;
   Node* select_start_target = nullptr;
-  if (IsHidden()) {
+  if (set_selection_by == SetSelectionBy::kUser && IsHidden()) {
     // Hidden selection appears as no selection to user, in which case user-
     // triggered SelectAll should act as if there is no selection.
     root = GetDocument().DocumentElement();

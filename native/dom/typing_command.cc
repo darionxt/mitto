@@ -81,18 +81,11 @@ SelectionForUndoStep AdjustSelectionForBackwardDelete(
                : SelectionForUndoStep(selection);
   }
 
-  // A character is deleted by the parts that it was put together of.
-  const Position& focus = selection.focus;
-  if (anchor.ComputeContainerNode() != focus.ComputeContainerNode() ||
-      anchor.ComputeOffsetInContainerNode() <=
-          focus.ComputeOffsetInContainerNode() + 1) {
-    return SelectionForUndoStep(selection);
-  }
-  const Position adjusted_focus =
-      PreviousPositionOf(anchor, PositionMoveType::kBackwardDeletion);
-  return adjusted_focus == focus
+  const SelectionInDomTree adjusted =
+      NarrowSelectionToBackwardDeletionUnit(selection);
+  return adjusted == selection
              ? SelectionForUndoStep(selection)
-             : SelectionForUndoStep::Backward(anchor, adjusted_focus);
+             : SelectionForUndoStep::Backward(adjusted.anchor, adjusted.focus);
 }
 
 // The visible selection from `selection` as far as `granularity` goes.

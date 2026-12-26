@@ -49,6 +49,7 @@ namespace mitto {
 class Document;
 class Element;
 class Node;
+class Range;
 class SelectionForUndoStep;
 
 // The outermost node from `node` up that shows nothing but what is in `node`,
@@ -147,6 +148,13 @@ enum class DeleteDirection : uint8_t {
 InputEvent::Kind DeletionInputTypeFromTextGranularity(
     DeleteDirection direction,
     TextGranularity granularity);
+
+// Fires the beforeinput event of an edit at `target`, which tells of
+// `target_range` unless it is null. Returns whether nothing canceled it.
+bool DispatchBeforeInput(Node& target,
+                         InputEvent::Kind kind,
+                         const std::optional<std::u16string>& data,
+                         Range* target_range);
 
 // Fires the input event of an edit at the editing hosts that the selection was
 // in before and after it, or once if they are the same. Null for none.

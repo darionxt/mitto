@@ -461,6 +461,23 @@ class Document : public Node {
   std::u16string DesignMode() const { return design_mode_ ? u"on" : u"off"; }
   bool InDesignMode() const { return design_mode_; }
   void SetDesignMode(const std::u16string& value);
+
+  // The commands of editor_command.h, which only a document of HTML has: one
+  // of another type throws. A command that another one runs does nothing.
+  bool ExecCommand(const std::u16string& command_name,
+                   bool show_ui,
+                   const bindings::TrustedString& value,
+                   bindings::ExceptionState& exception_state);
+  bool QueryCommandEnabled(const std::u16string& command_name,
+                           bindings::ExceptionState& exception_state);
+  bool QueryCommandIndeterm(const std::u16string& command_name,
+                            bindings::ExceptionState& exception_state);
+  bool QueryCommandState(const std::u16string& command_name,
+                         bindings::ExceptionState& exception_state);
+  bool QueryCommandSupported(const std::u16string& command_name,
+                             bindings::ExceptionState& exception_state);
+  std::u16string QueryCommandValue(const std::u16string& command_name,
+                                   bindings::ExceptionState& exception_state);
   Element* ScrollingElement();
   // The same by the styles that the boxes have, as Blink's
   // ScrollingElementNoLayout() gives it.
@@ -2055,6 +2072,10 @@ class IgnoreOpensDuringUnloadCountIncrementer {
  private:
   const raw_ref<int> count_;
 };
+
+// Where a key's events and those of an edit go: the element with the focus, or
+// without one the body or the root, or null.
+Node* EventTargetNodeForDocument(const Document& document);
 
 // The throw-on-dynamic-markup-insertion counter, as the parser runs a custom
 // element's constructor.
