@@ -1,0 +1,119 @@
+// What keys do to a text control: key_case_harness.js says what a case is. What is left is the value with the
+// selection's marks in it, and what the control says of it.
+keyCases.add((() => {
+  "use strict";
+  const { find } = keyCases;
+  const KEYS = ["keydown", "keypress", "keyup", "selectstart", "select"];
+  const describe = (event) => (event.type !== "beforeinput" && event.type !== "input" ? ""
+    : `${event.inputType}${event.data === null ? "" : `:${event.data}`}`);
+  const FLAGS = ["badInput", "tooLong", "tooShort", "patternMismatch", "typeMismatch", "valueMissing", "stepMismatch",
+    "rangeOverflow", "rangeUnderflow", "customError"];
+  const say = () => {
+    const field = find("a");
+    const { value, selectionStart: start, selectionEnd: end, selectionDirection } = field;
+    const marked = start === null || start === undefined ? value
+      : start === end ? `${value.slice(0, start)}|${value.slice(start)}`
+        : `${value.slice(0, start)}${selectionDirection === "backward" ? "|" : "^"}${value.slice(start, end)}` +
+          `${selectionDirection === "backward" ? "^" : "|"}${value.slice(end)}`;
+    const user = field.matches(":user-valid") ? " user-valid" : field.matches(":user-invalid") ? " user-invalid" : "";
+    const flags = FLAGS.filter((flag) => field.validity[flag]).map((flag) => ` ${flag}`).join("");
+    return `${JSON.stringify(marked)}${flags}${user}`;
+  };
+  // The caret is at `at` of the value, or at its end.
+  const one = (html, keys, { at, ...more } = {}) => ({
+    html: `${html}<button id="b">b</button>`, focus: "a", keys, skip: KEYS, describe, report: say,
+    last: () => {
+      const field = find("a");
+      if (field.selectionStart !== null && field.setSelectionRange) {
+        field.setSelectionRange(...(at ?? [field.value.length, field.value.length]));
+      }
+    },
+    ...more,
+  });
+  const input = (attributes, keys, more) => one(`<input id="a" ${attributes}>`, keys, more);
+  const area = (inside, keys, more) => one(`<textarea id="a">${inside}</textarea>`, keys, more);
+
+  return {
+    "typing in a field": input("", ["x", "y"]),
+    "typing in the middle of a field": input(`value="ab"`, ["x"], { at: [1, 1] }),
+    "typing over a range of a field": input(`value="abcd"`, ["x"], { at: [1, 3] }),
+    "typing in a field and leaving it": input("", ["x", "Tab"]),
+    "typing in a field what was there and leaving it": input(`value="a"`, ["x", "Backspace", "Tab"]),
+    "leaving a field that a script gives a value": input("", ["Tab"], { last: () => { find("a").value = "b"; } }),
+    "a script gives a field a value behind the typing": input("", ["x", "Tab"],
+      { on: { input: () => { find("a").value = "b"; } } }),
+    "typing in a field that has to have a value": input("required", ["x", "Backspace", "Tab"]),
+    "Enter in a field that was typed in": input("", ["x", "Enter", "Tab"]),
+    "Enter in a field of a form": one(`<form><input id="a"></form>`, ["x", "Enter"]),
+    "typing in a field of a length": input(`maxlength="3" value="ab"`, ["x", "y"]),
+    "typing over a range in a field of a length": input(`maxlength="3" value="abc"`, ["x"], { at: [1, 2] }),
+    "typing in a field whose value is too long": input(`maxlength="3" value="abcd"`, ["x"]),
+    "Backspace in a field whose value is too long": input(`maxlength="2" value="abcd"`, ["Backspace"]),
+    "typing in a field of a least length": input(`minlength="3"`, ["x", "Tab"]),
+    "typing in a readonly field": input(`readonly value="ab"`, ["x", "Backspace", "ArrowLeft"]),
+    "typing in a disabled field": { ...input(`disabled value="ab"`, ["x"]), focus: undefined },
+    "a canceled beforeinput in a field": input("", ["x"], { cancel: ["beforeinput"] }),
+    "the events of a letter in a field": input("", ["x"], { skip: [] }),
+    "the events of Enter in a field": input("", ["Enter"], { skip: [] }),
+    "Backspace and Delete in a field": input(`value="abcd"`, ["Backspace", "Delete"], { at: [2, 2] }),
+    "Control and Backspace in a field": input(`value="one two"`, ["Control+Backspace"]),
+    "Control and Delete in a field": input(`value="one two"`, ["Control+Delete"], { at: [0, 0] }),
+    "a space at the end of a field": input(`value="a"`, ["Space", "b"]),
+    "the arrows in a field": input(`value="abc"`, ["ArrowLeft", "ArrowLeft", "ArrowRight"]),
+    "the arrows up and down in a field": input(`value="abc"`, ["ArrowUp", "ArrowDown"], { at: [1, 1] }),
+    "Home and End in a field": input(`value="abc"`, ["Home", "x", "End", "y"]),
+    "Shift and the arrows in a field": input(`value="abc"`, ["Shift+ArrowLeft", "Shift+ArrowLeft"],
+      { skip: KEYS.slice(0, 3) }),
+    "Shift and Home in a field": input(`value="abc"`, ["Shift+Home"], { skip: KEYS.slice(0, 3) }),
+    "Control and A in a field": input(`value="abc"`, ["Control+a"], { skip: KEYS.slice(0, 3) }),
+    "Control and A in an empty field": input("", ["Control+a"], { skip: KEYS.slice(0, 3) }),
+    "Tab into a field selects its text": {
+      ...input(`value="abc"`, ["Shift+Tab"]), last: () => find("b").focus(),
+    },
+    "Control and Z in a field": input("", ["x", "y", "Control+z"]),
+    "Control and Z behind a script's value": input("", ["x", "Control+z"],
+      { on: { input: () => { find("a").value = "b"; } } }),
+    "Control and C, Control and V in a field": input(`value="abc"`, ["Control+c", "End", "Control+v"],
+      { at: [1, 3] }),
+    "Control and V of a longer text than fits": input(`value="abc" maxlength="4"`, ["Control+c", "End", "Control+v"], { at: [0, 3] }),
+    "Control and X in a password": input(`type="password" value="abc"`, ["Control+x"], { at: [0, 3] }),
+    "typing in a password": input(`type="password"`, ["x"]),
+
+    // Types with values of their own.
+    "typing in a number": input(`type="number"`, ["1", "a", "-", "2", "e", "3", "Tab"]),
+    "typing a number": input(`type="number"`, ["1", ".", "5", "Tab"]),
+    "typing half a number": input(`type="number"`, ["1", "e"]),
+    "typing a letter that no number has": input(`type="number"`, ["x"]),
+    "the arrows of a number": input(`type="number" value="1"`, ["ArrowUp", "ArrowUp", "ArrowDown", "Tab"]),
+    "the arrows of a number in its range": input(`type="number" value="9" max="10" step="2"`, ["ArrowUp", "ArrowUp"]),
+    "the arrows of a readonly number": input(`type="number" value="1" readonly`, ["ArrowUp"]),
+    "the arrows of a slider": input(`type="range"`, ["ArrowRight", "ArrowUp", "ArrowLeft", "ArrowDown"]),
+    "the page keys of a slider": input(`type="range"`, ["PageUp", "PageUp", "PageDown", "Home", "End"]),
+    "the arrows of a slider of steps": input(`type="range" min="0" max="10" step="3"`, ["ArrowRight", "ArrowRight"]),
+    "the arrows of a slider from right to left": input(`type="range" dir="rtl"`, ["ArrowRight"]),
+    "typing an address": input(`type="email"`, ["a", "Tab"]),
+    "typing an address with a space": input(`type="email"`, ["a", "Space", "Tab"]),
+    "Escape in a search field": input(`type="search" value="abc"`, ["Escape"]),
+    "Enter in a search field": input(`type="search" incremental value="abc"`, ["Enter"]),
+    "typing in a search field": input(`type="search" incremental`, ["x"]),
+    "typing a time": input(`type="time"`, ["0", "1", "0", "2", "a", "Tab"]),
+
+    // Text areas.
+    "typing in a text area": area("ab", ["x", "Enter", "y"]),
+    "Enter at the start of a text area": area("ab", ["Enter"], { at: [0, 0] }),
+    "Backspace over the line break of a text area": area("a\nb", ["Backspace"], { at: [2, 2] }),
+    "the arrows up and down in a text area": area("abc\na\nabc", ["ArrowDown", "ArrowDown"],
+      { at: [3, 3] }),
+    "Shift and an arrow down in a text area": area("abc\na", ["Shift+ArrowDown"], { at: [1, 1] }),
+    "Home and End in a text area": area("abc\ndef", ["Home", "x", "Control+Home", "y"]),
+    "Tab leaves a text area": area("ab", ["x", "Tab"]),
+    "a text area of a length": one(`<textarea id="a" maxlength="3">ab</textarea>`, ["Enter", "x"]),
+    "Control and Z in a text area": area("ab", ["Enter", "x", "Control+z"]),
+    "Control and V of two lines in a text area": area("a\nb", ["Control+c", "Control+End", "Control+v"],
+      { at: [0, 3] }),
+    "Control and V of two lines in a field": {
+      ...one(`<textarea id="c">a\nb</textarea><input id="a">`, ["Control+c", "Tab", "Control+v"]),
+      focus: "c", last: () => find("c").select(),
+    },
+  };
+})());
