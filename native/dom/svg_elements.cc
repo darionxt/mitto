@@ -96,6 +96,7 @@
 #include "mitto/dom/document.h"
 #include "mitto/dom/editing_utilities.h"
 #include "mitto/dom/event.h"
+#include "mitto/dom/frame_selection.h"
 #include "mitto/dom/html_anchor_element.h"
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/html_parser_idioms.h"
@@ -1719,6 +1720,13 @@ SVGTransform* SVGSVGElement::CreateSVGTransform() {
 
 SVGTransform* SVGSVGElement::CreateSVGTransformFromMatrix(SVGMatrix* matrix) {
   return SVGTransform::CreateFromMatrix(*matrix);
+}
+
+void SVGSVGElement::DeselectAll() {
+  if (FrameSelection* const selection =
+          GetDocument().ExistingFrameSelection()) {
+    selection->Clear();
+  }
 }
 
 // static

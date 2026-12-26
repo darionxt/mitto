@@ -990,6 +990,7 @@ class SVGSVGElement final : public SVGGraphicsElement {
   SVGRect* CreateSVGRect();
   SVGTransform* CreateSVGTransform();
   SVGTransform* CreateSVGTransformFromMatrix(SVGMatrix* matrix);
+  void DeselectAll();
 
   // Its natural size, of each axis whose attribute is no percentage.
   std::optional<float> IntrinsicWidth();
