@@ -195,8 +195,12 @@ void CountSiblings(const SVGElement& element,
 
 // SVGLengthContext::ComputedStyleForLengthResolving(): the style of the box of
 // `context`, or else of the nearest one around it, or null for none, where
-// Blink has the initial style.
+// Blink has the initial style. An element whose box is not made yet has the
+// style that its box would have.
 const ComputedStyle* StyleForLengthResolving(const SVGElement& context) {
+  if (BoxAroundElementWithoutBox(const_cast<SVGElement&>(context))) {
+    return context.BoxStyle();
+  }
   for (const Node* node = &context; node; node = node->ParentNode()) {
     if (const LayoutObject* const box = node->GetLayoutObject()) {
       return &box->Style();
@@ -234,8 +238,17 @@ void WithLengthResolver(
   convert(CssFixedLengthResolver(sizes));
 }
 
+// What a percentage of `context` goes by: the viewport around its box, or
+// around the box that an element is in whose own is not made yet.
+SVGViewportResolver ViewportResolverFor(const SVGElement& context) {
+  const LayoutObject* const around =
+      BoxAroundElementWithoutBox(const_cast<SVGElement&>(context));
+  return around ? SVGViewportResolver::ForChildOf(*around)
+                : SVGViewportResolver(context.GetLayoutObject());
+}
+
 float ViewportDimension(const SVGElement& context, SVGLengthMode mode) {
-  return SVGViewportResolver(context.GetLayoutObject()).ViewportDimension(mode);
+  return ViewportResolverFor(context).ViewportDimension(mode);
 }
 
 // ConvertValueToUserUnits(): `value` in `unit` in user units.
@@ -315,7 +328,7 @@ float ResolveToUserUnits(const SVGLengthValue& value,
       return;
     }
     result = ValueForLength(ConvertToLength(*value.Math(), resolver),
-                            SVGViewportResolver(context->GetLayoutObject()),
+                            ViewportResolverFor(*context),
                             /*zoom=*/1, mode);
   });
   return result;

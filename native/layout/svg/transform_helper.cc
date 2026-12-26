@@ -5,7 +5,6 @@
 #include "mitto/layout/svg/transform_helper.h"
 
 #include <algorithm>
-#include <variant>
 
 #include "base/notreached.h"
 #include "mitto/layout/layout_object.h"
@@ -39,13 +38,6 @@ bool TransformOriginIsFixed(const ComputedStyle& style) {
          style.GetTransformOrigin().y.IsFixed();
 }
 
-// TransformOperation::BoxSizeDependencies(), which only a translation has.
-bool DependsOnBoxSize(const TransformOperation& operation) {
-  const auto* const translate =
-      std::get_if<TransformOperation::Translate>(&operation.parts);
-  return translate && (translate->x.HasPercent() || translate->y.HasPercent());
-}
-
 }  // namespace
 
 namespace transform_helper {
@@ -58,10 +50,11 @@ bool DependsOnReferenceBox(const ComputedStyle& style) {
                                    ComputedStyle::kExcludeMotionPath)) {
     return true;
   }
-  if (std::ranges::any_of(style.Transform(), DependsOnBoxSize)) {
+  if (std::ranges::any_of(style.Transform(),
+                          &TransformOperation::DependsOnBoxSize)) {
     return true;
   }
-  if (style.Translate() && DependsOnBoxSize(style.Translate()->data)) {
+  if (style.Translate() && style.Translate()->data.DependsOnBoxSize()) {
     return true;
   }
   return style.HasOffset();

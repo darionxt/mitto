@@ -254,6 +254,62 @@
      </svg>`,
     (e) => `${matrix(e.getCTM())} | ${rect(e.getBoundingClientRect())}`,
   );
+  // Halfway between two functions that do not match, one of which goes by the reference box: as the animation has it, after
+  // a change of that box, and as the style that the animation leaves.
+  changed(
+    "transforms halfway between functions",
+    `<svg id=svg width=200 height=100 style="display: block">
+       <rect id=view_box x=10 y=10 width=40 height=20 />
+       <rect id=fill_box x=10 y=10 width=40 height=20 style="transform-box: fill-box" />
+       <g id=group><rect width=10 height=10 /></g>
+     </svg>`,
+    (byId) => {
+      const result = {};
+      const elements = ["view_box", "fill_box", "group"].map(byId);
+      const read = (when) => {
+        for (const e of elements) {
+          result[`${e.id} ${when}`] = `${matrix(e.getCTM())} | ${rect(e.getBoundingClientRect())} | ${getComputedStyle(e).transform}`;
+        }
+      };
+      const animations = elements.map((e) => {
+        const animation = e.animate({ transform: ["translate(50%)", "rotate(90deg)"] }, { duration: 1000 });
+        animation.pause();
+        animation.currentTime = 500;
+        return animation;
+      });
+      read("animated");
+      byId("svg").setAttribute("width", 100);
+      byId("fill_box").setAttribute("width", 20);
+      read("in another box");
+      for (const animation of animations) {
+        animation.commitStyles();
+        animation.cancel();
+      }
+      for (const e of elements) result[`${e.id} committed`] = e.style.transform;
+      read("after it");
+      return result;
+    },
+  );
+  // Lengths that go by the viewport and by the element's font, also of elements that draw no shape.
+  markup(
+    "lengths of elements in an icon",
+    `<svg id=svg width=200 height=100 style="font-size: 10px">
+       <image id=image x="10%" y="10%" width="calc(10% + 5px)" height="2em" style="font-size: 20px" />
+       <use id=use x="10%" y="10%" width="50%" height="50%" />
+       <foreignObject id=foreign x="10%" y="10%" width="50%" height="50%">
+         <svg width=40 height=20><rect id=in_foreign x="50%" y="50%" /></svg>
+       </foreignObject>
+       <text id=text x="10% 2em" y="10%" style="font-size: 20px"><tspan id=tspan x="50%" y="1em" style="font-size: 30px"></tspan></text>
+       <svg width=40 height=40 viewBox="0 0 20 10"><image id=in_nested x="10%" y="10%" width="50%" height="50%" /></svg>
+       <g style="display: contents"><text id=in_contents x="10%" y="1em"></text></g>
+       <text id=none x="10%" y="1em" style="display: none; font-size: 20px"></text>
+       <clipPath><text id=in_clip x="10%" y="1em"></text></clipPath>
+     </svg>`,
+    (e) => {
+      const values = ({ baseVal }) => ("numberOfItems" in baseVal ? [...baseVal].map((l) => near(l.value)).join("+") : near(baseVal.value));
+      return ["x", "y", "width", "height"].filter((name) => name in e).map((name) => values(e[name])).join(" ");
+    },
+  );
   // Where a mouse event is over each element: in the padding box of the outermost svg, and in the layer.
   const place = (e) => {
     let value;
@@ -289,6 +345,19 @@
     `<svg id=svg width=24 height=24 style="display: block; zoom: 2; border: 1px solid"><rect id=rect width=5 height=5 /><text id=text></text></svg>`,
     place,
   );
+  markup(
+    "places in unboxed groups",
+    `<svg id=svg width=48 height=48 ${square} style="display: block; margin: 5px; border: 2px solid; padding: 3px">
+       <g id=group style="display: contents"><g id=inner_group style="display: contents">
+         <rect id=rect width=2 height=2 /><text id=text></text><image id=image width=5 height=5 />
+       </g></g>
+       <svg id=nested style="display: contents"><text id=in_nested></text></svg>
+       <text><tspan id=span style="display: contents"><tspan id=in_span></tspan></tspan></text>
+       <text id=unboxed style="display: contents"><tspan id=in_unboxed></tspan></text>
+     </svg>`,
+    place,
+  );
+  // In a frame alone, as an element has the focus in the frame of its document.
   markup(
     "focus in an icon",
     `<svg id=svg width=48 height=48 ${square}>

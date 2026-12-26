@@ -26,6 +26,8 @@
 #include "mitto/dom/html_names.h"
 #include "mitto/dom/svg_elements.h"
 #include "mitto/dom/svg_geometry.h"
+#include "mitto/dom/svg_image_element.h"
+#include "mitto/dom/svg_length.h"
 #include "mitto/dom/svg_transforms.h"
 #include "mitto/dom/text.h"
 #include "mitto/geometry/layout_unit.h"
@@ -366,6 +368,36 @@ TEST(SvgBoxesTest, LengthsOfTheViewport) {
   document.SetAttribute(u"svg", u"width", u"400");
   EXPECT_EQ(document.BBoxOf(u"rect"), "40,10 200x50");
   EXPECT_EQ(document.BBoxOf(u"inner"), "0,0 10x20");
+}
+
+TEST(SvgBoxesTest, LengthsOfElementsWithoutBox) {
+  // These have a box in Chrome, and lengths as every element with one.
+  const SvgDocument document(
+      uR"HTML(<!doctype html>
+    <svg width='200' height='100' style='font-size:10px'>
+      <image id='image' x='10%' y='2em' width='calc(10% + 5px)' height='50%'
+        style='font-size:20px'/>
+      <svg width='40' height='40' viewBox='0 0 20 10'>
+        <image id='in-nested' x='10%' y='1em' width='50%' height='50%'/>
+      </svg>
+      <g style='display:contents'>
+        <image id='in-contents' x='10%' y='1em' width='50%' height='50%'/>
+      </g>
+      <image id='hidden' x='10%' y='1em' width='50%' height='50%'
+        style='display:none; font-size:20px'/>
+    </svg>
+  )HTML");
+  const auto lengths_of = [&document](std::u16string_view id) {
+    auto& image = static_cast<SVGImageElement&>(document.ById(id));
+    return gfx::RectF(image.X()->UserUnits(), image.Y()->UserUnits(),
+                      image.Width()->UserUnits(), image.Height()->UserUnits())
+        .ToString();
+  };
+  EXPECT_EQ(lengths_of(u"image"), "20,40 25x50");
+  EXPECT_EQ(lengths_of(u"in-nested"), "2,10 10x5");
+  EXPECT_EQ(lengths_of(u"in-contents"), "20,10 100x50");
+  // One in `display: none` has no viewport, and the font of the box around it.
+  EXPECT_EQ(lengths_of(u"hidden"), "0,10 0x0");
 }
 
 TEST(SvgBoxesTest, ClientRects) {
