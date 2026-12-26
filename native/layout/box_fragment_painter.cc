@@ -170,10 +170,14 @@ bool VisibleToHitTestRequest(const LayoutObject& object,
           object.Style().UsedPointerEvents() != EPointerEvents::kNone);
 }
 
-// Nothing here lays out text-overflow or line-clamp, which would hide boxes
-// that a line has no room for.
+// Layout hides the cells of a collapsed column, empty ones by `empty-cells`,
+// and boxes that a line with an ellipsis has no room for. What is in such a
+// cell can be hit all the same, as in Blink.
 bool IsVisibleToPaint(const PhysicalFragment& fragment,
                       const ComputedStyle& style) {
+  if (fragment.IsHiddenDueToLayout()) {
+    return false;
+  }
   if (style.Visibility() != EVisibility::kVisible) {
     auto display = style.Display();
     // Hidden section/row backgrounds still paint into cells.
@@ -181,6 +185,22 @@ bool IsVisibleToPaint(const PhysicalFragment& fragment,
         display != EDisplay::kTableColumn &&
         display != EDisplay::kTableColumnGroup) {
       return false;
+    }
+  }
+
+  // When |LineTruncator| sets |IsHiddenDueToLayout|, it sets to the fragment in
+  // the line. However, when it has self-painting layer, the fragment stored in
+  // |LayoutBlockFlow| will be painted. Check |IsHiddenDueToLayout| of the
+  // fragment in the inline formatting context.
+  if (fragment.IsAtomicInline()) [[unlikely]] {
+    const LayoutObject* const layout_object = fragment.GetLayoutObject();
+    if (HasSelfPaintingLayer(*layout_object) &&
+        layout_object->IsInInlineFormattingContext()) {
+      InlineCursor cursor;
+      cursor.MoveTo(*layout_object);
+      if (cursor && cursor.Current().IsHiddenDueToLayout()) {
+        return false;
+      }
     }
   }
   return true;

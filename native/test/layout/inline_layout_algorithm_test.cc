@@ -535,7 +535,8 @@ const LayoutResult* LayOutFirstLine(
                                        /*previous_break_token=*/nullptr);
   const InlineNode node(&block);
   SimpleInlineChildLayoutContext context(node, &container_builder);
-  return node.Layout(space, /*break_token=*/nullptr, &context);
+  return node.Layout(space, /*break_token=*/nullptr,
+                     /*column_spanner_path=*/nullptr, &context);
 }
 
 // The first line of a block that `text-box-trim` trims at its start rises by

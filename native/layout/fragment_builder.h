@@ -20,6 +20,7 @@
 #include "base/dcheck_is_on.h"
 #include "mitto/dom/heap_value_vector.h"
 #include "mitto/geometry/layout_unit.h"
+#include "mitto/layout/break_appeal.h"
 #include "mitto/layout/break_token.h"
 #include "mitto/layout/constraint_space.h"
 #include "mitto/layout/exclusions/exclusion_space.h"
@@ -39,6 +40,8 @@
 namespace mitto {
 
 class AnchorMap;
+class EarlyBreak;
+class InlineBreakToken;
 
 class FragmentBuilder {
   CPPGC_STACK_ALLOCATED();
@@ -260,6 +263,42 @@ class FragmentBuilder {
                                             LogicalOffset child_offset,
                                             LogicalOffset relative_offset);
 
+  // See ConstraintSpace::RequiresContentBeforeBreaking().
+  void SetRequiresContentBeforeBreaking(bool b) {
+    requires_content_before_breaking_ = b;
+  }
+  bool RequiresContentBeforeBreaking() const {
+    return requires_content_before_breaking_;
+  }
+
+  // Downgrade the break appeal if the specified break appeal is lower than any
+  // found so far.
+  void ClampBreakAppeal(BreakAppeal appeal) {
+    break_appeal_ = std::min(break_appeal_, appeal);
+  }
+
+  // Report space shortage, i.e. how much more space would have been sufficient
+  // to prevent some piece of content from breaking. This information may be
+  // used by the column balancer to stretch columns.
+  void PropagateSpaceShortage(std::optional<LayoutUnit> space_shortage);
+
+  std::optional<LayoutUnit> MinimalSpaceShortage() const {
+    if (minimal_space_shortage_ == kIndefiniteSize) {
+      return std::nullopt;
+    }
+    return minimal_space_shortage_;
+  }
+
+  void PropagateTallestUnbreakableBlockSize(LayoutUnit unbreakable_block_size) {
+    // We should only calculate the block-size of the tallest piece of
+    // unbreakable content during the initial column balancing pass, when we
+    // haven't set a tentative fragmentainer block-size yet.
+    DCHECK(space_.IsInitialColumnBalancingPass());
+
+    tallest_unbreakable_block_size_ =
+        std::max(tallest_unbreakable_block_size_, unbreakable_block_size);
+  }
+
   void SetHasDescendantThatDependsOnPercentageBlockSize(bool b = true) {
     has_descendant_that_depends_on_percentage_block_size_ = b;
   }
@@ -327,6 +366,21 @@ class FragmentBuilder {
   // Only used by the BoxFragmentBuilder subclass, but defined here to avoid
   // a virtual function call.
   BreakTokenVector child_break_tokens_;
+  const InlineBreakToken* last_inline_break_token_ = nullptr;
+
+  // The best place found so far to break, which layout may go back to.
+  const EarlyBreak* early_break_ = nullptr;
+
+  // The appeal of breaking inside this container.
+  BreakAppeal break_appeal_ = kBreakAppealPerfect;
+
+  // See LayoutResult::MinimalSpaceShortage() and
+  // LayoutResult::TallestUnbreakableBlockSize().
+  LayoutUnit minimal_space_shortage_ = kIndefiniteSize;
+  LayoutUnit tallest_unbreakable_block_size_ = LayoutUnit::Min();
+
+  // The number of line boxes added.
+  int line_count_ = 0;
 
   HeapValueVector<LogicalOofPositionedNode> oof_positioned_candidates_;
   HeapValueVector<LogicalOofPositionedNode> oof_positioned_descendants_;
@@ -345,6 +399,7 @@ class FragmentBuilder {
   bool has_orthogonal_fallback_size_descendant_ = false;
   bool may_have_descendant_above_block_start_ = false;
   bool has_final_size_ = false;
+  bool requires_content_before_breaking_ = false;
 
 #if DCHECK_IS_ON()
   bool is_may_have_descendant_above_block_start_explicitly_set_ = false;

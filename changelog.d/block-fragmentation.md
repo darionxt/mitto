@@ -1,0 +1,1 @@
+- A Page, whose API stays private, leaves out of `elementFromPoint()` and `elementsFromPoint()` the boxes that layout hides, as Chrome 157 does: an empty table cell with `empty-cells: hide`, and a positioned `inline-block` that an ellipsis stands for ([runtime.md](docs/runtime.md#geometry)).
