@@ -49,10 +49,9 @@
 namespace mitto {
 
 // The visible position of the next character on or back that looks different,
-// or null at the end. One from an editing host goes past what is not editable
-// in it and does not leave it, and one from outside goes past the host.
-// The next visible position and the one before. By `rule` they leave an editing
-// host, or stay in it, or go past what is not editable in it.
+// or null at the end. By `rule` it leaves an editing host, or stays in it, or
+// goes past what is not editable in it, and past the host if it comes from
+// outside.
 PositionInFlatTreeWithAffinity NextPositionOf(
     const PositionInFlatTreeWithAffinity& position,
     EditingBoundaryCrossingRule rule =
