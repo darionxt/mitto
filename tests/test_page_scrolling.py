@@ -137,13 +137,16 @@ def test_the_visual_viewport_of_a_frame_that_has_not_shown_yet_is_empty() -> Non
           viewport.addEventListener("resize", () => ++resizes);
           const read = () => [viewport.width, viewport.height, viewport.scale];
           const before = read();
+          // A style that a script reads there does not show the frame.
+          getComputedStyle(frame.contentDocument.body).display;
+          const styled = read();
           frame.style.display = "";
           const after = read();
           for (let i = 0; i < 4; ++i) await new Promise((resolve) => requestAnimationFrame(resolve));
-          return JSON.stringify([before, after, resizes]);
+          return JSON.stringify([before, styled, after, resizes]);
         })()"""
     )
-    assert json.loads(result) == [[0, 0, 1], [300, 150, 1], 1]
+    assert json.loads(result) == [[0, 0, 1], [0, 0, 1], [300, 150, 1], 1]
 
 
 @pytest.mark.parametrize(

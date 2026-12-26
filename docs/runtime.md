@@ -1707,6 +1707,7 @@ Known Gaps of scrolling:
 - Scroll markers and scroll buttons are not ported yet.
 - The value of a text field scrolls in no box, as a Page does not build the field's inner editor. A script that scrolls a field with a value reports the member, as does one that scrolls in a document with a box that layout only stands in for ([Geometry](#geometry)).
 - No user scrolls, and there are no pinch gestures, so nothing moves the visual viewport in the layout viewport.
+- Chrome has laid a loaded page out before a script adds the first `resize` listener of its `visualViewport`, and a Page may not have, as it lays out when something asks for it. Then the listener does not hear of a change that a script made since the last frame, before it added the listener.
 
 ### The tree builder
 

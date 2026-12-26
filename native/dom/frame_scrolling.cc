@@ -224,10 +224,11 @@ gfx::Size FrameScrolling::VisibleViewportSize(const Document& document) {
                                     : ViewportClientSize(*view);
   }
   // A frame without a box has the size that it had, which is none before it
-  // first gets one.
-  const StyleEngine* const engine = document.GetStyleEngine();
-  return engine ? ToRoundedSize(engine->InitialContainingBlockSize())
-                : gfx::Size();
+  // first gets one. A script that reads a style there makes the engine alone.
+  return document.HasHadLayoutView()
+             ? ToRoundedSize(
+                   document.GetStyleEngine()->InitialContainingBlockSize())
+             : gfx::Size();
 }
 
 void FrameScrolling::DidLayout() {
@@ -254,11 +255,12 @@ void FrameScrolling::VisualViewportListenersChanged() {
     document_->UpdateStyleAndLayout();
   } else {
     if (!viewport_size_) {
-      // The size that the first layout starts with.
-      if (!document_->IsInFrameWithoutBox()) {
-        document_->EnsureStyleEngineOfWindow();
-      }
-      viewport_size_ = VisibleViewportSize(*document_);
+      // Before the first layout, the size that it starts with.
+      viewport_size_ =
+          document_->HasHadLayoutView() || document_->IsInFrameWithoutBox()
+              ? VisibleViewportSize(*document_)
+              : ToRoundedSize(document_->EnsureStyleEngineOfWindow()
+                                  .InitialContainingBlockSize());
     }
     document_->RequestLayoutInFrame(LayoutReason::kVisualViewport);
   }

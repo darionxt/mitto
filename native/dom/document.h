@@ -608,6 +608,8 @@ class Document : public Node {
   // `start` and `media` count in the first call alone.
   StyleEngine& EnsureStyleEngine(const PageStart& start,
                                  const MediaValues& media);
+  // The engine for the window that shows the document.
+  StyleEngine& EnsureStyleEngineOfWindow();
   // Document::UpdateStyleAndLayoutTree(): brings the styles and the boxes up to
   // date, if its window shows the document.
   void UpdateStyleAndLayoutTree();
@@ -617,6 +619,9 @@ class Document : public Node {
   // LocalFrameView::DidFirstLayout(): whether the last has run while the window
   // showed the document, which a frame that loses its box does not change.
   bool DidFirstLayout() const { return did_first_layout_; }
+  // Whether the document has had a layout view, and so its frame a size, which
+  // a frame that loses its box keeps.
+  bool HasHadLayoutView() const { return has_had_layout_view_; }
   // Has the next frame update the boxes for `reason`, after its animation frame
   // callbacks, as Blink's frame runs style and layout after them.
   void RequestLayoutInFrame(LayoutReason reason);
@@ -1665,8 +1670,6 @@ class Document : public Node {
   // Whether `element` or one around it has got a style since the last update
   // that names an image of the document's styles that was not asked for yet.
   bool HasNewStyleImages(const Element& element);
-  // The engine for the window that shows the document.
-  StyleEngine& EnsureStyleEngineOfWindow();
   // Brings the style of the element that holds the document's frame up to date,
   // if there is one, as the document's own styles go by it.
   void UpdateStyleOfFrameOwner();
@@ -1811,6 +1814,7 @@ class Document : public Node {
   // Null until something asks for a box.
   cppgc::Member<BoxTree> box_tree_;
   bool did_first_layout_ = false;
+  bool has_had_layout_view_ = false;
   TextLinkColors text_link_colors_;
   bool may_have_color_scheme_meta_ = false;
   bool is_json_document_ = false;

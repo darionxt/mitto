@@ -1975,6 +1975,7 @@ void Document::UpdateLayoutTreeAndImages(bool is_for_one_element) {
   if (!box_tree_) {
     box_tree_ = bindings::MakeGarbageCollected<BoxTree>(
         *this, EnsureStyleEngineOfWindow());
+    has_had_layout_view_ = true;
   }
   if (style_image_names_) {
     style_image_names_->ForgetNewNames();
