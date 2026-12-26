@@ -14,7 +14,7 @@ import http.server
 import json
 import re
 import threading
-from collections.abc import Iterator
+from collections.abc import Generator, Iterator
 from pathlib import Path
 from typing import Any
 
@@ -50,7 +50,7 @@ class _EmptyPageHandler(http.server.BaseHTTPRequestHandler):
 
 
 @contextlib.contextmanager
-def _open_page(scale: float) -> Iterator[Any]:
+def _open_page(scale: float) -> Generator[Any]:
     """Open a Page at the empty page on a display of `scale`, or skip without the library and a Page program."""
     library_path = _native.find_library()
     if library_path is None or not library_path.with_name(_native.PAGE_PROGRAM_NAME).is_file():
