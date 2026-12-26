@@ -1681,8 +1681,8 @@ bool BoxFragmentPainter::HitTestClippedOutByBorder(
   const ComputedStyle& style = box_fragment_.Style();
   PhysicalRect rect(PhysicalOffset(), box_fragment_.Size());
   rect.Move(border_box_location);
-  return !hit_test_location.Intersects(
-      PixelSnappedContouredBorder(style, rect, box_fragment_.SidesToInclude()));
+  return !hit_test_location.Intersects(PixelSnappedContouredBorder(
+      style, rect, box_fragment_.SidesToInclude()));
 }
 
 PhysicalOffset BoxFragmentPainter::PixelSnappedScrollOffset() const {

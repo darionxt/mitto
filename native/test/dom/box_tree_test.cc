@@ -420,7 +420,7 @@ TEST(BoxTreeTest, ControlsWithoutGeneratedBoxes) {
       u"<body><textarea></textarea><input type=button><input>"
       u"<input type=checkbox>");
   EXPECT_EQ(document.Boxes(),
-            "textarea(div('\n')) input input input(::before('x'))");
+            "textarea(div(*('\n'))) input input input(::before('x'))");
 }
 
 // The user agent's shadow trees of text controls: the placeholder has a box
@@ -434,7 +434,7 @@ TEST(BoxTreeTest, TextControls) {
   };
   control(u"a")->EnsureInnerEditorElement();
   EXPECT_EQ(document.Boxes(),
-            "input#a(div('abc')) textarea#b(div('d' '\n' 'e'))");
+            "input#a(div('abc')) textarea#b(div(*('d' '\n') *('e')))");
   const auto set_value = [&control](std::u16string_view id,
                                     const std::u16string& value) {
     control(id)->SetValue(value,
@@ -444,13 +444,13 @@ TEST(BoxTreeTest, TextControls) {
   set_value(u"b", u"");
   EXPECT_EQ(document.Boxes(),
             "input#a(div#placeholder('p') div) "
-            "textarea#b(div#placeholder('q') div('\n'))");
+            "textarea#b(div#placeholder('q') div(*('\n')))");
   set_value(u"a", u"f");
   set_value(u"b", u"g\n");
   EXPECT_EQ(document.Boxes(),
-            "input#a(div('f')) textarea#b(div('g' '\n' '\n'))");
+            "input#a(div('f')) textarea#b(div(*('g' '\n') *('\n')))");
   document.ById(u"a").SetAttributeWithoutValidation(u"type", u"checkbox");
-  EXPECT_EQ(document.Boxes(), "input#a textarea#b(div('g' '\n' '\n'))");
+  EXPECT_EQ(document.Boxes(), "input#a textarea#b(div(*('g' '\n') *('\n')))");
 }
 
 // Neither a control's own ::first-letter nor that of the block around it takes
@@ -466,7 +466,7 @@ TEST(BoxTreeTest, FirstLettersOfTextControls) {
   }
   EXPECT_EQ(document.Boxes(),
             "p#p(input#a(div('abc'))) p#q(input#b(div('def'))) "
-            "p#r(textarea#c(div('ghi')))");
+            "p#r(textarea#c(div(*('ghi'))))");
 }
 
 TEST(BoxTreeTest, ImageInPlaceOfElement) {

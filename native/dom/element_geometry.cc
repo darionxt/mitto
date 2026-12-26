@@ -112,7 +112,6 @@
 #include "mitto/dom/html_element.h"
 #include "mitto/dom/html_image_element.h"
 #include "mitto/dom/html_input_element.h"
-#include "mitto/dom/input_type.h"
 #include "mitto/dom/style_engine.h"
 #include "mitto/dom/svg_element.h"
 #include "mitto/dom/svg_elements.h"

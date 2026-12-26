@@ -105,9 +105,8 @@ class PhysicalFragment : public cppgc::GarbageCollected<PhysicalFragment> {
     return IsBox() && IsFragmentainerBoxType(GetBoxType());
   }
   bool IsColumnSpanAll() const {
-    if (const auto* box = DynamicTo<LayoutBox>(GetLayoutObject())) {
+    if (const auto* box = DynamicTo<LayoutBox>(GetLayoutObject()))
       return box->IsColumnSpanAll();
-    }
     return false;
   }
   // An atomic inline is represented as a kFragmentBox, such as inline block and

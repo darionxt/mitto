@@ -103,9 +103,8 @@ class BlockLayoutAlgorithm
   // Return the BFC block offset of this block.
   LayoutUnit BfcBlockOffset() const {
     // If we have resolved our BFC block offset, use that.
-    if (container_builder_.BfcBlockOffset()) {
+    if (container_builder_.BfcBlockOffset())
       return *container_builder_.BfcBlockOffset();
-    }
     // Otherwise fall back to the BFC block offset assigned by the parent
     // algorithm.
     return GetConstraintSpace().GetBfcOffset().block_offset;
@@ -354,13 +353,11 @@ class BlockLayoutAlgorithm
   // Mark this fragment as modifying its incoming margin-strut if it hasn't
   // resolved its BFC block-offset yet.
   void SetSubtreeModifiedMarginStrutIfNeeded(const Length* margin = nullptr) {
-    if (container_builder_.BfcBlockOffset()) {
+    if (container_builder_.BfcBlockOffset())
       return;
-    }
 
-    if (margin && margin->IsZero()) {
+    if (margin && margin->IsZero())
       return;
-    }
 
     container_builder_.SetSubtreeModifiedMarginStrut();
   }

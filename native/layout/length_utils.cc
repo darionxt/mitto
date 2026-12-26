@@ -95,11 +95,10 @@ LayoutUnit ResolveInlineLengthInternal(
         return kIndefiniteSize;
       }
 
-      if (style.BoxSizing() == EBoxSizing::kBorderBox) {
+      if (style.BoxSizing() == EBoxSizing::kBorderBox)
         value = std::max(border_padding.InlineSum(), value);
-      } else {
+      else
         value += border_padding.InlineSum();
-      }
       return value;
     }
     case Length::kContent:
@@ -235,11 +234,10 @@ LayoutUnit ResolveBlockLengthInternal(
         return kIndefiniteSize;
       }
 
-      if (style.BoxSizing() == EBoxSizing::kBorderBox) {
+      if (style.BoxSizing() == EBoxSizing::kBorderBox)
         value = std::max(border_padding.BlockSum(), value);
-      } else {
+      else
         value += border_padding.BlockSum();
-      }
       return value;
     }
     case Length::kContent:
@@ -255,9 +253,8 @@ LayoutUnit ResolveBlockLengthInternal(
       // block-fragmented, though, because then the block-start border/padding
       // may be in a different fragmentainer than the block-end border/padding.
       if (intrinsic_size != kIndefiniteSize &&
-          !constraint_space.HasBlockFragmentation()) {
+          !constraint_space.HasBlockFragmentation())
         DCHECK_GE(intrinsic_size, border_padding.BlockSum());
-      }
 #endif  // DCHECK_IS_ON()
       return intrinsic_size;
     }
@@ -454,9 +451,8 @@ MinMaxSizesResult ComputeMinAndMaxContentContribution(
   const auto child_writing_mode = child_style.GetWritingMode();
 
   if (IsParallelWritingMode(parent_writing_mode, child_writing_mode)) {
-    if (child.IsReplaced()) {
+    if (child.IsReplaced())
       return ComputeMinAndMaxContentContributionForReplaced(child, space);
-    }
   }
 
   auto MinMaxSizesFunc = [&](SizeType type) -> MinMaxSizesResult {
@@ -476,9 +472,8 @@ MinMaxSizesResult ComputeMinAndMaxContentContributionForSelf(
   const ComputedStyle& child_style = child.Style();
   WritingMode writing_mode = child_style.GetWritingMode();
 
-  if (child.IsReplaced()) {
+  if (child.IsReplaced())
     return ComputeMinAndMaxContentContributionForReplaced(child, space);
-  }
 
   auto MinMaxSizesFunc = [&](SizeType type) -> MinMaxSizesResult {
     return child.ComputeMinMaxSizes(writing_mode, type, space, input);
@@ -899,19 +894,16 @@ LayoutUnit ComputeBlockSizeForFragment(const ConstraintSpace& constraint_space,
     LayoutUnit block_size = override_available_size == kIndefiniteSize
                                 ? constraint_space.AvailableSize().block_size
                                 : override_available_size;
-    if (constraint_space.MinBlockSizeShouldEncompassIntrinsicSize()) {
+    if (constraint_space.MinBlockSizeShouldEncompassIntrinsicSize())
       return std::max(intrinsic_size, block_size);
-    }
     return block_size;
   }
 
-  if (constraint_space.IsTableCell() && intrinsic_size != kIndefiniteSize) {
+  if (constraint_space.IsTableCell() && intrinsic_size != kIndefiniteSize)
     return intrinsic_size;
-  }
 
-  if (constraint_space.IsAnonymous()) {
+  if (constraint_space.IsAnonymous())
     return intrinsic_size;
-  }
 
   return ComputeBlockSizeForFragmentInternal(
       constraint_space, node, border_padding, intrinsic_size, inline_size,
@@ -925,9 +917,8 @@ LayoutUnit ComputeInitialBlockSizeForFragment(
     LayoutUnit intrinsic_size,
     LayoutUnit inline_size,
     LayoutUnit override_available_size) {
-  if (space.IsInitialBlockSizeIndefinite()) {
+  if (space.IsInitialBlockSizeIndefinite())
     return intrinsic_size;
-  }
   return ComputeBlockSizeForFragment(space, node, border_padding,
                                      intrinsic_size, inline_size,
                                      override_available_size);
@@ -966,15 +957,13 @@ BoxStrut ComputeBorders(const ConstraintSpace& constraint_space,
   // If we are producing an anonymous fragment (e.g. a column), it has no
   // borders, padding or scrollbars. Using the ones from the container can only
   // cause trouble.
-  if (constraint_space.IsAnonymous()) {
+  if (constraint_space.IsAnonymous())
     return BoxStrut();
-  }
 
   // If we are a table cell we just access the values set by the parent table
   // layout as border may be collapsed etc.
-  if (constraint_space.IsTableCell()) {
+  if (constraint_space.IsTableCell())
     return constraint_space.TableCellBorders();
-  }
 
   if (node.IsTable()) {
     return To<TableNode>(node).GetTableBorders()->TableBorder();
@@ -999,9 +988,8 @@ BoxStrut ComputePadding(const ConstraintSpace& constraint_space,
                         const ComputedStyle& style) {
   // If we are producing an anonymous fragment (e.g. a column) we shouldn't
   // have any padding.
-  if (!style.MayHavePadding() || constraint_space.IsAnonymous()) {
+  if (!style.MayHavePadding() || constraint_space.IsAnonymous())
     return BoxStrut();
-  }
 
   // Tables with collapsed borders don't have any padding.
   if (style.IsDisplayTable() &&
@@ -1190,9 +1178,8 @@ LayoutUnit LineOffsetForTextAlign(ETextAlign text_align,
       // The direction of the block should determine what happens with wide
       // lines. In particular with RTL blocks, wide lines should still spill
       // out to the left.
-      if (is_ltr) {
+      if (is_ltr)
         return LayoutUnit();
-      }
       return space_left.ClampPositiveToZero();
     }
     case ETextAlign::kRight:
@@ -1204,20 +1191,17 @@ LayoutUnit LineOffsetForTextAlign(ETextAlign text_align,
       // Wide lines spill out of the block based off direction.
       // So even if text-align is right, if direction is LTR, wide lines
       // should overflow out of the right side of the block.
-      if (space_left > LayoutUnit()) {
+      if (space_left > LayoutUnit())
         return space_left;
-      }
       return LayoutUnit();
     }
     case ETextAlign::kCenter:
     case ETextAlign::kWebkitCenter: {
-      if (is_ltr) {
+      if (is_ltr)
         return (space_left / 2).ClampNegativeToZero();
-      }
       // In RTL, trailing spaces appear on the left of the line.
-      if (space_left > LayoutUnit()) {
+      if (space_left > LayoutUnit())
         return (space_left / 2).ClampNegativeToZero();
-      }
       // In RTL, wide lines should spill out to the left, same as kRight.
       return space_left;
     }
@@ -1360,9 +1344,8 @@ LogicalSize AdjustChildPercentageSize(const ConstraintSpace& space,
   // child.
   // https://quirks.spec.whatwg.org/#the-percentage-height-calculation-quirk
   if (child_percentage_size.block_size == kIndefiniteSize &&
-      node.UseParentPercentageResolutionBlockSizeForChildren()) {
+      node.UseParentPercentageResolutionBlockSizeForChildren())
     child_percentage_size.block_size = parent_percentage_block_size;
-  }
 
   return child_percentage_size;
 }
@@ -1382,9 +1365,8 @@ LogicalSize CalculateChildPercentageSize(
   // Table cell children don't apply the "percentage-quirk". I.e. if their
   // percentage resolution block-size is indefinite, they don't pass through
   // their parent's percentage resolution block-size.
-  if (space.IsTableCellChild()) {
+  if (space.IsTableCellChild())
     return child_available_size;
-  }
 
   return AdjustChildPercentageSize(space, node, child_available_size,
                                    space.PercentageResolutionBlockSize());
@@ -1405,9 +1387,8 @@ LogicalSize CalculateReplacedChildPercentageSize(
   // Table cell children don't apply the "percentage-quirk". I.e. if their
   // percentage resolution block-size is indefinite, they don't pass through
   // their parent's percentage resolution block-size.
-  if (space.IsTableCellChild()) {
+  if (space.IsTableCellChild())
     return child_available_size;
-  }
 
   // Replaced descendants of a table-cell which has a definite block-size,
   // always resolve their percentages against this size (even during the

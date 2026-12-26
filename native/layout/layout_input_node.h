@@ -167,9 +167,8 @@ class LayoutInputNode {
   // Return true if this node is monolithic for block fragmentation.
   bool IsMonolithic() const {
     // Lines are always monolithic. We cannot block-fragment inside them.
-    if (IsInline()) {
+    if (IsInline())
       return true;
-    }
     return box_->IsMonolithic();
   }
 
@@ -218,12 +217,10 @@ class LayoutInputNode {
 
   LogicalAxes ContainedAxes() const {
     LogicalAxes axes = kLogicalAxesNone;
-    if (ShouldApplyInlineSizeContainment()) {
+    if (ShouldApplyInlineSizeContainment())
       axes |= kLogicalAxesInline;
-    }
-    if (ShouldApplyBlockSizeContainment()) {
+    if (ShouldApplyBlockSizeContainment())
       axes |= kLogicalAxesBlock;
-    }
     return axes;
   }
 

@@ -686,9 +686,8 @@ inline const LayoutResult* BlockLayoutAlgorithm::Layout(
     // reset. If margins are to be discarded, and this box would otherwise have
     // adjoining margins between its own margin and those subsequent content,
     // we need to make sure subsequent content discard theirs.
-    if (discard_subsequent_margins) {
+    if (discard_subsequent_margins)
       previous_inflow_position.margin_strut.discard_margins = true;
-    }
   }
 
   if (Style().MarginTrim() & kMarginTrimBlock) {
@@ -732,9 +731,8 @@ inline const LayoutResult* BlockLayoutAlgorithm::Layout(
   // </body>
   // In the above example <p>'s & <h1>'s margins are ignored as they are
   // quirky, and we only consider <div>'s 10px margin.
-  if (node_.IsQuirkyContainer()) {
+  if (node_.IsQuirkyContainer())
     previous_inflow_position.margin_strut.is_quirky_container_start = true;
-  }
 
   const InlineBreakToken* previous_inline_break_token = nullptr;
 
@@ -745,9 +743,8 @@ inline const LayoutResult* BlockLayoutAlgorithm::Layout(
   // If this layout is blocked by a display-lock, then we pretend this node has
   // no children and that there are no break tokens. Due to this, we skip layout
   // on these children.
-  if (Node().ChildLayoutBlockedByDisplayLock()) {
+  if (Node().ChildLayoutBlockedByDisplayLock())
     child_iterator = BlockChildIterator(BlockNode(nullptr), nullptr);
-  }
 
   BlockNode placeholder_child(nullptr);
   BlockChildIterator::Entry entry;
@@ -1171,9 +1168,8 @@ const LayoutResult* BlockLayoutAlgorithm::FinishLayout(
   if (!container_builder_.BfcBlockOffset() &&
       (border_box_size.block_size || GetBreakToken() ||
        container_builder_.FoundColumnSpanner())) {
-    if (!ResolveBfcBlockOffset(previous_inflow_position)) {
+    if (!ResolveBfcBlockOffset(previous_inflow_position))
       return container_builder_.Abort(LayoutResult::kBfcBlockOffsetResolved);
-    }
     DCHECK(container_builder_.BfcBlockOffset());
   }
 
@@ -1809,9 +1805,8 @@ const LayoutResult* BlockLayoutAlgorithm::LayoutNewFormattingContext(
     // Check if we can fit in the opportunity block direction.
     LogicalFragment fragment(writing_direction,
                              layout_result->GetPhysicalFragment());
-    if (fragment.BlockSize() > opportunity.rect.BlockSize()) {
+    if (fragment.BlockSize() > opportunity.rect.BlockSize())
       continue;
-    }
 
     // Now find the fragment's (final) position calculating the auto margins.
     BoxStrut auto_margins = child_data.margins;
@@ -1876,21 +1871,18 @@ const LayoutResult* BlockLayoutAlgorithm::LayoutNewFormattingContext(
 
     // Check if we'll intersect any floats on our line-left/line-right.
     if (has_floats_on_line_left &&
-        child_bfc_offset.line_offset < opportunity.rect.LineStartOffset()) {
+        child_bfc_offset.line_offset < opportunity.rect.LineStartOffset())
       continue;
-    }
     if (has_floats_on_line_right &&
         child_bfc_offset.line_offset + fragment.InlineSize() >
-            opportunity.rect.LineEndOffset()) {
+            opportunity.rect.LineEndOffset())
       continue;
-    }
 
     // If we can't expand outside our opportunity, check if we fit in the
     // inline direction.
     if (!can_expand_outside_opportunity &&
-        fragment.InlineSize() > opportunity.rect.InlineSize()) {
+        fragment.InlineSize() > opportunity.rect.InlineSize())
       continue;
-    }
 
     // auto-margins are "fun". To ensure round tripping from getComputedStyle
     // the used values are relative to the content-box edge, rather than the
@@ -1949,9 +1941,8 @@ LayoutResult::EStatus BlockLayoutAlgorithm::HandleInflow(
   //  1. If the child is to be cleared by adjoining floats.
   //  2. If the child is a non-empty inline.
   if (has_clearance_past_adjoining_floats) {
-    if (!ResolveBfcBlockOffset(previous_inflow_position)) {
+    if (!ResolveBfcBlockOffset(previous_inflow_position))
       return LayoutResult::kBfcBlockOffsetResolved;
-    }
 
     // If we had clearance past any adjoining floats, we already know where the
     // child is going to be (the child's margins won't have any effect).
@@ -2064,9 +2055,8 @@ LayoutResult::EStatus BlockLayoutAlgorithm::FinishInflow(
       // clearance before it.
       LayoutUnit child_block_offset_estimate =
           BfcBlockOffset() + layout_result->EndMarginStrut().Sum();
-      if (child_block_offset_estimate < child_space.ClearanceOffset()) {
+      if (child_block_offset_estimate < child_space.ClearanceOffset())
         self_collapsing_child_had_clearance = true;
-      }
     }
   }
 
@@ -2077,9 +2067,8 @@ LayoutResult::EStatus BlockLayoutAlgorithm::FinishInflow(
     // spacing before the block-start margin of the child. Our BFC block offset
     // is therefore resolvable, and if it hasn't already been resolved, we'll
     // do it now to separate the child's collapsed margin from this container.
-    if (!ResolveBfcBlockOffset(previous_inflow_position)) {
+    if (!ResolveBfcBlockOffset(previous_inflow_position))
       return LayoutResult::kBfcBlockOffsetResolved;
-    }
   } else if (layout_result->SubtreeModifiedMarginStrut()) {
     // The child doesn't have clearance, and modified its incoming
     // margin-strut. Propagate this information up to our parent if needed.
@@ -2117,9 +2106,8 @@ LayoutResult::EStatus BlockLayoutAlgorithm::FinishInflow(
     // this container will get the same offset, unless it has already been
     // resolved.
     if (!ResolveBfcBlockOffset(previous_inflow_position,
-                               *child_bfc_block_offset)) {
+                               *child_bfc_block_offset))
       return LayoutResult::kBfcBlockOffsetResolved;
-    }
   }
 
   // We need to re-layout a self-collapsing child if it was affected by
@@ -2295,18 +2283,16 @@ LayoutResult::EStatus BlockLayoutAlgorithm::FinishInflow(
         layout_result->GetAdjoiningObjectTypes();
     // If our BFC block offset is unknown, and the child got pushed down by
     // floats, so will we.
-    if (layout_result->IsPushedByFloats()) {
+    if (layout_result->IsPushedByFloats())
       container_builder_.SetIsPushedByFloats();
-    }
   }
 
   const auto& physical_fragment = layout_result->GetPhysicalFragment();
   LogicalFragment fragment(GetConstraintSpace().GetWritingDirection(),
                            physical_fragment);
 
-  if (line_box_bfc_block_offset) {
+  if (line_box_bfc_block_offset)
     child_bfc_block_offset = line_box_bfc_block_offset;
-  }
 
   LogicalOffset logical_offset = CalculateLogicalOffset(
       fragment, layout_result->BfcLineOffset(), child_bfc_block_offset);
@@ -2399,10 +2385,9 @@ InflowChildData BlockLayoutAlgorithm::ComputeChildData(
     margin_strut = MarginStrut();
   }
 
-  if (child.IsBlock()) {
+  if (child.IsBlock())
     SetSubtreeModifiedMarginStrutIfNeeded(
         &child.Style().LogicalMargins().BlockStart());
-  }
 
   TextDirection direction = GetConstraintSpace().Direction();
   BfcOffset child_bfc_offset = {
@@ -2484,9 +2469,8 @@ PreviousInflowPosition BlockLayoutAlgorithm::ComputeInflowPosition(
                              NextBorderEdge(previous_inflow_position);
       logical_block_offset += clearance;
     }
-    if (!container_builder_.BfcBlockOffset()) {
+    if (!container_builder_.BfcBlockOffset())
       DCHECK_EQ(logical_block_offset, LayoutUnit());
-    }
   } else {
     logical_block_offset = logical_offset.block_offset + fragment.BlockSize();
 
@@ -2511,10 +2495,9 @@ PreviousInflowPosition BlockLayoutAlgorithm::ComputeInflowPosition(
       (is_self_collapsing && child.Style().HasMarginBlockStartQuirk()) ||
       child.Style().HasMarginBlockEndQuirk();
   margin_strut.Append(child_data.margins.block_end, is_quirky);
-  if (child.IsBlock()) {
+  if (child.IsBlock())
     SetSubtreeModifiedMarginStrutIfNeeded(
         &child.Style().LogicalMargins().BlockEnd());
-  }
 
   if (is_relayout_for_margin_end_trim_) {
     if (!pending_margin_end_trim_child_ ||
@@ -2548,9 +2531,8 @@ PreviousInflowPosition BlockLayoutAlgorithm::ComputeInflowPosition(
         // TODO(mstensho): Don't apply the margin to all overflowing fragments
         // (if any). It should only be applied after the fragment where we
         // reached the block-end of the node.
-        if (!token->IsAtBlockEnd()) {
+        if (!token->IsAtBlockEnd())
           margin_strut = MarginStrut();
-        }
       }
     }
   }
@@ -2855,9 +2837,8 @@ BoxStrut BlockLayoutAlgorithm::CalculateMargins(
     bool is_new_fc,
     LayoutUnit* additional_line_offset) {
   DCHECK(child);
-  if (child.IsInline()) {
+  if (child.IsInline())
     return {};
-  }
 
   const ComputedStyle& child_style = child.Style();
   BoxStrut margins =
@@ -3039,9 +3020,8 @@ ConstraintSpace BlockLayoutAlgorithm::CreateConstraintSpaceForChild(
   if (!has_bfc_block_offset && constraint_space.ForcedBfcBlockOffset()) {
     builder.SetForcedBfcBlockOffset(*constraint_space.ForcedBfcBlockOffset());
   }
-  if (child_bfc_block_offset && !is_new_fc) {
+  if (child_bfc_block_offset && !is_new_fc)
     builder.SetForcedBfcBlockOffset(*child_bfc_block_offset);
-  }
 
   if (has_bfc_block_offset) {
     // Typically we aren't allowed to look at the previous layout result within
@@ -3083,9 +3063,8 @@ ConstraintSpace BlockLayoutAlgorithm::CreateConstraintSpaceForChild(
       constraint_space.AncestorHasClearancePastAdjoiningFloats()) {
     builder.SetAncestorHasClearancePastAdjoiningFloats();
   }
-  if (has_clearance_past_adjoining_floats) {
+  if (has_clearance_past_adjoining_floats)
     builder.SetAncestorHasClearancePastAdjoiningFloats();
-  }
 
   LayoutUnit clearance_offset = LayoutUnit::Min();
   if (!IsBreakInside(DynamicTo<BlockBreakToken>(child_break_token))) {
@@ -3282,9 +3261,8 @@ void BlockLayoutAlgorithm::PropagateBaselineFromLineBox(
 
   // Skip over a line-box which is empty. These don't have any baselines
   // which should be added.
-  if (line_box.IsEmptyLineBox()) {
+  if (line_box.IsEmptyLineBox())
     return;
-  }
 
   // Skip over the line-box if we are past our clamp point.
   if (IsPastClampPoint()) {
@@ -3297,9 +3275,8 @@ void BlockLayoutAlgorithm::PropagateBaselineFromLineBox(
       block_offset +
       (Style().IsFlippedLinesWritingMode() ? metrics.descent : metrics.ascent);
 
-  if (!container_builder_.FirstBaseline()) {
+  if (!container_builder_.FirstBaseline())
     container_builder_.SetFirstBaseline(baseline);
-  }
   container_builder_.SetLastBaseline(baseline);
 }
 
@@ -3328,9 +3305,8 @@ void BlockLayoutAlgorithm::PropagateBaselineFromBlockChild(
                               physical_fragment);
 
   if (!container_builder_.FirstBaseline()) {
-    if (auto first_baseline = fragment.FirstBaseline()) {
+    if (auto first_baseline = fragment.FirstBaseline())
       container_builder_.SetFirstBaseline(block_offset + *first_baseline);
-    }
   }
 
   // Counter-intuitively, when computing baselines for an inline-block, some
@@ -3350,9 +3326,8 @@ void BlockLayoutAlgorithm::PropagateBaselineFromBlockChild(
     last_baseline = fragment.BlockSize() + margins.block_end;
   }
 
-  if (last_baseline) {
+  if (last_baseline)
     container_builder_.SetLastBaseline(block_offset + *last_baseline);
-  }
 }
 
 bool BlockLayoutAlgorithm::ResolveBfcBlockOffset(
@@ -3367,9 +3342,8 @@ bool BlockLayoutAlgorithm::ResolveBfcBlockOffset(
     container_builder_.SetIsPushedByFloats();
   }
 
-  if (container_builder_.BfcBlockOffset()) {
+  if (container_builder_.BfcBlockOffset())
     return true;
-  }
 
   bfc_block_offset = forced_bfc_block_offset.value_or(bfc_block_offset);
 
@@ -3405,20 +3379,18 @@ bool BlockLayoutAlgorithm::ResolveBfcBlockOffset(
   // adjoining margins - unless this is at a forced break. DCHECK that the strut
   // is empty (note that a strut that's set up to eat all margins will also be
   // considered to be empty).
-  if (!is_resuming_) {
+  if (!is_resuming_)
     previous_inflow_position->margin_strut = MarginStrut();
-  } else {
+  else
     DCHECK(previous_inflow_position->margin_strut.IsEmpty());
-  }
 
   return true;
 }
 
 bool BlockLayoutAlgorithm::NeedsAbortOnBfcBlockOffsetChange() const {
   DCHECK(container_builder_.BfcBlockOffset());
-  if (!abort_when_bfc_block_offset_updated_) {
+  if (!abort_when_bfc_block_offset_updated_)
     return false;
-  }
 
   // If our position differs from our (potentially optimistic) estimate, abort.
   return *container_builder_.BfcBlockOffset() !=
@@ -3428,9 +3400,8 @@ bool BlockLayoutAlgorithm::NeedsAbortOnBfcBlockOffsetChange() const {
 std::optional<LayoutUnit>
 BlockLayoutAlgorithm::CalculateQuirkyBodyMarginBlockSum(
     const MarginStrut& end_margin_strut) {
-  if (!Node().IsQuirkyAndFillsViewport()) {
+  if (!Node().IsQuirkyAndFillsViewport())
     return std::nullopt;
-  }
 
   if (!Style().LogicalHeight().IsAuto()) {
     return std::nullopt;
@@ -3446,9 +3417,8 @@ BlockLayoutAlgorithm::CalculateQuirkyBodyMarginBlockSum(
 
   // The |end_margin_strut| is the block-start margin if the body doesn't have
   // a resolved BFC block-offset.
-  if (!container_builder_.BfcBlockOffset()) {
+  if (!container_builder_.BfcBlockOffset())
     return end_margin_strut.Sum() + block_end_margin;
-  }
 
   MarginStrut body_strut = end_margin_strut;
   body_strut.Append(block_end_margin, Style().HasMarginBlockEndQuirk());
