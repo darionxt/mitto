@@ -182,6 +182,12 @@ std::u16string MediaQueryList::Media() const {
 // window has now: its machine never changes, but its document's mode can, and
 // so can the color scheme that a frame's document prefers.
 bool MediaQueryList::Matches() const {
+  const Frame* const frame = window_->GetFrame();
+  if (HTMLFrameOwnerElement* const owner = frame ? frame->Owner() : nullptr;
+      owner && owner->MayHaveBox()) {
+    // The element's box decides the size of the frame's viewport.
+    owner->GetDocument().UpdateStyleAndLayout();
+  }
   MediaValues values = MediaValuesFor(*window_);
   values.strict_mode = !window_->GetDocument().InQuirksMode();
   return MediaQueryEvaluator(values).Eval(*media_);

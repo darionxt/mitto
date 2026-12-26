@@ -1,0 +1,85 @@
+"""The viewports of frames in the Page program, as in Chrome 157.
+
+tests/frame_viewport_cases.js runs on tests/data/frame_viewport_page.html, which a local server serves at 127.0.0.1 to a
+Page that a Session opened, and each case's value is compared with what Chrome for Testing 157.0.8103.79 on macOS gave
+twice for the same script on the same page, in tests/data/frame_viewport_cases.json. The cases are the sizes of frames by
+the boxes of their elements, what a frame reads before the document around it has laid out, without a box and after a
+navigation, and what another size does and in which order: `resize`, media queries and viewport units. Each frame has the
+page's site. No value depends on a font or a scrollbar. docs/runtime.md, "Layout", says what a Page does.
+"""
+
+import http.server
+import json
+import threading
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+import mitto
+from mitto import _native
+from tests.local_server import QuietServer
+
+# The recording's display has a scale of 1. At another, borders and the sizes of frames are whole pixels of the display
+# and no whole CSS pixels.
+_MACHINE = mitto.Machine.draw(seed=1, display_width=1920, display_height=1080, scale=1.0)
+# Longer than the page's load and the cases' frames take, even on a busy runner.
+_TIMEOUT_SECONDS = 120.0
+_TESTS = Path(__file__).resolve().parent
+_CASES = (_TESTS / "frame_viewport_cases.js").read_text(encoding="utf-8")
+# The page and what its frames show, as the recording's server had them.
+_PAGES = {
+    "/page": (_TESTS / "data" / "frame_viewport_page.html").read_bytes(),
+    "/empty": b"<!DOCTYPE html><style>html, body { margin: 0; scrollbar-width: none }</style>",
+    "/frameset": b'<frameset cols="25%,*" border=0><frame src="/empty"><frame src="/empty"></frameset>',
+}
+_CHROME_CASES: dict[str, str] = json.loads((_TESTS / "data" / "frame_viewport_cases.json").read_text(encoding="utf-8"))[
+    "cases"
+]
+
+
+class _PageHandler(http.server.BaseHTTPRequestHandler):
+    """Serves `_PAGES`, and an empty 404 at any other path."""
+
+    def do_GET(self) -> None:
+        page = _PAGES.get(self.path)
+        self.send_response(404 if page is None else 200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(page or b"")))
+        self.end_headers()
+        self.wfile.write(page or b"")
+
+    def log_message(self, format: str, *args: Any) -> None:
+        pass
+
+
+@pytest.fixture(scope="module")
+def cases() -> dict[str, str]:
+    """Return what each case gave in a Session's Page, or skip if no Page program lies beside the native library."""
+    library_path = _native.find_library()
+    if library_path is None:
+        pytest.skip(f"no native library; set {_native.LIBRARY_ENV_VAR} to run this test")
+    if not library_path.with_name(_native.PAGE_PROGRAM_NAME).is_file():
+        pytest.skip("no Page program beside the library")
+    server = QuietServer(("127.0.0.1", 0), _PageHandler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        url = f"http://127.0.0.1:{server.server_port}/page"
+        with mitto.Session(machine=_MACHINE) as session, session._open_page(url, timeout=_TIMEOUT_SECONDS) as page:  # pyright: ignore[reportPrivateUsage]
+            result = page.evaluate(_CASES, timeout=_TIMEOUT_SECONDS)
+    finally:
+        server.shutdown()
+        server.server_close()
+    assert isinstance(result, str)
+    page_cases: dict[str, str] = json.loads(result)
+    return page_cases
+
+
+@pytest.mark.parametrize("name", list(_CHROME_CASES))
+def test_a_frame_has_the_viewport_that_chrome_gives_it(cases: dict[str, str], name: str) -> None:
+    assert cases.get(name) == _CHROME_CASES[name]
+
+
+def test_the_page_runs_every_case_that_chrome_ran(cases: dict[str, str]) -> None:
+    assert list(cases) == list(_CHROME_CASES)

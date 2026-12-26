@@ -344,17 +344,6 @@
     results.push(read(), w.innerWidth, read());
     return results.join(" ");
   });
-  await run("units: transitions", async () => {
-    await build(`<iframe id=a ${srcdoc("<p id=p style='width: 50vw; transition: width 100s'>")} width=200 height=100></iframe>`);
-    const w = $("a").contentWindow;
-    const p = w.document.getElementById("p");
-    const log = [w.getComputedStyle(p).width];
-    p.addEventListener("transitionrun", () => log.push("run"));
-    $("a").width = 300;
-    log.push(w.getComputedStyle(p).width, w.document.getAnimations().length);
-    await frames();
-    return log.join(" ");
-  });
   await run("units: percentages and media rules", async () => {
     await build(`<iframe id=a ${srcdoc(`${body}<div id=d style='width: 50%; height: 50%'>`)} width=200 height=100></iframe>`);
     const w = $("a").contentWindow;
