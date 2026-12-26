@@ -1,4 +1,6 @@
-// What the keys do that type nothing: key_case_harness.js says what a case is.
+// What the keys do that type nothing: key_case_harness.js says what a case is. The input that gets the focus back and the
+// page keys that select are from Chrome 157 for Testing on a Mac, where a DevTools client sent Windows' command for the
+// page keys.
 keyCases.add((() => {
   "use strict";
   const { find, tree } = keyCases;
@@ -105,6 +107,10 @@ keyCases.add((() => {
     "Space loses its button as the focus moves": {
       html: `<button id="a">a</button><button id="b">b</button>`, focus: "a",
       keys: ["down:Space", "Tab", "up:Space"],
+    },
+    "Space holds an input button that gets the focus back": {
+      html: `<input type="button" id="a" value="a"><button id="b">b</button>`, focus: "a", keys: ["Space"],
+      on: { keypress: () => { find("b").focus(); find("a").focus(); } },
     },
     "Enter with modifiers on a button": {
       html: `<button id="a">a</button>`, focus: "a", keys: ["Shift+Enter", "Control+Enter"],
@@ -574,6 +580,11 @@ keyCases.add((() => {
         `|${"0123456789ab".split("").join("<br>")}</div>`,
       keys: ["PageDown", "Shift+PageDown", "PageUp"], report: () => tree(find("e")),
     },
+    ...Object.fromEntries([["Down", 2], ["Up", 9]].map(([way, at]) => [`Shift and Page ${way} select without selectstart`, {
+      html: `<div id="e" contenteditable style="font: 20px/20px Arial; height: 100px; width: 400px; overflow: auto">` +
+        `${[..."0123456789ab"].map((c, i) => (i === at ? `|${c}` : c)).join("<br>")}</div>`,
+      keys: [`Shift+Page${way}`], cancel: ["selectstart"], report: () => tree(find("e")),
+    }])),
     "the arrows of text from right to left": {
       html: `<div id="e" contenteditable dir="rtl" style="font: 20px/20px Arial">\u05d0|\u05d1\u05d2</div>`,
       keys: ["ArrowLeft"], report: () => tree(find("e")),
