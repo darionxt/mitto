@@ -114,12 +114,20 @@ StyleCascade::Value StyleCascade::ResolveKeyframeValue(
     const CssPropertyRef& property,
     const CssValue& value,
     CascadeResolver& resolver) {
-  // The anchor functions of another keyframe may be of another tree.
   const base::AutoReset<std::optional<const Node*>> reset_tree(
       &anchor_functions_tree_, std::nullopt);
   CascadeOrigin origin = CascadeOrigin::kAnimation;
   Value resolved =
       Resolve(property, value, CascadePriority(origin), origin, resolver);
+  // The values of all keyframes are applied together, so one that
+  // `revert-layer` goes back to asks its own tree for anchors here.
+  if (anchor_functions_tree_) {
+    if (const auto* const math =
+            DynamicTo<CssMathFunctionValue>(resolved.get())) {
+      state_.SetValueTree(*anchor_functions_tree_);
+      resolved = ResolveAnchorFunctions(*math, state_.LengthConversionData());
+    }
+  }
   // Working out a reference may have left that of another value.
   state_.SetValueTree(nullptr);
   if (const auto* const invalid =

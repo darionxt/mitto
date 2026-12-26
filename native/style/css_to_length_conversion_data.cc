@@ -186,6 +186,7 @@ CssToLengthConversionData CssToLengthConversionData::CopyWithAdjustedZoom(
     float new_zoom) const {
   CssToLengthConversionData copy(writing_mode_, font_sizes_, line_heights_,
                                  viewport_size_, new_zoom, *flags_, element_);
+  copy.anchor_data_ = anchor_data_;
   copy.SetValueTree(value_tree_);
   return copy;
 }

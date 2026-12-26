@@ -23,6 +23,8 @@
 #include "base/memory/ref_counted.h"
 #include "base/memory/scoped_refptr.h"
 #include "base/strings/string_number_conversions.h"
+#include "mitto/css/css_anchor_query.h"
+#include "mitto/css/css_custom_ident_value.h"
 #include "mitto/css/css_length_resolver.h"
 #include "mitto/css/css_primitive_value.h"
 #include "mitto/css/css_property_id.h"
@@ -32,13 +34,20 @@
 #include "mitto/fonts/font_description.h"
 #include "mitto/fonts/font_orientation.h"
 #include "mitto/fonts/font_table.h"
+#include "mitto/geometry/layout_unit.h"
+#include "mitto/geometry/physical_offset.h"
+#include "mitto/style/anchor_evaluator.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/css_length_conversion.h"
 #include "mitto/style/font_size_style.h"
 #include "mitto/style/length.h"
+#include "mitto/style/style_anchor_types.h"
 #include "mitto/style/style_font.h"
+#include "mitto/style/style_tree_id.h"
+#include "mitto/style/writing_direction_mode.h"
 #include "mitto/test/css/css_test_helpers.h"
 #include "mitto/test/unit_test.h"
+#include "mitto/text/text_direction.h"
 
 // The numbers of the test font, as tools/fonts/sample.py makes them.
 extern "C" {
@@ -61,6 +70,35 @@ class TestElement : public Data::ElementContext {
   double SiblingCount(const Node* value_tree) const override { return 5; }
   StyleTreeId TreeIdOf(const Node* value_tree) const override { return {}; }
   double RandomBaseValue(const CssRandomKey& key) const override { return 0.5; }
+};
+
+// Has one anchor, --a, each of whose sides is at 60 of layout's pixels.
+class TestAnchorEvaluator final : public AnchorEvaluator {
+ public:
+  std::optional<LayoutUnit> Evaluate(
+      const CssAnchorQuery& query,
+      StyleTreeId tree,
+      float percentage,
+      const DefaultAnchorData& default_anchor,
+      const std::optional<PositionAreaOffsets>& area) override {
+    const auto* const name =
+        DynamicTo<CssCustomIdentValue>(query.anchor_specifier.get());
+    return name && name->Value() == u"--a" ? std::optional(LayoutUnit(60))
+                                           : std::nullopt;
+  }
+  std::optional<PositionAreaOffsets> ComputePositionAreaOffsets(
+      const DefaultAnchorData& default_anchor) override {
+    return std::nullopt;
+  }
+  WritingDirectionMode ContainerWritingDirection() const override {
+    return WritingDirectionMode(WritingMode::kHorizontalTb,
+                                TextDirection::kLtr);
+  }
+  std::optional<PhysicalOffset> ComputeAnchorCenterOffset(
+      const DefaultAnchorData& default_anchor,
+      const std::optional<PositionAreaOffsets>& area) override {
+    return std::nullopt;
+  }
 };
 
 // The styles of a root with a font of 10px and a line-height of 5, of a body
@@ -553,6 +591,56 @@ TEST(CssToLengthConversionDataTest, InvalidAnchorFunctions) {
     // Also the style without the value goes by the anchor.
     EXPECT_EQ((flags & Data::kAnchorRelative) != 0,
               each.text.contains(u"anchor("));
+  }
+}
+
+// A length that an animation applies is converted with another zoom.
+TEST(CssToLengthConversionDataTest, AnchorsWithAnotherZoom) {
+  Styles styles;
+  TestAnchorEvaluator evaluator;
+  Data::Flags flags = 0;
+  Data data = styles.ConversionData({}, flags);
+  data.SetAnchorData({evaluator, styles.element().GetDefaultAnchorData(),
+                      /*area=*/std::nullopt});
+  const Data copy = data.CopyWithAdjustedZoom(2);
+  constexpr CssPropertyId kRight = CssPropertyId::kRight;
+  EXPECT_EQ(ConvertPx(copy, u"anchor(--a left)", kRight), 60.0f);
+  EXPECT_EQ(ConvertPx(copy, u"anchor(--b left, 5px)", kRight), 10.0f);
+  EXPECT_TRUE(ConvertLength(copy, u"calc(anchor(--a left) + 10%)", kRight) ==
+              ConvertLength(copy, u"calc(30px + 10%)", kRight));
+}
+
+TEST(CssToLengthConversionDataTest, ResolveAnchorFunctions) {
+  Styles styles;
+  TestAnchorEvaluator evaluator;
+  Data::Flags flags = 0;
+  Data data = styles.ConversionData({.css_zoom = 2}, flags);
+  const Data without_anchors = data;
+  data.SetAnchorData({evaluator, styles.element().GetDefaultAnchorData(),
+                      /*area=*/std::nullopt});
+  constexpr struct {
+    std::u16string_view text;
+    std::u16string_view expected;
+  } kCases[] = {
+      {u"anchor(--a left)", u"30px"},
+      {u"anchor(--b left, 5px)", u"5px"},
+      {u"anchor(--b left, 5%)", u"5%"},
+      {u"anchor(--b left, anchor(--a right))", u"30px"},
+      {u"calc(anchor(--a left) + 10%)", u"calc(30px + 10%)"},
+      {u"calc(anchor(--b left, min(5px, 1%)) * 2)", u"calc(min(5px, 1%) * 2)"},
+      {u"max(1em, anchor(--a left, 1px), 10%)", u"max(1em, 30px, 10%)"},
+  };
+  for (const auto& each : kCases) {
+    SCOPED_TRACE(each.text);
+    const scoped_refptr<const CssValue> value = ParseTestValue(
+        CssPropertyId::kRight, each.text, *MakeTestParserContext());
+    ASSERT_TRUE(value);
+    const scoped_refptr<const CssMathFunctionValue> resolved =
+        ResolveAnchorFunctions(To<CssMathFunctionValue>(*value), data);
+    EXPECT_FALSE(HasAnchorFunctions(*resolved));
+    EXPECT_TRUE(
+        ConvertToLength(*resolved, without_anchors) ==
+        ConvertLength(without_anchors, each.expected, CssPropertyId::kRight));
   }
 }
 
