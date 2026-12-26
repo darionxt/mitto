@@ -436,6 +436,16 @@ TEST(InterpolationTest, RevertGoesBackToTheRules) {
   EXPECT_EQ(to_user.Apply("opacity:0.2", "opacity"), "0.5");
 }
 
+TEST(InterpolationTest, RevertGoesBackToQuirkyEms) {
+  TestAnimations animations;
+  animations.Add("margin-top", {"40px"}, {"revert"}, 0.5);
+  TestCascade cascade;
+  cascade.Add("font-size:10px;margin-top:2__qem", CascadeOrigin::kUserAgent);
+  cascade.Add("margin-top:0");
+  cascade.ApplyWith(animations.active());
+  EXPECT_EQ(cascade.ComputedValue("margin-top"), "30px");
+}
+
 TEST(InterpolationTest, References) {
   TestAnimations animations;
   animations.Add("opacity", {"var(--from)"}, {"var(--none, 1)"}, 0.5);

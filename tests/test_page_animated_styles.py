@@ -282,6 +282,23 @@ def test_rules_against_animations(program: Path) -> None:
     assert got == [["0.2", "5"], ["0.2", "3"]]
 
 
+def test_revert_goes_back_to_the_user_agents_rules(program: Path) -> None:
+    """The margin of a heading, which has a unit of the user agent's own, as has that of a paragraph."""
+    got = _evaluate(
+        program,
+        """
+        return ['h1', 'p'].map((name) => {
+          const element = document.createElement(name);
+          element.style = 'font-size: 100px; margin-top: 0';
+          document.body.append(element);
+          still(element, { marginTop: ['0px', 'revert'] }, 0.5);
+          return read(element, 'margin-top');
+        });
+        """,
+    )
+    assert got == ["33.5px", "50px"]
+
+
 # Several animations of one element
 
 

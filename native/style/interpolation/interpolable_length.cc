@@ -58,9 +58,11 @@ const InterpolableLength& ToLength(const InterpolableValue& value) {
   return static_cast<const InterpolableLength&>(value);
 }
 
-// Of the units that are fixed amounts of pixels, those of a pixel.
+// Of the units that are fixed amounts of pixels, those of a pixel. As Blink's
+// UnitTypeToLengthUnitType(), it takes the user agent's quirky ems for ems.
 std::optional<size_t> IndexOfUnit(CssUnit unit) {
-  const auto it = std::ranges::find(kUnits, unit);
+  const auto it = std::ranges::find(
+      kUnits, unit == CssUnit::kQuirkyEms ? CssUnit::kEms : unit);
   if (it != kUnits.end()) {
     return static_cast<size_t>(std::distance(kUnits.begin(), it));
   }
