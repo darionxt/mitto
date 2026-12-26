@@ -383,7 +383,7 @@ void HTMLTextAreaElement::UpdateSelectionOnFocus(
   }
   RestoreCachedSelection();
   // Then Blink scrolls the selection into view unless `options` prevent it,
-  // which a Page does not yet (roadmap, M9).
+  // which waits for the caret's place.
 }
 
 bool HTMLTextAreaElement::IsInteractiveContent() const {

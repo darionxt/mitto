@@ -48,6 +48,9 @@ class HTMLAreaElement final : public HTMLAnchorElementBase {
   bool IsFocusableStyle() const override;
   FocusableState IsFocusableState() const override;
   bool IsKeyboardFocusable() const override;
+  // The image scrolls into view for it, too.
+  void UpdateSelectionOnFocus(SelectionBehaviorOnFocus behavior,
+                              const bindings::FocusOptions& options) override;
 
  private:
   // The first image of the document whose usemap names the map that holds
