@@ -1893,6 +1893,39 @@ column
 )");
 }
 
+// A box that stays whole takes no part in fragmentation, and passes no break
+// values of its children on. Its own ones and its siblings' still count.
+TEST(BlockFragmentationTest, ForcedBreakBesideMonolithicContent) {
+  EXPECT_EQ(Break(100,
+                  uR"HTML(
+    <div id="flow">
+      <div style="break-after:column; width:10px; height:10px;"></div>
+      <div style="contain:size; width:20px; height:20px;"></div>
+      <div style="break-before:column; width:30px; height:30px;"></div>
+      <div style="contain:size; break-before:column; width:40px; height:40px;"></div>
+      <div style="overflow:hidden; break-after:column; width:50px; height:50px;"></div>
+      <div style="width:60px; height:60px;"></div>
+    </div>
+  )HTML"),
+            R"(
+column
+  offset:0,0 size:10x10
+
+column
+  offset:0,0 size:20x20
+
+column
+  offset:0,0 size:30x30
+
+column
+  offset:0,0 size:40x40
+  offset:0,40 size:50x50
+
+column
+  offset:0,0 size:60x60
+)");
+}
+
 TEST(BlockFragmentationTest, AvoidBreakBetweenInFloat) {
   EXPECT_EQ(Break(100,
                   uR"HTML(

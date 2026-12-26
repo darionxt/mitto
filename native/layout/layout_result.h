@@ -446,8 +446,10 @@ class LayoutResult final : public cppgc::GarbageCollected<LayoutResult> {
   const bool subtree_modified_margin_strut_ : 1;
   const bool has_orthogonal_fallback_size_descendant_ : 1;
   const unsigned break_appeal_ : kBreakAppealBitsNeeded;  // BreakAppeal
-  unsigned initial_break_before_ : 4 = 0;                 // EBreakBetween
-  unsigned final_break_after_ : 4 = 0;                    // EBreakBetween
+  // The enum has its values in the order of CSS's keywords, so auto is not 0.
+  unsigned initial_break_before_ : 4 =
+      static_cast<unsigned>(EBreakBetween::kAuto);
+  unsigned final_break_after_ : 4 = static_cast<unsigned>(EBreakBetween::kAuto);
   bool has_forced_break_ : 1 = false;
   bool is_empty_spanner_parent_ : 1 = false;
   bool is_block_size_for_fragmentation_clamped_ : 1 = false;
