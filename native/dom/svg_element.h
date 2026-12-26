@@ -1,21 +1,8 @@
 // Copyright (C) 2004, 2005, 2006, 2008 Nikolas Zimmermann <zimmermann@kde.org>
 // Copyright (C) 2004, 2005, 2006 Rob Buis <buis@kde.org>
 // Copyright (C) 2009, 2014 Apple Inc. All rights reserved.
-// Copyright (C) 2004, 2005, 2006, 2007 Nikolas Zimmermann <zimmermann@kde.org>
-// Copyright (C) 2009 Dirk Schulze <krit@webkit.org>
-// Copyright (C) 2004, 2005, 2007, 2008 Nikolas Zimmermann <zimmermann@kde.org>
 // Copyright (C) 2004, 2005, 2006, 2007, 2008 Nikolas Zimmermann
 // <zimmermann@kde.org>
-// Copyright (C) 2004, 2005, 2006, 2007 Rob Buis <buis@kde.org>
-// Copyright (C) Research In Motion Limited 2009-2010. All rights reserved.
-// Copyright (C) 2004, 2005, 2006 Nikolas Zimmermann <zimmermann@kde.org>
-// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2010 Rob Buis <buis@kde.org>
-// Copyright (C) 2007 Apple Inc. All rights reserved.
-// Copyright (C) 2014 Google, Inc.
-// Copyright (C) 2007 Nikolas Zimmermann <zimmermann@kde.org>
-// Copyright (C) 2010 Rob Buis <rwlbuis@gmail.com>
-// Copyright (C) 2004, 2005, 2007 Nikolas Zimmermann <zimmermann@kde.org>
-// Copyright (C) 2004, 2005, 2006, 2010 Rob Buis <buis@kde.org>
 // Copyright (C) 2004, 2005, 2006, 2008 Rob Buis <buis@kde.org>
 // Copyright (C) 2008 Apple Inc. All rights reserved.
 // Copyright (C) 2008 Alp Toker <alp@atoker.com>
@@ -70,12 +57,6 @@
 //
 // Upstream: third_party/blink/renderer/core/svg/svg_element.h
 // Upstream: third_party/blink/renderer/core/svg/svg_element.cc
-// Upstream: third_party/blink/renderer/core/svg/svg_filter_primitive_standard_attributes.cc
-// Upstream: third_party/blink/renderer/core/svg/svg_g_element.cc
-// Upstream: third_party/blink/renderer/core/svg/svg_marker_element.cc
-// Upstream: third_party/blink/renderer/core/svg/svg_svg_element.cc
-// Upstream: third_party/blink/renderer/core/svg/svg_text_path_element.cc
-// Upstream: third_party/blink/renderer/core/svg/svg_tspan_element.cc
 // Upstream: third_party/blink/renderer/core/svg/svg_unknown_element.h
 
 #ifndef MITTO_DOM_SVG_ELEMENT_H_
@@ -87,7 +68,6 @@
 #include <string>
 #include <string_view>
 
-#include "mitto/css/computed_style_base_constants.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/heap_vector.h"
 #include "mitto/dom/svg_animated_values.h"
@@ -95,6 +75,7 @@
 #include "mitto/dom/svg_length.h"
 #include "mitto/dom/svg_lists.h"
 #include "mitto/dom/svg_transforms.h"
+#include "mitto/geometry/affine_transform.h"
 
 namespace mitto {
 
@@ -118,6 +99,22 @@ class SVGElement : public Element {
   FocusableState SupportsFocus() const override;
   // Whether a listener of focus, blur, focusin or focusout is on it.
   bool HasFocusEventListeners() const;
+
+  // For layout.
+
+  // Whether requiredExtensions and systemLanguage let it have a box. They say
+  // nothing about an element that does not take them.
+  virtual bool IsValid();
+  // Whether a length of its own goes by the viewport or a font.
+  virtual bool SelfHasRelativeLengths();
+  virtual bool IsSVGGraphicsElement() const;
+
+  // Blink's CTMScope: how far up a transform of coordinates goes, to the
+  // nearest viewport element, or to the screen.
+  enum class CTMScope { kNearestViewport, kScreen };
+  // The transform of the coordinates in it to those of its parent, and for an
+  // outermost svg in the scope of the screen to the viewport.
+  virtual AffineTransform LocalCoordinateSpaceTransform(CTMScope scope);
 
   // The members of the interface, and of SVGURIReference and
   // SVGFilterPrimitiveStandardAttributes, which the interfaces that include
@@ -148,11 +145,6 @@ class SVGElement : public Element {
   // Whether the resources of the element and of its SVG children have come.
   virtual bool HaveLoadedRequiredResources();
 
-  // Whether Blink gives the element a layout object while its display is
-  // `display`, as its class says there, but whatever requiredExtensions and
-  // systemLanguage say.
-  bool LayoutObjectIsNeeded(EDisplay display) const;
-
   // Writes back the value that a page set of an animated value, which the
   // value keeps rather than reading again.
   // A null value removes the attribute.
@@ -170,6 +162,8 @@ class SVGElement : public Element {
   // Blink's SvgAttributeChanged(): `name` changed, by the DOM, or by a page
   // that set an animated value's baseVal, which writes it back.
   virtual void SvgAttributeChanged(const QualifiedName& name) {}
+  // SVGTests::IsValid(), for the classes that take the two attributes.
+  bool AreTestsValid();
   // Whether the element names a resource of its own, as an image with an
   // href does.
   virtual bool IsStructurallyExternal() const;
@@ -220,11 +214,21 @@ class SVGElement : public Element {
   bool synchronizing_ = false;
 };
 
-// Whether `node`, which may be null, is an element of SVG.
+// Whether `node` is an element of SVG, and one of the local name.
 bool IsSVGElement(const Node* node);
+bool IsSVGElementNamed(const Node* node, std::u16string_view local_name);
+
 // Blink's IsOutermostSVGSVGElement(), with no use shadow trees: an svg with no
 // parent, or a parent that is a foreignObject or no SVG element.
 bool IsOutermostSVGSVGElement(const SVGElement& element);
+
+// Whether `element` is an element of SVG that has a box in Chrome and none here
+// yet, such as a <text>, or holds one, so that its extent is not Chrome's.
+bool HoldsSVGElementWithoutBox(const Element& element);
+// The box that such an element would be in, or what is in a <text>, or null for
+// any other element and for one that has no box in Chrome either. It does not
+// tell the children that a <switch> passes over.
+const LayoutObject* BoxAroundElementWithoutBox(SVGElement& element);
 
 }  // namespace mitto
 

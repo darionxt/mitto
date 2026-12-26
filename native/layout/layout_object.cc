@@ -71,6 +71,7 @@
 #include "mitto/layout/layout_text.h"
 #include "mitto/layout/layout_text_fragment.h"
 #include "mitto/layout/layout_view.h"
+#include "mitto/layout/svg/svg_layout_info.h"
 #include "mitto/layout/table/layout_table.h"
 
 namespace mitto {
@@ -483,7 +484,7 @@ LayoutObject* LayoutObject::Container(AncestorSkipInfo* skip_info) const {
     DCHECK(!skip_info->AncestorSkipped());
   }
 #endif
-  if (IsText()) {
+  if (IsTextOrSVGChild()) {
     return Parent();
   }
   switch (Style().GetPosition()) {
@@ -677,7 +678,7 @@ void LayoutObject::MarkContainerChainForLayout() {
       return;
     }
 
-    if (!last->IsText() && last->Style().HasOutOfFlowPosition()) {
+    if (!last->IsTextOrSVGChild() && last->Style().HasOutOfFlowPosition()) {
       object = last->ContainingBlock();
       container = object->Container();
       simplified_normal_flow_layout = true;
@@ -725,7 +726,7 @@ void LayoutObject::SetIntrinsicLogicalWidthsDirty(
     MarkingBehavior mark_parents) {
   intrinsic_logical_widths_dirty_ = true;
   if (mark_parents == kMarkContainerChain &&
-      (IsText() || !Style().HasOutOfFlowPosition())) {
+      (IsTextOrSVGChild() || !Style().HasOutOfFlowPosition())) {
     InvalidateContainerIntrinsicLogicalWidths();
   }
 }
@@ -750,6 +751,9 @@ void LayoutObject::InvalidateContainerIntrinsicLogicalWidths() {
 
 void LayoutObject::SetNeedsCollectInlines() {
   if (NeedsCollectInlines()) {
+    return;
+  }
+  if (IsSVGChild()) [[unlikely]] {
     return;
   }
   needs_collect_inlines_ = true;
@@ -946,6 +950,31 @@ bool LayoutObject::ComputeIsAbsoluteContainer(const ComputedStyle& style,
 
 bool LayoutObject::HasInlineFragments() const {
   return false;
+}
+
+gfx::RectF LayoutObject::ObjectBoundingBox() const {
+  NOTREACHED();
+}
+
+gfx::RectF LayoutObject::StrokeBoundingBox() const {
+  NOTREACHED();
+}
+
+gfx::RectF LayoutObject::DecoratedBoundingBox() const {
+  NOTREACHED();
+}
+
+AffineTransform LayoutObject::LocalToSVGParentTransform() const {
+  return AffineTransform();
+}
+
+AffineTransform LayoutObject::LocalSVGTransform() const {
+  return AffineTransform();
+}
+
+SVGLayoutResult LayoutObject::UpdateSVGLayout(
+    const SVGLayoutInfo& layout_info) {
+  NOTREACHED();
 }
 
 uint32_t LayoutObject::FirstInlineFragmentItemIndex() const {

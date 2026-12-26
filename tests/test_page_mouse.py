@@ -119,6 +119,9 @@ class Case:
 
 _PARENTS = '<div id="grandparent"><div id="parent"><div id="child"></div></div></div>'
 
+# As Chrome for Testing 157.0.8103.79 gave them on macOS, headless, from chrome.gpuBenchmarking.pointerActionSequence() with
+# --enable-gpu-benchmarking: its synthetic mouse goes the way of a real one through the browser process, where
+# Input.dispatchMouseEvent goes around what tells the frames of other sites. No case may read what the switch adds to a page.
 CASES = {
     "an element in another": Case(
         '<div id="outer" style="left: 100px; top: 100px; width: 200px; height: 200px">'
