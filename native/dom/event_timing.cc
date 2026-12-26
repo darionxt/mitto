@@ -10,7 +10,7 @@
 
 #include "mitto/dom/event_timing.h"
 
-#include <string_view>
+#include <string>
 
 #include "mitto/dom/event.h"
 #include "mitto/dom/event_timing_queue.h"
@@ -24,7 +24,7 @@ namespace {
 
 // IsStandardEventType().
 bool IsMeasured(const Event& event) {
-  const std::u16string_view type = event.Type();
+  const std::u16string type = event.Type();
   // compositionend is measured even if untrusted, as the specification has it.
   if (type == u"compositionend") {
     return true;
