@@ -68,12 +68,12 @@ _MADE_BY_A_PAGE_OF_M9: dict[str, int | None] = {
             "style_image_not_rendered",
             "style_font",
             "style_font_unused",
-            "paint_worklet",
-            "paint_worklet_import",
-            "paint_worklet_cross_site",
         ),
         724,
     ),
+    "paint_worklet": None,
+    "paint_worklet_import": None,
+    "paint_worklet_cross_site": None,
     "css_module": None,
     "css_module_cross_site": None,
     "priority_image_in_viewport": 735,
@@ -154,7 +154,7 @@ def test_the_replay_of_a_case_of_style_or_clicks_goes_through_a_page_of_its_run_
     # So that each issue can clear its marks whether or not the others have.
     assert makers_of_each_part == {
         STYLE_IMAGES_AND_FONTS_DONE_PATH: {724},
-        STYLE_PAINT_WORKLETS_DONE_PATH: {724},
+        STYLE_PAINT_WORKLETS_DONE_PATH: {None},
         STYLE_CSS_MODULES_DONE_PATH: {None},
     }
     assert {name for name, steps in REPLAYS.items() if name in _NAMES_OF_STYLE and steps.host == CROSS_SITE_HOST} == {

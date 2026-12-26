@@ -138,6 +138,7 @@ Chrome sends `sec-ch-ua`, `sec-ch-ua-mobile` and `sec-ch-ua-platform` to everyon
 | One of those on a redirect | Keeps what it has within its page's origin. Elsewhere it loses them, and does not get them back if it returns |
 | An `iframe` | What its page's origin has asked for, to that origin alone, as a subresource, and on each hop in a navigation's way and order. Its own origin's `Accept-CH`, `Critical-CH` and frame in ALPS count for nothing, because only the outermost main frame parses them |
 | A `worker` | None: Chrome's browser asks for a worker's script with no hint |
+| A `paint_worklet` | None: Blink adds the hints to what a document fetches, and a worklet has a fetcher of its own |
 
 Over plain HTTP to a host that is not local, a request sends no client hints at all.
 
@@ -219,6 +220,7 @@ The kinds after the first four come from [the cases of documents](baselines.md#d
 | `track` | `preload_track` | None | `client_hints_script` |
 | `module_json` | `module_json` | None | `client_hints_script` |
 | `module_css` | `css_module` | None | `client_hints_script` |
+| `paint_worklet` | `paint_worklet` | None | None |
 | `prefetch` | `prefetch` | None | `client_hints_script` |
 | `xslt` | `xslt_import`, and `xslt_processing_instruction`, which does not wait as the imports do, for the priority | None | `client_hints_script` |
 | `ping` | `ping`, with `<ping-to>` and `<ping-from>` for the values of `Ping-To` and `Ping-From` | `ping`, whose `text/ping` goes with the body `PING` that the Session makes | `client_hints_fetch_post` |
@@ -660,6 +662,7 @@ The **Runtime** reads the same machine, or a page could tell that its scripts an
 | `jsHeapSizeLimit` of `performance.memory` and `console.memory` | The same memory, from which V8 works out its heap's limits ([building.md](building.md#what-chromes-renderer-sets-up-on-its-isolate)) | The Machine holds the memory that `device-memory` sends, and V8's heap follows it |
 | `devicePixelRatio`, and `resolution` in `matchMedia()` | The scale, times the zoom | The value that `dpr` sends |
 | `innerWidth`, `innerHeight`, and `width` and `height` in `matchMedia()` | The viewport | The values that `viewport-width` and `sec-ch-viewport-height` send |
+| `visualViewport.width` and `height`, the `clientWidth` and `clientHeight` of the root element, and those of a box that scrolls | The scale, by which the viewport, and a scrollbar's 15 CSS pixels, or 10 with `scrollbar-width: thin`, become whole pixels of the display. `visualViewport` gives those over the scale, which can be a fraction, such as 610.4 where `innerHeight` is 610 at 125% | The viewport of the hints holds the scrollbars, as `innerWidth` does |
 | `screen.width`, `screen.height` | The display, over the scale | Enclosed, by the function of [`src/mitto/_window.py`](../src/mitto/_window.py) that gives the work area |
 | `screen.availLeft`, `screen.availTop`, `screen.availWidth`, `screen.availHeight` | The work area | As the Machine holds it |
 | `outerWidth`, `outerHeight`, `screenX`, `screenY`, `screenLeft`, `screenTop` | The window's place and size | As the Machine holds it |

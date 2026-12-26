@@ -64,6 +64,7 @@ class RequestKind(StrEnum):
         MODULE: A module script, or what one imports.
         MODULE_JSON: A JSON module that a module imports with `with {type: "json"}`.
         MODULE_CSS: A CSS module that a module imports with `with {type: "css"}`.
+        PAINT_WORKLET: A module of a paint worklet, or what one imports.
         PREFETCH: What a link with rel="prefetch" asks for, at the lowest priority.
         XHR: A page's XMLHttpRequest.
         WORKER: The script of a dedicated worker, which the browser asks for.
@@ -101,6 +102,7 @@ class RequestKind(StrEnum):
     FAVICON = "favicon"
     MODULE_JSON = "module_json"
     MODULE_CSS = "module_css"
+    PAINT_WORKLET = "paint_worklet"
     PREFETCH = "prefetch"
     XSLT = "xslt"
     PING = "ping"

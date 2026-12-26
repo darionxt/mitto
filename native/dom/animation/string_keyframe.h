@@ -42,10 +42,12 @@
 #include <string_view>
 #include <vector>
 
+#include "base/containers/span.h"
 #include "base/memory/scoped_refptr.h"
 #include "mitto/bindings/runtime_feature_set.h"
 #include "mitto/css/css_parser_context.h"
 #include "mitto/css/css_property.h"
+#include "mitto/css/css_property_value.h"
 #include "mitto/css/css_property_value_set.h"
 #include "mitto/css/css_value.h"
 #include "mitto/dom/animation/keyframe.h"
@@ -66,13 +68,10 @@ class StringKeyframe final : public Keyframe {
                         std::u16string_view value,
                         const CssParserContext& context);
 
-  // How the text of the element runs, which says what margin-inline-start and
-  // its like are. It is horizontal and left to right to begin with.
-  void SetLogicalPropertyResolutionContext(
-      WritingDirectionMode writing_direction);
-
   // Keyframe:
-  std::vector<CssPropertyName> Properties() const override;
+  base::span<const CssPropertyValue> PropertyValues() const override;
+  bool SetLogicalPropertyResolutionContext(
+      WritingDirectionMode writing_direction) override;
   std::unique_ptr<Keyframe> Clone() const override;
   void AddScriptMembers(v8::Isolate* isolate,
                         ScriptMembers& members) const override;
@@ -128,12 +127,12 @@ class StringKeyframe final : public Keyframe {
   static bool HasLowerPriority(const Input* a, const Input* b);
 
   // Every longhand that the keyframe sets, by its physical name.
-  const CssPropertyValueSet& PropertyValues() const;
+  const CssPropertyValueSet& EnsurePropertyValues() const;
 
   InputMap inputs_;
   WritingDirectionMode writing_direction_{WritingMode::kHorizontalTb,
                                           TextDirection::kLtr};
-  // Null until PropertyValues() makes it.
+  // Null until EnsurePropertyValues() makes it.
   mutable scoped_refptr<const CssPropertyValueSet> property_values_;
 };
 

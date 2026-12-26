@@ -101,6 +101,7 @@ mitto_bindings_interfaces = [
       "reverse",
       "updatePlaybackRate",
       "persist",
+      "commitStyles",
       "id",
       "cancel",
       "finished",
@@ -325,6 +326,7 @@ mitto_bindings_interfaces = [
       "mm",
       "ms",
       "number",
+      "paintWorklet",
       "pc",
       "percent",
       "pt",
@@ -1112,6 +1114,11 @@ mitto_bindings_interfaces = [
       "getClientRects",
       "getBoundingClientRect",
       "checkVisibility",
+      "scroll",
+      "scrollTo",
+      "scrollBy",
+      "scrollTop",
+      "scrollLeft",
       "scrollWidth",
       "scrollHeight",
       "clientTop",
@@ -4116,6 +4123,13 @@ mitto_bindings_interfaces = [
       "screenLeft",
       "screenY",
       "screenTop",
+      "scrollX",
+      "pageXOffset",
+      "scrollY",
+      "pageYOffset",
+      "scroll",
+      "scrollTo",
+      "scrollBy",
       "outerWidth",
       "outerHeight",
       "devicePixelRatio",
@@ -4247,6 +4261,12 @@ mitto_bindings_interfaces = [
       "btoa",
       "reportError",
     ]
+  },
+  {
+    name = "Worklet"
+    file = "worklet"
+    made_by_known_gaps = true
+    implemented = [ "addModule" ]
   },
   {
     name = "WorkletGlobalScope"

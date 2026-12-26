@@ -1,0 +1,591 @@
+{
+ "chrome": "Chrome/157.0.8103.39, headless on Windows, over HTTP from 127.0.0.1, its scale by --force-device-scale-factor",
+ "cases": {
+  "scrollLeft and scrollTop": [
+   "0: 0,0",
+   "10: 10,10",
+   "10.4: 10,10",
+   "10.5: 11,11",
+   "10.6: 11,11",
+   "-5: 0,0",
+   "1000000: 200,150",
+   "20: 20,20",
+   "null: 0,0",
+   "undefined: 0,0",
+   "NaN: 0,0",
+   "Infinity: 0,0",
+   "-Infinity: 0,0",
+   "1e+300: 0,0"
+  ],
+  "scrollTo() and scrollBy()": [
+   "to 30,40: 30,40",
+   "to left: 5,40",
+   "to top: 5,6",
+   "to nothing: 5,6",
+   "to no argument: 5,6",
+   "to null: 5,6",
+   "to NaN: 0,50",
+   "to Infinity: 0,60",
+   "scroll(): 12,13",
+   "by 1,2: 13,15",
+   "by -5 left: 8,15",
+   "by fractions: 8,16",
+   "by NaN: 8,21",
+   "by too much: 200,150",
+   "at once: 1,2"
+  ],
+  "errors": [
+   "rejected TypeError: Failed to execute 'scrollTo' on 'Element': The provided value is not of type 'ScrollToOptions'.",
+   "rejected TypeError: Failed to execute 'scrollBy' on 'Element': The provided value is not of type 'ScrollToOptions'.",
+   "rejected TypeError: Failed to execute 'scrollTo' on 'Element': Failed to read the 'behavior' property from 'ScrollOptions': The provided value 'slow' is not a valid enum value of type ScrollBehavior.",
+   "rejected TypeError: Failed to execute 'scrollTo' on 'Window': The provided value is not of type 'ScrollToOptions'.",
+   "rejected TypeError: Failed to execute 'scrollBy' on 'Window': Failed to read the 'behavior' property from 'ScrollOptions': The provided value '' is not a valid enum value of type ScrollBehavior.",
+   "rejected TypeError: Failed to execute 'scrollTo' on 'Element': Illegal invocation"
+  ],
+  "what scrolls": [
+   "hidden: 20,30",
+   "auto: 20,30",
+   "scroll: 20,30",
+   "clip: 0,0",
+   "visible: 0,0",
+   "clip auto: 0,30",
+   "hidden visible: 20,30",
+   "visible hidden: 20,30",
+   "clip hidden: 0,30"
+  ],
+  "elements of other kinds": [
+   "contents: 0,0",
+   "inline: 0,0",
+   "inline_block: 0,30",
+   "flex: 20,0",
+   "none: 0,0"
+  ],
+  "ranges": {
+   "plain": "0,0 to 200,150",
+   "small": "0,0 to 0,0",
+   "padding": "0,0 to 200,150",
+   "rtl": "-200,0 to 0,150",
+   "vertical_rl": "-200,0 to 0,150",
+   "vertical_lr": "0,0 to 200,150",
+   "sideways_lr": "0,-150 to 200,0",
+   "row_reverse": "-200,0 to 0,0",
+   "column_reverse": "0,-200 to 0,0",
+   "fraction": "0,0 to 100,101",
+   "zoomed": "0,0 to 200,150",
+   "zoomed_content": "0,0 to 202,52"
+  },
+  "an element outside the document": [
+   "0,0",
+   "{\"interrupted\":false}"
+  ],
+  "the viewport": [
+   "scrollTo(): 10,200; 10,200; root 10,200; body 0,0; content -200; fixed 6,5; offsetTop 0",
+   "scroll(): 10,300; 10,300; root 10,300; body 0,0; content -300; fixed 6,5; offsetTop 0",
+   "scrollBy(): 15,250; 15,250; root 15,250; body 0,0; content -250; fixed 6,5; offsetTop 0",
+   "the root's scrollTop: 15,80; 15,80; root 15,80; body 0,0; content -80; fixed 6,5; offsetTop 0",
+   "the root's scrollBy(): 16,81; 16,81; root 16,81; body 0,0; content -81; fixed 6,5; offsetTop 0",
+   "the body's scrollTop: 16,81; 16,81; root 16,81; body 0,0; content -81; fixed 6,5; offsetTop 0",
+   "negative: 0,0; 0,0; root 0,0; body 0,0; content 0; fixed 6,5; offsetTop 0"
+  ],
+  "a viewport with nothing to scroll to": "0,0",
+  "quirks mode": [
+   "BackCompat body: body 40, root 0, window 40; body 40, root 0, window 40",
+   "BackCompat body: body 40, root 0, window 40; body 40, root 0, window 40",
+   "BackCompat null: body 40, root 0, window 0; body 40, root 0, window 0"
+  ],
+  "a box that goes and comes back": {
+   "display: none": "30,40",
+   "display: none, read": "30,40",
+   "display: inline-block": "30,40",
+   "overflow: visible": "30,40",
+   "overflow: clip": "30,40",
+   "an ancestor's display": "30,40",
+   "removed": "0,0",
+   "moved": "0,0",
+   "moveBefore()": "30,40"
+  },
+  "content that reaches less far": [
+   "150,80",
+   "150,80",
+   "150,0",
+   "150,0",
+   "150,120",
+   "150,50"
+  ],
+  "a viewport whose content reaches less far": [
+   "0,250",
+   "0,250",
+   "0,0",
+   "0,0"
+  ],
+  "a frame that is hidden and shown": [
+   "scroll document",
+   "scrollend document",
+   "hidden 0,0 0",
+   "scrolled 0,0",
+   "scroll document",
+   "scrollend document",
+   "shown 0,300 50"
+  ],
+  "a frame that is hidden and shown at once": [
+   "0,0",
+   "0,300",
+   "scrollend",
+   "0,300"
+  ],
+  "a frame that changes while it is hidden": [
+   "scroll",
+   "scrollend",
+   "0,0"
+  ],
+  "events of the scrolls of a task": [
+   "scrolled",
+   "scroll a",
+   "scrollend a",
+   "scroll b",
+   "scrollend b",
+   "frame 1",
+   "frame 2",
+   "frame 3"
+  ],
+  "events of the viewport and a box": [
+   "scroll a",
+   "scrollend a",
+   "scroll document",
+   "scroll window",
+   "scrollend document",
+   "scrollend window",
+   "frame 1",
+   "frame 2",
+   "frame 3"
+  ],
+  "events of scrolls that go nowhere": [
+   "frame 1",
+   "frame 2",
+   "frame 3"
+  ],
+  "events of a scroll there and back": [
+   "scroll a",
+   "scrollend a",
+   "frame 1",
+   "frame 2",
+   "frame 3"
+  ],
+  "events of a scroll from a listener": [
+   "scroll a",
+   "scrollend a",
+   "frame 1",
+   "scroll b",
+   "scrollend b",
+   "frame 2",
+   "frame 3"
+  ],
+  "events of a scroll from a frame's callback": [
+   "scroll a",
+   "scrollend a",
+   "frame 1",
+   "frame 2",
+   "frame 3"
+  ],
+  "events of content that reaches less far": [
+   "frame 1",
+   "scroll a",
+   "scrollend a",
+   "frame 2",
+   "frame 3",
+   "frame 4"
+  ],
+  "events of content that reaches less far, read at once": [
+   "0,20",
+   "frame 1",
+   "scroll a",
+   "scrollend a",
+   "frame 2",
+   "frame 3",
+   "frame 4"
+  ],
+  "events of content that reaches less far, in a box that was hidden": [
+   "frame 1",
+   "scroll a",
+   "scrollend a",
+   "frame 2",
+   "frame 3",
+   "frame 4"
+  ],
+  "a scrolled box that goes before the frame": [
+   "scroll a",
+   "scrollend a",
+   "scroll b",
+   "scrollend b",
+   "frame 1",
+   "frame 2",
+   "frame 3"
+  ],
+  "the events' members": [
+   "scroll a [object Event] false false false true 1",
+   "scroll a [object Event] false false false true 2",
+   "scrollend a [object Event] false false false true 1",
+   "scrollend a [object Event] false false false true 2",
+   "scroll #document [object Event] true false false true 1",
+   "scrollend #document [object Event] true false false true 1"
+  ],
+  "promises": {
+   "a scroll": "[object Promise] {\"interrupted\":false} true",
+   "one that goes nowhere": "[object Promise] {\"interrupted\":false} true",
+   "one by nothing": "[object Promise] {\"interrupted\":false} true",
+   "scroll()": "[object Promise] {\"interrupted\":false} true",
+   "the viewport's": "[object Promise] {\"interrupted\":false} true",
+   "a box that does not scroll": "[object Promise] {\"interrupted\":false} true"
+  },
+  "a promise settles after the script's own": [
+   "microtask",
+   "scrolled"
+  ],
+  "sticky boxes": [
+   "top 0,5 (5); held 0,20 (20); left 5,70 (70); bottom 0,90 (90)",
+   "0,30: top 0,5 (35); held 0,20 (50); left 5,40 (70); bottom 0,90 (120)",
+   "40,55: top -40,5 (60); held -40,5 (60); left 5,15 (70); bottom -40,90 (145)",
+   "150,280: top -150,5 (285); held -150,-220 (60); left 5,-210 (70); bottom -150,90 (370)",
+   "0,0: top 0,5 (5); held 0,20 (20); left 5,70 (70); bottom 0,90 (90)"
+  ],
+  "scrollbars of a box": [
+   "auto: 85x85 0,0 to 215,165",
+   "thin: 90x90 0,0 to 210,160",
+   "none: 100x100 0,0 to 200,150"
+  ],
+  "scrollbars of the viewport": {
+   "none": "visual 0,0; client off 0,0; width matches true",
+   "vertical": "visual 15,0; client off 0,0; width matches true",
+   "both": "visual 15,15; client off 0,0; width matches true",
+   "hidden": "visual 0,0; client off 0,0; width matches true",
+   "thin": "visual 10,10; client off 0,0; width matches true",
+   "no width": "visual 0,0; client off 0,0; width matches true",
+   "gutter": "visual 0,0; client off 0,0; width matches true"
+  },
+  "scrollbars of a frame": [
+   "285x135",
+   "285x135",
+   "visual 15,15; client off 0,0; width matches true"
+  ],
+  "visualViewport": [
+   "offsetLeft 0; offsetTop 0; pageLeft 0; pageTop 0; scale 1",
+   "offsetLeft 0; offsetTop 0; pageLeft 10; pageTop 200; scale 1",
+   true
+  ],
+  "visualViewport of a frame that goes": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "visualViewport's resize": [
+   "9000px",
+   "frame 1",
+   "resize visualViewport false",
+   "frame 2",
+   "frame 3",
+   "9500px",
+   "frame 1",
+   "frame 2",
+   "frame 3",
+   "0",
+   "frame 1",
+   "resize visualViewport false",
+   "frame 2",
+   "frame 3"
+  ]
+ },
+ "scales": {
+  "1.25": {
+   "scrollLeft and scrollTop": [
+    "0: 0,0",
+    "10: 10.399999618530273,10.399999618530273",
+    "10.4: 10.399999618530273,10.399999618530273",
+    "10.5: 10.399999618530273,10.399999618530273",
+    "10.6: 10.399999618530273,10.399999618530273",
+    "-5: 0,0",
+    "1000000: 200,150.39999389648438",
+    "20: 20,20",
+    "null: 0,0",
+    "undefined: 0,0",
+    "NaN: 0,0",
+    "Infinity: 0,0",
+    "-Infinity: 0,0",
+    "1e+300: 0,0"
+   ],
+   "scrollTo() and scrollBy()": [
+    "to 30,40: 30.399999618530273,40",
+    "to left: 4.800000190734863,40",
+    "to top: 4.800000190734863,6.400000095367432",
+    "to nothing: 4.800000190734863,6.400000095367432",
+    "to no argument: 4.800000190734863,6.400000095367432",
+    "to null: 4.800000190734863,6.400000095367432",
+    "to NaN: 0,50.400001525878906",
+    "to Infinity: 0,60",
+    "scroll(): 12,12.800000190734863",
+    "by 1,2: 12.800000190734863,15.199999809265137",
+    "by -5 left: 8,15.199999809265137",
+    "by fractions: 8.800000190734863,16",
+    "by NaN: 8.800000190734863,20.799999237060547",
+    "by too much: 200,150.39999389648438",
+    "at once: 0.800000011920929,2.4000000953674316"
+   ],
+   "what scrolls": [
+    "hidden: 20,30.399999618530273",
+    "auto: 20,30.399999618530273",
+    "scroll: 20,30.399999618530273",
+    "clip: 0,0",
+    "visible: 0,0",
+    "clip auto: 0,30.399999618530273",
+    "hidden visible: 20,30.399999618530273",
+    "visible hidden: 20,30.399999618530273",
+    "clip hidden: 0,30.399999618530273"
+   ],
+   "elements of other kinds": [
+    "contents: 0,0",
+    "inline: 0,0",
+    "inline_block: 0,30.399999618530273",
+    "flex: 20,0",
+    "none: 0,0"
+   ],
+   "ranges": {
+    "plain": "0,0 to 200,150.39999389648438",
+    "small": "0,0 to 0,0",
+    "padding": "0,0 to 200,150.39999389648438",
+    "rtl": "-200,0 to 0,150.39999389648438",
+    "vertical_rl": "-200,0 to 0,150.39999389648438",
+    "vertical_lr": "0,0 to 200,150.39999389648438",
+    "sideways_lr": "0,-149.60000610351562 to 200,0.800000011920929",
+    "row_reverse": "-200,0 to 0,0",
+    "column_reverse": "0,-200 to 0,0",
+    "fraction": "0,0 to 99.19999694824219,100.80000305175781",
+    "zoomed": "0,0 to 200,150",
+    "zoomed_content": "0,0 to 201.60000610351562,51.20000076293945"
+   },
+   "the viewport": [
+    "scrollTo(): 10.399999618530273,200; 10.399999618530273,200; root 10.399999618530273,200; body 0,0; content -200; fixed 6,5; offsetTop 0",
+    "scroll(): 10.399999618530273,300; 10.399999618530273,300; root 10.399999618530273,300; body 0,0; content -300; fixed 6,5; offsetTop 0",
+    "scrollBy(): 15.199999809265137,250.39999389648438; 15.199999809265137,250.39999389648438; root 15.199999809265137,250.39999389648438; body 0,0; content -250.4; fixed 6,5; offsetTop 0",
+    "the root's scrollTop: 15.199999809265137,80; 15.199999809265137,80; root 15.199999809265137,80; body 0,0; content -80; fixed 6,5; offsetTop 0",
+    "the root's scrollBy(): 16,80.80000305175781; 16,80.80000305175781; root 16,80.80000305175781; body 0,0; content -80.8; fixed 6,5; offsetTop 0",
+    "the body's scrollTop: 16,80.80000305175781; 16,80.80000305175781; root 16,80.80000305175781; body 0,0; content -80.8; fixed 6,5; offsetTop 0",
+    "negative: 0,0; 0,0; root 0,0; body 0,0; content 0; fixed 6,5; offsetTop 0"
+   ],
+   "a box that goes and comes back": {
+    "display: none": "30.399999618530273,40",
+    "display: none, read": "30.399999618530273,40",
+    "display: inline-block": "30.399999618530273,40",
+    "overflow: visible": "30.399999618530273,40",
+    "overflow: clip": "30.399999618530273,40",
+    "an ancestor's display": "30.399999618530273,40",
+    "removed": "0,0",
+    "moved": "0,0",
+    "moveBefore()": "30.399999618530273,40"
+   },
+   "content that reaches less far": [
+    "150.39999389648438,80",
+    "150.39999389648438,80",
+    "150.39999389648438,0",
+    "150.39999389648438,0",
+    "150.39999389648438,120",
+    "150.39999389648438,50.400001525878906"
+   ],
+   "a viewport whose content reaches less far": [
+    "0,249.60000610351562",
+    "0,249.60000610351562",
+    "0,0",
+    "0,0"
+   ],
+   "a frame that is hidden and shown": [
+    "scroll document",
+    "scrollend document",
+    "hidden 0,0 0",
+    "scrolled 0,0",
+    "scroll document",
+    "scrollend document",
+    "shown 0,300 50.400001525878906"
+   ],
+   "sticky boxes": [
+    "top 0,5 (5); held 0,20 (20); left 5,70 (70); bottom 0,90 (90)",
+    "0,30.399999618530273: top 0,5 (35); held 0,20 (50); left 5,39.6 (70); bottom 0,90 (120)",
+    "40,55.20000076293945: top -40,5 (60); held -40,4.8 (60); left 5,14.8 (70); bottom -40,90 (145)",
+    "150.39999389648438,280: top -150.4,5 (285); held -150.4,-220 (60); left 5,-210 (70); bottom -150.4,90 (370)",
+    "0,0: top 0,5 (5); held 0,20 (20); left 5,70 (70); bottom 0,90 (90)"
+   ],
+   "scrollbars of a box": [
+    "auto: 85x85 0,0 to 215.1999969482422,165.60000610351562",
+    "thin: 90x90 0,0 to 210.39999389648438,160.8000030517578",
+    "none: 100x100 0,0 to 200,150.39999389648438"
+   ],
+   "scrollbars of the viewport": {
+    "none": "visual 0,0; client off 0,0; width matches true",
+    "vertical": "visual 19,0; client off 0,0; width matches true",
+    "both": "visual 19,19; client off 0,0; width matches true",
+    "hidden": "visual 0,0; client off 0,0; width matches true",
+    "thin": "visual 13,13; client off 0,0; width matches true",
+    "no width": "visual 0,0; client off 0,0; width matches true",
+    "gutter": "visual 0,0; client off 0,0; width matches true"
+   },
+   "scrollbars of a frame": [
+    "285x135",
+    "285x135",
+    "visual 19,19; client off 0,0; width matches true"
+   ],
+   "visualViewport": [
+    "offsetLeft 0; offsetTop 0; pageLeft 0; pageTop 0; scale 1",
+    "offsetLeft 0; offsetTop 0; pageLeft 10.399999618530273; pageTop 200; scale 1",
+    true
+   ]
+  },
+  "1.5": {
+   "scrollLeft and scrollTop": [
+    "0: 0,0",
+    "10: 10,10",
+    "10.4: 10.666666984558105,10.666666984558105",
+    "10.5: 10.666666984558105,10.666666984558105",
+    "10.6: 10.666666984558105,10.666666984558105",
+    "-5: 0,0",
+    "1000000: 200,150",
+    "20: 20,20",
+    "null: 0,0",
+    "undefined: 0,0",
+    "NaN: 0,0",
+    "Infinity: 0,0",
+    "-Infinity: 0,0",
+    "1e+300: 0,0"
+   ],
+   "scrollTo() and scrollBy()": [
+    "to 30,40: 30,40",
+    "to left: 5.333333492279053,40",
+    "to top: 5.333333492279053,6",
+    "to nothing: 5.333333492279053,6",
+    "to no argument: 5.333333492279053,6",
+    "to null: 5.333333492279053,6",
+    "to NaN: 0,50",
+    "to Infinity: 0,60",
+    "scroll(): 12,13.333333015441895",
+    "by 1,2: 13.333333015441895,15.333333015441895",
+    "by -5 left: 8.666666984558105,15.333333015441895",
+    "by fractions: 9.333333015441895,16",
+    "by NaN: 9.333333015441895,21.33333396911621",
+    "by too much: 200,150",
+    "at once: 1.3333333730697632,2"
+   ],
+   "ranges": {
+    "plain": "0,0 to 200,150",
+    "small": "0,0 to 0,0",
+    "padding": "0,0 to 200,150",
+    "rtl": "-200,0 to 0,150",
+    "vertical_rl": "-200,0 to 0,150",
+    "vertical_lr": "0,0 to 200,150",
+    "sideways_lr": "0,-150 to 200,0",
+    "row_reverse": "-200,0 to 0,0",
+    "column_reverse": "0,-200 to 0,0",
+    "fraction": "0,0 to 99.33333587646484,101.33333587646484",
+    "zoomed": "0,0 to 200,150",
+    "zoomed_content": "0,0 to 201.3333282470703,51.33333206176758"
+   },
+   "the viewport": [
+    "scrollTo(): 10,200; 10,200; root 10,200; body 0,0; content -200; fixed 6,5; offsetTop 0",
+    "scroll(): 10,300; 10,300; root 10,300; body 0,0; content -300; fixed 6,5; offsetTop 0",
+    "scrollBy(): 15.333333015441895,250; 15.333333015441895,250; root 15.333333015441895,250; body 0,0; content -250; fixed 6,5; offsetTop 0",
+    "the root's scrollTop: 15.333333015441895,80; 15.333333015441895,80; root 15.333333015441895,80; body 0,0; content -80; fixed 6,5; offsetTop 0",
+    "the root's scrollBy(): 16.66666603088379,81.33333587646484; 16.66666603088379,81.33333587646484; root 16.66666603088379,81.33333587646484; body 0,0; content -81.333; fixed 6,5; offsetTop 0",
+    "the body's scrollTop: 16.66666603088379,81.33333587646484; 16.66666603088379,81.33333587646484; root 16.66666603088379,81.33333587646484; body 0,0; content -81.333; fixed 6,5; offsetTop 0",
+    "negative: 0,0; 0,0; root 0,0; body 0,0; content 0; fixed 6,5; offsetTop 0"
+   ],
+   "sticky boxes": [
+    "top 0,5 (5); held 0,20 (20); left 5,70 (70); bottom 0,90 (90)",
+    "0,30: top 0,5 (35); held 0,20 (50); left 5,40 (70); bottom 0,90 (120)",
+    "40,55.33333206176758: top -40,5 (60); held -40,4.667 (60); left 5,14.667 (70); bottom -40,90 (145)",
+    "150,280: top -150,5 (285); held -150,-220 (60); left 5,-210 (70); bottom -150,90 (370)",
+    "0,0: top 0,5 (5); held 0,20 (20); left 5,70 (70); bottom 0,90 (90)"
+   ],
+   "scrollbars of a box": [
+    "auto: 85x85 0,0 to 215.3333282470703,165.3333282470703",
+    "thin: 90x90 0,0 to 210,160",
+    "none: 100x100 0,0 to 200,150"
+   ],
+   "scrollbars of the viewport": {
+    "none": "visual 0,0; client off 0,0; width matches true",
+    "vertical": "visual 23,0; client off 0,0; width matches true",
+    "both": "visual 23,23; client off 0,0; width matches true",
+    "hidden": "visual 0,0; client off 0,0; width matches true",
+    "thin": "visual 15,15; client off 0,0; width matches true",
+    "no width": "visual 0,0; client off 0,0; width matches true",
+    "gutter": "visual 0,0; client off 0,0; width matches true"
+   },
+   "scrollbars of a frame": [
+    "285x135",
+    "285x135",
+    "visual 23,23; client off 0,0; width matches true"
+   ]
+  },
+  "2": {
+   "scrollLeft and scrollTop": [
+    "0: 0,0",
+    "10: 10,10",
+    "10.4: 10.5,10.5",
+    "10.5: 10.5,10.5",
+    "10.6: 10.5,10.5",
+    "-5: 0,0",
+    "1000000: 200,150",
+    "20: 20,20",
+    "null: 0,0",
+    "undefined: 0,0",
+    "NaN: 0,0",
+    "Infinity: 0,0",
+    "-Infinity: 0,0",
+    "1e+300: 0,0"
+   ],
+   "scrollTo() and scrollBy()": [
+    "to 30,40: 30,40",
+    "to left: 5,40",
+    "to top: 5,6",
+    "to nothing: 5,6",
+    "to no argument: 5,6",
+    "to null: 5,6",
+    "to NaN: 0,50",
+    "to Infinity: 0,60",
+    "scroll(): 12,13",
+    "by 1,2: 13,15",
+    "by -5 left: 8,15",
+    "by fractions: 8.5,15.5",
+    "by NaN: 8.5,20.5",
+    "by too much: 200,150",
+    "at once: 1,2"
+   ],
+   "ranges": {
+    "plain": "0,0 to 200,150",
+    "small": "0,0 to 0,0",
+    "padding": "0,0 to 200,150",
+    "rtl": "-200,0 to 0,150",
+    "vertical_rl": "-200,0 to 0,150",
+    "vertical_lr": "0,0 to 200,150",
+    "sideways_lr": "0,-150 to 200,0",
+    "row_reverse": "-200,0 to 0,0",
+    "column_reverse": "0,-200 to 0,0",
+    "fraction": "0,0 to 100,101",
+    "zoomed": "0,0 to 200,150",
+    "zoomed_content": "0,0 to 201.5,51.5"
+   },
+   "scrollbars of the viewport": {
+    "none": "visual 0,0; client off 0,0; width matches true",
+    "vertical": "visual 30,0; client off 0,0; width matches true",
+    "both": "visual 30,30; client off 0,0; width matches true",
+    "hidden": "visual 0,0; client off 0,0; width matches true",
+    "thin": "visual 20,20; client off 0,0; width matches true",
+    "no width": "visual 0,0; client off 0,0; width matches true",
+    "gutter": "visual 0,0; client off 0,0; width matches true"
+   },
+   "scrollbars of a frame": [
+    "285x135",
+    "285x135",
+    "visual 30,30; client off 0,0; width matches true"
+   ]
+  }
+ }
+}

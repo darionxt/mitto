@@ -235,7 +235,8 @@ LocalSchemeFetch::Answer LocalSchemeFetch::AnswerBlocked() {
 // static
 void LocalSchemeFetch::Start(Answer answer,
                              std::unique_ptr<FetchClient> client,
-                             ExecutionContext& context) {
+                             ExecutionContext& context,
+                             bool of_worklet) {
   auto* const fetch =
       new LocalSchemeFetch(std::move(answer), std::move(client), context);
   fetch->client_->OnStarted(*fetch);
@@ -245,8 +246,11 @@ void LocalSchemeFetch::Start(Answer answer,
       base::BindOnce(&LocalSchemeFetch::OnContextDestroyed,
                      fetch->weak_factory_.GetWeakPtr()));
   // A frame that goes fails a fetch() of it first, as Chrome does.
-  fetch->stop_loading_callback_ = context.AddStopLoadingCallback(base::BindOnce(
-      &LocalSchemeFetch::OnStopLoading, fetch->weak_factory_.GetWeakPtr()));
+  if (!of_worklet) {
+    fetch->stop_loading_callback_ = context.AddStopLoadingCallback(
+        base::BindOnce(&LocalSchemeFetch::OnStopLoading,
+                       fetch->weak_factory_.GetWeakPtr()));
+  }
   if (fetch->answer_.from_browser) {
     // The browser hears of the request from one task, and answers in another.
     fetch->Post(&LocalSchemeFetch::PostRespond);
@@ -265,7 +269,9 @@ LocalSchemeFetch::LocalSchemeFetch(Answer answer,
 LocalSchemeFetch::~LocalSchemeFetch() {
   if (ExecutionContext* const context = context_.Get()) {
     context->RemoveContextDestroyedCallback(context_destroyed_callback_);
-    context->RemoveStopLoadingCallback(stop_loading_callback_);
+    if (stop_loading_callback_) {
+      context->RemoveStopLoadingCallback(*stop_loading_callback_);
+    }
   }
 }
 

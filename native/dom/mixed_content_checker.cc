@@ -310,8 +310,13 @@ bool ShouldAutoupgrade(ExecutionContext& context,
   return true;
 }
 
-// The rewrite of UpgradeInsecureRequest(): https:, and 443 for port 80.
+// The rewrite of UpgradeInsecureRequest(): https:, and 443 for port 80, of an
+// http: URL that is not potentially trustworthy.
 GURL UpgradedUrl(const GURL& url) {
+  if (!url.SchemeIs(url::kHttpScheme) ||
+      network::IsUrlPotentiallyTrustworthy(url)) {
+    return url;
+  }
   GURL::Replacements replacements;
   replacements.SetSchemeStr(url::kHttpsScheme);
   if (url.IntPort() == 80) {
@@ -377,10 +382,31 @@ bool MixedContentChecker::UpgradeInsecureRequest(ExecutionContext& context,
                "no-more-mixed-messages-about-https.html"}));
     }
   }
-  if (url.SchemeIs(url::kHttpScheme) &&
-      !network::IsUrlPotentiallyTrustworthy(url)) {
-    url = UpgradedUrl(url);
+  url = UpgradedUrl(url);
+  return true;
+}
+
+// static
+bool MixedContentChecker::ShouldBlockFetchOfWorklet(
+    const Window& window,
+    ContentSecurityPolicy& csp,
+    const GURL& url_before_redirects,
+    const GURL& url) {
+  if (!window.HttpsStateModern() || !IsInsecureUrl(url)) {
+    return false;
   }
+  csp.ReportMixedContent(url_before_redirects);
+  return true;
+}
+
+// static
+bool MixedContentChecker::UpgradeInsecureRequestOfWorklet(
+    uint8_t insecure_request_policy,
+    GURL& url) {
+  if ((insecure_request_policy & kUpgradeInsecureRequests) == 0) {
+    return false;
+  }
+  url = UpgradedUrl(url);
   return true;
 }
 

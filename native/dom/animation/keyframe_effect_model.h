@@ -26,8 +26,14 @@
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
+// Copyright 2014 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file of Chromium's source tree.
+//
 // The keyframes of an effect, and what they set at a time of an iteration.
 //
+// Upstream: third_party/blink/renderer/core/animation/interpolation_effect.h
+// Upstream: third_party/blink/renderer/core/animation/interpolation_effect.cc
 // Upstream: third_party/blink/renderer/core/animation/keyframe_effect_model.h
 // Upstream: third_party/blink/renderer/core/animation/keyframe_effect_model.cc
 
@@ -35,11 +41,15 @@
 #define MITTO_DOM_ANIMATION_KEYFRAME_EFFECT_MODEL_H_
 
 #include <memory>
+#include <optional>
 #include <vector>
 
 #include "mitto/css/css_property.h"
 #include "mitto/dom/animation/effect_model.h"
 #include "mitto/dom/animation/keyframe.h"
+#include "mitto/style/interpolation/interpolation.h"
+#include "mitto/style/timing_function.h"
+#include "mitto/style/writing_direction_mode.h"
 
 namespace mitto {
 
@@ -59,10 +69,22 @@ class KeyframeEffectModel final {
   void SetFrames(KeyframeVector keyframes);
 
   CompositeOperation Composite() const { return composite_; }
-  void SetComposite(CompositeOperation composite) { composite_ = composite; }
+  void SetComposite(CompositeOperation composite);
+
+  // Keyframe::SetLogicalPropertyResolutionContext() of every keyframe. Returns
+  // whether that changed one.
+  bool SetLogicalPropertyResolutionContext(
+      WritingDirectionMode writing_direction);
 
   // The properties of every keyframe that can be reached, each once.
   std::vector<CssPropertyName> Properties() const;
+
+  // What the keyframes do to each of the properties at `progress`, which may
+  // be before 0 or after 1. `limit_direction` says which value an easing has
+  // where it jumps.
+  std::vector<Interpolation> Sample(
+      double progress,
+      TimingFunction::LimitDirection limit_direction) const;
 
   std::unique_ptr<KeyframeEffectModel> Clone() const;
 
@@ -74,10 +96,23 @@ class KeyframeEffectModel final {
       const KeyframeVector& keyframes);
 
  private:
+  // A part of the iteration in which one property goes from the value of a
+  // keyframe to that of the next: Blink's InterpolationRecord.
+  struct Interval;
+  // What the keyframes set one property to.
+  struct PropertyKeyframe;
+
   void ResolveComputedOffsets();
+  const std::vector<Interval>& EnsureIntervals() const;
+  static void AddIntervals(const CssPropertyName& property,
+                           std::vector<PropertyKeyframe> keyframes,
+                           const TimingFunction& easing_at_start,
+                           std::vector<Interval>& intervals);
 
   KeyframeVector keyframes_;
   CompositeOperation composite_;
+  // Nullopt until EnsureIntervals() works them out.
+  mutable std::optional<std::vector<Interval>> intervals_;
 };
 
 }  // namespace mitto
