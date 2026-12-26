@@ -6,10 +6,13 @@
 
 #include "mitto/dom/typing_command.h"
 
+#include <string>
+
 #include "mitto/dom/document.h"
 #include "mitto/dom/edit_command.h"
 #include "mitto/dom/editor.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/frame_selection.h"
 #include "mitto/dom/html_element.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/position.h"
@@ -20,6 +23,17 @@
 #include "mitto/test/unit_test.h"
 
 namespace mitto {
+namespace {
+
+void InsertText(const SelectedDocument& document, const std::u16string& text) {
+  EditingState editing_state;
+  TypingCommand::InsertText(
+      *document, text, document->EnsureFrameSelection().GetSelectionInDomTree(),
+      editing_state);
+  EXPECT_FALSE(editing_state.IsAborted());
+}
+
+}  // namespace
 
 // http://crbug.com/1322746
 TEST(TypingCommandTest, DeleteInsignificantText) {
@@ -87,6 +101,34 @@ TEST(TypingCommandTest, KeysOfAKindAreOneEdit) {
   editor.Undo();
   EXPECT_EQ(document.Markup(), "<p>abcd|efgh</p>");
   EXPECT_FALSE(editor.CanUndo());
+}
+
+// Each line ending is one line feed, and those part paragraphs.
+TEST(TypingCommandTest, InsertTextNormalizesLineEndings) {
+  for (const char16_t* const text : {u"a\nb\nc", u"a\r\nb\nc", u"a\rb\r\nc"}) {
+    const SelectedDocument document(u"<div contenteditable>|</div>");
+    InsertText(document, text);
+    EXPECT_EQ(document.Markup(), "<div>a<div>b</div><div>c|</div></div>");
+    // Ensure undo works correctly after CRLF normalization
+    document->EnsureEditor().Undo();
+    EXPECT_EQ(document.Markup(), "<div>|</div>");
+  }
+}
+
+TEST(TypingCommandTest, TextAndLinesAreOneEdit) {
+  const SelectedDocument document(u"<div contenteditable><p>|<br></p></div>");
+  Editor& editor = document->EnsureEditor();
+  InsertText(document, u"a");
+  InsertText(document, u"b");
+  EXPECT_EQ(document.Markup(), "<div><p>ab|</p></div>");
+  EXPECT_TRUE(TypingCommand::InsertParagraphSeparator(*document));
+  InsertText(document, u"c");
+  EXPECT_EQ(document.Markup(), "<div><p>ab</p><p>c|</p></div>");
+  editor.Undo();
+  EXPECT_EQ(document.Markup(), "<div><p>|<br></p></div>");
+  EXPECT_FALSE(editor.CanUndo());
+  editor.Redo();
+  EXPECT_EQ(document.Markup(), "<div><p>ab</p><p>c|</p></div>");
 }
 
 TEST(TypingCommandTest, AnotherSelectionEndsTyping) {
