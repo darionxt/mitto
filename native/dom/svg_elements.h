@@ -36,11 +36,18 @@
 #include <string>
 #include <string_view>
 
+#include "mitto/css/svg_path.h"
 #include "mitto/dom/script_element_base.h"
 #include "mitto/dom/svg_element.h"
+#include "mitto/geometry/affine_transform.h"
+#include "ui/gfx/geometry/rect_f.h"
+#include "ui/gfx/geometry/size_f.h"
+#include "ui/gfx/geometry/vector2d_f.h"
 #include "v8/include/cppgc/member.h"
 
 namespace mitto {
+
+class Path;
 
 class SVGAnimationElement : public SVGElement {
  public:
@@ -101,18 +108,33 @@ class SVGGraphicsElement : public SVGElement {
 
   // The members of the interface.
   SVGAnimatedTransformList* Transform();
+  SVGRect* GetBBoxFromJavascript();
+  SVGMatrix* GetCTM();
+  SVGMatrix* GetScreenCTM();
+  SVGElement* NearestViewportElement() const;
+  SVGElement* FarthestViewportElement() const;
 
   // Element's: one that is rendered can have the focus with a listener of a
   // focus event, or for what makes any element focusable.
   FocusableState SupportsFocus() const override;
 
+  // Blink's IsNonRendered(): its box is in one that does not show what it
+  // holds, such as that of defs. It says nothing of an element with no box.
+  bool IsNonRendered() const;
+
+  // SVGElement:
+  bool IsValid() override;
+  bool IsSVGGraphicsElement() const override;
+  AffineTransform LocalCoordinateSpaceTransform(CTMScope scope) override;
+
  protected:
   SVGGraphicsElement(Document& document, const std::u16string& local_name);
 
-  // Blink's IsNonRendered(): it has no box, or one inside a hidden
-  // container. Only an outermost svg has a box in a Page
-  // (layout_object_factory.cc).
-  bool IsNonRendered() const { return !GetLayoutObject(); }
+  // SVGElement:
+  void SvgAttributeChanged(const QualifiedName& name) override;
+
+ private:
+  AffineTransform ComputeCTM(CTMScope scope);
 };
 
 class SVGGeometryElement : public SVGGraphicsElement {
@@ -121,9 +143,23 @@ class SVGGeometryElement : public SVGGraphicsElement {
 
   // The members of the interface.
   SVGAnimatedNumber* PathLength();
+  virtual float GetTotalLength(bindings::ExceptionState& exception_state);
+  virtual SVGPoint* GetPointAtLength(float length,
+                                     bindings::ExceptionState& exception_state);
+
+  // Its outline in its own coordinates, by its computed style and its box.
+  virtual Path AsPath() = 0;
+  // Whether its box has to take its outline again for a new size of the
+  // viewport. Boxes that find out from the style do not ask.
+  virtual bool PathDependsOnViewport();
 
  protected:
   SVGGeometryElement(Document& document, const std::u16string& local_name);
+
+  // SVGElement:
+  void SvgAttributeChanged(const QualifiedName& name) override;
+  // Whether the element's outline goes by the attribute.
+  virtual bool IsGeometryAttribute(std::u16string_view local_name) const = 0;
 };
 
 class SVGTextContentElement : public SVGGraphicsElement {
@@ -218,6 +254,12 @@ class SVGCircleElement final : public SVGGeometryElement {
   SVGAnimatedLength* Cx();
   SVGAnimatedLength* Cy();
   SVGAnimatedLength* R();
+
+  // SVGGeometryElement:
+  Path AsPath() override;
+
+ protected:
+  bool IsGeometryAttribute(std::u16string_view local_name) const override;
 };
 
 class SVGClipPathElement final : public SVGElement {
@@ -231,6 +273,9 @@ class SVGClipPathElement final : public SVGElement {
   // The members of the interface.
   SVGAnimatedEnumeration* ClipPathUnits();
   SVGAnimatedTransformList* Transform();
+
+  // SVGElement:
+  AffineTransform LocalCoordinateSpaceTransform(CTMScope scope) override;
 };
 
 class SVGDefsElement final : public SVGGraphicsElement {
@@ -266,6 +311,12 @@ class SVGEllipseElement final : public SVGGeometryElement {
   SVGAnimatedLength* Cy();
   SVGAnimatedLength* Rx();
   SVGAnimatedLength* Ry();
+
+  // SVGGeometryElement:
+  Path AsPath() override;
+
+ protected:
+  bool IsGeometryAttribute(std::u16string_view local_name) const override;
 };
 
 class SVGFEBlendElement final : public SVGFilterPrimitiveStandardAttributes {
@@ -665,6 +716,13 @@ class SVGLineElement final : public SVGGeometryElement {
   SVGAnimatedLength* Y1();
   SVGAnimatedLength* X2();
   SVGAnimatedLength* Y2();
+
+  // SVGGeometryElement:
+  Path AsPath() override;
+  bool PathDependsOnViewport() override;
+
+ protected:
+  bool IsGeometryAttribute(std::u16string_view local_name) const override;
 };
 
 class SVGLinearGradientElement final : public SVGGradientElement {
@@ -728,6 +786,9 @@ class SVGMaskElement final : public SVGElement {
   SVGAnimatedLength* Height();
   SVGAnimatedEnumeration* MaskUnits();
   SVGAnimatedEnumeration* MaskContentUnits();
+
+  // SVGElement:
+  bool IsValid() override;
 };
 
 class SVGMetadataElement final : public SVGElement {
@@ -746,6 +807,20 @@ class SVGPathElement final : public SVGGeometryElement {
   explicit SVGPathElement(Document& document);
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
+
+  // SVGGeometryElement:
+  float GetTotalLength(bindings::ExceptionState& exception_state) override;
+  SVGPoint* GetPointAtLength(
+      float length,
+      bindings::ExceptionState& exception_state) override;
+  Path AsPath() override;
+
+ protected:
+  bool IsGeometryAttribute(std::u16string_view local_name) const override;
+
+ private:
+  // The data of its `d`, from the style, or without one the attribute.
+  SvgPath PathData() const;
 };
 
 class SVGPatternElement final : public SVGElement {
@@ -764,6 +839,9 @@ class SVGPatternElement final : public SVGElement {
   SVGAnimatedEnumeration* PatternUnits();
   SVGAnimatedEnumeration* PatternContentUnits();
   SVGAnimatedTransformList* PatternTransform();
+
+  // SVGElement:
+  bool IsValid() override;
 };
 
 class SVGPolygonElement final : public SVGGeometryElement {
@@ -777,6 +855,12 @@ class SVGPolygonElement final : public SVGGeometryElement {
   // The members of the interface.
   SVGPointList* PointsFromJavascript();
   SVGPointList* AnimatedPoints();
+
+  // SVGGeometryElement:
+  Path AsPath() override;
+
+ protected:
+  bool IsGeometryAttribute(std::u16string_view local_name) const override;
 };
 
 class SVGPolylineElement final : public SVGGeometryElement {
@@ -790,6 +874,12 @@ class SVGPolylineElement final : public SVGGeometryElement {
   // The members of the interface.
   SVGPointList* PointsFromJavascript();
   SVGPointList* AnimatedPoints();
+
+  // SVGGeometryElement:
+  Path AsPath() override;
+
+ protected:
+  bool IsGeometryAttribute(std::u16string_view local_name) const override;
 };
 
 class SVGRadialGradientElement final : public SVGGradientElement {
@@ -824,6 +914,12 @@ class SVGRectElement final : public SVGGeometryElement {
   SVGAnimatedLength* Height();
   SVGAnimatedLength* Rx();
   SVGAnimatedLength* Ry();
+
+  // SVGGeometryElement:
+  Path AsPath() override;
+
+ protected:
+  bool IsGeometryAttribute(std::u16string_view local_name) const override;
 };
 
 class SVGSVGElement final : public SVGGraphicsElement {
@@ -831,14 +927,19 @@ class SVGSVGElement final : public SVGGraphicsElement {
   static SVGSVGElement* Create(Document& document);
 
   explicit SVGSVGElement(Document& document);
+  ~SVGSVGElement() override;
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
+  void Trace(cppgc::Visitor* visitor) const override;
 
   // The members of the interface.
   SVGAnimatedLength* X();
   SVGAnimatedLength* Y();
   SVGAnimatedLength* Width();
   SVGAnimatedLength* Height();
+  float CurrentScale() const;
+  void SetCurrentScale(float scale);
+  SVGPoint* CurrentTranslateFromJavascript();
   SVGAngle* CreateSVGAngle();
   SVGLength* CreateSVGLength();
   SVGNumber* CreateSVGNumber();
@@ -847,6 +948,28 @@ class SVGSVGElement final : public SVGGraphicsElement {
   SVGRect* CreateSVGRect();
   SVGTransform* CreateSVGTransform();
   SVGTransform* CreateSVGTransformFromMatrix(SVGMatrix* matrix);
+
+  // Its natural size, of each axis whose attribute is no percentage.
+  std::optional<float> IntrinsicWidth();
+  std::optional<float> IntrinsicHeight();
+  // The viewBox, or an empty rect for none.
+  gfx::RectF CurrentViewBoxRect();
+  AffineTransform ViewBoxToViewTransform(const gfx::SizeF& viewport_size);
+  gfx::Vector2dF CurrentTranslateOffset() const;
+  // currentScale or currentTranslate has changed.
+  void UpdateUserTransform();
+
+  // SVGElement:
+  bool SelfHasRelativeLengths() override;
+  AffineTransform LocalCoordinateSpaceTransform(CTMScope scope) override;
+
+ protected:
+  void SvgAttributeChanged(const QualifiedName& name) override;
+
+ private:
+  float current_scale_ = 1;
+  // Null until a page reads it.
+  cppgc::Member<SVGPoint> current_translate_;
 };
 
 // SVG's script element, which its ScriptLoader prepares as it does the HTML

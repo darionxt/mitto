@@ -8,6 +8,7 @@
 #include <cmath>
 
 #include "base/check_op.h"
+#include "base/numerics/safe_conversions.h"
 #include "mitto/geometry/float_rounded_rect.h"
 #include "third_party/skia/include/core/SkRRect.h"
 #include "third_party/skia/include/core/SkRect.h"
@@ -55,9 +56,16 @@ std::array<gfx::Vector2dF, 3> ApproximateSuperellipseHalfCornerAsBezierCurve(
   return {p1, p2, p3};
 }
 
+// The nearest scalar that is finite, and 0 for NaN.
+SkScalar ToSkScalar(double value) {
+  return base::saturated_cast<SkScalar>(value);
+}
+
 }  // namespace
 
 PathBuilder::PathBuilder() = default;
+
+PathBuilder::PathBuilder(const Path& path) : builder_(path.GetSkPath()) {}
 PathBuilder::~PathBuilder() = default;
 
 Path PathBuilder::Finalize() {
@@ -178,6 +186,14 @@ PathBuilder& PathBuilder::SetFillType(SkPathFillType fill_type) {
 PathBuilder& PathBuilder::Transform(const SkMatrix& transform) {
   builder_.transform(transform);
   return *this;
+}
+
+PathBuilder& PathBuilder::Transform(const AffineTransform& transform) {
+  // AffineTransform::ToSkMatrix().
+  return Transform(SkMatrix::MakeAll(
+      ToSkScalar(transform.A()), ToSkScalar(transform.C()),
+      ToSkScalar(transform.E()), ToSkScalar(transform.B()),
+      ToSkScalar(transform.D()), ToSkScalar(transform.F()), 0, 0, 1));
 }
 
 }  // namespace mitto

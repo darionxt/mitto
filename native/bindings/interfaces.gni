@@ -3427,6 +3427,8 @@ mitto_bindings_interfaces = [
     header = "svg_elements"
     implemented = [
       "pathLength",
+      "getTotalLength",
+      "getPointAtLength",
     ]
   },
   {
@@ -3448,6 +3450,11 @@ mitto_bindings_interfaces = [
       "requiredExtensions",
       "systemLanguage",
       "transform",
+      "nearestViewportElement",
+      "farthestViewportElement",
+      "getBBox",
+      "getCTM",
+      "getScreenCTM",
     ]
   },
   {
@@ -3668,6 +3675,8 @@ mitto_bindings_interfaces = [
       "createSVGMatrix",
       "createSVGTransform",
       "createSVGTransformFromMatrix",
+      "currentScale",
+      "currentTranslate",
     ]
   },
   {
