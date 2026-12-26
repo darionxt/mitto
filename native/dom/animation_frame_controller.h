@@ -93,6 +93,7 @@ namespace mitto {
 class DocumentAnimations;
 class Event;
 class EventTarget;
+class FrameScrolling;
 class PageAnimator;
 
 class AnimationFrameController {
@@ -189,6 +190,13 @@ class AnimationFrameController {
   // before the next. The document's animation clock takes the frame's time, and
   // keeps it until LetAnimationClockMoveOn().
   void UpdateAnimationTime(base::TimeTicks frame_time);
+  // The time of the frame that runs, or of the last one, not coarsened.
+  base::TimeTicks FrameTime() const { return frame_time_; }
+  // What Chrome's compositor scrolled since the last frame, which the main
+  // thread hears of with the frame, before its steps.
+  void ApplyCompositorScrolls();
+  // UpdateAnimationsForDocument(): the smooth scrolls of the main thread.
+  void ServiceScrollAnimations();
   // ScriptedAnimationController::DispatchEvents() with a filter: the events
   // of `step` that wait now fire, and the rest wait on.
   enum class EventStep {
@@ -219,6 +227,8 @@ class AnimationFrameController {
   struct QueuedEvent;
   struct WorkerFrame;
 
+  // What scrolls in the window's document, or null while nothing has.
+  FrameScrolling* GetFrameScrolling() const;
   // The animator of the page of the window's frame, or null for a worker's
   // controller and a window with no frame.
   PageAnimator* GetPageAnimator() const;
@@ -255,6 +265,8 @@ class AnimationFrameController {
   // When the window's document could first have a frame, and in which task.
   base::TimeTicks rendering_begin_;
   uint32_t task_of_rendering_begin_ = 0;
+  // FrameTime().
+  base::TimeTicks frame_time_;
   base::WeakPtrFactory<AnimationFrameController> weak_factory_{this};
 };
 

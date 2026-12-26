@@ -493,7 +493,7 @@ LayoutObject* FirstLetterPseudoElement::CreateLayoutObject(
 }
 
 scoped_refptr<const ComputedStyle>
-FirstLetterPseudoElement::CustomStyleForLayoutObject() {
+FirstLetterPseudoElement::CustomStyleForLayoutObject(StyleEngine& engine) {
   LayoutObject* const first_letter_text =
       FirstLetterPseudoElement::FirstLetterTextLayoutObject(*this);
   if (!first_letter_text) {
@@ -501,7 +501,7 @@ FirstLetterPseudoElement::CustomStyleForLayoutObject() {
   }
   DCHECK(first_letter_text->Parent());
   auto& originating_element = static_cast<Element&>(*BoxState().parent);
-  return GetDocument().GetStyleEngine()->StyleForPseudoElement(
+  return engine.StyleForPseudoElement(
       originating_element, GetPseudoId(),
       first_letter_text->Parent()->FirstLineStyleRef());
 }
