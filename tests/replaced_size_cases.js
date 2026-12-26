@@ -209,6 +209,54 @@
       return number(range.getBoundingClientRect().left - $("a").getBoundingClientRect().left);
     });
   }
+  // Blink's image of a cross-fade tells only the first of the boxes that show it that its images are there.
+  const fade = `-webkit-cross-fade(url(${large}), url(${small}), 50%)`;
+  const turn = async () => {
+    work.append(Object.assign(document.createElement("style"), { textContent: "#work * { image-orientation: none }" }));
+    await settle();
+  };
+  await run("cross-fade: two elements of one rule", async () => {
+    await build(`<style>.x { content: ${fade} }</style><b id=a class=x>x</b><b id=b class=x>x</b>`);
+    const before = `${size()} ${size($("b"))}`;
+    await turn();
+    return `${before} ${size()} ${size($("b"))}`;
+  });
+  await run("cross-fade: two elements of rules of their own", async () => {
+    await build(`<style>#a { content: ${fade} } #b { content: ${fade} }</style><b id=a>x</b><b id=b>x</b>`);
+    return `${size()} ${size($("b"))}`;
+  });
+  await run("cross-fade: a pseudo-element with a text before it", async () => {
+    await build(`<style>#a::before { content: "" ${fade} }</style><div id=a style="width: max-content"></div>`);
+    return number($("a").getBoundingClientRect().width);
+  });
+  await run("cross-fade: a pseudo-element with another style", async () => {
+    await build(`<style>#a::before { content: ${fade} }</style><div id=a style="width: max-content"></div>`);
+    const before = number($("a").getBoundingClientRect().width);
+    work.append(Object.assign(document.createElement("style"), { textContent: "#a::before { image-orientation: none }" }));
+    await settle();
+    return `${before} ${number($("a").getBoundingClientRect().width)}`;
+  });
+  await run("cross-fade: two markers of one list", async () => {
+    await build(`<ul style="margin: 0; padding: 0; list-style: inside ${fade}"><li id=a>x<li id=b>x</ul>`);
+    const start = (id) => {
+      const range = new Range();
+      range.selectNodeContents($(id));
+      return number(range.getBoundingClientRect().left - $(id).getBoundingClientRect().left);
+    };
+    const before = `${start("a")} ${start("b")}`;
+    await turn();
+    return `${before} ${start("a")} ${start("b")}`;
+  });
+  const ratio = "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 2 1'/>";
+  const boxes = ["inset(5px 10px)", "inset(5px 10px); width: 100px", "inset(0 0 10px); width: 100px", "inset(25%)",
+    "inset(-10px)", "xywh(5px 5px 10px 10px)", "rect(0 30px 10px 10px)", "inset(10px 0)", "inset(5px 10px); zoom: 2",
+    "inset(50%)", "none"];
+  await sizes("object-view-box", {
+    ...Object.fromEntries(boxes.map((box) => [box, `<img id=a src="${large}" style="object-view-box: ${box}">`])),
+    "an image of a ratio alone": `<img id=a src="${ratio}" style="object-view-box: inset(10px)">`,
+    "an svg": '<svg id=a width=40 height=20 style="object-view-box: inset(5px)"></svg>',
+    "a canvas": '<canvas id=a width=40 height=20 style="object-view-box: inset(5px)"></canvas>',
+  });
 
   const hit = (x, y) => document.elementFromPoint(x, y).id;
   await run("image map: shapes", async () => {
