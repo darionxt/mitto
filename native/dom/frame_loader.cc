@@ -369,6 +369,7 @@ void CommitSameDocumentNavigation(Window& window,
   params.fragment = true;
   params.load_type = type;
   params.source_element = request.source_element;
+  params.user_initiated = request.from_trusted_event;
   if (window.Navigation()->DispatchNavigateEvent(params) !=
       Navigation::DispatchResult::kContinue) {
     return;
@@ -695,13 +696,14 @@ bool DispatchBeforeUnloadEvents(Window& window) {
     }
     return &descendant_window->GetDocument();
   };
-  if (!document.DispatchBeforeUnloadEvent()) {
+  bool did_allow_navigation = false;
+  if (!document.DispatchBeforeUnloadEvent(did_allow_navigation)) {
     return false;
   }
   for (Frame* const descendant : descendants) {
     Document* const descendant_document = remaining(descendant);
     if (descendant_document &&
-        !descendant_document->DispatchBeforeUnloadEvent()) {
+        !descendant_document->DispatchBeforeUnloadEvent(did_allow_navigation)) {
       return false;
     }
   }
@@ -736,6 +738,11 @@ bool NavigationShouldReplaceCurrentHistoryEntry(
     const FrameLoadRequest& request) {
   return !request.force_history_push &&
          ShouldReplaceCurrentEntry(window, request);
+}
+
+bool HasUserGesture(const Window& window) {
+  const Frame* const frame = window.GetFrame();
+  return frame && frame->HasTransientUserActivation();
 }
 
 void StartNavigation(Window& window,
@@ -785,6 +792,9 @@ void StartNavigation(Window& window,
               request.referrer_policy != FetchReferrerPolicy::kDefault
           ? request.referrer_policy
           : origin_window.GetDocument().GetReferrerPolicy();
+  // FrameLoadRequest's constructor asks the frame of the window that starts it.
+  const bool user_gesture =
+      request.user_gesture || HasUserGesture(origin_window);
   // A form's submission, whose initiator's form-action Chrome's browser
   // checks, and a reload that sends a form's POST again, which
   // DetermineNavigationType() makes kWebNavigationTypeFormResubmittedReload,
@@ -815,17 +825,19 @@ void StartNavigation(Window& window,
   if (type == FrameLoadType::kStandard && document.IsOnInitialEmptyDocument()) {
     type = FrameLoadType::kReplaceCurrentItem;
   }
-  if (ShouldPerformFragmentNavigation(document, request, url, type)) {
+  if (request.navigation_policy == NavigationPolicy::kCurrentTab &&
+      ShouldPerformFragmentNavigation(document, request, url, type)) {
     if (!IsOfAnotherProcess(request.origin_window, window)) {
       CommitSameDocumentNavigation(window, request, type,
                                    /*from_browser=*/false);
     } else if (window.GetTasks()) {
       if (NavigationClient* const client = window.GetNavigationClient()) {
-        client->DidTakeNavigationFromAnotherProcess();
+        client->DidTakeNavigationFromAnotherProcess(user_gesture);
       }
       // It comes from the browser, in a task of its own, with no element.
       FrameLoadRequest kept = request;
       kept.source_element = nullptr;
+      kept.from_trusted_event = false;
       kept.origin_window = nullptr;
       kept.referrer = referrer;
       kept.referrer_policy = referrer_policy;
@@ -839,8 +851,10 @@ void StartNavigation(Window& window,
     return;
   }
   if (url.SchemeIs(url::kJavaScriptScheme)) {
-    // Nor one that does not parse.
-    if (!url.is_valid()) {
+    // Nor one that does not parse, or that is for another tab or window, in
+    // whose opaque origin it would be another origin's.
+    if (!url.is_valid() ||
+        request.navigation_policy != NavigationPolicy::kCurrentTab) {
       return;
     }
     // Not one that a document of another origin or agent cluster starts, as a
@@ -911,12 +925,14 @@ void StartNavigation(Window& window,
   // where the window that starts the navigation can reach the frame's, as
   // FrameLoader::StartNavigation() has it, so a frame's document of another
   // origin or agent cluster hears nothing of its parent's navigation.
-  if (!request.origin_window ||
-      Window::CanAccess(*request.origin_window, window)) {
+  if (request.navigation_policy == NavigationPolicy::kCurrentTab &&
+      (!request.origin_window ||
+       Window::CanAccess(*request.origin_window, window))) {
     Navigation::NavigateParams params;
     params.url = url;
     params.load_type = type;
     params.source_element = request.source_element;
+    params.user_initiated = request.from_trusted_event;
     if (window.Navigation()->DispatchNavigateEvent(params) !=
         Navigation::DispatchResult::kContinue) {
       return;
@@ -935,6 +951,17 @@ void StartNavigation(Window& window,
     }
     frame->Owner()->SetDeferredFetchPolicy(
         DeferredFetchPolicyOnNavigation(*frame, to_origin));
+  }
+  // It uses up the activation of the page that it leaves, which has started
+  // it already.
+  if (frame && !frame->Parent() && window.GetFrame() == frame) {
+    window.GetFrame()->ConsumeTransientUserActivation();
+  }
+  if (request.navigation_policy != NavigationPolicy::kCurrentTab) {
+    FrameLoadRequest load = request;
+    load.user_gesture = user_gesture;
+    OpenUrl(window, load);
+    return;
   }
   if (!window.GetNavigationClient() || !window.HasContext()) {
     return;
@@ -963,6 +990,12 @@ void StartNavigation(Window& window,
   window.CancelFormSubmission();
   NavigationRequest navigation;
   navigation.url = url;
+  // NavigateFromFrameProxy() filters out the gesture of one that a document of
+  // another process starts, so that the new document does not hear of it.
+  navigation.user_gesture = user_gesture;
+  navigation.user_activation =
+      user_gesture && (request.loads_new_window ||
+                       !IsOfAnotherProcess(request.origin_window, window));
   navigation.reload = type == FrameLoadType::kReload;
   navigation.replace = type == FrameLoadType::kReplaceCurrentItem;
   navigation.initiator_referrer_policy =

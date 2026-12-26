@@ -162,10 +162,10 @@ bool LinkDownloads(const Element& link, const Window& window, const GURL& url);
 WindowFeatures RelWindowFeatures(const Element& element,
                                  std::u16string_view target);
 // The frame that `target` names navigates to `url`, with the link's rel, as
-// FindOrCreateFrameForNavigation() finds it, or a new window opens for it,
-// once the Session allows pop-ups, since a Page has no user's activation.
-// Neither opens the new tab or window that the modifier keys or the button of
-// `event`, the click, ask for (navigation_policy.h).
+// FindOrCreateFrameForNavigation() finds it, or a new window opens for it, or
+// the new tab or window that the modifier keys or the button of `event`, the
+// click, ask for (navigation_policy.h), either with the user's activation or
+// where the Session allows pop-ups.
 void FollowLink(Element& link,
                 const GURL& url,
                 std::u16string target,

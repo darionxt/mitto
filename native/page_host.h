@@ -1724,6 +1724,9 @@ class PageHost final : public PageChannel::Delegate {
   };
   // The Page answers them in any order.
   std::map<uint64_t, Call> calls_;
+  // Whether PlayInput() has sent the Page any input, which alone gives a
+  // document user activation.
+  bool input_sent_ = false;
   // The Cache API of the Page's contexts, from its first call until the Page
   // goes.
   std::unique_ptr<PageCacheStorage> cache_storage_;

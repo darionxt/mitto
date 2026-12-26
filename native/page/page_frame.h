@@ -280,7 +280,7 @@ class PageFrame final : public NavigationClient, public Frame {
 
   // NavigationClient:
   void BeginNavigation(const NavigationRequest& request) override;
-  void DidTakeNavigationFromAnotherProcess() override;
+  void DidTakeNavigationFromAnotherProcess(bool user_gesture) override;
   void DidCommitSameDocumentNavigation(const HistoryItem& item,
                                        FrameLoadType type) override;
   void DidUpdateCurrentHistoryItem(const HistoryItem& item) override;
@@ -423,6 +423,7 @@ class PageFrame final : public NavigationClient, public Frame {
                  std::optional<std::u16string> key,
                  base::WeakPtr<PageFrame> asker,
                  bool held,
+                 bool user_gesture,
                  uint64_t ask);
   // Ends the traverseTo() of `key` in the frame's window, from a later task.
   void CancelTraverseTo(std::u16string key);

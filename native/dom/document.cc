@@ -1033,7 +1033,7 @@ void Document::SetInitialEmptyDocument() {
   load_event_progress_ = LoadEventProgress::kLoadEventCompleted;
 }
 
-bool Document::DispatchBeforeUnloadEvent() {
+bool Document::DispatchBeforeUnloadEvent(bool& did_allow_navigation) {
   // The HTML Standard's prompt to unload, which FrameLoader::ShouldClose()
   // runs with the ignore-opens-during-unload counter up, so that open() and
   // write() do nothing meanwhile.
@@ -1053,14 +1053,34 @@ bool Document::DispatchBeforeUnloadEvent() {
         &load_event_progress_, LoadEventProgress::kBeforeUnloadEventInProgress);
     window_->DispatchEventWithTarget(event, this);
   }
-  if (!event->ReturnValue().empty() || event->DefaultPrevented()) {
-    // Intervention::GenerateReport(), as no user ever activated the page.
+  const bool canceled_by_script =
+      !event->ReturnValue().empty() || event->DefaultPrevented();
+  if (window_->LostFrame() || !canceled_by_script) {
+    return true;
+  }
+  // Intervention::GenerateReport().
+  const Frame* const frame = window_->GetFrame();
+  if (!frame || !frame->HasStickyUserActivation()) {
     window_->AddConsoleMessage(
         ConsoleLevel::kError,
         "Blocked attempt to show a 'beforeunload' confirmation panel for a "
         "frame that never had a user gesture since its load. "
         "https://www.chromestatus.com/feature/5082396709879808");
+    return true;
   }
+  if (did_allow_navigation) {
+    window_->AddConsoleMessage(
+        ConsoleLevel::kError,
+        "Blocked attempt to show multiple 'beforeunload' confirmation panels "
+        "for a single navigation.");
+    return true;
+  }
+  if (IsSandboxed(SandboxFlags::kModals)) {
+    return true;
+  }
+  // ChromeClient::OpenBeforeUnloadConfirmPanel(): the user leaves, a Known
+  // Gap, as no caller hears of the question.
+  did_allow_navigation = true;
   return true;
 }
 

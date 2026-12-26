@@ -127,6 +127,9 @@
 "chrome/browser/top_level_storage_access_api":{
 "top_level_storage_access_permission_context.cc":[["0a940c1a","Copyright 2023 The Chromium Authors"]]
 },
+"chrome/browser/ui":{
+"browser.cc":[["0a940c1a","Copyright 2012 The Chromium Authors"]]
+},
 "chrome/browser/ui/prefs":{
 "prefs_tab_helper.cc":[["0a940c1a","Copyright 2012 The Chromium Authors"]]
 },
@@ -1860,6 +1863,8 @@
 "command_event.h":[["0a940c1a","Copyright 2022 The Chromium Authors"]],
 "composition_event.cc":[["69563e15","Copyright (C) 2009 Apple Inc. All rights reserved."]],
 "composition_event.h":[["69563e15","Copyright (C) 2009 Apple Inc. All rights reserved."]],
+"current_input_event.cc":[["0a940c1a","Copyright 2018 The Chromium Authors"]],
+"current_input_event.h":[["0a940c1a","Copyright 2018 The Chromium Authors"]],
 "drag_event.cc":[["0a940c1a","Copyright 2015 The Chromium Authors"]],
 "drag_event.h":[["0a940c1a","Copyright 2015 The Chromium Authors"]],
 "error_event.cc":[["62026297","Copyright (C) 2009 Google Inc. All rights reserved."]],

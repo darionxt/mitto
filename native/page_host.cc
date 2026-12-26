@@ -2631,9 +2631,8 @@ bool PageHost::Start(PageChannelEnd ours, PageOptions options) {
     RequestOptions navigation_options = navigation.options;
     navigation_options.fetch->initiator = std::nullopt;
     StartRequest(kNavigationRequest, kNoDocument, kOwnWindow, url::Origin(),
-                 *options_.url,
-                 navigation.headers, std::move(navigation_options),
-                 std::nullopt, nullptr,
+                 *options_.url, navigation.headers,
+                 std::move(navigation_options), std::nullopt, nullptr,
                  FetchChecks{.is_navigation = true, .top_level = true});
   }
   return true;
@@ -3194,9 +3193,9 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
   // Content-Type goes with it, which the reload of a javascript: URL's or an
   // XSLT result's document leaves out.
   if (asked.reload && is_navigation && body && asked.method == "POST") {
-    const auto record = records_.find(
-        top_level && asked.target == kNoDocument ? TopDocumentOf(context_id)
-                                                 : asked.target);
+    const auto record = records_.find(top_level && asked.target == kNoDocument
+                                          ? TopDocumentOf(context_id)
+                                          : asked.target);
     if (record != records_.end() && record->second.post &&
         record->second.post->body->bytes() == *body) {
       options.upload_identifier = record->second.post->upload_identifier;
@@ -3333,8 +3332,7 @@ void PageHost::OnRequest(PageRequest asked, uint64_t context_id) {
   }
   StartRequest(asked.number, context_id, navigation_window, document_origin,
                std::move(url), std::move(headers), std::move(options),
-               std::move(body),
-               std::move(body_channel), std::move(checks));
+               std::move(body), std::move(body_channel), std::move(checks));
 }
 
 PageHost::DeferredRequest::DeferredRequest() = default;
@@ -3382,8 +3380,8 @@ void PageHost::SendDeferredRequest(uint64_t number) {
   // No navigation, so of no window.
   StartRequest(number, deferred.context_id, kOwnWindow,
                deferred.document_origin, std::move(deferred.url),
-               std::move(deferred.headers),
-               std::move(deferred.options), std::move(deferred.body),
+               std::move(deferred.headers), std::move(deferred.options),
+               std::move(deferred.body),
                /*body_channel=*/nullptr, deferred.checks);
   // It may have ended as it started.
   if (const auto found = requests_.find(number); found != requests_.end()) {
@@ -3451,8 +3449,7 @@ void PageHost::OnCancel(uint64_t number) {
     if (!scope.pending_restore || scope.pending_restore->number != number) {
       continue;
     }
-    const auto stored =
-        stored_documents_.find(scope.pending_restore->document);
+    const auto stored = stored_documents_.find(scope.pending_restore->document);
     scope.pending_restore.reset();
     if (stored != stored_documents_.end()) {
       PushNavigated(window, stored->second.context.url.spec(), 0,
@@ -3754,8 +3751,7 @@ void PageHost::DropNavigation(Request& request, const RequestEvent& event) {
   // ends.
   request.set_keeps_document();
   if (request.is_top_level_navigation()) {
-    PushNavigated(request.window(), event.url, event.status,
-                  net::ERR_ABORTED);
+    PushNavigated(request.window(), event.url, event.status, net::ERR_ABORTED);
   }
   frame_navigation_responses_.erase(request.number());
   // The Page's frame lets its navigation go.
@@ -5730,10 +5726,8 @@ void PageHost::Evaluate(uint64_t call, uint64_t window, std::string script) {
     return;
   }
   // The window that the caller numbered, which a WINDOW_OPENED event gave.
-  const auto found =
-      std::ranges::find(windows_, window, [](const auto& entry) {
-        return entry.second.number;
-      });
+  const auto found = std::ranges::find(
+      windows_, window, [](const auto& entry) { return entry.second.number; });
   // One that has closed has no context to run in, as the Page answers a call
   // that reaches it after the window closed. mitto_page_evaluate() takes no
   // number that no event gave.
@@ -5764,10 +5758,8 @@ void PageHost::PlayInput(PageInput input) {
     return;
   }
   // As Evaluate() finds the window.
-  const auto found =
-      std::ranges::find(windows_, window, [](const auto& entry) {
-        return entry.second.number;
-      });
+  const auto found = std::ranges::find(
+      windows_, window, [](const auto& entry) { return entry.second.number; });
   if (found == windows_.end() || found->second.closed) {
     PageEvent event;
     event.type = MITTO_PAGE_EVENT_INPUT_PLAYED;
@@ -5783,6 +5775,7 @@ void PageHost::PlayInput(PageInput input) {
   if (channel_) {
     input.window = found->first;
     channel_->Send(EncodeInput(input));
+    input_sent_ = true;
   }
 }
 
@@ -6305,8 +6298,8 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
   // as Blink takes the previous one for it.
   // A top-level document is in the sandbox of its window, which only a
   // window that a page opened may have, of its opener's.
-  const WindowScope* const window = top_level ? &windows_.at(context.window)
-                                              : nullptr;
+  const WindowScope* const window =
+      top_level ? &windows_.at(context.window) : nullptr;
   if (window && window->closed) {
     Refuse("a document of a window that has closed");
     return;
@@ -6335,8 +6328,7 @@ void PageHost::OnDocumentCommitted(const PageDocumentCommitted& committed) {
     context.origin = context.origin.DeriveNewOpaqueOrigin();
   }
   // So does a sandbox that withholds downloads.
-  if (committed.downloads_sandboxed && window &&
-      !window->downloads_sandboxed) {
+  if (committed.downloads_sandboxed && window && !window->downloads_sandboxed) {
     Refuse("a top-level document in a sandbox");
     return;
   }
@@ -6549,8 +6541,8 @@ void PageHost::OnDocumentStored(uint64_t document) {
   // restore, as each tab's cache in Chrome.
   const uint64_t window = found->second.window;
   if (ContextsUnder(document).size() != 1 ||
-      static_cast<size_t>(std::ranges::count_if(
-          stored_documents_, [window](const auto& entry) {
+      static_cast<size_t>(
+          std::ranges::count_if(stored_documents_, [window](const auto& entry) {
             return entry.second.context.window == window;
           })) > kBackForwardCacheSize) {
     Refuse("a stored document that the back/forward cache cannot keep");
@@ -6970,9 +6962,10 @@ void PageHost::OnDocumentOpened(uint64_t document, uint64_t opener_id) {
 
 void PageHost::OnWindowOpened(const PageWindowOpened& opened) {
   // Chrome's pop-up blocker lets a page open a window only with the user's
-  // activation, which a Page never has, or where its content setting allows
-  // pop-ups, as a Session that allows them does.
-  if (!options_.start.allow_popups) {
+  // activation, which a Page has only after an input, or where its content
+  // setting allows pop-ups, as a Session that allows them does. How long the
+  // activation holds, and what has used it up, the Page alone knows.
+  if (!options_.start.allow_popups && !input_sent_) {
     Refuse("a window opened in a Session that blocks pop-ups");
     return;
   }
@@ -6981,10 +6974,10 @@ void PageHost::OnWindowOpened(const PageWindowOpened& opened) {
     return;
   }
   if (opened.window <= last_context_id_) {
-    Refuse(base::StrCat({"a window numbered ",
-                         base::NumberToString(opened.window),
-                         ", after a context numbered ",
-                         base::NumberToString(last_context_id_)}));
+    Refuse(
+        base::StrCat({"a window numbered ", base::NumberToString(opened.window),
+                      ", after a context numbered ",
+                      base::NumberToString(last_context_id_)}));
     return;
   }
   const auto opener = contexts_.find(opened.opener);
@@ -7288,9 +7281,8 @@ void PageHost::OnTraversalRequest(const PageTraversalRequest& traversal,
       stored->second.context.url == url) {
     const auto watch = no_store_watches_.find(traversal.stored_document);
     if (watch == no_store_watches_.end() || !watch->second.cookie_changed) {
-      windows_.at(context.window).pending_restore =
-          PendingRestore{.number = traversal.number,
-                         .document = traversal.stored_document};
+      windows_.at(context.window).pending_restore = PendingRestore{
+          .number = traversal.number, .document = traversal.stored_document};
       channel_->Send(EncodeRestore(traversal.number));
       return;
     }
@@ -7330,8 +7322,7 @@ void PageHost::OnTraversalRequest(const PageTraversalRequest& traversal,
     ended.net_error = net::ERR_NOT_IMPLEMENTED;
     channel_->Send(EncodeResponseEnded(ended));
     if (top_level) {
-      PushNavigated(context.window, traversal.url, 0,
-                    net::ERR_NOT_IMPLEMENTED);
+      PushNavigated(context.window, traversal.url, 0, net::ERR_NOT_IMPLEMENTED);
     }
     return;
   }
@@ -8044,7 +8035,8 @@ CrossOriginOpenerPolicyValue PageHost::OpenerCoopOf(uint64_t id) const {
 PageHost::CoopStatus PageHost::CoopStatusOf(uint64_t window) const {
   // CrossOriginOpenerPolicyStatus's constructor: the frame host's COOP and
   // last committed origin as the navigation starts.
-  // Upstream: content/browser/security/coop/cross_origin_opener_policy_status.cc
+  // Upstream:
+  // content/browser/security/coop/cross_origin_opener_policy_status.cc
   CoopStatus status;
   for (const auto& [id, context] : contexts_) {
     if (context.window == window && context.parent == kNoDocument &&
@@ -8066,7 +8058,8 @@ int PageHost::EnforceCoop(CoopStatus& status,
   // SanitizeCoopHeaders(): the response's COOP, of a redirect at the URL that
   // redirects, which a URL that is not potentially trustworthy drops, as
   // TopLevelDocumentPoliciesOf() works it out.
-  // Upstream: content/browser/security/coop/cross_origin_opener_policy_status.cc
+  // Upstream:
+  // content/browser/security/coop/cross_origin_opener_policy_status.cc
   const GURL url(event.url);
   const CrossOriginOpenerPolicyValue coop =
       TopLevelDocumentPoliciesOf(url, PolicyHeadersOf(event.headers))

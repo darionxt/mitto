@@ -1527,9 +1527,11 @@ class Document : public Node {
   // Document::DispatchBeforeUnloadEvent(): fires beforeunload at the window,
   // with the document as its target, if the document has a body. Returns
   // whether the navigation goes on, which it does even when the page cancels
-  // the event: Chrome asks the user to stay only on a page that the user has
-  // activated, which a page in a Page never is, and says so in the console.
-  bool DispatchBeforeUnloadEvent();
+  // the event. Chrome says in the console that it asks no user who has never
+  // activated the frame, and asks any other once for a navigation, which
+  // `did_allow_navigation` keeps across the frames; a Page answers for the user
+  // that they leave.
+  bool DispatchBeforeUnloadEvent(bool& did_allow_navigation);
   // Document::BeforeUnloadDoneWillUnload(): once no document has kept the
   // navigation from going on, it will unload, so its load event never fires.
   void BeforeUnloadDoneWillUnload();

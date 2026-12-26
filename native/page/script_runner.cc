@@ -271,11 +271,12 @@ PageWindow* ScriptRunner::FindWindow(uint64_t id) const {
 PageFrame* ScriptRunner::OpenWindow(PageFrame& opener,
                                     const NewWindowParams& params) {
   // Chrome's pop-up blocker lets every window open in a Session that allows
-  // pop-ups, as the content setting does, and none else, as a Page has no
-  // user activation.
-  if (!start_.allow_popups) {
+  // pop-ups, as the content setting does, and else those that the user's
+  // activation lets open, which each that opens uses up.
+  if (!start_.allow_popups && !params.user_gesture) {
     return nullptr;
   }
+  opener.ConsumeTransientUserActivation();
   PageWindow& opener_window = opener.page_window();
   // A window with an opener is related to its opener's, after which Blink
   // links it, and one with none, which Chrome's browser opens, as it does a

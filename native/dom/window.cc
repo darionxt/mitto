@@ -670,8 +670,8 @@ void Window::Close() {
     return;
   }
   // LocalFrame::ShouldClose(): its documents' beforeunload listeners, which
-  // Chrome lets show no dialog with no user activation, so that the window
-  // closes whatever they do, but for one that takes its frame away.
+  // keep no window open here (Document::DispatchBeforeUnloadEvent()), but for
+  // one that takes its frame away.
   if (!DispatchBeforeUnloadEvents(*this) || !frame_) {
     return;
   }

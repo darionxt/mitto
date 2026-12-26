@@ -16694,6 +16694,7 @@ Files:
   native/dom/color_input_type.h
   native/dom/css_style_declaration.cc
   native/dom/css_style_declaration.h
+  native/dom/current_input_event.cc
   native/dom/data_object.cc
   native/dom/data_object.h
   native/dom/data_object_item.cc

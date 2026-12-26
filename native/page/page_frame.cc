@@ -157,6 +157,7 @@ namespace {
 NavigationRequest RequestToKeep(const NavigationRequest& request) {
   NavigationRequest kept = request;
   kept.user_activation = false;
+  kept.user_gesture = false;
   kept.reload = false;
   kept.replace = false;
   kept.post_body.reset();
@@ -715,8 +716,8 @@ void PageFrame::StartFrom(const PageConnection& connection,
   // Its agent cluster and process are its creator's, as Blink gives a frame's
   // initial empty document its creator's agent, unless a sandbox gives it an
   // opaque origin, whose agent cluster is its own.
-  window_->SetAgentClusterOriginKeyed(!creator || origin.opaque() ||
-                                      creator_window->AgentClusterOriginKeyed());
+  window_->SetAgentClusterOriginKeyed(
+      !creator || origin.opaque() || creator_window->AgentClusterOriginKeyed());
   window_->SetInOriginKeyedProcess(creator &&
                                    creator_window->Process().origin_keyed);
   window_->BindToContext(isolate, context());
@@ -1116,21 +1117,20 @@ void PageFrame::CloseSoon() {
   const scoped_refptr<base::SingleThreadTaskRunner> task_runner =
       EventLoop::Get()->TaskRunner(TaskType::kInternalDefault);
   task_runner->PostTask(
-      FROM_HERE,
-      base::BindOnce(
-          [](scoped_refptr<base::SingleThreadTaskRunner> task_runner,
-             base::WeakPtr<PageFrame> top) {
-            task_runner->PostTask(
-                FROM_HERE, base::BindOnce(
-                               [](base::WeakPtr<PageFrame> top) {
-                                 if (top) {
-                                   top->runner_->CloseWindow(
-                                       top->page_window());
-                                 }
-                               },
-                               top));
-          },
-          task_runner, top.weak_factory_.GetWeakPtr()));
+      FROM_HERE, base::BindOnce(
+                     [](scoped_refptr<base::SingleThreadTaskRunner> task_runner,
+                        base::WeakPtr<PageFrame> top) {
+                       task_runner->PostTask(
+                           FROM_HERE, base::BindOnce(
+                                          [](base::WeakPtr<PageFrame> top) {
+                                            if (top) {
+                                              top->runner_->CloseWindow(
+                                                  top->page_window());
+                                            }
+                                          },
+                                          top));
+                     },
+                     task_runner, top.weak_factory_.GetWeakPtr()));
 }
 
 PageWindow& PageFrame::page_window() {
@@ -1775,8 +1775,8 @@ void PageFrame::CommitWithoutNetwork(uint64_t number) {
   }
   // The session history holds its origin now, but an opaque one.
   if (MayAskForOriginAgentCluster(origin)) {
-    runner_->groups().origin_agent_clusters().NoteCommitted(Top().browsing_instance_,
-                                               origin);
+    runner_->groups().origin_agent_clusters().NoteCommitted(
+        Top().browsing_instance_, origin);
   }
   // The frame's entry in the session history, a new one, or in place of the
   // current one for a replace or a reload, with the frame's first. A reload
@@ -2290,11 +2290,11 @@ void PageFrame::ExpectOpeningNavigation() {
   runner_->requests().SetNavigationClient(*opening_);
 }
 
-void PageFrame::DidTakeNavigationFromAnotherProcess() {
+void PageFrame::DidTakeNavigationFromAnotherProcess(bool user_gesture) {
   // Chrome's browser drops its pending entry as it takes the navigation, but
   // for one that it ignores while the frame's history navigation waits, so
   // the next go() counts from the current entry again.
-  if (!TraversalWaits()) {
+  if (user_gesture || !TraversalWaits()) {
     history().SetPendingIndex(std::nullopt);
   }
 }
@@ -2305,12 +2305,16 @@ void PageFrame::BeginNavigation(const NavigationRequest& request) {
   if (IgnoresLeavingDocument() || leaving_ == Leaving::kStays) {
     return;
   }
+  // Navigator::ShouldIgnoreIncomingRendererRequest(): the browser ignores a
+  // navigation that a renderer starts without the user's activation while a
+  // history navigation waits.
+  const bool ignored = TraversalWaits() && !request.user_gesture;
   if (request.from_another_process) {
-    DidTakeNavigationFromAnotherProcess();
+    DidTakeNavigationFromAnotherProcess(request.user_gesture);
   }
   // BlockedSchemeNavigationThrottle: the browser cancels it, and the top-level
   // document's console says so.
-  if (request.url.SchemeIsFileSystem() && !TraversalWaits()) {
+  if (request.url.SchemeIsFileSystem() && !ignored) {
     Top().DomWindow()->AddConsoleMessage(
         ConsoleLevel::kError,
         base::StrCat({"Not allowed to navigate to filesystem URL: ",
@@ -2347,16 +2351,12 @@ void PageFrame::BeginNavigation(const NavigationRequest& request) {
     if (first && page_window().opened_by_dom() && !request.post_body &&
         (request.url.is_empty() || request.url.IsAboutBlank()) &&
         window_->GetDocument().IsInitialEmptyDocument()) {
-      CommitAboutBlankSynchronously(request.url.is_empty()
-                                        ? GURL(url::kAboutBlankURL)
-                                        : request.url);
+      CommitAboutBlankSynchronously(
+          request.url.is_empty() ? GURL(url::kAboutBlankURL) : request.url);
       return;
     }
   }
-  // Navigator::OnBeginNavigation(): the browser ignores a navigation that a
-  // renderer starts without the user's activation while a history
-  // navigation waits.
-  if (TraversalWaits()) {
+  if (ignored) {
     return;
   }
   // NavigationRequest::CheckContentSecurityPolicy(): a frame's navigation to
@@ -3351,7 +3351,7 @@ void PageFrame::GoBackForward(int offset, PageFrame& asker) {
   }
   // RenderFrameHostImpl::GoToEntryAtOffset(): ignored while a history
   // navigation waits, without the user's activation.
-  if (TraversalWaits()) {
+  if (TraversalWaits() && !asker.HasTransientUserActivation()) {
     return;
   }
   // GoToOffsetFromRenderer(): from the entry that a waiting traversal goes
@@ -3384,7 +3384,8 @@ void PageFrame::NavigateToNavigationApiKey(const std::u16string& key) {
   // RenderFrameHostImpl::NavigateToNavigationApiKey(): ignored while a
   // history navigation waits, without the user's activation.
   if (!Top().IsNavigationAllowed() || Top().IgnoresLeavingDocument() ||
-      Top().leaving_ == Leaving::kStays || Top().TraversalWaits()) {
+      Top().leaving_ == Leaving::kStays ||
+      (Top().TraversalWaits() && !HasTransientUserActivation())) {
     return;
   }
   // A child frame's key is among its own entries, and none of those that a
@@ -3425,11 +3426,12 @@ void PageFrame::QueueTraversal(size_t index,
                                bool held) {
   pending_traversal_index_ = index;
   ++waiting_traversals_;
+  const bool user_gesture = asker && asker->HasTransientUserActivation();
   // Behind the tasks that the document has queued, hashchange among them, as
   // the browser's answer comes in Chrome.
-  PostHistoryTask(base::BindOnce(&PageFrame::GoToEntry, base::Unretained(this),
-                                 EntryIdAt(index), std::move(key),
-                                 std::move(asker), held, ++traversal_asks_));
+  PostHistoryTask(base::BindOnce(
+      &PageFrame::GoToEntry, base::Unretained(this), EntryIdAt(index),
+      std::move(key), std::move(asker), held, user_gesture, ++traversal_asks_));
 }
 
 void PageFrame::PostHistoryTask(base::OnceClosure task) {
@@ -3456,6 +3458,7 @@ void PageFrame::GoToEntry(uint64_t entry_id,
                           std::optional<std::u16string> key,
                           base::WeakPtr<PageFrame> asker,
                           bool held,
+                          bool user_gesture,
                           uint64_t ask) {
   if (--waiting_traversals_ == 0) {
     pending_traversal_index_.reset();
@@ -3463,8 +3466,9 @@ void PageFrame::GoToEntry(uint64_t entry_id,
   const base::AutoReset<uint64_t> running(&running_traversal_ask_, ask);
   // ShouldIgnoreIncomingRendererRequest(): the browser takes a traversal
   // that the page asked for as it comes, and ignores it while one to another
-  // document that an earlier ask started waits for its response.
-  if (TraversalWaits()) {
+  // document that an earlier ask started waits for its response, unless the
+  // user's activation came with it.
+  if (TraversalWaits() && !user_gesture) {
     return;
   }
   const std::optional<size_t> index = history().IndexOfId(entry_id);
@@ -4143,9 +4147,8 @@ void PageFrame::ResetNavigations() {
   // about:blank's or a srcdoc's that waits for the Session's answer or for
   // its task too, but for one that began after the page asked for the
   // traversal, which Chrome's browser has not heard of yet.
-  if (Traverses() ||
-      (navigation_began_at_ask_ < Top().running_traversal_ask_ &&
-       HasProvisionalNavigation())) {
+  if (Traverses() || (navigation_began_at_ask_ < Top().running_traversal_ask_ &&
+                      HasProvisionalNavigation())) {
     CancelProvisionalNavigation();
     CheckParentLoadSoon();
   }
@@ -4203,8 +4206,10 @@ bool PageFrame::BeginTraversal(const FrameNavigationEntry& entry,
     return false;
   }
   // Navigator::Navigate(): the browser runs the document's beforeunload
-  // first, which a page without the user's activation cannot cancel.
-  if (!document.DispatchBeforeUnloadEvent() || !window.HasContext()) {
+  // first.
+  bool did_allow_navigation = false;
+  if (!document.DispatchBeforeUnloadEvent(did_allow_navigation) ||
+      !window.HasContext()) {
     return false;
   }
   // MaybeDispatchNavigateEventForCrossDocumentTraversal(): for an entry of
@@ -4639,9 +4644,8 @@ Document* PageFrame::CommitNavigation(
       parent_ ? Top().browsing_instance_ : next_browsing_instance;
   RegisterOriginAgentClusterResponse(url, origin_agent_cluster,
                                      agent_browsing_instance);
-  const SandboxFlags committing_sandbox =
-      SandboxToCommit(provisional_sandbox_,
-                      committing->content_security_policies());
+  const SandboxFlags committing_sandbox = SandboxToCommit(
+      provisional_sandbox_, committing->content_security_policies());
   const url::Origin committing_origin = SandboxedOrigin(
       parent_ && url.SchemeIs(url::kDataScheme)
           ? url::Origin::Resolve(url, provisional_request_.initiator_origin)
@@ -4715,8 +4719,8 @@ Document* PageFrame::CommitNavigation(
   }
   // The session history holds its origin now, but an opaque one.
   if (MayAskForOriginAgentCluster(committing_origin)) {
-    runner_->groups().origin_agent_clusters().NoteCommitted(agent_browsing_instance,
-                                               committing_origin);
+    runner_->groups().origin_agent_clusters().NoteCommitted(
+        agent_browsing_instance, committing_origin);
   }
   const GURL old_url(old_document.UrlForBinding());
   const base::TimeTicks unload_event_start = old_document.UnloadEventStart();
@@ -4985,7 +4989,7 @@ void PageFrame::RestoreDocument(DocumentLoader& loader) {
   window.SetNavigationClient(this);
   window.SetBackForwardCacheEviction(base::RepeatingClosure());
   runner_->sender()->SendDocumentRestored(page_window_->id(),
-                                         window.DocumentId());
+                                          window.DocumentId());
   // ContentFaviconDriver::DidFinishNavigation() of the top-level frame.
   if (!parent_) {
     DidCommitNavigation(window.GetDocument());
@@ -5361,8 +5365,8 @@ void PageFrame::RegisterOriginAgentClusterResponse(
     uint64_t browsing_instance) {
   const url::Origin origin = url::Origin::Create(url);
   if (MayAskForOriginAgentCluster(origin)) {
-    runner_->groups().origin_agent_clusters().RegisterResponse(browsing_instance, origin,
-                                                  requested);
+    runner_->groups().origin_agent_clusters().RegisterResponse(
+        browsing_instance, origin, requested);
   }
 }
 
@@ -5370,7 +5374,8 @@ OriginAgentClusterIsolation PageFrame::DecideOriginAgentCluster(
     const url::Origin& origin,
     OriginAgentClusterValue requested,
     uint64_t browsing_instance) {
-  const OriginAgentClusters& clusters = runner_->groups().origin_agent_clusters();
+  const OriginAgentClusters& clusters =
+      runner_->groups().origin_agent_clusters();
   if (MayAskForOriginAgentCluster(origin)) {
     return clusters.Determine(browsing_instance, origin, requested);
   }

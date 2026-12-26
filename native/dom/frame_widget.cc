@@ -41,6 +41,7 @@
 
 #include "base/check.h"
 #include "base/functional/function_ref.h"
+#include "mitto/dom/current_input_event.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/event_handler.h"
 #include "mitto/dom/event_handling_util.h"
@@ -194,6 +195,7 @@ WebInputEventResult FrameWidget::HandleKeyboardEvent(
     const WebKeyboardEvent& event) {
   // What came before a key goes out before it.
   DispatchRafAlignedInput();
+  const CurrentInputEvent::Scope current_input_event(event);
   // The default action of a key may run what takes its realm from the current
   // context, such as a navigation: that of the window which gets the event.
   v8::Isolate* const isolate = v8::Isolate::GetCurrent();
@@ -297,6 +299,7 @@ void FrameWidget::HandleMouseEvent(const WebMouseEvent& event) {
     return;
   }
   DispatchRafAlignedInput();
+  const CurrentInputEvent::Scope current_input_event(event);
   const base::WeakPtr<Frame> target = FindMouseEventTarget(event).GetWeakPtr();
   if (event.type == WebMouseEvent::Type::kMouseDown) {
     last_mouse_down_target_ = target;
