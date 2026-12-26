@@ -42,6 +42,13 @@ Text* Text::Create(Document& document, const std::u16string& data) {
   return bindings::MakeGarbageCollected<Text>(document, data);
 }
 
+// static
+Text* Text::CreateEditingText(Document& document, const std::u16string& data) {
+  Text* const text = Create(document, data);
+  text->is_editing_text_ = true;
+  return text;
+}
+
 Text::Text(Document& document, const std::u16string& data)
     : CharacterData(document, data) {}
 
