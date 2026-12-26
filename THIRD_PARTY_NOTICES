@@ -16477,6 +16477,8 @@ Files:
   native/dom/style_sheet_list.h
   native/layout/hit_test_result.cc
   native/layout/hit_test_result.h
+  native/layout/position_for_point.cc
+  native/layout/position_for_point.h
 
 Copyright (C) 2012 Google Inc. All rights reserved.
 Copyright (C) 2013 Google Inc. All rights reserved.
@@ -16575,6 +16577,28 @@ Files:
   native/css/css_url_data.cc
   native/css/css_url_data.h
   native/css/style_generator/shorthand_writer.py
+  native/dom/animation/animation.cc
+  native/dom/animation/animation.h
+  native/dom/animation/animation_clock.cc
+  native/dom/animation/animation_clock.h
+  native/dom/animation/animation_effect.cc
+  native/dom/animation/animation_effect.h
+  native/dom/animation/document_animations.cc
+  native/dom/animation/document_animations.h
+  native/dom/animation/document_timeline.cc
+  native/dom/animation/document_timeline.h
+  native/dom/animation/effect_input.cc
+  native/dom/animation/effect_input.h
+  native/dom/animation/effect_model.cc
+  native/dom/animation/effect_model.h
+  native/dom/animation/keyframe_effect.cc
+  native/dom/animation/keyframe_effect.h
+  native/dom/animation/keyframe_effect_model.cc
+  native/dom/animation/keyframe_effect_model.h
+  native/dom/animation/timing.cc
+  native/dom/animation/timing.h
+  native/dom/animation/timing_calculations.cc
+  native/dom/animation/timing_calculations.h
   native/dom/base_button_input_type.cc
   native/dom/base_button_input_type.h
   native/dom/base_checkable_input_type.cc
@@ -16805,6 +16829,8 @@ Files:
   native/fonts/shape_result.h
   native/geometry/layout_unit.cc
   native/geometry/layout_unit.h
+  native/layout/box_fragment_painter.cc
+  native/layout/box_fragment_painter.h
   native/layout/grid/grid_area.h
   native/layout/inline/inline_items_builder.cc
   native/layout/inline/inline_items_builder.h
@@ -16818,6 +16844,8 @@ Files:
   native/layout/layout_object_factory.h
   native/layout/paint_layer.cc
   native/layout/paint_layer.h
+  native/layout/position_for_point.cc
+  native/layout/position_for_point.h
   native/network_quality.cc
   native/network_quality.h
   native/page/dedicated_worker_messaging_proxy.cc
@@ -16852,8 +16880,11 @@ Files:
   native/style/try_value_flips.h
   native/test/css/color_test.cc
   native/test/css/css_math_expression_test.cc
+  native/test/dom/animation_effect_test.cc
+  native/test/dom/timing_calculations_test.cc
   native/test/layout/layout_unit_test.cc
   native/test/style/css_length_conversion_test.cc
+  native/test/style/timing_function_test.cc
   native/url_user_info.cc
   native/url_user_info.h
   native/web_fonts/web_font_decoder.cc
@@ -16870,6 +16901,7 @@ Copyright (C) 2010 Google Inc. All rights reserved.
 Copyright (C) 2013 Igalia, S.L. All rights reserved.
 Copyright (C) 2014 Google Inc. All rights reserved.
 Copyright (C) 2013 Intel Corporation. All rights reserved.
+Copyright (c) 2014, Google Inc. All rights reserved.
 Copyright (C) 2011 Apple Inc. All rights reserved.
 Copyright (C) 2005, 2006, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2015 Google Inc. All rights reserved.
@@ -17565,6 +17597,8 @@ Files:
   native/css/css_value_clamping.h
   native/dom/animation_frame_controller.cc
   native/dom/animation_frame_controller.h
+  native/dom/compare_positions.cc
+  native/dom/compare_positions.h
   native/dom/create_window.cc
   native/dom/create_window.h
   native/dom/css_keyframes_rule.cc
@@ -17600,6 +17634,8 @@ Files:
   native/dom/frame_navigation.h
   native/dom/frame_selection.cc
   native/dom/frame_selection.h
+  native/dom/highlight_registry.cc
+  native/dom/highlight_registry.h
   native/dom/history.cc
   native/dom/history.h
   native/dom/history_item.cc
@@ -17639,10 +17675,16 @@ Files:
   native/dom/resolved_url.h
   native/dom/resource.cc
   native/dom/resource.h
+  native/dom/selection_adjuster.cc
+  native/dom/selection_adjuster.h
   native/dom/style_media.cc
   native/dom/style_media.h
   native/dom/svg_transforms.cc
   native/dom/svg_transforms.h
+  native/dom/visible_selection.cc
+  native/dom/visible_selection.h
+  native/dom/visible_units.cc
+  native/dom/visible_units.h
   native/dom/window.h
   native/dom/window_messaging.cc
   native/dom/window_open.cc
@@ -17706,6 +17748,7 @@ Files:
   native/style/style_paint_types.h
   native/style/system_fonts.cc
   native/style/system_fonts.h
+  native/test/dom/editing_document.cc
   native/text/text_direction.h
 
 Copyright (C) 2004, 2008, 2009 Apple Inc. All rights reserved.
@@ -17728,6 +17771,8 @@ Copyright (C) 2011 Andreas Kling (kling@webkit.org)
 Copyright (C) 2006, 2007, 2008, 2009, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2006, 2007, 2008, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2010 Nokia Corporation and/or its subsidiary(-ies)
+Copyright (C) 2004, 2005, 2006, 2007 Apple Inc. All rights reserved.
+Copyright (C) 2004, 2006, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2006, 2007, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2006, 2007 Apple Inc.  All rights reserved.
 Copyright (C) 2008, 2009 Google Inc.
@@ -17735,8 +17780,6 @@ Copyright (C) 2009 Apple Inc. All Rights Reserved.
 Copyright (C) 2008 Apple Inc. All Rights Reserved.
 Copyright (C) 2006, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2009 Google Inc. All rights reserved.
-Copyright (C) 2004, 2005, 2006, 2007 Apple Inc. All rights reserved.
-Copyright (C) 2004, 2006, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2009 Nokia Corporation and/or its subsidiary(-ies)
 Copyright (C) 2009 Antonio Gomes <tonikitoo@webkit.org>
 All rights reserved.
@@ -17787,6 +17830,7 @@ Copyright (C) 2009 Torch Mobile, Inc.
 Copyright (C) 2009 Apple Inc. All rights reserved.
 Copyright (C) 2005, 2006 Apple Computer, Inc.  All rights reserved.
     2010 Dirk Schulze <krit@webkit.org>
+Copyright (C) 2004, 2005, 2006 Apple Computer, Inc.  All rights reserved.
 Copyright (C) 2006, 2007, 2009, 2010 Apple Inc. All rights reserved.
 Copyright (C) 2013 Google, Inc.
 Copyright (C) 2007 Alexey Proskuryakov <ap@webkit.org>
@@ -17934,6 +17978,7 @@ Files:
   native/dom/dom_string_list.cc
   native/dom/dom_string_list.h
   native/dom/element_from_point.cc
+  native/dom/element_from_point.h
   native/dom/file.cc
   native/dom/file.h
   native/dom/file_list.cc
@@ -17965,6 +18010,8 @@ Files:
   native/dom/performance_mark.h
   native/dom/performance_measure.cc
   native/dom/performance_measure.h
+  native/dom/position_iterator.cc
+  native/dom/position_iterator.h
   native/dom/shadow_root.cc
   native/dom/shadow_root.h
   native/dom/storage.cc
@@ -17973,6 +18020,8 @@ Files:
   native/dom/storage_event.h
   native/dom/transform_source.cc
   native/dom/transform_source.h
+  native/dom/tree_scope.cc
+  native/dom/tree_scope.h
   native/dom/xml_document_parser_scope.cc
   native/dom/xml_document_parser_scope.h
   native/dom/xml_http_request_upload.cc
@@ -18020,6 +18069,7 @@ Copyright (C) 2008, 2009 Apple Inc. All rights reserved.
 Copyright (C) Research In Motion Limited 2011. All rights reserved.
 Copyright (C) 2009 Apple Inc. All rights reserved.
 Copyright (C) 2012 Intel Inc. All rights reserved.
+Copyright (C) 2007, 2008 Apple Inc. All rights reserved.
 Copyright (C) 2020 Apple Inc. All rights reserved.
 Copyright (C) 2009, 2010, 2012, 2013 Apple Inc. All rights reserved.
 Copyright (C) 2012 Google Inc. All rights reserved.
@@ -18432,6 +18482,9 @@ Files:
   native/css/css_shape_values.h
   native/dom/css_grouping_rule.cc
   native/dom/css_grouping_rule.h
+  native/layout/shapes/shape.cc
+  native/layout/shapes/shape_outside.cc
+  native/layout/shapes/shape_outside.h
   native/style/basic_shape.cc
   native/style/basic_shape.h
   native/style/basic_shape_path.cc
@@ -18472,8 +18525,17 @@ SUCH DAMAGE.
 Files:
   native/geometry/float_rounded_rect.cc
   native/geometry/float_rounded_rect.h
+  native/layout/shapes/box_shape.cc
+  native/layout/shapes/box_shape.h
+  native/layout/shapes/ellipse_shape.cc
+  native/layout/shapes/ellipse_shape.h
+  native/layout/shapes/polygon_shape.cc
+  native/layout/shapes/polygon_shape.h
+  native/layout/shapes/shape.cc
+  native/layout/shapes/shape.h
 
 Copyright (C) 2013 Adobe Systems Incorporated. All rights reserved.
+Copyright (C) 2012 Adobe Systems Incorporated. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions
@@ -18919,6 +18981,8 @@ Files:
   native/css/style_sheet_rules.h
   native/css/svg_path.cc
   native/css/svg_path.h
+  native/dom/animation/string_keyframe.cc
+  native/dom/animation/string_keyframe.h
   native/dom/attached_traversals.cc
   native/dom/attached_traversals.h
   native/dom/attr.cc
@@ -19008,6 +19072,8 @@ Files:
   native/dom/frame_selection.h
   native/dom/hash_change_event.cc
   native/dom/hash_change_event.h
+  native/dom/highlight_registry.cc
+  native/dom/highlight_registry.h
   native/dom/html_anchor_element.h
   native/dom/html_area_element.cc
   native/dom/html_area_element.h
@@ -19160,6 +19226,7 @@ Files:
   native/dom/radio_input_type.h
   native/dom/range.cc
   native/dom/range.h
+  native/dom/range_geometry.cc
   native/dom/reading_flow.cc
   native/dom/reading_flow.h
   native/dom/resource.cc
@@ -19191,6 +19258,7 @@ Files:
   native/dom/style_engine.h
   native/dom/style_images.cc
   native/dom/style_images.h
+  native/dom/style_invalidation.cc
   native/dom/style_resolver.cc
   native/dom/style_resolver.h
   native/dom/style_scope_activations.cc
@@ -19299,10 +19367,14 @@ Files:
   native/layout/map_coordinates.h
   native/layout/paint_layer.cc
   native/layout/paint_layer.h
+  native/layout/position_for_point.cc
+  native/layout/position_for_point.h
   native/layout/sticky_position.cc
   native/layout/sticky_position.h
   native/layout/table/table_layout_utils.cc
   native/layout/table/table_layout_utils.h
+  native/layout/text_geometry.cc
+  native/layout/text_geometry.h
   native/layout/used_lengths.cc
   native/layout/used_lengths.h
   native/page/favicon_loader.cc
@@ -19373,10 +19445,13 @@ Files:
   native/style/style_resolver_state.h
   native/style/system_colors.cc
   native/style/system_colors.h
+  native/style/timing_function.cc
+  native/style/timing_function.h
   native/style/transform_operations.cc
   native/style/transform_operations.h
   native/style/variable_names.cc
   native/style/variable_names.h
+  native/test/dom/editing_document.cc
   native/test/style/default_style_sheets_test.cc
   native/text/break_iterators.cc
   native/text/break_iterators.h
@@ -19467,6 +19542,9 @@ Copyright (C) Research In Motion Limited 2010. All rights reserved.
 Copyright (C) Research In Motion Limited 2010-2011. All rights reserved.
 Copyright (C) 2013 Apple Inc. All rights reserved.
 Copyright (C) Research In Motion Limited 2010, 2012. All rights reserved.
+Copyright (C) 2005, 2006, 2007, 2008, 2011, 2012 Apple Inc. All rights
+    reserved.
+Copyright (C) 2008 David Levin <levin@chromium.org>
 (C) 2001 Dirk Mueller (mueller@kde.org)
 (C) 2006 Alexey Proskuryakov (ap@webkit.org)
 Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2011, 2012 Apple Inc. All
@@ -19670,9 +19748,6 @@ Copyright (C) 2008 David Smith <catfish.man@gmail.com>
 Copyright (C) 2004, 2005, 2008 Nikolas Zimmermann <zimmermann@kde.org>
 Copyright (C) 2004, 2005, 2007 Rob Buis <buis@kde.org>
 Copyright (C) 2005, 2006, 2007, 2008, 2011 Apple Inc. All rights reserved.
-Copyright (C) 2005, 2006, 2007, 2008, 2011, 2012 Apple Inc. All rights
-    reserved.
-Copyright (C) 2008 David Levin <levin@chromium.org>
 Copyright (C) 2005, 2006, 2008, 2010, 2013 Apple Inc. All rights reserved.
 Copyright (C) 2010 Patrick Gansterer <paroga@paroga.com>
 Copyright (C) 2004, 2005, 2006, 2008, 2009, 2011 Apple Inc. All rights
@@ -22721,6 +22796,8 @@ Files of mitto:
   native/css/style_sheet_rules.h
   native/css/svg_path.cc
   native/css/svg_path.h
+  native/dom/animation/string_keyframe.cc
+  native/dom/animation/string_keyframe.h
   native/dom/attached_traversals.cc
   native/dom/attached_traversals.h
   native/dom/attr.cc
@@ -22816,6 +22893,8 @@ Files of mitto:
   native/dom/frame_selection.h
   native/dom/hash_change_event.cc
   native/dom/hash_change_event.h
+  native/dom/highlight_registry.cc
+  native/dom/highlight_registry.h
   native/dom/html_anchor_element.h
   native/dom/html_area_element.cc
   native/dom/html_area_element.h
@@ -22979,6 +23058,7 @@ Files of mitto:
   native/dom/radio_input_type.h
   native/dom/range.cc
   native/dom/range.h
+  native/dom/range_geometry.cc
   native/dom/reading_flow.cc
   native/dom/reading_flow.h
   native/dom/resource.cc
@@ -23010,6 +23090,7 @@ Files of mitto:
   native/dom/style_engine.h
   native/dom/style_images.cc
   native/dom/style_images.h
+  native/dom/style_invalidation.cc
   native/dom/style_resolver.cc
   native/dom/style_resolver.h
   native/dom/style_scope_activations.cc
@@ -23122,12 +23203,16 @@ Files of mitto:
   native/layout/map_coordinates.h
   native/layout/paint_layer.cc
   native/layout/paint_layer.h
+  native/layout/position_for_point.cc
+  native/layout/position_for_point.h
   native/layout/scrollbars.cc
   native/layout/scrollbars.h
   native/layout/sticky_position.cc
   native/layout/sticky_position.h
   native/layout/table/table_layout_utils.cc
   native/layout/table/table_layout_utils.h
+  native/layout/text_geometry.cc
+  native/layout/text_geometry.h
   native/layout/used_lengths.cc
   native/layout/used_lengths.h
   native/page/favicon_loader.cc
@@ -23198,10 +23283,13 @@ Files of mitto:
   native/style/style_resolver_state.h
   native/style/system_colors.cc
   native/style/system_colors.h
+  native/style/timing_function.cc
+  native/style/timing_function.h
   native/style/transform_operations.cc
   native/style/transform_operations.h
   native/style/variable_names.cc
   native/style/variable_names.h
+  native/test/dom/editing_document.cc
   native/test/style/default_style_sheets_test.cc
   native/text/break_iterators.cc
   native/text/break_iterators.h

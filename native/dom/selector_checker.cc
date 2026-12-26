@@ -350,49 +350,6 @@ bool MatchesDir(const Element& element,
   return false;
 }
 
-// What the direction in ::scroll-button(), or its "*", stands for in the
-// writing mode of `style`, the scroll container's:
-// ScrollButtonPseudoElement::PseudoIdFromScrollButtonArgument().
-PseudoId PseudoIdOfScrollButton(std::u16string_view direction,
-                                const ComputedStyle* style) {
-  static constexpr struct {
-    std::u16string_view name;
-    PseudoId pseudo_id;
-  } kLogical[] = {
-      {u"block-start", kPseudoIdScrollButtonBlockStart},
-      {u"block-end", kPseudoIdScrollButtonBlockEnd},
-      {u"inline-start", kPseudoIdScrollButtonInlineStart},
-      {u"inline-end", kPseudoIdScrollButtonInlineEnd},
-  };
-  for (const auto& [name, pseudo_id] : kLogical) {
-    if (base::EqualsCaseInsensitiveASCII(direction, name)) {
-      return pseudo_id;
-    }
-  }
-  if (direction == u"*") {
-    return kPseudoIdScrollButton;
-  }
-  const WritingMode writing_mode =
-      style ? style->GetWritingMode() : WritingMode::kHorizontalTb;
-  const bool is_ltr = !style || IsLtr(style->Direction());
-  const bool is_horizontal =
-      base::EqualsCaseInsensitiveASCII(direction, u"left") ||
-      base::EqualsCaseInsensitiveASCII(direction, u"right");
-  // Whether it is to the left or up.
-  const bool is_before = base::EqualsCaseInsensitiveASCII(direction, u"left") ||
-                         base::EqualsCaseInsensitiveASCII(direction, u"up");
-  if (is_horizontal != IsHorizontalWritingMode(writing_mode)) {
-    return is_before != IsFlippedBlocksWritingMode(writing_mode)
-               ? kPseudoIdScrollButtonBlockStart
-               : kPseudoIdScrollButtonBlockEnd;
-  }
-  // Lines go up in sideways-lr where they go down in the others.
-  const bool starts_before =
-      is_ltr != (writing_mode == WritingMode::kSidewaysLr);
-  return is_before == starts_before ? kPseudoIdScrollButtonInlineStart
-                                    : kPseudoIdScrollButtonInlineEnd;
-}
-
 // Whether `selector` names `pseudo_id`, a pseudo-element of `target`.
 bool NamesPseudoElement(const CssSimpleSelector& selector,
                         PseudoId pseudo_id,
@@ -487,6 +444,46 @@ bool MatchesFocusVisiblePseudoClass(const Element& element) {
 }
 
 }  // namespace
+
+PseudoId PseudoIdOfScrollButton(std::u16string_view direction,
+                                const ComputedStyle* style) {
+  static constexpr struct {
+    std::u16string_view name;
+    PseudoId pseudo_id;
+  } kLogical[] = {
+      {u"block-start", kPseudoIdScrollButtonBlockStart},
+      {u"block-end", kPseudoIdScrollButtonBlockEnd},
+      {u"inline-start", kPseudoIdScrollButtonInlineStart},
+      {u"inline-end", kPseudoIdScrollButtonInlineEnd},
+  };
+  for (const auto& [name, pseudo_id] : kLogical) {
+    if (base::EqualsCaseInsensitiveASCII(direction, name)) {
+      return pseudo_id;
+    }
+  }
+  if (direction == u"*") {
+    return kPseudoIdScrollButton;
+  }
+  const WritingMode writing_mode =
+      style ? style->GetWritingMode() : WritingMode::kHorizontalTb;
+  const bool is_ltr = !style || IsLtr(style->Direction());
+  const bool is_horizontal =
+      base::EqualsCaseInsensitiveASCII(direction, u"left") ||
+      base::EqualsCaseInsensitiveASCII(direction, u"right");
+  // Whether it is to the left or up.
+  const bool is_before = base::EqualsCaseInsensitiveASCII(direction, u"left") ||
+                         base::EqualsCaseInsensitiveASCII(direction, u"up");
+  if (is_horizontal != IsHorizontalWritingMode(writing_mode)) {
+    return is_before != IsFlippedBlocksWritingMode(writing_mode)
+               ? kPseudoIdScrollButtonBlockStart
+               : kPseudoIdScrollButtonBlockEnd;
+  }
+  // Lines go up in sideways-lr where they go down in the others.
+  const bool starts_before =
+      is_ltr != (writing_mode == WritingMode::kSidewaysLr);
+  return is_before == starts_before ? kPseudoIdScrollButtonInlineStart
+                                    : kPseudoIdScrollButtonInlineEnd;
+}
 
 SelectorChecker::SelectorChecker(const Node* scope)
     : SelectorChecker(Mode::kQuery, scope, scope, nullptr) {}

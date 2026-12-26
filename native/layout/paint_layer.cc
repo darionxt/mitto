@@ -155,6 +155,7 @@
 #include "mitto/layout/hit_testing_transform_state.h"
 #include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_box_model_object.h"
+#include "mitto/layout/layout_inline.h"
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/layout_view.h"
 #include "mitto/layout/map_coordinates.h"
@@ -1209,15 +1210,23 @@ bool PaintLayer::HitTestFragmentWithPhase(
 
   inside_clip_rect = true;
 
-  // PaintLayer::HitTestFragmentWithPhase(). An inline box that has a layer has
-  // no fragment of its own yet, so it hits nothing itself.
+  // PaintLayer::HitTestFragmentWithPhase(). The layer of an inline box hits
+  // the fragments of the box on its lines, whose block is at the layer's
+  // offset.
   DCHECK(IsSelfPaintingLayer() || HasSelfPaintingLayerDescendant());
-  if (!fragment.physical_fragment ||
-      !MayIntersect(*fragment.physical_fragment, result, hit_test_location,
-                    fragment.layer_offset) ||
-      !BoxFragmentPainter(*fragment.physical_fragment)
-           .NodeAtPoint(result, hit_test_location, fragment.layer_offset,
-                        phase)) {
+  bool did_hit;
+  if (fragment.physical_fragment) {
+    did_hit = MayIntersect(*fragment.physical_fragment, result,
+                           hit_test_location, fragment.layer_offset) &&
+              BoxFragmentPainter(*fragment.physical_fragment, *this)
+                  .NodeAtPoint(result, hit_test_location, fragment.layer_offset,
+                               phase);
+  } else {
+    const auto* inline_box = DynamicTo<LayoutInline>(&GetLayoutObject());
+    did_hit = inline_box && NodeAtPoint(*inline_box, result, hit_test_location,
+                                        fragment.layer_offset, phase);
+  }
+  if (!did_hit) {
     // It's wrong to set innerNode, but then claim that you didn't hit anything,
     // unless it is a list-based test.
     DCHECK(!result.InnerNode() || (result.GetHitTestRequest().ListBased() &&

@@ -9,6 +9,7 @@
 // Upstream: third_party/blink/renderer/core/css/style_engine_test.cc
 // Upstream: third_party/blink/renderer/core/dom/layout_tree_builder_traversal_test.cc
 // Upstream: third_party/blink/renderer/core/dom/whitespace_attacher_test.cc
+// Upstream: third_party/blink/renderer/core/layout/column_layout_algorithm_test.cc
 
 #include "mitto/dom/box_tree.h"
 
@@ -46,6 +47,7 @@
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
 #include "mitto/test/dom/boxed_document.h"
+#include "mitto/test/dom/editing_document.h"
 #include "mitto/test/dom/styled_document.h"
 #include "mitto/test/unit_test.h"
 #include "v8/include/cppgc/persistent.h"
@@ -738,6 +740,25 @@ TEST(BoxTreeTest, LaysOutBlocks) {
   EXPECT_EQ(document.Place(u"b"), "30x0@0,30");
 }
 
+// Blink's ColumnLayoutAlgorithmTest.EmptyEditable and EmptyEditableWithFloat,
+// without their multicol containers.
+TEST(BoxTreeTest, EmptyEditingHosts) {
+  const BoxedDocument document(
+      u"<!DOCTYPE html><body style='margin: 0; font: 10px/20px sans-serif'>"
+      u"<div id=plain></div><div id=host contenteditable></div>"
+      u"<div id=inline contenteditable><b></b></div>"
+      u"<div id=flex contenteditable style='display: flex'></div>"
+      u"<div id=float contenteditable>"
+      u"<i style='float: right; width: 50px; height: 50px'></i></div>");
+  // A document that no window shows has nothing editable.
+  const ShowingWindow window(*document);
+  EXPECT_EQ(document.Place(u"plain"), "800x0@0,0");
+  EXPECT_EQ(document.Place(u"host"), "800x20@0,0");
+  EXPECT_EQ(document.Place(u"inline"), "800x20@0,20");
+  EXPECT_EQ(document.Place(u"flex"), "800x20@0,40");
+  EXPECT_EQ(document.Place(u"float"), "800x20@0,60");
+}
+
 TEST(BoxTreeTest, LaysOutWhatChanged) {
   const BoxedDocument document(
       u"<!DOCTYPE html><body style='margin: 0'>"
@@ -1235,28 +1256,40 @@ TEST(BoxTreeTest, FloatAmongLines) {
   EXPECT_FALSE(inner.IsKnownGap(CssPropertyId::kWidth));
 }
 
-// The nearest block container stands in for an inline box that a position is
-// computed against, so nothing that goes by its size is Chrome's.
+// Percentages go by the size that the lines give an inline box.
 TEST(BoxTreeTest, PositionedBoxInInlineBox) {
   const BoxedDocument document(
-      u"<body style='margin: 0'><div style='width: 200px'>"
-      u"<span id=s style='position: relative'>text"
+      u"<body style='margin: 0'><div style='width: 200px; font-size: 0'>"
+      u"<span id=s style='position: relative'>"
+      u"<i style='display: inline-block; width: 30px; height: 10px'></i>"
       u"<div id=a style='position: absolute; left: 10%; width: 50%'>"
       u"<div id=c style='padding-left: 10%'></div></div>"
       u"<div id=f style='position: fixed; left: 10%; width: 50%'></div>"
       u"</span></div>");
   document.Place(u"a");
   const BoxUsedLengths used(*document.ById(u"a").GetLayoutObject());
-  EXPECT_TRUE(used.IsKnownGap(CssPropertyId::kLeft));
-  EXPECT_TRUE(used.IsKnownGap(CssPropertyId::kWidth));
+  EXPECT_EQ(used.LengthOf(CssPropertyId::kLeft), 3);
+  EXPECT_EQ(used.LengthOf(CssPropertyId::kWidth), 15);
+  EXPECT_FALSE(used.IsKnownGap(CssPropertyId::kLeft));
+  EXPECT_FALSE(used.IsKnownGap(CssPropertyId::kWidth));
   const BoxUsedLengths inner(*document.ById(u"c").GetLayoutObject());
-  EXPECT_TRUE(inner.IsKnownGap(CssPropertyId::kPaddingLeft));
+  EXPECT_EQ(inner.LengthOf(CssPropertyId::kPaddingLeft), 1.5);
+  EXPECT_FALSE(inner.IsKnownGap(CssPropertyId::kPaddingLeft));
   // The view contains a fixed one.
   const BoxUsedLengths fixed(*document.ById(u"f").GetLayoutObject());
   EXPECT_EQ(fixed.LengthOf(CssPropertyId::kLeft), 80);
   EXPECT_EQ(fixed.LengthOf(CssPropertyId::kWidth), 400);
   EXPECT_FALSE(fixed.IsKnownGap(CssPropertyId::kLeft));
   EXPECT_FALSE(fixed.IsKnownGap(CssPropertyId::kWidth));
+
+  // A filter makes the inline box its container too.
+  document.SetStyle(u"s", u"filter: blur(0)");
+  document.Place(u"f");
+  const BoxUsedLengths filtered(*document.ById(u"f").GetLayoutObject());
+  EXPECT_EQ(filtered.LengthOf(CssPropertyId::kLeft), 3);
+  EXPECT_EQ(filtered.LengthOf(CssPropertyId::kWidth), 15);
+  EXPECT_FALSE(filtered.IsKnownGap(CssPropertyId::kLeft));
+  EXPECT_FALSE(filtered.IsKnownGap(CssPropertyId::kWidth));
 }
 
 // ComputeStickyConstrainingRect(): a gutter without a scrollbar in it counts,

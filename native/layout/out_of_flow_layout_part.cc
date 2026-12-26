@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <functional>
+#include <map>
 #include <optional>
 #include <vector>
 
@@ -26,7 +27,10 @@
 #include "mitto/layout/anchor_evaluator_impl.h"
 #include "mitto/layout/constraint_space_builder.h"
 #include "mitto/layout/disable_layout_side_effects_scope.h"
+#include "mitto/layout/geometry/physical_rect.h"
 #include "mitto/layout/geometry/writing_mode_converter.h"
+#include "mitto/layout/inline/fragment_items_builder.h"
+#include "mitto/layout/inline_containing_block_utils.h"
 #include "mitto/layout/layout_box.h"
 #include "mitto/layout/layout_inline.h"
 #include "mitto/layout/layout_result.h"
@@ -310,6 +314,8 @@ OutOfFlowLayoutPart::OutOfFlowLayoutPart(BoxFragmentBuilder* container_builder)
   }
 }
 
+OutOfFlowLayoutPart::~OutOfFlowLayoutPart() = default;
+
 void OutOfFlowLayoutPart::Run() {
   if (DisableLayoutSideEffectsScope::IsDisabled()) {
     // Given that layout with side-effects disabled is only used for size
@@ -361,6 +367,11 @@ void OutOfFlowLayoutPart::Run() {
 const OutOfFlowLayoutPart::ContainingBlockInfo&
 OutOfFlowLayoutPart::GetContainingBlockInfo(
     const LogicalOofPositionedNode& candidate) const {
+  if (const LayoutInline* const container = candidate.InlineContainer()) {
+    const auto it = inline_containing_blocks_.find(container);
+    CHECK(it != inline_containing_blocks_.end());
+    return it->second;
+  }
   if (candidate.Node().Style().GetPosition() == EPosition::kFixed &&
       viewport_containing_block_) {
     return *viewport_containing_block_;
@@ -368,8 +379,130 @@ OutOfFlowLayoutPart::GetContainingBlockInfo(
   return default_containing_block_;
 }
 
+void OutOfFlowLayoutPart::ComputeInlineContainingBlocks(
+    const HeapValueVector<LogicalOofPositionedNode>& candidates) {
+  InlineContainingBlockMap inline_container_fragments;
+  for (const LogicalOofPositionedNode& candidate : candidates) {
+    const LayoutInline* const inline_container = candidate.InlineContainer();
+    if (inline_container &&
+        !inline_containing_blocks_.contains(inline_container)) {
+      inline_container_fragments.try_emplace(inline_container);
+    }
+  }
+  if (inline_container_fragments.empty()) {
+    return;
+  }
+
+  FragmentItemsBuilder* const items_builder = container_builder_.ItemsBuilder();
+  DCHECK(items_builder);
+  const PhysicalSize container_size = ToPhysicalSize(
+      container_builder_.Size(), GetConstraintSpace().GetWritingMode());
+  items_builder->ConvertToPhysical(container_size);
+
+  // Fetch the inline start/end fragment geometry.
+  ComputeInlineContainerGeometry(*items_builder, inline_container_fragments);
+  for (const auto& [inline_container, geometry] : inline_container_fragments) {
+    inline_containing_blocks_.emplace(
+        inline_container, InlineContainingBlockInfo(inline_container->Style(),
+                                                    geometry, container_size));
+  }
+}
+
+OutOfFlowLayoutPart::ContainingBlockInfo
+OutOfFlowLayoutPart::InlineContainingBlockInfo(
+    const ComputedStyle& inline_style,
+    const InlineContainingBlockGeometry& geometry,
+    const PhysicalSize& container_size) const {
+  // The calculation below determines the size of the inline containing block
+  // rect.
+  //
+  // To perform this calculation we:
+  // 1. Determine the start_offset "^", this is at the logical-start (wrt.
+  //    default containing block), of the start fragment rect.
+  // 2. Determine the end_offset "$", this is at the logical-end (wrt.
+  //    default containing block), of the end  fragment rect.
+  // 3. Determine the logical rectangle defined by these two offsets.
+  //
+  // Case 1a: Same direction, overlapping fragments.
+  //      +---------------
+  // ---> |^*****-------->
+  //      +*----*---------
+  //       *    *
+  // ------*----*+
+  // ----> *****$| --->
+  // ------------+
+  //
+  // Case 1b: Different direction, overlapping fragments.
+  //      +---------------
+  // ---> ^******* <-----|
+  //      *------*--------
+  //      *      *
+  // -----*------*
+  // |<-- *******$ --->
+  // ------------+
+  //
+  // Case 2a: Same direction, non-overlapping fragments.
+  //             +--------
+  // --------->  |^ ----->
+  //             +*-------
+  //              *
+  // --------+    *
+  // ------->|    $ --->
+  // --------+
+  //
+  // Case 2b: Different direction, non-overlapping fragments.
+  //             +--------
+  // --------->  ^ <-----|
+  //             *--------
+  //             *
+  // --------+   *
+  // | <------   $  --->
+  // --------+
+  //
+  // Note in cases [1a, 2a] we need to account for the inline borders of the
+  // rectangles, where-as in [1b, 2b] we do not. This is handled by the check of
+  // the two directions.
+  //
+  // Note in cases [2a, 2b] we don't allow a "negative" containing block size,
+  // we clamp negative sizes to zero.
+  const WritingDirectionMode container_writing_direction =
+      default_containing_block_.writing_direction;
+  const WritingDirectionMode inline_writing_direction =
+      inline_style.GetWritingDirection();
+  DCHECK_EQ(container_writing_direction.GetWritingMode(),
+            inline_writing_direction.GetWritingMode());
+
+  BoxStrut borders = ComputeBordersForInline(inline_style);
+  if (container_writing_direction.Direction() !=
+      inline_writing_direction.Direction()) {
+    // Ignore inline borders if the blocks are in opposite directions.
+    borders.inline_start = borders.inline_end = LayoutUnit();
+  }
+
+  const WritingModeConverter converter(container_writing_direction,
+                                       container_size);
+
+  // Step 1 - determine the start_offset.
+  const LogicalOffset start_offset =
+      converter.ToLogical(geometry.start_fragment_union_rect).offset +
+      borders.StartOffset();
+
+  // Step 2 - determine the end_offset.
+  const LogicalOffset end_offset =
+      converter.ToLogical(geometry.end_fragment_union_rect).EndOffset() -
+      borders.EndOffset();
+
+  // Step 3 - determine the logical rectangle.
+  const LogicalSize inline_cb_size =
+      LogicalDelta(end_offset - start_offset).ClampNegativeToZero();
+
+  return {.writing_direction = inline_writing_direction,
+          .rect = LogicalRect(start_offset, inline_cb_size)};
+}
+
 void OutOfFlowLayoutPart::LayoutCandidates(
     const HeapValueVector<LogicalOofPositionedNode>& candidates) {
+  ComputeInlineContainingBlocks(candidates);
   for (const LogicalOofPositionedNode& candidate : candidates) {
     SaveStaticPosition(candidate);
     if (!IsContainingBlockForCandidate(candidate)) {

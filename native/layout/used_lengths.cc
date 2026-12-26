@@ -17,6 +17,7 @@
 //           (C) 2000 Dirk Mueller (mueller@kde.org)
 // Copyright (C) 2003, 2005, 2006, 2007, 2008 Apple Inc. All rights reserved.
 // Copyright (C) 2006 Graham Dennis (graham.dennis@gmail.com)
+// Copyright (C) 2003, 2006, 2007, 2009 Apple Inc. All rights reserved.
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -37,6 +38,7 @@
 // Upstream: third_party/blink/renderer/core/css/properties/computed_style_utils.cc
 // Upstream: third_party/blink/renderer/core/css/properties/longhands/longhands_custom.cc
 // Upstream: third_party/blink/renderer/core/layout/layout_box.cc
+// Upstream: third_party/blink/renderer/core/layout/layout_box_model_object.h
 // Upstream: third_party/blink/renderer/core/layout/layout_box_model_object.cc
 // Upstream: third_party/blink/renderer/platform/transforms/translate_transform_operation.h
 
@@ -58,14 +60,18 @@
 #include "mitto/layout/casting.h"
 #include "mitto/layout/geometry/axis.h"
 #include "mitto/layout/geometry/box_strut.h"
+#include "mitto/layout/geometry/logical_size.h"
 #include "mitto/layout/geometry/physical_rect.h"
 #include "mitto/layout/grid/grid_area.h"
 #include "mitto/layout/grid/grid_data.h"
 #include "mitto/layout/grid/layout_grid.h"
 #include "mitto/layout/layout_box.h"
+#include "mitto/layout/layout_box_model_object.h"
+#include "mitto/layout/layout_inline.h"
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/layout_result.h"
 #include "mitto/layout/layout_view.h"
+#include "mitto/layout/length_utils.h"
 #include "mitto/layout/map_coordinates.h"
 #include "mitto/layout/physical_box_fragment.h"
 #include "mitto/layout/sticky_position.h"
@@ -147,13 +153,15 @@ PhysicalSize ContentSize(const LayoutBox& box) {
   return rect.size;
 }
 
-// LayoutBox::ContainingBlockLogicalWidthForContent().
-LayoutUnit ContainingBlockInlineSize(const LayoutBox& box) {
-  if (box.HasOverrideContainingBlockContentLogicalWidth()) {
-    return box.OverrideContainingBlockContentLogicalWidth();
+// LayoutBox::ContainingBlockLogicalWidthForContent(), which goes by the block
+// that holds the lines where an inline box contains the box.
+LayoutUnit ContainingBlockInlineSize(const LayoutBoxModelObject& object) {
+  if (const auto* const box = DynamicTo<LayoutBox>(object);
+      box && box->HasOverrideContainingBlockContentLogicalWidth()) {
+    return box->OverrideContainingBlockContentLogicalWidth();
   }
-  const LayoutBox& container = *box.ContainingBlock();
-  const PhysicalSize size = box.IsOutOfFlowPositioned()
+  const LayoutBox& container = *object.ContainingBlock();
+  const PhysicalSize size = object.IsOutOfFlowPositioned()
                                 ? container.PhysicalPaddingBoxRect().size
                                 : ContentSize(container);
   return container.Style().IsHorizontalWritingMode() ? size.width : size.height;
@@ -174,31 +182,49 @@ bool GoesByFormerArea(const LayoutBox& box, CssPropertyId property) {
          is_horizontal == container.Style().IsHorizontalWritingMode();
 }
 
-// LayoutBox::ContainingBlockLogicalHeightForRelPositioned().
-LayoutUnit ContainerBlockSize(const LayoutBox& box) {
-  const auto* const container = DynamicTo<LayoutBox>(box.Container());
-  if (!container) {
-    // The lines of an inline box, which there are none of yet.
-    return LayoutUnit();
-  }
-  const PhysicalSize size = ContentSize(*container);
-  return container->Style().IsHorizontalWritingMode() ? size.height
-                                                      : size.width;
-}
-
 // LayoutBoxModelObject::ComputedPaddingOutsets().
-PhysicalBoxStrut ComputedPadding(const LayoutBox& box) {
-  const ComputedStyle& style = box.Style();
+PhysicalBoxStrut ComputedPadding(const LayoutBoxModelObject& object) {
+  const ComputedStyle& style = object.Style();
   const LayoutUnit percentage_size =
       style.PaddingTop().HasPercent() || style.PaddingRight().HasPercent() ||
               style.PaddingBottom().HasPercent() ||
               style.PaddingLeft().HasPercent()
-          ? ContainingBlockInlineSize(box)
+          ? ContainingBlockInlineSize(object)
           : LayoutUnit();
   return {MinimumValueForLength(style.PaddingTop(), percentage_size),
           MinimumValueForLength(style.PaddingRight(), percentage_size),
           MinimumValueForLength(style.PaddingBottom(), percentage_size),
           MinimumValueForLength(style.PaddingLeft(), percentage_size)};
+}
+
+// LayoutBoxModelObject::BorderPaddingBlockSize().
+LayoutUnit BorderPaddingBlockSize(const LayoutInline& layout_inline) {
+  const ComputedStyle& style = layout_inline.Style();
+  const PhysicalBoxStrut padding = ComputedPadding(layout_inline);
+  return ComputeBordersForInline(style).BlockSum() +
+         (style.IsHorizontalWritingMode() ? padding.VerticalSum()
+                                          : padding.HorizontalSum());
+}
+
+// LayoutBox::ContainingBlockLogicalHeightForRelPositioned().
+LayoutUnit ContainerBlockSize(const LayoutBox& box) {
+  const LayoutObject& container = *box.Container();
+  if (const auto* const layout_inline = DynamicTo<LayoutInline>(container)) {
+    // If the containing block is empty, return a height of 0.
+    if (!layout_inline->HasInlineFragments()) {
+      return LayoutUnit();
+    }
+    // All of its lines count, and not the block that holds them, which layout
+    // goes by.
+    const LayoutUnit block_size =
+        ToLogicalSize(layout_inline->PhysicalLinesBoundingBox().size,
+                      layout_inline->Style().GetWritingMode())
+            .block_size;
+    return (block_size - BorderPaddingBlockSize(*layout_inline))
+        .ClampNegativeToZero();
+  }
+  const PhysicalSize size = ContentSize(To<LayoutBox>(container));
+  return container.Style().IsHorizontalWritingMode() ? size.height : size.width;
 }
 
 // LayoutBox::MarginOutsets().
@@ -312,16 +338,6 @@ std::optional<float> UnlessFixed(const Length& length, LayoutUnit used) {
 
 }  // namespace
 
-bool GoesByInlineContainer(const LayoutObject& object) {
-  for (const LayoutObject* box = &object; box; box = box->Parent()) {
-    if (box->IsOutOfFlowPositioned() && !box->IsLayoutView() &&
-        box->Container()->IsLayoutInline()) {
-      return true;
-    }
-  }
-  return false;
-}
-
 bool BoxUsedLengths::IsKnownGap(CssPropertyId property_id) const {
   const CssProperty& property = CssProperty::Get(property_id);
   // Chrome lays nothing out for these two, but for their longhands.
@@ -363,8 +379,7 @@ bool BoxUsedLengths::IsKnownGap(CssPropertyId property_id) const {
           !std::ranges::any_of(style.Transform(), DependsOnBoxSize)) {
         return false;
       }
-      if (layout_object_.View()->HasStandInLayout() ||
-          GoesByInlineContainer(layout_object_)) {
+      if (layout_object_.View()->HasStandInLayout()) {
         return true;
       }
       const auto* const box = DynamicTo<LayoutBox>(layout_object_);
@@ -394,13 +409,12 @@ bool BoxUsedLengths::IsKnownGap(CssPropertyId property_id) const {
   if (IsPositionOffset(property_id) &&
       ((layout_object_.IsRelPositioned() &&
         !NeedsContainerSize(style, property_id)) ||
-       (layout_object_.IsStickyPositioned() && box &&
+       (layout_object_.IsStickyPositioned() &&
         IsOfAnySize(*PhysicalLength(style, property_id))))) {
     // It goes by the size of no box.
     return false;
   }
-  if (layout_object_.View()->HasStandInLayout() ||
-      GoesByInlineContainer(layout_object_)) {
+  if (layout_object_.View()->HasStandInLayout()) {
     return true;
   }
   if (IsPadding(property_id)) {
@@ -411,12 +425,9 @@ bool BoxUsedLengths::IsKnownGap(CssPropertyId property_id) const {
   if (box && !HasGeometry(*box)) {
     return true;
   }
-  if (IsPositionOffset(property_id)) {
-    if (layout_object_.IsRelPositioned()) {
-      return box && GoesByFormerArea(*box, property_id);
-    }
-    // A sticky inline box does not move yet.
-    return layout_object_.IsStickyPositioned() && !box;
+  if (box && box->IsRelPositioned() && IsPositionOffset(property_id) &&
+      GoesByFormerArea(*box, property_id)) {
+    return true;
   }
   return property_id != CssPropertyId::kWidth &&
          property_id != CssPropertyId::kHeight &&
@@ -564,9 +575,8 @@ std::optional<float> BoxUsedLengths::PositionOffset(
     return UnlessFixed(*offset, SideOf(insets, property));
   }
   if (layout_object_.IsStickyPositioned()) {
-    const auto* const box = DynamicTo<LayoutBox>(layout_object_);
     const StickyPosition* const position =
-        box ? box->GetStickyPosition() : nullptr;
+        To<LayoutBoxModelObject>(layout_object_).GetStickyPosition();
     const std::optional<LayoutUnit> inset =
         position ? InsetOf(*position, property) : std::nullopt;
     return inset ? UnlessFixed(*offset, *inset) : std::nullopt;

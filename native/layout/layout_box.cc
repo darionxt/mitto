@@ -13,9 +13,6 @@
 // Copyright (C) 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2012 Apple Inc.
 //               All rights reserved.
 // Copyright (C) 2009 Google Inc. All rights reserved.
-// Copyright (C) 2003, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc. All
-// rights reserved.
-// Copyright (C) 2006 Graham Dennis (graham.dennis@gmail.com)
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -54,7 +51,6 @@
 #include "mitto/layout/layout_view.h"
 #include "mitto/layout/measure_cache.h"
 #include "mitto/layout/physical_box_fragment.h"
-#include "mitto/layout/sticky_position.h"
 #include "mitto/layout/table/layout_table_cell.h"
 #include "mitto/style/computed_style.h"
 
@@ -124,17 +120,6 @@ void LayoutBox::RemovePositionedObjects(const LayoutObject* stay_within) {
       containing_block->SetChildNeedsLayout();
     }
   }
-}
-
-void LayoutBox::UpdateStickyPosition() {
-  const ComputedStyle& style = Style();
-  // ComputedStyle::HasStickyConstrainedPosition().
-  const bool is_constrained =
-      IsStickyPositioned() &&
-      (!style.Top().IsAuto() || !style.Left().IsAuto() ||
-       !style.Right().IsAuto() || !style.Bottom().IsAuto());
-  sticky_position_ =
-      is_constrained ? std::make_unique<StickyPosition>(*this) : nullptr;
 }
 
 bool LayoutBox::IsWritingModeRoot() const {

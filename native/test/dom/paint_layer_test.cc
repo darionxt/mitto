@@ -3,8 +3,9 @@
 // found in the LICENSE file of Chromium's source tree.
 //
 // The layers of a hit test and what it hits: the flags that the layers keep
-// of those inside them, the order of stacking, clips, transforms, scrollbars
-// and what does not take hits. Blink's cases, and ours. Those of Blink's that
+// of those inside them, the order of stacking, clips, transforms, scrollbars,
+// what does not take hits, and the text and inline boxes of lines, with the
+// positions that a hit gives. Blink's cases, and ours. Those of Blink's that
 // hit test a rect, scroll or ask for a root scroller are not here, as no hit
 // test here does.
 //
@@ -17,6 +18,7 @@
 #include <vector>
 
 #include "base/strings/strcat.h"
+#include "base/strings/string_number_conversions.h"
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
 #include "mitto/bindings/script_wrappable.h"
@@ -24,6 +26,7 @@
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/node.h"
+#include "mitto/dom/position.h"
 #include "mitto/dom/style_engine.h"
 #include "mitto/geometry/layout_unit.h"
 #include "mitto/geometry/physical_offset.h"
@@ -34,9 +37,12 @@
 #include "mitto/layout/hit_test_result.h"
 #include "mitto/layout/layout_object.h"
 #include "mitto/layout/layout_view.h"
+#include "mitto/layout/map_coordinates.h"
 #include "mitto/test/dom/styled_document.h"
 #include "mitto/test/unit_test.h"
 #include "ui/gfx/geometry/point_f.h"
+#include "ui/gfx/geometry/quad_f.h"
+#include "ui/gfx/geometry/rect_f.h"
 #include "v8/include/cppgc/persistent.h"
 
 namespace mitto {
@@ -114,6 +120,32 @@ std::string HitTest(const LaidOutDocument& document,
       location);
   HitTestView(document.View(), location, result);
   return Name(result.InnerElement());
+}
+
+// The node that a hit test of the view at `x`, `y` hits, which is the text
+// where a point hits text, and the position of a caret there.
+struct NodeAndPosition {
+  std::string node;
+  std::string position;
+};
+NodeAndPosition HitTestNode(const LaidOutDocument& document, float x, float y) {
+  const HitTestLocation location(gfx::PointF(x, y));
+  HitTestResult result(
+      HitTestRequest(HitTestRequest::kReadOnly | HitTestRequest::kActive),
+      location);
+  HitTestView(document.View(), location, result);
+  const Position position = result.GetPosition().GetPosition();
+  return {Name(result.InnerNode()),
+          position.IsNull()
+              ? "null"
+              : base::StrCat({Name(position.ComputeContainerNode()), " ",
+                              base::NumberToString(
+                                  position.ComputeOffsetInContainerNode())})};
+}
+
+// The center of the bounds of the quads of `object` in the view.
+gfx::PointF CenterOf(const LayoutObject& object) {
+  return AbsoluteBoundingBoxRectF(object).CenterPoint();
 }
 
 // What a hit test that lists all it hits there gives, as elementsFromPoint()
@@ -758,6 +790,120 @@ TEST(PaintLayerTest, HitTestPseudoElement) {
   EXPECT_EQ(result.InnerPossiblyPseudoNode()->GetPseudoId(), kPseudoIdBefore);
   EXPECT_EQ(result.InnerNode(), &document.ById(u"gen"));
   EXPECT_EQ(HitTest(document, 10, 30), "gen");
+}
+
+// Text takes the hits of the point over it, and a caret there is in it. The
+// rest of its line hits the block of the line, whose caret is at its end.
+TEST(PaintLayerTest, HitTestText) {
+  const LaidOutDocument document(
+      uR"HTML(
+    <style>body { margin: 0 }</style>
+    <div id='block' style='width: 300px'><span id='span'>text</span></div>
+  )HTML");
+
+  const gfx::RectF text =
+      AbsoluteBoundingBoxRectF(*document.Object(u"span").SlowFirstChild());
+  const float y = text.CenterPoint().y();
+  EXPECT_EQ(HitTestNode(document, text.x() + 1, y).node, "#text");
+  EXPECT_EQ(HitTestNode(document, text.x() + 1, y).position, "#text 0");
+  EXPECT_EQ(HitTest(document, text.x() + 1, y), "span");
+  EXPECT_EQ(HitTestNode(document, text.right() - 1, y).position, "#text 4");
+
+  EXPECT_EQ(HitTestNode(document, 290, y).node, "block");
+  EXPECT_EQ(HitTestNode(document, 290, y).position, "#text 4");
+}
+
+// The padding of an inline box is its own, culled inline boxes are listed
+// after what is in them, text that takes no hits leaves them to its line, and
+// an inline box with a layer is hit where its position moved it.
+TEST(PaintLayerTest, HitTestInlineBoxes) {
+  const LaidOutDocument document(
+      uR"HTML(
+    <style>body { margin: 0 } div { width: 300px }</style>
+    <div><span id='padded' style='padding: 0 20px'>x</span></div>
+    <div id='lines'><b id='outer'><i id='inner'>text</i></b></div>
+    <div id='under_none'><span id='none' style='pointer-events: none'>no</span>
+    </div>
+    <div id='under_lifted'><span id='lifted'
+      style='position: relative; left: 100px'>lifted</span></div>
+  )HTML");
+
+  const gfx::RectF padded =
+      AbsoluteBoundingBoxRectF(document.Object(u"padded"));
+  EXPECT_EQ(HitTest(document, padded.x() + 5, padded.CenterPoint().y()),
+            "padded");
+
+  const gfx::PointF inner = CenterOf(document.Object(u"inner"));
+  EXPECT_EQ(ListHitTest(document, inner.x(), inner.y()),
+            "#text inner outer lines body html #document");
+
+  const gfx::PointF none = CenterOf(document.Object(u"none"));
+  EXPECT_EQ(HitTest(document, none.x(), none.y()), "under_none");
+
+  const gfx::PointF lifted = CenterOf(document.Object(u"lifted"));
+  EXPECT_EQ(HitTest(document, lifted.x(), lifted.y()), "lifted");
+  EXPECT_EQ(HitTest(document, lifted.x() - 100, lifted.y()), "under_lifted");
+}
+
+// Beside a block in an inline box is still the inline box, and so is a block
+// that stacks under it.
+TEST(PaintLayerTest, HitTestBesideBlockInInline) {
+  const LaidOutDocument document(
+      uR"HTML(
+    <style>
+      body { margin: 0 }
+      i div { width: 100px; height: 100px; margin-left: 50px }
+    </style>
+    <i id='around'><div id='block'></div></i>
+    <i id='over'><div style='position: relative; z-index: -1'></div></i>
+  )HTML");
+
+  EXPECT_EQ(HitTest(document, 25, 50), "around");
+  EXPECT_EQ(HitTest(document, 100, 50), "block");
+  EXPECT_EQ(HitTest(document, 200, 50), "around");
+  EXPECT_EQ(HitTest(document, 100, 150), "over");
+}
+
+// The ellipsis of a line is no part of the culled inline boxes around what it
+// cuts, whose hits would come before those of the box that it is over.
+TEST(PaintLayerTest, HitTestEllipsis) {
+  const LaidOutDocument document(
+      uR"HTML(
+    <style>body { margin: 0 }</style>
+    <div style='width: 100px; overflow: hidden; text-overflow: ellipsis'>
+      <span><span id='cut' style='display: inline-block'
+        >XXXXXXXXXXXXXXXXXXXX</span></span>
+    </div>
+  )HTML");
+
+  const gfx::RectF cut = AbsoluteBoundingBoxRectF(document.Object(u"cut"));
+  ASSERT_TRUE(cut.width() > 100);
+  EXPECT_EQ(HitTest(document, cut.x() + 10, cut.CenterPoint().y()), "cut");
+}
+
+// An inline box that a line breaks has its round corners where it begins and
+// ends, and square ones at the break.
+TEST(PaintLayerTest, HitTestBorderRadiusOfBrokenInlineBox) {
+  const LaidOutDocument document(
+      uR"HTML(
+    <style>body { margin: 0 }</style>
+    <div id='lines'><span id='round' style='padding: 20px; font-size: 40px;
+      line-height: 120px; border-radius: 40px'>one<br>two</span></div>
+  )HTML");
+
+  std::vector<gfx::QuadF> quads;
+  AbsoluteQuads(document.Object(u"round"), quads);
+  ASSERT_EQ(quads.size(), 2u);
+  const gfx::RectF first = quads[0].BoundingBox();
+  const gfx::RectF last = quads[1].BoundingBox();
+  EXPECT_EQ(HitTest(document, first.x() + 5, first.y() + 5), "lines");
+  EXPECT_EQ(HitTest(document, first.x() + 5, first.bottom() - 5), "lines");
+  EXPECT_EQ(HitTest(document, first.right() - 5, first.y() + 5), "round");
+  EXPECT_EQ(HitTest(document, first.right() - 5, first.bottom() - 5), "round");
+  EXPECT_EQ(HitTest(document, last.x() + 5, last.y() + 5), "round");
+  EXPECT_EQ(HitTest(document, last.x() + 5, last.bottom() - 5), "round");
+  EXPECT_EQ(HitTest(document, last.right() - 5, last.y() + 5), "lines");
+  EXPECT_EQ(HitTest(document, last.right() - 5, last.bottom() - 5), "lines");
 }
 
 }  // namespace mitto

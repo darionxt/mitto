@@ -40,6 +40,7 @@
 #include <map>
 #include <memory>
 #include <utility>
+#include <variant>
 
 #include "base/memory/ref_counted.h"
 #include "base/strings/strcat.h"
@@ -61,6 +62,10 @@
 #include "mitto/css/css_selector.h"
 #include "mitto/css/css_uri_value.h"
 #include "mitto/css/cssom_parser.h"
+#include "mitto/dom/animation/animation.h"
+#include "mitto/dom/animation/document_animations.h"
+#include "mitto/dom/animation/document_timeline.h"
+#include "mitto/dom/animation/keyframe_effect.h"
 #include "mitto/dom/attr.h"
 #include "mitto/dom/child_list_mutation_scope.h"
 #include "mitto/dom/container_query_evaluator.h"
@@ -1668,6 +1673,68 @@ std::u16string Element::GetHTML(
     const bindings::GetHTMLOptions& options,
     bindings::ExceptionState& exception_state) const {
   return SerializeChildren(*this, ShadowRootInclusionFor(options));
+}
+
+// https://drafts.csswg.org/web-animations-1/#dom-animatable-animate
+Animation* Element::Animate(
+    v8::Local<v8::Object> keyframes,
+    const std::optional<bindings::UnrestrictedDoubleOrKeyframeAnimationOptions>&
+        options,
+    bindings::ExceptionState& exception_state) {
+  if (!GetDocument().ExecutionContextWindow()) {
+    return nullptr;
+  }
+  std::optional<bindings::UnrestrictedDoubleOrKeyframeEffectOptions>
+      effect_options;
+  const bindings::KeyframeAnimationOptions* animation_options = nullptr;
+  if (options) {
+    if (const double* const duration = std::get_if<double>(&*options)) {
+      effect_options = *duration;
+    } else {
+      animation_options =
+          &std::get<bindings::KeyframeAnimationOptions>(*options);
+      effect_options = static_cast<const bindings::KeyframeEffectOptions&>(
+          *animation_options);
+    }
+  }
+  KeyframeEffect* const effect =
+      KeyframeEffect::Create(this, keyframes, effect_options, exception_state);
+  // The keyframes' getters may have taken the window away.
+  if (!effect || !GetDocument().ExecutionContextWindow()) {
+    return nullptr;
+  }
+
+  if (!animation_options) {
+    return GetDocument().Timeline()->Play(effect, exception_state);
+  }
+  AnimationTimeline* const timeline = animation_options->timeline.value_or(
+      static_cast<AnimationTimeline*>(GetDocument().Timeline()));
+  // One of no timeline does not play.
+  Animation* const animation =
+      timeline ? timeline->Play(effect, exception_state)
+               : bindings::MakeGarbageCollected<Animation>(
+                     GetDocument(), /*timeline=*/nullptr, effect);
+  animation->SetId(animation_options->id);
+  return animation;
+}
+
+// https://drafts.csswg.org/web-animations-1/#dom-animatable-getanimations
+std::vector<Animation*> Element::GetAnimations(
+    const bindings::GetAnimationsOptions& options) {
+  return GetDocument().GetDocumentAnimations().GetAnimations(
+      TreeRoot(), [&](const Animation& animation) {
+        const KeyframeEffect& effect = *animation.GetKeyframeEffect();
+        const Element* const target = effect.EffectTarget();
+        if (target == this) {
+          return true;
+        }
+        // Those of the pseudo-elements inside it are of its subtree, but not of
+        // one that its element no longer has.
+        return options.subtree && target && Contains(effect.Target()) &&
+               (target == effect.Target() ||
+                target ==
+                    effect.Target()->GetPseudoElement(target->GetPseudoId()));
+      });
 }
 
 ShadowRoot* Element::AttachShadow(const bindings::ShadowRootInit& init,

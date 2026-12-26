@@ -87,6 +87,9 @@
 #include "mitto/layout/geometry/box_strut.h"
 #include "mitto/layout/geometry/physical_rect.h"
 #include "mitto/layout/layout_box.h"
+#include "mitto/layout/layout_box_model_object.h"
+#include "mitto/layout/layout_inline.h"
+#include "mitto/layout/layout_object.h"
 #include "mitto/layout/map_coordinates.h"
 #include "mitto/layout/physical_box_fragment.h"
 #include "mitto/layout/table/layout_table.h"
@@ -129,8 +132,9 @@ bool ScrollsAlong(const LayoutBox& box, PhysicalAxis axis) {
 }
 
 // Null where none is, as `overflow: clip` on the root element makes it.
-const LayoutBox* ScrollContainerOf(const LayoutBox& box, PhysicalAxis axis) {
-  const LayoutBox* container = box.ContainingBlock();
+const LayoutBox* ScrollContainerOf(const LayoutBoxModelObject& object,
+                                   PhysicalAxis axis) {
+  const LayoutBox* container = object.ContainingBlock();
   while (container && !ScrollsAlong(*container, axis)) {
     container = container->ContainingBlock();
   }
@@ -139,14 +143,14 @@ const LayoutBox* ScrollContainerOf(const LayoutBox& box, PhysicalAxis axis) {
 
 // LayoutBoxModelObject::StickyContainer(), without the anonymous ones. That of
 // a cell or a row is the table.
-const LayoutBox& StickyContainerOf(const LayoutBox& box) {
+const LayoutBox& StickyContainerOf(const LayoutBoxModelObject& object) {
   const LayoutBox* container;
-  if (const auto* const cell = DynamicTo<LayoutTableCell>(box)) {
+  if (const auto* const cell = DynamicTo<LayoutTableCell>(object)) {
     container = cell->Table();
-  } else if (const auto* const row = DynamicTo<LayoutTableRow>(box)) {
+  } else if (const auto* const row = DynamicTo<LayoutTableRow>(object)) {
     container = row->Table();
   } else {
-    container = box.ContainingBlock();
+    container = object.ContainingBlock();
   }
   while (container->IsAnonymous()) {
     container = container->ContainingBlock();
@@ -165,14 +169,27 @@ PhysicalOffset OffsetIn(const LayoutBox& ancestor, const LayoutBox& box) {
   return offset;
 }
 
+// Where `object` is in `scroll_container` without any sticky offset.
+PhysicalRect StickyBoxRect(const LayoutBoxModelObject& object,
+                           const LayoutBox& scroll_container) {
+  if (const auto* const layout_inline = DynamicTo<LayoutInline>(object)) {
+    PhysicalRect rect = layout_inline->PhysicalLinesBoundingBox();
+    // The block that holds the lines.
+    rect.Move(OffsetIn(scroll_container, *layout_inline->ContainingBlock()));
+    return rect;
+  }
+  const auto& box = To<LayoutBox>(object);
+  return PhysicalRect(OffsetIn(scroll_container, box), box.StitchedSize());
+}
+
 PhysicalBoxStrut PaddingOutsets(const LayoutBox& box) {
   return box.PhysicalFragmentCount() ? box.GetPhysicalFragment(0)->Padding()
                                      : PhysicalBoxStrut();
 }
 
-// The area in `scroll_container` that `box` may move in, whose containing
+// The area in `scroll_container` that `object` may move in, whose containing
 // block is `sticky_container`.
-PhysicalRect ContainingBlockRect(const LayoutBox& box,
+PhysicalRect ContainingBlockRect(const LayoutBoxModelObject& object,
                                  const LayoutBox& sticky_container,
                                  const LayoutBox& scroll_container) {
   const PhysicalBoxStrut padding = PaddingOutsets(sticky_container);
@@ -195,7 +212,7 @@ PhysicalRect ContainingBlockRect(const LayoutBox& box,
   const LayoutUnit max_width =
       sticky_container.Style().IsHorizontalWritingMode() ? content.Width()
                                                          : content.Height();
-  const ComputedStyle& style = box.Style();
+  const ComputedStyle& style = object.Style();
   rect.ContractEdges(MinimumValueForLength(style.MarginTop(), max_width),
                      MinimumValueForLength(style.MarginRight(), max_width),
                      MinimumValueForLength(style.MarginBottom(), max_width),
@@ -203,14 +220,15 @@ PhysicalRect ContainingBlockRect(const LayoutBox& box,
   return rect;
 }
 
-// LayoutObject::FindFirstStickyContainer(): the first sticky box from `box` on
-// and inside of `below`. Null where none is.
-const StickyPosition* FirstStickyPosition(const LayoutBox* box,
+// LayoutObject::FindFirstStickyContainer(): the position of the first sticky
+// box from `object` up to `below`, without that one, or null.
+const StickyPosition* FirstStickyPosition(const LayoutObject& object,
                                           const LayoutBox& below) {
-  for (const LayoutBox* ancestor = box; ancestor && ancestor != &below;
-       ancestor = ancestor->ContainingBlock()) {
-    if (const StickyPosition* const position = ancestor->GetStickyPosition()) {
-      return position;
+  for (const LayoutObject* ancestor = &object; ancestor && ancestor != &below;
+       ancestor = ancestor->Container()) {
+    const auto* const box = DynamicTo<LayoutBoxModelObject>(ancestor);
+    if (box && box->GetStickyPosition()) {
+      return box->GetStickyPosition();
     }
   }
   return nullptr;
@@ -218,37 +236,43 @@ const StickyPosition* FirstStickyPosition(const LayoutBox* box,
 
 // LayoutBoxModelObject::ComputeStickyPositionConstraints() and
 // PerAxisData::ComputeOffset(), for one axis.
-StickyPosition::Axis ComputeAxis(const LayoutBox& box,
+StickyPosition::Axis ComputeAxis(const LayoutBoxModelObject& object,
                                  PhysicalAxis axis,
                                  const Length& min_length,
                                  const Length& max_length) {
   StickyPosition::Axis result;
-  const LayoutBox* const scroll_container = ScrollContainerOf(box, axis);
+  const LayoutBox* const scroll_container = ScrollContainerOf(object, axis);
   if (!scroll_container) {
     return result;
   }
-  const LayoutBox& sticky_container = StickyContainerOf(box);
-  // PerAxisData::AncestorStickyBoxOffset(): a sticky box between the box and
-  // its containing block moves only the box.
-  const StickyPosition* const inside_container =
-      FirstStickyPosition(box.ContainingBlock(), sticky_container);
+  const LayoutBox& sticky_container = StickyContainerOf(object);
+  // The sticky offset applied to those around affects us as follows, even if
+  // this one has no insets of its own along the axis:
+  //
+  //   1. A sticky box between ourselves and our containing block, a nested
+  //      inline parent, shifts only the sticky box and not the containing
+  //      block.
+  //   2. A sticky box between our containing block (inclusive) and our scroll
+  //      ancestor (exclusive) shifts both.
+  const StickyPosition* const around_sticky_box =
+      FirstStickyPosition(*object.Container(), sticky_container);
   const LayoutUnit ancestor_sticky_box_offset =
-      inside_container
-          ? inside_container->AxisData(axis).total_sticky_box_offset
+      around_sticky_box
+          ? around_sticky_box->AxisData(axis).total_sticky_box_offset
           : LayoutUnit();
-  // PerAxisData::AncestorContainingBlockOffset(): one around the containing
-  // block moves both, and what is in this one too, even if it has no insets of
-  // its own along the axis.
-  const StickyPosition* const around_container =
-      FirstStickyPosition(&sticky_container, *scroll_container);
+  const StickyPosition* const around_containing_block =
+      FirstStickyPosition(sticky_container, *scroll_container);
   const LayoutUnit ancestor_containing_block_offset =
-      around_container
-          ? around_container->AxisData(axis).total_containing_block_offset
-          : LayoutUnit();
-  result.total_sticky_box_offset = ancestor_sticky_box_offset;
-  result.total_containing_block_offset =
-      ancestor_sticky_box_offset + ancestor_containing_block_offset;
+      around_containing_block ? around_containing_block->AxisData(axis)
+                                    .total_containing_block_offset
+                              : LayoutUnit();
+  const auto set_totals = [&] {
+    result.total_sticky_box_offset = ancestor_sticky_box_offset + result.offset;
+    result.total_containing_block_offset =
+        ancestor_containing_block_offset + result.total_sticky_box_offset;
+  };
   if (min_length.IsAuto() && max_length.IsAuto()) {
+    set_totals();
     return result;
   }
 
@@ -257,9 +281,8 @@ StickyPosition::Axis ComputeAxis(const LayoutBox& box,
   constraining_rect.Contract(PaddingOutsets(*scroll_container));
   const Range constraining = RangeOf(constraining_rect, axis);
   Range containing_block = RangeOf(
-      ContainingBlockRect(box, sticky_container, *scroll_container), axis);
-  Range sticky_box = RangeOf(
-      PhysicalRect(OffsetIn(*scroll_container, box), box.StitchedSize()), axis);
+      ContainingBlockRect(object, sticky_container, *scroll_container), axis);
+  Range sticky_box = RangeOf(StickyBoxRect(object, *scroll_container), axis);
 
   if (!min_length.IsAuto()) {
     result.min_inset = MinimumValueForLength(min_length, constraining.size);
@@ -304,18 +327,19 @@ StickyPosition::Axis ComputeAxis(const LayoutBox& box,
         (containing_block.End() - sticky_box.End()).ClampNegativeToZero();
     result.offset += std::min(delta, available_space);
   }
-  result.total_sticky_box_offset += result.offset;
-  result.total_containing_block_offset += result.offset;
+  set_totals();
   return result;
 }
 
 }  // namespace
 
-StickyPosition::StickyPosition(const LayoutBox& box) {
-  DCHECK(box.IsStickyPositioned());
-  const ComputedStyle& style = box.Style();
-  x_ = ComputeAxis(box, PhysicalAxis::kHorizontal, style.Left(), style.Right());
-  y_ = ComputeAxis(box, PhysicalAxis::kVertical, style.Top(), style.Bottom());
+StickyPosition::StickyPosition(const LayoutBoxModelObject& object) {
+  DCHECK(object.IsStickyPositioned());
+  const ComputedStyle& style = object.Style();
+  x_ = ComputeAxis(object, PhysicalAxis::kHorizontal, style.Left(),
+                   style.Right());
+  y_ =
+      ComputeAxis(object, PhysicalAxis::kVertical, style.Top(), style.Bottom());
 }
 
 }  // namespace mitto

@@ -360,6 +360,34 @@ TEST(PseudoElementStyleTest, Values) {
        u"#e::scroll-button(left) { color: blue }</style><p id=e "
        u"style=\"writing-mode: vertical-rl\">",
        kPseudoIdScrollButtonBlockEnd, u"", "color: rgb(0, 0, 255)"},
+      // One that is generated has the rules for its direction, and any other
+      // those for all.
+      {u"<style>#e::scroll-button(up) { content: 'a'; color: lime } "
+       u"#e::scroll-button(down) { content: 'b'; color: blue }</style><p "
+       u"id=e>",
+       kPseudoIdScrollButton, u"up", "color: rgb(0, 255, 0)"},
+      {u"<style>#e::scroll-button(up) { content: 'a'; color: lime } "
+       u"#e::scroll-button(right) { content: 'b'; color: blue }</style><p "
+       u"id=e style=\"writing-mode: vertical-rl\">",
+       kPseudoIdScrollButton, u"inline-start", "color: rgb(0, 255, 0)"},
+      {u"<style>#e::scroll-button(up) { color: lime } "
+       u"#e::scroll-button(down) { color: blue }</style><p id=e>",
+       kPseudoIdScrollButton, u"up", "color: rgb(0, 0, 255)"},
+      // Its box is beside that of the element.
+      {u"<style>div { display: flex } #e::scroll-button(up) { content: 'a' "
+       u"}</style><div><p id=e></div>",
+       kPseudoIdScrollButton, u"up", "display: block"},
+      {u"<style>#e { display: flex } #e::scroll-button(up) { content: 'a' "
+       u"}</style><p id=e>",
+       kPseudoIdScrollButton, u"up", "display: inline-block"},
+      {u"<style>details::details-content { display: flex } "
+       u"#e::scroll-button(up) { content: 'a' }</style><details open>"
+       u"<summary></summary><p id=e></details>",
+       kPseudoIdScrollButton, u"up", "display: block"},
+      {u"<style>details::details-content { display: flex } #e { display: "
+       u"contents } #e::scroll-button(up) { content: 'a' }</style><details "
+       u"open><summary></summary><p id=e></details>",
+       kPseudoIdScrollButton, u"up", "display: inline-block"},
       {u"<p id=e>", kPseudoIdColumn, u"",
        "color: rgb(0, 0, 0); display: inline"},
       {u"<html id=e>", kPseudoIdViewTransition, u"",

@@ -6,6 +6,11 @@
 // Copyright (C) 2008, 2009 Torch Mobile Inc. All rights reserved.
 // (http://www.torchmobile.com/)
 // Copyright (C) 2014 Samsung Electronics. All rights reserved.
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011 Apple Inc. All
+// rights reserved.
+// Copyright (C) 2008 Nokia Corporation and/or its subsidiary(-ies)
+// Copyright (C) 2009 Torch Mobile Inc. All rights reserved.
+// (http://www.torchmobile.com/)
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -50,6 +55,45 @@ uint32_t NodeTraversal::Index(const Node& node) {
     ++index;
   }
   return index;
+}
+
+Node* NodeTraversal::CommonAncestor(const Node& a, const Node& b) {
+  if (&a == &b) {
+    return const_cast<Node*>(&a);
+  }
+  if (&a.GetDocument() != &b.GetDocument()) {
+    return nullptr;
+  }
+  int depth_a = 0;
+  for (const Node* node = &a; node; node = node->ParentNode()) {
+    if (node == &b) {
+      return const_cast<Node*>(node);
+    }
+    ++depth_a;
+  }
+  int depth_b = 0;
+  for (const Node* node = &b; node; node = node->ParentNode()) {
+    if (node == &a) {
+      return const_cast<Node*>(node);
+    }
+    ++depth_b;
+  }
+  const Node* iterator_a = &a;
+  const Node* iterator_b = &b;
+  for (; depth_a > depth_b; --depth_a) {
+    iterator_a = iterator_a->ParentNode();
+  }
+  for (; depth_b > depth_a; --depth_b) {
+    iterator_b = iterator_b->ParentNode();
+  }
+  while (iterator_a) {
+    if (iterator_a == iterator_b) {
+      return const_cast<Node*>(iterator_a);
+    }
+    iterator_a = iterator_a->ParentNode();
+    iterator_b = iterator_b->ParentNode();
+  }
+  return nullptr;
 }
 
 }  // namespace mitto

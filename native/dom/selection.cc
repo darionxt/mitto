@@ -35,13 +35,19 @@
 #include "mitto/bindings/runtime_feature_set.h"
 #include "mitto/bindings/runtime_features.h"
 #include "mitto/bindings/v8_selection.h"
+#include "mitto/dom/compare_positions.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/frame_selection.h"
 #include "mitto/dom/node.h"
+#include "mitto/dom/node_traversal.h"
+#include "mitto/dom/position.h"
 #include "mitto/dom/range.h"
+#include "mitto/dom/selection_in_dom_tree.h"
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/static_range.h"
+#include "mitto/dom/tree_scope.h"
+#include "mitto/dom/visible_selection.h"
 #include "mitto/dom/window.h"
 #include "mitto/page_messages.h"
 #include "v8/include/v8-exception.h"
@@ -51,60 +57,56 @@ namespace mitto {
 
 namespace {
 
-uint32_t NodeIndex(const Node& node) {
-  uint32_t index = 0;
-  for (const Node* sibling = node.PreviousSibling(); sibling;
-       sibling = sibling->PreviousSibling()) {
-    ++index;
+// Blink's CreateRange(), whose boundary points no check of a Range refuses, or
+// null for a null range.
+Range* CreateRange(const EphemeralRange& ephemeral_range) {
+  if (ephemeral_range.IsNull()) {
+    return nullptr;
   }
-  return index;
-}
-
-uint32_t CountChildren(const Node& node) {
-  uint32_t count = 0;
-  for (const Node* child = node.FirstChild(); child;
-       child = child->NextSibling()) {
-    ++count;
-  }
-  return count;
-}
-
-// Blink's CreateRange() of an EphemeralRange from `start` to `end`, whose
-// boundary points no check of a Range refuses.
-Range* CreateRange(const SelectionPosition& start,
-                   const SelectionPosition& end) {
+  const Position& start = ephemeral_range.StartPosition();
+  const Position& end = ephemeral_range.EndPosition();
   v8::Isolate* const isolate = v8::Isolate::GetCurrent();
   const v8::TryCatch try_catch(isolate);
   bindings::ExceptionState exception_state(isolate);
-  Range* const range = Range::Create(start.node->GetDocument());
-  range->SetStart(start.node, start.offset, exception_state);
-  range->SetEnd(end.node, end.offset, exception_state);
+  Range* const range = Range::Create(*start.GetDocument());
+  range->SetStart(start.ComputeContainerNode(),
+                  start.ComputeOffsetInContainerNode(), exception_state);
+  range->SetEnd(end.ComputeContainerNode(), end.ComputeOffsetInContainerNode(),
+                exception_state);
   return range;
 }
 
 // Blink's Rescope(): `position` moved out of each shadow tree that is no
 // shadow-including inclusive ancestor of one of `shadow_roots`, to the place
 // of the tree's host, after it for an end.
-SelectionPosition Rescope(const SelectionPosition& position,
-                          const std::vector<ShadowRoot*>& shadow_roots,
-                          bool is_end) {
-  Node* node = position.node;
-  uint32_t offset = position.offset;
+Position Rescope(const Position& position,
+                 const std::vector<ShadowRoot*>& shadow_roots,
+                 bool is_end) {
+  Node* node = position.ComputeContainerNode();
+  uint32_t offset = position.ComputeOffsetInContainerNode();
   while (node) {
     const ShadowRoot* const root = node->ContainingShadowRoot();
     Element* const host = node->OwnerShadowHost();
     if (!root || !host) {
-      return {node, offset};
+      return Position(node, offset);
     }
     for (const ShadowRoot* const shadow_root : shadow_roots) {
       if (root->IsShadowIncludingInclusiveAncestorOf(*shadow_root)) {
-        return {node, offset};
+        return Position(node, offset);
       }
     }
     node = host->ParentNode();
-    offset = NodeIndex(*host) + (is_end ? 1 : 0);
+    offset = NodeTraversal::Index(*host) + (is_end ? 1 : 0);
   }
-  return {node, offset};
+  return Position();
+}
+
+// The first and the last boundary point of `range`.
+Position StartPositionOf(const Range& range) {
+  return Position(range.StartContainer(), range.StartOffset());
+}
+Position EndPositionOf(const Range& range) {
+  return Position(range.EndContainer(), range.EndOffset());
 }
 
 }  // namespace
@@ -139,6 +141,11 @@ FrameSelection* Selection::AvailableSelection() const {
 
 Document& Selection::GetDocument() const {
   return *window_->Document();
+}
+
+VisibleSelection Selection::GetVisibleSelection() const {
+  GetDocument().UpdateStyleAndLayout();
+  return AvailableSelection()->ComputeVisibleSelectionInDomTree();
 }
 
 bool Selection::IsSelectionOfDocument() const {
@@ -180,7 +187,7 @@ void Selection::UpdateFrameSelection(const SelectionInDomTree& selection,
   if (!did_set) {
     return;
   }
-  frame_selection.DidSetSelectionDeprecated();
+  frame_selection.DidSetSelectionDeprecated(selection, SelectionFocus::kSet);
 }
 
 bool Selection::IsAnchorFirstInSelection() const {
@@ -225,6 +232,7 @@ bool Selection::IsCollapsed() const {
   if (!AvailableSelection()) {
     return true;
   }
+  GetDocument().UpdateStyleAndLayout();
   Range* const range = PrimaryRangeOrNull();
   return !range || range->Collapsed();
 }
@@ -250,23 +258,23 @@ std::u16string Selection::Direction() const {
     return u"none";
   }
   // SelectionCollapsedDirectionNone is stable. A selection is directional on
-  // Windows.
-  const SelectionInDomTree current = selection->GetSelectionInDomTree();
-  if (current.IsCaret() || current.IsNone()) {
+  // Windows. Not isCollapsed, so that one that crosses shadow boundaries has a
+  // direction.
+  if (GetVisibleSelection().IsNone() ||
+      selection->GetSelectionInDomTree().IsCaret()) {
     return u"none";
   }
-  return current.IsAnchorFirst() ? u"forward" : u"backward";
+  return IsAnchorFirstInSelection() ? u"forward" : u"backward";
 }
 
 uint32_t Selection::RangeCount() const {
-  FrameSelection* const selection = AvailableSelection();
-  if (!selection) {
+  if (!AvailableSelection()) {
     return 0;
   }
   if (DocumentCachedRange()) {
     return 1;
   }
-  if (selection->GetSelectionInDomTree().IsNone()) {
+  if (GetVisibleSelection().IsNone()) {
     return 0;
   }
   // Any selection makes a Range of the document. One of a shadow root's
@@ -274,7 +282,7 @@ uint32_t Selection::RangeCount() const {
   if (IsSelectionOfDocument()) {
     return 1;
   }
-  return CreateRangeFromSelectionEditor() ? 1 : 0;
+  return CreateRangeFromSelectionEditor().IsNull() ? 0 : 1;
 }
 
 void Selection::Collapse(Node* node,
@@ -305,7 +313,7 @@ void Selection::Collapse(Node* node,
   if (exception_state.HadException()) {
     return;
   }
-  UpdateFrameSelection(SelectionInDomTree::Collapsed({node, offset}),
+  UpdateFrameSelection(SelectionInDomTree::Collapsed(Position(node, offset)),
                        new_range);
 }
 
@@ -323,9 +331,7 @@ void Selection::CollapseToEnd(bindings::ExceptionState& exception_state) {
     Range* const new_range = current_range->CloneRange();
     new_range->Collapse(/*to_start=*/false);
     UpdateFrameSelection(
-        SelectionInDomTree::Collapsed(
-            {new_range->EndContainer(), new_range->EndOffset()}),
-        new_range);
+        SelectionInDomTree::Collapsed(EndPositionOf(*new_range)), new_range);
     return;
   }
   UpdateFrameSelection(
@@ -348,9 +354,7 @@ void Selection::CollapseToStart(bindings::ExceptionState& exception_state) {
     Range* const new_range = current_range->CloneRange();
     new_range->Collapse(/*to_start=*/true);
     UpdateFrameSelection(
-        SelectionInDomTree::Collapsed(
-            {new_range->StartContainer(), new_range->StartOffset()}),
-        new_range);
+        SelectionInDomTree::Collapsed(StartPositionOf(*new_range)), new_range);
     return;
   }
   UpdateFrameSelection(
@@ -409,8 +413,8 @@ void Selection::SetBaseAndExtent(Node* base_node,
     return;
   }
   ClearCachedRangeIfSelectionOfDocument();
-  const SelectionPosition base{base_node, base_offset};
-  const SelectionPosition extent{extent_node, extent_offset};
+  const Position base(base_node, base_offset);
+  const Position extent(extent_node, extent_offset);
   // The new range runs from the one of the two that comes first.
   Range* const new_range = Range::Create(base_node->GetDocument());
   if (extent.IsNull()) {
@@ -446,24 +450,26 @@ void Selection::Extend(Node* node,
   if (exception_state.HadException()) {
     return;
   }
-  const SelectionPosition old_anchor =
-      selection->GetSelectionInDomTree().anchor;
+  const Position old_anchor =
+      selection->GetSelectionInDomTree().anchor.ToOffsetInAnchor();
   if (old_anchor.IsNull()) {
     return;
   }
-  const SelectionPosition new_focus{node, offset};
+  const Position new_focus(node, offset);
   ClearCachedRangeIfSelectionOfDocument();
   Range* const new_range = Range::Create(GetDocument());
   // A focus in another tree than the anchor's collapses the range at it.
-  if (&old_anchor.node->TreeRoot() != &node->TreeRoot()) {
+  if (&old_anchor.AnchorNode()->TreeRoot() != &node->TreeRoot()) {
     new_range->SetStart(node, offset, exception_state);
     new_range->SetEnd(node, offset, exception_state);
   } else if (ComparePositions(old_anchor, new_focus) <= 0) {
-    new_range->SetStart(old_anchor.node, old_anchor.offset, exception_state);
+    new_range->SetStart(old_anchor.AnchorNode(),
+                        old_anchor.OffsetInContainerNode(), exception_state);
     new_range->SetEnd(node, offset, exception_state);
   } else {
     new_range->SetStart(node, offset, exception_state);
-    new_range->SetEnd(old_anchor.node, old_anchor.offset, exception_state);
+    new_range->SetEnd(old_anchor.AnchorNode(),
+                      old_anchor.OffsetInContainerNode(), exception_state);
   }
   UpdateFrameSelection(new_range->Collapsed()
                            ? SelectionInDomTree::Collapsed(new_focus)
@@ -493,38 +499,32 @@ Range* Selection::PrimaryRange() const {
   if (Range* const cached_range = DocumentCachedRange()) {
     return cached_range;
   }
-  Range* const range = CreateRangeFromSelectionEditor();
+  Range* const range = CreateRange(CreateRangeFromSelectionEditor());
   CacheRangeIfSelectionOfDocument(range);
   return range;
 }
 
-Range* Selection::CreateRangeFromSelectionEditor() const {
-  const SelectionInDomTree selection =
-      AvailableSelection()->ComputeVisibleSelectionInDomTree();
+EphemeralRange Selection::CreateRangeFromSelectionEditor() const {
+  const VisibleSelection selection = GetVisibleSelection();
   if (selection.IsNone()) {
-    return nullptr;
+    return EphemeralRange();
   }
-  const SelectionPosition& anchor = selection.anchor;
-  if (IsSelectionOfDocument() && !anchor.node->IsInShadowTree()) {
-    return CreateRange(selection.ComputeStartPosition(),
-                       selection.ComputeEndPosition());
+  const Position anchor = selection.Anchor().ParentAnchoredEquivalent();
+  if (IsSelectionOfDocument() && !anchor.AnchorNode()->IsInShadowTree()) {
+    return FirstEphemeralRangeOf(selection);
   }
-  Node* const anchor_node = ShadowAdjustedNode(anchor);
-  if (!anchor_node) {
-    return nullptr;
+
+  const Position focus = selection.Focus().ParentAnchoredEquivalent();
+  const Position shadow_adjusted_anchor(ShadowAdjustedNode(anchor),
+                                        ShadowAdjustedOffset(anchor));
+  const Position shadow_adjusted_focus(ShadowAdjustedNode(focus),
+                                       ShadowAdjustedOffset(focus));
+  if (shadow_adjusted_anchor.IsNull() || shadow_adjusted_focus.IsNull()) {
+    return EphemeralRange();
   }
-  const SelectionPosition& focus = selection.focus;
-  const SelectionPosition shadow_adjusted_focus{ShadowAdjustedNode(focus),
-                                                ShadowAdjustedOffset(focus)};
-  const SelectionPosition shadow_adjusted_anchor{anchor_node,
-                                                 ShadowAdjustedOffset(anchor)};
-  if (shadow_adjusted_focus.IsNull()) {
-    return nullptr;
-  }
-  if (selection.IsAnchorFirst()) {
-    return CreateRange(shadow_adjusted_anchor, shadow_adjusted_focus);
-  }
-  return CreateRange(shadow_adjusted_focus, shadow_adjusted_anchor);
+  return selection.IsAnchorFirst()
+             ? EphemeralRange(shadow_adjusted_anchor, shadow_adjusted_focus)
+             : EphemeralRange(shadow_adjusted_focus, shadow_adjusted_anchor);
 }
 
 void Selection::RemoveRange(Range* range,
@@ -564,26 +564,21 @@ void Selection::AddRange(Range* range) {
   }
   // A selection that has a range keeps it: one range at most.
   if (RangeCount() == 0) {
-    UpdateFrameSelection({{range->StartContainer(), range->StartOffset()},
-                          {range->EndContainer(), range->EndOffset()}},
+    UpdateFrameSelection({StartPositionOf(*range), EndPositionOf(*range)},
                          range);
   }
 }
 
 void Selection::DeleteFromDocument() {
-  FrameSelection* const selection = AvailableSelection();
-  if (!selection) {
+  if (!AvailableSelection()) {
     return;
   }
   Range* range = DocumentCachedRange();
   if (!range) {
-    const SelectionInDomTree current =
-        selection->ComputeVisibleSelectionInDomTree();
-    if (current.IsNone()) {
+    range = CreateRange(GetVisibleSelection().ToNormalizedEphemeralRange());
+    if (!range) {
       return;
     }
-    range = CreateRange(current.ComputeStartPosition(),
-                        current.ComputeEndPosition());
   }
   v8::Isolate* const isolate = v8::Isolate::GetCurrent();
   const v8::TryCatch try_catch(isolate);
@@ -592,32 +587,32 @@ void Selection::DeleteFromDocument() {
 }
 
 bool Selection::ContainsNode(Node* node, bool allow_partial_containment) const {
-  FrameSelection* const selection = AvailableSelection();
-  if (!selection) {
+  if (!AvailableSelection()) {
     return false;
   }
   if (&GetDocument() != &node->GetDocument()) {
     return false;
   }
-  const SelectionInDomTree current =
-      selection->ComputeVisibleSelectionInDomTree();
-  if (current.IsNone()) {
+  const EphemeralRange selected_range =
+      GetVisibleSelection().ToNormalizedEphemeralRange();
+  if (selected_range.IsNull()) {
     return false;
   }
-  Node* const parent = node->ParentNode();
+  const Node* const parent = node->ParentNode();
   if (!parent) {
     return false;
   }
-  const uint32_t node_index = NodeIndex(*node);
-  const SelectionPosition start = current.ComputeStartPosition();
-  const SelectionPosition end = current.ComputeEndPosition();
+  const uint32_t node_index = NodeTraversal::Index(*node);
+  const Position start = selected_range.StartPosition().ToOffsetInAnchor();
+  const Position end = selected_range.EndPosition().ToOffsetInAnchor();
   // Blink's Range::compareBoundaryPoints(), which throws for points of
   // different trees, and whose throw makes the node one that is not in it.
   bool had_exception = false;
-  const auto compare = [&](uint32_t offset, const SelectionPosition& point) {
-    bool disconnected;
+  const auto compare = [&](uint32_t offset, const Position& point) {
+    bool disconnected = false;
     const int16_t result =
-        ComparePositionsInDomTree({parent, offset}, point, disconnected);
+        ComparePositionsInDomTree(*parent, offset, *point.AnchorNode(),
+                                  point.OffsetInContainerNode(), &disconnected);
     had_exception = had_exception || disconnected;
     return result;
   };
@@ -642,25 +637,23 @@ bool Selection::ContainsNode(Node* node, bool allow_partial_containment) const {
 void Selection::SelectAllChildren(Node* node,
                                   bindings::ExceptionState& exception_state) {
   // Not a Text node's characters.
-  SetBaseAndExtent(node, 0, node, CountChildren(*node), exception_state);
+  SetBaseAndExtent(node, 0, node, NodeTraversal::CountChildren(*node),
+                   exception_state);
 }
 
 std::u16string Selection::ToString() const {
-  FrameSelection* const selection = AvailableSelection();
-  if (!selection) {
+  if (!AvailableSelection()) {
     return std::u16string();
   }
-  const SelectionInDomTree current =
-      selection->ComputeVisibleSelectionInDomTree();
-  if (current.IsNone() || current.IsCaret()) {
+  const EphemeralRange range =
+      GetVisibleSelection().ToNormalizedEphemeralRange();
+  if (range.IsCollapsed()) {
     return std::u16string();
   }
   // Blink's PlainText() of the selection gives the text that layout renders.
   bindings::PerIsolateData::From(v8::Isolate::GetCurrent())
       ->ReportKnownGapOfBehaviour("Selection.prototype.toString");
-  return CreateRange(current.ComputeStartPosition(),
-                     current.ComputeEndPosition())
-      ->ToString();
+  return CreateRange(range)->ToString();
 }
 
 std::vector<StaticRange*> Selection::GetComposedRanges(
@@ -672,45 +665,36 @@ std::vector<StaticRange*> Selection::GetComposedRanges(
   if (!selection || !PrimaryRangeOrNull()) {
     return ranges;
   }
-  const SelectionInDomTree& current = selection->GetSelectionInDomTree();
-  const SelectionPosition start =
+  const SelectionInDomTree current = selection->GetSelectionInDomTree();
+  const Position start =
       Rescope(current.ComputeStartPosition(), options.shadow_roots,
               /*is_end=*/false);
-  const SelectionPosition end =
-      Rescope(current.ComputeEndPosition(), options.shadow_roots,
-              /*is_end=*/true);
+  const Position end = Rescope(current.ComputeEndPosition(),
+                               options.shadow_roots, /*is_end=*/true);
   ranges.push_back(bindings::MakeGarbageCollected<StaticRange>(
-      start.node, start.offset, end.node, end.offset));
+      start.ComputeContainerNode(), start.ComputeOffsetInContainerNode(),
+      end.ComputeContainerNode(), end.ComputeOffsetInContainerNode()));
   return ranges;
 }
 
-Node* Selection::ShadowAdjustedNode(const SelectionPosition& position) const {
-  if (position.IsNull()) {
-    return nullptr;
-  }
-  Node* const adjusted_node = AncestorInTreeScope(*root_, position.node);
-  if (!adjusted_node) {
-    return nullptr;
-  }
-  if (adjusted_node == position.node) {
-    return position.node;
+Node* Selection::ShadowAdjustedNode(const Position& position) const {
+  Node* const container_node = position.ComputeContainerNode();
+  Node* const adjusted_node = AncestorInTreeScope(*root_, container_node);
+  if (!adjusted_node || adjusted_node == container_node) {
+    return adjusted_node;
   }
   return adjusted_node->ParentOrShadowHostNode();
 }
 
-uint32_t Selection::ShadowAdjustedOffset(
-    const SelectionPosition& position) const {
-  if (position.IsNull()) {
-    return 0;
-  }
-  Node* const adjusted_node = AncestorInTreeScope(*root_, position.node);
+uint32_t Selection::ShadowAdjustedOffset(const Position& position) const {
+  Node* const container_node = position.ComputeContainerNode();
+  Node* const adjusted_node = AncestorInTreeScope(*root_, container_node);
   if (!adjusted_node) {
     return 0;
   }
-  if (adjusted_node == position.node) {
-    return position.offset;
-  }
-  return NodeIndex(*adjusted_node);
+  return adjusted_node == container_node
+             ? position.ComputeOffsetInContainerNode()
+             : NodeTraversal::Index(*adjusted_node);
 }
 
 bool Selection::IsValidForPosition(Node* node) const {

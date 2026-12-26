@@ -1116,7 +1116,7 @@ TokenPreloadScanner::TokenPreloadScanner(Document& document,
               ->features())),
       device_pixel_ratio_(1) {
   if (Window* const window = document.DefaultView()) {
-    media_values_ = MediaValuesFor(*window);
+    media_values_ = CachedMediaValuesFor(*window);
     device_pixel_ratio_ = static_cast<float>(window->DevicePixelRatio());
   }
   media_values_.strict_mode = !document.InQuirksMode();

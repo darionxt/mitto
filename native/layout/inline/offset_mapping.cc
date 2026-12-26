@@ -237,6 +237,24 @@ std::optional<uint32_t> OffsetMapping::EndOfLastNonCollapsedContent(
   return std::nullopt;
 }
 
+bool OffsetMapping::IsBeforeNonCollapsedContent(const Node& node,
+                                                uint32_t offset) const {
+  const OffsetMappingUnit* const unit = GetMappingUnitForPosition(node, offset);
+  return unit && offset < unit->DOMEnd() && !unit->IsCollapsed();
+}
+
+bool OffsetMapping::IsAfterNonCollapsedContent(const Node& node,
+                                               uint32_t offset) const {
+  if (!offset) {
+    return false;
+  }
+  // In case we have one unit ending at `offset` and another starting at
+  // `offset`, we need to find the former. Hence, search with `offset - 1`.
+  const OffsetMappingUnit* const unit =
+      GetMappingUnitForPosition(node, offset - 1);
+  return unit && offset > unit->DOMStart() && !unit->IsCollapsed();
+}
+
 base::span<const OffsetMappingUnit>
 OffsetMapping::GetMappingUnitsForTextContentOffsetRange(uint32_t start,
                                                         uint32_t end) const {

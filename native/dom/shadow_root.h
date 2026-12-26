@@ -106,6 +106,7 @@ class ObservableArray;
 }  // namespace bindings
 
 class AdoptedStyleSheetList;
+class Animation;
 class Attr;
 class CSSStyleSheet;
 class CustomElementRegistry;
@@ -237,6 +238,8 @@ class ShadowRoot final : public DocumentFragment {
   // document's selection in this shadow tree, while the document's window's
   // frame shows it, and null otherwise, as Blink's TreeScope::GetSelection().
   Selection* GetSelection();
+  // DocumentOrShadowRoot's getAnimations().
+  std::vector<Animation*> GetAnimations();
   // DocumentOrShadowRoot's styleSheets.
   StyleSheetList* StyleSheets();
   // The rules of the sheets of its tree, as TreeScope has them, until the tree

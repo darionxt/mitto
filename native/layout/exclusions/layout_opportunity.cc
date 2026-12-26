@@ -10,10 +10,65 @@
 
 #include "base/check.h"
 #include "mitto/layout/constraint_space.h"
+#include "mitto/layout/shapes/shape.h"
 
 namespace mitto {
 
 namespace {
+
+// Returns how far a line can "fit" into a given exclusion based on its shape
+// area. If the exclusion does not obstruct the line, then the returned
+// LineSegment will be "invalid".
+LineSegment ExcludedSegment(const ExclusionArea& exclusion,
+                            LayoutUnit bfc_block_offset,
+                            LayoutUnit line_block_size) {
+  DCHECK(exclusion.shape_data);
+  const ExclusionShapeData& shape_data = *exclusion.shape_data;
+  const Shape& shape = *shape_data.shape;
+
+  // Determine the block offset (relative to the shape) at which we need to
+  // test for.
+  const LayoutUnit shape_relative_block_offset =
+      bfc_block_offset -
+      (exclusion.rect.BlockStartOffset() + shape_data.margins.block_start +
+       shape_data.shape_insets.block_start);
+
+  // At the block-start/end of shapes it is possible for a line to just touch,
+  // and GetExcludedInterval will return a valid segment.
+  // This check skips the shape when this happens.
+  if (!shape.LineOverlapsShapeMarginBounds(shape_relative_block_offset,
+                                           line_block_size)) {
+    return LineSegment();
+  }
+
+  // Clamp the line size to the size of the shape.
+  const LayoutUnit clamped_line_block_size =
+      std::min(line_block_size, exclusion.rect.BlockSize() -
+                                    shape_data.shape_insets.BlockSum() -
+                                    shape_data.margins.BlockSum());
+
+  LineSegment segment = shape.GetExcludedInterval(shape_relative_block_offset,
+                                                  clamped_line_block_size);
+
+  // Adjust the segment offsets to be relative to the line-left margin edge.
+  const LayoutUnit margin_delta =
+      shape_data.margins.LineLeft(TextDirection::kLtr) +
+      shape_data.shape_insets.LineLeft(TextDirection::kLtr);
+  segment.logical_left += margin_delta;
+  segment.logical_right += margin_delta;
+
+  // Clamp the segment offsets to the size of the exclusion.
+  segment.logical_left = std::clamp(segment.logical_left, LayoutUnit(),
+                                    exclusion.rect.InlineSize());
+  segment.logical_right = std::clamp(segment.logical_right, LayoutUnit(),
+                                     exclusion.rect.InlineSize());
+
+  // Make the segment offsets relative to the BFC coordinate space.
+  segment.logical_left += exclusion.rect.LineStartOffset();
+  segment.logical_right += exclusion.rect.LineStartOffset();
+
+  return segment;
+}
 
 // Returns if the given line block-size and offset intersects with the given
 // exclusion.
@@ -78,11 +133,19 @@ LayoutUnit LayoutOpportunity::ComputeLineLeftOffset(
   //
   // We rebuild this offset from the line-left end, checking each exclusion and
   // increasing the line_left when an exclusion intersects.
-  //
-  // An exclusion with a shape counts with its whole margin box still.
   LayoutUnit line_left = space.GetBfcOffset().line_offset;
   for (const auto& exclusion : shape_exclusions->line_left_shapes) {
-    if (IntersectsExclusion(*exclusion, bfc_block_offset, line_block_size)) {
+    if (!IntersectsExclusion(*exclusion, bfc_block_offset, line_block_size)) {
+      continue;
+    }
+
+    if (exclusion->shape_data) {
+      const LineSegment segment =
+          ExcludedSegment(*exclusion, bfc_block_offset, line_block_size);
+      if (segment.is_valid) {
+        line_left = std::max(line_left, segment.logical_right);
+      }
+    } else {
       line_left = std::max(line_left, exclusion->rect.LineEndOffset());
     }
   }
@@ -104,7 +167,17 @@ LayoutUnit LayoutOpportunity::ComputeLineRightOffset(
   LayoutUnit line_right =
       space.GetBfcOffset().line_offset + space.AvailableSize().inline_size;
   for (const auto& exclusion : shape_exclusions->line_right_shapes) {
-    if (IntersectsExclusion(*exclusion, bfc_block_offset, line_block_size)) {
+    if (!IntersectsExclusion(*exclusion, bfc_block_offset, line_block_size)) {
+      continue;
+    }
+
+    if (exclusion->shape_data) {
+      const LineSegment segment =
+          ExcludedSegment(*exclusion, bfc_block_offset, line_block_size);
+      if (segment.is_valid) {
+        line_right = std::min(line_right, segment.logical_left);
+      }
+    } else {
       line_right = std::min(line_right, exclusion->rect.LineStartOffset());
     }
   }

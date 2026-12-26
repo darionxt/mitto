@@ -100,6 +100,9 @@
 #include "mitto/css/media_values.h"
 #include "mitto/css/property_registry.h"
 #include "mitto/dom/adopted_style_sheet_list.h"
+#include "mitto/dom/animation/animation.h"
+#include "mitto/dom/animation/document_animations.h"
+#include "mitto/dom/animation/document_timeline.h"
 #include "mitto/dom/attached_traversals.h"
 #include "mitto/dom/attr.h"
 #include "mitto/dom/before_unload_event.h"
@@ -402,6 +405,7 @@ void Document::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(scoped_style_resolver_);
   visitor->Trace(style_engine_);
   visitor->Trace(box_tree_);
+  visitor->Trace(document_animations_);
   visitor->Trace(adopted_style_sheets_);
   visitor->Trace(feature_policy_);
   visitor->Trace(content_security_policy_);
@@ -682,8 +686,6 @@ void Document::SetDesignMode(const std::u16string& value) {
   IncrementStyleVersion();
 }
 
-// Blink's ScrollingElementNoLayout(): the root element in standards mode, and
-// in quirks mode the body, which nothing lays out as a scroll container.
 SVGSVGElement* Document::RootElement() const {
   Element* const element = DocumentElement();
   if (!element || element->NamespaceURI() != html_names::kSvgNamespace ||
@@ -691,14 +693,6 @@ SVGSVGElement* Document::RootElement() const {
     return nullptr;
   }
   return static_cast<SVGSVGElement*>(element);
-}
-
-Element* Document::ScrollingElement() const {
-  if (!InQuirksMode()) {
-    return DocumentElement();
-  }
-  HTMLElement* const body = Body();
-  return body && body->HasHTMLTagName(u"body") ? body : nullptr;
 }
 
 // Blink's lastModified(): the response's Last-Modified, or else now, exploded
@@ -1946,6 +1940,22 @@ StyleEngine& Document::EnsureStyleEngine(const PageStart& start,
   return *style_engine_;
 }
 
+DocumentAnimations& Document::GetDocumentAnimations() {
+  if (!document_animations_) {
+    document_animations_ =
+        bindings::MakeGarbageCollected<DocumentAnimations>(*this);
+  }
+  return *document_animations_;
+}
+
+DocumentTimeline* Document::Timeline() {
+  return &GetDocumentAnimations().Timeline();
+}
+
+std::vector<Animation*> Document::GetAnimations() {
+  return GetDocumentAnimations().GetAnimations(*this);
+}
+
 void Document::UpdateStyleAndLayoutTree() {
   UpdateLayoutTreeAndImages(/*is_for_one_element=*/false);
 }
@@ -1960,6 +1970,7 @@ void Document::UpdateLayoutTreeAndImages(bool is_for_one_element) {
     }
     return;
   }
+  UpdateAnimationTimingIfNeeded();
   if (!box_tree_) {
     box_tree_ = bindings::MakeGarbageCollected<BoxTree>(
         *this, EnsureStyleEngineOfWindow());
@@ -2214,6 +2225,7 @@ void Document::UpdateStyleAndLayoutTreeForElement(
     return;
   }
   UpdateStyleOfFrameOwner();
+  UpdateAnimationTimingIfNeeded();
   StyleEngine& engine = EnsureStyleEngineOfWindow();
   // CSSComputedStyleDeclaration::StyledElement(): a pseudo-element counts if it
   // had a box so far.
@@ -2279,6 +2291,12 @@ bool Document::HasNewStyleImages(const Element& element) {
     }
   }
   return false;
+}
+
+void Document::UpdateAnimationTimingIfNeeded() {
+  if (document_animations_) {
+    document_animations_->UpdateAnimationTimingIfNeeded();
+  }
 }
 
 void Document::SetMayHaveColorSchemeMeta() {

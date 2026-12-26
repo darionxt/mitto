@@ -140,6 +140,12 @@ action_with_pydeps("generate_bindings") {
       file,
     ]
   }
+  foreach(dictionary, mitto_bindings_dictionaries) {
+    response_file_contents += [
+      "--dictionary",
+      dictionary,
+    ]
+  }
   foreach(interface, mitto_bindings_interfaces) {
     response_file_contents += [
       "--interface",

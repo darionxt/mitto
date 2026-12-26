@@ -88,6 +88,9 @@ struct CssProperty {
   static constexpr Flags kLayoutDependent = 1ull << 37;
   static constexpr Flags kIncludesCurrentColor = 1ull << 38;
   static constexpr Flags kTracksAnimatedSource = 1ull << 39;
+  // Of its own there: what is_animation_affecting says, and every internal
+  // property.
+  static constexpr Flags kAnimationAffecting = 1ull << 40;
 
   // The entry of a property or an alias, which `id` must be.
   static const CssProperty& Get(CssPropertyId id);
@@ -119,6 +122,10 @@ struct CssProperty {
   constexpr bool IsDescriptor() const { return Has(kDescriptor); }
   constexpr bool IsProperty() const { return Has(kProperty); }
   constexpr bool IsInherited() const { return Has(kInherited); }
+  // Whether no animation may set it.
+  constexpr bool IsAnimationAffecting() const {
+    return Has(kAnimationAffecting);
+  }
   constexpr bool IsRepeated() const { return separator != '\0'; }
   // Whether it is a side of its group in the flow's directions, such as
   // margin-block-start, and so stands for one of the group's other members.

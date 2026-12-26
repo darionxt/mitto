@@ -99,6 +99,13 @@ struct StyleTarget {
   const ComputedStyle* scroll_container_style = nullptr;
 };
 
+// What the direction in ::scroll-button(), or its "*", stands for in the
+// writing mode of `style`, the scroll container's, or in that of the initial
+// style for null:
+// ScrollButtonPseudoElement::PseudoIdFromScrollButtonArgument().
+PseudoId PseudoIdOfScrollButton(std::u16string_view direction,
+                                const ComputedStyle* style);
+
 class SelectorChecker {
  public:
   // What a selector that matches says of the pseudo-element that it is for.

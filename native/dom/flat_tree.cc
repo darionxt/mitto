@@ -28,24 +28,84 @@
 #include "mitto/dom/flat_tree.h"
 
 #include <algorithm>
+#include <iterator>
 
+#include "base/check.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/html_slot_element.h"
 #include "mitto/dom/node.h"
 #include "mitto/dom/shadow_root.h"
+#include "mitto/dom/slot_assignment.h"
 #include "mitto/dom/user_agent_part.h"
 
 namespace mitto {
 
-std::vector<Node*> FlatTreeChildren(const Element& element) {
-  if (element.HasHTMLTagName(u"slot")) {
-    const auto& slot = static_cast<const HTMLSlotElement&>(element);
-    if (slot.SupportsAssignment()) {
-      std::vector<Node*> nodes = slot.AssignedNodes();
-      if (!nodes.empty()) {
-        return nodes;
-      }
+namespace {
+
+// `node` as a slot that may take nodes, or null.
+const HTMLSlotElement* AssignableSlot(const Node& node) {
+  if (!node.IsElementNode() ||
+      !static_cast<const Element&>(node).HasHTMLTagName(u"slot")) {
+    return nullptr;
+  }
+  const auto& slot = static_cast<const HTMLSlotElement&>(node);
+  return slot.SupportsAssignment() ? &slot : nullptr;
+}
+
+// The nodes that `node` takes as a slot, or none if it is no slot or takes
+// none.
+std::vector<Node*> AssignedNodesOf(const Node& node) {
+  const HTMLSlotElement* const slot = AssignableSlot(node);
+  return slot ? slot->AssignedNodes() : std::vector<Node*>();
+}
+
+// The node whose children in the DOM's tree are those of `node` in the flat
+// tree, unless it is a slot that takes nodes.
+const Node& ParentOfFlatTreeChildren(const Node& node) {
+  if (node.IsElementNode()) {
+    if (const Node* const shadow_root =
+            static_cast<const Element&>(node).GetShadowRoot()) {
+      return *shadow_root;
     }
+  }
+  return node;
+}
+
+// Whether the user agent keeps `child` out of the flat tree, as no slot of
+// `parent`'s shadow tree would take it. `parent` has no shadow root of a
+// page's.
+bool IsHiddenChild(const Node& parent, const Node& child) {
+  return parent.IsElementNode() &&
+         IsHiddenByUserAgent(static_cast<const Element&>(parent), child);
+}
+
+// `child`, a child of `parent` or null, or the nearest of its siblings that is
+// in the flat tree, past it or before it.
+Node* SkipHiddenForward(const Node& parent, Node* child) {
+  while (child && IsHiddenChild(parent, *child)) {
+    child = child->NextSibling();
+  }
+  return child;
+}
+Node* SkipHiddenBackward(const Node& parent, Node* child) {
+  while (child && IsHiddenChild(parent, *child)) {
+    child = child->PreviousSibling();
+  }
+  return child;
+}
+
+bool IsChildOfShadowHost(const Node& node) {
+  const Node* const parent = node.ParentNode();
+  return parent && parent->IsElementNode() &&
+         static_cast<const Element*>(parent)->GetShadowRoot();
+}
+
+}  // namespace
+
+std::vector<Node*> FlatTreeChildren(const Element& element) {
+  std::vector<Node*> nodes = AssignedNodesOf(element);
+  if (!nodes.empty()) {
+    return nodes;
   }
   std::vector<Node*> children;
   const Node* const shadow_root = element.GetShadowRoot();
@@ -57,6 +117,122 @@ std::vector<Node*> FlatTreeChildren(const Element& element) {
     }
   }
   return children;
+}
+
+// static
+Node* FlatTreeTraversal::FirstChild(const Node& parent) {
+  DCHECK(!parent.IsShadowRoot());
+  if (const HTMLSlotElement* const slot = AssignableSlot(parent)) {
+    if (Node* const first = slot_assignment::FirstSlottable(*slot)) {
+      return first;
+    }
+  }
+  const Node& dom_parent = ParentOfFlatTreeChildren(parent);
+  return SkipHiddenForward(dom_parent, dom_parent.FirstChild());
+}
+
+// static
+Node* FlatTreeTraversal::LastChild(const Node& parent) {
+  DCHECK(!parent.IsShadowRoot());
+  if (const HTMLSlotElement* const slot = AssignableSlot(parent)) {
+    if (Node* const last = slot_assignment::LastSlottable(*slot)) {
+      return last;
+    }
+  }
+  const Node& dom_parent = ParentOfFlatTreeChildren(parent);
+  return SkipHiddenBackward(dom_parent, dom_parent.LastChild());
+}
+
+// static
+Node* FlatTreeTraversal::NextSibling(const Node& node) {
+  DCHECK(!node.IsShadowRoot());
+  if (IsChildOfShadowHost(node)) {
+    return slot_assignment::NextSlottable(node);
+  }
+  const Node* const parent = node.ParentNode();
+  if (!parent || IsHiddenChild(*parent, node)) {
+    return nullptr;
+  }
+  return SkipHiddenForward(*parent, node.NextSibling());
+}
+
+// static
+Node* FlatTreeTraversal::PreviousSibling(const Node& node) {
+  DCHECK(!node.IsShadowRoot());
+  if (IsChildOfShadowHost(node)) {
+    return slot_assignment::PreviousSlottable(node);
+  }
+  const Node* const parent = node.ParentNode();
+  if (!parent || IsHiddenChild(*parent, node)) {
+    return nullptr;
+  }
+  return SkipHiddenBackward(*parent, node.PreviousSibling());
+}
+
+// static
+Node* FlatTreeTraversal::ChildAt(const Node& parent, uint32_t index) {
+  const std::vector<Node*> assigned_nodes = AssignedNodesOf(parent);
+  if (!assigned_nodes.empty()) {
+    return index < assigned_nodes.size() ? assigned_nodes[index] : nullptr;
+  }
+  Node* child = FirstChild(parent);
+  for (; child && index; --index) {
+    child = NextSibling(*child);
+  }
+  return child;
+}
+
+// static
+uint32_t FlatTreeTraversal::CountChildren(const Node& parent) {
+  const std::vector<Node*> assigned_nodes = AssignedNodesOf(parent);
+  if (!assigned_nodes.empty()) {
+    return static_cast<uint32_t>(assigned_nodes.size());
+  }
+  uint32_t count = 0;
+  for (const Node* child = FirstChild(parent); child;
+       child = NextSibling(*child)) {
+    ++count;
+  }
+  return count;
+}
+
+// static
+uint32_t FlatTreeTraversal::Index(const Node& node) {
+  if (IsChildOfShadowHost(node)) {
+    const HTMLSlotElement* const slot = slot_assignment::FindSlot(node);
+    if (!slot) {
+      return 0;
+    }
+    const std::vector<Node*> siblings = slot->AssignedNodes();
+    return static_cast<uint32_t>(
+        std::distance(siblings.begin(), std::ranges::find(siblings, &node)));
+  }
+  uint32_t index = 0;
+  for (const Node* sibling = PreviousSibling(node); sibling;
+       sibling = PreviousSibling(*sibling)) {
+    ++index;
+  }
+  return index;
+}
+
+// static
+Node* FlatTreeTraversal::NextSkippingChildren(const Node& node) {
+  for (const Node* ancestor = &node; ancestor; ancestor = Parent(*ancestor)) {
+    if (Node* const sibling = NextSibling(*ancestor)) {
+      return sibling;
+    }
+  }
+  return nullptr;
+}
+
+// static
+bool FlatTreeTraversal::Contains(const Node& container, const Node& node) {
+  for (const Node* ancestor = &node; ancestor; ancestor = Parent(*ancestor)) {
+    if (ancestor == &container) {
+      return true;
+    }
+  }
+  return false;
 }
 
 namespace {

@@ -132,9 +132,9 @@ WebSocket* WebSocket::Create(
     {
       const bindings::TryRethrowScope rethrow(exception_state.GetIsolate(),
                                               exception_state);
-      converted =
-          bindings::FromV8(exception_state.GetIsolate(), *protocols_or_options,
-                           exception_state, &protocols);
+      converted = bindings::FromV8DOMStringOrDOMStringSequence(
+          exception_state.GetIsolate(), *protocols_or_options, exception_state,
+          &protocols);
     }
     if (!converted) {
       return nullptr;

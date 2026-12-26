@@ -312,6 +312,114 @@
      </div>`,
     `${INSETS} padding-left`,
   );
+  const lines = (id) =>
+    [0, 1, 2, 3, 4, 5].map((line) => `<b id=${id}${line} class=a style="inset: auto"></b><i></i><br>`).join("");
+  const beside = (id, style, attributes = "") =>
+    `<div class=l ${attributes}><u style="${style}"></u>${lines(id)}</div>`;
+  sizes(
+    "lines beside shapes",
+    `<style>.l { position: relative; width: 200px; height: 130px; font-size: 0; line-height: 0; margin-bottom: 5px }
+       .l i { display: inline-block; vertical-align: top; width: 10px; height: 20px }
+       .l u { float: left; width: 100px; height: 100px }
+       .a { position: absolute }</style>
+     ${beside("none", "")}
+     ${beside("circle", "shape-outside: circle(50%)")}
+     ${beside("placed", "shape-outside: circle(30px at 25% 40px)")}
+     ${beside("ellipse", "shape-outside: ellipse(40% 25% at 50% 50%)")}
+     ${beside("inset", "shape-outside: inset(10px 20px 30px 5px)")}
+     ${beside("round", "shape-outside: inset(10px 20px 30px 5px round 25px)")}
+     ${beside("polygon", "shape-outside: polygon(0 0, 100% 0, 30% 50%, 100% 100%, 0 100%)")}
+     ${beside("evenodd", "shape-outside: polygon(evenodd, 0 0, 80% 0, 80% 80%, 0 80%, 0 20%, 40% 20%, 40% 40%, 0 40%)")}
+     ${beside("margin", "shape-outside: circle(30%); shape-margin: 10px")}
+     ${beside("percent", "shape-outside: polygon(0 0, 50% 0, 0 100%); shape-margin: 5%")}
+     ${beside("box", "margin: 5px 10px; box-sizing: border-box; border: 3px solid; padding: 7px;" +
+       " shape-outside: content-box")}
+     ${beside("corners", "border-radius: 50px; margin: 6px; shape-outside: border-box")}
+     ${beside("outer", "border-radius: 20px; margin: 15px; shape-outside: margin-box")}
+     ${beside("both", "padding: 10px; width: 80px; height: 80px; shape-outside: circle(50%) padding-box")}
+     ${beside("rtl", "float: right; shape-outside: circle(50%)", "dir=rtl")}
+     ${beside("rtlmargin", "float: right; shape-outside: polygon(100% 0, 0 50%, 100% 100%); shape-margin: 4px",
+       "dir=rtl")}
+     ${beside("two", "shape-outside: circle(50%)").replace("</u>", '</u><u style="shape-outside: inset(20px)"></u>')}`,
+    "left right top",
+  );
+  const LINES = `<style>.l { width: 100px; font-size: 0; line-height: 0; margin-bottom: 5px }
+    .l i { display: inline-block; vertical-align: top; width: 30px; height: 10px }
+    .r { position: relative; padding: 4px 3px; border: solid; border-width: 1px 2px }
+    .a { position: absolute; inset: 0 }</style>`;
+  sizes(
+    "positioned boxes in an inline box",
+    `${LINES}
+     <div class=l><i></i><span class=r><i></i><b id=line class=a></b></span><i></i></div>
+     <div class=l><span class=r><i></i><i></i><i></i><i></i><i></i><b id=lines class=a></b></span></div>
+     <div class=l><i></i><i></i><span class=r><i></i><i></i><i></i><i></i><i></i><b id=none class=a></b></span></div>
+     <div class=l><i></i><span class=r><i></i><b id=percent class=a style="inset: 10% 20%; padding-left: 10%"></b>
+       <b id=sized class=a style="inset: auto 0 0 auto; width: 50%; height: 50%"></b>
+       <b id=static class=a style="inset: auto; width: 5px; height: 5px"></b></span></div>
+     <div class=l><i></i><span class=r><i></i><i style="width: 9px"><b id=inlineblock class=a></b></i></span></div>
+     <div class=l><i></i><span class=r><i></i><div style="height: 12px"><b id=block class=a></b></div></span></div>
+     <div class=l><i></i><span class=r><i></i><i style="float: right"><b id=float class=a></b></i></span></div>
+     <div class=l><span class=r><i></i><span class=r><i></i><b id=inner class=a></b></span></span></div>
+     <div class=l><span class=r><i></i><span><i></i><b id=outer class=a></b></span></span></div>
+     <div class=l><span class=r><b id=alone class=a></b></span></div>
+     <div class=l style="position: relative"><i></i><span class=a id=made><i></i><b id=in class=a></b></span></div>`,
+    `${INSETS} padding-left`,
+  );
+  sizes(
+    "directions of inline boxes with positioned ones",
+    `${LINES}
+     <style>.r { border-width: 1px 2px 3px 6px }</style>
+     <div class=l dir=rtl><i></i><span class=r><i></i><i></i><i></i><b id=rtl class=a></b></span></div>
+     <div class=l><i></i><span class=r dir=rtl><i></i><b id=opposite class=a></b></span></div>
+     <div class=l><i></i><span class=r dir=rtl><i></i><i></i><i></i><b id=oppositelines class=a></b></span></div>
+     <div class=l style="writing-mode: vertical-rl; height: 90px"><i></i><span class=r><i></i><b id=rl class=a></b>
+       </span></div>`,
+    INSETS,
+  );
+  sizes(
+    "fixed boxes in an inline box",
+    `${LINES}<style>.a { position: fixed }</style>
+     <div style="contain: layout; width: 200px; height: 100px">
+       <div class=l><span class=r><i></i><b id=fixed class=a></b></span></div>
+       <div class=l><span class=r style="transform: scale(1)"><i></i><b id=transformed class=a></b></span></div></div>`,
+    INSETS,
+  );
+  sizes(
+    "relative boxes in an inline box",
+    `${LINES}<style>.p { position: relative; top: 50%; left: 10% }</style>
+     <div class=l style="height: 60px"><span class=r><i id=line class=p></i></span></div>
+     <div class=l style="height: 60px"><span class=r><i id=lines class=p></i><i></i><i></i><i></i><i></i></span></div>
+     <div class=l style="height: 60px"><span><i></i><i></i><i></i><i id=plain class=p></i></span></div>
+     <div class=l><span class=r><i></i><i></i><i></i><i id=auto class=p style="top: auto; bottom: 25%"></i></span></div>
+     <div class=l style="height: 60px"><span class=r><i></i><span id=inline class=p><i></i></span></span></div>`,
+    INSETS,
+  );
+  run("positioned boxes in an inline box that changes", ({ root, element, read }) => {
+    root.innerHTML = `${LINES}<div class=l id=l style="position: relative; height: 70px"><i id=i></i><span class=r id=r>
+      <i></i><i id=last></i><b id=a class=a></b></span></div>`;
+    const readA = () => {
+      const style = getComputedStyle(element("a"));
+      return INSETS.split(" ").map((name) => style.getPropertyValue(name)).join(" ");
+    };
+    const record = [readA()];
+    const change = (id, style) => {
+      element(id).style.cssText += style;
+      record.push([id, style, readA()]);
+    };
+    change("i", "; width: 10px");
+    change("l", "; width: 200px");
+    change("l", "; text-align: center");
+    change("last", "; height: 25px");
+    change("r", "; padding: 0");
+    change("last", "; display: none");
+    change("r", "; position: static");
+    change("r", "; position: sticky");
+    change("l", "; width: 30px");
+    change("r", "; display: block");
+    change("r", "; display: inline");
+    record.push(read(INSETS));
+    return record;
+  });
   sizes(
     "positioned boxes and floats among texts",
     `<div style="position: relative; width: 200px; height: 60px">some text
@@ -364,6 +472,22 @@
     element("a").style.position = "static";
     record.push(read());
     return record;
+  });
+  run("the styles that make an inline container", ({ root, element }) => {
+    root.innerHTML = `<div style="position: relative; width: 200px; font-size: 0"><span id=s>
+      <i style="display: inline-block; width: 30px; height: 10px"></i>
+      <div id=f style="position: fixed; left: 10%; width: 50%"></div>
+      <div id=a style="position: absolute; left: 10%; width: 50%"></div></span></div>`;
+    const styles = ["", "position: relative", "transform: translateX(0)", "filter: blur(0)"];
+    styles.push("backdrop-filter: blur(0)", "will-change: filter", "will-change: transform", "will-change: contain");
+    styles.push("will-change: position");
+    return styles.map((style) => {
+      element("s").style.cssText = style;
+      const fixed = getComputedStyle(element("f"));
+      const absolute = getComputedStyle(element("a"));
+      // The window decides the size of a fixed box that goes by the view.
+      return [style, fixed.width === "15px", fixed.left === "3px", absolute.width, absolute.left];
+    });
   });
   run("the styles that make a container", ({ root, element }) => {
     root.innerHTML = `<div id=t><div style="position: relative; height: 30px">
@@ -428,6 +552,23 @@
         <div id=none style="position: sticky; height: 10px"></div>
         <div style="height: 300px"></div></div>`;
     return read(INSETS);
+  });
+  run("sticky inline boxes", ({ root, element, read }) => {
+    root.innerHTML = `${LINES}<style>.s { position: sticky }</style>
+      <div style="overflow: hidden; width: 200px; height: 100px; padding: 10px">
+        <div class=l><span id=lengths class=s style="top: 10%; left: 5%"><i></i></span></div>
+        <div class=l><span id=end class=s style="bottom: 25%; right: calc(10% + 1px)"><i></i><i></i><i></i><i></i>
+          </span></div>
+        <div class=l><span id=outer class=s style="top: 7px"><i></i>
+          <span id=inner class=s style="top: 20%"><i></i></span><i id=box class=s style="top: 30%"></i>
+          <div id=block class=s style="top: 40%; height: 4px"></div></span></div>
+        <div class=l><span id=none class=s><i></i></span></div>
+        <div style="height: 300px"></div></div>`;
+    // The first box that is no inline one asks for the layout that the others go by.
+    const record = [read(INSETS), read(INSETS)];
+    element("lengths").style.top = "50%";
+    record.push(getComputedStyle(element("lengths")).top, read(INSETS).box, getComputedStyle(element("lengths")).top);
+    return record;
   });
   run("dialogs and popovers", ({ root, element }) => {
     // The size of the viewport differs.

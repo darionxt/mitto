@@ -32,8 +32,9 @@
 //
 // What the bindings keep for each context of a Page's isolate, as Blink keeps
 // it in V8PerContextData and ScriptState: the interface objects the context
-// made, whether it is a secure context, whether it is still valid, and in
-// which context a binding call makes the wrappers it returns.
+// made, whether it is a secure context, whether it is a worklet's, whether it
+// is still valid, and in which context a binding call makes the wrappers it
+// returns.
 //
 // A Page has a context for each of its frames' windows, so what differs from
 // one document to another is kept with its context, not with the isolate.
@@ -93,6 +94,15 @@ void SetCrossOriginIsolated(v8::Local<v8::Context> context, bool isolated);
 
 // Whether `context` is cross-origin isolated. One that was never told is not.
 bool IsCrossOriginIsolated(v8::Local<v8::Context> context);
+
+// Says that the global object of `context` is a worklet's. Set before the
+// context installs what it decides.
+void SetWorklet(v8::Local<v8::Context> context);
+
+// Whether the global object of `context` is a worklet's, which a window's
+// isolate has beside its windows, as Blink runs a paint worklet on the main
+// thread. One that was never told is not.
+bool IsWorklet(v8::Local<v8::Context> context);
 
 // Whether the execution context of `context` has gone, as the embedder
 // answers it: a window's once its frame goes or navigates to another

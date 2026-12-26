@@ -359,8 +359,17 @@ GURL Modulator::ResolveModuleSpecifier(std::u16string_view specifier,
 void Modulator::ResolveDynamically(const ModuleRequest& module_request,
                                    const ReferrerScriptInfo& referrer_info,
                                    v8::Local<v8::Promise::Resolver> resolver) {
-  // A context that has gone, or a window that has lost its document.
   ExecutionContext* const context = context_.Get();
+  // WorkletModulatorImpl::IsDynamicImportForbidden().
+  if (context && context->IsWorklet()) {
+    v8::Isolate* const isolate = v8::Isolate::GetCurrent();
+    std::ignore = resolver->Reject(
+        isolate->GetCurrentContext(),
+        v8::Exception::TypeError(v8::String::NewFromUtf8Literal(
+            isolate, "import() is disallowed on WorkletGlobalScope.")));
+    return;
+  }
+  // A context that has gone, or a window that has lost its document.
   if (!context || !context->HasContext() ||
       (context->IsWindow() && !static_cast<Window*>(context)->HasDocument())) {
     v8::Isolate* const isolate = v8::Isolate::GetCurrent();

@@ -77,14 +77,18 @@
 
 #include "mitto/dom/frame_selection.h"
 
-#include <vector>
+#include <algorithm>
 
+#include "base/notreached.h"
 #include "mitto/dom/character_data.h"
 #include "mitto/dom/document.h"
+#include "mitto/dom/editing_utilities.h"
 #include "mitto/dom/element.h"
+#include "mitto/dom/focus_controller.h"
+#include "mitto/dom/frame.h"
 #include "mitto/dom/node.h"
+#include "mitto/dom/node_traversal.h"
 #include "mitto/dom/range.h"
-#include "mitto/dom/shadow_root.h"
 #include "mitto/dom/text.h"
 #include "mitto/dom/window.h"
 
@@ -92,299 +96,114 @@ namespace mitto {
 
 namespace {
 
-uint32_t NodeIndex(const Node& node) {
-  uint32_t index = 0;
-  for (const Node* sibling = node.PreviousSibling(); sibling;
-       sibling = sibling->PreviousSibling()) {
-    ++index;
-  }
-  return index;
-}
-
-// Blink's tree scope of a node: the shadow root whose tree holds it, or its
-// document, which a node of no shadow tree has even out of the document.
-const Node& TreeScopeOf(const Node& node) {
-  if (const ShadowRoot* const root = node.ContainingShadowRoot()) {
-    return *root;
-  }
-  return node.GetDocument();
-}
-
-// TreeScope::ParentTreeScope(): a shadow root's host's, or none.
-const Node* ParentTreeScope(const Node& scope) {
-  const Element* const host = scope.OwnerShadowHost();
-  return host ? &TreeScopeOf(*host) : nullptr;
-}
-
-// TreeScope::CommonAncestorTreeScope(): the innermost scope that holds both.
-const Node* CommonAncestorTreeScope(const Node& a, const Node& b) {
-  std::vector<const Node*> a_chain;
-  for (const Node* scope = &a; scope; scope = ParentTreeScope(*scope)) {
-    a_chain.push_back(scope);
-  }
-  std::vector<const Node*> b_chain;
-  for (const Node* scope = &b; scope; scope = ParentTreeScope(*scope)) {
-    b_chain.push_back(scope);
-  }
-  const Node* last_ancestor = nullptr;
-  while (!a_chain.empty() && !b_chain.empty() &&
-         a_chain.back() == b_chain.back()) {
-    last_ancestor = a_chain.back();
-    a_chain.pop_back();
-    b_chain.pop_back();
-  }
-  return last_ancestor;
-}
-
-// The child of `parent` that is `node` or holds it, or null if `parent` is no
-// ancestor of `node`, which it is not.
-const Node* FindChildInAncestors(const Node& node, const Node& parent) {
-  const Node* candidate = &node;
-  for (const Node* ancestor = node.ParentNode(); ancestor;
-       ancestor = ancestor->ParentNode()) {
-    if (ancestor == &parent) {
-      return candidate;
-    }
-    candidate = ancestor;
-  }
-  return nullptr;
-}
-
-// NodeTraversal::CommonAncestor(): the walk up from the deeper node to the
-// other's depth, then up from both at once.
-const Node* CommonAncestor(const Node& a, const Node& b) {
-  if (&a == &b) {
-    return &a;
-  }
-  if (&a.GetDocument() != &b.GetDocument()) {
-    return nullptr;
-  }
-  int depth_a = 0;
-  for (const Node* node = &a; node; node = node->ParentNode()) {
-    if (node == &b) {
-      return node;
-    }
-    ++depth_a;
-  }
-  int depth_b = 0;
-  for (const Node* node = &b; node; node = node->ParentNode()) {
-    if (node == &a) {
-      return node;
-    }
-    ++depth_b;
-  }
-  const Node* iterator_a = &a;
-  const Node* iterator_b = &b;
-  for (; depth_a > depth_b; --depth_a) {
-    iterator_a = iterator_a->ParentNode();
-  }
-  for (; depth_b > depth_a; --depth_b) {
-    iterator_b = iterator_b->ParentNode();
-  }
-  while (iterator_a) {
-    if (iterator_a == iterator_b) {
-      return iterator_a;
-    }
-    iterator_a = iterator_a->ParentNode();
-    iterator_b = iterator_b->ParentNode();
-  }
-  return nullptr;
-}
-
-// Comparator<NodeTraversal>::ComparePositions() of two offsets in their
-// containers, in the DOM's tree: -1, 0 or 1, and 0 and `disconnected` for
-// different trees.
-int16_t ComparePoints(const Node& container_a,
-                      uint32_t offset_a,
-                      const Node& container_b,
-                      uint32_t offset_b,
-                      bool& disconnected) {
-  disconnected = false;
-  if (&container_a == &container_b) {
-    return offset_a == offset_b ? 0 : (offset_a < offset_b ? -1 : 1);
-  }
-  // The point in an ancestor before the child that holds the other one comes
-  // first.
-  if (const Node* const child =
-          FindChildInAncestors(container_b, container_a)) {
-    return offset_a <= NodeIndex(*child) ? -1 : 1;
-  }
-  if (const Node* const child =
-          FindChildInAncestors(container_a, container_b)) {
-    return offset_b <= NodeIndex(*child) ? 1 : -1;
-  }
-  const Node* const common_ancestor = CommonAncestor(container_a, container_b);
-  if (!common_ancestor) {
-    disconnected = true;
-    return 0;
-  }
-  const Node* const child_a =
-      FindChildInAncestors(container_a, *common_ancestor);
-  const Node* const child_b =
-      FindChildInAncestors(container_b, *common_ancestor);
-  return NodeIndex(*child_a) < NodeIndex(*child_b) ? -1 : 1;
-}
-
-// ComputePositionForNodeRemoval() of an offset in its container: one in the
-// parent of `node` past it moves back by one, and one in `node`, or in a
-// tree that `node` holds or hosts, goes to the parent, before `node`.
-SelectionPosition ComputePositionForNodeRemoval(
-    const SelectionPosition& position,
-    const Node& node) {
-  if (position.IsNull()) {
+// A position in the replaced data of `node` goes to its start, and one past it
+// moves by the change of length.
+Position UpdatePositionAfterAdoptingTextReplacement(const Position& position,
+                                                    const CharacterData& node,
+                                                    uint32_t offset,
+                                                    uint32_t old_length,
+                                                    uint32_t new_length) {
+  if (position.AnchorNode() != &node) {
     return position;
   }
-  Node* const parent = node.ParentNode();
-  if (position.node == parent && position.offset > NodeIndex(node)) {
-    return {position.node, position.offset - 1};
-  }
-  if (!node.IsShadowIncludingInclusiveAncestorOf(*position.node)) {
-    return position;
-  }
-  return {parent, NodeIndex(node)};
-}
 
-// UpdatePositionAfterAdoptingTextReplacement(): a point in the replaced
-// data goes to its start, and one past it moves by the change of length.
-SelectionPosition UpdatePositionAfterAdoptingTextReplacement(
-    const SelectionPosition& position,
-    CharacterData& node,
-    uint32_t offset,
-    uint32_t old_length,
-    uint32_t new_length) {
-  if (position.node != &node) {
-    return position;
+  // See:
+  // http://www.w3.org/TR/DOM-Level-2-Traversal-Range/ranges.html#Level-2-Range-Mutation
+  uint32_t position_offset = 0;
+  if (position.IsAfterAnchor()) {
+    position_offset = old_length;
+  } else if (position.IsOffsetInAnchor()) {
+    position_offset = position.OffsetInContainerNode();
   }
-  uint32_t position_offset = position.offset;
+  // Replacing text can be viewed as a deletion followed by insertion.
   if (position_offset >= offset && position_offset <= offset + old_length) {
     position_offset = offset;
   }
+
+  // Adjust the offset if the position is after the end of the deleted contents
+  // (position_offset > offset + old_length) to avoid having a stale offset.
   if (position_offset > offset + old_length) {
     position_offset = position_offset - old_length + new_length;
   }
-  const uint32_t length = AbstractRange::LengthOfContents(node);
-  if (position_offset > length) {
-    position_offset = length;
-  }
-  return {&node, position_offset};
+
+  return Position(node, std::min(position_offset, node.Length()));
 }
 
-// UpdatePostionAfterAdoptingTextNodesMerged(): a point in `removed` goes to
-// the same data in `merged`, and the point before `removed` to the end of
-// `merged`'s old data.
-SelectionPosition UpdatePositionAfterAdoptingTextNodesMerged(
-    const SelectionPosition& position,
-    Text& merged,
-    const Text& removed,
-    uint32_t removed_index,
-    uint32_t old_length) {
-  if (position.node == &removed) {
-    return {&merged, old_length + position.offset};
+// A position in `removed` goes to the same data in `merged`, and the one before
+// `removed`, the node at `removed_index`, to the end of `merged`'s old data.
+Position UpdatePositionAfterAdoptingTextNodesMerged(const Position& position,
+                                                    const Text& merged,
+                                                    const Text& removed,
+                                                    uint32_t removed_index,
+                                                    uint32_t old_length) {
+  const Node* const anchor_node = position.AnchorNode();
+  switch (position.AnchorType()) {
+    case PositionAnchorType::kAfterChildren:
+      return position;
+    case PositionAnchorType::kBeforeAnchor:
+      if (anchor_node == &removed) {
+        return Position(merged, merged.Length());
+      }
+      return position;
+    case PositionAnchorType::kAfterAnchor:
+      if (anchor_node == &removed) {
+        return Position(merged, merged.Length());
+      }
+      if (anchor_node == &merged) {
+        return Position(merged, old_length);
+      }
+      return position;
+    case PositionAnchorType::kOffsetInAnchor: {
+      const uint32_t offset = position.OffsetInContainerNode();
+      if (anchor_node == &removed) {
+        return Position(merged, old_length + offset);
+      }
+      if (anchor_node == removed.ParentNode() && offset == removed_index) {
+        return Position(merged, old_length);
+      }
+      return position;
+    }
   }
-  if (position.node == removed.ParentNode() &&
-      position.offset == removed_index) {
-    return {&merged, old_length};
-  }
-  return position;
+  NOTREACHED();
 }
 
-// UpdatePostionAfterAdoptingTextNodeSplit(): a point past the data that
-// `old_node` keeps goes to its next sibling, which holds the rest.
-SelectionPosition UpdatePositionAfterAdoptingTextNodeSplit(
-    const SelectionPosition& position,
-    Text& old_node) {
-  if (position.node != &old_node) {
+// A position past the data that `old_node` keeps goes to its next sibling,
+// which holds the rest.
+Position UpdatePositionAfterAdoptingTextNodeSplit(const Position& position,
+                                                  const Text& old_node) {
+  if (position.AnchorNode() != &old_node || !position.IsOffsetInAnchor()) {
     return position;
   }
-  const uint32_t old_length = AbstractRange::LengthOfContents(old_node);
-  if (position.offset <= old_length) {
+  // See:
+  // http://www.w3.org/TR/DOM-Level-2-Traversal-Range/ranges.html#Level-2-Range-Mutation
+  const uint32_t position_offset = position.OffsetInContainerNode();
+  const uint32_t old_length = old_node.Length();
+  if (position_offset <= old_length) {
     return position;
   }
-  return {old_node.NextSibling(), position.offset - old_length};
-}
-
-// Position::BeforeNode() and Position::AfterNode() of `node`, as offsets in
-// its parent.
-SelectionPosition BeforeNode(Node& node) {
-  return {node.ParentNode(), NodeIndex(node)};
-}
-SelectionPosition AfterNode(Node& node) {
-  return {node.ParentNode(), NodeIndex(node) + 1};
+  return Position(old_node.NextSibling(), position_offset - old_length);
 }
 
 }  // namespace
 
-bool SelectionPosition::IsConnected() const {
-  return node && node->IsConnected();
-}
+FrameSelection::End::End(const Position& position)
+    : anchor_node_(position.AnchorNode()),
+      offset_(position.IsOffsetInAnchor() ? position.OffsetInContainerNode()
+                                          : 0),
+      anchor_type_(position.AnchorType()) {}
 
-Node* AncestorInTreeScope(const Node& scope, Node* node) {
-  while (node) {
-    if (&TreeScopeOf(*node) == &scope) {
-      return node;
-    }
-    if (!node->IsInShadowTree()) {
-      return nullptr;
-    }
-    node = node->OwnerShadowHost();
+Position FrameSelection::End::ToPosition() const {
+  if (!anchor_node_) {
+    return Position();
   }
-  return nullptr;
-}
-
-int16_t ComparePositionsInDomTree(const SelectionPosition& a,
-                                  const SelectionPosition& b,
-                                  bool& disconnected) {
-  return ComparePoints(*a.node, a.offset, *b.node, b.offset, disconnected);
-}
-
-int16_t ComparePositions(const SelectionPosition& a,
-                         const SelectionPosition& b) {
-  const Node* const common_scope =
-      CommonAncestorTreeScope(TreeScopeOf(*a.node), TreeScopeOf(*b.node));
-  if (!common_scope) {
-    return 0;
+  if (anchor_type_ != PositionAnchorType::kOffsetInAnchor) {
+    return Position(anchor_node_.Get(), anchor_type_);
   }
-  Node* const node_a = AncestorInTreeScope(*common_scope, a.node);
-  Node* const node_b = AncestorInTreeScope(*common_scope, b.node);
-  if (!node_a || !node_b) {
-    return 0;
-  }
-  // A point in a shadow tree stands for the place before its host's first
-  // child, and comes after it if both are the same.
-  const bool has_descendant_a = node_a != a.node;
-  const bool has_descendant_b = node_b != b.node;
-  const int16_t bias = node_a != node_b   ? 0
-                       : has_descendant_a ? 1
-                       : has_descendant_b ? -1
-                                          : 0;
-  bool disconnected;
-  const int16_t result =
-      ComparePoints(*node_a, has_descendant_a ? 0 : a.offset, *node_b,
-                    has_descendant_b ? 0 : b.offset, disconnected);
-  return result ? result : bias;
+  return Position::CreateWithoutValidation(*anchor_node_, offset_);
 }
 
-SelectionInDomTree SelectionInDomTree::Collapsed(
-    const SelectionPosition& position) {
-  return {position, position};
-}
-
-SelectionInDomTree SelectionInDomTree::FromBaseAndExtent(
-    const SelectionPosition& anchor,
-    const SelectionPosition& focus) {
-  if (anchor.IsNull()) {
-    return Collapsed(focus);
-  }
-  if (focus.IsNull()) {
-    return Collapsed(anchor);
-  }
-  return {anchor, focus};
-}
-
-bool SelectionInDomTree::IsAnchorFirst() const {
-  // Position's operator<=(), which takes points of different trees as the
-  // same.
-  return anchor == focus || ComparePositions(anchor, focus) <= 0;
+void FrameSelection::End::Trace(cppgc::Visitor* visitor) const {
+  visitor->Trace(anchor_node_);
 }
 
 FrameSelection::FrameSelection(Document& document) : document_(&document) {}
@@ -393,8 +212,8 @@ FrameSelection::~FrameSelection() = default;
 
 void FrameSelection::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(document_);
-  visitor->Trace(anchor_node_);
-  visitor->Trace(focus_node_);
+  visitor->Trace(anchor_);
+  visitor->Trace(focus_);
   visitor->Trace(cached_range_);
 }
 
@@ -405,55 +224,11 @@ bool FrameSelection::IsAvailable() const {
 }
 
 SelectionInDomTree FrameSelection::GetSelectionInDomTree() const {
-  return {{anchor_node_.Get(), anchor_offset_},
-          {focus_node_.Get(), focus_offset_}};
+  return {anchor_.ToPosition(), focus_.ToPosition()};
 }
 
-SelectionInDomTree FrameSelection::ComputeVisibleSelectionInDomTree() const {
-  const SelectionInDomTree selection = GetSelectionInDomTree();
-  // ShadowBoundaryAdjuster::AdjustSelection() of a range.
-  if (selection.IsNone() || selection.IsCaret()) {
-    return selection;
-  }
-  const SelectionPosition start = selection.ComputeStartPosition();
-  const SelectionPosition end = selection.ComputeEndPosition();
-  // IsCrossingShadowBoundaries().
-  if (&TreeScopeOf(*start.node) == &TreeScopeOf(*end.node)) {
-    return selection;
-  }
-  SelectionPosition adjusted_start = start;
-  SelectionPosition adjusted_end = end;
-  if (selection.IsAnchorFirst()) {
-    // AdjustPositionForEnd(): the end in the start's tree scope.
-    const Node& scope = TreeScopeOf(*start.node);
-    if (Node* const ancestor = AncestorInTreeScope(scope, end.node)) {
-      adjusted_end = ancestor->Contains(start.node) ? AfterNode(*ancestor)
-                                                    : BeforeNode(*ancestor);
-    } else if (Node* const last_child = scope.LastChild()) {
-      adjusted_end = AfterNode(*last_child);
-    } else {
-      adjusted_end = start;
-    }
-  } else {
-    // AdjustPositionForStart(): the start in the end's tree scope.
-    const Node& scope = TreeScopeOf(*end.node);
-    if (Node* const ancestor = AncestorInTreeScope(scope, start.node)) {
-      adjusted_start = ancestor->Contains(end.node) ? BeforeNode(*ancestor)
-                                                    : AfterNode(*ancestor);
-    } else if (Node* const first_child = scope.FirstChild()) {
-      adjusted_start = BeforeNode(*first_child);
-    } else {
-      adjusted_start = end;
-    }
-  }
-  // ComputeAdjustedSelection().
-  if (ComparePositions(adjusted_start, adjusted_end) == 0) {
-    return SelectionInDomTree::Collapsed(
-        selection.IsAnchorFirst() ? adjusted_start : adjusted_end);
-  }
-  return selection.IsAnchorFirst()
-             ? SelectionInDomTree{adjusted_start, adjusted_end}
-             : SelectionInDomTree{adjusted_end, adjusted_start};
+VisibleSelection FrameSelection::ComputeVisibleSelectionInDomTree() const {
+  return VisibleSelection(GetSelectionInDomTree());
 }
 
 bool FrameSelection::SetSelectionDeprecated(
@@ -469,38 +244,45 @@ bool FrameSelection::SetSelectionDeprecated(
   return true;
 }
 
-void FrameSelection::DidSetSelectionDeprecated() {
-  // What Blink does first needs focus, layout or its parent frame (the
-  // header). The event goes to the document: a text control of a Page has no
-  // shadow tree of its own that a selection could be in.
+void FrameSelection::DidSetSelectionDeprecated(
+    const SelectionInDomTree& selection,
+    SelectionFocus focus) {
+  if (!selection.IsNone() && focus == SelectionFocus::kSet) {
+    SetFocusedNodeIfNeeded();
+    // The focus events' listeners may have taken the frame away, or its
+    // document.
+    if (!IsAvailable()) {
+      return;
+    }
+  }
+  // The event goes to the document: a text control of a Page has no shadow
+  // tree of its own that a selection could be in.
   GetDocument().ScheduleSelectionchangeEvent();
 }
 
-void FrameSelection::SetSelection(const SelectionInDomTree& selection) {
+void FrameSelection::SetSelection(const SelectionInDomTree& selection,
+                                  SelectionFocus focus) {
   if (SetSelectionDeprecated(selection)) {
-    DidSetSelectionDeprecated();
+    DidSetSelectionDeprecated(selection, focus);
   }
 }
 
 void FrameSelection::Clear() {
-  SetSelection(SelectionInDomTree());
+  SetSelection(SelectionInDomTree(), SelectionFocus::kSet);
 }
 
 void FrameSelection::ContextDestroyed() {
   ClearDocumentCachedRange();
-  SetPositions({}, {});
+  SetPositions(Position(), Position());
 }
 
 void FrameSelection::NodeWillBeRemoved(Node& node) {
-  const SelectionInDomTree old_selection = GetSelectionInDomTree();
-  if (old_selection.IsNone()) {
+  const SelectionInDomTree selection = GetSelectionInDomTree();
+  if (selection.IsNone()) {
     return;
   }
-  const SelectionPosition new_anchor =
-      ComputePositionForNodeRemoval(old_selection.anchor, node);
-  const SelectionPosition new_focus =
-      ComputePositionForNodeRemoval(old_selection.focus, node);
-  SetPositions(new_anchor, new_focus);
+  SetPositions(ComputePositionForNodeRemoval(selection.anchor, node),
+               ComputePositionForNodeRemoval(selection.focus, node));
 }
 
 void FrameSelection::DidUpdateCharacterData(CharacterData& node,
@@ -525,7 +307,7 @@ void FrameSelection::DidMergeTextNodes(Text& merged,
   if (selection.IsNone()) {
     return;
   }
-  const uint32_t removed_index = NodeIndex(removed);
+  const uint32_t removed_index = NodeTraversal::Index(removed);
   DidFinishTextChange(
       UpdatePositionAfterAdoptingTextNodesMerged(
           selection.anchor, merged, removed, removed_index, old_length),
@@ -543,18 +325,40 @@ void FrameSelection::DidSplitTextNode(Text& old_node) {
       UpdatePositionAfterAdoptingTextNodeSplit(selection.focus, old_node));
 }
 
-void FrameSelection::SetPositions(const SelectionPosition& anchor,
-                                  const SelectionPosition& focus) {
-  anchor_node_ = anchor.node;
-  anchor_offset_ = anchor.offset;
-  focus_node_ = focus.node;
-  focus_offset_ = focus.offset;
+void FrameSelection::SetFocusedNodeIfNeeded() {
+  GetDocument().UpdateStyleAndLayout();
+  Frame* const frame = GetDocument().GetFrame();
+  FocusController& focus_controller = frame->GetFocusController();
+  if (!focus_controller.FrameIsFocused(*frame)) {
+    return;
+  }
+  // Null for no selection too.
+  Element* target = const_cast<Element*>(
+      ComputeVisibleSelectionInDomTree().RootEditableElement());
+  if (!target) {
+    return;
+  }
+
+  // Walk up the DOM tree to search for a node to focus. Blink passes over an
+  // element that shows a frame, and none of those has a caret inside it.
+  for (; target; target = target->FlatTreeParentElement()) {
+    if (target->IsFocusable()) {
+      focus_controller.SetFocusedElement(target, frame);
+      return;
+    }
+  }
+  GetDocument().ClearFocusedElement();
 }
 
-void FrameSelection::DidFinishTextChange(const SelectionPosition& anchor,
-                                         const SelectionPosition& focus) {
-  const SelectionInDomTree selection = GetSelectionInDomTree();
-  if (anchor == selection.anchor && focus == selection.focus) {
+void FrameSelection::SetPositions(const Position& anchor,
+                                  const Position& focus) {
+  anchor_ = End(anchor);
+  focus_ = End(focus);
+}
+
+void FrameSelection::DidFinishTextChange(const Position& anchor,
+                                         const Position& focus) {
+  if (SelectionInDomTree{anchor, focus} == GetSelectionInDomTree()) {
     return;
   }
   SetPositions(anchor, focus);

@@ -99,7 +99,7 @@
 
 namespace mitto {
 
-class LayoutBox;
+class LayoutBoxModelObject;
 
 // StickyPositionScrollingConstraints. Where Blink keeps what the offset comes
 // from, for the next scroll, this one is made again, as nothing scrolls yet.
@@ -113,16 +113,19 @@ class StickyPosition {
     std::optional<LayoutUnit> max_inset;
     LayoutUnit offset;
     // That, and how far the sticky boxes between it and its containing block
-    // move it, as a sticky row does a cell, whose containing block is the
-    // table.
+    // move it, which are inline ones, or the row of a cell, whose containing
+    // block is the table. It counts for a sticky box in the same containing
+    // block.
     LayoutUnit total_sticky_box_offset;
-    // That, and how far those around its containing block move it.
+    // That, and how far those around the containing block move both. It counts
+    // for a sticky box whose containing block is in this one.
     LayoutUnit total_containing_block_offset;
   };
 
-  // For `box`, which is sticky, as the last layout left it. The sticky boxes
-  // around it have to have theirs.
-  explicit StickyPosition(const LayoutBox& box);
+  // For `object`, which is sticky, as the last layout left it: a box, or an
+  // inline box, all of whose lines count as one. The sticky boxes around it
+  // have to have theirs.
+  explicit StickyPosition(const LayoutBoxModelObject& object);
 
   PhysicalOffset Offset() const { return {x_.offset, y_.offset}; }
   const Axis& AxisData(PhysicalAxis axis) const {
