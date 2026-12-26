@@ -230,7 +230,7 @@ class DocumentWithColumns {
 ConstraintSpace SpaceFor(const BlockNode& node) {
   ConstraintSpaceBuilder builder(node.Style().GetWritingMode(),
                                  node.Style().GetWritingDirection(),
-                                 /*is_new_fc=*/true);
+                                 node.CreatesNewFormattingContext());
   const LogicalSize size(LayoutUnit(kContainerWidth), kIndefiniteSize);
   builder.SetAvailableSize(size);
   builder.SetPercentageResolutionSize(size);
@@ -4629,7 +4629,7 @@ TEST(ColumnLayoutTest, RectsOfFragments) {
 // without.
 TEST(ColumnLayoutTest, HitTestFragments) {
   for (const std::u16string_view style :
-       {u"", u"position: relative", u"overflow: hidden",
+       {u"", u"position: relative", u"overflow: clip",
         u"position: relative; z-index: 1", u"transform: translate(0)"}) {
     const DocumentWithColumns document(
         base::StrCat({uR"HTML(
