@@ -19,6 +19,17 @@ keyCases.add((() => {
   const RADIOS = FORM(["a", "b", "c", "d"].map((id) =>
     `<input type="radio" name="r" id="${id}" ${id === "c" ? "disabled" : ""} ${id === "a" ? "checked" : ""}>`).join(""));
   const LINES = `<div id="e" contenteditable style="font: 20px/20px Arial; width: 400px">`;
+  const selects = (inside, keys) => ({
+    html: `${LINES}${inside}</div>`, keys, skip: ["keydown", "keypress", "keyup", "selectstart"],
+    report: () => tree(find("e")),
+  });
+  // Where the caret is after each of `count` keys that move it by words.
+  const words = (text, way, count) => ({
+    html: `<div id="e" contenteditable style="font: 20px/20px Arial; width: 400px; white-space: pre-wrap">` +
+      `${way === "Right" ? `|${text}` : `${text}|`}</div>`,
+    keys: Array(count).fill(`Control+Arrow${way}`), skip: ["keydown", "keypress", "selectstart"],
+    describe: () => String(getSelection().focusOffset),
+  });
   const TOOLBAR = (value, items = "abc", style = "") => `<div id="t" focusgroup="${value}" style="${style}">` +
     `${[...items].map((id) => `<button id="${id}">${id}</button>`).join("")}</div><button id="after">after</button>`;
   const TABS = `<button id="a">a</button><input id="b"><button id="c">c</button>`;
@@ -593,6 +604,26 @@ keyCases.add((() => {
       html: `<div id="e" contenteditable style="font: 20px/20px Arial; writing-mode: vertical-rl">a|b<br>cd</div>`,
       keys: ["ArrowDown", "ArrowLeft"], report: () => tree(find("e")),
     },
+    // On Windows the caret goes over the spaces behind a word, and stops at punctuation behind a space.
+    "right by words, dots behind a space": words("one, two ... three", "Right", 6),
+    "left by words, dots behind a space": words("one, two ... three", "Left", 6),
+    "right by words, two spaces and marks": words("a  b !!! c_d e-f", "Right", 8),
+    "left by words, two spaces and marks": words("a  b !!! c_d e-f", "Left", 8),
+    "right by words, a number and brackets": words(`it's 3.5 (x) $5 "q" end.`, "Right", 13),
+    "left by words, a number and brackets": words(`it's 3.5 (x) $5 "q" end.`, "Left", 13),
+    "right by words, dots before a line break": words("one ...\ntwo !!!", "Right", 6),
+    "left by words, dots before a line break": words("one ...\ntwo !!!", "Left", 6),
+    "right by words, a space at the end": words("one ... ", "Right", 4),
+    // On Windows a selection keeps its anchor as its focus goes to the other side of it.
+    "Control and Shift, left and then right":
+      selects("one t|wo three", ["Control+Shift+ArrowLeft", "Control+Shift+ArrowRight"]),
+    "Control and Shift, right and then left":
+      selects("one t|wo three", ["Control+Shift+ArrowRight", "Control+Shift+ArrowLeft"]),
+    "Shift, End and then Home": selects("one t|wo", ["Shift+End", "Shift+Home"]),
+    "Shift, Home and then End": selects("one t|wo", ["Shift+Home", "Shift+End"]),
+    "Control and Shift, End and then Home": selects("one<br>t|wo<br>three", ["Control+Shift+End", "Control+Shift+Home"]),
+    "Shift and ArrowUp in the first line": selects("ab|cd<br>ef", ["Shift+ArrowUp"]),
+    "Shift and ArrowDown in the last line": selects("ab<br>c|def", ["Shift+ArrowDown"]),
     "Control and A in an editing host": {
       html: `<p>x</p>${LINES}a<b>b|</b></div><p>y</p>`, keys: ["Control+a"], report: () => tree(find("e")),
     },
