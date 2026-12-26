@@ -175,6 +175,7 @@
 #include "mitto/layout/layout_view.h"
 #include "mitto/layout/map_coordinates.h"
 #include "mitto/layout/programmatic_scroll_animator.h"
+#include "mitto/layout/scroll_animator.h"
 #include "mitto/layout/scrollbars.h"
 #include "mitto/style/computed_style.h"
 #include "ui/gfx/geometry/vector2d_conversions.h"
@@ -185,6 +186,11 @@ namespace {
 
 // From which scale on Chrome composites text without its subpixels.
 constexpr double kHighDPIDeviceScaleFactor = 1.5;
+
+// Those of cc/input/scroll_utils.h, of which only a Mac limits how much of the
+// last page a new one shows.
+constexpr int kPixelsPerLineStep = 40;
+constexpr float kMinFractionToStepWhenPaging = 0.875f;
 
 }  // namespace
 
@@ -259,6 +265,7 @@ void ScrollableArea::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(box_);
   visitor->Trace(frame_scrolling_);
   visitor->Trace(programmatic_scroll_animator_);
+  visitor->Trace(scroll_animator_);
 }
 
 // static
@@ -278,6 +285,10 @@ void ScrollableArea::Dispose() {
     // DetachElement().
     programmatic_scroll_animator_->CancelAnimation();
     programmatic_scroll_animator_ = nullptr;
+  }
+  if (scroll_animator_) {
+    scroll_animator_->CancelAnimation();
+    scroll_animator_ = nullptr;
   }
   frame_scrolling_->RemoveScrollableArea(*this);
   box_ = nullptr;
@@ -309,7 +320,11 @@ bool ScrollableArea::SetProgrammaticScrollOffset(const ScrollOffset& offset,
   if (behavior == ScrollBehavior::kAuto) {
     behavior = box_->Style().GetScrollBehavior();
   }
-  // InitiateScrollAnimation().
+  // InitiateScrollAnimation(). We don't want two scroll animations running at
+  // the same time.
+  if (behavior == ScrollBehavior::kSmooth && scroll_animator_) {
+    scroll_animator_->CancelAnimation();
+  }
   if (ScrollOffsetIsNoop(clamped_offset)) {
     CancelProgrammaticScrollAnimation();
     return false;
@@ -334,11 +349,18 @@ bool ScrollableArea::SetProgrammaticScrollOffset(const ScrollOffset& offset,
             cppgc::WeakPersistent<ScrollableArea>(this), std::move(on_finish)));
     return true;
   }
+  const gfx::Vector2d adjustment = gfx::ToRoundedVector2d(clamped_offset) -
+                                   gfx::ToRoundedVector2d(scroll_offset_);
   if (programmatic_scroll_animator_) {
     programmatic_scroll_animator_->ScrollToOffsetWithoutAnimation(
         clamped_offset);
   } else {
     ScrollOffsetChanged(clamped_offset, ScrollType::kProgrammatic);
+  }
+  // If the programmatic scroll was not animated, we should adjust, but not
+  // cancel, a user scroll animation already in progress.
+  if (scroll_animator_) {
+    scroll_animator_->AdjustAnimation(adjustment);
   }
   OnScrollFinished();
   if (on_finish) {
@@ -347,10 +369,54 @@ bool ScrollableArea::SetProgrammaticScrollOffset(const ScrollOffset& offset,
   return true;
 }
 
+bool ScrollableArea::UserScroll(ScrollGranularity granularity,
+                                ScrollDirectionPhysical direction,
+                                ScrollCallback on_finish) {
+  ScrollOffset delta;
+  switch (direction) {
+    case ScrollDirectionPhysical::kScrollUp:
+      delta.set_y(-ScrollStep(granularity, Axis::kVertical));
+      break;
+    case ScrollDirectionPhysical::kScrollDown:
+      delta.set_y(ScrollStep(granularity, Axis::kVertical));
+      break;
+    case ScrollDirectionPhysical::kScrollLeft:
+      delta.set_x(-ScrollStep(granularity, Axis::kHorizontal));
+      break;
+    case ScrollDirectionPhysical::kScrollRight:
+      delta.set_x(ScrollStep(granularity, Axis::kHorizontal));
+      break;
+  }
+  if (!UserInputScrollable(Axis::kHorizontal)) {
+    delta.set_x(0);
+  }
+  if (!UserInputScrollable(Axis::kVertical)) {
+    delta.set_y(0);
+  }
+  if (!scroll_animator_) {
+    scroll_animator_ = bindings::MakeGarbageCollected<ScrollAnimator>(*this);
+  }
+  if (scroll_animator_->ComputeDeltaToConsume(delta).IsZero()) {
+    if (on_finish) {
+      std::move(on_finish).Run(ScrollCompletionMode::kZeroDelta);
+    }
+    return false;
+  }
+  if (programmatic_scroll_animator_) {
+    programmatic_scroll_animator_->CancelAnimation();
+  }
+  return scroll_animator_->UserScroll(delta, std::move(on_finish));
+}
+
 void ScrollableArea::ClampScrollOffsetAfterOverflowChange() {
   const ScrollOffset clamped_offset = ClampScrollOffset(scroll_offset_);
   if (!ScrollOffsetIsNoop(clamped_offset)) {
+    const gfx::Vector2d adjustment = gfx::ToRoundedVector2d(clamped_offset) -
+                                     gfx::ToRoundedVector2d(scroll_offset_);
     ScrollOffsetChanged(clamped_offset, ScrollType::kClamping);
+    if (scroll_animator_) {
+      scroll_animator_->AdjustAnimation(adjustment);
+    }
   }
 }
 
@@ -363,12 +429,18 @@ void ScrollableArea::ProcessDeferredScrollEvents() {
 }
 
 void ScrollableArea::ApplyCompositorUpdate(base::TimeTicks frame_time) {
+  if (scroll_animator_) {
+    scroll_animator_->ApplyCompositorUpdate(frame_time);
+  }
   if (programmatic_scroll_animator_) {
     programmatic_scroll_animator_->ApplyCompositorUpdate(frame_time);
   }
 }
 
 void ScrollableArea::ServiceScrollAnimations(base::TimeTicks frame_time) {
+  if (scroll_animator_) {
+    scroll_animator_->TickAnimation(frame_time);
+  }
   if (programmatic_scroll_animator_) {
     programmatic_scroll_animator_->TickAnimation(frame_time);
   }
@@ -381,11 +453,47 @@ void ScrollableArea::UpdateCompositorScrollAnimations(
     programmatic_scroll_animator_->UpdateCompositorAnimations(frame_time,
                                                               frame_interval);
   }
+  if (scroll_animator_) {
+    scroll_animator_->UpdateCompositorAnimations();
+  }
 }
 
 bool ScrollableArea::NeedsFrames() const {
-  return programmatic_scroll_animator_ &&
-         programmatic_scroll_animator_->NeedsFrames();
+  return (programmatic_scroll_animator_ &&
+          programmatic_scroll_animator_->NeedsFrames()) ||
+         (scroll_animator_ && scroll_animator_->NeedsFrames());
+}
+
+bool ScrollableArea::UserInputScrollable(Axis axis) const {
+  const ComputedStyle& style = box_->Style();
+  return axis == Axis::kHorizontal ? style.ScrollsOverflowX()
+                                   : style.ScrollsOverflowY();
+}
+
+int ScrollableArea::ScrollStep(ScrollGranularity granularity, Axis axis) const {
+  const bool horizontal = axis == Axis::kHorizontal;
+  switch (granularity) {
+    case ScrollGranularity::kScrollByLine: {
+      // PixelsPerLineStep().
+      const Window* const window = box_->GetDocument().DefaultView();
+      return static_cast<int>(
+          kPixelsPerLineStep *
+          static_cast<float>(window ? window->DevicePixelRatio() : 1));
+    }
+    case ScrollGranularity::kScrollByPage: {
+      // PageStep(), of which Blink takes `scroll-padding` off, and
+      // cc::ScrollUtils::CalculatePageStep().
+      const gfx::Size page_size = VisibleContentSize(*box_);
+      const int length = horizontal ? page_size.width() : page_size.height();
+      return std::max(static_cast<int>(length * kMinFractionToStepWhenPaging),
+                      1);
+    }
+    case ScrollGranularity::kScrollByDocument: {
+      // ScrollSize().
+      const gfx::Vector2d size = MaximumScrollOffset() - MinimumScrollOffset();
+      return horizontal ? size.x() : size.y();
+    }
+  }
 }
 
 void ScrollableArea::CancelProgrammaticScrollAnimation() {
@@ -468,8 +576,9 @@ void ScrollableArea::OnScrollFinished() {
 }
 
 bool ScrollableArea::HasRunningAnimation() const {
-  return programmatic_scroll_animator_ &&
-         programmatic_scroll_animator_->HasRunningAnimation();
+  return (programmatic_scroll_animator_ &&
+          programmatic_scroll_animator_->HasRunningAnimation()) ||
+         (scroll_animator_ && scroll_animator_->HasRunningAnimation());
 }
 
 bool ScrollableArea::RegisterForAnimation() {

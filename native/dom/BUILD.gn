@@ -1090,6 +1090,8 @@ source_set("dom") {
     "script_value_holder.h",
     "script_values.cc",
     "script_values.h",
+    "scroll_manager.cc",
+    "scroll_manager.h",
     "scroll_promise_resolver.cc",
     "scroll_promise_resolver.h",
     "search_input_type.cc",
