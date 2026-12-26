@@ -1,11 +1,12 @@
 // Smooth scrolls in a Page that a Session opened at an empty page, which tests/test_page_scrolling.py runs and compares
 // with what Chrome 157 gave for the same scrolls on the same page, in tests/data/smooth_scroll_cases.json. Its value is
-// a promise of the record as JSON. By name, it has where the box was in the callbacks of each frame, and what was heard
-// of the scroll in order: the scroll and scrollend events, each with its frame and where the box was then, and the
-// calls' promises, each with the last frame before it. A frame counts from the first one after the call, by its time
-// rather than by how many came, because a busy machine misses some.
+// a function that takes a case's name, or none for the names of all, and gives a promise of its record as JSON. A
+// record has where the box was in the callbacks of each frame, and what was heard of the scroll in order: the scroll
+// and scrollend events, each with its frame and where the box was then, and the calls' promises, each with the last
+// frame before it. A frame counts from the first one after the call, by its time rather than by how many came, because
+// a busy machine misses some.
 
-(async () => {
+(() => {
   const FRAME = 1000 / 60;
   const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
   const scroller = (style, content = "width: 5000px; height: 30000px") => {
@@ -16,11 +17,13 @@
     return e;
   };
 
-  // Runs `scroll` from a task of its own, and `then`, if there is one, in the callbacks of the tenth frame, or in a
-  // task after frame `after`, and watches until the calls' promises are settled and nothing has been heard for some
-  // frames. Gives null if a frame is missing where the record depends on it: where the scroll starts, and around
-  // `then`.
-  const watch = async ({ events, read, scroll, then, after }) => {
+  // Runs `scroll` from a task of its own, and `then`, if there is one, in the callbacks of frame 9, or in a task after
+  // frame `after`, and watches until the calls' promises are settled and nothing has been heard for some frames. Gives
+  // null if a frame is missing where the record depends on it: the first four, and from the fourth before `then` to the
+  // third after it, or as many as `settling` says. In between, where the box is depends on a frame's time alone. Gives
+  // null too if `then` runs once the next vsync has come: the next frame then goes before the task that settles the
+  // promise of the scroll that `then` ends.
+  const watch = async ({ events, read, scroll, then, after, settling = 3 }) => {
     for (let i = 0; i < 5; ++i) await frame();
     await new Promise((resolve) => setTimeout(resolve, 3));
     const frames = [];
@@ -28,6 +31,7 @@
     let first = null;
     let quiet = 0;
     let pending = 0;
+    let is_called = false;
     let is_late = false;
     const say = (what, ...at) => {
       heard.push([what, document.timeline.currentTime, ...at]);
@@ -41,6 +45,7 @@
       say(`${which} ${interrupted ? "interrupted" : "finished"}`);
     };
     for (const type of ["scroll", "scrollend"]) events.addEventListener(type, listener);
+    const at = after ?? 9;
     const start = performance.now();
     say_when_done("first", scroll());
     const call = () => {
@@ -51,25 +56,32 @@
       const time = await frame();
       first ??= time;
       frames.push([Math.round((time - first) / FRAME), read()]);
-      if (!then) continue;
-      if (after === undefined && frames.length === 10) call();
-      if (after !== undefined && frames.length === after + 1) {
-        setTimeout(() => {
-          is_late = frames.length !== after + 1;
-          call();
-        });
+      if (!then || is_called || frames.at(-1)[0] < at) continue;
+      is_called = true;
+      const is_past_vsync = () => performance.now() - time >= FRAME;
+      if (after === undefined) {
+        is_late = is_past_vsync();
+        call();
+        continue;
       }
+      const last = frames.length;
+      setTimeout(() => {
+        is_late = frames.length !== last || is_past_vsync();
+        call();
+      });
     }
     for (const type of ["scroll", "scrollend"]) events.removeEventListener(type, listener);
-    const watched = then ? (after ?? 9) + 4 : 4;
-    if (is_late || frames.slice(0, watched).some(([index], i) => index !== i)) return null;
+    const seen = new Set(frames.map(([index]) => index));
+    const needed = [0, 1, 2, 3];
+    for (let index = at - 4; then && index <= at + settling; ++index) needed.push(index);
+    if (is_late || !needed.every((index) => seen.has(index))) return null;
     return { frames, heard: heard.map(([what, time, ...at]) => [what, Math.round((time - first) / FRAME), ...at]) };
   };
 
   // The scrolls of a box, whose `style` says whether Chrome's compositor scrolls it.
   const COMPOSITED = "overflow: auto; background: white";
   const NOT_COMPOSITED = "border-radius: 10px; opacity: 0.9; overflow: hidden";
-  const in_box = (style, scroll, then, { after, content, from = 0 } = {}) => async () => {
+  const in_box = (style, scroll, then, { after, settling, content, from = 0 } = {}) => async () => {
     const e = scroller(style, content);
     e.scrollTop = from;
     const record = await watch({
@@ -78,6 +90,7 @@
       scroll: () => scroll(e),
       then: then && (() => then(e)),
       after,
+      settling,
     });
     e.remove();
     return record;
@@ -89,7 +102,8 @@
     document.documentElement.style.scrollBehavior = behavior;
     const record = await watch({ events: window, read: () => [scrollX, scrollY], scroll });
     document.documentElement.style.scrollBehavior = "";
-    scrollTo(0, 0);
+    // scrollTo(0, 0) updates no style, so it would still scroll smoothly, into the next try.
+    scrollTo({ top: 0, behavior: "instant" });
     tall.remove();
     return record;
   };
@@ -171,16 +185,17 @@
         await new Promise((resolve) => setTimeout(resolve));
         return smoothly_to(1000)(e);
       },
-      { after: 10 },
+      { after: 10, settling: 6 },
     ),
     "the viewport, 100": in_viewport(() => scrollTo(smoothly({ top: 100 }))),
     "the viewport, 1000": in_viewport(() => scrollTo(smoothly({ top: 1000 }))),
     "the viewport by scroll-behavior": in_viewport(() => scrollTo(0, 1000), "smooth"),
   };
 
-  const record = {};
-  for (const [name, run] of Object.entries(cases)) {
-    for (let tries = 0; !record[name] && tries < 20; ++tries) record[name] = await run();
-  }
-  return JSON.stringify(record);
+  return async (name) => {
+    if (name === undefined) return JSON.stringify(Object.keys(cases));
+    let record = null;
+    for (let tries = 0; !record && tries < 20; ++tries) record = await cases[name]();
+    return JSON.stringify(record);
+  };
 })()

@@ -586,7 +586,7 @@ bool ScopedFocusNavigation::ShouldSkipForFocusgroup(const Element& element) {
   }
   // Such an owner of a scope that is a non-entry item lets the walk into its
   // scope, which may hold the entry.
-  return !element.GetShadowRoot() && !AsSlot(&element) &&
+  return !element.AuthorShadowRoot() && !AsSlot(&element) &&
          !IsReadingFlowScopeOwner(&element);
 }
 
@@ -608,13 +608,16 @@ ScopedFocusNavigation ScopedFocusNavigation::CreateFor(const Element& current,
   return ScopedFocusNavigation(current.TreeRoot(), &current, owner_map);
 }
 
-// HTMLElement::HasCustomFocusLogic() is true for the text controls, a
-// plugin and the inputs whose user agent shadow tree takes the focus, which
-// keep the walk out of their user agent shadow trees: a Page makes no user
-// agent shadow tree, and no page attaches a shadow root to any of them, so
-// every host lets the walk in.
+// HTMLElement::HasCustomFocusLogic(), which keeps the walk out of the user
+// agent's shadow tree. A plugin has it too, but no shadow tree here, and an
+// input for dates and times has not, whose fields are no nodes here either.
+bool HasCustomFocusLogic(const Element& element) {
+  return element.HasHTMLTagName(u"input") ||
+         element.HasHTMLTagName(u"textarea");
+}
+
 bool IsShadowHostWithoutCustomFocusLogic(const Element& element) {
-  return IsShadowHost(&element);
+  return IsShadowHost(&element) && !HasCustomFocusLogic(element);
 }
 
 bool IsNonKeyboardFocusableShadowHost(const Element& element) {
@@ -828,7 +831,7 @@ Element* FindFocusableElementRecursivelyForward(ScopedFocusNavigation& scope,
       continue;
     }
     if (!IsNonFocusableFocusScopeOwner(*found)) {
-      if (found->GetShadowRoot()) {
+      if (found->AuthorShadowRoot()) {
         // A keyboard focusable host that is a non-entry focusgroup item: the
         // entry may be inside it, else the search goes on past it.
         Element* const focusgroup_owner =
@@ -877,7 +880,7 @@ Element* FindFocusableElementRecursivelyBackward(ScopedFocusNavigation& scope,
       }
       // A host that is a non-entry focusgroup item, with nothing inside, is
       // no tab stop.
-      if (found->GetShadowRoot()) {
+      if (found->AuthorShadowRoot()) {
         Element* const focusgroup_owner =
             focusgroup::GetFocusgroupOwnerOfItem(found);
         if (focusgroup_owner && !focusgroup::IsEntryElementForFocusgroupSegment(

@@ -252,7 +252,11 @@ scoped_refptr<const CssValue> CSSComputedStyleDeclaration::GetPropertyCssValue(
       value = ComputedValue(name.id(), *style, CssValuePhase::kResolvedValue,
                             &used_lengths);
     }
-    is_known_gap = used_lengths.IsKnownGap(name.id());
+    // A placeholder is as wide as its field, whose box does not have Chrome's
+    // size yet.
+    is_known_gap =
+        used_lengths.IsKnownGap(name.id()) ||
+        (pseudo_id == kPseudoIdPlaceholder && IsLayoutDependent(name.id()));
   } else {
     value = ComputedValue(name.id(), *style, CssValuePhase::kResolvedValue);
     is_known_gap = has_box && IsLayoutDependent(name.id());
@@ -281,7 +285,7 @@ const LayoutObject* CSSComputedStyleDeclaration::UpdateLayoutFor(
   const PseudoId pseudo_id = PseudoIdOfSelector(pseudo_element_.type);
   const Element* const styled_element =
       pseudo_id == kPseudoIdNone ? element_.Get()
-                                 : element_->GetPseudoElement(pseudo_id);
+                                 : element_->GetStyledPseudoElement(pseudo_id);
   if (!styled_element || !styled_element->GetLayoutObject()) {
     return nullptr;
   }
