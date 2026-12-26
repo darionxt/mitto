@@ -23,6 +23,8 @@
 #include "base/memory/ref_counted.h"
 #include "base/memory/scoped_refptr.h"
 #include "base/strings/string_number_conversions.h"
+#include "mitto/css/css_anchor_query.h"
+#include "mitto/css/css_custom_ident_value.h"
 #include "mitto/css/css_length_resolver.h"
 #include "mitto/css/css_primitive_value.h"
 #include "mitto/css/css_property_id.h"
@@ -32,13 +34,19 @@
 #include "mitto/fonts/font_description.h"
 #include "mitto/fonts/font_orientation.h"
 #include "mitto/fonts/font_table.h"
+#include "mitto/geometry/layout_unit.h"
+#include "mitto/geometry/physical_offset.h"
+#include "mitto/style/anchor_evaluator.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/css_length_conversion.h"
 #include "mitto/style/font_size_style.h"
 #include "mitto/style/length.h"
+#include "mitto/style/style_anchor_types.h"
 #include "mitto/style/style_font.h"
+#include "mitto/style/writing_direction_mode.h"
 #include "mitto/test/css/css_test_helpers.h"
 #include "mitto/test/unit_test.h"
+#include "mitto/text/text_direction.h"
 
 // The numbers of the test font, as tools/fonts/sample.py makes them.
 extern "C" {
@@ -60,6 +68,34 @@ class TestElement : public Data::ElementContext {
   double SiblingIndex(const Node* value_tree) const override { return 2; }
   double SiblingCount(const Node* value_tree) const override { return 5; }
   double RandomBaseValue(const CssRandomKey& key) const override { return 0.5; }
+};
+
+// Has one anchor, --a, each of whose sides is at 60 of layout's pixels.
+class TestAnchorEvaluator final : public AnchorEvaluator {
+ public:
+  std::optional<LayoutUnit> Evaluate(
+      const CssAnchorQuery& query,
+      float percentage,
+      const DefaultAnchorData& default_anchor,
+      const std::optional<PositionAreaOffsets>& area) override {
+    const auto* const name =
+        DynamicTo<CssCustomIdentValue>(query.anchor_specifier.get());
+    return name && name->Value() == u"--a" ? std::optional(LayoutUnit(60))
+                                           : std::nullopt;
+  }
+  std::optional<PositionAreaOffsets> ComputePositionAreaOffsets(
+      const DefaultAnchorData& default_anchor) override {
+    return std::nullopt;
+  }
+  WritingDirectionMode ContainerWritingDirection() const override {
+    return WritingDirectionMode(WritingMode::kHorizontalTb,
+                                TextDirection::kLtr);
+  }
+  std::optional<PhysicalOffset> ComputeAnchorCenterOffset(
+      const DefaultAnchorData& default_anchor,
+      const std::optional<PositionAreaOffsets>& area) override {
+    return std::nullopt;
+  }
 };
 
 // The styles of a root with a font of 10px and a line-height of 5, of a body
@@ -553,6 +589,22 @@ TEST(CssToLengthConversionDataTest, InvalidAnchorFunctions) {
     EXPECT_EQ((flags & Data::kAnchorRelative) != 0,
               each.text.contains(u"anchor("));
   }
+}
+
+// A length that an animation applies is converted with another zoom.
+TEST(CssToLengthConversionDataTest, AnchorsWithAnotherZoom) {
+  Styles styles;
+  TestAnchorEvaluator evaluator;
+  Data::Flags flags = 0;
+  Data data = styles.ConversionData({}, flags);
+  data.SetAnchorData({evaluator, styles.element().GetDefaultAnchorData(),
+                      /*area=*/std::nullopt});
+  const Data copy = data.CopyWithAdjustedZoom(2);
+  constexpr CssPropertyId kRight = CssPropertyId::kRight;
+  EXPECT_EQ(ConvertPx(copy, u"anchor(--a left)", kRight), 60.0f);
+  EXPECT_EQ(ConvertPx(copy, u"anchor(--b left, 5px)", kRight), 10.0f);
+  EXPECT_TRUE(ConvertLength(copy, u"calc(anchor(--a left) + 10%)", kRight) ==
+              ConvertLength(copy, u"calc(30px + 10%)", kRight));
 }
 
 }  // namespace
