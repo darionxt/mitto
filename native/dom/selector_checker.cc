@@ -51,6 +51,7 @@
 #include "mitto/dom/frame.h"
 #include "mitto/dom/html_element.h"
 #include "mitto/dom/html_input_element.h"
+#include "mitto/dom/html_option_element.h"
 #include "mitto/dom/html_select_element.h"
 #include "mitto/dom/html_slot_element.h"
 #include "mitto/dom/node.h"
@@ -1112,6 +1113,39 @@ unsigned SelectorChecker::NthIndex(const Element& element,
   return index;
 }
 
+// static
+bool SelectorChecker::ShouldMatchHoverOrActive(
+    const CssSimpleSelector& selector,
+    const Context& context) {
+  // If we're in quirks mode, then :hover and :active should never match anchors
+  // with no href and *:hover and *:active should not match anything. This is
+  // specified in https://quirks.spec.whatwg.org/#the-:active-and-:hover-quirk
+  if (!context.element->GetDocument().InQuirksMode() || context.is_nested ||
+      pseudo_class_state::IsLink(*context.element)) {
+    return true;
+  }
+  // One that stands behind another simple selector, which has matched, may. The
+  // first of its compound may only if one other than these two follows it.
+  const base::span<const CssSimpleSelector> simples =
+      base::span(context.complex->compounds[context.index].simples)
+          .first(context.end);
+  const auto self = std::ranges::find(
+      simples, &selector,
+      [](const CssSimpleSelector& simple) { return &simple; });
+  if (self == simples.end()) {
+    return false;
+  }
+  if (self != simples.begin()) {
+    return true;
+  }
+  return std::any_of(
+      self + 1, simples.end(), [](const CssSimpleSelector& simple) {
+        return simple.match != CssSimpleSelector::Match::kPseudoClass ||
+               (simple.pseudo_type != Pseudo::kHover &&
+                simple.pseudo_type != Pseudo::kActive);
+      });
+}
+
 bool SelectorChecker::CheckPseudoClass(const CssSimpleSelector& selector,
                                        const Context& context) const {
   const Element& element = *context.element;
@@ -1326,9 +1360,15 @@ bool SelectorChecker::CheckPseudoClass(const CssSimpleSelector& selector,
       return MatchesFocusVisiblePseudoClass(element);
     case Pseudo::kFocusWithin:
       return element.HasFocusWithin();
+    case Pseudo::kActive:
+      return element.IsActive() && ShouldMatchHoverOrActive(selector, context);
+    case Pseudo::kMultiSelectFocus:
+      return element.HasHTMLTagName(u"option") &&
+             static_cast<const HTMLOptionElement&>(element)
+                 .IsMultiSelectFocused();
     default:
       // What needs input, style, layout, media, a fullscreen element, a view
-      // transition or autofill, none of which a Page has: :hover, :active,
+      // transition or autofill, none of which a Page has: :hover,
       // :autofill, :fullscreen, :picture-in-picture and the rest, as Chrome
       // answers them for a page without them.
       return false;

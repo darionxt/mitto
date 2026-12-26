@@ -257,20 +257,26 @@ TextControlInnerEditorElement& TextControlElement::CreateInnerEditorElement() {
   return *inner_editor_;
 }
 
-void TextControlElement::DispatchFocusEvent(Element* old_focused_element,
-                                            FocusType type) {
+void TextControlElement::DispatchFocusEvent(
+    Element* old_focused_element,
+    FocusType type,
+    InputDeviceCapabilities* source_capabilities) {
   if (SupportsPlaceholder()) {
     UpdatePlaceholderVisibility();
   }
-  HTMLFormControlElement::DispatchFocusEvent(old_focused_element, type);
+  HTMLFormControlElement::DispatchFocusEvent(old_focused_element, type,
+                                             source_capabilities);
 }
 
-void TextControlElement::DispatchBlurEvent(Element* new_focused_element,
-                                           FocusType type) {
+void TextControlElement::DispatchBlurEvent(
+    Element* new_focused_element,
+    FocusType type,
+    InputDeviceCapabilities* source_capabilities) {
   if (SupportsPlaceholder()) {
     UpdatePlaceholderVisibility();
   }
-  HTMLFormControlElement::DispatchBlurEvent(new_focused_element, type);
+  HTMLFormControlElement::DispatchBlurEvent(new_focused_element, type,
+                                            source_capabilities);
 }
 
 void TextControlElement::SetNeedsLayoutForAttribute() {

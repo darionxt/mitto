@@ -32,6 +32,7 @@
 #include "mitto/bindings/v8_html_button_element.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/event.h"
+#include "mitto/dom/focus_params.h"
 #include "mitto/dom/form_control_attributes.h"
 #include "mitto/dom/form_data.h"
 #include "mitto/dom/html_form_element.h"
@@ -73,6 +74,11 @@ HTMLButtonElement::~HTMLButtonElement() = default;
 
 const bindings::WrapperTypeInfo* HTMLButtonElement::GetWrapperTypeInfo() const {
   return &bindings::V8HTMLButtonElement::kWrapperTypeInfo;
+}
+
+void HTMLButtonElement::AccessKeyAction() {
+  Focus(FocusParams(FocusTrigger::kUserGesture));
+  HTMLFormControlElement::AccessKeyAction();
 }
 
 bool HTMLButtonElement::HasActivationBehavior() const {
@@ -151,7 +157,21 @@ void HTMLButtonElement::DefaultEventHandler(Event& event) {
       HandleButtonActivation(event)) {
     return;
   }
+  if (HandleKeyboardActivation(event)) {
+    return;
+  }
   HTMLFormControlElement::DefaultEventHandler(event);
+}
+
+void HTMLButtonElement::DispatchBlurEvent(
+    Element* new_focused_element,
+    FocusType type,
+    InputDeviceCapabilities* source_capabilities) {
+  // Blink keeps the button of an active label active. No key makes a label
+  // active, and a Page has no mouse yet.
+  SetActive(false);
+  HTMLFormControlElement::DispatchBlurEvent(new_focused_element, type,
+                                            source_capabilities);
 }
 
 const HTMLSelectElement* HTMLButtonElement::OwnerSelect() const {

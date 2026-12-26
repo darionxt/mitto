@@ -141,6 +141,10 @@ void HTMLTextAreaElement::AttributeChanged(const QualifiedName& name,
   }
 }
 
+void HTMLTextAreaElement::AccessKeyAction() {
+  Focus(FocusParams(FocusTrigger::kUserGesture));
+}
+
 void HTMLTextAreaElement::ChildrenChanged(ChildrenChangeType type,
                                           Node& child,
                                           bool by_parser) {

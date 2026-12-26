@@ -141,6 +141,9 @@ class HTMLInputElement final : public TextControlElement {
   explicit HTMLInputElement(Document& document);
 
   const bindings::WrapperTypeInfo* GetWrapperTypeInfo() const override;
+  // Element: the focus, with a text field's text selected, and a click, but
+  // nothing for a hidden one.
+  void AccessKeyAction() override;
   void Trace(cppgc::Visitor* visitor) const override;
 
   // The members of the interface beyond its reflected attributes.
@@ -255,6 +258,17 @@ class HTMLInputElement final : public TextControlElement {
   // Without CleanUpActivationBehavior, Blink runs the type's activation as
   // the default handler of its DOMActivate instead.
   void DefaultEventHandler(Event& event) override;
+  // Element: tells the type first.
+  void DispatchBlurEvent(Element* new_focused_element,
+                         FocusType type,
+                         InputDeviceCapabilities* source_capabilities) override;
+  // HTMLFormControlElement: a text field's.
+  bool CanTriggerImplicitSubmission() const override;
+  // Fires the search event of a search input.
+  void OnSearch();
+  bool IsRadioButton() const {
+    return GetCheckableType() == CheckableType::kRadio;
+  }
 
   // HTMLElement's and HTMLFormControlElement's, as its type says: whether it
   // is interactive content, and whether it can show or hide a popover.
