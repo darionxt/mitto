@@ -29,6 +29,8 @@
 // Copyright (C) 2006, 2007 Apple, Inc.  All rights reserved.
 // Copyright (C) 2012 Google, Inc.  All rights reserved.
 // Copyright (C) 2006, 2007, 2008 Apple Inc. All rights reserved.
+// Copyright (C) 2006, 2007, 2008, 2011 Apple Inc. All rights reserved.
+// Copyright (C) 2008 Nokia Corporation and/or its subsidiary(-ies)
 //
 // Redistribution and use in source and binary forms, with or without
 // modification, are permitted provided that the following conditions
@@ -58,6 +60,7 @@
 // Upstream: third_party/blink/renderer/core/editing/commands/undo_stack.h
 // Upstream: third_party/blink/renderer/core/editing/commands/undo_stack.cc
 // Upstream: third_party/blink/renderer/core/editing/editor.h
+// Upstream: third_party/blink/renderer/core/editing/editor.cc
 
 #ifndef MITTO_DOM_EDITOR_H_
 #define MITTO_DOM_EDITOR_H_
