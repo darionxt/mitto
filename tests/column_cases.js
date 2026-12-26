@@ -265,6 +265,23 @@
     };
   });
 
+  // The parts of a box with a transform are hit from the first to the last, though the last is painted on top.
+  run("parts that overlap", ({ root, at }) => {
+    const content = (style, width) => {
+      root.innerHTML = columns(
+        box("wide", style, box("a", `height: 100px; width: ${width}`) + box("b", `height: 100px; width: ${width}`)),
+        "columns: 2; column-gap: 0; width: 200px; height: 100px",
+      );
+      const { left, top } = root.getBoundingClientRect();
+      const first = [50, 150, 250].map((x) => document.elementFromPoint(left + x, top + 50).id);
+      return [first.join(" "), at([50, 50], [150, 50], [250, 50])];
+    };
+    return {
+      scaled: content("transform: scaleX(2); transform-origin: 0 0", "100px"),
+      relative: content("position: relative", "200px"),
+    };
+  });
+
   run("sizes in a style", ({ root, each }) => {
     root.innerHTML = columns(
       box("a", "height: 60px") + box("b", "height: 90px; padding: 10%; margin-left: 5%") +
@@ -463,6 +480,36 @@
     record.push(["table", "head", "head-cell", "foot"].map((name) => rects(element(name))).join("; "));
     return record;
   });
+
+  // A table that goes on in inner columns, which are balanced again there. The first try has made more copies of the
+  // header and the footer than the table has parts in the end, and Chrome keeps them.
+  run("copies of a header that a first try made", ({ root, element, rects }) => {
+    const content = (style, inside, ...heights) => {
+      const rows = heights.map((h, i) => `<tr style="break-inside: ${inside}">${cell(`c${i}`, h)}</tr>`).join("");
+      root.innerHTML = columns(
+        box("inner", `column-gap: 0; ${style}`, table(
+          `<thead id=head style="break-inside: avoid">${row("h", cell("d", 5))}</thead>
+           <tfoot id=foot style="break-inside: avoid">${row("f", cell("e", 5))}</tfoot><tbody>${rows}</tbody>`, "", 0)),
+        "columns: 2; column-gap: 0; width: 600px; height: 100px",
+      );
+      return ["table", "head", "d", "foot"].map((id) => rects(element(id)));
+    };
+    return {
+      whole: content("columns: 2", "avoid", ...Array(9).fill(20)),
+      broken: content("columns: 2; height: 150px", "auto", 35, 15, 35, 15, 35, 15, 35, 15, 35),
+      many: content("columns: 3; height: 130px", "auto", 20, 45, 10, 30, 20, 45, 10, 30, 20, 45, 10),
+    };
+  });
+  // The first part of the nested table holds its caption alone, but only the first copy knows that.
+  places("a column of a table in a repeated header", columns(
+    table(
+      `<thead id=head style="break-inside: avoid">${row("h", cell("d", 0,
+        box("inner", "columns: 2; column-fill: auto; column-gap: 0; width: 100px; height: 30px",
+          `<table id=nested style="border-spacing: 0"><caption id=caption>${filler(30)}</caption>
+           <colgroup id=group><col id=col></colgroup>${row("nested-row", cell("nested-cell", 20))}</table>`)))}</thead>
+       <tbody>${row("r1", cell("c1", 400))}</tbody>`, "", 0),
+    "height: 200px",
+  ));
 
   // One change after another, each read after its own layout.
   run("changes", ({ root, element, rects }) => {
