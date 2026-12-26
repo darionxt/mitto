@@ -743,6 +743,9 @@ void Document::SetWindow(Window* window) {
       SetCustomElementRegistry(registry);
     }
   }
+  if (!window && frame_scrolling_) {
+    frame_scrolling_->CancelScrollAnimations();
+  }
   window_ = window;
   creator_ = nullptr;
   // Blink makes the manager with an HTML document of a window, which a

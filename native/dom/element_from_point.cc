@@ -109,7 +109,6 @@
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/style_engine.h"
 #include "mitto/dom/text_control_element.h"
-#include "mitto/dom/text_control_inner_elements.h"
 #include "mitto/dom/tree_scope.h"
 #include "mitto/dom/window.h"
 #include "mitto/geometry/physical_size.h"
@@ -377,10 +376,11 @@ CaretPosition* Document::CaretPositionFromPoint(
   }
 
   Node* anchor_node = position_with_affinity.AnchorNode();
-  // CaretPosition gives the control for a position in its inner editor.
+  // CaretPosition gives the control for a position in its tree. That is not
+  // always in the inner editor: the way down from a block around the control
+  // can end in the placeholder, which counts as the start of the value.
   if (TextControlElement* const text_control =
           EnclosingTextControl(anchor_node)) {
-    CHECK(text_control->InnerEditorElement()->Contains(anchor_node));
     anchor_node = text_control;
   }
   bool adjust_position = false;

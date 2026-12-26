@@ -44,13 +44,33 @@ def _screen(machine: Machine) -> tuple[int, int]:
     return screen_size(machine.display_width, machine.display_height, Fraction(machine.scale))
 
 
-def _visual_extent(extent: int, scale: float) -> float:
+# What Chrome's bars take of a maximised window's height at every scale, as native/dom/media_query_list.cc has it.
+_MAXIMISED_BARS = 87
+
+
+def _pixels_high(machine: Machine) -> int:
+    """Return how many pixels of the display the viewport is high.
+
+    innerHeight can be the same for two of them. A maximised window's page area is a whole number of device-independent
+    pixels high, which Chrome rounds up to pixels, so its height tells which of the two it is.
+    """
+    if machine.window_state == "maximised":
+        pixels = math.ceil((machine.window_height - _MAXIMISED_BARS) * machine.scale)
+        if math.floor((pixels + 0.5) / machine.scale) == machine.viewport_height:
+            return pixels
+    return _pixels(machine.viewport_height, machine.scale)
+
+
+def _pixels(extent: int, scale: float) -> int:
+    return math.floor(extent * scale + 0.5)
+
+
+def _visual_extent(pixels: int, scale: float) -> float:
     """Return a side of the viewport as visualViewport gives it: whole pixels of the display, over the scale.
 
     innerWidth and innerHeight round what this leaves a fraction, such as 610.4 for 610 at a scale of 1.25. Blink divides
     in single precision, in VisualViewport::VisibleHeightCSSPx() and its kin.
     """
-    pixels = math.floor(extent * scale + 0.5)
     (single,) = struct.unpack("f", struct.pack("f", pixels / scale))
     return float(single)
 
@@ -75,8 +95,10 @@ PAGE_READS: Final[Mapping[Place, Callable[[Machine], RecordValue]]] = {
     Getter("screen", "height"): lambda machine: _screen(machine)[1],
     Getter("screen", "availLeft"): lambda machine: machine.work_area_x,
     Getter("screen", "availTop"): lambda machine: machine.work_area_y,
-    Getter("visualViewport", "width"): lambda machine: _visual_extent(machine.viewport_width, machine.scale),
-    Getter("visualViewport", "height"): lambda machine: _visual_extent(machine.viewport_height, machine.scale),
+    Getter("visualViewport", "width"): lambda machine: _visual_extent(
+        _pixels(machine.viewport_width, machine.scale), machine.scale
+    ),
+    Getter("visualViewport", "height"): lambda machine: _visual_extent(_pixels_high(machine), machine.scale),
     Getter('viewport.segments["0"]', "width"): lambda machine: machine.viewport_width,
     Getter('viewport.segments["0"]', "height"): lambda machine: machine.viewport_height,
     Getter('viewport.segments["0"]', "right"): lambda machine: machine.viewport_width,

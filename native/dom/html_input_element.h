@@ -67,6 +67,7 @@
 //
 // Upstream: third_party/blink/renderer/core/html/forms/html_input_element.h
 // Upstream: third_party/blink/renderer/core/html/forms/html_input_element.cc
+// Upstream: third_party/blink/renderer/core/html/forms/text_field_input_type.cc
 // Upstream: third_party/blink/renderer/core/html/forms/checkbox_input_type.cc
 // Upstream: third_party/blink/renderer/core/html/forms/radio_input_type.cc
 // Upstream: third_party/blink/renderer/core/html/forms/radio_button_group_scope.cc

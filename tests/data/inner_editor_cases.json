@@ -18,6 +18,8 @@
   "hit: elementsFromPoint()": "#a html|#b html",
   "hit: a placeholder": "#a html|#b html",
   "hit: caretPositionFromPoint()": "#a@0 #a@7 #b@0 #b@3 #b@4 #b@7",
+  "hit: caretPositionFromPoint() over and below placeholders": "#a@0 #a@0 #b@0 #b@0 #c@0 #c@0 #c@0",
+  "hit: caret positions kept over changes of the value": "#a@7 #b@7|#a@7 #b@7|\"abc def\"@7 \"two\"@3|\"abc def\"@7 \"two\"@3",
   "hit: caretRangeFromPoint()": "#work@0-#work@0 #work@0-#work@0 #work@1-#work@1",
   "hit: in a shadow tree": "#host #a #work@0 #a@7",
   "focus: activeElement": "body|#a true true|#b true true|body",

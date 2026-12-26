@@ -46,11 +46,17 @@
 #include "mitto/dom/selection_template.h"
 #include "mitto/dom/shadow_root.h"
 #include "mitto/dom/text_control_inner_elements.h"
+#include "mitto/layout/hit_test_location.h"
+#include "mitto/layout/hit_test_request.h"
+#include "mitto/layout/hit_test_result.h"
+#include "mitto/layout/layout_object.h"
+#include "mitto/layout/paint_layer.h"
 #include "mitto/style/computed_style.h"
 #include "mitto/style/computed_style_constants.h"
 #include "mitto/test/dom/editing_document.h"
 #include "mitto/test/dom/styled_document.h"
 #include "mitto/test/unit_test.h"
+#include "ui/gfx/geometry/point_f.h"
 #include "v8/include/cppgc/persistent.h"
 #include "v8/include/v8-isolate.h"
 
@@ -293,7 +299,9 @@ TEST(TextControlElementTest, InnerEditorStyle) {
       u"<!DOCTYPE html><style>* { margin-left: 3px } div { color: red }"
       u"input div, input > * { color: red } .a { color: rgb(1, 2, 3) }"
       u"</style><input id=a class=a style='text-align: right; white-space: "
-      u"normal; border: 1px solid'><textarea id=b class=a></textarea>");
+      u"normal; border: 1px solid'><textarea id=b class=a></textarea>"
+      u"<input id=c style='line-height: 40px'><input id=d style='font-size: "
+      u"10000px; line-height: 2000000000%'>");
   const auto values = [&document](std::u16string_view id,
                                   std::string_view expected) {
     return ValuesOf(
@@ -310,6 +318,9 @@ TEST(TextControlElementTest, InnerEditorStyle) {
       "color: rgb(1, 2, 3); margin-left: 0px; display: block; "
       "white-space-collapse: preserve; text-wrap-mode: wrap; user-select: text";
   EXPECT_EQ(values(u"b", area), area);
+  // A line height that no int holds is as one less than the font's size.
+  EXPECT_EQ(values(u"c", "line-height: 40px"), "line-height: 40px");
+  EXPECT_EQ(values(u"d", "line-height: normal"), "line-height: normal");
   // It follows its control.
   document.ById(u"a").RemoveAttribute(std::u16string(u"class"));
   document.ById(u"a").SetAttributeWithoutValidation(u"style", u"color: lime");
@@ -591,6 +602,48 @@ TEST(HiddenTreesTest, CaretPositions) {
       *bindings::MakeGarbageCollected<CaretPosition>(text, 1u);
   EXPECT_TRUE(position.OffsetNode() == &control);
   EXPECT_EQ(position.Offset(), 3u);
+}
+
+// The place in the text of `control` that a hit at `x`, `y` gives.
+std::string IndexAtPoint(const TextControlElement& control, float x, float y) {
+  const HitTestLocation location(gfx::PointF(x, y));
+  HitTestResult result(
+      HitTestRequest(HitTestRequest::kReadOnly | HitTestRequest::kActive),
+      location);
+  HitTestView(*control.GetLayoutObject()->View(), location, result);
+  const Position position = result.GetPosition().GetPosition();
+  if (position.IsNull() ||
+      !control.InnerEditorElement()->Contains(position.AnchorNode())) {
+    return "outside of the inner editor";
+  }
+  return base::NumberToString(TextControlElement::IndexForPosition(
+      control.InnerEditorElement(), position));
+}
+
+// A hit of a control's box, which its placeholder lets through and which its
+// padding is of, is one of its inner editor.
+TEST(HiddenTreesTest, HitsOfControls) {
+  const EditingDocument document(
+      u"<style>input, textarea { position: absolute; left: 0; width: 200px;"
+      u" height: 40px; margin: 0; border: 0; padding: 20px }"
+      u" #a { top: 0 } #b { top: 100px } #c { top: 200px } #d { top: 300px }"
+      u"</style><input id=a placeholder=hint><textarea id=b placeholder=hint>"
+      u"</textarea><input id=c value=abc><textarea id=d>abc</textarea>");
+  struct Case {
+    std::u16string_view id;
+    float top;
+    std::string end;
+  };
+  for (const Case& test : {Case{u"a", 0, "0"}, Case{u"b", 100, "0"},
+                           Case{u"c", 200, "3"}, Case{u"d", 300, "3"}}) {
+    SCOPED_TRACE(test.id);
+    const TextControlElement& control = ControlIn(document, test.id);
+    // In the padding, over the first letter, and right of the text.
+    EXPECT_EQ(IndexAtPoint(control, 5, test.top + 25), "0");
+    EXPECT_EQ(IndexAtPoint(control, 21, test.top + 25), "0");
+    EXPECT_EQ(IndexAtPoint(control, 210, test.top + 25), test.end);
+    EXPECT_EQ(IndexAtPoint(control, 235, test.top + 25), test.end);
+  }
 }
 
 // A selection from the page into a control ends at the control.
