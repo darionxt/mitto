@@ -57,6 +57,8 @@ class BaseCheckableInputType : public InputType {
   // Space holds it down, and does not scroll.
   void HandleKeydownEvent(KeyboardEvent& event) override;
   void HandleKeypressEvent(KeyboardEvent& event) override;
+  // Nothing holds it down any more.
+  void HandleBlurEvent() override;
   // Its name and value while it is checked.
   void AppendToFormData(FormData& form_data) const override;
 

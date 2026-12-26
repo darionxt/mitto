@@ -29,6 +29,7 @@
 #include "mitto/dom/html_input_element.h"
 #include "mitto/dom/keyboard_event.h"
 #include "mitto/dom/node.h"
+#include "mitto/dom/node_traversal.h"
 #include "mitto/dom/platform_locale.h"
 #include "mitto/style/computed_style.h"
 #include "v8/include/cppgc/persistent.h"
@@ -41,41 +42,48 @@ std::u16string_view NameOf(const HTMLInputElement& input) {
   return name ? std::u16string_view(*name) : std::u16string_view();
 }
 
-// The radio button that an arrow key goes to from `current`, or null for none:
-// FindNextFocusableRadioButtonInGroup(), and where that finds none, the last
-// one that it finds the other way. NextRadioButtonInGroup() goes by the tree,
-// so that radio buttons without a name are one group here, by the form owner.
-HTMLInputElement* FindNextFocusableRadioButton(HTMLInputElement& current,
-                                               bool forward) {
-  HTMLInputElement* before = nullptr;
-  HTMLInputElement* first = nullptr;
-  HTMLInputElement* after = nullptr;
-  HTMLInputElement* last = nullptr;
-  bool is_past_current = false;
-  Node& root = current.TreeRoot();
-  for (Node* node = &root; node; node = node->NextInTree(&root)) {
-    if (node == &current) {
-      is_past_current = true;
-      continue;
+HTMLInputElement* NextInputElement(const HTMLInputElement& element,
+                                   const HTMLFormElement* form,
+                                   bool forward) {
+  const Node* const stay_within = form ? &form->ListedElementsScope() : nullptr;
+  const Node* node = &element;
+  while (Node* const next = forward
+                                ? NodeTraversal::Next(*node, stay_within)
+                                : NodeTraversal::Previous(*node, stay_within)) {
+    if (next->IsElementNode() &&
+        static_cast<Element*>(next)->HasHTMLTagName(u"input")) {
+      return static_cast<HTMLInputElement*>(next);
     }
-    if (!node->IsElementNode() ||
-        !static_cast<Element*>(node)->HasHTMLTagName(u"input")) {
-      continue;
-    }
-    auto* const input = static_cast<HTMLInputElement*>(node);
-    if (!input->IsRadioButton() || input->Form() != current.Form() ||
-        NameOf(*input) != NameOf(current) || !input->IsFocusable()) {
-      continue;
-    }
-    if (is_past_current) {
-      after = after ? after : input;
-      last = input;
-    } else {
-      first = first ? first : input;
-      before = input;
+    node = next;
+  }
+  return nullptr;
+}
+
+// This goes by the tree, so that radio buttons without a name are one group
+// here, by the form owner.
+HTMLInputElement* NextRadioButtonInGroup(const HTMLInputElement& current,
+                                         bool forward) {
+  const HTMLFormElement* const form = current.Form();
+  for (HTMLInputElement* input = NextInputElement(current, form, forward);
+       input; input = NextInputElement(*input, form, forward)) {
+    if (input->IsRadioButton() && input->Form() == form &&
+        NameOf(*input) == NameOf(current)) {
+      return input;
     }
   }
-  return forward ? (after ? after : first) : (before ? before : last);
+  return nullptr;
+}
+
+HTMLInputElement* FindNextFocusableRadioButtonInGroup(
+    const HTMLInputElement& current,
+    bool forward) {
+  for (HTMLInputElement* input = NextRadioButtonInGroup(current, forward);
+       input; input = NextRadioButtonInGroup(*input, forward)) {
+    if (input->IsFocusable()) {
+      return input;
+    }
+  }
+  return nullptr;
 }
 
 }  // namespace
@@ -141,10 +149,19 @@ void RadioInputType::HandleKeydownEvent(KeyboardEvent& event) {
   const bool forward =
       key == u"ArrowDown" || key == (is_rtl ? u"ArrowLeft" : u"ArrowRight");
 
-  // Force layout for IsFocusable() in FindNextFocusableRadioButton().
+  // Force layout for IsFocusable() in FindNextFocusableRadioButtonInGroup().
   Document& document = input.GetDocument();
   document.UpdateStyleAndLayout();
-  HTMLInputElement* const next = FindNextFocusableRadioButton(input, forward);
+  HTMLInputElement* next = FindNextFocusableRadioButtonInGroup(input, forward);
+  if (!next) {
+    // Traverse in reverse direction till last or first radio button.
+    HTMLInputElement* further =
+        FindNextFocusableRadioButtonInGroup(input, !forward);
+    while (further) {
+      next = further;
+      further = FindNextFocusableRadioButtonInGroup(*further, !forward);
+    }
+  }
   if (!next) {
     return;
   }

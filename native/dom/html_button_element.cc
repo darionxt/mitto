@@ -161,6 +161,17 @@ void HTMLButtonElement::DefaultEventHandler(Event& event) {
   HTMLFormControlElement::DefaultEventHandler(event);
 }
 
+void HTMLButtonElement::DispatchBlurEvent(
+    Element* new_focused_element,
+    FocusType type,
+    InputDeviceCapabilities* source_capabilities) {
+  // Blink keeps the button of an active label active. No key makes a label
+  // active, and a Page has no mouse yet.
+  SetActive(false);
+  HTMLFormControlElement::DispatchBlurEvent(new_focused_element, type,
+                                            source_capabilities);
+}
+
 const HTMLSelectElement* HTMLButtonElement::OwnerSelect() const {
   const Element* const parent = ParentElement();
   if (parent && parent->HasHTMLTagName(u"select") &&
