@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <string_view>
 
+#include "mitto/css/css_selector.h"
 #include "mitto/dom/document.h"
 #include "mitto/dom/element.h"
 #include "mitto/dom/event_target.h"
