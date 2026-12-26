@@ -129,11 +129,22 @@ TEST(SplitElementCommandTest, IdGoesToTheFirstElement) {
       u"<blockquote id=split a=1>a<br>b<br></blockquote></div>");
   Element& host = document.ById(u"host");
   Element& blockquote = static_cast<Element&>(*host.FirstChild());
-  ExpectChange(host,
-               *bindings::MakeGarbageCollected<SplitElementCommand>(
-                   blockquote, *NodeTraversal::ChildAt(blockquote, 2)),
-               u"<blockquote id=\"split\" a=\"1\">a<br></blockquote>"
-               u"<blockquote a=\"1\">b<br></blockquote>");
+  auto* const command = bindings::MakeGarbageCollected<SplitElementCommand>(
+      blockquote, *NodeTraversal::ChildAt(blockquote, 2));
+  const std::u16string_view split =
+      u"<blockquote id=\"split\" a=\"1\">a<br></blockquote>"
+      u"<blockquote a=\"1\">b<br></blockquote>";
+  EditingState editing_state;
+  command->DoApply(editing_state);
+  EXPECT_FALSE(editing_state.IsAborted());
+  EXPECT_EQ(host.InnerHTML(), split);
+  // The second element, which gave up its ID, takes it back as a new attribute,
+  // behind its others.
+  command->DoUnapply();
+  EXPECT_EQ(host.InnerHTML(),
+            u"<blockquote a=\"1\" id=\"split\">a<br>b<br></blockquote>");
+  command->DoReapply();
+  EXPECT_EQ(host.InnerHTML(), split);
 }
 
 TEST(SplitTextNodeCommandTest, SecondNodeStays) {
