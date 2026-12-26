@@ -983,6 +983,39 @@
    ],
    "value": null
   },
+  "kinds-image-set-of-generated": {
+   "requests": [
+    [
+     "/inner.png",
+     {
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "no-cors",
+      "Sec-Fetch-Dest": "image",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ],
+    [
+     "/outer-from.png",
+     {
+      "Sec-Fetch-Site": "same-origin",
+      "Sec-Fetch-Mode": "no-cors",
+      "Sec-Fetch-Dest": "image",
+      "Referer": "{A}/page.html?q=1"
+     }
+    ]
+   ],
+   "entries": [
+    [
+     "{A}/inner.png",
+     "css"
+    ],
+    [
+     "{A}/outer-from.png",
+     "css"
+    ]
+   ],
+   "value": null
+  },
   "kinds-cross-fade-and-gradient": {
    "requests": [
     [

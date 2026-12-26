@@ -9,14 +9,15 @@
 // The context's document is about:blank's, or with --html= the one that the
 // HTML parser builds from MARKUP. With --worker, the context is a dedicated
 // worker's, whose global object is a DedicatedWorkerGlobalScope, with no
-// document. SCRIPT "-" reads the script from standard input, for one longer
-// than a command line holds. Both are in UTF-8. The viewport has no size unless
-// the command line gives it one, in CSS pixels.
+// document, and with --paint-worklet a paint worklet's of that window, whose
+// global object is a PaintWorkletGlobalScope. SCRIPT "-" reads the script from
+// standard input, for one longer than a command line holds. Both are in UTF-8.
+// The viewport has no size unless the command line gives it one, in CSS pixels.
 //
 // Usage: mitto_page [--enable-blink-features=NAMES]
 //                   [--disable-blink-features=NAMES] [--js-flags=FLAGS]
-//                   [--html=MARKUP [--viewport=WIDTHxHEIGHT] | --worker]
-//                   SCRIPT
+//                   [--html=MARKUP [--viewport=WIDTHxHEIGHT] | --worker |
+//                    --paint-worklet] SCRIPT
 //        mitto_page [--enable-blink-features=NAMES]
 //                   [--disable-blink-features=NAMES] [--js-flags=FLAGS]
 //                   --session=CHANNEL,PARENT
@@ -139,7 +140,8 @@ constexpr int kWrongArguments = 2;
 constexpr std::string_view kUsage =
     "usage: mitto_page [--enable-blink-features=NAMES] "
     "[--disable-blink-features=NAMES] [--js-flags=FLAGS] "
-    "[--html=MARKUP [--viewport=WIDTHxHEIGHT] | --worker] SCRIPT | "
+    "[--html=MARKUP [--viewport=WIDTHxHEIGHT] | --worker | --paint-worklet] "
+    "SCRIPT | "
     "--session=CHANNEL,PARENT | --version";
 constexpr std::string_view kEnableFeatures = "--enable-blink-features=";
 constexpr std::string_view kDisableFeatures = "--disable-blink-features=";
@@ -151,6 +153,7 @@ constexpr int kMemoryGib = 8;
 constexpr std::string_view kHtml = "--html=";
 constexpr std::string_view kViewport = "--viewport=";
 constexpr std::string_view kWorker = "--worker";
+constexpr std::string_view kPaintWorklet = "--paint-worklet";
 constexpr std::string_view kStandardInput = "-";
 
 // The program's arguments, in UTF-8. Windows gives main() its arguments in the
@@ -456,24 +459,28 @@ bool ParseViewport(std::string_view size, mitto::PageStart& start) {
          start.viewport_width >= 0 && start.viewport_height >= 0;
 }
 
+// Which context the command line's script runs in.
+enum class Global { kWindow, kWorker, kPaintWorklet };
+
 // Runs `source` in a new context, a window's, with `start`, whose document
-// `html` builds or, for `worker`, a dedicated worker's, then the event loop
-// until nothing is left, and writes what the script returns to standard output,
-// or what it threw to standard error. Returns whether it finished without
-// throwing.
+// `html` builds, a paint worklet's of such a window or a dedicated worker's, as
+// `global` says, then the event loop until nothing is left, and writes what the
+// script returns to standard output, or what it threw to standard error.
+// Returns whether it finished without throwing.
 bool RunScript(v8::Isolate* isolate,
                std::string_view html,
                const mitto::PageStart& start,
-               bool worker,
+               Global global,
                std::string_view source) {
   const v8::HandleScope handle_scope(isolate);
+  const bool worker = global == Global::kWorker;
   // Its about:blank's loading started when the context did, and it is a
   // secure context, as a file: page is.
   mitto::ContextInit init;
   init.time_origin = base::TimeTicks::Now();
   mitto::ChromeObjectData chrome_data(init.time_origin);
   CommandLineInspector inspector(isolate);
-  const v8::Local<v8::Context> context =
+  const v8::Local<v8::Context> own_context =
       worker ? mitto::NewWorkerContext(
                    isolate, init, std::u16string(),
                    [&inspector](v8::Local<v8::Context> context) {
@@ -487,11 +494,11 @@ bool RunScript(v8::Isolate* isolate,
                      inspector.ContextCreated(context);
                      mitto::InstallChromeObject(context, chrome_data);
                    });
-  const v8::Context::Scope context_scope(context);
-  mitto::DOMTimerCoordinator timers(isolate, context);
+  const v8::Context::Scope own_context_scope(own_context);
+  mitto::DOMTimerCoordinator timers(isolate, own_context);
   mitto::ExecutionContext::Current().SetTimers(&timers);
-  mitto::IdleTaskController idle_tasks(isolate, context);
-  mitto::AnimationFrameController animation_frames(isolate, context);
+  mitto::IdleTaskController idle_tasks(isolate, own_context);
+  mitto::AnimationFrameController animation_frames(isolate, own_context);
   if (!worker) {
     mitto::Window::Current().SetIdleTasks(&idle_tasks);
     mitto::Window::Current().SetAnimationFrames(&animation_frames);
@@ -503,6 +510,20 @@ bool RunScript(v8::Isolate* isolate,
     window.SetStart(start, window.Connection());
     window.SetCurrentHistoryItem(mitto::HistoryItem::Create(
         GURL(base::UTF16ToUTF8(window.GetDocument().UrlForBinding()))));
+  }
+  v8::Local<v8::Context> context = own_context;
+  if (global == Global::kPaintWorklet) {
+    context = mitto::NewPaintWorkletContext(
+        isolate, mitto::Window::Current(),
+        [&inspector](v8::Local<v8::Context> worklet_context) {
+          mitto::InitializePageContext(worklet_context);
+          inspector.ContextCreated(worklet_context);
+        });
+  }
+  const v8::Context::Scope context_scope(context);
+  mitto::DOMTimerCoordinator worklet_timers(isolate, context);
+  if (global == Global::kPaintWorklet) {
+    mitto::ExecutionContext::Current().SetTimers(&worklet_timers);
   }
   isolate->AddMessageListenerWithErrorLevel(&OnMessage,
                                             v8::Isolate::kMessageError);
@@ -571,7 +592,12 @@ bool RunScript(v8::Isolate* isolate,
   // still reads the context's constructs, and IsContextGone() takes a context
   // whose timers went for gone.
   const base::ScopedClosureRunner window_goes(base::BindOnce(
-      [](bool worker, mitto::ChromeObjectData* chrome_data) {
+      [](v8::Isolate* isolate, v8::Global<v8::Context> own_context, bool worker,
+         mitto::ChromeObjectData* chrome_data) {
+        // A worklet's goes before its window's.
+        mitto::ExecutionContext::Current().SetTimers(nullptr);
+        const v8::HandleScope handle_scope(isolate);
+        const v8::Context::Scope own_context_scope(own_context.Get(isolate));
         mitto::ExecutionContext::Current().SetTimers(nullptr);
         if (!worker) {
           mitto::Window::Current().SetIdleTasks(nullptr);
@@ -579,7 +605,8 @@ bool RunScript(v8::Isolate* isolate,
         }
         chrome_data->detached = true;
       },
-      worker, base::Unretained(&chrome_data)));
+      isolate, v8::Global<v8::Context>(isolate, own_context), worker,
+      base::Unretained(&chrome_data)));
 
   const v8::TryCatch try_catch(isolate);
   if (threw) {
@@ -641,7 +668,7 @@ int main(int argc, char** argv) {
   std::optional<std::string_view> html;
   mitto::PageStart start;
   bool viewport_given = false;
-  bool worker = false;
+  Global global = Global::kWindow;
   for (const std::string_view option :
        base::span(arguments).subspan(1u).first(arguments.size() - 2)) {
     if (option.starts_with(kEnableFeatures)) {
@@ -660,8 +687,10 @@ int main(int argc, char** argv) {
         WriteLine(stderr, "--viewport= names no size");
         return kWrongArguments;
       }
-    } else if (option == kWorker) {
-      worker = true;
+    } else if (global == Global::kWindow &&
+               (option == kWorker || option == kPaintWorklet)) {
+      // One of the two at most.
+      global = option == kWorker ? Global::kWorker : Global::kPaintWorklet;
     } else {
       WriteLine(stderr, kUsage);
       return kWrongArguments;
@@ -675,15 +704,16 @@ int main(int argc, char** argv) {
       WriteLine(stderr, "--session= names no channel and process");
       return kWrongArguments;
     }
-    if (html || viewport_given || worker || enable_given || disable_given) {
+    if (html || viewport_given || global != Global::kWindow || enable_given ||
+        disable_given) {
       // A Session's Page gets its document from the Session, and its features
       // in its start message.
       WriteLine(stderr, kUsage);
       return kWrongArguments;
     }
   }
-  if ((html || viewport_given) && worker) {
-    // A worker has no document.
+  if ((html || viewport_given) && global != Global::kWindow) {
+    // Neither a worker nor a worklet has a document.
     WriteLine(stderr, kUsage);
     return kWrongArguments;
   }
@@ -739,12 +769,12 @@ int main(int argc, char** argv) {
   } else {
     StartV8(v8, main_thread->V8TaskRunner(), kMemoryGib, {},
             mitto::SplitJsFlags(js_flags), *std::move(features));
-    if (worker) {
+    if (global == Global::kWorker) {
       // Its isolate is a worker's, whose templates are a worker's.
       mitto::bindings::PerIsolateData::From(v8.isolate)->set_worker();
     }
     finished =
-        RunScript(v8.isolate, html.value_or(""), start, worker, argument);
+        RunScript(v8.isolate, html.value_or(""), start, global, argument);
   }
   StopV8(v8, std::move(main_thread));
   return finished ? 0 : kScriptThrew;
