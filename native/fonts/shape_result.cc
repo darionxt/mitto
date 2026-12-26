@@ -28,6 +28,7 @@
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 //
 // Copyright 2024 The Chromium Authors
+// Copyright 2018 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
@@ -54,6 +55,8 @@
 //
 // Upstream: third_party/blink/renderer/platform/fonts/shaping/shape_result.cc
 // Upstream: third_party/blink/renderer/platform/fonts/shaping/shape_result_run.h
+// Upstream: third_party/blink/renderer/platform/fonts/shaping/shape_result_view.cc
+// Upstream: third_party/blink/renderer/platform/fonts/shaping/glyph_bounds_accumulator.h
 // Upstream: third_party/blink/renderer/platform/fonts/shaping/glyph_data_range.cc
 // Upstream: third_party/blink/renderer/platform/text/character_break_iterator.cc
 
@@ -74,6 +77,8 @@
 #include "mitto/fonts/shape_result_expansion.h"
 #include "mitto/fonts/shape_result_spacing.h"
 #include "mitto/text/character_break_iterator.h"
+#include "ui/gfx/geometry/point_f.h"
+#include "ui/gfx/geometry/size_f.h"
 
 namespace mitto::fonts {
 
@@ -98,6 +103,12 @@ int32_t CeilToLayoutUnit(int64_t advance) {
 // LayoutUnit::FromFloatCeil().
 int32_t CeilToLayoutUnit(float pixels) {
   return base::saturated_cast<int32_t>(ceilf(pixels * (1 << kLayoutBits)));
+}
+
+// How far a glyph moves by space before it.
+gfx::Vector2dF OffsetAlong(const ShapedRun& run, int32_t advance) {
+  return run.IsHorizontal() ? gfx::Vector2dF(ToFloat(advance), 0)
+                            : gfx::Vector2dF(0, ToFloat(advance));
 }
 
 // HarfBuzzRunGlyphData::AddAdvance(float).
@@ -161,7 +172,81 @@ bool IsSafeToBreakBefore(base::span<const hb_glyph_info_t> infos,
            HB_GLYPH_FLAG_UNSAFE_TO_BREAK);
 }
 
+// Blink's GlyphBoundsAccumulator: unites the bounds of a run's glyphs. Fonts
+// have them from left to right and downwards, while a ShapeResult has them
+// along the line.
+class GlyphBoundsAccumulator {
+ public:
+  explicit GlyphBoundsAccumulator(bool is_horizontal_run)
+      : is_horizontal_run_(is_horizontal_run) {}
+
+  void Unite(gfx::RectF bounds_for_glyph,
+             float origin,
+             const gfx::Vector2dF& glyph_offset) {
+    if (bounds_for_glyph.IsEmpty()) [[unlikely]] {
+      return;
+    }
+
+    // Glyphs are drawn at |origin + offset|. Move glyph_bounds to that point.
+    // All positions in hb_glyph_position_t are relative to the current point.
+    // https://behdad.github.io/harfbuzz/harfbuzz-Buffers.html#hb-glyph-position-t-struct
+    if (is_horizontal_run_) {
+      bounds_for_glyph.set_x(bounds_for_glyph.x() + origin);
+    } else {
+      bounds_for_glyph.set_y(bounds_for_glyph.y() + origin);
+    }
+    bounds_for_glyph.Offset(glyph_offset);
+
+    if (min_x_ == 0 && max_x_ == 0) [[unlikely]] {
+      min_x_ = bounds_for_glyph.x();
+      max_x_ = bounds_for_glyph.right();
+      min_y_ = bounds_for_glyph.y();
+      max_y_ = bounds_for_glyph.bottom();
+    } else {
+      min_x_ = std::min(min_x_, bounds_for_glyph.x());
+      max_x_ = std::max(max_x_, bounds_for_glyph.right());
+      min_y_ = std::min(min_y_, bounds_for_glyph.y());
+      max_y_ = std::max(max_y_, bounds_for_glyph.bottom());
+    }
+  }
+
+  gfx::RectF BuildBounds(const FontMetrics& font_metrics) const {
+    if (is_horizontal_run_) {
+      return gfx::RectF(gfx::PointF(min_x_, min_y_),
+                        gfx::SizeF(max_x_ - min_x_, max_y_ - min_y_));
+    }
+    // The glyph bounding box of a vertical run uses ideographic central
+    // baseline. Adjust the box Y position because the bounding box of a
+    // ShapeResult uses alphabetic baseline.
+    // See diagrams of base lines at
+    // https://drafts.csswg.org/css-writing-modes-3/#intro-baselines
+    const float baseline_adjust =
+        (font_metrics.GetFontHeight(kCentralBaseline).ascent -
+         font_metrics.GetFontHeight(kAlphabeticBaseline).ascent)
+            .ToFloat();
+    return gfx::RectF(gfx::PointF(min_y_, min_x_ + baseline_adjust),
+                      gfx::SizeF(max_y_ - min_y_, max_x_ - min_x_));
+  }
+
+ private:
+  const bool is_horizontal_run_;
+  float min_x_ = 0;
+  float max_x_ = 0;
+  float min_y_ = 0;
+  float max_y_ = 0;
+};
+
 }  // namespace
+
+void ShapedRun::AddOffsetAt(size_t index, const gfx::Vector2dF& offset) {
+  if (offsets.empty()) {
+    if (offset.IsZero()) {
+      return;
+    }
+    offsets.resize(glyphs.size());
+  }
+  offsets[index] += offset;
+}
 
 bool ShapedRun::CanMerge(const ShapedRun& other) const {
   return start + length == other.start &&
@@ -194,6 +279,10 @@ ShapedRun ShapedRun::SubRun(uint32_t from,
                 .glyphs = {first, last}};
   for (ShapedGlyph& glyph : run.glyphs) {
     glyph.character_index -= from;
+  }
+  if (!offsets.empty()) {
+    run.offsets.assign(offsets.begin() + (first - glyphs.begin()),
+                       offsets.begin() + (last - glyphs.begin()));
   }
   run.width = ToFloat(SumAdvances(run.glyphs));
   return run;
@@ -358,6 +447,11 @@ int32_t ShapeResult::ApplyExpansion(text::TextJustify method,
           expansion.ComputeExpansion(method, run_start + glyph.character_index);
       glyph.advance =
           base::ClampAdd(glyph.advance, spacing_before, spacing_after);
+      // `spacing_before` is non-zero only when justifying CJK characters that
+      // follow non-CJK characters.
+      if (spacing_before) [[unlikely]] {
+        run.AddOffsetAt(i, OffsetAlong(run, spacing_before));
+      }
     }
     run.width = ToFloat(SumAdvances(run.glyphs));
     width_ += run.width;
@@ -381,6 +475,7 @@ void ShapeResult::ApplyLeadingExpansion(int32_t expansion) {
       glyph.advance = base::ClampAdd(glyph.advance, expansion);
       run.width += ToFloat(expansion);
       width_ += ToFloat(expansion);
+      run.AddOffsetAt(i, OffsetAlong(run, expansion));
       Invalidate();
       return;
     }
@@ -491,13 +586,19 @@ void ShapeResult::ApplyTextAutoSpacingCore(Iterator offset_begin,
           continue;
         }
         DCHECK_EQ(run.start, current_offset->offset);
-        // Blink also moves the glyphs of the first character by the spacing,
-        // which changes no width.
+        const gfx::Vector2dF glyph_offset =
+            run.IsHorizontal() ? gfx::Vector2dF(current_offset->spacing, 0)
+                               : gfx::Vector2dF(0, current_offset->spacing);
         size_t last_glyph_of_first_char = 0;
         for (size_t i = 0; i < run.glyphs.size(); ++i) {
           if (run.glyphs[i].character_index != 0) {
             break;
           }
+          // As in Blink, the spacing takes the place of the glyph's own offset.
+          if (!run.offsets.empty()) {
+            run.offsets[i] = gfx::Vector2dF();
+          }
+          run.AddOffsetAt(i, glyph_offset);
           last_glyph_of_first_char = i;
         }
         AddAdvance(run.glyphs[last_glyph_of_first_char],
@@ -632,6 +733,33 @@ uint32_t ShapeResult::AdjustOffsetForAutoSpacing(float spacing_width,
     }
   }
   return offset + StartIndex();
+}
+
+std::optional<gfx::RectF> ShapeResult::ComputeInkBounds() const {
+  gfx::RectF ink_bounds;
+  float run_advance = 0;
+  for (const ShapedRun& run : runs_) {
+    const bool is_horizontal = run.IsHorizontal();
+    GlyphBoundsAccumulator bounds(is_horizontal);
+    // InlineLayoutUnit::FromFloatCeil().
+    int64_t origin =
+        base::ClampCeil<int64_t>(run_advance * float{1 << kAdvanceBits});
+    for (size_t i = 0; i < run.glyphs.size(); ++i) {
+      const std::optional<gfx::RectF> glyph_bounds =
+          run.font->BoundsForGlyph(run.glyphs[i].glyph);
+      if (!glyph_bounds) {
+        return std::nullopt;
+      }
+      bounds.Unite(*glyph_bounds, ToFloat(origin),
+                   run.offsets.empty() ? gfx::Vector2dF() : run.offsets[i]);
+      origin += run.glyphs[i].advance;
+    }
+    if (!run.glyphs.empty()) {
+      ink_bounds.Union(bounds.BuildBounds(run.font->metrics()));
+    }
+    run_advance += run.width;
+  }
+  return ink_bounds;
 }
 
 bool ShapeResult::IsStartSafeToBreak() const {
@@ -1261,6 +1389,13 @@ void ShapeResult::CopyRange(uint32_t start_index,
     for (ShapedGlyph& glyph : sub_run.glyphs) {
       glyph.character_index += sub_run.start - merged.start;
     }
+    if (!merged.offsets.empty() || !sub_run.offsets.empty()) {
+      merged.offsets.resize(merged.glyphs.size());
+      sub_run.offsets.resize(sub_run.glyphs.size());
+      merged.offsets.insert(
+          IsLtr() ? merged.offsets.end() : merged.offsets.begin(),
+          sub_run.offsets.begin(), sub_run.offsets.end());
+    }
     merged.glyphs.insert(IsLtr() ? merged.glyphs.end() : merged.glyphs.begin(),
                          sub_run.glyphs.begin(), sub_run.glyphs.end());
     merged.length += sub_run.length;
@@ -1312,6 +1447,13 @@ void ShapeResultBuilder::InsertRun(
                                       : (-base::ClampedNumeric<int32_t>(
                                              positions[i].y_advance))
                                             .RawValue()});
+  }
+  for (size_t i = 0; i < positions.size(); ++i) {
+    // HarfBuzz counts upwards.
+    if (positions[i].x_offset || positions[i].y_offset) [[unlikely]] {
+      run.AddOffsetAt(i, gfx::Vector2dF(ToFloat(positions[i].x_offset),
+                                        -ToFloat(positions[i].y_offset)));
+    }
   }
   run.width = ToFloat(std::max<int64_t>(SumAdvances(run.glyphs), 0));
   // As in Blink, the sum of floats is in the order of the calls.
