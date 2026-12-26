@@ -1175,7 +1175,8 @@ bool TakesBoxOfPseudoElement(const Element& element,
   // are elements in Chrome, are within the control's own.
   if (pseudo_id == kPseudoIdBackdrop || pseudo_id == kPseudoIdScrollMarker ||
       HasUserAgentPart(element, pseudo_id) ||
-      element.GetStyledPseudoElement(pseudo_id)) {
+      (pseudo_id == kPseudoIdPlaceholder &&
+       element.GetStyledPseudoElement(pseudo_id))) {
     return true;
   }
   // LayoutObject::CreateObject(): an element whose content is one image is an

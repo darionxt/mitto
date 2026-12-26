@@ -185,8 +185,10 @@ std::vector<std::string> TextsBackward(const PositionInFlatTree& position) {
   return texts;
 }
 
-// A walk that starts in a text control stays in it, and one that starts outside
-// sees the control as a mark.
+// A walk that starts in a text control stays in it. One that starts outside
+// sees the control as a mark in the text around it, and goes past a block that
+// has only controls in it, as ComputeInlineContentsAsBlockFlow() finds no text
+// in a box with blocks in it.
 TEST(TextSegmentsTest, TextControls) {
   using Texts = std::vector<std::string>;
   const EditingDocument document(
@@ -205,9 +207,17 @@ TEST(TextSegmentsTest, TextControls) {
             Texts{"one\ntwo"});
 
   EXPECT_EQ(TextsForward(PositionInFlatTree(document.ChildOf(u"p"), 1)),
-            (Texts{"foo", ",,", "bar"}));
+            (Texts{"foo", "bar"}));
   EXPECT_EQ(TextsBackward(PositionInFlatTree(document.ChildOf(u"q"), 1)),
-            (Texts{"bar", ",,", "foo"}));
+            (Texts{"bar", "foo"}));
+
+  const EditingDocument in_text(
+      u"<p id=p>foo</p>x<input value=bla><textarea>one</textarea>y<p "
+      u"id=q>bar</p>");
+  EXPECT_EQ(TextsForward(PositionInFlatTree(in_text.ChildOf(u"p"), 1)),
+            (Texts{"foo", "x,,y", "bar"}));
+  EXPECT_EQ(TextsBackward(PositionInFlatTree(in_text.ChildOf(u"q"), 1)),
+            (Texts{"bar", "x,,y", "foo"}));
 }
 
 TEST(TextSegmentsTest, Places) {
