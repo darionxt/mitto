@@ -168,12 +168,14 @@
 // Upstream: third_party/blink/renderer/core/layout/layout_replaced.cc
 // Upstream: third_party/blink/renderer/core/layout/layout_text.cc
 // Upstream: third_party/blink/renderer/core/layout/layout_view.cc
-// Upstream: third_party/blink/renderer/core/layout/svg/layout_svg_model_object.cc
+// Upstream:
+// third_party/blink/renderer/core/layout/svg/layout_svg_model_object.cc
 // Upstream: third_party/blink/renderer/core/layout/svg/svg_layout_support.cc
 // Upstream: third_party/blink/renderer/core/layout/table/layout_table.cc
 // Upstream: third_party/blink/renderer/core/layout/transform_utils.cc
 // Upstream: third_party/blink/renderer/core/paint/paint_layer.cc
-// Upstream: third_party/blink/renderer/core/paint/paint_layer_scrollable_area.cc
+// Upstream:
+// third_party/blink/renderer/core/paint/paint_layer_scrollable_area.cc
 // Upstream: third_party/blink/renderer/core/style/computed_style.cc
 // Upstream: third_party/blink/renderer/platform/geometry/infinite_int_rect.h
 
@@ -205,6 +207,7 @@ class Element;
 class LayoutBox;
 class LayoutBoxModelObject;
 class LayoutObject;
+class LayoutSVGRoot;
 class Node;
 class PhysicalBoxFragment;
 class PhysicalFragment;
@@ -425,6 +428,10 @@ gfx::RectF AbsoluteBoundingBoxRectF(const LayoutObject& object,
 gfx::Rect AbsoluteBoundingBoxRect(const LayoutObject& object,
                                   MapCoordinatesFlags flags = {});
 
+// LayoutBoxModelObject::StickyPositionOffset(), or nothing for what is not
+// sticky, or not kept anywhere.
+PhysicalOffset StickyPositionOffset(const LayoutObject& object);
+
 // The rects of a box, in its own coordinates.
 PhysicalRect PhysicalBorderBoxRect(const LayoutBox& box);
 PhysicalRect PhysicalContentBoxRect(const LayoutBox& box);
@@ -455,6 +462,10 @@ PhysicalRect OverflowClipRect(const LayoutBox& box);
 // coordinates.
 PhysicalRect OverflowClipRect(const PhysicalBoxFragment& fragment);
 PhysicalRect CSSClipRect(const LayoutBox& box);
+// LayoutObject::HasCSSClip(): whether the `clip` property cuts `object`.
+bool HasCSSClip(const LayoutObject& object);
+// LayoutReplaced::ClipsToContentBox() of an outermost svg.
+bool ClipsToContentBox(const LayoutSVGRoot& svg_root);
 
 // LayoutBox::ScrolledContentOffset(): how far a scroll container has
 // scrolled.

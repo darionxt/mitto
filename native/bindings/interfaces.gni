@@ -2249,6 +2249,14 @@ mitto_bindings_interfaces = [
     file = "interest_event"
   },
   {
+    name = "IntersectionObserver"
+    file = "intersection_observer"
+  },
+  {
+    name = "IntersectionObserverEntry"
+    file = "intersection_observer_entry"
+  },
+  {
     name = "Keyboard"
     file = "keyboard"
 

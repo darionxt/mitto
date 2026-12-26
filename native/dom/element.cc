@@ -83,6 +83,7 @@
 #include "mitto/dom/dom_string_map.h"
 #include "mitto/dom/dom_token_list.h"
 #include "mitto/dom/dom_tree_version.h"
+#include "mitto/dom/element_intersection_observer_data.h"
 #include "mitto/dom/event_handler_attributes.h"
 #include "mitto/dom/fragment_parser.h"
 #include "mitto/dom/html_element_factory.h"
@@ -295,6 +296,7 @@ void Element::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(pseudo_elements_);
   visitor->Trace(element_animations_);
   visitor->Trace(resize_observer_data_);
+  visitor->Trace(intersection_observer_data_);
   visitor->Trace(part_);
   visitor->Trace(dataset_);
   visitor->Trace(focusgroup_last_focused_);
@@ -845,6 +847,14 @@ Node::InsertionNotificationRequest Element::InsertedInto(
   // connectedCallback, as in Blink's Element::InsertedInto().
   if (insertion_point.IsConnected()) {
     EnqueueAutofocus();
+    // What observes it, or has it as its root, has let it go after it left a
+    // document.
+    if (intersection_observer_data_) {
+      if (Window* const window = GetDocument().DefaultView()) {
+        intersection_observer_data_->TrackWithController(
+            window->EnsureIntersectionObserverController());
+      }
+    }
   }
   // A custom element queues connectedCallback, or connectedMoveCallback in a
   // moveBefore(), as Blink's Element::InsertedInto() does. The state goes
@@ -2954,6 +2964,14 @@ ResizeObserverData& Element::EnsureResizeObserverData() {
         bindings::MakeGarbageCollected<ResizeObserverData>();
   }
   return *resize_observer_data_;
+}
+
+ElementIntersectionObserverData& Element::EnsureIntersectionObserverData() {
+  if (!intersection_observer_data_) {
+    intersection_observer_data_ =
+        bindings::MakeGarbageCollected<ElementIntersectionObserverData>();
+  }
+  return *intersection_observer_data_;
 }
 
 std::map<std::u16string, double>& Element::EnsureRandomBaseValues() {

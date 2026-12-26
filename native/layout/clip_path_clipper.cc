@@ -145,10 +145,9 @@ PhysicalBoxStrut MarginOutsets(const LayoutBoxModelObject& object) {
     }
     return LayoutUnit();
   };
-  return {compute_margin(style.MarginTop()),
-          compute_margin(style.MarginRight()),
-          compute_margin(style.MarginBottom()),
-          compute_margin(style.MarginLeft())};
+  return {
+      compute_margin(style.MarginTop()), compute_margin(style.MarginRight()),
+      compute_margin(style.MarginBottom()), compute_margin(style.MarginLeft())};
 }
 
 // GeometryBoxUtils::ReferenceBoxBorderBoxOutsets().
@@ -195,7 +194,37 @@ gfx::RectF LocalReferenceBox(CssValueId geometry_box,
   return gfx::RectF(reference_box);
 }
 
+// The box of `clip_path`: the one that it is, or the one after a shape, which
+// the computed value leaves out where it is border-box.
+CssValueId GeometryBoxOf(const CssValueList& clip_path) {
+  const auto* const box = DynamicTo<CssIdentifierValue>(&clip_path.Last());
+  return box ? box->value_id() : CssValueId::kBorderBox;
+}
+
+bool IsGeometryBoxAlone(const CssValueList& clip_path) {
+  return clip_path.size() == 1 && IsA<CssIdentifierValue>(clip_path.Last());
+}
+
 }  // namespace
+
+std::optional<gfx::RectF> LocalClipPathBoundingBox(
+    const LayoutBoxModelObject& object) {
+  const auto* const list = DynamicTo<CssValueList>(object.Style().ClipPath());
+  if (!list) {
+    return std::nullopt;
+  }
+  const gfx::RectF reference_box =
+      LocalReferenceBox(GeometryBoxOf(*list), object);
+  if (IsGeometryBoxAlone(*list)) {
+    return reference_box;
+  }
+  const std::optional<Path> path = GetBasicShapePath(
+      list->First(), reference_box, object.Style().EffectiveZoom());
+  if (!path) {
+    return std::nullopt;
+  }
+  return path->BoundingRect();
+}
 
 bool HitTestClipPath(const LayoutBoxModelObject& object,
                      const HitTestLocation& location) {
@@ -207,18 +236,14 @@ bool HitTestClipPath(const LayoutBoxModelObject& object,
     return true;
   }
 
-  // The box alone, or the one after a shape, which the computed value leaves
-  // out where it is border-box.
-  const auto* const box = DynamicTo<CssIdentifierValue>(&list->Last());
-  const CssValueId geometry_box =
-      box ? box->value_id() : CssValueId::kBorderBox;
-  if (list->size() == 1 && box) {
+  const CssValueId geometry_box = GeometryBoxOf(*list);
+  if (IsGeometryBoxAlone(*list)) {
     return location.Intersects(RoundedReferenceBox(geometry_box, object));
   }
 
-  const std::optional<Path> path = GetBasicShapePath(
-      list->First(), LocalReferenceBox(geometry_box, object),
-      object.Style().EffectiveZoom());
+  const std::optional<Path> path =
+      GetBasicShapePath(list->First(), LocalReferenceBox(geometry_box, object),
+                        object.Style().EffectiveZoom());
   return !path || location.Intersects(*path);
 }
 

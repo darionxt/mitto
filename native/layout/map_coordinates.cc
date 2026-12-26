@@ -217,15 +217,6 @@ PhysicalOffset OffsetFromScrollableContainer(const LayoutObject& object,
   return -ScrolledContentOffset(To<LayoutBox>(container));
 }
 
-// LayoutBoxModelObject::StickyPositionOffset(), or nothing for what is not
-// sticky, or not kept anywhere.
-PhysicalOffset StickyPositionOffset(const LayoutObject& object) {
-  const auto* const box = DynamicTo<LayoutBoxModelObject>(object);
-  const StickyPosition* const sticky_position =
-      box ? box->GetStickyPosition() : nullptr;
-  return sticky_position ? sticky_position->Offset() : PhysicalOffset();
-}
-
 bool IsTableOrTableCell(const Node& node) {
   if (!node.IsElementNode()) {
     return false;
@@ -374,6 +365,13 @@ PhysicalRect BoundingBoxRelativeToFirstFragment(const LayoutBox& box) {
 }
 
 }  // namespace
+
+PhysicalOffset StickyPositionOffset(const LayoutObject& object) {
+  const auto* const box = DynamicTo<LayoutBoxModelObject>(object);
+  const StickyPosition* const sticky_position =
+      box ? box->GetStickyPosition() : nullptr;
+  return sticky_position ? sticky_position->Offset() : PhysicalOffset();
+}
 
 PhysicalOffset OffsetFromFirstFragment(const LayoutBox& box, size_t index) {
   if (index == 0) {
@@ -1394,12 +1392,26 @@ LayoutUnit ScrollHeight(const LayoutBox& box) {
       box.ScrollableOverflowRect().Bottom() - box.BorderOutsets().top);
 }
 
-namespace {
-
-// LayoutObject::HasCSSClip().
 bool HasCSSClip(const LayoutObject& object) {
   return object.IsOutOfFlowPositioned() && !object.Style().HasAutoClip();
 }
+
+bool ClipsToContentBox(const LayoutSVGRoot& svg_root) {
+  if (svg_root.GetOverflowClipAxes() != kOverflowClipBothAxis) {
+    return false;
+  }
+  if (!svg_root.RespectsCSSOverflow()) {
+    return true;
+  }
+  const std::optional<StyleOverflowClipMargin>& margin =
+      svg_root.Style().OverflowClipMargin();
+  return margin &&
+         margin->GetReferenceBox() ==
+             StyleOverflowClipMargin::ReferenceBox::kContentBox &&
+         !margin->GetMargin();
+}
+
+namespace {
 
 // LayoutObject::ShouldClipOverflowAlongEitherAxis(), which only a box does.
 bool ShouldClipOverflowAlongEitherAxis(const LayoutObject& object) {
@@ -1735,22 +1747,6 @@ bool InlineToVisualRectInAncestorSpace(const LayoutInline& inline_box,
 
   return MapToVisualRectInAncestorSpaceInternal(
       *container, ancestor, transform_state, visual_rect_flags);
-}
-
-// LayoutReplaced::ClipsToContentBox() of an outermost svg.
-bool ClipsToContentBox(const LayoutSVGRoot& svg_root) {
-  if (svg_root.GetOverflowClipAxes() != kOverflowClipBothAxis) {
-    return false;
-  }
-  if (!svg_root.RespectsCSSOverflow()) {
-    return true;
-  }
-  const std::optional<StyleOverflowClipMargin>& margin =
-      svg_root.Style().OverflowClipMargin();
-  return margin &&
-         margin->GetReferenceBox() ==
-             StyleOverflowClipMargin::ReferenceBox::kContentBox &&
-         !margin->GetMargin();
 }
 
 // LayoutSVGModelObject::MapToVisualRectInAncestorSpaceInternal() and

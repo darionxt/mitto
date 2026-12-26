@@ -1,0 +1,618 @@
+// Upstream: third_party/blink/renderer/core/paint/paint_property_tree_builder.cc
+// Upstream: third_party/blink/renderer/core/paint/pre_paint_tree_walk.cc
+// Upstream: third_party/blink/renderer/core/paint/svg_root_painter.cc
+// Upstream: third_party/blink/renderer/platform/graphics/paint/geometry_mapper.cc
+// Upstream: third_party/blink/renderer/platform/graphics/paint/geometry_mapper_transform_cache.cc
+
+#include "mitto/layout/paint_properties.h"
+
+#include <algorithm>
+#include <ranges>
+#include <utility>
+#include <vector>
+
+#include "base/check.h"
+#include "mitto/css/css_property_id.h"
+#include "mitto/dom/document.h"
+#include "mitto/dom/frame.h"
+#include "mitto/dom/heap_value_vector.h"
+#include "mitto/dom/html_frame_owner_element.h"
+#include "mitto/dom/window.h"
+#include "mitto/geometry/affine_transform.h"
+#include "mitto/geometry/layout_unit.h"
+#include "mitto/geometry/physical_size.h"
+#include "mitto/layout/casting.h"
+#include "mitto/layout/clip_path_clipper.h"
+#include "mitto/layout/geometry/physical_rect.h"
+#include "mitto/layout/layout_box.h"
+#include "mitto/layout/layout_box_model_object.h"
+#include "mitto/layout/layout_object.h"
+#include "mitto/layout/layout_view.h"
+#include "mitto/layout/map_coordinates.h"
+#include "mitto/layout/paint_layer.h"
+#include "mitto/layout/svg/layout_svg_root.h"
+#include "mitto/layout/svg/layout_svg_viewport_container.h"
+#include "mitto/layout/svg/svg_layout_support.h"
+#include "mitto/style/computed_style.h"
+#include "ui/gfx/geometry/point_f.h"
+#include "ui/gfx/geometry/rect.h"
+#include "ui/gfx/geometry/vector2d.h"
+#include "ui/gfx/geometry/vector2d_f.h"
+#include "v8/include/cppgc/member.h"
+
+namespace mitto {
+
+namespace {
+
+// A box whose `will-change` names one of these gets a layer of the compositor,
+// which is on whole pixels.
+constexpr CssPropertyId kPreventingSubpixelAccumulation[] = {
+    CssPropertyId::kPerspective, CssPropertyId::kRotate, CssPropertyId::kScale,
+    CssPropertyId::kTransform, CssPropertyId::kTransformStyle};
+
+// CompositingReasonCombos::kPreventingSubpixelAccumulationReasons.
+// Upstream: third_party/blink/renderer/core/paint/compositing/compositing_reason_finder.cc
+bool PreventsSubpixelAccumulation(const LayoutObject& object) {
+  return object.IsBox() &&
+         std::ranges::any_of(kPreventingSubpixelAccumulation,
+                             [&object](CssPropertyId id) {
+                               return object.Style().HasWillChangeProperty(id);
+                             });
+}
+
+// The element that holds the frame of `view`'s document, or null.
+const HTMLFrameOwnerElement* OwnerOf(const LayoutView& view) {
+  const Window* const window = view.GetDocument().DefaultView();
+  const Frame* const frame = window ? window->GetFrame() : nullptr;
+  return frame ? frame->Owner() : nullptr;
+}
+
+// NeedsIsolationNodes().
+bool NeedsIsolationNodes(const LayoutObject& object) {
+  // Layout view establishes isolation with the exception of local roots (since
+  // they are already essentially isolated).
+  if (const auto* const view = DynamicTo<LayoutView>(object)) {
+    return OwnerLayoutBox(*view);
+  }
+  // Paint containment establishes isolation.
+  // Style & Layout containment also establish isolation.
+  return HasLayer(object) && (object.ShouldApplyPaintContainment() ||
+                              (object.Style().ContainsStyle() &&
+                               object.ShouldApplyLayoutContainment()));
+}
+
+// FragmentPaintPropertyTreeBuilder::CanPropagateSubpixelAccumulation(): what of
+// `accumulation` goes on into a box with `transform`, along each axis.
+PhysicalOffset PropagatedSubpixelAccumulation(
+    PhysicalOffset accumulation,
+    const std::optional<gfx::Transform>& transform) {
+  if (!transform || transform->IsIdentityOrTranslation()) {
+    return accumulation;
+  }
+  const gfx::Vector2dF scale = transform->IsScaleOrTranslation()
+                                   ? transform->To2dScale()
+                                   : gfx::Vector2dF();
+  if (scale.x() != 1) {
+    accumulation.left = LayoutUnit();
+  }
+  if (scale.y() != 1) {
+    accumulation.top = LayoutUnit();
+  }
+  return accumulation;
+}
+
+// SVGRootPainter::TransformToPixelSnappedBorderBox().
+AffineTransform TransformToPixelSnappedBorderBox(
+    const LayoutSVGRoot& svg_root,
+    const PhysicalOffset& paint_offset) {
+  const PhysicalSize size = svg_root.StitchedSize();
+  const gfx::Rect snapped_size =
+      ToPixelSnappedRect(PhysicalRect(paint_offset, size));
+  AffineTransform paint_offset_to_border_box =
+      AffineTransform::Translation(snapped_size.x(), snapped_size.y());
+  // Apply scale adjustment if the SVG root is the document root - i.e it is
+  // not an inline SVG.
+  if (!size.IsEmpty() && svg_root.IsDocumentElement()) {
+    paint_offset_to_border_box.Scale(
+        snapped_size.width() / size.width.ToFloat(),
+        snapped_size.height() / size.height.ToFloat());
+  }
+  paint_offset_to_border_box.PreConcat(svg_root.LocalToBorderBoxTransform());
+  return paint_offset_to_border_box;
+}
+
+// The clip that `object` cuts its contents with, for a box at `paint_offset`:
+// NeedsOverflowClip() and FragmentPaintPropertyTreeBuilder::
+// UpdateOverflowClip(). Blink's clip by rounded corners is never smaller than
+// it. A replaced box other than an outermost svg has nothing in it, but a
+// frame's document, whose view cuts it to the same box.
+std::optional<gfx::RectF> OverflowClip(const LayoutObject& object,
+                                       const PhysicalOffset& paint_offset) {
+  if (const auto* const svg_root = DynamicTo<LayoutSVGRoot>(object)) {
+    if (!ClipsToContentBox(*svg_root)) {
+      return std::nullopt;
+    }
+    PhysicalRect clip_rect = OverflowClipRect(*svg_root);
+    clip_rect.Move(paint_offset);
+    return gfx::RectF(ToPixelSnappedRect(clip_rect));
+  }
+  if (const auto* const container =
+          DynamicTo<LayoutSVGViewportContainer>(object)) {
+    if (!svg_layout_support::IsOverflowHidden(container->Style())) {
+      return std::nullopt;
+    }
+    // Clipping is performed in the viewport container's local coordinate space,
+    // so take the inverse from viewBox transform.
+    return container->ComputeViewboxTransform().Inverse().MapRect(
+        container->Viewport());
+  }
+  const auto* const box = DynamicTo<LayoutBox>(object);
+  if (!box || box->IsLayoutReplaced() ||
+      box->GetOverflowClipAxes() == kNoOverflowClip) {
+    return std::nullopt;
+  }
+  PhysicalRect clip_rect = OverflowClipRect(*box);
+  clip_rect.Move(paint_offset);
+  return gfx::RectF(clip_rect);
+}
+
+}  // namespace
+
+const LayoutBox* OwnerLayoutBox(const LayoutView& view) {
+  const HTMLFrameOwnerElement* const owner = OwnerOf(view);
+  return owner ? DynamicTo<LayoutBox>(owner->GetLayoutObject()) : nullptr;
+}
+
+const LayoutView* OutermostView(const LayoutObject& object) {
+  const LayoutView* view = object.View();
+  while (view && OwnerOf(*view)) {
+    const LayoutBox* const owner = OwnerLayoutBox(*view);
+    view = owner ? owner->View() : nullptr;
+  }
+  return view;
+}
+
+PaintProperties::PaintProperties() {
+  transforms_.emplace_back().plane_root = &transforms_.back();
+  clips_.emplace_back().local_transform_space = &root_transform();
+}
+
+PaintProperties::~PaintProperties() = default;
+
+const PaintProperties::State& PaintProperties::LocalBorderBox(
+    const LayoutObject& object) {
+  return BoxOf(object).local_border_box;
+}
+
+const PaintProperties::State& PaintProperties::Contents(
+    const LayoutObject& object) {
+  return BoxOf(object).contents;
+}
+
+bool PaintProperties::MapToVisualRectInAncestorSpace(
+    const LayoutObject& object,
+    const LayoutBoxModelObject& ancestor,
+    gfx::RectF& rect,
+    VisualRectFlags visual_rect_flags) {
+  if (&object == &ancestor) {
+    return true;
+  }
+  const Box& box = BoxOf(object);
+  State local = box.local_border_box;
+  if (visual_rect_flags.Has(VisualRectFlag::kIgnoreLocalClipPath) &&
+      box.clip_path_clip) {
+    local.clip = box.clip_path_clip->parent;
+  }
+  const State& contents = Contents(ancestor);
+  rect.Offset(gfx::Vector2dF(local.paint_offset));
+  const bool intersects =
+      LocalToAncestorVisualRect(local, contents, rect, visual_rect_flags);
+  rect.Offset(-gfx::Vector2dF(contents.paint_offset));
+  return intersects;
+}
+
+gfx::Transform PaintProperties::LocalToViewTransform(
+    const LayoutObject& object) {
+  const State& local = LocalBorderBox(object);
+  const State& view = LocalBorderBox(*object.View());
+  gfx::Transform transform =
+      SourceToDestinationProjection(*local.transform, *view.transform)
+          .value_or(gfx::Transform());
+  transform.Translate(gfx::Vector2dF(local.paint_offset));
+  transform.PostTranslate(-gfx::Vector2dF(view.paint_offset));
+  return transform;
+}
+
+gfx::Transform PaintProperties::LocalToOutermostViewTransform(
+    const LayoutObject& object) {
+  const State& local = LocalBorderBox(object);
+  const State& view = LocalBorderBox(*OutermostView(object));
+  gfx::Transform transform =
+      SourceToDestinationProjection(*local.transform, *view.transform)
+          .value_or(gfx::Transform());
+  transform.Translate(gfx::Vector2dF(local.paint_offset));
+  transform.PostTranslate(-gfx::Vector2dF(view.paint_offset));
+  return transform;
+}
+
+gfx::Transform PaintProperties::ReplacedContentTransform(
+    const LayoutSVGRoot& svg_root) {
+  return TransformToPixelSnappedBorderBox(svg_root,
+                                          LocalBorderBox(svg_root).paint_offset)
+      .ToTransform();
+}
+
+const PaintProperties::Box& PaintProperties::BoxOf(const LayoutObject& object) {
+  if (const auto it = boxes_.find(&object); it != boxes_.end()) {
+    return it->second;
+  }
+  // The boxes from `object` up to the first that is known, or to the outermost
+  // view, without a call for each: a page can nest them deeper than the stack.
+  HeapValueVector<cppgc::Member<const LayoutObject>> path;
+  const Box* parent = nullptr;
+  for (const LayoutObject* next = &object; next && !parent;) {
+    path.push_back(next);
+    next = next->IsLayoutView() ? OwnerLayoutBox(To<LayoutView>(*next))
+                                : next->Parent();
+    if (const auto it = boxes_.find(next); it != boxes_.end()) {
+      parent = &it->second;
+    }
+  }
+  for (const cppgc::Member<const LayoutObject>& member :
+       std::views::reverse(path)) {
+    const LayoutObject& next = *member;
+    CHECK(next.IsLayoutView() || parent);
+    const Context context =
+        next.IsLayoutView() ? ContextForFrame(OwnerLayoutBox(To<LayoutView>(next)))
+                            : parent->context_for_children;
+    parent = &boxes_.emplace(&next, MakeBox(next, context)).first->second;
+  }
+  return *parent;
+}
+
+PaintProperties::Context PaintProperties::ContextForFrame(
+    const LayoutBox* owner) {
+  Context context;
+  if (owner) {
+    context.current = BoxOf(*owner).context_for_children.current;
+    // PrePaintTreeWalk::Walk(): subpixel accumulation doesn't propagate across
+    // embedded view.
+    context.current.paint_offset += PhysicalContentBoxRect(*owner).offset;
+    context.current.paint_offset =
+        PhysicalOffset(ToRoundedPoint(context.current.paint_offset));
+  } else {
+    context.current = {.transform = &root_transform(), .clip = &clips_.front()};
+  }
+  context.absolute_position = context.current;
+  context.fixed_position = context.current;
+  return context;
+}
+
+PaintProperties::Box PaintProperties::MakeBox(const LayoutObject& object,
+                                              Context context) {
+  State& current = context.current;
+  const auto* const box = DynamicTo<LayoutBox>(object);
+
+  // UpdatePaintOffset().
+  if (object.IsBoxModelObject() && object.IsOutOfFlowPositioned()) {
+    current = object.IsFixedPositioned() ? context.fixed_position
+                                         : context.absolute_position;
+  }
+  if (box) {
+    current.paint_offset += box->PhysicalLocation();
+  }
+
+  // UpdateForPaintOffsetTranslation(), UpdatePaintOffsetTranslation() and
+  // UpdateStickyTranslation(). Blink also starts a space for a scroller and
+  // others, whose offset goes on as a whole, so that it changes nothing.
+  const PhysicalOffset sticky_offset = StickyPositionOffset(object);
+  const std::optional<gfx::Transform> layer_transform = LayerTransform(object);
+  const bool isolates = NeedsIsolationNodes(object);
+  const bool prevents_accumulation = PreventsSubpixelAccumulation(object);
+  if (object.IsLayoutView() || layer_transform || isolates ||
+      prevents_accumulation) {
+    gfx::Vector2d translation = ToRoundedVector2d(current.paint_offset);
+    current.paint_offset -= PhysicalOffset(translation);
+    // Don't propagate subpixel accumulation through paint isolation.
+    current.paint_offset =
+        isolates || prevents_accumulation
+            ? PhysicalOffset()
+            : PropagatedSubpixelAccumulation(current.paint_offset,
+                                             layer_transform);
+    current.paint_offset += sticky_offset;
+    const gfx::Vector2d sticky_translation =
+        ToRoundedVector2d(current.paint_offset);
+    current.paint_offset -= PhysicalOffset(sticky_translation);
+    translation += sticky_translation;
+    current.transform =
+        AddTransform(current.transform,
+                     gfx::Transform::MakeTranslation(translation.x(),
+                                                     translation.y()),
+                     context.should_flatten_inherited_transform);
+    if (object.IsLayoutView()) {
+      context.fixed_position.transform = current.transform;
+    }
+  } else {
+    current.paint_offset += sticky_offset;
+  }
+
+  // UpdateTransformForSVGChild() and UpdateTransform(), with the individual
+  // transforms before it.
+  const bool preserves_3d =
+      HasTransformRelatedProperty(object) && object.Style().Preserves3D();
+  if (object.IsSVGChild()) {
+    current.transform = AddTransform(
+        current.transform, object.LocalToSVGParentTransform().ToTransform(),
+        context.should_flatten_inherited_transform);
+    context.should_flatten_inherited_transform = true;
+  } else if (layer_transform || preserves_3d) {
+    current.transform = AddTransform(
+        current.transform, layer_transform.value_or(gfx::Transform()),
+        context.should_flatten_inherited_transform);
+    context.should_flatten_inherited_transform = !preserves_3d;
+  } else if (!object.IsAnonymous()) {
+    // 3D rendering contexts follow the DOM ancestor chain, so flattening should
+    // apply regardless of presence of transform.
+    context.should_flatten_inherited_transform = true;
+  }
+
+  Box result;
+
+  // UpdateClipPathClip().
+  if (const auto* const box_model = DynamicTo<LayoutBoxModelObject>(object);
+      box_model && box_model->Style().ClipPath() && HasLayer(object)) {
+    if (std::optional<gfx::RectF> clip_path =
+            LocalClipPathBoundingBox(*box_model)) {
+      clip_path->Offset(gfx::Vector2dF(current.paint_offset));
+      result.clip_path_clip = AddClip(current, *clip_path);
+      current.clip = result.clip_path_clip;
+    }
+  }
+
+  // UpdateCssClip().
+  const ClipNode* css_clip = nullptr;
+  if (box && HasCSSClip(object)) {
+    PhysicalRect clip_rect = CSSClipRect(*box);
+    clip_rect.Move(current.paint_offset);
+    css_clip = AddClip(current, gfx::RectF(clip_rect));
+    current.clip = css_clip;
+  }
+
+  result.local_border_box = current;
+
+  // UpdateOverflowClip().
+  if (const std::optional<gfx::RectF> clip_rect =
+          OverflowClip(object, current.paint_offset)) {
+    current.clip = AddClip(current, *clip_rect);
+  }
+
+  // UpdatePerspective().
+  if (box && HasPerspective(object)) {
+    const gfx::PointF origin =
+        PerspectiveOrigin(*box) + gfx::Vector2dF(current.paint_offset);
+    gfx::Transform perspective;
+    perspective.ApplyPerspectiveDepth(object.Style().UsedPerspective());
+    perspective.ApplyTransformOrigin(origin.x(), origin.y(), 0);
+    current.transform =
+        AddTransform(current.transform, perspective,
+                     context.should_flatten_inherited_transform);
+    context.should_flatten_inherited_transform = false;
+  }
+
+  // UpdateReplacedContentTransform(). SVG painters don't use paint offset: it
+  // is baked into the transform node instead.
+  if (const auto* const svg_root = DynamicTo<LayoutSVGRoot>(object)) {
+    current.transform = AddTransform(
+        current.transform,
+        TransformToPixelSnappedBorderBox(*svg_root, current.paint_offset)
+            .ToTransform(),
+        context.should_flatten_inherited_transform);
+    context.should_flatten_inherited_transform = true;
+    current.paint_offset = PhysicalOffset();
+  }
+
+  // UpdateScrollAndScrollTranslation().
+  if (box && box->IsScrollContainer()) {
+    const PhysicalOffset scroll_offset = ScrolledContentOffset(*box);
+    if (!scroll_offset.IsZero()) {
+      current.transform = AddTransform(
+          current.transform,
+          gfx::Transform::MakeTranslation(-gfx::Vector2dF(scroll_offset)),
+          context.should_flatten_inherited_transform);
+    }
+  }
+
+  result.contents = {.transform = current.transform,
+                     .clip = current.clip,
+                     .paint_offset = result.local_border_box.paint_offset};
+
+  // UpdateOutOfFlowContext().
+  if (object.IsBoxModelObject()) {
+    if (object.CanContainAbsolutePositionObjects()) {
+      context.absolute_position = current;
+    }
+    if (object.IsLayoutView()) {
+      // Fixed position transform should not be affected.
+      const TransformNode* const fixed_transform =
+          context.fixed_position.transform;
+      context.fixed_position = current;
+      context.fixed_position.transform = fixed_transform;
+    } else if (object.CanContainFixedPositionObjects()) {
+      context.fixed_position = current;
+    } else if (css_clip) {
+      // CSS clip applies to all descendants, even if this object is not a
+      // containing block ancestor of the descendant. It is okay for
+      // absolute-position descendants because having CSS clip implies being
+      // absolute position container. However for fixed-position descendants we
+      // need to insert the clip here if we are not a containing block ancestor
+      // of them.
+      if (context.fixed_position.clip == css_clip->parent) {
+        context.fixed_position.clip = css_clip;
+      } else {
+        clips_.push_back(*css_clip);
+        clips_.back().parent = context.fixed_position.clip;
+        context.fixed_position.clip = &clips_.back();
+      }
+    }
+  }
+
+  result.context_for_children = context;
+  return result;
+}
+
+const PaintProperties::TransformNode* PaintProperties::AddTransform(
+    const TransformNode* parent,
+    const gfx::Transform& matrix,
+    bool flattens_inherited_transform) {
+  TransformNode& node = transforms_.emplace_back();
+  node.parent = parent;
+  node.matrix = matrix;
+  node.flattens_inherited_transform = flattens_inherited_transform;
+
+  // GeometryMapperTransformCache::Update().
+  gfx::Transform inverse;
+  if (!matrix.IsFlat() || !matrix.GetInverse(&inverse)) {
+    node.plane_root = &node;
+  } else {
+    node.plane_root = parent->plane_root;
+    node.to_plane_root = parent->to_plane_root * matrix;
+    node.from_plane_root = inverse * parent->from_plane_root;
+  }
+  return &node;
+}
+
+const PaintProperties::ClipNode* PaintProperties::AddClip(
+    const State& state,
+    const gfx::RectF& rect) {
+  clips_.push_back({.parent = state.clip,
+                    .local_transform_space = state.transform,
+                    .rect = rect});
+  return &clips_.back();
+}
+
+const PaintProperties::TransformNode::ScreenTransform&
+PaintProperties::ScreenTransformOf(const TransformNode& node) const {
+  if (node.screen_transform) {
+    return *node.screen_transform;
+  }
+  TransformNode::ScreenTransform screen_transform;
+  if (node.plane_root == &root_transform()) {
+    screen_transform = {.to_screen = node.to_plane_root,
+                        .projection_from_screen = node.from_plane_root};
+  } else {
+    gfx::Transform& to_screen = screen_transform.to_screen;
+    to_screen = ScreenTransformOf(*node.parent).to_screen;
+    if (node.flattens_inherited_transform) {
+      to_screen.Flatten();
+    }
+    to_screen.PreConcat(node.matrix);
+    gfx::Transform flattened = to_screen;
+    flattened.Flatten();
+    gfx::Transform projection;
+    if (flattened.GetInverse(&projection)) {
+      screen_transform.projection_from_screen = projection;
+    }
+  }
+  return node.screen_transform.emplace(screen_transform);
+}
+
+std::optional<gfx::Transform> PaintProperties::SourceToDestinationProjection(
+    const TransformNode& source,
+    const TransformNode& destination) const {
+  if (&source == &destination) {
+    return gfx::Transform();
+  }
+
+  // Case 1: Check if source and destination are known to be coplanar.
+  // Even if destination may have invertible screen projection,
+  // this formula is likely to be numerically more stable.
+  if (source.plane_root == destination.plane_root) {
+    return destination.from_plane_root * source.to_plane_root;
+  }
+
+  // Case 2: Check if we can fallback to the canonical definition of
+  // flatten(destination_to_screen)^-1 * flatten(source_to_screen)
+  // If flatten(destination_to_screen)^-1 is invalid, we are out of luck.
+  const std::optional<gfx::Transform>& projection =
+      ScreenTransformOf(destination).projection_from_screen;
+  if (!projection) {
+    return std::nullopt;
+  }
+
+  // Case 3: Compute:
+  // flatten(destination_to_screen)^-1 * flatten(source_to_screen)
+  gfx::Transform matrix = *projection * ScreenTransformOf(source).to_screen;
+  matrix.Flatten();
+  return matrix;
+}
+
+std::optional<gfx::RectF> PaintProperties::LocalToAncestorClipRect(
+    const ClipNode* descendant_clip,
+    const State& ancestor,
+    VisualRectFlags visual_rect_flags) const {
+  std::vector<const ClipNode*> intermediate_nodes;
+  const ClipNode* node = descendant_clip;
+  for (; node && node != ancestor.clip; node = node->parent) {
+    intermediate_nodes.push_back(node);
+  }
+  if (!node) {
+    // Don't clip if the clip tree has abnormal hierarchy.
+    return std::nullopt;
+  }
+
+  std::optional<gfx::RectF> clip;
+  for (const ClipNode* const each : std::views::reverse(intermediate_nodes)) {
+    const std::optional<gfx::Transform> projection =
+        SourceToDestinationProjection(*each->local_transform_space,
+                                      *ancestor.transform);
+    if (!projection) {
+      return gfx::RectF();
+    }
+    const gfx::RectF mapped_rect = projection->MapRect(each->rect);
+    if (!clip) {
+      clip = mapped_rect;
+    } else if (visual_rect_flags.Has(VisualRectFlag::kEdgeInclusive)) {
+      clip->InclusiveIntersect(mapped_rect);
+    } else {
+      clip->Intersect(mapped_rect);
+    }
+  }
+  return clip;
+}
+
+bool PaintProperties::LocalToAncestorVisualRect(
+    const State& local,
+    const State& ancestor,
+    gfx::RectF& rect,
+    VisualRectFlags visual_rect_flags) const {
+  if (local.transform == ancestor.transform && local.clip == ancestor.clip) {
+    return true;
+  }
+
+  const std::optional<gfx::Transform> projection =
+      SourceToDestinationProjection(*local.transform, *ancestor.transform);
+  if (!projection) {
+    // A failure implies either source-to-plane or destination-to-plane being
+    // singular. Either way, the element won't be renderable thus returning
+    // empty rect.
+    rect = gfx::RectF();
+    return false;
+  }
+  rect = projection->MapRect(rect);
+
+  if (visual_rect_flags.Has(VisualRectFlag::kSkipAncestorAndViewportClips)) {
+    return true;
+  }
+
+  const std::optional<gfx::RectF> clip_rect =
+      LocalToAncestorClipRect(local.clip, ancestor, visual_rect_flags);
+  if (visual_rect_flags.Has(VisualRectFlag::kEdgeInclusive)) {
+    return !clip_rect || rect.InclusiveIntersect(*clip_rect);
+  }
+  if (clip_rect) {
+    rect.Intersect(*clip_rect);
+  }
+  return !rect.IsEmpty();
+}
+
+}  // namespace mitto

@@ -221,6 +221,9 @@ enum class LayoutReason {
   kVisualViewport,
   // A ResizeObserver observes an element of the document.
   kResizeObservers,
+  // An IntersectionObserver observes an element of the document or of a frame
+  // in it, which a layout or a scroll can move into its root or out.
+  kIntersectionObservers,
   // A frame in the document, or one in that, listens for the change of a media
   // query, whose answer can go by the style of the element that holds it, or
   // the document's own queries are to be answered again.
@@ -687,6 +690,15 @@ class Document : public Node {
   // Blink's frame has every document's then, but for one whose rendering waits.
   // The next change brings a frame.
   void UpdateLayoutForResizeObservers();
+  // Whether anything has changed since the last layout that can change one.
+  bool HasChangedSinceLayout() const;
+  // Something in the document is at another scroll offset, which moves what is
+  // in it for an IntersectionObserver.
+  void DidScroll();
+  // Whether a frame has updated the boxes for
+  // LayoutReason::kIntersectionObservers since the last call, as Blink's
+  // LocalFrameView notes in its intersection_observation_state_.
+  bool TakeNeedsIntersectionUpdate();
   // What hears of each image that CSS of the document names, or that an
   // attribute stands for.
   scoped_refptr<CssImageNames> StyleImageNames();
@@ -1952,6 +1964,11 @@ class Document : public Node {
   // Between a layout for LayoutReason::kPositionFallbacks and
   // UpdatePositionFallbacksInFrame().
   bool updates_position_fallbacks_ = false;
+  // Between a layout for LayoutReason::kIntersectionObservers and
+  // TakeNeedsIntersectionUpdate().
+  bool needs_intersection_update_ = false;
+  // StyleChangeCount() at the last layout.
+  uint64_t style_change_count_of_layout_ = 0;
   // Since MediaQueryAffectingValueChanged().
   bool evaluate_media_queries_on_style_recalc_ = false;
   cppgc::Member<RenderBlockingResourceManager>

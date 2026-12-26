@@ -122,6 +122,7 @@ void FrameScrolling::WillMoveInDocument(const Node& root) {
 void FrameScrolling::DidScroll() {
   has_scrolled_ = true;
   RequestLayouts();
+  document_->DidScroll();
 }
 
 void FrameScrolling::ClampScrollOffsets() {

@@ -2070,6 +2070,7 @@ void Document::UpdateStyleAndLayout() {
 }
 
 void Document::DidLayout() {
+  style_change_count_of_layout_ = StyleChangeCount();
   if (frame_scrolling_) {
     frame_scrolling_->DidLayout();
   }
@@ -2167,6 +2168,9 @@ void Document::UpdateLayoutInFrame() {
   if (reasons.Has(LayoutReason::kPositionFallbacks)) {
     updates_position_fallbacks_ = true;
   }
+  if (reasons.Has(LayoutReason::kIntersectionObservers)) {
+    needs_intersection_update_ = true;
+  }
   if (reasons.Has(LayoutReason::kMediaQueriesOfFrames) &&
       MediaQueryMatcher::IsListenedToInFramesOf(*this)) {
     RequestLayoutAtNextChange(LayoutReason::kMediaQueriesOfFrames);
@@ -2198,6 +2202,21 @@ bool Document::UpdatePositionFallbacksInFrame() {
   return false;
 }
 
+bool Document::HasChangedSinceLayout() const {
+  return style_change_count_of_layout_ != StyleChangeCount();
+}
+
+void Document::DidScroll() {
+  if (layout_reasons_at_next_change_.Has(
+          LayoutReason::kIntersectionObservers)) {
+    RequestLayoutInFrame(LayoutReason::kIntersectionObservers);
+  }
+}
+
+bool Document::TakeNeedsIntersectionUpdate() {
+  return std::exchange(needs_intersection_update_, false);
+}
+
 void Document::UpdateLayoutForResizeObservers() {
   const AnimationFrameController* const frames =
       window_ ? window_->GetAnimationFrames() : nullptr;
@@ -2225,6 +2244,7 @@ bool Document::NeedsLayoutFor(LayoutReason reason) const {
     case LayoutReason::kScrollOffsets:
     case LayoutReason::kVisualViewport:
     case LayoutReason::kResizeObservers:
+    case LayoutReason::kIntersectionObservers:
       return true;
     case LayoutReason::kFontFaces:
       return NeedsLayoutForFonts();

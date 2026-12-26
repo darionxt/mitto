@@ -12,10 +12,20 @@
 #ifndef MITTO_LAYOUT_CLIP_PATH_CLIPPER_H_
 #define MITTO_LAYOUT_CLIP_PATH_CLIPPER_H_
 
+#include <optional>
+
+#include "ui/gfx/geometry/rect_f.h"
+
 namespace mitto {
 
 class HitTestLocation;
 class LayoutBoxModelObject;
+
+// ClipPathClipper::LocalClipPathBoundingBox(): the bounds, in the coordinates
+// of `object`, of the clip-path that its style has, or nullopt for one that
+// cuts nothing that is known here, as a url() is not.
+std::optional<gfx::RectF> LocalClipPathBoundingBox(
+    const LayoutBoxModelObject& object);
 
 // ClipPathClipper::HitTest(): whether `location`, in the coordinates of
 // `object`, is inside the clip-path that its style has.
