@@ -14,6 +14,11 @@
 // Copyright (C) 2008 Nokia Corporation and/or its subsidiary(-ies)
 // Copyright (C) 2009 Torch Mobile Inc. All rights reserved.
 // (http://www.torchmobile.com/)
+//           (C) 2001 Peter Kelly (pmk@post.com)
+//           (C) 2007 David Smith (catfish.man@gmail.com)
+// Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2012, 2013 Apple Inc.
+// All rights reserved.
+//           (C) 2007 Eric Seidel (eric@webkit.org)
 //
 // This library is free software; you can redistribute it and/or
 // modify it under the terms of the GNU Library General Public
@@ -82,18 +87,13 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file of Chromium's source tree.
 //
-// The focus of a document, as Blink's Document has it: the element that has
-// it, the focus update steps that move it, and the fixups that take it away
-// from an element that is removed or can't have it any more.
-//
-// The page always has the focus (focus_controller.h), so every move fires its
-// events. Nothing of a display lock or a snap container hears of a move, as a
-// Page has neither, and no EditContext is there to be activated.
+// The hover of a document, as Blink's Document has it: the element that the
+// mouse hovers, those around it that `:hover` matches with it, and where the
+// hover goes from an element that loses its box or leaves the document.
 //
 // Upstream: third_party/blink/renderer/core/dom/document.cc
 // Upstream: third_party/blink/renderer/core/dom/element.cc
 
-#include <algorithm>
 #include <cstddef>
 #include <vector>
 
@@ -197,10 +197,7 @@ void Document::UpdateHoverState(Element* inner_element_in_document) {
     element->SetHovered(true);
   }
   // It may be one that stays, such as a control that its label took it from.
-  if (add_index < add_size &&
-      std::ranges::contains(
-          base::span(elements_to_add_to_chain).subspan(add_index),
-          new_hover_element)) {
+  if (add_index == 0 && new_hover_element) {
     new_hover_element->SetHovered(true);
   }
 }

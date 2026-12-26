@@ -501,9 +501,9 @@ class Document : public Node {
   // The elements that the mouse is over, which :hover matches, as Blink's
   // Document has them (document_user_action.cc).
   //
-  // Blink's UpdateHoverState(): the mouse is over `inner_element`, as a hit test
-  // found it, or over nothing in the document for null. Neither this nor the
-  // others here fire an event.
+  // Blink's UpdateHoverState(): the mouse is over `inner_element`, as a hit
+  // test found it, or over nothing in the document for null. Neither this nor
+  // the others here fire an event.
   void UpdateHoverState(Element* inner_element);
   // The boxes of a hovered element have gone with it from the flat tree: the
   // nearest one around it that is left is what the mouse is over, until a task
@@ -514,8 +514,8 @@ class Document : public Node {
   void ChangeIsInTopLayer(const Element& element,
                           base::FunctionRef<void()> change);
   // EventHandler::MarkHoverStateDirty() of the topmost document around this one
-  // in its process: what is under the mouse may be something else since a layout
-  // or a scroll, which the next frame finds out.
+  // in its process: what is under the mouse may be something else since a
+  // layout or a scroll, which the next frame finds out.
   void MarkHoverStateDirty();
 
   // ElementFragmentAnchor::ApplyFocusIfNeeded() of ProcessUrlFragment(): false

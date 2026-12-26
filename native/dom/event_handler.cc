@@ -184,17 +184,16 @@ void EventHandler::ScheduleHoverStateUpdate() {
     return;
   }
   hover_task_ = ++last_hover_task_;
-  tasks->PostTask(
-      TaskType::kUserInteraction,
-      base::BindOnce(
-          [](const cppgc::WeakPersistent<EventHandler>& handler,
-             uint64_t task) {
-            if (handler && handler->hover_task_ == task) {
-              handler->hover_task_ = 0;
-              handler->HoverTimerFired();
-            }
-          },
-          cppgc::WeakPersistent<EventHandler>(this), hover_task_));
+  tasks->PostTask(TaskType::kUserInteraction,
+                  base::BindOnce(
+                      [](const cppgc::WeakPersistent<EventHandler>& handler,
+                         uint64_t task) {
+                        if (handler && handler->hover_task_ == task) {
+                          handler->hover_task_ = 0;
+                          handler->HoverTimerFired();
+                        }
+                      },
+                      cppgc::WeakPersistent<EventHandler>(this), hover_task_));
 }
 
 void EventHandler::HoverTimerFired() {
